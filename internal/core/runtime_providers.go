@@ -4,6 +4,7 @@ import (
 	"context"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/orchestra/orchestra/internal/config"
@@ -11,6 +12,11 @@ import (
 	"github.com/orchestra/orchestra/protocol"
 	"github.com/orchestra/orchestra/protocol/wire"
 )
+
+// providerProbeTimeout bounds a single provider's model-list probe — the same
+// budget llm.Probe already uses for its own HTTP client. A dead api_base
+// should report "unreachable" fast, not eat the whole request's time.
+const providerProbeTimeout = 8 * time.Second
 
 // RuntimeListProviders returns the provider catalog + named entries with optional probe.
 func (c *Core) RuntimeListProviders(ctx context.Context, params RuntimeListProvidersParams) (*RuntimeListProvidersResult, error) {
@@ -108,8 +114,7 @@ func (c *Core) RuntimeListProviders(ctx context.Context, params RuntimeListProvi
 	}
 
 	if probe || probeKey != "" {
-		probeCtx, cancel := context.WithTimeout(ctx, 45*time.Second)
-		defer cancel()
+		var wg sync.WaitGroup
 		for i := range out {
 			key := out[i].Key
 			if probeKey != "" && !strings.EqualFold(key, probeKey) {
@@ -128,14 +133,22 @@ func (c *Core) RuntimeListProviders(ctx context.Context, params RuntimeListProvi
 			if probeKey == "" && !out[i].Configured && !out[i].Active {
 				continue
 			}
-			models, err := c.listModelsForProvider(probeCtx, key)
-			if err != nil {
-				out[i].ModelsError = err.Error()
-				continue
-			}
-			out[i].Models = models
-			out[i].ModelCount = len(models)
+			entry := &out[i]
+			wg.Add(1)
+			go func(key string, entry *RuntimeProviderEntry) {
+				defer wg.Done()
+				probeCtx, cancel := context.WithTimeout(ctx, providerProbeTimeout)
+				defer cancel()
+				models, err := c.listModelsForProvider(probeCtx, key)
+				if err != nil {
+					entry.ModelsError = err.Error()
+					return
+				}
+				entry.Models = models
+				entry.ModelCount = len(models)
+			}(key, entry)
 		}
+		wg.Wait()
 	}
 
 	return &RuntimeListProvidersResult{
