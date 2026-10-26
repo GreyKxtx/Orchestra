@@ -712,6 +712,8 @@
       "set.models.loading": "Loading models…",
       "set.models.active": "active",
       "set.models.active_ctx": "active · {ctx}",
+      "set.models.use_typed": "Use “{q}” as the model ID",
+      "set.models.manual_badge": "manual",
 
       "set.index.sub":
         "CKG structural graph + semantic embeddings for <code>explore</code> / <code>semantic_search</code>",
@@ -1555,6 +1557,8 @@
       "set.models.refreshing": "Обновляю модели…",
       "set.models.loading": "Загружаю модели…",
       "set.models.active": "активна",
+      "set.models.use_typed": "Использовать «{q}» как ID модели",
+      "set.models.manual_badge": "вручную",
       "set.models.active_ctx": "активна · {ctx}",
 
       "set.index.sub":

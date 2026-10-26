@@ -156,6 +156,28 @@
     updateCredBlock();
   }
 
+  /** @param {string} id */
+  function makeManualModelItem(id) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    const isSelected = id === selectedModelId;
+    btn.className = "list-item pick-item" + (isSelected ? " selected" : "");
+    const title = document.createElement("span");
+    title.className = "pick-title mono";
+    title.textContent = isSelected ? id : i18n("set.models.use_typed", { q: id });
+    btn.appendChild(title);
+    const badge = document.createElement("span");
+    badge.className = "badge ok";
+    badge.textContent = i18n("set.models.manual_badge");
+    btn.appendChild(badge);
+    btn.addEventListener("click", () => {
+      selectedModelId = id;
+      syncHiddenFields();
+      renderModels();
+    });
+    return btn;
+  }
+
   function renderModels() {
     const list = el("modelList");
     const status = el("modelsStatus");
@@ -190,6 +212,14 @@
         ? i18n("set.models.no_match", { q: modelSearchFilter })
         : i18n(p.ready ? "set.models.none_listed" : "set.models.not_ready");
       list.appendChild(empty);
+      // Some OpenAI-compatible servers answer chat/completions but refuse
+      // GET /models — there is never a list to pick from. The typed query
+      // doubles as a model ID the user can use directly, once the provider
+      // has enough to try it.
+      const typed = (modelSearchFilter || "").trim();
+      if (typed && p.ready) {
+        list.appendChild(makeManualModelItem(typed));
+      }
       return;
     }
     if (status && filtered.length !== models.length) {

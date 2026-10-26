@@ -33,6 +33,9 @@ var ProviderCatalog = []CatalogEntry{
 	{Key: "together", Name: "Together AI", Category: "Gateway", DefaultAPIBase: "https://api.together.xyz/v1", NeedsKey: true},
 	{Key: "fireworks", Name: "Fireworks AI", Category: "Gateway", DefaultAPIBase: "https://api.fireworks.ai/inference/v1", NeedsKey: true},
 	{Key: "cerebras", Name: "Cerebras", Category: "Gateway", DefaultAPIBase: "https://api.cerebras.ai/v1", NeedsKey: true},
+	// Cloudflare's base is per-account (…/accounts/<id>/ai/v1), like Azure's
+	// per-resource host — no default to offer, the user pastes their own.
+	{Key: "cloudflare", Name: "Cloudflare Workers AI", Category: "Gateway", NeedsKey: true, EndpointEditable: true},
 	{Key: "custom", Name: "Custom (OpenAI-compatible)", Category: "Other", Local: true, EndpointEditable: true},
 }
 

@@ -78,7 +78,7 @@ func ListRemoteModels(ctx context.Context, cfg LLMConfig) ([]RemoteModel, error)
 
 	var lastErr error
 	for _, endpoint := range candidates {
-		models, err := fetchModelsURL(ctx, endpoint, cfg.APIKey, spec.modelsAuth)
+		models, err := fetchModelsURL(ctx, endpoint, cfg.APIKey, spec)
 		if err == nil {
 			return models, nil
 		}
@@ -115,13 +115,13 @@ type modelsStatusError struct {
 
 func (e *modelsStatusError) Error() string { return e.msg }
 
-func fetchModelsURL(ctx context.Context, endpoint, apiKey, auth string) ([]RemoteModel, error) {
+func fetchModelsURL(ctx context.Context, endpoint, apiKey string, spec providerSpec) ([]RemoteModel, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
 		return nil, err
 	}
 	if key := strings.TrimSpace(apiKey); key != "" {
-		switch auth {
+		switch spec.modelsAuth {
 		case "x-api-key":
 			req.Header.Set("x-api-key", key)
 		case "api-key":
@@ -130,7 +130,7 @@ func fetchModelsURL(ctx context.Context, endpoint, apiKey, auth string) ([]Remot
 			req.Header.Set("Authorization", "Bearer "+key)
 		}
 	}
-	if auth == "x-api-key" {
+	if spec.modelsAuth == "x-api-key" {
 		req.Header.Set("anthropic-version", anthropicVersion)
 	}
 	client := &http.Client{Timeout: 15 * time.Second, Transport: modelsTransport}
@@ -149,6 +149,9 @@ func fetchModelsURL(ctx context.Context, endpoint, apiKey, auth string) ([]Remot
 			msg:  fmt.Sprintf("GET %s: HTTP %d: %s", endpoint, resp.StatusCode, truncateForErr(string(body), 200)),
 		}
 	}
+	if spec.key == "cloudflare" {
+		return parseCloudflareModels(body)
+	}
 	var payload struct {
 		Data []RemoteModel `json:"data"`
 	}
@@ -156,6 +159,40 @@ func fetchModelsURL(ctx context.Context, endpoint, apiKey, auth string) ([]Remot
 		return nil, fmt.Errorf("decode models: %w", err)
 	}
 	return payload.Data, nil
+}
+
+// parseCloudflareModels decodes Cloudflare's own REST envelope from
+// GET …/accounts/<id>/ai/models/search — not the OpenAI-compatible
+// {"data": [...]} shape every other provider answers with. The model's
+// usable id is its "name" ("@cf/meta/llama-3.3-70b-instruct-fp8-fast"), not
+// the catalogue "id" field, which is an opaque UUID.
+func parseCloudflareModels(body []byte) ([]RemoteModel, error) {
+	var payload struct {
+		Success bool `json:"success"`
+		Errors  []struct {
+			Message string `json:"message"`
+		} `json:"errors"`
+		Result []struct {
+			Name string `json:"name"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal(body, &payload); err != nil {
+		return nil, fmt.Errorf("decode models: %w", err)
+	}
+	if !payload.Success {
+		msg := "request failed"
+		if len(payload.Errors) > 0 && strings.TrimSpace(payload.Errors[0].Message) != "" {
+			msg = payload.Errors[0].Message
+		}
+		return nil, fmt.Errorf("cloudflare: %s", msg)
+	}
+	out := make([]RemoteModel, 0, len(payload.Result))
+	for _, m := range payload.Result {
+		if name := strings.TrimSpace(m.Name); name != "" {
+			out = append(out, RemoteModel{ID: name})
+		}
+	}
+	return out, nil
 }
 
 func truncateForErr(s string, n int) string {

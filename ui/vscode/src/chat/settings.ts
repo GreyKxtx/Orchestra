@@ -443,8 +443,8 @@ export class SettingsView {
           persist: true,
         });
         const note =
-          apiKey && !model
-            ? "Provider credentials saved — pick a model and save again to activate"
+          !model
+            ? "Provider saved — pick a model and save again to activate"
             : "Model settings saved";
         void vscode.window.showInformationMessage(note);
         await this.pushState();

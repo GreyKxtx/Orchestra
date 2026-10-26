@@ -55,6 +55,8 @@ func specFor(provider, apiBase string) providerSpec {
 		return newSpec("anthropic")
 	case "azure":
 		return newSpec("azure")
+	case "cloudflare":
+		return newSpec("cloudflare")
 	}
 	return providerSpec{modelsAuth: "bearer"}
 }
@@ -91,6 +93,13 @@ func (s providerSpec) modelsURLs(base, azureVersion string) []string {
 			v = defaultAzureAPIVersion
 		}
 		return []string{strings.TrimSuffix(base, "/openai") + "/openai/models?api-version=" + url.QueryEscape(v)}
+	case "cloudflare":
+		// Workers AI's OpenAI-compatible gateway never answers GET /models
+		// (HTTP 405, "GET not supported for requested URI") — only its own
+		// REST API lists what the account can use, one path up from the
+		// gateway's /v1. per_page=100 covers the whole catalogue in one
+		// request without paging through it.
+		return []string{strings.TrimSuffix(base, "/v1") + "/models/search?per_page=100"}
 	case "":
 		// A local server: LM Studio and Ollama serve /v1/models from their
 		// bare root, a vLLM base already ends in /v1.

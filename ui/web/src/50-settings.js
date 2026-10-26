@@ -573,8 +573,8 @@
         if (msg.multimodal !== undefined) params.multimodal = Boolean(msg.multimodal);
         await settingsRpc("runtime.configure_llm", params);
         settingsNote(
-          apiKey && !model
-            ? "Provider credentials saved — pick a model and save again to activate"
+          !model
+            ? "Provider saved — pick a model and save again to activate"
             : i18n("set.note.model_saved")
         );
         // The chat's own pill and context gauge show the model too; a change
