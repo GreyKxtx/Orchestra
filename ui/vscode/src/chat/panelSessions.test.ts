@@ -401,3 +401,68 @@ test("how much of a chat's log could not be read reaches the page", async () => 
   await h.settle();
   assert.deepEqual(h.only("trajectory").pop(), { type: "trajectory", recorded: true, events: [], unreadable: 3 });
 });
+
+for (const [type, method] of [
+  ["rewindToMessage", "session.rewind"],
+  ["forkFromMessage", "session.fork"],
+] as const) {
+  test(`${type} acts on the chat it was clicked in, whichever is open when its turn has ended`, async () => {
+    const h = new ChatHost("a");
+    h.views.a = { ui_messages: [{ role: "user", text: "q0", turn_id: "t0" }] };
+    h.views.b = { ui_messages: [{ role: "user", text: "other", turn_id: "x" }] };
+    const turn = await h.send("build it");
+    await h.click({ type, uiIndex: 0 } as never); // stops the turn, and waits for its end
+    await h.click({ type: "openSession", sessionId: "b" });
+    h.shown.length = 0;
+    turn.reject("request cancelled");
+    await h.settle();
+    assert.equal(h.last(method).params.session_id, "a", "another chat was cut");
+    if (type === "rewindToMessage") {
+      assert.ok(!h.types().includes("clearMessages"), "the open chat was drawn again for another chat's rewind");
+    }
+  });
+}
+
+test("a click in the messages is about their chat, though another is being opened", async () => {
+  const h = new ChatHost("a");
+  h.views.a = { ui_messages: [{ role: "user", text: "q0", turn_id: "t0" }] };
+  h.views.b = { ui_messages: [{ role: "user", text: "other", turn_id: "x" }] };
+  h.hold("session.get");
+  await h.click({ type: "openSession", sessionId: "b" }); // the messages of "a" are still there
+  await h.click({ type: "rewindToMessage", uiIndex: 0 });
+  assert.equal(h.last("session.rewind").params.session_id, "a");
+});
+
+test("the core dies in the middle of a turn: its chat says why, and the turn is over", async () => {
+  const h = new ChatHost("a");
+  await h.send("build it");
+  h.event("a", { type: "tool_call_start", tool_call_id: "t1", tool_call_name: "bash", step: 1 });
+  await h.settle();
+  h.shown.length = 0;
+  await h.die();
+  assert.match(h.only("error").map((m) => m.message).join(), /core exited/);
+  assert.deepEqual(h.only("turnComplete").map((m) => m.ok), [false]);
+  assert.equal(h.only("status").pop()?.status, "error");
+
+  // The next message goes to the chat on screen, with a core started for it.
+  const again = await h.send("go on");
+  assert.equal(h.last("session.start").params.session_id, "a");
+  assert.equal(again.params.session_id, "a");
+  h.shown.length = 0;
+  h.event("a", { type: "message_delta", content: "here", turn_id: "t2" });
+  await h.settle();
+  assert.ok(h.types().includes("deltaSync"), "the turn after it is not drawn");
+});
+
+test("an error that says cancelled is a failure when nobody pressed Stop", async () => {
+  const h = new ChatHost("a");
+  const turn = await h.send("build it");
+  h.shown.length = 0;
+  turn.reject("llm: upstream cancelled the stream (502)");
+  await h.settle();
+  assert.deepEqual(h.only("turnNotice").map((m) => [m.kind, m.text]), [
+    ["error", "llm: upstream cancelled the stream (502)"],
+  ]);
+  assert.deepEqual(h.only("turnComplete").map((m) => m.ok), [false]);
+  assert.equal(h.only("status").pop()?.status, "error");
+});

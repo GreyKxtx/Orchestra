@@ -457,7 +457,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
     if (!needsHtml) {
       // Webview state is intact — just make sure the session is alive.
       try {
-        await this.session.startSession();
+        await this.resumeSession();
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         this.post({ type: "error", message });
@@ -540,11 +540,24 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
   }
 
   /**
-   * Whether what happens in this session is drawn as it happens: it is the open
-   * chat, and its messages are already on screen.
+   * Whether what happens in this session is drawn as it happens: its messages
+   * are on screen, and another chat is not about to take their place. The core
+   * is not asked which session is open: one that died has none.
    */
   private isOnScreen(sessionId: string): boolean {
-    return !this.painting && (this.session.getSessionId() || "") === sessionId;
+    return !this.painting && this.drawnSessionId === sessionId;
+  }
+
+  /** The chat the person is in: the open one, or with the core gone the one they still see. */
+  private openChat(): string {
+    return this.session.getSessionId() || this.drawnSessionId;
+  }
+
+  /** The open session, with a core started for it if there is none: in the chat on screen, not in the one used last. */
+  private async resumeSession(): Promise<string> {
+    const id = await this.session.startSession({ sessionId: this.openChat() });
+    this.drawnSessionId ||= id;
+    return id;
   }
 
   /**
@@ -1082,7 +1095,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
         case "send": {
           await this.handleSendRequest({
             id: crypto.randomUUID(),
-            sessionId: this.session.getSessionId() || "",
+            sessionId: this.openChat(),
             text: msg.text,
             mode: msg.mode,
             profile: msg.profile,
@@ -1111,7 +1124,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
           return;
         }
         case "cancelTurn": {
-          const sid = this.session.getSessionId() || "";
+          const sid = this.openChat();
           this.clearSendQueue(sid);
           if (this.turnSessionId && this.turnSessionId !== sid) {
             return; // another chat's turn is not this composer's to stop
@@ -1127,7 +1140,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
           return;
         }
         case "applyPending": {
-          const sid = msg.sessionId || this.session.getSessionId() || "";
+          const sid = msg.sessionId || this.openChat();
           try {
             const paths = Array.isArray(msg.paths)
               ? msg.paths.filter((p): p is string => typeof p === "string" && p.trim() !== "")
@@ -1152,7 +1165,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
           return;
         }
         case "discardPending": {
-          const sid = msg.sessionId || this.session.getSessionId() || "";
+          const sid = msg.sessionId || this.openChat();
           try {
             const paths = Array.isArray(msg.paths)
               ? msg.paths.filter((p): p is string => typeof p === "string" && p.trim() !== "")
@@ -1199,9 +1212,10 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
           if (typeof msg.uiIndex !== "number" || msg.uiIndex < 0) {
             return;
           }
+          const sid = this.drawnSessionId; // the message that was clicked is its
           try {
-            await this.stopTurn(this.session.getSessionId() || "");
-            const res = await this.session.forkSession(msg.uiIndex);
+            await this.stopTurn(sid);
+            const res = await this.session.forkSession(sid, msg.uiIndex);
             if (!res.sessionId) {
               throw new Error("fork returned no session");
             }
@@ -1222,14 +1236,14 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
           if (typeof msg.uiIndex !== "number" || msg.uiIndex < 0) {
             return;
           }
-          const sid = this.session.getSessionId() || "";
+          const sid = this.drawnSessionId; // the message that was clicked is its
           try {
             await this.stopTurn(sid);
             let res: { uiMessages: number; historyMessages: number } | undefined;
             let lastErr: unknown;
             for (let attempt = 0; attempt < 8; attempt++) {
               try {
-                res = await this.session.rewindSession(msg.uiIndex);
+                res = await this.session.rewindSession(sid, msg.uiIndex);
                 lastErr = undefined;
                 break;
               } catch (err) {
@@ -1249,10 +1263,12 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
               `Orchestra: rewound to message (${res.uiMessages} UI msgs)`
             );
             this.keepPending(sid, undefined);
-            await this.refreshHeaderAndHistory();
+            if (this.openChat() === sid) {
+              await this.refreshHeaderAndHistory();
+            }
           } catch (err) {
             const message = err instanceof Error ? err.message : String(err);
-            this.post({ type: "error", message });
+            this.tell(sid, { type: "error", message });
             void vscode.window.showErrorMessage(`Orchestra rewind: ${message}`);
           }
           return;
@@ -1386,7 +1402,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
 
   /** What waits in the open chat: another chat's messages are that chat's to show. */
   private postQueueUpdate(): void {
-    const open = this.session.getSessionId() || "";
+    const open = this.openChat();
     this.post({
       type: "queueUpdate",
       items: this.sendQueue.filter((q) => q.sessionId === open).map((q) => ({
@@ -1452,7 +1468,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
     let prepared: ChatFileRef[] | undefined;
     let echoFiles: ChatFileRef[] | undefined;
     try {
-      const openId = await this.session.startSession();
+      const openId = await this.resumeSession();
       for (const it of [item, ...this.sendQueue]) {
         it.sessionId ||= openId;
       }
@@ -1525,7 +1541,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
     } catch (err) {
       const message = err instanceof RpcError ? err.reason : err instanceof Error ? err.message : String(err);
       // Whatever cancelled work says last: a stopped turn did not fail.
-      ok = saysCancelled(message);
+      ok = this.turnStopped && saysCancelled(message);
       if (turn.turnId && (ok || err instanceof RpcError)) {
         // The core has written why into the chat; this is the same line, live.
         this.draw(sid, [...turn.interrupt(), ...turn.notice(ok ? "info" : "error", ok ? "the turn was stopped" : message)]);
@@ -1663,7 +1679,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
    * from the composer — is taken for the open one.
    */
   private sessionOfEvent(sessionId: string | undefined): string {
-    return sessionId || this.session.getSessionId() || "";
+    return sessionId || this.openChat();
   }
 
   /** Output of a running command, as it is printed. */
@@ -1877,7 +1893,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
    * the TUI's /skill command does — as a system note in the chat. */
   private async runSkillCommand(name: string, args: string): Promise<void> {
     // It can take minutes, and the person can be in another chat by then.
-    const sid = this.session.getSessionId() || "";
+    const sid = this.openChat();
     try {
       const result = await this.session.invokeSkill(name, args);
       const head = t("slash.skill_result", {

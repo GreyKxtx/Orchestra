@@ -18,6 +18,7 @@ import type {
   TrajectoryEvent,
   WorkflowStagePayload,
 } from "./protocol/events";
+import { saysCancelled } from "./shared/coreEvents";
 import { coreSettings } from "./shared/coreSettings";
 import type { RawUIMessage } from "./shared/savedChat";
 // The protocol versions this extension speaks, newest and oldest, from the
@@ -734,7 +735,7 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
       return result;
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      if (/cancel/i.test(msg)) {
+      if (this.messageStopped && saysCancelled(msg)) {
         this.setStatus("ready", sessionId, sessionId);
       } else {
         this.setStatus("error", msg, sessionId);
@@ -857,7 +858,7 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
     );
   }
 
-  async rewindSession(uiMessageIndex: number): Promise<{
+  async rewindSession(sessionId: string, uiMessageIndex: number): Promise<{
     uiMessages: number;
     historyMessages: number;
   }> {
@@ -865,7 +866,6 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
     if (!this.client) {
       throw new Error("core client missing");
     }
-    const sessionId = (this.sessionId || "").trim();
     if (!sessionId) {
       throw new Error("session_id required");
     }
@@ -884,7 +884,7 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
    * Branch a new session from a user checkpoint, leaving this one intact
    * (session.fork). Returns the new session's id; the caller switches to it.
    */
-  async forkSession(uiMessageIndex: number): Promise<{
+  async forkSession(sessionId: string, uiMessageIndex: number): Promise<{
     sessionId: string;
     parentId: string;
     uiMessages: number;
@@ -893,7 +893,6 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
     if (!this.client) {
       throw new Error("core client missing");
     }
-    const sessionId = (this.sessionId || "").trim();
     if (!sessionId) {
       throw new Error("session_id required");
     }
@@ -1024,17 +1023,7 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
       this.output.appendLine(`[orchestra] rpc error: ${err.message}`);
       this.setStatus("error", err.message);
     });
-    client.on("exit", () => {
-      if (this.client !== client) {
-        return;
-      }
-      this.output.appendLine("[orchestra] core process exited");
-      this.client = undefined;
-      this.sessionId = undefined;
-      this.coreInitialized = false;
-      this.dropAsks("core exited");
-      this.setStatus("idle", "core exited");
-    });
+    client.on("exit", () => this.coreExited(client));
     client.on("notification", (method: string, params: unknown) => {
       if (this.client !== client) {
         return;
@@ -1101,6 +1090,18 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
       this.teardownClient();
       throw err;
     }
+  }
+
+  private coreExited(client: RpcClient): void {
+    if (this.client !== client) {
+      return;
+    }
+    this.output.appendLine("[orchestra] core process exited");
+    this.client = undefined;
+    this.sessionId = undefined;
+    this.coreInitialized = false;
+    this.dropAsks("core exited");
+    this.setStatus("idle", "core exited");
   }
 
   private handleNotification(method: string, params: unknown): void {

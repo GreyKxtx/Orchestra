@@ -18,6 +18,8 @@ export interface CoreCall {
   resolve(result: unknown): void;
   /** The core answers with an error. */
   reject(message: string): void;
+  /** The core is gone before it answered. */
+  lost(): void;
 }
 
 export interface FakeView {
@@ -56,11 +58,15 @@ export class ChatHost {
       sessionId,
       coreInitialized: true,
       trustOffered: true,
-      ensure: async () => undefined,
+      ensure: async () => {
+        const session = this.session as unknown as { client?: unknown };
+        session.client ??= client;
+      },
     });
     this.views[sessionId] = { ui_messages: [] };
     this.panel = new ChatPanel(this.session, { fsPath: "/ext" } as vscode.Uri);
     Object.assign(this.panel, {
+      drawnSessionId: sessionId,
       sidebar: { webview: { postMessage: (m: HostToWebview) => void this.shown.push(structuredClone(m)) } },
     });
   }
@@ -74,12 +80,23 @@ export class ChatHost {
         params: structuredClone(params),
         resolve,
         reject: (message) => reject(new RpcError(-32000, message)),
+        lost: () => reject(new Error("orchestra core exited (code=2, signal=null)")),
       });
       const answer = this.answer(method, params);
       if (answer !== undefined) {
         resolve(structuredClone(answer));
       }
     });
+  }
+
+  /** The core's process ends: what it was asked is refused, then the client says so (rpc/client.ts). */
+  async die(): Promise<void> {
+    for (const call of this.calls) {
+      call.lost();
+    }
+    const session = this.session as unknown as { client: unknown; coreExited(client: unknown): void };
+    session.coreExited(session.client);
+    await this.settle();
   }
 
   /** From now on the test answers this method itself (last(method).resolve). */
