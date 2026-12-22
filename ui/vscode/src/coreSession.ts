@@ -69,6 +69,8 @@ export interface SessionView {
   externalTurn: boolean;
   /** A previous turn holder died mid-turn; history kept up to the last persisted step. */
   interrupted: boolean;
+  /** Edits of an earlier turn wait for review. */
+  hasPending: boolean;
 }
 
 export interface ModelInfo {
@@ -130,7 +132,8 @@ export interface OrchestraConfigView {
 }
 
 export interface CoreSessionEvents {
-  status: (status: ConnectionStatus, detail?: string) => void;
+  /** sessionId: whose turn this is about; absent when it is about the core. */
+  status: (status: ConnectionStatus, detail?: string, sessionId?: string) => void;
   agentEvent: (event: AgentEventParams) => void;
   execChunk: (payload: ExecChunkPayload) => void;
   workflowStage: (phase: "start" | "done", stage: WorkflowStagePayload) => void;
@@ -171,6 +174,8 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
   >();
   /** In-flight session.message JSON-RPC id (for $/cancelRequest). */
   private messageRequestId: number | undefined;
+  /** Orders session.start calls: the chat opened last is the one that stays open. */
+  private startSeq = 0;
 
   constructor(
     output: vscode.OutputChannel,
@@ -273,6 +278,12 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
     const forceNew = options?.forceNew === true;
     let reopenId = options?.sessionId?.trim() || "";
 
+    // Before the remembered one: that is written a moment after a chat is
+    // opened, and until then it still names the chat before it.
+    if (!forceNew && this.sessionId && (!reopenId || this.sessionId === reopenId)) {
+      this.setStatus("ready", this.sessionId);
+      return this.sessionId;
+    }
     if (!forceNew && !reopenId) {
       reopenId = this.getPersistedSessionId() || "";
     }
@@ -280,21 +291,11 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
       reopenId = (await this.mostRecentSessionId()) || "";
     }
 
-    if (!forceNew && !reopenId && this.sessionId) {
-      this.setStatus("ready", this.sessionId);
-      return this.sessionId;
-    }
-    if (!forceNew && reopenId && this.sessionId === reopenId) {
-      this.setStatus("ready", this.sessionId);
-      return this.sessionId;
-    }
-
     const params: Record<string, unknown> = {};
-    if (forceNew) {
-      this.sessionId = undefined;
-    } else if (reopenId) {
+    if (!forceNew && reopenId) {
       params.session_id = reopenId;
     }
+    const seq = ++this.startSeq;
 
     this.output.appendLine(
       forceNew
@@ -309,6 +310,9 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
     const id = typeof result.session_id === "string" ? result.session_id.trim() : "";
     if (!id) {
       throw new Error(`session.start returned no session_id: ${JSON.stringify(result)}`);
+    }
+    if (seq !== this.startSeq) {
+      return id; // another chat was opened while the core answered
     }
     this.sessionId = id;
     this.output.appendLine(`[orchestra] session_id: ${id}`);
@@ -385,10 +389,14 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
   }
 
   /**
-   * Append or update the assistant turn in ui_messages (TUI-compatible projection).
+   * Append or update the assistant turn in a session's ui_messages
+   * (TUI-compatible projection). The session is the one the turn ran in, which
+   * is not always the one that is open.
    */
-  async syncUIProjection(projection?: AssistantTurnProjection | string): Promise<void> {
-    const id = this.sessionId;
+  async syncUIProjection(
+    projection: AssistantTurnProjection | string | undefined,
+    id: string
+  ): Promise<void> {
     if (!id || !this.client) {
       return;
     }
@@ -481,6 +489,7 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
       cost_usd?: number;
       external_turn?: boolean;
       interrupted?: boolean;
+      has_pending?: boolean;
     };
     return {
       sessionId: result.session_id || id,
@@ -490,6 +499,7 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
       costUSD: typeof result.cost_usd === "number" ? result.cost_usd : 0,
       externalTurn: result.external_turn === true,
       interrupted: result.interrupted === true,
+      hasPending: result.has_pending === true,
     };
   }
 
@@ -532,8 +542,7 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
   }
 
   /** Best-effort: set human title when session still untitled (preserves ui_messages). */
-  async maybeSetSessionTitle(title: string): Promise<void> {
-    const id = this.sessionId;
+  async maybeSetSessionTitle(title: string, id: string): Promise<void> {
     if (!id || !this.client) {
       return;
     }
@@ -1327,6 +1336,8 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
   async sendMessage(
     content: string,
     options?: {
+      /** The chat the message was typed in; the open one when left out. */
+      sessionId?: string;
       apply?: boolean;
       mode?: string;
       profile?: string;
@@ -1355,12 +1366,13 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
     if (!text && attachments.length === 0) {
       throw new Error("empty message");
     }
-    const sessionId = await this.startSession();
+    const openId = await this.startSession();
+    const sessionId = options?.sessionId || openId;
     if (!this.client) {
       throw new Error("core client missing");
     }
 
-    this.setStatus("running");
+    this.setStatus("running", undefined, sessionId);
     this.output.appendLine(
       `[orchestra] session.message (${text.length} chars)` +
         (options?.mode ? ` mode=${options.mode}` : "") +
@@ -1425,14 +1437,14 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
           throw err;
         }
       }
-      this.setStatus("ready", sessionId);
+      this.setStatus("ready", sessionId, sessionId);
       return result;
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       if (/cancel/i.test(msg)) {
-        this.setStatus("ready", sessionId);
+        this.setStatus("ready", sessionId, sessionId);
       } else {
-        this.setStatus("error", msg);
+        this.setStatus("error", msg, sessionId);
       }
       throw err;
     } finally {
@@ -1441,10 +1453,9 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
   }
 
   /** Abort the in-flight session turn (session.cancel first, then $/cancelRequest). */
-  async cancelTurn(): Promise<void> {
+  async cancelTurn(sessionId: string | undefined): Promise<void> {
     // Unblock the core if it is parked on a permission/question dialog.
     this.rejectPendingResolvers("turn cancelled");
-    const sessionId = this.sessionId;
     const client = this.client;
     const reqId = this.messageRequestId;
     // Cancel the agent turn on the server BEFORE rejecting the local RPC
@@ -1461,14 +1472,13 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
       client.cancelRequest(reqId);
     }
     if (this.getConnectionStatus() === "running") {
-      this.setStatus("ready", sessionId);
+      this.setStatus("ready", sessionId, sessionId);
     }
     this.output.appendLine("[orchestra] turn cancelled");
   }
 
   /** Best-effort: clear a stuck busy flag without aborting a local promise. */
-  async clearServerBusy(): Promise<void> {
-    const sessionId = this.sessionId;
+  async clearServerBusy(sessionId: string): Promise<void> {
     const client = this.client;
     if (!sessionId || !client || client.isClosed) {
       return;
@@ -1481,6 +1491,7 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
   }
 
   async applyPending(
+    sessionId: string,
     backup = true,
     paths?: string[]
   ): Promise<{ applied: boolean; remainingOps?: unknown[] }> {
@@ -1488,7 +1499,6 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
     if (!this.client) {
       throw new Error("core client missing");
     }
-    const sessionId = (this.sessionId || "").trim();
     if (!sessionId) {
       throw new Error("session_id required");
     }
@@ -1511,13 +1521,13 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
   }
 
   async discardPending(
+    sessionId: string,
     paths?: string[]
   ): Promise<{ discarded: boolean; remainingOps?: unknown[] }> {
     await this.ensure();
     if (!this.client) {
       throw new Error("core client missing");
     }
-    const sessionId = (this.sessionId || "").trim();
     if (!sessionId) {
       throw new Error("session_id required");
     }
@@ -1865,9 +1875,9 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
     return Promise.reject(new Error(`unsupported server request: ${method}`));
   }
 
-  private setStatus(status: ConnectionStatus, detail?: string): void {
+  private setStatus(status: ConnectionStatus, detail?: string, sessionId?: string): void {
     this.status = status;
-    this.emit("status", status, detail);
+    this.emit("status", status, detail, sessionId);
   }
 }
 
@@ -1966,6 +1976,8 @@ function parseExecChunk(params: unknown): ExecChunkPayload | undefined {
     chunk,
     session_id: typeof p.session_id === "string" ? p.session_id : undefined,
     turn_id: typeof p.turn_id === "string" ? p.turn_id : undefined,
+    scope: typeof p.scope === "string" ? p.scope : undefined,
+    task_id: typeof p.task_id === "string" ? p.task_id : undefined,
   };
 }
 

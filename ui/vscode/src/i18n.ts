@@ -35,6 +35,8 @@ const CATALOGUE: Record<UiLang, Record<string, string>> = {
       "ui_sync failed — the last answer may not be saved to history: {detail}",
     "notice.session_busy":
       "session is busy: the previous turn is still running. Press Stop to interrupt it.",
+    "notice.waits_for_other_chat":
+      "Another chat of this project is working. This message waits here and goes out when that turn ends.",
     "notice.memory_written": "Memory: note written to agent.md ({source})",
     "notice.memory_failed": "Memory: could not write — {detail}",
     "memory.source.model": "the model's own summary",
@@ -63,6 +65,8 @@ const CATALOGUE: Record<UiLang, Record<string, string>> = {
       "ui_sync failed — последний ответ может не сохраниться в истории: {detail}",
     "notice.session_busy":
       "session is busy: предыдущий ход ещё выполняется. Нажмите Stop, чтобы прервать его.",
+    "notice.waits_for_other_chat":
+      "Сейчас работает другой чат этого проекта. Сообщение ждёт здесь и уйдёт, когда тот ход закончится.",
     "notice.memory_written": "Память: заметка записана в agent.md ({source})",
     "notice.memory_failed": "Память: запись не удалась — {detail}",
     "memory.source.model": "сводка модели",

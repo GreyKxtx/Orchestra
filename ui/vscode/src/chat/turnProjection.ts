@@ -29,6 +29,10 @@ export interface TurnToolTracker {
   status: "running" | "completed" | "failed" | "skipped";
   result: string;
   diagnostics?: ToolDiagnosticPayload[];
+  /** The turn's step that called it: what its live output is matched by. */
+  step?: number;
+  /** What its command has printed while it runs. */
+  output?: string;
   /** Epoch ms when the tool started; set while it is still running. */
   startedAt?: number;
   /** Wall time in ms, set once the tool completes. Absent when untimed. */
