@@ -153,10 +153,10 @@ func TestMoveKeys_ASharedVariableIsNotRewrittenForOne(t *testing.T) {
 func TestMoveKeys_ASavedKeyIsNotLostToTheEnvironment(t *testing.T) {
 	for _, provider := range []string{"openai", "anthropic"} {
 		t.Run(provider, func(t *testing.T) {
-			path, c := keyProject(t, "", map[string]string{".orchestra.yml": openAIProject})
+			path, _ := keyProject(t, "", map[string]string{".orchestra.yml": openAIProject})
 			t.Setenv("OPENAI_API_KEY", "sk-from-the-shell")
 			t.Setenv("ANTHROPIC_API_KEY", "sk-ant-from-the-shell")
-			c = mustLoad(t, path)
+			c := mustLoad(t, path)
 			base := map[string]string{"openai": openAIBase, "anthropic": anthropicBase}[provider]
 			switchTo(c, provider, base, "m", "sk-typed")
 			got := saveKeys(t, path, c)
