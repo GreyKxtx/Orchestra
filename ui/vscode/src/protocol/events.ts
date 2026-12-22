@@ -379,6 +379,9 @@ export type WebviewToHost =
       profile?: string;
       allowExec?: boolean;
       allowBrowser?: boolean;
+      /** With allowBrowser: click and type in the page, run scripts in it. */
+      allowBrowserDrive?: boolean;
+      allowBrowserEval?: boolean;
       files?: ChatFileRef[];
     }
   | { type: "attach" }

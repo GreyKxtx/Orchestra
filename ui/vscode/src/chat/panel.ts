@@ -55,6 +55,8 @@ interface PendingSend {
   profile?: string;
   allowExec?: boolean;
   allowBrowser?: boolean;
+  allowBrowserDrive?: boolean;
+  allowBrowserEval?: boolean;
   files?: ChatFileRef[];
 }
 
@@ -1172,6 +1174,8 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
             profile: msg.profile,
             allowExec: msg.allowExec,
             allowBrowser: msg.allowBrowser,
+            allowBrowserDrive: msg.allowBrowserDrive,
+            allowBrowserEval: msg.allowBrowserEval,
             files: msg.files,
           });
           return;
@@ -1201,7 +1205,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
           this.turnStopped = true;
           try {
             await this.session.cancelTurn(sid);
-            this.tell(sid, { type: "systemNote", text: "Turn stopped." });
+            this.tell(sid, { type: "systemNote", text: t("notice.turn_stopped") });
           } catch (err) {
             const message = err instanceof Error ? err.message : String(err);
             this.tell(sid, { type: "error", message });
@@ -1488,8 +1492,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
     if (t) {
       return t.length > 96 ? `${t.slice(0, 93)}…` : t;
     }
-    const n = item.files?.length || 0;
-    return n > 0 ? `${n} attachment${n === 1 ? "" : "s"}` : "";
+    return ""; // the page counts the files itself, in the reader's language
   }
 
   /** What waits in the open chat: another chat's messages are that chat's to show. */
@@ -1618,6 +1621,8 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
         apply: item.allowExec === true,
         allowExec: item.allowExec === true,
         allowBrowser: item.allowBrowser === true,
+        allowBrowserDrive: item.allowBrowserDrive === true,
+        allowBrowserEval: item.allowBrowserEval === true,
         mode: item.mode,
         profile: item.profile,
         attachments: prepared,
@@ -2187,6 +2192,8 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
         if (usage && event.scope !== "child") {
           if (typeof usage.prompt_tokens === "number" && usage.prompt_tokens > 0) {
             this.turnPromptCtx = usage.prompt_tokens;
+            this.turnGauge = { ...usage, cost_usd: undefined, source: "estimate" };
+            post({ type: "stepUsage", usage: this.turnGauge });
           }
         }
         break;
@@ -2251,10 +2258,10 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
         await this.onWebviewMessage({ type: "compactSession", query: arg });
         break;
       case "/sessions":
-        this.post({ type: "systemNote", text: "Open the session menu (↑ title bar) to switch chats." });
+        this.post({ type: "systemNote", text: t("slash.sessions") });
         break;
       case "/model":
-        this.post({ type: "systemNote", text: "Use the model pill in the composer to change model." });
+        this.post({ type: "systemNote", text: t("slash.model") });
         break;
       case "/settings":
         await this.showSettings();
@@ -2274,24 +2281,13 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
       case "/help":
         this.post({
           type: "systemNote",
-          text: [
-            "Slash commands:",
-            "/clear — new chat",
-            "/compact [hint] — compress LLM context",
-            "/sessions — switch session (title menu)",
-            "/model — change model (composer pill)",
-            "/settings — Orchestra settings",
-            "/trust [revoke] — trust this workspace's settings (MCP servers, hooks, consent)",
-            "/<skill-name> args — run a loaded skill",
-            "Rewind: hover a user message → ↩ Rewind",
-            "@file — mention files in composer",
-          ].join("\n"),
+          text: t("slash.help"),
         });
         break;
       case "/rewind":
         this.post({
           type: "systemNote",
-          text: "Hover a user message and click ↩ Rewind to truncate history to that checkpoint.",
+          text: t("slash.rewind"),
         });
         break;
       default: {
@@ -2300,7 +2296,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
           await this.runSkillCommand(skillName, arg ?? "");
           break;
         }
-        this.post({ type: "systemNote", text: `Unknown command: ${name}. Try /help` });
+        this.post({ type: "systemNote", text: t("slash.unknown", { name }) });
         break;
       }
     }
@@ -2309,16 +2305,19 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
   /** Runs one skill via skill.invoke and reports the result the same way
    * the TUI's /skill command does — as a system note in the chat. */
   private async runSkillCommand(name: string, args: string): Promise<void> {
+    // It can take minutes, and the person can be in another chat by then.
+    const sid = this.session.getSessionId() || "";
     try {
       const result = await this.session.invokeSkill(name, args);
-      const marker = result.marker || "(no marker)";
-      this.post({
-        type: "systemNote",
-        text: `[skill:${result.skill}] ${result.steps} step(s) · marker=${marker}\n---\n${result.output}`,
+      const head = t("slash.skill_result", {
+        name: result.skill,
+        steps: result.steps,
+        marker: result.marker || t("slash.no_marker"),
       });
+      this.tell(sid, { type: "systemNote", text: `${head}\n---\n${result.output}` });
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      this.post({ type: "systemNote", text: `[error] skill.invoke: ${msg}` });
+      const reason = err instanceof Error ? err.message : String(err);
+      this.tell(sid, { type: "systemNote", text: t("slash.skill_failed", { name, reason }) });
     }
   }
 

@@ -1433,7 +1433,7 @@
       "web.file_too_big": "{name} не прикреплён: файл больше 20 МБ.",
       "web.not_attached_outside":
         "Не прикреплено — вне рабочей области: {names}. Перетащите файл в чат или вставьте его: копия сохранится в .orchestra/attachments.",
-      "web.rewind_hint": "Наведите курсор на своё сообщение и нажмите ↩ Откатить, чтобы вернуть чат к нему.",
+      "web.rewind_hint": "Наведите курсор на своё сообщение и нажмите ↩ Откат, чтобы вернуть чат к нему.",
       "web.unknown_command": "Неизвестная команда: /{name}. Список команд — /help",
       "web.unknown_workflow": "Неизвестный workflow: {name}. Список — /workflows",
       "web.skill_result": "/{name} · шагов: {steps} · {marker}",

@@ -247,3 +247,46 @@ test("a message whose files cannot be sent goes back into the composer", async (
   assert.ok(!h.types().includes("userEcho"));
   assert.equal((await h.send("next")).params.content, "next", "the panel still thinks a turn is running");
 });
+
+test("the browser switches of the access menu reach the core", async () => {
+  const h = new ChatHost("a");
+  await h.click({
+    type: "send",
+    text: "open the page",
+    allowBrowser: true,
+    allowBrowserDrive: true,
+    allowBrowserEval: true,
+  });
+  const { params } = h.last("session.message");
+  assert.equal(params.allow_browser, true);
+  assert.equal(params.allow_browser_drive, true, "clicking and typing was allowed and not passed on");
+  assert.equal(params.allow_browser_eval, true, "running scripts was allowed and not passed on");
+});
+
+test("the context gauge moves before the provider has answered", async () => {
+  const h = new ChatHost("a");
+  await h.send("build it");
+  h.shown.length = 0;
+  h.event("a", { type: "context_estimate", data: { prompt_tokens: 9000, cost_usd: 1, context_tokens: 20000 } });
+  h.event("a", { type: "context_estimate", scope: "child", data: { prompt_tokens: 50 } });
+  const gauge = h.only("stepUsage");
+  assert.equal(gauge.length, 1, "a worker's estimate is not this gauge's");
+  assert.equal(gauge[0].usage.prompt_tokens, 9000);
+  assert.equal(gauge[0].usage.source, "estimate");
+  assert.equal(gauge[0].usage.cost_usd, undefined, "an estimate was counted as spend");
+});
+
+test("the result of a skill is said in the chat that asked for it", async () => {
+  const h = new ChatHost("a");
+  Object.assign(h.panel, { lastSkillNames: ["deploy"] });
+  h.hold("skill.invoke");
+  await h.click({ type: "slashCommand", cmd: "/deploy", arg: "now" });
+  const call = h.last("skill.invoke");
+  await h.click({ type: "openSession", sessionId: "b" });
+  h.shown.length = 0;
+  call.resolve({ skill: "deploy", steps: 1, output: "shipped" });
+  await h.settle();
+  assert.deepEqual(h.only("systemNote"), []);
+  await h.click({ type: "openSession", sessionId: "a" });
+  assert.match(h.only("systemNote").pop()?.text ?? "", /shipped/);
+});
