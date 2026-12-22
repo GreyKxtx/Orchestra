@@ -141,10 +141,10 @@ DROP TABLE IF EXISTS temp.ov_replaced_nodes;
 // cannot parse, stays as the graph has it.
 //
 // The store is one connection (NewStore), and the overlay holds it until
-// release, with the graph's writers kept out: a read under the returned context goes through it, a read with
-// any other context waits for it. Answer the whole question under the one
-// context, then release; never read the disk's graph beside a held overlay
-// on the same goroutine.
+// release, with the graph's writers kept out: a read under the returned
+// context goes through it, a read with any other context waits for it. Answer
+// the whole question under the one context, then release; never read the
+// disk's graph beside a held overlay on the same goroutine.
 func (o *Orchestrator) OverlayContext(ctx context.Context, files []StagedFile, read func(rel string) ([]byte, bool)) (context.Context, func(), error) {
 	none := func() {}
 	if o == nil || o.store == nil {
