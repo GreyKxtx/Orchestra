@@ -3105,7 +3105,9 @@
     if (!text.trim()) {
       return "";
     }
-    const lines = text.split("\n");
+    // Every separator "." refuses to match, not only "\n": a heading with one
+    // of them left on its line matched no rule below.
+    const lines = text.split(/\r\n|[\r\n\u2028\u2029]/);
     const out = [];
     let i = 0;
     while (i < lines.length) {
@@ -3143,19 +3145,19 @@
         i++;
         continue;
       }
-      const h3 = line.match(/^###\s+(.+)$/);
+      const h3 = line.match(/^###\s+(\S.*)$/);
       if (h3) {
         out.push(`<h3 class="md-h3">${markdownInline(h3[1])}</h3>`);
         i++;
         continue;
       }
-      const h2 = line.match(/^##\s+(.+)$/);
+      const h2 = line.match(/^##\s+(\S.*)$/);
       if (h2) {
         out.push(`<h2 class="md-h2">${markdownInline(h2[1])}</h2>`);
         i++;
         continue;
       }
-      const h1 = line.match(/^#\s+(.+)$/);
+      const h1 = line.match(/^#\s+(\S.*)$/);
       if (h1) {
         out.push(`<h1 class="md-h1">${markdownInline(h1[1])}</h1>`);
         i++;
@@ -3183,7 +3185,11 @@
         i++;
         continue;
       }
-      const para = [];
+      // The paragraph takes its first line whatever it holds: a line that
+      // looks like the start of another block and is none ("### " on its own)
+      // was refused here as well, and the loop never moved on.
+      const para = [line];
+      i++;
       while (
         i < lines.length &&
         lines[i].trim() &&
