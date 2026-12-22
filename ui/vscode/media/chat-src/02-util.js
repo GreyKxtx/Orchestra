@@ -51,12 +51,28 @@
     return t.length > 22 ? t.slice(0, 20) + "…" : t;
   }
 
-  /** @param {{ id: string; title?: string; model?: string }[]} tabs */
+  /**
+   * Another chat is on screen from now on. What the last one cost goes with it:
+   * the host names this one's total when it knows it (header.sessionCost).
+   * @param {string} id
+   */
+  function setActiveSession(id) {
+    if (id === activeSessionId) {
+      return;
+    }
+    activeSessionId = id;
+    sessionCostUSD = 0;
+    turnCostAccum = 0;
+    lastTurnUsage = null;
+    renderCostChip();
+  }
+
+  /** @param {{ id: string; title?: string; model?: string }[]} tabs @param {string} activeId */
   function renderSessionTabs(tabs, activeId) {
     if (!sessionTabsEl) {
       return;
     }
-    activeSessionId = activeId || "";
+    setActiveSession(activeId || "");
     sessionTabsEl.innerHTML = "";
     const list = Array.isArray(tabs) ? tabs : [];
     if (list.length === 0) {

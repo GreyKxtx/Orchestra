@@ -4723,3 +4723,21 @@ test("the buttons go to the message whose turn ended, not to the newest one", as
   assert.equal(byClass(first, "rewind-btn").length, 1);
   assert.equal(byClass(second, "rewind-btn").length, 0);
 });
+
+test("what one chat cost is not shown under another", async () => {
+  const b = await ready(loadBundle());
+  const spend = () => (b.elementById("cost-wrap").classList.contains("hidden") ? "" : b.elementById("cost-label").textContent);
+  b.elementById("cost-wrap").classList.add("hidden");
+  b.post({ type: "header", sessionId: "s-a", title: "A", sessionCost: 1.5 });
+  b.post({ type: "turnUsage", usage: { cost_usd: 0.5, entries: [] }, sessionCost: 2 });
+  assert.match(spend(), /2\.00/);
+  // The tab strip says first which chat is open; the header then comes from the
+  // last session.list and names no cost.
+  b.post({ type: "sessionTabs", activeId: "s-b", tabs: [{ id: "s-b", title: "B" }] });
+  b.post({ type: "header", sessionId: "s-b", title: "B" });
+  assert.equal(spend(), "", "the other chat's total stayed on screen");
+  b.post({ type: "header", sessionId: "s-a", title: "A", sessionCost: 2 });
+  assert.match(spend(), /2\.00/);
+  b.post({ type: "header", sessionId: "s-c", title: "C" });
+  assert.equal(spend(), "");
+});

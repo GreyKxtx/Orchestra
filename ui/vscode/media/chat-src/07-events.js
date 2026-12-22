@@ -31,12 +31,7 @@
         setBusy(true);
         break;
       case "header":
-        if (msg.sessionId && msg.sessionId !== activeSessionId) {
-          // Session switch: drop the previous session's turn breakdown.
-          lastTurnUsage = null;
-          turnCostAccum = 0;
-        }
-        activeSessionId = msg.sessionId || activeSessionId;
+        setActiveSession(msg.sessionId || activeSessionId);
         updateActiveTabTitle(msg.title || i18n("chrome.new_chat"));
         // A header that names no model at all (a new chat) keeps the chip;
         // one that names an empty model means none is chosen.
