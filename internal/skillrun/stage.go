@@ -32,7 +32,11 @@ func (r *Runner) InvokeStage(ctx context.Context, call workflow.StageCall) (*wor
 		child.onEvent = func(ev agent.AgentEvent) { sink(call.StageID, ev) }
 	}
 	out, err := r.runChild(ctx, s, child)
-	return stageOutcome(out), err
+	o := stageOutcome(out)
+	if o != nil {
+		o.Removed = r.c.Runner.RemovedPaths(ctx)
+	}
+	return o, err
 }
 
 func stageOutcome(out *app.ChildOutcome) *workflow.StageOutcome {

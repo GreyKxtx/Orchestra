@@ -98,8 +98,9 @@ func (c *Core) WorkflowRun(ctx context.Context, params WorkflowRunParams) (*Work
 	})
 
 	// The workflow's own turn: its stages stage there, and params.Apply
-	// decides whether what they staged is written once the last one is done.
-	turn := c.tools.NewTurn(tools.TurnOptions{DryRun: true, Apply: params.Apply, Memory: memory.ConfigFrom(c.cfg.Memory)})
+	// decides whether what they staged is written once the last one is done:
+	// a workflow that fails leaves the project as it was.
+	turn := c.tools.NewTurn(tools.TurnOptions{DryRun: true, Apply: params.Apply, AtEnd: true, Memory: memory.ConfigFrom(c.cfg.Memory)})
 	defer turn.Close()
 	ctx = tools.WithTurn(ctx, turn)
 
@@ -138,23 +139,11 @@ func (c *Core) WorkflowRun(ctx context.Context, params WorkflowRunParams) (*Work
 		return out, runErr
 	}
 	if params.Apply {
-		if err := c.applyStaged(ctx); err != nil {
+		if _, _, err := c.tools.ApplyStaged(ctx, false, true); err != nil {
 			return out, fmt.Errorf("workflow %q: apply: %w", w.Name, err)
 		}
 	}
 	return out, nil
-}
-
-// applyStaged writes what the turn behind ctx has staged, with backups. An
-// agent that applies does this itself with its final answer; a workflow's
-// stages only ever stage, so the workflow does it for them, once.
-func (c *Core) applyStaged(ctx context.Context) error {
-	staged := c.tools.StagedOps(ctx)
-	if len(staged) == 0 {
-		return nil
-	}
-	_, err := c.tools.FSApplyOps(ctx, tools.FSApplyOpsRequest{Ops: staged, Backup: true})
-	return err
 }
 
 // loadWorkflow finds the workflow and what its stages run on; one that is not

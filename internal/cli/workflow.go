@@ -181,6 +181,7 @@ func runWorkflowRun(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	defer runner.Close()
+	runner.SetAppliesAtEnd(applyAtEnd)
 
 	usageTracker := newUsageTracker("workflow:"+w.Name, cfg)
 	stages, err := stageConfig(cfg, w, runner, usageTracker, caps)
@@ -224,12 +225,15 @@ func runWorkflowRun(cmd *cobra.Command, args []string) error {
 		fmt.Fprintf(os.Stderr, "[workflow:%s] WARNING: stage %s ran out of attempts; went on with its last answer\n", w.Name, id)
 	}
 	if applyAtEnd {
-		resp, err := applyStaged(ctx, runner, false, true)
+		resp, removed, err := runner.ApplyStaged(ctx, false, true)
 		if err != nil {
 			return fmt.Errorf("workflow %q: apply: %w", w.Name, err)
 		}
 		if resp != nil {
 			fmt.Fprintf(os.Stderr, "[workflow:%s] changed files: %s\n", w.Name, strings.Join(resp.ChangedFiles, ", "))
+		}
+		if len(removed) > 0 {
+			fmt.Fprintf(os.Stderr, "[workflow:%s] deleted: %s\n", w.Name, strings.Join(removed, ", "))
 		}
 	}
 

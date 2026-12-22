@@ -114,6 +114,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **`src/App.tsx` and `src/app.tsx` are one file on Windows** in a turn's edits.
 - **An edit by a quick command in a preview is not lost.** On Linux a file's time moves in steps of some milliseconds; a command that changed a file right after it was copied, without changing its length, went unnoticed.
 - **A build in a preview is not an edit.** What `.gitignore` covers stays in the preview's copy of the project.
+- **A preview does not touch your files under `dist`, `build` or `node_modules`.** Those folders were links to your own: an edit waiting for review was written there by the next command, and a build replaced your output. Only dependencies are linked now, and edits never go through a link.
+- **An edit a command made in a preview does not overwrite what you saved meanwhile.** Accepting it then says the file changed.
+- **A subagent that fails deletes nothing.** Its deletion of a file that waited for review took effect at once.
+- **An edit made on top of one you accepted meanwhile can be accepted too.**
+- **`apply --pipeline` and workflows that apply at their end delete and rename at the end as well**, with their other changes. Over RPC a run that failed left the files deleted; at the terminal the deletion was dropped and the run said it had succeeded.
+- **A file that is not on disk yet can be renamed.**
 - **Previews on Windows see `node_modules`** without symlink rights, try again after a failure, and clean up after a crash.
 - **The orchestrator cannot wave itself past the PRD and the contract.** Once a job goes by the phases, skipping them, switching to a hotfix and approving the PRD are questions to you. A small job still starts at once.
 - **A worker's result is no longer lost from a department's notes** when the lead writes them at the same moment.

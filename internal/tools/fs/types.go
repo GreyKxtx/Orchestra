@@ -122,8 +122,9 @@ type FSDeleteRequest struct {
 
 type FSDeleteResponse struct {
 	Path string `json:"path"`
-	// Pending is set when the run only previews: the file is still there, and
-	// saying so is the difference between a deletion and a promise of one.
+	// Pending is set while the file is still on disk: the run only previews, or
+	// writes at its end. Saying so is the difference between a deletion and a
+	// promise of one.
 	Pending string `json:"pending,omitempty"`
 }
 
@@ -135,7 +136,7 @@ type FSRenameRequest struct {
 type FSRenameResponse struct {
 	Path    string `json:"path"`
 	NewPath string `json:"new_path"`
-	// Pending is set when the run only previews; see FSDeleteResponse.
+	// Pending is set while nothing moved on disk; see FSDeleteResponse.
 	Pending string `json:"pending,omitempty"`
 }
 

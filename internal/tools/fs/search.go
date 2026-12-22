@@ -314,7 +314,8 @@ func (c *Client) withStagedMatches(matches []search.Match, scope []string, query
 		return matches, nil
 	}
 	staged := c.Overlay.StagedFileContent()
-	if len(staged) == 0 {
+	removed := c.Overlay.removedInView()
+	if len(staged) == 0 && len(removed) == 0 {
 		return matches, nil
 	}
 	var scopes []string
@@ -332,7 +333,11 @@ func (c *Client) withStagedMatches(matches []search.Match, scope []string, query
 	for _, m := range matches {
 		rel, err := filepath.Rel(c.Root, m.FilePath)
 		if err == nil {
-			if _, isStaged := staged[filepath.ToSlash(rel)]; isStaged {
+			rel = filepath.ToSlash(rel)
+			if _, isStaged := staged[rel]; isStaged {
+				continue
+			}
+			if _, gone := removed[c.Overlay.key(rel)]; gone {
 				continue
 			}
 		}

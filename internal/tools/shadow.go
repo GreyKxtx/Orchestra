@@ -26,13 +26,16 @@ import (
 // changes nothing, which is what a remote client was promised when the core
 // refused every command in one.
 //
-// The copy leaves out .git, .orchestra and the project's exclude_dirs; an
-// excluded directory (node_modules, a build cache) is linked in so the
-// command can still read it. Files are copied once, on the turn's first
-// command; before each command the copy is brought up to date with the
-// files that changed on disk and with the staged edits, and after it the
-// files the command changed are staged — but for what the project's
-// .gitignore files name: a build's output is no edit.
+// The copy leaves out .git and .orchestra. Of the project's exclude_dirs one
+// that holds dependencies (node_modules) is linked in, so a command that
+// writes into it writes into the workspace's own; any other (dist, build) is
+// copied while it is small, since that is where a build writes, and left out
+// when it is not. Nothing on this side is ever written through a link. Files
+// are copied once, on the turn's first command; before each command the copy
+// is brought up to date with the files that changed on disk and with the
+// staged edits, and after it the files the command changed are staged — but
+// for what the project's .gitignore files name or exclude_dirs hold: a build's
+// output is no edit.
 type shadowWorkspace struct {
 	home     *shadowHome
 	root     string
@@ -48,10 +51,13 @@ type shadowWorkspace struct {
 	disk map[string]fileStamp
 	// staged is the set of paths the last sync wrote from the overlay.
 	staged map[string]bool
-	// linked is the set of excluded directories linked in, not copied;
-	// unlinked the ones that could not be, true once the model was told.
-	linked   map[string]bool
-	unlinked map[string]bool
+	// linked is the set of excluded directories linked in, copied of those
+	// copied; unseen is what a command cannot see — an excluded directory that
+	// is neither, a staged file under a linked one — true once the model was
+	// told.
+	linked map[string]bool
+	copied map[string]bool
+	unseen map[string]bool
 	// ignored is the ignored output commands left in the shadow, so that each
 	// is reported when it is written and not after every command since.
 	ignored map[string]fileStamp
@@ -70,7 +76,18 @@ type fileStamp struct {
 var (
 	shadowMaxFiles       = 20000
 	shadowMaxBytes int64 = 512 << 20
+
+	// The same for what is copied of the excluded directories, all together.
+	shadowMaxExcludedFiles       = 5000
+	shadowMaxExcludedBytes int64 = 128 << 20
 )
+
+// shadowLinkedDirs are the excluded directories a project only reads from
+// between two installs, and too large to copy.
+var shadowLinkedDirs = map[string]bool{
+	"node_modules": true, "bower_components": true, "jspm_packages": true, "vendor": true, "Pods": true,
+	".venv": true, "venv": true, "__pypackages__": true, ".tox": true, ".gradle": true, ".yarn": true, ".pnpm-store": true,
+}
 
 // shadowMaxStagedBytes is the largest file a command wrote that is staged
 // back; a build output past it stays in the shadow.
@@ -90,7 +107,8 @@ func newShadowWorkspace(src string, excludeDirs []string) (*shadowWorkspace, err
 		disk:     make(map[string]fileStamp),
 		staged:   make(map[string]bool),
 		linked:   make(map[string]bool),
-		unlinked: make(map[string]bool),
+		copied:   make(map[string]bool),
+		unseen:   make(map[string]bool),
 		ignored:  make(map[string]fileStamp),
 	}
 	for _, d := range excludeDirs {
@@ -173,6 +191,7 @@ func (s *shadowWorkspace) refreshFromDisk() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	seen := make(map[string]bool, len(s.disk))
+	room := excludedRoom{files: shadowMaxExcludedFiles, bytes: shadowMaxExcludedBytes}
 	err := filepath.WalkDir(s.src, func(path string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			if path == s.src {
@@ -189,8 +208,7 @@ func (s *shadowWorkspace) refreshFromDisk() error {
 			return nil
 		}
 		if d.IsDir() {
-			if s.skipDir(rel, d.Name()) {
-				s.linkExcluded(rel, path)
+			if s.skipDir(rel, d.Name()) && !s.inCopied(rel) && !s.copyExcluded(rel, path, &room) {
 				return filepath.SkipDir
 			}
 			return nil
@@ -231,12 +249,122 @@ func (s *shadowWorkspace) refreshFromDisk() error {
 	return nil
 }
 
-// linkExcluded links an excluded directory into the shadow so a command can
-// read it (node_modules, a build cache). One that cannot be linked is left
-// out, and collect says so: a command that fails for the lack of it would
-// otherwise read as the edit's fault.
+// excludedRoom is how much more of the excluded directories can be copied.
+type excludedRoom struct {
+	files int
+	bytes int64
+}
+
+// take reports whether the directory at path fits, and counts it if it does.
+func (r *excludedRoom) take(path string) bool {
+	left := *r
+	err := filepath.WalkDir(path, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			if p == path {
+				return err
+			}
+			return nil
+		}
+		if d.IsDir() {
+			if p != path && (shadowAlwaysSkipped[d.Name()] || shadowLinkedDirs[d.Name()]) {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		info, err := d.Info()
+		if err != nil || !d.Type().IsRegular() {
+			return nil
+		}
+		left.files--
+		left.bytes -= info.Size()
+		if left.files < 0 || left.bytes < 0 {
+			return errShadowTooLarge
+		}
+		return nil
+	})
+	if err != nil {
+		return false
+	}
+	*r = left
+	return true
+}
+
+// copyExcluded reports whether an excluded directory is copied like the rest
+// of the workspace. One of dependencies is linked instead. One that is neither
+// is left out, and collect says so: a command that fails for the lack of it
+// would otherwise read as the edit's fault.
+func (s *shadowWorkspace) copyExcluded(rel, path string, room *excludedRoom) bool {
+	name := filepath.Base(path)
+	if shadowAlwaysSkipped[name] {
+		return false
+	}
+	if shadowLinkedDirs[name] {
+		s.linkExcluded(rel, path)
+		return false
+	}
+	if room.take(path) {
+		s.copied[rel] = true
+		delete(s.unseen, rel)
+		return true
+	}
+	delete(s.copied, rel)
+	s.cannotSee(rel)
+	return false
+}
+
+// inCopied reports a directory inside an excluded one that is copied: the
+// decision was made for the whole of it. Dependencies are linked wherever they
+// lie.
+func (s *shadowWorkspace) inCopied(rel string) bool {
+	name := rel[strings.LastIndexByte(rel, '/')+1:]
+	if shadowAlwaysSkipped[name] || shadowLinkedDirs[name] {
+		return false
+	}
+	for dir := parentOf(rel); dir != ""; dir = parentOf(dir) {
+		if s.copied[dir] {
+			return true
+		}
+	}
+	return false
+}
+
+func parentOf(rel string) string {
+	return rel[:max(strings.LastIndexByte(rel, '/'), 0)]
+}
+
+// excluded reports a file under a directory that skipDir names.
+func (s *shadowWorkspace) excluded(rel string) bool {
+	for dir := parentOf(rel); dir != ""; dir = parentOf(dir) {
+		if s.skipDir(dir, dir[strings.LastIndexByte(dir, '/')+1:]) {
+			return true
+		}
+	}
+	return false
+}
+
+// holdsOurs reports whether the shadow's directory rel holds something this
+// side put there: a copy of an excluded directory, or a staged file.
+func (s *shadowWorkspace) holdsOurs(rel string) bool {
+	if s.copied[rel] || s.inCopied(rel) {
+		return true
+	}
+	for path := range s.staged {
+		if strings.HasPrefix(path, rel+"/") {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *shadowWorkspace) cannotSee(rel string) {
+	if !s.unseen[rel] {
+		s.unseen[rel] = false
+	}
+}
+
+// linkExcluded links an excluded directory into the shadow.
 func (s *shadowWorkspace) linkExcluded(rel, path string) {
-	if shadowAlwaysSkipped[filepath.Base(path)] || s.linked[rel] {
+	if s.linked[rel] {
 		return
 	}
 	dst := filepath.Join(s.root, filepath.FromSlash(rel))
@@ -245,18 +373,54 @@ func (s *shadowWorkspace) linkExcluded(rel, path string) {
 	}
 	if err := linkDir(path, dst); err == nil {
 		s.linked[rel] = true
-		delete(s.unlinked, rel)
+		delete(s.unseen, rel)
 		return
 	}
 	// A directory of that name a command made is there to be used.
-	if _, err := os.Lstat(dst); err != nil && !s.unlinked[rel] {
-		s.unlinked[rel] = false
+	if _, err := os.Lstat(dst); err != nil {
+		s.cannotSee(rel)
 	}
+}
+
+var errThroughLink = errors.New("the path leads through a link out of the preview's copy")
+
+// throughLink reports whether rel lies under a link in the shadow. What is
+// there belongs to somebody else — the workspace's own node_modules, or where
+// a command's link leads — and is not this side's to write or remove. A
+// junction is no symlink to the standard library, but no directory either.
+func (s *shadowWorkspace) throughLink(rel string) bool {
+	dir := s.root
+	for _, name := range strings.Split(parentOf(rel), "/") {
+		if name == "" {
+			return false
+		}
+		dir = filepath.Join(dir, name)
+		info, err := os.Lstat(dir)
+		if err != nil {
+			return false
+		}
+		if !info.IsDir() {
+			return true
+		}
+	}
+	return false
 }
 
 // write puts content at rel in the shadow and records what it holds.
 func (s *shadowWorkspace) write(rel string, data []byte, perm os.FileMode) (fileStamp, error) {
 	dst := filepath.Join(s.root, filepath.FromSlash(rel))
+	// Before the first command there is nothing in the way but the links made
+	// here, over directories nothing is copied into.
+	if !s.synced.IsZero() || s.linkedAbove(rel) {
+		if s.throughLink(rel) {
+			return fileStamp{}, fmt.Errorf("shadow %s: %w", rel, errThroughLink)
+		}
+		if info, err := os.Lstat(dst); err == nil && !info.Mode().IsRegular() && !info.IsDir() {
+			// A link a command put in the file's place is replaced, not
+			// followed.
+			_ = os.Remove(dst)
+		}
+	}
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		return fileStamp{}, fmt.Errorf("shadow %s: %w", rel, err)
 	}
@@ -275,8 +439,19 @@ func (s *shadowWorkspace) write(rel string, data []byte, perm os.FileMode) (file
 	return stamp, nil
 }
 
+func (s *shadowWorkspace) linkedAbove(rel string) bool {
+	for dir := parentOf(rel); dir != ""; dir = parentOf(dir) {
+		if s.linked[dir] {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *shadowWorkspace) remove(rel string) {
-	_ = os.Remove(filepath.Join(s.root, filepath.FromSlash(rel)))
+	if !s.throughLink(rel) {
+		_ = os.Remove(filepath.Join(s.root, filepath.FromSlash(rel)))
+	}
 	delete(s.shadow, rel)
 	delete(s.disk, rel)
 }
@@ -290,6 +465,12 @@ func (s *shadowWorkspace) sync(overlay *toolsfs.Overlay) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	current := overlay.StagedFileContent()
+	for rel := range current {
+		if s.throughLink(rel) {
+			s.cannotSee(rel)
+			delete(current, rel)
+		}
+	}
 	for rel := range s.staged {
 		if _, still := current[rel]; still {
 			continue
@@ -313,6 +494,9 @@ func (s *shadowWorkspace) sync(overlay *toolsfs.Overlay) error {
 			return err
 		}
 		s.disk[rel] = fileStamp{size: info.Size(), modTime: info.ModTime(), hash: stamp.hash}
+	}
+	for _, rel := range overlay.RemovedPaths() {
+		s.remove(rel)
 	}
 	for rel, content := range current {
 		s.staged[rel] = true
@@ -344,8 +528,8 @@ func (s *shadowWorkspace) untouched(path string, prev fileStamp) bool {
 
 // collect stages into the overlay the files a command changed or created in
 // the shadow, and reports what it staged and what it left: a file that is
-// ignored by the project's .gitignore, binary or larger than
-// shadowMaxStagedBytes (a build output) stays in the shadow, and a file the
+// ignored by the project's .gitignore or in an excluded directory, binary or
+// larger than shadowMaxStagedBytes (a build output) stays in the shadow, and a file the
 // command deleted stays in the workspace. A file the turn itself staged is the
 // turn's, ignored or not.
 func (s *shadowWorkspace) collect(overlay *toolsfs.Overlay, client *toolsfs.Client) (staged []string, note string) {
@@ -372,7 +556,7 @@ func (s *shadowWorkspace) collect(overlay *toolsfs.Overlay, client *toolsfs.Clie
 			return nil
 		}
 		if d.IsDir() {
-			if s.skipDir(rel, d.Name()) {
+			if s.skipDir(rel, d.Name()) && !s.holdsOurs(rel) {
 				return filepath.SkipDir
 			}
 			return nil
@@ -388,7 +572,7 @@ func (s *shadowWorkspace) collect(overlay *toolsfs.Overlay, client *toolsfs.Clie
 		if prev, ok := s.shadow[rel]; ok && prev.size == info.Size() && prev.modTime.Equal(info.ModTime()) && s.untouched(path, prev) {
 			return nil
 		}
-		if !s.staged[rel] && ignores.Ignored(rel, false) {
+		if !s.staged[rel] && (s.excluded(rel) || ignores.Ignored(rel, false)) {
 			// The walk still enters ignored directories: files copied from
 			// the workspace's own are in s.shadow, and one that is not seen
 			// counts as deleted.
@@ -412,7 +596,13 @@ func (s *shadowWorkspace) collect(overlay *toolsfs.Overlay, client *toolsfs.Clie
 			s.shadow[rel] = fileStamp{size: info.Size(), modTime: info.ModTime(), hash: hash}
 			return nil
 		}
-		if err := overlay.StageFromCommand(client, rel, string(data)); err != nil {
+		// The version the command read: the turn's own as it was synced, else
+		// the copy of the disk's. The disk may have moved on meanwhile.
+		read := s.disk[rel].hash
+		if s.staged[rel] {
+			read = s.shadow[rel].hash
+		}
+		if err := overlay.StageFromCommand(client, rel, string(data), read); err != nil {
 			skipped = append(skipped, rel)
 			return nil
 		}
@@ -423,7 +613,7 @@ func (s *shadowWorkspace) collect(overlay *toolsfs.Overlay, client *toolsfs.Clie
 	})
 	for rel := range s.shadow {
 		if !seen[rel] {
-			if s.staged[rel] || !ignores.Ignored(rel, false) {
+			if s.staged[rel] || !s.excluded(rel) && !ignores.Ignored(rel, false) {
 				deleted = append(deleted, rel)
 			}
 			delete(s.shadow, rel)
@@ -437,10 +627,10 @@ func (s *shadowWorkspace) collect(overlay *toolsfs.Overlay, client *toolsfs.Clie
 		}
 	}
 	var missing []string
-	for rel, told := range s.unlinked {
+	for rel, told := range s.unseen {
 		if !told {
 			missing = append(missing, rel)
-			s.unlinked[rel] = true
+			s.unseen[rel] = true
 		}
 	}
 	sort.Strings(staged)
@@ -453,13 +643,13 @@ func (s *shadowWorkspace) collect(overlay *toolsfs.Overlay, client *toolsfs.Clie
 		parts = append(parts, "not staged (binary or over 1 MiB): "+someOf(skipped))
 	}
 	if len(output) > 0 {
-		parts = append(parts, "left in the preview, as .gitignore names them: "+someOf(output)+" (write one with the write tool if the turn is meant to change it)")
+		parts = append(parts, "left in the preview, as build output (.gitignore or exclude_dirs names them): "+someOf(output)+" (write one with the write tool if the turn is meant to change it)")
 	}
 	if len(deleted) > 0 {
 		parts = append(parts, "deleted by the command in the preview only: "+someOf(deleted))
 	}
 	if len(missing) > 0 {
-		parts = append(parts, "commands here cannot see "+strings.Join(missing, ", ")+": the directory could not be linked into the preview's copy")
+		parts = append(parts, "commands here cannot see "+someOf(missing)+": an excluded directory too large to copy or that could not be linked, or a staged file in a linked one")
 	}
 	return staged, strings.Join(parts, "; ")
 }

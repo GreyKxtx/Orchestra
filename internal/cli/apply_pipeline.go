@@ -53,6 +53,7 @@ func (r *applyRun) runPipeline(ctx context.Context, out *applyOutcome) error {
 		return err
 	}
 	defer runner.Close()
+	runner.SetAppliesAtEnd(!r.dryRun)
 
 	// No consent is passed on: --allow-exec and --allow-web are the direct
 	// path's, and no stage was ever offered a command or the web.
@@ -99,20 +100,14 @@ func (r *applyRun) runPipeline(ctx context.Context, out *applyOutcome) error {
 	// Everything the attempts staged, one on top of the other: a file only the
 	// first attempt touched is part of what the critic accepted.
 	out.plan.Ops = runner.StagedOps(ctx)
-	if out.applyResp, err = applyStaged(ctx, runner, r.dryRun, r.backup); err != nil {
+	var removed []string
+	if out.applyResp, removed, err = runner.ApplyStaged(ctx, r.dryRun, r.backup); err != nil {
 		return fmt.Errorf("pipeline apply: %w", err)
 	}
-	return nil
-}
-
-// applyStaged writes what the runner's turn has staged, once, or with dryRun
-// says what that would change; nil when there is nothing.
-func applyStaged(ctx context.Context, runner *tools.Runner, dryRun, backup bool) (*tools.FSApplyOpsResponse, error) {
-	staged := runner.StagedOps(ctx)
-	if len(staged) == 0 {
-		return nil, nil
+	if len(removed) > 0 {
+		fmt.Fprintf(os.Stderr, "[pipeline] deleted: %s\n", strings.Join(removed, ", "))
 	}
-	return runner.FSApplyOps(ctx, tools.FSApplyOpsRequest{Ops: staged, DryRun: dryRun, Backup: backup})
+	return nil
 }
 
 // boundPipelineAttempts makes n the number of Coder→Critic cycles; the flag's

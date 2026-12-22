@@ -37,6 +37,9 @@ func (c *Client) Read(ctx context.Context, req FSReadRequest) (*FSReadResponse, 
 				Size:      int64(len(stagedContent)),
 			}, nil
 		}
+		if c.Overlay.gone(relSlash) {
+			return nil, protocol.NewError(protocol.NotFound, relSlash+" was deleted in this run", map[string]any{"path": relSlash})
+		}
 	}
 
 	maxBytes := req.MaxBytes

@@ -32,11 +32,11 @@ func (c *Client) Delete(ctx context.Context, req FSDeleteRequest) (*FSDeleteResp
 			map[string]any{"path": relSlash, "reason": "git directory"})
 	}
 
-	if _, statErr := os.Stat(abs); os.IsNotExist(statErr) {
-		// A file that is only staged so far is deleted by unstaging it.
-		if c.Overlay.dropStagedOnly(relSlash) {
-			if c.Hooks.OnDidClose != nil {
-				c.Hooks.OnDidClose(ctx, relSlash)
+	if _, statErr := os.Stat(abs); os.IsNotExist(statErr) || c.Overlay.gone(relSlash) {
+		// What is only staged so far is deleted in the overlay.
+		if len(c.Overlay.stagedUnder(relSlash)) > 0 {
+			if err := c.deleteStaged(ctx, abs, relSlash, req.Recursive); err != nil {
+				return nil, err
 			}
 			return &FSDeleteResponse{Path: relSlash}, nil
 		}
@@ -44,6 +44,16 @@ func (c *Client) Delete(ctx context.Context, req FSDeleteRequest) (*FSDeleteResp
 			map[string]any{"path": relSlash})
 	}
 
+	if c.isDryRun() && c.Overlay.AppliesAtEnd() {
+		if err := c.deleteStaged(ctx, abs, relSlash, req.Recursive); err != nil {
+			return nil, err
+		}
+		return &FSDeleteResponse{
+			Path: relSlash,
+			Pending: relSlash + " is deleted for this run, and will be removed from the disk with the run's other changes, " +
+				"when all of it is done.",
+		}, nil
+	}
 	if c.isDryRun() && !c.Overlay.CommitsToDisk() {
 		return &FSDeleteResponse{
 			Path: relSlash,
@@ -117,16 +127,29 @@ func (c *Client) Rename(ctx context.Context, req FSRenameRequest) (*FSRenameResp
 			map[string]any{"path": relSrc})
 	}
 
-	if _, statErr := os.Stat(absSrc); os.IsNotExist(statErr) {
+	_, statErr := os.Stat(absSrc)
+	onDisk := !os.IsNotExist(statErr) && !c.Overlay.gone(relSrc)
+	if !onDisk && len(c.Overlay.stagedUnder(relSrc)) == 0 {
 		return nil, protocol.NewError(protocol.InvalidLLMOutput, "source path does not exist",
 			map[string]any{"path": relSrc})
 	}
 
-	if _, statErr := os.Stat(absDst); statErr == nil {
+	if _, statErr := os.Stat(absDst); (statErr == nil && !c.Overlay.gone(relDst)) || len(c.Overlay.stagedUnder(relDst)) > 0 {
 		return nil, protocol.NewError(protocol.InvalidLLMOutput, "destination path already exists",
 			map[string]any{"new_path": relDst})
 	}
 
+	if c.isDryRun() && (!onDisk || c.Overlay.AppliesAtEnd()) {
+		if err := c.moveStaged(ctx, absSrc, relSrc, relDst); err != nil {
+			return nil, err
+		}
+		resp := &FSRenameResponse{Path: relSrc, NewPath: relDst}
+		if onDisk {
+			resp.Pending = relSrc + " is " + relDst + " for this run, and will be moved on disk with the run's other changes, " +
+				"when all of it is done."
+		}
+		return resp, nil
+	}
 	if c.isDryRun() && !c.Overlay.CommitsToDisk() {
 		return &FSRenameResponse{
 			Path:    relSrc,

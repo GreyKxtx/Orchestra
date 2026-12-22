@@ -169,9 +169,11 @@ func TestBackground_AServerStartedWithAmpersandGoesOn(t *testing.T) {
 	waitForBeat(t, root)
 	time.Sleep(4 * time.Second) // longer than a foreground command waits for it
 	before := beats(root)
-	time.Sleep(time.Second)
-	if beats(root) == before {
-		t.Fatal("the server was ended with its shell")
+	// A busy machine starts the loop's next sleep late.
+	for deadline := time.Now().Add(15 * time.Second); beats(root) == before; time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the server was ended with its shell")
+		}
 	}
 	out, err := bg.BashOutput(BashOutputRequest{BgID: resp.BgID, Peek: true})
 	if err != nil || out.Status != string(bgRunning) {

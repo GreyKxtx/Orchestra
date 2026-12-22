@@ -710,3 +710,12 @@ func (r *Runner) SetCommitsToDisk(v bool) {
 	}
 	r.turn.SetCommitsToDisk(v)
 }
+
+// SetAppliesAtEnd marks a run on the default turn that stages everything and
+// writes it once, with ApplyStaged (TurnOptions.AtEnd).
+func (r *Runner) SetAppliesAtEnd(v bool) {
+	if r == nil {
+		return
+	}
+	r.turn.overlay.SetAppliesAtEnd(v)
+}

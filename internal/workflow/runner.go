@@ -51,6 +51,9 @@ type StageOutcome struct {
 	// staged, through those and through its tools.
 	Patches []patches.Patch
 	Ops     []ops.AnyOp
+	// Removed are the files the run has deleted so far, still on disk until it
+	// applies.
+	Removed []string
 }
 
 // RunOptions controls Run behaviour.
@@ -415,6 +418,7 @@ func runStage(ctx context.Context, inv StageInvoker, s *Stage, call StageCall) (
 		all.Steps += out.Steps
 		all.Patches = append(all.Patches, out.Patches...)
 		all.Ops = append(all.Ops, out.Ops...)
+		all.Removed = out.Removed
 	}
 	all.Output = strings.Join(parts, "\n\n---\n\n")
 	return all, nil

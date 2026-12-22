@@ -36,6 +36,9 @@ func (o *StageOutcome) changes() string {
 		named[op.Path] = true
 		lines = append(lines, "[changed] "+op.Path)
 	}
+	for _, path := range o.Removed {
+		lines = append(lines, "[deleted] "+path)
+	}
 	if rest := len(lines) - maxChanges; rest > 0 {
 		lines = append(lines[:maxChanges], fmt.Sprintf("... and %d more", rest))
 	}

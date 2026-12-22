@@ -94,6 +94,7 @@ func (sf *stagedFile) op() ops.AnyOp {
 		Op:      ops.OpFileWriteAtomic,
 		Path:    sf.path,
 		Content: sf.content,
+		Mode:    sf.mode,
 		Conditions: ops.WriteAtomicConditions{
 			MustNotExist: sf.isNew,
 			FileHash:     sf.diskHash,
@@ -152,25 +153,14 @@ func (o *Overlay) dropDeleted(relSlash string) {
 				delete(o.staged, key)
 			}
 		}
-		o.mu.Unlock()
-	}
-}
-
-// dropStagedOnly unstages a file the disk does not have, wherever
-// between this overlay and the turn's it is staged, and reports whether there
-// was one: deleting it has nothing to do on disk.
-func (o *Overlay) dropStagedOnly(relSlash string) bool {
-	dropped := false
-	for ; o != nil; o = o.parent {
-		o.mu.Lock()
-		key := o.key(relSlash)
-		if _, ok := o.staged[key]; ok {
-			delete(o.staged, key)
-			dropped = true
+		// A file of the name written after this is a new change.
+		for key := range o.base {
+			if underPath(key, o.key(relSlash)) {
+				delete(o.base, key)
+			}
 		}
 		o.mu.Unlock()
 	}
-	return dropped
 }
 
 // moveRenamed takes the staged edits of relSrc, or of the files under it,

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"sort"
 	"strings"
 
 	"github.com/orchestra/orchestra/internal/lsp"
@@ -224,6 +225,28 @@ func (r *Runner) overlayAt(ctx context.Context) *fs.Overlay {
 // the turn's.
 func (r *Runner) StagedOps(ctx context.Context) []ops.AnyOp {
 	return r.overlayAt(ctx).StagedOps()
+}
+
+// ApplyStaged writes what the agent behind ctx has staged, once, and carries
+// out the deletes and renames that waited for it; with dryRun it says what that
+// would change. removed are the files deleted, among resp's changed ones too.
+// resp is nil when there was nothing to do.
+func (r *Runner) ApplyStaged(ctx context.Context, dryRun, backup bool) (resp *FSApplyOpsResponse, removed []string, err error) {
+	resp, removed, err = r.fsClient().ApplyStaged(ctx, dryRun, backup)
+	if len(removed) > 0 {
+		if resp == nil {
+			resp = &FSApplyOpsResponse{Applied: !dryRun}
+		}
+		resp.ChangedFiles = append(resp.ChangedFiles, removed...)
+		sort.Strings(resp.ChangedFiles)
+	}
+	return resp, removed, err
+}
+
+// RemovedPaths are the files the agent behind ctx sees as deleted that are
+// still on disk or staged by an owner.
+func (r *Runner) RemovedPaths(ctx context.Context) []string {
+	return r.overlayAt(ctx).RemovedPaths()
 }
 
 // StagedFileContent is every staged file the agent behind ctx sees: for a task,

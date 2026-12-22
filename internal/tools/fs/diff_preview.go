@@ -36,7 +36,7 @@ func (c *Client) Preview(ctx context.Context, req FSPreviewRequest) (*FSPreviewR
 		if staged, _, ok := c.Overlay.stagedContent(relSlash); ok {
 			current = []byte(staged)
 		} else {
-			b, readErr := os.ReadFile(absPath)
+			b, readErr := c.Overlay.readDisk(relSlash)
 			if readErr != nil && !os.IsNotExist(readErr) {
 				return nil, readErr
 			}

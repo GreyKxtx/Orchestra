@@ -73,6 +73,7 @@ func (o *Overlay) Fork() *Overlay {
 		DryRun:        o.DryRun,
 		ASTGate:       o.ASTGate,
 		commitsToDisk: o.commitsToDisk,
+		appliesAtEnd:  o.appliesAtEnd,
 		staged:        make(map[string]*stagedFile),
 		parent:        o,
 		base:          make(map[string]string),
@@ -134,6 +135,11 @@ func (o *Overlay) Commit() ([]string, error) {
 			conflicts = append(conflicts, sf.path)
 		}
 	}
+	for key, r := range o.removed {
+		if current := parent.currentHashLocked(r.path); current != "" && current != o.base[key] {
+			conflicts = append(conflicts, r.path)
+		}
+	}
 	if len(conflicts) > 0 {
 		sort.Strings(conflicts)
 		o.discardLocked()
@@ -144,23 +150,38 @@ func (o *Overlay) Commit() ([]string, error) {
 		parent.mergeLocked(key, sf, o.base[key])
 		paths = append(paths, sf.path)
 	}
+	for key, r := range o.removed {
+		if _, ok := parent.base[key]; !ok && parent.parent != nil {
+			parent.base[key] = o.base[key]
+		}
+		parent.removeLocked(key, r)
+		paths = append(paths, r.path)
+	}
+	parent.removedDirs = append(parent.removedDirs, o.removedDirs...)
 	sort.Strings(paths)
-	o.staged = make(map[string]*stagedFile)
+	o.clearLocked()
 	o.state = layerMerged
 	return paths, nil
 }
 
-// OwnPaths are the files staged in this overlay itself, sorted, without what
-// it sees of its owners.
+// OwnPaths are the files staged or deleted in this overlay itself, sorted,
+// without what it sees of its owners.
 func (o *Overlay) OwnPaths() []string {
 	if o == nil {
 		return nil
 	}
 	o.mu.RLock()
 	defer o.mu.RUnlock()
-	paths := make([]string, 0, len(o.staged))
+	return o.ownPathsLocked()
+}
+
+func (o *Overlay) ownPathsLocked() []string {
+	paths := make([]string, 0, len(o.staged)+len(o.removed))
 	for _, sf := range o.staged {
 		paths = append(paths, sf.path)
+	}
+	for _, r := range o.removed {
+		paths = append(paths, r.path)
 	}
 	sort.Strings(paths)
 	return paths
@@ -177,11 +198,7 @@ func (o *Overlay) Discard() []string {
 	if o.state != layerOpen {
 		return nil
 	}
-	paths := make([]string, 0, len(o.staged))
-	for _, sf := range o.staged {
-		paths = append(paths, sf.path)
-	}
-	sort.Strings(paths)
+	paths := o.ownPathsLocked()
 	o.discardLocked()
 	return paths
 }
@@ -203,7 +220,7 @@ func (o *Overlay) ReadFile(relSlash string) ([]byte, error) {
 }
 
 func (o *Overlay) discardLocked() {
-	o.staged = make(map[string]*stagedFile)
+	o.clearLocked()
 	o.state = layerDiscarded
 }
 
@@ -212,6 +229,9 @@ func (o *Overlay) discardLocked() {
 func (o *Overlay) currentHashLocked(relSlash string) string {
 	if sf, ok := o.staged[o.key(relSlash)]; ok {
 		return sf.hash
+	}
+	if _, ok := o.removed[o.key(relSlash)]; ok {
+		return ""
 	}
 	if o.parent != nil {
 		return o.parent.currentHash(relSlash)
@@ -232,14 +252,21 @@ func (o *Overlay) mergeLocked(key string, child *stagedFile, childBase string) {
 		sf.carried = false
 		return
 	}
-	o.staged[key] = &stagedFile{
-		path:     child.path,
-		foreign:  true,
-		content:  child.content,
-		hash:     child.hash,
-		diskHash: child.diskHash,
-		isNew:    child.isNew,
+	merged := *child
+	merged.foreign, merged.carried, merged.waited = true, false, false
+	if o.parent == nil {
+		// The version on disk now is the one the change was made to, or
+		// Commit would have refused it. The one the child noted can be older:
+		// the user may have accepted the turn's edit under it since.
+		_, removed := o.removed[key]
+		merged.diskHash = o.currentHashLocked(child.path)
+		if removed {
+			merged.diskHash = diskHash(o.root, child.path)
+		}
+		merged.isNew = merged.diskHash == ""
 	}
+	delete(o.removed, key)
+	o.staged[key] = &merged
 	if o.parent != nil {
 		if _, ok := o.base[key]; !ok {
 			o.base[key] = childBase
@@ -260,6 +287,10 @@ func (o *Overlay) effectiveStaged() map[string]stagedFile {
 	for key, sf := range o.staged {
 		own[key] = *sf
 	}
+	removed := make([]string, 0, len(o.removed))
+	for key := range o.removed {
+		removed = append(removed, key)
+	}
 	o.mu.RUnlock()
 	if parent == nil {
 		return own
@@ -267,6 +298,9 @@ func (o *Overlay) effectiveStaged() map[string]stagedFile {
 	out := parent.effectiveStaged()
 	if out == nil {
 		out = make(map[string]stagedFile, len(own))
+	}
+	for _, key := range removed {
+		delete(out, key)
 	}
 	for key, sf := range own {
 		out[key] = sf

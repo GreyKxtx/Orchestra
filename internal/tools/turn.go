@@ -42,6 +42,9 @@ type TurnOptions struct {
 	// to disk once the tool returns, delete and rename act — and commands
 	// may run even in a core that refuses them in a preview.
 	Apply bool
+	// AtEnd, with Apply: nothing reaches the disk before the run is over and
+	// Runner.ApplyStaged writes it, deletes and renames with it.
+	AtEnd bool
 	// SessionID names the session whose memory the turn's notes go to.
 	SessionID string
 	// Memory configures that memory. The zero value keeps the runner's.
@@ -91,7 +94,8 @@ func newTurn(r *Runner, overlay *fs.Overlay, opts TurnOptions) *Turn {
 		}
 	}
 	cfg.Normalize()
-	overlay.SetCommitsToDisk(opts.Apply)
+	overlay.SetCommitsToDisk(opts.Apply && !opts.AtEnd)
+	overlay.SetAppliesAtEnd(opts.Apply && opts.AtEnd)
 	return &Turn{
 		r: r, overlay: overlay,
 		dryRun: opts.DryRun, allowExecDespiteDryRun: opts.Apply,

@@ -36,7 +36,7 @@ func (c *Client) Edit(ctx context.Context, req FSEditRequest) (*FSEditResponse, 
 		if staged, _, ok := c.Overlay.stagedContent(relSlash); ok {
 			currentContent = []byte(staged)
 		} else {
-			b, readErr := os.ReadFile(absPath)
+			b, readErr := c.Overlay.readDisk(relSlash)
 			if readErr != nil && !os.IsNotExist(readErr) {
 				return nil, readErr
 			}

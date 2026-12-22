@@ -57,3 +57,11 @@ func TestInputs_ChangesNameWhatAStageDid(t *testing.T) {
 		t.Errorf("the checker was told\n%s", got)
 	}
 }
+
+// A stage that checks a change is told what was deleted.
+func TestChanges_NameWhatWasDeleted(t *testing.T) {
+	out := &StageOutcome{Ops: []ops.AnyOp{{Path: "to.txt"}}, Removed: []string{"from.txt"}}
+	if got := out.changes(); got != "[changed] to.txt\n[deleted] from.txt" {
+		t.Errorf("changes = %q", got)
+	}
+}
