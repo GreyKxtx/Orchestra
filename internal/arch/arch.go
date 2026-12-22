@@ -1,0 +1,283 @@
+// Package arch judges a project's structure from its graph of dependencies:
+// circles, modules everything goes through, functions too heavy to change,
+// dependencies against the accepted order of layers. It only computes: the
+// graph is handed to it whole, so it knows neither the store nor the model,
+// and the same graph always gives the same findings in the same order.
+package arch
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"sort"
+	"strings"
+)
+
+// Place is a line of a file.
+type Place struct {
+	File string `json:"file"`
+	Line int    `json:"line,omitempty"`
+}
+
+// Unit is what depends on what: a package in Go, a file elsewhere.
+type Unit struct {
+	ID       string
+	Language string
+	// Door is a file that only hands out what its folder has (index.ts,
+	// __init__.py): everything goes through it by design.
+	Door bool
+}
+
+// Dep is one import: From needs To.
+type Dep struct {
+	From     string `json:"from"`
+	To       string `json:"to"`
+	At       Place  `json:"at"`
+	TypeOnly bool   `json:"type_only,omitempty"` // gone once the types are checked
+	Lazy     bool   `json:"lazy,omitempty"`      // loaded when it is needed, not at start
+	Test     bool   `json:"test,omitempty"`
+}
+
+// binds reports whether the import ties the two together when the program
+// starts. The others make no circle that could hurt.
+func (d Dep) binds() bool { return !d.TypeOnly && !d.Lazy && !d.Test && d.From != d.To }
+
+// Func is a function with its size.
+type Func struct {
+	Name       string
+	At         Place
+	Lines      int
+	Complexity int
+	Test       bool
+	Generated  bool
+}
+
+// Graph is everything the analysis looks at.
+type Graph struct {
+	Units []Unit
+	Deps  []Dep
+	Funcs []Func
+}
+
+// Rules are what the project's owner decided.
+type Rules struct {
+	// Layers are path prefixes from the top down: a layer may use those below
+	// it, never those above.
+	Layers []string
+}
+
+// Kinds of findings.
+const (
+	KindCycle = "cycle"
+	KindHub   = "hub"
+	KindHeavy = "heavy_func"
+	KindLayer = "layer_break"
+)
+
+// Criteria of a project's state.
+const (
+	CriterionArch  = "arch"
+	CriterionLogic = "logic"
+)
+
+// Levels: a problem is one whoever looks, a hint may be meant.
+const (
+	LevelProblem = "problem"
+	LevelHint    = "hint"
+)
+
+// Finding is one thing to look at.
+type Finding struct {
+	ID        string   `json:"id"` // stays while the thing itself stays, wherever its lines move
+	Criterion string   `json:"criterion"`
+	Kind      string   `json:"kind"`
+	Level     string   `json:"level"`
+	Status    string   `json:"status,omitempty"`
+	Subject   string   `json:"subject"`
+	Units     []string `json:"units,omitempty"`
+	Places    []Place  `json:"places,omitempty"`
+	// Circle is the shortest way round a cycle, the first unit repeated last.
+	Circle []string `json:"circle,omitempty"`
+	// Cut are the dependencies to break: the cheapest set found.
+	Cut        []Dep `json:"cut,omitempty"`
+	In         int   `json:"in,omitempty"`
+	Out        int   `json:"out,omitempty"`
+	Lines      int   `json:"lines,omitempty"`
+	Complexity int   `json:"complexity,omitempty"`
+}
+
+// Limits below which size is not worth a word. They come from a look at four
+// projects and are floors, not a verdict: a unit must also stand out in its
+// own project.
+const (
+	hubIn, hubOut                   = 10, 15
+	heavyLines, heavyComplexity     = 150, 20
+	heavyComplexityWhateverTheLines = 60
+)
+
+// MinComplexity is the least complexity a function of a finding has: simpler
+// ones need not be handed over.
+const MinComplexity = heavyComplexity
+
+// Analyze returns the findings, the kinds in a fixed order and the worst of a
+// kind first.
+func Analyze(g Graph, r Rules) []Finding {
+	var out []Finding
+	out = append(out, cycles(g)...)
+	out = append(out, layerBreaks(g, r.Layers)...)
+	out = append(out, hubs(g)...)
+	out = append(out, heavyFuncs(g.Funcs)...)
+	return out
+}
+
+// findingID names a finding by what it is about.
+func findingID(kind string, about ...string) string {
+	sum := sha256.Sum256([]byte(kind + "\x00" + strings.Join(about, "\x00")))
+	return kind + ":" + hex.EncodeToString(sum[:6])
+}
+
+// hubs are the units that much depends on and that depend on much: a change
+// anywhere reaches them, and a change in them reaches everything. Many ways
+// out alone is the place that puts the program together, many ways in alone
+// is a base package.
+func hubs(g Graph) []Finding {
+	in, out := map[string]map[string]bool{}, map[string]map[string]bool{}
+	add := func(m map[string]map[string]bool, k, v string) {
+		if m[k] == nil {
+			m[k] = map[string]bool{}
+		}
+		m[k][v] = true
+	}
+	for _, d := range g.Deps {
+		if !d.Test && d.From != d.To {
+			add(out, d.From, d.To)
+			add(in, d.To, d.From)
+		}
+	}
+	ins, outs := make([]int, 0, len(g.Units)), make([]int, 0, len(g.Units))
+	for _, u := range g.Units {
+		ins, outs = append(ins, len(in[u.ID])), append(outs, len(out[u.ID]))
+	}
+	minIn, minOut := max(hubIn, percentile(ins, 95)), max(hubOut, percentile(outs, 95))
+	var found []Finding
+	for _, u := range g.Units {
+		i, o := len(in[u.ID]), len(out[u.ID])
+		if u.Door || i < minIn || o < minOut {
+			continue
+		}
+		found = append(found, Finding{
+			ID: findingID(KindHub, u.ID), Criterion: CriterionArch, Kind: KindHub, Level: LevelHint,
+			Subject: u.ID, Units: []string{u.ID}, In: i, Out: o,
+		})
+	}
+	sort.Slice(found, func(a, b int) bool {
+		x, y := found[a], found[b]
+		if x.In*x.Out != y.In*y.Out {
+			return x.In*x.Out > y.In*y.Out
+		}
+		return x.Subject < y.Subject
+	})
+	return found
+}
+
+// percentile is the value p percent of values are not above.
+func percentile(values []int, p int) int {
+	if len(values) == 0 {
+		return 0
+	}
+	s := append([]int(nil), values...)
+	sort.Ints(s)
+	return s[(len(s)-1)*p/100]
+}
+
+// heavyFuncs are the functions too long and too branched to hold in mind. A
+// long table is not one: it has no branches.
+func heavyFuncs(funcs []Func) []Finding {
+	var found []Finding
+	seen := map[string]int{}
+	for _, f := range funcs {
+		if f.Test || f.Generated {
+			continue
+		}
+		if (f.Lines < heavyLines || f.Complexity < heavyComplexity) && f.Complexity < heavyComplexityWhateverTheLines {
+			continue
+		}
+		about := []string{f.At.File, f.Name}
+		key := strings.Join(about, "\x00")
+		if seen[key]++; seen[key] > 1 { // a second one of the name in the file
+			about = append(about, fmt.Sprint(seen[key]))
+		}
+		found = append(found, Finding{
+			ID: findingID(KindHeavy, about...), Criterion: CriterionLogic, Kind: KindHeavy, Level: LevelHint,
+			Subject: f.Name, Places: []Place{f.At}, Lines: f.Lines, Complexity: f.Complexity,
+		})
+	}
+	sort.SliceStable(found, func(a, b int) bool {
+		x, y := found[a], found[b]
+		if x.Complexity != y.Complexity {
+			return x.Complexity > y.Complexity
+		}
+		return x.Lines > y.Lines
+	})
+	return found
+}
+
+// layerBreaks are the dependencies that go up the accepted order.
+func layerBreaks(g Graph, layers []string) []Finding {
+	if len(layers) == 0 {
+		return nil
+	}
+	pairs := map[[2]string][]Dep{}
+	for _, d := range g.Deps {
+		if d.Test || d.From == d.To {
+			continue
+		}
+		from, to := layerOf(d.From, layers), layerOf(d.To, layers)
+		if from >= 0 && to >= 0 && from > to {
+			k := [2]string{d.From, d.To}
+			pairs[k] = append(pairs[k], d)
+		}
+	}
+	var found []Finding
+	for k, deps := range pairs {
+		sortDeps(deps)
+		f := Finding{
+			ID: findingID(KindLayer, k[0], k[1]), Criterion: CriterionArch, Kind: KindLayer, Level: LevelProblem,
+			Subject: k[0] + " → " + k[1], Units: k[:], Cut: deps,
+		}
+		for _, d := range deps {
+			f.Places = append(f.Places, d.At)
+		}
+		found = append(found, f)
+	}
+	sort.Slice(found, func(a, b int) bool { return found[a].Subject < found[b].Subject })
+	return found
+}
+
+// layerOf is the place of a unit in the order, by the longest prefix, or -1.
+func layerOf(id string, layers []string) int {
+	best, length := -1, -1
+	for i, l := range layers {
+		l = strings.TrimSuffix(l, "/")
+		if (id == l || strings.HasPrefix(id, l+"/")) && len(l) > length {
+			best, length = i, len(l)
+		}
+	}
+	return best
+}
+
+func sortDeps(deps []Dep) {
+	sort.Slice(deps, func(a, b int) bool {
+		x, y := deps[a], deps[b]
+		if x.From != y.From {
+			return x.From < y.From
+		}
+		if x.To != y.To {
+			return x.To < y.To
+		}
+		if x.At.File != y.At.File {
+			return x.At.File < y.At.File
+		}
+		return x.At.Line < y.At.Line
+	})
+}

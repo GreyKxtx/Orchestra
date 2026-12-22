@@ -1,0 +1,32 @@
+name: go test
+description: >-
+  go test over the four modules. The names of the tests that failed, with what
+  they said, become annotations: those can be read on the run's page by anyone,
+  the full log only after signing in.
+
+inputs:
+  flags:
+    description: Flags for go test
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        FLAGS: ${{ inputs.flags }}
+      run: |
+        set +e
+        go test $FLAGS ./... ./protocol/... ./patch/... ./llm/... 2>&1 | tee "$RUNNER_TEMP/go-test.log"
+        rc=${PIPESTATUS[0]}
+        if [ "$rc" -ne 0 ]; then
+          # A message is one line: %0A is a line break in it. GitHub keeps ten
+          # annotations a step.
+          tr -d '\r' < "$RUNNER_TEMP/go-test.log" | awk '
+            function flush() { if (msg != "" && n++ < 9) print "::error title=go test::" msg; msg = "" }
+            /^ *--- FAIL|^panic:|^WARNING: DATA RACE|\[build failed\]|\[setup failed\]/ { flush(); msg = $0; left = 12; next }
+            /^(ok|FAIL|---|===|\?)/ { flush(); next }
+            msg != "" && left-- > 0 { gsub(/%/, "%25"); msg = msg "%0A" $0 }
+            END { flush() }'
+        fi
+        exit "$rc"

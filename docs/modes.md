@@ -40,7 +40,7 @@
 
 **Назначение:** read-only исследование кодовой базы как дочерний агент. Запускается через `task` (sync) или `task_spawn` + `task_wait`.
 
-**Инструменты (top-level Tab):** `ls`, `read`, `glob`, `grep`, `symbols`, `explore`, `repo_map`, LSP (без rename), `runtime_query`, `question`.
+**Инструменты (top-level Tab):** `ls`, `read`, `glob`, `grep`, `symbols`, `explore`, `repo_map`, `project_check`, LSP (без rename), `runtime_query`, `question`.
 **Child:** тот же набор + `task_result` (только у дочернего агента).
 
 **Ограничения:** нет записи, нет exec; nested spawn — только если режим child это допускает.

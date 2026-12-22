@@ -151,23 +151,31 @@ func ParseFile(ctx context.Context, modulePath, rootDir, filePath string) ([]Nod
 // version of filePath (LLM-11). filePath still names the file: its extension
 // picks the language, its directory the package.
 func ParseSource(ctx context.Context, modulePath, rootDir, filePath string, src []byte) ([]Node, []Edge, string, error) {
+	f, err := parseSource(ctx, modulePath, rootDir, filePath, src)
+	return f.nodes, f.edges, f.pkgName, err
+}
+
+// parseSource is ParseSource with everything the graph keeps of a file.
+func parseSource(ctx context.Context, modulePath, rootDir, filePath string, src []byte) (f parsedFile, err error) {
 	ext := strings.ToLower(filepath.Ext(filePath))
 	switch ext {
 	case ".html", ".htm":
-		return parseHTMLSource(ctx, rootDir, filePath, src)
+		f.nodes, f.edges, f.pkgName, err = parseHTMLSource(ctx, rootDir, filePath, src)
+		return f, err
 	case ".css":
-		return parseCSSSource(ctx, rootDir, filePath, src)
+		f.nodes, f.edges, f.pkgName, err = parseCSSSource(ctx, rootDir, filePath, src)
+		return f, err
 	}
 	lang := sitterLanguageFor(ext)
 	if lang == nil {
-		return nil, nil, "", nil
+		return f, nil
 	}
 
 	parser := sitter.NewParser()
 	parser.SetLanguage(lang)
 	tree, err := parser.ParseCtx(ctx, nil, src)
 	if err != nil {
-		return nil, nil, "", err
+		return f, err
 	}
 	defer tree.Close()
 
@@ -181,10 +189,13 @@ func ParseSource(ctx context.Context, modulePath, rootDir, filePath string, src 
 	}
 	root := tree.RootNode()
 
+	f.imports = importsOf(fc, root)
 	if ext == ".go" {
-		return parseGoFile(ctx, fc, root)
+		f.nodes, f.edges, f.pkgName, err = parseGoFile(ctx, fc, root)
+	} else {
+		f.nodes, f.edges, f.pkgName, err = parseGenericFile(ctx, fc, root)
 	}
-	return parseGenericFile(ctx, fc, root)
+	return f, err
 }
 
 // ---- Go-specific parsing ----

@@ -70,6 +70,7 @@ orchestra llm-ping                           # smoke-check the configured LLM
 orchestra search "regex"                     # text search using project excludes
 orchestra skills list|show <name>            # introspect file-based skills
 orchestra mcp list-tools                     # list tools from configured MCP servers
+orchestra check [--json] [--accept <id>]     # the project's problems from its code graph, no model
 orchestra trust [--status|--revoke]          # trust this workspace's machine-level settings
 ```
 

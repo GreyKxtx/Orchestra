@@ -4,9 +4,9 @@
 
 ## Версии
 
-- **`protocol.ProtocolVersion`**: `27` — core говорит на диапазоне `MinProtocolVersion..ProtocolVersion` = `25..27`
+- **`protocol.ProtocolVersion`**: `28` — core говорит на диапазоне `MinProtocolVersion..ProtocolVersion` = `25..28`
 - **`protocol.OpsVersion`**: `1`
-- **`protocol.ToolsVersion`**: `18`
+- **`protocol.ToolsVersion`**: `19`
 
 Совместимость проверяется в `initialize` (с v24 — по диапазону):
 
@@ -18,6 +18,7 @@
 
 ### История ProtocolVersion
 
+- **v28** (2026-12-22): состояние проекта. `project.check` проверяет проект по графу кода и отвечает итогом по критериям и одним списком находок; `project.accept` помечает находку как задуманную. Модель в проверке не участвует. Клиенту v27 ничего менять не нужно.
 - **v27** (2026-12-22): ответ хода записывает core. До этого в `ui_messages` он клал только сообщение пользователя, а ответ собирал и присылал обратно через `session.ui_sync` тот клиент, который его показывал; закрытое окно или обрыв связи — и ответа в чате нет. Теперь строки ответа появляются в сессии по мере хода, а `session.ui_sync` сливает собственные строки клиента и разговор не меняет, так что клиент v25/v26, присылающий весь чат, ничего не теряет и не удваивает. Новое: событие `turn_started` (`{turn_id, ui_message_index}`), поле `turn_id` у строк `ui_messages`, `running_turn_id` в `session.get`, `turn_paths` в `pending_ops` и `session.get.pending` (какие из ждущих правок сделал сам ход), `session_id` / `turn_id` в `permission/request` и `question/ask`. Всё это — дополнительные поля; клиент, который их не знает, работает как раньше.
 - **v26** (2026-10): `session.interject` — сообщение идущему ходу; событие `user_message` говорит, что оно дошло до модели.
 - **v25** (2026-09-26): resume для сессии. `session.message` принимает `resume` — `turn_id` хода этой сессии или `"last"` — и продолжает ход, который его core не довёл до конца, с его checkpoint'а (тот же механизм, что у `agent.run`: `.orchestra/runs/<turn_id>.checkpoint.json` пишется после каждого шага и при каждом изменении графа задач). Ответ `session.message` содержит `turn_id`; `session.start` переоткрытой сессии — `resumable_turn_id`, если у сессии есть ход, который можно продолжить. Сессия продолжает только свои ходы, `agent.run` — только свои прогоны.
@@ -48,6 +49,7 @@
 
 ### История ToolsVersion
 
+- **v19** (2026-12-22): `project_check` — проблемы проекта по критериям: тот же список, что `project.check` показывает человеку, не больше 20 находок. Читает файлы с диска, без staged-правок хода. Есть в режимах, где есть `explore`, кроме `orchestra`, `worker` и `documentation`.
 - **v18** (2026-09-25): `timeout_ms` у `task_wait` ограничивает ожидание, а не задачу: задача, не успевшая закончиться, возвращается со `status: "still_running"` и продолжает работать (синхронный `task` по-прежнему отменяет ребёнка, которого перестал ждать); у `task_wait{task_ids}` общий дедлайн тоже ничего не отменяет, а `integration` считается, только когда закончились все задачи набора; `task_wait` по уже собранной задаче возвращает её результат вместо «not found». `agent.turn_budget` (`max_tasks` 64, `max_tokens` без ограничения, `max_wall_s` 7200) ограничивает дерево задач хода: сверх бюджета новая задача не стартует, а по истечении времени оставшиеся отменяются. Задача, идентичная уже работающей (та же роль и тот же goal; WorkOrder сравнивается по содержимому), отклоняется, как и третья попытка задачи, дважды провалившейся в этом ходу.
 - **v17** (2026-09-25): инструмент, которого режим не предложил, отклоняется («not available in … mode»); `final.patches` проходят те же правила записи, что `write` на тот же путь (режим без `write` патчей не возвращает); plan, architecture и ask на верхнем уровне делегируют только читателям (explore, ask, scout, verifier); `exec.allow` проверяет каждую команду shell-строки и не принимает путь вместо имени программы; `bash` запускается без переменных окружения, похожих на секреты (`…_API_KEY`, `…SECRET…`, `…_PASSWORD`), кроме названных в `exec.env_passthrough`; финал агента верхнего уровня ждёт незавершённые задачи хода.
 - **v16** (2026-09-24): агентство (`agency:` в `.orchestra.yml`, см. [agency.md](agency.md)). Новые инструменты `send_message` (разговор с другим агентом/отделом; переписка пары сохраняется в `.orchestra/agency/threads/`), `agent_post` (заметка без ожидания: живому получателю — на следующем шаге, остальным — в `.orchestra/agency/inbox/`; `contract_change_request` требует `artifact` и копируется Orchestrator'у), `task_board` (все задачи хода со статусами). Они предлагаются только когда агентство включено для хода. `task` / `task_spawn` принимают `dept` и `depends_on[]`, `task_spawn` — ещё `key`; WorkOrder JSON принимает `depends_on[]` (по `task_id` других WorkOrder'ов). `task_wait` принимает `task_ids[]` и отвечает `{results[], integration}` — `integration` появляется, когда два и более воркера изменили файлы, и содержит общую проверку их правок. `subagent_type` принимает `scout` (Market Scout: веб-исследование конкурентов) и имена custom-агентов из `agents:`; enum сужается до агентов, до которых этот агент может дотянуться по `agency.flows`. Дочерние агенты получают `task` / `task_spawn` / `task_wait`, когда flows разрешают им делегировать, вплоть до `agency.max_depth`. Результат Dept Lead'а с `batch_workorders[]` рантайм раздаёт воркерам сам и возвращает `relayed.task_ids`.
@@ -1045,6 +1047,30 @@ Response `result`:
 ```json
 {"result": {"available": true, "path": "internal/core/core.go", "language": "go", "lines": 412, "bytes": 11238, "symbols": [{"name": "New", "fqn": "internal/core.New", "kind": "func", "line_start": 61, "line_end": 140, "calls_out": 18, "calls_in": 4, "preview": "func New(cfg *config.ProjectConfig) (*Core, error) {", "truncated": true}]}}
 ```
+
+### `project.check`
+
+Состояние проекта: что в нём не так, по критериям. Обновляет граф кода, считает по нему находки и сравнивает их с тем, что было известно раньше. Модель не участвует, команды проекта не запускаются, поэтому ни согласие, ни доверие не нужны. Последний отчёт лежит в `.orchestra/check.json`, то, с чем сравнивают, — в `.orchestra/arch_baseline.json`.
+
+`params`:
+
+- `last` (bool, optional) — вернуть последний отчёт, ничего не проверяя.
+
+Response `result`:
+
+- `available` (bool) — есть граф кода. Без него проверять нечего.
+- `report` (object, optional) — нет, если графа нет или с `last` ещё не было ни одной проверки:
+  - `at` (string, RFC 3339), `first` (bool) — первая проверка: сравнивать было не с чем, всё найденное записано как известное.
+  - `criteria` (array of `{name, state, problems?, hints?, new?, accepted?, why?}`) — `name`: `build`, `tests`, `arch`, `logic`, `clones`, `security`, `fragile`. `state`: `good`, `problems`, `hints` или `unchecked`; `why` говорит, чего проверка не видела. Сейчас проверяются `arch` и `logic`, остальные отвечают `unchecked`.
+  - `findings` (array) — `id` (не меняется, пока жива сама находка, даже если строки сдвинулись), `criterion`, `kind` (`cycle`, `layer_break`, `hub`, `heavy_func`), `level` (`problem` или `hint`), `status` (`new`, `known`, `accepted`), `subject`, `units[]`, `places[{file, line}]`; у `cycle` — `circle[]` и `cut[{from, to, at}]`, самый дешёвый найденный набор импортов, которые его разрывают; у `hub` — `in`, `out`; у `heavy_func` — `lines`, `complexity`.
+  - `fixed` (array, optional) — было известно, теперь не находится.
+  - `coverage` — по языкам: `linked`, `external`, `unresolved` импорты; `unread` — языки, импорты которых не читаются, с числом файлов.
+
+Порядок слоёв берётся из `architecture.layers` в `.orchestra.yml` (префиксы путей сверху вниз). То же из терминала: `orchestra check [--json] [--all] [--accept <id> --reason "…"]`.
+
+### `project.accept`
+
+`{id, reason?}`. Помечает находку последней проверки как задуманную: дальше она показывается отдельно, с причиной, и не считается проблемой. Ответ `{accepted: true}`; неизвестный `id` — ошибка `ExecFailed`.
 
 ### `attachments.store`
 

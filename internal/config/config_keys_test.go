@@ -89,6 +89,7 @@ var guardedKeys = map[string]string{
 	"apply.patch_dir":           "PatchExportDir keeps it in the project",
 	"project_root":              "outside the project it is refused until trusted (outsideRoot)",
 	"exclude_dirs":              "only hides files from the tools",
+	"architecture.layers":       "only says what orchestra check reports",
 	"context_limit_kb":          "a size",
 }
 

@@ -118,7 +118,7 @@ func appendCapabilityTools(out []llm.ToolDef, caps Capabilities) []llm.ToolDef {
 func ListTools(caps Capabilities) []llm.ToolDef {
 	out := defs(
 		"ls", "read", "glob", "write", "edit", "fs.delete", "fs.rename", "ast_rename",
-		"grep", "symbols", "explore", "repo_map", "diff.preview", "runtime_query",
+		"grep", "symbols", "explore", "repo_map", "project_check", "diff.preview", "runtime_query",
 		"todowrite", "todoread", "memory_write", "memory_read", "memory_search",
 		"lsp.definition", "lsp.references", "lsp.hover", "lsp.diagnostics", "lsp.rename",
 		"git.status", "git.log", "git.diff", "git.worktree.list",
@@ -352,7 +352,7 @@ var builtinDefs = map[string]func() llm.ToolDef{
 	"ls": fs.ToolFSList, "read": fs.ToolFSRead, "glob": fs.ToolFSGlob,
 	"write": fs.ToolFSWrite, "edit": fs.ToolFSEdit, "fs.delete": fs.ToolFSDelete, "fs.rename": fs.ToolFSRename,
 	"ast_rename": fs.ToolASTRename, "diff.preview": fs.ToolDiffPreview, "grep": fs.ToolSearchText,
-	"symbols": nav.ToolCodeSymbols, "explore": nav.ToolExploreCodebase, "repo_map": nav.ToolRepoMap,
+	"symbols": nav.ToolCodeSymbols, "explore": nav.ToolExploreCodebase, "repo_map": nav.ToolRepoMap, "project_check": nav.ToolProjectCheck,
 	"semantic_search": nav.ToolSemanticSearch, "runtime_query": session.ToolRuntimeQuery,
 	"lsp.definition": toolslsp.ToolLSPDefinition, "lsp.references": toolslsp.ToolLSPReferences,
 	"lsp.hover": toolslsp.ToolLSPHover, "lsp.diagnostics": toolslsp.ToolLSPDiagnostics, "lsp.rename": toolslsp.ToolLSPRename,

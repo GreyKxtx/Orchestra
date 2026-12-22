@@ -147,7 +147,7 @@ func list(n ...string) []string { return n }
 var buildTools = Tools{
 	Names: names(
 		list("ls", "read", "glob", "write", "edit", "fs.delete", "fs.rename",
-			"grep", "symbols", "explore", "repo_map", "diff.preview", "runtime_query",
+			"grep", "symbols", "explore", "repo_map", "project_check", "diff.preview", "runtime_query",
 			"todowrite", "todoread", "memory_write", "memory_read", "memory_search"),
 		lspRead, list("lsp.rename"), gitRead),
 	Caps: true, RepoMutating: true, Subtasks: true, Question: true,
@@ -165,7 +165,7 @@ var registry = []Spec{
 		Tools: Tools{
 			Names: names(
 				list("ls", "read", "glob", "write",
-					"grep", "symbols", "explore", "repo_map", "diff.preview", "runtime_query",
+					"grep", "symbols", "explore", "repo_map", "project_check", "diff.preview", "runtime_query",
 					"todowrite", "todoread", "plan_exit"),
 				lspRead),
 			Subtasks: true, Question: true,
@@ -192,7 +192,7 @@ var registry = []Spec{
 		Name: "explore", Kind: TopLevel, Prompt: "explore",
 		Summary: "read-only code search; returns files, symbols, lines",
 		Tools: Tools{Names: names(
-			list("ls", "read", "glob", "grep", "symbols", "explore", "repo_map"),
+			list("ls", "read", "glob", "grep", "symbols", "explore", "repo_map", "project_check"),
 			lspRead)},
 		Write: WriteNone, Spawnable: true,
 	},
@@ -213,7 +213,7 @@ var registry = []Spec{
 		Summary: "read-only Q&A about the code",
 		Tools: Tools{
 			Names: names(
-				list("ls", "read", "glob", "grep", "symbols", "explore", "repo_map"),
+				list("ls", "read", "glob", "grep", "symbols", "explore", "repo_map", "project_check"),
 				lspRead),
 			Question: true,
 		},
@@ -256,7 +256,7 @@ var registry = []Spec{
 		Tools: Tools{
 			Names: names(
 				list("ls", "read", "glob", "write",
-					"grep", "symbols", "explore", "repo_map", "diff.preview", "runtime_query",
+					"grep", "symbols", "explore", "repo_map", "project_check", "diff.preview", "runtime_query",
 					"todowrite", "todoread", "plan_exit",
 					"lesson_promote", "playbook_promote",
 					"memory_write", "memory_read", "memory_search"),
@@ -287,7 +287,7 @@ var registry = []Spec{
 		Summary: "goal-backward read-only check of finished work",
 		Tools: Tools{
 			Names: names(
-				list("ls", "read", "glob", "grep", "symbols", "explore", "repo_map", "diff.preview"),
+				list("ls", "read", "glob", "grep", "symbols", "explore", "repo_map", "project_check", "diff.preview"),
 				lspRead, list("git.status", "git.diff")),
 			Caps: true,
 		},
@@ -299,7 +299,7 @@ var registry = []Spec{
 		Tools: Tools{
 			Names: names(
 				list("ls", "read", "glob", "write", "edit",
-					"grep", "symbols", "explore", "repo_map", "diff.preview", "runtime_query",
+					"grep", "symbols", "explore", "repo_map", "project_check", "diff.preview", "runtime_query",
 					"todowrite", "todoread"),
 				lspRead, list("lsp.rename"), gitRead),
 			Caps: true, RepoMutating: true, Subtasks: true, Question: true,
@@ -314,7 +314,7 @@ var registry = []Spec{
 		Tools: Tools{
 			Names: names(
 				list("ls", "read", "glob", "write", "edit", "fs.delete", "fs.rename",
-					"grep", "symbols", "explore", "repo_map", "diff.preview", "runtime_query",
+					"grep", "symbols", "explore", "repo_map", "project_check", "diff.preview", "runtime_query",
 					"todoread", "memory_write", "memory_read", "memory_search", "task_result"),
 				lspRead, list("lsp.rename"), gitRead),
 			Caps: true, RepoMutating: true, Subtasks: true,

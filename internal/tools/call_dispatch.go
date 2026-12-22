@@ -35,6 +35,7 @@ var toolDispatchTable = map[string]toolDispatchFn{
 	"bash.kill":           dispatchRunnerTool((*Runner).ExecBashKill),
 	"semantic_search":     dispatchRunnerTool((*Runner).SemanticSearch),
 	"repo_map":            dispatchRunnerTool((*Runner).RepoMap),
+	"project_check":       dispatchRunnerTool((*Runner).ProjectCheck),
 	"ast_rename":          dispatchRunnerTool((*Runner).ASTRename),
 	"webfetch":            dispatchRunnerTool((*Runner).WebFetch),
 	"websearch":           dispatchRunnerTool((*Runner).WebSearch),

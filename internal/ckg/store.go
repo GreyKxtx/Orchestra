@@ -393,7 +393,7 @@ func (s *Store) migrate() error {
 // and stylesheets, React classNames): the schema is the same, but a graph made
 // by the older parser lacks what the new one would add, and an unchanged file
 // is otherwise never parsed again.
-const ParserVersion = 3
+const ParserVersion = 4
 
 // ensureParserVersion clears every file's stamp once when the graph was made
 // by another parser version, so the next pass hashes and parses each file
@@ -453,7 +453,8 @@ func (s *Store) ensureColumns() error {
 // ensureLinkTables creates what the relations between files are worked out
 // from. file_imports is what each file imports: the graph has one node per
 // package, whatever its files, and its import edges are the union of these
-// rows (syncPackageImports).
+// rows (syncPackageImports). imports is the same as written, line by line
+// (ImportLinks).
 func (s *Store) ensureLinkTables() error {
 	if _, err := s.db.Exec(`
         CREATE TABLE IF NOT EXISTS file_imports (
@@ -463,6 +464,16 @@ func (s *Store) ensureLinkTables() error {
             PRIMARY KEY (file_id, target_fqn),
             FOREIGN KEY(file_id) REFERENCES files(id) ON DELETE CASCADE
         ) WITHOUT ROWID;
+        CREATE TABLE IF NOT EXISTS imports (
+            file_id   INTEGER NOT NULL,
+            line      INTEGER NOT NULL,
+            raw       TEXT NOT NULL,
+            name      TEXT NOT NULL DEFAULT '',
+            type_only INTEGER NOT NULL DEFAULT 0,
+            lazy      INTEGER NOT NULL DEFAULT 0,
+            FOREIGN KEY(file_id) REFERENCES files(id) ON DELETE CASCADE
+        );
+        CREATE INDEX IF NOT EXISTS idx_imports_file_id ON imports(file_id);
         CREATE INDEX IF NOT EXISTS idx_files_package_fqn ON files(package_fqn);
         CREATE INDEX IF NOT EXISTS idx_edges_called_as ON edges(called_as) WHERE called_as IS NOT NULL`); err != nil {
 		return fmt.Errorf("ckg store: file_imports: %w", err)
@@ -849,6 +860,19 @@ func (s *Store) saveFile(ctx context.Context, f parsedFile) error {
 			}
 			if _, err := ins.ExecContext(ctx, sourceID, targetID, e.TargetFQN, e.Relation, ext); err != nil {
 				return fmt.Errorf("insert edge %s→%s: %w", e.SourceFQN, e.TargetFQN, err)
+			}
+		}
+	}
+
+	if len(f.imports) > 0 {
+		ins, err := tx.PrepareContext(ctx, `INSERT INTO imports (file_id, line, raw, name, type_only, lazy) VALUES (?, ?, ?, ?, ?, ?)`)
+		if err != nil {
+			return fmt.Errorf("prepare insert import: %w", err)
+		}
+		defer ins.Close()
+		for _, i := range f.imports {
+			if _, err := ins.ExecContext(ctx, fileID, i.Line, i.Raw, i.Name, i.TypeOnly, i.Lazy); err != nil {
+				return fmt.Errorf("insert import %s: %w", i.Raw, err)
 			}
 		}
 	}

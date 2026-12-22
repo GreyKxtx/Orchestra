@@ -1,0 +1,5 @@
+# Texts built into the binary and sent to the model. A checkout that turned
+# their line ends into CRLF (Git for Windows does by default) made a binary
+# whose prompts were longer than the ones measured.
+internal/prompt/files/** text eol=lf
+internal/workflow/catalog/builtin/** text eol=lf

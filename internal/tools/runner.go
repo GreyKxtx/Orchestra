@@ -39,6 +39,7 @@ type Runner struct {
 	// execEnvPassthrough names secret-looking variables a command still gets
 	// (exec.env_passthrough); every other one is removed from its environment.
 	execEnvPassthrough []string
+	archLayers         []string
 
 	mcpCaller MCPCaller
 
@@ -138,6 +139,9 @@ type RunnerOptions struct {
 	WebSearch config.WebSearchConfig
 
 	Embed config.EmbedConfig
+
+	// ArchLayers is architecture.layers, for project_check.
+	ArchLayers []string
 
 	LSP config.LSPConfig
 
@@ -270,6 +274,7 @@ func NewRunner(workspaceRoot string, opts RunnerOptions) (*Runner, error) {
 		execTimeout:             timeout,
 		execOutputLimit:         limit,
 		execEnvPassthrough:      opts.ExecEnvPassthrough,
+		archLayers:              opts.ArchLayers,
 		ckgStore:                store,
 		ckgProvider:             provider,
 		ckgErr:                  ckgErr,

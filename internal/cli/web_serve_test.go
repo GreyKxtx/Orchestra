@@ -63,6 +63,20 @@ func waitFor(t *testing.T, what string, cond func() bool) {
 	t.Fatalf("timed out waiting for %s", what)
 }
 
+// readDiscovery waits for the discovery file and reads it. On Windows a file
+// just renamed into place can still be held by another process (an antivirus,
+// the indexer), so it is the read that is waited for, not the name.
+func readDiscovery(t *testing.T, root string) []byte {
+	t.Helper()
+	var b []byte
+	waitFor(t, "discovery file", func() bool {
+		var err error
+		b, err = os.ReadFile(webDiscoveryPath(root))
+		return err == nil
+	})
+	return b
+}
+
 // A bare directory is fatal without --init and initialised with it. This is
 // what lets the desktop shell hand the server a folder the user just picked.
 func TestServeWeb_InitCreatesTheConfigOnlyWhenAsked(t *testing.T) {
@@ -234,10 +248,7 @@ func TestServeWeb_AnnounceLineEqualsTheDiscoveryFile(t *testing.T) {
 		webIO{Announce: annW, Stdin: stdinR})
 	announced := readAnnounce(t, annR)
 
-	b, err := os.ReadFile(webDiscoveryPath(root))
-	if err != nil {
-		t.Fatalf("discovery file: %v", err)
-	}
+	b := readDiscovery(t, root)
 	var onDisk webDiscovery
 	if err := json.Unmarshal(b, &onDisk); err != nil {
 		t.Fatalf("discovery file is not valid JSON: %v\n%s", err, b)
@@ -325,14 +336,7 @@ func TestServeWeb_WithoutAnnounceStderrKeepsTheToken(t *testing.T) {
 	t.Cleanup(restoreStderr)
 
 	cancel, done := startServeWeb(t, webRunConfig{Workspace: root, NoOpen: true}, webIO{})
-	waitFor(t, "discovery file", func() bool {
-		_, err := os.Stat(webDiscoveryPath(root))
-		return err == nil
-	})
-	b, err := os.ReadFile(webDiscoveryPath(root))
-	if err != nil {
-		t.Fatalf("discovery file: %v", err)
-	}
+	b := readDiscovery(t, root)
 	var disc webDiscovery
 	if err := json.Unmarshal(b, &disc); err != nil {
 		t.Fatalf("discovery file: %v", err)

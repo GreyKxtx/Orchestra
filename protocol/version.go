@@ -81,7 +81,9 @@ const (
 	//      session.get.pending name the turn's own edits (turn_paths);
 	//      permission/request and question/ask say whose turn asks
 	//      (session_id, turn_id).
-	ProtocolVersion = 27
+	// v28: project.check gives the project's state by criterion with one list
+	//      of findings, and project.accept marks one as meant.
+	ProtocolVersion = 28
 
 	// MinProtocolVersion is the oldest protocol version this core still
 	// speaks. initialize picks the newest version both sides speak, so a
@@ -133,7 +135,10 @@ const (
 	//      for); task_wait on an already collected task returns its result;
 	//      agent.turn_budget caps a turn's tasks, tokens and wall clock; an
 	//      identical task is refused while one runs, and after failing twice.
-	ToolsVersion = 18
+	// v19: added project_check — the project's problems by criterion, worked out
+	//      from the code graph without a model (the same list project.check
+	//      gives a person).
+	ToolsVersion = 19
 
 	// CoreVersion is a human-friendly build/version string.
 	CoreVersion = "vnext"

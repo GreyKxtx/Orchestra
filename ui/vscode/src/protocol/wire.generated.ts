@@ -5,13 +5,13 @@
 // every params, result and event. Field meanings: protocol/wire/*.go.
 
 /** The newest protocol version this contract describes. */
-export const PROTOCOL_VERSION = 27;
+export const PROTOCOL_VERSION = 28;
 /** The oldest protocol version a core of this version still speaks. */
 export const MIN_PROTOCOL_VERSION = 25;
 /** Internal ops; must match the core's. */
 export const OPS_VERSION = 1;
 /** The tools this contract was written against; informational to the core. */
-export const TOOLS_VERSION = 18;
+export const TOOLS_VERSION = 19;
 
 /** Every method a connection answers. */
 export const METHODS = [
@@ -38,6 +38,8 @@ export const METHODS = [
   "mcp.test",
   "mcp.upsert",
   "ops.apply",
+  "project.accept",
+  "project.check",
   "runtime.configure_llm",
   "runtime.configure_orchestra",
   "runtime.credits",
@@ -793,6 +795,29 @@ export interface OpsApplyResult {
   changed_files: string[];
 }
 
+// ── protocol/wire/project.go ──
+
+/**
+ * ProjectCheckParams asks for the project's state. Last returns the report of
+ * the last check without checking again.
+ */
+export interface ProjectCheckParams {
+  last?: boolean;
+}
+
+/**
+ * ProjectAcceptParams marks a finding of the last check as meant: it is shown
+ * apart, with the reason, and counts for nothing.
+ */
+export interface ProjectAcceptParams {
+  id: string;
+  reason?: string;
+}
+
+export interface ProjectAcceptResult {
+  accepted: boolean;
+}
+
 // ── protocol/wire/runtime_llm.go ──
 
 /**
@@ -1342,6 +1367,8 @@ export interface MethodSignatures {
   "index.embed": { params: IndexEmbedParams; result: IndexEmbedResult };
   "index.graph": { params: IndexGraphParams; result: unknown };
   "index.outline": { params: IndexOutlineParams; result: unknown };
+  "project.check": { params: ProjectCheckParams; result: unknown };
+  "project.accept": { params: ProjectAcceptParams; result: ProjectAcceptResult };
   "attachments.store": { params: AttachmentsStoreParams; result: AttachmentsStoreResult };
   "workflow.list": { params: WorkflowListParams; result: WorkflowListResult };
   "workflow.run": { params: unknown; result: WorkflowRunResult };

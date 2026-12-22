@@ -76,6 +76,11 @@ func (r *Runner) CKGGraph(ctx context.Context, level string) (*CKGGraphData, boo
 	return r.navClient().CKGGraph(ctx, level)
 }
 
+// WithGraph hands do the code graph; see nav.Client.WithGraph.
+func (r *Runner) WithGraph(do func(*ckg.Orchestrator) error) (bool, error) {
+	return r.navClient().WithGraph(do)
+}
+
 // CKGFileOutline is one file's indexed symbols; see nav.Client.CKGFileOutline.
 func (r *Runner) CKGFileOutline(ctx context.Context, path string) (*CKGFileOutline, bool, error) {
 	return r.navClient().CKGFileOutline(ctx, path)

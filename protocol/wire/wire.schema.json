@@ -1198,6 +1198,41 @@
       ],
       "type": "object"
     },
+    "ProjectAcceptParams": {
+      "description": "ProjectAcceptParams marks a finding of the last check as meant: it is shown\napart, with the reason, and counts for nothing.",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "ProjectAcceptResult": {
+      "properties": {
+        "accepted": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "accepted"
+      ],
+      "type": "object"
+    },
+    "ProjectCheckParams": {
+      "description": "ProjectCheckParams asks for the project's state. Last returns the report of\nthe last check without checking again.",
+      "properties": {
+        "last": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
     "QuestionAnswers": {
       "description": "QuestionAnswers answers question/ask, one answer per question.",
       "properties": {
@@ -2715,7 +2750,7 @@
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "description": "Generated from protocol/wire (go generate ./protocol/wire/...). The client↔core JSON-RPC contract: methods, notifications, requests, and the shape of every params, result and event.",
-  "title": "Orchestra wire contract, protocol v27",
+  "title": "Orchestra wire contract, protocol v28",
   "x-orchestra": {
     "event_types": [
       "message_delta",
@@ -2765,6 +2800,8 @@
       "mcp.test",
       "mcp.upsert",
       "ops.apply",
+      "project.accept",
+      "project.check",
       "runtime.configure_llm",
       "runtime.configure_orchestra",
       "runtime.credits",
@@ -2807,7 +2844,7 @@
       "workflow/stage_start"
     ],
     "ops_version": 1,
-    "protocol_version": 27,
+    "protocol_version": 28,
     "requests": [
       "browser/call",
       "permission/request",
@@ -2950,6 +2987,19 @@
       "ops.apply": {
         "result": {
           "$ref": "#/$defs/OpsApplyResult"
+        }
+      },
+      "project.accept": {
+        "params": {
+          "$ref": "#/$defs/ProjectAcceptParams"
+        },
+        "result": {
+          "$ref": "#/$defs/ProjectAcceptResult"
+        }
+      },
+      "project.check": {
+        "params": {
+          "$ref": "#/$defs/ProjectCheckParams"
         }
       },
       "runtime.configure_llm": {
@@ -3161,6 +3211,6 @@
       },
       "workspace.trust_status": {}
     },
-    "tools_version": 18
+    "tools_version": 19
   }
 }

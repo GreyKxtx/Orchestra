@@ -2184,3 +2184,118 @@ body[data-rail-drag="true"] {
   font-size: 12px;
   color: var(--muted);
 }
+
+/* The project's state in the graph's side panel (ui/web/src/69-graph-check.js):
+   a line per criterion, then the findings. What was not checked is quiet, not
+   green. */
+.graph-criterion {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 9px;
+  padding: 4px 0;
+  font-size: 12.5px;
+}
+
+.graph-criterion-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  border: 1.5px solid var(--muted);
+}
+
+.graph-criterion.good .graph-criterion-dot {
+  border-color: var(--ok-fg);
+  background: var(--ok-fg);
+}
+
+.graph-criterion.problems .graph-criterion-dot {
+  border-color: var(--error-fg);
+  background: var(--error-fg);
+}
+
+.graph-criterion.hints .graph-criterion-dot {
+  border-color: var(--error-fg);
+}
+
+.graph-criterion-state {
+  color: var(--muted);
+}
+
+.graph-criterion.problems .graph-criterion-state {
+  color: var(--fg);
+}
+
+.graph-check-note,
+.graph-check-gone,
+.graph-check-error {
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.graph-check-error {
+  color: var(--error-fg);
+}
+
+.graph-criterion ~ .graph-tool {
+  margin-top: 10px;
+}
+
+.graph-finding {
+  display: block;
+  width: 100%;
+  margin: 0 0 2px;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.4;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.graph-finding:hover,
+.graph-finding.open {
+  background: var(--pill-bg);
+}
+
+.graph-finding.hint {
+  color: var(--muted);
+}
+
+.graph-finding-more {
+  padding: 4px 9px 12px;
+}
+
+.graph-finding-line {
+  margin-bottom: 5px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.graph-finding-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 9px;
+}
+
+.graph-finding-why {
+  width: 100%;
+  margin: 9px 0 7px;
+  padding: 6px 9px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-size: 12.5px;
+}

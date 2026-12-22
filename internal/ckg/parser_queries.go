@@ -43,8 +43,8 @@ func queriesFor(ext string) []string {
 	for _, list := range [][]string{packageQueriesFor(ext), importQueriesFor(ext), callQueriesFor(ext)} {
 		out = append(out, list...)
 	}
+	out = append(out, importLineQueriesFor(ext)...)
 	if ext == ".go" {
-		out = append(out, goImportQuery)
 		out = append(out, goInstantiateQueries...)
 	}
 	return out

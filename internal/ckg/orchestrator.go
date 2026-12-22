@@ -42,18 +42,17 @@ func NewOrchestratorWithIgnores(store *Store, root string, ignores []string) *Or
 // staged is as goModules.of takes it.
 func (o *Orchestrator) parseSource(ctx context.Context, rel string, src []byte, staged map[string]string) (parsedFile, error) {
 	ext := strings.ToLower(filepath.Ext(rel))
-	f := parsedFile{rel: rel, lang: LanguageFromExt(ext)}
-	root := o.root
+	module, root := "", o.root
 	switch ext {
 	case ".go":
 		var dir string
-		f.module, dir = o.scanner.modules.of(parentDir(rel), staged)
+		module, dir = o.scanner.modules.of(parentDir(rel), staged)
 		root = filepath.Join(o.root, filepath.FromSlash(dir))
 	case ".rs":
-		f.module = o.crateName
+		module = o.crateName
 	}
-	var err error
-	f.nodes, f.edges, f.pkgName, err = ParseSource(ctx, f.module, root, filepath.Join(o.root, filepath.FromSlash(rel)), src)
+	f, err := parseSource(ctx, module, root, filepath.Join(o.root, filepath.FromSlash(rel)), src)
+	f.rel, f.lang, f.module = rel, LanguageFromExt(ext), module
 	return f, err
 }
 
@@ -141,6 +140,7 @@ type parsedFile struct {
 	pkgName string
 	nodes   []Node
 	edges   []Edge
+	imports []Import
 }
 
 // updateGraph is one pass. Called with refreshMu held; with locked, the

@@ -94,3 +94,21 @@ func ToolRepoMap() llm.ToolDef {
 		ParallelSafe: true,
 	}
 }
+
+func ToolProjectCheck() llm.ToolDef {
+	return llm.ToolDef{
+		Type: "function",
+		Function: llm.ToolFunctionDef{
+			Name:        "project_check",
+			Description: "The project's known problems, worked out by algorithms: dependency circles with the cheapest import to break, overloaded modules, functions too complex to change safely. Same list the user sees. Reads the files on disk, not your pending edits. Use it before a refactoring or when asked what is wrong with the project; a finding is a place to look at, read the code before changing it.",
+			Parameters: toolschema.MustSchema(`{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "criterion": { "type": "string", "enum": ["arch", "logic"], "description": "Only this kind. Omit for all." },
+    "limit":     { "type": "integer", "minimum": 1, "maximum": 20, "description": "Most findings to return. Default 20." }
+  }
+}`),
+		},
+	}
+}

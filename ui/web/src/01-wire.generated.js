@@ -5,10 +5,10 @@
   // A fragment of the web bundle: ui/web/scripts/bundle-web.mjs puts it right
   // after the prelude, so every later fragment sees WIRE.
   const WIRE = Object.freeze({
-    PROTOCOL_VERSION: 27,
+    PROTOCOL_VERSION: 28,
     MIN_PROTOCOL_VERSION: 25,
     OPS_VERSION: 1,
-    TOOLS_VERSION: 18,
+    TOOLS_VERSION: 19,
     METHODS: Object.freeze([
       "$/cancelRequest",
       "agent.run",
@@ -33,6 +33,8 @@
       "mcp.test",
       "mcp.upsert",
       "ops.apply",
+      "project.accept",
+      "project.check",
       "runtime.configure_llm",
       "runtime.configure_orchestra",
       "runtime.credits",

@@ -68,6 +68,9 @@ var signatures = []Signature{
 	{MethodIndexGraph, "IndexGraphParams", ""},
 	{MethodIndexOutline, "IndexOutlineParams", ""},
 
+	{MethodProjectCheck, "ProjectCheckParams", ""},
+	{MethodProjectAccept, "ProjectAcceptParams", "ProjectAcceptResult"},
+
 	{MethodAttachmentsStore, "AttachmentsStoreParams", "AttachmentsStoreResult"},
 
 	{MethodWorkflowList, "WorkflowListParams", "WorkflowListResult"},

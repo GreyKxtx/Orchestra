@@ -58,6 +58,7 @@ const order = [
   [webDir, "60-composer.js"],
   [webDir, "62-send-queue.js"],
   [webDir, "65-browser-panel.js"],
+  [webDir, "69-graph-check.js"],
   [webDir, "70-graph.js"],
   [webDir, "75-turn-rail.js"],
   [sharedDir, "99-footer.txt"],

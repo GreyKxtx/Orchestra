@@ -32,6 +32,20 @@ func (c *Client) CKGGraph(ctx context.Context, level string) (*ckg.GraphData, bo
 	}
 }
 
+// WithGraph hands do the graph of the files on disk; ok is false when there is
+// no graph store for the workspace.
+func (c *Client) WithGraph(do func(*ckg.Orchestrator) error) (ok bool, err error) {
+	if c == nil {
+		return false, nil
+	}
+	snap, unlock := c.ckgSnap()
+	defer unlock()
+	if snap.Store == nil {
+		return false, nil
+	}
+	return true, do(ckg.NewOrchestratorWithIgnores(snap.Store, c.Root, c.ExcludeDirs))
+}
+
 // CKGFileOutline is one file's indexed symbols; ok is false when there is no
 // graph store for the workspace, the same answer CKGGraph gives.
 func (c *Client) CKGFileOutline(ctx context.Context, path string) (*ckg.FileOutline, bool, error) {

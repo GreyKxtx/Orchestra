@@ -175,7 +175,8 @@
     const refresh = graphToolButton("", "graph.refresh", "graph.refresh_title", () =>
       void loadGraph(true)
     );
-    toolbar.append(graphStatsEl, depth, graphFilesBtn, graphLinksBtn, fit, refresh);
+    graphCheckBtn = graphToolButton("", "graph.check.title", "graph.check.button_title", toggleGraphCheck);
+    toolbar.append(graphStatsEl, graphCheckBtn, depth, graphFilesBtn, graphLinksBtn, fit, refresh);
 
     const body = document.createElement("div");
     body.className = "graph-body";
@@ -354,7 +355,7 @@
     try {
       const r = (await conn.send("index.graph", { level: GRAPH_LEVEL })) || {};
       if (projectId !== currentProjectId) {
-        return; // the user has moved on; the next show reads that project's
+        return; // the user has moved on
       }
       graphData = {
         projectId,
@@ -383,13 +384,18 @@
       }
     } finally {
       graphLoading = false;
+      if (projectId !== currentProjectId && graphViewActive()) {
+        void loadGraph(false); // asked for while this read ran, and turned away
+      }
     }
   }
 
   // A project switch or a new session clears the transcript; the graph is
   // the project's, so it follows the same signal rather than activateProject.
+  // "ready" is the project's connection coming up: a graph opened before that
+  // had nothing to read and said so.
   window.addEventListener("message", (ev) => {
-    if (ev.data && ev.data.type === "clearMessages" && graphViewActive()) {
+    if (ev.data && (ev.data.type === "clearMessages" || ev.data.type === "ready") && graphViewActive()) {
       void loadGraph(false);
     }
   });
@@ -830,6 +836,8 @@
       }
     }
 
+    drawGraphFinding(ctx, s, inv);
+
     // Labels at screen size, turned to sit along their ring: folders whenever
     // there are few enough to read, files when the view is close enough or the
     // node is the one being looked at. The name is the point of the picture.
@@ -1102,6 +1110,11 @@
   function renderGraphSide() {
     if (!graphSideEl) return;
     graphSideEl.innerHTML = "";
+    graphSideEl.classList.toggle("checking", graphCheckOpen);
+    if (graphCheckOpen) {
+      renderGraphCheck(graphSideEl);
+      return;
+    }
     const stats = (graphData && graphData.stats) || {};
     const nodes = (graphData && graphData.nodes) || [];
 

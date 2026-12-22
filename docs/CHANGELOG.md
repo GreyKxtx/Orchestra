@@ -8,6 +8,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased] — vNext
 
+### Added — the state of a project (2026-12)
+
+- **"Project state" on the graph** says what is wrong with the project, by criterion, and shows a finding on the picture. Explain and Fix put it into the message box; "Meant to be so" takes it off the list, with your reason. `orchestra check` prints the same in the terminal.
+- **It is worked out by algorithms.** Circles of dependencies with the import cheapest to break, modules everything goes through, functions too heavy to change, dependencies against `architecture.layers`. No model is asked and nothing of the project is run.
+- **What is new stands apart.** The first check is what later ones are compared with.
+- **What was not looked at is not called good.** Build, tests, duplicates, security and fragile places say "not checked" for now.
+- **The model sees the same list** through the `project_check` tool.
+- **The code graph follows imports in TypeScript, JavaScript and Python**, not in Go alone.
+
 ### Fixed — workspace trust, API keys and what a command may do (2026-12)
 
 - **A cloned repository cannot trust itself.** `orchestra init` vouches only for the config it writes, not for an `.mcp.json` or `.orchestra.local.yml` that was already there; saving a setting vouches for that change alone, not for what a pull or an agent put on disk meanwhile; a YAML key that is not text is an error instead of a way past the check.

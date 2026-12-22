@@ -223,6 +223,13 @@ var rpcMethods = map[string]rpcMethod{
 		return h.core.IndexOutline(ctx, p)
 	}),
 
+	wire.MethodProjectCheck: serve(func(ctx context.Context, h *RPCHandler, p ProjectCheckParams) (any, error) {
+		return h.core.ProjectCheck(ctx, p)
+	}),
+	wire.MethodProjectAccept: serve(func(_ context.Context, h *RPCHandler, p ProjectAcceptParams) (any, error) {
+		return h.core.ProjectAccept(p)
+	}),
+
 	wire.MethodAttachmentsStore: serve(func(_ context.Context, h *RPCHandler, p AttachmentsStoreParams) (any, error) {
 		return h.core.AttachmentsStore(p)
 	}),

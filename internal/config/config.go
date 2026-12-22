@@ -545,6 +545,13 @@ func (u UIConfig) ResolvedAutoApply() bool {
 	return *u.AutoApply
 }
 
+// ArchitectureConfig is the owner's word on how the project is built.
+type ArchitectureConfig struct {
+	// Layers are path prefixes from the top down: a layer may import those
+	// below it and none above.
+	Layers []string `yaml:"layers,omitempty"`
+}
+
 // ProjectConfig represents the Orchestra configuration
 type ProjectConfig struct {
 	// ProjectRoot is absolute after Load: a relative project_root in the file
@@ -593,6 +600,8 @@ type ProjectConfig struct {
 	Pricing PricingConfig `yaml:"pricing,omitempty"`
 	// Telemetry exports each turn as OpenTelemetry traces (gen_ai.* spans).
 	Telemetry TelemetryConfig `yaml:"telemetry,omitempty"`
+	// Architecture is what `orchestra check` holds the project to.
+	Architecture ArchitectureConfig `yaml:"architecture,omitempty"`
 	// Routing is the parsed orchestra_routing.yaml (tier → provider/model
 	// bindings). Loaded from the config directory by Load; never marshalled
 	// back into .orchestra.yml.

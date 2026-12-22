@@ -111,6 +111,7 @@ var table = []Spec{
 	{Name: "symbols", Parallel: true},
 	{Name: "explore", Parallel: true, Lead: true},
 	{Name: "repo_map", Parallel: true, Lead: true},
+	{Name: "project_check"},
 	{Name: "semantic_search", Parallel: true},
 	{Name: "runtime_query", Parallel: true},
 
