@@ -18,9 +18,9 @@ func say(text, path string) func(context.Context, llm.CompleteRequest) (*llm.Com
 	}
 }
 
-// A skill, a workflow stage or a pipeline stage that ran out of steps halfway
-// was reported as finished, with its half committed: the agent's run ends
-// without an error then, and nothing read why it had ended.
+// A skill or a workflow stage that ran out of steps halfway was reported as
+// finished, with its half committed: the agent's run ends without an error
+// then, and nothing read why it had ended.
 func TestRunChild_AChildStoppedAtTheStepLimitIsNotASuccess(t *testing.T) {
 	tr, v := newChildRunner(t)
 	client := &childScript{steps: []func(context.Context, llm.CompleteRequest) (*llm.CompleteResponse, error){

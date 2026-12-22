@@ -2,9 +2,9 @@
 // agent.Options are made.
 //
 // Options used to be assembled by hand in eleven places — the CLI, the core's
-// launch, core/skill.go, skillrun, stageinvoke, the task runner and its LLM
-// verifier, and three pipeline stages — each reading .orchestra.yml its own
-// way (ARCH-1, ARCH-10). They drifted: the CLI lost exec.allow and the worker
+// launch, three launchers of skills and workflow stages, the task runner and
+// its LLM verifier, and three stages of a pipeline — each reading
+// .orchestra.yml its own way (ARCH-1, ARCH-10). They drifted: the CLI lost exec.allow and the worker
 // LLM verifier, skill children ran with the agent's 25-second step timeout
 // and no prompt budget, and task children ignored permission rules.
 //

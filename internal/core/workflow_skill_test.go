@@ -59,8 +59,12 @@ func TestRPC_WorkflowList_ReturnsDiscoveredWorkflows(t *testing.T) {
 	if !ok {
 		t.Fatalf("unexpected result type %T", out)
 	}
-	if len(res.Workflows) != 1 || res.Workflows[0].Name != "demo" {
+	// The project's own first, then the one built into the program, marked so.
+	if len(res.Workflows) != 2 || res.Workflows[0].Name != "demo" || res.Workflows[1].Name != "pipeline" {
 		t.Fatalf("got %+v", res.Workflows)
+	}
+	if res.Workflows[0].Source == "built-in" || res.Workflows[1].Source != "built-in" {
+		t.Fatalf("sources: %q, %q", res.Workflows[0].Source, res.Workflows[1].Source)
 	}
 	if len(res.Workflows[0].Stages) != 2 ||
 		res.Workflows[0].Stages[0] != "a" ||

@@ -5,10 +5,13 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/orchestra/orchestra/internal/hooks"
 	"github.com/orchestra/orchestra/internal/memory"
 	"github.com/orchestra/orchestra/internal/skillrun"
 	"github.com/orchestra/orchestra/internal/skills"
 	"github.com/orchestra/orchestra/internal/tools"
+	"github.com/orchestra/orchestra/internal/usage"
+	"github.com/orchestra/orchestra/llm"
 	"github.com/orchestra/orchestra/protocol"
 	"github.com/orchestra/orchestra/protocol/wire"
 )
@@ -90,29 +93,18 @@ func (c *Core) SkillInvoke(ctx context.Context, params SkillInvokeParams) (*Skil
 		return nil, fmt.Errorf("discover refs: %w", err)
 	}
 
-	allowExec := params.AllowExec
-	if c.cfg != nil && c.cfg.Exec.Confirm != nil && !*c.cfg.Exec.Confirm {
-		allowExec = true
-	}
-
 	// The same runner skill_invoke goes through inside a turn: one door, one
 	// set of budgets, tools and rules. The client sees the skill as a child of
 	// this call — its start, its stream, its end.
-	events := childEventsFor(params.OnEvent, EventEnvelope{TurnID: NewTurnID()})
-	runner := skillrun.New(skillrun.Config{
-		Cfg:                 c.cfg,
-		Skills:              ss,
-		Refs:                refs,
-		Client:              c.llmClient,
-		FixedClient:         c.llmClientInjected,
-		Validator:           c.validator,
-		Runner:              c.tools,
-		MaxSteps:            c.cfg.Agent.MaxSteps,
-		AllowExec:           allowExec,
+	spent := newAgentUsageTracker(c.cfg, "skill:"+s.Name)
+	defer finalizeAgentUsage(spent, c.workspaceRoot)
+	runner := c.skillRunner(ss, refs, skillRunnerOptions{
+		AllowExec:           params.AllowExec,
 		AllowWeb:            params.AllowWeb,
 		AllowBrowser:        params.AllowBrowser,
-		PermissionRequester: convertPermissionRequester(params.PermissionRequester),
-		Events:              events,
+		PermissionRequester: params.PermissionRequester,
+		OnEvent:             params.OnEvent,
+		Usage:               spent,
 	})
 
 	// skill.invoke is always a preview (it has no Apply parameter), on a
@@ -132,6 +124,56 @@ func (c *Core) SkillInvoke(ctx context.Context, params SkillInvokeParams) (*Skil
 	}
 	out.Marker = detectSkillMarker(out.Output, s.CompletionMarkers)
 	return out, nil
+}
+
+// skillRunnerOptions is what a call that runs skills with no turn around them
+// — skill.invoke, workflow.run — says about its run.
+type skillRunnerOptions struct {
+	AllowExec, AllowWeb, AllowBrowser bool
+
+	PermissionRequester PermissionRequester
+	OnEvent             func(method string, params any)
+	Usage               *usage.Tracker
+}
+
+// skillRunner is the runner of such a call. Its children are the project's
+// like any turn's: they answer to its hooks, their tokens are counted, their
+// tool calls are in llm_log.jsonl and their history is compacted by the cheap
+// model when there is one. None of that held when each call filled in what it
+// thought of.
+func (c *Core) skillRunner(ss []*skills.Skill, refs map[string]string, o skillRunnerOptions) *skillrun.Runner {
+	logger := llm.LoggerOf(c.llmClient)
+	if logger == nil {
+		logger = c.newLLMLogger()
+	}
+	allowExec := o.AllowExec
+	if c.cfg.Exec.Confirm != nil && !*c.cfg.Exec.Confirm {
+		allowExec = true
+	}
+	compaction, compactionTokens := c.compactionClientWithContext(logger)
+	cfg := skillrun.Config{
+		Cfg:                     c.cfg,
+		Skills:                  ss,
+		Refs:                    refs,
+		Client:                  c.llmClient,
+		FixedClient:             c.llmClientInjected,
+		Validator:               c.validator,
+		Runner:                  c.tools,
+		AgentLogger:             logger,
+		CompactionClient:        compaction,
+		CompactionContextTokens: compactionTokens,
+		AllowExec:               allowExec,
+		AllowWeb:                o.AllowWeb,
+		AllowBrowser:            o.AllowBrowser,
+		UsageTracker:            o.Usage,
+		PermissionRequester:     convertPermissionRequester(o.PermissionRequester),
+		Events:                  childEventsFor(o.OnEvent, EventEnvelope{TurnID: NewTurnID()}),
+		Debug:                   c.debug,
+	}
+	if hr := hooks.New(c.cfg.Hooks, c.workspaceRoot); hr != nil {
+		cfg.HooksRunner = hr
+	}
+	return skillrun.New(cfg)
 }
 
 // detectSkillMarker scans the output for any line equal to a known marker.
