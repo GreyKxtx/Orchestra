@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/orchestra/orchestra/internal/config"
 	"github.com/orchestra/orchestra/llm"
@@ -157,10 +158,13 @@ func initProject(ctx context.Context, root string, opts InitOptions) error {
 		}
 	}
 
-	// The config init just wrote is the user's own (its lsp.servers were
-	// detected here): the workspace starts out trusted.
-	if _, err := config.TrustWorkspace(configPath); err != nil {
-		fmt.Fprintf(os.Stderr, "Warning: could not record the workspace as trusted: %v\n", err)
+	// The config init wrote is the user's own, and Save recorded it as trusted.
+	// What was in the folder before it is not — a clone's .mcp.json, a
+	// committed .orchestra.local.yml — so with one of those present the
+	// workspace waits for the user's yes.
+	if st, err := config.WorkspaceTrustStatus(configPath); err == nil && len(st.Ignored) > 0 {
+		fmt.Printf("This folder came with settings that act on your machine: %s. They are ignored until you run `orchestra trust`.\n",
+			strings.Join(st.Ignored, ", "))
 	}
 
 	return nil

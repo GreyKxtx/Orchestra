@@ -110,14 +110,21 @@ func MergeMCPServers(own, fromMCPJSON []MCPServerConfig) []MCPServerConfig {
 // A name already listed in .orchestra.yml before this save is explicit —
 // the user (or a prior `mcp add`) put it there on purpose — and is kept
 // even if .mcp.json also defines it.
-func maskMCPJSONServers(configPath string, data []byte) ([]byte, error) {
-	fromJSON, err := LoadMCPJSON(filepath.Dir(configPath))
-	if err != nil || len(fromJSON) == 0 {
-		return data, nil
+//
+// loaded names the servers the config got from .mcp.json when it was loaded:
+// the file may have changed since, and they are still not this one's.
+func maskMCPJSONServers(configPath string, data []byte, loaded map[string]bool) ([]byte, error) {
+	jsonOwned := make(map[string]bool, len(loaded))
+	for name := range loaded {
+		jsonOwned[name] = true
 	}
-	jsonOwned := make(map[string]bool, len(fromJSON))
-	for _, s := range fromJSON {
-		jsonOwned[s.Name] = true
+	if fromJSON, err := LoadMCPJSON(filepath.Dir(configPath)); err == nil {
+		for _, s := range fromJSON {
+			jsonOwned[s.Name] = true
+		}
+	}
+	if len(jsonOwned) == 0 {
+		return data, nil
 	}
 
 	explicit := map[string]bool{}

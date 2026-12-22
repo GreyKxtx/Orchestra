@@ -34,9 +34,9 @@ import (
 // own ~/.orchestra/config.yml is always in effect; `security:
 // workspace_trust: off` there turns the check off.
 //
-// Trust is recorded by `orchestra trust`, the workspace.trust RPC, `orchestra
-// init`, and by Save when the slice it replaces was already trusted: a
-// setting the user changes through Orchestra is theirs.
+// Trust is recorded by `orchestra trust`, the workspace.trust RPC, and by Save
+// when the slice on disk before it was the trusted one or there was none (see
+// savedByUser) — which covers `orchestra init` too.
 
 // WorkspaceTrust reports how Load treated the project's own settings.
 type WorkspaceTrust struct {
@@ -151,10 +151,8 @@ func TrustWorkspace(configPath string) (WorkspaceTrust, error) {
 		g.trust.Trusted = true
 		return g.trust, nil
 	}
-	st := readTrustStore()
-	st.Workspaces[workspaceKey(configPath)] = trustedEntry{Hash: g.trust.Hash, TrustedAt: time.Now().UTC().Format(time.RFC3339)}
-	if err := writeTrustStore(st); err != nil {
-		return WorkspaceTrust{}, fmt.Errorf("workspace trust: %w", err)
+	if err := recordTrust(configPath, g.trust.Hash); err != nil {
+		return WorkspaceTrust{}, err
 	}
 	g.trust.Trusted = true
 	g.trust.Ignored = nil
@@ -163,13 +161,96 @@ func TrustWorkspace(configPath string) (WorkspaceTrust, error) {
 
 // UntrustWorkspace forgets the project at configPath.
 func UntrustWorkspace(configPath string) error {
+	return updateTrustStore(configPath, func(trustedEntry) trustedEntry { return trustedEntry{} })
+}
+
+// recordTrust stores hash as the workspace's trusted slice; "" forgets the
+// one stored.
+func recordTrust(configPath, hash string) error {
+	err := updateTrustStore(configPath, func(e trustedEntry) trustedEntry {
+		if e.Hash == hash {
+			return e
+		}
+		e.Hash, e.TrustedAt = hash, ""
+		if hash != "" {
+			e.TrustedAt = time.Now().UTC().Format(time.RFC3339)
+		}
+		return e
+	})
+	if err != nil {
+		return fmt.Errorf("workspace trust: %w", err)
+	}
+	return nil
+}
+
+// updateTrustStore changes the project's entry in the user's trust store. An
+// entry that comes out empty is removed. The store is one file for every
+// project, so the read and the write happen under its lock: two cores saving
+// at once dropped each other's entry, and the project that lost asked for
+// trust again.
+func updateTrustStore(configPath string, change func(trustedEntry) trustedEntry) error {
+	if p := trustStorePath(); p != "" {
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			return err
+		}
+		unlock := acquireFileLock(p)
+		defer unlock()
+	}
 	st := readTrustStore()
 	key := workspaceKey(configPath)
-	if _, ok := st.Workspaces[key]; !ok {
+	old, had := st.Workspaces[key]
+	next := change(old)
+	switch {
+	case next == old:
 		return nil
+	case next == (trustedEntry{}):
+		if !had {
+			return nil
+		}
+		delete(st.Workspaces, key)
+	default:
+		st.Workspaces[key] = next
 	}
-	delete(st.Workspaces, key)
 	return writeTrustStore(st)
+}
+
+// savedByUser reports whether a save of cfg over these layers may keep the
+// workspace trusted. l is the disk just before the save.
+//
+// What the user changes through Orchestra is theirs, so a save must not end
+// in a prompt. But it vouches for that change alone: the slice already on
+// disk has to be the trusted one (or none). A .mcp.json a pull brought while
+// the core was open, or one that was in the folder before Orchestra wrote its
+// first config there, is not what the user just saved.
+func (l configLayers) savedByUser(cfg *ProjectConfig) bool {
+	theirs := cfg.trust.Trusted
+	if !cfg.loaded {
+		// Built in code: init writing a new file. Written over an existing
+		// one, it says nothing about what was there.
+		theirs = l.projectData == nil
+	}
+	if !theirs {
+		return false
+	}
+	g, err := l.evaluateTrust()
+	return err == nil && g.trust.Enforced && g.trust.Trusted
+}
+
+// trustWithProject records the layers as trusted with the project file's
+// content replaced by data. It hashes what the save wrote and what was read
+// before it, never the disk again: a file that changes during the save is not
+// in the record, so it is asked about.
+func (l configLayers) trustWithProject(data []byte) error {
+	m, err := parseLayer(filepath.Base(l.configPath), data)
+	if err != nil {
+		return err
+	}
+	l.projectData, l.project = data, m
+	hash, err := l.trustHash()
+	if err != nil {
+		return err
+	}
+	return recordTrust(l.configPath, hash)
 }
 
 // WorkspaceTrustStatus reports whether the project at configPath is trusted
@@ -238,7 +319,7 @@ func (l configLayers) evaluateTrust() (trustGate, error) {
 		g.trust.Trusted = true
 		return g, nil
 	}
-	if e, ok := readTrustStore().Workspaces[workspaceKey(l.configPath)]; ok && e.Hash == hash {
+	if e, ok := readTrustStore().Workspaces[workspaceKey(l.configPath)]; ok && e.Hash != "" && e.Hash == hash {
 		g.trust.Trusted = true
 		return g, nil
 	}

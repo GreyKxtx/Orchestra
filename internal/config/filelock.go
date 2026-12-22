@@ -30,7 +30,8 @@ const (
 // acquireFileLock claims path.lock via O_CREATE|O_EXCL. Returns an unlock
 // func. On timeout it steals the lock (a config write takes milliseconds —
 // anything older is a crashed writer) so a leaked lock can never brick
-// config saves.
+// config saves. Where a lock file cannot be created at all (a read-only
+// directory) it gives up after as long again and returns without one.
 func acquireFileLock(path string) func() {
 	lockPath := path + ".lock"
 	deadline := time.Now().Add(lockAcquireTimeout)
@@ -52,6 +53,9 @@ func acquireFileLock(path string) func() {
 			// removal can fail while something else — an antivirus scan on
 			// Windows — still holds the file: wait the interval, do not spin.
 			_ = os.Remove(lockPath)
+		}
+		if time.Now().After(deadline.Add(lockAcquireTimeout)) {
+			return func() {}
 		}
 		time.Sleep(lockRetryInterval)
 	}

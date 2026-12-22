@@ -172,3 +172,18 @@ func TestReadFileRetry(t *testing.T) {
 		t.Fatalf("read: %q, %v", data, err)
 	}
 }
+
+// A place where no lock file can be created — a read-only home in a container —
+// must not hang the save: the lock is best effort.
+func TestAcquireFileLockGivesUpWhereNoLockCanBeCreated(t *testing.T) {
+	done := make(chan struct{})
+	go func() {
+		acquireFileLock(filepath.Join(t.TempDir(), "no-such-dir", "store.json"))()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(4 * lockAcquireTimeout):
+		t.Fatal("waiting forever for a lock that cannot be created")
+	}
+}

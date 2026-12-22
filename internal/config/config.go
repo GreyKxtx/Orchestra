@@ -593,6 +593,9 @@ type ProjectConfig struct {
 	// untrustedLeaves are the settings it left out, restored on Save.
 	trust           WorkspaceTrust
 	untrustedLeaves [][]string
+	// mcpJSONNames are the servers Load found in .mcp.json: that file's, so
+	// Save leaves them out even if the file has changed since.
+	mcpJSONNames map[string]bool
 	// loaded is set by Load; a config built in code (DefaultConfig, init)
 	// has no workspace it came from.
 	loaded bool
@@ -985,6 +988,10 @@ func Load(path string) (*ProjectConfig, error) {
 		if err != nil {
 			return nil, err
 		}
+		cfg.mcpJSONNames = map[string]bool{}
+		for _, s := range fromMCPJSON {
+			cfg.mcpJSONNames[s.Name] = true
+		}
 		cfg.MCP.Servers = MergeMCPServers(cfg.MCP.Servers, fromMCPJSON)
 	}
 
@@ -1054,8 +1061,8 @@ func Save(path string, cfg *ProjectConfig) error {
 	unlock := acquireFileLock(path)
 	defer unlock()
 
-	_, statErr := os.Stat(path)
-	existed := statErr == nil
+	before, layersErr := readLayers(path)
+	vouch := layersErr == nil && before.savedByUser(cfg)
 
 	data, err := renderForSave(path, cfg)
 	if err != nil {
@@ -1077,13 +1084,8 @@ func Save(path string, cfg *ProjectConfig) error {
 	if err := fsutil.AtomicWriteFile(path, data, 0o600); err != nil {
 		return fmt.Errorf("failed to replace config file: %w", err)
 	}
-	// A setting the user changed through Orchestra in a trusted workspace is
-	// theirs: the new slice stays trusted. An untrusted one stays untrusted —
-	// saving an unrelated setting must not vouch for what the project brought.
-	// A config Orchestra built itself (init) and writes as a new file is the
-	// user's too.
-	if (cfg.loaded && cfg.trust.Trusted && cfg.trust.Enforced) || (!cfg.loaded && !existed) {
-		if _, err := TrustWorkspace(path); err != nil {
+	if vouch {
+		if err := before.trustWithProject(data); err != nil {
 			return fmt.Errorf("config saved, but recording it as trusted failed: %w", err)
 		}
 	}
@@ -1127,7 +1129,7 @@ func renderForSave(path string, cfg *ProjectConfig) ([]byte, error) {
 	}
 	// Same reasoning again: mcp.servers entries Load() merged in from
 	// .mcp.json are owned by that file, not this one.
-	data, err = maskMCPJSONServers(path, data)
+	data, err = maskMCPJSONServers(path, data, cfg.mcpJSONNames)
 	if err != nil {
 		return nil, err
 	}
