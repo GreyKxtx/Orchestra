@@ -67,9 +67,21 @@ type Stage struct {
 	// When unset and a non-loop_until marker is seen, defaults to "fail".
 	OnMarker map[string]string `yaml:"on_marker,omitempty"`
 
-	// MaxAttempts caps loop iterations. Default 3 when LoopUntilMarker set.
+	// MaxAttempts caps how often the stage runs, whether it loops on itself or
+	// sends an earlier stage back (redo). Default 3 when LoopUntilMarker set.
 	MaxAttempts int `yaml:"max_attempts,omitempty"`
+
+	// OnExhausted says how the stage ends when MaxAttempts are used up and
+	// LoopUntilMarker has not appeared: "fail" (the default) aborts the
+	// workflow, "accept" goes on with the last attempt's output.
+	OnExhausted string `yaml:"on_exhausted,omitempty"`
 }
+
+// The values of Stage.OnExhausted.
+const (
+	OnExhaustedFail   = "fail"
+	OnExhaustedAccept = "accept"
+)
 
 // Load reads a yaml workflow from disk and validates its shape. The returned
 // workflow's Source is set to the absolute path.
@@ -125,6 +137,14 @@ func Validate(w *Workflow) error {
 		}
 		if s.MaxAttempts < 0 {
 			return fmt.Errorf("workflow %q: stage %q: max_attempts must be >= 0", w.Name, s.ID)
+		}
+		switch s.OnExhausted {
+		case "", OnExhaustedFail, OnExhaustedAccept:
+		default:
+			return fmt.Errorf("workflow %q: stage %q: unknown on_exhausted %q (expected fail or accept)", w.Name, s.ID, s.OnExhausted)
+		}
+		if s.OnExhausted != "" && s.LoopUntilMarker == "" {
+			return fmt.Errorf("workflow %q: stage %q: on_exhausted needs loop_until_marker: a stage that does not loop has no attempts to run out of", w.Name, s.ID)
 		}
 	}
 	// depends_on references must exist.

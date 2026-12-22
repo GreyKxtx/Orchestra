@@ -33,7 +33,9 @@ type RunOptions struct {
 	// OnStageDone, if non-nil, is called after a stage produces output.
 	// marker is the completion marker detected in output (may be empty when
 	// no skill marker matched). nextAction is one of "advance" | "loop" |
-	// "redo:<id>" | "fail" to surface routing decisions for logging.
+	// "redo:<id>" | "fail" to surface routing decisions for logging. A stage
+	// that goes on because its attempts ran out (on_exhausted: accept) says
+	// "advance"; RunResult.Exhausted tells it apart.
 	OnStageDone func(stageID string, attempt int, output, marker, nextAction string)
 }
 
@@ -51,6 +53,11 @@ type RunResult struct {
 	// to print its output as the "main" result.
 	FinalStage string
 
+	// Exhausted names the stages that ran out of attempts before their
+	// loop_until_marker appeared, in the order it happened. With
+	// on_exhausted: accept the workflow went on past them all the same.
+	Exhausted []string
+
 	// FailureReason is non-empty when the workflow aborted before finishing
 	// (max_attempts exhausted, unknown marker with fail action, etc.).
 	FailureReason string
@@ -63,6 +70,9 @@ type StageExecution struct {
 	Marker   string
 	Action   string // advance | loop | redo:<id> | fail
 	OutputKB int    // size of the output text in KB, for logging
+	// Exhausted: this was the last attempt max_attempts allows, and Action is
+	// what on_exhausted says.
+	Exhausted bool
 }
 
 // Run executes the workflow as a DAG: at each step every stage whose
@@ -74,7 +84,8 @@ type StageExecution struct {
 //
 // max_attempts is counted per stage across its whole lifetime, not per
 // redo cycle — that means a loop_until_marker stage with max_attempts=3 can
-// fire at most 3 times total even if its redos keep happening.
+// ask for another round, of itself or of an earlier stage, at most twice. When
+// its attempts are used up the stage ends the way its on_exhausted says.
 //
 // ctx is checked between cohorts; long-running stage internals must honour
 // ctx themselves (the invoker takes it).
@@ -126,6 +137,7 @@ func Run(ctx context.Context, w *Workflow, inv StageInvoker, markersFor func(ski
 			out     string
 			marker  string
 			action  string
+			spent   bool
 			err     error
 		}
 		resultsCh := make(chan stageResult, len(cohort))
@@ -149,11 +161,11 @@ func Run(ctx context.Context, w *Workflow, inv StageInvoker, markersFor func(ski
 					return
 				}
 				marker := detectMarker(out, markers, s.OnMarker, s.LoopUntilMarker)
-				action := decideAction(s, marker, attempt, maxAttempts)
+				action, spent := decideAction(s, marker, attempt, maxAttempts)
 				if opts.OnStageDone != nil {
 					opts.OnStageDone(s.ID, attempt, out, marker, action)
 				}
-				resultsCh <- stageResult{id: s.ID, attempt: attempt, out: out, marker: marker, action: action}
+				resultsCh <- stageResult{id: s.ID, attempt: attempt, out: out, marker: marker, action: action, spent: spent}
 			}()
 		}
 		// Cancel-aware wait: a non-ctx-honouring stage shouldn't be able to
@@ -189,8 +201,11 @@ func Run(ctx context.Context, w *Workflow, inv StageInvoker, markersFor func(ski
 			}
 			result.StagesExecuted = append(result.StagesExecuted, StageExecution{
 				StageID: r.id, Attempt: r.attempt, Marker: r.marker,
-				Action: r.action, OutputKB: (len(r.out) + 1023) / 1024,
+				Action: r.action, OutputKB: (len(r.out) + 1023) / 1024, Exhausted: r.spent,
 			})
+			if r.spent {
+				result.Exhausted = append(result.Exhausted, r.id)
+			}
 			result.Outputs[r.id] = r.out
 			// FinalStage tracks the highest-topo-index stage we've completed.
 			if cur, ok := topoIdx[result.FinalStage]; !ok || topoIdx[r.id] > cur {
@@ -202,6 +217,10 @@ func Run(ctx context.Context, w *Workflow, inv StageInvoker, markersFor func(ski
 			case r.action == "loop":
 				// Stay not-done; it will reappear in the next cohort because
 				// its deps are still satisfied. attempts[] enforces the cap.
+			case r.action == "fail" && r.spent:
+				result.FailureReason = fmt.Sprintf("stage %q: %q did not appear in %d attempt(s), the last one ended with %q",
+					r.id, byID[r.id].LoopUntilMarker, r.attempt, r.marker)
+				return result, errors.New(result.FailureReason)
 			case r.action == "fail":
 				result.FailureReason = fmt.Sprintf("stage %q: emitted %q (action=fail) after %d attempt(s)",
 					r.id, r.marker, r.attempt)
@@ -294,20 +313,28 @@ func effectiveMaxAttempts(s *Stage) int {
 	return m
 }
 
-func decideAction(s *Stage, marker string, attempt, maxAttempts int) string {
-	if s.LoopUntilMarker == "" {
-		return "advance"
+// decideAction says what follows an attempt of s: "advance", "loop",
+// "redo:<id>" or "fail". spent marks an attempt that asked for another round
+// and was the last one: the action is then what the stage's on_exhausted says.
+//
+// A redo is another round like a loop. It used to be decided before the
+// attempts were looked at, so a checker that never accepted sent its planner
+// back for ever.
+func decideAction(s *Stage, marker string, attempt, maxAttempts int) (action string, spent bool) {
+	if s.LoopUntilMarker == "" || marker == s.LoopUntilMarker {
+		return "advance", false
 	}
-	if marker == s.LoopUntilMarker {
-		return "advance"
-	}
+	again := "loop"
 	if act, ok := s.OnMarker[marker]; ok {
-		return act
+		again = act
 	}
-	if attempt < maxAttempts {
-		return "loop"
+	if again == "fail" || attempt < maxAttempts {
+		return again, false
 	}
-	return "fail"
+	if s.OnExhausted == OnExhaustedAccept {
+		return "advance", true
+	}
+	return "fail", true
 }
 
 // runStage executes the stage, honouring Parallel > 1 by fanning out.
