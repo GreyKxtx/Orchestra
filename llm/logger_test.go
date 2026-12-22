@@ -127,6 +127,12 @@ func TestSanitizeSecrets(t *testing.T) {
 		{`https://generativelanguage.googleapis.com/v1?key=AIzaSyABCDEF1234567890abcdef`, "AIzaSyABCDEF1234567890abcdef"},
 		{`https://api.example.com/v1?api_key=secret123&x=1`, "secret123"},
 		{`token ghp_abcdefghijklmnopqrstuvwxyz123456`, "ghp_abcdefghijklmnopqrstuvwxyz123456"},
+		{`token github_pat_11ABCDEFG0abcdefghijkl_mnopqrstuvwxyz`, "github_pat_11ABCDEFG0abcdefghijkl_mnopqrstuvwxyz"},
+		{`npm ERR! npm_abcdefghijklmnopqrstuvwxyz0123456789`, "npm_abcdefghijklmnopqrstuvwxyz0123456789"},
+		{`groq: gsk_abcdefghijklmnopqrstuvwxyz`, "gsk_abcdefghijklmnopqrstuvwxyz"},
+		{`xai-abcdefghijklmnopqrstuvwxyz refused`, "xai-abcdefghijklmnopqrstuvwxyz"},
+		{"env:\nCUSTOM_API_KEY=plainvalue123\nPATH=/bin", "plainvalue123"},
+		{`export DB_PASSWORD="hunter two"`, "hunter two"},
 	}
 	for _, c := range cases {
 		out := sanitizeSecrets(c.in)
@@ -138,9 +144,62 @@ func TestSanitizeSecrets(t *testing.T) {
 		}
 	}
 	// Plain text must pass through untouched.
-	plain := "hello world, no secrets here"
-	if got := sanitizeSecrets(plain); got != plain {
-		t.Errorf("plain text mangled: %q", got)
+	for _, plain := range []string{
+		"hello world, no secrets here",
+		"PATH=/bin:/usr/bin MAX_TOKENS=4096 TOKEN_COUNT=12",
+		"undefined: apiKey (at auth.go:12)",
+	} {
+		if got := sanitizeSecrets(plain); got != plain {
+			t.Errorf("plain text mangled: %q", got)
+		}
+	}
+}
+
+// A failed tool says why in its error text, and a failed command's reason is
+// whatever it printed: the same material the previews are stripped of. The
+// observer (telemetry) hears the entry as the file has it.
+func TestLogger_ToolErrorsAreStrippedAndCapped(t *testing.T) {
+	dir := t.TempDir()
+	l := NewLogger(dir)
+	var seen []LLMLogEntry
+	l = l.Observe(func(e LLMLogEntry) { seen = append(seen, e) })
+	l.LogToolResult("bash", 0, 5, "exit 1: 401 for https://x.test/?api_key=plainsecret99 with Bearer abc.def.ghi", "")
+	l.LogToolResult("bash", 0, 5, strings.Repeat("e", 100000), "")
+	l.LogDiskCommit("a.txt", 0, "refused: sk-ant-secret-value-here")
+
+	body, err := os.ReadFile(filepath.Join(dir, ".orchestra", "llm_log.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := string(body)
+	if len(seen) != 3 {
+		t.Fatalf("the observer heard %d entries", len(seen))
+	}
+	for _, e := range seen {
+		got += e.ErrorStr
+	}
+	for _, leaked := range []string{"plainsecret99", "abc.def.ghi", "sk-ant-secret-value-here"} {
+		if strings.Contains(got, leaked) {
+			t.Errorf("%q went out with a tool's error", leaked)
+		}
+	}
+	if len(body) > 8*1024 {
+		t.Errorf("three errors wrote %d bytes of log", len(body))
+	}
+	if !strings.Contains(got, "exit 1: 401 for https://x.test/") {
+		t.Errorf("the reason itself is gone:\n%s", got[:200])
+	}
+}
+
+// Cutting before looking left the head of a key that no longer looked like
+// one.
+func TestTruncateAndSanitize_AKeyOnTheCutIsStillAKey(t *testing.T) {
+	key := "ghp_abcdefghijklmnopqrstuvwxyz123456"
+	for cut := 1; cut < len(key); cut++ {
+		got := truncateAndSanitize(strings.Repeat(".", 100-cut)+" "+key+" and more", 101)
+		if strings.Contains(got, "ghp_a") {
+			t.Fatalf("cut %d bytes into the key: %q", cut, got[95:])
+		}
 	}
 }
 

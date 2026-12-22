@@ -269,7 +269,7 @@ func (l *Logger) LogToolResult(toolName string, outputBytes int, durationMS int6
 		ToolName:      toolName,
 		OutputBytes:   outputBytes,
 		DurationMS:    durationMS,
-		ErrorStr:      errStr,
+		ErrorStr:      truncateAndSanitize(errStr, toolPreviewBytes),
 		OutputPreview: truncateAndSanitize(outputPreview, toolPreviewBytes),
 	})
 }
@@ -422,8 +422,18 @@ func truncateAndSanitize(s string, maxBytes int) string {
 	if len(s) <= maxBytes {
 		return sanitizeSecrets(s)
 	}
-	return sanitizeSecrets(s[:maxBytes]) + "...(truncated)"
+	// A key is recognised by its length too: look at it whole, then cut.
+	out := sanitizeSecrets(s[:min(len(s), maxBytes+keyLookahead)])
+	return out[:min(len(out), maxBytes)] + "...(truncated)"
 }
+
+// keyLookahead is how far past the cut truncateAndSanitize still looks for
+// the rest of a key.
+const keyLookahead = 256
+
+// RedactSecrets is s without the bearer tokens, key values and bare keys
+// that must not reach a log or a collector.
+func RedactSecrets(s string) string { return sanitizeSecrets(s) }
 
 var (
 	reBearer    = regexp.MustCompile(`(?i)(bearer\s+)[A-Za-z0-9._\-]+`)
@@ -431,9 +441,12 @@ var (
 	reAPIKeySgl = regexp.MustCompile(`(?i)('(?:api_key|apikey|api-key|authorization|x-api-key)'\s*:\s*')[^']*('?)`)
 	// Bare provider key material that can be echoed back in error bodies:
 	// OpenAI/OpenRouter (sk-, sk-or-v1-), Anthropic (sk-ant-), Google (AIza…),
-	// GitHub (ghp_/gho_), generic 32+ char hex-ish tokens after key= params.
-	reBareKey  = regexp.MustCompile(`\b(sk-[A-Za-z0-9_\-]{8,}|AIza[A-Za-z0-9_\-]{20,}|gh[pousr]_[A-Za-z0-9]{20,})\b`)
+	// GitHub (ghp_/gho_/github_pat_), GitLab, npm, Hugging Face, Groq, xAI.
+	reBareKey  = regexp.MustCompile(`\b(sk-[A-Za-z0-9_\-]{8,}|AIza[A-Za-z0-9_\-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|(?:github_pat_|glpat-|npm_|hf_|gsk_|xai-)[A-Za-z0-9_\-]{20,})\b`)
 	reURLToken = regexp.MustCompile(`(?i)([?&](?:key|api_key|apikey|token|access_token)=)[^&\s"']+`)
+	// NAME=value as env, export and an .env file print it, for the names
+	// internal/execpolicy keeps out of a command's environment.
+	reEnvAssign = regexp.MustCompile(`\b([A-Z0-9_]*(?:API_?KEY|SECRET|SECRET_KEY|ACCESS_KEY|PRIVATE_KEY|TOKEN|PASSWORD|PASSWD)=)(?:\\?"[^"]*"?|'[^']*'?|[^\s"'\\]+)`)
 )
 
 // sanitizeSecrets removes Bearer tokens, api_key values and bare key
@@ -444,6 +457,7 @@ func sanitizeSecrets(s string) string {
 	s = reAPIKeySgl.ReplaceAllString(s, "${1}***${2}")
 	s = reBareKey.ReplaceAllString(s, "***")
 	s = reURLToken.ReplaceAllString(s, "${1}***")
+	s = reEnvAssign.ReplaceAllString(s, "${1}***")
 	return s
 }
 
@@ -466,6 +480,6 @@ func (l *Logger) LogDiskCommit(path string, bytes int, errStr string) {
 		Event:       "disk_commit",
 		ToolName:    path,
 		OutputBytes: bytes,
-		ErrorStr:    errStr,
+		ErrorStr:    truncateAndSanitize(errStr, toolPreviewBytes),
 	})
 }

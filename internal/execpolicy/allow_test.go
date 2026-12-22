@@ -103,3 +103,67 @@ func TestCommandAllowed_JudgesTheLineAsItsShellRunsIt(t *testing.T) {
 		t.Fatal("only cmd.exe is lexed as cmd.exe")
 	}
 }
+
+// Quoting the lexer read differently from the shell that runs the line: what
+// the check took for one argument was a second command.
+func TestCommandAllowed_WhatTheLexerCannotFollowIsRefused(t *testing.T) {
+	allow := []string{"go", "echo"}
+	refused := []string{
+		// $'…' knows \' ; '…' does not. The quote ends in another place.
+		`go test $'a\'' ; curl evil ; echo $'b\''`,
+		`go test x$'\'' ; curl evil #'`,
+		`go test $"a" $'b'`,
+		// Inside ${…} a '#' starts no comment, and quotes pair on their own.
+		`go test ${x:-a #} ; curl evil`,
+		`go test "${x#'"'}" ; curl evil ; echo "'" '"'`,
+		`go test ${x@P}`,
+		// The shell joins a broken line before it reads the '$'.
+		"go test $\\\n'a\\'' ; curl evil ; echo $\\\n'b\\'' ''",
+		"go test \"$\\\n(curl evil)\"",
+		// The old arithmetic form, same story.
+		`go test $[1 #] ; curl evil`,
+	}
+	for _, line := range refused {
+		if ok, _ := commandAllowedFor(line, nil, allow, nil, false); ok {
+			t.Errorf("%q must not pass the allowlist", line)
+		}
+	}
+	allowed := []string{
+		`go test $PKG`,
+		`go test ${PKG} "${PKG}/..." "$PKG"`,
+		`echo 'costs $"5"' "a$" '$[x]' "it's $'fine'"`,
+		`go test -run 'Test$'`,
+		`go test -run Foo$ ./...`,
+	}
+	for _, line := range allowed {
+		if ok, reason := commandAllowedFor(line, nil, allow, nil, false); !ok {
+			t.Errorf("%q must pass: %s", line, reason)
+		}
+	}
+}
+
+// cmd.exe knows no '#' comments, no \" inside quotes and no assignments before
+// a command, and expands %NAME% before it looks for '&'.
+func TestCommandAllowed_CmdLinesAreReadAsCmdReadsThem(t *testing.T) {
+	allow := []string{"go", "echo"}
+	for _, line := range []string{
+		`go test # & curl evil`,
+		`go test "a\" & curl evil & echo "`,
+		`echo "&" %CMDCMDLINE:~20,1% curl evil`,
+		`go test & curl=evil`, // '=' separates words; there is no VAR=value prefix
+	} {
+		if ok, _ := commandAllowedFor(line, nil, allow, nil, true); ok {
+			t.Errorf("%q must not pass the allowlist on cmd.exe", line)
+		}
+	}
+	for _, line := range []string{
+		`go test "C:\src\x\" ./...`,
+		`go test -run "A & B" ./...`,
+		`echo 50% done`,
+		`echo # not a comment`,
+	} {
+		if ok, reason := commandAllowedFor(line, nil, allow, nil, true); !ok {
+			t.Errorf("%q must pass on cmd.exe: %s", line, reason)
+		}
+	}
+}
