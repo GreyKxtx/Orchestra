@@ -35,22 +35,29 @@ type Overlay struct {
 	// run they are part of will land on disk at all.
 	commitsToDisk bool
 
+	// staged is keyed by PathKey: one file has one entry, however the callers
+	// spell it. The entry's path is the spelling it is written under.
 	mu     sync.RWMutex
 	staged map[string]*stagedFile
 
 	// A task layer (layer.go) has the overlay it forked from as parent, and
-	// base holds, per file it wrote, the parent's hash at the first write:
-	// what its change was made against. Nil on a turn's overlay.
+	// base holds, per file it wrote (by PathKey), the parent's hash at the
+	// first write: what its change was made against. Nil on a turn's overlay.
 	parent *Overlay
 	base   map[string]string
 	state  layerState
 }
 
 type stagedFile struct {
+	path     string
 	content  string
 	hash     string
 	diskHash string
 	isNew    bool
+	// foreign marks a version the overlay's own agent did not write: a
+	// child's, merged in. Replacing it whole takes its hash, as a file on disk
+	// does.
+	foreign bool
 }
 
 // NewOverlay creates a staging overlay for workspace root.
@@ -108,17 +115,62 @@ func (o *Overlay) SetASTGate(v bool) {
 	o.mu.Unlock()
 }
 
+func (o *Overlay) key(relSlash string) string { return PathKey(o.root, relSlash) }
+
+// Spelling is relSlash as the project spells it: the way it is staged, here or
+// in an owner, else the way it is on disk. Where case tells files apart it is
+// relSlash.
+func (o *Overlay) Spelling(relSlash string) string {
+	if o == nil || !foldsCase(o.root) {
+		return relSlash
+	}
+	key := o.key(relSlash)
+	for l := o; l != nil; l = l.parent {
+		l.mu.RLock()
+		sf, ok := l.staged[key]
+		l.mu.RUnlock()
+		if ok {
+			return sf.path
+		}
+	}
+	return diskSpelling(o.root, relSlash)
+}
+
+// foreignStaged reports a staged version of relSlash that this overlay's agent
+// did not write: a child's merged into it, or one its owner sees and it has
+// not touched. To the agent that is a file that exists, not its own draft.
+func (o *Overlay) foreignStaged(relSlash string) bool {
+	if o == nil {
+		return false
+	}
+	o.mu.RLock()
+	sf, ok := o.staged[o.key(relSlash)]
+	foreign := ok && sf.foreign
+	parent := o.parent
+	o.mu.RUnlock()
+	if ok {
+		return foreign
+	}
+	_, _, staged := parent.stagedContent(relSlash)
+	return staged
+}
+
 func (o *Overlay) stageFile(c *Client, relSlash, content, hash string) error {
+	return o.stageVersion(c, relSlash, content, hash, false)
+}
+
+func (o *Overlay) stageVersion(c *Client, relSlash, content, hash string, foreign bool) error {
 	if o == nil {
 		return nil
 	}
+	relSlash = o.Spelling(relSlash)
 	if o.ASTGate {
 		if err := ckg.ValidateSyntax(relSlash, []byte(content)); err != nil {
 			return err
 		}
 	}
 	o.mu.Lock()
-	o.stageFileLocked(relSlash, content, hash)
+	o.stageFileLocked(relSlash, content, hash, foreign)
 	o.mu.Unlock()
 	if c != nil && c.Hooks.OnStageSync != nil {
 		c.Hooks.OnStageSync(relSlash, content)
@@ -126,15 +178,17 @@ func (o *Overlay) stageFile(c *Client, relSlash, content, hash string) error {
 	return nil
 }
 
-func (o *Overlay) stageFileLocked(relSlash, content, hash string) {
-	if sf, ok := o.staged[relSlash]; ok {
+func (o *Overlay) stageFileLocked(relSlash, content, hash string, foreign bool) {
+	key := o.key(relSlash)
+	if sf, ok := o.staged[key]; ok {
 		sf.content = content
 		sf.hash = hash
+		sf.foreign = foreign
 		return
 	}
 	if o.parent != nil {
-		if _, ok := o.base[relSlash]; !ok {
-			o.base[relSlash] = o.parent.currentHash(relSlash)
+		if _, ok := o.base[key]; !ok {
+			o.base[key] = o.parent.currentHash(relSlash)
 		}
 	}
 	absPath := filepath.Join(o.root, filepath.FromSlash(relSlash))
@@ -144,11 +198,13 @@ func (o *Overlay) stageFileLocked(relSlash, content, hash string) {
 	if err == nil {
 		diskHash = fsutil.ComputeSHA256(diskBytes)
 	}
-	o.staged[relSlash] = &stagedFile{
+	o.staged[key] = &stagedFile{
+		path:     relSlash,
 		content:  content,
 		hash:     hash,
 		diskHash: diskHash,
 		isNew:    isNew,
+		foreign:  foreign,
 	}
 }
 
@@ -171,26 +227,26 @@ func (o *Overlay) mergeStagedFilesIntoList(files []FSFileMeta, listPath string, 
 	if prefix == "" || prefix == "." {
 		prefix = ""
 	} else {
-		prefix = strings.TrimSuffix(prefix, "/") + "/"
+		prefix = o.key(strings.TrimSuffix(prefix, "/") + "/")
 	}
 
 	byPath := make(map[string]int, len(files))
 	for i, f := range files {
-		byPath[f.Path] = i
+		byPath[o.key(f.Path)] = i
 	}
 
-	for path, sf := range staged {
-		if prefix != "" && !strings.HasPrefix(path, prefix) {
+	for key, sf := range staged {
+		if prefix != "" && !strings.HasPrefix(key, prefix) {
 			continue
 		}
-		if idx, ok := byPath[path]; ok {
+		if idx, ok := byPath[key]; ok {
 			files[idx].Size = int64(len(sf.content))
 			if includeHash {
 				files[idx].FileHash = sf.hash
 			}
 			continue
 		}
-		meta := FSFileMeta{Path: path, Size: int64(len(sf.content))}
+		meta := FSFileMeta{Path: sf.path, Size: int64(len(sf.content))}
 		if includeHash {
 			meta.FileHash = sf.hash
 		}
@@ -213,14 +269,14 @@ func (o *Overlay) mergeStagedFilesIntoGlob(files []FSFileMeta, pattern string, i
 
 	seen := make(map[string]bool, len(files))
 	for _, f := range files {
-		seen[f.Path] = true
+		seen[o.key(f.Path)] = true
 	}
 
-	for path, sf := range staged {
-		if seen[path] || !matchGlobPath(pattern, path) {
+	for key, sf := range staged {
+		if seen[key] || !matchGlobPath(pattern, sf.path) {
 			continue
 		}
-		meta := FSFileMeta{Path: path, Size: int64(len(sf.content))}
+		meta := FSFileMeta{Path: sf.path, Size: int64(len(sf.content))}
 		if includeHash {
 			meta.FileHash = sf.hash
 		}
@@ -237,7 +293,7 @@ func (o *Overlay) stagedContent(relSlash string) (content, hash string, ok bool)
 		return "", "", false
 	}
 	o.mu.RLock()
-	sf, ok := o.staged[relSlash]
+	sf, ok := o.staged[o.key(relSlash)]
 	parent := o.parent
 	if ok {
 		content, hash = sf.content, sf.hash
@@ -264,8 +320,8 @@ func (o *Overlay) ListStagedPaths() []string {
 		return nil
 	}
 	out := make([]string, 0, len(staged))
-	for p := range staged {
-		out = append(out, p)
+	for _, sf := range staged {
+		out = append(out, sf.path)
 	}
 	sort.Strings(out)
 	return out
@@ -317,10 +373,10 @@ func (o *Overlay) StagedOps() []ops.AnyOp {
 		return nil
 	}
 	out := make([]ops.AnyOp, 0, len(o.staged))
-	for path, sf := range o.staged {
+	for _, sf := range o.staged {
 		wa := ops.WriteAtomicOp{
 			Op:      ops.OpFileWriteAtomic,
-			Path:    path,
+			Path:    sf.path,
 			Content: sf.content,
 			Conditions: ops.WriteAtomicConditions{
 				MustNotExist: sf.isNew,
@@ -339,13 +395,13 @@ func (o *Overlay) stagedOpForPath(relSlash string) (ops.AnyOp, bool) {
 	}
 	o.mu.RLock()
 	defer o.mu.RUnlock()
-	sf, ok := o.staged[relSlash]
+	sf, ok := o.staged[o.key(relSlash)]
 	if !ok {
 		return ops.AnyOp{}, false
 	}
 	wa := ops.WriteAtomicOp{
 		Op:      ops.OpFileWriteAtomic,
-		Path:    relSlash,
+		Path:    sf.path,
 		Content: sf.content,
 		Conditions: ops.WriteAtomicConditions{
 			MustNotExist: sf.isNew,
@@ -360,7 +416,7 @@ func (o *Overlay) unstagePath(relSlash string) {
 		return
 	}
 	o.mu.Lock()
-	delete(o.staged, relSlash)
+	delete(o.staged, o.key(relSlash))
 	o.mu.Unlock()
 }
 
@@ -377,8 +433,8 @@ func (o *Overlay) StagedFileContent() map[string]string {
 		return nil
 	}
 	out := make(map[string]string, len(staged))
-	for path, sf := range staged {
-		out[path] = sf.content
+	for _, sf := range staged {
+		out[sf.path] = sf.content
 	}
 	return out
 }
@@ -432,7 +488,7 @@ func (o *Overlay) ApplyPatchesToStaged(c *Client, patchList []patches.Patch) err
 				return protocol.NewError(protocol.InvalidLLMOutput, reason, map[string]any{"path": relSlash})
 			}
 			if p.Conditions != nil {
-				if p.Conditions.MustNotExist && o.fileExistsOnDisk(relSlash) {
+				if p.Conditions.MustNotExist && (o.fileExistsOnDisk(relSlash) || o.foreignStaged(relSlash)) {
 					return protocol.NewError(protocol.AlreadyExists, relSlash+" already exists — to replace it pass the file_hash read returns instead of must_not_exist, or change part of it with file.search_replace", map[string]any{"path": relSlash})
 				}
 				if p.Conditions.FileHash != "" {
@@ -457,7 +513,8 @@ func (o *Overlay) ApplyPatchesToStaged(c *Client, patchList []patches.Patch) err
 		}
 
 		newHash := fsutil.ComputeSHA256(newContent)
-		if err := o.stageFile(c, relSlash, string(newContent), newHash); err != nil {
+		foreign := p.Type != patches.TypeFileWriteAtomic && o.foreignStaged(relSlash)
+		if err := o.stageVersion(c, relSlash, string(newContent), newHash, foreign); err != nil {
 			return err
 		}
 	}
@@ -566,8 +623,8 @@ func (o *Overlay) SnapshotStaged() []StagedSnapshot {
 	o.mu.RLock()
 	defer o.mu.RUnlock()
 	out := make([]StagedSnapshot, 0, len(o.staged))
-	for p, sf := range o.staged {
-		out = append(out, StagedSnapshot{Path: p, Content: sf.content, DiskHash: sf.diskHash, IsNew: sf.isNew})
+	for _, sf := range o.staged {
+		out = append(out, StagedSnapshot{Path: sf.path, Content: sf.content, DiskHash: sf.diskHash, IsNew: sf.isNew})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
 	return out
@@ -575,7 +632,9 @@ func (o *Overlay) SnapshotStaged() []StagedSnapshot {
 
 // RestoreStaged stages files as a checkpoint recorded them. Each keeps the
 // disk version it was made against: a file changed on disk since then fails
-// the final apply as stale, as it would have in the run that staged it.
+// the final apply as stale, as it would have in the run that staged it. Whose
+// version each was is not recorded, so none counts as the agent's own draft:
+// replacing one whole takes a read first.
 func (o *Overlay) RestoreStaged(files []StagedSnapshot) {
 	if o == nil {
 		return
@@ -583,7 +642,9 @@ func (o *Overlay) RestoreStaged(files []StagedSnapshot) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	for _, f := range files {
-		o.staged[f.Path] = &stagedFile{
+		o.staged[o.key(f.Path)] = &stagedFile{
+			path:     f.Path,
+			foreign:  true,
 			content:  f.Content,
 			hash:     fsutil.ComputeSHA256([]byte(f.Content)),
 			diskHash: f.DiskHash,
@@ -593,10 +654,12 @@ func (o *Overlay) RestoreStaged(files []StagedSnapshot) {
 }
 
 // StageFromCommand stages content a command wrote in a preview's shadow
-// workspace, as write would: the staged hash is the content's.
+// workspace, as write would: the staged hash is the content's. A command that
+// touched another agent's file (a formatter) does not make it this agent's
+// draft.
 func (o *Overlay) StageFromCommand(c *Client, relSlash, content string) error {
 	if o == nil {
 		return fmt.Errorf("overlay is nil")
 	}
-	return o.stageFile(c, relSlash, content, fsutil.ComputeSHA256([]byte(content)))
+	return o.stageVersion(c, relSlash, content, fsutil.ComputeSHA256([]byte(content)), o.foreignStaged(relSlash))
 }

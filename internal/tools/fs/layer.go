@@ -128,10 +128,10 @@ func (o *Overlay) Commit() ([]string, error) {
 	defer parent.mu.Unlock()
 
 	var conflicts []string
-	for p, sf := range o.staged {
-		current := parent.currentHashLocked(p)
-		if current != o.base[p] && current != sf.hash {
-			conflicts = append(conflicts, p)
+	for key, sf := range o.staged {
+		current := parent.currentHashLocked(sf.path)
+		if current != o.base[key] && current != sf.hash {
+			conflicts = append(conflicts, sf.path)
 		}
 	}
 	if len(conflicts) > 0 {
@@ -140,9 +140,9 @@ func (o *Overlay) Commit() ([]string, error) {
 		return nil, &MergeConflict{Paths: conflicts}
 	}
 	paths := make([]string, 0, len(o.staged))
-	for p, sf := range o.staged {
-		parent.mergeLocked(p, sf, o.base[p])
-		paths = append(paths, p)
+	for key, sf := range o.staged {
+		parent.mergeLocked(key, sf, o.base[key])
+		paths = append(paths, sf.path)
 	}
 	sort.Strings(paths)
 	o.staged = make(map[string]*stagedFile)
@@ -162,8 +162,8 @@ func (o *Overlay) Discard() []string {
 		return nil
 	}
 	paths := make([]string, 0, len(o.staged))
-	for p := range o.staged {
-		paths = append(paths, p)
+	for _, sf := range o.staged {
+		paths = append(paths, sf.path)
 	}
 	sort.Strings(paths)
 	o.discardLocked()
@@ -194,7 +194,7 @@ func (o *Overlay) discardLocked() {
 // currentHashLocked is currentHash for a caller holding o.mu: o's own staged
 // version, else its owner's view, else the disk.
 func (o *Overlay) currentHashLocked(relSlash string) string {
-	if sf, ok := o.staged[relSlash]; ok {
+	if sf, ok := o.staged[o.key(relSlash)]; ok {
 		return sf.hash
 	}
 	if o.parent != nil {
@@ -206,37 +206,42 @@ func (o *Overlay) currentHashLocked(relSlash string) string {
 // mergeLocked takes a committed child's version of a file. The child's base is
 // what the change was made against, and becomes this layer's base when it had
 // not written the file itself — so its own commit is checked against the same
-// version further up.
-func (o *Overlay) mergeLocked(relSlash string, child *stagedFile, childBase string) {
-	if sf, ok := o.staged[relSlash]; ok {
+// version further up. The owner's agent has not seen that version: it is
+// foreign to it.
+func (o *Overlay) mergeLocked(key string, child *stagedFile, childBase string) {
+	if sf, ok := o.staged[key]; ok {
 		sf.content = child.content
 		sf.hash = child.hash
+		sf.foreign = true
 		return
 	}
-	o.staged[relSlash] = &stagedFile{
+	o.staged[key] = &stagedFile{
+		path:     child.path,
+		foreign:  true,
 		content:  child.content,
 		hash:     child.hash,
 		diskHash: child.diskHash,
 		isNew:    child.isNew,
 	}
 	if o.parent != nil {
-		if _, ok := o.base[relSlash]; !ok {
-			o.base[relSlash] = childBase
+		if _, ok := o.base[key]; !ok {
+			o.base[key] = childBase
 		}
 	}
 }
 
-// effectiveStaged is every staged file this overlay can see: its owners'
-// first, its own on top.
-func (o *Overlay) effectiveStaged() map[string]*stagedFile {
+// effectiveStaged is every staged file this overlay can see, by PathKey: its
+// owners' first, its own on top. Copies: another tool call may stage the next
+// version while the caller reads this one.
+func (o *Overlay) effectiveStaged() map[string]stagedFile {
 	if o == nil {
 		return nil
 	}
 	o.mu.RLock()
 	parent := o.parent
-	own := make(map[string]*stagedFile, len(o.staged))
-	for p, sf := range o.staged {
-		own[p] = sf
+	own := make(map[string]stagedFile, len(o.staged))
+	for key, sf := range o.staged {
+		own[key] = *sf
 	}
 	o.mu.RUnlock()
 	if parent == nil {
@@ -244,10 +249,10 @@ func (o *Overlay) effectiveStaged() map[string]*stagedFile {
 	}
 	out := parent.effectiveStaged()
 	if out == nil {
-		out = make(map[string]*stagedFile, len(own))
+		out = make(map[string]stagedFile, len(own))
 	}
-	for p, sf := range own {
-		out[p] = sf
+	for key, sf := range own {
+		out[key] = sf
 	}
 	return out
 }

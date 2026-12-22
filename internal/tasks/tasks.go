@@ -524,7 +524,7 @@ func (r *TaskRunner) admitWorker(ctx context.Context, req *agent.SubtaskSpawnReq
 	if err := checkBriefCompleteness(r.toolRunner.WorkspaceRoot(), r.toolRunner.View(ctx), wo); err != nil {
 		return err
 	}
-	plan.editPaths = normalizeEditPathSet(EditScopePaths(wo))
+	plan.editPaths = normalizeEditPathSet(r.root(), EditScopePaths(wo))
 	plan.contractRefs = wo.ContractRefs
 	if plan.key == "" {
 		plan.key = strings.TrimSpace(wo.TaskID)
@@ -721,8 +721,18 @@ func (r *TaskRunner) notifyQueued(taskID, parentToolCallID string, conflicts []*
 	})
 }
 
-// normalizeEditPathSet builds the comparable path set for the disjoint check.
-func normalizeEditPathSet(paths []string) map[string]struct{} {
+// root is the workspace's, or "" for a runner built without tools.
+func (r *TaskRunner) root() string {
+	if r.toolRunner == nil {
+		return ""
+	}
+	return r.toolRunner.WorkspaceRoot()
+}
+
+// normalizeEditPathSet builds the comparable path set for the disjoint check:
+// the overlay's notion of one file, so that two workers given src/App.tsx and
+// src/app.tsx on Windows run one after the other.
+func normalizeEditPathSet(root string, paths []string) map[string]struct{} {
 	if len(paths) == 0 {
 		return nil
 	}
@@ -731,7 +741,7 @@ func normalizeEditPathSet(paths []string) map[string]struct{} {
 		p = filepath.ToSlash(strings.TrimSpace(p))
 		p = strings.TrimPrefix(p, "./")
 		if p != "" {
-			out[p] = struct{}{}
+			out[fs.PathKey(root, p)] = struct{}{}
 		}
 	}
 	if len(out) == 0 {

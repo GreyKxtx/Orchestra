@@ -28,6 +28,7 @@ func (c *Client) Edit(ctx context.Context, req FSEditRequest) (*FSEditResponse, 
 
 	if c.isDryRun() && c.Overlay != nil {
 		absPath, relSlash, err := resolveWorkspacePath(c.Root, path)
+		relSlash = c.Overlay.Spelling(relSlash)
 		if err != nil {
 			return nil, err
 		}
@@ -56,7 +57,9 @@ func (c *Client) Edit(ctx context.Context, req FSEditRequest) (*FSEditResponse, 
 			return nil, err
 		}
 		newHash := fsutil.ComputeSHA256(newContent)
-		if err := c.Overlay.stageFile(c, relSlash, string(newContent), newHash); err != nil {
+		// An edit shows the agent the lines around it, not the file: another
+		// agent's file is still another's after it.
+		if err := c.Overlay.stageVersion(c, relSlash, string(newContent), newHash, c.Overlay.foreignStaged(relSlash)); err != nil {
 			return nil, err
 		}
 		var diags []ToolDiagnostic
