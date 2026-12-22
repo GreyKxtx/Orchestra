@@ -1,11 +1,14 @@
 package core
 
 import (
+	"context"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/orchestra/orchestra/internal/agent"
+	coresession "github.com/orchestra/orchestra/internal/core/session"
 	"github.com/orchestra/orchestra/llm"
 	"github.com/orchestra/orchestra/protocol/wire"
 )
@@ -129,5 +132,59 @@ func TestBuildAgentOnEvent_DebounceSeparateReasoning(t *testing.T) {
 	defer mu.Unlock()
 	if len(got) != 1 || got[0].Type != "reasoning_delta" || got[0].Content != "ab" {
 		t.Fatalf("got %+v", got)
+	}
+}
+
+// slowTextTurn is a turn whose text the debouncer's timer has taken and is
+// still handing on: what it is written to first is slow. next runs meanwhile;
+// slowTextTurn returns the chat's rows once both are done.
+func slowTextTurn(t *testing.T, text string, next func(onEvent func(agent.AgentEvent), flush func(), rec *turnRecord)) string {
+	t.Helper()
+	t.Setenv("ORCH_STREAM_DEBOUNCE_MS", "5")
+	sess := coresession.NewWithID("s")
+	rec := newTurnRecord(sess, "t1")
+	slow, taken, handed := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	onEvent, flush := buildAgentOnEvent(func(method string, params any) {
+		isText := params.(wire.AgentEvent).Type == wire.EventMessageDelta
+		if isText {
+			close(taken)
+			<-slow
+		}
+		rec.tee(nil)(method, params)
+		if isText {
+			close(handed)
+		}
+	}, EventEnvelope{SessionID: "s", TurnID: "t1"})
+	onEvent(agent.AgentEvent{Step: 1, Stream: llm.StreamEvent{Kind: llm.StreamEventMessageDelta, Content: text}})
+	<-taken
+	done := make(chan struct{})
+	go func() { defer close(done); next(onEvent, flush, rec) }()
+	select {
+	case <-done: // it overtook the text
+	case <-time.After(100 * time.Millisecond): // it waits for it
+	}
+	close(slow)
+	<-done
+	<-handed
+	return shape(sess.UIMessages())
+}
+
+func TestDebounce_StoppedTurnKeepsTheTextTheTimerIsSending(t *testing.T) {
+	got := slowTextTurn(t, "last words", func(_ func(agent.AgentEvent), flush func(), rec *turnRecord) {
+		flush()
+		rec.finish(context.Canceled, true)
+	})
+	if !strings.Contains(got, "last words") {
+		t.Fatalf("the chat is\n%s", got)
+	}
+}
+
+func TestDebounce_TextStaysBeforeTheCallThatFollowedIt(t *testing.T) {
+	got := slowTextTurn(t, "Let me read it.", func(onEvent func(agent.AgentEvent), flush func(), rec *turnRecord) {
+		onEvent(agent.AgentEvent{Step: 1, Stream: llm.StreamEvent{Kind: llm.StreamEventToolCallStart, ToolCallID: "c1", ToolCallName: "read"}})
+	})
+	text, call := strings.Index(got, "Let me read it."), strings.Index(got, "[read")
+	if text < 0 || call < 0 || text > call {
+		t.Fatalf("the chat is\n%s", got)
 	}
 }

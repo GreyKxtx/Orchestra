@@ -34,6 +34,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Auto accepts what the turn changed, nothing older.** Edits left from before stay in the review bar until you decide.
 - **A subagent that ran out of steps is shown as unfinished**, with why it stopped and what it had done. It was drawn as done, and so was a call that never ran or was cancelled.
 - **The Trajectory view says when part of the log could not be read.**
+- **The last words before Stop are in the chat, and text stays before the call that followed it.** Text on its way to the chat at that moment could be left out or land after the call.
 - **TUI: rewind and branch go to the message you picked**, also in a chat with notes or a diff in it.
 - **TUI: a message sent right after Esc is not lost**, and a subagent's words no longer slip into the answer.
 - **Protocol 27** (minimum 25): `turn_started`, `turn_id` on chat rows, `running_turn_id`, `turn_paths`, `session_id` in questions; `session.ui_sync` is a merge that cannot change the conversation. Older clients keep working.
