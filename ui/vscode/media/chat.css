@@ -4900,6 +4900,12 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   border-color: color-mix(in srgb, var(--error-fg) 35%, var(--border));
 }
 
+/* Refused or never run: nothing happened, so no colour of its own. */
+.tool-block.tool-skipped .tool-icon,
+.tool-block.tool-skipped .tool-label {
+  color: var(--fg-dim);
+}
+
 .tool-label {
   flex: 1 1 auto;
   min-width: 0;

@@ -430,6 +430,7 @@
       "session.messages_n": "messages: {n}",
       "session.delete": "Delete chat",
       "turn.failed": "turn failed",
+      "turn.stopped": "Turn stopped.",
       "turn.writing": "Writing…",
 
       // ---- the sidebar and the start screen (the browser and the desktop) ---
@@ -1357,6 +1358,7 @@
       "session.messages_n": "сообщений: {n}",
       "session.delete": "Удалить чат",
       "turn.failed": "ход не удался",
+      "turn.stopped": "Ход остановлен.",
       "turn.writing": "Пишу…",
 
       // ---- the sidebar and the start screen (the browser and the desktop) ---
@@ -2809,6 +2811,28 @@
   let activeSessionId = "";
   /** @type {{ name: string; path?: string; ext?: string; kind?: string; previewUri?: string }[]} */
   let files = [];
+  /** Whether the log keeps to its end. Not while the reader has scrolled up. */
+  let logFollows = true;
+  let logTop = 0;
+
+  /** Something was added to the log: show it, unless the reader is elsewhere. */
+  function followLog() {
+    if (messagesEl && logFollows) messagesEl.scrollTop = messagesEl.scrollHeight;
+  }
+
+  messagesEl?.addEventListener("scroll", () => {
+    const top = messagesEl.scrollTop;
+    // The log growing under the reader is not the reader leaving its end: only
+    // a move up is.
+    if (messagesEl.scrollHeight - top - messagesEl.clientHeight < 40) logFollows = true;
+    else if (top < logTop) logFollows = false;
+    logTop = top;
+  });
+
+  // A question or the list of edits opening under the log takes its height
+  // from it, and covered the lines the question was about.
+  if (messagesEl && typeof ResizeObserver === "function") new ResizeObserver(followLog).observe(messagesEl);
+
   function escapeAttr(value) {
     return String(value || "")
       .replace(/&/g, "&amp;")
@@ -3611,6 +3635,7 @@
     mdRenderPending = requestAnimationFrame(() => {
       mdRenderPending = null;
       applyAssistantMarkdown(el, raw);
+      followLog();
     });
   }
 
@@ -3654,47 +3679,52 @@
     return block?.classList?.contains("kind-write") === true;
   }
 
-  function diffPathMatches(candidate, norm) {
-    const p = (candidate || "").replace(/\\/g, "/");
-    return p === norm || p.endsWith("/" + norm) || norm.endsWith("/" + p) || basename(p) === basename(norm);
+  /**
+   * How a finished call ended: "ok", "failed" or "skipped" (refused, or never
+   * run). The core says so in the result's text rather than out of band, so
+   * this is the only signal a renderer has.
+   */
+  function toolCallOutcome(result) {
+    const s = String(result || "").trimStart();
+    if (s.startsWith("skipped: ")) return "skipped";
+    if (/^error[:\s]/i.test(s) || /^\{"(error"|ok":false)/i.test(s)) return "failed";
+    return "ok";
+  }
+
+  /**
+   * Whether two paths name one file. The core speaks in paths from the
+   * project's root and a model may give the full one, so a full path matches
+   * the relative one it ends with. Nothing less will do: by name alone, or by
+   * the end of a relative path, src/b/x.txt was shown the diff of src/a/x.txt.
+   */
+  function samePath(a, b) {
+    const clean = (p) => String(p || "").replace(/\\/g, "/").replace(/^(\.\/)+/, "");
+    const isFull = (p) => /^([a-z]:)?\//i.test(p);
+    const x = clean(a);
+    const y = clean(b);
+    if (!x || !y) return false;
+    if (x === y) return true;
+    if (isFull(x) === isFull(y)) return false;
+    return isFull(x) ? x.endsWith("/" + y) : y.endsWith("/" + x);
   }
 
   function findDiffForPath(filePath) {
     if (!filePath) return null;
-    const norm = filePath.replace(/\\/g, "/");
-    if (pendingState.diff.length) {
-      const hit = pendingState.diff.find((d) => diffPathMatches(d.path, norm));
-      if (hit) {
-        return hit;
-      }
-    }
-    // Changes already written to disk. The core computes the same before/after
-    // it computes for a dry run, so a turn that applies as it goes shows the
-    // same diff as one that waits for approval. Without this the block falls
-    // back to what it can rebuild from the call's arguments — for `write` that
-    // is before="" and a rewritten file renders as entirely new lines.
-    if (appliedDiffs.length) {
-      const hit = appliedDiffs.find((d) => diffPathMatches(d.path, norm));
-      if (hit) {
-        return hit;
-      }
+    // Changes already written to disk come second. The core computes the same
+    // before/after it computes for a dry run, so a turn that applies as it goes
+    // shows the same diff as one that waits for approval. Without this the
+    // block falls back to what it can rebuild from the call's arguments — for
+    // `write` that is before="" and a rewritten file renders as entirely new
+    // lines.
+    for (const known of [pendingState.diff, appliedDiffs]) {
+      const hit = known.find((d) => samePath(d.path, filePath));
+      if (hit) return hit;
     }
     for (const block of toolBlocks.values()) {
-      if (!isMutatingToolBlock(block)) continue;
-      const fp = block.dataset.filePath || "";
-      if (!fp) continue;
-      const p = fp.replace(/\\/g, "/");
-      if (
-        p !== norm &&
-        !p.endsWith("/" + norm) &&
-        !norm.endsWith("/" + p) &&
-        basename(p) !== basename(norm)
-      ) {
-        continue;
-      }
+      if (!isMutatingToolBlock(block) || !samePath(block.dataset.filePath, filePath)) continue;
       if (block.dataset.diffBefore !== undefined || block.dataset.diffAfter !== undefined) {
         return {
-          path: fp,
+          path: block.dataset.filePath,
           before: block.dataset.diffBefore || "",
           after: block.dataset.diffAfter || "",
         };
@@ -4024,15 +4054,19 @@
     else discardPendingChanges([path]);
   }
 
+  /**
+   * Both sides of a diff as lines. An empty side has none — a new file is all
+   * "+", without a "−" for a blank line that never was — and the line break
+   * that ends a file starts no line after it. It is kept as one only where the
+   * sides differ in it, so that a break that came or went still shows.
+   */
+  function diffSides(before, after) {
+    const ended = [before, after].every((t) => !t || t.endsWith("\n"));
+    return [before, after].map((t) => (t ? (ended ? t.slice(0, -1) : t).split("\n") : []));
+  }
+
   function countDiffStats(before, after) {
-    const bLines = (before || "").split("\n");
-    const aLines = (after || "").split("\n");
-    if (!before && after) {
-      return { add: aLines.length, del: 0 };
-    }
-    if (before && !after) {
-      return { add: 0, del: bLines.length };
-    }
+    const [bLines, aLines] = diffSides(before, after);
     const freq = new Map();
     for (const line of bLines) {
       freq.set(line, (freq.get(line) || 0) + 1);
@@ -4082,10 +4116,7 @@
 
   /** Myers-style line alignment for side-by-side diff panes. */
   function alignDiffLines(before, after) {
-    // An empty side has no lines, not one empty line: a new file is all "+",
-    // without a "−" for a blank line that never was.
-    const a = before ? before.split("\n") : [];
-    const b = after ? after.split("\n") : [];
+    const [a, b] = diffSides(before, after);
     const n = a.length;
     const m = b.length;
     const dp = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
@@ -4386,7 +4417,7 @@
     assistantTurnInner.className = "turn-inner";
     assistantTurn.appendChild(assistantTurnInner);
     messagesEl.appendChild(assistantTurn);
-    messagesEl.scrollTop = messagesEl.scrollHeight;
+    followLog();
     return assistantTurnInner;
   }
 
@@ -4605,21 +4636,6 @@
     return parts[parts.length - 1] || path;
   }
 
-  function normalizePath(p) {
-    return (p || "").replace(/\\/g, "/").toLowerCase();
-  }
-
-  function pathsMatch(a, b) {
-    const na = normalizePath(a);
-    const nb = normalizePath(b);
-    if (!na || !nb) return false;
-    if (na === nb) return true;
-    if (na.endsWith("/" + nb) || nb.endsWith("/" + na)) return true;
-    const ba = basename(na);
-    const bb = basename(nb);
-    return ba !== "" && ba === bb;
-  }
-
   function bindPendingReviewListEvents() {
     if (!pendingReviewListEl || pendingReviewListEl.dataset.bound === "1") return;
     pendingReviewListEl.dataset.bound = "1";
@@ -4775,6 +4791,7 @@
     if (lines._diffDraw !== token) return;
     lines.replaceChildren(...fresh.childNodes);
     applyDiffFold(block, diffWrap, lines, stats);
+    followLog();
   }
   function hideOverlay() {
     overlay?.classList.add("hidden");
@@ -5120,7 +5137,7 @@
       lab.textContent = label || i18n("turn.working");
     }
     tickTypingClock();
-    messagesEl.scrollTop = messagesEl.scrollHeight;
+    followLog();
   }
 
   /** "Read… 1m 51s": how long the turn has been at it, in whole seconds. */
@@ -5613,17 +5630,6 @@
     }
   }
 
-  /**
-   * Whether a finished tool's result is a failure. The core reports tool
-   * errors as the result text rather than out of band, so this is the only
-   * signal a renderer has — keep it in one place so the head, the accent
-   * and the subagent tree all agree on what failed.
-   */
-  function toolResultIsError(content) {
-    const s = String(content || "").trimStart().toLowerCase();
-    return s.startsWith("error") || s.startsWith('{"error"') || s.startsWith('{"ok":false');
-  }
-
   function parseToolArgs(raw) {
     const out = {};
     const text = (raw || "").trim();
@@ -5925,7 +5931,9 @@
       icon.dataset.iconFor = name || "";
     }
     if (!running) {
-      block.classList.toggle("tool-failed", toolResultIsError(content));
+      const outcome = toolCallOutcome(content);
+      block.classList.toggle("tool-failed", outcome === "failed");
+      block.classList.toggle("tool-skipped", outcome === "skipped");
     }
     if (label) {
       const parts = toolRowParts(name, argsRaw, content);
@@ -5945,7 +5953,7 @@
     // The detail carries the whole path now; a second copy at the right edge
     // said the same thing smaller.
     if (sub) sub.textContent = "";
-    if (statsEl && filePath && toolKind(name) === "write") {
+    if (statsEl && filePath && isMutatingToolBlock(block)) {
       const diff = findDiffForPath(filePath);
       if (diff) {
         statsEl.innerHTML = statsHtml(countDiffStats(diff.before, diff.after));
@@ -7695,7 +7703,7 @@
       if (toolKind(tb.name) === "write" && (tb.diffBefore !== undefined || tb.diffAfter !== undefined)) {
         const block = toolBlocks.get(id);
         const fp = toolPathFromArgs(tb.name || "", tb.argsRaw || "", tb.result || "");
-        if (block && fp) {
+        if (fp && isMutatingToolBlock(block)) {
           rememberBlockDiff(block, tb.diffBefore || "", tb.diffAfter || "");
           void attachInlineToolDiff(block, fp, tb.diffBefore || "", tb.diffAfter || "");
         }
@@ -7711,7 +7719,7 @@
     settleToolTrace();
     resetTurnState();
     void syncToolDiffPreviews();
-    messagesEl.scrollTop = messagesEl.scrollHeight;
+    followLog();
   }
 
   /** The words of a user message and its buttons, side by side. @param {HTMLElement} el */
@@ -7808,8 +7816,93 @@
       el.textContent = text;
     }
     messagesEl.appendChild(el);
-    messagesEl.scrollTop = messagesEl.scrollHeight;
+    if (role === "user") logFollows = true;
+    followLog();
     return el;
+  }
+
+  /**
+   * The row of a call: its head and, when it folds, the body its result goes
+   * into. An edit has a card of its own instead of a body.
+   */
+  function buildToolRow(block, name, folds) {
+    const head = document.createElement("button");
+    head.type = "button";
+    head.className = "tool-head";
+    head.innerHTML =
+      `<span class="tool-icon" data-icon-for="${escapeAttr(name || "")}">${toolIconMarkup(name)}</span>` +
+      `<span class="tool-label">${escapeAttr(toolDisplayName(name))}</span>` +
+      `<span class="tool-sub"></span>` +
+      `<span class="tool-dur"></span>` +
+      `<span class="tool-stats"></span>` +
+      `<span class="tool-spinner"></span>` +
+      (!folds ? "" : `<span class="tool-chev">${orchIconMarkup("chevron-down", { size: "sm" })}</span>`);
+    let body = null;
+    if (folds) {
+      // A wrapper, not the <pre> itself: the result needs a strip of its
+      // own (how much there is, how to read it, how to copy it) and a
+      // footer that unfolds the rest. The <pre> is one child of it.
+      body = document.createElement("div");
+      body.className = "tool-body hidden";
+      body.innerHTML =
+        `<div class="tool-body-bar">` +
+        `<span class="tool-body-meta"></span>` +
+        `<span class="tool-body-acts">` +
+        `<button type="button" class="tool-body-btn" data-body-action="format" hidden></button>` +
+        `<button type="button" class="tool-body-btn" data-body-action="copy" data-i18n="tool.body.copy">${escapeAttr(i18n("tool.body.copy"))}</button>` +
+        `</span></div>` +
+        `<pre class="tool-body-pre"></pre>` +
+        `<button type="button" class="tool-body-more" data-body-action="expand" hidden></button>`;
+      head.addEventListener("click", (e) => {
+        const stats = e.target.closest?.(".tool-stats");
+        const fp = block.dataset.filePath || "";
+        if (stats && fp && stats.textContent.trim()) {
+          e.preventDefault();
+          e.stopPropagation();
+          const d = findDiffForPath(fp);
+          openDiffMessage(fp, d?.before || "", d?.after || "", e.shiftKey);
+          return;
+        }
+        body.classList.toggle("hidden");
+        head.classList.toggle("open");
+      });
+      // The body's own controls. Delegated from the wrapper so the three
+      // buttons need no separate bookkeeping, and stopped here so a click
+      // inside the result never reaches the head and folds it shut.
+      body.addEventListener("click", (e) => {
+        const btn = e.target.closest?.("[data-body-action]");
+        if (!btn) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const action = btn.dataset.bodyAction;
+        if (action === "format") {
+          block.dataset.bodyFormat = block.dataset.bodyFormat === "raw" ? "pretty" : "raw";
+        } else if (action === "expand") {
+          block.dataset.bodyExpanded = block.dataset.bodyExpanded === "1" ? "0" : "1";
+        } else if (action === "copy") {
+          copyToolBody(block, btn);
+          return;
+        }
+        renderToolBody(block);
+      });
+    } else {
+      bindWriteToolHead(block, head);
+    }
+    block.appendChild(head);
+    if (body) block.appendChild(body);
+  }
+
+  /**
+   * An edit that was refused or failed changed no file, so it is told as a
+   * step with its reason. Its card was drawn while the arguments came in, and
+   * left standing it read as one more change to the file.
+   */
+  function showRefusedWrite(block, name) {
+    block.replaceChildren();
+    block.classList.remove("write-card-only", "kind-write");
+    delete block.dataset.diffBefore;
+    delete block.dataset.diffAfter;
+    buildToolRow(block, name, true);
   }
 
   /** @param {{ phase: string; toolCallId?: string; toolName: string; content?: string; argsDelta?: string; step?: number; diagnostics?: any[]; restored?: boolean; durationMs?: number }} msg */
@@ -7864,74 +7957,11 @@
         if (!msg.restored) {
           setChromeHint(toolDisplayName(msg.toolName) + "…", false);
         }
-        if (host) host.scrollTop = host.scrollHeight;
-        messagesEl.scrollTop = messagesEl.scrollHeight;
+        if (host && host !== messagesEl) host.scrollTop = host.scrollHeight;
+        followLog();
         return;
       }
-      const head = document.createElement("button");
-      head.type = "button";
-      head.className = "tool-head";
-      head.innerHTML =
-        `<span class="tool-icon" data-icon-for="${escapeAttr(msg.toolName || "")}">${toolIconMarkup(msg.toolName)}</span>` +
-        `<span class="tool-label">${escapeAttr(toolDisplayName(msg.toolName))}</span>` +
-        `<span class="tool-sub"></span>` +
-        `<span class="tool-dur"></span>` +
-        `<span class="tool-stats"></span>` +
-        `<span class="tool-spinner"></span>` +
-        (kind === "write" ? "" : `<span class="tool-chev">${orchIconMarkup("chevron-down", { size: "sm" })}</span>`);
-      let body = null;
-      if (kind !== "write") {
-        // A wrapper, not the <pre> itself: the result needs a strip of its
-        // own (how much there is, how to read it, how to copy it) and a
-        // footer that unfolds the rest. The <pre> is one child of it.
-        body = document.createElement("div");
-        body.className = "tool-body hidden";
-        body.innerHTML =
-          `<div class="tool-body-bar">` +
-          `<span class="tool-body-meta"></span>` +
-          `<span class="tool-body-acts">` +
-          `<button type="button" class="tool-body-btn" data-body-action="format" hidden></button>` +
-          `<button type="button" class="tool-body-btn" data-body-action="copy" data-i18n="tool.body.copy">${escapeAttr(i18n("tool.body.copy"))}</button>` +
-          `</span></div>` +
-          `<pre class="tool-body-pre"></pre>` +
-          `<button type="button" class="tool-body-more" data-body-action="expand" hidden></button>`;
-        head.addEventListener("click", (e) => {
-          const stats = e.target.closest?.(".tool-stats");
-          const fp = block.dataset.filePath || "";
-          if (stats && fp && stats.textContent.trim()) {
-            e.preventDefault();
-            e.stopPropagation();
-            const d = findDiffForPath(fp);
-            openDiffMessage(fp, d?.before || "", d?.after || "", e.shiftKey);
-            return;
-          }
-          body.classList.toggle("hidden");
-          head.classList.toggle("open");
-        });
-        // The body's own controls. Delegated from the wrapper so the three
-        // buttons need no separate bookkeeping, and stopped here so a click
-        // inside the result never reaches the head and folds it shut.
-        body.addEventListener("click", (e) => {
-          const btn = e.target.closest?.("[data-body-action]");
-          if (!btn) return;
-          e.preventDefault();
-          e.stopPropagation();
-          const action = btn.dataset.bodyAction;
-          if (action === "format") {
-            block.dataset.bodyFormat = block.dataset.bodyFormat === "raw" ? "pretty" : "raw";
-          } else if (action === "expand") {
-            block.dataset.bodyExpanded = block.dataset.bodyExpanded === "1" ? "0" : "1";
-          } else if (action === "copy") {
-            copyToolBody(block, btn);
-            return;
-          }
-          renderToolBody(block);
-        });
-      } else {
-        bindWriteToolHead(block, head);
-      }
-      block.appendChild(head);
-      if (body) block.appendChild(body);
+      buildToolRow(block, msg.toolName, kind !== "write");
       (host || messagesEl).appendChild(block);
       toolBlocks.set(id, block);
       if (msg.scope === "child" && msg.taskId) {
@@ -7949,8 +7979,8 @@
         if (!msg.restored) {
           setChromeHint(toolDisplayName(msg.toolName) + "…", false);
         }
-      if (host) host.scrollTop = host.scrollHeight;
-      messagesEl.scrollTop = messagesEl.scrollHeight;
+      if (host && host !== messagesEl) host.scrollTop = host.scrollHeight;
+      followLog();
       return;
     }
 
@@ -7972,13 +8002,16 @@
       return;
     }
 
-    const body = block.querySelector(".tool-body");
-    const head = block.querySelector(".tool-head");
     const argsRaw = toolArgs.get(id) || "";
 
     if (msg.phase === "complete") {
+      const refused = kind === "write" && toolCallOutcome(msg.content) !== "ok";
+      const folds = kind !== "write" || refused;
       block.classList.remove("running");
       block.classList.add("done", `kind-${kind}`);
+      if (refused) showRefusedWrite(block, msg.toolName);
+      const body = block.querySelector(".tool-body");
+      const head = block.querySelector(".tool-head");
       const spinner = block.querySelector(".tool-spinner");
       if (spinner) spinner.remove();
       if (block.dataset.startedAt) {
@@ -7990,9 +8023,9 @@
         block.dataset.durationMs = String(msg.durationMs);
       }
       updateToolHead(block, msg.toolName, argsRaw, msg.content || "", false);
-      if (head && kind !== "write") head.classList.remove("open");
+      if (head && folds) head.classList.remove("open");
 
-      if (body && msg.content && kind !== "write") {
+      if (body && msg.content && folds) {
         // The whole result, not a slice of it. It used to be cut at 8000
         // characters with an ellipsis and no way back to the rest; the
         // body now folds instead, and unfolds on request.
@@ -8012,7 +8045,7 @@
         block.appendChild(diag);
       }
 
-      if (kind === "write") {
+      if (!folds) {
         tryShowWriteDiff(block, msg.toolName, argsRaw, msg.content || "");
       }
 
@@ -8030,8 +8063,8 @@
         setChromeHint("", false);
       }
     }
-    if (host) host.scrollTop = host.scrollHeight;
-    messagesEl.scrollTop = messagesEl.scrollHeight;
+    if (host && host !== messagesEl) host.scrollTop = host.scrollHeight;
+    followLog();
   }
 
   function appendExecChunk(step, chunk) {
@@ -8043,7 +8076,7 @@
     body.classList.remove("hidden");
     if (head) head.classList.add("open");
     appendToolBodyContent(block, chunk);
-    if (messagesEl) messagesEl.scrollTop = messagesEl.scrollHeight;
+    followLog();
   }
   // ---- Trajectory view ------------------------------------------------------
   //
@@ -10155,6 +10188,7 @@
         }
         assistantBubble = null;
         resetTurnState();
+        logFollows = true;
         toolBlocks.clear();
         echoedMessages.clear();
         toolArgs.clear();
@@ -10297,9 +10331,7 @@
       case "reasoningDelta": {
         if (typeof msg.content === "string") {
           appendReasoning(msg.content);
-          if (messagesEl) {
-            messagesEl.scrollTop = messagesEl.scrollHeight;
-          }
+          followLog();
         }
         break;
       }
@@ -10324,9 +10356,7 @@
             bubble,
             sanitizeAssistantStream(stripFinalEnvelope(streamRawText))
           );
-          if (messagesEl) {
-            messagesEl.scrollTop = messagesEl.scrollHeight;
-          }
+          followLog();
         }
         break;
       }
@@ -10586,7 +10616,7 @@
     el.className = "usage-note";
     el.textContent = parts.join("   ·   ");
     messagesEl.appendChild(el);
-    messagesEl.scrollTop = messagesEl.scrollHeight;
+    followLog();
   }
 
   document.addEventListener("keydown", (e) => {
@@ -11670,8 +11700,14 @@
     try {
       turnResult = await turn.done;
     } catch (err) {
-      failed = true;
-      tell(projectId, sessionId, { type: "error", message: reasonOf(err) });
+      const message = reasonOf(err);
+      // A stopped call answers with whatever the cancelled work said last.
+      failed = !(st.stopRequested && /\bcancell?ed\b/i.test(message));
+      tell(
+        projectId,
+        sessionId,
+        failed ? { type: "error", message } : { type: "systemNote", text: i18n("turn.stopped") }
+      );
     } finally {
       // The record and the rail always tell the truth, whichever chat is on
       // screen; only the renderer is gated.
@@ -11682,6 +11718,8 @@
       // to take its prompt down, and an answer to it would go nowhere.
       dropTurnAsk(projectId);
       renderProjects();
+      // The chat moved to the top and may have been named by this turn.
+      void refreshSessionList(projectId);
       // Write the answer into the session before anything else: the core
       // records the person's message when the turn starts and nothing else,
       // so an answer this page does not save is gone when the session is
@@ -12152,6 +12190,7 @@
 
     if (msg.method === "agent/event") {
       const ev = msg.params || {};
+      noteChatStarted(projectId, sessionId);
       switch (ev.type) {
         case "tool_call_start":
         case "message_delta":
@@ -12904,6 +12943,23 @@
   function noteSessionList(projectId, sessions) {
     sessionsByProject.set(projectId, Array.isArray(sessions) ? sessions : []);
     renderProjects();
+  }
+
+  /** Chats the list was read again for, so one it never names is asked for once. */
+  const listedFor = new Set();
+
+  /**
+   * A turn of this chat is under way. The core writes a chat down with its
+   * first message and names it after that, so a chat the list does not have
+   * yet is in it from here on.
+   * @param {string} projectId @param {string} sessionId
+   */
+  function noteChatStarted(projectId, sessionId) {
+    const known = sessionsByProject.get(projectId);
+    const key = projectId + "\n" + sessionId;
+    if (!sessionId || !known || listedFor.has(key) || known.some((s) => s.id === sessionId)) return;
+    listedFor.add(key);
+    void refreshSessionList(projectId);
   }
 
   /**

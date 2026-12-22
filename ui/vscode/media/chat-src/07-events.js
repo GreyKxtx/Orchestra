@@ -237,6 +237,7 @@
         }
         assistantBubble = null;
         resetTurnState();
+        logFollows = true;
         toolBlocks.clear();
         echoedMessages.clear();
         toolArgs.clear();
@@ -379,9 +380,7 @@
       case "reasoningDelta": {
         if (typeof msg.content === "string") {
           appendReasoning(msg.content);
-          if (messagesEl) {
-            messagesEl.scrollTop = messagesEl.scrollHeight;
-          }
+          followLog();
         }
         break;
       }
@@ -406,9 +405,7 @@
             bubble,
             sanitizeAssistantStream(stripFinalEnvelope(streamRawText))
           );
-          if (messagesEl) {
-            messagesEl.scrollTop = messagesEl.scrollHeight;
-          }
+          followLog();
         }
         break;
       }
@@ -668,7 +665,7 @@
     el.className = "usage-note";
     el.textContent = parts.join("   ·   ");
     messagesEl.appendChild(el);
-    messagesEl.scrollTop = messagesEl.scrollHeight;
+    followLog();
   }
 
   document.addEventListener("keydown", (e) => {

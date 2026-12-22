@@ -3,7 +3,6 @@ package agent
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 
 	"github.com/orchestra/orchestra/internal/agent/guard"
@@ -193,9 +192,7 @@ func (a *Agent) gateHuman(ctx context.Context, c *gateCall, _ []llm.Message) str
 // the log, and counts toward the denied-repeat breaker.
 func (a *Agent) refuseCall(cb *guard.CircuitBreaker, history *[]llm.Message, toolCallID string, step int, c *gateCall, reason string) (serialToolOutcome, error) {
 	// The UI showed the call start; without this its row spins until the turn ends.
-	if a.opts.OnEvent != nil {
-		a.opts.OnEvent(AgentEvent{Step: step, Stream: toolCallCompletedStreamEvent(c.name, toolCallID, nil, errors.New("denied: "+reason))})
-	}
+	a.reportCallDenied(step, c.name, toolCallID, reason)
 	*history = append(*history, llm.Message{
 		Role:       llm.RoleTool,
 		ToolCallID: toolCallID,

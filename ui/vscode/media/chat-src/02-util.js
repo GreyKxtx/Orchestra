@@ -1,3 +1,25 @@
+  /** Whether the log keeps to its end. Not while the reader has scrolled up. */
+  let logFollows = true;
+  let logTop = 0;
+
+  /** Something was added to the log: show it, unless the reader is elsewhere. */
+  function followLog() {
+    if (messagesEl && logFollows) messagesEl.scrollTop = messagesEl.scrollHeight;
+  }
+
+  messagesEl?.addEventListener("scroll", () => {
+    const top = messagesEl.scrollTop;
+    // The log growing under the reader is not the reader leaving its end: only
+    // a move up is.
+    if (messagesEl.scrollHeight - top - messagesEl.clientHeight < 40) logFollows = true;
+    else if (top < logTop) logFollows = false;
+    logTop = top;
+  });
+
+  // A question or the list of edits opening under the log takes its height
+  // from it, and covered the lines the question was about.
+  if (messagesEl && typeof ResizeObserver === "function") new ResizeObserver(followLog).observe(messagesEl);
+
   function escapeAttr(value) {
     return String(value || "")
       .replace(/&/g, "&amp;")

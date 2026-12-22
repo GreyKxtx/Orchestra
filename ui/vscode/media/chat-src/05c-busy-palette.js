@@ -104,7 +104,7 @@
       lab.textContent = label || i18n("turn.working");
     }
     tickTypingClock();
-    messagesEl.scrollTop = messagesEl.scrollHeight;
+    followLog();
   }
 
   /** "Read… 1m 51s": how long the turn has been at it, in whole seconds. */

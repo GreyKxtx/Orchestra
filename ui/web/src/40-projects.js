@@ -80,6 +80,23 @@
     renderProjects();
   }
 
+  /** Chats the list was read again for, so one it never names is asked for once. */
+  const listedFor = new Set();
+
+  /**
+   * A turn of this chat is under way. The core writes a chat down with its
+   * first message and names it after that, so a chat the list does not have
+   * yet is in it from here on.
+   * @param {string} projectId @param {string} sessionId
+   */
+  function noteChatStarted(projectId, sessionId) {
+    const known = sessionsByProject.get(projectId);
+    const key = projectId + "\n" + sessionId;
+    if (!sessionId || !known || listedFor.has(key) || known.some((s) => s.id === sessionId)) return;
+    listedFor.add(key);
+    void refreshSessionList(projectId);
+  }
+
   /**
    * When a session was last touched, in ms, or NaN. Sessions written by an
    * older core can lack updated_at, so fall back to the timestamp in the id

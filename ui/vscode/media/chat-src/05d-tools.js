@@ -103,17 +103,6 @@
     }
   }
 
-  /**
-   * Whether a finished tool's result is a failure. The core reports tool
-   * errors as the result text rather than out of band, so this is the only
-   * signal a renderer has — keep it in one place so the head, the accent
-   * and the subagent tree all agree on what failed.
-   */
-  function toolResultIsError(content) {
-    const s = String(content || "").trimStart().toLowerCase();
-    return s.startsWith("error") || s.startsWith('{"error"') || s.startsWith('{"ok":false');
-  }
-
   function parseToolArgs(raw) {
     const out = {};
     const text = (raw || "").trim();
@@ -415,7 +404,9 @@
       icon.dataset.iconFor = name || "";
     }
     if (!running) {
-      block.classList.toggle("tool-failed", toolResultIsError(content));
+      const outcome = toolCallOutcome(content);
+      block.classList.toggle("tool-failed", outcome === "failed");
+      block.classList.toggle("tool-skipped", outcome === "skipped");
     }
     if (label) {
       const parts = toolRowParts(name, argsRaw, content);
@@ -435,7 +426,7 @@
     // The detail carries the whole path now; a second copy at the right edge
     // said the same thing smaller.
     if (sub) sub.textContent = "";
-    if (statsEl && filePath && toolKind(name) === "write") {
+    if (statsEl && filePath && isMutatingToolBlock(block)) {
       const diff = findDiffForPath(filePath);
       if (diff) {
         statsEl.innerHTML = statsHtml(countDiffStats(diff.before, diff.after));

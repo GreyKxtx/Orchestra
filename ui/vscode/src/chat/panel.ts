@@ -1673,10 +1673,11 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
       }
       await this.syncTurnProjection(sid);
     } catch (err) {
-      ok = false;
       this.flushDeltaSync();
       const message = err instanceof Error ? err.message : String(err);
-      if (!isBenignTurnError(message)) {
+      // Stop has said so itself (cancelTurn), and a stopped turn did not fail.
+      ok = isBenignTurnError(message);
+      if (!ok) {
         this.tell(sid, { type: "error", message });
       }
       if (this.assistantVisibleText() || this.turnToolBlocks.size > 0) {
