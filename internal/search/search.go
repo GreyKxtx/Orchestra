@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/orchestra/orchestra/internal/tools/toolpath"
 )
 
 // Match represents a search match in a file
@@ -32,7 +34,8 @@ func DefaultOptions() Options {
 	}
 }
 
-// SearchInProject searches for query in project files
+// SearchInProject searches for query in project files, except the ones that
+// hold the project's credentials (toolpath.IsCredentialFile).
 func SearchInProject(root string, query string, excludeDirs []string, opts Options) ([]Match, error) {
 	if query == "" {
 		return nil, fmt.Errorf("query cannot be empty")
@@ -58,6 +61,12 @@ func SearchInProject(root string, query string, excludeDirs []string, opts Optio
 			if excludeMap[dirName] || excludeMap[relPath] {
 				return filepath.SkipDir
 			}
+			return nil
+		}
+
+		// A link is not followed: it can lead out of the project, or to a file
+		// the next check would have left out. A pipe or a device is no text.
+		if !info.Mode().IsRegular() || toolpath.IsCredentialFile(filepath.ToSlash(path)) {
 			return nil
 		}
 

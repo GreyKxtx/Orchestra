@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+
+	"github.com/orchestra/orchestra/internal/tools/toolpath"
 )
 
 var (
@@ -68,27 +70,7 @@ func SearchWithRipgrepContext(ctx context.Context, root, query string, excludeDi
 		return nil, fmt.Errorf("ripgrep not available")
 	}
 
-	args := []string{"--json"}
-	if opts.CaseInsensitive {
-		args = append(args, "-i")
-	}
-	if opts.ContextLines > 0 {
-		args = append(args, fmt.Sprintf("-C%d", opts.ContextLines))
-	}
-	if opts.MaxMatchesPerFile > 0 {
-		args = append(args, fmt.Sprintf("--max-count=%d", opts.MaxMatchesPerFile))
-	}
-	for _, dir := range excludeDirs {
-		args = append(args, "--glob=!**/"+dir+"/**")
-		args = append(args, "--glob=!"+dir)
-	}
-	args = append(args, "--", query)
-	if len(scopePaths) > 0 {
-		args = append(args, scopePaths...)
-	} else {
-		args = append(args, root)
-	}
-
+	args := ripgrepArgs(root, query, excludeDirs, opts, scopePaths)
 	cmd := exec.CommandContext(ctx, rgBin, args...)
 	cmd.Dir = root
 	var stdout, stderr bytes.Buffer
@@ -107,6 +89,37 @@ func SearchWithRipgrepContext(ctx context.Context, root, query string, excludeDi
 	}
 
 	return parseRipgrepJSON(root, stdout.Bytes(), opts.ContextLines), nil
+}
+
+// ripgrepArgs is the command line of one search.
+func ripgrepArgs(root, query string, excludeDirs []string, opts Options, scopePaths []string) []string {
+	args := []string{"--json"}
+	if opts.CaseInsensitive {
+		args = append(args, "-i")
+	}
+	if opts.ContextLines > 0 {
+		args = append(args, fmt.Sprintf("-C%d", opts.ContextLines))
+	}
+	if opts.MaxMatchesPerFile > 0 {
+		args = append(args, fmt.Sprintf("--max-count=%d", opts.MaxMatchesPerFile))
+	}
+	for _, dir := range excludeDirs {
+		args = append(args, "--glob=!**/"+dir+"/**")
+		args = append(args, "--glob=!"+dir)
+	}
+	// ripgrep leaves hidden files out until an .ignore file the project ships
+	// or the user's own ripgrep config says otherwise; and links, until that
+	// config does.
+	for _, name := range toolpath.CredentialFiles() {
+		args = append(args, "--iglob=!"+name)
+	}
+	args = append(args, "--no-follow", "--", query)
+	if len(scopePaths) > 0 {
+		args = append(args, scopePaths...)
+	} else {
+		args = append(args, root)
+	}
+	return args
 }
 
 // parseRipgrepJSON parses the NDJSON stream from `rg --json` and converts it
@@ -129,6 +142,9 @@ func parseRipgrepJSON(root string, data []byte, contextLines int) []Match {
 			continue
 		}
 		p := d.Path.Text
+		if toolpath.IsCredentialFile(filepath.ToSlash(p)) {
+			continue
+		}
 		if !filepath.IsAbs(p) {
 			p = filepath.Join(root, filepath.FromSlash(p))
 		}

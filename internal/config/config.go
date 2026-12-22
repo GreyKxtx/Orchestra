@@ -139,8 +139,9 @@ type ExecConfig struct {
 	TimeoutS      int      `yaml:"timeout_s"`
 	OutputLimitKB int      `yaml:"output_limit_kb"`
 	// EnvPassthrough names secret-looking environment variables (…_API_KEY,
-	// …_SECRET, …_PASSWORD) that commands the agent runs still receive, e.g.
-	// a key the project's own test suite needs. All others are removed.
+	// …_TOKEN, …_SECRET, …_PASSWORD) that commands the agent runs still
+	// receive, e.g. a key the project's own test suite needs, or NPM_TOKEN
+	// for a private registry. All others are removed.
 	EnvPassthrough []string `yaml:"env_passthrough,omitempty"`
 	// Shadow runs the commands of a preview turn (the core with apply off)
 	// in a copy of the workspace carrying the turn's staged edits instead of

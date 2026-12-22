@@ -9,17 +9,15 @@ import (
 // provider keys included: one `env` or `printenv` put them in the transcript,
 // and from there in the provider's logs. ScrubEnv drops variables that name a
 // secret; exec.env_passthrough brings back the ones a project's own commands
-// need (a test suite that calls an API, say).
+// need (a test suite that calls an API, NPM_TOKEN for a private registry).
+//
+// The git and gh tools do not run through here: they are the user's own
+// programs doing what the user consented to, and keep GH_TOKEN and the rest.
 
-var secretSuffixes = []string{
-	"_API_KEY", "_APIKEY", "_SECRET", "_SECRET_KEY", "_ACCESS_KEY", "_PRIVATE_KEY",
-	"_PASSWORD", "_PASSWD", "_CLIENT_SECRET",
-}
-
-var secretNames = map[string]bool{
-	"ORCH_API_KEY": true, "ORCH_MCP_TOKEN": true, "ANTHROPIC_AUTH_TOKEN": true,
-	"AWS_SESSION_TOKEN": true, "OPENAI_ACCESS_TOKEN": true, "HF_TOKEN": true,
-	"HUGGING_FACE_HUB_TOKEN": true,
+// secretNames are the names of a secret, on their own or as the last word of
+// a longer one (GITHUB_TOKEN, DB_PASSWORD).
+var secretNames = []string{
+	"API_KEY", "APIKEY", "ACCESS_KEY", "PRIVATE_KEY", "TOKEN", "PASSWORD", "PASSWD",
 }
 
 // IsSecretEnvName reports whether a variable name looks like it holds a
@@ -29,11 +27,11 @@ func IsSecretEnvName(name string) bool {
 	if u == "" {
 		return false
 	}
-	if secretNames[u] || strings.Contains(u, "SECRET") {
+	if strings.Contains(u, "SECRET") {
 		return true
 	}
-	for _, s := range secretSuffixes {
-		if strings.HasSuffix(u, s) {
+	for _, s := range secretNames {
+		if u == s || strings.HasSuffix(u, "_"+s) {
 			return true
 		}
 	}

@@ -8,6 +8,7 @@ import (
 	"path"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -133,12 +134,14 @@ func realTarget(abs string) (string, error) {
 // service that trains on what it is sent. Every name the file system takes
 // for the file counts (fsutil.CanonicalName).
 func IsCredentialFile(relSlash string) bool {
-	switch fsutil.CanonicalName(path.Base(relSlash)) {
-	case ".orchestra.env", ".orchestra.local.yml":
-		return true
-	}
-	return false
+	return slices.Contains(credentialFiles, fsutil.CanonicalName(path.Base(relSlash)))
 }
+
+// CredentialFiles are the names IsCredentialFile knows, for a program that
+// walks the tree on its own and has to be told what to leave out (ripgrep).
+func CredentialFiles() []string { return slices.Clone(credentialFiles) }
+
+var credentialFiles = []string{".orchestra.env", ".orchestra.local.yml"}
 
 // IsWithinRoot checks if targetAbs is within rootAbs using realpath comparison.
 func IsWithinRoot(rootAbs, targetAbs string) bool {
