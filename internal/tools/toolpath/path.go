@@ -99,6 +99,11 @@ func resolve(workspaceRoot, p string) (abs, relSlash, realSlash string, _ error)
 		})
 	}
 
+	// By the absolute path, which Windows gives without the dots and spaces at
+	// the end of a name: "a.txt." is a.txt, and one file has one name here.
+	if r, err := filepath.Rel(rootAbs, absAbs); err == nil {
+		rel = r
+	}
 	relSlash = filepath.ToSlash(rel)
 	if realSlash = relSlash; len(real) >= len(rootReal) {
 		realSlash = strings.TrimPrefix(filepath.ToSlash(real[len(rootReal):]), "/")

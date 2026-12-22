@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/orchestra/orchestra/internal/tools"
+	"github.com/orchestra/orchestra/patch/patches"
 )
 
 func newArchAgent(t *testing.T, root string) *Agent {
@@ -95,4 +96,33 @@ func TestCheckLocalPlaybookOverlayGate(t *testing.T) {
 func mustJSON(s string) string {
 	b, _ := json.Marshal(s)
 	return string(b)
+}
+
+// A final patch is a write by another name: what write asks the user's word
+// for, it does too.
+func TestFinalPatch_MeetsThePlaybookApprovals(t *testing.T) {
+	root := t.TempDir()
+	a := newArchAgent(t, root)
+	const playbook, overlay = ".orchestra/playbooks/frontend.md", ".orchestra/playbooks/local/frontend.md"
+	risky := "---\naccepted_risks:\n  - skip a11y audit for MVP\n---\n\n## Rules\nx\n"
+	added := "--- a\n+++ b\n@@ -0,0 +1,4 @@\n+---\n+accepted_risks:\n+  - skip a11y audit for MVP\n+---\n"
+	for name, p := range map[string]patches.Patch{
+		"playbook, whole":   {Type: patches.TypeFileWriteAtomic, Path: playbook, Content: risky},
+		"playbook, a piece": {Type: patches.TypeFileSearchReplace, Path: playbook, Search: "x", Replace: risky},
+		"playbook, a diff":  {Type: patches.TypeFileUnifiedDiff, Path: playbook, Diff: added},
+		"overlay, whole":    {Type: patches.TypeFileWriteAtomic, Path: overlay, Content: "no decision\n"},
+		"overlay, a piece":  {Type: patches.TypeFileSearchReplace, Path: overlay, Search: "x", Replace: "y"},
+	} {
+		if err := a.finalPatchApproval(p); err == nil {
+			t.Errorf("%s: applied without the user's approval", name)
+		}
+	}
+	for name, p := range map[string]patches.Patch{
+		"a clean playbook": {Type: patches.TypeFileWriteAtomic, Path: playbook, Content: "## Rules\nx\n"},
+		"a spec":           {Type: patches.TypeFileWriteAtomic, Path: ".orchestra/specs/frontend/brief.md", Content: risky},
+	} {
+		if err := a.finalPatchApproval(p); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
 }

@@ -150,6 +150,9 @@ func (a *Agent) handleFinalStep(
 		if err == nil {
 			err = a.finalPatchRuleRefusal(p)
 		}
+		if err == nil {
+			err = a.finalPatchApproval(p)
+		}
 		if err != nil {
 			a.logf("final rejected: patch for %s: %v", p.Path, err)
 			*history = append(*history, llm.Message{Role: llm.RoleUser, Content: "final.patches refused: " + err.Error()})

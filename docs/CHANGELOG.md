@@ -26,6 +26,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **`qwen2.5-coder-7b` on your own server** is no longer cleared on every load.
 - **Error texts in `llm_log.jsonl` and in OpenTelemetry traces** are stripped of keys.
 - **Saving an MCP server keeps its allowed tools.** While the settings did not know the server's tools — it was off, in error or still being asked — Save allowed all of them. The list now stays unless you move a switch, and patterns such as `read_*` show as the tools they allow. Switching every tool off is refused: turn the server off instead.
+- **A department lead's final patch asks what its `write` asks.** Accepted risks in a playbook and a local overlay need your word in `decisions.md`; returned as `final.patches`, they went past that.
+- **On Windows `a.txt.` and `a.txt` are one staged file.** Under two names it was two edits, and one of them was lost.
 - **A setting changed while you edit `.orchestra.yml` by hand no longer replaces the file.** When the file does not parse at that moment, the save is refused and says which file and which line; it used to write the whole configuration over yours.
 
 ### Changed — the core keeps the chat (2026-12)

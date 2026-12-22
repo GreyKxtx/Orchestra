@@ -81,6 +81,34 @@ func (a *Agent) leadWritablePath(path string) bool {
 	}
 }
 
+// finalPatchApproval asks of a final patch what write and edit ask of a lead's
+// playbooks: the user's word in decisions.md for what goes beyond them.
+func (a *Agent) finalPatchApproval(p patches.Patch) error {
+	name, input := "edit", map[string]string{"path": p.Path}
+	switch p.Type {
+	case patches.TypeFileWriteAtomic:
+		name, input["content"] = "write", p.Content
+	case patches.TypeFileUnifiedDiff:
+		var added []string
+		for line := range strings.Lines(p.Diff) {
+			if text, ok := strings.CutPrefix(line, "+"); ok && !strings.HasPrefix(line, "+++ ") {
+				added = append(added, strings.TrimRight(text, "\r\n"))
+			}
+		}
+		input["new_string"] = strings.Join(added, "\n")
+	default:
+		input["new_string"] = p.Replace
+	}
+	raw, err := json.Marshal(input)
+	if err != nil {
+		return err
+	}
+	if err := a.checkDeptPlaybookNarrowing(raw); err != nil {
+		return err
+	}
+	return a.checkLocalPlaybookOverlayGate(name, raw)
+}
+
 // finalPatchRefusal applies to a final.patches entry the rules a write to the
 // same path would meet. The final answer used to be a way around all of them:
 // a worker scoped to a.go returned a patch for another file, an explore or
