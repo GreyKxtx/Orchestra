@@ -1910,32 +1910,58 @@ function normalizeAgentEvent(params: unknown): AgentEventParams | undefined {
       }
     }
   }
+  const str = (key: string): string | undefined => {
+    const v = p[key];
+    return typeof v === "string" ? v : undefined;
+  };
+  const num = (key: string): number | undefined => {
+    const v = p[key];
+    return typeof v === "number" ? v : undefined;
+  };
+  const strings = (key: string): string[] | undefined => {
+    const v = p[key];
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : undefined;
+  };
+  // Every field of the wire's AgentEvent: `satisfies` makes one the core adds
+  // later an error here, where it used to go missing without a word.
   return {
     type,
-    step: typeof p.step === "number" ? p.step : undefined,
-    content: typeof p.content === "string" ? p.content : undefined,
+    step: num("step"),
+    content: str("content"),
     data: p.data,
-    session_id: typeof p.session_id === "string" ? p.session_id : undefined,
-    turn_id: typeof p.turn_id === "string" ? p.turn_id : undefined,
-    tool_call_id: typeof p.tool_call_id === "string" ? p.tool_call_id : undefined,
-    tool_call_name: typeof p.tool_call_name === "string" ? p.tool_call_name : undefined,
-    tool_call_index: typeof p.tool_call_index === "number" ? p.tool_call_index : undefined,
-    args_delta: typeof p.args_delta === "string" ? p.args_delta : undefined,
+    error: str("error"),
+    session_id: str("session_id"),
+    turn_id: str("turn_id"),
+    tool_call_id: str("tool_call_id"),
+    tool_call_name: str("tool_call_name"),
+    tool_call_index: num("tool_call_index"),
+    args_delta: str("args_delta"),
     diagnostics,
-    scope: typeof p.scope === "string" ? p.scope : undefined,
-    task_id: typeof p.task_id === "string" ? p.task_id : undefined,
-    parent_tool_call_id:
-      typeof p.parent_tool_call_id === "string" ? p.parent_tool_call_id : undefined,
-    subagent_type: typeof p.subagent_type === "string" ? p.subagent_type : undefined,
-    tier: typeof p.tier === "string" ? p.tier : undefined,
-    model: typeof p.model === "string" ? p.model : undefined,
-    status: typeof p.status === "string" ? p.status : undefined,
-    error: typeof p.error === "string" ? p.error : undefined,
-    lesson_promote_suggestion:
-      typeof p.lesson_promote_suggestion === "string" ? p.lesson_promote_suggestion : undefined,
-    playbook_promote_suggestion:
-      typeof p.playbook_promote_suggestion === "string" ? p.playbook_promote_suggestion : undefined,
-  };
+    scope: str("scope"),
+    task_id: str("task_id"),
+    parent_tool_call_id: str("parent_tool_call_id"),
+    parent_task_id: str("parent_task_id"),
+    subagent_type: str("subagent_type"),
+    tier: str("tier"),
+    model: str("model"),
+    status: str("status"),
+    depth: num("depth"),
+    agent: str("agent"),
+    parent_agent: str("parent_agent"),
+    waiting_for: strings("waiting_for"),
+    reason: str("reason"),
+    lesson_promote_suggestion: str("lesson_promote_suggestion"),
+    playbook_promote_suggestion: str("playbook_promote_suggestion"),
+    channel: str("channel"),
+    from: str("from"),
+    to: str("to"),
+    kind: str("kind"),
+    task_ids: strings("task_ids"),
+    rejected: num("rejected"),
+    workers: num("workers"),
+    files: num("files"),
+    summary: str("summary"),
+  } satisfies Record<keyof AgentEventParams, unknown>;
 }
 
 function parseDiagnostic(item: unknown): ToolDiagnosticPayload | undefined {
