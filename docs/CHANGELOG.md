@@ -31,7 +31,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **A chat opened again looks as it did.** Thoughts, text, tool calls and notes stand in the order they came, with why the turn stopped and the edits that still wait, in the browser, VS Code and the terminal.
 - **A question is asked in its own chat.** With several chats running, the web and VS Code show the prompt in the chat whose turn asks and mark the one that waits.
 - **Auto accepts what the turn changed, nothing older.** Edits left from before stay in the review bar until you decide.
-- **A subagent that ran out of steps is shown as unfinished**, with why it stopped and what it had done. It was drawn as done.
+- **A subagent that ran out of steps is shown as unfinished**, with why it stopped and what it had done. It was drawn as done, and so was a call that never ran or was cancelled.
 - **The Trajectory view says when part of the log could not be read.**
 - **TUI: rewind and branch go to the message you picked**, also in a chat with notes or a diff in it.
 - **TUI: a message sent right after Esc is not lost**, and a subagent's words no longer slip into the answer.

@@ -301,8 +301,8 @@
 
 ### Provider connectors
 
-- `internal/llm/anthropic.go` — Claude API.
-- `internal/llm/gemini.go` — Gemini API.
+- `llm/anthropic.go` — Claude API.
+- Gemini API.
 - Поддержка provider-specific capabilities: prompt caching (Claude/OpenAI), thinking blocks (Claude 4), grammar (только локальные).
 - Конфиг расширяется: `cfg.LLM.Provider: openai | anthropic | gemini`.
 
