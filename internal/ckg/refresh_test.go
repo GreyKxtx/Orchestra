@@ -117,7 +117,7 @@ func TestFileStamps_SurviveReopen(t *testing.T) {
 
 // A files table from before the stamp columns gains them on open and keeps
 // its rows; those rows are hashed once more and restamped.
-func TestEnsureFileColumns_OldDatabaseGainsTheColumns(t *testing.T) {
+func TestEnsureColumns_OldDatabaseGainsTheColumns(t *testing.T) {
 	root := t.TempDir()
 	writeAppModule(t, root)
 	writeGoFile(t, root, "a.go", "package app\n\nfunc Alpha() {}\n")
@@ -129,7 +129,11 @@ func TestEnsureFileColumns_OldDatabaseGainsTheColumns(t *testing.T) {
 	if err := NewOrchestrator(store, root).UpdateGraph(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	for _, col := range []string{"mtime_ns", "size"} {
+	if _, err := store.db.Exec("DROP INDEX idx_edges_called_as; ALTER TABLE edges DROP COLUMN called_as; DROP INDEX idx_files_package_fqn; DROP TABLE file_imports"); err != nil {
+		t.Fatal(err)
+	}
+	columns := []string{"mtime_ns", "size", "package_fqn", "linked"}
+	for _, col := range columns {
 		if _, err := store.db.Exec("ALTER TABLE files DROP COLUMN " + col); err != nil {
 			t.Fatalf("drop %s: %v", col, err)
 		}
@@ -141,7 +145,7 @@ func TestEnsureFileColumns_OldDatabaseGainsTheColumns(t *testing.T) {
 		t.Fatalf("open a database without stamp columns: %v", err)
 	}
 	defer store.Close()
-	for _, col := range []string{"mtime_ns", "size"} {
+	for _, col := range columns {
 		if has, err := store.columnExists("files", col); err != nil || !has {
 			t.Fatalf("files.%s after reopen: has=%v err=%v", col, has, err)
 		}

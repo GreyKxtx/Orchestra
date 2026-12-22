@@ -221,29 +221,25 @@ func (o *Orchestrator) updateGraph(ctx context.Context, locked bool) error {
 	}()
 
 	for _, relPath := range changes.ToDelete {
-		if err := o.store.DeleteFile(ctx, relPath); err != nil {
+		if err := o.store.deleteFile(ctx, relPath); err != nil {
 			return err
 		}
 		st.Deleted++
 	}
 
-	var inserted []Node
 	for _, f := range parsed {
-		if err := o.store.SaveFileNodesStamped(ctx, f.rel, f.stamp, f.lang, f.module, f.pkgName, f.nodes, f.edges); err != nil {
+		if err := o.store.saveFile(ctx, f); err != nil {
 			return err
 		}
 		st.Parsed++
-		inserted = append(inserted, f.nodes...)
 	}
 	if err := o.store.restampFiles(ctx, changes.Restamp); err != nil {
 		return err
 	}
 
-	// Relink after the pass — including a single-file incremental update —
-	// so old calls to a symbol this pass (re)indexed attach to it. Only the
-	// edges that name one of the inserted nodes are looked at.
-	candidates, relinked, err := o.store.RelinkEdgesTo(ctx, inserted)
-	st.Candidates, st.Relinked = candidates, relinked
+	// Once everything is saved, so that a call to a name finds every symbol
+	// that has it.
+	st.Candidates, st.Relinked, err = o.store.linkCalls(ctx)
 	if err != nil {
 		return err
 	}

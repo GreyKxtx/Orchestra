@@ -106,8 +106,8 @@ type RefreshStats struct {
 	// Parsed and Deleted are the files whose graph rows changed.
 	Parsed  int
 	Deleted int
-	// Candidates is how many dangling edges the pass looked at for
-	// relinking, Relinked how many it resolved. Both are 0 on an empty pass.
+	// Candidates is how many calls known by a bare name the pass looked at,
+	// Relinked how many it linked to a symbol. Both are 0 on an empty pass.
 	Candidates int
 	Relinked   int
 	// Elapsed is the whole pass; Locked is how long readers were held out.
@@ -159,8 +159,8 @@ type Node struct {
 
 // Edge represents a directed relation in the graph.
 // SourceFQN must reference a node within the same file as it's saved (resolved
-// inside SaveFileNodes). TargetFQN may reference any node (internal or external);
-// the resolver fills in TargetID where possible.
+// inside SaveFileNodes). TargetFQN may reference any node (internal or external),
+// in full or, for a call, by its bare name (linkCalls).
 type Edge struct {
 	SourceFQN string
 	TargetFQN string
@@ -182,8 +182,10 @@ func NewStore(dbPath string) (*Store, error) {
 	// writes, instead of queueing on the rollback journal's lock; NORMAL
 	// syncs the WAL at checkpoints rather than at every file's commit — the
 	// graph is a cache rebuilt from the tree, a lost last transaction costs a
-	// rescan. A memory database ignores both. (DATA-7)
-	db, err := sql.Open("sqlite", dbPath+sep+"_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)")
+	// rescan. A memory database ignores both. (DATA-7) The cache holds a large
+	// project's graph: linking its calls looks all over it, and SQLite's
+	// default of 2 MB went back to the disk for most of the pages.
+	db, err := sql.Open("sqlite", dbPath+sep+"_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_pragma=cache_size(-32768)")
 	if err != nil {
 		return nil, err
 	}
@@ -229,10 +231,10 @@ func (s *Store) migrate() error {
 	}
 
 	if version >= targetVersion {
-		if err := s.ensureFileColumns(); err != nil {
+		if err := s.ensureColumns(); err != nil {
 			return err
 		}
-		if err := s.ensureFileImports(); err != nil {
+		if err := s.ensureLinkTables(); err != nil {
 			return err
 		}
 		if err := s.ensureEmbeddingHashColumn(); err != nil {
@@ -264,7 +266,8 @@ func (s *Store) migrate() error {
         updated_at  DATETIME NOT NULL,
         mtime_ns    INTEGER NOT NULL DEFAULT 0,
         size        INTEGER NOT NULL DEFAULT -1,
-        package_fqn TEXT
+        package_fqn TEXT,
+        linked      INTEGER NOT NULL DEFAULT 0
     );
     CREATE INDEX idx_files_path ON files(path);
 
@@ -292,6 +295,7 @@ func (s *Store) migrate() error {
         target_fqn  TEXT NOT NULL,
         relation    TEXT NOT NULL,
         is_external INTEGER NOT NULL DEFAULT 0,
+        called_as   TEXT,
         FOREIGN KEY(source_id) REFERENCES nodes(id) ON DELETE CASCADE,
         FOREIGN KEY(target_id) REFERENCES nodes(id) ON DELETE SET NULL
     );
@@ -363,7 +367,7 @@ func (s *Store) migrate() error {
 	if _, err := s.db.Exec(fmt.Sprintf("PRAGMA user_version = %d", targetVersion)); err != nil {
 		return fmt.Errorf("migrate v%d: set user_version: %w", targetVersion, err)
 	}
-	if err := s.ensureFileImports(); err != nil {
+	if err := s.ensureLinkTables(); err != nil {
 		return err
 	}
 	return s.ensureParserVersion()
@@ -402,34 +406,40 @@ func (s *Store) ensureParserVersion() error {
 	return nil
 }
 
-// ensureFileColumns adds the columns a files table from before them lacks.
-// Additive, so a v5 database keeps its graph; rows from before carry a zero
-// stamp and are hashed once more, then restamped, and have no package node on
-// record until they are parsed again (ParserVersion sees to that).
-func (s *Store) ensureFileColumns() error {
-	for col, ddl := range map[string]string{
-		"mtime_ns":    "ALTER TABLE files ADD COLUMN mtime_ns INTEGER NOT NULL DEFAULT 0",
-		"size":        "ALTER TABLE files ADD COLUMN size INTEGER NOT NULL DEFAULT -1",
-		"package_fqn": "ALTER TABLE files ADD COLUMN package_fqn TEXT",
+// ensureColumns adds the columns that tables from before them lack. Additive,
+// so a v5 database keeps its graph; rows from before carry a zero stamp and
+// are hashed once more, then restamped, and have no package node on record
+// until they are parsed again (ParserVersion sees to that).
+func (s *Store) ensureColumns() error {
+	for _, c := range []struct{ table, name, ddl string }{
+		{"files", "mtime_ns", "INTEGER NOT NULL DEFAULT 0"},
+		{"files", "size", "INTEGER NOT NULL DEFAULT -1"},
+		// The node of the package the file is part of.
+		{"files", "package_fqn", "TEXT"},
+		// Whether linkCalls has been through the file's calls.
+		{"files", "linked", "INTEGER NOT NULL DEFAULT 0"},
+		// The bare name the parser had for a call that linkCalls linked.
+		{"edges", "called_as", "TEXT"},
 	} {
-		has, err := s.columnExists("files", col)
+		has, err := s.columnExists(c.table, c.name)
 		if err != nil {
 			return err
 		}
 		if has {
 			continue
 		}
-		if _, err := s.db.Exec(ddl); err != nil {
-			return fmt.Errorf("ckg store: add files.%s: %w", col, err)
+		if _, err := s.db.Exec("ALTER TABLE " + c.table + " ADD COLUMN " + c.name + " " + c.ddl); err != nil {
+			return fmt.Errorf("ckg store: add %s.%s: %w", c.table, c.name, err)
 		}
 	}
 	return nil
 }
 
-// ensureFileImports creates the table of what each file imports. The graph has
-// one node per package, whatever its files; its import edges are the union of
-// these rows (syncPackageImports).
-func (s *Store) ensureFileImports() error {
+// ensureLinkTables creates what the relations between files are worked out
+// from. file_imports is what each file imports: the graph has one node per
+// package, whatever its files, and its import edges are the union of these
+// rows (syncPackageImports).
+func (s *Store) ensureLinkTables() error {
 	if _, err := s.db.Exec(`
         CREATE TABLE IF NOT EXISTS file_imports (
             file_id     INTEGER NOT NULL,
@@ -438,7 +448,8 @@ func (s *Store) ensureFileImports() error {
             PRIMARY KEY (file_id, target_fqn),
             FOREIGN KEY(file_id) REFERENCES files(id) ON DELETE CASCADE
         ) WITHOUT ROWID;
-        CREATE INDEX IF NOT EXISTS idx_files_package_fqn ON files(package_fqn)`); err != nil {
+        CREATE INDEX IF NOT EXISTS idx_files_package_fqn ON files(package_fqn);
+        CREATE INDEX IF NOT EXISTS idx_edges_called_as ON edges(called_as) WHERE called_as IS NOT NULL`); err != nil {
 		return fmt.Errorf("ckg store: file_imports: %w", err)
 	}
 	return nil
@@ -684,16 +695,22 @@ func (s *Store) restampFiles(ctx context.Context, stamps map[string]FileStamp) e
 // resolves any previously-NULL edges whose target_fqn matches a freshly-inserted
 // node — see step 6 below).
 func (s *Store) SaveFileNodes(ctx context.Context, path, hash, lang, modulePath, pkgName string, nodes []Node, edges []Edge) error {
-	return s.SaveFileNodesStamped(ctx, path, FileStamp{Hash: hash, Size: -1}, lang, modulePath, pkgName, nodes, edges)
+	if err := s.saveFile(ctx, parsedFile{
+		rel: path, stamp: FileStamp{Hash: hash, Size: -1}, lang: lang, module: modulePath, pkgName: pkgName, nodes: nodes, edges: edges,
+	}); err != nil {
+		return err
+	}
+	_, _, err := s.linkCalls(ctx)
+	return err
 }
 
-// SaveFileNodesStamped is SaveFileNodes with the file's stamp, so the next
-// scan can tell the file is unchanged from its mtime and size alone.
-func (s *Store) SaveFileNodesStamped(ctx context.Context, path string, stamp FileStamp, lang, modulePath, pkgName string, nodes []Node, edges []Edge) error {
+// saveFile writes a parsed file's rows. The calls the parser has only a name
+// for are left to linkCalls, once the pass has saved every file.
+func (s *Store) saveFile(ctx context.Context, f parsedFile) error {
 	if s.db == nil {
 		return errStoreClosed
 	}
-	hash := stamp.Hash
+	path, modulePath, pkgName, nodes, edges := f.rel, f.module, f.pkgName, f.nodes, f.edges
 	// The node that stands for the file, or for the package it is part of.
 	var pkgFQN sql.NullString
 	for _, n := range nodes {
@@ -707,6 +724,10 @@ func (s *Store) SaveFileNodesStamped(ctx context.Context, path string, stamp Fil
 		return fmt.Errorf("save file nodes: begin tx: %w", err)
 	}
 	defer tx.Rollback()
+	before, err := symbolsOfFile(ctx, tx, path)
+	if err != nil {
+		return err
+	}
 	hadPkg, err := handOverPackage(ctx, tx, path)
 	if err != nil {
 		return err
@@ -714,7 +735,7 @@ func (s *Store) SaveFileNodesStamped(ctx context.Context, path string, stamp Fil
 
 	// 1. Cascading delete of the old file row clears its nodes and every edge
 	//    whose source_id pointed at those nodes (ON DELETE CASCADE). Incoming
-	//    edges keep the row with target_id NULL until RelinkUnresolvedEdges.
+	//    edges keep the row with target_id NULL until step 6.
 	if _, err := tx.ExecContext(ctx, "DELETE FROM files WHERE path = ?", path); err != nil {
 		return fmt.Errorf("delete old file: %w", err)
 	}
@@ -723,7 +744,7 @@ func (s *Store) SaveFileNodesStamped(ctx context.Context, path string, stamp Fil
 	res, err := tx.ExecContext(ctx,
 		`INSERT INTO files (path, hash, language, module_path, package, updated_at, mtime_ns, size, package_fqn)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		path, hash, lang, modulePath, pkgName, time.Now(), stamp.MTimeNS, stamp.Size, pkgFQN)
+		path, f.stamp.Hash, f.lang, modulePath, pkgName, time.Now(), f.stamp.MTimeNS, f.stamp.Size, pkgFQN)
 	if err != nil {
 		return fmt.Errorf("insert file: %w", err)
 	}
@@ -783,7 +804,7 @@ func (s *Store) SaveFileNodesStamped(ctx context.Context, path string, stamp Fil
 		}
 		defer ins.Close()
 
-		sel, err := tx.PrepareContext(ctx, `SELECT id FROM nodes WHERE fqn = ?`)
+		sel, err := tx.PrepareContext(ctx, selExactTarget)
 		if err != nil {
 			return fmt.Errorf("prepare select target: %w", err)
 		}
@@ -804,19 +825,15 @@ func (s *Store) SaveFileNodesStamped(ctx context.Context, path string, stamp Fil
 				}
 				continue
 			}
-			targetID, resolvedTargetFQN, err := resolveEdgeTarget(ctx, tx, sel, e.TargetFQN, e.Relation, pkgName)
+			targetID, err := exactTarget(ctx, sel, e, f.lang)
 			if err != nil {
 				return err
 			}
-			targetFQN := e.TargetFQN
-			if resolvedTargetFQN != "" {
-				targetFQN = resolvedTargetFQN
-			}
 			ext := 0
-			if targetID == nil && (e.IsExternal || isExternalTarget(targetFQN, modulePath)) {
+			if targetID == nil && (e.IsExternal || isExternalTarget(e.TargetFQN, modulePath)) {
 				ext = 1
 			}
-			if _, err := ins.ExecContext(ctx, sourceID, targetID, targetFQN, e.Relation, ext); err != nil {
+			if _, err := ins.ExecContext(ctx, sourceID, targetID, e.TargetFQN, e.Relation, ext); err != nil {
 				return fmt.Errorf("insert edge %s→%s: %w", e.SourceFQN, e.TargetFQN, err)
 			}
 		}
@@ -834,75 +851,31 @@ func (s *Store) SaveFileNodesStamped(ctx context.Context, path string, stamp Fil
 	}
 
 	// 6. Lazy-resolve previously-dangling edges: any edges whose target_fqn matches
-	//    a node we just inserted should now have target_id pointed at it.
+	//    a node we just inserted should now have target_id pointed at it, as
+	//    exactTarget would point it.
 	if len(fqnToID) > 0 {
-		upd, err := tx.PrepareContext(ctx,
-			`UPDATE edges SET target_id = ?, is_external = 0 WHERE target_fqn = ? AND target_id IS NULL`)
+		upd, err := tx.PrepareContext(ctx, `
+			UPDATE edges SET target_id = ?1, is_external = 0
+			WHERE target_fqn = ?2 AND target_id IS NULL AND (relation NOT IN ('calls', 'instantiates') OR ?3 AND
+				(SELECT f.language FROM nodes n JOIN files f ON f.id = n.file_id WHERE n.id = edges.source_id) IN (`+familySQL(f.lang)+`))`)
 		if err != nil {
 			return fmt.Errorf("prepare lazy resolve: %w", err)
 		}
 		defer upd.Close()
 		for fqn, id := range fqnToID {
-			if _, err := upd.ExecContext(ctx, id, fqn); err != nil {
+			if _, err := upd.ExecContext(ctx, id, fqn, qualified(fqn)); err != nil {
 				return fmt.Errorf("lazy resolve %s: %w", fqn, err)
 			}
 		}
+	}
 
-		// Also resolve dangling call edges that still carry short names.
-		// We update only when the short name is globally unique at update time.
-		//
-		// OR IGNORE, like the edge INSERT above: rewriting target_fqn from "Run"
-		// to the resolved FQN collides with an edge the same source already has
-		// to that FQN (it called b.Run() qualified as well as Run unqualified).
-		// A plain UPDATE failed the file's transaction on the UNIQUE index and
-		// stopped UpdateGraph — it did on Orchestra's own internal/. The
-		// short-name duplicate that stays behind is removed by delShortDup.
-		updShort, err := tx.PrepareContext(ctx, `
-			UPDATE OR IGNORE edges
-			SET target_id = ?, target_fqn = ?
-			WHERE target_id IS NULL
-			  AND relation IN ('calls', 'instantiates')
-			  AND target_fqn = ?
-			  AND NOT EXISTS (
-				  SELECT 1 FROM nodes n2
-				  WHERE n2.short_name = ? AND n2.id <> ?
-			  )`)
-		if err != nil {
-			return fmt.Errorf("prepare lazy resolve by short_name: %w", err)
-		}
-		defer updShort.Close()
-
-		delShortDup, err := tx.PrepareContext(ctx, `
-			DELETE FROM edges
-			WHERE target_id IS NULL
-			  AND relation IN ('calls', 'instantiates')
-			  AND target_fqn = ?
-			  AND EXISTS (
-				  SELECT 1 FROM edges e2
-				  WHERE e2.source_id = edges.source_id
-				    AND e2.relation = edges.relation
-				    AND e2.target_fqn = ?
-			  )
-			  AND NOT EXISTS (
-				  SELECT 1 FROM nodes n2
-				  WHERE n2.short_name = ? AND n2.id <> ?
-			  )`)
-		if err != nil {
-			return fmt.Errorf("prepare short_name duplicate cleanup: %w", err)
-		}
-		defer delShortDup.Close()
-
-		for _, n := range nodes {
-			if n.ShortName == "" {
-				continue
-			}
-			if _, err := updShort.ExecContext(ctx, n.ID, n.FQN, n.ShortName, n.ShortName, n.ID); err != nil {
-				return fmt.Errorf("lazy resolve short_name %s: %w", n.ShortName, err)
-			}
-			if _, err := delShortDup.ExecContext(ctx, n.ShortName, n.FQN, n.ShortName, n.ID); err != nil {
-				return fmt.Errorf("drop short_name duplicate %s: %w", n.ShortName, err)
-			}
-		}
+	// 7. The calls, here and elsewhere, this save gives another meaning.
+	after := make(map[symbolKey]bool, len(nodes))
+	for _, n := range nodes {
+		after[symbolKey{fqn: n.FQN, short: n.ShortName, kind: n.Kind, pkg: n.Package}] = true
+	}
+	if err := reopenCalls(ctx, tx, before, after); err != nil {
+		return err
 	}
 
 	if err := tx.Commit(); err != nil {
@@ -915,11 +888,24 @@ func (s *Store) SaveFileNodesStamped(ctx context.Context, path string, stamp Fil
 
 // DeleteFile deletes a file and cascades its deletion to nodes and edges.
 func (s *Store) DeleteFile(ctx context.Context, path string) error {
+	if err := s.deleteFile(ctx, path); err != nil {
+		return err
+	}
+	_, _, err := s.linkCalls(ctx)
+	return err
+}
+
+// deleteFile is DeleteFile that leaves the calls to linkCalls, as saveFile does.
+func (s *Store) deleteFile(ctx context.Context, path string) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("delete %s: begin tx: %w", path, err)
 	}
 	defer tx.Rollback()
+	before, err := symbolsOfFile(ctx, tx, path)
+	if err != nil {
+		return err
+	}
 	pkg, err := handOverPackage(ctx, tx, path)
 	if err != nil {
 		return err
@@ -931,6 +917,9 @@ func (s *Store) DeleteFile(ctx context.Context, path string) error {
 		if err := syncPackageImports(ctx, tx, pkg.String); err != nil {
 			return err
 		}
+	}
+	if err := reopenCalls(ctx, tx, before, nil); err != nil {
+		return err
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("delete %s: commit: %w", path, err)

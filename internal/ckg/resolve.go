@@ -3,105 +3,331 @@ package ckg
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
+	"path"
+	"sort"
 	"strings"
+	"unicode/utf8"
 )
 
-// queryer is implemented by *sql.DB and *sql.Tx.
+// queryer is implemented by *sql.DB, *sql.Conn and *sql.Tx.
 type queryer interface {
+	PrepareContext(ctx context.Context, query string) (*sql.Stmt, error)
 	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
-func resolveEdgeTarget(ctx context.Context, q queryer, selByFQN *sql.Stmt, rawTarget, relation, srcPkg string) (*int64, string, error) {
-	var tid int64
+// exactTarget finds the node an edge names in full, or nil. sel is
+// selExactTarget. A call's bare name is not a full one, whatever node has it
+// for an FQN: which symbol it means is the linker's to say.
+func exactTarget(ctx context.Context, sel *sql.Stmt, e Edge, lang string) (*int64, error) {
+	if isCall(e.Relation) && !qualified(e.TargetFQN) {
+		return nil, nil
+	}
+	var id int64
+	var targetLang string
+	err := sel.QueryRowContext(ctx, e.TargetFQN).Scan(&id, &targetLang)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("resolve target %s: %w", e.TargetFQN, err)
+	}
+	if isCall(e.Relation) && languageFamily(targetLang) != languageFamily(lang) {
+		return nil, nil
+	}
+	return &id, nil
+}
+
+const selExactTarget = `SELECT id, (SELECT language FROM files WHERE id = nodes.file_id) FROM nodes WHERE fqn = ?`
+
+func isCall(relation string) bool { return relation == "calls" || relation == "instantiates" }
+
+// qualified reports a name that says where its symbol is.
+func qualified(name string) bool {
+	return strings.ContainsAny(name, "./") || strings.Contains(name, "::")
+}
+
+// languageFamilies are the languages whose code calls each other by name; any
+// other language is a family of its own.
+var languageFamilies = map[string]string{
+	"javascript": "web", "jsx": "web", "typescript": "web", "tsx": "web", "html": "web",
+	"c": "c", "cpp": "c",
+	"java": "jvm", "kotlin": "jvm", "scala": "jvm",
+}
+
+func languageFamily(lang string) string {
+	if f, ok := languageFamilies[lang]; ok {
+		return f
+	}
+	return lang
+}
+
+// familySQL is the languages of lang's family as SQL literals.
+func familySQL(lang string) string {
+	family := languageFamily(lang)
+	if family == lang {
+		return "'" + strings.ReplaceAll(lang, "'", "''") + "'"
+	}
+	var in []string
+	for l, f := range languageFamilies {
+		if f == family {
+			in = append(in, "'"+l+"'")
+		}
+	}
+	sort.Strings(in)
+	return strings.Join(in, ", ")
+}
+
+// callSite is where a call is written: what says which symbol of the name it
+// means.
+type callSite struct {
+	lang, path string
+	pkg        string   // the package the file declares, "" where it is the file's path
+	imports    []string // what the file imports, as the parser wrote it
+}
+
+// symbolRef is a symbol a call may mean.
+type symbolRef struct {
+	id         int64
+	fqn        string
+	path, lang string
+}
+
+// linker finds the symbol a call names by its bare name, which is all the
+// parser has for a call to another file (Go's are named in full, except a
+// call through a variable). It remembers what it looked up: one linker is for
+// one pass, during which the nodes do not change.
+type linker struct {
+	byName, byPackage *sql.Stmt
+	named             map[string][]symbolRef
+	packaged          map[[2]string][]symbolRef
+}
+
+func newLinker(ctx context.Context, q queryer) (*linker, error) {
+	const sel = `SELECT id, fqn, (SELECT path FROM files WHERE id = nodes.file_id), (SELECT language FROM files WHERE id = nodes.file_id)
+		FROM nodes WHERE kind NOT IN ('package', 'element', 'style') AND `
+	l := &linker{named: map[string][]symbolRef{}, packaged: map[[2]string][]symbolRef{}}
 	var err error
-	if selByFQN != nil {
-		err = selByFQN.QueryRowContext(ctx, rawTarget).Scan(&tid)
-	} else {
-		err = q.QueryRowContext(ctx, `SELECT id FROM nodes WHERE fqn = ?`, rawTarget).Scan(&tid)
+	if l.byName, err = q.PrepareContext(ctx, sel+`short_name = ?`); err != nil {
+		return nil, fmt.Errorf("link calls: %w", err)
 	}
-	if err == nil {
-		return &tid, rawTarget, nil
+	// A method's short name is "Type.method". Not LIKE: it is blind to case,
+	// and an underscore in the name would match any letter.
+	if l.byPackage, err = q.PrepareContext(ctx, sel+`package = ? AND (short_name = ? OR substr(short_name, ?) = ?)`); err != nil {
+		l.close()
+		return nil, fmt.Errorf("link calls: %w", err)
 	}
-	if err != sql.ErrNoRows {
-		return nil, "", fmt.Errorf("resolve target %s: %w", rawTarget, err)
-	}
+	return l, nil
+}
 
-	if relation != "calls" && relation != "instantiates" {
-		return nil, rawTarget, nil
+func (l *linker) close() {
+	_ = l.byName.Close()
+	if l.byPackage != nil {
+		_ = l.byPackage.Close()
 	}
-	// Module-qualified or rust/ts FQN: leave dangling until exact node exists.
-	if strings.Contains(rawTarget, "/") || strings.Contains(rawTarget, "::") {
-		return nil, rawTarget, nil
-	}
+}
 
-	short := rawTarget
-	pkgHint := srcPkg
-	if i := strings.LastIndex(rawTarget, "."); i > 0 && !strings.Contains(rawTarget[:i], "/") {
-		pkgHint = rawTarget[:i]
-		short = rawTarget[i+1:]
-	}
-
-	if pkgHint != "" {
-		id, fqn, ok, err := uniqueNodeByPackageShort(ctx, q, pkgHint, short)
+// resolve returns the symbol a call to name means at site, or nil when the
+// graph has none or cannot tell which. Only symbols of the caller's language
+// family are looked at, the nearest first: the file's own, its package's,
+// what it imports, and then the only one of that name.
+func (l *linker) resolve(ctx context.Context, name string, site callSite) (*symbolRef, error) {
+	var inPackage []symbolRef
+	if site.pkg != "" {
+		refs, err := l.inPackage(ctx, site.pkg, name)
 		if err != nil {
-			return nil, "", err
+			return nil, err
 		}
-		if ok {
-			return &id, fqn, nil
-		}
+		inPackage = ofFamily(refs, site.lang)
 	}
-	id, fqn, ok, err := uniqueNodeByShort(ctx, q, short)
+	if site.lang == "go" {
+		// A call through a variable: a method of a type the parser does not
+		// know. Every command is a package main; the directory tells them apart.
+		return only(inPackage, func(r symbolRef) bool { return parentDir(r.path) == parentDir(site.path) }), nil
+	}
+	refs, err := l.functions(ctx, name)
 	if err != nil {
-		return nil, "", err
+		return nil, err
 	}
+	named := ofFamily(refs, site.lang)
+
+	inFile := func(r symbolRef) bool { return r.path == site.path }
+	if r := only(named, inFile); r != nil {
+		return r, nil
+	}
+	if r := only(inPackage, inFile); r != nil {
+		return r, nil
+	}
+	if r := only(inPackage, nil); r != nil {
+		return r, nil
+	}
+	best := importNone
+	rank := make(map[int64]importRank, len(named))
+	for _, r := range named {
+		rank[r.id] = site.importsFrom(r)
+		best = max(best, rank[r.id])
+	}
+	return only(named, func(r symbolRef) bool { return rank[r.id] == best }), nil
+}
+
+// only returns the one symbol of refs that keep keeps, nil when there is none
+// or more than one.
+func only(refs []symbolRef, keep func(symbolRef) bool) *symbolRef {
+	var found *symbolRef
+	for i := range refs {
+		if keep != nil && !keep(refs[i]) {
+			continue
+		}
+		if found != nil {
+			return nil
+		}
+		found = &refs[i]
+	}
+	return found
+}
+
+func ofFamily(refs []symbolRef, lang string) []symbolRef {
+	var out []symbolRef
+	for _, r := range refs {
+		if languageFamily(r.lang) == languageFamily(lang) {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// functions are the symbols whose whole short name is name: not methods.
+func (l *linker) functions(ctx context.Context, name string) ([]symbolRef, error) {
+	refs, ok := l.named[name]
 	if ok {
-		return &id, fqn, nil
+		return refs, nil
 	}
-	return nil, rawTarget, nil
+	refs, err := scanSymbols(l.byName.QueryContext(ctx, name))
+	if err != nil {
+		return nil, fmt.Errorf("symbols named %s: %w", name, err)
+	}
+	l.named[name] = refs
+	return refs, nil
 }
 
-func uniqueNodeByPackageShort(ctx context.Context, q queryer, pkg, short string) (int64, string, bool, error) {
-	rows, err := q.QueryContext(ctx,
-		`SELECT id, fqn FROM nodes WHERE package = ? AND (short_name = ? OR short_name LIKE ?) LIMIT 2`,
-		pkg, short, "%."+short)
+// inPackage are the functions and methods called name in a package.
+func (l *linker) inPackage(ctx context.Context, pkg, name string) ([]symbolRef, error) {
+	key := [2]string{pkg, name}
+	refs, ok := l.packaged[key]
+	if ok {
+		return refs, nil
+	}
+	refs, err := scanSymbols(l.byPackage.QueryContext(ctx, pkg, name, -(utf8.RuneCountInString(name) + 1), "."+name))
 	if err != nil {
-		return 0, "", false, fmt.Errorf("resolve package short %s.%s: %w", pkg, short, err)
+		return nil, fmt.Errorf("symbols named %s in %s: %w", name, pkg, err)
+	}
+	l.packaged[key] = refs
+	return refs, nil
+}
+
+func scanSymbols(rows *sql.Rows, err error) ([]symbolRef, error) {
+	if err != nil {
+		return nil, err
 	}
 	defer rows.Close()
-	return scanUniqueNode(rows, pkg+"."+short)
-}
-
-func uniqueNodeByShort(ctx context.Context, q queryer, short string) (int64, string, bool, error) {
-	rows, err := q.QueryContext(ctx, `SELECT id, fqn FROM nodes WHERE short_name = ? LIMIT 2`, short)
-	if err != nil {
-		return 0, "", false, fmt.Errorf("resolve short_name %s: %w", short, err)
-	}
-	defer rows.Close()
-	return scanUniqueNode(rows, short)
-}
-
-func scanUniqueNode(rows *sql.Rows, label string) (int64, string, bool, error) {
-	type candidate struct {
-		id  int64
-		fqn string
-	}
-	var cands []candidate
+	var out []symbolRef
 	for rows.Next() {
-		var c candidate
-		if err := rows.Scan(&c.id, &c.fqn); err != nil {
-			return 0, "", false, fmt.Errorf("scan candidate %s: %w", label, err)
+		var r symbolRef
+		if err := rows.Scan(&r.id, &r.fqn, &r.path, &r.lang); err != nil {
+			return nil, err
 		}
-		cands = append(cands, c)
+		out = append(out, r)
 	}
-	if err := rows.Err(); err != nil {
-		return 0, "", false, fmt.Errorf("iterate candidates %s: %w", label, err)
+	return out, rows.Err()
+}
+
+// importRank is how surely a file's imports name the file or the package a
+// symbol is in.
+type importRank int
+
+const (
+	importNone  importRank = iota
+	importLoose            // its path ends in what is imported
+	importExact
+)
+
+// importsFrom ranks a symbol by what the call's file imports.
+func (s callSite) importsFrom(r symbolRef) importRank {
+	best := importNone
+	for _, imp := range s.imports {
+		best = max(best, s.importNames(imp, r))
 	}
-	if len(cands) == 1 {
-		return cands[0].id, cands[0].fqn, true, nil
+	return best
+}
+
+func (s callSite) importNames(imp string, r symbolRef) importRank {
+	switch languageFamily(s.lang) {
+	case "web":
+		file := webModule(r.path)
+		names := func(module string) bool { return file == module || file == module+"/index" }
+		switch {
+		case strings.HasPrefix(imp, "."):
+			if names(webModule(path.Join(path.Dir(s.path), imp))) {
+				return importExact
+			}
+		case s.lang == "html":
+			if imp == r.path { // a <script src>, resolved when the page was parsed
+				return importExact
+			}
+		case strings.HasPrefix(imp, "@/"), strings.HasPrefix(imp, "~/"), strings.HasPrefix(imp, "/"):
+			// An alias for a source root only the bundler's config knows.
+			_, module, _ := strings.Cut(webModule(imp), "/")
+			if names(module) || endsIn(file, "/", module) || endsIn(file, "/", module+"/index") {
+				return importLoose
+			}
+		}
+	case "python":
+		module := strings.TrimSuffix(strings.ReplaceAll(strings.TrimSuffix(r.path, ".py"), "/", "."), ".__init__")
+		return rankOf(module == imp, endsIn(module, ".", imp))
+	case "c":
+		header := pathStem(strings.Trim(imp, `"<>`))
+		file := pathStem(r.path)
+		return rankOf(file == path.Join(path.Dir(s.path), header), file == header || endsIn(file, "/", header))
+	case "rust":
+		// The first segment is crate, super, self or another crate's name.
+		first, rest, ok := strings.Cut(imp, "::")
+		if ok && first != "std" && first != "core" && first != "alloc" &&
+			strings.Contains("::"+r.fqn+"::", "::"+rest+"::") {
+			return importLoose
+		}
+	case "jvm", "csharp", "php":
+		// The symbol itself, or the package it is in.
+		name := strings.Trim(strings.ReplaceAll(imp, `\`, "."), ".")
+		fqn := strings.ReplaceAll(r.fqn, `\`, ".")
+		return rankOf(name == fqn, strings.HasPrefix(fqn, name+"."))
 	}
-	return 0, "", false, nil
+	return importNone
+}
+
+func rankOf(exact, loose bool) importRank {
+	switch {
+	case exact:
+		return importExact
+	case loose:
+		return importLoose
+	}
+	return importNone
+}
+
+func endsIn(name, sep, tail string) bool { return strings.HasSuffix(name, sep+tail) }
+
+func pathStem(p string) string { return strings.TrimSuffix(p, path.Ext(p)) }
+
+// webModule is a script's path as an import names it: without the extension,
+// which is .js for a .ts file as often as not.
+func webModule(p string) string {
+	switch path.Ext(p) {
+	case ".js", ".jsx", ".ts", ".tsx":
+		return pathStem(p)
+	}
+	return p
 }
 
 func isExternalTarget(fqn, modulePath string) bool {
@@ -130,40 +356,6 @@ func isExternalTarget(fqn, modulePath string) bool {
 	return false
 }
 
-// RelinkUnresolvedEdges re-resolves every dangling call / instantiates edge
-// in one transaction. It is the whole-graph pass; a refresh uses
-// RelinkEdgesTo with the nodes it inserted, which on an unchanged tree is no
-// work at all. Safe under indexMu write lock.
-func (s *Store) RelinkUnresolvedEdges(ctx context.Context) error {
-	_, err := s.relinkDangling(ctx, nil)
-	return err
-}
-
-// RelinkEdgesTo re-resolves the dangling edges that could now reach one of
-// nodes — those whose target names a node's FQN, or ends in its short name.
-// Before, every pass re-resolved every dangling edge with up to three
-// queries each in autocommit: on this repository 33K edges, 10K of them
-// external and never resolvable, 3 s per empty refresh (DATA-3). Returns how
-// many edges were looked at and how many resolved.
-func (s *Store) RelinkEdgesTo(ctx context.Context, nodes []Node) (candidates, relinked int, err error) {
-	if len(nodes) == 0 {
-		return 0, 0, nil
-	}
-	names := make(map[string]bool, 2*len(nodes))
-	for _, n := range nodes {
-		if n.FQN != "" {
-			names[n.FQN] = true
-		}
-		if seg := lastDotSegment(n.ShortName); seg != "" {
-			names[seg] = true
-		}
-	}
-	stats, err := s.relinkDangling(ctx, func(target string) bool {
-		return names[target] || names[lastDotSegment(target)]
-	})
-	return stats[0], stats[1], err
-}
-
 // lastDotSegment is the identifier after the last dot: "Agent.Run" → "Run",
 // "pkg/path.Run" → "Run", "Run" → "Run".
 func lastDotSegment(name string) string {
@@ -173,77 +365,214 @@ func lastDotSegment(name string) string {
 	return name
 }
 
-// relinkDangling resolves the dangling edges that want says (all of them
-// when want is nil), in one transaction with prepared statements.
-func (s *Store) relinkDangling(ctx context.Context, want func(target string) bool) (stats [2]int, err error) {
+// linkCalls points the calls the parser had only a name for at the symbols
+// they mean, in the files whose calls are not linked (files.linked): those
+// just saved, and those with a call to a name that a symbol got or lost since
+// (reopenCalls). It runs once a pass has saved everything, so what a call is
+// linked to does not depend on the order the files came in; a pass that is
+// cut short before it leaves the files marked for the next one. Returns how
+// many edges were looked at and how many linked.
+func (s *Store) linkCalls(ctx context.Context) (candidates, linked int, err error) {
 	if s == nil || s.db == nil {
-		return stats, nil
+		return 0, 0, nil
 	}
-	type dang struct {
-		id  int64
-		tgt string
-		rel string
-		pkg string
-	}
-	var pending []dang
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT e.id, e.target_fqn, e.relation, COALESCE(src.package, '')
-		FROM edges e
-		JOIN nodes src ON src.id = e.source_id
-		WHERE e.target_id IS NULL AND e.relation IN ('calls', 'instantiates')`)
-	if err != nil {
-		return stats, fmt.Errorf("relink: list dangling: %w", err)
-	}
-	for rows.Next() {
-		var d dang
-		if err := rows.Scan(&d.id, &d.tgt, &d.rel, &d.pkg); err != nil {
-			rows.Close()
-			return stats, fmt.Errorf("relink: scan: %w", err)
-		}
-		if want == nil || want(d.tgt) {
-			pending = append(pending, d)
-		}
-	}
-	err = rows.Err()
-	rows.Close()
-	if err != nil {
-		return stats, err
-	}
-	stats[0] = len(pending)
-	if len(pending) == 0 {
-		return stats, nil
-	}
-
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return stats, fmt.Errorf("relink: begin tx: %w", err)
+		return 0, 0, fmt.Errorf("link calls: begin tx: %w", err)
 	}
 	defer tx.Rollback()
-	sel, err := tx.PrepareContext(ctx, `SELECT id FROM nodes WHERE fqn = ?`)
-	if err != nil {
-		return stats, fmt.Errorf("relink: prepare select: %w", err)
-	}
-	defer sel.Close()
-	upd, err := tx.PrepareContext(ctx, `UPDATE OR IGNORE edges SET target_id = ?, target_fqn = ?, is_external = 0 WHERE id = ?`)
-	if err != nil {
-		return stats, fmt.Errorf("relink: prepare: %w", err)
-	}
-	defer upd.Close()
 
-	for _, d := range pending {
-		tid, canon, err := resolveEdgeTarget(ctx, tx, sel, d.tgt, d.rel, d.pkg)
-		if err != nil || tid == nil {
-			continue
+	type file struct {
+		id   int64
+		site callSite
+	}
+	var files []file
+	rows, err := tx.QueryContext(ctx, `SELECT id, path, language, COALESCE(package, '') FROM files WHERE linked = 0`)
+	if err != nil {
+		return 0, 0, fmt.Errorf("link calls: %w", err)
+	}
+	for rows.Next() {
+		var f file
+		if err := rows.Scan(&f.id, &f.site.path, &f.site.lang, &f.site.pkg); err != nil {
+			rows.Close()
+			return 0, 0, fmt.Errorf("link calls: %w", err)
 		}
-		if _, err := upd.ExecContext(ctx, tid, canon, d.id); err != nil {
-			return stats, fmt.Errorf("relink: update %d: %w", d.id, err)
+		files = append(files, f)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return 0, 0, fmt.Errorf("link calls: %w", err)
+	}
+	if len(files) == 0 {
+		return 0, 0, nil
+	}
+
+	l, err := newLinker(ctx, tx)
+	if err != nil {
+		return 0, 0, err
+	}
+	defer l.close()
+	var stmts []*sql.Stmt
+	defer func() {
+		for _, st := range stmts {
+			_ = st.Close()
 		}
-		stats[1]++
+	}()
+	for _, q := range []string{
+		`SELECT target_fqn FROM file_imports WHERE file_id = ?`,
+		// CROSS JOIN: from the file's nodes to their edges. Left to choose,
+		// SQLite starts at every edge without a target.
+		`SELECT e.id, e.target_fqn FROM nodes n CROSS JOIN edges e ON e.source_id = n.id
+		  WHERE n.file_id = ? AND e.target_id IS NULL AND e.relation IN ('calls', 'instantiates')
+		    AND (e.is_external = 0 OR ? <> 'go')`,
+		`UPDATE OR IGNORE edges SET target_id = ?, target_fqn = ?, called_as = ?, is_external = 0 WHERE id = ?`,
+		`DELETE FROM edges WHERE id = ?`,
+	} {
+		st, err := tx.PrepareContext(ctx, q)
+		if err != nil {
+			return 0, 0, fmt.Errorf("link calls: prepare: %w", err)
+		}
+		stmts = append(stmts, st)
+	}
+	selImports, selCalls, link, drop := stmts[0], stmts[1], stmts[2], stmts[3]
+
+	for _, f := range files {
+		calls, err := namedRows(selCalls.QueryContext(ctx, f.id, f.site.lang))
+		if err != nil {
+			return 0, 0, fmt.Errorf("link calls of %s: %w", f.site.path, err)
+		}
+		imports, err := namedRows(selImports.QueryContext(ctx, f.id))
+		if err != nil {
+			return 0, 0, fmt.Errorf("link calls of %s: %w", f.site.path, err)
+		}
+		for _, i := range imports {
+			f.site.imports = append(f.site.imports, i.name)
+		}
+		for _, c := range calls {
+			if qualified(c.name) {
+				continue
+			}
+			candidates++
+			target, err := l.resolve(ctx, c.name, f.site)
+			if err != nil {
+				return 0, 0, fmt.Errorf("link calls of %s: %w", f.site.path, err)
+			}
+			if target == nil {
+				continue
+			}
+			linked++
+			res, err := link.ExecContext(ctx, target.id, target.fqn, c.name, c.id)
+			if err != nil {
+				return 0, 0, fmt.Errorf("link calls of %s: %w", f.site.path, err)
+			}
+			// The caller names the same symbol in full elsewhere: that edge is
+			// the call, this one its double.
+			if n, _ := res.RowsAffected(); n == 0 {
+				if _, err := drop.ExecContext(ctx, c.id); err != nil {
+					return 0, 0, fmt.Errorf("link calls of %s: %w", f.site.path, err)
+				}
+			}
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE files SET linked = 1 WHERE linked = 0`); err != nil {
+		return 0, 0, fmt.Errorf("link calls: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
-		return stats, fmt.Errorf("relink: commit: %w", err)
+		return 0, 0, fmt.Errorf("link calls: commit: %w", err)
 	}
-	return stats, nil
+	return candidates, linked, nil
+}
+
+type namedRow struct {
+	id   int64
+	name string
+}
+
+// namedRows reads rows of a name, or of an id and a name.
+func namedRows(rows *sql.Rows, err error) ([]namedRow, error) {
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	cols, err := rows.Columns()
+	if err != nil {
+		return nil, err
+	}
+	var out []namedRow
+	for rows.Next() {
+		var r namedRow
+		dest := []any{&r.id, &r.name}
+		if err := rows.Scan(dest[2-len(cols):]...); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// symbolKey is what a call's resolution sees of a node.
+type symbolKey struct{ fqn, short, kind, pkg string }
+
+func symbolsOfFile(ctx context.Context, tx *sql.Tx, path string) (map[symbolKey]bool, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT n.fqn, n.short_name, n.kind, n.package FROM files f JOIN nodes n ON n.file_id = f.id WHERE f.path = ?`, path)
+	if err != nil {
+		return nil, fmt.Errorf("symbols of %s: %w", path, err)
+	}
+	defer rows.Close()
+	out := map[symbolKey]bool{}
+	for rows.Next() {
+		var k symbolKey
+		if err := rows.Scan(&k.fqn, &k.short, &k.kind, &k.pkg); err != nil {
+			return nil, fmt.Errorf("symbols of %s: %w", path, err)
+		}
+		out[k] = true
+	}
+	return out, rows.Err()
+}
+
+// reopenCalls takes back what the calls to a name were linked to, in every
+// file, when a file's save or delete gives the name to another symbol or
+// takes it from one: a second function of a name makes a call to it
+// ambiguous, a file that moved takes its functions with it. linkCalls looks
+// at them again. before and after are the file's symbols; what is in both
+// means what it did.
+func reopenCalls(ctx context.Context, tx *sql.Tx, before, after map[symbolKey]bool) error {
+	names := map[string]bool{}
+	for _, side := range [][2]map[symbolKey]bool{{before, after}, {after, before}} {
+		for k := range side[0] {
+			// A node whose FQN is its bare name is found by the linker alone,
+			// never by the save that puts it back.
+			if !side[1][k] || !qualified(k.fqn) {
+				names[lastDotSegment(k.short)] = true
+			}
+		}
+	}
+	if len(names) == 0 {
+		return nil
+	}
+	mark, err := tx.PrepareContext(ctx, `
+		UPDATE files SET linked = 0 WHERE linked = 1 AND id IN (
+			SELECT n.file_id FROM edges e JOIN nodes n ON n.id = e.source_id
+			WHERE e.called_as = ?1 OR (e.target_fqn = ?1 AND e.target_id IS NULL AND e.relation IN ('calls', 'instantiates')))`)
+	if err != nil {
+		return fmt.Errorf("reopen calls: %w", err)
+	}
+	defer mark.Close()
+	reset, err := tx.PrepareContext(ctx, `
+		UPDATE OR REPLACE edges SET target_id = NULL, target_fqn = called_as, called_as = NULL WHERE called_as = ?`)
+	if err != nil {
+		return fmt.Errorf("reopen calls: %w", err)
+	}
+	defer reset.Close()
+	for name := range names {
+		if _, err := mark.ExecContext(ctx, name); err != nil {
+			return fmt.Errorf("reopen calls to %s: %w", name, err)
+		}
+		if _, err := reset.ExecContext(ctx, name); err != nil {
+			return fmt.Errorf("reopen calls to %s: %w", name, err)
+		}
+	}
+	return nil
 }
 
 var goBuiltins = map[string]bool{

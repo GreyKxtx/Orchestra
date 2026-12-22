@@ -77,7 +77,7 @@ func TestRefreshTimingOnThisRepository(t *testing.T) {
 
 	p := NewProvider(store, root)
 	var durs []time.Duration
-	for _, sym := range []string{"Agent.Run", "Core.Initialize", "NewStore", "RelinkUnresolvedEdges", "Runner.Call", "UpdateGraph", "SaveFileNodes", "ExploreSymbol", "TraverseBFS", "resolveEdgeTarget", "Client", "Store", "Options", "Scan", "hashBytes", "NewRPCHandler", "Handle", "buildAgentOnEvent", "Spawn", "Negotiate"} {
+	for _, sym := range []string{"Agent.Run", "Core.Initialize", "NewStore", "linkCalls", "Runner.Call", "UpdateGraph", "SaveFileNodes", "ExploreSymbol", "TraverseBFS", "exactTarget", "Client", "Store", "Options", "Scan", "hashBytes", "NewRPCHandler", "Handle", "buildAgentOnEvent", "Spawn", "Negotiate"} {
 		start = time.Now()
 		if _, err := p.ExploreSymbol(ctx, sym, ExploreOptions{Depth: 2}); err != nil {
 			t.Logf("explore %s: %v", sym, err)

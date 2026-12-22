@@ -243,19 +243,41 @@ func (o *Orchestrator) buildOverlay(ctx context.Context, conn *sql.Conn, files [
 			return err
 		}
 	}
+	sel, err := conn.PrepareContext(ctx, selExactTarget)
+	if err != nil {
+		return err
+	}
+	defer sel.Close()
+	l, err := newLinker(ctx, conn)
+	if err != nil {
+		return err
+	}
+	defer l.close()
 	for i, p := range parsed {
+		site := callSite{lang: p.lang, path: p.rel, pkg: p.pkgName}
+		for _, e := range p.edges {
+			if e.Relation == "imports" {
+				site.imports = append(site.imports, e.TargetFQN)
+			}
+		}
 		for _, e := range p.edges {
 			sourceID, ok := ids[i][e.SourceFQN]
 			if !ok {
 				continue
 			}
-			targetID, resolved, err := resolveEdgeTarget(ctx, conn, nil, e.TargetFQN, e.Relation, p.pkgName)
+			targetID, err := exactTarget(ctx, sel, e, p.lang)
 			if err != nil {
 				return err
 			}
 			targetFQN := e.TargetFQN
-			if resolved != "" {
-				targetFQN = resolved
+			if isCall(e.Relation) && !qualified(targetFQN) && !(p.lang == "go" && e.IsExternal) {
+				target, err := l.resolve(ctx, targetFQN, site)
+				if err != nil {
+					return err
+				}
+				if target != nil {
+					targetID, targetFQN = &target.id, target.fqn
+				}
 			}
 			ext := 0
 			if targetID == nil && (e.IsExternal || isExternalTarget(targetFQN, p.module)) {
