@@ -18,6 +18,14 @@ func (silentLLM) Complete(context.Context, llm.CompleteRequest) (*llm.CompleteRe
 }
 func (silentLLM) Plan(context.Context, string) (string, error) { return "{}", nil }
 
+// noProbe is a context for initProject that is already over: the one thing
+// init does with it is look for a model server on this machine.
+func noProbe() context.Context {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	return ctx
+}
+
 // The other side of the trust check: someone who sets up their own project
 // and goes on changing it is never asked to trust it. Each step saves the way
 // the clients do, and the project is opened again after it.
@@ -71,6 +79,7 @@ func TestTheOrdinaryFlowAsksForTrustNever(t *testing.T) {
 	for name, global := range homes {
 		t.Run(name, func(t *testing.T) {
 			enforceTrust(t)
+			t.Setenv("ORCHESTRA_LSP_AUTO_INSTALL", "false")
 			for _, v := range []string{"ORCHESTRA_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "OPENROUTER_API_KEY", "VLLM_API_KEY", "LMSTUDIO_API_KEY"} {
 				t.Setenv(v, "") // restored after the test
 				_ = os.Unsetenv(v)
@@ -88,7 +97,7 @@ func TestTheOrdinaryFlowAsksForTrustNever(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(root, "main.go"), []byte("package main\n"), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			if err := initProject(ctx, root, InitOptions{}); err != nil {
+			if err := initProject(noProbe(), root, InitOptions{}); err != nil {
 				t.Fatal(err)
 			}
 			path := filepath.Join(root, ".orchestra.yml")

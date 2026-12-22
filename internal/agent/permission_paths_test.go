@@ -11,6 +11,7 @@ import (
 
 	"github.com/orchestra/orchestra/internal/config"
 	"github.com/orchestra/orchestra/llm"
+	"github.com/orchestra/orchestra/patch/patches"
 )
 
 // A rule names a file. A model that spells the path another way — or returns
@@ -20,6 +21,7 @@ func TestPermissionRules_AFileIsTheSameHoweverItIsSpelled(t *testing.T) {
 	deny := []config.PermissionRule{
 		{Tool: "write", Pattern: "config/*", Action: "deny"},
 		{Tool: "write", Pattern: "docs/*", Action: "allow"},
+		{Tool: "write", Pattern: "keys.txt", Action: "deny"},
 		{Tool: "bash", Pattern: "rm *", Action: "deny"},
 	}
 	ag, tr := newTestAgent(t, &toolCallSequenceLLM{}, Options{AllowExec: true, PermissionRules: deny})
@@ -36,11 +38,16 @@ func TestPermissionRules_AFileIsTheSameHoweverItIsSpelled(t *testing.T) {
 		`{"Path":"config/prod.yml","content":""}`:         "write",
 		`{"Command":"rm -rf build"}`:                      "bash",
 		`{"command":"ls","COMMAND":"rm -rf build"}`:       "bash",
+		// A null changes nothing in the tool's field, so nothing here either.
+		`{"command":"rm -rf build","COMMAND":null}`:        "bash",
+		`{"path":"config/prod.yml","PATH":null}`:           "write",
+		`{"path":"config/prod.yml","args":7,"content":""}`: "write",
 	}
 	if runtime.GOOS == "windows" {
 		refused[`{"path":"Config/Prod.yml","content":""}`] = "write"
 		refused[`{"path":"config\\prod.yml","content":""}`] = "write"
 		refused[`{"path":"config./prod.yml","content":""}`] = "write"
+		refused[`{"path":"keys.txt::$DATA","content":""}`] = "write"
 	}
 	for input, name := range refused {
 		if verdict(name, input) == "" {
@@ -51,6 +58,35 @@ func TestPermissionRules_AFileIsTheSameHoweverItIsSpelled(t *testing.T) {
 	ag.gatePermissionRules(context.Background(), c, nil)
 	if c.userApproved {
 		t.Error("an allow rule for docs/* covered a file outside docs")
+	}
+}
+
+// In ~/.orchestra/config.yml a rule names one project's files by their whole
+// path.
+func TestPermissionRules_AnAbsolutePatternNamesTheSameFiles(t *testing.T) {
+	ag, tr := newTestAgent(t, &toolCallSequenceLLM{}, Options{})
+	root := tr.WorkspaceRoot()
+	for _, pattern := range []string{
+		filepath.Join(root, "secrets", "*"),
+		filepath.ToSlash(root) + "/secrets/*",
+		filepath.ToSlash(root) + "/./secrets/a.txt",
+	} {
+		ag.opts.PermissionRules = []config.PermissionRule{{Tool: "write", Pattern: pattern, Action: "deny", User: true}}
+		for _, path := range []string{"secrets/a.txt", filepath.Join(root, "secrets", "a.txt")} {
+			input, _ := json.Marshal(map[string]string{"path": path})
+			if ag.gatePermissionRules(context.Background(), &gateCall{name: "write", input: input}, nil) == "" {
+				t.Errorf("%s: write %s passed", pattern, path)
+			}
+		}
+		if ag.finalPatchRuleRefusal(patches.Patch{Type: patches.TypeFileWriteAtomic, Path: "secrets/a.txt"}) == nil {
+			t.Errorf("%s: the final answer passed", pattern)
+		}
+		if said := ag.gatePermissionRules(context.Background(), &gateCall{name: "write", input: json.RawMessage(`{"path":"src/a.txt"}`)}, nil); said != "" {
+			t.Errorf("%s: src/a.txt was refused: %s", pattern, said)
+		}
+	}
+	if ag.opts.PermissionRules[0].Pattern != filepath.ToSlash(root)+"/./secrets/a.txt" {
+		t.Error("the rules themselves were rewritten")
 	}
 }
 

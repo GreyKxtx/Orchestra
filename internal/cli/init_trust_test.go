@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"testing"
@@ -26,7 +25,7 @@ func TestInitProjectIsTrustedWithoutAsking(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "main.go"), []byte("package main\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := initProject(context.Background(), root, InitOptions{}); err != nil {
+	if err := initProject(noProbe(), root, InitOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	cfg, err := config.Load(filepath.Join(root, ".orchestra.yml"))
@@ -52,7 +51,7 @@ func TestInitProjectDoesNotTrustWhatCameWithTheRepository(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(root, name), []byte(content), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			if err := initProject(context.Background(), root, InitOptions{}); err != nil {
+			if err := initProject(noProbe(), root, InitOptions{}); err != nil {
 				t.Fatal(err)
 			}
 			cfg, err := config.Load(filepath.Join(root, ".orchestra.yml"))

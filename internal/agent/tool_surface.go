@@ -121,7 +121,7 @@ func (a *Agent) finalPatchRuleRefusal(p patches.Patch) error {
 		tool = "write"
 	}
 	input, _ := json.Marshal(map[string]string{"path": p.Path})
-	act, _ := guard.CheckPermissions(a.opts.PermissionRules, tool, guard.RuleSubject(a.tools.WorkspaceRoot(), tool, input))
+	act, _ := guard.Decide(a.tools.WorkspaceRoot(), a.opts.PermissionRules, tool, input)
 	switch act {
 	case "deny":
 		return fmt.Errorf("%s: the permission rules deny %s on this file", p.Path, tool)
