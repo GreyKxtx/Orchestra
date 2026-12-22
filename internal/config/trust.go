@@ -385,7 +385,14 @@ var dangerousLeaves = [][]string{
 	{"telemetry"},
 	// The TUI's shell switch: true answers every shell consent.
 	{"ui", "allow_exec"},
+	// Lets the model run script in the pages of a browser the user agreed to
+	// have driven, with whatever they are signed in to.
+	{"browser", "allow_eval"},
 }
+
+// harmlessOff are the dangerous leaves that risk nothing when false, which is
+// how init writes them.
+var harmlessOff = map[string]bool{"ui.allow_exec": true, "browser.allow_eval": true}
 
 // dangerousPaths are the dangerous leaves the layer sets.
 func dangerousPaths(m map[string]any) [][]string {
@@ -393,8 +400,8 @@ func dangerousPaths(m map[string]any) [][]string {
 	for _, pat := range dangerousLeaves {
 		for _, p := range expandPath(m, pat) {
 			v, ok := getPath(m, p)
-			if !ok || (pat[0] == "ui" && (v == false || v == nil)) {
-				continue // allow_exec: false asks, which risks nothing
+			if !ok || (harmlessOff[strings.Join(p, ".")] && (v == false || v == nil)) {
+				continue
 			}
 			out = append(out, p)
 		}
