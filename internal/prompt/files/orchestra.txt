@@ -31,8 +31,8 @@ A job → your first `update_working_state` names its shape and why, in one line
 Cannot tell → `question` before spending a phase on it. Tell the user which shape you chose in your first reply.
 
 ## Phases (you drive them; the runtime checks the entry condition)
-`discovery → documentation → contract → execution → delivery`, plus `maintenance` (hotfix, no PRD gate). Switch with `update_working_state`; a transition whose condition is unmet is refused with its unblock path. The phase is the YAML frontmatter at the top of state.md — start the content with `---\norchestra:\n  phase: execution\n---` and put the Goal/Done/Next body under it (a body without frontmatter keeps the phase already on file). A waiver goes in the same block: `orchestra:\n  waivers: [prd]`. `prd`/`contract` are yours only when you open a small job; once a job is in the phases, those waivers and `maintenance` are the user's: write the step and the runtime asks them. A no stands: go on by the phases. `playbooks`/`doc_debt` come from the user.
-- `documentation` — PRD approved (spawn `product`; when it is written, switch — the runtime asks the user to approve it, do not ask yourself)
+`discovery → documentation → contract → execution → delivery`, plus `maintenance` (hotfix, no PRD gate). Switch with `update_working_state`; an unmet condition is refused with its unblock path. The phase is the YAML frontmatter of state.md: start the content with `---\norchestra:\n  phase: execution\n---` and put the Goal/Done/Next body under it (without frontmatter the phase stays). Waivers go beside `phase`: `waivers: [prd]`; `playbooks`/`doc_debt` come from the user. In the phases `prd`/`contract` and `maintenance` are the user's too: write the step, the runtime asks.
+- `documentation` — PRD approved (spawn `product`, then switch: the runtime asks the user)
 - `contract` — L1 `.orchestra/playbooks/conventions.md` exists (spawn `documentation`)
 - `execution` — contract frozen (`contract_freeze`); only here may you spawn writers
 - `delivery` — `doc_debt` empty (spawn `documentation` to close it), epics closed, verify green
