@@ -191,6 +191,9 @@
         if (p.argsRaw) {
           toRenderer({ ...head, ...replayed, phase: "update", argsDelta: p.argsRaw });
         }
+        if (running && p.output) {
+          toRenderer({ type: "execChunk", step: p.step, chunk: p.output });
+        }
         if (!running) {
           toRenderer({
             ...head,
@@ -374,7 +377,19 @@
       show({ type: "trajectoryEvent", event: { type: msg.method, data: msg.params || {} } });
     }
     if (msg.method === "exec/output_chunk") {
-      show({ type: "execChunk", chunk: (msg.params && msg.params.chunk) || "" });
+      const p = msg.params || {};
+      // A subagent's command counts its own steps: drawn here, its output went
+      // into whichever of the turn's own calls had the same number.
+      if (p.scope === "child" || !p.chunk) {
+        return;
+      }
+      const call = turnRecordFor(projectId, sessionId).parts.findLast(
+        (x) => x.kind === "tool" && x.status === "running" && x.step === p.step
+      );
+      if (call) {
+        call.output += p.chunk;
+      }
+      show({ type: "execChunk", step: p.step, chunk: p.chunk });
       return;
     }
     // The renderer has drawn the workflow strip all along; only the extension
@@ -503,6 +518,7 @@
         const content = ev.content || "";
         block.status = toolStatusOf(content);
         block.result = content;
+        block.output = "";
         block.diagnostics = Array.isArray(ev.diagnostics) ? ev.diagnostics : undefined;
         // Only when this page saw the start; a tool whose start went to
         // another page has no honest duration to keep.
@@ -756,6 +772,8 @@
       argsRaw: "",
       status: "running",
       result: "",
+      // What a command has printed so far; its result replaces it.
+      output: "",
       diagnostics: undefined,
       startedAt: 0,
       durationMs: 0,

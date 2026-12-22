@@ -1373,16 +1373,19 @@ test("a tool call becomes a running block, then a completed one", async () => {
   assert.equal(blocks[1].content, "ok");
 });
 
-test("exec output is streamed into the tool block", async () => {
+test("exec output is streamed into the block of the step that runs it", async () => {
   const b = await ready(loadBundle());
-  b.deliver({
-    jsonrpc: "2.0",
-    method: "exec/output_chunk",
-    params: { chunk: "line one\n" },
-  });
+  const chunk = (params) => b.deliver({ jsonrpc: "2.0", method: "exec/output_chunk", params });
+  chunk({ step: 3, chunk: "line one\n" });
   const chunks = b.inbound.filter((m) => m.type === "execChunk");
   assert.equal(chunks.length, 1);
   assert.equal(chunks[0].chunk, "line one\n");
+  // The renderer finds the block by its step and draws nothing without one.
+  assert.equal(chunks[0].step, 3, "the step is dropped, so the output shows only when the command has ended");
+
+  // A subagent's command counts its own steps: step 3 there is not step 3 here.
+  chunk({ step: 3, chunk: "not yours\n", scope: "child", task_id: "c1" });
+  assert.equal(b.inbound.filter((m) => m.type === "execChunk").length, 1, "a subagent's output went into the turn's own block");
 });
 
 test("permission/request opens the overlay and the reply goes back with the same id", async () => {
@@ -4349,6 +4352,11 @@ test("coming back to a chat whose turn still runs shows the turn so far, below t
   dispatch(b, sendMsg("build it"));
   b.deliver(agentEvent("s-1", { type: "message_delta", content: "Looking." }));
   b.deliver(agentEvent("s-1", { type: "tool_call_start", tool_call_id: "t1", tool_call_name: "bash", step: 1 }));
+  await openChat(b, "s-2");
+  b.deliver({ jsonrpc: "2.0", method: "exec/output_chunk", params: { session_id: "s-1", step: 1, chunk: "12% " } });
+  // A command that is still running shows what it has printed so far.
+  await openChat(b, "s-1", { ui_messages: [{ role: "user", text: "build it" }] });
+  assert.equal(b.inbound.filter((m) => m.type === "execChunk").pop().chunk, "12% ");
   await openChat(b, "s-2");
   b.deliver(agentEvent("s-1", { type: "tool_call_completed", tool_call_id: "t1", tool_call_name: "bash", content: "ok", step: 1 }));
   b.deliver(agentEvent("s-1", { type: "user_message", content: "and fast", data: { id: "ij" } }));
