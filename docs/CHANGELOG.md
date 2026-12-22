@@ -43,6 +43,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Fixed — edits and the code graph (2026-12)
 
 - **An edit whose search is slightly off lands where it should or not at all.** With an indent the file does not have, the replacement was glued to the end of the line above; `x = 1 ` was replaced inside `x = 10`; a blank line that held spaces gave its spaces to the replacement as an indent, in a CRLF file also when the search was right.
+- **A unified diff can remove an SQL comment and change the last line break.** A removed `-- note` was taken for the header of another file and the diff refused; a line break added to or taken from the end of a file was dropped without a word.
 - **A block that fits in two overlapping places is ambiguous.** The first was edited without a word.
 - **`orchestra mcp list-tools` lists remote servers.** One with a `url` was called misconfigured; one that did not start is now shown as such, there and in the TUI, whose test said "MCP OK".
 - **An edit with a typo in its search no longer glues the next line on.** When only the fuzzy passes found the block, the line break after it was replaced too, and `}` and the next statement ended up on one line. A match now ends where the search ends, as an exact one does.
@@ -86,6 +87,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **The orchestrator cannot wave itself past the PRD and the contract.** Once a job goes by the phases, skipping them, switching to a hotfix and approving the PRD are questions to you. A small job still starts at once.
 - **A worker's result is no longer lost from a department's notes** when the lead writes them at the same moment.
 - **A playbook that could not be read is not overwritten.** A locked or unreadable department playbook was taken for a missing one, and the merge wrote a fresh one over it.
+
+### Changed — two ways to work in several steps instead of four (2026-12)
+
+- `apply --pipeline` is now a workflow that comes with Orchestra: `orchestra workflow run pipeline "..."` runs the same thing, and a `pipeline.yaml` in `.orchestra/workflows/` replaces it.
+- With `--pipeline --apply` nothing is written before the critic is done, whatever tools the coder uses, and `plan.json` and the summary list every file its attempts changed.
+- A critic that rejects the change in plain words, without the formal verdict, is heard.
+- A workflow that sends work back stops at `max_attempts`; `on_exhausted: accept` lets it go on with the last answer.
+- Workflow stages can be reviews (`verdict: true`), have their own `max_steps`, see the files an earlier stage changed (`{stage.changes}`), and leave out an input that refers to a stage with nothing to say.
+- `workflow.run` with `apply: true` writes the result; it used to report success and write nothing.
+- Skills and workflow stages run under the project's tool hooks, and their tokens are counted, whether they are started from a chat, a client or the terminal.
+- A skill without a step limit has 24 steps, not 12.
+- A skill can build on the build agent (`base: build`): it keeps that agent's prompt and tools and adds its own instructions.
 
 ### Changed — building and releasing (2026-12)
 

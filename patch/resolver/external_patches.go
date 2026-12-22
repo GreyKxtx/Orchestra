@@ -984,7 +984,12 @@ func applyUnifiedDiff(original string, diffText string) (string, error) {
 	original = strings.ReplaceAll(original, "\r\n", "\n")
 	diffText = strings.ReplaceAll(diffText, "\r\n", "\n")
 
-	origLines, origHasNL := splitLines(original)
+	// The result ends as the original does, a new file with a line break (M15
+	// in audit ledger), unless the diff says otherwise.
+	origLines, endsWithNL := splitLines(original)
+	if original == "" {
+		endsWithNL = true
+	}
 	hunks, err := parseUnifiedDiff(diffText)
 	if err != nil {
 		return "", err
@@ -1012,16 +1017,9 @@ func applyUnifiedDiff(original string, diffText string) (string, error) {
 		out = append(out, origLines[origIdx:target]...)
 		origIdx = target
 
+		var last byte
 		for _, l := range h.lines {
-			if l == "" {
-				// empty context/add/remove line (prefix-only) is valid
-				continue
-			}
-			prefix := l[0]
-			body := ""
-			if len(l) > 1 {
-				body = l[1:]
-			}
+			prefix, body := l[0], l[1:]
 			switch prefix {
 			case ' ':
 				if origIdx >= len(origLines) {
@@ -1043,29 +1041,20 @@ func applyUnifiedDiff(original string, diffText string) (string, error) {
 			case '+':
 				out = append(out, body)
 			case '\\':
-				// "\ No newline at end of file" - ignore
+				// "\ No newline at end of file", about the line above it: a
+				// removed one says the old file had none, any other that the
+				// new one has none.
+				endsWithNL = last == '-'
 			default:
 				return "", fmt.Errorf("invalid hunk line prefix: %q", prefix)
 			}
+			last = prefix
 		}
 	}
 
 	out = append(out, origLines[origIdx:]...)
 	res := strings.Join(out, "\n")
-	if origHasNL && res != "" {
-		res += "\n"
-	}
-	// If original was empty and had no newline, keep it as-is.
-	if origHasNL && original == "" && res == "" {
-		res = "\n"
-	}
-	// M15 in audit ledger: when adding lines to a previously-empty file,
-	// `origHasNL` is false (no newline to detect) so the trailing-newline
-	// rule above doesn't fire and the new file ends without `\n`. Almost
-	// every text format expects a trailing newline; add one when we wrote
-	// content into a brand-new file. The diff-as-creation path here is
-	// triggered by `oldStart == 0` (see hunk loop above).
-	if !origHasNL && original == "" && res != "" && !strings.HasSuffix(res, "\n") {
+	if endsWithNL && len(out) > 0 {
 		res += "\n"
 	}
 	// Restore CRLF if the original file used it. The hunk-line bodies
@@ -1114,32 +1103,20 @@ func parseUnifiedDiff(diffText string) ([]hunk, error) {
 			newCount = atoi(m[4])
 		}
 
+		// The header's counts say how long the body is: a removed "-- x" is
+		// "--- x" there, and no file header. Past them the body goes on to the
+		// next hunk or file, so that one longer than its header is refused
+		// below: applied anyway, it corrupted the file (H10 in audit ledger).
 		i++
 		var hLines []string
-		for i < len(lines) {
-			if strings.HasPrefix(lines[i], "@@") {
-				break
-			}
-			// Stop if next file header begins (rare when diff contains multiple files).
-			if strings.HasPrefix(lines[i], "diff --git ") || strings.HasPrefix(lines[i], "--- ") || strings.HasPrefix(lines[i], "+++ ") {
-				// treat as separator; next loop will skip until next @@
-				break
-			}
-			hLines = append(hLines, lines[i])
-			i++
-		}
-
-		// H10 in audit ledger: enforce that the actual `-`/` ` and
-		// `+`/` ` line counts inside the hunk match the header's
-		// oldCount/newCount declarations. A malformed hunk with
-		// "-3 +1" header but 5 actual `-` lines previously applied
-		// anyway and silently corrupted the file. `\ No newline at
-		// end of file` and entirely empty lines (some diff tools
-		// emit them) do not count toward either side.
 		var gotOld, gotNew int
-		for _, l := range hLines {
-			if l == "" || strings.HasPrefix(l, "\\") {
+		for ; i < len(lines) && !strings.HasPrefix(lines[i], "@@"); i++ {
+			l := lines[i]
+			switch full := gotOld >= oldCount && gotNew >= newCount; {
+			case full && (l == "" || isFileHeader(lines[i:])):
 				continue
+			case l == "":
+				l = " " // a blank line whose space was stripped, as git reads it
 			}
 			switch l[0] {
 			case ' ':
@@ -1150,6 +1127,7 @@ func parseUnifiedDiff(diffText string) ([]hunk, error) {
 			case '+':
 				gotNew++
 			}
+			hLines = append(hLines, l)
 		}
 		if gotOld != oldCount {
 			return nil, fmt.Errorf("hunk header @@-%d,%d +%d,%d@@ declares %d `-`/` ` lines but body has %d",
@@ -1172,14 +1150,16 @@ func parseUnifiedDiff(diffText string) ([]hunk, error) {
 	return hunks, nil
 }
 
+// isFileHeader says whether lines begin with the "--- a" and "+++ b" of a file.
+func isFileHeader(lines []string) bool {
+	return len(lines) > 1 && strings.HasPrefix(lines[0], "--- ") && strings.HasPrefix(lines[1], "+++ ")
+}
+
 func splitLines(s string) (lines []string, endsWithNewline bool) {
-	if strings.HasSuffix(s, "\n") {
-		endsWithNewline = true
-		s = strings.TrimSuffix(s, "\n")
-	}
 	if s == "" {
-		return nil, endsWithNewline
+		return nil, false
 	}
+	s, endsWithNewline = strings.CutSuffix(s, "\n")
 	return strings.Split(s, "\n"), endsWithNewline
 }
 
