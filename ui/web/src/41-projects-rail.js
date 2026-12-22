@@ -29,7 +29,7 @@
     try {
       t.notification.sendNotification({
         title: "Orchestra",
-        body: name + " is waiting for your answer",
+        body: i18n("web.waiting_for_answer", { name }),
       });
     } catch (e) {
       // A notification that cannot be raised is not worth an error in the chat.

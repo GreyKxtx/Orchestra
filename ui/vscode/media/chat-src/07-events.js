@@ -78,17 +78,17 @@
         const dayLabel = (d) => {
           const k = dayKey(d);
           if (k === todayKey) {
-            return "Today";
+            return i18n("session.today");
           }
           if (k === yesterdayKey) {
-            return "Yesterday";
+            return i18n("session.yesterday");
           }
           return d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
         };
         let lastGroup = "";
         sessions.slice(0, 100).forEach((s) => {
           const d = sessionDate(s);
-          const group = d ? dayLabel(d) : "Older";
+          const group = d ? dayLabel(d) : i18n("session.older");
           if (group !== lastGroup) {
             lastGroup = group;
             const header = document.createElement("div");
@@ -101,7 +101,7 @@
           row.setAttribute("role", "button");
           row.setAttribute("tabindex", "0");
           row.setAttribute("data-session-id", s.id);
-          row.title = [s.model, s.msg_count ? `${s.msg_count} messages` : ""].filter(Boolean).join(" · ");
+          row.title = [s.model, s.msg_count ? i18n("session.messages_n", { n: s.msg_count }) : ""].filter(Boolean).join(" · ");
 
           const label = document.createElement("span");
           label.className = "session-row-title";
@@ -190,6 +190,8 @@
         if (!busy) {
           busyStatusText = i18n("turn.working");
         }
+        // These are written as the turn goes, not from the markup's keys.
+        renderSendQueue();
         break;
       }
       case "pendingCleared":
@@ -423,7 +425,7 @@
         if (msg.path) {
           openExternalFile(msg.path, false);
         } else {
-          appendMsg("system", `Cannot open attachment: ${msg.name || "file"}`);
+          appendMsg("system", i18n("composer.cannot_open_attachment", { name: msg.name || "" }));
         }
         break;
       case "childLifecycle":
@@ -645,7 +647,7 @@
       return;
     }
     const entries = Array.isArray(usage.entries) ? usage.entries : [];
-    const parts = ["turn " + formatUsd(cost)];
+    const parts = [i18n("cost.turn", { amount: formatUsd(cost) })];
     // Prompt-cache hit, when the provider reports one (Anthropic via a
     // gateway or native). Local models never set this. Without it, a long
     // Anthropic-through-OpenRouter turn that re-billed its whole transcript
@@ -654,7 +656,7 @@
     const cached = typeof usage.cached_prompt_tokens === "number" ? usage.cached_prompt_tokens : 0;
     const promptTotal = typeof usage.prompt_tokens === "number" ? usage.prompt_tokens : 0;
     if (cached > 0 && promptTotal > 0) {
-      parts.push("cache " + Math.round((cached / promptTotal) * 100) + "%");
+      parts.push(i18n("cost.turn_cache", { pct: Math.round((cached / promptTotal) * 100) }));
     }
     if (entries.length > 1 || (modeId === "orchestra" && entries.length > 0)) {
       entries.forEach((en) => {

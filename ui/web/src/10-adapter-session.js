@@ -10,7 +10,7 @@
    * exactly one of these is "current"; the others are what a switch restores.
    * @type {Map<string, {sessionId: string, inFlightTurnId: any, turnSessionId: string, workspaceRoot: string,
    *   status: string, pendingAsk: any, asksBehind: any[], llm: any, pending: Map<string, {ops: any[], diff: any[]}>, pendingSeq: number,
-   *   ready: boolean, painting: any, opening: any}>}
+   *   ready: boolean, painting: any, untold: Map<string, any[]>, opening: any}>}
    */
   const perProject = new Map();
   let currentProjectId = "";
@@ -41,6 +41,8 @@
         pendingSeq: 0,
         // The history read under way, if any; see paintSession.
         painting: null,
+        // What was to be said in a chat while another was open, by session; see tell.
+        untold: new Map(),
         // The last session.start asked for, so an older answer is dropped.
         opening: null,
       };
@@ -187,7 +189,7 @@
   function sessionTitleFor(projectId, sessionId) {
     const row = (sessionsByProject.get(projectId) || []).find((s) => s && s.id === sessionId);
     const title = row && typeof row.title === "string" ? row.title.trim() : "";
-    return title || "New chat";
+    return title || i18n("chrome.new_chat");
   }
 
   /**
@@ -597,6 +599,10 @@
     } else if (view && view.has_pending && pendingSeq === st.pendingSeq) {
       postPending(projectId, sessionId, { restored: true, unlisted: true });
     }
+    for (const msg of st.untold.get(sessionId) || []) {
+      toRenderer(msg);
+    }
+    st.untold.delete(sessionId);
     // The renderer's "turnInFlight" arm ignores the payload and always calls
     // setBusy(true) (ui/vscode/media/chat-src/07-events.js). Sending it with
     // inFlight:false would lock the composer into "Stop" on every switch to an
@@ -753,6 +759,24 @@
     }
   }
 
+  /**
+   * Say something in a chat: now if it is on screen, or else when it is next
+   * drawn. For what is said once and is not in the core's history — the error
+   * that ended a turn, the result of a long command. By then the person can be
+   * in another chat, and an answer to a question asked elsewhere is noise there.
+   * @param {string} projectId @param {string} sessionId @param {any} msg
+   */
+  function tell(projectId, sessionId, msg) {
+    if (!projectId || sessionOnScreen(projectId, sessionId)) {
+      toRenderer(msg);
+      return;
+    }
+    const st = peekProjectState(projectId);
+    if (st) {
+      st.untold.set(sessionId, [...(st.untold.get(sessionId) || []), msg]);
+    }
+  }
+
   /** @param {any} msg */
   function dispatchToCore(msg) {
     switch (msg.type) {
@@ -851,7 +875,7 @@
         // than swallow the click.
         toRenderer({
           type: "systemNote",
-          text: `"${msg.type}" needs an editor to open things in, so it does nothing here.`,
+          text: msg.path ? i18n("web.no_editor", { path: msg.path }) : i18n("web.no_editor_action"),
         });
     }
   }
@@ -1008,9 +1032,7 @@
       turnResult = await turn.done;
     } catch (err) {
       failed = true;
-      if (onScreen()) {
-        toRenderer({ type: "error", message: String(err && err.message ? err.message : err) });
-      }
+      tell(projectId, sessionId, { type: "error", message: reasonOf(err) });
     } finally {
       // The record and the rail always tell the truth, whichever chat is on
       // screen; only the renderer is gated.
@@ -1125,10 +1147,10 @@
           continue;
         }
         // Say so rather than lose the answer silently.
-        if (answerMsg && sessionOnScreen(projectId, sessionId)) {
-          toRenderer({
+        if (answerMsg) {
+          tell(projectId, sessionId, {
             type: "systemNote",
-            text: "The answer could not be saved to this session: " + String((err && err.message) || err),
+            text: i18n("web.answer_not_saved", { reason: reasonOf(err) }),
           });
         }
       }

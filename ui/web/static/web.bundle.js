@@ -109,6 +109,7 @@
       "subagents.running": "{n} running",
       "subagents.done": "{n} done",
       "subagents.failed": "{n} failed",
+      "subagents.learning": "A subagent suggests keeping what it learnt ({hints}). The Lead decides.",
       "subagents.lead": "Lead",
       "subagents.seconds": "{n}s",
       "subagents.phase": "Phase",
@@ -224,6 +225,7 @@
       "image.open_file": "Open file",
       "image.close": "Close",
 
+      "todos.more_n": "{n} more",
       "todos.aria": "Task checklist",
       "model.menu_title": "Models",
       "model.search": "Search models…",
@@ -232,8 +234,12 @@
       "model.changed_saved": "Model: {model} · saved",
       "mode.switched": "Mode: {from} → {to}",
       "model.title": "Model",
+      "queue.head_n": "Queued messages: {n}",
+      "queue.files_n": "Attachments: {n}",
       "queue.aria": "Queued messages",
       "composer.placeholder": "Message, @ for files, / for commands…",
+      "composer.stop": "Stop",
+      "composer.cannot_open_attachment": "Cannot open the attachment {name}.",
       "composer.attach": "Attach files",
       "browser.title": "Browser",
       "browser.pane_aria": "Browser panel",
@@ -400,6 +406,8 @@
       "model.no_match": "No models match “{q}”",
       "model.retry": "No models — retry",
 
+      "cost.turn": "turn {amount}",
+      "cost.turn_cache": "cache {pct}%",
       "cost.session_spend": "Session spend",
       "cost.balance": "Balance",
       "cost.balance_prefix": "balance {amount}",
@@ -415,6 +423,10 @@
       "conn.send_too_early":
         "The chat is still being opened, so the message was not sent. It is back in the composer: try again in a moment, or reload the page if this stays.",
       "session.none": "No saved sessions",
+      "session.today": "Today",
+      "session.yesterday": "Yesterday",
+      "session.older": "Older",
+      "session.messages_n": "messages: {n}",
       "session.delete": "Delete chat",
       "turn.failed": "turn failed",
       "turn.writing": "Writing…",
@@ -450,6 +462,8 @@
       "start.clone_github": "Clone from GitHub…",
       "start.clone_url_label": "Repository URL",
       "start.clone": "Clone",
+      "start.cloning": "Cloning…",
+      "start.cloning_url": "Cloning {url}…",
       "start.cancel": "Cancel",
       "start.clone_hint":
         "You will be asked where to put it. Private repositories need git credentials already set up on this machine.",
@@ -469,6 +483,57 @@
       "start.no_project": "no project is open",
 
       "web.no_workspace": "No workspace is open.",
+      "web.no_editor": "This page has no editor to open {path} in. Open it in your own.",
+      "web.no_editor_action": "This needs an editor, which this page does not have.",
+      "web.answer_not_saved": "The answer could not be saved in this chat: {reason}",
+      "web.action_failed": "Could not {what}: {reason}",
+      "web.do_list_providers": "list the providers",
+      "web.do_set_model": "change the model",
+      "web.do_compact": "compact the chat",
+      "web.do_trust": "change the trust in this workspace",
+      "web.do_attach": "attach the file",
+      "web.do_attach_named": "attach {name}",
+      "web.do_rewind": "rewind the chat",
+      "web.do_branch": "branch the chat",
+      "web.do_apply": "apply the changes",
+      "web.do_discard": "discard the changes",
+      "web.do_browser": "do this in the browser view",
+      "web.files_n": "{n} files",
+      "web.do_run_skill": "run /{name}",
+      "web.do_list_workflows": "list the workflows",
+      "web.do_run_workflow": "run the workflow “{name}”",
+      "web.file_too_big": "{name} is not attached: it is larger than 20 MB.",
+      "web.not_attached_outside":
+        "Not attached — outside the workspace: {names}. Drag the file into the chat or paste it instead; a copy is kept in .orchestra/attachments.",
+      "web.rewind_hint": "Hover one of your messages and click ↩ Rewind to take the chat back to it.",
+      "web.unknown_command": "Unknown command: /{name}. Try /help",
+      "web.unknown_workflow": "Unknown workflow: {name}. Try /workflows",
+      "web.skill_result": "/{name} · {steps} step(s) · {marker}",
+      "web.no_marker": "no marker",
+      "web.workflow_stopped": "Workflow “{name}” stopped at {stage}: {reason}",
+      "web.workflow_done": "Workflow “{name}” is done in {seconds} s",
+      "web.attempt_n": "attempt {n}",
+      "web.branched":
+        "Branched: this chat has everything up to that message, and the original is untouched. Ask it differently here.",
+      "web.waiting_for_answer": "{name} is waiting for your answer",
+      "web.context_pressure": "The context is nearly full — the history will be summarised before the next step.",
+      "web.context_compacted": "History summarised; the turn carries on.",
+      "web.context_overflow": "Summarising the chat — {detail}",
+      "web.projects_not_listed": "Could not list the projects: {reason}",
+      "web.project_not_opened": "Could not open {path}: {reason}",
+      "web.project_not_closed": "Could not close the project: {reason}",
+      "web.project_not_removed": "Could not remove the project: {reason}",
+      "web.project_not_initialized": "{path} is not an Orchestra project yet. Open it again and agree to set it up.",
+      "web.err_already_open": "that project is already open",
+      "web.err_no_such_dir": "there is no folder at that path",
+      "web.err_project_not_open": "that project is not open",
+      "web.err_core_starting": "the core is still starting — try again in a moment",
+      "web.err_clone_disabled": "cloning is turned off in this build",
+      "web.err_open_failed": "the project could not be opened",
+      "web.err_forget_failed": "the project could not be removed from the list",
+      "web.err_clone_failed": "the clone did not finish",
+      "web.err_bad_request": "the request was rejected",
+      "web.err_status": "request failed ({status})",
       "web.opening": "The workspace is still opening…",
       "web.compacted": "Context compacted.",
       "web.waits_for_other_chat":
@@ -964,6 +1029,7 @@
       "subagents.running": "работают: {n}",
       "subagents.done": "готово: {n}",
       "subagents.failed": "с ошибкой: {n}",
+      "subagents.learning": "Субагент предлагает сохранить то, что узнал ({hints}). Решает Lead.",
       "subagents.lead": "Оркестратор",
       "subagents.seconds": "{n} с",
       "subagents.phase": "Фаза",
@@ -1081,6 +1147,7 @@
       "image.open_file": "Открыть файл",
       "image.close": "Закрыть",
 
+      "todos.more_n": "ещё {n}",
       "todos.aria": "Список задач",
       "model.menu_title": "Модели",
       "model.search": "Поиск моделей…",
@@ -1089,8 +1156,12 @@
       "model.changed_saved": "Модель: {model} · сохранена",
       "mode.switched": "Режим: {from} → {to}",
       "model.title": "Модель",
+      "queue.head_n": "Сообщений в очереди: {n}",
+      "queue.files_n": "Вложений: {n}",
       "queue.aria": "Сообщения в очереди",
       "composer.placeholder": "Сообщение, @ — файлы, / — команды…",
+      "composer.stop": "Остановить",
+      "composer.cannot_open_attachment": "Не удалось открыть вложение {name}.",
       "composer.attach": "Прикрепить файлы",
       "browser.title": "Браузер",
       "browser.pane_aria": "Панель браузера",
@@ -1256,6 +1327,8 @@
       "model.no_match": "Нет моделей по запросу «{q}»",
       "model.retry": "Моделей нет — попробовать снова",
 
+      "cost.turn": "ход {amount}",
+      "cost.turn_cache": "кэш {pct}%",
       "cost.session_spend": "Расходы за чат",
       "cost.balance": "Баланс",
       "cost.balance_prefix": "баланс {amount}",
@@ -1271,6 +1344,10 @@
       "conn.send_too_early":
         "Чат ещё открывается, поэтому сообщение не отправлено. Оно снова в поле ввода: попробуйте через секунду, а если не проходит — перезагрузите страницу.",
       "session.none": "Сохранённых чатов нет",
+      "session.today": "Сегодня",
+      "session.yesterday": "Вчера",
+      "session.older": "Раньше",
+      "session.messages_n": "сообщений: {n}",
       "session.delete": "Удалить чат",
       "turn.failed": "ход не удался",
       "turn.writing": "Пишу…",
@@ -1306,6 +1383,8 @@
       "start.clone_github": "Клонировать с GitHub…",
       "start.clone_url_label": "Адрес репозитория",
       "start.clone": "Клонировать",
+      "start.cloning": "Клонирую…",
+      "start.cloning_url": "Клонирую {url}…",
       "start.cancel": "Отмена",
       "start.clone_hint":
         "Спросим, куда его положить. Для приватных репозиториев на этой машине уже должны быть настроены учётные данные git.",
@@ -1325,6 +1404,57 @@
       "start.no_project": "проект не открыт",
 
       "web.no_workspace": "Проект не открыт.",
+      "web.no_editor": "На этой странице нет редактора, чтобы открыть {path}. Откройте файл в своём.",
+      "web.no_editor_action": "Для этого нужен редактор, а на этой странице его нет.",
+      "web.answer_not_saved": "Не удалось сохранить ответ в этом чате: {reason}",
+      "web.action_failed": "Не удалось {what}: {reason}",
+      "web.do_list_providers": "получить список провайдеров",
+      "web.do_set_model": "сменить модель",
+      "web.do_compact": "сжать историю чата",
+      "web.do_trust": "изменить доверие к рабочей области",
+      "web.do_attach": "прикрепить файл",
+      "web.do_attach_named": "прикрепить {name}",
+      "web.do_rewind": "откатить чат",
+      "web.do_branch": "создать ветку чата",
+      "web.do_apply": "применить изменения",
+      "web.do_discard": "отклонить изменения",
+      "web.do_browser": "выполнить это в окне браузера",
+      "web.files_n": "файлов: {n}",
+      "web.do_run_skill": "выполнить /{name}",
+      "web.do_list_workflows": "получить список workflow",
+      "web.do_run_workflow": "выполнить workflow «{name}»",
+      "web.file_too_big": "{name} не прикреплён: файл больше 20 МБ.",
+      "web.not_attached_outside":
+        "Не прикреплено — вне рабочей области: {names}. Перетащите файл в чат или вставьте его: копия сохранится в .orchestra/attachments.",
+      "web.rewind_hint": "Наведите курсор на своё сообщение и нажмите ↩ Откатить, чтобы вернуть чат к нему.",
+      "web.unknown_command": "Неизвестная команда: /{name}. Список команд — /help",
+      "web.unknown_workflow": "Неизвестный workflow: {name}. Список — /workflows",
+      "web.skill_result": "/{name} · шагов: {steps} · {marker}",
+      "web.no_marker": "без отметки",
+      "web.workflow_stopped": "Workflow «{name}» остановился на этапе {stage}: {reason}",
+      "web.workflow_done": "Workflow «{name}» выполнен за {seconds} с",
+      "web.attempt_n": "попытка {n}",
+      "web.branched": "Создана ветка: здесь всё, что было до этого сообщения, исходный чат не тронут. Спросите иначе.",
+      "web.waiting_for_answer": "{name} ждёт вашего ответа",
+      "web.context_pressure": "Контекст почти заполнен — перед следующим шагом история будет сжата.",
+      "web.context_compacted": "История сжата, ход продолжается.",
+      "web.context_overflow": "Сжимаю историю чата — {detail}",
+      "web.projects_not_listed": "Не удалось получить список проектов: {reason}",
+      "web.project_not_opened": "Не удалось открыть {path}: {reason}",
+      "web.project_not_closed": "Не удалось закрыть проект: {reason}",
+      "web.project_not_removed": "Не удалось убрать проект из списка: {reason}",
+      "web.project_not_initialized":
+        "{path} — ещё не проект Orchestra. Откройте папку снова и согласитесь её подготовить.",
+      "web.err_already_open": "этот проект уже открыт",
+      "web.err_no_such_dir": "по этому пути нет папки",
+      "web.err_project_not_open": "этот проект не открыт",
+      "web.err_core_starting": "ядро ещё запускается — попробуйте через несколько секунд",
+      "web.err_clone_disabled": "в этой сборке клонирование отключено",
+      "web.err_open_failed": "проект не открылся",
+      "web.err_forget_failed": "проект не убирается из списка",
+      "web.err_clone_failed": "клонирование не завершилось",
+      "web.err_bad_request": "запрос отклонён",
+      "web.err_status": "запрос не выполнен ({status})",
       "web.opening": "Проект ещё открывается…",
       "web.compacted": "Контекст сжат.",
       "web.waits_for_other_chat":
@@ -4001,10 +4131,7 @@
       if (lessonHint) hints.push("lesson_promote");
       if (playbookHint) hints.push("playbook_promote");
       if (hints.length && !msg.quiet) {
-        appendMsg(
-          "system",
-          `Learning: worker finished with ${hints.join(" + ")} suggestion — Lead should review task_result / call promote tool.`
-        );
+        appendMsg("system", i18n("subagents.learning", { hints: hints.join(", ") }));
       }
     }
   }
@@ -4687,8 +4814,7 @@
     }
     let base = busyStatusText || i18n("turn.working");
     if (busy && sendQueue.length > 0) {
-      const n = sendQueue.length;
-      base += ` · ${n} queued`;
+      base += i18n("turn.queued", { n: sendQueue.length });
     }
     return base;
   }
@@ -4709,8 +4835,7 @@
     messageQueueEl.replaceChildren();
     const head = document.createElement("div");
     head.className = "queue-head";
-    head.textContent =
-      sendQueue.length === 1 ? "1 message queued" : `${sendQueue.length} messages queued`;
+    head.textContent = i18n("queue.head_n", { n: sendQueue.length });
     messageQueueEl.appendChild(head);
     sendQueue.forEach((item, idx) => {
       const row = document.createElement("div");
@@ -4722,7 +4847,7 @@
       const text = document.createElement("span");
       text.className = "queue-text";
       const preview = (item.preview || "").trim();
-      text.textContent = preview || (item.fileCount ? `${item.fileCount} attachment(s)` : "…");
+      text.textContent = preview || (item.fileCount ? i18n("queue.files_n", { n: item.fileCount }) : "…");
       text.title = preview;
       row.appendChild(pos);
       row.appendChild(text);
@@ -4822,8 +4947,8 @@
       const stops = busy && !composerHasDraft();
       sendBtn.classList.toggle("is-busy", stops);
       sendBtn.setAttribute("aria-busy", busy ? "true" : "false");
-      sendBtn.title = stops ? "Stop" : "Send";
-      sendBtn.setAttribute("aria-label", stops ? "Stop" : "Send");
+      sendBtn.title = i18n(stops ? "composer.stop" : "composer.send");
+      sendBtn.setAttribute("aria-label", sendBtn.title);
     }
     setTypingIndicator(busy, label);
   }
@@ -4986,7 +5111,7 @@
         // Built-ins carry a catalogue key; skills carry their own description,
         // which is whatever the skill's own file says and is not translated.
         const desc = item.descKey ? i18n(item.descKey) : item.desc || "";
-        btn.innerHTML = `<span class="palette-cmd">${item.cmd}</span><span class="palette-desc">${escapeHtml(desc)}</span>`;
+        btn.innerHTML = `<span class="palette-cmd">${escapeHtml(item.cmd)}</span><span class="palette-desc">${escapeHtml(desc)}</span>`;
       } else {
         const kind = item.kind || "binary";
         const thumb =
@@ -5153,7 +5278,7 @@
     if (open.length > 12) {
       const more = document.createElement("div");
       more.className = "todo-more";
-      more.textContent = `+${open.length - 12} more`;
+      more.textContent = i18n("todos.more_n", { n: open.length - 12 });
       todosList.appendChild(more);
     }
   }
@@ -9661,17 +9786,17 @@
         const dayLabel = (d) => {
           const k = dayKey(d);
           if (k === todayKey) {
-            return "Today";
+            return i18n("session.today");
           }
           if (k === yesterdayKey) {
-            return "Yesterday";
+            return i18n("session.yesterday");
           }
           return d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
         };
         let lastGroup = "";
         sessions.slice(0, 100).forEach((s) => {
           const d = sessionDate(s);
-          const group = d ? dayLabel(d) : "Older";
+          const group = d ? dayLabel(d) : i18n("session.older");
           if (group !== lastGroup) {
             lastGroup = group;
             const header = document.createElement("div");
@@ -9684,7 +9809,7 @@
           row.setAttribute("role", "button");
           row.setAttribute("tabindex", "0");
           row.setAttribute("data-session-id", s.id);
-          row.title = [s.model, s.msg_count ? `${s.msg_count} messages` : ""].filter(Boolean).join(" · ");
+          row.title = [s.model, s.msg_count ? i18n("session.messages_n", { n: s.msg_count }) : ""].filter(Boolean).join(" · ");
 
           const label = document.createElement("span");
           label.className = "session-row-title";
@@ -9773,6 +9898,8 @@
         if (!busy) {
           busyStatusText = i18n("turn.working");
         }
+        // These are written as the turn goes, not from the markup's keys.
+        renderSendQueue();
         break;
       }
       case "pendingCleared":
@@ -10006,7 +10133,7 @@
         if (msg.path) {
           openExternalFile(msg.path, false);
         } else {
-          appendMsg("system", `Cannot open attachment: ${msg.name || "file"}`);
+          appendMsg("system", i18n("composer.cannot_open_attachment", { name: msg.name || "" }));
         }
         break;
       case "childLifecycle":
@@ -10228,7 +10355,7 @@
       return;
     }
     const entries = Array.isArray(usage.entries) ? usage.entries : [];
-    const parts = ["turn " + formatUsd(cost)];
+    const parts = [i18n("cost.turn", { amount: formatUsd(cost) })];
     // Prompt-cache hit, when the provider reports one (Anthropic via a
     // gateway or native). Local models never set this. Without it, a long
     // Anthropic-through-OpenRouter turn that re-billed its whole transcript
@@ -10237,7 +10364,7 @@
     const cached = typeof usage.cached_prompt_tokens === "number" ? usage.cached_prompt_tokens : 0;
     const promptTotal = typeof usage.prompt_tokens === "number" ? usage.prompt_tokens : 0;
     if (cached > 0 && promptTotal > 0) {
-      parts.push("cache " + Math.round((cached / promptTotal) * 100) + "%");
+      parts.push(i18n("cost.turn_cache", { pct: Math.round((cached / promptTotal) * 100) }));
     }
     if (entries.length > 1 || (modeId === "orchestra" && entries.length > 0)) {
       entries.forEach((en) => {
@@ -10312,7 +10439,7 @@
    * exactly one of these is "current"; the others are what a switch restores.
    * @type {Map<string, {sessionId: string, inFlightTurnId: any, turnSessionId: string, workspaceRoot: string,
    *   status: string, pendingAsk: any, asksBehind: any[], llm: any, pending: Map<string, {ops: any[], diff: any[]}>, pendingSeq: number,
-   *   ready: boolean, painting: any, opening: any}>}
+   *   ready: boolean, painting: any, untold: Map<string, any[]>, opening: any}>}
    */
   const perProject = new Map();
   let currentProjectId = "";
@@ -10343,6 +10470,8 @@
         pendingSeq: 0,
         // The history read under way, if any; see paintSession.
         painting: null,
+        // What was to be said in a chat while another was open, by session; see tell.
+        untold: new Map(),
         // The last session.start asked for, so an older answer is dropped.
         opening: null,
       };
@@ -10489,7 +10618,7 @@
   function sessionTitleFor(projectId, sessionId) {
     const row = (sessionsByProject.get(projectId) || []).find((s) => s && s.id === sessionId);
     const title = row && typeof row.title === "string" ? row.title.trim() : "";
-    return title || "New chat";
+    return title || i18n("chrome.new_chat");
   }
 
   /**
@@ -10899,6 +11028,10 @@
     } else if (view && view.has_pending && pendingSeq === st.pendingSeq) {
       postPending(projectId, sessionId, { restored: true, unlisted: true });
     }
+    for (const msg of st.untold.get(sessionId) || []) {
+      toRenderer(msg);
+    }
+    st.untold.delete(sessionId);
     // The renderer's "turnInFlight" arm ignores the payload and always calls
     // setBusy(true) (ui/vscode/media/chat-src/07-events.js). Sending it with
     // inFlight:false would lock the composer into "Stop" on every switch to an
@@ -11055,6 +11188,24 @@
     }
   }
 
+  /**
+   * Say something in a chat: now if it is on screen, or else when it is next
+   * drawn. For what is said once and is not in the core's history — the error
+   * that ended a turn, the result of a long command. By then the person can be
+   * in another chat, and an answer to a question asked elsewhere is noise there.
+   * @param {string} projectId @param {string} sessionId @param {any} msg
+   */
+  function tell(projectId, sessionId, msg) {
+    if (!projectId || sessionOnScreen(projectId, sessionId)) {
+      toRenderer(msg);
+      return;
+    }
+    const st = peekProjectState(projectId);
+    if (st) {
+      st.untold.set(sessionId, [...(st.untold.get(sessionId) || []), msg]);
+    }
+  }
+
   /** @param {any} msg */
   function dispatchToCore(msg) {
     switch (msg.type) {
@@ -11153,7 +11304,7 @@
         // than swallow the click.
         toRenderer({
           type: "systemNote",
-          text: `"${msg.type}" needs an editor to open things in, so it does nothing here.`,
+          text: msg.path ? i18n("web.no_editor", { path: msg.path }) : i18n("web.no_editor_action"),
         });
     }
   }
@@ -11310,9 +11461,7 @@
       turnResult = await turn.done;
     } catch (err) {
       failed = true;
-      if (onScreen()) {
-        toRenderer({ type: "error", message: String(err && err.message ? err.message : err) });
-      }
+      tell(projectId, sessionId, { type: "error", message: reasonOf(err) });
     } finally {
       // The record and the rail always tell the truth, whichever chat is on
       // screen; only the renderer is gated.
@@ -11427,10 +11576,10 @@
           continue;
         }
         // Say so rather than lose the answer silently.
-        if (answerMsg && sessionOnScreen(projectId, sessionId)) {
-          toRenderer({
+        if (answerMsg) {
+          tell(projectId, sessionId, {
             type: "systemNote",
-            text: "The answer could not be saved to this session: " + String((err && err.message) || err),
+            text: i18n("web.answer_not_saved", { reason: reasonOf(err) }),
           });
         }
       }
@@ -12226,13 +12375,13 @@
   function compactionNotice(message) {
     const m = String(message || "").trim();
     if (m === "CONTEXT_PRESSURE") {
-      return "The context is nearly full — the history will be summarised before the next step.";
+      return i18n("web.context_pressure");
     }
     if (m === "CONTEXT_COMPACTED") {
-      return "History summarised; the turn carries on.";
+      return i18n("web.context_compacted");
     }
     if (/контекст переполнен/i.test(m)) {
-      return "Summarising the chat — " + m;
+      return i18n("web.context_overflow", { detail: m });
     }
     return "";
   }
@@ -12977,25 +13126,30 @@
     const detail = String((body && body.detail) || "").trim();
     switch (code) {
       case "already_open":
-        return "that project is already open";
+        return i18n("web.err_already_open");
       case "no_such_dir":
-        return "there is no folder at that path";
+        return i18n("web.err_no_such_dir");
       case "project_not_open":
-        return "that project is not open";
+        return i18n("web.err_project_not_open");
       case "not_initialized":
-        return "the core is still starting — try again in a moment";
+        return i18n("web.err_core_starting");
       case "clone_not_enabled":
-        return "cloning is turned off in this build";
+        return i18n("web.err_clone_disabled");
       case "open_failed":
-        return detail || "the project could not be opened";
+        return detail || i18n("web.err_open_failed");
       case "forget_failed":
-        return detail || "the project could not be removed from the list";
+        return detail || i18n("web.err_forget_failed");
       case "clone_failed":
-        return detail || "the clone did not finish";
+        return detail || i18n("web.err_clone_failed");
       case "bad_request":
-        return detail || "the request was rejected";
+        return detail || i18n("web.err_bad_request");
     }
-    return detail || code || `request failed (${status})`;
+    return detail || code || i18n("web.err_status", { status });
+  }
+
+  /** A failure's own words. @param {any} err */
+  function reasonOf(err) {
+    return String((err && err.message) || err);
   }
 
   async function refreshProjects() {
@@ -13005,7 +13159,7 @@
     } catch (err) {
       toRenderer({
         type: "systemNote",
-        text: "could not list projects: " + String(err && err.message ? err.message : err),
+        text: i18n("web.projects_not_listed", { reason: reasonOf(err) }),
       });
     }
     renderProjects();
@@ -13039,13 +13193,13 @@
       if (err && err.code === "not_initialized" && !init) {
         toRenderer({
           type: "systemNote",
-          text: `${path} is not an Orchestra project yet. Use "Add project" again and confirm initialising it.`,
+          text: i18n("web.project_not_initialized", { path }),
         });
         return false;
       }
       toRenderer({
         type: "systemNote",
-        text: "could not open " + path + ": " + String(err && err.message ? err.message : err),
+        text: i18n("web.project_not_opened", { path, reason: reasonOf(err) }),
       });
       return false;
     }
@@ -13060,7 +13214,7 @@
     } catch (err) {
       toRenderer({
         type: "systemNote",
-        text: "could not close the project: " + String(err && err.message ? err.message : err),
+        text: i18n("web.project_not_closed", { reason: reasonOf(err) }),
       });
     }
     await refreshProjects();
@@ -13083,7 +13237,7 @@
     } catch (err) {
       toRenderer({
         type: "systemNote",
-        text: "could not remove the project: " + String(err && err.message ? err.message : err),
+        text: i18n("web.project_not_removed", { reason: reasonOf(err) }),
       });
     }
     await refreshProjects();
@@ -13128,7 +13282,7 @@
     try {
       t.notification.sendNotification({
         title: "Orchestra",
-        body: name + " is waiting for your answer",
+        body: i18n("web.waiting_for_answer", { name }),
       });
     } catch (e) {
       // A notification that cannot be raised is not worth an error in the chat.
@@ -14638,9 +14792,9 @@
     }
     if (go) {
       go.disabled = true;
-      go.textContent = "Cloning…";
+      go.textContent = i18n("start.cloning");
     }
-    startBusy("Cloning " + url + "…", "");
+    startBusy(i18n("start.cloning_url", { url }), "");
     try {
       const created = await api("/api/projects/clone", {
         method: "POST",
@@ -14656,7 +14810,7 @@
       startBusy("");
       if (go) {
         go.disabled = false;
-        go.textContent = "Clone";
+        go.textContent = i18n("start.clone");
       }
     }
   }
@@ -15671,10 +15825,6 @@
         void settlePending(false, msg);
         return true;
 
-      case "deleteSession":
-        void deleteSessionById(String(msg.sessionId || ""));
-        return true;
-
       case "cancelQueuedSend":
         // A message waiting for the next turn (62-send-queue.js); one the
         // running turn already took cannot be called back.
@@ -15762,7 +15912,7 @@
           defaultPath: workspaceRootNow() || undefined,
         });
       } catch (err) {
-        toRenderer({ type: "systemNote", text: `[error] attach: ${String((err && err.message) || err)}` });
+        toRenderer({ type: "systemNote", text: actionFailed(i18n("web.do_attach"), err) });
         return;
       }
       const paths = (Array.isArray(picked) ? picked : picked ? [picked] : [])
@@ -15784,9 +15934,7 @@
         const names = outside.map((p) => attachmentRefFromPath(p).name).join(", ");
         toRenderer({
           type: "systemNote",
-          text:
-            `Not attached — outside the workspace: ${names}. ` +
-            "Drag the file into the chat or paste it instead; a copy is kept in .orchestra/attachments.",
+          text: i18n("web.not_attached_outside", { names }),
         });
       }
       return;
@@ -15819,7 +15967,7 @@
       return;
     }
     if (file.size > 20 * 1024 * 1024) {
-      toRenderer({ type: "systemNote", text: `Skipped ${file.name || "file"}: exceeds 20 MB limit` });
+      toRenderer({ type: "systemNote", text: i18n("web.file_too_big", { name: file.name || "file" }) });
       return;
     }
     let dataBase64 = "";
@@ -15834,7 +15982,7 @@
         reader.readAsDataURL(file);
       });
     } catch (err) {
-      toRenderer({ type: "systemNote", text: `[error] attach ${file.name || "file"}: ${String((err && err.message) || err)}` });
+      toRenderer({ type: "systemNote", text: actionFailed(i18n("web.do_attach_named", { name: file.name || "file" }), err) });
       return;
     }
     await storeAttachmentBytes({ name: file.name || "attachment", mime: file.type || undefined, dataBase64 });
@@ -15856,7 +16004,7 @@
     if (mime) {
       params.mime = mime;
     }
-    const r = await composerRpc("attachments.store", params, "attach");
+    const r = await composerRpc("attachments.store", params, i18n("web.do_attach"));
     if (!r || !r.path) {
       return; // composerRpc has already said what went wrong
     }
@@ -15877,20 +16025,31 @@
     return currentProjectId ? connFor(currentProjectId) : null;
   }
 
+  /** "Could not {what}: {reason}". @param {string} what in the reader's language @param {any} err */
+  function actionFailed(what, err) {
+    return i18n("web.action_failed", { what, reason: reasonOf(err) });
+  }
+
+  /** The chat on screen now, for what is said in it later: see tell. */
+  function chatNow() {
+    const projectId = currentProjectId;
+    const sessionId = projectId ? projectState(projectId).sessionId : "";
+    return (/** @type {any} */ msg) => tell(projectId, sessionId, msg);
+  }
+
   /**
-   * Run one core method for the composer. Failures are reported in the chat,
-   * because every one of these is something the user just clicked.
-   * @param {string} method @param {any} [params] @param {string} [what]
+   * Run one core method for the composer. Failures are reported in the chat
+   * the click was made in.
+   * @param {string} method @param {any} params
+   * @param {string} what the action, as "could not …" names it
    * @param {string} [projectId] the project on screen when left out
    */
   async function composerRpc(method, params, what, projectId) {
+    const say = chatNow();
     try {
       return await liveConn(projectId || currentProjectId).send(method, params || {});
     } catch (err) {
-      toRenderer({
-        type: "systemNote",
-        text: `[error] ${what || method}: ${String((err && err.message) || err)}`,
-      });
+      say({ type: "systemNote", text: actionFailed(what, err) });
       return null;
     }
   }
@@ -15903,7 +16062,7 @@
       toRenderer({ type: "providerModels", providers: [], activeProvider: "", activeModel: "" });
       return;
     }
-    const r = (await composerRpc("runtime.list_providers", { probe: true }, "list providers")) || {};
+    const r = (await composerRpc("runtime.list_providers", { probe: true }, i18n("web.do_list_providers"))) || {};
     const providers = Array.isArray(r.providers) ? r.providers : [];
     // The same filter the VS Code panel applies: a provider nobody has
     // configured and that offers no models is noise in a picker.
@@ -15992,7 +16151,7 @@
     if (provider) {
       params.provider = provider;
     }
-    const r = await composerRpc("runtime.set_model", params, "set model");
+    const r = await composerRpc("runtime.set_model", params, i18n("web.do_set_model"));
     if (!r) {
       return;
     }
@@ -16014,7 +16173,7 @@
   async function pushOrchestraRoles() {
     const conn = composerConn();
     if (!conn) {
-      toRenderer({ type: "orchestraRoles", roles: [], defaultTier: "", error: "No workspace is open." });
+      toRenderer({ type: "orchestraRoles", roles: [], defaultTier: "", error: i18n("web.no_workspace") });
       return;
     }
     try {
@@ -16097,13 +16256,14 @@
         await startSession(undefined);
         return;
       case "/compact": {
+        const say = chatNow();
         const r = await composerRpc(
           "session.compact",
           { session_id: projectState(currentProjectId).sessionId, query: arg || "" },
-          "compact"
+          i18n("web.do_compact")
         );
         if (r) {
-          toRenderer({ type: "systemNote", text: i18n("web.compacted") });
+          say({ type: "systemNote", text: i18n("web.compacted") });
         }
         return;
       }
@@ -16139,7 +16299,7 @@
         // The workspace's own settings take effect (or, with revoke, stop)
         // without restarting the core (docs/security.md).
         const revoke = (arg || "").trim().toLowerCase() === "revoke";
-        const r = await composerRpc("workspace.trust", revoke ? { revoke: true } : {}, "trust");
+        const r = await composerRpc("workspace.trust", revoke ? { revoke: true } : {}, i18n("web.do_trust"));
         if (r) {
           const warnings = Array.isArray(r.warnings) && r.warnings.length ? " " + r.warnings.join("; ") : "";
           toRenderer({ type: "systemNote", text: i18n(revoke ? "web.trust_revoked" : "web.trusted") + warnings });
@@ -16152,7 +16312,7 @@
       case "/rewind":
         toRenderer({
           type: "systemNote",
-          text: "Hover a user message and click ↩ Rewind to truncate history to that checkpoint.",
+          text: i18n("web.rewind_hint"),
         });
         return;
       case "/search":
@@ -16180,26 +16340,28 @@
     }
     const conn = composerConn();
     if (!conn) {
-      toRenderer({ type: "systemNote", text: "No workspace is open." });
+      toRenderer({ type: "systemNote", text: i18n("web.no_workspace") });
       return;
     }
+    const say = chatNow();
     try {
       // name + arguments: what internal/core/skill.go reads, and what the
       // editor host sends. Any other spelling arrives as an empty name and
       // the command fails before it starts.
       const r = (await conn.send("skill.invoke", { name, arguments: args })) || {};
-      toRenderer({
-        type: "systemNote",
-        text: `[skill:${r.skill || name}] ${r.steps || 0} step(s) · marker=${r.marker || "(no marker)"}\n---\n${r.output || ""}`,
+      const head = i18n("web.skill_result", {
+        name: r.skill || name,
+        steps: r.steps || 0,
+        marker: r.marker || i18n("web.no_marker"),
       });
+      say({ type: "systemNote", text: `${head}\n---\n${r.output || ""}` });
     } catch (err) {
-      const message = String((err && err.message) || err);
       // A name that is not a skill is a typo, not a failure worth a stack.
-      toRenderer({
+      say({
         type: "systemNote",
-        text: /not found|unknown skill/i.test(message)
-          ? `Unknown command: /${name}. Try /help`
-          : `[error] skill.invoke: ${message}`,
+        text: /not found|unknown skill/i.test(reasonOf(err))
+          ? i18n("web.unknown_command", { name })
+          : actionFailed(i18n("web.do_run_skill", { name }), err),
       });
     }
   }
@@ -16226,7 +16388,7 @@
     }
     const conn = composerConn();
     if (!conn) {
-      toRenderer({ type: "systemNote", text: "No workspace is open." });
+      toRenderer({ type: "systemNote", text: i18n("web.no_workspace") });
       return;
     }
     await showSessionSearch(q);
@@ -16238,7 +16400,7 @@
   async function listWorkflows() {
     const conn = composerConn();
     if (!conn) {
-      toRenderer({ type: "systemNote", text: "No workspace is open." });
+      toRenderer({ type: "systemNote", text: i18n("web.no_workspace") });
       return;
     }
     let rows = [];
@@ -16246,7 +16408,7 @@
       const r = (await conn.send("workflow.list", {})) || {};
       rows = Array.isArray(r.workflows) ? r.workflows : [];
     } catch (err) {
-      toRenderer({ type: "systemNote", text: `[error] workflow.list: ${String((err && err.message) || err)}` });
+      toRenderer({ type: "systemNote", text: actionFailed(i18n("web.do_list_workflows"), err) });
       return;
     }
     if (rows.length === 0) {
@@ -16284,7 +16446,8 @@
       toRenderer({ type: "systemNote", text: i18n("web.no_workspace") });
       return;
     }
-    toRenderer({ type: "systemNote", text: i18n("web.running_workflow", { name }) });
+    const say = chatNow();
+    say({ type: "systemNote", text: i18n("web.running_workflow", { name }) });
     try {
       // Workflows run stage by stage against the model, so this waits for as
       // long as the run takes; the socket call carries no deadline of its own.
@@ -16292,17 +16455,19 @@
       const stages = Array.isArray(r.stages) ? r.stages : [];
       const took = Number(r.duration_ms) || 0;
       const head = r.failure_reason
-        ? `[workflow:${r.name || name}] stopped at ${r.final_stage || "?"} — ${r.failure_reason}`
-        : `[workflow:${r.name || name}] done in ${Math.round(took / 1000)}s`;
-      const body = stages.map((s) => `  ${s.stage_id}${s.attempt > 1 ? ` (attempt ${s.attempt})` : ""} → ${s.action}${s.marker ? ` · ${s.marker}` : ""}`);
-      toRenderer({ type: "systemNote", text: [head, ...body].join("\n") });
+        ? i18n("web.workflow_stopped", { name: r.name || name, stage: r.final_stage || "?", reason: r.failure_reason })
+        : i18n("web.workflow_done", { name: r.name || name, seconds: Math.round(took / 1000) });
+      const body = stages.map((s) => {
+        const attempt = s.attempt > 1 ? ` (${i18n("web.attempt_n", { n: s.attempt })})` : "";
+        return `  ${s.stage_id}${attempt} → ${s.action}${s.marker ? ` · ${s.marker}` : ""}`;
+      });
+      say({ type: "systemNote", text: [head, ...body].join("\n") });
     } catch (err) {
-      const message = String((err && err.message) || err);
-      toRenderer({
+      say({
         type: "systemNote",
-        text: /not found|unknown workflow/i.test(message)
-          ? `Unknown workflow: ${name}. Try /workflows`
-          : `[error] workflow.run: ${message}`,
+        text: /not found|unknown workflow/i.test(reasonOf(err))
+          ? i18n("web.unknown_workflow", { name })
+          : actionFailed(i18n("web.do_run_workflow", { name }), err),
       });
     }
   }
@@ -16374,7 +16539,7 @@
     const r = await composerRpc(
       "session.rewind",
       { session_id: sessionId, ui_message_index: uiIndex },
-      "rewind"
+      i18n("web.do_rewind")
     );
     if (!r) {
       return;
@@ -16414,7 +16579,7 @@
     const r = await composerRpc(
       "session.fork",
       { session_id: st.sessionId, ui_message_index: uiIndex },
-      "branch"
+      i18n("web.do_branch")
     );
     const branchId = String((r && r.session_id) || "");
     if (!branchId) {
@@ -16423,7 +16588,7 @@
     await openSessionRow(projectId, branchId);
     toRenderer({
       type: "systemNote",
-      text: "Branched: this chat has everything up to that message, and the original is untouched. Ask it differently here.",
+      text: i18n("web.branched"),
     });
   }
 
@@ -16462,7 +16627,7 @@
         ...(apply ? { backup: true } : {}),
         ...(only.length ? { paths: only } : {}),
       },
-      apply ? "apply changes" : "discard changes",
+      i18n(apply ? "web.do_apply" : "web.do_discard"),
       projectId
     );
     if (!r) {
@@ -16501,39 +16666,10 @@
       type: "systemNote",
       text: only.length
         ? i18n(apply ? "web.file_applied" : "web.file_discarded", {
-            path: only.length === 1 ? only[0] : only.length + " files",
+            path: only.length === 1 ? only[0] : i18n("web.files_n", { n: only.length }),
           })
         : i18n(apply ? "web.changes_applied" : "web.changes_discarded"),
     });
-  }
-
-  /* ---- deleting a chat ---------------------------------------------------- */
-
-  /**
-   * Close a session for good. There is no confirm: the VS Code panel raises a
-   * modal, and this host's only modal dialog is Tauri's, which the page is
-   * deliberately not allowed to open — see openFromStart. The session list
-   * repaints either way, so a mistaken click is visible immediately.
-   * @param {string} sessionId
-   */
-  async function deleteSessionById(sessionId) {
-    if (!sessionId) {
-      return;
-    }
-    const projectId = currentProjectId;
-    const st = projectState(projectId);
-    const wasActive = st.sessionId === sessionId;
-    const r = await composerRpc("session.close", { session_id: sessionId }, "delete chat");
-    if (!r) {
-      return;
-    }
-    if (wasActive) {
-      await startSession(undefined);
-    }
-    await refreshSessionList(projectId);
-    if (projectId === currentProjectId) {
-      renderProjects();
-    }
   }
   // ---- messages sent while a turn runs -------------------------------------
   //
@@ -17047,7 +17183,7 @@
       await t.core.invoke(command, args || {});
       return true;
     } catch (err) {
-      const text = `[error] browser: ${String((err && err.message) || err)}`;
+      const text = actionFailed(i18n("web.do_browser"), err);
       browserStatus(text);
       toRenderer({ type: "systemNote", text });
       return false;
@@ -17068,7 +17204,7 @@
       const raw = await t.core.invoke("browser_eval", { js });
       return JSON.parse(String(raw));
     } catch (err) {
-      const text = `[error] browser: ${String((err && err.message) || err)}`;
+      const text = actionFailed(i18n("web.do_browser"), err);
       browserStatus(text);
       return undefined;
     }
@@ -17093,7 +17229,7 @@
       return raw ? JSON.parse(String(raw)) : {};
     } catch (err) {
       if (!quiet) {
-        const text = `[error] browser: ${String((err && err.message) || err)}`;
+        const text = actionFailed(i18n("web.do_browser"), err);
         browserStatus(text);
         toRenderer({ type: "systemNote", text });
       }

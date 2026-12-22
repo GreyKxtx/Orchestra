@@ -751,13 +751,13 @@
   function compactionNotice(message) {
     const m = String(message || "").trim();
     if (m === "CONTEXT_PRESSURE") {
-      return "The context is nearly full — the history will be summarised before the next step.";
+      return i18n("web.context_pressure");
     }
     if (m === "CONTEXT_COMPACTED") {
-      return "History summarised; the turn carries on.";
+      return i18n("web.context_compacted");
     }
     if (/контекст переполнен/i.test(m)) {
-      return "Summarising the chat — " + m;
+      return i18n("web.context_overflow", { detail: m });
     }
     return "";
   }

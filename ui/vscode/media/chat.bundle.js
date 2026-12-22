@@ -109,6 +109,7 @@
       "subagents.running": "{n} running",
       "subagents.done": "{n} done",
       "subagents.failed": "{n} failed",
+      "subagents.learning": "A subagent suggests keeping what it learnt ({hints}). The Lead decides.",
       "subagents.lead": "Lead",
       "subagents.seconds": "{n}s",
       "subagents.phase": "Phase",
@@ -224,6 +225,7 @@
       "image.open_file": "Open file",
       "image.close": "Close",
 
+      "todos.more_n": "{n} more",
       "todos.aria": "Task checklist",
       "model.menu_title": "Models",
       "model.search": "Search models…",
@@ -232,8 +234,12 @@
       "model.changed_saved": "Model: {model} · saved",
       "mode.switched": "Mode: {from} → {to}",
       "model.title": "Model",
+      "queue.head_n": "Queued messages: {n}",
+      "queue.files_n": "Attachments: {n}",
       "queue.aria": "Queued messages",
       "composer.placeholder": "Message, @ for files, / for commands…",
+      "composer.stop": "Stop",
+      "composer.cannot_open_attachment": "Cannot open the attachment {name}.",
       "composer.attach": "Attach files",
       "browser.title": "Browser",
       "browser.pane_aria": "Browser panel",
@@ -400,6 +406,8 @@
       "model.no_match": "No models match “{q}”",
       "model.retry": "No models — retry",
 
+      "cost.turn": "turn {amount}",
+      "cost.turn_cache": "cache {pct}%",
       "cost.session_spend": "Session spend",
       "cost.balance": "Balance",
       "cost.balance_prefix": "balance {amount}",
@@ -415,6 +423,10 @@
       "conn.send_too_early":
         "The chat is still being opened, so the message was not sent. It is back in the composer: try again in a moment, or reload the page if this stays.",
       "session.none": "No saved sessions",
+      "session.today": "Today",
+      "session.yesterday": "Yesterday",
+      "session.older": "Older",
+      "session.messages_n": "messages: {n}",
       "session.delete": "Delete chat",
       "turn.failed": "turn failed",
       "turn.writing": "Writing…",
@@ -450,6 +462,8 @@
       "start.clone_github": "Clone from GitHub…",
       "start.clone_url_label": "Repository URL",
       "start.clone": "Clone",
+      "start.cloning": "Cloning…",
+      "start.cloning_url": "Cloning {url}…",
       "start.cancel": "Cancel",
       "start.clone_hint":
         "You will be asked where to put it. Private repositories need git credentials already set up on this machine.",
@@ -469,6 +483,57 @@
       "start.no_project": "no project is open",
 
       "web.no_workspace": "No workspace is open.",
+      "web.no_editor": "This page has no editor to open {path} in. Open it in your own.",
+      "web.no_editor_action": "This needs an editor, which this page does not have.",
+      "web.answer_not_saved": "The answer could not be saved in this chat: {reason}",
+      "web.action_failed": "Could not {what}: {reason}",
+      "web.do_list_providers": "list the providers",
+      "web.do_set_model": "change the model",
+      "web.do_compact": "compact the chat",
+      "web.do_trust": "change the trust in this workspace",
+      "web.do_attach": "attach the file",
+      "web.do_attach_named": "attach {name}",
+      "web.do_rewind": "rewind the chat",
+      "web.do_branch": "branch the chat",
+      "web.do_apply": "apply the changes",
+      "web.do_discard": "discard the changes",
+      "web.do_browser": "do this in the browser view",
+      "web.files_n": "{n} files",
+      "web.do_run_skill": "run /{name}",
+      "web.do_list_workflows": "list the workflows",
+      "web.do_run_workflow": "run the workflow “{name}”",
+      "web.file_too_big": "{name} is not attached: it is larger than 20 MB.",
+      "web.not_attached_outside":
+        "Not attached — outside the workspace: {names}. Drag the file into the chat or paste it instead; a copy is kept in .orchestra/attachments.",
+      "web.rewind_hint": "Hover one of your messages and click ↩ Rewind to take the chat back to it.",
+      "web.unknown_command": "Unknown command: /{name}. Try /help",
+      "web.unknown_workflow": "Unknown workflow: {name}. Try /workflows",
+      "web.skill_result": "/{name} · {steps} step(s) · {marker}",
+      "web.no_marker": "no marker",
+      "web.workflow_stopped": "Workflow “{name}” stopped at {stage}: {reason}",
+      "web.workflow_done": "Workflow “{name}” is done in {seconds} s",
+      "web.attempt_n": "attempt {n}",
+      "web.branched":
+        "Branched: this chat has everything up to that message, and the original is untouched. Ask it differently here.",
+      "web.waiting_for_answer": "{name} is waiting for your answer",
+      "web.context_pressure": "The context is nearly full — the history will be summarised before the next step.",
+      "web.context_compacted": "History summarised; the turn carries on.",
+      "web.context_overflow": "Summarising the chat — {detail}",
+      "web.projects_not_listed": "Could not list the projects: {reason}",
+      "web.project_not_opened": "Could not open {path}: {reason}",
+      "web.project_not_closed": "Could not close the project: {reason}",
+      "web.project_not_removed": "Could not remove the project: {reason}",
+      "web.project_not_initialized": "{path} is not an Orchestra project yet. Open it again and agree to set it up.",
+      "web.err_already_open": "that project is already open",
+      "web.err_no_such_dir": "there is no folder at that path",
+      "web.err_project_not_open": "that project is not open",
+      "web.err_core_starting": "the core is still starting — try again in a moment",
+      "web.err_clone_disabled": "cloning is turned off in this build",
+      "web.err_open_failed": "the project could not be opened",
+      "web.err_forget_failed": "the project could not be removed from the list",
+      "web.err_clone_failed": "the clone did not finish",
+      "web.err_bad_request": "the request was rejected",
+      "web.err_status": "request failed ({status})",
       "web.opening": "The workspace is still opening…",
       "web.compacted": "Context compacted.",
       "web.waits_for_other_chat":
@@ -964,6 +1029,7 @@
       "subagents.running": "работают: {n}",
       "subagents.done": "готово: {n}",
       "subagents.failed": "с ошибкой: {n}",
+      "subagents.learning": "Субагент предлагает сохранить то, что узнал ({hints}). Решает Lead.",
       "subagents.lead": "Оркестратор",
       "subagents.seconds": "{n} с",
       "subagents.phase": "Фаза",
@@ -1081,6 +1147,7 @@
       "image.open_file": "Открыть файл",
       "image.close": "Закрыть",
 
+      "todos.more_n": "ещё {n}",
       "todos.aria": "Список задач",
       "model.menu_title": "Модели",
       "model.search": "Поиск моделей…",
@@ -1089,8 +1156,12 @@
       "model.changed_saved": "Модель: {model} · сохранена",
       "mode.switched": "Режим: {from} → {to}",
       "model.title": "Модель",
+      "queue.head_n": "Сообщений в очереди: {n}",
+      "queue.files_n": "Вложений: {n}",
       "queue.aria": "Сообщения в очереди",
       "composer.placeholder": "Сообщение, @ — файлы, / — команды…",
+      "composer.stop": "Остановить",
+      "composer.cannot_open_attachment": "Не удалось открыть вложение {name}.",
       "composer.attach": "Прикрепить файлы",
       "browser.title": "Браузер",
       "browser.pane_aria": "Панель браузера",
@@ -1256,6 +1327,8 @@
       "model.no_match": "Нет моделей по запросу «{q}»",
       "model.retry": "Моделей нет — попробовать снова",
 
+      "cost.turn": "ход {amount}",
+      "cost.turn_cache": "кэш {pct}%",
       "cost.session_spend": "Расходы за чат",
       "cost.balance": "Баланс",
       "cost.balance_prefix": "баланс {amount}",
@@ -1271,6 +1344,10 @@
       "conn.send_too_early":
         "Чат ещё открывается, поэтому сообщение не отправлено. Оно снова в поле ввода: попробуйте через секунду, а если не проходит — перезагрузите страницу.",
       "session.none": "Сохранённых чатов нет",
+      "session.today": "Сегодня",
+      "session.yesterday": "Вчера",
+      "session.older": "Раньше",
+      "session.messages_n": "сообщений: {n}",
       "session.delete": "Удалить чат",
       "turn.failed": "ход не удался",
       "turn.writing": "Пишу…",
@@ -1306,6 +1383,8 @@
       "start.clone_github": "Клонировать с GitHub…",
       "start.clone_url_label": "Адрес репозитория",
       "start.clone": "Клонировать",
+      "start.cloning": "Клонирую…",
+      "start.cloning_url": "Клонирую {url}…",
       "start.cancel": "Отмена",
       "start.clone_hint":
         "Спросим, куда его положить. Для приватных репозиториев на этой машине уже должны быть настроены учётные данные git.",
@@ -1325,6 +1404,57 @@
       "start.no_project": "проект не открыт",
 
       "web.no_workspace": "Проект не открыт.",
+      "web.no_editor": "На этой странице нет редактора, чтобы открыть {path}. Откройте файл в своём.",
+      "web.no_editor_action": "Для этого нужен редактор, а на этой странице его нет.",
+      "web.answer_not_saved": "Не удалось сохранить ответ в этом чате: {reason}",
+      "web.action_failed": "Не удалось {what}: {reason}",
+      "web.do_list_providers": "получить список провайдеров",
+      "web.do_set_model": "сменить модель",
+      "web.do_compact": "сжать историю чата",
+      "web.do_trust": "изменить доверие к рабочей области",
+      "web.do_attach": "прикрепить файл",
+      "web.do_attach_named": "прикрепить {name}",
+      "web.do_rewind": "откатить чат",
+      "web.do_branch": "создать ветку чата",
+      "web.do_apply": "применить изменения",
+      "web.do_discard": "отклонить изменения",
+      "web.do_browser": "выполнить это в окне браузера",
+      "web.files_n": "файлов: {n}",
+      "web.do_run_skill": "выполнить /{name}",
+      "web.do_list_workflows": "получить список workflow",
+      "web.do_run_workflow": "выполнить workflow «{name}»",
+      "web.file_too_big": "{name} не прикреплён: файл больше 20 МБ.",
+      "web.not_attached_outside":
+        "Не прикреплено — вне рабочей области: {names}. Перетащите файл в чат или вставьте его: копия сохранится в .orchestra/attachments.",
+      "web.rewind_hint": "Наведите курсор на своё сообщение и нажмите ↩ Откатить, чтобы вернуть чат к нему.",
+      "web.unknown_command": "Неизвестная команда: /{name}. Список команд — /help",
+      "web.unknown_workflow": "Неизвестный workflow: {name}. Список — /workflows",
+      "web.skill_result": "/{name} · шагов: {steps} · {marker}",
+      "web.no_marker": "без отметки",
+      "web.workflow_stopped": "Workflow «{name}» остановился на этапе {stage}: {reason}",
+      "web.workflow_done": "Workflow «{name}» выполнен за {seconds} с",
+      "web.attempt_n": "попытка {n}",
+      "web.branched": "Создана ветка: здесь всё, что было до этого сообщения, исходный чат не тронут. Спросите иначе.",
+      "web.waiting_for_answer": "{name} ждёт вашего ответа",
+      "web.context_pressure": "Контекст почти заполнен — перед следующим шагом история будет сжата.",
+      "web.context_compacted": "История сжата, ход продолжается.",
+      "web.context_overflow": "Сжимаю историю чата — {detail}",
+      "web.projects_not_listed": "Не удалось получить список проектов: {reason}",
+      "web.project_not_opened": "Не удалось открыть {path}: {reason}",
+      "web.project_not_closed": "Не удалось закрыть проект: {reason}",
+      "web.project_not_removed": "Не удалось убрать проект из списка: {reason}",
+      "web.project_not_initialized":
+        "{path} — ещё не проект Orchestra. Откройте папку снова и согласитесь её подготовить.",
+      "web.err_already_open": "этот проект уже открыт",
+      "web.err_no_such_dir": "по этому пути нет папки",
+      "web.err_project_not_open": "этот проект не открыт",
+      "web.err_core_starting": "ядро ещё запускается — попробуйте через несколько секунд",
+      "web.err_clone_disabled": "в этой сборке клонирование отключено",
+      "web.err_open_failed": "проект не открылся",
+      "web.err_forget_failed": "проект не убирается из списка",
+      "web.err_clone_failed": "клонирование не завершилось",
+      "web.err_bad_request": "запрос отклонён",
+      "web.err_status": "запрос не выполнен ({status})",
       "web.opening": "Проект ещё открывается…",
       "web.compacted": "Контекст сжат.",
       "web.waits_for_other_chat":
@@ -3671,10 +3801,7 @@
       if (lessonHint) hints.push("lesson_promote");
       if (playbookHint) hints.push("playbook_promote");
       if (hints.length && !msg.quiet) {
-        appendMsg(
-          "system",
-          `Learning: worker finished with ${hints.join(" + ")} suggestion — Lead should review task_result / call promote tool.`
-        );
+        appendMsg("system", i18n("subagents.learning", { hints: hints.join(", ") }));
       }
     }
   }
@@ -4357,8 +4484,7 @@
     }
     let base = busyStatusText || i18n("turn.working");
     if (busy && sendQueue.length > 0) {
-      const n = sendQueue.length;
-      base += ` · ${n} queued`;
+      base += i18n("turn.queued", { n: sendQueue.length });
     }
     return base;
   }
@@ -4379,8 +4505,7 @@
     messageQueueEl.replaceChildren();
     const head = document.createElement("div");
     head.className = "queue-head";
-    head.textContent =
-      sendQueue.length === 1 ? "1 message queued" : `${sendQueue.length} messages queued`;
+    head.textContent = i18n("queue.head_n", { n: sendQueue.length });
     messageQueueEl.appendChild(head);
     sendQueue.forEach((item, idx) => {
       const row = document.createElement("div");
@@ -4392,7 +4517,7 @@
       const text = document.createElement("span");
       text.className = "queue-text";
       const preview = (item.preview || "").trim();
-      text.textContent = preview || (item.fileCount ? `${item.fileCount} attachment(s)` : "…");
+      text.textContent = preview || (item.fileCount ? i18n("queue.files_n", { n: item.fileCount }) : "…");
       text.title = preview;
       row.appendChild(pos);
       row.appendChild(text);
@@ -4492,8 +4617,8 @@
       const stops = busy && !composerHasDraft();
       sendBtn.classList.toggle("is-busy", stops);
       sendBtn.setAttribute("aria-busy", busy ? "true" : "false");
-      sendBtn.title = stops ? "Stop" : "Send";
-      sendBtn.setAttribute("aria-label", stops ? "Stop" : "Send");
+      sendBtn.title = i18n(stops ? "composer.stop" : "composer.send");
+      sendBtn.setAttribute("aria-label", sendBtn.title);
     }
     setTypingIndicator(busy, label);
   }
@@ -4656,7 +4781,7 @@
         // Built-ins carry a catalogue key; skills carry their own description,
         // which is whatever the skill's own file says and is not translated.
         const desc = item.descKey ? i18n(item.descKey) : item.desc || "";
-        btn.innerHTML = `<span class="palette-cmd">${item.cmd}</span><span class="palette-desc">${escapeHtml(desc)}</span>`;
+        btn.innerHTML = `<span class="palette-cmd">${escapeHtml(item.cmd)}</span><span class="palette-desc">${escapeHtml(desc)}</span>`;
       } else {
         const kind = item.kind || "binary";
         const thumb =
@@ -4823,7 +4948,7 @@
     if (open.length > 12) {
       const more = document.createElement("div");
       more.className = "todo-more";
-      more.textContent = `+${open.length - 12} more`;
+      more.textContent = i18n("todos.more_n", { n: open.length - 12 });
       todosList.appendChild(more);
     }
   }
@@ -9331,17 +9456,17 @@
         const dayLabel = (d) => {
           const k = dayKey(d);
           if (k === todayKey) {
-            return "Today";
+            return i18n("session.today");
           }
           if (k === yesterdayKey) {
-            return "Yesterday";
+            return i18n("session.yesterday");
           }
           return d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
         };
         let lastGroup = "";
         sessions.slice(0, 100).forEach((s) => {
           const d = sessionDate(s);
-          const group = d ? dayLabel(d) : "Older";
+          const group = d ? dayLabel(d) : i18n("session.older");
           if (group !== lastGroup) {
             lastGroup = group;
             const header = document.createElement("div");
@@ -9354,7 +9479,7 @@
           row.setAttribute("role", "button");
           row.setAttribute("tabindex", "0");
           row.setAttribute("data-session-id", s.id);
-          row.title = [s.model, s.msg_count ? `${s.msg_count} messages` : ""].filter(Boolean).join(" · ");
+          row.title = [s.model, s.msg_count ? i18n("session.messages_n", { n: s.msg_count }) : ""].filter(Boolean).join(" · ");
 
           const label = document.createElement("span");
           label.className = "session-row-title";
@@ -9443,6 +9568,8 @@
         if (!busy) {
           busyStatusText = i18n("turn.working");
         }
+        // These are written as the turn goes, not from the markup's keys.
+        renderSendQueue();
         break;
       }
       case "pendingCleared":
@@ -9676,7 +9803,7 @@
         if (msg.path) {
           openExternalFile(msg.path, false);
         } else {
-          appendMsg("system", `Cannot open attachment: ${msg.name || "file"}`);
+          appendMsg("system", i18n("composer.cannot_open_attachment", { name: msg.name || "" }));
         }
         break;
       case "childLifecycle":
@@ -9898,7 +10025,7 @@
       return;
     }
     const entries = Array.isArray(usage.entries) ? usage.entries : [];
-    const parts = ["turn " + formatUsd(cost)];
+    const parts = [i18n("cost.turn", { amount: formatUsd(cost) })];
     // Prompt-cache hit, when the provider reports one (Anthropic via a
     // gateway or native). Local models never set this. Without it, a long
     // Anthropic-through-OpenRouter turn that re-billed its whole transcript
@@ -9907,7 +10034,7 @@
     const cached = typeof usage.cached_prompt_tokens === "number" ? usage.cached_prompt_tokens : 0;
     const promptTotal = typeof usage.prompt_tokens === "number" ? usage.prompt_tokens : 0;
     if (cached > 0 && promptTotal > 0) {
-      parts.push("cache " + Math.round((cached / promptTotal) * 100) + "%");
+      parts.push(i18n("cost.turn_cache", { pct: Math.round((cached / promptTotal) * 100) }));
     }
     if (entries.length > 1 || (modeId === "orchestra" && entries.length > 0)) {
       entries.forEach((en) => {

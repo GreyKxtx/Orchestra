@@ -3959,7 +3959,7 @@ test("/workflow runs one and reports where it ended", async () => {
   });
   await tick();
   assert.ok(
-    b.inbound.find((m) => m.type === "systemNote" && /workflow:review/.test(m.text || "")),
+    b.inbound.find((m) => m.type === "systemNote" && /“review” is done/.test(m.text || "")),
     "the run's outcome must come back to the chat"
   );
 });
@@ -3987,7 +3987,7 @@ test("a rejected project request reads as a sentence, not as a machine code", as
   b.setFetchResponder(() => ({ __httpStatus: 503, error: "not_initialized" }));
   await tick();
 
-  const note = b.inbound.find((m) => m.type === "systemNote" && /could not list projects/.test(m.text || ""));
+  const note = b.inbound.find((m) => m.type === "systemNote" && /could not list the projects/i.test(m.text || ""));
   assert.ok(note, `no systemNote for the failed listing; got: ${b.inbound.map((m) => m.type).join(", ")}`);
   assert.ok(
     /still starting/.test(note.text),
@@ -4008,7 +4008,7 @@ test("a rejected request falls back to the server's detail when the code is unkn
   }));
   await tick();
 
-  const note = b.inbound.find((m) => m.type === "systemNote" && /could not list projects/.test(m.text || ""));
+  const note = b.inbound.find((m) => m.type === "systemNote" && /could not list the projects/i.test(m.text || ""));
   assert.ok(note, "no systemNote for the failed listing");
   assert.ok(/the disk is full/.test(note.text), `detail must be preferred, got: ${note.text}`);
 });
@@ -4740,4 +4740,136 @@ test("what one chat cost is not shown under another", async () => {
   assert.match(spend(), /2\.00/);
   b.post({ type: "header", sessionId: "s-c", title: "C" });
   assert.equal(spend(), "");
+});
+
+// ---- what the page says, in the reader's language --------------------------
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
+
+test("every text the page asks the catalogue for is there in both languages", () => {
+  const box = { navigator: { language: "en" } };
+  vm.createContext(box);
+  vm.runInContext(
+    fs.readFileSync(path.join(repoRoot, "ui/vscode/media/i18n.js"), "utf8") + "\n;this.catalogue = I18N_CATALOGUE;",
+    box
+  );
+  const missing = [];
+  for (const dir of ["ui/vscode/media/chat-src", "ui/web/src"]) {
+    for (const file of fs.readdirSync(path.join(repoRoot, dir)).filter((f) => f.endsWith(".js"))) {
+      const src = fs.readFileSync(path.join(repoRoot, dir, file), "utf8");
+      for (const m of src.matchAll(/\bi18n\(\s*"([^"]+)"\s*[,)]/g)) {
+        for (const lang of ["en", "ru"]) {
+          if (box.catalogue[lang][m[1]] === undefined) missing.push(`${file}: ${m[1]} (${lang})`);
+        }
+      }
+    }
+  }
+  assert.deepEqual(missing, []);
+});
+
+/** The notes and errors the chat was given, in order. */
+const said = (b) => b.inbound.filter((m) => m.type === "systemNote" || m.type === "error").map((m) => m.text || m.message);
+
+test("what the page says about a click or a command is in Russian for a Russian reader", async () => {
+  const b = await ready(loadBundle());
+  b.post({ type: "uiLang", lang: "ru" });
+  const answersIn = async (msg, method, message) => {
+    b.inbound.length = 0;
+    dispatch(b, msg);
+    await tick();
+    if (method) {
+      const req = b.sent.filter((m) => m.method === method).pop();
+      assert.ok(req, `${method} was not called`);
+      b.deliver({ jsonrpc: "2.0", id: req.id, error: { code: -32000, message } });
+      await tick();
+    }
+    const last = said(b).pop() || "";
+    assert.match(last, /[а-яё]{3,}/i, `${msg.cmd || msg.type} answers in English: ${last}`);
+    return last;
+  };
+  // A file click asks for an editor, which this page does not have: say which
+  // file, not the name of the message.
+  const file = await answersIn({ type: "openFile", path: "internal/core/core.go" });
+  assert.match(file, /internal\/core\/core\.go/);
+  assert.doesNotMatch(file, /openFile/);
+  await answersIn({ type: "slashCommand", cmd: "/rewind" });
+  await answersIn({ type: "slashCommand", cmd: "/nope" }, "skill.invoke", "skill not found: nope");
+  assert.match(await answersIn({ type: "slashCommand", cmd: "/deploy" }, "skill.invoke", "no model"), /no model/);
+  await answersIn({ type: "slashCommand", cmd: "/workflow", arg: "nope" }, "workflow.run", "workflow not found");
+  await answersIn({ type: "slashCommand", cmd: "/workflows" }, "workflow.list", "broken");
+  await answersIn({ type: "slashCommand", cmd: "/compact" }, "session.compact", "session is busy");
+  b.inbound.length = 0;
+  b.deliver(agentEvent("s-1", { type: "recoverable_error", content: "CONTEXT_PRESSURE" }));
+  assert.match(said(b).pop(), /[а-яё]{3,}/i);
+});
+
+test("a refused project says why in Russian", async () => {
+  const b = loadBundle();
+  b.setFetchResponder(() => ({ __httpStatus: 503, error: "not_initialized" }));
+  b.post({ type: "uiLang", lang: "ru" });
+  await tick();
+  await tick();
+  const note = said(b).pop() || "";
+  assert.match(note, /[а-яё]{3,}/i);
+  assert.doesNotMatch(note, /[a-z]{4,}/i, note);
+});
+
+test("the list of chats and the queue are in the reader's language", async () => {
+  const b = await ready(loadBundle());
+  b.post({ type: "uiLang", lang: "ru" });
+  const now = new Date();
+  const day = (n) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - n, 12).toISOString();
+  b.post({
+    type: "sessionList",
+    sessions: [
+      { id: "s-1", title: "a", updated_at: day(0), msg_count: 3 },
+      { id: "s-2", title: "b", updated_at: day(1) },
+      { id: "s-3", title: "c" },
+    ],
+  });
+  const rows = b.elementById("session-menu-list").children;
+  assert.deepEqual(rows.filter((r) => r.className === "menu-section").map((r) => r.textContent), ["Сегодня", "Вчера", "Раньше"]);
+  assert.match(rows.find((r) => r.className === "menu-item session-row").title, /сообщ/);
+  b.post({ type: "queueUpdate", items: [{ id: "q1", preview: "", fileCount: 2 }, { id: "q2", preview: "x" }] });
+  const words = walk(b.elementById("message-queue")).map((n) => n.textContent).join(" ");
+  assert.doesNotMatch(words, /message|attachment|queued/, words);
+  assert.match(b.elementById("send").title, /[а-яё]{3,}/i, "the send button");
+});
+
+test("the name of a workspace command is text in the palette, not markup", async () => {
+  const b = await ready(loadBundle());
+  b.post({ type: "skillsList", skills: [{ name: "x<img src=q onerror=alert(1)>", description: "d" }] });
+  b.elementById("input").input("/x");
+  const items = b.elementById("palette-menu").children.map((c) => c.innerHTML);
+  assert.equal(items.length, 1, "the command is not offered");
+  assert.doesNotMatch(items[0], /<img/, "a name from the workspace's files ran as markup");
+  assert.match(items[0], /x&lt;img/);
+});
+
+test("the result of a long command is said in the chat that asked for it", async () => {
+  const b = await handshake(loadBundle());
+  dispatch(b, { type: "slashCommand", cmd: "/deploy" });
+  await tick();
+  await openChat(b, "s-2");
+  b.inbound.length = 0;
+  await answerLast(b, "skill.invoke", { skill: "deploy", steps: 2, output: "shipped" });
+  assert.deepEqual(said(b), [], "the other chat got the answer");
+  await openChat(b, "s-1");
+  assert.match(said(b).join("\n"), /shipped/);
+  b.inbound.length = 0;
+  await openChat(b, "s-1");
+  assert.doesNotMatch(said(b).join("\n"), /shipped/, "said twice");
+});
+
+test("the error that ended a turn is said in its chat, once it is opened again", async () => {
+  const b = await handshake(loadBundle());
+  dispatch(b, sendMsg("build it"));
+  const turn = b.sent.filter((m) => m.method === "session.message").pop();
+  await openChat(b, "s-2");
+  b.inbound.length = 0;
+  b.deliver({ jsonrpc: "2.0", id: turn.id, error: { code: -32000, message: "the provider refused" } });
+  await tick();
+  assert.deepEqual(said(b), []);
+  await openChat(b, "s-1", { ui_messages: [{ role: "user", text: "build it" }] });
+  assert.deepEqual(said(b), ["the provider refused"]);
 });

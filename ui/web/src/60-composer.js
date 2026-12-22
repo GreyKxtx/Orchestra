@@ -64,10 +64,6 @@
         void settlePending(false, msg);
         return true;
 
-      case "deleteSession":
-        void deleteSessionById(String(msg.sessionId || ""));
-        return true;
-
       case "cancelQueuedSend":
         // A message waiting for the next turn (62-send-queue.js); one the
         // running turn already took cannot be called back.
@@ -155,7 +151,7 @@
           defaultPath: workspaceRootNow() || undefined,
         });
       } catch (err) {
-        toRenderer({ type: "systemNote", text: `[error] attach: ${String((err && err.message) || err)}` });
+        toRenderer({ type: "systemNote", text: actionFailed(i18n("web.do_attach"), err) });
         return;
       }
       const paths = (Array.isArray(picked) ? picked : picked ? [picked] : [])
@@ -177,9 +173,7 @@
         const names = outside.map((p) => attachmentRefFromPath(p).name).join(", ");
         toRenderer({
           type: "systemNote",
-          text:
-            `Not attached — outside the workspace: ${names}. ` +
-            "Drag the file into the chat or paste it instead; a copy is kept in .orchestra/attachments.",
+          text: i18n("web.not_attached_outside", { names }),
         });
       }
       return;
@@ -212,7 +206,7 @@
       return;
     }
     if (file.size > 20 * 1024 * 1024) {
-      toRenderer({ type: "systemNote", text: `Skipped ${file.name || "file"}: exceeds 20 MB limit` });
+      toRenderer({ type: "systemNote", text: i18n("web.file_too_big", { name: file.name || "file" }) });
       return;
     }
     let dataBase64 = "";
@@ -227,7 +221,7 @@
         reader.readAsDataURL(file);
       });
     } catch (err) {
-      toRenderer({ type: "systemNote", text: `[error] attach ${file.name || "file"}: ${String((err && err.message) || err)}` });
+      toRenderer({ type: "systemNote", text: actionFailed(i18n("web.do_attach_named", { name: file.name || "file" }), err) });
       return;
     }
     await storeAttachmentBytes({ name: file.name || "attachment", mime: file.type || undefined, dataBase64 });
@@ -249,7 +243,7 @@
     if (mime) {
       params.mime = mime;
     }
-    const r = await composerRpc("attachments.store", params, "attach");
+    const r = await composerRpc("attachments.store", params, i18n("web.do_attach"));
     if (!r || !r.path) {
       return; // composerRpc has already said what went wrong
     }
@@ -270,20 +264,31 @@
     return currentProjectId ? connFor(currentProjectId) : null;
   }
 
+  /** "Could not {what}: {reason}". @param {string} what in the reader's language @param {any} err */
+  function actionFailed(what, err) {
+    return i18n("web.action_failed", { what, reason: reasonOf(err) });
+  }
+
+  /** The chat on screen now, for what is said in it later: see tell. */
+  function chatNow() {
+    const projectId = currentProjectId;
+    const sessionId = projectId ? projectState(projectId).sessionId : "";
+    return (/** @type {any} */ msg) => tell(projectId, sessionId, msg);
+  }
+
   /**
-   * Run one core method for the composer. Failures are reported in the chat,
-   * because every one of these is something the user just clicked.
-   * @param {string} method @param {any} [params] @param {string} [what]
+   * Run one core method for the composer. Failures are reported in the chat
+   * the click was made in.
+   * @param {string} method @param {any} params
+   * @param {string} what the action, as "could not …" names it
    * @param {string} [projectId] the project on screen when left out
    */
   async function composerRpc(method, params, what, projectId) {
+    const say = chatNow();
     try {
       return await liveConn(projectId || currentProjectId).send(method, params || {});
     } catch (err) {
-      toRenderer({
-        type: "systemNote",
-        text: `[error] ${what || method}: ${String((err && err.message) || err)}`,
-      });
+      say({ type: "systemNote", text: actionFailed(what, err) });
       return null;
     }
   }
@@ -296,7 +301,7 @@
       toRenderer({ type: "providerModels", providers: [], activeProvider: "", activeModel: "" });
       return;
     }
-    const r = (await composerRpc("runtime.list_providers", { probe: true }, "list providers")) || {};
+    const r = (await composerRpc("runtime.list_providers", { probe: true }, i18n("web.do_list_providers"))) || {};
     const providers = Array.isArray(r.providers) ? r.providers : [];
     // The same filter the VS Code panel applies: a provider nobody has
     // configured and that offers no models is noise in a picker.
@@ -385,7 +390,7 @@
     if (provider) {
       params.provider = provider;
     }
-    const r = await composerRpc("runtime.set_model", params, "set model");
+    const r = await composerRpc("runtime.set_model", params, i18n("web.do_set_model"));
     if (!r) {
       return;
     }
@@ -407,7 +412,7 @@
   async function pushOrchestraRoles() {
     const conn = composerConn();
     if (!conn) {
-      toRenderer({ type: "orchestraRoles", roles: [], defaultTier: "", error: "No workspace is open." });
+      toRenderer({ type: "orchestraRoles", roles: [], defaultTier: "", error: i18n("web.no_workspace") });
       return;
     }
     try {
@@ -490,13 +495,14 @@
         await startSession(undefined);
         return;
       case "/compact": {
+        const say = chatNow();
         const r = await composerRpc(
           "session.compact",
           { session_id: projectState(currentProjectId).sessionId, query: arg || "" },
-          "compact"
+          i18n("web.do_compact")
         );
         if (r) {
-          toRenderer({ type: "systemNote", text: i18n("web.compacted") });
+          say({ type: "systemNote", text: i18n("web.compacted") });
         }
         return;
       }
@@ -532,7 +538,7 @@
         // The workspace's own settings take effect (or, with revoke, stop)
         // without restarting the core (docs/security.md).
         const revoke = (arg || "").trim().toLowerCase() === "revoke";
-        const r = await composerRpc("workspace.trust", revoke ? { revoke: true } : {}, "trust");
+        const r = await composerRpc("workspace.trust", revoke ? { revoke: true } : {}, i18n("web.do_trust"));
         if (r) {
           const warnings = Array.isArray(r.warnings) && r.warnings.length ? " " + r.warnings.join("; ") : "";
           toRenderer({ type: "systemNote", text: i18n(revoke ? "web.trust_revoked" : "web.trusted") + warnings });
@@ -545,7 +551,7 @@
       case "/rewind":
         toRenderer({
           type: "systemNote",
-          text: "Hover a user message and click ↩ Rewind to truncate history to that checkpoint.",
+          text: i18n("web.rewind_hint"),
         });
         return;
       case "/search":
@@ -573,26 +579,28 @@
     }
     const conn = composerConn();
     if (!conn) {
-      toRenderer({ type: "systemNote", text: "No workspace is open." });
+      toRenderer({ type: "systemNote", text: i18n("web.no_workspace") });
       return;
     }
+    const say = chatNow();
     try {
       // name + arguments: what internal/core/skill.go reads, and what the
       // editor host sends. Any other spelling arrives as an empty name and
       // the command fails before it starts.
       const r = (await conn.send("skill.invoke", { name, arguments: args })) || {};
-      toRenderer({
-        type: "systemNote",
-        text: `[skill:${r.skill || name}] ${r.steps || 0} step(s) · marker=${r.marker || "(no marker)"}\n---\n${r.output || ""}`,
+      const head = i18n("web.skill_result", {
+        name: r.skill || name,
+        steps: r.steps || 0,
+        marker: r.marker || i18n("web.no_marker"),
       });
+      say({ type: "systemNote", text: `${head}\n---\n${r.output || ""}` });
     } catch (err) {
-      const message = String((err && err.message) || err);
       // A name that is not a skill is a typo, not a failure worth a stack.
-      toRenderer({
+      say({
         type: "systemNote",
-        text: /not found|unknown skill/i.test(message)
-          ? `Unknown command: /${name}. Try /help`
-          : `[error] skill.invoke: ${message}`,
+        text: /not found|unknown skill/i.test(reasonOf(err))
+          ? i18n("web.unknown_command", { name })
+          : actionFailed(i18n("web.do_run_skill", { name }), err),
       });
     }
   }
@@ -619,7 +627,7 @@
     }
     const conn = composerConn();
     if (!conn) {
-      toRenderer({ type: "systemNote", text: "No workspace is open." });
+      toRenderer({ type: "systemNote", text: i18n("web.no_workspace") });
       return;
     }
     await showSessionSearch(q);
@@ -631,7 +639,7 @@
   async function listWorkflows() {
     const conn = composerConn();
     if (!conn) {
-      toRenderer({ type: "systemNote", text: "No workspace is open." });
+      toRenderer({ type: "systemNote", text: i18n("web.no_workspace") });
       return;
     }
     let rows = [];
@@ -639,7 +647,7 @@
       const r = (await conn.send("workflow.list", {})) || {};
       rows = Array.isArray(r.workflows) ? r.workflows : [];
     } catch (err) {
-      toRenderer({ type: "systemNote", text: `[error] workflow.list: ${String((err && err.message) || err)}` });
+      toRenderer({ type: "systemNote", text: actionFailed(i18n("web.do_list_workflows"), err) });
       return;
     }
     if (rows.length === 0) {
@@ -677,7 +685,8 @@
       toRenderer({ type: "systemNote", text: i18n("web.no_workspace") });
       return;
     }
-    toRenderer({ type: "systemNote", text: i18n("web.running_workflow", { name }) });
+    const say = chatNow();
+    say({ type: "systemNote", text: i18n("web.running_workflow", { name }) });
     try {
       // Workflows run stage by stage against the model, so this waits for as
       // long as the run takes; the socket call carries no deadline of its own.
@@ -685,17 +694,19 @@
       const stages = Array.isArray(r.stages) ? r.stages : [];
       const took = Number(r.duration_ms) || 0;
       const head = r.failure_reason
-        ? `[workflow:${r.name || name}] stopped at ${r.final_stage || "?"} — ${r.failure_reason}`
-        : `[workflow:${r.name || name}] done in ${Math.round(took / 1000)}s`;
-      const body = stages.map((s) => `  ${s.stage_id}${s.attempt > 1 ? ` (attempt ${s.attempt})` : ""} → ${s.action}${s.marker ? ` · ${s.marker}` : ""}`);
-      toRenderer({ type: "systemNote", text: [head, ...body].join("\n") });
+        ? i18n("web.workflow_stopped", { name: r.name || name, stage: r.final_stage || "?", reason: r.failure_reason })
+        : i18n("web.workflow_done", { name: r.name || name, seconds: Math.round(took / 1000) });
+      const body = stages.map((s) => {
+        const attempt = s.attempt > 1 ? ` (${i18n("web.attempt_n", { n: s.attempt })})` : "";
+        return `  ${s.stage_id}${attempt} → ${s.action}${s.marker ? ` · ${s.marker}` : ""}`;
+      });
+      say({ type: "systemNote", text: [head, ...body].join("\n") });
     } catch (err) {
-      const message = String((err && err.message) || err);
-      toRenderer({
+      say({
         type: "systemNote",
-        text: /not found|unknown workflow/i.test(message)
-          ? `Unknown workflow: ${name}. Try /workflows`
-          : `[error] workflow.run: ${message}`,
+        text: /not found|unknown workflow/i.test(reasonOf(err))
+          ? i18n("web.unknown_workflow", { name })
+          : actionFailed(i18n("web.do_run_workflow", { name }), err),
       });
     }
   }
@@ -767,7 +778,7 @@
     const r = await composerRpc(
       "session.rewind",
       { session_id: sessionId, ui_message_index: uiIndex },
-      "rewind"
+      i18n("web.do_rewind")
     );
     if (!r) {
       return;
@@ -807,7 +818,7 @@
     const r = await composerRpc(
       "session.fork",
       { session_id: st.sessionId, ui_message_index: uiIndex },
-      "branch"
+      i18n("web.do_branch")
     );
     const branchId = String((r && r.session_id) || "");
     if (!branchId) {
@@ -816,7 +827,7 @@
     await openSessionRow(projectId, branchId);
     toRenderer({
       type: "systemNote",
-      text: "Branched: this chat has everything up to that message, and the original is untouched. Ask it differently here.",
+      text: i18n("web.branched"),
     });
   }
 
@@ -855,7 +866,7 @@
         ...(apply ? { backup: true } : {}),
         ...(only.length ? { paths: only } : {}),
       },
-      apply ? "apply changes" : "discard changes",
+      i18n(apply ? "web.do_apply" : "web.do_discard"),
       projectId
     );
     if (!r) {
@@ -894,37 +905,8 @@
       type: "systemNote",
       text: only.length
         ? i18n(apply ? "web.file_applied" : "web.file_discarded", {
-            path: only.length === 1 ? only[0] : only.length + " files",
+            path: only.length === 1 ? only[0] : i18n("web.files_n", { n: only.length }),
           })
         : i18n(apply ? "web.changes_applied" : "web.changes_discarded"),
     });
-  }
-
-  /* ---- deleting a chat ---------------------------------------------------- */
-
-  /**
-   * Close a session for good. There is no confirm: the VS Code panel raises a
-   * modal, and this host's only modal dialog is Tauri's, which the page is
-   * deliberately not allowed to open — see openFromStart. The session list
-   * repaints either way, so a mistaken click is visible immediately.
-   * @param {string} sessionId
-   */
-  async function deleteSessionById(sessionId) {
-    if (!sessionId) {
-      return;
-    }
-    const projectId = currentProjectId;
-    const st = projectState(projectId);
-    const wasActive = st.sessionId === sessionId;
-    const r = await composerRpc("session.close", { session_id: sessionId }, "delete chat");
-    if (!r) {
-      return;
-    }
-    if (wasActive) {
-      await startSession(undefined);
-    }
-    await refreshSessionList(projectId);
-    if (projectId === currentProjectId) {
-      renderProjects();
-    }
   }
