@@ -66,7 +66,11 @@ func runGH(ctx context.Context, workdir string, args ...string) ([]byte, error) 
 
 	cmd := exec.CommandContext(tctx, ghPath(), args...)
 	cmd.Dir = workdir
-	cmd.Env = coregit.SafeEnv()
+	env, err := coregit.SafeEnv(tctx, workdir)
+	if err != nil {
+		return nil, fmt.Errorf("gh %s: %w", args[0], err)
+	}
+	cmd.Env = env
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr

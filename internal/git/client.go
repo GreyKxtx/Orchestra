@@ -2,6 +2,7 @@ package git
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"os/exec"
 	"strings"
@@ -9,17 +10,17 @@ import (
 
 // IsRepo checks if the given directory is a git repository
 func IsRepo(root string) bool {
-	cmd := exec.Command("git", ReadArgs("-C", root, "rev-parse", "--is-inside-work-tree")...)
-	if err := cmd.Run(); err != nil {
-		return false
-	}
-	return true
+	cmd, err := ReadCommand(context.Background(), root, "rev-parse", "--is-inside-work-tree")
+	return err == nil && cmd.Run() == nil
 }
 
 // IsClean checks if git repository is clean (no uncommitted changes)
 // Returns: (isClean, statusOutput, error)
 func IsClean(root string) (bool, string, error) {
-	cmd := exec.Command("git", ReadArgs("-C", root, "status", "--porcelain")...)
+	cmd, err := ReadCommand(context.Background(), root, "status", "--porcelain")
+	if err != nil {
+		return false, "", fmt.Errorf("failed to check git status: %w", err)
+	}
 	var out bytes.Buffer
 	cmd.Stdout = &out
 	cmd.Stderr = &out

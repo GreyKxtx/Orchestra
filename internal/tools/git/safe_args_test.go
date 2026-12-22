@@ -100,7 +100,10 @@ func TestGHGetsTheSettingsAndKeepsTheEnvironment(t *testing.T) {
 	t.Setenv("GIT_CONFIG_COUNT", "1")
 	t.Setenv("GIT_CONFIG_KEY_0", "user.name")
 	t.Setenv("GIT_CONFIG_VALUE_0", "me")
-	env := coregit.SafeEnv()
+	env, err := coregit.SafeEnv(t.Context(), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	last := map[string]string{}
 	for _, kv := range env {
 		k, v, _ := strings.Cut(kv, "=")

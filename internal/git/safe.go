@@ -1,20 +1,31 @@
 package git
 
 import (
+	"bytes"
+	"context"
+	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"strconv"
+	"strings"
+	"time"
+
+	"github.com/orchestra/orchestra/internal/subproc"
 )
 
 // A repository's own config names programs, and git starts some of them by
 // itself: core.fsmonitor at `git status`, diff.external and textconv when it
-// shows a diff, gpg.program when log.showSignature is set, hooks when it
-// refreshes the index. A project unpacked with its .git, or a directory laid
-// out as a bare repository, needed no more than being looked at.
+// shows a diff, a clean or process filter when it compares a file with the
+// index, gpg.program when log.showSignature is set, hooks when it refreshes the
+// index, a remote's upload-pack when a partial clone lacks an object. A project
+// unpacked with its .git, or a directory laid out as a bare repository, needed
+// no more than being looked at.
 
 // SafeArgs puts before a git command the settings that keep the repository
 // from running a program nobody asked for. Hooks stay: what a commit or a
-// push runs is part of the command the user allowed.
+// push runs is part of the command the user allowed. So do its filters, which
+// decide what is committed and checked out.
 func SafeArgs(args ...string) []string {
 	return append([]string{
 		"-c", "core.fsmonitor=false",
@@ -25,27 +36,151 @@ func SafeArgs(args ...string) []string {
 }
 
 // ReadArgs is SafeArgs for a command that only reads: no hooks, no locks
-// taken on the way, no pager, no signature check, no diff program.
+// taken on the way, no pager, no signature check, no diff program. The
+// repository's filters have names only its config knows: ReadCommand turns
+// those off.
 func ReadArgs(args ...string) []string {
 	out := SafeArgs(
 		"-c", "core.hooksPath=/dev/null",
 		"-c", "log.showSignature=false",
 		"--no-pager", "--no-optional-locks",
 	)
-	if len(args) > 0 && (args[0] == "diff" || args[0] == "log") {
-		out = append(out, args[0], "--no-ext-diff", "--no-textconv")
+	if len(args) > 0 {
+		var flags []string
+		switch args[0] {
+		case "diff":
+			flags = []string{"--no-ext-diff", "--no-textconv", ignoreInSubmodules}
+		case "log":
+			flags = []string{"--no-ext-diff", "--no-textconv"}
+		case "status":
+			flags = []string{ignoreInSubmodules}
+		}
+		out = append(append(out, args[0]), flags...)
 		args = args[1:]
 	}
 	return append(out, args...)
 }
 
-// SafeEnv is the environment with SafeArgs in it, for a program that runs git
-// itself (gh). Settings the user passes the same way stay.
-func SafeEnv() []string {
+// ignoreInSubmodules has git compare a submodule by its commit alone. To see
+// whether files in it changed, git runs itself there, by the submodule's own
+// config and its filters.
+const ignoreInSubmodules = "--ignore-submodules=dirty"
+
+// ReadCommand is a git command in dir that only reads, and starts no program
+// the repository there names. Every such command is made here.
+func ReadCommand(ctx context.Context, dir string, args ...string) (*exec.Cmd, error) {
+	off, err := repositoryFilters(ctx, dir)
+	if err != nil {
+		return nil, err
+	}
+	cmd := exec.CommandContext(ctx, "git", ReadArgs(args...)...)
+	cmd.Dir = dir
+	cmd.Env = append(withConfig(os.Environ(), off), noLazyFetch)
+	return cmd, nil
+}
+
+// noLazyFetch keeps git from fetching an object a partial clone lacks: the
+// fetch goes by the repository's remote.*.uploadpack and core.sshCommand. The
+// command fails instead, and says so.
+const noLazyFetch = "GIT_NO_LAZY_FETCH=1"
+
+// SafeEnv is the environment for a program that runs git itself in dir (gh),
+// with SafeArgs in it and the repository's filters off. Settings the user
+// passes the same way stay.
+func SafeEnv(ctx context.Context, dir string) ([]string, error) {
+	off, err := repositoryFilters(ctx, dir)
+	if err != nil && !errors.Is(err, exec.ErrNotFound) {
+		return nil, err
+	}
+	settings := append([]setting{
+		{"core.fsmonitor", "false"},
+		{"safe.bareRepository", "explicit"},
+	}, off...)
+	return append(withConfig(os.Environ(), settings), noLazyFetch), nil
+}
+
+type setting struct{ key, value string }
+
+// withConfig adds settings to env the way git reads them there. "-c" would
+// take a key with a "=" in it apart in the wrong place.
+func withConfig(env []string, settings []setting) []string {
+	if len(settings) == 0 {
+		return env
+	}
 	n, _ := strconv.Atoi(os.Getenv("GIT_CONFIG_COUNT"))
-	return append(os.Environ(),
-		fmt.Sprintf("GIT_CONFIG_COUNT=%d", n+2),
-		fmt.Sprintf("GIT_CONFIG_KEY_%d=core.fsmonitor", n), fmt.Sprintf("GIT_CONFIG_VALUE_%d=false", n),
-		fmt.Sprintf("GIT_CONFIG_KEY_%d=safe.bareRepository", n+1), fmt.Sprintf("GIT_CONFIG_VALUE_%d=explicit", n+1),
-	)
+	for i, s := range settings {
+		env = append(env,
+			fmt.Sprintf("GIT_CONFIG_KEY_%d=%s", n+i, s.key),
+			fmt.Sprintf("GIT_CONFIG_VALUE_%d=%s", n+i, s.value))
+	}
+	return append(env, fmt.Sprintf("GIT_CONFIG_COUNT=%d", n+len(settings)))
+}
+
+// repositoryFilters is the settings that undo what the repository at dir says
+// about filters. It asks git, which knows the files its config includes, the
+// one of a linked worktree, and whose each setting is; reading the config
+// starts nothing.
+func repositoryFilters(ctx context.Context, dir string) ([]setting, error) {
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "git", SafeArgs("--no-pager", "config", "--null", "--show-scope", "--get-regexp", `^filter\.`)...)
+	cmd.Dir = dir
+	var out, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &stderr
+	tree := subproc.NewTree(cmd)
+	tree.OnTerminal = true
+	if err := tree.Run(); err != nil {
+		var exit *exec.ExitError
+		if errors.As(err, &exit) && exit.ExitCode() == 1 {
+			return nil, nil // no filter, or no repository
+		}
+		// Not known is not safe: a git too old to say whose a setting is
+		// (before 2.26), a config it cannot read.
+		return nil, fmt.Errorf("git config: %w: %s", err, strings.TrimSpace(stderr.String()))
+	}
+	return undoFilters(out.String()), nil
+}
+
+// undoFilters reads `git config --null --show-scope` and gives every filter
+// setting the repository made the value the user's own config has for it, or
+// none: an empty command is not run. A filter without its command must not be
+// required, or git fails for the lack of it.
+func undoFilters(config string) []setting {
+	users := map[string]string{}
+	var repos []string // keys the repository set, in the order they came
+	seen := map[string]bool{}
+	fields := strings.Split(config, "\x00")
+	for i := 0; i+1 < len(fields); i += 2 {
+		key, value, _ := strings.Cut(fields[i+1], "\n")
+		switch fields[i] {
+		case "system", "global", "command":
+			users[key] = value
+		default:
+			if !seen[key] {
+				seen[key] = true
+				repos = append(repos, key)
+			}
+		}
+	}
+	var out []setting
+	for _, key := range repos {
+		dot := strings.LastIndexByte(key, '.')
+		switch key[dot+1:] {
+		case "clean", "smudge", "process":
+			value, own := users[key]
+			out = append(out, setting{key, value})
+			required := key[:dot] + ".required"
+			if _, usersSays := users[required]; !own && !usersSays && !seen[required] {
+				seen[required] = true
+				out = append(out, setting{required, "false"})
+			}
+		case "required":
+			value, own := users[key]
+			if !own {
+				value = "false"
+			}
+			out = append(out, setting{key, value})
+		}
+	}
+	return out
 }
