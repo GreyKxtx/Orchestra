@@ -186,20 +186,22 @@ stages:
 	}
 }
 
-// A critic that turns the change down in its closing words, without
-// task_result, has turned it down: those words used not to be read, and
-// saying nothing counts as acceptance.
-func TestPipeline_ACriticThatRejectsInProse(t *testing.T) {
-	pipelineProject(t)
+// Only what the critic gives through task_result is its verdict. Closing words
+// are kept for the user to read and stop nothing.
+func TestPipeline_ClosingWordsAreNoVerdict(t *testing.T) {
+	dir := pipelineProject(t)
 	mock := &pipelineLLM{critic: func(c pipelineCall) *llm.CompleteResponse {
 		if c.step == 1 {
 			return callTool("ls", map[string]any{})
 		}
-		return finalAnswer("I reject this: a.txt still has the bug.")
+		return finalAnswer("Fine: the parser now rejects empty input.")
 	}}
-	res := runPipelineApply(t, mock, false, func() { pipelineMaxAttempts = 1 })
-	if res.err != nil || !strings.Contains(res.stderr, "WARNING: Critic did not accept") {
+	res := runPipelineApply(t, mock, false)
+	if res.err != nil || !strings.Contains(res.stderr, "Critic accepted after 1 attempt(s)") {
 		t.Fatalf("err = %v\n%s", res.err, res.stderr)
+	}
+	if got, _ := onDisk(t, dir, ".orchestra/critique_1.md"); got != "Fine: the parser now rejects empty input." {
+		t.Errorf("critique_1.md = %q", got)
 	}
 }
 

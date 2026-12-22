@@ -52,6 +52,9 @@ type pipelineStagesLLM struct {
 	noteTakerLLM
 	note  string
 	early bool
+	// users, when set, is what the user saves as note.txt while the critic
+	// reads.
+	users string
 }
 
 func (p *pipelineStagesLLM) Complete(ctx context.Context, req llm.CompleteRequest) (*llm.CompleteResponse, error) {
@@ -67,6 +70,11 @@ func (p *pipelineStagesLLM) Complete(ctx context.Context, req llm.CompleteReques
 	}
 	if _, err := os.Stat(p.note); err == nil {
 		p.early = true
+	}
+	if p.users != "" {
+		if err := os.WriteFile(p.note, []byte(p.users), 0o600); err != nil {
+			return nil, err
+		}
 	}
 	return toolCall("task_result", `{"content":"{\"status\":\"accept\",\"reason\":\"fine\"}"}`), nil
 }
@@ -88,6 +96,20 @@ func TestWorkflowRun_TheBuiltInPipeline(t *testing.T) {
 		t.Error("note.txt was on disk before the critic had read it")
 	}
 	if body, err := os.ReadFile(client.note); err != nil || string(body) != "noted\n" {
+		t.Errorf("note.txt = %q, %v", body, err)
+	}
+}
+
+// The write at the end is refused when the user has saved the same file since
+// the stage did its work.
+func TestWorkflowRun_ApplyKeepsWhatTheUserSavedMeanwhile(t *testing.T) {
+	client := &pipelineStagesLLM{users: "the user's\n"}
+	c := noterProject(t, client, nil)
+	client.note = filepath.Join(c.workspaceRoot, "note.txt")
+	if _, err := c.WorkflowRun(context.Background(), WorkflowRunParams{Name: "pipeline", Arguments: "take a note", Apply: true}); err == nil {
+		t.Error("the run reported success")
+	}
+	if body, err := os.ReadFile(client.note); err != nil || string(body) != "the user's\n" {
 		t.Errorf("note.txt = %q, %v", body, err)
 	}
 }
