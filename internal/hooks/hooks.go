@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/orchestra/orchestra/internal/config"
+	"github.com/orchestra/orchestra/internal/subproc"
 )
 
 // Runner executes tool-call and lifecycle hooks as subprocesses.
@@ -173,7 +174,7 @@ func (r *Runner) run(ctx context.Context, spec config.HookSpec, eventName, subje
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 
-	if err := cmd.Run(); err != nil {
+	if err := subproc.NewTree(cmd).Run(); err != nil {
 		msg := err.Error()
 		if s := strings.TrimSpace(stderr.String()); s != "" {
 			msg = s

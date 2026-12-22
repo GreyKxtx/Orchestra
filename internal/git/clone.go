@@ -9,6 +9,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"github.com/orchestra/orchestra/internal/subproc"
 )
 
 // CloneURL is a remote this package is willing to clone from. The set is
@@ -142,7 +144,9 @@ func Clone(ctx context.Context, remote, parent string) (string, error) {
 	var out bytes.Buffer
 	cmd.Stdout = &out
 	cmd.Stderr = &out
-	if err := cmd.Run(); err != nil {
+	tree := subproc.NewTree(cmd)
+	tree.OnTerminal = true // ssh asks for a passphrase there
+	if err := tree.Run(); err != nil {
 		// A half-written directory is worse than none: the next attempt would
 		// fail on "already exists" and the user could not tell why.
 		_ = os.RemoveAll(dest)

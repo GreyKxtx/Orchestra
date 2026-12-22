@@ -42,3 +42,29 @@ func TestWatcher_ADirectoryWithDirectoriesCanBeRenamed(t *testing.T) {
 		t.Error("g is not in the graph")
 	}
 }
+
+// A directory moved out of the workspace is not the workspace's any more: what
+// is written in it there is no change here.
+func TestWatcher_ADirectoryMovedOutIsLetGo(t *testing.T) {
+	root, store, orch := indexTree(t, map[string]string{"pkg/inner/a.py": "def f(): pass\n", "b.py": "def g(): pass\n"})
+	w, err := Watch(root, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	store.SetChangeFeed(w)
+	update(t, orch)
+
+	out := filepath.Join(t.TempDir(), "out")
+	if err := os.Rename(filepath.Join(root, "pkg"), out); err != nil {
+		t.Fatal(err)
+	}
+	waitNoted(t, w, "pkg")
+	update(t, orch)
+	writeTree(t, out, map[string]string{"inner/c.py": "def h(): pass\n"})
+	writeTree(t, root, map[string]string{"b.py": "def g2(): pass\n"})
+	waitNoted(t, w, "b.py")
+	if got := w.pendingPaths(); !slices.Equal(got, []string{"b.py"}) {
+		t.Errorf("noted %v, want b.py alone", got)
+	}
+}

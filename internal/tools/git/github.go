@@ -11,6 +11,7 @@ import (
 	"time"
 
 	coregit "github.com/orchestra/orchestra/internal/git"
+	"github.com/orchestra/orchestra/internal/subproc"
 )
 
 const ghOutputLimit = 512 * 1024 // 512 KB
@@ -70,7 +71,9 @@ func runGH(ctx context.Context, workdir string, args ...string) ([]byte, error) 
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 
-	if err := cmd.Run(); err != nil {
+	tree := subproc.NewTree(cmd)
+	tree.OnTerminal = true
+	if err := tree.Run(); err != nil {
 		msg := strings.TrimSpace(stderr.String())
 		if msg == "" {
 			msg = err.Error()
