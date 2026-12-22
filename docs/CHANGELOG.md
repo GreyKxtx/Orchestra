@@ -73,6 +73,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed — agents, subagents and providers (2026-12)
 
+- **A local model behind an OpenAI-compatible address gets the patience of a local model.** Without a provider of its own it went by "openai" and by the limits of a frontier model: the second malformed answer ended the turn, not the sixth.
 - **A subagent that ran out of steps is not "done".** One stopped by its step limit or the circuit breaker ends as `incomplete`: its edits are kept, the agent that started it is told what is unfinished, and tasks that depend on it do not start. A skill, a workflow stage or a pipeline stage stopped that way is an error with what it had so far.
 - **A stopped turn names the subagents it cancelled.**
 - **An error or Stop after a mode switch keeps the turn.** The conversation after the switch was lost. The new mode also gets its planner, its plan file and its agency, and a resumed turn starts in it.
@@ -92,14 +93,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - `apply --pipeline` is now a workflow that comes with Orchestra: `orchestra workflow run pipeline "..."` runs the same thing, and a `pipeline.yaml` in `.orchestra/workflows/` replaces it.
 - With `--pipeline --apply` nothing is written before the critic is done, whatever tools the coder uses, and `plan.json` and the summary list every file its attempts changed.
-- `apply --pipeline` without `--apply` shows its diff and the files it would change; it said that none changed.
-- A critic that rejects the change in plain words, without the formal verdict, is heard.
+- `apply --pipeline --apply` no longer writes over a file you saved while it was running: it stops and says so, and `plan.json` keeps its work.
 - A workflow that sends work back stops at `max_attempts`; `on_exhausted: accept` lets it go on with the last answer.
 - Workflow stages can be reviews (`verdict: true`), have their own `max_steps`, see the files an earlier stage changed (`{stage.changes}`), and leave out an input that refers to a stage with nothing to say.
 - `workflow.run` with `apply: true` writes the result; it used to report success and write nothing.
 - Skills and workflow stages run under the project's tool hooks, and their tokens are counted, whether they are started from a chat, a client or the terminal.
 - A skill without a step limit has 24 steps, not 12.
 - A skill can build on the build agent (`base: build`): it keeps that agent's prompt and tools and adds its own instructions.
+- `apply --pipeline` without `--apply` shows its diff and the files it would change; it said that none changed.
 
 ### Changed — building and releasing (2026-12)
 
