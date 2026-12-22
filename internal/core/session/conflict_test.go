@@ -295,3 +295,24 @@ func writeNotes(t *testing.T, root, name string) {
 		}
 	}
 }
+
+// The turn goes on while a client's rows are merged into the chat: what it says
+// between the reading and the writing is not lost to the older list.
+func TestFollowTurn_WhatIsSaidDuringAMergeStays(t *testing.T) {
+	s := NewWithID("s")
+	said, changed := "one", true
+	s.Lock()
+	defer s.Unlock()
+	s.FollowTurn("t1", func() ([]sessionfile.UIMessage, bool) {
+		was := changed
+		changed = false
+		return []sessionfile.UIMessage{{Role: "assistant", TurnID: "t1", Text: said}}, was
+	})
+	merged := append(s.UIMessages(), sessionfile.UIMessage{Role: "system", Text: "a note"})
+	said, changed = "one two", true
+	s.SetUIMessages(merged)
+	got := s.UIMessages()
+	if len(got) != 2 || got[0].Text != "one two" || got[1].Text != "a note" {
+		t.Errorf("the chat is %+v", got)
+	}
+}

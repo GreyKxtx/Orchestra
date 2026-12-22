@@ -38,7 +38,7 @@ type Session struct {
 	uiMessages []sessionfile.UIMessage
 	// turnRows is the running turn's part of uiMessages, while it is recorded:
 	// what the turn has said when that changed since the last call. Whatever
-	// reads or changes uiMessages calls takeTurnRows first.
+	// reads uiMessages, or changes some of them, calls takeTurnRows first.
 	turnRows    func() (rows []sessionfile.UIMessage, changed bool)
 	turnRowsOf  string // the turn's id
 	turnRowSkip int    // its rows from before it was resumed
@@ -327,9 +327,9 @@ func (s *Session) AppendUIMessage(msg sessionfile.UIMessage) {
 	s.uiMessages = append(s.uiMessages, msg)
 }
 
-// SetUIMessages replaces the UI chat projection.
+// SetUIMessages replaces the UI chat projection. What a running turn has said
+// since msgs were read is not taken here: it goes over them at the next look.
 func (s *Session) SetUIMessages(msgs []sessionfile.UIMessage) {
-	s.takeTurnRows()
 	if len(msgs) == 0 {
 		s.uiMessages = nil
 		return
