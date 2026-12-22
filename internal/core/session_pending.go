@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path"
@@ -31,18 +32,25 @@ import (
 
 // savePending records what is pending now in the session and its snapshot,
 // when it changed.
-func (c *Core) savePending(sess *coresession.Session) {
+func (c *Core) savePending(sess *coresession.Session) error {
 	if c == nil || sess == nil {
-		return
+		return nil
 	}
 	sess.Lock()
 	defer sess.Unlock()
 	if !sess.SyncPending() {
-		return
+		return nil
 	}
-	if err := sess.Snapshot(c.workspaceRoot); err != nil {
+	return sess.Snapshot(c.workspaceRoot)
+}
+
+// keepPending is savePending for a turn, which goes on without it.
+func (c *Core) keepPending(sess *coresession.Session) bool {
+	err := c.savePending(sess)
+	if err != nil {
 		fmt.Fprintf(os.Stderr, "core: session %s pending snapshot failed: %v\n", sess.ID, err)
 	}
+	return err == nil
 }
 
 // pendingView is pending as a client shows it: the ops, and each file's diff
@@ -116,7 +124,7 @@ func (c *Core) newPendingNews(sess *coresession.Session, turn *tools.Turn) *pend
 // observe records the session's pending edits at a pending_ops event and
 // returns the event the client gets.
 func (n *pendingNews) observe(ev agent.AgentEvent) agent.AgentEvent {
-	n.c.savePending(n.sess)
+	n.c.keepPending(n.sess)
 	var payload struct {
 		Applied bool `json:"applied"`
 	}
@@ -234,11 +242,14 @@ func (c *Core) openPending(sessionID string) (*coresession.Session, *tools.Turn,
 	if strings.TrimSpace(sessionID) == "" {
 		return nil, nil, protocol.NewError(protocol.InvalidLLMOutput, "session_id is empty", nil)
 	}
-	// What another core's turn left pending is in the snapshot it wrote.
-	c.sessions.RefreshFromDiskIfNewer(c.workspaceRoot, sessionID)
+	// A turn in another process has these edits in its own overlay, and writes
+	// back whatever is decided about them here.
+	if held := coresession.HeldElsewhere(c.workspaceRoot, sessionID); held != nil {
+		return nil, nil, c.sessionError(sessionID, held)
+	}
 	sess, err := c.sessions.GetOrLoad(c.workspaceRoot, sessionID)
 	if err != nil {
-		return nil, nil, protocol.NewError(protocol.ExecFailed, err.Error(), map[string]any{"session_id": sessionID})
+		return nil, nil, c.sessionError(sessionID, err)
 	}
 	return sess, sess.Turn(c.tools), nil
 }
@@ -270,10 +281,11 @@ func (c *Core) SessionDiscardPending(ctx context.Context, params SessionDiscardP
 	if err != nil {
 		return nil, err
 	}
-	turn.DropStaged(opPaths(chosen))
 	return &SessionDiscardPendingResult{
-		Discarded:    true,
-		RemainingOps: c.pendingSettled(sess),
+		Discarded: true,
+		RemainingOps: c.settlePending(sess, func(turn *tools.Turn) {
+			turn.DropStaged(stillStaged(turn, chosen))
+		}),
 	}, nil
 }
 
@@ -312,25 +324,53 @@ func (c *Core) SessionApplyPending(ctx context.Context, params SessionApplyPendi
 	if err != nil {
 		return nil, c.acceptError(chosen, err)
 	}
-	for _, op := range chosen {
-		turn.Overlay().SettleWritten(op.Path, fsutil.ComputeSHA256([]byte(op.WriteAtomic.Content)))
-	}
 	return &SessionApplyPendingResult{
 		Applied:       true,
 		ApplyResponse: resp,
-		RemainingOps:  c.pendingSettled(sess),
+		RemainingOps: c.settlePending(sess, func(turn *tools.Turn) {
+			for _, op := range chosen {
+				turn.Overlay().SettleWritten(op.Path, fsutil.ComputeSHA256([]byte(op.WriteAtomic.Content)))
+			}
+		}),
 	}, nil
 }
 
-// pendingSettled records what is left after the user settled some pending
-// edits, and returns it. The chat reloads the review bar from the session
+// settlePending takes what the user settled off the pending edits, saves what
+// is left and returns it. The chat reloads the review bar from the session
 // file: cleared only in memory, the applied edits came back as pending — and
 // could not be applied again, a created file being there now.
-func (c *Core) pendingSettled(sess *coresession.Session) []ops.AnyOp {
-	c.savePending(sess)
+//
+// settle is run again on the newer version when another core saved the chat
+// meanwhile. By then the user's word is carried out, so a chat that cannot be
+// saved is only reported.
+func (c *Core) settlePending(sess *coresession.Session, settle func(*tools.Turn)) []ops.AnyOp {
+	err := c.updateSession(sess.ID, func(now *coresession.Session) error {
+		sess = now
+		settle(now.Turn(c.tools))
+		return c.savePending(now)
+	})
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "core: session %s pending snapshot failed: %v\n", sess.ID, err)
+	}
 	sess.Lock()
 	defer sess.Unlock()
 	return sess.CopyPending()
+}
+
+// stillStaged is the files of chosen the turn holds as they were chosen. A
+// version made since is another edit, which nobody has decided about.
+func stillStaged(turn *tools.Turn, chosen []ops.AnyOp) []string {
+	now := make(map[string]string, len(chosen))
+	for _, op := range turn.PendingOps() {
+		now[op.Path] = op.WriteAtomic.Content
+	}
+	var out []string
+	for _, op := range chosen {
+		if content, ok := now[op.Path]; ok && content == op.WriteAtomic.Content {
+			out = append(out, op.Path)
+		}
+	}
+	return out
 }
 
 // settleApplied updates every session after ops.apply wrote to disk: a client
@@ -338,18 +378,21 @@ func (c *Core) pendingSettled(sess *coresession.Session) []ops.AnyOp {
 // them behind.
 func (c *Core) settleApplied() {
 	for _, id := range c.sessions.IDs() {
-		sess, err := c.sessions.Get(id)
-		if err != nil {
-			continue
+		err := c.sessions.Update(c.workspaceRoot, id, func(sess *coresession.Session) error {
+			sess.Lock()
+			// A running turn drops what is settled when it ends.
+			waits := sess.HasPending() && !sess.IsBusy()
+			sess.Unlock()
+			if waits {
+				sess.Turn(c.tools).DropSettled()
+			}
+			return c.savePending(sess)
+		})
+		// The turn another process runs there takes stock when it ends.
+		var active *coresession.TurnActiveError
+		if err != nil && !errors.As(err, &active) {
+			fmt.Fprintf(os.Stderr, "core: session %s pending snapshot failed: %v\n", id, err)
 		}
-		sess.Lock()
-		// A running turn drops what is settled when it ends.
-		waits := sess.HasPending() && !sess.IsBusy()
-		sess.Unlock()
-		if waits {
-			sess.Turn(c.tools).DropSettled()
-		}
-		c.savePending(sess)
 	}
 }
 

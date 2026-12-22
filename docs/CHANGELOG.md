@@ -99,6 +99,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Changing the model or a setting no longer waits for other chats.** It takes effect from the next message; a running turn keeps the model it started with. MCP servers cannot be changed during a turn, and the call says so at once.
 - **Compacting a chat keeps other messages out until it is done, and can be cancelled.** If the result cannot be saved, the history stays as it was and you are told.
 - **A deleted chat stays deleted.** A turn still running could write it back.
+- **Two windows with the same chat no longer lose each other's answers.** With a chat open in the terminal and in VS Code, a note, a rewind or an accepted edit in the window that was behind wrote its old copy over an answer just made in the other. It now takes up the newer chat first. While the other window's turn runs, rewinding, accepting and discarding in this chat are refused with the reason.
 - **Model calls stay in the telemetry trace after the model is changed.**
 - **The event log says how many of its lines could not be read**, and starting a turn no longer reads the whole log.
 - **Saving or accepting a file while the model finishes no longer fails the turn.** The edit waits as before, and accepting it says that the file changed.

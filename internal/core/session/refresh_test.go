@@ -8,10 +8,10 @@ import (
 	"github.com/orchestra/orchestra/llm"
 )
 
-// TestRefreshFromDiskIfNewer_PicksUpExternalWrite: simulates a detached
+// TestRefresh_PicksUpExternalWrite: simulates a detached
 // background core finishing a turn — a *different* Session instance writes a
 // newer snapshot, and the cached manager copy must pick it up.
-func TestRefreshFromDiskIfNewer_PicksUpExternalWrite(t *testing.T) {
+func TestRefresh_PicksUpExternalWrite(t *testing.T) {
 	dir := t.TempDir()
 
 	// "Foreground" core: session cached in the manager.
@@ -30,7 +30,7 @@ func TestRefreshFromDiskIfNewer_PicksUpExternalWrite(t *testing.T) {
 	}
 
 	// Nothing new on disk yet → no refresh.
-	if m.RefreshFromDiskIfNewer(dir, "refresh-1") {
+	if cachedCopy(t, m, "refresh-1").refresh(dir) {
 		t.Fatal("refresh with no external write should be a no-op")
 	}
 
@@ -48,7 +48,7 @@ func TestRefreshFromDiskIfNewer_PicksUpExternalWrite(t *testing.T) {
 	}
 	other.Unlock()
 
-	if !m.RefreshFromDiskIfNewer(dir, "refresh-1") {
+	if !cachedCopy(t, m, "refresh-1").refresh(dir) {
 		t.Fatal("expected refresh after external write")
 	}
 	cached.Lock()
@@ -63,17 +63,17 @@ func TestRefreshFromDiskIfNewer_PicksUpExternalWrite(t *testing.T) {
 	}
 
 	// Idempotent: same disk version again → no-op.
-	if m.RefreshFromDiskIfNewer(dir, "refresh-1") {
+	if cachedCopy(t, m, "refresh-1").refresh(dir) {
 		t.Fatal("second refresh with same disk state should be a no-op")
 	}
 }
 
-// TestRefreshFromDiskIfNewer_PicksUpTurnBoundaries: RefreshFromDiskIfNewer
+// TestRefresh_PicksUpTurnBoundaries: refresh
 // copies field by field, so a field it forgets goes stale exactly when the
 // history beside it changes. Turn boundaries index into that history, and
 // SessionMessage refreshes immediately before a turn — stale boundaries here
 // would make fork cut a branch in the wrong place.
-func TestRefreshFromDiskIfNewer_PicksUpTurnBoundaries(t *testing.T) {
+func TestRefresh_PicksUpTurnBoundaries(t *testing.T) {
 	dir := t.TempDir()
 	seed := NewWithID("refresh-turns")
 	seed.AppendTurnStart(0)
@@ -104,7 +104,7 @@ func TestRefreshFromDiskIfNewer_PicksUpTurnBoundaries(t *testing.T) {
 	}
 	other.Unlock()
 
-	if !m.RefreshFromDiskIfNewer(dir, "refresh-turns") {
+	if !cachedCopy(t, m, "refresh-turns").refresh(dir) {
 		t.Fatal("expected refresh after external write")
 	}
 	cached.Lock()
@@ -119,9 +119,9 @@ func TestRefreshFromDiskIfNewer_PicksUpTurnBoundaries(t *testing.T) {
 	}
 }
 
-// TestRefreshFromDiskIfNewer_SkipsBusySession: a running local turn must
+// TestRefresh_SkipsBusySession: a running local turn must
 // never be clobbered by a disk reload.
-func TestRefreshFromDiskIfNewer_SkipsBusySession(t *testing.T) {
+func TestRefresh_SkipsBusySession(t *testing.T) {
 	dir := t.TempDir()
 	seed := NewWithID("refresh-busy")
 	seed.Lock()
@@ -156,21 +156,21 @@ func TestRefreshFromDiskIfNewer_SkipsBusySession(t *testing.T) {
 	cached.SetCancel(cancel)
 	cached.Unlock()
 
-	if m.RefreshFromDiskIfNewer(dir, "refresh-busy") {
+	if cachedCopy(t, m, "refresh-busy").refresh(dir) {
 		t.Fatal("busy session must not be refreshed")
 	}
 
 	cached.Lock()
 	cached.ClearCancel()
 	cached.Unlock()
-	if !m.RefreshFromDiskIfNewer(dir, "refresh-busy") {
+	if !cachedCopy(t, m, "refresh-busy").refresh(dir) {
 		t.Fatal("refresh should proceed once the session is idle")
 	}
 }
 
-// TestRefreshFromDiskIfNewer_OwnSnapshotIgnored: our own Snapshot() writes
+// TestRefresh_OwnSnapshotIgnored: our own Snapshot() writes
 // must not be mistaken for external updates.
-func TestRefreshFromDiskIfNewer_OwnSnapshotIgnored(t *testing.T) {
+func TestRefresh_OwnSnapshotIgnored(t *testing.T) {
 	dir := t.TempDir()
 	m := NewManager()
 	s := m.Create()
@@ -181,7 +181,16 @@ func TestRefreshFromDiskIfNewer_OwnSnapshotIgnored(t *testing.T) {
 	}
 	s.Unlock()
 
-	if m.RefreshFromDiskIfNewer(dir, s.ID) {
+	if cachedCopy(t, m, s.ID).refresh(dir) {
 		t.Fatal("own snapshot must not trigger a refresh")
 	}
+}
+
+func cachedCopy(t *testing.T, m *Manager, id string) *Session {
+	t.Helper()
+	s, err := m.Get(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
 }

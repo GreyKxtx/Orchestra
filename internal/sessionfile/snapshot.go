@@ -17,12 +17,16 @@ type TodoItem struct {
 // Snapshot is the canonical session file shape stored at
 // .orchestra/sessions/<id>.json (v3: chronological ui_messages.segments).
 type Snapshot struct {
-	Version     int           `json:"version"`
-	ID          string        `json:"id"`
-	Title       string        `json:"title,omitempty"`
-	Model       string        `json:"model,omitempty"`
-	CreatedAt   time.Time     `json:"created_at"`
-	UpdatedAt   time.Time     `json:"updated_at"`
+	Version   int       `json:"version"`
+	ID        string    `json:"id"`
+	Title     string    `json:"title,omitempty"`
+	Model     string    `json:"model,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+	// Revision counts the saves of the file. With UpdatedAt it is the version's
+	// Stamp, which is read without the conversation: both stay above History.
+	// Additive: a version of Orchestra that does not know it drops it.
+	Revision    int64         `json:"revision,omitempty"`
 	History     []llm.Message `json:"history"`
 	PendingOps  []ops.AnyOp   `json:"pending_ops,omitempty"`
 	Todos       []TodoItem    `json:"todos,omitempty"`

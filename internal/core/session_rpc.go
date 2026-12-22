@@ -146,16 +146,8 @@ func (c *Core) SessionGet(params SessionGetParams) (*SessionGetResult, error) {
 	if strings.TrimSpace(params.SessionID) == "" {
 		return nil, protocol.NewError(protocol.InvalidLLMOutput, "session_id is empty", nil)
 	}
-	// Pick up snapshots written by a detached background core since we
-	// last loaded this session.
-	c.sessions.RefreshFromDiskIfNewer(c.workspaceRoot, params.SessionID)
-
-	sess, err := c.sessions.GetOrLoad(c.workspaceRoot, params.SessionID)
-	if err != nil {
-		return nil, protocol.NewError(protocol.ExecFailed, err.Error(), map[string]any{"session_id": params.SessionID})
-	}
-
-	// Turn-lock state: is another process still finishing a turn here?
+	// Turn-lock state: is another process still finishing a turn here? Asked
+	// before the chat is read: a turn that ends in between is then in it.
 	externalTurn := false
 	externalPID := 0
 	interrupted := false
@@ -172,6 +164,10 @@ func (c *Core) SessionGet(params SessionGetParams) (*SessionGetResult, error) {
 		}
 	}
 
+	sess, err := c.sessions.GetOrLoad(c.workspaceRoot, params.SessionID)
+	if err != nil {
+		return nil, c.sessionError(params.SessionID, err)
+	}
 	turn := sess.Turn(c.tools)
 	pending := turn.PendingOps()
 	var pendingView *wire.PendingOps
@@ -296,32 +292,30 @@ func (c *Core) SessionUISync(params SessionUISyncParams) (*SessionUISyncResult, 
 	if strings.TrimSpace(params.SessionID) == "" {
 		return nil, protocol.NewError(protocol.InvalidLLMOutput, "session_id is empty", nil)
 	}
-	sess, err := c.sessions.GetOrLoad(c.workspaceRoot, params.SessionID)
+	err := c.updateSession(params.SessionID, func(sess *coresession.Session) error {
+		sess.Lock()
+		defer sess.Unlock()
+		if strings.TrimSpace(params.Title) != "" {
+			sess.SetTitle(params.Title)
+		}
+		if strings.TrimSpace(params.Model) != "" {
+			sess.SetModel(params.Model)
+		}
+		// The conversation is the core's: a client that sends its picture of it
+		// adds its own rows and changes nothing else.
+		if params.UIMessages != nil {
+			sess.SetUIMessages(sessionfile.MergeClientRows(sess.UIMessages(), params.UIMessages))
+		}
+		// What the turns cost the core has counted itself; a client's number is for
+		// a session it never saw spend.
+		if params.CostUSD > 0 && sess.CostUSD() == 0 {
+			sess.SetCostUSD(params.CostUSD)
+		}
+		sess.LastActivity = time.Now()
+		return sess.Snapshot(c.workspaceRoot)
+	})
 	if err != nil {
-		return nil, protocol.NewError(protocol.ExecFailed, err.Error(), map[string]any{"session_id": params.SessionID})
-	}
-	sess.Lock()
-	if strings.TrimSpace(params.Title) != "" {
-		sess.SetTitle(params.Title)
-	}
-	if strings.TrimSpace(params.Model) != "" {
-		sess.SetModel(params.Model)
-	}
-	// The conversation is the core's: a client that sends its picture of it
-	// adds its own rows and changes nothing else.
-	if params.UIMessages != nil {
-		sess.SetUIMessages(sessionfile.MergeClientRows(sess.UIMessages(), params.UIMessages))
-	}
-	// What the turns cost the core has counted itself; a client's number is for
-	// a session it never saw spend.
-	if params.CostUSD > 0 && sess.CostUSD() == 0 {
-		sess.SetCostUSD(params.CostUSD)
-	}
-	sess.LastActivity = time.Now()
-	snapErr := sess.Snapshot(c.workspaceRoot)
-	sess.Unlock()
-	if snapErr != nil {
-		return nil, protocol.NewError(protocol.ExecFailed, snapErr.Error(), map[string]any{"session_id": params.SessionID})
+		return nil, err
 	}
 	return &SessionUISyncResult{SessionID: params.SessionID, Saved: true}, nil
 }
@@ -336,7 +330,6 @@ func (c *Core) SessionHistory(params SessionHistoryParams) (*SessionHistoryResul
 	if c == nil {
 		return nil, protocol.NewError(protocol.ExecFailed, "core is nil", nil)
 	}
-	c.sessions.RefreshFromDiskIfNewer(c.workspaceRoot, params.SessionID)
 	sess, err := c.sessions.GetOrLoad(c.workspaceRoot, params.SessionID)
 	if err != nil {
 		return nil, protocol.NewError(protocol.ExecFailed, err.Error(), map[string]any{"session_id": params.SessionID})
@@ -362,8 +355,8 @@ func (c *Core) SessionClose(ctx context.Context, params SessionCloseParams) erro
 	}
 	// A turn in another process cannot be stopped from here, and it writes the
 	// session back when it ends.
-	if held, stale := coresession.CheckTurnLock(c.workspaceRoot, params.SessionID); held != nil && !stale && held.PID != os.Getpid() {
-		return sessionHeldError(params.SessionID, held.PID)
+	if held := coresession.HeldElsewhere(c.workspaceRoot, params.SessionID); held != nil {
+		return c.sessionError(params.SessionID, held)
 	}
 	fail := func(err error) error {
 		return protocol.NewError(protocol.ExecFailed, err.Error(), map[string]any{"session_id": params.SessionID})

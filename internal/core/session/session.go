@@ -65,12 +65,17 @@ type Session struct {
 	// while it worked (session.interject); nil between turns.
 	interjections *Interjections
 
-	// lastSnapshotAt is the UpdatedAt of the snapshot this in-memory state
-	// was last synced with (own Snapshot() write or LoadFromDisk). Used by
-	// RefreshFromDiskIfNewer to detect writes from *other* core processes
-	// (a detached background core finishing a turn) without ever mistaking
-	// our own saves for external updates.
-	lastSnapshotAt time.Time
+	// synced is the version of the snapshot this in-memory state was last one
+	// with: read from it or written to it. A file with another stamp was
+	// written by another core process.
+	synced sessionfile.Stamp
+	// refused: the last Snapshot was, and what it was to keep must not come in
+	// with a later one. The next look at the session reads it from disk.
+	refused bool
+	// heldBack: a turn had something to save while the session was closing.
+	heldBack bool
+	// pendingUnsaved: pendingOps changed and no snapshot has them yet.
+	pendingUnsaved bool
 }
 
 // New creates a new session with a sortable TUI-compatible ID.
@@ -143,12 +148,19 @@ func (s *Session) BeginClose() (idle <-chan struct{}) {
 }
 
 // EndClose gives up a deletion that could not be carried out. What was kept
-// from the snapshot meanwhile is written now.
+// from the snapshot meanwhile is written now: a turn's answer in any case, a
+// change of another kind if nobody else wrote the chat since.
 func (s *Session) EndClose(workspaceRoot string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.closing = false
-	return s.Snapshot(workspaceRoot)
+	answer := s.heldBack
+	s.heldBack = false
+	err := s.save(workspaceRoot, answer || s.cancelFn != nil)
+	if s.refused {
+		return nil
+	}
+	return err
 }
 
 // Cancel cancels the currently running turn (no-op if idle).
@@ -199,16 +211,19 @@ func (s *Session) SetPending(pending []ops.AnyOp) {
 // SyncPending makes the pending edits what the turn's overlay says they are.
 // The overlay is the one record of them while the session has a turn: an
 // event or a result describes the moment it was made, and storing one could
-// bring back an edit the user settled since. Reports whether anything
-// changed. Must be called with lock held.
+// bring back an edit the user settled since. Reports whether there is
+// anything to save: a change now, or one no snapshot has yet. Must be called
+// with lock held.
 func (s *Session) SyncPending() bool {
 	if s.turn == nil || s.restage {
 		return false
 	}
 	now := s.turn.PendingOps()
-	changed := !samePending(s.pendingOps, now)
+	if !samePending(s.pendingOps, now) {
+		s.pendingUnsaved = true
+	}
 	s.pendingOps = now
-	return changed
+	return s.pendingUnsaved
 }
 
 // samePending reports whether a and b would write the same files the same

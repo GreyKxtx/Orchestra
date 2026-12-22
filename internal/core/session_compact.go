@@ -20,12 +20,7 @@ func (c *Core) SessionCompact(ctx context.Context, params SessionCompactParams) 
 	if c == nil {
 		return nil, protocol.NewError(protocol.ExecFailed, "core is nil", nil)
 	}
-	c.sessions.RefreshFromDiskIfNewer(c.workspaceRoot, params.SessionID)
-	sess, err := c.sessions.GetOrLoad(c.workspaceRoot, params.SessionID)
-	if err != nil {
-		return nil, protocol.NewError(protocol.ExecFailed, err.Error(), map[string]any{"session_id": params.SessionID})
-	}
-	releaseTurnLock, err := c.claimSession(params.SessionID)
+	sess, releaseTurnLock, err := c.claimSession(params.SessionID)
 	if err != nil {
 		return nil, err
 	}
