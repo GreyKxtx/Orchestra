@@ -1,20 +1,21 @@
 package cli
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
-	"github.com/orchestra/orchestra/internal/agent"
 	"github.com/orchestra/orchestra/internal/app"
 	"github.com/orchestra/orchestra/internal/config"
 	"github.com/orchestra/orchestra/internal/hooks"
-	"github.com/orchestra/orchestra/internal/skills"
-	"github.com/orchestra/orchestra/internal/stageinvoke"
+	"github.com/orchestra/orchestra/internal/skillrun"
 	"github.com/orchestra/orchestra/internal/tools"
+	"github.com/orchestra/orchestra/internal/usage"
 	"github.com/orchestra/orchestra/internal/workflow"
+	"github.com/orchestra/orchestra/internal/workflow/catalog"
 	"github.com/orchestra/orchestra/llm"
 	"github.com/orchestra/orchestra/protocol/schema"
 	"github.com/spf13/cobra"
@@ -23,7 +24,7 @@ import (
 var workflowCmd = &cobra.Command{
 	Use:   "workflow",
 	Short: "Manage and run multi-stage skill workflows",
-	Long:  "Workflows orchestrate skills as a DAG with completion-marker routing.\nDefined as YAML files in .orchestra/workflows/ (project) or ~/.orchestra/workflows/ (user).",
+	Long:  "Workflows orchestrate skills as a DAG with completion-marker routing.\nDefined as YAML files in .orchestra/workflows/ (project) or ~/.orchestra/workflows/ (user); some are built in.",
 }
 
 var workflowListCmd = &cobra.Command{
@@ -62,27 +63,27 @@ func init() {
 	rootCmd.AddCommand(workflowCmd)
 }
 
-func loadWorkflows(cwd string) (*config.ProjectConfig, []*workflow.Workflow, error) {
+func loadWorkflowConfig(cwd string) (*config.ProjectConfig, error) {
 	cfg, err := config.Load(filepath.Join(cwd, ".orchestra.yml"))
 	if err != nil {
-		return nil, nil, fmt.Errorf("failed to load config: %w (run 'orchestra init' first)", err)
+		return nil, fmt.Errorf("failed to load config: %w (run 'orchestra init' first)", err)
 	}
-	ws, err := workflow.Discover(cfg.ProjectRoot)
+	return cfg, nil
+}
+
+func loadWorkflows(cwd string) ([]*workflow.Workflow, error) {
+	cfg, err := loadWorkflowConfig(cwd)
 	if err != nil {
-		return cfg, nil, err
+		return nil, err
 	}
-	return cfg, ws, nil
+	return catalog.Discover(cfg.ProjectRoot)
 }
 
 func runWorkflowList(cmd *cobra.Command, args []string) error {
 	cwd, _ := os.Getwd()
-	_, ws, err := loadWorkflows(cwd)
+	ws, err := loadWorkflows(cwd)
 	if err != nil {
 		return err
-	}
-	if len(ws) == 0 {
-		fmt.Println("No workflows found. Create one in .orchestra/workflows/<name>.yaml")
-		return nil
 	}
 	fmt.Printf("%-20s  %s\n", "NAME", "DESCRIPTION")
 	for _, w := range ws {
@@ -97,7 +98,7 @@ func runWorkflowList(cmd *cobra.Command, args []string) error {
 
 func runWorkflowShow(cmd *cobra.Command, args []string) error {
 	cwd, _ := os.Getwd()
-	_, ws, err := loadWorkflows(cwd)
+	ws, err := loadWorkflows(cwd)
 	if err != nil {
 		return err
 	}
@@ -133,6 +134,12 @@ func runWorkflowShow(cmd *cobra.Command, args []string) error {
 		if stage.MaxAttempts > 0 {
 			extras = append(extras, fmt.Sprintf("max_attempts=%d", stage.MaxAttempts))
 		}
+		if stage.OnExhausted != "" {
+			extras = append(extras, "on_exhausted="+stage.OnExhausted)
+		}
+		if stage.MaxSteps > 0 {
+			extras = append(extras, fmt.Sprintf("max_steps=%d", stage.MaxSteps))
+		}
 		extraStr := ""
 		if len(extras) > 0 {
 			extraStr = " (" + strings.Join(extras, ", ") + ")"
@@ -148,107 +155,45 @@ func runWorkflowShow(cmd *cobra.Command, args []string) error {
 
 func runWorkflowRun(cmd *cobra.Command, args []string) error {
 	cwd, _ := os.Getwd()
-	cfg, ws, err := loadWorkflows(cwd)
+	cfg, err := loadWorkflowConfig(cwd)
 	if err != nil {
 		return err
 	}
-	w := workflow.Find(ws, args[0])
-	if w == nil {
-		return fmt.Errorf("workflow %q not found", args[0])
+	w, err := catalog.Load(cfg.ProjectRoot, args[0])
+	if err != nil {
+		return err
 	}
 	arguments := strings.TrimSpace(strings.Join(args[1:], " "))
 	if arguments == "" {
 		return fmt.Errorf("workflow %q: missing arguments (the user task)", w.Name)
 	}
 
-	discoveredSkills, err := skills.DiscoverCached(cfg.ProjectRoot)
-	if err != nil {
-		return fmt.Errorf("workflow: discover skills: %w", err)
+	caps := tools.Capabilities{
+		Exec:    workflowAllowExecFlag || (cfg.Exec.Confirm != nil && !*cfg.Exec.Confirm),
+		Web:     workflowAllowWebFlag,
+		Browser: workflowAllowBrowserFlag,
 	}
-	discoveredRefs, err := skills.DiscoverRefs(cfg.ProjectRoot)
-	if err != nil {
-		return fmt.Errorf("workflow: discover refs: %w", err)
-	}
-
-	// Validate every stage's skill exists before doing any LLM work.
-	for _, stage := range w.Stages {
-		if skills.Find(discoveredSkills, stage.Skill) == nil {
-			return fmt.Errorf("workflow %q: stage %q references unknown skill %q (run `orchestra skills list` to see available skills)", w.Name, stage.ID, stage.Skill)
-		}
-	}
-	// loop_until_marker must reference a skill with at least one completion marker.
-	if err := workflow.ValidateAgainstSkills(w, func(name string) []string {
-		if s := skills.Find(discoveredSkills, name); s != nil {
-			return s.CompletionMarkers
-		}
-		return nil
-	}); err != nil {
-		return err
-	}
-
-	dryRun := !workflowApplyFlag
-	allowExecEffective := workflowAllowExecFlag
-	if cfg.Exec.Confirm != nil && !*cfg.Exec.Confirm {
-		allowExecEffective = true
-	}
-	allowWebEffective := workflowAllowWebFlag
-	allowBrowserEffective := workflowAllowBrowserFlag
-	usageTracker := newUsageTracker("workflow:"+w.Name, cfg)
-
-	logger := llm.NewLogger(cfg.ProjectRoot)
-	llmClient, _, err := app.ClientFor(cfg, "", "", logger)
-	if err != nil {
-		return err
-	}
-
-	validator, err := schema.NewValidator()
-	if err != nil {
-		return err
-	}
-
-	runner, err := tools.NewRunner(cfg.ProjectRoot, cliRunnerOptions(cfg, dryRun, allowBrowserEffective))
+	// Stages of a run that applies write to disk as they go, unless the
+	// workflow asks for one apply at its end: then they stage.
+	applyAtEnd := workflowApplyFlag && w.Apply == workflow.ApplyAtEnd
+	runner, err := tools.NewRunner(cfg.ProjectRoot, cliRunnerOptions(cfg, !workflowApplyFlag || applyAtEnd, caps.Browser))
 	if err != nil {
 		return err
 	}
 	defer runner.Close()
 
-	agentLogger := llm.LoggerOf(llmClient)
-	var hooksRunner agent.HooksRunner
-	if hr := hooks.New(cfg.Hooks, cfg.ProjectRoot); hr != nil {
-		hooksRunner = hr
+	usageTracker := newUsageTracker("workflow:"+w.Name, cfg)
+	stages, err := stageConfig(cfg, w, runner, usageTracker, caps)
+	if err != nil {
+		return err
 	}
 
-	workflowCompactionClient, workflowCompactionCtxTokens := compactionClientFor(cfg, agentLogger)
-	inv := stageinvoke.New(stageinvoke.Config{
-		Cfg:           cfg,
-		Skills:        discoveredSkills,
-		Refs:          discoveredRefs,
-		Client:        llmClient,
-		Validator:     validator,
-		Runner:        runner,
-		AllowExec:     allowExecEffective,
-		AllowWeb:      allowWebEffective,
-		AllowBrowser:  allowBrowserEffective,
-		AgentLogger:   agentLogger,
-		HooksRunner:   hooksRunner,
-		UsageTracker:  usageTracker,
-		ProviderLabel: providerLabelFor(cfg, ""),
-		ModelLabel:    cfg.LLM.Model,
-
-		CompactionClient:        workflowCompactionClient,
-		CompactionContextTokens: workflowCompactionCtxTokens,
-	})
-
-	markersFor := func(skillName string) []string {
-		s := skills.Find(discoveredSkills, skillName)
-		if s == nil {
-			return nil
-		}
-		return s.CompletionMarkers
+	ctx := cmd.Context()
+	if ctx == nil {
+		ctx = context.Background()
 	}
-
 	startedAt := time.Now()
-	opts := workflow.RunOptions{
+	res, runErr := workflow.Run(ctx, w.Workflow, skillrun.New(stages), w.MarkersFor, workflow.RunOptions{
 		Arguments: arguments,
 		OnStageStart: func(stageID string, attempt int) {
 			fmt.Fprintf(os.Stderr, "[workflow:%s] → stage %s (attempt %d)\n", w.Name, stageID, attempt)
@@ -261,14 +206,13 @@ func runWorkflowRun(cmd *cobra.Command, args []string) error {
 			fmt.Fprintf(os.Stderr, "[workflow:%s] ← stage %s done: marker=%s, action=%s, %dB out\n",
 				w.Name, stageID, markerStr, nextAction, len(output))
 		},
-	}
-
-	res, runErr := workflow.Run(cmd.Context(), w, inv, markersFor, opts)
+	})
 	finalizeUsage(usageTracker, cfg)
-	elapsed := time.Since(startedAt)
-
+	if res == nil {
+		return runErr
+	}
 	fmt.Fprintf(os.Stderr, "\n[workflow:%s] finished in %s (%d stage invocation(s))\n",
-		w.Name, elapsed.Round(time.Millisecond), len(res.StagesExecuted))
+		w.Name, time.Since(startedAt).Round(time.Millisecond), len(res.StagesExecuted))
 
 	if runErr != nil {
 		if res.FailureReason != "" {
@@ -276,10 +220,64 @@ func runWorkflowRun(cmd *cobra.Command, args []string) error {
 		}
 		return runErr
 	}
+	for _, id := range res.Exhausted {
+		fmt.Fprintf(os.Stderr, "[workflow:%s] WARNING: stage %s ran out of attempts; went on with its last answer\n", w.Name, id)
+	}
+	if applyAtEnd {
+		resp, err := applyStaged(ctx, runner, true)
+		if err != nil {
+			return fmt.Errorf("workflow %q: apply: %w", w.Name, err)
+		}
+		if resp != nil {
+			fmt.Fprintf(os.Stderr, "[workflow:%s] changed files: %s\n", w.Name, strings.Join(resp.ChangedFiles, ", "))
+		}
+	}
 
 	// Print the final stage's output to stdout so the user sees the actual result.
-	if res.FinalStage != "" {
-		fmt.Println(res.Outputs[res.FinalStage])
+	if text := res.Outputs[res.FinalStage]; text != "" {
+		fmt.Println(text)
 	}
 	return nil
+}
+
+// stageConfig is what the stages of a workflow started at a terminal run with
+// — workflow run and apply --pipeline: the project's client, or the one a test
+// injected, its hooks, its compaction model, and caps for consent.
+func stageConfig(cfg *config.ProjectConfig, w *catalog.Runnable, runner *tools.Runner, spent *usage.Tracker, caps tools.Capabilities) (skillrun.Config, error) {
+	client, injected := getTestLLMClient(), true
+	if client == nil {
+		c, _, err := app.ClientFor(cfg, "", "", llm.NewLogger(cfg.ProjectRoot))
+		if err != nil {
+			return skillrun.Config{}, err
+		}
+		client, injected = c, false
+	}
+	validator, err := schema.NewValidator()
+	if err != nil {
+		return skillrun.Config{}, err
+	}
+	logger := llm.LoggerOf(client)
+	compaction, compactionTokens := compactionClientFor(cfg, logger)
+	out := skillrun.Config{
+		Cfg:                     cfg,
+		Skills:                  w.Skills,
+		Refs:                    w.Refs,
+		Client:                  client,
+		FixedClient:             injected,
+		Validator:               validator,
+		Runner:                  runner,
+		AgentLogger:             logger,
+		CompactionClient:        compaction,
+		CompactionContextTokens: compactionTokens,
+		AllowExec:               caps.Exec,
+		AllowWeb:                caps.Web,
+		AllowBrowser:            caps.Browser,
+	}
+	if spent != nil {
+		out.UsageTracker = spent
+	}
+	if hr := hooks.New(cfg.Hooks, cfg.ProjectRoot); hr != nil {
+		out.HooksRunner = hr
+	}
+	return out, nil
 }

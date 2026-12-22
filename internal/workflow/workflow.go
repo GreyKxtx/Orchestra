@@ -5,11 +5,10 @@
 // plan verifier re-routing back to planner on `## ISSUES FOUND`) are
 // first-class.
 //
-// This package is the CANONICAL orchestration layer for new multi-stage
-// flows. internal/pipeline exists alongside as a hardcoded special case
-// (Investigator → Coder → Critic) preserved for the --pipeline CLI flag
-// and predates this package. M2 in architecture audit: when a feature
-// could land in either place, it goes here.
+// It is the one mechanism for work in a fixed order; work whose shape the
+// model decides as it goes belongs to internal/tasks. A stage is a skill, run
+// by skillrun. internal/workflow/catalog finds a project's workflows, the ones
+// built into the program (apply --pipeline) among them.
 package workflow
 
 import (
@@ -28,8 +27,27 @@ type Workflow struct {
 	Description string  `yaml:"description,omitempty"`
 	Stages      []Stage `yaml:"stages"`
 
-	// Source is the absolute file path the workflow was loaded from.
+	// Apply says when a run that applies writes what its stages did. Empty:
+	// as they go, so that a later stage finds the files on disk — to build
+	// them, to commit them. ApplyAtEnd: once, after the last stage, and not at
+	// all when the workflow fails. Over RPC every workflow applies at its end.
+	Apply string `yaml:"apply,omitempty"`
+
+	// Source is the absolute file path the workflow was loaded from, or what
+	// the catalog calls one that has no file.
 	Source string `yaml:"-"`
+	// BuiltIn: the workflow comes with the program.
+	BuiltIn bool `yaml:"-"`
+}
+
+// ApplyAtEnd is the one value of Workflow.Apply.
+const ApplyAtEnd = "at_end"
+
+// Clone is a copy whose stages are its own to change.
+func (w *Workflow) Clone() *Workflow {
+	c := *w
+	c.Stages = append([]Stage(nil), w.Stages...)
+	return &c
 }
 
 // Stage is one node in the workflow DAG.
@@ -45,15 +63,19 @@ type Stage struct {
 	// Used for topological ordering and the {ID.output} substitution scope.
 	DependsOn []string `yaml:"depends_on,omitempty"`
 
-	// Inputs are templated strings appended to the user query handed to the
-	// skill. Supports two substitutions:
-	//   - $ARGUMENTS  → the original CLI query
-	//   - {ID.output} → previous stage's final output text
+	// Inputs are the parts of the user query handed to the skill, a blank line
+	// apart, with $ARGUMENTS, {ID.output} and the other references of
+	// stageInputs filled in. One whose references are all empty is left out.
 	Inputs []string `yaml:"inputs,omitempty"`
 
 	// Parallel, when > 1, runs this stage N times concurrently with the same
 	// inputs. Outputs are joined with separator lines for downstream stages.
 	Parallel int `yaml:"parallel,omitempty"`
+
+	// MaxSteps is the step limit of the stage's child; 0 is the project's
+	// agent.max_steps. A child that reaches it has not finished, and fails the
+	// stage.
+	MaxSteps int `yaml:"max_steps,omitempty"`
 
 	// LoopUntilMarker, when non-empty, re-runs the stage (or the stage
 	// specified by OnMarker mapping) until the marker appears in the output
@@ -64,12 +86,29 @@ type Stage struct {
 	// stage emitted a different marker. Actions:
 	//   "redo:<stage_id>"  → re-run that earlier stage with updated inputs
 	//   "fail"             → abort the whole workflow with that marker as reason
-	// When unset and a non-loop_until marker is seen, defaults to "fail".
+	// A marker without an entry, or none at all, runs this stage again.
 	OnMarker map[string]string `yaml:"on_marker,omitempty"`
 
-	// MaxAttempts caps loop iterations. Default 3 when LoopUntilMarker set.
+	// MaxAttempts caps how often the stage runs, whether it loops on itself or
+	// sends an earlier stage back (redo). Default 3 when LoopUntilMarker set.
 	MaxAttempts int `yaml:"max_attempts,omitempty"`
+
+	// Verdict: the stage is a review. Its answer is read as accept or reject
+	// (readVerdict), which gives it the marker VerdictAccepted or
+	// VerdictRejected and, as its output, what the answer had to say.
+	Verdict bool `yaml:"verdict,omitempty"`
+
+	// OnExhausted says how the stage ends when MaxAttempts are used up and
+	// LoopUntilMarker has not appeared: "fail" (the default) aborts the
+	// workflow, "accept" goes on with the last attempt's output.
+	OnExhausted string `yaml:"on_exhausted,omitempty"`
 }
+
+// The values of Stage.OnExhausted.
+const (
+	OnExhaustedFail   = "fail"
+	OnExhaustedAccept = "accept"
+)
 
 // Load reads a yaml workflow from disk and validates its shape. The returned
 // workflow's Source is set to the absolute path.
@@ -82,15 +121,21 @@ func Load(path string) (*Workflow, error) {
 	if err != nil {
 		return nil, fmt.Errorf("workflow: read %s: %w", abs, err)
 	}
+	return Parse(abs, data)
+}
+
+// Parse reads a workflow from data and validates its shape. source is where
+// data came from, and names a workflow that does not name itself.
+func Parse(source string, data []byte) (*Workflow, error) {
 	var w Workflow
 	if err := yaml.Unmarshal(data, &w); err != nil {
-		return nil, fmt.Errorf("workflow: parse %s: %w", abs, err)
+		return nil, fmt.Errorf("workflow: parse %s: %w", source, err)
 	}
-	w.Source = abs
+	w.Source = source
 	if w.Name == "" {
 		// Fall back to filename without extension so workflows that omit
 		// the field still get a stable id for logging.
-		w.Name = strings.TrimSuffix(filepath.Base(abs), filepath.Ext(abs))
+		w.Name = strings.TrimSuffix(filepath.Base(source), filepath.Ext(source))
 	}
 	if err := Validate(&w); err != nil {
 		return nil, err
@@ -108,6 +153,9 @@ func Validate(w *Workflow) error {
 	if len(w.Stages) == 0 {
 		return fmt.Errorf("workflow %q: no stages", w.Name)
 	}
+	if w.Apply != "" && w.Apply != ApplyAtEnd {
+		return fmt.Errorf("workflow %q: unknown apply %q (expected %s)", w.Name, w.Apply, ApplyAtEnd)
+	}
 	seen := make(map[string]bool, len(w.Stages))
 	for i, s := range w.Stages {
 		if s.ID == "" {
@@ -123,8 +171,22 @@ func Validate(w *Workflow) error {
 		if s.Parallel < 0 {
 			return fmt.Errorf("workflow %q: stage %q: parallel must be >= 0", w.Name, s.ID)
 		}
+		if err := validateVerdict(s); err != nil {
+			return fmt.Errorf("workflow %q: stage %q: %w", w.Name, s.ID, err)
+		}
+		if s.MaxSteps < 0 {
+			return fmt.Errorf("workflow %q: stage %q: max_steps must be >= 0", w.Name, s.ID)
+		}
 		if s.MaxAttempts < 0 {
 			return fmt.Errorf("workflow %q: stage %q: max_attempts must be >= 0", w.Name, s.ID)
+		}
+		switch s.OnExhausted {
+		case "", OnExhaustedFail, OnExhaustedAccept:
+		default:
+			return fmt.Errorf("workflow %q: stage %q: unknown on_exhausted %q (expected fail or accept)", w.Name, s.ID, s.OnExhausted)
+		}
+		if s.OnExhausted != "" && s.LoopUntilMarker == "" {
+			return fmt.Errorf("workflow %q: stage %q: on_exhausted needs loop_until_marker: a stage that does not loop has no attempts to run out of", w.Name, s.ID)
 		}
 	}
 	// depends_on references must exist.
@@ -164,10 +226,11 @@ func Validate(w *Workflow) error {
 // Rejects:
 //   - any stage with `loop_until_marker` set whose referenced skill exposes
 //     no CompletionMarkers — such a stage would loop until `max_attempts`
-//     and then fail, wasting LLM budget on a guaranteed dead-end.
+//     and then fail, wasting LLM budget on a guaranteed dead-end. A verdict
+//     stage gets its markers from the workflow, not from the skill.
 func ValidateAgainstSkills(w *Workflow, markersFor func(skillName string) []string) error {
 	for _, s := range w.Stages {
-		if s.LoopUntilMarker == "" {
+		if s.LoopUntilMarker == "" || s.Verdict {
 			continue
 		}
 		markers := markersFor(s.Skill)

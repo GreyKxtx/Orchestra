@@ -23,6 +23,10 @@ go vet ./... ./protocol/... ./patch/... ./llm/...
 | CLI | `internal/cli/` | cobra commands (`apply`, `core`, `tui`, `eval`, …) |
 | Core | `internal/core/` | JSON-RPC, sessions, agent.run, workflow |
 | Agent | `internal/agent/` | LLM loop (`agent_run`, `agent_step`, `tool_parallel`, …) |
+| Composition root | `internal/app/` | `agent.Options`, clients, `RunChild` for every child agent |
+| Tasks | `internal/tasks/` | subagents the model starts as it goes |
+| Skills | `internal/skills/`, `internal/skillrun/` | skill files; the one runner of a skill as a child |
+| Workflows | `internal/workflow/`, `internal/workflow/catalog/` | fixed-order stages; finding them, the built-in `pipeline` included (`catalog/builtin/`) |
 | Tools | `internal/tools/` | registry + Runner + subpackages (see below) |
 | UI DTOs | `internal/uimodel/` | chat Message/Segment (no `ui/*` import) |
 | Sessions | `internal/sessionfile/`, `internal/sessionstore/` | on-disk v4 schema + helpers |
@@ -55,6 +59,8 @@ go vet ./... ./protocol/... ./patch/... ./llm/...
 ## Removed (do not reintroduce)
 
 - `internal/daemon/` — v0.3 HTTP daemon (removed)
+- `internal/pipeline/` — `apply --pipeline` is the built-in workflow in `internal/workflow/catalog/builtin/`
+- `internal/stageinvoke/` — `internal/skillrun` runs workflow stages
 - `orchestra daemon` CLI, `--no-daemon`, and the v0.3 file cache `patch/cache` (its hash helpers live in `patch/fsutil`)
 - `internal/{protocol,jsonrpc,schema,ops,applier,patches,resolver,fsutil,cache,relpath,llm}/` → use sub-modules above
 - `orchestra chat` REPL — use TUI / VS Code

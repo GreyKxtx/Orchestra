@@ -435,3 +435,14 @@ func TestFind(t *testing.T) {
 func DiscoverFrom(userDir, projectDir string) ([]*Skill, error) {
 	return DiscoverFromAll("", userDir, projectDir)
 }
+
+// base: build is the only value there is.
+func TestParse_Base(t *testing.T) {
+	s, err := Parse("a.md", strings.NewReader("---\nname: a\ndescription: d\nbase: build\n---\nbody\n"))
+	if err != nil || s.Base != BaseBuild {
+		t.Fatalf("skill = %+v, %v", s, err)
+	}
+	if _, err := Parse("a.md", strings.NewReader("---\nname: a\ndescription: d\nbase: plan\n---\nbody\n")); err == nil || !strings.Contains(err.Error(), "build") {
+		t.Fatalf("err = %v, want the value it takes", err)
+	}
+}

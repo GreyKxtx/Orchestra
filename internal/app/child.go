@@ -40,7 +40,7 @@ type ChildRun struct {
 	History []llm.Message
 
 	// Kind names the child in its events and in the request log: a role, a
-	// skill ("skill:<name>"), a workflow stage ("stage:<id>").
+	// skill ("skill:<name>"), a workflow stage ("stage:<skill>").
 	Kind string
 	// TaskID identifies the child in its events and in the request log. Empty
 	// is given one; a caller that traced the child itself (the task runner)
@@ -75,10 +75,10 @@ type ChildOutcome struct {
 }
 
 // IncompleteError is a child that was stopped before it finished, as the
-// error of a caller that asked for the whole job (a skill, a workflow stage,
-// a pipeline stage): why it stopped, what it had said by then, and the edits
-// that were dropped with it. It used to come back as success, and the caller
-// went on as if the work had been done.
+// error of a caller that asked for the whole job (a skill, a workflow stage):
+// why it stopped, what it had said by then, and the edits that were dropped
+// with it. It used to come back as success, and the caller went on as if the
+// work had been done.
 type IncompleteError struct {
 	Reason string
 	// Partial is the child's answer as far as it got.
@@ -121,10 +121,10 @@ func (o *ChildOutcome) Steps() int {
 
 var childSeq atomic.Int64
 
-// RunChild builds and runs one child agent. It is the one launcher: the
-// task runner, skills, workflow stages and the pipeline's stages all go
-// through it, so every child gets the same layer, the same commit-or-drop of
-// its edits, the same containment of a panic and the same lifecycle events.
+// RunChild builds and runs one child agent. It is the one launcher: the task
+// runner, skills and workflow stages all go through it, so every child gets
+// the same layer, the same commit-or-drop of its edits, the same containment
+// of a panic and the same lifecycle events.
 //
 // The outcome carries what the child managed even when err is set; it is
 // nil only when no agent could be built. A child whose run succeeded but

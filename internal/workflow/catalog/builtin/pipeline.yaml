@@ -1,0 +1,42 @@
+# apply --pipeline runs this one; `orchestra workflow run pipeline "..."` runs
+# it like any other. A file of the same name in .orchestra/workflows/ takes its
+# place for both.
+name: pipeline
+description: "Built in: an investigator reads the code, a coder writes the change, a critic checks it and sends it back once if it objects."
+
+# Nothing reaches the disk before the critic is done: a run that applies
+# writes what the coder's attempts came to, once.
+apply: at_end
+
+stages:
+  - id: investigator
+    skill: pipeline-investigator
+    max_steps: 10
+    inputs:
+      - "$RUNTIME_EVIDENCE\n\nПрежде всего разбери <runtime_evidence>: найди в кодовой базе файлы и функции, соответствующие CKG-нодам из спанов с ошибками. Используй runtime для уточняющих запросов если нужно."
+      - "Задача:\n$ARGUMENTS"
+
+  - id: coder
+    skill: pipeline-coder
+    depends_on: [investigator]
+    inputs:
+      - "Это попытка №$RETRY. Предыдущая реализация получила замечания — исправь их."
+      - "Задача:\n$ARGUMENTS"
+      - "<investigation>\n{investigator.output}\n</investigation>"
+      - "<critique>\n{critic.output}\n</critique>\n\nИсправь все замечания из <critique>. Не повторяй прежних ошибок."
+
+  - id: critic
+    skill: pipeline-critic
+    depends_on: [coder]
+    max_steps: 8
+    verdict: true
+    loop_until_marker: "## ACCEPTED"
+    on_marker:
+      "## REJECTED": "redo:coder"
+    max_attempts: 2
+    on_exhausted: accept
+    inputs:
+      - "Задача:\n$ARGUMENTS"
+      - "<investigation>\n{investigator.output:2000}\n</investigation>"
+      - "$RUNTIME_EVIDENCE"
+      - "<proposed_changes>\n{coder.changes}\n</proposed_changes>"

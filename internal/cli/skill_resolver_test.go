@@ -98,3 +98,13 @@ func TestResolveSkillAgent_BuiltinNameCollides(t *testing.T) {
 		t.Fatalf("expected built-in collision error, got %v", err)
 	}
 }
+
+// --skill makes a custom agent of a skill, with a system prompt of its own; a
+// skill on the build agent has none to give, and says where it can be used.
+func TestResolveSkillAgent_RefusesASkillOnBuild(t *testing.T) {
+	root := t.TempDir()
+	writeProjectFile(t, root, ".orchestra/skills/careful.md", "---\nname: careful\ndescription: D\nbase: build\n---\nBe careful.\n")
+	if _, err := resolveSkillAgent(root, "careful", "x"); err == nil || !strings.Contains(err.Error(), "skill_invoke") {
+		t.Fatalf("err = %v, want where the skill works", err)
+	}
+}

@@ -1,4 +1,8 @@
-// Package skillrun runs file-based skills as synchronous child agents.
+// Package skillrun runs file-based skills as synchronous child agents. It is
+// the only code that does: skill_invoke, the RPC skill.invoke and every stage
+// of a workflow (a stage is a skill) come through Runner, so a skill gets the
+// same tools, model, budgets, rules, hooks and accounting whichever door it
+// was called through.
 package skillrun
 
 import (
@@ -30,38 +34,53 @@ type Config struct {
 	// FixedClient keeps every skill on Client, whatever provider or model it
 	// names: the client a test injected.
 	FixedClient bool
-	Validator   *schema.Validator
-	Runner      *tools.Runner
+	// ProviderLabel and ModelLabel name what Client is when it is not the
+	// project's llm: — a turn on the orchestra planner. Empty is the
+	// project's. A skill with a provider or model of its own goes by that.
+	ProviderLabel, ModelLabel string
+	Validator                 *schema.Validator
+	Runner                    *tools.Runner
 
 	AgentLogger *llm.Logger
-	// MaxSteps bounds a skill's child; 0 or less is 12.
-	MaxSteps int
 	// MaxPromptBytes is the prompt ceiling the turn's caller set, which holds
 	// for its skills too; 0 leaves the config's.
 	MaxPromptBytes int
+
+	// CompactionClient is the cheap model a child's history is compacted with
+	// (llm.router.fast_provider / providers.fast). Nil: with its own model.
+	CompactionClient        llm.Client
+	CompactionContextTokens int
 
 	AllowExec    bool
 	AllowWeb     bool
 	AllowBrowser bool
 
+	// HooksRunner runs the project's tool hooks around the child's calls.
+	HooksRunner agent.HooksRunner
+	// UsageTracker counts what the child spends.
+	UsageTracker agent.UsageRecorder
 	// PermissionRequester, if non-nil, puts a child's exec.run to the user.
 	PermissionRequester agent.PermissionRequester
 	// Events is where a child's lifecycle and stream go.
 	Events app.ChildEvents
+	// OnStageEvent, if non-nil, receives a workflow stage's stream instead of
+	// Events.Stream, under the stage's id: at a terminal the stages are told
+	// apart by the names the workflow gives them, not by their skills.
+	OnStageEvent func(stageID string, ev agent.AgentEvent)
+	Debug        bool
 }
 
-// Runner implements agent.SkillRunner.
+// defaultMaxSteps bounds a child nobody else bounds: neither the stage nor
+// agent.max_steps.
+const defaultMaxSteps = 24
+
+// Runner implements agent.SkillRunner and workflow.StageInvoker.
 type Runner struct {
 	c Config
 }
 
-// New builds a SkillRunner.
-func New(c Config) *Runner {
-	if c.MaxSteps <= 0 {
-		c.MaxSteps = 12
-	}
-	return &Runner{c: c}
-}
+// New builds a Runner.
+func New(c Config) *Runner { return &Runner{c: c} }
 
 // Specs converts discovered skills into agent.SkillSpec metadata.
 func Specs(ss []*skills.Skill) []agent.SkillSpec {
@@ -92,105 +111,20 @@ func (r *Runner) InvokeSkill(ctx context.Context, name, task string) (string, er
 	return out.Report, nil
 }
 
-// Run runs the named skill as a child agent: its body as the system prompt,
-// its tools as the tool list, its provider or model when it names one, on a
-// layer of its own that commits when the child succeeds. An empty task is a
-// normal way to run a command — its body carries the instructions — and the
-// child is asked to run it.
+// Run runs the named skill as a child agent and returns what it answered.
 func (r *Runner) Run(ctx context.Context, name, task string) (*Outcome, error) {
-	c := r.c
-	s := skills.Find(c.Skills, name)
+	s := skills.Find(r.c.Skills, name)
 	if s == nil {
 		return nil, fmt.Errorf("unknown skill %q", name)
 	}
-	if c.Cfg != nil {
-		if err := c.Cfg.CheckSkillNameFree(s.Name); err != nil {
+	if r.c.Cfg != nil {
+		if err := r.c.Cfg.CheckSkillNameFree(s.Name); err != nil {
 			return nil, err
 		}
 	}
-	for _, t := range s.Tools {
-		if !config.ValidAgentTool(t) {
-			return nil, fmt.Errorf("skill %q: invalid tool name %q", name, t)
-		}
-	}
-
-	systemPrompt, err := skills.PrepareBody(s.Body, task, c.Refs)
+	out, err := r.runChild(ctx, s, childCall{kind: "skill:" + s.Name, task: task})
 	if err != nil {
-		return nil, fmt.Errorf("skill %q: %w", name, err)
-	}
-
-	var childTools []llm.ToolDef
-	if len(s.Tools) > 0 {
-		resolved, err := tools.ResolveToolNamesWithPolicy(s.Tools, tools.Capabilities{
-			Exec:    c.AllowExec,
-			Web:     c.AllowWeb,
-			Browser: c.AllowBrowser,
-		})
-		if err != nil {
-			return nil, fmt.Errorf("skill %q: resolve tools: %w", name, err)
-		}
-		// When policy removes every tool a skill asked for (a skill whose
-		// only tools are bash and git.commit, run without --allow-exec), a
-		// child with no way to act burns its retries and ends with an
-		// opaque error. The operator gets the cause instead.
-		if len(resolved) == 0 {
-			return nil, fmt.Errorf("skill %q: every tool in `tools: %v` is disabled by current policy "+
-				"(allow_exec=%v allow_web=%v allow_browser=%v) — re-run with the appropriate --allow-* flag or drop the gated tools from the skill",
-				name, s.Tools, c.AllowExec, c.AllowWeb, c.AllowBrowser)
-		}
-		childTools = resolved
-	} else {
-		childTools = tools.ListToolsForChild()
-	}
-
-	childClient := c.Client
-	if (s.Provider != "" || s.Model != "") && !c.FixedClient {
-		if c.Cfg == nil {
-			return nil, fmt.Errorf("skill %q names a provider or model, but there is no project config to find it in", name)
-		}
-		client, _, err := app.ClientFor(c.Cfg, s.Provider, s.Model, c.AgentLogger)
-		if err != nil {
-			return nil, fmt.Errorf("skill %q: %w", name, err)
-		}
-		childClient = client
-	}
-
-	// The project's budgets, breakers, step timeout and permission rules, as
-	// every other child gets them. A skill child used to run with none: the
-	// agent's 25-second step timeout, no prompt budget, no deny rules.
-	settings := app.SettingsFrom(c.Cfg)
-	settings.CapPromptBytes(c.MaxPromptBytes)
-	opts := app.ChildOptions(&settings, func(o *agent.Options) {
-		o.MaxSteps = c.MaxSteps
-		o.AllowExec = c.AllowExec
-		o.AllowWeb = c.AllowWeb
-		o.AllowBrowser = c.AllowBrowser
-		o.CustomTools = childTools
-		o.SystemPromptOverride = systemPrompt
-		o.AgentLogger = c.AgentLogger
-		o.ModelLabel = childModel(c.Cfg, s.Provider, s.Model)
-		o.PermissionRequester = c.PermissionRequester
-		agent.ApplyHistoryConfig(o, c.Cfg)
-	})
-
-	// The skill's body is the instruction (it is the system prompt), but the
-	// agent still needs a user turn to answer; a command run with nothing
-	// after its name gets one that says what was asked.
-	query := strings.TrimSpace(task)
-	if query == "" {
-		query = "Run the /" + s.Name + " command."
-	}
-	out, err := app.RunChild(ctx, app.ChildRun{
-		Client:    childClient,
-		Validator: c.Validator,
-		Tools:     c.Runner,
-		Options:   opts,
-		Goal:      query,
-		Kind:      "skill:" + s.Name,
-		Events:    c.Events,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("skill %q: %w", name, err)
+		return nil, err
 	}
 	text := out.Text()
 	report := text
@@ -205,12 +139,215 @@ func (r *Runner) Run(ctx context.Context, name, task string) (*Outcome, error) {
 		// parent gets what the child did: the files it touched and its
 		// closing words.
 		digest := 0
-		if c.Cfg != nil {
-			digest = c.Cfg.Agent.ResolvedToolDigestBytes()
+		if r.c.Cfg != nil {
+			digest = r.c.Cfg.Agent.ResolvedToolDigestBytes()
 		}
 		report = skillReport(s.Name, task, out, digest)
 	}
 	return &Outcome{Text: text, Report: report, Steps: out.Steps()}, nil
+}
+
+// childCall is what one call asks of a skill, whichever door it came through.
+type childCall struct {
+	// kind names the child in its events and in the request log.
+	kind string
+	task string
+	// maxSteps is the call's own step limit; 0 leaves the project's.
+	maxSteps int
+	onEvent  func(agent.AgentEvent)
+}
+
+// runChild runs s as a child agent, on a layer of its own that commits when
+// the child succeeds. The outcome says what the child managed even when err is
+// set; it is nil when none was started.
+func (r *Runner) runChild(ctx context.Context, s *skills.Skill, call childCall) (*app.ChildOutcome, error) {
+	systemPrompt, goal, err := r.promptOf(s, call.task)
+	if err != nil {
+		return nil, fmt.Errorf("skill %q: %w", s.Name, err)
+	}
+	childTools, err := r.toolsOf(s)
+	if err != nil {
+		return nil, fmt.Errorf("skill %q: %w", s.Name, err)
+	}
+	m, err := r.modelOf(s)
+	if err != nil {
+		return nil, fmt.Errorf("skill %q: %w", s.Name, err)
+	}
+
+	opts := r.options(m, func(o *agent.Options) {
+		if call.maxSteps > 0 {
+			o.MaxSteps = call.maxSteps
+		}
+		o.CustomTools = childTools
+		o.SystemPromptOverride = systemPrompt
+		o.OnEvent = call.onEvent
+	})
+
+	out, err := app.RunChild(ctx, app.ChildRun{
+		Client:    m.client,
+		Validator: r.c.Validator,
+		Tools:     r.c.Runner,
+		Options:   opts,
+		Goal:      goal,
+		Kind:      call.kind,
+		Events:    r.c.Events,
+	})
+	if err != nil {
+		return out, fmt.Errorf("skill %q: %w", s.Name, err)
+	}
+	return out, nil
+}
+
+// promptOf is what s's child is told: the skill's body as the system prompt
+// and the task as the user turn. A skill on the build agent keeps that agent's
+// own system prompt (system is empty) and brings its body with the task.
+//
+// An empty task is a normal way to run a command — its body carries the
+// instructions — but the agent still needs a user turn to answer, so it gets
+// one that says what was asked.
+func (r *Runner) promptOf(s *skills.Skill, task string) (system, goal string, err error) {
+	body, err := skills.ExpandRefs(s.Body, r.c.Refs)
+	if err != nil {
+		return "", "", err
+	}
+	goal = strings.TrimSpace(task)
+	if s.Base != skills.BaseBuild {
+		if goal == "" {
+			goal = "Run the /" + s.Name + " command."
+		}
+		return strings.ReplaceAll(body, "$ARGUMENTS", task), goal, nil
+	}
+	if !strings.Contains(body, "$ARGUMENTS") {
+		body = strings.TrimSpace(body) + "\n\n$ARGUMENTS"
+	}
+	return "", strings.TrimSpace(strings.ReplaceAll(body, "$ARGUMENTS", goal)), nil
+}
+
+// toolsOf is the tool list of s's child: what the skill names, as far as the
+// run's consent goes. One that names none has build's list when it is based on
+// build — nil, which the agent fills in — and else the read-only list every
+// child without one gets.
+func (r *Runner) toolsOf(s *skills.Skill) ([]llm.ToolDef, error) {
+	if len(s.Tools) == 0 {
+		if s.Base == skills.BaseBuild {
+			return nil, nil
+		}
+		return tools.ListToolsForChild(), nil
+	}
+	for _, t := range s.Tools {
+		if !config.ValidAgentTool(t) {
+			return nil, fmt.Errorf("invalid tool name %q", t)
+		}
+	}
+	c := r.c
+	resolved, err := tools.ResolveToolNamesWithPolicy(s.Tools, tools.Capabilities{
+		Exec:    c.AllowExec,
+		Web:     c.AllowWeb,
+		Browser: c.AllowBrowser,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("resolve tools: %w", err)
+	}
+	// When policy removes every tool a skill asked for (a skill whose only
+	// tools are bash and git.commit, run without --allow-exec), a child with
+	// no way to act burns its retries and ends with an opaque error. The
+	// operator gets the cause instead.
+	if len(resolved) == 0 {
+		return nil, fmt.Errorf("every tool in `tools: %v` is disabled by current policy "+
+			"(allow_exec=%v allow_web=%v allow_browser=%v) — re-run with the appropriate --allow-* flag or drop the gated tools from the skill",
+			s.Tools, c.AllowExec, c.AllowWeb, c.AllowBrowser)
+	}
+	return resolved, nil
+}
+
+// childModel is what a skill's child runs on.
+type childModel struct {
+	client llm.Client
+	// endpoint is the config section the client was built from.
+	endpoint llm.LLMConfig
+	// provider and name are what its tokens are recorded under.
+	provider, name string
+	// own: the skill named the provider or the model itself.
+	own bool
+}
+
+// modelOf is the turn's model, or the one s names.
+func (r *Runner) modelOf(s *skills.Skill) (childModel, error) {
+	c := r.c
+	m := childModel{client: c.Client, own: s.Provider != "" || s.Model != ""}
+	if c.Cfg != nil {
+		m.endpoint = c.Cfg.LLM
+	}
+	switch {
+	case !m.own:
+		m.provider, m.name = c.ProviderLabel, c.ModelLabel
+	case c.FixedClient:
+		if c.Cfg != nil && s.Provider != "" {
+			if p, ok := c.Cfg.FindProvider(s.Provider); ok {
+				m.endpoint = p
+			}
+		}
+	case c.Cfg == nil:
+		return m, fmt.Errorf("it names a provider or model, but there is no project config to find it in")
+	default:
+		// A client of its own, with the standby and router its config asks
+		// for. The logger is set while it is built: the turn's client is
+		// shared with whatever runs beside this child, and is never touched.
+		client, endpoint, err := app.ClientFor(c.Cfg, s.Provider, s.Model, c.AgentLogger)
+		if err != nil {
+			return m, err
+		}
+		m.client, m.endpoint = client, endpoint
+	}
+	if m.own {
+		m.provider, m.name = s.Provider, s.Model
+	}
+	if m.name == "" {
+		m.name = m.endpoint.Model
+	}
+	if m.provider == "" {
+		m.provider = m.endpoint.Provider
+	}
+	if m.provider == "" {
+		m.provider = "openai"
+	}
+	return m, nil
+}
+
+// options is what a child on m runs with: the project's budgets, breakers,
+// step timeout, permission rules and history settings, as every other child
+// gets them, and what the run gives all its skills. set adds the skill's own.
+func (r *Runner) options(m childModel, set func(*agent.Options)) agent.Options {
+	c := r.c
+	settings := app.SettingsFrom(c.Cfg)
+	settings.CapPromptBytes(c.MaxPromptBytes)
+	return app.ChildOptions(&settings, func(o *agent.Options) {
+		if o.MaxSteps <= 0 {
+			o.MaxSteps = defaultMaxSteps
+		}
+		// On the project's model the project's prompt family holds, which
+		// llm.prompt_family may have chosen by name; a child on another model
+		// follows that one.
+		if c.Cfg != nil && !m.own && m.name == c.Cfg.LLM.Model {
+			o.PromptFamily = settings.PromptFamily
+		}
+		o.ProviderLabel, o.ModelLabel = m.provider, m.name
+		o.ResponseFormat = agent.ResolveResponseFormat(m.endpoint, m.provider, agent.ResponseFormatToolAgent)
+		o.CompactionClient = c.CompactionClient
+		o.CompactionContextTokens = c.CompactionContextTokens
+		o.AllowExec = c.AllowExec
+		o.AllowWeb = c.AllowWeb
+		o.AllowBrowser = c.AllowBrowser
+		o.AgentLogger = c.AgentLogger
+		o.HooksRunner = c.HooksRunner
+		o.UsageTracker = c.UsageTracker
+		o.PermissionRequester = c.PermissionRequester
+		o.Debug = c.Debug
+		agent.ApplyHistoryConfig(o, c.Cfg)
+		// SubtaskRunner and SkillRunner stay nil: a skill starts no agents of
+		// its own, and a workflow's order is the workflow's.
+		set(o)
+	})
 }
 
 // skillReport is what the parent reads back from skill_invoke when the child
@@ -226,21 +363,4 @@ func skillReport(name, task string, out *app.ChildOutcome, digestBudget int) str
 		closing = "completed; see the files touched above"
 	}
 	return agenthistory.FormatSubagentResult("skill:"+name, task, out.History, closing, digestBudget)
-}
-
-// childModel is the model a skill child runs on: its own, its provider's, or
-// the turn's. The prompt family follows it.
-func childModel(cfg *config.ProjectConfig, provider, model string) string {
-	if model != "" {
-		return model
-	}
-	if cfg == nil {
-		return ""
-	}
-	if provider != "" {
-		if p, ok := cfg.FindProvider(provider); ok {
-			return p.Model
-		}
-	}
-	return cfg.LLM.Model
 }

@@ -54,7 +54,7 @@ func failStep() func() (*llm.CompleteResponse, error) {
 	return func() (*llm.CompleteResponse, error) { return nil, errors.New("the model refused") }
 }
 
-func newSkillRunner(t *testing.T, client llm.Client) (*Runner, *tools.Runner) {
+func newSkillRunner(t *testing.T, client llm.Client, set ...func(*Config)) (*Runner, *tools.Runner) {
 	t.Helper()
 	root := t.TempDir()
 	tr, err := tools.NewRunner(root, tools.RunnerOptions{DryRun: true})
@@ -66,15 +66,19 @@ func newSkillRunner(t *testing.T, client llm.Client) (*Runner, *tools.Runner) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := New(Config{
-		Cfg:       config.DefaultConfig(root),
+	cfg := config.DefaultConfig(root)
+	cfg.Agent.MaxSteps = 4
+	c := Config{
+		Cfg:       cfg,
 		Skills:    []*skills.Skill{{Name: "writer", Description: "writes a file", Body: "Write the file named in the task.", Tools: []string{"read", "write"}}},
 		Client:    client,
 		Validator: v,
 		Runner:    tr,
-		MaxSteps:  4,
-	})
-	return r, tr
+	}
+	for _, f := range set {
+		f(&c)
+	}
+	return New(c), tr
 }
 
 // A skill's child writes into a layer of its own: when it succeeds the edit
