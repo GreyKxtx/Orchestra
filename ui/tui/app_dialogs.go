@@ -717,6 +717,7 @@ func (a *App) respawnRPCCmd() tea.Cmd {
 	oldRPC := a.rpc
 	oldCancel := a.rpcCancel
 	a.rpc = nil
+	a.coreFailed = false
 	a.rpcCancel = nil
 	a.rpcGen++ // old listener's pending events (incl. ConnectionClosed) become stale
 	a.coreSessionID = ""

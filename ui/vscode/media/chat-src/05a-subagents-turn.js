@@ -184,6 +184,32 @@
     turnNotices = new Set();
   }
 
+  /**
+   * Draw saved messages while a turn may be running: what it says next goes on
+   * in its own answer, and what its calls answer goes to its own calls, though
+   * an old call had the same id.
+   * @param {() => void} draw
+   */
+  function besideRunningTurn(draw) {
+    flushAssistantMarkdown();
+    const turn = [assistantTurn, assistantTurnInner, assistantBubble, streamRawText, toolTraceEl, toolTraceSummary];
+    const thought = [reasoningDetails, reasoningBody, reasoningStarted];
+    const calls = [turnToolCount, turnToolFirstStart, turnToolLastEnd];
+    const said = [stepTexts, turnNotices];
+    const blocks = [...toolBlocks];
+    const args = [...toolArgs];
+    const lead = { ...saLead };
+    resetTurnState();
+    draw();
+    [assistantTurn, assistantTurnInner, assistantBubble, streamRawText, toolTraceEl, toolTraceSummary] = turn;
+    [reasoningDetails, reasoningBody, reasoningStarted] = thought;
+    [turnToolCount, turnToolFirstStart, turnToolLastEnd] = calls;
+    [stepTexts, turnNotices] = said;
+    blocks.forEach(([id, block]) => toolBlocks.set(id, block));
+    args.forEach(([id, raw]) => toolArgs.set(id, raw));
+    Object.assign(saLead, lead);
+  }
+
   // noteTurnToolStart/End track the group's wall clock. The TUI's tool group
   // shows this in its footer (ui/tui/view/tool_group.go); without it the
   // webview could say a turn ran nine tools but never how long that cost.

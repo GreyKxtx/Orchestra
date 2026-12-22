@@ -73,14 +73,15 @@ func (s *Session) record(id string) {
 }
 
 // TurnStarted names the turn: its message is in the core's chat, and the
-// answer will be.
+// answer will be. A turn stopped before it had a name may be heard of only now,
+// so a second name is the right one.
 func (s *Session) TurnStarted(id string) {
 	if s.turn == nil || id == "" || id == s.turnID {
 		return
 	}
 	for i := s.turnAt - 1; i >= 0; i-- {
 		if m := &s.Messages[i]; m.Role == RoleUser {
-			if m.TurnID == "" {
+			if m.TurnID == "" || m.TurnID == s.turnID {
 				m.TurnID = id
 			}
 			break

@@ -133,8 +133,13 @@ func (a *App) rewindToCheckpointCmd(cp view.RewindCheckpoint) tea.Cmd {
 		a.showToast("rewind требует активную сессию ядра")
 		return nil
 	}
+	if a.rewinding() {
+		a.showToast("чат уже возвращается к другому сообщению")
+		return nil
+	}
 	label := strings.TrimSpace(cp.Label)
 	sid, rpc := a.coreSessionID, a.rpc
+	a.rewindingSession = sid
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
@@ -160,21 +165,23 @@ func (a *App) resetReview() {
 }
 
 func (a *App) handleSessionRewindResult(m sessionRewindResultMsg) tea.Cmd {
+	if m.session == a.rewindingSession {
+		a.rewindingSession = ""
+	}
 	if m.session != a.coreSessionID {
 		return nil
 	}
 	if m.err != nil {
 		a.session.AppendSystemNotice(state.SystemKindError, "rewind: "+m.err.Error())
 		a.chat.SetMessages(a.session.Messages)
-		return nil
+		return a.startNextQueuedTurn()
 	}
 	a.session.Clear()
-	a.msgQueue = nil
 	a.resetReview()
 	// The edits that wait are not taken back with the messages about them.
 	a.showChat(m.got)
 	a.showToast("rewind · " + m.label)
-	return nil
+	return a.startNextQueuedTurn()
 }
 
 type sessionForkResultMsg struct {

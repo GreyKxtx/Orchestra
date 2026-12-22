@@ -21,6 +21,43 @@ func (a *App) enqueueMessage(text string) {
 	a.msgQueue = append(a.msgQueue, text)
 }
 
+// mustWait reports that a message has nowhere to go yet: the core is being
+// started, or opens the chat, or cuts it. It waits in the queue; an App made
+// without a core has nothing to wait for.
+func (a *App) mustWait() bool {
+	if a.rpc == nil {
+		return a.cfg.Binary != "" && !a.coreFailed
+	}
+	return a.startingSession || a.rewinding()
+}
+
+// rewinding reports whether the open chat is being cut.
+func (a *App) rewinding() bool {
+	return a.rewindingSession != "" && a.rewindingSession == a.coreSessionID
+}
+
+// returnQueue puts what waited to be sent back where it was typed, above what
+// is there.
+func (a *App) returnQueue() {
+	if len(a.msgQueue) == 0 {
+		return
+	}
+	texts := a.msgQueue
+	if !a.inputEmpty() {
+		texts = append(texts, a.input.Value())
+	}
+	a.input.SetValue(strings.Join(texts, "\n\n"))
+	a.msgQueue = nil
+}
+
+// noteCoreFailed says why there is no core, and gives back what waited for it.
+func (a *App) noteCoreFailed(why string) {
+	a.coreFailed = true
+	a.returnQueue()
+	a.session.AppendMessage(state.Message{Role: state.RoleSystem, Text: "[error] " + why})
+	a.chat.SetMessages(a.session.Messages)
+}
+
 func (a *App) queuedMessageCount() int {
 	return len(a.msgQueue)
 }
@@ -28,7 +65,7 @@ func (a *App) queuedMessageCount() int {
 // startNextQueuedTurn pops the next queued message and kicks off an agent turn.
 // Returns nil when the queue is empty or RPC is unavailable.
 func (a *App) startNextQueuedTurn() tea.Cmd {
-	if len(a.msgQueue) == 0 || a.rpc == nil {
+	if len(a.msgQueue) == 0 || a.rpc == nil || a.mustWait() {
 		return nil
 	}
 	text := a.msgQueue[0]
@@ -50,8 +87,15 @@ func (a *App) submitUserMessage(text string) tea.Cmd {
 		a.showToast("/attach <path>")
 		return nil
 	}
-	if a.rpc != nil && a.startingSession {
-		a.enqueueMessage(text) // goes when the core has the chat open
+	if a.mustWait() {
+		a.enqueueMessage(text)
+		a.showToast("В очереди — отправится, когда core будет готов")
+		return nil
+	}
+	if a.rpc == nil && a.cfg.Binary != "" {
+		a.enqueueMessage(text)
+		a.returnQueue()
+		a.showToast("core не запущен — сообщение не отправлено")
 		return nil
 	}
 	atts := a.takeStagedAttachments()
@@ -85,7 +129,7 @@ func (a *App) submitUserMessage(text string) tea.Cmd {
 	a.openAssistantTurn()
 
 	if a.rpc == nil {
-		// Echo fallback (tests without core).
+		// An App made without a core: its tests.
 		a.session.Event(a.now(), wire.AgentEvent{Type: wire.EventMessageDelta, Content: "echo: " + text})
 		a.session.EndTurn(a.now(), nil, false)
 		a.chat.SetMessages(a.session.Messages)
@@ -151,6 +195,10 @@ func (a *App) cmdResumeTurn() tea.Cmd {
 			Text:       "нечего продолжать: у этой сессии нет прерванного хода",
 		})
 		a.chat.SetMessages(a.session.Messages)
+		return nil
+	}
+	if a.mustWait() {
+		a.showToast("чат ещё открывается — повторите /resume")
 		return nil
 	}
 	a.resumableTurnID = ""

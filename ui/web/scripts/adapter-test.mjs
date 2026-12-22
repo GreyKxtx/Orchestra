@@ -3515,7 +3515,7 @@ test("what the settings panel saves reaches the project's core", async () => {
   b.postFromFrame("settings-frame", { type: "upsertMCP", name: "files", command: "npx files", env: "", allowed_tools: [], disabled: false });
   await tick();
   const saved = b.sent.find((m) => m.method === "mcp.upsert");
-  assert.deepEqual(plain(saved.params.server), { name: "files", command: ["npx", "files"], disabled: false });
+  assert.deepEqual(plain(saved.params.server), { name: "files", command: ["npx", "files"], disabled: false, allowed_tools: [] });
   b.deliverTo("A", { jsonrpc: "2.0", id: saved.id, result: { servers: [] } });
   await tick();
   assert.equal(posted.find((m) => m.type === "error"), undefined);
@@ -5340,4 +5340,233 @@ test("the conversation is announced to a screen reader, once a turn has settled"
   b.deliver({ jsonrpc: "2.0", id: turn.id, result: {} });
   await tick();
   assert.equal(states.pop(), "false");
+});
+
+test("a subagent's checklist does not take the place of the turn's own", async () => {
+  const b = await handshake(loadBundle());
+  dispatch(b, sendMsg("build it"));
+  const list = (content) => JSON.stringify([{ id: "1", content, status: "pending" }]);
+  b.deliver(agentEvent("s-1", { type: "todos_updated", content: list("mine") }));
+  b.deliver(agentEvent("s-1", { type: "todos_updated", scope: "child", task_id: "c1", content: list("the subagent's") }));
+  await tick();
+  assert.deepEqual(b.inbound.filter((m) => m.type === "todosUpdate").map((m) => m.todos[0].content), ["mine"]);
+});
+
+// ---- one prompt after another ---------------------------------------------
+
+const promptButtons = (b) => b.elementById("overlay-options").querySelectorAll("button").map((n) => n.textContent);
+const askQuestion = (b, id, sessionId, question) =>
+  b.deliver({ jsonrpc: "2.0", id, method: "question/ask", params: { questions: [question], session_id: sessionId, turn_id: "t" } });
+const askPermission = (b, id, sessionId) =>
+  b.deliver({
+    jsonrpc: "2.0",
+    id,
+    method: "permission/request",
+    params: { tool: "bash", kind: "exec", description: "rm x", session_id: sessionId, turn_id: "t2" },
+  });
+
+test("a permission has none of the options of a question left in another chat", async () => {
+  const b = await handshake(loadBundle({ dom: true }));
+  askQuestion(b, "q", "s-1", { question: "Which?", options: ["Postgres", "SQLite"] });
+  await tick();
+  assert.equal(promptButtons(b).length, 2);
+  await openChat(b, "s-2");
+  askPermission(b, "p", "s-2");
+  await tick();
+  assert.deepEqual(promptButtons(b), []);
+  assert.ok(!b.elementById("overlay").classList.contains("hidden"), "the permission is not asked");
+});
+
+test("a permission has neither the options nor the field of a question the person stopped", async () => {
+  for (const question of [{ question: "Which?", options: ["Postgres", "SQLite"] }, { question: "Name?" }]) {
+    const b = await handshake(loadBundle({ dom: true }));
+    dispatch(b, sendMsg("hi"));
+    await tick();
+    askQuestion(b, "q", "s-1", question);
+    await tick();
+    dispatch(b, { type: "cancelTurn" });
+    const turn = b.sent.filter((m) => m.method === "session.message").pop();
+    b.deliver({ jsonrpc: "2.0", id: turn.id, error: { code: -32000, message: "request cancelled" } });
+    for (let i = 0; i < 6; i++) await tick();
+    askPermission(b, "p", "s-1");
+    await tick();
+    assert.deepEqual(promptButtons(b), []);
+    assert.ok(b.elementById("overlay-input").classList.contains("hidden"), "a field for typing stands under a permission");
+  }
+});
+
+// ---- older messages shown while the agent answers -------------------------
+
+test("older messages shown during a turn leave the running answer alone", async () => {
+  const b = await handshake(loadBundle({ dom: true }));
+  const rows = [];
+  for (let i = 0; i < 40; i++) {
+    // Small models number their calls from one in every answer.
+    const call = { id: "call_1", name: "bash", argsRaw: '{"command":"ls"}', result: "old " + i, status: "completed" };
+    rows.push(
+      { role: "user", text: "q" + i, turn_id: "o" + i },
+      { role: "assistant", text: "a" + i, turn_id: "o" + i, segments: [{ kind: "tools", tools: [call] }, { kind: "text", text: "a" + i }] }
+    );
+  }
+  await openChat(b, "s-1", { ui_messages: rows });
+  dispatch(b, sendMsg("go"));
+  for (let i = 0; i < 6; i++) await tick();
+  b.deliver(agentEvent("s-1", turnStarted("s-1", rows.length)));
+  b.deliver(agentEvent("s-1", { type: "tool_call_start", tool_call_id: "call_1", tool_call_name: "bash", step: 1 }));
+  await tick();
+  const log = b.elementById("messages");
+  const running = log.querySelectorAll(".tool-block").pop();
+  log.querySelector(".history-more").click();
+  await tick();
+  b.deliver(agentEvent("s-1", { type: "tool_call_completed", tool_call_id: "call_1", tool_call_name: "bash", content: "new", step: 1 }));
+  await tick();
+  assert.ok(!running.classList.contains("running"), "the end of the running call went to an old one");
+
+  // And in the middle of a paragraph.
+  const c = await handshake(loadBundle({ dom: true }));
+  await openChat(c, "s-1", { ui_messages: rows });
+  dispatch(c, sendMsg("go"));
+  for (let i = 0; i < 6; i++) await tick();
+  c.deliver(agentEvent("s-1", turnStarted("s-1", rows.length)));
+  c.deliver(agentEvent("s-1", { type: "message_delta", content: "The answer begins" }));
+  await tick();
+  const page = c.elementById("messages");
+  page.querySelector(".history-more").click();
+  await tick();
+  c.deliver(agentEvent("s-1", { type: "message_delta", content: " and goes on." }));
+  for (let i = 0; i < 6; i++) await tick();
+  const said = page.querySelectorAll(".turn-text").map((n) => n.textContent);
+  assert.deepEqual(said.filter((t) => t.includes("The answer")), ["The answer begins and goes on."]);
+  assert.equal(said[0], "a0", "the older messages are not above the others");
+});
+
+// ---- the settings panel ----------------------------------------------------
+
+/** The settings panel on its own: what it is told, what it asks for, what it shows. */
+function loadSettings() {
+  const document = miniDocument();
+  const listeners = [];
+  const posted = [];
+  const page = {
+    document,
+    console,
+    setTimeout,
+    clearTimeout,
+    navigator: { language: "en" },
+    localStorage: { getItem: () => null, setItem() {} },
+    requestAnimationFrame: (f) => setTimeout(f, 0),
+    acquireVsCodeApi: () => ({ postMessage: (m) => posted.push(m), getState: () => null, setState() {} }),
+    addEventListener: (type, f) => type === "message" && listeners.push(f),
+    removeEventListener() {},
+  };
+  page.window = page.parent = page;
+  vm.createContext(page);
+  vm.runInContext(fs.readFileSync(path.join(repoRoot, "ui/vscode/media/settings.bundle.js"), "utf8"), page);
+  const id = (x) => document.getElementById(x);
+  const send = (msg) => listeners.forEach((f) => f({ data: msg, source: page, origin: "null" }));
+  const llm = (models) => ({
+    activeProvider: "p",
+    activeModel: "old",
+    providers: [{ key: "p", name: "p", active: true, ready: true, current_model: "old", api_base: "http://x", models }],
+  });
+  return {
+    id,
+    send,
+    posted,
+    llm,
+    state: (servers) =>
+      send({
+        type: "state",
+        llm: {},
+        prompt: {},
+        agents: { agents: [] },
+        index: {},
+        skills: [],
+        extension: {},
+        providerCatalog: llm(undefined),
+        mcp: { servers },
+        mcpCatalog: { entries: [] },
+      }),
+    openServer: (n) => id("mcpList").querySelectorAll(".mcp-installed-row-main")[n].click(),
+    toolBoxes: () => id("mcpToolsList").querySelectorAll("input"),
+    /** What Save sends as the server's allow-list. */
+    savedTools: () => {
+      posted.length = 0;
+      id("saveMCP").click();
+      const sent = posted.find((m) => m.type === "upsertMCP");
+      return sent && plain(sent.allowed_tools);
+    },
+  };
+}
+
+const limited = { name: "gh", command: ["npx", "gh"], allowed_tools: ["read_*"] };
+
+test("Save keeps a server's allowed tools that nobody has switched", () => {
+  for (const [what, server] of [
+    ["off", { ...limited, disabled: true, status: "disabled" }],
+    ["its tools still loading", { ...limited, status: "error" }],
+    ["its tools known, one allowed by a pattern", { ...limited, status: "running", tools: ["read_issue", "close_issue"] }],
+  ]) {
+    const s = loadSettings();
+    s.state([server]);
+    s.openServer(0);
+    assert.deepEqual(s.savedTools(), ["read_*"], what);
+  }
+});
+
+test("the switches of a server's tools say what is allowed, and Save sends what they say", () => {
+  const s = loadSettings();
+  const server = { ...limited, status: "running", tools: ["read_issue", "close_issue"] };
+  s.state([server]);
+  s.openServer(0);
+  assert.deepEqual(s.toolBoxes().map((b) => b.checked), [true, false]);
+  s.toolBoxes()[1].checked = true;
+  assert.deepEqual(s.savedTools(), [], "every tool of a known list is all of them");
+
+  s.openServer(0);
+  s.toolBoxes()[0].checked = false;
+  s.toolBoxes()[1].checked = true;
+  assert.deepEqual(s.savedTools(), ["close_issue"]);
+
+  // No tool at all has no word in the config: an empty list allows every one.
+  s.openServer(0);
+  s.toolBoxes()[0].checked = false;
+  assert.equal(s.savedTools(), undefined, "all switched off was saved as all allowed");
+});
+
+test("the tools of one server are not drawn in another's form", () => {
+  const s = loadSettings();
+  s.state([
+    { ...limited, status: "error" },
+    { name: "docs", command: ["npx", "docs"], allowed_tools: ["search"], disabled: true, status: "disabled" },
+  ]);
+  s.openServer(0);
+  assert.equal(s.posted.find((m) => m.type === "testMCP").name, "gh");
+  s.openServer(1);
+  s.send({ type: "mcpTestResult", result: { ok: true, name: "gh", tools: ["read_issue"] } });
+  assert.deepEqual(s.toolBoxes().map((b) => b.getAttribute("data-tool")), ["search"]);
+  assert.deepEqual(s.savedTools(), ["search"]);
+});
+
+test("a model picked while the providers are asked for theirs stays picked", () => {
+  const s = loadSettings();
+  s.state([]);
+  s.id("modelSearch").value = "new-model";
+  (s.id("modelSearch").listeners.input || []).forEach((f) => f({ target: s.id("modelSearch") }));
+  s.id("modelList").querySelector("button").click();
+  assert.equal(s.id("model").value, "new-model");
+  s.send({ type: "providerCatalog", catalog: s.llm([{ id: "old" }, { id: "new-model" }]) });
+  assert.equal(s.id("model").value, "new-model");
+  // Read again after Save, the panel shows what the core has.
+  s.state([]);
+  assert.equal(s.id("model").value, "old");
+});
+
+test("the panel stops saying that models load when they could not be had", () => {
+  const s = loadSettings();
+  s.state([]);
+  s.send({ type: "modelsBusy", busy: true });
+  assert.match(s.id("modelsStatus").textContent, /Loading/);
+  s.send({ type: "modelsBusy", busy: false });
+  assert.doesNotMatch(s.id("modelsStatus").textContent, /Loading/);
 });

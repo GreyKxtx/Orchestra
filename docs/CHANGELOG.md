@@ -24,6 +24,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Windows junctions out of the workspace** are refused again.
 - **`qwen2.5-coder-7b` on your own server** is no longer cleared on every load.
 - **Error texts in `llm_log.jsonl` and in OpenTelemetry traces** are stripped of keys.
+- **Saving an MCP server keeps its allowed tools.** While the settings did not know the server's tools — it was off, in error or still being asked — Save allowed all of them. The list now stays unless you move a switch, and patterns such as `read_*` show as the tools they allow. Switching every tool off is refused: turn the server off instead.
 
 ### Changed — the core keeps the chat (2026-12)
 
@@ -66,6 +67,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **A page closed or reloaded while the agent works can be opened again.** What the turn still had to say to the closed page waited for ever, the project stayed taken, and the page said "Reconnecting" until Orchestra was restarted.
 - **A stray key no longer accepts or discards edits.** While edits waited for review, `Enter`, `A` and `X` worked on the whole page: a letter typed into the search of chats threw an edit away, and `Enter` on "Discard" accepted everything. They now work only while the review list is open, and never in a text field.
 - **The context gauge in VS Code measures against `num_ctx`** when it is smaller than what the model could take.
+- **VS Code: the end of a turn, Stop, Rewind and Branch act on the chat they belong to**, also when you open another chat at that moment. After the core stops by itself, the next message goes to the chat on screen.
+- **"Show older messages" during a turn leaves the answer alone.** The words that followed were written into an old message.
+- **Web: a permission prompt no longer shows the options of the question before it.**
+- **A subagent's checklist no longer replaces the turn's own.**
+- **Settings: a model picked while the list is still loading stays picked**, and "Loading models…" ends when a provider does not answer.
+- **"Test" works for MCP servers with a `url`.** It said "command is empty" whatever was wrong with the server.
+- **TUI: a message sent while the core starts again is not lost.** After a change of provider, model or MCP server it was answered "echo: …" and gone. It now waits and is sent; if the core does not start, it returns to the input. A message sent during a rewind waits too.
+- **TUI: edits left by a stopped turn no longer show up in the chat opened after it**, and a rewind goes to the right message when a turn was stopped at its very start.
 
 ### Fixed — edits and the code graph (2026-12)
 

@@ -203,8 +203,7 @@ func (a *App) handleOnboardingDone(m onboardingDoneMsg) tea.Cmd {
 	a.showOnboarding = false
 	cfg, err := config.Load(m.configPath)
 	if err != nil {
-		a.session.AppendMessage(state.Message{Role: state.RoleSystem, Text: "[error] failed to load config: " + err.Error()})
-		a.chat.SetMessages(a.session.Messages)
+		a.noteCoreFailed("failed to load config: " + err.Error())
 		return nil
 	}
 	a.cfg.Model = cfg.LLM.Model
@@ -262,11 +261,11 @@ func (a *App) updateCoreMsg(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 			if m.cancel != nil {
 				m.cancel() // release the spawn context — otherwise it leaks
 			}
-			a.session.AppendMessage(state.Message{Role: state.RoleSystem, Text: "[error] failed to connect to core: " + m.err.Error()})
-			a.chat.SetMessages(a.session.Messages)
+			a.noteCoreFailed("failed to connect to core: " + m.err.Error())
 			return a, nil, true
 		}
 		a.rpc = m.client
+		a.coreFailed = false
 		a.rpcCancel = m.cancel
 		a.rpcGen++ // invalidate any listener still attached to the old client
 		a.coreSessionID = ""

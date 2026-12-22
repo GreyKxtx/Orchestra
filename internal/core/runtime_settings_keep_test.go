@@ -72,7 +72,9 @@ func TestMCPUpsert_KeepsWhatTheParamsCannotSay(t *testing.T) {
 
 	// A command given to a server that had an address replaces the address.
 	upsert(core.MCPServerParams{Name: "remote", Command: []string{"run-it"}})
-	want := config.MCPServerConfig{Name: "remote", Command: []string{"run-it"}, AllowElicitation: true, Disabled: true}
+	want := config.MCPServerConfig{
+		Name: "remote", Command: []string{"run-it"}, AllowedTools: []string{"search"}, AllowElicitation: true, Disabled: true,
+	}
 	if got := saved().MCP.Servers[0]; !reflect.DeepEqual(got, want) {
 		t.Fatalf("switched to a command:\n%#v\nwant\n%#v", got, want)
 	}

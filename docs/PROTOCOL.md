@@ -452,11 +452,11 @@ Mutate `mcp.servers` in `.orchestra.yml` (default `persist: true`) and **hot-rel
 
 Server fields: `name`, `command[]`, `env`, `disabled`, `call_timeout_s`, `allowed_tools`.
 
-`mcp.upsert` меняет у уже настроенного сервера только эти поля; остальное (`url`, `headers`, `bearer_token_env`, `oauth`, `allow_sampling`, `allow_elicitation`) остаётся как в конфиге. У удалённого сервера `command` не нужен; если его прислать, он заменит адрес.
+`mcp.upsert` меняет у уже настроенного сервера только эти поля; остальное (`url`, `headers`, `bearer_token_env`, `oauth`, `allow_sampling`, `allow_elicitation`) остаётся как в конфиге. У удалённого сервера `command` не нужен; если его прислать, он заменит адрес. Без поля `allowed_tools` список разрешённых инструментов остаётся прежним; пустой список (`[]`) разрешает все. До этого отсутствие поля тоже означало «все».
 
 ### `mcp.test`
 
-Temporary connect (or use named cfg entry) and list tool names; does not persist.
+Temporary connect (or use named cfg entry) and list tool names; does not persist. По `name` проверяется и удалённый сервер (`url`) — с его заголовками, токеном или сохранённым входом OAuth. `tools` — все инструменты сервера, включая не входящие в `allowed_tools`. Запросы самого сервера (sampling, elicitation) при проверке не обслуживаются и не объявляются.
 
 ### `mcp.prompts`
 

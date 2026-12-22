@@ -139,6 +139,7 @@
         appendProviderBadge(btn, p);
         btn.addEventListener("click", () => {
           selectedProviderKey = p.key;
+          modelPicked = false;
           apiKeyVisible = false;
           populateProviderCreds(p, { force: true });
           // A model belongs to its provider: the one picked for the provider
@@ -180,6 +181,7 @@
     btn.appendChild(badge);
     btn.addEventListener("click", () => {
       selectedModelId = id;
+      modelPicked = true;
       syncHiddenFields();
       renderModels();
     });
@@ -257,6 +259,7 @@
       btn.appendChild(badge);
       btn.addEventListener("click", () => {
         selectedModelId = id;
+        modelPicked = true;
         syncHiddenFields();
         renderModels();
       });
@@ -270,12 +273,15 @@
     providers = catalog.providers || [];
     activeProviderKey = catalog.activeProvider || catalog.active_provider || "";
     activeModelId = catalog.activeModel || catalog.active_model || "";
+    if (resetSelection) modelPicked = false;
     if (resetSelection || !selectedProviderKey) {
       selectedProviderKey = activeProviderKey || (providers[0] && providers[0].key) || "";
       selectedModelId = activeModelId || "";
     }
     const cur = findProvider(selectedProviderKey);
-    if (cur && cur.active && cur.current_model) {
+    if (modelPicked) {
+      // The models of a slow provider come long after the panel is up.
+    } else if (cur && cur.active && cur.current_model) {
       selectedModelId = cur.current_model;
     } else if (resetSelection && activeModelId) {
       selectedModelId = activeModelId;
@@ -283,8 +289,7 @@
     syncHiddenFields();
     renderProviders();
     renderModels();
-    // The models of a slow provider come long after the panel is up; what was
-    // typed meanwhile stays.
+    // What was typed meanwhile stays too.
     if (cur && (resetSelection || !credsTyped())) populateProviderCreds(cur, { force: true });
   }
 

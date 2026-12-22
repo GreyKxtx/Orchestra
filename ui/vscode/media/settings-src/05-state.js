@@ -17,6 +17,7 @@
     }
     if (msg.type === "mcpTestResult") {
       const r = msg.result || {};
+      if (!mcpToolsLoading || r.name !== mcpToolsAsked) return; // of a form that is not open any more
       mcpToolsLoading = false;
       const out = el("mcpTestOut");
       if (out) {
@@ -106,8 +107,8 @@
     }
     if (msg.type === "modelsBusy") {
       const status = el("modelsStatus");
-      if (status)
-        status.textContent = msg.busy ? msg.message || i18n("set.models.loading") : status.textContent;
+      if (status && msg.busy) status.textContent = msg.message || i18n("set.models.loading");
+      if (!msg.busy) renderModels(); // they are here, or they are not to be had
       return;
     }
     if (msg.type === "providerCatalog") {
