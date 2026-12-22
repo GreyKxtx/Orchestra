@@ -72,6 +72,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - **An edit whose search is slightly off lands where it should or not at all.** With an indent the file does not have, the replacement was glued to the end of the line above; `x = 1 ` was replaced inside `x = 10`; a blank line that held spaces gave its spaces to the replacement as an indent, in a CRLF file also when the search was right.
 - **A unified diff can remove an SQL comment and change the last line break.** A removed `-- note` was taken for the header of another file and the diff refused; a line break added to or taken from the end of a file was dropped without a word.
+- **A unified diff leaves the other lines alone in a file with mixed line endings.** One Windows line break in a file turned every line of it into a Windows one, and the whole file showed as changed.
 - **A block that fits in two overlapping places is ambiguous.** The first was edited without a word.
 - **`orchestra mcp list-tools` lists remote servers.** One with a `url` was called misconfigured; one that did not start is now shown as such, there and in the TUI, whose test said "MCP OK".
 - **An edit with a typo in its search no longer glues the next line on.** When only the fuzzy passes found the block, the line break after it was replaced too, and `}` and the next statement ended up on one line. A match now ends where the search ends, as an exact one does.

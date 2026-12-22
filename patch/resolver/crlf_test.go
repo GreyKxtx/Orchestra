@@ -196,3 +196,49 @@ func TestApplySearchReplace_KeepsTheLineBreakBeforeTheEditInAMixedFile(t *testin
 		t.Fatalf("got %q, want %q", got, want)
 	}
 }
+
+// A diff changes the lines it names. One "\r\n" in a file used to turn every
+// line of it to CRLF, and the change of one line into a change of them all.
+func TestApplyUnifiedDiff_UntouchedLinesKeepTheirEndings(t *testing.T) {
+	for _, tc := range []struct{ name, file, diff, want string }{
+		{"mostly LF",
+			"a\nb\r\nc\nd\ne\n",
+			"@@ -3,2 +3,3 @@\n c\n-d\n+D\n+D2\n",
+			"a\nb\r\nc\nD\nD2\ne\n"},
+		{"mostly CRLF",
+			"a\r\nb\nc\r\nd\r\n",
+			"@@ -2,2 +2,3 @@\n b\n+new\n c\n",
+			"a\r\nb\nnew\r\nc\r\nd\r\n"},
+		{"as many of each, as in search_replace",
+			"a\r\nb\n",
+			"@@ -1,2 +1,3 @@\n a\n+new\n b\n",
+			"a\r\nnew\r\nb\n"},
+		{"a diff written with CRLF",
+			"a\nb\r\nc\n",
+			"@@ -3 +3,2 @@\r\n c\r\n+d\r\n",
+			"a\nb\r\nc\nd\n"},
+		{"an insertion after a last line without a break",
+			"a\r\nb\nc\r\nd",
+			"@@ -4 +4,2 @@\n-d\n\\ No newline at end of file\n+d\n+e\n",
+			"a\r\nb\nc\r\nd\r\ne\r\n"},
+		{"no line break left at the end",
+			"a\nb\r\nc\n",
+			"@@ -2,2 +2 @@\n b\n-c\n\\ No newline at end of file\n",
+			"a\nb\r\n"},
+		{"the last line break taken away",
+			"a\r\nb\nc\r\n",
+			"@@ -3 +3 @@\n-c\n+c\n\\ No newline at end of file\n",
+			"a\r\nb\nc"},
+		{"nothing but CRLF",
+			"a\r\nb\r\n",
+			"@@ -1,2 +1,3 @@\n a\n+x\n b\n",
+			"a\r\nx\r\nb\r\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := ApplyUnifiedDiff([]byte(tc.file), tc.diff)
+			if err != nil || string(got) != tc.want {
+				t.Fatalf("%v\n got %q\nwant %q", err, got, tc.want)
+			}
+		})
+	}
+}

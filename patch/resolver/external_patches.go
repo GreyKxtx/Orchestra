@@ -968,13 +968,13 @@ type hunk struct {
 var hunkHeaderRe = regexp.MustCompile(`^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@`)
 
 func applyUnifiedDiff(original string, diffText string) (string, error) {
-	// H10 in audit ledger: preserve the original file's line-ending
-	// convention. Previously we normalised everything to LF and emitted
-	// LF — silently converting CRLF files on every apply, churning every
-	// subsequent commit. Detect CRLF on input, normalise for matching,
-	// re-apply at the end.
-	originalCRLF := strings.Contains(original, "\r\n")
-	original = strings.ReplaceAll(original, "\r\n", "\n")
+	// Lines are compared without their endings. One the diff does not add
+	// keeps the ending it has (H10 in audit ledger), mixed files included; an
+	// added one takes the file's.
+	eol := "\n"
+	if mostlyCRLF(original) {
+		eol = "\r\n"
+	}
 	diffText = strings.ReplaceAll(diffText, "\r\n", "\n")
 
 	// The result ends as the original does, a new file with a line break (M15
@@ -991,7 +991,7 @@ func applyUnifiedDiff(original string, diffText string) (string, error) {
 		return "", fmt.Errorf("no hunks found")
 	}
 
-	var out []string
+	var out []textLine
 	origIdx := 0
 
 	for _, h := range hunks {
@@ -1018,21 +1018,21 @@ func applyUnifiedDiff(original string, diffText string) (string, error) {
 				if origIdx >= len(origLines) {
 					return "", fmt.Errorf("context exceeds file length")
 				}
-				if origLines[origIdx] != body {
+				if origLines[origIdx].text != body {
 					return "", fmt.Errorf("context mismatch at line %d", origIdx+1)
 				}
-				out = append(out, body)
+				out = append(out, origLines[origIdx])
 				origIdx++
 			case '-':
 				if origIdx >= len(origLines) {
 					return "", fmt.Errorf("remove exceeds file length")
 				}
-				if origLines[origIdx] != body {
+				if origLines[origIdx].text != body {
 					return "", fmt.Errorf("remove mismatch at line %d", origIdx+1)
 				}
 				origIdx++
 			case '+':
-				out = append(out, body)
+				out = append(out, textLine{body, eol})
 			case '\\':
 				// "\ No newline at end of file", about the line above it: a
 				// removed one says the old file had none, any other that the
@@ -1046,17 +1046,18 @@ func applyUnifiedDiff(original string, diffText string) (string, error) {
 	}
 
 	out = append(out, origLines[origIdx:]...)
-	res := strings.Join(out, "\n")
-	if endsWithNL && len(out) > 0 {
-		res += "\n"
+	var res strings.Builder
+	for i, l := range out {
+		res.WriteString(l.text)
+		switch {
+		case i == len(out)-1 && !endsWithNL:
+		case l.end == "":
+			res.WriteString(eol) // the last line of a file that ended without
+		default:
+			res.WriteString(l.end)
+		}
 	}
-	// Restore CRLF if the original file used it. The hunk-line bodies
-	// never contained \r (we stripped it at the top), and \n we added
-	// between lines + at EOF gets bumped up to \r\n.
-	if originalCRLF {
-		res = strings.ReplaceAll(res, "\n", "\r\n")
-	}
-	return res, nil
+	return res.String(), nil
 }
 
 func parseUnifiedDiff(diffText string) ([]hunk, error) {
@@ -1148,12 +1149,21 @@ func isFileHeader(lines []string) bool {
 	return len(lines) > 1 && strings.HasPrefix(lines[0], "--- ") && strings.HasPrefix(lines[1], "+++ ")
 }
 
-func splitLines(s string) (lines []string, endsWithNewline bool) {
-	if s == "" {
-		return nil, false
+// textLine is a line and what ends it: "\n", "\r\n", or nothing at the end of a
+// file without a final line break.
+type textLine struct{ text, end string }
+
+func splitLines(s string) (lines []textLine, endsWithNewline bool) {
+	for l := range strings.Lines(s) {
+		text, end := l, ""
+		if t, ok := strings.CutSuffix(l, "\r\n"); ok {
+			text, end = t, "\r\n"
+		} else if t, ok := strings.CutSuffix(l, "\n"); ok {
+			text, end = t, "\n"
+		}
+		lines = append(lines, textLine{text, end})
 	}
-	s, endsWithNewline = strings.CutSuffix(s, "\n")
-	return strings.Split(s, "\n"), endsWithNewline
+	return lines, strings.HasSuffix(s, "\n")
 }
 
 func atoi(s string) int {
@@ -1226,11 +1236,17 @@ func fitReplacement(matched, replace, file string) string {
 // each edit's untouched neighbours as changed. A file that is mostly LF, or
 // has no line breaks, takes replace as it is.
 func matchLineEndings(replace, file string) string {
-	crlf := strings.Count(file, "\r\n")
-	if crlf == 0 || crlf*2 < strings.Count(file, "\n") || !strings.Contains(replace, "\n") {
+	if !mostlyCRLF(file) || !strings.Contains(replace, "\n") {
 		return replace
 	}
 	return strings.ReplaceAll(strings.ReplaceAll(replace, "\r\n", "\n"), "\n", "\r\n")
+}
+
+// mostlyCRLF says which line ending new lines in file take: "\r\n" where at
+// least half of its lines have it.
+func mostlyCRLF(file string) bool {
+	crlf := strings.Count(file, "\r\n")
+	return crlf > 0 && crlf*2 >= strings.Count(file, "\n")
 }
 
 // ApplyUnifiedDiff applies a unified diff to content. Returns new content, or a
