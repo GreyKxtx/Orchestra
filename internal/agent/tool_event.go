@@ -2,6 +2,7 @@ package agent
 
 import (
 	"errors"
+	"unicode/utf8"
 
 	"github.com/orchestra/orchestra/internal/agent/format"
 	"github.com/orchestra/orchestra/llm"
@@ -49,22 +50,24 @@ func toolCallCompletedStreamEvent(name, toolCallID string, out []byte, callErr e
 		ToolCallID:   toolCallID,
 	}
 	if callErr != nil {
-		msg := "error: " + callErr.Error()
-		if len(msg) > toolCompletedPreviewMax {
-			msg = msg[:toolCompletedPreviewMax] + "...(truncated)"
-		}
-		ev.Content = msg
+		ev.Content = toolCompletedPreview("error: " + callErr.Error())
 		return ev
 	}
-	if len(out) > 0 {
-		if len(out) > toolCompletedPreviewMax {
-			ev.Content = string(out[:toolCompletedPreviewMax]) + "...(truncated)"
-		} else {
-			ev.Content = string(out)
-		}
-	}
+	ev.Content = toolCompletedPreview(string(out))
 	if name == "write" || name == "edit" {
 		ev.Diagnostics = format.ExtractDiagnosticsJSON(out)
 	}
 	return ev
+}
+
+// toolCompletedPreview is the start of a result, cut between two letters.
+func toolCompletedPreview(s string) string {
+	if len(s) <= toolCompletedPreviewMax {
+		return s
+	}
+	cut := toolCompletedPreviewMax
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut] + "...(truncated)"
 }
