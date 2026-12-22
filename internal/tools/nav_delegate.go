@@ -12,7 +12,7 @@ import (
 
 func (r *Runner) snapshotCKG() (nav.CKGAccess, func()) {
 	r.ckgMu.RLock()
-	return nav.CKGAccess{Store: r.ckgStore, Provider: r.ckgProvider}, r.ckgMu.RUnlock
+	return nav.CKGAccess{Store: r.ckgStore, Provider: r.ckgProvider, Err: r.ckgErr}, r.ckgMu.RUnlock
 }
 
 func (r *Runner) navClient() *nav.Client {

@@ -116,11 +116,7 @@ func fuzzyBlockFind(haystack, needle string) (start, end, matches int) {
 		matches++
 		if matches == 1 {
 			start = lineStarts[i]
-			if j+1 < len(lineStarts) {
-				end = lineStarts[j+1]
-			} else {
-				end = len(haystack)
-			}
+			end = blockEnd(haystack, needle, hayLines, lineStarts, j)
 		}
 		if matches > 1 {
 			return start, end, matches
@@ -132,12 +128,19 @@ func fuzzyBlockFind(haystack, needle string) (start, end, matches int) {
 // doubleAnchorFind uses the first two and last two non-empty trimmed lines as
 // anchors, and the lines between them must agree (middleAgrees, LLM-12).
 // Phase 11 pass 9 (E4).
+//
+// A window counts blank lines at either end as lines, so one block fits
+// several windows when blank lines surround it: it is one match, and where it
+// begins and ends is what the needle's own blank lines say. Taken from the
+// window, an edit swallowed the blank line after a block for the one the
+// needle had before it, or came out ambiguous with itself.
 func doubleAnchorFind(haystack, needle string) (start, end, matches int) {
 	needleLines := splitBlockLines(needle)
 	needleAnchors := nonEmptyTrimmedLines(needleLines)
 	if len(needleAnchors) < 4 {
 		return 0, 0, 0
 	}
+	lead, trail := blankEdges(needleLines)
 	a1, a2 := needleAnchors[0], needleAnchors[1]
 	b1, b2 := needleAnchors[len(needleAnchors)-2], needleAnchors[len(needleAnchors)-1]
 
@@ -146,6 +149,7 @@ func doubleAnchorFind(haystack, needle string) (start, end, matches int) {
 		return 0, 0, 0
 	}
 
+	matched := -1 // the first line of the block matched last
 	for i := 0; i <= len(hayLines)-len(needleLines); i++ {
 		window := hayLines[i : i+len(needleLines)]
 		winAnchors := nonEmptyTrimmedLines(window)
@@ -161,21 +165,49 @@ func doubleAnchorFind(haystack, needle string) (start, end, matches int) {
 		if !middleAgrees(window, needleLines) {
 			continue
 		}
+		above, below := blankEdges(window)
+		first, last := i+above, i+len(needleLines)-1-below
+		if first == matched {
+			continue
+		}
+		matched = first
 		matches++
-		j := i + len(needleLines) - 1
 		if matches == 1 {
-			start = lineStarts[i]
-			if j+1 < len(lineStarts) {
-				end = lineStarts[j+1]
-			} else {
-				end = len(haystack)
+			start = blockStart(hayLines, lineStarts, first, lead)
+			for n := trail; n > 0 && last+1 < len(hayLines) && trimAnchorLine(hayLines[last+1]) == ""; n-- {
+				last++
 			}
+			end = blockEnd(haystack, needle, hayLines, lineStarts, last)
 		}
 		if matches > 1 {
 			return start, end, matches
 		}
 	}
 	return start, end, matches
+}
+
+// blankEdges is how many blank lines a block begins and ends with.
+func blankEdges(lines []string) (lead, trail int) {
+	for lead < len(lines) && trimAnchorLine(lines[lead]) == "" {
+		lead++
+	}
+	for trail < len(lines)-lead && trimAnchorLine(lines[len(lines)-1-trail]) == "" {
+		trail++
+	}
+	return lead, trail
+}
+
+// blockStart is where a match whose first non-blank line is i begins when the
+// needle opens with lead blank lines: it takes back that many line breaks from
+// above, the one that ends the line before once the blank lines run out.
+func blockStart(lines []string, starts []int, i, lead int) int {
+	for ; lead > 0 && i > 0; lead-- {
+		i--
+		if trimAnchorLine(lines[i]) != "" {
+			return starts[i] + len(lines[i])
+		}
+	}
+	return starts[i]
 }
 
 func nonEmptyTrimmedLines(lines []string) []string {

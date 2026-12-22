@@ -22,7 +22,7 @@ func (c *Client) ExploreCodebase(ctx context.Context, req ExploreCodebaseRequest
 	var out *ExploreCodebaseResponse
 	err := c.withCKG(func(snap CKGAccess) error {
 		if snap.Store == nil || snap.Provider == nil {
-			return fmt.Errorf("ckg store not initialized")
+			return fmt.Errorf("%w; use grep and read", snap.unavailable())
 		}
 		orch := ckg.NewOrchestratorWithIgnores(snap.Store, c.Root, c.ExcludeDirs)
 		if err := orch.UpdateGraph(ctx); err != nil {
@@ -78,7 +78,7 @@ func (c *Client) SeedCKGSymbolForTest(ctx context.Context, relPath, fileHash, sy
 	snap, unlock := c.ckgSnap()
 	defer unlock()
 	if snap.Store == nil {
-		return fmt.Errorf("ckg store unavailable")
+		return snap.unavailable()
 	}
 	symbol = strings.TrimSpace(symbol)
 	if symbol == "" {

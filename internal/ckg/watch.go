@@ -4,11 +4,13 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
+	"syscall"
 
 	"github.com/fsnotify/fsnotify"
 )
@@ -18,10 +20,13 @@ import (
 // whether a walk is owed anyway; Ack, called once the pass that took the
 // snapshot has committed, drops what that snapshot covered. A change made
 // after the snapshot is kept for the next pass, and a pass that fails acks
-// nothing, so a change is never lost to a pass that did not land it.
+// nothing, so a change is never lost to a pass that did not land it. Retry
+// names paths a pass that did land could not read: the next one has to look
+// at them again, "" being the whole tree.
 type ChangeFeed interface {
 	Snapshot() (paths []string, full bool, gen uint64)
 	Ack(gen uint64)
+	Retry(paths []string)
 }
 
 // maxWatchedDirs bounds the directories one Watcher follows. A tree past it
@@ -40,13 +45,15 @@ var errTooManyDirs = fmt.Errorf("more than %d directories", maxWatchedDirs)
 //
 // It owes the scanner a walk when it cannot know what changed: at the start
 // (what moved before it was watching), after the kernel dropped
-// notifications (overflow), when a new directory could not be followed, and
-// once closed. The walk it owes is the one the scanner already knows how to
-// do, so the graph is right either way; the watcher only makes it cheap.
+// notifications (overflow), and once closed. The walk it owes is the one the
+// scanner already knows how to do, so the graph is right either way; the
+// watcher only makes it cheap. A directory that could not be followed is
+// named in every Snapshot until it can: the scanner looks under it, and the
+// rest of the tree stays followed.
 type Watcher struct {
-	fs     *fsnotify.Watcher
-	root   string
-	ignore func(abs string) bool
+	fs      *fsnotify.Watcher
+	root    string
+	ignores *ignoreRules // the scanner's own, so both see the same tree
 
 	mu sync.Mutex
 	// pending maps a changed path (slash-separated, relative to root) to the
@@ -58,7 +65,17 @@ type Watcher struct {
 	// so an Ack of an earlier snapshot does not clear it.
 	full    bool
 	fullGen uint64
-	dirs    int
+	// followed are the directories the notifier has, lost the ones it could
+	// not take and why, by their absolute path.
+	followed map[string]bool
+	lost     map[string]error
+
+	// addMu keeps Close away from an Add in flight, and closing every Add
+	// from a closed notifier. On Windows both are requests to one goroutine,
+	// and an Add it had not got to when it stopped is never answered.
+	addMu   sync.Mutex
+	closing bool
+	add     func(path string) error // fs.Add; tests put their own
 
 	// queue holds notifications the pump took from the notifier and the
 	// worker has not handled yet. The notifier must never wait on us: it
@@ -74,11 +91,17 @@ type Watcher struct {
 	done chan struct{}
 }
 
-// Watch starts following root, minus the scanner's ignores (built-in,
-// exclude_dirs, .gitignore, .orchestraignore). It fails on a tree the OS
+// Watch starts following root, minus what the scanner leaves out
+// (ignoreRules). It fails on a tree the OS
 // cannot follow — too many directories for the watch limit, a platform with
 // no notifications — and the caller then keeps the walk.
 func Watch(root string, ignores []string) (*Watcher, error) {
+	return watchWith(root, ignores, nil)
+}
+
+// watchWith is Watch with a test's own way to follow a directory; nil is the
+// notifier's.
+func watchWith(root string, ignores []string, add func(fsw *fsnotify.Watcher, path string) error) (*Watcher, error) {
 	abs, err := filepath.Abs(root)
 	if err != nil {
 		return nil, err
@@ -88,21 +111,30 @@ func Watch(root string, ignores []string) (*Watcher, error) {
 		return nil, err
 	}
 	w := &Watcher{
-		fs:      fsw,
-		root:    abs,
-		ignore:  NewScannerWithIgnores(nil, abs, ignores).isIgnored,
-		pending: map[string]uint64{},
-		full:    true,
-		wake:    make(chan struct{}, 1),
-		pumped:  make(chan struct{}),
-		done:    make(chan struct{}),
+		fs:       fsw,
+		root:     abs,
+		ignores:  newIgnoreRules(abs, ignores),
+		pending:  map[string]uint64{},
+		full:     true,
+		followed: map[string]bool{},
+		lost:     map[string]error{},
+		add:      fsw.Add,
+		wake:     make(chan struct{}, 1),
+		pumped:   make(chan struct{}),
+		done:     make(chan struct{}),
+	}
+	if add != nil {
+		w.add = func(path string) error { return add(fsw, path) }
 	}
 	// Reading starts before the first Add: the tree may already be changing.
 	go w.pump()
 	go w.work()
-	if err := w.addTree(abs, false); err != nil {
-		_ = fsw.Close()
-		<-w.done
+	err = w.addTree(abs, false)
+	if err == nil {
+		err = w.whyLost(abs)
+	}
+	if err != nil {
+		_ = w.Close()
 		return nil, err
 	}
 	return w, nil
@@ -115,7 +147,10 @@ func (w *Watcher) Close() error {
 		return nil
 	}
 	w.owe()
+	w.addMu.Lock()
+	w.closing = true
 	err := w.fs.Close()
+	w.addMu.Unlock()
 	<-w.done
 	return err
 }
@@ -124,11 +159,12 @@ func (w *Watcher) Close() error {
 func (w *Watcher) Dirs() int {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	return w.dirs
+	return len(w.followed)
 }
 
 // Snapshot implements ChangeFeed.
 func (w *Watcher) Snapshot() ([]string, bool, uint64) {
+	w.retryLost()
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	paths := make([]string, 0, len(w.pending))
@@ -155,6 +191,17 @@ func (w *Watcher) Ack(gen uint64) {
 	}
 }
 
+// Retry implements ChangeFeed.
+func (w *Watcher) Retry(paths []string) {
+	for _, p := range paths {
+		if p == "" {
+			w.owe()
+			continue
+		}
+		w.mark(p)
+	}
+}
+
 // owe records that the next pass has to walk: a Snapshot taken earlier
 // cannot clear it.
 func (w *Watcher) owe() {
@@ -170,44 +217,114 @@ func (w *Watcher) mark(rel string) {
 	w.mu.Unlock()
 }
 
-// addTree follows dir and every directory under it that is not ignored.
+// addTree follows dir and every directory under it that is not ignored; one
+// that cannot be followed is lost, and the walk goes on beside and below it.
 // With markFiles, the indexable files it finds are noted as changed: a
 // directory that appeared whole (a move, an unpack) carries files no
-// notification will name.
+// notification will name. An error is the end of following anything more:
+// the limit on directories, or Close.
 func (w *Watcher) addTree(dir string, markFiles bool) error {
 	return filepath.WalkDir(dir, func(path string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
-			if path == dir {
-				return walkErr
+			if !errors.Is(walkErr, fs.ErrNotExist) {
+				w.lose(path, walkErr)
 			}
 			return nil
 		}
-		if path != w.root && w.ignore(path) {
+		rel, ok := w.relOf(path)
+		if ok && w.ignores.ignored(rel, d.IsDir()) {
 			if d.IsDir() {
 				return filepath.SkipDir
 			}
 			return nil
 		}
 		if d.IsDir() {
-			w.mu.Lock()
-			w.dirs++
-			n := w.dirs
-			w.mu.Unlock()
-			if n > maxWatchedDirs {
-				return errTooManyDirs
-			}
-			if err := w.fs.Add(path); err != nil {
-				return fmt.Errorf("watch %s: %w", path, err)
-			}
-			return nil
+			return w.follow(path)
 		}
-		if markFiles && Indexable(filepath.Ext(path)) {
-			if rel, ok := w.relOf(path); ok {
-				w.mark(rel)
-			}
+		if ok && markFiles && Indexable(filepath.Ext(path)) {
+			w.mark(rel)
 		}
 		return nil
 	})
+}
+
+// follow gives one directory to the notifier. Its error is addTree's.
+func (w *Watcher) follow(dir string) error {
+	w.mu.Lock()
+	tooMany := !w.followed[dir] && len(w.followed) >= maxWatchedDirs
+	w.mu.Unlock()
+	if tooMany {
+		return errTooManyDirs
+	}
+	w.addMu.Lock()
+	err := fsnotify.ErrClosed
+	if !w.closing {
+		err = w.add(dir)
+	}
+	w.addMu.Unlock()
+	switch {
+	case err == nil:
+		w.mu.Lock()
+		w.followed[dir] = true
+		delete(w.lost, dir)
+		w.mu.Unlock()
+		return nil
+	case errors.Is(err, fsnotify.ErrClosed), errors.Is(err, syscall.ENOSPC), errors.Is(err, syscall.EMFILE):
+		// ENOSPC is inotify's own limit on watches.
+		return fmt.Errorf("watch %s: %w", dir, err)
+	}
+	if _, statErr := os.Lstat(dir); !errors.Is(statErr, fs.ErrNotExist) {
+		w.lose(dir, fmt.Errorf("watch %s: %w", dir, err))
+	}
+	return nil
+}
+
+// lose notes a directory whose changes no notification will name.
+func (w *Watcher) lose(dir string, why error) {
+	w.mu.Lock()
+	w.lost[dir] = why
+	w.mu.Unlock()
+}
+
+// whyLost is nil for a directory that is not lost.
+func (w *Watcher) whyLost(dir string) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.lost[dir]
+}
+
+// retryLost tries the lost directories again, and names each for the pass
+// that is about to start: what changed there since is known to nobody.
+func (w *Watcher) retryLost() {
+	w.mu.Lock()
+	dirs := make([]string, 0, len(w.lost))
+	for d := range w.lost {
+		dirs = append(dirs, d)
+	}
+	w.lost = map[string]error{}
+	w.mu.Unlock()
+	for _, d := range dirs {
+		if err := w.addTree(d, false); err != nil {
+			w.lose(d, err)
+		}
+		if rel, ok := w.relOf(d); ok {
+			w.mark(rel)
+		} else {
+			w.owe()
+		}
+	}
+}
+
+// forget drops a directory that is gone, and those under it.
+func (w *Watcher) forget(dir string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if !w.followed[dir] && w.lost[dir] == nil {
+		return
+	}
+	gone := func(d string) bool { return d == dir || strings.HasPrefix(d, dir+string(filepath.Separator)) }
+	maps.DeleteFunc(w.followed, func(d string, _ bool) bool { return gone(d) })
+	maps.DeleteFunc(w.lost, func(d string, _ error) bool { return gone(d) })
 }
 
 func (w *Watcher) relOf(abs string) (string, bool) {
@@ -288,18 +405,41 @@ func (w *Watcher) noteError(err error) {
 // its files noted; anything else is noted by path — a path that turns out
 // to be gone makes the scanner drop what the graph had under it, so a
 // directory removed or renamed away needs no special case here.
+//
+// An ignore file that changed changes which files are the graph's: the rules
+// are read anew, the directories they let back in are followed, and the next
+// pass walks.
 func (w *Watcher) handle(ev fsnotify.Event) {
 	rel, ok := w.relOf(ev.Name)
-	if !ok || w.ignore(ev.Name) {
+	if !ok {
 		return
 	}
-	if ev.Has(fsnotify.Create) {
-		if info, err := os.Lstat(ev.Name); err == nil && info.IsDir() {
-			if err := w.addTree(ev.Name, true); err != nil {
-				w.owe()
-			}
-			return
+	if ev.Has(fsnotify.Remove | fsnotify.Rename) {
+		w.forget(ev.Name)
+	}
+	isDir := false
+	if ev.Has(fsnotify.Create) || w.ignores.ignored(rel, true) {
+		info, err := os.Lstat(ev.Name)
+		isDir = err == nil && info.IsDir()
+	}
+	if w.ignores.ignored(rel, isDir) {
+		return
+	}
+	if isIgnoreFile(rel) {
+		w.ignores.reset()
+		dir := filepath.Dir(ev.Name)
+		if err := w.addTree(dir, false); err != nil {
+			w.lose(dir, err)
 		}
+		w.mark(rel)
+		w.owe()
+		return
+	}
+	if isDir && ev.Has(fsnotify.Create) {
+		if err := w.addTree(ev.Name, true); err != nil {
+			w.lose(ev.Name, err)
+		}
+		return
 	}
 	if ev.Has(fsnotify.Create | fsnotify.Write | fsnotify.Remove | fsnotify.Rename | fsnotify.Chmod) {
 		w.mark(rel)

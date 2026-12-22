@@ -1,98 +1,42 @@
 package ckg
 
 import (
-	"bufio"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"io"
+	"errors"
+	"io/fs"
 	"os"
 	pathpkg "path"
 	"path/filepath"
+	"slices"
 	"sort"
-	"strings"
 )
 
 type Scanner struct {
 	store   *Store
 	root    string
-	ignores []string
+	ignores *ignoreRules
+	modules *goModules
+	// readFile is os.ReadFile; a test makes a file unreadable through it.
+	readFile func(path string) ([]byte, error)
 }
+
+// maxFileBytes bounds the files the graph takes in, as the repository map's
+// does. What is larger is a bundle, a generated table or data: it costs more
+// to parse than all the source beside it and says nothing about the project.
+const maxFileBytes = 512 * 1024
 
 // NewScannerWithIgnores creates a scanner with project-configured exclusions
-// in addition to the built-in and ignore-file rules.
+// in addition to the built-in and ignore-file rules (ignoreRules).
 func NewScannerWithIgnores(store *Store, root string, ignores []string) *Scanner {
-	s := &Scanner{
-		store:   store,
-		root:    root,
-		ignores: []string{".git", "vendor", "node_modules", "dist", "build", ".orchestra"},
+	return &Scanner{
+		store:    store,
+		root:     root,
+		ignores:  newIgnoreRules(root, ignores),
+		modules:  newGoModules(root),
+		readFile: os.ReadFile,
 	}
-	for _, ignore := range ignores {
-		s.addIgnore(ignore)
-	}
-	s.loadIgnoreFile(".gitignore")
-	s.loadIgnoreFile(".orchestraignore")
-	return s
-}
-
-func (s *Scanner) addIgnore(ignore string) {
-	ignore = filepath.ToSlash(strings.TrimSpace(ignore))
-	ignore = strings.Trim(ignore, "/")
-	if ignore != "" && !strings.HasPrefix(ignore, "!") {
-		s.ignores = append(s.ignores, ignore)
-	}
-}
-
-func (s *Scanner) loadIgnoreFile(filename string) {
-	path := filepath.Join(s.root, filename)
-	file, err := os.Open(path)
-	if err != nil {
-		return
-	}
-	defer file.Close()
-
-	scanner := bufio.NewScanner(file)
-	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		s.addIgnore(line)
-	}
-}
-
-func (s *Scanner) isIgnored(path string) bool {
-	rel, err := filepath.Rel(s.root, path)
-	if err != nil {
-		return false
-	}
-	if rel == "." || rel == "" {
-		return false
-	}
-
-	relSlash := filepath.ToSlash(rel)
-	parts := strings.Split(relSlash, "/")
-	for _, ignore := range s.ignores {
-		if strings.Contains(ignore, "/") {
-			if relSlash == ignore || strings.HasPrefix(relSlash, ignore+"/") {
-				return true
-			}
-			if matched, _ := pathpkg.Match(ignore, relSlash); matched {
-				return true
-			}
-			continue
-		}
-		for _, part := range parts {
-			if part == ignore {
-				return true
-			}
-			matched, _ := filepath.Match(ignore, part)
-			if matched {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 // ScanResult is what one pass over the workspace found.
@@ -109,6 +53,13 @@ type ScanResult struct {
 	// from before stamps existed): the pass records the new stamp so the next
 	// walk does not hash them again.
 	Restamp map[string]FileStamp
+	// Unread are the paths that are there and could not be read — locked, no
+	// access; a directory stands for everything under it. The graph keeps
+	// what it has of them, and the change feed is asked to name them again.
+	Unread []string
+	// Modules says the pass came by a go.mod: files that did not change
+	// themselves may belong to another module than the graph has them in.
+	Modules bool
 	// Hashed is how many files had to be read: their stamp was unknown or had
 	// changed. An unchanged tree hashes nothing.
 	Hashed int
@@ -131,6 +82,9 @@ type ScanResult struct {
 // lock it needs around the call (the read lock for a refresh, the write
 // lock for the warmup, which reserves it up front).
 func (s *Scanner) ScanChanges(ctx context.Context) (*ScanResult, error) {
+	// A scanner may outlive an edit to an ignore file or a go.mod.
+	s.ignores.reset()
+	s.modules.reset()
 	feed := s.store.ChangeFeed()
 	if feed == nil {
 		return s.walkAll(ctx)
@@ -146,7 +100,10 @@ func (s *Scanner) ScanChanges(ctx context.Context) (*ScanResult, error) {
 	if err != nil {
 		return nil, err
 	}
-	res.Ack = func() { feed.Ack(gen) }
+	res.Ack = func() {
+		feed.Ack(gen)
+		feed.Retry(res.Unread)
+	}
 	return res, nil
 }
 
@@ -156,109 +113,169 @@ func (s *Scanner) walkAll(ctx context.Context) (*ScanResult, error) {
 	if err != nil {
 		return nil, err
 	}
-	res := &ScanResult{Stamps: make(map[string]FileStamp, len(known)), Restamp: map[string]FileStamp{}, Walked: true}
-	if err := s.walk(s.root, known, res); err != nil {
+	res := &ScanResult{Stamps: make(map[string]FileStamp, len(known)), Restamp: map[string]FileStamp{}, Walked: true, Modules: true}
+	if err := s.walk(ctx, s.root, "", known, res); err != nil {
 		return nil, err
 	}
-	res.finish(known, func(path string) bool {
-		_, exists := res.Stamps[path]
-		return !exists
-	})
+	res.finish(known, []string{""})
 	return res, nil
 }
 
 // scanPaths is the pass a change feed makes possible: it looks at the named
-// paths and at nothing else. A path that is gone takes with it whatever the
-// graph had at or under it, so a directory removed or renamed away needs no
-// notification per file; a directory that appeared is walked.
+// paths and at nothing else. Whatever the graph had at or under a path and
+// the pass did not find there is gone, so a directory removed or renamed away
+// needs no notification per file; a directory that appeared is walked. An
+// ignore file among the paths changes what the others are: that is a walk.
 func (s *Scanner) scanPaths(ctx context.Context, paths []string) (*ScanResult, error) {
 	res := &ScanResult{Stamps: map[string]FileStamp{}, Restamp: map[string]FileStamp{}}
 	if len(paths) == 0 {
 		return res, nil
 	}
+	if slices.ContainsFunc(paths, isIgnoreFile) {
+		return s.walkAll(ctx)
+	}
 	known, err := s.store.fileStampsUnlocked(ctx)
 	if err != nil {
 		return nil, err
 	}
-	gone := map[string]bool{}
 	for _, rel := range paths {
+		if pathpkg.Base(rel) == "go.mod" {
+			res.Modules = true
+		}
 		abs := filepath.Join(s.root, filepath.FromSlash(rel))
 		info, err := os.Lstat(abs)
 		switch {
 		case err != nil:
-			for k := range known {
-				if k == rel || strings.HasPrefix(k, rel+"/") {
-					gone[k] = true
-				}
-			}
+			res.unread(rel, err)
 		case info.IsDir():
-			if err := s.walk(abs, known, res); err != nil {
+			if s.ignores.ignored(rel, true) {
+				continue
+			}
+			if err := s.walk(ctx, abs, rel, known, res); err != nil {
 				return nil, err
 			}
 		default:
-			s.stamp(abs, info, known, res)
+			s.stamp(abs, rel, info, known, res)
 		}
 	}
-	res.finish(known, func(path string) bool { return gone[path] })
+	res.finish(known, paths)
 	return res, nil
 }
 
-// walk stamps every indexable file under dir that is not ignored.
-func (s *Scanner) walk(dir string, known map[string]FileStamp, res *ScanResult) error {
-	return filepath.Walk(dir, func(path string, info os.FileInfo, walkErr error) error {
-		if walkErr != nil {
-			return nil
+// walk stamps every indexable file under dir that is not ignored. rel is dir
+// as the graph names it, "" for the root.
+func (s *Scanner) walk(ctx context.Context, dir, rel string, known map[string]FileStamp, res *ScanResult) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		if rel == "" {
+			// A workspace that is not there right now (an unmounted drive) is
+			// not a workspace whose every file was deleted.
+			res.Unread = append(res.Unread, rel)
+		} else {
+			res.unread(rel, err)
 		}
-		if s.isIgnored(path) {
-			if info.IsDir() {
-				return filepath.SkipDir
+	}
+	if err == nil {
+		s.ignores.listed(rel, entries)
+		s.modules.listed(rel, entries)
+	}
+	for _, e := range entries {
+		path := filepath.Join(dir, e.Name())
+		childRel := e.Name()
+		if rel != "" {
+			childRel = rel + "/" + childRel
+		}
+		if e.IsDir() {
+			if s.ignores.ignored(childRel, true) {
+				continue
 			}
-			return nil
+			if err := s.walk(ctx, path, childRel, known, res); err != nil {
+				return err
+			}
+			continue
 		}
-		if info.IsDir() {
-			return nil
+		if e.Name() == "go.mod" {
+			res.Modules = true
 		}
-		s.stamp(path, info, known, res)
-		return nil
-	})
+		if !Indexable(filepath.Ext(e.Name())) {
+			continue
+		}
+		info, err := os.Lstat(path)
+		if err != nil {
+			res.unread(childRel, err)
+			continue
+		}
+		s.stamp(path, childRel, info, known, res)
+	}
+	return nil
 }
 
 // stamp records what the graph should hold for one file: the stored hash
 // when the stamp matches, a fresh one otherwise. A file no parser handles,
-// or one the scanner ignores, is not a file of the graph.
-func (s *Scanner) stamp(path string, info os.FileInfo, known map[string]FileStamp, res *ScanResult) {
-	if s.isIgnored(path) {
-		return
-	}
+// one the scanner ignores or one over the size limit is not a file of the
+// graph; one that could not be read stays in it as it is.
+func (s *Scanner) stamp(path, rel string, info os.FileInfo, known map[string]FileStamp, res *ScanResult) {
 	// Keep discovery aligned with the actual parser registry. The previous
 	// hand-maintained allowlist omitted React sources (.jsx/.tsx) and most
 	// languages already supported by tree-sitter.
-	ext := strings.ToLower(filepath.Ext(info.Name()))
-	if !Indexable(ext) {
+	if !Indexable(filepath.Ext(rel)) || info.Size() > maxFileBytes || s.ignores.ignored(rel, false) {
 		return
 	}
-	rel, relErr := filepath.Rel(s.root, path)
-	if relErr != nil {
+	// A link is not followed, as a linked directory is not: its target is
+	// either indexed under its own name or outside the workspace.
+	if info.Mode()&fs.ModeSymlink != 0 {
 		return
 	}
-	normalizedPath := filepath.ToSlash(rel)
-
 	stamp := FileStamp{MTimeNS: info.ModTime().UnixNano(), Size: info.Size()}
-	old, seen := known[normalizedPath]
+	old, seen := known[rel]
 	if seen && old.MTimeNS != 0 && old.MTimeNS == stamp.MTimeNS && old.Size == stamp.Size {
 		stamp.Hash = old.Hash
 	} else {
-		hash, hashErr := hashFile(path)
-		if hashErr != nil {
+		src, err := s.readFile(path)
+		if err != nil {
+			res.unread(rel, err)
 			return
 		}
 		res.Hashed++
-		stamp.Hash = hash
-		if seen && old.Hash == hash {
-			res.Restamp[normalizedPath] = stamp
+		stamp.Hash = hashBytes(src)
+		if seen && old.Hash == stamp.Hash {
+			res.Restamp[rel] = stamp
 		}
 	}
-	res.Stamps[normalizedPath] = stamp
+	res.Stamps[rel] = stamp
+}
+
+// readStamped reads a file with the stamp of exactly those bytes. The mtime
+// and size are taken before the read: a save that lands after them leaves the
+// file with a stamp that no longer matches, and the next pass reads it again.
+// Hashed after it was parsed, such a file carried its new content's hash over
+// its old symbols and looked up to date from then on.
+func (s *Scanner) readStamped(path string) ([]byte, FileStamp, error) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return nil, FileStamp{}, err
+	}
+	src, err := s.readFile(path)
+	if err != nil {
+		return nil, FileStamp{}, err
+	}
+	return src, FileStamp{Hash: hashBytes(src), MTimeNS: info.ModTime().UnixNano(), Size: info.Size()}, nil
+}
+
+// unread records why rel was not looked at, unless err says it is gone: that
+// is an answer, not a failure to look.
+func (res *ScanResult) unread(rel string, err error) {
+	if !errors.Is(err, fs.ErrNotExist) {
+		res.Unread = append(res.Unread, rel)
+	}
+}
+
+// atOrUnder reports whether path is dir or something in it; "" is the root.
+func atOrUnder(path, dir string) bool {
+	return dir == "" || path == dir || (len(path) > len(dir) && path[len(dir)] == '/' && path[:len(dir)] == dir)
 }
 
 // ack tells the change feed, if any, that the pass landed.
@@ -268,17 +285,22 @@ func (res *ScanResult) ack() {
 	}
 }
 
-// finish derives ToParse from the stamps taken and ToDelete from the known
-// files that gone says are no longer on the tree.
-func (res *ScanResult) finish(known map[string]FileStamp, gone func(path string) bool) {
+// finish derives ToParse from the stamps taken, and ToDelete from the known
+// files at or under the paths looked at that the pass did not find: the file
+// is no longer there, or no longer one of the graph's. One that could not be
+// read is neither.
+func (res *ScanResult) finish(known map[string]FileStamp, looked []string) {
 	for path, stamp := range res.Stamps {
 		old, exists := known[path]
 		if !exists || old.Hash != stamp.Hash {
 			res.ToParse = append(res.ToParse, path)
 		}
 	}
+	in := func(path string, dirs []string) bool {
+		return slices.ContainsFunc(dirs, func(dir string) bool { return atOrUnder(path, dir) })
+	}
 	for path := range known {
-		if gone(path) {
+		if _, found := res.Stamps[path]; !found && in(path, looked) && !in(path, res.Unread) {
 			res.ToDelete = append(res.ToDelete, path)
 		}
 	}
@@ -286,16 +308,7 @@ func (res *ScanResult) finish(known map[string]FileStamp, gone func(path string)
 	sort.Strings(res.ToDelete)
 }
 
-func hashFile(path string) (string, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return "", err
-	}
-	defer f.Close()
-
-	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(h.Sum(nil)), nil
+func hashBytes(b []byte) string {
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
 }

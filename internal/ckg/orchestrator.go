@@ -2,7 +2,6 @@ package ckg
 
 import (
 	"context"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -11,11 +10,10 @@ import (
 // Orchestrator ties together the Store, Scanner, and Parser to keep the
 // Code Knowledge Graph up-to-date with the filesystem.
 type Orchestrator struct {
-	store      *Store
-	scanner    *Scanner
-	root       string
-	modulePath string // Go module path (from go.mod)
-	crateName  string // Rust crate name (from Cargo.toml)
+	store     *Store
+	scanner   *Scanner
+	root      string
+	crateName string // Rust crate name (from Cargo.toml)
 	// afterScan, when set, runs between the scan and the writes of a pass:
 	// how a test makes the writes fail after the scan succeeded.
 	afterScan func()
@@ -29,24 +27,34 @@ func NewOrchestrator(store *Store, root string) *Orchestrator {
 // NewOrchestratorWithIgnores creates an Orchestrator whose scanner also
 // applies project-configured exclude_dirs.
 func NewOrchestratorWithIgnores(store *Store, root string, ignores []string) *Orchestrator {
-	mp, _ := ParseModulePath(root)
 	cn, _ := ParseCrateName(root)
 	return &Orchestrator{
-		store:      store,
-		scanner:    NewScannerWithIgnores(store, root, ignores),
-		root:       root,
-		modulePath: mp,
-		crateName:  cn,
+		store:     store,
+		scanner:   NewScannerWithIgnores(store, root, ignores),
+		root:      root,
+		crateName: cn,
 	}
 }
 
-// modulePathFor returns the appropriate module identifier for the given file extension.
-// For Rust files this is the crate name; for Go files it is the go.mod module path.
-func (o *Orchestrator) modulePathFor(ext string) string {
-	if ext == ".rs" {
-		return o.crateName
+// parseSource parses a file's content under the name the graph has for it:
+// a Go file's symbols go by its module's path and its place in that module, a
+// Rust file's by the crate's name, any other's by its path in the workspace.
+// staged is as goModules.of takes it.
+func (o *Orchestrator) parseSource(ctx context.Context, rel string, src []byte, staged map[string]string) (parsedFile, error) {
+	ext := strings.ToLower(filepath.Ext(rel))
+	f := parsedFile{rel: rel, lang: LanguageFromExt(ext)}
+	root := o.root
+	switch ext {
+	case ".go":
+		var dir string
+		f.module, dir = o.scanner.modules.of(parentDir(rel), staged)
+		root = filepath.Join(o.root, filepath.FromSlash(dir))
+	case ".rs":
+		f.module = o.crateName
 	}
-	return o.modulePath
+	var err error
+	f.nodes, f.edges, f.pkgName, err = ParseSource(ctx, f.module, root, filepath.Join(o.root, filepath.FromSlash(rel)), src)
+	return f, err
 }
 
 // UpdateGraph runs an incremental scan and parses any changed files,
@@ -74,6 +82,7 @@ func (o *Orchestrator) UpdateGraph(ctx context.Context) error {
 // graph has released its locks.
 func (o *Orchestrator) afterPass(err error) {
 	if err != nil {
+		o.store.noteDamage(err)
 		return
 	}
 	if st := o.store.LastRefresh(); st.Parsed > 0 || st.Deleted > 0 {
@@ -158,6 +167,7 @@ func (o *Orchestrator) updateGraph(ctx context.Context, locked bool) error {
 		o.store.indexMu.RLock()
 	}
 	changes.ToParse = append(changes.ToParse, o.pagesLinking(ctx, changes)...)
+	changes.ToParse = append(changes.ToParse, o.filesOfAnotherModule(ctx, changes)...)
 	if !locked {
 		o.store.indexMu.RUnlock()
 	}
@@ -171,23 +181,23 @@ func (o *Orchestrator) updateGraph(ctx context.Context, locked bool) error {
 	var parsed []parsedFile
 	for _, relPath := range changes.ToParse {
 		absPath := filepath.Join(o.root, filepath.FromSlash(relPath))
-		ext := strings.ToLower(filepath.Ext(absPath))
-		mp := o.modulePathFor(ext)
-
-		nodes, edges, pkgName, err := ParseFile(ctx, mp, o.root, absPath)
+		src, stamp, err := o.scanner.readStamped(absPath)
 		if err != nil {
+			// The scan could read it; the graph keeps what it had until the
+			// next pass can.
+			changes.unread(relPath, err)
 			continue
 		}
-		// The stamp is of the content that was parsed: a file that changes
-		// between the walk and here is stamped anew and parsed again next pass.
-		stamp, err := stampFile(absPath)
+		f, err := o.parseSource(ctx, relPath, src, nil)
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 		if err != nil {
+			changes.unread(relPath, err)
 			continue
 		}
-		parsed = append(parsed, parsedFile{
-			rel: relPath, stamp: stamp, lang: LanguageFromExt(ext), module: mp, pkgName: pkgName,
-			nodes: nodes, edges: edges,
-		})
+		f.stamp = stamp
+		parsed = append(parsed, f)
 	}
 
 	if len(parsed) == 0 && len(changes.ToDelete) == 0 && len(changes.Restamp) == 0 {
@@ -212,49 +222,67 @@ func (o *Orchestrator) updateGraph(ctx context.Context, locked bool) error {
 	}()
 
 	for _, relPath := range changes.ToDelete {
-		if err := o.store.DeleteFile(ctx, relPath); err != nil {
+		if err := o.store.deleteFile(ctx, relPath); err != nil {
 			return err
 		}
 		st.Deleted++
 	}
 
-	var inserted []Node
 	for _, f := range parsed {
-		if err := o.store.SaveFileNodesStamped(ctx, f.rel, f.stamp, f.lang, f.module, f.pkgName, f.nodes, f.edges); err != nil {
+		if err := o.store.saveFile(ctx, f); err != nil {
 			return err
 		}
 		st.Parsed++
-		inserted = append(inserted, f.nodes...)
 	}
 	if err := o.store.restampFiles(ctx, changes.Restamp); err != nil {
 		return err
 	}
 
-	// Relink after the pass — including a single-file incremental update —
-	// so old calls to a symbol this pass (re)indexed attach to it. Only the
-	// edges that name one of the inserted nodes are looked at.
-	candidates, relinked, err := o.store.RelinkEdgesTo(ctx, inserted)
-	st.Candidates, st.Relinked = candidates, relinked
+	// Once everything is saved, so that a call to a name finds every symbol
+	// that has it.
+	st.Candidates, st.Relinked, err = o.store.linkCalls(ctx)
 	if err != nil {
 		return err
 	}
 	// The feed hears of the pass only now that the graph holds it: a pass
 	// that failed above leaves its changes for the next one.
 	changes.ack()
+	if st.Deleted > 0 || st.Parsed > 0 {
+		o.store.shrinkIfSparse(ctx)
+	}
 	return nil
 }
 
-// stampFile hashes the file and records the mtime and size it had.
-func stampFile(absPath string) (FileStamp, error) {
-	hash, err := hashFile(absPath)
-	if err != nil {
-		return FileStamp{}, err
+// filesOfAnotherModule returns the indexed Go files that belong to another
+// module than the one they were parsed for, and that the pass would not parse
+// anyway: a go.mod came, went or was renamed, and every symbol of theirs is
+// under a name that is no longer its own.
+func (o *Orchestrator) filesOfAnotherModule(ctx context.Context, changes *ScanResult) []string {
+	if !changes.Modules || o.store.db == nil {
+		return nil
 	}
-	info, err := os.Stat(absPath)
+	rows, err := o.store.db.QueryContext(ctx, `SELECT path, COALESCE(module_path, '') FROM files WHERE language = 'go'`)
 	if err != nil {
-		return FileStamp{}, err
+		return nil
 	}
-	return FileStamp{Hash: hash, MTimeNS: info.ModTime().UnixNano(), Size: info.Size()}, nil
+	defer rows.Close()
+	busy := map[string]bool{}
+	for _, list := range [][]string{changes.ToParse, changes.ToDelete} {
+		for _, p := range list {
+			busy[p] = true
+		}
+	}
+	var out []string
+	for rows.Next() {
+		var path, had string
+		if rows.Scan(&path, &had) != nil || busy[path] {
+			continue
+		}
+		if module, _ := o.scanner.modules.of(parentDir(path), nil); module != had {
+			out = append(out, path)
+		}
+	}
+	return out
 }
 
 // pagesLinking returns the indexed pages that link a stylesheet this pass
