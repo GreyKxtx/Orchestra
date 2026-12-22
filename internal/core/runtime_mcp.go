@@ -261,7 +261,9 @@ func (c *Core) MCPSetDisabled(ctx context.Context, params MCPSetDisabledParams) 
 	return &MCPSetDisabledResult{Servers: c.mcpViews(), Persisted: persisted, Warnings: warnings}, nil
 }
 
-// MCPTest connects temporarily and lists tools.
+// MCPTest connects temporarily and lists the server's tools, those its
+// allow-list leaves out too. It serves none of the server's own requests, so
+// one that may ask for the model or for the user is not told that it can.
 func (c *Core) MCPTest(ctx context.Context, params MCPTestParams) (*MCPTestResult, error) {
 	c = c.pinned()
 	if c == nil || c.cfg == nil {
@@ -290,19 +292,12 @@ func (c *Core) MCPTest(ctx context.Context, params MCPTestParams) (*MCPTestResul
 	if srv.Name == "" {
 		return nil, protocol.NewError(protocol.InvalidParams, "server.name is required", nil)
 	}
-	if len(srv.Command) == 0 {
+	if len(srv.Command) == 0 && strings.TrimSpace(srv.URL) == "" {
 		return &MCPTestResult{OK: false, Name: srv.Name, Error: "command is empty"}, nil
 	}
 
 	start := time.Now()
-	testCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-	var opts mcp.StartOptions
-	if srv.CallTimeoutS > 0 {
-		opts.CallTimeout = time.Duration(srv.CallTimeoutS) * time.Second
-	}
-	opts.WorkDir = c.workspaceRoot
-	client, err := mcp.Start(testCtx, srv.Name, srv.Command, srv.Env, opts)
+	client, err := mcp.Connect(ctx, srv, c.workspaceRoot)
 	if err != nil {
 		return &MCPTestResult{
 			OK:      false,
@@ -312,18 +307,10 @@ func (c *Core) MCPTest(ctx context.Context, params MCPTestParams) (*MCPTestResul
 		}, nil
 	}
 	defer func() { _ = client.Close() }()
-	if len(srv.AllowedTools) > 0 {
-		client.SetAllowedTools(srv.AllowedTools)
-	}
-	tools := client.Tools()
-	names := make([]string, 0, len(tools))
-	for _, t := range tools {
-		names = append(names, t.Name)
-	}
 	return &MCPTestResult{
 		OK:      true,
 		Name:    srv.Name,
-		Tools:   names,
+		Tools:   client.AllToolNames(),
 		Elapsed: time.Since(start).Round(time.Millisecond).String(),
 	}, nil
 }

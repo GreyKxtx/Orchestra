@@ -456,7 +456,7 @@ Server fields: `name`, `command[]`, `env`, `disabled`, `call_timeout_s`, `allowe
 
 ### `mcp.test`
 
-Temporary connect (or use named cfg entry) and list tool names; does not persist.
+Temporary connect (or use named cfg entry) and list tool names; does not persist. По `name` проверяется и удалённый сервер (`url`) — с его заголовками, токеном или сохранённым входом OAuth. `tools` — все инструменты сервера, включая не входящие в `allowed_tools`. Запросы самого сервера (sampling, elicitation) при проверке не обслуживаются и не объявляются.
 
 ### `mcp.prompts`
 

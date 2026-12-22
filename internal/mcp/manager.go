@@ -101,6 +101,16 @@ func startServer(ctx context.Context, cfg config.MCPServerConfig, opts StartOpti
 	return c, nil
 }
 
+// Connect starts one server the way a Manager does, for a caller that wants to
+// see it answer and then closes it. It has no Hooks: the server is not told of
+// sampling or elicitation, whatever its config allows.
+func Connect(ctx context.Context, srv config.MCPServerConfig, workDir string) (ServerClient, error) {
+	ctx, cancel := context.WithTimeout(ctx, mcpStartTimeout)
+	defer cancel()
+	m := &Manager{workDir: workDir}
+	return startServer(ctx, srv, m.startOptions(srv))
+}
+
 // Hooks are the host-side seams an MCP server can reach through: the model it
 // may ask to sample, the person it may ask a question, and the consent gate in
 // front of both. Supplied by whoever builds the Manager (core, apply, the CLI)
