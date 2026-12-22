@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -59,23 +60,53 @@ func DeptScratchpadRelPath(instance string) string {
 }
 
 // guardStateTransition evaluates the state machine's entry conditions for the
-// phase the Lead is about to write (spec §4.2).
-//
-// Content the runtime cannot parse is not treated as a transition: state.md is
-// a markdown document the Lead also uses for goals and epic notes, and a
-// missing frontmatter block is a separate problem from an illegal transition.
-// Phase enforcement reads the phase, so no frontmatter means no phase change
-// to judge.
-func (a *Agent) guardStateTransition(prevPhase orchestrastate.Phase, content string) error {
-	next, err := orchestrastate.ParseContent(content)
-	if err != nil || next == nil {
-		return nil
+// phase the Lead is about to write over prev (spec §4.2).
+func (a *Agent) guardStateTransition(prev, next *orchestrastate.State) error {
+	var from orchestrastate.Phase
+	if prev != nil {
+		from = prev.Phase
 	}
 	return orchestrastate.GuardPhaseTransition(
-		a.tools.WorkspaceRoot(), a.tools.View(a.staging()), a.opts.PhaseEnforcement, prevPhase, next.Phase, next)
+		a.tools.WorkspaceRoot(), a.tools.View(a.staging()), a.opts.PhaseEnforcement, from, next.Phase, next)
 }
 
-func (a *Agent) handleUpdateWorkingState(input json.RawMessage) (json.RawMessage, error) {
+// stateWrite is a state.md the Lead wrote, as it goes over the one on file.
+type stateWrite struct {
+	next *orchestrastate.State
+	// runtimeOwned are the fields it tried to set that are not its own.
+	runtimeOwned []string
+	// frontmatterAdded: the content came without one.
+	frontmatterAdded bool
+}
+
+// newStateWrite reads content against prev, the state on file (nil for none).
+//
+// The Lead writes this file as prose — Goal, Done, Next — and the phase guard
+// reads it as a document with a YAML frontmatter. When the body arrives
+// without one, the guard would fail closed on the very next spawn ("missing
+// YAML frontmatter"), and the Lead, which has no way to see the file's shape,
+// spent its steps rewriting state.md by hand (27B, orchestra runs of
+// 2026-09-18, twice). So the runtime keeps the frontmatter it has — the phase
+// the Lead last declared — and puts the new body under it; a fresh session
+// gets one with the phase unset, which the reply says how to fill.
+func newStateWrite(content string, prev *orchestrastate.State) stateWrite {
+	next, err := orchestrastate.ParseContent(content)
+	w := stateWrite{next: next}
+	if err != nil {
+		st := orchestrastate.State{}
+		if prev != nil {
+			st = *prev
+		}
+		st.Body = content + "\n"
+		w.next, w.frontmatterAdded = &st, true
+	}
+	// Fields the runtime or the user owns come from the file on disk, whatever
+	// the new content says; the guard judges the result.
+	w.runtimeOwned = orchestrastate.KeepRuntimeOwned(w.next, prev)
+	return w
+}
+
+func (a *Agent) handleUpdateWorkingState(ctx context.Context, input json.RawMessage) (json.RawMessage, error) {
 	if a.opts.Mode != ModeOrchestra {
 		return nil, fmt.Errorf("update_working_state is only available in orchestra Lead mode")
 	}
@@ -101,59 +132,47 @@ func (a *Agent) handleUpdateWorkingState(input json.RawMessage) (json.RawMessage
 	// Phase stamp (spec §4.5): remember the pre-write phase so the runtime
 	// can refresh phase_since when the orchestrator switches phases.
 	var prevPhase orchestrastate.Phase
-	frontmatterAdded := false
-	var runtimeOwned []string
+	var write stateWrite
+	var consents phaseConsents
 	if relPath == plan.OrchestraStateRelPath {
+		root := a.tools.WorkspaceRoot()
+		prev, found, err := orchestrastate.Load(root)
+		if err != nil || !found {
+			prev = nil
+		}
+		if consents, err = a.askPhaseConsents(ctx, prev, newStateWrite(content, prev).next); err != nil {
+			return nil, err
+		}
 		// Under the state file's lock: the runtime-owned fields kept and the
 		// transition judged are those of the state this write replaces, not a
 		// copy loaded before a worker's doc debt or a barrier's answer landed.
-		err := orchestrastate.Rewrite(a.tools.WorkspaceRoot(), func(prev *orchestrastate.State) (string, error) {
+		err = orchestrastate.Rewrite(root, func(prev *orchestrastate.State) (string, error) {
 			if prev != nil {
 				prevPhase = prev.Phase
 			}
-			// The Lead writes this file as prose — Goal, Done, Next — and the
-			// phase guard reads it as a document with a YAML frontmatter. When
-			// the body arrives without one, the guard would fail closed on the
-			// very next spawn ("missing YAML frontmatter"), and the Lead, which
-			// has no way to see the file's shape, spent its steps rewriting
-			// state.md by hand (27B, orchestra runs of 2026-09-18, twice). So
-			// the runtime keeps the frontmatter it has — the phase the Lead
-			// last declared — and puts the new body under it; a fresh session
-			// gets one with the phase unset, which the reply says how to fill.
-			if _, perr := orchestrastate.ParseContent(content); perr != nil {
-				st := orchestrastate.State{}
-				if prev != nil {
-					st = *prev
-				}
-				st.Body = content + "\n"
-				rendered, rerr := orchestrastate.Render(&st)
-				if rerr != nil {
-					return "", fmt.Errorf("update_working_state: %w", rerr)
-				}
-				content = strings.TrimSpace(rendered)
-				frontmatterAdded = true
-			}
-			// Fields the runtime or the user owns come from the file on disk,
-			// whatever the new content says; the guard below judges the result.
-			if next, perr := orchestrastate.ParseContent(content); perr == nil {
-				if changed := orchestrastate.KeepRuntimeOwned(next, prev); len(changed) > 0 {
-					rendered, rerr := orchestrastate.Render(next)
-					if rerr != nil {
-						return "", fmt.Errorf("update_working_state: %w", rerr)
-					}
-					content = strings.TrimSpace(rendered)
-					runtimeOwned = changed
-				}
+			write = newStateWrite(content, prev)
+			needs := orchestrastate.NeedsConsent(root, a.tools.View(a.staging()), a.opts.PhaseEnforcement, prev, write.next)
+			if err := consents.check(needs, write.next); err != nil {
+				return "", err
 			}
 			// Transition gate (spec §4.2). Evaluated before the write, so a
 			// refused transition leaves the state file as it was: the Lead
 			// cannot declare a phase whose entry condition is unmet and then
 			// act on it.
-			if err := a.guardStateTransition(prevPhase, content); err != nil {
+			if err := a.guardStateTransition(prev, write.next); err != nil {
+				if consents.prdAnswer != "" {
+					err = fmt.Errorf("%w. %s", err, consents.prdAnswer)
+				}
 				return "", err
 			}
+			rendered, err := orchestrastate.Render(write.next)
+			if err != nil {
+				return "", fmt.Errorf("update_working_state: %w", err)
+			}
+			content = strings.TrimSpace(rendered)
 			return content + "\n", nil
 		})
+		a.recordPhaseConsents(consents)
 		if err != nil {
 			return nil, err
 		}
@@ -161,7 +180,16 @@ func (a *Agent) handleUpdateWorkingState(input json.RawMessage) (json.RawMessage
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			return nil, err
 		}
-		if err := fsutil.AtomicWriteFile(path, []byte(content+"\n"), 0o644); err != nil {
+		// The lock the runtime appends worker results under
+		// (tasks.appendDeptScratchpadEntry): a write between its read and its
+		// write would be lost.
+		unlock, err := fsutil.LockFile(path + ".lock")
+		if err != nil {
+			return nil, err
+		}
+		err = fsutil.AtomicWriteFile(path, []byte(content+"\n"), 0o644)
+		unlock()
+		if err != nil {
 			return nil, err
 		}
 	}
@@ -170,11 +198,14 @@ func (a *Agent) handleUpdateWorkingState(input json.RawMessage) (json.RawMessage
 		"written": len(content),
 		"status":  "ok",
 	}
-	if len(runtimeOwned) > 0 {
-		respFields["runtime_owned"] = "kept as on file: " + strings.Join(runtimeOwned, ", ") +
-			" — the runtime and the user set these (waivers other than prd/contract are the user's to grant)"
+	if len(write.runtimeOwned) > 0 {
+		respFields["runtime_owned"] = "not taken from the document: " + strings.Join(write.runtimeOwned, ", ") +
+			" — the runtime and the user set these (waivers other than prd/contract are the user's to grant; discovery starts with none; a phase stays until another is declared)"
 	}
-	if frontmatterAdded {
+	if consents.prdAnswer != "" {
+		respFields["prd"] = consents.prdAnswer
+	}
+	if write.frontmatterAdded {
 		phase := string(prevPhase)
 		if phase == "" {
 			phase = "unset"
@@ -447,10 +478,11 @@ func looksLikeWorkerResult(raw string) bool {
 		_, hasPath := m["path"]
 		_, hasWorker := m["worker_result"]
 		return hasPath || hasWorker
-	case "no_result":
+	case "no_result", "incomplete":
 		// no_result carries neither path nor worker_result: there is no result
 		// to carry, which is the whole point of it. The status alone identifies
-		// it, and it is the outcome the Lead can least afford to miss.
+		// it, and it is the outcome the Lead can least afford to miss. A worker
+		// stopped at its step limit (incomplete) gave no answer either.
 		return true
 	}
 	return false

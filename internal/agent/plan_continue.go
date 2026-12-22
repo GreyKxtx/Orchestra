@@ -16,7 +16,17 @@ func mergeAgentResults(first, second *Result) *Result {
 	merged := *first
 	merged.Steps = first.Steps + second.Steps
 	merged.SwitchToMode = ""
+	// The turn ended the way its last half did.
 	merged.MaxStepsExceeded = second.MaxStepsExceeded
+	merged.StopReason = second.StopReason
+	merged.StopDetail = second.StopDetail
+	merged.CancelledTasks = append(append([]string(nil), first.CancelledTasks...), second.CancelledTasks...)
+	if second.RuleSuggestion != nil {
+		merged.RuleSuggestion = second.RuleSuggestion
+	}
+	if second.tainted != "" {
+		merged.tainted = second.tainted
+	}
 	if len(second.Patches) > 0 {
 		merged.Patches = second.Patches
 	}

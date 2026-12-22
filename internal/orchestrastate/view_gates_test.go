@@ -3,6 +3,7 @@ package orchestrastate
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/orchestra/orchestra/internal/wsview"
@@ -42,8 +43,9 @@ func TestGates_ReadTheStagedArtifacts(t *testing.T) {
 	if err := GuardSpawn(root, disk, EnforcementStrict, "worker"); err == nil {
 		t.Fatal("with nothing approved the writer is refused")
 	}
-	if err := GuardSpawn(root, view, EnforcementStrict, "worker"); err != nil {
-		t.Fatalf("the staged approved PRD opens the gate: %v", err)
+	// A staged PRD is a PRD to put to the user, not an approval.
+	if err := GuardSpawn(root, view, EnforcementStrict, "worker"); err == nil || !strings.Contains(err.Error(), "the user has not approved it") {
+		t.Fatalf("the refusal must see the staged PRD, and leave the approval to the user: %v", err)
 	}
 
 	next := &State{Phase: PhaseContract}
@@ -54,7 +56,16 @@ func TestGates_ReadTheStagedArtifacts(t *testing.T) {
 		t.Fatalf("the staged conventions open the contract phase: %v", err)
 	}
 	next = &State{Phase: PhaseDocumentation}
+	prev := &State{Phase: PhaseDiscovery}
+	if needs := NeedsConsent(root, disk, EnforcementStrict, prev, next); len(needs) != 0 {
+		t.Fatalf("there is no PRD on disk to approve: %+v", needs)
+	}
+	needs := NeedsConsent(root, view, EnforcementStrict, prev, next)
+	if len(needs) != 1 || needs[0].Kind != ConsentPRD {
+		t.Fatalf("the staged PRD is what the user is asked about: %+v", needs)
+	}
+	needs[0].Grant(next)
 	if err := GuardPhaseTransition(root, view, EnforcementStrict, PhaseDiscovery, PhaseDocumentation, next); err != nil {
-		t.Fatalf("the staged approved PRD opens documentation: %v", err)
+		t.Fatalf("the PRD the user approved opens documentation: %v", err)
 	}
 }

@@ -35,6 +35,32 @@ func (a *Agent) unfinishedTasks() []TaskBoardEntry {
 	return out
 }
 
+// stopRunningTasks ends the tasks still at work when the turn stops without a
+// final — at the step limit or on the circuit breaker — and names them. The
+// final waits for them; here there is no step left to use their results, and
+// left alone they would go on editing after the turn, until its launch closed
+// under them with nobody told (ORC-2).
+func (a *Agent) stopRunningTasks(ctx context.Context) []string {
+	if a == nil || a.opts.SubtaskRunner == nil {
+		return nil
+	}
+	s, ok := a.opts.SubtaskRunner.(SubtaskStopper)
+	if !ok {
+		return nil
+	}
+	var out []string
+	for _, e := range s.StopRunning(ctx) {
+		out = append(out, fmt.Sprintf("%s (%s, %s): %s", e.TaskID, e.Agent, e.Status, e.Goal))
+	}
+	return out
+}
+
+// cancelledTasksNote tells the model of the next turn what did not happen.
+func cancelledTasksNote(cancelled []string) string {
+	return "The turn was stopped while these tasks were still running. They were cancelled, and the edits they had not finished were dropped:\n- " +
+		strings.Join(cancelled, "\n- ")
+}
+
 // finalWithRunningTasks handles a final that arrived while tasks run. It
 // returns the message to append and true when the final must wait.
 func (a *Agent) finalWithRunningTasks(ctx context.Context) (llm.Message, bool) {

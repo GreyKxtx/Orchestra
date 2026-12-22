@@ -91,8 +91,8 @@ var inProcessTools = map[string]inProcessTool{
 	"playbook_promote": {run: func(a *Agent, ctx context.Context, c inProcessCall) inProcessOutcome {
 		return outcome(a.handlePlaybookPromote(ctx, c.input))
 	}},
-	"update_working_state": {run: func(a *Agent, _ context.Context, c inProcessCall) inProcessOutcome {
-		return outcome(a.handleUpdateWorkingState(c.input))
+	"update_working_state": {run: func(a *Agent, ctx context.Context, c inProcessCall) inProcessOutcome {
+		return outcome(a.handleUpdateWorkingState(ctx, c.input))
 	}},
 	"question":    {run: (*Agent).runQuestion},
 	"plan_exit":   {run: (*Agent).runPlanExit},
@@ -246,17 +246,21 @@ func (a *Agent) runPlanExit(ctx context.Context, c inProcessCall) inProcessOutco
 	if a.opts.QuestionAsker == nil {
 		return inProcessOutcome{reply: `{"status":"refused","message":"plan_exit is unavailable in non-interactive mode. Finish with a final answer — the user will switch modes manually if needed."}`}
 	}
+	if a.opts.modeSwitchesSpent {
+		return inProcessOutcome{reply: switchReply("refused", "", switchesSpentNote, "")}
+	}
 	reason := "the plan is ready"
 	if a.userSpeaksRussian {
 		reason = "план готов"
 	}
 	q := modeSwitchQuestion(ModePlan, ModeBuild, reason, a.userSpeaksRussian)
 	answers, err := a.opts.QuestionAsker.Ask(ctx, []tools.QuestionItem{q})
+	said := answerInWords(answers, q.Options)
 	if err == nil && len(answers) > 0 && isYesAnswer(answers[0], q.Options[0]) {
 		return inProcessOutcome{
-			reply: `{"status":"switched","mode":"build","message":"The plan was approved; the turn goes on in build mode."}`,
+			reply: switchReply("switched", ModeBuild, "The plan was approved; the turn goes on in build mode.", said),
 			early: &Result{Steps: c.step, SwitchToMode: ModeBuild, Todos: a.todos},
 		}
 	}
-	return inProcessOutcome{reply: `{"status":"continue","message":"Continue planning. Refine the plan and call plan_exit again when ready."}`}
+	return inProcessOutcome{reply: switchReply("continue", "", "Continue planning. Refine the plan and call plan_exit again when ready.", said)}
 }

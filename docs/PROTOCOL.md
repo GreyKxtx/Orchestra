@@ -85,7 +85,7 @@ Content-Length: <bytes>\r\n
 
 - `Content-Length` обязателен, дубликаты запрещены (регистр не важен).
 - Лимиты заголовков: `maxHeaderLines=64`, `maxHeaderLineBytes=8KiB`, `maxHeaderBytes=32KiB`.
-- Лимит payload: `DefaultMaxContentBytes=4MiB`.
+- Лимит payload: `DefaultMaxContentBytes=64MiB`, в обе стороны. Результат длиннее приходит как ошибка этого запроса (`-32603`, `Message too large`, в `data` — `bytes` и `limit`); слишком длинный запрос получает такую же ошибку со своим `id`. Соединение живёт дальше.
 - `\r\n` и `\n` принимаются, пробелы вокруг `:` допускаются.
 
 ### HTTP (debug-only, not the supported transport)
@@ -637,7 +637,7 @@ Response `result`:
 События агентства (`agent/event`, tools v16; клиент, который их не знает, может их пропускать):
 
 - `child_started` дополнительно несёт `agent` (адрес: отдел, custom-агент или роль), `depth` (дети корня — 1) и, для вложенных детей, `parent_agent` / `parent_task_id` — по ним дерево строится без `parent_tool_call_id`, который у внуков принадлежит вызову Lead'а, а не корня.
-- `child_done` несёт те же `depth` и `parent_task_id`, что и `child_started`, и приходит ровно один раз на каждую задачу — в том числе на отменённую до старта (в очереди за конфликтующей WorkOrder, в ожидании слота, при проваленной зависимости). По парам `child_started` / `child_done` дерево делегирования восстанавливается из лога целиком.
+- `child_done` несёт те же `depth` и `parent_task_id`, что и `child_started`, и приходит ровно один раз на каждую задачу — в том числе на отменённую до старта (в очереди за конфликтующей WorkOrder, в ожидании слота, при проваленной зависимости). `status`: `done`, `incomplete` (агент остановлен лимитом шагов или предохранителем, не закончив; причина — в `error`, что он успел — в `content`), `error`, `timeout`, `cancelled`. Тот же `status` приходит модели в ответах `task` / `task_wait` и в `task_board`. По парам `child_started` / `child_done` дерево делегирования восстанавливается из лога целиком.
 - `child_queued` может прийти с `reason` о занятых слотах (`agency.max_parallel`) — без `waiting_for`.
 - `agent_message` — `{channel: send|reply|post, from, to, kind, content, task_id?}`: переписка между агентами (`content` урезан до 600 байт).
 - `workorders_relayed` — `{agent, task_ids[], rejected}`: рантайм раздал `batch_workorders[]` Lead'а.
@@ -1149,7 +1149,7 @@ Response `result`:
 
 ### Commands in a preview
 
-A turn with `apply: false` (`agent.run`, `session.message`) stages its edits and, with `exec.shadow` on (the default), runs its commands in a shadow of the workspace: a copy that carries the turn's staged edits and leaves out `.git`, `.orchestra` and `exclude_dirs`. The command sees the edits the model made; the files it writes come back as staged edits (a `tool_call_completed` for `bash` says which in its stderr trailer), and the workspace is untouched. With `exec.shadow: false` the core refuses every command in a preview, as before. A workspace too large to copy (20k files / 512 MiB) is refused the same way, with the reason.
+A turn with `apply: false` (`agent.run`, `session.message`) stages its edits and, with `exec.shadow` on (the default), runs its commands in a shadow of the workspace: a copy that carries the turn's staged edits and leaves out `.git`, `.orchestra` and `exclude_dirs`. The command sees the edits the model made; the files it writes come back as staged edits (a `tool_call_completed` for `bash` says which in its stderr trailer) — except build output: what the project's `.gitignore` files name, a binary, a file over 1 MiB stays in the shadow, and the trailer says so — and the workspace is untouched. An excluded directory (`node_modules`) is linked in, not copied, so a command that writes *into* one (`npm install`) writes into the workspace's own. With `exec.shadow: false` the core refuses every command in a preview, as before. A workspace too large to copy (20k files / 512 MiB) is refused the same way, with the reason.
 
 A worker's verification runs in the same place: in a preview, `go build`, the affected tests, `tsc --noEmit` and the WorkOrder's `acceptance_checks` run in the worker's own shadow (each task layer has one), and the integration check of `task_wait` in the turn's, against the staged edits. Without a shadow the preview keeps the `go build -overlay` path and reports `tsc` and the acceptance checks as skipped. An integration check the turn ended before is reported with `"status": "skipped"` and the reason, not omitted. A task layer's commands run in the layer's shadow in any turn that stages, `apply: true` included: the layer's edits are on no disk until it commits.
 

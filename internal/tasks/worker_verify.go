@@ -93,7 +93,7 @@ func workerOutcomeSucceeded(raw string) bool {
 	switch st {
 	case "verified_success":
 		return true
-	case "verification_failed", "llm_verification_failed", "needs_review", "no_changes", "no_result":
+	case "verification_failed", "llm_verification_failed", "needs_review", "no_changes", "no_result", statusIncomplete:
 		return false
 	}
 	return workerTaskResultSuccess(raw)
@@ -626,8 +626,8 @@ func wrapWorkerNoResult(attempted []string) string {
 	payload := map[string]any{
 		"status": "no_result",
 		"detail": "The child finished without reporting a result: its task_result " +
-			"carried no content, or it ran out of steps before calling one. Its edits " +
-			"were discarded with it: the target files are as they were before it ran.",
+			"carried no content. Its edits were discarded with it: the target files " +
+			"are as they were before it ran.",
 		"suggestion_for_lead": "Do not count this as done. Re-issue the WorkOrder " +
 			"naming the exact file and change.",
 	}
@@ -819,6 +819,9 @@ func (r *TaskRunner) runInlineLLMVerifier(
 	if res == nil {
 		return "", fmt.Errorf("verifier returned no result")
 	}
+	if why, stopped := res.Incomplete(); stopped {
+		return "", fmt.Errorf("the verifier gave no verdict: %s", why)
+	}
 	return res.SubtaskResult, nil
 }
 
@@ -941,6 +944,11 @@ func (r *TaskRunner) runWorkerRounds(
 		hist, res, runErr = r.launchChild(ctx, client, opts, nil, runGoal)
 		if runErr != nil {
 			return hist, res, runErr
+		}
+		// Stopped before it answered: there is no claim to verify and no use
+		// in another round of the same length. The task judges what it left.
+		if _, stopped := res.Incomplete(); stopped {
+			return hist, res, nil
 		}
 		taskResult := ""
 		if res != nil {

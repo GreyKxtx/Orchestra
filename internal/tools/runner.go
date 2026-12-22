@@ -96,12 +96,9 @@ type Runner struct {
 	shadowExec bool
 	// shadows is one shadow workspace per overlay that ran a command or a
 	// verification in a preview: a turn's, or a task layer's — parallel
-	// workers must not run in one another's copy. shadowErr is why none
-	// could be made (a workspace too large to copy), remembered so the copy
-	// is not attempted again.
-	shadowMu  sync.Mutex
-	shadows   map[*fs.Overlay]*shadowWorkspace
-	shadowErr error
+	// workers must not run in one another's copy.
+	shadowMu sync.Mutex
+	shadows  map[*fs.Overlay]*shadowWorkspace
 	// blockExecInDryRun refuses commands in a turn that previews (the core);
 	// the per-turn flags live on Turn.
 	blockExecInDryRun bool

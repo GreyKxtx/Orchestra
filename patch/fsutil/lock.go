@@ -1,6 +1,7 @@
 package fsutil
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -23,12 +24,32 @@ func LockFile(path string) (release func(), err error) {
 		mu.Unlock()
 		return nil, fmt.Errorf("lock %s: %w", path, err)
 	}
-	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o644)
+	return lockHeld(path, mu, os.O_RDWR|os.O_CREATE, lockOS)
+}
+
+// ErrLocked: the lock is held, by this process or another.
+var ErrLocked = errors.New("locked")
+
+// TryLockFile is LockFile for a lock file that exists, without the wait: a
+// lock somebody holds is ErrLocked. Since the OS drops a dead holder's lock,
+// taking it is also how to learn that whoever held it is gone.
+func TryLockFile(path string) (release func(), err error) {
+	mu := processLock(path)
+	if !mu.TryLock() {
+		return nil, fmt.Errorf("lock %s: %w", path, ErrLocked)
+	}
+	return lockHeld(path, mu, os.O_RDWR, tryLockOS)
+}
+
+// lockHeld takes the OS lock on path under mu, which the caller holds, and
+// gives both back in the release, or at once on an error.
+func lockHeld(path string, mu *sync.Mutex, flag int, lock func(*os.File) error) (release func(), err error) {
+	f, err := os.OpenFile(path, flag, 0o644)
 	if err != nil {
 		mu.Unlock()
 		return nil, fmt.Errorf("lock %s: %w", path, err)
 	}
-	if err := lockOS(f); err != nil {
+	if err := lock(f); err != nil {
 		_ = f.Close()
 		mu.Unlock()
 		return nil, fmt.Errorf("lock %s: %w", path, err)

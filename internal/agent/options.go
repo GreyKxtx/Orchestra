@@ -68,6 +68,14 @@ type SubtaskPoller interface {
 	Poll(ctx context.Context, taskID string, timeoutMS int) (*SubtaskResult, error)
 }
 
+// SubtaskStopper is a SubtaskRunner that can end every task its agent is
+// answerable for: the whole turn's for the top-level agent, a child's own and
+// what they started for a child. It waits, for a bounded time, until they are
+// gone, and returns the ones it cancelled as they stood.
+type SubtaskStopper interface {
+	StopRunning(ctx context.Context) []TaskBoardEntry
+}
+
 // SubtaskSpawnRequest is the request for spawning a child agent task.
 type SubtaskSpawnRequest struct {
 	Goal         string
@@ -117,7 +125,10 @@ type SkillRunner interface {
 // SubtaskResult is the result returned by a completed child agent task.
 type SubtaskResult struct {
 	TaskID string `json:"task_id"`
-	Status string `json:"status"` // "done" | "cancelled" | "error"
+	// Status is "done", "incomplete" (stopped at the step limit or by the
+	// circuit breaker before it finished), "error", "timeout", "cancelled" or,
+	// from a wait that gave up, "still_running".
+	Status string `json:"status"`
 	Result string `json:"result,omitempty"`
 	Error  string `json:"error,omitempty"`
 	// Tainted names the untrusted source the child read, if it read one:
@@ -172,6 +183,10 @@ type Options struct {
 	MaxInvalidRetries int
 	// MaxPromptBytes limits the total prompt size passed to the LLM.
 	MaxPromptBytes int
+	// MaxPromptBytesCeiling is the most MaxPromptBytes may grow to when the
+	// agent is sized to its model (app.FitWindow): what the user or the RPC
+	// caller asked for by name. 0 means nobody did, and the window decides.
+	MaxPromptBytesCeiling int
 
 	// Apply controls whether to write changes to disk.
 	// If false, the agent will run fs.apply_ops in dry-run mode and return diffs.
@@ -263,6 +278,11 @@ type Options struct {
 	// JustSwitchedFromPlan, when true, injects a one-shot build-switch reminder on the first step.
 	// Set by the caller when restarting an agent in build mode after plan approval.
 	JustSwitchedFromPlan bool
+
+	// modeSwitchesSpent: the turn has switched modes as often as it may
+	// (maxModeSwitches), so no further switch is offered. Set by
+	// ContinueInSwitchedMode.
+	modeSwitchesSpent bool
 
 	// PlanPath is the session plan markdown file (relative to project root).
 	// Used in plan mode write guards and {{PLAN_PATH}} substitution in prompts/tools.
@@ -513,8 +533,16 @@ type Result struct {
 	MaxStepsExceeded bool
 
 	// StopReason is a stable machine token for the TUI:
-	//   "completed" | "partial" | "max_steps"
+	//   "completed" | "partial" | "max_steps" | "blocked"
+	// "blocked" is the circuit breaker ending a run that had changed files.
 	StopReason string
+	// StopDetail is what the circuit breaker said, when it ended the run.
+	StopDetail string
+
+	// CancelledTasks names the subtasks still at work when the run stopped
+	// before its final: they were cancelled, and what they had not committed
+	// went with them.
+	CancelledTasks []string
 
 	// HistoryRewritten is true when this run replaced the history array
 	// wholesale instead of only appending to it — either because compaction
@@ -547,6 +575,31 @@ type Result struct {
 	// human a rule for ORCHESTRA.md, instead of the count being silently
 	// discarded. nil on every other turn.
 	RuleSuggestion *RuleSuggestion
+
+	// tainted is the first untrusted source the run read (taint.go), for the
+	// half of the turn that goes on after a mode switch: what this one read is
+	// in its history.
+	tainted string
+}
+
+// Incomplete says whether the run was stopped before the model finished — by
+// the step limit or the circuit breaker — and what stopped it. Such a run
+// returns a result, not an error, because the work it did is real; whoever
+// asked for the work still has to know that it is not all of it.
+func (r *Result) Incomplete() (why string, stopped bool) {
+	switch {
+	case r == nil:
+		return "", false
+	case r.StopReason == "blocked":
+		why = fmt.Sprintf("stopped by the circuit breaker after %d steps", r.Steps)
+		if r.StopDetail != "" {
+			why += ": " + r.StopDetail
+		}
+		return why, true
+	case r.MaxStepsExceeded || r.StopReason == "max_steps":
+		return fmt.Sprintf("stopped at the step limit after %d steps", r.Steps), true
+	}
+	return "", false
 }
 
 // RuleSuggestion is a human-facing offer to turn a repeated anti-pattern
@@ -662,9 +715,16 @@ type Agent struct {
 	// finalHistory is the conversation the final under review answers, set by
 	// finalStep: a path it already named is not one the answer invented.
 	finalHistory []llm.Message
+	// loop is the current Run's loop, for what is known of a run that ended in
+	// an error (unfinishedResult).
+	loop *turnLoop
 	// modeSwitchDeclined records that the user said no to a mode switch this
 	// turn: a refused call is not put to them again (mode_switch.go).
 	modeSwitchDeclined bool
+	// consentsDeclined holds, by question, what the user said to the phase
+	// steps they did not allow this turn (phase_consent.go): the same question
+	// is not put to them twice.
+	consentsDeclined map[string]string
 	// userSpeaksRussian picks the language of the questions the agent itself
 	// puts to the user.
 	userSpeaksRussian bool

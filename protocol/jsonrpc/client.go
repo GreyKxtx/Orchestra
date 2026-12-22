@@ -3,6 +3,7 @@ package jsonrpc
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -46,13 +47,17 @@ type wireMsg struct {
 // NewClient creates a client that reads from in and writes to out.
 // A background goroutine begins reading immediately; close in to shut it down.
 func NewClient(in io.Reader, out io.Writer) *Client {
+	return newClient(NewReader(in), out)
+}
+
+func newClient(r *Reader, out io.Writer) *Client {
 	c := &Client{
 		w:       NewWriter(out),
 		nextID:  1,
 		pending: make(map[string]chan clientMsg),
 		closed:  make(chan struct{}),
 	}
-	go c.readLoop(NewReader(in))
+	go c.readLoop(r)
 	return c
 }
 
@@ -102,6 +107,11 @@ func (c *Client) readLoop(r *Reader) {
 
 	for {
 		raw, err := r.ReadMessage()
+		var tooLarge *TooLargeError
+		if errors.As(err, &tooLarge) {
+			c.dropTooLarge(tooLarge)
+			continue
+		}
 		if err != nil {
 			return
 		}
@@ -158,7 +168,7 @@ func (c *Client) readLoop(r *Reader) {
 					b, _ := json.Marshal(result)
 					resultRaw = b
 				}
-				_ = c.w.WriteMessage(Response{
+				_ = c.w.writeResponse(Response{
 					JSONRPC: "2.0",
 					ID:      id,
 					Result:  resultRaw,
@@ -182,27 +192,45 @@ func (c *Client) readLoop(r *Reader) {
 		if len(msg.ID) == 0 || string(msg.ID) == "null" {
 			continue
 		}
-		id := string(msg.ID)
-		c.pMu.Lock()
-		ch, ok := c.pending[id]
-		if ok {
-			delete(c.pending, id)
-		}
-		c.pMu.Unlock()
-		if !ok {
-			// Stale response (e.g. after ctx cancel) — discard.
-			continue
-		}
 		if msg.Error != nil {
-			ch <- clientMsg{err: &RPCError{
+			c.deliver(msg.ID, clientMsg{err: &RPCError{
 				Code:    msg.Error.Code,
 				Message: msg.Error.Message,
 				Data:    msg.Error.Data,
-			}}
+			}})
 		} else {
-			ch <- clientMsg{result: msg.Result}
+			c.deliver(msg.ID, clientMsg{result: msg.Result})
 		}
 	}
+}
+
+// deliver hands m to the call waiting for id. A stale response (e.g. after
+// ctx cancel) is discarded.
+func (c *Client) deliver(id json.RawMessage, m clientMsg) {
+	c.pMu.Lock()
+	ch, ok := c.pending[string(id)]
+	delete(c.pending, string(id))
+	c.pMu.Unlock()
+	if ok {
+		ch <- m
+	}
+}
+
+// dropTooLarge fails the one call an unread message belongs to: the response
+// is that call's error, and a request of the server's is answered so that
+// nobody waits for it. A notification is just lost.
+func (c *Client) dropTooLarge(e *TooLargeError) {
+	id, method := e.addressee()
+	if len(id) == 0 {
+		return
+	}
+	if method == "" {
+		c.deliver(id, clientMsg{err: fmt.Errorf("jsonrpc: response %w", e)})
+		return
+	}
+	c.wMu.Lock()
+	defer c.wMu.Unlock()
+	_ = c.w.WriteMessage(Response{JSONRPC: "2.0", ID: id, Error: e.rpcError()})
 }
 
 // Call sends a JSON-RPC request and waits for the matching response.

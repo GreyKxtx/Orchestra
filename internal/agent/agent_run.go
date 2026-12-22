@@ -56,6 +56,7 @@ func (a *Agent) run(ctx context.Context, history []llm.Message, userQuery string
 	defer func() { a.recordTurnLesson(result) }()
 
 	l := a.newTurnLoop(ctx, userQuery)
+	a.loop = l
 	// Set the moment the loop below replaces the history array wholesale
 	// instead of appending to it. Stamped onto the Result from a defer rather
 	// than at each return, because this loop returns from a dozen places and a
@@ -64,6 +65,7 @@ func (a *Agent) run(ctx context.Context, history []llm.Message, userQuery string
 	defer func() {
 		if result != nil {
 			result.HistoryRewritten = l.historyRewritten
+			result.tainted = a.taintSource()
 			// Every return path, the breaker's and max_steps' included, reports
 			// what the turn already committed beside what its final applied.
 			if a.turnCommitted != nil {
@@ -129,6 +131,7 @@ func (a *Agent) beginTurn(ctx context.Context, userQuery string) {
 	a.turnCommitted = nil
 	a.groundingCorrected = false
 	a.modeSwitchDeclined = false
+	a.consentsDeclined = nil
 	a.codeChangeReminded = false
 	a.resetExploreFirstGate()
 	a.overflowRecoveries = 0
@@ -421,7 +424,7 @@ func (l *turnLoop) modelStep(history []llm.Message) (ans *modelAnswer, shrunk []
 // counting it toward the invalid-retries cap.
 func (l *turnLoop) invalidStep(history []llm.Message, raw, msg string) ([]llm.Message, *Result, bool, error) {
 	if cbErr := l.cb.RecordInvalid(); cbErr != nil {
-		h, r, err := l.a.stopOnBreaker(history, l.steps, cbErr)
+		h, r, err := l.a.stopOnBreaker(l.ctx, history, l.steps, cbErr)
 		return h, r, true, err
 	}
 	history = append(history, llm.Message{
@@ -447,7 +450,7 @@ func (l *turnLoop) toolStep(history []llm.Message, ans *modelAnswer) ([]llm.Mess
 		var cbErr *protocol.Error
 		history, cbErr = a.runParallelToolBatch(l.ctx, l.cb, history, calls, ans.resp, l.steps)
 		if cbErr != nil {
-			h, r, err := a.stopOnBreaker(history, l.steps, cbErr)
+			h, r, err := a.stopOnBreaker(l.ctx, history, l.steps, cbErr)
 			return h, r, true, err
 		}
 		l.emitStepDone("tool_call")
@@ -476,16 +479,19 @@ func (l *turnLoop) toolStep(history []llm.Message, ans *modelAnswer) ([]llm.Mess
 	// its reply: a user message between two replies splits the batch
 	// and the provider rejects the second reply as an orphan.
 	var deferred []llm.Message
-	for _, tc := range calls {
+	for i, tc := range calls {
 		mark := len(history)
 		outcome, err := a.runSerialToolCall(l.ctx, l.cb, &history, tc, l.steps, l.emitStepDone)
 		history, deferred = deferNonToolMessages(history, mark, deferred)
 		if err != nil {
-			h, r, err := a.stopOnBreaker(append(history, deferred...), l.steps, err)
+			h, r, err := a.stopOnBreaker(l.ctx, append(history, deferred...), l.steps, err)
 			return h, r, true, err
 		}
-		if outcome.EarlyResult != nil {
-			return append(history, deferred...), outcome.EarlyResult, true, nil
+		if early := outcome.EarlyResult; early != nil {
+			if early.SwitchToMode != "" {
+				history = append(history, unrunCallReplies(calls[i+1:], early.SwitchToMode)...)
+			}
+			return append(history, deferred...), early, true, nil
 		}
 	}
 	history = append(history, deferred...)
@@ -516,7 +522,7 @@ func (l *turnLoop) finalStep(history []llm.Message, ans *modelAnswer) ([]llm.Mes
 	a.finalHistory = nil
 	if reject {
 		if cbErr := l.cb.RecordInvalid(); cbErr != nil {
-			h, r, err := a.stopOnBreaker(history, l.steps, cbErr)
+			h, r, err := a.stopOnBreaker(l.ctx, history, l.steps, cbErr)
 			return h, r, true, err
 		}
 		history = append(history, llm.Message{
@@ -546,17 +552,14 @@ func (l *turnLoop) finalStep(history []llm.Message, ans *modelAnswer) ([]llm.Mes
 // UI chat on disk but empty agent history — reopen then forced the model to
 // re-read everything.
 func (l *turnLoop) finishOnMaxSteps(history []llm.Message) ([]llm.Message, *Result, error) {
-	a := l.a
-	if res, ok := a.finalizeOnMaxSteps(l.ctx, history, l.steps); ok {
-		return history, res, nil
+	history, res := l.a.stoppedResult(l.ctx, history, l.steps, "max_steps")
+	if len(res.CancelledTasks) > 0 {
+		l.recoverable("MAX_STEPS - tasks still running were cancelled: " + strings.Join(res.CancelledTasks, "; "))
 	}
-	l.recoverable("MAX_STEPS - history saved, continue with a new message")
-	return history, &Result{
-		Steps:            l.steps,
-		Todos:            a.todos,
-		MaxStepsExceeded: true,
-		StopReason:       "max_steps",
-	}, nil
+	if len(res.Ops) == 0 {
+		l.recoverable("MAX_STEPS - history saved, continue with a new message")
+	}
+	return history, res, nil
 }
 
 // deferNonToolMessages moves the messages a serial tool call appended after

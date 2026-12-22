@@ -28,31 +28,48 @@ func (a *Agent) staging() context.Context {
 	return a.stageCtx
 }
 
-// finalizeOnMaxSteps flushes staged changes when the step budget is exhausted
-// so dry-run/preview runs do not lose write/edit progress made via tools.
-func (a *Agent) finalizeOnMaxSteps(ctx context.Context, history []llm.Message, steps int) (*Result, bool) {
+// stoppedResult is the result of a turn that stops before its final, at the
+// step limit or on the circuit breaker: the tasks still running are ended
+// first, so that nothing is staged after it, then what is staged is flushed —
+// a preview used to lose the edits its tools had made.
+func (a *Agent) stoppedResult(ctx context.Context, history []llm.Message, steps int, reason string) ([]llm.Message, *Result) {
+	cancelled := a.stopRunningTasks(ctx)
+	if len(cancelled) > 0 {
+		history = append(history, llm.Message{Role: llm.RoleUser, Content: cancelledTasksNote(cancelled)})
+	}
+	res, ok := a.flushStaged(ctx, steps, reason)
+	if !ok {
+		res = &Result{Steps: steps, Applied: a.opts.Apply && reason == "blocked", Todos: a.todos}
+	}
+	res.StopReason = reason
+	res.MaxStepsExceeded = reason == "max_steps"
+	res.CancelledTasks = cancelled
+	return history, res
+}
+
+// flushStaged takes what the turn has staged into a result; ok is false when
+// there is nothing staged, or it cannot be applied.
+func (a *Agent) flushStaged(ctx context.Context, steps int, reason string) (*Result, bool) {
 	stagedOps := a.tools.StagedOps(a.staging())
 	if len(stagedOps) == 0 {
 		return nil, false
 	}
-	a.logf("max_steps: flushing %d staged op(s) before exit", len(stagedOps))
+	a.logf("%s: flushing %d staged op(s) before exit", reason, len(stagedOps))
 	resp, err := a.tools.FSApplyOps(ctx, tools.FSApplyOpsRequest{
 		Ops:    stagedOps,
 		DryRun: !a.opts.Apply,
 		Backup: a.opts.Backup && a.opts.Apply,
 	})
 	if err != nil {
-		a.logf("max_steps staged flush failed: %v", err)
+		a.logf("%s: staged flush failed: %v", reason, err)
 		return nil, false
 	}
 	return &Result{
-		Steps:            steps,
-		Ops:              stagedOps,
-		Applied:          a.opts.Apply,
-		ApplyResponse:    resp,
-		Todos:            a.todos,
-		MaxStepsExceeded: true,
-		StopReason:       "max_steps",
+		Steps:         steps,
+		Ops:           stagedOps,
+		Applied:       a.opts.Apply,
+		ApplyResponse: resp,
+		Todos:         a.todos,
 	}, true
 }
 
@@ -422,11 +439,15 @@ func (a *Agent) maybeHintStagedReady(history *[]llm.Message, toolPath string) {
 //
 // A turn that changed nothing has nothing to report, so it still fails: the
 // breaker has to stay a signal.
-func (a *Agent) stopOnBreaker(history []llm.Message, steps int, cbErr error) ([]llm.Message, *Result, error) {
+func (a *Agent) stopOnBreaker(ctx context.Context, history []llm.Message, steps int, cbErr error) ([]llm.Message, *Result, error) {
 	if a.turnMutatingTools == 0 {
+		if cancelled := a.stopRunningTasks(ctx); len(cancelled) > 0 {
+			note := cancelledTasksNote(cancelled)
+			history = append(history, llm.Message{Role: llm.RoleUser, Content: note})
+			cbErr = withNote(cbErr, note)
+		}
 		return history, nil, cbErr
 	}
-	reason := "blocked"
 	a.logf("breaker stopped the turn after %d mutating tool call(s); reporting the work: %v",
 		a.turnMutatingTools, cbErr)
 	if a.opts.OnEvent != nil {
@@ -436,10 +457,16 @@ func (a *Agent) stopOnBreaker(history []llm.Message, steps int, cbErr error) ([]
 				"), but the changes it already made are kept",
 		}})
 	}
-	return history, &Result{
-		Steps:      steps,
-		Applied:    a.opts.Apply,
-		Todos:      a.todos,
-		StopReason: reason,
-	}, nil
+	history, res := a.stoppedResult(ctx, history, steps, "blocked")
+	res.StopDetail = cbErr.Error()
+	return history, res, nil
+}
+
+// withNote adds note to err's message. A protocol error stays one: the RPC
+// layer reads its code from the error itself, not from what it wraps.
+func withNote(err error, note string) error {
+	if pe, ok := protocol.AsError(err); ok {
+		return protocol.NewError(pe.Code, pe.Message+"\n"+note, pe.Data)
+	}
+	return fmt.Errorf("%w\n%s", err, note)
 }

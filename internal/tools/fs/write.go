@@ -27,20 +27,25 @@ func (c *Client) Write(ctx context.Context, req FSWriteRequest) (*FSWriteRespons
 	if pathErr != nil {
 		return nil, pathErr
 	}
-	exists := c.fileKnown(relSlash)
-	// A file only this turn has staged is the model's own draft: writing it
-	// again needs no hash, as it never did.
-	onDisk := exists
-	if c.Overlay != nil {
-		onDisk = c.Overlay.fileExistsOnDisk(relSlash)
+	if c.isDryRun() && c.Overlay != nil {
+		relSlash = c.Overlay.Spelling(relSlash)
 	}
-	if !req.MustNotExist && fileHash == "" && !onDisk {
+	exists := c.fileKnown(relSlash)
+	// A file only this agent has staged is its own draft: writing it again
+	// needs no hash, as it never did. One another agent of the turn staged is
+	// a file that exists: the second of two workers told to create util.go
+	// replaced the first one's without a word.
+	taken := exists
+	if c.Overlay != nil {
+		taken = c.Overlay.fileExistsOnDisk(relSlash) || (c.isDryRun() && c.Overlay.foreignStaged(relSlash))
+	}
+	if !req.MustNotExist && fileHash == "" && !taken {
 		req.MustNotExist = true
 	}
 	// Each refusal below names the file and the call that would succeed: a
 	// local model told only "requires file_hash or must_not_exist" tried
 	// must_not_exist next, on a file that was there.
-	if onDisk && fileHash == "" {
+	if taken && fileHash == "" {
 		code := protocol.InvalidLLMOutput
 		if req.MustNotExist {
 			code = protocol.AlreadyExists
@@ -78,7 +83,7 @@ func (c *Client) Write(ctx context.Context, req FSWriteRequest) (*FSWriteRespons
 	}
 
 	if c.isDryRun() && c.Overlay != nil {
-		if req.MustNotExist && c.Overlay.fileExistsOnDisk(relSlash) {
+		if req.MustNotExist && taken {
 			return nil, protocol.NewError(protocol.AlreadyExists, "file already exists", map[string]any{"path": relSlash})
 		}
 		if fileHash != "" {

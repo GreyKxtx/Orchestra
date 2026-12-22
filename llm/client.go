@@ -45,7 +45,8 @@ type OpenAIClient struct {
 	// spec is what this endpoint's provider accepts (provider_spec.go).
 	spec providerSpec
 	// maxTokensSet: max_tokens came from the config. A hosted provider
-	// without one gets none on the wire (providerSpec.cloud).
+	// without one gets none on the wire (providerSpec.cloud), or the
+	// provider's completionDefault.
 	maxTokensSet  bool
 	wantMaxTokens int // user-configured; may exceed safe cap until context is known
 	maxTokens     int // effective value sent on the wire
@@ -328,8 +329,20 @@ func clampMaxTokensForPrompt(want, contextLen, promptTok int) int {
 // maxTokensForRequest returns the wire max_tokens for this completion, or an
 // error when the prompt alone cannot fit in the context window. Zero leaves
 // the field off: a hosted provider with no max_tokens configured answers up
-// to its model's own ceiling.
+// to its model's own ceiling, unless its default is too small to leave to it
+// (providerSpec.completionDefault).
 func (c *OpenAIClient) maxTokensForRequest(req CompleteRequest) (int, error) {
+	if c.spec.completionDefault > 0 && !c.maxTokensSet {
+		window := c.ContextTokens()
+		if window <= 0 {
+			// A model we have no window for may have a small one.
+			return defaultMaxTokens, nil
+		}
+		// Shrunk to the room left, never refused here: the estimate runs
+		// high on purpose, and the server is the judge of a full window.
+		want := effectiveMaxTokens(c.spec.completionDefault, window)
+		return clampMaxTokensForPrompt(want, window, c.estimatePromptTokens(req)), nil
+	}
 	if c.spec.cloud && !c.maxTokensSet {
 		if c.contextTokens > 0 {
 			if promptTok := c.estimatePromptTokens(req); promptTok >= c.contextTokens-256 {

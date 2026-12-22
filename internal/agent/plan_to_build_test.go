@@ -120,7 +120,7 @@ func TestPlanExit_ApprovedPlanRunsTheBuildTurnAndTheChangeLands(t *testing.T) {
 		t.Errorf("plan_exit must ask exactly once, asked %d times", asker.asked)
 	}
 
-	_, merged, err := ContinueInSwitchedMode(context.Background(), client, v, tr, opts, hist, res)
+	_, merged, err := ContinueInSwitchedMode(context.Background(), client, v, tr, opts, hist, res, nil)
 	if err != nil {
 		t.Fatalf("build turn: %v", err)
 	}

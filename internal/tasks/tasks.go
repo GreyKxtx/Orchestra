@@ -204,7 +204,13 @@ type TaskRunner struct {
 	graph *taskGraph
 	// bus routes the notes agents leave each other (bus.go).
 	bus *artifactBus
+	*turnMessages
+}
 
+// turnMessages is what the agents of one turn say to each other and to the
+// user, beside the graph: shared by the turn's runners when a mode switch
+// gives it a second one (InMode).
+type turnMessages struct {
 	// mu guards the messaging state below: the message budget and the
 	// root's inbox. The tasks themselves are the graph's, under its lock.
 	mu sync.Mutex
@@ -232,6 +238,9 @@ var (
 	// ErrCauseWaitAbandoned marks children cancelled because the parent's
 	// task_wait timed out or the parent turn ended.
 	ErrCauseWaitAbandoned = errors.New("cancelled: parent stopped waiting (wait timeout or turn end)")
+	// ErrCauseSpawnerStopped marks children cancelled because the agent they
+	// worked for was stopped at its step limit or by the circuit breaker.
+	ErrCauseSpawnerStopped = errors.New("cancelled: the agent that started it was stopped before it finished")
 	// ErrCauseShutdown marks children cancelled by TaskRunner.Close.
 	ErrCauseShutdown = errors.New("cancelled: task runner shutting down")
 	// ErrRunnerClosed refuses a spawn after TaskRunner.Close: the turn it
@@ -272,12 +281,12 @@ type taskEntry struct {
 	depth        int          // root children = 1
 	deps         []*taskEntry // must succeed before this one starts
 	goal         string       // first line of the goal, for the board
-	status       string       // queued|waiting_deps|running|done|error|timeout|cancelled
+	status       string       // queued|waiting_deps|running|done|incomplete|failed|error|timeout|cancelled
 	started      time.Time
 	finished     time.Time
 	worker       bool
 	fingerprint  string               // role + goal, to spot a task started twice (budget.go)
-	edited       []string             // files a successful worker changed
+	edited       []string             // files a successful worker changed, or a stopped task left changed
 	inbox        []agent.InboxMessage // live notes for the running child
 }
 
@@ -289,9 +298,29 @@ func New(llmClient llm.Client, validator *schema.Validator, toolRunner *tools.Ru
 		toolRunner: toolRunner,
 		child:      child,
 		graph:      newTaskGraph(child.Budget, child.UsageTracker, child.Agency.MaxParallel),
+
+		turnMessages: &turnMessages{},
 	}
 	r.bus = newArtifactBus(r)
 	return r
+}
+
+// InMode is the runner for the rest of the turn in another mode: what it
+// starts from here on is started with llmClient and child — the agency that
+// mode has, the planner's client — while the tasks already there, their ids,
+// the budget and the notes stay the turn's own. A child at work keeps the
+// settings it was started with. Closing either runner closes the turn's tasks.
+func (r *TaskRunner) InMode(llmClient llm.Client, child ChildAgentConfig) *TaskRunner {
+	next := &TaskRunner{
+		llmClient:    llmClient,
+		validator:    r.validator,
+		toolRunner:   r.toolRunner,
+		child:        child,
+		graph:        r.graph,
+		turnMessages: r.turnMessages,
+	}
+	next.bus = newArtifactBus(next)
+	return next
 }
 
 func childToolsForSubagent(subagentType string, caps tools.Capabilities) []llm.ToolDef {
@@ -524,7 +553,7 @@ func (r *TaskRunner) admitWorker(ctx context.Context, req *agent.SubtaskSpawnReq
 	if err := checkBriefCompleteness(r.toolRunner.WorkspaceRoot(), r.toolRunner.View(ctx), wo); err != nil {
 		return err
 	}
-	plan.editPaths = normalizeEditPathSet(EditScopePaths(wo))
+	plan.editPaths = normalizeEditPathSet(r.root(), EditScopePaths(wo))
 	plan.contractRefs = wo.ContractRefs
 	if plan.key == "" {
 		plan.key = strings.TrimSpace(wo.TaskID)
@@ -721,8 +750,18 @@ func (r *TaskRunner) notifyQueued(taskID, parentToolCallID string, conflicts []*
 	})
 }
 
-// normalizeEditPathSet builds the comparable path set for the disjoint check.
-func normalizeEditPathSet(paths []string) map[string]struct{} {
+// root is the workspace's, or "" for a runner built without tools.
+func (r *TaskRunner) root() string {
+	if r.toolRunner == nil {
+		return ""
+	}
+	return r.toolRunner.WorkspaceRoot()
+}
+
+// normalizeEditPathSet builds the comparable path set for the disjoint check:
+// the overlay's notion of one file, so that two workers given src/App.tsx and
+// src/app.tsx on Windows run one after the other.
+func normalizeEditPathSet(root string, paths []string) map[string]struct{} {
 	if len(paths) == 0 {
 		return nil
 	}
@@ -731,7 +770,7 @@ func normalizeEditPathSet(paths []string) map[string]struct{} {
 		p = filepath.ToSlash(strings.TrimSpace(p))
 		p = strings.TrimPrefix(p, "./")
 		if p != "" {
-			out[p] = struct{}{}
+			out[fs.PathKey(root, p)] = struct{}{}
 		}
 	}
 	if len(out) == 0 {
@@ -862,6 +901,9 @@ func (r *TaskRunner) runChild(ctx context.Context, taskID string, req agent.Subt
 	r.settleInbox(c)
 	if runErr != nil {
 		return r.childFailed(ctx, c, hist, runErr)
+	}
+	if why, stopped := res.Incomplete(); stopped {
+		return r.childIncomplete(ctx, c, hist, res, why)
 	}
 	return r.childDone(ctx, c, hist, res)
 }
@@ -1237,6 +1279,7 @@ func classifyChildRunErr(ctx context.Context, runErr error) (status, errMsg stri
 	case errors.Is(cause, ErrCauseStaleContract),
 		errors.Is(cause, ErrCauseUserCancel),
 		errors.Is(cause, ErrCauseWaitAbandoned),
+		errors.Is(cause, ErrCauseSpawnerStopped),
 		errors.Is(cause, ErrCauseShutdown),
 		errors.Is(cause, ErrCauseTurnBudget):
 		return "cancelled", cause.Error()

@@ -77,8 +77,17 @@ func TestPhaseTransitionMatrix(t *testing.T) {
 		{name: "delivery opens under a doc_debt waiver", from: PhaseExecution, to: PhaseDelivery,
 			state: State{DocDebt: []string{"docs/api.md"}, Waivers: []string{WaiverDocDebt}}},
 
-		// maintenance is itself an unblock path, and a scope change reopens
-		// discovery from anywhere — neither is ever refused.
+		{name: "delivery follows execution", from: PhaseDiscovery, to: PhaseDelivery,
+			wantBlocked: true, wantContains: "follows execution"},
+		{name: "a job by the phases is not delivered without its PRD", from: PhaseExecution, to: PhaseDelivery,
+			setup: writeEpoch, wantBlocked: true, wantContains: "approved PRD"},
+		{name: "a job by the phases is delivered with it", from: PhaseExecution, to: PhaseDelivery,
+			setup: writeEpoch, state: State{PRDStatus: "approved"}},
+		{name: "a hotfix is delivered too", from: PhaseMaintenance, to: PhaseDelivery},
+
+		// The table refuses neither maintenance (whether the user has to
+		// allow it is NeedsConsent's) nor a scope change that reopens
+		// discovery.
 		{name: "maintenance is always reachable", from: PhaseContract, to: PhaseMaintenance},
 		{name: "discovery reopens on scope change", from: PhaseExecution, to: PhaseDiscovery},
 

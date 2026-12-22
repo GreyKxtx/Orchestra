@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/orchestra/orchestra/internal/agent"
+	agenthistory "github.com/orchestra/orchestra/internal/agent/history"
 	"github.com/orchestra/orchestra/internal/tools"
 	"github.com/orchestra/orchestra/internal/tools/fs"
 	"github.com/orchestra/orchestra/llm"
@@ -66,6 +67,37 @@ type ChildOutcome struct {
 	History   []llm.Message
 	Result    *agent.Result
 	Committed []string
+	// Incomplete: the child was stopped before it finished, by the step limit
+	// or the circuit breaker, and Reason says by what. Its run returned no
+	// error — the work it did is real — and is not a success either.
+	Incomplete bool
+	Reason     string
+}
+
+// IncompleteError is a child that was stopped before it finished, as the
+// error of a caller that asked for the whole job (a skill, a workflow stage,
+// a pipeline stage): why it stopped, what it had said by then, and the edits
+// that were dropped with it. It used to come back as success, and the caller
+// went on as if the work had been done.
+type IncompleteError struct {
+	Reason string
+	// Partial is the child's answer as far as it got.
+	Partial string
+	// Discarded are the files of its layer. Empty outside a dry run, where
+	// what it wrote is on disk.
+	Discarded []string
+}
+
+func (e *IncompleteError) Error() string {
+	var b strings.Builder
+	b.WriteString("incomplete: " + e.Reason + "; the work may be unfinished")
+	if len(e.Discarded) > 0 {
+		b.WriteString(". Its edits were discarded: " + strings.Join(e.Discarded, ", "))
+	}
+	if e.Partial != "" {
+		b.WriteString(". What it had so far:\n" + e.Partial)
+	}
+	return b.String()
 }
 
 // Text is the child's answer: its task_result, else its closing words.
@@ -98,7 +130,10 @@ var childSeq atomic.Int64
 // nil only when no agent could be built. A child whose run succeeded but
 // whose layer could not be committed (a merge conflict with what a sibling
 // committed first, a caller cancelled on the way) is an error, and its edits
-// are dropped.
+// are dropped. A child stopped at the step limit or by the circuit breaker is
+// an *IncompleteError, its edits dropped as well — unless the caller owns the
+// layer: then it is an outcome marked Incomplete, and the caller decides what
+// becomes of the work.
 func RunChild(ctx context.Context, r ChildRun) (out *ChildOutcome, err error) {
 	if ctx == nil {
 		ctx = context.Background()
@@ -142,10 +177,16 @@ func RunChild(ctx context.Context, r ChildRun) (out *ChildOutcome, err error) {
 			}
 			if err != nil {
 				ev.Status = "error"
-				if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+				var incomplete *IncompleteError
+				switch {
+				case errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded):
 					ev.Status = "cancelled"
+				case errors.As(err, &incomplete):
+					ev.Status = "incomplete"
 				}
 				ev.Error = err.Error()
+			} else if out != nil && out.Incomplete {
+				ev.Status, ev.Error = "incomplete", out.Reason
 			}
 			r.Events.Notify(ev)
 		}()
@@ -194,6 +235,10 @@ func RunChild(ctx context.Context, r ChildRun) (out *ChildOutcome, err error) {
 	out = &ChildOutcome{TaskID: r.TaskID, History: hist, Result: res}
 	if runErr != nil {
 		return out, runErr
+	}
+	if out.Reason, out.Incomplete = res.Incomplete(); out.Incomplete && !r.CallerOwnsLayer {
+		// The deferred DropLayer takes the edits.
+		return out, &IncompleteError{Reason: out.Reason, Partial: clipPartial(agenthistory.FormatSubagentProgress(r.Kind, r.Goal, hist, r.Options.ToolDigestBytes)), Discarded: layer.OwnPaths()}
 	}
 	if layer != nil {
 		paths, err := CommitLayer(ctx, layer)
@@ -251,6 +296,18 @@ func ClosingText(hist []llm.Message) string {
 		return text
 	}
 	return ""
+}
+
+// partialMaxRunes bounds how much of an unfinished child's answer its error
+// carries.
+const partialMaxRunes = 4000
+
+func clipPartial(s string) string {
+	s = strings.TrimSpace(s)
+	if r := []rune(s); len(r) > partialMaxRunes {
+		return string(r[:partialMaxRunes]) + "…"
+	}
+	return s
 }
 
 // childSummary is what child_done carries of the child's answer.

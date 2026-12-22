@@ -3,6 +3,8 @@ package tasks
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -14,7 +16,7 @@ import (
 )
 
 func TestNormalizeEditPathSet(t *testing.T) {
-	got := normalizeEditPathSet([]string{" ./a/b.go ", "a/c.go", "", "./a/b.go"})
+	got := normalizeEditPathSet(t.TempDir(), []string{" ./a/b.go ", "a/c.go", "", "./a/b.go"})
 	if len(got) != 2 {
 		t.Fatalf("want 2 unique paths, got %v", got)
 	}
@@ -23,8 +25,20 @@ func TestNormalizeEditPathSet(t *testing.T) {
 			t.Fatalf("missing %q in %v", want, got)
 		}
 	}
-	if normalizeEditPathSet(nil) != nil || normalizeEditPathSet([]string{" "}) != nil {
+	if normalizeEditPathSet("", nil) != nil || normalizeEditPathSet("", []string{" "}) != nil {
 		t.Fatal("empty input must yield nil set")
+	}
+	// Two spellings are one file where the file system says so.
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "probe"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	want := 2
+	if _, err := os.Stat(filepath.Join(root, "PROBE")); err == nil {
+		want = 1
+	}
+	if got := normalizeEditPathSet(root, []string{"src/App.tsx", "src/app.tsx"}); len(got) != want {
+		t.Fatalf("got %v, want %d paths", got, want)
 	}
 }
 

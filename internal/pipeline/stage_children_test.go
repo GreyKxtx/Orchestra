@@ -90,3 +90,41 @@ func llmJSON(v any) (string, error) {
 	b, err := json.Marshal(v)
 	return string(b), err
 }
+
+// endlessCritic plays the stages like stageLLM, with a critic that only ever
+// reads.
+type endlessCritic struct{ stageLLM }
+
+func (s *endlessCritic) Complete(ctx context.Context, req llm.CompleteRequest) (*llm.CompleteResponse, error) {
+	offered := map[string]bool{}
+	for _, d := range req.Tools {
+		offered[d.Function.Name] = true
+	}
+	if offered["task_result"] && !offered["runtime_query"] {
+		return &llm.CompleteResponse{Message: llm.Message{Role: llm.RoleAssistant, ToolCalls: []llm.ToolCall{{
+			ID: "ls", Type: "function", Function: llm.ToolCallFunc{Name: "ls", Arguments: llm.ToolArguments(`{}`)},
+		}}}}, nil
+	}
+	return s.stageLLM.Complete(ctx, req)
+}
+
+// A critic that ran out of steps gave no verdict, and no verdict read as
+// "accept": the change it had not finished checking was applied.
+func TestPipeline_ACriticThatNeverFinishedDoesNotAccept(t *testing.T) {
+	v, err := schema.NewValidator()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr, err := tools.NewRunner(t.TempDir(), tools.RunnerOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = tr.Close() })
+	res, err := Run(context.Background(), &endlessCritic{}, v, tr, "fix the bug", Options{MaxCoderAttempts: 1, MaxStepsCritic: 2})
+	if err == nil {
+		t.Fatalf("accepted=%v: a critic without a verdict accepted the change", res.Accepted)
+	}
+	if !strings.Contains(err.Error(), "critic") || !strings.Contains(err.Error(), "step limit") {
+		t.Fatalf("err = %v, want the stage and the limit", err)
+	}
+}
