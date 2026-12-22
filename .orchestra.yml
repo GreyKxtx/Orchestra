@@ -20,6 +20,14 @@ llm:
 # The keys are never written here: ${VAR} is read from the environment, or
 # from the gitignored .orchestra.env next to this file.
 providers:
+    vllm:
+        provider: openai
+        api_base: http://localhost:18020/v1
+        api_key: ""
+        model: qwen3.8-27b
+        max_tokens: 8192
+        temperature: 0.2
+        timeout_s: 300
     gemini:
         provider: gemini
         api_base: https://generativelanguage.googleapis.com/v1beta/openai
