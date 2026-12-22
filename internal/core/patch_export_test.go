@@ -131,7 +131,7 @@ func TestPatchExportKeepsWhatItDidNotWrite(t *testing.T) {
 
 // A run that cannot export is refused before the model is paid for it.
 func TestPatchDirIsCheckedBeforeTheTurn(t *testing.T) {
-	c := &Core{workspaceRoot: t.TempDir(), cfg: &config.ProjectConfig{Apply: config.ApplyConfig{Output: "patch", PatchDir: "../mine"}}}
+	c := &Core{coreState: newCoreState(), workspaceRoot: t.TempDir(), cfg: &config.ProjectConfig{Apply: config.ApplyConfig{Output: "patch", PatchDir: "../mine"}}}
 	_, err := c.AgentRun(t.Context(), AgentRunParams{Query: "q"})
 	if err == nil || !strings.Contains(err.Error(), "apply.patch_dir") {
 		t.Fatalf("err = %v, want a refusal that names apply.patch_dir", err)
