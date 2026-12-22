@@ -392,7 +392,9 @@ export interface ExecOutputChunk {
 
 /**
  * PermissionRequest is the params of permission/request. Kind is "" or
- * "exec" for a shell command, "lsp.install" for a language server.
+ * "exec" for a shell command, "lsp.install" for a language server, "taint"
+ * for a call that acts for the user in a turn that has read untrusted text:
+ * the person answers that one, never an auto mode or a remembered "always".
  */
 export interface PermissionRequest {
   tool: string;
