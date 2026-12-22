@@ -755,8 +755,10 @@
     if (typeof uiIndex !== "number" || uiIndex < 0) {
       return;
     }
-    const st = projectState(currentProjectId);
-    if (!st.sessionId) {
+    const projectId = currentProjectId;
+    const st = projectState(projectId);
+    const sessionId = st.sessionId;
+    if (!sessionId) {
       return;
     }
     // ui_message_index is what internal/core reads (SessionRewindParams), and
@@ -764,21 +766,22 @@
     // which silently rewinds the whole chat to its first message.
     const r = await composerRpc(
       "session.rewind",
-      { session_id: st.sessionId, ui_message_index: uiIndex },
+      { session_id: sessionId, ui_message_index: uiIndex },
       "rewind"
     );
     if (!r) {
       return;
     }
-    // The transcript is now a prefix of what is on screen; repaint it from the
-    // core rather than trying to trim the DOM to match.
-    const view = await composerRpc("session.get", { session_id: st.sessionId }, "reload history");
-    if (!view) {
+    // The turns that were cut, and the edits they left for review, are gone.
+    forgetTurnRecords(projectId, sessionId);
+    keepPending(projectId, sessionId, null);
+    if (projectId !== currentProjectId || st.sessionId !== sessionId) {
       return;
     }
-    toRenderer({ type: "clearMessages" });
-    toRenderer({ type: "history", messages: view.ui_messages || [] });
-    toRenderer({ type: "header", sessionId: st.sessionId });
+    // The transcript is now a prefix of what is on screen; repaint it from the
+    // core rather than trying to trim the DOM to match.
+    await paintSession(projectId, { clear: true });
+    void refreshTrajectory(projectId, connFor(projectId), sessionId);
   }
 
   /**

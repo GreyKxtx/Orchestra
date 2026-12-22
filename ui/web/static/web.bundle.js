@@ -2536,6 +2536,10 @@
 
   /** @type {Map<string, HTMLElement>} */
   const toolBlocks = new Map();
+  /** Messages drawn before the host knew their place in the chat, by echoId. */
+  const echoedMessages = new Map();
+  /** A user message's row of words and buttons (05e-messages.js). @type {WeakMap<HTMLElement, HTMLElement>} */
+  const userWraps = new WeakMap();
   /** @type {Map<string, string>} */
   const toolArgs = new Map();
   /** @type {Map<number, HTMLElement>} step → tool body pre */
@@ -7346,6 +7350,66 @@
     messagesEl.scrollTop = messagesEl.scrollHeight;
   }
 
+  /** The words of a user message and its buttons, side by side. @param {HTMLElement} el */
+  function userWrapOf(el) {
+    let wrap = userWraps.get(el);
+    if (!wrap) {
+      wrap = document.createElement("div");
+      wrap.className = "user-wrap";
+      userWraps.set(el, wrap);
+      el.appendChild(wrap);
+    }
+    return wrap;
+  }
+
+  /** @param {string} text */
+  function userTextNode(text) {
+    const body = document.createElement("div");
+    body.className = "user-text";
+    body.textContent = text;
+    return body;
+  }
+
+  /**
+   * Rewind and Branch on a user message. They aim at its index in the core's
+   * list, so a message gets them once that is known: with the history, or
+   * after its turn for one just sent.
+   * @param {HTMLElement} el @param {number} uiIndex
+   */
+  function addCheckpointButtons(el, uiIndex) {
+    if (el.dataset.uiIndex !== undefined) {
+      return;
+    }
+    el.dataset.uiIndex = String(uiIndex);
+    const wrap = userWrapOf(el);
+    const button = (cls, title, label, message) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = cls;
+      btn.title = title;
+      btn.textContent = label;
+      btn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        btn.disabled = true;
+        host.postMessage({ type: message, uiIndex });
+      });
+      wrap.appendChild(btn);
+    };
+    button("rewind-btn", i18n("msg.rewind_title"), i18n("msg.rewind"), "rewindToMessage");
+    // Rewind truncates this chat; branching keeps it and continues the
+    // conversation in a copy, which is what you want when the question is
+    // "what if I had asked differently" rather than "undo that".
+    //
+    // Not on the first message: the branch is everything BEFORE the point
+    // (sessionfile.ForkSnapshot), so branching there would produce an
+    // empty chat — the core rejects it, and a button that can only fail is
+    // worse than no button. Starting over from nothing is /clear.
+    if (uiIndex > 0) {
+      button("fork-btn", i18n("msg.branch_title"), i18n("msg.branch"), "forkFromMessage");
+    }
+  }
+
   /** @param {string} role @param {string} text @param {{ uiIndex?: number; files?: any[]; reasoning?: string; toolBlocks?: any[] }} [opts] */
   function appendMsg(role, text, opts) {
     if (!messagesEl) {
@@ -7359,65 +7423,14 @@
     const el = document.createElement("div");
     el.className = `msg ${role}`;
     if (role === "user") {
-      if (typeof opts?.uiIndex === "number") {
-        el.dataset.uiIndex = String(opts.uiIndex);
-      }
       if (opts?.files?.length) {
         renderMsgAttachments(el, opts.files);
       }
-      const wrap = document.createElement("div");
-      wrap.className = "user-wrap";
-      const body = document.createElement("div");
-      body.className = "user-text";
-      body.textContent = text;
-      wrap.appendChild(body);
-      if (typeof opts?.uiIndex === "number") {
-        const rewind = document.createElement("button");
-        rewind.type = "button";
-        rewind.className = "rewind-btn";
-        rewind.title = i18n("msg.rewind_title");
-        rewind.textContent = i18n("msg.rewind");
-        rewind.addEventListener("click", (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          const idx = typeof opts.uiIndex === "number" ? opts.uiIndex : Number(el.dataset.uiIndex);
-          if (!Number.isFinite(idx) || idx < 0) {
-            return;
-          }
-          rewind.disabled = true;
-          host.postMessage({ type: "rewindToMessage", uiIndex: idx });
-        });
-        wrap.appendChild(rewind);
-
-        // Rewind truncates this chat; branching keeps it and continues the
-        // conversation in a copy, which is what you want when the question is
-        // "what if I had asked differently" rather than "undo that".
-        //
-        // Not on the first message: the branch is everything BEFORE the point
-        // (sessionfile.ForkSnapshot), so branching there would produce an
-        // empty chat — the core rejects it, and a button that can only fail is
-        // worse than no button. Starting over from nothing is /clear.
-        if (opts.uiIndex > 0) {
-          const fork = document.createElement("button");
-          fork.type = "button";
-          fork.className = "fork-btn";
-          fork.title = i18n("msg.branch_title");
-          fork.textContent = i18n("msg.branch");
-          fork.addEventListener("click", (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            const idx = typeof opts.uiIndex === "number" ? opts.uiIndex : Number(el.dataset.uiIndex);
-            if (!Number.isFinite(idx) || idx < 1) {
-              return;
-            }
-            fork.disabled = true;
-            host.postMessage({ type: "forkFromMessage", uiIndex: idx });
-          });
-          wrap.appendChild(fork);
-        }
+      if (text) {
+        userWrapOf(el).appendChild(userTextNode(text));
       }
-      if (text || wrap.querySelector(".rewind-btn")) {
-        el.appendChild(wrap);
+      if (typeof opts?.uiIndex === "number") {
+        addCheckpointButtons(el, opts.uiIndex);
       }
     } else if (role === "system") {
       el.className = "msg system";
@@ -9779,6 +9792,7 @@
         assistantBubble = null;
         resetTurnState();
         toolBlocks.clear();
+        echoedMessages.clear();
         toolArgs.clear();
         execSteps.clear();
         // The blocks these described are gone with the transcript.
@@ -9895,13 +9909,27 @@
         }
         updateBusyUi();
         break;
-      case "userEcho":
+      case "userEcho": {
         saTurnGoal = String(msg.text || "");
-        appendMsg("user", msg.text, {
+        const el = appendMsg("user", msg.text, {
           uiIndex: typeof msg.uiIndex === "number" ? msg.uiIndex : undefined,
           files: Array.isArray(msg.files) ? msg.files : undefined,
         });
+        if (el && msg.echoId) {
+          echoedMessages.set(msg.echoId, el);
+        }
         break;
+      }
+      case "userIndex": {
+        // Where a message drawn by userEcho has ended up in the chat: from now
+        // on it can be rewound to and branched from.
+        const el = echoedMessages.get(msg.echoId);
+        echoedMessages.delete(msg.echoId);
+        if (el && typeof msg.uiIndex === "number") {
+          addCheckpointButtons(el, msg.uiIndex);
+        }
+        break;
+      }
       case "reasoningDelta": {
         if (typeof msg.content === "string") {
           appendReasoning(msg.content);
@@ -11136,6 +11164,9 @@
     redial(projectId);
   }
 
+  /** Numbers the messages drawn before the core has placed them in the chat. */
+  let echoSeq = 0;
+
   /** @param {any} msg */
   async function sendTurn(msg) {
     // Capture the id, not just the record: the user can switch projects while
@@ -11176,8 +11207,9 @@
     const record = beginTurnRecord(projectId, sessionId, { text: String(msg.text || ""), files });
     // While the chat's history is still being read, the message would land
     // above it; paintSession draws it from the record instead.
+    const echoId = "e" + ++echoSeq;
     if (!st.painting) {
-      toRenderer({ type: "userEcho", text: msg.text || "", files: files.length ? files : undefined });
+      toRenderer({ type: "userEcho", echoId, text: msg.text || "", files: files.length ? files : undefined });
       toRenderer({ type: "turnStart" });
     }
     toRenderer({ type: "turnInFlight", inFlight: true });
@@ -11267,8 +11299,16 @@
       // so an answer this page does not save is gone when the session is
       // reopened. Not gated on the visible project — a turn that finished in
       // the background is exactly as worth keeping.
-      const saved = saveAssistantTurn(projectId, conn, sessionId, record);
-      // Messages sent during the turn that it never took go out next.
+      const placed = saveAssistantTurn(projectId, conn, sessionId, record);
+      void placed.then((uiIndex) => {
+        // The message was drawn before the core had given it a place.
+        if (uiIndex >= 0 && sessionOnScreen(projectId, sessionId)) {
+          toRenderer({ type: "userIndex", echoId, uiIndex });
+        }
+      });
+      // Messages sent during the turn that it never took go out next, and wait
+      // only for an answer that is being written.
+      const saved = assistantTurnProjection(record) ? placed : Promise.resolve();
       const queuedNext = drainSendQueue(projectId, st.stopRequested === true, saved, sessionId);
       if (onScreen()) {
         // What the turn actually cost, from the core's own accounting. The
@@ -11296,7 +11336,9 @@
   }
 
   /**
-   * Append this turn's answer to the session's ui_messages.
+   * Append this turn's answer to the session's ui_messages, and find where in
+   * them the person's message is: Rewind and Branch aim at that index, and
+   * only the core knows it.
    *
    * The core's own projection holds only what it can know without a client:
    * the person's message, appended when the turn starts (session_rpc.go,
@@ -11309,19 +11351,27 @@
    *
    * @param {string} projectId @param {any} conn @param {string} sessionId
    * @param {any} record the turn as this page saw it (20-adapter-events.js)
+   * @returns {Promise<number>} the index of the turn's message, or -1
    */
   async function saveAssistantTurn(projectId, conn, sessionId, record) {
     if (!sessionId || !conn) {
-      return;
+      return -1;
     }
     const answerMsg = assistantTurnProjection(record);
-    if (!answerMsg) {
-      return; // nothing was said and nothing ran: there is nothing to keep
-    }
+    const prompt = record.prompt ? record.prompt.text.trim() : "";
+    let asked = -1;
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         const view = (await conn.send("session.get", { session_id: sessionId })) || {};
         const ui = Array.isArray(view.ui_messages) ? view.ui_messages.slice() : [];
+        for (let i = ui.length - 1; i >= 0 && asked < 0; i--) {
+          if (ui[i] && ui[i].role === "user" && String(ui[i].text || ui[i].content || "").trim() === prompt) {
+            asked = i;
+          }
+        }
+        if (!answerMsg) {
+          return asked; // nothing was said and nothing ran: nothing to keep
+        }
         const last = ui.length ? ui[ui.length - 1] : null;
         const lastRole = last ? String((last && last.role) || "").toLowerCase() : "";
         const lastText = last ? String((last && (last.text || last.content)) || "").trim() : "";
@@ -11341,14 +11391,14 @@
           model: typeof view.model === "string" ? view.model : "",
           ui_messages: ui,
         });
-        return;
+        return asked;
       } catch (err) {
         if (attempt === 0) {
           await new Promise((r) => setTimeout(r, 800));
           continue;
         }
         // Say so rather than lose the answer silently.
-        if (sessionOnScreen(projectId, sessionId)) {
+        if (answerMsg && sessionOnScreen(projectId, sessionId)) {
           toRenderer({
             type: "systemNote",
             text: "The answer could not be saved to this session: " + String((err && err.message) || err),
@@ -11356,6 +11406,7 @@
         }
       }
     }
+    return asked;
   }
 
   /** @param {string | undefined} sessionId */
@@ -16250,8 +16301,10 @@
     if (typeof uiIndex !== "number" || uiIndex < 0) {
       return;
     }
-    const st = projectState(currentProjectId);
-    if (!st.sessionId) {
+    const projectId = currentProjectId;
+    const st = projectState(projectId);
+    const sessionId = st.sessionId;
+    if (!sessionId) {
       return;
     }
     // ui_message_index is what internal/core reads (SessionRewindParams), and
@@ -16259,21 +16312,22 @@
     // which silently rewinds the whole chat to its first message.
     const r = await composerRpc(
       "session.rewind",
-      { session_id: st.sessionId, ui_message_index: uiIndex },
+      { session_id: sessionId, ui_message_index: uiIndex },
       "rewind"
     );
     if (!r) {
       return;
     }
-    // The transcript is now a prefix of what is on screen; repaint it from the
-    // core rather than trying to trim the DOM to match.
-    const view = await composerRpc("session.get", { session_id: st.sessionId }, "reload history");
-    if (!view) {
+    // The turns that were cut, and the edits they left for review, are gone.
+    forgetTurnRecords(projectId, sessionId);
+    keepPending(projectId, sessionId, null);
+    if (projectId !== currentProjectId || st.sessionId !== sessionId) {
       return;
     }
-    toRenderer({ type: "clearMessages" });
-    toRenderer({ type: "history", messages: view.ui_messages || [] });
-    toRenderer({ type: "header", sessionId: st.sessionId });
+    // The transcript is now a prefix of what is on screen; repaint it from the
+    // core rather than trying to trim the DOM to match.
+    await paintSession(projectId, { clear: true });
+    void refreshTrajectory(projectId, connFor(projectId), sessionId);
   }
 
   /**

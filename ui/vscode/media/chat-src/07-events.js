@@ -238,6 +238,7 @@
         assistantBubble = null;
         resetTurnState();
         toolBlocks.clear();
+        echoedMessages.clear();
         toolArgs.clear();
         execSteps.clear();
         // The blocks these described are gone with the transcript.
@@ -354,13 +355,27 @@
         }
         updateBusyUi();
         break;
-      case "userEcho":
+      case "userEcho": {
         saTurnGoal = String(msg.text || "");
-        appendMsg("user", msg.text, {
+        const el = appendMsg("user", msg.text, {
           uiIndex: typeof msg.uiIndex === "number" ? msg.uiIndex : undefined,
           files: Array.isArray(msg.files) ? msg.files : undefined,
         });
+        if (el && msg.echoId) {
+          echoedMessages.set(msg.echoId, el);
+        }
         break;
+      }
+      case "userIndex": {
+        // Where a message drawn by userEcho has ended up in the chat: from now
+        // on it can be rewound to and branched from.
+        const el = echoedMessages.get(msg.echoId);
+        echoedMessages.delete(msg.echoId);
+        if (el && typeof msg.uiIndex === "number") {
+          addCheckpointButtons(el, msg.uiIndex);
+        }
+        break;
+      }
       case "reasoningDelta": {
         if (typeof msg.content === "string") {
           appendReasoning(msg.content);

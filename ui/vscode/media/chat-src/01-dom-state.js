@@ -169,6 +169,10 @@
 
   /** @type {Map<string, HTMLElement>} */
   const toolBlocks = new Map();
+  /** Messages drawn before the host knew their place in the chat, by echoId. */
+  const echoedMessages = new Map();
+  /** A user message's row of words and buttons (05e-messages.js). @type {WeakMap<HTMLElement, HTMLElement>} */
+  const userWraps = new WeakMap();
   /** @type {Map<string, string>} */
   const toolArgs = new Map();
   /** @type {Map<number, HTMLElement>} step → tool body pre */

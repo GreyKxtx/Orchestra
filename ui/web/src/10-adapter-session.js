@@ -889,6 +889,9 @@
     redial(projectId);
   }
 
+  /** Numbers the messages drawn before the core has placed them in the chat. */
+  let echoSeq = 0;
+
   /** @param {any} msg */
   async function sendTurn(msg) {
     // Capture the id, not just the record: the user can switch projects while
@@ -929,8 +932,9 @@
     const record = beginTurnRecord(projectId, sessionId, { text: String(msg.text || ""), files });
     // While the chat's history is still being read, the message would land
     // above it; paintSession draws it from the record instead.
+    const echoId = "e" + ++echoSeq;
     if (!st.painting) {
-      toRenderer({ type: "userEcho", text: msg.text || "", files: files.length ? files : undefined });
+      toRenderer({ type: "userEcho", echoId, text: msg.text || "", files: files.length ? files : undefined });
       toRenderer({ type: "turnStart" });
     }
     toRenderer({ type: "turnInFlight", inFlight: true });
@@ -1020,8 +1024,16 @@
       // so an answer this page does not save is gone when the session is
       // reopened. Not gated on the visible project — a turn that finished in
       // the background is exactly as worth keeping.
-      const saved = saveAssistantTurn(projectId, conn, sessionId, record);
-      // Messages sent during the turn that it never took go out next.
+      const placed = saveAssistantTurn(projectId, conn, sessionId, record);
+      void placed.then((uiIndex) => {
+        // The message was drawn before the core had given it a place.
+        if (uiIndex >= 0 && sessionOnScreen(projectId, sessionId)) {
+          toRenderer({ type: "userIndex", echoId, uiIndex });
+        }
+      });
+      // Messages sent during the turn that it never took go out next, and wait
+      // only for an answer that is being written.
+      const saved = assistantTurnProjection(record) ? placed : Promise.resolve();
       const queuedNext = drainSendQueue(projectId, st.stopRequested === true, saved, sessionId);
       if (onScreen()) {
         // What the turn actually cost, from the core's own accounting. The
@@ -1049,7 +1061,9 @@
   }
 
   /**
-   * Append this turn's answer to the session's ui_messages.
+   * Append this turn's answer to the session's ui_messages, and find where in
+   * them the person's message is: Rewind and Branch aim at that index, and
+   * only the core knows it.
    *
    * The core's own projection holds only what it can know without a client:
    * the person's message, appended when the turn starts (session_rpc.go,
@@ -1062,19 +1076,27 @@
    *
    * @param {string} projectId @param {any} conn @param {string} sessionId
    * @param {any} record the turn as this page saw it (20-adapter-events.js)
+   * @returns {Promise<number>} the index of the turn's message, or -1
    */
   async function saveAssistantTurn(projectId, conn, sessionId, record) {
     if (!sessionId || !conn) {
-      return;
+      return -1;
     }
     const answerMsg = assistantTurnProjection(record);
-    if (!answerMsg) {
-      return; // nothing was said and nothing ran: there is nothing to keep
-    }
+    const prompt = record.prompt ? record.prompt.text.trim() : "";
+    let asked = -1;
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         const view = (await conn.send("session.get", { session_id: sessionId })) || {};
         const ui = Array.isArray(view.ui_messages) ? view.ui_messages.slice() : [];
+        for (let i = ui.length - 1; i >= 0 && asked < 0; i--) {
+          if (ui[i] && ui[i].role === "user" && String(ui[i].text || ui[i].content || "").trim() === prompt) {
+            asked = i;
+          }
+        }
+        if (!answerMsg) {
+          return asked; // nothing was said and nothing ran: nothing to keep
+        }
         const last = ui.length ? ui[ui.length - 1] : null;
         const lastRole = last ? String((last && last.role) || "").toLowerCase() : "";
         const lastText = last ? String((last && (last.text || last.content)) || "").trim() : "";
@@ -1094,14 +1116,14 @@
           model: typeof view.model === "string" ? view.model : "",
           ui_messages: ui,
         });
-        return;
+        return asked;
       } catch (err) {
         if (attempt === 0) {
           await new Promise((r) => setTimeout(r, 800));
           continue;
         }
         // Say so rather than lose the answer silently.
-        if (sessionOnScreen(projectId, sessionId)) {
+        if (answerMsg && sessionOnScreen(projectId, sessionId)) {
           toRenderer({
             type: "systemNote",
             text: "The answer could not be saved to this session: " + String((err && err.message) || err),
@@ -1109,6 +1131,7 @@
         }
       }
     }
+    return asked;
   }
 
   /** @param {string | undefined} sessionId */

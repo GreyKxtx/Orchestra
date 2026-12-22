@@ -2206,6 +2206,10 @@
 
   /** @type {Map<string, HTMLElement>} */
   const toolBlocks = new Map();
+  /** Messages drawn before the host knew their place in the chat, by echoId. */
+  const echoedMessages = new Map();
+  /** A user message's row of words and buttons (05e-messages.js). @type {WeakMap<HTMLElement, HTMLElement>} */
+  const userWraps = new WeakMap();
   /** @type {Map<string, string>} */
   const toolArgs = new Map();
   /** @type {Map<number, HTMLElement>} step → tool body pre */
@@ -7016,6 +7020,66 @@
     messagesEl.scrollTop = messagesEl.scrollHeight;
   }
 
+  /** The words of a user message and its buttons, side by side. @param {HTMLElement} el */
+  function userWrapOf(el) {
+    let wrap = userWraps.get(el);
+    if (!wrap) {
+      wrap = document.createElement("div");
+      wrap.className = "user-wrap";
+      userWraps.set(el, wrap);
+      el.appendChild(wrap);
+    }
+    return wrap;
+  }
+
+  /** @param {string} text */
+  function userTextNode(text) {
+    const body = document.createElement("div");
+    body.className = "user-text";
+    body.textContent = text;
+    return body;
+  }
+
+  /**
+   * Rewind and Branch on a user message. They aim at its index in the core's
+   * list, so a message gets them once that is known: with the history, or
+   * after its turn for one just sent.
+   * @param {HTMLElement} el @param {number} uiIndex
+   */
+  function addCheckpointButtons(el, uiIndex) {
+    if (el.dataset.uiIndex !== undefined) {
+      return;
+    }
+    el.dataset.uiIndex = String(uiIndex);
+    const wrap = userWrapOf(el);
+    const button = (cls, title, label, message) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = cls;
+      btn.title = title;
+      btn.textContent = label;
+      btn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        btn.disabled = true;
+        host.postMessage({ type: message, uiIndex });
+      });
+      wrap.appendChild(btn);
+    };
+    button("rewind-btn", i18n("msg.rewind_title"), i18n("msg.rewind"), "rewindToMessage");
+    // Rewind truncates this chat; branching keeps it and continues the
+    // conversation in a copy, which is what you want when the question is
+    // "what if I had asked differently" rather than "undo that".
+    //
+    // Not on the first message: the branch is everything BEFORE the point
+    // (sessionfile.ForkSnapshot), so branching there would produce an
+    // empty chat — the core rejects it, and a button that can only fail is
+    // worse than no button. Starting over from nothing is /clear.
+    if (uiIndex > 0) {
+      button("fork-btn", i18n("msg.branch_title"), i18n("msg.branch"), "forkFromMessage");
+    }
+  }
+
   /** @param {string} role @param {string} text @param {{ uiIndex?: number; files?: any[]; reasoning?: string; toolBlocks?: any[] }} [opts] */
   function appendMsg(role, text, opts) {
     if (!messagesEl) {
@@ -7029,65 +7093,14 @@
     const el = document.createElement("div");
     el.className = `msg ${role}`;
     if (role === "user") {
-      if (typeof opts?.uiIndex === "number") {
-        el.dataset.uiIndex = String(opts.uiIndex);
-      }
       if (opts?.files?.length) {
         renderMsgAttachments(el, opts.files);
       }
-      const wrap = document.createElement("div");
-      wrap.className = "user-wrap";
-      const body = document.createElement("div");
-      body.className = "user-text";
-      body.textContent = text;
-      wrap.appendChild(body);
-      if (typeof opts?.uiIndex === "number") {
-        const rewind = document.createElement("button");
-        rewind.type = "button";
-        rewind.className = "rewind-btn";
-        rewind.title = i18n("msg.rewind_title");
-        rewind.textContent = i18n("msg.rewind");
-        rewind.addEventListener("click", (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          const idx = typeof opts.uiIndex === "number" ? opts.uiIndex : Number(el.dataset.uiIndex);
-          if (!Number.isFinite(idx) || idx < 0) {
-            return;
-          }
-          rewind.disabled = true;
-          host.postMessage({ type: "rewindToMessage", uiIndex: idx });
-        });
-        wrap.appendChild(rewind);
-
-        // Rewind truncates this chat; branching keeps it and continues the
-        // conversation in a copy, which is what you want when the question is
-        // "what if I had asked differently" rather than "undo that".
-        //
-        // Not on the first message: the branch is everything BEFORE the point
-        // (sessionfile.ForkSnapshot), so branching there would produce an
-        // empty chat — the core rejects it, and a button that can only fail is
-        // worse than no button. Starting over from nothing is /clear.
-        if (opts.uiIndex > 0) {
-          const fork = document.createElement("button");
-          fork.type = "button";
-          fork.className = "fork-btn";
-          fork.title = i18n("msg.branch_title");
-          fork.textContent = i18n("msg.branch");
-          fork.addEventListener("click", (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            const idx = typeof opts.uiIndex === "number" ? opts.uiIndex : Number(el.dataset.uiIndex);
-            if (!Number.isFinite(idx) || idx < 1) {
-              return;
-            }
-            fork.disabled = true;
-            host.postMessage({ type: "forkFromMessage", uiIndex: idx });
-          });
-          wrap.appendChild(fork);
-        }
+      if (text) {
+        userWrapOf(el).appendChild(userTextNode(text));
       }
-      if (text || wrap.querySelector(".rewind-btn")) {
-        el.appendChild(wrap);
+      if (typeof opts?.uiIndex === "number") {
+        addCheckpointButtons(el, opts.uiIndex);
       }
     } else if (role === "system") {
       el.className = "msg system";
@@ -9449,6 +9462,7 @@
         assistantBubble = null;
         resetTurnState();
         toolBlocks.clear();
+        echoedMessages.clear();
         toolArgs.clear();
         execSteps.clear();
         // The blocks these described are gone with the transcript.
@@ -9565,13 +9579,27 @@
         }
         updateBusyUi();
         break;
-      case "userEcho":
+      case "userEcho": {
         saTurnGoal = String(msg.text || "");
-        appendMsg("user", msg.text, {
+        const el = appendMsg("user", msg.text, {
           uiIndex: typeof msg.uiIndex === "number" ? msg.uiIndex : undefined,
           files: Array.isArray(msg.files) ? msg.files : undefined,
         });
+        if (el && msg.echoId) {
+          echoedMessages.set(msg.echoId, el);
+        }
         break;
+      }
+      case "userIndex": {
+        // Where a message drawn by userEcho has ended up in the chat: from now
+        // on it can be rewound to and branched from.
+        const el = echoedMessages.get(msg.echoId);
+        echoedMessages.delete(msg.echoId);
+        if (el && typeof msg.uiIndex === "number") {
+          addCheckpointButtons(el, msg.uiIndex);
+        }
+        break;
+      }
       case "reasoningDelta": {
         if (typeof msg.content === "string") {
           appendReasoning(msg.content);

@@ -4598,3 +4598,80 @@ test("opening a chat while disconnected says so in words", async () => {
   assert.ok(err, "the click did nothing");
   assert.doesNotMatch(err.message, /undefined|null/, "a TypeError is not an explanation");
 });
+
+// ---- checkpoints ----------------------------------------------------------
+
+test("a rewound chat keeps its tool blocks, files and buttons", async () => {
+  const b = await handshake(loadBundle());
+  b.deliver(pendingEvent("s-1", "a.go"));
+  b.sent.length = 0;
+  b.inbound.length = 0;
+  dispatch(b, { type: "rewindToMessage", uiIndex: 2 });
+  await tick();
+  await answerLast(b, "session.rewind", { session_id: "s-1", ui_messages: 3, history_messages: 4 });
+  await answerLast(b, "session.get", {
+    session_id: "s-1",
+    title: "A chat",
+    ui_messages: [
+      { role: "user", text: "look at this", attachments: [{ path: "docs/a.png", name: "a.png", kind: "image" }] },
+      { role: "assistant", text: "seen", tool_blocks: [{ id: "t1", name: "read", args_raw: '{"path":"a.go"}', result: "x", duration_ms: 12 }] },
+      { role: "user", text: "now change it" },
+    ],
+  });
+  await tick();
+  const history = b.inbound.filter((m) => m.type === "history").pop();
+  assert.ok(history, "the rewound chat was not drawn again");
+  const [asked, answered, again] = history.messages;
+  assert.equal(asked.files && asked.files[0].path, "docs/a.png", "the attachment is gone");
+  assert.equal(asked.uiIndex, 0, "the Rewind button is gone");
+  assert.equal(answered.toolBlocks && answered.toolBlocks[0].argsRaw, '{"path":"a.go"}', "the tool block is gone");
+  assert.equal(again.uiIndex, 2);
+  assert.ok(b.sent.some((m) => m.method === "session.trajectory"), "the trajectory was cleared and never read again");
+  assert.equal(barShown(b), false, "rewinding drops the edits of the turns it cut");
+  // A turn cut off by the rewind is not drawn again from what the page saw.
+  await openChat(b, "s-2");
+  b.inbound.length = 0;
+  await openChat(b, "s-1", { ui_messages: [{ role: "user", text: "look at this" }] });
+  assert.equal(b.inbound.filter((m) => m.type === "pendingOps").length, 0);
+});
+
+test("a message just sent gets its Rewind and Branch buttons when its turn ends", async () => {
+  const b = await handshake(loadBundle());
+  const buttons = (cls) => byClass(b.elementById("messages"), cls).length;
+  dispatch(b, sendMsg("first"));
+  assert.equal(buttons("rewind-btn"), 0);
+  b.deliver(agentEvent("s-1", { type: "message_delta", content: "ok" }));
+  await answerLast(b, "session.message", {});
+  await answerLast(b, "session.get", { session_id: "s-1", ui_messages: [{ role: "user", text: "first" }] });
+  await answerLast(b, "session.ui_sync", {});
+  await tick();
+  assert.equal(buttons("rewind-btn"), 1, "the first message has no Rewind until the chat is reopened");
+  assert.equal(buttons("fork-btn"), 0, "there is nothing before the first message to branch from");
+
+  // A turn that said nothing is a message all the same.
+  dispatch(b, sendMsg("second"));
+  await answerLast(b, "session.message", {});
+  await answerLast(b, "session.get", {
+    session_id: "s-1",
+    ui_messages: [{ role: "user", text: "first" }, { role: "assistant", text: "ok" }, { role: "user", text: "second" }],
+  });
+  await tick();
+  assert.equal(buttons("rewind-btn"), 2);
+  assert.equal(buttons("fork-btn"), 1);
+  b.sent.length = 0;
+  byClass(b.elementById("messages"), "rewind-btn")[1].click();
+  assert.equal(b.sent.find((m) => m.method === "session.rewind").params.ui_message_index, 2, "it aims at another message");
+});
+
+test("the buttons go to the message whose turn ended, not to the newest one", async () => {
+  const b = await handshake(loadBundle());
+  dispatch(b, sendMsg("first"));
+  await answerLast(b, "session.message", {});
+  const late = b.sent.filter((m) => m.method === "session.get").pop();
+  dispatch(b, sendMsg("second"));
+  b.deliver({ jsonrpc: "2.0", id: late.id, result: { session_id: "s-1", ui_messages: [{ role: "user", text: "first" }, { role: "user", text: "second" }] } });
+  await tick();
+  const [first, second] = byClass(b.elementById("messages"), "msg user");
+  assert.equal(byClass(first, "rewind-btn").length, 1);
+  assert.equal(byClass(second, "rewind-btn").length, 0);
+});
