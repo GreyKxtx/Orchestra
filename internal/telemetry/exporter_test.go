@@ -227,6 +227,27 @@ func TestExporter_FailuresAreErrorsOnTheirSpans(t *testing.T) {
 	}
 }
 
+// Error texts go to a collector that is not the user's machine: a subagent's
+// and a turn's are stripped of keys like the logged ones.
+func TestExporter_ErrorTextsCarryNoKeys(t *testing.T) {
+	col := newCollector(t)
+	e := newExporter(t, col)
+	e.TurnStarted(TurnInfo{TurnID: "turn-k", Mode: "build", Model: "gpt-x"})
+	e.Event(wire.AgentEvent{Type: wire.EventChildStarted, TurnID: "turn-k", TaskID: "t", SubagentType: "explore"})
+	e.Event(wire.AgentEvent{Type: wire.EventChildDone, TurnID: "turn-k", TaskID: "t", SubagentType: "explore", Status: "error", Error: "401: Bearer abc.def.ghi"})
+	e.TurnEnded("turn-k", "", "invalid key sk-ant-secret-value-here")
+	if err := e.Close(); err != nil {
+		t.Fatal(err)
+	}
+	spans := col.spans()
+	for _, name := range []string{"invoke_agent explore", "invoke_agent build"} {
+		msg := spanNamed(t, spans, name).Status.Message
+		if strings.Contains(msg, "abc.def.ghi") || strings.Contains(msg, "sk-ant-") || !strings.Contains(msg, "***") {
+			t.Errorf("%s: %q", name, msg)
+		}
+	}
+}
+
 func TestExporter_ACallLoggedBeforeItsTaskStartedLandsUnderTheTask(t *testing.T) {
 	col := newCollector(t)
 	e := newExporter(t, col)

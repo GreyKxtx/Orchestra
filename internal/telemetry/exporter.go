@@ -307,7 +307,7 @@ func (e *Exporter) finishLocked(t *turn, status, errText string) {
 		root.Attributes = append(root.Attributes, attrString("gen_ai.provider.name", t.info.Provider))
 	}
 	if errText != "" {
-		root.Status = otlpStatus{Code: statusError, Message: errText}
+		root.Status = otlpStatus{Code: statusError, Message: llm.RedactSecrets(errText)}
 		root.Attributes = append(root.Attributes, attrString("error.type", "agent_error"))
 	}
 	spans := append(t.spans, root)
@@ -670,8 +670,10 @@ func orDefault(v, def string) string {
 	return v
 }
 
+// firstLine is an error's text as a span carries it: one short line, and no
+// key in it — it goes to a collector.
 func firstLine(s string) string {
-	s = strings.TrimSpace(s)
+	s = strings.TrimSpace(llm.RedactSecrets(s))
 	if i := strings.IndexByte(s, '\n'); i >= 0 {
 		s = s[:i]
 	}
