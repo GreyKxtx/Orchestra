@@ -71,7 +71,7 @@ type App struct {
 	taskPanel *view.TaskPanel
 	todos     []rpcclient.TodoItem
 
-	msgQueue []string // FIFO prompts submitted while agent busy
+	msgQueue []string // FIFO prompts submitted while the core cannot take them: a turn runs, see mustWait
 
 	stagedAttachments []state.Attachment // files/images for the next user turn
 
@@ -169,6 +169,10 @@ type App struct {
 	// not answered, and a message typed now waits in the queue.
 	currentSessionID string
 	startingSession  bool
+	// rewindingSession is the chat the core is cutting; "" when none is.
+	rewindingSession string
+	// coreFailed: the core did not start, and nothing is starting it.
+	coreFailed bool
 
 	// ownRowsKept: the core has rows of the TUI's own in this chat, or what it
 	// unfolded, so an empty list is news to it.

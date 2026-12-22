@@ -70,6 +70,7 @@ func (a *App) handleCoreSessionStarted(m coreSessionStartedMsg) {
 	}
 	a.startingSession = false
 	if m.err != nil {
+		a.returnQueue()
 		a.session.AppendMessage(state.Message{
 			Role: state.RoleSystem,
 			Text: "[error] session.start: " + m.err.Error(),
@@ -211,10 +212,7 @@ func (a *App) loadSession(id string) tea.Cmd {
 	if a.subagents != nil {
 		a.subagents.Reset()
 	}
-	if len(a.msgQueue) > 0 && a.inputEmpty() {
-		a.input.SetValue(strings.Join(a.msgQueue, "\n\n")) // written for the chat one leaves
-	}
-	a.msgQueue = nil
+	a.returnQueue() // written for the chat one leaves
 	a.resetReview()
 	a.setTodos(nil)
 	a.chat.SyncExpandFromMessages(nil)
