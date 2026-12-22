@@ -184,6 +184,29 @@ func TestPending_AcceptInTheMiddleOfATurn(t *testing.T) {
 	r.wantDisk("a.txt", "ONE\nTWO\n")
 }
 
+// The user saves a file of the same name while the model works. The turn ends as
+// any other; it is accepting that would overwrite the file, and that is refused.
+func TestPending_AFileSavedDuringATurnDoesNotFailIt(t *testing.T) {
+	r := newPendingRig(t, map[string]string{"a.txt": "one\n"})
+	r.script.between = func(n int) {
+		if n != 2 {
+			return
+		}
+		for _, name := range []string{"a.txt", "new.txt"} {
+			if err := os.WriteFile(filepath.Join(r.root, name), []byte("by hand\n"), 0o644); err != nil {
+				t.Error(err)
+			}
+		}
+	}
+	r.message(SessionMessageParams{}, editCall("a.txt", "one", "ONE"), writeCall("new.txt", "new\n"))
+	r.wantPending(map[string]string{"a.txt": "ONE\n", "new.txt": "new\n"})
+	for _, name := range []string{"a.txt", "new.txt"} {
+		_, err := r.accept(name)
+		wantCode(t, err, protocol.StaleContent)
+		r.wantDisk(name, "by hand\n")
+	}
+}
+
 // Settling edits while a turn stages others: run with -race. The session was
 // written to its file without its lock, while the turn changed it.
 func TestPending_SettlingRacesWithATurn(t *testing.T) {

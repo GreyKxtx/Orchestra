@@ -10,6 +10,7 @@ import (
 	"time"
 
 	coregit "github.com/orchestra/orchestra/internal/git"
+	"github.com/orchestra/orchestra/internal/subproc"
 	"github.com/orchestra/orchestra/internal/tools/toolpath"
 	"github.com/orchestra/orchestra/protocol"
 )
@@ -55,7 +56,9 @@ func (c *Client) start(ctx context.Context, timeout time.Duration, args []string
 	cmd.Stdout = &stdoutBuf
 	cmd.Stderr = &stderrBuf
 
-	runErr := cmd.Run()
+	tree := subproc.NewTree(cmd)
+	tree.OnTerminal = true
+	runErr := tree.Run()
 	stdout = stdoutBuf.String()
 	stderr = stderrBuf.String()
 	if len(stdout) > gitOutputLimit {

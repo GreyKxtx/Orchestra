@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/orchestra/orchestra/internal/lsp/registry"
+	"github.com/orchestra/orchestra/internal/subproc"
 )
 
 // Installer installs a language server into destDir (version directory).
@@ -192,7 +193,7 @@ func installGopls(ctx context.Context, destDir string) error {
 	// setup-go sets GOTOOLCHAIN=local; latest gopls may require a newer Go
 	// than go.mod. Allow the installer to fetch that toolchain temporarily.
 	cmd.Env = append(os.Environ(), "GOBIN="+destDir, "GOTOOLCHAIN=auto")
-	out, err := cmd.CombinedOutput()
+	out, err := subproc.NewTree(cmd).CombinedOutput()
 	if err != nil {
 		msg := strings.TrimSpace(string(out))
 		if msg == "" {
@@ -210,7 +211,7 @@ func installNPM(ctx context.Context, destDir, binaryName string, pkgs ...string)
 	args := append([]string{"install", "--prefix", destDir}, pkgs...)
 	cmd := exec.CommandContext(ctx, "npm", args...)
 	cmd.Dir = destDir
-	out, err := cmd.CombinedOutput()
+	out, err := subproc.NewTree(cmd).CombinedOutput()
 	if err != nil {
 		msg := strings.TrimSpace(string(out))
 		if msg == "" {
@@ -256,7 +257,7 @@ func installDotnetTool(ctx context.Context, destDir, packageID string) error {
 	}
 	cmd := exec.CommandContext(ctx, "dotnet", "tool", "install", packageID, "--tool-path", destDir)
 	cmd.Dir = destDir
-	out, err := cmd.CombinedOutput()
+	out, err := subproc.NewTree(cmd).CombinedOutput()
 	if err != nil {
 		msg := strings.TrimSpace(string(out))
 		if msg == "" {

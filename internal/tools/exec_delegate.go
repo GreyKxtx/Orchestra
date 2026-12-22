@@ -18,7 +18,7 @@ func (r *Runner) ExecRun(ctx context.Context, req ExecRunRequest) (*ExecRunRespo
 	if err := r.execBlockedInDryRun(ctx, req.Command); err != nil {
 		return nil, err
 	}
-	req.Env = r.execEnv()
+	req.Env = r.CommandEnv()
 	if t := r.TurnAt(ctx); r.commandsInShadow(ctx, t) {
 		return r.execInShadow(ctx, t, req)
 	}
@@ -60,9 +60,10 @@ func (r *Runner) shadowReady(ctx context.Context, t *Turn, command string) (*sha
 	return sh, nil
 }
 
-// execEnv is the environment of a command the model runs: the core's own
-// without secrets, except the ones exec.env_passthrough names.
-func (r *Runner) execEnv() []string {
+// CommandEnv is the environment of a command the model runs, and of the checks
+// on what it did: the core's own without secrets, except the ones
+// exec.env_passthrough names.
+func (r *Runner) CommandEnv() []string {
 	return execpolicy.ScrubEnv(os.Environ(), r.execEnvPassthrough)
 }
 
@@ -141,7 +142,7 @@ func (r *Runner) ExecBashBackground(ctx context.Context, req ExecRunRequest) (*E
 		Args:      req.Args,
 		Workdir:   absDir,
 		TimeoutMS: req.TimeoutMS,
-		Env:       r.execEnv(),
+		Env:       r.CommandEnv(),
 	})
 }
 

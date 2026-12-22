@@ -94,11 +94,13 @@ type Watcher struct {
 }
 
 // notifier is the OS's file notifications. add asks for those of one
-// directory; one that tells of the whole tree has nothing to do there.
+// directory, remove ends them; one that tells of the whole tree has nothing to
+// do in the first and no second.
 type notifier struct {
 	events <-chan fsnotify.Event
 	errs   <-chan error
 	add    func(dir string) error
+	remove func(dir string) error
 	close  func() error
 	fsw    *fsnotify.Watcher // nil but for perDirectory
 }
@@ -112,7 +114,7 @@ func perDirectory() (notifier, error) {
 	if err != nil {
 		return notifier{}, err
 	}
-	return notifier{events: fsw.Events, errs: fsw.Errors, add: fsw.Add, close: fsw.Close, fsw: fsw}, nil
+	return notifier{events: fsw.Events, errs: fsw.Errors, add: fsw.Add, remove: fsw.Remove, close: fsw.Close, fsw: fsw}, nil
 }
 
 // Watch starts following root, minus what the scanner leaves out
@@ -348,16 +350,42 @@ func (w *Watcher) retryLost() {
 	}
 }
 
-// forget drops a directory that is gone, and those under it.
+// forget drops a directory that is gone, and those under it. One that was moved
+// is still there under another name, and inotify follows the directory, not the
+// name: it would go on telling of the directories in it by their old paths, and
+// keep them when it is given the new ones.
 func (w *Watcher) forget(dir string) {
+	gone := w.unfollow(dir)
+	if w.fs.remove == nil || len(gone) == 0 {
+		return
+	}
+	w.addMu.Lock()
+	defer w.addMu.Unlock()
+	if w.closing {
+		return
+	}
+	for _, d := range gone {
+		_ = w.fs.remove(d) // a deleted one is not followed any more: no news
+	}
+}
+
+// unfollow takes dir and those under it off the lists and returns the ones that
+// were followed.
+func (w *Watcher) unfollow(dir string) (dirs []string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if !w.followed[dir] && w.lost[dir] == nil {
-		return
+		return nil
 	}
 	gone := func(d string) bool { return d == dir || strings.HasPrefix(d, dir+string(filepath.Separator)) }
-	maps.DeleteFunc(w.followed, func(d string, _ bool) bool { return gone(d) })
+	for d := range w.followed {
+		if gone(d) {
+			dirs = append(dirs, d)
+			delete(w.followed, d)
+		}
+	}
 	maps.DeleteFunc(w.lost, func(d string, _ error) bool { return gone(d) })
+	return dirs
 }
 
 func (w *Watcher) relOf(abs string) (string, bool) {

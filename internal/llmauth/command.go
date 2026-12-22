@@ -2,11 +2,14 @@ package llmauth
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"os/exec"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/orchestra/orchestra/internal/subproc"
 )
 
 // commandTokenSource runs an external helper that prints a bearer on stdout
@@ -26,6 +29,11 @@ type commandTokenSource struct {
 	expires time.Time
 }
 
+// commandLimit is how long a helper may take: long enough for a login it opens
+// in the browser, and an end to one that waits for an answer nobody gives. The
+// request that needs the token waits for it, and so do all after it.
+var commandLimit = 2 * time.Minute
+
 // newCommandTokenSource returns a token source backed by an external command.
 func newCommandTokenSource(name string, argv []string, ttl time.Duration) func() (string, error) {
 	s := &commandTokenSource{name: name, argv: argv, ttl: ttl}
@@ -39,11 +47,18 @@ func (s *commandTokenSource) get() (string, error) {
 		return s.token, nil
 	}
 
-	cmd := exec.Command(s.argv[0], s.argv[1:]...)
+	ctx, cancel := context.WithTimeout(context.Background(), commandLimit)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, s.argv[0], s.argv[1:]...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
+	tree := subproc.NewTree(cmd)
+	tree.OnTerminal = true // a password manager may ask there
+	if err := tree.Run(); err != nil {
+		if ctx.Err() != nil {
+			return "", fmt.Errorf("provider %q: token_command did not finish in %s", s.name, commandLimit)
+		}
 		msg := strings.TrimSpace(stderr.String())
 		if msg == "" {
 			return "", fmt.Errorf("provider %q: token_command failed: %w", s.name, err)

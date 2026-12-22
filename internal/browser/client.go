@@ -15,6 +15,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/orchestra/orchestra/internal/subproc"
 	"github.com/orchestra/orchestra/protocol"
 )
 
@@ -166,6 +167,7 @@ func (c *Client) ensureStarted(ctx context.Context) error {
 		return nil
 	}
 	cmd := c.makeCmd()
+	subproc.SetProcessGroup(cmd)
 
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
@@ -369,7 +371,7 @@ func (c *Client) isSubprocessDead() bool {
 // wait for in-flight Encode/Decode first (see abortInFlight).
 func (c *Client) killProcessOnly() {
 	if c.cmd != nil && c.cmd.Process != nil {
-		_ = c.cmd.Process.Kill()
+		subproc.KillProcessTree(c.cmd) // npx is a script: the server is its child
 		_ = c.cmd.Wait()
 	}
 }

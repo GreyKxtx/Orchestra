@@ -3,7 +3,6 @@ package exec
 import (
 	"context"
 	"errors"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,6 +12,7 @@ import (
 
 	"github.com/orchestra/orchestra/internal/execpolicy"
 	"github.com/orchestra/orchestra/internal/execshell"
+	"github.com/orchestra/orchestra/internal/subproc"
 	"github.com/orchestra/orchestra/internal/tools/toolpath"
 	"github.com/orchestra/orchestra/protocol"
 )
@@ -91,34 +91,13 @@ func Run(parent context.Context, workspaceRoot string, defaultTimeout time.Durat
 	stdoutBuf := &limitedBuffer{lim: lim, cb: streamCB}
 	stderrBuf := &limitedBuffer{lim: lim, cb: streamCB}
 
-	var err error
-	if streamCB != nil {
-		stdoutPipe, pipeErr := cmd.StdoutPipe()
-		if pipeErr != nil {
-			return nil, protocol.NewError(protocol.ExecFailed, "failed to create stdout pipe", map[string]any{"error": pipeErr.Error()})
-		}
-		stderrPipe, pipeErr := cmd.StderrPipe()
-		if pipeErr != nil {
-			return nil, protocol.NewError(protocol.ExecFailed, "failed to create stderr pipe", map[string]any{"error": pipeErr.Error()})
-		}
-		if startErr := cmd.Start(); startErr != nil {
-			return nil, protocol.NewError(protocol.ExecFailed, "failed to start command", map[string]any{
-				"error":   startErr.Error(),
-				"command": cmdName,
-				"args":    req.Args,
-				"workdir": filepath.ToSlash(workdir),
-			})
-		}
-		var wg sync.WaitGroup
-		wg.Add(2)
-		go func() { defer wg.Done(); _, _ = io.Copy(stdoutBuf, stdoutPipe) }()
-		go func() { defer wg.Done(); _, _ = io.Copy(stderrBuf, stderrPipe) }()
-		wg.Wait()
-		err = cmd.Wait()
-	} else {
-		cmd.Stdout = stdoutBuf
-		cmd.Stderr = stderrBuf
-		err = cmd.Run()
+	cmd.Stdout = stdoutBuf
+	cmd.Stderr = stderrBuf
+	tree := subproc.NewTree(cmd)
+	err := tree.Run()
+	if tree.LeftRunning() {
+		stderrBuf.note("[orchestra] the command ended but a program it had started was still running and was stopped with it; " +
+			"to keep a server running, start it with run_in_background\n")
 	}
 	dur := time.Since(start).Milliseconds()
 
@@ -202,6 +181,14 @@ type limitedBuffer struct {
 	lim *outputLimiter
 	b   strings.Builder
 	cb  func(string)
+}
+
+// note adds a line of the runner's own, whatever the output limit.
+func (w *limitedBuffer) note(line string) {
+	if s := w.b.String(); s != "" && !strings.HasSuffix(s, "\n") {
+		w.b.WriteByte('\n')
+	}
+	w.b.WriteString(line)
 }
 
 func (w *limitedBuffer) Write(p []byte) (int, error) {

@@ -121,7 +121,7 @@
 | `plan_exit` | Завершить план и запросить переход в build-режим | План в `.orchestra/plans/<id>.md` готов (только в `--mode plan`) |
 | `question` | Задать вопрос пользователю (блокирует выполнение) | Критичный выбор который нельзя угадать из кода |
 
-**Вход в plan:** `orchestra apply --mode plan` или RPC `mode: "plan"`. `plan_enter` **не** рекламируется как tool — legacy stub отвечает `not_supported` (см. `docs/tools-status.md`).
+**Вход в plan:** `orchestra apply --mode plan` или RPC `mode: "plan"`. Инструмента для этого нет: `plan_enter` удалён.
 
 ---
 
@@ -192,7 +192,7 @@
 | `webfetch` | `webfetch_test.go` | Unit (SSRF + HTML) |
 | `lsp.*` (5 шт.) | `lsp_tools_test.go` | Integration (gopls) |
 | `task_spawn/wait/cancel/result` | `tasks_test.go` | Unit |
-| `plan_enter/exit` | `agent_test.go` | Unit |
+| `plan_exit` | `agent_test.go` | Unit |
 | `write`, `edit` staging (dry-run) | `staging_test.go` | Unit |
 | `write`, `edit` E2E | `tests/e2e_real_llm/` | E2E (real LLM) |
 | `diff.preview` | `diff_preview_test.go` | Unit |

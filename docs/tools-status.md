@@ -64,9 +64,9 @@
 
 | Имя | Внутреннее | Статус | Что делает |
 |-----|-----------|--------|------------|
-| `bash` | `exec.run` | ✅ | Shell-команда, timeout + output cap; требует `--allow-exec`. С `run_in_background: true` — возвращает `bg_id` сразу. В preview-ходе ядра (apply off) команда выполняется в теневой копии рабочего пространства со staged-правками хода (`exec.shadow`, по умолчанию on): видит правки модели, её записи возвращаются staged-правками (кроме того, что называет `.gitignore`, бинарных и > 1 МиБ — они остаются в тени), диск не трогается; без `.git` и `exclude_dirs` (те подлинкованы) |
+| `bash` | `exec.run` | ✅ | Shell-команда, timeout + output cap; требует `--allow-exec`. Таймаут и «Стоп» завершают команду вместе со всем, что она запустила; сервер, оставленный через `&`, останавливается вместе с командой. С `run_in_background: true` — возвращает `bg_id` сразу. В preview-ходе ядра (apply off) команда выполняется в теневой копии рабочего пространства со staged-правками хода (`exec.shadow`, по умолчанию on): видит правки модели, её записи возвращаются staged-правками (кроме того, что называет `.gitignore`, бинарных и > 1 МиБ — они остаются в тени), диск не трогается; без `.git` и `exclude_dirs` (те подлинкованы) |
 | `bash.output` | — | ✅ | Новый stdout/stderr с прошлого опроса + статус/exit code для bg-процесса; `peek: true` без сдвига курсора |
-| `bash.kill` | — | ✅ | Терминирует bg-процесс |
+| `bash.kill` | — | ✅ | Завершает фоновый процесс и всё, что он запустил |
 | `webfetch` | `web.fetch` | ✅ | HTTP GET URL → текст; SSRF-защита; требует `--allow-web` (в `core` — `web.confirm: false`) |
 | `websearch` | `web.search` | ✅ | Поиск через Tavily / Brave (provider в `.orchestra.yml`); требует `--allow-web` (в `core` — `web.confirm: false`) |
 | `memory_write` | `memory.write` | ✅ | `scope=project` → `.orchestra/memory/agent.md`; `session` → session file; `<dept>` → `.orchestra/memory/lessons/<dept>.md` (400 chars, 3/run) |

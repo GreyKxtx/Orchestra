@@ -429,7 +429,7 @@ func keepStaged(ctx context.Context, toolRunner *tools.Runner, opts Options, res
 		return
 	}
 	res.Ops = staged
-	if resp, err := toolRunner.FSApplyOps(ctx, tools.FSApplyOpsRequest{Ops: staged, DryRun: true}); err == nil {
+	if resp, err := toolRunner.PreviewOps(ctx, staged); err == nil {
 		res.ApplyResponse = resp
 	}
 }

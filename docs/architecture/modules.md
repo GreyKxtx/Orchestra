@@ -87,7 +87,7 @@ Shared UI DTOs (client-neutral):
 
 ## Phase 4c (done)
 
-- [x] **`internal/tools/task/`** — `task_spawn/wait/cancel/result`, unified `task`, `plan_enter/exit`, `ToolSkillInvoke`
+- [x] **`internal/tools/task/`** — `task_spawn/wait/cancel/result`, unified `task`, `plan_exit`, `ToolSkillInvoke`
 - [x] Root **`registry.go`** delegates task/plan/skill defs to `task.*`; removed `path_shim.go`
 
 ## Phase 5 — governance (done)
@@ -97,7 +97,7 @@ Shared UI DTOs (client-neutral):
 
 ## Phase 5a — core split (done)
 
-- [x] **`internal/core/session_rpc.go`** — Session JSON-RPC surface extracted from `core.go`
+- [x] **`internal/core/session_*.go`** — Session JSON-RPC surface extracted from `core.go`: a turn (`session_turn.go`), waiting edits (`session_pending.go`), compaction (`session_compact.go`), the store (`session_rpc.go`)
 - [x] **`internal/core/core_agent.go`** — `agent.run`, `tool.call`, usage helpers, MCP/custom-agent tool defs
 
 ## Phase 5b — agent split (done)

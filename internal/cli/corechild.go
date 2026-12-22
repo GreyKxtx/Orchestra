@@ -21,7 +21,8 @@ type CoreChild struct {
 
 // spawnCoreChild starts "orchestra core --workspace-root <root>" as a subprocess
 // and returns a CoreChild whose Client communicates with it over stdio.
-// The subprocess is associated with ctx: if ctx is cancelled, the OS kills the child.
+// The subprocess is associated with ctx: if ctx is cancelled, it is ended with
+// everything it started.
 // Call Close when done to wait for the subprocess to exit gracefully.
 func spawnCoreChild(ctx context.Context, workspaceRoot string) (*CoreChild, error) {
 	exe, err := os.Executable()
@@ -34,6 +35,8 @@ func spawnCoreChild(ctx context.Context, workspaceRoot string) (*CoreChild, erro
 	// N5 + S2 (audit ledger, Sprint 6): make the subprocess group leader so
 	// subproc.KillProcessTree can reap MCP / LSP grandchildren on Close.
 	subproc.SetProcessGroup(child)
+	child.Cancel = func() error { subproc.KillProcessTree(child); return nil }
+	child.WaitDelay = 3 * time.Second
 
 	stdin, err := child.StdinPipe()
 	if err != nil {
