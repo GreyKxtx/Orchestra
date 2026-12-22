@@ -2686,6 +2686,38 @@ test("a subagent that did not finish is not drawn as done, and says why", async 
   assert.match(b.elementById("subagents-head").innerHTML, /1 done · 1 unfinished · 2 failed/, "the summary counts it wrong");
 });
 
+// A call that no child answered for has only its result to go by. It was drawn
+// as done unless the result parsed and held an error: a call that never ran, and
+// a result cut at 256 bytes, both read as an agent that finished.
+test("a subagent call with no child of its own ends as its result says", async () => {
+  const b = loadBundle({ search: "?project=A" });
+  await tick();
+  const call = (id, toolName, content) => {
+    b.post({ type: "toolBlock", phase: "start", toolCallId: id, toolName });
+    b.post({ type: "toolBlock", phase: "update", toolCallId: id, toolName, argsDelta: JSON.stringify({ prompt: "goal of " + id }) });
+    b.post({ type: "toolBlock", phase: "complete", toolCallId: id, toolName, content });
+  };
+  const cut = (o) => JSON.stringify(o).slice(0, 256) + "...(truncated)";
+  const long = "x".repeat(400);
+  const head = () => b.elementById("subagents-head").innerHTML;
+
+  call("c0", "task_spawn", "skipped: the same call with the same arguments has already run");
+  await tick();
+  assert.equal(b.elementById("view-subagents-btn").classList.contains("hidden"), true, "a call that never ran is shown as a subagent");
+
+  call("c1", "task", JSON.stringify({ error: "stopped at the step limit (24)", result: "half", status: "incomplete", task_id: "task_1" }));
+  call("c2", "task", JSON.stringify({ status: "cancelled", task_id: "task_2" }));
+  call("c3", "task", cut({ description: 'say "hi"', error: "the model went away " + long, status: "error", task_id: "task_3" }));
+  call("c4", "task_wait", cut({ task_id: "task_4", status: "incomplete", result: long, error: "stopped" }));
+  call("c5", "task_spawn", "error: denied: not in this mode");
+  call("c6", "task", cut({ result: 'it wrote {"error":"none","status":"error"} ' + long, status: "done", task_id: "task_6" }));
+  call("c7", "task_cancel", JSON.stringify({ status: "cancelled", task_id: "task_2" }));
+  call("c8", "task_wait", JSON.stringify({ task_id: "task_8", status: "still_running" }));
+  await tick();
+  b.elementById("view-subagents-btn").click();
+  assert.match(head(), /3 done · 2 unfinished · 3 failed/, "the summary counts them wrong: " + head());
+});
+
 test("a subagent's own calls fill its card: what it is doing and its files", async () => {
   const b = loadBundle({ search: "?project=A" });
   await tick();
