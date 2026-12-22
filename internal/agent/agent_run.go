@@ -131,6 +131,7 @@ func (a *Agent) beginTurn(ctx context.Context, userQuery string) {
 	a.turnCommitted = nil
 	a.groundingCorrected = false
 	a.modeSwitchDeclined = false
+	a.consentsDeclined = nil
 	a.codeChangeReminded = false
 	a.resetExploreFirstGate()
 	a.overflowRecoveries = 0

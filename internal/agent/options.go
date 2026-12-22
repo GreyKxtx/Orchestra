@@ -721,6 +721,10 @@ type Agent struct {
 	// modeSwitchDeclined records that the user said no to a mode switch this
 	// turn: a refused call is not put to them again (mode_switch.go).
 	modeSwitchDeclined bool
+	// consentsDeclined holds, by question, what the user said to the phase
+	// steps they did not allow this turn (phase_consent.go): the same question
+	// is not put to them twice.
+	consentsDeclined map[string]string
 	// userSpeaksRussian picks the language of the questions the agent itself
 	// puts to the user.
 	userSpeaksRussian bool

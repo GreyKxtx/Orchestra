@@ -91,8 +91,8 @@ var inProcessTools = map[string]inProcessTool{
 	"playbook_promote": {run: func(a *Agent, ctx context.Context, c inProcessCall) inProcessOutcome {
 		return outcome(a.handlePlaybookPromote(ctx, c.input))
 	}},
-	"update_working_state": {run: func(a *Agent, _ context.Context, c inProcessCall) inProcessOutcome {
-		return outcome(a.handleUpdateWorkingState(c.input))
+	"update_working_state": {run: func(a *Agent, ctx context.Context, c inProcessCall) inProcessOutcome {
+		return outcome(a.handleUpdateWorkingState(ctx, c.input))
 	}},
 	"question":    {run: (*Agent).runQuestion},
 	"plan_exit":   {run: (*Agent).runPlanExit},

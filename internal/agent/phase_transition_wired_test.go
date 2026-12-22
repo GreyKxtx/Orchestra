@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -40,7 +41,7 @@ func updateState(t *testing.T, a *Agent, content string) error {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = a.handleUpdateWorkingState(json.RawMessage(body))
+	_, err = a.handleUpdateWorkingState(context.Background(), json.RawMessage(body))
 	return err
 }
 

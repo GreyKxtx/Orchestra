@@ -58,10 +58,11 @@ type State struct {
 	// Docs Lead at 6b as one batch; unresolved debt blocks the release (6c).
 	DocDebt []string `yaml:"doc_debt,omitempty"`
 
-	// Waivers are user-granted gate bypasses (spec §4.2 unblock paths):
-	// "prd", "contract", "playbooks", "doc_debt". A waiver is an explicit
-	// user decision recorded in the state file (and mirrored in
-	// decisions.md); guards honor only the waivable set — human gates
+	// Waivers are gate bypasses (spec §4.2 unblock paths): "prd",
+	// "contract", "playbooks", "doc_debt". A waiver is an explicit user
+	// decision recorded in the state file (and mirrored in decisions.md),
+	// except for prd/contract on a job the Lead sized as small
+	// (NeedsConsent); guards honor only the waivable set — human gates
 	// G2–G4 are never waiver-driven.
 	Waivers []string `yaml:"waivers,omitempty"`
 
@@ -430,20 +431,20 @@ func GuardSpawn(projectRoot string, v wsview.View, enforcement, subagentType str
 	if !isExecuting(subagentType) {
 		return nil
 	}
-	if (st.Phase == PhaseDiscovery || !prdApproved(v, st)) && !st.HasWaiver(WaiverPRD) {
-		return fmt.Errorf("runtime_guard: PRD status != approved (phase=%s); "+
-			"unblock: spawn product | phase=maintenance | waiver 'prd' in %s", phaseLabel(st.Phase), StateFileRel)
+	if (st.Phase == PhaseDiscovery || !prdApproved(st)) && !st.HasWaiver(WaiverPRD) {
+		return fmt.Errorf("runtime_guard: PRD status != approved (phase=%s); unblock: %s",
+			phaseLabel(st.Phase), prdUnblock(v))
 	}
 	if st.Phase == PhaseContract && !st.HasWaiver(WaiverContract) {
 		return fmt.Errorf("runtime_guard: contract not frozen; "+
-			"unblock: complete Domain_Model+NFR+OpenAPI v0 + contract_freeze | waiver 'contract' in %s", StateFileRel)
+			"unblock: complete Domain_Model+NFR+OpenAPI v0 + contract_freeze | waiver 'contract' in %s (%s)", StateFileRel, usersToGive)
 	}
 	if st.Phase == PhaseContract && st.HasWaiver(WaiverContract) {
 		return nil
 	}
 	if st.Phase != PhaseExecution {
 		return fmt.Errorf("runtime_guard: %s writes production files, allowed only in execution|maintenance (phase=%s); "+
-			"unblock: transition per state machine | phase=maintenance | delegate the read-only part to explore|verifier",
+			"unblock: transition per state machine | delegate the read-only part to explore|verifier",
 			subagentLabel(subagentType), phaseLabel(st.Phase))
 	}
 	return nil
@@ -485,12 +486,11 @@ func GuardPhaseTransition(projectRoot string, v wsview.View, enforcement string,
 		return nil
 
 	case PhaseDocumentation:
-		if prdApproved(v, next) || next.HasWaiver(WaiverPRD) {
+		if prdApproved(next) || next.HasWaiver(WaiverPRD) {
 			return nil
 		}
-		return fmt.Errorf("runtime_guard: documentation needs an approved PRD (prd_status=%s); "+
-			"unblock: spawn product | phase=maintenance | waiver 'prd' in %s",
-			prdStatusLabel(next), StateFileRel)
+		return fmt.Errorf("runtime_guard: documentation needs an approved PRD (prd_status=%s); unblock: %s",
+			prdStatusLabel(next), prdUnblock(v))
 
 	case PhaseContract:
 		if wsview.Exists(v, ConventionsFileRel) || next.HasWaiver(WaiverPlaybooks) {
@@ -512,10 +512,16 @@ func GuardPhaseTransition(projectRoot string, v wsview.View, enforcement string,
 			return nil
 		}
 		return fmt.Errorf("runtime_guard: execution needs a frozen contract (no contract epoch recorded); "+
-			"unblock: complete Domain_Model+NFR+OpenAPI v0 + contract_freeze | waiver 'contract' in %s",
-			StateFileRel)
+			"unblock: complete Domain_Model+NFR+OpenAPI v0 + contract_freeze | waiver 'contract' in %s (%s)",
+			StateFileRel, usersToGive)
 
 	case PhaseDelivery:
+		// Delivery closes a job, and the next one is sized anew: reached from
+		// discovery it was a way round every gate in between.
+		if from != PhaseExecution && from != PhaseMaintenance {
+			return fmt.Errorf("runtime_guard: delivery follows execution (phase=%s); "+
+				"unblock: go on to execution first | a new idea is phase=discovery", from)
+		}
 		if len(next.DocDebt) == 0 || next.HasWaiver(WaiverDocDebt) {
 			return nil
 		}
@@ -685,31 +691,32 @@ func subagentLabel(subagentType string) string {
 	return fmt.Sprintf("%q (unknown child type, gated as a writer)", t)
 }
 
-// prdApproved checks state frontmatter first, then the PRD.md frontmatter
-// (status: approved), as v sees it, as fallback.
-func prdApproved(v wsview.View, st *State) bool {
-	if st != nil && strings.EqualFold(strings.TrimSpace(st.PRDStatus), "approved") {
-		return true
-	}
-	data, err := v.ReadFile(PRDFileRel)
-	if err != nil {
-		return false
-	}
-	front, _, ok := splitFrontmatter(string(data))
-	if !ok {
-		return false
-	}
-	var fm struct {
-		Status string `yaml:"status"`
-	}
-	if err := yaml.Unmarshal([]byte(front), &fm); err != nil {
-		return false
-	}
-	return strings.EqualFold(strings.TrimSpace(fm.Status), "approved")
+// prdApprovedStatus is prd_status once the user approved the PRD.
+const prdApprovedStatus = "approved"
+
+// prdApproved reads the approval from the state file alone, where the runtime
+// records the user's yes (NeedsConsent). "status: approved" in PRD.md itself
+// is a line the Product Lead writes, and it used to open the gate.
+func prdApproved(st *State) bool {
+	return st != nil && strings.EqualFold(strings.TrimSpace(st.PRDStatus), prdApprovedStatus)
 }
 
-// modelGrantableWaivers are the waivers the Orchestrator may declare itself,
-// for a job it sized as small (orchestra.txt). The rest — playbooks, doc_debt,
+// usersToGive says whose a waiver is and how it is asked for.
+const usersToGive = "the user's to give: declare it with update_working_state and the runtime asks them"
+
+// prdUnblock is the way past the PRD gate from where the project stands: a PRD
+// that is written waits for the user's yes, not for product.
+func prdUnblock(v wsview.View) string {
+	if wsview.Exists(v, PRDFileRel) {
+		return fmt.Sprintf("%s is written and the user has not approved it — move on with update_working_state (phase: documentation, or the phase you are in) and the runtime asks them | "+
+			"the user sets prd_status: approved in %s", PRDFileRel, StateFileRel)
+	}
+	return fmt.Sprintf("spawn product | waiver 'prd' in %s (%s)", StateFileRel, usersToGive)
+}
+
+// modelGrantableWaivers are the waivers the Orchestrator may write: its own
+// for a job it sized as small (orchestra.txt), and otherwise put to the user
+// before they are written (NeedsConsent). The rest — playbooks, doc_debt,
 // brief_completeness — are the user's to grant.
 var modelGrantableWaivers = map[string]bool{WaiverPRD: true, WaiverContract: true}
 
@@ -717,8 +724,14 @@ var modelGrantableWaivers = map[string]bool{WaiverPRD: true, WaiverContract: tru
 // the runtime or the user may set, taken from prev (the file on disk, nil for
 // none): prd_status, contract_epoch, clarification_rounds, doc_debt,
 // phase_since, blocked_since, state_bytes, and the waivers outside the
-// model-grantable set. The model may still add prd/contract waivers and drop
-// any waiver. It returns the fields the content tried to change.
+// model-grantable set. It returns the fields the content tried to change.
+//
+// A phase on file stays until another is declared: a document without one
+// used to unset it, and any phase could be entered from there. The
+// prd/contract waivers on file stay too when the document does not list
+// waivers at all — the user is not asked again for what a rewrite forgot —
+// and go when it lists others. A new idea (discovery) starts with its gates
+// closed: neither the waivers nor the PRD approval of the last job are its.
 //
 // The transition guard reads next. It used to take all of it from the model:
 // a Lead could write waivers: [doc_debt] or an empty doc_debt and walk the
@@ -732,6 +745,14 @@ func KeepRuntimeOwned(next, prev *State) []string {
 		p = *prev
 	}
 	var changed []string
+	if next.Phase == "" && p.Phase != "" {
+		changed = append(changed, "phase")
+		next.Phase = p.Phase
+	}
+	opensIdea := next.Phase == PhaseDiscovery && p.Phase != PhaseDiscovery
+	if opensIdea {
+		p.PRDStatus = ""
+	}
 	if next.PRDStatus != p.PRDStatus {
 		changed = append(changed, "prd_status")
 		next.PRDStatus = p.PRDStatus
@@ -774,10 +795,13 @@ func KeepRuntimeOwned(next, prev *State) []string {
 			add(k)
 		}
 	}
+	if next.Waivers == nil {
+		next.Waivers = carriedGateWaivers(&p, next.Phase)
+	}
 	for _, w := range next.Waivers {
 		k := strings.ToLower(strings.TrimSpace(w))
 		switch {
-		case modelGrantableWaivers[k]:
+		case modelGrantableWaivers[k] && !opensIdea:
 			add(k)
 		case !userGranted[k]:
 			changed = append(changed, "waivers:"+k)

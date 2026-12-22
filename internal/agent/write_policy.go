@@ -160,7 +160,7 @@ func runtimeOwnedRoute(rel string) string {
 	p := strings.ToLower(plan.NormalizeRelPath(rel))
 	switch {
 	case p == plan.OrchestraStateRelPath:
-		return "the orchestra Lead changes it with update_working_state{content}, which checks the phase transition; waivers other than prd/contract are the user's to grant"
+		return "the orchestra Lead changes it with update_working_state{content}, which checks the phase transition and asks the user for what is theirs to allow"
 	case strings.HasPrefix(p, plan.OrchestraDeptsRelDir):
 		return "the orchestra Lead changes a department scratchpad with update_working_state{content, dept}; the runtime appends worker results"
 	case strings.HasSuffix(p, "decisions.md"):

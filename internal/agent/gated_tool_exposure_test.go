@@ -76,7 +76,7 @@ func refusedForMode(t *testing.T, mode Mode, name string) bool {
 	case "playbook_promote":
 		_, err = ag.handlePlaybookPromote(context.Background(), gatedTools[name])
 	case "update_working_state":
-		_, err = ag.handleUpdateWorkingState(gatedTools[name])
+		_, err = ag.handleUpdateWorkingState(context.Background(), gatedTools[name])
 	case "contract_freeze":
 		_, err = ag.handleContractFreeze(context.Background())
 	default:

@@ -209,9 +209,10 @@ func TestGuardSpawnCorruptStateFailsClosed(t *testing.T) {
 	}
 }
 
-func TestPRDApprovedFromPRDFile(t *testing.T) {
+// PRD.md is the Product Lead's to write, "status: approved" with it. The
+// approval is the user's, and the state file is where the runtime records it.
+func TestPRDFileDoesNotApproveItself(t *testing.T) {
 	root := t.TempDir()
-	// State without prd_status, PRD.md carries the approval.
 	if err := Save(root, &State{Phase: PhaseExecution}); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
@@ -222,8 +223,15 @@ func TestPRDApprovedFromPRDFile(t *testing.T) {
 	if err := os.WriteFile(prdPath, []byte("---\nstatus: approved\n---\n# PRD\n"), 0o644); err != nil {
 		t.Fatalf("write PRD: %v", err)
 	}
+	err := GuardSpawn(root, wsview.Disk(root), EnforcementStrict, "worker")
+	if err == nil || !strings.Contains(err.Error(), "the user has not approved it") {
+		t.Fatalf("a PRD that calls itself approved opened the gate, or the refusal does not say what it waits for: %v", err)
+	}
+	if err := Save(root, &State{Phase: PhaseExecution, PRDStatus: "approved"}); err != nil {
+		t.Fatal(err)
+	}
 	if err := GuardSpawn(root, wsview.Disk(root), EnforcementStrict, "worker"); err != nil {
-		t.Fatalf("PRD.md approval must unblock worker, got %v", err)
+		t.Fatalf("the user's approval on file opens it: %v", err)
 	}
 }
 
@@ -276,5 +284,27 @@ func TestKeepRuntimeOwned(t *testing.T) {
 	want := "prd_status,contract_epoch,clarification_rounds,doc_debt,blocked_since,waivers:playbooks"
 	if strings.Join(changed, ",") != want {
 		t.Fatalf("changed = %v, want %s", changed, want)
+	}
+}
+
+// What a document leaves out is not unset by it, and a new idea inherits
+// neither the waivers nor the PRD approval of the last job.
+func TestKeepRuntimeOwned_OneJobAtATime(t *testing.T) {
+	prev := &State{Phase: PhaseExecution, PRDStatus: "approved", Waivers: []string{"contract", "playbooks"}}
+
+	next := &State{Body: "notes"}
+	if changed := KeepRuntimeOwned(next, prev); next.Phase != PhaseExecution || strings.Join(changed, ",") != "phase,prd_status" {
+		t.Errorf("phase = %q, changed = %v: a phase on file stays until another is declared", next.Phase, changed)
+	}
+	if got := strings.Join(next.Waivers, ","); got != "playbooks,contract" {
+		t.Errorf("waivers = %q: a document that lists none keeps those on file", got)
+	}
+	next = &State{Phase: PhaseExecution, Waivers: []string{}}
+	if KeepRuntimeOwned(next, prev); strings.Join(next.Waivers, ",") != "playbooks" {
+		t.Errorf("waivers = %v: an explicit empty list gives up the Lead's own", next.Waivers)
+	}
+	next = &State{Phase: PhaseDiscovery, Waivers: []string{"prd", "contract"}}
+	if KeepRuntimeOwned(next, prev); next.PRDStatus != "" || strings.Join(next.Waivers, ",") != "playbooks" {
+		t.Errorf("a new idea starts with its gates closed: %+v", next)
 	}
 }
