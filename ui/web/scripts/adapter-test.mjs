@@ -5395,4 +5395,47 @@ test("a permission has neither the options nor the field of a question the perso
   }
 });
 
-/
+// ---- older messages shown while the agent answers -------------------------
+
+test("older messages shown during a turn leave the running answer alone", async () => {
+  const b = await handshake(loadBundle({ dom: true }));
+  const rows = [];
+  for (let i = 0; i < 40; i++) {
+    // Small models number their calls from one in every answer.
+    const call = { id: "call_1", name: "bash", argsRaw: '{"command":"ls"}', result: "old " + i, status: "completed" };
+    rows.push(
+      { role: "user", text: "q" + i, turn_id: "o" + i },
+      { role: "assistant", text: "a" + i, turn_id: "o" + i, segments: [{ kind: "tools", tools: [call] }, { kind: "text", text: "a" + i }] }
+    );
+  }
+  await openChat(b, "s-1", { ui_messages: rows });
+  dispatch(b, sendMsg("go"));
+  for (let i = 0; i < 6; i++) await tick();
+  b.deliver(agentEvent("s-1", turnStarted("s-1", rows.length)));
+  b.deliver(agentEvent("s-1", { type: "tool_call_start", tool_call_id: "call_1", tool_call_name: "bash", step: 1 }));
+  await tick();
+  const log = b.elementById("messages");
+  const running = log.querySelectorAll(".tool-block").pop();
+  log.querySelector(".history-more").click();
+  await tick();
+  b.deliver(agentEvent("s-1", { type: "tool_call_completed", tool_call_id: "call_1", tool_call_name: "bash", content: "new", step: 1 }));
+  await tick();
+  assert.ok(!running.classList.contains("running"), "the end of the running call went to an old one");
+
+  // And in the middle of a paragraph.
+  const c = await handshake(loadBundle({ dom: true }));
+  await openChat(c, "s-1", { ui_messages: rows });
+  dispatch(c, sendMsg("go"));
+  for (let i = 0; i < 6; i++) await tick();
+  c.deliver(agentEvent("s-1", turnStarted("s-1", rows.length)));
+  c.deliver(agentEvent("s-1", { type: "message_delta", content: "The answer begins" }));
+  await tick();
+  const page = c.elementById("messages");
+  page.querySelector(".history-more").click();
+  await tick();
+  c.deliver(agentEvent("s-1", { type: "message_delta", content: " and goes on." }));
+  for (let i = 0; i < 6; i++) await tick();
+  const said = page.querySelectorAll(".turn-text").map((n) => n.textContent);
+  assert.deepEqual(said.filter((t) => t.includes("The answer")), ["The answer begins and goes on."]);
+  assert.equal(said[0], "a0", "the older messages are not above the others");
+});

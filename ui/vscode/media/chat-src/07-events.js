@@ -306,7 +306,7 @@
             // simplest correct approach — render into the live container and
             // reinsert before the previously-first node in order.
             const beforeCount = messagesEl ? messagesEl.childNodes.length : 0;
-            hidden.forEach(renderOne);
+            besideRunningTurn(() => hidden.forEach(renderOne));
             if (messagesEl && anchor) {
               const added = [];
               for (let i = beforeCount; i < messagesEl.childNodes.length; i++) {
