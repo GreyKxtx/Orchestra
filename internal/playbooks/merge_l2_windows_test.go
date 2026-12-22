@@ -7,12 +7,38 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"golang.org/x/sys/windows"
 )
+
+// dropBackupPrivilege makes this process obey access lists for the length of
+// the test. Git Bash turns SeBackupPrivilege on for an administrator, and
+// what it starts inherits that: on a CI runner a denied file is still read.
+func dropBackupPrivilege(t *testing.T) {
+	t.Helper()
+	var token windows.Token
+	if err := windows.OpenProcessToken(windows.CurrentProcess(), windows.TOKEN_ADJUST_PRIVILEGES|windows.TOKEN_QUERY, &token); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = token.Close() })
+	name, err := windows.UTF16PtrFromString("SeBackupPrivilege")
+	if err != nil {
+		t.Fatal(err)
+	}
+	off := windows.Tokenprivileges{PrivilegeCount: 1}
+	if err := windows.LookupPrivilegeValue(nil, name, &off.Privileges[0].Luid); err != nil {
+		t.Fatal(err)
+	}
+	if err := windows.AdjustTokenPrivileges(token, false, &off, 0, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+}
 
 // The merge took any failure to read the department's playbook for "there is
 // none yet" and wrote a new one over it: a playbook the process may not read
 // lost everything it had learned.
 func TestMergeApprovedLocalToL2_UnreadablePlaybookIsKept(t *testing.T) {
+	dropBackupPrivilege(t)
 	root := t.TempDir()
 	const dept, ref = "frontend", "approve vitest local overlay"
 	local := filepath.Join(root, filepath.FromSlash(LocalRelDir), dept+".md")
@@ -39,6 +65,10 @@ func TestMergeApprovedLocalToL2_UnreadablePlaybookIsKept(t *testing.T) {
 		}
 	}
 	acl("/deny", "*"+who.Uid+":(RD)")
+	if _, err := os.ReadFile(l2); err == nil {
+		acl("/reset")
+		t.Fatal("the denied file is still readable, so the test checks nothing")
+	}
 	_, mergeErr := MergeApprovedLocalToL2(root, dept, "", "- A: "+ref+"\n")
 	acl("/reset")
 
