@@ -25,6 +25,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **`qwen2.5-coder-7b` on your own server** is no longer cleared on every load.
 - **Error texts in `llm_log.jsonl` and in OpenTelemetry traces** are stripped of keys.
 
+### Changed — the core keeps the chat (2026-12)
+
+- **An answer is kept by the core as it is written.** Until now the window that showed a turn saved its answer. Close it or lose the connection, and the chat had the question alone. Now the whole answer is there, whoever was watching; if the core itself is killed, all but its last moments.
+- **A chat opened again looks as it did.** Thoughts, text, tool calls and notes stand in the order they came, with why the turn stopped and the edits that still wait, in the browser, VS Code and the terminal.
+- **A question is asked in its own chat.** With several chats running, the web and VS Code show the prompt in the chat whose turn asks and mark the one that waits.
+- **Auto accepts what the turn changed, nothing older.** Edits left from before stay in the review bar until you decide.
+- **A subagent that ran out of steps is shown as unfinished**, with why it stopped and what it had done. It was drawn as done.
+- **The Trajectory view says when part of the log could not be read.**
+- **TUI: rewind and branch go to the message you picked**, also in a chat with notes or a diff in it.
+- **TUI: a message sent right after Esc is not lost**, and a subagent's words no longer slip into the answer.
+- **Protocol 27** (minimum 25): `turn_started`, `turn_id` on chat rows, `running_turn_id`, `turn_paths`, `session_id` in questions; `session.ui_sync` is a merge that cannot change the conversation. Older clients keep working.
+
 ### Fixed — the chat in the browser, VS Code and the desktop app (2026-12)
 
 - **An answer with an empty heading no longer freezes the window.** `### ` at the end of a streamed line sent the markdown parser into an endless loop, and reopening the chat froze it again.
