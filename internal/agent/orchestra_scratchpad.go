@@ -180,7 +180,16 @@ func (a *Agent) handleUpdateWorkingState(ctx context.Context, input json.RawMess
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			return nil, err
 		}
-		if err := fsutil.AtomicWriteFile(path, []byte(content+"\n"), 0o644); err != nil {
+		// The lock the runtime appends worker results under
+		// (tasks.appendDeptScratchpadEntry): a write between its read and its
+		// write would be lost.
+		unlock, err := fsutil.LockFile(path + ".lock")
+		if err != nil {
+			return nil, err
+		}
+		err = fsutil.AtomicWriteFile(path, []byte(content+"\n"), 0o644)
+		unlock()
+		if err != nil {
 			return nil, err
 		}
 	}

@@ -7,10 +7,12 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/orchestra/orchestra/internal/orchestrastate"
 	"github.com/orchestra/orchestra/internal/tools"
 	"github.com/orchestra/orchestra/internal/wsview"
+	"github.com/orchestra/orchestra/patch/fsutil"
 )
 
 func TestDeptScratchpadRelPath_Agent(t *testing.T) {
@@ -133,5 +135,43 @@ func TestUpdateWorkingState_BodyWithoutFrontmatterKeepsThePhase(t *testing.T) {
 	}
 	if err := orchestrastate.GuardSpawn(root, wsview.Disk(root), orchestrastate.EnforcementStrict, "worker"); err != nil {
 		t.Fatalf("maintenance must still admit a worker after the body-only write: %v", err)
+	}
+}
+
+// The runtime appends worker results to a department's scratchpad under the
+// file's lock (tasks.appendDeptScratchpadEntry); the Lead's rewrite takes the
+// same one, or it lands between that append's read and its write and is lost.
+func TestUpdateWorkingState_DeptWriteTakesTheScratchpadsLock(t *testing.T) {
+	a, root := orchestraLead(t, orchestrastate.EnforcementStrict)
+	path := filepath.Join(root, ".orchestra", "depts", "frontend.md")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	unlock, err := fsutil.LockFile(path + ".lock")
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := a.handleUpdateWorkingState(context.Background(), json.RawMessage(`{"content":"## Goal\nboard","dept":"frontend"}`))
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		unlock()
+		t.Fatalf("the scratchpad was written while its lock was held (err=%v)", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	unlock()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the write never got the lock")
+	}
+	if b, _ := os.ReadFile(path); !strings.Contains(string(b), "board") {
+		t.Fatalf("scratchpad = %q", b)
 	}
 }
