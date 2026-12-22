@@ -152,19 +152,38 @@ func (a *Agent) runtimeOwnedRefusal(path string, owned func(string) bool) error 
 		}
 		rel = r
 	}
-	// The name it is given by, and the one it leads to: a link, or the short
-	// name Windows keeps beside a long one (DECISI~1.MD), says nothing of the
-	// record behind it.
-	if real, err := toolpath.RealRel(a.tools.WorkspaceRoot(), rel); err == nil && !owned(rel) && !fsutil.IsGitPath(rel) {
-		rel = real
-	}
-	if fsutil.IsGitPath(rel) {
+	if a.leadsTo(rel, fsutil.IsGitPath) {
 		return fmt.Errorf("%s is git's own store: what is written there runs with the next git command. Use git (the git tools, or bash) for what you need, or ask the user", plan.NormalizeRelPath(rel))
 	}
 	if !owned(rel) {
-		return nil
+		real, ok := a.realPath(rel)
+		if !ok || !owned(real) {
+			return nil
+		}
+		rel = real
 	}
 	return fmt.Errorf("%s is the runtime's record, not a file to write: %s", plan.NormalizeRelPath(rel), runtimeOwnedRoute(rel))
+}
+
+// leadsTo reports a path that is one of those, by the name it is given or by
+// the file it leads to: a link, or the short name Windows keeps beside a long
+// one (DECISI~1.MD), says nothing of what is behind it. It is for what a role
+// may not touch; what it may is told by the name alone.
+func (a *Agent) leadsTo(path string, those func(string) bool) bool {
+	if those(path) {
+		return true
+	}
+	real, ok := a.realPath(path)
+	return ok && those(real)
+}
+
+// realPath is path relative to the workspace, links and short names resolved.
+func (a *Agent) realPath(path string) (string, bool) {
+	if a.tools == nil {
+		return "", false
+	}
+	real, err := toolpath.RealRel(a.tools.WorkspaceRoot(), path)
+	return real, err == nil
 }
 
 // runtimeOwnedRoute says how a runtime record does change.

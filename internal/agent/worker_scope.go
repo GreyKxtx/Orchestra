@@ -71,6 +71,10 @@ const (
 	docsRunbooksPrefix     = "docs/operations/runbooks/"
 )
 
+func isRunbook(path string) bool {
+	return strings.HasPrefix(fsutil.CanonicalPath(path), docsRunbooksPrefix)
+}
+
 // checkDocsEditScope denies edit/write outside the Docs Lead surface for the
 // documentation subagent. Reads stay unrestricted.
 func (a *Agent) checkDocsEditScope(name string, input json.RawMessage) error {
@@ -90,7 +94,7 @@ func (a *Agent) checkDocsEditScope(name string, input json.RawMessage) error {
 		return nil
 	case strings.HasPrefix(p, docsManifestDirPrefix):
 		return nil
-	case strings.HasPrefix(fsutil.CanonicalPath(p), docsRunbooksPrefix):
+	case a.leadsTo(p, isRunbook):
 		return fmt.Errorf("docs scope violation: %q — docs/operations/runbooks/ belongs to Platform Lead; return the need via task_result", path)
 	case strings.HasPrefix(p, docsTreePrefix):
 		return nil

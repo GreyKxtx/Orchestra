@@ -156,27 +156,75 @@ func TestRuntimeRecords_RefusedInEveryMode(t *testing.T) {
 	}
 }
 
+func linkDir(t *testing.T, dir, link string) {
+	t.Helper()
+	err := os.Symlink(dir, link)
+	if err == nil {
+		return
+	}
+	if runtime.GOOS != "windows" {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("cmd", "/c", "mklink", "/J", link, dir).CombinedOutput(); err != nil {
+		t.Fatalf("mklink: %v\n%s", err, out)
+	}
+}
+
+// existing is those of rels that open a file here: a volume may keep no short
+// names.
+func existing(root string, rels ...string) (out []string) {
+	for _, rel := range rels {
+		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(rel))); err == nil {
+			out = append(out, rel)
+		}
+	}
+	return out
+}
+
+// What a role may write leaves out what is another's: the L1 conventions and
+// the runbooks, by whichever way the path gets there.
+func TestRoleScopes_ExceptionsHoldThroughAnotherPath(t *testing.T) {
+	tr, root := stagingRunner(t)
+	seedFile(t, root, ".orchestra/playbooks/conventions.md", "x")
+	seedFile(t, root, "docs/operations/runbooks/deploy.md", "x")
+	seedFile(t, root, "handbook/a.md", "x")
+	linkDir(t, filepath.Join(root, ".orchestra", "playbooks"), filepath.Join(root, ".orchestra", "specs"))
+	linkDir(t, filepath.Join(root, "docs", "operations"), filepath.Join(root, "docs", "ops"))
+	linkDir(t, filepath.Join(root, "handbook"), filepath.Join(root, "docs", "handbook"))
+	lead := &Agent{opts: Options{Mode: ModeArchitecture, IsChild: true, Dept: "backend"}, tools: tr}
+	docs := &Agent{opts: Options{Mode: Mode("documentation"), IsChild: true}, tools: tr}
+	for _, c := range []struct {
+		a    *Agent
+		ways []string
+	}{
+		{lead, append([]string{".orchestra/specs/conventions.md"}, existing(root, ".orchestra/playbooks/conven~1.md")...)},
+		{docs, append([]string{"docs/ops/runbooks/deploy.md", "docs/ops/runbooks/new.md"}, existing(root, "docs/operat~1/runbooks/deploy.md")...)},
+	} {
+		t.Logf("ways: %q", c.ways)
+		for _, p := range c.ways {
+			raw, _ := json.Marshal(map[string]string{"path": p, "content": "x"})
+			if err := c.a.writeScopeRefusal("write", raw); err == nil {
+				t.Errorf("%s writes %s", c.a.opts.Mode, p)
+			}
+			if err := c.a.finalPatchRefusal(p); err == nil {
+				t.Errorf("%s patches %s in its final answer", c.a.opts.Mode, p)
+			}
+		}
+	}
+	// A folder of the docs that is itself a link stays writable.
+	if err := docs.writeScopeRefusal("write", json.RawMessage(`{"path":"docs/handbook/a.md","content":"x"}`)); err != nil {
+		t.Errorf("docs/handbook is part of the docs: %v", err)
+	}
+}
+
 // A link, or the short name Windows keeps beside a long one, leads to the
 // record under a name that says nothing of it.
 func TestRuntimeRecords_RefusedThroughAnotherPath(t *testing.T) {
 	tr, root := stagingRunner(t)
 	seedFile(t, root, ".orchestra/decisions.md", "# Decisions\n")
 	seedFile(t, root, ".orchestra/plans/p.md", "x")
-	var ways []string
-	if err := os.Symlink(filepath.Join(root, ".orchestra"), filepath.Join(root, "notes")); err == nil {
-		ways = append(ways, "notes/decisions.md")
-	} else if runtime.GOOS == "windows" {
-		if out, err := exec.Command("cmd", "/c", "mklink", "/J", filepath.Join(root, "notes"), filepath.Join(root, ".orchestra")).CombinedOutput(); err != nil {
-			t.Fatalf("mklink: %v\n%s", err, out)
-		}
-		ways = append(ways, "notes/decisions.md")
-	}
-	if _, err := os.Stat(filepath.Join(root, "ORCHES~1", "DECISI~1.MD")); err == nil {
-		ways = append(ways, "ORCHES~1/DECISI~1.MD")
-	}
-	if len(ways) == 0 {
-		t.Skip("no links and no short names here")
-	}
+	linkDir(t, filepath.Join(root, ".orchestra"), filepath.Join(root, "notes"))
+	ways := append([]string{"notes/decisions.md"}, existing(root, "ORCHES~1/DECISI~1.MD")...)
 	t.Logf("ways: %q", ways)
 	a := &Agent{opts: Options{Mode: ModeBuild}, tools: tr}
 	for _, p := range ways {
@@ -281,5 +329,26 @@ func TestContractFreeze_OnStagedArtifacts(t *testing.T) {
 	}
 	if inv.calls != 2 {
 		t.Fatalf("and cancels the workers it left behind: calls=%d", inv.calls)
+	}
+
+	// The call may name the artifact by its absolute path, or in another case.
+	abs := filepath.Join(root, filepath.FromSlash(contract.DirRel), contract.ArtifactNFR)
+	if _, err := tr.FSEdit(context.Background(), tools.FSEditRequest{Path: abs, Search: "p95 < 50ms", Replace: "p95 < 40ms"}); err != nil {
+		t.Fatal(err)
+	}
+	a.afterContractArtifactWrite(context.Background(), abs)
+	if e, _, err = contract.Load(root); err != nil || e.Artifacts[contract.ArtifactNFR].Version != 3 {
+		t.Fatalf("a change by the absolute path moves the epoch: %+v %v", e, err)
+	}
+	if runtime.GOOS != "windows" {
+		return
+	}
+	other := ".orchestra/contract/nfr.md"
+	if _, err := tr.FSEdit(context.Background(), tools.FSEditRequest{Path: other, Search: "p95 < 40ms", Replace: "p95 < 30ms"}); err != nil {
+		t.Fatal(err)
+	}
+	a.afterContractArtifactWrite(context.Background(), other)
+	if e, _, err = contract.Load(root); err != nil || e.Artifacts[contract.ArtifactNFR].Version != 4 {
+		t.Fatalf("a change by %s moves the epoch: %+v %v", other, e, err)
 	}
 }

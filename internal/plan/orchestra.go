@@ -85,6 +85,12 @@ const (
 	OrchestraSpecsRelDir     = ".orchestra/specs/"
 )
 
+// IsConventionsPath reports the L1 conventions, by any name a file system
+// takes for them.
+func IsConventionsPath(path string) bool {
+	return fsutil.CanonicalPath(path) == OrchestraConventionsRel
+}
+
 // IsDeptLeadWritablePath reports paths an architecture-mode Dept Lead may
 // write: plan files, its L2 playbook `.orchestra/playbooks/{dept}.md`
 // (never conventions.md — that is the Docs Lead's L1), and Brief/ТЗ files
@@ -97,7 +103,7 @@ func IsDeptLeadWritablePath(path, assignedPlan string) bool {
 	if strings.HasPrefix(p, OrchestraSpecsRelDir) && p != strings.TrimSuffix(OrchestraSpecsRelDir, "/") {
 		return true
 	}
-	if fsutil.CanonicalPath(p) == OrchestraConventionsRel {
+	if IsConventionsPath(p) {
 		return false
 	}
 	if _, ok := playbooks.ParseLocalOverlayPath(p); ok {
