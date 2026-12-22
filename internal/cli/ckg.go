@@ -62,16 +62,9 @@ func runCKGEmbed(cmd *cobra.Command, _ []string) error {
 	if ckgEmbedBatchSize > 0 {
 		emb.BatchSize = ckgEmbedBatchSize
 	}
-	// On a project nothing has run in yet, .orchestra/ does not exist and the
-	// store failed to open with a bare "unable to open database file (14)".
-	artifactDir := filepath.Join(cfg.ProjectRoot, ".orchestra")
-	if err := os.MkdirAll(artifactDir, 0o755); err != nil {
-		return fmt.Errorf("create %s: %w", artifactDir, err)
-	}
-	dbPath := filepath.Join(artifactDir, "ckg.db")
-	store, err := ckg.NewStore(dbPath)
+	store, err := openGraph(cfg.ProjectRoot, cmd.ErrOrStderr())
 	if err != nil {
-		return fmt.Errorf("open ckg store: %w", err)
+		return err
 	}
 	defer store.Close()
 

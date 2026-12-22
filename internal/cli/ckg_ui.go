@@ -21,8 +21,7 @@ var ckgUiCmd = &cobra.Command{
 			return err
 		}
 
-		dbPath := filepath.Join(absRoot, ".orchestra", "ckg.db")
-		store, err := ckg.NewStore("file:" + dbPath + "?cache=shared")
+		store, err := openGraph(absRoot, cmd.ErrOrStderr())
 		if err != nil {
 			return err
 		}

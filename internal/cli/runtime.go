@@ -39,10 +39,9 @@ var runtimeIngestCmd = &cobra.Command{
 
 		ctx := context.Background()
 
-		dbPath := filepath.Join(absRoot, ".orchestra", "ckg.db")
-		store, err := ckg.NewStore("file:" + dbPath + "?cache=shared")
+		store, err := openGraph(absRoot, cmd.ErrOrStderr())
 		if err != nil {
-			return fmt.Errorf("open CKG store: %w", err)
+			return err
 		}
 		defer store.Close()
 
@@ -88,14 +87,9 @@ var runtimeServeCmd = &cobra.Command{
 			return err
 		}
 
-		dbPath := filepath.Join(absRoot, ".orchestra", "ckg.db")
-		if err := os.MkdirAll(filepath.Dir(dbPath), 0o755); err != nil {
-			return fmt.Errorf("create .orchestra dir: %w", err)
-		}
-
-		store, err := ckg.NewStore("file:" + dbPath + "?cache=shared")
+		store, err := openGraph(absRoot, cmd.ErrOrStderr())
 		if err != nil {
-			return fmt.Errorf("open CKG store: %w", err)
+			return err
 		}
 		defer store.Close()
 
