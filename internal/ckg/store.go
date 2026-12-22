@@ -859,6 +859,34 @@ func (s *Store) DeleteFile(ctx context.Context, path string) error {
 	return err
 }
 
+// A database is made smaller once at least shrinkMinFree of it is free pages,
+// and they are a quarter of it: less than that, the next files take them up.
+const (
+	shrinkMinFree     = 1 << 20
+	shrinkFreePercent = 25
+)
+
+// shrinkIfSparse gives the disk back the pages a large removal left empty —
+// build output that became ignored, a branch without half the tree. SQLite
+// keeps them in the file otherwise. The graph is right either way, so a
+// database another process is using just stays as it is until a later pass.
+func (s *Store) shrinkIfSparse(ctx context.Context) {
+	var free, pages, pageSize int64
+	for pragma, dst := range map[string]*int64{"freelist_count": &free, "page_count": &pages, "page_size": &pageSize} {
+		if err := s.db.QueryRowContext(ctx, "PRAGMA "+pragma).Scan(dst); err != nil {
+			return
+		}
+	}
+	if free*pageSize < shrinkMinFree || free*100 < pages*shrinkFreePercent {
+		return
+	}
+	if _, err := s.db.ExecContext(ctx, "VACUUM"); err != nil {
+		return
+	}
+	// The rewritten database is in the WAL until a checkpoint moves it over.
+	_, _ = s.db.ExecContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)")
+}
+
 var queryStopwords = map[string]bool{
 	"the": true, "and": true, "for": true, "with": true, "from": true,
 	"this": true, "that": true, "are": true, "was": true, "will": true,

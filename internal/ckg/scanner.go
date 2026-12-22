@@ -1,104 +1,39 @@
 package ckg
 
 import (
-	"bufio"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"io/fs"
 	"os"
-	pathpkg "path"
 	"path/filepath"
 	"slices"
 	"sort"
-	"strings"
 )
 
 type Scanner struct {
 	store   *Store
 	root    string
-	ignores []string
+	ignores *ignoreRules
 	// readFile is os.ReadFile; a test makes a file unreadable through it.
 	readFile func(path string) ([]byte, error)
 }
 
-// NewScannerWithIgnores creates a scanner with project-configured exclusions
-// in addition to the built-in and ignore-file rules.
-func NewScannerWithIgnores(store *Store, root string, ignores []string) *Scanner {
-	s := &Scanner{
-		store:   store,
-		root:    root,
-		ignores: []string{".git", "vendor", "node_modules", "dist", "build", ".orchestra"},
+// maxFileBytes bounds the files the graph takes in, as the repository map's
+// does. What is larger is a bundle, a generated table or data: it costs more
+// to parse than all the source beside it and says nothing about the project.
+const maxFileBytes = 512 * 1024
 
+// NewScannerWithIgnores creates a scanner with project-configured exclusions
+// in addition to the built-in and ignore-file rules (ignoreRules).
+func NewScannerWithIgnores(store *Store, root string, ignores []string) *Scanner {
+	return &Scanner{
+		store:    store,
+		root:     root,
+		ignores:  newIgnoreRules(root, ignores),
 		readFile: os.ReadFile,
 	}
-	for _, ignore := range ignores {
-		s.addIgnore(ignore)
-	}
-	s.loadIgnoreFile(".gitignore")
-	s.loadIgnoreFile(".orchestraignore")
-	return s
-}
-
-func (s *Scanner) addIgnore(ignore string) {
-	ignore = filepath.ToSlash(strings.TrimSpace(ignore))
-	ignore = strings.Trim(ignore, "/")
-	if ignore != "" && !strings.HasPrefix(ignore, "!") {
-		s.ignores = append(s.ignores, ignore)
-	}
-}
-
-func (s *Scanner) loadIgnoreFile(filename string) {
-	path := filepath.Join(s.root, filename)
-	file, err := os.Open(path)
-	if err != nil {
-		return
-	}
-	defer file.Close()
-
-	scanner := bufio.NewScanner(file)
-	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		s.addIgnore(line)
-	}
-}
-
-func (s *Scanner) isIgnored(path string) bool {
-	rel, err := filepath.Rel(s.root, path)
-	if err != nil {
-		return false
-	}
-	if rel == "." || rel == "" {
-		return false
-	}
-
-	relSlash := filepath.ToSlash(rel)
-	parts := strings.Split(relSlash, "/")
-	for _, ignore := range s.ignores {
-		if strings.Contains(ignore, "/") {
-			if relSlash == ignore || strings.HasPrefix(relSlash, ignore+"/") {
-				return true
-			}
-			if matched, _ := pathpkg.Match(ignore, relSlash); matched {
-				return true
-			}
-			continue
-		}
-		for _, part := range parts {
-			if part == ignore {
-				return true
-			}
-			matched, _ := filepath.Match(ignore, part)
-			if matched {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 // ScanResult is what one pass over the workspace found.
@@ -141,6 +76,8 @@ type ScanResult struct {
 // lock it needs around the call (the read lock for a refresh, the write
 // lock for the warmup, which reserves it up front).
 func (s *Scanner) ScanChanges(ctx context.Context) (*ScanResult, error) {
+	// A scanner may outlive an edit to an ignore file.
+	s.ignores.reset()
 	feed := s.store.ChangeFeed()
 	if feed == nil {
 		return s.walkAll(ctx)
@@ -180,11 +117,15 @@ func (s *Scanner) walkAll(ctx context.Context) (*ScanResult, error) {
 // scanPaths is the pass a change feed makes possible: it looks at the named
 // paths and at nothing else. Whatever the graph had at or under a path and
 // the pass did not find there is gone, so a directory removed or renamed away
-// needs no notification per file; a directory that appeared is walked.
+// needs no notification per file; a directory that appeared is walked. An
+// ignore file among the paths changes what the others are: that is a walk.
 func (s *Scanner) scanPaths(ctx context.Context, paths []string) (*ScanResult, error) {
 	res := &ScanResult{Stamps: map[string]FileStamp{}, Restamp: map[string]FileStamp{}}
 	if len(paths) == 0 {
 		return res, nil
+	}
+	if slices.ContainsFunc(paths, isIgnoreFile) {
+		return s.walkAll(ctx)
 	}
 	known, err := s.store.fileStampsUnlocked(ctx)
 	if err != nil {
@@ -197,7 +138,7 @@ func (s *Scanner) scanPaths(ctx context.Context, paths []string) (*ScanResult, e
 		case err != nil:
 			res.unread(rel, err)
 		case info.IsDir():
-			if s.isIgnored(abs) {
+			if s.ignores.ignored(rel, true) {
 				continue
 			}
 			if err := s.walk(ctx, abs, rel, known, res); err != nil {
@@ -227,6 +168,9 @@ func (s *Scanner) walk(ctx context.Context, dir, rel string, known map[string]Fi
 			res.unread(rel, err)
 		}
 	}
+	if err == nil {
+		s.ignores.listed(rel, entries)
+	}
 	for _, e := range entries {
 		path := filepath.Join(dir, e.Name())
 		childRel := e.Name()
@@ -234,7 +178,7 @@ func (s *Scanner) walk(ctx context.Context, dir, rel string, known map[string]Fi
 			childRel = rel + "/" + childRel
 		}
 		if e.IsDir() {
-			if s.isIgnored(path) {
+			if s.ignores.ignored(childRel, true) {
 				continue
 			}
 			if err := s.walk(ctx, path, childRel, known, res); err != nil {
@@ -257,13 +201,13 @@ func (s *Scanner) walk(ctx context.Context, dir, rel string, known map[string]Fi
 
 // stamp records what the graph should hold for one file: the stored hash
 // when the stamp matches, a fresh one otherwise. A file no parser handles,
-// or one the scanner ignores, is not a file of the graph; one that could not
-// be read stays in it as it is.
+// one the scanner ignores or one over the size limit is not a file of the
+// graph; one that could not be read stays in it as it is.
 func (s *Scanner) stamp(path, rel string, info os.FileInfo, known map[string]FileStamp, res *ScanResult) {
 	// Keep discovery aligned with the actual parser registry. The previous
 	// hand-maintained allowlist omitted React sources (.jsx/.tsx) and most
 	// languages already supported by tree-sitter.
-	if !Indexable(filepath.Ext(rel)) || s.isIgnored(path) {
+	if !Indexable(filepath.Ext(rel)) || info.Size() > maxFileBytes || s.ignores.ignored(rel, false) {
 		return
 	}
 	// A link is not followed, as a linked directory is not: its target is

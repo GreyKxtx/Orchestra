@@ -47,9 +47,9 @@ var errTooManyDirs = fmt.Errorf("more than %d directories", maxWatchedDirs)
 // once closed. The walk it owes is the one the scanner already knows how to
 // do, so the graph is right either way; the watcher only makes it cheap.
 type Watcher struct {
-	fs     *fsnotify.Watcher
-	root   string
-	ignore func(abs string) bool
+	fs      *fsnotify.Watcher
+	root    string
+	ignores *ignoreRules // the scanner's own, so both see the same tree
 
 	mu sync.Mutex
 	// pending maps a changed path (slash-separated, relative to root) to the
@@ -77,8 +77,8 @@ type Watcher struct {
 	done chan struct{}
 }
 
-// Watch starts following root, minus the scanner's ignores (built-in,
-// exclude_dirs, .gitignore, .orchestraignore). It fails on a tree the OS
+// Watch starts following root, minus what the scanner leaves out
+// (ignoreRules). It fails on a tree the OS
 // cannot follow — too many directories for the watch limit, a platform with
 // no notifications — and the caller then keeps the walk.
 func Watch(root string, ignores []string) (*Watcher, error) {
@@ -93,7 +93,7 @@ func Watch(root string, ignores []string) (*Watcher, error) {
 	w := &Watcher{
 		fs:      fsw,
 		root:    abs,
-		ignore:  NewScannerWithIgnores(nil, abs, ignores).isIgnored,
+		ignores: newIgnoreRules(abs, ignores),
 		pending: map[string]uint64{},
 		full:    true,
 		wake:    make(chan struct{}, 1),
@@ -196,7 +196,8 @@ func (w *Watcher) addTree(dir string, markFiles bool) error {
 			}
 			return nil
 		}
-		if path != w.root && w.ignore(path) {
+		rel, ok := w.relOf(path)
+		if ok && w.ignores.ignored(rel, d.IsDir()) {
 			if d.IsDir() {
 				return filepath.SkipDir
 			}
@@ -215,10 +216,8 @@ func (w *Watcher) addTree(dir string, markFiles bool) error {
 			}
 			return nil
 		}
-		if markFiles && Indexable(filepath.Ext(path)) {
-			if rel, ok := w.relOf(path); ok {
-				w.mark(rel)
-			}
+		if ok && markFiles && Indexable(filepath.Ext(path)) {
+			w.mark(rel)
 		}
 		return nil
 	})
@@ -302,18 +301,35 @@ func (w *Watcher) noteError(err error) {
 // its files noted; anything else is noted by path — a path that turns out
 // to be gone makes the scanner drop what the graph had under it, so a
 // directory removed or renamed away needs no special case here.
+//
+// An ignore file that changed changes which files are the graph's: the rules
+// are read anew, the directories they let back in are followed, and the next
+// pass walks.
 func (w *Watcher) handle(ev fsnotify.Event) {
 	rel, ok := w.relOf(ev.Name)
-	if !ok || w.ignore(ev.Name) {
+	if !ok {
 		return
 	}
-	if ev.Has(fsnotify.Create) {
-		if info, err := os.Lstat(ev.Name); err == nil && info.IsDir() {
-			if err := w.addTree(ev.Name, true); err != nil {
-				w.owe()
-			}
-			return
+	isDir := false
+	if ev.Has(fsnotify.Create) || w.ignores.ignored(rel, true) {
+		info, err := os.Lstat(ev.Name)
+		isDir = err == nil && info.IsDir()
+	}
+	if w.ignores.ignored(rel, isDir) {
+		return
+	}
+	if isIgnoreFile(rel) {
+		w.ignores.reset()
+		_ = w.addTree(filepath.Dir(ev.Name), false)
+		w.mark(rel)
+		w.owe()
+		return
+	}
+	if isDir && ev.Has(fsnotify.Create) {
+		if err := w.addTree(ev.Name, true); err != nil {
+			w.owe()
 		}
+		return
 	}
 	if ev.Has(fsnotify.Create | fsnotify.Write | fsnotify.Remove | fsnotify.Rename | fsnotify.Chmod) {
 		w.mark(rel)

@@ -245,6 +245,9 @@ func (o *Orchestrator) updateGraph(ctx context.Context, locked bool) error {
 	// The feed hears of the pass only now that the graph holds it: a pass
 	// that failed above leaves its changes for the next one.
 	changes.ack()
+	if st.Deleted > 0 || st.Parsed > 0 {
+		o.store.shrinkIfSparse(ctx)
+	}
 	return nil
 }
 
