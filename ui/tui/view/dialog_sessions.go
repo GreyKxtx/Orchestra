@@ -7,13 +7,13 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/sahilm/fuzzy"
 
-	"github.com/orchestra/orchestra/internal/sessionstore"
+	"github.com/orchestra/orchestra/internal/sessionfile"
 )
 
 // SessionsDialog lists past saved sessions with fuzzy filter. Enter selects;
 // 'd' deletes the highlighted session after a confirm step.
 type SessionsDialog struct {
-	all        []sessionstore.SessionMeta
+	all        []sessionfile.Meta
 	cursor     int
 	scroll     int
 	filter     string
@@ -22,7 +22,7 @@ type SessionsDialog struct {
 }
 
 // NewSessionsDialog seeds with already-loaded session metadata.
-func NewSessionsDialog(metas []sessionstore.SessionMeta) *SessionsDialog {
+func NewSessionsDialog(metas []sessionfile.Meta) *SessionsDialog {
 	return &SessionsDialog{all: metas, screenH: 24}
 }
 
@@ -117,7 +117,7 @@ func (d *SessionsDialog) Update(msg tea.Msg) (Dialog, tea.Cmd) {
 	return d, nil
 }
 
-func (d *SessionsDialog) visible() []sessionstore.SessionMeta {
+func (d *SessionsDialog) visible() []sessionfile.Meta {
 	if d.filter == "" {
 		return d.all
 	}
@@ -126,7 +126,7 @@ func (d *SessionsDialog) visible() []sessionstore.SessionMeta {
 		titles[i] = m.Title
 	}
 	matches := fuzzy.Find(d.filter, titles)
-	out := make([]sessionstore.SessionMeta, 0, len(matches))
+	out := make([]sessionfile.Meta, 0, len(matches))
 	for _, m := range matches {
 		out = append(out, d.all[m.Index])
 	}
@@ -158,8 +158,12 @@ func (d *SessionsDialog) Render(screenW, screenH int) string {
 		if model := DisplayModelName(m.Model); model != "" {
 			desc += "  ·  " + model
 		}
+		title := m.Title
+		if title == "" {
+			title = "(без названия)" // nothing has been said in it in words
+		}
 		items = append(items, listDialogItem{
-			Title:       m.Title,
+			Title:       title,
 			Description: desc,
 		})
 	}

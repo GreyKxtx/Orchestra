@@ -86,7 +86,7 @@ func (a *App) discardPendingOps() {
 
 func (a *App) discardPendingOpsCmd() tea.Cmd {
 	a.discardPendingOps()
-	return tea.Batch(a.persistSessionCmd(), a.discardInCoreCmd())
+	return tea.Batch(a.syncOwnRowsCmd(), a.discardInCoreCmd())
 }
 
 // discardInCoreCmd drops the session's pending edits in the core. They wait

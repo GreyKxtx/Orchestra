@@ -157,23 +157,22 @@ type App struct {
 	orchPendingP  view.ProviderEntry
 	pendingAPIKey string // from EndpointDialog; used for /v1/models fetch
 
-	// reasoning routes streamed assistant text into reasoning vs message
-	// buffers based on `<think>...</think>` tags. State persists across
-	// deltas so a tag straddling two chunks is still recognized.
-	reasoning state.ReasoningSplitter
+	// now is the clock the running turn's record goes by.
+	now func() time.Time
 
-	// stepTextLen tracks the byte length of the active assistant's Text at
-	// the start of the current LLM step. On EventStepDone("tool_call") the
-	// text is truncated back to this value to discard pre-tool-call chatter.
-	stepTextLen int
+	// turnWrote: the turn has written its edits to disk, and the diff on screen
+	// is theirs.
+	turnWrote bool
 
-	// retryHintThisStep suppresses duplicate generic retry lines when
-	// EventRecoverableError already showed the detailed hint this step.
-	retryHintThisStep bool
-
-	// currentSessionID is the on-disk id of the in-flight chat. Empty until
-	// the first user message is sent (and the session record is created).
+	// currentSessionID is the id of the open chat; coreSessionID is it too once
+	// the core has it open. startingSession: the core was asked for it and has
+	// not answered, and a message typed now waits in the queue.
 	currentSessionID string
+	startingSession  bool
+
+	// ownRowsKept: the core has rows of the TUI's own in this chat, or what it
+	// unfolded, so an empty list is news to it.
+	ownRowsKept bool
 
 	// chatDirty is set by handleRPCEvent whenever a streaming delta has been
 	// recorded into the session, and cleared by the next tick that flushes
@@ -306,6 +305,7 @@ func NewApp(cfg Config) (*App, error) {
 		subagents:        state.NewSubagentTracker(),
 		allowExec:        cfg.AllowExec,
 		sessionToolAllow: map[string]bool{},
+		now:              time.Now,
 	}
 	a.taskPanel = view.NewTaskPanel(0) // tests only; sticky checklist is live UI
 	a.loadConfigPrefs()

@@ -7,6 +7,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/orchestra/orchestra/protocol/wire"
 	"github.com/orchestra/orchestra/ui/tui/rpcclient"
 	"github.com/orchestra/orchestra/ui/tui/state"
 )
@@ -49,6 +50,10 @@ func (a *App) submitUserMessage(text string) tea.Cmd {
 		a.showToast("/attach <path>")
 		return nil
 	}
+	if a.rpc != nil && a.startingSession {
+		a.enqueueMessage(text) // goes when the core has the chat open
+		return nil
+	}
 	atts := a.takeStagedAttachments()
 	if a.showWelcome {
 		a.showWelcome = false
@@ -64,38 +69,39 @@ func (a *App) submitUserMessage(text string) tea.Cmd {
 	a.history.Push(text)
 	a.history.Reset()
 
-	if cmd := a.maybeRunSkillOrWorkflow(text); cmd != nil {
-		a.chat.SetMessages(a.session.Messages)
-		return cmd
+	asked := len(a.session.Messages) - 1
+	cmd := a.maybeRunSkillOrWorkflow(text)
+	if cmd == nil {
+		cmd = a.maybeRunMemoryCommand(text)
 	}
-	if cmd := a.maybeRunMemoryCommand(text); cmd != nil {
+	if cmd != nil {
+		// A command is not said to the model: like its result it is a line of
+		// the TUI's own, which the core keeps with the others.
+		a.session.Messages[asked] = state.Message{Role: state.RoleSystem, SystemKind: state.SystemKindInfo, Text: text}
 		a.chat.SetMessages(a.session.Messages)
 		return cmd
 	}
 
 	a.openAssistantTurn()
-	saveCmd := a.persistSessionCmd()
 
 	if a.rpc == nil {
 		// Echo fallback (tests without core).
-		a.session.AppendAssistantDelta("echo: " + text)
-		a.session.FinishAssistant()
+		a.session.Event(a.now(), wire.AgentEvent{Type: wire.EventMessageDelta, Content: "echo: " + text})
+		a.session.EndTurn(a.now(), nil, false)
 		a.chat.SetMessages(a.session.Messages)
-		return saveCmd
+		return nil
 	}
 	opts := a.agentRunOptions()
 	opts.Attachments = rpcAttachmentsFromState(atts)
-	return tea.Batch(saveCmd, a.launchTurn(text, opts))
+	return a.launchTurn(text, opts)
 }
 
 // openAssistantTurn readies the chat for the answer that is about to stream.
 func (a *App) openAssistantTurn() {
-	a.session.StartAssistant(a.cfg.Mode, a.cfg.Model)
-	a.reasoning.Reset()
+	a.session.BeginTurn(a.now(), a.cfg.Mode, a.cfg.Model)
 	if a.subagents != nil {
 		a.subagents.Reset()
 	}
-	a.stepTextLen = 0
 	a.turnStartedAt = time.Now()
 	a.chat.ScrollToBottom()
 	a.chat.SetMessages(a.session.Messages)

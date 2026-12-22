@@ -36,6 +36,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **A command's output is live again on the web**, and a subagent's no longer lands in the main turn's block in VS Code.
 - **After untrusted text the prompt says why it is asked**, Auto never answers it, and a yes counts for that one call.
 - **Two questions asked at once are answered one after the other.** On the web the first used to wait for ever.
+- **A change's card shows its own file.** Cards were matched to diffs by file name: of two `same.txt` in two folders, both showed the first one's text. The line break that ends a file is no longer counted as a line.
+- **A refused or failed edit is a step with its reason**, not one more card that reads as a change to the file.
+- **Every refused call ends in the chat.** A call a permission rule refused inside a batch, and a read repeated too many times, never reported their end: their rows spun until the step was over.
+- **One can read back while an answer comes in.** Every word put the chat at its end. It follows again once you are back there, and a question or the list of edits opening under the chat no longer covers its last lines.
+- **A stopped turn is not a failed one.** The header said "turn failed" after Stop, and the web page showed `SSE read error: context canceled`.
+- **Web: a new chat gets its name in the list with its first message**, not when the page is opened again.
+- **Settings: the roles in Orchestra routing are told apart.** Three rows were cut to the same "Worker · …".
 - **VS Code: the Subagents tab has its names and its tree**, the browser switches work, and the context gauge moves before the answer.
 - **The page and the VS Code panel speak the reader's language** in notes, errors and lists; the conversation is announced to screen readers.
 - **Desktop: no black console window beside the app.** A core that stops by itself is reported with its last words and an offer to start again; a core of another version gets a warning.
@@ -64,6 +71,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **`ast_rename` works on what the turn has already changed.** It read the disk past the turn's own edits: a second rename in one file failed as stale for good, a name the turn had just introduced had "0 occurrences", and a file it had just created was "not found".
 - **Windows: a folder of an open project can be renamed.** The watcher held every directory open, and Windows refuses to rename a folder that has an open one below it. One watch on the project's root now sees the whole tree.
 - **`ckg-ui`, `ckg embed` and the `runtime` commands** set a damaged graph aside and build it again too.
+- **A renamed folder keeps its place in the graph on Linux.** Changes in it were noted under the folder's old name.
 
 ### Fixed — edits that wait for you, and chats that do not get in each other's way (2026-12)
 
@@ -76,6 +84,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **A deleted chat stays deleted.** A turn still running could write it back.
 - **Model calls stay in the telemetry trace after the model is changed.**
 - **The event log says how many of its lines could not be read**, and starting a turn no longer reads the whole log.
+- **Saving or accepting a file while the model finishes no longer fails the turn.** The edit waits as before, and accepting it says that the file changed.
 
 ### Fixed — agents, subagents and providers (2026-12)
 
@@ -89,11 +98,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **A prompt limit you set is a limit.** `context_kb` and `max_prompt_bytes` grew to the model's window whatever they said.
 - **One worker no longer overwrites a file another has just created** without reading it.
 - **`src/App.tsx` and `src/app.tsx` are one file on Windows** in a turn's edits.
+- **An edit by a quick command in a preview is not lost.** On Linux a file's time moves in steps of some milliseconds; a command that changed a file right after it was copied, without changing its length, went unnoticed.
 - **A build in a preview is not an edit.** What `.gitignore` covers stays in the preview's copy of the project.
 - **Previews on Windows see `node_modules`** without symlink rights, try again after a failure, and clean up after a crash.
 - **The orchestrator cannot wave itself past the PRD and the contract.** Once a job goes by the phases, skipping them, switching to a hotfix and approving the PRD are questions to you. A small job still starts at once.
 - **A worker's result is no longer lost from a department's notes** when the lead writes them at the same moment.
 - **A playbook that could not be read is not overwritten.** A locked or unreadable department playbook was taken for a missing one, and the merge wrote a fresh one over it.
+- **The checks on a worker's result get the worker's environment**, `exec.env_passthrough` included. Work that needs such a variable was sent back as failing.
+- **A timeout and Stop end the whole command.** Only the shell used to end; the server or test run it had started went on and held its output, so the turn waited without a limit, and `bash.kill` left a dev server running. This covers `bash`, hooks, git, `gh`, clones, language server installs and the browser tools' server. A server left with `&` in a foreground command is stopped with it, and the answer says to use `run_in_background`.
+- **On Windows commands end with the core**, also when it is killed.
+- **A `token_command` that hangs is given up after two minutes** instead of holding every request.
 
 ### Changed — two ways to work in several steps instead of four (2026-12)
 

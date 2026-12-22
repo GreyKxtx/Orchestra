@@ -98,7 +98,7 @@ func (a *App) tryDiffReviewHotkey(key string) (tea.Cmd, bool) {
 		a.session.AcceptAllDiffFiles()
 		a.refreshDiffView()
 		a.showToast("все файлы приняты")
-		return a.persistSessionCmd(), true
+		return a.syncOwnRowsCmd(), true
 	default:
 		return nil, false
 	}
@@ -114,7 +114,7 @@ func (a *App) acceptDiffFileCmd(fileIdx int) tea.Cmd {
 		return nil
 	}
 	a.showToast("принято · " + shortPath(a.diffFilePath(fileIdx), 40))
-	return a.persistSessionCmd()
+	return a.syncOwnRowsCmd()
 }
 
 func (a *App) rejectDiffFileCmd(fileIdx int) tea.Cmd {
@@ -122,7 +122,7 @@ func (a *App) rejectDiffFileCmd(fileIdx int) tea.Cmd {
 		a.session.SetDiffFileReviewStatus(fileIdx, state.DiffReviewRejected)
 		a.refreshDiffView()
 		a.showToast("файл исключён · Enter — применить остальное")
-		return a.persistSessionCmd()
+		return a.syncOwnRowsCmd()
 	}
 	return a.revertDiffFileCmd(fileIdx)
 }
@@ -167,13 +167,13 @@ func (a *App) handleDiffRevertResult(m diffRevertResultMsg) tea.Cmd {
 		a.refreshDiffView()
 		a.session.AppendSystemNotice(state.SystemKindError, "откат "+m.path+": "+m.err.Error())
 		a.chat.SetMessages(a.session.Messages)
-		return a.persistSessionCmd()
+		return a.syncOwnRowsCmd()
 	}
 	a.syncRevertedFile(m.fileIdx)
 	a.session.AppendSystemNotice(state.SystemKindSuccess, "откат: "+m.path)
 	a.chat.SetMessages(a.session.Messages)
 	a.showToast("отклонено · " + shortPath(m.path, 40))
-	return a.persistSessionCmd()
+	return a.syncOwnRowsCmd()
 }
 
 func (a *App) syncRevertedFile(fileIdx int) {
@@ -233,7 +233,7 @@ func (a *App) handleDiffApplyResult(m diffApplyResultMsg) tea.Cmd {
 	if m.err != nil {
 		a.session.AppendSystemNotice(state.SystemKindError, "apply: "+m.err.Error())
 		a.chat.SetMessages(a.session.Messages)
-		return a.persistSessionCmd()
+		return a.syncOwnRowsCmd()
 	}
 	a.review.ClearPending()
 	a.syncActionBar()
@@ -241,7 +241,7 @@ func (a *App) handleDiffApplyResult(m diffApplyResultMsg) tea.Cmd {
 		fmt.Sprintf("записано на диск: %d ops", m.applied))
 	a.chat.SetMessages(a.session.Messages)
 	a.refreshDiffView()
-	return a.persistSessionCmd()
+	return a.syncOwnRowsCmd()
 }
 
 func acceptedDiffPathsFromSession(msgs []state.Message) map[string]bool {

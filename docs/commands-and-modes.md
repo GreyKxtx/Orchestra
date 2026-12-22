@@ -208,8 +208,8 @@ MCP tools (`mcp:<server>:<tool>`), browser.* (`--allow-browser`).
 ### 2.4. `plan` — ограничения
 
 Запись запрещена везде, **кроме `.orchestra/plans/*.md`** (и legacy `.orchestra/plan.md`).
-`edit` заблокирован; `write` пропускается только для plan-файла. Вместо `plan_enter`
-агент видит `plan_exit`. При одобрении пользователя core перезапускает прогон в `build`
+`edit` заблокирован; `write` пропускается только для plan-файла. Агент
+видит `plan_exit`. При одобрении пользователя core перезапускает прогон в `build`
 с `JustSwitchedFromPlan`.
 
 ### 2.5. Pipeline-роли (не отдельные Tab-режимы)

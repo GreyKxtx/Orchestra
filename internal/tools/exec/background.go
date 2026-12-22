@@ -31,7 +31,7 @@ type bgProcess struct {
 	workdir string
 	started time.Time
 
-	cmd    *exec.Cmd
+	tree   *subproc.Tree
 	cancel context.CancelFunc
 	done   chan struct{}
 
@@ -46,6 +46,14 @@ type bgProcess struct {
 	status     bgStatus
 	statusMsg  string
 	finishedAt time.Time
+}
+
+// kill ends the process and everything it started: the context says why it
+// ended, and the tree is told as well, since a shell that is already done no
+// longer listens to the context.
+func (p *bgProcess) kill() {
+	p.cancel()
+	p.tree.Kill()
 }
 
 // BackgroundRegistry holds background processes for one Runner.
@@ -99,8 +107,7 @@ func (r *BackgroundRegistry) StopAll() {
 	r.procs = make(map[string]*bgProcess)
 	r.mu.Unlock()
 	for _, p := range procs {
-		p.cancel()
-		subproc.KillProcessTree(p.cmd)
+		p.kill()
 	}
 	deadline := time.After(10 * time.Second)
 	for _, p := range procs {
@@ -175,7 +182,6 @@ func (r *BackgroundRegistry) SpawnBackground(parent context.Context, req BashBac
 	cmd.Dir = req.Workdir
 	cmd.Env = commandEnv(req.Env)
 	cmd.Stdin = nil
-	subproc.SetProcessGroup(cmd)
 	keepShellLine(cmd, viaShell)
 
 	id := r.nextID()
@@ -192,7 +198,11 @@ func (r *BackgroundRegistry) SpawnBackground(parent context.Context, req BashBac
 	cmd.Stdout = &bgWriter{p: p, cap: cap}
 	cmd.Stderr = &bgWriter{p: p, isStderr: true, cap: cap}
 
-	if err := cmd.Start(); err != nil {
+	// A server started with & is what the entry is about, though its shell is
+	// done: the entry runs for as long as the server writes to it.
+	p.tree = subproc.NewTree(cmd)
+	p.tree.Background = true
+	if err := p.tree.Start(); err != nil {
 		cancel()
 		return nil, protocol.NewError(protocol.ExecFailed, "failed to start background command", map[string]any{
 			"error":   err.Error(),
@@ -200,12 +210,11 @@ func (r *BackgroundRegistry) SpawnBackground(parent context.Context, req BashBac
 			"args":    req.Args,
 		})
 	}
-	p.cmd = cmd
 	r.add(p)
 
 	go func() {
 		defer close(p.done)
-		err := cmd.Wait()
+		err := p.tree.Wait()
 		p.mu.Lock()
 		p.finishedAt = time.Now()
 		switch {
@@ -356,8 +365,7 @@ func (r *BackgroundRegistry) BashKill(req BashKillRequest) (*BashKillResponse, e
 			Message: "already finished",
 		}, nil
 	}
-	p.cancel()
-	subproc.KillProcessTree(p.cmd)
+	p.kill()
 	select {
 	case <-p.done:
 	case <-time.After(10 * time.Second):

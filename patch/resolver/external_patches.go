@@ -921,13 +921,6 @@ func blockEnd(haystack, needle string, lines []string, starts []int, j int) int 
 	return len(haystack)
 }
 
-func max(a, b int) int {
-	if a > b {
-		return a
-	}
-	return b
-}
-
 // posFromOffset converts a byte offset within `content` to a Position
 // (0-based line, 0-based UTF-8 byte column). `off == len(content)` is valid
 // — it returns the position one past the last byte, which equates to "end

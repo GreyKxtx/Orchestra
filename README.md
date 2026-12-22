@@ -439,7 +439,7 @@ message text and `/fork` branches from a checkpoint.
 - `patch/resolver` — the bridge: `ResolveExternalPatches` converts External → Internal by re-reading files and computing exact ranges.
 - `patch/applier` — writes ops; with `apply.output=patch` / `--output-patch`, emits a unified diff without touching the workspace.
 
-**Agent loop** (`internal/agent/agent.go`): system prompt + history → `llm.Complete` → `tool_call` (run it, append to history, continue) or `final` (resolve patches → apply). Recoverable errors (`StaleContent`, `AmbiguousMatch`) go back into history as compact hints. `fast`/`precision` profiles — see `docs/architecture/`.
+**Agent loop** (`internal/agent/agent_run.go`): system prompt + history → `llm.Complete` → `tool_call` (run it, append to history, continue) or `final` (resolve patches → apply). Recoverable errors (`StaleContent`, `AmbiguousMatch`) go back into history as compact hints. `fast`/`precision` profiles — see `docs/architecture/`.
 
 **Three `apply` modes:**
 1. `direct` — the agent runs in-process.

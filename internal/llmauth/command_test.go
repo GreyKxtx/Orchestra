@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/orchestra/orchestra/internal/execshell"
 )
 
 // counterScript writes a script that prints token and appends a line to a
@@ -163,5 +165,27 @@ func TestCommandTokenSource_DoesNotCacheAFailure(t *testing.T) {
 	}
 	if n := runCount(t, counter); n != 2 {
 		t.Fatalf("helper ran %d times, want 2 -- a failure was cached", n)
+	}
+}
+
+// A helper that waits for something nobody will give it (a login in a browser, a
+// prompt) must not hold the request, and every later one, for ever.
+func TestCommandTokenSource_AHelperThatHangsIsGivenUp(t *testing.T) {
+	sh := execshell.Default()
+	if sh.Kind == execshell.KindCmd {
+		t.Skip("needs a POSIX shell")
+	}
+	defer func(d time.Duration) { commandLimit = d }(commandLimit)
+	commandLimit = time.Second
+	get := newCommandTokenSource("corp", append([]string{sh.Path}, sh.Args("(sleep 60); echo tok")...), time.Minute)
+	done := make(chan error, 1)
+	go func() { _, err := get(); done <- err }()
+	select {
+	case err := <-done:
+		if err == nil || !strings.Contains(err.Error(), "did not finish") {
+			t.Fatalf("got %v", err)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("still waiting for the helper")
 	}
 }

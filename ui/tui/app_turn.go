@@ -41,7 +41,7 @@ func (a *App) finishApplyTurn() {
 func (a *App) beginAgentTurn() {
 	a.chrome.livePromptTokens = 0
 	a.turnError = ""
-	a.retryHintThisStep = false
+	a.turnWrote = false
 	a.turnStartedAt = time.Now()
 	_ = a.turn.OnSubmit() // caller already gated BlocksSubmit
 	a.syncTurnUI()

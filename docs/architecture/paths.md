@@ -29,7 +29,7 @@ go vet ./... ./protocol/... ./patch/... ./llm/...
 | Workflows | `internal/workflow/`, `internal/workflow/catalog/` | fixed-order stages; finding them, the built-in `pipeline` included (`catalog/builtin/`) |
 | Tools | `internal/tools/` | registry + Runner + subpackages (see below) |
 | UI DTOs | `internal/uimodel/` | chat Message/Segment (no `ui/*` import) |
-| Sessions | `internal/sessionfile/`, `internal/sessionstore/` | on-disk v4 schema + helpers |
+| Sessions | `internal/sessionfile/` | on-disk v4 schema, listing, search, the merge of a client's own rows |
 | Integrations | `internal/lsp/`, `internal/mcp/`, `internal/ckg/` | LSP, MCP, code graph |
 | Config | `internal/config/` | `.orchestra.yml` schema |
 
@@ -44,7 +44,7 @@ go vet ./... ./protocol/... ./patch/... ./llm/...
 | `toolslsp/` | lsp.* tools |
 | `nav/` | explore, symbols, semantic_search, repo_map, CKG admin |
 | `session/` | todo, memory, question, runtime_query |
-| `task/` | task_spawn/wait, plan_enter/exit, skill_invoke |
+| `task/` | task_spawn/wait, plan_exit, skill_invoke |
 | Root | `registry.go`, `runner.go`, `call.go`, `*_delegate.go` |
 
 ## Clients (never imported by core)

@@ -26,6 +26,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/orchestra/orchestra/internal/subproc"
 )
 
 // SourceKind enumerates how a pack source is interpreted.
@@ -139,7 +141,9 @@ func fetchGit(ctx context.Context, gitURL, dest string, opts FetchOptions) error
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "git", "clone", "--depth", "1", gitURL, dest)
-	out, err := cmd.CombinedOutput()
+	tree := subproc.NewTree(cmd)
+	tree.OnTerminal = true // ssh asks for a passphrase there
+	out, err := tree.CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("git clone %s: %w (output: %s)", gitURL, err, strings.TrimSpace(string(out)))
 	}

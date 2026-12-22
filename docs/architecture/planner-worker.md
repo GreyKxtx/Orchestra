@@ -289,8 +289,8 @@ sequenceDiagram
 |-----------|------|
 | Subagent spawn | `internal/tasks/`, `task` tool |
 | Modes / prompts | `internal/agent/options.go`, `internal/prompt/files/` |
-| Resolver cascade | `internal/resolver/` |
-| AST-Gate | `internal/ckg/syntax.go`, `internal/tools/staging.go` |
+| Resolver cascade | `patch/resolver/` |
+| AST-Gate | `internal/ckg/syntax.go`, `internal/tools/fs/overlay.go` |
 | LSP dry-run | `internal/lsp/manager.go`, `docs/architecture/semantic-dry-run-tz.md` |
 | AmbiguousMatch | `protocol/errors.go`, `patch/resolver/` |
 | Local prompts | `internal/prompt/files/build-local.txt` |

@@ -79,26 +79,6 @@ func TestHandleCtrlTCascade_expandsToolsWhenNoTodos(t *testing.T) {
 	}
 }
 
-func TestSetTodos_upsertsInChatChecklist(t *testing.T) {
-	a := testChromeApp(t)
-	idx := a.session.StartAssistant("build", "m")
-	a.setTodos([]rpcclient.TodoItem{
-		{ID: "1", Content: "do thing", Status: "in_progress"},
-		{ID: "2", Content: "next", Status: "pending"},
-	})
-	m := a.session.Messages[idx]
-	found := false
-	for _, seg := range m.Segments {
-		if seg.Kind == state.SegmentTodos && len(seg.Todos) == 2 {
-			found = true
-			break
-		}
-	}
-	if !found {
-		t.Fatalf("expected SegmentTodos on assistant turn, segs=%v", m.Segments)
-	}
-}
-
 func TestCycleShellPerms(t *testing.T) {
 	a := testChromeApp(t)
 	a.allowExec = false

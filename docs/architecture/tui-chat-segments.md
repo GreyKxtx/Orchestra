@@ -23,8 +23,12 @@ One user turn = one `Message` (footer / Ctrl+T / Ctrl+R unchanged). Inside: orde
 | `message_delta` | append / open `SegmentText` |
 | `tool_call_start` | append / open `SegmentTools` |
 | `recoverable_error` / compact | append `SegmentNotice` **in place** (not footer dump) |
-| `step_done` ≠ final | **no truncate** — mid-step text stays |
-| `AgentRunCompleted` | `FinishAssistant` |
+| `step_done` `invalid` | the step's text is taken back: the model says it again |
+| `step_done` ≠ final | **no truncate** — mid-step text stays; a call begun and not run is `skipped` |
+| `user_message` | the answer so far ends; the message is a row; the answer goes on in the next one |
+| the turn ends | `Finish`: calls still running are `interrupted`, an error or a stop is a notice |
+
+The mapping is `uimodel.TurnRecorder`: the core keeps the rows with it as the turn runs, and the TUI draws the same rows from the same events (`internal/uimodel/testdata/turns.json` is the fixture the core, the TUI and the web are held to).
 
 ## Persist
 
@@ -32,6 +36,7 @@ Session schema **v3**: `ui_messages[].segments`. Flat `text` / `reasoning` / `to
 
 ## Code
 
-- `ui/tui/state/segment.go`, `session.go`
+- `internal/uimodel/recorder.go`, `segment.go`
+- `ui/tui/state/session.go`
 - `ui/tui/view/message_assistant.go`, `notice.go`
-- `internal/sessionstore/convert.go`, `internal/sessionfile`
+- `internal/uimodel/convert.go`, `internal/sessionfile`

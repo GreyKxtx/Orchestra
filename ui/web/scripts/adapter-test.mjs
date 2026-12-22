@@ -2540,6 +2540,32 @@ test("trajectory replaces, trajectoryEvent appends, and the summary counts real 
   assert.match(summary.textContent, /unavailable.*boom/);
 });
 
+// The core leaves out what it cannot read of a damaged log and says how many
+// lines that was: a log with holes was shown as the whole of what happened.
+test("a log with unreadable lines says so, in one line", async () => {
+  const b = loadBundle({ search: "?project=A" });
+  b.setFetchResponder(() => ({ projects: [{ id: "A", path: "/a", name: "a", state: "ready", error: "", opened_at: 1 }] }));
+  await tick();
+  await handshakeFor(b, "A");
+  const events = [{ seq: 1, time_ms: 1000, type: "agent/event", data: { type: "step_done", step: 1, turn_id: "t1", content: "final" } }];
+  answerOn(b, "A", "session.trajectory", { recorded: true, events, unreadable: 3 });
+  await tick();
+  assert.equal(b.inbound.filter((m) => m.type === "trajectory").pop().unreadable, 3, "the page was not told");
+  await tick();
+  const summary = b.elementById("trajectory-summary");
+  assert.match(summary.textContent, /1 turn · 2 rows · unreadable log lines, left out: 3$/);
+
+  // Nothing of it could be read: that is not a chat in which nothing happened.
+  b.post({ type: "trajectory", recorded: true, events: [], unreadable: 2 });
+  await tick();
+  assert.equal(summary.textContent, "unreadable log lines, left out: 2");
+
+  // A re-read that failed keeps what is on screen; one that is whole takes the line away.
+  b.post({ type: "trajectory", recorded: true, events });
+  await tick();
+  assert.doesNotMatch(summary.textContent, /unreadable/);
+});
+
 test("the segmented control switches #app[data-view], by click and by arrow key", async () => {
   const b = loadBundle({ search: "?project=A" });
   await tick();
@@ -2606,6 +2632,59 @@ test("subagents are a tab of their own: shown once there is one, never over the 
   await tick();
   assert.equal(subBtn.classList.contains("hidden"), true, "a cleared chat kept the Subagents segment");
   assert.equal(app.dataset.view, "chat", "a cleared chat left the view on an empty Subagents pane");
+});
+
+// A subagent stopped at its step limit (or by the breaker) ends "incomplete":
+// it was drawn as done, and why it stopped was nowhere. A status the page does
+// not know was drawn as done too.
+test("a subagent that did not finish is not drawn as done, and says why", async () => {
+  const b = loadBundle({ search: "?project=A" });
+  await tick();
+  const child = (taskId, status, rest) => {
+    b.post({ type: "childLifecycle", phase: "started", taskId, subagentType: "worker", content: "goal of " + taskId });
+    b.post({ type: "childLifecycle", phase: "done", taskId, status, ...rest });
+  };
+  child("task_1", "incomplete", { error: "stopped at the step limit (24)", result: "two of three files edited" });
+  child("task_2", "cancelled", {});
+  child("task_3", "some_new_status", { error: "why it ended" });
+  child("task_4", "done", { result: "all edited" });
+  await tick();
+  b.elementById("view-subagents-btn").click();
+  const tree = b.elementById("subagents-tree");
+  const nodesIn = (el, out = []) => {
+    for (const c of el.childNodes || []) {
+      if (/(^| )sa-node( |$)/.test(c.className || "")) out.push(c);
+      nodesIn(c, out);
+    }
+    return out;
+  };
+  const popOf = (el) => {
+    for (const c of el.childNodes || []) {
+      const f = /(^| )sa-pop( |$)/.test(c.className || "") ? c : popOf(c);
+      if (f) return f;
+    }
+    return null;
+  };
+  const card = (taskId) => {
+    const node = nodesIn(tree).find((n) => n.innerHTML.includes("goal of " + taskId));
+    assert.ok(node, `${taskId} has no block`);
+    return node;
+  };
+  assert.match(card("task_1").className, /status-incomplete/, "an unfinished subagent has no look of its own");
+  assert.match(card("task_1").innerHTML, /unfinished/, "the block does not say that it did not finish");
+  assert.match(card("task_2").className, /status-error/, "a cancelled subagent is drawn as done");
+  assert.match(card("task_3").className, /status-error/, "a status the page does not know is drawn as done");
+  assert.match(card("task_4").className, /status-done/);
+
+  const read = (taskId) => {
+    card(taskId).click();
+    return popOf(tree).innerHTML;
+  };
+  assert.match(read("task_1"), /stopped at the step limit \(24\)/, "the card does not say why it stopped");
+  assert.match(read("task_1"), /two of three files edited/, "the card lost what it had done");
+  assert.match(read("task_2"), /cancelled/, "the card does not say that it was cancelled");
+  assert.match(read("task_3"), /why it ended/);
+  assert.match(b.elementById("subagents-head").innerHTML, /1 done · 1 unfinished · 2 failed/, "the summary counts it wrong");
 });
 
 test("a subagent's own calls fill its card: what it is doing and its files", async () => {

@@ -9,13 +9,14 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/orchestra/orchestra/internal/sessionfile"
-	"github.com/orchestra/orchestra/internal/sessionstore"
 	"github.com/orchestra/orchestra/ui/tui/rpcclient"
 	"github.com/orchestra/orchestra/ui/tui/state"
 	"github.com/orchestra/orchestra/ui/tui/view"
 )
 
 type coreSessionStartedMsg struct {
+	// asked is the id session.start was given, "" for a new chat.
+	asked     string
 	sessionID string
 	restored  bool
 	// resumable names the turn the core did not finish, when there is one.
@@ -41,12 +42,13 @@ func (a *App) startCoreSession() tea.Cmd {
 	}
 	rpc := a.rpc
 	sessionID := strings.TrimSpace(a.currentSessionID)
+	a.startingSession = true
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), startCoreSessionTimeout)
 		defer cancel()
 		info, err := rpc.SessionStart(ctx, sessionID)
 		if err != nil {
-			return coreSessionStartedMsg{sessionID: info.SessionID, restored: info.Restored, err: err}
+			return coreSessionStartedMsg{asked: sessionID, err: err}
 		}
 		got, gErr := rpc.SessionGet(ctx, info.SessionID)
 		if gErr != nil {
@@ -58,11 +60,15 @@ func (a *App) startCoreSession() tea.Cmd {
 		if tErr != nil {
 			trust = nil
 		}
-		return coreSessionStartedMsg{sessionID: info.SessionID, restored: info.Restored, resumable: info.ResumableTurnID, trust: trust, got: got}
+		return coreSessionStartedMsg{asked: sessionID, sessionID: info.SessionID, restored: info.Restored, resumable: info.ResumableTurnID, trust: trust, got: got}
 	}
 }
 
 func (a *App) handleCoreSessionStarted(m coreSessionStartedMsg) {
+	if m.asked != strings.TrimSpace(a.currentSessionID) {
+		return // another chat was opened meanwhile
+	}
+	a.startingSession = false
 	if m.err != nil {
 		a.session.AppendMessage(state.Message{
 			Role: state.RoleSystem,
@@ -77,55 +83,24 @@ func (a *App) handleCoreSessionStarted(m coreSessionStartedMsg) {
 	defer func() {
 		// Said after the chat is back, so they are the last thing on screen.
 		if m.trust.Untrusted() {
-			a.session.AppendMessage(state.Message{
-				Role:       state.RoleSystem,
-				SystemKind: state.SystemKindInfo,
-				Text:       trustNotice(m.trust),
-			})
-			a.chat.SetMessages(a.session.Messages)
+			a.remind(trustNotice(m.trust))
 		}
-		if a.resumableTurnID == "" {
-			return
+		if a.resumableTurnID != "" {
+			a.remind("предыдущий ход был прерван: core завершился, не закончив его. /resume — продолжить с checkpoint'а")
 		}
-		a.session.AppendMessage(state.Message{
-			Role:       state.RoleSystem,
-			SystemKind: state.SystemKindInfo,
-			Text:       "предыдущий ход был прерван: core завершился, не закончив его. /resume — продолжить с checkpoint'а",
-		})
-		a.chat.SetMessages(a.session.Messages)
 	}()
 	got := m.got
 	if got == nil {
 		return
 	}
-	if len(a.session.Messages) == 0 && len(got.UIMessages) > 0 {
-		a.session = state.NewSession()
-		for _, msg := range stateMessagesFromUI(got.UIMessages) {
-			a.session.AppendMessage(msg)
-		}
-		a.chat.SetMessages(a.session.Messages)
-		a.showWelcome = false
-		a.chat.SetForceWelcome(false)
-	}
-	a.setTodos(got.Todos)
-	if got.CostUSD > 0 {
-		a.chrome.sessionCostUSD = got.CostUSD
-	}
-	a.chat.SyncExpandFromMessages(a.session.Messages)
-	a.syncDiffStateFromSession()
-	a.restorePromptTokensFromSession()
-	a.updateStatusHints()
+	a.showChat(got)
 
 	// Cross-process turn state (resilience follow-up): a detached background
 	// core may still be finishing a paid turn, or the previous holder died.
 	if got.ExternalTurn {
-		a.session.AppendSystemNotice(state.SystemKindInfo,
-			"Предыдущий ход этой сессии ещё завершается в фоновом процессе — новый ход будет отклонён, пока он не закончит. Переоткройте сессию позже, чтобы увидеть результат.")
-		a.chat.SetMessages(a.session.Messages)
+		a.remind("Предыдущий ход этой сессии ещё завершается в фоновом процессе — новый ход будет отклонён, пока он не закончит. Переоткройте сессию позже, чтобы увидеть результат.")
 	} else if got.Interrupted {
-		a.session.AppendSystemNotice(state.SystemKindInfo,
-			"Предыдущий ход был прерван (процесс завершился аварийно). История сохранена до последнего выполненного шага.")
-		a.chat.SetMessages(a.session.Messages)
+		a.remind("Предыдущий ход был прерван (процесс завершился аварийно). История сохранена до последнего выполненного шага.")
 	}
 
 	// Surface whether agent LLM history actually came back. UI scrollback can
@@ -136,104 +111,124 @@ func (a *App) handleCoreSessionStarted(m coreSessionStartedMsg) {
 			a.showToast(fmt.Sprintf("session · history %d msgs", got.HistoryLen))
 		case len(a.session.Messages) > 0:
 			a.showToast("session · UI only (agent history empty)")
-			a.session.AppendSystemNotice(state.SystemKindInfo,
-				"LLM-история сессии пуста — модель не помнит прошлые tool results. Продолжение начнёт исследование заново.")
-			a.chat.SetMessages(a.session.Messages)
+			a.remind("LLM-история сессии пуста — модель не помнит прошлые tool results. Продолжение начнёт исследование заново.")
 		}
 	}
 }
 
-// persistSessionCmd saves UI projection via core session.ui_sync (unified v2).
-func (a *App) persistSessionCmd() tea.Cmd {
-	if a.cfg.WorkspaceRoot == "" || len(a.session.Messages) == 0 {
+// showChat makes the chat what the core has of it: the conversation, the TUI's
+// own rows where they were, and the edits that still wait under review. Rows
+// the TUI has and the core does not — it was started again under an open chat —
+// keep their place.
+func (a *App) showChat(got *rpcclient.SessionGetResult) {
+	if rows := got.UIMessages; len(rows) > 0 {
+		mine, own := ownRows(a.session.Messages)
+		switch {
+		case own && a.session.HasQuestion():
+			rows = sessionfile.MergeClientRows(rows, mine)
+		case own: // said while the chat was being opened
+			rows = append(rows[:len(rows):len(rows)], mine...)
+		}
+		a.session.SetMessages(stateMessagesFromUI(rows))
+		a.showWelcome = false
+		a.chat.SetForceWelcome(false)
+	}
+	_, a.ownRowsKept = ownRows(a.session.Messages)
+	a.setTodos(got.Todos)
+	if got.CostUSD > 0 {
+		a.chrome.sessionCostUSD = got.CostUSD
+	}
+	a.chat.SyncExpandFromMessages(a.session.Messages)
+	a.syncDiffStateFromSession()
+	a.review.ClearPending()
+	if p := got.Pending; p != nil && len(p.Ops) > 0 {
+		a.showPending(p)
+	}
+	a.syncDiffReviewCursor()
+	a.syncActionBar()
+	a.restorePromptTokensFromSession()
+	a.chat.SetMessages(a.session.Messages)
+	a.layout()
+	a.updateStatusHints()
+}
+
+// remind says something about the state the chat is opened in, unless the chat
+// has been saying it since its last message: each opening would add a line.
+func (a *App) remind(text string) {
+	for i := len(a.session.Messages) - 1; i >= 0; i-- {
+		m := a.session.Messages[i]
+		if m.Role == state.RoleUser || m.Role == state.RoleAssistant {
+			break
+		}
+		if m.Role == state.RoleSystem && m.Text == text {
+			return
+		}
+	}
+	a.session.AppendSystemNotice(state.SystemKindInfo, text)
+	a.chat.SetMessages(a.session.Messages)
+}
+
+// syncOwnRowsCmd has the core keep what is the TUI's own in the chat: its
+// notices, the diff under review, what is unfolded. The conversation the core
+// records itself.
+func (a *App) syncOwnRowsCmd() tea.Cmd {
+	rpc, id := a.rpc, a.coreSessionID
+	if rpc == nil || id == "" {
 		return nil
 	}
-	if a.currentSessionID == "" {
-		a.currentSessionID = sessionfile.NewID()
+	rows, own := ownRows(a.session.Messages)
+	if !own && !a.ownRowsKept {
+		return nil
 	}
-	if a.coreSessionID == "" {
-		a.coreSessionID = a.currentSessionID
-	}
-	if a.rpc == nil {
-		return a.persistSessionOfflineCmd()
-	}
-	id := a.currentSessionID
-	model := a.cfg.Model
-	cost := a.chrome.sessionCostUSD
-	msgs := append([]state.Message(nil), a.session.Messages...)
-	ui := uiMessagesFromState(msgs)
-	title := sessionstore.TitleFromMessages(msgs)
-	rpc := a.rpc
+	a.ownRowsKept = own
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		if err := rpc.SessionUISync(ctx, id, title, model, ui, cost); err != nil {
-			return sessionPersistMsg{err: err}
+		if err := rpc.SessionUISync(ctx, id, rows); err != nil {
+			return ownRowsLostMsg{err: err}
 		}
-		return sessionPersistMsg{id: id}
+		return nil
 	}
 }
 
-// persistSessionOfflineCmd writes UI via sessionfile when core is unavailable.
-func (a *App) persistSessionOfflineCmd() tea.Cmd {
-	root := a.cfg.WorkspaceRoot
-	id := a.currentSessionID
-	model := a.cfg.Model
-	msgs := append([]state.Message(nil), a.session.Messages...)
-	return func() tea.Msg {
-		rec := &sessionstore.SessionRecord{
-			SessionMeta: sessionstore.SessionMeta{
-				ID:    id,
-				Title: sessionstore.TitleFromMessages(msgs),
-				Model: model,
-			},
-			Messages: msgs,
-		}
-		if err := sessionstore.Save(root, rec); err != nil {
-			return sessionPersistMsg{err: err}
-		}
-		return sessionPersistMsg{id: id}
-	}
-}
+// ownRowsLostMsg: the core did not keep the TUI's own rows.
+type ownRowsLostMsg struct{ err error }
 
-type sessionPersistMsg struct {
-	id  string
-	err error
-}
-
-// loadSession restores chat from disk and rebinds core agent history.
+// loadSession opens a chat: the core has it, its history and what waits in it.
 func (a *App) loadSession(id string) tea.Cmd {
 	id = strings.TrimSpace(id)
 	if id == "" {
 		return nil
 	}
+	if a.turn.ShowBusySpinner() {
+		a.showToast("дождитесь конца хода")
+		return nil
+	}
 	a.currentSessionID = id
 	a.coreSessionID = ""
+	a.resumableTurnID = ""
 	a.session = state.NewSession()
-	a.setTodos(nil)
-
-	rec, err := sessionstore.Load(a.cfg.WorkspaceRoot, id)
-	if err != nil {
-		a.session.AppendMessage(state.Message{
-			Role: state.RoleSystem,
-			Text: "[error] load session: " + err.Error(),
-		})
-	} else {
-		for _, m := range rec.Messages {
-			a.session.AppendMessage(m)
-		}
+	if a.subagents != nil {
+		a.subagents.Reset()
 	}
-	a.chat.SyncExpandFromMessages(a.session.Messages)
-	a.chat.SetMessages(a.session.Messages)
+	if len(a.msgQueue) > 0 && a.inputEmpty() {
+		a.input.SetValue(strings.Join(a.msgQueue, "\n\n")) // written for the chat one leaves
+	}
+	a.msgQueue = nil
+	a.resetReview()
+	a.setTodos(nil)
+	a.chat.SyncExpandFromMessages(nil)
+	a.chat.SetSubagents(nil)
+	a.chat.SetMessages(nil)
 	a.showWelcome = false
 	a.chat.SetForceWelcome(false)
-	a.syncDiffStateFromSession()
-	a.restorePromptTokensFromSession()
 	a.updateStatusHints()
-	if a.rpc != nil {
-		return a.startCoreSession()
+	if a.rpc == nil {
+		a.showToast("core ещё не запущен — чат откроется вместе с ним")
+		return nil
 	}
-	return nil
+	a.showToast("открываю чат…")
+	return a.startCoreSession()
 }
 
 // restorePromptTokensFromSession sets the status-bar token counter from the
@@ -263,7 +258,7 @@ func (a *App) restorePromptTokensFromSession() {
 
 // openSessionsDialog lists project sessions (.orchestra/sessions) for pick/delete.
 func (a *App) openSessionsDialog() {
-	metas, err := sessionstore.List(a.cfg.WorkspaceRoot)
+	metas, err := sessionfile.ListMeta(a.cfg.WorkspaceRoot)
 	if err != nil || len(metas) == 0 {
 		a.showToast("no sessions in this project")
 		return
@@ -273,7 +268,7 @@ func (a *App) openSessionsDialog() {
 
 // sessionsMatchingQuery returns the metadata of sessions whose message text
 // contains query, preserving ListMeta's most-recently-updated-first order.
-func (a *App) sessionsMatchingQuery(query string) ([]sessionstore.SessionMeta, error) {
+func (a *App) sessionsMatchingQuery(query string) ([]sessionfile.Meta, error) {
 	hits, err := sessionfile.Search(a.cfg.WorkspaceRoot, sessionfile.SearchOptions{
 		Query:       query,
 		Insensitive: true, // typing a filter in a picker is not a case-sensitive act
@@ -283,8 +278,8 @@ func (a *App) sessionsMatchingQuery(query string) ([]sessionstore.SessionMeta, e
 	}
 	// Build the metas straight from the hits. Search already parsed every
 	// session file to produce them, groups its hits by session, and orders the
-	// groups by UpdatedAt descending — the same order sessionstore.List uses.
-	// Calling List afterwards parsed all of them a second time to learn what
+	// groups by UpdatedAt descending — the same order sessionfile.ListMeta uses.
+	// Calling ListMeta afterwards parsed all of them a second time to learn what
 	// the hits already carry.
 	//
 	// A Hit carries every field the picker draws — id, title, update time,
@@ -292,14 +287,14 @@ func (a *App) sessionsMatchingQuery(query string) ([]sessionstore.SessionMeta, e
 	// unfiltered one. The dialog omits the last two when they are unset
 	// (view/dialog_sessions.go:155-160), which is how their absence used to go
 	// unnoticed: the rows simply lost two columns.
-	out := make([]sessionstore.SessionMeta, 0, len(hits))
+	out := make([]sessionfile.Meta, 0, len(hits))
 	seen := make(map[string]bool, len(hits))
 	for _, h := range hits {
 		if seen[h.SessionID] {
 			continue
 		}
 		seen[h.SessionID] = true
-		out = append(out, sessionstore.SessionMeta{
+		out = append(out, sessionfile.Meta{
 			ID:        h.SessionID,
 			Title:     h.Title,
 			UpdatedAt: h.UpdatedAt,

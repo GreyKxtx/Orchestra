@@ -388,6 +388,7 @@
         type: "trajectory",
         recorded: Boolean(res && res.recorded),
         events: res && Array.isArray(res.events) ? res.events : [],
+        unreadable: (res && res.unreadable) || 0,
       });
     } catch (err) {
       if (stillWanted()) {

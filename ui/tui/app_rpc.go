@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -19,15 +20,6 @@ func rpcEventErrorText(ev rpcclient.Event) string {
 	return strings.TrimSpace(ev.Content)
 }
 
-func isSilentAgentRetry(msg string) bool {
-	return strings.Contains(msg, "Model returned an empty response") ||
-		strings.Contains(msg, "Пустой ответ модели")
-}
-
-func isContextCompactedNotice(msg string) bool {
-	return strings.HasPrefix(strings.TrimSpace(msg), "CONTEXT_COMPACTED")
-}
-
 // isCancellationError reports whether msg is the core answering that the call
 // was cancelled — what Esc produces, since the TUI closes the request context
 // itself.
@@ -38,15 +30,9 @@ func isCancellationError(msg string) bool {
 		strings.Contains(m, "request cancelled")
 }
 
-func isContextPressureNotice(msg string) bool {
-	return strings.HasPrefix(strings.TrimSpace(msg), "CONTEXT_PRESSURE")
-}
-
-func isMaxStepsNotice(msg string) bool {
-	m := strings.TrimSpace(msg)
-	return strings.HasPrefix(m, "MAX_STEPS") || strings.Contains(m, "max_steps exceeded")
-}
-
+// noticeTurnStop tells of a turn that ended with work left. Why it was cut short
+// — the step limit — the core has already said in the answer, unless it is an
+// older one.
 func (a *App) noticeTurnStop(stopReason string, openTodos int, todos []rpcclient.TodoItem) {
 	if openTodos <= 0 && len(todos) > 0 {
 		for _, t := range todos {
@@ -61,6 +47,9 @@ func (a *App) noticeTurnStop(stopReason string, openTodos int, todos []rpcclient
 	var kind state.SystemKind
 	switch reason {
 	case "max_steps":
+		if a.answerSays("MAX_STEPS") {
+			return
+		}
 		msg = "Лимит шагов — ход прерван (не ошибка сети). Напиши «продолжай»."
 		if openTodos > 0 {
 			msg = fmt.Sprintf("Лимит шагов — ход прерван. Ещё %d задач открыто. Напиши «продолжай».", openTodos)
@@ -81,9 +70,27 @@ func (a *App) noticeTurnStop(stopReason string, openTodos int, todos []rpcclient
 		}
 	}
 	if msg != "" {
-		a.session.AppendAssistantNotice(kind, msg)
+		a.session.AppendSystemNotice(kind, msg)
 		a.chatDirty = true
 	}
+}
+
+// answerSays reports whether the last answer has a notice beginning with text.
+func (a *App) answerSays(text string) bool {
+	a.session.Refresh()
+	for i := len(a.session.Messages) - 1; i >= 0; i-- {
+		m := a.session.Messages[i]
+		if m.Role != state.RoleAssistant {
+			continue
+		}
+		for _, n := range m.Notices {
+			if strings.HasPrefix(n.Text, text) {
+				return true
+			}
+		}
+		return false
+	}
+	return false
 }
 
 // noticeTurnMemory tells the operator what the memory writer did with the
@@ -108,7 +115,7 @@ func (a *App) noticeTurnMemory(m *rpcclient.MemoryNotePayload) {
 	default:
 		return
 	}
-	a.session.AppendAssistantNotice(kind, msg)
+	a.session.AppendSystemNotice(kind, msg)
 	a.chatDirty = true
 }
 
@@ -120,17 +127,6 @@ func memorySourceLabel(source string) string {
 		return "из дайджеста хода"
 	default:
 		return source
-	}
-}
-
-func stepDoneUserHint(reason string) string {
-	switch reason {
-	case "invalid":
-		return "" // detailed hint comes via EventRecoverableError
-	case "final_retry":
-		return "ошибка apply/resolver — повтор final"
-	default:
-		return ""
 	}
 }
 
@@ -170,10 +166,15 @@ func (a *App) listenForEvents() tea.Cmd {
 	}
 }
 
-// handleRPCEvent mutates session state for an incoming agent event. Returns a
-// tea.Cmd if the event finalized the assistant turn (AgentRunCompleted/Error)
-// so the caller can autosave the session record.
+// handleRPCEvent takes one event of the core: the running turn's record first,
+// then what the event means for the rest of the screen. It returns the command
+// the end of a turn asks for.
 func (a *App) handleRPCEvent(ev rpcclient.Event) tea.Cmd {
+	// A stopped turn goes on talking for a moment, and by then another chat may
+	// be open.
+	if ev.SessionID != "" && a.coreSessionID != "" && ev.SessionID != a.coreSessionID {
+		return nil
+	}
 	var saveCmd tea.Cmd
 	// High-frequency stream events skip immediate re-render; the 100ms tick
 	// rebuilds chat when chatDirty while the turn is busy (~10 fps).
@@ -191,13 +192,22 @@ func (a *App) handleRPCEvent(ev rpcclient.Event) tea.Cmd {
 	}
 
 	switch ev.Kind {
+	case rpcclient.EventTurnStarted:
+		a.session.TurnStarted(ev.TurnID)
+	case rpcclient.EventExecOutputChunk:
+		a.session.ExecOutput(a.now(), ev.ExecOutput())
+	default:
+		a.session.Event(a.now(), ev.AgentEvent())
+	}
+
+	switch ev.Kind {
 	case rpcclient.EventReasoningDelta, rpcclient.EventMessageDelta,
-		rpcclient.EventDone, rpcclient.EventStepUsage:
+		rpcclient.EventStepUsage:
 		skipRender = a.handleRPCStream(ev)
 
 	case rpcclient.EventToolCallStart, rpcclient.EventToolCallDelta,
 		rpcclient.EventToolCallCompleted, rpcclient.EventStepDone,
-		rpcclient.EventRecoverableError, rpcclient.EventExecOutputChunk:
+		rpcclient.EventExecOutputChunk:
 		skipRender = a.handleRPCTools(ev)
 
 	case rpcclient.EventConnectionClosed, rpcclient.EventAgentRunCompleted,
@@ -228,29 +238,15 @@ func (a *App) handleRPCEvent(ev rpcclient.Event) tea.Cmd {
 	}
 }
 
-// handleRPCStream handles reasoning/message deltas, per-step usage, and Done.
+// handleRPCStream handles the answer's text as it comes and what a step cost.
 // Returns true when the caller should skip an immediate chat rebuild.
 func (a *App) handleRPCStream(ev rpcclient.Event) (skipRender bool) {
 	switch ev.Kind {
-	case rpcclient.EventReasoningDelta:
-		if delta := ev.Content; delta != "" {
-			a.session.AppendAssistantReasoningDelta(delta)
-			a.chat.SetStreamCursor(true)
-			a.chatDirty = true
-			return true
-		}
-	case rpcclient.EventMessageDelta:
-		reasoning, message := a.reasoning.Feed(ev.Content)
-		if reasoning != "" {
-			a.session.AppendAssistantReasoningDelta(reasoning)
-		}
-		if message != "" {
-			a.session.AppendAssistantDelta(message)
-		}
+	case rpcclient.EventReasoningDelta, rpcclient.EventMessageDelta:
 		a.chat.SetStreamCursor(true)
 		a.chatDirty = true
 		return true
-	case rpcclient.EventStepUsage, rpcclient.EventContextEstimate:
+	case rpcclient.EventStepUsage:
 		if ev.Usage != nil && ev.Usage.PromptTokens > 0 {
 			tok := ev.Usage.PromptTokens
 			isEst := strings.EqualFold(ev.Usage.Source, "estimate")
@@ -265,37 +261,19 @@ func (a *App) handleRPCStream(ev rpcclient.Event) (skipRender bool) {
 			a.chrome.livePromptTokens = tok
 			a.chrome.promptTokensUsed = tok
 			a.chrome.tokensEstimated = isEst
-			a.session.SetAssistantPromptCtx(tok)
 			a.syncStatusBar()
 			a.chatDirty = true
 		}
-	case rpcclient.EventDone:
-		// Per LLM stream end (not end of user turn). Flush think-tag carry only.
-		if a.reasoning.Carry != "" {
-			if a.reasoning.InThink {
-				a.session.AppendAssistantReasoningDelta(a.reasoning.Carry)
-			} else {
-				a.session.AppendAssistantDelta(a.reasoning.Carry)
-			}
-		}
-		a.reasoning.Reset()
 	}
 	return false
 }
 
-// handleRPCTools handles tool-call lifecycle and recoverable errors.
+// handleRPCTools shows in the status bar what the answer's calls are at.
 func (a *App) handleRPCTools(ev rpcclient.Event) (skipRender bool) {
 	switch ev.Kind {
 	case rpcclient.EventToolCallStart:
-		a.session.AppendToolBlock(state.ToolBlock{
-			ID:        ev.ToolCallID,
-			Name:      ev.ToolCallName,
-			Status:    state.ToolBlockRunning,
-			StartedAt: time.Now(),
-		})
 		a.statusBar.SetActiveTool(view.ToolDisplayName(ev.ToolCallName), "")
 	case rpcclient.EventToolCallDelta:
-		a.session.AppendToolArgsDelta(ev.ToolCallID, ev.ArgsDelta)
 		if tb, ok := a.session.FindToolBlock(ev.ToolCallID); ok {
 			a.statusBar.SetActiveTool(view.ToolDisplayName(tb.Name), view.ToolArgsPath(tb.Name, tb.ArgsRaw))
 		}
@@ -307,67 +285,17 @@ func (a *App) handleRPCTools(ev rpcclient.Event) (skipRender bool) {
 				a.setTodos(items)
 			}
 		}
-		status := state.ToolBlockCompleted
-		switch {
-		case strings.HasPrefix(ev.Content, "error: "):
-			status = state.ToolBlockFailed
-		case strings.HasPrefix(ev.Content, "skipped: "):
-			status = state.ToolBlockSkipped
-		}
-		a.session.UpdateToolBlock(ev.ToolCallID, status, ev.Content, diagnosticsToState(ev.Diagnostics))
 		a.statusBar.SetActiveTool("", "")
 		// diagnostics present (even empty []) means SyncAndDiagnose ran → client is up
-		if ev.Diagnostics != nil {
-			a.chrome.lspStatus = "active"
-			a.syncStatusBar()
-		} else if isLSPToolName(ev.ToolCallName) {
+		if ev.Diagnostics != nil || isLSPToolName(ev.ToolCallName) {
 			a.chrome.lspStatus = "active"
 			a.syncStatusBar()
 		}
 	case rpcclient.EventStepDone:
-		if ev.Content != "final" {
-			// Keep mid-step narration in chronological segments (no truncate).
-			if reason := stepDoneUserHint(ev.Content); reason != "" && !a.retryHintThisStep {
-				a.session.AppendAssistantNotice(state.SystemKindRetry, reason)
-			}
-			a.retryHintThisStep = false
-			a.session.FinalizeRunningTools()
-		}
 		a.statusBar.SetActiveTool("", "")
-		a.stepTextLen = a.session.AssistantTextLen()
-	case rpcclient.EventRecoverableError:
-		if msg := strings.TrimSpace(ev.Content); msg != "" {
-			if isSilentAgentRetry(msg) {
-				// Empty-model retries are processed in the agent loop; don't spam chat.
-				a.retryHintThisStep = true
-				return false
-			}
-			if isContextCompactedNotice(msg) {
-				a.session.AppendAssistantNotice(state.SystemKindInfo, "Контекст сжат — старая история суммаризирована")
-				a.chatDirty = true
-				return false
-			}
-			if isContextPressureNotice(msg) {
-				a.session.AppendAssistantNotice(state.SystemKindInfo,
-					"Бюджет промпта почти заполнен — скоро сжатие (это не % от полного окна модели; max_tokens резервирует место под ответ)")
-				a.chatDirty = true
-				return false
-			}
-			if isMaxStepsNotice(msg) {
-				a.session.AppendAssistantNotice(state.SystemKindInfo, view.LocalizeRetryHint(msg))
-				a.chatDirty = true
-				return false
-			}
-			a.session.AppendAssistantNotice(state.SystemKindRetry, view.LocalizeRetryHint(msg))
-			a.retryHintThisStep = true
-			a.chatDirty = true
-		}
 	case rpcclient.EventExecOutputChunk:
-		if chunk := ev.Content; chunk != "" {
-			a.session.AppendRunningToolOutput(chunk)
-			a.chatDirty = true
-			return true
-		}
+		a.chatDirty = true
+		return true
 	}
 	return false
 }
@@ -377,68 +305,58 @@ func (a *App) handleRPCTurnTerminal(ev rpcclient.Event) tea.Cmd {
 	switch ev.Kind {
 	case rpcclient.EventConnectionClosed:
 		if a.turn.ShowBusySpinner() {
+			// What the core has of the answer the chat shows when it is opened
+			// again: the turn may be going on without this window.
+			a.session.EndTurn(a.now(), nil, false)
+			a.endTurnChrome()
 			a.failAgentTurn()
-			a.clearActiveCancel()
 			a.session.AppendSystemNotice(state.SystemKindError, "Соединение с core оборвалось — ход прерван, не «готово»")
-			a.statusBar.ClearError()
-			a.chat.SetStreamCursor(false)
-			a.chrome.livePromptTokens = 0
-			a.layout()
-			return a.persistSessionCmd()
 		}
 	case rpcclient.EventAgentRunCompleted:
-		a.clearActiveCancel()
-		if a.turnCancelled && isCancellationError(a.turnError) {
-			a.turnError = ""
-		}
-		a.turnCancelled = false
+		stopped := a.turnCancelled && isCancellationError(a.turnError)
+		var failure error
 		if a.turnError != "" {
-			a.reasoning.Reset()
-			// The error is part of the turn: a turn that failed before the model
-			// said anything is not drawn as an empty answer.
-			a.session.AppendAssistantNotice(state.SystemKindError, a.turnError)
-			a.session.FinishAssistant()
+			failure = errors.New(a.turnError)
+		}
+		a.turnError, a.turnCancelled = "", false
+		// Why it ended is the answer's last word: a turn that failed before the
+		// model said anything is not an empty answer.
+		if !a.session.EndTurn(a.now(), failure, stopped) {
+			a.session.AppendSystemNotice(state.SystemKindInfo,
+				"Модель не вернула текст. Проверьте tool calling в LM Studio или задайте llm.response_format_type: \"\" в .orchestra.yml.")
+		}
+		a.endTurnChrome()
+		saveCmd := a.syncOwnRowsCmd()
+		if failure != nil && !stopped {
 			a.failAgentTurn()
-			a.statusBar.ClearError()
-			a.chat.SetStreamCursor(false)
-			a.turnError = ""
-			a.chrome.livePromptTokens = 0
-			a.layout()
-			return a.persistSessionCmd()
+			return saveCmd
 		}
-		if a.reasoning.Carry != "" {
-			a.session.AppendAssistantDelta(a.reasoning.Carry)
-		}
-		a.reasoning.Reset()
-		if a.chrome.promptTokensUsed > 0 {
-			a.session.SetAssistantPromptCtx(a.chrome.promptTokensUsed)
-		}
-		a.session.FinishAssistant()
-		queueCmd := a.finishAgentTurn()
-		a.statusBar.ClearError()
-		a.chrome.livePromptTokens = 0
-		a.chat.SetStreamCursor(false)
-		a.layout()
-		return tea.Batch(a.persistSessionCmd(), queueCmd)
+		return tea.Batch(saveCmd, a.finishAgentTurn())
 	case rpcclient.EventError:
 		if msg := rpcEventErrorText(ev); msg != "" {
 			a.turnError = msg
 			// Error is shown in chat on turn complete — not in the status bar.
 		}
 	case rpcclient.EventConnectionError:
+		a.session.EndTurn(a.now(), nil, false)
+		a.endTurnChrome()
 		a.failAgentTurn()
-		a.clearActiveCancel()
-		a.layout()
 		msg := rpcEventErrorText(ev)
 		if msg == "" {
 			msg = "connection error"
 		}
-		a.statusBar.ClearError()
-		a.chat.SetStreamCursor(false)
 		a.session.AppendSystemNotice(state.SystemKindError, msg)
-		return a.persistSessionCmd()
 	}
 	return nil
+}
+
+// endTurnChrome takes down what only a running turn shows.
+func (a *App) endTurnChrome() {
+	a.clearActiveCancel()
+	a.statusBar.ClearError()
+	a.chat.SetStreamCursor(false)
+	a.chrome.livePromptTokens = 0
+	a.layout()
 }
 
 // handleRPCChrome handles pending ops, usage, todos, permissions, questions, workflows.
@@ -451,7 +369,6 @@ func (a *App) handleRPCChrome(ev rpcclient.Event) {
 	case rpcclient.EventTurnUsage:
 		if ev.Usage != nil {
 			a.recordTurnUsage(ev.Usage.PromptTokens, ev.Usage.CompletionTokens, ev.Usage.CostUSD)
-			a.session.SetAssistantUsage(ev.Usage.PromptTokens, ev.Usage.CompletionTokens)
 		}
 	case rpcclient.EventTurnTodos, rpcclient.EventTodosUpdated:
 		a.setTodos(ev.Todos)
@@ -490,6 +407,9 @@ func (a *App) handleRPCChrome(ev rpcclient.Event) {
 			from := ev.ModeRoute.From
 			if from == "" {
 				from = "agent"
+			}
+			if from != "agent" {
+				a.session.SetTurnAgent(ev.ModeRoute.To)
 			}
 			a.routeBadge = from + "→" + ev.ModeRoute.To
 			a.showToast(a.routeBadge)
@@ -578,7 +498,15 @@ func (a *App) handleChildScopedEvent(ev rpcclient.Event) (skipRender bool) {
 // applyPendingOpsEvent shows an applied-ops notice or arms the diff review
 // for dry-run ops awaiting user confirmation.
 func (a *App) applyPendingOpsEvent(po *rpcclient.PendingOpsPayload) {
-	if po.Applied {
+	switch {
+	case po.Applied:
+		// The turn wrote what it changed itself. What waited before it still
+		// does, and the core says so when the turn ends: until then no bar
+		// offers it under the diff of what is on disk.
+		if a.review.PendingReview() {
+			a.session.RemoveDiff()
+			a.review.Reset()
+		}
 		if n := len(po.Ops); n > 0 {
 			a.session.AppendSystemNotice(state.SystemKindSuccess,
 				fmt.Sprintf("записано на диск: %d ops", n))
@@ -586,23 +514,33 @@ func (a *App) applyPendingOpsEvent(po *rpcclient.PendingOpsPayload) {
 		if len(po.Diff) > 0 {
 			a.lastCommitDiff = append([]rpcclient.FileDiff(nil), po.Diff...)
 			a.showDiffReview()
+			a.turnWrote = true
 		}
-	} else if len(po.Ops) > 0 || len(po.Diff) > 0 {
-		a.review.Arm(po.Ops)
-		if len(po.Diff) > 0 {
-			a.lastCommitDiff = append([]rpcclient.FileDiff(nil), po.Diff...)
+	case len(po.Ops) > 0 || len(po.Diff) > 0:
+		if a.turnWrote && !a.review.PendingReview() {
+			// The diff of what this turn wrote stays to be read, folded.
+			a.session.FoldLastDiff()
+			a.review.Hide()
+			a.turnWrote = false
 		}
-		a.showDiffReview()
-		a.syncActionBar()
-		a.chat.SetMessages(a.session.Messages)
-	} else if a.review.PendingReview() {
+		a.showPending(po)
+	case a.review.PendingReview():
 		// Nothing waits any more: the turn undid or wrote what did.
 		a.review.Reset()
 		a.session.RemoveDiff()
-		a.syncActionBar()
-		a.chat.SetMessages(a.session.Messages)
 	}
+	a.syncActionBar()
+	a.chat.SetMessages(a.session.Messages)
 	a.layout()
+}
+
+// showPending puts the edits that wait for the person's word under review.
+func (a *App) showPending(po *rpcclient.PendingOpsPayload) {
+	a.review.Arm(po.Ops)
+	if len(po.Diff) > 0 {
+		a.lastCommitDiff = append([]rpcclient.FileDiff(nil), po.Diff...)
+	}
+	a.showDiffReview()
 }
 
 // showDiffReview (re)inserts the expanded diff block and resets the cursor.

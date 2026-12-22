@@ -463,7 +463,9 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
    * recorded:false means the session predates the log, which is not the same
    * as a log with no events — the view says which.
    */
-  async sessionTrajectory(sessionId?: string): Promise<{ recorded: boolean; events: TrajectoryEvent[] }> {
+  async sessionTrajectory(
+    sessionId?: string
+  ): Promise<{ recorded: boolean; events: TrajectoryEvent[]; unreadable: number }> {
     if (!this.client) {
       throw new Error("core client missing");
     }
@@ -474,10 +476,12 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
     const result = (await this.client.request("session.trajectory", { session_id: id }, 30_000)) as {
       recorded?: boolean;
       events?: TrajectoryEvent[];
+      unreadable?: number;
     };
     return {
       recorded: Boolean(result.recorded),
       events: Array.isArray(result.events) ? result.events : [],
+      unreadable: result.unreadable ?? 0,
     };
   }
 

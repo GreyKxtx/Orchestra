@@ -109,6 +109,7 @@
       "subagents.running": "{n} running",
       "subagents.done": "{n} done",
       "subagents.failed": "{n} failed",
+      "subagents.unfinished": "{n} unfinished",
       "subagents.learning": "A subagent suggests keeping what it learnt ({hints}). The Lead decides.",
       "subagents.lead": "Lead",
       "subagents.seconds": "{n}s",
@@ -121,6 +122,7 @@
       "subagents.sec.task": "Task",
       "subagents.sec.now": "Now",
       "subagents.sec.error": "Why it failed",
+      "subagents.sec.incomplete": "Why it stopped",
       "subagents.sec.result": "Result",
       "subagents.sec.files": "Files",
       "subagents.sec.facts": "Details",
@@ -188,6 +190,7 @@
       "subagents.status.waiting": "waiting",
       "subagents.status.done": "done",
       "subagents.status.error": "failed",
+      "subagents.status.incomplete": "unfinished",
       "subagents.lead_desc": "talks to you and hands out the work",
       "subagents.count.one": "{n} subagent",
       "subagents.count.other": "{n} subagents",
@@ -354,6 +357,7 @@
       "traj.live_n": "{n} live",
       "traj.matching_n": "{n} matching",
       "traj.refresh_failed": "could not refresh: {detail}",
+      "traj.unreadable": "unreadable log lines, left out: {n}",
       "traj.fact.kind": "kind",
       "traj.fact.label": "label",
       "traj.fact.outcome": "outcome",
@@ -1036,6 +1040,7 @@
       "subagents.running": "работают: {n}",
       "subagents.done": "готово: {n}",
       "subagents.failed": "с ошибкой: {n}",
+      "subagents.unfinished": "не закончили: {n}",
       "subagents.learning": "Субагент предлагает сохранить то, что узнал ({hints}). Решает Lead.",
       "subagents.lead": "Оркестратор",
       "subagents.seconds": "{n} с",
@@ -1048,6 +1053,7 @@
       "subagents.sec.task": "Задача",
       "subagents.sec.now": "Сейчас",
       "subagents.sec.error": "Почему упал",
+      "subagents.sec.incomplete": "Почему остановлен",
       "subagents.sec.result": "Итог",
       "subagents.sec.files": "Файлы",
       "subagents.sec.facts": "Сведения",
@@ -1115,6 +1121,7 @@
       "subagents.status.waiting": "ждёт",
       "subagents.status.done": "готово",
       "subagents.status.error": "ошибка",
+      "subagents.status.incomplete": "не закончил",
       "subagents.lead_desc": "говорит с вами и раздаёт работу",
       "subagents.count.one": "{n} подагент",
       "subagents.count.few": "{n} подагента",
@@ -1285,6 +1292,7 @@
       "traj.live_n": "в работе: {n}",
       "traj.matching_n": "совпадений: {n}",
       "traj.refresh_failed": "не удалось обновить: {detail}",
+      "traj.unreadable": "нечитаемых строк лога пропущено: {n}",
       "traj.fact.kind": "вид",
       "traj.fact.label": "название",
       "traj.fact.outcome": "итог",
@@ -5852,16 +5860,13 @@
       if (msg.parentToolCallId) patch.parentToolCallId = msg.parentToolCallId;
       upsertSubagentTask(taskId, patch);
     } else if (msg.phase === "done") {
-      const st =
-        msg.status === "done"
-          ? "done"
-          : msg.status === "error" || msg.status === "timeout"
-            ? "error"
-            : "done";
+      // "incomplete" was stopped with work left. What is not known to have
+      // ended well did not: "timeout", "cancelled" and whatever comes later.
+      const st = msg.status === "done" || msg.status === "incomplete" ? msg.status : "error";
       const patch = { status: st, endedAt: msg.at || Date.now(), waitingFor: [], waitReason: "" };
       if (msg.result) patch.result = String(msg.result);
-      if (st === "error" && msg.error) {
-        patch.error = String(msg.error);
+      if (st !== "done") {
+        patch.error = String(msg.error || (st === "error" && msg.status !== "error" && msg.status) || "");
       }
       const lessonHint = String(msg.lessonPromoteSuggestion || "").trim();
       const playbookHint = String(msg.playbookPromoteSuggestion || "").trim();
@@ -8027,7 +8032,7 @@
       role: subagentRole(sa.type),
       status,
       name: subagentRoleName(sa.type),
-      time: status === "error" || status === "waiting" || !clock ? i18n("subagents.status." + status) : clock,
+      time: status === "error" || status === "incomplete" || status === "waiting" || !clock ? i18n("subagents.status." + status) : clock,
       caption: graphCaption(goal),
       label: `${subagentRoleName(sa.type)}: ${goal}. ${i18n("subagents.status." + status)}`,
       kids: sa.taskId ? (tree.kids.get(sa.taskId) || []).length : 0,
@@ -8280,7 +8285,8 @@
           ? sec(i18n(status === "waiting" ? "subagents.sec.waits_on" : "subagents.sec.now"), `<div class="sa-now"><span></span><p>${escapeAttr(live.now)}</p></div>`)
           : "") +
         (status === "error" && sa.error ? sec(i18n("subagents.sec.error"), `<div class="sa-err">${escapeAttr(sa.error)}</div>`) : "") +
-        (status === "done" && sa.result ? sec(i18n("subagents.sec.result"), `<p>${escapeAttr(sa.result)}</p>`) : "") +
+        (status === "incomplete" && sa.error ? sec(i18n("subagents.sec.incomplete"), `<p>${escapeAttr(sa.error)}</p>`) : "") +
+        ((status === "done" || status === "incomplete") && sa.result ? sec(i18n("subagents.sec.result"), `<p>${escapeAttr(sa.result)}</p>`) : "") +
         (files.length
           ? sec(
               i18n("subagents.sec.files"),
@@ -8727,11 +8733,12 @@
     if (!n && app && app.dataset && app.dataset.view === "subagents") setView("chat");
   }
 
-  /** "2 running · 5 done · 1 failed", the parts there are. */
+  /** "2 running · 5 done · 1 unfinished · 1 failed", the parts there are. */
   function subagentsSummary(list) {
-    const count = { running: 0, waiting: 0, done: 0, error: 0 };
+    const count = { running: 0, waiting: 0, done: 0, incomplete: 0, error: 0 };
     (list || subagents).forEach((s) => {
       if (s.status === "error") count.error++;
+      else if (s.status === "incomplete") count.incomplete++;
       else if (s.status === "done") count.done++;
       else if (s.status === "waiting") count.waiting++;
       else count.running++;
@@ -8740,6 +8747,7 @@
     if (count.running) parts.push(i18n("subagents.running", { n: count.running }));
     if (count.waiting) parts.push(i18n("subagents.waiting", { n: count.waiting }));
     if (count.done) parts.push(i18n("subagents.done", { n: count.done }));
+    if (count.incomplete) parts.push(i18n("subagents.unfinished", { n: count.incomplete }));
     if (count.error) parts.push(i18n("subagents.failed", { n: count.error }));
     return parts.join(" · ");
   }
@@ -9881,6 +9889,8 @@
   let trajRecorded = null;
   /** Set when the host could not fetch the log; shown instead of a false "not recorded". */
   let trajError = "";
+  /** Lines of the log the core could not read: what is shown is not all of it. */
+  let trajUnreadable = 0;
   let trajRenderQueued = false;
   /** The row whose details the side panel is showing, by key. */
   let trajSelectedKey = "";
@@ -9966,6 +9976,7 @@
     trajEvents = [];
     trajRecorded = null;
     trajError = "";
+    trajUnreadable = 0;
     trajSelectedKey = "";
     trajRowsCache = [];
     scheduleTrajectoryRender();
@@ -9983,7 +9994,7 @@
    * it. An empty answer that succeeded still replaces: that one is the core
    * saying the session genuinely has no events.
    */
-  function replaceTrajectory(recorded, events, error) {
+  function replaceTrajectory(recorded, events, error, unreadable) {
     const list = Array.isArray(events) ? events.slice() : [];
     const failed = typeof error === "string" && error !== "";
     trajError = failed ? error : "";
@@ -9992,6 +10003,7 @@
       return;
     }
     trajRecorded = Boolean(recorded);
+    trajUnreadable = Number(unreadable) || 0;
     trajEvents = list;
     scheduleTrajectoryRender();
   }
@@ -10034,9 +10046,9 @@
       return;
     }
     if (rows.length === 0) {
-      trajectorySummary.textContent = i18n(
-        trajRecorded === null ? "traj.loading" : "traj.empty"
-      );
+      trajectorySummary.textContent = trajUnreadable
+        ? i18n("traj.unreadable", { n: trajUnreadable })
+        : i18n(trajRecorded === null ? "traj.loading" : "traj.empty");
       clearTrajChrome();
       return;
     }
@@ -10057,6 +10069,7 @@
     // These rows survived a failed re-read (see replaceTrajectory). Say so:
     // they are what the pane saw live, not what the core has on disk.
     if (trajError) summaryBits.push(i18n("traj.refresh_failed", { detail: trajError }));
+    if (trajUnreadable) summaryBits.push(i18n("traj.unreadable", { n: trajUnreadable }));
     trajectorySummary.textContent = summaryBits.join(" · ");
     renderTrajTimeline(rows);
     const frag = document.createDocumentFragment();
@@ -11677,7 +11690,7 @@
         setWorkflow("", false);
         break;
       case "trajectory":
-        replaceTrajectory(msg.recorded, msg.events, msg.error);
+        replaceTrajectory(msg.recorded, msg.events, msg.error, msg.unreadable);
         if (!msg.error) saRebuildFromLog(msg.events);
         break;
       case "trajectoryEvent":
@@ -12507,6 +12520,7 @@
         type: "trajectory",
         recorded: Boolean(res && res.recorded),
         events: res && Array.isArray(res.events) ? res.events : [],
+        unreadable: (res && res.unreadable) || 0,
       });
     } catch (err) {
       if (stillWanted()) {

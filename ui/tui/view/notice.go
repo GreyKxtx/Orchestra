@@ -5,9 +5,32 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 
+	"github.com/orchestra/orchestra/internal/uimodel"
 	"github.com/orchestra/orchestra/ui/tui/state"
 	"github.com/orchestra/orchestra/ui/tui/theme"
 )
+
+// LocalizeNotice puts a line the core keeps in the chat into the TUI's
+// language: the row has the core's own words, for every client.
+func LocalizeNotice(msg string) string {
+	msg = strings.TrimSpace(msg)
+	const cancelled = "MAX_STEPS - tasks still running were cancelled:"
+	switch {
+	case msg == uimodel.StoppedNotice:
+		return "ход отменён"
+	case strings.HasPrefix(msg, "the turn was stopped ("):
+		return "ход остановлен: действия повторялись без результата; сделанные правки сохранены"
+	case strings.HasPrefix(msg, "CONTEXT_COMPACTED"):
+		return "Контекст сжат — старая история суммаризирована"
+	case strings.HasPrefix(msg, "CONTEXT_PRESSURE"):
+		return "Бюджет промпта почти заполнен — скоро сжатие (это не % от полного окна модели; max_tokens резервирует место под ответ)"
+	case strings.HasPrefix(msg, cancelled):
+		return "Лимит шагов хода — отменены незаконченные задачи:" + strings.TrimPrefix(msg, cancelled)
+	case strings.HasPrefix(msg, "mode: "):
+		return "режим: " + strings.TrimPrefix(msg, "mode: ")
+	}
+	return LocalizeRetryHint(msg)
+}
 
 // LocalizeRetryHint maps common English agent hints to Russian for the TUI.
 func LocalizeRetryHint(msg string) string {
@@ -48,6 +71,9 @@ func RenderAssistantNotice(kind state.SystemKind, text string, width int) string
 	text = strings.TrimSpace(text)
 	if text == "" {
 		return ""
+	}
+	if kind != state.SystemKindError {
+		text = LocalizeNotice(text)
 	}
 	t := theme.CurrentTheme()
 	muted := lipgloss.NewStyle().Foreground(t.TextMuted())

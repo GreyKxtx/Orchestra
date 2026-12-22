@@ -6,86 +6,41 @@ import (
 	"time"
 
 	"github.com/orchestra/orchestra/internal/uimodel"
+	"github.com/orchestra/orchestra/protocol/wire"
 )
 
-// Session is the TUI's local view of the current chat.
+// Session is the TUI's picture of a chat. The conversation is the core's: the
+// rows of the running turn come from the same recorder the core keeps them
+// with (uimodel.TurnRecorder), those of a chat opened again from session.get.
+// What is made here is the TUI's own rows among them — its notices, the diff
+// under review — and what is folded and unfolded.
 type Session struct {
+	// Messages is the chat as it is drawn.
 	Messages []Message
 
-	activeAssistant int
+	// turn makes the rows of the running turn, Messages[turnAt : turnAt+turnLen];
+	// nil when none runs.
+	turn            *uimodel.TurnRecorder
+	turnAt, turnLen int
+	// turnRow is the turn's answer before it has said anything: when it began,
+	// who answers.
+	turnRow Message
+	turnID  string // "" until the core has named the turn
+	endedID string // the turn before, which may still have something to say
+	stale   bool   // the recorder has rows Messages does not
 }
 
-// NewSession returns a session with no active assistant message.
-func NewSession() *Session {
-	return &Session{activeAssistant: -1}
-}
+// NewSession returns an empty chat.
+func NewSession() *Session { return &Session{} }
 
-// AppendMessage adds a message to history.
+// AppendMessage adds a row at the end of the chat.
 func (s *Session) AppendMessage(m Message) {
 	m.NormalizeSegments()
 	s.Messages = append(s.Messages, m)
 }
 
-// AppendAssistantNotice inserts an inline notice at the current chronological
-// position in the active assistant turn (as SegmentNotice). Falls back to a
-// standalone system message when no assistant is streaming.
-func (s *Session) AppendAssistantNotice(kind SystemKind, text string) {
-	text = strings.TrimSpace(text)
-	if text == "" {
-		return
-	}
-	if s.activeAssistant < 0 || s.activeAssistant >= len(s.Messages) {
-		s.AppendMessage(Message{Role: RoleSystem, SystemKind: kind, Text: text})
-		return
-	}
-	m := &s.Messages[s.activeAssistant]
-	for _, seg := range m.Segments {
-		if seg.Kind == SegmentNotice && seg.NoticeKind == kind && strings.TrimSpace(seg.Text) == text {
-			return
-		}
-	}
-	m.Segments = append(m.Segments, Segment{
-		Kind:       SegmentNotice,
-		Text:       text,
-		NoticeKind: kind,
-	})
-	m.SyncProjections()
-}
-
-// UpsertTodosChecklist puts/refreshes a SegmentTodos on the active streaming
-// assistant turn (Claude Code-style checklist in the transcript). When the turn
-// has already finished, updates the last assistant message instead.
-func (s *Session) UpsertTodosChecklist(items []TodoItem) {
-	if s == nil || len(items) == 0 {
-		return
-	}
-	idx := s.activeAssistant
-	if idx < 0 || idx >= len(s.Messages) {
-		idx = -1
-		for i := len(s.Messages) - 1; i >= 0; i-- {
-			if s.Messages[i].Role == RoleAssistant {
-				idx = i
-				break
-			}
-		}
-	}
-	if idx < 0 {
-		return
-	}
-	m := &s.Messages[idx]
-	cp := append([]TodoItem(nil), items...)
-	for i := len(m.Segments) - 1; i >= 0; i-- {
-		if m.Segments[i].Kind == SegmentTodos {
-			m.Segments[i].Todos = cp
-			m.SyncProjections()
-			return
-		}
-	}
-	m.Segments = append(m.Segments, Segment{Kind: SegmentTodos, Todos: cp})
-	m.SyncProjections()
-}
-
-// AppendSystemNotice adds a standalone styled system message.
+// AppendSystemNotice adds a line of the TUI's own at the end of the chat,
+// unless it is there.
 func (s *Session) AppendSystemNotice(kind SystemKind, text string) {
 	text = strings.TrimSpace(text)
 	if text == "" {
@@ -100,216 +55,135 @@ func (s *Session) AppendSystemNotice(kind SystemKind, text string) {
 	s.AppendMessage(Message{Role: RoleSystem, SystemKind: kind, Text: text})
 }
 
-// StartAssistant begins a new streaming assistant message and returns its index.
-func (s *Session) StartAssistant(mode, model string) int {
-	s.Messages = append(s.Messages, Message{
-		Role:      RoleAssistant,
-		Streaming: true,
-		StartedAt: time.Now(),
-		Mode:      mode,
-		Model:     model,
-	})
-	s.activeAssistant = len(s.Messages) - 1
-	return s.activeAssistant
+// BeginTurn opens the answer to what the chat ends with.
+func (s *Session) BeginTurn(at time.Time, mode, model string) {
+	s.EndTurn(at, nil, false)
+	s.turnRow = Message{Role: RoleAssistant, Streaming: true, StartedAt: at, Mode: mode, Model: model}
+	s.turnAt, s.turnLen = len(s.Messages), 0
+	s.record("")
 }
 
-// AppendAssistantReasoningDelta appends a CoT chunk to the active assistant.
-func (s *Session) AppendAssistantReasoningDelta(delta string) {
-	if s.activeAssistant < 0 || s.activeAssistant >= len(s.Messages) {
+// record starts the turn's record, under the name the core gave it.
+func (s *Session) record(id string) {
+	s.turnID = id
+	s.turn = uimodel.NewTurnRecorder(id, s.turnRow.StartedAt)
+	s.turn.SetAgent(s.turnRow.Mode, s.turnRow.Model)
+	s.stale = true
+	s.Refresh()
+}
+
+// TurnStarted names the turn: its message is in the core's chat, and the
+// answer will be.
+func (s *Session) TurnStarted(id string) {
+	if s.turn == nil || id == "" || id == s.turnID {
 		return
 	}
-	m := &s.Messages[s.activeAssistant]
-	i := m.EnsureOpenSegment(SegmentReasoning)
-	m.Segments[i].Text += delta
-}
-
-// SyncActiveAssistantProjections refreshes flat Text/Reasoning/ToolBlocks on the
-// in-flight assistant turn. Call before rendering — not on every stream delta.
-func (s *Session) SyncActiveAssistantProjections() {
-	if s.activeAssistant < 0 || s.activeAssistant >= len(s.Messages) {
-		return
-	}
-	s.Messages[s.activeAssistant].SyncProjections()
-}
-
-// SetAssistantUsage records token counts on the active assistant message.
-func (s *Session) SetAssistantUsage(in, out int) {
-	if s.activeAssistant < 0 || s.activeAssistant >= len(s.Messages) {
-		return
-	}
-	s.Messages[s.activeAssistant].TokensIn = in
-	s.Messages[s.activeAssistant].TokensOut = out
-}
-
-// SetAssistantPromptCtx records the latest per-step prompt size for the ctx bar.
-func (s *Session) SetAssistantPromptCtx(n int) {
-	if n <= 0 || s.activeAssistant < 0 || s.activeAssistant >= len(s.Messages) {
-		return
-	}
-	s.Messages[s.activeAssistant].PromptCtx = n
-}
-
-// AppendAssistantDelta appends a token to the active assistant message.
-func (s *Session) AppendAssistantDelta(delta string) {
-	if s.activeAssistant < 0 || s.activeAssistant >= len(s.Messages) {
-		return
-	}
-	m := &s.Messages[s.activeAssistant]
-	i := m.EnsureOpenSegment(SegmentText)
-	m.Segments[i].Text += delta
-}
-
-// TruncateAssistantText is a no-op kept for call-site compatibility.
-func (s *Session) TruncateAssistantText(n int) {
-	_ = s
-	_ = n
-}
-
-// AssistantTextLen returns the current byte length of the active assistant text segment.
-func (s *Session) AssistantTextLen() int {
-	if s.activeAssistant < 0 || s.activeAssistant >= len(s.Messages) {
-		return 0
-	}
-	m := &s.Messages[s.activeAssistant]
-	for _, seg := range m.Segments {
-		if seg.Kind == SegmentText {
-			return len(seg.Text)
+	for i := s.turnAt - 1; i >= 0; i-- {
+		if m := &s.Messages[i]; m.Role == RoleUser {
+			if m.TurnID == "" {
+				m.TurnID = id
+			}
+			break
 		}
 	}
-	return len(m.Text)
+	s.record(id)
 }
 
-// FindToolBlock looks up a tool block by its id in the active assistant message.
+// Answering reports whether a turn is running.
+func (s *Session) Answering() bool { return s.turn != nil }
+
+// SetTurnAgent says in which mode the turn goes on.
+func (s *Session) SetTurnAgent(mode string) {
+	if s.turn == nil {
+		return
+	}
+	s.turnRow.Mode = mode
+	s.turn.SetAgent(mode, s.turnRow.Model)
+	s.stale = true
+}
+
+// Event takes one agent/event of the running turn. The rows follow with the
+// next Refresh.
+func (s *Session) Event(at time.Time, ev wire.AgentEvent) {
+	if s.takes(ev.TurnID) && s.turn.Event(at, ev) {
+		s.stale = true
+	}
+}
+
+// ExecOutput takes what a command of the running turn printed.
+func (s *Session) ExecOutput(at time.Time, chunk wire.ExecOutputChunk) {
+	if s.takes(chunk.TurnID) && s.turn.ExecOutput(at, chunk) {
+		s.stale = true
+	}
+}
+
+// takes reports whether what turn id says is the running turn's: a stopped one
+// goes on talking for a moment.
+func (s *Session) takes(id string) bool {
+	if s.turn == nil {
+		return false
+	}
+	return id == "" || id == s.turnID || (s.turnID == "" && id != s.endedID)
+}
+
+// EndTurn ends the running turn: err is why it failed, cancelled that the
+// person stopped it. It says false when the turn ran and left no answer.
+func (s *Session) EndTurn(at time.Time, err error, cancelled bool) bool {
+	if s.turn == nil {
+		return true
+	}
+	s.turn.Finish(at, err, cancelled)
+	s.stale = true
+	s.turnRow.Streaming = false
+	s.Refresh()
+	said := s.turnLen > 0
+	s.turn, s.endedID, s.turnID = nil, s.turnID, ""
+	return said
+}
+
+// Refresh brings the running turn's rows up to date. Call it before drawing,
+// not for every piece of a stream.
+func (s *Session) Refresh() {
+	if s.turn == nil || !s.stale {
+		return
+	}
+	s.stale = false
+	rows := s.turn.Rows()
+	if n := len(rows); s.turnRow.Streaming && (n == 0 || !rows[n-1].Streaming) {
+		rows = append(rows, s.turnRow)
+	}
+	shown := s.Messages[s.turnAt : s.turnAt+s.turnLen]
+	for i := range rows {
+		if i < len(shown) && shown[i].Role == rows[i].Role {
+			rows[i].ToolsExpanded, rows[i].ReasoningExpanded = shown[i].ToolsExpanded, shown[i].ReasoningExpanded
+		}
+	}
+	after := s.Messages[s.turnAt+s.turnLen:]
+	all := make([]Message, 0, s.turnAt+len(rows)+len(after))
+	s.Messages = append(append(append(all, s.Messages[:s.turnAt]...), rows...), after...)
+	s.turnLen = len(rows)
+}
+
+// HasQuestion reports whether the person has said anything in the chat.
+func (s *Session) HasQuestion() bool {
+	for i := range s.Messages {
+		if s.Messages[i].Role == RoleUser {
+			return true
+		}
+	}
+	return false
+}
+
+// FindToolBlock looks up a call of the running turn by its id.
 func (s *Session) FindToolBlock(id string) (ToolBlock, bool) {
-	if s.activeAssistant < 0 || s.activeAssistant >= len(s.Messages) {
-		return ToolBlock{}, false
-	}
-	m := &s.Messages[s.activeAssistant]
-	si, ti := m.FindToolBlockLoc(id)
-	if si < 0 {
-		return ToolBlock{}, false
-	}
-	return m.Segments[si].Tools[ti], true
-}
-
-// AppendToolBlock attaches a tool block to the active assistant message.
-func (s *Session) AppendToolBlock(tb ToolBlock) {
-	if s.activeAssistant < 0 {
-		s.StartAssistant("", "")
-	}
-	m := &s.Messages[s.activeAssistant]
-	if n := len(m.Segments); n > 0 && m.Segments[n-1].Kind != SegmentTools {
-		uimodel.FinalizeRunningToolsBefore(m, n)
-	}
-	if tb.StartedAt.IsZero() {
-		tb.StartedAt = time.Now()
-	}
-	i := m.EnsureOpenSegment(SegmentTools)
-	m.Segments[i].Tools = append(m.Segments[i].Tools, tb)
-	m.SyncProjections()
-}
-
-// AppendToolArgsDelta accumulates raw JSON-argument bytes onto the latest running tool block.
-func (s *Session) AppendToolArgsDelta(id, delta string) {
-	if s.activeAssistant < 0 || s.activeAssistant >= len(s.Messages) {
-		return
-	}
-	m := &s.Messages[s.activeAssistant]
-	if id != "" {
-		si, ti := m.FindToolBlockLoc(id)
-		if si >= 0 && m.Segments[si].Tools[ti].Status == ToolBlockRunning {
-			m.Segments[si].Tools[ti].ArgsRaw += delta
-			return
+	s.Refresh()
+	for i := s.turnAt + s.turnLen - 1; i >= s.turnAt && i < len(s.Messages); i-- {
+		m := &s.Messages[i]
+		if si, ti := m.FindToolBlockLoc(id); si >= 0 {
+			return m.Segments[si].Tools[ti], true
 		}
 	}
-	si, ti := m.LastRunningToolLoc()
-	if si < 0 {
-		si, ti = m.FirstRunningToolLoc()
-	}
-	if si < 0 {
-		return
-	}
-	m.Segments[si].Tools[ti].ArgsRaw += delta
-}
-
-// UpdateToolBlock finds the tool block by ID and updates its status / result.
-func (s *Session) UpdateToolBlock(id string, status ToolBlockStatus, result string, diags []ToolDiagnostic) bool {
-	if s.activeAssistant < 0 || s.activeAssistant >= len(s.Messages) {
-		return false
-	}
-	m := &s.Messages[s.activeAssistant]
-	si, ti := m.FindToolBlockLoc(id)
-	if si < 0 {
-		si, ti = m.FirstRunningToolLoc()
-	}
-	if si < 0 {
-		return false
-	}
-	m.Segments[si].Tools[ti].Status = status
-	m.Segments[si].Tools[ti].Result = result
-	m.Segments[si].Tools[ti].Diagnostics = diags
-	tb := &m.Segments[si].Tools[ti]
-	if status != ToolBlockRunning {
-		if tb.Duration == 0 && !tb.StartedAt.IsZero() {
-			tb.Duration = time.Since(tb.StartedAt)
-		}
-	}
-	m.SyncProjections()
-	return true
-}
-
-// FinalizeRunningTools marks any still-running tool blocks as completed.
-func (s *Session) FinalizeRunningTools() {
-	if s.activeAssistant < 0 || s.activeAssistant >= len(s.Messages) {
-		return
-	}
-	m := &s.Messages[s.activeAssistant]
-	uimodel.FinalizeRunningToolsBefore(m, len(m.Segments))
-	m.SyncProjections()
-}
-
-// maxRunningToolOutputRunes caps exec/bash scrollback stored in the active turn.
-const maxRunningToolOutputRunes = 32_000
-
-// AppendRunningToolOutput appends streamed stdout to the last running exec/bash tool block.
-func (s *Session) AppendRunningToolOutput(chunk string) {
-	if chunk == "" || s.activeAssistant < 0 || s.activeAssistant >= len(s.Messages) {
-		return
-	}
-	m := &s.Messages[s.activeAssistant]
-	for si := len(m.Segments) - 1; si >= 0; si-- {
-		if m.Segments[si].Kind != SegmentTools {
-			continue
-		}
-		for ti := len(m.Segments[si].Tools) - 1; ti >= 0; ti-- {
-			if m.Segments[si].Tools[ti].Status != ToolBlockRunning {
-				continue
-			}
-			name := strings.ToLower(m.Segments[si].Tools[ti].Name)
-			if name == "exec.run" || name == "bash" {
-				out := m.Segments[si].Tools[ti].Result + chunk
-				runes := []rune(out)
-				if len(runes) > maxRunningToolOutputRunes {
-					out = "…" + string(runes[len(runes)-maxRunningToolOutputRunes:])
-				}
-				m.Segments[si].Tools[ti].Result = out
-				return
-			}
-		}
-	}
-}
-
-// FinishAssistant marks the active assistant message as no longer streaming.
-func (s *Session) FinishAssistant() {
-	if s.activeAssistant >= 0 && s.activeAssistant < len(s.Messages) {
-		m := &s.Messages[s.activeAssistant]
-		m.SyncProjections()
-		m.Streaming = false
-		if !m.StartedAt.IsZero() {
-			m.Duration = time.Since(m.StartedAt)
-		}
-	}
-	s.activeAssistant = -1
+	return ToolBlock{}, false
 }
 
 // AddDiffFiles appends a collapsible diff message.
@@ -337,29 +211,30 @@ func (s *Session) RemoveDiff() {
 	for i := len(s.Messages) - 1; i >= 0; i-- {
 		if s.Messages[i].Role == RoleDiff {
 			s.Messages = append(s.Messages[:i], s.Messages[i+1:]...)
+			if s.turn != nil && i < s.turnAt {
+				s.turnAt--
+			}
 			return
 		}
 	}
 }
 
-// Clear removes all messages and resets the active assistant.
+// Clear removes all messages and forgets the running turn.
 func (s *Session) Clear() {
-	s.Messages = nil
-	s.activeAssistant = -1
+	ended := s.endedID
+	if s.turnID != "" {
+		ended = s.turnID
+	}
+	*s = Session{endedID: ended}
 }
 
-// SetMessages replaces the message list wholesale.
+// SetMessages makes msgs the chat. What a turn still says is not drawn in it.
 func (s *Session) SetMessages(msgs []Message) {
-	if len(msgs) == 0 {
-		s.Messages = nil
-	} else {
-		s.Messages = append([]Message(nil), msgs...)
-		for i := range s.Messages {
-			s.Messages[i].Streaming = false
-			s.Messages[i].NormalizeSegments()
-		}
+	s.Clear()
+	for _, m := range msgs {
+		m.Streaming = false
+		s.AppendMessage(m)
 	}
-	s.activeAssistant = -1
 }
 
 // HasDiff reports whether there is a diff message in history.
@@ -392,13 +267,15 @@ func (s *Session) LastDiffExpanded() bool {
 }
 
 // ExpandLastDiff expands the newest diff message.
-func (s *Session) ExpandLastDiff() bool {
-	i := s.LastDiffIndex()
-	if i < 0 {
-		return false
+func (s *Session) ExpandLastDiff() { s.foldLastDiff(false) }
+
+// FoldLastDiff leaves of the newest diff message its list of files.
+func (s *Session) FoldLastDiff() { s.foldLastDiff(true) }
+
+func (s *Session) foldLastDiff(folded bool) {
+	if i := s.LastDiffIndex(); i >= 0 {
+		s.Messages[i].DiffExpanded = !folded
 	}
-	s.Messages[i].DiffExpanded = true
-	return true
 }
 
 // DiffFileCount returns the number of files in the newest diff message.
@@ -446,13 +323,4 @@ func (s *Session) AcceptAllDiffFiles() {
 			s.Messages[i].DiffFiles[j].ReviewStatus = DiffReviewAccepted
 		}
 	}
-}
-
-// HasRunningTool reports whether the active assistant has a running tool block.
-func (s *Session) HasRunningTool() bool {
-	if s.activeAssistant < 0 || s.activeAssistant >= len(s.Messages) {
-		return false
-	}
-	si, _ := s.Messages[s.activeAssistant].FirstRunningToolLoc()
-	return si >= 0
 }

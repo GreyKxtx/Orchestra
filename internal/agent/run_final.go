@@ -55,11 +55,7 @@ func (a *Agent) flushStaged(ctx context.Context, steps int, reason string) (*Res
 		return nil, false
 	}
 	a.logf("%s: flushing %d staged op(s) before exit", reason, len(stagedOps))
-	resp, err := a.tools.FSApplyOps(ctx, tools.FSApplyOpsRequest{
-		Ops:    stagedOps,
-		DryRun: !a.opts.Apply,
-		Backup: a.opts.Backup && a.opts.Apply,
-	})
+	resp, err := a.applyStaged(ctx, stagedOps)
 	if err != nil {
 		a.logf("%s: staged flush failed: %v", reason, err)
 		return nil, false
@@ -71,6 +67,15 @@ func (a *Agent) flushStaged(ctx context.Context, steps int, reason string) (*Res
 		ApplyResponse: resp,
 		Todos:         a.todos,
 	}, true
+}
+
+// applyStaged writes the turn's staged files, or in a preview says what writing
+// them would change.
+func (a *Agent) applyStaged(ctx context.Context, staged []ops.AnyOp) (*tools.FSApplyOpsResponse, error) {
+	if !a.opts.Apply {
+		return a.tools.PreviewOps(ctx, staged)
+	}
+	return a.tools.FSApplyOps(ctx, tools.FSApplyOpsRequest{Ops: staged, Backup: a.opts.Backup})
 }
 
 // finalStepOutcome is the control-flow result of handleFinalStep.
@@ -228,11 +233,7 @@ func (a *Agent) handleFinalStep(
 	}
 
 	start := time.Now()
-	resp, err := a.tools.FSApplyOps(ctx, tools.FSApplyOpsRequest{
-		Ops:    stagedOps,
-		DryRun: !a.opts.Apply,
-		Backup: a.opts.Backup && a.opts.Apply,
-	})
+	resp, err := a.applyStaged(ctx, stagedOps)
 	applyMS := time.Since(start).Milliseconds()
 	if err != nil {
 		if pe, ok := protocol.AsError(err); ok && (pe.Code == protocol.StaleContent || pe.Code == protocol.AmbiguousMatch) {
@@ -378,10 +379,7 @@ func (a *Agent) previewStagedAfterMutatingTool(ctx context.Context, steps int) {
 	if len(stagedOps) == 0 {
 		return
 	}
-	resp, err := a.tools.FSApplyOps(ctx, tools.FSApplyOpsRequest{
-		Ops:    stagedOps,
-		DryRun: true,
-	})
+	resp, err := a.tools.PreviewOps(ctx, stagedOps)
 	if err != nil {
 		a.logf("staged preview err=%v", err)
 		return

@@ -145,16 +145,13 @@
       if (msg.parentToolCallId) patch.parentToolCallId = msg.parentToolCallId;
       upsertSubagentTask(taskId, patch);
     } else if (msg.phase === "done") {
-      const st =
-        msg.status === "done"
-          ? "done"
-          : msg.status === "error" || msg.status === "timeout"
-            ? "error"
-            : "done";
+      // "incomplete" was stopped with work left. What is not known to have
+      // ended well did not: "timeout", "cancelled" and whatever comes later.
+      const st = msg.status === "done" || msg.status === "incomplete" ? msg.status : "error";
       const patch = { status: st, endedAt: msg.at || Date.now(), waitingFor: [], waitReason: "" };
       if (msg.result) patch.result = String(msg.result);
-      if (st === "error" && msg.error) {
-        patch.error = String(msg.error);
+      if (st !== "done") {
+        patch.error = String(msg.error || (st === "error" && msg.status !== "error" && msg.status) || "");
       }
       const lessonHint = String(msg.lessonPromoteSuggestion || "").trim();
       const playbookHint = String(msg.playbookPromoteSuggestion || "").trim();
