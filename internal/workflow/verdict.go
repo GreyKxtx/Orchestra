@@ -21,13 +21,13 @@ const (
 //
 // No answer is acceptance: the reviewer looked and had nothing to object. An
 // answer with neither word in it is a rejection, since another round costs
-// less than bad code — but only one given as the answer (task_result). Closing
-// words are what a model says when it forgot to answer, and count against the
-// work only when they reject it.
+// less than bad code. Only what was given as the answer (task_result) is read
+// so: closing words are no verdict — "it now rejects empty input" praises the
+// work — and are passed on as they are.
 func readVerdict(out *StageOutcome) (marker, text string) {
 	answer := strings.TrimSpace(out.Output)
-	if answer == "" {
-		return VerdictAccepted, ""
+	if answer == "" || !out.Answered {
+		return VerdictAccepted, answer
 	}
 	var v struct {
 		Status string   `json:"status"`
@@ -43,7 +43,7 @@ func readVerdict(out *StageOutcome) (marker, text string) {
 	switch lower := strings.ToLower(answer); {
 	case strings.Contains(lower, "reject"):
 		return VerdictRejected, answer
-	case strings.Contains(lower, "accept"), !out.Answered:
+	case strings.Contains(lower, "accept"):
 		return VerdictAccepted, answer
 	}
 	return VerdictRejected, answer

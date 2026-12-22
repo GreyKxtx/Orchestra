@@ -51,11 +51,9 @@ func TestVerdict_IsReadFromTheAnswer(t *testing.T) {
 		{"reject outweighs accept", "partially accept but REJECT overall", true, false, "partially accept but REJECT overall"},
 		{"neither", "the implementation is fine overall", true, false, "the implementation is fine overall"},
 		{"nothing", "", true, true, ""},
-		// Closing words are not an answer: they stop the work only when they
-		// say so.
+		// Closing words are not an answer, whatever is in them.
 		{"closing words", "I have read both files.", false, true, "I have read both files."},
-		{"closing words that reject", "I reject this change: it breaks a.go.", false, false, "I reject this change: it breaks a.go."},
-		{"a JSON closing", `{"status":"reject","reason":"no"}`, false, false, "no"},
+		{"closing words with a verdict's word", "Fine: the parser now rejects empty input.", false, true, "Fine: the parser now rejects empty input."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			res, calls := checkedOnce(t, tc.answer, tc.answered)
