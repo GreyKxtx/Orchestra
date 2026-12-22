@@ -62,6 +62,12 @@ func (c *Core) SkillInvoke(ctx context.Context, params SkillInvokeParams) (*Skil
 	if strings.TrimSpace(params.Name) == "" {
 		return nil, protocol.NewError(protocol.InvalidParams, "skill name is empty", nil)
 	}
+	leave, err := c.enterTurn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer leave()
+	c = c.pinned()
 	// No argument is a normal way to run a command: a command file carries its
 	// own instructions, and $ARGUMENTS is what the person typed after the name
 	// — often nothing at all (.claude/commands/*.md is written that way).
@@ -110,9 +116,7 @@ func (c *Core) SkillInvoke(ctx context.Context, params SkillInvokeParams) (*Skil
 	})
 
 	// skill.invoke is always a preview (it has no Apply parameter), on a
-	// turn of its own. runMu is held shared.
-	c.runMu.RLock()
-	defer c.runMu.RUnlock()
+	// turn of its own.
 	turn := c.tools.NewTurn(tools.TurnOptions{DryRun: true, Memory: memory.ConfigFrom(c.cfg.Memory)})
 	defer turn.Close()
 	ctx = tools.WithTurn(ctx, turn)

@@ -74,7 +74,7 @@ func (c *Core) turnLogger() *llm.Logger {
 	if l := llm.LoggerOf(c.llmClient); l != nil {
 		return l
 	}
-	return llm.NewLogger(c.workspaceRoot)
+	return c.newLLMLogger()
 }
 
 // llmSummaryNote asks the compaction model to summarise the turn. It returns

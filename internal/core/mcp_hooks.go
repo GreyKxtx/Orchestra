@@ -46,7 +46,7 @@ func newMCPHost(model func() (llm.Client, string)) *mcpHost {
 }
 
 // samplingTarget is the model an MCP server samples with, published by the
-// writers of c.llmClient / c.cfg.LLM so the MCP goroutine never reads those
+// writers of the core's client and config so the MCP goroutine never reads those
 // fields directly. A writer that forgets to publish leaves sampling on the
 // previous model — stale, but never a data race.
 type samplingTarget struct {
@@ -56,11 +56,12 @@ type samplingTarget struct {
 }
 
 // publishSamplingTarget snapshots the current model. Call after every change
-// to c.llmClient or c.cfg.LLM.Model, while still holding runMu.
+// to the published client or model.
 func (c *Core) publishSamplingTarget() {
 	if c == nil {
 		return
 	}
+	c = c.pinned()
 	var model string
 	if c.cfg != nil {
 		model = c.cfg.LLM.Model

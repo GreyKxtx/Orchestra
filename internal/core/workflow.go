@@ -72,6 +72,12 @@ func (c *Core) WorkflowRun(ctx context.Context, params WorkflowRunParams) (*Work
 	if strings.TrimSpace(params.Arguments) == "" {
 		return nil, protocol.NewError(protocol.InvalidParams, "workflow arguments are empty", nil)
 	}
+	leave, err := c.enterTurn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer leave()
+	c = c.pinned()
 
 	ws, err := workflow.Discover(c.workspaceRoot)
 	if err != nil {
@@ -132,9 +138,7 @@ func (c *Core) WorkflowRun(ctx context.Context, params WorkflowRunParams) (*Work
 	})
 
 	// The workflow's own turn: its stages stage there, and params.Apply
-	// decides whether they commit. runMu is held shared.
-	c.runMu.RLock()
-	defer c.runMu.RUnlock()
+	// decides whether they commit.
 	turn := c.tools.NewTurn(tools.TurnOptions{DryRun: true, Apply: params.Apply, Memory: memory.ConfigFrom(c.cfg.Memory)})
 	defer turn.Close()
 	ctx = tools.WithTurn(ctx, turn)

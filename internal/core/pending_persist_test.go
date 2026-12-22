@@ -79,7 +79,7 @@ func TestSessionPending_SettlingReachesTheSessionFile(t *testing.T) {
 				if _, err := os.Stat(filepath.Join(root, "a.txt")); err != nil {
 					t.Fatalf("a.txt was not written: %v", err)
 				}
-			} else if _, err := c.SessionDiscardPending(SessionDiscardPendingParams{SessionID: sid}); err != nil {
+			} else if _, err := c.SessionDiscardPending(context.Background(), SessionDiscardPendingParams{SessionID: sid}); err != nil {
 				t.Fatalf("discard_pending: %v", err)
 			}
 

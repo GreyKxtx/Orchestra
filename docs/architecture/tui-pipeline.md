@@ -117,7 +117,8 @@ Legacy v0 (sessionstore-only) и v1 (core-only) мигрируют автома�
 |-------|----------|------------|
 | TUI `handleEnter` | `go func` + `context.WithCancel` | Фоновый `session.message` / workflow / skill |
 | `rpcclient` | `events` chan (buf 64), coalesce deltas on full | Streaming UI |
-| Core | `runMu` | Сериализация Runner: `AgentRun`, `SessionMessage`, `SessionApplyPending`, `OpsApply`, workflow/skill |
+| Core | `runMu` (RWMutex) | Ходы и `OpsApply` держат его совместно; монопольно — только замена того, чем ход пользуется (MCP-серверы, доверие, перечитанный конфиг), и только попыткой: в очередь за ходом никто не встаёт |
+| Core | `cfgMu`, `cfgWriter` | Опубликованный конфиг неизменяем: правка делается на копии (`editConfig`) и публикуется; ход держит свою пару конфиг + клиент (`Core.pinned`) |
 | Core | `initMu` | Initialize handshake |
 | Core session | `Session.mu`, `Manager.mu` | History / busy / cancel |
 | TUI | `state.TurnFSM` | idle → composing → running → applying |

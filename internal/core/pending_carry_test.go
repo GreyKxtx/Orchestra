@@ -387,7 +387,7 @@ func TestPending_RewindKeepsTheEdits(t *testing.T) {
 func TestPending_DiscardedEditsDoNotComeBack(t *testing.T) {
 	r := newPendingRig(t, nil)
 	r.message(SessionMessageParams{}, writeCall("a.txt", "from a\n"), writeCall("b.txt", "from b\n"))
-	if _, err := r.c.SessionDiscardPending(SessionDiscardPendingParams{SessionID: r.sid, Paths: []string{"a.txt"}}); err != nil {
+	if _, err := r.c.SessionDiscardPending(context.Background(), SessionDiscardPendingParams{SessionID: r.sid, Paths: []string{"a.txt"}}); err != nil {
 		t.Fatal(err)
 	}
 	r.message(SessionMessageParams{Content: "and now?"})
@@ -395,7 +395,7 @@ func TestPending_DiscardedEditsDoNotComeBack(t *testing.T) {
 	r.restart()
 	r.message(SessionMessageParams{Content: "and now?"})
 	r.wantPending(map[string]string{"b.txt": "from b\n"})
-	if _, err := r.c.SessionDiscardPending(SessionDiscardPendingParams{SessionID: r.sid}); err != nil {
+	if _, err := r.c.SessionDiscardPending(context.Background(), SessionDiscardPendingParams{SessionID: r.sid}); err != nil {
 		t.Fatal(err)
 	}
 	r.message(SessionMessageParams{Content: "and now?"})

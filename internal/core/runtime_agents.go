@@ -1,6 +1,7 @@
 package core
 
 import (
+	"context"
 	"strings"
 
 	"github.com/orchestra/orchestra/internal/config"
@@ -15,16 +16,15 @@ type AgentsListResult struct {
 	AvailableTools []string                 `json:"available_tools"`
 }
 
-// AgentsList returns custom agents from cfg. Read-only: takes cfgMu.RLock
-// instead of runMu so it responds instantly during a long agent turn
-// (session.message holds runMu for the whole turn — an RPC-side timeout here
-// looked like "rpc timeout after 15000ms: agents.list" in the extension).
+// AgentsList returns custom agents from the published config. It takes no part
+// in runMu, so it responds instantly during a long agent turn (an RPC-side
+// timeout here looked like "rpc timeout after 15000ms: agents.list" in the
+// extension).
 func (c *Core) AgentsList(_ AgentsListParams) (*AgentsListResult, error) {
+	c = c.pinned()
 	if c == nil || c.cfg == nil {
 		return nil, protocol.NewError(protocol.ExecFailed, "core is nil", nil)
 	}
-	c.cfgMu.RLock()
-	defer c.cfgMu.RUnlock()
 	agents := append([]config.AgentDefinition(nil), c.cfg.Agents...)
 	return &AgentsListResult{
 		Agents:         agents,
@@ -52,7 +52,8 @@ type AgentsDeleteResult struct {
 }
 
 // AgentsUpsert validates and saves a custom agent definition.
-func (c *Core) AgentsUpsert(params AgentsUpsertParams) (*AgentsUpsertResult, error) {
+func (c *Core) AgentsUpsert(ctx context.Context, params AgentsUpsertParams) (*AgentsUpsertResult, error) {
+	c = c.pinned()
 	if c == nil || c.cfg == nil {
 		return nil, protocol.NewError(protocol.ExecFailed, "core is nil", nil)
 	}
@@ -67,49 +68,39 @@ func (c *Core) AgentsUpsert(params AgentsUpsertParams) (*AgentsUpsertResult, err
 		})
 	}
 
-	c.runMu.Lock()
-	defer c.runMu.Unlock()
+	e, err := c.editConfig(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer e.done()
 
-	c.cfgMu.Lock()
-	prev := append([]config.AgentDefinition(nil), c.cfg.Agents...)
 	found := false
-	for i := range c.cfg.Agents {
-		if c.cfg.Agents[i].Name == agent.Name {
-			c.cfg.Agents[i] = agent
+	for i := range e.cfg.Agents {
+		if e.cfg.Agents[i].Name == agent.Name {
+			e.cfg.Agents[i] = agent
 			found = true
 			break
 		}
 	}
 	if !found {
-		c.cfg.Agents = append(c.cfg.Agents, agent)
+		e.cfg.Agents = append(e.cfg.Agents, agent)
 	}
-	// Re-run agent validation by checking via a temp ProjectConfig copy path:
-	if err := c.cfg.ValidateAgentsOnly(); err != nil {
-		c.cfg.Agents = prev
-		c.cfgMu.Unlock()
+	if err := e.cfg.ValidateAgentsOnly(); err != nil {
 		return nil, protocol.NewError(protocol.InvalidParams, err.Error(), nil)
 	}
-	c.cfgMu.Unlock()
-
-	persisted := false
-	if persistDefaultTrue(params.Persist) {
-		ok, err := c.saveConfigLocked()
-		if err != nil {
-			c.cfgMu.Lock()
-			c.cfg.Agents = prev
-			c.cfgMu.Unlock()
-			return nil, protocol.NewError(protocol.ExecFailed, "failed to persist agents: "+err.Error(), nil)
-		}
-		persisted = ok
+	persisted, err := e.saveOrDrop(persistDefaultTrue(params.Persist))
+	if err != nil {
+		return nil, protocol.NewError(protocol.ExecFailed, "failed to persist agents: "+err.Error(), nil)
 	}
 	return &AgentsUpsertResult{
-		Agents:    append([]config.AgentDefinition(nil), c.cfg.Agents...),
+		Agents:    append([]config.AgentDefinition(nil), e.cfg.Agents...),
 		Persisted: persisted,
 	}, nil
 }
 
 // AgentsDelete removes a custom agent.
-func (c *Core) AgentsDelete(params AgentsDeleteParams) (*AgentsDeleteResult, error) {
+func (c *Core) AgentsDelete(ctx context.Context, params AgentsDeleteParams) (*AgentsDeleteResult, error) {
+	c = c.pinned()
 	if c == nil || c.cfg == nil {
 		return nil, protocol.NewError(protocol.ExecFailed, "core is nil", nil)
 	}
@@ -117,12 +108,15 @@ func (c *Core) AgentsDelete(params AgentsDeleteParams) (*AgentsDeleteResult, err
 	if name == "" {
 		return nil, protocol.NewError(protocol.InvalidParams, "name is required", nil)
 	}
-	c.runMu.Lock()
-	defer c.runMu.Unlock()
+	e, err := c.editConfig(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer e.done()
 
-	next := make([]config.AgentDefinition, 0, len(c.cfg.Agents))
+	next := make([]config.AgentDefinition, 0, len(e.cfg.Agents))
 	found := false
-	for _, a := range c.cfg.Agents {
+	for _, a := range e.cfg.Agents {
 		if a.Name == name {
 			found = true
 			continue
@@ -132,19 +126,13 @@ func (c *Core) AgentsDelete(params AgentsDeleteParams) (*AgentsDeleteResult, err
 	if !found {
 		return nil, protocol.NewError(protocol.InvalidParams, "agent not found", map[string]any{"name": name})
 	}
-	c.cfgMu.Lock()
-	c.cfg.Agents = next
-	c.cfgMu.Unlock()
-	persisted := false
-	if persistDefaultTrue(params.Persist) {
-		ok, err := c.saveConfigLocked()
-		if err != nil {
-			return nil, protocol.NewError(protocol.ExecFailed, "failed to persist agents: "+err.Error(), nil)
-		}
-		persisted = ok
+	e.cfg.Agents = next
+	persisted, err := e.saveOrDrop(persistDefaultTrue(params.Persist))
+	if err != nil {
+		return nil, protocol.NewError(protocol.ExecFailed, "failed to persist agents: "+err.Error(), nil)
 	}
 	return &AgentsDeleteResult{
-		Agents:    append([]config.AgentDefinition(nil), c.cfg.Agents...),
+		Agents:    append([]config.AgentDefinition(nil), e.cfg.Agents...),
 		Persisted: persisted,
 	}, nil
 }

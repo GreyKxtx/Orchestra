@@ -27,8 +27,6 @@ func (c *Core) startModelLimitDiscovery() {
 	if c == nil || c.cfg == nil {
 		return
 	}
-	// A value copy: the goroutine must not read cfg.LLM while writers are
-	// mutating it under runMu.
 	snapshot := c.cfg.LLM
 	if strings.TrimSpace(snapshot.APIBase) == "" {
 		return
@@ -59,7 +57,7 @@ func (c *Core) startModelLimitDiscovery() {
 // RefreshConfigIfChanged does whenever the file's mtime moves — gets the
 // discovered window back on the next call instead of losing it.
 func (c *Core) applyDiscoveredModelLimits() {
-	if c == nil || c.cfg == nil || c.llmClientInjected {
+	if c == nil || c.llmClientInjected {
 		return
 	}
 	c.limitsMu.Lock()
@@ -68,21 +66,27 @@ func (c *Core) applyDiscoveredModelLimits() {
 	if lim == nil {
 		return
 	}
-	if !c.runMu.TryLock() {
-		return // agent turn in flight; retried on the next RPC
-	}
-	defer c.runMu.Unlock()
-
-	c.cfgMu.Lock()
 	// The model may have been switched since the ask went out; a window
-	// measured for one model says nothing about another.
-	sameModel := strings.EqualFold(strings.TrimSpace(c.cfg.LLM.Model), strings.TrimSpace(lim.Model))
-	changed := sameModel && llm.ApplyDiscoveredLimits(&c.cfg.LLM, *lim)
-	fresh := c.cfg.LLM
-	c.cfgMu.Unlock()
-	if !changed {
+	// measured for one model says nothing about another. Looked at before a
+	// change is begun: this runs ahead of every RPC and has something to do
+	// once.
+	current := c.pinned().cfg.Clone()
+	if !strings.EqualFold(strings.TrimSpace(current.LLM.Model), strings.TrimSpace(lim.Model)) ||
+		!llm.ApplyDiscoveredLimits(&current.LLM, *lim) {
 		return
 	}
-	c.llmClient = llm.BuildClient(fresh, c.cfg.LLMRegistry(), c.newLLMLogger())
-	c.publishSamplingTarget()
+	// Another change is being made: the next RPC retries, this one does not
+	// wait for it.
+	now, cancel := context.WithCancel(context.Background())
+	cancel()
+	e, err := c.editConfig(now)
+	if err != nil {
+		return
+	}
+	defer e.done()
+	if strings.EqualFold(strings.TrimSpace(e.cfg.LLM.Model), strings.TrimSpace(lim.Model)) &&
+		llm.ApplyDiscoveredLimits(&e.cfg.LLM, *lim) {
+		e.client = llm.BuildClient(e.cfg.LLM, e.cfg.LLMRegistry(), c.newLLMLogger())
+		e.publish()
+	}
 }

@@ -1,6 +1,7 @@
 package core
 
 import (
+	"context"
 	"strings"
 
 	"github.com/orchestra/orchestra/internal/prompt"
@@ -10,6 +11,7 @@ import (
 
 // RuntimeGetSystemPrompt returns the workspace system override text.
 func (c *Core) RuntimeGetSystemPrompt(_ RuntimeGetSystemPromptParams) (*RuntimeGetSystemPromptResult, error) {
+	c = c.pinned()
 	if c == nil || c.cfg == nil {
 		return nil, protocol.NewError(protocol.ExecFailed, "core is nil", nil)
 	}
@@ -23,13 +25,11 @@ func (c *Core) RuntimeGetSystemPrompt(_ RuntimeGetSystemPromptParams) (*RuntimeG
 }
 
 // RuntimeSetSystemPrompt writes/clears .orchestra/system.txt and optional prompt_family.
-func (c *Core) RuntimeSetSystemPrompt(params RuntimeSetSystemPromptParams) (*RuntimeSetSystemPromptResult, error) {
+func (c *Core) RuntimeSetSystemPrompt(ctx context.Context, params RuntimeSetSystemPromptParams) (*RuntimeSetSystemPromptResult, error) {
+	c = c.pinned()
 	if c == nil || c.cfg == nil {
 		return nil, protocol.NewError(protocol.ExecFailed, "core is nil", nil)
 	}
-	c.runMu.Lock()
-	defer c.runMu.Unlock()
-
 	if params.Clear {
 		if err := prompt.WriteSystemOverride(c.workspaceRoot, ""); err != nil {
 			return nil, protocol.NewError(protocol.ExecFailed, "clear system.txt: "+err.Error(), nil)
@@ -40,22 +40,24 @@ func (c *Core) RuntimeSetSystemPrompt(params RuntimeSetSystemPromptParams) (*Run
 		}
 	}
 
-	persisted := false
+	persisted, family := false, c.cfg.LLM.PromptFamily
 	if params.PromptFamily != nil {
-		c.cfg.LLM.PromptFamily = strings.TrimSpace(*params.PromptFamily)
-		if persistDefaultTrue(params.Persist) {
-			ok, err := c.saveConfigLocked()
-			if err != nil {
-				return nil, protocol.NewError(protocol.ExecFailed, "failed to persist prompt_family: "+err.Error(), nil)
-			}
-			persisted = ok
+		e, err := c.editConfig(ctx)
+		if err != nil {
+			return nil, err
+		}
+		defer e.done()
+		family = strings.TrimSpace(*params.PromptFamily)
+		e.cfg.LLM.PromptFamily = family
+		if persisted, err = e.commit(persistDefaultTrue(params.Persist)); err != nil {
+			return nil, protocol.NewError(protocol.ExecFailed, "failed to persist prompt_family: "+err.Error(), nil)
 		}
 	}
 
 	content := prompt.LoadSystemOverride(c.workspaceRoot)
 	return &RuntimeSetSystemPromptResult{
 		HasOverride:  content != "",
-		PromptFamily: c.cfg.LLM.PromptFamily,
+		PromptFamily: family,
 		Persisted:    persisted,
 		Path:         prompt.SystemOverridePath(c.workspaceRoot),
 	}, nil

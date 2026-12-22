@@ -88,9 +88,9 @@ func (c *Core) housekeep() {
 
 	c.sessions.EvictIdle(sessionIdleUnload)
 	keep, maxAge := config.DefaultRetentionSessions, time.Duration(0)
-	if c.cfg != nil {
-		keep = c.cfg.Retention.Sessions
-		maxAge = time.Duration(c.cfg.Retention.SessionMaxAgeDays) * 24 * time.Hour
+	if cfg := c.pinned().cfg; cfg != nil {
+		keep = cfg.Retention.Sessions
+		maxAge = time.Duration(cfg.Retention.SessionMaxAgeDays) * 24 * time.Hour
 	}
 	protect := map[string]bool{}
 	for _, id := range c.sessions.IDs() {
@@ -437,6 +437,7 @@ func (c *Core) SessionMessage(ctx context.Context, params SessionMessageParams) 
 	if strings.TrimSpace(params.SessionID) == "" {
 		return nil, protocol.NewError(protocol.InvalidLLMOutput, "session_id is empty", nil)
 	}
+	c = c.pinned()
 	// A resumed turn is the turn its checkpoint recorded: its message, mode
 	// and apply. The request brings only the consent (checkpoint.go).
 	var resumed *checkpoint.Checkpoint
@@ -585,10 +586,14 @@ func (c *Core) SessionMessage(ctx context.Context, params SessionMessageParams) 
 
 	// Same staging contract as AgentRun, on this session's own turn: tools
 	// stage write/edit there; params.Apply commits at end and unlocks bash.
-	// runMu is held shared — turns of different sessions run at once, and
-	// only a change to the core's shared state waits for them.
-	c.runMu.RLock()
-	defer c.runMu.RUnlock()
+	// runMu is held shared — turns of different sessions run at once. The
+	// config and the client are the ones published now, for the whole turn.
+	leave, err := c.enterTurn(turnCtx)
+	if err != nil {
+		return nil, err
+	}
+	defer leave()
+	c = c.pinned()
 	turn := sess.Turn(c.tools)
 	turn.Begin(params.Apply, params.SessionID, memory.ConfigFrom(c.cfg.Memory))
 	defer turn.End()

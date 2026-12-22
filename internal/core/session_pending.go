@@ -253,12 +253,15 @@ func (c *Core) openPending(sessionID string) (*coresession.Session, *tools.Turn,
 // SessionDiscardPending drops pending edits without writing to disk: all of
 // them, or with Paths only those files, so a reviewer can throw away one bad
 // edit without losing the good ones.
-func (c *Core) SessionDiscardPending(params SessionDiscardPendingParams) (*SessionDiscardPendingResult, error) {
+func (c *Core) SessionDiscardPending(ctx context.Context, params SessionDiscardPendingParams) (*SessionDiscardPendingResult, error) {
 	if c == nil {
 		return nil, protocol.NewError(protocol.ExecFailed, "core is nil", nil)
 	}
-	c.runMu.RLock()
-	defer c.runMu.RUnlock()
+	release, err := c.shareRun(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	sess, turn, err := c.openPending(params.SessionID)
 	if err != nil {
 		return nil, err
@@ -289,8 +292,11 @@ func (c *Core) SessionApplyPending(ctx context.Context, params SessionApplyPendi
 	if c == nil {
 		return nil, protocol.NewError(protocol.ExecFailed, "core is nil", nil)
 	}
-	c.runMu.RLock()
-	defer c.runMu.RUnlock()
+	release, err := c.shareRun(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	sess, turn, err := c.openPending(params.SessionID)
 	if err != nil {
 		return nil, err

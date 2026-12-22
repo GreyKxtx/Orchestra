@@ -95,9 +95,10 @@ func TestRunMu_OpsApplyRunsDuringATurn(t *testing.T) {
 	}
 }
 
-// TestRunMu_ConfigRefreshWaitsForTheTurn: what changes the core's shared
-// state takes runMu exclusively, so it still waits for the turns in flight
-// — swapping the model or the config under a running agent would race it.
+// TestRunMu_ConfigRefreshWaitsForTheTurn: what replaces something a turn is
+// using — the MCP servers, a config reloaded from disk — takes runMu
+// exclusively, so it still happens only between turns. A settings change does
+// not: it is made on a copy (settings_during_turn_test.go).
 func TestRunMu_ConfigRefreshWaitsForTheTurn(t *testing.T) {
 	root := t.TempDir()
 	release := make(chan struct{})

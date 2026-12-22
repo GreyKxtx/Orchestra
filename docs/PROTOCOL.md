@@ -341,6 +341,8 @@ enough.
 
 Hot-swap active LLM model for this core process (no client respawn). Optionally persists to `.orchestra.yml` (default `persist: true`), same intent as TUI `/model`.
 
+Настройки меняются сразу, даже когда идут ходы (`runtime.set_model`, `runtime.configure_llm`, `runtime.configure_orchestra`, `runtime.set_system_prompt`, `agents.upsert` / `agents.delete`, `index.configure`): идущий ход дорабатывает на той конфигурации и той модели, с которыми начался, следующий начинается на новых. Ни один из этих методов не ждёт конца хода. Правка `.orchestra.yml`, сделанная другой программой во время хода, при сохранении не теряется: изменение накладывается на файл, каким он стал.
+
 `params`:
 
 - `model` (string, required)
@@ -444,7 +446,7 @@ Returns configured MCP servers with runtime `status` (`running` | `disabled` | `
 
 ### `mcp.upsert` / `mcp.delete` / `mcp.set_disabled`
 
-Mutate `mcp.servers` in `.orchestra.yml` (default `persist: true`) and **hot-reload** the in-process MCP manager (`ReplaceMCP`) without killing chat sessions. Startup failures are non-fatal and surfaced as `warnings` / per-server `error`.
+Mutate `mcp.servers` in `.orchestra.yml` (default `persist: true`) and **hot-reload** the in-process MCP manager (`ReplaceMCP`) without killing chat sessions. Идущий ход пользуется этими серверами, поэтому во время хода вызов сразу отклоняется: `ExecFailed`, «a turn is running; change the MCP servers after it ends». Startup failures are non-fatal and surfaced as `warnings` / per-server `error`.
 
 Server fields: `name`, `command[]`, `env`, `disabled`, `call_timeout_s`, `allowed_tools`.
 
@@ -556,7 +558,7 @@ Hot-save index scope + embed settings to `.orchestra.yml` (default `persist: tru
 
 ### `index.rebuild`
 
-Synchronous incremental CKG rescan (`UpdateGraph`). Returns updated graph stats.
+Synchronous incremental CKG rescan (`UpdateGraph`). Returns updated graph stats. Runs beside turns, as `index.embed` does.
 
 ### `index.embed`
 
@@ -950,6 +952,7 @@ Response `result`:
 
 - `recorded` (bool) — `false` означает, что для этой сессии лога нет и не будет: сессия либо создана до появления этой фичи (у неё есть история, но нет sidecar-файла), либо не существует. Сессия, у которой ещё не было ни одного хода, — это `recorded: true, events: []`: лог заводится первым запуском агента, и до этого «ничего не произошло» — правда, а «сессия старше лога» — нет. Клиент должен показать разные сообщения для `false` и для пустого `true`, а не одну пустую таблицу.
 - `events` (array of `{seq, time_ms, type, source, data}`) — никогда не `null`, пустой лог сериализуется как `[]`
+- `unreadable` (int, опционально) — сколько строк лога не удалось разобрать; их нет в `events`. Поля нет, когда лог цел: клиент, получивший его, показывает неполный лог и должен об этом сказать
 
 Пример:
 

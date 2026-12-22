@@ -18,6 +18,7 @@ import (
 
 // hooksRunner builds the runner for one session, or nil when hooks are off.
 func (c *Core) hooksRunner(sessionID string) *hooks.Runner {
+	c = c.pinned()
 	if c == nil || c.cfg == nil {
 		return nil
 	}

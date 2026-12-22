@@ -156,6 +156,14 @@ func (c *Core) AgentRun(ctx context.Context, params AgentRunParams) (*AgentRunRe
 	if c == nil {
 		return nil, protocol.NewError(protocol.ExecFailed, "core is nil", nil)
 	}
+	// The run has the config and the client of this moment to its end, and
+	// what it uses of the core's shared state is not replaced under it.
+	leave, err := c.enterTurn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer leave()
+	c = c.pinned()
 	// A resumed run is the run its checkpoint recorded: its query, mode and
 	// apply. The request brings only the consent (checkpoint.go).
 	var resumed *checkpoint.Checkpoint
@@ -250,10 +258,7 @@ func (c *Core) AgentRun(ctx context.Context, params AgentRunParams) (*AgentRunRe
 
 	// Semantic dry-run pipeline: edit/write always go through the turn's
 	// staging + LSP. params.Apply controls commit-to-disk at end of turn,
-	// not per-tool live writes; apply:true also unlocks bash. runMu is held
-	// shared: only a change to the core's shared state waits for the turn.
-	c.runMu.RLock()
-	defer c.runMu.RUnlock()
+	// not per-tool live writes; apply:true also unlocks bash.
 	// Registered after the turn so it runs before its Close (defers are
 	// LIFO): children still running stop while the overlay stands.
 	defer launch.Close()
@@ -427,6 +432,13 @@ func (c *Core) ToolCall(ctx context.Context, params ToolCallParams) (json.RawMes
 	if strings.TrimSpace(params.Name) == "" {
 		return nil, protocol.NewError(protocol.InvalidLLMOutput, "tool name is empty", nil)
 	}
+	// The tool uses what an MCP restart or a config reload replaces.
+	release, err := c.shareRun(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	c = c.pinned()
 
 	// Consent policy: bash is blocked by default (Confirm=true).
 	// Allowed when: Confirm=false (allow all), OR command is in exec.allow list.
@@ -485,8 +497,8 @@ func (c *Core) Close() error {
 		if c.limitsCancel != nil {
 			c.limitsCancel()
 		}
-		if c.mcpManager != nil {
-			c.mcpManager.Close()
+		if mgr := c.mcpServers(); mgr != nil {
+			mgr.Close()
 		}
 		if c.tools != nil {
 			if err := c.tools.Close(); err != nil {
@@ -503,10 +515,11 @@ func (c *Core) Close() error {
 
 // mcpToolDefs returns MCP tool definitions if a manager is active.
 func (c *Core) mcpToolDefs() []llm.ToolDef {
-	if c.mcpManager == nil || c.mcpManager.IsEmpty() {
+	mgr := c.mcpServers()
+	if mgr == nil || mgr.IsEmpty() {
 		return nil
 	}
-	return c.mcpManager.ListToolDefs()
+	return mgr.ListToolDefs()
 }
 
 // extraToolDefs is the ExtraTools slice for agent runs: MCP tools plus

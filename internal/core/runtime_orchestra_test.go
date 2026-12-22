@@ -1,6 +1,7 @@
 package core_test
 
 import (
+	"context"
 	"path/filepath"
 	"testing"
 
@@ -54,7 +55,7 @@ func TestRuntimeGetConfigureOrchestra(t *testing.T) {
 		t.Fatalf("complex tier: %+v", got.Roles[2])
 	}
 
-	_, err = c.RuntimeConfigureOrchestra(core.RuntimeConfigureOrchestraParams{
+	_, err = c.RuntimeConfigureOrchestra(context.Background(), core.RuntimeConfigureOrchestraParams{
 		Roles: []core.RuntimeOrchestraRole{
 			{Key: "planner", Provider: "openrouter", Model: "anthropic/claude-3-opus"},
 			{Key: "lead", Provider: "openrouter", Model: "anthropic/claude-3.5-sonnet"},

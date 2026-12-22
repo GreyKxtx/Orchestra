@@ -28,7 +28,7 @@ func TestAgentsUpsertDelete(t *testing.T) {
 	t.Cleanup(func() { _ = c.Close() })
 
 	persist := true
-	res, err := c.AgentsUpsert(core.AgentsUpsertParams{
+	res, err := c.AgentsUpsert(context.Background(), core.AgentsUpsertParams{
 		Agent: config.AgentDefinition{
 			Name:         "reviewer",
 			SystemPrompt: "review carefully",
@@ -43,14 +43,14 @@ func TestAgentsUpsertDelete(t *testing.T) {
 		t.Fatalf("unexpected: %+v", res)
 	}
 
-	_, err = c.AgentsUpsert(core.AgentsUpsertParams{
+	_, err = c.AgentsUpsert(context.Background(), core.AgentsUpsertParams{
 		Agent: config.AgentDefinition{Name: "build", SystemPrompt: "x"},
 	})
 	if err == nil {
 		t.Fatal("expected built-in name rejection")
 	}
 
-	del, err := c.AgentsDelete(core.AgentsDeleteParams{Name: "reviewer", Persist: &persist})
+	del, err := c.AgentsDelete(context.Background(), core.AgentsDeleteParams{Name: "reviewer", Persist: &persist})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +76,7 @@ func TestSystemPromptOverride(t *testing.T) {
 	t.Cleanup(func() { _ = c.Close() })
 
 	content := "You are a custom system prompt."
-	set, err := c.RuntimeSetSystemPrompt(core.RuntimeSetSystemPromptParams{Content: &content})
+	set, err := c.RuntimeSetSystemPrompt(context.Background(), core.RuntimeSetSystemPromptParams{Content: &content})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +91,7 @@ func TestSystemPromptOverride(t *testing.T) {
 	if err != nil || !g.HasOverride || g.Content != content {
 		t.Fatalf("get: %+v err=%v", g, err)
 	}
-	cleared, err := c.RuntimeSetSystemPrompt(core.RuntimeSetSystemPromptParams{Clear: true})
+	cleared, err := c.RuntimeSetSystemPrompt(context.Background(), core.RuntimeSetSystemPromptParams{Clear: true})
 	if err != nil || cleared.HasOverride {
 		t.Fatalf("clear: %+v err=%v", cleared, err)
 	}
@@ -198,7 +198,7 @@ func TestIndexStatusConfigure(t *testing.T) {
 
 	ctxKB := 128
 	persist := true
-	cfgRes, err := c.IndexConfigure(core.IndexConfigureParams{
+	cfgRes, err := c.IndexConfigure(context.Background(), core.IndexConfigureParams{
 		ContextLimitKB: &ctxKB,
 		EmbedModel:     "nomic-embed",
 		Persist:        &persist,

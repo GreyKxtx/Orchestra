@@ -1,6 +1,7 @@
 package core
 
 import (
+	"context"
 	"strings"
 
 	"github.com/orchestra/orchestra/internal/config"
@@ -145,6 +146,7 @@ func firstNonEmpty(vals ...string) string {
 
 // RuntimeGetOrchestra returns orchestra planner/tier configuration for UI.
 func (c *Core) RuntimeGetOrchestra(_ RuntimeGetOrchestraParams) (*RuntimeGetOrchestraResult, error) {
+	c = c.pinned()
 	if c == nil || c.cfg == nil {
 		return nil, protocol.NewError(protocol.ExecFailed, "core is nil", nil)
 	}
@@ -164,7 +166,8 @@ func (c *Core) RuntimeGetOrchestra(_ RuntimeGetOrchestraParams) (*RuntimeGetOrch
 }
 
 // RuntimeConfigureOrchestra persists orchestra roles/tiers (parity with TUI /orchestra dialog).
-func (c *Core) RuntimeConfigureOrchestra(params RuntimeConfigureOrchestraParams) (*RuntimeConfigureOrchestraResult, error) {
+func (c *Core) RuntimeConfigureOrchestra(ctx context.Context, params RuntimeConfigureOrchestraParams) (*RuntimeConfigureOrchestraResult, error) {
+	c = c.pinned()
 	if c == nil || c.cfg == nil {
 		return nil, protocol.NewError(protocol.ExecFailed, "core is nil", nil)
 	}
@@ -173,10 +176,13 @@ func (c *Core) RuntimeConfigureOrchestra(params RuntimeConfigureOrchestraParams)
 		persist = *params.Persist
 	}
 
-	c.runMu.Lock()
-	defer c.runMu.Unlock()
+	e, err := c.editConfig(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer e.done()
 
-	cfg := c.cfg
+	cfg := e.cfg
 	if cfg.Providers == nil {
 		cfg.Providers = map[string]config.LLMConfig{}
 	}
@@ -266,14 +272,9 @@ func (c *Core) RuntimeConfigureOrchestra(params RuntimeConfigureOrchestraParams)
 		cfg.Orchestra.WorkerLLMVerifyEnabled = &v
 	}
 
-	if persist {
-		if err := saveConfigKeysOut(c.configFilePath(), cfg); err != nil {
-			return nil, protocol.NewError(protocol.ExecFailed, "save orchestra config: "+err.Error(), nil)
-		}
-		c.noteConfigMTime()
+	if _, err := e.commit(persist); err != nil {
+		return nil, protocol.NewError(protocol.ExecFailed, "save orchestra config: "+err.Error(), nil)
 	}
-	c.cfg = cfg
-	c.applyEmbedRuntime()
 	return &RuntimeConfigureOrchestraResult{Saved: persist}, nil
 }
 

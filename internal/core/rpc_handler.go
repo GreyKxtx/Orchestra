@@ -108,6 +108,7 @@ func (h *RPCHandler) Handle(ctx context.Context, method string, params json.RawM
 	if method != wire.MethodInitialize {
 		h.core.RefreshConfigIfChanged()
 		h.core.applyDiscoveredModelLimits()
+		h.core.flushIndexRuntime()
 	}
 
 	out, err := serve(ctx, h, params)

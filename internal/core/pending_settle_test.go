@@ -19,7 +19,7 @@ func (r *pendingRig) accept(paths ...string) (*SessionApplyPendingResult, error)
 
 func (r *pendingRig) discard(paths ...string) (*SessionDiscardPendingResult, error) {
 	r.t.Helper()
-	return r.c.SessionDiscardPending(SessionDiscardPendingParams{SessionID: r.sid, Paths: paths})
+	return r.c.SessionDiscardPending(context.Background(), SessionDiscardPendingParams{SessionID: r.sid, Paths: paths})
 }
 
 func wantCode(t *testing.T, err error, code protocol.ErrorCode) *protocol.Error {
