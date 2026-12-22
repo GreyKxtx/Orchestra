@@ -365,6 +365,14 @@ func (c *ProjectConfig) KeepLeftProvider() {
 // SaveKeysOut is Save with the API keys moved to .orchestra.env first
 // (MoveKeysToEnvFile): what every settings screen uses.
 func SaveKeysOut(path string, cfg *ProjectConfig) error {
+	// Before a key goes anywhere: Save would refuse too late. Under the lock,
+	// for a file another save is replacing cannot be read for a moment.
+	unlock := acquireFileLock(path)
+	_, err := readSavable(path)
+	unlock()
+	if err != nil {
+		return err
+	}
 	cfg.configDir = filepath.Dir(path)
 	if err := cfg.MoveKeysToEnvFile(); err != nil {
 		return fmt.Errorf("store the API key in %s: %w", EnvFileName, err)

@@ -59,3 +59,17 @@ func TestSave_FillsAFileWithNothingInIt(t *testing.T) {
 		})
 	}
 }
+
+// A save that is refused moves no key either: the file it was to go with does
+// not name its place.
+func TestSaveKeysOut_RefusedLeavesTheKeyFileAlone(t *testing.T) {
+	path := writeMinimalConfig(t, "project_root: .\nllm: [\n")
+	cfg := DefaultConfig(filepath.Dir(path))
+	cfg.LLM.APIKey = "sk-new-key"
+	if err := SaveKeysOut(path, cfg); err == nil {
+		t.Fatal("the save was reported as done")
+	}
+	if data, err := os.ReadFile(filepath.Join(filepath.Dir(path), EnvFileName)); !os.IsNotExist(err) {
+		t.Errorf("%s was written: %q %v", EnvFileName, data, err)
+	}
+}
