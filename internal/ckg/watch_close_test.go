@@ -90,7 +90,12 @@ func TestWatcher_ADirectoryItCannotFollow(t *testing.T) {
 			if err := os.Rename(filepath.Join(staged, "new"), filepath.Join(root, "new")); err != nil {
 				t.Fatal(err)
 			}
-			waitFor(t, func() bool { return slices.Contains(w.pendingPaths(), "new/early/a.py") && lostAny(w) })
+			waitFor(t, func() bool {
+				got := w.pendingPaths()
+				// Past the limit nothing is followed any more, nor named.
+				last := refusal == syscall.ENOSPC || slices.Contains(got, "new/open/c.py")
+				return slices.Contains(got, "new/early/a.py") && lostAny(w) && last
+			})
 			pass("the directory came", "early", "held", "open_")
 
 			writeTree(t, root, map[string]string{"new/locked/b.py": "def held2(): pass\n"})
@@ -102,10 +107,39 @@ func TestWatcher_ADirectoryItCannotFollow(t *testing.T) {
 			if lostAny(w) {
 				t.Error("it is still not followed")
 			}
-			writeTree(t, root, map[string]string{"new/locked/b.py": "def held3(): pass\n"})
+			writeTree(t, root, map[string]string{"new/locked/b.py": "def held_3(): pass\n"})
 			waitNoted(t, w, "new/locked/b.py")
-			pass("a file in it changed", "held3")
+			pass("a file in it changed", "held_3") // of another length: two writes can bear one time
 		})
+	}
+}
+
+// inotify tells a directory that was moved here of its own move, after its
+// parent was told that it came. It was taken for one that had left, and nothing
+// that changed in it afterwards reached the graph.
+func TestWatcher_ADirectoryToldOfItsOwnMoveStaysFollowed(t *testing.T) {
+	root, store, orch := indexTree(t, map[string]string{"a.py": "def f(): pass\n"})
+	w, err := Watch(root, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	store.SetChangeFeed(w)
+	update(t, orch)
+	writeTree(t, root, map[string]string{"new/in/a.py": "def one(): pass\n"})
+	waitNoted(t, w, "new/in/a.py")
+	update(t, orch)
+
+	w.handle(fsnotify.Event{Name: filepath.Join(root, "new"), Op: fsnotify.Rename})
+	update(t, orch)
+	if !w.follows(filepath.Join(root, "new", "in")) {
+		t.Error("what is in it is not followed")
+	}
+	writeTree(t, root, map[string]string{"new/in/a.py": "def second(): pass\n"})
+	waitNoted(t, w, "new/in/a.py")
+	update(t, orch)
+	if !hasSymbol(t, store, "second") {
+		t.Error("a change in it is not in the graph")
 	}
 }
 

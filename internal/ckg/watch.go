@@ -491,11 +491,12 @@ func (w *Watcher) handle(ev fsnotify.Event) {
 	if ev.Op == fsnotify.Write && w.follows(ev.Name) {
 		return
 	}
-	if ev.Has(fsnotify.Remove | fsnotify.Rename) {
+	left := ev.Has(fsnotify.Remove | fsnotify.Rename)
+	if left {
 		w.forget(ev.Name)
 	}
 	isDir := false
-	if ev.Has(fsnotify.Create) || w.ignores.ignored(rel, true) {
+	if left || ev.Has(fsnotify.Create) || w.ignores.ignored(rel, true) {
 		info, err := os.Lstat(ev.Name)
 		isDir = err == nil && info.IsDir()
 	}
@@ -512,7 +513,13 @@ func (w *Watcher) handle(ev fsnotify.Event) {
 		w.owe()
 		return
 	}
-	if isDir && ev.Has(fsnotify.Create) {
+	if isDir && (left || ev.Has(fsnotify.Create)) {
+		if left {
+			// It left and is there: another took its name, or it has just come.
+			// inotify tells a directory moved here of its own move, after its
+			// parent, and by then it can be followed already.
+			w.mark(rel)
+		}
 		if err := w.addTree(ev.Name, true); err != nil {
 			w.lose(ev.Name, err)
 		}
