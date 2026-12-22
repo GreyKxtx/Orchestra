@@ -57,6 +57,9 @@ type StagedFile struct {
 	// Carried: an earlier turn's edit, waiting for the user, that this one had
 	// not changed. A resumed turn that applies must not write it.
 	Carried bool `json:"carried,omitempty"`
+	// Waited: an earlier turn's edit is in it, whether or not this one went on
+	// with the file.
+	Waited bool `json:"waited,omitempty"`
 }
 
 // Checkpoint is one run's resumable state.

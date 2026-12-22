@@ -62,20 +62,18 @@ func (r *TurnRecorder) SetAgent(mode, model string) {
 }
 
 // Notify takes one notification as it goes out to the client. params is the
-// wire type the core sends or the JSON it arrives as.
-func (r *TurnRecorder) Notify(at time.Time, method string, params any) {
+// wire type the core sends or the JSON it arrives as. It reports whether the
+// notification is one the rows are made of.
+func (r *TurnRecorder) Notify(at time.Time, method string, params any) bool {
 	switch method {
 	case wire.NotifyAgentEvent:
 		var ev wire.AgentEvent
-		if decodeParams(params, &ev) {
-			r.Event(at, ev)
-		}
+		return decodeParams(params, &ev) && r.Event(at, ev)
 	case wire.NotifyExecOutputChunk:
 		var chunk wire.ExecOutputChunk
-		if decodeParams(params, &chunk) {
-			r.ExecOutput(at, chunk)
-		}
+		return decodeParams(params, &chunk) && r.ExecOutput(at, chunk)
 	}
+	return false
 }
 
 // decodeParams reads params into v: the wire value itself, or its JSON.
@@ -97,9 +95,9 @@ func decodeParams[T any](params any, v *T) bool {
 }
 
 // Event takes one agent/event. A subagent's are its own chat's, not this one's.
-func (r *TurnRecorder) Event(at time.Time, ev wire.AgentEvent) {
+func (r *TurnRecorder) Event(at time.Time, ev wire.AgentEvent) bool {
 	if r.finished || strings.EqualFold(ev.Scope, "child") {
-		return
+		return false
 	}
 	switch ev.Type {
 	case wire.EventReasoningDelta:
@@ -136,14 +134,17 @@ func (r *TurnRecorder) Event(at time.Time, ev wire.AgentEvent) {
 		}
 	case wire.EventUserMessage:
 		r.interjection(at, ev.Content)
+	default:
+		return false
 	}
+	return true
 }
 
 // ExecOutput takes a piece of a running command's output. The call's result
 // replaces it all when the command ends.
-func (r *TurnRecorder) ExecOutput(_ time.Time, chunk wire.ExecOutputChunk) {
+func (r *TurnRecorder) ExecOutput(_ time.Time, chunk wire.ExecOutputChunk) bool {
 	if r.finished || chunk.Chunk == "" || strings.EqualFold(chunk.Scope, "child") {
-		return
+		return false
 	}
 	var running *ToolBlock
 	r.eachCall(func(tb *ToolBlock) bool {
@@ -161,7 +162,7 @@ func (r *TurnRecorder) ExecOutput(_ time.Time, chunk wire.ExecOutputChunk) {
 		return true
 	})
 	if running == nil {
-		return
+		return false
 	}
 	out := running.Result + chunk.Chunk
 	if len(out) > maxLiveOutputRunes {
@@ -170,6 +171,7 @@ func (r *TurnRecorder) ExecOutput(_ time.Time, chunk wire.ExecOutputChunk) {
 		}
 	}
 	running.Result = out
+	return true
 }
 
 func isCommand(name string) bool {
@@ -180,9 +182,10 @@ func isCommand(name string) bool {
 // Finish ends the record: err is why the turn failed, cancelled that the
 // person stopped it. What was still running did not get to end. The turn's
 // last words are why it stopped short, when it did.
-func (r *TurnRecorder) Finish(at time.Time, err error, cancelled bool) {
+// It says false when the record had ended before.
+func (r *TurnRecorder) Finish(at time.Time, err error, cancelled bool) bool {
 	if r.finished {
-		return
+		return false
 	}
 	r.eachCall(func(tb *ToolBlock) bool {
 		if tb.Status == ToolBlockRunning {
@@ -203,6 +206,7 @@ func (r *TurnRecorder) Finish(at time.Time, err error, cancelled bool) {
 	}
 	r.closeRow(at)
 	r.finished = true
+	return true
 }
 
 // InterruptCall marks a call that will not end. What its command had printed

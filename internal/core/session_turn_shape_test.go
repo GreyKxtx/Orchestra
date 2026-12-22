@@ -146,8 +146,8 @@ func TestSessionMessage_CancelReachesTheRunNotTheRouter(t *testing.T) {
 }
 
 // What is refused before the turn begins leaves the chat alone; a turn that
-// could not be launched keeps the user's message, which had begun it. Either
-// way the session is free.
+// could not be launched keeps the user's message, which had begun it, and why
+// nothing came of it. Either way the session is free.
 func TestSessionMessage_ARefusalLeavesTheSessionFree(t *testing.T) {
 	c := newChatCore(t, &funcLLM{fn: func(context.Context, int, llm.CompleteRequest) (*llm.CompleteResponse, error) {
 		return finalText("done"), nil
@@ -166,7 +166,7 @@ func TestSessionMessage_ARefusalLeavesTheSessionFree(t *testing.T) {
 		{"no such mode", SessionMessageParams{Content: "hello", Mode: "no-such-mode"}, 0},
 		{"no such output", SessionMessageParams{Content: "hello", Mode: "build", ApplyOutput: "paper"}, 0},
 		{"a patch and a write", SessionMessageParams{Content: "hello", Mode: "build", ApplyOutput: "patch", Apply: true}, 0},
-		{"no such profile", SessionMessageParams{Content: "hello", Mode: "build", Profile: "no-such-profile"}, 1},
+		{"no such profile", SessionMessageParams{Content: "hello", Mode: "build", Profile: "no-such-profile"}, 2},
 	} {
 		tc.params.SessionID = id
 		if _, err := c.SessionMessage(context.Background(), tc.params); err == nil {

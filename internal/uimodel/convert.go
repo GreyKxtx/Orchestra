@@ -275,3 +275,31 @@ func todosFromFile(items []sessionfile.UITodo) []TodoItem {
 	}
 	return out
 }
+
+// InterruptCalls marks the calls a saved row shows as running: its turn is
+// gone. The row handed in is not changed; ok is false when it had none.
+func InterruptCalls(row sessionfile.UIMessage) (_ sessionfile.UIMessage, ok bool) {
+	row.ToolBlocks, ok = interruptCalls(row.ToolBlocks)
+	segs := append([]sessionfile.UISegment(nil), row.Segments...)
+	for i := range segs {
+		var some bool
+		segs[i].Tools, some = interruptCalls(segs[i].Tools)
+		ok = ok || some
+	}
+	row.Segments = segs
+	return row, ok
+}
+
+func interruptCalls(calls []sessionfile.UIToolBlock) (out []sessionfile.UIToolBlock, ok bool) {
+	out = append(out, calls...)
+	for i := range out {
+		if out[i].Status != string(ToolBlockRunning) {
+			continue
+		}
+		tb := ToolBlock{Result: out[i].Result}
+		InterruptCall(&tb)
+		out[i].Status, out[i].Result = string(tb.Status), tb.Result
+		ok = true
+	}
+	return out, ok
+}

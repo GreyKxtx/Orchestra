@@ -2414,7 +2414,7 @@
   // A fragment of the web bundle: ui/web/scripts/bundle-web.mjs puts it right
   // after the prelude, so every later fragment sees WIRE.
   const WIRE = Object.freeze({
-    PROTOCOL_VERSION: 26,
+    PROTOCOL_VERSION: 27,
     MIN_PROTOCOL_VERSION: 25,
     OPS_VERSION: 1,
     TOOLS_VERSION: 18,
@@ -2509,6 +2509,7 @@
       "workorders_relayed",
       "integration_verify",
       "user_message",
+      "turn_started",
     ]),
   });
   /* host is supplied by ui/web/src/00-web-prelude.js */

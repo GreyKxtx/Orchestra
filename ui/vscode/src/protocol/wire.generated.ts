@@ -5,7 +5,7 @@
 // every params, result and event. Field meanings: protocol/wire/*.go.
 
 /** The newest protocol version this contract describes. */
-export const PROTOCOL_VERSION = 26;
+export const PROTOCOL_VERSION = 27;
 /** The oldest protocol version a core of this version still speaks. */
 export const MIN_PROTOCOL_VERSION = 25;
 /** Internal ops; must match the core's. */
@@ -114,6 +114,7 @@ export const EVENT_TYPES = [
   "workorders_relayed",
   "integration_verify",
   "user_message",
+  "turn_started",
 ] as const;
 export type AgentEventType = (typeof EVENT_TYPES)[number];
 
@@ -163,6 +164,16 @@ export interface AttachmentsStoreResult {
 /** UserMessage is the Data of a user_message event. */
 export interface UserMessage {
   id: string;
+}
+
+/** TurnStarted is the Data of a turn_started event. */
+export interface TurnStarted {
+  turn_id: string;
+  /**
+   * UIMessageIndex is where the message that began the turn is in the
+   * session's ui_messages: what session.rewind and session.fork take.
+   */
+  ui_message_index: number;
 }
 
 /**
@@ -263,6 +274,14 @@ export interface PendingOps {
   ops: (Record<string, unknown>)[];
   diff: FileDiff[];
   applied: boolean;
+  /**
+   * TurnPaths names the files that hold nothing but the turn's own edits.
+   * The other ones have an edit of an earlier turn in them, which waits for
+   * the person: a client that accepts by itself accepts these paths only.
+   * Absent from a core before ProtocolVersion 27, which does not say; empty
+   * means none.
+   */
+  turn_paths: string[];
 }
 
 /** FileDiff is a file's content before and after a turn's edits. */
@@ -392,13 +411,22 @@ export interface ExecOutputChunk {
 
 /**
  * PermissionRequest is the params of permission/request. Kind is "" or
- * "exec" for a shell command, "lsp.install" for a language server.
+ * "exec" for a shell command, "lsp.install" for a language server, "taint"
+ * for a call that acts for the user in a turn that has read untrusted text:
+ * the person answers that one, never an auto mode or a remembered "always".
  */
 export interface PermissionRequest {
   tool: string;
   description: string;
   reason?: string;
   kind?: string;
+  /**
+   * SessionID and TurnID say whose question it is: the chat a client shows it
+   * in. Absent when no turn of a session asks — an agent.run, an MCP server
+   * on its own — and from a core before ProtocolVersion 27.
+   */
+  session_id?: string;
+  turn_id?: string;
 }
 
 /**
@@ -414,6 +442,9 @@ export interface PermissionDecision {
 /** QuestionAsk is the params of question/ask. */
 export interface QuestionAsk {
   questions: QuestionItem[];
+  /** SessionID and TurnID, as on PermissionRequest. */
+  session_id?: string;
+  turn_id?: string;
 }
 
 /** QuestionItem is one question for the person. */

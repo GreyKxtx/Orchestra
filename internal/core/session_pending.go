@@ -50,8 +50,8 @@ func (c *Core) savePending(sess *coresession.Session) {
 // whose file changed since would otherwise fail the preview of every other —
 // while the ops keep the version they were made against, which is what
 // accepting them checks.
-func (c *Core) pendingView(ctx context.Context, pending []ops.AnyOp) (wire.PendingOps, error) {
-	view := wire.PendingOps{Ops: []map[string]any{}, Diff: []wire.FileDiff{}}
+func (c *Core) pendingView(ctx context.Context, turn *tools.Turn, pending []ops.AnyOp) (wire.PendingOps, error) {
+	view := wire.PendingOps{Ops: []map[string]any{}, Diff: []wire.FileDiff{}, TurnPaths: turn.TurnPaths()}
 	if len(pending) == 0 {
 		return view, nil
 	}
@@ -163,7 +163,7 @@ func (n *pendingNews) closing() (agent.AgentEvent, bool) {
 }
 
 func (n *pendingNews) event(pending []ops.AnyOp) (string, bool) {
-	view, err := n.c.pendingView(context.Background(), pending)
+	view, err := n.c.pendingView(context.Background(), n.turn, pending)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "core: session %s: %v\n", n.sess.ID, err)
 		return "", false

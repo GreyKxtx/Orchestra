@@ -12,6 +12,7 @@ import (
 	"github.com/orchestra/orchestra/internal/mcp"
 	"github.com/orchestra/orchestra/internal/permission"
 	"github.com/orchestra/orchestra/llm"
+	"github.com/orchestra/orchestra/protocol/wire"
 )
 
 // scriptedClient stands in for the connected TUI / IDE: it records every
@@ -91,9 +92,9 @@ func TestMCPHost_ConsentAsksTheClientAndNamesTheServer(t *testing.T) {
 	if len(calls) != 1 || calls[0].Method != "permission/request" {
 		t.Fatalf("calls = %+v, want one permission/request", calls)
 	}
-	req, isReq := calls[0].Params.(permission.Request)
+	req, isReq := calls[0].Params.(wire.PermissionRequest)
 	if !isReq {
-		t.Fatalf("params are %T, want permission.Request", calls[0].Params)
+		t.Fatalf("params are %T, want wire.PermissionRequest", calls[0].Params)
 	}
 	if req.Tool != "mcp:linear" {
 		t.Errorf("Tool = %q, want mcp:linear — the prompt must say which server is asking", req.Tool)

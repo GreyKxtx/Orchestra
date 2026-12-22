@@ -40,12 +40,12 @@ func TestClientRange(t *testing.T) {
 	}
 }
 
-// The support window is one version: the core connects the previous
-// release's clients, and MinProtocolVersion moves with ProtocolVersion.
-func TestCoreRangeIsOneVersionWide(t *testing.T) {
+// The core speaks a range of its own, and the previous release is in it: a
+// client and a core one release apart connect.
+func TestCoreRangeHasThePreviousRelease(t *testing.T) {
 	r := CoreRange()
-	if r.Max != protocol.ProtocolVersion || r.Min != protocol.ProtocolVersion-1 {
-		t.Fatalf("CoreRange() = %v, want [%d, %d]", r, protocol.ProtocolVersion-1, protocol.ProtocolVersion)
+	if r.Max != protocol.ProtocolVersion || r.Min != protocol.MinProtocolVersion || r.Min >= r.Max {
+		t.Fatalf("CoreRange() = %v, want [%d, %d], wider than one version", r, protocol.MinProtocolVersion, protocol.ProtocolVersion)
 	}
 }
 

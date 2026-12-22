@@ -386,9 +386,8 @@ func TestSessionMessage_AnInterruptedRewritingTurnKeepsLaterTurnsForkable(t *tes
 		t.Fatalf("TurnStarts = %v: turn 3 ran after the rewrite and must record a real boundary", got)
 	}
 
-	// Forking at turn 3's prompt (ui index 2 — core appends only the user
-	// messages) uses that real boundary and must succeed.
-	branch, err := c.SessionFork(SessionForkParams{SessionID: sid, UIMessageIndex: 2})
+	// Forking at turn 3's prompt uses that real boundary and must succeed.
+	branch, err := c.SessionFork(SessionForkParams{SessionID: sid, UIMessageIndex: userRow(t, c, sid, 2)})
 	if err != nil {
 		t.Fatalf("forking at a turn recorded after the rewrite must work; this is the whole point "+
 			"of marking instead of clearing: %v", err)
@@ -398,7 +397,7 @@ func TestSessionMessage_AnInterruptedRewritingTurnKeepsLaterTurnsForkable(t *tes
 	}
 
 	// Forking AT the rewritten turn must still refuse, and say why.
-	_, err = c.SessionFork(SessionForkParams{SessionID: sid, UIMessageIndex: 1})
+	_, err = c.SessionFork(SessionForkParams{SessionID: sid, UIMessageIndex: userRow(t, c, sid, 1)})
 	if err == nil {
 		t.Fatal("forking at the rewritten turn must be refused, not silently mis-cut")
 	}
@@ -487,7 +486,7 @@ func TestSessionMessage_ARewritingTurnInvalidatesTheEARLIERBoundariesToo(t *test
 	}
 
 	// Turn 2's boundary is in range and would cut. Only the marker refuses it.
-	if _, err := c.SessionFork(SessionForkParams{SessionID: sid, UIMessageIndex: 1}); err == nil {
+	if _, err := c.SessionFork(SessionForkParams{SessionID: sid, UIMessageIndex: userRow(t, c, sid, 1)}); err == nil {
 		t.Fatal("forking at turn 2 after a mid-turn compaction must be refused: its recorded boundary " +
 			"now points into a summary it knows nothing about, and the cut would be silently wrong")
 	}

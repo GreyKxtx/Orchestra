@@ -22,7 +22,7 @@ func TestBuildAgentOnEvent_Envelope(t *testing.T) {
 			params any
 		}{method, params})
 	}
-	onEvent := buildAgentOnEvent(notify, env)
+	onEvent, _ := buildAgentOnEvent(notify, env)
 
 	onEvent(agent.AgentEvent{
 		Step: 1,
@@ -56,7 +56,7 @@ func TestBuildAgentOnEvent_AgentRunOmitsSessionID(t *testing.T) {
 	t.Setenv("ORCH_STREAM_DEBOUNCE_MS", "0")
 	env := EventEnvelope{TurnID: "turn-only"}
 	var params wire.AgentEvent
-	onEvent := buildAgentOnEvent(func(_ string, p any) {
+	onEvent, _ := buildAgentOnEvent(func(_ string, p any) {
 		params = p.(wire.AgentEvent)
 	}, env)
 	onEvent(agent.AgentEvent{
@@ -78,7 +78,7 @@ func TestBuildAgentOnEvent_StreamErrorCarriesMessage(t *testing.T) {
 	t.Setenv("ORCH_STREAM_DEBOUNCE_MS", "0")
 	env := EventEnvelope{TurnID: "turn-1"}
 	var params wire.AgentEvent
-	onEvent := buildAgentOnEvent(func(_ string, p any) {
+	onEvent, _ := buildAgentOnEvent(func(_ string, p any) {
 		params = p.(wire.AgentEvent)
 	}, env)
 	onEvent(agent.AgentEvent{

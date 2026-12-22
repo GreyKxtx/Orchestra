@@ -11,7 +11,6 @@ import (
 
 	"github.com/orchestra/orchestra/internal/agent"
 	"github.com/orchestra/orchestra/internal/checkpoint"
-	"github.com/orchestra/orchestra/internal/config"
 	coresession "github.com/orchestra/orchestra/internal/core/session"
 	"github.com/orchestra/orchestra/internal/hooks"
 	"github.com/orchestra/orchestra/internal/memory"
@@ -130,7 +129,7 @@ type SessionMessageResult struct {
 // followed by the defer that gives it back, so a turn ends from the inside out:
 // the launch (its children, its log), the overlay, the core's shared state, the
 // session, and last the lock other processes see.
-func (c *Core) SessionMessage(ctx context.Context, params SessionMessageParams) (*SessionMessageResult, error) {
+func (c *Core) SessionMessage(ctx context.Context, params SessionMessageParams) (res *SessionMessageResult, err error) {
 	if c == nil {
 		return nil, protocol.NewError(protocol.ExecFailed, "core is nil", nil)
 	}
@@ -148,6 +147,16 @@ func (c *Core) SessionMessage(ctx context.Context, params SessionMessageParams) 
 		return nil, err
 	}
 	defer idle()
+	// Whatever ends the turn from here on — a refusal, the model, the person, a
+	// panic — the chat keeps what was said and why it stopped.
+	defer func() {
+		if p := recover(); p != nil {
+			t.endRecord(fmt.Errorf("the turn panicked: %v", p))
+			panic(p)
+		}
+		t.endRecord(err)
+	}()
+	t.announce()
 	leave, err := t.begin()
 	if err != nil {
 		return nil, err
@@ -161,7 +170,7 @@ func (c *Core) SessionMessage(ctx context.Context, params SessionMessageParams) 
 	if err := t.run(); err != nil {
 		return nil, err
 	}
-	t.settle(ctx)
+	t.finish(ctx)
 	return t.result(ctx)
 }
 
@@ -170,13 +179,10 @@ type sessionTurn struct {
 	// c is pinned: the config and the client this turn runs on.
 	c      *Core
 	params SessionMessageParams
+	id     string // a resumed turn keeps its own
 
 	// resolve: what the turn is to do.
-	resumed     *checkpoint.Checkpoint // nil for a new message
-	recorded    resumableParams        // the resumed turn as its checkpoint has it
-	images      []llm.ContentPart
-	query       string
-	applyOutput string
+	turnInput
 
 	// claim and open: the session, and what the turn takes from it.
 	sess          *coresession.Session
@@ -188,8 +194,12 @@ type sessionTurn struct {
 	earlier       string
 	startsAt      int // where the turn begins in the history
 
+	// place is the index of the turn's message in the chat, record what writes
+	// the answer below it.
+	place  int
+	record *turnRecord
+
 	// begin and prepare: the turn's state and its agent's launch.
-	id     string
 	turn   *tools.Turn
 	news   *pendingNews
 	ck     *turnCheckpoint
@@ -207,65 +217,27 @@ func (t *sessionTurn) resolve(ctx context.Context) error {
 	if strings.TrimSpace(t.params.SessionID) == "" {
 		return protocol.NewError(protocol.InvalidLLMOutput, "session_id is empty", nil)
 	}
-	if err := t.loadResumed(); err != nil {
+	c := t.c
+	if err := t.resume(c, t.params.Resume, t.params.SessionID, t.params.PatchPath); err != nil {
 		return err
 	}
-	c, params := t.c, &t.params
-	if strings.TrimSpace(params.Content) == "" && len(params.Attachments) == 0 {
-		return protocol.NewError(protocol.InvalidLLMOutput, "content is empty", nil)
+	if t.resumed != nil {
+		t.params = t.recorded.applyToSession(t.params)
 	}
-	if err := validateTurnInput(params.Content, params.Attachments); err != nil {
+	p := &t.params
+	if err := t.settle(c, "content", p.Content, p.Mode, p.Attachments, p.ApplyOutput, p.PatchPath, &p.Apply, &p.Backup); err != nil {
 		return err
 	}
-	if err := c.validateTurnMode(params.Mode); err != nil {
-		return err
-	}
-
-	var err error
-	t.images, err = loadAttachmentImages(c.cfg, c.workspaceRoot, params.Attachments)
-	if err != nil {
-		return err
-	}
-	t.query = t.recorded.Query
-	if t.resumed == nil {
-		t.query = resolveTurnQuery(params.Content, params.Attachments, c.cfg != nil && c.cfg.LLM.Multimodal)
-		t.query = enrichQueryWithImageHints(t.query, params.Attachments)
-
-		// Before anything is spent: a user_prompt_submit hook may refuse the turn
-		// or add context the model cannot know.
-		t.query, err = c.applyUserPromptHooks(ctx, params.SessionID, t.query)
-		if err != nil {
-			return err
-		}
-	}
-
-	t.applyOutput, err = resolveApplyOutput(c.cfg, params.ApplyOutput, &params.Apply, &params.Backup)
-	if err != nil {
-		return err
-	}
-	return c.checkPatchExport(t.applyOutput, params.PatchPath)
-}
-
-// loadResumed makes a resumed turn the turn its checkpoint recorded: its
-// message, mode and apply. The request brings only the consent (checkpoint.go).
-func (t *sessionTurn) loadResumed() error {
-	ref := strings.TrimSpace(t.params.Resume)
-	if ref == "" {
+	if t.resumed != nil {
+		t.id = t.resumed.RunID
 		return nil
 	}
-	cp, err := t.c.loadResumable(ref, t.params.SessionID)
-	if err != nil {
-		return err
-	}
-	if err := json.Unmarshal(cp.Params, &t.recorded); err != nil {
-		return protocol.NewError(protocol.InvalidParams, fmt.Sprintf("resume %q: %v", cp.RunID, err), nil)
-	}
-	if t.recorded.PatchPath, err = t.c.resumedPatchPath(t.params.PatchPath, t.recorded.PatchPath); err != nil {
-		return err
-	}
-	t.params = t.recorded.applyToSession(t.params)
-	t.resumed = cp
-	return nil
+	t.id = NewTurnID()
+	// Before anything is spent: a user_prompt_submit hook may refuse the turn
+	// or add context the model cannot know.
+	var err error
+	t.query, err = c.applyUserPromptHooks(ctx, p.SessionID, t.query)
+	return err
 }
 
 // claim finds the session and takes its turn lock; release gives it back.
@@ -301,15 +273,25 @@ func (t *sessionTurn) open(ctx context.Context) (idle func(), err error) {
 	// What came before this message, for the auto-router: taken before the
 	// message itself joins the chat.
 	t.earlier = earlierExchange(sess.UIMessages())
+	// The session is this turn's alone now: a call an earlier one left running
+	// — its core died — runs no more.
+	sess.InterruptUnfinishedCalls()
 	if t.resumed == nil {
 		t.openNewLocked()
 	} else {
 		t.openResumedLocked()
 	}
+	t.record = newTurnRecord(sess, t.id)
+	// The message is on disk before the model is asked: the first snapshot of
+	// the turn itself comes with its first step, which can be minutes away.
+	if err := sess.Snapshot(t.c.workspaceRoot); err != nil {
+		fmt.Fprintf(os.Stderr, "core: session %s snapshot failed: %v\n", sess.ID, err)
+	}
 	// Create a cancellable context for this turn and store its cancel in the session.
 	turnCtx, cancel := context.WithCancel(ctx)
 	t.ctx = turnCtx
 	sess.SetCancel(cancel)
+	sess.SetRunningTurn(t.id)
 	// What the user sends while this turn works (session.interject) waits
 	// here for the agent's next step.
 	t.interjections = sess.BeginInterjections()
@@ -329,7 +311,7 @@ func (t *sessionTurn) open(ctx context.Context) (idle func(), err error) {
 // openNewLocked opens the turn of a new message. The caller holds the
 // session's lock.
 func (t *sessionTurn) openNewLocked() {
-	t.sess.AppendUIMessage(buildUserUIMessage(t.params.Content, t.params.Attachments))
+	t.placeMessageLocked(t.params.Content, t.params.Attachments)
 	// Record where this user turn's agent output will begin. This is the only
 	// link between the UI projection and the LLM history: the agent builds a
 	// fresh system+user+history slice per request (agent_step.go), so the
@@ -359,11 +341,49 @@ func (t *sessionTurn) openNewLocked() {
 // holds the session's lock.
 func (t *sessionTurn) openResumedLocked() {
 	t.startsAt = t.recorded.TurnStart
-	if !sessionShowsTurnLocked(t.sess, t.recorded.UIText) {
-		t.sess.AppendUIMessage(buildUserUIMessage(t.recorded.UIText, nil))
+	if t.place = turnMessageLocked(t.sess, t.id, t.recorded.UIText); t.place < 0 {
+		t.placeMessageLocked(t.recorded.UIText, nil)
 		t.sess.AppendTurnStart(t.startsAt)
 	}
-	t.sess.AppendUIMessage(sessionfile.UIMessage{Role: "system", SystemKind: "info", Text: "the turn was resumed from its checkpoint"})
+	t.sess.AppendUIMessage(sessionfile.UIMessage{Role: "system", SystemKind: "info", TurnID: t.id, Text: "the turn was resumed from its checkpoint"})
+}
+
+// placeMessageLocked puts the person's message into the chat, which is named
+// after its first one. The caller holds the session's lock.
+func (t *sessionTurn) placeMessageLocked(text string, atts []MessageAttachment) {
+	row := buildUserUIMessage(text, atts)
+	row.TurnID = t.id
+	t.place = len(t.sess.UIMessages())
+	t.sess.AppendUIMessage(row)
+	if t.sess.Title() == "" {
+		t.sess.SetTitle(sessionfile.TitleFromUIMessages(t.sess.UIMessages()))
+	}
+}
+
+// announce puts the record between the turn and its client — every
+// notification of the turn passes it, once — and tells the client where its
+// message is: it can be rewound to and branched from at once.
+func (t *sessionTurn) announce() {
+	t.params.OnEvent = t.record.tee(t.params.OnEvent)
+	t.params.OnEvent(wire.NotifyAgentEvent, t.envelope().stamp(wire.AgentEvent{
+		Type: wire.EventTurnStarted,
+		Data: wire.TurnStarted{TurnID: t.id, UIMessageIndex: t.place},
+	}, nil))
+}
+
+// endRecord ends the answer in the chat, with the reason when it stopped short,
+// and saves it. A turn that got as far as finish has both by then.
+func (t *sessionTurn) endRecord(err error) {
+	if t.finishRecord(err) {
+		t.c.saveSession(t.sess, "at the end of the turn")
+	}
+}
+
+func (t *sessionTurn) finishRecord(err error) (first bool) {
+	if err != nil {
+		err = turnFailure(err)
+	}
+	return t.record.finish(err, err != nil && t.ctx.Err() != nil)
 }
 
 // begin enters the core's shared state and starts the session's own turn on it.
@@ -407,9 +427,14 @@ func (t *sessionTurn) prepare(ctx context.Context) error {
 	// The mode the router chose is the turn's: a resumed turn does not route
 	// again.
 	t.ck.setMode(launch.EffectiveMode)
+	t.record.setAgent(firstNonEmpty(t.params.Mode, launch.EffectiveMode), firstNonEmpty(launch.Opts.ModelLabel, t.c.cfg.LLM.Model))
 	t.ck.setTasks(launch.TaskRunner)
 	if t.resumed != nil {
-		t.turn.Overlay().OwnStaged(ownStaged(t.resumed))
+		// The session keeps its staged edits as pending ones, and between the
+		// crash and the resume the user may have accepted or discarded some, or
+		// sent another message: the edits are the session's, and only which of
+		// them are this turn's own is the checkpoint's to say.
+		t.turn.Overlay().OwnStaged(stagedFromCheckpoint(t.resumed.Staged))
 		t.history = resumeHistory(t.ctx, t.resumed, len(t.turn.PendingOps()), launch.TaskRunner)
 	}
 	t.listen()
@@ -418,13 +443,9 @@ func (t *sessionTurn) prepare(ctx context.Context) error {
 
 // newCheckpoint starts the turn's checkpoint: after each step and each change
 // of the task graph, the history, the staged edits and the graph, for
-// session.message{resume} after a crash (checkpoint.go). A resumed turn keeps
-// its id.
+// session.message{resume} after a crash (checkpoint.go).
 func (t *sessionTurn) newCheckpoint() {
-	t.id = NewTurnID()
-	if t.resumed != nil {
-		t.id = t.resumed.RunID
-	} else {
+	if t.resumed == nil {
 		checkpoint.Prune(t.c.workspaceRoot, checkpoint.MaxKeep-1)
 	}
 	p := t.params
@@ -486,21 +507,22 @@ func (t *sessionTurn) listen() {
 	// The pending edits likewise, at every event that reports them.
 	innerOnEvent := opts.OnEvent
 	opts.OnEvent = func(ev agent.AgentEvent) {
-		switch ev.Stream.Kind {
-		case llm.StreamEventTodosUpdated:
-			persistSessionTodos(c.workspaceRoot, sess, ev.Stream.Content)
-		case llm.StreamEventPendingOps:
+		if ev.Stream.Kind == llm.StreamEventPendingOps {
 			ev = t.news.observe(ev)
 		}
 		if innerOnEvent != nil {
 			innerOnEvent(ev)
+		}
+		// Once the chat shows the checklist, which the snapshot is to have too.
+		if ev.Stream.Kind == llm.StreamEventTodosUpdated {
+			persistSessionTodos(c.workspaceRoot, sess, ev.Stream.Content)
 		}
 	}
 
 	// Mid-turn history persistence (resilience audit P2): snapshot the
 	// accumulated agent history after tool steps (throttled) so a crash or
 	// kill mid-turn loses at most a few seconds of LLM work instead of the
-	// whole turn. persistSessionTurn (settle) remains authoritative at turn
+	// whole turn. persistSessionTurn (finish) remains authoritative at turn
 	// end. OnStepHistory is invoked synchronously from the single agent-loop
 	// goroutine, so lastStepPersist needs no lock.
 	const stepPersistInterval = 5 * time.Second
@@ -518,32 +540,24 @@ func (t *sessionTurn) listen() {
 	}
 
 	opts.Interjections = func(final bool) []string {
-		return c.takeInterjections(sess, t.interjections.Drain(final), t.params.OnEvent, t.envelope())
+		return takeInterjections(t.interjections.Drain(final), t.params.OnEvent, t.envelope())
 	}
 }
 
 // run is the agent's run, with the run in another mode the user may approve at
 // its end. The error is only that it could not begin; how it ended is runErr.
 func (t *sessionTurn) run() error {
-	c, launch := t.c, t.launch
-	ag, err := agent.New(launch.Custom.llmClient, c.validator, c.tools, launch.Opts)
-	if err != nil {
-		return err
-	}
-	ctx := launch.RunContext(tools.WithTurn(t.ctx, t.turn))
-	t.out, t.res, t.runErr = ag.Run(ctx, t.history, t.query)
-	// A mode switch the user approved continues below as another agent run the user did
-	// not ask for by name; a message sent during it goes as the next turn.
-	t.sess.EndInterjections()
-	if t.runErr == nil {
-		t.out, t.res, t.runErr = c.continueInSwitchedMode(ctx, launch, t.ck, t.params.OnEvent, t.out, t.res)
-	}
-	return nil
+	ctx := t.launch.RunContext(tools.WithTurn(t.ctx, t.turn))
+	var err error
+	// A mode switch the user approved continues as another agent run the user
+	// did not ask for by name; a message sent during it goes as the next turn.
+	t.out, t.res, t.runErr, err = t.c.runLaunched(ctx, t.launch, t.ck, t.params.OnEvent, t.history, t.query, func() { t.sess.EndInterjections() })
+	return err
 }
 
-// settle records how the run ended, a failed one too: its outcome and
+// finish records how the run ended, a failed one too: its outcome and
 // checkpoint, what it spent, and the session's new state.
-func (t *sessionTurn) settle(ctx context.Context) {
+func (t *sessionTurn) finish(ctx context.Context) {
 	c, sess, launch := t.c, t.sess, t.launch
 	launch.noteOutcome(t.res, t.runErr)
 	t.ck.finish(t.runErr)
@@ -554,14 +568,15 @@ func (t *sessionTurn) settle(ctx context.Context) {
 	finalizeAgentUsage(launch.Usage, c.workspaceRoot)
 
 	// Accumulate this turn's spend into the session before the snapshot so
-	// clients (VS Code, TUI reopen) see the running total. TUI's ui_sync may
-	// later overwrite with its own accumulated value — both track the same
-	// per-turn usage, so last-writer-wins is fine.
+	// clients (VS Code, TUI reopen) see the running total.
 	if _, _, _, _, turnCost := launch.Usage.Total(); turnCost > 0 {
 		sess.Lock()
 		sess.SetCostUSD(sess.CostUSD() + turnCost)
 		sess.Unlock()
 	}
+
+	// The answer is whole before the snapshot that keeps it.
+	t.finishRecord(t.runErr)
 
 	// Always persist whatever history we have — including failed turns.
 	// Previously err != nil skipped ReplaceHistory, so TUI reopen showed the
@@ -602,6 +617,7 @@ func (t *sessionTurn) result(ctx context.Context) (*SessionMessageResult, error)
 		Usage:            usageSnapshotFrom(launch.Usage),
 		SessionCostUSD:   t.sess.CostUSD(),
 		EffectiveMode:    launch.EffectiveMode,
+		RoutedFrom:       launch.routedFrom(),
 		StopReason:       res.StopReason,
 		MaxStepsExceeded: res.MaxStepsExceeded,
 		OpenTodos:        countOpenTodoItems(res.Todos),
@@ -616,16 +632,12 @@ func (t *sessionTurn) result(ctx context.Context) (*SessionMessageResult, error)
 			out.StopReason = "completed"
 		}
 	}
-	if strings.EqualFold(launch.RequestedMode, string(agent.ModeAgent)) && launch.EffectiveMode != "" {
-		out.RoutedFrom = string(agent.ModeAgent)
+	path, exported, err := t.exportPatch(c, t.params.PatchPath, res)
+	if err != nil {
+		return nil, err
 	}
-	if t.applyOutput == config.ApplyOutputPatch {
-		path, werr := c.writeAgentPatch(t.params.PatchPath, res)
-		if werr != nil {
-			return nil, protocol.NewError(protocol.ExecFailed, werr.Error(), nil)
-		}
-		out.PatchPath = path
-		out.Applied = false
+	if exported {
+		out.PatchPath, out.Applied = path, false
 	}
 	return out, nil
 }
@@ -647,17 +659,22 @@ func (p resumableParams) applyToSession(req SessionMessageParams) SessionMessage
 	return req
 }
 
-// sessionShowsTurnLocked reports whether the session's chat already ends
-// with the resumed turn's message: its snapshot took the turn's start before
-// the crash. The caller holds the session's lock.
-func sessionShowsTurnLocked(sess *coresession.Session, text string) bool {
+// turnMessageLocked finds the resumed turn's message in the session's chat, -1
+// when the crash came before a snapshot took it. A row from before rows carried
+// their turn is the last message, saying the same. The caller holds the
+// session's lock.
+func turnMessageLocked(sess *coresession.Session, id, text string) int {
 	msgs := sess.UIMessages()
 	for i := len(msgs) - 1; i >= 0; i-- {
-		if msgs[i].Role == "user" {
-			return strings.TrimSpace(msgs[i].Text) == strings.TrimSpace(text)
+		if msgs[i].Role != "user" {
+			continue
 		}
+		if msgs[i].TurnID == id || (msgs[i].TurnID == "" && strings.TrimSpace(msgs[i].Text) == strings.TrimSpace(text)) {
+			return i
+		}
+		break
 	}
-	return false
+	return -1
 }
 
 // claimSession takes the session's cross-process turn lock: a detached core may
@@ -845,30 +862,21 @@ func (c *Core) SessionInterject(params wire.SessionInterjectParams) (*wire.Sessi
 	return &wire.SessionInterjectResult{Accepted: ok, ID: id}, nil
 }
 
-// takeInterjections records the messages the agent is taking in the chat, in
-// the place they were said, and tells the client each one reached the model.
-// In the chat they are system rows (SystemKind "interjection"), not user
-// ones: fork and rewind find a turn by counting user rows, and a message sent
-// inside a turn does not start one.
-func (c *Core) takeInterjections(sess *coresession.Session, items []coresession.Interjection, notify func(string, any), env EventEnvelope) []string {
+// takeInterjections tells the client that the messages the agent is taking
+// reached the model; the turn's record puts them into the chat where they were
+// said (uimodel.TurnRecorder).
+func takeInterjections(items []coresession.Interjection, notify func(string, any), env EventEnvelope) []string {
 	if len(items) == 0 {
 		return nil
 	}
-	sess.Lock()
-	for _, it := range items {
-		sess.AppendUIMessage(sessionfile.UIMessage{Role: "system", SystemKind: "interjection", Text: it.Content})
-	}
-	sess.Unlock()
 	out := make([]string, 0, len(items))
 	for _, it := range items {
 		out = append(out, it.Content)
-		if notify != nil {
-			notify(wire.NotifyAgentEvent, env.stamp(wire.AgentEvent{
-				Type:    wire.EventUserMessage,
-				Content: it.Content,
-				Data:    wire.UserMessage{ID: it.ID},
-			}, nil))
-		}
+		notify(wire.NotifyAgentEvent, env.stamp(wire.AgentEvent{
+			Type:    wire.EventUserMessage,
+			Content: it.Content,
+			Data:    wire.UserMessage{ID: it.ID},
+		}, nil))
 	}
 	return out
 }

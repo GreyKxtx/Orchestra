@@ -102,12 +102,17 @@ func TestSessionUISync_PersistsUI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ui := []sessionfile.UIMessage{{Role: "user", Text: "hello ui"}}
+	seedChat(t, c, start.SessionID, "", sessionfile.UIMessage{Role: "user", Text: "hello", TurnID: "t1"})
 	_, err = c.SessionUISync(SessionUISyncParams{
-		SessionID:  start.SessionID,
-		Title:      "t",
-		Model:      "m",
-		UIMessages: ui,
+		SessionID: start.SessionID,
+		Title:     "t",
+		Model:     "m",
+		CostUSD:   0.5,
+		UIMessages: []sessionfile.UIMessage{
+			{Role: "user", Text: "hello", TurnID: "t1"},
+			{Role: "system", SystemKind: "info", Text: "a note of the client's"},
+			{Role: "user", Text: "never said"},
+		},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -116,8 +121,25 @@ func TestSessionUISync_PersistsUI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got.UIMessages) != 1 || got.UIMessages[0].Text != "hello ui" {
+	if len(got.UIMessages) != 2 || got.UIMessages[0].Text != "hello" || got.UIMessages[1].Text != "a note of the client's" {
 		t.Fatalf("ui=%+v", got.UIMessages)
+	}
+	if got.Title != "t" || got.Model != "m" || got.CostUSD != 0.5 {
+		t.Fatalf("title %q, model %q, cost %v", got.Title, got.Model, got.CostUSD)
+	}
+
+	// A call that says nothing of a thing leaves it as it is: a client used to
+	// wipe the title with an empty one, and the chat with a list it left out.
+	// And what the turns cost is the core's count once it has one.
+	if _, err := c.SessionUISync(SessionUISyncParams{SessionID: start.SessionID, CostUSD: 0.1}); err != nil {
+		t.Fatal(err)
+	}
+	again, err := c.SessionGet(SessionGetParams{SessionID: start.SessionID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(again.UIMessages) != 2 || again.Title != "t" || again.CostUSD != 0.5 {
+		t.Fatalf("after a call without a list: %d rows, title %q, cost %v", len(again.UIMessages), again.Title, again.CostUSD)
 	}
 }
 

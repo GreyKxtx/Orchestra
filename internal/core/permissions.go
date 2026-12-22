@@ -5,6 +5,7 @@ import (
 	"sync"
 
 	"github.com/orchestra/orchestra/internal/permission"
+	"github.com/orchestra/orchestra/protocol/wire"
 )
 
 // PermissionRequester / PermissionRequest / PermissionResponse are
@@ -33,8 +34,39 @@ func (r *rpcPermissionRequester) RequestPermission(ctx context.Context, req perm
 	if r.requestFn == nil {
 		return permission.Response{Approved: false}, nil
 	}
-	if err := r.requestFn(ctx, "permission/request", req, &resp); err != nil {
+	env := askedBy(ctx)
+	params := wire.PermissionRequest{
+		Tool: req.Tool, Description: req.Description, Reason: req.Reason, Kind: req.Kind,
+		SessionID: env.SessionID, TurnID: env.TurnID,
+	}
+	if err := r.requestFn(ctx, wire.RequestPermission, params, &resp); err != nil {
 		return permission.Response{Approved: false}, err
 	}
 	return resp, nil
+}
+
+type askedByKey struct{}
+
+// withAsker says whose turn runs under ctx. A connection serves many chats at
+// once, and its questions go through what they share: the ctx of the call is
+// what knows which chat asks.
+func withAsker(ctx context.Context, env EventEnvelope) context.Context {
+	return context.WithValue(ctx, askedByKey{}, env)
+}
+
+// askedBy is the turn that asks; zero when none does.
+func askedBy(ctx context.Context) EventEnvelope {
+	env, _ := ctx.Value(askedByKey{}).(EventEnvelope)
+	return env
+}
+
+// turnRequester asks for one turn, under whatever ctx it is asked: a language
+// server is started under a ctx of its own.
+type turnRequester struct {
+	permission.Requester
+	env EventEnvelope
+}
+
+func (r turnRequester) RequestPermission(ctx context.Context, req permission.Request) (permission.Response, error) {
+	return r.Requester.RequestPermission(withAsker(ctx, r.env), req)
 }

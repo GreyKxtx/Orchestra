@@ -104,7 +104,7 @@ type turnCheckpoint struct {
 	tasks  *tasks.TaskRunner
 	warned bool
 	// beforeSave records the session's pending edits. They go first: a resume
-	// takes the staged edits from there (ownStaged), so a checkpoint must not
+	// takes the staged edits from there (sessionTurn.prepare), so a checkpoint must not
 	// know a file the session does not.
 	beforeSave func()
 }
@@ -210,7 +210,7 @@ func (k *turnCheckpoint) saveLocked() {
 func stagedToCheckpoint(in []fs.StagedSnapshot) []checkpoint.StagedFile {
 	out := make([]checkpoint.StagedFile, 0, len(in))
 	for _, f := range in {
-		out = append(out, checkpoint.StagedFile{Path: f.Path, Content: f.Content, DiskHash: f.DiskHash, IsNew: f.IsNew, Carried: f.Carried})
+		out = append(out, checkpoint.StagedFile{Path: f.Path, Content: f.Content, DiskHash: f.DiskHash, IsNew: f.IsNew, Carried: f.Carried, Waited: f.Waited})
 	}
 	return out
 }
@@ -218,7 +218,7 @@ func stagedToCheckpoint(in []fs.StagedSnapshot) []checkpoint.StagedFile {
 func stagedFromCheckpoint(in []checkpoint.StagedFile) []fs.StagedSnapshot {
 	out := make([]fs.StagedSnapshot, 0, len(in))
 	for _, f := range in {
-		out = append(out, fs.StagedSnapshot{Path: f.Path, Content: f.Content, DiskHash: f.DiskHash, IsNew: f.IsNew, Carried: f.Carried})
+		out = append(out, fs.StagedSnapshot{Path: f.Path, Content: f.Content, DiskHash: f.DiskHash, IsNew: f.IsNew, Carried: f.Carried, Waited: f.Waited})
 	}
 	return out
 }
@@ -260,21 +260,6 @@ func (c *Core) resumableTurnOf(sessionID string) string {
 		return ""
 	}
 	return cp.RunID
-}
-
-// ownStaged is the staged files a session's interrupted turn had changed
-// itself. A session keeps its staged edits as pending ones, and between the
-// crash and the resume the user may have accepted or discarded some, or sent
-// another message; so a resumed turn takes the edits from the session, and
-// from the checkpoint only which of them are its own.
-func ownStaged(cp *checkpoint.Checkpoint) []string {
-	var out []string
-	for _, f := range cp.Staged {
-		if !f.Carried {
-			out = append(out, f.Path)
-		}
-	}
-	return out
 }
 
 // restoreRun puts an agent.run checkpoint back: the staged edits into the

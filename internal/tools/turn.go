@@ -376,6 +376,15 @@ func (t *Turn) RestorePending(pending []ops.AnyOp) (skipped []ops.AnyOp) {
 	return skipped
 }
 
+// TurnPaths names the pending files that hold nothing but this turn's work
+// (fs.Overlay.TurnPaths).
+func (t *Turn) TurnPaths() []string {
+	if t == nil {
+		return []string{}
+	}
+	return t.overlay.TurnPaths()
+}
+
 // StagedSnapshot is the turn's staged files, for a checkpoint.
 func (t *Turn) StagedSnapshot() []fs.StagedSnapshot {
 	if t == nil || t.overlay == nil {

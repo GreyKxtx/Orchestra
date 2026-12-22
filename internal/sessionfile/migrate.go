@@ -237,7 +237,7 @@ func normalizeSnapshot(s *Snapshot, fileID string) {
 	if s.MsgCount == 0 {
 		s.MsgCount = len(s.UIMessages)
 	}
-	if strings.TrimSpace(s.Title) == "" && len(s.UIMessages) > 0 {
+	if t := strings.TrimSpace(s.Title); t == "" || t == emptyTitle {
 		s.Title = TitleFromUIMessages(s.UIMessages)
 	}
 }
@@ -263,10 +263,14 @@ func firstInt(a, b int) int {
 	return b
 }
 
-// TitleFromUIMessages derives a short title from the first user message.
+// emptyTitle is what a chat in which nothing had been said was once named.
+const emptyTitle = "(empty session)"
+
+// TitleFromUIMessages names a chat after its first message: the first line of
+// it, short enough for a tab. "" while nothing has been said in words.
 func TitleFromUIMessages(msgs []UIMessage) string {
 	for _, m := range msgs {
-		if strings.ToLower(m.Role) != "user" {
+		if !m.is("user") {
 			continue
 		}
 		t := strings.TrimSpace(m.Text)
@@ -276,12 +280,13 @@ func TitleFromUIMessages(msgs []UIMessage) string {
 		if i := strings.IndexByte(t, '\n'); i >= 0 {
 			t = t[:i]
 		}
+		t = strings.Join(strings.Fields(t), " ")
 		const limit = 60
 		r := []rune(t)
 		if len(r) > limit {
-			t = string(r[:limit-1]) + "…"
+			t = strings.TrimSpace(string(r[:limit-1])) + "…"
 		}
 		return t
 	}
-	return "(empty session)"
+	return ""
 }

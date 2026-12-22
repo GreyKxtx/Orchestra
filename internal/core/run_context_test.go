@@ -24,8 +24,8 @@ func TestRunContext_CarriesTheTurnsRequester(t *testing.T) {
 		EventEnvelope: EventEnvelope{TurnID: "turn-1"},
 	}
 	ctx := l.RunContext(context.Background())
-	got, ok := permission.RequesterFrom(ctx).(namedRequester)
-	if !ok || got.name != "session-a" {
+	got, ok := permission.RequesterFrom(ctx).(turnRequester)
+	if !ok || got.Requester != (namedRequester{name: "session-a"}) || got.env.TurnID != "turn-1" {
 		t.Fatalf("the turn's context carries %v, want its own requester", permission.RequesterFrom(ctx))
 	}
 	if tr := llm.TraceFrom(ctx); tr.RunID != "turn-1" {

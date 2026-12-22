@@ -52,18 +52,12 @@ func TestSessionRewind_truncatesUIAndHistory(t *testing.T) {
 	}
 	sid := start.SessionID
 
-	_, err = c.SessionUISync(SessionUISyncParams{
-		SessionID: sid,
-		UIMessages: []sessionfile.UIMessage{
-			{Role: "user", Text: "one"},
-			{Role: "assistant", Text: "reply1"},
-			{Role: "user", Text: "two"},
-			{Role: "assistant", Text: "reply2"},
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	seedChat(t, c, sid, "",
+		sessionfile.UIMessage{Role: "user", Text: "one"},
+		sessionfile.UIMessage{Role: "assistant", Text: "reply1"},
+		sessionfile.UIMessage{Role: "user", Text: "two"},
+		sessionfile.UIMessage{Role: "assistant", Text: "reply2"},
+	)
 
 	sess, err := c.sessions.GetOrLoad(root, sid)
 	if err != nil {
@@ -112,16 +106,10 @@ func TestSessionRewind_rejectsNonUserIndex(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = c.SessionUISync(SessionUISyncParams{
-		SessionID: start.SessionID,
-		UIMessages: []sessionfile.UIMessage{
-			{Role: "user", Text: "hi"},
-			{Role: "assistant", Text: "hey"},
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	seedChat(t, c, start.SessionID, "",
+		sessionfile.UIMessage{Role: "user", Text: "hi"},
+		sessionfile.UIMessage{Role: "assistant", Text: "hey"},
+	)
 	_, err = c.SessionRewind(SessionRewindParams{SessionID: start.SessionID, UIMessageIndex: 1})
 	if err == nil {
 		t.Fatal("expected error rewinding to assistant message")
