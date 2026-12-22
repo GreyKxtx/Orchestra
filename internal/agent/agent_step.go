@@ -49,7 +49,7 @@ func (a *Agent) nextStep(ctx context.Context, userQuery string, history []llm.Me
 	snap := promptpkg.BuildUserInfoSnapshot(a.tools.WorkspaceRoot())
 	userContext := promptpkg.BuildUserContext(snap, tools.ToolNames(toolDefs))
 	queryBlock := promptpkg.UserQueryBlock(userQuery)
-	// A session turn opens with the query already in history (session_rpc.go),
+	// A session turn opens with the query already in history (internal/core/session_turn.go),
 	// so the leading message carried it a second time. It leaves the query out
 	// then — and, holding nothing that changes between turns, stays a cacheable
 	// prefix across the whole session. An image turn keeps the query next to

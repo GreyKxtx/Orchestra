@@ -109,7 +109,7 @@ func TestWS_RealCoreHandshakeAndSession(t *testing.T) {
 	}
 
 	// session.list reads the sessions the core has written to disk
-	// (internal/core/session_rpc.go:186), and a session that has only been
+	// (SessionList, internal/core/session_rpc.go), and a session that has only been
 	// started has nothing to write yet. Persist one message through the
 	// documented write path first, so the list assertion below is about the
 	// round trip rather than about a promise the core never made.

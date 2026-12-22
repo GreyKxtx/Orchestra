@@ -382,10 +382,10 @@ func (s *Store) memoryFilePath(rel string) (string, error) {
 	// Symlinks inside the memory directory must not lead out of it.
 	memDir := filepath.Join(s.workspaceRoot, filepath.FromSlash(memoryRelDir))
 	realDir, realAbs := memDir, abs
-	if r, err := filepath.EvalSymlinks(memDir); err == nil {
+	if r, err := fsutil.RealPath(memDir); err == nil {
 		realDir = r
 	}
-	if r, err := filepath.EvalSymlinks(abs); err == nil {
+	if r, err := fsutil.RealPath(abs); err == nil {
 		realAbs = r
 	}
 	inside, err := filepath.Rel(realDir, realAbs)
