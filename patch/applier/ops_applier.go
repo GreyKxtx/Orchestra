@@ -174,7 +174,7 @@ func newApplyBatch(root string) (*applyBatch, error) {
 		return nil, fmt.Errorf("abs root: %w", err)
 	}
 	rootReal := rootAbs
-	if rp, err := filepath.EvalSymlinks(rootAbs); err == nil {
+	if rp, err := fsutil.RealPath(rootAbs); err == nil {
 		rootReal = rp
 	}
 	return &applyBatch{
@@ -470,7 +470,7 @@ func (b *applyBatch) applyMkdirs() error {
 			return fmt.Errorf("failed to create directory %s: %w", rel, err)
 		}
 		// Best-effort: ensure directory doesn't escape via symlink/junction.
-		if realDir, err := filepath.EvalSymlinks(abs); err == nil && !isWithinRoot(b.rootReal, realDir) {
+		if realDir, err := fsutil.RealPath(abs); err == nil && !isWithinRoot(b.rootReal, realDir) {
 			return protocol.NewError(protocol.PathTraversal, "path escapes workspace (via symlink/junction)", map[string]any{
 				"path": rel,
 			})
@@ -742,7 +742,7 @@ func evalDeepestExistingDir(dir string) (real string, ok bool, _ error) {
 	for {
 		st, err := os.Stat(d)
 		if err == nil && st.IsDir() {
-			rd, err := filepath.EvalSymlinks(d)
+			rd, err := fsutil.RealPath(d)
 			if err != nil {
 				return "", false, err
 			}
@@ -758,16 +758,16 @@ func evalDeepestExistingDir(dir string) (real string, ok bool, _ error) {
 
 // isWithinRoot checks if targetAbs is within rootAbs using realpath comparison.
 // On Windows, handles case-insensitive comparison, extended paths (\\?\ prefix),
-// and 8.3 short names (EvalSymlinks expands KORSUN~1 → KorsunAndrii).
+// and 8.3 short names (RealPath expands KORSUN~1 → KorsunAndrii).
 func isWithinRoot(rootAbs, targetAbs string) bool {
 	// Expand junctions/symlinks/8.3 names when the path exists. Callers often
 	// pass a non-eval'd root (e.g. t.TempDir()) while the target side has
-	// already been EvalSymlinks'd — without this, Windows short-path roots
+	// already been resolved — without this, Windows short-path roots
 	// falsely fail the containment check.
-	if rp, err := filepath.EvalSymlinks(rootAbs); err == nil {
+	if rp, err := fsutil.RealPath(rootAbs); err == nil {
 		rootAbs = rp
 	}
-	if tp, err := filepath.EvalSymlinks(targetAbs); err == nil {
+	if tp, err := fsutil.RealPath(targetAbs); err == nil {
 		targetAbs = tp
 	}
 
@@ -809,7 +809,7 @@ func atomicWriteFile(path string, data []byte, perm os.FileMode, rootReal string
 	}
 	// Best-effort TOCTOU mitigation: after mkdir, ensure the real directory stays within root.
 	if strings.TrimSpace(rootReal) != "" {
-		if realDir, err := filepath.EvalSymlinks(dir); err == nil && !isWithinRoot(rootReal, realDir) {
+		if realDir, err := fsutil.RealPath(dir); err == nil && !isWithinRoot(rootReal, realDir) {
 			return protocol.NewError(protocol.PathTraversal, "path escapes workspace (via symlink/junction)", map[string]any{
 				"path": filepath.ToSlash(path),
 			})

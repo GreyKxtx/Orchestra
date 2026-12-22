@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/orchestra/orchestra/patch/fsutil"
 	"github.com/orchestra/orchestra/protocol"
 )
 
@@ -38,7 +39,7 @@ func ResolveWorkspacePath(workspaceRoot, p string) (abs string, relSlash string,
 		return "", "", fmt.Errorf("failed to get absolute workspace root: %w", err)
 	}
 	rootReal := rootAbs
-	if rp, err := filepath.EvalSymlinks(rootAbs); err == nil {
+	if rp, err := fsutil.RealPath(rootAbs); err == nil {
 		rootReal = rp
 	}
 
@@ -47,7 +48,7 @@ func ResolveWorkspacePath(workspaceRoot, p string) (abs string, relSlash string,
 		return "", "", fmt.Errorf("failed to get absolute path: %w", err)
 	}
 
-	if realAbs, err := filepath.EvalSymlinks(absAbs); err == nil {
+	if realAbs, err := fsutil.RealPath(absAbs); err == nil {
 		if !IsWithinRoot(rootReal, realAbs) {
 			return "", "", protocol.NewError(protocol.PathTraversal, "path escapes workspace (via symlink/junction)", map[string]any{
 				"path":           p,
@@ -68,7 +69,7 @@ func ResolveWorkspacePath(workspaceRoot, p string) (abs string, relSlash string,
 				break
 			}
 			if st, statErr := os.Stat(parentDir); statErr == nil && st.IsDir() {
-				if realDir, eerr := filepath.EvalSymlinks(parentDir); eerr == nil {
+				if realDir, eerr := fsutil.RealPath(parentDir); eerr == nil {
 					if !IsWithinRoot(rootReal, realDir) {
 						return "", "", protocol.NewError(protocol.PathTraversal, "path escapes workspace (via symlink/junction in parent)", map[string]any{
 							"path":      p,
