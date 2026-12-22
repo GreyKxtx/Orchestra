@@ -136,9 +136,9 @@ func TestShadow_RefusalAndExcludes(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !sh.linked["node_modules"] {
-		t.Skip("symlinks unavailable here; the excluded dir is left out")
+		t.Fatal("node_modules is not in the shadow: a junction needs no rights")
 	}
-	if st, err := os.Lstat(filepath.Join(sh.Root(), "node_modules")); err != nil || st.Mode()&os.ModeSymlink == 0 {
+	if st, err := os.Lstat(filepath.Join(sh.Root(), "node_modules")); err != nil || st.IsDir() {
 		t.Errorf("node_modules is copied, not linked: %v %v", st, err)
 	}
 	if _, ok := sh.shadow["node_modules/dep/index.js"]; ok {

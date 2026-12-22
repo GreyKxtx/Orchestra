@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/orchestra/orchestra/internal/gitignore"
 	toolsfs "github.com/orchestra/orchestra/internal/tools/fs"
 	"github.com/orchestra/orchestra/patch/fsutil"
 )
@@ -30,8 +31,10 @@ import (
 // command can still read it. Files are copied once, on the turn's first
 // command; before each command the copy is brought up to date with the
 // files that changed on disk and with the staged edits, and after it the
-// files the command changed are staged.
+// files the command changed are staged — but for what the project's
+// .gitignore files name: a build's output is no edit.
 type shadowWorkspace struct {
+	home     *shadowHome
 	root     string
 	src      string
 	excludes map[string]bool
@@ -45,8 +48,13 @@ type shadowWorkspace struct {
 	disk map[string]fileStamp
 	// staged is the set of paths the last sync wrote from the overlay.
 	staged map[string]bool
-	// linked is the set of excluded directories linked in, not copied.
-	linked map[string]bool
+	// linked is the set of excluded directories linked in, not copied;
+	// unlinked the ones that could not be, true once the model was told.
+	linked   map[string]bool
+	unlinked map[string]bool
+	// ignored is the ignored output commands left in the shadow, so that each
+	// is reported when it is written and not after every command since.
+	ignored map[string]fileStamp
 }
 
 type fileStamp struct {
@@ -73,26 +81,31 @@ var errShadowTooLarge = errors.New("the workspace is too large to copy for a pre
 var shadowAlwaysSkipped = map[string]bool{".git": true, ".orchestra": true}
 
 func newShadowWorkspace(src string, excludeDirs []string) (*shadowWorkspace, error) {
-	root, err := os.MkdirTemp("", "orchestra-shadow-*")
-	if err != nil {
-		return nil, fmt.Errorf("shadow dir: %w", err)
-	}
 	s := &shadowWorkspace{
-		root:     root,
 		src:      src,
 		excludes: make(map[string]bool, len(excludeDirs)),
 		shadow:   make(map[string]fileStamp),
 		disk:     make(map[string]fileStamp),
 		staged:   make(map[string]bool),
 		linked:   make(map[string]bool),
+		unlinked: make(map[string]bool),
+		ignored:  make(map[string]fileStamp),
 	}
 	for _, d := range excludeDirs {
 		if d = strings.Trim(filepath.ToSlash(strings.TrimSpace(d)), "/"); d != "" {
 			s.excludes[d] = true
 		}
 	}
-	if err := s.refreshFromDisk(true); err != nil {
-		_ = os.RemoveAll(root)
+	if err := s.measure(); err != nil {
+		return nil, err
+	}
+	home, err := newShadowHome()
+	if err != nil {
+		return nil, err
+	}
+	s.home, s.root = home, home.root()
+	if err := s.refreshFromDisk(); err != nil {
+		home.remove()
 		return nil, err
 	}
 	return s, nil
@@ -106,7 +119,7 @@ func (s *shadowWorkspace) Close() {
 	if s == nil {
 		return
 	}
-	_ = os.RemoveAll(s.root)
+	s.home.remove()
 }
 
 // skipDir reports whether a directory of the workspace stays out of the
@@ -116,14 +129,48 @@ func (s *shadowWorkspace) skipDir(rel, name string) bool {
 	return shadowAlwaysSkipped[name] || s.excludes[name] || s.excludes[rel]
 }
 
+// measure refuses a workspace past the limits, before anything is copied: the
+// refusal costs a look at the tree, so it need not be remembered, and a
+// workspace that shrank is taken at the next command.
+func (s *shadowWorkspace) measure() error {
+	files, bytes := 0, int64(0)
+	return filepath.WalkDir(s.src, func(path string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			if path == s.src {
+				return walkErr
+			}
+			return nil
+		}
+		if d.IsDir() {
+			rel, err := filepath.Rel(s.src, path)
+			if err == nil && rel != "." && s.skipDir(filepath.ToSlash(rel), d.Name()) {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !d.Type().IsRegular() {
+			return nil
+		}
+		info, err := d.Info()
+		if err != nil {
+			return nil
+		}
+		files++
+		bytes += info.Size()
+		if files > shadowMaxFiles || bytes > shadowMaxBytes {
+			return errShadowTooLarge
+		}
+		return nil
+	})
+}
+
 // refreshFromDisk copies into the shadow the workspace files that are not
 // there yet or changed since they were copied, and drops the ones that are
-// gone. Staged paths are left to sync. initial enforces the size limits.
-func (s *shadowWorkspace) refreshFromDisk(initial bool) error {
+// gone. Staged paths are left to sync.
+func (s *shadowWorkspace) refreshFromDisk() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	seen := make(map[string]bool, len(s.disk))
-	files, bytes := 0, int64(0)
 	err := filepath.WalkDir(s.src, func(path string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			if path == s.src {
@@ -154,13 +201,6 @@ func (s *shadowWorkspace) refreshFromDisk(initial bool) error {
 			return nil
 		}
 		seen[rel] = true
-		if initial {
-			files++
-			bytes += info.Size()
-			if files > shadowMaxFiles || bytes > shadowMaxBytes {
-				return errShadowTooLarge
-			}
-		}
 		if s.staged[rel] {
 			return nil
 		}
@@ -190,8 +230,9 @@ func (s *shadowWorkspace) refreshFromDisk(initial bool) error {
 }
 
 // linkExcluded links an excluded directory into the shadow so a command can
-// read it (node_modules, a build cache); where links are not available the
-// directory is left out.
+// read it (node_modules, a build cache). One that cannot be linked is left
+// out, and collect says so: a command that fails for the lack of it would
+// otherwise read as the edit's fault.
 func (s *shadowWorkspace) linkExcluded(rel, path string) {
 	if shadowAlwaysSkipped[filepath.Base(path)] || s.linked[rel] {
 		return
@@ -200,8 +241,14 @@ func (s *shadowWorkspace) linkExcluded(rel, path string) {
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		return
 	}
-	if err := os.Symlink(path, dst); err == nil {
+	if err := linkDir(path, dst); err == nil {
 		s.linked[rel] = true
+		delete(s.unlinked, rel)
+		return
+	}
+	// A directory of that name a command made is there to be used.
+	if _, err := os.Lstat(dst); err != nil && !s.unlinked[rel] {
+		s.unlinked[rel] = false
 	}
 }
 
@@ -235,7 +282,7 @@ func (s *shadowWorkspace) remove(rel string) {
 // sync writes the overlay's staged edits into the shadow and puts back the
 // workspace file under a path that is no longer staged.
 func (s *shadowWorkspace) sync(overlay *toolsfs.Overlay) error {
-	if err := s.refreshFromDisk(false); err != nil {
+	if err := s.refreshFromDisk(); err != nil {
 		return err
 	}
 	s.mu.Lock()
@@ -247,12 +294,18 @@ func (s *shadowWorkspace) sync(overlay *toolsfs.Overlay) error {
 		}
 		delete(s.staged, rel)
 		src := filepath.Join(s.src, filepath.FromSlash(rel))
+		// Stamped before it is read, so that a change in between is copied
+		// next time; and gone at either moment is gone.
+		info, err := os.Stat(src)
+		if err != nil {
+			s.remove(rel)
+			continue
+		}
 		data, err := os.ReadFile(src)
 		if err != nil {
 			s.remove(rel)
 			continue
 		}
-		info, _ := os.Stat(src)
 		stamp, err := s.write(rel, data, info.Mode().Perm())
 		if err != nil {
 			return err
@@ -273,13 +326,18 @@ func (s *shadowWorkspace) sync(overlay *toolsfs.Overlay) error {
 
 // collect stages into the overlay the files a command changed or created in
 // the shadow, and reports what it staged and what it left: a file that is
-// binary or larger than shadowMaxStagedBytes (a build output) stays in the
-// shadow, and a file the command deleted stays in the workspace.
+// ignored by the project's .gitignore, binary or larger than
+// shadowMaxStagedBytes (a build output) stays in the shadow, and a file the
+// command deleted stays in the workspace. A file the turn itself staged is the
+// turn's, ignored or not.
 func (s *shadowWorkspace) collect(overlay *toolsfs.Overlay, client *toolsfs.Client) (staged []string, note string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	var skipped, deleted []string
+	var skipped, deleted, output []string
 	seen := make(map[string]bool, len(s.shadow))
+	// Read from the shadow: the turn may have staged a .gitignore, and the
+	// command may have written one.
+	ignores := gitignore.Open(s.root)
 	_ = filepath.WalkDir(s.root, func(path string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			if path == s.root {
@@ -312,6 +370,16 @@ func (s *shadowWorkspace) collect(overlay *toolsfs.Overlay, client *toolsfs.Clie
 		if prev, ok := s.shadow[rel]; ok && prev.size == info.Size() && prev.modTime.Equal(info.ModTime()) {
 			return nil
 		}
+		if !s.staged[rel] && ignores.Ignored(rel, false) {
+			// The walk still enters ignored directories: files copied from
+			// the workspace's own are in s.shadow, and one that is not seen
+			// counts as deleted.
+			if prev, ok := s.ignored[rel]; !ok || prev.size != info.Size() || !prev.modTime.Equal(info.ModTime()) {
+				s.ignored[rel] = fileStamp{size: info.Size(), modTime: info.ModTime()}
+				output = append(output, rel)
+			}
+			return nil
+		}
 		data, err := os.ReadFile(path)
 		if err != nil {
 			return nil
@@ -337,26 +405,56 @@ func (s *shadowWorkspace) collect(overlay *toolsfs.Overlay, client *toolsfs.Clie
 	})
 	for rel := range s.shadow {
 		if !seen[rel] {
-			deleted = append(deleted, rel)
+			if s.staged[rel] || !ignores.Ignored(rel, false) {
+				deleted = append(deleted, rel)
+			}
 			delete(s.shadow, rel)
 			delete(s.disk, rel)
 			delete(s.staged, rel)
 		}
 	}
+	for rel := range s.ignored {
+		if !seen[rel] {
+			delete(s.ignored, rel)
+		}
+	}
+	var missing []string
+	for rel, told := range s.unlinked {
+		if !told {
+			missing = append(missing, rel)
+			s.unlinked[rel] = true
+		}
+	}
 	sort.Strings(staged)
-	sort.Strings(skipped)
-	sort.Strings(deleted)
+	sort.Strings(missing)
 	var parts []string
 	if len(staged) > 0 {
 		parts = append(parts, "the command's changes to "+strings.Join(staged, ", ")+" are staged with this turn's edits")
 	}
 	if len(skipped) > 0 {
-		parts = append(parts, "not staged (binary or over 1 MiB): "+strings.Join(skipped, ", "))
+		parts = append(parts, "not staged (binary or over 1 MiB): "+someOf(skipped))
+	}
+	if len(output) > 0 {
+		parts = append(parts, "left in the preview, as .gitignore names them: "+someOf(output)+" (write one with the write tool if the turn is meant to change it)")
 	}
 	if len(deleted) > 0 {
-		parts = append(parts, "deleted by the command in the preview only: "+strings.Join(deleted, ", "))
+		parts = append(parts, "deleted by the command in the preview only: "+someOf(deleted))
+	}
+	if len(missing) > 0 {
+		parts = append(parts, "commands here cannot see "+strings.Join(missing, ", ")+": the directory could not be linked into the preview's copy")
 	}
 	return staged, strings.Join(parts, "; ")
+}
+
+// someOf lists paths for a note, a few by name and the rest by their number:
+// a build writes thousands.
+func someOf(paths []string) string {
+	const most = 8
+	sort.Strings(paths)
+	if len(paths) <= most {
+		return strings.Join(paths, ", ")
+	}
+	return fmt.Sprintf("%s and %d more", strings.Join(paths[:most], ", "), len(paths)-most)
 }
 
 // looksBinary reports a NUL byte in the first 8 KiB.
@@ -367,23 +465,20 @@ func looksBinary(data []byte) bool {
 	return bytes.IndexByte(data, 0) >= 0
 }
 
-// shadowFor is the shadow workspace of overlay, made on first use. An error
-// is remembered for the runner: a workspace too large to copy stays so.
+// shadowFor is the shadow workspace of overlay, made on first use. An error is
+// this command's: the next one tries again, since a full disk is emptied and a
+// workspace too large to copy is cleaned.
 func (r *Runner) shadowFor(overlay *toolsfs.Overlay) (*shadowWorkspace, error) {
 	if r == nil {
 		return nil, errors.New("runner is nil")
 	}
 	r.shadowMu.Lock()
 	defer r.shadowMu.Unlock()
-	if r.shadowErr != nil {
-		return nil, r.shadowErr
-	}
 	if sh, ok := r.shadows[overlay]; ok {
 		return sh, nil
 	}
 	sh, err := newShadowWorkspace(r.workspaceRoot, r.excludeDirs)
 	if err != nil {
-		r.shadowErr = err
 		return nil, err
 	}
 	if r.shadows == nil {
