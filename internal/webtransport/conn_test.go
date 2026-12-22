@@ -139,3 +139,26 @@ func TestPipe_ClientCloseEndsReaderWithEOF(t *testing.T) {
 		t.Fatal("reader did not unblock after the client closed")
 	}
 }
+
+// A turn goes on for a moment after its tab is closed and says a few things
+// more. The first of them failed and the next waited for ever, so the server
+// never let go of the connection and the project took no other.
+func TestPipe_WritesAfterTheSocketClosedDoNotWait(t *testing.T) {
+	client, p := dialTestPipe(t)
+	_ = client.CloseNow()
+	<-p.Done()
+
+	said := make(chan struct{})
+	go func() {
+		w := jsonrpc.NewWriter(p.Writer())
+		for range 5 {
+			_ = w.WriteMessage(map[string]any{"jsonrpc": "2.0", "method": "agent/event"})
+		}
+		close(said)
+	}()
+	select {
+	case <-said:
+	case <-time.After(5 * time.Second):
+		t.Fatal("a write to the closed connection waits for ever")
+	}
+}

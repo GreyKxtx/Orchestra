@@ -108,6 +108,10 @@ func (p *Pipe) pumpInbound(ctx context.Context) {
 // message as exactly one text frame. jsonrpc.Reader is reused here because it is
 // already precisely a Content-Length parser, limits included.
 func (p *Pipe) pumpOutbound(ctx context.Context) {
+	// Nobody reads what is written from here on: a write has to fail, not wait.
+	// Serve waits for the handlers that write their answers, and the project's
+	// one connection is free only once it returns.
+	defer func() { _ = p.outR.Close() }()
 	r := jsonrpc.NewReader(p.outR)
 	for {
 		msg, err := r.ReadMessage()
