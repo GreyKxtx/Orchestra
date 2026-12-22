@@ -36,6 +36,9 @@ type Config struct {
 	AgentLogger *llm.Logger
 	// MaxSteps bounds a skill's child; 0 or less is 12.
 	MaxSteps int
+	// MaxPromptBytes is the prompt ceiling the turn's caller set, which holds
+	// for its skills too; 0 leaves the config's.
+	MaxPromptBytes int
 
 	AllowExec    bool
 	AllowWeb     bool
@@ -156,6 +159,7 @@ func (r *Runner) Run(ctx context.Context, name, task string) (*Outcome, error) {
 	// every other child gets them. A skill child used to run with none: the
 	// agent's 25-second step timeout, no prompt budget, no deny rules.
 	settings := app.SettingsFrom(c.Cfg)
+	settings.CapPromptBytes(c.MaxPromptBytes)
 	opts := app.ChildOptions(&settings, func(o *agent.Options) {
 		o.MaxSteps = c.MaxSteps
 		o.AllowExec = c.AllowExec

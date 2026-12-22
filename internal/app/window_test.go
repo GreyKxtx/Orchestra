@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/orchestra/orchestra/internal/agent"
+	"github.com/orchestra/orchestra/internal/config"
 	"github.com/orchestra/orchestra/llm"
 )
 
@@ -44,5 +45,57 @@ func TestFitWindow_SizesTheAgentToItsClient(t *testing.T) {
 	}
 	if o3.MaxPromptBytes != 50*1024 {
 		t.Fatalf("local budget = %d: a larger context_kb must not shrink", o3.MaxPromptBytes)
+	}
+}
+
+// What the user set in limits.context_kb, or an RPC caller in
+// max_prompt_bytes, is a maximum: on a metered model it is how they keep a
+// turn cheap. FitWindow raised it to the model's whole window — a 1M-token
+// Claude turned "at most 100 KB of history" into 3.8 MB. Only a default grows.
+func TestFitWindow_KeepsAnExplicitPromptCeiling(t *testing.T) {
+	claude := llm.NewAnthropicClient(llm.LLMConfig{Model: "claude-opus-5-5", APIKey: "k"})
+	fitted := func(s Settings) agent.Options {
+		o := ChildOptions(&s, nil)
+		FitWindow(&o, claude)
+		return o
+	}
+	settings := func(contextKB int, numCtx any) Settings {
+		cfg := config.DefaultConfig(t.TempDir())
+		cfg.Limits.ContextKB = contextKB
+		if numCtx != nil {
+			cfg.LLM.ExtraBody = map[string]any{"num_ctx": numCtx}
+		}
+		return SettingsFrom(cfg)
+	}
+
+	o := fitted(settings(100, nil))
+	if o.MaxPromptBytes != 100*1024 {
+		t.Fatalf("MaxPromptBytes = %d, want the config's 100 KB", o.MaxPromptBytes)
+	}
+	if o.ModelContextTokens != llm.ModelContextWindow("claude-opus-5-5") {
+		t.Fatalf("ModelContextTokens = %d: a budget does not change the model's window", o.ModelContextTokens)
+	}
+	// A window from num_ctx is a default too: it does not lift the ceiling.
+	if o := fitted(settings(100, 400000)); o.MaxPromptBytes != 100*1024 {
+		t.Fatalf("MaxPromptBytes = %d with num_ctx, want the config's 100 KB", o.MaxPromptBytes)
+	}
+	// What the program writes on its own (`orchestra init`, DefaultConfig) is
+	// nobody's choice and still grows to the window.
+	for _, kb := range []int{50, 128} {
+		if o := fitted(settings(kb, nil)); o.MaxPromptBytes <= 1024*1024 {
+			t.Fatalf("context_kb %d: MaxPromptBytes = %d, a default must grow to the model's window", kb, o.MaxPromptBytes)
+		}
+	}
+
+	// The caller's own number wins over the config's, both ways.
+	s := settings(100, nil)
+	s.CapPromptBytes(32 * 1024)
+	if o := fitted(s); o.MaxPromptBytes != 32*1024 {
+		t.Fatalf("MaxPromptBytes = %d, want the caller's 32 KB", o.MaxPromptBytes)
+	}
+	s = settings(50, nil)
+	s.CapPromptBytes(0)
+	if o := fitted(s); o.MaxPromptBytes <= 1024*1024 {
+		t.Fatalf("MaxPromptBytes = %d: no number from the caller is no ceiling", o.MaxPromptBytes)
 	}
 }

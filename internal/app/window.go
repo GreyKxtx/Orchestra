@@ -2,6 +2,7 @@ package app
 
 import (
 	"github.com/orchestra/orchestra/internal/agent"
+	"github.com/orchestra/orchestra/internal/config"
 	"github.com/orchestra/orchestra/llm"
 )
 
@@ -14,7 +15,8 @@ import (
 // local model, measured itself against 32K; with no num_ctx at all, the
 // history budget was limits.context_kb (50 KB, about 12K tokens), and a 200K
 // model announced "context nearly full" after a few file reads. The budget
-// only grows here: a config that asks for more keeps it.
+// only grows here, and never past MaxPromptBytesCeiling: what the user or the
+// caller set by name is a maximum, whatever the model could take.
 func FitWindow(o *agent.Options, client llm.Client) {
 	if o == nil || client == nil {
 		return
@@ -36,7 +38,37 @@ func FitWindow(o *agent.Options, client llm.Client) {
 	if bpt <= 0 {
 		bpt = 4
 	}
-	if b := promptTok * bpt; b > o.MaxPromptBytes {
+	b := promptTok * bpt
+	if ceiling := o.MaxPromptBytesCeiling; ceiling > 0 && b > ceiling {
+		b = ceiling
+	}
+	if b > o.MaxPromptBytes {
 		o.MaxPromptBytes = b
+	}
+}
+
+// CapPromptBytes makes n, the caller's own max_prompt_bytes, the budget and
+// its ceiling for this turn and everything it starts, whatever the config
+// says. 0 or less leaves the config's.
+func (s *Settings) CapPromptBytes(n int) {
+	if n <= 0 {
+		return
+	}
+	s.MaxPromptBytes = n
+	s.MaxPromptBytesCeiling = n
+}
+
+// promptCeiling is limits.context_kb in bytes when the user chose it, else 0.
+//
+// The file cannot say who wrote a value, so the ones the program writes by
+// itself are taken as nobody's choice: 128 (config.DefaultConfig) and 50
+// (`orchestra init` and `orchestra demo`). Holding every project init made to
+// 50 KB would bring back the budget FitWindow exists to lift.
+func promptCeiling(cfg *config.ProjectConfig) int {
+	switch kb := cfg.Limits.ContextKB; kb {
+	case 50, 128:
+		return 0
+	default:
+		return max(kb, 0) * 1024
 	}
 }

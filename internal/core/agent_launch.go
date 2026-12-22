@@ -344,10 +344,9 @@ func (c *Core) newTurnPrep(spec agentLaunchSpec, profile string) *turnPrep {
 	if p.maxRetries <= 0 {
 		p.maxRetries = p.settings.MaxInvalidRetries
 	}
-	p.maxPromptBytes = spec.MaxPromptBytes
-	if p.maxPromptBytes <= 0 {
-		p.maxPromptBytes = p.settings.MaxPromptBytes
-	}
+	// In the settings, so that the turn's subagents keep to it too.
+	p.settings.CapPromptBytes(spec.MaxPromptBytes)
+	p.maxPromptBytes = p.settings.MaxPromptBytes
 	// The agent's own lines (tool calls, results, classifications) go to
 	// llm_log.jsonl whatever the provider: the client's logger when it has
 	// one, a fresh handle on the same file otherwise.
@@ -630,6 +629,7 @@ func (c *Core) turnSkills(p *turnPrep, requester agent.PermissionRequester) ([]a
 		Runner:              c.tools,
 		AgentLogger:         p.agentLogger,
 		MaxSteps:            c.cfg.Agent.MaxSteps,
+		MaxPromptBytes:      p.spec.MaxPromptBytes,
 		AllowExec:           p.allowExec,
 		AllowWeb:            p.allowWeb,
 		AllowBrowser:        p.allowBrowser,

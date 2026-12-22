@@ -455,6 +455,7 @@ func (r *applyRun) runPipeline(ctx context.Context, out *applyOutcome) error {
 	}
 
 	compactionClient, compactionCtxTokens := compactionClientFor(cfg, agentLogger)
+	budget := app.SettingsFrom(cfg)
 	pipeRes, err := pipeline.Run(ctx, llmClient, validator, runner, r.query, pipeline.Options{
 		UsageTracker:            r.usage,
 		ProviderLabel:           providerLabelFor(cfg, applyProvider),
@@ -468,7 +469,8 @@ func (r *applyRun) runPipeline(ctx context.Context, out *applyOutcome) error {
 		MaxDeniedToolRepeats:    cfg.Agent.MaxDeniedRepeats,
 		MaxToolErrorRepeats:     cfg.Agent.MaxToolErrors,
 		MaxFinalFailures:        cfg.Agent.MaxFinalFailures,
-		MaxPromptBytes:          cfg.EffectiveMaxPromptBytes(),
+		MaxPromptBytes:          budget.MaxPromptBytes,
+		MaxPromptBytesCeiling:   budget.MaxPromptBytesCeiling,
 		CompactThresholdPct:     cfg.EffectiveCompactThresholdPct(),
 		ModelContextTokens:      int(cfg.EffectiveNumCtx()),
 		CompletionMaxTokens:     cfg.LLM.MaxTokens,
@@ -517,7 +519,6 @@ func (r *applyRun) runDirect(ctx context.Context, out *applyOutcome) error {
 		Backup:            r.backup,
 		MaxSteps:          r.cfg.Agent.MaxSteps,
 		MaxInvalidRetries: r.cfg.Agent.MaxInvalidRetries,
-		MaxPromptBytes:    r.cfg.EffectiveMaxPromptBytes(),
 		AllowExec:         r.allowExec,
 		AllowWeb:          r.allowWeb,
 		AllowBrowser:      r.allowBrowser,
@@ -701,7 +702,6 @@ func runApplyViaCore(cmd *cobra.Command, cfg *config.ProjectConfig, query string
 		Backup:            backup,
 		MaxSteps:          cfg.Agent.MaxSteps,
 		MaxInvalidRetries: cfg.Agent.MaxInvalidRetries,
-		MaxPromptBytes:    cfg.EffectiveMaxPromptBytes(),
 		AllowExec:         allowExec,
 		Debug:             debugMode,
 		Mode:              agentMode,

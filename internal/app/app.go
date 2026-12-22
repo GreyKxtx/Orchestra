@@ -33,13 +33,15 @@ type Settings struct {
 	MaxToolErrors     int
 	MaxFinalFailures  int
 
-	MaxPromptBytes       int
-	CompactThresholdPct  int
-	ModelContextTokens   int
-	CompletionMaxTokens  int
-	BytesPerContextToken int
-	LLMStepTimeout       time.Duration
-	ChildTimeoutMS       int
+	MaxPromptBytes int
+	// MaxPromptBytesCeiling: see agent.Options and promptCeiling.
+	MaxPromptBytesCeiling int
+	CompactThresholdPct   int
+	ModelContextTokens    int
+	CompletionMaxTokens   int
+	BytesPerContextToken  int
+	LLMStepTimeout        time.Duration
+	ChildTimeoutMS        int
 
 	PromptFamily    string
 	PermissionRules []config.PermissionRule
@@ -59,7 +61,7 @@ func SettingsFrom(cfg *config.ProjectConfig) Settings {
 	if cfg == nil {
 		return Settings{}
 	}
-	return Settings{
+	s := Settings{
 		MaxSteps:             cfg.Agent.MaxSteps,
 		MaxInvalidRetries:    cfg.Agent.MaxInvalidRetries,
 		MaxDeniedRepeats:     cfg.Agent.MaxDeniedRepeats,
@@ -81,6 +83,8 @@ func SettingsFrom(cfg *config.ProjectConfig) Settings {
 		PhaseEnforcement:     cfg.Orchestra.ResolvedPhaseEnforcement(),
 		cfg:                  cfg,
 	}
+	s.CapPromptBytes(promptCeiling(cfg))
+	return s
 }
 
 // Config is the project config the settings came from, or nil.
@@ -89,19 +93,20 @@ func (s Settings) Config() *config.ProjectConfig { return s.cfg }
 // limits are the loop's budgets and breakers, which every agent takes.
 func (s Settings) limits() agent.Options {
 	return agent.Options{
-		MaxSteps:             s.MaxSteps,
-		MaxInvalidRetries:    s.MaxInvalidRetries,
-		MaxDeniedToolRepeats: s.MaxDeniedRepeats,
-		MaxToolErrorRepeats:  s.MaxToolErrors,
-		MaxFinalFailures:     s.MaxFinalFailures,
-		MaxPromptBytes:       s.MaxPromptBytes,
-		CompactThresholdPct:  s.CompactThresholdPct,
-		ModelContextTokens:   s.ModelContextTokens,
-		CompletionMaxTokens:  s.CompletionMaxTokens,
-		BytesPerContextToken: s.BytesPerContextToken,
-		LLMStepTimeout:       s.LLMStepTimeout,
-		PromptFamily:         s.PromptFamily,
-		PermissionRules:      s.PermissionRules,
+		MaxSteps:              s.MaxSteps,
+		MaxInvalidRetries:     s.MaxInvalidRetries,
+		MaxDeniedToolRepeats:  s.MaxDeniedRepeats,
+		MaxToolErrorRepeats:   s.MaxToolErrors,
+		MaxFinalFailures:      s.MaxFinalFailures,
+		MaxPromptBytes:        s.MaxPromptBytes,
+		MaxPromptBytesCeiling: s.MaxPromptBytesCeiling,
+		CompactThresholdPct:   s.CompactThresholdPct,
+		ModelContextTokens:    s.ModelContextTokens,
+		CompletionMaxTokens:   s.CompletionMaxTokens,
+		BytesPerContextToken:  s.BytesPerContextToken,
+		LLMStepTimeout:        s.LLMStepTimeout,
+		PromptFamily:          s.PromptFamily,
+		PermissionRules:       s.PermissionRules,
 	}
 }
 

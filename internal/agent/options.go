@@ -172,6 +172,10 @@ type Options struct {
 	MaxInvalidRetries int
 	// MaxPromptBytes limits the total prompt size passed to the LLM.
 	MaxPromptBytes int
+	// MaxPromptBytesCeiling is the most MaxPromptBytes may grow to when the
+	// agent is sized to its model (app.FitWindow): what the user or the RPC
+	// caller asked for by name. 0 means nobody did, and the window decides.
+	MaxPromptBytesCeiling int
 
 	// Apply controls whether to write changes to disk.
 	// If false, the agent will run fs.apply_ops in dry-run mode and return diffs.

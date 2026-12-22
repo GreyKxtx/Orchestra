@@ -75,10 +75,12 @@ type Options struct {
 	MaxFinalFailures     int
 	LLMStepTimeout       time.Duration
 	MaxPromptBytes       int
-	CompactThresholdPct  int
-	ModelContextTokens   int
-	CompletionMaxTokens  int
-	PermissionRules      []configpkg.PermissionRule
+	// MaxPromptBytesCeiling: see agent.Options.
+	MaxPromptBytesCeiling int
+	CompactThresholdPct   int
+	ModelContextTokens    int
+	CompletionMaxTokens   int
+	PermissionRules       []configpkg.PermissionRule
 
 	// CompactionClient is the cheap model used for stage history compaction
 	// (llm.router.fast_provider / providers.fast). Nil = compact with the
@@ -246,6 +248,7 @@ func stageOptions(opts Options, stage string, set func(*agent.Options)) agent.Op
 		o.MaxToolErrorRepeats = opts.MaxToolErrorRepeats
 		o.MaxFinalFailures = opts.MaxFinalFailures
 		o.MaxPromptBytes = opts.MaxPromptBytes
+		o.MaxPromptBytesCeiling = opts.MaxPromptBytesCeiling
 		o.CompactThresholdPct = opts.CompactThresholdPct
 		o.ModelContextTokens = opts.ModelContextTokens
 		o.CompletionMaxTokens = opts.CompletionMaxTokens
