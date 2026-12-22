@@ -1,48 +1,9 @@
 // The renderer runs on every streamed frame of an answer, on the page's only
 // thread: an input it never finishes with is a frozen window, and reopening
-// the chat freezes it again. The parser is evaluated in a vm context so a
-// loop that does not end is a failed test with its input, not a hung run.
+// the chat freezes it again.
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import * as fs from "node:fs";
-import * as path from "node:path";
-import * as vm from "node:vm";
-
-const srcPath = path.join(__dirname, "..", "..", "media", "chat-src", "03-markdown.js");
-
-function loadRenderer(): vm.Context {
-  const ctx = vm.createContext({});
-  vm.runInContext(
-    `function langFromPath() { return "plain"; }
-     function escapeAttr(v) { return escapeHtml(v); }
-     function diffExtBadgeHtml() { return ""; }
-     function basename(p) { return String(p).split(/[\\\\/]/).pop() || p; }
-     function i18n(k) { return k; }
-     let assistantBubble = null;
-     let streamRawText = "";
-     ${fs.readFileSync(srcPath, "utf8")}`,
-    ctx
-  );
-  return ctx;
-}
-
-const ctx = loadRenderer();
-
-/** Render every input, and name the one that threw or never finished. */
-function renderAll(inputs: string[], budgetMs = 3000): string[] {
-  ctx.inputs = inputs;
-  ctx.at = -1;
-  try {
-    return vm.runInContext(
-      `(() => { const out = []; for (const s of inputs) { at++; out.push(renderMarkdownToHtml(s)); } return out; })()`,
-      ctx,
-      { timeout: budgetMs }
-    ) as string[];
-  } catch (err) {
-    const why = err instanceof Error ? err.message : String(err);
-    throw new Error(`renderMarkdownToHtml(${JSON.stringify(inputs[ctx.at as number])}): ${why}`);
-  }
-}
+import { renderAll } from "../testing/markdown";
 
 /** Small, fast and seeded: a failure is the same failure on the next run. */
 function mulberry32(seed: number): () => number {
@@ -77,6 +38,24 @@ test("a heading holding another line separator does not hang the renderer", () =
   }
 });
 
+const ownTag =
+  /<(\/?)(h[1-6]|p|ul|ol|li|blockquote|div|table|thead|tbody|tr|th|td|pre|code|strong|em|a|hr|button)((?: [a-z-]+="[^"<>]*")*)>/g;
+
+/** Only the renderer's own tags, each closed where it was opened. */
+function assertOwnMarkup(html: string, input: string): void {
+  const open: string[] = [];
+  const rest = html.replace(ownTag, (_m, close: string, tag: string) => {
+    if (close) {
+      assert.equal(open.pop(), tag, `closes what is not open: ${JSON.stringify(input)} -> ${html}`);
+    } else if (tag !== "hr") {
+      open.push(tag);
+    }
+    return "";
+  });
+  assert.deepEqual(open, [], `left open: ${JSON.stringify(input)} -> ${html}`);
+  assert.ok(!/[<>"\u0000]/.test(rest), `markup of its own: ${JSON.stringify(input)} -> ${html}`);
+}
+
 test("every short input finishes, and so does every prefix of it as it streams in", () => {
   const alphabet = [
     "#", "#", "-", "*", "+", "_", "`", "```", "|", "|", ">", ">", "1", "2", ".", ")", "[", "](", ":", "\\",
@@ -85,6 +64,10 @@ test("every short input finishes, and so does every prefix of it as it streams i
   ];
   const rand = mulberry32(20261222);
   let batch: string[] = [];
+  const check = (): void => {
+    renderAll(batch, 1500).forEach((html, i) => assertOwnMarkup(html, batch[i]));
+    batch = [];
+  };
   for (let n = 0; n < 4000; n++) {
     const len = 1 + Math.floor(rand() * 14);
     let s = "";
@@ -95,9 +78,8 @@ test("every short input finishes, and so does every prefix of it as it streams i
       batch.push(s.slice(0, i));
     }
     if (batch.length > 200) {
-      renderAll(batch, 1500);
-      batch = [];
+      check();
     }
   }
-  renderAll(batch, 1500);
+  check();
 });

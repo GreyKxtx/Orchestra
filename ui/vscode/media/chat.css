@@ -772,7 +772,10 @@ body.vscode-high-contrast-light .chrome-logo {
 
 .md-body .md-h1,
 .md-body .md-h2,
-.md-body .md-h3 {
+.md-body .md-h3,
+.md-body .md-h4,
+.md-body .md-h5,
+.md-body .md-h6 {
   font-weight: 600;
   line-height: 1.35;
   margin: 14px 0 6px;
@@ -787,9 +790,17 @@ body.vscode-high-contrast-light .chrome-logo {
   font-size: 14px;
 }
 
-.md-body .md-h3 {
+.md-body .md-h3,
+.md-body .md-h4 {
   font-size: 13px;
   margin-top: 10px;
+}
+
+.md-body .md-h5,
+.md-body .md-h6 {
+  font-size: 12px;
+  margin-top: 10px;
+  color: var(--fg-dim);
 }
 
 .md-body .md-p {
@@ -802,9 +813,64 @@ body.vscode-high-contrast-light .chrome-logo {
   padding-left: 1.35em;
 }
 
+/* Room for a number of two digits: a list goes on counting now. */
+.md-body .md-ol {
+  padding-left: 1.7em;
+}
+
 .md-body .md-ul li,
 .md-body .md-ol li {
   margin: 3px 0;
+}
+
+.md-body li > .md-ul,
+.md-body li > .md-ol {
+  margin: 0;
+}
+
+.md-body .md-quote {
+  margin: 0 0 8px;
+  padding: 2px 0 2px 10px;
+  border-left: 3px solid var(--border);
+  color: var(--fg-dim);
+}
+
+/* A wide table scrolls by itself; the chat does not. */
+.md-body .md-table-wrap {
+  margin: 8px 0;
+  overflow-x: auto;
+}
+
+.md-body .md-table {
+  border-collapse: collapse;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.md-body .md-table th,
+.md-body .md-table td {
+  padding: 4px 9px;
+  border: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+  /* .turn-text breaks words anywhere, which let a narrow window squeeze a
+     column down to a letter a line. */
+  word-break: normal;
+  overflow-wrap: break-word;
+  min-width: 48px;
+}
+
+.md-body .md-table th {
+  font-weight: 600;
+  background: var(--code-bg);
+}
+
+.md-body .md-table .md-center {
+  text-align: center;
+}
+
+.md-body .md-table .md-right {
+  text-align: right;
 }
 
 .md-body strong {
@@ -5928,8 +5994,14 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   .md-body .md-h2 {
     font-size: 15.5px;
   }
-  .md-body .md-h3 {
+  .md-body .md-h3,
+  .md-body .md-h4 {
     font-size: 14px;
+  }
+  .md-body .md-h5,
+  .md-body .md-h6,
+  .md-body .md-table {
+    font-size: 13px;
   }
   #input {
     min-height: 54px;
