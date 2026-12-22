@@ -210,11 +210,13 @@ type configEdit struct {
 	// publish puts beside it.
 	cfg    *config.ProjectConfig
 	client llm.Client
-	// reread is the file's time when the clone is of a config another program
-	// wrote while turns kept RefreshConfigIfChanged from taking it.
-	reread time.Time
-	was    *Core
-	close  func()
+	// rebased: the clone is of a config another program wrote while turns kept
+	// RefreshConfigIfChanged from taking it. reread is that file's time, until
+	// a save of our own replaces it.
+	rebased bool
+	reread  time.Time
+	was     *Core
+	close   func()
 }
 
 // editConfig begins a change; done ends it, published or not.
@@ -255,7 +257,7 @@ func (c *Core) newConfigEdit() *configEdit {
 	// what keeps the reload from having happened already.
 	if st, serr := os.Stat(c.configFilePath()); serr == nil && !st.ModTime().Equal(c.knownConfigMTime()) {
 		if fresh, lerr := config.Load(c.configFilePath()); lerr == nil {
-			base, e.reread = fresh, st.ModTime()
+			base, e.rebased, e.reread = fresh, true, st.ModTime()
 		}
 	}
 	e.cfg = base.Clone()
@@ -306,7 +308,8 @@ func (e *configEdit) saveOrDrop(persist bool) (persisted bool, err error) {
 // publish makes the clone the core's config.
 func (e *configEdit) publish() {
 	c := e.c
-	if e.client == nil && !c.llmClientInjected && !e.reread.IsZero() && !reflect.DeepEqual(e.was.cfg.LLM, e.cfg.LLM) {
+	// Nothing reloads the file after this, so the model it names is taken here.
+	if e.client == nil && !c.llmClientInjected && e.rebased && !reflect.DeepEqual(e.was.cfg.LLM, e.cfg.LLM) {
 		e.client = llm.BuildClient(e.cfg.LLM, e.cfg.LLMRegistry(), c.newLLMLogger())
 	}
 	c.cfgMu.Lock()

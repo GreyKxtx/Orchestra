@@ -20,6 +20,7 @@ const providerProbeTimeout = 8 * time.Second
 
 // RuntimeListProviders returns the provider catalog + named entries with optional probe.
 func (c *Core) RuntimeListProviders(ctx context.Context, params RuntimeListProvidersParams) (*RuntimeListProvidersResult, error) {
+	c = c.pinned()
 	if c == nil || c.cfg == nil {
 		return nil, protocol.NewError(protocol.ExecFailed, "core is nil", nil)
 	}

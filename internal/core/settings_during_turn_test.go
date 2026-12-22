@@ -425,18 +425,7 @@ func TestSettings_SavingDuringATurnKeepsAnotherProgramsEdit(t *testing.T) {
 	path := filepath.Join(c.workspaceRoot, ".orchestra.yml")
 	done := holdTurn(t, c, s)
 
-	ext, err := config.Load(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ext.Agent.MaxSteps = 77
-	if err := config.Save(path, ext); err != nil {
-		t.Fatal(err)
-	}
-	future := time.Now().Add(2 * time.Second)
-	if err := os.Chtimes(path, future, future); err != nil {
-		t.Fatal(err)
-	}
+	editOutside(t, path, func(cfg *config.ProjectConfig) { cfg.Agent.MaxSteps = 77 })
 	if err := soon(t, "runtime.set_model", func() error {
 		_, err := c.RuntimeSetModel(context.Background(), RuntimeSetModelParams{Model: "second-model"})
 		return err
@@ -455,5 +444,127 @@ func TestSettings_SavingDuringATurnKeepsAnotherProgramsEdit(t *testing.T) {
 	}
 	if got := c.pinned().cfg.Agent.MaxSteps; got != 77 {
 		t.Fatalf("the core goes on with max_steps %d, want the file's 77", got)
+	}
+}
+
+// The provider a model is chosen from is the one the file has now, not the one
+// this core knew: its old address and key used to go back over the new ones,
+// and a provider added meanwhile was unknown.
+func TestSettings_AModelIsTakenFromTheProviderAsTheFileHasIt(t *testing.T) {
+	for _, want := range []struct{ provider, base, key string }{
+		{"house", "/new", "new-key"},
+		{"added", "/added", "added-key"},
+	} {
+		t.Run(want.provider, func(t *testing.T) {
+			s := newModelServer(t)
+			c := newServedCore(t, s)
+			if _, err := c.RuntimeConfigureLLM(context.Background(), RuntimeConfigureLLMParams{Provider: "house", APIBase: s.srv.URL + "/old", APIKey: "old-key"}); err != nil {
+				t.Fatal(err)
+			}
+			done := holdTurn(t, c, s)
+			editOutside(t, filepath.Join(c.workspaceRoot, ".orchestra.yml"), func(cfg *config.ProjectConfig) {
+				p := cfg.Providers[want.provider]
+				p.Provider, p.APIBase, p.APIKey = want.provider, s.srv.URL+want.base, want.key
+				cfg.Providers[want.provider] = p
+			})
+			if err := soon(t, "runtime.set_model", func() error {
+				_, err := c.RuntimeSetModel(context.Background(), RuntimeSetModelParams{Provider: want.provider, Model: "m"})
+				return err
+			}); err != nil {
+				t.Fatal(err)
+			}
+			cfg := c.pinned().cfg
+			if got := cfg.LLM; got.APIBase != s.srv.URL+want.base || got.APIKey != want.key {
+				t.Errorf("the model runs on %s with %q, want %s with %q", got.APIBase, got.APIKey, s.srv.URL+want.base, want.key)
+			}
+			if got := cfg.Providers[want.provider]; got.APIBase != s.srv.URL+want.base || got.APIKey != want.key {
+				t.Errorf("the provider's entry went back to %s with %q", got.APIBase, got.APIKey)
+			}
+			s.open()
+			ended(t, done)
+		})
+	}
+}
+
+// Everything that shows settings may be asked for while one is being saved.
+// Meant for the race detector.
+func TestSettings_ReadersBesideAWriter(t *testing.T) {
+	c := newChatCore(t, &fixedLLM{})
+	stop := make(chan struct{})
+	var wg sync.WaitGroup
+	for _, read := range []func(){
+		func() { _, _ = c.RuntimeListProviders(context.Background(), RuntimeListProvidersParams{}) },
+		func() { _, _ = c.RuntimeGetLLM(RuntimeGetLLMParams{}) },
+		func() { _, _ = c.RuntimeGetOrchestra(RuntimeGetOrchestraParams{}) },
+		func() { _, _ = c.RuntimeGetSystemPrompt(RuntimeGetSystemPromptParams{}) },
+		func() { _, _ = c.AgentsList(AgentsListParams{}) },
+		func() { _, _ = c.MCPList(MCPListParams{}) },
+		func() { _, _ = c.IndexStatus(IndexStatusParams{}) },
+	} {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for {
+				select {
+				case <-stop:
+					return
+				default:
+					read()
+				}
+			}
+		}()
+	}
+	for i := 0; i < 20; i++ {
+		if _, err := c.RuntimeConfigureLLM(context.Background(), RuntimeConfigureLLMParams{Provider: "house", APIBase: "http://127.0.0.1:1/v1", APIKey: fmt.Sprintf("key-%d", i)}); err != nil {
+			t.Error(err)
+			break
+		}
+	}
+	close(stop)
+	wg.Wait()
+}
+
+// A model another program chose during a turn is the next turn's, also when a
+// setting that has nothing to do with it was saved from here in between: that
+// save takes the file as read, and nothing reloads it afterwards.
+func TestSettings_ASaveTakesTheModelAnotherProgramChose(t *testing.T) {
+	s := newModelServer(t)
+	c := newServedCore(t, s)
+	done := holdTurn(t, c, s)
+	editOutside(t, filepath.Join(c.workspaceRoot, ".orchestra.yml"), func(cfg *config.ProjectConfig) { cfg.LLM.Model = "outside-model" })
+	if err := soon(t, "agents.upsert", func() error {
+		_, err := c.AgentsUpsert(context.Background(), AgentsUpsertParams{Agent: config.AgentDefinition{Name: "scribe", SystemPrompt: "x"}})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	s.open()
+	ended(t, done)
+
+	c.RefreshConfigIfChanged()
+	if _, err := c.SessionMessage(context.Background(), SessionMessageParams{SessionID: startSession(t, c), Content: "go on", Mode: "build", MaxSteps: 2}); err != nil {
+		t.Fatal(err)
+	}
+	asked := s.asked("quick")
+	if len(asked) == 0 || asked[len(asked)-1] != "outside-model" {
+		t.Fatalf("the next turn asked %v, want outside-model", asked)
+	}
+}
+
+// editOutside changes .orchestra.yml as another program would, at a time the
+// core has not seen.
+func editOutside(t *testing.T, path string, change func(cfg *config.ProjectConfig)) {
+	t.Helper()
+	cfg, err := config.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	change(cfg)
+	if err := config.Save(path, cfg); err != nil {
+		t.Fatal(err)
+	}
+	future := time.Now().Add(2 * time.Second)
+	if err := os.Chtimes(path, future, future); err != nil {
+		t.Fatal(err)
 	}
 }
