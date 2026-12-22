@@ -492,6 +492,11 @@ body {
   color: var(--muted-2);
 }
 
+/* "asks you" stands where the age was. */
+.rail-session[data-asking="true"] .rail-session-time {
+  color: var(--warn-fg);
+}
+
 /* Searching the saved chats (session.search). The box sits above the list and
    replaces it with the chats whose text matches, each showing the line that
    matched — a title alone rarely says which chat it was. */
