@@ -1,6 +1,7 @@
 package rpcclient
 
 import (
+	"slices"
 	"testing"
 	"time"
 )
@@ -138,4 +139,26 @@ func TestClose_UnblocksBlockedSender(t *testing.T) {
 
 	// After closed=true, further sends are no-ops (no panic on closed channel).
 	c.send(Event{Kind: EventMessageDelta, Content: "late"})
+}
+
+// Subagents speak beside the answer: under a full channel a child's words were
+// glued to the answer's, or the answer's to a child's.
+func TestMergeCoalesce_KeepsSpeakersApart(t *testing.T) {
+	c := newTestClient(1)
+	c.events <- Event{Kind: EventConnecting}
+
+	c.mergeCoalesce(Event{Kind: EventMessageDelta, Step: 1, TurnID: "t1", Content: "answer"})
+	c.mergeCoalesce(Event{Kind: EventMessageDelta, Step: 1, TurnID: "t1", Scope: "child", TaskID: "task_1", Content: "child"})
+	c.mergeCoalesce(Event{Kind: EventMessageDelta, Step: 2, TurnID: "t1", Content: "next step"})
+	c.mergeCoalesce(Event{Kind: EventMessageDelta, Step: 2, TurnID: "t2", Content: "next turn"})
+
+	c.coalesceMu.Lock()
+	defer c.coalesceMu.Unlock()
+	var got []string
+	for _, ev := range c.coalesce {
+		got = append(got, ev.TaskID+":"+ev.Content)
+	}
+	if want := []string{":answer", "task_1:child", ":next step", ":next turn"}; !slices.Equal(got, want) {
+		t.Fatalf("queue=%q, want %q", got, want)
+	}
 }

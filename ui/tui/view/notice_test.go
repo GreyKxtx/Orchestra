@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/orchestra/orchestra/internal/sessionfile"
+	"github.com/orchestra/orchestra/internal/uimodel"
 	"github.com/orchestra/orchestra/ui/tui/state"
 )
 
@@ -77,5 +79,49 @@ func TestRenderSystemMessage_longErrorWraps(t *testing.T) {
 	}
 	if !strings.Contains(out, "\n") {
 		t.Fatalf("expected wrapped lines, got single line: %q", out)
+	}
+}
+
+// The rows have the core's words, the same for every client; the TUI says them
+// in its language.
+func TestLocalizeNotice(t *testing.T) {
+	for in, want := range map[string]string{
+		uimodel.StoppedNotice:                                    "ход отменён",
+		"CONTEXT_COMPACTED: 40 messages -> 8":                    "Контекст сжат",
+		"CONTEXT_PRESSURE at 91%":                                "Бюджет промпта",
+		"mode: plan → build":                                     "режим: plan → build",
+		"MAX_STEPS - history saved, continue with a new message": "Лимит шагов",
+		"MAX_STEPS - tasks still running were cancelled: task_1": "отменены незаконченные задачи: task_1",
+		"the turn was stopped (the same call failed 6 times); the edits it had made are kept for review": "ход остановлен",
+		"Model returned an empty response. Call a tool.":                                                 "Пустой ответ модели",
+		"something new": "something new",
+	} {
+		if got := LocalizeNotice(in); !strings.Contains(got, want) {
+			t.Errorf("LocalizeNotice(%q) = %q, want %q in it", in, got, want)
+		}
+	}
+	// A failure is told in its own words, whatever they look like.
+	if out := RenderAssistantNotice(state.SystemKindError, "mode: no such mode", 80); !strings.Contains(out, "mode: no such mode") {
+		t.Errorf("error=%q", out)
+	}
+}
+
+// What the person said to a running turn is the person's, and is drawn so.
+func TestChat_AnInterjectionIsDrawnAsAMessage(t *testing.T) {
+	draw := func(m state.Message) string {
+		c := NewChat(80, 24)
+		c.SetMessages([]state.Message{m})
+		return c.View()
+	}
+	said := draw(state.Message{Role: state.RoleSystem, SystemKind: state.SystemKindInterjection, Text: "wait"})
+	if want := draw(state.Message{Role: state.RoleUser, Text: "wait"}); said != want {
+		t.Fatalf("interjection:\n%s\nmessage:\n%s", said, want)
+	}
+}
+
+func TestSessionsDialog_AChatWithoutATitle(t *testing.T) {
+	d := NewSessionsDialog([]sessionfile.Meta{{ID: "s1"}})
+	if out := d.Render(100, 40); !strings.Contains(out, "без названия") {
+		t.Fatalf("the row is empty:\n%s", out)
 	}
 }

@@ -383,20 +383,14 @@ func seedRealisticSession(t *testing.T, c *Core) string {
 	}
 	sid := started.SessionID
 
-	if _, err := c.SessionUISync(SessionUISyncParams{
-		SessionID: sid,
-		Title:     "real session",
-		UIMessages: []sessionfile.UIMessage{
-			{Role: "user", Text: "u1"},
-			{Role: "assistant", Text: "a1"},
-			{Role: "user", Text: "u2"},
-			{Role: "assistant", Text: "a2"},
-			{Role: "user", Text: "u3"},
-			{Role: "assistant", Text: "a3"},
-		},
-	}); err != nil {
-		t.Fatal(err)
-	}
+	seedChat(t, c, sid, "real session",
+		sessionfile.UIMessage{Role: "user", Text: "u1"},
+		sessionfile.UIMessage{Role: "assistant", Text: "a1"},
+		sessionfile.UIMessage{Role: "user", Text: "u2"},
+		sessionfile.UIMessage{Role: "assistant", Text: "a2"},
+		sessionfile.UIMessage{Role: "user", Text: "u3"},
+		sessionfile.UIMessage{Role: "assistant", Text: "a3"},
+	)
 
 	sess, err := c.sessions.GetOrLoad(c.workspaceRoot, sid)
 	if err != nil {

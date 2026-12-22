@@ -45,7 +45,7 @@ func TestBuildAgentOnEvent_DebouncesMessageDelta(t *testing.T) {
 		got = append(got, params.(wire.AgentEvent))
 		mu.Unlock()
 	}
-	onEvent := buildAgentOnEvent(notify, EventEnvelope{TurnID: "t1"})
+	onEvent, _ := buildAgentOnEvent(notify, EventEnvelope{TurnID: "t1"})
 
 	onEvent(agent.AgentEvent{Step: 1, Stream: llm.StreamEvent{Kind: llm.StreamEventMessageDelta, Content: "hel"}})
 	onEvent(agent.AgentEvent{Step: 1, Stream: llm.StreamEvent{Kind: llm.StreamEventMessageDelta, Content: "lo"}})
@@ -74,7 +74,7 @@ func TestBuildAgentOnEvent_DebounceFlushesOnToolBoundary(t *testing.T) {
 
 	var mu sync.Mutex
 	var got []wire.AgentEvent
-	onEvent := buildAgentOnEvent(func(_ string, params any) {
+	onEvent, _ := buildAgentOnEvent(func(_ string, params any) {
 		mu.Lock()
 		got = append(got, params.(wire.AgentEvent))
 		mu.Unlock()
@@ -105,7 +105,7 @@ func TestBuildAgentOnEvent_DebounceSeparateReasoning(t *testing.T) {
 
 	var mu sync.Mutex
 	var got []wire.AgentEvent
-	onEvent := buildAgentOnEvent(func(_ string, params any) {
+	onEvent, _ := buildAgentOnEvent(func(_ string, params any) {
 		mu.Lock()
 		got = append(got, params.(wire.AgentEvent))
 		mu.Unlock()

@@ -413,12 +413,12 @@ func (a *App) routeEscape(key string) (tea.Model, tea.Cmd, bool) {
 		// The cancelled call comes back as "context canceled" — the error
 		// for the context closed right here. The turn did not go wrong.
 		a.turnCancelled = true
-		a.session.AppendMessage(state.Message{
-			Role:       state.RoleSystem,
-			SystemKind: state.SystemKindInfo,
-			Text:       "ход отменён",
-		})
-		a.chat.SetMessages(a.session.Messages)
+		if !a.session.Answering() {
+			// A workflow or a skill; a turn's answer says itself that it was
+			// stopped.
+			a.session.AppendSystemNotice(state.SystemKindInfo, "отменено")
+			a.chat.SetMessages(a.session.Messages)
+		}
 		return a, nil, true
 	}
 	a.input.Reset()

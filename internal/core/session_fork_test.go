@@ -8,6 +8,23 @@ import (
 	"github.com/orchestra/orchestra/llm"
 )
 
+// seedChat gives a session its rows. A client cannot: session.ui_sync takes
+// only its own rows.
+func seedChat(t *testing.T, c *Core, sid, title string, rows ...sessionfile.UIMessage) {
+	t.Helper()
+	sess, err := c.sessions.GetOrLoad(c.workspaceRoot, sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess.Lock()
+	defer sess.Unlock()
+	sess.SetTitle(title)
+	sess.SetUIMessages(rows)
+	if err := sess.Snapshot(c.workspaceRoot); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // seedForkableSession starts a session and gives it two answered user turns.
 func seedForkableSession(t *testing.T, c *Core) string {
 	t.Helper()
@@ -17,18 +34,12 @@ func seedForkableSession(t *testing.T, c *Core) string {
 	}
 	sid := started.SessionID
 
-	if _, err := c.SessionUISync(SessionUISyncParams{
-		SessionID: sid,
-		Title:     "original task",
-		UIMessages: []sessionfile.UIMessage{
-			{Role: "user", Text: "u1"},
-			{Role: "assistant", Text: "a1"},
-			{Role: "user", Text: "u2"},
-			{Role: "assistant", Text: "a2"},
-		},
-	}); err != nil {
-		t.Fatal(err)
-	}
+	seedChat(t, c, sid, "original task",
+		sessionfile.UIMessage{Role: "user", Text: "u1"},
+		sessionfile.UIMessage{Role: "assistant", Text: "a1"},
+		sessionfile.UIMessage{Role: "user", Text: "u2"},
+		sessionfile.UIMessage{Role: "assistant", Text: "a2"},
+	)
 
 	sess, err := c.sessions.GetOrLoad(c.workspaceRoot, sid)
 	if err != nil {

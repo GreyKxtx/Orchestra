@@ -8,16 +8,16 @@
   // ---- the rail ----------------------------------------------------------
 
   /**
-   * Tell the person a project they are not looking at needs an answer.
+   * Tell the person a chat they are not looking at needs an answer.
    *
    * Only the desktop shell can raise a Windows notification, and only because
    * capabilities/core-page.json grants this page exactly that call; in a plain
    * browser there is nothing to call and the rail's badge is the whole signal.
-   * The active project never notifies — its prompt is already on screen.
+   * One whose prompt is on screen never notifies.
    * @param {string} projectId
    */
   function notifyAsking(projectId) {
-    if (projectId === currentProjectId) {
+    if (isDisplayedAskFor(projectId)) {
       return;
     }
     const entry = known.find((p) => p.id === projectId);
@@ -229,6 +229,9 @@
     item.dataset.projectId = projectId;
     item.dataset.sessionId = info.id;
     item.dataset.active = active ? "true" : "false";
+    // Its ask is raised with the chat; until then this is all that says so.
+    const asks = !active && sessionAsks(projectId, info.id);
+    item.dataset.asking = asks ? "true" : "false";
     item.title = info.tooltip;
     const parts = [
       {
@@ -244,7 +247,7 @@
         key: "time",
         render: (had) => {
           const a = railNode(had, "span", "rail-session-time");
-          a.textContent = info.age;
+          a.textContent = asks ? i18n("rail.asks") : info.age;
           return a;
         },
       },

@@ -96,9 +96,13 @@ func (d *deltaDebouncer) scheduleFlushLocked() {
 	d.timer = time.AfterFunc(d.interval, d.flush)
 }
 
-func wrapStreamDebounce(emit func(agent.AgentEvent)) func(agent.AgentEvent) {
+// wrapStreamDebounce returns emit with its deltas coalesced, and flush, which
+// sends the ones still held: a turn that ends without another event — it was
+// stopped — said them too.
+func wrapStreamDebounce(emit func(agent.AgentEvent)) (handle func(agent.AgentEvent), flush func()) {
 	if iv := streamDebounceInterval(); iv > 0 {
-		return newDeltaDebouncer(iv, emit).handle
+		d := newDeltaDebouncer(iv, emit)
+		return d.handle, d.flush
 	}
-	return emit
+	return emit, func() {}
 }

@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/orchestra/orchestra/internal/sessionfile"
@@ -64,6 +65,9 @@ type Client struct {
 	reqSeq          int64
 	permWaiters     map[int64]chan PermissionDecision
 	questionWaiters map[int64]chan []string
+
+	// stopped: the last session.message was cancelled from here.
+	stopped atomic.Bool
 }
 
 // PermissionDecision is the TUI answer to permission/request.
@@ -291,8 +295,10 @@ type SessionGetResult struct {
 	PlanPath   string                  `json:"plan_path,omitempty"`
 	CostUSD    float64                 `json:"cost_usd,omitempty"`
 	HistoryLen int                     `json:"history_len"`
-	HasPending bool                    `json:"has_pending,omitempty"`
-	Restored   bool                    `json:"restored,omitempty"`
+	// Pending is the edits that wait for the user's word, as a pending_ops
+	// event has them (nil when none do, or from a core that only says so).
+	Pending  *PendingOpsPayload `json:"pending,omitempty"`
+	Restored bool               `json:"restored,omitempty"`
 	// ExternalTurn: a detached background core is still finishing a turn on
 	// this session. Interrupted: the previous turn holder died mid-turn.
 	ExternalTurn bool `json:"external_turn,omitempty"`
@@ -311,16 +317,12 @@ func (c *Client) SessionGet(ctx context.Context, sessionID string) (*SessionGetR
 	return &res, nil
 }
 
-// SessionUISync persists the TUI chat projection (and optional session spend).
-func (c *Client) SessionUISync(ctx context.Context, sessionID, title, model string, ui []sessionfile.UIMessage, costUSD float64) error {
+// SessionUISync has the core keep the TUI's own rows of the chat. rows is the
+// chat as the TUI has it: the core takes its own rows in it for their place.
+func (c *Client) SessionUISync(ctx context.Context, sessionID string, rows []sessionfile.UIMessage) error {
 	params := map[string]any{
 		"session_id":  sessionID,
-		"title":       title,
-		"model":       model,
-		"ui_messages": ui,
-	}
-	if costUSD > 0 {
-		params["cost_usd"] = costUSD
+		"ui_messages": rows,
 	}
 	var res map[string]any
 	return c.rpc.Call(ctx, "session.ui_sync", params, &res)
@@ -391,8 +393,13 @@ func (c *Client) SessionMessage(ctx context.Context, sessionID, query, mode stri
 		RuleSuggestion   *RuleSuggestion    `json:"rule_suggestion"`
 	}
 	err := c.rpc.Call(ctx, "session.message", params, &result)
+	for wait := time.Now().Add(stoppingTurnWait); c.turnStopping(err) && time.Now().Before(wait) && ctx.Err() == nil; {
+		time.Sleep(stoppingTurnRetry)
+		err = c.rpc.Call(ctx, "session.message", params, &result)
+	}
+	c.stopped.Store(ctx.Err() != nil)
 	if err != nil {
-		c.send(Event{Kind: EventError, Err: err.Error()})
+		c.send(Event{Kind: EventError, Err: failureText(err)})
 	} else {
 		if result.Usage != nil {
 			c.send(Event{Kind: EventTurnUsage, Usage: result.Usage})
@@ -413,6 +420,30 @@ func (c *Client) SessionMessage(ctx context.Context, sessionID, query, mode stri
 	}
 	c.send(Event{Kind: EventAgentRunCompleted})
 	return err
+}
+
+// A stopped call returns at once, and the turn it began takes a moment to
+// end: the next message waits for that.
+const (
+	stoppingTurnWait  = 15 * time.Second
+	stoppingTurnRetry = 100 * time.Millisecond
+)
+
+// turnStopping reports whether err only says that the turn stopped before this
+// one has not ended yet.
+func (c *Client) turnStopping(err error) bool {
+	var re *jsonrpc.RPCError
+	return c.stopped.Load() && errors.As(err, &re) && re.Message == "session is busy"
+}
+
+// failureText is why a turn failed, in the words the core records it with.
+func failureText(err error) string {
+	var re *jsonrpc.RPCError
+	const internal = -32603
+	if errors.As(err, &re) && re.Code != internal && re.Message != "" {
+		return re.Message
+	}
+	return err.Error()
 }
 
 // RespondRuleSuggestion answers a RuleSuggestion via lesson.rule_respond:
@@ -701,7 +732,8 @@ func (c *Client) mergeCoalesce(ev Event) bool {
 	defer c.coalesceMu.Unlock()
 	if n := len(c.coalesce); n > 0 {
 		last := &c.coalesce[n-1]
-		if last.Kind == ev.Kind {
+		// Of one speaker: a subagent's words run beside the answer's.
+		if last.Kind == ev.Kind && last.Step == ev.Step && last.TaskID == ev.TaskID && last.TurnID == ev.TurnID {
 			switch ev.Kind {
 			case EventMessageDelta, EventReasoningDelta, EventExecOutputChunk:
 				last.Content += ev.Content
@@ -719,30 +751,33 @@ func (c *Client) mergeCoalesce(ev Event) bool {
 }
 
 func (c *Client) handleNotification(method string, params json.RawMessage) {
+	if ev, ok := DecodeNotification(method, params); ok {
+		c.send(ev)
+	}
+}
+
+// DecodeNotification reads a notification of the core; ok is false for one the
+// TUI does not know or cannot read.
+func DecodeNotification(method string, params json.RawMessage) (_ Event, ok bool) {
 	switch method {
-	case "agent/event":
-		c.handleAgentEvent(params)
-	case "exec/output_chunk":
-		c.handleExecOutput(params)
-	case "workflow/stage_start":
-		c.handleWorkflowStage(EventWorkflowStageStart, params)
-	case "workflow/stage_done":
-		c.handleWorkflowStage(EventWorkflowStageDone, params)
+	case wire.NotifyAgentEvent:
+		return decodeAgentEvent(params)
+	case wire.NotifyExecOutputChunk:
+		return decodeExecOutput(params)
+	case string(EventWorkflowStageStart), string(EventWorkflowStageDone):
+		var p WorkflowStagePayload
+		if err := json.Unmarshal(params, &p); err != nil {
+			return Event{}, false
+		}
+		return Event{Kind: EventKind(method), Stage: &p}, true
 	}
+	return Event{}, false
 }
 
-func (c *Client) handleWorkflowStage(kind EventKind, params json.RawMessage) {
-	var p WorkflowStagePayload
-	if err := json.Unmarshal(params, &p); err != nil {
-		return
-	}
-	c.send(Event{Kind: kind, Stage: &p})
-}
-
-func (c *Client) handleAgentEvent(params json.RawMessage) {
+func decodeAgentEvent(params json.RawMessage) (Event, bool) {
 	var p wire.AgentEvent
 	if err := json.Unmarshal(params, &p); err != nil {
-		return
+		return Event{}, false
 	}
 	ev := Event{
 		Kind:                      EventKind(p.Type),
@@ -794,21 +829,23 @@ func (c *Client) handleAgentEvent(params json.RawMessage) {
 			}
 		}
 	}
-	c.send(ev)
+	return ev, true
 }
 
-func (c *Client) handleExecOutput(params json.RawMessage) {
+func decodeExecOutput(params json.RawMessage) (Event, bool) {
 	var p wire.ExecOutputChunk
 	if err := json.Unmarshal(params, &p); err != nil {
-		return
+		return Event{}, false
 	}
-	c.send(Event{
+	return Event{
 		Kind:      EventExecOutputChunk,
 		Step:      p.Step,
 		SessionID: p.SessionID,
 		TurnID:    p.TurnID,
 		Content:   p.Chunk,
-	})
+		Scope:     p.Scope,
+		TaskID:    p.TaskID,
+	}, true
 }
 
 func (c *Client) handleRequest(ctx context.Context, method string, params json.RawMessage) (any, error) {

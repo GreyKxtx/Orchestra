@@ -8,7 +8,7 @@
     }
     if (msg.type === "toast") {
       const kind = msg.kind === "error" || msg.kind === "info" ? msg.kind : "ok";
-      toast(msg.message || "", kind);
+      toast(msg.key ? i18n(msg.key, msg.params) : msg.message || "", kind);
       return;
     }
     if (msg.type === "modelPicked" && input("model") && msg.model) {
@@ -112,8 +112,6 @@
     }
     if (msg.type === "providerCatalog") {
       applyProviderCatalog(msg.catalog, false);
-      const cur = findProvider(selectedProviderKey);
-      if (cur) populateProviderCreds(cur, { force: true });
       if (orchestraConfig) {
         sanitizeOrchestraRoles();
         renderOrchestra();
@@ -136,11 +134,9 @@
     if (input("projectRoot")) input("projectRoot").value = ext.projectRoot || "";
 
     applyProviderCatalog(msg.providerCatalog, true);
-    const cur = findProvider(selectedProviderKey);
-    if (cur) populateProviderCreds(cur, { force: true });
     if (input("promptFamily")) input("promptFamily").value = llm.promptFamily || prompt.promptFamily || "";
     if (input("temperature")) input("temperature").value = String(llm.temperature ?? 0);
-    if (input("maxTokens")) input("maxTokens").value = String(llm.maxTokens ?? 0);
+    if (input("maxTokens")) input("maxTokens").value = llm.maxTokens ? String(llm.maxTokens) : "";
     if (input("timeoutS")) input("timeoutS").value = String(llm.timeoutS ?? 0);
     if (input("multimodal")) input("multimodal").checked = Boolean(llm.multimodal);
 

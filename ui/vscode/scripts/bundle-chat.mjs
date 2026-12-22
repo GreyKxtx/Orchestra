@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
+import { sharedDir, sharedSource } from "./shared-source.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(__dirname, "..");
@@ -15,6 +16,7 @@ const order = [
   [srcDir, "00-header.txt"],
   [mediaDir, "i18n.js"],
   [mediaDir, "icons.js"],
+  [sharedDir, "streamSanitize.js"],
   [srcDir, "01-dom-state.js"],
   [srcDir, "02-util.js"],
   [srcDir, "03-markdown.js"],
@@ -39,9 +41,9 @@ for (const [dir, name] of order) {
 }
 
 const banner =
-  "/* AUTO-GENERATED — do not edit. Sources: media/i18n.js + media/icons.js + media/chat-src/*.js  →  npm run bundle:webview */\n";
+  "/* AUTO-GENERATED — do not edit. Sources: media/i18n.js + media/icons.js + src/shared/streamSanitize.js + media/chat-src/*.js  →  npm run bundle:webview */\n";
 const parts = order.map(([dir, name]) =>
-  fs.readFileSync(path.join(dir, name), "utf8").replace(/\s+$/, "")
+  (dir === sharedDir ? sharedSource(name) : fs.readFileSync(path.join(dir, name), "utf8")).replace(/\s+$/, "")
 );
 const out = banner + parts.join("\n") + "\n";
 fs.writeFileSync(outFile, out);

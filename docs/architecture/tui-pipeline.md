@@ -8,7 +8,7 @@
 | Слой | Пакет / файлы | Роль |
 |------|---------------|------|
 | TUI | `ui/tui` (Bubble Tea) | Интерактивный чат; default-команда `orchestra` / `orchestra tui` |
-| UI session | `internal/sessionstore` + `internal/sessionfile` | Thin helpers + unified v2 on-disk schema |
+| Chat rows | `internal/uimodel` + `internal/sessionfile` | `TurnRecorder` (события хода → строки чата) и схема файла сессии |
 | RPC client | `ui/tui/rpcclient` | Спавн `orchestra core`, `session.*`, события `agent/event` |
 | Core | `internal/core` | JSON-RPC handler; `AgentRun`, `SessionMessage`, `runMu` |
 | Core sessions | `internal/core/session` | Multi-turn LLM history + todos + pending ops |
@@ -30,11 +30,11 @@ sequenceDiagram
 
   User->>TUI: Enter (query)
   TUI->>TUI: TurnFSM composing→running
-  TUI->>TUI: AppendMessage + StartAssistant
-  TUI->>RPC: session.ui_sync (UI projection)
+  TUI->>TUI: AppendMessage + state.Session.BeginTurn
   TUI->>RPC: session.message(session_id, content)
   RPC->>Core: SessionMessage
-  Core->>Core: runMu.Lock, SetDryRun, ClearStaged
+  Core->>Core: runMu.RLock, строка вопроса + turn_id в файл
+  Core-->>TUI: turn_started
   Core->>Agent: Run(ctx, inHistory, content)
   loop MaxSteps
     Agent->>Agent: compact/truncate + LLM step
@@ -48,13 +48,16 @@ sequenceDiagram
     end
     Agent-->>RPC: agent/event notifications
     RPC-->>TUI: Events channel (coalesce on backpressure)
-    TUI->>TUI: handleRPCEvent (deltas, tools)
+    Core->>Core: TurnRecorder → строки ответа в файл
+    TUI->>TUI: handleRPCEvent → тот же TurnRecorder
   end
   Core->>Core: AppendHistory + Snapshot v2
   Core-->>RPC: SessionMessageResult
   RPC-->>TUI: EventAgentRunCompleted
-  TUI->>TUI: TurnFSM running→idle, FinishAssistant
-  TUI->>RPC: session.ui_sync
+  TUI->>TUI: TurnFSM running→idle, state.Session.EndTurn
+  opt есть собственные строки TUI
+    TUI->>RPC: session.ui_sync
+  end
 ```
 
 ### Flowchart (упрощённо)
@@ -65,7 +68,6 @@ flowchart TD
   handleEnter --> turnGate{TurnFSM_blocks_submit?}
   turnGate -->|yes| drop[Ignore_Enter]
   turnGate -->|no| uiAppend[Append_UI_message]
-  uiAppend --> uiSync[session.ui_sync]
   uiAppend --> rpcRun[session.message_goroutine]
   rpcRun --> coreRun[SessionMessage_runMu]
   coreRun --> agentLoop[Agent_Run_with_history]
@@ -77,7 +79,7 @@ flowchart TD
   staging --> events[Stream_events_to_TUI]
   writeDisk --> events
   events --> render[Update_chat_viewport]
-  render --> persistDone[session.ui_sync_on_complete]
+  render --> persistDone[session.ui_sync_own_rows]
   pendingOps[pending_ops] --> applyGate{TurnFSM_can_apply?}
   applyGate -->|yes| applying[TurnFSM_applying]
   applying --> opsApply[ops.apply]
@@ -90,14 +92,14 @@ flowchart TD
 chronological `ui_messages[].segments` (assistant parts). Flat text/reasoning/tool_blocks remain as projections.
 
 - `history` — LLM-память (writer: core после `session.message`)
-- `ui_messages` — TUI projection (writer: `session.ui_sync`)
+- `ui_messages` — чат, как его видят. Сообщения и ответы пишет core по ходу работы (protocol 27); `session.ui_sync` вливает собственные строки клиента (заметки, диф на ревью) и то, что в чате развёрнуто
 - `pending_ops`, `todos`, `plan_path`, `profile`, `apply_output`
 
 **ID:** sortable `20260805T150405-7f3a` — `currentSessionID == coreSessionID`.
 
-**TUI flow:** `session.start(session_id?)` → turns via `session.message` → persist via `session.ui_sync`. Reopen из picker: load UI с диска + `session.start(id)` восстанавливает agent history.
+**TUI flow:** `session.start(session_id?)` → `session.get` → ходы через `session.message`. Чат из picker открывается только через core: `session.get` отдаёт строки, `pending` (правки, которые ждут решения) и todos. TUI сам файлы сессий не пишет; `session.ui_sync` уходит, только когда у него есть собственные строки (`ownRows` в `ui/tui/sessionconv.go`): они — целиком, строки core — по `turn_id`, для места. rewind и fork ищут сообщение в строках core по `turn_id` (`app_rewind.go`): номера строк в чате TUI другие.
 
-Legacy v0 (sessionstore-only) и v1 (core-only) мигрируют автоматически при load.
+Legacy v0 (до core) и v1 (core-only) мигрируют автоматически при load.
 
 ## 5. Task engine
 
@@ -149,8 +151,8 @@ edit/write (during turn) → staging overlay → AST-Gate → LSP SyncAndDiagnos
 | ID | Severity | Описание | Где |
 |----|----------|----------|-----|
 | P1 | **Resolved upstream (2bd96e6)** | TUI now uses `session.start` + `session.message` for multi-turn agent history (`ui/tui/app_session.go`, `rpcclient.SessionMessage`). One-shot `agent.run` remains as fallback when core session id is missing. | was: `handleEnter` → `AgentRun` only |
-| P2 | **Resolved (M2)** | Unified v2 schema in `internal/sessionfile`; core owns disk writes; TUI uses `session.ui_sync` | was: dual schema overwrite |
-| P3 | **Resolved (M2)** | `loadSession` + `session.start(session_id)` restore UI **and** agent history | was: UI-only restore |
+| P2 | **Resolved (M2)** | Unified v2 schema in `internal/sessionfile`; core owns disk writes, с protocol 27 — и ответов; `session.ui_sync` только вливает строки клиента | was: dual schema overwrite |
+| P3 | **Resolved (M2)** | `loadSession` → `session.start(session_id)` + `session.get` restore UI **and** agent history | was: UI-only restore |
 | P4 | Medium | `events` chan coalesce-on-backpressure for token/tool-arg deltas (merged instead of dropped) | `rpcclient/client.go` |
 | P5 | Low (mitigated) | H9 concurrent `.orchestra.bak` — in-process `applyMu` + `.orchestra/apply.lock` flock | `patch/applier/ops_applier.go` |
 | P6 | **Resolved** | Docs updated: `patch/patches` + `patch/applier` | docs |
@@ -159,7 +161,8 @@ edit/write (during turn) → staging overlay → AST-Gate → LSP SyncAndDiagnos
 
 ### Race / leak notes
 
-- Persist из tea.Cmd делает snapshot `Messages` до goroutine — корректно против мутаций UI.
+- `syncOwnRowsCmd` собирает строки до goroutine — корректно против мутаций UI.
+- Событие чужой сессии и поздние события остановленного хода не рисуются (`handleRPCEvent`, `state.Session.takes`). Сообщение сразу после Esc ждёт, пока core закончит остановленный ход (`rpcclient.SessionMessage`).
 - Отмена: `clearActiveCancel` на `EventAgentRunCompleted` / Error — ок.
 - Полный `go test -race` по `internal/agent`/`core` на данной Windows-машине без C toolchain не прогонялся (tree-sitter/cgo). UI-пакеты без cgo: `ok`.
 

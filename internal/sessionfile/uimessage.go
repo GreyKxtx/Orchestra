@@ -40,11 +40,19 @@ type UINotice struct {
 	Text string `json:"text"`
 }
 
+// UITodo is one row of a checklist drawn inside an assistant message.
+type UITodo struct {
+	ID      string `json:"id,omitempty"`
+	Content string `json:"content"`
+	Status  string `json:"status,omitempty"`
+}
+
 // UISegment is one chronological part of a persisted assistant message.
 type UISegment struct {
-	Kind       string        `json:"kind"` // reasoning | text | tools | notice
+	Kind       string        `json:"kind"` // reasoning | text | tools | notice | todos
 	Text       string        `json:"text,omitempty"`
 	Tools      []UIToolBlock `json:"tools,omitempty"`
+	Todos      []UITodo      `json:"todos,omitempty"`
 	NoticeKind string        `json:"notice_kind,omitempty"` // info|retry|error|success
 }
 
@@ -59,7 +67,11 @@ type UIAttachment struct {
 
 // UIMessage is the persisted projection of one chat viewport message.
 type UIMessage struct {
-	Role              string         `json:"role"`
+	Role string `json:"role"`
+	// TurnID names the turn the core recorded this row in: the message that
+	// began it, its answer, what was said to it meanwhile. A row without one
+	// was written by a client, or by a core older than protocol 27.
+	TurnID            string         `json:"turn_id,omitempty"`
 	Text              string         `json:"text,omitempty"`
 	Attachments       []UIAttachment `json:"attachments,omitempty"`
 	ToolBlocks        []UIToolBlock  `json:"tool_blocks,omitempty"`

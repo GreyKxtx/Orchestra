@@ -30,23 +30,44 @@ func (o *Overlay) CarryStaged() {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	for _, sf := range o.staged {
-		sf.carried = true
+		sf.carried, sf.waited = true, true
 	}
 }
 
-// OwnStaged makes the named files the current turn's own again: a resumed
-// turn goes on with what it had already changed.
-func (o *Overlay) OwnStaged(paths []string) {
+// OwnStaged makes files the current turn's own again, as far as they were: a
+// resumed turn goes on with what it had already changed. Only whose they are is
+// taken from files, not what is in them.
+func (o *Overlay) OwnStaged(files []StagedSnapshot) {
 	if o == nil {
 		return
 	}
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	for _, p := range paths {
-		if sf, ok := o.staged[o.key(p)]; ok {
-			sf.carried = false
+	for _, f := range files {
+		if sf, ok := o.staged[o.key(f.Path)]; ok && !f.Carried {
+			sf.carried, sf.waited = false, f.Waited
 		}
 	}
+}
+
+// TurnPaths names the pending files in which nothing but the current turn's
+// work waits. A client that accepts edits by itself accepts these: an edit the
+// user had left waiting is still theirs to decide, in a file the turn went on
+// with too — accepting that writes both.
+func (o *Overlay) TurnPaths() []string {
+	out := []string{}
+	if o == nil {
+		return out
+	}
+	o.mu.RLock()
+	defer o.mu.RUnlock()
+	for _, sf := range o.staged {
+		if !sf.waited && diskHash(o.root, sf.path) != sf.hash {
+			out = append(out, sf.path)
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 // PendingOps is every staged file, carried or not, that the disk does not
@@ -117,6 +138,7 @@ func (o *Overlay) SettleWritten(relSlash, writtenHash string) {
 	}
 	sf.diskHash = writtenHash
 	sf.isNew = false
+	sf.waited = false
 }
 
 // dropDeleted unstages relSlash and everything under it, in this overlay and

@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"time"
 
@@ -67,6 +68,7 @@ func (c *Core) mcpViews() []MCPServerView {
 		v := MCPServerView{
 			Name:         srv.Name,
 			Command:      append([]string(nil), srv.Command...),
+			URL:          srv.URL,
 			Env:          cloneStringMap(srv.Env),
 			Disabled:     srv.Disabled,
 			CallTimeoutS: srv.CallTimeoutS,
@@ -87,7 +89,7 @@ func (c *Core) mcpViews() []MCPServerView {
 		} else if errMsg, ok := startErrs[srv.Name]; ok {
 			v.Status = "error"
 			v.Error = errMsg
-		} else if len(srv.Command) == 0 {
+		} else if len(srv.Command) == 0 && srv.URL == "" {
 			v.Status = "error"
 			v.Error = "command is empty"
 		}
@@ -116,6 +118,19 @@ func serverFromParams(p MCPServerParams) config.MCPServerConfig {
 		CallTimeoutS: p.CallTimeoutS,
 		AllowedTools: append([]string(nil), p.AllowedTools...),
 	}
+}
+
+// updatedServer is old with what the params say. They have no word for how a
+// remote server is reached and what a server may ask of the user; that stays,
+// and a command takes the place of an address.
+func updatedServer(old, params config.MCPServerConfig) config.MCPServerConfig {
+	if len(params.Command) > 0 {
+		params.AllowSampling, params.AllowElicitation = old.AllowSampling, old.AllowElicitation
+		return params
+	}
+	old.Env, old.Disabled = params.Env, params.Disabled
+	old.CallTimeoutS, old.AllowedTools = params.CallTimeoutS, params.AllowedTools
+	return old
 }
 
 func persistDefaultTrue(persist *bool) bool {
@@ -170,21 +185,16 @@ func (c *Core) MCPUpsert(ctx context.Context, params MCPUpsertParams) (*MCPUpser
 	if strings.Contains(srv.Name, ":") {
 		return nil, protocol.NewError(protocol.InvalidParams, "server.name must not contain ':'", nil)
 	}
-	if len(srv.Command) == 0 && !srv.Disabled {
-		return nil, protocol.NewError(protocol.InvalidParams, "server.command is required", nil)
-	}
-
 	persisted, warnings, err := c.changeMCP(ctx, params.Persist, func(cfg *config.ProjectConfig) error {
-		found := false
-		for i := range cfg.MCP.Servers {
-			if cfg.MCP.Servers[i].Name == srv.Name {
-				cfg.MCP.Servers[i] = srv
-				found = true
-				break
-			}
+		servers := cfg.MCP.Servers
+		at := slices.IndexFunc(servers, func(s config.MCPServerConfig) bool { return s.Name == srv.Name })
+		if len(srv.Command) == 0 && (at < 0 || servers[at].URL == "") {
+			return protocol.NewError(protocol.InvalidParams, "server.command is required", nil)
 		}
-		if !found {
-			cfg.MCP.Servers = append(cfg.MCP.Servers, srv)
+		if at < 0 {
+			cfg.MCP.Servers = append(servers, srv)
+		} else {
+			servers[at] = updatedServer(servers[at], srv)
 		}
 		if err := cfg.ValidateMCPOnly(); err != nil {
 			return protocol.NewError(protocol.InvalidParams, err.Error(), nil)

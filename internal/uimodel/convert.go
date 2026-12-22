@@ -16,6 +16,7 @@ func ToSessionfile(msgs []Message) []sessionfile.UIMessage {
 		m.NormalizeSegments()
 		ui := sessionfile.UIMessage{
 			Role:              string(m.Role),
+			TurnID:            m.TurnID,
 			Text:              m.Text,
 			Reasoning:         m.Reasoning,
 			SystemKind:        string(m.SystemKind),
@@ -44,6 +45,7 @@ func ToSessionfile(msgs []Message) []sessionfile.UIMessage {
 					Kind:       string(seg.Kind),
 					Text:       seg.Text,
 					Tools:      toolBlocksToFile(seg.Tools),
+					Todos:      todosToFile(seg.Todos),
 					NoticeKind: string(seg.NoticeKind),
 				})
 			}
@@ -83,6 +85,7 @@ func FromSessionfile(msgs []sessionfile.UIMessage) []Message {
 	for _, m := range msgs {
 		msg := Message{
 			Role:              Role(m.Role),
+			TurnID:            m.TurnID,
 			Text:              m.Text,
 			Reasoning:         m.Reasoning,
 			SystemKind:        SystemKind(m.SystemKind),
@@ -111,6 +114,7 @@ func FromSessionfile(msgs []sessionfile.UIMessage) []Message {
 					Kind:       SegmentKind(seg.Kind),
 					Text:       seg.Text,
 					Tools:      toolBlocksFromFile(seg.Tools),
+					Todos:      todosFromFile(seg.Todos),
 					NoticeKind: SystemKind(seg.NoticeKind),
 				})
 			}
@@ -248,4 +252,54 @@ func attachmentsFromFile(atts []sessionfile.UIAttachment) []Attachment {
 		})
 	}
 	return out
+}
+
+func todosToFile(items []TodoItem) []sessionfile.UITodo {
+	if len(items) == 0 {
+		return nil
+	}
+	out := make([]sessionfile.UITodo, 0, len(items))
+	for _, it := range items {
+		out = append(out, sessionfile.UITodo{ID: it.ID, Content: it.Content, Status: it.Status})
+	}
+	return out
+}
+
+func todosFromFile(items []sessionfile.UITodo) []TodoItem {
+	if len(items) == 0 {
+		return nil
+	}
+	out := make([]TodoItem, 0, len(items))
+	for _, it := range items {
+		out = append(out, TodoItem{ID: it.ID, Content: it.Content, Status: it.Status})
+	}
+	return out
+}
+
+// InterruptCalls marks the calls a saved row shows as running: its turn is
+// gone. The row handed in is not changed; ok is false when it had none.
+func InterruptCalls(row sessionfile.UIMessage) (_ sessionfile.UIMessage, ok bool) {
+	row.ToolBlocks, ok = interruptCalls(row.ToolBlocks)
+	segs := append([]sessionfile.UISegment(nil), row.Segments...)
+	for i := range segs {
+		var some bool
+		segs[i].Tools, some = interruptCalls(segs[i].Tools)
+		ok = ok || some
+	}
+	row.Segments = segs
+	return row, ok
+}
+
+func interruptCalls(calls []sessionfile.UIToolBlock) (out []sessionfile.UIToolBlock, ok bool) {
+	out = append(out, calls...)
+	for i := range out {
+		if out[i].Status != string(ToolBlockRunning) {
+			continue
+		}
+		tb := ToolBlock{Result: out[i].Result}
+		InterruptCall(&tb)
+		out[i].Status, out[i].Result = string(tb.Status), tb.Result
+		ok = true
+	}
+	return out, ok
 }

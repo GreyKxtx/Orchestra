@@ -126,6 +126,8 @@ export interface SessionListItem {
   msg_count?: number;
   created_at?: string;
   updated_at?: string;
+  /** Its turn waits for an answer; the question is in the chat. */
+  asking?: boolean;
 }
 
 export interface ChatHistoryToolBlock {
@@ -136,22 +138,26 @@ export interface ChatHistoryToolBlock {
   result?: string;
   diagnostics?: ToolDiagnosticPayload[];
   durationMs?: number;
-  /** Reconstructed from tool args so diffs survive session reopen. */
-  diffBefore?: string;
-  diffAfter?: string;
 }
+
+/** One part of a saved answer, in the order it was made. */
+export type ChatHistoryPart =
+  | { kind: "text" | "reasoning"; text: string }
+  | { kind: "tools"; tools: ChatHistoryToolBlock[] }
+  | { kind: "notice"; noticeKind: string; text: string };
 
 export interface ChatHistoryMessage {
   role: string;
   text: string;
+  /** What a line of the "system" role is: "info", "error", … */
+  systemKind?: string;
+  /** An answer saved before the order was kept has none: its flat fields say it. */
+  segments?: ChatHistoryPart[];
   /** Index in session ui_messages (user messages only — for rewind). */
   uiIndex?: number;
   files?: ChatFileRef[];
   reasoning?: string;
   toolBlocks?: ChatHistoryToolBlock[];
-  promptCtx?: number;
-  tokensIn?: number;
-  tokensOut?: number;
 }
 
 export interface PendingFileDiff {
@@ -164,6 +170,8 @@ export interface PendingOpsPayload {
   ops?: unknown[];
   diff?: PendingFileDiff[];
   applied?: boolean;
+  /** The files that hold nothing but the last turn's work; absent from a core before protocol 27. */
+  turnPaths?: string[];
 }
 
 export interface PermissionRequestPayload {
@@ -218,8 +226,9 @@ export type HostToWebview =
   | { type: "history"; messages: ChatHistoryMessage[] }
   /** Replace the Trajectory view from the session's log. recorded:false means the
    * session predates the log — a different answer from an empty log. error set
-   * means the fetch failed; the view says so instead of claiming either. */
-  | { type: "trajectory"; recorded: boolean; events: TrajectoryEvent[]; error?: string }
+   * means the fetch failed; the view says so instead of claiming either.
+   * unreadable is how many lines of the log the core had to leave out. */
+  | { type: "trajectory"; recorded: boolean; events: TrajectoryEvent[]; error?: string; unreadable?: number }
   /** Append one live notification to the Trajectory view. Reconciled by the
    * next "trajectory" message, which the host sends when the turn ends. */
   | { type: "trajectoryEvent"; event: { type: string; data: unknown } }
@@ -244,10 +253,15 @@ export type HostToWebview =
       defaultTier: string;
       error?: string;
     }
-  | { type: "userEcho"; text: string; uiIndex?: number; files?: ChatFileRef[] }
+  /** echoId: what userIndex calls the message once the core has given it a place. */
+  | { type: "userEcho"; text: string; echoId?: string; files?: ChatFileRef[] }
+  | { type: "userIndex"; echoId: string; uiIndex: number }
+  /** A message sent during the turn reached the model here. */
+  | { type: "userInterjection"; text: string }
   | { type: "delta"; content: string }
   | { type: "deltaSync"; content: string }
-  | { type: "discardAssistantBubble" }
+  /** A step ended; the words of an invalid one are taken back. */
+  | { type: "stepDone"; invalid?: boolean }
   /** A message that was not sent goes back into the composer. */
   | { type: "restoreDraft"; text: string; files?: ChatFileRef[] }
   | { type: "reasoningDelta"; content: string }
@@ -304,10 +318,13 @@ export type HostToWebview =
       requestId: string;
       lines: string[];
     }
-  | { type: "execChunk"; step: number; chunk: string }
+  | { type: "execChunk"; step: number; toolCallId?: string; chunk: string }
   | { type: "todosUpdate"; todos: TodoItemPayload[] }
   /** The user approved switching the turn to another mode (mode_route, from ≠ agent). */
   | { type: "modeSwitched"; from: string; to: string }
+  // A line about the turn itself, in the core's own words. kind: "info",
+  // "retry", "error", or "" for an event, which does not say.
+  | { type: "turnNotice"; kind: string; text: string }
   | { type: "stepUsage"; usage: StepUsagePayload; scope?: string; taskId?: string }
   /** A message between agents of the agency (send | reply | post). */
   | {
@@ -354,8 +371,14 @@ export type HostToWebview =
   // never raises the apply bar — it only lets the tool blocks draw the real
   // change instead of one rebuilt from the call's arguments.
   | { type: "appliedOps"; diff: PendingFileDiff[] }
-  | { type: "permissionRequest"; request: PermissionRequestPayload }
-  | { type: "questionAsk"; questions: QuestionItemPayload[] }
+  /** elsewhere: another chat's, for Auto to answer; it is not to be shown. */
+  | {
+      type: "permissionRequest";
+      request: PermissionRequestPayload;
+      askId?: number | string;
+      elsewhere?: boolean;
+    }
+  | { type: "questionAsk"; questions: QuestionItemPayload[]; askId?: number | string }
   /** Nobody waits for the answer any more: the turn that asked was stopped. */
   | { type: "asksDropped" }
   | { type: "error"; message: string }
@@ -394,7 +417,7 @@ export type WebviewToHost =
   | { type: "listProviderModels" }
   | { type: "listOrchestraRoles" }
   | { type: "setModel"; model: string; provider?: string }
-  | { type: "applyPending"; sessionId?: string; paths?: string[]; ops?: unknown[] }
+  | { type: "applyPending"; sessionId?: string; paths?: string[]; ops?: unknown[]; auto?: boolean }
   | { type: "discardPending"; sessionId?: string; paths?: string[] }
   | { type: "togglePendingDiff" }
   | { type: "openSettings"; section?: string }
@@ -403,6 +426,8 @@ export type WebviewToHost =
       type: "permissionReply";
       approved: boolean;
       always?: boolean;
+      /** Auto's answer names the question; a click answers the one on screen. */
+      askId?: number | string;
     }
   | { type: "questionReply"; answers: string[] }
   | { type: "mentionSearch"; query: string }

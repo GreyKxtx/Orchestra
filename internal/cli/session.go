@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/orchestra/orchestra/internal/sessionfile"
-	"github.com/orchestra/orchestra/internal/sessionstore"
 	"github.com/orchestra/orchestra/patch/fsutil"
 	"github.com/spf13/cobra"
 )
@@ -102,7 +101,7 @@ func runSessionList(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	meta, err := sessionstore.List(cfg.ProjectRoot)
+	meta, err := sessionfile.ListMeta(cfg.ProjectRoot)
 	if err != nil {
 		return err
 	}

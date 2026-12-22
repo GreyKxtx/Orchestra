@@ -18,7 +18,8 @@ import type {
   TrajectoryEvent,
   WorkflowStagePayload,
 } from "./protocol/events";
-import type { AssistantTurnProjection, RawUIMessage } from "./chat/turnProjection";
+import { coreSettings } from "./shared/coreSettings";
+import type { RawUIMessage } from "./shared/savedChat";
 // The protocol versions this extension speaks, newest and oldest, from the
 // contract generated out of protocol/wire. initialize picks the newest both
 // sides have, so an extension and a core one release apart still connect.
@@ -71,6 +72,14 @@ export interface SessionView {
   interrupted: boolean;
   /** Edits of an earlier turn wait for review. */
   hasPending: boolean;
+  /** Which ones, as a pending_ops event says it; an older core does not say. */
+  pending?: unknown;
+}
+
+/** A question the core waits on. sessionId is the chat whose turn asks, "" when it names none. */
+export interface AskRef {
+  id: number | string;
+  sessionId: string;
 }
 
 export interface ModelInfo {
@@ -138,10 +147,10 @@ export interface CoreSessionEvents {
   execChunk: (payload: ExecChunkPayload) => void;
   workflowStage: (phase: "start" | "done", stage: WorkflowStagePayload) => void;
   stderr: (line: string) => void;
-  permissionRequest: (request: PermissionRequestPayload) => void;
-  questionAsk: (questions: QuestionItemPayload[]) => void;
-  /** Everything asked so far has been answered for the person: a stop, a core that is gone. */
-  asksDropped: () => void;
+  permissionRequest: (request: PermissionRequestPayload, ask: AskRef) => void;
+  questionAsk: (questions: QuestionItemPayload[], ask: AskRef) => void;
+  /** These have been answered for the person: a stop, a turn that ended, a core that is gone. */
+  asksDropped: (ids: Array<number | string>) => void;
 }
 
 /**
@@ -162,22 +171,33 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
   private status: ConnectionStatus = "idle";
   private ensurePromise: Promise<void> | undefined;
   /**
-   * Server-request resolvers keyed by JSON-RPC id. A single slot deadlocks the
-   * core when two permission/question requests overlap (parallel subagents).
-   * FIFO order is preserved by Map insertion order.
+   * What the core asked and waits for, by JSON-RPC id: requests overlap when
+   * subagents or two chats run in parallel. refusal is the answer when nobody
+   * gives one.
    */
-  private readonly permissionResolvers = new Map<
+  private readonly asks = new Map<
     number | string,
-    (result: Record<string, unknown>) => void
-  >();
-  private readonly questionResolvers = new Map<
-    number | string,
-    (result: Record<string, unknown>) => void
+    {
+      sessionId: string;
+      refusal: (reason: string) => Record<string, unknown>;
+      resolve: (result: Record<string, unknown>) => void;
+    }
   >();
   /** In-flight session.message JSON-RPC id (for $/cancelRequest). */
   private messageRequestId: number | undefined;
+  /** Stop was pressed: session.message that found the session busy is not tried again. */
+  private messageStopped = false;
   /** Orders session.start calls: the chat opened last is the one that stays open. */
   private startSeq = 0;
+
+  /** The core's settings, read and changed. */
+  readonly settings = coreSettings(async (method, params, timeoutMs) => {
+    await this.ensure();
+    if (!this.client) {
+      throw new Error("core client missing");
+    }
+    return this.client.request(method, params, timeoutMs);
+  });
 
   constructor(
     output: vscode.OutputChannel,
@@ -236,7 +256,7 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
   }
 
   private teardownClient(): void {
-    this.rejectPendingResolvers("core client torn down");
+    this.dropAsks("core client torn down");
     if (this.client) {
       this.client.dispose();
       this.client = undefined;
@@ -390,75 +410,6 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
     })();
   }
 
-  /**
-   * Append or update the assistant turn in a session's ui_messages
-   * (TUI-compatible projection). The session is the one the turn ran in, which
-   * is not always the one that is open.
-   */
-  async syncUIProjection(
-    projection: AssistantTurnProjection | string | undefined,
-    id: string
-  ): Promise<void> {
-    if (!id || !this.client) {
-      return;
-    }
-    const turn: AssistantTurnProjection | undefined =
-      typeof projection === "string"
-        ? { text: projection.trim() }
-        : projection;
-    if (!turn || (!turn.text && !turn.reasoning && !turn.tool_blocks?.length)) {
-      return;
-    }
-    // One retry with backoff: a failed ui_sync silently drops the last
-    // assistant answer from persisted history.
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        const view = await this.getSession(id);
-        const health = await this.healthInfo();
-        const ui: RawUIMessage[] = [...view.uiMessages];
-        const msg: RawUIMessage = {
-          role: "assistant",
-          text: turn.text,
-          reasoning: turn.reasoning,
-          tool_blocks: turn.tool_blocks,
-          prompt_ctx: turn.prompt_ctx,
-          tokens_in: turn.tokens_in,
-          tokens_out: turn.tokens_out,
-        };
-        const last = ui[ui.length - 1];
-        const lastRole = String(last?.role || "").toLowerCase();
-        const lastText = String(last?.text || last?.content || "").trim();
-        if (lastRole === "assistant" && lastText === turn.text) {
-          ui[ui.length - 1] = { ...last, ...msg };
-        } else {
-          ui.push(msg);
-        }
-        await this.client.request(
-          "session.ui_sync",
-          {
-            session_id: id,
-            title: view.title || undefined,
-            model: health.model || view.model || undefined,
-            ui_messages: ui,
-          },
-          30_000
-        );
-        return;
-      } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        this.output.appendLine(
-          `[orchestra] ui_sync attempt ${attempt + 1} failed: ${message}`
-        );
-        if (attempt === 0 && this.client) {
-          await new Promise((r) => setTimeout(r, 1_000));
-          continue;
-        }
-        // Surface the problem instead of silently losing the turn from history.
-        this.emit("stderr", t("notice.ui_sync_failed", { detail: message }) + "\n");
-      }
-    }
-  }
-
   async listSessions(): Promise<SessionMeta[]> {
     await this.ensure();
     if (!this.client) {
@@ -492,6 +443,7 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
       external_turn?: boolean;
       interrupted?: boolean;
       has_pending?: boolean;
+      pending?: unknown;
     };
     return {
       sessionId: result.session_id || id,
@@ -502,6 +454,7 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
       externalTurn: result.external_turn === true,
       interrupted: result.interrupted === true,
       hasPending: result.has_pending === true,
+      pending: result.pending,
     };
   }
 
@@ -510,7 +463,9 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
    * recorded:false means the session predates the log, which is not the same
    * as a log with no events — the view says which.
    */
-  async sessionTrajectory(sessionId?: string): Promise<{ recorded: boolean; events: TrajectoryEvent[] }> {
+  async sessionTrajectory(
+    sessionId?: string
+  ): Promise<{ recorded: boolean; events: TrajectoryEvent[]; unreadable: number }> {
     if (!this.client) {
       throw new Error("core client missing");
     }
@@ -521,10 +476,12 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
     const result = (await this.client.request("session.trajectory", { session_id: id }, 30_000)) as {
       recorded?: boolean;
       events?: TrajectoryEvent[];
+      unreadable?: number;
     };
     return {
       recorded: Boolean(result.recorded),
       events: Array.isArray(result.events) ? result.events : [],
+      unreadable: result.unreadable ?? 0,
     };
   }
 
@@ -540,46 +497,6 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
     await this.client.request("session.close", { session_id: id }, 30_000);
     if (this.sessionId === id) {
       this.sessionId = "";
-    }
-  }
-
-  /** Best-effort: set human title when session still untitled (preserves ui_messages). */
-  async maybeSetSessionTitle(title: string, id: string): Promise<void> {
-    if (!id || !this.client) {
-      return;
-    }
-    const clean = title.trim().replace(/\s+/g, " ");
-    if (!clean) {
-      return;
-    }
-    try {
-      const raw = (await this.client.request(
-        "session.get",
-        { session_id: id },
-        15_000
-      )) as {
-        title?: string;
-        model?: string;
-        ui_messages?: unknown;
-      };
-      if (typeof raw.title === "string" && raw.title.trim() !== "") {
-        return;
-      }
-      const short = clean.length > 48 ? clean.slice(0, 45) + "…" : clean;
-      await this.client.request(
-        "session.ui_sync",
-        {
-          session_id: id,
-          title: short,
-          model: raw.model || undefined,
-          ui_messages: Array.isArray(raw.ui_messages) ? raw.ui_messages : [],
-        },
-        15_000
-      );
-    } catch (err) {
-      this.output.appendLine(
-        `[orchestra] set title skipped: ${err instanceof Error ? err.message : String(err)}`
-      );
     }
   }
 
@@ -652,41 +569,6 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
     };
   }
 
-  async listProviders(options?: {
-    probe?: boolean;
-    probeKey?: string;
-    includeSecrets?: boolean;
-  }): Promise<{
-    providers: ProviderEntry[];
-    activeProvider: string;
-    activeModel: string;
-  }> {
-    await this.ensure();
-    if (!this.client) {
-      throw new Error("core client missing");
-    }
-    const params: Record<string, unknown> = {};
-    if (options?.probe) {
-      params.probe = true;
-    }
-    if (options?.probeKey?.trim()) {
-      params.probe_key = options.probeKey.trim();
-    }
-    if (options?.includeSecrets) {
-      params.include_secrets = true;
-    }
-    const result = (await this.client.request("runtime.list_providers", params, 90_000)) as {
-      providers?: ProviderEntry[];
-      active_provider?: string;
-      active_model?: string;
-    };
-    return {
-      providers: Array.isArray(result.providers) ? result.providers : [],
-      activeProvider: typeof result.active_provider === "string" ? result.active_provider : "",
-      activeModel: typeof result.active_model === "string" ? result.active_model : "",
-    };
-  }
-
   async setModel(
     model: string,
     options?: { persist?: boolean; provider?: string }
@@ -712,601 +594,6 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
       model: typeof result.model === "string" ? result.model : model,
       persisted: Boolean(result.persisted),
     };
-  }
-
-  async getLLM(): Promise<{
-    provider: string;
-    apiBase: string;
-    model: string;
-    apiKeySet: boolean;
-    apiKeyHint: string;
-    temperature: number;
-    maxTokens: number;
-    timeoutS: number;
-    promptFamily: string;
-    multimodal: boolean;
-    numCtx: number;
-    contextTokens: number;
-  }> {
-    await this.ensure();
-    if (!this.client) {
-      throw new Error("core client missing");
-    }
-    const r = (await this.client.request("runtime.get_llm", {}, 15_000)) as {
-      provider?: string;
-      api_base?: string;
-      model?: string;
-      api_key_set?: boolean;
-      api_key_hint?: string;
-      temperature?: number;
-      max_tokens?: number;
-      timeout_s?: number;
-      prompt_family?: string;
-      multimodal?: boolean;
-      num_ctx?: number;
-      context_tokens?: number;
-    };
-    return {
-      provider: r.provider || "",
-      apiBase: r.api_base || "",
-      model: r.model || "",
-      apiKeySet: Boolean(r.api_key_set),
-      apiKeyHint: r.api_key_hint || "",
-      temperature: typeof r.temperature === "number" ? r.temperature : 0,
-      maxTokens: typeof r.max_tokens === "number" ? r.max_tokens : 0,
-      timeoutS: typeof r.timeout_s === "number" ? r.timeout_s : 0,
-      promptFamily: r.prompt_family || "",
-      multimodal: Boolean(r.multimodal),
-      numCtx: typeof r.num_ctx === "number" ? r.num_ctx : 0,
-      contextTokens: typeof r.context_tokens === "number" ? r.context_tokens : 0,
-    };
-  }
-
-  async configureLLM(input: {
-    provider?: string;
-    apiBase?: string;
-    apiKey?: string;
-    model?: string;
-    temperature?: number;
-    maxTokens?: number;
-    timeoutS?: number;
-    promptFamily?: string;
-    multimodal?: boolean;
-    persist?: boolean;
-  }): Promise<{ model: string; apiBase: string; persisted: boolean }> {
-    await this.ensure();
-    if (!this.client) {
-      throw new Error("core client missing");
-    }
-    const params: Record<string, unknown> = {
-      persist: input.persist ?? true,
-    };
-    if (input.provider) params.provider = input.provider;
-    if (input.apiBase) params.api_base = input.apiBase;
-    if (input.apiKey) params.api_key = input.apiKey;
-    if (input.model) params.model = input.model;
-    if (input.temperature !== undefined) params.temperature = input.temperature;
-    if (input.maxTokens !== undefined) params.max_tokens = input.maxTokens;
-    if (input.timeoutS !== undefined) params.timeout_s = input.timeoutS;
-    if (input.promptFamily !== undefined) params.prompt_family = input.promptFamily;
-    if (input.multimodal !== undefined) params.multimodal = input.multimodal;
-    this.output.appendLine("[orchestra] runtime.configure_llm…");
-    const r = (await this.client.request("runtime.configure_llm", params, 60_000)) as {
-      model?: string;
-      api_base?: string;
-      persisted?: boolean;
-    };
-    return {
-      model: r.model || input.model || "",
-      apiBase: r.api_base || input.apiBase || "",
-      persisted: Boolean(r.persisted),
-    };
-  }
-
-  async getOrchestra(): Promise<OrchestraConfigView> {
-    await this.ensure();
-    if (!this.client) {
-      throw new Error("core client missing");
-    }
-    const r = (await this.client.request("runtime.get_orchestra", {}, 15_000)) as Record<string, unknown>;
-    const rolesRaw = Array.isArray(r.roles) ? r.roles : [];
-    const roles: OrchestraRoleView[] = rolesRaw.map((row) => {
-      const o = row as Record<string, unknown>;
-      const modelsRaw = Array.isArray(o.models) ? o.models : [];
-      const models = modelsRaw.filter((m): m is string => typeof m === "string");
-      return {
-        key: String(o.key || ""),
-        label: String(o.label || ""),
-        tier: String(o.tier || ""),
-        provider: String(o.provider || ""),
-        model: String(o.model || ""),
-        models,
-      };
-    });
-    const namedRaw = r.named && typeof r.named === "object" ? (r.named as Record<string, unknown>) : {};
-    const named: Record<string, OrchestraNamedProviderView> = {};
-    for (const [k, v] of Object.entries(namedRaw)) {
-      const o = v as Record<string, unknown>;
-      named[k] = {
-        key: k,
-        apiBase: String(o.api_base || ""),
-        apiKeySet: Boolean(o.api_key_set),
-        model: String(o.model || ""),
-        needsKey: Boolean(o.needs_key),
-        label: String(o.label || k),
-        configured: Boolean(o.configured),
-      };
-    }
-    return {
-      roles,
-      defaultTier: String(r.default_tier || "focused"),
-      maxWorkerRetries: typeof r.max_worker_retries === "number" ? r.max_worker_retries : 3,
-      workerVerifyEnabled: r.worker_verify_enabled !== false,
-      maxWorkerVerifyRetries:
-        typeof r.max_worker_verify_retries === "number" ? r.max_worker_verify_retries : 1,
-      workerLLMVerifyEnabled: Boolean(r.worker_llm_verify_enabled),
-      mainProvider: String(r.main_provider || ""),
-      mainModel: String(r.main_model || ""),
-      fastProvider: String(r.fast_provider || ""),
-      named,
-    };
-  }
-
-  async configureOrchestra(input: {
-    roles: OrchestraRoleView[];
-    defaultTier?: string;
-    maxWorkerRetries?: number;
-    workerVerifyEnabled?: boolean;
-    maxWorkerVerifyRetries?: number;
-    workerLLMVerifyEnabled?: boolean;
-  }): Promise<{ saved: boolean }> {
-    await this.ensure();
-    if (!this.client) {
-      throw new Error("core client missing");
-    }
-    const params: Record<string, unknown> = {
-      roles: input.roles.map((r) => ({
-        key: r.key,
-        label: r.label,
-        provider: r.provider,
-        model: r.model,
-        models: r.models?.length ? r.models : undefined,
-      })),
-      persist: true,
-    };
-    if (input.defaultTier) params.default_tier = input.defaultTier;
-    if (input.maxWorkerRetries !== undefined) params.max_worker_retries = input.maxWorkerRetries;
-    if (input.workerVerifyEnabled !== undefined) params.worker_verify_enabled = input.workerVerifyEnabled;
-    if (input.maxWorkerVerifyRetries !== undefined) {
-      params.max_worker_verify_retries = input.maxWorkerVerifyRetries;
-    }
-    if (input.workerLLMVerifyEnabled !== undefined) {
-      params.worker_llm_verify_enabled = input.workerLLMVerifyEnabled;
-    }
-    const r = (await this.client.request("runtime.configure_orchestra", params, 30_000)) as {
-      saved?: boolean;
-    };
-    return { saved: Boolean(r.saved) };
-  }
-
-  async getSystemPrompt(): Promise<{
-    content: string;
-    hasOverride: boolean;
-    promptFamily: string;
-    path: string;
-  }> {
-    await this.ensure();
-    if (!this.client) {
-      throw new Error("core client missing");
-    }
-    const r = (await this.client.request("runtime.get_system_prompt", {}, 15_000)) as {
-      content?: string;
-      has_override?: boolean;
-      prompt_family?: string;
-      path?: string;
-    };
-    return {
-      content: r.content || "",
-      hasOverride: Boolean(r.has_override),
-      promptFamily: r.prompt_family || "",
-      path: r.path || "",
-    };
-  }
-
-  async setSystemPrompt(input: {
-    content?: string;
-    clear?: boolean;
-    promptFamily?: string;
-  }): Promise<{ hasOverride: boolean; promptFamily: string; persisted: boolean }> {
-    await this.ensure();
-    if (!this.client) {
-      throw new Error("core client missing");
-    }
-    const params: Record<string, unknown> = { persist: true };
-    if (input.clear) {
-      params.clear = true;
-    } else if (input.content !== undefined) {
-      params.content = input.content;
-    }
-    if (input.promptFamily !== undefined) {
-      params.prompt_family = input.promptFamily;
-    }
-    const r = (await this.client.request("runtime.set_system_prompt", params, 30_000)) as {
-      has_override?: boolean;
-      prompt_family?: string;
-      persisted?: boolean;
-    };
-    return {
-      hasOverride: Boolean(r.has_override),
-      promptFamily: r.prompt_family || "",
-      persisted: Boolean(r.persisted),
-    };
-  }
-
-  async listAgents(): Promise<{
-    agents: Array<{
-      name: string;
-      system_prompt?: string;
-      tools?: string[];
-      model?: string;
-      provider?: string;
-    }>;
-    builtInModes: string[];
-    availableTools: string[];
-  }> {
-    await this.ensure();
-    if (!this.client) {
-      throw new Error("core client missing");
-    }
-    const r = (await this.client.request("agents.list", {}, 15_000)) as {
-      agents?: Array<{
-        name: string;
-        system_prompt?: string;
-        tools?: string[];
-        model?: string;
-        provider?: string;
-      }>;
-      built_in_modes?: string[];
-      available_tools?: string[];
-    };
-    return {
-      agents: Array.isArray(r.agents) ? r.agents : [],
-      builtInModes: Array.isArray(r.built_in_modes) ? r.built_in_modes : [],
-      availableTools: Array.isArray(r.available_tools) ? r.available_tools : [],
-    };
-  }
-
-  async upsertAgent(agent: {
-    name: string;
-    system_prompt?: string;
-    tools?: string[];
-    model?: string;
-    provider?: string;
-  }): Promise<void> {
-    await this.ensure();
-    if (!this.client) {
-      throw new Error("core client missing");
-    }
-    await this.client.request("agents.upsert", { agent, persist: true }, 30_000);
-  }
-
-  async deleteAgent(name: string): Promise<void> {
-    await this.ensure();
-    if (!this.client) {
-      throw new Error("core client missing");
-    }
-    await this.client.request("agents.delete", { name, persist: true }, 30_000);
-  }
-
-  async listMCP(): Promise<{
-    servers: Array<{
-      name: string;
-      command: string[];
-      env?: Record<string, string>;
-      disabled: boolean;
-      call_timeout_s?: number;
-      allowed_tools?: string[];
-      status: string;
-      tool_count: number;
-      tools?: string[];
-      error?: string;
-    }>;
-  }> {
-    await this.ensure();
-    if (!this.client) {
-      throw new Error("core client missing");
-    }
-    const r = (await this.client.request("mcp.list", {}, 30_000)) as {
-      servers?: Array<{
-        name: string;
-        command: string[];
-        env?: Record<string, string>;
-        disabled: boolean;
-        call_timeout_s?: number;
-        allowed_tools?: string[];
-        status: string;
-        tool_count: number;
-        tools?: string[];
-        error?: string;
-      }>;
-    };
-    return { servers: Array.isArray(r.servers) ? r.servers : [] };
-  }
-
-  async upsertMCP(server: {
-    name: string;
-    command: string[];
-    env?: Record<string, string>;
-    disabled?: boolean;
-    call_timeout_s?: number;
-    allowed_tools?: string[];
-  }): Promise<{ warnings: string[] }> {
-    await this.ensure();
-    if (!this.client) {
-      throw new Error("core client missing");
-    }
-    const r = (await this.client.request(
-      "mcp.upsert",
-      { server, persist: true },
-      120_000
-    )) as { warnings?: string[] };
-    return { warnings: Array.isArray(r.warnings) ? r.warnings : [] };
-  }
-
-  async deleteMCP(name: string): Promise<void> {
-    await this.ensure();
-    if (!this.client) {
-      throw new Error("core client missing");
-    }
-    await this.client.request("mcp.delete", { name, persist: true }, 60_000);
-  }
-
-  async setMCPDisabled(name: string, disabled: boolean): Promise<void> {
-    await this.ensure();
-    if (!this.client) {
-      throw new Error("core client missing");
-    }
-    await this.client.request("mcp.set_disabled", { name, disabled, persist: true }, 60_000);
-  }
-
-  async testMCP(input: {
-    name?: string;
-    server?: {
-      name: string;
-      command: string[];
-      env?: Record<string, string>;
-      call_timeout_s?: number;
-      allowed_tools?: string[];
-    };
-  }): Promise<{ ok: boolean; name: string; tools: string[]; error: string; elapsed: string }> {
-    await this.ensure();
-    if (!this.client) {
-      throw new Error("core client missing");
-    }
-    const r = (await this.client.request("mcp.test", input, 60_000)) as {
-      ok?: boolean;
-      name?: string;
-      tools?: string[];
-      error?: string;
-      elapsed?: string;
-    };
-    return {
-      ok: Boolean(r.ok),
-      name: r.name || "",
-      tools: Array.isArray(r.tools) ? r.tools : [],
-      error: r.error || "",
-      elapsed: r.elapsed || "",
-    };
-  }
-
-  async getIndexStatus(): Promise<{
-    projectRoot: string;
-    excludeDirs: string[];
-    contextLimitKB: number;
-    limits: { context_kb?: number; max_files?: number; max_bytes_per_file?: number };
-    embed: {
-      provider?: string;
-      api_base?: string;
-      model?: string;
-      batch_size?: number;
-      timeout_s?: number;
-      semantic_auto_explore?: boolean;
-      semantic_auto_explore_top_k?: number;
-    };
-    graph: {
-      available: boolean;
-      db_path?: string;
-      files: number;
-      nodes: number;
-      edges: number;
-      embeddings: number;
-      missing_embeddings: number;
-      funcs: number;
-      types: number;
-      packages: number;
-      tests: number;
-      langs: Record<string, number>;
-    };
-    graphUIPort: number;
-  }> {
-    await this.ensure();
-    if (!this.client) {
-      throw new Error("core client missing");
-    }
-    const r = (await this.client.request("index.status", {}, 30_000)) as Record<string, unknown>;
-    const graph = (r.graph as Record<string, unknown>) || {};
-    const embed = (r.embed as Record<string, unknown>) || {};
-    const limits = (r.limits as Record<string, unknown>) || {};
-    return {
-      projectRoot: String(r.project_root || ""),
-      excludeDirs: Array.isArray(r.exclude_dirs) ? (r.exclude_dirs as string[]) : [],
-      contextLimitKB: Number(r.context_limit_kb) || 0,
-      limits: {
-        context_kb: Number(limits.context_kb) || undefined,
-        max_files: Number(limits.max_files) || undefined,
-        max_bytes_per_file: Number(limits.max_bytes_per_file) || undefined,
-      },
-      embed: {
-        provider: String(embed.provider || ""),
-        api_base: String(embed.api_base || ""),
-        model: String(embed.model || ""),
-        batch_size: Number(embed.batch_size) || undefined,
-        timeout_s: Number(embed.timeout_s) || undefined,
-        semantic_auto_explore:
-          embed.semantic_auto_explore === undefined
-            ? undefined
-            : Boolean(embed.semantic_auto_explore),
-        semantic_auto_explore_top_k: Number(embed.semantic_auto_explore_top_k) || undefined,
-      },
-      graph: {
-        available: Boolean(graph.available),
-        db_path: String(graph.db_path || ""),
-        files: Number(graph.files) || 0,
-        nodes: Number(graph.nodes) || 0,
-        edges: Number(graph.edges) || 0,
-        embeddings: Number(graph.embeddings) || 0,
-        missing_embeddings: Number(graph.missing_embeddings) || 0,
-        funcs: Number(graph.funcs) || 0,
-        types: Number(graph.types) || 0,
-        packages: Number(graph.packages) || 0,
-        tests: Number(graph.tests) || 0,
-        langs:
-          graph.langs && typeof graph.langs === "object"
-            ? (graph.langs as Record<string, number>)
-            : {},
-      },
-      graphUIPort: Number(r.graph_ui_port) || 6061,
-    };
-  }
-
-  async configureIndex(input: {
-    excludeDirs?: string[];
-    contextLimitKB?: number;
-    limitsMaxFiles?: number;
-    limitsMaxBytesPerFile?: number;
-    embedAPIBase?: string;
-    embedAPIKey?: string;
-    embedModel?: string;
-    embedBatchSize?: number;
-    embedTimeoutS?: number;
-    semanticAutoExplore?: boolean;
-    semanticAutoExploreTopK?: number;
-  }): Promise<void> {
-    await this.ensure();
-    if (!this.client) {
-      throw new Error("core client missing");
-    }
-    const params: Record<string, unknown> = { persist: true };
-    if (input.excludeDirs) {
-      params.exclude_dirs = input.excludeDirs;
-    }
-    if (input.contextLimitKB !== undefined) {
-      params.context_limit_kb = input.contextLimitKB;
-    }
-    if (input.limitsMaxFiles !== undefined) {
-      params.limits_max_files = input.limitsMaxFiles;
-    }
-    if (input.limitsMaxBytesPerFile !== undefined) {
-      params.limits_max_bytes_per_file = input.limitsMaxBytesPerFile;
-    }
-    if (input.embedAPIBase) {
-      params.embed_api_base = input.embedAPIBase;
-    }
-    if (input.embedAPIKey) {
-      params.embed_api_key = input.embedAPIKey;
-    }
-    if (input.embedModel) {
-      params.embed_model = input.embedModel;
-    }
-    if (input.embedBatchSize !== undefined) {
-      params.embed_batch_size = input.embedBatchSize;
-    }
-    if (input.embedTimeoutS !== undefined) {
-      params.embed_timeout_s = input.embedTimeoutS;
-    }
-    if (input.semanticAutoExplore !== undefined) {
-      params.semantic_auto_explore = input.semanticAutoExplore;
-    }
-    if (input.semanticAutoExploreTopK !== undefined) {
-      params.semantic_auto_explore_top_k = input.semanticAutoExploreTopK;
-    }
-    await this.client.request("index.configure", params, 60_000);
-  }
-
-  async rebuildIndex(): Promise<{
-    files: number;
-    nodes: number;
-    edges: number;
-    embeddings: number;
-    missing_embeddings: number;
-  }> {
-    await this.ensure();
-    if (!this.client) {
-      throw new Error("core client missing");
-    }
-    const r = (await this.client.request("index.rebuild", {}, 5 * 60_000)) as {
-      graph?: Record<string, unknown>;
-    };
-    const g = r.graph || {};
-    return {
-      files: Number(g.files) || 0,
-      nodes: Number(g.nodes) || 0,
-      edges: Number(g.edges) || 0,
-      embeddings: Number(g.embeddings) || 0,
-      missing_embeddings: Number(g.missing_embeddings) || 0,
-    };
-  }
-
-  async embedIndex(options?: { rebuild?: boolean; limit?: number }): Promise<{
-    model: string;
-    embedded: number;
-    total: number;
-    remaining: number;
-    elapsed: string;
-  }> {
-    await this.ensure();
-    if (!this.client) {
-      throw new Error("core client missing");
-    }
-    const params: Record<string, unknown> = {};
-    if (options?.rebuild) {
-      params.rebuild = true;
-    }
-    if (options?.limit) {
-      params.limit = options.limit;
-    }
-    const r = (await this.client.request("index.embed", params, 10 * 60_000)) as {
-      model?: string;
-      embedded?: number;
-      total?: number;
-      remaining?: number;
-      elapsed?: string;
-    };
-    return {
-      model: r.model || "",
-      embedded: Number(r.embedded) || 0,
-      total: Number(r.total) || 0,
-      remaining: Number(r.remaining) || 0,
-      elapsed: r.elapsed || "",
-    };
-  }
-
-  async listSkills(): Promise<
-    Array<{ name: string; description: string; origin?: string }>
-  > {
-    await this.ensure();
-    if (!this.client) {
-      throw new Error("core client missing");
-    }
-    const r = (await this.client.request("skill.list", {}, 30_000)) as {
-      skills?: Array<{ name?: string; description?: string; origin?: string }>;
-    };
-    const skills = Array.isArray(r.skills) ? r.skills : [];
-    return skills.map((s) => ({
-      name: s.name || "",
-      description: s.description || "",
-      origin: s.origin,
-    }));
   }
 
   /** Runs one skill via skill.invoke. A generous timeout: a skill runs its
@@ -1382,6 +669,7 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
         "…"
     );
     this.messageRequestId = undefined;
+    this.messageStopped = false;
     try {
       const params: Record<string, unknown> = {
         session_id: sessionId,
@@ -1429,6 +717,9 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
           const msg = err instanceof Error ? err.message : String(err);
           if (/session is busy/i.test(msg) && Date.now() < busyDeadline) {
             await new Promise((r) => setTimeout(r, 300));
+            if (this.messageStopped) {
+              throw new Error("request cancelled");
+            }
             continue;
           }
           if (/session is busy/i.test(msg)) {
@@ -1457,7 +748,8 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
   /** Abort the in-flight session turn (session.cancel first, then $/cancelRequest). */
   async cancelTurn(sessionId: string | undefined): Promise<void> {
     // Unblock the core if it is parked on a permission/question dialog.
-    this.rejectPendingResolvers("turn cancelled");
+    this.dropAsks("turn cancelled", sessionId);
+    this.messageStopped = true;
     const client = this.client;
     const reqId = this.messageRequestId;
     // Cancel the agent turn on the server BEFORE rejecting the local RPC
@@ -1643,42 +935,36 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
     };
   }
 
-  resolvePermission(decision: { approved: boolean; always?: boolean; reason?: string }): void {
-    // FIFO: answer the oldest outstanding request (UI shows them in order).
-    const first = this.permissionResolvers.entries().next();
-    if (first.done) {
-      return;
-    }
-    const [id, resolve] = first.value;
-    this.permissionResolvers.delete(id);
-    resolve({
+  resolvePermission(id: number | string, decision: { approved: boolean; always?: boolean }): void {
+    this.resolveAsk(id, {
       approved: decision.approved,
       always: Boolean(decision.always),
-      reason: decision.reason || (decision.approved ? "ok" : "denied"),
+      reason: decision.approved ? "ok" : "denied",
     });
   }
 
-  resolveQuestion(answers: string[]): void {
-    const first = this.questionResolvers.entries().next();
-    if (first.done) {
-      return;
-    }
-    const [id, resolve] = first.value;
-    this.questionResolvers.delete(id);
-    resolve({ answers });
+  resolveQuestion(id: number | string, answers: string[]): void {
+    this.resolveAsk(id, { answers });
   }
 
-  /** Deny/blank out all outstanding server requests (cancel, teardown, core exit). */
-  private rejectPendingResolvers(reason: string): void {
-    for (const [, resolve] of this.permissionResolvers) {
-      resolve({ approved: false, always: false, reason });
+  private resolveAsk(id: number | string, result: Record<string, unknown>): void {
+    const ask = this.asks.get(id);
+    this.asks.delete(id);
+    ask?.resolve(result);
+  }
+
+  /**
+   * Answer for the person what nobody will ask any more: one chat's questions,
+   * with those that name no chat, or without sessionId all of them.
+   */
+  dropAsks(reason: string, sessionId?: string): void {
+    const gone = [...this.asks].filter(([, a]) => sessionId === undefined || !a.sessionId || a.sessionId === sessionId);
+    for (const [id, ask] of gone) {
+      this.resolveAsk(id, ask.refusal(reason));
     }
-    this.permissionResolvers.clear();
-    for (const [, resolve] of this.questionResolvers) {
-      resolve({ answers: [] });
+    if (gone.length > 0) {
+      this.emit("asksDropped", gone.map(([id]) => id));
     }
-    this.questionResolvers.clear();
-    this.emit("asksDropped");
   }
 
   /**
@@ -1746,7 +1032,7 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
       this.client = undefined;
       this.sessionId = undefined;
       this.coreInitialized = false;
-      this.rejectPendingResolvers("core exited");
+      this.dropAsks("core exited");
       this.setStatus("idle", "core exited");
     });
     client.on("notification", (method: string, params: unknown) => {
@@ -1805,6 +1091,11 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
       );
       this.output.appendLine(`[orchestra] initialize ok: ${JSON.stringify(initResult)}`);
       this.coreInitialized = true;
+      if (protocolVersion < 27) {
+        // It leaves the saving of answers to the client, and this one leaves it
+        // to the core.
+        void vscode.window.showWarningMessage(t("notice.core_keeps_no_answers", { version: protocolVersion }));
+      }
       this.setStatus("ready");
     } catch (err) {
       this.teardownClient();
@@ -1854,19 +1145,18 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
       `[server-req] ${method} id=${String(id)} ${JSON.stringify(params)}`
     );
 
+    const sessionId = String((params as { session_id?: unknown } | undefined)?.session_id || "");
     if (method === "permission/request") {
-      const req = parsePermissionRequest(params);
       return new Promise((resolve) => {
-        this.permissionResolvers.set(id, resolve);
-        this.emit("permissionRequest", req);
+        this.asks.set(id, { sessionId, resolve, refusal: (reason) => ({ approved: false, always: false, reason }) });
+        this.emit("permissionRequest", parsePermissionRequest(params), { id, sessionId });
       });
     }
 
     if (method === "question/ask") {
-      const questions = parseQuestionRequest(params);
       return new Promise((resolve) => {
-        this.questionResolvers.set(id, resolve);
-        this.emit("questionAsk", questions);
+        this.asks.set(id, { sessionId, resolve, refusal: () => ({ answers: [] }) });
+        this.emit("questionAsk", parseQuestionRequest(params), { id, sessionId });
       });
     }
 

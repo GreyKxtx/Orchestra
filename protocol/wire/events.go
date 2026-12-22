@@ -39,11 +39,22 @@ const (
 	// (session.interject) reached the model: Content is the text, Data the
 	// UserMessage with the id session.interject answered. (ProtocolVersion 26.)
 	EventUserMessage = "user_message"
+	// EventTurnStarted is a session's turn's first event: the person's message
+	// has its place in the chat (Data: TurnStarted). (ProtocolVersion 27.)
+	EventTurnStarted = "turn_started"
 )
 
 // UserMessage is the Data of a user_message event.
 type UserMessage struct {
 	ID string `json:"id"`
+}
+
+// TurnStarted is the Data of a turn_started event.
+type TurnStarted struct {
+	TurnID string `json:"turn_id"`
+	// UIMessageIndex is where the message that began the turn is in the
+	// session's ui_messages: what session.rewind and session.fork take.
+	UIMessageIndex int `json:"ui_message_index"`
 }
 
 // EventTypes lists every AgentEvent.Type the core sends.
@@ -53,7 +64,7 @@ func EventTypes() []string {
 		EventStepDone, EventPendingOps, EventRecoverableError, EventDone, EventError, EventTodosUpdated,
 		EventStepUsage, EventContextEstimate, EventModeRoute,
 		EventChildStarted, EventChildQueued, EventChildDone, EventAgentMessage, EventWorkordersRelayed, EventIntegrationVerify,
-		EventUserMessage,
+		EventUserMessage, EventTurnStarted,
 	}
 }
 
@@ -170,6 +181,12 @@ type PendingOps struct {
 	Ops     []map[string]any `json:"ops"`
 	Diff    []FileDiff       `json:"diff"`
 	Applied bool             `json:"applied"`
+	// TurnPaths names the files that hold nothing but the turn's own edits.
+	// The other ones have an edit of an earlier turn in them, which waits for
+	// the person: a client that accepts by itself accepts these paths only.
+	// Absent from a core before ProtocolVersion 27, which does not say; empty
+	// means none.
+	TurnPaths []string `json:"turn_paths"`
 }
 
 // FileDiff is a file's content before and after a turn's edits.
@@ -294,6 +311,11 @@ type PermissionRequest struct {
 	Description string `json:"description"`
 	Reason      string `json:"reason,omitempty"`
 	Kind        string `json:"kind,omitempty"`
+	// SessionID and TurnID say whose question it is: the chat a client shows it
+	// in. Absent when no turn of a session asks — an agent.run, an MCP server
+	// on its own — and from a core before ProtocolVersion 27.
+	SessionID string `json:"session_id,omitempty"`
+	TurnID    string `json:"turn_id,omitempty"`
 }
 
 // PermissionDecision answers permission/request. Always asks the core to
@@ -307,6 +329,9 @@ type PermissionDecision struct {
 // QuestionAsk is the params of question/ask.
 type QuestionAsk struct {
 	Questions []QuestionItem `json:"questions"`
+	// SessionID and TurnID, as on PermissionRequest.
+	SessionID string `json:"session_id,omitempty"`
+	TurnID    string `json:"turn_id,omitempty"`
 }
 
 // QuestionItem is one question for the person.

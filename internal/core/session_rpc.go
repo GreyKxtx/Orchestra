@@ -131,6 +131,11 @@ type SessionGetResult struct {
 	// Interrupted is true when a previous turn holder died mid-turn (stale
 	// lock reclaimed). History is preserved up to the last persisted step.
 	Interrupted bool `json:"interrupted,omitempty"`
+	// RunningTurnID names the turn this core is running in the session: the
+	// last rows of ui_messages are its answer so far, and its notifications
+	// carry the same turn_id. An external turn is not this core's and has no
+	// notifications here. (ProtocolVersion 27.)
+	RunningTurnID string `json:"running_turn_id,omitempty"`
 }
 
 // SessionGet returns the unified v2 session view for TUI reopen.
@@ -167,10 +172,11 @@ func (c *Core) SessionGet(params SessionGetParams) (*SessionGetResult, error) {
 		}
 	}
 
-	pending := sess.Turn(c.tools).PendingOps()
+	turn := sess.Turn(c.tools)
+	pending := turn.PendingOps()
 	var pendingView *wire.PendingOps
 	if len(pending) > 0 {
-		view, err := c.pendingView(context.Background(), pending)
+		view, err := c.pendingView(context.Background(), turn, pending)
 		if err != nil {
 			// The flag still says that something waits.
 			fmt.Fprintf(os.Stderr, "core: session %s: %v\n", sess.ID, err)
@@ -181,6 +187,11 @@ func (c *Core) SessionGet(params SessionGetParams) (*SessionGetResult, error) {
 
 	sess.Lock()
 	defer sess.Unlock()
+	// Nobody runs a turn here: a call the chat still shows as running is one
+	// whose core died with it.
+	if !externalTurn && !sess.IsBusy() {
+		sess.InterruptUnfinishedCalls()
+	}
 	ui := withToolArgs(sess.UIMessages(), sess.History)
 	return &SessionGetResult{
 		SessionID:    sess.ID,
@@ -197,6 +208,8 @@ func (c *Core) SessionGet(params SessionGetParams) (*SessionGetResult, error) {
 		ExternalTurn: externalTurn,
 		ExternalPID:  externalPID,
 		Interrupted:  interrupted,
+
+		RunningTurnID: sess.RunningTurn(),
 	}, nil
 }
 
@@ -288,12 +301,20 @@ func (c *Core) SessionUISync(params SessionUISyncParams) (*SessionUISyncResult, 
 		return nil, protocol.NewError(protocol.ExecFailed, err.Error(), map[string]any{"session_id": params.SessionID})
 	}
 	sess.Lock()
-	sess.SetTitle(params.Title)
+	if strings.TrimSpace(params.Title) != "" {
+		sess.SetTitle(params.Title)
+	}
 	if strings.TrimSpace(params.Model) != "" {
 		sess.SetModel(params.Model)
 	}
-	sess.SetUIMessages(params.UIMessages)
-	if params.CostUSD > 0 {
+	// The conversation is the core's: a client that sends its picture of it
+	// adds its own rows and changes nothing else.
+	if params.UIMessages != nil {
+		sess.SetUIMessages(sessionfile.MergeClientRows(sess.UIMessages(), params.UIMessages))
+	}
+	// What the turns cost the core has counted itself; a client's number is for
+	// a session it never saw spend.
+	if params.CostUSD > 0 && sess.CostUSD() == 0 {
 		sess.SetCostUSD(params.CostUSD)
 	}
 	sess.LastActivity = time.Now()

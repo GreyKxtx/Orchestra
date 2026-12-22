@@ -10,6 +10,7 @@ import (
 
 	"github.com/orchestra/orchestra/internal/sessionfile"
 	"github.com/orchestra/orchestra/internal/tools"
+	"github.com/orchestra/orchestra/internal/uimodel"
 	"github.com/orchestra/orchestra/llm"
 	"github.com/orchestra/orchestra/patch/ops"
 )
@@ -24,6 +25,7 @@ type Session struct {
 	mu         sync.Mutex
 	cancelFn   context.CancelFunc // non-nil while a turn or a compaction is running
 	idle       chan struct{}      // closed when it ends
+	turnID     string             // the running turn's, "" between turns and while a compaction runs
 	closing    bool               // the session is being deleted: nothing begins, nothing is saved
 	pendingOps []ops.AnyOp        // edits waiting for the user: what the turn's overlay holds and the disk does not
 	restage    bool               // pendingOps were set from outside the overlay, which Turn rebuilds from them
@@ -105,9 +107,18 @@ func (s *Session) SetCancel(fn context.CancelFunc) {
 	s.idle = make(chan struct{})
 }
 
+// SetRunningTurn names the turn SetCancel made the session busy with. Must be
+// called with lock held.
+func (s *Session) SetRunningTurn(id string) { s.turnID = id }
+
+// RunningTurn is the id of the turn this process runs in the session, "" when
+// there is none. Must be called with lock held.
+func (s *Session) RunningTurn() string { return s.turnID }
+
 // ClearCancel ends what SetCancel began. Must be called with lock held.
 func (s *Session) ClearCancel() {
 	s.cancelFn = nil
+	s.turnID = ""
 	if s.idle != nil {
 		close(s.idle)
 		s.idle = nil
@@ -296,6 +307,61 @@ func (s *Session) SetUIMessages(msgs []sessionfile.UIMessage) {
 		return
 	}
 	s.uiMessages = append([]sessionfile.UIMessage(nil), msgs...)
+}
+
+// SetTurnRows makes rows what the chat shows after the message that began the
+// turn. The turn's first skip rows stay — a resumed turn's, from before — and
+// so does every row between them that is not the turn's, a client's notice. New
+// rows join at the end. Must be called with lock held.
+func (s *Session) SetTurnRows(turnID string, skip int, rows []sessionfile.UIMessage) {
+	kept := s.uiMessages[:0]
+	k := -skip
+	for _, m := range s.uiMessages {
+		if m.TurnID != turnID || m.Role == "user" {
+			kept = append(kept, m)
+			continue
+		}
+		switch {
+		case k < 0:
+			kept = append(kept, m)
+		case k < len(rows):
+			// What the person unfolded meanwhile stays unfolded.
+			kept = append(kept, sessionfile.KeepView(rows[k], m))
+		}
+		k++
+	}
+	if k = max(k, 0); k < len(rows) {
+		kept = append(kept, rows[k:]...)
+	}
+	s.uiMessages = kept
+}
+
+// TurnRows counts the turn's rows after the message that began it. Must be
+// called with lock held.
+func (s *Session) TurnRows(turnID string) int {
+	n := 0
+	for _, m := range s.uiMessages {
+		if m.TurnID == turnID && m.Role != "user" {
+			n++
+		}
+	}
+	return n
+}
+
+// InterruptUnfinishedCalls marks the calls still running in the chat's rows:
+// nobody is at work on them any more. Must be called with lock held, by one
+// who knows that no turn holds the session, here or in another process.
+func (s *Session) InterruptUnfinishedCalls() bool {
+	changed := false
+	for i, m := range s.uiMessages {
+		if m.Role == "assistant" {
+			var did bool
+			if s.uiMessages[i], did = uimodel.InterruptCalls(m); did {
+				changed = true
+			}
+		}
+	}
+	return changed
 }
 
 // TurnStarts returns a copy of the recorded turn boundaries: entry k is the

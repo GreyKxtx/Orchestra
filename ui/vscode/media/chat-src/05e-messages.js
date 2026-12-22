@@ -1,62 +1,71 @@
-  function appendHistoryAssistantTurn(text, opts) {
-    if (!messagesEl) {
+  /** One saved call, drawn by the messages that drew it live. @param {any} tb */
+  function drawSavedCall(tb) {
+    const id = tb.id || `${tb.name}-${toolBlocks.size}`;
+    const head = { toolCallId: id, toolName: tb.name || "tool", restored: true };
+    handleToolBlock({ ...head, phase: "start" });
+    if (tb.argsRaw) {
+      handleToolBlock({ ...head, phase: "update", argsDelta: tb.argsRaw });
+    }
+    const block = toolBlocks.get(id);
+    if (tb.status === "running") {
+      if (tb.result) showCommandOutput(block, tb.result);
       return;
     }
+    handleToolBlock({
+      ...head,
+      phase: "complete",
+      content: tb.result || "",
+      diagnostics: tb.diagnostics,
+      durationMs: tb.durationMs,
+    });
+  }
+
+  /**
+   * The parts of a saved answer in the order it was made. One saved before the
+   * order was kept has its thoughts, its calls and its words, and no more.
+   * @param {any} m a "history" row
+   */
+  function savedParts(m) {
+    if (Array.isArray(m.segments) && m.segments.length) {
+      return m.segments;
+    }
+    const parts = [];
+    if (m.reasoning) parts.push({ kind: "reasoning", text: m.reasoning });
+    if (Array.isArray(m.toolBlocks) && m.toolBlocks.length) parts.push({ kind: "tools", tools: m.toolBlocks });
+    if (m.text) parts.push({ kind: "text", text: m.text });
+    return parts;
+  }
+
+  /**
+   * A saved answer, drawn as it was drawn live: the same parts in the same
+   * order through the same functions, so a reopened chat looks the way it did.
+   * @param {any} m a "history" row
+   */
+  function drawSavedAnswer(m) {
     resetTurnState();
-    assistantTurn = document.createElement("div");
-    assistantTurn.className = "msg assistant-turn";
-    assistantTurnInner = document.createElement("div");
-    assistantTurnInner.className = "assistant-turn-inner";
-    assistantTurn.appendChild(assistantTurnInner);
-    messagesEl.appendChild(assistantTurn);
-
-    // A saved turn keeps its reasoning as one text: one Think row at the head
-    // of the trace, the way the live turn began.
-    const reasoning = (opts?.reasoning || "").trim();
-    if (reasoning) {
-      makeThinkRow(reasoning);
-    }
-
-    const tools = Array.isArray(opts?.toolBlocks) ? opts.toolBlocks : [];
-    for (const tb of tools) {
-      const id = tb.id || `${tb.name}-${toolBlocks.size}`;
-      handleToolBlock({ phase: "start", toolCallId: id, toolName: tb.name || "tool", restored: true });
-      if (tb.argsRaw) {
-        handleToolBlock({
-          phase: "update",
-          toolCallId: id,
-          toolName: tb.name || "tool",
-          argsDelta: tb.argsRaw,
-          restored: true,
-        });
-      }
-      handleToolBlock({
-        phase: "complete",
-        toolCallId: id,
-        toolName: tb.name || "tool",
-        content: tb.result || "",
-        diagnostics: tb.diagnostics,
-        durationMs: tb.durationMs,
-        restored: true,
-      });
-      if (toolKind(tb.name) === "write" && (tb.diffBefore !== undefined || tb.diffAfter !== undefined)) {
-        const block = toolBlocks.get(id);
-        const fp = toolPathFromArgs(tb.name || "", tb.argsRaw || "", tb.result || "");
-        if (fp && isMutatingToolBlock(block)) {
-          rememberBlockDiff(block, tb.diffBefore || "", tb.diffAfter || "");
-          void attachInlineToolDiff(block, fp, tb.diffBefore || "", tb.diffAfter || "");
-        }
+    for (const part of savedParts(m)) {
+      switch (part.kind) {
+        case "reasoning":
+          appendReasoning(part.text || "");
+          finalizeReasoningSummary();
+          break;
+        case "text":
+          if (ensureAssistant()) {
+            streamRawText = part.text || "";
+            commitPreToolText();
+          }
+          break;
+        case "tools":
+          (part.tools || []).forEach(drawSavedCall);
+          break;
+        case "notice":
+          drawNotice(part.noticeKind || "retry", part.text || "");
+          break;
+        default:
+          break;
       }
     }
-
-    if (text) {
-      assistantBubble = document.createElement("div");
-      applyAssistantMarkdown(assistantBubble, text);
-      assistantTurnInner.appendChild(assistantBubble);
-    }
-
-    settleToolTrace();
-    resetTurnState();
+    closeAnswer();
     void syncToolDiffPreviews();
     followLog();
   }
@@ -121,15 +130,10 @@
     }
   }
 
-  /** @param {string} role @param {string} text @param {{ uiIndex?: number; files?: any[]; reasoning?: string; toolBlocks?: any[] }} [opts] */
+  /** @param {string} role @param {string} text @param {{ uiIndex?: number; files?: any[] }} [opts] */
   function appendMsg(role, text, opts) {
     if (!messagesEl) {
       return null;
-    }
-    // A saved answer is the stream as it came, the closing {"patches":[]}
-    // included: the live bubble strips it, so a reopened chat must too.
-    if (role === "assistant" && typeof text === "string") {
-      text = stripFinalEnvelope(text);
     }
     const el = document.createElement("div");
     el.className = `msg ${role}`;
@@ -143,14 +147,6 @@
       if (typeof opts?.uiIndex === "number") {
         addCheckpointButtons(el, opts.uiIndex);
       }
-    } else if (role === "system") {
-      el.className = "msg system";
-      el.textContent = text;
-    } else if (role === "assistant" && (opts?.toolBlocks?.length || opts?.reasoning)) {
-      appendHistoryAssistantTurn(text, opts);
-      return null;
-    } else if (role === "assistant") {
-      applyAssistantMarkdown(el, text);
     } else {
       el.textContent = text;
     }
@@ -198,7 +194,7 @@
         if (stats && fp && stats.textContent.trim()) {
           e.preventDefault();
           e.stopPropagation();
-          const d = findDiffForPath(fp);
+          const d = blockDiff(block);
           openDiffMessage(fp, d?.before || "", d?.after || "", e.shiftKey);
           return;
         }
@@ -257,8 +253,6 @@
         // The next thought after this call is a row of its own, below it.
         finalizeReasoningSummary();
         bumpToolTraceCount(msg.toolName);
-      } else {
-        assistantBubble = null;
       }
       toolArgs.set(id, "");
       const block = document.createElement("div");
@@ -332,7 +326,7 @@
       toolArgs.set(id, next);
       updateToolHead(block, msg.toolName, next, "", true);
       if (toolKind(msg.toolName) === "write") {
-        tryShowWriteDiff(block, msg.toolName, next, "");
+        tryShowWriteDiff(block, msg.toolName, next, "", false);
       }
       if (msg.scope !== "child") {
         trackSubagent(msg, "update", next);
@@ -367,7 +361,9 @@
       if (body && msg.content && folds) {
         // The whole result, not a slice of it. It used to be cut at 8000
         // characters with an ellipsis and no way back to the rest; the
-        // body now folds instead, and unfolds on request.
+        // body now folds instead, and unfolds on request. What the command
+        // printed was whole while it ran; from here it is one more result.
+        delete block.dataset.bodyExpanded;
         setToolBodyContent(block, msg.content);
         body.classList.add("hidden");
       }
@@ -385,7 +381,7 @@
       }
 
       if (!folds) {
-        tryShowWriteDiff(block, msg.toolName, argsRaw, msg.content || "");
+        tryShowWriteDiff(block, msg.toolName, argsRaw, msg.content || "", true);
       }
 
       if (msg.scope !== "child") {
@@ -397,7 +393,7 @@
       }
       syncToolDiffStats();
       toolArgs.delete(id);
-      assistantBubble = null;
+      if (msg.scope !== "child") commitPreToolText();
       if (busy) {
         setChromeHint("", false);
       }
@@ -406,8 +402,13 @@
     followLog();
   }
 
-  function appendExecChunk(step, chunk) {
-    const block = execSteps.get(step);
+  /** @param {number} step @param {string} chunk @param {string} id the call's, when the host knows it */
+  function appendExecChunk(step, chunk, id) {
+    showCommandOutput((id && toolBlocks.get(id)) || execSteps.get(step), chunk);
+  }
+
+  /** What a running command prints, under its open head. @param {any} block @param {string} chunk */
+  function showCommandOutput(block, chunk) {
     if (!block) return;
     const body = block.querySelector(".tool-body");
     const head = block.querySelector(".tool-head");

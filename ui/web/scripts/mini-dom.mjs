@@ -1,0 +1,381 @@
+// A document small enough to read and real enough to draw the chat into: it
+// parses the markup the renderer writes and answers the selectors it asks for.
+// The stub in adapter-test.mjs does neither, so nothing the renderer draws can
+// be read back out of it.
+
+const VOID = new Set(["br", "hr", "img", "input", "path", "circle", "rect", "line", "polyline", "polygon", "ellipse"]);
+const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'", nbsp: "\u00a0" };
+
+const decode = (s) => s.replace(/&(#?\w+);/g, (m, e) => (e in ENTITIES ? ENTITIES[e] : m));
+const encode = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+
+/** One compound selector: tag, #id, .class, [attr], [attr="v"], :not(.x). */
+function compound(sel) {
+  const tests = [];
+  const re = /:not\(([^)]*)\)|#([\w-]+)|\.([\w-]+)|\[([\w-]+)(?:="([^"]*)")?\]|([\w-]+)|\*/y;
+  let at = 0;
+  while (at < sel.length) {
+    re.lastIndex = at;
+    const m = re.exec(sel);
+    if (!m) throw new Error("mini-dom: selector not understood: " + sel);
+    at = re.lastIndex;
+    if (m[1] !== undefined) {
+      const inner = compound(m[1]);
+      tests.push((n) => !inner(n));
+    } else if (m[2]) tests.push((n) => n.id === m[2]);
+    else if (m[3]) tests.push((n) => n.classList.contains(m[3]));
+    else if (m[4]) tests.push((n) => (m[5] === undefined ? n.getAttribute(m[4]) !== null : n.getAttribute(m[4]) === m[5]));
+    else if (m[6]) tests.push((n) => n.tagName === m[6].toUpperCase());
+  }
+  return (n) => tests.every((t) => t(n));
+}
+
+/** Descendant (" ") and child (">") combinators, and commas. */
+function matcher(selector) {
+  const alternatives = selector.split(",").map((alt) => {
+    const parts = alt.trim().replace(/\s*>\s*/g, " > ").split(/\s+/);
+    const steps = [];
+    let child = false;
+    for (const p of parts) {
+      if (p === ">") child = true;
+      else {
+        steps.push({ test: compound(p), child });
+        child = false;
+      }
+    }
+    const fits = (n, i) => {
+      if (!n || !n.tagName || !steps[i].test(n)) return false;
+      if (i === 0) return true;
+      if (steps[i].child) return fits(n.parentNode, i - 1);
+      for (let p = n.parentNode; p; p = p.parentNode) {
+        if (fits(p, i - 1)) return true;
+      }
+      return false;
+    };
+    return (n) => fits(n, steps.length - 1);
+  });
+  return (n) => alternatives.some((f) => f(n));
+}
+
+class Text {
+  constructor(data) {
+    this.data = data;
+    this.parentNode = null;
+    this.childNodes = [];
+  }
+  get textContent() {
+    return this.data;
+  }
+  get outerHTML() {
+    return encode(this.data);
+  }
+}
+
+export class Element {
+  constructor(doc, tag) {
+    this.ownerDocument = doc;
+    this.tagName = String(tag || "div").toUpperCase();
+    this.parentNode = null;
+    this.childNodes = [];
+    this.attrs = new Map();
+    this.listeners = {};
+    this.style = { setProperty() {}, removeProperty() {}, getPropertyValue: () => "" };
+    this.value = "";
+    this.scrollTop = 0;
+    this.scrollHeight = 0;
+    this.clientHeight = 0;
+    this.offsetHeight = 0;
+    const attrs = this.attrs;
+    this.dataset = new Proxy(
+      {},
+      {
+        get: (_, k) => attrs.get("data-" + String(k).replace(/[A-Z]/g, (c) => "-" + c.toLowerCase())),
+        set: (_, k, v) => {
+          attrs.set("data-" + String(k).replace(/[A-Z]/g, (c) => "-" + c.toLowerCase()), String(v));
+          return true;
+        },
+        deleteProperty: (_, k) => {
+          attrs.delete("data-" + String(k).replace(/[A-Z]/g, (c) => "-" + c.toLowerCase()));
+          return true;
+        },
+        has: (_, k) => attrs.has("data-" + String(k).replace(/[A-Z]/g, (c) => "-" + c.toLowerCase())),
+      }
+    );
+    const names = () => (attrs.get("class") || "").split(/\s+/).filter(Boolean);
+    const put = (list) => attrs.set("class", list.join(" "));
+    this.classList = {
+      contains: (n) => names().includes(n),
+      add: (...ns) => put([...new Set([...names(), ...ns])]),
+      remove: (...ns) => put(names().filter((n) => !ns.includes(n))),
+      toggle: (n, force) => {
+        const on = force === undefined ? !names().includes(n) : Boolean(force);
+        if (on) this.classList.add(n);
+        else this.classList.remove(n);
+        return on;
+      },
+    };
+  }
+
+  get className() {
+    return this.attrs.get("class") || "";
+  }
+  set className(v) {
+    this.attrs.set("class", String(v));
+  }
+  get id() {
+    return this.attrs.get("id") || "";
+  }
+  set id(v) {
+    this.attrs.set("id", String(v));
+  }
+  setAttribute(k, v) {
+    this.attrs.set(k, String(v));
+  }
+  getAttribute(k) {
+    return this.attrs.has(k) ? this.attrs.get(k) : null;
+  }
+  hasAttribute(k) {
+    return this.attrs.has(k);
+  }
+  removeAttribute(k) {
+    this.attrs.delete(k);
+  }
+
+  get children() {
+    return this.childNodes.filter((n) => n instanceof Element);
+  }
+  get childElementCount() {
+    return this.children.length;
+  }
+  get firstChild() {
+    return this.childNodes[0] || null;
+  }
+  get lastChild() {
+    return this.childNodes[this.childNodes.length - 1] || null;
+  }
+  get firstElementChild() {
+    return this.children[0] || null;
+  }
+  get lastElementChild() {
+    return this.children[this.children.length - 1] || null;
+  }
+  get parentElement() {
+    return this.parentNode;
+  }
+  sibling(step) {
+    const p = this.parentNode;
+    return p ? p.childNodes[p.childNodes.indexOf(this) + step] || null : null;
+  }
+  get nextSibling() {
+    return this.sibling(1);
+  }
+  get previousSibling() {
+    return this.sibling(-1);
+  }
+  get previousElementSibling() {
+    let n = this.sibling(-1);
+    while (n && !(n instanceof Element)) n = n.parentNode.childNodes[n.parentNode.childNodes.indexOf(n) - 1];
+    return n || null;
+  }
+  get nextElementSibling() {
+    let n = this.sibling(1);
+    while (n && !(n instanceof Element)) n = n.parentNode.childNodes[n.parentNode.childNodes.indexOf(n) + 1];
+    return n || null;
+  }
+  get isConnected() {
+    return true;
+  }
+
+  insertBefore(node, ref) {
+    if (typeof node === "string") node = new Text(node);
+    if (node.tagName === "#FRAGMENT") {
+      for (const c of node.childNodes.slice()) this.insertBefore(c, ref);
+      return node;
+    }
+    if (node.parentNode) node.parentNode.removeChild(node);
+    const at = ref ? this.childNodes.indexOf(ref) : -1;
+    if (at >= 0) this.childNodes.splice(at, 0, node);
+    else this.childNodes.push(node);
+    node.parentNode = this;
+    return node;
+  }
+  appendChild(node) {
+    return this.insertBefore(node, null);
+  }
+  append(...nodes) {
+    for (const n of nodes) this.insertBefore(n, null);
+  }
+  prepend(...nodes) {
+    const first = this.firstChild;
+    for (const n of nodes) this.insertBefore(n, first);
+  }
+  after(...nodes) {
+    const next = this.nextSibling;
+    for (const n of nodes) this.parentNode.insertBefore(n, next);
+  }
+  before(...nodes) {
+    for (const n of nodes) this.parentNode.insertBefore(n, this);
+  }
+  removeChild(node) {
+    const at = this.childNodes.indexOf(node);
+    if (at >= 0) {
+      this.childNodes.splice(at, 1);
+      node.parentNode = null;
+    }
+    return node;
+  }
+  remove() {
+    if (this.parentNode) this.parentNode.removeChild(this);
+  }
+  replaceWith(...nodes) {
+    this.before(...nodes);
+    this.remove();
+  }
+  replaceChildren(...nodes) {
+    for (const c of this.childNodes.slice()) this.removeChild(c);
+    this.append(...nodes);
+  }
+  contains(node) {
+    for (let n = node; n; n = n.parentNode) if (n === this) return true;
+    return false;
+  }
+
+  get textContent() {
+    return this.childNodes.map((n) => n.textContent).join("");
+  }
+  set textContent(v) {
+    this.replaceChildren();
+    if (v !== null && v !== undefined && String(v) !== "") this.append(new Text(String(v)));
+  }
+  get innerText() {
+    return this.textContent;
+  }
+  set innerText(v) {
+    this.textContent = v;
+  }
+  get innerHTML() {
+    return this.childNodes.map((n) => n.outerHTML).join("");
+  }
+  set innerHTML(html) {
+    this.replaceChildren();
+    this.ownerDocument.parseInto(this, String(html));
+  }
+  insertAdjacentHTML(where, html) {
+    const box = this.ownerDocument.createElement("div");
+    box.innerHTML = html;
+    const nodes = box.childNodes.slice();
+    if (where === "beforeend") this.append(...nodes);
+    else if (where === "afterbegin") this.prepend(...nodes);
+    else if (where === "beforebegin") this.before(...nodes);
+    else this.after(...nodes);
+  }
+  get outerHTML() {
+    const tag = this.tagName.toLowerCase();
+    const attrs = [...this.attrs].map(([k, v]) => ` ${k}="${encode(v).replace(/"/g, "&quot;")}"`).join("");
+    return VOID.has(tag) ? `<${tag}${attrs}>` : `<${tag}${attrs}>${this.innerHTML}</${tag}>`;
+  }
+
+  descendants(out = []) {
+    for (const c of this.childNodes) {
+      if (c instanceof Element) {
+        out.push(c);
+        c.descendants(out);
+      }
+    }
+    return out;
+  }
+  querySelectorAll(selector) {
+    return this.descendants().filter(matcher(selector));
+  }
+  querySelector(selector) {
+    return this.querySelectorAll(selector)[0] || null;
+  }
+  matches(selector) {
+    return matcher(selector)(this);
+  }
+  closest(selector) {
+    const fits = matcher(selector);
+    for (let n = this; n && n.tagName; n = n.parentNode) if (fits(n)) return n;
+    return null;
+  }
+
+  addEventListener(type, fn) {
+    (this.listeners[type] ||= []).push(fn);
+  }
+  removeEventListener(type, fn) {
+    this.listeners[type] = (this.listeners[type] || []).filter((f) => f !== fn);
+  }
+  dispatchEvent(ev) {
+    let stopped = false;
+    const event = { preventDefault() {}, target: this, ...ev, stopPropagation: () => (stopped = true), stopImmediatePropagation: () => (stopped = true) };
+    for (let n = this; n && !stopped; n = n.parentNode) {
+      for (const fn of (n.listeners && n.listeners[ev.type]) || []) fn({ ...event, currentTarget: n });
+    }
+    return true;
+  }
+  click() {
+    if (!this.disabled) this.dispatchEvent({ type: "click" });
+  }
+  focus() {
+    this.ownerDocument.activeElement = this;
+  }
+  blur() {
+    if (this.ownerDocument.activeElement === this) this.ownerDocument.activeElement = null;
+  }
+  scrollIntoView() {}
+  getBoundingClientRect() {
+    return { top: 0, left: 0, width: 0, height: 0, bottom: 0, right: 0 };
+  }
+}
+
+/** A document whose getElementById makes what it is asked for, as the page has it. */
+export function miniDocument() {
+  const byId = new Map();
+  const doc = {
+    activeElement: null,
+    createElement: (tag) => new Element(doc, tag),
+    createElementNS: (_, tag) => new Element(doc, tag),
+    createTextNode: (s) => new Text(String(s)),
+    createDocumentFragment: () => new Element(doc, "#fragment"),
+    addEventListener() {},
+    removeEventListener() {},
+    getElementById(id) {
+      if (!byId.has(id)) {
+        const n = new Element(doc, "div");
+        n.id = id;
+        byId.set(id, n);
+      }
+      return byId.get(id);
+    },
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    parseInto(parent, html) {
+      const re = /<!--[\s\S]*?-->|<\/([\w-]+)\s*>|<([\w-]+)((?:\s+[\w:-]+(?:="[^"]*"|='[^']*')?)*)\s*(\/?)>|([^<]+|<)/g;
+      let into = parent;
+      for (const m of html.matchAll(re)) {
+        if (m[1]) {
+          for (let n = into; n && n !== parent; n = n.parentNode) {
+            if (n.tagName === m[1].toUpperCase()) {
+              into = n.parentNode;
+              break;
+            }
+          }
+        } else if (m[2]) {
+          const el = new Element(doc, m[2]);
+          for (const a of m[3].matchAll(/([\w:-]+)(?:=(?:"([^"]*)"|'([^']*)'))?/g)) {
+            el.attrs.set(a[1], decode(a[2] ?? a[3] ?? ""));
+          }
+          into.appendChild(el);
+          if (!m[4] && !VOID.has(m[2].toLowerCase())) into = el;
+        } else if (m[5]) {
+          into.appendChild(new Text(decode(m[5])));
+        }
+      }
+    },
+
+  };
+  doc.body = new Element(doc, "body");
+  doc.documentElement = new Element(doc, "html");
+  return doc;
+}

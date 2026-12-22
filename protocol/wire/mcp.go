@@ -7,6 +7,8 @@ import (
 // mcp.list, mcp.upsert, mcp.delete, mcp.set_disabled, mcp.test, mcp.prompts, mcp.prompt.get.
 
 // MCPServerParams is the JSON shape for one MCP server (upsert / test).
+// Updating a server, mcp.upsert keeps what is not here (its URL, headers,
+// sampling and sign-in); a command takes the place of the URL.
 type MCPServerParams struct {
 	Name         string            `json:"name"`
 	Command      []string          `json:"command"`
@@ -23,6 +25,7 @@ type MCPListParams struct{}
 type MCPServerView struct {
 	Name         string            `json:"name"`
 	Command      []string          `json:"command"`
+	URL          string            `json:"url,omitempty"` // a remote server's address, in place of command
 	Env          map[string]string `json:"env,omitempty"`
 	Disabled     bool              `json:"disabled"`
 	CallTimeoutS int               `json:"call_timeout_s,omitempty"`
@@ -38,7 +41,7 @@ type MCPListResult struct {
 	Servers []MCPServerView `json:"servers"`
 }
 
-// MCPUpsertParams adds or replaces a server by name.
+// MCPUpsertParams adds or updates a server by name.
 type MCPUpsertParams struct {
 	Server  MCPServerParams `json:"server"`
 	Persist *bool           `json:"persist,omitempty"` // default true

@@ -1,7 +1,8 @@
 // Builds ui/web/static from the shared VS Code renderer fragments plus the web's
 // own host and adapter fragments.
 //
-// The shared fragments are read from ui/vscode/media/chat-src — not copied.
+// The shared fragments are read from ui/vscode/media/chat-src, and the host's
+// share of the work from ui/vscode/src/shared — not copied.
 // `vsce package` packages only ui/vscode/, so a fragment moved out of that
 // directory would be missing from the .vsix; reading in place keeps one copy,
 // which makes drift impossible rather than merely detectable.
@@ -9,6 +10,7 @@
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
+import { sharedDir as hostDir, sharedSource } from "../../vscode/scripts/shared-source.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(__dirname, "..");
@@ -26,6 +28,13 @@ const order = [
   [mediaDir, "icons.js"],
   [webDir, "00-web-prelude.js"],
   [webDir, "01-wire.generated.js"],
+  [hostDir, "streamSanitize.js"],
+  [hostDir, "turnRecord.js"],
+  [hostDir, "coreEvents.js"],
+  [hostDir, "savedChat.js"],
+  [hostDir, "mcpCatalog.js"],
+  [hostDir, "coreSettings.js"],
+  [hostDir, "settingsHost.js"],
   [sharedDir, "01-dom-state.js"],
   [sharedDir, "02-util.js"],
   [sharedDir, "03-markdown.js"],
@@ -65,9 +74,9 @@ for (const [dir, name] of order) {
 fs.mkdirSync(outDir, { recursive: true });
 
 const banner =
-  "/* AUTO-GENERATED — do not edit. Sources: ui/vscode/media/chat-src/* + ui/web/src/*  →  node ui/web/scripts/bundle-web.mjs */\n";
+  "/* AUTO-GENERATED — do not edit. Sources: ui/vscode/media/chat-src/* + ui/vscode/src/shared/* + ui/web/src/*  →  node ui/web/scripts/bundle-web.mjs */\n";
 const parts = order.map(([dir, name]) =>
-  fs.readFileSync(path.join(dir, name), "utf8").replace(/\s+$/, "")
+  (dir === hostDir ? sharedSource(name) : fs.readFileSync(path.join(dir, name), "utf8")).replace(/\s+$/, "")
 );
 let out = banner + parts.join("\n") + "\n";
 

@@ -10,7 +10,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/orchestra/orchestra/internal/config"
-	"github.com/orchestra/orchestra/internal/sessionstore"
+	"github.com/orchestra/orchestra/internal/sessionfile"
 	"github.com/orchestra/orchestra/llm"
 	"github.com/orchestra/orchestra/ui/tui/rpcclient"
 	"github.com/orchestra/orchestra/ui/tui/state"
@@ -203,9 +203,9 @@ func (a *App) handleSessionsDialog(m view.SessionsDialogMsg) (tea.Model, tea.Cmd
 		a.closeCommandModal()
 		return a, a.loadSession(m.ID)
 	case view.SessionsDelete:
-		_ = sessionstore.Delete(a.cfg.WorkspaceRoot, m.ID)
+		_ = sessionfile.Delete(a.cfg.WorkspaceRoot, m.ID)
 		// Refresh list in-place.
-		metas, _ := sessionstore.List(a.cfg.WorkspaceRoot)
+		metas, _ := sessionfile.ListMeta(a.cfg.WorkspaceRoot)
 		a.popDialog()
 		a.pushDialog(view.NewSessionsDialog(metas))
 		return a, nil
@@ -725,7 +725,7 @@ func (a *App) respawnRPCCmd() tea.Cmd {
 	if a.turn.IsRunning() {
 		a.resetTurnFSM()
 		a.chat.SetStreamCursor(false)
-		a.session.FinishAssistant()
+		a.session.EndTurn(a.now(), nil, false)
 	}
 	a.lastCommitDiff = nil
 	a.permModal = nil

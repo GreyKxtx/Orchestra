@@ -29,13 +29,6 @@ func (a *App) setTodos(items []rpcclient.TodoItem) {
 	if a.taskPanel != nil {
 		a.taskPanel.SetItems(todosToView(items))
 	}
-	// Sticky checklist above input is the live view; also keep SegmentTodos
-	// in the transcript for scrollback history.
-	if segs := todosToState(items); len(segs) > 0 {
-		a.session.UpsertTodosChecklist(segs)
-		a.chat.SetMessages(a.session.Messages)
-		a.chatDirty = true
-	}
 	a.layout()
 }
 

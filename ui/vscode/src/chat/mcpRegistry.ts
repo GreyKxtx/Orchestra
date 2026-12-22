@@ -125,59 +125,6 @@ export async function fetchMcpRegistryCatalog(opts: {
   };
 }
 
-export function mapLocalCatalog(
-  local: { entries?: unknown[] } | null | undefined,
-  workspaceRoot?: string
-): McpCatalogEntry[] {
-  const root = workspaceRoot || ".";
-  const raw = Array.isArray(local?.entries) ? local!.entries! : [];
-  const out: McpCatalogEntry[] = [];
-  for (const item of raw) {
-    if (!item || typeof item !== "object") {
-      continue;
-    }
-    const e = item as Record<string, unknown>;
-    const id = String(e.id || e.name || "").trim();
-    if (!id) {
-      continue;
-    }
-    const command = String(e.command || "").replace(/\$\{workspaceRoot\}/g, root);
-    const env = Array.isArray(e.env) ? e.env.map((x) => String(x)) : [];
-    const tags = Array.isArray(e.tags)
-      ? e.tags.map((x) => String(x))
-      : deriveLocalTags(e);
-    out.push({
-      id,
-      name: String(e.name || id),
-      title: String(e.title || e.name || id),
-      description: String(e.description || ""),
-      category: String(e.category || "Local"),
-      command,
-      env,
-      envRequired: Boolean(e.envRequired),
-      homepage: e.homepage ? String(e.homepage) : undefined,
-      icon: e.icon ? String(e.icon) : undefined,
-      tags,
-      version: e.version ? String(e.version) : undefined,
-      installable: e.installable === false ? false : Boolean(command),
-      source: "local",
-    });
-  }
-  return out;
-}
-
-function deriveLocalTags(e: Record<string, unknown>): string[] {
-  const tags: string[] = ["featured"];
-  if (e.category) {
-    tags.push(String(e.category).toLowerCase());
-  }
-  if (e.envRequired) {
-    tags.push("needs-key");
-  }
-  tags.push("stdio");
-  return uniqueTags(tags);
-}
-
 function mapRegistryServer(server: RegistryServer | undefined, workspaceRoot: string): McpCatalogEntry | null {
   if (!server?.name) {
     return null;

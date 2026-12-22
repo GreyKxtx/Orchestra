@@ -268,8 +268,8 @@
         st.ready = false;
         st.inFlightTurnId = null;
         st.turnSessionId = "";
-        st.pendingAsk = null;
-        st.asksBehind = [];
+        st.asks = [];
+        showAsk(id);
         forgetTurnRecords(id);
         st.status = "idle";
         scheduleReconnect(id);

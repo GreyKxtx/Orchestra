@@ -46,6 +46,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **VS Code: the Subagents tab has its names and its tree**, the browser switches work, and the context gauge moves before the answer.
 - **The page and the VS Code panel speak the reader's language** in notes, errors and lists; the conversation is announced to screen readers.
 - **Desktop: no black console window beside the app.** A core that stops by itself is reported with its last words and an offer to start again; a core of another version gets a warning.
+- **Settings in the browser and the desktop app can add an MCP server and save an agent.** Both always failed: the panel and the page behind it named the fields differently. VS Code and the page now run one code for the settings, the saved chat and the running turn (`ui/vscode/src/shared/`).
+- **Saving in the settings keeps what the form does not show.** An agent's model, base role and limits, an MCP server's address, headers and sampling were erased by Save; a server with a `url` could not be saved at all, and a path with a space in the command was split.
+- **"Max tokens" can be emptied.** The old number stayed without a word.
+- **The settings open at once in VS Code** and do not wait for every provider's server; a late answer no longer overwrites an address or a key being typed.
+- **Two edits of one file each show their own change** in a reopened chat on the web; both showed the first. The card of a file written empty no longer says "Loading".
+- **The context gauge in VS Code measures against `num_ctx`** when it is smaller than what the model could take.
 
 ### Fixed — edits and the code graph (2026-12)
 

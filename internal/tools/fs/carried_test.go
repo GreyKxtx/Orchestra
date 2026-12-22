@@ -113,7 +113,7 @@ func TestCarried_OwnStagedAndSnapshot(t *testing.T) {
 	stage(t, o, "a.txt", "a\n")
 	stage(t, o, "b.txt", "b\n")
 	o.CarryStaged()
-	o.OwnStaged([]string{"b.txt", "gone.txt"})
+	o.OwnStaged([]StagedSnapshot{{Path: "a.txt", Carried: true, Waited: true}, {Path: "b.txt"}, {Path: "gone.txt"}})
 	if got := pathsOf(o.StagedOps()); got != "b.txt" {
 		t.Fatalf("own = %q, want b.txt", got)
 	}
@@ -121,6 +121,36 @@ func TestCarried_OwnStagedAndSnapshot(t *testing.T) {
 	other.RestoreStaged(o.SnapshotStaged())
 	if got := pathsOf(other.StagedOps()); got != "b.txt" {
 		t.Fatalf("own after a snapshot = %q, want b.txt", got)
+	}
+}
+
+// What a client may accept by itself: the files this turn made alone. One that
+// had an edit waiting is the user's to decide, touched by the turn or not —
+// until that edit is written and only the turn's change is left.
+func TestTurnPaths_LeavesOutWhatWaited(t *testing.T) {
+	o, _ := carriedOverlay(t, map[string]string{"a.txt": "a\n", "b.txt": "b\n", "c.txt": "c\n"})
+	stage(t, o, "a.txt", "A\n")
+	stage(t, o, "b.txt", "B\n")
+	if got := strings.Join(o.TurnPaths(), " "); got != "a.txt b.txt" {
+		t.Fatalf("the first turn's own = %q", got)
+	}
+	o.CarryStaged()
+	stage(t, o, "b.txt", "B more\n")
+	stage(t, o, "c.txt", "C\n")
+	if got := strings.Join(o.TurnPaths(), " "); got != "c.txt" {
+		t.Fatalf("the second turn's own = %q, want c.txt: b.txt has the first one's edit in it", got)
+	}
+	// The same after a crash.
+	other, _ := carriedOverlay(t, map[string]string{"a.txt": "a\n", "b.txt": "b\n", "c.txt": "c\n"})
+	other.RestoreStaged(o.SnapshotStaged())
+	other.CarryStaged()
+	other.OwnStaged(o.SnapshotStaged())
+	if got := strings.Join(other.TurnPaths(), " "); got != "c.txt" {
+		t.Fatalf("own after a resume = %q", got)
+	}
+	o.SettleWritten("b.txt", fsutil.ComputeSHA256([]byte("B\n")))
+	if got := strings.Join(o.TurnPaths(), " "); got != "b.txt c.txt" {
+		t.Fatalf("own once the waiting edit is written = %q", got)
 	}
 }
 
@@ -166,7 +196,7 @@ func TestCarried_AnySpellingOfThePath(t *testing.T) {
 	}
 
 	o := start(t)
-	o.OwnStaged([]string{"src/app.tsx"})
+	o.OwnStaged([]StagedSnapshot{{Path: "src/app.tsx"}})
 	if got := pathsOf(o.StagedOps()); got != "Src/App.tsx" {
 		t.Errorf("own = %q", got)
 	}

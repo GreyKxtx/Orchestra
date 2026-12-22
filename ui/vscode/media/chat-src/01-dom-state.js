@@ -196,9 +196,10 @@
    * The edits waiting for review in the chat on screen. They belong to the
    * session whose turn staged them, so its name travels with them and back to
    * the host with the click that settles them. unlisted: the core says edits
-   * wait, and the host does not know which files.
+   * wait, and the host does not know which files. turnPaths: the files in
+   * which nothing but the running turn's work waits; null when nobody said.
    */
-  const NO_PENDING = { ops: [], diff: [], sessionId: "", projectId: "", unlisted: false };
+  const NO_PENDING = { ops: [], diff: [], sessionId: "", projectId: "", unlisted: false, turnPaths: null };
   let pendingState = NO_PENDING;
   // The review bar opens as one line — files, +/− and the two buttons — and
   // shows its diffs only when asked: the full list took half the window.
@@ -272,6 +273,10 @@
   let typingIndicatorEl = null;
   /** Raw streamed assistant text before final-envelope stripping. */
   let streamRawText = "";
+  /** The bubbles of the step being answered: an answer the core refuses takes them back. @type {HTMLElement[]} */
+  let stepTexts = [];
+  /** What the turn being drawn has been said to do already: each notice stands once. */
+  let turnNotices = new Set();
   let modeId = typeof saved.modeId === "string" && MODES.some((m) => m.id === saved.modeId) ? saved.modeId : "agent";
   let providerModelsCatalog = null;
   let modelMenuFilter = "";

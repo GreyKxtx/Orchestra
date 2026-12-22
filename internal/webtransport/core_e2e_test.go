@@ -117,7 +117,7 @@ func TestWS_RealCoreHandshakeAndSession(t *testing.T) {
 		"session_id": sid,
 		"title":      "over the socket",
 		"ui_messages": []map[string]any{
-			{"role": "user", "text": "hello from the browser"},
+			{"role": "system", "system_kind": "info", "text": "hello from the browser"},
 		},
 	})
 

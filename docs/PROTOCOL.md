@@ -4,13 +4,13 @@
 
 ## Версии
 
-- **`protocol.ProtocolVersion`**: `26` — core говорит на диапазоне `MinProtocolVersion..ProtocolVersion` = `25..26`
+- **`protocol.ProtocolVersion`**: `27` — core говорит на диапазоне `MinProtocolVersion..ProtocolVersion` = `25..27`
 - **`protocol.OpsVersion`**: `1`
 - **`protocol.ToolsVersion`**: `18`
 
 Совместимость проверяется в `initialize` (с v24 — по диапазону):
 
-- `protocol_version` — самая новая версия, которую говорит клиент; `min_protocol_version` (опционально, v24+) — самая старая. Core отвечает самой новой версией, которая есть у обеих сторон; если общих нет — `ProtocolMismatch` с `data.{client_min, client_max, core_min, core_max}`. Окно поддержки core — одна версия: `MinProtocolVersion` двигается вместе с `ProtocolVersion`. Клиент без `min_protocol_version` (до v24) говорит ровно одну версию, и core принимает её, если она в диапазоне.
+- `protocol_version` — самая новая версия, которую говорит клиент; `min_protocol_version` (опционально, v24+) — самая старая. Core отвечает самой новой версией, которая есть у обеих сторон; если общих нет — `ProtocolMismatch` с `data.{client_min, client_max, core_min, core_max}`. `MinProtocolVersion` двигается, когда core перестаёт обслуживать таких клиентов, а не с каждой версией: v27 принимает то, что присылают клиенты v25 и v26. Клиент без `min_protocol_version` (до v24) говорит ровно одну версию, и core принимает её, если она в диапазоне.
 - `ops_version` — опционален, но если передан, то **должен** совпасть: internal ops — то, что попадает на диск.
 - `tools_version` — информационный (v24+): core записывает его и отвечает своим; клиенту, которому нужен конкретный инструмент, достаточно ответа. До v24 требовалось совпадение, и расширение, отставшее от core на один коммит с правкой инструментов, не подключалось вовсе.
 
@@ -18,6 +18,8 @@
 
 ### История ProtocolVersion
 
+- **v27** (2026-12-22): ответ хода записывает core. До этого в `ui_messages` он клал только сообщение пользователя, а ответ собирал и присылал обратно через `session.ui_sync` тот клиент, который его показывал; закрытое окно или обрыв связи — и ответа в чате нет. Теперь строки ответа появляются в сессии по мере хода, а `session.ui_sync` сливает собственные строки клиента и разговор не меняет, так что клиент v25/v26, присылающий весь чат, ничего не теряет и не удваивает. Новое: событие `turn_started` (`{turn_id, ui_message_index}`), поле `turn_id` у строк `ui_messages`, `running_turn_id` в `session.get`, `turn_paths` в `pending_ops` и `session.get.pending` (какие из ждущих правок сделал сам ход), `session_id` / `turn_id` в `permission/request` и `question/ask`. Всё это — дополнительные поля; клиент, который их не знает, работает как раньше.
+- **v26** (2026-10): `session.interject` — сообщение идущему ходу; событие `user_message` говорит, что оно дошло до модели.
 - **v25** (2026-09-26): resume для сессии. `session.message` принимает `resume` — `turn_id` хода этой сессии или `"last"` — и продолжает ход, который его core не довёл до конца, с его checkpoint'а (тот же механизм, что у `agent.run`: `.orchestra/runs/<turn_id>.checkpoint.json` пишется после каждого шага и при каждом изменении графа задач). Ответ `session.message` содержит `turn_id`; `session.start` переоткрытой сессии — `resumable_turn_id`, если у сессии есть ход, который можно продолжить. Сессия продолжает только свои ходы, `agent.run` — только свои прогоны.
 - **v24** (2026-09-25): рукопожатие по диапазону версий. `initialize` принимает `min_protocol_version` и отвечает согласованной `protocol_version`, своей `tools_version` и `capabilities` (`{methods[], notifications[], requests[]}` — что именно обслуживает этот core, чтобы клиент спрашивал про нужную возможность по имени, а не сравнивал числа); `tools_version` — информационная; `core.health` несёт `min_protocol_version`. Контракт целиком — пакет `protocol/wire` и сгенерированные из него TS / JS / JSON Schema (см. «Версии»). `agent/event` и `exec/output_chunk` — `wire.AgentEvent` и `wire.ExecOutputChunk`: те же поля и значения, что и раньше; `step`, `type`, `content` и `tool_call_index` есть всегда, остальные поля приходят только с непустым значением.
 - **v23** (2026-09-25): `agent.run` принимает `resume` — `run_id` хода или `"last"` — и продолжает ход, который его core не довёл до конца (крах, `kill -9`), с его checkpoint'а (`.orchestra/runs/<run_id>.checkpoint.json`). Ответ `agent.run` содержит `run_id`. Подробности — в описании `agent.run` ниже.
@@ -422,7 +424,7 @@ Returns active LLM connection settings. API key is never returned in full — on
 
 ### `runtime.configure_llm`
 
-Updates `api_base` / `api_key` / `model` / `provider` / temperature / max_tokens / `prompt_family` (hot-swap client). Empty `api_key` keeps the existing key. Default `persist: true` writes `.orchestra.yml`.
+Updates `api_base` / `api_key` / `model` / `provider` / temperature / max_tokens / `prompt_family` (hot-swap client). Empty `api_key` keeps the existing key; `max_tokens: 0` clears the limit. Default `persist: true` writes `.orchestra.yml`.
 
 ### `runtime.get_system_prompt`
 
@@ -442,13 +444,15 @@ Writes or clears `.orchestra/system.txt` (`content` / `clear`). Optional `prompt
 
 ### `mcp.list`
 
-Returns configured MCP servers with runtime `status` (`running` | `disabled` | `error` | `stopped`), `tool_count`, and last error if any.
+Returns configured MCP servers with runtime `status` (`running` | `disabled` | `error` | `stopped`), `tool_count`, and last error if any. У удалённого сервера вместо `command` — `url` (v27+).
 
 ### `mcp.upsert` / `mcp.delete` / `mcp.set_disabled`
 
 Mutate `mcp.servers` in `.orchestra.yml` (default `persist: true`) and **hot-reload** the in-process MCP manager (`ReplaceMCP`) without killing chat sessions. Идущий ход пользуется этими серверами, поэтому во время хода вызов сразу отклоняется: `ExecFailed`, «a turn is running; change the MCP servers after it ends». Startup failures are non-fatal and surfaced as `warnings` / per-server `error`.
 
 Server fields: `name`, `command[]`, `env`, `disabled`, `call_timeout_s`, `allowed_tools`.
+
+`mcp.upsert` меняет у уже настроенного сервера только эти поля; остальное (`url`, `headers`, `bearer_token_env`, `oauth`, `allow_sampling`, `allow_elicitation`) остаётся как в конфиге. У удалённого сервера `command` не нужен; если его прислать, он заменит адрес.
 
 ### `mcp.test`
 
@@ -702,12 +706,19 @@ Response `result`:
   "ui_messages": [],
   "history_len": 4,
   "has_pending": false,
-  "pending": {"ops": [], "diff": [], "applied": false},
-  "restored": true
+  "pending": {"ops": [], "diff": [], "applied": false, "turn_paths": []},
+  "restored": true,
+  "running_turn_id": "..."
 }
 ```
 
-`pending` — непринятые правки сессии в форме данных события `pending_ops` (diff от диска), чтобы открытый заново чат показал панель их проверки; отсутствует, когда `has_pending` ложно.
+- `ui_messages` — чат, как его показывать; схема строки — `docs/architecture/tui-chat-segments.md`. Разговор в нём записывает core (v27+): строку `role: "user"` — когда ход начался, ниже — ответ по мере хода, в порядке, в котором он был сделан (`segments`), с `mode`, `model`, `tokens_in` / `tokens_out`. У строк хода одинаковый `turn_id`; у строк, записанных до v27, и у собственных строк клиента его нет. Сообщение, отправленное во время хода, стоит там, где его получила модель, и ответ продолжается новой строкой под ним. Ход, который не закончился сам, кончается сегментом `notice`: `error` с причиной, если он упал, `info`, если его остановили. Вызов, до конца которого ход не дошёл, — `failed` с результатом `interrupted`; если core умер посреди хода, так помечаются вызовы последнего сохранённого снимка.
+- `title` — если названия нет, core берёт его из первой строки первого сообщения.
+- `todos`, `plan_path`, `cost_usd` (optional) — чеклист, план и стоимость сессии.
+- `pending` — непринятые правки сессии в форме данных события `pending_ops` (diff от диска), чтобы открытый заново чат показал панель их проверки; отсутствует, когда `has_pending` ложно.
+- `running_turn_id` (string, optional; v27+) — ход, который этот core сейчас выполняет в сессии: последние строки `ui_messages` — его ответ на этот момент, события хода приходят с тем же `turn_id`.
+- `external_turn`, `external_pid` (optional) — ход этой сессии заканчивает другой процесс core. Событий от него здесь не будет: клиент показывает уведомление и повторяет `session.get`, пока флаг не снят.
+- `interrupted` (bool, optional) — процесс, который вёл ход, умер; история цела до последнего сохранённого шага.
 
 ### `session.list`
 
@@ -719,14 +730,17 @@ Response `result`: `{ "sessions": [ { "id", "title", "model", "created_at", "upd
 
 ### `session.ui_sync`
 
-Сохраняет TUI chat projection в v2 snapshot (core — единственный writer на диск).
+Сохраняет то, что в чате принадлежит клиенту: его собственные строки, что в нём развёрнуто, название и модель. Разговор — сообщения и ответы — записывает core (v27+), и этим вызовом его не изменить: ни добавить, ни убрать, ни переписать.
 
 `params`:
 
 - `session_id` (string)
-- `title` (string, optional)
+- `title` (string, optional) — пустое не меняет названия
 - `model` (string, optional)
-- `ui_messages` (array) — см. schema v3 в `docs/architecture/tui-chat-segments.md` и `docs/architecture/tui-pipeline.md` §3.
+- `ui_messages` (array, optional) — чат, как его видит клиент. Собственные строки клиента (`role: "system"` кроме `interjection`, `role: "diff"`, без `turn_id`) заменяют прежние строки клиента и встают после той строки разговора, за которой следуют в этом списке. Остальные нужны, чтобы найти место: core сопоставляет их со своими (`turn_id`, у старых клиентов — порядок и текст) и берёт из них только флаги развёрнутости. Поля нет — строки клиента остаются как были; `[]` — их больше нет.
+- `cost_usd` (number, optional) — только для сессии, у которой core стоимости не считал.
+
+Клиент до v27 присылает весь чат вместе с ответом, который собрал сам. Такой ответ берётся лишь для сообщения без `turn_id`, под которым у core ответа нет, — то есть записанного до v27.
 
 Response `result`: `{ "session_id": "...", "saved": true }`
 
@@ -763,7 +777,7 @@ Response `result`:
 - `switch_to_build` (optional, legacy) — см. `agent.run`
 - `usage` (optional)
 
-Пока ход выполняется, core отправляет уведомления `agent/event` по тому же JSON-RPC соединению.
+Пока ход выполняется, core отправляет уведомления `agent/event` по тому же JSON-RPC соединению; первое — `turn_started` (v27+). Ответ хода core записывает в `ui_messages` сам, чем бы ход ни закончился и есть ли у него ещё клиент: сохранять его клиенту не нужно.
 
 Структура уведомления:
 
@@ -787,6 +801,7 @@ Response `result`:
 - `session.rewind` непринятые правки сохраняет; `session.fork` в новую сессию их не копирует.
 - Правки переживают перезапуск core: они лежат в снапшоте сессии вместе с хешем той версии файла, от которой сделаны.
 - Событие `pending_ops` с `applied: false` заменяет список клиента целиком: в нём все ждущие правки сессии, а не только сделанные этим ходом; пустые `ops` и `diff` — больше ничего не ждёт. `applied: true` говорит о том, что записал ход; если после него что-то ещё ждёт, в конце хода придёт `pending_ops` с `applied: false`.
+- `turn_paths` (string[]; v27+) — файлы, в которых ждёт только сделанное последним ходом. В остальных есть правка одного из прежних ходов — и в тех, которые этот ход менял дальше: принять такой файл значит принять и её. Клиент, который принимает правки сам (доступ «Авто»), принимает только эти пути — `session.apply_pending` с `paths`; пустой список — ничего. До v27 поля нет.
 
 ### `session.cancel`
 
@@ -1217,7 +1232,7 @@ The params are `wire.AgentEvent` (protocol/wire/events.go; `AgentEvent` in the g
 | `step` | int | Current agent loop step number |
 | `type` | string | One of the kinds below (`wire.EventTypes()`) |
 | `content` | string | Type-specific payload (string), used for most kinds |
-| `data` | object | Type-specific structured payload: `wire.PendingOps` for `pending_ops`, `wire.Usage` for `step_usage` / `context_estimate`, `wire.ModeRoute` for `mode_route` |
+| `data` | object | Type-specific structured payload: `wire.PendingOps` for `pending_ops`, `wire.Usage` for `step_usage` / `context_estimate`, `wire.ModeRoute` for `mode_route`, `wire.TurnStarted` for `turn_started`, `wire.UserMessage` for `user_message` |
 | `error` | string | The message of an `error` event, or a failed child's error on `child_done` |
 | `session_id` | string | Present for `session.message` turns; omitted for one-shot `agent.run` |
 | `turn_id` | string | Sortable id for this `agent.run` or `session.message` invocation |
@@ -1231,13 +1246,14 @@ The params are `wire.AgentEvent` (protocol/wire/events.go; `AgentEvent` in the g
 
 | `type` | Emitted when | Notable fields |
 |---|---|---|
+| `turn_started` | A session's turn began: the first event, right after the person's message got its place in the chat (v27) | `data` = `{turn_id, ui_message_index}` — the index `session.rewind` and `session.fork` take |
 | `message_delta` | LLM streamed a token of assistant text | `content` |
-| `reasoning_delta` | LLM streamed a token of its visible reasoning | `content` |
+| `reasoning_delta` | LLM streamed a token of its visible reasoning; what a model writes between `<think>` tags at the start of its text comes as this too | `content` |
 | `tool_call_start` | LLM declared intent to call a tool | `tool_call_name`, `tool_call_id` |
 | `tool_call_delta` | More argument bytes for in-progress call | `args_delta` |
 | `tool_call_completed` | Agent loop finished `tools.Call` | `tool_call_name`, `tool_call_id`, `content` (truncated preview, 256 bytes) |
 | `step_done` | End of one agent loop iteration | `content` ∈ {tool_call, final, invalid, final_retry} |
-| `pending_ops` | Agent finalized patches (dry-run or pre-apply) | `data` = `{ops: [...], diff: [{path, before, after}], applied: bool}` |
+| `pending_ops` | Agent finalized patches (dry-run or pre-apply) | `data` = `{ops: [...], diff: [{path, before, after}], applied: bool, turn_paths: [...]}`; see «Непринятые правки» for `turn_paths` (v27) |
 | `step_usage` | Provider reported token usage for a completed LLM call | `data` = `{prompt_tokens, completion_tokens, total_tokens, cached_prompt_tokens, cache_write_tokens, cost_usd, context_tokens?}` — measured, provider-reported numbers only; `context_tokens` is the window of the model the agent ran on (the gauge's ceiling), absent when unknown |
 | `context_estimate` | Agent refreshed its byte-derived guess at the current prompt size (every step; not a provider measurement) | `data` = `{prompt_tokens, source: "estimate", breakdown: [...], context_tokens?}` — must never be summed with, or substituted for, `step_usage` |
 | `recoverable_error` | StaleContent / AmbiguousMatch / schema invalid; loop will retry | `content` (short message) |
@@ -1294,8 +1310,10 @@ Asks the user (via TUI/IDE) for interactive consent before running a sensitive t
 Params:
 
 ```json
-{"tool": "bash", "description": "go test ./...", "reason": "to verify the fix"}
+{"tool": "bash", "description": "go test ./...", "reason": "to verify the fix", "session_id": "...", "turn_id": "..."}
 ```
+
+`session_id` and `turn_id` (v27) say whose turn asks, on `question/ask` too: a client that shows several chats shows the prompt in that one. They are absent when no turn of a session asks — `agent.run` has no `session_id`, an MCP server asking on its own has neither.
 
 Optional `kind` names the consent flow so a client can render it differently: absent/`"exec"` (shell), `"taint"`, `"lsp.install"`, `"lesson_rule"`, `"mcp.tool"`, and the two MCP kinds below. A `permissions.rules` entry that asks about another tool sends that tool's name.
 
@@ -1329,8 +1347,10 @@ Params:
 ```json
 {
   "questions": [
-    {"question": "Which approach?", "options": ["A", "B"], "allow_multiple": false}
-  ]
+    {"question": "Which approach?", "options": ["A", "B"]}
+  ],
+  "session_id": "...",
+  "turn_id": "..."
 }
 ```
 

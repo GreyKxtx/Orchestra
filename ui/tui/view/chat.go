@@ -245,7 +245,11 @@ func (c *Chat) SetMessages(msgs []state.Message) {
 			}
 
 		case state.RoleSystem:
-			rendered = RenderSystemMessage(m, width)
+			if m.SystemKind == state.SystemKindInterjection {
+				rendered = c.renderUserMessage(m, width) // said to the running turn
+			} else {
+				rendered = RenderSystemMessage(m, width)
+			}
 
 		case state.RoleDiff:
 			cursor := -1

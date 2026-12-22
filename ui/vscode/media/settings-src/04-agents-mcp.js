@@ -557,12 +557,17 @@
     return mcpServers.find((s) => String(s.name || "").toLowerCase() === key);
   }
 
+  /** The command as it is typed: a word with a space in it is in quotes. @param {string[]} command */
+  function commandLine(command) {
+    return command.map((w) => (/\s|^$/.test(w) ? (w.includes('"') ? `'${w}'` : `"${w}"`) : w)).join(" ");
+  }
+
   function fillMcpForm(s) {
     if (!s) return;
     mcpIsNewCustom = false;
     if (input("mcpName")) input("mcpName").value = s.name || "";
     if (input("mcpCommand")) {
-      input("mcpCommand").value = Array.isArray(s.command) ? s.command.join(" ") : s.command || "";
+      input("mcpCommand").value = Array.isArray(s.command) ? commandLine(s.command) : s.command || "";
     }
     if (area("mcpEnv")) {
       if (typeof s.env === "string") {
@@ -589,16 +594,16 @@
           : s.status || i18n("set.mcp.installed");
     }
     const srcLabel = el("mcpCfgSourceLabel");
-    if (srcLabel) srcLabel.textContent = i18n("set.mcp.command");
+    if (srcLabel) srcLabel.textContent = i18n(s.url ? "set.mcp.address" : "set.mcp.command");
     const srcMeta = el("mcpCfgSourceMeta");
     if (srcMeta) {
-      srcMeta.textContent = Array.isArray(s.command) ? s.command.join(" ") : s.command || "—";
+      srcMeta.textContent = s.url || (Array.isArray(s.command) ? commandLine(s.command) : s.command) || "—";
     }
     mcpDraftTools = Array.isArray(s.tools) && s.tools.length ? s.tools.slice() : [];
     renderMcpToolsList(s);
     updateMcpDeleteVisibility(s);
     openMcpConfigure(true);
-    if (!mcpDraftTools.length && !s.disabled && (s.command || []).length) {
+    if (!mcpDraftTools.length && !s.disabled && (s.url || (s.command || []).length)) {
       requestMcpToolsProbe(false);
     }
   }

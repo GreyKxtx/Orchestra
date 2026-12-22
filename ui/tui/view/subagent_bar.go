@@ -70,6 +70,15 @@ func renderSubagentLine(task state.SubagentTask, n, spinFrame int, muted, ok, fa
 			summary = "failed"
 		}
 		return fail.Render("❌") + " " + fail.Render(label) + " " + muted.Render(summary)
+	case "incomplete":
+		line := "Unfinished"
+		if task.Duration > 0 {
+			line += " after " + formatDuration(task.Duration)
+		}
+		if summary := strings.TrimSpace(task.ResultSummary); summary != "" {
+			line += ": " + summary
+		}
+		return warn.Render("⚠") + " " + warn.Render(label) + " " + muted.Render(line)
 	case "queued":
 		reason := strings.TrimSpace(task.WaitingReason)
 		if reason == "" {

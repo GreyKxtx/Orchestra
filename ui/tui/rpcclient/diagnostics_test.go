@@ -16,7 +16,7 @@ func TestHandleAgentEvent_Diagnostics(t *testing.T) {
 			{"severity": "error", "message": "bad", "start_line": 2, "start_col": 3},
 		},
 	})
-	c.handleAgentEvent(params)
+	c.handleNotification("agent/event", params)
 	ev := <-c.events
 	if len(ev.Diagnostics) != 1 {
 		t.Fatalf("expected 1 diagnostic, got %d", len(ev.Diagnostics))

@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
-import { stripFinalEnvelope, sanitizeAssistantStream, shouldSuppressStreamChunk, looksLikeCorruptedStream, isBenignTurnError } from "./streamSanitize";
+import { stripFinalEnvelope, sanitizeAssistantStream, looksLikeCorruptedStream } from "./streamSanitize";
 
 describe("stripFinalEnvelope", () => {
   it("removes balanced patches envelope", () => {
@@ -33,21 +33,8 @@ describe("sanitizeAssistantStream", () => {
     assert.ok(got.includes("Serving user request") || got === "");
   });
 
-  it("suppresses pure numeric chunks", () => {
-    assert.equal(shouldSuppressStreamChunk("00000000000000000000"), true);
-    assert.equal(shouldSuppressStreamChunk("hello"), false);
-  });
-
   it("detects corrupted accumulated stream", () => {
     const s = "x".repeat(50) + "0".repeat(60);
     assert.equal(looksLikeCorruptedStream(s), true);
-  });
-});
-
-describe("isBenignTurnError", () => {
-  it("treats intentional cancel as benign", () => {
-    assert.equal(isBenignTurnError("SSE read error: context canceled"), true);
-    assert.equal(isBenignTurnError("request cancelled"), true);
-    assert.equal(isBenignTurnError("connection reset"), false);
   });
 });

@@ -61,6 +61,9 @@ type stagedFile struct {
 	// carried: staged by an earlier turn and not changed by this one
 	// (carried.go).
 	carried bool
+	// waited: an earlier turn's edit of the file was waiting when this turn
+	// began, whatever this one did to it since.
+	waited bool
 }
 
 // NewOverlay creates a staging overlay for workspace root.
@@ -624,6 +627,8 @@ type StagedSnapshot struct {
 	IsNew    bool
 	// Carried: an earlier turn's edit this one has not touched (carried.go).
 	Carried bool
+	// Waited: an earlier turn's edit is in it, touched by this one or not.
+	Waited bool
 }
 
 // SnapshotStaged returns the overlay's own staged files, sorted by path — not
@@ -636,7 +641,7 @@ func (o *Overlay) SnapshotStaged() []StagedSnapshot {
 	defer o.mu.RUnlock()
 	out := make([]StagedSnapshot, 0, len(o.staged))
 	for _, sf := range o.staged {
-		out = append(out, StagedSnapshot{Path: sf.path, Content: sf.content, DiskHash: sf.diskHash, IsNew: sf.isNew, Carried: sf.carried})
+		out = append(out, StagedSnapshot{Path: sf.path, Content: sf.content, DiskHash: sf.diskHash, IsNew: sf.isNew, Carried: sf.carried, Waited: sf.waited})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
 	return out
@@ -662,6 +667,7 @@ func (o *Overlay) RestoreStaged(files []StagedSnapshot) {
 			diskHash: f.DiskHash,
 			isNew:    f.IsNew,
 			carried:  f.Carried,
+			waited:   f.Carried || f.Waited,
 		}
 	}
 }

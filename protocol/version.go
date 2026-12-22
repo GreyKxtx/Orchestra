@@ -73,12 +73,21 @@ const (
 	// v26: session.interject hands a message to the session's running turn,
 	//      which takes it at its next step; agent/event user_message says it
 	//      reached the model.
-	ProtocolVersion = 26
+	// v27: the core records a session's answers. agent/event turn_started says
+	//      where the turn's message is in ui_messages; ui_messages rows carry
+	//      turn_id and session.get running_turn_id; session.ui_sync merges a
+	//      client's own rows and leaves the conversation alone, so a client
+	//      that still sends the whole chat changes nothing. pending_ops and
+	//      session.get.pending name the turn's own edits (turn_paths);
+	//      permission/request and question/ask say whose turn asks
+	//      (session_id, turn_id).
+	ProtocolVersion = 27
 
 	// MinProtocolVersion is the oldest protocol version this core still
 	// speaks. initialize picks the newest version both sides speak, so a
-	// client and a core one release apart still connect. The window is one
-	// version: when ProtocolVersion moves, this moves with it.
+	// client and a core one release apart still connect. It moves when a core
+	// can no longer serve such a client, not with every version: v27 takes
+	// what v25 and v26 clients send.
 	MinProtocolVersion = 25
 
 	// OpsVersion is the version of Internal Ops.

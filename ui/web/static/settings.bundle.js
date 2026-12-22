@@ -86,7 +86,6 @@
         "A previous turn of this session is still finishing in a background process. History will refresh when it does.",
       "notice.bad_stream":
         "The model returned a malformed stream instead of calling edit/write. Try again, make the request more specific, or switch model in the composer.",
-      "notice.ui_sync_failed": "ui_sync failed — the last answer may not be saved to history: {detail}",
       "notice.session_busy":
         "session is busy: the previous turn is still running. Press Stop to interrupt it.",
       "notice.memory_written": "Memory: note written to agent.md ({source})",
@@ -110,6 +109,7 @@
       "subagents.running": "{n} running",
       "subagents.done": "{n} done",
       "subagents.failed": "{n} failed",
+      "subagents.unfinished": "{n} unfinished",
       "subagents.learning": "A subagent suggests keeping what it learnt ({hints}). The Lead decides.",
       "subagents.lead": "Lead",
       "subagents.seconds": "{n}s",
@@ -122,6 +122,7 @@
       "subagents.sec.task": "Task",
       "subagents.sec.now": "Now",
       "subagents.sec.error": "Why it failed",
+      "subagents.sec.incomplete": "Why it stopped",
       "subagents.sec.result": "Result",
       "subagents.sec.files": "Files",
       "subagents.sec.facts": "Details",
@@ -189,6 +190,7 @@
       "subagents.status.waiting": "waiting",
       "subagents.status.done": "done",
       "subagents.status.error": "failed",
+      "subagents.status.incomplete": "unfinished",
       "subagents.lead_desc": "talks to you and hands out the work",
       "subagents.count.one": "{n} subagent",
       "subagents.count.other": "{n} subagents",
@@ -355,6 +357,7 @@
       "traj.live_n": "{n} live",
       "traj.matching_n": "{n} matching",
       "traj.refresh_failed": "could not refresh: {detail}",
+      "traj.unreadable": "unreadable log lines, left out: {n}",
       "traj.fact.kind": "kind",
       "traj.fact.label": "label",
       "traj.fact.outcome": "outcome",
@@ -454,6 +457,7 @@
       "rail.chats_one": "1 chat",
       "rail.chats_n": "{n} chats",
       "rail.waiting": " — waiting for you",
+      "rail.asks": "asks you",
       "rail.close_project": "Close project",
       "rail.forget_project": "Remove from list",
       "rail.delete_no_workspace": "The workspace is not open, so its chats cannot be deleted.",
@@ -487,7 +491,6 @@
       "web.no_workspace": "No workspace is open.",
       "web.no_editor": "This page has no editor to open {path} in. Open it in your own.",
       "web.no_editor_action": "This needs an editor, which this page does not have.",
-      "web.answer_not_saved": "The answer could not be saved in this chat: {reason}",
       "web.action_failed": "Could not {what}: {reason}",
       "web.do_list_providers": "list the providers",
       "web.do_set_model": "change the model",
@@ -518,9 +521,7 @@
       "web.branched":
         "Branched: this chat has everything up to that message, and the original is untouched. Ask it differently here.",
       "web.waiting_for_answer": "{name} is waiting for your answer",
-      "web.context_pressure": "The context is nearly full — the history will be summarised before the next step.",
-      "web.context_compacted": "History summarised; the turn carries on.",
-      "web.context_overflow": "Summarising the chat — {detail}",
+      "notice.max_steps": "The turn reached its step limit. The history is saved: write “continue” to go on.",
       "web.projects_not_listed": "Could not list the projects: {reason}",
       "web.project_not_opened": "Could not open {path}: {reason}",
       "web.project_not_closed": "Could not close the project: {reason}",
@@ -658,6 +659,9 @@
       "set.note.agent_deleted": "Agent deleted",
       "set.note.mcp_saved": "MCP server saved",
       "set.note.mcp_removed": "MCP server removed",
+      "set.note.mcp_warnings": "MCP server saved, with warnings: {detail}",
+      "set.note.general_saved": "Settings saved",
+      "set.note.no_key": "No API key for {providers}: requests will fail (401). Add it on the Providers tab.",
       "set.note.provider_saved": "Provider saved — pick a model and save again to use it",
       "set.note.graph_viewer":
         "The graph viewer runs as its own local server: start it with `orchestra ckg-ui`. This page cannot start programs.",
@@ -888,6 +892,7 @@
       "set.mcp.enable_title": "Enable server",
       "set.mcp.name": "Name",
       "set.mcp.command": "Command",
+      "set.mcp.address": "Address",
       "set.mcp.env": "Env (KEY=VAL per line)",
       "set.mcp.tools": "Tools",
       "set.mcp.tools_hint": "Enable or disable individual tools.",
@@ -1012,8 +1017,6 @@
         "Предыдущий ход этой сессии ещё завершается в фоновом процессе. История обновится автоматически, когда он закончит.",
       "notice.bad_stream":
         "Модель вернула некорректный поток вместо вызова edit/write. Попробуйте ещё раз, уточните запрос или смените модель в composer.",
-      "notice.ui_sync_failed":
-        "ui_sync failed — последний ответ может не сохраниться в истории: {detail}",
       "notice.session_busy":
         "session is busy: предыдущий ход ещё выполняется. Нажмите Stop, чтобы прервать его.",
       "notice.memory_written": "Память: заметка записана в agent.md ({source})",
@@ -1037,6 +1040,7 @@
       "subagents.running": "работают: {n}",
       "subagents.done": "готово: {n}",
       "subagents.failed": "с ошибкой: {n}",
+      "subagents.unfinished": "не закончили: {n}",
       "subagents.learning": "Субагент предлагает сохранить то, что узнал ({hints}). Решает Lead.",
       "subagents.lead": "Оркестратор",
       "subagents.seconds": "{n} с",
@@ -1049,6 +1053,7 @@
       "subagents.sec.task": "Задача",
       "subagents.sec.now": "Сейчас",
       "subagents.sec.error": "Почему упал",
+      "subagents.sec.incomplete": "Почему остановлен",
       "subagents.sec.result": "Итог",
       "subagents.sec.files": "Файлы",
       "subagents.sec.facts": "Сведения",
@@ -1116,6 +1121,7 @@
       "subagents.status.waiting": "ждёт",
       "subagents.status.done": "готово",
       "subagents.status.error": "ошибка",
+      "subagents.status.incomplete": "не закончил",
       "subagents.lead_desc": "говорит с вами и раздаёт работу",
       "subagents.count.one": "{n} подагент",
       "subagents.count.few": "{n} подагента",
@@ -1286,6 +1292,7 @@
       "traj.live_n": "в работе: {n}",
       "traj.matching_n": "совпадений: {n}",
       "traj.refresh_failed": "не удалось обновить: {detail}",
+      "traj.unreadable": "нечитаемых строк лога пропущено: {n}",
       "traj.fact.kind": "вид",
       "traj.fact.label": "название",
       "traj.fact.outcome": "итог",
@@ -1382,6 +1389,7 @@
       "rail.chats_one": "1 чат",
       "rail.chats_n": "чатов: {n}",
       "rail.waiting": " — ждёт вас",
+      "rail.asks": "ждёт вас",
       "rail.close_project": "Закрыть проект",
       "rail.forget_project": "Убрать из списка",
       "rail.delete_no_workspace": "Проект не открыт, поэтому удалять его чаты нельзя.",
@@ -1415,7 +1423,6 @@
       "web.no_workspace": "Проект не открыт.",
       "web.no_editor": "На этой странице нет редактора, чтобы открыть {path}. Откройте файл в своём.",
       "web.no_editor_action": "Для этого нужен редактор, а на этой странице его нет.",
-      "web.answer_not_saved": "Не удалось сохранить ответ в этом чате: {reason}",
       "web.action_failed": "Не удалось {what}: {reason}",
       "web.do_list_providers": "получить список провайдеров",
       "web.do_set_model": "сменить модель",
@@ -1445,9 +1452,7 @@
       "web.attempt_n": "попытка {n}",
       "web.branched": "Создана ветка: здесь всё, что было до этого сообщения, исходный чат не тронут. Спросите иначе.",
       "web.waiting_for_answer": "{name} ждёт вашего ответа",
-      "web.context_pressure": "Контекст почти заполнен — перед следующим шагом история будет сжата.",
-      "web.context_compacted": "История сжата, ход продолжается.",
-      "web.context_overflow": "Сжимаю историю чата — {detail}",
+      "notice.max_steps": "Ход дошёл до лимита шагов. История сохранена: напишите «продолжай», чтобы идти дальше.",
       "web.projects_not_listed": "Не удалось получить список проектов: {reason}",
       "web.project_not_opened": "Не удалось открыть {path}: {reason}",
       "web.project_not_closed": "Не удалось закрыть проект: {reason}",
@@ -1586,6 +1591,9 @@
       "set.note.agent_deleted": "Агент удалён",
       "set.note.mcp_saved": "MCP-сервер сохранён",
       "set.note.mcp_removed": "MCP-сервер удалён",
+      "set.note.mcp_warnings": "MCP-сервер сохранён, есть предупреждения: {detail}",
+      "set.note.general_saved": "Настройки сохранены",
+      "set.note.no_key": "Нет ключа API для {providers}: запросы не пройдут (401). Добавьте его на вкладке «Провайдеры».",
       "set.note.provider_saved": "Провайдер сохранён — выберите модель и сохраните ещё раз, чтобы её использовать",
       "set.note.graph_viewer":
         "Просмотр графа — отдельный локальный сервер: запустите его командой `orchestra ckg-ui`. Эта страница не может запускать программы.",
@@ -1819,6 +1827,7 @@
       "set.mcp.enable_title": "Включить сервер",
       "set.mcp.name": "Имя",
       "set.mcp.command": "Команда",
+      "set.mcp.address": "Адрес",
       "set.mcp.env": "Переменные (KEY=VAL построчно)",
       "set.mcp.tools": "Инструменты",
       "set.mcp.tools_hint": "Включайте и выключайте отдельные инструменты.",
@@ -2834,6 +2843,13 @@
     if (btn) btn.textContent = i18n(apiKeyVisible ? "set.prov.hide" : "set.prov.show");
   }
 
+  /** What populateProviderCreds left in the two fields. */
+  let credsShown = { base: "", key: "" };
+
+  function credsTyped() {
+    return (input("apiBase")?.value || "") !== credsShown.base || (input("apiKey")?.value || "") !== credsShown.key;
+  }
+
   /** @param {any} p @param {{ force?: boolean }} [opts] */
   function populateProviderCreds(p, opts) {
     if (!p) return;
@@ -2850,6 +2866,7 @@
         input("apiKey").value = key;
       }
     }
+    credsShown = { base: input("apiBase")?.value || "", key: input("apiKey")?.value || "" };
     applyApiKeyVisibility();
   }
 
@@ -3079,7 +3096,9 @@
     syncHiddenFields();
     renderProviders();
     renderModels();
-    if (cur) populateProviderCreds(cur, { force: true });
+    // The models of a slow provider come long after the panel is up; what was
+    // typed meanwhile stays.
+    if (cur && (resetSelection || !credsTyped())) populateProviderCreds(cur, { force: true });
   }
 
   el("saveGeneral")?.addEventListener("click", () => {
@@ -4136,12 +4155,17 @@
     return mcpServers.find((s) => String(s.name || "").toLowerCase() === key);
   }
 
+  /** The command as it is typed: a word with a space in it is in quotes. @param {string[]} command */
+  function commandLine(command) {
+    return command.map((w) => (/\s|^$/.test(w) ? (w.includes('"') ? `'${w}'` : `"${w}"`) : w)).join(" ");
+  }
+
   function fillMcpForm(s) {
     if (!s) return;
     mcpIsNewCustom = false;
     if (input("mcpName")) input("mcpName").value = s.name || "";
     if (input("mcpCommand")) {
-      input("mcpCommand").value = Array.isArray(s.command) ? s.command.join(" ") : s.command || "";
+      input("mcpCommand").value = Array.isArray(s.command) ? commandLine(s.command) : s.command || "";
     }
     if (area("mcpEnv")) {
       if (typeof s.env === "string") {
@@ -4168,16 +4192,16 @@
           : s.status || i18n("set.mcp.installed");
     }
     const srcLabel = el("mcpCfgSourceLabel");
-    if (srcLabel) srcLabel.textContent = i18n("set.mcp.command");
+    if (srcLabel) srcLabel.textContent = i18n(s.url ? "set.mcp.address" : "set.mcp.command");
     const srcMeta = el("mcpCfgSourceMeta");
     if (srcMeta) {
-      srcMeta.textContent = Array.isArray(s.command) ? s.command.join(" ") : s.command || "—";
+      srcMeta.textContent = s.url || (Array.isArray(s.command) ? commandLine(s.command) : s.command) || "—";
     }
     mcpDraftTools = Array.isArray(s.tools) && s.tools.length ? s.tools.slice() : [];
     renderMcpToolsList(s);
     updateMcpDeleteVisibility(s);
     openMcpConfigure(true);
-    if (!mcpDraftTools.length && !s.disabled && (s.command || []).length) {
+    if (!mcpDraftTools.length && !s.disabled && (s.url || (s.command || []).length)) {
       requestMcpToolsProbe(false);
     }
   }
@@ -4756,7 +4780,7 @@
     }
     if (msg.type === "toast") {
       const kind = msg.kind === "error" || msg.kind === "info" ? msg.kind : "ok";
-      toast(msg.message || "", kind);
+      toast(msg.key ? i18n(msg.key, msg.params) : msg.message || "", kind);
       return;
     }
     if (msg.type === "modelPicked" && input("model") && msg.model) {
@@ -4860,8 +4884,6 @@
     }
     if (msg.type === "providerCatalog") {
       applyProviderCatalog(msg.catalog, false);
-      const cur = findProvider(selectedProviderKey);
-      if (cur) populateProviderCreds(cur, { force: true });
       if (orchestraConfig) {
         sanitizeOrchestraRoles();
         renderOrchestra();
@@ -4884,11 +4906,9 @@
     if (input("projectRoot")) input("projectRoot").value = ext.projectRoot || "";
 
     applyProviderCatalog(msg.providerCatalog, true);
-    const cur = findProvider(selectedProviderKey);
-    if (cur) populateProviderCreds(cur, { force: true });
     if (input("promptFamily")) input("promptFamily").value = llm.promptFamily || prompt.promptFamily || "";
     if (input("temperature")) input("temperature").value = String(llm.temperature ?? 0);
-    if (input("maxTokens")) input("maxTokens").value = String(llm.maxTokens ?? 0);
+    if (input("maxTokens")) input("maxTokens").value = llm.maxTokens ? String(llm.maxTokens) : "";
     if (input("timeoutS")) input("timeoutS").value = String(llm.timeoutS ?? 0);
     if (input("multimodal")) input("multimodal").checked = Boolean(llm.multimodal);
 

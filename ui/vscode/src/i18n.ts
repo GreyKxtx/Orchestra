@@ -31,11 +31,15 @@ const CATALOGUE: Record<UiLang, Record<string, string>> = {
       "A previous turn of this session is still finishing in a background process. History will refresh when it does.",
     "notice.bad_stream":
       "The model returned a malformed stream instead of calling edit/write. Try again, make the request more specific, or switch model in the composer.",
-    "notice.ui_sync_failed":
-      "ui_sync failed — the last answer may not be saved to history: {detail}",
     "notice.session_busy":
       "session is busy: the previous turn is still running. Press Stop to interrupt it.",
     "notice.turn_stopped": "Turn stopped.",
+    "notice.core_keeps_no_answers":
+      "Orchestra: the core on this machine is older than the extension (protocol {version}) and does not save answers in chats. Update it.",
+    "notice.chat_asks": "Orchestra: the chat “{title}” is waiting for your answer.",
+    "notice.open_chat": "Open chat",
+    "settings.mcp_remove": "Remove MCP server “{name}” from .orchestra.yml?",
+    "settings.mcp_remove_yes": "Remove",
     "slash.sessions": "Open the session menu (↑ title bar) to switch chats.",
     "slash.model": "Use the model pill in the composer to change model.",
     "slash.rewind": "Hover one of your messages and click ↩ Rewind to take the chat back to it.",
@@ -63,9 +67,6 @@ const CATALOGUE: Record<UiLang, Record<string, string>> = {
     "notice.memory_failed": "Memory: could not write — {detail}",
     "memory.source.model": "the model's own summary",
     "memory.source.digest": "the turn digest",
-    "notice.context_nearly_full": "Context is nearly full — the chat history will be summarised",
-    "notice.compaction_done": "Chat summarised: history compressed, work continues",
-    "notice.compaction": "Chat summary — {detail}",
     "access.ask.hint": "Ask — shell with confirmation; edits go through Accept/Reject",
     "model.set": "Orchestra model: {model}",
     "model.set_saved": "Orchestra model: {model} (saved to .orchestra.yml)",
@@ -83,11 +84,15 @@ const CATALOGUE: Record<UiLang, Record<string, string>> = {
       "Предыдущий ход этой сессии ещё завершается в фоновом процессе. История обновится автоматически, когда он закончит.",
     "notice.bad_stream":
       "Модель вернула некорректный поток вместо вызова edit/write. Попробуйте ещё раз, уточните запрос или смените модель в composer.",
-    "notice.ui_sync_failed":
-      "ui_sync failed — последний ответ может не сохраниться в истории: {detail}",
     "notice.session_busy":
       "session is busy: предыдущий ход ещё выполняется. Нажмите Stop, чтобы прервать его.",
     "notice.turn_stopped": "Ход остановлен.",
+    "notice.core_keeps_no_answers":
+      "Orchestra: core на этой машине старше расширения (протокол {version}) и не сохраняет ответы в чатах. Обновите его.",
+    "notice.chat_asks": "Orchestra: чат «{title}» ждёт вашего ответа.",
+    "notice.open_chat": "Открыть чат",
+    "settings.mcp_remove": "Удалить MCP-сервер «{name}» из .orchestra.yml?",
+    "settings.mcp_remove_yes": "Удалить",
     "slash.sessions": "Чаты переключаются в меню в заголовке (↑).",
     "slash.model": "Модель меняется кнопкой модели под полем ввода.",
     "slash.rewind": "Наведите курсор на своё сообщение и нажмите ↩ Откат, чтобы вернуть чат к нему.",
@@ -115,9 +120,6 @@ const CATALOGUE: Record<UiLang, Record<string, string>> = {
     "notice.memory_failed": "Память: запись не удалась — {detail}",
     "memory.source.model": "сводка модели",
     "memory.source.digest": "из дайджеста хода",
-    "notice.context_nearly_full": "Контекст почти заполнен — история чата будет суммаризирована",
-    "notice.compaction_done": "Суммаризация чата: история сжата, работа продолжается",
-    "notice.compaction": "Суммаризация чата — {detail}",
     "access.ask.hint": "Ask — shell с подтверждением; правки через Accept/Reject",
     "model.set": "Модель Orchestra: {model}",
     "model.set_saved": "Модель Orchestra: {model} (сохранено в .orchestra.yml)",

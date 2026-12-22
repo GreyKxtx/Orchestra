@@ -24,7 +24,7 @@ const DRAWN = [
   "systemNote",
 ] as const;
 
-test("a running turn draws nothing in another chat, and its answer is saved in its own", async () => {
+test("a running turn draws nothing in another chat, and the panel writes no answer anywhere", async () => {
   const h = new ChatHost("a");
   const turn = await h.send("build it");
   assert.equal(turn.params.session_id, "a");
@@ -52,11 +52,7 @@ test("a running turn draws nothing in another chat, and its answer is saved in i
     "the open chat's composer went to Stop"
   );
 
-  const sync = h.last("session.ui_sync");
-  assert.equal(sync.params.session_id, "a", "the answer was written into the chat that was open");
-  const ui = sync.params.ui_messages as Array<{ role: string; text: string }>;
-  assert.equal(ui[ui.length - 1].text, "one two");
-  assert.deepEqual(h.views.b.ui_messages, []);
+  assert.ok(!h.calls.some((c) => c.method === "session.ui_sync"), "the core keeps the chat; a copy of it only gets in the way");
 });
 
 test("coming back to a chat whose turn still runs draws the turn so far, below the history", async () => {
@@ -67,12 +63,15 @@ test("coming back to a chat whose turn still runs draws the turn so far, below t
   await h.click({ type: "openSession", sessionId: "b" });
   h.event("a", { type: "tool_call_completed", tool_call_id: "t1", tool_call_name: "bash", content: "ok", step: 1 });
   h.event("a", { type: "message_delta", content: "Found" });
+  // The core has all of it in the chat already; it must not be drawn twice.
+  h.answered("a", [{ kind: "text", text: "Looking." }, { kind: "tools", tools: [{ id: "t1", name: "bash", result: "ok" }] }, { kind: "text", text: "Found" }]);
   h.shown.length = 0;
   await h.click({ type: "openSession", sessionId: "a" });
 
   const order = h
     .only("clearMessages", "history", "deltaSync", "toolBlock", "turnInFlight")
     .map((m) => (m.type === "deltaSync" ? "text:" + m.content : m.type === "toolBlock" ? "tool:" + m.phase : m.type));
+  assert.deepEqual(h.only("history")[0].messages.map((m) => m.role), ["user"]);
   assert.deepEqual(order, [
     "clearMessages",
     "history",
@@ -167,6 +166,7 @@ test("the review bar stays with the chat whose edits it lists", async () => {
   assert.deepEqual(h.only("pendingOps"), []);
 });
 
+// A core before protocol 26.
 test("edits the panel only knows of are announced without a file list", async () => {
   const h = new ChatHost("a");
   h.views.b = { ui_messages: [], has_pending: true };
@@ -197,6 +197,7 @@ test("a chat that is reopened while its turn ends shows the answer", async () =>
   const early = h.last("session.get");
   const asRead = structuredClone(h.views.a);
   h.release();
+  h.answered("a", [{ kind: "text", text: "done" }]);
   turn.resolve({});
   await h.settle();
   early.resolve({ session_id: "a", ...asRead });
@@ -213,11 +214,45 @@ test("what ended a turn is said when its chat is opened again", async () => {
   h.shown.length = 0;
   turn.reject("the provider refused");
   await h.settle();
+  assert.deepEqual(h.only("error", "turnNotice"), []);
+  h.answered("a", [{ kind: "notice", notice_kind: "error", text: "the provider refused" }]);
+  await h.click({ type: "openSession", sessionId: "a" });
+  assert.deepEqual(h.only("error", "turnNotice"), [], "said twice: it is in the chat");
+  assert.deepEqual(h.only("history").pop()?.messages[1].segments, [
+    { kind: "notice", noticeKind: "error", text: "the provider refused" },
+  ]);
+});
+
+test("a turn that never began says why in its chat", async () => {
+  const h = new ChatHost("a");
+  await h.click({ type: "send", text: "build it" });
+  const turn = h.last("session.message");
+  await h.click({ type: "openSession", sessionId: "b" });
+  h.shown.length = 0;
+  turn.reject("no model is chosen");
+  await h.settle();
   assert.deepEqual(h.only("error"), []);
   await h.click({ type: "openSession", sessionId: "a" });
-  assert.deepEqual(h.only("error").map((m) => m.message), ["the provider refused"]);
+  assert.deepEqual(h.only("error").map((m) => m.message), ["no model is chosen"]);
   await h.click({ type: "openSession", sessionId: "a" });
   assert.equal(h.only("error").length, 1, "and only once");
+});
+
+test("a message can be rewound to as soon as the core has it, however its turn ends", async () => {
+  const h = new ChatHost("a");
+  const turn = await h.send("build it");
+  const echo = h.only("userEcho").pop();
+  assert.deepEqual(h.only("userIndex"), [{ type: "userIndex", echoId: echo?.echoId, uiIndex: 0 }]);
+  h.shown.length = 0;
+  h.calls.length = 0;
+  await h.click({ type: "rewindToMessage", uiIndex: 0 });
+  const order = h.calls.map((c) => c.method).filter((m) => m === "session.cancel" || m === "session.rewind");
+  assert.deepEqual(order, ["session.cancel"], "the chat was cut under a turn that still ran");
+  // What the client does with a request it has cancelled.
+  turn.reject("request cancelled");
+  await h.settle();
+  assert.equal(h.last("session.rewind").params.ui_message_index, 0);
+  assert.equal(h.only("turnInFlight").length, 0, "the stopped turn was drawn again under the cut chat");
 });
 
 test("the chat opened last is the one that stays open", async () => {
@@ -304,6 +339,65 @@ test("a stopped turn is not a failed one", async () => {
     await h.settle();
     const end = h.only("turnComplete").pop();
     assert.equal(end?.ok, ok, message);
-    assert.deepEqual(h.only("error").map((m) => m.message), ok ? [] : [message]);
+    // Once, in the words the core keeps in the chat.
+    assert.deepEqual(
+      h.only("error", "systemNote", "turnNotice").map((m) => (m.type === "turnNotice" ? [m.kind, m.text] : m)),
+      [ok ? ["info", "the turn was stopped"] : ["error", message]]
+    );
   }
+});
+
+test("what a stopped turn still says is not drawn below its end", async () => {
+  const h = new ChatHost("a");
+  const turn = await h.send("build it");
+  h.event("a", { type: "tool_call_start", tool_call_id: "t1", tool_call_name: "bash", step: 1 });
+  h.notify("exec/output_chunk", { session_id: "a", turn_id: "t-a", step: 1, chunk: "half\n" });
+  await h.click({ type: "cancelTurn" });
+  turn.reject("request cancelled");
+  await h.settle();
+  assert.equal(h.only("toolBlock").pop()?.content, "half\n[interrupted]");
+  h.shown.length = 0;
+  h.event("a", { type: "tool_call_completed", tool_call_id: "t1", tool_call_name: "bash", content: "error: killed", step: 1 });
+  h.event("a", { type: "step_done", content: "tool_call" });
+  assert.deepEqual(h.only("toolBlock", "stepDone"), []);
+});
+
+// Accept in Auto is given for what the person asks for now.
+test("the page is told which waiting edits are the turn's own, and what is left after they are accepted", async () => {
+  const h = new ChatHost("a");
+  const edit = (path: string) => ({ path, before: "1", after: "2" });
+  const pending = {
+    ops: [{ op: "file.write_atomic", path: "old.go" }, { op: "file.write_atomic", path: "new.go" }],
+    diff: [edit("old.go"), edit("new.go")],
+    applied: false,
+    turn_paths: ["new.go"],
+  };
+  h.event("a", { type: "pending_ops", data: pending });
+  assert.deepEqual(h.only("pendingOps").pop()?.payload.turnPaths, ["new.go"]);
+  await h.click({ type: "applyPending", sessionId: "a", paths: ["new.go"], auto: true });
+  h.last("session.apply_pending").resolve({ applied: true, remaining_ops: [pending.ops[0]] });
+  await h.settle();
+  const left = h.only("pendingOps").pop();
+  assert.deepEqual(left?.payload.diff?.map((d) => d.path), ["old.go"]);
+  assert.equal(left?.restored, true, "nothing new was staged: Auto must not take it for the turn's");
+});
+
+test("a chat opened again lists the edits that wait in it", async () => {
+  const h = new ChatHost("a");
+  const diff = [{ path: "a.go", before: "1", after: "2" }];
+  h.views.b = { ui_messages: [], has_pending: true, pending: { ops: [{ op: "file.write_atomic", path: "a.go" }], diff, turn_paths: [] } };
+  await h.click({ type: "openSession", sessionId: "b" });
+  const bar = h.only("pendingOps").pop();
+  assert.deepEqual(bar?.payload.diff, diff, "which files is what the review is for");
+  assert.equal(bar?.unlisted, undefined);
+  assert.equal(bar?.restored, true);
+});
+
+test("how much of a chat's log could not be read reaches the page", async () => {
+  const h = new ChatHost("a");
+  h.hold("session.trajectory");
+  await h.click({ type: "openSession", sessionId: "b" });
+  h.last("session.trajectory").resolve({ recorded: true, events: [], unreadable: 3 });
+  await h.settle();
+  assert.deepEqual(h.only("trajectory").pop(), { type: "trajectory", recorded: true, events: [], unreadable: 3 });
 });

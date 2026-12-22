@@ -205,7 +205,7 @@ func (a *App) handleWorkflowResult(m workflowResultMsg) tea.Cmd {
 	if m.err != nil {
 		a.session.AppendMessage(state.Message{Role: state.RoleSystem, Text: "[error] workflow.run: " + m.err.Error()})
 		a.chat.SetMessages(a.session.Messages)
-		return a.persistSessionCmd()
+		return a.syncOwnRowsCmd()
 	}
 	summary := fmt.Sprintf("[workflow:%s] finished in %dms · final stage: %s",
 		m.res.Name, m.res.DurationMS, m.res.FinalStage)
@@ -216,7 +216,7 @@ func (a *App) handleWorkflowResult(m workflowResultMsg) tea.Cmd {
 	}
 	a.session.AppendMessage(state.Message{Role: state.RoleSystem, Text: summary})
 	a.chat.SetMessages(a.session.Messages)
-	return tea.Batch(a.persistSessionCmd(), queueCmd)
+	return tea.Batch(a.syncOwnRowsCmd(), queueCmd)
 }
 
 // handleSkillResult appends the skill's output (or error) and clears busy.
@@ -233,7 +233,7 @@ func (a *App) handleSkillResult(m skillResultMsg) tea.Cmd {
 	if m.err != nil {
 		a.session.AppendMessage(state.Message{Role: state.RoleSystem, Text: "[error] skill.invoke: " + m.err.Error()})
 		a.chat.SetMessages(a.session.Messages)
-		return a.persistSessionCmd()
+		return a.syncOwnRowsCmd()
 	}
 	marker := m.res.Marker
 	if marker == "" {
@@ -243,5 +243,5 @@ func (a *App) handleSkillResult(m skillResultMsg) tea.Cmd {
 		m.res.Skill, m.res.Steps, marker, m.res.Output)
 	a.session.AppendMessage(state.Message{Role: state.RoleSystem, Text: summary})
 	a.chat.SetMessages(a.session.Messages)
-	return tea.Batch(a.persistSessionCmd(), queueCmd)
+	return tea.Batch(a.syncOwnRowsCmd(), queueCmd)
 }

@@ -16,6 +16,7 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import { catalogueKeys, markupKeys } from "../../vscode/scripts/i18n-keys.mjs";
+import { sharedDir, sharedSource } from "../../vscode/scripts/shared-source.mjs";
 import { iconNames, iconCallSites, strayIconSvgs } from "../../vscode/scripts/icon-names.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -128,10 +129,11 @@ if (fs.existsSync(bundle)) {
   const dirs = [
     path.join(repo, "ui", "vscode", "media", "chat-src"),
     path.join(root, "src"),
+    sharedDir,
   ];
   for (const dir of dirs) {
     for (const name of fs.readdirSync(dir).filter((n) => n.endsWith(".js"))) {
-      const src = fs.readFileSync(path.join(dir, name), "utf8");
+      const src = dir === sharedDir ? sharedSource(name) : fs.readFileSync(path.join(dir, name), "utf8");
       for (const id of duplicated) {
         const re = new RegExp(`^ {2}(?:async )?(?:function\\*? |const |let |class )${id}\\b`, "m");
         if (re.test(src)) {

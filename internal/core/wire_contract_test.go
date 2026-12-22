@@ -79,17 +79,18 @@ func TestInitialize_NegotiatesTheNewestSharedVersion(t *testing.T) {
 	}
 }
 
-// A client of the previous release names one version, the old way, and
-// gets it.
-func TestInitialize_APreviousReleaseClientConnects(t *testing.T) {
-	h, root, id := newHandshakeCore(t)
-	previous := protocol.ProtocolVersion - 1
-	res, err := handshake(t, h, wire.InitializeParams{ProjectRoot: root, ProjectID: id, ProtocolVersion: previous})
-	if err != nil {
-		t.Fatalf("a v%d client must connect to a v%d core: %v", previous, protocol.ProtocolVersion, err)
-	}
-	if res.ProtocolVersion != previous || h.core.ProtocolVersion() != previous {
-		t.Fatalf("negotiated %d, want %d", res.ProtocolVersion, previous)
+// A client of an earlier release the core still serves names one version, the
+// old way, and gets it.
+func TestInitialize_AnEarlierReleasesClientConnects(t *testing.T) {
+	for v := protocol.MinProtocolVersion; v < protocol.ProtocolVersion; v++ {
+		h, root, id := newHandshakeCore(t)
+		res, err := handshake(t, h, wire.InitializeParams{ProjectRoot: root, ProjectID: id, ProtocolVersion: v})
+		if err != nil {
+			t.Fatalf("a v%d client must connect to a v%d core: %v", v, protocol.ProtocolVersion, err)
+		}
+		if res.ProtocolVersion != v || h.core.ProtocolVersion() != v {
+			t.Fatalf("negotiated %d, want %d", res.ProtocolVersion, v)
+		}
 	}
 }
 

@@ -104,8 +104,7 @@ func TestChildAgentsAreBuiltOnlyInApp(t *testing.T) {
 	root := repoRoot(t)
 	allowed := map[string]bool{
 		"internal/app/child.go":            true,
-		"internal/core/core_agent.go":      true,
-		"internal/core/session_turn.go":    true,
+		"internal/core/turn_phases.go":     true,
 		"internal/core/session_compact.go": true,
 	}
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {

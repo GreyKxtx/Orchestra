@@ -25,7 +25,7 @@ func (a *App) flushChat(force bool) {
 			return
 		}
 	}
-	a.session.SyncActiveAssistantProjections()
+	a.session.Refresh()
 	if a.subagents != nil {
 		a.chat.SetSubagents(a.subagents.Snapshot(time.Now()))
 	}

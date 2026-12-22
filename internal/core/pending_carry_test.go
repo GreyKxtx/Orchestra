@@ -530,3 +530,43 @@ func TestPending_OpsApplySettlesTheSession(t *testing.T) {
 	r.message(SessionMessageParams{Content: "and now?"})
 	r.wantPending(nil)
 }
+
+// Auto access is switched on while an edit still waits from before: the next
+// turn's news says which of the edits are its own, and only those are a
+// client's to accept without asking.
+func TestPending_SaysWhichEditsAreTheTurns(t *testing.T) {
+	r := newPendingRig(t, map[string]string{"a.txt": "a\n", "b.txt": "b\n", "c.txt": "c\n"})
+	r.message(SessionMessageParams{}, editCall("a.txt", "a", "A"), editCall("c.txt", "c", "C"))
+	if last := r.events[len(r.events)-1]; !reflect.DeepEqual(last.TurnPaths, []string{"a.txt", "c.txt"}) {
+		t.Fatalf("the first turn's own: %q", last.TurnPaths)
+	}
+	r.message(SessionMessageParams{}, editCall("b.txt", "b", "B"), editCall("c.txt", "C", "C more"))
+	last := r.events[len(r.events)-1]
+	if len(last.Ops) != 3 || !reflect.DeepEqual(last.TurnPaths, []string{"b.txt"}) {
+		t.Fatalf("of %d waiting edits the turn's own are %q, want b.txt: c.txt has the first turn's edit in it", len(last.Ops), last.TurnPaths)
+	}
+	got, err := r.c.SessionGet(SessionGetParams{SessionID: r.sid})
+	if err != nil || !reflect.DeepEqual(got.Pending.TurnPaths, []string{"b.txt"}) {
+		t.Fatalf("session.get: %+v %v", got.Pending, err)
+	}
+	// A client accepts them by name, and the rest goes on waiting.
+	if _, err := r.c.SessionApplyPending(context.Background(), SessionApplyPendingParams{SessionID: r.sid, Paths: last.TurnPaths}); err != nil {
+		t.Fatal(err)
+	}
+	if left := r.pending(); len(left) != 2 {
+		t.Fatalf("still waiting: %v", left)
+	}
+
+	// A turn that changes nothing has nothing of its own, and says so.
+	r.message(SessionMessageParams{})
+	for _, ev := range r.events {
+		if ev.TurnPaths == nil || len(ev.TurnPaths) != 0 {
+			t.Errorf("own of a turn that changed nothing: %#v", ev.TurnPaths)
+		}
+	}
+	r.restart()
+	got, err = r.c.SessionGet(SessionGetParams{SessionID: r.sid})
+	if err != nil || got.Pending == nil || got.Pending.TurnPaths == nil || len(got.Pending.TurnPaths) != 0 {
+		t.Fatalf("after a restart nothing is a turn's own: %+v %v", got.Pending, err)
+	}
+}

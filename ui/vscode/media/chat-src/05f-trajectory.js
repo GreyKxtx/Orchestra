@@ -342,6 +342,8 @@
   let trajRecorded = null;
   /** Set when the host could not fetch the log; shown instead of a false "not recorded". */
   let trajError = "";
+  /** Lines of the log the core could not read: what is shown is not all of it. */
+  let trajUnreadable = 0;
   let trajRenderQueued = false;
   /** The row whose details the side panel is showing, by key. */
   let trajSelectedKey = "";
@@ -427,6 +429,7 @@
     trajEvents = [];
     trajRecorded = null;
     trajError = "";
+    trajUnreadable = 0;
     trajSelectedKey = "";
     trajRowsCache = [];
     scheduleTrajectoryRender();
@@ -444,7 +447,7 @@
    * it. An empty answer that succeeded still replaces: that one is the core
    * saying the session genuinely has no events.
    */
-  function replaceTrajectory(recorded, events, error) {
+  function replaceTrajectory(recorded, events, error, unreadable) {
     const list = Array.isArray(events) ? events.slice() : [];
     const failed = typeof error === "string" && error !== "";
     trajError = failed ? error : "";
@@ -453,6 +456,7 @@
       return;
     }
     trajRecorded = Boolean(recorded);
+    trajUnreadable = Number(unreadable) || 0;
     trajEvents = list;
     scheduleTrajectoryRender();
   }
@@ -495,9 +499,9 @@
       return;
     }
     if (rows.length === 0) {
-      trajectorySummary.textContent = i18n(
-        trajRecorded === null ? "traj.loading" : "traj.empty"
-      );
+      trajectorySummary.textContent = trajUnreadable
+        ? i18n("traj.unreadable", { n: trajUnreadable })
+        : i18n(trajRecorded === null ? "traj.loading" : "traj.empty");
       clearTrajChrome();
       return;
     }
@@ -518,6 +522,7 @@
     // These rows survived a failed re-read (see replaceTrajectory). Say so:
     // they are what the pane saw live, not what the core has on disk.
     if (trajError) summaryBits.push(i18n("traj.refresh_failed", { detail: trajError }));
+    if (trajUnreadable) summaryBits.push(i18n("traj.unreadable", { n: trajUnreadable }));
     trajectorySummary.textContent = summaryBits.join(" · ");
     renderTrajTimeline(rows);
     const frag = document.createDocumentFragment();

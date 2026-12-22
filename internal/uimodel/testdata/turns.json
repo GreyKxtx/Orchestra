@@ -1,0 +1,2345 @@
+{
+ "about": "One turn per case: the notifications the core sends (at_ms after the turn began) and the rows a chat keeps of them. Read by the recorder's test, the TUI's and the web adapter's. Rows are written by: go test ./internal/uimodel -run TestTurnRecorder_Fixture -update",
+ "turn_id": "t1",
+ "mode": "build",
+ "model": "test-model",
+ "started_at": "2026-01-02T03:04:05Z",
+ "cases": [
+  {
+   "name": "a plain answer with a thought before it",
+   "events": [
+    {
+     "at_ms": 10,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "context_estimate",
+      "content": "",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1",
+      "data": {
+       "prompt_tokens": 9000,
+       "completion_tokens": 0,
+       "total_tokens": 9000,
+       "source": "estimate"
+      }
+     }
+    },
+    {
+     "at_ms": 20,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "reasoning_delta",
+      "content": "They ask ",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1"
+     }
+    },
+    {
+     "at_ms": 30,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "reasoning_delta",
+      "content": "for a greeting.",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1"
+     }
+    },
+    {
+     "at_ms": 40,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "message_delta",
+      "content": "Hel",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1"
+     }
+    },
+    {
+     "at_ms": 50,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "message_delta",
+      "content": "lo.",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1"
+     }
+    },
+    {
+     "at_ms": 60,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "done",
+      "content": "",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1"
+     }
+    },
+    {
+     "at_ms": 61,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "step_usage",
+      "content": "",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1",
+      "data": {
+       "prompt_tokens": 1200,
+       "completion_tokens": 40,
+       "total_tokens": 1240
+      }
+     }
+    },
+    {
+     "at_ms": 70,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "step_done",
+      "content": "final",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1"
+     }
+    }
+   ],
+   "finish": {
+    "at_ms": 100
+   },
+   "rows": [
+    {
+     "role": "assistant",
+     "turn_id": "t1",
+     "text": "Hello.",
+     "segments": [
+      {
+       "kind": "reasoning",
+       "text": "They ask for a greeting."
+      },
+      {
+       "kind": "text",
+       "text": "Hello."
+      }
+     ],
+     "reasoning": "They ask for a greeting.",
+     "started_at": "2026-01-02T03:04:05Z",
+     "duration_ms": 100,
+     "tokens_in": 1200,
+     "tokens_out": 40,
+     "prompt_ctx": 1200,
+     "mode": "build",
+     "model": "test-model"
+    }
+   ]
+  },
+  {
+   "name": "text, calls and text stay in the order they came",
+   "events": [
+    {
+     "at_ms": 10,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "message_delta",
+      "content": "I'll look at it.",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1"
+     }
+    },
+    {
+     "at_ms": 20,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "tool_call_start",
+      "content": "",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1",
+      "tool_call_id": "c1",
+      "tool_call_name": "read"
+     }
+    },
+    {
+     "at_ms": 21,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "tool_call_delta",
+      "content": "",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1",
+      "tool_call_id": "c1",
+      "args_delta": "{\"path\":"
+     }
+    },
+    {
+     "at_ms": 22,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "tool_call_delta",
+      "content": "",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1",
+      "tool_call_id": "c1",
+      "args_delta": "\"a.go\"}"
+     }
+    },
+    {
+     "at_ms": 23,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "tool_call_start",
+      "content": "",
+      "tool_call_index": 1,
+      "session_id": "s1",
+      "turn_id": "t1",
+      "tool_call_id": "c2",
+      "tool_call_name": "edit"
+     }
+    },
+    {
+     "at_ms": 24,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "tool_call_delta",
+      "content": "",
+      "tool_call_index": 1,
+      "session_id": "s1",
+      "turn_id": "t1",
+      "tool_call_id": "c2",
+      "args_delta": "{\"path\":\"b.go\",\"search\":\"x\",\"replace\":\"y\"}"
+     }
+    },
+    {
+     "at_ms": 25,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "step_usage",
+      "content": "",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1",
+      "data": {
+       "prompt_tokens": 1000,
+       "completion_tokens": 50,
+       "total_tokens": 1050
+      }
+     }
+    },
+    {
+     "at_ms": 120,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "tool_call_completed",
+      "content": "package a",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1",
+      "tool_call_id": "c1",
+      "tool_call_name": "read"
+     }
+    },
+    {
+     "at_ms": 220,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "tool_call_completed",
+      "content": "error: b.go: no match",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1",
+      "tool_call_id": "c2",
+      "tool_call_name": "edit"
+     }
+    },
+    {
+     "at_ms": 221,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "step_done",
+      "content": "tool_call",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1"
+     }
+    },
+    {
+     "at_ms": 300,
+     "method": "agent/event",
+     "params": {
+      "step": 2,
+      "type": "reasoning_delta",
+      "content": "b.go differs.",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1"
+     }
+    },
+    {
+     "at_ms": 310,
+     "method": "agent/event",
+     "params": {
+      "step": 2,
+      "type": "tool_call_start",
+      "content": "",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1",
+      "tool_call_id": "c3",
+      "tool_call_name": "edit"
+     }
+    },
+    {
+     "at_ms": 311,
+     "method": "agent/event",
+     "params": {
+      "step": 2,
+      "type": "tool_call_delta",
+      "content": "",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1",
+      "tool_call_id": "c3",
+      "args_delta": "{\"path\":\"b.go\"}"
+     }
+    },
+    {
+     "at_ms": 312,
+     "method": "agent/event",
+     "params": {
+      "step": 2,
+      "type": "step_usage",
+      "content": "",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1",
+      "data": {
+       "prompt_tokens": 1400,
+       "completion_tokens": 30,
+       "total_tokens": 1430
+      }
+     }
+    },
+    {
+     "at_ms": 350,
+     "method": "agent/event",
+     "params": {
+      "step": 2,
+      "type": "tool_call_completed",
+      "content": "{\"ok\":true}",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1",
+      "tool_call_id": "c3",
+      "tool_call_name": "edit",
+      "diagnostics": [
+       {
+        "start_line": 3,
+        "start_col": 1,
+        "severity": "error",
+        "source": "gopls",
+        "message": "undefined: y"
+       }
+      ]
+     }
+    },
+    {
+     "at_ms": 351,
+     "method": "agent/event",
+     "params": {
+      "step": 2,
+      "type": "step_done",
+      "content": "tool_call",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1"
+     }
+    },
+    {
+     "at_ms": 400,
+     "method": "agent/event",
+     "params": {
+      "step": 3,
+      "type": "message_delta",
+      "content": "Done: b.go says y.",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1"
+     }
+    },
+    {
+     "at_ms": 401,
+     "method": "agent/event",
+     "params": {
+      "step": 3,
+      "type": "step_usage",
+      "content": "",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1",
+      "data": {
+       "prompt_tokens": 1500,
+       "completion_tokens": 20,
+       "total_tokens": 1520
+      }
+     }
+    },
+    {
+     "at_ms": 402,
+     "method": "agent/event",
+     "params": {
+      "step": 3,
+      "type": "step_done",
+      "content": "final",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1"
+     }
+    }
+   ],
+   "finish": {
+    "at_ms": 500
+   },
+   "rows": [
+    {
+     "role": "assistant",
+     "turn_id": "t1",
+     "text": "I'll look at it.\n\nDone: b.go says y.",
+     "tool_blocks": [
+      {
+       "id": "c1",
+       "name": "read",
+       "args_raw": "{\"path\":\"a.go\"}",
+       "status": "completed",
+       "result": "package a",
+       "duration_ms": 100
+      },
+      {
+       "id": "c2",
+       "name": "edit",
+       "args_raw": "{\"path\":\"b.go\",\"search\":\"x\",\"replace\":\"y\"}",
+       "status": "failed",
+       "result": "error: b.go: no match",
+       "duration_ms": 197
+      },
+      {
+       "id": "c3",
+       "name": "edit",
+       "args_raw": "{\"path\":\"b.go\"}",
+       "status": "completed",
+       "result": "{\"ok\":true}",
+       "diagnostics": [
+        {
+         "start_line": 3,
+         "start_col": 1,
+         "severity": "error",
+         "source": "gopls",
+         "message": "undefined: y"
+        }
+       ],
+       "duration_ms": 40
+      }
+     ],
+     "segments": [
+      {
+       "kind": "text",
+       "text": "I'll look at it."
+      },
+      {
+       "kind": "tools",
+       "tools": [
+        {
+         "id": "c1",
+         "name": "read",
+         "args_raw": "{\"path\":\"a.go\"}",
+         "status": "completed",
+         "result": "package a",
+         "duration_ms": 100
+        },
+        {
+         "id": "c2",
+         "name": "edit",
+         "args_raw": "{\"path\":\"b.go\",\"search\":\"x\",\"replace\":\"y\"}",
+         "status": "failed",
+         "result": "error: b.go: no match",
+         "duration_ms": 197
+        }
+       ]
+      },
+      {
+       "kind": "reasoning",
+       "text": "b.go differs."
+      },
+      {
+       "kind": "tools",
+       "tools": [
+        {
+         "id": "c3",
+         "name": "edit",
+         "args_raw": "{\"path\":\"b.go\"}",
+         "status": "completed",
+         "result": "{\"ok\":true}",
+         "diagnostics": [
+          {
+           "start_line": 3,
+           "start_col": 1,
+           "severity": "error",
+           "source": "gopls",
+           "message": "undefined: y"
+          }
+         ],
+         "duration_ms": 40
+        }
+       ]
+      },
+      {
+       "kind": "text",
+       "text": "Done: b.go says y."
+      }
+     ],
+     "reasoning": "b.go differs.",
+     "started_at": "2026-01-02T03:04:05Z",
+     "duration_ms": 500,
+     "tokens_in": 3900,
+     "tokens_out": 100,
+     "prompt_ctx": 1500,
+     "mode": "build",
+     "model": "test-model"
+    }
+   ]
+  },
+  {
+   "name": "the text of an invalid step is taken back",
+   "events": [
+    {
+     "at_ms": 10,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "message_delta",
+      "content": "First I read.",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1"
+     }
+    },
+    {
+     "at_ms": 11,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "tool_call_start",
+      "content": "",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1",
+      "tool_call_id": "c1",
+      "tool_call_name": "read"
+     }
+    },
+    {
+     "at_ms": 12,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "tool_call_completed",
+      "content": "ok",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1",
+      "tool_call_id": "c1",
+      "tool_call_name": "read"
+     }
+    },
+    {
+     "at_ms": 13,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "step_done",
+      "content": "tool_call",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1"
+     }
+    },
+    {
+     "at_ms": 20,
+     "method": "agent/event",
+     "params": {
+      "step": 2,
+      "type": "message_delta",
+      "content": "{\"broken\": ",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1"
+     }
+    },
+    {
+     "at_ms": 21,
+     "method": "agent/event",
+     "params": {
+      "step": 2,
+      "type": "recoverable_error",
+      "content": "schema invalid: unexpected end",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1"
+     }
+    },
+    {
+     "at_ms": 22,
+     "method": "agent/event",
+     "params": {
+      "step": 2,
+      "type": "step_done",
+      "content": "invalid",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1"
+     }
+    },
+    {
+     "at_ms": 30,
+     "method": "agent/event",
+     "params": {
+      "step": 3,
+      "type": "message_delta",
+      "content": "It is fine.",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1"
+     }
+    },
+    {
+     "at_ms": 31,
+     "method": "agent/event",
+     "params": {
+      "step": 3,
+      "type": "step_done",
+      "content": "final",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1"
+     }
+    }
+   ],
+   "finish": {
+    "at_ms": 40
+   },
+   "rows": [
+    {
+     "role": "assistant",
+     "turn_id": "t1",
+     "text": "First I read.\n\nIt is fine.",
+     "tool_blocks": [
+      {
+       "id": "c1",
+       "name": "read",
+       "status": "completed",
+       "result": "ok",
+       "duration_ms": 1
+      }
+     ],
+     "segments": [
+      {
+       "kind": "text",
+       "text": "First I read."
+      },
+      {
+       "kind": "tools",
+       "tools": [
+        {
+         "id": "c1",
+         "name": "read",
+         "status": "completed",
+         "result": "ok",
+         "duration_ms": 1
+        }
+       ]
+      },
+      {
+       "kind": "notice",
+       "text": "schema invalid: unexpected end",
+       "notice_kind": "retry"
+      },
+      {
+       "kind": "text",
+       "text": "It is fine."
+      }
+     ],
+     "notices": [
+      {
+       "kind": "retry",
+       "text": "schema invalid: unexpected end"
+      }
+     ],
+     "started_at": "2026-01-02T03:04:05Z",
+     "duration_ms": 40,
+     "mode": "build",
+     "model": "test-model"
+    }
+   ]
+  },
+  {
+   "name": "a call the model began and the turn went on without",
+   "events": [
+    {
+     "at_ms": 10,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "tool_call_start",
+      "content": "",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1",
+      "tool_call_id": "c1",
+      "tool_call_name": "write"
+     }
+    },
+    {
+     "at_ms": 11,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "tool_call_delta",
+      "content": "",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1",
+      "tool_call_id": "c1",
+      "args_delta": "{\"path\":\"a"
+     }
+    },
+    {
+     "at_ms": 12,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "recoverable_error",
+      "content": "LLM stream cut off mid-answer; the partial answer above is discarded, retry 1/2: EOF",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1"
+     }
+    },
+    {
+     "at_ms": 20,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "tool_call_start",
+      "content": "",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1",
+      "tool_call_id": "c2",
+      "tool_call_name": "write"
+     }
+    },
+    {
+     "at_ms": 21,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "tool_call_delta",
+      "content": "",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1",
+      "tool_call_id": "c2",
+      "args_delta": "{\"path\":\"a.go\"}"
+     }
+    },
+    {
+     "at_ms": 30,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "tool_call_completed",
+      "content": "{}",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1",
+      "tool_call_id": "c2",
+      "tool_call_name": "write"
+     }
+    },
+    {
+     "at_ms": 31,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "step_done",
+      "content": "tool_call",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1"
+     }
+    },
+    {
+     "at_ms": 40,
+     "method": "agent/event",
+     "params": {
+      "step": 2,
+      "type": "message_delta",
+      "content": "Written.",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1"
+     }
+    },
+    {
+     "at_ms": 41,
+     "method": "agent/event",
+     "params": {
+      "step": 2,
+      "type": "step_done",
+      "content": "final",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1"
+     }
+    }
+   ],
+   "finish": {
+    "at_ms": 50
+   },
+   "rows": [
+    {
+     "role": "assistant",
+     "turn_id": "t1",
+     "text": "Written.",
+     "tool_blocks": [
+      {
+       "id": "c1",
+       "name": "write",
+       "args_raw": "{\"path\":\"a",
+       "status": "skipped",
+       "result": "skipped: the call was not run",
+       "duration_ms": 21
+      },
+      {
+       "id": "c2",
+       "name": "write",
+       "args_raw": "{\"path\":\"a.go\"}",
+       "status": "completed",
+       "result": "{}",
+       "duration_ms": 10
+      }
+     ],
+     "segments": [
+      {
+       "kind": "tools",
+       "tools": [
+        {
+         "id": "c1",
+         "name": "write",
+         "args_raw": "{\"path\":\"a",
+         "status": "skipped",
+         "result": "skipped: the call was not run",
+         "duration_ms": 21
+        }
+       ]
+      },
+      {
+       "kind": "notice",
+       "text": "LLM stream cut off mid-answer; the partial answer above is discarded, retry 1/2: EOF",
+       "notice_kind": "retry"
+      },
+      {
+       "kind": "tools",
+       "tools": [
+        {
+         "id": "c2",
+         "name": "write",
+         "args_raw": "{\"path\":\"a.go\"}",
+         "status": "completed",
+         "result": "{}",
+         "duration_ms": 10
+        }
+       ]
+      },
+      {
+       "kind": "text",
+       "text": "Written."
+      }
+     ],
+     "notices": [
+      {
+       "kind": "retry",
+       "text": "LLM stream cut off mid-answer; the partial answer above is discarded, retry 1/2: EOF"
+      }
+     ],
+     "started_at": "2026-01-02T03:04:05Z",
+     "duration_ms": 50,
+     "mode": "build",
+     "model": "test-model"
+    }
+   ]
+  },
+  {
+   "name": "a command's output is replaced by its result",
+   "events": [
+    {
+     "at_ms": 10,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "tool_call_start",
+      "content": "",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1",
+      "tool_call_id": "c1",
+      "tool_call_name": "bash"
+     }
+    },
+    {
+     "at_ms": 11,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "tool_call_start",
+      "content": "",
+      "tool_call_index": 1,
+      "session_id": "s1",
+      "turn_id": "t1",
+      "tool_call_id": "c2",
+      "tool_call_name": "read"
+     }
+    },
+    {
+     "at_ms": 20,
+     "method": "exec/output_chunk",
+     "params": {
+      "step": 1,
+      "chunk": "line 1\n",
+      "session_id": "s1",
+      "turn_id": "t1"
+     }
+    },
+    {
+     "at_ms": 21,
+     "method": "exec/output_chunk",
+     "params": {
+      "step": 1,
+      "chunk": "child output\n",
+      "session_id": "s1",
+      "turn_id": "t1",
+      "scope": "child",
+      "task_id": "task-1"
+     }
+    },
+    {
+     "at_ms": 22,
+     "method": "exec/output_chunk",
+     "params": {
+      "step": 1,
+      "chunk": "line 2\n",
+      "session_id": "s1",
+      "turn_id": "t1"
+     }
+    },
+    {
+     "at_ms": 30,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "tool_call_completed",
+      "content": "exit 0",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1",
+      "tool_call_id": "c1",
+      "tool_call_name": "bash"
+     }
+    },
+    {
+     "at_ms": 31,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "tool_call_completed",
+      "content": "skipped: denied by the user",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1",
+      "tool_call_id": "c2",
+      "tool_call_name": "read"
+     }
+    }
+   ],
+   "finish": {
+    "at_ms": 40
+   },
+   "rows": [
+    {
+     "role": "assistant",
+     "turn_id": "t1",
+     "tool_blocks": [
+      {
+       "id": "c1",
+       "name": "bash",
+       "status": "completed",
+       "result": "exit 0",
+       "duration_ms": 20
+      },
+      {
+       "id": "c2",
+       "name": "read",
+       "status": "skipped",
+       "result": "skipped: denied by the user",
+       "duration_ms": 20
+      }
+     ],
+     "segments": [
+      {
+       "kind": "tools",
+       "tools": [
+        {
+         "id": "c1",
+         "name": "bash",
+         "status": "completed",
+         "result": "exit 0",
+         "duration_ms": 20
+        },
+        {
+         "id": "c2",
+         "name": "read",
+         "status": "skipped",
+         "result": "skipped: denied by the user",
+         "duration_ms": 20
+        }
+       ]
+      }
+     ],
+     "started_at": "2026-01-02T03:04:05Z",
+     "duration_ms": 40,
+     "mode": "build",
+     "model": "test-model"
+    }
+   ]
+  },
+  {
+   "name": "an interjection ends one part of the answer and begins the next",
+   "events": [
+    {
+     "at_ms": 10,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "message_delta",
+      "content": "Working on A.",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1"
+     }
+    },
+    {
+     "at_ms": 20,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "tool_call_start",
+      "content": "",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1",
+      "tool_call_id": "c1",
+      "tool_call_name": "read"
+     }
+    },
+    {
+     "at_ms": 30,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "tool_call_completed",
+      "content": "ok",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1",
+      "tool_call_id": "c1",
+      "tool_call_name": "read"
+     }
+    },
+    {
+     "at_ms": 31,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "step_usage",
+      "content": "",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1",
+      "data": {
+       "prompt_tokens": 1000,
+       "completion_tokens": 10,
+       "total_tokens": 1010
+      }
+     }
+    },
+    {
+     "at_ms": 32,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "step_done",
+      "content": "tool_call",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1"
+     }
+    },
+    {
+     "at_ms": 40,
+     "method": "agent/event",
+     "params": {
+      "step": 0,
+      "type": "user_message",
+      "content": "do B instead",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1",
+      "data": {
+       "id": "i1"
+      }
+     }
+    },
+    {
+     "at_ms": 50,
+     "method": "agent/event",
+     "params": {
+      "step": 2,
+      "type": "message_delta",
+      "content": "Switching to B.",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1"
+     }
+    },
+    {
+     "at_ms": 51,
+     "method": "agent/event",
+     "params": {
+      "step": 2,
+      "type": "step_usage",
+      "content": "",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1",
+      "data": {
+       "prompt_tokens": 1100,
+       "completion_tokens": 20,
+       "total_tokens": 1120
+      }
+     }
+    },
+    {
+     "at_ms": 52,
+     "method": "agent/event",
+     "params": {
+      "step": 2,
+      "type": "step_done",
+      "content": "final",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1"
+     }
+    }
+   ],
+   "finish": {
+    "at_ms": 60
+   },
+   "rows": [
+    {
+     "role": "assistant",
+     "turn_id": "t1",
+     "text": "Working on A.",
+     "tool_blocks": [
+      {
+       "id": "c1",
+       "name": "read",
+       "status": "completed",
+       "result": "ok",
+       "duration_ms": 10
+      }
+     ],
+     "segments": [
+      {
+       "kind": "text",
+       "text": "Working on A."
+      },
+      {
+       "kind": "tools",
+       "tools": [
+        {
+         "id": "c1",
+         "name": "read",
+         "status": "completed",
+         "result": "ok",
+         "duration_ms": 10
+        }
+       ]
+      }
+     ],
+     "started_at": "2026-01-02T03:04:05Z",
+     "duration_ms": 40,
+     "tokens_in": 1000,
+     "tokens_out": 10,
+     "prompt_ctx": 1000,
+     "mode": "build",
+     "model": "test-model"
+    },
+    {
+     "role": "system",
+     "turn_id": "t1",
+     "text": "do B instead",
+     "system_kind": "interjection",
+     "started_at": "0001-01-01T00:00:00Z"
+    },
+    {
+     "role": "assistant",
+     "turn_id": "t1",
+     "text": "Switching to B.",
+     "segments": [
+      {
+       "kind": "text",
+       "text": "Switching to B."
+      }
+     ],
+     "started_at": "2026-01-02T03:04:05.04Z",
+     "duration_ms": 20,
+     "tokens_in": 1100,
+     "tokens_out": 20,
+     "prompt_ctx": 1100,
+     "mode": "build",
+     "model": "test-model"
+    }
+   ]
+  },
+  {
+   "name": "stopped by the person in the middle of a command",
+   "events": [
+    {
+     "at_ms": 10,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "message_delta",
+      "content": "Running the tests.",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1"
+     }
+    },
+    {
+     "at_ms": 20,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "tool_call_start",
+      "content": "",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1",
+      "tool_call_id": "c1",
+      "tool_call_name": "bash"
+     }
+    },
+    {
+     "at_ms": 21,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "tool_call_delta",
+      "content": "",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1",
+      "tool_call_id": "c1",
+      "args_delta": "{\"command\":\"go test ./...\"}"
+     }
+    },
+    {
+     "at_ms": 30,
+     "method": "exec/output_chunk",
+     "params": {
+      "step": 1,
+      "chunk": "ok pkg/a\n",
+      "session_id": "s1",
+      "turn_id": "t1"
+     }
+    }
+   ],
+   "finish": {
+    "at_ms": 1030,
+    "error": "context canceled",
+    "cancelled": true
+   },
+   "rows": [
+    {
+     "role": "assistant",
+     "turn_id": "t1",
+     "text": "Running the tests.",
+     "tool_blocks": [
+      {
+       "id": "c1",
+       "name": "bash",
+       "args_raw": "{\"command\":\"go test ./...\"}",
+       "status": "failed",
+       "result": "ok pkg/a\n[interrupted]",
+       "duration_ms": 1010
+      }
+     ],
+     "segments": [
+      {
+       "kind": "text",
+       "text": "Running the tests."
+      },
+      {
+       "kind": "tools",
+       "tools": [
+        {
+         "id": "c1",
+         "name": "bash",
+         "args_raw": "{\"command\":\"go test ./...\"}",
+         "status": "failed",
+         "result": "ok pkg/a\n[interrupted]",
+         "duration_ms": 1010
+        }
+       ]
+      },
+      {
+       "kind": "notice",
+       "text": "the turn was stopped",
+       "notice_kind": "info"
+      }
+     ],
+     "notices": [
+      {
+       "kind": "info",
+       "text": "the turn was stopped"
+      }
+     ],
+     "started_at": "2026-01-02T03:04:05Z",
+     "duration_ms": 1030,
+     "mode": "build",
+     "model": "test-model"
+    }
+   ]
+  },
+  {
+   "name": "the model failed after two calls",
+   "events": [
+    {
+     "at_ms": 10,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "tool_call_start",
+      "content": "",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1",
+      "tool_call_id": "c1",
+      "tool_call_name": "ls"
+     }
+    },
+    {
+     "at_ms": 20,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "tool_call_completed",
+      "content": "a.go",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1",
+      "tool_call_id": "c1",
+      "tool_call_name": "ls"
+     }
+    },
+    {
+     "at_ms": 21,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "step_done",
+      "content": "tool_call",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1"
+     }
+    },
+    {
+     "at_ms": 30,
+     "method": "agent/event",
+     "params": {
+      "step": 2,
+      "type": "tool_call_start",
+      "content": "",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1",
+      "tool_call_id": "c2",
+      "tool_call_name": "read"
+     }
+    },
+    {
+     "at_ms": 40,
+     "method": "agent/event",
+     "params": {
+      "step": 2,
+      "type": "tool_call_completed",
+      "content": "package a",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1",
+      "tool_call_id": "c2",
+      "tool_call_name": "read"
+     }
+    },
+    {
+     "at_ms": 41,
+     "method": "agent/event",
+     "params": {
+      "step": 2,
+      "type": "step_done",
+      "content": "tool_call",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1"
+     }
+    },
+    {
+     "at_ms": 50,
+     "method": "agent/event",
+     "params": {
+      "step": 3,
+      "type": "error",
+      "content": "llm: 500 internal error",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1",
+      "error": "llm: 500 internal error"
+     }
+    }
+   ],
+   "finish": {
+    "at_ms": 60,
+    "error": "llm: 500 internal error"
+   },
+   "rows": [
+    {
+     "role": "assistant",
+     "turn_id": "t1",
+     "tool_blocks": [
+      {
+       "id": "c1",
+       "name": "ls",
+       "status": "completed",
+       "result": "a.go",
+       "duration_ms": 10
+      },
+      {
+       "id": "c2",
+       "name": "read",
+       "status": "completed",
+       "result": "package a",
+       "duration_ms": 10
+      }
+     ],
+     "segments": [
+      {
+       "kind": "tools",
+       "tools": [
+        {
+         "id": "c1",
+         "name": "ls",
+         "status": "completed",
+         "result": "a.go",
+         "duration_ms": 10
+        },
+        {
+         "id": "c2",
+         "name": "read",
+         "status": "completed",
+         "result": "package a",
+         "duration_ms": 10
+        }
+       ]
+      },
+      {
+       "kind": "notice",
+       "text": "llm: 500 internal error",
+       "notice_kind": "error"
+      }
+     ],
+     "notices": [
+      {
+       "kind": "error",
+       "text": "llm: 500 internal error"
+      }
+     ],
+     "started_at": "2026-01-02T03:04:05Z",
+     "duration_ms": 60,
+     "mode": "build",
+     "model": "test-model"
+    }
+   ]
+  },
+  {
+   "name": "a turn that said and did nothing leaves no row",
+   "events": [
+    {
+     "at_ms": 10,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "done",
+      "content": "",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1"
+     }
+    },
+    {
+     "at_ms": 11,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "step_done",
+      "content": "final",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1"
+     }
+    }
+   ],
+   "finish": {
+    "at_ms": 20
+   },
+   "rows": []
+  },
+  {
+   "name": "what subagents do is not in the answer",
+   "events": [
+    {
+     "at_ms": 10,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "tool_call_start",
+      "content": "",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1",
+      "tool_call_id": "c1",
+      "tool_call_name": "task_spawn"
+     }
+    },
+    {
+     "at_ms": 12,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "child_started",
+      "content": "look around",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1",
+      "scope": "child",
+      "task_id": "task-1",
+      "parent_tool_call_id": "c1",
+      "subagent_type": "explore"
+     }
+    },
+    {
+     "at_ms": 13,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "message_delta",
+      "content": "child text",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1",
+      "scope": "child",
+      "task_id": "task-1"
+     }
+    },
+    {
+     "at_ms": 14,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "tool_call_start",
+      "content": "",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1",
+      "scope": "child",
+      "task_id": "task-1",
+      "tool_call_id": "x1",
+      "tool_call_name": "grep"
+     }
+    },
+    {
+     "at_ms": 15,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "step_usage",
+      "content": "",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1",
+      "scope": "child",
+      "task_id": "task-1",
+      "data": {
+       "prompt_tokens": 5000,
+       "completion_tokens": 500,
+       "total_tokens": 5500
+      }
+     }
+    },
+    {
+     "at_ms": 16,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "child_done",
+      "content": "found it",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1",
+      "scope": "child",
+      "task_id": "task-1",
+      "status": "done"
+     }
+    },
+    {
+     "at_ms": 20,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "tool_call_completed",
+      "content": "{\"task_id\":\"task-1\"}",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1",
+      "tool_call_id": "c1",
+      "tool_call_name": "task_spawn"
+     }
+    },
+    {
+     "at_ms": 21,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "step_done",
+      "content": "tool_call",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1"
+     }
+    },
+    {
+     "at_ms": 30,
+     "method": "agent/event",
+     "params": {
+      "step": 2,
+      "type": "message_delta",
+      "content": "It is in a.go.",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1"
+     }
+    },
+    {
+     "at_ms": 31,
+     "method": "agent/event",
+     "params": {
+      "step": 2,
+      "type": "step_done",
+      "content": "final",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1"
+     }
+    }
+   ],
+   "finish": {
+    "at_ms": 40
+   },
+   "rows": [
+    {
+     "role": "assistant",
+     "turn_id": "t1",
+     "text": "It is in a.go.",
+     "tool_blocks": [
+      {
+       "id": "c1",
+       "name": "task_spawn",
+       "status": "completed",
+       "result": "{\"task_id\":\"task-1\"}",
+       "duration_ms": 10
+      }
+     ],
+     "segments": [
+      {
+       "kind": "tools",
+       "tools": [
+        {
+         "id": "c1",
+         "name": "task_spawn",
+         "status": "completed",
+         "result": "{\"task_id\":\"task-1\"}",
+         "duration_ms": 10
+        }
+       ]
+      },
+      {
+       "kind": "text",
+       "text": "It is in a.go."
+      }
+     ],
+     "started_at": "2026-01-02T03:04:05Z",
+     "duration_ms": 40,
+     "mode": "build",
+     "model": "test-model"
+    }
+   ]
+  },
+  {
+   "name": "notices and the checklist stand where they happened",
+   "events": [
+    {
+     "at_ms": 5,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "recoverable_error",
+      "content": "CONTEXT_PRESSURE",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1"
+     }
+    },
+    {
+     "at_ms": 10,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "tool_call_start",
+      "content": "",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1",
+      "tool_call_id": "c1",
+      "tool_call_name": "todowrite"
+     }
+    },
+    {
+     "at_ms": 11,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "todos_updated",
+      "content": "[{\"id\":\"1\",\"content\":\"read\",\"status\":\"in_progress\"}]",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1"
+     }
+    },
+    {
+     "at_ms": 12,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "tool_call_completed",
+      "content": "ok",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1",
+      "tool_call_id": "c1",
+      "tool_call_name": "todowrite"
+     }
+    },
+    {
+     "at_ms": 13,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "step_done",
+      "content": "tool_call",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1"
+     }
+    },
+    {
+     "at_ms": 20,
+     "method": "agent/event",
+     "params": {
+      "step": 2,
+      "type": "recoverable_error",
+      "content": "Model returned an empty response. Call a tool (read, grep, ls) or answer in plain text.",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1"
+     }
+    },
+    {
+     "at_ms": 21,
+     "method": "agent/event",
+     "params": {
+      "step": 2,
+      "type": "recoverable_error",
+      "content": "CONTEXT_COMPACTED",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1"
+     }
+    },
+    {
+     "at_ms": 22,
+     "method": "agent/event",
+     "params": {
+      "step": 2,
+      "type": "recoverable_error",
+      "content": "CONTEXT_COMPACTED",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1"
+     }
+    },
+    {
+     "at_ms": 30,
+     "method": "agent/event",
+     "params": {
+      "step": 2,
+      "type": "todos_updated",
+      "content": "[{\"id\":\"1\",\"content\":\"read\",\"status\":\"completed\"}]",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1"
+     }
+    },
+    {
+     "at_ms": 31,
+     "method": "agent/event",
+     "params": {
+      "step": 2,
+      "type": "message_delta",
+      "content": "All read.",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1"
+     }
+    },
+    {
+     "at_ms": 32,
+     "method": "agent/event",
+     "params": {
+      "step": 2,
+      "type": "step_done",
+      "content": "final",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1"
+     }
+    }
+   ],
+   "finish": {
+    "at_ms": 40
+   },
+   "rows": [
+    {
+     "role": "assistant",
+     "turn_id": "t1",
+     "text": "All read.",
+     "tool_blocks": [
+      {
+       "id": "c1",
+       "name": "todowrite",
+       "status": "completed",
+       "result": "ok",
+       "duration_ms": 2
+      }
+     ],
+     "segments": [
+      {
+       "kind": "notice",
+       "text": "CONTEXT_PRESSURE",
+       "notice_kind": "info"
+      },
+      {
+       "kind": "tools",
+       "tools": [
+        {
+         "id": "c1",
+         "name": "todowrite",
+         "status": "completed",
+         "result": "ok",
+         "duration_ms": 2
+        }
+       ]
+      },
+      {
+       "kind": "todos",
+       "todos": [
+        {
+         "id": "1",
+         "content": "read",
+         "status": "completed"
+        }
+       ]
+      },
+      {
+       "kind": "notice",
+       "text": "CONTEXT_COMPACTED",
+       "notice_kind": "info"
+      },
+      {
+       "kind": "text",
+       "text": "All read."
+      }
+     ],
+     "notices": [
+      {
+       "kind": "info",
+       "text": "CONTEXT_PRESSURE"
+      },
+      {
+       "kind": "info",
+       "text": "CONTEXT_COMPACTED"
+      }
+     ],
+     "started_at": "2026-01-02T03:04:05Z",
+     "duration_ms": 40,
+     "mode": "build",
+     "model": "test-model"
+    }
+   ]
+  },
+  {
+   "name": "a call without an id is the one the result is for",
+   "events": [
+    {
+     "at_ms": 10,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "tool_call_start",
+      "content": "",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1",
+      "tool_call_name": "ls"
+     }
+    },
+    {
+     "at_ms": 11,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "tool_call_delta",
+      "content": "",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1",
+      "args_delta": "{}"
+     }
+    },
+    {
+     "at_ms": 12,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "tool_call_start",
+      "content": "",
+      "tool_call_index": 1,
+      "session_id": "s1",
+      "turn_id": "t1",
+      "tool_call_name": "read"
+     }
+    },
+    {
+     "at_ms": 20,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "tool_call_completed",
+      "content": "b",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1",
+      "tool_call_id": "call_1_7_1",
+      "tool_call_name": "read"
+     }
+    },
+    {
+     "at_ms": 21,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "tool_call_completed",
+      "content": "a",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1",
+      "tool_call_id": "call_1_7_0",
+      "tool_call_name": "ls"
+     }
+    },
+    {
+     "at_ms": 22,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "step_done",
+      "content": "tool_call",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1"
+     }
+    },
+    {
+     "at_ms": 30,
+     "method": "agent/event",
+     "params": {
+      "step": 2,
+      "type": "tool_call_completed",
+      "content": "a call nobody saw start",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1",
+      "tool_call_id": "c9",
+      "tool_call_name": "grep"
+     }
+    }
+   ],
+   "finish": {
+    "at_ms": 40
+   },
+   "rows": [
+    {
+     "role": "assistant",
+     "turn_id": "t1",
+     "tool_blocks": [
+      {
+       "id": "call_1_7_0",
+       "name": "ls",
+       "args_raw": "{}",
+       "status": "completed",
+       "result": "a",
+       "duration_ms": 11
+      },
+      {
+       "id": "call_1_7_1",
+       "name": "read",
+       "status": "completed",
+       "result": "b",
+       "duration_ms": 8
+      },
+      {
+       "id": "c9",
+       "name": "grep",
+       "status": "completed",
+       "result": "a call nobody saw start"
+      }
+     ],
+     "segments": [
+      {
+       "kind": "tools",
+       "tools": [
+        {
+         "id": "call_1_7_0",
+         "name": "ls",
+         "args_raw": "{}",
+         "status": "completed",
+         "result": "a",
+         "duration_ms": 11
+        },
+        {
+         "id": "call_1_7_1",
+         "name": "read",
+         "status": "completed",
+         "result": "b",
+         "duration_ms": 8
+        },
+        {
+         "id": "c9",
+         "name": "grep",
+         "status": "completed",
+         "result": "a call nobody saw start"
+        }
+       ]
+      }
+     ],
+     "started_at": "2026-01-02T03:04:05Z",
+     "duration_ms": 40,
+     "mode": "build",
+     "model": "test-model"
+    }
+   ]
+  },
+  {
+   "name": "the turn goes on in another mode, whose steps are counted anew",
+   "events": [
+    {
+     "at_ms": 10,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "message_delta",
+      "content": "The plan is ready.",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1"
+     }
+    },
+    {
+     "at_ms": 11,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "tool_call_start",
+      "content": "",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1",
+      "tool_call_id": "c1",
+      "tool_call_name": "plan_exit"
+     }
+    },
+    {
+     "at_ms": 20,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "tool_call_completed",
+      "content": "approved",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1",
+      "tool_call_id": "c1",
+      "tool_call_name": "plan_exit"
+     }
+    },
+    {
+     "at_ms": 21,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "step_done",
+      "content": "final",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1"
+     }
+    },
+    {
+     "at_ms": 22,
+     "method": "agent/event",
+     "params": {
+      "step": 0,
+      "type": "mode_route",
+      "content": "",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1",
+      "data": {
+       "from": "plan",
+       "to": "build"
+      }
+     }
+    },
+    {
+     "at_ms": 30,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "message_delta",
+      "content": "Building.",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1"
+     }
+    },
+    {
+     "at_ms": 31,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "tool_call_start",
+      "content": "",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1",
+      "tool_call_id": "c2",
+      "tool_call_name": "write"
+     }
+    },
+    {
+     "at_ms": 40,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "tool_call_completed",
+      "content": "{}",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1",
+      "tool_call_id": "c2",
+      "tool_call_name": "write"
+     }
+    },
+    {
+     "at_ms": 41,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "step_done",
+      "content": "tool_call",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1"
+     }
+    },
+    {
+     "at_ms": 50,
+     "method": "agent/event",
+     "params": {
+      "step": 2,
+      "type": "message_delta",
+      "content": "Built.",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1"
+     }
+    },
+    {
+     "at_ms": 51,
+     "method": "agent/event",
+     "params": {
+      "step": 2,
+      "type": "step_done",
+      "content": "final",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1"
+     }
+    }
+   ],
+   "finish": {
+    "at_ms": 60
+   },
+   "rows": [
+    {
+     "role": "assistant",
+     "turn_id": "t1",
+     "text": "The plan is ready.\n\nBuilding.\n\nBuilt.",
+     "tool_blocks": [
+      {
+       "id": "c1",
+       "name": "plan_exit",
+       "status": "completed",
+       "result": "approved",
+       "duration_ms": 9
+      },
+      {
+       "id": "c2",
+       "name": "write",
+       "status": "completed",
+       "result": "{}",
+       "duration_ms": 9
+      }
+     ],
+     "segments": [
+      {
+       "kind": "text",
+       "text": "The plan is ready."
+      },
+      {
+       "kind": "tools",
+       "tools": [
+        {
+         "id": "c1",
+         "name": "plan_exit",
+         "status": "completed",
+         "result": "approved",
+         "duration_ms": 9
+        }
+       ]
+      },
+      {
+       "kind": "notice",
+       "text": "mode: plan → build",
+       "notice_kind": "info"
+      },
+      {
+       "kind": "text",
+       "text": "Building."
+      },
+      {
+       "kind": "tools",
+       "tools": [
+        {
+         "id": "c2",
+         "name": "write",
+         "status": "completed",
+         "result": "{}",
+         "duration_ms": 9
+        }
+       ]
+      },
+      {
+       "kind": "text",
+       "text": "Built."
+      }
+     ],
+     "notices": [
+      {
+       "kind": "info",
+       "text": "mode: plan → build"
+      }
+     ],
+     "started_at": "2026-01-02T03:04:05Z",
+     "duration_ms": 60,
+     "mode": "build",
+     "model": "test-model"
+    }
+   ]
+  }
+ ]
+}

@@ -50,17 +50,23 @@ func (env EventEnvelope) stamp(ev wire.AgentEvent, child *ChildScopeMeta) wire.A
 }
 
 // buildAgentOnEvent translates agent.AgentEvent to JSON-RPC notifications.
-func buildAgentOnEvent(notify func(method string, params any), env EventEnvelope) func(agent.AgentEvent) {
-	return buildAgentOnEventWithChild(notify, env, nil)
+// flush sends the text still held back to be sent in larger pieces.
+func buildAgentOnEvent(notify func(method string, params any), env EventEnvelope) (onEvent func(agent.AgentEvent), flush func()) {
+	return agentEventSink(notify, env, nil)
 }
 
 // buildAgentOnEventWithChild is like buildAgentOnEvent but tags every notification
 // with child scope metadata (task_id, parent_tool_call_id, subagent_type).
 func buildAgentOnEventWithChild(notify func(method string, params any), env EventEnvelope, child *ChildScopeMeta) func(agent.AgentEvent) {
-	emit := func(ev agent.AgentEvent) {
+	onEvent, _ := agentEventSink(notify, env, child)
+	return onEvent
+}
+
+func agentEventSink(notify func(method string, params any), env EventEnvelope, child *ChildScopeMeta) (onEvent func(agent.AgentEvent), flush func()) {
+	handle, flush := wrapStreamDebounce(func(ev agent.AgentEvent) {
 		emitAgentStreamEvent(notify, env, child, ev)
-	}
-	return wrapStreamDebounce(emit)
+	})
+	return splitThinking(handle), flush
 }
 
 // childEventsFor is how the children of a call report to its client:
@@ -109,6 +115,11 @@ func emitAgentStreamEvent(notify func(method string, params any), env EventEnvel
 	case llm.StreamEventPendingOps:
 		var ops wire.PendingOps
 		if err := json.Unmarshal([]byte(ev.Stream.Content), &ops); err == nil {
+			if ops.TurnPaths == nil {
+				// What the agent reports is its own turn's; a session adds what
+				// waited from before and says which is which (pendingNews).
+				ops.TurnPaths = opsPaths(ops.Ops)
+			}
 			out.Data = ops
 			notify(wire.NotifyAgentEvent, env.stamp(out, child))
 			return
@@ -145,4 +156,14 @@ func emitAgentStreamEvent(notify func(method string, params any), env EventEnvel
 		}
 	}
 	notify(wire.NotifyAgentEvent, env.stamp(out, child))
+}
+
+func opsPaths(in []map[string]any) []string {
+	out := make([]string, 0, len(in))
+	for _, op := range in {
+		if p, _ := op["path"].(string); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
 }

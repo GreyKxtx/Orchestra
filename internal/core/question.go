@@ -5,6 +5,7 @@ import (
 	"sync"
 
 	"github.com/orchestra/orchestra/internal/tools"
+	"github.com/orchestra/orchestra/protocol/wire"
 )
 
 // rpcQuestionAsker routes question prompts through the server-initiated
@@ -32,8 +33,12 @@ func (r *rpcQuestionAsker) Ask(ctx context.Context, questions []tools.QuestionIt
 	var resp struct {
 		Answers []string `json:"answers"`
 	}
-	req := map[string]any{"questions": questions}
-	if err := r.requestFn(ctx, "question/ask", req, &resp); err != nil {
+	env := askedBy(ctx)
+	req := wire.QuestionAsk{SessionID: env.SessionID, TurnID: env.TurnID}
+	for _, q := range questions {
+		req.Questions = append(req.Questions, wire.QuestionItem(q))
+	}
+	if err := r.requestFn(ctx, wire.RequestQuestionAsk, req, &resp); err != nil {
 		return nil, err
 	}
 	return resp.Answers, nil

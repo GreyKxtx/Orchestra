@@ -27,6 +27,18 @@ export type ServerRequestHandler = (
   id: number | string
 ) => Promise<unknown> | unknown;
 
+/** The core's answer that a request failed; any other error is one it never answered with. */
+export class RpcError extends Error {
+  constructor(
+    readonly code: number,
+    message: string,
+    /** What went wrong, in the core's words: "Internal error" keeps them in data.error. */
+    readonly reason: string = message
+  ) {
+    super(`rpc error ${code}: ${message}`);
+  }
+}
+
 /**
  * Minimal JSON-RPC 2.0 client over orchestra core stdio.
  * - "notification" — server notifications (no id)
@@ -285,7 +297,10 @@ export class RpcClient extends EventEmitter {
     this.pending.delete(msg.id);
 
     if (msg.error) {
-      pending.reject(new Error(`rpc error ${msg.error.code}: ${msg.error.message}`));
+      const data = msg.error.data as { error?: unknown } | undefined;
+      pending.reject(
+        new RpcError(msg.error.code, msg.error.message, typeof data?.error === "string" ? data.error : undefined)
+      );
       return;
     }
     pending.resolve(msg.result);

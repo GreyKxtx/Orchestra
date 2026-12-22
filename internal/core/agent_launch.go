@@ -124,8 +124,12 @@ func (l *agentLaunch) RunContext(ctx context.Context) context.Context {
 		return ctx
 	}
 	// Consent prompts raised under the turn — an exec.run, a language server
-	// to install — go to this turn's client.
-	ctx = permission.WithRequester(ctx, l.Opts.PermissionRequester)
+	// to install — go to this turn's client,
+	// and say whose turn it is, as its questions do.
+	ctx = withAsker(ctx, l.EventEnvelope)
+	if ask := l.Opts.PermissionRequester; ask != nil {
+		ctx = permission.WithRequester(ctx, turnRequester{Requester: ask, env: l.EventEnvelope})
+	}
 	if l.EventEnvelope.TurnID == "" {
 		return ctx
 	}
@@ -240,6 +244,7 @@ type turnPrep struct {
 
 	trajectory  *trajectory.Writer
 	onEvent     func(agent.AgentEvent)
+	flushEvents func()
 	agentLogger *llm.Logger
 	hooks       agent.HooksRunner
 
@@ -287,7 +292,7 @@ func (c *Core) prepareAgentLaunch(ctx context.Context, spec agentLaunchSpec) (la
 			_ = p.trajectory.Close()
 		}
 	}()
-	p.onEvent = turnEventSink(p.spec, p.env)
+	p.onEvent, p.flushEvents = turnEventSink(p.spec, p.env)
 	c.routeTurn(ctx, p)
 	if err := c.resolveTurnAgent(p); err != nil {
 		return nil, err
@@ -448,11 +453,11 @@ func (c *Core) traceTurn(p *turnPrep) {
 
 // turnEventSink is where the top-level agent's events go: the client's
 // notifications, and beside them the direct sink a run in-process renders
-// from.
-func turnEventSink(spec agentLaunchSpec, env EventEnvelope) func(agent.AgentEvent) {
-	var onEvent func(agent.AgentEvent)
+// from. flush sends what the notifications still hold back.
+func turnEventSink(spec agentLaunchSpec, env EventEnvelope) (onEvent func(agent.AgentEvent), flush func()) {
+	flush = func() {}
 	if spec.OnEvent != nil {
-		onEvent = buildAgentOnEvent(spec.OnEvent, env)
+		onEvent, flush = buildAgentOnEvent(spec.OnEvent, env)
 	}
 	if direct := spec.OnAgentEvent; direct != nil {
 		if notify := onEvent; notify != nil {
@@ -464,7 +469,7 @@ func turnEventSink(spec agentLaunchSpec, env EventEnvelope) func(agent.AgentEven
 			onEvent = direct
 		}
 	}
-	return onEvent
+	return onEvent, flush
 }
 
 // routeTurn settles the turn's mode: the one asked for, or for mode=agent
