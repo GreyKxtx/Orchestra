@@ -50,6 +50,11 @@
   let mcpIsNewCustom = false;
   /** @type {boolean} */
   let mcpToolsLoading = false;
+  /** The server whose tools were asked for last, by the name its answer has. */
+  let mcpToolsAsked = "";
+  /** The allow-list the form was filled from, and whether the switches are all the server's tools. @type {string[]} */
+  let mcpToolsSaved = [];
+  let mcpToolsKnown = false;
   /** @type {string} */
   let mcpCatalogFilter = "";
   /** @type {string} */

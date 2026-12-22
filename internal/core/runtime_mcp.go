@@ -116,14 +116,18 @@ func serverFromParams(p MCPServerParams) config.MCPServerConfig {
 		Env:          cloneStringMap(p.Env),
 		Disabled:     p.Disabled,
 		CallTimeoutS: p.CallTimeoutS,
-		AllowedTools: append([]string(nil), p.AllowedTools...),
+		AllowedTools: slices.Clone(p.AllowedTools), // nil when not sent, see updatedServer
 	}
 }
 
 // updatedServer is old with what the params say. They have no word for how a
 // remote server is reached and what a server may ask of the user; that stays,
-// and a command takes the place of an address.
+// and a command takes the place of an address. An allow-list that is not sent
+// stays too: only an empty one allows every tool.
 func updatedServer(old, params config.MCPServerConfig) config.MCPServerConfig {
+	if params.AllowedTools == nil {
+		params.AllowedTools = old.AllowedTools
+	}
 	if len(params.Command) > 0 {
 		params.AllowSampling, params.AllowElicitation = old.AllowSampling, old.AllowElicitation
 		return params

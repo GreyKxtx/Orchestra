@@ -833,7 +833,7 @@
       "type": "object"
     },
     "MCPServerParams": {
-      "description": "MCPServerParams is the JSON shape for one MCP server (upsert / test).\nUpdating a server, mcp.upsert keeps what is not here (its URL, headers,\nsampling and sign-in); a command takes the place of the URL.",
+      "description": "MCPServerParams is the JSON shape for one MCP server (upsert / test).\nUpdating a server, mcp.upsert keeps what is not here (its URL, headers,\nsampling and sign-in); a command takes the place of the URL. allowed_tools\nleft out keeps the server's list, and an empty one allows every tool.",
       "properties": {
         "allowed_tools": {
           "items": {

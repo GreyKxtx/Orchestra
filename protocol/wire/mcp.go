@@ -8,7 +8,8 @@ import (
 
 // MCPServerParams is the JSON shape for one MCP server (upsert / test).
 // Updating a server, mcp.upsert keeps what is not here (its URL, headers,
-// sampling and sign-in); a command takes the place of the URL.
+// sampling and sign-in); a command takes the place of the URL. allowed_tools
+// left out keeps the server's list, and an empty one allows every tool.
 type MCPServerParams struct {
 	Name         string            `json:"name"`
 	Command      []string          `json:"command"`

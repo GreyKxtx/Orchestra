@@ -3515,7 +3515,7 @@ test("what the settings panel saves reaches the project's core", async () => {
   b.postFromFrame("settings-frame", { type: "upsertMCP", name: "files", command: "npx files", env: "", allowed_tools: [], disabled: false });
   await tick();
   const saved = b.sent.find((m) => m.method === "mcp.upsert");
-  assert.deepEqual(plain(saved.params.server), { name: "files", command: ["npx", "files"], disabled: false });
+  assert.deepEqual(plain(saved.params.server), { name: "files", command: ["npx", "files"], disabled: false, allowed_tools: [] });
   b.deliverTo("A", { jsonrpc: "2.0", id: saved.id, result: { servers: [] } });
   await tick();
   assert.equal(posted.find((m) => m.type === "error"), undefined);
@@ -5438,4 +5438,112 @@ test("older messages shown during a turn leave the running answer alone", async 
   const said = page.querySelectorAll(".turn-text").map((n) => n.textContent);
   assert.deepEqual(said.filter((t) => t.includes("The answer")), ["The answer begins and goes on."]);
   assert.equal(said[0], "a0", "the older messages are not above the others");
+});
+
+// ---- the settings panel ----------------------------------------------------
+
+/** The settings panel on its own: what it is told, what it asks for, what it shows. */
+function loadSettings() {
+  const document = miniDocument();
+  const listeners = [];
+  const posted = [];
+  const page = {
+    document,
+    console,
+    setTimeout,
+    clearTimeout,
+    navigator: { language: "en" },
+    localStorage: { getItem: () => null, setItem() {} },
+    requestAnimationFrame: (f) => setTimeout(f, 0),
+    acquireVsCodeApi: () => ({ postMessage: (m) => posted.push(m), getState: () => null, setState() {} }),
+    addEventListener: (type, f) => type === "message" && listeners.push(f),
+    removeEventListener() {},
+  };
+  page.window = page.parent = page;
+  vm.createContext(page);
+  vm.runInContext(fs.readFileSync(path.join(repoRoot, "ui/vscode/media/settings.bundle.js"), "utf8"), page);
+  const id = (x) => document.getElementById(x);
+  const send = (msg) => listeners.forEach((f) => f({ data: msg, source: page, origin: "null" }));
+  const llm = (models) => ({
+    activeProvider: "p",
+    activeModel: "old",
+    providers: [{ key: "p", name: "p", active: true, ready: true, current_model: "old", api_base: "http://x", models }],
+  });
+  return {
+    id,
+    send,
+    posted,
+    llm,
+    state: (servers) =>
+      send({
+        type: "state",
+        llm: {},
+        prompt: {},
+        agents: { agents: [] },
+        index: {},
+        skills: [],
+        extension: {},
+        providerCatalog: llm(undefined),
+        mcp: { servers },
+        mcpCatalog: { entries: [] },
+      }),
+    openServer: (n) => id("mcpList").querySelectorAll(".mcp-installed-row-main")[n].click(),
+    toolBoxes: () => id("mcpToolsList").querySelectorAll("input"),
+    /** What Save sends as the server's allow-list. */
+    savedTools: () => {
+      posted.length = 0;
+      id("saveMCP").click();
+      const sent = posted.find((m) => m.type === "upsertMCP");
+      return sent && plain(sent.allowed_tools);
+    },
+  };
+}
+
+const limited = { name: "gh", command: ["npx", "gh"], allowed_tools: ["read_*"] };
+
+test("Save keeps a server's allowed tools that nobody has switched", () => {
+  for (const [what, server] of [
+    ["off", { ...limited, disabled: true, status: "disabled" }],
+    ["its tools still loading", { ...limited, status: "error" }],
+    ["its tools known, one allowed by a pattern", { ...limited, status: "running", tools: ["read_issue", "close_issue"] }],
+  ]) {
+    const s = loadSettings();
+    s.state([server]);
+    s.openServer(0);
+    assert.deepEqual(s.savedTools(), ["read_*"], what);
+  }
+});
+
+test("the switches of a server's tools say what is allowed, and Save sends what they say", () => {
+  const s = loadSettings();
+  const server = { ...limited, status: "running", tools: ["read_issue", "close_issue"] };
+  s.state([server]);
+  s.openServer(0);
+  assert.deepEqual(s.toolBoxes().map((b) => b.checked), [true, false]);
+  s.toolBoxes()[1].checked = true;
+  assert.deepEqual(s.savedTools(), [], "every tool of a known list is all of them");
+
+  s.openServer(0);
+  s.toolBoxes()[0].checked = false;
+  s.toolBoxes()[1].checked = true;
+  assert.deepEqual(s.savedTools(), ["close_issue"]);
+
+  // No tool at all has no word in the config: an empty list allows every one.
+  s.openServer(0);
+  s.toolBoxes()[0].checked = false;
+  assert.equal(s.savedTools(), undefined, "all switched off was saved as all allowed");
+});
+
+test("the tools of one server are not drawn in another's form", () => {
+  const s = loadSettings();
+  s.state([
+    { ...limited, status: "error" },
+    { name: "docs", command: ["npx", "docs"], allowed_tools: ["search"], disabled: true, status: "disabled" },
+  ]);
+  s.openServer(0);
+  assert.equal(s.posted.find((m) => m.type === "testMCP").name, "gh");
+  s.openServer(1);
+  s.send({ type: "mcpTestResult", result: { ok: true, name: "gh", tools: ["read_issue"] } });
+  assert.deepEqual(s.toolBoxes().map((b) => b.getAttribute("data-tool")), ["search"]);
+  assert.deepEqual(s.savedTools(), ["search"]);
 });

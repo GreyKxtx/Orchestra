@@ -59,6 +59,24 @@ test("what the MCP form sends reaches the core as a server", async () => {
   assert.equal(p.error(), undefined);
 });
 
+test("an allow-list that is empty is sent, one the form does not have is not", async () => {
+  const p = panel();
+  for (const allowed_tools of ["", [], undefined, "read_file"]) {
+    await p.host.handle({ type: "upsertMCP", name: "files", command: "srv", allowed_tools });
+  }
+  assert.deepEqual(p.sent("mcp.upsert").map((x) => x.server.allowed_tools), [[], [], undefined, ["read_file"]]);
+});
+
+test("the test of a server answers the form that asked, also when it cannot be made", async () => {
+  const p = panel({
+    "mcp.test": () => {
+      throw new Error("mcp server not found");
+    },
+  });
+  await p.host.handle({ type: "testMCP", name: "far", command: "" });
+  assert.deepEqual(p.posted, [{ type: "mcpTestResult", result: { ok: false, name: "far", error: "mcp server not found" } }]);
+});
+
 test("saving an agent's prompt keeps the rest of it", async () => {
   const p = panel();
   await p.host.handle({ type: "upsertAgent", name: "critic", system_prompt: "new", tools: "read, grep" });

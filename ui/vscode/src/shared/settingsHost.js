@@ -335,7 +335,8 @@ const SETTINGS_ACTIONS = {
         env: envIn(msg.env),
         disabled: Boolean(msg.disabled),
         call_timeout_s: countIn(msg.call_timeout_s),
-        allowed_tools: namesIn(msg.allowed_tools),
+        // An empty list allows every tool, and none sent keeps the saved one.
+        allowed_tools: msg.allowed_tools === undefined ? undefined : (namesIn(msg.allowed_tools) ?? []),
       })
     );
     if (warnings.length > 0) {
@@ -360,7 +361,11 @@ const SETTINGS_ACTIONS = {
     const name = String(msg.name || "").trim();
     const command = commandIn(msg.command);
     const server = given({ name: name || "test", command, env: envIn(msg.env), call_timeout_s: countIn(msg.call_timeout_s) });
-    host.page.post({ type: "mcpTestResult", result: await core.testMCP(command.length > 0 ? { server } : { name }) });
+    const result = await core
+      .testMCP(command.length > 0 ? { server } : { name })
+      .catch((/** @type {any} */ err) => ({ ok: false, error: String(err?.message || err) }));
+    // The form waits for an answer about the server it has asked for.
+    host.page.post({ type: "mcpTestResult", result: { ...result, name: server.name } });
     return false;
   },
 };

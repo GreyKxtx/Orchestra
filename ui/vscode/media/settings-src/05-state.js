@@ -17,6 +17,7 @@
     }
     if (msg.type === "mcpTestResult") {
       const r = msg.result || {};
+      if (!mcpToolsLoading || r.name !== mcpToolsAsked) return; // of a form that is not open any more
       mcpToolsLoading = false;
       const out = el("mcpTestOut");
       if (out) {

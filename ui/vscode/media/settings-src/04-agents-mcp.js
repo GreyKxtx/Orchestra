@@ -86,7 +86,7 @@
     const host = el("agentToolsList");
     if (!host) return "";
     const boxes = /** @type {NodeListOf<HTMLInputElement>} */ (
-      host.querySelectorAll('input[type="checkbox"][data-tool]')
+      host.querySelectorAll("input[data-tool]")
     );
     if (!boxes.length) return "";
     const on = [];
@@ -168,7 +168,7 @@
     );
     if (!master) return;
     const boxes = /** @type {NodeListOf<HTMLInputElement>} */ (
-      section.querySelectorAll('input[type="checkbox"][data-tool]')
+      section.querySelectorAll("input[data-tool]")
     );
     let on = 0;
     boxes.forEach((b) => {
@@ -185,7 +185,7 @@
     const host = el("agentToolsList");
     if (!hint || !host) return;
     const boxes = /** @type {NodeListOf<HTMLInputElement>} */ (
-      host.querySelectorAll('input[type="checkbox"][data-tool]')
+      host.querySelectorAll("input[data-tool]")
     );
     if (!boxes.length) {
       hint.textContent = i18n("set.agent.catalog_na");
@@ -330,7 +330,7 @@
 
       master.addEventListener("change", () => {
         const boxes = /** @type {NodeListOf<HTMLInputElement>} */ (
-          section.querySelectorAll('input[type="checkbox"][data-tool]')
+          section.querySelectorAll("input[data-tool]")
         );
         boxes.forEach((b) => {
           b.checked = master.checked;
@@ -599,6 +599,7 @@
     if (srcMeta) {
       srcMeta.textContent = s.url || (Array.isArray(s.command) ? commandLine(s.command) : s.command) || "—";
     }
+    mcpToolsLoading = false;
     mcpDraftTools = Array.isArray(s.tools) && s.tools.length ? s.tools.slice() : [];
     renderMcpToolsList(s);
     updateMcpDeleteVisibility(s);
@@ -610,6 +611,7 @@
 
   function clearMcpForm() {
     mcpIsNewCustom = true;
+    mcpToolsLoading = false;
     mcpDraftTools = [];
     if (input("mcpName")) input("mcpName").value = "";
     if (input("mcpCommand")) input("mcpCommand").value = "";
@@ -660,25 +662,30 @@
   }
 
   /**
-   * Collect allowed_tools from toggles.
-   * Empty string = all tools enabled.
-   * @returns {string}
+   * The allow-list the switches stand for; an empty one allows every tool. The
+   * saved list goes back as it was unless a switch was moved: the server's
+   * tools may be unknown, and a pattern in it is more than what it matches now.
+   * @returns {string[] | null} null for no tool at all, which a list cannot say
    */
   function collectAllowedTools() {
-    const host = el("mcpToolsList");
-    if (!host) return "";
-    const boxes = /** @type {NodeListOf<HTMLInputElement>} */ (
-      host.querySelectorAll('input[type="checkbox"][data-tool]')
-    );
-    if (!boxes.length) return "";
-    const on = [];
-    let off = 0;
-    boxes.forEach((box) => {
-      if (box.checked) on.push(box.getAttribute("data-tool") || "");
-      else off += 1;
+    /** @type {HTMLInputElement[]} */
+    const boxes = Array.from(el("mcpToolsList")?.querySelectorAll("input[data-tool]") || []);
+    if (boxes.every((box) => box.checked === (box.getAttribute("data-was") === "on"))) return mcpToolsSaved;
+    const on = boxes.filter((box) => box.checked).map((box) => box.getAttribute("data-tool") || "");
+    if (!on.length) return null;
+    return mcpToolsKnown && on.length === boxes.length ? [] : on;
+  }
+
+  /** Whether an allow-list lets a tool through: names, or patterns with * and ?. @param {string[]} allowed @param {string} name */
+  function mcpToolAllowed(allowed, name) {
+    return allowed.some((p) => {
+      const re = p.replace(/[.+^${}()|\\]/g, "\\$&").replace(/\*/g, "[^/]*").replace(/\?/g, "[^/]");
+      try {
+        return p === name || new RegExp(`^${re}$`).test(name);
+      } catch {
+        return false; // an unfinished [
+      }
     });
-    if (off === 0) return "";
-    return on.filter(Boolean).join(", ");
   }
 
   /** @param {any} s */
@@ -694,6 +701,8 @@
       : Array.isArray(s?.tools)
         ? s.tools
         : allowed.slice();
+    mcpToolsSaved = allowed.slice();
+    mcpToolsKnown = Boolean(mcpDraftTools.length || s?.tools?.length);
     if (mcpToolsLoading) {
       if (hint) hint.textContent = i18n("set.mcp.loading_tools");
       return;
@@ -720,7 +729,8 @@
       const box = document.createElement("input");
       box.type = "checkbox";
       box.setAttribute("data-tool", name);
-      box.checked = allAllowed || allowed.includes(name);
+      box.checked = allAllowed || mcpToolAllowed(allowed, name);
+      box.setAttribute("data-was", box.checked ? "on" : "off");
       const ui = document.createElement("span");
       ui.className = "mcp-switch-ui";
       ui.setAttribute("aria-hidden", "true");
@@ -736,6 +746,7 @@
     const payload = mcpFormPayload();
     if (!payload.name && !payload.command) return;
     mcpToolsLoading = true;
+    mcpToolsAsked = payload.name.trim() || "test"; // as SettingsHost names it
     renderMcpToolsList(findInstalledMcp(payload.name) || payload);
     if (showStatus) {
       const out = el("mcpTestOut");
@@ -1152,6 +1163,10 @@
   el("saveMCP")?.addEventListener("click", () => {
     showError("");
     const payload = mcpFormPayload();
+    if (!payload.allowed_tools) {
+      showError(i18n("set.mcp.none_allowed"));
+      return;
+    }
     openMcpConfigure(false);
     mcpIsNewCustom = false;
     vscode.postMessage({ type: "upsertMCP", ...payload });
