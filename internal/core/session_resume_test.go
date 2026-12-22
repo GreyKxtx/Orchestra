@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/orchestra/orchestra/internal/checkpoint"
+	"github.com/orchestra/orchestra/internal/sessionfile"
 	"github.com/orchestra/orchestra/llm"
 )
 
@@ -192,4 +194,72 @@ func TestSessionMessage_ResumesOnlyItsOwnTurns(t *testing.T) {
 		t.Fatalf("agent.run does not resume a session's turn: %v", err)
 	}
 	_ = filepath.Join
+}
+
+// Where a dead turn's edits are taken from. Its session has them since every
+// checkpoint is preceded by saving them there, and what the person discarded
+// after the crash stays discarded. A checkpoint that does not say so is from
+// before that, or the save failed: then only it has the edits.
+func TestSessionMessage_ResumeTakesTheEditsFromWhereTheyAre(t *testing.T) {
+	for name, tc := range map[string]struct {
+		marked bool
+		want   bool
+	}{
+		"only the checkpoint has them":    {marked: false, want: true},
+		"the person discarded them since": {marked: true, want: false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := resumeWorkspace(t)
+			first := &sessionResumeLLM{hang: true, hung: make(chan struct{})}
+			c1, err := New(root, Options{LLMClient: first})
+			if err != nil {
+				t.Fatal(err)
+			}
+			sid := startSession(t, c1)
+			ctx, cancel := context.WithCancel(context.Background())
+			done := make(chan error, 1)
+			go func() {
+				_, err := c1.SessionMessage(ctx, SessionMessageParams{SessionID: sid, Content: "change a.txt", Mode: "build"})
+				done <- err
+			}()
+			turnID, atCrash := awaitSessionCrashPoint(t, root, sid, first)
+			cancel()
+			<-done
+			c1.Close()
+
+			var cp map[string]any
+			if err := json.Unmarshal(atCrash, &cp); err != nil {
+				t.Fatal(err)
+			}
+			if tc.marked && cp["staged_in_session"] != true {
+				t.Error("the checkpoint does not say that the session has its edits")
+			}
+			if !tc.marked {
+				delete(cp, "staged_in_session")
+			}
+			if atCrash, err = json.Marshal(cp); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(checkpoint.Path(root, turnID), atCrash, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			snap := onDisk(t, root, sid)
+			snap.PendingOps = nil
+			if err := sessionfile.Save(root, snap); err != nil {
+				t.Fatal(err)
+			}
+
+			c2, err := New(root, Options{LLMClient: &sessionResumeLLM{hung: make(chan struct{})}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer c2.Close()
+			if _, err := c2.SessionMessage(context.Background(), SessionMessageParams{SessionID: sid, Resume: "last"}); err != nil {
+				t.Fatal(err)
+			}
+			if got := getSession(t, c2, sid); got.HasPending != tc.want {
+				t.Errorf("edits wait: %v, want %v", got.HasPending, tc.want)
+			}
+		})
+	}
 }

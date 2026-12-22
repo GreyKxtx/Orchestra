@@ -17,6 +17,7 @@ import (
 	promptpkg "github.com/orchestra/orchestra/internal/prompt"
 	"github.com/orchestra/orchestra/internal/sessionfile"
 	"github.com/orchestra/orchestra/internal/tools"
+	"github.com/orchestra/orchestra/internal/tools/fs"
 	"github.com/orchestra/orchestra/llm"
 	"github.com/orchestra/orchestra/patch/ops"
 	"github.com/orchestra/orchestra/patch/patches"
@@ -429,11 +430,28 @@ func (t *sessionTurn) prepare(ctx context.Context) error {
 		// crash and the resume the user may have accepted or discarded some, or
 		// sent another message: the edits are the session's, and only which of
 		// them are this turn's own is the checkpoint's to say.
+		if !t.resumed.StagedInSession {
+			// The session never got them.
+			t.turn.RestoreStaged(ownEdits(t.resumed.Staged))
+			t.c.keepPending(t.sess)
+		}
 		t.turn.Overlay().OwnStaged(stagedFromCheckpoint(t.resumed.Staged))
 		t.history = resumeHistory(t.ctx, t.resumed, len(t.turn.PendingOps()), launch.TaskRunner)
 	}
 	t.listen()
 	return nil
+}
+
+// ownEdits is what the turn itself staged. The edits it only carried were in
+// the session before it began.
+func ownEdits(staged []checkpoint.StagedFile) []fs.StagedSnapshot {
+	var own []checkpoint.StagedFile
+	for _, f := range staged {
+		if !f.Carried {
+			own = append(own, f)
+		}
+	}
+	return stagedFromCheckpoint(own)
 }
 
 // newCheckpoint starts the turn's checkpoint: after each step and each change
@@ -450,7 +468,7 @@ func (t *sessionTurn) newCheckpoint() {
 		MaxSteps: p.MaxSteps, MaxInvalidRetries: p.MaxInvalidRetries, MaxPromptBytes: p.MaxPromptBytes,
 		SessionID: p.SessionID, TurnStart: t.startsAt, UIText: p.Content,
 	}, t.turn)
-	t.ck.beforeSave = func() { t.c.keepPending(t.sess) }
+	t.ck.beforeSave = func() bool { return t.c.keepPending(t.sess) }
 	if t.resumed != nil {
 		t.ck.resumeFrom(t.resumed)
 	}

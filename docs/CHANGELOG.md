@@ -93,6 +93,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Fixed — edits that wait for you, and chats that do not get in each other's way (2026-12)
 
 - **Edits you have not accepted survive the next message.** Sending another message dropped them. They now wait until you accept or discard them, across messages, failed turns, rewind and a restart, and the model works on top of them.
+- **Resuming a turn that an earlier version left unfinished keeps its edits.** They were in the checkpoint alone and were dropped. What you discarded after the crash stays discarded.
 - **Accepting or discarding one file touches that file only.** Files with the same name in other folders were accepted or discarded with it.
 - **Accepting never overwrites a newer version of a file.** After a restart, an edit was written over changes made by hand since. It is now refused, the file is named, and nothing is written.
 - **Accepting while the agent works is safe.** A newer version the agent has made meanwhile keeps waiting.

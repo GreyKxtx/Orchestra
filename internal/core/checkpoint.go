@@ -103,10 +103,11 @@ type turnCheckpoint struct {
 	turn   *tools.Turn
 	tasks  *tasks.TaskRunner
 	warned bool
-	// beforeSave records the session's pending edits. They go first: a resume
-	// takes the staged edits from there (sessionTurn.prepare), so a checkpoint must not
-	// know a file the session does not.
-	beforeSave func()
+	// beforeSave records the session's pending edits and says whether they are
+	// saved. A resume then takes the staged edits from there
+	// (sessionTurn.prepare), so a checkpoint must not know a file the session
+	// does not.
+	beforeSave func() bool
 }
 
 func newTurnCheckpoint(root, runID string, params resumableParams, turn *tools.Turn) *turnCheckpoint {
@@ -192,10 +193,9 @@ func (k *turnCheckpoint) finish(runErr error) {
 }
 
 func (k *turnCheckpoint) saveLocked() {
-	if k.beforeSave != nil {
-		k.beforeSave()
-	}
+	// In this order: what a task stages between the two is in the session.
 	k.cp.Staged = stagedToCheckpoint(k.turn.StagedSnapshot())
+	k.cp.StagedInSession = k.beforeSave != nil && k.beforeSave()
 	if k.tasks != nil {
 		if raw, err := json.Marshal(k.tasks.Records()); err == nil {
 			k.cp.Tasks = raw
