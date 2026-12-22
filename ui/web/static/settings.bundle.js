@@ -98,6 +98,7 @@
       "notice.compaction": "Chat summary — {detail}",
 
       // ---- the window's own chrome --------------------------------------
+      "chrome.messages_aria": "Conversation",
       "chrome.new_chat": "New chat",
       "chrome.all_sessions": "All sessions",
       "chrome.settings": "Settings",
@@ -656,6 +657,11 @@
       "set.note.agent_deleted": "Agent deleted",
       "set.note.mcp_saved": "MCP server saved",
       "set.note.mcp_removed": "MCP server removed",
+      "set.note.provider_saved": "Provider saved — pick a model and save again to use it",
+      "set.note.graph_viewer":
+        "The graph viewer runs as its own local server: start it with `orchestra ckg-ui`. This page cannot start programs.",
+      "set.note.registry_local":
+        "The remote registry cannot be browsed from this page yet — this is the catalogue that comes with Orchestra.",
       "set.note.model_saved": "Model settings saved",
       "set.note.models_failed": "Could not load models: {detail}",
       "set.nav.general": "General",
@@ -1018,6 +1024,7 @@
       "notice.compaction": "Суммаризация чата — {detail}",
 
       // ---- the window's own chrome --------------------------------------
+      "chrome.messages_aria": "Переписка",
       "chrome.new_chat": "Новый чат",
       "chrome.all_sessions": "Все чаты",
       "chrome.settings": "Настройки",
@@ -1577,6 +1584,11 @@
       "set.note.agent_deleted": "Агент удалён",
       "set.note.mcp_saved": "MCP-сервер сохранён",
       "set.note.mcp_removed": "MCP-сервер удалён",
+      "set.note.provider_saved": "Провайдер сохранён — выберите модель и сохраните ещё раз, чтобы её использовать",
+      "set.note.graph_viewer":
+        "Просмотр графа — отдельный локальный сервер: запустите его командой `orchestra ckg-ui`. Эта страница не может запускать программы.",
+      "set.note.registry_local":
+        "Удалённый реестр с этой страницы пока недоступен — это каталог, который поставляется с Orchestra.",
       "set.note.model_saved": "Настройки модели сохранены",
       "set.note.models_failed": "Не удалось загрузить модели: {detail}",
       "set.nav.general": "Общие",

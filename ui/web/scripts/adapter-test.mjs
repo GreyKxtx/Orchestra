@@ -4873,3 +4873,24 @@ test("the error that ended a turn is said in its chat, once it is opened again",
   await openChat(b, "s-1", { ui_messages: [{ role: "user", text: "build it" }] });
   assert.deepEqual(said(b), ["the provider refused"]);
 });
+
+// A screen reader said nothing of the conversation: not the answer, not the
+// errors. While a turn streams, the same bubble is written again and again, so
+// the region is marked busy and is read when the turn has settled.
+test("the conversation is announced to a screen reader, once a turn has settled", async () => {
+  for (const file of ["ui/web/index.src.html", "ui/vscode/src/chat/panel.ts"]) {
+    const tag = /<div id="messages"[^>]*>/.exec(fs.readFileSync(path.join(repoRoot, file), "utf8"))[0];
+    assert.match(tag, /role="log"/, file);
+    assert.match(tag, /aria-live="polite"/, file);
+    assert.match(tag, /data-i18n-aria-label="chrome\.messages_aria"/, file);
+  }
+  const b = await ready(loadBundle());
+  const states = [];
+  b.elementById("messages").setAttribute = (name, value) => name === "aria-busy" && states.push(value);
+  dispatch(b, sendMsg("hello"));
+  assert.equal(states.pop(), "true");
+  const turn = b.sent.filter((m) => m.method === "session.message").pop();
+  b.deliver({ jsonrpc: "2.0", id: turn.id, result: {} });
+  await tick();
+  assert.equal(states.pop(), "false");
+});

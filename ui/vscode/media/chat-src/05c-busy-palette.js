@@ -117,6 +117,9 @@
 
   function updateBusyUi() {
     const label = runStatusLabel();
+    // The answer is written over and over as it streams; a screen reader reads
+    // the conversation once it stands still.
+    messagesEl?.setAttribute("aria-busy", busy ? "true" : "false");
     // One status, under the turn. The same "Grep…" also sat over the composer
     // and in the header's corner — three places saying one thing.
     if (composerStatus) {

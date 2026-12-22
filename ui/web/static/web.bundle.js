@@ -98,6 +98,7 @@
       "notice.compaction": "Chat summary — {detail}",
 
       // ---- the window's own chrome --------------------------------------
+      "chrome.messages_aria": "Conversation",
       "chrome.new_chat": "New chat",
       "chrome.all_sessions": "All sessions",
       "chrome.settings": "Settings",
@@ -656,6 +657,11 @@
       "set.note.agent_deleted": "Agent deleted",
       "set.note.mcp_saved": "MCP server saved",
       "set.note.mcp_removed": "MCP server removed",
+      "set.note.provider_saved": "Provider saved — pick a model and save again to use it",
+      "set.note.graph_viewer":
+        "The graph viewer runs as its own local server: start it with `orchestra ckg-ui`. This page cannot start programs.",
+      "set.note.registry_local":
+        "The remote registry cannot be browsed from this page yet — this is the catalogue that comes with Orchestra.",
       "set.note.model_saved": "Model settings saved",
       "set.note.models_failed": "Could not load models: {detail}",
       "set.nav.general": "General",
@@ -1018,6 +1024,7 @@
       "notice.compaction": "Суммаризация чата — {detail}",
 
       // ---- the window's own chrome --------------------------------------
+      "chrome.messages_aria": "Переписка",
       "chrome.new_chat": "Новый чат",
       "chrome.all_sessions": "Все чаты",
       "chrome.settings": "Настройки",
@@ -1577,6 +1584,11 @@
       "set.note.agent_deleted": "Агент удалён",
       "set.note.mcp_saved": "MCP-сервер сохранён",
       "set.note.mcp_removed": "MCP-сервер удалён",
+      "set.note.provider_saved": "Провайдер сохранён — выберите модель и сохраните ещё раз, чтобы её использовать",
+      "set.note.graph_viewer":
+        "Просмотр графа — отдельный локальный сервер: запустите его командой `orchestra ckg-ui`. Эта страница не может запускать программы.",
+      "set.note.registry_local":
+        "Удалённый реестр с этой страницы пока недоступен — это каталог, который поставляется с Orchestra.",
       "set.note.model_saved": "Настройки модели сохранены",
       "set.note.models_failed": "Не удалось загрузить модели: {detail}",
       "set.nav.general": "Общие",
@@ -4926,6 +4938,9 @@
 
   function updateBusyUi() {
     const label = runStatusLabel();
+    // The answer is written over and over as it streams; a screen reader reads
+    // the conversation once it stands still.
+    messagesEl?.setAttribute("aria-busy", busy ? "true" : "false");
     // One status, under the turn. The same "Grep…" also sat over the composer
     // and in the header's corner — three places saying one thing.
     if (composerStatus) {
@@ -15370,7 +15385,7 @@
    */
   async function probeSettingsProviders(seq, projectId) {
     const current = () => seq === settingsPushSeq && projectId === currentProjectId;
-    postToSettings({ type: "modelsBusy", busy: true, message: "Loading models…" });
+    postToSettings({ type: "modelsBusy", busy: true, message: i18n("set.models.loading") });
     try {
       const catalog = await listProviders({ probe: true, includeSecrets: true });
       if (current()) {
@@ -15487,8 +15502,7 @@
 
       case "openGraphViewer":
         settingsNote(
-          "The graph viewer runs as its own local server — start it with `orchestra ckg-ui`. " +
-            "The web UI cannot launch processes.",
+          i18n("set.note.graph_viewer"),
           "info"
         );
         return;
@@ -15503,7 +15517,7 @@
             version: 1,
             entries: mapLocalCatalog(file, settingsWorkspaceRoot()),
             source: "local",
-            error: "Browsing the remote registry is not available in the web UI yet — this is the bundled catalogue.",
+            error: i18n("set.note.registry_local"),
           },
         });
         postToSettings({ type: "mcpCatalogBusy", busy: false, prefetching: false });
@@ -15557,7 +15571,7 @@
         await settingsRpc("runtime.configure_llm", params);
         settingsNote(
           !model
-            ? "Provider saved — pick a model and save again to activate"
+            ? i18n("set.note.provider_saved")
             : i18n("set.note.model_saved")
         );
         // The chat's own pill and context gauge show the model too; a change
@@ -15568,7 +15582,7 @@
       }
 
       case "refreshOrchModels": {
-        postToSettings({ type: "modelsBusy", busy: true, message: "Loading models…" });
+        postToSettings({ type: "modelsBusy", busy: true, message: i18n("set.models.loading") });
         const catalog = await listProviders({ probe: true });
         postToSettings({ type: "providerCatalog", catalog });
         postToSettings({ type: "modelsBusy", busy: false });
@@ -15603,7 +15617,7 @@
       }
 
       case "rebuildGraph": {
-        postToSettings({ type: "indexBusy", busy: true, message: "Rebuilding graph…" });
+        postToSettings({ type: "indexBusy", busy: true, message: i18n("set.index.rebuilding") });
         const r = (await settingsRpc("index.rebuild", {})) || {};
         const g = r.graph || {};
         postToSettings({
@@ -15623,7 +15637,7 @@
       }
 
       case "runEmbed": {
-        postToSettings({ type: "indexBusy", busy: true, message: "Embedding…" });
+        postToSettings({ type: "indexBusy", busy: true, message: i18n("set.index.embedding") });
         const params = {};
         if (msg.rebuild) params.rebuild = true;
         if (posInt(msg.limit) !== undefined) params.limit = posInt(msg.limit);
