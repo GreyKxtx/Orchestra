@@ -114,34 +114,7 @@ func New(workspaceRoot string, opts Options) (*Core, error) {
 		return nil, err
 	}
 
-	tr, err := tools.NewRunner(cfg.ProjectRoot, tools.RunnerOptions{
-		ExcludeDirs: cfg.ExcludeDirs,
-		// The core lives as long as the client: the code graph follows the
-		// tree with file notifications instead of walking it per request.
-		WatchCKG:           true,
-		ExecTimeout:        time.Duration(cfg.Exec.TimeoutS) * time.Second,
-		ExecOutputLimit:    cfg.Exec.OutputLimitKB * 1024,
-		ExecEnvPassthrough: cfg.Exec.EnvPassthrough,
-		WebFetchTimeout:    time.Duration(cfg.Web.FetchTimeoutS) * time.Second,
-		WebMaxContentBytes: cfg.Web.MaxContentBytes,
-		WebSearch:          cfg.Web.Search,
-		LSP:                cfg.LSP,
-		Embed:              cfg.ResolvedEmbed(),
-		// One Runner serves every session, so the browser client is here for
-		// the runs given allow_browser (skill.invoke, workflow.run) and each
-		// agent refuses browser tools in a run without it. The server starts
-		// on the first browser call, not here; tool.call refuses browser tools.
-		Browser:      cfg.Browser,
-		AllowBrowser: true,
-		// JSON-RPC core makes a hard "no side effects in dry-run" promise to
-		// remote clients (TUI / IDE / web). Block bash bypassing the staging
-		// overlay. `orchestra apply` sets ExecInDryRun so bash inspection
-		// (git status, go test) keeps working in a preview at the terminal.
-		BlockExecInDryRun: !opts.ExecInDryRun,
-		// Where commands would be refused, they run in a shadow of the
-		// workspace with the turn's staged edits instead (exec.shadow).
-		ShadowExec: cfg.Exec.ShadowEnabled(),
-	})
+	tr, err := newToolsRunner(cfg, opts)
 	if err != nil {
 		return nil, err
 	}
@@ -149,16 +122,7 @@ func New(workspaceRoot string, opts Options) (*Core, error) {
 	injected := opts.LLMClient != nil
 	var tel *telemetry.Exporter
 	if !opts.ToolsOnly {
-		t, err := telemetry.New(telemetry.Config{
-			Endpoint:       cfg.Telemetry.OTLPEndpoint,
-			Headers:        cfg.Telemetry.Headers,
-			ServiceName:    cfg.Telemetry.ServiceName,
-			ServiceVersion: protocol.CoreVersion,
-		}.FromEnv())
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "orchestra: telemetry is off: %v\n", err)
-		}
-		tel = t
+		tel = newTelemetry(cfg)
 	}
 	llmClient := opts.LLMClient
 	if llmClient == nil && !opts.ToolsOnly {
@@ -201,23 +165,7 @@ func New(workspaceRoot string, opts Options) (*Core, error) {
 
 	// Start MCP servers (non-fatal: errors are logged but don't abort Core startup).
 	if !opts.ToolsOnly && len(cfg.MCP.Servers) > 0 {
-		mcpMgr, startErrs := mcp.NewManager(context.Background(), cfg.MCP, rootAbs, c.mcpHost.hooks())
-		for _, err := range startErrs {
-			// Log to stderr — not a fatal error.
-			fmt.Fprintf(os.Stderr, "orchestra: mcp startup warning: %v\n", err)
-			msg := err.Error()
-			const prefix = `mcp server "`
-			if strings.HasPrefix(msg, prefix) {
-				rest := msg[len(prefix):]
-				if i := strings.Index(rest, `"`); i > 0 {
-					c.mcpStartErrs[rest[:i]] = msg
-				}
-			}
-		}
-		c.mcpManager = mcpMgr
-		if !mcpMgr.IsEmpty() {
-			tr.SetMCPCaller(mcpMgr)
-		}
+		c.startMCPServers()
 	}
 	c.noteConfigMTime()
 	if !injected && !opts.ToolsOnly {
@@ -227,6 +175,75 @@ func New(workspaceRoot string, opts Options) (*Core, error) {
 	// Self-terminating goroutine — see artifacts_gc.go.
 	go cleanupWorkspaceArtifacts(rootAbs)
 	return c, nil
+}
+
+// newToolsRunner is the runner every session's turns share.
+func newToolsRunner(cfg *config.ProjectConfig, opts Options) (*tools.Runner, error) {
+	return tools.NewRunner(cfg.ProjectRoot, tools.RunnerOptions{
+		ExcludeDirs: cfg.ExcludeDirs,
+		// The core lives as long as the client: the code graph follows the
+		// tree with file notifications instead of walking it per request.
+		WatchCKG:           true,
+		ExecTimeout:        time.Duration(cfg.Exec.TimeoutS) * time.Second,
+		ExecOutputLimit:    cfg.Exec.OutputLimitKB * 1024,
+		ExecEnvPassthrough: cfg.Exec.EnvPassthrough,
+		WebFetchTimeout:    time.Duration(cfg.Web.FetchTimeoutS) * time.Second,
+		WebMaxContentBytes: cfg.Web.MaxContentBytes,
+		WebSearch:          cfg.Web.Search,
+		LSP:                cfg.LSP,
+		Embed:              cfg.ResolvedEmbed(),
+		// One Runner serves every session, so the browser client is here for
+		// the runs given allow_browser (skill.invoke, workflow.run) and each
+		// agent refuses browser tools in a run without it. The server starts
+		// on the first browser call, not here; tool.call refuses browser tools.
+		Browser:      cfg.Browser,
+		AllowBrowser: true,
+		// JSON-RPC core makes a hard "no side effects in dry-run" promise to
+		// remote clients (TUI / IDE / web). Block bash bypassing the staging
+		// overlay. `orchestra apply` sets ExecInDryRun so bash inspection
+		// (git status, go test) keeps working in a preview at the terminal.
+		BlockExecInDryRun: !opts.ExecInDryRun,
+		// Where commands would be refused, they run in a shadow of the
+		// workspace with the turn's staged edits instead (exec.shadow).
+		ShadowExec: cfg.Exec.ShadowEnabled(),
+	})
+}
+
+// newTelemetry is the trace exporter the project asked for, nil when it asked
+// for none or it cannot start: a turn does not depend on it.
+func newTelemetry(cfg *config.ProjectConfig) *telemetry.Exporter {
+	t, err := telemetry.New(telemetry.Config{
+		Endpoint:       cfg.Telemetry.OTLPEndpoint,
+		Headers:        cfg.Telemetry.Headers,
+		ServiceName:    cfg.Telemetry.ServiceName,
+		ServiceVersion: protocol.CoreVersion,
+	}.FromEnv())
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "orchestra: telemetry is off: %v\n", err)
+	}
+	return t
+}
+
+// startMCPServers starts the configured servers and keeps what those that did
+// not start said, for the panel that lists them.
+func (c *Core) startMCPServers() {
+	mcpMgr, startErrs := mcp.NewManager(context.Background(), c.cfg.MCP, c.workspaceRoot, c.mcpHost.hooks())
+	for _, err := range startErrs {
+		// Log to stderr — not a fatal error.
+		fmt.Fprintf(os.Stderr, "orchestra: mcp startup warning: %v\n", err)
+		msg := err.Error()
+		const prefix = `mcp server "`
+		if strings.HasPrefix(msg, prefix) {
+			rest := msg[len(prefix):]
+			if i := strings.Index(rest, `"`); i > 0 {
+				c.mcpStartErrs[rest[:i]] = msg
+			}
+		}
+	}
+	c.mcpManager = mcpMgr
+	if !mcpMgr.IsEmpty() {
+		c.tools.SetMCPCaller(mcpMgr)
+	}
 }
 
 // WarmupCKG starts a background CKG scan bound to ctx. Call once after New
