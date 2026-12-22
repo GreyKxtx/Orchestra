@@ -28,9 +28,8 @@ Clients (must not be imported by core):
     ui/vscode            VS Code extension (TypeScript / npm)
 
 Shared UI DTOs (client-neutral):
-    internal/uimodel     chat Message, Segment, ToolBlock, …
-    internal/sessionfile on-disk session v4 schema
-    internal/sessionstore persistence helpers (uses uimodel, not ui/*)
+    internal/uimodel     chat Message, Segment, ToolBlock, …; TurnRecorder: a turn's events → its rows
+    internal/sessionfile on-disk session v4 schema, the merge of a client's own rows
 ```
 
 ## Import rules (binding)
@@ -45,7 +44,6 @@ Shared UI DTOs (client-neutral):
 | `internal/app` | agent, tools, config, llm | its callers: `core`, `cli`, `tasks`, `skillrun`, `workflow` |
 | `internal/workflow` | `patch/ops`, `patch/patches` | `agent`, `tools`, `skillrun` (it asks a `StageInvoker`) |
 | `internal/core` | agent, tools, sessionfile, uimodel, … | `ui/*` (except none — **zero** ui imports) |
-| `internal/sessionstore` | uimodel, sessionfile | **`ui/*`** |
 | `ui/tui` | protocol, uimodel (via state aliases), rpcclient | should avoid `internal/agent` directly |
 | `ui/vscode` | — (TypeScript); DTOs from `docs/PROTOCOL.md` | Go internals |
 
@@ -54,8 +52,7 @@ Shared UI DTOs (client-neutral):
 ## Phase 0 (done)
 
 - [x] Extract `internal/uimodel` — neutral chat DTOs + `ToSessionfile` / `FromSessionfile`
-- [x] `internal/sessionstore` uses `uimodel` (no `ui/tui/state` import)
-- [x] `ui/tui/state` re-exports `uimodel` types; TUI-specific `Session` streaming helpers stay in TUI
+- [x] `ui/tui/state` re-exports `uimodel` types; the running turn's rows come from `uimodel.TurnRecorder`, what is folded and the TUI's own rows stay in `state.Session`
 
 ## Phase 1 (done)
 
@@ -95,7 +92,7 @@ Shared UI DTOs (client-neutral):
 
 ## Phase 5 — governance (done)
 
-- [x] **`tests/importrules/`** — CI gate: no `ui/*` imports in core layers; agent must not import `cli`; sessionstore must not import `ui/*`
+- [x] **`tests/importrules/`** — CI gate: no `ui/*` imports in core layers; agent must not import `cli`; `uimodel` and `sessionfile` must not import `ui/*`
 - [x] **`.github/workflows/ci.yml`** — `go test ./tests/importrules/...` on Linux + Windows
 
 ## Phase 5a — core split (done)
@@ -135,5 +132,5 @@ Do **not** reintroduce `internal/daemon` or `orchestra daemon`. See `docs/archit
 go test ./tests/importrules/... -count=1
 
 go vet ./...
-go test ./internal/uimodel/... ./internal/sessionstore/... ./ui/tui/...
+go test ./internal/uimodel/... ./internal/sessionfile/... ./ui/tui/...
 ```

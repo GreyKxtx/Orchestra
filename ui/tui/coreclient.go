@@ -24,7 +24,7 @@ type coreClient interface {
 	// Session lifecycle / persistence.
 	SessionStart(ctx context.Context, sessionID string) (rpcclient.SessionStartInfo, error)
 	SessionGet(ctx context.Context, sessionID string) (*rpcclient.SessionGetResult, error)
-	SessionUISync(ctx context.Context, sessionID, title, model string, ui []sessionfile.UIMessage, costUSD float64) error
+	SessionUISync(ctx context.Context, sessionID string, rows []sessionfile.UIMessage) error
 	SessionRewind(ctx context.Context, sessionID string, uiMessageIndex int) (*rpcclient.SessionRewindResult, error)
 	SessionFork(ctx context.Context, sessionID string, uiMessageIndex int) (*rpcclient.SessionForkResult, error)
 	SessionCompact(ctx context.Context, sessionID, query string) (*rpcclient.SessionCompactResult, error)

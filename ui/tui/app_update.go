@@ -273,9 +273,17 @@ func (a *App) updateCoreMsg(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 		return a, tea.Batch(a.listenForEvents(), a.startCoreSession()), true
 	case coreSessionStartedMsg:
 		a.handleCoreSessionStarted(m)
-		if a.cfg.Model != "" && a.cfg.ConfigPath != "" {
-			return a, a.probeStartupCmd(), true
+		var cmds []tea.Cmd
+		// What was typed before the core had the chat open.
+		if m.err == nil && !a.startingSession && !a.turn.ShowBusySpinner() && (m.got == nil || !m.got.ExternalTurn) {
+			cmds = append(cmds, a.startNextQueuedTurn())
 		}
+		if a.cfg.Model != "" && a.cfg.ConfigPath != "" {
+			cmds = append(cmds, a.probeStartupCmd())
+		}
+		return a, tea.Batch(cmds...), true
+	case ownRowsLostMsg:
+		a.showToast("заметки чата не сохранены: " + m.err.Error())
 		return a, nil, true
 	case rpcEventMsg:
 		if m.gen != a.rpcGen {

@@ -32,6 +32,8 @@ const (
 	EventTurnMemory        EventKind = "turn_memory"         // what the memory writer did, from session.message result
 	EventRuleSuggestion    EventKind = "rule_suggestion"     // repeated anti-pattern on one file — offer an ORCHESTRA.md rule
 	EventTodosUpdated      EventKind = "todos_updated"       // live todo list after todowrite
+	EventTurnStarted       EventKind = "turn_started"        // the message is in the chat; names the turn (protocol 27)
+	EventUserMessage       EventKind = "user_message"        // a message sent to the running turn reached the model
 	EventStepUsage         EventKind = "step_usage"          // per-LLM-step token totals during a turn
 	EventContextEstimate   EventKind = "context_estimate"    // estimated prompt-context size, never a provider measurement
 	EventModeRoute         EventKind = "mode_route"          // agent auto-router: agent→build|plan|explore
@@ -87,6 +89,31 @@ type Event struct {
 	Err                       string                    // only set on connection/agent error events
 }
 
+// AgentEvent is ev as the core sent it, with the deltas that were merged on
+// the way: what the rows of a chat are made of (uimodel.TurnRecorder).
+func (ev Event) AgentEvent() wire.AgentEvent {
+	out := wire.AgentEvent{
+		Type: string(ev.Kind), Step: ev.Step, SessionID: ev.SessionID, TurnID: ev.TurnID,
+		Content: ev.Content, ToolCallID: ev.ToolCallID, ToolCallName: ev.ToolCallName, ArgsDelta: ev.ArgsDelta,
+		Diagnostics: ev.Diagnostics, Scope: ev.Scope, TaskID: ev.TaskID,
+	}
+	switch {
+	case ev.Usage != nil:
+		out.Data = *ev.Usage
+	case ev.ModeRoute != nil:
+		out.Data = *ev.ModeRoute
+	}
+	return out
+}
+
+// ExecOutput is the command output an EventExecOutputChunk carries.
+func (ev Event) ExecOutput() wire.ExecOutputChunk {
+	return wire.ExecOutputChunk{
+		Step: ev.Step, Chunk: ev.Content, SessionID: ev.SessionID, TurnID: ev.TurnID,
+		Scope: ev.Scope, TaskID: ev.TaskID,
+	}
+}
+
 // The payloads below are the wire's (protocol/wire): the TUI used to
 // declare its own copies of each, by hand, beside the VS Code extension's
 // and the web's.
@@ -122,7 +149,8 @@ type PermissionRequestPayload struct {
 	Description string `json:"description"`
 	Kind        string `json:"kind,omitempty"`
 	Reason      string `json:"reason,omitempty"`
-	ReqID       int64  `json:"-"` // local correlation id (not part of the wire payload)
+	SessionID   string `json:"session_id,omitempty"` // whose question it is (protocol 27)
+	ReqID       int64  `json:"-"`                    // local correlation id (not part of the wire payload)
 }
 
 // QuestionItemPayload is one question in a question/ask server request.

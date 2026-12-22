@@ -53,11 +53,15 @@ func (r *turnRecord) tee(notify func(method string, params any)) func(string, an
 	}
 }
 
-// setAgent says which mode and model answer.
+// setAgent says which mode and model answer. The model is the session's too:
+// a list of chats names it.
 func (r *turnRecord) setAgent(mode, model string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.rec.SetAgent(mode, model)
+	r.sess.Lock()
+	defer r.sess.Unlock()
+	r.sess.SetModel(model)
 }
 
 // finish ends the record. It says false when that has been done.

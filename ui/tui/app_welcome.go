@@ -8,7 +8,7 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 
-	"github.com/orchestra/orchestra/internal/sessionstore"
+	"github.com/orchestra/orchestra/internal/sessionfile"
 	"github.com/orchestra/orchestra/ui/tui/view"
 )
 
@@ -236,7 +236,7 @@ func (a *App) buildWelcomeInfo() view.WelcomeInfo {
 // countSessions returns the number of saved TUI chat sessions under
 // .orchestra/sessions/.
 func countSessions(workspaceRoot string) int {
-	metas, err := sessionstore.List(workspaceRoot)
+	metas, err := sessionfile.ListMeta(workspaceRoot)
 	if err != nil {
 		return 0
 	}

@@ -13,7 +13,7 @@ func TestHandleAgentEvent_ErrorAndStepUsage(t *testing.T) {
 		"step":  2,
 		"error": "context deadline exceeded",
 	})
-	c.handleAgentEvent(errPayload)
+	c.handleNotification("agent/event", errPayload)
 
 	usagePayload, _ := json.Marshal(map[string]any{
 		"type": "step_usage",
@@ -23,7 +23,7 @@ func TestHandleAgentEvent_ErrorAndStepUsage(t *testing.T) {
 			"completion_tokens": 512,
 		},
 	})
-	c.handleAgentEvent(usagePayload)
+	c.handleNotification("agent/event", usagePayload)
 
 	ev1 := <-c.events
 	if ev1.Kind != EventError || ev1.Err != "context deadline exceeded" {
@@ -44,7 +44,7 @@ func TestHandleAgentEvent_ChildScopeAndLifecycle(t *testing.T) {
 		"subagent_type": "worker",
 		"content":       "fix jwt",
 	})
-	c.handleAgentEvent(started)
+	c.handleNotification("agent/event", started)
 
 	scoped, _ := json.Marshal(map[string]any{
 		"type":           "tool_call_start",
@@ -53,7 +53,7 @@ func TestHandleAgentEvent_ChildScopeAndLifecycle(t *testing.T) {
 		"tool_call_id":   "c1",
 		"tool_call_name": "read",
 	})
-	c.handleAgentEvent(scoped)
+	c.handleNotification("agent/event", scoped)
 
 	queued, _ := json.Marshal(map[string]any{
 		"type":        "child_queued",
@@ -61,7 +61,7 @@ func TestHandleAgentEvent_ChildScopeAndLifecycle(t *testing.T) {
 		"waiting_for": []string{"task_1"},
 		"reason":      "overlapping target_files",
 	})
-	c.handleAgentEvent(queued)
+	c.handleNotification("agent/event", queued)
 
 	ev1 := <-c.events
 	if ev1.Kind != EventChildStarted || ev1.TaskID != "task_1" {
@@ -89,7 +89,7 @@ func TestHandleAgentEvent_ContextEstimate(t *testing.T) {
 			"source":            "estimate",
 		},
 	})
-	c.handleAgentEvent(estimatePayload)
+	c.handleNotification("agent/event", estimatePayload)
 
 	ev := <-c.events
 	if ev.Kind != EventContextEstimate {

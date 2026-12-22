@@ -21,10 +21,15 @@ type fakeCore struct {
 	// Recorded calls.
 	sessionMessages []fakeTurnCall
 	agentRuns       []fakeTurnCall
-	uiSyncs         []string // session ids
-	appliedOps      [][]map[string]any
-	toolCalls       []string // tool names
-	discarded       []fakeDiscard
+	uiSyncs         []fakeSync
+	uiSyncErr       error
+	rewinds         []int // the row each session.rewind was given
+	rewindErr       error
+	// afterRewind is what session.get says once the chat was taken back.
+	afterRewind *rpcclient.SessionGetResult
+	appliedOps  [][]map[string]any
+	toolCalls   []string // tool names
+	discarded   []fakeDiscard
 
 	// MCP prompts.
 	mcpPrompts    []rpcclient.MCPPromptCommand
@@ -58,6 +63,11 @@ type fakeCore struct {
 	forkedSessionID string
 	forkedIndex     int
 	forkErr         error
+}
+
+type fakeSync struct {
+	SessionID string
+	Rows      []sessionfile.UIMessage
 }
 
 type fakeTurnCall struct {
@@ -117,14 +127,21 @@ func (f *fakeCore) SessionGet(_ context.Context, _ string) (*rpcclient.SessionGe
 	return &rpcclient.SessionGetResult{}, nil
 }
 
-func (f *fakeCore) SessionUISync(_ context.Context, sessionID, _, _ string, _ []sessionfile.UIMessage, _ float64) error {
+func (f *fakeCore) SessionUISync(_ context.Context, sessionID string, rows []sessionfile.UIMessage) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.uiSyncs = append(f.uiSyncs, sessionID)
-	return nil
+	f.uiSyncs = append(f.uiSyncs, fakeSync{SessionID: sessionID, Rows: rows})
+	return f.uiSyncErr
 }
 
-func (f *fakeCore) SessionRewind(_ context.Context, _ string, _ int) (*rpcclient.SessionRewindResult, error) {
+func (f *fakeCore) SessionRewind(_ context.Context, _ string, uiMessageIndex int) (*rpcclient.SessionRewindResult, error) {
+	if f.rewindErr != nil {
+		return nil, f.rewindErr
+	}
+	f.rewinds = append(f.rewinds, uiMessageIndex)
+	if f.afterRewind != nil {
+		f.sessionGetResult = f.afterRewind
+	}
 	return &rpcclient.SessionRewindResult{}, nil
 }
 

@@ -47,24 +47,21 @@ func (a *App) showCommitDiff() {
 	a.updateStatusHints()
 }
 
-// syncDiffStateFromSession rebuilds lastCommitDiff from RoleDiff messages so
+// syncDiffStateFromSession rebuilds lastCommitDiff from the newest diff row so
 // /diff and d work after session reopen.
 func (a *App) syncDiffStateFromSession() {
 	a.lastCommitDiff = nil
 	a.review.SetShown(false)
-	for _, m := range a.session.Messages {
-		if m.Role != state.RoleDiff || len(m.DiffFiles) == 0 {
-			continue
-		}
-		out := make([]rpcclient.FileDiff, len(m.DiffFiles))
-		for i, df := range m.DiffFiles {
-			out[i] = rpcclient.FileDiff{Path: df.Path, Before: df.Before, After: df.After}
-		}
-		a.lastCommitDiff = out
-		a.review.SetShown(true)
-		if m.DiffExpanded {
-			a.review.ResetCursor()
-		}
+	last := a.session.LastDiffIndex()
+	if last < 0 {
 		return
+	}
+	m := a.session.Messages[last]
+	for _, df := range m.DiffFiles {
+		a.lastCommitDiff = append(a.lastCommitDiff, rpcclient.FileDiff{Path: df.Path, Before: df.Before, After: df.After})
+	}
+	a.review.SetShown(true)
+	if m.DiffExpanded {
+		a.review.ResetCursor()
 	}
 }

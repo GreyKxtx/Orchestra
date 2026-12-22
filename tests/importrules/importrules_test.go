@@ -138,13 +138,16 @@ func TestNoLegacyInternalSubmodules(t *testing.T) {
 	}
 }
 
-// TestSessionstoreDoesNotImportUI mirrors Phase 0 uimodel extraction.
-func TestSessionstoreDoesNotImportUI(t *testing.T) {
+// TestChatRecordDoesNotImportUI: the core and every client make the rows of a
+// chat with these packages.
+func TestChatRecordDoesNotImportUI(t *testing.T) {
 	root := repoRoot(t)
-	for _, e := range listPackages(t, root, "./internal/sessionstore/...") {
-		for _, imp := range e.Imports {
-			if isUIImport(imp) {
-				t.Errorf("%s must not import %s", e.ImportPath, imp)
+	for _, pkg := range []string{"./internal/uimodel/...", "./internal/sessionfile/..."} {
+		for _, e := range listPackages(t, root, pkg) {
+			for _, imp := range e.Imports {
+				if isUIImport(imp) {
+					t.Errorf("%s must not import %s", e.ImportPath, imp)
+				}
 			}
 		}
 	}

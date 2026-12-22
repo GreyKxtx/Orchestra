@@ -556,9 +556,7 @@ func (l *turnLoop) finishOnMaxSteps(history []llm.Message) ([]llm.Message, *Resu
 	if len(res.CancelledTasks) > 0 {
 		l.recoverable("MAX_STEPS - tasks still running were cancelled: " + strings.Join(res.CancelledTasks, "; "))
 	}
-	if len(res.Ops) == 0 {
-		l.recoverable("MAX_STEPS - history saved, continue with a new message")
-	}
+	l.recoverable("MAX_STEPS - history saved, continue with a new message")
 	return history, res, nil
 }
 

@@ -1,6 +1,6 @@
 // Package uimodel holds client-neutral chat UI data types shared by TUI, VS Code,
 // and session persistence. Clients may wrap these types with view-specific behavior;
-// core and sessionstore must not import ui/*.
+// core and sessionfile must not import ui/*.
 package uimodel
 
 import "time"

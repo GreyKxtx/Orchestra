@@ -394,6 +394,35 @@ func TestSessionTurn_AnEndedTurnSaysWhy(t *testing.T) {
 	}
 }
 
+// A turn cut off at its step limit says so when its edits were saved too.
+func TestSessionTurn_AtTheStepLimitTheChatSaysSo(t *testing.T) {
+	c, _ := recordCore(t, &scriptedLLM{steps: []step{
+		{calls: calls(aCall("c1", "write", `{"path":"new.txt","content":"x\n"}`))},
+		{calls: calls(aCall("c2", "read", `{"path":"a.txt"}`))},
+	}})
+	sid := startSession(t, c)
+	res, err := c.SessionMessage(context.Background(), SessionMessageParams{SessionID: sid, Content: "go", Mode: "build", MaxSteps: 2})
+	if err != nil || res.StopReason != "max_steps" || len(res.Ops) != 1 {
+		t.Fatalf("result %+v, %v: want the limit reached with one edit", res, err)
+	}
+	if got := shape(getSession(t, c, sid).UIMessages); !strings.Contains(got, "(info: MAX_STEPS") {
+		t.Errorf("the chat does not say why the turn stopped:\n%s", got)
+	}
+}
+
+// The clients used to send the model back with the answer.
+func TestSessionTurn_TheListOfChatsNamesTheModel(t *testing.T) {
+	c, _ := recordCore(t, &scriptedLLM{steps: []step{{text: "Hi."}}})
+	sid := startSession(t, c)
+	if _, err := c.SessionMessage(context.Background(), SessionMessageParams{SessionID: sid, Content: "go", Mode: "ask"}); err != nil {
+		t.Fatal(err)
+	}
+	got := getSession(t, c, sid)
+	if want := got.UIMessages[1].Model; want == "" || got.Model != want {
+		t.Errorf("the session's model is %q, its answer's %q", got.Model, want)
+	}
+}
+
 type panicAsker struct{}
 
 func (panicAsker) Ask(context.Context, []tools.QuestionItem) ([]string, error) { panic("boom") }

@@ -293,7 +293,15 @@ func (a *App) executePaletteCmd(cmd string) tea.Cmd {
 		a.session.AppendMessage(state.Message{Role: state.RoleSystem, Text: helpText})
 		a.chat.SetMessages(a.session.Messages)
 	case "/clear":
+		if a.turn.ShowBusySpinner() {
+			a.showToast("дождитесь конца хода")
+			return nil
+		}
 		a.session.Clear()
+		a.ownRowsKept = false
+		a.resumableTurnID = ""
+		a.setTodos(nil)
+		a.resetReview()
 		a.chat.SetMessages(a.session.Messages)
 		a.currentSessionID = ""
 		a.coreSessionID = ""

@@ -91,7 +91,7 @@ func TestSessionsMatchingQuery_NoMatchesIsNotAnError(t *testing.T) {
 // TestSessionsMatchingQuery_DedupesMultiHitSessionsAndOrdersByRecency covers
 // two guarantees a single-match test cannot: a session with several matching
 // messages must appear exactly once (not once per hit), and the result order
-// must follow sessionstore.List's most-recently-updated-first order, not
+// must follow sessionfile.ListMeta's most-recently-updated-first order, not
 // incidental directory-scan (alphabetical filename) order. "aaaa" sorts
 // before "bbbb" so os.ReadDir visits it first, but it is the *older* of the
 // two sessions here — a regression that leaked directory-scan order instead

@@ -4,7 +4,7 @@ package state
 
 import "github.com/orchestra/orchestra/internal/uimodel"
 
-// Re-exported chat DTOs (shared with sessionstore / sessionfile via uimodel).
+// Re-exported chat DTOs (shared with sessionfile via uimodel).
 type (
 	Role            = uimodel.Role
 	SystemKind      = uimodel.SystemKind
@@ -30,6 +30,8 @@ const (
 	SystemKindRetry   = uimodel.SystemKindRetry
 	SystemKindError   = uimodel.SystemKindError
 	SystemKindSuccess = uimodel.SystemKindSuccess
+
+	SystemKindInterjection = uimodel.SystemKindInterjection
 
 	SegmentReasoning = uimodel.SegmentReasoning
 	SegmentText      = uimodel.SegmentText

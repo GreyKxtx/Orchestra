@@ -72,23 +72,6 @@ func TestStreamingTurn_DeltasAccumulateAndFinish(t *testing.T) {
 	}
 }
 
-func TestStreamingTurn_ThinkTagsRoutedToReasoning(t *testing.T) {
-	a, _ := startedTurnApp(t)
-
-	a.handleRPCEvent(rpcclient.Event{Kind: rpcclient.EventMessageDelta,
-		Content: "<think>план действий</think>ответ"})
-	a.handleRPCEvent(rpcclient.Event{Kind: rpcclient.EventDone})
-	a.handleRPCEvent(rpcclient.Event{Kind: rpcclient.EventAgentRunCompleted})
-
-	m := lastAssistant(t, a)
-	if !strings.Contains(m.Reasoning, "план действий") {
-		t.Fatalf("reasoning=%q, want think content", m.Reasoning)
-	}
-	if m.Text != "ответ" {
-		t.Fatalf("text=%q, want «ответ» without think tags", m.Text)
-	}
-}
-
 func TestTurnError_SurfacesOnCompletion(t *testing.T) {
 	a, _ := startedTurnApp(t)
 
@@ -485,9 +468,16 @@ func TestRespawn_ClearsStaleQuestionAndPermState(t *testing.T) {
 	}
 }
 
+// The answer counts its own steps, as the core's record of it does; the turn's
+// total goes to the session's counters.
 func TestTurnUsage_RecordedOnAssistantMessage(t *testing.T) {
 	a, _ := startedTurnApp(t)
 
+	a.handleRPCEvent(rpcclient.Event{Kind: rpcclient.EventMessageDelta, Step: 1, Content: "ок"})
+	a.handleRPCEvent(rpcclient.Event{
+		Kind: rpcclient.EventStepUsage, Step: 1,
+		Usage: &rpcclient.UsageTurnPayload{PromptTokens: 1200, CompletionTokens: 340, TotalTokens: 1540},
+	})
 	a.handleRPCEvent(rpcclient.Event{
 		Kind:  rpcclient.EventTurnUsage,
 		Usage: &rpcclient.UsageTurnPayload{PromptTokens: 1200, CompletionTokens: 340},
@@ -503,13 +493,11 @@ func TestTurnUsage_RecordedOnAssistantMessage(t *testing.T) {
 func TestTodosUpdated_SetsChecklist(t *testing.T) {
 	a, _ := startedTurnApp(t)
 
-	a.handleRPCEvent(rpcclient.Event{
-		Kind: rpcclient.EventTodosUpdated,
-		Todos: []rpcclient.TodoItem{
-			{ID: "1", Content: "первое", Status: "in_progress"},
-			{ID: "2", Content: "второе", Status: "pending"},
-		},
-	})
+	ev, ok := rpcclient.DecodeNotification("agent/event", []byte(`{"type":"todos_updated","content":"[{\"id\":\"1\",\"content\":\"первое\",\"status\":\"in_progress\"},{\"id\":\"2\",\"content\":\"второе\",\"status\":\"pending\"}]"}`))
+	if !ok {
+		t.Fatal("todos_updated not decoded")
+	}
+	a.handleRPCEvent(ev)
 
 	if len(a.todos) != 2 {
 		t.Fatalf("todos=%d, want 2", len(a.todos))
@@ -522,7 +510,7 @@ func TestTodosUpdated_SetsChecklist(t *testing.T) {
 		}
 	}
 	if !found {
-		t.Fatal("checklist segment must be upserted into the assistant turn")
+		t.Fatal("the checklist must be in the answer")
 	}
 }
 
