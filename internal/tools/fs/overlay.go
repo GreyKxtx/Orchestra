@@ -389,9 +389,12 @@ func (o *Overlay) ApplyPatchesToStaged(c *Client, patchList []patches.Patch) err
 		return fmt.Errorf("overlay is nil")
 	}
 	for _, p := range patchList {
-		relSlash := filepath.ToSlash(strings.TrimSpace(p.Path))
-		if relSlash == "" {
+		if strings.TrimSpace(p.Path) == "" {
 			return protocol.NewError(protocol.InvalidLLMOutput, "patch path is empty", nil)
+		}
+		_, relSlash, err := resolveForWrite(o.root, p.Path)
+		if err != nil {
+			return err
 		}
 
 		var currentContent []byte
@@ -421,7 +424,6 @@ func (o *Overlay) ApplyPatchesToStaged(c *Client, patchList []patches.Patch) err
 		}
 
 		var newContent []byte
-		var err error
 		switch p.Type {
 		case patches.TypeFileSearchReplace:
 			newContent, err = resolver.ApplySearchReplace(currentContent, p.Search, p.Replace)
@@ -597,6 +599,9 @@ func (o *Overlay) RestoreStaged(files []StagedSnapshot) {
 func (o *Overlay) StageFromCommand(c *Client, relSlash, content string) error {
 	if o == nil {
 		return fmt.Errorf("overlay is nil")
+	}
+	if _, _, err := resolveForWrite(o.root, relSlash); err != nil {
+		return err
 	}
 	return o.stageFile(c, relSlash, content, fsutil.ComputeSHA256([]byte(content)))
 }

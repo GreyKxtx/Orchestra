@@ -17,6 +17,11 @@ func resolveWorkspacePath(workspaceRoot, p string) (abs string, relSlash string,
 	return toolpath.ResolveWorkspacePath(workspaceRoot, p)
 }
 
+// resolveForWrite is resolveWorkspacePath for a file about to be changed.
+func resolveForWrite(workspaceRoot, p string) (abs string, relSlash string, err error) {
+	return toolpath.ResolveForWrite(workspaceRoot, p)
+}
+
 func listFiles(workspaceRoot string, startAbs string, excludeDirs []string, skipBackups bool, includeHash bool, recursive bool, limit int) ([]FSFileMeta, error) {
 	excludeMap := make(map[string]bool, len(excludeDirs))
 	for _, d := range excludeDirs {

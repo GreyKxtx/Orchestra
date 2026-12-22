@@ -47,7 +47,7 @@ func MainRepoRoot(dir string) (string, error) {
 	if dir == "" {
 		return "", fmt.Errorf("empty directory")
 	}
-	cmd := exec.Command("git", "-C", dir, "rev-parse", "--git-common-dir")
+	cmd := exec.Command("git", ReadArgs("-C", dir, "rev-parse", "--git-common-dir")...)
 	var out bytes.Buffer
 	cmd.Stdout = &out
 	if err := cmd.Run(); err != nil {
@@ -168,7 +168,7 @@ func ListWorktrees(dir string) ([]WorktreeEntry, error) {
 	if err != nil {
 		return nil, err
 	}
-	cmd := exec.Command("git", "-C", mainRoot, "worktree", "list", "--porcelain")
+	cmd := exec.Command("git", ReadArgs("-C", mainRoot, "worktree", "list", "--porcelain")...)
 	var out bytes.Buffer
 	cmd.Stdout = &out
 	if err := cmd.Run(); err != nil {
@@ -277,7 +277,7 @@ func AddWorktree(dir, name, branch, baseRef string, force bool) (*WorktreeEntry,
 		args = append(args, "--force")
 	}
 	args = append(args, "-B", branch, relPath, baseRef)
-	cmd := exec.Command("git", append([]string{"-C", mainRoot}, args...)...)
+	cmd := exec.Command("git", SafeArgs(append([]string{"-C", mainRoot}, args...)...)...)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
@@ -339,7 +339,7 @@ func RemoveWorktree(dir, name string, force bool) error {
 		args = append(args, "--force")
 	}
 	args = append(args, absPath)
-	cmd := exec.Command("git", append([]string{"-C", mainRoot}, args...)...)
+	cmd := exec.Command("git", SafeArgs(append([]string{"-C", mainRoot}, args...)...)...)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
@@ -355,7 +355,7 @@ func PruneWorktrees(dir string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	cmd := exec.Command("git", "-C", mainRoot, "worktree", "prune")
+	cmd := exec.Command("git", SafeArgs("-C", mainRoot, "worktree", "prune")...)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {

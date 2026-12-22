@@ -25,12 +25,12 @@ func (c *Client) Edit(ctx context.Context, req FSEditRequest) (*FSEditResponse, 
 	if req.Search == "" {
 		return nil, protocol.NewError(protocol.InvalidLLMOutput, "search is empty", nil)
 	}
+	absPath, relSlash, err := resolveForWrite(c.Root, path)
+	if err != nil {
+		return nil, err
+	}
 
 	if c.isDryRun() && c.Overlay != nil {
-		absPath, relSlash, err := resolveWorkspacePath(c.Root, path)
-		if err != nil {
-			return nil, err
-		}
 		var currentContent []byte
 		if staged, _, ok := c.Overlay.stagedContent(relSlash); ok {
 			currentContent = []byte(staged)
@@ -97,10 +97,6 @@ func (c *Client) Edit(ctx context.Context, req FSEditRequest) (*FSEditResponse, 
 		return nil, err
 	}
 
-	absPath, relSlash, resolveErr := resolveWorkspacePath(c.Root, path)
-	if resolveErr != nil {
-		return nil, resolveErr
-	}
 	// Read before applying: afterwards the previous content is gone, and
 	// without it the tool cannot tell the model what its edit actually did.
 	beforeContent, _ := os.ReadFile(absPath)

@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	coregit "github.com/orchestra/orchestra/internal/git"
 )
 
 const ghOutputLimit = 512 * 1024 // 512 KB
@@ -63,6 +65,7 @@ func runGH(ctx context.Context, workdir string, args ...string) ([]byte, error) 
 
 	cmd := exec.CommandContext(tctx, ghPath(), args...)
 	cmd.Dir = workdir
+	cmd.Env = coregit.SafeEnv()
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr

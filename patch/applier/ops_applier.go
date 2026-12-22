@@ -724,6 +724,12 @@ func safeAbsPath(rootAbs, rootReal, relPath string) (string, error) {
 				"path": relPath,
 			})
 		}
+		if len(realDir) >= len(rootReal) && fsutil.IsGitPath(realDir[len(rootReal):]) {
+			return "", gitPathErr(relPath)
+		}
+	}
+	if fsutil.IsGitPath(rp) {
+		return "", gitPathErr(relPath)
 	}
 
 	// Refuse to write to symlink files (atomic rename would replace the symlink itself).
@@ -735,6 +741,14 @@ func safeAbsPath(rootAbs, rootReal, relPath string) (string, error) {
 		}
 	}
 	return abs, nil
+}
+
+// gitPathErr refuses an op under .git: a hook or a config written there runs
+// with the next git command (fsutil.IsGitPath).
+func gitPathErr(relPath string) error {
+	return protocol.NewError(protocol.InvalidParams, "refusing "+relPath+": it is git's own store", map[string]any{
+		"path": relPath, "reason": "git directory",
+	})
 }
 
 func evalDeepestExistingDir(dir string) (real string, ok bool, _ error) {

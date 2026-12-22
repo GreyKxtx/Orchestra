@@ -2,12 +2,14 @@
 package toolpath
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 
 	"github.com/orchestra/orchestra/patch/fsutil"
 	"github.com/orchestra/orchestra/protocol"
@@ -16,9 +18,33 @@ import (
 // ResolveWorkspacePath resolves a relative path within workspace with realpath-based security checks.
 // Returns absolute path, relative path (with forward slashes), and error.
 func ResolveWorkspacePath(workspaceRoot, p string) (abs string, relSlash string, _ error) {
+	abs, relSlash, _, err := resolve(workspaceRoot, p)
+	return abs, relSlash, err
+}
+
+// ResolveForWrite is ResolveWorkspacePath for a path the tools are about to
+// change: it refuses a repository's store too (fsutil.IsGitPath), by its name
+// or through a link.
+func ResolveForWrite(workspaceRoot, p string) (abs string, relSlash string, _ error) {
+	abs, relSlash, real, err := resolve(workspaceRoot, p)
+	if err != nil {
+		return "", "", err
+	}
+	if fsutil.IsGitPath(relSlash) || fsutil.IsGitPath(real) {
+		return "", "", protocol.NewError(protocol.InvalidParams,
+			"refusing "+relSlash+": it is git's own store, and what is written there runs with the next git command. "+
+				"Use git (the git tools, or bash) for what you need, or ask the user",
+			map[string]any{"path": p, "reason": "git directory"})
+	}
+	return abs, relSlash, nil
+}
+
+// resolve checks p and returns, beside its absolute and relative form, the
+// relative path of the file it really leads to.
+func resolve(workspaceRoot, p string) (abs, relSlash, realSlash string, _ error) {
 	p = strings.TrimSpace(p)
 	if p == "" {
-		return "", "", protocol.NewError(protocol.InvalidLLMOutput, "path is empty", nil)
+		return "", "", "", protocol.NewError(protocol.InvalidLLMOutput, "path is empty", nil)
 	}
 
 	if filepath.IsAbs(p) {
@@ -29,14 +55,14 @@ func ResolveWorkspacePath(workspaceRoot, p string) (abs string, relSlash string,
 
 	rel, err := filepath.Rel(workspaceRoot, abs)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
-		return "", "", protocol.NewError(protocol.PathTraversal, "path escapes workspace", map[string]any{
+		return "", "", "", protocol.NewError(protocol.PathTraversal, "path escapes workspace", map[string]any{
 			"path": p,
 		})
 	}
 
 	rootAbs, err := filepath.Abs(workspaceRoot)
 	if err != nil {
-		return "", "", fmt.Errorf("failed to get absolute workspace root: %w", err)
+		return "", "", "", fmt.Errorf("failed to get absolute workspace root: %w", err)
 	}
 	rootReal := rootAbs
 	if rp, err := fsutil.RealPath(rootAbs); err == nil {
@@ -45,57 +71,56 @@ func ResolveWorkspacePath(workspaceRoot, p string) (abs string, relSlash string,
 
 	absAbs, err := filepath.Abs(abs)
 	if err != nil {
-		return "", "", fmt.Errorf("failed to get absolute path: %w", err)
+		return "", "", "", fmt.Errorf("failed to get absolute path: %w", err)
 	}
 
-	if realAbs, err := fsutil.RealPath(absAbs); err == nil {
-		if !IsWithinRoot(rootReal, realAbs) {
-			return "", "", protocol.NewError(protocol.PathTraversal, "path escapes workspace (via symlink/junction)", map[string]any{
-				"path":           p,
-				"abs_path":       absAbs,
-				"real_path":      realAbs,
-				"workspace":      rootAbs,
-				"workspace_real": rootReal,
-			})
-		}
-	} else if os.IsNotExist(err) {
-		dir := absAbs
-		for {
-			parentDir := filepath.Dir(dir)
-			if parentDir == dir || parentDir == "." || parentDir == string(os.PathSeparator) {
-				break
-			}
-			if SamePath(parentDir, rootAbs) {
-				break
-			}
-			if st, statErr := os.Stat(parentDir); statErr == nil && st.IsDir() {
-				if realDir, eerr := fsutil.RealPath(parentDir); eerr == nil {
-					if !IsWithinRoot(rootReal, realDir) {
-						return "", "", protocol.NewError(protocol.PathTraversal, "path escapes workspace (via symlink/junction in parent)", map[string]any{
-							"path":      p,
-							"parent":    parentDir,
-							"real_path": realDir,
-						})
-					}
-				}
-				break
-			}
-			dir = parentDir
-		}
-	} else {
-		return "", "", protocol.NewError(protocol.PathTraversal, "cannot resolve path (symlink/junction)", map[string]any{
+	real, err := realTarget(absAbs)
+	if err != nil {
+		return "", "", "", protocol.NewError(protocol.PathTraversal, "cannot resolve path (symlink/junction)", map[string]any{
 			"path":  p,
 			"error": err.Error(),
 		})
 	}
+	if !IsWithinRoot(rootReal, real) {
+		return "", "", "", protocol.NewError(protocol.PathTraversal, "path escapes workspace (via symlink/junction)", map[string]any{
+			"path":           p,
+			"abs_path":       absAbs,
+			"real_path":      real,
+			"workspace":      rootAbs,
+			"workspace_real": rootReal,
+		})
+	}
 
 	relSlash = filepath.ToSlash(rel)
-	if IsCredentialFile(relSlash) {
-		return "", "", protocol.NewError(protocol.InvalidParams,
+	if realSlash = relSlash; len(real) >= len(rootReal) {
+		realSlash = strings.TrimPrefix(filepath.ToSlash(real[len(rootReal):]), "/")
+	}
+	if IsCredentialFile(relSlash) || IsCredentialFile(realSlash) {
+		return "", "", "", protocol.NewError(protocol.InvalidParams,
 			"refusing "+relSlash+": it holds this project's credentials, and tools never read or write it",
 			map[string]any{"path": p, "reason": "credential file"})
 	}
-	return absAbs, relSlash, nil
+	return absAbs, relSlash, realSlash, nil
+}
+
+// realTarget is abs with its links resolved. Of a path that does not exist
+// yet, those of the part that does.
+func realTarget(abs string) (string, error) {
+	rest := ""
+	for dir := abs; ; {
+		real, err := fsutil.RealPath(dir)
+		if err == nil {
+			return filepath.Join(real, rest), nil
+		}
+		// A file in the middle of the path is as good as a missing one: what
+		// is under it does not exist.
+		parent := filepath.Dir(dir)
+		if !os.IsNotExist(err) && !errors.Is(err, syscall.ENOTDIR) || parent == dir {
+			return "", err
+		}
+		rest = filepath.Join(filepath.Base(dir), rest)
+		dir = parent
+	}
 }
 
 // IsCredentialFile reports whether a workspace-relative path names a file
@@ -105,9 +130,10 @@ func ResolveWorkspacePath(workspaceRoot, p string) (abs string, relSlash string,
 // Tools resolve paths here before reading, writing or diffing them, so this
 // is the one place that keeps a model from putting the project's keys into
 // its next prompt — and a run on a free provider from handing them to a
-// service that trains on what it is sent.
+// service that trains on what it is sent. Every name the file system takes
+// for the file counts (fsutil.CanonicalName).
 func IsCredentialFile(relSlash string) bool {
-	switch strings.ToLower(path.Base(relSlash)) {
+	switch fsutil.CanonicalName(path.Base(relSlash)) {
 	case ".orchestra.env", ".orchestra.local.yml":
 		return true
 	}

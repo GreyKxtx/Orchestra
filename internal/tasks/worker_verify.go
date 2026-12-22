@@ -142,9 +142,9 @@ type WorkerVerifyOptions struct {
 	AffectedTests     bool
 	FrontendTypecheck bool
 	// AllowExec is the turn's exec consent. `go test` runs the code the
-	// worker just wrote, so it needs the same consent as bash; without it the
-	// affected tests are reported skipped. `go build` only compiles and runs
-	// either way.
+	// worker just wrote and `tsc` is a program of the project's own, so they
+	// need the same consent as bash; without it they are reported skipped.
+	// `go build` only compiles and runs either way.
 	AllowExec bool
 }
 
@@ -178,7 +178,7 @@ func VerifyWorkerOutcome(ctx context.Context, runner *tools.Runner, paths []stri
 			}
 		}
 		if opts.FrontendTypecheck && hasFrontendFile(paths) {
-			record(verifyWorkerFrontendTypecheck(ctx, root))
+			record(verifyWorkerFrontendTypecheck(ctx, root, opts.AllowExec))
 		}
 	} else if runner != nil {
 		// Every core turn runs in dry-run — edits live in the staging
@@ -426,11 +426,16 @@ func verifyWorkerGoTest(ctx context.Context, root, pkg, overlay string, allowExe
 // verifyWorkerFrontendTypecheck runs `tsc --noEmit` when the worker touched
 // frontend sources and the project has a tsconfig.json. A missing toolchain
 // downgrades to skip — the gate must not fail on environments without node.
-func verifyWorkerFrontendTypecheck(ctx context.Context, root string) WorkerVerifyCheck {
+func verifyWorkerFrontendTypecheck(ctx context.Context, root string, allowExec bool) WorkerVerifyCheck {
 	check := WorkerVerifyCheck{Name: "frontend_typecheck", OK: true}
 	if _, err := os.Stat(filepath.Join(root, "tsconfig.json")); err != nil {
 		check.Skip = true
 		check.Detail = "no tsconfig.json"
+		return check
+	}
+	if !allowExec {
+		check.Skip = true
+		check.Detail = "needs exec consent (--allow-exec or exec.confirm: false): tsc is a program from the project's node_modules"
 		return check
 	}
 	resp, err := exec.Run(ctx, root, workerVerifyBuildTimeout, 32*1024, exec.RunRequest{

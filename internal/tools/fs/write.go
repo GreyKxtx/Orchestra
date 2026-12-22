@@ -23,7 +23,7 @@ func (c *Client) Write(ctx context.Context, req FSWriteRequest) (*FSWriteRespons
 		return nil, protocol.NewError(protocol.InvalidLLMOutput, "path is empty", nil)
 	}
 	fileHash := strings.TrimSpace(req.FileHash)
-	_, relSlash, pathErr := resolveWorkspacePath(c.Root, path)
+	_, relSlash, pathErr := resolveForWrite(c.Root, path)
 	if pathErr != nil {
 		return nil, pathErr
 	}

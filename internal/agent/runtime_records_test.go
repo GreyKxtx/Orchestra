@@ -123,7 +123,27 @@ func TestRuntimeRecords_RefusedInEveryMode(t *testing.T) {
 	if err := a.finalPatchRefusal(".orchestra/decisions.md"); err == nil {
 		t.Error("a final patch to decisions.md must be refused")
 	}
-	for _, ok := range []string{"src/a.go", ".orchestra/plans/p.md", ".orchestra/contract/NFR.md"} {
+	// A repository's store is git's, for the same tools in the same modes: a
+	// hook written there runs at the next commit.
+	for _, c := range []struct {
+		tool  string
+		input any
+	}{
+		{"write", map[string]string{"path": ".git/hooks/pre-commit", "content": "x"}},
+		{"edit", map[string]string{"path": "sub/.Git/config", "search": "a", "replace": "b"}},
+		{"fs.delete", map[string]string{"path": filepath.Join(root, ".git", "config")}},
+		{"fs.rename", map[string]string{"path": "a", "new_path": ".git/hooks/pre-commit"}},
+		{"fs.rename", map[string]string{"path": ".git", "new_path": "git"}},
+	} {
+		raw, _ := json.Marshal(c.input)
+		if err := a.writeScopeRefusal(c.tool, raw); err == nil || !strings.Contains(err.Error(), "git") {
+			t.Errorf("%s %s: %v", c.tool, raw, err)
+		}
+	}
+	if err := a.finalPatchRefusal(".git/hooks/pre-commit"); err == nil {
+		t.Error("a final patch under .git must be refused")
+	}
+	for _, ok := range []string{".gitignore", ".github/ci.yml", "src/a.go", ".orchestra/plans/p.md", ".orchestra/contract/NFR.md"} {
 		raw, _ := json.Marshal(map[string]string{"path": ok, "content": "x"})
 		if err := a.writeScopeRefusal("write", raw); err != nil {
 			t.Errorf("build may write %s: %v", ok, err)
