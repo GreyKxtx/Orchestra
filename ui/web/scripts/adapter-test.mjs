@@ -4523,3 +4523,78 @@ test("a bar that comes back is not accepted by itself under Auto", async () => {
   await tick();
   assert.equal(b.sent.filter((m) => m.method === "session.apply_pending").length, 0);
 });
+
+// ---- sending with no core to send to -------------------------------------
+//
+// The socket drops when a laptop sleeps. A message sent before it was back
+// threw inside the page: the words were gone from the composer and nowhere
+// else, and the button stayed on Stop with nothing to stop.
+
+test("a message sent while disconnected goes back to the composer, with a notice, and can be sent again", async () => {
+  const b = await handshake(loadBundle());
+  b.socketFor("p-default").emit("close", {});
+  b.sent.length = 0;
+  b.inbound.length = 0;
+
+  const file = { name: "a.png", path: ".orchestra/attachments/a.png", kind: "image" };
+  dispatch(b, { ...sendMsg("do not lose me"), files: [file] });
+  await tick();
+  const back = b.inbound.find((m) => m.type === "restoreDraft");
+  assert.ok(back, "the message vanished; inbound: " + types(b).join(", "));
+  assert.equal(back.text, "do not lose me");
+  assert.equal(back.files[0].path, file.path, "its attachment vanished");
+  assert.ok(b.inbound.some((m) => m.type === "systemNote"), "nothing says why it was not sent");
+  assert.equal(types(b).includes("userEcho"), false, "it is drawn as sent");
+  const busy = b.inbound.filter((m) => ["turnInFlight", "turnComplete"].includes(m.type)).pop();
+  assert.equal(busy && busy.type, "turnComplete", "the button stays on Stop");
+  assert.equal(b.elementById("input").value, "do not lose me");
+  assert.equal(b.allSocketsFor("p-default").length, 2, "one new connection, not two");
+
+  b.open();
+  await answerLast(b, "core.health", { workspace_root: "/w", project_id: "p", protocol_version: WIRE_MAX, ops_version: 1, tools_version: 15 });
+  // The socket is up and the chat is not: still too early.
+  dispatch(b, sendMsg("too early"));
+  await tick();
+  assert.equal(b.sent.filter((m) => m.method === "session.message").length, 0);
+  assert.equal(b.inbound.filter((m) => m.type === "restoreDraft").pop().text, "too early");
+
+  await answerLast(b, "initialize", {});
+  await answerLast(b, "session.start", { session_id: "s-1", restored: true });
+  await answerLast(b, "session.get", { session_id: "s-1", ui_messages: [] });
+  dispatch(b, sendMsg("do not lose me"));
+  const sent = b.sent.filter((m) => m.method === "session.message").pop();
+  assert.ok(sent, "it cannot be sent again");
+  assert.equal(sent.params.content, "do not lose me");
+});
+
+test("a message queued behind a turn survives the drop that ends the turn", async () => {
+  const b = await handshake(loadBundle());
+  dispatch(b, sendMsg("build it"));
+  dispatch(b, sendMsg("then test it"));
+  await answerLast(b, "session.interject", { accepted: false });
+  b.sent.length = 0;
+  b.socketFor("p-default").emit("close", {});
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(lastQueue(b).items.length, 1, "the queued message is gone");
+
+  b.open();
+  await answerLast(b, "core.health", { workspace_root: "/w", project_id: "p", protocol_version: WIRE_MAX, ops_version: 1, tools_version: 15 });
+  await answerLast(b, "initialize", {});
+  await answerLast(b, "session.start", { session_id: "s-1", restored: true });
+  await answerLast(b, "session.get", { session_id: "s-1", ui_messages: [{ role: "user", text: "build it" }] });
+  for (let i = 0; i < 3; i++) await tick();
+  const next = b.sent.filter((m) => m.method === "session.message").pop();
+  assert.ok(next, "it never went out after the reconnect");
+  assert.equal(next.params.content, "then test it");
+});
+
+test("opening a chat while disconnected says so in words", async () => {
+  const b = await handshake(loadBundle());
+  b.socketFor("p-default").emit("close", {});
+  b.inbound.length = 0;
+  dispatch(b, { type: "openSession", sessionId: "s-7" });
+  await tick();
+  const err = b.inbound.find((m) => m.type === "error");
+  assert.ok(err, "the click did nothing");
+  assert.doesNotMatch(err.message, /undefined|null/, "a TypeError is not an explanation");
+});

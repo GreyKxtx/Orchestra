@@ -145,8 +145,9 @@
         it.held = true;
       }
     }
-    // A chat whose history is still being read sends when it is drawn.
-    if (projectId !== currentProjectId || projectState(projectId).painting) {
+    // A chat whose history is still being read sends when it is drawn, and so
+    // does one whose connection is down: it is drawn again on reconnecting.
+    if (projectId !== currentProjectId || projectState(projectId).painting || !chatReady(projectId)) {
       return false;
     }
     const sessionId = projectState(projectId).sessionId;

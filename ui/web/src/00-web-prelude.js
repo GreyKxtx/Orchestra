@@ -80,7 +80,7 @@
       send(method, params) {
         return new Promise((resolve, reject) => {
           if (ws.readyState !== WebSocket.OPEN) {
-            reject(new Error("not connected"));
+            reject(new Error(i18n("conn.not_connected")));
             return;
           }
           const id = nextRpcId++;
@@ -125,7 +125,7 @@
     });
     ws.addEventListener("close", () => {
       for (const { reject } of pendingCalls.values()) {
-        reject(new Error("disconnected"));
+        reject(new Error(i18n("conn.dropped")));
       }
       pendingCalls.clear();
       if (h.onClose) h.onClose(projectId);

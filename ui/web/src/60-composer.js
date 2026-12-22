@@ -277,13 +277,8 @@
    * @param {string} [projectId] the project on screen when left out
    */
   async function composerRpc(method, params, what, projectId) {
-    const conn = projectId ? connFor(projectId) : composerConn();
-    if (!conn) {
-      toRenderer({ type: "systemNote", text: "No workspace is open." });
-      return null;
-    }
     try {
-      return await conn.send(method, params || {});
+      return await liveConn(projectId || currentProjectId).send(method, params || {});
     } catch (err) {
       toRenderer({
         type: "systemNote",

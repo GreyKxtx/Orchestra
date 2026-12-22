@@ -194,6 +194,18 @@
     }, RECONNECT_DELAYS_MS[attempt]);
   }
 
+  /**
+   * Try the project's connection now rather than at the next step of the
+   * waits above, or again after they ran out: the person is asking for it.
+   * @param {string} projectId
+   */
+  function redial(projectId) {
+    const entry = known.find((p) => p.id === projectId);
+    if (projectId && !(entry && entry.state === "closed")) {
+      ensureConn(projectId);
+    }
+  }
+
   /** Whether this project is still one the page is holding. @param {string} projectId */
   function perProjectKnows(projectId) {
     return projectId === currentProjectId || known.some((p) => p.id === projectId && p.state !== "closed");
@@ -236,6 +248,7 @@
         const st = projectState(id);
         // The turn died with the socket, whatever it had reached. Its id and
         // any outstanding prompt refer to a connection that no longer exists.
+        st.ready = false;
         st.inFlightTurnId = null;
         st.turnSessionId = "";
         st.pendingAsk = null;

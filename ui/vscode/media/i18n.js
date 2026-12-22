@@ -402,6 +402,12 @@
       "cost.last_turn": "last turn {amount}",
 
       "conn.error": "connection error",
+      "conn.not_connected": "not connected to the core",
+      "conn.dropped": "the connection to the core was lost",
+      "conn.send_refused":
+        "Not connected to the core, so the message was not sent. It is back in the composer: send it again once the connection is up.",
+      "conn.send_too_early":
+        "The chat is still being opened, so the message was not sent. It is back in the composer: try again in a moment, or reload the page if this stays.",
       "session.none": "No saved sessions",
       "session.delete": "Delete chat",
       "turn.failed": "turn failed",
@@ -1250,6 +1256,12 @@
       "cost.last_turn": "прошлый ход {amount}",
 
       "conn.error": "ошибка связи",
+      "conn.not_connected": "нет связи с ядром",
+      "conn.dropped": "связь с ядром оборвалась",
+      "conn.send_refused":
+        "Нет связи с ядром, поэтому сообщение не отправлено. Оно снова в поле ввода: отправьте его, когда связь восстановится.",
+      "conn.send_too_early":
+        "Чат ещё открывается, поэтому сообщение не отправлено. Оно снова в поле ввода: попробуйте через секунду, а если не проходит — перезагрузите страницу.",
       "session.none": "Сохранённых чатов нет",
       "session.delete": "Удалить чат",
       "turn.failed": "ход не удался",

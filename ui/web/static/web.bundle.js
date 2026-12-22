@@ -406,6 +406,12 @@
       "cost.last_turn": "last turn {amount}",
 
       "conn.error": "connection error",
+      "conn.not_connected": "not connected to the core",
+      "conn.dropped": "the connection to the core was lost",
+      "conn.send_refused":
+        "Not connected to the core, so the message was not sent. It is back in the composer: send it again once the connection is up.",
+      "conn.send_too_early":
+        "The chat is still being opened, so the message was not sent. It is back in the composer: try again in a moment, or reload the page if this stays.",
       "session.none": "No saved sessions",
       "session.delete": "Delete chat",
       "turn.failed": "turn failed",
@@ -1254,6 +1260,12 @@
       "cost.last_turn": "прошлый ход {amount}",
 
       "conn.error": "ошибка связи",
+      "conn.not_connected": "нет связи с ядром",
+      "conn.dropped": "связь с ядром оборвалась",
+      "conn.send_refused":
+        "Нет связи с ядром, поэтому сообщение не отправлено. Оно снова в поле ввода: отправьте его, когда связь восстановится.",
+      "conn.send_too_early":
+        "Чат ещё открывается, поэтому сообщение не отправлено. Оно снова в поле ввода: попробуйте через секунду, а если не проходит — перезагрузите страницу.",
       "session.none": "Сохранённых чатов нет",
       "session.delete": "Удалить чат",
       "turn.failed": "ход не удался",
@@ -2105,7 +2117,7 @@
       send(method, params) {
         return new Promise((resolve, reject) => {
           if (ws.readyState !== WebSocket.OPEN) {
-            reject(new Error("not connected"));
+            reject(new Error(i18n("conn.not_connected")));
             return;
           }
           const id = nextRpcId++;
@@ -2150,7 +2162,7 @@
     });
     ws.addEventListener("close", () => {
       for (const { reject } of pendingCalls.values()) {
-        reject(new Error("disconnected"));
+        reject(new Error(i18n("conn.dropped")));
       }
       pendingCalls.clear();
       if (h.onClose) h.onClose(projectId);
@@ -10245,7 +10257,7 @@
    * exactly one of these is "current"; the others are what a switch restores.
    * @type {Map<string, {sessionId: string, inFlightTurnId: any, turnSessionId: string, workspaceRoot: string,
    *   status: string, pendingAsk: any, llm: any, pending: Map<string, {ops: any[], diff: any[]}>, pendingSeq: number,
-   *   painting: any, opening: any}>}
+   *   ready: boolean, painting: any, opening: any}>}
    */
   const perProject = new Map();
   let currentProjectId = "";
@@ -10261,6 +10273,8 @@
         // chat meanwhile, so it is not always sessionId, the one on screen.
         turnSessionId: "",
         workspaceRoot: "",
+        // The core has given this connection its session: a turn can be sent.
+        ready: false,
         status: "idle",
         pendingAsk: null,
         // The core's last answer about the model and its window; see pushLLMInfo.
@@ -10644,6 +10658,7 @@
       const wanted = st.sessionId;
       const started = await conn.send("session.start", wanted ? { session_id: wanted } : {});
       st.sessionId = started.session_id || "";
+      st.ready = true;
       const reopened = Boolean(wanted) && st.sessionId === wanted;
       // Not awaited: the pill and the gauge fill in from the core's answer
       // when it comes, and the transcript does not wait for them.
@@ -10777,7 +10792,7 @@
     let failure = "";
     if (!view) {
       try {
-        view = (await connFor(projectId).send("session.get", { session_id: sessionId })) || {};
+        view = (await liveConn(projectId).send("session.get", { session_id: sessionId })) || {};
       } catch (err) {
         failure = String(err && err.message ? err.message : err);
       }
@@ -11086,6 +11101,41 @@
     }
   }
 
+  /**
+   * The project's connection, for a call that cannot do without one.
+   * @param {string} projectId
+   */
+  function liveConn(projectId) {
+    const conn = connFor(projectId);
+    if (!conn || !conn.isOpen()) {
+      throw new Error(i18n(projectId ? "conn.not_connected" : "web.no_workspace"));
+    }
+    return conn;
+  }
+
+  /** Whether a message sent now reaches a session. @param {string} projectId */
+  function chatReady(projectId) {
+    const st = peekProjectState(projectId);
+    const conn = connFor(projectId);
+    return Boolean(st && st.ready && st.sessionId && conn && conn.isOpen());
+  }
+
+  /**
+   * There is no session to send to: the socket is down, or the core behind it
+   * has not opened the chat yet. The composer was emptied by the click, so the
+   * words and the files go back into it, and the button back to Send. Not
+   * queued: nobody knows when, or whether, the core comes back, and a message
+   * that goes out by itself an hour later is a surprise.
+   * @param {string} projectId @param {any} msg
+   */
+  function refuseSend(projectId, msg) {
+    const conn = connFor(projectId);
+    toRenderer({ type: "restoreDraft", text: String(msg.text || ""), files: Array.isArray(msg.files) ? msg.files : [] });
+    toRenderer({ type: "systemNote", text: i18n(conn && conn.isOpen() ? "conn.send_too_early" : "conn.send_refused") });
+    toRenderer({ type: "turnComplete", ok: true });
+    redial(projectId);
+  }
+
   /** @param {any} msg */
   async function sendTurn(msg) {
     // Capture the id, not just the record: the user can switch projects while
@@ -11093,8 +11143,8 @@
     // project it belongs to.
     const projectId = currentProjectId;
     const st = projectState(projectId);
-    if (!st.sessionId) {
-      toRenderer({ type: "error", message: "no session — reload the page" });
+    if (!chatReady(projectId)) {
+      refuseSend(projectId, msg);
       return;
     }
     // A turn is running: the message goes to it, or waits for the next one —
@@ -11315,10 +11365,10 @@
     // after an await must be checked against currentProjectId before it paints.
     const projectId = currentProjectId;
     const st = projectState(projectId);
-    const conn = connFor(projectId);
     const opening = {};
     st.opening = opening;
     try {
+      const conn = liveConn(projectId);
       const params = sessionId ? { session_id: sessionId } : {};
       const started = await conn.send("session.start", params);
       if (st.opening !== opening) {
@@ -12500,6 +12550,18 @@
     }, RECONNECT_DELAYS_MS[attempt]);
   }
 
+  /**
+   * Try the project's connection now rather than at the next step of the
+   * waits above, or again after they ran out: the person is asking for it.
+   * @param {string} projectId
+   */
+  function redial(projectId) {
+    const entry = known.find((p) => p.id === projectId);
+    if (projectId && !(entry && entry.state === "closed")) {
+      ensureConn(projectId);
+    }
+  }
+
   /** Whether this project is still one the page is holding. @param {string} projectId */
   function perProjectKnows(projectId) {
     return projectId === currentProjectId || known.some((p) => p.id === projectId && p.state !== "closed");
@@ -12542,6 +12604,7 @@
         const st = projectState(id);
         // The turn died with the socket, whatever it had reached. Its id and
         // any outstanding prompt refer to a connection that no longer exists.
+        st.ready = false;
         st.inFlightTurnId = null;
         st.turnSessionId = "";
         st.pendingAsk = null;
@@ -15709,13 +15772,8 @@
    * @param {string} [projectId] the project on screen when left out
    */
   async function composerRpc(method, params, what, projectId) {
-    const conn = projectId ? connFor(projectId) : composerConn();
-    if (!conn) {
-      toRenderer({ type: "systemNote", text: "No workspace is open." });
-      return null;
-    }
     try {
-      return await conn.send(method, params || {});
+      return await liveConn(projectId || currentProjectId).send(method, params || {});
     } catch (err) {
       toRenderer({
         type: "systemNote",
@@ -16509,8 +16567,9 @@
         it.held = true;
       }
     }
-    // A chat whose history is still being read sends when it is drawn.
-    if (projectId !== currentProjectId || projectState(projectId).painting) {
+    // A chat whose history is still being read sends when it is drawn, and so
+    // does one whose connection is down: it is drawn again on reconnecting.
+    if (projectId !== currentProjectId || projectState(projectId).painting || !chatReady(projectId)) {
       return false;
     }
     const sessionId = projectState(projectId).sessionId;
