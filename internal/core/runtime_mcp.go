@@ -31,14 +31,10 @@ func (c *Core) ReplaceMCP(ctx context.Context, mcpCfg config.MCPConfig) []string
 	}
 	mgr, startErrs := mcp.NewManager(ctx, mcpCfg, c.workspaceRoot, c.mcpHooks())
 	var warnings []string
-	failed := map[string]string{}
 	for _, err := range startErrs {
 		warnings = append(warnings, err.Error())
-		if name := extractMCPErrName(err.Error()); name != "" {
-			failed[name] = err.Error()
-		}
 	}
-	c.setMCPServers(mgr, failed)
+	c.setMCPServers(mgr, mcp.StartErrorsByServer(startErrs))
 	if c.tools != nil {
 		if mgr != nil && !mgr.IsEmpty() {
 			c.tools.SetMCPCaller(mgr)
@@ -53,19 +49,6 @@ func (c *Core) setMCPServers(mgr *mcp.Manager, startErrs map[string]string) {
 	c.mcpMu.Lock()
 	defer c.mcpMu.Unlock()
 	c.mcpManager, c.mcpStartErrs = mgr, startErrs
-}
-
-func extractMCPErrName(msg string) string {
-	const prefix = `mcp server "`
-	if !strings.HasPrefix(msg, prefix) {
-		return ""
-	}
-	rest := msg[len(prefix):]
-	i := strings.Index(rest, `"`)
-	if i <= 0 {
-		return ""
-	}
-	return rest[:i]
 }
 
 func (c *Core) mcpViews() []MCPServerView {

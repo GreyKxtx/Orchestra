@@ -6,7 +6,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/orchestra/orchestra/internal/config"
@@ -81,45 +80,24 @@ func printMCPTools(ctx context.Context, w io.Writer, cfg config.MCPConfig, workD
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
-	mgr, errs := mcp.NewManager(ctx, cfg, workDir)
-	defer mgr.Close()
-
-	// Group tools by server name (parsed from "mcp:<server>:<tool>").
-	byServer := make(map[string][]string)
-	for _, def := range mgr.ListToolDefs() {
-		parts := strings.SplitN(def.Function.Name, ":", 3)
-		if len(parts) != 3 {
-			continue
-		}
-		serverName := parts[1]
-		line := fmt.Sprintf("  %-42s %s", def.Function.Name, def.Function.Description)
-		byServer[serverName] = append(byServer[serverName], line)
-	}
-
-	// Print servers in config order.
-	for _, srv := range cfg.Servers {
-		if srv.Disabled {
+	for _, srv := range mcp.Probe(ctx, cfg, workDir) {
+		switch {
+		case srv.Disabled:
 			fmt.Fprintf(w, "▷ %s [disabled]\n\n", srv.Name)
 			continue
-		}
-		if len(srv.Command) == 0 {
-			fmt.Fprintf(w, "▷ %s [misconfigured: no command]\n\n", srv.Name)
+		case srv.Err != nil:
+			fmt.Fprintf(w, "▷ %s [did not start: %v]\n\n", srv.Name, srv.Err)
 			continue
 		}
-		tools := byServer[srv.Name]
 		plural := "s"
-		if len(tools) == 1 {
+		if len(srv.Tools) == 1 {
 			plural = ""
 		}
-		fmt.Fprintf(w, "▶ %s (%d tool%s)\n", srv.Name, len(tools), plural)
-		for _, line := range tools {
-			fmt.Fprintln(w, line)
+		fmt.Fprintf(w, "▶ %s (%d tool%s)\n", srv.Name, len(srv.Tools), plural)
+		for _, def := range srv.Tools {
+			fmt.Fprintf(w, "  %-42s %s\n", def.Function.Name, def.Function.Description)
 		}
 		fmt.Fprintln(w)
-	}
-
-	for _, e := range errs {
-		fmt.Fprintf(w, "Warning: %v\n", e)
 	}
 	return nil
 }
