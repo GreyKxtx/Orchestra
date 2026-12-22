@@ -1,6 +1,7 @@
 package ckg
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"fmt"
@@ -128,9 +129,16 @@ func (o *Orchestrator) OverlayContext(ctx context.Context, files []StagedFile, r
 		return ctx, none, nil
 	}
 	var indexable []StagedFile
+	modules := map[string]string{} // the staged go.mod files' own, by directory
 	for _, f := range files {
-		if Indexable(filepath.Ext(f.Path)) {
+		f.Path = strings.TrimPrefix(filepath.ToSlash(f.Path), "./")
+		switch {
+		case Indexable(filepath.Ext(f.Path)):
 			indexable = append(indexable, f)
+		case f.Path == "go.mod" || strings.HasSuffix(f.Path, "/go.mod"):
+			if path, err := parseModuleDirective(bytes.NewReader(f.Content)); err == nil {
+				modules[parentDir(f.Path)] = path
+			}
 		}
 	}
 	if len(indexable) == 0 {
@@ -144,35 +152,25 @@ func (o *Orchestrator) OverlayContext(ctx context.Context, files []StagedFile, r
 		_, _ = conn.ExecContext(context.Background(), overlayDropDDL)
 		_ = conn.Close()
 	}
-	if err := o.buildOverlay(ctx, conn, indexable); err != nil {
+	if err := o.buildOverlay(ctx, conn, indexable, modules); err != nil {
 		release()
 		return ctx, none, fmt.Errorf("graph overlay: %w", err)
 	}
 	return context.WithValue(ctx, overlayKey{}, &overlayScope{conn: conn, read: read}), release, nil
 }
 
-type parsedStaged struct {
-	fileID  int64
-	pkgName string
-	module  string
-	nodes   []Node
-	edges   []Edge
-}
-
 // buildOverlay fills the temp schema on conn: the staged files parsed, their
 // paths' rows in the graph set aside, their edges resolved against the
 // graph as the views now show it. Rows get negative ids so they never
 // collide with the graph's.
-func (o *Orchestrator) buildOverlay(ctx context.Context, conn *sql.Conn, files []StagedFile) error {
+func (o *Orchestrator) buildOverlay(ctx context.Context, conn *sql.Conn, files []StagedFile, modules map[string]string) error {
 	if _, err := conn.ExecContext(ctx, overlayDDL); err != nil {
 		return err
 	}
-	var parsed []parsedStaged
-	for i, f := range files {
-		rel := strings.TrimPrefix(filepath.ToSlash(f.Path), "./")
-		ext := strings.ToLower(filepath.Ext(rel))
-		mp := o.modulePathFor(ext)
-		nodes, edges, pkgName, err := ParseSource(ctx, mp, o.root, filepath.Join(o.root, filepath.FromSlash(rel)), f.Content)
+	var parsed []parsedFile
+	for _, f := range files {
+		rel := f.Path
+		p, err := o.parseSource(ctx, rel, f.Content, modules)
 		if err != nil {
 			continue
 		}
@@ -182,13 +180,12 @@ func (o *Orchestrator) buildOverlay(ctx context.Context, conn *sql.Conn, files [
 		if _, err := conn.ExecContext(ctx, `INSERT OR IGNORE INTO temp.ov_replaced_nodes SELECT id FROM main.nodes WHERE file_id IN (SELECT id FROM main.files WHERE path = ?)`, rel); err != nil {
 			return err
 		}
-		fileID := int64(-(i + 1))
 		if _, err := conn.ExecContext(ctx,
 			`INSERT INTO temp.ov_files (id, path, hash, language, module_path, package, updated_at, mtime_ns, size) VALUES (?, ?, 'staged', ?, ?, ?, ?, 0, ?)`,
-			fileID, rel, LanguageFromExt(ext), mp, pkgName, time.Now(), len(f.Content)); err != nil {
+			-(len(parsed) + 1), rel, p.lang, p.module, p.pkgName, time.Now(), len(f.Content)); err != nil {
 			return err
 		}
-		parsed = append(parsed, parsedStaged{fileID: fileID, pkgName: pkgName, module: mp, nodes: nodes, edges: edges})
+		parsed = append(parsed, p)
 	}
 	// Every file's nodes first, then the edges, which resolve against them.
 	ids := make([]map[string]int64, len(parsed))
@@ -213,7 +210,7 @@ func (o *Orchestrator) buildOverlay(ctx context.Context, conn *sql.Conn, files [
 			}
 			if _, err := conn.ExecContext(ctx,
 				`INSERT INTO temp.ov_nodes (id, file_id, fqn, short_name, kind, line_start, line_end, complexity, package) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-				nextID, p.fileID, n.FQN, n.ShortName, n.Kind, n.LineStart, n.LineEnd, n.Complexity, pkg); err != nil {
+				nextID, -(i + 1), n.FQN, n.ShortName, n.Kind, n.LineStart, n.LineEnd, n.Complexity, pkg); err != nil {
 				return err
 			}
 			ids[i][n.FQN] = nextID
@@ -235,7 +232,7 @@ func (o *Orchestrator) buildOverlay(ctx context.Context, conn *sql.Conn, files [
 				targetFQN = resolved
 			}
 			ext := 0
-			if e.IsExternal || (targetID == nil && isExternalTarget(targetFQN, p.module)) {
+			if targetID == nil && (e.IsExternal || isExternalTarget(targetFQN, p.module)) {
 				ext = 1
 			}
 			if _, err := conn.ExecContext(ctx,

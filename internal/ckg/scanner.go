@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	pathpkg "path"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -16,6 +17,7 @@ type Scanner struct {
 	store   *Store
 	root    string
 	ignores *ignoreRules
+	modules *goModules
 	// readFile is os.ReadFile; a test makes a file unreadable through it.
 	readFile func(path string) ([]byte, error)
 }
@@ -32,6 +34,7 @@ func NewScannerWithIgnores(store *Store, root string, ignores []string) *Scanner
 		store:    store,
 		root:     root,
 		ignores:  newIgnoreRules(root, ignores),
+		modules:  newGoModules(root),
 		readFile: os.ReadFile,
 	}
 }
@@ -54,6 +57,9 @@ type ScanResult struct {
 	// access; a directory stands for everything under it. The graph keeps
 	// what it has of them, and the change feed is asked to name them again.
 	Unread []string
+	// Modules says the pass came by a go.mod: files that did not change
+	// themselves may belong to another module than the graph has them in.
+	Modules bool
 	// Hashed is how many files had to be read: their stamp was unknown or had
 	// changed. An unchanged tree hashes nothing.
 	Hashed int
@@ -76,8 +82,9 @@ type ScanResult struct {
 // lock it needs around the call (the read lock for a refresh, the write
 // lock for the warmup, which reserves it up front).
 func (s *Scanner) ScanChanges(ctx context.Context) (*ScanResult, error) {
-	// A scanner may outlive an edit to an ignore file.
+	// A scanner may outlive an edit to an ignore file or a go.mod.
 	s.ignores.reset()
+	s.modules.reset()
 	feed := s.store.ChangeFeed()
 	if feed == nil {
 		return s.walkAll(ctx)
@@ -106,7 +113,7 @@ func (s *Scanner) walkAll(ctx context.Context) (*ScanResult, error) {
 	if err != nil {
 		return nil, err
 	}
-	res := &ScanResult{Stamps: make(map[string]FileStamp, len(known)), Restamp: map[string]FileStamp{}, Walked: true}
+	res := &ScanResult{Stamps: make(map[string]FileStamp, len(known)), Restamp: map[string]FileStamp{}, Walked: true, Modules: true}
 	if err := s.walk(ctx, s.root, "", known, res); err != nil {
 		return nil, err
 	}
@@ -132,6 +139,9 @@ func (s *Scanner) scanPaths(ctx context.Context, paths []string) (*ScanResult, e
 		return nil, err
 	}
 	for _, rel := range paths {
+		if pathpkg.Base(rel) == "go.mod" {
+			res.Modules = true
+		}
 		abs := filepath.Join(s.root, filepath.FromSlash(rel))
 		info, err := os.Lstat(abs)
 		switch {
@@ -170,6 +180,7 @@ func (s *Scanner) walk(ctx context.Context, dir, rel string, known map[string]Fi
 	}
 	if err == nil {
 		s.ignores.listed(rel, entries)
+		s.modules.listed(rel, entries)
 	}
 	for _, e := range entries {
 		path := filepath.Join(dir, e.Name())
@@ -185,6 +196,9 @@ func (s *Scanner) walk(ctx context.Context, dir, rel string, known map[string]Fi
 				return err
 			}
 			continue
+		}
+		if e.Name() == "go.mod" {
+			res.Modules = true
 		}
 		if !Indexable(filepath.Ext(e.Name())) {
 			continue

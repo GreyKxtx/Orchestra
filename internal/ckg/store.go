@@ -162,10 +162,13 @@ type Node struct {
 // inside SaveFileNodes). TargetFQN may reference any node (internal or external);
 // the resolver fills in TargetID where possible.
 type Edge struct {
-	SourceFQN  string
-	TargetFQN  string
-	Relation   string // "calls" | "imports" | "instantiates"
-	IsExternal bool   // stdlib / other-module; no node row is created
+	SourceFQN string
+	TargetFQN string
+	Relation  string // "calls" | "imports" | "instantiates"
+	// IsExternal is the parser's guess that the target is the standard
+	// library's or another module's. A target the graph turns out to have is
+	// not external: a workspace's modules may be named without a dot.
+	IsExternal bool
 }
 
 // NewStore initializes the SQLite database with the given path.
@@ -761,7 +764,7 @@ func (s *Store) SaveFileNodesStamped(ctx context.Context, path string, stamp Fil
 				targetFQN = resolvedTargetFQN
 			}
 			ext := 0
-			if e.IsExternal || (targetID == nil && isExternalTarget(targetFQN, modulePath)) {
+			if targetID == nil && (e.IsExternal || isExternalTarget(targetFQN, modulePath)) {
 				ext = 1
 			}
 			if _, err := ins.ExecContext(ctx, sourceID, targetID, targetFQN, e.Relation, ext); err != nil {
@@ -774,7 +777,7 @@ func (s *Store) SaveFileNodesStamped(ctx context.Context, path string, stamp Fil
 	//    a node we just inserted should now have target_id pointed at it.
 	if len(fqnToID) > 0 {
 		upd, err := tx.PrepareContext(ctx,
-			`UPDATE edges SET target_id = ? WHERE target_fqn = ? AND target_id IS NULL`)
+			`UPDATE edges SET target_id = ?, is_external = 0 WHERE target_fqn = ? AND target_id IS NULL`)
 		if err != nil {
 			return fmt.Errorf("prepare lazy resolve: %w", err)
 		}
