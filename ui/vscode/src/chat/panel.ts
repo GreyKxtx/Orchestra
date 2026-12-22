@@ -1714,7 +1714,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
       if (!stillWanted()) {
         return;
       }
-      this.post({ type: "trajectory", recorded: res.recorded, events: res.events });
+      this.post({ type: "trajectory", ...res });
     } catch (err) {
       if (!stillWanted()) {
         return;

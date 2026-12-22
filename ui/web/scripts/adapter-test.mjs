@@ -2539,6 +2539,32 @@ test("trajectory replaces, trajectoryEvent appends, and the summary counts real 
   assert.match(summary.textContent, /unavailable.*boom/);
 });
 
+// The core leaves out what it cannot read of a damaged log and says how many
+// lines that was: a log with holes was shown as the whole of what happened.
+test("a log with unreadable lines says so, in one line", async () => {
+  const b = loadBundle({ search: "?project=A" });
+  b.setFetchResponder(() => ({ projects: [{ id: "A", path: "/a", name: "a", state: "ready", error: "", opened_at: 1 }] }));
+  await tick();
+  await handshakeFor(b, "A");
+  const events = [{ seq: 1, time_ms: 1000, type: "agent/event", data: { type: "step_done", step: 1, turn_id: "t1", content: "final" } }];
+  answerOn(b, "A", "session.trajectory", { recorded: true, events, unreadable: 3 });
+  await tick();
+  assert.equal(b.inbound.filter((m) => m.type === "trajectory").pop().unreadable, 3, "the page was not told");
+  await tick();
+  const summary = b.elementById("trajectory-summary");
+  assert.match(summary.textContent, /1 turn · 2 rows · unreadable log lines, left out: 3$/);
+
+  // Nothing of it could be read: that is not a chat in which nothing happened.
+  b.post({ type: "trajectory", recorded: true, events: [], unreadable: 2 });
+  await tick();
+  assert.equal(summary.textContent, "unreadable log lines, left out: 2");
+
+  // A re-read that failed keeps what is on screen; one that is whole takes the line away.
+  b.post({ type: "trajectory", recorded: true, events });
+  await tick();
+  assert.doesNotMatch(summary.textContent, /unreadable/);
+});
+
 test("the segmented control switches #app[data-view], by click and by arrow key", async () => {
   const b = loadBundle({ search: "?project=A" });
   await tick();

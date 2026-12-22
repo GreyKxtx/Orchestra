@@ -232,8 +232,9 @@ export type HostToWebview =
   | { type: "history"; messages: ChatHistoryMessage[] }
   /** Replace the Trajectory view from the session's log. recorded:false means the
    * session predates the log — a different answer from an empty log. error set
-   * means the fetch failed; the view says so instead of claiming either. */
-  | { type: "trajectory"; recorded: boolean; events: TrajectoryEvent[]; error?: string }
+   * means the fetch failed; the view says so instead of claiming either.
+   * unreadable is how many lines of the log the core had to leave out. */
+  | { type: "trajectory"; recorded: boolean; events: TrajectoryEvent[]; error?: string; unreadable?: number }
   /** Append one live notification to the Trajectory view. Reconciled by the
    * next "trajectory" message, which the host sends when the turn ends. */
   | { type: "trajectoryEvent"; event: { type: string; data: unknown } }

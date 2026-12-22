@@ -392,3 +392,12 @@ test("a chat opened again lists the edits that wait in it", async () => {
   assert.equal(bar?.unlisted, undefined);
   assert.equal(bar?.restored, true);
 });
+
+test("how much of a chat's log could not be read reaches the page", async () => {
+  const h = new ChatHost("a");
+  h.hold("session.trajectory");
+  await h.click({ type: "openSession", sessionId: "b" });
+  h.last("session.trajectory").resolve({ recorded: true, events: [], unreadable: 3 });
+  await h.settle();
+  assert.deepEqual(h.only("trajectory").pop(), { type: "trajectory", recorded: true, events: [], unreadable: 3 });
+});

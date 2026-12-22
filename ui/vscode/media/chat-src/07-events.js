@@ -265,7 +265,7 @@
         setWorkflow("", false);
         break;
       case "trajectory":
-        replaceTrajectory(msg.recorded, msg.events, msg.error);
+        replaceTrajectory(msg.recorded, msg.events, msg.error, msg.unreadable);
         if (!msg.error) saRebuildFromLog(msg.events);
         break;
       case "trajectoryEvent":
