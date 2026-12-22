@@ -84,6 +84,12 @@ func SubjectForTool(name string, input json.RawMessage) string {
 	if err := json.Unmarshal(raw, &s); err != nil {
 		return ""
 	}
+	if name == "bash" {
+		// The command as it runs: its arguments may come apart from it.
+		var args []string
+		_ = json.Unmarshal(m["args"], &args)
+		s = strings.Join(append([]string{s}, args...), " ")
+	}
 	return s
 }
 
