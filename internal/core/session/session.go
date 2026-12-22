@@ -33,9 +33,15 @@ type Session struct {
 	planPath   string             // per-session plan markdown path (relative)
 
 	// UI projection (v2 unified session schema).
-	title       string
-	model       string
-	uiMessages  []sessionfile.UIMessage
+	title      string
+	model      string
+	uiMessages []sessionfile.UIMessage
+	// turnRows is the running turn's part of uiMessages, while it is recorded:
+	// what the turn has said when that changed since the last call. Whatever
+	// reads or changes uiMessages calls takeTurnRows first.
+	turnRows    func() (rows []sessionfile.UIMessage, changed bool)
+	turnRowsOf  string // the turn's id
+	turnRowSkip int    // its rows from before it was resumed
 	profile     string
 	applyOutput string
 	costUSD     float64
@@ -65,12 +71,20 @@ type Session struct {
 	// while it worked (session.interject); nil between turns.
 	interjections *Interjections
 
-	// lastSnapshotAt is the UpdatedAt of the snapshot this in-memory state
-	// was last synced with (own Snapshot() write or LoadFromDisk). Used by
-	// RefreshFromDiskIfNewer to detect writes from *other* core processes
-	// (a detached background core finishing a turn) without ever mistaking
-	// our own saves for external updates.
-	lastSnapshotAt time.Time
+	// synced is the version of the snapshot this in-memory state was last one
+	// with: read from it or written to it. A file with another stamp was
+	// written by another core process.
+	synced sessionfile.Stamp
+	// refused: the last Snapshot was, and what it was to keep must not come in
+	// with a later one. The next look at the session reads it from disk.
+	refused bool
+	// heldBack: a turn had something to save while the session was closing.
+	heldBack bool
+	// pendingUnsaved: pendingOps changed and no snapshot has them yet.
+	pendingUnsaved bool
+	// used is when somebody last asked the manager for the session. LastActivity
+	// is the chat's: that of one just opened can be months ago.
+	used time.Time
 }
 
 // New creates a new session with a sortable TUI-compatible ID.
@@ -143,12 +157,19 @@ func (s *Session) BeginClose() (idle <-chan struct{}) {
 }
 
 // EndClose gives up a deletion that could not be carried out. What was kept
-// from the snapshot meanwhile is written now.
+// from the snapshot meanwhile is written now: a turn's answer in any case, a
+// change of another kind if nobody else wrote the chat since.
 func (s *Session) EndClose(workspaceRoot string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.closing = false
-	return s.Snapshot(workspaceRoot)
+	answer := s.heldBack
+	s.heldBack = false
+	err := s.save(workspaceRoot, answer || s.cancelFn != nil)
+	if s.refused {
+		return nil
+	}
+	return err
 }
 
 // Cancel cancels the currently running turn (no-op if idle).
@@ -199,16 +220,19 @@ func (s *Session) SetPending(pending []ops.AnyOp) {
 // SyncPending makes the pending edits what the turn's overlay says they are.
 // The overlay is the one record of them while the session has a turn: an
 // event or a result describes the moment it was made, and storing one could
-// bring back an edit the user settled since. Reports whether anything
-// changed. Must be called with lock held.
+// bring back an edit the user settled since. Reports whether there is
+// anything to save: a change now, or one no snapshot has yet. Must be called
+// with lock held.
 func (s *Session) SyncPending() bool {
 	if s.turn == nil || s.restage {
 		return false
 	}
 	now := s.turn.PendingOps()
-	changed := !samePending(s.pendingOps, now)
+	if !samePending(s.pendingOps, now) {
+		s.pendingUnsaved = true
+	}
 	s.pendingOps = now
-	return changed
+	return s.pendingUnsaved
 }
 
 // samePending reports whether a and b would write the same files the same
@@ -285,8 +309,10 @@ func (s *Session) Model() string { return s.model }
 // SetModel updates the model field.
 func (s *Session) SetModel(model string) { s.model = strings.TrimSpace(model) }
 
-// UIMessages returns a copy of the UI chat projection.
+// UIMessages returns a copy of the UI chat projection, a running turn's answer
+// so far included. Must be called with lock held.
 func (s *Session) UIMessages() []sessionfile.UIMessage {
+	s.takeTurnRows()
 	if len(s.uiMessages) == 0 {
 		return nil
 	}
@@ -297,11 +323,13 @@ func (s *Session) UIMessages() []sessionfile.UIMessage {
 
 // AppendUIMessage appends one UI projection message.
 func (s *Session) AppendUIMessage(msg sessionfile.UIMessage) {
+	s.takeTurnRows()
 	s.uiMessages = append(s.uiMessages, msg)
 }
 
 // SetUIMessages replaces the UI chat projection.
 func (s *Session) SetUIMessages(msgs []sessionfile.UIMessage) {
+	s.takeTurnRows()
 	if len(msgs) == 0 {
 		s.uiMessages = nil
 		return
@@ -309,11 +337,41 @@ func (s *Session) SetUIMessages(msgs []sessionfile.UIMessage) {
 	s.uiMessages = append([]sessionfile.UIMessage(nil), msgs...)
 }
 
-// SetTurnRows makes rows what the chat shows after the message that began the
+// FollowTurn has the chat show the running turn: rows is asked for what the turn
+// has said whenever the chat is looked at, and says whether that changed since.
+// It is called with the session locked, so it must not lock it. Must be called
+// with lock held, the message that began the turn being in place.
+func (s *Session) FollowTurn(turnID string, rows func() ([]sessionfile.UIMessage, bool)) {
+	s.turnRows, s.turnRowsOf = rows, turnID
+	s.turnRowSkip = 0
+	for _, m := range s.uiMessages {
+		if m.TurnID == turnID && m.Role != "user" {
+			s.turnRowSkip++
+		}
+	}
+}
+
+// UnfollowTurn ends what FollowTurn began; what the turn has said stays. Must be
+// called with lock held.
+func (s *Session) UnfollowTurn() {
+	s.takeTurnRows()
+	s.turnRows, s.turnRowsOf, s.turnRowSkip = nil, "", 0
+}
+
+func (s *Session) takeTurnRows() {
+	if s.turnRows == nil {
+		return
+	}
+	if rows, changed := s.turnRows(); changed {
+		s.setTurnRows(s.turnRowsOf, s.turnRowSkip, rows)
+	}
+}
+
+// setTurnRows makes rows what the chat shows after the message that began the
 // turn. The turn's first skip rows stay — a resumed turn's, from before — and
 // so does every row between them that is not the turn's, a client's notice. New
-// rows join at the end. Must be called with lock held.
-func (s *Session) SetTurnRows(turnID string, skip int, rows []sessionfile.UIMessage) {
+// rows join at the end.
+func (s *Session) setTurnRows(turnID string, skip int, rows []sessionfile.UIMessage) {
 	kept := s.uiMessages[:0]
 	k := -skip
 	for _, m := range s.uiMessages {
@@ -336,22 +394,11 @@ func (s *Session) SetTurnRows(turnID string, skip int, rows []sessionfile.UIMess
 	s.uiMessages = kept
 }
 
-// TurnRows counts the turn's rows after the message that began it. Must be
-// called with lock held.
-func (s *Session) TurnRows(turnID string) int {
-	n := 0
-	for _, m := range s.uiMessages {
-		if m.TurnID == turnID && m.Role != "user" {
-			n++
-		}
-	}
-	return n
-}
-
 // InterruptUnfinishedCalls marks the calls still running in the chat's rows:
 // nobody is at work on them any more. Must be called with lock held, by one
 // who knows that no turn holds the session, here or in another process.
 func (s *Session) InterruptUnfinishedCalls() bool {
+	s.takeTurnRows()
 	changed := false
 	for i, m := range s.uiMessages {
 		if m.Role == "assistant" {

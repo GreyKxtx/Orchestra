@@ -728,6 +728,8 @@ Response `result`:
 
 Response `result`: `{ "sessions": [ { "id", "title", "model", "created_at", "updated_at", "msg_count" }, ... ] }`
 
+**Одна сессия в нескольких core.** TUI и расширение VS Code могут держать открытым один чат, каждый в своём процессе. Core, у которого копия чата старее файла, перечитывает файл и делает изменение поверх него: чужой ответ не пропадает. Пока ход сессии выполняет другой процесс (`external_turn`), `session.message`, `session.compact`, `session.rewind`, `session.ui_sync`, `session.apply_pending`, `session.discard_pending` и `session.close` отвечают ошибкой `ExecFailed` с `data.holder_pid`; ничего не меняется, вызов можно повторить, когда тот ход закончится.
+
 ### `session.ui_sync`
 
 Сохраняет то, что в чате принадлежит клиенту: его собственные строки, что в нём развёрнуто, название и модель. Разговор — сообщения и ответы — записывает core (v27+), и этим вызовом его не изменить: ни добавить, ни убрать, ни переписать.
@@ -906,7 +908,7 @@ Response `result`:
 
 ### `session.fork`
 
-Копирует историю сессии до (но не включая) user-checkpoint в новую сессию, не трогая оригинал. Ненавязчивый аналог `session.rewind` — читает исходную сессию из памяти (Manager), а не с диска, потому что снапшот на диске отстаёт от живой сессии на величину интервала mid-turn snapshot (до 5с).
+Копирует историю сессии до (но не включая) user-checkpoint в новую сессию, не трогая оригинал. Ненавязчивый аналог `session.rewind` — читает исходную сессию из памяти (Manager); если её с тех пор сохранил другой процесс, core сначала перечитывает файл.
 
 Возвращённая ветка **не регистрируется** в Manager — клиент подхватывает её следующим `session.start`.
 
@@ -1256,7 +1258,7 @@ The params are `wire.AgentEvent` (protocol/wire/events.go; `AgentEvent` in the g
 | `pending_ops` | Agent finalized patches (dry-run or pre-apply) | `data` = `{ops: [...], diff: [{path, before, after}], applied: bool, turn_paths: [...]}`; see «Непринятые правки» for `turn_paths` (v27) |
 | `step_usage` | Provider reported token usage for a completed LLM call | `data` = `{prompt_tokens, completion_tokens, total_tokens, cached_prompt_tokens, cache_write_tokens, cost_usd, context_tokens?}` — measured, provider-reported numbers only; `context_tokens` is the window of the model the agent ran on (the gauge's ceiling), absent when unknown |
 | `context_estimate` | Agent refreshed its byte-derived guess at the current prompt size (every step; not a provider measurement) | `data` = `{prompt_tokens, source: "estimate", breakdown: [...], context_tokens?}` — must never be summed with, or substituted for, `step_usage` |
-| `recoverable_error` | StaleContent / AmbiguousMatch / schema invalid; loop will retry | `content` (short message) |
+| `recoverable_error` | StaleContent / AmbiguousMatch / schema invalid; loop will retry. A `content` that begins with `LLM stream cut off mid-answer` takes back the text the step has streamed so far: the answer comes again from its beginning, and the calls it had begun were not run | `content` (short message) |
 | `done` | LLM stream ended | (full assembled response in agent state) |
 | `error` | LLM-stream-level error (different from `recoverable_error`) | `content`, `error` |
 | `todos_updated` | The model rewrote its checklist (`todowrite`) | `content` = JSON `[]wire.TodoItem` |

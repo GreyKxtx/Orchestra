@@ -30,6 +30,12 @@ type deltaDebouncer struct {
 	interval time.Duration
 	emit     func(agent.AgentEvent)
 
+	// sending is held from taking the text to having handed it on, so that no
+	// event overtakes text the timer has taken, and a flush returns only once
+	// that text is out. It is taken before mu. emit must not call handle or
+	// flush: it would wait for itself.
+	sending sync.Mutex
+
 	mu      sync.Mutex
 	timer   *time.Timer
 	pending *agent.AgentEvent
@@ -42,51 +48,53 @@ func newDeltaDebouncer(interval time.Duration, emit func(agent.AgentEvent)) *del
 func (d *deltaDebouncer) handle(ev agent.AgentEvent) {
 	kind := ev.Stream.Kind
 	if kind != llm.StreamEventMessageDelta && kind != llm.StreamEventReasoningDelta {
-		d.flush()
+		d.sending.Lock()
+		defer d.sending.Unlock()
+		d.sendPending()
 		d.emit(ev)
 		return
 	}
-
-	var preempt *agent.AgentEvent
-	d.mu.Lock()
-	if d.pending != nil && (d.pending.Step != ev.Step || d.pending.Stream.Kind != kind) {
-		preempt = d.takePendingLocked()
+	for !d.hold(ev) {
+		d.flush()
 	}
-	if d.pending == nil {
-		copy := ev
-		d.pending = &copy
-	} else {
+}
+
+// hold keeps a delta for the timer. False: text of another step or kind is
+// held and has to go first.
+func (d *deltaDebouncer) hold(ev agent.AgentEvent) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	switch {
+	case d.pending == nil:
+		d.pending = &ev
+	case d.pending.Step != ev.Step || d.pending.Stream.Kind != ev.Stream.Kind:
+		return false
+	default:
 		d.pending.Stream.Content += ev.Stream.Content
 	}
 	d.scheduleFlushLocked()
-	d.mu.Unlock()
-
-	if preempt != nil {
-		d.emit(*preempt)
-	}
+	return true
 }
 
 func (d *deltaDebouncer) flush() {
-	var ev *agent.AgentEvent
-	d.mu.Lock()
-	ev = d.takePendingLocked()
-	d.mu.Unlock()
-	if ev != nil {
-		d.emit(*ev)
-	}
+	d.sending.Lock()
+	defer d.sending.Unlock()
+	d.sendPending()
 }
 
-func (d *deltaDebouncer) takePendingLocked() *agent.AgentEvent {
-	if d.pending == nil {
-		return nil
-	}
-	ev := *d.pending
+// sendPending hands the held text on. The caller holds sending.
+func (d *deltaDebouncer) sendPending() {
+	d.mu.Lock()
+	ev := d.pending
 	d.pending = nil
 	if d.timer != nil {
 		d.timer.Stop()
 		d.timer = nil
 	}
-	return &ev
+	d.mu.Unlock()
+	if ev != nil {
+		d.emit(*ev)
+	}
 }
 
 func (d *deltaDebouncer) scheduleFlushLocked() {

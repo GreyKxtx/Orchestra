@@ -105,9 +105,25 @@ func CheckTurnLock(workspaceRoot, id string) (info *TurnLockInfo, stale bool) {
 	return info, lockStale(info)
 }
 
+// HeldElsewhere is the turn another live process runs on the session, nil when
+// there is none.
+func HeldElsewhere(workspaceRoot, id string) error {
+	if info, stale := CheckTurnLock(workspaceRoot, id); info != nil && !stale && info.PID != os.Getpid() {
+		return &TurnActiveError{PID: info.PID}
+	}
+	return nil
+}
+
 // ClearStaleTurnLock removes the lock file when it is stale. Returns true
 // when a stale lock was removed.
 func ClearStaleTurnLock(workspaceRoot, id string) bool {
+	if info, stale := CheckTurnLock(workspaceRoot, id); info == nil || !stale {
+		return false
+	}
+	// Looked at again under the lock: somebody may have begun a turn.
+	if release, err := sessionfile.Lock(workspaceRoot, id); err == nil {
+		defer release()
+	}
 	info, stale := CheckTurnLock(workspaceRoot, id)
 	if info == nil || !stale {
 		return false
@@ -127,6 +143,11 @@ func AcquireTurnLock(workspaceRoot, id string) (release func(), err error) {
 	}
 	if err := sessionfile.CheckID(id); err != nil {
 		return nil, err
+	}
+	// Two processes that looked at once used to take it both; and from here on
+	// nobody else saves the session (Session.mayReplace).
+	if unlock, err := sessionfile.Lock(workspaceRoot, id); err == nil {
+		defer unlock()
 	}
 	if existing := readTurnLock(workspaceRoot, id); existing != nil && !lockStale(existing) {
 		return nil, &TurnActiveError{PID: existing.PID}

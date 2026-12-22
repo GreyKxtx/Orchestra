@@ -17,6 +17,7 @@ import (
 	promptpkg "github.com/orchestra/orchestra/internal/prompt"
 	"github.com/orchestra/orchestra/internal/sessionfile"
 	"github.com/orchestra/orchestra/internal/tools"
+	"github.com/orchestra/orchestra/internal/tools/fs"
 	"github.com/orchestra/orchestra/llm"
 	"github.com/orchestra/orchestra/patch/ops"
 	"github.com/orchestra/orchestra/patch/patches"
@@ -240,18 +241,11 @@ func (t *sessionTurn) resolve(ctx context.Context) error {
 	return err
 }
 
-// claim finds the session and takes its turn lock; release gives it back.
+// claim takes the session's turn lock and finds the session; release gives the
+// lock back.
 func (t *sessionTurn) claim() (release func(), err error) {
-	c, id := t.c, t.params.SessionID
-	// A detached background core may have finished a turn and written a newer
-	// snapshot since we loaded this session — pick it up before starting.
-	c.sessions.RefreshFromDiskIfNewer(c.workspaceRoot, id)
-
-	t.sess, err = c.sessions.GetOrLoad(c.workspaceRoot, id)
-	if err != nil {
-		return nil, protocol.NewError(protocol.ExecFailed, err.Error(), map[string]any{"session_id": id})
-	}
-	return c.claimSession(id)
+	t.sess, release, err = t.c.claimSession(t.params.SessionID)
+	return release, err
 }
 
 // open makes the session busy with this turn and takes from it what the turn
@@ -282,16 +276,18 @@ func (t *sessionTurn) open(ctx context.Context) (idle func(), err error) {
 		t.openResumedLocked()
 	}
 	t.record = newTurnRecord(sess, t.id)
-	// The message is on disk before the model is asked: the first snapshot of
-	// the turn itself comes with its first step, which can be minutes away.
-	if err := sess.Snapshot(t.c.workspaceRoot); err != nil {
-		fmt.Fprintf(os.Stderr, "core: session %s snapshot failed: %v\n", sess.ID, err)
-	}
+	c := t.c
+	t.record.save = func() { c.saveRunning(sess, t.id) }
 	// Create a cancellable context for this turn and store its cancel in the session.
 	turnCtx, cancel := context.WithCancel(ctx)
 	t.ctx = turnCtx
 	sess.SetCancel(cancel)
 	sess.SetRunningTurn(t.id)
+	// The message is on disk before the model is asked: the first snapshot of
+	// the turn itself comes with its first step, which can be minutes away.
+	if err := sess.Snapshot(t.c.workspaceRoot); err != nil {
+		fmt.Fprintf(os.Stderr, "core: session %s snapshot failed: %v\n", sess.ID, err)
+	}
 	// What the user sends while this turn works (session.interject) waits
 	// here for the agent's next step.
 	t.interjections = sess.BeginInterjections()
@@ -436,11 +432,28 @@ func (t *sessionTurn) prepare(ctx context.Context) error {
 		// crash and the resume the user may have accepted or discarded some, or
 		// sent another message: the edits are the session's, and only which of
 		// them are this turn's own is the checkpoint's to say.
+		if !t.resumed.StagedInSession {
+			// The session never got them.
+			t.turn.RestoreStaged(ownEdits(t.resumed.Staged))
+			t.c.keepPending(t.sess)
+		}
 		t.turn.Overlay().OwnStaged(stagedFromCheckpoint(t.resumed.Staged))
 		t.history = resumeHistory(t.ctx, t.resumed, len(t.turn.PendingOps()), launch.TaskRunner)
 	}
 	t.listen()
 	return nil
+}
+
+// ownEdits is what the turn itself staged. The edits it only carried were in
+// the session before it began.
+func ownEdits(staged []checkpoint.StagedFile) []fs.StagedSnapshot {
+	var own []checkpoint.StagedFile
+	for _, f := range staged {
+		if !f.Carried {
+			own = append(own, f)
+		}
+	}
+	return stagedFromCheckpoint(own)
 }
 
 // newCheckpoint starts the turn's checkpoint: after each step and each change
@@ -457,7 +470,7 @@ func (t *sessionTurn) newCheckpoint() {
 		MaxSteps: p.MaxSteps, MaxInvalidRetries: p.MaxInvalidRetries, MaxPromptBytes: p.MaxPromptBytes,
 		SessionID: p.SessionID, TurnStart: t.startsAt, UIText: p.Content,
 	}, t.turn)
-	t.ck.beforeSave = func() { t.c.savePending(t.sess) }
+	t.ck.beforeSave = func() bool { return t.c.keepPending(t.sess) }
 	if t.resumed != nil {
 		t.ck.resumeFrom(t.resumed)
 	}
@@ -682,18 +695,49 @@ func turnMessageLocked(sess *coresession.Session, id, text string) int {
 // claimSession takes the session's cross-process turn lock: a detached core may
 // still be finishing a turn on it, and two parallel agents would burn tokens
 // twice and race on the snapshot file. Whatever rewrites the history claims it.
-func (c *Core) claimSession(id string) (release func(), err error) {
+// The session is looked up once the lock is ours: before that the core that
+// held it may still have been saving the answer.
+func (c *Core) claimSession(id string) (sess *coresession.Session, release func(), err error) {
+	// One that does not exist leaves no lock behind.
+	if _, err := c.sessions.GetOrLoad(c.workspaceRoot, id); err != nil {
+		return nil, nil, c.sessionError(id, err)
+	}
 	release, err = coresession.AcquireTurnLock(c.workspaceRoot, id)
+	var active *coresession.TurnActiveError
+	switch {
+	case errors.As(err, &active):
+		return nil, nil, c.sessionError(id, err)
+	case err != nil:
+		// Lock is advisory: a filesystem error must not block the turn.
+		fmt.Fprintf(os.Stderr, "core: session %s turn lock: %v\n", id, err)
+		release = func() {}
+	}
+	if sess, err = c.sessions.GetOrLoad(c.workspaceRoot, id); err != nil {
+		release()
+		return nil, nil, c.sessionError(id, err)
+	}
+	return sess, release, nil
+}
+
+// updateSession changes a session outside a turn and saves it, on top of what
+// other cores wrote (coresession.Manager.Update).
+func (c *Core) updateSession(id string, change func(*coresession.Session) error) error {
+	return c.sessionError(id, c.sessions.Update(c.workspaceRoot, id, change))
+}
+
+// sessionError is err as the answer to a call about the session.
+func (c *Core) sessionError(id string, err error) error {
 	if err == nil {
-		return release, nil
+		return nil
+	}
+	if _, ok := protocol.AsError(err); ok {
+		return err
 	}
 	var active *coresession.TurnActiveError
 	if errors.As(err, &active) {
-		return nil, sessionHeldError(id, active.PID)
+		return sessionHeldError(id, active.PID)
 	}
-	// Lock is advisory: a filesystem error must not block the turn.
-	fmt.Fprintf(os.Stderr, "core: session %s turn lock: %v\n", id, err)
-	return func() {}, nil
+	return protocol.NewError(protocol.ExecFailed, err.Error(), map[string]any{"session_id": id})
 }
 
 // sessionHeldError says who is at work on the session.

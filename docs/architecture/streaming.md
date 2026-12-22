@@ -93,7 +93,7 @@ Production streaming has four classic edge cases. Below: **what Orchestra does t
 If the SSE stream dies before `StreamEventDone`:
 
 - `streamStepOnce` returns **error**, no `CompleteResponse` → **nothing is appended to agent history** for that step.
-- `contentStarted` flag: if any text/tool delta was already forwarded, **transient retries are skipped** (avoids duplicate UI tokens); user sees `StreamEventError` or `recoverable_error` instead.
+- `contentStarted` flag: if any text/tool delta was already forwarded, the retry is announced with a `recoverable_error` that begins with `uimodel.CutOffNotice`; the clients take the partial answer back.
 - If the model completed but JSON args are invalid → `NormalizeLLM` fails → validation error injected as user message, **retry inside the same step** (orphan tool_call never committed).
 - History repair: `sanitizeOrphanedToolCalls` strips assistant `tool_calls` without matching tool replies after truncate/compaction.
 - **TUI:** on `step_done` with `reason != "final"`, assistant scratch text is truncated back to `stepTextLen` so half-finished pre-tool chatter doesn't stick in the viewport.

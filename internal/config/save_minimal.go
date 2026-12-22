@@ -2,11 +2,41 @@ package config
 
 import (
 	"bytes"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
 	"reflect"
 	"strings"
 
 	"gopkg.in/yaml.v3"
 )
+
+// readSavable reads the file a save goes into, nil when there is none yet. A
+// file that cannot be read or does not parse is an error that names it and the
+// line: written over, it would take with it what its author was typing.
+func readSavable(path string) ([]byte, error) {
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("config not saved: %w", err)
+	}
+	var doc yaml.Node
+	if err = yaml.Unmarshal(data, &doc); err == nil {
+		err = doc.Decode(new(ProjectConfig))
+	}
+	if err == nil && len(doc.Content) == 1 {
+		if top := doc.Content[0]; top.Kind != yaml.MappingNode && top.Tag != "!!null" {
+			err = fmt.Errorf("line %d: settings expected, as `key: value`", top.Line)
+		}
+	}
+	if err != nil {
+		return nil, fmt.Errorf("config not saved: %s does not parse, correct it and save again: %w", path, err)
+	}
+	return data, nil
+}
 
 // mergeChangesIntoFile writes the changes a save makes into the existing
 // file's own YAML, instead of replacing the file with the marshalled struct.
@@ -17,8 +47,8 @@ import (
 // saved) and the config the file already stands for — the file loaded and
 // rendered the same way — so a default nobody touched is not a change.
 //
-// ok is false when there is nothing to merge into (the file does not parse,
-// does not load, or is not a mapping); the caller then writes next whole.
+// ok is false when there is nothing to merge into (no file, an
+// empty one, or one that does not load); the caller then writes next whole.
 func mergeChangesIntoFile(path string, existing, next []byte) ([]byte, bool) {
 	var doc yaml.Node
 	if err := yaml.Unmarshal(existing, &doc); err != nil || doc.Kind != yaml.DocumentNode ||

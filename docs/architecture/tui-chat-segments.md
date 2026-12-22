@@ -23,6 +23,7 @@ One user turn = one `Message` (footer / Ctrl+T / Ctrl+R unchanged). Inside: orde
 | `message_delta` | append / open `SegmentText` |
 | `tool_call_start` | append / open `SegmentTools` |
 | `recoverable_error` / compact | append `SegmentNotice` **in place** (not footer dump) |
+| `recoverable_error` "LLM stream cut off mid-answer…" | the step's text is taken back first, as with `invalid`; a call begun is `skipped` |
 | `step_done` `invalid` | the step's text is taken back: the model says it again |
 | `step_done` ≠ final | **no truncate** — mid-step text stays; a call begun and not run is `skipped` |
 | `user_message` | the answer so far ends; the message is a row; the answer goes on in the next one |

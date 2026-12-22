@@ -1106,6 +1106,9 @@ func (c *ProjectConfig) Trust() WorkspaceTrust {
 // values before writing: the in-memory cfg holds merged overlay values (e.g.
 // api_key), and persisting them here would leak local secrets into the
 // shared config.
+//
+// A file that is there and does not parse is left alone, and the save is an
+// error: somebody is in the middle of editing it.
 func Save(path string, cfg *ProjectConfig) error {
 	// Ensure directory exists
 	dir := filepath.Dir(path)
@@ -1119,6 +1122,11 @@ func Save(path string, cfg *ProjectConfig) error {
 	unlock := acquireFileLock(path)
 	defer unlock()
 
+	existing, err := readSavable(path)
+	if err != nil {
+		return err
+	}
+
 	before, layersErr := readLayers(path)
 	vouch := layersErr == nil && before.savedByUser(cfg)
 
@@ -1129,10 +1137,8 @@ func Save(path string, cfg *ProjectConfig) error {
 	// An existing file keeps what the user wrote — comments, key order, and the
 	// absence of every default Load filled in; only the values that changed
 	// are written into it.
-	if existing, rerr := os.ReadFile(path); rerr == nil {
-		if merged, ok := mergeChangesIntoFile(path, existing, data); ok {
-			data = merged
-		}
+	if merged, ok := mergeChangesIntoFile(path, existing, data); ok {
+		data = merged
 	}
 
 	// fsutil's write retries the rename: on Windows it fails for a moment

@@ -3,6 +3,7 @@ package core
 import (
 	"strings"
 
+	coresession "github.com/orchestra/orchestra/internal/core/session"
 	"github.com/orchestra/orchestra/internal/sessionfile"
 	"github.com/orchestra/orchestra/llm"
 	"github.com/orchestra/orchestra/protocol"
@@ -18,20 +19,30 @@ func (c *Core) SessionRewind(params SessionRewindParams) (*SessionRewindResult, 
 	if sid == "" {
 		return nil, protocol.NewError(protocol.InvalidLLMOutput, "session_id is empty", nil)
 	}
-	sess, err := c.sessions.GetOrLoad(c.workspaceRoot, sid)
+	var res *SessionRewindResult
+	err := c.updateSession(sid, func(sess *coresession.Session) (err error) {
+		sess.Lock()
+		defer sess.Unlock()
+		if res, err = rewindLocked(sess, params.UIMessageIndex); err != nil {
+			return err
+		}
+		return sess.Snapshot(c.workspaceRoot)
+	})
 	if err != nil {
-		return nil, protocol.NewError(protocol.ExecFailed, err.Error(), map[string]any{"session_id": sid})
+		return nil, err
 	}
+	return res, nil
+}
 
-	sess.Lock()
-	defer sess.Unlock()
-
+// rewindLocked cuts the session after the message at idx. The caller holds its
+// lock.
+func rewindLocked(sess *coresession.Session, idx int) (*SessionRewindResult, error) {
+	sid := sess.ID
 	if sess.IsBusy() {
 		return nil, protocol.NewError(protocol.ExecFailed, "session is busy", map[string]any{"session_id": sid})
 	}
 
 	ui := sess.UIMessages()
-	idx := params.UIMessageIndex
 	if idx < 0 || idx >= len(ui) {
 		return nil, protocol.NewError(protocol.InvalidLLMOutput, "ui_message_index out of range", map[string]any{
 			"session_id": sid,
@@ -57,10 +68,6 @@ func (c *Core) SessionRewind(params SessionRewindParams) (*SessionRewindResult, 
 	// The pending edits stay: a rewind cuts the conversation, and they are the
 	// user's to accept or discard whatever became of the messages around them.
 	sess.SetTodos(nil)
-
-	if snapErr := sess.Snapshot(c.workspaceRoot); snapErr != nil {
-		return nil, protocol.NewError(protocol.ExecFailed, snapErr.Error(), map[string]any{"session_id": sid})
-	}
 
 	return &SessionRewindResult{
 		SessionID:       sid,

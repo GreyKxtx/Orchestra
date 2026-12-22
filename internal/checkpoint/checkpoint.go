@@ -81,6 +81,11 @@ type Checkpoint struct {
 	// Staged is the turn's staged edits: its own and those its tasks
 	// committed. A task's uncommitted edits die with it.
 	Staged []StagedFile `json:"staged,omitempty"`
+	// StagedInSession: the session's file had these edits before this was
+	// written, and what the user decided about them since is there. Without it
+	// — an agent.run, an older version, a session that could not be saved —
+	// they are nowhere but here.
+	StagedInSession bool `json:"staged_in_session,omitempty"`
 	// Tasks is the task graph, as the task runner records it.
 	Tasks json.RawMessage `json:"tasks,omitempty"`
 	// Resumes counts how many times the run was resumed.

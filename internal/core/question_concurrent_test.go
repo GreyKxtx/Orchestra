@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/orchestra/orchestra/internal/permission"
 	"github.com/orchestra/orchestra/internal/tools"
 )
 
@@ -162,5 +164,67 @@ func TestRPCQuestionAsker_HasExactlyOneConstructionSite(t *testing.T) {
 	}
 	if !strings.HasPrefix(sites[0], "rpc_handler.go:") {
 		t.Errorf("the one asker is built at %s; it belongs in RPCHandler.SetRequester", sites[0])
+	}
+}
+
+// A turn stopped while it waited behind another chat's dialog went on waiting
+// until somebody answered that one.
+func TestPrompts_AStoppedTurnLeavesTheQueue(t *testing.T) {
+	for name, ask := range map[string]func(request func(context.Context, string, any, any) error) func(context.Context) error{
+		"question": func(request func(context.Context, string, any, any) error) func(context.Context) error {
+			r := &rpcQuestionAsker{requestFn: request}
+			return func(ctx context.Context) error {
+				_, err := r.Ask(ctx, []tools.QuestionItem{{Question: "?"}})
+				return err
+			}
+		},
+		"permission": func(request func(context.Context, string, any, any) error) func(context.Context) error {
+			r := &rpcPermissionRequester{requestFn: request}
+			return func(ctx context.Context) error {
+				resp, err := r.RequestPermission(ctx, permission.Request{Tool: "bash"})
+				if resp.Approved {
+					t.Error("a stopped turn was given permission")
+				}
+				return err
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			asked := make(chan struct{}, 2)
+			call := ask(func(ctx context.Context, _ string, _, _ any) error {
+				asked <- struct{}{}
+				<-ctx.Done()
+				return ctx.Err()
+			})
+			first, answerFirst := context.WithCancel(context.Background())
+			firstDone := make(chan struct{})
+			go func() { defer close(firstDone); _ = call(first) }()
+			<-asked
+
+			second, stopSecond := context.WithCancel(context.Background())
+			secondDone := make(chan error, 1)
+			go func() { secondDone <- call(second) }()
+			stopSecond()
+			select {
+			case err := <-secondDone:
+				if !errors.Is(err, context.Canceled) {
+					t.Errorf("the stopped turn got %v", err)
+				}
+			case <-time.After(5 * time.Second):
+				t.Error("the stopped turn still waits for the other chat's dialog")
+			}
+			answerFirst()
+			<-firstDone
+
+			// The queue is free again.
+			third, stopThird := context.WithCancel(context.Background())
+			defer stopThird()
+			go func() { _ = call(third) }()
+			select {
+			case <-asked:
+			case <-time.After(5 * time.Second):
+				t.Error("nobody can ask any more")
+			}
+		})
 	}
 }

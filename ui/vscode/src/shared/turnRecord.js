@@ -29,6 +29,9 @@
  *   | {kind: "tool", at: number, call: TurnCall}} TurnPart
  */
 
+/** How the core begins to tell of an answer cut off on its way (uimodel.CutOffNotice). */
+const CUT_OFF = "LLM stream cut off mid-answer";
+
 let turnEchoes = 0;
 let unnamedCalls = 0;
 
@@ -154,23 +157,16 @@ class TurnRecord {
         out.push(this.end(call, ev.content || ""));
         return out;
       }
-      case "step_done": {
-        // A refused final (a path the core could not find, an open checklist)
-        // was already streamed; the model answers again.
-        const invalid = ev.content === "invalid";
-        if (invalid) {
-          this.parts = this.parts.filter((p) => p.kind !== "text" || p.at !== this.at);
-        }
-        // Begun in an answer that was cut off or refused.
-        const out = ev.content === "final" ? [] : this.endOpenCalls(() => "skipped: the call was not run");
-        this.at++;
-        out.push({ type: "stepDone", invalid });
-        return out;
-      }
+      case "step_done":
+        return this.endStep(ev.content || "");
       // Not "error": it is why the turn failed, and session.message answers
       // with that.
-      case "recoverable_error":
-        return this.notice("", ev.content || "");
+      case "recoverable_error": {
+        const text = ev.content || "";
+        // Cut off, the answer is asked for again from its beginning: what came
+        // of it goes, as with a refused one.
+        return [...(text.startsWith(CUT_OFF) ? this.endStep("invalid") : []), ...this.notice("", text)];
+      }
       case "mode_route": {
         // A switch the person approved; from "agent" is the router's pick.
         const d = /** @type {{from?: string, to?: string}} */ (ev.data || {});
@@ -186,6 +182,24 @@ class TurnRecord {
       default:
         return [];
     }
+  }
+
+  /**
+   * @private @param {string} how "final", "tool_call" or "invalid"
+   * @returns {HostToWebview[]}
+   */
+  endStep(how) {
+    // A refused final (a path the core could not find, an open checklist)
+    // was already streamed; the model answers again.
+    const invalid = how === "invalid";
+    if (invalid) {
+      this.parts = this.parts.filter((p) => p.kind !== "text" || p.at !== this.at);
+    }
+    // Begun in an answer that was cut off or refused.
+    const out = how === "final" ? [] : this.endOpenCalls(() => "skipped: the call was not run");
+    this.at++;
+    out.push({ type: "stepDone", invalid });
+    return out;
   }
 
   /**

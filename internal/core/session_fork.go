@@ -25,7 +25,7 @@ func (c *Core) SessionFork(params SessionForkParams) (*SessionForkResult, error)
 	}
 	sess, err := c.sessions.GetOrLoad(c.workspaceRoot, sid)
 	if err != nil {
-		return nil, protocol.NewError(protocol.ExecFailed, err.Error(), map[string]any{"session_id": sid})
+		return nil, c.sessionError(sid, err)
 	}
 
 	sess.Lock()

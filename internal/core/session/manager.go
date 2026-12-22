@@ -66,7 +66,7 @@ func (m *Manager) IDs() []string {
 }
 
 // EvictIdle drops from memory the sessions that have been idle for longer
-// than maxIdle and are not in a turn: their snapshot is on disk, and the
+// than maxIdle, were not asked for in that time and are not in a turn: their snapshot is on disk, and the
 // next GetOrLoad brings them back. A long-lived core (TUI, extension) used
 // to hold every session it ever touched (DATA-11). Returns how many left.
 func (m *Manager) EvictIdle(maxIdle time.Duration) int {
@@ -78,7 +78,7 @@ func (m *Manager) EvictIdle(maxIdle time.Duration) int {
 		if !s.mu.TryLock() {
 			continue
 		}
-		idle := !s.IsBusy() && s.LastActivity.Before(cutoff)
+		idle := !s.IsBusy() && s.LastActivity.Before(cutoff) && s.used.Before(cutoff)
 		s.mu.Unlock()
 		if idle {
 			delete(m.sessions, id)

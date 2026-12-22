@@ -1,6 +1,7 @@
 package sessionfile
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -20,17 +21,44 @@ func snapshotPath(workspaceRoot, id string) string {
 	return filepath.Join(sessionsDir(workspaceRoot), id+".json")
 }
 
-// Save writes snap atomically to .orchestra/sessions/<id>.json.
+// Save writes snap atomically to .orchestra/sessions/<id>.json, whatever is
+// there. Who changes a session that others may have open uses SaveIf.
 func Save(workspaceRoot string, snap *Snapshot) error {
+	_, err := SaveIf(workspaceRoot, snap, nil)
+	return err
+}
+
+// SaveIf is Save after check has agreed to replace the version onDisk (zero
+// when there is none), and nobody writes the session between the two. A nil
+// check agrees to all. It returns the stamp of what it wrote, which snap has
+// too.
+func SaveIf(workspaceRoot string, snap *Snapshot, check func(onDisk Stamp) error) (Stamp, error) {
 	if snap == nil {
-		return fmt.Errorf("sessionfile: nil snapshot")
+		return Stamp{}, fmt.Errorf("sessionfile: nil snapshot")
 	}
 	if strings.TrimSpace(snap.ID) == "" {
-		return fmt.Errorf("sessionfile: empty id")
+		return Stamp{}, fmt.Errorf("sessionfile: empty id")
 	}
 	if err := CheckID(snap.ID); err != nil {
-		return err
+		return Stamp{}, err
 	}
+	if err := os.MkdirAll(sessionsDir(workspaceRoot), 0o700); err != nil {
+		return Stamp{}, fmt.Errorf("sessionfile: mkdir: %w", err)
+	}
+	// A file system without locks is no reason not to save.
+	if release, err := Lock(workspaceRoot, snap.ID); err == nil {
+		defer release()
+	}
+	onDisk, err := ReadStamp(workspaceRoot, snap.ID)
+	if check != nil {
+		if err != nil {
+			return Stamp{}, fmt.Errorf("sessionfile: %w", err)
+		}
+		if err := check(onDisk); err != nil {
+			return Stamp{}, err
+		}
+	}
+
 	normalizeSnapshot(snap, snap.ID)
 	if snap.CreatedAt.IsZero() {
 		snap.CreatedAt = time.Now().UTC()
@@ -38,31 +66,32 @@ func Save(workspaceRoot string, snap *Snapshot) error {
 	snap.UpdatedAt = time.Now().UTC()
 	snap.MsgCount = len(snap.UIMessages)
 	snap.Version = Version
+	snap.Revision = max(snap.Revision, onDisk.Revision) + 1
 
-	dir := sessionsDir(workspaceRoot)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return fmt.Errorf("sessionfile: mkdir: %w", err)
-	}
 	data, err := json.MarshalIndent(snap, "", "  ")
 	if err != nil {
-		return fmt.Errorf("sessionfile: marshal: %w", err)
+		return Stamp{}, fmt.Errorf("sessionfile: marshal: %w", err)
 	}
-	return fsutil.AtomicWriteFile(snapshotPath(workspaceRoot, snap.ID), data, 0o600)
+	if err := fsutil.AtomicWriteFile(snapshotPath(workspaceRoot, snap.ID), data, 0o600); err != nil {
+		return Stamp{}, err
+	}
+	return stampOf(bytes.NewReader(data)), nil
 }
 
 // Load reads and migrates a session snapshot by id.
 func Load(workspaceRoot, id string) (*Snapshot, error) {
+	snap, _, err := LoadStamped(workspaceRoot, id)
+	return snap, err
+}
+
+func readSnapshot(workspaceRoot, id string) ([]byte, error) {
 	if strings.TrimSpace(id) == "" {
 		return nil, fmt.Errorf("sessionfile: empty id")
 	}
 	if err := CheckID(id); err != nil {
 		return nil, err
 	}
-	data, err := os.ReadFile(snapshotPath(workspaceRoot, id))
-	if err != nil {
-		return nil, err
-	}
-	return ParseSnapshot(data, id)
+	return os.ReadFile(snapshotPath(workspaceRoot, id))
 }
 
 // Delete removes a session's trajectory sidecar and then its snapshot.
@@ -96,6 +125,8 @@ func Delete(workspaceRoot, id string) error {
 	if err := os.Remove(snapshotPath(workspaceRoot, id)); err != nil && !os.IsNotExist(err) {
 		return err
 	}
+	// Best effort: another process may have it open. It is empty.
+	_ = os.Remove(lockPath(workspaceRoot, id))
 	return nil
 }
 

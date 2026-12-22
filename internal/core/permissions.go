@@ -2,7 +2,6 @@ package core
 
 import (
 	"context"
-	"sync"
 
 	"github.com/orchestra/orchestra/internal/permission"
 	"github.com/orchestra/orchestra/protocol/wire"
@@ -24,12 +23,14 @@ type (
 // consent never race on the wire / TUI modal.
 type rpcPermissionRequester struct {
 	requestFn func(ctx context.Context, method string, params any, result any) error
-	mu        sync.Mutex
+	queue     askQueue
 }
 
 func (r *rpcPermissionRequester) RequestPermission(ctx context.Context, req permission.Request) (permission.Response, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
+	if err := r.queue.enter(ctx); err != nil {
+		return permission.Response{Approved: false}, err
+	}
+	defer r.queue.leave()
 	var resp permission.Response
 	if r.requestFn == nil {
 		return permission.Response{Approved: false}, nil

@@ -26,15 +26,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **`qwen2.5-coder-7b` on your own server** is no longer cleared on every load.
 - **Error texts in `llm_log.jsonl` and in OpenTelemetry traces** are stripped of keys.
 - **Saving an MCP server keeps its allowed tools.** While the settings did not know the server's tools — it was off, in error or still being asked — Save allowed all of them. The list now stays unless you move a switch, and patterns such as `read_*` show as the tools they allow. Switching every tool off is refused: turn the server off instead.
+- **A setting changed while you edit `.orchestra.yml` by hand no longer replaces the file.** When the file does not parse at that moment, the save is refused and says which file and which line; it used to write the whole configuration over yours.
 
 ### Changed — the core keeps the chat (2026-12)
 
-- **An answer is kept by the core as it is written.** Until now the window that showed a turn saved its answer. Close it or lose the connection, and the chat had the question alone. Now the whole answer is there, whoever was watching; if the core itself is killed, all but its last moments.
+- **An answer is kept by the core as it is written.** Until now the window that showed a turn saved its answer. Close it or lose the connection, and the chat had the question alone. Now the whole answer is there, whoever was watching; if the core itself is killed, all but its last seconds.
 - **A chat opened again looks as it did.** Thoughts, text, tool calls and notes stand in the order they came, with why the turn stopped and the edits that still wait, in the browser, VS Code and the terminal.
 - **A question is asked in its own chat.** With several chats running, the web and VS Code show the prompt in the chat whose turn asks and mark the one that waits.
+- **A stopped chat does not wait for another chat's question.** While one chat's question was open, a second chat that also wanted to ask something could not be stopped until the first was answered.
 - **Auto accepts what the turn changed, nothing older.** Edits left from before stay in the review bar until you decide.
 - **A subagent that ran out of steps is shown as unfinished**, with why it stopped and what it had done. It was drawn as done, and so was a call that never ran or was cancelled.
 - **The Trajectory view says when part of the log could not be read.**
+- **The last words before Stop are in the chat, and text stays before the call that followed it.** Text on its way to the chat at that moment could be left out or land after the call.
+- **An answer that breaks off and starts again is shown once.** The piece that had arrived stayed above the whole one, in the saved chat too.
+- **Long turns stay quick.** Each piece of a call's arguments made the core build the whole answer again, which after a few hundred calls slowed every word.
 - **TUI: rewind and branch go to the message you picked**, also in a chat with notes or a diff in it.
 - **TUI: a message sent right after Esc is not lost**, and a subagent's words no longer slip into the answer.
 - **Protocol 27** (minimum 25): `turn_started`, `turn_id` on chat rows, `running_turn_id`, `turn_paths`, `session_id` in questions; `session.ui_sync` is a merge that cannot change the conversation. Older clients keep working.
@@ -102,12 +107,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Fixed — edits that wait for you, and chats that do not get in each other's way (2026-12)
 
 - **Edits you have not accepted survive the next message.** Sending another message dropped them. They now wait until you accept or discard them, across messages, failed turns, rewind and a restart, and the model works on top of them.
+- **Resuming a turn that an earlier version left unfinished keeps its edits.** They were in the checkpoint alone and were dropped. What you discarded after the crash stays discarded.
 - **Accepting or discarding one file touches that file only.** Files with the same name in other folders were accepted or discarded with it.
 - **Accepting never overwrites a newer version of a file.** After a restart, an edit was written over changes made by hand since. It is now refused, the file is named, and nothing is written.
 - **Accepting while the agent works is safe.** A newer version the agent has made meanwhile keeps waiting.
 - **Changing the model or a setting no longer waits for other chats.** It takes effect from the next message; a running turn keeps the model it started with. MCP servers cannot be changed during a turn, and the call says so at once.
 - **Compacting a chat keeps other messages out until it is done, and can be cancelled.** If the result cannot be saved, the history stays as it was and you are told.
 - **A deleted chat stays deleted.** A turn still running could write it back.
+- **Opening an old chat no longer deletes it.** With `retention.session_max_age_days` set, or more chats than `retention.sessions` keeps, opening one past the limit right after a start removed it.
+- **Two windows with the same chat no longer lose each other's answers.** With a chat open in the terminal and in VS Code, a note, a rewind or an accepted edit in the window that was behind wrote its old copy over an answer just made in the other. It now takes up the newer chat first. While the other window's turn runs, rewinding, accepting and discarding in this chat are refused with the reason.
 - **Model calls stay in the telemetry trace after the model is changed.**
 - **The event log says how many of its lines could not be read**, and starting a turn no longer reads the whole log.
 - **Saving or accepting a file while the model finishes no longer fails the turn.** The edit waits as before, and accepting it says that the file changed.
