@@ -126,6 +126,22 @@ func TestRunApply_ProviderFlagKnown_LookupOnly(t *testing.T) {
 	}
 }
 
+// The project's apply.patch_dir stays inside it; --output-patch goes where the
+// user said.
+func TestResolvePatchOutputPath_ProjectDirOutsideIsRefused(t *testing.T) {
+	root, outside := t.TempDir(), t.TempDir()
+	for _, dir := range []string{"../mine", outside} {
+		cfg := &config.ProjectConfig{ProjectRoot: root, Apply: config.ApplyConfig{PatchDir: dir}}
+		if got, err := resolvePatchOutputPath(cfg, root, ""); err == nil || !strings.Contains(err.Error(), "apply.patch_dir") {
+			t.Errorf("patch_dir %q: exports to %q, err %v", dir, got, err)
+		}
+		own := filepath.Join(outside, "own.patch")
+		if got, err := resolvePatchOutputPath(cfg, root, own); err != nil || got != own {
+			t.Errorf("--output-patch %q: got %q, %v", own, got, err)
+		}
+	}
+}
+
 func TestResolvePatchOutputPath(t *testing.T) {
 	tmp := t.TempDir()
 	cfg := &config.ProjectConfig{

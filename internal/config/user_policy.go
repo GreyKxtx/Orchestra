@@ -2,8 +2,11 @@ package config
 
 import (
 	"fmt"
+	"path/filepath"
 	"slices"
+	"strings"
 
+	"github.com/orchestra/orchestra/patch/fsutil"
 	"gopkg.in/yaml.v3"
 )
 
@@ -17,7 +20,47 @@ import (
 var (
 	execDenyPath        = []string{"exec", "deny"}
 	permissionRulesPath = []string{"permissions", "rules"}
+	patchDirPath        = []string{"apply", "patch_dir"}
 )
+
+// projectSets reports whether one of the workspace's own files sets the key.
+func (l configLayers) projectSets(path []string) bool {
+	for _, layer := range []map[string]any{l.project, l.local} {
+		if v, ok := getPath(layer, path); ok && v != nil {
+			return true
+		}
+	}
+	return false
+}
+
+// DefaultPatchDir is where patches are exported when apply.patch_dir is unset.
+const DefaultPatchDir = ".orchestra/patches"
+
+// PatchExportDir is apply.patch_dir as an absolute directory for the project
+// at root, or an error when it may not be written.
+//
+// The key comes with the repository, and an export writes there and prunes old
+// ones, so it has to stay inside the project, links resolved, trusted or not:
+// `../mine` wrote into and deleted from a directory of the user's. Only an
+// absolute path in the user's own ~/.orchestra/config.yml may point elsewhere,
+// like the path a caller names for one export; a relative one there still
+// means a place in the project, which a link in the project must not move.
+func (c *ProjectConfig) PatchExportDir(root string) (string, error) {
+	dir, users := DefaultPatchDir, false
+	if c != nil && strings.TrimSpace(c.Apply.PatchDir) != "" {
+		dir, users = strings.TrimSpace(c.Apply.PatchDir), c.userPatchDir
+	}
+	if users && filepath.IsAbs(dir) {
+		return filepath.Clean(dir), nil
+	}
+	abs, _, err := fsutil.ResolveInWorkspace(root, dir)
+	if err != nil {
+		return "", fmt.Errorf("apply.patch_dir %q is not a directory inside the project, and patches are exported nowhere else: "+
+			"change it, name one export's file yourself (--output-patch <path>), or set an absolute apply.patch_dir in ~/.orchestra/%s: %w",
+			dir, GlobalConfigName, err)
+	}
+	return abs, nil
+}
 
 // keepDenies adds to the merged config what the merge would have replaced:
 // every layer's exec.deny, and the user's own permission rules.

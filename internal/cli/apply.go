@@ -263,6 +263,11 @@ func resolveApplyRun(cmd *cobra.Command, args []string) (*applyRun, error) {
 		}
 		r.dryRun = true
 		r.backup = false
+		// Before the run: one with nowhere to export to is a model paid for
+		// nothing.
+		if _, err := resolvePatchOutputPath(cfg, r.cwd, r.patchOutPath); err != nil {
+			return nil, err
+		}
 	}
 
 	r.profile = strings.TrimSpace(cfg.Agent.Profile)
@@ -562,10 +567,10 @@ func (r *applyRun) report(out *applyOutcome) error {
 			if err := applier.WriteUnifiedPatch(resolvedPatch, diffs); err != nil {
 				return fmt.Errorf("write patch: %w", err)
 			}
-			// apply.patch_dir keeps the newest retention.patches files; a
+			// apply.patch_dir keeps the newest retention.patches exports; a
 			// --output-patch path of the user's own is left alone.
 			if r.patchOutPath == "" {
-				retention.PruneFiles(filepath.Dir(resolvedPatch), ".patch", r.cfg.Retention.Patches)
+				retention.PrunePatches(filepath.Dir(resolvedPatch), filepath.Base(resolvedPatch), r.cfg.Retention.Patches)
 			}
 		}
 		fmt.Printf("Patch mode: workspace untouched\n")
@@ -732,15 +737,11 @@ func resolvePatchOutputPath(cfg *config.ProjectConfig, cwd, explicit string) (st
 		}
 		return filepath.Abs(p)
 	}
-	dir := cfg.Apply.PatchDir
-	if dir == "" {
-		dir = ".orchestra/patches"
+	dir, err := cfg.PatchExportDir(cfg.ProjectRoot)
+	if err != nil {
+		return "", err
 	}
-	p := applier.DefaultPatchPath(dir)
-	if !filepath.IsAbs(p) {
-		p = filepath.Join(cfg.ProjectRoot, p)
-	}
-	return filepath.Abs(p)
+	return applier.DefaultPatchPath(dir), nil
 }
 
 type planArtifact struct {

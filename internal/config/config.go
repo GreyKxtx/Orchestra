@@ -99,6 +99,7 @@ type ApplyConfig struct {
 	Output string `yaml:"output,omitempty"`
 	// PatchDir is where .patch files are written when Output=patch.
 	// Relative paths are resolved against project_root. Default: .orchestra/patches.
+	// A project's stays inside project_root; read it with PatchExportDir.
 	PatchDir string `yaml:"patch_dir,omitempty"`
 }
 
@@ -610,6 +611,9 @@ type ProjectConfig struct {
 	// ownEndpoint names the blocks ("embed", "providers.<name>") that take no
 	// credential configured for another address (credential_scope.go).
 	ownEndpoint map[string]bool
+	// userPatchDir is set when apply.patch_dir is the user's own, from
+	// ~/.orchestra/config.yml.
+	userPatchDir bool
 	// loaded is set by Load; a config built in code (DefaultConfig, init)
 	// has no workspace it came from.
 	loaded bool
@@ -1003,6 +1007,7 @@ func Load(path string) (*ProjectConfig, error) {
 	cfg.resolveProjectRoot(path)
 	cfg.trust = gate.trust
 	cfg.untrustedLeaves = untrustedLeaves
+	cfg.userPatchDir = !layers.projectSets(patchDirPath)
 	cfg.loaded = true
 	if !gate.trust.Trusted {
 		cfg.isolateCredentials(gate.isolated)

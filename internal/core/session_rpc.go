@@ -435,6 +435,9 @@ func (c *Core) SessionMessage(ctx context.Context, params SessionMessageParams) 
 		if err := json.Unmarshal(cp.Params, &rp); err != nil {
 			return nil, protocol.NewError(protocol.InvalidParams, fmt.Sprintf("resume %q: %v", cp.RunID, err), nil)
 		}
+		if rp.PatchPath, err = c.resumedPatchPath(params.PatchPath, rp.PatchPath); err != nil {
+			return nil, err
+		}
 		params = rp.applyToSession(params)
 		resumed = cp
 	}
@@ -467,6 +470,9 @@ func (c *Core) SessionMessage(ctx context.Context, params SessionMessageParams) 
 
 	applyOutput, err := resolveApplyOutput(c.cfg, params.ApplyOutput, &params.Apply, &params.Backup)
 	if err != nil {
+		return nil, err
+	}
+	if err := c.checkPatchExport(applyOutput, params.PatchPath); err != nil {
 		return nil, err
 	}
 
