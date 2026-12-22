@@ -191,82 +191,78 @@ type trustGate struct {
 
 // evaluateWorkspaceTrust reads the project's layers and decides.
 func evaluateWorkspaceTrust(configPath string) (trustGate, error) {
-	g := trustGate{trust: WorkspaceTrust{Enforced: trustEnforced()}}
-	project, err := readYAMLMap(configPath)
+	l, err := readLayers(configPath)
 	if err != nil {
-		return g, err
+		return trustGate{trust: WorkspaceTrust{Enforced: trustEnforced()}}, err
 	}
-	local, err := readYAMLMap(localOverlayPath(configPath))
-	if err != nil {
-		return g, err
-	}
-	mcpJSON, _ := os.ReadFile(filepath.Join(filepath.Dir(configPath), MCPJSONName))
-	global, _ := readGlobalConfigMap()
+	return l.evaluateTrust()
+}
 
+// trustSlice is the workspace's dangerous settings, by the file they are in.
+func (l configLayers) trustSlice() map[string]any {
 	slice := map[string]any{}
-	for name, layer := range map[string]map[string]any{"project": project, "local": local} {
-		if s := dangerousSlice(layer, global); len(s) > 0 {
+	for name, layer := range map[string]map[string]any{"project": l.project, "local": l.local} {
+		if s := dangerousSlice(layer, l.global); len(s) > 0 {
 			slice[name] = s
 		}
 	}
-	if len(mcpJSON) > 0 {
-		slice["mcp_json"] = string(mcpJSON)
+	if len(l.mcpJSON) > 0 {
+		slice["mcp_json"] = string(l.mcpJSON)
 	}
+	return slice
+}
+
+// trustHash fingerprints the dangerous slice; "" when there is none.
+func (l configLayers) trustHash() (string, error) {
+	slice := l.trustSlice()
 	if len(slice) == 0 {
-		g.trust.Trusted = true
-		return g, nil
+		return "", nil
 	}
 	canon, err := json.Marshal(slice) // map keys marshal sorted
 	if err != nil {
-		return g, err
+		return "", fmt.Errorf("workspace trust: %w", err)
 	}
 	sum := sha256.Sum256(canon)
-	g.trust.Hash = hex.EncodeToString(sum[:])
+	return hex.EncodeToString(sum[:]), nil
+}
 
-	if !g.trust.Enforced {
+// evaluateTrust decides whether the layers' dangerous settings take effect.
+func (l configLayers) evaluateTrust() (trustGate, error) {
+	g := trustGate{trust: WorkspaceTrust{Enforced: trustEnforced()}}
+	hash, err := l.trustHash()
+	if err != nil {
+		return g, err
+	}
+	g.trust.Hash = hash
+	if hash == "" || !g.trust.Enforced {
 		g.trust.Trusted = true
 		return g, nil
 	}
-	if e, ok := readTrustStore().Workspaces[workspaceKey(configPath)]; ok && e.Hash == g.trust.Hash {
+	if e, ok := readTrustStore().Workspaces[workspaceKey(l.configPath)]; ok && e.Hash == hash {
 		g.trust.Trusted = true
 		return g, nil
 	}
 
 	seen := map[string]bool{}
-	for _, layer := range []map[string]any{project, local} {
-		for _, name := range ignoredNames(layer, global) {
+	for _, layer := range []map[string]any{l.project, l.local} {
+		for _, name := range ignoredNames(layer, l.global) {
 			if !seen[name] {
 				seen[name] = true
 				g.trust.Ignored = append(g.trust.Ignored, name)
 			}
 		}
 	}
-	if len(mcpJSON) > 0 {
+	if len(l.mcpJSON) > 0 {
 		g.trust.Ignored = append(g.trust.Ignored, MCPJSONName)
 	}
 	sort.Strings(g.trust.Ignored)
 	g.isolated = map[string]string{}
-	for _, layer := range []map[string]any{project, local} { // local wins, as when merging
-		for block, key := range endpointKeys(layer, global) {
+	for _, layer := range []map[string]any{l.project, l.local} { // local wins, as when merging
+		for block, key := range endpointKeys(layer, l.global) {
 			g.isolated[block] = key
 		}
 	}
 	return g, nil
-}
-
-func readYAMLMap(path string) (map[string]any, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, nil
-		}
-		return nil, fmt.Errorf("read %s: %w", filepath.Base(path), err)
-	}
-	var m map[string]any
-	if err := yaml.Unmarshal(data, &m); err != nil {
-		return nil, fmt.Errorf("failed to parse %s: %w", filepath.Base(path), err)
-	}
-	return m, nil
 }
 
 // dangerousLeaves are the settings that act on the machine by themselves.
@@ -556,7 +552,7 @@ func restoreUntrustedLeaves(configPath string, data []byte, leaves [][]string) (
 	if len(leaves) == 0 {
 		return data, nil
 	}
-	disk, err := readYAMLMap(configPath)
+	_, disk, err := readLayer(configPath)
 	if err != nil {
 		return nil, err
 	}
@@ -575,14 +571,11 @@ func restoreUntrustedLeaves(configPath string, data []byte, leaves [][]string) (
 	return yaml.Marshal(next)
 }
 
-// stripUntrustedYAML is stripUntrusted on a layer's bytes.
-func stripUntrustedYAML(data []byte) ([]byte, [][]string, error) {
-	var m map[string]any
-	if err := yaml.Unmarshal(data, &m); err != nil {
-		return nil, nil, fmt.Errorf("failed to parse config file: %w", err)
-	}
-	if m == nil {
-		return data, nil, nil
+// stripUntrustedYAML is stripUntrusted on the bytes of the layer called name.
+func stripUntrustedYAML(name string, data []byte) ([]byte, [][]string, error) {
+	m, err := parseLayer(name, data)
+	if err != nil {
+		return nil, nil, err
 	}
 	removed := stripUntrusted(m)
 	if len(removed) == 0 {

@@ -30,21 +30,17 @@ func localOverlayPath(configPath string) string {
 // mergeLocalOverlay deep-merges the local overlay (if present) over the raw
 // main-config YAML and returns bytes ready for unmarshalling. Returns
 // mainData unchanged when no overlay exists.
-func mergeLocalOverlay(configPath string, mainData []byte, untrusted bool) ([]byte, error) {
-	overData, err := os.ReadFile(localOverlayPath(configPath))
-	if err != nil {
-		if os.IsNotExist(err) {
-			return mainData, nil
-		}
-		return nil, fmt.Errorf("read %s: %w", LocalOverlayName, err)
+func mergeLocalOverlay(overData, mainData []byte, untrusted bool) ([]byte, error) {
+	if len(overData) == 0 {
+		return mainData, nil
 	}
-
-	var base, over map[string]any
+	var base map[string]any
 	if err := yaml.Unmarshal(mainData, &base); err != nil {
 		return nil, fmt.Errorf("failed to parse config file: %w", err)
 	}
-	if err := yaml.Unmarshal(overData, &over); err != nil {
-		return nil, fmt.Errorf("failed to parse %s: %w", LocalOverlayName, err)
+	over, err := parseLayer(LocalOverlayName, overData)
+	if err != nil {
+		return nil, err
 	}
 	if untrusted {
 		stripUntrusted(over)
@@ -76,6 +72,29 @@ func deepMergeMaps(dst, src map[string]any) map[string]any {
 		dst[k] = v
 	}
 	return dst
+}
+
+// cloneMap copies a parsed config: its mappings and lists, sharing scalars.
+func cloneMap(m map[string]any) map[string]any {
+	out := make(map[string]any, len(m))
+	for k, v := range m {
+		out[k] = cloneValue(v)
+	}
+	return out
+}
+
+func cloneValue(v any) any {
+	switch t := v.(type) {
+	case map[string]any:
+		return cloneMap(t)
+	case []any:
+		out := make([]any, len(t))
+		for i, e := range t {
+			out[i] = cloneValue(e)
+		}
+		return out
+	}
+	return v
 }
 
 // maskLocalOverlay prepares config bytes for writing to configPath: every

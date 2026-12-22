@@ -47,6 +47,10 @@ func LoadMCPJSON(projectRoot string) ([]MCPServerConfig, error) {
 		}
 		return nil, fmt.Errorf("read %s: %w", MCPJSONName, err)
 	}
+	return parseMCPJSON(data)
+}
+
+func parseMCPJSON(data []byte) ([]MCPServerConfig, error) {
 	var f mcpJSONFile
 	if err := json.Unmarshal(data, &f); err != nil {
 		return nil, fmt.Errorf("parse %s: %w", MCPJSONName, err)

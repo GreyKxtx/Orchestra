@@ -928,31 +928,35 @@ func DefaultConfig(projectRoot string) *ProjectConfig {
 // Each layer deep-merges over the previous one, so a project states only what
 // differs from the user's defaults.
 func Load(path string) (*ProjectConfig, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
+	if _, err := os.Stat(path); err != nil {
 		return nil, fmt.Errorf("failed to read config file: %w", err)
+	}
+	layers, err := readLayers(path)
+	if err != nil {
+		return nil, err
 	}
 
 	// Settings that act on this machine take effect only in a trusted
 	// workspace (trust.go); the user's own global config always does.
-	gate, err := evaluateWorkspaceTrust(path)
+	gate, err := layers.evaluateTrust()
 	if err != nil {
 		return nil, err
 	}
+	data := layers.projectData
 	var untrustedLeaves [][]string
 	if !gate.trust.Trusted {
-		data, untrustedLeaves, err = stripUntrustedYAML(data)
+		data, untrustedLeaves, err = stripUntrustedYAML(filepath.Base(path), data)
 		if err != nil {
 			return nil, err
 		}
 	}
 
-	data, err = mergeGlobalConfig(data)
+	data, err = mergeGlobalConfig(layers.global, data)
 	if err != nil {
 		return nil, err
 	}
 
-	data, err = mergeLocalOverlay(path, data, !gate.trust.Trusted)
+	data, err = mergeLocalOverlay(layers.localData, data, !gate.trust.Trusted)
 	if err != nil {
 		return nil, err
 	}
@@ -976,8 +980,8 @@ func Load(path string) (*ProjectConfig, error) {
 	// endpoints and before llmauth attaches a token source to them.
 	cfg.expandEnvRefs(filepath.Dir(path))
 
-	if gate.trust.Trusted {
-		fromMCPJSON, err := LoadMCPJSON(filepath.Dir(path))
+	if gate.trust.Trusted && layers.mcpJSON != nil {
+		fromMCPJSON, err := parseMCPJSON(layers.mcpJSON)
 		if err != nil {
 			return nil, err
 		}

@@ -53,9 +53,9 @@ func readGlobalConfigMap() (map[string]any, error) {
 		}
 		return nil, fmt.Errorf("read %s: %w", path, err)
 	}
-	var m map[string]any
-	if err := yaml.Unmarshal(data, &m); err != nil {
-		return nil, fmt.Errorf("failed to parse %s: %w", path, err)
+	m, err := parseLayer(path, data)
+	if err != nil {
+		return nil, err
 	}
 	// project_root is meaningless outside a project: inherited, it would point
 	// every checkout at one directory and the agent would edit the wrong tree.
@@ -66,14 +66,11 @@ func readGlobalConfigMap() (map[string]any, error) {
 // mergeGlobalConfig deep-merges the project config over the user-level one and
 // returns bytes ready for unmarshalling. Returns projectData unchanged when
 // there is no global config.
-func mergeGlobalConfig(projectData []byte) ([]byte, error) {
-	base, err := readGlobalConfigMap()
-	if err != nil {
-		return nil, err
-	}
-	if len(base) == 0 {
+func mergeGlobalConfig(global map[string]any, projectData []byte) ([]byte, error) {
+	if len(global) == 0 {
 		return projectData, nil
 	}
+	base := cloneMap(global) // the merge writes into it
 	var over map[string]any
 	if err := yaml.Unmarshal(projectData, &over); err != nil {
 		return nil, fmt.Errorf("failed to parse config file: %w", err)
