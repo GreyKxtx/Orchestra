@@ -342,7 +342,8 @@ func TestPending_ATurnThatEndsBadlyKeepsItsEdits(t *testing.T) {
 		r := newPendingRig(t, nil)
 		r.message(SessionMessageParams{}, writeCall("a.txt", "from a\n"))
 		steps := []scriptStep{writeCall("b.txt", "from b\n")}
-		for i := 0; i < 8; i++ {
+		// Past the breaker's limit for any model: it depends on which one runs.
+		for i := 0; i < 20; i++ {
 			steps = append(steps, say(toolCall("no_such_tool", `{}`)))
 		}
 		res := r.message(SessionMessageParams{}, steps...)
