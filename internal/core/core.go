@@ -26,29 +26,20 @@ import (
 	"github.com/orchestra/orchestra/internal/mcp"
 )
 
+// Core is one project's core: what New was given, and the config and the LLM
+// client it runs on now. The last two change while it runs, so a turn — and
+// every RPC that reads them — works on a pinned view of its own (pinned).
 type Core struct {
+	*coreState
+
 	workspaceRoot string
 	projectID     string
 	debug         bool
-	initMu        sync.Mutex
-	initialized   bool
-	initParams    *InitializeParams
-	// protocolVersion is the one initialize negotiated: the newest both
-	// sides speak.
-	protocolVersion int
 
-	cfg        *config.ProjectConfig
-	configPath string
-	// cfgMu guards cfgMTime plus reader-visible config state: the c.cfg
-	// pointer swap (config_refresh) and the mutable collections read by
-	// list RPCs (cfg.Agents, cfg.MCP.Servers, mcpManager). Read-only
-	// endpoints (agents.list, mcp.list) take RLock only — they must never
-	// queue behind runMu, which a session.message turn holds for minutes.
-	// Writers already serialize on runMu and additionally take cfgMu.Lock
-	// for the short in-memory mutation window (never across file I/O:
-	// saveConfigLocked → noteConfigMTime locks cfgMu itself).
-	cfgMu             sync.RWMutex
-	cfgMTime          time.Time
+	// cfg and llmClient are this view's. A published config is never written
+	// to: change it through editConfig.
+	cfg               *config.ProjectConfig
+	configPath        string
 	llmClient         llm.Client
 	llmClientInjected bool // true when LLMClient was set via Options (test/DI mode)
 
@@ -57,42 +48,11 @@ type Core struct {
 	// telemetry exports each turn as a trace (telemetry.otlp_endpoint or
 	// OTEL_EXPORTER_OTLP_ENDPOINT); nil when no endpoint is set.
 	telemetry *telemetry.Exporter
-	// warm tracks the background LSP warmups: Close cancels them and waits,
-	// so none is still reading the runner — or os.Stderr — after it.
-	warm      warmups
-	closeOnce sync.Once
-	closeErr  error
-	// runMu is held shared by every turn (session.message, agent.run,
-	// workflow.run, skill.invoke, an apply) and exclusively by whatever
-	// changes the core's shared state under them: the config, the model, the
-	// MCP servers, the index. Turns of different sessions run at once — each
-	// stages into a tools.Turn of its own, so there is no shared flag or
-	// overlay left to serialise on (ARCH-5); a session's own turns are
-	// serialised by the session.
-	runMu    sync.RWMutex
-	sessions *coresession.Manager
-	// housekeeping runs at most every housekeepEvery, on session.start.
-	houseMu      sync.Mutex
-	lastHouse    time.Time
-	mcpManager   *mcp.Manager
-	mcpStartErrs map[string]string // last ReplaceMCP/New failures by server name
+	sessions  *coresession.Manager
 	// mcpHost answers the requests MCP servers make of us (sampling,
 	// elicitation). Built before the servers start so they get real hooks;
 	// bound to the client when the RPC handler attaches its requester.
 	mcpHost *mcpHost
-	// sampling is the (client, model) an MCP server samples with. It is a
-	// published snapshot, not a read of c.llmClient / c.cfg.LLM: the reader is
-	// an MCP goroutine outside runMu, while every model writer mutates those
-	// fields in place under runMu alone. Writers call publishSamplingTarget.
-	sampling samplingTarget
-
-	// What the LLM server reported as the model's context window, found in
-	// the background after New — see model_limits.go. limitsMu guards it;
-	// the writer is the discovery goroutine, the reader the RPC pre-dispatch
-	// hook, which applies it to cfg.LLM under the usual locks.
-	limitsMu         sync.Mutex
-	discoveredLimits *llm.ModelLimits
-	limitsCancel     context.CancelFunc
 }
 
 type Options struct {
@@ -154,7 +114,72 @@ func New(workspaceRoot string, opts Options) (*Core, error) {
 		return nil, err
 	}
 
-	tr, err := tools.NewRunner(cfg.ProjectRoot, tools.RunnerOptions{
+	tr, err := newToolsRunner(cfg, opts)
+	if err != nil {
+		return nil, err
+	}
+
+	injected := opts.LLMClient != nil
+	var tel *telemetry.Exporter
+	if !opts.ToolsOnly {
+		tel = newTelemetry(cfg)
+	}
+	llmClient := opts.LLMClient
+	if llmClient == nil && !opts.ToolsOnly {
+		// The model's window from the static catalogue, now, with no network:
+		// enough for history budgeting to start from something sane. What the
+		// server actually reports is asked for in the background below and
+		// applied before the next RPC — asking here, on the constructor's
+		// critical path, cost an 8-second timeout every time a project whose
+		// endpoint was down or on a VPN was opened, and the window on that
+		// wait showed nothing but a dimmed start screen.
+		if lim, ok := llm.CatalogModelLimits(cfg.LLM); ok {
+			llm.ApplyDiscoveredLimits(&cfg.LLM, lim)
+		}
+		llmClient = llm.BuildClient(cfg.LLM, cfg.LLMRegistry(), loggerFor(rootAbs, tel))
+	}
+
+	tr.SetMemoryContext("", memory.ConfigFrom(cfg.Memory))
+
+	c := &Core{
+		coreState:         newCoreState(),
+		workspaceRoot:     rootAbs,
+		projectID:         projectID,
+		debug:             opts.Debug,
+		cfg:               cfg,
+		configPath:        cfgPath,
+		llmClient:         llmClient,
+		llmClientInjected: injected,
+		validator:         v,
+		tools:             tr,
+		telemetry:         tel,
+		sessions:          coresession.NewManager(),
+	}
+	c.root = c
+	// The host resolves the model at call time: runtime.set_model swaps
+	// c.llmClient under running servers, and a server that samples an hour
+	// from now should get the model configured then, not the one at startup.
+	// It reads the published snapshot, not the fields — see Core.sampling.
+	c.publishSamplingTarget()
+	c.mcpHost = newMCPHost(c.samplingModel)
+
+	// Start MCP servers (non-fatal: errors are logged but don't abort Core startup).
+	if !opts.ToolsOnly && len(cfg.MCP.Servers) > 0 {
+		c.startMCPServers()
+	}
+	c.noteConfigMTime()
+	if !injected && !opts.ToolsOnly {
+		c.startModelLimitDiscovery()
+	}
+	// Startup GC for staged runtime artifacts (attachments, diff-preview).
+	// Self-terminating goroutine — see artifacts_gc.go.
+	go cleanupWorkspaceArtifacts(rootAbs)
+	return c, nil
+}
+
+// newToolsRunner is the runner every session's turns share.
+func newToolsRunner(cfg *config.ProjectConfig, opts Options) (*tools.Runner, error) {
+	return tools.NewRunner(cfg.ProjectRoot, tools.RunnerOptions{
 		ExcludeDirs: cfg.ExcludeDirs,
 		// The core lives as long as the client: the code graph follows the
 		// tree with file notifications instead of walking it per request.
@@ -182,90 +207,43 @@ func New(workspaceRoot string, opts Options) (*Core, error) {
 		// workspace with the turn's staged edits instead (exec.shadow).
 		ShadowExec: cfg.Exec.ShadowEnabled(),
 	})
+}
+
+// newTelemetry is the trace exporter the project asked for, nil when it asked
+// for none or it cannot start: a turn does not depend on it.
+func newTelemetry(cfg *config.ProjectConfig) *telemetry.Exporter {
+	t, err := telemetry.New(telemetry.Config{
+		Endpoint:       cfg.Telemetry.OTLPEndpoint,
+		Headers:        cfg.Telemetry.Headers,
+		ServiceName:    cfg.Telemetry.ServiceName,
+		ServiceVersion: protocol.CoreVersion,
+	}.FromEnv())
 	if err != nil {
-		return nil, err
+		fmt.Fprintf(os.Stderr, "orchestra: telemetry is off: %v\n", err)
 	}
+	return t
+}
 
-	injected := opts.LLMClient != nil
-	var tel *telemetry.Exporter
-	if !opts.ToolsOnly {
-		t, err := telemetry.New(telemetry.Config{
-			Endpoint:       cfg.Telemetry.OTLPEndpoint,
-			Headers:        cfg.Telemetry.Headers,
-			ServiceName:    cfg.Telemetry.ServiceName,
-			ServiceVersion: protocol.CoreVersion,
-		}.FromEnv())
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "orchestra: telemetry is off: %v\n", err)
-		}
-		tel = t
-	}
-	llmClient := opts.LLMClient
-	if llmClient == nil && !opts.ToolsOnly {
-		// The model's window from the static catalogue, now, with no network:
-		// enough for history budgeting to start from something sane. What the
-		// server actually reports is asked for in the background below and
-		// applied before the next RPC — asking here, on the constructor's
-		// critical path, cost an 8-second timeout every time a project whose
-		// endpoint was down or on a VPN was opened, and the window on that
-		// wait showed nothing but a dimmed start screen.
-		if lim, ok := llm.CatalogModelLimits(cfg.LLM); ok {
-			llm.ApplyDiscoveredLimits(&cfg.LLM, lim)
-		}
-		llmClient = llm.BuildClient(cfg.LLM, cfg.LLMRegistry(), loggerFor(rootAbs, tel))
-	}
-
-	tr.SetMemoryContext("", memory.ConfigFrom(cfg.Memory))
-
-	c := &Core{
-		workspaceRoot:     rootAbs,
-		projectID:         projectID,
-		debug:             opts.Debug,
-		cfg:               cfg,
-		configPath:        cfgPath,
-		llmClient:         llmClient,
-		llmClientInjected: injected,
-		validator:         v,
-		tools:             tr,
-		telemetry:         tel,
-		sessions:          coresession.NewManager(),
-		mcpStartErrs:      map[string]string{},
-	}
-	// The host resolves the model at call time: runtime.set_model swaps
-	// c.llmClient under running servers, and a server that samples an hour
-	// from now should get the model configured then, not the one at startup.
-	// It reads the published snapshot, not the fields — see Core.sampling.
-	c.publishSamplingTarget()
-	c.mcpHost = newMCPHost(c.samplingModel)
-
-	// Start MCP servers (non-fatal: errors are logged but don't abort Core startup).
-	if !opts.ToolsOnly && len(cfg.MCP.Servers) > 0 {
-		mcpMgr, startErrs := mcp.NewManager(context.Background(), cfg.MCP, rootAbs, c.mcpHost.hooks())
-		for _, err := range startErrs {
-			// Log to stderr — not a fatal error.
-			fmt.Fprintf(os.Stderr, "orchestra: mcp startup warning: %v\n", err)
-			msg := err.Error()
-			const prefix = `mcp server "`
-			if strings.HasPrefix(msg, prefix) {
-				rest := msg[len(prefix):]
-				if i := strings.Index(rest, `"`); i > 0 {
-					c.mcpStartErrs[rest[:i]] = msg
-				}
+// startMCPServers starts the configured servers and keeps what those that did
+// not start said, for the panel that lists them.
+func (c *Core) startMCPServers() {
+	mcpMgr, startErrs := mcp.NewManager(context.Background(), c.cfg.MCP, c.workspaceRoot, c.mcpHost.hooks())
+	for _, err := range startErrs {
+		// Log to stderr — not a fatal error.
+		fmt.Fprintf(os.Stderr, "orchestra: mcp startup warning: %v\n", err)
+		msg := err.Error()
+		const prefix = `mcp server "`
+		if strings.HasPrefix(msg, prefix) {
+			rest := msg[len(prefix):]
+			if i := strings.Index(rest, `"`); i > 0 {
+				c.mcpStartErrs[rest[:i]] = msg
 			}
 		}
-		c.mcpManager = mcpMgr
-		if !mcpMgr.IsEmpty() {
-			tr.SetMCPCaller(mcpMgr)
-		}
 	}
-	c.noteConfigMTime()
-	if !injected && !opts.ToolsOnly {
-		c.startModelLimitDiscovery()
+	c.mcpManager = mcpMgr
+	if !mcpMgr.IsEmpty() {
+		c.tools.SetMCPCaller(mcpMgr)
 	}
-	// Startup GC for staged runtime artifacts (attachments, diff-preview).
-	// Self-terminating goroutine — see artifacts_gc.go.
-	go cleanupWorkspaceArtifacts(rootAbs)
-	return c, nil
 }
 
 // WarmupCKG starts a background CKG scan bound to ctx. Call once after New
@@ -366,6 +344,7 @@ func (c *Core) Health() protocol.Health {
 	if c == nil {
 		return h
 	}
+	c = c.pinned()
 	h.WorkspaceRoot = c.workspaceRoot
 	h.ProjectID = c.projectID
 	if c.cfg != nil {
@@ -557,12 +536,16 @@ func (c *Core) OpsApply(ctx context.Context, p OpsApplyParams) (*OpsApplyResult,
 		DryRun: false,
 		Backup: p.Backup,
 	}
-	c.runMu.RLock()
-	defer c.runMu.RUnlock()
+	release, err := c.shareRun(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	resp, err := c.tools.FSApplyOps(ctx, req)
 	if err != nil {
 		return nil, err
 	}
+	c.settleApplied()
 	return &OpsApplyResult{
 		Applied:      resp.Applied,
 		ChangedFiles: resp.ChangedFiles,

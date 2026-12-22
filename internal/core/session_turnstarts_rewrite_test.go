@@ -216,7 +216,7 @@ func (l *compactThenFailLLM) Complete(_ context.Context, req llm.CompleteRequest
 }
 
 // A turn that rewrites history and then FAILS must mark the boundaries unknown
-// too. The core persists a failed turn's history on purpose (session_rpc.go),
+// too. The core persists a failed turn's history on purpose (session_turn.go),
 // so the rewritten array lands in the session while the *agent.Result that
 // would have carried HistoryRewritten is nil. Leaving the boundaries usable is
 // the same silent corruption as after a successful rewrite: fork hands back a

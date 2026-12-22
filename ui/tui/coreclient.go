@@ -36,6 +36,9 @@ type coreClient interface {
 	// Direct ops / tools (diff review revert, manual apply).
 	ApplyOps(ctx context.Context, rawOps []map[string]any) error
 	ToolCall(ctx context.Context, tool string, input json.RawMessage) error
+	// SessionDiscardPending drops the session's pending edits: all of them,
+	// or only the named files.
+	SessionDiscardPending(ctx context.Context, sessionID string, paths []string) error
 
 	// Workflows & skills.
 	WorkflowList(ctx context.Context) ([]rpcclient.WorkflowSummary, error)

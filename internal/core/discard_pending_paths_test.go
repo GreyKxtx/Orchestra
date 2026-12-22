@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/orchestra/orchestra/patch/ops"
+	"github.com/orchestra/orchestra/protocol"
 )
 
 // writeOp is one pending write for the tests below.
@@ -109,18 +110,17 @@ func TestDiscardPending_NoPathsDropsEverything(t *testing.T) {
 	}
 }
 
-// A path that matches nothing must not report a discard and must not touch
-// what is pending: the UI decides from Discarded whether anything happened.
+// A path that matches nothing is an error, and touches nothing: answering
+// "not discarded" let a client that had the path wrong look as if it worked.
 func TestDiscardPending_UnknownPathChangesNothing(t *testing.T) {
 	root := t.TempDir()
 	c, h := setupInitializedCore(t, root, &fixedLLM{})
 
 	id := seedPending(t, c, h, []ops.AnyOp{writeOp("a.txt", "a")})
 
-	dr := discard(t, h, id, []string{"nope.txt"})
-	if dr.Discarded {
-		t.Fatal("expected Discarded=false when no pending op matched")
-	}
+	p, _ := json.Marshal(SessionDiscardPendingParams{SessionID: id, Paths: []string{"nope.txt"}})
+	_, err := h.Handle(context.Background(), "session.discard_pending", p)
+	wantCode(t, err, protocol.InvalidParams)
 	if got := pendingPaths(t, c, id); len(got) != 1 || got[0] != "a.txt" {
 		t.Fatalf("pending = %v, want [a.txt]", got)
 	}

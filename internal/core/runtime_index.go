@@ -210,6 +210,7 @@ func (c *Core) IndexGraph(ctx context.Context, params IndexGraphParams) (*IndexG
 
 // IndexStatus returns graph counters and index configuration.
 func (c *Core) IndexStatus(_ IndexStatusParams) (*IndexStatusResult, error) {
+	c = c.pinned()
 	if c == nil || c.cfg == nil {
 		return nil, protocol.NewError(protocol.ExecFailed, "core is nil", nil)
 	}
@@ -238,7 +239,8 @@ func (c *Core) IndexStatus(_ IndexStatusParams) (*IndexStatusResult, error) {
 }
 
 // IndexConfigure hot-saves index scope + embed settings.
-func (c *Core) IndexConfigure(params IndexConfigureParams) (*IndexConfigureResult, error) {
+func (c *Core) IndexConfigure(ctx context.Context, params IndexConfigureParams) (*IndexConfigureResult, error) {
+	c = c.pinned()
 	if c == nil || c.cfg == nil {
 		return nil, protocol.NewError(protocol.ExecFailed, "core is nil", nil)
 	}
@@ -247,8 +249,12 @@ func (c *Core) IndexConfigure(params IndexConfigureParams) (*IndexConfigureResul
 		persist = *params.Persist
 	}
 
-	c.runMu.Lock()
-	defer c.runMu.Unlock()
+	e, err := c.editConfig(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer e.done()
+	cfg := e.cfg
 
 	if params.ExcludeDirs != nil {
 		out := make([]string, 0, len(params.ExcludeDirs))
@@ -258,66 +264,59 @@ func (c *Core) IndexConfigure(params IndexConfigureParams) (*IndexConfigureResul
 				out = append(out, t)
 			}
 		}
-		c.cfg.ExcludeDirs = out
+		cfg.ExcludeDirs = out
 	}
 	if params.ContextLimitKB != nil && *params.ContextLimitKB > 0 {
-		c.cfg.ContextLimit = *params.ContextLimitKB
-		c.cfg.Limits.ContextKB = *params.ContextLimitKB
+		cfg.ContextLimit = *params.ContextLimitKB
+		cfg.Limits.ContextKB = *params.ContextLimitKB
 	}
 	if params.LimitsContextKB != nil && *params.LimitsContextKB > 0 {
-		c.cfg.Limits.ContextKB = *params.LimitsContextKB
+		cfg.Limits.ContextKB = *params.LimitsContextKB
 	}
 	if params.LimitsMaxFiles != nil && *params.LimitsMaxFiles > 0 {
-		c.cfg.Limits.MaxFiles = *params.LimitsMaxFiles
+		cfg.Limits.MaxFiles = *params.LimitsMaxFiles
 	}
 	if params.LimitsMaxBytesPerFile != nil && *params.LimitsMaxBytesPerFile > 0 {
-		c.cfg.Limits.MaxBytesPerFile = *params.LimitsMaxBytesPerFile
+		cfg.Limits.MaxBytesPerFile = *params.LimitsMaxBytesPerFile
 	}
 
 	if base := strings.TrimSpace(params.EmbedAPIBase); base != "" {
-		c.cfg.Embed.APIBase = base
+		cfg.Embed.APIBase = base
 	}
 	if key := strings.TrimSpace(params.EmbedAPIKey); key != "" {
-		c.cfg.Embed.APIKey = key
+		cfg.Embed.APIKey = key
 	}
 	if model := strings.TrimSpace(params.EmbedModel); model != "" {
-		c.cfg.Embed.Model = model
+		cfg.Embed.Model = model
 	}
 	if params.EmbedBatchSize != nil && *params.EmbedBatchSize > 0 {
-		c.cfg.Embed.BatchSize = *params.EmbedBatchSize
+		cfg.Embed.BatchSize = *params.EmbedBatchSize
 	}
 	if params.EmbedTimeoutS != nil && *params.EmbedTimeoutS > 0 {
-		c.cfg.Embed.TimeoutS = *params.EmbedTimeoutS
+		cfg.Embed.TimeoutS = *params.EmbedTimeoutS
 	}
 	if params.SemanticAutoExplore != nil {
-		c.cfg.Embed.SemanticAutoExplore = params.SemanticAutoExplore
+		cfg.Embed.SemanticAutoExplore = params.SemanticAutoExplore
 	}
 	if params.SemanticAutoExploreTopK != nil && *params.SemanticAutoExploreTopK > 0 {
-		c.cfg.Embed.SemanticAutoExploreTopK = *params.SemanticAutoExploreTopK
+		cfg.Embed.SemanticAutoExploreTopK = *params.SemanticAutoExploreTopK
 	}
 
-	c.applyEmbedRuntime()
-
-	persisted := false
-	cfgPath := c.configFilePath()
-	if persist && strings.TrimSpace(cfgPath) != "" {
-		if err := saveConfigKeysOut(cfgPath, c.cfg); err != nil {
-			return nil, protocol.NewError(protocol.ExecFailed, "failed to persist index config: "+err.Error(), nil)
-		}
-		persisted = true
-		c.noteConfigMTime()
+	persisted, err := e.commit(persist)
+	if err != nil {
+		return nil, protocol.NewError(protocol.ExecFailed, "failed to persist index config: "+err.Error(), nil)
 	}
 
-	ctxKB := c.cfg.ContextLimit
-	if c.cfg.Limits.ContextKB > 0 {
-		ctxKB = c.cfg.Limits.ContextKB
+	ctxKB := cfg.ContextLimit
+	if cfg.Limits.ContextKB > 0 {
+		ctxKB = cfg.Limits.ContextKB
 	}
-	emb := c.cfg.ResolvedEmbed()
+	emb := cfg.ResolvedEmbed()
 	emb.APIKey = ""
 	return &IndexConfigureResult{
-		ExcludeDirs:    append([]string(nil), c.cfg.ExcludeDirs...),
+		ExcludeDirs:    append([]string(nil), cfg.ExcludeDirs...),
 		ContextLimitKB: ctxKB,
-		Limits:         c.cfg.Limits,
+		Limits:         cfg.Limits,
 		Embed:          emb,
 		Persisted:      persisted,
 	}, nil
@@ -328,8 +327,13 @@ func (c *Core) IndexRebuild(ctx context.Context, _ IndexRebuildParams) (*IndexRe
 	if c == nil || c.tools == nil {
 		return nil, protocol.NewError(protocol.ExecFailed, "core is nil", nil)
 	}
-	c.runMu.Lock()
-	defer c.runMu.Unlock()
+	// Shared: it is the pass every explore makes, over the whole tree, and
+	// the store takes one writer at a time.
+	release, err := c.shareRun(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	if err := c.tools.RebuildCKG(ctx); err != nil {
 		return nil, protocol.NewError(protocol.ExecFailed, err.Error(), nil)
 	}
@@ -349,8 +353,13 @@ func (c *Core) IndexEmbed(ctx context.Context, params IndexEmbedParams) (*IndexE
 	if params.Rebuild != nil {
 		rebuild = *params.Rebuild
 	}
-	c.runMu.Lock()
-	defer c.runMu.Unlock()
+	// Shared, as the background pass at start is: it adds vectors, and takes
+	// minutes in which every chat would otherwise wait.
+	release, err := c.shareRun(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	res, err := c.tools.RunCKGEmbed(ctx, rebuild, params.Limit)
 	if err != nil {
 		return nil, protocol.NewError(protocol.ExecFailed, err.Error(), nil)

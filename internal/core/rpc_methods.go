@@ -127,11 +127,11 @@ var rpcMethods = map[string]rpcMethod{
 	wire.MethodSessionApplyPending: serve(func(ctx context.Context, h *RPCHandler, p SessionApplyPendingParams) (any, error) {
 		return h.core.SessionApplyPending(ctx, p)
 	}),
-	wire.MethodSessionDiscardPending: serve(func(_ context.Context, h *RPCHandler, p SessionDiscardPendingParams) (any, error) {
-		return h.core.SessionDiscardPending(p)
+	wire.MethodSessionDiscardPending: serve(func(ctx context.Context, h *RPCHandler, p SessionDiscardPendingParams) (any, error) {
+		return h.core.SessionDiscardPending(ctx, p)
 	}),
-	wire.MethodSessionClose: serve(func(_ context.Context, h *RPCHandler, p SessionCloseParams) (any, error) {
-		return nil, h.core.SessionClose(p)
+	wire.MethodSessionClose: serve(func(ctx context.Context, h *RPCHandler, p SessionCloseParams) (any, error) {
+		return nil, h.core.SessionClose(ctx, p)
 	}),
 
 	wire.MethodRuntimeSetModel: serve(func(ctx context.Context, h *RPCHandler, p RuntimeSetModelParams) (any, error) {
@@ -155,14 +155,14 @@ var rpcMethods = map[string]rpcMethod{
 	wire.MethodRuntimeGetOrchestra: serve(func(_ context.Context, h *RPCHandler, p RuntimeGetOrchestraParams) (any, error) {
 		return h.core.RuntimeGetOrchestra(p)
 	}),
-	wire.MethodRuntimeConfigureOrchestra: serve(func(_ context.Context, h *RPCHandler, p RuntimeConfigureOrchestraParams) (any, error) {
-		return h.core.RuntimeConfigureOrchestra(p)
+	wire.MethodRuntimeConfigureOrchestra: serve(func(ctx context.Context, h *RPCHandler, p RuntimeConfigureOrchestraParams) (any, error) {
+		return h.core.RuntimeConfigureOrchestra(ctx, p)
 	}),
 	wire.MethodRuntimeGetSystemPrompt: serve(func(_ context.Context, h *RPCHandler, p RuntimeGetSystemPromptParams) (any, error) {
 		return h.core.RuntimeGetSystemPrompt(p)
 	}),
-	wire.MethodRuntimeSetSystemPrompt: serve(func(_ context.Context, h *RPCHandler, p RuntimeSetSystemPromptParams) (any, error) {
-		return h.core.RuntimeSetSystemPrompt(p)
+	wire.MethodRuntimeSetSystemPrompt: serve(func(ctx context.Context, h *RPCHandler, p RuntimeSetSystemPromptParams) (any, error) {
+		return h.core.RuntimeSetSystemPrompt(ctx, p)
 	}),
 
 	wire.MethodWorkspaceTrustStatus: func(_ context.Context, h *RPCHandler, _ json.RawMessage) (any, error) {
@@ -197,18 +197,18 @@ var rpcMethods = map[string]rpcMethod{
 	wire.MethodAgentsList: serve(func(_ context.Context, h *RPCHandler, p AgentsListParams) (any, error) {
 		return h.core.AgentsList(p)
 	}),
-	wire.MethodAgentsUpsert: serve(func(_ context.Context, h *RPCHandler, p AgentsUpsertParams) (any, error) {
-		return h.core.AgentsUpsert(p)
+	wire.MethodAgentsUpsert: serve(func(ctx context.Context, h *RPCHandler, p AgentsUpsertParams) (any, error) {
+		return h.core.AgentsUpsert(ctx, p)
 	}),
-	wire.MethodAgentsDelete: serve(func(_ context.Context, h *RPCHandler, p AgentsDeleteParams) (any, error) {
-		return h.core.AgentsDelete(p)
+	wire.MethodAgentsDelete: serve(func(ctx context.Context, h *RPCHandler, p AgentsDeleteParams) (any, error) {
+		return h.core.AgentsDelete(ctx, p)
 	}),
 
 	wire.MethodIndexStatus: serve(func(_ context.Context, h *RPCHandler, p IndexStatusParams) (any, error) {
 		return h.core.IndexStatus(p)
 	}),
-	wire.MethodIndexConfigure: serve(func(_ context.Context, h *RPCHandler, p IndexConfigureParams) (any, error) {
-		return h.core.IndexConfigure(p)
+	wire.MethodIndexConfigure: serve(func(ctx context.Context, h *RPCHandler, p IndexConfigureParams) (any, error) {
+		return h.core.IndexConfigure(ctx, p)
 	}),
 	wire.MethodIndexRebuild: serve(func(ctx context.Context, h *RPCHandler, p IndexRebuildParams) (any, error) {
 		return h.core.IndexRebuild(ctx, p)

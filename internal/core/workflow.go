@@ -72,38 +72,16 @@ func (c *Core) WorkflowRun(ctx context.Context, params WorkflowRunParams) (*Work
 	if strings.TrimSpace(params.Arguments) == "" {
 		return nil, protocol.NewError(protocol.InvalidParams, "workflow arguments are empty", nil)
 	}
+	leave, err := c.enterTurn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer leave()
+	c = c.pinned()
 
-	ws, err := workflow.Discover(c.workspaceRoot)
+	w, discoveredSkills, discoveredRefs, err := c.loadWorkflow(params.Name)
 	if err != nil {
-		return nil, fmt.Errorf("discover workflows: %w", err)
-	}
-	w := workflow.Find(ws, params.Name)
-	if w == nil {
-		return nil, protocol.NewError(protocol.NotFound,
-			fmt.Sprintf("workflow %q not found", params.Name), nil)
-	}
-
-	discoveredSkills, err := skills.DiscoverCached(c.workspaceRoot)
-	if err != nil {
-		return nil, fmt.Errorf("discover skills: %w", err)
-	}
-	discoveredRefs, err := skills.DiscoverRefs(c.workspaceRoot)
-	if err != nil {
-		return nil, fmt.Errorf("discover refs: %w", err)
-	}
-	for _, stage := range w.Stages {
-		if skills.Find(discoveredSkills, stage.Skill) == nil {
-			return nil, protocol.NewError(protocol.NotFound,
-				fmt.Sprintf("workflow %q: stage %q references unknown skill %q", w.Name, stage.ID, stage.Skill), nil)
-		}
-	}
-	if err := workflow.ValidateAgainstSkills(w, func(name string) []string {
-		if s := skills.Find(discoveredSkills, name); s != nil {
-			return s.CompletionMarkers
-		}
-		return nil
-	}); err != nil {
-		return nil, protocol.NewError(protocol.InvalidParams, err.Error(), nil)
+		return nil, err
 	}
 
 	allowExec := params.AllowExec
@@ -132,9 +110,7 @@ func (c *Core) WorkflowRun(ctx context.Context, params WorkflowRunParams) (*Work
 	})
 
 	// The workflow's own turn: its stages stage there, and params.Apply
-	// decides whether they commit. runMu is held shared.
-	c.runMu.RLock()
-	defer c.runMu.RUnlock()
+	// decides whether they commit.
 	turn := c.tools.NewTurn(tools.TurnOptions{DryRun: true, Apply: params.Apply, Memory: memory.ConfigFrom(c.cfg.Memory)})
 	defer turn.Close()
 	ctx = tools.WithTurn(ctx, turn)
@@ -177,8 +153,54 @@ func (c *Core) WorkflowRun(ctx context.Context, params WorkflowRunParams) (*Work
 	res, runErr := workflow.Run(ctx, w, inv, markersFor, opts)
 	elapsed := time.Since(start)
 
+	out := workflowResult(w.Name, res, elapsed)
+	if runErr != nil {
+		return out, runErr
+	}
+	return out, nil
+}
+
+// loadWorkflow finds the workflow and what its stages run on, and refuses one
+// whose stages do not add up before any of them starts.
+func (c *Core) loadWorkflow(name string) (*workflow.Workflow, []*skills.Skill, map[string]string, error) {
+	ws, err := workflow.Discover(c.workspaceRoot)
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("discover workflows: %w", err)
+	}
+	w := workflow.Find(ws, name)
+	if w == nil {
+		return nil, nil, nil, protocol.NewError(protocol.NotFound,
+			fmt.Sprintf("workflow %q not found", name), nil)
+	}
+
+	discoveredSkills, err := skills.DiscoverCached(c.workspaceRoot)
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("discover skills: %w", err)
+	}
+	discoveredRefs, err := skills.DiscoverRefs(c.workspaceRoot)
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("discover refs: %w", err)
+	}
+	for _, stage := range w.Stages {
+		if skills.Find(discoveredSkills, stage.Skill) == nil {
+			return nil, nil, nil, protocol.NewError(protocol.NotFound,
+				fmt.Sprintf("workflow %q: stage %q references unknown skill %q", w.Name, stage.ID, stage.Skill), nil)
+		}
+	}
+	if err := workflow.ValidateAgainstSkills(w, func(name string) []string {
+		if s := skills.Find(discoveredSkills, name); s != nil {
+			return s.CompletionMarkers
+		}
+		return nil
+	}); err != nil {
+		return nil, nil, nil, protocol.NewError(protocol.InvalidParams, err.Error(), nil)
+	}
+	return w, discoveredSkills, discoveredRefs, nil
+}
+
+func workflowResult(name string, res *workflow.RunResult, elapsed time.Duration) *WorkflowRunResult {
 	out := &WorkflowRunResult{
-		Name:       w.Name,
+		Name:       name,
 		Outputs:    map[string]string{},
 		DurationMS: elapsed.Milliseconds(),
 	}
@@ -197,10 +219,7 @@ func (c *Core) WorkflowRun(ctx context.Context, params WorkflowRunParams) (*Work
 			}
 		}
 	}
-	if runErr != nil {
-		return out, runErr
-	}
-	return out, nil
+	return out
 }
 
 // The wire types of this file live in protocol/wire (ARCH-4); the aliases

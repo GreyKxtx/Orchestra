@@ -84,6 +84,10 @@ type turnCheckpoint struct {
 	turn   *tools.Turn
 	tasks  *tasks.TaskRunner
 	warned bool
+	// beforeSave records the session's pending edits. They go first: a resume
+	// takes the staged edits from there (ownStaged), so a checkpoint must not
+	// know a file the session does not.
+	beforeSave func()
 }
 
 func newTurnCheckpoint(root, runID string, params resumableParams, turn *tools.Turn) *turnCheckpoint {
@@ -169,6 +173,9 @@ func (k *turnCheckpoint) finish(runErr error) {
 }
 
 func (k *turnCheckpoint) saveLocked() {
+	if k.beforeSave != nil {
+		k.beforeSave()
+	}
 	k.cp.Staged = stagedToCheckpoint(k.turn.StagedSnapshot())
 	if k.tasks != nil {
 		if raw, err := json.Marshal(k.tasks.Records()); err == nil {
@@ -184,7 +191,7 @@ func (k *turnCheckpoint) saveLocked() {
 func stagedToCheckpoint(in []fs.StagedSnapshot) []checkpoint.StagedFile {
 	out := make([]checkpoint.StagedFile, 0, len(in))
 	for _, f := range in {
-		out = append(out, checkpoint.StagedFile{Path: f.Path, Content: f.Content, DiskHash: f.DiskHash, IsNew: f.IsNew})
+		out = append(out, checkpoint.StagedFile{Path: f.Path, Content: f.Content, DiskHash: f.DiskHash, IsNew: f.IsNew, Carried: f.Carried})
 	}
 	return out
 }
@@ -192,7 +199,7 @@ func stagedToCheckpoint(in []fs.StagedSnapshot) []checkpoint.StagedFile {
 func stagedFromCheckpoint(in []checkpoint.StagedFile) []fs.StagedSnapshot {
 	out := make([]fs.StagedSnapshot, 0, len(in))
 	for _, f := range in {
-		out = append(out, fs.StagedSnapshot{Path: f.Path, Content: f.Content, DiskHash: f.DiskHash, IsNew: f.IsNew})
+		out = append(out, fs.StagedSnapshot{Path: f.Path, Content: f.Content, DiskHash: f.DiskHash, IsNew: f.IsNew, Carried: f.Carried})
 	}
 	return out
 }
@@ -236,11 +243,31 @@ func (c *Core) resumableTurnOf(sessionID string) string {
 	return cp.RunID
 }
 
-// restoreRun puts a checkpoint back: the staged edits into the turn's
-// overlay, the task graph into the runner. It returns the history the agent
-// goes on from, with a note that says what came back.
+// ownStaged is the staged files a session's interrupted turn had changed
+// itself. A session keeps its staged edits as pending ones, and between the
+// crash and the resume the user may have accepted or discarded some, or sent
+// another message; so a resumed turn takes the edits from the session, and
+// from the checkpoint only which of them are its own.
+func ownStaged(cp *checkpoint.Checkpoint) []string {
+	var out []string
+	for _, f := range cp.Staged {
+		if !f.Carried {
+			out = append(out, f.Path)
+		}
+	}
+	return out
+}
+
+// restoreRun puts an agent.run checkpoint back: the staged edits into the
+// turn's overlay, the task graph into the runner.
 func restoreRun(ctx context.Context, cp *checkpoint.Checkpoint, turn *tools.Turn, runner *tasks.TaskRunner) []llm.Message {
 	turn.RestoreStaged(stagedFromCheckpoint(cp.Staged))
+	return resumeHistory(ctx, cp, len(cp.Staged), runner)
+}
+
+// resumeHistory puts the checkpoint's task graph into the runner and returns
+// the history the agent goes on from, with a note that says what came back.
+func resumeHistory(ctx context.Context, cp *checkpoint.Checkpoint, staged int, runner *tasks.TaskRunner) []llm.Message {
 	var records []tasks.TaskRecord
 	if len(cp.Tasks) > 0 {
 		_ = json.Unmarshal(cp.Tasks, &records)
@@ -254,7 +281,7 @@ func restoreRun(ctx context.Context, cp *checkpoint.Checkpoint, turn *tools.Turn
 	rep := runner.Restore(ctx, records, known)
 
 	history := append([]llm.Message(nil), cp.History...)
-	return append(history, llm.Message{Role: llm.RoleUser, Content: resumeNotice(len(cp.Staged), rep)})
+	return append(history, llm.Message{Role: llm.RoleUser, Content: resumeNotice(staged, rep)})
 }
 
 func resumeNotice(staged int, rep tasks.RestoreReport) string {

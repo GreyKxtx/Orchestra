@@ -7,6 +7,7 @@ import (
 
 	"github.com/orchestra/orchestra/internal/memory"
 	"github.com/orchestra/orchestra/internal/tools/fs"
+	"github.com/orchestra/orchestra/patch/ops"
 )
 
 // Turn is the state of one turn: its staging overlay, whether it previews
@@ -127,15 +128,16 @@ func (r *Runner) liveTurns() []*Turn {
 	return out
 }
 
-// Begin readies a session's turn for one message: the previous message's
-// staged edits are dropped (they live on as the session's pending ops), the
-// apply flag and the memory context are set for this one. End puts the
-// flags back once the message is answered.
+// Begin readies a session's turn for one message: the edits the user has not
+// settled yet are carried into it — the model works on top of them, and only
+// what it changes becomes the turn's own (fs.Overlay.CarryStaged) — and the
+// apply flag and the memory context are set for this one. End puts the flags
+// back once the message is answered.
 func (t *Turn) Begin(apply bool, sessionID string, cfg memory.Config) {
 	if t == nil {
 		return
 	}
-	t.ClearStaged()
+	t.overlay.CarryStaged()
 	cfg.Normalize()
 	t.mu.Lock()
 	t.allowExecDespiteDryRun = apply
@@ -147,7 +149,8 @@ func (t *Turn) Begin(apply bool, sessionID string, cfg memory.Config) {
 }
 
 // End is the counterpart of Begin: the turn previews again until the next
-// message says otherwise. The staged edits stay for session.apply_pending.
+// message says otherwise. The staged edits the disk does not have stay for
+// session.apply_pending; what the turn wrote is settled.
 func (t *Turn) End() {
 	if t == nil {
 		return
@@ -156,6 +159,7 @@ func (t *Turn) End() {
 	t.allowExecDespiteDryRun = false
 	t.mu.Unlock()
 	t.overlay.SetCommitsToDisk(false)
+	t.overlay.DropSettled()
 }
 
 // Close ends a turn started with NewTurn: its staged edits are dropped and
@@ -315,6 +319,63 @@ func (t *Turn) UnstagePath(relSlash string) {
 	t.overlay.UnstagePath(relSlash)
 }
 
+// PendingOps is what the turn's overlay holds and the disk does not: the
+// edits waiting for the user, one whole-file op per file, sorted by path.
+func (t *Turn) PendingOps() []ops.AnyOp {
+	if t == nil || t.overlay == nil {
+		return nil
+	}
+	return t.overlay.PendingOps()
+}
+
+// DropSettled unstages what the disk already holds as staged.
+func (t *Turn) DropSettled() {
+	if t == nil || t.overlay == nil {
+		return
+	}
+	t.overlay.DropSettled()
+}
+
+// DropStaged unstages the named files and gives them back to the language
+// servers as the disk has them.
+func (t *Turn) DropStaged(paths []string) {
+	if t == nil || t.overlay == nil {
+		return
+	}
+	for _, p := range paths {
+		t.overlay.UnstagePath(p)
+	}
+	t.closeDocuments(paths)
+}
+
+// RestorePending stages the edits a session recorded as pending. The language
+// servers are not told here: they are sent a document before the next request
+// about it, and starting one for a chat that was only opened is not worth it.
+// An op that does not carry the whole file cannot be staged and is returned:
+// no session has recorded one since edits are staged.
+func (t *Turn) RestorePending(pending []ops.AnyOp) (skipped []ops.AnyOp) {
+	if t == nil || t.overlay == nil {
+		return nil
+	}
+	t.overlay.ClearStaged()
+	files := make([]fs.StagedSnapshot, 0, len(pending))
+	for _, op := range pending {
+		if op.WriteAtomic == nil {
+			skipped = append(skipped, op)
+			continue
+		}
+		files = append(files, fs.StagedSnapshot{
+			Path:     op.WriteAtomic.Path,
+			Content:  op.WriteAtomic.Content,
+			DiskHash: op.WriteAtomic.Conditions.FileHash,
+			IsNew:    op.WriteAtomic.Conditions.MustNotExist,
+			Carried:  true,
+		})
+	}
+	t.overlay.RestoreStaged(files)
+	return skipped
+}
+
 // StagedSnapshot is the turn's staged files, for a checkpoint.
 func (t *Turn) StagedSnapshot() []fs.StagedSnapshot {
 	if t == nil || t.overlay == nil {
@@ -348,6 +409,10 @@ func (t *Turn) ClearStaged() {
 	}
 	paths := t.overlay.ListStagedPaths()
 	t.overlay.ClearStaged()
+	t.closeDocuments(paths)
+}
+
+func (t *Turn) closeDocuments(paths []string) {
 	if len(paths) == 0 || t.r == nil || t.r.lspManager == nil || t.r.lspManager.IsEmpty() {
 		return
 	}

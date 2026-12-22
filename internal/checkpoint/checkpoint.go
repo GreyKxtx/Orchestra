@@ -54,6 +54,9 @@ type StagedFile struct {
 	Content  string `json:"content"`
 	DiskHash string `json:"disk_hash,omitempty"`
 	IsNew    bool   `json:"is_new,omitempty"`
+	// Carried: an earlier turn's edit, waiting for the user, that this one had
+	// not changed. A resumed turn that applies must not write it.
+	Carried bool `json:"carried,omitempty"`
 }
 
 // Checkpoint is one run's resumable state.

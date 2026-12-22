@@ -1,6 +1,7 @@
 package core
 
 import (
+	"context"
 	"strings"
 
 	"github.com/orchestra/orchestra/internal/config"
@@ -145,6 +146,7 @@ func firstNonEmpty(vals ...string) string {
 
 // RuntimeGetOrchestra returns orchestra planner/tier configuration for UI.
 func (c *Core) RuntimeGetOrchestra(_ RuntimeGetOrchestraParams) (*RuntimeGetOrchestraResult, error) {
+	c = c.pinned()
 	if c == nil || c.cfg == nil {
 		return nil, protocol.NewError(protocol.ExecFailed, "core is nil", nil)
 	}
@@ -164,7 +166,8 @@ func (c *Core) RuntimeGetOrchestra(_ RuntimeGetOrchestraParams) (*RuntimeGetOrch
 }
 
 // RuntimeConfigureOrchestra persists orchestra roles/tiers (parity with TUI /orchestra dialog).
-func (c *Core) RuntimeConfigureOrchestra(params RuntimeConfigureOrchestraParams) (*RuntimeConfigureOrchestraResult, error) {
+func (c *Core) RuntimeConfigureOrchestra(ctx context.Context, params RuntimeConfigureOrchestraParams) (*RuntimeConfigureOrchestraResult, error) {
+	c = c.pinned()
 	if c == nil || c.cfg == nil {
 		return nil, protocol.NewError(protocol.ExecFailed, "core is nil", nil)
 	}
@@ -173,15 +176,44 @@ func (c *Core) RuntimeConfigureOrchestra(params RuntimeConfigureOrchestraParams)
 		persist = *params.Persist
 	}
 
-	c.runMu.Lock()
-	defer c.runMu.Unlock()
+	e, err := c.editConfig(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer e.done()
 
-	cfg := c.cfg
+	cfg := e.cfg
 	if cfg.Providers == nil {
 		cfg.Providers = map[string]config.LLMConfig{}
 	}
 
-	for _, patch := range params.ProviderPatches {
+	patchProviders(cfg, params.ProviderPatches)
+	assignOrchestraRoles(cfg, params)
+	if params.MaxWorkerRetries != nil && *params.MaxWorkerRetries > 0 {
+		cfg.Orchestra.MaxWorkerRetries = *params.MaxWorkerRetries
+	}
+	if params.MaxWorkerVerifyRetries != nil && *params.MaxWorkerVerifyRetries > 0 {
+		cfg.Orchestra.MaxWorkerVerifyRetries = *params.MaxWorkerVerifyRetries
+	}
+	if params.WorkerVerifyEnabled != nil {
+		v := *params.WorkerVerifyEnabled
+		cfg.Orchestra.WorkerVerifyEnabled = &v
+	}
+	if params.WorkerLLMVerifyEnabled != nil {
+		v := *params.WorkerLLMVerifyEnabled
+		cfg.Orchestra.WorkerLLMVerifyEnabled = &v
+	}
+
+	if _, err := e.commit(persist); err != nil {
+		return nil, protocol.NewError(protocol.ExecFailed, "save orchestra config: "+err.Error(), nil)
+	}
+	return &RuntimeConfigureOrchestraResult{Saved: persist}, nil
+}
+
+// patchProviders writes the endpoints, keys and models the panel changed into
+// the named providers.
+func patchProviders(cfg *config.ProjectConfig, changes []RuntimeConfigureOrchestraProviderPatch) {
+	for _, patch := range changes {
 		key := strings.TrimSpace(patch.Key)
 		if key == "" {
 			continue
@@ -201,7 +233,10 @@ func (c *Core) RuntimeConfigureOrchestra(params RuntimeConfigureOrchestraParams)
 		}
 		cfg.Providers[key] = pc
 	}
+}
 
+// assignOrchestraRoles gives each role of the panel its provider and model.
+func assignOrchestraRoles(cfg *config.ProjectConfig, params RuntimeConfigureOrchestraParams) {
 	tiers := make([]config.OrchestraTier, 0, 3)
 	for _, role := range params.Roles {
 		key := RuntimeOrchestraRoleKey(strings.ToLower(strings.TrimSpace(role.Key)))
@@ -251,30 +286,6 @@ func (c *Core) RuntimeConfigureOrchestra(params RuntimeConfigureOrchestraParams)
 			cfg.Orchestra.DefaultTier = "focused"
 		}
 	}
-	if params.MaxWorkerRetries != nil && *params.MaxWorkerRetries > 0 {
-		cfg.Orchestra.MaxWorkerRetries = *params.MaxWorkerRetries
-	}
-	if params.MaxWorkerVerifyRetries != nil && *params.MaxWorkerVerifyRetries > 0 {
-		cfg.Orchestra.MaxWorkerVerifyRetries = *params.MaxWorkerVerifyRetries
-	}
-	if params.WorkerVerifyEnabled != nil {
-		v := *params.WorkerVerifyEnabled
-		cfg.Orchestra.WorkerVerifyEnabled = &v
-	}
-	if params.WorkerLLMVerifyEnabled != nil {
-		v := *params.WorkerLLMVerifyEnabled
-		cfg.Orchestra.WorkerLLMVerifyEnabled = &v
-	}
-
-	if persist {
-		if err := saveConfigKeysOut(c.configFilePath(), cfg); err != nil {
-			return nil, protocol.NewError(protocol.ExecFailed, "save orchestra config: "+err.Error(), nil)
-		}
-		c.noteConfigMTime()
-	}
-	c.cfg = cfg
-	c.applyEmbedRuntime()
-	return &RuntimeConfigureOrchestraResult{Saved: persist}, nil
 }
 
 func (c *Core) applyEmbedRuntime() {

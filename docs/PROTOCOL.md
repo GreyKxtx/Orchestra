@@ -341,6 +341,8 @@ enough.
 
 Hot-swap active LLM model for this core process (no client respawn). Optionally persists to `.orchestra.yml` (default `persist: true`), same intent as TUI `/model`.
 
+Настройки меняются сразу, даже когда идут ходы (`runtime.set_model`, `runtime.configure_llm`, `runtime.configure_orchestra`, `runtime.set_system_prompt`, `agents.upsert` / `agents.delete`, `index.configure`): идущий ход дорабатывает на той конфигурации и той модели, с которыми начался, следующий начинается на новых. Ни один из этих методов не ждёт конца хода. Правка `.orchestra.yml`, сделанная другой программой во время хода, при сохранении не теряется: изменение накладывается на файл, каким он стал.
+
 `params`:
 
 - `model` (string, required)
@@ -444,7 +446,7 @@ Returns configured MCP servers with runtime `status` (`running` | `disabled` | `
 
 ### `mcp.upsert` / `mcp.delete` / `mcp.set_disabled`
 
-Mutate `mcp.servers` in `.orchestra.yml` (default `persist: true`) and **hot-reload** the in-process MCP manager (`ReplaceMCP`) without killing chat sessions. Startup failures are non-fatal and surfaced as `warnings` / per-server `error`.
+Mutate `mcp.servers` in `.orchestra.yml` (default `persist: true`) and **hot-reload** the in-process MCP manager (`ReplaceMCP`) without killing chat sessions. Идущий ход пользуется этими серверами, поэтому во время хода вызов сразу отклоняется: `ExecFailed`, «a turn is running; change the MCP servers after it ends». Startup failures are non-fatal and surfaced as `warnings` / per-server `error`.
 
 Server fields: `name`, `command[]`, `env`, `disabled`, `call_timeout_s`, `allowed_tools`.
 
@@ -556,7 +558,7 @@ Hot-save index scope + embed settings to `.orchestra.yml` (default `persist: tru
 
 ### `index.rebuild`
 
-Synchronous incremental CKG rescan (`UpdateGraph`). Returns updated graph stats.
+Synchronous incremental CKG rescan (`UpdateGraph`). Returns updated graph stats. Runs beside turns, as `index.embed` does.
 
 ### `index.embed`
 
@@ -700,9 +702,12 @@ Response `result`:
   "ui_messages": [],
   "history_len": 4,
   "has_pending": false,
+  "pending": {"ops": [], "diff": [], "applied": false},
   "restored": true
 }
 ```
+
+`pending` — непринятые правки сессии в форме данных события `pending_ops` (diff от диска), чтобы открытый заново чат показал панель их проверки; отсутствует, когда `has_pending` ложно.
 
 ### `session.list`
 
@@ -775,7 +780,13 @@ Response `result`:
 }
 ```
 
-Если `apply=false` и агент вернул непустые ops, они сохраняются как pending и могут быть применены через `session.apply_pending`.
+**Непринятые правки (pending).** Всё, что ход оставил staged и чего нет на диске, ждёт решения пользователя: `session.apply_pending` или `session.discard_pending`. Это верно для хода, закончившегося как угодно, — ошибкой, отменой, остановкой по лимиту.
+
+- Следующее сообщение непринятые правки не сбрасывает: модель читает и меняет файлы поверх них, а в начале хода получает `<pending_edits>` — список этих файлов. После хода pending — объединение прежних и новых правок, одна запись на файл, diff считается от диска.
+- Ход с `apply: true` пишет на диск только то, что изменил сам. Файл, изменённый поверх непринятой правки, записывается целиком, вместе с ней; остальные продолжают ждать.
+- `session.rewind` непринятые правки сохраняет; `session.fork` в новую сессию их не копирует.
+- Правки переживают перезапуск core: они лежат в снапшоте сессии вместе с хешем той версии файла, от которой сделаны.
+- Событие `pending_ops` с `applied: false` заменяет список клиента целиком: в нём все ждущие правки сессии, а не только сделанные этим ходом; пустые `ops` и `diff` — больше ничего не ждёт. `applied: true` говорит о том, что записал ход; если после него что-то ещё ждёт, в конце хода придёт `pending_ops` с `applied: false`.
 
 ### `session.cancel`
 
@@ -805,28 +816,28 @@ Response `result`:
 
 ### `session.apply_pending`
 
-Применяет ops, сохранённые после последнего dry-run хода. Pending сбрасывается после применения или если следующий ход вернул новые ops.
+Записывает непринятые правки сессии на диск — все или только названные. Запись атомарна: либо все выбранные файлы, либо ни одного. Файл, изменённый на диске с тех пор, как правка сделана, — ошибка `StaleContent`, `data.paths` называет такие файлы; ничего не записано, правки продолжают ждать.
 
 `params`:
 
 - `session_id` (string)
 - `backup` (bool, optional)
-- `paths` (string[], optional) — применить только ops по этим файлам (пути относительно workspace); пустой список — применить все
+- `paths` (string[], optional) — применить только правки этих файлов; пустой список — применить все. Путь — относительно workspace или абсолютный внутри него; имя без каталога принимается, только если так заканчивается путь ровно одного ждущего файла. Путь, который не называет ни одной правки или подходит нескольким, — ошибка `InvalidParams`, и не применяется ничего
 
 Response `result`:
 
-- `applied` (bool) — false если pending пуст (или ни один `paths` не совпал)
+- `applied` (bool) — false, если ничего не ждало
 - `apply_response` (optional) — при `applied=true`
 - `remaining_ops` (optional) — что осталось в pending после выборочного применения
 
 ### `session.discard_pending`
 
-Сбрасывает staging-overlay и pending ops сессии, ничего не записывая на диск («отклонить всё» в VS Code / TUI). С `paths` отклоняет только эти файлы, остальные остаются в pending.
+Отбрасывает непринятые правки сессии, ничего не записывая на диск («отклонить всё» в VS Code / TUI). С `paths` отклоняет только эти файлы, остальные продолжают ждать.
 
 `params`:
 
 - `session_id` (string)
-- `paths` (string[], optional) — отклонить только ops по этим файлам; пустой список — отклонить всё
+- `paths` (string[], optional) — отклонить только правки этих файлов, пути — как у `session.apply_pending`; пустой список — отклонить всё
 
 Response `result`:
 
@@ -836,6 +847,8 @@ Response `result`:
 ### `session.compact`
 
 Принудительно запускает ModeCompaction над LLM-историей сессии и сохраняет sticky-checkpoint. `ui_messages` не трогаются: сжимается то, что уходит в модель, а не то, что видит пользователь.
+
+Пока идёт сжатие, сессия занята, как во время хода: `session.message` отвечает «session is busy», `session.cancel` останавливает сжатие. Отменённое, неудавшееся или не записанное на диск сжатие — ошибка, и история остаётся прежней.
 
 `params`:
 
@@ -941,6 +954,7 @@ Response `result`:
 
 - `recorded` (bool) — `false` означает, что для этой сессии лога нет и не будет: сессия либо создана до появления этой фичи (у неё есть история, но нет sidecar-файла), либо не существует. Сессия, у которой ещё не было ни одного хода, — это `recorded: true, events: []`: лог заводится первым запуском агента, и до этого «ничего не произошло» — правда, а «сессия старше лога» — нет. Клиент должен показать разные сообщения для `false` и для пустого `true`, а не одну пустую таблицу.
 - `events` (array of `{seq, time_ms, type, source, data}`) — никогда не `null`, пустой лог сериализуется как `[]`
+- `unreadable` (int, опционально) — сколько строк лога не удалось разобрать; их нет в `events`. Поля нет, когда лог цел: клиент, получивший его, показывает неполный лог и должен об этом сказать
 
 Пример:
 
@@ -954,7 +968,7 @@ Response `result`:
 
 ### `session.close`
 
-Отменяет текущий ход (если есть) и удаляет сессию. Идемпотентен — если сессия не найдена, возвращает OK.
+Останавливает текущий ход (если есть), дожидается его конца (до 10 секунд) и удаляет сессию. Идемпотентен — если сессия не найдена, возвращает OK. Если ход не остановился, файлы не удалились или ход этой сессии заканчивает другой процесс, возвращает `ExecFailed`; сессия остаётся целой, вызов можно повторить.
 
 `params`:
 

@@ -15,6 +15,7 @@ import (
 // RuntimeSetModel hot-swaps the in-process LLM client (unless injected for tests)
 // and optionally persists the choice like TUI /model.
 func (c *Core) RuntimeSetModel(ctx context.Context, params RuntimeSetModelParams) (*RuntimeSetModelResult, error) {
+	c = c.pinned()
 	if c == nil || c.cfg == nil {
 		return nil, protocol.NewError(protocol.ExecFailed, "core is nil", nil)
 	}
@@ -28,11 +29,14 @@ func (c *Core) RuntimeSetModel(ctx context.Context, params RuntimeSetModelParams
 		persist = *params.Persist
 	}
 
-	// Serialize against agent turns that hold runMu.
-	c.runMu.Lock()
-	defer c.runMu.Unlock()
+	e, err := c.editConfig(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer e.done()
+	cfg := e.cfg
 
-	llmCfg := c.cfg.LLM
+	llmCfg := cfg.LLM
 	provKey := strings.TrimSpace(params.Provider)
 	if provKey != "" {
 		resolved, _, ok := llm.ResolveProviderConfig(c.cfg.LLMRegistry(), provKey)
@@ -52,76 +56,70 @@ func (c *Core) RuntimeSetModel(ctx context.Context, params RuntimeSetModelParams
 		// The whole stack, as the core first built it: a bare NewClient here
 		// dropped the request log, the fallback provider and the router for
 		// the rest of the process after one model switch.
-		client := llm.BuildClient(llmCfg, c.cfg.LLMRegistry(), llm.NewLogger(c.workspaceRoot))
+		client := llm.BuildClient(llmCfg, cfg.LLMRegistry(), c.newLLMLogger())
 		_, _, _ = llm.DiscoverLimits(ctx, client)
-		c.llmClient = client
+		e.client = client
 	}
 
-	c.cfg.LLM.Model = model
+	cfg.LLM.Model = model
 	if provKey != "" {
-		c.cfg.LLM.Provider = llmCfg.Provider
+		cfg.LLM.Provider = llmCfg.Provider
 		if strings.TrimSpace(llmCfg.APIBase) != "" {
-			c.cfg.LLM.APIBase = llmCfg.APIBase
+			cfg.LLM.APIBase = llmCfg.APIBase
 		}
 		if strings.TrimSpace(llmCfg.APIKey) != "" {
-			c.cfg.LLM.APIKey = llmCfg.APIKey
+			cfg.LLM.APIKey = llmCfg.APIKey
 		}
 		// A hosted provider without values of its own gets none: the ones
 		// llm: holds are the local model's it is replacing.
 		hosted := llm.IsHostedEndpoint(llmCfg.Provider, llmCfg.APIBase)
 		if llmCfg.MaxTokens > 0 {
-			c.cfg.LLM.MaxTokens = llmCfg.MaxTokens
+			cfg.LLM.MaxTokens = llmCfg.MaxTokens
 		} else if hosted {
-			c.cfg.LLM.MaxTokens = 0
+			cfg.LLM.MaxTokens = 0
 		}
 		if llmCfg.Temperature != 0 {
-			c.cfg.LLM.Temperature = llmCfg.Temperature
+			cfg.LLM.Temperature = llmCfg.Temperature
 		} else if hosted {
-			c.cfg.LLM.Temperature = 0
+			cfg.LLM.Temperature = 0
 		}
 		if llmCfg.TimeoutS > 0 {
-			c.cfg.LLM.TimeoutS = llmCfg.TimeoutS
+			cfg.LLM.TimeoutS = llmCfg.TimeoutS
 		}
 		if llmCfg.ExtraBody != nil {
-			c.cfg.LLM.ExtraBody = llmCfg.ExtraBody
+			cfg.LLM.ExtraBody = llmCfg.ExtraBody
 		}
 	}
 
 	// Mirror into providers map so named lookups stay consistent.
-	pkey := strings.TrimSpace(c.cfg.LLM.Provider)
+	pkey := strings.TrimSpace(cfg.LLM.Provider)
 	if pkey != "" {
-		if c.cfg.Providers == nil {
-			c.cfg.Providers = map[string]config.LLMConfig{}
+		if cfg.Providers == nil {
+			cfg.Providers = map[string]config.LLMConfig{}
 		}
-		pc := c.cfg.Providers[pkey]
+		pc := cfg.Providers[pkey]
 		if pc.Provider == "" {
 			pc.Provider = pkey
 		}
-		pc.Model = c.cfg.LLM.Model
-		pc.APIBase = c.cfg.LLM.APIBase
-		if k := strings.TrimSpace(c.cfg.LLM.APIKey); k != "" {
+		pc.Model = cfg.LLM.Model
+		pc.APIBase = cfg.LLM.APIBase
+		if k := strings.TrimSpace(cfg.LLM.APIKey); k != "" {
 			pc.APIKey = k
 		}
-		c.cfg.Providers[pkey] = pc
-	}
-	c.publishSamplingTarget()
-
-	persisted := false
-	cfgPath := c.configFilePath()
-	if persist && strings.TrimSpace(cfgPath) != "" {
-		if err := saveConfigKeysOut(cfgPath, c.cfg); err != nil {
-			return nil, protocol.NewError(protocol.ExecFailed, "failed to persist model: "+err.Error(), nil)
-		}
-		persisted = true
-		c.noteConfigMTime()
+		cfg.Providers[pkey] = pc
 	}
 
-	ctxTokens := llm.ContextTokensOf(c.llmClient)
+	persisted, err := e.commit(persist)
+	if err != nil {
+		return nil, protocol.NewError(protocol.ExecFailed, "failed to persist model: "+err.Error(), nil)
+	}
+
+	ctxTokens := llm.ContextTokensOf(c.pinned().llmClient)
 
 	return &RuntimeSetModelResult{
-		Model:         c.cfg.LLM.Model,
-		Provider:      c.cfg.LLM.Provider,
-		APIBase:       c.cfg.LLM.APIBase,
+		Model:         cfg.LLM.Model,
+		Provider:      cfg.LLM.Provider,
+		APIBase:       cfg.LLM.APIBase,
 		Persisted:     persisted,
 		ContextTokens: ctxTokens,
 	}, nil
@@ -129,6 +127,7 @@ func (c *Core) RuntimeSetModel(ctx context.Context, params RuntimeSetModelParams
 
 // RuntimeListModels queries the configured OpenAI-compatible /models endpoint.
 func (c *Core) RuntimeListModels(ctx context.Context, params RuntimeListModelsParams) (*RuntimeListModelsResult, error) {
+	c = c.pinned()
 	if c == nil || c.cfg == nil {
 		return nil, protocol.NewError(protocol.ExecFailed, "core is nil", nil)
 	}
@@ -172,6 +171,7 @@ func (c *Core) RuntimeListModels(ctx context.Context, params RuntimeListModelsPa
 
 // RuntimeCredits queries the provider's credits/balance endpoint (OpenRouter).
 func (c *Core) RuntimeCredits(ctx context.Context, params RuntimeCreditsParams) (*RuntimeCreditsResult, error) {
+	c = c.pinned()
 	if c == nil || c.cfg == nil {
 		return nil, protocol.NewError(protocol.ExecFailed, "core is nil", nil)
 	}
@@ -210,6 +210,7 @@ func (c *Core) RuntimeCredits(ctx context.Context, params RuntimeCreditsParams) 
 
 // RuntimeGetLLM returns the active LLM config (secrets masked).
 func (c *Core) RuntimeGetLLM(_ RuntimeGetLLMParams) (*RuntimeGetLLMResult, error) {
+	c = c.pinned()
 	if c == nil || c.cfg == nil {
 		return nil, protocol.NewError(protocol.ExecFailed, "core is nil", nil)
 	}
@@ -235,6 +236,7 @@ func (c *Core) RuntimeGetLLM(_ RuntimeGetLLMParams) (*RuntimeGetLLMResult, error
 // RuntimeConfigureLLM updates API base/key/model. When model is omitted, credentials
 // are stored under providers:<key> without switching the active llm: client.
 func (c *Core) RuntimeConfigureLLM(ctx context.Context, params RuntimeConfigureLLMParams) (*RuntimeConfigureLLMResult, error) {
+	c = c.pinned()
 	if c == nil || c.cfg == nil {
 		return nil, protocol.NewError(protocol.ExecFailed, "core is nil", nil)
 	}
@@ -244,11 +246,15 @@ func (c *Core) RuntimeConfigureLLM(ctx context.Context, params RuntimeConfigureL
 		persist = *params.Persist
 	}
 
-	c.runMu.Lock()
-	defer c.runMu.Unlock()
+	e, err := c.editConfig(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer e.done()
+	cfg := e.cfg
 
 	targetProv := strings.TrimSpace(params.Provider)
-	activeProv := strings.TrimSpace(c.cfg.LLM.Provider)
+	activeProv := strings.TrimSpace(cfg.LLM.Provider)
 	if targetProv == "" {
 		targetProv = activeProv
 	}
@@ -258,10 +264,10 @@ func (c *Core) RuntimeConfigureLLM(ctx context.Context, params RuntimeConfigureL
 	incomingKey := strings.TrimSpace(params.APIKey)
 
 	if targetProv != "" {
-		if c.cfg.Providers == nil {
-			c.cfg.Providers = map[string]config.LLMConfig{}
+		if cfg.Providers == nil {
+			cfg.Providers = map[string]config.LLMConfig{}
 		}
-		pc := c.cfg.Providers[targetProv]
+		pc := cfg.Providers[targetProv]
 		if pc.Provider == "" {
 			pc.Provider = targetProv
 		}
@@ -290,24 +296,24 @@ func (c *Core) RuntimeConfigureLLM(ctx context.Context, params RuntimeConfigureL
 		if params.Multimodal != nil {
 			pc.Multimodal = *params.Multimodal
 		}
-		c.cfg.Providers[targetProv] = pc
+		cfg.Providers[targetProv] = pc
 	}
 
 	shouldActivate := incomingModel != ""
 	if !shouldActivate && strings.TrimSpace(params.Provider) != "" && strings.EqualFold(targetProv, activeProv) {
 		// Active provider tuning / key rotation — keep current model.
-		shouldActivate = strings.TrimSpace(c.cfg.LLM.Model) != "" || incomingModel != ""
+		shouldActivate = strings.TrimSpace(cfg.LLM.Model) != "" || incomingModel != ""
 	}
 	if !shouldActivate && strings.TrimSpace(params.Provider) == "" {
-		shouldActivate = incomingModel != "" || strings.TrimSpace(c.cfg.LLM.Model) != ""
+		shouldActivate = incomingModel != "" || strings.TrimSpace(cfg.LLM.Model) != ""
 	}
 
 	if shouldActivate {
 		if strings.TrimSpace(params.Provider) != "" {
-			c.cfg.LLM.Provider = targetProv
+			cfg.LLM.Provider = targetProv
 		}
-		pc := c.cfg.LLM
-		if entry, ok := c.cfg.Providers[targetProv]; ok {
+		pc := cfg.LLM
+		if entry, ok := cfg.Providers[targetProv]; ok {
 			pc = mergeLLMFromProvider(entry, pc)
 		}
 		if incomingBase != "" {
@@ -334,63 +340,57 @@ func (c *Core) RuntimeConfigureLLM(ctx context.Context, params RuntimeConfigureL
 		if params.Multimodal != nil {
 			pc.Multimodal = *params.Multimodal
 		}
-		c.cfg.LLM = pc
+		cfg.LLM = pc
 
-		if strings.TrimSpace(c.cfg.LLM.APIBase) == "" {
+		if strings.TrimSpace(cfg.LLM.APIBase) == "" {
 			return nil, protocol.NewError(protocol.InvalidLLMOutput, "api_base is empty", nil)
 		}
-		if strings.TrimSpace(c.cfg.LLM.Model) == "" {
+		if strings.TrimSpace(cfg.LLM.Model) == "" {
 			return nil, protocol.NewError(protocol.InvalidLLMOutput, "model is empty", nil)
 		}
 
 		if !c.llmClientInjected {
-			client := llm.BuildClient(c.cfg.LLM, c.cfg.LLMRegistry(), llm.NewLogger(c.workspaceRoot))
+			client := llm.BuildClient(cfg.LLM, cfg.LLMRegistry(), c.newLLMLogger())
 			_, _, _ = llm.DiscoverLimits(ctx, client)
-			c.llmClient = client
+			e.client = client
 		}
 
 		if targetProv != "" {
-			pc := c.cfg.Providers[targetProv]
+			pc := cfg.Providers[targetProv]
 			if pc.Provider == "" {
 				pc.Provider = targetProv
 			}
-			pc.APIBase = c.cfg.LLM.APIBase
-			if k := strings.TrimSpace(c.cfg.LLM.APIKey); k != "" {
+			pc.APIBase = cfg.LLM.APIBase
+			if k := strings.TrimSpace(cfg.LLM.APIKey); k != "" {
 				pc.APIKey = k
 			}
-			pc.Model = c.cfg.LLM.Model
-			pc.Temperature = c.cfg.LLM.Temperature
-			pc.MaxTokens = c.cfg.LLM.MaxTokens
-			pc.Multimodal = c.cfg.LLM.Multimodal
-			if c.cfg.LLM.TimeoutS > 0 {
-				pc.TimeoutS = c.cfg.LLM.TimeoutS
+			pc.Model = cfg.LLM.Model
+			pc.Temperature = cfg.LLM.Temperature
+			pc.MaxTokens = cfg.LLM.MaxTokens
+			pc.Multimodal = cfg.LLM.Multimodal
+			if cfg.LLM.TimeoutS > 0 {
+				pc.TimeoutS = cfg.LLM.TimeoutS
 			}
-			c.cfg.Providers[targetProv] = pc
+			cfg.Providers[targetProv] = pc
 		}
 	}
-	c.publishSamplingTarget()
 
-	persisted := false
-	cfgPath := c.configFilePath()
-	if persist && strings.TrimSpace(cfgPath) != "" {
-		if err := saveConfigKeysOut(cfgPath, c.cfg); err != nil {
-			return nil, protocol.NewError(protocol.ExecFailed, "failed to persist llm config: "+err.Error(), nil)
-		}
-		persisted = true
-		c.noteConfigMTime()
+	persisted, err := e.commit(persist)
+	if err != nil {
+		return nil, protocol.NewError(protocol.ExecFailed, "failed to persist llm config: "+err.Error(), nil)
 	}
 
-	keySet := strings.TrimSpace(c.cfg.LLM.APIKey) != ""
+	keySet := strings.TrimSpace(cfg.LLM.APIKey) != ""
 	if targetProv != "" {
-		if pc, ok := c.cfg.Providers[targetProv]; ok && strings.TrimSpace(pc.APIKey) != "" {
+		if pc, ok := cfg.Providers[targetProv]; ok && strings.TrimSpace(pc.APIKey) != "" {
 			keySet = true
 		}
 	}
 
 	return &RuntimeConfigureLLMResult{
-		Provider:  firstNonEmpty(targetProv, c.cfg.LLM.Provider),
-		APIBase:   firstNonEmpty(incomingBase, c.cfg.LLM.APIBase),
-		Model:     firstNonEmpty(incomingModel, c.cfg.LLM.Model),
+		Provider:  firstNonEmpty(targetProv, cfg.LLM.Provider),
+		APIBase:   firstNonEmpty(incomingBase, cfg.LLM.APIBase),
+		Model:     firstNonEmpty(incomingModel, cfg.LLM.Model),
 		Persisted: persisted,
 		APIKeySet: keySet,
 	}, nil

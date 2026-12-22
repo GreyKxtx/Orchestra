@@ -229,6 +229,7 @@ func (o *Overlay) mergeLocked(key string, child *stagedFile, childBase string) {
 		sf.content = child.content
 		sf.hash = child.hash
 		sf.foreign = true
+		sf.carried = false
 		return
 	}
 	o.staged[key] = &stagedFile{

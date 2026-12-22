@@ -2,6 +2,8 @@ package session
 
 import (
 	"context"
+	"fmt"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -20,8 +22,11 @@ type Session struct {
 	LastActivity time.Time
 
 	mu         sync.Mutex
-	cancelFn   context.CancelFunc // non-nil while a turn is running
-	pendingOps []ops.AnyOp        // ops from last dry-run turn, cleared on apply or new turn
+	cancelFn   context.CancelFunc // non-nil while a turn or a compaction is running
+	idle       chan struct{}      // closed when it ends
+	closing    bool               // the session is being deleted: nothing begins, nothing is saved
+	pendingOps []ops.AnyOp        // edits waiting for the user: what the turn's overlay holds and the disk does not
+	restage    bool               // pendingOps were set from outside the overlay, which Turn rebuilds from them
 	todos      []tools.TodoItem   // model's working checklist, persisted across turns
 	planPath   string             // per-session plan markdown path (relative)
 
@@ -49,6 +54,10 @@ type Session struct {
 	// — made on first use by Turn. Every session used to stage into the
 	// core's one overlay (ARCH-5).
 	turn *tools.Turn
+
+	// settling serialises session.apply_pending and session.discard_pending:
+	// two at once would both take the same edit.
+	settling sync.Mutex
 
 	// interjections is the running turn's buffer of messages the user sent
 	// while it worked (session.interject); nil between turns.
@@ -85,14 +94,51 @@ func (s *Session) Lock() { s.mu.Lock() }
 // Unlock releases the session mutex.
 func (s *Session) Unlock() { s.mu.Unlock() }
 
-// IsBusy reports whether a turn is currently running. Must be called with lock held.
-func (s *Session) IsBusy() bool { return s.cancelFn != nil }
+// IsBusy reports whether a turn or a compaction is at work on the session, or
+// it is being deleted. Must be called with lock held.
+func (s *Session) IsBusy() bool { return s.cancelFn != nil || s.closing }
 
-// SetCancel stores the cancel func for the running turn. Must be called with lock held.
-func (s *Session) SetCancel(fn context.CancelFunc) { s.cancelFn = fn }
+// SetCancel makes the session busy: fn is what Cancel calls. Must be called
+// with lock held.
+func (s *Session) SetCancel(fn context.CancelFunc) {
+	s.cancelFn = fn
+	s.idle = make(chan struct{})
+}
 
-// ClearCancel removes the cancel func after a turn completes. Must be called with lock held.
-func (s *Session) ClearCancel() { s.cancelFn = nil }
+// ClearCancel ends what SetCancel began. Must be called with lock held.
+func (s *Session) ClearCancel() {
+	s.cancelFn = nil
+	if s.idle != nil {
+		close(s.idle)
+		s.idle = nil
+	}
+}
+
+// BeginClose starts the session's deletion: the work under way is told to
+// stop, no other begins, and nothing is written to the snapshot any more — a
+// turn that ends after its chat was deleted used to write it back. The channel
+// closes when the session is idle. EndClose takes it back.
+func (s *Session) BeginClose() (idle <-chan struct{}) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.closing = true
+	if s.cancelFn == nil {
+		done := make(chan struct{})
+		close(done)
+		return done
+	}
+	s.cancelFn()
+	return s.idle
+}
+
+// EndClose gives up a deletion that could not be carried out. What was kept
+// from the snapshot meanwhile is written now.
+func (s *Session) EndClose(workspaceRoot string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.closing = false
+	return s.Snapshot(workspaceRoot)
+}
 
 // Cancel cancels the currently running turn (no-op if idle).
 // Keeps cancelFn non-nil until ClearCancel so IsBusy stays true while the
@@ -132,19 +178,48 @@ func (s *Session) CopyHistory() []llm.Message {
 	return out
 }
 
-// SetPending stores ops from a dry-run turn for later apply. Overwrites any previous pending.
-// Must be called with lock held.
+// SetPending replaces the pending edits from outside the session's turn: the
+// next Turn rebuilds the overlay from them. Must be called with lock held.
 func (s *Session) SetPending(pending []ops.AnyOp) {
 	s.pendingOps = pending
+	s.restage = true
 }
 
-// TakePending returns and clears the pending ops. Returns nil if none.
-// Must be called with lock held.
-func (s *Session) TakePending() []ops.AnyOp {
-	out := s.pendingOps
-	s.pendingOps = nil
-	return out
+// SyncPending makes the pending edits what the turn's overlay says they are.
+// The overlay is the one record of them while the session has a turn: an
+// event or a result describes the moment it was made, and storing one could
+// bring back an edit the user settled since. Reports whether anything
+// changed. Must be called with lock held.
+func (s *Session) SyncPending() bool {
+	if s.turn == nil || s.restage {
+		return false
+	}
+	now := s.turn.PendingOps()
+	changed := !samePending(s.pendingOps, now)
+	s.pendingOps = now
+	return changed
 }
+
+// samePending reports whether a and b would write the same files the same
+// way. Both are sorted by path once they come from an overlay.
+func samePending(a, b []ops.AnyOp) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		x, y := a[i].WriteAtomic, b[i].WriteAtomic
+		if x == nil || y == nil || x.Path != y.Path || x.Content != y.Content || x.Conditions != y.Conditions {
+			return false
+		}
+	}
+	return true
+}
+
+// LockSettling is held while the user's word on pending edits is carried out.
+func (s *Session) LockSettling() { s.settling.Lock() }
+
+// UnlockSettling is the counterpart of LockSettling.
+func (s *Session) UnlockSettling() { s.settling.Unlock() }
 
 // CopyPending returns a shallow copy of pending ops without clearing. Must be called with lock held.
 func (s *Session) CopyPending() []ops.AnyOp {
@@ -284,7 +359,9 @@ func (s *Session) SetCostUSD(v float64) {
 }
 
 // Turn is the session's own turn on r: its staging overlay and its flags,
-// made on first use. Not to be called with the session locked.
+// made on first use with the pending edits staged in it — after a restart or
+// an idle eviction they exist only in the snapshot. Not to be called with the
+// session locked.
 func (s *Session) Turn(r *tools.Runner) *tools.Turn {
 	if s == nil || r == nil {
 		return nil
@@ -293,13 +370,20 @@ func (s *Session) Turn(r *tools.Runner) *tools.Turn {
 	defer s.mu.Unlock()
 	if s.turn == nil {
 		s.turn = r.NewTurn(tools.TurnOptions{DryRun: true, SessionID: s.ID})
+		s.restage = true
+	}
+	if s.restage {
+		s.restage = false
+		for _, op := range s.turn.RestorePending(s.pendingOps) {
+			fmt.Fprintf(os.Stderr, "core: session %s: the pending %s of %s cannot be restored and is dropped\n", s.ID, op.Op, op.Path)
+		}
 	}
 	return s.turn
 }
 
-// CloseTurn drops the session's turn with its staged edits; the pending ops
-// it recorded live on in the snapshot. Not to be called with the session
-// locked.
+// CloseTurn drops the session's turn with its staged edits; the pending edits
+// live on in the snapshot and are staged again by the next Turn. Not to be
+// called with the session locked.
 func (s *Session) CloseTurn() {
 	if s == nil {
 		return

@@ -26,6 +26,13 @@ func (c *Client) Delete(ctx context.Context, req FSDeleteRequest) (*FSDeleteResp
 	}
 
 	if _, statErr := os.Stat(abs); os.IsNotExist(statErr) {
+		// A file that is only staged so far is deleted by unstaging it.
+		if c.Overlay.dropStagedOnly(relSlash) {
+			if c.Hooks.OnDidClose != nil {
+				c.Hooks.OnDidClose(ctx, relSlash)
+			}
+			return &FSDeleteResponse{Path: relSlash}, nil
+		}
 		return nil, protocol.NewError(protocol.InvalidLLMOutput, "path does not exist",
 			map[string]any{"path": relSlash})
 	}
@@ -49,6 +56,7 @@ func (c *Client) Delete(ctx context.Context, req FSDeleteRequest) (*FSDeleteResp
 			fmt.Sprintf("delete failed: %s", removeErr),
 			map[string]any{"path": relSlash, "recursive": req.Recursive})
 	}
+	c.Overlay.dropDeleted(relSlash)
 
 	if c.Hooks.OnDidClose != nil {
 		c.Hooks.OnDidClose(ctx, relSlash)
@@ -114,6 +122,7 @@ func (c *Client) Rename(ctx context.Context, req FSRenameRequest) (*FSRenameResp
 			fmt.Sprintf("rename failed: %s", renameErr),
 			map[string]any{"path": relSrc, "new_path": relDst})
 	}
+	c.Overlay.moveRenamed(relSrc, relDst)
 
 	if c.Hooks.OnDidClose != nil {
 		c.Hooks.OnDidClose(ctx, relSrc)

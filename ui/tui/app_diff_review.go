@@ -208,11 +208,22 @@ func (a *App) applyPendingDiffReviewCmd() tea.Cmd {
 	if !a.beginApplyTurn() {
 		return nil
 	}
-	rpc := a.rpc
+	// The files the user rejected are discarded in the core too: it keeps
+	// pending edits across messages.
+	var rejected []string
+	for _, op := range a.review.PendingOps() {
+		if p, _ := op["path"].(string); p != "" && !accepted[p] {
+			rejected = append(rejected, p)
+		}
+	}
+	rpc, sid := a.rpc, a.coreSessionID
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 		defer cancel()
 		err := rpc.ApplyOps(ctx, ops)
+		if err == nil && sid != "" && len(rejected) > 0 {
+			err = rpc.SessionDiscardPending(ctx, sid, rejected)
+		}
 		return diffApplyResultMsg{applied: len(ops), err: err}
 	}
 }

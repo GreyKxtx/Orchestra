@@ -1,6 +1,9 @@
 package tui
 
 import (
+	"context"
+	"time"
+
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/orchestra/orchestra/ui/tui/state"
@@ -66,6 +69,9 @@ func (a *App) tryActionBarHotkey(key string) (tea.Cmd, bool) {
 	}
 }
 
+// diffDiscardFailedMsg reports pending edits the core did not drop.
+type diffDiscardFailedMsg struct{ err error }
+
 func (a *App) discardPendingOps() {
 	a.review.Reset()
 	a.lastCommitDiff = nil
@@ -80,5 +86,23 @@ func (a *App) discardPendingOps() {
 
 func (a *App) discardPendingOpsCmd() tea.Cmd {
 	a.discardPendingOps()
-	return a.persistSessionCmd()
+	return tea.Batch(a.persistSessionCmd(), a.discardInCoreCmd())
+}
+
+// discardInCoreCmd drops the session's pending edits in the core. They wait
+// there across messages: forgotten only here, they would be back after the
+// next turn.
+func (a *App) discardInCoreCmd() tea.Cmd {
+	rpc, sid := a.rpc, a.coreSessionID
+	if rpc == nil || sid == "" {
+		return nil
+	}
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+		defer cancel()
+		if err := rpc.SessionDiscardPending(ctx, sid, nil); err != nil {
+			return diffDiscardFailedMsg{err: err}
+		}
+		return nil
+	}
 }

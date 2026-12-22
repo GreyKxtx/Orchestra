@@ -13,10 +13,11 @@ import (
 // servers is an empty list, not an error: the palette asks unconditionally.
 func (c *Core) MCPPromptList(ctx context.Context, _ MCPPromptListParams) (*MCPPromptListResult, error) {
 	res := &MCPPromptListResult{}
-	if c == nil || c.mcpManager == nil {
+	mgr := c.mcpServers()
+	if mgr == nil {
 		return res, nil
 	}
-	for _, p := range c.mcpManager.ListPrompts(ctx) {
+	for _, p := range mgr.ListPrompts(ctx) {
 		cmd := MCPPromptCommand{Server: p.Server, Name: p.Name, Description: p.Description}
 		for _, a := range p.Arguments {
 			cmd.Arguments = append(cmd.Arguments, MCPPromptArgView{
@@ -31,7 +32,8 @@ func (c *Core) MCPPromptList(ctx context.Context, _ MCPPromptListParams) (*MCPPr
 
 // MCPPromptGet renders one prompt into the text to send.
 func (c *Core) MCPPromptGet(ctx context.Context, p MCPPromptGetParams) (*MCPPromptGetResult, error) {
-	if c == nil || c.mcpManager == nil {
+	mgr := c.mcpServers()
+	if mgr == nil {
 		return nil, protocol.NewError(protocol.ExecFailed, "no MCP servers are running", nil)
 	}
 	spec := c.promptArgSpec(ctx, p.Server, p.Name)
@@ -39,7 +41,7 @@ func (c *Core) MCPPromptGet(ctx context.Context, p MCPPromptGetParams) (*MCPProm
 	if err != nil {
 		return nil, protocol.NewError(protocol.InvalidParams, err.Error(), nil)
 	}
-	text, err := c.mcpManager.GetPrompt(ctx, p.Server, p.Name, args)
+	text, err := mgr.GetPrompt(ctx, p.Server, p.Name, args)
 	if err != nil {
 		return nil, protocol.NewError(protocol.ExecFailed, err.Error(), nil)
 	}

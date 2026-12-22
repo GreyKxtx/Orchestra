@@ -11,34 +11,34 @@ import (
 	"github.com/orchestra/orchestra/protocol/wire"
 )
 
-// ReplaceMCP hot-swaps the MCP manager and rebinds tools.Runner. Caller must
-// hold runMu and cfgMu (mcp.list readers see mcpManager under cfgMu.RLock).
+// ReplaceMCP hot-swaps the MCP manager and rebinds tools.Runner. The caller
+// holds runMu exclusively: a turn calls the servers this closes. mcp.list
+// goes on answering while the new ones start.
 func (c *Core) ReplaceMCP(ctx context.Context, mcpCfg config.MCPConfig) []string {
 	if c == nil {
 		return nil
 	}
-	if c.mcpManager != nil {
-		c.mcpManager.Close()
-		c.mcpManager = nil
+	old := c.mcpServers()
+	c.setMCPServers(nil, nil)
+	if old != nil {
+		old.Close()
 	}
-	var warnings []string
-	c.mcpStartErrs = map[string]string{}
 	if len(mcpCfg.Servers) == 0 {
 		if c.tools != nil {
 			c.tools.SetMCPCaller(nil)
 		}
-		c.cfg.MCP = mcpCfg
 		return nil
 	}
 	mgr, startErrs := mcp.NewManager(ctx, mcpCfg, c.workspaceRoot, c.mcpHooks())
+	var warnings []string
+	failed := map[string]string{}
 	for _, err := range startErrs {
 		warnings = append(warnings, err.Error())
-		name := extractMCPErrName(err.Error())
-		if name != "" {
-			c.mcpStartErrs[name] = err.Error()
+		if name := extractMCPErrName(err.Error()); name != "" {
+			failed[name] = err.Error()
 		}
 	}
-	c.mcpManager = mgr
+	c.setMCPServers(mgr, failed)
 	if c.tools != nil {
 		if mgr != nil && !mgr.IsEmpty() {
 			c.tools.SetMCPCaller(mgr)
@@ -46,8 +46,13 @@ func (c *Core) ReplaceMCP(ctx context.Context, mcpCfg config.MCPConfig) []string
 			c.tools.SetMCPCaller(nil)
 		}
 	}
-	c.cfg.MCP = mcpCfg
 	return warnings
+}
+
+func (c *Core) setMCPServers(mgr *mcp.Manager, startErrs map[string]string) {
+	c.mcpMu.Lock()
+	defer c.mcpMu.Unlock()
+	c.mcpManager, c.mcpStartErrs = mgr, startErrs
 }
 
 func extractMCPErrName(msg string) string {
@@ -64,9 +69,13 @@ func extractMCPErrName(msg string) string {
 }
 
 func (c *Core) mcpViews() []MCPServerView {
+	c = c.pinned()
+	c.mcpMu.RLock()
+	mgr, startErrs := c.mcpManager, c.mcpStartErrs
+	c.mcpMu.RUnlock()
 	runtime := map[string]mcp.ServerStatus{}
-	if c.mcpManager != nil {
-		for _, s := range c.mcpManager.RuntimeStatuses() {
+	if mgr != nil {
+		for _, s := range mgr.RuntimeStatuses() {
 			runtime[s.Name] = s
 		}
 	}
@@ -92,7 +101,7 @@ func (c *Core) mcpViews() []MCPServerView {
 				v.ToolCount = rs.ToolCount
 				v.Tools = append([]string(nil), rs.Tools...)
 			}
-		} else if errMsg, ok := c.mcpStartErrs[srv.Name]; ok {
+		} else if errMsg, ok := startErrs[srv.Name]; ok {
 			v.Status = "error"
 			v.Error = errMsg
 		} else if len(srv.Command) == 0 {
@@ -133,32 +142,41 @@ func persistDefaultTrue(persist *bool) bool {
 	return *persist
 }
 
-func (c *Core) saveConfigLocked() (bool, error) {
-	cfgPath := c.configFilePath()
-	if strings.TrimSpace(cfgPath) == "" {
-		return false, nil
+// changeMCP is every change to the configured servers: edit works on a copy of
+// the config, the servers restart on what it left, and the config is published
+// and saved with them. A running turn is calling these servers, so the change
+// is refused while there is one.
+func (c *Core) changeMCP(ctx context.Context, persist *bool, edit func(cfg *config.ProjectConfig) error) (persisted bool, warnings []string, err error) {
+	release, err := c.exclusively(ctx, "change the MCP servers")
+	if err != nil {
+		return false, nil, err
 	}
-	if err := saveConfigKeysOut(cfgPath, c.cfg); err != nil {
-		return false, err
+	defer release()
+	e := c.newConfigEdit()
+	if err := edit(e.cfg); err != nil {
+		return false, nil, err
 	}
-	c.noteConfigMTime()
-	return true, nil
+	warnings = c.ReplaceMCP(ctx, e.cfg.MCP)
+	persisted, err = e.commit(persistDefaultTrue(persist))
+	if err != nil {
+		return false, nil, protocol.NewError(protocol.ExecFailed, "failed to persist mcp config: "+err.Error(), nil)
+	}
+	return persisted, warnings, nil
 }
 
-// MCPList returns configured servers with runtime status. Read-only: takes
-// cfgMu.RLock instead of runMu so the settings UI can list servers while an
-// agent turn (which holds runMu for its whole duration) is in flight.
+// MCPList returns configured servers with runtime status. Read-only, outside
+// runMu: the settings UI lists servers while an agent turn is in flight.
 func (c *Core) MCPList(_ MCPListParams) (*MCPListResult, error) {
+	c = c.pinned()
 	if c == nil || c.cfg == nil {
 		return nil, protocol.NewError(protocol.ExecFailed, "core is nil", nil)
 	}
-	c.cfgMu.RLock()
-	defer c.cfgMu.RUnlock()
 	return &MCPListResult{Servers: c.mcpViews()}, nil
 }
 
 // MCPUpsert adds/updates a server, persists, and hot-reloads MCP.
 func (c *Core) MCPUpsert(ctx context.Context, params MCPUpsertParams) (*MCPUpsertResult, error) {
+	c = c.pinned()
 	if c == nil || c.cfg == nil {
 		return nil, protocol.NewError(protocol.ExecFailed, "core is nil", nil)
 	}
@@ -173,43 +191,32 @@ func (c *Core) MCPUpsert(ctx context.Context, params MCPUpsertParams) (*MCPUpser
 		return nil, protocol.NewError(protocol.InvalidParams, "server.command is required", nil)
 	}
 
-	c.runMu.Lock()
-	defer c.runMu.Unlock()
-
-	c.cfgMu.Lock()
-	prev := append([]config.MCPServerConfig(nil), c.cfg.MCP.Servers...)
-	found := false
-	for i := range c.cfg.MCP.Servers {
-		if c.cfg.MCP.Servers[i].Name == srv.Name {
-			c.cfg.MCP.Servers[i] = srv
-			found = true
-			break
+	persisted, warnings, err := c.changeMCP(ctx, params.Persist, func(cfg *config.ProjectConfig) error {
+		found := false
+		for i := range cfg.MCP.Servers {
+			if cfg.MCP.Servers[i].Name == srv.Name {
+				cfg.MCP.Servers[i] = srv
+				found = true
+				break
+			}
 		}
-	}
-	if !found {
-		c.cfg.MCP.Servers = append(c.cfg.MCP.Servers, srv)
-	}
-	if err := c.cfg.ValidateMCPOnly(); err != nil {
-		c.cfg.MCP.Servers = prev
-		c.cfgMu.Unlock()
-		return nil, protocol.NewError(protocol.InvalidParams, err.Error(), nil)
-	}
-
-	warnings := c.ReplaceMCP(ctx, c.cfg.MCP)
-	c.cfgMu.Unlock()
-	persisted := false
-	if persistDefaultTrue(params.Persist) {
-		ok, err := c.saveConfigLocked()
-		if err != nil {
-			return nil, protocol.NewError(protocol.ExecFailed, "failed to persist mcp config: "+err.Error(), nil)
+		if !found {
+			cfg.MCP.Servers = append(cfg.MCP.Servers, srv)
 		}
-		persisted = ok
+		if err := cfg.ValidateMCPOnly(); err != nil {
+			return protocol.NewError(protocol.InvalidParams, err.Error(), nil)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	return &MCPUpsertResult{Servers: c.mcpViews(), Persisted: persisted, Warnings: warnings}, nil
 }
 
 // MCPDelete removes a server by name.
 func (c *Core) MCPDelete(ctx context.Context, params MCPDeleteParams) (*MCPDeleteResult, error) {
+	c = c.pinned()
 	if c == nil || c.cfg == nil {
 		return nil, protocol.NewError(protocol.ExecFailed, "core is nil", nil)
 	}
@@ -217,38 +224,28 @@ func (c *Core) MCPDelete(ctx context.Context, params MCPDeleteParams) (*MCPDelet
 	if name == "" {
 		return nil, protocol.NewError(protocol.InvalidParams, "name is required", nil)
 	}
-	c.runMu.Lock()
-	defer c.runMu.Unlock()
-
-	next := make([]config.MCPServerConfig, 0, len(c.cfg.MCP.Servers))
-	found := false
-	for _, s := range c.cfg.MCP.Servers {
-		if s.Name == name {
-			found = true
-			continue
+	persisted, warnings, err := c.changeMCP(ctx, params.Persist, func(cfg *config.ProjectConfig) error {
+		next := make([]config.MCPServerConfig, 0, len(cfg.MCP.Servers))
+		for _, s := range cfg.MCP.Servers {
+			if s.Name != name {
+				next = append(next, s)
+			}
 		}
-		next = append(next, s)
-	}
-	if !found {
-		return nil, protocol.NewError(protocol.InvalidParams, "mcp server not found", map[string]any{"name": name})
-	}
-	c.cfgMu.Lock()
-	c.cfg.MCP.Servers = next
-	warnings := c.ReplaceMCP(ctx, c.cfg.MCP)
-	c.cfgMu.Unlock()
-	persisted := false
-	if persistDefaultTrue(params.Persist) {
-		ok, err := c.saveConfigLocked()
-		if err != nil {
-			return nil, protocol.NewError(protocol.ExecFailed, "failed to persist mcp config: "+err.Error(), nil)
+		if len(next) == len(cfg.MCP.Servers) {
+			return protocol.NewError(protocol.InvalidParams, "mcp server not found", map[string]any{"name": name})
 		}
-		persisted = ok
+		cfg.MCP.Servers = next
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	return &MCPDeleteResult{Servers: c.mcpViews(), Persisted: persisted, Warnings: warnings}, nil
 }
 
 // MCPSetDisabled toggles disabled for a named server.
 func (c *Core) MCPSetDisabled(ctx context.Context, params MCPSetDisabledParams) (*MCPSetDisabledResult, error) {
+	c = c.pinned()
 	if c == nil || c.cfg == nil {
 		return nil, protocol.NewError(protocol.ExecFailed, "core is nil", nil)
 	}
@@ -256,37 +253,24 @@ func (c *Core) MCPSetDisabled(ctx context.Context, params MCPSetDisabledParams) 
 	if name == "" {
 		return nil, protocol.NewError(protocol.InvalidParams, "name is required", nil)
 	}
-	c.runMu.Lock()
-	defer c.runMu.Unlock()
-
-	c.cfgMu.Lock()
-	found := false
-	for i := range c.cfg.MCP.Servers {
-		if c.cfg.MCP.Servers[i].Name == name {
-			c.cfg.MCP.Servers[i].Disabled = params.Disabled
-			found = true
-			break
+	persisted, warnings, err := c.changeMCP(ctx, params.Persist, func(cfg *config.ProjectConfig) error {
+		for i := range cfg.MCP.Servers {
+			if cfg.MCP.Servers[i].Name == name {
+				cfg.MCP.Servers[i].Disabled = params.Disabled
+				return nil
+			}
 		}
-	}
-	if !found {
-		c.cfgMu.Unlock()
-		return nil, protocol.NewError(protocol.InvalidParams, "mcp server not found", map[string]any{"name": name})
-	}
-	warnings := c.ReplaceMCP(ctx, c.cfg.MCP)
-	c.cfgMu.Unlock()
-	persisted := false
-	if persistDefaultTrue(params.Persist) {
-		ok, err := c.saveConfigLocked()
-		if err != nil {
-			return nil, protocol.NewError(protocol.ExecFailed, "failed to persist mcp config: "+err.Error(), nil)
-		}
-		persisted = ok
+		return protocol.NewError(protocol.InvalidParams, "mcp server not found", map[string]any{"name": name})
+	})
+	if err != nil {
+		return nil, err
 	}
 	return &MCPSetDisabledResult{Servers: c.mcpViews(), Persisted: persisted, Warnings: warnings}, nil
 }
 
 // MCPTest connects temporarily and lists tools.
 func (c *Core) MCPTest(ctx context.Context, params MCPTestParams) (*MCPTestResult, error) {
+	c = c.pinned()
 	if c == nil || c.cfg == nil {
 		return nil, protocol.NewError(protocol.ExecFailed, "core is nil", nil)
 	}

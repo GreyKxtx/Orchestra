@@ -42,7 +42,7 @@ func (c *Core) knownConfigMTime() time.Time {
 // Called from the RPC handler before dispatch. Skipped while an agent turn
 // holds runMu: hot-swapping config mid-turn would race the running agent.
 func (c *Core) RefreshConfigIfChanged() {
-	if c == nil || c.cfg == nil {
+	if c == nil || c.pinned().cfg == nil {
 		return
 	}
 	path := c.configFilePath()
@@ -78,7 +78,7 @@ func (c *Core) RefreshConfigIfChanged() {
 	// router: rebuilding it bare is how saving any setting used to switch
 	// llm.fallback_provider off for the rest of the process.
 	if !c.llmClientInjected && !reflect.DeepEqual(oldLLM, fresh.LLM) {
-		c.llmClient = llm.BuildClient(fresh.LLM, fresh.LLMRegistry(), llm.NewLogger(c.workspaceRoot))
+		c.setClient(llm.BuildClient(fresh.LLM, fresh.LLMRegistry(), c.newLLMLogger()))
 	}
 	c.publishSamplingTarget()
 	// Push refreshed exclude dirs + embed credentials into the tools runner.

@@ -165,13 +165,9 @@ whatever number it happens to hold. When packaging lands, either compare it or
 delete it.
 
 **5.9 `SessionClose` does not wait for a cancelled turn to release the log.**
-The delete now happens before in-memory state is dropped and the error is
-returned truthfully, so a failure destroys nothing. It does not make the delete
-succeed while a turn is live. Acquiring `c.runMu` after `sess.Cancel()` would
-work but puts new blocking semantics into an RPC method, and a deadlock against
-a caller already holding `runMu` cannot be ruled out without analysis. Meanwhile
-on Windows, deleting a session during a live turn fails with a retryable error —
-a truthful failure in place of the false success it replaced.
+Done (2026-12-22): it waits for the session to become idle, outside `runMu`, for
+at most `sessionCloseWait`; a turn that has not stopped by then keeps its chat and
+the call says so.
 
 **5.10 The context estimate is emitted twice in one step after compaction.**
 `agent_run.go:261` fires `emitPromptContextEstimate` every step and `:244` fires

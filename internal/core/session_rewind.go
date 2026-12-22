@@ -54,7 +54,8 @@ func (c *Core) SessionRewind(params SessionRewindParams) (*SessionRewindResult, 
 	sess.SetUIMessages(truncUI)
 	sess.ReplaceHistory(truncHist)
 	sess.SetTurnStarts(truncateTurnStartsForUIPrefix(turnStarts, truncUI))
-	sess.SetPending(nil)
+	// The pending edits stay: a rewind cuts the conversation, and they are the
+	// user's to accept or discard whatever became of the messages around them.
 	sess.SetTodos(nil)
 
 	if snapErr := sess.Snapshot(c.workspaceRoot); snapErr != nil {

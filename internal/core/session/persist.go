@@ -11,9 +11,10 @@ import (
 )
 
 // Snapshot serialises the session to .orchestra/sessions/<id>.json atomically.
-// Callers should hold Session.mu when building a consistent view.
+// Callers should hold Session.mu when building a consistent view. A session
+// being deleted is not written.
 func (s *Session) Snapshot(workspaceRoot string) error {
-	if workspaceRoot == "" || s == nil {
+	if workspaceRoot == "" || s == nil || s.closing {
 		return nil
 	}
 	snap := s.toSnapshot()
@@ -209,7 +210,7 @@ func (m *Manager) RefreshFromDiskIfNewer(workspaceRoot, id string) bool {
 	s.History = fresh.History
 	s.CreatedAt = fresh.CreatedAt
 	s.LastActivity = fresh.LastActivity
-	s.pendingOps = fresh.pendingOps
+	s.SetPending(fresh.pendingOps)
 	s.todos = fresh.todos
 	s.planPath = fresh.planPath
 	s.title = fresh.title

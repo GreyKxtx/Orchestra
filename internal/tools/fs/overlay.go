@@ -58,6 +58,9 @@ type stagedFile struct {
 	// child's, merged in. Replacing it whole takes its hash, as a file on disk
 	// does.
 	foreign bool
+	// carried: staged by an earlier turn and not changed by this one
+	// (carried.go).
+	carried bool
 }
 
 // NewOverlay creates a staging overlay for workspace root.
@@ -184,6 +187,7 @@ func (o *Overlay) stageFileLocked(relSlash, content, hash string, foreign bool) 
 		sf.content = content
 		sf.hash = hash
 		sf.foreign = foreign
+		sf.carried = false
 		return
 	}
 	if o.parent != nil {
@@ -362,7 +366,8 @@ func (o *Overlay) CurrentHash(relSlash string) string {
 	return o.currentHash(relSlash)
 }
 
-// StagedOps returns write_atomic ops for all staged files.
+// StagedOps returns write_atomic ops for the files staged in this turn; the
+// carried ones are the user's to settle (PendingOps).
 func (o *Overlay) StagedOps() []ops.AnyOp {
 	if o == nil {
 		return nil
@@ -374,6 +379,9 @@ func (o *Overlay) StagedOps() []ops.AnyOp {
 	}
 	out := make([]ops.AnyOp, 0, len(o.staged))
 	for _, sf := range o.staged {
+		if sf.carried {
+			continue
+		}
 		wa := ops.WriteAtomicOp{
 			Op:      ops.OpFileWriteAtomic,
 			Path:    sf.path,
@@ -612,6 +620,8 @@ type StagedSnapshot struct {
 	Content  string
 	DiskHash string
 	IsNew    bool
+	// Carried: an earlier turn's edit this one has not touched (carried.go).
+	Carried bool
 }
 
 // SnapshotStaged returns the overlay's own staged files, sorted by path — not
@@ -624,7 +634,7 @@ func (o *Overlay) SnapshotStaged() []StagedSnapshot {
 	defer o.mu.RUnlock()
 	out := make([]StagedSnapshot, 0, len(o.staged))
 	for _, sf := range o.staged {
-		out = append(out, StagedSnapshot{Path: sf.path, Content: sf.content, DiskHash: sf.diskHash, IsNew: sf.isNew})
+		out = append(out, StagedSnapshot{Path: sf.path, Content: sf.content, DiskHash: sf.diskHash, IsNew: sf.isNew, Carried: sf.carried})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
 	return out
@@ -649,6 +659,7 @@ func (o *Overlay) RestoreStaged(files []StagedSnapshot) {
 			hash:     fsutil.ComputeSHA256([]byte(f.Content)),
 			diskHash: f.DiskHash,
 			isNew:    f.IsNew,
+			carried:  f.Carried,
 		}
 	}
 }
