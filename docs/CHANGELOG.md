@@ -31,6 +31,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **An answer is kept by the core as it is written.** Until now the window that showed a turn saved its answer. Close it or lose the connection, and the chat had the question alone. Now the whole answer is there, whoever was watching; if the core itself is killed, all but its last moments.
 - **A chat opened again looks as it did.** Thoughts, text, tool calls and notes stand in the order they came, with why the turn stopped and the edits that still wait, in the browser, VS Code and the terminal.
 - **A question is asked in its own chat.** With several chats running, the web and VS Code show the prompt in the chat whose turn asks and mark the one that waits.
+- **A stopped chat does not wait for another chat's question.** While one chat's question was open, a second chat that also wanted to ask something could not be stopped until the first was answered.
 - **Auto accepts what the turn changed, nothing older.** Edits left from before stay in the review bar until you decide.
 - **A subagent that ran out of steps is shown as unfinished**, with why it stopped and what it had done. It was drawn as done, and so was a call that never ran or was cancelled.
 - **The Trajectory view says when part of the log could not be read.**
