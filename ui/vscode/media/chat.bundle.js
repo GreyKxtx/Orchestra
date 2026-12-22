@@ -7030,6 +7030,42 @@
     return parts.join(" · ");
   }
 
+  /**
+   * How a call that no child answered for ended, by its result; null when it
+   * never ran. The result may be cut (the core previews 256 bytes), so its
+   * leading fields are read from the text: `task` writes description, error,
+   * result, status, and `task_wait` task_id, status, result, error.
+   * @param {string} name @param {string} content
+   * @returns {{status: string, error: string} | null}
+   */
+  function subagentCallEnd(name, content) {
+    const res = String(content || "").trim();
+    const outcome = toolCallOutcome(res);
+    if (outcome === "skipped") return null;
+    let status = "";
+    let error = "";
+    if (res.startsWith("{")) {
+      try {
+        const o = JSON.parse(res);
+        status = String(o.status || "");
+        error = typeof o.error === "string" ? o.error : "";
+      } catch {
+        const str = '"((?:[^"\\\\]|\\\\.)*)';
+        status = (new RegExp(`^\\{"task_id":${str}","status":${str}"`).exec(res) || [])[2] || "";
+        error = (new RegExp(`^\\{(?:"description":${str}",)?"error":${str}`).exec(res) || [])[2] || "";
+      }
+    } else if (outcome === "failed") {
+      error = res;
+    }
+    // What a spawn or a cancel reports is the call's own success, and a wait
+    // that gave up says nothing bad about the agent.
+    const ofAgent = name === "task" || name === "task_wait";
+    if (ofAgent && status === "incomplete") return { status, error };
+    const well = !status || status === "done" || status === "still_running" || !ofAgent;
+    if (error || outcome === "failed" || !well) return { status: "error", error: error || status || res };
+    return { status: "done", error: "" };
+  }
+
   function trackSubagent(msg, phase, argsRaw) {
     const name = msg.toolName || "";
     if (!["task", "task_spawn", "task_wait", "task_cancel"].includes(name)) {
@@ -7069,18 +7105,12 @@
       if (phase === "complete" && !sa.taskId) {
         // Rows adopted by a child (taskId set) get their status from
         // childLifecycle events; a completed spawn call must not override it.
-        const res = String(msg.content || "").trim();
-        let errText = /^error/i.test(res) ? res : "";
-        if (!errText && res.startsWith("{")) {
-          try {
-            const o = JSON.parse(res);
-            if (o && typeof o.error === "string" && o.error) errText = o.error;
-          } catch {
-            // A result that is not JSON: its first word decides.
-          }
+        const end = subagentCallEnd(name, msg.content);
+        if (!end) subagents.splice(subagents.indexOf(sa), 1);
+        else {
+          sa.status = end.status;
+          if (end.error) sa.error = end.error;
         }
-        sa.status = errText ? "error" : "done";
-        if (errText) sa.error = errText;
       }
     }
     renderSubagents();
