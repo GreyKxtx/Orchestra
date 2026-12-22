@@ -75,51 +75,7 @@ func (s *Store) SaveMemoryEmbeddings(ctx context.Context, model string, vecs []M
 // model. Hashes with no vector are simply absent from the result — that is the
 // caller's list of what still needs embedding.
 func (s *Store) LoadMemoryEmbeddings(ctx context.Context, model string, hashes []string) (map[string][]float32, error) {
-	out := map[string][]float32{}
-	if s == nil || s.db == nil || strings.TrimSpace(model) == "" || len(hashes) == 0 {
-		return out, nil
-	}
-	// SQLite caps variables per statement (999 by default), and memory can hold
-	// more chunks than that, so the lookup is chunked rather than one big IN.
-	const batch = 400
-	for start := 0; start < len(hashes); start += batch {
-		end := start + batch
-		if end > len(hashes) {
-			end = len(hashes)
-		}
-		part := hashes[start:end]
-		args := make([]any, 0, len(part)+1)
-		args = append(args, model)
-		placeholders := make([]string, len(part))
-		for i, h := range part {
-			placeholders[i] = "?"
-			args = append(args, h)
-		}
-		q := `SELECT chunk_hash, dim, vector FROM memory_embeddings WHERE model = ? AND chunk_hash IN (` +
-			strings.Join(placeholders, ",") + `)`
-		rows, err := s.db.QueryContext(ctx, q, args...)
-		if err != nil {
-			return nil, fmt.Errorf("load memory embeddings: %w", err)
-		}
-		for rows.Next() {
-			var hash string
-			var dim int
-			var blob []byte
-			if err := rows.Scan(&hash, &dim, &blob); err != nil {
-				rows.Close()
-				return nil, fmt.Errorf("load memory embeddings: scan: %w", err)
-			}
-			if v := UnpackVector(blob, dim); v != nil {
-				out[hash] = v
-			}
-		}
-		err = rows.Err()
-		rows.Close()
-		if err != nil {
-			return nil, fmt.Errorf("load memory embeddings: %w", err)
-		}
-	}
-	return out, nil
+	return s.vectorsByHash(ctx, "memory_embeddings", "chunk_hash", model, hashes)
 }
 
 // PruneMemoryEmbeddings deletes this model's vectors that belong to one of

@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -124,47 +125,52 @@ func (s *Store) SaveEmbeddings(ctx context.Context, model string, items []Embedd
 // under the given content hashes: the text of a symbol that did not change
 // across a re-index has the vector it had.
 func (s *Store) CachedEmbeddings(ctx context.Context, model string, hashes []string) (map[string][]float32, error) {
+	return s.vectorsByHash(ctx, "embedding_cache", "content_hash", model, hashes)
+}
+
+// vectorsByHash reads model's vectors for hashes from a table that keeps them
+// by the hash of their text. A hash with no vector is absent from the result.
+// table and column are this package's own names, never input.
+func (s *Store) vectorsByHash(ctx context.Context, table, column, model string, hashes []string) (map[string][]float32, error) {
 	out := map[string][]float32{}
-	if model == "" || len(hashes) == 0 {
+	if s == nil || s.db == nil || strings.TrimSpace(model) == "" {
 		return out, nil
 	}
-	const chunk = 400 // SQLite's bound-parameter limit is 999 by default
-	for i := 0; i < len(hashes); i += chunk {
-		end := i + chunk
-		if end > len(hashes) {
-			end = len(hashes)
-		}
-		part := hashes[i:end]
+	// SQLite caps the variables of one statement (999 by default).
+	const batch = 400
+	for part := range slices.Chunk(hashes, batch) {
 		args := make([]any, 0, len(part)+1)
 		args = append(args, model)
-		marks := make([]string, len(part))
-		for j, h := range part {
+		for _, h := range part {
 			args = append(args, h)
-			marks[j] = "?"
 		}
-		rows, err := s.db.QueryContext(ctx, `SELECT content_hash, dim, vector FROM embedding_cache WHERE model = ? AND content_hash IN (`+strings.Join(marks, ",")+`)`, args...)
-		if err != nil {
-			return nil, fmt.Errorf("cached embeddings: %w", err)
-		}
-		for rows.Next() {
-			var h string
-			var dim int
-			var blob []byte
-			if err := rows.Scan(&h, &dim, &blob); err != nil {
-				rows.Close()
-				return nil, err
-			}
-			if v := UnpackVector(blob, dim); v != nil {
-				out[h] = v
-			}
-		}
-		err = rows.Err()
-		rows.Close()
-		if err != nil {
-			return nil, err
+		marks := strings.TrimSuffix(strings.Repeat("?,", len(part)), ",")
+		if err := s.scanVectors(ctx, out,
+			`SELECT `+column+`, dim, vector FROM `+table+` WHERE model = ? AND `+column+` IN (`+marks+`)`, args); err != nil {
+			return nil, fmt.Errorf("read vectors from %s: %w", table, err)
 		}
 	}
 	return out, nil
+}
+
+func (s *Store) scanVectors(ctx context.Context, out map[string][]float32, query string, args []any) error {
+	rows, err := s.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var hash string
+		var dim int
+		var blob []byte
+		if err := rows.Scan(&hash, &dim, &blob); err != nil {
+			return err
+		}
+		if v := UnpackVector(blob, dim); v != nil {
+			out[hash] = v
+		}
+	}
+	return rows.Err()
 }
 
 // ClearEmbeddings drops the model's vectors from the nodes (not from the

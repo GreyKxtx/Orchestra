@@ -60,6 +60,12 @@ func AntiPatternKey(verify, task string) string {
 // BumpAntiPatternSignal records one anti-pattern occurrence and returns the
 // running count for that key (including this bump).
 func BumpAntiPatternSignal(projectRoot, dept, key string) int {
+	return bumpSignal(projectRoot, signalsRelDir, dept, key)
+}
+
+// bumpSignal appends one occurrence of key to dept's log under relDir and
+// returns how many the log holds now.
+func bumpSignal(projectRoot, relDir, dept, key string) int {
 	if projectRoot == "" {
 		return 0
 	}
@@ -68,7 +74,7 @@ func BumpAntiPatternSignal(projectRoot, dept, key string) int {
 	if key == "" {
 		return 0
 	}
-	dir := filepath.Join(projectRoot, filepath.FromSlash(signalsRelDir))
+	dir := filepath.Join(projectRoot, filepath.FromSlash(relDir))
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return 0
 	}
