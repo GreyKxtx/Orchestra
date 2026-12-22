@@ -913,6 +913,7 @@
       "set.mcp.tool_n": "{n} tools",
       "set.mcp.loading_tools": "Loading tools…",
       "set.mcp.turn_on": "Turn the server on to load tools.",
+      "set.mcp.none_allowed": "Leave at least one tool on, or turn the server off.",
       "set.mcp.no_tools": "No tools discovered yet — use Reload after save.",
       "set.mcp.reloading": "Reloading tools…",
       "set.mcp.registry_loading": "Loading MCP Registry…",
@@ -1848,6 +1849,7 @@
       "set.mcp.tool_n": "инструментов: {n}",
       "set.mcp.loading_tools": "Загружаю инструменты…",
       "set.mcp.turn_on": "Включите сервер, чтобы загрузить инструменты.",
+      "set.mcp.none_allowed": "Оставьте включённым хотя бы один инструмент или выключите сервер.",
       "set.mcp.no_tools": "Инструменты пока не найдены — нажмите «Перечитать» после сохранения.",
       "set.mcp.reloading": "Перечитываю инструменты…",
       "set.mcp.registry_loading": "Загружаю реестр MCP…",
@@ -2388,6 +2390,8 @@
   let selectedProviderKey = "";
   /** @type {string} */
   let selectedModelId = "";
+  /** The person has picked a model that is not saved yet. */
+  let modelPicked = false;
   /** @type {string} */
   let activeProviderKey = "";
   /** @type {string} */
@@ -2420,6 +2424,11 @@
   let mcpIsNewCustom = false;
   /** @type {boolean} */
   let mcpToolsLoading = false;
+  /** The server whose tools were asked for last, by the name its answer has. */
+  let mcpToolsAsked = "";
+  /** The allow-list the form was filled from, and whether the switches are all the server's tools. @type {string[]} */
+  let mcpToolsSaved = [];
+  let mcpToolsKnown = false;
   /** @type {string} */
   let mcpCatalogFilter = "";
   /** @type {string} */
@@ -2952,6 +2961,7 @@
         appendProviderBadge(btn, p);
         btn.addEventListener("click", () => {
           selectedProviderKey = p.key;
+          modelPicked = false;
           apiKeyVisible = false;
           populateProviderCreds(p, { force: true });
           // A model belongs to its provider: the one picked for the provider
@@ -2993,6 +3003,7 @@
     btn.appendChild(badge);
     btn.addEventListener("click", () => {
       selectedModelId = id;
+      modelPicked = true;
       syncHiddenFields();
       renderModels();
     });
@@ -3070,6 +3081,7 @@
       btn.appendChild(badge);
       btn.addEventListener("click", () => {
         selectedModelId = id;
+        modelPicked = true;
         syncHiddenFields();
         renderModels();
       });
@@ -3083,12 +3095,15 @@
     providers = catalog.providers || [];
     activeProviderKey = catalog.activeProvider || catalog.active_provider || "";
     activeModelId = catalog.activeModel || catalog.active_model || "";
+    if (resetSelection) modelPicked = false;
     if (resetSelection || !selectedProviderKey) {
       selectedProviderKey = activeProviderKey || (providers[0] && providers[0].key) || "";
       selectedModelId = activeModelId || "";
     }
     const cur = findProvider(selectedProviderKey);
-    if (cur && cur.active && cur.current_model) {
+    if (modelPicked) {
+      // The models of a slow provider come long after the panel is up.
+    } else if (cur && cur.active && cur.current_model) {
       selectedModelId = cur.current_model;
     } else if (resetSelection && activeModelId) {
       selectedModelId = activeModelId;
@@ -3096,8 +3111,7 @@
     syncHiddenFields();
     renderProviders();
     renderModels();
-    // The models of a slow provider come long after the panel is up; what was
-    // typed meanwhile stays.
+    // What was typed meanwhile stays too.
     if (cur && (resetSelection || !credsTyped())) populateProviderCreds(cur, { force: true });
   }
 
@@ -3684,7 +3698,7 @@
     const host = el("agentToolsList");
     if (!host) return "";
     const boxes = /** @type {NodeListOf<HTMLInputElement>} */ (
-      host.querySelectorAll('input[type="checkbox"][data-tool]')
+      host.querySelectorAll("input[data-tool]")
     );
     if (!boxes.length) return "";
     const on = [];
@@ -3766,7 +3780,7 @@
     );
     if (!master) return;
     const boxes = /** @type {NodeListOf<HTMLInputElement>} */ (
-      section.querySelectorAll('input[type="checkbox"][data-tool]')
+      section.querySelectorAll("input[data-tool]")
     );
     let on = 0;
     boxes.forEach((b) => {
@@ -3783,7 +3797,7 @@
     const host = el("agentToolsList");
     if (!hint || !host) return;
     const boxes = /** @type {NodeListOf<HTMLInputElement>} */ (
-      host.querySelectorAll('input[type="checkbox"][data-tool]')
+      host.querySelectorAll("input[data-tool]")
     );
     if (!boxes.length) {
       hint.textContent = i18n("set.agent.catalog_na");
@@ -3928,7 +3942,7 @@
 
       master.addEventListener("change", () => {
         const boxes = /** @type {NodeListOf<HTMLInputElement>} */ (
-          section.querySelectorAll('input[type="checkbox"][data-tool]')
+          section.querySelectorAll("input[data-tool]")
         );
         boxes.forEach((b) => {
           b.checked = master.checked;
@@ -4197,6 +4211,7 @@
     if (srcMeta) {
       srcMeta.textContent = s.url || (Array.isArray(s.command) ? commandLine(s.command) : s.command) || "—";
     }
+    mcpToolsLoading = false;
     mcpDraftTools = Array.isArray(s.tools) && s.tools.length ? s.tools.slice() : [];
     renderMcpToolsList(s);
     updateMcpDeleteVisibility(s);
@@ -4208,6 +4223,7 @@
 
   function clearMcpForm() {
     mcpIsNewCustom = true;
+    mcpToolsLoading = false;
     mcpDraftTools = [];
     if (input("mcpName")) input("mcpName").value = "";
     if (input("mcpCommand")) input("mcpCommand").value = "";
@@ -4258,25 +4274,30 @@
   }
 
   /**
-   * Collect allowed_tools from toggles.
-   * Empty string = all tools enabled.
-   * @returns {string}
+   * The allow-list the switches stand for; an empty one allows every tool. The
+   * saved list goes back as it was unless a switch was moved: the server's
+   * tools may be unknown, and a pattern in it is more than what it matches now.
+   * @returns {string[] | null} null for no tool at all, which a list cannot say
    */
   function collectAllowedTools() {
-    const host = el("mcpToolsList");
-    if (!host) return "";
-    const boxes = /** @type {NodeListOf<HTMLInputElement>} */ (
-      host.querySelectorAll('input[type="checkbox"][data-tool]')
-    );
-    if (!boxes.length) return "";
-    const on = [];
-    let off = 0;
-    boxes.forEach((box) => {
-      if (box.checked) on.push(box.getAttribute("data-tool") || "");
-      else off += 1;
+    /** @type {HTMLInputElement[]} */
+    const boxes = Array.from(el("mcpToolsList")?.querySelectorAll("input[data-tool]") || []);
+    if (boxes.every((box) => box.checked === (box.getAttribute("data-was") === "on"))) return mcpToolsSaved;
+    const on = boxes.filter((box) => box.checked).map((box) => box.getAttribute("data-tool") || "");
+    if (!on.length) return null;
+    return mcpToolsKnown && on.length === boxes.length ? [] : on;
+  }
+
+  /** Whether an allow-list lets a tool through: names, or patterns with * and ?. @param {string[]} allowed @param {string} name */
+  function mcpToolAllowed(allowed, name) {
+    return allowed.some((p) => {
+      const re = p.replace(/[.+^${}()|\\]/g, "\\$&").replace(/\*/g, "[^/]*").replace(/\?/g, "[^/]");
+      try {
+        return p === name || new RegExp(`^${re}$`).test(name);
+      } catch {
+        return false; // an unfinished [
+      }
     });
-    if (off === 0) return "";
-    return on.filter(Boolean).join(", ");
   }
 
   /** @param {any} s */
@@ -4292,6 +4313,8 @@
       : Array.isArray(s?.tools)
         ? s.tools
         : allowed.slice();
+    mcpToolsSaved = allowed.slice();
+    mcpToolsKnown = Boolean(mcpDraftTools.length || s?.tools?.length);
     if (mcpToolsLoading) {
       if (hint) hint.textContent = i18n("set.mcp.loading_tools");
       return;
@@ -4318,7 +4341,8 @@
       const box = document.createElement("input");
       box.type = "checkbox";
       box.setAttribute("data-tool", name);
-      box.checked = allAllowed || allowed.includes(name);
+      box.checked = allAllowed || mcpToolAllowed(allowed, name);
+      box.setAttribute("data-was", box.checked ? "on" : "off");
       const ui = document.createElement("span");
       ui.className = "mcp-switch-ui";
       ui.setAttribute("aria-hidden", "true");
@@ -4334,6 +4358,7 @@
     const payload = mcpFormPayload();
     if (!payload.name && !payload.command) return;
     mcpToolsLoading = true;
+    mcpToolsAsked = payload.name.trim() || "test"; // as SettingsHost names it
     renderMcpToolsList(findInstalledMcp(payload.name) || payload);
     if (showStatus) {
       const out = el("mcpTestOut");
@@ -4750,6 +4775,10 @@
   el("saveMCP")?.addEventListener("click", () => {
     showError("");
     const payload = mcpFormPayload();
+    if (!payload.allowed_tools) {
+      showError(i18n("set.mcp.none_allowed"));
+      return;
+    }
     openMcpConfigure(false);
     mcpIsNewCustom = false;
     vscode.postMessage({ type: "upsertMCP", ...payload });
@@ -4789,6 +4818,7 @@
     }
     if (msg.type === "mcpTestResult") {
       const r = msg.result || {};
+      if (!mcpToolsLoading || r.name !== mcpToolsAsked) return; // of a form that is not open any more
       mcpToolsLoading = false;
       const out = el("mcpTestOut");
       if (out) {
@@ -4878,8 +4908,8 @@
     }
     if (msg.type === "modelsBusy") {
       const status = el("modelsStatus");
-      if (status)
-        status.textContent = msg.busy ? msg.message || i18n("set.models.loading") : status.textContent;
+      if (status && msg.busy) status.textContent = msg.message || i18n("set.models.loading");
+      if (!msg.busy) renderModels(); // they are here, or they are not to be had
       return;
     }
     if (msg.type === "providerCatalog") {

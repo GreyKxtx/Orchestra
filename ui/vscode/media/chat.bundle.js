@@ -913,6 +913,7 @@
       "set.mcp.tool_n": "{n} tools",
       "set.mcp.loading_tools": "Loading tools…",
       "set.mcp.turn_on": "Turn the server on to load tools.",
+      "set.mcp.none_allowed": "Leave at least one tool on, or turn the server off.",
       "set.mcp.no_tools": "No tools discovered yet — use Reload after save.",
       "set.mcp.reloading": "Reloading tools…",
       "set.mcp.registry_loading": "Loading MCP Registry…",
@@ -1848,6 +1849,7 @@
       "set.mcp.tool_n": "инструментов: {n}",
       "set.mcp.loading_tools": "Загружаю инструменты…",
       "set.mcp.turn_on": "Включите сервер, чтобы загрузить инструменты.",
+      "set.mcp.none_allowed": "Оставьте включённым хотя бы один инструмент или выключите сервер.",
       "set.mcp.no_tools": "Инструменты пока не найдены — нажмите «Перечитать» после сохранения.",
       "set.mcp.reloading": "Перечитываю инструменты…",
       "set.mcp.registry_loading": "Загружаю реестр MCP…",
@@ -4168,6 +4170,32 @@
     turnNotices = new Set();
   }
 
+  /**
+   * Draw saved messages while a turn may be running: what it says next goes on
+   * in its own answer, and what its calls answer goes to its own calls, though
+   * an old call had the same id.
+   * @param {() => void} draw
+   */
+  function besideRunningTurn(draw) {
+    flushAssistantMarkdown();
+    const turn = [assistantTurn, assistantTurnInner, assistantBubble, streamRawText, toolTraceEl, toolTraceSummary];
+    const thought = [reasoningDetails, reasoningBody, reasoningStarted];
+    const calls = [turnToolCount, turnToolFirstStart, turnToolLastEnd];
+    const said = [stepTexts, turnNotices];
+    const blocks = [...toolBlocks];
+    const args = [...toolArgs];
+    const lead = { ...saLead };
+    resetTurnState();
+    draw();
+    [assistantTurn, assistantTurnInner, assistantBubble, streamRawText, toolTraceEl, toolTraceSummary] = turn;
+    [reasoningDetails, reasoningBody, reasoningStarted] = thought;
+    [turnToolCount, turnToolFirstStart, turnToolLastEnd] = calls;
+    [stepTexts, turnNotices] = said;
+    blocks.forEach(([id, block]) => toolBlocks.set(id, block));
+    args.forEach(([id, raw]) => toolArgs.set(id, raw));
+    Object.assign(saLead, lead);
+  }
+
   // noteTurnToolStart/End track the group's wall clock. The TUI's tool group
   // shows this in its footer (ui/tui/view/tool_group.go); without it the
   // webview could say a turn ran nine tools but never how long that cost.
@@ -4655,6 +4683,7 @@
   /** @param {any} request */
   function showPermissionOverlay(request) {
     if (!overlay || !overlayTitle || !overlayBody || !overlayActions) return;
+    hideOverlay(); // nothing of the prompt before it stays
     const isLSP = request.kind === "lsp.install" || request.tool === "lsp.install";
     overlayTitle.textContent = isLSP
       ? i18n("perm.install_lsp")
@@ -4702,6 +4731,7 @@
       host.postMessage({ type: "questionReply", answers: [] });
       return;
     }
+    hideOverlay();
     questionState = { questions, index: 0, answers: [], mode: "question" };
     renderQuestionStep();
   }
@@ -10039,7 +10069,7 @@
             // simplest correct approach — render into the live container and
             // reinsert before the previously-first node in order.
             const beforeCount = messagesEl ? messagesEl.childNodes.length : 0;
-            hidden.forEach(renderOne);
+            besideRunningTurn(() => hidden.forEach(renderOne));
             if (messagesEl && anchor) {
               const added = [];
               for (let i = beforeCount; i < messagesEl.childNodes.length; i++) {
