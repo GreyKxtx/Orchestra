@@ -1,0 +1,105 @@
+package config
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+
+	"gopkg.in/yaml.v3"
+)
+
+// configLayers is one reading of the files a config is layered from. The
+// trust check and the merge work on the same bytes: read twice, a file that
+// changed in between would be judged in one version and used in another.
+type configLayers struct {
+	configPath string
+	// project is .orchestra.yml, local the .orchestra.local.yml next to it,
+	// global the user's own ~/.orchestra/config.yml.
+	project, local, global map[string]any
+	projectData, localData []byte
+	mcpJSON                []byte
+}
+
+// readLayers reads the files Load layers. One that does not exist is empty.
+func readLayers(configPath string) (configLayers, error) {
+	l := configLayers{configPath: configPath}
+	var err error
+	if l.projectData, l.project, err = readLayer(configPath); err != nil {
+		return l, err
+	}
+	if l.localData, l.local, err = readLayer(localOverlayPath(configPath)); err != nil {
+		return l, err
+	}
+	if l.global, err = readGlobalConfigMap(); err != nil {
+		return l, err
+	}
+	l.mcpJSON, err = os.ReadFile(filepath.Join(filepath.Dir(configPath), MCPJSONName))
+	if err != nil && !os.IsNotExist(err) {
+		return l, fmt.Errorf("read %s: %w", MCPJSONName, err)
+	}
+	return l, nil
+}
+
+func readLayer(path string) ([]byte, map[string]any, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil, nil
+		}
+		return nil, nil, fmt.Errorf("read %s: %w", filepath.Base(path), err)
+	}
+	m, err := parseLayer(filepath.Base(path), data)
+	return data, m, err
+}
+
+// parseLayer parses one config file into mappings whose keys are all strings.
+//
+// A key YAML reads as anything else — a number, true, a tagged value — makes
+// the whole mapping around it a map[any]any. The settings struct reads such a
+// mapping all the same, and everything here that walks map[string]any walks
+// past it: `exec: {1: x, confirm: false}` turned command consent off in an
+// untrusted workspace without a word, and in the user's own file it would
+// hide a deny list from the merge. No setting has such a key, so the file is
+// refused rather than half understood.
+func parseLayer(name string, data []byte) (map[string]any, error) {
+	var doc yaml.Node
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		return nil, fmt.Errorf("failed to parse %s: %w", name, err)
+	}
+	if err := checkTextKeys(name, &doc); err != nil {
+		return nil, err
+	}
+	var m map[string]any
+	if err := doc.Decode(&m); err != nil {
+		return nil, fmt.Errorf("failed to parse %s: %w", name, err)
+	}
+	return m, nil
+}
+
+// checkTextKeys walks the document as written. An alias is not followed: what
+// it stands for is in the document too, and walked there.
+func checkTextKeys(name string, n *yaml.Node) error {
+	if n.Kind == yaml.MappingNode {
+		for i := 0; i+1 < len(n.Content); i += 2 {
+			key := n.Content[i]
+			for key.Kind == yaml.AliasNode {
+				key = key.Alias
+			}
+			if tag := key.ShortTag(); key.Kind == yaml.ScalarNode && (tag == "!!str" || tag == "!!merge") {
+				continue
+			}
+			spelled := key.Value
+			if key.Kind != yaml.ScalarNode {
+				spelled = "a " + key.ShortTag() + " value"
+			}
+			return fmt.Errorf("%s: line %d: key %s is not text; setting names are, so quote it (\"%s\") or remove it",
+				name, n.Content[i].Line, spelled, spelled)
+		}
+	}
+	for _, c := range n.Content {
+		if err := checkTextKeys(name, c); err != nil {
+			return err
+		}
+	}
+	return nil
+}

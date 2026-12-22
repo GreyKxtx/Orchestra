@@ -36,7 +36,7 @@ func ResolveInWorkspace(workspaceRoot, p string) (abs string, relSlash string, e
 		return "", "", fmt.Errorf("workspace root: %w", err)
 	}
 	rootReal := rootAbs
-	if rp, err := filepath.EvalSymlinks(rootAbs); err == nil {
+	if rp, err := RealPath(rootAbs); err == nil {
 		rootReal = rp
 	}
 
@@ -45,7 +45,7 @@ func ResolveInWorkspace(workspaceRoot, p string) (abs string, relSlash string, e
 		return "", "", fmt.Errorf("absolute path: %w", err)
 	}
 
-	if realAbs, err := filepath.EvalSymlinks(absAbs); err == nil {
+	if realAbs, err := RealPath(absAbs); err == nil {
 		if !isWithinRoot(rootReal, realAbs) {
 			return "", "", fmt.Errorf("path escapes workspace via symlink: %s", p)
 		}
@@ -60,7 +60,7 @@ func ResolveInWorkspace(workspaceRoot, p string) (abs string, relSlash string, e
 				break
 			}
 			if st, statErr := os.Stat(parentDir); statErr == nil && st.IsDir() {
-				if realDir, eerr := filepath.EvalSymlinks(parentDir); eerr == nil {
+				if realDir, eerr := RealPath(parentDir); eerr == nil {
 					if !isWithinRoot(rootReal, realDir) {
 						return "", "", fmt.Errorf("path escapes workspace via parent symlink: %s", p)
 					}

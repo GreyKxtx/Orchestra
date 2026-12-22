@@ -85,6 +85,7 @@ func (a *App) handleModelDialog(m view.ModelDialogMsg) (tea.Model, tea.Cmd) {
 	sd := view.NewSettingsDialog(provider, me)
 	apiKey := a.pendingAPIKey
 	if apiKey == "" {
+		// This provider's or none: another one's key would be saved as its.
 		apiKey = a.loadProviderAPIKey(provider.Key)
 	}
 	// Hydrate with an existing preset for this model id, if any.
@@ -96,19 +97,10 @@ func (a *App) handleModelDialog(m view.ModelDialogMsg) (tea.Model, tea.Cmd) {
 				if preset.EnableThinking != nil {
 					thinking = *preset.EnableThinking
 				}
-				if apiKey == "" {
-					apiKey = cfg.LLM.APIKey
-				}
 				sd.SetInitial(preset.Temperature, preset.MaxTokens, preset.NumCtx, timeoutS, thinking, apiKey)
 			} else if cfg.LLM.Model == me.ID {
-				if apiKey == "" {
-					apiKey = cfg.LLM.APIKey
-				}
 				sd.SetInitial(cfg.LLM.Temperature, cfg.LLM.MaxTokens, cfg.EffectiveNumCtx(), timeoutS, false, apiKey)
 			} else {
-				if apiKey == "" {
-					apiKey = cfg.LLM.APIKey
-				}
 				sd.SetInitial(0, 0, 0, timeoutS, false, apiKey)
 			}
 		} else {
@@ -465,8 +457,14 @@ func (a *App) persistSettingsCmd(r view.SettingsDialogResult) tea.Cmd {
 // applySettingsResult writes the settings-dialog result into cfg (main LLM
 // block, providers mirror, per-model preset).
 func applySettingsResult(cfg *config.ProjectConfig, r view.SettingsDialogResult) {
-	cfg.LLM.Provider = r.Provider.Key
-	cfg.LLM.APIBase = view.NormalizeEndpoint(r.Provider.Endpoint)
+	next := config.LLMConfig{Provider: r.Provider.Key, APIBase: view.NormalizeEndpoint(r.Provider.Endpoint)}
+	if config.AnotherService(cfg.LLM, next) {
+		// The credentials of the provider being left stay with it.
+		cfg.KeepLeftProvider()
+		entry := cfg.Providers[r.Provider.Key]
+		cfg.LLM.APIKey, cfg.LLM.Auth, cfg.LLM.TokenSource = entry.APIKey, entry.Auth, entry.TokenSource
+	}
+	cfg.LLM.Provider, cfg.LLM.APIBase = next.Provider, next.APIBase
 	// Always persist non-empty API key (incl. local/vLLM/ngrok). Never wipe an
 	// existing key with an empty field from the settings dialog.
 	if k := strings.TrimSpace(r.APIKey); k != "" {

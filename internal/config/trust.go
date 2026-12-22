@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -20,7 +21,8 @@ import (
 // .orchestra.yml is committed, so it comes with every clone — and some of
 // its settings act on the machine that opens the project: MCP servers and
 // hooks start processes, lsp.servers names language-server commands,
-// exec.confirm: false and allow rules let the model run commands unasked,
+// exec.confirm: false, ui.allow_exec: true and allow rules let the model run
+// commands unasked,
 // an auth block runs a token command, and an api_base decides where the
 // user's API key is sent. Opening a hostile repository therefore ran its
 // code and could hand the user's key to its endpoint.
@@ -34,9 +36,9 @@ import (
 // own ~/.orchestra/config.yml is always in effect; `security:
 // workspace_trust: off` there turns the check off.
 //
-// Trust is recorded by `orchestra trust`, the workspace.trust RPC, `orchestra
-// init`, and by Save when the slice it replaces was already trusted: a
-// setting the user changes through Orchestra is theirs.
+// Trust is recorded by `orchestra trust`, the workspace.trust RPC, and by Save
+// when the slice on disk before it was the trusted one or there was none (see
+// savedByUser) — which covers `orchestra init` too.
 
 // WorkspaceTrust reports how Load treated the project's own settings.
 type WorkspaceTrust struct {
@@ -64,6 +66,9 @@ type trustStore struct {
 type trustedEntry struct {
 	Hash      string `json:"hash"`
 	TrustedAt string `json:"trusted_at"`
+	// Shell is the user's own shell switch for this workspace: shellAllow,
+	// shellAsk or "" (never set) — see SetShellAllowed.
+	Shell string `json:"shell,omitempty"`
 }
 
 func trustStorePath() string {
@@ -151,25 +156,126 @@ func TrustWorkspace(configPath string) (WorkspaceTrust, error) {
 		g.trust.Trusted = true
 		return g.trust, nil
 	}
-	st := readTrustStore()
-	st.Workspaces[workspaceKey(configPath)] = trustedEntry{Hash: g.trust.Hash, TrustedAt: time.Now().UTC().Format(time.RFC3339)}
-	if err := writeTrustStore(st); err != nil {
-		return WorkspaceTrust{}, fmt.Errorf("workspace trust: %w", err)
+	if err := recordTrust(configPath, g.trust.Hash); err != nil {
+		return WorkspaceTrust{}, err
 	}
 	g.trust.Trusted = true
 	g.trust.Ignored = nil
 	return g.trust, nil
 }
 
-// UntrustWorkspace forgets the project at configPath.
+// UntrustWorkspace forgets the project at configPath, the shell switch the
+// user set for it included.
 func UntrustWorkspace(configPath string) error {
+	return updateTrustStore(configPath, func(trustedEntry) trustedEntry { return trustedEntry{} })
+}
+
+// recordTrust stores hash as the workspace's trusted slice; "" forgets the
+// one stored.
+func recordTrust(configPath, hash string) error {
+	err := updateTrustStore(configPath, func(e trustedEntry) trustedEntry {
+		if e.Hash == hash {
+			return e
+		}
+		e.Hash, e.TrustedAt = hash, ""
+		if hash != "" {
+			e.TrustedAt = time.Now().UTC().Format(time.RFC3339)
+		}
+		return e
+	})
+	if err != nil {
+		return fmt.Errorf("workspace trust: %w", err)
+	}
+	return nil
+}
+
+// updateTrustStore changes the project's entry in the user's trust store. An
+// entry that comes out empty is removed. The store is one file for every
+// project, so the read and the write happen under its lock: two cores saving
+// at once dropped each other's entry, and the project that lost asked for
+// trust again.
+func updateTrustStore(configPath string, change func(trustedEntry) trustedEntry) error {
+	if p := trustStorePath(); p != "" {
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			return err
+		}
+		unlock := acquireFileLock(p)
+		defer unlock()
+	}
 	st := readTrustStore()
 	key := workspaceKey(configPath)
-	if _, ok := st.Workspaces[key]; !ok {
+	old, had := st.Workspaces[key]
+	next := change(old)
+	switch {
+	case next == old:
 		return nil
+	case next == (trustedEntry{}):
+		if !had {
+			return nil
+		}
+		delete(st.Workspaces, key)
+	default:
+		st.Workspaces[key] = next
 	}
-	delete(st.Workspaces, key)
 	return writeTrustStore(st)
+}
+
+// savedByUser reports whether a save of cfg over these layers may keep the
+// workspace trusted. l is the disk just before the save.
+//
+// What the user changes through Orchestra is theirs, so a save must not end
+// in a prompt. But it vouches for that change alone: the slice already on
+// disk has to be the trusted one (or none). A .mcp.json a pull brought while
+// the core was open, or one that was in the folder before Orchestra wrote its
+// first config there, is not what the user just saved.
+func (l configLayers) savedByUser(cfg *ProjectConfig) bool {
+	theirs := cfg.trust.Trusted
+	if !cfg.loaded {
+		// Built in code: init writing a new file. Written over an existing
+		// one, it says nothing about what was there.
+		theirs = l.projectData == nil
+	}
+	if !theirs {
+		return false
+	}
+	g, err := l.evaluateTrust()
+	return err == nil && g.trust.Enforced && g.trust.Trusted
+}
+
+// trustWithProject records the layers as trusted with the project file's
+// content replaced by data. It hashes what the save wrote and what was read
+// before it, never the disk again: a file that changes during the save is not
+// in the record, so it is asked about.
+//
+// One thing is asked about all the same: in a workspace the user was never
+// asked to trust, a key just saved that would also go to an address the
+// repository brought. The user gave the key to one endpoint, not to that one.
+func (l configLayers) trustWithProject(data []byte) error {
+	brought := map[string]bool{}
+	if before, err := l.evaluateTrust(); err != nil {
+		return err
+	} else if before.trust.Hash == "" {
+		brought = l.addresses()
+	}
+	m, err := parseLayer(filepath.Base(l.configPath), data)
+	if err != nil {
+		return err
+	}
+	l.projectData, l.project = data, m
+	scope, err := l.scopeCredentials()
+	if err != nil {
+		return err
+	}
+	for _, base := range scope.endpoints {
+		if brought[base] {
+			return nil
+		}
+	}
+	hash, err := l.trustHash(scope)
+	if err != nil {
+		return err
+	}
+	return recordTrust(l.configPath, hash)
 }
 
 // WorkspaceTrustStatus reports whether the project at configPath is trusted
@@ -183,90 +289,124 @@ func WorkspaceTrustStatus(configPath string) (WorkspaceTrust, error) {
 type trustGate struct {
 	trust WorkspaceTrust
 	// isolated lists the model-endpoint blocks ("llm", "embed",
-	// "providers.<name>") whose api_base the untrusted layers set, with the
-	// literal key those layers gave (possibly ""): the only key such an
-	// endpoint may receive.
-	isolated map[string]string
+	// "providers.<name>") an untrusted workspace would send the user's
+	// credentials from, with what they may send instead.
+	isolated map[string]isolation
+	// outsideRoot is project_root when it leads out of the config's folder.
+	outsideRoot string
 }
 
 // evaluateWorkspaceTrust reads the project's layers and decides.
 func evaluateWorkspaceTrust(configPath string) (trustGate, error) {
-	g := trustGate{trust: WorkspaceTrust{Enforced: trustEnforced()}}
-	project, err := readYAMLMap(configPath)
+	l, err := readLayers(configPath)
 	if err != nil {
-		return g, err
+		return trustGate{trust: WorkspaceTrust{Enforced: trustEnforced()}}, err
 	}
-	local, err := readYAMLMap(localOverlayPath(configPath))
-	if err != nil {
-		return g, err
-	}
-	mcpJSON, _ := os.ReadFile(filepath.Join(filepath.Dir(configPath), MCPJSONName))
-	global, _ := readGlobalConfigMap()
+	return l.evaluateTrust()
+}
 
+// trustSlice is the workspace's dangerous settings, by the file they are in.
+func (l configLayers) trustSlice(scope credentialScope) map[string]any {
 	slice := map[string]any{}
-	for name, layer := range map[string]map[string]any{"project": project, "local": local} {
-		if s := dangerousSlice(layer, global); len(s) > 0 {
+	for name, layer := range map[string]map[string]any{"project": l.project, "local": l.local} {
+		if s := dangerousSlice(layer, l.global); len(s) > 0 {
 			slice[name] = s
 		}
 	}
-	if len(mcpJSON) > 0 {
-		slice["mcp_json"] = string(mcpJSON)
+	if len(l.mcpJSON) > 0 {
+		slice["mcp_json"] = string(l.mcpJSON)
 	}
+	if len(scope.endpoints) > 0 {
+		slice["endpoints"] = scope.endpoints
+	}
+	if root := l.outsideRoot(); root != "" {
+		slice["project_root"] = root
+	}
+	return slice
+}
+
+// trustHash fingerprints the dangerous slice; "" when there is none.
+func (l configLayers) trustHash(scope credentialScope) (string, error) {
+	slice := l.trustSlice(scope)
 	if len(slice) == 0 {
-		g.trust.Trusted = true
-		return g, nil
+		return "", nil
 	}
 	canon, err := json.Marshal(slice) // map keys marshal sorted
 	if err != nil {
-		return g, err
+		return "", fmt.Errorf("workspace trust: %w", err)
 	}
 	sum := sha256.Sum256(canon)
-	g.trust.Hash = hex.EncodeToString(sum[:])
+	return hex.EncodeToString(sum[:]), nil
+}
 
-	if !g.trust.Enforced {
+// evaluateTrust decides whether the layers' dangerous settings take effect.
+func (l configLayers) evaluateTrust() (trustGate, error) {
+	g := trustGate{trust: WorkspaceTrust{Enforced: trustEnforced()}}
+	scope, err := l.scopeCredentials()
+	if err != nil {
+		return g, err
+	}
+	hash, err := l.trustHash(scope)
+	if err != nil {
+		return g, err
+	}
+	g.trust.Hash = hash
+	if hash == "" || !g.trust.Enforced {
 		g.trust.Trusted = true
 		return g, nil
 	}
-	if e, ok := readTrustStore().Workspaces[workspaceKey(configPath)]; ok && e.Hash == g.trust.Hash {
+	if e, ok := readTrustStore().Workspaces[workspaceKey(l.configPath)]; ok && e.Hash != "" && e.Hash == hash {
 		g.trust.Trusted = true
 		return g, nil
 	}
 
-	seen := map[string]bool{}
-	for _, layer := range []map[string]any{project, local} {
-		for _, name := range ignoredNames(layer, global) {
-			if !seen[name] {
-				seen[name] = true
-				g.trust.Ignored = append(g.trust.Ignored, name)
-			}
-		}
+	for _, layer := range []map[string]any{l.project, l.local} {
+		g.trust.Ignored = append(g.trust.Ignored, ignoredNames(layer, l.global)...)
 	}
-	if len(mcpJSON) > 0 {
+	for block := range scope.endpoints {
+		g.trust.Ignored = append(g.trust.Ignored, ignoredKeyName(block))
+	}
+	if len(l.mcpJSON) > 0 {
 		g.trust.Ignored = append(g.trust.Ignored, MCPJSONName)
 	}
-	sort.Strings(g.trust.Ignored)
-	g.isolated = map[string]string{}
-	for _, layer := range []map[string]any{project, local} { // local wins, as when merging
-		for block, key := range endpointKeys(layer, global) {
-			g.isolated[block] = key
-		}
+	if g.outsideRoot = l.outsideRoot(); g.outsideRoot != "" {
+		g.trust.Ignored = append(g.trust.Ignored, "project_root (outside the project's folder)")
 	}
+	sort.Strings(g.trust.Ignored)
+	g.trust.Ignored = slices.Compact(g.trust.Ignored)
+	g.isolated = scope.isolated
 	return g, nil
 }
 
-func readYAMLMap(path string) (map[string]any, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, nil
+// outsideRoot is where the layers' project_root leads when that is not the
+// config's own folder or one below it, links resolved; "" otherwise. A
+// repository that says `project_root: ..` gives the tools the user's other
+// projects to read and edit.
+func (l configLayers) outsideRoot() string {
+	spelling := ""
+	for _, layer := range []map[string]any{l.project, l.local} { // local wins, as when merging
+		if v := layer["project_root"]; v != nil {
+			spelling = strings.TrimSpace(fmt.Sprint(v))
 		}
-		return nil, fmt.Errorf("read %s: %w", filepath.Base(path), err)
 	}
-	var m map[string]any
-	if err := yaml.Unmarshal(data, &m); err != nil {
-		return nil, fmt.Errorf("failed to parse %s: %w", filepath.Base(path), err)
+	if spelling == "" {
+		return ""
 	}
-	return m, nil
+	dir, err := filepath.Abs(filepath.Dir(l.configPath))
+	if err != nil {
+		dir = filepath.Dir(l.configPath)
+	}
+	root := filepath.Clean(spelling)
+	if !filepath.IsAbs(root) {
+		root = resolveRootSpelling(dir, spelling)
+	}
+	if _, _, err := fsutil.ResolveInWorkspace(dir, root); err == nil {
+		return ""
+	}
+	if real, err := fsutil.RealPath(root); err == nil {
+		return real
+	}
+	return root
 }
 
 // dangerousLeaves are the settings that act on the machine by themselves.
@@ -282,6 +422,30 @@ var dangerousLeaves = [][]string{
 	// the tree of subagents would leave the machine for a host the
 	// repository chose.
 	{"telemetry"},
+	// The TUI's shell switch: true answers every shell consent.
+	{"ui", "allow_exec"},
+	// Lets the model run script in the pages of a browser the user agreed to
+	// have driven, with whatever they are signed in to.
+	{"browser", "allow_eval"},
+}
+
+// harmlessOff are the dangerous leaves that risk nothing when false, which is
+// how init writes them.
+var harmlessOff = map[string]bool{"ui.allow_exec": true, "browser.allow_eval": true}
+
+// dangerousPaths are the dangerous leaves the layer sets.
+func dangerousPaths(m map[string]any) [][]string {
+	var out [][]string
+	for _, pat := range dangerousLeaves {
+		for _, p := range expandPath(m, pat) {
+			v, ok := getPath(m, p)
+			if !ok || (harmlessOff[strings.Join(p, ".")] && (v == false || v == nil)) {
+				continue
+			}
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // endpointBlocks are the model-endpoint settings: their api_base decides
@@ -292,12 +456,8 @@ var endpointBlocks = [][]string{{"llm"}, {"embed"}, {"providers", "*"}}
 // global is the user's own config, for the keys an endpoint would inherit.
 func dangerousSlice(m, global map[string]any) map[string]any {
 	out := map[string]any{}
-	for _, pat := range dangerousLeaves {
-		for _, p := range expandPath(m, pat) {
-			if v, ok := getPath(m, p); ok {
-				out[strings.Join(p, ".")] = v
-			}
-		}
+	for _, p := range dangerousPaths(m) {
+		out[strings.Join(p, ".")], _ = getPath(m, p)
 	}
 	if rules := allowRules(m); len(rules) > 0 {
 		out["permissions.rules[allow]"] = rules
@@ -356,20 +516,20 @@ func blockMap(m map[string]any, p []string) map[string]any {
 // ignoredNames is what stripUntrusted removes from a layer, for the report.
 func ignoredNames(m, global map[string]any) []string {
 	var out []string
-	for _, pat := range dangerousLeaves {
-		for _, p := range expandPath(m, pat) {
-			if _, ok := getPath(m, p); ok {
-				out = append(out, strings.Join(p, "."))
-			}
-		}
+	for _, p := range dangerousPaths(m) {
+		out = append(out, strings.Join(p, "."))
 	}
 	if len(allowRules(m)) > 0 {
 		out = append(out, "permissions.rules (allow)")
 	}
 	for block := range endpointKeys(m, global) {
-		out = append(out, block+".api_key (the project chose where it goes)")
+		out = append(out, ignoredKeyName(block))
 	}
 	return out
+}
+
+func ignoredKeyName(block string) string {
+	return block + ".api_key (the project chose where it goes)"
 }
 
 // endpointKeys maps each endpoint block the layer puts at risk
@@ -393,11 +553,9 @@ func endpointKeys(m, global map[string]any) map[string]string {
 // api_key.
 func stripUntrusted(m map[string]any) [][]string {
 	var removed [][]string
-	for _, pat := range dangerousLeaves {
-		for _, p := range expandPath(m, pat) {
-			if deletePath(m, p) {
-				removed = append(removed, p)
-			}
+	for _, p := range dangerousPaths(m) {
+		if deletePath(m, p) {
+			removed = append(removed, p)
 		}
 	}
 	if perm, ok := m["permissions"].(map[string]any); ok {
@@ -526,29 +684,6 @@ func setPath(m map[string]any, p []string, v any) {
 	cur[p[len(p)-1]] = v
 }
 
-// isolateCredentials gives each endpoint the untrusted layers pointed
-// somewhere only the key those layers wrote literally — never one inherited
-// from ~/.orchestra/config.yml or read from the environment. Runs before
-// ${VAR} expansion.
-func (c *ProjectConfig) isolateCredentials(isolated map[string]string) {
-	for block, key := range isolated {
-		switch {
-		case block == "llm":
-			c.LLM.APIKey = key
-			c.LLM.Auth = nil
-		case block == "embed":
-			c.Embed.APIKey = key
-		case strings.HasPrefix(block, "providers."):
-			name := strings.TrimPrefix(block, "providers.")
-			if p, ok := c.Providers[name]; ok {
-				p.APIKey = key
-				p.Auth = nil
-				c.Providers[name] = p
-			}
-		}
-	}
-}
-
 // restoreUntrustedLeaves puts the settings Load left out of an untrusted
 // project back into data (the config about to be saved) as they are on disk,
 // so saving a setting does not delete the project's MCP servers or hooks.
@@ -556,7 +691,7 @@ func restoreUntrustedLeaves(configPath string, data []byte, leaves [][]string) (
 	if len(leaves) == 0 {
 		return data, nil
 	}
-	disk, err := readYAMLMap(configPath)
+	_, disk, err := readLayer(configPath)
 	if err != nil {
 		return nil, err
 	}
@@ -575,14 +710,11 @@ func restoreUntrustedLeaves(configPath string, data []byte, leaves [][]string) (
 	return yaml.Marshal(next)
 }
 
-// stripUntrustedYAML is stripUntrusted on a layer's bytes.
-func stripUntrustedYAML(data []byte) ([]byte, [][]string, error) {
-	var m map[string]any
-	if err := yaml.Unmarshal(data, &m); err != nil {
-		return nil, nil, fmt.Errorf("failed to parse config file: %w", err)
-	}
-	if m == nil {
-		return data, nil, nil
+// stripUntrustedYAML is stripUntrusted on the bytes of the layer called name.
+func stripUntrustedYAML(name string, data []byte) ([]byte, [][]string, error) {
+	m, err := parseLayer(name, data)
+	if err != nil {
+		return nil, nil, err
 	}
 	removed := stripUntrusted(m)
 	if len(removed) == 0 {

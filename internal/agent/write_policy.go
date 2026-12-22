@@ -11,6 +11,7 @@ import (
 	"github.com/orchestra/orchestra/internal/contract"
 	"github.com/orchestra/orchestra/internal/plan"
 	"github.com/orchestra/orchestra/internal/roles"
+	"github.com/orchestra/orchestra/patch/fsutil"
 )
 
 // modeSpec returns the registry entry of the agent's mode. A mode outside the
@@ -130,9 +131,10 @@ func (a *Agent) runtimeOwnedCallRefusal(name string, input json.RawMessage) erro
 	return nil
 }
 
-// runtimeOwnedRefusal refuses a change to one of the runtime's records. They
-// change only through the tools that keep their rules. state.md written with
-// write skipped every one of them: the phase-transition guard, and the
+// runtimeOwnedRefusal refuses a change to a repository's .git, and to one of
+// the runtime's records. The records change only through the tools that keep
+// their rules. state.md written with write skipped every one of them: the
+// phase-transition guard, and the
 // waivers and runtime fields kept from the file, so a Lead could grant itself
 // the user's waivers and walk the delivery gate. A decision log the model
 // writes is a user approval it gave itself (dept playbooks check it), and an
@@ -148,6 +150,9 @@ func (a *Agent) runtimeOwnedRefusal(path string, owned func(string) bool) error 
 			return nil // outside the project: the runner refuses it
 		}
 		rel = r
+	}
+	if fsutil.IsGitPath(rel) {
+		return fmt.Errorf("%s is git's own store: what is written there runs with the next git command. Use git (the git tools, or bash) for what you need, or ask the user", plan.NormalizeRelPath(rel))
 	}
 	if !owned(rel) {
 		return nil

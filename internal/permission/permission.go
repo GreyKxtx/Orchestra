@@ -24,9 +24,19 @@ type Request struct {
 	Tool        string `json:"tool"`
 	Description string `json:"description"`
 	Reason      string `json:"reason,omitempty"`
-	// Kind distinguishes consent flows: ""/"exec" (shell) vs "lsp.install".
+	// Kind says what is asked, and with it who may answer: "" and "exec" are
+	// the shell consent, which a client's auto mode or "always" may answer;
+	// "taint" (KindTaint) never; "lsp.install", "lesson_rule" and "mcp.*" are
+	// flows of their own. A permission rule that asks about another tool
+	// sends the tool's name.
 	Kind string `json:"kind,omitempty"`
 }
+
+// KindTaint asks about a call that acts for the user — bash, git.push,
+// gh.pr.create — in a turn that has read text a third party wrote. The person
+// answers this one call: no auto mode, "always" or shell switch answers for
+// them, nor does the answer count for the next call.
+const KindTaint = "taint"
 
 // Response is the client's consent decision.
 type Response struct {

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	coregit "github.com/orchestra/orchestra/internal/git"
 	"github.com/orchestra/orchestra/internal/tools/toolpath"
 	"github.com/orchestra/orchestra/protocol"
 )
@@ -23,8 +24,19 @@ func NewClient(workspaceRoot string) *Client {
 
 const gitOutputLimit = 256 * 1024 // 256 KB
 
-// runGit runs a git command in the workspace root.
+// runGit runs a git command that changes the repository, in the workspace
+// root.
 func (c *Client) runGit(ctx context.Context, timeout time.Duration, args ...string) (stdout, stderr string, exitCode int, err error) {
+	return c.start(ctx, timeout, coregit.SafeArgs(args...))
+}
+
+// readGit runs a git command that only reads. No gate stands before it, so it
+// starts no program the repository names (coregit.ReadArgs).
+func (c *Client) readGit(ctx context.Context, timeout time.Duration, args ...string) (stdout, stderr string, exitCode int, err error) {
+	return c.start(ctx, timeout, coregit.ReadArgs(args...))
+}
+
+func (c *Client) start(ctx context.Context, timeout time.Duration, args []string) (stdout, stderr string, exitCode int, err error) {
 	gitPath, lookErr := exec.LookPath("git")
 	if lookErr != nil {
 		return "", "", -1, protocol.NewError(protocol.ExecFailed, "git not found on PATH", nil)
@@ -106,7 +118,7 @@ func (c *Client) GitStatus(ctx context.Context, _ GitStatusRequest) (*GitStatusR
 	if c == nil {
 		return nil, fmt.Errorf("runner is nil")
 	}
-	stdout, stderr, code, err := c.runGit(ctx, 15*time.Second, "status", "--short", "--branch")
+	stdout, stderr, code, err := c.readGit(ctx, 15*time.Second, "status", "--short", "--branch")
 	if err != nil {
 		return nil, err
 	}
@@ -181,7 +193,7 @@ func (c *Client) GitLog(ctx context.Context, req GitLogRequest) (*GitLogResponse
 		args = append(args, "--", relSlash)
 	}
 
-	stdout, stderr, code, err := c.runGit(ctx, 15*time.Second, args...)
+	stdout, stderr, code, err := c.readGit(ctx, 15*time.Second, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -233,7 +245,7 @@ func (c *Client) GitDiff(ctx context.Context, req GitDiffRequest) (*GitDiffRespo
 		args = append(args, "--", relSlash)
 	}
 
-	stdout, stderr, code, err := c.runGit(ctx, 30*time.Second, args...)
+	stdout, stderr, code, err := c.readGit(ctx, 30*time.Second, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -374,7 +386,7 @@ func (c *Client) GitBranch(ctx context.Context, req GitBranchRequest) (*GitBranc
 		return &GitBranchResponse{Output: stdout + stderr}, nil
 	}
 
-	stdout, stderr, code, err := c.runGit(ctx, 15*time.Second, "branch", "--list")
+	stdout, stderr, code, err := c.readGit(ctx, 15*time.Second, "branch", "--list")
 	if err != nil {
 		return nil, err
 	}

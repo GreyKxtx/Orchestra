@@ -15,6 +15,7 @@ import (
 	"github.com/orchestra/orchestra/internal/tools"
 	"github.com/orchestra/orchestra/internal/tools/fs"
 	"github.com/orchestra/orchestra/llm"
+	"github.com/orchestra/orchestra/patch/fsutil"
 	"github.com/orchestra/orchestra/protocol"
 )
 
@@ -70,6 +71,24 @@ func (p resumableParams) applyTo(req AgentRunParams) AgentRunParams {
 	req.Attachments = nil
 	req.UserImages = nil
 	return req
+}
+
+// resumedPatchPath is where a resumed run exports its patch: the path the
+// request names, else the recorded one. A path outside the project is the
+// caller's to choose, and a checkpoint is a file in the project, so the
+// recorded one has to be inside.
+func (c *Core) resumedPatchPath(requested, recorded string) (string, error) {
+	if strings.TrimSpace(requested) != "" {
+		return requested, nil
+	}
+	if strings.TrimSpace(recorded) == "" {
+		return "", nil
+	}
+	if _, _, err := fsutil.ResolveInWorkspace(c.workspaceRoot, recorded); err != nil {
+		return "", protocol.NewError(protocol.InvalidParams,
+			fmt.Sprintf("the checkpoint exports its patch to %s, outside the project; name the path again (patch_path) to resume", recorded), nil)
+	}
+	return recorded, nil
 }
 
 // turnCheckpoint keeps an agent.run's checkpoint current: after each step of

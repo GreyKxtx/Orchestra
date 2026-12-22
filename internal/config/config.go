@@ -99,6 +99,7 @@ type ApplyConfig struct {
 	Output string `yaml:"output,omitempty"`
 	// PatchDir is where .patch files are written when Output=patch.
 	// Relative paths are resolved against project_root. Default: .orchestra/patches.
+	// A project's stays inside project_root; read it with PatchExportDir.
 	PatchDir string `yaml:"patch_dir,omitempty"`
 }
 
@@ -379,6 +380,10 @@ type PermissionRule struct {
 	Tool    string `yaml:"tool"`
 	Pattern string `yaml:"pattern,omitempty"`
 	Action  string `yaml:"action"` // "allow" | "deny" | "ask"
+	// User marks a rule of ~/.orchestra/config.yml. Load keeps those beside
+	// the project's: a deny on either side is final, and where only one side
+	// has an answer it is taken (guard.CheckPermissions).
+	User bool `yaml:"-"`
 }
 
 // PermissionsConfig holds the ordered permission ruleset evaluated before
@@ -523,7 +528,10 @@ type UIConfig struct {
 	// so a command the agent runs in that turn (tests, a build) still sees the
 	// unedited files.
 	AutoApply *bool `yaml:"auto_apply,omitempty"`
-	// AllowExec mirrors `--allow-exec` for TUI agent runs (bash/git commit, etc.).
+	// AllowExec mirrors `--allow-exec` for TUI agent runs (bash/git commit,
+	// etc.). In a project it takes effect once the workspace is trusted; the
+	// TUI's own switch is kept in the user's trust store and wins over it —
+	// read both with ShellAllowed.
 	AllowExec bool `yaml:"allow_exec,omitempty"`
 }
 
@@ -593,6 +601,19 @@ type ProjectConfig struct {
 	// untrustedLeaves are the settings it left out, restored on Save.
 	trust           WorkspaceTrust
 	untrustedLeaves [][]string
+	// mcpJSONNames are the servers Load found in .mcp.json: that file's, so
+	// Save leaves them out even if the file has changed since.
+	mcpJSONNames map[string]bool
+	// addedDenies are the exec.deny entries Load took from the layers the
+	// project's list would have replaced (keepDenies); not the project's, so
+	// Save leaves them out.
+	addedDenies map[string]bool
+	// ownEndpoint names the blocks ("embed", "providers.<name>") that take no
+	// credential configured for another address (credential_scope.go).
+	ownEndpoint map[string]bool
+	// userPatchDir is set when apply.patch_dir is the user's own, from
+	// ~/.orchestra/config.yml.
+	userPatchDir bool
 	// loaded is set by Load; a config built in code (DefaultConfig, init)
 	// has no workspace it came from.
 	loaded bool
@@ -601,6 +622,13 @@ type ProjectConfig struct {
 	// the reference back in place of the value. Unexported, so yaml never
 	// sees it — and so a marshalled config can never carry the secrets.
 	envRefs map[string]envRef
+	// userKeys are the API keys spelled out in the user's own files, and
+	// localKeys the api_key fields .orchestra.local.yml sets (key_owner.go).
+	userKeys  []userKey
+	localKeys []string
+	// configDir is the folder of the file this config is loaded from or
+	// saved to: .orchestra.env is next to it.
+	configDir string
 }
 
 // ModelPricing is the per-1M-token USD price for one model.
@@ -637,27 +665,29 @@ func (c *ProjectConfig) FindProvider(name string) (LLMConfig, bool) {
 	// Inherit credentials from main llm: when the named slot left them blank.
 	sameAsMain := strings.EqualFold(strings.TrimSpace(name), strings.TrimSpace(c.LLM.Provider)) ||
 		strings.EqualFold(strings.TrimSpace(cfg.Provider), strings.TrimSpace(c.LLM.Provider))
-	if strings.TrimSpace(cfg.APIKey) == "" && sameAsMain {
+	noBase := strings.TrimSpace(cfg.APIBase) == ""
+	noKey := strings.TrimSpace(cfg.APIKey) == ""
+	// Soft inherit: many TUI flows write key only under llm: while providers:
+	// hold api_base/model for orchestra roles on the same endpoint.
+	inherits := sameAsMain || noBase || NormalizeAPIBase(cfg.APIBase) == NormalizeAPIBase(c.LLM.APIBase)
+	inheritsBase := sameAsMain
+	if c.ownEndpoint["providers."+name] {
+		// Only as a pair: llm's key with llm's address.
+		inheritsBase = sameAsMain && noKey && cfg.Auth == nil
+		inherits = sameEndpoint(cfg.APIBase, c.LLM.APIBase) || (noBase && inheritsBase)
+	}
+	if noKey && inherits {
 		cfg.APIKey = c.LLM.APIKey
 	}
-	// A token source inherits on the same terms as the key, but never over a
-	// provider that declared its own auth block -- that would authenticate
-	// against the wrong identity while looking like it worked.
-	if cfg.TokenSource == nil && cfg.Auth == nil {
+	// A token source inherits on the same terms as the key, and never over a
+	// provider that has a credential of its own, a key or an auth block -- a
+	// token wins over a key, so that would authenticate against the wrong
+	// identity while looking like it worked.
+	if cfg.TokenSource == nil && cfg.Auth == nil && noKey && inherits {
 		cfg.TokenSource = c.LLM.TokenSource
 	}
-	if strings.TrimSpace(cfg.APIBase) == "" {
-		if sameAsMain && strings.TrimSpace(c.LLM.APIBase) != "" {
-			cfg.APIBase = c.LLM.APIBase
-		}
-	}
-	if strings.TrimSpace(cfg.APIKey) == "" && strings.TrimSpace(c.LLM.APIKey) != "" {
-		// Soft inherit: many TUI flows write key only under llm: while providers:
-		// hold api_base/model for orchestra roles on the same endpoint.
-		if strings.TrimSpace(cfg.APIBase) == "" ||
-			NormalizeAPIBase(cfg.APIBase) == NormalizeAPIBase(c.LLM.APIBase) {
-			cfg.APIKey = c.LLM.APIKey
-		}
+	if noBase && inheritsBase && strings.TrimSpace(c.LLM.APIBase) != "" {
+		cfg.APIBase = c.LLM.APIBase
 	}
 	// Inherit tuning when the named slot left them at zero/empty — otherwise
 	// NewClient omits max_tokens and vLLM may default to ~50k completion tokens.
@@ -730,14 +760,24 @@ func (c *ProjectConfig) ResolvedEmbed() EmbedConfig {
 		return EmbedConfig{}
 	}
 	out := c.Embed
+	own := c.ownEndpoint["embed"]
 	prov := strings.TrimSpace(out.Provider)
 	if prov != "" {
 		resolved, _, ok := llmpkg.ResolveProviderConfig(c.LLMRegistry(), prov)
 		if ok {
-			if base := strings.TrimSpace(resolved.APIBase); base != "" {
+			base, key := strings.TrimSpace(resolved.APIBase), strings.TrimSpace(resolved.APIKey)
+			// Each key with the address it was given for: embed's own is not
+			// the gateway's, nor the gateway's embed's.
+			if own && base != "" && !sameEndpoint(base, out.APIBase) {
+				out.APIKey = ""
+			}
+			if own && base == "" && strings.TrimSpace(out.APIBase) != "" {
+				key = ""
+			}
+			if base != "" {
 				out.APIBase = base
 			}
-			if key := strings.TrimSpace(resolved.APIKey); key != "" {
+			if key != "" {
 				out.APIKey = key
 			}
 		}
@@ -746,7 +786,7 @@ func (c *ProjectConfig) ResolvedEmbed() EmbedConfig {
 	if strings.TrimSpace(out.APIBase) == "" {
 		out.APIBase = strings.TrimSpace(c.LLM.APIBase)
 	}
-	if strings.TrimSpace(out.APIKey) == "" {
+	if strings.TrimSpace(out.APIKey) == "" && (!own || sameEndpoint(out.APIBase, c.LLM.APIBase)) {
 		out.APIKey = strings.TrimSpace(c.LLM.APIKey)
 	}
 	return out
@@ -928,31 +968,41 @@ func DefaultConfig(projectRoot string) *ProjectConfig {
 // Each layer deep-merges over the previous one, so a project states only what
 // differs from the user's defaults.
 func Load(path string) (*ProjectConfig, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
+	if _, err := os.Stat(path); err != nil {
 		return nil, fmt.Errorf("failed to read config file: %w", err)
+	}
+	layers, err := readLayers(path)
+	if err != nil {
+		return nil, err
 	}
 
 	// Settings that act on this machine take effect only in a trusted
 	// workspace (trust.go); the user's own global config always does.
-	gate, err := evaluateWorkspaceTrust(path)
+	gate, err := layers.evaluateTrust()
 	if err != nil {
 		return nil, err
 	}
+	if gate.outsideRoot != "" {
+		// Not left out like the other settings: the project would then open on
+		// files its config does not mean.
+		return nil, fmt.Errorf("project_root in %s leads out of the project, to %s, and this workspace is not trusted: "+
+			"if that is what you want, run `orchestra trust` in %s; otherwise set `project_root: .`", path, gate.outsideRoot, filepath.Dir(path))
+	}
+	data := layers.projectData
 	var untrustedLeaves [][]string
 	if !gate.trust.Trusted {
-		data, untrustedLeaves, err = stripUntrustedYAML(data)
+		data, untrustedLeaves, err = stripUntrustedYAML(filepath.Base(path), data)
 		if err != nil {
 			return nil, err
 		}
 	}
 
-	data, err = mergeGlobalConfig(data)
+	data, err = mergeGlobalConfig(layers.global, data)
 	if err != nil {
 		return nil, err
 	}
 
-	data, err = mergeLocalOverlay(path, data, !gate.trust.Trusted)
+	data, err = mergeLocalOverlay(layers.localData, data, !gate.trust.Trusted)
 	if err != nil {
 		return nil, err
 	}
@@ -961,25 +1011,43 @@ func Load(path string) (*ProjectConfig, error) {
 	if err := yaml.Unmarshal(data, &cfg); err != nil {
 		return nil, fmt.Errorf("failed to parse config file: %w", err)
 	}
+	if err := cfg.keepDenies(layers); err != nil {
+		return nil, err
+	}
 
 	cfg.applyDefaults()
 	cfg.dropInitPlaceholder()
 	cfg.resolveProjectRoot(path)
 	cfg.trust = gate.trust
 	cfg.untrustedLeaves = untrustedLeaves
+	cfg.userPatchDir = !layers.projectSets(patchDirPath)
 	cfg.loaded = true
 	if !gate.trust.Trusted {
 		cfg.isolateCredentials(gate.isolated)
 	}
+	if gate.trust.Enforced && (!gate.trust.Trusted || gate.trust.Hash == "") {
+		for _, block := range layers.broughtEndpoints() {
+			cfg.keepToOwnEndpoint(block)
+		}
+	}
 
 	// Credentials named as ${VAR} resolve here, before Validate reads the
 	// endpoints and before llmauth attaches a token source to them.
-	cfg.expandEnvRefs(filepath.Dir(path))
+	cfg.configDir = filepath.Dir(path)
+	cfg.expandEnvRefs(cfg.configDir)
+	if err := cfg.noteUserKeys(layers); err != nil {
+		return nil, err
+	}
+	cfg.takeKeysForAddress()
 
-	if gate.trust.Trusted {
-		fromMCPJSON, err := LoadMCPJSON(filepath.Dir(path))
+	if gate.trust.Trusted && layers.mcpJSON != nil {
+		fromMCPJSON, err := parseMCPJSON(layers.mcpJSON)
 		if err != nil {
 			return nil, err
+		}
+		cfg.mcpJSONNames = map[string]bool{}
+		for _, s := range fromMCPJSON {
+			cfg.mcpJSONNames[s.Name] = true
 		}
 		cfg.MCP.Servers = MergeMCPServers(cfg.MCP.Servers, fromMCPJSON)
 	}
@@ -1050,8 +1118,8 @@ func Save(path string, cfg *ProjectConfig) error {
 	unlock := acquireFileLock(path)
 	defer unlock()
 
-	_, statErr := os.Stat(path)
-	existed := statErr == nil
+	before, layersErr := readLayers(path)
+	vouch := layersErr == nil && before.savedByUser(cfg)
 
 	data, err := renderForSave(path, cfg)
 	if err != nil {
@@ -1073,13 +1141,8 @@ func Save(path string, cfg *ProjectConfig) error {
 	if err := fsutil.AtomicWriteFile(path, data, 0o600); err != nil {
 		return fmt.Errorf("failed to replace config file: %w", err)
 	}
-	// A setting the user changed through Orchestra in a trusted workspace is
-	// theirs: the new slice stays trusted. An untrusted one stays untrusted —
-	// saving an unrelated setting must not vouch for what the project brought.
-	// A config Orchestra built itself (init) and writes as a new file is the
-	// user's too.
-	if (cfg.loaded && cfg.trust.Trusted && cfg.trust.Enforced) || (!cfg.loaded && !existed) {
-		if _, err := TrustWorkspace(path); err != nil {
+	if vouch {
+		if err := before.trustWithProject(data); err != nil {
 			return fmt.Errorf("config saved, but recording it as trusted failed: %w", err)
 		}
 	}
@@ -1098,6 +1161,8 @@ func renderForSave(path string, cfg *ProjectConfig) ([]byte, error) {
 	// resolved to at load: otherwise the first setting the UI saves commits the
 	// key along with it.
 	out.restoreEnvRefs()
+	out.dropInheritedKeys()
+	out.dropKeptDenies()
 	if sp := cfg.projectRootSpelling; sp != "" {
 		dir := filepath.Dir(path)
 		if abs, aerr := filepath.Abs(dir); aerr == nil {
@@ -1117,13 +1182,13 @@ func renderForSave(path string, cfg *ProjectConfig) ([]byte, error) {
 	}
 	// Same reasoning one layer down: values inherited from ~/.orchestra/config.yml
 	// are owned by that file and must not be written into the committed config.
-	data, err = maskGlobalConfig(path, data)
+	data, err = maskGlobalConfig(path, data, cfg.loaded)
 	if err != nil {
 		return nil, err
 	}
 	// Same reasoning again: mcp.servers entries Load() merged in from
 	// .mcp.json are owned by that file, not this one.
-	data, err = maskMCPJSONServers(path, data)
+	data, err = maskMCPJSONServers(path, data, cfg.mcpJSONNames)
 	if err != nil {
 		return nil, err
 	}

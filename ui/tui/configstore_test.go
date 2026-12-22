@@ -110,3 +110,30 @@ func TestConfigStore_ConcurrentMutatesKeepAllWrites(t *testing.T) {
 		}
 	}
 }
+
+// A config that does not load is the user's all the same: falling back to
+// defaults there replaced it with a new file, keys and providers gone.
+func TestConfigStore_MutateKeepsAFileItCannotLoad(t *testing.T) {
+	for name, body := range map[string]string{
+		"broken yaml":   "llm: [\n",
+		"not text key":  "llm:\n  model: mine\n1: x\n",
+		"invalid value": "llm:\n  model: mine\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			store, path := testStore(t)
+			if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			err := store.Mutate(func(cfg *config.ProjectConfig) error {
+				cfg.LLM.Model = "other"
+				return nil
+			})
+			if err == nil {
+				t.Error("the save reported success over a config that does not load")
+			}
+			if got, _ := os.ReadFile(path); string(got) != body {
+				t.Fatalf("the user's config was replaced:\n%s", got)
+			}
+		})
+	}
+}

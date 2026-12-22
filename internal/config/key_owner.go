@@ -1,0 +1,373 @@
+package config
+
+import (
+	"fmt"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+)
+
+// Whose a key is.
+//
+// A key has a provider and a field, and the variable it is stored under
+// belongs to both: writing another provider's key into it destroys the first
+// one. And a key that came from the user's own files -- ~/.orchestra/config.yml
+// or .orchestra.local.yml -- stays there: neither of the project's files gets
+// a copy, whatever block it has travelled to since.
+
+// keyField is one api_key of the config.
+type keyField struct {
+	name     string // "llm.api_key", "providers.gemini.api_key"
+	provider string
+	base     string // the address the key goes to, as scopedBase spells it
+	value    *string
+	// newName is the variable a key gets the first time it is stored.
+	newName string
+}
+
+// eachKeyField calls fn for llm, embed and the providers by name. fn may
+// change *value.
+func (c *ProjectConfig) eachKeyField(fn func(keyField) error) error {
+	if err := fn(keyField{"llm.api_key", c.LLM.Provider, scopedBase(c.LLM.APIBase, c.LLM.Provider), &c.LLM.APIKey, "ORCHESTRA_API_KEY"}); err != nil {
+		return err
+	}
+	embed := c.ResolvedEmbed()
+	if err := fn(keyField{"embed.api_key", c.Embed.Provider, scopedBase(embed.APIBase, c.Embed.Provider), &c.Embed.APIKey, "ORCHESTRA_EMBED_API_KEY"}); err != nil {
+		return err
+	}
+	for _, name := range slices.Sorted(maps.Keys(c.Providers)) {
+		p := c.Providers[name]
+		if err := fn(keyField{"providers." + name + ".api_key", name, c.entryBase(name), &p.APIKey, KeyEnvName(name)}); err != nil {
+			return err
+		}
+		c.Providers[name] = p
+	}
+	return nil
+}
+
+// entryBase is the address a named provider's requests go to: its own, else
+// the one it inherits from llm, else the catalogue's.
+func (c *ProjectConfig) entryBase(name string) string {
+	p, _ := c.FindProvider(name)
+	provider := p.Provider
+	if strings.TrimSpace(provider) == "" {
+		provider = name
+	}
+	return scopedBase(p.APIBase, provider)
+}
+
+// sameHolder reports whether a key stored for one provider and address and a
+// key for the other are one credential in turn: rotated, not joined.
+func sameHolder(providerA, baseA, providerB, baseB string) bool {
+	a, b := strings.TrimSpace(providerA), strings.TrimSpace(providerB)
+	return (a != "" && strings.EqualFold(a, b)) || (baseA != "" && baseA == baseB)
+}
+
+// userKey is a key spelled out in one of the user's own files, with the
+// address those files send it to.
+type userKey struct{ field, value, base string }
+
+// noteUserKeys records the keys the user's own files spell out. A ${VAR}
+// reference is no secret and is left to envRefs.
+func (c *ProjectConfig) noteUserKeys(l configLayers) error {
+	for _, owner := range []struct {
+		m      map[string]any
+		local  bool
+		layers []map[string]any
+	}{{l.global, false, []map[string]any{l.global}}, {l.local, true, []map[string]any{l.global, l.local}}} {
+		keys := map[string]string{}
+		for _, pat := range endpointBlocks {
+			for _, p := range expandPath(owner.m, pat) {
+				v := blockMap(owner.m, p)["api_key"]
+				if v == nil || strings.TrimSpace(fmt.Sprint(v)) == "" {
+					continue
+				}
+				field := strings.Join(p, ".") + ".api_key"
+				keys[field] = fmt.Sprint(v)
+				if owner.local {
+					c.localKeys = append(c.localKeys, field)
+				}
+			}
+		}
+		if len(keys) == 0 {
+			continue
+		}
+		blocks := map[string]any{}
+		for _, layer := range owner.layers {
+			for _, k := range []string{"llm", "embed", "providers"} {
+				if v, ok := layer[k]; ok {
+					blocks = deepMergeMaps(blocks, map[string]any{k: cloneValue(v)})
+				}
+			}
+		}
+		own, err := markedConfig(blocks)
+		if err != nil {
+			return err
+		}
+		_ = own.eachKeyField(func(f keyField) error {
+			if key := keys[f.name]; key != "" && !strings.Contains(key, "${") {
+				c.userKeys = append(c.userKeys, userKey{f.name, key, f.base})
+			}
+			return nil
+		})
+	}
+	return nil
+}
+
+// inheritedKey reports whether the field holds a key of the user's own files:
+// its own there, or one that came along from the block it was given for. A
+// key for another address was typed in and is not inherited.
+func (c *ProjectConfig) inheritedKey(f keyField) (yes, own bool) {
+	for _, u := range c.userKeys {
+		if u.value != *f.value {
+			continue
+		}
+		if u.field == f.name {
+			return true, true
+		}
+		if u.base != "" && u.base == f.base {
+			yes = true
+		}
+	}
+	return yes, false
+}
+
+// dropInheritedKeys blanks, on the copy of the config about to be written, a
+// key another block of the user's own files holds; Load finds it there again
+// (takeKeysForAddress, FindProvider). One in its own field is masked with the rest
+// of that file's settings.
+func (c *ProjectConfig) dropInheritedKeys() {
+	if len(c.userKeys) == 0 {
+		return
+	}
+	c.Providers = maps.Clone(c.Providers) // the running config's until now
+	_ = c.eachKeyField(func(f keyField) error {
+		if yes, own := c.inheritedKey(f); yes && !own {
+			*f.value = ""
+		}
+		return nil
+	})
+}
+
+// takeKeysForAddress gives llm and the providers that have no credential the
+// key the config holds for the same address: llm that of the provider it
+// names, both one of the user's own files. Without it a project switched to a
+// provider the user has a key for would have to keep a copy of the key.
+// Keys that disagree give none.
+func (c *ProjectConfig) takeKeysForAddress() {
+	_ = c.eachKeyField(func(f keyField) error {
+		if f.base == "" || strings.TrimSpace(*f.value) != "" || !c.lacksCredential(f) {
+			return nil
+		}
+		found := map[string]bool{}
+		for _, u := range c.userKeys {
+			if u.base == f.base {
+				found[u.value] = true
+			}
+		}
+		if f.name == "llm.api_key" {
+			for name, p := range c.Providers {
+				if strings.TrimSpace(p.APIKey) == "" || c.entryBase(name) != f.base {
+					continue
+				}
+				if strings.EqualFold(name, strings.TrimSpace(f.provider)) {
+					found = map[string]bool{p.APIKey: true}
+					break
+				}
+				found[p.APIKey] = true
+			}
+		}
+		if len(found) != 1 {
+			return nil
+		}
+		for key := range found {
+			c.noteEnvRef(f, *f.value, key) // saved as it was
+			*f.value = key
+		}
+		return nil
+	})
+}
+
+// lacksCredential reports whether llm or the provider would send nothing: no
+// auth block either, and nothing inherited.
+func (c *ProjectConfig) lacksCredential(f keyField) bool {
+	switch path := blockPath(strings.TrimSuffix(f.name, ".api_key")); {
+	case len(path) == 2:
+		p, ok := c.FindProvider(path[1])
+		return ok && p.APIKey == "" && p.Auth == nil && c.LLM.Auth == nil
+	case path[0] == "llm":
+		return c.LLM.Auth == nil
+	}
+	return false
+}
+
+func (c *ProjectConfig) noteEnvRef(f keyField, literal, resolved string) {
+	if c.envRefs == nil {
+		c.envRefs = map[string]envRef{}
+	}
+	c.envRefs[f.name] = envRef{literal: literal, resolved: resolved, provider: f.provider, base: f.base}
+}
+
+// envFileDir is where Load reads .orchestra.env: next to the config, which is
+// not always the project root.
+func (c *ProjectConfig) envFileDir() string {
+	if c.configDir != "" {
+		return c.configDir
+	}
+	return strings.TrimSpace(c.ProjectRoot)
+}
+
+// MoveKeysToEnvFile takes every literal API key out of what Save will write:
+// each goes into the project's gitignored .orchestra.env, and the config
+// file gets ${NAME} in its place. The running config keeps the key itself.
+//
+// A key typed into the settings panel was saved straight into .orchestra.yml
+// — a file that is committed — next to a comment promising keys are never
+// written there. A field already read from ${NAME} keeps that name while it
+// is the same provider's, and a key from the user's own files is not copied.
+func (c *ProjectConfig) MoveKeysToEnvFile() error {
+	if c == nil || c.envFileDir() == "" {
+		return nil
+	}
+	stored := maps.Clone(c.envRefs) // before this call adds to them
+	return c.eachKeyField(func(f keyField) error {
+		key := strings.TrimSpace(*f.value)
+		if key == "" || strings.Contains(key, "${") {
+			return nil
+		}
+		if ref, ok := c.envRefs[f.name]; ok && ref.resolved == *f.value {
+			return nil // untouched
+		}
+		if yes, _ := c.inheritedKey(f); yes {
+			return nil
+		}
+		if name := variableHolding(stored, f); name != "" && !slices.Contains(c.localKeys, f.name) {
+			c.noteEnvRef(f, "${"+name+"}", *f.value)
+			return nil
+		}
+		_, err := c.storeKey(f)
+		return err
+	})
+}
+
+// StoreKey puts the key the named field holds ("llm.api_key",
+// "providers.gemini.api_key") into .orchestra.env and returns the variable
+// Save will refer to.
+func (c *ProjectConfig) StoreKey(field string) (string, error) {
+	name, found := "", false
+	err := c.eachKeyField(func(f keyField) (err error) {
+		if f.name == field {
+			found = true
+			name, err = c.storeKey(f)
+		}
+		return err
+	})
+	if err == nil && !found {
+		err = fmt.Errorf("the config has no %s", field)
+	}
+	return name, err
+}
+
+func (c *ProjectConfig) storeKey(f keyField) (string, error) {
+	key := strings.TrimSpace(*f.value)
+	if slices.Contains(c.localKeys, f.name) {
+		return "", fmt.Errorf("%s is set in %s, which wins over the project's config: change it there, a key saved here would not be used",
+			f.name, filepath.Base(localOverlayPath(".orchestra.yml")))
+	}
+	name := c.variableFor(f)
+	if err := UpsertEnvVar(c.envFileDir(), name, key); err != nil {
+		return "", err
+	}
+	c.noteEnvRef(f, "${"+name+"}", *f.value)
+	return name, nil
+}
+
+// variableHolding is the variable another field already reads this very key
+// from, for the same provider: that one is referred to again.
+func variableHolding(refs map[string]envRef, f keyField) string {
+	for _, field := range slices.Sorted(maps.Keys(refs)) {
+		ref := refs[field]
+		name := EnvRefName(ref.literal)
+		if field != f.name && strings.HasSuffix(field, ".api_key") && ref.resolved == *f.value && ref.literal == "${"+name+"}" &&
+			sameHolder(ref.provider, ref.base, f.provider, f.base) {
+			return name
+		}
+	}
+	return ""
+}
+
+// variableFor picks the variable for a key that is not stored yet: the
+// field's own while the provider is the same, else the provider's.
+func (c *ProjectConfig) variableFor(f keyField) string {
+	var names []string
+	if ref, ok := c.envRefs[f.name]; !ok || EnvRefName(ref.literal) == "" {
+		names = append(names, f.newName)
+	} else if sameHolder(ref.provider, ref.base, f.provider, f.base) {
+		names = append(names, EnvRefName(ref.literal))
+	}
+	own := "ORCHESTRA_LLM_API_KEY"
+	if strings.TrimSpace(f.provider) != "" {
+		own = "ORCHESTRA_" + KeyEnvName(f.provider)
+		names = append(names, KeyEnvName(f.provider))
+	}
+	names = append(names, own)
+	for i := 2; ; i++ {
+		for _, name := range names {
+			if c.variableFree(name, f) {
+				return name
+			}
+		}
+		names = []string{fmt.Sprintf("%s_%d", own, i)}
+	}
+}
+
+// variableFree reports whether the field may write its key under name: no
+// other field reads another key from it, and the process environment, which
+// wins over the file, does not hold something else there.
+func (c *ProjectConfig) variableFree(name string, f keyField) bool {
+	if v, set := os.LookupEnv(name); set && v != strings.TrimSpace(*f.value) {
+		return false
+	}
+	free := true
+	_ = c.eachKeyField(func(other keyField) error {
+		if other.name != f.name && EnvRefName(c.envRefs[other.name].literal) == name && *other.value != *f.value {
+			free = false
+		}
+		return nil
+	})
+	return free
+}
+
+// AnotherService reports whether next is neither the provider nor the address
+// of cur: the credentials cur holds are then not next's.
+func AnotherService(cur, next LLMConfig) bool {
+	return !strings.EqualFold(strings.TrimSpace(cur.Provider), strings.TrimSpace(next.Provider)) &&
+		scopedBase(cur.APIBase, cur.Provider) != scopedBase(next.APIBase, next.Provider)
+}
+
+// KeepLeftProvider gives the provider llm is about to leave an entry of its
+// own, if it has a key and no entry: choosing it again would ask for the key
+// once more.
+func (c *ProjectConfig) KeepLeftProvider() {
+	left := c.LLM
+	name := strings.TrimSpace(left.Provider)
+	if _, ok := c.Providers[name]; ok || name == "" || strings.TrimSpace(left.APIKey) == "" {
+		return
+	}
+	if c.Providers == nil {
+		c.Providers = map[string]LLMConfig{}
+	}
+	c.Providers[name] = LLMConfig{Provider: name, APIBase: left.APIBase, APIKey: left.APIKey, Model: left.Model}
+}
+
+// SaveKeysOut is Save with the API keys moved to .orchestra.env first
+// (MoveKeysToEnvFile): what every settings screen uses.
+func SaveKeysOut(path string, cfg *ProjectConfig) error {
+	cfg.configDir = filepath.Dir(path)
+	if err := cfg.MoveKeysToEnvFile(); err != nil {
+		return fmt.Errorf("store the API key in %s: %w", EnvFileName, err)
+	}
+	return Save(path, cfg)
+}

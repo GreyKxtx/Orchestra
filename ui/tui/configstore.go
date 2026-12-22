@@ -3,6 +3,7 @@ package tui
 import (
 	"errors"
 	"fmt"
+	"os"
 	"sync"
 
 	"github.com/orchestra/orchestra/internal/config"
@@ -29,9 +30,12 @@ func newConfigStore(path, workspaceRoot string) *configStore {
 	return &configStore{path: path, workspaceRoot: workspaceRoot}
 }
 
-// Mutate loads the current config (falling back to defaults when the file is
-// missing or unreadable), applies fn and saves the result. Serialized by the
-// store mutex. fn may return errConfigUnchanged to skip the save.
+// Mutate loads the current config (defaults when there is no file yet),
+// applies fn and saves the result. Serialized by the store mutex. fn may
+// return errConfigUnchanged to skip the save.
+//
+// A file that is there but does not load is an error, never a reason for
+// defaults: saving those would replace what the user wrote.
 func (s *configStore) Mutate(fn func(cfg *config.ProjectConfig) error) error {
 	if s == nil || s.path == "" {
 		return fmt.Errorf("no .orchestra.yml path configured")
@@ -39,19 +43,21 @@ func (s *configStore) Mutate(fn func(cfg *config.ProjectConfig) error) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	cfg, err := config.Load(s.path)
-	if err != nil || cfg == nil {
+	if err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
 		cfg = config.DefaultConfig(s.workspaceRoot)
-		cfg.ProjectRoot = s.workspaceRoot
+		cfg.ProjectRoot = "." // the config's own folder, on any machine
 	}
 	if err := fn(cfg); err != nil {
 		return err
 	}
-	return config.Save(s.path, cfg)
+	return config.SaveKeysOut(s.path, cfg)
 }
 
-// MutateExisting is Mutate for flows that must not resurrect a broken or
-// missing config file with defaults (e.g. MCP edits): a load failure is
-// returned to the caller instead of being papered over.
+// MutateExisting is Mutate for flows that must not create a config file (e.g.
+// MCP edits): a missing one is an error too.
 func (s *configStore) MutateExisting(fn func(cfg *config.ProjectConfig) error) error {
 	if s == nil || s.path == "" {
 		return fmt.Errorf("no .orchestra.yml path configured")
@@ -65,5 +71,5 @@ func (s *configStore) MutateExisting(fn func(cfg *config.ProjectConfig) error) e
 	if err := fn(cfg); err != nil {
 		return err
 	}
-	return config.Save(s.path, cfg)
+	return config.SaveKeysOut(s.path, cfg)
 }

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/orchestra/orchestra/patch/fsutil"
 	"github.com/orchestra/orchestra/protocol"
 )
 
@@ -20,9 +21,15 @@ func (c *Client) Delete(ctx context.Context, req FSDeleteRequest) (*FSDeleteResp
 		return nil, protocol.NewError(protocol.InvalidLLMOutput, "path is empty", nil)
 	}
 
-	abs, relSlash, err := resolveWorkspacePath(c.Root, p)
+	abs, relSlash, err := resolveForWrite(c.Root, p)
 	if err != nil {
 		return nil, err
+	}
+	if repo := repositoryIn(c.Root, abs); repo != "" {
+		return nil, protocol.NewError(protocol.InvalidParams,
+			"refusing to delete "+relSlash+": it holds a git repository ("+repo+"), and its history would go with it. "+
+				"Delete the files you mean, or ask the user",
+			map[string]any{"path": relSlash, "reason": "git directory"})
 	}
 
 	if _, statErr := os.Stat(abs); os.IsNotExist(statErr) {
@@ -65,6 +72,23 @@ func (c *Client) Delete(ctx context.Context, req FSDeleteRequest) (*FSDeleteResp
 	return &FSDeleteResponse{Path: relSlash}, nil
 }
 
+// repositoryIn returns the first .git at or under abs, relative to root, or
+// "". Links are not followed: deleting one leaves what it points to.
+func repositoryIn(root, abs string) string {
+	found := ""
+	_ = filepath.WalkDir(abs, func(p string, d os.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if rel, rerr := filepath.Rel(root, p); rerr == nil && fsutil.IsGitPath(d.Name()) {
+			found = filepath.ToSlash(rel)
+			return filepath.SkipAll
+		}
+		return nil
+	})
+	return found
+}
+
 func (c *Client) Rename(ctx context.Context, req FSRenameRequest) (*FSRenameResponse, error) {
 	c = c.at(ctx)
 	if c == nil {
@@ -79,11 +103,11 @@ func (c *Client) Rename(ctx context.Context, req FSRenameRequest) (*FSRenameResp
 		return nil, protocol.NewError(protocol.InvalidLLMOutput, "new_path is empty", nil)
 	}
 
-	absSrc, relSrc, err := resolveWorkspacePath(c.Root, src)
+	absSrc, relSrc, err := resolveForWrite(c.Root, src)
 	if err != nil {
 		return nil, err
 	}
-	absDst, relDst, err := resolveWorkspacePath(c.Root, dst)
+	absDst, relDst, err := resolveForWrite(c.Root, dst)
 	if err != nil {
 		return nil, err
 	}

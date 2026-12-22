@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/charmbracelet/lipgloss"
 
@@ -119,6 +120,19 @@ func (m *Modal) Render() string {
 		return border.Render(body)
 	}
 
+	// The turn has read a page, an MCP answer or a PR someone else wrote, and
+	// wants to act for the user. Nothing here is remembered: the next command
+	// is asked about again.
+	if strings.EqualFold(m.Kind, "taint") {
+		title := lipgloss.NewStyle().
+			Foreground(t.Warning()).
+			Bold(true).
+			Render("⚠ Ход прочитал чужой текст — " + tool)
+		body := fmt.Sprintf("%s\n\n%s\n\nЭтот вызов могла подсказать прочитанная страница, а не вы. Shell · allow на него не распространяется.\n\n[y] разрешить этот вызов   [n] запретить",
+			title, clipMiddle(m.Description, 1200))
+		return border.Render(body)
+	}
+
 	if strings.EqualFold(m.Kind, "lsp.install") || tool == "lsp.install" {
 		title := lipgloss.NewStyle().
 			Foreground(t.Warning()).
@@ -185,4 +199,20 @@ func (m *Modal) Render() string {
 	body := fmt.Sprintf("%s\n\nИнструмент: %s\nКоманда: %s\n\n[y] один раз   [a] на сессию   [t] этот tool   [n] запретить",
 		title, tool, command)
 	return border.Render(body)
+}
+
+// clipMiddle shortens s to about max bytes from the middle, and says how much
+// it left out: what a long command ends with is as much of it as its start.
+func clipMiddle(s string, max int) string {
+	if len(s) <= max {
+		return s
+	}
+	head, tail := max/2, len(s)-max/2
+	for head > 0 && !utf8.RuneStart(s[head]) {
+		head--
+	}
+	for tail < len(s) && !utf8.RuneStart(s[tail]) {
+		tail++
+	}
+	return fmt.Sprintf("%s\n…[не показано байт: %d — запретите, если не знаете, что там]…\n%s", s[:head], tail-head, s[tail:])
 }

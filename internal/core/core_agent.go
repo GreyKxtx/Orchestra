@@ -176,6 +176,9 @@ func (c *Core) AgentRun(ctx context.Context, params AgentRunParams) (*AgentRunRe
 		if err := json.Unmarshal(cp.Params, &rp); err != nil {
 			return nil, protocol.NewError(protocol.InvalidParams, fmt.Sprintf("resume %q: %v", cp.RunID, err), nil)
 		}
+		if rp.PatchPath, err = c.resumedPatchPath(params.PatchPath, rp.PatchPath); err != nil {
+			return nil, err
+		}
 		params = rp.applyTo(params)
 		resumed = cp
 	}
@@ -199,6 +202,9 @@ func (c *Core) AgentRun(ctx context.Context, params AgentRunParams) (*AgentRunRe
 
 	applyOutput, err := resolveApplyOutput(c.cfg, params.ApplyOutput, &params.Apply, &params.Backup)
 	if err != nil {
+		return nil, err
+	}
+	if err := c.checkPatchExport(applyOutput, params.PatchPath); err != nil {
 		return nil, err
 	}
 
@@ -312,13 +318,26 @@ func (c *Core) AgentRun(ctx context.Context, params AgentRunParams) (*AgentRunRe
 	return result, nil
 }
 
-func (c *Core) writeAgentPatch(explicit string, res *agent.Result) (string, error) {
-	dir := ".orchestra/patches"
-	if c.cfg != nil && c.cfg.Apply.PatchDir != "" {
-		dir = c.cfg.Apply.PatchDir
+// checkPatchExport refuses a patch-mode turn that would have nowhere to export
+// to, before a model is paid for it.
+func (c *Core) checkPatchExport(applyOutput, explicit string) error {
+	if applyOutput != config.ApplyOutputPatch || strings.TrimSpace(explicit) != "" {
+		return nil
 	}
+	if _, err := c.cfg.PatchExportDir(c.workspaceRoot); err != nil {
+		return protocol.NewError(protocol.InvalidParams, err.Error(), nil)
+	}
+	return nil
+}
+
+func (c *Core) writeAgentPatch(explicit string, res *agent.Result) (string, error) {
 	path := strings.TrimSpace(explicit)
-	if path == "" {
+	export := path == ""
+	if export {
+		dir, err := c.cfg.PatchExportDir(c.workspaceRoot)
+		if err != nil {
+			return "", err
+		}
 		path = applier.DefaultPatchPath(dir)
 	}
 	if !filepath.IsAbs(path) {
@@ -331,14 +350,14 @@ func (c *Core) writeAgentPatch(explicit string, res *agent.Result) (string, erro
 	if err := applier.WriteUnifiedPatch(path, diffs); err != nil {
 		return "", err
 	}
-	// The export directory keeps the newest cfg.retention.patches files; an
+	// The export directory keeps the newest cfg.retention.patches exports; an
 	// explicit path is the caller's and its directory is left alone.
-	if strings.TrimSpace(explicit) == "" {
+	if export {
 		keep := config.DefaultRetentionPatches
 		if c.cfg != nil {
 			keep = c.cfg.Retention.Patches
 		}
-		retention.PruneFiles(filepath.Dir(path), ".patch", keep)
+		retention.PrunePatches(filepath.Dir(path), filepath.Base(path), keep)
 	}
 	return path, nil
 }

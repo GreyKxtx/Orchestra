@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"os"
-	"strconv"
+	"sync/atomic"
 	"time"
 
 	"github.com/orchestra/orchestra/patch/fsutil"
@@ -18,40 +18,67 @@ import (
 // by the callers' mutexes.
 //
 // Best effort by design: the lock lives next to the config as
-// .orchestra.yml.lock, is held only for the duration of one Save, and locks
-// older than staleLockAge are reclaimed (crashed writer).
+// .orchestra.yml.lock, is held only for the duration of one Save, and one
+// held longer than lockHoldLimit is reclaimed (crashed writer).
 
 const (
-	lockAcquireTimeout = 2 * time.Second
-	lockRetryInterval  = 25 * time.Millisecond
-	staleLockAge       = 10 * time.Second
+	// noLockTimeout is how long to keep trying where a lock file can be
+	// neither created nor seen: a read-only directory.
+	noLockTimeout     = 2 * time.Second
+	lockRetryInterval = 25 * time.Millisecond
 )
 
+// lockHoldLimit is how long one writer may hold the lock. A write takes
+// milliseconds, seconds on a busy machine; past this the writer is dead. A
+// variable for the tests.
+var lockHoldLimit = 5 * time.Second
+
+var lockSerial atomic.Int64
+
 // acquireFileLock claims path.lock via O_CREATE|O_EXCL. Returns an unlock
-// func. On timeout it steals the lock (a config write takes milliseconds —
-// anything older is a crashed writer) so a leaked lock can never brick
-// config saves.
+// func. A lock one writer has held past the limit is taken from it, so a
+// leaked one can never brick config saves; a queue that moves is waited for,
+// however long: writers on a busy machine used to take the lock from each
+// other in turn and lose each other's edits. Where a lock file cannot be
+// created at all it gives up and returns without one.
 func acquireFileLock(path string) func() {
 	lockPath := path + ".lock"
-	deadline := time.Now().Add(lockAcquireTimeout)
+	token := fmt.Sprintf("%d.%d", os.Getpid(), lockSerial.Add(1))
+	var holder time.Time // when the lock in the way was taken
+	since := time.Now()  // when it was first seen, or was last gone
 	for {
 		f, err := os.OpenFile(lockPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 		if err == nil {
-			_, _ = fmt.Fprintf(f, "%s", strconv.Itoa(os.Getpid()))
+			_, _ = f.WriteString(token)
 			_ = f.Close()
-			return func() { _ = os.Remove(lockPath) }
+			return func() {
+				// Not the lock of a writer that took this one for dead.
+				if held, err := os.ReadFile(lockPath); err != nil || string(held) == token {
+					_ = os.Remove(lockPath)
+				}
+			}
 		}
-		if info, serr := os.Stat(lockPath); serr == nil && time.Since(info.ModTime()) > staleLockAge {
-			// Crashed writer left the lock behind — reclaim it.
-			_ = os.Remove(lockPath)
-			continue
-		}
-		if time.Now().After(deadline) {
-			// Never block a save forever: steal and proceed. Losing this
-			// race is strictly better than failing to persist settings. The
-			// removal can fail while something else — an antivirus scan on
-			// Windows — still holds the file: wait the interval, do not spin.
-			_ = os.Remove(lockPath)
+		if info, serr := os.Stat(lockPath); serr == nil {
+			if !info.ModTime().Equal(holder) {
+				holder, since = info.ModTime(), time.Now()
+			}
+			if time.Since(holder) > lockHoldLimit || time.Since(since) > lockHoldLimit {
+				// The removal can fail while something else — an antivirus
+				// scan on Windows — still holds the file: wait, do not spin.
+				if os.Remove(lockPath) == nil {
+					continue
+				}
+			}
+			if time.Since(since) > 2*lockHoldLimit {
+				return func() {} // it cannot be removed either
+			}
+		} else {
+			if !holder.IsZero() {
+				holder, since = time.Time{}, time.Now()
+			}
+			if time.Since(since) > noLockTimeout {
+				return func() {}
+			}
 		}
 		time.Sleep(lockRetryInterval)
 	}

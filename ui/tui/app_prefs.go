@@ -1,9 +1,13 @@
 package tui
 
 import (
+	"errors"
+	"fmt"
+	"os"
 	"strings"
 
 	"github.com/orchestra/orchestra/internal/config"
+	"github.com/orchestra/orchestra/internal/permission"
 	"github.com/orchestra/orchestra/ui/tui/rpcclient"
 	"github.com/orchestra/orchestra/ui/tui/theme"
 	"github.com/orchestra/orchestra/ui/tui/view"
@@ -38,11 +42,11 @@ func (a *App) toggleAllowExec(on bool) {
 	a.updateStatusHints()
 }
 
-// cycleShellPerms toggles shell ask ↔ allow (bypass) and persists UI prefs.
+// cycleShellPerms toggles shell ask ↔ allow (bypass) and remembers the choice.
 // Bound to Shift+Tab so Tab keeps cycling agent modes.
 func (a *App) cycleShellPerms() {
 	a.toggleAllowExec(!a.allowExec)
-	_ = a.persistUIPrefs()
+	_ = a.persistShellPerms()
 	if a.allowExec {
 		a.showToast("shell · allow · Shift+Tab")
 	} else {
@@ -52,7 +56,7 @@ func (a *App) cycleShellPerms() {
 }
 
 // respondShellPermission closes the permission modal and answers the core.
-// sessionAllow flips shell · allow for the rest of the session (+ prefs),
+// sessionAllow flips shell · allow and remembers it,
 // for lsp.install sets lsp.auto_install=true, and for an MCP consent
 // (kind mcp.*) tells the core to stop asking for that server — the core
 // remembers it; the TUI keeps no state of its own for it.
@@ -63,6 +67,9 @@ func (a *App) respondShellPermission(approved, sessionAllow, toolAlways bool) {
 	kind := req.Kind
 	isLSP := strings.EqualFold(kind, "lsp.install") || tool == "lsp.install"
 	isMCP := strings.HasPrefix(kind, "mcp.")
+	if isTaintPermission(kind) {
+		sessionAllow, toolAlways = false, false // the yes is for this call
+	}
 	reqID := req.ReqID
 	a.permModal = nil
 	if approved && sessionAllow {
@@ -76,7 +83,7 @@ func (a *App) respondShellPermission(approved, sessionAllow, toolAlways bool) {
 			a.showToast("mcp · " + strings.TrimPrefix(tool, "mcp:") + " — не спрашивать больше")
 		default:
 			a.toggleAllowExec(true)
-			_ = a.persistUIPrefs()
+			_ = a.persistShellPerms()
 			a.showToast("shell · allow — на сессию")
 		}
 	}
@@ -143,7 +150,11 @@ func (a *App) persistLSPAutoInstall(on bool) error {
 // it used to approve every request, so turning it on also installed language
 // servers, let MCP servers run the user's model and ask them questions, and
 // ran MCP tools that write — none of which the switch names.
+// A question about a turn that has read untrusted text is never answered so.
 func (a *App) toolAllowedThisSession(tool, kind string) bool {
+	if isTaintPermission(kind) {
+		return false
+	}
 	if a.allowExec && isShellPermission(tool, kind) {
 		return true
 	}
@@ -163,14 +174,39 @@ func isShellPermission(tool, kind string) bool {
 	return kind == "" || strings.EqualFold(kind, "exec")
 }
 
-func (a *App) persistUIPrefs() error {
-	allowExec := a.allowExec
+// isTaintPermission is the question a turn asks after it has read text a
+// third party wrote (permission.KindTaint): only the person answers it, and
+// for one call.
+func isTaintPermission(kind string) bool { return strings.EqualFold(kind, permission.KindTaint) }
+
+// persistShellPerms remembers the shell switch for this workspace, in the
+// user's own trust store: it is their choice for their machine, and in
+// .orchestra.yml — where it used to go — it answered the consent prompts of
+// everyone who cloned the project. A key an earlier version left in the file
+// is taken out, as it would go on asking for trust.
+func (a *App) persistShellPerms() error {
+	if a.cfgStore == nil || a.cfgStore.path == "" {
+		return fmt.Errorf("no .orchestra.yml path configured")
+	}
+	if err := config.SetShellAllowed(a.cfgStore.path, a.allowExec); err != nil {
+		return err
+	}
+	err := a.cfgStore.MutateExisting(func(cfg *config.ProjectConfig) error {
+		if !cfg.DropShellAllowed() {
+			return errConfigUnchanged
+		}
+		return nil
+	})
+	if errors.Is(err, errConfigUnchanged) || errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	return err
+}
+
+func (a *App) persistTheme() error {
 	themeName := a.cfg.Theme
 	return a.cfgStore.Mutate(func(cfg *config.ProjectConfig) error {
-		cfg.UI.AllowExec = allowExec
-		if themeName != "" {
-			cfg.UI.Theme = themeName
-		}
+		cfg.UI.Theme = themeName
 		return nil
 	})
 }
@@ -187,6 +223,6 @@ func (a *App) cycleTheme() string {
 	}
 	a.cfg.Theme = next
 	theme.SetTheme(theme.ByName(next))
-	_ = a.persistUIPrefs()
+	_ = a.persistTheme()
 	return next
 }

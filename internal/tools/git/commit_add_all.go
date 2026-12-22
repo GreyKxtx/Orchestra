@@ -36,7 +36,7 @@ func (c *Client) addAllExceptOrchestraArtifacts(ctx context.Context) error {
 			map[string]any{"stderr": stderr, "exit": code})
 	}
 
-	prefix, stderr, code, err := c.runGit(ctx, 15*time.Second, "rev-parse", "--show-prefix")
+	prefix, stderr, code, err := c.readGit(ctx, 15*time.Second, "rev-parse", "--show-prefix")
 	if err != nil {
 		return err
 	}
@@ -58,7 +58,7 @@ func (c *Client) addAllExceptOrchestraArtifacts(ctx context.Context) error {
 		return protocol.NewError(protocol.ExecFailed, "cannot prepare commit exclusions", nil)
 	}
 
-	listed, stderr, code, err := c.runGit(ctx, 30*time.Second,
+	listed, stderr, code, err := c.readGit(ctx, 30*time.Second,
 		"ls-files", "-z", "--others", "--exclude-standard", "--exclude-from="+exclPath, "--", ".")
 	if err != nil {
 		return err

@@ -36,7 +36,7 @@
 - **Diff review (развёрнутый diff):** `↑↓` файл · `a` принять · `x` откат/исключить · `Enter` принять все / apply pending.
 - **Ctrl+R** — свернуть/развернуть Thinking (CoT).
 - Bare `d`/`t` не перехватывают ввод, если в composer есть текст.
-- **`/shell`** — toggle ask ↔ allow for session (persisted in `.orchestra.yml` `ui.allow_exec`).
+- **`/shell`** — toggle ask ↔ allow; remembered for the workspace in the user's `~/.orchestra/trusted-workspaces.json`.
 - **Enter while agent busy** — enqueue message; drains automatically when the turn completes.
 - **Permission modal** when ask + tool needs shell:
   - `[y]` once

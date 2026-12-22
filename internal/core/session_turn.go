@@ -240,7 +240,10 @@ func (t *sessionTurn) resolve(ctx context.Context) error {
 	}
 
 	t.applyOutput, err = resolveApplyOutput(c.cfg, params.ApplyOutput, &params.Apply, &params.Backup)
-	return err
+	if err != nil {
+		return err
+	}
+	return c.checkPatchExport(t.applyOutput, params.PatchPath)
 }
 
 // loadResumed makes a resumed turn the turn its checkpoint recorded: its
@@ -256,6 +259,9 @@ func (t *sessionTurn) loadResumed() error {
 	}
 	if err := json.Unmarshal(cp.Params, &t.recorded); err != nil {
 		return protocol.NewError(protocol.InvalidParams, fmt.Sprintf("resume %q: %v", cp.RunID, err), nil)
+	}
+	if t.recorded.PatchPath, err = t.c.resumedPatchPath(t.params.PatchPath, t.recorded.PatchPath); err != nil {
+		return err
 	}
 	t.params = t.recorded.applyToSession(t.params)
 	t.resumed = cp
