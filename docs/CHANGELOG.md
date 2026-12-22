@@ -92,6 +92,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - `apply --pipeline` is now a workflow that comes with Orchestra: `orchestra workflow run pipeline "..."` runs the same thing, and a `pipeline.yaml` in `.orchestra/workflows/` replaces it.
 - With `--pipeline --apply` nothing is written before the critic is done, whatever tools the coder uses, and `plan.json` and the summary list every file its attempts changed.
+- `apply --pipeline` without `--apply` shows its diff and the files it would change; it said that none changed.
 - A critic that rejects the change in plain words, without the formal verdict, is heard.
 - A workflow that sends work back stops at `max_attempts`; `on_exhausted: accept` lets it go on with the last answer.
 - Workflow stages can be reviews (`verdict: true`), have their own `max_steps`, see the files an earlier stage changed (`{stage.changes}`), and leave out an input that refers to a stage with nothing to say.

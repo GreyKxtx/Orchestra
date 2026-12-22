@@ -224,7 +224,7 @@ func runWorkflowRun(cmd *cobra.Command, args []string) error {
 		fmt.Fprintf(os.Stderr, "[workflow:%s] WARNING: stage %s ran out of attempts; went on with its last answer\n", w.Name, id)
 	}
 	if applyAtEnd {
-		resp, err := applyStaged(ctx, runner, true)
+		resp, err := applyStaged(ctx, runner, false, true)
 		if err != nil {
 			return fmt.Errorf("workflow %q: apply: %w", w.Name, err)
 		}

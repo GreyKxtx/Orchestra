@@ -908,3 +908,35 @@ func TestPipeline_AFileTheUserChangedMeanwhileIsKept(t *testing.T) {
 		})
 	}
 }
+
+// Without --apply the run is a preview, and it shows what it would write: the
+// plan had the edits, while the summary said that no file changed and diff.txt
+// was empty.
+func TestPipeline_APreviewShowsItsEdits(t *testing.T) {
+	dir := pipelineProject(t)
+	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("old\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	mock := &pipelineLLM{coder: func(c pipelineCall) *llm.CompleteResponse {
+		if c.step == 1 {
+			return finalAnswer("", map[string]any{"type": "file.search_replace", "path": "a.txt", "search": "old", "replace": "new"})
+		}
+		return nil
+	}}
+	res := runPipelineApply(t, mock, false)
+	if res.err != nil {
+		t.Fatalf("%v\n%s", res.err, res.stderr)
+	}
+	if got, _ := onDisk(t, dir, "a.txt"); got != "old\n" {
+		t.Errorf("a preview wrote a.txt: %q", got)
+	}
+	if got, _ := onDisk(t, dir, ".orchestra/diff.txt"); !strings.Contains(got, "a.txt") || !strings.Contains(got, "new") {
+		t.Errorf("diff.txt = %q", got)
+	}
+	if !strings.Contains(res.stdout, "a.txt") {
+		t.Errorf("stdout = %s", res.stdout)
+	}
+	if last := readLastResult(t, dir); last.Applied || !last.DryRun || strings.Join(last.ChangedFiles, ",") != "a.txt" {
+		t.Errorf("last_result.json = %+v", last)
+	}
+}
