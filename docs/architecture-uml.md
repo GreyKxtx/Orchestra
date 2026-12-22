@@ -632,4 +632,4 @@ flowchart LR
 | CKG | `internal/ckg/` |
 | Runtime bridge | `ckg.IngestTrace`, `internal/cli/runtime.go` |
 | Versions | `protocol/version.go` |
-| Session methods | `internal/core/session_rpc.go` |
+| Session methods | `internal/core/session_turn.go` (a turn's phases), `session_pending.go`, `session_compact.go`, `session_rpc.go` (the store) |
