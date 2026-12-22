@@ -30,6 +30,12 @@ type providerSpec struct {
 	// fixed default is refused by the providers whose ceiling is below it
 	// (DeepSeek's is 8192).
 	cloud bool
+
+	// completionDefault is the max_tokens sent when none is configured, for a
+	// hosted provider whose own default is no use: Workers AI stops at 256
+	// tokens, so a file written through a tool call arrived cut. 0 leaves the
+	// field to the provider (cloud above).
+	completionDefault int
 }
 
 // specFor picks the spec for an endpoint. provider is the config's provider
@@ -48,6 +54,10 @@ func specFor(provider, apiBase string) providerSpec {
 		}
 		if isAzureEndpoint(apiBase) {
 			return newSpec("azure")
+		}
+		// Per-account base, so the catalogue has no host to match above.
+		if host == "api.cloudflare.com" {
+			return newSpec("cloudflare")
 		}
 	}
 	switch strings.ToLower(strings.TrimSpace(provider)) {
@@ -68,6 +78,8 @@ func newSpec(key string) providerSpec {
 		s.modelsAuth = "x-api-key"
 	case "azure":
 		s.modelsAuth = "api-key"
+	case "cloudflare":
+		s.completionDefault = 16384
 	}
 	return s
 }

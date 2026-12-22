@@ -20,6 +20,15 @@ var modelWindows = []struct {
 	match  string
 	tokens int
 }{
+	// Cloudflare Workers AI serves these with a window of its own, often
+	// smaller than the vendor's (developers.cloudflare.com/workers-ai/models).
+	// First, because the family rows below match them too.
+	{"@cf/meta/llama-3.3-70b-instruct-fp8-fast", 24000},
+	{"@cf/meta/llama-4-scout", 131000},
+	{"@cf/openai/gpt-oss", 128000},
+	{"@cf/mistralai/mistral-small-3.1", 128000},
+	{"@cf/mistral/mistral-7b-instruct-v0.2", 15000},
+
 	// Anthropic
 	{"claude-3-haiku", 200000},
 	{"claude-3-opus", 200000},
