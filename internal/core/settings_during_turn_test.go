@@ -505,11 +505,13 @@ func TestSettings_ReadersBesideAWriter(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			for {
+				read()
+				// Without the pause the readers open one file forty thousand
+				// times, and go test then checks each opening for its cache.
 				select {
 				case <-stop:
 					return
-				default:
-					read()
+				case <-time.After(time.Millisecond):
 				}
 			}
 		}()
