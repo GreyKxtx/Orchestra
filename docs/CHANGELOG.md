@@ -24,6 +24,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Windows junctions out of the workspace** are refused again.
 - **`qwen2.5-coder-7b` on your own server** is no longer cleared on every load.
 - **Error texts in `llm_log.jsonl` and in OpenTelemetry traces** are stripped of keys.
+- **A setting changed while you edit `.orchestra.yml` by hand no longer replaces the file.** When the file does not parse at that moment, the save is refused and says which file and which line; it used to write the whole configuration over yours.
 
 ### Changed — the core keeps the chat (2026-12)
 
