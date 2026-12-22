@@ -8,6 +8,87 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased] — vNext
 
+### Fixed — workspace trust, API keys and what a command may do (2026-12)
+
+- **A cloned repository cannot trust itself.** `orchestra init` vouches only for the config it writes, not for an `.mcp.json` or `.orchestra.local.yml` that was already there; saving a setting vouches for that change alone, not for what a pull or an agent put on disk meanwhile; a YAML key that is not text is an error instead of a way past the check.
+- **Your API key goes only where you configured it.** A project that names its own endpoint no longer receives the key from `~/.orchestra/config.yml` before you trust it, through `llm`, `embed` or any provider.
+- **Switching providers keeps every key.** Choosing Anthropic in a project on OpenAI wrote the Anthropic key over the OpenAI one and could send it to OpenAI. Each provider now has its own variable, and one your shell already sets is not fought over.
+- **The shell switch is yours, not the project's.** The TUI keeps it in your own directory; `ui.allow_exec: true` in a repository needs trust. A project can no longer lift your `exec.deny` or your permission rules.
+- **After reading a web page or an issue, the agent asks a person.** Commands, pushes and pull requests then carry `kind: "taint"`, which auto mode does not answer, and the question shows the whole command.
+- **Nothing the model writes runs by itself.** File tools and final patches stay out of `.git`; looking at a repository's status or diff starts no program its config names; `tsc` after a worker needs consent to run commands.
+- **`project_root` and `apply.patch_dir` stay in the project.** A root outside the config's folder needs trust. Patches are exported inside the project unless you name another place, and pruning deletes only its own exports.
+- **The command allowlist reads a line as its shell does**, on cmd.exe too; what it cannot follow, such as `$'…'`, it refuses.
+- **Commands run without your tokens.** `GITHUB_TOKEN`, `GH_TOKEN`, `NPM_TOKEN` and other `…_TOKEN` variables are removed like API keys; name the ones you need in `exec.env_passthrough`. The git and GitHub tools keep them.
+- **`.orchestra.env` stays unread** under any spelling, through a link, and by `grep`.
+- **A permission rule holds however the model spells it:** a command with its arguments apart, `./config/x`, another case on Windows, or a patch in the final answer.
+- **Windows junctions out of the workspace** are refused again.
+- **`qwen2.5-coder-7b` on your own server** is no longer cleared on every load.
+- **Error texts in `llm_log.jsonl` and in OpenTelemetry traces** are stripped of keys.
+
+### Fixed — the chat in the browser, VS Code and the desktop app (2026-12)
+
+- **An answer with an empty heading no longer freezes the window.** `### ` at the end of a streamed line sent the markdown parser into an endless loop, and reopening the chat froze it again.
+- **Answers show tables, small headings, quotes and lists inside lists.** Numbered steps keep their numbers around what is written under them. Everything stays escaped.
+- **A turn stays in its own chat.** Its words, tools, spend, answer and end were drawn in whichever chat was open. Coming back to a chat whose turn still runs shows the turn so far. Web and VS Code.
+- **The review bar stays with the chat its edits came from**, and Accept and Discard act on that chat alone.
+- **A message sent while disconnected goes back into the composer** with its files, and the page reconnects at once.
+- **A rewound chat is drawn whole**, with its tool blocks, files and buttons; a message just sent gets Rewind and Branch when its turn ends.
+- **A command's output is live again on the web**, and a subagent's no longer lands in the main turn's block in VS Code.
+- **After untrusted text the prompt says why it is asked**, Auto never answers it, and a yes counts for that one call.
+- **Two questions asked at once are answered one after the other.** On the web the first used to wait for ever.
+- **VS Code: the Subagents tab has its names and its tree**, the browser switches work, and the context gauge moves before the answer.
+- **The page and the VS Code panel speak the reader's language** in notes, errors and lists; the conversation is announced to screen readers.
+- **Desktop: no black console window beside the app.** A core that stops by itself is reported with its last words and an offer to start again; a core of another version gets a warning.
+
+### Fixed — edits and the code graph (2026-12)
+
+- **An edit with a typo in its search no longer glues the next line on.** When only the fuzzy passes found the block, the line break after it was replaced too, and `}` and the next statement ended up on one line. A match now ends where the search ends, as an exact one does.
+- **The code graph leaves out build output.** `.next`, `target`, `.venv` and the like are skipped (`!target/` in an ignore file takes one back), every `.gitignore` in the project is followed by git's own rules, and files over 512 KB are left out. `/orchestra` in a `.gitignore` no longer hides `cmd/orchestra`. What becomes ignored leaves the graph, and the database shrinks.
+- **Go modules below the project's root are linked.** Each file is named by the nearest `go.mod`, so calls between packages, and between the modules of one repository, are in the graph.
+- **A call is linked only to code it can reach.** A JavaScript call to `render` could be linked to a Go function of that name. Calls now stay within related languages and prefer the same file, the package and the imports; an ambiguous name is left unlinked.
+- **More of each language is in the graph.** Classes in plain JavaScript, Elixir modules and functions, Swift calls, Rust method calls and Kotlin packages were missing, and calls were credited to the class instead of the method. Existing graphs are read again once.
+- **A damaged `ckg.db` no longer stops Orchestra.** The file is set aside as `ckg.db.bad` and the graph is built again; if that fails, Orchestra works without it and says so. The same goes for a database made by a newer version.
+- **The graph no longer goes stale quietly.** A file saved while it was being read is read again, a file locked for a moment keeps its symbols, and saving one file of a Go package keeps what the other files import.
+- **The file watcher closes cleanly on Windows** while folders are being created, and one folder it cannot follow no longer costs it the folders next to it.
+- **A project folder with `#` in its name** keeps its code graph inside the project.
+- **`ast_rename` works on what the turn has already changed.** It read the disk past the turn's own edits: a second rename in one file failed as stale for good, a name the turn had just introduced had "0 occurrences", and a file it had just created was "not found".
+- **Windows: a folder of an open project can be renamed.** The watcher held every directory open, and Windows refuses to rename a folder that has an open one below it. One watch on the project's root now sees the whole tree.
+- **`ckg-ui`, `ckg embed` and the `runtime` commands** set a damaged graph aside and build it again too.
+
+### Fixed — edits that wait for you, and chats that do not get in each other's way (2026-12)
+
+- **Edits you have not accepted survive the next message.** Sending another message dropped them. They now wait until you accept or discard them, across messages, failed turns, rewind and a restart, and the model works on top of them.
+- **Accepting or discarding one file touches that file only.** Files with the same name in other folders were accepted or discarded with it.
+- **Accepting never overwrites a newer version of a file.** After a restart, an edit was written over changes made by hand since. It is now refused, the file is named, and nothing is written.
+- **Accepting while the agent works is safe.** A newer version the agent has made meanwhile keeps waiting.
+- **Changing the model or a setting no longer waits for other chats.** It takes effect from the next message; a running turn keeps the model it started with. MCP servers cannot be changed during a turn, and the call says so at once.
+- **Compacting a chat keeps other messages out until it is done, and can be cancelled.** If the result cannot be saved, the history stays as it was and you are told.
+- **A deleted chat stays deleted.** A turn still running could write it back.
+- **Model calls stay in the telemetry trace after the model is changed.**
+- **The event log says how many of its lines could not be read**, and starting a turn no longer reads the whole log.
+
+### Fixed — agents, subagents and providers (2026-12)
+
+- **A subagent that ran out of steps is not "done".** One stopped by its step limit or the circuit breaker ends as `incomplete`: its edits are kept, the agent that started it is told what is unfinished, and tasks that depend on it do not start. A skill, a workflow stage or a pipeline stage stopped that way is an error with what it had so far.
+- **A stopped turn names the subagents it cancelled.**
+- **An error or Stop after a mode switch keeps the turn.** The conversation after the switch was lost. The new mode also gets its planner, its plan file and its agency, and a resumed turn starts in it.
+- **"Да нет, не надо" is a no.** A mode switch needs a clear yes.
+- **Deleting or renaming a large file no longer breaks the TUI and `--via-core`.** Files over 256 KB are summarised, messages go up to 64 MB, and a larger one fails its own request instead of the connection.
+- **Cloudflare answers are no longer cut at 256 tokens**, and five of its models have their real context windows.
+- **A prompt limit you set is a limit.** `context_kb` and `max_prompt_bytes` grew to the model's window whatever they said.
+- **One worker no longer overwrites a file another has just created** without reading it.
+- **`src/App.tsx` and `src/app.tsx` are one file on Windows** in a turn's edits.
+- **A build in a preview is not an edit.** What `.gitignore` covers stays in the preview's copy of the project.
+- **Previews on Windows see `node_modules`** without symlink rights, try again after a failure, and clean up after a crash.
+- **The orchestrator cannot wave itself past the PRD and the contract.** Once a job goes by the phases, skipping them, switching to a hotfix and approving the PRD are questions to you. A small job still starts at once.
+- **A worker's result is no longer lost from a department's notes** when the lead writes them at the same moment.
+- **A playbook that could not be read is not overwritten.** A locked or unreadable department playbook was taken for a missing one, and the merge wrote a fresh one over it.
+
+### Changed — building and releasing (2026-12)
+
+- **Go 1.26.12 and `golang.org/x/net` 0.64** close the 17 known vulnerabilities `govulncheck` found in the code Orchestra calls.
+- **A release is tested before it is published**, only a version tag starts one, and the installers say what to do while there is no release to download.
+
 ### Fixed — edits that landed off their place in CRLF files (2026-12)
 
 - **A search block with a typo in it lands where it belongs in a CRLF file.** When neither the exact nor the whitespace passes find the block, the anchor and fuzzy passes do; they took its place from a copy of the file with LF endings, so the edit landed one byte early for every line above it, cut the text before the block and left the block's own tail behind — with no error, since the applier re-checks the text cut from that same place. Offsets are now into the file as it is.
