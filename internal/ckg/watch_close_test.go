@@ -39,7 +39,7 @@ func TestWatcher_CloseWhileDirectoriesAppear(t *testing.T) {
 		}()
 		select {
 		case <-closed:
-		case <-time.After(5 * time.Second):
+		case <-time.After(30 * time.Second): // a busy disk alone has taken over five
 			t.Fatalf("round %d: Close hangs", i)
 		}
 		<-made
