@@ -9464,6 +9464,9 @@
       case "questionAsk":
         showQuestionOverlay(Array.isArray(msg.questions) ? msg.questions : []);
         break;
+      case "asksDropped":
+        hideOverlay();
+        break;
       case "clearMessages":
         resetTrajectory();
         sendQueue = [];

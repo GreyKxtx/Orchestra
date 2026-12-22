@@ -9794,6 +9794,9 @@
       case "questionAsk":
         showQuestionOverlay(Array.isArray(msg.questions) ? msg.questions : []);
         break;
+      case "asksDropped":
+        hideOverlay();
+        break;
       case "clearMessages":
         resetTrajectory();
         sendQueue = [];
@@ -10297,7 +10300,7 @@
    * Per-project session state. The renderer shows one project at a time, so
    * exactly one of these is "current"; the others are what a switch restores.
    * @type {Map<string, {sessionId: string, inFlightTurnId: any, turnSessionId: string, workspaceRoot: string,
-   *   status: string, pendingAsk: any, llm: any, pending: Map<string, {ops: any[], diff: any[]}>, pendingSeq: number,
+   *   status: string, pendingAsk: any, asksBehind: any[], llm: any, pending: Map<string, {ops: any[], diff: any[]}>, pendingSeq: number,
    *   ready: boolean, painting: any, opening: any}>}
    */
   const perProject = new Map();
@@ -10318,6 +10321,8 @@
         ready: false,
         status: "idle",
         pendingAsk: null,
+        // Requests of the core that wait behind that one; see handleServerRequest.
+        asksBehind: [],
         // The core's last answer about the model and its window; see pushLLMInfo.
         llm: null,
         // Edits waiting for review, by session; see keepPending.
@@ -12335,6 +12340,7 @@
    */
   function dropTurnAsk(projectId) {
     const st = projectState(projectId);
+    st.asksBehind = [];
     if (!st.pendingAsk) {
       return;
     }
@@ -12353,6 +12359,12 @@
    */
   function handleServerRequest(projectId, msg) {
     const st = projectState(projectId);
+    // There is room for one: subagents run in parallel, and a second request
+    // used to take the first one's place, which then waited for ever.
+    if (st.pendingAsk && (msg.method === "permission/request" || msg.method === "question/ask")) {
+      st.asksBehind.push(msg);
+      return;
+    }
     switch (msg.method) {
       case "permission/request":
         st.pendingAsk = {
@@ -12413,12 +12425,13 @@
     if (!displayedAsk) {
       return; // stale click; nothing is on screen to answer
     }
-    const st = projectState(displayedAsk.projectId);
+    const projectId = displayedAsk.projectId;
+    const st = projectState(projectId);
     if (p.type === "permissionReply") {
       if (!st.pendingAsk || st.pendingAsk.kind !== "permission" || displayedAsk.kind !== "permission") {
         return; // stale click; answering some other id would be worse
       }
-      connFor(displayedAsk.projectId).reply(displayedAsk.id, {
+      connFor(projectId).reply(displayedAsk.id, {
         approved: Boolean(p.approved),
         always: Boolean(p.always),
       });
@@ -12426,7 +12439,7 @@
       if (!st.pendingAsk || st.pendingAsk.kind !== "question" || displayedAsk.kind !== "question") {
         return;
       }
-      connFor(displayedAsk.projectId).reply(displayedAsk.id, {
+      connFor(projectId).reply(displayedAsk.id, {
         answers: Array.isArray(p.answers) ? p.answers : [],
       });
     } else {
@@ -12435,6 +12448,10 @@
     st.pendingAsk = null;
     st.status = st.inFlightTurnId !== null ? "working" : "idle";
     clearDisplayedAsk();
+    const next = st.asksBehind.shift();
+    if (next) {
+      handleServerRequest(projectId, next);
+    }
     renderProjects();
   }
   // The projects module: the rail, one connection per open project, and the
@@ -12691,6 +12708,7 @@
         st.inFlightTurnId = null;
         st.turnSessionId = "";
         st.pendingAsk = null;
+        st.asksBehind = [];
         forgetTurnRecords(id);
         st.status = "idle";
         scheduleReconnect(id);

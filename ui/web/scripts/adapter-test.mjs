@@ -1410,6 +1410,23 @@ test("permission/request opens the overlay and the reply goes back with the same
   assert.equal(reply.result.approved, true);
 });
 
+// The agent can put a question while a subagent waits for a permission. The
+// second used to take the first one's place, and the first waited for ever.
+test("two things asked at once are answered one after the other", async () => {
+  const b = await ready(loadBundle());
+  b.deliver({ jsonrpc: "2.0", id: "ask-1", method: "permission/request", params: { tool: "bash", kind: "exec" } });
+  b.deliver({ jsonrpc: "2.0", id: "ask-2", method: "question/ask", params: { questions: [{ question: "Which?" }] } });
+  const asked = () => b.inbound.filter((m) => m.type === "permissionRequest" || m.type === "questionAsk").map((m) => m.type);
+  assert.deepEqual(asked(), ["permissionRequest"], "the second question covered the first");
+
+  dispatch(b, { type: "permissionReply", approved: true, always: false });
+  assert.equal(b.sent.find((m) => m.id === "ask-1")?.result.approved, true);
+  assert.deepEqual(asked(), ["permissionRequest", "questionAsk"]);
+
+  dispatch(b, { type: "questionReply", answers: ["this"] });
+  assert.deepEqual(b.sent.find((m) => m.id === "ask-2")?.result.answers, ["this"]);
+});
+
 // "Auto" is the person's word about what they asked for. After the turn has
 // read a web page or an issue, the command may be that text's idea.
 test("Auto never answers for a turn that read untrusted text", async () => {

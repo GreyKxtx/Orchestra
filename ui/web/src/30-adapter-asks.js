@@ -41,6 +41,7 @@
    */
   function dropTurnAsk(projectId) {
     const st = projectState(projectId);
+    st.asksBehind = [];
     if (!st.pendingAsk) {
       return;
     }
@@ -59,6 +60,12 @@
    */
   function handleServerRequest(projectId, msg) {
     const st = projectState(projectId);
+    // There is room for one: subagents run in parallel, and a second request
+    // used to take the first one's place, which then waited for ever.
+    if (st.pendingAsk && (msg.method === "permission/request" || msg.method === "question/ask")) {
+      st.asksBehind.push(msg);
+      return;
+    }
     switch (msg.method) {
       case "permission/request":
         st.pendingAsk = {
@@ -119,12 +126,13 @@
     if (!displayedAsk) {
       return; // stale click; nothing is on screen to answer
     }
-    const st = projectState(displayedAsk.projectId);
+    const projectId = displayedAsk.projectId;
+    const st = projectState(projectId);
     if (p.type === "permissionReply") {
       if (!st.pendingAsk || st.pendingAsk.kind !== "permission" || displayedAsk.kind !== "permission") {
         return; // stale click; answering some other id would be worse
       }
-      connFor(displayedAsk.projectId).reply(displayedAsk.id, {
+      connFor(projectId).reply(displayedAsk.id, {
         approved: Boolean(p.approved),
         always: Boolean(p.always),
       });
@@ -132,7 +140,7 @@
       if (!st.pendingAsk || st.pendingAsk.kind !== "question" || displayedAsk.kind !== "question") {
         return;
       }
-      connFor(displayedAsk.projectId).reply(displayedAsk.id, {
+      connFor(projectId).reply(displayedAsk.id, {
         answers: Array.isArray(p.answers) ? p.answers : [],
       });
     } else {
@@ -141,5 +149,9 @@
     st.pendingAsk = null;
     st.status = st.inFlightTurnId !== null ? "working" : "idle";
     clearDisplayedAsk();
+    const next = st.asksBehind.shift();
+    if (next) {
+      handleServerRequest(projectId, next);
+    }
     renderProjects();
   }

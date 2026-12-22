@@ -146,9 +146,12 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
   private readonly untold = new Map<string, HostToWebview[]>();
   /** Orders trajectory fetches — see refreshTrajectory. */
   private trajectorySeq = 0;
-  /** Critical messages re-posted after a webview reload ("ready"). */
-  private pendingPermission: PermissionRequestPayload | undefined;
-  private pendingQuestions: QuestionItemPayload[] | undefined;
+  /**
+   * What the core waits for an answer to, oldest first. The page has room for
+   * one and its reply names none, so it is shown the first; the next follows
+   * its answer. Two at once are ordinary: subagents run in parallel.
+   */
+  private readonly asks: Array<Extract<HostToWebview, { type: "permissionRequest" | "questionAsk" }>> = [];
   /** Edits waiting for review, by the session whose turn staged them. */
   private readonly pendingOps = new Map<string, PendingOpsPayload>();
   /** Counts their changes, so that a session.get asked before one does not undo it. */
@@ -215,19 +218,24 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
         void this.showPermissionDialog(request);
         return;
       }
-      this.pendingPermission = request;
-      this.post({ type: "permissionRequest", request });
+      this.ask({ type: "permissionRequest", request });
     };
     const onQuestion = (questions: QuestionItemPayload[]): void => {
       if (!this.webviewTarget()) {
         void this.showQuestionDialog(questions);
         return;
       }
-      this.pendingQuestions = questions;
-      this.post({ type: "questionAsk", questions });
+      this.ask({ type: "questionAsk", questions });
+    };
+    const onAsksDropped = (): void => {
+      if (this.asks.length > 0) {
+        this.asks.length = 0;
+        this.post({ type: "asksDropped" });
+      }
     };
     this.session.on("permissionRequest", onPermission);
     this.session.on("questionAsk", onQuestion);
+    this.session.on("asksDropped", onAsksDropped);
 
     this.disposables.push({
       dispose: () => {
@@ -237,6 +245,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
         this.session.off("status", onStatus);
         this.session.off("permissionRequest", onPermission);
         this.session.off("questionAsk", onQuestion);
+        this.session.off("asksDropped", onAsksDropped);
       },
     });
 
@@ -939,11 +948,8 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
           void this.refreshCredits();
           // Re-deliver dialogs/state that were posted while the webview was
           // being recreated — otherwise the core waits forever on an answer.
-          if (this.pendingPermission && this.session.hasPendingServerRequests()) {
-            this.post({ type: "permissionRequest", request: this.pendingPermission });
-          }
-          if (this.pendingQuestions && this.session.hasPendingServerRequests()) {
-            this.post({ type: "questionAsk", questions: this.pendingQuestions });
+          if (this.asks[0]) {
+            this.post(this.asks[0]);
           }
           return;
         case "attach": {
@@ -1241,19 +1247,25 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
           return;
         }
         case "permissionReply": {
-          this.pendingPermission = undefined;
+          if (this.asks[0]?.type !== "permissionRequest") {
+            return; // a stale click: it answers nothing that is on screen
+          }
           this.session.resolvePermission({
             approved: Boolean(msg.approved),
             always: Boolean(msg.always),
           });
+          this.askNext();
           return;
         }
         case "questionReply": {
-          this.pendingQuestions = undefined;
+          if (this.asks[0]?.type !== "questionAsk") {
+            return;
+          }
           const answers = Array.isArray(msg.answers)
             ? msg.answers.filter((a): a is string => typeof a === "string")
             : [];
           this.session.resolveQuestion(answers);
+          this.askNext();
           return;
         }
         case "mentionSearch": {
@@ -2749,6 +2761,21 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
 
   private post(msg: HostToWebview): void {
     void this.webviewTarget()?.postMessage(msg);
+  }
+
+  private ask(msg: ChatPanel["asks"][number]): void {
+    this.asks.push(msg);
+    if (this.asks.length === 1) {
+      this.post(msg);
+    }
+  }
+
+  /** The first one is answered; show the one behind it. */
+  private askNext(): void {
+    this.asks.shift();
+    if (this.asks[0]) {
+      this.post(this.asks[0]);
+    }
   }
 
   private async showPermissionDialog(request: PermissionRequestPayload): Promise<void> {

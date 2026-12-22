@@ -127,11 +127,14 @@ export class ChatHost {
     (this.session as unknown as { handleNotification(m: string, p: unknown): void }).handleNotification(method, params);
   }
 
+  private asks = 0;
+
   /** Something the core asks; resolves with the answer it is given. */
   ask(method: string, params: Params): Promise<unknown> {
+    const id = ++this.asks;
     return (
       this.session as unknown as { handleServerRequest(m: string, p: unknown, id: number): Promise<unknown> }
-    ).handleServerRequest(method, params, 1);
+    ).handleServerRequest(method, params, id);
   }
 
   event(sessionId: string, params: Params): void {

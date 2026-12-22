@@ -356,6 +356,8 @@ export type HostToWebview =
   | { type: "appliedOps"; diff: PendingFileDiff[] }
   | { type: "permissionRequest"; request: PermissionRequestPayload }
   | { type: "questionAsk"; questions: QuestionItemPayload[] }
+  /** Nobody waits for the answer any more: the turn that asked was stopped. */
+  | { type: "asksDropped" }
   | { type: "error"; message: string }
   | { type: "turnStart" }
   | { type: "turnComplete"; ok: boolean; queuedNext?: boolean }

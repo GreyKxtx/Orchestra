@@ -140,6 +140,8 @@ export interface CoreSessionEvents {
   stderr: (line: string) => void;
   permissionRequest: (request: PermissionRequestPayload) => void;
   questionAsk: (questions: QuestionItemPayload[]) => void;
+  /** Everything asked so far has been answered for the person: a stop, a core that is gone. */
+  asksDropped: () => void;
 }
 
 /**
@@ -1641,11 +1643,6 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
     };
   }
 
-  /** Whether any permission/question dialog is still waiting for an answer. */
-  hasPendingServerRequests(): boolean {
-    return this.permissionResolvers.size > 0 || this.questionResolvers.size > 0;
-  }
-
   resolvePermission(decision: { approved: boolean; always?: boolean; reason?: string }): void {
     // FIFO: answer the oldest outstanding request (UI shows them in order).
     const first = this.permissionResolvers.entries().next();
@@ -1681,6 +1678,7 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
       resolve({ answers: [] });
     }
     this.questionResolvers.clear();
+    this.emit("asksDropped");
   }
 
   /**
