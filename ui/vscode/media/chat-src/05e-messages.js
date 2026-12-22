@@ -18,13 +18,6 @@
       diagnostics: tb.diagnostics,
       durationMs: tb.durationMs,
     });
-    if (toolKind(tb.name) === "write" && (tb.diffBefore !== undefined || tb.diffAfter !== undefined)) {
-      const fp = toolPathFromArgs(tb.name || "", tb.argsRaw || "", tb.result || "");
-      if (fp && isMutatingToolBlock(block)) {
-        rememberBlockDiff(block, tb.diffBefore || "", tb.diffAfter || "");
-        void attachInlineToolDiff(block, fp, tb.diffBefore || "", tb.diffAfter || "");
-      }
-    }
   }
 
   /**
@@ -201,7 +194,7 @@
         if (stats && fp && stats.textContent.trim()) {
           e.preventDefault();
           e.stopPropagation();
-          const d = findDiffForPath(fp);
+          const d = blockDiff(block);
           openDiffMessage(fp, d?.before || "", d?.after || "", e.shiftKey);
           return;
         }
@@ -333,7 +326,7 @@
       toolArgs.set(id, next);
       updateToolHead(block, msg.toolName, next, "", true);
       if (toolKind(msg.toolName) === "write") {
-        tryShowWriteDiff(block, msg.toolName, next, "");
+        tryShowWriteDiff(block, msg.toolName, next, "", false);
       }
       if (msg.scope !== "child") {
         trackSubagent(msg, "update", next);
@@ -388,7 +381,7 @@
       }
 
       if (!folds) {
-        tryShowWriteDiff(block, msg.toolName, argsRaw, msg.content || "");
+        tryShowWriteDiff(block, msg.toolName, argsRaw, msg.content || "", true);
       }
 
       if (msg.scope !== "child") {

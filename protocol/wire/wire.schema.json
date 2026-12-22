@@ -833,7 +833,7 @@
       "type": "object"
     },
     "MCPServerParams": {
-      "description": "MCPServerParams is the JSON shape for one MCP server (upsert / test).",
+      "description": "MCPServerParams is the JSON shape for one MCP server (upsert / test).\nUpdating a server, mcp.upsert keeps what is not here (its URL, headers,\nsampling and sign-in); a command takes the place of the URL.",
       "properties": {
         "allowed_tools": {
           "items": {
@@ -915,6 +915,10 @@
             "type": "string"
           },
           "type": "array"
+        },
+        "url": {
+          "description": "a remote server's address, in place of command",
+          "type": "string"
         }
       },
       "required": [
@@ -1013,7 +1017,7 @@
       "type": "object"
     },
     "MCPUpsertParams": {
-      "description": "MCPUpsertParams adds or replaces a server by name.",
+      "description": "MCPUpsertParams adds or updates a server by name.",
       "properties": {
         "persist": {
           "description": "default true",

@@ -467,26 +467,24 @@
       if (e.target.closest?.(".diff-preview-name")) return;
       const fp = block.dataset.filePath || "";
       if (!fp) return;
-      const d = findDiffForPath(fp);
+      const d = blockDiff(block);
       e.preventDefault();
       openDiffMessage(fp, d?.before || "", d?.after || "", /** @type {MouseEvent} */ (e).shiftKey);
     });
   }
 
-  function tryShowWriteDiff(block, name, argsRaw, content) {
+  /** @param {boolean} done the call has ended: its arguments are whole */
+  function tryShowWriteDiff(block, name, argsRaw, content, done) {
     if (!block || toolKind(name) !== "write") return;
     const filePath = toolPathFromArgs(name, argsRaw, content || "");
     if (!filePath) return;
     block.dataset.filePath = filePath;
     block.dataset.argsRaw = argsRaw || "";
-    let diff = findDiffForPath(filePath);
-    if (!diff) {
-      diff = extractDiffFromTool(name, argsRaw, content || "");
-    }
+    const diff = coreDiffForPath(filePath) || extractDiffFromTool(name, argsRaw, content || "");
     if (diff) {
       rememberBlockDiff(block, diff.before || "", diff.after || "");
     }
-    if (diff && (diff.before || diff.after)) {
+    if (diff && (done || diff.before || diff.after)) {
       void attachInlineToolDiff(block, filePath, diff.before || "", diff.after || "");
     } else {
       attachToolDiffShell(block, filePath);

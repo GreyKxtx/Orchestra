@@ -57,41 +57,6 @@
     forgetTurnRecords(projectId);
   }
 
-  // ---- what the composer says about the model -----------------------------
-  //
-  // The model pill and the context gauge under the input read two renderer
-  // messages: header (model, provider) and contextInfo (the window and the
-  // reply budget) — ui/vscode/media/chat-src/07-events.js. The editor's host
-  // sends both from the core's own answer (panel.ts refreshHeaderAndHistory).
-  // This host used to send a header with no model on every switch and no
-  // contextInfo at all, so the pill kept whichever project's model it had
-  // seen last and the gauge measured against a 128K default that was nobody's
-  // window.
-
-  /**
-   * The ceiling the gauge measures against. num_ctx is the window the request
-   * asks the server for; context_tokens is the most the model can take, from
-   * the catalogue or the server's own answer. A prompt has to fit under both,
-   * so the smaller one is the real limit: a local model run with num_ctx 20000
-   * overflows at 20000 however large its catalogue entry says it could be.
-   * @param {any} numCtx @param {any} contextTokens
-   */
-  function contextLimitFor(numCtx, contextTokens) {
-    const asked = Number(numCtx) > 0 ? Number(numCtx) : 0;
-    const most = Number(contextTokens) > 0 ? Number(contextTokens) : 0;
-    if (asked > 0 && most > 0) {
-      return Math.min(asked, most);
-    }
-    return asked || most || 128000;
-  }
-
-  /**
-   * Ask the core what the project is talking to, keep the answer with the
-   * project, and tell the composer if that project is the one on screen. Kept
-   * per project so a switch can repaint from the last answer at once
-   * (postLLMInfo) while a fresh read is on its way.
-   * @param {string} projectId
-   */
   /**
    * What the core leaves out until this workspace is trusted — its MCP
    * servers, hooks, consent settings — said in the transcript with the
@@ -117,6 +82,13 @@
     toRenderer({ type: "systemNote", text: i18n("web.trust_ignored", { ignored: ignored.join(", ") }) });
   }
 
+  /**
+   * Ask the core what the project is talking to, keep the answer with the
+   * project, and tell the composer if that project is the one on screen. Kept
+   * per project so a switch can repaint from the last answer at once
+   * (postLLMInfo) while a fresh read is on its way.
+   * @param {string} projectId
+   */
   async function pushLLMInfo(projectId) {
     const conn = connFor(projectId);
     if (!conn) {
@@ -138,7 +110,7 @@
     st.llm = {
       model: String(llm.model || ""),
       provider: String(llm.provider || ""),
-      contextLimit: contextLimitFor(llm.num_ctx, llm.context_tokens),
+      contextLimit: contextLimitOf({ numCtx: Number(llm.num_ctx) || 0, contextTokens: Number(llm.context_tokens) || 0 }),
       maxResponseTokens: maxTokens > 0 ? maxTokens : 4096,
     };
     if (projectId === currentProjectId) {
@@ -232,128 +204,23 @@
   }
 
   /**
-   * A saved transcript in the shape the renderer draws it.
-   *
-   * The session file keeps a message the way Go writes it — tool_blocks,
-   * args_raw, duration_ms, attachments — and the renderer (shared with the
-   * editor's webview) reads toolBlocks, argsRaw, durationMs, files. Posting
-   * the raw rows straight through, as this used to, restored the words and
-   * silently dropped everything else. Mirrors the mapping panel.ts does for
-   * the editor.
-   * @param {any[]} uiMessages
+   * A saved transcript as the renderer draws it.
+   * @param {any[]} rows session.get's ui_messages, all of them: their places count
    */
-  function historyMessagesFrom(uiMessages) {
-    const list = Array.isArray(uiMessages) ? uiMessages : [];
-    const out = [];
-    list.forEach((m, idx) => {
-      if (!m || typeof m !== "object") {
-        return;
-      }
-      const role = m.role === "user" ? "user" : m.role === "system" ? "system" : "assistant";
-      const text = String(m.text || m.content || "");
-      const segments = role === "assistant" ? historyPartsOf(m) : [];
-      const reasoning = String(m.reasoning || "").trim();
-      const toolBlocks = historyCallsOf(m.tool_blocks);
-      const files = (Array.isArray(m.attachments) ? m.attachments : [])
-        .filter((a) => a && (a.path || a.name))
-        .map((a) => ({
-          name: String(a.name || String(a.path || "").split(/[\\/]/).pop() || "file"),
-          path: String(a.path || ""),
-          ext: a.ext ? String(a.ext) : undefined,
-          kind: a.kind === "image" ? "image" : "file",
-        }));
-      if (!text && !reasoning && toolBlocks.length === 0 && files.length === 0 && segments.length === 0) {
-        return;
-      }
-      // A message sent during a turn is the person's, drawn as theirs; it is
-      // not a turn of its own, so it has nothing to rewind to.
-      const interjection = m.role === "system" && m.system_kind === "interjection";
-      const row = { role: interjection ? "user" : role, text };
-      // The index into the core's own list: rewind aims at it, so it counts
-      // every row, including any this loop leaves out.
-      if (role === "user") row.uiIndex = idx;
-      if (files.length) row.files = files;
-      if (role === "system" && !interjection) row.systemKind = String(m.system_kind || "");
-      if (segments.length) {
-        row.segments = segments;
-      } else {
-        if (reasoning) row.reasoning = reasoning;
-        if (toolBlocks.length) row.toolBlocks = toolBlocks;
-      }
-      out.push(row);
-    });
-    return out;
-  }
-
-  /**
-   * A saved answer's parts in the order it was made, or none for one saved
-   * before the order was kept: its flat fields are all there is.
-   * @param {any} m @returns {any[]}
-   */
-  function historyPartsOf(m) {
-    const out = [];
-    for (const seg of Array.isArray(m.segments) ? m.segments : []) {
-      if (!seg) continue;
-      if (seg.kind === "tools") {
-        const tools = historyCallsOf(seg.tools);
-        if (tools.length) out.push({ kind: "tools", tools });
-      } else if (seg.kind === "notice") {
-        if (seg.text) out.push({ kind: "notice", noticeKind: seg.notice_kind || "", text: seg.text });
-      } else if (seg.kind === "text" || seg.kind === "reasoning") {
-        if (seg.text) out.push({ kind: seg.kind, text: seg.text });
-      }
-    }
-    return out;
-  }
-
-  /** Saved calls, renderer-spelled. @param {any} raw */
-  function historyCallsOf(raw) {
-    return (Array.isArray(raw) ? raw : [])
-      .filter((t) => t && t.name)
-      .map((t) => ({
-        id: t.id,
-        name: t.name,
-        argsRaw: t.args_raw || t.args_preview || "",
-        status: t.status || "completed",
-        result: t.result || "",
-        diagnostics: Array.isArray(t.diagnostics) && t.diagnostics.length ? t.diagnostics : undefined,
-        durationMs: typeof t.duration_ms === "number" && t.duration_ms > 0 ? t.duration_ms : undefined,
-      }));
-  }
-
-  /**
-   * The last measured prompt in a saved transcript. The core writes each
-   * assistant message's prompt_ctx and tokens_out into the session file
-   * (internal/sessionfile/uimessage.go); reopening a session paints the gauge
-   * from them, as panel.ts does, instead of showing an empty ring over a
-   * conversation that is plainly not empty. Messages without the fields leave
-   * it empty, which is the truth: nothing was measured.
-   * @param {any[]} uiMessages
-   */
-  function postRestoredUsage(uiMessages) {
-    const msgs = Array.isArray(uiMessages) ? uiMessages : [];
-    let prompt = 0;
-    let completion = 0;
-    for (const m of msgs) {
-      if (!m || String(m.role || "").toLowerCase() !== "assistant") {
-        continue;
-      }
-      if (Number(m.prompt_ctx) > 0) {
-        prompt = Number(m.prompt_ctx);
-      } else if (prompt === 0 && Number(m.tokens_in) > 0) {
-        prompt = Number(m.tokens_in);
-      }
-      if (Number(m.tokens_out) > 0) {
-        completion = Number(m.tokens_out);
-      }
-    }
-    if (prompt <= 0) {
-      return;
-    }
-    toRenderer({
-      type: "stepUsage",
-      usage: { prompt_tokens: prompt, completion_tokens: completion, source: "restored" },
-    });
+  function savedMessagesOf(rows) {
+    return rows
+      .map((m, index) => {
+        const files = (m.attachments || [])
+          .filter((a) => a && (a.path || a.name))
+          .map((a) => ({
+            name: String(a.name || String(a.path || "").split(/[\\/]/).pop() || "file"),
+            path: String(a.path || ""),
+            ext: a.ext ? String(a.ext) : undefined,
+            kind: a.kind === "image" ? "image" : "file",
+          }));
+        return savedMessage(m, index, savedText(m), files);
+      })
+      .filter(Boolean);
   }
 
   /**
@@ -582,11 +449,11 @@
       }
       const rec = peekTurnRecord(projectId, sessionId);
       const live = rec ? turnBelowHistory(rec, view, running) : null;
-      const rows = live ? live.history : view.ui_messages;
-      toRenderer({ type: "history", messages: historyMessagesFrom(rows) });
-      postRestoredUsage(rows);
+      const rows = live ? live.history : view.ui_messages || [];
+      toRenderer({ type: "history", messages: savedMessagesOf(rows) });
+      toRenderer({ type: "stepUsage", usage: restoredUsage(rows) });
       if (pendingSeq === st.pendingSeq) {
-        const waiting = view.has_pending ? parsePendingOpsPayload(view.pending) : null;
+        const waiting = view.has_pending ? parsePendingOps(view.pending) : null;
         if (waiting) {
           keepPending(projectId, sessionId, waiting);
         } else if (!view.has_pending && !running) {
@@ -595,11 +462,10 @@
         }
       }
       if (live && live.draw) {
-        if (live.echo && rec.prompt) {
-          const files = rec.prompt.files;
-          toRenderer({ type: "userEcho", echoId: rec.echoId, text: rec.prompt.text, files: files.length ? files : undefined });
+        if (live.echo) {
+          toRenderer(rec.echo());
         }
-        replayTurn(rec);
+        rec.replay().forEach((m) => toRenderer(m));
       }
     }
     postSessionHeader(projectId, view || undefined);
@@ -1035,11 +901,13 @@
     } catch (err) {
       const message = reasonOf(err);
       // A stopped call answers with whatever the cancelled work said last.
-      failed = !(st.stopRequested && /\bcancell?ed\b/i.test(message));
+      failed = !(st.stopRequested && saysCancelled(message));
       if (record.turnId && err && err.rpcCode !== undefined) {
         // The core has written why into the chat; this is the same line, live.
-        interruptCalls(projectId, sessionId);
-        noticeInTurn(projectId, sessionId, failed ? "error" : "info", failed ? message : "the turn was stopped");
+        showIn(projectId, sessionId, [
+          ...record.interrupt(),
+          ...record.notice(failed ? "error" : "info", failed ? message : "the turn was stopped"),
+        ]);
       } else {
         // It never began, or the connection is gone and the chat is read anew.
         tell(
@@ -1059,7 +927,7 @@
       renderProjects();
       // The chat moved to the top and may have been named by this turn.
       void refreshSessionList(projectId);
-      if (!failed) interruptCalls(projectId, sessionId);
+      if (!failed) showIn(projectId, sessionId, record.interrupt());
       // Messages sent during the turn that it never took go out next.
       const queuedNext = drainSendQueue(projectId, st.stopRequested === true, sessionId);
       if (onScreen()) {

@@ -33,7 +33,8 @@
     return isFull(x) ? x.endsWith("/" + y) : y.endsWith("/" + x);
   }
 
-  function findDiffForPath(filePath) {
+  /** The file's change as the core computed it. @param {string} filePath */
+  function coreDiffForPath(filePath) {
     if (!filePath) return null;
     // Changes already written to disk come second. The core computes the same
     // before/after it computes for a dry run, so a turn that applies as it goes
@@ -45,17 +46,20 @@
       const hit = known.find((d) => samePath(d.path, filePath));
       if (hit) return hit;
     }
-    for (const block of toolBlocks.values()) {
-      if (!isMutatingToolBlock(block) || !samePath(block.dataset.filePath, filePath)) continue;
-      if (block.dataset.diffBefore !== undefined || block.dataset.diffAfter !== undefined) {
-        return {
-          path: block.dataset.filePath,
-          before: block.dataset.diffBefore || "",
-          after: block.dataset.diffAfter || "",
-        };
-      }
-    }
     return null;
+  }
+
+  /**
+   * What an edit's card shows: the file's change, or while the core has not
+   * told it, what this call asked for. Not what another call asked for: two
+   * edits of one file both showed the first.
+   */
+  function blockDiff(block) {
+    const path = block.dataset.filePath || "";
+    const known = coreDiffForPath(path);
+    if (known) return known;
+    if (block.dataset.diffBefore === undefined && block.dataset.diffAfter === undefined) return null;
+    return { path, before: block.dataset.diffBefore || "", after: block.dataset.diffAfter || "" };
   }
 
   function extractDiffFromTool(name, argsRaw, result) {
@@ -88,9 +92,7 @@
   function syncToolDiffStats() {
     for (const block of toolBlocks.values()) {
       if (!isMutatingToolBlock(block)) continue;
-      const fp = block.dataset.filePath || "";
-      if (!fp) continue;
-      const diff = findDiffForPath(fp);
+      const diff = blockDiff(block);
       if (!diff) continue;
       const stats = countDiffStats(diff.before, diff.after);
       const el = block.querySelector(".tool-stats");
@@ -106,7 +108,7 @@
       if (!isMutatingToolBlock(block)) continue;
       const fp = block.dataset.filePath || "";
       if (!fp) continue;
-      const diff = findDiffForPath(fp);
+      const diff = blockDiff(block);
       if (!diff || (!diff.before && !diff.after)) continue;
       block.querySelector(".file-change-card")?.remove();
       jobs.push(attachInlineToolDiff(block, fp, diff.before || "", diff.after || ""));
@@ -138,13 +140,8 @@
     head.querySelector(".diff-preview-name")?.addEventListener("click", (e) => {
       e.preventDefault();
       e.stopPropagation();
-      const d = findDiffForPath(filePath) || extractDiffFromTool("write", block.dataset.argsRaw || "", "");
-      openDiffMessage(
-        filePath,
-        d?.before || block.dataset.diffBefore || "",
-        d?.after || block.dataset.diffAfter || "",
-        /** @type {MouseEvent} */ (e).shiftKey
-      );
+      const d = blockDiff(block);
+      openDiffMessage(filePath, d?.before || "", d?.after || "", /** @type {MouseEvent} */ (e).shiftKey);
     });
     if (body) {
       body.replaceWith(diffWrap);

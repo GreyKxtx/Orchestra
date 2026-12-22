@@ -266,6 +266,7 @@ export function loadBundle(opts = {}) {
     },
     navigator: { clipboard: { writeText: async () => {} }, userAgent: "node" },
     URLSearchParams,
+    TextEncoder,
     crypto: { randomUUID: () => "test-uuid" },
     Date,
     Math,
@@ -3235,6 +3236,9 @@ test("opening a workspace from the sidebar takes the start screen down", async (
 // socket and posts the state back. These tests stand in for the frame with a
 // contentWindow that records what it was sent.
 
+/** Out of the page's own realm, for deepEqual. */
+const plain = (v) => JSON.parse(JSON.stringify(v));
+
 /** @returns {any[]} what the host posted into the frame */
 function attachSettingsFrame(b) {
   const frame = b.elementById("settings-frame");
@@ -3344,6 +3348,28 @@ test("the settings panel names the workspace at once and gets its state without 
   const catalog = posted.find((m) => m.type === "providerCatalog");
   assert.ok(catalog, "the probed catalogue must reach the panel");
   assert.equal(catalog.catalog.providers[0].models.length, 1);
+});
+
+test("what the settings panel saves reaches the project's core", async () => {
+  const b = loadBundle({ search: "?project=A" });
+  b.setFetchResponder(() => ({
+    projects: [{ id: "A", path: "/a", name: "a", state: "ready", error: "", opened_at: 1 }],
+  }));
+  await tick();
+  await handshakeFor(b, "A");
+  const posted = attachSettingsFrame(b);
+
+  // The fields as the panel's form sends them.
+  b.postFromFrame("settings-frame", { type: "upsertMCP", name: "files", command: "npx files", env: "", allowed_tools: [], disabled: false });
+  await tick();
+  const saved = b.sent.find((m) => m.method === "mcp.upsert");
+  assert.deepEqual(plain(saved.params.server), { name: "files", command: ["npx", "files"], disabled: false });
+  b.deliverTo("A", { jsonrpc: "2.0", id: saved.id, result: { servers: [] } });
+  await tick();
+  assert.equal(posted.find((m) => m.type === "error"), undefined);
+  assert.equal(posted.find((m) => m.type === "toast").key, "set.note.mcp_saved");
+  // And the panel is given the new state.
+  assert.ok(b.sent.some((m) => m.method === "mcp.list"));
 });
 
 test("a model probe answered after switching projects does not paint the other project's panel", async () => {
@@ -3819,6 +3845,60 @@ test("a saved answer is drawn as it was drawn live", async (t) => {
       assert.equal(live.elementById("messages").querySelectorAll(".turn-text").length, said.length, "a paragraph per part");
     });
   }
+});
+
+test("each edit of a file shows its own change", async () => {
+  const edit = (id, search, replace) => ({
+    id,
+    name: "edit",
+    status: "completed",
+    args_raw: JSON.stringify({ path: "a.go", search, replace }),
+    result: "{}",
+  });
+  const b = await handshake(loadBundle({ dom: true }));
+  await openChat(b, "s-1", {
+    ui_messages: [
+      { role: "user", text: "do it" },
+      {
+        role: "assistant",
+        text: "Done.",
+        segments: [
+          { kind: "tools", tools: [edit("c1", "one", "ONE"), edit("c2", "two", "TWO")] },
+          { kind: "text", text: "Done." },
+        ],
+      },
+    ],
+  });
+  await settled();
+  const cards = b.elementById("messages").querySelectorAll(".diff-preview-body").map((c) => c.textContent);
+  assert.equal(cards.length, 2);
+  assert.match(cards[0], /ONE/);
+  assert.match(cards[1], /TWO/);
+  assert.doesNotMatch(cards[1], /ONE/);
+});
+
+test("the card of a file written empty is not left loading", async () => {
+  const b = await handshake(loadBundle({ dom: true }));
+  await openChat(b, "s-1", {
+    ui_messages: [
+      { role: "user", text: "do it" },
+      {
+        role: "assistant",
+        text: "",
+        segments: [
+          {
+            kind: "tools",
+            tools: [
+              { id: "c1", name: "write", status: "completed", args_raw: '{"path":"a.go","content":""}', result: "{}" },
+            ],
+          },
+        ],
+      },
+    ],
+  });
+  await settled();
+  const card = b.elementById("messages").querySelector(".diff-preview-body");
+  assert.match(card.textContent, /No line changes/);
 });
 
 /** Everything queued, the renderer's animation frames included, has run. */

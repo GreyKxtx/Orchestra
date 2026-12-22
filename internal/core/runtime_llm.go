@@ -328,7 +328,8 @@ func tuneLLM(l *config.LLMConfig, params RuntimeConfigureLLMParams) {
 	if params.Temperature != nil {
 		l.Temperature = *params.Temperature
 	}
-	if params.MaxTokens != nil && *params.MaxTokens > 0 {
+	// Zero is an answer up to the model's own limit.
+	if params.MaxTokens != nil && *params.MaxTokens >= 0 {
 		l.MaxTokens = *params.MaxTokens
 	}
 	if params.TimeoutS != nil && *params.TimeoutS > 0 {

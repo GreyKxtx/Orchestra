@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
-import { stripFinalEnvelope, sanitizeAssistantStream, looksLikeCorruptedStream, isBenignTurnError } from "./streamSanitize";
+import { stripFinalEnvelope, sanitizeAssistantStream, looksLikeCorruptedStream } from "./streamSanitize";
 
 describe("stripFinalEnvelope", () => {
   it("removes balanced patches envelope", () => {
@@ -36,13 +36,5 @@ describe("sanitizeAssistantStream", () => {
   it("detects corrupted accumulated stream", () => {
     const s = "x".repeat(50) + "0".repeat(60);
     assert.equal(looksLikeCorruptedStream(s), true);
-  });
-});
-
-describe("isBenignTurnError", () => {
-  it("treats intentional cancel as benign", () => {
-    assert.equal(isBenignTurnError("SSE read error: context canceled"), true);
-    assert.equal(isBenignTurnError("request cancelled"), true);
-    assert.equal(isBenignTurnError("connection reset"), false);
   });
 });

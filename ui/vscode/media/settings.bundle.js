@@ -655,6 +655,9 @@
       "set.note.agent_deleted": "Agent deleted",
       "set.note.mcp_saved": "MCP server saved",
       "set.note.mcp_removed": "MCP server removed",
+      "set.note.mcp_warnings": "MCP server saved, with warnings: {detail}",
+      "set.note.general_saved": "Settings saved",
+      "set.note.no_key": "No API key for {providers}: requests will fail (401). Add it on the Providers tab.",
       "set.note.provider_saved": "Provider saved — pick a model and save again to use it",
       "set.note.graph_viewer":
         "The graph viewer runs as its own local server: start it with `orchestra ckg-ui`. This page cannot start programs.",
@@ -885,6 +888,7 @@
       "set.mcp.enable_title": "Enable server",
       "set.mcp.name": "Name",
       "set.mcp.command": "Command",
+      "set.mcp.address": "Address",
       "set.mcp.env": "Env (KEY=VAL per line)",
       "set.mcp.tools": "Tools",
       "set.mcp.tools_hint": "Enable or disable individual tools.",
@@ -1579,6 +1583,9 @@
       "set.note.agent_deleted": "Агент удалён",
       "set.note.mcp_saved": "MCP-сервер сохранён",
       "set.note.mcp_removed": "MCP-сервер удалён",
+      "set.note.mcp_warnings": "MCP-сервер сохранён, есть предупреждения: {detail}",
+      "set.note.general_saved": "Настройки сохранены",
+      "set.note.no_key": "Нет ключа API для {providers}: запросы не пройдут (401). Добавьте его на вкладке «Провайдеры».",
       "set.note.provider_saved": "Провайдер сохранён — выберите модель и сохраните ещё раз, чтобы её использовать",
       "set.note.graph_viewer":
         "Просмотр графа — отдельный локальный сервер: запустите его командой `orchestra ckg-ui`. Эта страница не может запускать программы.",
@@ -1812,6 +1819,7 @@
       "set.mcp.enable_title": "Включить сервер",
       "set.mcp.name": "Имя",
       "set.mcp.command": "Команда",
+      "set.mcp.address": "Адрес",
       "set.mcp.env": "Переменные (KEY=VAL построчно)",
       "set.mcp.tools": "Инструменты",
       "set.mcp.tools_hint": "Включайте и выключайте отдельные инструменты.",
@@ -2651,6 +2659,13 @@
     if (btn) btn.textContent = i18n(apiKeyVisible ? "set.prov.hide" : "set.prov.show");
   }
 
+  /** What populateProviderCreds left in the two fields. */
+  let credsShown = { base: "", key: "" };
+
+  function credsTyped() {
+    return (input("apiBase")?.value || "") !== credsShown.base || (input("apiKey")?.value || "") !== credsShown.key;
+  }
+
   /** @param {any} p @param {{ force?: boolean }} [opts] */
   function populateProviderCreds(p, opts) {
     if (!p) return;
@@ -2667,6 +2682,7 @@
         input("apiKey").value = key;
       }
     }
+    credsShown = { base: input("apiBase")?.value || "", key: input("apiKey")?.value || "" };
     applyApiKeyVisibility();
   }
 
@@ -2896,7 +2912,9 @@
     syncHiddenFields();
     renderProviders();
     renderModels();
-    if (cur) populateProviderCreds(cur, { force: true });
+    // The models of a slow provider come long after the panel is up; what was
+    // typed meanwhile stays.
+    if (cur && (resetSelection || !credsTyped())) populateProviderCreds(cur, { force: true });
   }
 
   el("saveGeneral")?.addEventListener("click", () => {
@@ -3953,12 +3971,17 @@
     return mcpServers.find((s) => String(s.name || "").toLowerCase() === key);
   }
 
+  /** The command as it is typed: a word with a space in it is in quotes. @param {string[]} command */
+  function commandLine(command) {
+    return command.map((w) => (/\s|^$/.test(w) ? (w.includes('"') ? `'${w}'` : `"${w}"`) : w)).join(" ");
+  }
+
   function fillMcpForm(s) {
     if (!s) return;
     mcpIsNewCustom = false;
     if (input("mcpName")) input("mcpName").value = s.name || "";
     if (input("mcpCommand")) {
-      input("mcpCommand").value = Array.isArray(s.command) ? s.command.join(" ") : s.command || "";
+      input("mcpCommand").value = Array.isArray(s.command) ? commandLine(s.command) : s.command || "";
     }
     if (area("mcpEnv")) {
       if (typeof s.env === "string") {
@@ -3985,16 +4008,16 @@
           : s.status || i18n("set.mcp.installed");
     }
     const srcLabel = el("mcpCfgSourceLabel");
-    if (srcLabel) srcLabel.textContent = i18n("set.mcp.command");
+    if (srcLabel) srcLabel.textContent = i18n(s.url ? "set.mcp.address" : "set.mcp.command");
     const srcMeta = el("mcpCfgSourceMeta");
     if (srcMeta) {
-      srcMeta.textContent = Array.isArray(s.command) ? s.command.join(" ") : s.command || "—";
+      srcMeta.textContent = s.url || (Array.isArray(s.command) ? commandLine(s.command) : s.command) || "—";
     }
     mcpDraftTools = Array.isArray(s.tools) && s.tools.length ? s.tools.slice() : [];
     renderMcpToolsList(s);
     updateMcpDeleteVisibility(s);
     openMcpConfigure(true);
-    if (!mcpDraftTools.length && !s.disabled && (s.command || []).length) {
+    if (!mcpDraftTools.length && !s.disabled && (s.url || (s.command || []).length)) {
       requestMcpToolsProbe(false);
     }
   }
@@ -4573,7 +4596,7 @@
     }
     if (msg.type === "toast") {
       const kind = msg.kind === "error" || msg.kind === "info" ? msg.kind : "ok";
-      toast(msg.message || "", kind);
+      toast(msg.key ? i18n(msg.key, msg.params) : msg.message || "", kind);
       return;
     }
     if (msg.type === "modelPicked" && input("model") && msg.model) {
@@ -4677,8 +4700,6 @@
     }
     if (msg.type === "providerCatalog") {
       applyProviderCatalog(msg.catalog, false);
-      const cur = findProvider(selectedProviderKey);
-      if (cur) populateProviderCreds(cur, { force: true });
       if (orchestraConfig) {
         sanitizeOrchestraRoles();
         renderOrchestra();
@@ -4701,11 +4722,9 @@
     if (input("projectRoot")) input("projectRoot").value = ext.projectRoot || "";
 
     applyProviderCatalog(msg.providerCatalog, true);
-    const cur = findProvider(selectedProviderKey);
-    if (cur) populateProviderCreds(cur, { force: true });
     if (input("promptFamily")) input("promptFamily").value = llm.promptFamily || prompt.promptFamily || "";
     if (input("temperature")) input("temperature").value = String(llm.temperature ?? 0);
-    if (input("maxTokens")) input("maxTokens").value = String(llm.maxTokens ?? 0);
+    if (input("maxTokens")) input("maxTokens").value = llm.maxTokens ? String(llm.maxTokens) : "";
     if (input("timeoutS")) input("timeoutS").value = String(llm.timeoutS ?? 0);
     if (input("multimodal")) input("multimodal").checked = Boolean(llm.multimodal);
 

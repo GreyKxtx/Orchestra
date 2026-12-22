@@ -1,4 +1,4 @@
-/* AUTO-GENERATED — do not edit. Sources: ui/vscode/media/chat-src/* + ui/web/src/*  →  node ui/web/scripts/bundle-web.mjs */
+/* AUTO-GENERATED — do not edit. Sources: ui/vscode/media/chat-src/* + ui/vscode/src/shared/* + ui/web/src/*  →  node ui/web/scripts/bundle-web.mjs */
 //@ts-check
 /* Generated from media/chat-src — edit fragments there, then: npm run bundle:webview */
 (function () {
@@ -655,6 +655,9 @@
       "set.note.agent_deleted": "Agent deleted",
       "set.note.mcp_saved": "MCP server saved",
       "set.note.mcp_removed": "MCP server removed",
+      "set.note.mcp_warnings": "MCP server saved, with warnings: {detail}",
+      "set.note.general_saved": "Settings saved",
+      "set.note.no_key": "No API key for {providers}: requests will fail (401). Add it on the Providers tab.",
       "set.note.provider_saved": "Provider saved — pick a model and save again to use it",
       "set.note.graph_viewer":
         "The graph viewer runs as its own local server: start it with `orchestra ckg-ui`. This page cannot start programs.",
@@ -885,6 +888,7 @@
       "set.mcp.enable_title": "Enable server",
       "set.mcp.name": "Name",
       "set.mcp.command": "Command",
+      "set.mcp.address": "Address",
       "set.mcp.env": "Env (KEY=VAL per line)",
       "set.mcp.tools": "Tools",
       "set.mcp.tools_hint": "Enable or disable individual tools.",
@@ -1579,6 +1583,9 @@
       "set.note.agent_deleted": "Агент удалён",
       "set.note.mcp_saved": "MCP-сервер сохранён",
       "set.note.mcp_removed": "MCP-сервер удалён",
+      "set.note.mcp_warnings": "MCP-сервер сохранён, есть предупреждения: {detail}",
+      "set.note.general_saved": "Настройки сохранены",
+      "set.note.no_key": "Нет ключа API для {providers}: запросы не пройдут (401). Добавьте его на вкладке «Провайдеры».",
       "set.note.provider_saved": "Провайдер сохранён — выберите модель и сохраните ещё раз, чтобы её использовать",
       "set.note.graph_viewer":
         "Просмотр графа — отдельный локальный сервер: запустите его командой `orchestra ckg-ui`. Эта страница не может запускать программы.",
@@ -1812,6 +1819,7 @@
       "set.mcp.enable_title": "Включить сервер",
       "set.mcp.name": "Имя",
       "set.mcp.command": "Команда",
+      "set.mcp.address": "Адрес",
       "set.mcp.env": "Переменные (KEY=VAL построчно)",
       "set.mcp.tools": "Инструменты",
       "set.mcp.tools_hint": "Включайте и выключайте отдельные инструменты.",
@@ -2507,6 +2515,1497 @@
       "turn_started",
     ]),
   });
+  // Shared: the extension imports this file, and the renderer's and the web
+  // page's bundles carry it. Plain JavaScript, no imports.
+
+  /** The end of the JSON object that starts at start; -1 when it is not closed. @param {string} s @param {number} start */
+  function matchJSONObject(s, start) {
+    let depth = 0;
+    let inStr = false;
+    let esc = false;
+    for (let j = start; j < s.length; j++) {
+      const c = s[j];
+      if (esc) {
+        esc = false;
+      } else if (c === "\\") {
+        esc = true;
+      } else if (c === '"') {
+        inStr = !inStr;
+      } else if (inStr) {
+        continue;
+      } else if (c === "{") {
+        depth++;
+      } else if (c === "}" && --depth === 0) {
+        return j;
+      }
+    }
+    return -1;
+  }
+
+  /**
+   * The text without the agent's final-action JSON ({"patches":[]}), whole or cut
+   * off at the end. The TUI's twin is ui/tui/view/chat_helpers.go.
+   * @param {string} text @returns {string}
+   */
+  function stripFinalEnvelope(text) {
+    let out = text;
+    for (;;) {
+      const i = out.indexOf("{");
+      if (i < 0) {
+        return out;
+      }
+      const end = matchJSONObject(out, i);
+      if (end < 0) {
+        const tail = out.slice(i);
+        const cutOff = tail.includes('"patches"') || (tail.includes('"type"') && tail.includes('"final"'));
+        return cutOff ? out.slice(0, i).trimEnd() : out;
+      }
+      if (!out.slice(i, end + 1).includes('"patches"')) {
+        return out.slice(0, end + 1) + stripFinalEnvelope(out.slice(end + 1));
+      }
+      out = (out.slice(0, i) + out.slice(end + 1)).trim();
+    }
+  }
+
+  /** @param {string} s */
+  function digitLikeRatio(s) {
+    return s.length === 0 ? 0 : (s.match(/[\d.eE+\-]/g) || []).length / s.length;
+  }
+
+  /** True when accumulated assistant text is mostly non-human garbage. @param {string} text */
+  function looksLikeCorruptedStream(text) {
+    const t = text.trim();
+    if (t.length < 40) {
+      return false;
+    }
+    return (
+      /0{48,}/.test(t) ||
+      (t.length >= 120 && digitLikeRatio(t) > 0.75) ||
+      (/Serving user request/i.test(t) && digitLikeRatio(t.slice(30)) > 0.6)
+    );
+  }
+
+  /**
+   * The text without an embedding-like tail or the broken opening quote of a
+   * partial JSON string.
+   * @param {string} text @returns {string}
+   */
+  function sanitizeAssistantStream(text) {
+    const unquoted = (/** @type {string} */ s) => s.trim().replace(/^"+|"+$/g, "").trim();
+    let t = String(text || "").trim();
+    if (t.startsWith('"') && !t.endsWith('"') && t.length < 400) {
+      t = t.replace(/^"+/, "").trim();
+    }
+    const numericRun = t.match(/([\d.eE+\-]{80,}|0{32,})/);
+    if (numericRun && numericRun.index) {
+      t = unquoted(t.slice(0, numericRun.index));
+    }
+    if (!looksLikeCorruptedStream(t)) {
+      return t;
+    }
+    const prefix = unquoted(t.split(/[\d.eE]{20,}/)[0] || "");
+    return prefix.length < 240 && !looksLikeCorruptedStream(prefix) ? prefix : "";
+  }
+  // Shared: the extension imports this file and the web page's bundle carries it
+  // (ui/web/scripts/bundle-web.mjs). Plain JavaScript, no imports.
+
+  /**
+   * @typedef {import("../protocol/events").AgentEventParams} AgentEventParams
+   * @typedef {import("../protocol/events").ChatFileRef} ChatFileRef
+   * @typedef {import("../protocol/events").ExecChunkPayload} ExecChunkPayload
+   * @typedef {import("../protocol/events").HostToWebview} HostToWebview
+   * @typedef {import("../protocol/events").StepUsagePayload} StepUsagePayload
+   * @typedef {import("../protocol/events").TodoItemPayload} TodoItemPayload
+   * @typedef {import("../protocol/events").ToolDiagnosticPayload} ToolDiagnosticPayload
+   */
+
+  /**
+   * A call of the running turn.
+   * named: some models stream their calls without an id; the core names them
+   * when it runs them. output: what its command has printed so far; the result
+   * replaces it.
+   * @typedef {{id: string, named: boolean, name: string, step?: number, argsRaw: string,
+   *   running: boolean, result: string, output: string, diagnostics?: ToolDiagnosticPayload[],
+   *   startedAt: number, durationMs?: number}} TurnCall
+   */
+
+  /**
+   * at counts the steps that ended before the part: text goes on only within its step.
+   * @typedef {{kind: "text" | "reasoning", at: number, text: string}
+   *   | {kind: "user", at: number, text: string}
+   *   | {kind: "notice", at: number, notice: string, text: string}
+   *   | {kind: "tool", at: number, call: TurnCall}} TurnPart
+   */
+
+  let turnEchoes = 0;
+  let unnamedCalls = 0;
+
+  /**
+   * The running turn as this window has seen it, so that it can be drawn again
+   * when its chat comes back on screen. It saves nothing: the core writes the
+   * answer into the chat by the same rules (internal/uimodel.TurnRecorder), and
+   * testdata/turns.json there holds the two together.
+   *
+   * What happens in the turn goes through event, output, notice and interrupt;
+   * each answers with the messages that draw it.
+   */
+  class TurnRecord {
+    /**
+     * @param {{text: string, files?: ChatFileRef[]} | null} prompt what the person
+     *   asked; null for what this window did not start
+     * @param {string=} echoId the question's name in the page until it has a place
+     *   in the session; "" when the page does not have it
+     */
+    constructor(prompt, echoId) {
+      this.prompt = prompt;
+      this.echoId = echoId ?? `e${++turnEchoes}`;
+      /** The core's name for the turn, once it has begun there. */
+      this.turnId = "";
+      /** @private @type {TurnPart[]} */
+      this.parts = [];
+      /** @private */
+      this.at = 0;
+      /** Diffs of what the turn wrote itself. @private @type {HostToWebview[]} */
+      this.applied = [];
+      /** @private @type {StepUsagePayload | undefined} */
+      this.gauge = undefined;
+      /** @private @type {TodoItemPayload[] | undefined} */
+      this.todos = undefined;
+    }
+
+    /** What the person asked, for the page to draw. @returns {HostToWebview} */
+    echo() {
+      const files = this.prompt?.files;
+      return {
+        type: "userEcho",
+        text: this.prompt?.text || "",
+        files: files && files.length > 0 ? files : undefined,
+        echoId: this.echoId,
+      };
+    }
+
+    /**
+     * Where the turn's question is in the session's saved messages; -1 while it
+     * is not there.
+     * @param {Array<{role?: string, turn_id?: string, text?: string, content?: string}>} rows
+     */
+    questionIn(rows) {
+      const byName = this.turnId ? rows.findIndex((m) => m.role === "user" && m.turn_id === this.turnId) : -1;
+      if (byName >= 0) {
+        return byName;
+      }
+      // Its name is not here yet, or the core is older than protocol 27 and does
+      // not name turns; the question is written first and nothing after it.
+      const last = rows[rows.length - 1];
+      return last?.role === "user" && (last.text || last.content || "").trim() === (this.prompt?.text || "").trim()
+        ? rows.length - 1
+        : -1;
+    }
+
+    /** Everything the answer has said so far. */
+    text() {
+      return this.parts.map((p) => (p.kind === "text" ? p.text.trim() : "")).filter(Boolean).join("\n\n");
+    }
+
+    /** Whether it has made a call. */
+    hasCalls() {
+      return this.parts.some((p) => p.kind === "tool");
+    }
+
+    /**
+     * Takes an event of the turn itself, not one of a subagent's.
+     * @param {AgentEventParams} ev @returns {HostToWebview[]}
+     */
+    event(ev) {
+      switch (ev.type) {
+        case "turn_started": {
+          const d = /** @type {{turn_id?: string, ui_message_index?: number}} */ (ev.data || {});
+          this.turnId = d.turn_id || ev.turn_id || "";
+          // From now on it can be rewound to and branched from, however it ends.
+          return this.echoId && typeof d.ui_message_index === "number"
+            ? [{ type: "userIndex", echoId: this.echoId, uiIndex: d.ui_message_index }]
+            : [];
+        }
+        case "message_delta": {
+          if (!ev.content) return [];
+          const part = this.open("text");
+          part.text += ev.content;
+          return [{ type: "deltaSync", content: part.text }];
+        }
+        case "reasoning_delta":
+          if (!ev.content) return [];
+          this.open("reasoning").text += ev.content;
+          return [{ type: "reasoningDelta", content: ev.content }];
+        case "tool_call_start": {
+          if (this.calls().some((c) => c.running && c.named && c.id === ev.tool_call_id)) {
+            return []; // announced twice
+          }
+          const call = this.addCall(ev);
+          call.startedAt = Date.now();
+          return [this.started(call)];
+        }
+        case "tool_call_delta": {
+          const call = ev.args_delta ? this.runningCall(ev) : undefined;
+          if (!call || !ev.args_delta) return [];
+          call.argsRaw += ev.args_delta;
+          return [{ ...this.head(call), phase: "update", argsDelta: ev.args_delta }];
+        }
+        case "tool_call_completed": {
+          /** @type {HostToWebview[]} */
+          const out = [];
+          let call = this.runningCall(ev);
+          if (!call) {
+            call = this.addCall(ev);
+            out.push({ ...this.started(call), restored: true });
+          }
+          call.diagnostics = Array.isArray(ev.diagnostics) ? ev.diagnostics : undefined;
+          out.push(this.end(call, ev.content || ""));
+          return out;
+        }
+        case "step_done": {
+          // A refused final (a path the core could not find, an open checklist)
+          // was already streamed; the model answers again.
+          const invalid = ev.content === "invalid";
+          if (invalid) {
+            this.parts = this.parts.filter((p) => p.kind !== "text" || p.at !== this.at);
+          }
+          // Begun in an answer that was cut off or refused.
+          const out = ev.content === "final" ? [] : this.endOpenCalls(() => "skipped: the call was not run");
+          this.at++;
+          out.push({ type: "stepDone", invalid });
+          return out;
+        }
+        // Not "error": it is why the turn failed, and session.message answers
+        // with that.
+        case "recoverable_error":
+          return this.notice("", ev.content || "");
+        case "mode_route": {
+          // A switch the person approved; from "agent" is the router's pick.
+          const d = /** @type {{from?: string, to?: string}} */ (ev.data || {});
+          if (!d.from || d.from === "agent" || !d.to) return [];
+          return [
+            { type: "modeSwitched", from: d.from, to: d.to },
+            ...this.notice("info", `mode: ${d.from} → ${d.to}`),
+          ];
+        }
+        case "user_message":
+          this.parts.push({ kind: "user", at: this.at, text: ev.content || "" });
+          return [{ type: "userInterjection", text: ev.content || "" }];
+        default:
+          return [];
+      }
+    }
+
+    /**
+     * What a command of the turn prints while it runs.
+     * @param {ExecChunkPayload} chunk @returns {HostToWebview[]}
+     */
+    output(chunk) {
+      // Calls of one step run side by side; the output is a command's.
+      const inStep = this.calls().filter((c) => c.running && c.step === chunk.step);
+      const call = inStep.filter((c) => c.name === "bash" || c.name === "exec.run").pop() ?? inStep.pop();
+      if (call) {
+        call.output += chunk.chunk;
+      }
+      return [{ type: "execChunk", step: chunk.step, toolCallId: call?.id, chunk: chunk.chunk }];
+    }
+
+    /**
+     * A line about the turn itself: why it stopped, that its context was
+     * compacted. In the core's words; the page puts it in the reader's.
+     * @param {string} kind "error", "info", or "" for an event, which does not say
+     * @param {string} text @returns {HostToWebview[]}
+     */
+    notice(kind, text) {
+      this.parts.push({ kind: "notice", at: this.at, notice: kind, text });
+      return [{ type: "turnNotice", kind, text }];
+    }
+
+    /** The turn is over: what still ran did not get to its end. @returns {HostToWebview[]} */
+    interrupt() {
+      return this.endOpenCalls((c) => (c.output ? c.output.replace(/\n+$/, "") + "\n[interrupted]" : "interrupted"));
+    }
+
+    /** @param {HostToWebview} msg */
+    noteApplied(msg) {
+      this.applied.push(msg);
+    }
+
+    /** @param {TodoItemPayload[]} todos */
+    noteTodos(todos) {
+      this.todos = todos;
+    }
+
+    /** The gauge alone: drawn again, the cost would be counted twice. @param {StepUsagePayload} usage */
+    noteUsage(usage) {
+      this.gauge = { ...usage, cost_usd: undefined };
+    }
+
+    /** The turn so far, with the messages that drew it live. @returns {HostToWebview[]} */
+    replay() {
+      /** @type {HostToWebview[]} */
+      const out = [];
+      let at = 0;
+      const stepTo = (/** @type {number} */ step) => {
+        if (step !== at) {
+          at = step;
+          out.push({ type: "stepDone" });
+        }
+      };
+      for (const p of this.parts) {
+        stepTo(p.at);
+        switch (p.kind) {
+          case "text":
+            out.push({ type: "deltaSync", content: p.text });
+            break;
+          case "reasoning":
+            out.push({ type: "reasoningDelta", content: p.text });
+            break;
+          case "user":
+            out.push({ type: "userInterjection", text: p.text });
+            break;
+          case "notice":
+            out.push({ type: "turnNotice", kind: p.notice, text: p.text });
+            break;
+          case "tool":
+            out.push(...this.replayCall(p.call));
+            break;
+        }
+      }
+      stepTo(this.at);
+      out.push(...this.applied);
+      if (this.gauge) out.push({ type: "stepUsage", usage: this.gauge });
+      if (this.todos) out.push({ type: "todosUpdate", todos: this.todos });
+      return out;
+    }
+
+    /**
+     * A finished call is marked restored: the page must not time the replay.
+     * @private @param {TurnCall} call @returns {HostToWebview[]}
+     */
+    replayCall(call) {
+      const restored = call.running ? undefined : true;
+      /** @type {HostToWebview[]} */
+      const out = [{ ...this.started(call), restored }];
+      if (call.argsRaw) {
+        out.push({ ...this.head(call), phase: "update", argsDelta: call.argsRaw, restored });
+      }
+      if (!call.running) {
+        out.push({ ...this.completed(call), restored, durationMs: call.durationMs });
+      } else if (call.output && call.step !== undefined) {
+        out.push({ type: "execChunk", step: call.step, toolCallId: call.id, chunk: call.output });
+      }
+      return out;
+    }
+
+    /** @private @returns {TurnCall[]} */
+    calls() {
+      return this.parts.flatMap((p) => (p.kind === "tool" ? [p.call] : []));
+    }
+
+    /**
+     * The part that takes more text: the last one, if it is of that kind and step.
+     * @private @param {"text" | "reasoning"} kind @returns {{text: string}}
+     */
+    open(kind) {
+      const last = this.parts[this.parts.length - 1];
+      if (last && last.kind === kind && last.at === this.at) {
+        return last;
+      }
+      const part = { kind, at: this.at, text: "" };
+      this.parts.push(part);
+      return part;
+    }
+
+    /** @private @param {AgentEventParams} ev @returns {TurnCall} */
+    addCall(ev) {
+      /** @type {TurnCall} */
+      const call = {
+        id: ev.tool_call_id || `call-${++unnamedCalls}`,
+        named: Boolean(ev.tool_call_id),
+        name: ev.tool_call_name || "tool",
+        step: ev.step,
+        argsRaw: "",
+        running: true,
+        result: "",
+        output: "",
+        startedAt: 0,
+      };
+      this.parts.push({ kind: "tool", at: this.at, call });
+      return call;
+    }
+
+    /**
+     * The call an event is about: the one it names, or the oldest that began
+     * without a name, of that tool when there is one.
+     * @private @param {AgentEventParams} ev @returns {TurnCall | undefined}
+     */
+    runningCall(ev) {
+      const running = this.calls().filter((c) => c.running);
+      const unnamed = running.filter((c) => !c.named);
+      return (
+        running.find((c) => c.named && c.id === ev.tool_call_id) ??
+        unnamed.find((c) => c.name === ev.tool_call_name) ??
+        unnamed[0]
+      );
+    }
+
+    /** @private @param {TurnCall} call @param {string} result @returns {HostToWebview} */
+    end(call, result) {
+      call.running = false;
+      call.result = result;
+      call.output = "";
+      // Only when this window saw it start.
+      call.durationMs = call.startedAt ? Date.now() - call.startedAt : undefined;
+      return this.completed(call);
+    }
+
+    /** @private @param {(call: TurnCall) => string} resultOf @returns {HostToWebview[]} */
+    endOpenCalls(resultOf) {
+      return this.calls()
+        .filter((c) => c.running)
+        .map((c) => this.end(c, resultOf(c)));
+    }
+
+    /** @private @param {TurnCall} call */
+    head(call) {
+      return { type: /** @type {const} */ ("toolBlock"), toolCallId: call.id, toolName: call.name, step: call.step };
+    }
+
+    /** @private @param {TurnCall} call */
+    started(call) {
+      return { ...this.head(call), phase: /** @type {const} */ ("start") };
+    }
+
+    /** @private @param {TurnCall} call */
+    completed(call) {
+      return {
+        ...this.head(call),
+        phase: /** @type {const} */ ("complete"),
+        content: call.result,
+        diagnostics: call.diagnostics,
+      };
+    }
+  }
+  // Shared: the extension imports this file and the web page's bundle carries it
+  // (ui/web/scripts/bundle-web.mjs). Plain JavaScript, no imports.
+
+  /**
+   * @typedef {import("../protocol/events").AgentEventParams} AgentEventParams
+   * @typedef {import("../protocol/events").HostToWebview} HostToWebview
+   * @typedef {import("../protocol/events").PendingOpsPayload} PendingOpsPayload
+   * @typedef {import("../protocol/events").StepUsagePayload} StepUsagePayload
+   * @typedef {import("../protocol/events").TodoItemPayload} TodoItemPayload
+   */
+
+  /** @param {unknown} v @returns {number | undefined} */
+  function finiteOrNone(v) {
+    return typeof v === "number" && Number.isFinite(v) ? v : undefined;
+  }
+
+  /** @param {unknown} v @returns {string | undefined} */
+  function stringOrNone(v) {
+    return typeof v === "string" ? v : undefined;
+  }
+
+  /** @param {unknown} v @returns {any} an object's fields, none for anything else */
+  function fieldsOf(v) {
+    return v && typeof v === "object" ? v : {};
+  }
+
+  /** @param {unknown} v @returns {any} undefined for what is not JSON */
+  function parsedJSON(v) {
+    if (typeof v !== "string") {
+      return v;
+    }
+    try {
+      return JSON.parse(v);
+    } catch {
+      return undefined;
+    }
+  }
+
+  /**
+   * The edits a pending_ops event or a session.get answer carries, as an object
+   * or as JSON.
+   * @param {unknown} data @returns {PendingOpsPayload | undefined}
+   */
+  function parsePendingOps(data) {
+    const d = parsedJSON(data);
+    if (!d || typeof d !== "object") {
+      return undefined;
+    }
+    return {
+      ops: Array.isArray(d.ops) ? d.ops : [],
+      diff: (Array.isArray(d.diff) ? d.diff : [])
+        .map(fieldsOf)
+        .filter((/** @type {any} */ x) => typeof x.path === "string" && x.path)
+        .map((/** @type {any} */ x) => ({ path: x.path, before: stringOrNone(x.before), after: stringOrNone(x.after) })),
+      applied: d.applied === true,
+      // Whose edits these are: Auto accepts the turn's own, and no others.
+      turnPaths: Array.isArray(d.turn_paths) ? d.turn_paths.map(String) : undefined,
+    };
+  }
+
+  /**
+   * The checklist in a todos_updated event. A row without an id or a text is
+   * dropped rather than drawn blank.
+   * @param {unknown} content @returns {TodoItemPayload[]}
+   */
+  function parseTodosUpdated(content) {
+    const rows = parsedJSON(content);
+    return (Array.isArray(rows) ? rows : [])
+      .map(fieldsOf)
+      .filter((t) => typeof t.id === "string" && t.id && typeof t.content === "string" && t.content)
+      .map((t) => ({ id: t.id, content: t.content, status: stringOrNone(t.status) ?? "pending" }));
+  }
+
+  /**
+   * The usage in a step_usage or context_estimate event. What is not a number is
+   * left out rather than zeroed; a breakdown row without a key or tokens is
+   * dropped.
+   * @param {unknown} data @returns {StepUsagePayload | undefined}
+   */
+  function parseStepUsage(data) {
+    if (!data || typeof data !== "object") {
+      return undefined;
+    }
+    const d = fieldsOf(data);
+    const breakdown = (Array.isArray(d.breakdown) ? d.breakdown : [])
+      .map(fieldsOf)
+      .map((/** @type {any} */ b) => ({
+        key: stringOrNone(b.key) ?? "",
+        label: stringOrNone(b.label) ?? "",
+        tokens: finiteOrNone(b.tokens) ?? 0,
+      }))
+      .filter((/** @type {any} */ b) => b.key !== "" && b.tokens > 0);
+    // The window of the model that answered: the gauge's ceiling.
+    const window = finiteOrNone(d.context_tokens);
+    return {
+      prompt_tokens: finiteOrNone(d.prompt_tokens),
+      completion_tokens: finiteOrNone(d.completion_tokens),
+      total_tokens: finiteOrNone(d.total_tokens),
+      cost_usd: finiteOrNone(d.cost_usd),
+      source: stringOrNone(d.source),
+      breakdown: breakdown.length > 0 ? breakdown : undefined,
+      context_tokens: window && window > 0 ? window : undefined,
+    };
+  }
+
+  /**
+   * The message a step_usage or context_estimate event makes, if any.
+   *
+   * step_usage is what the server counted; context_estimate is the agent's own
+   * count of what it is about to send, and must never touch the spend counters.
+   * A subagent's usage counts only as spend, so its estimate is of no use here.
+   * Nor is a measurement of nothing: a server that reports no usage must not
+   * empty the gauge.
+   * @param {AgentEventParams} ev
+   * @returns {{type: "stepUsage", usage: StepUsagePayload, scope?: string, taskId?: string} | undefined}
+   */
+  function usageMessage(ev) {
+    const usage = parseStepUsage(ev.data);
+    const child = ev.scope === "child";
+    if (!usage || (!child && !(usage.prompt_tokens && usage.prompt_tokens > 0))) {
+      return undefined;
+    }
+    if (ev.type === "context_estimate") {
+      return child ? undefined : { type: "stepUsage", usage: { ...usage, cost_usd: undefined, source: "estimate" } };
+    }
+    return { type: "stepUsage", usage, scope: ev.scope, taskId: ev.task_id };
+  }
+
+  /**
+   * What the Subagents view draws an event with: a subagent queued, begun or
+   * done, a message between two of them. undefined for any other event.
+   * @param {AgentEventParams} ev @returns {HostToWebview | undefined}
+   */
+  function subagentMessage(ev) {
+    const about = {
+      type: /** @type {const} */ ("childLifecycle"),
+      taskId: ev.task_id || "",
+      parentToolCallId: ev.parent_tool_call_id,
+    };
+    switch (ev.type) {
+      case "child_queued":
+        return { ...about, phase: "queued", waitingFor: ev.waiting_for, reason: ev.reason };
+      case "child_started":
+        return {
+          ...about,
+          phase: "started",
+          parentTaskId: ev.parent_task_id,
+          depth: ev.depth,
+          subagentType: ev.subagent_type,
+          tier: ev.tier,
+          model: ev.model,
+          agent: ev.agent,
+          parentAgent: ev.parent_agent,
+          content: ev.content,
+        };
+      case "child_done":
+        return {
+          ...about,
+          phase: "done",
+          parentTaskId: ev.parent_task_id,
+          depth: ev.depth,
+          subagentType: ev.subagent_type,
+          status: ev.status,
+          error: ev.error,
+          result: ev.content,
+          lessonPromoteSuggestion: ev.lesson_promote_suggestion,
+          playbookPromoteSuggestion: ev.playbook_promote_suggestion,
+        };
+      case "agent_message":
+        return {
+          type: "agentMessage",
+          channel: ev.channel,
+          from: ev.from,
+          to: ev.to,
+          kind: ev.kind,
+          content: ev.content,
+          taskId: ev.task_id,
+        };
+      default:
+        return undefined;
+    }
+  }
+
+  /** Whether an error is what cancelled work says last, whichever part of it answered. @param {string} message */
+  function saysCancelled(message) {
+    return /\bcancell?ed\b/i.test(message);
+  }
+  // Shared: the extension imports this file and the web page's bundle carries it
+  // (ui/web/scripts/bundle-web.mjs). Plain JavaScript, no imports.
+  //
+  // The session file keeps a message the way Go writes it — tool_blocks,
+  // args_raw, duration_ms — and the renderer reads toolBlocks, argsRaw,
+  // durationMs. What is not carried over here is missing from a reopened chat.
+
+  /**
+   * @typedef {import("../protocol/events").ChatFileRef} ChatFileRef
+   * @typedef {import("../protocol/events").ChatHistoryMessage} ChatHistoryMessage
+   * @typedef {import("../protocol/events").ChatHistoryPart} ChatHistoryPart
+   * @typedef {import("../protocol/events").ChatHistoryToolBlock} ChatHistoryToolBlock
+   * @typedef {import("../protocol/events").StepUsagePayload} StepUsagePayload
+   * @typedef {import("../protocol/events").ToolDiagnosticPayload} ToolDiagnosticPayload
+   */
+
+  /**
+   * A saved call (sessionfile.UIToolBlock).
+   * @typedef {{id?: string, name?: string, args_preview?: string, args_raw?: string, status?: string,
+   *   result?: string, diagnostics?: ToolDiagnosticPayload[], duration_ms?: number}} RawToolBlock
+   */
+
+  /**
+   * A row of session.get's ui_messages. turn_id: the turn the core recorded it
+   * in. system_kind: what a "system" row is; "interjection" is the person's, said
+   * during a turn.
+   * @typedef {{role?: string, turn_id?: string, system_kind?: string, text?: string, content?: string,
+   *   reasoning?: string, tool_blocks?: RawToolBlock[],
+   *   segments?: Array<{kind?: string, text?: string, notice_kind?: string, tools?: RawToolBlock[]}>,
+   *   attachments?: Array<{path?: string, name?: string, kind?: string, ext?: string, mime?: string}>,
+   *   prompt_ctx?: number, tokens_in?: number, tokens_out?: number}} RawUIMessage
+   */
+
+  /** @param {RawUIMessage} m */
+  function savedRole(m) {
+    const role = String(m.role || "").toLowerCase();
+    return role === "user" || role === "system" ? role : "assistant";
+  }
+
+  /** @param {RawUIMessage} m */
+  function savedText(m) {
+    return String(m.text || m.content || "").trim();
+  }
+
+  /** @param {RawUIMessage} m */
+  function reasoningFromUIMessage(m) {
+    const said = (m.segments || []).map((seg) => (seg?.kind === "reasoning" && seg.text) || "");
+    return (m.reasoning || "").trim() || said.join("").trim();
+  }
+
+  /** @param {RawUIMessage} m @returns {RawToolBlock[]} */
+  function toolBlocksFromUIMessage(m) {
+    const flat = m.tool_blocks || [];
+    const all = flat.length > 0 ? flat : (m.segments || []).flatMap((seg) => (seg?.kind === "tools" && seg.tools) || []);
+    return all.filter((t) => t?.name);
+  }
+
+  /** @param {RawToolBlock} t @returns {ChatHistoryToolBlock} */
+  function savedCall(t) {
+    return {
+      id: t.id,
+      name: t.name || "tool",
+      argsRaw: t.args_raw || t.args_preview,
+      status: t.status || "completed",
+      result: t.result,
+      diagnostics: t.diagnostics && t.diagnostics.length > 0 ? t.diagnostics : undefined,
+      durationMs: t.duration_ms || undefined,
+    };
+  }
+
+  /**
+   * The parts of a saved answer in the order it was made; none for one saved
+   * before the order was kept, its flat fields are all there is.
+   * @param {RawUIMessage} m @returns {ChatHistoryPart[]}
+   */
+  function savedPartsOf(m) {
+    /** @type {ChatHistoryPart[]} */
+    const out = [];
+    for (const seg of m.segments || []) {
+      if (seg?.kind === "tools") {
+        const tools = (seg.tools || []).filter((t) => t?.name).map(savedCall);
+        if (tools.length > 0) out.push({ kind: "tools", tools });
+      } else if (seg?.kind === "notice" && seg.text) {
+        out.push({ kind: "notice", noticeKind: seg.notice_kind || "", text: seg.text });
+      } else if ((seg?.kind === "text" || seg?.kind === "reasoning") && seg.text) {
+        out.push({ kind: seg.kind, text: seg.text });
+      }
+    }
+    return out;
+  }
+
+  /**
+   * A saved message as the renderer draws it; undefined for one with nothing in it.
+   * @param {RawUIMessage} m
+   * @param {number} index its place among all of the session's: rewind aims at it
+   * @param {string} text its words as this client shows them
+   * @param {ChatFileRef[]=} files
+   * @returns {ChatHistoryMessage | undefined}
+   */
+  function savedMessage(m, index, text, files) {
+    const role = savedRole(m);
+    const segments = role === "assistant" ? savedPartsOf(m) : [];
+    const reasoning = reasoningFromUIMessage(m);
+    const toolBlocks = toolBlocksFromUIMessage(m).map(savedCall);
+    if (!text && !files?.length && segments.length === 0 && !reasoning && toolBlocks.length === 0) {
+      return undefined;
+    }
+    // Sent during a turn: the person's words, but not a turn of their own.
+    const interjection = role === "system" && m.system_kind === "interjection";
+    return {
+      role: interjection ? "user" : role,
+      text,
+      uiIndex: role === "user" ? index : undefined,
+      files: files?.length ? files : undefined,
+      systemKind: role === "system" && !interjection ? m.system_kind : undefined,
+      segments: segments.length > 0 ? segments : undefined,
+      reasoning: reasoning || undefined,
+      toolBlocks: toolBlocks.length > 0 ? toolBlocks : undefined,
+    };
+  }
+
+  /** Fixed system+tools overhead — mirrors agent.promptOverheadBytes / 4 B per token. */
+  const PROMPT_OVERHEAD_BYTES = 32 * 1024;
+  const BYTES_PER_CONTEXT_TOKEN = 4;
+
+  /** @param {string | undefined} s */
+  function utf8Bytes(s) {
+    return new TextEncoder().encode(s || "").length;
+  }
+
+  /**
+   * Rough prompt size of a chat by what is saved of it (LM Studio often omits usage).
+   * @param {RawUIMessage[]} msgs
+   */
+  function estimatePromptTokensFromUI(msgs) {
+    if (msgs.length === 0) {
+      return 0;
+    }
+    let bytes = PROMPT_OVERHEAD_BYTES;
+    for (const m of msgs) {
+      bytes += utf8Bytes(savedText(m)) + utf8Bytes(reasoningFromUIMessage(m));
+      for (const t of toolBlocksFromUIMessage(m)) {
+        bytes += utf8Bytes(t.args_raw || t.args_preview) + utf8Bytes(t.result);
+      }
+    }
+    return Math.floor(bytes / BYTES_PER_CONTEXT_TOKEN);
+  }
+
+  /** Completion tokens of the saved answers, by their text where none were counted. @param {RawUIMessage[]} msgs */
+  function sumCompletionTokensFromUI(msgs) {
+    return msgs
+      .filter((m) => savedRole(m) === "assistant")
+      .reduce((sum, m) => sum + (m.tokens_out || Math.ceil(utf8Bytes(savedText(m)) / BYTES_PER_CONTEXT_TOKEN)), 0);
+  }
+
+  /**
+   * The context gauge of a reopened chat: what its last answers measured, or an
+   * estimate by its text when nothing was measured.
+   * @param {RawUIMessage[]} msgs @returns {StepUsagePayload}
+   */
+  function restoredUsage(msgs) {
+    let prompt = 0;
+    let completion = 0;
+    for (const m of msgs) {
+      if (savedRole(m) !== "assistant") continue;
+      prompt = m.prompt_ctx || prompt || m.tokens_in || 0;
+      completion = m.tokens_out || completion;
+    }
+    const measured = prompt > 0;
+    prompt = prompt || estimatePromptTokensFromUI(msgs);
+    return {
+      prompt_tokens: prompt,
+      completion_tokens: completion || sumCompletionTokensFromUI(msgs),
+      source: measured ? "restored" : prompt > 0 ? "estimate" : "session",
+    };
+  }
+  // Shared: the extension imports this file and the web page's bundle carries it
+  // (ui/web/scripts/bundle-web.mjs). Plain JavaScript, no imports.
+
+  /** @typedef {import("../chat/mcpRegistry").McpCatalogEntry} McpCatalogEntry */
+
+  /**
+   * The bundled catalogue of MCP servers (media/mcp-catalog.json) as the settings
+   * panel lists it, with ${workspaceRoot} in the commands filled in.
+   * @param {{entries?: unknown[]} | null | undefined} file @param {string=} workspaceRoot
+   * @returns {McpCatalogEntry[]}
+   */
+  function mapLocalCatalog(file, workspaceRoot) {
+    /** @type {any[]} */
+    const entries = Array.isArray(file?.entries) ? file.entries : [];
+    return entries
+      .filter((e) => String(e?.id || e?.name || "").trim())
+      .map((e) => {
+        const id = String(e.id || e.name).trim();
+        const command = String(e.command || "").replace(/\$\{workspaceRoot\}/g, () => workspaceRoot || ".");
+        const tags = ["featured", String(e.category || "").toLowerCase(), e.envRequired ? "needs-key" : "", "stdio"];
+        return {
+          id,
+          name: String(e.name || id),
+          title: String(e.title || e.name || id),
+          description: String(e.description || ""),
+          category: String(e.category || "Local"),
+          command,
+          env: Array.isArray(e.env) ? e.env.map(String) : [],
+          envRequired: Boolean(e.envRequired),
+          homepage: e.homepage ? String(e.homepage) : undefined,
+          icon: e.icon ? String(e.icon) : undefined,
+          tags: Array.isArray(e.tags) ? e.tags.map(String) : [...new Set(tags.map((t) => t.trim()).filter(Boolean))],
+          version: e.version ? String(e.version) : undefined,
+          installable: e.installable !== false && Boolean(command),
+          source: /** @type {const} */ ("local"),
+        };
+      });
+  }
+  // Shared: the extension imports this file and the web page's bundle carries it
+  // (ui/web/scripts/bundle-web.mjs). Plain JavaScript, no imports.
+
+  /**
+   * @typedef {import("../coreSession").ModelInfo} ModelInfo
+   * @typedef {import("../coreSession").OrchestraConfigView} OrchestraConfigView
+   * @typedef {import("../coreSession").OrchestraNamedProviderView} OrchestraNamedProviderView
+   * @typedef {import("../coreSession").ProviderEntry} ProviderEntry
+   */
+
+  /** @param {unknown} v */
+  function numberOr0(v) {
+    return typeof v === "number" ? v : 0;
+  }
+
+  /** @param {unknown} v @returns {any[]} */
+  function listOf(v) {
+    return Array.isArray(v) ? v : [];
+  }
+
+  /**
+   * How much a prompt can hold: the window the config asks the server for, or
+   * the most the model can take, whichever is smaller. A local model run with
+   * num_ctx 20000 overflows at 20000 however large its catalogue entry says it
+   * could be.
+   * @param {{numCtx: number, contextTokens: number}} llm
+   */
+  function contextLimitOf(llm) {
+    const known = [llm.numCtx, llm.contextTokens].filter((n) => n > 0);
+    return known.length > 0 ? Math.min(...known) : 128000;
+  }
+
+  /** @param {any} g the counts of a code graph */
+  function graphCounts(g) {
+    return {
+      files: Number(g?.files) || 0,
+      nodes: Number(g?.nodes) || 0,
+      edges: Number(g?.edges) || 0,
+      embeddings: Number(g?.embeddings) || 0,
+      missing_embeddings: Number(g?.missing_embeddings) || 0,
+    };
+  }
+
+  /**
+   * The core's settings, in the shape the settings panel and the chat read them.
+   * @param {(method: string, params: Record<string, unknown>, timeoutMs: number) => Promise<any>} request
+   */
+  function coreSettings(request) {
+    /** @param {string} method @param {number} seconds @param {Record<string, unknown>=} params */
+    const ask = async (method, seconds, params) => (await request(method, params || {}, seconds * 1000)) || {};
+
+    return {
+      async getLLM() {
+        const r = await ask("runtime.get_llm", 15);
+        return {
+          provider: String(r.provider || ""),
+          apiBase: String(r.api_base || ""),
+          model: String(r.model || ""),
+          apiKeySet: Boolean(r.api_key_set),
+          apiKeyHint: String(r.api_key_hint || ""),
+          temperature: numberOr0(r.temperature),
+          maxTokens: numberOr0(r.max_tokens),
+          timeoutS: numberOr0(r.timeout_s),
+          promptFamily: String(r.prompt_family || ""),
+          multimodal: Boolean(r.multimodal),
+          numCtx: numberOr0(r.num_ctx),
+          contextTokens: numberOr0(r.context_tokens),
+        };
+      },
+
+      /** @param {Record<string, unknown>} params as runtime.configure_llm takes them */
+      configureLLM: (params) => ask("runtime.configure_llm", 60, params),
+
+      async getSystemPrompt() {
+        const r = await ask("runtime.get_system_prompt", 15);
+        return {
+          content: String(r.content || ""),
+          hasOverride: Boolean(r.has_override),
+          promptFamily: String(r.prompt_family || ""),
+          path: String(r.path || ""),
+        };
+      },
+
+      /** @param {{content?: string, clear?: boolean, prompt_family?: string}} change */
+      setSystemPrompt: (change) => ask("runtime.set_system_prompt", 30, { ...change, persist: true }),
+
+      async listAgents() {
+        const r = await ask("agents.list", 15);
+        return {
+          agents: listOf(r.agents),
+          builtInModes: listOf(r.built_in_modes),
+          availableTools: listOf(r.available_tools),
+        };
+      },
+
+      /** @param {Record<string, unknown>} agent all of it: the core replaces the one of that name */
+      upsertAgent: (agent) => ask("agents.upsert", 30, { agent, persist: true }),
+
+      /** @param {string} name */
+      deleteAgent: (name) => ask("agents.delete", 30, { name, persist: true }),
+
+      async listMCP() {
+        return { servers: listOf((await ask("mcp.list", 30)).servers) };
+      },
+
+      /** @param {Record<string, unknown>} server @returns {Promise<{warnings: string[]}>} */
+      async upsertMCP(server) {
+        return { warnings: listOf((await ask("mcp.upsert", 120, { server, persist: true })).warnings) };
+      },
+
+      /** @param {string} name */
+      deleteMCP: (name) => ask("mcp.delete", 60, { name, persist: true }),
+
+      /** @param {string} name @param {boolean} disabled */
+      setMCPDisabled: (name, disabled) => ask("mcp.set_disabled", 60, { name, disabled, persist: true }),
+
+      /** @param {{name?: string, server?: Record<string, unknown>}} what a saved server by its name, or one described here */
+      async testMCP(what) {
+        const r = await ask("mcp.test", 60, what);
+        return {
+          ok: Boolean(r.ok),
+          name: String(r.name || ""),
+          tools: listOf(r.tools),
+          error: String(r.error || ""),
+          elapsed: String(r.elapsed || ""),
+        };
+      },
+
+      async listSkills() {
+        return listOf((await ask("skill.list", 30)).skills).map((s) => ({
+          name: String(s.name || ""),
+          description: String(s.description || ""),
+          origin: s.origin,
+        }));
+      },
+
+      /**
+       * probe asks every configured provider's server for its models, probeKey one
+       * provider's; without either the catalogue is as the config has it.
+       * @param {{probe?: boolean, probeKey?: string, includeSecrets?: boolean}=} options
+       * @returns {Promise<{providers: ProviderEntry[], activeProvider: string, activeModel: string}>}
+       */
+      async listProviders(options) {
+        /** @type {Record<string, unknown>} */
+        const params = {};
+        if (options?.probe) params.probe = true;
+        if (options?.probeKey?.trim()) params.probe_key = options.probeKey.trim();
+        if (options?.includeSecrets) params.include_secrets = true;
+        const r = await ask("runtime.list_providers", 90, params);
+        return {
+          providers: listOf(r.providers),
+          activeProvider: String(r.active_provider || ""),
+          activeModel: String(r.active_model || ""),
+        };
+      },
+
+      async getIndexStatus() {
+        const r = await ask("index.status", 30);
+        const { graph = {}, embed = {}, limits = {} } = r;
+        return {
+          projectRoot: String(r.project_root || ""),
+          excludeDirs: listOf(r.exclude_dirs),
+          contextLimitKB: Number(r.context_limit_kb) || 0,
+          limits: {
+            context_kb: Number(limits.context_kb) || undefined,
+            max_files: Number(limits.max_files) || undefined,
+            max_bytes_per_file: Number(limits.max_bytes_per_file) || undefined,
+          },
+          embed: {
+            provider: String(embed.provider || ""),
+            api_base: String(embed.api_base || ""),
+            model: String(embed.model || ""),
+            batch_size: Number(embed.batch_size) || undefined,
+            timeout_s: Number(embed.timeout_s) || undefined,
+            semantic_auto_explore:
+              embed.semantic_auto_explore === undefined ? undefined : Boolean(embed.semantic_auto_explore),
+            semantic_auto_explore_top_k: Number(embed.semantic_auto_explore_top_k) || undefined,
+          },
+          graph: {
+            ...graphCounts(graph),
+            available: Boolean(graph.available),
+            db_path: String(graph.db_path || ""),
+            funcs: Number(graph.funcs) || 0,
+            types: Number(graph.types) || 0,
+            packages: Number(graph.packages) || 0,
+            tests: Number(graph.tests) || 0,
+            langs: graph.langs && typeof graph.langs === "object" ? graph.langs : {},
+          },
+          graphUIPort: Number(r.graph_ui_port) || 6061,
+        };
+      },
+
+      /** @param {Record<string, unknown>} params as index.configure takes them */
+      configureIndex: (params) => ask("index.configure", 60, { ...params, persist: true }),
+
+      async rebuildIndex() {
+        return graphCounts((await ask("index.rebuild", 5 * 60)).graph);
+      },
+
+      /** @param {boolean} rebuild */
+      async embedIndex(rebuild) {
+        const r = await ask("index.embed", 10 * 60, rebuild ? { rebuild } : {});
+        return {
+          model: String(r.model || ""),
+          embedded: Number(r.embedded) || 0,
+          total: Number(r.total) || 0,
+          remaining: Number(r.remaining) || 0,
+          elapsed: String(r.elapsed || ""),
+        };
+      },
+
+      /** @returns {Promise<OrchestraConfigView>} */
+      async getOrchestra() {
+        const r = await ask("runtime.get_orchestra", 15);
+        /** @type {Record<string, OrchestraNamedProviderView>} */
+        const named = {};
+        for (const [key, p] of Object.entries(/** @type {Record<string, any>} */ (r.named || {}))) {
+          named[key] = {
+            key,
+            apiBase: String(p?.api_base || ""),
+            apiKeySet: Boolean(p?.api_key_set),
+            model: String(p?.model || ""),
+            needsKey: Boolean(p?.needs_key),
+            label: String(p?.label || key),
+            configured: Boolean(p?.configured),
+          };
+        }
+        return {
+          roles: listOf(r.roles).map((o) => ({
+            key: String(o.key || ""),
+            label: String(o.label || ""),
+            tier: String(o.tier || ""),
+            provider: String(o.provider || ""),
+            model: String(o.model || ""),
+            models: listOf(o.models).filter((m) => typeof m === "string"),
+          })),
+          defaultTier: String(r.default_tier || "focused"),
+          maxWorkerRetries: typeof r.max_worker_retries === "number" ? r.max_worker_retries : 3,
+          workerVerifyEnabled: r.worker_verify_enabled !== false,
+          maxWorkerVerifyRetries: typeof r.max_worker_verify_retries === "number" ? r.max_worker_verify_retries : 1,
+          workerLLMVerifyEnabled: Boolean(r.worker_llm_verify_enabled),
+          mainProvider: String(r.main_provider || ""),
+          mainModel: String(r.main_model || ""),
+          fastProvider: String(r.fast_provider || ""),
+          named,
+        };
+      },
+
+      /** @param {Record<string, unknown>} params as runtime.configure_orchestra takes them */
+      configureOrchestra: (params) => ask("runtime.configure_orchestra", 30, { ...params, persist: true }),
+    };
+  }
+  // Shared: the extension imports this file and the web page's bundle carries it
+  // (ui/web/scripts/bundle-web.mjs). Plain JavaScript, no imports.
+
+  /**
+   * @typedef {ReturnType<typeof import("./coreSettings").coreSettings>} CoreSettings
+   * @typedef {{type?: string, [field: string]: any}} SettingsMessage
+   */
+
+  /**
+   * What the settings panel's window brings: the panel is the same in the editor
+   * and on the web, the window around it is not.
+   *
+   * post: a message to the panel. subject: whose settings are on screen; an
+   * answer about another one is dropped. about: what the state says of the
+   * window itself. section: the section to open, taken once. saveGeneral: the
+   * General tab's own fields. modelSaved: the chat shows the model too.
+   * mayRemove: asks before a server is taken out of the config.
+   * @typedef {{post(msg: Record<string, unknown>): void, subject(): string,
+   *   about(): Promise<{workspaceRoot: string, extension: Record<string, unknown>, mcpEntries: unknown[]}>,
+   *   section(): string, saveGeneral?(msg: SettingsMessage): Promise<void>, modelSaved?(): void,
+   *   mayRemove?(server: string): Promise<boolean>}} SettingsPage
+   */
+
+  /** @param {unknown} v @returns {number | undefined} */
+  function numberIn(v) {
+    const n = v === "" || v === null ? NaN : Number(v);
+    return Number.isFinite(n) ? n : undefined;
+  }
+
+  /** @param {unknown} v @returns {number | undefined} a whole number above zero */
+  function countIn(v) {
+    const n = numberIn(v);
+    return n !== undefined && n > 0 ? Math.floor(n) : undefined;
+  }
+
+  /** @param {unknown} v @returns {number | undefined} zero for an empty field: none of its own */
+  function limitIn(v) {
+    const n = v === undefined ? undefined : numberIn(v) ?? 0;
+    return n !== undefined && n >= 0 ? Math.floor(n) : undefined;
+  }
+
+  /** @param {unknown} v @returns {boolean | undefined} */
+  function flagIn(v) {
+    return v === undefined ? undefined : Boolean(v);
+  }
+
+  /** @param {unknown} v @returns {string | undefined} undefined for an empty one */
+  function textIn(v) {
+    return String(v ?? "").trim() || undefined;
+  }
+
+  /** @param {unknown} v names in a list or in one string @returns {string[] | undefined} undefined for none */
+  function namesIn(v) {
+    const names = (Array.isArray(v) ? v : String(v ?? "").split(/[,\s]+/)).map((x) => String(x ?? "").trim()).filter(Boolean);
+    return names.length > 0 ? names : undefined;
+  }
+
+  /** @param {unknown} v a command line @returns {string[]} */
+  function commandIn(v) {
+    return Array.from(String(v ?? "").matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g), (m) => m[1] ?? m[2] ?? m[3]).filter(Boolean);
+  }
+
+  /** @param {unknown} v NAME=value lines @returns {Record<string, string> | undefined} */
+  function envIn(v) {
+    /** @type {Record<string, string>} */
+    const env = {};
+    for (const line of String(v ?? "").split(/\r?\n/)) {
+      const eq = line.indexOf("=");
+      if (eq > 0 && !line.trim().startsWith("#")) {
+        env[line.slice(0, eq).trim()] = line.slice(eq + 1).trim();
+      }
+    }
+    return Object.keys(env).length > 0 ? env : undefined;
+  }
+
+  /** Without the fields that have no value. @param {Record<string, unknown>} fields */
+  function given(fields) {
+    return Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined));
+  }
+
+  /**
+   * The settings panel's other end: it reads the core for it and saves what it is told to.
+   */
+  class SettingsHost {
+    /**
+     * @param {() => CoreSettings} coreOf the core of the project on screen; an
+     *   action asks for it once, and goes on with it if another project comes up
+     * @param {SettingsPage} page
+     */
+    constructor(coreOf, page) {
+      this.coreOf = coreOf;
+      this.page = page;
+      /** @private */
+      this.pushes = 0;
+    }
+
+    /** The whole state, read again. */
+    async push() {
+      const push = ++this.pushes;
+      const subject = this.page.subject();
+      // The panel can be on another project, or read again, before this answers.
+      const current = () => push === this.pushes && subject === this.page.subject();
+      const core = this.coreOf();
+      try {
+        const [llm, prompt, agents, mcp, index, skills, providerCatalog, orchestra, about] = await Promise.all([
+          core.getLLM(),
+          core.getSystemPrompt(),
+          core.listAgents(),
+          core.listMCP(),
+          core.getIndexStatus(),
+          core.listSkills(),
+          // As the config has it, answered at once; the models follow in a
+          // message of their own. Asking every provider's server for them takes
+          // as long as the timeouts allow when one is down, and the whole panel
+          // used to wait on it.
+          core.listProviders({ includeSecrets: true }),
+          core.getOrchestra().catch(() => null),
+          this.page.about(),
+        ]);
+        if (!current()) return;
+        const navigateSection = this.page.section();
+        this.page.post({
+          type: "state",
+          llm,
+          prompt,
+          agents,
+          mcp,
+          index,
+          skills,
+          providerCatalog,
+          orchestra,
+          ...(navigateSection ? { navigateSection } : {}),
+          extension: about.extension,
+          workspaceRoot: about.workspaceRoot,
+          mcpCatalog: { version: 1, entries: about.mcpEntries, source: "local" },
+        });
+        void this.probeProviders(core, current);
+      } catch (err) {
+        if (current()) this.fail(err);
+      }
+    }
+
+    /** @private @param {CoreSettings} core @param {() => boolean} current */
+    async probeProviders(core, current) {
+      this.page.post({ type: "modelsBusy", busy: true });
+      try {
+        const catalog = await core.listProviders({ probe: true, includeSecrets: true });
+        if (current()) this.page.post({ type: "providerCatalog", catalog });
+      } catch (err) {
+        if (current()) this.note("set.note.models_failed", "error", { detail: String(/** @type {any} */ (err)?.message || err) });
+      } finally {
+        if (current()) this.page.post({ type: "modelsBusy", busy: false });
+      }
+    }
+
+    /** A toast, in the panel's language. @param {string} key @param {"ok" | "info" | "error"=} kind @param {Record<string, unknown>=} params */
+    note(key, kind, params) {
+      this.page.post({ type: "toast", kind: kind || "ok", key, params });
+    }
+
+    /** @private @param {any} err */
+    fail(err) {
+      this.page.post({ type: "error", message: String(err?.message || err) });
+    }
+
+    /** @param {SettingsMessage} msg @param {CoreSettings} core */
+    async saveRoles(msg, core) {
+      await core.configureOrchestra(
+        given({
+          roles: msg.roles.map((/** @type {any} */ r) =>
+            given({ key: r.key, label: r.label, provider: r.provider, model: r.model, models: r.models?.length ? r.models : undefined })
+          ),
+          default_tier: textIn(msg.defaultTier),
+          max_worker_retries: countIn(msg.maxWorkerRetries),
+          worker_verify_enabled: flagIn(msg.workerVerifyEnabled),
+          max_worker_verify_retries: countIn(msg.maxWorkerVerifyRetries),
+          worker_llm_verify_enabled: flagIn(msg.workerLLMVerifyEnabled),
+        })
+      );
+      // A provider without its key fails every request of the role with a bare 401.
+      const { roles, named } = await core.getOrchestra();
+      const keyless = roles.map((r) => r.provider.trim()).filter((p) => named[p]?.needsKey && !named[p].apiKeySet);
+      if (keyless.length > 0) {
+        this.note("set.note.no_key", "info", { providers: [...new Set(keyless)].join(", ") });
+      }
+    }
+
+    /**
+     * Does what the panel asks and answers it. false: the message is not one of
+     * the settings', the window has to know it.
+     * @param {SettingsMessage} msg @returns {Promise<boolean>}
+     */
+    async handle(msg) {
+      const does = SETTINGS_ACTIONS[String(msg.type)];
+      if (!does) return false;
+      try {
+        const note = await does(this, msg, this.coreOf());
+        if (note === false) return true;
+        if (note) this.note(note);
+        await this.push();
+      } catch (err) {
+        this.fail(err);
+        this.page.post({ type: "indexBusy", busy: false });
+        this.page.post({ type: "modelsBusy", busy: false });
+      }
+      return true;
+    }
+  }
+
+  /**
+   * What each message of the panel does. The state is read again after it, and
+   * the note it returns is shown; false for one that changes nothing.
+   * @type {Record<string, (host: SettingsHost, msg: SettingsMessage, core: CoreSettings) => Promise<string | false | void>>}
+   */
+  const SETTINGS_ACTIONS = {
+    ready: async () => {},
+    reload: async () => {},
+
+    async saveGeneral(host, msg, core) {
+      await host.page.saveGeneral?.(msg);
+      // The tab has the roles too: one Save covers all of it.
+      if (Array.isArray(msg.roles)) await host.saveRoles(msg, core);
+      return "set.note.general_saved";
+    },
+
+    async saveOrchestra(host, msg, core) {
+      if (!Array.isArray(msg.roles)) throw new Error("roles required");
+      await host.saveRoles(msg, core);
+      return "set.note.orchestra_saved";
+    },
+
+    async saveModels(host, msg, core) {
+      const model = textIn(msg.model);
+      await core.configureLLM(
+        given({
+          persist: true,
+          provider: textIn(msg.provider),
+          api_base: textIn(msg.apiBase),
+          api_key: textIn(msg.apiKey),
+          model,
+          temperature: numberIn(msg.temperature),
+          max_tokens: limitIn(msg.maxTokens),
+          timeout_s: countIn(msg.timeoutS),
+          prompt_family: msg.promptFamily === undefined ? undefined : String(msg.promptFamily),
+          multimodal: flagIn(msg.multimodal),
+        })
+      );
+      host.page.modelSaved?.();
+      return model ? "set.note.model_saved" : "set.note.provider_saved";
+    },
+
+    async refreshModels(host, msg, core) {
+      const provider = textIn(msg.provider);
+      const api_base = textIn(msg.apiBase);
+      const api_key = textIn(msg.apiKey);
+      if (provider && (api_base || api_key)) {
+        // The provider is asked with what is on screen; only a key is kept.
+        await core.configureLLM(given({ persist: Boolean(api_key), provider, api_base, api_key }));
+      }
+      host.page.post({ type: "modelsBusy", busy: true });
+      const catalog = await core.listProviders(
+        provider ? { probeKey: provider, includeSecrets: true } : { probe: true, includeSecrets: true }
+      );
+      host.page.post({ type: "providerCatalog", catalog, probeKey: provider });
+      host.page.post({ type: "modelsBusy", busy: false });
+      return false;
+    },
+
+    async refreshOrchModels(host, _msg, core) {
+      host.page.post({ type: "modelsBusy", busy: true });
+      host.page.post({ type: "providerCatalog", catalog: await core.listProviders({ probe: true, includeSecrets: true }) });
+      host.page.post({ type: "modelsBusy", busy: false });
+      return false;
+    },
+
+    async saveIndex(_host, msg, core) {
+      const dirs = String(msg.excludeDirs || "").split(/\r?\n/);
+      await core.configureIndex(
+        given({
+          exclude_dirs: dirs.map((d) => d.trim()).filter(Boolean),
+          context_limit_kb: countIn(msg.contextLimitKB),
+          limits_max_files: countIn(msg.limitsMaxFiles),
+          embed_batch_size: countIn(msg.embedBatchSize),
+          semantic_auto_explore: flagIn(msg.semanticAutoExplore),
+        })
+      );
+      return "set.note.index_saved";
+    },
+
+    async rebuildGraph(host, _msg, core) {
+      host.page.post({ type: "indexActionResult", action: "rebuild", graph: await core.rebuildIndex() });
+    },
+
+    async runEmbed(host, msg, core) {
+      host.page.post({ type: "indexActionResult", action: "embed", result: await core.embedIndex(Boolean(msg.rebuild)) });
+    },
+
+    async savePrompt(_host, msg, core) {
+      await core.setSystemPrompt(
+        given({
+          content: String(msg.content ?? ""),
+          prompt_family: msg.promptFamily === undefined ? undefined : String(msg.promptFamily),
+        })
+      );
+      return "set.note.prompt_saved";
+    },
+
+    async clearPrompt(_host, _msg, core) {
+      await core.setSystemPrompt({ clear: true });
+      return "set.note.prompt_cleared";
+    },
+
+    async upsertAgent(_host, msg, core) {
+      const name = String(msg.name || "").trim();
+      // The panel shows a part of an agent; its model, its base role and the rest
+      // stay as they are in the config.
+      const { agents } = await core.listAgents();
+      const saved = agents.find((/** @type {any} */ a) => a?.name === name);
+      await core.upsertAgent(
+        given({ ...saved, name, system_prompt: String(msg.system_prompt || ""), tools: namesIn(msg.tools) })
+      );
+      return "set.note.agent_saved";
+    },
+
+    async deleteAgent(_host, msg, core) {
+      await core.deleteAgent(String(msg.name || "").trim());
+      return "set.note.agent_deleted";
+    },
+
+    async upsertMCP(host, msg, core) {
+      const { warnings } = await core.upsertMCP(
+        given({
+          name: String(msg.name || "").trim(),
+          command: commandIn(msg.command),
+          env: envIn(msg.env),
+          disabled: Boolean(msg.disabled),
+          call_timeout_s: countIn(msg.call_timeout_s),
+          allowed_tools: namesIn(msg.allowed_tools),
+        })
+      );
+      if (warnings.length > 0) {
+        host.note("set.note.mcp_warnings", "info", { detail: warnings.join("; ") });
+        return "";
+      }
+      return "set.note.mcp_saved";
+    },
+
+    async deleteMCP(host, msg, core) {
+      const name = String(msg.name || "").trim();
+      if (!name || (host.page.mayRemove && !(await host.page.mayRemove(name)))) return false;
+      await core.deleteMCP(name);
+      return "set.note.mcp_removed";
+    },
+
+    async setMCPDisabled(_host, msg, core) {
+      await core.setMCPDisabled(String(msg.name || "").trim(), Boolean(msg.disabled));
+    },
+
+    async testMCP(host, msg, core) {
+      const name = String(msg.name || "").trim();
+      const command = commandIn(msg.command);
+      const server = given({ name: name || "test", command, env: envIn(msg.env), call_timeout_s: countIn(msg.call_timeout_s) });
+      host.page.post({ type: "mcpTestResult", result: await core.testMCP(command.length > 0 ? { server } : { name }) });
+      return false;
+    },
+  };
   /* host is supplied by ui/web/src/00-web-prelude.js */
 
   /** @typedef {{ id: string; label: string; icon: string; mode: string }} ModeOpt */
@@ -3710,7 +5209,8 @@
     return isFull(x) ? x.endsWith("/" + y) : y.endsWith("/" + x);
   }
 
-  function findDiffForPath(filePath) {
+  /** The file's change as the core computed it. @param {string} filePath */
+  function coreDiffForPath(filePath) {
     if (!filePath) return null;
     // Changes already written to disk come second. The core computes the same
     // before/after it computes for a dry run, so a turn that applies as it goes
@@ -3722,17 +5222,20 @@
       const hit = known.find((d) => samePath(d.path, filePath));
       if (hit) return hit;
     }
-    for (const block of toolBlocks.values()) {
-      if (!isMutatingToolBlock(block) || !samePath(block.dataset.filePath, filePath)) continue;
-      if (block.dataset.diffBefore !== undefined || block.dataset.diffAfter !== undefined) {
-        return {
-          path: block.dataset.filePath,
-          before: block.dataset.diffBefore || "",
-          after: block.dataset.diffAfter || "",
-        };
-      }
-    }
     return null;
+  }
+
+  /**
+   * What an edit's card shows: the file's change, or while the core has not
+   * told it, what this call asked for. Not what another call asked for: two
+   * edits of one file both showed the first.
+   */
+  function blockDiff(block) {
+    const path = block.dataset.filePath || "";
+    const known = coreDiffForPath(path);
+    if (known) return known;
+    if (block.dataset.diffBefore === undefined && block.dataset.diffAfter === undefined) return null;
+    return { path, before: block.dataset.diffBefore || "", after: block.dataset.diffAfter || "" };
   }
 
   function extractDiffFromTool(name, argsRaw, result) {
@@ -3765,9 +5268,7 @@
   function syncToolDiffStats() {
     for (const block of toolBlocks.values()) {
       if (!isMutatingToolBlock(block)) continue;
-      const fp = block.dataset.filePath || "";
-      if (!fp) continue;
-      const diff = findDiffForPath(fp);
+      const diff = blockDiff(block);
       if (!diff) continue;
       const stats = countDiffStats(diff.before, diff.after);
       const el = block.querySelector(".tool-stats");
@@ -3783,7 +5284,7 @@
       if (!isMutatingToolBlock(block)) continue;
       const fp = block.dataset.filePath || "";
       if (!fp) continue;
-      const diff = findDiffForPath(fp);
+      const diff = blockDiff(block);
       if (!diff || (!diff.before && !diff.after)) continue;
       block.querySelector(".file-change-card")?.remove();
       jobs.push(attachInlineToolDiff(block, fp, diff.before || "", diff.after || ""));
@@ -3815,13 +5316,8 @@
     head.querySelector(".diff-preview-name")?.addEventListener("click", (e) => {
       e.preventDefault();
       e.stopPropagation();
-      const d = findDiffForPath(filePath) || extractDiffFromTool("write", block.dataset.argsRaw || "", "");
-      openDiffMessage(
-        filePath,
-        d?.before || block.dataset.diffBefore || "",
-        d?.after || block.dataset.diffAfter || "",
-        /** @type {MouseEvent} */ (e).shiftKey
-      );
+      const d = blockDiff(block);
+      openDiffMessage(filePath, d?.before || "", d?.after || "", /** @type {MouseEvent} */ (e).shiftKey);
     });
     if (body) {
       body.replaceWith(diffWrap);
@@ -4678,26 +6174,24 @@
       if (e.target.closest?.(".diff-preview-name")) return;
       const fp = block.dataset.filePath || "";
       if (!fp) return;
-      const d = findDiffForPath(fp);
+      const d = blockDiff(block);
       e.preventDefault();
       openDiffMessage(fp, d?.before || "", d?.after || "", /** @type {MouseEvent} */ (e).shiftKey);
     });
   }
 
-  function tryShowWriteDiff(block, name, argsRaw, content) {
+  /** @param {boolean} done the call has ended: its arguments are whole */
+  function tryShowWriteDiff(block, name, argsRaw, content, done) {
     if (!block || toolKind(name) !== "write") return;
     const filePath = toolPathFromArgs(name, argsRaw, content || "");
     if (!filePath) return;
     block.dataset.filePath = filePath;
     block.dataset.argsRaw = argsRaw || "";
-    let diff = findDiffForPath(filePath);
-    if (!diff) {
-      diff = extractDiffFromTool(name, argsRaw, content || "");
-    }
+    const diff = coreDiffForPath(filePath) || extractDiffFromTool(name, argsRaw, content || "");
     if (diff) {
       rememberBlockDiff(block, diff.before || "", diff.after || "");
     }
-    if (diff && (diff.before || diff.after)) {
+    if (diff && (done || diff.before || diff.after)) {
       void attachInlineToolDiff(block, filePath, diff.before || "", diff.after || "");
     } else {
       attachToolDiffShell(block, filePath);
@@ -5010,101 +6504,6 @@
       /** @type {HTMLElement} */ (btn).click();
     }
   });
-
-  function matchJSONObject(s, start) {
-    let depth = 0;
-    let inStr = false;
-    let esc = false;
-    for (let j = start; j < s.length; j++) {
-      const c = s[j];
-      if (esc) {
-        esc = false;
-        continue;
-      }
-      if (c === "\\") {
-        esc = true;
-        continue;
-      }
-      if (c === '"') {
-        inStr = !inStr;
-        continue;
-      }
-      if (inStr) {
-        continue;
-      }
-      if (c === "{") {
-        depth++;
-      } else if (c === "}") {
-        depth--;
-        if (depth === 0) {
-          return j;
-        }
-      }
-    }
-    return -1;
-  }
-
-  /** @param {string} text */
-  function sanitizeAssistantStream(text) {
-    let t = String(text || "").trim();
-    if (!t) return "";
-    if (t.startsWith('"') && !t.endsWith('"') && t.length < 400) {
-      t = t.replace(/^"+/, "").trim();
-    }
-    function digitLikeRatio(s) {
-      if (!s.length) return 0;
-      let n = 0;
-      for (const c of s) {
-        if (/[\d.eE+\-]/.test(c)) n++;
-      }
-      return n / s.length;
-    }
-    function looksCorrupted(s) {
-      const x = s.trim();
-      if (x.length < 40) return false;
-      if (/0{48,}/.test(x)) return true;
-      if (x.length >= 120 && digitLikeRatio(x) > 0.75) return true;
-      if (/Serving user request/i.test(x) && digitLikeRatio(x.slice(30)) > 0.6) return true;
-      return false;
-    }
-    const numericRun = t.match(/([\d.eE+\-]{80,}|0{32,})/);
-    if (numericRun && numericRun.index > 0) {
-      t = t.slice(0, numericRun.index).trimEnd().replace(/^"+|"+$/g, "").trim();
-    }
-    if (looksCorrupted(t)) {
-      const prefix = (t.split(/[\d.eE]{20,}/)[0] || "").trim().replace(/^"+|"+$/g, "").trim();
-      if (prefix.length > 0 && prefix.length < 240 && !looksCorrupted(prefix)) return prefix;
-      return "";
-    }
-    return t;
-  }
-
-  function stripFinalEnvelope(text) {
-    let out = text;
-    for (;;) {
-      const i = out.indexOf("{");
-      if (i < 0) {
-        return out;
-      }
-      const end = matchJSONObject(out, i);
-      if (end < 0) {
-        const tail = out.slice(i);
-        if (
-          tail.includes('"patches"') ||
-          (tail.includes('"type"') && tail.includes('"final"'))
-        ) {
-          return out.slice(0, i).trimEnd();
-        }
-        return out;
-      }
-      const blob = out.slice(i, end + 1);
-      if (blob.includes('"patches"')) {
-        out = (out.slice(0, i) + out.slice(end + 1)).trim();
-        continue;
-      }
-      return out.slice(0, end + 1) + stripFinalEnvelope(out.slice(end + 1));
-    }
-  }
   function runStatusLabel() {
     const hint = chromeHint?.textContent?.trim();
     if (hint && !chromeHint.classList.contains("hidden")) {
@@ -6028,26 +7427,11 @@
     // said the same thing smaller.
     if (sub) sub.textContent = "";
     if (statsEl && filePath && isMutatingToolBlock(block)) {
-      const diff = findDiffForPath(filePath);
+      const diff = blockDiff(block);
       if (diff) {
         statsEl.innerHTML = statsHtml(countDiffStats(diff.before, diff.after));
       }
     }
-  }
-
-  function insertFileChangeCard(path, content, parent) {
-    const host = parent || messagesEl;
-    if (!host || !path) return;
-    if (parent && parent.classList.contains("tool-block")) {
-      attachToolDiffShell(parent, path);
-      return;
-    }
-    const diff = findDiffForPath(path);
-    if (diff && (diff.before || diff.after)) {
-      void attachInlineToolDiff(parent || document.createElement("div"), path, diff.before || "", diff.after || "");
-      return;
-    }
-    attachToolDiffShell(parent || document.createElement("div"), path);
   }
 
   /* ---- the Subagents tab --------------------------------------------------
@@ -7753,13 +9137,6 @@
       diagnostics: tb.diagnostics,
       durationMs: tb.durationMs,
     });
-    if (toolKind(tb.name) === "write" && (tb.diffBefore !== undefined || tb.diffAfter !== undefined)) {
-      const fp = toolPathFromArgs(tb.name || "", tb.argsRaw || "", tb.result || "");
-      if (fp && isMutatingToolBlock(block)) {
-        rememberBlockDiff(block, tb.diffBefore || "", tb.diffAfter || "");
-        void attachInlineToolDiff(block, fp, tb.diffBefore || "", tb.diffAfter || "");
-      }
-    }
   }
 
   /**
@@ -7936,7 +9313,7 @@
         if (stats && fp && stats.textContent.trim()) {
           e.preventDefault();
           e.stopPropagation();
-          const d = findDiffForPath(fp);
+          const d = blockDiff(block);
           openDiffMessage(fp, d?.before || "", d?.after || "", e.shiftKey);
           return;
         }
@@ -8068,7 +9445,7 @@
       toolArgs.set(id, next);
       updateToolHead(block, msg.toolName, next, "", true);
       if (toolKind(msg.toolName) === "write") {
-        tryShowWriteDiff(block, msg.toolName, next, "");
+        tryShowWriteDiff(block, msg.toolName, next, "", false);
       }
       if (msg.scope !== "child") {
         trackSubagent(msg, "update", next);
@@ -8123,7 +9500,7 @@
       }
 
       if (!folds) {
-        tryShowWriteDiff(block, msg.toolName, argsRaw, msg.content || "");
+        tryShowWriteDiff(block, msg.toolName, argsRaw, msg.content || "", true);
       }
 
       if (msg.scope !== "child") {
@@ -10799,41 +12176,6 @@
     forgetTurnRecords(projectId);
   }
 
-  // ---- what the composer says about the model -----------------------------
-  //
-  // The model pill and the context gauge under the input read two renderer
-  // messages: header (model, provider) and contextInfo (the window and the
-  // reply budget) — ui/vscode/media/chat-src/07-events.js. The editor's host
-  // sends both from the core's own answer (panel.ts refreshHeaderAndHistory).
-  // This host used to send a header with no model on every switch and no
-  // contextInfo at all, so the pill kept whichever project's model it had
-  // seen last and the gauge measured against a 128K default that was nobody's
-  // window.
-
-  /**
-   * The ceiling the gauge measures against. num_ctx is the window the request
-   * asks the server for; context_tokens is the most the model can take, from
-   * the catalogue or the server's own answer. A prompt has to fit under both,
-   * so the smaller one is the real limit: a local model run with num_ctx 20000
-   * overflows at 20000 however large its catalogue entry says it could be.
-   * @param {any} numCtx @param {any} contextTokens
-   */
-  function contextLimitFor(numCtx, contextTokens) {
-    const asked = Number(numCtx) > 0 ? Number(numCtx) : 0;
-    const most = Number(contextTokens) > 0 ? Number(contextTokens) : 0;
-    if (asked > 0 && most > 0) {
-      return Math.min(asked, most);
-    }
-    return asked || most || 128000;
-  }
-
-  /**
-   * Ask the core what the project is talking to, keep the answer with the
-   * project, and tell the composer if that project is the one on screen. Kept
-   * per project so a switch can repaint from the last answer at once
-   * (postLLMInfo) while a fresh read is on its way.
-   * @param {string} projectId
-   */
   /**
    * What the core leaves out until this workspace is trusted — its MCP
    * servers, hooks, consent settings — said in the transcript with the
@@ -10859,6 +12201,13 @@
     toRenderer({ type: "systemNote", text: i18n("web.trust_ignored", { ignored: ignored.join(", ") }) });
   }
 
+  /**
+   * Ask the core what the project is talking to, keep the answer with the
+   * project, and tell the composer if that project is the one on screen. Kept
+   * per project so a switch can repaint from the last answer at once
+   * (postLLMInfo) while a fresh read is on its way.
+   * @param {string} projectId
+   */
   async function pushLLMInfo(projectId) {
     const conn = connFor(projectId);
     if (!conn) {
@@ -10880,7 +12229,7 @@
     st.llm = {
       model: String(llm.model || ""),
       provider: String(llm.provider || ""),
-      contextLimit: contextLimitFor(llm.num_ctx, llm.context_tokens),
+      contextLimit: contextLimitOf({ numCtx: Number(llm.num_ctx) || 0, contextTokens: Number(llm.context_tokens) || 0 }),
       maxResponseTokens: maxTokens > 0 ? maxTokens : 4096,
     };
     if (projectId === currentProjectId) {
@@ -10974,128 +12323,23 @@
   }
 
   /**
-   * A saved transcript in the shape the renderer draws it.
-   *
-   * The session file keeps a message the way Go writes it — tool_blocks,
-   * args_raw, duration_ms, attachments — and the renderer (shared with the
-   * editor's webview) reads toolBlocks, argsRaw, durationMs, files. Posting
-   * the raw rows straight through, as this used to, restored the words and
-   * silently dropped everything else. Mirrors the mapping panel.ts does for
-   * the editor.
-   * @param {any[]} uiMessages
+   * A saved transcript as the renderer draws it.
+   * @param {any[]} rows session.get's ui_messages, all of them: their places count
    */
-  function historyMessagesFrom(uiMessages) {
-    const list = Array.isArray(uiMessages) ? uiMessages : [];
-    const out = [];
-    list.forEach((m, idx) => {
-      if (!m || typeof m !== "object") {
-        return;
-      }
-      const role = m.role === "user" ? "user" : m.role === "system" ? "system" : "assistant";
-      const text = String(m.text || m.content || "");
-      const segments = role === "assistant" ? historyPartsOf(m) : [];
-      const reasoning = String(m.reasoning || "").trim();
-      const toolBlocks = historyCallsOf(m.tool_blocks);
-      const files = (Array.isArray(m.attachments) ? m.attachments : [])
-        .filter((a) => a && (a.path || a.name))
-        .map((a) => ({
-          name: String(a.name || String(a.path || "").split(/[\\/]/).pop() || "file"),
-          path: String(a.path || ""),
-          ext: a.ext ? String(a.ext) : undefined,
-          kind: a.kind === "image" ? "image" : "file",
-        }));
-      if (!text && !reasoning && toolBlocks.length === 0 && files.length === 0 && segments.length === 0) {
-        return;
-      }
-      // A message sent during a turn is the person's, drawn as theirs; it is
-      // not a turn of its own, so it has nothing to rewind to.
-      const interjection = m.role === "system" && m.system_kind === "interjection";
-      const row = { role: interjection ? "user" : role, text };
-      // The index into the core's own list: rewind aims at it, so it counts
-      // every row, including any this loop leaves out.
-      if (role === "user") row.uiIndex = idx;
-      if (files.length) row.files = files;
-      if (role === "system" && !interjection) row.systemKind = String(m.system_kind || "");
-      if (segments.length) {
-        row.segments = segments;
-      } else {
-        if (reasoning) row.reasoning = reasoning;
-        if (toolBlocks.length) row.toolBlocks = toolBlocks;
-      }
-      out.push(row);
-    });
-    return out;
-  }
-
-  /**
-   * A saved answer's parts in the order it was made, or none for one saved
-   * before the order was kept: its flat fields are all there is.
-   * @param {any} m @returns {any[]}
-   */
-  function historyPartsOf(m) {
-    const out = [];
-    for (const seg of Array.isArray(m.segments) ? m.segments : []) {
-      if (!seg) continue;
-      if (seg.kind === "tools") {
-        const tools = historyCallsOf(seg.tools);
-        if (tools.length) out.push({ kind: "tools", tools });
-      } else if (seg.kind === "notice") {
-        if (seg.text) out.push({ kind: "notice", noticeKind: seg.notice_kind || "", text: seg.text });
-      } else if (seg.kind === "text" || seg.kind === "reasoning") {
-        if (seg.text) out.push({ kind: seg.kind, text: seg.text });
-      }
-    }
-    return out;
-  }
-
-  /** Saved calls, renderer-spelled. @param {any} raw */
-  function historyCallsOf(raw) {
-    return (Array.isArray(raw) ? raw : [])
-      .filter((t) => t && t.name)
-      .map((t) => ({
-        id: t.id,
-        name: t.name,
-        argsRaw: t.args_raw || t.args_preview || "",
-        status: t.status || "completed",
-        result: t.result || "",
-        diagnostics: Array.isArray(t.diagnostics) && t.diagnostics.length ? t.diagnostics : undefined,
-        durationMs: typeof t.duration_ms === "number" && t.duration_ms > 0 ? t.duration_ms : undefined,
-      }));
-  }
-
-  /**
-   * The last measured prompt in a saved transcript. The core writes each
-   * assistant message's prompt_ctx and tokens_out into the session file
-   * (internal/sessionfile/uimessage.go); reopening a session paints the gauge
-   * from them, as panel.ts does, instead of showing an empty ring over a
-   * conversation that is plainly not empty. Messages without the fields leave
-   * it empty, which is the truth: nothing was measured.
-   * @param {any[]} uiMessages
-   */
-  function postRestoredUsage(uiMessages) {
-    const msgs = Array.isArray(uiMessages) ? uiMessages : [];
-    let prompt = 0;
-    let completion = 0;
-    for (const m of msgs) {
-      if (!m || String(m.role || "").toLowerCase() !== "assistant") {
-        continue;
-      }
-      if (Number(m.prompt_ctx) > 0) {
-        prompt = Number(m.prompt_ctx);
-      } else if (prompt === 0 && Number(m.tokens_in) > 0) {
-        prompt = Number(m.tokens_in);
-      }
-      if (Number(m.tokens_out) > 0) {
-        completion = Number(m.tokens_out);
-      }
-    }
-    if (prompt <= 0) {
-      return;
-    }
-    toRenderer({
-      type: "stepUsage",
-      usage: { prompt_tokens: prompt, completion_tokens: completion, source: "restored" },
-    });
+  function savedMessagesOf(rows) {
+    return rows
+      .map((m, index) => {
+        const files = (m.attachments || [])
+          .filter((a) => a && (a.path || a.name))
+          .map((a) => ({
+            name: String(a.name || String(a.path || "").split(/[\\/]/).pop() || "file"),
+            path: String(a.path || ""),
+            ext: a.ext ? String(a.ext) : undefined,
+            kind: a.kind === "image" ? "image" : "file",
+          }));
+        return savedMessage(m, index, savedText(m), files);
+      })
+      .filter(Boolean);
   }
 
   /**
@@ -11324,11 +12568,11 @@
       }
       const rec = peekTurnRecord(projectId, sessionId);
       const live = rec ? turnBelowHistory(rec, view, running) : null;
-      const rows = live ? live.history : view.ui_messages;
-      toRenderer({ type: "history", messages: historyMessagesFrom(rows) });
-      postRestoredUsage(rows);
+      const rows = live ? live.history : view.ui_messages || [];
+      toRenderer({ type: "history", messages: savedMessagesOf(rows) });
+      toRenderer({ type: "stepUsage", usage: restoredUsage(rows) });
       if (pendingSeq === st.pendingSeq) {
-        const waiting = view.has_pending ? parsePendingOpsPayload(view.pending) : null;
+        const waiting = view.has_pending ? parsePendingOps(view.pending) : null;
         if (waiting) {
           keepPending(projectId, sessionId, waiting);
         } else if (!view.has_pending && !running) {
@@ -11337,11 +12581,10 @@
         }
       }
       if (live && live.draw) {
-        if (live.echo && rec.prompt) {
-          const files = rec.prompt.files;
-          toRenderer({ type: "userEcho", echoId: rec.echoId, text: rec.prompt.text, files: files.length ? files : undefined });
+        if (live.echo) {
+          toRenderer(rec.echo());
         }
-        replayTurn(rec);
+        rec.replay().forEach((m) => toRenderer(m));
       }
     }
     postSessionHeader(projectId, view || undefined);
@@ -11777,11 +13020,13 @@
     } catch (err) {
       const message = reasonOf(err);
       // A stopped call answers with whatever the cancelled work said last.
-      failed = !(st.stopRequested && /\bcancell?ed\b/i.test(message));
+      failed = !(st.stopRequested && saysCancelled(message));
       if (record.turnId && err && err.rpcCode !== undefined) {
         // The core has written why into the chat; this is the same line, live.
-        interruptCalls(projectId, sessionId);
-        noticeInTurn(projectId, sessionId, failed ? "error" : "info", failed ? message : "the turn was stopped");
+        showIn(projectId, sessionId, [
+          ...record.interrupt(),
+          ...record.notice(failed ? "error" : "info", failed ? message : "the turn was stopped"),
+        ]);
       } else {
         // It never began, or the connection is gone and the chat is read anew.
         tell(
@@ -11801,7 +13046,7 @@
       renderProjects();
       // The chat moved to the top and may have been named by this turn.
       void refreshSessionList(projectId);
-      if (!failed) interruptCalls(projectId, sessionId);
+      if (!failed) showIn(projectId, sessionId, record.interrupt());
       // Messages sent during the turn that it never took go out next.
       const queuedNext = drainSendQueue(projectId, st.stopRequested === true, sessionId);
       if (onScreen()) {
@@ -11865,103 +13110,13 @@
       }
     }
   }
-  // Inbound: agent/event and exec/output_chunk -> renderer messages.
-  //
-  // The parent transcript is accumulated here rather than appended by the
-  // renderer, because the core streams tokens and the renderer redraws the
-  // whole assistant bubble (deltaSync). Child-scoped events belong to a
-  // subagent's own trace; they must not be folded into the parent's text —
-  // see ui/vscode/src/chat/panel.ts:1589-1604 for the same rule.
-
   /**
-   * The core sends a turn's staged ops as an agent event carrying JSON; the
-   * renderer's pending bar wants {ops, diff}. Mirrors parsePendingOps in
-   * ui/vscode/src/chat/panel.ts — same shape, same tolerance for a payload
-   * that arrives as a string.
-   * @param {any} data
-   */
-  function parsePendingOpsPayload(data) {
-    let d = data;
-    if (typeof d === "string") {
-      try {
-        d = JSON.parse(d);
-      } catch (err) {
-        return null;
-      }
-    }
-    if (!d || typeof d !== "object") {
-      return null;
-    }
-    const diff = (Array.isArray(d.diff) ? d.diff : [])
-      .map((item) => {
-        if (!item || typeof item !== "object" || typeof item.path !== "string" || !item.path) {
-          return null;
-        }
-        return {
-          path: item.path,
-          before: typeof item.before === "string" ? item.before : undefined,
-          after: typeof item.after === "string" ? item.after : undefined,
-        };
-      })
-      .filter((x) => x !== null);
-    return {
-      ops: Array.isArray(d.ops) ? d.ops : [],
-      diff,
-      applied: d.applied === true,
-      // Whose edits these are: Auto accepts the turn's own, and no others.
-      turnPaths: Array.isArray(d.turn_paths) ? d.turn_paths.map(String) : undefined,
-    };
-  }
-
-  /**
-   * The checklist the agent keeps, as the renderer's todosUpdate wants it.
-   * Mirrors parseTodosUpdated in panel.ts: rows without an id or text are
-   * dropped rather than drawn as blanks.
-   * @param {any} content
-   */
-  function parseTodosPayload(content) {
-    const raw = String(content || "").trim();
-    if (!raw) {
-      return [];
-    }
-    let parsed;
-    try {
-      parsed = JSON.parse(raw);
-    } catch (err) {
-      return [];
-    }
-    if (!Array.isArray(parsed)) {
-      return [];
-    }
-    const out = [];
-    for (const item of parsed) {
-      if (!item || typeof item !== "object") {
-        continue;
-      }
-      const id = typeof item.id === "string" ? item.id : "";
-      const text = typeof item.content === "string" ? item.content : "";
-      if (id && text) {
-        out.push({ id, content: text, status: typeof item.status === "string" ? item.status : "pending" });
-      }
-    }
-    return out;
-  }
-
-  /**
-   * One session's turn as this page has seen it, in the order it was drawn.
+   * The sessions' turns as this page has seen them (TurnRecord,
+   * ui/vscode/src/shared/turnRecord.js).
    *
    * Kept per session and not per project: a turn goes on when the person opens
    * another chat, and its words must neither land there nor be missing from
-   * its own chat afterwards. The core records the answer in the session; this
-   * is only what a return to the chat draws while the turn still runs
-   * (replayTurn), so that the events to come go on where these stopped.
-   *
-   * parts is the turn in order, cut where the core's own recorder cuts it
-   * (uimodel.TurnRecorder): {kind: "text" | "reasoning" | "tool" | "user" |
-   * "notice"}. at is the step it was made in: text and thoughts go on only
-   * within one. extras are messages with no place in that order, sent after it.
-   * @typedef {{prompt: {text: string, files: any[]} | null, turnId: string, echoId: string,
-   *   parts: any[], at: number, extras: any[], gauge: any, todos: any}} TurnRecord
+   * its own chat afterwards.
    */
 
   /** @type {Map<string, TurnRecord>} */
@@ -11977,10 +13132,9 @@
    * @param {string} projectId @param {string} sessionId
    * @param {{text: string, files: any[]} | null} prompt what the person sent
    * @param {string=} echoId the name its message was drawn under
-   * @returns {TurnRecord}
    */
   function beginTurnRecord(projectId, sessionId, prompt, echoId) {
-    const rec = { prompt, turnId: "", echoId: echoId || "", parts: [], at: 0, extras: [], gauge: null, todos: null };
+    const rec = new TurnRecord(prompt, echoId || "");
     turnRecords.set(turnKey(projectId, sessionId), rec);
     return rec;
   }
@@ -11993,21 +13147,6 @@
   /** The record of a session's turn, without making one. @param {string} projectId @param {string} sessionId */
   function peekTurnRecord(projectId, sessionId) {
     return turnRecords.get(turnKey(projectId, sessionId)) || null;
-  }
-
-  /**
-   * The part that takes more text or more of a thought: the last one, if it is
-   * of that kind and of this step, or a new one below it.
-   * @param {TurnRecord} rec @param {"text" | "reasoning"} kind
-   */
-  function openPart(rec, kind) {
-    const last = rec.parts[rec.parts.length - 1];
-    if (last && last.kind === kind && last.at === rec.at) {
-      return last;
-    }
-    const part = { kind, at: rec.at, text: "" };
-    rec.parts.push(part);
-    return part;
   }
 
   /**
@@ -12026,7 +13165,7 @@
     if (!rec.prompt || !(running || outran)) {
       return { history: list, draw: false, echo: false };
     }
-    const asked = rec.turnId === "" ? -1 : list.findIndex((m) => m && m.role === "user" && m.turn_id === rec.turnId);
+    const asked = rec.questionIn(list);
     if (asked < 0) {
       return { history: list, draw: true, echo: true };
     }
@@ -12043,95 +13182,13 @@
   }
 
   /**
-   * Draw a turn again from its record, with the same messages that drew it
-   * live. A finished call is marked restored so that the renderer does not
-   * time the replay.
-   * @param {TurnRecord} rec
+   * Draw what happened in a session, if it is the one on screen.
+   * @param {string} projectId @param {string} sessionId @param {any[]} msgs
    */
-  function replayTurn(rec) {
-    let at = 0;
-    for (const p of rec.parts) {
-      if (p.at !== at) {
-        at = p.at;
-        toRenderer({ type: "stepDone" });
-      }
-      if (p.kind === "text") {
-        toRenderer({ type: "deltaSync", content: p.text });
-      } else if (p.kind === "reasoning") {
-        toRenderer({ type: "reasoningDelta", content: p.text });
-      } else if (p.kind === "user") {
-        toRenderer({ type: "userInterjection", text: p.text });
-      } else if (p.kind === "notice") {
-        toRenderer({ type: "turnNotice", kind: p.notice, text: p.text });
-      } else if (p.kind === "tool") {
-        const running = p.status === "running";
-        const head = { type: "toolBlock", toolCallId: p.id, toolName: p.name, step: p.step };
-        const replayed = running ? {} : { restored: true };
-        toRenderer({ ...head, ...replayed, phase: "start" });
-        if (p.argsRaw) {
-          toRenderer({ ...head, ...replayed, phase: "update", argsDelta: p.argsRaw });
-        }
-        if (running && p.output) {
-          toRenderer({ type: "execChunk", step: p.step, toolCallId: p.id, chunk: p.output });
-        }
-        if (!running) {
-          toRenderer({
-            ...head,
-            ...replayed,
-            phase: "complete",
-            content: p.result,
-            diagnostics: p.diagnostics,
-            durationMs: p.durationMs || undefined,
-          });
-        }
-      }
-    }
-    if (rec.at !== at) toRenderer({ type: "stepDone" });
-    rec.extras.forEach((m) => toRenderer(m));
-    if (rec.gauge) toRenderer(rec.gauge);
-    if (rec.todos) toRenderer(rec.todos);
-  }
-
-  /**
-   * A line about the turn itself: why it stopped, that its context was
-   * compacted. Kept in the core's own words; the renderer puts it in the
-   * reader's.
-   * @param {string} projectId @param {string} sessionId
-   * @param {string} kind "error", "info", or "" for an event, which does not say
-   * @param {string} text
-   */
-  function noticeInTurn(projectId, sessionId, kind, text) {
-    const rec = turnRecordFor(projectId, sessionId);
-    rec.parts.push({ kind: "notice", at: rec.at, notice: kind, text });
+  function showIn(projectId, sessionId, msgs) {
     if (sessionOnScreen(projectId, sessionId)) {
-      toRenderer({ type: "turnNotice", kind, text });
+      msgs.forEach((m) => toRenderer(m));
     }
-  }
-
-  /**
-   * End the calls that have no result and will get none, as the core records
-   * them: the person saw them begin.
-   * @param {TurnRecord} rec @param {(m: any) => void} show @param {(call: any) => string} resultOf
-   */
-  function endOpenCalls(rec, show, resultOf) {
-    for (const call of rec.parts) {
-      if (call.kind === "tool" && call.status === "running") {
-        endCall(call, resultOf(call));
-        show(completedCall(call));
-      }
-    }
-  }
-
-  /** The turn is over: what still ran did not get to its end. @param {string} projectId @param {string} sessionId */
-  function interruptCalls(projectId, sessionId) {
-    const onScreen = sessionOnScreen(projectId, sessionId);
-    endOpenCalls(
-      turnRecordFor(projectId, sessionId),
-      (m) => {
-        if (onScreen) toRenderer(m);
-      },
-      (call) => (call.output ? call.output.replace(/\n+$/, "") + "\n[interrupted]" : "interrupted")
-    );
   }
 
   // ---- edits waiting for review -------------------------------------------
@@ -12253,8 +13310,6 @@
           // Every session's, not only the one on screen: the queue item must
           // leave whichever composer it waits in.
           if (ev.scope !== "child") {
-            const rec = turnRecordFor(projectId, sessionId);
-            rec.parts.push({ kind: "user", at: rec.at, text: String(ev.content || "") });
             noteInterjectionDelivered(projectId, sessionId, ev);
           }
           break;
@@ -12307,15 +13362,7 @@
       if (p.scope === "child" || !p.chunk) {
         return;
       }
-      const inStep = turnRecordFor(projectId, sessionId).parts.filter(
-        (x) => x.kind === "tool" && x.status === "running" && x.step === p.step
-      );
-      // Calls of one step run side by side; the output is a command's.
-      const call = inStep.findLast((x) => x.name === "bash" || x.name === "exec.run") || inStep[inStep.length - 1];
-      if (call) {
-        call.output += p.chunk;
-      }
-      show({ type: "execChunk", step: p.step, toolCallId: call && call.id, chunk: p.chunk });
+      turnRecordFor(projectId, sessionId).output(p).forEach(show);
       return;
     }
     // The renderer has drawn the workflow strip all along; only the extension
@@ -12336,135 +13383,28 @@
     const isChild = ev.scope === "child";
     const rec = turnRecordFor(projectId, sessionId);
 
+    if (isChild) {
+      const phase = { tool_call_start: "start", tool_call_delta: "delta", tool_call_completed: "complete" }[ev.type];
+      if (phase) forwardChildTool(ev, phase, show);
+    } else {
+      const drawn = rec.event(ev);
+      // Drawn where its place in the send queue is settled
+      // (noteInterjectionDelivered).
+      if (ev.type !== "user_message") drawn.forEach(show);
+    }
+    const subagent = subagentMessage(ev);
+    if (subagent) show(subagent);
+
     switch (ev.type) {
-      // The turn has a name and its message a place in the chat: from now on
-      // it can be rewound to and branched from, however the turn ends.
-      case "turn_started": {
-        const d = ev.data || {};
-        rec.turnId = String(d.turn_id || ev.turn_id || "");
-        if (rec.echoId && typeof d.ui_message_index === "number") {
-          show({ type: "userIndex", echoId: rec.echoId, uiIndex: d.ui_message_index });
-        }
-        break;
-      }
-
-      case "step_done":
-        if (!isChild) {
-          // A refused final (a path it could not find, an open checklist) was
-          // already streamed; the model answers again.
-          const invalid = ev.content === "invalid";
-          if (invalid) {
-            rec.parts = rec.parts.filter((p) => p.kind !== "text" || p.at !== rec.at);
-          }
-          if (ev.content !== "final") {
-            // Begun in an answer that was cut off or refused.
-            endOpenCalls(rec, show, () => "skipped: the call was not run");
-          }
-          rec.at++;
-          show({ type: "stepDone", invalid });
-        }
-        break;
-
-      case "message_delta":
-        if (ev.content && !isChild) {
-          const part = openPart(rec, "text");
-          part.text += ev.content;
-          show({ type: "deltaSync", content: part.text });
-        }
-        break;
-
-      case "reasoning_delta":
-        if (ev.content && !isChild) {
-          openPart(rec, "reasoning").text += ev.content;
-          show({ type: "reasoningDelta", content: ev.content });
-        }
-        break;
-
-      // A tool block is drawn in three phases, and the renderer (shared with
-      // the editor's webview: chat-src/05e-messages.js) reads exactly the
-      // fields the editor host posts — phase, toolCallId, toolName, argsDelta,
-      // content. It does nothing at all with any other shape, which is why
-      // these must stay in step with ui/vscode/src/chat/panel.ts.
-      case "tool_call_start": {
-        if (isChild) {
-          forwardChildTool(ev, "start", show);
-          break;
-        }
-        if (rec.parts.some((p) => p.kind === "tool" && p.status === "running" && p.named && p.id === ev.tool_call_id)) {
-          break; // announced twice
-        }
-        const block = newToolPart(rec, ev);
-        block.startedAt = Date.now();
-        rec.parts.push(block);
-        show({
-          type: "toolBlock",
-          phase: "start",
-          toolCallId: block.id,
-          toolName: block.name,
-          step: ev.step,
-        });
-        break;
-      }
-
-      case "tool_call_delta": {
-        if (isChild) {
-          forwardChildTool(ev, "delta", show);
-          break;
-        }
-        const block = ev.args_delta ? runningTool(rec, ev) : null;
-        if (!block) {
-          break;
-        }
-        block.argsRaw += ev.args_delta;
-        show({
-          type: "toolBlock",
-          phase: "update",
-          toolCallId: block.id,
-          toolName: block.name,
-          argsDelta: ev.args_delta,
-          step: block.step,
-        });
-        break;
-      }
-
-      case "tool_call_completed": {
-        if (isChild) {
-          forwardChildTool(ev, "complete", show);
-          break;
-        }
-        let block = runningTool(rec, ev);
-        if (!block) {
-          block = newToolPart(rec, ev);
-          rec.parts.push(block);
-          show({ type: "toolBlock", phase: "start", toolCallId: block.id, toolName: block.name, step: ev.step, restored: true });
-        }
-        block.diagnostics = Array.isArray(ev.diagnostics) ? ev.diagnostics : undefined;
-        endCall(block, ev.content || "");
-        show(completedCall(block));
-        break;
-      }
-
-      // A switch the user approved (mode_switch, plan_exit): the composer
-      // shows the mode the turn went on in. from "agent" is the router's
-      // pick, which the Agent pill already stands for.
-      case "mode_route": {
-        const d = ev.data || {};
-        if (!isChild && d.from && d.from !== "agent" && d.to) {
-          show({ type: "modeSwitched", from: String(d.from), to: String(d.to) });
-          noticeInTurn(projectId, sessionId, "info", `mode: ${d.from} → ${d.to}`);
-        }
-        break;
-      }
-
       // The checklist bar above the composer. #todos-bar, #todos-chip and
       // #todos-list are in index.src.html and the renderer draws them from a
       // todosUpdate message — this host never produced one, so the markup sat
       // there permanently empty while the agent kept a checklist nobody saw.
       case "todos_updated": {
-        const todos = parseTodosPayload(ev.content);
+        const todos = parseTodosUpdated(ev.content);
         if (todos.length > 0) {
-          rec.todos = { type: "todosUpdate", todos };
-          show(rec.todos);
+          rec.noteTodos(todos);
+          show({ type: "todosUpdate", todos });
         }
         break;
       }
@@ -12475,7 +13415,7 @@
       // asking the core to withhold a turn's writes would have stranded them —
       // staged, with no bar to apply them from.
       case "pending_ops": {
-        const payload = parsePendingOpsPayload(ev.data) || parsePendingOpsPayload(ev.content);
+        const payload = parsePendingOps(ev.data) || parsePendingOps(ev.content);
         if (payload && payload.applied) {
           // Already on disk: no bar. But the diffs in the payload are the
           // core's own before/after, and dropping them left the tool blocks
@@ -12485,7 +13425,7 @@
           show({ type: "pendingCleared" });
           if (payload.diff.length > 0) {
             const m = { type: "appliedOps", diff: payload.diff };
-            rec.extras.push(m);
+            rec.noteApplied(m);
             show(m);
           }
         } else if (payload) {
@@ -12497,210 +13437,20 @@
         break;
       }
 
-      case "child_started":
-        show({
-          type: "childLifecycle",
-          phase: "started",
-          taskId: ev.task_id || "",
-          parentToolCallId: ev.parent_tool_call_id,
-          parentTaskId: ev.parent_task_id,
-          depth: ev.depth,
-          subagentType: ev.subagent_type,
-          tier: ev.tier,
-          model: ev.model,
-          agent: ev.agent,
-          parentAgent: ev.parent_agent,
-          content: ev.content,
-        });
-        break;
-
-      case "child_queued":
-        show({
-          type: "childLifecycle",
-          phase: "queued",
-          taskId: ev.task_id || "",
-          parentToolCallId: ev.parent_tool_call_id,
-          waitingFor: ev.waiting_for,
-          reason: ev.reason,
-        });
-        break;
-
-      case "agent_message":
-        show({
-          type: "agentMessage",
-          channel: ev.channel,
-          from: ev.from,
-          to: ev.to,
-          kind: ev.kind,
-          content: ev.content,
-          taskId: ev.task_id,
-        });
-        break;
-
-      case "child_done":
-        show({
-          type: "childLifecycle",
-          phase: "done",
-          taskId: ev.task_id || "",
-          parentToolCallId: ev.parent_tool_call_id,
-          parentTaskId: ev.parent_task_id,
-          depth: ev.depth,
-          subagentType: ev.subagent_type,
-          status: ev.status,
-          error: ev.error,
-          result: ev.content,
-          lessonPromoteSuggestion: ev.lesson_promote_suggestion,
-          playbookPromoteSuggestion: ev.playbook_promote_suggestion,
-        });
-        break;
-
+      // The context gauge under the composer.
       case "step_usage":
       case "context_estimate": {
-        // The context gauge under the composer. step_usage is what the server
-        // counted for the step; context_estimate is the agent's own count of
-        // what it is about to send, with the per-category breakdown the
-        // popover draws — it comes first, and the measurement replaces it.
-        // The renderer keeps a worker's (child) usage off the gauge and counts
-        // only its cost, so the scope travels with the message; a worker's
-        // estimate has neither use and stops here. So does a measurement of
-        // nothing — a server that reports no usage must not empty the ring.
-        const usage = stepUsageFrom(ev.data);
-        if (!usage) {
-          break;
+        const message = usageMessage(ev);
+        if (message) {
+          if (!isChild) rec.noteUsage(message.usage);
+          show(message);
         }
-        if (ev.type === "context_estimate") {
-          if (isChild) {
-            break;
-          }
-          usage.source = "estimate";
-        }
-        if (!isChild && !(usage.prompt_tokens > 0)) {
-          break;
-        }
-        const message = { type: "stepUsage", usage, scope: ev.scope, taskId: ev.task_id };
-        if (!isChild) {
-          rec.gauge = { ...message, usage: { ...usage, cost_usd: undefined } };
-        }
-        show(message);
         break;
       }
-
-      // Not "error": it is why the turn failed, and session.message answers
-      // with that. A subagent's trouble is its own chat's.
-      case "recoverable_error":
-        if (!isChild) {
-          noticeInTurn(projectId, sessionId, "", String(ev.content || ""));
-        }
-        break;
 
       default:
         break;
     }
-  }
-
-  /**
-   * The usage in a step_usage or context_estimate event, in the shape the
-   * renderer's stepUsage handler reads — the same reading parseStepUsage in
-   * ui/vscode/src/chat/panel.ts does for the editor. Fields that are not
-   * numbers are left out rather than zeroed; a breakdown row without a key or
-   * without tokens is dropped.
-   * @param {any} data @returns {any|null}
-   */
-  function stepUsageFrom(data) {
-    if (!data || typeof data !== "object") {
-      return null;
-    }
-    const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
-    const usage = {
-      prompt_tokens: num(data.prompt_tokens),
-      completion_tokens: num(data.completion_tokens),
-      total_tokens: num(data.total_tokens),
-      cost_usd: num(data.cost_usd),
-      source: typeof data.source === "string" ? data.source : undefined,
-      // The window of the model that answered: the gauge's ceiling.
-      context_tokens: num(data.context_tokens),
-    };
-    const breakdown = Array.isArray(data.breakdown)
-      ? data.breakdown
-          .filter((b) => b && typeof b === "object")
-          .map((b) => ({
-            key: typeof b.key === "string" ? b.key : "",
-            label: typeof b.label === "string" ? b.label : "",
-            tokens: num(b.tokens) || 0,
-          }))
-          .filter((b) => b.key !== "" && b.tokens > 0)
-      : [];
-    if (breakdown.length > 0) {
-      usage.breakdown = breakdown;
-    }
-    return usage;
-  }
-
-  /** A call as the turn's record keeps it. @param {TurnRecord} rec @param {any} ev */
-  function newToolPart(rec, ev) {
-    return {
-      kind: "tool",
-      at: rec.at,
-      // Some models stream their calls without an id and the core names them
-      // only when it runs them; the block needs one from the start.
-      id: ev.tool_call_id || "call-" + ++unnamedCalls,
-      named: Boolean(ev.tool_call_id),
-      name: ev.tool_call_name || "tool",
-      step: ev.step,
-      argsRaw: "",
-      status: "running",
-      result: "",
-      // What a command has printed so far; its result replaces it.
-      output: "",
-      diagnostics: undefined,
-      startedAt: 0,
-      durationMs: 0,
-    };
-  }
-
-  let unnamedCalls = 0;
-
-  /**
-   * The running call an event is about: the one it names, or the oldest one
-   * that came without an id, of that name when there is one (the core's
-   * recorder reads it the same way).
-   * @param {TurnRecord} rec @param {any} ev
-   */
-  function runningTool(rec, ev) {
-    const running = rec.parts.filter((p) => p.kind === "tool" && p.status === "running");
-    const unnamed = running.filter((p) => !p.named);
-    return (
-      running.find((p) => p.named && p.id === ev.tool_call_id) ||
-      unnamed.find((p) => p.name === ev.tool_call_name) ||
-      unnamed[0] ||
-      null
-    );
-  }
-
-  /**
-   * A call has its result; what its command printed meanwhile goes.
-   * @param {any} call @param {string} result
-   */
-  function endCall(call, result) {
-    call.status = "ended";
-    call.result = result;
-    call.output = "";
-    // Only when this page saw the start; a tool whose start went to another
-    // page has no honest duration to keep.
-    call.durationMs = call.startedAt ? Date.now() - call.startedAt : 0;
-  }
-
-  /** The renderer's message for a call that has its result. @param {any} call */
-  function completedCall(call) {
-    return {
-      type: "toolBlock",
-      phase: "complete",
-      toolCallId: call.id,
-      toolName: call.name,
-      content: call.result,
-      diagnostics: call.diagnostics,
-      step: call.step,
-    };
   }
   // Server-initiated requests: permission/request and question/ask.
   //
@@ -15242,20 +15992,12 @@
     setActiveConn(ensureConn(currentProjectId));
     renderProjects();
   })();
-  // The settings panel's host half, on the web.
+  // The settings panel's window, on the web.
   //
-  // ui/vscode/src/chat/settings.ts is the same thing for the extension: it
-  // answers the panel's messages by calling the core and posting state back.
-  // Every call it makes is plain JSON-RPC on the core — runtime.*, index.*,
-  // agents.*, mcp.*, skill.list — and `orchestra web` mounts the very same
-  // core.NewRPCHandler (internal/cli/web.go), so all of it answers here too
-  // over the project's socket. What does not carry over is the VS Code API:
-  // toasts become a line in the panel's own error strip, openExternal happens
-  // inside the frame, and the two extension-only fields (binary path, project
-  // root) have no meaning when the server already chose the workspace.
-  //
-  // The field mappings below mirror ui/vscode/src/coreSession.ts exactly,
-  // because the panel renders from their camelCase shape.
+  // What the panel reads and saves in the core is SettingsHost
+  // (ui/vscode/src/shared/settingsHost.js), the same in the editor. Here is
+  // what the page does for it: the frame it is in, the project it is about, the
+  // look of the page.
 
   const settingsFrame = document.getElementById("settings-frame");
 
@@ -15279,17 +16021,15 @@
    */
   const SETTINGS_OPENING_NOTE = () => i18n("start.opening_note");
 
-  /** @param {string} method @param {any} params @returns {Promise<any>} */
-  function settingsRpc(method, params) {
+  /** The core of the project on screen, for as long as an action on it takes. */
+  function projectSettings() {
     const conn = currentProjectId ? connFor(currentProjectId) : null;
-    if (!conn || !conn.isOpen()) {
-      return Promise.reject(
-        new Error(
-          pendingOpen() || currentProjectId ? SETTINGS_OPENING_NOTE() : i18n("start.no_project")
-        )
-      );
-    }
-    return conn.send(method, params || {});
+    return coreSettings(async (method, params) => {
+      if (!conn || !conn.isOpen()) {
+        throw new Error(pendingOpen() || currentProjectId ? SETTINGS_OPENING_NOTE() : i18n("start.no_project"));
+      }
+      return conn.send(method, params);
+    });
   }
 
   /** Whether the settings dialog is on screen. */
@@ -15297,238 +16037,21 @@
     return Boolean(railSettingsModal) && railSettingsModal.hidden === false;
   }
 
-  const num = (v) => (typeof v === "number" ? v : 0);
-  const posInt = (v) => {
-    const n = Number(v);
-    return Number.isFinite(n) && n > 0 ? Math.floor(n) : undefined;
-  };
-  const numOrUndef = (v) => {
-    const n = Number(v);
-    return Number.isFinite(n) ? n : undefined;
-  };
-
-  // ---- the reads, shaped as coreSession.ts shapes them --------------------
-
-  async function getLLM() {
-    const r = (await settingsRpc("runtime.get_llm", {})) || {};
-    return {
-      provider: r.provider || "",
-      apiBase: r.api_base || "",
-      model: r.model || "",
-      apiKeySet: Boolean(r.api_key_set),
-      apiKeyHint: r.api_key_hint || "",
-      temperature: num(r.temperature),
-      maxTokens: num(r.max_tokens),
-      timeoutS: num(r.timeout_s),
-      promptFamily: r.prompt_family || "",
-      multimodal: Boolean(r.multimodal),
-      numCtx: num(r.num_ctx),
-      contextTokens: num(r.context_tokens),
-    };
-  }
-
-  async function getSystemPrompt() {
-    const r = (await settingsRpc("runtime.get_system_prompt", {})) || {};
-    return {
-      content: r.content || "",
-      hasOverride: Boolean(r.has_override),
-      promptFamily: r.prompt_family || "",
-      path: r.path || "",
-    };
-  }
-
-  async function listAgents() {
-    const r = (await settingsRpc("agents.list", {})) || {};
-    return {
-      agents: Array.isArray(r.agents) ? r.agents : [],
-      builtInModes: Array.isArray(r.built_in_modes) ? r.built_in_modes : [],
-      availableTools: Array.isArray(r.available_tools) ? r.available_tools : [],
-    };
-  }
-
-  async function listMCP() {
-    const r = (await settingsRpc("mcp.list", {})) || {};
-    return { servers: Array.isArray(r.servers) ? r.servers : [] };
-  }
-
-  async function listSkills() {
-    const r = (await settingsRpc("skill.list", {})) || {};
-    const skills = Array.isArray(r.skills) ? r.skills : [];
-    return skills.map((s) => ({
-      name: s.name || "",
-      description: s.description || "",
-      origin: s.origin,
-    }));
-  }
-
-  /** @param {{probe?: boolean, probeKey?: string, includeSecrets?: boolean}} [options] */
-  async function listProviders(options) {
-    const params = {};
-    if (options && options.probe) params.probe = true;
-    if (options && options.probeKey && options.probeKey.trim()) params.probe_key = options.probeKey.trim();
-    if (options && options.includeSecrets) params.include_secrets = true;
-    const r = (await settingsRpc("runtime.list_providers", params)) || {};
-    return {
-      providers: Array.isArray(r.providers) ? r.providers : [],
-      activeProvider: typeof r.active_provider === "string" ? r.active_provider : "",
-      activeModel: typeof r.active_model === "string" ? r.active_model : "",
-    };
-  }
-
-  async function getIndexStatus() {
-    const r = (await settingsRpc("index.status", {})) || {};
-    const graph = r.graph || {};
-    const embed = r.embed || {};
-    const limits = r.limits || {};
-    return {
-      projectRoot: String(r.project_root || ""),
-      excludeDirs: Array.isArray(r.exclude_dirs) ? r.exclude_dirs : [],
-      contextLimitKB: Number(r.context_limit_kb) || 0,
-      limits: {
-        context_kb: Number(limits.context_kb) || undefined,
-        max_files: Number(limits.max_files) || undefined,
-        max_bytes_per_file: Number(limits.max_bytes_per_file) || undefined,
-      },
-      embed: {
-        provider: String(embed.provider || ""),
-        api_base: String(embed.api_base || ""),
-        model: String(embed.model || ""),
-        batch_size: Number(embed.batch_size) || undefined,
-        timeout_s: Number(embed.timeout_s) || undefined,
-        semantic_auto_explore:
-          embed.semantic_auto_explore === undefined ? undefined : Boolean(embed.semantic_auto_explore),
-        semantic_auto_explore_top_k: Number(embed.semantic_auto_explore_top_k) || undefined,
-      },
-      graph: {
-        available: Boolean(graph.available),
-        db_path: String(graph.db_path || ""),
-        files: Number(graph.files) || 0,
-        nodes: Number(graph.nodes) || 0,
-        edges: Number(graph.edges) || 0,
-        embeddings: Number(graph.embeddings) || 0,
-        missing_embeddings: Number(graph.missing_embeddings) || 0,
-        funcs: Number(graph.funcs) || 0,
-        types: Number(graph.types) || 0,
-        packages: Number(graph.packages) || 0,
-        tests: Number(graph.tests) || 0,
-        langs: graph.langs && typeof graph.langs === "object" ? graph.langs : {},
-      },
-      graphUIPort: Number(r.graph_ui_port) || 6061,
-    };
-  }
-
-  async function getOrchestra() {
-    const r = (await settingsRpc("runtime.get_orchestra", {})) || {};
-    const rolesRaw = Array.isArray(r.roles) ? r.roles : [];
-    const roles = rolesRaw.map((o) => ({
-      key: String(o.key || ""),
-      label: String(o.label || ""),
-      tier: String(o.tier || ""),
-      provider: String(o.provider || ""),
-      model: String(o.model || ""),
-      models: (Array.isArray(o.models) ? o.models : []).filter((m) => typeof m === "string"),
-    }));
-    const namedRaw = r.named && typeof r.named === "object" ? r.named : {};
-    const named = {};
-    for (const k of Object.keys(namedRaw)) {
-      const o = namedRaw[k] || {};
-      named[k] = {
-        key: k,
-        apiBase: String(o.api_base || ""),
-        apiKeySet: Boolean(o.api_key_set),
-        model: String(o.model || ""),
-        needsKey: Boolean(o.needs_key),
-        label: String(o.label || k),
-        configured: Boolean(o.configured),
-      };
-    }
-    return {
-      roles,
-      defaultTier: String(r.default_tier || "focused"),
-      maxWorkerRetries: typeof r.max_worker_retries === "number" ? r.max_worker_retries : 3,
-      workerVerifyEnabled: r.worker_verify_enabled !== false,
-      maxWorkerVerifyRetries:
-        typeof r.max_worker_verify_retries === "number" ? r.max_worker_verify_retries : 1,
-      workerLLMVerifyEnabled: Boolean(r.worker_llm_verify_enabled),
-      mainProvider: String(r.main_provider || ""),
-      mainModel: String(r.main_model || ""),
-      fastProvider: String(r.fast_provider || ""),
-      named,
-    };
-  }
-
-  // ---- the bundled MCP catalogue ------------------------------------------
-  //
-  // mapLocalCatalog from ui/vscode/src/chat/mcpRegistry.ts. The file itself is
-  // copied to static/ by the settings bundler; the ${workspaceRoot} it splices
-  // into commands is only known here, at push time.
-
-  /** @type {any} */
+  /** The bundled catalogue of MCP servers, read once. @type {any} */
   let mcpCatalogFile = null;
 
-  function deriveLocalTags(e) {
-    const tags = ["featured"];
-    if (e.category) tags.push(String(e.category).toLowerCase());
-    if (e.envRequired) tags.push("needs-key");
-    tags.push("stdio");
-    return [...new Set(tags.map((t) => t.trim()).filter(Boolean))];
-  }
-
-  /** @param {any} local @param {string} workspaceRoot */
-  function mapLocalCatalog(local, workspaceRoot) {
-    const root = workspaceRoot || ".";
-    const raw = local && Array.isArray(local.entries) ? local.entries : [];
-    const out = [];
-    for (const e of raw) {
-      if (!e || typeof e !== "object") continue;
-      const id = String(e.id || e.name || "").trim();
-      if (!id) continue;
-      const command = String(e.command || "").replace(/\$\{workspaceRoot\}/g, root);
-      out.push({
-        id,
-        name: String(e.name || id),
-        title: String(e.title || e.name || id),
-        description: String(e.description || ""),
-        category: String(e.category || "Local"),
-        command,
-        env: Array.isArray(e.env) ? e.env.map((x) => String(x)) : [],
-        envRequired: Boolean(e.envRequired),
-        homepage: e.homepage ? String(e.homepage) : undefined,
-        icon: e.icon ? String(e.icon) : undefined,
-        tags: Array.isArray(e.tags) ? e.tags.map((x) => String(x)) : deriveLocalTags(e),
-        version: e.version ? String(e.version) : undefined,
-        installable: e.installable === false ? false : Boolean(command),
-        source: "local",
-      });
+  /** Its entries for the project on screen. @returns {Promise<any[]>} */
+  async function mcpCatalogEntries() {
+    const root = settingsWorkspaceRoot();
+    if (!mcpCatalogFile) {
+      const res = await fetch("mcp-catalog.json", { method: "GET" }).catch(() => null);
+      mcpCatalogFile = res && res.ok ? await res.json().catch(() => null) : null;
     }
-    return out;
+    return mapLocalCatalog(mcpCatalogFile, root);
   }
-
-  async function ensureMcpCatalogFile() {
-    if (mcpCatalogFile) {
-      return mcpCatalogFile;
-    }
-    try {
-      const res = await fetch("mcp-catalog.json", { method: "GET" });
-      mcpCatalogFile = res.ok ? await res.json() : { version: 1, entries: [] };
-    } catch (e) {
-      mcpCatalogFile = { version: 1, entries: [] };
-    }
-    return mcpCatalogFile;
-  }
-
-  // ---- state ---------------------------------------------------------------
 
   /** The section to open on the next push; the panel navigates to it once. */
   let settingsPendingSection = "general";
-
-  /**
-   * Counts pushes. An answer that arrives for an earlier push is dropped when
-   * a later one has started since: the frame is loaded once and repainted on
-   * every open, so by the time a slow read comes back the panel can be
-   * showing another project, and the answer is about this one.
-   */
-  let settingsPushSeq = 0;
 
   function settingsProjectEntry() {
     return known.find((p) => p.id === currentProjectId) || null;
@@ -15560,424 +16083,76 @@
     });
   }
 
-  async function pushSettingsState() {
-    const seq = ++settingsPushSeq;
-    const projectId = currentProjectId;
-    postSettingsWorkspace();
-    try {
-      const [llm, prompt, agents, mcp, index, skills, providerCatalog, orchestra, catalogFile] =
-        await Promise.all([
-          getLLM(),
-          getSystemPrompt(),
-          listAgents(),
-          listMCP(),
-          getIndexStatus(),
-          listSkills(),
-          // Without probe: the catalogue as the config has it, answered at
-          // once. The models come in a second message, from
-          // probeSettingsProviders below. Probing asks every configured
-          // provider's server for its models, and one on a host that is down
-          // — a VPN that is not up — holds the answer for as long as the HTTP
-          // timeouts allow; the whole panel used to wait on it, showing
-          // nothing new for half a minute.
-          listProviders({ includeSecrets: true }),
-          getOrchestra().catch(() => null),
-          ensureMcpCatalogFile(),
-        ]);
-      if (seq !== settingsPushSeq || projectId !== currentProjectId) {
-        return; // the panel has moved on to another project
-      }
-      const ws = settingsWorkspaceRoot();
-      const navigateSection = settingsPendingSection;
+  const settingsHost = new SettingsHost(projectSettings, {
+    post: postToSettings,
+    subject: () => currentProjectId,
+    about: async () => ({
+      workspaceRoot: settingsWorkspaceRoot(),
+      // Where the binary is and which folder is the root are settings of the
+      // editor; here the server knew both before the page was there.
+      extension: { binaryPath: "", projectRoot: "" },
+      mcpEntries: await mcpCatalogEntries(),
+    }),
+    section: () => {
+      const section = settingsPendingSection;
       settingsPendingSection = "";
-      postToSettings({
-        type: "state",
-        llm,
-        prompt,
-        agents,
-        mcp,
-        index,
-        skills,
-        providerCatalog,
-        orchestra,
-        ...(navigateSection ? { navigateSection } : {}),
-        // Where the binary lives and which folder is the root are VS Code
-        // settings; on the web the server answered both before the page loaded.
-        // Sent empty so the panel's two inputs stay blank — they are hidden.
-        extension: { binaryPath: "", projectRoot: "" },
-        workspaceRoot: ws,
-        mcpCatalog: {
-          version: 1,
-          entries: mapLocalCatalog(catalogFile, ws),
-          source: "local",
-        },
-      });
-      void probeSettingsProviders(seq, projectId);
-    } catch (err) {
-      if (seq !== settingsPushSeq || projectId !== currentProjectId) {
-        return;
-      }
-      postToSettings({ type: "error", message: String((err && err.message) || err) });
-    }
+      return section;
+    },
+    // The chat's own pill and gauge show the model too.
+    modelSaved: () => void pushLLMInfo(currentProjectId),
+  });
+
+  async function pushSettingsState() {
+    postSettingsWorkspace();
+    await settingsHost.push();
   }
-
-  /**
-   * The second half of a push: the catalogue with each provider's models,
-   * which means asking their servers. It arrives in the same providerCatalog
-   * message the Refresh button's answer does, so the panel takes it the same
-   * way — the selection kept, the model list filled in. Until then the models
-   * pane says it is loading rather than that nothing came back.
-   * @param {number} seq @param {string} projectId
-   */
-  async function probeSettingsProviders(seq, projectId) {
-    const current = () => seq === settingsPushSeq && projectId === currentProjectId;
-    postToSettings({ type: "modelsBusy", busy: true, message: i18n("set.models.loading") });
-    try {
-      const catalog = await listProviders({ probe: true, includeSecrets: true });
-      if (current()) {
-        postToSettings({ type: "providerCatalog", catalog });
-      }
-    } catch (err) {
-      if (current()) {
-        settingsNote(i18n("set.note.models_failed", { detail: String((err && err.message) || err) }), "error");
-      }
-    } finally {
-      if (current()) {
-        postToSettings({ type: "modelsBusy", busy: false });
-      }
-    }
-  }
-
-  /**
-   * A toast in the settings panel. Every note went out as an "error" — the
-   * panel had only an error strip — so "Orchestra settings saved" arrived as
-   * "Something went wrong". Toasts leave on their own; nothing to clear.
-   * @param {string} message @param {"ok" | "info" | "error"=} kind
-   */
-  function settingsNote(message, kind) {
-    postToSettings({ type: "toast", kind: kind || "ok", message });
-  }
-
-  /** @param {any} msg */
-  async function saveOrchestraFrom(msg) {
-    const roles = (Array.isArray(msg.roles) ? msg.roles : []).map((r) => ({
-      key: r.key,
-      label: r.label,
-      provider: r.provider,
-      model: r.model,
-      models: r.models && r.models.length ? r.models : undefined,
-    }));
-    const params = { roles, persist: true };
-    if (msg.defaultTier) params.default_tier = String(msg.defaultTier);
-    if (msg.maxWorkerRetries !== undefined) params.max_worker_retries = posInt(msg.maxWorkerRetries);
-    if (msg.workerVerifyEnabled !== undefined) params.worker_verify_enabled = Boolean(msg.workerVerifyEnabled);
-    if (msg.maxWorkerVerifyRetries !== undefined) {
-      params.max_worker_verify_retries = posInt(msg.maxWorkerVerifyRetries);
-    }
-    if (msg.workerLLMVerifyEnabled !== undefined) {
-      params.worker_llm_verify_enabled = Boolean(msg.workerLLMVerifyEnabled);
-    }
-    await settingsRpc("runtime.configure_orchestra", params);
-  }
-
-  // ---- the panel's messages ------------------------------------------------
-
-  const SETTINGS_TYPES = new Set([
-    "ready",
-    "reload",
-    "saveGeneral",
-    "saveModels",
-    "saveIndex",
-    "savePrompt",
-    "clearPrompt",
-    "upsertAgent",
-    "deleteAgent",
-    "upsertMCP",
-    "deleteMCP",
-    "setMCPDisabled",
-    "testMCP",
-    "rebuildGraph",
-    "runEmbed",
-    "openGraphViewer",
-    "refreshModels",
-    "saveOrchestra",
-    "refreshOrchModels",
-    "fetchMcpRegistry",
-    "openExternal",
-    "backToChat",
-    "setTheme",
-    "setScale",
-    "setLanguage",
-  ]);
 
   /** @param {any} msg */
   async function handleSettingsMessage(msg) {
-    const t = msg.type;
-    switch (t) {
+    switch (msg.type) {
       case "backToChat":
         showRailSettings(false);
         return;
-
+      // The frame has stamped and translated itself already; this document
+      // keeps the choice and follows it.
       case "setTheme":
-        // The frame stamped itself already; store it and stamp this document.
         applyTheme(msg.theme === "light" || msg.theme === "dark" ? msg.theme : "system");
         return;
-
       case "setScale":
-        // Only this document is stamped: the dialog is inside it, so the
-        // frame is scaled by the same zoom without knowing about it.
+        // The dialog is inside this document, so the frame is scaled with it.
         applyScale(String(msg.scale || "auto"));
         return;
-
       case "setLanguage":
-        // The frame translated itself already. This document owns the stored
-        // choice and the chat renderer, which is the other half of the window.
         applyUiLanguageChoice(String(msg.lang || ""));
         return;
-
       case "ready":
       case "reload":
         await pushSettingsState();
         return;
-
       case "openExternal":
         // Only the frame can open a window without the parent guessing at
         // pop-up rules, and it is the one that asked.
         postToSettings({ type: "openExternalFromFrame", url: String(msg.url || "") });
         return;
-
       case "openGraphViewer":
-        settingsNote(
-          i18n("set.note.graph_viewer"),
-          "info"
-        );
+        postToSettings({ type: "toast", kind: "info", key: "set.note.graph_viewer" });
         return;
-
-      case "fetchMcpRegistry": {
+      case "fetchMcpRegistry":
         // The remote registry is fetched by the extension host, which is not
         // subject to a page's cross-origin rules. Say so rather than spin.
-        const file = await ensureMcpCatalogFile();
         postToSettings({
           type: "mcpCatalog",
           catalog: {
             version: 1,
-            entries: mapLocalCatalog(file, settingsWorkspaceRoot()),
+            entries: await mcpCatalogEntries(),
             source: "local",
             error: i18n("set.note.registry_local"),
           },
         });
         postToSettings({ type: "mcpCatalogBusy", busy: false, prefetching: false });
         return;
-      }
-
-      case "saveGeneral":
-        // Binary path and project root are extension settings with no web
-        // counterpart; the tab's other half, Orchestra routing, still saves.
-        if (Array.isArray(msg.roles)) {
-          await saveOrchestraFrom(msg);
-          settingsNote(i18n("set.note.orchestra_saved"));
-        }
-        await pushSettingsState();
-        return;
-
-      case "refreshModels": {
-        const probeKey = String(msg.provider || "").trim();
-        const apiBase = String(msg.apiBase || "").trim();
-        const apiKey = String(msg.apiKey || "").trim();
-        if (probeKey && (apiBase || apiKey)) {
-          const params = { persist: Boolean(apiKey), provider: probeKey };
-          if (apiBase) params.api_base = apiBase;
-          if (apiKey) params.api_key = apiKey;
-          await settingsRpc("runtime.configure_llm", params);
-        }
-        postToSettings({ type: "modelsBusy", busy: true });
-        const catalog = await listProviders(
-          probeKey ? { probeKey, includeSecrets: true } : { probe: true, includeSecrets: true }
-        );
-        postToSettings({ type: "providerCatalog", catalog, probeKey: probeKey || undefined });
-        postToSettings({ type: "modelsBusy", busy: false });
-        return;
-      }
-
-      case "saveModels": {
-        const apiKey = String(msg.apiKey || "").trim();
-        const model = String(msg.model || "").trim();
-        const params = { persist: true };
-        const provider = String(msg.provider || "").trim();
-        const apiBase = String(msg.apiBase || "").trim();
-        if (provider) params.provider = provider;
-        if (apiBase) params.api_base = apiBase;
-        if (apiKey) params.api_key = apiKey;
-        if (model) params.model = model;
-        if (numOrUndef(msg.temperature) !== undefined) params.temperature = numOrUndef(msg.temperature);
-        if (posInt(msg.maxTokens) !== undefined) params.max_tokens = posInt(msg.maxTokens);
-        if (posInt(msg.timeoutS) !== undefined) params.timeout_s = posInt(msg.timeoutS);
-        if (msg.promptFamily !== undefined) params.prompt_family = String(msg.promptFamily);
-        if (msg.multimodal !== undefined) params.multimodal = Boolean(msg.multimodal);
-        await settingsRpc("runtime.configure_llm", params);
-        settingsNote(
-          !model
-            ? i18n("set.note.provider_saved")
-            : i18n("set.note.model_saved")
-        );
-        // The chat's own pill and context gauge show the model too; a change
-        // made here has to reach them, or they name the model that was.
-        void pushLLMInfo(currentProjectId);
-        await pushSettingsState();
-        return;
-      }
-
-      case "refreshOrchModels": {
-        postToSettings({ type: "modelsBusy", busy: true, message: i18n("set.models.loading") });
-        const catalog = await listProviders({ probe: true });
-        postToSettings({ type: "providerCatalog", catalog });
-        postToSettings({ type: "modelsBusy", busy: false });
-        return;
-      }
-
-      case "saveOrchestra":
-        if (!Array.isArray(msg.roles)) {
-          throw new Error("roles required");
-        }
-        await saveOrchestraFrom(msg);
-        settingsNote(i18n("set.note.orchestra_saved"));
-        await pushSettingsState();
-        return;
-
-      case "saveIndex": {
-        const excludeDirs = String(msg.excludeDirs || "")
-          .split(/\r?\n/)
-          .map((x) => x.trim())
-          .filter(Boolean);
-        const params = { persist: true, exclude_dirs: excludeDirs };
-        if (posInt(msg.contextLimitKB) !== undefined) params.context_limit_kb = posInt(msg.contextLimitKB);
-        if (posInt(msg.limitsMaxFiles) !== undefined) params.limits_max_files = posInt(msg.limitsMaxFiles);
-        if (posInt(msg.embedBatchSize) !== undefined) params.embed_batch_size = posInt(msg.embedBatchSize);
-        if (msg.semanticAutoExplore !== undefined) {
-          params.semantic_auto_explore = Boolean(msg.semanticAutoExplore);
-        }
-        await settingsRpc("index.configure", params);
-        settingsNote(i18n("set.note.index_saved"));
-        await pushSettingsState();
-        return;
-      }
-
-      case "rebuildGraph": {
-        postToSettings({ type: "indexBusy", busy: true, message: i18n("set.index.rebuilding") });
-        const r = (await settingsRpc("index.rebuild", {})) || {};
-        const g = r.graph || {};
-        postToSettings({
-          type: "indexActionResult",
-          action: "rebuild",
-          graph: {
-            files: Number(g.files) || 0,
-            nodes: Number(g.nodes) || 0,
-            edges: Number(g.edges) || 0,
-            embeddings: Number(g.embeddings) || 0,
-            missing_embeddings: Number(g.missing_embeddings) || 0,
-          },
-        });
-        postToSettings({ type: "indexBusy", busy: false });
-        await pushSettingsState();
-        return;
-      }
-
-      case "runEmbed": {
-        postToSettings({ type: "indexBusy", busy: true, message: i18n("set.index.embedding") });
-        const params = {};
-        if (msg.rebuild) params.rebuild = true;
-        if (posInt(msg.limit) !== undefined) params.limit = posInt(msg.limit);
-        const r = (await settingsRpc("index.embed", params)) || {};
-        postToSettings({
-          type: "indexActionResult",
-          action: "embed",
-          result: {
-            model: r.model || "",
-            embedded: Number(r.embedded) || 0,
-            total: Number(r.total) || 0,
-            remaining: Number(r.remaining) || 0,
-            elapsed: r.elapsed || "",
-          },
-        });
-        postToSettings({ type: "indexBusy", busy: false });
-        await pushSettingsState();
-        return;
-      }
-
-      case "savePrompt": {
-        const params = { persist: true };
-        if (msg.content !== undefined) params.content = String(msg.content);
-        if (msg.promptFamily !== undefined) params.prompt_family = String(msg.promptFamily);
-        await settingsRpc("runtime.set_system_prompt", params);
-        settingsNote(i18n("set.note.prompt_saved"));
-        await pushSettingsState();
-        return;
-      }
-
-      case "clearPrompt":
-        await settingsRpc("runtime.set_system_prompt", { persist: true, clear: true });
-        settingsNote(i18n("set.note.prompt_cleared"));
-        await pushSettingsState();
-        return;
-
-      case "upsertAgent":
-        await settingsRpc("agents.upsert", { agent: msg.agent, persist: true });
-        settingsNote(i18n("set.note.agent_saved"));
-        await pushSettingsState();
-        return;
-
-      case "deleteAgent":
-        await settingsRpc("agents.delete", { name: String(msg.name || ""), persist: true });
-        settingsNote(i18n("set.note.agent_deleted"));
-        await pushSettingsState();
-        return;
-
-      case "upsertMCP": {
-        const r = (await settingsRpc("mcp.upsert", { server: msg.server, persist: true })) || {};
-        const warnings = Array.isArray(r.warnings) ? r.warnings : [];
-        settingsNote(
-          warnings.length ? "Saved with warnings: " + warnings.join("; ") : i18n("set.note.mcp_saved"),
-          warnings.length ? "info" : "ok"
-        );
-        await pushSettingsState();
-        return;
-      }
-
-      case "deleteMCP":
-        await settingsRpc("mcp.delete", { name: String(msg.name || ""), persist: true });
-        settingsNote(i18n("set.note.mcp_removed"));
-        await pushSettingsState();
-        return;
-
-      case "setMCPDisabled":
-        await settingsRpc("mcp.set_disabled", {
-          name: String(msg.name || ""),
-          disabled: Boolean(msg.disabled),
-          persist: true,
-        });
-        await pushSettingsState();
-        return;
-
-      case "testMCP": {
-        const params = {};
-        if (msg.name) params.name = String(msg.name);
-        if (msg.server) params.server = msg.server;
-        const r = (await settingsRpc("mcp.test", params)) || {};
-        postToSettings({
-          type: "mcpTestResult",
-          result: {
-            ok: Boolean(r.ok),
-            name: r.name || "",
-            tools: Array.isArray(r.tools) ? r.tools : [],
-            error: r.error || "",
-            elapsed: r.elapsed || "",
-          },
-        });
-        return;
-      }
-
       default:
-        return;
+        await settingsHost.handle(msg);
     }
   }
 
@@ -15992,7 +16167,7 @@
         return;
       }
       const msg = event.data;
-      if (!msg || typeof msg !== "object" || !SETTINGS_TYPES.has(msg.type)) {
+      if (!msg || typeof msg !== "object") {
         return;
       }
       void handleSettingsMessage(msg).catch((err) => {

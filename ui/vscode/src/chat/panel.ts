@@ -10,8 +10,6 @@ import type {
   ChatFileKind,
   ChatFileRef,
   ChatHistoryMessage,
-  ChatHistoryPart,
-  ChatHistoryToolBlock,
   ConnectionStatus,
   ExecChunkPayload,
   HostToWebview,
@@ -19,8 +17,6 @@ import type {
   PendingOpsPayload,
   PermissionRequestPayload,
   QuestionItemPayload,
-  StepUsagePayload,
-  TodoItemPayload,
   TurnUsagePayload,
   WebviewToHost,
   WorkflowStagePayload,
@@ -28,18 +24,11 @@ import type {
 import { SettingsView } from "./settings";
 import { matchSkillCommand, skillSlashNames } from "./skillCommands";
 import { memoryNoticeText } from "./memoryNotice";
-import { stripFinalEnvelope, sanitizeAssistantStream, looksLikeCorruptedStream, isBenignTurnError } from "./streamSanitize";
-import {
-  effectiveContextLimit,
-  estimatePromptTokensFromUI,
-  reasoningFromUIMessage,
-  sumCompletionTokensFromUI,
-  diffFromToolArgs,
-  toolBlocksFromUIMessage,
-  type RawToolBlock,
-  type RawUIMessage,
-} from "./sessionHistory";
-import { TurnRecord } from "./turnRecord";
+import { parsePendingOps, parseTodosUpdated, saysCancelled, subagentMessage, usageMessage } from "../shared/coreEvents";
+import { contextLimitOf } from "../shared/coreSettings";
+import { restoredUsage, savedMessage, savedText, type RawUIMessage } from "../shared/savedChat";
+import { looksLikeCorruptedStream, sanitizeAssistantStream, stripFinalEnvelope } from "../shared/streamSanitize";
+import { TurnRecord } from "../shared/turnRecord";
 import { PendingHighlightManager } from "./pendingHighlight";
 import { applyUiLanguageFromSettings, t } from "../i18n";
 
@@ -536,7 +525,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
    * caches their names for handleSlashCommand. Best effort: a project with
    * no skills, or a core that errors, just leaves things as they were. */
   private syncSkillCommands(): void {
-    void this.session
+    void this.session.settings
       .listSkills()
       .then((skills) => {
         this.lastSkillNames = skillSlashNames(skills);
@@ -605,13 +594,13 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
     const pendingSeq = this.pendingSeq;
     let view: SessionView;
     let health: Awaited<ReturnType<CoreSession["healthInfo"]>>;
-    let llm: Awaited<ReturnType<CoreSession["getLLM"]>>;
+    let llm: Awaited<ReturnType<CoreSession["settings"]["getLLM"]>>;
     let rows: Array<{ index: number; message: ChatHistoryMessage }>;
     try {
       [view, health, llm] = await Promise.all([
         this.session.getSession(id),
         this.session.healthInfo(),
-        this.session.getLLM(),
+        this.session.settings.getLLM(),
       ]);
       rows = await this.historyRows(view.uiMessages);
     } catch (err) {
@@ -653,7 +642,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
     this.post({
       type: "contextInfo",
       info: {
-        contextLimit: effectiveContextLimit(llm.numCtx, llm.contextTokens),
+        contextLimit: contextLimitOf(llm),
         maxResponseTokens: llm.maxTokens > 0 ? llm.maxTokens : 4096,
         model: health.model || llm.model,
       },
@@ -663,7 +652,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
     // turn so far too. It is drawn from the record instead: the next event goes
     // on in what is on screen.
     const turn = this.turnSessionId === id ? this.turn : undefined;
-    const asked = turn ? questionOf(turn, view.uiMessages) : -1;
+    const asked = turn ? turn.questionIn(view.uiMessages) : -1;
     const history = rows.filter((r) => asked < 0 || r.index <= asked).map((r) => r.message);
     if (history.length > 0) {
       this.post({ type: "history", messages: history });
@@ -672,7 +661,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
     // log fetch. refreshTrajectory drops its answer if the session changed
     // meanwhile, so a late reply lands right or not at all.
     void this.refreshTrajectory(view.sessionId);
-    this.postRestoredUsage(view.uiMessages);
+    this.post({ type: "stepUsage", usage: restoredUsage(view.uiMessages) });
     if (this.turnSessionId === id) {
       this.post({ type: "turnInFlight" });
     }
@@ -701,7 +690,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
     const history: Array<{ index: number; message: ChatHistoryMessage }> = [];
     for (let idx = 0; idx < uiMessages.length; idx++) {
       const m = uiMessages[idx];
-      const raw = (m.text || m.content || "").trim();
+      const raw = savedText(m);
       const role = (m.role || "assistant").toLowerCase();
       let files: ChatFileRef[] | undefined;
       if (role === "user" && Array.isArray(m.attachments) && m.attachments.length > 0) {
@@ -723,69 +712,10 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
           files = undefined;
         }
       }
-      const text = uiDisplayText(raw);
-      const segments = role === "assistant" ? historyParts(m) : [];
-      const reasoning = reasoningFromUIMessage(m);
-      const toolBlocks = toolBlocksFromUIMessage(m).map(historyToolBlock);
-      const hasTools = toolBlocks.length > 0;
-      const hasReasoning = reasoning.length > 0;
-      if (text.length > 0 || (files && files.length > 0) || hasTools || hasReasoning || segments.length > 0) {
-        // Sent during a turn: the person's words, but not a turn of their own.
-        const interjection = role === "system" && m.system_kind === "interjection";
-        history.push({
-          index: idx,
-          message: {
-            role: interjection ? "user" : role,
-            text,
-            uiIndex: role === "user" ? idx : undefined,
-            files: files?.length ? files : undefined,
-            systemKind: role === "system" && !interjection ? m.system_kind : undefined,
-            segments: segments.length > 0 ? segments : undefined,
-            reasoning: hasReasoning ? reasoning : undefined,
-            toolBlocks: hasTools ? toolBlocks : undefined,
-            promptCtx: role === "assistant" ? m.prompt_ctx : undefined,
-            tokensIn: role === "assistant" ? m.tokens_in : undefined,
-            tokensOut: role === "assistant" ? m.tokens_out : undefined,
-          },
-        });
-      }
+      const message = savedMessage(m, idx, uiDisplayText(raw), files);
+      if (message) history.push({ index: idx, message });
     }
     return history;
-  }
-
-  /** The context gauge of a reopened chat, from what its last answers measured. */
-  private postRestoredUsage(uiMessages: RawUIMessage[]): void {
-    let restoredPrompt = 0;
-    let restoredCompletion = 0;
-    let restoredEstimated = false;
-    for (const m of uiMessages) {
-      if ((m.role || "assistant").toLowerCase() !== "assistant") {
-        continue;
-      }
-      if (typeof m.prompt_ctx === "number" && m.prompt_ctx > 0) {
-        restoredPrompt = m.prompt_ctx;
-      }
-      if (typeof m.tokens_out === "number" && m.tokens_out > 0) {
-        restoredCompletion = m.tokens_out;
-      } else if (typeof m.tokens_in === "number" && m.tokens_in > 0 && restoredPrompt === 0) {
-        restoredPrompt = m.tokens_in;
-      }
-    }
-    if (restoredPrompt <= 0 && uiMessages.length > 0) {
-      restoredPrompt = estimatePromptTokensFromUI(uiMessages);
-      restoredEstimated = restoredPrompt > 0;
-    }
-    if (restoredCompletion <= 0 && uiMessages.length > 0) {
-      restoredCompletion = sumCompletionTokensFromUI(uiMessages);
-    }
-    this.post({
-      type: "stepUsage",
-      usage: {
-        prompt_tokens: restoredPrompt,
-        completion_tokens: restoredCompletion,
-        source: restoredEstimated ? "estimate" : restoredPrompt > 0 ? "restored" : "session",
-      },
-    });
   }
 
   /**
@@ -1090,7 +1020,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
           return;
         }
         case "listProviderModels": {
-          const catalog = await this.session.listProviders({ probe: true });
+          const catalog = await this.session.settings.listProviders({ probe: true });
           this.post({
             type: "providerModels",
             activeProvider: catalog.activeProvider,
@@ -1133,7 +1063,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
           // Orchestra mode footer: the single-model pill is replaced by the
           // tier breakdown so the user sees which model each role really uses.
           try {
-            const orch = await this.session.getOrchestra();
+            const orch = await this.session.settings.getOrchestra();
             this.post({
               type: "orchestraRoles",
               roles: orch.roles,
@@ -1595,7 +1525,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
     } catch (err) {
       const message = err instanceof RpcError ? err.reason : err instanceof Error ? err.message : String(err);
       // Whatever cancelled work says last: a stopped turn did not fail.
-      ok = isBenignTurnError(message);
+      ok = saysCancelled(message);
       if (turn.turnId && (ok || err instanceof RpcError)) {
         // The core has written why into the chat; this is the same line, live.
         this.draw(sid, [...turn.interrupt(), ...turn.notice(ok ? "info" : "error", ok ? "the turn was stopped" : message)]);
@@ -1804,60 +1734,11 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
     if (event.scope !== "child" && !this.isTail(event.turn_id)) {
       this.draw(sid, turn.event(event));
     }
+    const subagent = subagentMessage(event);
+    if (subagent) {
+      post(subagent);
+    }
     switch (event.type) {
-      case "child_started":
-        post({
-          type: "childLifecycle",
-          phase: "started",
-          taskId: event.task_id || "",
-          parentToolCallId: event.parent_tool_call_id,
-          subagentType: event.subagent_type,
-          parentTaskId: event.parent_task_id,
-          depth: event.depth,
-          tier: event.tier,
-          model: event.model,
-          agent: event.agent,
-          parentAgent: event.parent_agent,
-          content: event.content,
-        });
-        break;
-      case "child_queued":
-        post({
-          type: "childLifecycle",
-          phase: "queued",
-          taskId: event.task_id || "",
-          parentToolCallId: event.parent_tool_call_id,
-          waitingFor: event.waiting_for,
-          reason: event.reason,
-        });
-        break;
-      case "agent_message":
-        post({
-          type: "agentMessage",
-          channel: event.channel,
-          from: event.from,
-          to: event.to,
-          kind: event.kind,
-          content: event.content,
-          taskId: event.task_id,
-        });
-        break;
-      case "child_done":
-        post({
-          type: "childLifecycle",
-          phase: "done",
-          taskId: event.task_id || "",
-          parentToolCallId: event.parent_tool_call_id,
-          subagentType: event.subagent_type,
-          parentTaskId: event.parent_task_id,
-          depth: event.depth,
-          status: event.status,
-          error: event.error,
-          result: event.content,
-          lessonPromoteSuggestion: event.lesson_promote_suggestion,
-          playbookPromoteSuggestion: event.playbook_promote_suggestion,
-        });
-        break;
       case "turn_started":
         // The question is in the session, and names a chat that had no name.
         if (!this.tabs?.tabs.some((s) => s.id === sid && s.title !== "New chat")) {
@@ -1895,28 +1776,14 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
         }
         break;
       }
-      case "step_usage": {
-        const usage = parseStepUsage(event.data);
-        if (usage) {
-          // Worker (child) usage must not overwrite the main agent's context
-          // gauge — only its cost matters for the live spend counter.
-          if (event.scope !== "child") {
-            turn.noteUsage(usage);
-          }
-          post({ type: "stepUsage", usage, scope: event.scope, taskId: event.task_id });
-        }
-        break;
-      }
+      case "step_usage":
       case "context_estimate": {
-        // An estimate may move the context gauge; it must never touch the
-        // spend counters. Those are measurements, and this is not one.
-        const usage = parseStepUsage(event.data);
-        if (usage && event.scope !== "child") {
-          if (typeof usage.prompt_tokens === "number" && usage.prompt_tokens > 0) {
-            const estimate = { ...usage, cost_usd: undefined, source: "estimate" };
-            turn.noteUsage(estimate);
-            post({ type: "stepUsage", usage: estimate });
+        const message = usageMessage(event);
+        if (message) {
+          if (event.scope !== "child") {
+            turn.noteUsage(message.usage);
           }
+          post(message);
         }
         break;
       }
@@ -1927,10 +1794,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
 
   /** The edits a turn left for review, or wrote itself. */
   private notePendingOps(sessionId: string, event: AgentEventParams): void {
-    let payload = parsePendingOps(event.data);
-    if (!payload && event.content) {
-      payload = parsePendingOps(parseJSONSafe(event.content));
-    }
+    const payload = parsePendingOps(event.data) ?? parsePendingOps(event.content);
     if (!payload) {
       return;
     }
@@ -2889,124 +2753,6 @@ function getNonce(): string {
   return out;
 }
 
-function parseJSONSafe(raw: string): unknown {
-  try {
-    return JSON.parse(raw) as unknown;
-  } catch {
-    return undefined;
-  }
-}
-
-function parsePendingOps(data: unknown): PendingOpsPayload | undefined {
-  if (typeof data === "string") {
-    data = parseJSONSafe(data);
-  }
-  if (!data || typeof data !== "object") {
-    return undefined;
-  }
-  const d = data as Record<string, unknown>;
-  const diffRaw = Array.isArray(d.diff) ? d.diff : [];
-  const diff = diffRaw
-    .map((item) => {
-      if (!item || typeof item !== "object") {
-        return undefined;
-      }
-      const x = item as Record<string, unknown>;
-      const path = typeof x.path === "string" ? x.path : "";
-      if (!path) {
-        return undefined;
-      }
-      return {
-        path,
-        before: typeof x.before === "string" ? x.before : undefined,
-        after: typeof x.after === "string" ? x.after : undefined,
-      };
-    })
-    .filter((x): x is NonNullable<typeof x> => x !== undefined);
-  const ops = Array.isArray(d.ops) ? d.ops : [];
-  return {
-    ops,
-    diff,
-    applied: d.applied === true,
-    // Whose edits these are: Auto accepts the turn's own, and no others.
-    turnPaths: Array.isArray(d.turn_paths) ? d.turn_paths.map(String) : undefined,
-  };
-}
-
-function parseTodosUpdated(content: string | undefined): TodoItemPayload[] {
-  const raw = (content || "").trim();
-  if (!raw) {
-    return [];
-  }
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed)) {
-      return [];
-    }
-    const out: TodoItemPayload[] = [];
-    for (const item of parsed) {
-      if (!item || typeof item !== "object") {
-        continue;
-      }
-      const t = item as Record<string, unknown>;
-      const id = typeof t.id === "string" ? t.id : "";
-      const text = typeof t.content === "string" ? t.content : "";
-      const status = typeof t.status === "string" ? t.status : "pending";
-      if (id && text) {
-        out.push({ id, content: text, status });
-      }
-    }
-    return out;
-  } catch {
-    return [];
-  }
-}
-
-/** Where the running turn's question is in the session's messages; -1 while it is not there. */
-function questionOf(turn: TurnRecord, uiMessages: RawUIMessage[]): number {
-  const byName = turn.turnId ? uiMessages.findIndex((m) => m.role === "user" && m.turn_id === turn.turnId) : -1;
-  if (byName >= 0) {
-    return byName;
-  }
-  // A core before protocol 27 does not name turns; it writes the question and
-  // nothing after it.
-  const last = uiMessages[uiMessages.length - 1];
-  return last?.role === "user" && (last.text || last.content || "").trim() === turn.prompt.text
-    ? uiMessages.length - 1
-    : -1;
-}
-
-/** The parts of a saved answer in the order it was made. */
-function historyParts(m: RawUIMessage): ChatHistoryPart[] {
-  const out: ChatHistoryPart[] = [];
-  for (const seg of m.segments || []) {
-    if (seg.kind === "tools") {
-      const tools = (seg.tools || []).filter((t) => t?.name).map(historyToolBlock);
-      if (tools.length > 0) out.push({ kind: "tools", tools });
-    } else if (seg.kind === "notice" && seg.text) {
-      out.push({ kind: "notice", noticeKind: seg.notice_kind || "", text: seg.text });
-    } else if ((seg.kind === "text" || seg.kind === "reasoning") && seg.text) {
-      out.push({ kind: seg.kind, text: seg.text });
-    }
-  }
-  return out;
-}
-
-function historyToolBlock(t: RawToolBlock): ChatHistoryToolBlock {
-  const diff = diffFromToolArgs(t.name || "", t.args_raw);
-  return {
-    id: t.id,
-    name: t.name || "tool",
-    argsRaw: t.args_raw,
-    status: t.status || "completed",
-    result: t.result,
-    diagnostics: t.diagnostics,
-    durationMs: t.duration_ms,
-    diffBefore: diff?.before,
-    diffAfter: diff?.after,
-  };
-}
-
 /** Hide @path refs and agent final JSON from chat bubbles. */
 function uiDisplayText(raw: string): string {
   let t = sanitizeAssistantStream(stripFinalEnvelope(raw)).trim();
@@ -3114,28 +2860,3 @@ function imageMimeFromExt(ext: string): string {
   }
 }
 
-function parseStepUsage(data: unknown): StepUsagePayload | undefined {
-  if (!data || typeof data !== "object") {
-    return undefined;
-  }
-  const d = data as Record<string, unknown>;
-  const breakdown = Array.isArray(d.breakdown)
-    ? (d.breakdown as Array<Record<string, unknown>>)
-        .filter((b) => b && typeof b === "object")
-        .map((b) => ({
-          key: typeof b.key === "string" ? b.key : "",
-          label: typeof b.label === "string" ? b.label : "",
-          tokens: typeof b.tokens === "number" ? b.tokens : 0,
-        }))
-        .filter((b) => b.key !== "" && b.tokens > 0)
-    : undefined;
-  return {
-    prompt_tokens: typeof d.prompt_tokens === "number" ? d.prompt_tokens : undefined,
-    completion_tokens: typeof d.completion_tokens === "number" ? d.completion_tokens : undefined,
-    total_tokens: typeof d.total_tokens === "number" ? d.total_tokens : undefined,
-    cost_usd: typeof d.cost_usd === "number" ? d.cost_usd : undefined,
-    source: typeof d.source === "string" ? d.source : undefined,
-    breakdown: breakdown && breakdown.length > 0 ? breakdown : undefined,
-    context_tokens: typeof d.context_tokens === "number" && d.context_tokens > 0 ? d.context_tokens : undefined,
-  };
-}

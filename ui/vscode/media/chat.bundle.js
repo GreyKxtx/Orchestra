@@ -1,4 +1,4 @@
-/* AUTO-GENERATED — do not edit. Sources: media/i18n.js + media/icons.js + media/chat-src/*.js  →  npm run bundle:webview */
+/* AUTO-GENERATED — do not edit. Sources: media/i18n.js + media/icons.js + src/shared/streamSanitize.js + media/chat-src/*.js  →  npm run bundle:webview */
 //@ts-check
 /* Generated from media/chat-src — edit fragments there, then: npm run bundle:webview */
 (function () {
@@ -655,6 +655,9 @@
       "set.note.agent_deleted": "Agent deleted",
       "set.note.mcp_saved": "MCP server saved",
       "set.note.mcp_removed": "MCP server removed",
+      "set.note.mcp_warnings": "MCP server saved, with warnings: {detail}",
+      "set.note.general_saved": "Settings saved",
+      "set.note.no_key": "No API key for {providers}: requests will fail (401). Add it on the Providers tab.",
       "set.note.provider_saved": "Provider saved — pick a model and save again to use it",
       "set.note.graph_viewer":
         "The graph viewer runs as its own local server: start it with `orchestra ckg-ui`. This page cannot start programs.",
@@ -885,6 +888,7 @@
       "set.mcp.enable_title": "Enable server",
       "set.mcp.name": "Name",
       "set.mcp.command": "Command",
+      "set.mcp.address": "Address",
       "set.mcp.env": "Env (KEY=VAL per line)",
       "set.mcp.tools": "Tools",
       "set.mcp.tools_hint": "Enable or disable individual tools.",
@@ -1579,6 +1583,9 @@
       "set.note.agent_deleted": "Агент удалён",
       "set.note.mcp_saved": "MCP-сервер сохранён",
       "set.note.mcp_removed": "MCP-сервер удалён",
+      "set.note.mcp_warnings": "MCP-сервер сохранён, есть предупреждения: {detail}",
+      "set.note.general_saved": "Настройки сохранены",
+      "set.note.no_key": "Нет ключа API для {providers}: запросы не пройдут (401). Добавьте его на вкладке «Провайдеры».",
       "set.note.provider_saved": "Провайдер сохранён — выберите модель и сохраните ещё раз, чтобы её использовать",
       "set.note.graph_viewer":
         "Просмотр графа — отдельный локальный сервер: запустите его командой `orchestra ckg-ui`. Эта страница не может запускать программы.",
@@ -1812,6 +1819,7 @@
       "set.mcp.enable_title": "Включить сервер",
       "set.mcp.name": "Имя",
       "set.mcp.command": "Команда",
+      "set.mcp.address": "Адрес",
       "set.mcp.env": "Переменные (KEY=VAL построчно)",
       "set.mcp.tools": "Инструменты",
       "set.mcp.tools_hint": "Включайте и выключайте отдельные инструменты.",
@@ -2175,6 +2183,97 @@
   /** True when an icon by that name exists — for call sites that fall back. */
   function orchHasIcon(name) {
     return Object.prototype.hasOwnProperty.call(ORCH_ICON_PATHS, name);
+  }
+  // Shared: the extension imports this file, and the renderer's and the web
+  // page's bundles carry it. Plain JavaScript, no imports.
+
+  /** The end of the JSON object that starts at start; -1 when it is not closed. @param {string} s @param {number} start */
+  function matchJSONObject(s, start) {
+    let depth = 0;
+    let inStr = false;
+    let esc = false;
+    for (let j = start; j < s.length; j++) {
+      const c = s[j];
+      if (esc) {
+        esc = false;
+      } else if (c === "\\") {
+        esc = true;
+      } else if (c === '"') {
+        inStr = !inStr;
+      } else if (inStr) {
+        continue;
+      } else if (c === "{") {
+        depth++;
+      } else if (c === "}" && --depth === 0) {
+        return j;
+      }
+    }
+    return -1;
+  }
+
+  /**
+   * The text without the agent's final-action JSON ({"patches":[]}), whole or cut
+   * off at the end. The TUI's twin is ui/tui/view/chat_helpers.go.
+   * @param {string} text @returns {string}
+   */
+  function stripFinalEnvelope(text) {
+    let out = text;
+    for (;;) {
+      const i = out.indexOf("{");
+      if (i < 0) {
+        return out;
+      }
+      const end = matchJSONObject(out, i);
+      if (end < 0) {
+        const tail = out.slice(i);
+        const cutOff = tail.includes('"patches"') || (tail.includes('"type"') && tail.includes('"final"'));
+        return cutOff ? out.slice(0, i).trimEnd() : out;
+      }
+      if (!out.slice(i, end + 1).includes('"patches"')) {
+        return out.slice(0, end + 1) + stripFinalEnvelope(out.slice(end + 1));
+      }
+      out = (out.slice(0, i) + out.slice(end + 1)).trim();
+    }
+  }
+
+  /** @param {string} s */
+  function digitLikeRatio(s) {
+    return s.length === 0 ? 0 : (s.match(/[\d.eE+\-]/g) || []).length / s.length;
+  }
+
+  /** True when accumulated assistant text is mostly non-human garbage. @param {string} text */
+  function looksLikeCorruptedStream(text) {
+    const t = text.trim();
+    if (t.length < 40) {
+      return false;
+    }
+    return (
+      /0{48,}/.test(t) ||
+      (t.length >= 120 && digitLikeRatio(t) > 0.75) ||
+      (/Serving user request/i.test(t) && digitLikeRatio(t.slice(30)) > 0.6)
+    );
+  }
+
+  /**
+   * The text without an embedding-like tail or the broken opening quote of a
+   * partial JSON string.
+   * @param {string} text @returns {string}
+   */
+  function sanitizeAssistantStream(text) {
+    const unquoted = (/** @type {string} */ s) => s.trim().replace(/^"+|"+$/g, "").trim();
+    let t = String(text || "").trim();
+    if (t.startsWith('"') && !t.endsWith('"') && t.length < 400) {
+      t = t.replace(/^"+/, "").trim();
+    }
+    const numericRun = t.match(/([\d.eE+\-]{80,}|0{32,})/);
+    if (numericRun && numericRun.index) {
+      t = unquoted(t.slice(0, numericRun.index));
+    }
+    if (!looksLikeCorruptedStream(t)) {
+      return t;
+    }
+    const prefix = unquoted(t.split(/[\d.eE]{20,}/)[0] || "");
+    return prefix.length < 240 && !looksLikeCorruptedStream(prefix) ? prefix : "";
   }
   const host = acquireVsCodeApi();
 
@@ -3379,7 +3478,8 @@
     return isFull(x) ? x.endsWith("/" + y) : y.endsWith("/" + x);
   }
 
-  function findDiffForPath(filePath) {
+  /** The file's change as the core computed it. @param {string} filePath */
+  function coreDiffForPath(filePath) {
     if (!filePath) return null;
     // Changes already written to disk come second. The core computes the same
     // before/after it computes for a dry run, so a turn that applies as it goes
@@ -3391,17 +3491,20 @@
       const hit = known.find((d) => samePath(d.path, filePath));
       if (hit) return hit;
     }
-    for (const block of toolBlocks.values()) {
-      if (!isMutatingToolBlock(block) || !samePath(block.dataset.filePath, filePath)) continue;
-      if (block.dataset.diffBefore !== undefined || block.dataset.diffAfter !== undefined) {
-        return {
-          path: block.dataset.filePath,
-          before: block.dataset.diffBefore || "",
-          after: block.dataset.diffAfter || "",
-        };
-      }
-    }
     return null;
+  }
+
+  /**
+   * What an edit's card shows: the file's change, or while the core has not
+   * told it, what this call asked for. Not what another call asked for: two
+   * edits of one file both showed the first.
+   */
+  function blockDiff(block) {
+    const path = block.dataset.filePath || "";
+    const known = coreDiffForPath(path);
+    if (known) return known;
+    if (block.dataset.diffBefore === undefined && block.dataset.diffAfter === undefined) return null;
+    return { path, before: block.dataset.diffBefore || "", after: block.dataset.diffAfter || "" };
   }
 
   function extractDiffFromTool(name, argsRaw, result) {
@@ -3434,9 +3537,7 @@
   function syncToolDiffStats() {
     for (const block of toolBlocks.values()) {
       if (!isMutatingToolBlock(block)) continue;
-      const fp = block.dataset.filePath || "";
-      if (!fp) continue;
-      const diff = findDiffForPath(fp);
+      const diff = blockDiff(block);
       if (!diff) continue;
       const stats = countDiffStats(diff.before, diff.after);
       const el = block.querySelector(".tool-stats");
@@ -3452,7 +3553,7 @@
       if (!isMutatingToolBlock(block)) continue;
       const fp = block.dataset.filePath || "";
       if (!fp) continue;
-      const diff = findDiffForPath(fp);
+      const diff = blockDiff(block);
       if (!diff || (!diff.before && !diff.after)) continue;
       block.querySelector(".file-change-card")?.remove();
       jobs.push(attachInlineToolDiff(block, fp, diff.before || "", diff.after || ""));
@@ -3484,13 +3585,8 @@
     head.querySelector(".diff-preview-name")?.addEventListener("click", (e) => {
       e.preventDefault();
       e.stopPropagation();
-      const d = findDiffForPath(filePath) || extractDiffFromTool("write", block.dataset.argsRaw || "", "");
-      openDiffMessage(
-        filePath,
-        d?.before || block.dataset.diffBefore || "",
-        d?.after || block.dataset.diffAfter || "",
-        /** @type {MouseEvent} */ (e).shiftKey
-      );
+      const d = blockDiff(block);
+      openDiffMessage(filePath, d?.before || "", d?.after || "", /** @type {MouseEvent} */ (e).shiftKey);
     });
     if (body) {
       body.replaceWith(diffWrap);
@@ -4347,26 +4443,24 @@
       if (e.target.closest?.(".diff-preview-name")) return;
       const fp = block.dataset.filePath || "";
       if (!fp) return;
-      const d = findDiffForPath(fp);
+      const d = blockDiff(block);
       e.preventDefault();
       openDiffMessage(fp, d?.before || "", d?.after || "", /** @type {MouseEvent} */ (e).shiftKey);
     });
   }
 
-  function tryShowWriteDiff(block, name, argsRaw, content) {
+  /** @param {boolean} done the call has ended: its arguments are whole */
+  function tryShowWriteDiff(block, name, argsRaw, content, done) {
     if (!block || toolKind(name) !== "write") return;
     const filePath = toolPathFromArgs(name, argsRaw, content || "");
     if (!filePath) return;
     block.dataset.filePath = filePath;
     block.dataset.argsRaw = argsRaw || "";
-    let diff = findDiffForPath(filePath);
-    if (!diff) {
-      diff = extractDiffFromTool(name, argsRaw, content || "");
-    }
+    const diff = coreDiffForPath(filePath) || extractDiffFromTool(name, argsRaw, content || "");
     if (diff) {
       rememberBlockDiff(block, diff.before || "", diff.after || "");
     }
-    if (diff && (diff.before || diff.after)) {
+    if (diff && (done || diff.before || diff.after)) {
       void attachInlineToolDiff(block, filePath, diff.before || "", diff.after || "");
     } else {
       attachToolDiffShell(block, filePath);
@@ -4679,101 +4773,6 @@
       /** @type {HTMLElement} */ (btn).click();
     }
   });
-
-  function matchJSONObject(s, start) {
-    let depth = 0;
-    let inStr = false;
-    let esc = false;
-    for (let j = start; j < s.length; j++) {
-      const c = s[j];
-      if (esc) {
-        esc = false;
-        continue;
-      }
-      if (c === "\\") {
-        esc = true;
-        continue;
-      }
-      if (c === '"') {
-        inStr = !inStr;
-        continue;
-      }
-      if (inStr) {
-        continue;
-      }
-      if (c === "{") {
-        depth++;
-      } else if (c === "}") {
-        depth--;
-        if (depth === 0) {
-          return j;
-        }
-      }
-    }
-    return -1;
-  }
-
-  /** @param {string} text */
-  function sanitizeAssistantStream(text) {
-    let t = String(text || "").trim();
-    if (!t) return "";
-    if (t.startsWith('"') && !t.endsWith('"') && t.length < 400) {
-      t = t.replace(/^"+/, "").trim();
-    }
-    function digitLikeRatio(s) {
-      if (!s.length) return 0;
-      let n = 0;
-      for (const c of s) {
-        if (/[\d.eE+\-]/.test(c)) n++;
-      }
-      return n / s.length;
-    }
-    function looksCorrupted(s) {
-      const x = s.trim();
-      if (x.length < 40) return false;
-      if (/0{48,}/.test(x)) return true;
-      if (x.length >= 120 && digitLikeRatio(x) > 0.75) return true;
-      if (/Serving user request/i.test(x) && digitLikeRatio(x.slice(30)) > 0.6) return true;
-      return false;
-    }
-    const numericRun = t.match(/([\d.eE+\-]{80,}|0{32,})/);
-    if (numericRun && numericRun.index > 0) {
-      t = t.slice(0, numericRun.index).trimEnd().replace(/^"+|"+$/g, "").trim();
-    }
-    if (looksCorrupted(t)) {
-      const prefix = (t.split(/[\d.eE]{20,}/)[0] || "").trim().replace(/^"+|"+$/g, "").trim();
-      if (prefix.length > 0 && prefix.length < 240 && !looksCorrupted(prefix)) return prefix;
-      return "";
-    }
-    return t;
-  }
-
-  function stripFinalEnvelope(text) {
-    let out = text;
-    for (;;) {
-      const i = out.indexOf("{");
-      if (i < 0) {
-        return out;
-      }
-      const end = matchJSONObject(out, i);
-      if (end < 0) {
-        const tail = out.slice(i);
-        if (
-          tail.includes('"patches"') ||
-          (tail.includes('"type"') && tail.includes('"final"'))
-        ) {
-          return out.slice(0, i).trimEnd();
-        }
-        return out;
-      }
-      const blob = out.slice(i, end + 1);
-      if (blob.includes('"patches"')) {
-        out = (out.slice(0, i) + out.slice(end + 1)).trim();
-        continue;
-      }
-      return out.slice(0, end + 1) + stripFinalEnvelope(out.slice(end + 1));
-    }
-  }
   function runStatusLabel() {
     const hint = chromeHint?.textContent?.trim();
     if (hint && !chromeHint.classList.contains("hidden")) {
@@ -5697,26 +5696,11 @@
     // said the same thing smaller.
     if (sub) sub.textContent = "";
     if (statsEl && filePath && isMutatingToolBlock(block)) {
-      const diff = findDiffForPath(filePath);
+      const diff = blockDiff(block);
       if (diff) {
         statsEl.innerHTML = statsHtml(countDiffStats(diff.before, diff.after));
       }
     }
-  }
-
-  function insertFileChangeCard(path, content, parent) {
-    const host = parent || messagesEl;
-    if (!host || !path) return;
-    if (parent && parent.classList.contains("tool-block")) {
-      attachToolDiffShell(parent, path);
-      return;
-    }
-    const diff = findDiffForPath(path);
-    if (diff && (diff.before || diff.after)) {
-      void attachInlineToolDiff(parent || document.createElement("div"), path, diff.before || "", diff.after || "");
-      return;
-    }
-    attachToolDiffShell(parent || document.createElement("div"), path);
   }
 
   /* ---- the Subagents tab --------------------------------------------------
@@ -7422,13 +7406,6 @@
       diagnostics: tb.diagnostics,
       durationMs: tb.durationMs,
     });
-    if (toolKind(tb.name) === "write" && (tb.diffBefore !== undefined || tb.diffAfter !== undefined)) {
-      const fp = toolPathFromArgs(tb.name || "", tb.argsRaw || "", tb.result || "");
-      if (fp && isMutatingToolBlock(block)) {
-        rememberBlockDiff(block, tb.diffBefore || "", tb.diffAfter || "");
-        void attachInlineToolDiff(block, fp, tb.diffBefore || "", tb.diffAfter || "");
-      }
-    }
   }
 
   /**
@@ -7605,7 +7582,7 @@
         if (stats && fp && stats.textContent.trim()) {
           e.preventDefault();
           e.stopPropagation();
-          const d = findDiffForPath(fp);
+          const d = blockDiff(block);
           openDiffMessage(fp, d?.before || "", d?.after || "", e.shiftKey);
           return;
         }
@@ -7737,7 +7714,7 @@
       toolArgs.set(id, next);
       updateToolHead(block, msg.toolName, next, "", true);
       if (toolKind(msg.toolName) === "write") {
-        tryShowWriteDiff(block, msg.toolName, next, "");
+        tryShowWriteDiff(block, msg.toolName, next, "", false);
       }
       if (msg.scope !== "child") {
         trackSubagent(msg, "update", next);
@@ -7792,7 +7769,7 @@
       }
 
       if (!folds) {
-        tryShowWriteDiff(block, msg.toolName, argsRaw, msg.content || "");
+        tryShowWriteDiff(block, msg.toolName, argsRaw, msg.content || "", true);
       }
 
       if (msg.scope !== "child") {

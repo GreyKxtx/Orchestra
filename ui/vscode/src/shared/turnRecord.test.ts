@@ -3,7 +3,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import test from "node:test";
 import type { AgentEventParams, ExecChunkPayload, HostToWebview } from "../protocol/events";
-import type { RawUIMessage } from "./sessionHistory";
+import type { RawUIMessage } from "./savedChat";
 import { TurnRecord } from "./turnRecord";
 
 interface Fixture {

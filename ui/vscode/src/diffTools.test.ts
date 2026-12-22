@@ -1,28 +1,34 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { callOutcome, diffFor, diffRows, diffStats } from "./testing/diffTools";
+import { callOutcome, diffOn, diffRows, diffStats } from "./testing/diffTools";
 
 const a = { path: "src/a/same.txt", before: "", after: "a\n" };
 const b = { path: "src/b/same.txt", before: "", after: "b\n" };
 
 test("two files of one name keep their own diffs", () => {
-  for (const page of [{ pending: [a, b] }, { applied: [a, b] }, { cards: [a, b] }]) {
-    assert.equal(diffFor("src/a/same.txt", page)?.after, "a\n");
-    assert.equal(diffFor("src/b/same.txt", page)?.after, "b\n");
+  for (const page of [{ pending: [a, b] }, { applied: [a, b] }]) {
+    assert.equal(diffOn({ path: "src/a/same.txt" }, page)?.after, "a\n");
+    assert.equal(diffOn({ path: "src/b/same.txt" }, page)?.after, "b\n");
   }
 });
 
 test("a file nothing is known about gets no diff, whatever shares its name", () => {
-  assert.equal(diffFor("src/c/same.txt", { pending: [a], applied: [b], cards: [a] }), null);
+  assert.equal(diffOn({ path: "src/c/same.txt" }, { pending: [a], applied: [b] }), null);
   // The file in the root is not the one in a folder.
-  assert.equal(diffFor("same.txt", { pending: [a] }), null);
-  assert.equal(diffFor("src/a/same.txt", { pending: [{ ...a, path: "same.txt" }] }), null);
+  assert.equal(diffOn({ path: "same.txt" }, { pending: [a] }), null);
+  assert.equal(diffOn({ path: "src/a/same.txt" }, { pending: [{ ...a, path: "same.txt" }] }), null);
+});
+
+test("until the core has the file's diff, a card shows what its own call asked for", () => {
+  const card = { path: "src/a/same.txt", before: "one", after: "ONE" };
+  assert.equal(diffOn(card, { pending: [b] })?.after, "ONE");
+  assert.equal(diffOn(card, { pending: [a] })?.after, "a\n");
 });
 
 test("one file is the same file however its path is written", () => {
   for (const spelled of ["src/a/same.txt", "src\\a\\same.txt", "./src/a/same.txt", "D:\\proj\\src\\a\\same.txt", "/home/u/proj/src/a/same.txt"]) {
-    assert.equal(diffFor(spelled, { pending: [b, a] })?.after, "a\n", spelled);
-    assert.equal(diffFor("src/a/same.txt", { pending: [b, { ...a, path: spelled }] })?.after, "a\n", spelled);
+    assert.equal(diffOn({ path: spelled }, { pending: [b, a] })?.after, "a\n", spelled);
+    assert.equal(diffOn({ path: "src/a/same.txt" }, { pending: [b, { ...a, path: spelled }] })?.after, "a\n", spelled);
   }
 });
 

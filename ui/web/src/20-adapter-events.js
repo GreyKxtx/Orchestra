@@ -1,100 +1,10 @@
-  // Inbound: agent/event and exec/output_chunk -> renderer messages.
-  //
-  // The parent transcript is accumulated here rather than appended by the
-  // renderer, because the core streams tokens and the renderer redraws the
-  // whole assistant bubble (deltaSync). Child-scoped events belong to a
-  // subagent's own trace; they must not be folded into the parent's text —
-  // see ui/vscode/src/chat/panel.ts:1589-1604 for the same rule.
-
   /**
-   * The core sends a turn's staged ops as an agent event carrying JSON; the
-   * renderer's pending bar wants {ops, diff}. Mirrors parsePendingOps in
-   * ui/vscode/src/chat/panel.ts — same shape, same tolerance for a payload
-   * that arrives as a string.
-   * @param {any} data
-   */
-  function parsePendingOpsPayload(data) {
-    let d = data;
-    if (typeof d === "string") {
-      try {
-        d = JSON.parse(d);
-      } catch (err) {
-        return null;
-      }
-    }
-    if (!d || typeof d !== "object") {
-      return null;
-    }
-    const diff = (Array.isArray(d.diff) ? d.diff : [])
-      .map((item) => {
-        if (!item || typeof item !== "object" || typeof item.path !== "string" || !item.path) {
-          return null;
-        }
-        return {
-          path: item.path,
-          before: typeof item.before === "string" ? item.before : undefined,
-          after: typeof item.after === "string" ? item.after : undefined,
-        };
-      })
-      .filter((x) => x !== null);
-    return {
-      ops: Array.isArray(d.ops) ? d.ops : [],
-      diff,
-      applied: d.applied === true,
-      // Whose edits these are: Auto accepts the turn's own, and no others.
-      turnPaths: Array.isArray(d.turn_paths) ? d.turn_paths.map(String) : undefined,
-    };
-  }
-
-  /**
-   * The checklist the agent keeps, as the renderer's todosUpdate wants it.
-   * Mirrors parseTodosUpdated in panel.ts: rows without an id or text are
-   * dropped rather than drawn as blanks.
-   * @param {any} content
-   */
-  function parseTodosPayload(content) {
-    const raw = String(content || "").trim();
-    if (!raw) {
-      return [];
-    }
-    let parsed;
-    try {
-      parsed = JSON.parse(raw);
-    } catch (err) {
-      return [];
-    }
-    if (!Array.isArray(parsed)) {
-      return [];
-    }
-    const out = [];
-    for (const item of parsed) {
-      if (!item || typeof item !== "object") {
-        continue;
-      }
-      const id = typeof item.id === "string" ? item.id : "";
-      const text = typeof item.content === "string" ? item.content : "";
-      if (id && text) {
-        out.push({ id, content: text, status: typeof item.status === "string" ? item.status : "pending" });
-      }
-    }
-    return out;
-  }
-
-  /**
-   * One session's turn as this page has seen it, in the order it was drawn.
+   * The sessions' turns as this page has seen them (TurnRecord,
+   * ui/vscode/src/shared/turnRecord.js).
    *
    * Kept per session and not per project: a turn goes on when the person opens
    * another chat, and its words must neither land there nor be missing from
-   * its own chat afterwards. The core records the answer in the session; this
-   * is only what a return to the chat draws while the turn still runs
-   * (replayTurn), so that the events to come go on where these stopped.
-   *
-   * parts is the turn in order, cut where the core's own recorder cuts it
-   * (uimodel.TurnRecorder): {kind: "text" | "reasoning" | "tool" | "user" |
-   * "notice"}. at is the step it was made in: text and thoughts go on only
-   * within one. extras are messages with no place in that order, sent after it.
-   * @typedef {{prompt: {text: string, files: any[]} | null, turnId: string, echoId: string,
-   *   parts: any[], at: number, extras: any[], gauge: any, todos: any}} TurnRecord
+   * its own chat afterwards.
    */
 
   /** @type {Map<string, TurnRecord>} */
@@ -110,10 +20,9 @@
    * @param {string} projectId @param {string} sessionId
    * @param {{text: string, files: any[]} | null} prompt what the person sent
    * @param {string=} echoId the name its message was drawn under
-   * @returns {TurnRecord}
    */
   function beginTurnRecord(projectId, sessionId, prompt, echoId) {
-    const rec = { prompt, turnId: "", echoId: echoId || "", parts: [], at: 0, extras: [], gauge: null, todos: null };
+    const rec = new TurnRecord(prompt, echoId || "");
     turnRecords.set(turnKey(projectId, sessionId), rec);
     return rec;
   }
@@ -126,21 +35,6 @@
   /** The record of a session's turn, without making one. @param {string} projectId @param {string} sessionId */
   function peekTurnRecord(projectId, sessionId) {
     return turnRecords.get(turnKey(projectId, sessionId)) || null;
-  }
-
-  /**
-   * The part that takes more text or more of a thought: the last one, if it is
-   * of that kind and of this step, or a new one below it.
-   * @param {TurnRecord} rec @param {"text" | "reasoning"} kind
-   */
-  function openPart(rec, kind) {
-    const last = rec.parts[rec.parts.length - 1];
-    if (last && last.kind === kind && last.at === rec.at) {
-      return last;
-    }
-    const part = { kind, at: rec.at, text: "" };
-    rec.parts.push(part);
-    return part;
   }
 
   /**
@@ -159,7 +53,7 @@
     if (!rec.prompt || !(running || outran)) {
       return { history: list, draw: false, echo: false };
     }
-    const asked = rec.turnId === "" ? -1 : list.findIndex((m) => m && m.role === "user" && m.turn_id === rec.turnId);
+    const asked = rec.questionIn(list);
     if (asked < 0) {
       return { history: list, draw: true, echo: true };
     }
@@ -176,95 +70,13 @@
   }
 
   /**
-   * Draw a turn again from its record, with the same messages that drew it
-   * live. A finished call is marked restored so that the renderer does not
-   * time the replay.
-   * @param {TurnRecord} rec
+   * Draw what happened in a session, if it is the one on screen.
+   * @param {string} projectId @param {string} sessionId @param {any[]} msgs
    */
-  function replayTurn(rec) {
-    let at = 0;
-    for (const p of rec.parts) {
-      if (p.at !== at) {
-        at = p.at;
-        toRenderer({ type: "stepDone" });
-      }
-      if (p.kind === "text") {
-        toRenderer({ type: "deltaSync", content: p.text });
-      } else if (p.kind === "reasoning") {
-        toRenderer({ type: "reasoningDelta", content: p.text });
-      } else if (p.kind === "user") {
-        toRenderer({ type: "userInterjection", text: p.text });
-      } else if (p.kind === "notice") {
-        toRenderer({ type: "turnNotice", kind: p.notice, text: p.text });
-      } else if (p.kind === "tool") {
-        const running = p.status === "running";
-        const head = { type: "toolBlock", toolCallId: p.id, toolName: p.name, step: p.step };
-        const replayed = running ? {} : { restored: true };
-        toRenderer({ ...head, ...replayed, phase: "start" });
-        if (p.argsRaw) {
-          toRenderer({ ...head, ...replayed, phase: "update", argsDelta: p.argsRaw });
-        }
-        if (running && p.output) {
-          toRenderer({ type: "execChunk", step: p.step, toolCallId: p.id, chunk: p.output });
-        }
-        if (!running) {
-          toRenderer({
-            ...head,
-            ...replayed,
-            phase: "complete",
-            content: p.result,
-            diagnostics: p.diagnostics,
-            durationMs: p.durationMs || undefined,
-          });
-        }
-      }
-    }
-    if (rec.at !== at) toRenderer({ type: "stepDone" });
-    rec.extras.forEach((m) => toRenderer(m));
-    if (rec.gauge) toRenderer(rec.gauge);
-    if (rec.todos) toRenderer(rec.todos);
-  }
-
-  /**
-   * A line about the turn itself: why it stopped, that its context was
-   * compacted. Kept in the core's own words; the renderer puts it in the
-   * reader's.
-   * @param {string} projectId @param {string} sessionId
-   * @param {string} kind "error", "info", or "" for an event, which does not say
-   * @param {string} text
-   */
-  function noticeInTurn(projectId, sessionId, kind, text) {
-    const rec = turnRecordFor(projectId, sessionId);
-    rec.parts.push({ kind: "notice", at: rec.at, notice: kind, text });
+  function showIn(projectId, sessionId, msgs) {
     if (sessionOnScreen(projectId, sessionId)) {
-      toRenderer({ type: "turnNotice", kind, text });
+      msgs.forEach((m) => toRenderer(m));
     }
-  }
-
-  /**
-   * End the calls that have no result and will get none, as the core records
-   * them: the person saw them begin.
-   * @param {TurnRecord} rec @param {(m: any) => void} show @param {(call: any) => string} resultOf
-   */
-  function endOpenCalls(rec, show, resultOf) {
-    for (const call of rec.parts) {
-      if (call.kind === "tool" && call.status === "running") {
-        endCall(call, resultOf(call));
-        show(completedCall(call));
-      }
-    }
-  }
-
-  /** The turn is over: what still ran did not get to its end. @param {string} projectId @param {string} sessionId */
-  function interruptCalls(projectId, sessionId) {
-    const onScreen = sessionOnScreen(projectId, sessionId);
-    endOpenCalls(
-      turnRecordFor(projectId, sessionId),
-      (m) => {
-        if (onScreen) toRenderer(m);
-      },
-      (call) => (call.output ? call.output.replace(/\n+$/, "") + "\n[interrupted]" : "interrupted")
-    );
   }
 
   // ---- edits waiting for review -------------------------------------------
@@ -386,8 +198,6 @@
           // Every session's, not only the one on screen: the queue item must
           // leave whichever composer it waits in.
           if (ev.scope !== "child") {
-            const rec = turnRecordFor(projectId, sessionId);
-            rec.parts.push({ kind: "user", at: rec.at, text: String(ev.content || "") });
             noteInterjectionDelivered(projectId, sessionId, ev);
           }
           break;
@@ -440,15 +250,7 @@
       if (p.scope === "child" || !p.chunk) {
         return;
       }
-      const inStep = turnRecordFor(projectId, sessionId).parts.filter(
-        (x) => x.kind === "tool" && x.status === "running" && x.step === p.step
-      );
-      // Calls of one step run side by side; the output is a command's.
-      const call = inStep.findLast((x) => x.name === "bash" || x.name === "exec.run") || inStep[inStep.length - 1];
-      if (call) {
-        call.output += p.chunk;
-      }
-      show({ type: "execChunk", step: p.step, toolCallId: call && call.id, chunk: p.chunk });
+      turnRecordFor(projectId, sessionId).output(p).forEach(show);
       return;
     }
     // The renderer has drawn the workflow strip all along; only the extension
@@ -469,135 +271,28 @@
     const isChild = ev.scope === "child";
     const rec = turnRecordFor(projectId, sessionId);
 
+    if (isChild) {
+      const phase = { tool_call_start: "start", tool_call_delta: "delta", tool_call_completed: "complete" }[ev.type];
+      if (phase) forwardChildTool(ev, phase, show);
+    } else {
+      const drawn = rec.event(ev);
+      // Drawn where its place in the send queue is settled
+      // (noteInterjectionDelivered).
+      if (ev.type !== "user_message") drawn.forEach(show);
+    }
+    const subagent = subagentMessage(ev);
+    if (subagent) show(subagent);
+
     switch (ev.type) {
-      // The turn has a name and its message a place in the chat: from now on
-      // it can be rewound to and branched from, however the turn ends.
-      case "turn_started": {
-        const d = ev.data || {};
-        rec.turnId = String(d.turn_id || ev.turn_id || "");
-        if (rec.echoId && typeof d.ui_message_index === "number") {
-          show({ type: "userIndex", echoId: rec.echoId, uiIndex: d.ui_message_index });
-        }
-        break;
-      }
-
-      case "step_done":
-        if (!isChild) {
-          // A refused final (a path it could not find, an open checklist) was
-          // already streamed; the model answers again.
-          const invalid = ev.content === "invalid";
-          if (invalid) {
-            rec.parts = rec.parts.filter((p) => p.kind !== "text" || p.at !== rec.at);
-          }
-          if (ev.content !== "final") {
-            // Begun in an answer that was cut off or refused.
-            endOpenCalls(rec, show, () => "skipped: the call was not run");
-          }
-          rec.at++;
-          show({ type: "stepDone", invalid });
-        }
-        break;
-
-      case "message_delta":
-        if (ev.content && !isChild) {
-          const part = openPart(rec, "text");
-          part.text += ev.content;
-          show({ type: "deltaSync", content: part.text });
-        }
-        break;
-
-      case "reasoning_delta":
-        if (ev.content && !isChild) {
-          openPart(rec, "reasoning").text += ev.content;
-          show({ type: "reasoningDelta", content: ev.content });
-        }
-        break;
-
-      // A tool block is drawn in three phases, and the renderer (shared with
-      // the editor's webview: chat-src/05e-messages.js) reads exactly the
-      // fields the editor host posts — phase, toolCallId, toolName, argsDelta,
-      // content. It does nothing at all with any other shape, which is why
-      // these must stay in step with ui/vscode/src/chat/panel.ts.
-      case "tool_call_start": {
-        if (isChild) {
-          forwardChildTool(ev, "start", show);
-          break;
-        }
-        if (rec.parts.some((p) => p.kind === "tool" && p.status === "running" && p.named && p.id === ev.tool_call_id)) {
-          break; // announced twice
-        }
-        const block = newToolPart(rec, ev);
-        block.startedAt = Date.now();
-        rec.parts.push(block);
-        show({
-          type: "toolBlock",
-          phase: "start",
-          toolCallId: block.id,
-          toolName: block.name,
-          step: ev.step,
-        });
-        break;
-      }
-
-      case "tool_call_delta": {
-        if (isChild) {
-          forwardChildTool(ev, "delta", show);
-          break;
-        }
-        const block = ev.args_delta ? runningTool(rec, ev) : null;
-        if (!block) {
-          break;
-        }
-        block.argsRaw += ev.args_delta;
-        show({
-          type: "toolBlock",
-          phase: "update",
-          toolCallId: block.id,
-          toolName: block.name,
-          argsDelta: ev.args_delta,
-          step: block.step,
-        });
-        break;
-      }
-
-      case "tool_call_completed": {
-        if (isChild) {
-          forwardChildTool(ev, "complete", show);
-          break;
-        }
-        let block = runningTool(rec, ev);
-        if (!block) {
-          block = newToolPart(rec, ev);
-          rec.parts.push(block);
-          show({ type: "toolBlock", phase: "start", toolCallId: block.id, toolName: block.name, step: ev.step, restored: true });
-        }
-        block.diagnostics = Array.isArray(ev.diagnostics) ? ev.diagnostics : undefined;
-        endCall(block, ev.content || "");
-        show(completedCall(block));
-        break;
-      }
-
-      // A switch the user approved (mode_switch, plan_exit): the composer
-      // shows the mode the turn went on in. from "agent" is the router's
-      // pick, which the Agent pill already stands for.
-      case "mode_route": {
-        const d = ev.data || {};
-        if (!isChild && d.from && d.from !== "agent" && d.to) {
-          show({ type: "modeSwitched", from: String(d.from), to: String(d.to) });
-          noticeInTurn(projectId, sessionId, "info", `mode: ${d.from} → ${d.to}`);
-        }
-        break;
-      }
-
       // The checklist bar above the composer. #todos-bar, #todos-chip and
       // #todos-list are in index.src.html and the renderer draws them from a
       // todosUpdate message — this host never produced one, so the markup sat
       // there permanently empty while the agent kept a checklist nobody saw.
       case "todos_updated": {
-        const todos = parseTodosPayload(ev.content);
+        const todos = parseTodosUpdated(ev.content);
         if (todos.length > 0) {
-          rec.todos = { type: "todosUpdate", todos };
-          show(rec.todos);
+          rec.noteTodos(todos);
+          show({ type: "todosUpdate", todos });
         }
         break;
       }
@@ -608,7 +303,7 @@
       // asking the core to withhold a turn's writes would have stranded them —
       // staged, with no bar to apply them from.
       case "pending_ops": {
-        const payload = parsePendingOpsPayload(ev.data) || parsePendingOpsPayload(ev.content);
+        const payload = parsePendingOps(ev.data) || parsePendingOps(ev.content);
         if (payload && payload.applied) {
           // Already on disk: no bar. But the diffs in the payload are the
           // core's own before/after, and dropping them left the tool blocks
@@ -618,7 +313,7 @@
           show({ type: "pendingCleared" });
           if (payload.diff.length > 0) {
             const m = { type: "appliedOps", diff: payload.diff };
-            rec.extras.push(m);
+            rec.noteApplied(m);
             show(m);
           }
         } else if (payload) {
@@ -630,208 +325,18 @@
         break;
       }
 
-      case "child_started":
-        show({
-          type: "childLifecycle",
-          phase: "started",
-          taskId: ev.task_id || "",
-          parentToolCallId: ev.parent_tool_call_id,
-          parentTaskId: ev.parent_task_id,
-          depth: ev.depth,
-          subagentType: ev.subagent_type,
-          tier: ev.tier,
-          model: ev.model,
-          agent: ev.agent,
-          parentAgent: ev.parent_agent,
-          content: ev.content,
-        });
-        break;
-
-      case "child_queued":
-        show({
-          type: "childLifecycle",
-          phase: "queued",
-          taskId: ev.task_id || "",
-          parentToolCallId: ev.parent_tool_call_id,
-          waitingFor: ev.waiting_for,
-          reason: ev.reason,
-        });
-        break;
-
-      case "agent_message":
-        show({
-          type: "agentMessage",
-          channel: ev.channel,
-          from: ev.from,
-          to: ev.to,
-          kind: ev.kind,
-          content: ev.content,
-          taskId: ev.task_id,
-        });
-        break;
-
-      case "child_done":
-        show({
-          type: "childLifecycle",
-          phase: "done",
-          taskId: ev.task_id || "",
-          parentToolCallId: ev.parent_tool_call_id,
-          parentTaskId: ev.parent_task_id,
-          depth: ev.depth,
-          subagentType: ev.subagent_type,
-          status: ev.status,
-          error: ev.error,
-          result: ev.content,
-          lessonPromoteSuggestion: ev.lesson_promote_suggestion,
-          playbookPromoteSuggestion: ev.playbook_promote_suggestion,
-        });
-        break;
-
+      // The context gauge under the composer.
       case "step_usage":
       case "context_estimate": {
-        // The context gauge under the composer. step_usage is what the server
-        // counted for the step; context_estimate is the agent's own count of
-        // what it is about to send, with the per-category breakdown the
-        // popover draws — it comes first, and the measurement replaces it.
-        // The renderer keeps a worker's (child) usage off the gauge and counts
-        // only its cost, so the scope travels with the message; a worker's
-        // estimate has neither use and stops here. So does a measurement of
-        // nothing — a server that reports no usage must not empty the ring.
-        const usage = stepUsageFrom(ev.data);
-        if (!usage) {
-          break;
+        const message = usageMessage(ev);
+        if (message) {
+          if (!isChild) rec.noteUsage(message.usage);
+          show(message);
         }
-        if (ev.type === "context_estimate") {
-          if (isChild) {
-            break;
-          }
-          usage.source = "estimate";
-        }
-        if (!isChild && !(usage.prompt_tokens > 0)) {
-          break;
-        }
-        const message = { type: "stepUsage", usage, scope: ev.scope, taskId: ev.task_id };
-        if (!isChild) {
-          rec.gauge = { ...message, usage: { ...usage, cost_usd: undefined } };
-        }
-        show(message);
         break;
       }
-
-      // Not "error": it is why the turn failed, and session.message answers
-      // with that. A subagent's trouble is its own chat's.
-      case "recoverable_error":
-        if (!isChild) {
-          noticeInTurn(projectId, sessionId, "", String(ev.content || ""));
-        }
-        break;
 
       default:
         break;
     }
-  }
-
-  /**
-   * The usage in a step_usage or context_estimate event, in the shape the
-   * renderer's stepUsage handler reads — the same reading parseStepUsage in
-   * ui/vscode/src/chat/panel.ts does for the editor. Fields that are not
-   * numbers are left out rather than zeroed; a breakdown row without a key or
-   * without tokens is dropped.
-   * @param {any} data @returns {any|null}
-   */
-  function stepUsageFrom(data) {
-    if (!data || typeof data !== "object") {
-      return null;
-    }
-    const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
-    const usage = {
-      prompt_tokens: num(data.prompt_tokens),
-      completion_tokens: num(data.completion_tokens),
-      total_tokens: num(data.total_tokens),
-      cost_usd: num(data.cost_usd),
-      source: typeof data.source === "string" ? data.source : undefined,
-      // The window of the model that answered: the gauge's ceiling.
-      context_tokens: num(data.context_tokens),
-    };
-    const breakdown = Array.isArray(data.breakdown)
-      ? data.breakdown
-          .filter((b) => b && typeof b === "object")
-          .map((b) => ({
-            key: typeof b.key === "string" ? b.key : "",
-            label: typeof b.label === "string" ? b.label : "",
-            tokens: num(b.tokens) || 0,
-          }))
-          .filter((b) => b.key !== "" && b.tokens > 0)
-      : [];
-    if (breakdown.length > 0) {
-      usage.breakdown = breakdown;
-    }
-    return usage;
-  }
-
-  /** A call as the turn's record keeps it. @param {TurnRecord} rec @param {any} ev */
-  function newToolPart(rec, ev) {
-    return {
-      kind: "tool",
-      at: rec.at,
-      // Some models stream their calls without an id and the core names them
-      // only when it runs them; the block needs one from the start.
-      id: ev.tool_call_id || "call-" + ++unnamedCalls,
-      named: Boolean(ev.tool_call_id),
-      name: ev.tool_call_name || "tool",
-      step: ev.step,
-      argsRaw: "",
-      status: "running",
-      result: "",
-      // What a command has printed so far; its result replaces it.
-      output: "",
-      diagnostics: undefined,
-      startedAt: 0,
-      durationMs: 0,
-    };
-  }
-
-  let unnamedCalls = 0;
-
-  /**
-   * The running call an event is about: the one it names, or the oldest one
-   * that came without an id, of that name when there is one (the core's
-   * recorder reads it the same way).
-   * @param {TurnRecord} rec @param {any} ev
-   */
-  function runningTool(rec, ev) {
-    const running = rec.parts.filter((p) => p.kind === "tool" && p.status === "running");
-    const unnamed = running.filter((p) => !p.named);
-    return (
-      running.find((p) => p.named && p.id === ev.tool_call_id) ||
-      unnamed.find((p) => p.name === ev.tool_call_name) ||
-      unnamed[0] ||
-      null
-    );
-  }
-
-  /**
-   * A call has its result; what its command printed meanwhile goes.
-   * @param {any} call @param {string} result
-   */
-  function endCall(call, result) {
-    call.status = "ended";
-    call.result = result;
-    call.output = "";
-    // Only when this page saw the start; a tool whose start went to another
-    // page has no honest duration to keep.
-    call.durationMs = call.startedAt ? Date.now() - call.startedAt : 0;
-  }
-
-  /** The renderer's message for a call that has its result. @param {any} call */
-  function completedCall(call) {
-    return {
-      type: "toolBlock",
-      phase: "complete",
-      toolCallId: call.id,
-      toolName: call.name,
-      content: call.result,
-      diagnostics: call.diagnostics,
-      step: call.step,
-    };
   }

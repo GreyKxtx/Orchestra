@@ -15,6 +15,7 @@ orchestra core (subprocess)
 | Layer | Role |
 |---|---|
 | `src/chat/` | Webview panel — chat + settings (projection only) |
+| `src/shared/` | What the web page's host does the same way: the running turn, the core's events, the saved chat, the settings panel. Plain JavaScript without imports; `ui/web` bundles these files |
 | `src/coreSession.ts` | Long-lived core: ensure → initialize → session.* + runtime.* |
 | `src/rpc/` | Framing + JSON-RPC (notifications + server requests) |
 | `src/protocol/events.ts` | `agent/event` + host↔webview message types |
@@ -131,6 +132,7 @@ ui/vscode/
   src/coreSession.ts
   src/chat/panel.ts
   src/chat/settings.ts
+  src/shared/             # also in the web page's bundle
   src/protocol/events.ts
   src/rpc/
 ```

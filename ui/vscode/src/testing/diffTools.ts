@@ -24,15 +24,10 @@ const ctx = vm.createContext({});
 vm.runInContext(
   `let pendingState = { diff: [], ops: [] };
    let appliedDiffs = [];
-   let toolBlocks = new Map();
    ${fs.readFileSync(path.join(srcDir, "04-diff-tools.js"), "utf8")}
-   function setPage(pending, applied, cards) {
+   function setPage(pending, applied) {
      pendingState = { diff: pending, ops: [] };
      appliedDiffs = applied;
-     toolBlocks = new Map(cards.map((c, i) => [String(i), {
-       classList: { contains: (n) => n === "kind-write" },
-       dataset: { filePath: c.path, diffBefore: c.before, diffAfter: c.after },
-     }]));
    }`,
   ctx
 );
@@ -44,14 +39,13 @@ const call = <T>(fn: string, ...args: unknown[]): T => {
   return JSON.parse(out) as T;
 };
 
-/** The diff the page would show for a file, given what it knows. */
-export function diffFor(
-  file: string,
-  page: { pending?: FileDiff[]; applied?: FileDiff[]; cards?: Card[] }
-): FileDiff | null {
-  ctx.args = [page.pending ?? [], page.applied ?? [], page.cards ?? []];
+/** What an edit's card shows, given what the page knows. */
+export function diffOn(card: Card, page: { pending?: FileDiff[]; applied?: FileDiff[] }): FileDiff | null {
+  ctx.args = [page.pending ?? [], page.applied ?? []];
   vm.runInContext("setPage(...args)", ctx);
-  return call<FileDiff | null>("findDiffForPath", file);
+  return call<FileDiff | null>("blockDiff", {
+    dataset: { filePath: card.path, diffBefore: card.before, diffAfter: card.after },
+  });
 }
 
 export const diffStats = (before: string, after: string): { add: number; del: number } =>

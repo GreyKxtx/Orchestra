@@ -30,6 +30,13 @@
     if (btn) btn.textContent = i18n(apiKeyVisible ? "set.prov.hide" : "set.prov.show");
   }
 
+  /** What populateProviderCreds left in the two fields. */
+  let credsShown = { base: "", key: "" };
+
+  function credsTyped() {
+    return (input("apiBase")?.value || "") !== credsShown.base || (input("apiKey")?.value || "") !== credsShown.key;
+  }
+
   /** @param {any} p @param {{ force?: boolean }} [opts] */
   function populateProviderCreds(p, opts) {
     if (!p) return;
@@ -46,6 +53,7 @@
         input("apiKey").value = key;
       }
     }
+    credsShown = { base: input("apiBase")?.value || "", key: input("apiKey")?.value || "" };
     applyApiKeyVisibility();
   }
 
@@ -275,7 +283,9 @@
     syncHiddenFields();
     renderProviders();
     renderModels();
-    if (cur) populateProviderCreds(cur, { force: true });
+    // The models of a slow provider come long after the panel is up; what was
+    // typed meanwhile stays.
+    if (cur && (resetSelection || !credsTyped())) populateProviderCreds(cur, { force: true });
   }
 
   el("saveGeneral")?.addEventListener("click", () => {

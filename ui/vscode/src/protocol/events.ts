@@ -138,9 +138,6 @@ export interface ChatHistoryToolBlock {
   result?: string;
   diagnostics?: ToolDiagnosticPayload[];
   durationMs?: number;
-  /** Reconstructed from tool args so diffs survive session reopen. */
-  diffBefore?: string;
-  diffAfter?: string;
 }
 
 /** One part of a saved answer, in the order it was made. */
@@ -161,9 +158,6 @@ export interface ChatHistoryMessage {
   files?: ChatFileRef[];
   reasoning?: string;
   toolBlocks?: ChatHistoryToolBlock[];
-  promptCtx?: number;
-  tokensIn?: number;
-  tokensOut?: number;
 }
 
 export interface PendingFileDiff {

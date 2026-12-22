@@ -1,27 +1,10 @@
 import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
 import {
-  diffFromToolArgs,
-  effectiveContextLimit,
   estimatePromptTokensFromUI,
   sumCompletionTokensFromUI,
   toolBlocksFromUIMessage,
-} from "./sessionHistory";
-
-describe("diffFromToolArgs", () => {
-  it("extracts write content", () => {
-    const d = diffFromToolArgs("write", JSON.stringify({ path: "a.go", content: "package main\n" }));
-    assert.deepEqual(d, { before: "", after: "package main\n" });
-  });
-
-  it("extracts edit search/replace", () => {
-    const d = diffFromToolArgs(
-      "edit",
-      JSON.stringify({ path: "b.ts", search: "old", replace: "new" })
-    );
-    assert.deepEqual(d, { before: "old", after: "new" });
-  });
-});
+} from "./savedChat";
 
 describe("estimatePromptTokensFromUI", () => {
   it("includes fixed overhead for non-empty chat", () => {
@@ -34,16 +17,6 @@ describe("estimatePromptTokensFromUI", () => {
 
   it("returns 0 for empty history", () => {
     assert.equal(estimatePromptTokensFromUI([]), 0);
-  });
-});
-
-describe("effectiveContextLimit", () => {
-  it("prefers discovered context over config", () => {
-    assert.equal(effectiveContextLimit(20000, 51200), 51200);
-  });
-
-  it("falls back to num_ctx", () => {
-    assert.equal(effectiveContextLimit(20000, 0), 20000);
   });
 });
 

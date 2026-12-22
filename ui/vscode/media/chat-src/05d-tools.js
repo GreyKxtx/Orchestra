@@ -427,26 +427,11 @@
     // said the same thing smaller.
     if (sub) sub.textContent = "";
     if (statsEl && filePath && isMutatingToolBlock(block)) {
-      const diff = findDiffForPath(filePath);
+      const diff = blockDiff(block);
       if (diff) {
         statsEl.innerHTML = statsHtml(countDiffStats(diff.before, diff.after));
       }
     }
-  }
-
-  function insertFileChangeCard(path, content, parent) {
-    const host = parent || messagesEl;
-    if (!host || !path) return;
-    if (parent && parent.classList.contains("tool-block")) {
-      attachToolDiffShell(parent, path);
-      return;
-    }
-    const diff = findDiffForPath(path);
-    if (diff && (diff.before || diff.after)) {
-      void attachInlineToolDiff(parent || document.createElement("div"), path, diff.before || "", diff.after || "");
-      return;
-    }
-    attachToolDiffShell(parent || document.createElement("div"), path);
   }
 
   /* ---- the Subagents tab --------------------------------------------------

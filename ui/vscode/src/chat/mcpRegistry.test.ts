@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mapLocalCatalog } from "./mcpRegistry";
+import { mapLocalCatalog } from "../shared/mcpCatalog";
 
 test("mapLocalCatalog expands workspaceRoot and marks featured", () => {
   const entries = mapLocalCatalog(

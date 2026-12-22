@@ -635,7 +635,11 @@ export interface RuleSuggestionRespondResult {
 
 // ── protocol/wire/mcp.go ──
 
-/** MCPServerParams is the JSON shape for one MCP server (upsert / test). */
+/**
+ * MCPServerParams is the JSON shape for one MCP server (upsert / test).
+ * Updating a server, mcp.upsert keeps what is not here (its URL, headers,
+ * sampling and sign-in); a command takes the place of the URL.
+ */
 export interface MCPServerParams {
   name: string;
   command: string[];
@@ -652,6 +656,8 @@ export type MCPListParams = Record<string, never>;
 export interface MCPServerView {
   name: string;
   command: string[];
+  /** a remote server's address, in place of command */
+  url?: string;
   env?: Record<string, string>;
   disabled: boolean;
   call_timeout_s?: number;
@@ -669,7 +675,7 @@ export interface MCPListResult {
   servers: MCPServerView[];
 }
 
-/** MCPUpsertParams adds or replaces a server by name. */
+/** MCPUpsertParams adds or updates a server by name. */
 export interface MCPUpsertParams {
   server: MCPServerParams;
   /** default true */
