@@ -82,7 +82,6 @@
         "A previous turn of this session is still finishing in a background process. History will refresh when it does.",
       "notice.bad_stream":
         "The model returned a malformed stream instead of calling edit/write. Try again, make the request more specific, or switch model in the composer.",
-      "notice.ui_sync_failed": "ui_sync failed — the last answer may not be saved to history: {detail}",
       "notice.session_busy":
         "session is busy: the previous turn is still running. Press Stop to interrupt it.",
       "notice.memory_written": "Memory: note written to agent.md ({source})",
@@ -1006,8 +1005,6 @@
         "Предыдущий ход этой сессии ещё завершается в фоновом процессе. История обновится автоматически, когда он закончит.",
       "notice.bad_stream":
         "Модель вернула некорректный поток вместо вызова edit/write. Попробуйте ещё раз, уточните запрос или смените модель в composer.",
-      "notice.ui_sync_failed":
-        "ui_sync failed — последний ответ может не сохраниться в истории: {detail}",
       "notice.session_busy":
         "session is busy: предыдущий ход ещё выполняется. Нажмите Stop, чтобы прервать его.",
       "notice.memory_written": "Память: заметка записана в agent.md ({source})",

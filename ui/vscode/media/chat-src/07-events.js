@@ -216,10 +216,11 @@
       case "permissionRequest": {
         const req = msg.request || {};
         if (autoApprovesPermission(req)) {
-          host.postMessage({ type: "permissionReply", approved: true, always: false });
+          host.postMessage({ type: "permissionReply", approved: true, always: false, askId: msg.askId });
           break;
         }
-        showPermissionOverlay(req);
+        // Another chat's question is asked there; here only Auto answers it.
+        if (!msg.elsewhere) showPermissionOverlay(req);
         break;
       }
       case "questionAsk":
@@ -410,15 +411,6 @@
           );
           followLog();
         }
-        break;
-      }
-      case "discardAssistantBubble": {
-        flushAssistantMarkdown();
-        if (assistantBubble) {
-          assistantBubble.remove();
-          assistantBubble = null;
-        }
-        streamRawText = "";
         break;
       }
       case "attachmentPreview":

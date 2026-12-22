@@ -86,7 +86,6 @@
         "A previous turn of this session is still finishing in a background process. History will refresh when it does.",
       "notice.bad_stream":
         "The model returned a malformed stream instead of calling edit/write. Try again, make the request more specific, or switch model in the composer.",
-      "notice.ui_sync_failed": "ui_sync failed — the last answer may not be saved to history: {detail}",
       "notice.session_busy":
         "session is busy: the previous turn is still running. Press Stop to interrupt it.",
       "notice.memory_written": "Memory: note written to agent.md ({source})",
@@ -1010,8 +1009,6 @@
         "Предыдущий ход этой сессии ещё завершается в фоновом процессе. История обновится автоматически, когда он закончит.",
       "notice.bad_stream":
         "Модель вернула некорректный поток вместо вызова edit/write. Попробуйте ещё раз, уточните запрос или смените модель в composer.",
-      "notice.ui_sync_failed":
-        "ui_sync failed — последний ответ может не сохраниться в истории: {detail}",
       "notice.session_busy":
         "session is busy: предыдущий ход ещё выполняется. Нажмите Stop, чтобы прервать его.",
       "notice.memory_written": "Память: заметка записана в agent.md ({source})",
@@ -2925,7 +2922,9 @@
       tab.setAttribute("role", "tab");
       tab.setAttribute("aria-selected", s.id === activeId ? "true" : "false");
       tab.setAttribute("data-session-id", s.id);
-      tab.title = s.title || s.id;
+      tab.title = (s.title || s.id) + (s.asking ? "\n" + i18n("rail.asks") : "");
+      // Its turn waits for an answer; the question comes up with the chat.
+      if (s.asking) tab.dataset.asking = "true";
 
       const icon = document.createElement("span");
       icon.className = "session-tab-icon";
@@ -10252,10 +10251,11 @@
       case "permissionRequest": {
         const req = msg.request || {};
         if (autoApprovesPermission(req)) {
-          host.postMessage({ type: "permissionReply", approved: true, always: false });
+          host.postMessage({ type: "permissionReply", approved: true, always: false, askId: msg.askId });
           break;
         }
-        showPermissionOverlay(req);
+        // Another chat's question is asked there; here only Auto answers it.
+        if (!msg.elsewhere) showPermissionOverlay(req);
         break;
       }
       case "questionAsk":
@@ -10446,15 +10446,6 @@
           );
           followLog();
         }
-        break;
-      }
-      case "discardAssistantBubble": {
-        flushAssistantMarkdown();
-        if (assistantBubble) {
-          assistantBubble.remove();
-          assistantBubble = null;
-        }
-        streamRawText = "";
         break;
       }
       case "attachmentPreview":
@@ -11348,7 +11339,7 @@
       if (live && live.draw) {
         if (live.echo && rec.prompt) {
           const files = rec.prompt.files;
-          toRenderer({ type: "userEcho", text: rec.prompt.text, files: files.length ? files : undefined });
+          toRenderer({ type: "userEcho", echoId: rec.echoId, text: rec.prompt.text, files: files.length ? files : undefined });
         }
         replayTurn(rec);
       }

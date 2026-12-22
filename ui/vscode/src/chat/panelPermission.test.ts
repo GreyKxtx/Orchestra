@@ -61,3 +61,67 @@ test("a turn that is stopped takes what it asked down with it", async () => {
   void h.ask("permission/request", { tool: "webfetch" });
   assert.equal(h.only("permissionRequest").pop()?.request.tool, "webfetch");
 });
+
+// Two chats can wait at once, and a question asked over another chat reads as
+// that chat's.
+test("a chat's question is asked in that chat, and another chat only says that it waits", async () => {
+  const h = new ChatHost("a");
+  await h.send("build it");
+  await h.click({ type: "openSession", sessionId: "b" });
+  h.shown.length = 0;
+  const window = vscode.window as unknown as { showInformationMessage: (...a: unknown[]) => Promise<string | undefined> };
+  const before = window.showInformationMessage;
+  const said: string[] = [];
+  window.showInformationMessage = async (text) => {
+    said.push(String(text));
+    return undefined;
+  };
+  try {
+    const answer = h.ask("permission/request", { tool: "bash", kind: "taint", session_id: "a", turn_id: "t-a" });
+    await new Promise((r) => setTimeout(r, 350));
+    assert.deepEqual(h.only("permissionRequest").map((m) => m.elsewhere), [true], "it is asked over another chat");
+    assert.deepEqual(h.only("sessionTabs").pop()?.tabs.filter((s) => s.asking).map((s) => s.id), ["a"]);
+    assert.equal(said.length, 1, "nobody was told");
+    // A click meant for nothing on screen answers nothing.
+    await h.click({ type: "permissionReply", approved: true });
+
+    h.shown.length = 0;
+    await h.click({ type: "openSession", sessionId: "a" });
+    assert.deepEqual(h.only("permissionRequest").map((m) => [m.request.tool, m.elsewhere]), [["bash", undefined]]);
+    await h.click({ type: "openSession", sessionId: "b" });
+    assert.equal(h.only("asksDropped").length, 1, "it followed the person to another chat");
+    await h.click({ type: "openSession", sessionId: "a" });
+    await h.click({ type: "permissionReply", approved: false });
+    assert.deepEqual(await answer, { approved: false, always: false, reason: "denied" });
+  } finally {
+    window.showInformationMessage = before;
+  }
+});
+
+test("Auto's answer goes to the question it was given for", async () => {
+  const h = new ChatHost("a");
+  await h.send("build it");
+  await h.click({ type: "openSession", sessionId: "b" });
+  const mine = h.ask("permission/request", { tool: "git.push", session_id: "b" });
+  const theirs = h.ask("permission/request", { tool: "bash", kind: "exec", session_id: "a" });
+  const unseen = h.only("permissionRequest").pop();
+  assert.equal(unseen?.elsewhere, true);
+  await h.click({ type: "permissionReply", approved: true, always: false, askId: unseen?.askId });
+  assert.deepEqual(await theirs, { approved: true, always: false, reason: "ok" });
+  await h.click({ type: "permissionReply", approved: false });
+  assert.deepEqual(await mine, { approved: false, always: false, reason: "denied" });
+});
+
+test("a turn that ends takes what it asked down with it, and no other chat's question", async () => {
+  const h = new ChatHost("a");
+  const turn = await h.send("build it");
+  const mine = h.ask("question/ask", { questions: [{ question: "Which?" }], session_id: "a" });
+  const theirs = h.ask("question/ask", { questions: [{ question: "And here?" }], session_id: "b" });
+  turn.reject("the provider refused");
+  assert.deepEqual(await mine, { answers: [] });
+  await h.settle();
+  assert.equal(h.only("asksDropped").length, 1);
+  await h.click({ type: "openSession", sessionId: "b" });
+  await h.click({ type: "questionReply", answers: ["yes"] });
+  assert.deepEqual(await theirs, { answers: ["yes"] });
+});

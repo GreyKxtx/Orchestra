@@ -507,6 +507,11 @@ body.vscode-high-contrast-light .chrome-logo {
   background: var(--seg-active-bg);
 }
 
+/* Its turn waits for the person's answer. */
+.session-tab[data-asking="true"] {
+  color: var(--warn-fg);
+}
+
 .session-tab-icon {
   display: inline-flex;
   flex-shrink: 0;

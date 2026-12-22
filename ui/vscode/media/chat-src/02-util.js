@@ -111,7 +111,9 @@
       tab.setAttribute("role", "tab");
       tab.setAttribute("aria-selected", s.id === activeId ? "true" : "false");
       tab.setAttribute("data-session-id", s.id);
-      tab.title = s.title || s.id;
+      tab.title = (s.title || s.id) + (s.asking ? "\n" + i18n("rail.asks") : "");
+      // Its turn waits for an answer; the question comes up with the chat.
+      if (s.asking) tab.dataset.asking = "true";
 
       const icon = document.createElement("span");
       icon.className = "session-tab-icon";

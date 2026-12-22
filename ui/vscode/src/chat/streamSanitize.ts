@@ -1,5 +1,3 @@
-import { t } from "../i18n";
-
 /**
  * Hide agent final-action JSON (e.g. {"patches":[]}) from chat UI text.
  * Port of ui/tui/view/chat_helpers.go stripFinalEnvelope.
@@ -79,20 +77,6 @@ function digitLikeRatio(s: string): number {
   return n / s.length;
 }
 
-/** Drop individual stream chunks that look like embedding vectors or zero padding. */
-export function shouldSuppressStreamChunk(chunk: string): boolean {
-  if (!chunk) {
-    return false;
-  }
-  if (/^0{16,}/.test(chunk)) {
-    return true;
-  }
-  if (chunk.length >= 6 && digitLikeRatio(chunk) >= 0.92) {
-    return true;
-  }
-  return false;
-}
-
 /** Errors from intentional turn cancel (Stop / session.cancel) — hide in chat UI. */
 export function isBenignTurnError(message: string): boolean {
   const m = message.trim();
@@ -106,28 +90,6 @@ export function isBenignTurnError(message: string): boolean {
     return true;
   }
   return false;
-}
-
-/**
- * Context-compaction housekeeping events arrive on the error channel
- * (recoverable_error) but are not failures — render them as a neutral gray
- * system note instead of a red error. Returns null for real errors.
- */
-export function compactionNoticeText(message: string): string | null {
-  const m = message.trim();
-  if (!m) {
-    return null;
-  }
-  if (m === "CONTEXT_PRESSURE") {
-    return t("notice.context_nearly_full");
-  }
-  if (m === "CONTEXT_COMPACTED") {
-    return t("notice.compaction_done");
-  }
-  if (/контекст переполнен/i.test(m)) {
-    return t("notice.compaction", { detail: m });
-  }
-  return null;
 }
 
 /** True when accumulated assistant text is mostly non-human garbage. */

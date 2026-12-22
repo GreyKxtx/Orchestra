@@ -597,7 +597,7 @@
       if (live && live.draw) {
         if (live.echo && rec.prompt) {
           const files = rec.prompt.files;
-          toRenderer({ type: "userEcho", text: rec.prompt.text, files: files.length ? files : undefined });
+          toRenderer({ type: "userEcho", echoId: rec.echoId, text: rec.prompt.text, files: files.length ? files : undefined });
         }
         replayTurn(rec);
       }

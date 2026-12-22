@@ -18,7 +18,7 @@ import type {
   TrajectoryEvent,
   WorkflowStagePayload,
 } from "./protocol/events";
-import type { AssistantTurnProjection, RawUIMessage } from "./chat/turnProjection";
+import type { RawUIMessage } from "./chat/sessionHistory";
 // The protocol versions this extension speaks, newest and oldest, from the
 // contract generated out of protocol/wire. initialize picks the newest both
 // sides have, so an extension and a core one release apart still connect.
@@ -71,6 +71,14 @@ export interface SessionView {
   interrupted: boolean;
   /** Edits of an earlier turn wait for review. */
   hasPending: boolean;
+  /** Which ones, as a pending_ops event says it; an older core does not say. */
+  pending?: unknown;
+}
+
+/** A question the core waits on. sessionId is the chat whose turn asks, "" when it names none. */
+export interface AskRef {
+  id: number | string;
+  sessionId: string;
 }
 
 export interface ModelInfo {
@@ -138,10 +146,10 @@ export interface CoreSessionEvents {
   execChunk: (payload: ExecChunkPayload) => void;
   workflowStage: (phase: "start" | "done", stage: WorkflowStagePayload) => void;
   stderr: (line: string) => void;
-  permissionRequest: (request: PermissionRequestPayload) => void;
-  questionAsk: (questions: QuestionItemPayload[]) => void;
-  /** Everything asked so far has been answered for the person: a stop, a core that is gone. */
-  asksDropped: () => void;
+  permissionRequest: (request: PermissionRequestPayload, ask: AskRef) => void;
+  questionAsk: (questions: QuestionItemPayload[], ask: AskRef) => void;
+  /** These have been answered for the person: a stop, a turn that ended, a core that is gone. */
+  asksDropped: (ids: Array<number | string>) => void;
 }
 
 /**
@@ -162,20 +170,22 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
   private status: ConnectionStatus = "idle";
   private ensurePromise: Promise<void> | undefined;
   /**
-   * Server-request resolvers keyed by JSON-RPC id. A single slot deadlocks the
-   * core when two permission/question requests overlap (parallel subagents).
-   * FIFO order is preserved by Map insertion order.
+   * What the core asked and waits for, by JSON-RPC id: requests overlap when
+   * subagents or two chats run in parallel. refusal is the answer when nobody
+   * gives one.
    */
-  private readonly permissionResolvers = new Map<
+  private readonly asks = new Map<
     number | string,
-    (result: Record<string, unknown>) => void
-  >();
-  private readonly questionResolvers = new Map<
-    number | string,
-    (result: Record<string, unknown>) => void
+    {
+      sessionId: string;
+      refusal: (reason: string) => Record<string, unknown>;
+      resolve: (result: Record<string, unknown>) => void;
+    }
   >();
   /** In-flight session.message JSON-RPC id (for $/cancelRequest). */
   private messageRequestId: number | undefined;
+  /** Stop was pressed: session.message that found the session busy is not tried again. */
+  private messageStopped = false;
   /** Orders session.start calls: the chat opened last is the one that stays open. */
   private startSeq = 0;
 
@@ -236,7 +246,7 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
   }
 
   private teardownClient(): void {
-    this.rejectPendingResolvers("core client torn down");
+    this.dropAsks("core client torn down");
     if (this.client) {
       this.client.dispose();
       this.client = undefined;
@@ -390,75 +400,6 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
     })();
   }
 
-  /**
-   * Append or update the assistant turn in a session's ui_messages
-   * (TUI-compatible projection). The session is the one the turn ran in, which
-   * is not always the one that is open.
-   */
-  async syncUIProjection(
-    projection: AssistantTurnProjection | string | undefined,
-    id: string
-  ): Promise<void> {
-    if (!id || !this.client) {
-      return;
-    }
-    const turn: AssistantTurnProjection | undefined =
-      typeof projection === "string"
-        ? { text: projection.trim() }
-        : projection;
-    if (!turn || (!turn.text && !turn.reasoning && !turn.tool_blocks?.length)) {
-      return;
-    }
-    // One retry with backoff: a failed ui_sync silently drops the last
-    // assistant answer from persisted history.
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        const view = await this.getSession(id);
-        const health = await this.healthInfo();
-        const ui: RawUIMessage[] = [...view.uiMessages];
-        const msg: RawUIMessage = {
-          role: "assistant",
-          text: turn.text,
-          reasoning: turn.reasoning,
-          tool_blocks: turn.tool_blocks,
-          prompt_ctx: turn.prompt_ctx,
-          tokens_in: turn.tokens_in,
-          tokens_out: turn.tokens_out,
-        };
-        const last = ui[ui.length - 1];
-        const lastRole = String(last?.role || "").toLowerCase();
-        const lastText = String(last?.text || last?.content || "").trim();
-        if (lastRole === "assistant" && lastText === turn.text) {
-          ui[ui.length - 1] = { ...last, ...msg };
-        } else {
-          ui.push(msg);
-        }
-        await this.client.request(
-          "session.ui_sync",
-          {
-            session_id: id,
-            title: view.title || undefined,
-            model: health.model || view.model || undefined,
-            ui_messages: ui,
-          },
-          30_000
-        );
-        return;
-      } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        this.output.appendLine(
-          `[orchestra] ui_sync attempt ${attempt + 1} failed: ${message}`
-        );
-        if (attempt === 0 && this.client) {
-          await new Promise((r) => setTimeout(r, 1_000));
-          continue;
-        }
-        // Surface the problem instead of silently losing the turn from history.
-        this.emit("stderr", t("notice.ui_sync_failed", { detail: message }) + "\n");
-      }
-    }
-  }
-
   async listSessions(): Promise<SessionMeta[]> {
     await this.ensure();
     if (!this.client) {
@@ -492,6 +433,7 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
       external_turn?: boolean;
       interrupted?: boolean;
       has_pending?: boolean;
+      pending?: unknown;
     };
     return {
       sessionId: result.session_id || id,
@@ -502,6 +444,7 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
       externalTurn: result.external_turn === true,
       interrupted: result.interrupted === true,
       hasPending: result.has_pending === true,
+      pending: result.pending,
     };
   }
 
@@ -540,46 +483,6 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
     await this.client.request("session.close", { session_id: id }, 30_000);
     if (this.sessionId === id) {
       this.sessionId = "";
-    }
-  }
-
-  /** Best-effort: set human title when session still untitled (preserves ui_messages). */
-  async maybeSetSessionTitle(title: string, id: string): Promise<void> {
-    if (!id || !this.client) {
-      return;
-    }
-    const clean = title.trim().replace(/\s+/g, " ");
-    if (!clean) {
-      return;
-    }
-    try {
-      const raw = (await this.client.request(
-        "session.get",
-        { session_id: id },
-        15_000
-      )) as {
-        title?: string;
-        model?: string;
-        ui_messages?: unknown;
-      };
-      if (typeof raw.title === "string" && raw.title.trim() !== "") {
-        return;
-      }
-      const short = clean.length > 48 ? clean.slice(0, 45) + "…" : clean;
-      await this.client.request(
-        "session.ui_sync",
-        {
-          session_id: id,
-          title: short,
-          model: raw.model || undefined,
-          ui_messages: Array.isArray(raw.ui_messages) ? raw.ui_messages : [],
-        },
-        15_000
-      );
-    } catch (err) {
-      this.output.appendLine(
-        `[orchestra] set title skipped: ${err instanceof Error ? err.message : String(err)}`
-      );
     }
   }
 
@@ -1382,6 +1285,7 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
         "…"
     );
     this.messageRequestId = undefined;
+    this.messageStopped = false;
     try {
       const params: Record<string, unknown> = {
         session_id: sessionId,
@@ -1429,6 +1333,9 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
           const msg = err instanceof Error ? err.message : String(err);
           if (/session is busy/i.test(msg) && Date.now() < busyDeadline) {
             await new Promise((r) => setTimeout(r, 300));
+            if (this.messageStopped) {
+              throw new Error("request cancelled");
+            }
             continue;
           }
           if (/session is busy/i.test(msg)) {
@@ -1457,7 +1364,8 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
   /** Abort the in-flight session turn (session.cancel first, then $/cancelRequest). */
   async cancelTurn(sessionId: string | undefined): Promise<void> {
     // Unblock the core if it is parked on a permission/question dialog.
-    this.rejectPendingResolvers("turn cancelled");
+    this.dropAsks("turn cancelled", sessionId);
+    this.messageStopped = true;
     const client = this.client;
     const reqId = this.messageRequestId;
     // Cancel the agent turn on the server BEFORE rejecting the local RPC
@@ -1643,42 +1551,36 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
     };
   }
 
-  resolvePermission(decision: { approved: boolean; always?: boolean; reason?: string }): void {
-    // FIFO: answer the oldest outstanding request (UI shows them in order).
-    const first = this.permissionResolvers.entries().next();
-    if (first.done) {
-      return;
-    }
-    const [id, resolve] = first.value;
-    this.permissionResolvers.delete(id);
-    resolve({
+  resolvePermission(id: number | string, decision: { approved: boolean; always?: boolean }): void {
+    this.resolveAsk(id, {
       approved: decision.approved,
       always: Boolean(decision.always),
-      reason: decision.reason || (decision.approved ? "ok" : "denied"),
+      reason: decision.approved ? "ok" : "denied",
     });
   }
 
-  resolveQuestion(answers: string[]): void {
-    const first = this.questionResolvers.entries().next();
-    if (first.done) {
-      return;
-    }
-    const [id, resolve] = first.value;
-    this.questionResolvers.delete(id);
-    resolve({ answers });
+  resolveQuestion(id: number | string, answers: string[]): void {
+    this.resolveAsk(id, { answers });
   }
 
-  /** Deny/blank out all outstanding server requests (cancel, teardown, core exit). */
-  private rejectPendingResolvers(reason: string): void {
-    for (const [, resolve] of this.permissionResolvers) {
-      resolve({ approved: false, always: false, reason });
+  private resolveAsk(id: number | string, result: Record<string, unknown>): void {
+    const ask = this.asks.get(id);
+    this.asks.delete(id);
+    ask?.resolve(result);
+  }
+
+  /**
+   * Answer for the person what nobody will ask any more: one chat's questions,
+   * with those that name no chat, or without sessionId all of them.
+   */
+  dropAsks(reason: string, sessionId?: string): void {
+    const gone = [...this.asks].filter(([, a]) => sessionId === undefined || !a.sessionId || a.sessionId === sessionId);
+    for (const [id, ask] of gone) {
+      this.resolveAsk(id, ask.refusal(reason));
     }
-    this.permissionResolvers.clear();
-    for (const [, resolve] of this.questionResolvers) {
-      resolve({ answers: [] });
+    if (gone.length > 0) {
+      this.emit("asksDropped", gone.map(([id]) => id));
     }
-    this.questionResolvers.clear();
-    this.emit("asksDropped");
   }
 
   /**
@@ -1746,7 +1648,7 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
       this.client = undefined;
       this.sessionId = undefined;
       this.coreInitialized = false;
-      this.rejectPendingResolvers("core exited");
+      this.dropAsks("core exited");
       this.setStatus("idle", "core exited");
     });
     client.on("notification", (method: string, params: unknown) => {
@@ -1805,6 +1707,11 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
       );
       this.output.appendLine(`[orchestra] initialize ok: ${JSON.stringify(initResult)}`);
       this.coreInitialized = true;
+      if (protocolVersion < 27) {
+        // It leaves the saving of answers to the client, and this one leaves it
+        // to the core.
+        void vscode.window.showWarningMessage(t("notice.core_keeps_no_answers", { version: protocolVersion }));
+      }
       this.setStatus("ready");
     } catch (err) {
       this.teardownClient();
@@ -1854,19 +1761,18 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
       `[server-req] ${method} id=${String(id)} ${JSON.stringify(params)}`
     );
 
+    const sessionId = String((params as { session_id?: unknown } | undefined)?.session_id || "");
     if (method === "permission/request") {
-      const req = parsePermissionRequest(params);
       return new Promise((resolve) => {
-        this.permissionResolvers.set(id, resolve);
-        this.emit("permissionRequest", req);
+        this.asks.set(id, { sessionId, resolve, refusal: (reason) => ({ approved: false, always: false, reason }) });
+        this.emit("permissionRequest", parsePermissionRequest(params), { id, sessionId });
       });
     }
 
     if (method === "question/ask") {
-      const questions = parseQuestionRequest(params);
       return new Promise((resolve) => {
-        this.questionResolvers.set(id, resolve);
-        this.emit("questionAsk", questions);
+        this.asks.set(id, { sessionId, resolve, refusal: () => ({ answers: [] }) });
+        this.emit("questionAsk", parseQuestionRequest(params), { id, sessionId });
       });
     }
 

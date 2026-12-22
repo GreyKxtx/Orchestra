@@ -1514,6 +1514,19 @@ test("a chat's question is asked in that chat, and the rail says who waits", asy
   assert.equal(row("s-1").dataset.asking, "false");
 });
 
+// The editor's panel hands the page another chat's question for Auto alone.
+test("a question of another chat is not put on screen", async () => {
+  const b = await ready(loadBundle());
+  b.elementById("overlay").classList.add("hidden");
+  b.post({ type: "permissionRequest", request: { tool: "bash", kind: "exec" }, askId: 7, elsewhere: true });
+  await tick();
+  assert.ok(b.elementById("overlay").classList.contains("hidden"));
+  b.post({ type: "sessionTabs", activeId: "s-1", tabs: [{ id: "s-1", title: "one" }, { id: "s-2", title: "two", asking: true }] });
+  await tick();
+  const tabs = b.elementById("session-tabs").children;
+  assert.deepEqual(tabs.map((t) => t.dataset.asking), [undefined, "true"], "nothing says which chat waits");
+});
+
 test("Auto answers for the project's other chats too, but not after untrusted text", async () => {
   const b = await handshake(loadBundle({ state: { accessId: "auto" } }));
   await openChat(b, "s-2");

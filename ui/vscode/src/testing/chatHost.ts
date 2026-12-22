@@ -7,6 +7,7 @@ import type * as vscode from "vscode";
 import { ChatPanel } from "../chat/panel";
 import { CoreSession } from "../coreSession";
 import type { HostToWebview, WebviewToHost } from "../protocol/events";
+import { RpcError } from "../rpc/client";
 
 type Params = Record<string, unknown>;
 
@@ -15,6 +16,7 @@ export interface CoreCall {
   params: Params;
   /** Settles a call the script does not answer by itself. */
   resolve(result: unknown): void;
+  /** The core answers with an error. */
   reject(message: string): void;
 }
 
@@ -22,6 +24,8 @@ export interface FakeView {
   title?: string;
   ui_messages: Array<Record<string, unknown>>;
   has_pending?: boolean;
+  pending?: unknown;
+  running_turn_id?: string;
   cost_usd?: number;
 }
 
@@ -69,7 +73,7 @@ export class ChatHost {
         method,
         params: structuredClone(params),
         resolve,
-        reject: (message) => reject(new Error(message)),
+        reject: (message) => reject(new RpcError(-32000, message)),
       });
       const answer = this.answer(method, params);
       if (answer !== undefined) {
@@ -104,11 +108,8 @@ export class ChatHost {
       }
       case "session.get":
         return { session_id: sid, ...this.views[sid] };
-      case "session.ui_sync":
-        this.views[sid].ui_messages = params.ui_messages as FakeView["ui_messages"];
-        return {};
       case "session.list":
-        return { sessions: Object.keys(this.views).map((id) => ({ id, title: id })) };
+        return { sessions: Object.entries(this.views).map(([id, v]) => ({ id, title: v.title ?? id })) };
       case "session.trajectory":
         return { recorded: true, events: [] };
       default:
@@ -162,8 +163,19 @@ export class ChatHost {
   async send(text: string): Promise<CoreCall> {
     await this.click({ type: "send", text });
     const call = this.last("session.message");
-    this.views[String(call.params.session_id)].ui_messages.push({ role: "user", text });
+    const sid = String(call.params.session_id);
+    const rows = this.views[sid].ui_messages;
+    rows.push({ role: "user", text, turn_id: "t-" + sid });
+    this.event(sid, { type: "turn_started", data: { turn_id: "t-" + sid, ui_message_index: rows.length - 1 } });
     return call;
+  }
+
+  /** The core has written this answer into the chat, as it does while the turn runs. */
+  answered(sessionId: string, segments: Array<Record<string, unknown>>): void {
+    const turnId = "t-" + sessionId;
+    const rows = this.views[sessionId].ui_messages.filter((m) => m.role === "user" || m.turn_id !== turnId);
+    const text = segments.map((s) => (s.kind === "text" ? s.text : "")).filter(Boolean).join("\n\n");
+    this.views[sessionId].ui_messages = [...rows, { role: "assistant", turn_id: turnId, text, segments }];
   }
 
   types(): string[] {
