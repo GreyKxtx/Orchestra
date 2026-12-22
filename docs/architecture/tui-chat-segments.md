@@ -32,6 +32,6 @@ Session schema **v3**: `ui_messages[].segments`. Flat `text` / `reasoning` / `to
 
 ## Code
 
-- `ui/tui/state/segment.go`, `session.go`
+- `internal/uimodel/segment.go`, `ui/tui/state/session.go`
 - `ui/tui/view/message_assistant.go`, `notice.go`
-- `internal/sessionstore/convert.go`, `internal/sessionfile`
+- `internal/uimodel/convert.go`, `internal/sessionfile`

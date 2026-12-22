@@ -68,4 +68,4 @@ go test ./internal/tasks -run Worker
 
 - [planner-worker.md](./planner-worker.md) — Lead/Worker контракт
 - [modes.md](../modes.md) — `--mode orchestra`
-- [tools-status.md](../tools-status.md) — `plan_enter` legacy stub
+- [tools-status.md](../tools-status.md) — состояние каждого инструмента

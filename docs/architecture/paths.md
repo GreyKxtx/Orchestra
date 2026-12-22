@@ -44,7 +44,7 @@ go vet ./... ./protocol/... ./patch/... ./llm/...
 | `toolslsp/` | lsp.* tools |
 | `nav/` | explore, symbols, semantic_search, repo_map, CKG admin |
 | `session/` | todo, memory, question, runtime_query |
-| `task/` | task_spawn/wait, plan_enter/exit, skill_invoke |
+| `task/` | task_spawn/wait, plan_exit, skill_invoke |
 | Root | `registry.go`, `runner.go`, `call.go`, `*_delegate.go` |
 
 ## Clients (never imported by core)

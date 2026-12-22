@@ -15,11 +15,11 @@ When adding a new string that the LLM will see (system prompt, error hint, tool 
 
 ## Audit trail
 
-Files touched in the H5 initial pass:
-- `internal/agent/agent.go` — dup-call STOP, plan_exit refusal, plan-mode write denial, diagnostic-tracker escalation hint.
-- `internal/agent/circuit_breaker.go` — RecordSuccessfulCall STOP hint.
-- `internal/agent/format.go` — extractLSPErrors hint, formatValidatorErrorCompact, formatPolicyDeniedCompact.
-- `internal/agent/error_format_test.go` — assertions updated to match new strings.
+Files touched in the H5 initial pass (where the code is now):
+- `internal/agent/tool_dispatch.go`, `tool_gates.go` — dup-call STOP, plan_exit refusal, plan-mode write denial, diagnostic-tracker escalation hint.
+- `internal/agent/guard/circuit_breaker.go` — RecordSuccessfulCall STOP hint.
+- `internal/agent/format/format.go` — extractLSPErrors hint, formatValidatorErrorCompact, formatPolicyDeniedCompact.
+- `internal/agent/format/format_test.go` — assertions updated to match new strings.
 
 Deferred (separate work item):
 - `internal/ckg/provider.go` query/symbol/package response strings.

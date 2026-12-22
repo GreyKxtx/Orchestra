@@ -622,9 +622,9 @@ flowchart LR
 | Концепт диаграммы | Файлы |
 |---|---|
 | RPC handler | `internal/core/rpc_handler.go` |
-| Agent loop | `internal/agent/agent.go` |
+| Agent loop | `internal/agent/agent_run.go` |
 | Tool registry | `internal/tools/registry.go` |
-| Modes | `agent.go::ModeBuild/Plan/Explore`, `registry.go::ListToolsForMode` |
+| Modes | `internal/roles` (one `Spec` per mode), `registry.go::ListToolsForMode` |
 | External patches | `patch/patches/` |
 | Internal ops | `patch/ops/` |
 | Resolver | `patch/resolver/` |

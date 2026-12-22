@@ -15,7 +15,7 @@
 | Agent loop | `internal/agent` | LLM ↔ tools ↔ final patches |
 | Tasks | `internal/tasks` | Child agents (`task_spawn` / `wait` / `cancel`) |
 | Patches → ops | `patch/patches`, `patch/resolver`, `patch/ops`, `patch/applier` | Двухслойное применение изменений |
-| Staging | `internal/tools/staging.go` | Overlay для dry-run |
+| Staging | `internal/tools/fs/overlay.go`, `internal/tools/turn.go` | Overlay для dry-run |
 
 ## 2. Data flow (текущий TUI-путь)
 
