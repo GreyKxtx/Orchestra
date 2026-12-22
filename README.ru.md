@@ -49,6 +49,8 @@
 
 ## Установка
 
+> Релиза текущего кода пока нет: до первого тега `v*` собирайте из исходников (ниже). Скрипты и манифесты заработают с этого релиза.
+
 Готовые архивы для windows-amd64, linux-amd64, darwin-arm64 и darwin-amd64 публикуются в GitHub Releases (тег `v*`), рядом лежат `.sha256` и `THIRD_PARTY_NOTICES.md`. Вручную: распакуйте и положите `orchestra` в `PATH`. Или скриптом, который сам определит платформу, скачает нужный архив и проверит его контрольную сумму:
 
 ```bash
@@ -64,15 +66,19 @@ irm https://raw.githubusercontent.com/GreyKxtx/Orchestra/master/scripts/install.
 Из исходников нужен C-компилятор — CKG собирается на tree-sitter через cgo (на Windows это MinGW):
 
 ```bash
-go install github.com/orchestra/orchestra/cmd/orchestra@latest
+git clone https://github.com/GreyKxtx/Orchestra.git
+cd Orchestra
+go build -o orchestra ./cmd/orchestra    # на Windows — orchestra.exe
 ```
+
+`go install …@latest` для этого репозитория не работает: `go.mod` подключает подмодули через `replace`.
 
 Проверить, что установилось:
 
 ```bash
 orchestra version
-# orchestra v0.3.0 (a1b2c3d)
-# protocol 22 · ops 1 · tools 17
+# orchestra vnext (a1b2c3d)
+# protocol 27 · ops 1 · tools 18
 
 orchestra version --check   # сравнить с последним релизом на GitHub
 ```
@@ -520,7 +526,7 @@ orchestra web
 
 ## Требования
 
-- Go 1.25+
+- Go 1.26+
 - LLM API: OpenAI-совместимый провайдер (LM Studio, vLLM, OpenAI, Anthropic…)
 
 ## Лицензия

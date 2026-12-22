@@ -19,10 +19,15 @@ $target = "windows-amd64"
 
 if (-not $Version) {
     Write-Host "Resolving latest release..."
-    $release = Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/releases/latest"
-    $Version = $release.tag_name
+    try {
+        $release = Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/releases/latest"
+        $Version = $release.tag_name
+    } catch {
+        # 404 is "no release published"; the message below says what to do.
+        $Version = $null
+    }
     if (-not $Version) {
-        throw "install.ps1: could not resolve the latest release - pass -Version v0.x.y explicitly"
+        throw "install.ps1: no published release found (or GitHub is unreachable) - pass -Version v0.x.y, or build from source: git clone https://github.com/$repo.git; cd Orchestra; go build -o orchestra.exe ./cmd/orchestra (needs Go and a C compiler)"
     }
 }
 

@@ -153,6 +153,22 @@ jobs:
           path: ui/vscode/*.vsix
           retention-days: 30
 
+      # A vscode-v* tag, or a manual run with publish on, is a decision to
+      # publish. Without either token both steps below used to skip and the run
+      # was green with nothing published.
+      - name: Check there is a registry to publish to
+        if: >-
+          (github.event_name == 'workflow_dispatch' && inputs.publish) ||
+          (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/vscode-v'))
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+        run: |
+          if [ -z "${VSCE_PAT:-}" ] && [ -z "${OVSX_PAT:-}" ]; then
+            echo "::error::neither VSCE_PAT nor OVSX_PAT is set: the extension was built but there is nowhere to publish it"
+            exit 1
+          fi
+
       - name: Publish to Marketplace
         if: >-
           (github.event_name == 'workflow_dispatch' && inputs.publish) ||
@@ -162,7 +178,7 @@ jobs:
           VSCE_PAT: ${{ secrets.VSCE_PAT }}
         run: |
           if [ -z "${VSCE_PAT:-}" ]; then
-            echo "VSCE_PAT secret not set — skipping publish"
+            echo "::warning::VSCE_PAT secret not set — not published to the VS Code Marketplace"
             exit 0
           fi
           npx @vscode/vsce publish --no-dependencies
@@ -176,7 +192,7 @@ jobs:
           OVSX_PAT: ${{ secrets.OVSX_PAT }}
         run: |
           if [ -z "${OVSX_PAT:-}" ]; then
-            echo "OVSX_PAT secret not set — skipping Open VSX publish"
+            echo "::warning::OVSX_PAT secret not set — not published to Open VSX"
             exit 0
           fi
           vsix="$(ls -1 *.vsix | head -1)"

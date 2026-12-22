@@ -49,6 +49,8 @@ Primary transport: **JSON-RPC 2.0 over stdio** (LSP-style); the CLI sits on top 
 
 ## Install
 
+> No release of the current code is published yet: until the first `v*` release, build from source (below). The scripts and package manifests work from that release on.
+
 Prebuilt archives for windows-amd64, linux-amd64, darwin-arm64, and darwin-amd64 are published on GitHub Releases (tag `v*`), alongside a `.sha256` and `THIRD_PARTY_NOTICES.md`. Manual install: unpack and put `orchestra` on your `PATH`. Or use the install script, which detects your platform, downloads the right archive, and verifies its checksum:
 
 ```bash
@@ -64,15 +66,19 @@ irm https://raw.githubusercontent.com/GreyKxtx/Orchestra/master/scripts/install.
 Building from source needs a C compiler — CKG is built on tree-sitter via cgo (MinGW on Windows):
 
 ```bash
-go install github.com/orchestra/orchestra/cmd/orchestra@latest
+git clone https://github.com/GreyKxtx/Orchestra.git
+cd Orchestra
+go build -o orchestra ./cmd/orchestra    # orchestra.exe on Windows
 ```
+
+`go install …@latest` does not work for this repository: `go.mod` uses `replace` for its sub-modules.
 
 Check the install:
 
 ```bash
 orchestra version
 # orchestra vnext (a1b2c3d)
-# protocol 22 · ops 1 · tools 17
+# protocol 27 · ops 1 · tools 18
 
 orchestra version --check   # compare against the latest GitHub release
 ```
@@ -542,7 +548,7 @@ Installers and auto-update are not built yet.
 
 ## Requirements
 
-- Go 1.25+
+- Go 1.26+
 - LLM API: an OpenAI-compatible provider (LM Studio, vLLM, OpenAI, Anthropic…)
 
 ## License

@@ -14,11 +14,16 @@ set -euo pipefail
 REPO="GreyKxtx/Orchestra"
 INSTALL_DIR="${INSTALL_DIR:-$HOME/.local/bin}"
 
+# Not "go install …@latest": go.mod points at its sub-modules with replace
+# directives, which go install refuses, and the module path is not the
+# repository's.
+from_source="build from source: git clone https://github.com/${REPO}.git && cd Orchestra && go build -o orchestra ./cmd/orchestra (needs Go and a C compiler)"
+
 os="$(uname -s)"
 case "$os" in
   Linux)  goos="linux" ;;
   Darwin) goos="darwin" ;;
-  *) echo "install.sh: unsupported OS '$os' - see docs/examples or build from source (go install github.com/orchestra/orchestra/cmd/orchestra@latest)" >&2; exit 1 ;;
+  *) echo "install.sh: unsupported OS '$os' - $from_source" >&2; exit 1 ;;
 esac
 
 arch="$(uname -m)"
@@ -26,21 +31,23 @@ case "$arch" in
   x86_64|amd64) goarch="amd64" ;;
   arm64|aarch64)
     if [ "$goos" = "linux" ]; then
-      echo "install.sh: no linux-arm64 release yet - build from source (go install github.com/orchestra/orchestra/cmd/orchestra@latest)" >&2
+      echo "install.sh: no linux-arm64 release yet - $from_source" >&2
       exit 1
     fi
     goarch="arm64"
     ;;
-  *) echo "install.sh: unsupported arch '$arch'" >&2; exit 1 ;;
+  *) echo "install.sh: unsupported arch '$arch' - $from_source" >&2; exit 1 ;;
 esac
 
 target="${goos}-${goarch}"
 
 if [ -z "${VERSION:-}" ]; then
   echo "Resolving latest release..."
-  VERSION="$(curl -fsSL "https://api.github.com/repos/${REPO}/releases/latest" | grep -m1 '"tag_name"' | sed -E 's/.*"tag_name": *"([^"]+)".*/\1/')"
+  # "|| true": with no release published the API answers 404, and under
+  # set -e the script used to end there without a word.
+  VERSION="$(curl -fsSL "https://api.github.com/repos/${REPO}/releases/latest" 2>/dev/null | grep -m1 '"tag_name"' | sed -E 's/.*"tag_name": *"([^"]+)".*/\1/' || true)"
   if [ -z "$VERSION" ]; then
-    echo "install.sh: could not resolve the latest release - set VERSION=v0.x.y explicitly" >&2
+    echo "install.sh: no published release found (or GitHub is unreachable) - set VERSION=v0.x.y, or $from_source" >&2
     exit 1
   fi
 fi

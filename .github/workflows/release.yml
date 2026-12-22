@@ -12,15 +12,52 @@ on:
         type: string
         required: true
   push:
+    # v followed by a digit: "v*" also matches the extension's vscode-v* tags,
+    # and tagging the extension would have published a CLI release.
     tags:
-      - "v*"
+      - "v[0-9]*"
 
 permissions:
   contents: write
 
 jobs:
+  # A tag can be pushed on any commit, one ci.yml never saw or saw fail. The
+  # same vet and tests run here, and nothing is built or published without them.
+  test:
+    name: test (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      matrix:
+        runner: [ubuntu-latest, windows-latest]
+    env:
+      ORCHESTRA_LSP_AUTO_INSTALL: "false"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      - name: Add MinGW to PATH (Windows / CGO)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          echo "C:\msys64\mingw64\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+      - name: Download modules
+        run: go work sync
+
+      - name: Vet
+        run: go vet ./... ./protocol/... ./patch/... ./llm/...
+
+      - name: Test
+        run: go test ./... ./protocol/... ./patch/... ./llm/...
+
   build:
     name: ${{ matrix.target }}
+    needs: test
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: true
