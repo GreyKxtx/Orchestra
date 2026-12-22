@@ -101,8 +101,8 @@ func TestSemanticSearch_NoEmbedModel(t *testing.T) {
 func TestSemanticSearch_NoCKG(t *testing.T) {
 	c := NewClient(t.TempDir(), nil, config.EmbedConfig{Model: "m"}, nil, nil)
 	_, err := c.SemanticSearch(context.Background(), SemanticSearchRequest{Query: "x"})
-	if err == nil || !strings.Contains(err.Error(), "CKG") {
-		t.Fatalf("expected no-CKG error, got %v", err)
+	if err == nil || !strings.Contains(err.Error(), "code graph is not available") {
+		t.Fatalf("expected it to say the code graph is not available, got %v", err)
 	}
 }
 
