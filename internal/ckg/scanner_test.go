@@ -53,8 +53,11 @@ func TestScannerIncremental(t *testing.T) {
 	// Mocking AST parser success by saving them to store
 	for _, path := range toParse {
 		fullPath := filepath.Join(tempDir, path)
-		hash, _ := hashFile(fullPath)
-		if err := store.SaveFileNodes(ctx, path, hash, "go", "", "main", nil, nil); err != nil {
+		src, err := os.ReadFile(fullPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := store.SaveFileNodes(ctx, path, hashBytes(src), "go", "", "main", nil, nil); err != nil {
 			t.Fatalf("SaveFileNodes failed: %v", err)
 		}
 	}

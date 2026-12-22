@@ -2,7 +2,6 @@ package ckg
 
 import (
 	"context"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -174,14 +173,19 @@ func (o *Orchestrator) updateGraph(ctx context.Context, locked bool) error {
 		ext := strings.ToLower(filepath.Ext(absPath))
 		mp := o.modulePathFor(ext)
 
-		nodes, edges, pkgName, err := ParseFile(ctx, mp, o.root, absPath)
+		src, stamp, err := o.scanner.readStamped(absPath)
 		if err != nil {
+			// The scan could read it; the graph keeps what it had until the
+			// next pass can.
+			changes.unread(relPath, err)
 			continue
 		}
-		// The stamp is of the content that was parsed: a file that changes
-		// between the walk and here is stamped anew and parsed again next pass.
-		stamp, err := stampFile(absPath)
+		nodes, edges, pkgName, err := ParseSource(ctx, mp, o.root, absPath, src)
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 		if err != nil {
+			changes.unread(relPath, err)
 			continue
 		}
 		parsed = append(parsed, parsedFile{
@@ -242,19 +246,6 @@ func (o *Orchestrator) updateGraph(ctx context.Context, locked bool) error {
 	// that failed above leaves its changes for the next one.
 	changes.ack()
 	return nil
-}
-
-// stampFile hashes the file and records the mtime and size it had.
-func stampFile(absPath string) (FileStamp, error) {
-	hash, err := hashFile(absPath)
-	if err != nil {
-		return FileStamp{}, err
-	}
-	info, err := os.Stat(absPath)
-	if err != nil {
-		return FileStamp{}, err
-	}
-	return FileStamp{Hash: hash, MTimeNS: info.ModTime().UnixNano(), Size: info.Size()}, nil
 }
 
 // pagesLinking returns the indexed pages that link a stylesheet this pass

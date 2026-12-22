@@ -18,10 +18,13 @@ import (
 // whether a walk is owed anyway; Ack, called once the pass that took the
 // snapshot has committed, drops what that snapshot covered. A change made
 // after the snapshot is kept for the next pass, and a pass that fails acks
-// nothing, so a change is never lost to a pass that did not land it.
+// nothing, so a change is never lost to a pass that did not land it. Retry
+// names paths a pass that did land could not read: the next one has to look
+// at them again, "" being the whole tree.
 type ChangeFeed interface {
 	Snapshot() (paths []string, full bool, gen uint64)
 	Ack(gen uint64)
+	Retry(paths []string)
 }
 
 // maxWatchedDirs bounds the directories one Watcher follows. A tree past it
@@ -152,6 +155,17 @@ func (w *Watcher) Ack(gen uint64) {
 	}
 	if w.full && w.fullGen <= gen {
 		w.full = false
+	}
+}
+
+// Retry implements ChangeFeed.
+func (w *Watcher) Retry(paths []string) {
+	for _, p := range paths {
+		if p == "" {
+			w.owe()
+			continue
+		}
+		w.mark(p)
 	}
 }
 
