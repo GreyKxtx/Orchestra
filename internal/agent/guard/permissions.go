@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/orchestra/orchestra/internal/config"
+	"github.com/orchestra/orchestra/internal/tools/toolpath"
 	"github.com/orchestra/orchestra/patch/fsutil"
 )
 
@@ -116,7 +117,9 @@ func subjectKey(name string) string {
 
 // Decide is CheckPermissions for one call in the workspace at root. A path is
 // compared as the file it names: relative to root, with '/' and without "."
-// or "..", in the rule as in the call, whichever way each spells it.
+// or "..", in the rule as in the call, whichever way each spells it. A rule
+// that denies or asks holds for the file the path leads to as well, through a
+// link or a short name of Windows (PRIVAT~1).
 func Decide(root string, rules []config.PermissionRule, name string, input json.RawMessage) (action string, matched bool) {
 	subject := SubjectForTool(name, input)
 	if subjectKey(name) != "path" || strings.TrimSpace(subject) == "" {
@@ -128,12 +131,21 @@ func Decide(root string, rules []config.PermissionRule, name string, input json.
 			rules[i].Pattern = relPath(root, r.Pattern)
 		}
 	}
-	return CheckPermissions(rules, name, relPath(root, subject))
+	action, matched = CheckPermissions(rules, name, relPath(root, subject))
+	if action == "deny" {
+		return action, matched
+	}
+	if real, err := toolpath.RealRel(root, subject); err == nil {
+		if a, _ := CheckPermissions(rules, name, relPath(root, real)); a == "deny" || a == "ask" {
+			return a, true
+		}
+	}
+	return action, matched
 }
 
 // relPath is p, relative to root where it is absolute, in the one form two
 // spellings of a file share. Windows does not tell apart letter case, dots and
-// spaces at the end of a name, or a file and its stream.
+// spaces at the end of a name, or a file and its stream; macOS, letter case.
 func relPath(root, p string) string {
 	p = strings.TrimSpace(p)
 	if filepath.IsAbs(p) {
@@ -142,16 +154,13 @@ func relPath(root, p string) string {
 		}
 	}
 	p = path.Clean(filepath.ToSlash(p))
-	if runtime.GOOS != "windows" {
-		return p
+	switch runtime.GOOS {
+	case "windows":
+		return fsutil.CanonicalPath(p)
+	case "darwin":
+		return strings.ToLower(p)
 	}
-	names := strings.Split(p, "/")
-	for i, n := range names {
-		if c := fsutil.CanonicalName(n); c != "" {
-			names[i] = c
-		}
-	}
-	return strings.Join(names, "/")
+	return p
 }
 
 // CheckPermissions evaluates the ordered ruleset against the resolved tool name

@@ -27,6 +27,9 @@ type ContractInvalidator interface {
 // (tasks.afterContractCommit). Nothing happens before the contract is
 // adopted: the initial freeze is contract_freeze's, not a write's side effect.
 func (a *Agent) afterContractArtifactWrite(ctx context.Context, relPath string) {
+	if rel, ok := a.realPath(relPath); ok {
+		relPath = rel // the call may name it by its absolute path
+	}
 	if _, ok := contract.ArtifactFileName(relPath); !ok || tools.InLayer(ctx) {
 		return
 	}

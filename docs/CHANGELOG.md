@@ -15,12 +15,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Switching providers keeps every key.** Choosing Anthropic in a project on OpenAI wrote the Anthropic key over the OpenAI one and could send it to OpenAI. Each provider now has its own variable, and one your shell already sets is not fought over.
 - **The shell switch is yours, not the project's.** The TUI keeps it in your own directory; `ui.allow_exec: true` in a repository needs trust. A project can no longer lift your `exec.deny` or your permission rules.
 - **After reading a web page or an issue, the agent asks a person.** Commands, pushes and pull requests then carry `kind: "taint"`, which auto mode does not answer, and the question shows the whole command.
-- **Nothing the model writes runs by itself.** File tools and final patches stay out of `.git`; looking at a repository's status or diff starts no program its config names; `tsc` after a worker needs consent to run commands.
+- **Nothing the model writes runs by itself.** File tools and final patches stay out of `.git`; looking at a repository's status or diff starts no program its config names, its filters included (your own, such as Git LFS, still run; changes inside a submodule are not looked for); `tsc` after a worker needs consent to run commands.
 - **`project_root` and `apply.patch_dir` stay in the project.** A root outside the config's folder needs trust. Patches are exported inside the project unless you name another place, and pruning deletes only its own exports.
 - **The command allowlist reads a line as its shell does**, on cmd.exe too; what it cannot follow, such as `$'…'`, it refuses.
 - **Commands run without your tokens.** `GITHUB_TOKEN`, `GH_TOKEN`, `NPM_TOKEN` and other `…_TOKEN` variables are removed like API keys; name the ones you need in `exec.env_passthrough`. The git and GitHub tools keep them.
 - **`.orchestra.env` stays unread** under any spelling, through a link, and by `grep`.
-- **A permission rule holds however the model spells it:** a command with its arguments apart, `./config/x`, another case on Windows, or a patch in the final answer.
+- **A permission rule holds however the model spells it:** a command with its arguments apart, `./config/x`, another case on Windows and macOS, a link or a short name (`PRIVAT~1`), or a patch in the final answer.
+- **The run's own records stay the run's.** `.orchestra/decisions.md.` with a dot at the end, `.orchestra/state.md::$DATA`, a short name or a link let a model write the file where your answers are kept, and so approve its own requests. The product and documentation roles can no longer leave their folders with `docs/../main.go`.
 - **Windows junctions out of the workspace** are refused again.
 - **`qwen2.5-coder-7b` on your own server** is no longer cleared on every load.
 - **Error texts in `llm_log.jsonl` and in OpenTelemetry traces** are stripped of keys.
@@ -80,6 +81,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - **An edit whose search is slightly off lands where it should or not at all.** With an indent the file does not have, the replacement was glued to the end of the line above; `x = 1 ` was replaced inside `x = 10`; a blank line that held spaces gave its spaces to the replacement as an indent, in a CRLF file also when the search was right.
 - **A unified diff can remove an SQL comment and change the last line break.** A removed `-- note` was taken for the header of another file and the diff refused; a line break added to or taken from the end of a file was dropped without a word.
+- **A unified diff leaves the other lines alone in a file with mixed line endings.** One Windows line break in a file turned every line of it into a Windows one, and the whole file showed as changed.
 - **A block that fits in two overlapping places is ambiguous.** The first was edited without a word.
 - **`orchestra mcp list-tools` lists remote servers.** One with a `url` was called misconfigured; one that did not start is now shown as such, there and in the TUI, whose test said "MCP OK".
 - **An edit with a typo in its search no longer glues the next line on.** When only the fuzzy passes found the block, the line break after it was replaced too, and `}` and the next statement ended up on one line. A match now ends where the search ends, as an exact one does.
@@ -87,13 +89,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Go modules below the project's root are linked.** Each file is named by the nearest `go.mod`, so calls between packages, and between the modules of one repository, are in the graph.
 - **A call is linked only to code it can reach.** A JavaScript call to `render` could be linked to a Go function of that name. Calls now stay within related languages and prefer the same file, the package and the imports; an ambiguous name is left unlinked.
 - **More of each language is in the graph.** Classes in plain JavaScript, Elixir modules and functions, Swift calls, Rust method calls and Kotlin packages were missing, and calls were credited to the class instead of the method. Existing graphs are read again once.
-- **A damaged `ckg.db` no longer stops Orchestra.** The file is set aside as `ckg.db.bad` and the graph is built again; if that fails, Orchestra works without it and says so. The same goes for a database made by a newer version.
+- **A damaged `ckg.db` no longer stops Orchestra.** The file is set aside as `ckg.db.bad` and the graph is built again; if that fails, Orchestra works without it and says so. A database made by a newer version is left where it is: the older one keeps its own graph beside it, `ckg.v5.db`, and says so.
 - **The graph no longer goes stale quietly.** A file saved while it was being read is read again, a file locked for a moment keeps its symbols, and saving one file of a Go package keeps what the other files import.
 - **The file watcher closes cleanly on Windows** while folders are being created, and one folder it cannot follow no longer costs it the folders next to it.
 - **A project folder with `#` in its name** keeps its code graph inside the project.
 - **`ast_rename` works on what the turn has already changed.** It read the disk past the turn's own edits: a second rename in one file failed as stale for good, a name the turn had just introduced had "0 occurrences", and a file it had just created was "not found".
 - **Windows: a folder of an open project can be renamed.** The watcher held every directory open, and Windows refuses to rename a folder that has an open one below it. One watch on the project's root now sees the whole tree.
 - **`ckg-ui`, `ckg embed` and the `runtime` commands** set a damaged graph aside and build it again too.
+- **`explore` no longer hangs beside another agent.** With edits waiting, it and an update of the graph could each wait for what the other held; from then on every look at the graph waited too, until a restart.
 - **A renamed folder keeps its place in the graph on Linux.** Changes in it were noted under the folder's old name.
 
 ### Fixed — edits that wait for you, and chats that do not get in each other's way (2026-12)
@@ -144,6 +147,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - With `--pipeline --apply` nothing is written before the critic is done, whatever tools the coder uses, and `plan.json` and the summary list every file its attempts changed.
 - `apply --pipeline --apply` no longer writes over a file you saved while it was running: it stops and says so, and `plan.json` keeps its work.
 - A workflow that sends work back stops at `max_attempts`; `on_exhausted: accept` lets it go on with the last answer.
+- A reviewer that answers `approved` or `accepted` instead of `accept` has accepted; its answer used to send the work back.
 - Workflow stages can be reviews (`verdict: true`), have their own `max_steps`, see the files an earlier stage changed (`{stage.changes}`), and leave out an input that refers to a stage with nothing to say.
 - `workflow.run` with `apply: true` writes the result; it used to report success and write nothing.
 - Skills and workflow stages run under the project's tool hooks, and their tokens are counted, whether they are started from a chat, a client or the terminal.

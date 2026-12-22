@@ -221,6 +221,24 @@ func TestRefresh(t *testing.T) {
 	}
 }
 
+// A write under another name of an artifact is a write to it: the epoch has to
+// move, or workers go on against a contract that changed.
+func TestArtifactFileName_OtherNamesOfAnArtifact(t *testing.T) {
+	for _, rel := range []string{
+		".orchestra/contract/nfr.md", ".Orchestra/Contract/NFR.md", ".orchestra/contract/NFR.md.",
+		".orchestra./contract/NFR.md", ".orchestra/contract/NFR.md::$DATA", `.orchestra\contract\NFR.md`,
+	} {
+		if name, ok := ArtifactFileName(rel); !ok || name != ArtifactNFR {
+			t.Errorf("ArtifactFileName(%q) = %q, %v, want %s", rel, name, ok, ArtifactNFR)
+		}
+	}
+	for _, rel := range []string{".orchestra/contract/EPOCH.yaml", ".orchestra/contract/epoch.yaml.", ".orchestra/contract", ".orchestra/contract/a/b.md"} {
+		if name, ok := ArtifactFileName(rel); ok {
+			t.Errorf("ArtifactFileName(%q) = %q, want none", rel, name)
+		}
+	}
+}
+
 func TestOwnedBy(t *testing.T) {
 	for _, c := range []struct {
 		rel, owner string
@@ -233,6 +251,7 @@ func TestOwnedBy(t *testing.T) {
 		{DirRel + "/" + ArtifactOpenAPI, "frontend", false},
 		{DirRel + "/" + ArtifactNFR, "backend", false},
 		{EpochFileRel, OwnerOrchestrator, false},
+		{DirRel + "/epoch.yaml.", OwnerOrchestrator, false},
 		{DirRel + "/" + ArtifactOpenAPI, "", false},
 	} {
 		if got := OwnedBy(c.rel, c.owner); got != c.want {

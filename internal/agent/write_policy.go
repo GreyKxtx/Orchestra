@@ -11,6 +11,7 @@ import (
 	"github.com/orchestra/orchestra/internal/contract"
 	"github.com/orchestra/orchestra/internal/plan"
 	"github.com/orchestra/orchestra/internal/roles"
+	"github.com/orchestra/orchestra/internal/tools/toolpath"
 	"github.com/orchestra/orchestra/patch/fsutil"
 )
 
@@ -151,18 +152,43 @@ func (a *Agent) runtimeOwnedRefusal(path string, owned func(string) bool) error 
 		}
 		rel = r
 	}
-	if fsutil.IsGitPath(rel) {
+	if a.leadsTo(rel, fsutil.IsGitPath) {
 		return fmt.Errorf("%s is git's own store: what is written there runs with the next git command. Use git (the git tools, or bash) for what you need, or ask the user", plan.NormalizeRelPath(rel))
 	}
 	if !owned(rel) {
-		return nil
+		real, ok := a.realPath(rel)
+		if !ok || !owned(real) {
+			return nil
+		}
+		rel = real
 	}
 	return fmt.Errorf("%s is the runtime's record, not a file to write: %s", plan.NormalizeRelPath(rel), runtimeOwnedRoute(rel))
 }
 
+// leadsTo reports a path that is one of those, by the name it is given or by
+// the file it leads to: a link, or the short name Windows keeps beside a long
+// one (DECISI~1.MD), says nothing of what is behind it. It is for what a role
+// may not touch; what it may is told by the name alone.
+func (a *Agent) leadsTo(path string, those func(string) bool) bool {
+	if those(path) {
+		return true
+	}
+	real, ok := a.realPath(path)
+	return ok && those(real)
+}
+
+// realPath is path relative to the workspace, links and short names resolved.
+func (a *Agent) realPath(path string) (string, bool) {
+	if a.tools == nil {
+		return "", false
+	}
+	real, err := toolpath.RealRel(a.tools.WorkspaceRoot(), path)
+	return real, err == nil
+}
+
 // runtimeOwnedRoute says how a runtime record does change.
 func runtimeOwnedRoute(rel string) string {
-	p := strings.ToLower(plan.NormalizeRelPath(rel))
+	p := fsutil.CanonicalPath(rel)
 	switch {
 	case p == plan.OrchestraStateRelPath:
 		return "the orchestra Lead changes it with update_working_state{content}, which checks the phase transition and asks the user for what is theirs to allow"

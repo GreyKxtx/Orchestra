@@ -84,7 +84,7 @@
 
 | Имя | Статус | Что делает |
 |-----|--------|------------|
-| `git.status` | ✅ | `git status --porcelain` |
+| `git.status` | ✅ | `git status --short --branch`; подмодуль виден по коммиту, правки внутри него — нет |
 | `git.log` | ✅ | История коммитов |
 | `git.diff` | ✅ | Diff staged/unstaged/против ref |
 | `git.commit` | ✅ | Создать коммит (`--allow-exec`; только режимы build/debug/general) |

@@ -2,6 +2,7 @@ package git
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -47,7 +48,10 @@ func MainRepoRoot(dir string) (string, error) {
 	if dir == "" {
 		return "", fmt.Errorf("empty directory")
 	}
-	cmd := exec.Command("git", ReadArgs("-C", dir, "rev-parse", "--git-common-dir")...)
+	cmd, err := ReadCommand(context.Background(), dir, "rev-parse", "--git-common-dir")
+	if err != nil {
+		return "", err
+	}
 	var out bytes.Buffer
 	cmd.Stdout = &out
 	if err := cmd.Run(); err != nil {
@@ -168,7 +172,10 @@ func ListWorktrees(dir string) ([]WorktreeEntry, error) {
 	if err != nil {
 		return nil, err
 	}
-	cmd := exec.Command("git", ReadArgs("-C", mainRoot, "worktree", "list", "--porcelain")...)
+	cmd, err := ReadCommand(context.Background(), mainRoot, "worktree", "list", "--porcelain")
+	if err != nil {
+		return nil, err
+	}
 	var out bytes.Buffer
 	cmd.Stdout = &out
 	if err := cmd.Run(); err != nil {

@@ -28,18 +28,23 @@ const gitOutputLimit = 256 * 1024 // 256 KB
 // runGit runs a git command that changes the repository, in the workspace
 // root.
 func (c *Client) runGit(ctx context.Context, timeout time.Duration, args ...string) (stdout, stderr string, exitCode int, err error) {
-	return c.start(ctx, timeout, coregit.SafeArgs(args...))
+	return c.start(ctx, timeout, args, func(ctx context.Context) (*exec.Cmd, error) {
+		cmd := exec.CommandContext(ctx, "git", coregit.SafeArgs(args...)...)
+		cmd.Dir = c.root
+		return cmd, nil
+	})
 }
 
 // readGit runs a git command that only reads. No gate stands before it, so it
-// starts no program the repository names (coregit.ReadArgs).
+// starts no program the repository names (coregit.ReadCommand).
 func (c *Client) readGit(ctx context.Context, timeout time.Duration, args ...string) (stdout, stderr string, exitCode int, err error) {
-	return c.start(ctx, timeout, coregit.ReadArgs(args...))
+	return c.start(ctx, timeout, args, func(ctx context.Context) (*exec.Cmd, error) {
+		return coregit.ReadCommand(ctx, c.root, args...)
+	})
 }
 
-func (c *Client) start(ctx context.Context, timeout time.Duration, args []string) (stdout, stderr string, exitCode int, err error) {
-	gitPath, lookErr := exec.LookPath("git")
-	if lookErr != nil {
+func (c *Client) start(ctx context.Context, timeout time.Duration, args []string, command func(context.Context) (*exec.Cmd, error)) (stdout, stderr string, exitCode int, err error) {
+	if _, lookErr := exec.LookPath("git"); lookErr != nil {
 		return "", "", -1, protocol.NewError(protocol.ExecFailed, "git not found on PATH", nil)
 	}
 	if timeout <= 0 {
@@ -48,8 +53,10 @@ func (c *Client) start(ctx context.Context, timeout time.Duration, args []string
 	tctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	cmd := exec.CommandContext(tctx, gitPath, args...)
-	cmd.Dir = c.root
+	cmd, err := command(tctx)
+	if err != nil {
+		return "", "", -1, protocol.NewError(protocol.ExecFailed, err.Error(), map[string]any{"args": args})
+	}
 	cmd.Stdin = nil
 
 	var stdoutBuf, stderrBuf bytes.Buffer

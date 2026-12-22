@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -27,19 +29,85 @@ func openIndexed(t *testing.T, db, root string) (*Store, string) {
 	return store, note
 }
 
+func databaseOfVersion(t *testing.T, path string, version int) {
+	t.Helper()
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(fmt.Sprintf("CREATE TABLE t (x); PRAGMA user_version = %d", version)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Two versions of Orchestra on one project: the older one set the newer one's
+// graph aside at every start, with the embeddings in it that were paid for,
+// and on Linux from under the newer one while it ran.
+func TestOpenOrRebuild_LeavesTheGraphOfANewerVersionWhereItIs(t *testing.T) {
+	root := t.TempDir()
+	writeTree(t, root, map[string]string{"a.py": "def f(): pass\n"})
+	for name, more := range map[string]func(t *testing.T, path string){
+		"whole": func(*testing.T, string) {},
+		"found damaged": func(t *testing.T, path string) {
+			if err := os.WriteFile(damageMark(path), []byte("x"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"cut short": func(t *testing.T, path string) {
+			if err := os.Truncate(path, 5000); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			db := filepath.Join(t.TempDir(), "ckg.db")
+			databaseOfVersion(t, db, 99)
+			more(t, db)
+			was, err := os.ReadFile(db)
+			if err != nil {
+				t.Fatal(err)
+			}
+			beside := func() (names []string) {
+				entries, _ := os.ReadDir(filepath.Dir(db))
+				for _, e := range entries {
+					names = append(names, e.Name())
+				}
+				return names
+			}
+			before := beside()
+
+			store, note := openIndexed(t, db, root)
+			if !strings.Contains(note, "newer version") || !strings.Contains(note, "ckg.v5.db") {
+				t.Errorf("the note does not say which graph is used: %q", note)
+			}
+			_ = store.Close()
+			if now, err := os.ReadFile(db); err != nil || !bytes.Equal(now, was) {
+				t.Errorf("the newer graph was touched: %v", err)
+			}
+			if got, want := beside(), append(before, "ckg.v5.db"); !slices.Equal(got, slices.Sorted(slices.Values(want))) {
+				t.Errorf("beside the graph: %q, want %q", got, want)
+			}
+
+			// The next start goes on with the graph it made.
+			store, note, err = OpenOrRebuild(db)
+			if err != nil || !strings.Contains(note, "ckg.v5.db") {
+				t.Fatalf("second start: note %q, %v", note, err)
+			}
+			defer store.Close()
+			if !hasSymbol(t, store, "f") {
+				t.Error("the graph is made anew at every start")
+			}
+			if store.Path() != filepath.Join(filepath.Dir(db), "ckg.v5.db") {
+				t.Errorf("Path = %s", store.Path())
+			}
+		})
+	}
+}
+
 func TestOpenOrRebuild_SetsAsideWhatItCannotUse(t *testing.T) {
 	root := t.TempDir()
 	writeTree(t, root, map[string]string{"a.py": "def f(): pass\n"})
-	newer := func(t *testing.T, path string) {
-		db, err := sql.Open("sqlite", path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer db.Close()
-		if _, err := db.Exec("CREATE TABLE of_the_future (x); PRAGMA user_version = 99"); err != nil {
-			t.Fatal(err)
-		}
-	}
 	for name, spoil := range map[string]func(t *testing.T, path string){
 		"not a database": func(t *testing.T, path string) {
 			if err := os.WriteFile(path, bytes.Repeat([]byte("not a database "), 1000), 0o644); err != nil {
@@ -47,12 +115,11 @@ func TestOpenOrRebuild_SetsAsideWhatItCannotUse(t *testing.T) {
 			}
 		},
 		"cut short": func(t *testing.T, path string) {
-			newer(t, path)
-			if err := os.Truncate(path, 5000); err != nil {
+			databaseOfVersion(t, path, schemaVersion)
+			if err := os.Truncate(path, 3000); err != nil {
 				t.Fatal(err)
 			}
 		},
-		"made by a newer version": newer,
 	} {
 		t.Run(name, func(t *testing.T) {
 			db := filepath.Join(t.TempDir(), "ckg.db")
@@ -205,6 +272,40 @@ func TestOpenOrRebuild_InAFolderWithAnyName(t *testing.T) {
 		_ = store.Close()
 		if _, err := os.Stat(db); err != nil {
 			t.Errorf("the graph of %q is somewhere else: %v", name, err)
+		}
+	}
+}
+
+// The newer version is at work: what it did to the database is in its log, and
+// the header still names the schema that was there before.
+func TestOpenOrRebuild_LeavesTheGraphANewerVersionIsUpgrading(t *testing.T) {
+	for _, marked := range []bool{false, true} {
+		db := filepath.Join(t.TempDir(), "ckg.db")
+		databaseOfVersion(t, db, schemaVersion)
+		newer, err := sql.Open("sqlite", db)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer newer.Close()
+		newer.SetMaxOpenConns(1)
+		if _, err := newer.Exec("PRAGMA journal_mode = WAL; PRAGMA wal_autocheckpoint = 0; PRAGMA user_version = 99"); err != nil {
+			t.Fatal(err)
+		}
+		if newerHeader(db) {
+			t.Fatal("the version is in the header already: this tests nothing")
+		}
+		if marked {
+			if err := os.WriteFile(damageMark(db), []byte("x"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		store, note, err := OpenOrRebuild(db)
+		if err != nil || !strings.Contains(note, "ckg.v5.db") {
+			t.Fatalf("marked %v: note %q, %v", marked, note, err)
+		}
+		_ = store.Close()
+		if _, err := os.Stat(db + ".bad"); err == nil {
+			t.Errorf("marked %v: set aside from under the version that uses it", marked)
 		}
 	}
 }

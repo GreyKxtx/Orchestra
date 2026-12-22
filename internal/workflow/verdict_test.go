@@ -34,6 +34,31 @@ func checkedOnce(t *testing.T, answer string, answered bool) (*RunResult, []Stag
 // A verdict stage answers in its own words — a JSON object, or prose that says
 // accept or reject — and the workflow reads them as one of two markers. What
 // is left of the answer is what it had to say.
+// Models write the status their own way; the four words mean one thing. Any
+// other status is no acceptance.
+func TestReadVerdict_WordsOfAcceptance(t *testing.T) {
+	for _, status := range []string{"accept", "accepted", "approve", "approved", "Approved", " ACCEPTED "} {
+		out := &StageOutcome{Answered: true, Output: `{"status":"` + status + `","reason":"fine"}`}
+		if marker, text := readVerdict(out); marker != VerdictAccepted || text != "fine" {
+			t.Errorf("status %q: %s, %q", status, marker, text)
+		}
+	}
+	for _, status := range []string{"reject", "rejected", "not accepted", "unapproved", "ok", "done", "partial"} {
+		out := &StageOutcome{Answered: true, Output: `{"status":"` + status + `","reason":"no"}`}
+		if marker, _ := readVerdict(out); marker != VerdictRejected {
+			t.Errorf("status %q: %s", status, marker)
+		}
+	}
+	for answer, want := range map[string]string{
+		"Approved.": VerdictAccepted, "approve": VerdictAccepted,
+		"I cannot approve this": VerdictRejected, "not approved": VerdictRejected,
+	} {
+		if marker, _ := readVerdict(&StageOutcome{Answered: true, Output: answer}); marker != want {
+			t.Errorf("%q: %s, want %s", answer, marker, want)
+		}
+	}
+}
+
 func TestVerdict_IsReadFromTheAnswer(t *testing.T) {
 	for _, tc := range []struct {
 		name, answer string

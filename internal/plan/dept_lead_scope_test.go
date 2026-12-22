@@ -21,7 +21,9 @@ func TestIsDeptLeadWritablePath(t *testing.T) {
 	}
 	denied := []string{
 		".orchestra/playbooks/conventions.md", // L1 — Docs Lead only
-		".orchestra/playbooks/sub/deep.md",    // no nesting
+		".orchestra/playbooks/Conventions.md", // the same file on Windows and macOS
+		".orchestra/playbooks/conventions.md:x.md",
+		".orchestra/playbooks/sub/deep.md", // no nesting
 		".orchestra/playbooks/local/nested/x.md",
 		".orchestra/playbooks/frontend.txt", // .md only
 		".orchestra/state.md",               // orchestrator only

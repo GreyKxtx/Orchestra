@@ -73,8 +73,9 @@ func (a *Agent) leadWritablePath(path string) bool {
 		// Dept Lead surface (spec §6.1): plans + L2 playbook + specs, and
 		// the contract artifacts its department owns (spec §5.3): without
 		// them no role could write the contract at all (ORC-5).
-		return plan.IsDeptLeadWritablePath(path, a.effectivePlanPath()) ||
-			contract.OwnedBy(path, deptType(a.opts.Dept))
+		return !a.leadsTo(path, plan.IsConventionsPath) &&
+			(plan.IsDeptLeadWritablePath(path, a.effectivePlanPath()) ||
+				contract.OwnedBy(path, deptType(a.opts.Dept)))
 	default:
 		return plan.IsWritablePath(path, a.effectivePlanPath())
 	}

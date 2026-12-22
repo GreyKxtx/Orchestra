@@ -37,7 +37,7 @@ func TestCheckProductEditScope(t *testing.T) {
 		}
 	}
 	// Writes anywhere else are denied.
-	for _, p := range []string{"main.go", ".orchestra/state.md", "docs/PRD.md"} {
+	for _, p := range []string{"main.go", ".orchestra/state.md", "docs/PRD.md", ".orchestra/product/../../main.go"} {
 		if err := a.checkProductEditScope("edit", []byte(`{"path":"`+p+`","search":"x","replace":"y"}`)); err == nil {
 			t.Fatalf("edit %s must be denied", p)
 		}

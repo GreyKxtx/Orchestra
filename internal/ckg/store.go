@@ -215,16 +215,18 @@ func NewStore(dbPath string) (*Store, error) {
 	return s, nil
 }
 
+// schemaVersion is the user_version of the databases this binary makes; bump
+// it for each new schema.
+const schemaVersion = 5
+
 func (s *Store) migrate() error {
 	var version int
 	if err := s.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
 		return fmt.Errorf("migrate: read user_version: %w", err)
 	}
 
-	const targetVersion = 5 // bump for each new schema version
-
-	if version > targetVersion {
-		return fmt.Errorf("ckg store: %w: schema version %d, supported %d; upgrade the binary", errNewerSchema, version, targetVersion)
+	if version > schemaVersion {
+		return fmt.Errorf("ckg store: %w: schema version %d, supported %d; upgrade the binary", errNewerSchema, version, schemaVersion)
 	}
 
 	// memory_embeddings is created outside the versioned block, and never
@@ -243,7 +245,7 @@ func (s *Store) migrate() error {
 		return err
 	}
 
-	if version >= targetVersion {
+	if version >= schemaVersion {
 		if err := s.ensureColumns(); err != nil {
 			return err
 		}
@@ -364,21 +366,21 @@ func (s *Store) migrate() error {
     `
 	tx, err := s.db.Begin()
 	if err != nil {
-		return fmt.Errorf("migrate v%d: begin tx: %w", targetVersion, err)
+		return fmt.Errorf("migrate v%d: begin tx: %w", schemaVersion, err)
 	}
 	if _, err := tx.Exec(drop); err != nil {
 		tx.Rollback()
-		return fmt.Errorf("migrate v%d: drop old: %w", targetVersion, err)
+		return fmt.Errorf("migrate v%d: drop old: %w", schemaVersion, err)
 	}
 	if _, err := tx.Exec(ddl); err != nil {
 		tx.Rollback()
-		return fmt.Errorf("migrate v%d: apply schema: %w", targetVersion, err)
+		return fmt.Errorf("migrate v%d: apply schema: %w", schemaVersion, err)
 	}
 	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("migrate v%d: commit: %w", targetVersion, err)
+		return fmt.Errorf("migrate v%d: commit: %w", schemaVersion, err)
 	}
-	if _, err := s.db.Exec(fmt.Sprintf("PRAGMA user_version = %d", targetVersion)); err != nil {
-		return fmt.Errorf("migrate v%d: set user_version: %w", targetVersion, err)
+	if _, err := s.db.Exec(fmt.Sprintf("PRAGMA user_version = %d", schemaVersion)); err != nil {
+		return fmt.Errorf("migrate v%d: set user_version: %w", schemaVersion, err)
 	}
 	if err := s.ensureLinkTables(); err != nil {
 		return err
@@ -644,8 +646,7 @@ func (s *Store) GetAllFiles(ctx context.Context) (map[string]string, error) {
 // the read lock: the scanner runs outside the write lock now, and Close
 // must not pull the database from under it.
 func (s *Store) FileStamps(ctx context.Context) (map[string]FileStamp, error) {
-	s.indexMu.RLock()
-	defer s.indexMu.RUnlock()
+	defer s.readLock(ctx)()
 	return s.fileStampsUnlocked(ctx)
 }
 
@@ -1048,8 +1049,7 @@ func tokenizeQuery(q string) []string {
 // FindRelevantNodes returns up to limit nodes whose FQN or short_name contains
 // at least one token from query. Results are ranked by number of matching tokens.
 func (s *Store) FindRelevantNodes(ctx context.Context, query string, limit int) ([]Node, error) {
-	s.indexMu.RLock()
-	defer s.indexMu.RUnlock()
+	defer s.readLock(ctx)()
 	if s.db == nil {
 		return nil, nil
 	}
