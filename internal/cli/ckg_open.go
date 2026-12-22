@@ -10,7 +10,8 @@ import (
 )
 
 // openGraph opens the code graph of the project at root as the core does: one
-// that cannot be used is set aside and made anew, and errOut says so.
+// that cannot be used is set aside and made anew, one of a newer version is
+// left alone and another used, and errOut says so.
 func openGraph(root string, errOut io.Writer) (*ckg.Store, error) {
 	dir := filepath.Join(root, ".orchestra")
 	if err := os.MkdirAll(dir, 0o755); err != nil {

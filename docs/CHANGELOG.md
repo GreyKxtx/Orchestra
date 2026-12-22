@@ -80,7 +80,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Go modules below the project's root are linked.** Each file is named by the nearest `go.mod`, so calls between packages, and between the modules of one repository, are in the graph.
 - **A call is linked only to code it can reach.** A JavaScript call to `render` could be linked to a Go function of that name. Calls now stay within related languages and prefer the same file, the package and the imports; an ambiguous name is left unlinked.
 - **More of each language is in the graph.** Classes in plain JavaScript, Elixir modules and functions, Swift calls, Rust method calls and Kotlin packages were missing, and calls were credited to the class instead of the method. Existing graphs are read again once.
-- **A damaged `ckg.db` no longer stops Orchestra.** The file is set aside as `ckg.db.bad` and the graph is built again; if that fails, Orchestra works without it and says so. The same goes for a database made by a newer version.
+- **A damaged `ckg.db` no longer stops Orchestra.** The file is set aside as `ckg.db.bad` and the graph is built again; if that fails, Orchestra works without it and says so. A database made by a newer version is left where it is: the older one keeps its own graph beside it, `ckg.v5.db`, and says so.
 - **The graph no longer goes stale quietly.** A file saved while it was being read is read again, a file locked for a moment keeps its symbols, and saving one file of a Go package keeps what the other files import.
 - **The file watcher closes cleanly on Windows** while folders are being created, and one folder it cannot follow no longer costs it the folders next to it.
 - **A project folder with `#` in its name** keeps its code graph inside the project.

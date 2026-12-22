@@ -218,7 +218,9 @@ func (c *Client) CKGIndexStatus(ctx context.Context) (CKGIndexView, error) {
 		return out, nil
 	}
 	out.Available = true
-	out.DBPath = filepath.Join(c.Root, ".orchestra", "ckg.db")
+	if out.DBPath = snap.Store.Path(); out.DBPath == "" {
+		out.DBPath = filepath.Join(c.Root, ".orchestra", "ckg.db")
+	}
 	out.Watching = snap.Store.Watching()
 	model := strings.TrimSpace(c.EmbedCfg.Model)
 	stats, err := snap.Store.IndexStats(ctx, model)
