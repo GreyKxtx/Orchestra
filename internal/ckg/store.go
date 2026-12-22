@@ -391,7 +391,7 @@ func (s *Store) migrate() error {
 // and stylesheets, React classNames): the schema is the same, but a graph made
 // by the older parser lacks what the new one would add, and an unchanged file
 // is otherwise never parsed again.
-const ParserVersion = 2
+const ParserVersion = 3
 
 // ensureParserVersion clears every file's stamp once when the graph was made
 // by another parser version, so the next pass hashes and parses each file
