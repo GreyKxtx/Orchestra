@@ -122,6 +122,13 @@ func (r *TurnRecorder) Event(at time.Time, ev wire.AgentEvent) bool {
 		if kind, text := noticeOf(ev.Content); text != "" {
 			r.notice(at, kind, text)
 		}
+	case wire.EventModeRoute:
+		// Only a switch the person approved: where "agent" sent the turn is what
+		// that mode is for.
+		var moved wire.ModeRoute
+		if ev.DecodeData(&moved) == nil && moved.From != "" && moved.From != "agent" && moved.To != "" {
+			r.notice(at, SystemKindInfo, "mode: "+moved.From+" → "+moved.To)
+		}
 	case wire.EventTodosUpdated:
 		var todos []TodoItem
 		if json.Unmarshal([]byte(ev.Content), &todos) == nil && len(todos) > 0 {

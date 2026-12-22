@@ -129,15 +129,13 @@
 
   /**
    * After a turn: what it never took waits no longer. Stopped by the person,
-   * it goes back into the composer; otherwise it goes out as one next turn
-   * once `saved` (the answer written into the session) has settled, so the two
-   * writes to the chat cannot cross. Only the chat on screen sends: a message
-   * typed in another one keeps waiting until that chat is opened again. Reports
-   * whether a next turn is coming.
-   * @param {string} projectId @param {boolean} stopped @param {Promise<any>} saved
+   * it goes back into the composer; otherwise it goes out as one next turn.
+   * Only the chat on screen sends: a message typed in another one keeps waiting
+   * until that chat is opened again. Reports whether a next turn is coming.
+   * @param {string} projectId @param {boolean} stopped
    * @param {string=} ended the session whose turn has just ended
    */
-  function drainSendQueue(projectId, stopped, saved, ended) {
+  function drainSendQueue(projectId, stopped, ended) {
     const queue = sendQueueOf(projectId);
     for (const it of queue) {
       it.coreId = "";
@@ -175,16 +173,15 @@
       text: items.map((it) => it.text).filter(Boolean).join("\n\n"),
       files: items.flatMap((it) => it.files),
     });
-    void Promise.resolve(saved)
-      .catch(() => undefined)
-      .then(() => {
-        const st = projectState(projectId);
-        if (projectId === currentProjectId && st.sessionId === sessionId && st.inFlightTurnId === null) {
-          void sendTurn(next);
-        } else {
-          queue.push(...items);
-          postSendQueue(projectId);
-        }
-      });
+    // Once the turn that has just ended is drawn to its end (sendTurn).
+    void Promise.resolve().then(() => {
+      const st = projectState(projectId);
+      if (projectId === currentProjectId && st.sessionId === sessionId && st.inFlightTurnId === null) {
+        void sendTurn(next);
+      } else {
+        queue.push(...items);
+        postSendQueue(projectId);
+      }
+    });
     return true;
   }

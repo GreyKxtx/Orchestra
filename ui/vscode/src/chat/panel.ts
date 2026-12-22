@@ -2151,6 +2151,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
         const d = (event.data || {}) as { from?: string; to?: string };
         if (event.scope !== "child" && d.from && d.from !== "agent" && d.to) {
           postInTurn({ type: "modeSwitched", from: d.from, to: d.to });
+          postInTurn({ type: "turnNotice", kind: "info", text: `mode: ${d.from} → ${d.to}` });
         }
         break;
       }

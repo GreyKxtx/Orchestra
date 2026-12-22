@@ -587,7 +587,7 @@
       // name + arguments: what internal/core/skill.go reads, and what the
       // editor host sends. Any other spelling arrives as an empty name and
       // the command fails before it starts.
-      const r = (await conn.send("skill.invoke", { name, arguments: args })) || {};
+      const r = await sendRun(conn, "skill.invoke", { name, arguments: args });
       const head = i18n("web.skill_result", {
         name: r.skill || name,
         steps: r.steps || 0,
@@ -602,6 +602,20 @@
           ? i18n("web.unknown_command", { name })
           : actionFailed(i18n("web.do_run_skill", { name }), err),
       });
+    }
+  }
+
+  /**
+   * A skill or a workflow run by a command. What it asks the person names no
+   * chat, and goes with it.
+   * @param {any} conn @param {string} method @param {any} params
+   */
+  async function sendRun(conn, method, params) {
+    try {
+      return (await conn.send(method, params)) || {};
+    } finally {
+      dropTurnAsk(conn.projectId, "");
+      renderProjects();
     }
   }
 
@@ -690,7 +704,7 @@
     try {
       // Workflows run stage by stage against the model, so this waits for as
       // long as the run takes; the socket call carries no deadline of its own.
-      const r = (await conn.send("workflow.run", { name, arguments: args })) || {};
+      const r = await sendRun(conn, "workflow.run", { name, arguments: args });
       const stages = Array.isArray(r.stages) ? r.stages : [];
       const took = Number(r.duration_ms) || 0;
       const head = r.failure_reason
@@ -882,9 +896,11 @@
       const kept = new Set(remaining.map((op) => normPendingPath(op && op.path)));
       const held = st.pending.get(sessionId) || { ops: [], diff: [] };
       const diff = held.diff.filter((d) => kept.has(normPendingPath(d.path)));
-      keepPending(projectId, sessionId, { ops: remaining, diff });
+      const turnPaths = held.turnPaths && held.turnPaths.filter((p) => kept.has(normPendingPath(p)));
+      keepPending(projectId, sessionId, { ops: remaining, diff, turnPaths });
       if (onScreen) {
-        postPending(projectId, sessionId);
+        // restored: what is left was there before, for Auto too.
+        postPending(projectId, sessionId, { restored: true });
       }
     } else {
       keepPending(projectId, sessionId, null);

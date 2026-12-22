@@ -107,7 +107,11 @@ func (s *scriptedLLM) CompleteStream(ctx context.Context, req llm.CompleteReques
 			select {
 			case <-h.release:
 			case <-ctx.Done():
-				ch <- llm.StreamEvent{Kind: llm.StreamEventError, Err: ctx.Err()}
+				err := st.err
+				if err == nil {
+					err = ctx.Err()
+				}
+				ch <- llm.StreamEvent{Kind: llm.StreamEventError, Err: err}
 				return
 			}
 		}
@@ -340,6 +344,11 @@ func TestSessionTurn_AnEndedTurnSaysWhy(t *testing.T) {
 			steps: []step{read("c1"), {text: "It sa", hold: newHold()}},
 			stop:  true,
 			want:  "user: go\nassistant: [read completed] text=It sa (info: the turn was stopped)\n",
+		},
+		"it breaks as the person stops it": {
+			steps: []step{{text: "It sa", hold: newHold(), err: errors.New("the provider went away")}},
+			stop:  true,
+			want:  "user: go\nassistant: text=It sa (error: ",
 		},
 		"a tool panics": {
 			steps: []step{{text: "I will ask.", calls: calls(aCall("c1", "question", `{"questions":[{"question":"which?","options":["a","b"]}]}`))}},

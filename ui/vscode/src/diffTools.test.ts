@@ -45,6 +45,8 @@ test("how a call ended is read from its result", () => {
   assert.equal(callOutcome('{"error":"no"}'), "failed");
   assert.equal(callOutcome('{"ok":false}'), "failed");
   assert.equal(callOutcome("skipped: the same call already ran"), "skipped");
+  assert.equal(callOutcome("interrupted"), "failed");
+  assert.equal(callOutcome("building\n[interrupted]"), "failed");
   assert.equal(callOutcome('{"path":"a.go","bytes_written":3}'), "ok");
   assert.equal(callOutcome(""), "ok");
   // Output that merely starts with the word is not a failure.

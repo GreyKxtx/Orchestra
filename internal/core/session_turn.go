@@ -380,10 +380,12 @@ func (t *sessionTurn) endRecord(err error) {
 }
 
 func (t *sessionTurn) finishRecord(err error) (first bool) {
+	// A turn that broke as Stop was on its way has a reason worth reading.
+	stopped := t.ctx.Err() != nil && saysCancelled(err)
 	if err != nil {
 		err = turnFailure(err)
 	}
-	return t.record.finish(err, err != nil && t.ctx.Err() != nil)
+	return t.record.finish(err, stopped)
 }
 
 // begin enters the core's shared state and starts the session's own turn on it.

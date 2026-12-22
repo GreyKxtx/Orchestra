@@ -308,6 +308,9 @@ export type HostToWebview =
   | { type: "todosUpdate"; todos: TodoItemPayload[] }
   /** The user approved switching the turn to another mode (mode_route, from ≠ agent). */
   | { type: "modeSwitched"; from: string; to: string }
+  // A line about the turn itself, in the core's own words. kind: "info",
+  // "retry", "error", or "" for an event, which does not say.
+  | { type: "turnNotice"; kind: string; text: string }
   | { type: "stepUsage"; usage: StepUsagePayload; scope?: string; taskId?: string }
   /** A message between agents of the agency (send | reply | post). */
   | {

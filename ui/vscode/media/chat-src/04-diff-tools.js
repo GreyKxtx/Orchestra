@@ -5,12 +5,14 @@
   /**
    * How a finished call ended: "ok", "failed" or "skipped" (refused, or never
    * run). The core says so in the result's text rather than out of band, so
-   * this is the only signal a renderer has.
+   * this is the only signal a renderer has. One the turn ended without says
+   * "interrupted", under what its command had printed.
    */
   function toolCallOutcome(result) {
     const s = String(result || "").trimStart();
     if (s.startsWith("skipped: ")) return "skipped";
     if (/^error[:\s]/i.test(s) || /^\{"(error"|ok":false)/i.test(s)) return "failed";
+    if (s === "interrupted" || s.endsWith("\n[interrupted]")) return "failed";
     return "ok";
   }
 
@@ -228,11 +230,16 @@
   // Access "Auto" is the person's word that the agent writes and runs without
   // asking. A turn keeps the flags it was sent with, so switching to Auto in
   // the middle of one changed nothing: the bar kept asking to accept every
-  // edit. Under Auto the bar settles itself.
+  // edit. Under Auto the bar settles what the running turn did — and only
+  // that: an edit left waiting from before is the person's to decide, as it is
+  // when the turn itself writes to disk.
   function maybeAutoApplyPending() {
     if (accessId !== "auto" || !(pendingState.ops.length || pendingState.diff.length)) return;
+    // null: a core before protocol 27, which does not say whose edits these are.
+    const own = pendingState.turnPaths;
+    if (own && !own.length) return;
     // auto: no "changes applied" line per edit — under Auto that is every edit.
-    host.postMessage({ type: "applyPending", auto: true, ...pendingOwner() });
+    host.postMessage({ type: "applyPending", auto: true, ...pendingOwner(), ...(own ? { paths: own } : {}) });
   }
 
   /**

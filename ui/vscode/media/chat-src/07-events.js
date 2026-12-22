@@ -158,6 +158,7 @@
           sessionId: String(msg.sessionId || ""),
           projectId: String(msg.projectId || ""),
           unlisted: msg.unlisted === true,
+          turnPaths: Array.isArray(payload.turnPaths) ? payload.turnPaths.map(String) : null,
         };
         diffReviewCursor = 0;
         renderPendingBar();
@@ -272,14 +273,18 @@
       case "history": {
         const list = Array.isArray(msg.messages) ? msg.messages : [];
         const renderOne = (m) => {
-          const role = m.role === "user" ? "user" : m.role === "system" ? "error" : "assistant";
-          const opts = {
-            uiIndex: typeof m.uiIndex === "number" ? m.uiIndex : undefined,
-            files: Array.isArray(m.files) ? m.files : undefined,
-            reasoning: typeof m.reasoning === "string" ? m.reasoning : undefined,
-            toolBlocks: Array.isArray(m.toolBlocks) ? m.toolBlocks : undefined,
-          };
-          appendMsg(role, m.text || "", opts);
+          if (m.role === "user") {
+            appendMsg("user", m.text || "", {
+              uiIndex: typeof m.uiIndex === "number" ? m.uiIndex : undefined,
+              files: Array.isArray(m.files) ? m.files : undefined,
+            });
+          } else if (m.role === "system") {
+            // A line a client kept in the chat: what a command answered, why
+            // something did not go. Only the second is a failure.
+            appendMsg(m.systemKind === "error" ? "error" : "system", m.text || "");
+          } else {
+            drawSavedAnswer(m);
+          }
         };
         // Long sessions: render only the tail eagerly. Hundreds of markdown
         // bubbles + diff cards freeze the webview for seconds; older messages
@@ -331,18 +336,16 @@
         // A message the user sent during the turn reached the model. It goes
         // into the chat where the model got it, and what the agent does next
         // starts below it rather than streaming into the part above.
-        commitPreToolText();
+        closeAnswer();
         appendMsg("user", msg.text, {
           files: Array.isArray(msg.files) ? msg.files : undefined,
         });
-        assistantTurn = null;
-        assistantTurnInner = null;
-        assistantBubble = null;
-        streamRawText = "";
-        toolTraceEl = null;
-        toolTraceSummary = null;
-        reasoningDetails = null;
-        reasoningBody = null;
+        break;
+      case "stepDone":
+        endStep(msg.invalid === true);
+        break;
+      case "turnNotice":
+        drawNotice(String(msg.kind || ""), String(msg.text || ""));
         break;
       case "restoreDraft":
         // Messages that never reached the turn come back to the composer
@@ -446,8 +449,6 @@
           syncModeUi();
           host.setState({ ...(host.getState() || {}), modeId });
         }
-        const label = (id) => (MODES.find((m) => m.id === id) || { label: id }).label;
-        appendMsg("system", i18n("mode.switched", { from: label(msg.from), to: label(msg.to) }));
         break;
       }
       case "diffViewer":
@@ -466,7 +467,7 @@
         break;
       case "execChunk":
         if (typeof msg.step === "number" && typeof msg.chunk === "string") {
-          appendExecChunk(msg.step, msg.chunk);
+          appendExecChunk(msg.step, msg.chunk, msg.toolCallId || "");
         }
         break;
       case "todosUpdate":
@@ -605,14 +606,10 @@
         break;
       case "turnComplete":
         noteLeadTurn("end");
-        flushAssistantMarkdown();
-        finalizeReasoningSummary();
-        settleToolTrace();
+        closeAnswer();
         if (!msg.queuedNext) {
           setBusy(false);
         }
-        assistantBubble = null;
-        resetTurnState();
         if (!msg.ok) {
           setChromeHint(i18n("turn.failed"), true);
         }

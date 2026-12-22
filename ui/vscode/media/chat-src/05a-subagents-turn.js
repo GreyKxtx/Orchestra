@@ -183,6 +183,8 @@
     turnToolCount = { read: 0, search: 0, write: 0, other: 0 };
     turnToolFirstStart = 0;
     turnToolLastEnd = 0;
+    stepTexts = [];
+    turnNotices = new Set();
   }
 
   // noteTurnToolStart/End track the group's wall clock. The TUI's tool group
@@ -231,8 +233,71 @@
       return;
     }
     assistantBubble.classList.add("turn-text-segment");
+    stepTexts.push(assistantBubble);
     assistantBubble = null;
     streamRawText = "";
+  }
+
+  /**
+   * A step of the turn ended: what the next one says is a paragraph of its
+   * own. The words of an answer the core refused (a path it could not find, an
+   * open checklist) go: the model answers again.
+   * @param {boolean} invalid
+   */
+  function endStep(invalid) {
+    commitPreToolText();
+    finalizeReasoningSummary();
+    if (invalid) {
+      for (const el of stepTexts) el.remove();
+    }
+    stepTexts = [];
+  }
+
+  /** What is drawn next belongs below what is there, not into it. */
+  function closeAnswer() {
+    commitPreToolText();
+    finalizeReasoningSummary();
+    settleToolTrace();
+    resetTurnState();
+  }
+
+  // Housekeeping the core tells of in words of its own: news, not a failure.
+  // The rest of a turn's notices are what went wrong, in the core's words.
+  const NOTICE_LINES = [
+    ["CONTEXT_PRESSURE", "notice.context_nearly_full"],
+    ["CONTEXT_COMPACTED", "notice.compaction_done"],
+    ["контекст переполнен", "notice.compaction"],
+    ["MAX_STEPS", "notice.max_steps"],
+    ["the turn was stopped", "turn.stopped"],
+  ];
+
+  /**
+   * One line about the turn itself, where it happened: live from the event,
+   * and from the saved answer alike (uimodel.noticeOf in the core reads an
+   * event the same way).
+   * @param {string} kind "info", "retry", "error"; "" for an event, which has none
+   * @param {string} raw the core's own text
+   */
+  function drawNotice(kind, raw) {
+    const text = String(raw || "").trim();
+    if (!text || text.includes("Model returned an empty response") || turnNotices.has(text)) {
+      return;
+    }
+    turnNotices.add(text);
+    // It happened after what stands above it, and the answer goes on below.
+    commitPreToolText();
+    finalizeReasoningSummary();
+    const known = NOTICE_LINES.find(([start]) => text.startsWith(start));
+    const moved = /^mode: (\S+) → (\S+)$/.exec(text);
+    let line = text;
+    if (known) line = i18n(known[1], { detail: text });
+    else if (moved) line = i18n("mode.switched", { from: modeName(moved[1]), to: modeName(moved[2]) });
+    appendMsg(known || kind === "info" || kind === "success" ? "system" : "error", line);
+  }
+
+  /** @param {string} id */
+  function modeName(id) {
+    return (MODES.find((m) => m.id === id) || { label: id }).label;
   }
 
   /** @returns {HTMLElement | null} */
@@ -353,6 +418,8 @@
 
   /** Streamed reasoning: the text goes into the open thought's row. */
   function appendReasoning(chunk) {
+    // What it says after this thought is said below it.
+    if (assistantBubble) commitPreToolText();
     const body = ensureReasoning();
     if (!body || !reasoningDetails) return;
     body.textContent = (body.textContent || "") + chunk;

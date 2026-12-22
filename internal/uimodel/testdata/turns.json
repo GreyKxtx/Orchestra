@@ -2303,6 +2303,11 @@
        ]
       },
       {
+       "kind": "notice",
+       "text": "mode: plan → build",
+       "notice_kind": "info"
+      },
+      {
        "kind": "text",
        "text": "Building."
       },
@@ -2321,6 +2326,12 @@
       {
        "kind": "text",
        "text": "Built."
+      }
+     ],
+     "notices": [
+      {
+       "kind": "info",
+       "text": "mode: plan → build"
       }
      ],
      "started_at": "2026-01-02T03:04:05Z",

@@ -9,7 +9,7 @@
    * Per-project session state. The renderer shows one project at a time, so
    * exactly one of these is "current"; the others are what a switch restores.
    * @type {Map<string, {sessionId: string, inFlightTurnId: any, turnSessionId: string, workspaceRoot: string,
-   *   status: string, pendingAsk: any, asksBehind: any[], llm: any, pending: Map<string, {ops: any[], diff: any[]}>, pendingSeq: number,
+   *   status: string, asks: any[], llm: any, pending: Map<string, {ops: any[], diff: any[], turnPaths?: string[]}>, pendingSeq: number,
    *   ready: boolean, painting: any, untold: Map<string, any[]>, opening: any}>}
    */
   const perProject = new Map();
@@ -29,9 +29,9 @@
         // The core has given this connection its session: a turn can be sent.
         ready: false,
         status: "idle",
-        pendingAsk: null,
-        // Requests of the core that wait behind that one; see handleServerRequest.
-        asksBehind: [],
+        // What the core asked and nobody has answered yet, oldest first; see
+        // handleServerRequest.
+        asks: [],
         // The core's last answer about the model and its window; see pushLLMInfo.
         llm: null,
         // Edits waiting for review, by session; see keepPending.
@@ -251,8 +251,9 @@
       }
       const role = m.role === "user" ? "user" : m.role === "system" ? "system" : "assistant";
       const text = String(m.text || m.content || "");
-      const reasoning = uiReasoningOf(m);
-      const toolBlocks = uiToolBlocksOf(m);
+      const segments = role === "assistant" ? historyPartsOf(m) : [];
+      const reasoning = String(m.reasoning || "").trim();
+      const toolBlocks = historyCallsOf(m.tool_blocks);
       const files = (Array.isArray(m.attachments) ? m.attachments : [])
         .filter((a) => a && (a.path || a.name))
         .map((a) => ({
@@ -261,7 +262,7 @@
           ext: a.ext ? String(a.ext) : undefined,
           kind: a.kind === "image" ? "image" : "file",
         }));
-      if (!text && !reasoning && toolBlocks.length === 0 && files.length === 0) {
+      if (!text && !reasoning && toolBlocks.length === 0 && files.length === 0 && segments.length === 0) {
         return;
       }
       // A message sent during a turn is the person's, drawn as theirs; it is
@@ -272,49 +273,52 @@
       // every row, including any this loop leaves out.
       if (role === "user") row.uiIndex = idx;
       if (files.length) row.files = files;
-      if (reasoning) row.reasoning = reasoning;
-      if (toolBlocks.length) row.toolBlocks = toolBlocks;
+      if (role === "system" && !interjection) row.systemKind = String(m.system_kind || "");
+      if (segments.length) {
+        row.segments = segments;
+      } else {
+        if (reasoning) row.reasoning = reasoning;
+        if (toolBlocks.length) row.toolBlocks = toolBlocks;
+      }
       out.push(row);
     });
     return out;
   }
 
-  /** A saved message's reasoning, whether written flat or as segments. */
-  function uiReasoningOf(m) {
-    const direct = String((m && m.reasoning) || "").trim();
-    if (direct) {
-      return direct;
-    }
-    const parts = [];
-    for (const seg of (m && m.segments) || []) {
-      if (seg && seg.kind === "reasoning" && seg.text) parts.push(seg.text);
-    }
-    return parts.join("").trim();
-  }
-
-  /** A saved message's tool blocks, flat or in segments, renderer-spelled. */
-  function uiToolBlocksOf(m) {
-    const raw = [];
-    for (const t of (m && m.tool_blocks) || []) {
-      if (t && t.name) raw.push(t);
-    }
-    if (raw.length === 0) {
-      for (const seg of (m && m.segments) || []) {
-        if (!seg || seg.kind !== "tools" || !Array.isArray(seg.tools)) continue;
-        for (const t of seg.tools) {
-          if (t && t.name) raw.push(t);
-        }
+  /**
+   * A saved answer's parts in the order it was made, or none for one saved
+   * before the order was kept: its flat fields are all there is.
+   * @param {any} m @returns {any[]}
+   */
+  function historyPartsOf(m) {
+    const out = [];
+    for (const seg of Array.isArray(m.segments) ? m.segments : []) {
+      if (!seg) continue;
+      if (seg.kind === "tools") {
+        const tools = historyCallsOf(seg.tools);
+        if (tools.length) out.push({ kind: "tools", tools });
+      } else if (seg.kind === "notice") {
+        if (seg.text) out.push({ kind: "notice", noticeKind: seg.notice_kind || "", text: seg.text });
+      } else if (seg.kind === "text" || seg.kind === "reasoning") {
+        if (seg.text) out.push({ kind: seg.kind, text: seg.text });
       }
     }
-    return raw.map((t) => ({
-      id: t.id,
-      name: t.name,
-      argsRaw: t.args_raw || t.args_preview || "",
-      status: t.status || "completed",
-      result: t.result || "",
-      diagnostics: Array.isArray(t.diagnostics) && t.diagnostics.length ? t.diagnostics : undefined,
-      durationMs: typeof t.duration_ms === "number" && t.duration_ms > 0 ? t.duration_ms : undefined,
-    }));
+    return out;
+  }
+
+  /** Saved calls, renderer-spelled. @param {any} raw */
+  function historyCallsOf(raw) {
+    return (Array.isArray(raw) ? raw : [])
+      .filter((t) => t && t.name)
+      .map((t) => ({
+        id: t.id,
+        name: t.name,
+        argsRaw: t.args_raw || t.args_preview || "",
+        status: t.status || "completed",
+        result: t.result || "",
+        diagnostics: Array.isArray(t.diagnostics) && t.diagnostics.length ? t.diagnostics : undefined,
+        durationMs: typeof t.duration_ms === "number" && t.duration_ms > 0 ? t.duration_ms : undefined,
+      }));
   }
 
   /**
@@ -577,13 +581,18 @@
         toRenderer({ type: "clearMessages" });
       }
       const rec = peekTurnRecord(projectId, sessionId);
-      const live = rec ? turnBelowHistory(rec, view.ui_messages, running) : null;
+      const live = rec ? turnBelowHistory(rec, view, running) : null;
       const rows = live ? live.history : view.ui_messages;
       toRenderer({ type: "history", messages: historyMessagesFrom(rows) });
       postRestoredUsage(rows);
-      if (pendingSeq === st.pendingSeq && !running && !view.has_pending) {
-        // Settled from another window, or by a rewind.
-        st.pending.delete(sessionId);
+      if (pendingSeq === st.pendingSeq) {
+        const waiting = view.has_pending ? parsePendingOpsPayload(view.pending) : null;
+        if (waiting) {
+          keepPending(projectId, sessionId, waiting);
+        } else if (!view.has_pending && !running) {
+          // Settled from another window, or by a rewind.
+          st.pending.delete(sessionId);
+        }
       }
       if (live && live.draw) {
         if (live.echo && rec.prompt) {
@@ -597,6 +606,7 @@
     if (st.pending.has(sessionId)) {
       postPending(projectId, sessionId, { restored: true });
     } else if (view && view.has_pending && pendingSeq === st.pendingSeq) {
+      // A core that does not say which files (protocol 25).
       postPending(projectId, sessionId, { restored: true, unlisted: true });
     }
     for (const msg of st.untold.get(sessionId) || []) {
@@ -618,7 +628,7 @@
     // was on screen goes out now.
     postSendQueue(projectId);
     if (st.inFlightTurnId === null) {
-      drainSendQueue(projectId, false, Promise.resolve());
+      drainSendQueue(projectId, false);
     }
     return Boolean(view);
   }
@@ -653,17 +663,9 @@
     // Take the outgoing project's overlay down unconditionally, then raise this
     // project's own ask, both before any await. Leaving it up while
     // currentProjectId already names this project means the buttons on screen
-    // belong to one project and the reply is resolved against another — see
-    // setDisplayedAsk below, which is the second half of that fix.
-    const overlay = document.getElementById("overlay");
-    if (overlay) {
-      overlay.classList.add("hidden");
-    }
-    clearDisplayedAsk();
-    if (st.pendingAsk) {
-      toRenderer(st.pendingAsk.rendererMessage);
-      setDisplayedAsk(projectId, st.pendingAsk);
-    }
+    // belong to one project and the reply is resolved against another
+    // (30-adapter-asks.js).
+    showAsk(projectId);
 
     if (st.sessionId) {
       await paintSession(projectId);
@@ -761,8 +763,8 @@
 
   /**
    * Say something in a chat: now if it is on screen, or else when it is next
-   * drawn. For what is said once and is not in the core's history — the error
-   * that ended a turn, the result of a long command. By then the person can be
+   * drawn. For what is said once and is not in the core's history — the refusal
+   * of a message, the result of a long command. By then the person can be
    * in another chat, and an answer to a question asked elsewhere is noise there.
    * @param {string} projectId @param {string} sessionId @param {any} msg
    */
@@ -937,7 +939,7 @@
     }
     st.stopRequested = false;
     // The session this turn belongs to: the person can open another one while
-    // it runs, and the answer must be written back to the session that asked.
+    // it runs.
     const sessionId = st.sessionId;
     // The chips on the message: files attached through the paperclip, a drop
     // or a paste (60-composer.js). Only ones with a path can go to the core —
@@ -955,10 +957,10 @@
       }
       return a;
     });
-    const record = beginTurnRecord(projectId, sessionId, { text: String(msg.text || ""), files });
+    const echoId = "e" + ++echoSeq;
+    const record = beginTurnRecord(projectId, sessionId, { text: String(msg.text || ""), files }, echoId);
     // While the chat's history is still being read, the message would land
     // above it; paintSession draws it from the record instead.
-    const echoId = "e" + ++echoSeq;
     if (!st.painting) {
       toRenderer({ type: "userEcho", echoId, text: msg.text || "", files: files.length ? files : undefined });
       toRenderer({ type: "turnStart" });
@@ -1034,39 +1036,32 @@
       const message = reasonOf(err);
       // A stopped call answers with whatever the cancelled work said last.
       failed = !(st.stopRequested && /\bcancell?ed\b/i.test(message));
-      tell(
-        projectId,
-        sessionId,
-        failed ? { type: "error", message } : { type: "systemNote", text: i18n("turn.stopped") }
-      );
+      if (record.turnId && err && err.rpcCode !== undefined) {
+        // The core has written why into the chat; this is the same line, live.
+        interruptCalls(projectId, sessionId);
+        noticeInTurn(projectId, sessionId, failed ? "error" : "info", failed ? message : "the turn was stopped");
+      } else {
+        // It never began, or the connection is gone and the chat is read anew.
+        tell(
+          projectId,
+          sessionId,
+          failed ? { type: "error", message } : { type: "systemNote", text: i18n("turn.stopped") }
+        );
+      }
     } finally {
       // The record and the rail always tell the truth, whichever chat is on
       // screen; only the renderer is gated.
       st.inFlightTurnId = null;
       st.turnSessionId = "";
-      st.status = "idle";
       // A turn stopped while it waited on the person ends with no step "done"
       // to take its prompt down, and an answer to it would go nowhere.
-      dropTurnAsk(projectId);
+      dropTurnAsk(projectId, sessionId);
       renderProjects();
       // The chat moved to the top and may have been named by this turn.
       void refreshSessionList(projectId);
-      // Write the answer into the session before anything else: the core
-      // records the person's message when the turn starts and nothing else,
-      // so an answer this page does not save is gone when the session is
-      // reopened. Not gated on the visible project — a turn that finished in
-      // the background is exactly as worth keeping.
-      const placed = saveAssistantTurn(projectId, conn, sessionId, record);
-      void placed.then((uiIndex) => {
-        // The message was drawn before the core had given it a place.
-        if (uiIndex >= 0 && sessionOnScreen(projectId, sessionId)) {
-          toRenderer({ type: "userIndex", echoId, uiIndex });
-        }
-      });
-      // Messages sent during the turn that it never took go out next, and wait
-      // only for an answer that is being written.
-      const saved = assistantTurnProjection(record) ? placed : Promise.resolve();
-      const queuedNext = drainSendQueue(projectId, st.stopRequested === true, saved, sessionId);
+      if (!failed) interruptCalls(projectId, sessionId);
+      // Messages sent during the turn that it never took go out next.
+      const queuedNext = drainSendQueue(projectId, st.stopRequested === true, sessionId);
       if (onScreen()) {
         // What the turn actually cost, from the core's own accounting. The
         // renderer runs a live estimate per step and replaces it with this
@@ -1092,80 +1087,6 @@
     }
   }
 
-  /**
-   * Append this turn's answer to the session's ui_messages, and find where in
-   * them the person's message is: Rewind and Branch aim at that index, and
-   * only the core knows it.
-   *
-   * The core's own projection holds only what it can know without a client:
-   * the person's message, appended when the turn starts (session_rpc.go,
-   * SessionMessage). The answer — text, reasoning, the tools that ran, what
-   * the step cost — exists only as a stream of events, so every host writes
-   * it back itself; the editor does it in coreSession.ts (syncUIProjection)
-   * and this is the same contract for the page. Read-modify-write against
-   * session.get rather than a blind push, because the core appended the user
-   * message after this page last saw the list.
-   *
-   * @param {string} projectId @param {any} conn @param {string} sessionId
-   * @param {any} record the turn as this page saw it (20-adapter-events.js)
-   * @returns {Promise<number>} the index of the turn's message, or -1
-   */
-  async function saveAssistantTurn(projectId, conn, sessionId, record) {
-    if (!sessionId || !conn) {
-      return -1;
-    }
-    const answerMsg = assistantTurnProjection(record);
-    const prompt = record.prompt ? record.prompt.text.trim() : "";
-    let asked = -1;
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        const view = (await conn.send("session.get", { session_id: sessionId })) || {};
-        const ui = Array.isArray(view.ui_messages) ? view.ui_messages.slice() : [];
-        for (let i = ui.length - 1; i >= 0 && asked < 0; i--) {
-          if (ui[i] && ui[i].role === "user" && String(ui[i].text || ui[i].content || "").trim() === prompt) {
-            asked = i;
-          }
-        }
-        if (!answerMsg) {
-          return asked; // nothing was said and nothing ran: nothing to keep
-        }
-        const last = ui.length ? ui[ui.length - 1] : null;
-        const lastRole = last ? String((last && last.role) || "").toLowerCase() : "";
-        const lastText = last ? String((last && (last.text || last.content)) || "").trim() : "";
-        if (lastRole === "assistant" && lastText === answerMsg.text) {
-          // The same answer already there — a retry, or another host that got
-          // in first. Update it in place rather than saying it twice.
-          ui[ui.length - 1] = Object.assign({}, last, answerMsg);
-        } else {
-          ui.push(answerMsg);
-        }
-        // title and model are read back and sent again on purpose: the core
-        // sets both from these params, so leaving them out renames the
-        // session to nothing.
-        await conn.send("session.ui_sync", {
-          session_id: sessionId,
-          title: typeof view.title === "string" ? view.title : "",
-          model: typeof view.model === "string" ? view.model : "",
-          ui_messages: ui,
-        });
-        return asked;
-      } catch (err) {
-        if (attempt === 0) {
-          await new Promise((r) => setTimeout(r, 800));
-          continue;
-        }
-        // Say so rather than lose the answer silently.
-        if (answerMsg) {
-          tell(projectId, sessionId, {
-            type: "systemNote",
-            text: i18n("web.answer_not_saved", { reason: reasonOf(err) }),
-          });
-        }
-      }
-    }
-    return asked;
-  }
-
   /** @param {string | undefined} sessionId */
   async function startSession(sessionId) {
     // Same rule as sendTurn: current() is only safe before the first await.
@@ -1185,6 +1106,7 @@
       st.sessionId = started.session_id || "";
       if (projectId === currentProjectId) {
         toRenderer({ type: "clearMessages" });
+        showAsk(projectId);
       }
       await paintSession(projectId, started.restored ? {} : { view: {} });
       // A new or reopened session cleared the view above; give it the new

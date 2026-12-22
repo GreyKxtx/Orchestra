@@ -454,6 +454,7 @@
       "rail.chats_one": "1 chat",
       "rail.chats_n": "{n} chats",
       "rail.waiting": " — waiting for you",
+      "rail.asks": "asks you",
       "rail.close_project": "Close project",
       "rail.forget_project": "Remove from list",
       "rail.delete_no_workspace": "The workspace is not open, so its chats cannot be deleted.",
@@ -487,7 +488,6 @@
       "web.no_workspace": "No workspace is open.",
       "web.no_editor": "This page has no editor to open {path} in. Open it in your own.",
       "web.no_editor_action": "This needs an editor, which this page does not have.",
-      "web.answer_not_saved": "The answer could not be saved in this chat: {reason}",
       "web.action_failed": "Could not {what}: {reason}",
       "web.do_list_providers": "list the providers",
       "web.do_set_model": "change the model",
@@ -518,9 +518,7 @@
       "web.branched":
         "Branched: this chat has everything up to that message, and the original is untouched. Ask it differently here.",
       "web.waiting_for_answer": "{name} is waiting for your answer",
-      "web.context_pressure": "The context is nearly full — the history will be summarised before the next step.",
-      "web.context_compacted": "History summarised; the turn carries on.",
-      "web.context_overflow": "Summarising the chat — {detail}",
+      "notice.max_steps": "The turn reached its step limit. The history is saved: write “continue” to go on.",
       "web.projects_not_listed": "Could not list the projects: {reason}",
       "web.project_not_opened": "Could not open {path}: {reason}",
       "web.project_not_closed": "Could not close the project: {reason}",
@@ -1382,6 +1380,7 @@
       "rail.chats_one": "1 чат",
       "rail.chats_n": "чатов: {n}",
       "rail.waiting": " — ждёт вас",
+      "rail.asks": "ждёт вас",
       "rail.close_project": "Закрыть проект",
       "rail.forget_project": "Убрать из списка",
       "rail.delete_no_workspace": "Проект не открыт, поэтому удалять его чаты нельзя.",
@@ -1415,7 +1414,6 @@
       "web.no_workspace": "Проект не открыт.",
       "web.no_editor": "На этой странице нет редактора, чтобы открыть {path}. Откройте файл в своём.",
       "web.no_editor_action": "Для этого нужен редактор, а на этой странице его нет.",
-      "web.answer_not_saved": "Не удалось сохранить ответ в этом чате: {reason}",
       "web.action_failed": "Не удалось {what}: {reason}",
       "web.do_list_providers": "получить список провайдеров",
       "web.do_set_model": "сменить модель",
@@ -1445,9 +1443,7 @@
       "web.attempt_n": "попытка {n}",
       "web.branched": "Создана ветка: здесь всё, что было до этого сообщения, исходный чат не тронут. Спросите иначе.",
       "web.waiting_for_answer": "{name} ждёт вашего ответа",
-      "web.context_pressure": "Контекст почти заполнен — перед следующим шагом история будет сжата.",
-      "web.context_compacted": "История сжата, ход продолжается.",
-      "web.context_overflow": "Сжимаю историю чата — {detail}",
+      "notice.max_steps": "Ход дошёл до лимита шагов. История сохранена: напишите «продолжай», чтобы идти дальше.",
       "web.projects_not_listed": "Не удалось получить список проектов: {reason}",
       "web.project_not_opened": "Не удалось открыть {path}: {reason}",
       "web.project_not_closed": "Не удалось закрыть проект: {reason}",
@@ -2712,9 +2708,10 @@
    * The edits waiting for review in the chat on screen. They belong to the
    * session whose turn staged them, so its name travels with them and back to
    * the host with the click that settles them. unlisted: the core says edits
-   * wait, and the host does not know which files.
+   * wait, and the host does not know which files. turnPaths: the files in
+   * which nothing but the running turn's work waits; null when nobody said.
    */
-  const NO_PENDING = { ops: [], diff: [], sessionId: "", projectId: "", unlisted: false };
+  const NO_PENDING = { ops: [], diff: [], sessionId: "", projectId: "", unlisted: false, turnPaths: null };
   let pendingState = NO_PENDING;
   // The review bar opens as one line — files, +/− and the two buttons — and
   // shows its diffs only when asked: the full list took half the window.
@@ -2788,6 +2785,10 @@
   let typingIndicatorEl = null;
   /** Raw streamed assistant text before final-envelope stripping. */
   let streamRawText = "";
+  /** The bubbles of the step being answered: an answer the core refuses takes them back. @type {HTMLElement[]} */
+  let stepTexts = [];
+  /** What the turn being drawn has been said to do already: each notice stands once. */
+  let turnNotices = new Set();
   let modeId = typeof saved.modeId === "string" && MODES.some((m) => m.id === saved.modeId) ? saved.modeId : "agent";
   let providerModelsCatalog = null;
   let modelMenuFilter = "";
@@ -3682,12 +3683,14 @@
   /**
    * How a finished call ended: "ok", "failed" or "skipped" (refused, or never
    * run). The core says so in the result's text rather than out of band, so
-   * this is the only signal a renderer has.
+   * this is the only signal a renderer has. One the turn ended without says
+   * "interrupted", under what its command had printed.
    */
   function toolCallOutcome(result) {
     const s = String(result || "").trimStart();
     if (s.startsWith("skipped: ")) return "skipped";
     if (/^error[:\s]/i.test(s) || /^\{"(error"|ok":false)/i.test(s)) return "failed";
+    if (s === "interrupted" || s.endsWith("\n[interrupted]")) return "failed";
     return "ok";
   }
 
@@ -3905,11 +3908,16 @@
   // Access "Auto" is the person's word that the agent writes and runs without
   // asking. A turn keeps the flags it was sent with, so switching to Auto in
   // the middle of one changed nothing: the bar kept asking to accept every
-  // edit. Under Auto the bar settles itself.
+  // edit. Under Auto the bar settles what the running turn did — and only
+  // that: an edit left waiting from before is the person's to decide, as it is
+  // when the turn itself writes to disk.
   function maybeAutoApplyPending() {
     if (accessId !== "auto" || !(pendingState.ops.length || pendingState.diff.length)) return;
+    // null: a core before protocol 27, which does not say whose edits these are.
+    const own = pendingState.turnPaths;
+    if (own && !own.length) return;
     // auto: no "changes applied" line per edit — under Auto that is every edit.
-    host.postMessage({ type: "applyPending", auto: true, ...pendingOwner() });
+    host.postMessage({ type: "applyPending", auto: true, ...pendingOwner(), ...(own ? { paths: own } : {}) });
   }
 
   /**
@@ -4387,6 +4395,8 @@
     turnToolCount = { read: 0, search: 0, write: 0, other: 0 };
     turnToolFirstStart = 0;
     turnToolLastEnd = 0;
+    stepTexts = [];
+    turnNotices = new Set();
   }
 
   // noteTurnToolStart/End track the group's wall clock. The TUI's tool group
@@ -4435,8 +4445,71 @@
       return;
     }
     assistantBubble.classList.add("turn-text-segment");
+    stepTexts.push(assistantBubble);
     assistantBubble = null;
     streamRawText = "";
+  }
+
+  /**
+   * A step of the turn ended: what the next one says is a paragraph of its
+   * own. The words of an answer the core refused (a path it could not find, an
+   * open checklist) go: the model answers again.
+   * @param {boolean} invalid
+   */
+  function endStep(invalid) {
+    commitPreToolText();
+    finalizeReasoningSummary();
+    if (invalid) {
+      for (const el of stepTexts) el.remove();
+    }
+    stepTexts = [];
+  }
+
+  /** What is drawn next belongs below what is there, not into it. */
+  function closeAnswer() {
+    commitPreToolText();
+    finalizeReasoningSummary();
+    settleToolTrace();
+    resetTurnState();
+  }
+
+  // Housekeeping the core tells of in words of its own: news, not a failure.
+  // The rest of a turn's notices are what went wrong, in the core's words.
+  const NOTICE_LINES = [
+    ["CONTEXT_PRESSURE", "notice.context_nearly_full"],
+    ["CONTEXT_COMPACTED", "notice.compaction_done"],
+    ["контекст переполнен", "notice.compaction"],
+    ["MAX_STEPS", "notice.max_steps"],
+    ["the turn was stopped", "turn.stopped"],
+  ];
+
+  /**
+   * One line about the turn itself, where it happened: live from the event,
+   * and from the saved answer alike (uimodel.noticeOf in the core reads an
+   * event the same way).
+   * @param {string} kind "info", "retry", "error"; "" for an event, which has none
+   * @param {string} raw the core's own text
+   */
+  function drawNotice(kind, raw) {
+    const text = String(raw || "").trim();
+    if (!text || text.includes("Model returned an empty response") || turnNotices.has(text)) {
+      return;
+    }
+    turnNotices.add(text);
+    // It happened after what stands above it, and the answer goes on below.
+    commitPreToolText();
+    finalizeReasoningSummary();
+    const known = NOTICE_LINES.find(([start]) => text.startsWith(start));
+    const moved = /^mode: (\S+) → (\S+)$/.exec(text);
+    let line = text;
+    if (known) line = i18n(known[1], { detail: text });
+    else if (moved) line = i18n("mode.switched", { from: modeName(moved[1]), to: modeName(moved[2]) });
+    appendMsg(known || kind === "info" || kind === "success" ? "system" : "error", line);
+  }
+
+  /** @param {string} id */
+  function modeName(id) {
+    return (MODES.find((m) => m.id === id) || { label: id }).label;
   }
 
   /** @returns {HTMLElement | null} */
@@ -4557,6 +4630,8 @@
 
   /** Streamed reasoning: the text goes into the open thought's row. */
   function appendReasoning(chunk) {
+    // What it says after this thought is said below it.
+    if (assistantBubble) commitPreToolText();
     const body = ensureReasoning();
     if (!body || !reasoningDetails) return;
     body.textContent = (body.textContent || "") + chunk;
@@ -7659,65 +7734,81 @@
   }
 
   /** @param {string} text @param {{ reasoning?: string; toolBlocks?: any[] }} opts */
-  function appendHistoryAssistantTurn(text, opts) {
-    if (!messagesEl) {
+  /** One saved call, drawn by the messages that drew it live. @param {any} tb */
+  function drawSavedCall(tb) {
+    const id = tb.id || `${tb.name}-${toolBlocks.size}`;
+    const head = { toolCallId: id, toolName: tb.name || "tool", restored: true };
+    handleToolBlock({ ...head, phase: "start" });
+    if (tb.argsRaw) {
+      handleToolBlock({ ...head, phase: "update", argsDelta: tb.argsRaw });
+    }
+    const block = toolBlocks.get(id);
+    if (tb.status === "running") {
+      if (tb.result) showCommandOutput(block, tb.result);
       return;
     }
-    resetTurnState();
-    assistantTurn = document.createElement("div");
-    assistantTurn.className = "msg assistant-turn";
-    assistantTurnInner = document.createElement("div");
-    assistantTurnInner.className = "assistant-turn-inner";
-    assistantTurn.appendChild(assistantTurnInner);
-    messagesEl.appendChild(assistantTurn);
-
-    // A saved turn keeps its reasoning as one text: one Think row at the head
-    // of the trace, the way the live turn began.
-    const reasoning = (opts?.reasoning || "").trim();
-    if (reasoning) {
-      makeThinkRow(reasoning);
-    }
-
-    const tools = Array.isArray(opts?.toolBlocks) ? opts.toolBlocks : [];
-    for (const tb of tools) {
-      const id = tb.id || `${tb.name}-${toolBlocks.size}`;
-      handleToolBlock({ phase: "start", toolCallId: id, toolName: tb.name || "tool", restored: true });
-      if (tb.argsRaw) {
-        handleToolBlock({
-          phase: "update",
-          toolCallId: id,
-          toolName: tb.name || "tool",
-          argsDelta: tb.argsRaw,
-          restored: true,
-        });
-      }
-      handleToolBlock({
-        phase: "complete",
-        toolCallId: id,
-        toolName: tb.name || "tool",
-        content: tb.result || "",
-        diagnostics: tb.diagnostics,
-        durationMs: tb.durationMs,
-        restored: true,
-      });
-      if (toolKind(tb.name) === "write" && (tb.diffBefore !== undefined || tb.diffAfter !== undefined)) {
-        const block = toolBlocks.get(id);
-        const fp = toolPathFromArgs(tb.name || "", tb.argsRaw || "", tb.result || "");
-        if (fp && isMutatingToolBlock(block)) {
-          rememberBlockDiff(block, tb.diffBefore || "", tb.diffAfter || "");
-          void attachInlineToolDiff(block, fp, tb.diffBefore || "", tb.diffAfter || "");
-        }
+    handleToolBlock({
+      ...head,
+      phase: "complete",
+      content: tb.result || "",
+      diagnostics: tb.diagnostics,
+      durationMs: tb.durationMs,
+    });
+    if (toolKind(tb.name) === "write" && (tb.diffBefore !== undefined || tb.diffAfter !== undefined)) {
+      const fp = toolPathFromArgs(tb.name || "", tb.argsRaw || "", tb.result || "");
+      if (fp && isMutatingToolBlock(block)) {
+        rememberBlockDiff(block, tb.diffBefore || "", tb.diffAfter || "");
+        void attachInlineToolDiff(block, fp, tb.diffBefore || "", tb.diffAfter || "");
       }
     }
+  }
 
-    if (text) {
-      assistantBubble = document.createElement("div");
-      applyAssistantMarkdown(assistantBubble, text);
-      assistantTurnInner.appendChild(assistantBubble);
+  /**
+   * The parts of a saved answer in the order it was made. One saved before the
+   * order was kept has its thoughts, its calls and its words, and no more.
+   * @param {any} m a "history" row
+   */
+  function savedParts(m) {
+    if (Array.isArray(m.segments) && m.segments.length) {
+      return m.segments;
     }
+    const parts = [];
+    if (m.reasoning) parts.push({ kind: "reasoning", text: m.reasoning });
+    if (Array.isArray(m.toolBlocks) && m.toolBlocks.length) parts.push({ kind: "tools", tools: m.toolBlocks });
+    if (m.text) parts.push({ kind: "text", text: m.text });
+    return parts;
+  }
 
-    settleToolTrace();
+  /**
+   * A saved answer, drawn as it was drawn live: the same parts in the same
+   * order through the same functions, so a reopened chat looks the way it did.
+   * @param {any} m a "history" row
+   */
+  function drawSavedAnswer(m) {
     resetTurnState();
+    for (const part of savedParts(m)) {
+      switch (part.kind) {
+        case "reasoning":
+          appendReasoning(part.text || "");
+          finalizeReasoningSummary();
+          break;
+        case "text":
+          if (ensureAssistant()) {
+            streamRawText = part.text || "";
+            commitPreToolText();
+          }
+          break;
+        case "tools":
+          (part.tools || []).forEach(drawSavedCall);
+          break;
+        case "notice":
+          drawNotice(part.noticeKind || "retry", part.text || "");
+          break;
+        default:
+          break;
+      }
+    }
+    closeAnswer();
     void syncToolDiffPreviews();
     followLog();
   }
@@ -7782,15 +7873,10 @@
     }
   }
 
-  /** @param {string} role @param {string} text @param {{ uiIndex?: number; files?: any[]; reasoning?: string; toolBlocks?: any[] }} [opts] */
+  /** @param {string} role @param {string} text @param {{ uiIndex?: number; files?: any[] }} [opts] */
   function appendMsg(role, text, opts) {
     if (!messagesEl) {
       return null;
-    }
-    // A saved answer is the stream as it came, the closing {"patches":[]}
-    // included: the live bubble strips it, so a reopened chat must too.
-    if (role === "assistant" && typeof text === "string") {
-      text = stripFinalEnvelope(text);
     }
     const el = document.createElement("div");
     el.className = `msg ${role}`;
@@ -7804,14 +7890,6 @@
       if (typeof opts?.uiIndex === "number") {
         addCheckpointButtons(el, opts.uiIndex);
       }
-    } else if (role === "system") {
-      el.className = "msg system";
-      el.textContent = text;
-    } else if (role === "assistant" && (opts?.toolBlocks?.length || opts?.reasoning)) {
-      appendHistoryAssistantTurn(text, opts);
-      return null;
-    } else if (role === "assistant") {
-      applyAssistantMarkdown(el, text);
     } else {
       el.textContent = text;
     }
@@ -7918,8 +7996,6 @@
         // The next thought after this call is a row of its own, below it.
         finalizeReasoningSummary();
         bumpToolTraceCount(msg.toolName);
-      } else {
-        assistantBubble = null;
       }
       toolArgs.set(id, "");
       const block = document.createElement("div");
@@ -8028,7 +8104,9 @@
       if (body && msg.content && folds) {
         // The whole result, not a slice of it. It used to be cut at 8000
         // characters with an ellipsis and no way back to the rest; the
-        // body now folds instead, and unfolds on request.
+        // body now folds instead, and unfolds on request. What the command
+        // printed was whole while it ran; from here it is one more result.
+        delete block.dataset.bodyExpanded;
         setToolBodyContent(block, msg.content);
         body.classList.add("hidden");
       }
@@ -8058,7 +8136,7 @@
       }
       syncToolDiffStats();
       toolArgs.delete(id);
-      assistantBubble = null;
+      if (msg.scope !== "child") commitPreToolText();
       if (busy) {
         setChromeHint("", false);
       }
@@ -8067,8 +8145,13 @@
     followLog();
   }
 
-  function appendExecChunk(step, chunk) {
-    const block = execSteps.get(step);
+  /** @param {number} step @param {string} chunk @param {string} id the call's, when the host knows it */
+  function appendExecChunk(step, chunk, id) {
+    showCommandOutput((id && toolBlocks.get(id)) || execSteps.get(step), chunk);
+  }
+
+  /** What a running command prints, under its open head. @param {any} block @param {string} chunk */
+  function showCommandOutput(block, chunk) {
     if (!block) return;
     const body = block.querySelector(".tool-body");
     const head = block.querySelector(".tool-head");
@@ -9662,7 +9745,9 @@
       accessId = id;
       syncAccessUi();
       closeMenus();
-      maybeAutoApplyPending();
+      // Mid-turn, the turn's edits stop waiting. With no turn running they are
+      // what was left for review before Auto was on.
+      if (busy) maybeAutoApplyPending();
     }
   });
 
@@ -10109,6 +10194,7 @@
           sessionId: String(msg.sessionId || ""),
           projectId: String(msg.projectId || ""),
           unlisted: msg.unlisted === true,
+          turnPaths: Array.isArray(payload.turnPaths) ? payload.turnPaths.map(String) : null,
         };
         diffReviewCursor = 0;
         renderPendingBar();
@@ -10223,14 +10309,18 @@
       case "history": {
         const list = Array.isArray(msg.messages) ? msg.messages : [];
         const renderOne = (m) => {
-          const role = m.role === "user" ? "user" : m.role === "system" ? "error" : "assistant";
-          const opts = {
-            uiIndex: typeof m.uiIndex === "number" ? m.uiIndex : undefined,
-            files: Array.isArray(m.files) ? m.files : undefined,
-            reasoning: typeof m.reasoning === "string" ? m.reasoning : undefined,
-            toolBlocks: Array.isArray(m.toolBlocks) ? m.toolBlocks : undefined,
-          };
-          appendMsg(role, m.text || "", opts);
+          if (m.role === "user") {
+            appendMsg("user", m.text || "", {
+              uiIndex: typeof m.uiIndex === "number" ? m.uiIndex : undefined,
+              files: Array.isArray(m.files) ? m.files : undefined,
+            });
+          } else if (m.role === "system") {
+            // A line a client kept in the chat: what a command answered, why
+            // something did not go. Only the second is a failure.
+            appendMsg(m.systemKind === "error" ? "error" : "system", m.text || "");
+          } else {
+            drawSavedAnswer(m);
+          }
         };
         // Long sessions: render only the tail eagerly. Hundreds of markdown
         // bubbles + diff cards freeze the webview for seconds; older messages
@@ -10282,18 +10372,16 @@
         // A message the user sent during the turn reached the model. It goes
         // into the chat where the model got it, and what the agent does next
         // starts below it rather than streaming into the part above.
-        commitPreToolText();
+        closeAnswer();
         appendMsg("user", msg.text, {
           files: Array.isArray(msg.files) ? msg.files : undefined,
         });
-        assistantTurn = null;
-        assistantTurnInner = null;
-        assistantBubble = null;
-        streamRawText = "";
-        toolTraceEl = null;
-        toolTraceSummary = null;
-        reasoningDetails = null;
-        reasoningBody = null;
+        break;
+      case "stepDone":
+        endStep(msg.invalid === true);
+        break;
+      case "turnNotice":
+        drawNotice(String(msg.kind || ""), String(msg.text || ""));
         break;
       case "restoreDraft":
         // Messages that never reached the turn come back to the composer
@@ -10397,8 +10485,6 @@
           syncModeUi();
           host.setState({ ...(host.getState() || {}), modeId });
         }
-        const label = (id) => (MODES.find((m) => m.id === id) || { label: id }).label;
-        appendMsg("system", i18n("mode.switched", { from: label(msg.from), to: label(msg.to) }));
         break;
       }
       case "diffViewer":
@@ -10417,7 +10503,7 @@
         break;
       case "execChunk":
         if (typeof msg.step === "number" && typeof msg.chunk === "string") {
-          appendExecChunk(msg.step, msg.chunk);
+          appendExecChunk(msg.step, msg.chunk, msg.toolCallId || "");
         }
         break;
       case "todosUpdate":
@@ -10556,14 +10642,10 @@
         break;
       case "turnComplete":
         noteLeadTurn("end");
-        flushAssistantMarkdown();
-        finalizeReasoningSummary();
-        settleToolTrace();
+        closeAnswer();
         if (!msg.queuedNext) {
           setBusy(false);
         }
-        assistantBubble = null;
-        resetTurnState();
         if (!msg.ok) {
           setChromeHint(i18n("turn.failed"), true);
         }
@@ -10678,7 +10760,7 @@
    * Per-project session state. The renderer shows one project at a time, so
    * exactly one of these is "current"; the others are what a switch restores.
    * @type {Map<string, {sessionId: string, inFlightTurnId: any, turnSessionId: string, workspaceRoot: string,
-   *   status: string, pendingAsk: any, asksBehind: any[], llm: any, pending: Map<string, {ops: any[], diff: any[]}>, pendingSeq: number,
+   *   status: string, asks: any[], llm: any, pending: Map<string, {ops: any[], diff: any[], turnPaths?: string[]}>, pendingSeq: number,
    *   ready: boolean, painting: any, untold: Map<string, any[]>, opening: any}>}
    */
   const perProject = new Map();
@@ -10698,9 +10780,9 @@
         // The core has given this connection its session: a turn can be sent.
         ready: false,
         status: "idle",
-        pendingAsk: null,
-        // Requests of the core that wait behind that one; see handleServerRequest.
-        asksBehind: [],
+        // What the core asked and nobody has answered yet, oldest first; see
+        // handleServerRequest.
+        asks: [],
         // The core's last answer about the model and its window; see pushLLMInfo.
         llm: null,
         // Edits waiting for review, by session; see keepPending.
@@ -10920,8 +11002,9 @@
       }
       const role = m.role === "user" ? "user" : m.role === "system" ? "system" : "assistant";
       const text = String(m.text || m.content || "");
-      const reasoning = uiReasoningOf(m);
-      const toolBlocks = uiToolBlocksOf(m);
+      const segments = role === "assistant" ? historyPartsOf(m) : [];
+      const reasoning = String(m.reasoning || "").trim();
+      const toolBlocks = historyCallsOf(m.tool_blocks);
       const files = (Array.isArray(m.attachments) ? m.attachments : [])
         .filter((a) => a && (a.path || a.name))
         .map((a) => ({
@@ -10930,7 +11013,7 @@
           ext: a.ext ? String(a.ext) : undefined,
           kind: a.kind === "image" ? "image" : "file",
         }));
-      if (!text && !reasoning && toolBlocks.length === 0 && files.length === 0) {
+      if (!text && !reasoning && toolBlocks.length === 0 && files.length === 0 && segments.length === 0) {
         return;
       }
       // A message sent during a turn is the person's, drawn as theirs; it is
@@ -10941,49 +11024,52 @@
       // every row, including any this loop leaves out.
       if (role === "user") row.uiIndex = idx;
       if (files.length) row.files = files;
-      if (reasoning) row.reasoning = reasoning;
-      if (toolBlocks.length) row.toolBlocks = toolBlocks;
+      if (role === "system" && !interjection) row.systemKind = String(m.system_kind || "");
+      if (segments.length) {
+        row.segments = segments;
+      } else {
+        if (reasoning) row.reasoning = reasoning;
+        if (toolBlocks.length) row.toolBlocks = toolBlocks;
+      }
       out.push(row);
     });
     return out;
   }
 
-  /** A saved message's reasoning, whether written flat or as segments. */
-  function uiReasoningOf(m) {
-    const direct = String((m && m.reasoning) || "").trim();
-    if (direct) {
-      return direct;
-    }
-    const parts = [];
-    for (const seg of (m && m.segments) || []) {
-      if (seg && seg.kind === "reasoning" && seg.text) parts.push(seg.text);
-    }
-    return parts.join("").trim();
-  }
-
-  /** A saved message's tool blocks, flat or in segments, renderer-spelled. */
-  function uiToolBlocksOf(m) {
-    const raw = [];
-    for (const t of (m && m.tool_blocks) || []) {
-      if (t && t.name) raw.push(t);
-    }
-    if (raw.length === 0) {
-      for (const seg of (m && m.segments) || []) {
-        if (!seg || seg.kind !== "tools" || !Array.isArray(seg.tools)) continue;
-        for (const t of seg.tools) {
-          if (t && t.name) raw.push(t);
-        }
+  /**
+   * A saved answer's parts in the order it was made, or none for one saved
+   * before the order was kept: its flat fields are all there is.
+   * @param {any} m @returns {any[]}
+   */
+  function historyPartsOf(m) {
+    const out = [];
+    for (const seg of Array.isArray(m.segments) ? m.segments : []) {
+      if (!seg) continue;
+      if (seg.kind === "tools") {
+        const tools = historyCallsOf(seg.tools);
+        if (tools.length) out.push({ kind: "tools", tools });
+      } else if (seg.kind === "notice") {
+        if (seg.text) out.push({ kind: "notice", noticeKind: seg.notice_kind || "", text: seg.text });
+      } else if (seg.kind === "text" || seg.kind === "reasoning") {
+        if (seg.text) out.push({ kind: seg.kind, text: seg.text });
       }
     }
-    return raw.map((t) => ({
-      id: t.id,
-      name: t.name,
-      argsRaw: t.args_raw || t.args_preview || "",
-      status: t.status || "completed",
-      result: t.result || "",
-      diagnostics: Array.isArray(t.diagnostics) && t.diagnostics.length ? t.diagnostics : undefined,
-      durationMs: typeof t.duration_ms === "number" && t.duration_ms > 0 ? t.duration_ms : undefined,
-    }));
+    return out;
+  }
+
+  /** Saved calls, renderer-spelled. @param {any} raw */
+  function historyCallsOf(raw) {
+    return (Array.isArray(raw) ? raw : [])
+      .filter((t) => t && t.name)
+      .map((t) => ({
+        id: t.id,
+        name: t.name,
+        argsRaw: t.args_raw || t.args_preview || "",
+        status: t.status || "completed",
+        result: t.result || "",
+        diagnostics: Array.isArray(t.diagnostics) && t.diagnostics.length ? t.diagnostics : undefined,
+        durationMs: typeof t.duration_ms === "number" && t.duration_ms > 0 ? t.duration_ms : undefined,
+      }));
   }
 
   /**
@@ -11246,13 +11332,18 @@
         toRenderer({ type: "clearMessages" });
       }
       const rec = peekTurnRecord(projectId, sessionId);
-      const live = rec ? turnBelowHistory(rec, view.ui_messages, running) : null;
+      const live = rec ? turnBelowHistory(rec, view, running) : null;
       const rows = live ? live.history : view.ui_messages;
       toRenderer({ type: "history", messages: historyMessagesFrom(rows) });
       postRestoredUsage(rows);
-      if (pendingSeq === st.pendingSeq && !running && !view.has_pending) {
-        // Settled from another window, or by a rewind.
-        st.pending.delete(sessionId);
+      if (pendingSeq === st.pendingSeq) {
+        const waiting = view.has_pending ? parsePendingOpsPayload(view.pending) : null;
+        if (waiting) {
+          keepPending(projectId, sessionId, waiting);
+        } else if (!view.has_pending && !running) {
+          // Settled from another window, or by a rewind.
+          st.pending.delete(sessionId);
+        }
       }
       if (live && live.draw) {
         if (live.echo && rec.prompt) {
@@ -11266,6 +11357,7 @@
     if (st.pending.has(sessionId)) {
       postPending(projectId, sessionId, { restored: true });
     } else if (view && view.has_pending && pendingSeq === st.pendingSeq) {
+      // A core that does not say which files (protocol 25).
       postPending(projectId, sessionId, { restored: true, unlisted: true });
     }
     for (const msg of st.untold.get(sessionId) || []) {
@@ -11287,7 +11379,7 @@
     // was on screen goes out now.
     postSendQueue(projectId);
     if (st.inFlightTurnId === null) {
-      drainSendQueue(projectId, false, Promise.resolve());
+      drainSendQueue(projectId, false);
     }
     return Boolean(view);
   }
@@ -11322,17 +11414,9 @@
     // Take the outgoing project's overlay down unconditionally, then raise this
     // project's own ask, both before any await. Leaving it up while
     // currentProjectId already names this project means the buttons on screen
-    // belong to one project and the reply is resolved against another — see
-    // setDisplayedAsk below, which is the second half of that fix.
-    const overlay = document.getElementById("overlay");
-    if (overlay) {
-      overlay.classList.add("hidden");
-    }
-    clearDisplayedAsk();
-    if (st.pendingAsk) {
-      toRenderer(st.pendingAsk.rendererMessage);
-      setDisplayedAsk(projectId, st.pendingAsk);
-    }
+    // belong to one project and the reply is resolved against another
+    // (30-adapter-asks.js).
+    showAsk(projectId);
 
     if (st.sessionId) {
       await paintSession(projectId);
@@ -11430,8 +11514,8 @@
 
   /**
    * Say something in a chat: now if it is on screen, or else when it is next
-   * drawn. For what is said once and is not in the core's history — the error
-   * that ended a turn, the result of a long command. By then the person can be
+   * drawn. For what is said once and is not in the core's history — the refusal
+   * of a message, the result of a long command. By then the person can be
    * in another chat, and an answer to a question asked elsewhere is noise there.
    * @param {string} projectId @param {string} sessionId @param {any} msg
    */
@@ -11606,7 +11690,7 @@
     }
     st.stopRequested = false;
     // The session this turn belongs to: the person can open another one while
-    // it runs, and the answer must be written back to the session that asked.
+    // it runs.
     const sessionId = st.sessionId;
     // The chips on the message: files attached through the paperclip, a drop
     // or a paste (60-composer.js). Only ones with a path can go to the core —
@@ -11624,10 +11708,10 @@
       }
       return a;
     });
-    const record = beginTurnRecord(projectId, sessionId, { text: String(msg.text || ""), files });
+    const echoId = "e" + ++echoSeq;
+    const record = beginTurnRecord(projectId, sessionId, { text: String(msg.text || ""), files }, echoId);
     // While the chat's history is still being read, the message would land
     // above it; paintSession draws it from the record instead.
-    const echoId = "e" + ++echoSeq;
     if (!st.painting) {
       toRenderer({ type: "userEcho", echoId, text: msg.text || "", files: files.length ? files : undefined });
       toRenderer({ type: "turnStart" });
@@ -11703,39 +11787,32 @@
       const message = reasonOf(err);
       // A stopped call answers with whatever the cancelled work said last.
       failed = !(st.stopRequested && /\bcancell?ed\b/i.test(message));
-      tell(
-        projectId,
-        sessionId,
-        failed ? { type: "error", message } : { type: "systemNote", text: i18n("turn.stopped") }
-      );
+      if (record.turnId && err && err.rpcCode !== undefined) {
+        // The core has written why into the chat; this is the same line, live.
+        interruptCalls(projectId, sessionId);
+        noticeInTurn(projectId, sessionId, failed ? "error" : "info", failed ? message : "the turn was stopped");
+      } else {
+        // It never began, or the connection is gone and the chat is read anew.
+        tell(
+          projectId,
+          sessionId,
+          failed ? { type: "error", message } : { type: "systemNote", text: i18n("turn.stopped") }
+        );
+      }
     } finally {
       // The record and the rail always tell the truth, whichever chat is on
       // screen; only the renderer is gated.
       st.inFlightTurnId = null;
       st.turnSessionId = "";
-      st.status = "idle";
       // A turn stopped while it waited on the person ends with no step "done"
       // to take its prompt down, and an answer to it would go nowhere.
-      dropTurnAsk(projectId);
+      dropTurnAsk(projectId, sessionId);
       renderProjects();
       // The chat moved to the top and may have been named by this turn.
       void refreshSessionList(projectId);
-      // Write the answer into the session before anything else: the core
-      // records the person's message when the turn starts and nothing else,
-      // so an answer this page does not save is gone when the session is
-      // reopened. Not gated on the visible project — a turn that finished in
-      // the background is exactly as worth keeping.
-      const placed = saveAssistantTurn(projectId, conn, sessionId, record);
-      void placed.then((uiIndex) => {
-        // The message was drawn before the core had given it a place.
-        if (uiIndex >= 0 && sessionOnScreen(projectId, sessionId)) {
-          toRenderer({ type: "userIndex", echoId, uiIndex });
-        }
-      });
-      // Messages sent during the turn that it never took go out next, and wait
-      // only for an answer that is being written.
-      const saved = assistantTurnProjection(record) ? placed : Promise.resolve();
-      const queuedNext = drainSendQueue(projectId, st.stopRequested === true, saved, sessionId);
+      if (!failed) interruptCalls(projectId, sessionId);
+      // Messages sent during the turn that it never took go out next.
+      const queuedNext = drainSendQueue(projectId, st.stopRequested === true, sessionId);
       if (onScreen()) {
         // What the turn actually cost, from the core's own accounting. The
         // renderer runs a live estimate per step and replaces it with this
@@ -11761,80 +11838,6 @@
     }
   }
 
-  /**
-   * Append this turn's answer to the session's ui_messages, and find where in
-   * them the person's message is: Rewind and Branch aim at that index, and
-   * only the core knows it.
-   *
-   * The core's own projection holds only what it can know without a client:
-   * the person's message, appended when the turn starts (session_rpc.go,
-   * SessionMessage). The answer — text, reasoning, the tools that ran, what
-   * the step cost — exists only as a stream of events, so every host writes
-   * it back itself; the editor does it in coreSession.ts (syncUIProjection)
-   * and this is the same contract for the page. Read-modify-write against
-   * session.get rather than a blind push, because the core appended the user
-   * message after this page last saw the list.
-   *
-   * @param {string} projectId @param {any} conn @param {string} sessionId
-   * @param {any} record the turn as this page saw it (20-adapter-events.js)
-   * @returns {Promise<number>} the index of the turn's message, or -1
-   */
-  async function saveAssistantTurn(projectId, conn, sessionId, record) {
-    if (!sessionId || !conn) {
-      return -1;
-    }
-    const answerMsg = assistantTurnProjection(record);
-    const prompt = record.prompt ? record.prompt.text.trim() : "";
-    let asked = -1;
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        const view = (await conn.send("session.get", { session_id: sessionId })) || {};
-        const ui = Array.isArray(view.ui_messages) ? view.ui_messages.slice() : [];
-        for (let i = ui.length - 1; i >= 0 && asked < 0; i--) {
-          if (ui[i] && ui[i].role === "user" && String(ui[i].text || ui[i].content || "").trim() === prompt) {
-            asked = i;
-          }
-        }
-        if (!answerMsg) {
-          return asked; // nothing was said and nothing ran: nothing to keep
-        }
-        const last = ui.length ? ui[ui.length - 1] : null;
-        const lastRole = last ? String((last && last.role) || "").toLowerCase() : "";
-        const lastText = last ? String((last && (last.text || last.content)) || "").trim() : "";
-        if (lastRole === "assistant" && lastText === answerMsg.text) {
-          // The same answer already there — a retry, or another host that got
-          // in first. Update it in place rather than saying it twice.
-          ui[ui.length - 1] = Object.assign({}, last, answerMsg);
-        } else {
-          ui.push(answerMsg);
-        }
-        // title and model are read back and sent again on purpose: the core
-        // sets both from these params, so leaving them out renames the
-        // session to nothing.
-        await conn.send("session.ui_sync", {
-          session_id: sessionId,
-          title: typeof view.title === "string" ? view.title : "",
-          model: typeof view.model === "string" ? view.model : "",
-          ui_messages: ui,
-        });
-        return asked;
-      } catch (err) {
-        if (attempt === 0) {
-          await new Promise((r) => setTimeout(r, 800));
-          continue;
-        }
-        // Say so rather than lose the answer silently.
-        if (answerMsg) {
-          tell(projectId, sessionId, {
-            type: "systemNote",
-            text: i18n("web.answer_not_saved", { reason: reasonOf(err) }),
-          });
-        }
-      }
-    }
-    return asked;
-  }
-
   /** @param {string | undefined} sessionId */
   async function startSession(sessionId) {
     // Same rule as sendTurn: current() is only safe before the first await.
@@ -11854,6 +11857,7 @@
       st.sessionId = started.session_id || "";
       if (projectId === currentProjectId) {
         toRenderer({ type: "clearMessages" });
+        showAsk(projectId);
       }
       await paintSession(projectId, started.restored ? {} : { view: {} });
       // A new or reopened session cleared the view above; give it the new
@@ -11913,6 +11917,8 @@
       ops: Array.isArray(d.ops) ? d.ops : [],
       diff,
       applied: d.applied === true,
+      // Whose edits these are: Auto accepts the turn's own, and no others.
+      turnPaths: Array.isArray(d.turn_paths) ? d.turn_paths.map(String) : undefined,
     };
   }
 
@@ -11955,19 +11961,16 @@
    *
    * Kept per session and not per project: a turn goes on when the person opens
    * another chat, and its words must neither land there nor be missing from
-   * its own chat afterwards. The core records the person's message itself but
-   * never the answer, so this is also what is written into the session when
-   * the turn ends (saveAssistantTurn in 10-adapter-session.js), and what a
-   * return to the chat draws below the history (replayTurn).
+   * its own chat afterwards. The core records the answer in the session; this
+   * is only what a return to the chat draws while the turn still runs
+   * (replayTurn), so that the events to come go on where these stopped.
    *
-   * parts is the turn in order: {kind: "text" | "reasoning" | "tool" | "user"
-   * | "note"}. text is the part the agent's words go into now; a tool call or a
-   * message from the person ends it, because the renderer starts a new bubble
-   * below either. textAtStep is how long that part was when the current step
-   * began: a final the core refuses (step_done "invalid": a path it could not
-   * find, an open checklist) was already streamed, and is cut back to there.
-   * @typedef {{prompt: {text: string, files: any[]} | null, parts: any[], text: any,
-   *   textAtStep: number, usage: any, gauge: any, todos: any}} TurnRecord
+   * parts is the turn in order, cut where the core's own recorder cuts it
+   * (uimodel.TurnRecorder): {kind: "text" | "reasoning" | "tool" | "user" |
+   * "notice"}. at is the step it was made in: text and thoughts go on only
+   * within one. extras are messages with no place in that order, sent after it.
+   * @typedef {{prompt: {text: string, files: any[]} | null, turnId: string, echoId: string,
+   *   parts: any[], at: number, extras: any[], gauge: any, todos: any}} TurnRecord
    */
 
   /** @type {Map<string, TurnRecord>} */
@@ -11982,10 +11985,11 @@
    * A new turn starts with an empty record.
    * @param {string} projectId @param {string} sessionId
    * @param {{text: string, files: any[]} | null} prompt what the person sent
+   * @param {string=} echoId the name its message was drawn under
    * @returns {TurnRecord}
    */
-  function beginTurnRecord(projectId, sessionId, prompt) {
-    const rec = { prompt, parts: [], text: null, textAtStep: 0, usage: {}, gauge: null, todos: null };
+  function beginTurnRecord(projectId, sessionId, prompt, echoId) {
+    const rec = { prompt, turnId: "", echoId: echoId || "", parts: [], at: 0, extras: [], gauge: null, todos: null };
     turnRecords.set(turnKey(projectId, sessionId), rec);
     return rec;
   }
@@ -12001,31 +12005,39 @@
   }
 
   /**
-   * How a turn this page saw fits under the history the core gave. The core
-   * writes the person's messages as the turn goes and the answer once it has
-   * ended, so a history read meanwhile ends on the question: what was seen
-   * since is drawn below it. The messages sent mid-turn are both in the
-   * history and in the record; they are drawn from the record, in their place.
-   * @param {TurnRecord} rec @param {any} uiMessages @param {boolean} running
+   * The part that takes more text or more of a thought: the last one, if it is
+   * of that kind and of this step, or a new one below it.
+   * @param {TurnRecord} rec @param {"text" | "reasoning"} kind
+   */
+  function openPart(rec, kind) {
+    const last = rec.parts[rec.parts.length - 1];
+    if (last && last.kind === kind && last.at === rec.at) {
+      return last;
+    }
+    const part = { kind, at: rec.at, text: "" };
+    rec.parts.push(part);
+    return part;
+  }
+
+  /**
+   * How a running turn fits under the history the core gave. The core writes
+   * the answer as it is made, so the history has the turn so far too; it is
+   * drawn from the record instead, or the next event would have nothing on
+   * screen to go on in. A turn that has ended is the history's alone.
+   * @param {TurnRecord} rec @param {any} view a session.get answer @param {boolean} running
    * @returns {{history: any[], draw: boolean, echo: boolean}}
    *   echo: the question itself is not in the history yet
    */
-  function turnBelowHistory(rec, uiMessages, running) {
-    const list = Array.isArray(uiMessages) ? uiMessages : [];
-    if (!rec.prompt) {
+  function turnBelowHistory(rec, view, running) {
+    const list = Array.isArray(view.ui_messages) ? view.ui_messages : [];
+    // It ended while this view of it was on its way: the record is the newer one.
+    const outran = rec.turnId !== "" && view.running_turn_id === rec.turnId;
+    if (!rec.prompt || !(running || outran)) {
       return { history: list, draw: false, echo: false };
     }
-    let asked = list.length - 1;
-    while (asked >= 0 && !(list[asked] && list[asked].role === "user")) {
-      asked--;
-    }
-    const row = asked >= 0 ? list[asked] : null;
-    const same = Boolean(row) && String(row.text || row.content || "").trim() === rec.prompt.text.trim();
-    if (!same) {
-      return { history: list, draw: running, echo: running };
-    }
-    if (!running && list.slice(asked + 1).some((m) => m && m.role === "assistant")) {
-      return { history: list, draw: false, echo: false };
+    const asked = rec.turnId === "" ? -1 : list.findIndex((m) => m && m.role === "user" && m.turn_id === rec.turnId);
+    if (asked < 0) {
+      return { history: list, draw: true, echo: true };
     }
     return { history: list.slice(0, asked + 1), draw: true, echo: false };
   }
@@ -12046,15 +12058,20 @@
    * @param {TurnRecord} rec
    */
   function replayTurn(rec) {
+    let at = 0;
     for (const p of rec.parts) {
+      if (p.at !== at) {
+        at = p.at;
+        toRenderer({ type: "stepDone" });
+      }
       if (p.kind === "text") {
-        if (p.text) toRenderer({ type: "deltaSync", content: p.text });
+        toRenderer({ type: "deltaSync", content: p.text });
       } else if (p.kind === "reasoning") {
         toRenderer({ type: "reasoningDelta", content: p.text });
       } else if (p.kind === "user") {
         toRenderer({ type: "userInterjection", text: p.text });
-      } else if (p.kind === "note") {
-        toRenderer(p.msg);
+      } else if (p.kind === "notice") {
+        toRenderer({ type: "turnNotice", kind: p.notice, text: p.text });
       } else if (p.kind === "tool") {
         const running = p.status === "running";
         const head = { type: "toolBlock", toolCallId: p.id, toolName: p.name, step: p.step };
@@ -12064,7 +12081,7 @@
           toRenderer({ ...head, ...replayed, phase: "update", argsDelta: p.argsRaw });
         }
         if (running && p.output) {
-          toRenderer({ type: "execChunk", step: p.step, chunk: p.output });
+          toRenderer({ type: "execChunk", step: p.step, toolCallId: p.id, chunk: p.output });
         }
         if (!running) {
           toRenderer({
@@ -12078,8 +12095,52 @@
         }
       }
     }
+    if (rec.at !== at) toRenderer({ type: "stepDone" });
+    rec.extras.forEach((m) => toRenderer(m));
     if (rec.gauge) toRenderer(rec.gauge);
     if (rec.todos) toRenderer(rec.todos);
+  }
+
+  /**
+   * A line about the turn itself: why it stopped, that its context was
+   * compacted. Kept in the core's own words; the renderer puts it in the
+   * reader's.
+   * @param {string} projectId @param {string} sessionId
+   * @param {string} kind "error", "info", or "" for an event, which does not say
+   * @param {string} text
+   */
+  function noticeInTurn(projectId, sessionId, kind, text) {
+    const rec = turnRecordFor(projectId, sessionId);
+    rec.parts.push({ kind: "notice", at: rec.at, notice: kind, text });
+    if (sessionOnScreen(projectId, sessionId)) {
+      toRenderer({ type: "turnNotice", kind, text });
+    }
+  }
+
+  /**
+   * End the calls that have no result and will get none, as the core records
+   * them: the person saw them begin.
+   * @param {TurnRecord} rec @param {(m: any) => void} show @param {(call: any) => string} resultOf
+   */
+  function endOpenCalls(rec, show, resultOf) {
+    for (const call of rec.parts) {
+      if (call.kind === "tool" && call.status === "running") {
+        endCall(call, resultOf(call));
+        show(completedCall(call));
+      }
+    }
+  }
+
+  /** The turn is over: what still ran did not get to its end. @param {string} projectId @param {string} sessionId */
+  function interruptCalls(projectId, sessionId) {
+    const onScreen = sessionOnScreen(projectId, sessionId);
+    endOpenCalls(
+      turnRecordFor(projectId, sessionId),
+      (m) => {
+        if (onScreen) toRenderer(m);
+      },
+      (call) => (call.output ? call.output.replace(/\n+$/, "") + "\n[interrupted]" : "interrupted")
+    );
   }
 
   // ---- edits waiting for review -------------------------------------------
@@ -12090,13 +12151,13 @@
 
   /**
    * @param {string} projectId @param {string} sessionId
-   * @param {{ops: any[], diff: any[]} | null} payload null: nothing waits
+   * @param {{ops: any[], diff: any[], turnPaths?: string[]} | null} payload null: nothing waits
    */
   function keepPending(projectId, sessionId, payload) {
     const st = projectState(projectId);
     st.pendingSeq++;
     if (payload) {
-      st.pending.set(sessionId, { ops: payload.ops, diff: payload.diff });
+      st.pending.set(sessionId, { ops: payload.ops, diff: payload.diff, turnPaths: payload.turnPaths });
     } else {
       st.pending.delete(sessionId);
     }
@@ -12114,7 +12175,7 @@
       type: "pendingOps",
       projectId,
       sessionId,
-      payload: { ops: held.ops, diff: held.diff, applied: false },
+      payload: { ops: held.ops, diff: held.diff, applied: false, turnPaths: held.turnPaths },
       ...(how || {}),
     });
   }
@@ -12202,8 +12263,7 @@
           // leave whichever composer it waits in.
           if (ev.scope !== "child") {
             const rec = turnRecordFor(projectId, sessionId);
-            rec.parts.push({ kind: "user", text: String(ev.content || "") });
-            rec.text = null;
+            rec.parts.push({ kind: "user", at: rec.at, text: String(ev.content || "") });
             noteInterjectionDelivered(projectId, sessionId, ev);
           }
           break;
@@ -12218,8 +12278,8 @@
           // A turn can end (or error out) while a permission/question prompt
           // is still outstanding — e.g. the agent errored before the tool
           // that raised it ever got an answer (30-adapter-asks.js).
-          st.status = "idle";
-          dropTurnAsk(projectId);
+          dropTurnAsk(projectId, sessionId);
+          st.status = st.asks.length ? "asking" : "idle";
           break;
         default:
           break;
@@ -12256,13 +12316,15 @@
       if (p.scope === "child" || !p.chunk) {
         return;
       }
-      const call = turnRecordFor(projectId, sessionId).parts.findLast(
+      const inStep = turnRecordFor(projectId, sessionId).parts.filter(
         (x) => x.kind === "tool" && x.status === "running" && x.step === p.step
       );
+      // Calls of one step run side by side; the output is a command's.
+      const call = inStep.findLast((x) => x.name === "bash" || x.name === "exec.run") || inStep[inStep.length - 1];
       if (call) {
         call.output += p.chunk;
       }
-      show({ type: "execChunk", step: p.step, chunk: p.chunk });
+      show({ type: "execChunk", step: p.step, toolCallId: call && call.id, chunk: p.chunk });
       return;
     }
     // The renderer has drawn the workflow strip all along; only the extension
@@ -12281,44 +12343,48 @@
     }
     const ev = msg.params || {};
     const isChild = ev.scope === "child";
-    // Something said once, which a return to this chat has to say again.
-    const noteInTurn = (/** @type {any} */ m) => {
-      rec.parts.push({ kind: "note", msg: m });
-      show(m);
-    };
     const rec = turnRecordFor(projectId, sessionId);
 
     switch (ev.type) {
+      // The turn has a name and its message a place in the chat: from now on
+      // it can be rewound to and branched from, however the turn ends.
+      case "turn_started": {
+        const d = ev.data || {};
+        rec.turnId = String(d.turn_id || ev.turn_id || "");
+        if (rec.echoId && typeof d.ui_message_index === "number") {
+          show({ type: "userIndex", echoId: rec.echoId, uiIndex: d.ui_message_index });
+        }
+        break;
+      }
+
       case "step_done":
         if (!isChild) {
-          if (ev.content === "invalid" && rec.text && rec.text.text.length > rec.textAtStep) {
-            rec.text.text = rec.text.text.slice(0, rec.textAtStep);
-            show({ type: "deltaSync", content: rec.text.text });
+          // A refused final (a path it could not find, an open checklist) was
+          // already streamed; the model answers again.
+          const invalid = ev.content === "invalid";
+          if (invalid) {
+            rec.parts = rec.parts.filter((p) => p.kind !== "text" || p.at !== rec.at);
           }
-          rec.textAtStep = rec.text ? rec.text.text.length : 0;
+          if (ev.content !== "final") {
+            // Begun in an answer that was cut off or refused.
+            endOpenCalls(rec, show, () => "skipped: the call was not run");
+          }
+          rec.at++;
+          show({ type: "stepDone", invalid });
         }
         break;
 
       case "message_delta":
         if (ev.content && !isChild) {
-          if (!rec.text) {
-            rec.text = { kind: "text", text: "" };
-            rec.textAtStep = 0;
-            rec.parts.push(rec.text);
-          }
-          rec.text.text += ev.content;
-          show({ type: "deltaSync", content: rec.text.text });
+          const part = openPart(rec, "text");
+          part.text += ev.content;
+          show({ type: "deltaSync", content: part.text });
         }
         break;
 
       case "reasoning_delta":
         if (ev.content && !isChild) {
-          const last = rec.parts[rec.parts.length - 1];
-          if (last && last.kind === "reasoning") {
-            last.text += ev.content;
-          } else {
-            rec.parts.push({ kind: "reasoning", text: ev.content });
-          }
+          openPart(rec, "reasoning").text += ev.content;
           show({ type: "reasoningDelta", content: ev.content });
         }
         break;
@@ -12333,15 +12399,12 @@
           forwardChildTool(ev, "start", show);
           break;
         }
-        if (!ev.tool_call_id) {
-          break;
+        if (rec.parts.some((p) => p.kind === "tool" && p.status === "running" && p.named && p.id === ev.tool_call_id)) {
+          break; // announced twice
         }
-        const block = newToolPart(ev);
+        const block = newToolPart(rec, ev);
         block.startedAt = Date.now();
         rec.parts.push(block);
-        // The renderer closes the bubble at the call; the words after it are a
-        // new one, and must not repeat what was said above.
-        rec.text = null;
         show({
           type: "toolBlock",
           phase: "start",
@@ -12357,20 +12420,18 @@
           forwardChildTool(ev, "delta", show);
           break;
         }
-        if (!ev.tool_call_id || !ev.args_delta) {
+        const block = ev.args_delta ? runningTool(rec, ev) : null;
+        if (!block) {
           break;
         }
-        const block = runningTool(rec, ev.tool_call_id);
-        if (block) {
-          block.argsRaw += ev.args_delta;
-        }
+        block.argsRaw += ev.args_delta;
         show({
           type: "toolBlock",
           phase: "update",
-          toolCallId: ev.tool_call_id,
-          toolName: ev.tool_call_name || (block && block.name) || "tool",
+          toolCallId: block.id,
+          toolName: block.name,
           argsDelta: ev.args_delta,
-          step: ev.step,
+          step: block.step,
         });
         break;
       }
@@ -12380,31 +12441,15 @@
           forwardChildTool(ev, "complete", show);
           break;
         }
-        if (!ev.tool_call_id) {
-          break;
-        }
-        let block = runningTool(rec, ev.tool_call_id);
+        let block = runningTool(rec, ev);
         if (!block) {
-          block = newToolPart(ev);
+          block = newToolPart(rec, ev);
           rec.parts.push(block);
+          show({ type: "toolBlock", phase: "start", toolCallId: block.id, toolName: block.name, step: ev.step, restored: true });
         }
-        const content = ev.content || "";
-        block.status = toolStatusOf(content);
-        block.result = content;
-        block.output = "";
         block.diagnostics = Array.isArray(ev.diagnostics) ? ev.diagnostics : undefined;
-        // Only when this page saw the start; a tool whose start went to
-        // another page has no honest duration to keep.
-        block.durationMs = block.startedAt ? Date.now() - block.startedAt : 0;
-        show({
-          type: "toolBlock",
-          phase: "complete",
-          toolCallId: block.id,
-          toolName: block.name,
-          content,
-          diagnostics: block.diagnostics,
-          step: ev.step,
-        });
+        endCall(block, ev.content || "");
+        show(completedCall(block));
         break;
       }
 
@@ -12415,6 +12460,7 @@
         const d = ev.data || {};
         if (!isChild && d.from && d.from !== "agent" && d.to) {
           show({ type: "modeSwitched", from: String(d.from), to: String(d.to) });
+          noticeInTurn(projectId, sessionId, "info", `mode: ${d.from} → ${d.to}`);
         }
         break;
       }
@@ -12447,7 +12493,9 @@
           keepPending(projectId, sessionId, null);
           show({ type: "pendingCleared" });
           if (payload.diff.length > 0) {
-            noteInTurn({ type: "appliedOps", diff: payload.diff });
+            const m = { type: "appliedOps", diff: payload.diff };
+            rec.extras.push(m);
+            show(m);
           }
         } else if (payload) {
           keepPending(projectId, sessionId, payload);
@@ -12538,14 +12586,6 @@
         if (!isChild && !(usage.prompt_tokens > 0)) {
           break;
         }
-        // What the server counted goes onto the saved answer as well, so a
-        // reopened session can show what the turn cost. An estimate does not:
-        // only a measurement may be recorded as spend.
-        if (!isChild && ev.type === "step_usage") {
-          if (usage.prompt_tokens > 0) rec.usage.promptCtx = usage.prompt_tokens;
-          if (usage.completion_tokens > 0) rec.usage.tokensOut = usage.completion_tokens;
-          if (usage.total_tokens > 0) rec.usage.tokensIn = usage.total_tokens;
-        }
         const message = { type: "stepUsage", usage, scope: ev.scope, taskId: ev.task_id };
         if (!isChild) {
           rec.gauge = { ...message, usage: { ...usage, cost_usd: undefined } };
@@ -12554,22 +12594,13 @@
         break;
       }
 
+      // Not "error": it is why the turn failed, and session.message answers
+      // with that. A subagent's trouble is its own chat's.
       case "recoverable_error":
-      case "error": {
-        // Housekeeping about the context window travels on the error channel
-        // because that is the channel the agent has, but none of it is a
-        // failure. The editor's webview translates these in
-        // streamSanitize.ts; the web UI never did, so a routine "the history
-        // is about to be summarised" arrived in the transcript as the bare
-        // word CONTEXT_PRESSURE under a red error heading.
-        const note = compactionNotice(ev.content || "");
-        if (note) {
-          noteInTurn({ type: "systemNote", text: note });
-          break;
+        if (!isChild) {
+          noticeInTurn(projectId, sessionId, "", String(ev.content || ""));
         }
-        noteInTurn({ type: "error", message: ev.content || "error" });
         break;
-      }
 
       default:
         break;
@@ -12614,32 +12645,15 @@
     return usage;
   }
 
-  /**
-   * The plain-language version of a context-housekeeping notice, or "" when
-   * the message is a real error. Kept in step with
-   * ui/vscode/src/chat/streamSanitize.ts, which does the same job for the
-   * editor's webview.
-   * @param {string} message
-   */
-  function compactionNotice(message) {
-    const m = String(message || "").trim();
-    if (m === "CONTEXT_PRESSURE") {
-      return i18n("web.context_pressure");
-    }
-    if (m === "CONTEXT_COMPACTED") {
-      return i18n("web.context_compacted");
-    }
-    if (/контекст переполнен/i.test(m)) {
-      return i18n("web.context_overflow", { detail: m });
-    }
-    return "";
-  }
-
-  /** A call as the turn's record keeps it. @param {any} ev */
-  function newToolPart(ev) {
+  /** A call as the turn's record keeps it. @param {TurnRecord} rec @param {any} ev */
+  function newToolPart(rec, ev) {
     return {
       kind: "tool",
-      id: ev.tool_call_id,
+      at: rec.at,
+      // Some models stream their calls without an id and the core names them
+      // only when it runs them; the block needs one from the start.
+      id: ev.tool_call_id || "call-" + ++unnamedCalls,
+      named: Boolean(ev.tool_call_id),
       name: ev.tool_call_name || "tool",
       step: ev.step,
       argsRaw: "",
@@ -12653,58 +12667,49 @@
     };
   }
 
-  /** The call that is still running under this id. @param {TurnRecord} rec @param {string} id */
-  function runningTool(rec, id) {
-    return rec.parts.find((p) => p.kind === "tool" && p.id === id && p.status === "running") || null;
+  let unnamedCalls = 0;
+
+  /**
+   * The running call an event is about: the one it names, or the oldest one
+   * that came without an id, of that name when there is one (the core's
+   * recorder reads it the same way).
+   * @param {TurnRecord} rec @param {any} ev
+   */
+  function runningTool(rec, ev) {
+    const running = rec.parts.filter((p) => p.kind === "tool" && p.status === "running");
+    const unnamed = running.filter((p) => !p.named);
+    return (
+      running.find((p) => p.named && p.id === ev.tool_call_id) ||
+      unnamed.find((p) => p.name === ev.tool_call_name) ||
+      unnamed[0] ||
+      null
+    );
   }
 
   /**
-   * The persisted spelling of a finished tool's status, read off its result
-   * the way the editor host's toolStatusFromResult does.
-   * @param {string} content
+   * A call has its result; what its command printed meanwhile goes.
+   * @param {any} call @param {string} result
    */
-  function toolStatusOf(content) {
-    const s = String(content || "");
-    if (s.startsWith("error: ")) return "failed";
-    if (s.startsWith("skipped: ")) return "skipped";
-    return "completed";
+  function endCall(call, result) {
+    call.status = "ended";
+    call.result = result;
+    call.output = "";
+    // Only when this page saw the start; a tool whose start went to another
+    // page has no honest duration to keep.
+    call.durationMs = call.startedAt ? Date.now() - call.startedAt : 0;
   }
 
-  /**
-   * The turn's answer as a ui_messages row, or null when the model said
-   * nothing at all. Mirrors buildAssistantProjection in
-   * ui/vscode/src/chat/turnProjection.ts — the same session file is read back
-   * by the editor, the TUI and this page, so the shape is not ours to invent.
-   * @param {TurnRecord} rec
-   */
-  function assistantTurnProjection(rec) {
-    // What was said before a tool call and after it are two paragraphs, on
-    // screen and in the session (joinAssistantStreamSegments there).
-    const said = rec.parts.filter((p) => p.kind === "text").map((p) => p.text.trim());
-    const text = said.filter(Boolean).join("\n\n");
-    const reasoning = rec.parts.filter((p) => p.kind === "reasoning").map((p) => p.text).join("").trim();
-    const tools = rec.parts.filter((p) => p.kind === "tool" && p.status !== "running").map((t) => {
-      const b = { name: t.name || "tool", status: t.status || "completed" };
-      if (t.id) b.id = t.id;
-      if (t.argsRaw) b.args_raw = t.argsRaw;
-      if (t.result) b.result = t.result;
-      if (t.diagnostics && t.diagnostics.length) b.diagnostics = t.diagnostics;
-      // Absent rather than zero: a persisted 0 renders as "0ms" beside tools
-      // that really did take no measurable time.
-      if (t.durationMs > 0) b.duration_ms = t.durationMs;
-      return b;
-    });
-    if (!text && !reasoning && tools.length === 0) {
-      return null;
-    }
-    const msg = { role: "assistant", text };
-    if (reasoning) msg.reasoning = reasoning;
-    if (tools.length) msg.tool_blocks = tools;
-    const usage = rec.usage;
-    if (usage.promptCtx > 0) msg.prompt_ctx = usage.promptCtx;
-    if (usage.tokensIn > 0) msg.tokens_in = usage.tokensIn;
-    if (usage.tokensOut > 0) msg.tokens_out = usage.tokensOut;
-    return msg;
+  /** The renderer's message for a call that has its result. @param {any} call */
+  function completedCall(call) {
+    return {
+      type: "toolBlock",
+      phase: "complete",
+      toolCallId: call.id,
+      toolName: call.name,
+      content: call.result,
+      diagnostics: call.diagnostics,
+      step: call.step,
+    };
   }
   // Server-initiated requests: permission/request and question/ask.
   //
@@ -12712,55 +12717,81 @@
   // overlays (05b-overlays.js); this fragment is the wiring between them and
   // the JSON-RPC ids that must be answered — an unanswered id is a tool that
   // waits forever.
-
-  // Which project's ask is on screen right now. The renderer's reply carries
-  // no project and no request id, so this is the only thing that can tell us
-  // who a click belongs to. Resolving against currentProjectId instead means a
-  // switch mid-prompt answers the wrong project — see activateProject in
-  // 10-adapter-session.js, which is the other half of that fix.
-  let displayedAsk = null;
-
-  /** @param {string} projectId @param {{kind: string, id: any}} ask */
-  function setDisplayedAsk(projectId, ask) {
-    displayedAsk = { projectId, kind: ask.kind, id: ask.id };
-  }
-
-  function clearDisplayedAsk() {
-    displayedAsk = null;
-  }
+  //
+  // An ask names the session whose turn raised it, and is put in that chat:
+  // asked over another one, it reads as that one's. Elsewhere the rail says who
+  // waits, and the ask comes up with its chat. One that names no session — a
+  // workflow or a skill run by a command — is shown wherever the person is.
 
   /**
-   * Whether the ask currently on screen belongs to projectId. 20-adapter-
-   * events.js uses this to decide whether a turn ending elsewhere must also
-   * take the overlay down with it, so a stale ask and a stale overlay never
-   * separate.
-   * @param {string} projectId
+   * The ask on screen. The renderer's reply carries no project and no request
+   * id, so this is the only thing that can tell who a click belongs to:
+   * resolved against currentProjectId, a switch mid-prompt would answer
+   * another project's.
+   * @type {{projectId: string, ask: any} | null}
    */
+  let displayedAsk = null;
+
+  /** @param {string} projectId */
   function isDisplayedAskFor(projectId) {
     return Boolean(displayedAsk && displayedAsk.projectId === projectId);
   }
 
+  /** @param {any} st a project's state @param {any} ask */
+  function belongsOnScreen(st, ask) {
+    return !ask.sessionId || ask.sessionId === st.sessionId;
+  }
+
+  /** Whether a chat waits for the person. @param {string} projectId @param {string} sessionId */
+  function sessionAsks(projectId, sessionId) {
+    const st = peekProjectState(projectId);
+    return Boolean(st && st.asks.some((a) => a.sessionId === sessionId));
+  }
+
   /**
-   * The turn that asked has ended: nobody waits on its prompt any more. Left
-   * alone, pendingAsk keeps a JSON-RPC id nobody is waiting on, the rail
-   * shows a permanent "asking" badge, and the overlay takes an answer that
-   * goes nowhere. The displayed-ask state and the overlay come down together.
+   * Put the ask of the chat on screen on screen, and take down one that is
+   * not its. To be called whenever either has changed: subagents run in
+   * parallel, so a chat can have several, and the oldest goes first.
    * @param {string} projectId
    */
-  function dropTurnAsk(projectId) {
-    const st = projectState(projectId);
-    st.asksBehind = [];
-    if (!st.pendingAsk) {
+  function showAsk(projectId) {
+    if (projectId !== currentProjectId) {
       return;
     }
-    st.pendingAsk = null;
-    if (isDisplayedAskFor(projectId)) {
-      clearDisplayedAsk();
-      const overlay = document.getElementById("overlay");
-      if (overlay) {
-        overlay.classList.add("hidden");
-      }
+    const st = projectState(projectId);
+    const ask = st.asks.find((a) => belongsOnScreen(st, a)) || null;
+    if (displayedAsk ? displayedAsk.ask === ask : !ask) {
+      return;
     }
+    const overlay = document.getElementById("overlay");
+    if (overlay) {
+      overlay.classList.add("hidden");
+    }
+    displayedAsk = null;
+    if (ask) {
+      // Named first: under Auto the renderer can answer as soon as it is told.
+      displayedAsk = { projectId, ask };
+      toRenderer(ask.rendererMessage);
+    }
+  }
+
+  /** What the rail says of a project, from what it waits for. @param {any} st */
+  function askStatus(st) {
+    return st.asks.length ? "asking" : st.inFlightTurnId !== null ? "working" : "idle";
+  }
+
+  /**
+   * The turn that asked has ended: nobody waits on its prompts any more. Left
+   * alone, they keep JSON-RPC ids nobody is waiting on, the rail shows a
+   * permanent "asking" badge, and the overlay takes an answer that goes
+   * nowhere.
+   * @param {string} projectId @param {string} sessionId "" for what names no session
+   */
+  function dropTurnAsk(projectId, sessionId) {
+    const st = projectState(projectId);
+    st.asks = st.asks.filter((a) => a.sessionId !== sessionId);
+    st.status = askStatus(st);
+    showAsk(projectId);
   }
 
   /**
@@ -12768,39 +12799,29 @@
    */
   function handleServerRequest(projectId, msg) {
     const st = projectState(projectId);
-    // There is room for one: subagents run in parallel, and a second request
-    // used to take the first one's place, which then waited for ever.
-    if (st.pendingAsk && (msg.method === "permission/request" || msg.method === "question/ask")) {
-      st.asksBehind.push(msg);
-      return;
-    }
+    const params = msg.params || {};
+    const ask = { id: msg.id, kind: "", sessionId: String(params.session_id || ""), rendererMessage: null };
     switch (msg.method) {
       case "permission/request":
-        st.pendingAsk = {
-          kind: "permission",
-          id: msg.id,
-          rendererMessage: { type: "permissionRequest", request: msg.params || {} },
-        };
-        st.status = "asking";
+        ask.kind = "permission";
+        ask.rendererMessage = { type: "permissionRequest", request: params };
+        // Auto is the person's answer whichever chat of the project they look
+        // at; the renderer gives it only for the ask it is shown.
+        if (projectId === currentProjectId && !belongsOnScreen(st, ask) && autoApprovesPermission(params)) {
+          connFor(projectId).reply(msg.id, { approved: true, always: false });
+          return;
+        }
         break;
       case "question/ask":
-        st.pendingAsk = {
-          kind: "question",
-          id: msg.id,
-          rendererMessage: {
-            type: "questionAsk",
-            questions: (msg.params && msg.params.questions) || [],
-          },
-        };
-        st.status = "asking";
+        ask.kind = "question";
+        ask.rendererMessage = { type: "questionAsk", questions: params.questions || [] };
         break;
       case "browser/call": {
         // The turn's browser.* tools, acting on the browser view this window
         // has open. No overlay and no waiting on the person: the permission
         // was given when the turn was sent, and the panel answers or refuses.
         const conn = connFor(projectId);
-        const p = msg.params || {};
-        void browserPanelOp(String(p.op || ""), p.params || {})
+        void browserPanelOp(String(params.op || ""), params.params || {})
           .then((result) => conn.reply(msg.id, result || {}))
           .catch((err) => conn.reply(msg.id, { error: String((err && err.message) || err) }));
         return;
@@ -12810,13 +12831,9 @@
         connFor(projectId).reply(msg.id, { error: "unsupported" });
         return;
     }
-    // Only the project on screen may raise an overlay. A background project's
-    // prompt waits in its record and is raised by activateProject.
-    if (projectId === currentProjectId) {
-      // Named first: under Auto the renderer can answer as soon as it is told.
-      setDisplayedAsk(projectId, st.pendingAsk);
-      toRenderer(st.pendingAsk.rendererMessage);
-    }
+    st.asks.push(ask);
+    st.status = "asking";
+    showAsk(projectId);
     renderProjects();
   }
 
@@ -12827,40 +12844,24 @@
   // directly, so an answered question never went back and the turn waited.
   /** @param {any} p */
   function answerDisplayedAsk(p) {
-    // The renderer's reply carries no project id and no request id, so it is
-    // resolved against whichever ask is actually displayed on screen — never
-    // against currentProjectId, which may already name a different project
-    // by the time the click lands.
     if (!displayedAsk) {
       return; // stale click; nothing is on screen to answer
     }
-    const projectId = displayedAsk.projectId;
+    const { projectId, ask } = displayedAsk;
     const st = projectState(projectId);
-    if (p.type === "permissionReply") {
-      if (!st.pendingAsk || st.pendingAsk.kind !== "permission" || displayedAsk.kind !== "permission") {
-        return; // stale click; answering some other id would be worse
-      }
-      connFor(projectId).reply(displayedAsk.id, {
-        approved: Boolean(p.approved),
-        always: Boolean(p.always),
-      });
-    } else if (p.type === "questionReply") {
-      if (!st.pendingAsk || st.pendingAsk.kind !== "question" || displayedAsk.kind !== "question") {
-        return;
-      }
-      connFor(projectId).reply(displayedAsk.id, {
-        answers: Array.isArray(p.answers) ? p.answers : [],
-      });
+    if (!st.asks.includes(ask)) {
+      return; // its connection is gone; answering some other id would be worse
+    }
+    if (p.type === "permissionReply" && ask.kind === "permission") {
+      connFor(projectId).reply(ask.id, { approved: Boolean(p.approved), always: Boolean(p.always) });
+    } else if (p.type === "questionReply" && ask.kind === "question") {
+      connFor(projectId).reply(ask.id, { answers: Array.isArray(p.answers) ? p.answers : [] });
     } else {
       return;
     }
-    st.pendingAsk = null;
-    st.status = st.inFlightTurnId !== null ? "working" : "idle";
-    clearDisplayedAsk();
-    const next = st.asksBehind.shift();
-    if (next) {
-      handleServerRequest(projectId, next);
-    }
+    st.asks = st.asks.filter((a) => a !== ask);
+    st.status = askStatus(st);
+    showAsk(projectId);
     renderProjects();
   }
   // The projects module: the rail, one connection per open project, and the
@@ -13133,8 +13134,8 @@
         st.ready = false;
         st.inFlightTurnId = null;
         st.turnSessionId = "";
-        st.pendingAsk = null;
-        st.asksBehind = [];
+        st.asks = [];
+        showAsk(id);
         forgetTurnRecords(id);
         st.status = "idle";
         scheduleReconnect(id);
@@ -13527,16 +13528,16 @@
   // ---- the rail ----------------------------------------------------------
 
   /**
-   * Tell the person a project they are not looking at needs an answer.
+   * Tell the person a chat they are not looking at needs an answer.
    *
    * Only the desktop shell can raise a Windows notification, and only because
    * capabilities/core-page.json grants this page exactly that call; in a plain
    * browser there is nothing to call and the rail's badge is the whole signal.
-   * The active project never notifies — its prompt is already on screen.
+   * One whose prompt is on screen never notifies.
    * @param {string} projectId
    */
   function notifyAsking(projectId) {
-    if (projectId === currentProjectId) {
+    if (isDisplayedAskFor(projectId)) {
       return;
     }
     const entry = known.find((p) => p.id === projectId);
@@ -13748,6 +13749,9 @@
     item.dataset.projectId = projectId;
     item.dataset.sessionId = info.id;
     item.dataset.active = active ? "true" : "false";
+    // Its ask is raised with the chat; until then this is all that says so.
+    const asks = !active && sessionAsks(projectId, info.id);
+    item.dataset.asking = asks ? "true" : "false";
     item.title = info.tooltip;
     const parts = [
       {
@@ -13763,7 +13767,7 @@
         key: "time",
         render: (had) => {
           const a = railNode(had, "span", "rail-session-time");
-          a.textContent = info.age;
+          a.textContent = asks ? i18n("rail.asks") : info.age;
           return a;
         },
       },
@@ -16613,7 +16617,7 @@
       // name + arguments: what internal/core/skill.go reads, and what the
       // editor host sends. Any other spelling arrives as an empty name and
       // the command fails before it starts.
-      const r = (await conn.send("skill.invoke", { name, arguments: args })) || {};
+      const r = await sendRun(conn, "skill.invoke", { name, arguments: args });
       const head = i18n("web.skill_result", {
         name: r.skill || name,
         steps: r.steps || 0,
@@ -16628,6 +16632,20 @@
           ? i18n("web.unknown_command", { name })
           : actionFailed(i18n("web.do_run_skill", { name }), err),
       });
+    }
+  }
+
+  /**
+   * A skill or a workflow run by a command. What it asks the person names no
+   * chat, and goes with it.
+   * @param {any} conn @param {string} method @param {any} params
+   */
+  async function sendRun(conn, method, params) {
+    try {
+      return (await conn.send(method, params)) || {};
+    } finally {
+      dropTurnAsk(conn.projectId, "");
+      renderProjects();
     }
   }
 
@@ -16716,7 +16734,7 @@
     try {
       // Workflows run stage by stage against the model, so this waits for as
       // long as the run takes; the socket call carries no deadline of its own.
-      const r = (await conn.send("workflow.run", { name, arguments: args })) || {};
+      const r = await sendRun(conn, "workflow.run", { name, arguments: args });
       const stages = Array.isArray(r.stages) ? r.stages : [];
       const took = Number(r.duration_ms) || 0;
       const head = r.failure_reason
@@ -16908,9 +16926,11 @@
       const kept = new Set(remaining.map((op) => normPendingPath(op && op.path)));
       const held = st.pending.get(sessionId) || { ops: [], diff: [] };
       const diff = held.diff.filter((d) => kept.has(normPendingPath(d.path)));
-      keepPending(projectId, sessionId, { ops: remaining, diff });
+      const turnPaths = held.turnPaths && held.turnPaths.filter((p) => kept.has(normPendingPath(p)));
+      keepPending(projectId, sessionId, { ops: remaining, diff, turnPaths });
       if (onScreen) {
-        postPending(projectId, sessionId);
+        // restored: what is left was there before, for Auto too.
+        postPending(projectId, sessionId, { restored: true });
       }
     } else {
       keepPending(projectId, sessionId, null);
@@ -17067,15 +17087,13 @@
 
   /**
    * After a turn: what it never took waits no longer. Stopped by the person,
-   * it goes back into the composer; otherwise it goes out as one next turn
-   * once `saved` (the answer written into the session) has settled, so the two
-   * writes to the chat cannot cross. Only the chat on screen sends: a message
-   * typed in another one keeps waiting until that chat is opened again. Reports
-   * whether a next turn is coming.
-   * @param {string} projectId @param {boolean} stopped @param {Promise<any>} saved
+   * it goes back into the composer; otherwise it goes out as one next turn.
+   * Only the chat on screen sends: a message typed in another one keeps waiting
+   * until that chat is opened again. Reports whether a next turn is coming.
+   * @param {string} projectId @param {boolean} stopped
    * @param {string=} ended the session whose turn has just ended
    */
-  function drainSendQueue(projectId, stopped, saved, ended) {
+  function drainSendQueue(projectId, stopped, ended) {
     const queue = sendQueueOf(projectId);
     for (const it of queue) {
       it.coreId = "";
@@ -17113,17 +17131,16 @@
       text: items.map((it) => it.text).filter(Boolean).join("\n\n"),
       files: items.flatMap((it) => it.files),
     });
-    void Promise.resolve(saved)
-      .catch(() => undefined)
-      .then(() => {
-        const st = projectState(projectId);
-        if (projectId === currentProjectId && st.sessionId === sessionId && st.inFlightTurnId === null) {
-          void sendTurn(next);
-        } else {
-          queue.push(...items);
-          postSendQueue(projectId);
-        }
-      });
+    // Once the turn that has just ended is drawn to its end (sendTurn).
+    void Promise.resolve().then(() => {
+      const st = projectState(projectId);
+      if (projectId === currentProjectId && st.sessionId === sessionId && st.inFlightTurnId === null) {
+        void sendTurn(next);
+      } else {
+        queue.push(...items);
+        postSendQueue(projectId);
+      }
+    });
     return true;
   }
   // ---- the Browser view -----------------------------------------------------

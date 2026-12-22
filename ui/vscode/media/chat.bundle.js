@@ -454,6 +454,7 @@
       "rail.chats_one": "1 chat",
       "rail.chats_n": "{n} chats",
       "rail.waiting": " — waiting for you",
+      "rail.asks": "asks you",
       "rail.close_project": "Close project",
       "rail.forget_project": "Remove from list",
       "rail.delete_no_workspace": "The workspace is not open, so its chats cannot be deleted.",
@@ -487,7 +488,6 @@
       "web.no_workspace": "No workspace is open.",
       "web.no_editor": "This page has no editor to open {path} in. Open it in your own.",
       "web.no_editor_action": "This needs an editor, which this page does not have.",
-      "web.answer_not_saved": "The answer could not be saved in this chat: {reason}",
       "web.action_failed": "Could not {what}: {reason}",
       "web.do_list_providers": "list the providers",
       "web.do_set_model": "change the model",
@@ -518,9 +518,7 @@
       "web.branched":
         "Branched: this chat has everything up to that message, and the original is untouched. Ask it differently here.",
       "web.waiting_for_answer": "{name} is waiting for your answer",
-      "web.context_pressure": "The context is nearly full — the history will be summarised before the next step.",
-      "web.context_compacted": "History summarised; the turn carries on.",
-      "web.context_overflow": "Summarising the chat — {detail}",
+      "notice.max_steps": "The turn reached its step limit. The history is saved: write “continue” to go on.",
       "web.projects_not_listed": "Could not list the projects: {reason}",
       "web.project_not_opened": "Could not open {path}: {reason}",
       "web.project_not_closed": "Could not close the project: {reason}",
@@ -1382,6 +1380,7 @@
       "rail.chats_one": "1 чат",
       "rail.chats_n": "чатов: {n}",
       "rail.waiting": " — ждёт вас",
+      "rail.asks": "ждёт вас",
       "rail.close_project": "Закрыть проект",
       "rail.forget_project": "Убрать из списка",
       "rail.delete_no_workspace": "Проект не открыт, поэтому удалять его чаты нельзя.",
@@ -1415,7 +1414,6 @@
       "web.no_workspace": "Проект не открыт.",
       "web.no_editor": "На этой странице нет редактора, чтобы открыть {path}. Откройте файл в своём.",
       "web.no_editor_action": "Для этого нужен редактор, а на этой странице его нет.",
-      "web.answer_not_saved": "Не удалось сохранить ответ в этом чате: {reason}",
       "web.action_failed": "Не удалось {what}: {reason}",
       "web.do_list_providers": "получить список провайдеров",
       "web.do_set_model": "сменить модель",
@@ -1445,9 +1443,7 @@
       "web.attempt_n": "попытка {n}",
       "web.branched": "Создана ветка: здесь всё, что было до этого сообщения, исходный чат не тронут. Спросите иначе.",
       "web.waiting_for_answer": "{name} ждёт вашего ответа",
-      "web.context_pressure": "Контекст почти заполнен — перед следующим шагом история будет сжата.",
-      "web.context_compacted": "История сжата, ход продолжается.",
-      "web.context_overflow": "Сжимаю историю чата — {detail}",
+      "notice.max_steps": "Ход дошёл до лимита шагов. История сохранена: напишите «продолжай», чтобы идти дальше.",
       "web.projects_not_listed": "Не удалось получить список проектов: {reason}",
       "web.project_not_opened": "Не удалось открыть {path}: {reason}",
       "web.project_not_closed": "Не удалось закрыть проект: {reason}",
@@ -2381,9 +2377,10 @@
    * The edits waiting for review in the chat on screen. They belong to the
    * session whose turn staged them, so its name travels with them and back to
    * the host with the click that settles them. unlisted: the core says edits
-   * wait, and the host does not know which files.
+   * wait, and the host does not know which files. turnPaths: the files in
+   * which nothing but the running turn's work waits; null when nobody said.
    */
-  const NO_PENDING = { ops: [], diff: [], sessionId: "", projectId: "", unlisted: false };
+  const NO_PENDING = { ops: [], diff: [], sessionId: "", projectId: "", unlisted: false, turnPaths: null };
   let pendingState = NO_PENDING;
   // The review bar opens as one line — files, +/− and the two buttons — and
   // shows its diffs only when asked: the full list took half the window.
@@ -2457,6 +2454,10 @@
   let typingIndicatorEl = null;
   /** Raw streamed assistant text before final-envelope stripping. */
   let streamRawText = "";
+  /** The bubbles of the step being answered: an answer the core refuses takes them back. @type {HTMLElement[]} */
+  let stepTexts = [];
+  /** What the turn being drawn has been said to do already: each notice stands once. */
+  let turnNotices = new Set();
   let modeId = typeof saved.modeId === "string" && MODES.some((m) => m.id === saved.modeId) ? saved.modeId : "agent";
   let providerModelsCatalog = null;
   let modelMenuFilter = "";
@@ -3351,12 +3352,14 @@
   /**
    * How a finished call ended: "ok", "failed" or "skipped" (refused, or never
    * run). The core says so in the result's text rather than out of band, so
-   * this is the only signal a renderer has.
+   * this is the only signal a renderer has. One the turn ended without says
+   * "interrupted", under what its command had printed.
    */
   function toolCallOutcome(result) {
     const s = String(result || "").trimStart();
     if (s.startsWith("skipped: ")) return "skipped";
     if (/^error[:\s]/i.test(s) || /^\{"(error"|ok":false)/i.test(s)) return "failed";
+    if (s === "interrupted" || s.endsWith("\n[interrupted]")) return "failed";
     return "ok";
   }
 
@@ -3574,11 +3577,16 @@
   // Access "Auto" is the person's word that the agent writes and runs without
   // asking. A turn keeps the flags it was sent with, so switching to Auto in
   // the middle of one changed nothing: the bar kept asking to accept every
-  // edit. Under Auto the bar settles itself.
+  // edit. Under Auto the bar settles what the running turn did — and only
+  // that: an edit left waiting from before is the person's to decide, as it is
+  // when the turn itself writes to disk.
   function maybeAutoApplyPending() {
     if (accessId !== "auto" || !(pendingState.ops.length || pendingState.diff.length)) return;
+    // null: a core before protocol 27, which does not say whose edits these are.
+    const own = pendingState.turnPaths;
+    if (own && !own.length) return;
     // auto: no "changes applied" line per edit — under Auto that is every edit.
-    host.postMessage({ type: "applyPending", auto: true, ...pendingOwner() });
+    host.postMessage({ type: "applyPending", auto: true, ...pendingOwner(), ...(own ? { paths: own } : {}) });
   }
 
   /**
@@ -4056,6 +4064,8 @@
     turnToolCount = { read: 0, search: 0, write: 0, other: 0 };
     turnToolFirstStart = 0;
     turnToolLastEnd = 0;
+    stepTexts = [];
+    turnNotices = new Set();
   }
 
   // noteTurnToolStart/End track the group's wall clock. The TUI's tool group
@@ -4104,8 +4114,71 @@
       return;
     }
     assistantBubble.classList.add("turn-text-segment");
+    stepTexts.push(assistantBubble);
     assistantBubble = null;
     streamRawText = "";
+  }
+
+  /**
+   * A step of the turn ended: what the next one says is a paragraph of its
+   * own. The words of an answer the core refused (a path it could not find, an
+   * open checklist) go: the model answers again.
+   * @param {boolean} invalid
+   */
+  function endStep(invalid) {
+    commitPreToolText();
+    finalizeReasoningSummary();
+    if (invalid) {
+      for (const el of stepTexts) el.remove();
+    }
+    stepTexts = [];
+  }
+
+  /** What is drawn next belongs below what is there, not into it. */
+  function closeAnswer() {
+    commitPreToolText();
+    finalizeReasoningSummary();
+    settleToolTrace();
+    resetTurnState();
+  }
+
+  // Housekeeping the core tells of in words of its own: news, not a failure.
+  // The rest of a turn's notices are what went wrong, in the core's words.
+  const NOTICE_LINES = [
+    ["CONTEXT_PRESSURE", "notice.context_nearly_full"],
+    ["CONTEXT_COMPACTED", "notice.compaction_done"],
+    ["контекст переполнен", "notice.compaction"],
+    ["MAX_STEPS", "notice.max_steps"],
+    ["the turn was stopped", "turn.stopped"],
+  ];
+
+  /**
+   * One line about the turn itself, where it happened: live from the event,
+   * and from the saved answer alike (uimodel.noticeOf in the core reads an
+   * event the same way).
+   * @param {string} kind "info", "retry", "error"; "" for an event, which has none
+   * @param {string} raw the core's own text
+   */
+  function drawNotice(kind, raw) {
+    const text = String(raw || "").trim();
+    if (!text || text.includes("Model returned an empty response") || turnNotices.has(text)) {
+      return;
+    }
+    turnNotices.add(text);
+    // It happened after what stands above it, and the answer goes on below.
+    commitPreToolText();
+    finalizeReasoningSummary();
+    const known = NOTICE_LINES.find(([start]) => text.startsWith(start));
+    const moved = /^mode: (\S+) → (\S+)$/.exec(text);
+    let line = text;
+    if (known) line = i18n(known[1], { detail: text });
+    else if (moved) line = i18n("mode.switched", { from: modeName(moved[1]), to: modeName(moved[2]) });
+    appendMsg(known || kind === "info" || kind === "success" ? "system" : "error", line);
+  }
+
+  /** @param {string} id */
+  function modeName(id) {
+    return (MODES.find((m) => m.id === id) || { label: id }).label;
   }
 
   /** @returns {HTMLElement | null} */
@@ -4226,6 +4299,8 @@
 
   /** Streamed reasoning: the text goes into the open thought's row. */
   function appendReasoning(chunk) {
+    // What it says after this thought is said below it.
+    if (assistantBubble) commitPreToolText();
     const body = ensureReasoning();
     if (!body || !reasoningDetails) return;
     body.textContent = (body.textContent || "") + chunk;
@@ -7328,65 +7403,81 @@
   }
 
   /** @param {string} text @param {{ reasoning?: string; toolBlocks?: any[] }} opts */
-  function appendHistoryAssistantTurn(text, opts) {
-    if (!messagesEl) {
+  /** One saved call, drawn by the messages that drew it live. @param {any} tb */
+  function drawSavedCall(tb) {
+    const id = tb.id || `${tb.name}-${toolBlocks.size}`;
+    const head = { toolCallId: id, toolName: tb.name || "tool", restored: true };
+    handleToolBlock({ ...head, phase: "start" });
+    if (tb.argsRaw) {
+      handleToolBlock({ ...head, phase: "update", argsDelta: tb.argsRaw });
+    }
+    const block = toolBlocks.get(id);
+    if (tb.status === "running") {
+      if (tb.result) showCommandOutput(block, tb.result);
       return;
     }
-    resetTurnState();
-    assistantTurn = document.createElement("div");
-    assistantTurn.className = "msg assistant-turn";
-    assistantTurnInner = document.createElement("div");
-    assistantTurnInner.className = "assistant-turn-inner";
-    assistantTurn.appendChild(assistantTurnInner);
-    messagesEl.appendChild(assistantTurn);
-
-    // A saved turn keeps its reasoning as one text: one Think row at the head
-    // of the trace, the way the live turn began.
-    const reasoning = (opts?.reasoning || "").trim();
-    if (reasoning) {
-      makeThinkRow(reasoning);
-    }
-
-    const tools = Array.isArray(opts?.toolBlocks) ? opts.toolBlocks : [];
-    for (const tb of tools) {
-      const id = tb.id || `${tb.name}-${toolBlocks.size}`;
-      handleToolBlock({ phase: "start", toolCallId: id, toolName: tb.name || "tool", restored: true });
-      if (tb.argsRaw) {
-        handleToolBlock({
-          phase: "update",
-          toolCallId: id,
-          toolName: tb.name || "tool",
-          argsDelta: tb.argsRaw,
-          restored: true,
-        });
-      }
-      handleToolBlock({
-        phase: "complete",
-        toolCallId: id,
-        toolName: tb.name || "tool",
-        content: tb.result || "",
-        diagnostics: tb.diagnostics,
-        durationMs: tb.durationMs,
-        restored: true,
-      });
-      if (toolKind(tb.name) === "write" && (tb.diffBefore !== undefined || tb.diffAfter !== undefined)) {
-        const block = toolBlocks.get(id);
-        const fp = toolPathFromArgs(tb.name || "", tb.argsRaw || "", tb.result || "");
-        if (fp && isMutatingToolBlock(block)) {
-          rememberBlockDiff(block, tb.diffBefore || "", tb.diffAfter || "");
-          void attachInlineToolDiff(block, fp, tb.diffBefore || "", tb.diffAfter || "");
-        }
+    handleToolBlock({
+      ...head,
+      phase: "complete",
+      content: tb.result || "",
+      diagnostics: tb.diagnostics,
+      durationMs: tb.durationMs,
+    });
+    if (toolKind(tb.name) === "write" && (tb.diffBefore !== undefined || tb.diffAfter !== undefined)) {
+      const fp = toolPathFromArgs(tb.name || "", tb.argsRaw || "", tb.result || "");
+      if (fp && isMutatingToolBlock(block)) {
+        rememberBlockDiff(block, tb.diffBefore || "", tb.diffAfter || "");
+        void attachInlineToolDiff(block, fp, tb.diffBefore || "", tb.diffAfter || "");
       }
     }
+  }
 
-    if (text) {
-      assistantBubble = document.createElement("div");
-      applyAssistantMarkdown(assistantBubble, text);
-      assistantTurnInner.appendChild(assistantBubble);
+  /**
+   * The parts of a saved answer in the order it was made. One saved before the
+   * order was kept has its thoughts, its calls and its words, and no more.
+   * @param {any} m a "history" row
+   */
+  function savedParts(m) {
+    if (Array.isArray(m.segments) && m.segments.length) {
+      return m.segments;
     }
+    const parts = [];
+    if (m.reasoning) parts.push({ kind: "reasoning", text: m.reasoning });
+    if (Array.isArray(m.toolBlocks) && m.toolBlocks.length) parts.push({ kind: "tools", tools: m.toolBlocks });
+    if (m.text) parts.push({ kind: "text", text: m.text });
+    return parts;
+  }
 
-    settleToolTrace();
+  /**
+   * A saved answer, drawn as it was drawn live: the same parts in the same
+   * order through the same functions, so a reopened chat looks the way it did.
+   * @param {any} m a "history" row
+   */
+  function drawSavedAnswer(m) {
     resetTurnState();
+    for (const part of savedParts(m)) {
+      switch (part.kind) {
+        case "reasoning":
+          appendReasoning(part.text || "");
+          finalizeReasoningSummary();
+          break;
+        case "text":
+          if (ensureAssistant()) {
+            streamRawText = part.text || "";
+            commitPreToolText();
+          }
+          break;
+        case "tools":
+          (part.tools || []).forEach(drawSavedCall);
+          break;
+        case "notice":
+          drawNotice(part.noticeKind || "retry", part.text || "");
+          break;
+        default:
+          break;
+      }
+    }
+    closeAnswer();
     void syncToolDiffPreviews();
     followLog();
   }
@@ -7451,15 +7542,10 @@
     }
   }
 
-  /** @param {string} role @param {string} text @param {{ uiIndex?: number; files?: any[]; reasoning?: string; toolBlocks?: any[] }} [opts] */
+  /** @param {string} role @param {string} text @param {{ uiIndex?: number; files?: any[] }} [opts] */
   function appendMsg(role, text, opts) {
     if (!messagesEl) {
       return null;
-    }
-    // A saved answer is the stream as it came, the closing {"patches":[]}
-    // included: the live bubble strips it, so a reopened chat must too.
-    if (role === "assistant" && typeof text === "string") {
-      text = stripFinalEnvelope(text);
     }
     const el = document.createElement("div");
     el.className = `msg ${role}`;
@@ -7473,14 +7559,6 @@
       if (typeof opts?.uiIndex === "number") {
         addCheckpointButtons(el, opts.uiIndex);
       }
-    } else if (role === "system") {
-      el.className = "msg system";
-      el.textContent = text;
-    } else if (role === "assistant" && (opts?.toolBlocks?.length || opts?.reasoning)) {
-      appendHistoryAssistantTurn(text, opts);
-      return null;
-    } else if (role === "assistant") {
-      applyAssistantMarkdown(el, text);
     } else {
       el.textContent = text;
     }
@@ -7587,8 +7665,6 @@
         // The next thought after this call is a row of its own, below it.
         finalizeReasoningSummary();
         bumpToolTraceCount(msg.toolName);
-      } else {
-        assistantBubble = null;
       }
       toolArgs.set(id, "");
       const block = document.createElement("div");
@@ -7697,7 +7773,9 @@
       if (body && msg.content && folds) {
         // The whole result, not a slice of it. It used to be cut at 8000
         // characters with an ellipsis and no way back to the rest; the
-        // body now folds instead, and unfolds on request.
+        // body now folds instead, and unfolds on request. What the command
+        // printed was whole while it ran; from here it is one more result.
+        delete block.dataset.bodyExpanded;
         setToolBodyContent(block, msg.content);
         body.classList.add("hidden");
       }
@@ -7727,7 +7805,7 @@
       }
       syncToolDiffStats();
       toolArgs.delete(id);
-      assistantBubble = null;
+      if (msg.scope !== "child") commitPreToolText();
       if (busy) {
         setChromeHint("", false);
       }
@@ -7736,8 +7814,13 @@
     followLog();
   }
 
-  function appendExecChunk(step, chunk) {
-    const block = execSteps.get(step);
+  /** @param {number} step @param {string} chunk @param {string} id the call's, when the host knows it */
+  function appendExecChunk(step, chunk, id) {
+    showCommandOutput((id && toolBlocks.get(id)) || execSteps.get(step), chunk);
+  }
+
+  /** What a running command prints, under its open head. @param {any} block @param {string} chunk */
+  function showCommandOutput(block, chunk) {
     if (!block) return;
     const body = block.querySelector(".tool-body");
     const head = block.querySelector(".tool-head");
@@ -9331,7 +9414,9 @@
       accessId = id;
       syncAccessUi();
       closeMenus();
-      maybeAutoApplyPending();
+      // Mid-turn, the turn's edits stop waiting. With no turn running they are
+      // what was left for review before Auto was on.
+      if (busy) maybeAutoApplyPending();
     }
   });
 
@@ -9778,6 +9863,7 @@
           sessionId: String(msg.sessionId || ""),
           projectId: String(msg.projectId || ""),
           unlisted: msg.unlisted === true,
+          turnPaths: Array.isArray(payload.turnPaths) ? payload.turnPaths.map(String) : null,
         };
         diffReviewCursor = 0;
         renderPendingBar();
@@ -9892,14 +9978,18 @@
       case "history": {
         const list = Array.isArray(msg.messages) ? msg.messages : [];
         const renderOne = (m) => {
-          const role = m.role === "user" ? "user" : m.role === "system" ? "error" : "assistant";
-          const opts = {
-            uiIndex: typeof m.uiIndex === "number" ? m.uiIndex : undefined,
-            files: Array.isArray(m.files) ? m.files : undefined,
-            reasoning: typeof m.reasoning === "string" ? m.reasoning : undefined,
-            toolBlocks: Array.isArray(m.toolBlocks) ? m.toolBlocks : undefined,
-          };
-          appendMsg(role, m.text || "", opts);
+          if (m.role === "user") {
+            appendMsg("user", m.text || "", {
+              uiIndex: typeof m.uiIndex === "number" ? m.uiIndex : undefined,
+              files: Array.isArray(m.files) ? m.files : undefined,
+            });
+          } else if (m.role === "system") {
+            // A line a client kept in the chat: what a command answered, why
+            // something did not go. Only the second is a failure.
+            appendMsg(m.systemKind === "error" ? "error" : "system", m.text || "");
+          } else {
+            drawSavedAnswer(m);
+          }
         };
         // Long sessions: render only the tail eagerly. Hundreds of markdown
         // bubbles + diff cards freeze the webview for seconds; older messages
@@ -9951,18 +10041,16 @@
         // A message the user sent during the turn reached the model. It goes
         // into the chat where the model got it, and what the agent does next
         // starts below it rather than streaming into the part above.
-        commitPreToolText();
+        closeAnswer();
         appendMsg("user", msg.text, {
           files: Array.isArray(msg.files) ? msg.files : undefined,
         });
-        assistantTurn = null;
-        assistantTurnInner = null;
-        assistantBubble = null;
-        streamRawText = "";
-        toolTraceEl = null;
-        toolTraceSummary = null;
-        reasoningDetails = null;
-        reasoningBody = null;
+        break;
+      case "stepDone":
+        endStep(msg.invalid === true);
+        break;
+      case "turnNotice":
+        drawNotice(String(msg.kind || ""), String(msg.text || ""));
         break;
       case "restoreDraft":
         // Messages that never reached the turn come back to the composer
@@ -10066,8 +10154,6 @@
           syncModeUi();
           host.setState({ ...(host.getState() || {}), modeId });
         }
-        const label = (id) => (MODES.find((m) => m.id === id) || { label: id }).label;
-        appendMsg("system", i18n("mode.switched", { from: label(msg.from), to: label(msg.to) }));
         break;
       }
       case "diffViewer":
@@ -10086,7 +10172,7 @@
         break;
       case "execChunk":
         if (typeof msg.step === "number" && typeof msg.chunk === "string") {
-          appendExecChunk(msg.step, msg.chunk);
+          appendExecChunk(msg.step, msg.chunk, msg.toolCallId || "");
         }
         break;
       case "todosUpdate":
@@ -10225,14 +10311,10 @@
         break;
       case "turnComplete":
         noteLeadTurn("end");
-        flushAssistantMarkdown();
-        finalizeReasoningSummary();
-        settleToolTrace();
+        closeAnswer();
         if (!msg.queuedNext) {
           setBusy(false);
         }
-        assistantBubble = null;
-        resetTurnState();
         if (!msg.ok) {
           setChromeHint(i18n("turn.failed"), true);
         }

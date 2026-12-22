@@ -691,7 +691,9 @@
       accessId = id;
       syncAccessUi();
       closeMenus();
-      maybeAutoApplyPending();
+      // Mid-turn, the turn's edits stop waiting. With no turn running they are
+      // what was left for review before Auto was on.
+      if (busy) maybeAutoApplyPending();
     }
   });
 

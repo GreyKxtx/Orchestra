@@ -1,9 +1,11 @@
 package core
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -83,6 +85,16 @@ func turnFailure(err error) error {
 		return errors.New(pe.Message)
 	}
 	return err
+}
+
+// saysCancelled reports whether err is what cancelled work says last. A
+// provider's client passes it on as text.
+func saysCancelled(err error) bool {
+	if err == nil {
+		return false
+	}
+	text := strings.ToLower(err.Error())
+	return errors.Is(err, context.Canceled) || strings.Contains(text, "canceled") || strings.Contains(text, "cancelled")
 }
 
 // saveSession writes the session to disk; the turn goes on without it.
