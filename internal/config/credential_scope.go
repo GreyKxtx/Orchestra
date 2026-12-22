@@ -1,0 +1,348 @@
+package config
+
+import (
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+
+	llmpkg "github.com/orchestra/orchestra/llm"
+	"gopkg.in/yaml.v3"
+)
+
+// Where a credential may go.
+//
+// endpointRisk compares one block with the same block of the user's config: a
+// project's llm.api_base and the user's llm.api_key. But a credential travels
+// between blocks: embed takes llm's key, a named provider inherits llm's key
+// and token source or its address, embed.provider pairs one block's key with
+// another's address. A project that set `embed.api_base` alone got the user's
+// OpenAI key with the first index.
+//
+// So the question is asked of the code that answers it. The layers are merged
+// as Load merges them, with every credential replaced by a mark that says
+// whose it is; FindProvider and ResolvedEmbed resolve that config, and each
+// pair of a mark and an address they produce must be one the owner's layers
+// alone produce too. The other pairs are what the project adds: they join the
+// slice the user trusts, and until then the blocks are isolated.
+
+// credMark starts a credential's stand-in; the owner and the block follow.
+const credMark = "credential of "
+
+const (
+	ownerUser    = "user"    // ~/.orchestra/config.yml
+	ownerLocal   = "local"   // .orchestra.local.yml
+	ownerProject = "project" // .orchestra.yml: ${VAR} references and auth blocks
+)
+
+// markCredentials returns the layer's endpoint blocks with each credential
+// replaced by its mark. A literal key in the project's own file is the
+// project's to send where it likes and stays as it is.
+func markCredentials(m map[string]any, owner string) map[string]any {
+	out := map[string]any{}
+	for _, k := range []string{"llm", "embed", "providers"} {
+		if v, ok := m[k]; ok {
+			out[k] = cloneValue(v)
+		}
+	}
+	for _, pat := range endpointBlocks {
+		for _, p := range expandPath(out, pat) {
+			bm := blockMap(out, p)
+			if bm == nil {
+				continue
+			}
+			mark := credMark + owner + ": " + strings.Join(p, ".")
+			if v := bm["api_key"]; v != nil {
+				key := strings.TrimSpace(fmt.Sprint(v))
+				if key != "" && (owner != ownerProject || strings.Contains(key, "${")) {
+					bm["api_key"] = mark
+				}
+			}
+			if bm["auth"] != nil {
+				bm["auth"] = map[string]any{"token_command": []any{mark}}
+			}
+		}
+	}
+	return out
+}
+
+// markedConfig merges marked layers, lowest first, into the endpoint settings
+// Load would make of them.
+func markedConfig(layers ...map[string]any) (*ProjectConfig, error) {
+	merged := map[string]any{}
+	for _, l := range layers {
+		merged = deepMergeMaps(merged, cloneMap(l))
+	}
+	data, err := yaml.Marshal(merged)
+	if err != nil {
+		return nil, fmt.Errorf("workspace trust: %w", err)
+	}
+	var c ProjectConfig
+	if err := yaml.Unmarshal(data, &c); err != nil {
+		return nil, fmt.Errorf("failed to parse config file: %w", err)
+	}
+	return &c, nil
+}
+
+// credentialFlow is one credential on its way to one address.
+type credentialFlow struct{ block, mark, base string }
+
+// credentialFlows are the marked credentials the config would send, in a
+// fixed order: llm, the providers by name, embed.
+func (c *ProjectConfig) credentialFlows() []credentialFlow {
+	token := func(l LLMConfig) func() (string, error) {
+		if l.Auth == nil || len(l.Auth.TokenCommand) == 0 {
+			return nil
+		}
+		mark := l.Auth.TokenCommand[0]
+		return func() (string, error) { return mark, nil }
+	}
+	m := *c
+	m.LLM.TokenSource = token(m.LLM)
+	m.Providers = make(map[string]LLMConfig, len(c.Providers))
+	for name, p := range c.Providers {
+		p.TokenSource = token(p)
+		m.Providers[name] = p
+	}
+
+	var out []credentialFlow
+	add := func(block, provider, base, key string, src func() (string, error)) {
+		base = scopedBase(base, provider)
+		if strings.HasPrefix(key, credMark) {
+			out = append(out, credentialFlow{block, key, base})
+		}
+		if src != nil {
+			if mark, _ := src(); strings.HasPrefix(mark, credMark) {
+				out = append(out, credentialFlow{block, mark, base})
+			}
+		}
+	}
+	add("llm", m.LLM.Provider, m.LLM.APIBase, m.LLM.APIKey, m.LLM.TokenSource)
+	for _, name := range slices.Sorted(maps.Keys(m.Providers)) {
+		p, _ := m.FindProvider(name)
+		provider := p.Provider
+		if strings.TrimSpace(provider) == "" {
+			provider = name
+		}
+		add("providers."+name, provider, p.APIBase, p.APIKey, p.TokenSource)
+	}
+	e := m.ResolvedEmbed()
+	add("embed", e.Provider, e.APIBase, e.APIKey, nil)
+	return out
+}
+
+// scopedBase is the address two spellings of one endpoint share: scheme and
+// host in lower case, no trailing slash or /v1. A blank one is the
+// catalogue's default for the provider.
+func scopedBase(base, provider string) string {
+	base = NormalizeAPIBase(base)
+	if base == "" {
+		if cat, ok := llmpkg.FindCatalogProvider(strings.TrimSpace(provider)); ok {
+			base = NormalizeAPIBase(cat.DefaultAPIBase)
+		}
+	}
+	base = strings.TrimSuffix(base, "/v1")
+	if scheme, rest, ok := strings.Cut(base, "://"); ok {
+		host, path, slash := strings.Cut(rest, "/")
+		base = strings.ToLower(scheme) + "://" + strings.ToLower(host)
+		if slash {
+			base += "/" + path
+		}
+	}
+	return base
+}
+
+// credentialScope is what the workspace's layers do with credentials that are
+// not theirs.
+type credentialScope struct {
+	// endpoints are the addresses, by block, that would receive one and are
+	// not in the slice already: trusting the workspace covers them.
+	endpoints map[string]string
+	// isolated are the blocks that get no such credential until then.
+	isolated map[string]isolation
+}
+
+// isolation is what an untrusted workspace's block may send.
+type isolation struct {
+	// ownKeyOnly replaces the block's credentials by key, the one the layer
+	// that set its address wrote literally (often ""). Without it the block
+	// keeps its credentials, which are the user's for that address, and only
+	// takes none from another endpoint.
+	ownKeyOnly bool
+	key        string
+}
+
+// scopeCredentials compares the flows of the whole config with those of the
+// layers each credential comes from.
+func (l configLayers) scopeCredentials() (credentialScope, error) {
+	s := credentialScope{endpoints: map[string]string{}, isolated: map[string]isolation{}}
+	covered := map[string]bool{}                                 // addresses the slice names already
+	for _, layer := range []map[string]any{l.project, l.local} { // local wins, as when merging
+		for block, key := range endpointKeys(layer, l.global) {
+			s.isolated[block] = isolation{ownKeyOnly: true, key: key}
+			if base, _ := blockMap(layer, blockPath(block))["api_base"].(string); base != "" {
+				covered[scopedBase(base, "")] = true
+			}
+		}
+	}
+
+	user, local := markCredentials(l.global, ownerUser), markCredentials(l.local, ownerLocal)
+	project := markCredentials(l.project, ownerProject)
+	stripped := func(m map[string]any, owner string) map[string]any {
+		m = cloneMap(m)
+		stripUntrusted(m)
+		return markCredentials(m, owner)
+	}
+	strippedLocal, strippedProject := stripped(l.local, ownerLocal), stripped(l.project, ownerProject)
+
+	// allowed: a user's credential where the user's config sends it, a local
+	// one where the two user-side layers do.
+	allowed := map[credentialFlow]bool{}
+	for owner, layers := range map[string][]map[string]any{ownerUser: {user}, ownerLocal: {user, local}} {
+		c, err := markedConfig(layers...)
+		if err != nil {
+			return s, err
+		}
+		for _, f := range c.credentialFlows() {
+			if strings.HasPrefix(f.mark, credMark+owner+":") {
+				allowed[credentialFlow{mark: f.mark, base: f.base}] = true
+			}
+		}
+	}
+	foreign := func(c *ProjectConfig) []credentialFlow {
+		return slices.DeleteFunc(c.credentialFlows(), func(f credentialFlow) bool {
+			return allowed[credentialFlow{mark: f.mark, base: f.base}]
+		})
+	}
+
+	full, err := markedConfig(user, project, local)
+	if err != nil {
+		return s, err
+	}
+	// The same without the settings an untrusted workspace loses: dropping one
+	// — a provider's own auth, say — can open a flow it was in the way of.
+	reduced, err := markedConfig(user, strippedProject, strippedLocal)
+	if err != nil {
+		return s, err
+	}
+	for _, f := range append(foreign(full), foreign(reduced)...) {
+		if !covered[f.base] {
+			covered[f.base] = true
+			s.endpoints[f.block] = f.base
+		}
+	}
+
+	// Isolate until nothing foreign is left. A block first loses only what it
+	// would take from others; if its own credential is the one that strays, it
+	// goes too.
+	for range 2*len(reduced.Providers) + 4 {
+		c := *reduced
+		c.Providers = maps.Clone(reduced.Providers)
+		c.isolateCredentials(s.isolated)
+		left := foreign(&c)
+		if len(left) == 0 {
+			break
+		}
+		for _, f := range left {
+			key, theirs := l.addressedKey(f.block)
+			_, again := s.isolated[f.block]
+			s.isolated[f.block] = isolation{ownKeyOnly: theirs || again || f.block == "llm" || f.block == "embed", key: key}
+		}
+	}
+	return s, nil
+}
+
+// addressedKey reports whether the project or the local overlay sets the
+// block's address, and the key that same layer wrote literally.
+func (l configLayers) addressedKey(block string) (key string, theirs bool) {
+	for _, layer := range []map[string]any{l.local, l.project} {
+		bm := blockMap(layer, blockPath(block))
+		if base, _ := bm["api_base"].(string); strings.TrimSpace(base) != "" {
+			key, _ = bm["api_key"].(string)
+			if strings.Contains(key, "${") {
+				key = ""
+			}
+			return key, true
+		}
+	}
+	return "", false
+}
+
+// addresses are the endpoints the workspace's files name.
+func (l configLayers) addresses() map[string]bool {
+	out := map[string]bool{}
+	for _, layer := range []map[string]any{l.project, l.local} {
+		for _, pat := range endpointBlocks {
+			for _, p := range expandPath(layer, pat) {
+				if base, _ := blockMap(layer, p)["api_base"].(string); strings.TrimSpace(base) != "" {
+					out[scopedBase(base, "")] = true
+				}
+			}
+		}
+	}
+	return out
+}
+
+// broughtEndpoints are the providers and embed blocks whose address the
+// workspace's files set. Until the user has trusted the workspace they take a
+// credential only from a block with the same address: a key typed in later
+// must not reach them either.
+func (l configLayers) broughtEndpoints() []string {
+	var out []string
+	for _, layer := range []map[string]any{l.project, l.local} {
+		for _, pat := range [][]string{{"embed"}, {"providers", "*"}} {
+			for _, p := range expandPath(layer, pat) {
+				block := strings.Join(p, ".")
+				if _, theirs := l.addressedKey(block); theirs {
+					out = append(out, block)
+				}
+			}
+		}
+	}
+	return out
+}
+
+// blockPath splits an endpoint block's name; a provider's may hold dots.
+func blockPath(block string) []string {
+	if name, ok := strings.CutPrefix(block, "providers."); ok {
+		return []string{"providers", name}
+	}
+	return []string{block}
+}
+
+// isolateCredentials applies the isolation of an untrusted workspace. Runs
+// before ${VAR} expansion.
+func (c *ProjectConfig) isolateCredentials(isolated map[string]isolation) {
+	for block, iso := range isolated {
+		c.keepToOwnEndpoint(block)
+		if !iso.ownKeyOnly {
+			continue
+		}
+		switch path := blockPath(block); {
+		case block == "llm":
+			c.LLM.APIKey = iso.key
+			c.LLM.Auth = nil
+		case block == "embed":
+			c.Embed.APIKey = iso.key
+		case len(path) == 2:
+			if p, ok := c.Providers[path[1]]; ok {
+				p.APIKey = iso.key
+				p.Auth = nil
+				c.Providers[path[1]] = p
+			}
+		}
+	}
+}
+
+// keepToOwnEndpoint makes FindProvider and ResolvedEmbed give the block no
+// credential configured for another address.
+func (c *ProjectConfig) keepToOwnEndpoint(block string) {
+	if c.ownEndpoint == nil {
+		c.ownEndpoint = map[string]bool{}
+	}
+	c.ownEndpoint[block] = true
+}
+
+func sameEndpoint(a, b string) bool {
+	return strings.TrimSpace(a) != "" && scopedBase(a, "") == scopedBase(b, "")
+}

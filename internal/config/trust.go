@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -245,13 +246,32 @@ func (l configLayers) savedByUser(cfg *ProjectConfig) bool {
 // content replaced by data. It hashes what the save wrote and what was read
 // before it, never the disk again: a file that changes during the save is not
 // in the record, so it is asked about.
+//
+// One thing is asked about all the same: in a workspace the user was never
+// asked to trust, a key just saved that would also go to an address the
+// repository brought. The user gave the key to one endpoint, not to that one.
 func (l configLayers) trustWithProject(data []byte) error {
+	brought := map[string]bool{}
+	if before, err := l.evaluateTrust(); err != nil {
+		return err
+	} else if before.trust.Hash == "" {
+		brought = l.addresses()
+	}
 	m, err := parseLayer(filepath.Base(l.configPath), data)
 	if err != nil {
 		return err
 	}
 	l.projectData, l.project = data, m
-	hash, err := l.trustHash()
+	scope, err := l.scopeCredentials()
+	if err != nil {
+		return err
+	}
+	for _, base := range scope.endpoints {
+		if brought[base] {
+			return nil
+		}
+	}
+	hash, err := l.trustHash(scope)
 	if err != nil {
 		return err
 	}
@@ -269,10 +289,9 @@ func WorkspaceTrustStatus(configPath string) (WorkspaceTrust, error) {
 type trustGate struct {
 	trust WorkspaceTrust
 	// isolated lists the model-endpoint blocks ("llm", "embed",
-	// "providers.<name>") whose api_base the untrusted layers set, with the
-	// literal key those layers gave (possibly ""): the only key such an
-	// endpoint may receive.
-	isolated map[string]string
+	// "providers.<name>") an untrusted workspace would send the user's
+	// credentials from, with what they may send instead.
+	isolated map[string]isolation
 }
 
 // evaluateWorkspaceTrust reads the project's layers and decides.
@@ -285,7 +304,7 @@ func evaluateWorkspaceTrust(configPath string) (trustGate, error) {
 }
 
 // trustSlice is the workspace's dangerous settings, by the file they are in.
-func (l configLayers) trustSlice() map[string]any {
+func (l configLayers) trustSlice(scope credentialScope) map[string]any {
 	slice := map[string]any{}
 	for name, layer := range map[string]map[string]any{"project": l.project, "local": l.local} {
 		if s := dangerousSlice(layer, l.global); len(s) > 0 {
@@ -295,12 +314,15 @@ func (l configLayers) trustSlice() map[string]any {
 	if len(l.mcpJSON) > 0 {
 		slice["mcp_json"] = string(l.mcpJSON)
 	}
+	if len(scope.endpoints) > 0 {
+		slice["endpoints"] = scope.endpoints
+	}
 	return slice
 }
 
 // trustHash fingerprints the dangerous slice; "" when there is none.
-func (l configLayers) trustHash() (string, error) {
-	slice := l.trustSlice()
+func (l configLayers) trustHash(scope credentialScope) (string, error) {
+	slice := l.trustSlice(scope)
 	if len(slice) == 0 {
 		return "", nil
 	}
@@ -315,7 +337,11 @@ func (l configLayers) trustHash() (string, error) {
 // evaluateTrust decides whether the layers' dangerous settings take effect.
 func (l configLayers) evaluateTrust() (trustGate, error) {
 	g := trustGate{trust: WorkspaceTrust{Enforced: trustEnforced()}}
-	hash, err := l.trustHash()
+	scope, err := l.scopeCredentials()
+	if err != nil {
+		return g, err
+	}
+	hash, err := l.trustHash(scope)
 	if err != nil {
 		return g, err
 	}
@@ -329,25 +355,18 @@ func (l configLayers) evaluateTrust() (trustGate, error) {
 		return g, nil
 	}
 
-	seen := map[string]bool{}
 	for _, layer := range []map[string]any{l.project, l.local} {
-		for _, name := range ignoredNames(layer, l.global) {
-			if !seen[name] {
-				seen[name] = true
-				g.trust.Ignored = append(g.trust.Ignored, name)
-			}
-		}
+		g.trust.Ignored = append(g.trust.Ignored, ignoredNames(layer, l.global)...)
+	}
+	for block := range scope.endpoints {
+		g.trust.Ignored = append(g.trust.Ignored, ignoredKeyName(block))
 	}
 	if len(l.mcpJSON) > 0 {
 		g.trust.Ignored = append(g.trust.Ignored, MCPJSONName)
 	}
 	sort.Strings(g.trust.Ignored)
-	g.isolated = map[string]string{}
-	for _, layer := range []map[string]any{l.project, l.local} { // local wins, as when merging
-		for block, key := range endpointKeys(layer, l.global) {
-			g.isolated[block] = key
-		}
-	}
+	g.trust.Ignored = slices.Compact(g.trust.Ignored)
+	g.isolated = scope.isolated
 	return g, nil
 }
 
@@ -458,9 +477,13 @@ func ignoredNames(m, global map[string]any) []string {
 		out = append(out, "permissions.rules (allow)")
 	}
 	for block := range endpointKeys(m, global) {
-		out = append(out, block+".api_key (the project chose where it goes)")
+		out = append(out, ignoredKeyName(block))
 	}
 	return out
+}
+
+func ignoredKeyName(block string) string {
+	return block + ".api_key (the project chose where it goes)"
 }
 
 // endpointKeys maps each endpoint block the layer puts at risk
@@ -613,29 +636,6 @@ func setPath(m map[string]any, p []string, v any) {
 		cur = next
 	}
 	cur[p[len(p)-1]] = v
-}
-
-// isolateCredentials gives each endpoint the untrusted layers pointed
-// somewhere only the key those layers wrote literally — never one inherited
-// from ~/.orchestra/config.yml or read from the environment. Runs before
-// ${VAR} expansion.
-func (c *ProjectConfig) isolateCredentials(isolated map[string]string) {
-	for block, key := range isolated {
-		switch {
-		case block == "llm":
-			c.LLM.APIKey = key
-			c.LLM.Auth = nil
-		case block == "embed":
-			c.Embed.APIKey = key
-		case strings.HasPrefix(block, "providers."):
-			name := strings.TrimPrefix(block, "providers.")
-			if p, ok := c.Providers[name]; ok {
-				p.APIKey = key
-				p.Auth = nil
-				c.Providers[name] = p
-			}
-		}
-	}
 }
 
 // restoreUntrustedLeaves puts the settings Load left out of an untrusted

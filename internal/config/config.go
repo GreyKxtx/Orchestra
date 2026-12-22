@@ -607,6 +607,9 @@ type ProjectConfig struct {
 	// project's list would have replaced (keepDenies); not the project's, so
 	// Save leaves them out.
 	addedDenies map[string]bool
+	// ownEndpoint names the blocks ("embed", "providers.<name>") that take no
+	// credential configured for another address (credential_scope.go).
+	ownEndpoint map[string]bool
 	// loaded is set by Load; a config built in code (DefaultConfig, init)
 	// has no workspace it came from.
 	loaded bool
@@ -651,27 +654,29 @@ func (c *ProjectConfig) FindProvider(name string) (LLMConfig, bool) {
 	// Inherit credentials from main llm: when the named slot left them blank.
 	sameAsMain := strings.EqualFold(strings.TrimSpace(name), strings.TrimSpace(c.LLM.Provider)) ||
 		strings.EqualFold(strings.TrimSpace(cfg.Provider), strings.TrimSpace(c.LLM.Provider))
-	if strings.TrimSpace(cfg.APIKey) == "" && sameAsMain {
+	noBase := strings.TrimSpace(cfg.APIBase) == ""
+	noKey := strings.TrimSpace(cfg.APIKey) == ""
+	// Soft inherit: many TUI flows write key only under llm: while providers:
+	// hold api_base/model for orchestra roles on the same endpoint.
+	inherits := sameAsMain || noBase || NormalizeAPIBase(cfg.APIBase) == NormalizeAPIBase(c.LLM.APIBase)
+	inheritsBase := sameAsMain
+	if c.ownEndpoint["providers."+name] {
+		// Only as a pair: llm's key with llm's address.
+		inheritsBase = sameAsMain && noKey && cfg.Auth == nil
+		inherits = sameEndpoint(cfg.APIBase, c.LLM.APIBase) || (noBase && inheritsBase)
+	}
+	if noKey && inherits {
 		cfg.APIKey = c.LLM.APIKey
 	}
-	// A token source inherits on the same terms as the key, but never over a
-	// provider that declared its own auth block -- that would authenticate
-	// against the wrong identity while looking like it worked.
-	if cfg.TokenSource == nil && cfg.Auth == nil {
+	// A token source inherits on the same terms as the key, and never over a
+	// provider that has a credential of its own, a key or an auth block -- a
+	// token wins over a key, so that would authenticate against the wrong
+	// identity while looking like it worked.
+	if cfg.TokenSource == nil && cfg.Auth == nil && noKey && inherits {
 		cfg.TokenSource = c.LLM.TokenSource
 	}
-	if strings.TrimSpace(cfg.APIBase) == "" {
-		if sameAsMain && strings.TrimSpace(c.LLM.APIBase) != "" {
-			cfg.APIBase = c.LLM.APIBase
-		}
-	}
-	if strings.TrimSpace(cfg.APIKey) == "" && strings.TrimSpace(c.LLM.APIKey) != "" {
-		// Soft inherit: many TUI flows write key only under llm: while providers:
-		// hold api_base/model for orchestra roles on the same endpoint.
-		if strings.TrimSpace(cfg.APIBase) == "" ||
-			NormalizeAPIBase(cfg.APIBase) == NormalizeAPIBase(c.LLM.APIBase) {
-			cfg.APIKey = c.LLM.APIKey
-		}
+	if noBase && inheritsBase && strings.TrimSpace(c.LLM.APIBase) != "" {
+		cfg.APIBase = c.LLM.APIBase
 	}
 	// Inherit tuning when the named slot left them at zero/empty — otherwise
 	// NewClient omits max_tokens and vLLM may default to ~50k completion tokens.
@@ -744,14 +749,24 @@ func (c *ProjectConfig) ResolvedEmbed() EmbedConfig {
 		return EmbedConfig{}
 	}
 	out := c.Embed
+	own := c.ownEndpoint["embed"]
 	prov := strings.TrimSpace(out.Provider)
 	if prov != "" {
 		resolved, _, ok := llmpkg.ResolveProviderConfig(c.LLMRegistry(), prov)
 		if ok {
-			if base := strings.TrimSpace(resolved.APIBase); base != "" {
+			base, key := strings.TrimSpace(resolved.APIBase), strings.TrimSpace(resolved.APIKey)
+			// Each key with the address it was given for: embed's own is not
+			// the gateway's, nor the gateway's embed's.
+			if own && base != "" && !sameEndpoint(base, out.APIBase) {
+				out.APIKey = ""
+			}
+			if own && base == "" && strings.TrimSpace(out.APIBase) != "" {
+				key = ""
+			}
+			if base != "" {
 				out.APIBase = base
 			}
-			if key := strings.TrimSpace(resolved.APIKey); key != "" {
+			if key != "" {
 				out.APIKey = key
 			}
 		}
@@ -760,7 +775,7 @@ func (c *ProjectConfig) ResolvedEmbed() EmbedConfig {
 	if strings.TrimSpace(out.APIBase) == "" {
 		out.APIBase = strings.TrimSpace(c.LLM.APIBase)
 	}
-	if strings.TrimSpace(out.APIKey) == "" {
+	if strings.TrimSpace(out.APIKey) == "" && (!own || sameEndpoint(out.APIBase, c.LLM.APIBase)) {
 		out.APIKey = strings.TrimSpace(c.LLM.APIKey)
 	}
 	return out
@@ -991,6 +1006,11 @@ func Load(path string) (*ProjectConfig, error) {
 	cfg.loaded = true
 	if !gate.trust.Trusted {
 		cfg.isolateCredentials(gate.isolated)
+	}
+	if gate.trust.Enforced && (!gate.trust.Trusted || gate.trust.Hash == "") {
+		for _, block := range layers.broughtEndpoints() {
+			cfg.keepToOwnEndpoint(block)
+		}
 	}
 
 	// Credentials named as ${VAR} resolve here, before Validate reads the
