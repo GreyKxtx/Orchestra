@@ -39,7 +39,7 @@ func (c *Core) RuntimeSetModel(ctx context.Context, params RuntimeSetModelParams
 	llmCfg := cfg.LLM
 	provKey := strings.TrimSpace(params.Provider)
 	if provKey != "" {
-		resolved, _, ok := llm.ResolveProviderConfig(c.cfg.LLMRegistry(), provKey)
+		resolved, _, ok := llm.ResolveProviderConfig(cfg.LLMRegistry(), provKey)
 		if !ok {
 			return nil, protocol.NewError(protocol.InvalidLLMOutput, "unknown provider", map[string]any{
 				"provider": provKey,
