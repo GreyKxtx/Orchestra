@@ -4,21 +4,50 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"sort"
 	"strings"
 	"sync"
+
+	"github.com/orchestra/orchestra/patch/ops"
+	"github.com/orchestra/orchestra/patch/patches"
 )
 
-// StageInvoker runs one stage and returns its final output text. Implementations
-// live in the CLI layer (workflow_runner.go) — this interface keeps the
-// workflow package free of cross-package agent/skill imports.
+// StageInvoker runs one stage: a skill, as a child agent (skillrun.Runner).
+// The interface keeps this package free of agent and skill imports.
 type StageInvoker interface {
-	// Invoke spawns the named skill with the given user query (which is the
-	// fully-substituted input string) and returns the agent's final output
-	// (last assistant message content). When the skill produced no text
-	// final but did execute tool calls, the implementation may return a
-	// short synthetic summary.
-	Invoke(ctx context.Context, skillName, userQuery string) (output string, err error)
+	// InvokeStage runs the stage's skill on call.Query and returns what came
+	// of it. A child stopped before it finished — by its step limit, by the
+	// circuit breaker — is an error; the outcome beside the error is then
+	// Incomplete and carries what the child had by that point.
+	InvokeStage(ctx context.Context, call StageCall) (*StageOutcome, error)
+}
+
+// StageCall is one attempt of one stage, as the invoker is asked to run it.
+type StageCall struct {
+	StageID string
+	// Attempt counts the stage's rounds from 1.
+	Attempt int
+	Skill   string
+	// Query is the child's user turn: the stage's inputs, filled in.
+	Query string
+	// MaxSteps is the stage's own step limit; 0 leaves the project's.
+	MaxSteps int
+}
+
+// StageOutcome is what one attempt of a stage came to.
+type StageOutcome struct {
+	// Output is the child's answer: its task_result, else its closing words.
+	Output string
+	Steps  int
+
+	// Incomplete: the child was stopped before it finished, and Reason says
+	// by what.
+	Incomplete bool
+	Reason     string
+
+	// Patches are the patches of the child's final answer; Ops everything it
+	// staged, through those and through its tools.
+	Patches []patches.Patch
+	Ops     []ops.AnyOp
 }
 
 // RunOptions controls Run behaviour.
@@ -76,6 +105,8 @@ type StageExecution struct {
 	// Exhausted: this was the last attempt max_attempts allows, and Action is
 	// what on_exhausted says.
 	Exhausted bool
+	// Outcome is what the attempt came to: its answer, its steps, its edits.
+	Outcome *StageOutcome
 }
 
 // Run executes the workflow as a DAG: at each step every stage whose
@@ -138,7 +169,7 @@ func Run(ctx context.Context, w *Workflow, inv StageInvoker, markersFor func(ski
 		type stageResult struct {
 			id      string
 			attempt int
-			out     string
+			out     *StageOutcome
 			marker  string
 			action  string
 			spent   bool
@@ -159,15 +190,15 @@ func Run(ctx context.Context, w *Workflow, inv StageInvoker, markersFor func(ski
 				if opts.OnStageStart != nil {
 					opts.OnStageStart(s.ID, attempt)
 				}
-				out, runErr := runStage(ctx, inv, s, query)
+				out, runErr := runStage(ctx, inv, s, StageCall{StageID: s.ID, Attempt: attempt, Skill: s.Skill, Query: query, MaxSteps: s.MaxSteps})
 				if runErr != nil {
 					resultsCh <- stageResult{id: s.ID, attempt: attempt, err: runErr}
 					return
 				}
-				marker := detectMarker(out, markers, s.OnMarker, s.LoopUntilMarker)
+				marker := detectMarker(out.Output, markers, s.OnMarker, s.LoopUntilMarker)
 				action, spent := decideAction(s, marker, attempt, maxAttempts)
 				if opts.OnStageDone != nil {
-					opts.OnStageDone(s.ID, attempt, out, marker, action)
+					opts.OnStageDone(s.ID, attempt, out.Output, marker, action)
 				}
 				resultsCh <- stageResult{id: s.ID, attempt: attempt, out: out, marker: marker, action: action, spent: spent}
 			}()
@@ -205,12 +236,13 @@ func Run(ctx context.Context, w *Workflow, inv StageInvoker, markersFor func(ski
 			}
 			result.StagesExecuted = append(result.StagesExecuted, StageExecution{
 				StageID: r.id, Attempt: r.attempt, Marker: r.marker,
-				Action: r.action, OutputKB: (len(r.out) + 1023) / 1024, Exhausted: r.spent,
+				Action: r.action, OutputKB: (len(r.out.Output) + 1023) / 1024, Exhausted: r.spent,
+				Outcome: r.out,
 			})
 			if r.spent {
 				result.Exhausted = append(result.Exhausted, r.id)
 			}
-			result.Outputs[r.id] = r.out
+			result.Outputs[r.id] = r.out.Output
 			// FinalStage tracks the highest-topo-index stage we've completed.
 			if cur, ok := topoIdx[result.FinalStage]; !ok || topoIdx[r.id] > cur {
 				result.FinalStage = r.id
@@ -342,40 +374,51 @@ func decideAction(s *Stage, marker string, attempt, maxAttempts int) (action str
 }
 
 // runStage executes the stage, honouring Parallel > 1 by fanning out.
-func runStage(ctx context.Context, inv StageInvoker, s *Stage, query string) (string, error) {
+func runStage(ctx context.Context, inv StageInvoker, s *Stage, call StageCall) (*StageOutcome, error) {
 	if s.Parallel <= 1 {
-		return inv.Invoke(ctx, s.Skill, query)
+		return runWorker(ctx, inv, call)
 	}
-	type res struct {
-		idx int
-		out string
-		err error
-	}
-	results := make(chan res, s.Parallel)
+	outs := make([]*StageOutcome, s.Parallel)
+	errs := make([]error, s.Parallel)
 	var wg sync.WaitGroup
-	for i := 0; i < s.Parallel; i++ {
+	for i := range outs {
 		wg.Add(1)
-		go func(i int) {
+		go func() {
 			defer wg.Done()
-			out, err := inv.Invoke(ctx, s.Skill, query)
-			results <- res{idx: i, out: out, err: err}
-		}(i)
+			outs[i], errs[i] = runWorker(ctx, inv, call)
+		}()
 	}
 	wg.Wait()
-	close(results)
-	gathered := make([]res, 0, s.Parallel)
-	for r := range results {
-		if r.err != nil {
-			return "", fmt.Errorf("parallel worker %d: %w", r.idx, r.err)
+	all := &StageOutcome{}
+	parts := make([]string, len(outs))
+	for i, out := range outs {
+		if errs[i] != nil {
+			return nil, fmt.Errorf("parallel worker %d: %w", i, errs[i])
 		}
-		gathered = append(gathered, r)
+		parts[i] = out.Output
+		all.Steps += out.Steps
+		all.Patches = append(all.Patches, out.Patches...)
+		all.Ops = append(all.Ops, out.Ops...)
 	}
-	sort.Slice(gathered, func(i, j int) bool { return gathered[i].idx < gathered[j].idx })
-	parts := make([]string, len(gathered))
-	for i, g := range gathered {
-		parts[i] = g.out
+	all.Output = strings.Join(parts, "\n\n---\n\n")
+	return all, nil
+}
+
+// runWorker is one child of a stage. One that closes without a word — a coder
+// whose answer is its patches — still leaves the stages after it a line that
+// says it ran.
+func runWorker(ctx context.Context, inv StageInvoker, call StageCall) (*StageOutcome, error) {
+	out, err := inv.InvokeStage(ctx, call)
+	if err != nil {
+		return nil, err
 	}
-	return strings.Join(parts, "\n\n---\n\n"), nil
+	if out == nil {
+		out = &StageOutcome{}
+	}
+	if strings.TrimSpace(out.Output) == "" {
+		out.Output = fmt.Sprintf("skill %q finished (no text output; %d patch(es))", call.Skill, len(out.Patches))
+	}
+	return out, nil
 }
 
 // detectMarker scans output for the first marker line that matches any known

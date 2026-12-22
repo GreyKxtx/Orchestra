@@ -8,7 +8,6 @@ import (
 
 	"github.com/orchestra/orchestra/internal/memory"
 	"github.com/orchestra/orchestra/internal/skills"
-	"github.com/orchestra/orchestra/internal/stageinvoke"
 	"github.com/orchestra/orchestra/internal/tools"
 	"github.com/orchestra/orchestra/internal/workflow"
 	"github.com/orchestra/orchestra/protocol"
@@ -84,29 +83,17 @@ func (c *Core) WorkflowRun(ctx context.Context, params WorkflowRunParams) (*Work
 		return nil, err
 	}
 
-	allowExec := params.AllowExec
-	if c.cfg != nil && c.cfg.Exec.Confirm != nil && !*c.cfg.Exec.Confirm {
-		allowExec = true
-	}
-
-	wfCompactionClient, wfCompactionCtxTokens := c.compactionClientWithContext(nil)
-	inv := stageinvoke.New(stageinvoke.Config{
-		Cfg:                 c.cfg,
-		Skills:              discoveredSkills,
-		Refs:                discoveredRefs,
-		Client:              c.llmClient,
-		Validator:           c.validator,
-		Runner:              c.tools,
-		AllowExec:           allowExec,
+	// A stage is a child of the workflow: the client sees it start, its
+	// stream, and its end, beside the workflow's own stage events.
+	spent := newAgentUsageTracker(c.cfg, "workflow:"+w.Name)
+	defer finalizeAgentUsage(spent, c.workspaceRoot)
+	inv := c.skillRunner(discoveredSkills, discoveredRefs, skillRunnerOptions{
+		AllowExec:           params.AllowExec,
 		AllowWeb:            params.AllowWeb,
 		AllowBrowser:        params.AllowBrowser,
-		PermissionRequester: convertPermissionRequester(params.PermissionRequester),
-
-		CompactionClient:        wfCompactionClient,
-		CompactionContextTokens: wfCompactionCtxTokens,
-		// A stage is a child of the workflow: the client sees it start, its
-		// stream, and its end, beside the workflow's own stage events.
-		Events: childEventsFor(params.OnEvent, EventEnvelope{TurnID: NewTurnID()}),
+		PermissionRequester: params.PermissionRequester,
+		OnEvent:             params.OnEvent,
+		Usage:               spent,
 	})
 
 	// The workflow's own turn: its stages stage there, and params.Apply

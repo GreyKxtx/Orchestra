@@ -113,16 +113,17 @@ type fakeInvoker struct {
 	calls   map[string]int
 }
 
-func (f *fakeInvoker) Invoke(_ context.Context, skill, query string) (string, error) {
+func (f *fakeInvoker) InvokeStage(_ context.Context, call StageCall) (*StageOutcome, error) {
+	skill := call.Skill
 	f.mu.Lock()
 	f.calls[skill]++
 	seq := f.outputs[skill]
 	idx := f.calls[skill] - 1
 	f.mu.Unlock()
 	if idx >= len(seq) {
-		return seq[len(seq)-1], nil
+		return &StageOutcome{Output: seq[len(seq)-1]}, nil
 	}
-	return strings.ReplaceAll(seq[idx], "{Q}", query), nil
+	return &StageOutcome{Output: strings.ReplaceAll(seq[idx], "{Q}", call.Query)}, nil
 }
 
 func TestRun_LinearChain_ForwardsOutputs(t *testing.T) {
@@ -292,10 +293,10 @@ type cohortProbeInvoker struct {
 	startedC        chan struct{}
 }
 
-func (c *cohortProbeInvoker) Invoke(_ context.Context, skill, _ string) (string, error) {
-	switch skill {
+func (c *cohortProbeInvoker) InvokeStage(_ context.Context, call StageCall) (*StageOutcome, error) {
+	switch call.Skill {
 	case "sa":
-		return "A", nil
+		return &StageOutcome{Output: "A"}, nil
 	case "sb":
 		c.mu.Lock()
 		c.bStarted = true
@@ -311,7 +312,7 @@ func (c *cohortProbeInvoker) Invoke(_ context.Context, skill, _ string) (string,
 			// timeout — concurrency failed
 		}
 		_ = bothStarted
-		return "B", nil
+		return &StageOutcome{Output: "B"}, nil
 	case "sc":
 		c.mu.Lock()
 		c.cStarted = true
@@ -324,9 +325,9 @@ func (c *cohortProbeInvoker) Invoke(_ context.Context, skill, _ string) (string,
 			c.mu.Unlock()
 		case <-time.After(2 * time.Second):
 		}
-		return "C", nil
+		return &StageOutcome{Output: "C"}, nil
 	}
-	return "", nil
+	return nil, nil
 }
 
 func TestRun_RedoResetsDescendants(t *testing.T) {

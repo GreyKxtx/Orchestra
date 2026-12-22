@@ -11,8 +11,8 @@ import (
 	"github.com/orchestra/orchestra/internal/app"
 	"github.com/orchestra/orchestra/internal/config"
 	"github.com/orchestra/orchestra/internal/hooks"
+	"github.com/orchestra/orchestra/internal/skillrun"
 	"github.com/orchestra/orchestra/internal/skills"
-	"github.com/orchestra/orchestra/internal/stageinvoke"
 	"github.com/orchestra/orchestra/internal/tools"
 	"github.com/orchestra/orchestra/internal/workflow"
 	"github.com/orchestra/orchestra/llm"
@@ -219,7 +219,7 @@ func runWorkflowRun(cmd *cobra.Command, args []string) error {
 	}
 
 	workflowCompactionClient, workflowCompactionCtxTokens := compactionClientFor(cfg, agentLogger)
-	inv := stageinvoke.New(stageinvoke.Config{
+	inv := skillrun.New(skillrun.Config{
 		Cfg:           cfg,
 		Skills:        discoveredSkills,
 		Refs:          discoveredRefs,

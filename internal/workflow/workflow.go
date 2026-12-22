@@ -54,6 +54,11 @@ type Stage struct {
 	// inputs. Outputs are joined with separator lines for downstream stages.
 	Parallel int `yaml:"parallel,omitempty"`
 
+	// MaxSteps is the step limit of the stage's child; 0 is the project's
+	// agent.max_steps. A child that reaches it has not finished, and fails the
+	// stage.
+	MaxSteps int `yaml:"max_steps,omitempty"`
+
 	// LoopUntilMarker, when non-empty, re-runs the stage (or the stage
 	// specified by OnMarker mapping) until the marker appears in the output
 	// or MaxAttempts is exhausted.
@@ -133,6 +138,9 @@ func Validate(w *Workflow) error {
 		}
 		if s.Parallel < 0 {
 			return fmt.Errorf("workflow %q: stage %q: parallel must be >= 0", w.Name, s.ID)
+		}
+		if s.MaxSteps < 0 {
+			return fmt.Errorf("workflow %q: stage %q: max_steps must be >= 0", w.Name, s.ID)
 		}
 		if s.MaxAttempts < 0 {
 			return fmt.Errorf("workflow %q: stage %q: max_attempts must be >= 0", w.Name, s.ID)

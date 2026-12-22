@@ -147,7 +147,7 @@ func TestChildAgentsAreBuiltOnlyInApp(t *testing.T) {
 func TestAppStaysBelowItsCallers(t *testing.T) {
 	root := repoRoot(t)
 	for _, dep := range listDeps(t, root, "./internal/app") {
-		for _, caller := range []string{"core", "cli", "tasks", "skillrun", "stageinvoke", "pipeline", "workflow"} {
+		for _, caller := range []string{"core", "cli", "tasks", "skillrun", "pipeline", "workflow"} {
 			if dep == modulePath+"/internal/"+caller {
 				t.Errorf("internal/app links %s, one of its callers", dep)
 			}

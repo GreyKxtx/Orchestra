@@ -25,11 +25,11 @@ type recordingInvoker struct {
 	queries map[string][]string
 }
 
-func (r *recordingInvoker) Invoke(ctx context.Context, skill, query string) (string, error) {
+func (r *recordingInvoker) InvokeStage(ctx context.Context, call StageCall) (*StageOutcome, error) {
 	r.mu.Lock()
-	r.queries[skill] = append(r.queries[skill], query)
+	r.queries[call.Skill] = append(r.queries[call.Skill], call.Query)
 	r.mu.Unlock()
-	return r.fakeInvoker.Invoke(ctx, skill, query)
+	return r.fakeInvoker.InvokeStage(ctx, call)
 }
 
 // A stage may refer to one that runs after it: on the first round there is
