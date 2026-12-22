@@ -829,11 +829,7 @@ func blockAnchorFind(haystack, needle string) (start, end, matches int) {
 		matches++
 		if matches == 1 {
 			start = lineStarts[i]
-			if j+1 < len(lineStarts) {
-				end = lineStarts[j+1]
-			} else {
-				end = len(haystack)
-			}
+			end = blockEnd(haystack, needle, hayLines, lineStarts, j)
 		}
 		if matches > 1 {
 			return start, end, matches
@@ -870,6 +866,20 @@ func blockLinesAndOffsets(haystack string) (lines []string, starts []int) {
 		lines = append(lines, strings.TrimSuffix(haystack[start:start+nl], "\r"))
 		start += nl + 1
 	}
+}
+
+// blockEnd is where a match whose last line is j ends in haystack: with the
+// line break after that line only when the needle ends with one. A break the
+// needle does not have is not the edit's to replace; taken anyway, the next
+// line was glued to the replacement.
+func blockEnd(haystack, needle string, lines []string, starts []int, j int) int {
+	if !strings.HasSuffix(needle, "\n") {
+		return starts[j] + len(lines[j])
+	}
+	if j+1 < len(starts) {
+		return starts[j+1]
+	}
+	return len(haystack)
 }
 
 func max(a, b int) int {

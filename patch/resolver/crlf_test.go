@@ -53,6 +53,28 @@ func TestApplySearchReplace_SameEditOnACRLFFile(t *testing.T) {
 			want:    "one\n.card {\n  color: green;\n}",
 		},
 		{
+			name: "a typo, and neither side ends with a line break", pass: "block-anchor",
+			file:    crlfSheet,
+			search:  ".card {\n  colour: red;\n  margin: 0 auto;\n  padding: 12px;\n}",
+			replace: ".card {\n  color: green;\n}",
+			want:    "one\ntwo\n\n.card {\n  color: green;\n}\n.next {\n  color: blue;\n}\n",
+		},
+		{
+			name: "a typo in the last block, sent without its final line break", pass: "fuzzy-block",
+			file:    "one\n.card {\n  color: red;\n  margin: 0 auto;\n",
+			search:  ".card {\n  color: red;\n  margin: 0 autos;",
+			replace: ".card {\n  color: green;",
+			want:    "one\n.card {\n  color: green;\n",
+		},
+		{
+			// What the exact pass makes of the same pair.
+			name: "a typo, and only the search ends with a line break", pass: "block-anchor",
+			file:    crlfSheet,
+			search:  ".card {\n  colour: red;\n  margin: 0 auto;\n  padding: 12px;\n}\n",
+			replace: "/* gone */ ",
+			want:    "one\ntwo\n\n/* gone */ .next {\n  color: blue;\n}\n",
+		},
+		{
 			name: "one line, the search begins with a line break", pass: "exact",
 			file:    crlfSheet,
 			search:  "\ntwo",
