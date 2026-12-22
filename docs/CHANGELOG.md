@@ -92,6 +92,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **A prompt limit you set is a limit.** `context_kb` and `max_prompt_bytes` grew to the model's window whatever they said.
 - **One worker no longer overwrites a file another has just created** without reading it.
 - **`src/App.tsx` and `src/app.tsx` are one file on Windows** in a turn's edits.
+- **An edit by a quick command in a preview is not lost.** On Linux a file's time moves in steps of some milliseconds; a command that changed a file right after it was copied, without changing its length, went unnoticed.
 - **A build in a preview is not an edit.** What `.gitignore` covers stays in the preview's copy of the project.
 - **Previews on Windows see `node_modules`** without symlink rights, try again after a failure, and clean up after a crash.
 - **The orchestrator cannot wave itself past the PRD and the contract.** Once a job goes by the phases, skipping them, switching to a hotfix and approving the PRD are questions to you. A small job still starts at once.

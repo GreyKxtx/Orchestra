@@ -108,6 +108,40 @@ func TestShadow_TheTurnsOwnGitignoreAndEditsCount(t *testing.T) {
 	}
 }
 
+// The clock of a file system moves in steps (some milliseconds on Linux): a
+// command that writes a file in the step it was copied in leaves the file's
+// size and time as they were, and the edit still counts. A file nothing wrote
+// is not reported for having been copied late, ignored or not.
+func TestShadow_AWriteInTheSameClockStepIsSeen(t *testing.T) {
+	r, root := newShadowRunner(t)
+	ctx := context.Background()
+	writeUnder(t, root, map[string]string{".gitignore": ".env\n", ".env": "A=1\n", "same.txt": "one\n", "kept.txt": "one\n"})
+	sh, err := r.shadowFor(r.overlayAt(ctx))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := sh.sync(r.overlayAt(ctx)); err != nil {
+		t.Fatal(err)
+	}
+	copied := sh.shadow["same.txt"].modTime
+	writeUnder(t, sh.Root(), map[string]string{"same.txt": "two\n"})
+	if err := os.Chtimes(filepath.Join(sh.Root(), "same.txt"), copied, copied); err != nil {
+		t.Fatal(err)
+	}
+	// The command started in the step the last file was copied in.
+	sh.synced = copied
+	staged, note := sh.collect(r.overlayAt(ctx), r.fsTools)
+	if strings.Join(staged, " ") != "same.txt" {
+		t.Errorf("staged %v, want same.txt", staged)
+	}
+	if got := r.StagedFileContent(ctx)["same.txt"]; got != "two\n" {
+		t.Errorf("same.txt = %q, want the command's version", got)
+	}
+	if strings.Contains(note, ".env") {
+		t.Errorf("a file nothing wrote is reported: %q", note)
+	}
+}
+
 // A build writes thousands of files; the note names a few and counts the rest.
 func TestShadow_TheNoteOnIgnoredFilesIsShort(t *testing.T) {
 	r, root := newShadowRunner(t)

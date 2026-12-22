@@ -55,6 +55,8 @@ type shadowWorkspace struct {
 	// ignored is the ignored output commands left in the shadow, so that each
 	// is reported when it is written and not after every command since.
 	ignored map[string]fileStamp
+	// synced is when the last sync ended: the command writes after it.
+	synced time.Time
 }
 
 type fileStamp struct {
@@ -321,7 +323,23 @@ func (s *shadowWorkspace) sync(overlay *toolsfs.Overlay) error {
 			return err
 		}
 	}
+	s.synced = time.Now()
 	return nil
+}
+
+// shadowClockStep is more than the step a file system's clock moves in (up to
+// 10 ms on Linux, 16 ms on Windows).
+const shadowClockStep = 20 * time.Millisecond
+
+// untouched reports whether a file of the size and time in prev is the one
+// this side wrote. A file written so shortly before the command started that
+// the command's own write could carry the same time is judged by its content.
+func (s *shadowWorkspace) untouched(path string, prev fileStamp) bool {
+	if prev.modTime.Before(s.synced.Add(-shadowClockStep)) {
+		return true
+	}
+	data, err := os.ReadFile(path)
+	return err != nil || fsutil.ComputeSHA256(data) == prev.hash
 }
 
 // collect stages into the overlay the files a command changed or created in
@@ -367,7 +385,7 @@ func (s *shadowWorkspace) collect(overlay *toolsfs.Overlay, client *toolsfs.Clie
 			return nil
 		}
 		seen[rel] = true
-		if prev, ok := s.shadow[rel]; ok && prev.size == info.Size() && prev.modTime.Equal(info.ModTime()) {
+		if prev, ok := s.shadow[rel]; ok && prev.size == info.Size() && prev.modTime.Equal(info.ModTime()) && s.untouched(path, prev) {
 			return nil
 		}
 		if !s.staged[rel] && ignores.Ignored(rel, false) {
