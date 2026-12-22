@@ -23,13 +23,21 @@ func (c *Client) ASTRename(ctx context.Context, req ASTRenameRequest) (*ASTRenam
 		return nil, err
 	}
 
-	src, err := os.ReadFile(abs)
-	if err != nil {
-		return nil, fmt.Errorf("ast_rename: read %s: %w", abs, err)
+	// The file as read and edit show it: the turn's staged version when there
+	// is one. The disk's was stale after the turn's first edit.
+	text, ok := c.currentText(relSlash)
+	if !ok {
+		if _, err := os.Stat(abs); err != nil {
+			if missing := missingPathError(c.Root, relSlash, err); missing != nil {
+				return nil, missing
+			}
+			return nil, fmt.Errorf("ast_rename: read %s: %w", relSlash, err)
+		}
+		return nil, fmt.Errorf("ast_rename: %s cannot be read", relSlash)
 	}
-	prevHash := fsutil.ComputeSHA256(src)
+	prevHash := fsutil.ComputeSHA256([]byte(text))
 
-	res, err := astedit.RenameInFile(ctx, abs, src, req.OldName, req.NewName)
+	res, err := astedit.RenameInFile(ctx, abs, []byte(text), req.OldName, req.NewName)
 	if err != nil {
 		return nil, err
 	}

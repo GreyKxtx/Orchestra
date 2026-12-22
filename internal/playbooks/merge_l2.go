@@ -1,6 +1,7 @@
 package playbooks
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -40,7 +41,10 @@ func MergeApprovedLocalToL2(projectRoot, dept, promotionRef, decisionLog string)
 
 	l2Rel = filepath.ToSlash(filepath.Join(".orchestra", "playbooks", dept+".md"))
 	l2Abs := filepath.Join(projectRoot, filepath.FromSlash(l2Rel))
-	existing, _ := os.ReadFile(l2Abs)
+	existing, err := os.ReadFile(l2Abs)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return "", fmt.Errorf("read %s: %w", l2Rel, err)
+	}
 	var b strings.Builder
 	if len(existing) > 0 {
 		b.Write(existing)
