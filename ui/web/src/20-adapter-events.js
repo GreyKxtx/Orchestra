@@ -289,10 +289,10 @@
       // todosUpdate message — this host never produced one, so the markup sat
       // there permanently empty while the agent kept a checklist nobody saw.
       case "todos_updated": {
-        const todos = parseTodosUpdated(ev.content);
-        if (todos.length > 0) {
-          rec.noteTodos(todos);
-          show({ type: "todosUpdate", todos });
+        const message = todosMessage(ev);
+        if (message) {
+          rec.noteTodos(message.todos);
+          show(message);
         }
         break;
       }

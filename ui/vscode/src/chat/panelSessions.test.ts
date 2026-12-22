@@ -466,3 +466,17 @@ test("an error that says cancelled is a failure when nobody pressed Stop", async
   assert.deepEqual(h.only("turnComplete").map((m) => m.ok), [false]);
   assert.equal(h.only("status").pop()?.status, "error");
 });
+
+test("a subagent's checklist does not take the place of the turn's own", async () => {
+  const h = new ChatHost("a");
+  await h.send("build it");
+  const list = (content: string) => JSON.stringify([{ id: "1", content, status: "pending" }]);
+  h.event("a", { type: "todos_updated", content: list("mine") });
+  h.event("a", { type: "todos_updated", scope: "child", task_id: "task-1", content: list("the subagent's") });
+  await h.settle();
+  assert.deepEqual(h.only("todosUpdate").map((m) => m.todos[0].content), ["mine"]);
+  h.shown.length = 0;
+  await h.click({ type: "openSession", sessionId: "b" });
+  await h.click({ type: "openSession", sessionId: "a" });
+  assert.deepEqual(h.only("todosUpdate").map((m) => m.todos[0].content), ["mine"], "drawn again");
+});

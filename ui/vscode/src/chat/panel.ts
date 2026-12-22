@@ -24,7 +24,7 @@ import type {
 import { SettingsView } from "./settings";
 import { matchSkillCommand, skillSlashNames } from "./skillCommands";
 import { memoryNoticeText } from "./memoryNotice";
-import { parsePendingOps, parseTodosUpdated, saysCancelled, subagentMessage, usageMessage } from "../shared/coreEvents";
+import { parsePendingOps, saysCancelled, subagentMessage, todosMessage, usageMessage } from "../shared/coreEvents";
 import { contextLimitOf } from "../shared/coreSettings";
 import { restoredUsage, savedMessage, savedText, type RawUIMessage } from "../shared/savedChat";
 import { looksLikeCorruptedStream, sanitizeAssistantStream, stripFinalEnvelope } from "../shared/streamSanitize";
@@ -1785,10 +1785,10 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
         break;
       }
       case "todos_updated": {
-        const todos = parseTodosUpdated(event.content);
-        if (todos.length > 0) {
-          turn.noteTodos(todos);
-          post({ type: "todosUpdate", todos });
+        const message = todosMessage(event);
+        if (message) {
+          turn.noteTodos(message.todos);
+          post(message);
         }
         break;
       }

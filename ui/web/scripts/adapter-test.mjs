@@ -5341,3 +5341,15 @@ test("the conversation is announced to a screen reader, once a turn has settled"
   await tick();
   assert.equal(states.pop(), "false");
 });
+
+test("a subagent's checklist does not take the place of the turn's own", async () => {
+  const b = await handshake(loadBundle());
+  dispatch(b, sendMsg("build it"));
+  const list = (content) => JSON.stringify([{ id: "1", content, status: "pending" }]);
+  b.deliver(agentEvent("s-1", { type: "todos_updated", content: list("mine") }));
+  b.deliver(agentEvent("s-1", { type: "todos_updated", scope: "child", task_id: "c1", content: list("the subagent's") }));
+  await tick();
+  assert.deepEqual(b.inbound.filter((m) => m.type === "todosUpdate").map((m) => m.todos[0].content), ["mine"]);
+});
+
+/

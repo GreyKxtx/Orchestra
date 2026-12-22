@@ -59,16 +59,18 @@ function parsePendingOps(data) {
 }
 
 /**
- * The checklist in a todos_updated event. A row without an id or a text is
- * dropped rather than drawn blank.
- * @param {unknown} content @returns {TodoItemPayload[]}
+ * The message a todos_updated event makes, if any: the turn's checklist. A
+ * subagent's is its own. A row without an id or a text is dropped rather than
+ * drawn blank.
+ * @param {AgentEventParams} ev @returns {{type: "todosUpdate", todos: TodoItemPayload[]} | undefined}
  */
-function parseTodosUpdated(content) {
-  const rows = parsedJSON(content);
-  return (Array.isArray(rows) ? rows : [])
+function todosMessage(ev) {
+  const rows = ev.scope === "child" ? undefined : parsedJSON(ev.content);
+  const todos = (Array.isArray(rows) ? rows : [])
     .map(fieldsOf)
     .filter((t) => typeof t.id === "string" && t.id && typeof t.content === "string" && t.content)
     .map((t) => ({ id: t.id, content: t.content, status: stringOrNone(t.status) ?? "pending" }));
+  return todos.length > 0 ? { type: "todosUpdate", todos } : undefined;
 }
 
 /**
@@ -186,4 +188,4 @@ function saysCancelled(message) {
   return /\bcancell?ed\b/i.test(message);
 }
 
-module.exports = { parsePendingOps, parseTodosUpdated, saysCancelled, subagentMessage, usageMessage };
+module.exports = { parsePendingOps, saysCancelled, subagentMessage, todosMessage, usageMessage };
