@@ -4514,8 +4514,17 @@
     });
   }
 
-  function diffReviewActive() {
-    return pendingState.diff.length > 0 && document.activeElement !== inputEl;
+  /**
+   * Whether a key is for the review list: it is open on screen, and the focus is
+   * not on what takes the key itself — a text field, or for Enter a button.
+   * @param {KeyboardEvent} e
+   */
+  function isDiffReviewKey(e) {
+    if (!pendingExpanded || !pendingState.diff.length || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return false;
+    const view = appViewEl?.dataset.view;
+    if (view && view !== "chat") return false;
+    const on = (/** @type {string} */ what) => Boolean(/** @type {Element} */ (e.target)?.closest?.(what));
+    return !on("input, textarea, select, [contenteditable]") && (e.key !== "Enter" || !on("button, a, [role=\"button\"]"));
   }
 
   async function renderUnifiedDiffLines(container, before, after, filePath, maxLines = 32) {
@@ -10352,9 +10361,8 @@
   }
 
   document.addEventListener("keydown", (e) => {
-    if (!diffReviewActive()) return;
+    if (!isDiffReviewKey(e)) return;
     const n = pendingState.diff.length;
-    if (!n) return;
     if (e.key === "ArrowUp") {
       e.preventDefault();
       diffReviewCursor = Math.max(0, diffReviewCursor - 1);

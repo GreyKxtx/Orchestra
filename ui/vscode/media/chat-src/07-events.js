@@ -658,9 +658,8 @@
   }
 
   document.addEventListener("keydown", (e) => {
-    if (!diffReviewActive()) return;
+    if (!isDiffReviewKey(e)) return;
     const n = pendingState.diff.length;
-    if (!n) return;
     if (e.key === "ArrowUp") {
       e.preventDefault();
       diffReviewCursor = Math.max(0, diffReviewCursor - 1);

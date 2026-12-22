@@ -1105,6 +1105,47 @@ test("staged ops reach the renderer as a pending bar", async () => {
   assert.equal(msg.payload.diff[0].path, "main.go");
 });
 
+// The keys used to work wherever the focus was: a letter typed into the search
+// of chats threw an edit away, Enter on "Discard" accepted everything.
+test("the review list's keys are its own while it is open, and nobody else's", async () => {
+  const b = await handshake(loadBundle({ dom: true }));
+  b.deliver({
+    jsonrpc: "2.0",
+    method: "agent/event",
+    params: {
+      type: "pending_ops",
+      session_id: "s-1",
+      data: {
+        ops: [{ op: "file.write_atomic", path: "a.go" }, { op: "file.write_atomic", path: "b.go" }],
+        diff: [{ path: "a.go", before: "", after: "a" }, { path: "b.go", before: "", after: "b" }],
+        applied: false,
+      },
+    },
+  });
+  await tick();
+  const doc = b.elementById("messages").ownerDocument;
+  const settled = () => b.sent.filter((m) => /session\.(apply|discard)_pending/.test(m.method)).length;
+  const press = (target, key, more) => target.dispatchEvent({ type: "keydown", key, ...more });
+  const [field, button] = ["input", "button"].map((tag) => doc.body.appendChild(doc.createElement(tag)));
+
+  press(doc.body, "Enter");
+  press(doc.body, "a");
+  assert.equal(settled(), 0, "the list is folded: its keys are not on screen either");
+
+  b.elementById("pending-toggle-btn").click();
+  press(field, "x");
+  press(field, "Enter");
+  press(doc.body, "a", { ctrlKey: true });
+  press(button, "Enter");
+  assert.equal(settled(), 0, "the key was somebody else's");
+
+  press(button, "ArrowDown");
+  press(button, "a");
+  await tick();
+  const call = b.sent.find((m) => m.method === "session.apply_pending");
+  assert.deepEqual(plain(call.params.paths), ["b.go"]);
+});
+
 test("ops the core already wrote clear the bar instead of offering it", async () => {
   const b = await ready(loadBundle());
   b.deliver({

@@ -63,6 +63,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **"Max tokens" can be emptied.** The old number stayed without a word.
 - **The settings open at once in VS Code** and do not wait for every provider's server; a late answer no longer overwrites an address or a key being typed.
 - **Two edits of one file each show their own change** in a reopened chat on the web; both showed the first. The card of a file written empty no longer says "Loading".
+- **A stray key no longer accepts or discards edits.** While edits waited for review, `Enter`, `A` and `X` worked on the whole page: a letter typed into the search of chats threw an edit away, and `Enter` on "Discard" accepted everything. They now work only while the review list is open, and never in a text field.
 - **The context gauge in VS Code measures against `num_ctx`** when it is smaller than what the model could take.
 
 ### Fixed — edits and the code graph (2026-12)

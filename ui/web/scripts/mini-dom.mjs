@@ -312,6 +312,7 @@ export class Element {
     for (let n = this; n && !stopped; n = n.parentNode) {
       for (const fn of (n.listeners && n.listeners[ev.type]) || []) fn({ ...event, currentTarget: n });
     }
+    if (!stopped) for (const fn of this.ownerDocument.listeners[ev.type] || []) fn(event);
     return true;
   }
   click() {
@@ -334,11 +335,14 @@ export function miniDocument() {
   const byId = new Map();
   const doc = {
     activeElement: null,
+    listeners: {},
     createElement: (tag) => new Element(doc, tag),
     createElementNS: (_, tag) => new Element(doc, tag),
     createTextNode: (s) => new Text(String(s)),
     createDocumentFragment: () => new Element(doc, "#fragment"),
-    addEventListener() {},
+    addEventListener(type, fn) {
+      (this.listeners[type] ||= []).push(fn);
+    },
     removeEventListener() {},
     getElementById(id) {
       if (!byId.has(id)) {
