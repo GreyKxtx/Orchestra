@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/orchestra/orchestra/internal/agent"
+	coresession "github.com/orchestra/orchestra/internal/core/session"
 	"github.com/orchestra/orchestra/internal/sessionfile"
 	"github.com/orchestra/orchestra/internal/tools"
 	"github.com/orchestra/orchestra/llm"
@@ -677,5 +680,121 @@ func TestSessionTurn_AnOldClientsSyncAddsNothing(t *testing.T) {
 	after := getSession(t, c, sid)
 	if shape(after.UIMessages) != shape(before.UIMessages) {
 		t.Errorf("after the sync the chat is\n%s", shape(after.UIMessages))
+	}
+}
+
+// An event of the turn used to make all rows of the turn again and put them
+// into the session, however long the turn was already.
+func TestTurnRecord_AnEventCostsTheSameInALongTurn(t *testing.T) {
+	cost := func(calls int) float64 {
+		sess := coresession.NewWithID("s")
+		sess.Lock()
+		rec := newTurnRecord(sess, "t1")
+		sess.Unlock()
+		notify := rec.tee(nil)
+		for i := range calls {
+			id := fmt.Sprintf("c%d", i)
+			notify(wire.NotifyAgentEvent, wire.AgentEvent{Step: i, Type: wire.EventToolCallStart, ToolCallID: id, ToolCallName: "read"})
+			notify(wire.NotifyAgentEvent, wire.AgentEvent{Step: i, Type: wire.EventToolCallCompleted, ToolCallID: id, ToolCallName: "read", Content: "ok"})
+		}
+		notify(wire.NotifyAgentEvent, wire.AgentEvent{Step: calls, Type: wire.EventToolCallStart, ToolCallID: "last", ToolCallName: "write"})
+		return testing.AllocsPerRun(20, func() {
+			notify(wire.NotifyAgentEvent, wire.AgentEvent{Step: calls, Type: wire.EventToolCallDelta, ToolCallID: "last", ToolCallName: "write", ArgsDelta: "x"})
+		})
+	}
+	short, long := cost(5), cost(300)
+	if long > short+5 {
+		t.Errorf("a piece of an argument takes %.0f allocations after 5 calls and %.0f after 300", short, long)
+	}
+}
+
+// Nothing of the turn but its words comes for minutes: no step ends, so no
+// other snapshot is made.
+func TestTurnRecord_AKilledCoreLeavesTheAnswerSoFar(t *testing.T) {
+	defer func(d time.Duration) { recordSaveEvery = d }(recordSaveEvery)
+	recordSaveEvery = 20 * time.Millisecond
+	h := newHold()
+	c, root := recordCore(t, &scriptedLLM{steps: []step{{text: "half of the answer", hold: h}}})
+	sid := startSession(t, c)
+	done := make(chan error, 1)
+	go func() {
+		_, err := c.SessionMessage(context.Background(), SessionMessageParams{SessionID: sid, Content: "one", Mode: "ask"})
+		done <- err
+	}()
+	h.wait(t)
+	deadline := time.Now().Add(20 * time.Second)
+	for !strings.Contains(shape(onDisk(t, root, sid).UIMessages), "half of the answer") {
+		if time.Now().After(deadline) {
+			t.Error("the file of the chat has nothing of the answer the model is giving")
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	close(h.release)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Everybody who looks at the chat while the turn goes on sees it up to its last
+// event, and nobody waits for anybody for good.
+func TestTurnRecord_ReadAndSavedWhileItIsWritten(t *testing.T) {
+	c, _ := recordCore(t, &scriptedLLM{})
+	sid := startSession(t, c)
+	sess, err := c.sessions.GetOrLoad(c.workspaceRoot, sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess.Lock()
+	sess.SetCancel(func() {})
+	sess.SetRunningTurn("t1")
+	rec := newTurnRecord(sess, "t1")
+	sess.Unlock()
+	onEvent, flush := buildAgentOnEvent(rec.tee(nil), EventEnvelope{SessionID: sid, TurnID: "t1"})
+
+	const words = 300
+	stop := make(chan struct{})
+	var readers sync.WaitGroup
+	for _, look := range []func(){
+		func() { getSession(t, c, sid) },
+		func() {
+			_, _ = c.SessionUISync(SessionUISyncParams{SessionID: sid, UIMessages: []sessionfile.UIMessage{{Role: "system", SystemKind: "info", Text: "a note"}}})
+		},
+		func() { c.saveRunning(sess, "t1") },
+	} {
+		readers.Add(1)
+		go func() {
+			defer readers.Done()
+			for {
+				select {
+				case <-stop:
+					return
+				default:
+					look()
+				}
+			}
+		}()
+	}
+	for i := range words {
+		onEvent(agent.AgentEvent{Step: 1, Stream: llm.StreamEvent{Kind: llm.StreamEventMessageDelta, Content: fmt.Sprintf("w%d ", i)}})
+		if i%50 == 0 {
+			onEvent(agent.AgentEvent{Step: 1, Stream: llm.StreamEvent{Kind: llm.StreamEventToolCallStart, ToolCallID: fmt.Sprint(i), ToolCallName: "read"}})
+			if got := shape(getSession(t, c, sid).UIMessages); !strings.Contains(got, fmt.Sprintf("w%d", i)) {
+				t.Errorf("w%d is said and session.get does not have it", i)
+			}
+		}
+	}
+	flush()
+	rec.finish(nil, false)
+	close(stop)
+	readers.Wait()
+	sess.Lock()
+	sess.ClearCancel()
+	got := shape(sess.UIMessages())
+	sess.Unlock()
+	for _, want := range []string{fmt.Sprintf("w%d", words-1), "a note"} {
+		if strings.Count(got, want) != 1 {
+			t.Errorf("%q is there %d times:\n%s", want, strings.Count(got, want), got)
+		}
 	}
 }

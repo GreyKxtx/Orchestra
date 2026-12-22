@@ -71,6 +71,7 @@ func (s *Session) mayReplace(workspaceRoot string, onDisk sessionfile.Stamp) err
 }
 
 func (s *Session) toSnapshot() *sessionfile.Snapshot {
+	s.takeTurnRows()
 	snap := &sessionfile.Snapshot{
 		Version:     sessionfile.Version,
 		ID:          s.ID,

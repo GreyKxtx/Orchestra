@@ -276,6 +276,8 @@ func (t *sessionTurn) open(ctx context.Context) (idle func(), err error) {
 		t.openResumedLocked()
 	}
 	t.record = newTurnRecord(sess, t.id)
+	c := t.c
+	t.record.save = func() { c.saveRunning(sess, t.id) }
 	// Create a cancellable context for this turn and store its cancel in the session.
 	turnCtx, cancel := context.WithCancel(ctx)
 	t.ctx = turnCtx

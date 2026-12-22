@@ -28,7 +28,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed — the core keeps the chat (2026-12)
 
-- **An answer is kept by the core as it is written.** Until now the window that showed a turn saved its answer. Close it or lose the connection, and the chat had the question alone. Now the whole answer is there, whoever was watching; if the core itself is killed, all but its last moments.
+- **An answer is kept by the core as it is written.** Until now the window that showed a turn saved its answer. Close it or lose the connection, and the chat had the question alone. Now the whole answer is there, whoever was watching; if the core itself is killed, all but its last seconds.
 - **A chat opened again looks as it did.** Thoughts, text, tool calls and notes stand in the order they came, with why the turn stopped and the edits that still wait, in the browser, VS Code and the terminal.
 - **A question is asked in its own chat.** With several chats running, the web and VS Code show the prompt in the chat whose turn asks and mark the one that waits.
 - **A stopped chat does not wait for another chat's question.** While one chat's question was open, a second chat that also wanted to ask something could not be stopped until the first was answered.
@@ -36,6 +36,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **A subagent that ran out of steps is shown as unfinished**, with why it stopped and what it had done. It was drawn as done, and so was a call that never ran or was cancelled.
 - **The Trajectory view says when part of the log could not be read.**
 - **The last words before Stop are in the chat, and text stays before the call that followed it.** Text on its way to the chat at that moment could be left out or land after the call.
+- **Long turns stay quick.** Each piece of a call's arguments made the core build the whole answer again, which after a few hundred calls slowed every word.
 - **TUI: rewind and branch go to the message you picked**, also in a chat with notes or a diff in it.
 - **TUI: a message sent right after Esc is not lost**, and a subagent's words no longer slip into the answer.
 - **Protocol 27** (minimum 25): `turn_started`, `turn_id` on chat rows, `running_turn_id`, `turn_paths`, `session_id` in questions; `session.ui_sync` is a merge that cannot change the conversation. Older clients keep working.

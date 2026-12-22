@@ -33,9 +33,15 @@ type Session struct {
 	planPath   string             // per-session plan markdown path (relative)
 
 	// UI projection (v2 unified session schema).
-	title       string
-	model       string
-	uiMessages  []sessionfile.UIMessage
+	title      string
+	model      string
+	uiMessages []sessionfile.UIMessage
+	// turnRows is the running turn's part of uiMessages, while it is recorded:
+	// what the turn has said when that changed since the last call. Whatever
+	// reads or changes uiMessages calls takeTurnRows first.
+	turnRows    func() (rows []sessionfile.UIMessage, changed bool)
+	turnRowsOf  string // the turn's id
+	turnRowSkip int    // its rows from before it was resumed
 	profile     string
 	applyOutput string
 	costUSD     float64
@@ -300,8 +306,10 @@ func (s *Session) Model() string { return s.model }
 // SetModel updates the model field.
 func (s *Session) SetModel(model string) { s.model = strings.TrimSpace(model) }
 
-// UIMessages returns a copy of the UI chat projection.
+// UIMessages returns a copy of the UI chat projection, a running turn's answer
+// so far included. Must be called with lock held.
 func (s *Session) UIMessages() []sessionfile.UIMessage {
+	s.takeTurnRows()
 	if len(s.uiMessages) == 0 {
 		return nil
 	}
@@ -312,11 +320,13 @@ func (s *Session) UIMessages() []sessionfile.UIMessage {
 
 // AppendUIMessage appends one UI projection message.
 func (s *Session) AppendUIMessage(msg sessionfile.UIMessage) {
+	s.takeTurnRows()
 	s.uiMessages = append(s.uiMessages, msg)
 }
 
 // SetUIMessages replaces the UI chat projection.
 func (s *Session) SetUIMessages(msgs []sessionfile.UIMessage) {
+	s.takeTurnRows()
 	if len(msgs) == 0 {
 		s.uiMessages = nil
 		return
@@ -324,11 +334,41 @@ func (s *Session) SetUIMessages(msgs []sessionfile.UIMessage) {
 	s.uiMessages = append([]sessionfile.UIMessage(nil), msgs...)
 }
 
-// SetTurnRows makes rows what the chat shows after the message that began the
+// FollowTurn has the chat show the running turn: rows is asked for what the turn
+// has said whenever the chat is looked at, and says whether that changed since.
+// It is called with the session locked, so it must not lock it. Must be called
+// with lock held, the message that began the turn being in place.
+func (s *Session) FollowTurn(turnID string, rows func() ([]sessionfile.UIMessage, bool)) {
+	s.turnRows, s.turnRowsOf = rows, turnID
+	s.turnRowSkip = 0
+	for _, m := range s.uiMessages {
+		if m.TurnID == turnID && m.Role != "user" {
+			s.turnRowSkip++
+		}
+	}
+}
+
+// UnfollowTurn ends what FollowTurn began; what the turn has said stays. Must be
+// called with lock held.
+func (s *Session) UnfollowTurn() {
+	s.takeTurnRows()
+	s.turnRows, s.turnRowsOf, s.turnRowSkip = nil, "", 0
+}
+
+func (s *Session) takeTurnRows() {
+	if s.turnRows == nil {
+		return
+	}
+	if rows, changed := s.turnRows(); changed {
+		s.setTurnRows(s.turnRowsOf, s.turnRowSkip, rows)
+	}
+}
+
+// setTurnRows makes rows what the chat shows after the message that began the
 // turn. The turn's first skip rows stay — a resumed turn's, from before — and
 // so does every row between them that is not the turn's, a client's notice. New
-// rows join at the end. Must be called with lock held.
-func (s *Session) SetTurnRows(turnID string, skip int, rows []sessionfile.UIMessage) {
+// rows join at the end.
+func (s *Session) setTurnRows(turnID string, skip int, rows []sessionfile.UIMessage) {
 	kept := s.uiMessages[:0]
 	k := -skip
 	for _, m := range s.uiMessages {
@@ -351,22 +391,11 @@ func (s *Session) SetTurnRows(turnID string, skip int, rows []sessionfile.UIMess
 	s.uiMessages = kept
 }
 
-// TurnRows counts the turn's rows after the message that began it. Must be
-// called with lock held.
-func (s *Session) TurnRows(turnID string) int {
-	n := 0
-	for _, m := range s.uiMessages {
-		if m.TurnID == turnID && m.Role != "user" {
-			n++
-		}
-	}
-	return n
-}
-
 // InterruptUnfinishedCalls marks the calls still running in the chat's rows:
 // nobody is at work on them any more. Must be called with lock held, by one
 // who knows that no turn holds the session, here or in another process.
 func (s *Session) InterruptUnfinishedCalls() bool {
+	s.takeTurnRows()
 	changed := false
 	for i, m := range s.uiMessages {
 		if m.Role == "assistant" {
