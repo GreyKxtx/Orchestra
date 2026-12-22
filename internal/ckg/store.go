@@ -157,6 +157,8 @@ type Node struct {
 	Complexity int
 	Package    string // package/module short or import path; indexed for FQN linking
 	RelPath    string // file path; filled by traversal queries, not a DB column
+
+	start, end uint32 // where the parser found it, in bytes of the file
 }
 
 // Edge represents a directed relation in the graph.

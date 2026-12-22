@@ -84,24 +84,10 @@ type fileCtx struct {
 // containerDef represents a named block (class/struct/impl/interface/enum/trait)
 // that can contain method definitions.
 type containerDef struct {
-	name      string
-	kind      string
-	lineStart int
-	lineEnd   int
-	emitNode  bool // if false, only used for method-to-container association
-}
-
-// containerQuerySpec pairs a tree-sitter query with the node kind it produces.
-type containerQuerySpec struct {
-	q        string
+	name     string
 	kind     string
-	emitNode bool
-}
-
-// defQuerySpec pairs a tree-sitter query with the default node kind it produces.
-type defQuerySpec struct {
-	q    string
-	kind string // "func" or "method"; overridden to "method" when inside a container
+	def      *sitter.Node
+	emitNode bool // if false, only used for method-to-container association
 }
 
 // SitterLanguageFor is the exported variant of sitterLanguageFor, intended for
@@ -207,7 +193,7 @@ func parseGoFile(_ context.Context, fc *fileCtx, root *sitter.Node) ([]Node, []E
 	var nodes []Node
 	var edges []Edge
 
-	pkgName := singleCapture(fc, root, `(package_clause (package_identifier) @name)`, "name")
+	pkgName := scanPkgDecl(fc, root)
 	pkgFQN := GoPackageFQN(fc.modulePath, fc.rootDir, fc.filePath)
 	importMap := scanGoImportMap(fc, root)
 
@@ -220,62 +206,25 @@ func parseGoFile(_ context.Context, fc *fileCtx, root *sitter.Node) ([]Node, []E
 		LineEnd:   1,
 	})
 
-	goDefQueries := []string{
-		`(function_declaration name: (identifier) @name) @def`,
-		`(method_declaration name: (field_identifier) @name) @def`,
-		`(type_spec name: (type_identifier) @name) @def`,
-	}
 	ctypes := complexityTypesFor(".go")
-
-	for _, qStr := range goDefQueries {
-		q, err := sitter.NewQuery([]byte(qStr), fc.lang)
-		if err != nil {
-			continue
-		}
-		qc := sitter.NewQueryCursor()
-		qc.Exec(q, root)
-		for {
-			m, ok := qc.NextMatch()
-			if !ok {
-				break
-			}
-			var name string
-			var defNode *sitter.Node
-			for _, c := range m.Captures {
-				switch q.CaptureNameForId(c.Index) {
-				case "name":
-					name = c.Node.Content(fc.src)
-				case "def":
-					defNode = c.Node
-				}
-			}
-			if name == "" || defNode == nil {
-				continue
-			}
-			kind := inferGoKind(defNode)
+	for _, spec := range defQueriesFor(".go") {
+		fc.each(root, spec.q, func(captured map[string]*sitter.Node) {
+			def, name := captured["def"], captured["name"].Content(fc.src)
 			var recvType string
-			if defNode.Type() == "method_declaration" {
-				if recv := defNode.ChildByFieldName("receiver"); recv != nil {
+			if def.Type() == "method_declaration" {
+				if recv := def.ChildByFieldName("receiver"); recv != nil {
 					recvType = extractGoReceiverType(recv, fc.src)
 				}
 			}
-			fqn := GoFQN(fc.modulePath, fc.rootDir, fc.filePath, recvType, name)
 			shortName := name
 			if recvType != "" {
 				shortName = recvType + "." + name
 			}
-			lineStart := int(defNode.StartPoint().Row) + 1
-			lineEnd := int(defNode.EndPoint().Row) + 1
-			nodes = append(nodes, Node{
-				FQN:        fqn,
-				ShortName:  shortName,
-				Kind:       kind,
-				Package:    pkgName,
-				LineStart:  lineStart,
-				LineEnd:    lineEnd,
-				Complexity: countComplexity(root, lineStart, lineEnd, ctypes),
-			})
-		}
+			n := newNode(GoFQN(fc.modulePath, fc.rootDir, fc.filePath, recvType, name), shortName, inferGoKind(def), def)
+			n.Package = pkgName
+			n.Complexity = countComplexity(def, ctypes)
+			nodes = append(nodes, n)
+		})
 	}
 
 	// Import edges (package → imported path).
@@ -294,55 +243,23 @@ func parseGoFile(_ context.Context, fc *fileCtx, root *sitter.Node) ([]Node, []E
 	local := localNameIndex(nodes)
 
 	// Call edges — phase 1: qualify via import map + file-local symbols.
-	goCallQueries := []string{
-		`(call_expression function: (identifier) @called_name) @call`,
-		`(call_expression function: (selector_expression operand: (_) @operand field: (field_identifier) @called_name)) @call`,
-	}
-	for _, qStr := range goCallQueries {
-		q, err := sitter.NewQuery([]byte(qStr), fc.lang)
-		if err != nil {
-			continue
-		}
-		qc := sitter.NewQueryCursor()
-		qc.Exec(q, root)
-		for {
-			m, ok := qc.NextMatch()
-			if !ok {
-				break
-			}
-			var calledName, operand string
-			var callNode *sitter.Node
-			for _, c := range m.Captures {
-				switch q.CaptureNameForId(c.Index) {
-				case "called_name":
-					calledName = c.Node.Content(fc.src)
-				case "operand":
-					if c.Node.Type() == "identifier" {
-						operand = c.Node.Content(fc.src)
-					}
-				case "call":
-					callNode = c.Node
-				}
-			}
-			if calledName == "" || callNode == nil {
-				continue
+	for _, q := range callQueriesFor(".go") {
+		fc.each(root, q, func(captured map[string]*sitter.Node) {
+			calledName := captured["called_name"].Content(fc.src)
+			operand := ""
+			if o := captured["operand"]; o != nil && o.Type() == "identifier" {
+				operand = o.Content(fc.src)
 			}
 			if operand == "" && goBuiltins[calledName] {
-				continue
+				return
 			}
-			callLine := int(callNode.StartPoint().Row) + 1
-			sourceFQN := findEnclosingFQN(nodes, callLine)
+			sourceFQN := findEnclosingFQN(nodes, captured["call"])
 			if sourceFQN == "" {
-				continue
+				return
 			}
 			tgt, ext := qualifyGoRef(calledName, operand, importMap, pkgFQN, local, fc.modulePath)
-			edges = append(edges, Edge{
-				SourceFQN:  sourceFQN,
-				TargetFQN:  tgt,
-				Relation:   "calls",
-				IsExternal: ext,
-			})
-		}
+			edges = append(edges, Edge{SourceFQN: sourceFQN, TargetFQN: tgt, Relation: "calls", IsExternal: ext})
+		})
 	}
 
 	edges = append(edges, scanGoInstantiates(fc, root, nodes, importMap, pkgFQN, local)...)
@@ -377,132 +294,69 @@ func parseGenericFile(ctx context.Context, fc *fileCtx, root *sitter.Node) ([]No
 
 	// Emit container nodes (struct, interface, type).
 	for _, c := range containers {
-		if !c.emitNode {
-			continue
+		if c.emitNode {
+			nodes = append(nodes, newNode(fileSymFQN(fc, pkgDecl, "", c.name), c.name, c.kind, c.def))
 		}
-		fqn := fileSymFQN(fc, pkgDecl, "", c.name)
-		nodes = append(nodes, Node{
-			FQN:       fqn,
-			ShortName: c.name,
-			Kind:      c.kind,
-			LineStart: c.lineStart,
-			LineEnd:   c.lineEnd,
-		})
 	}
 
 	// Scan function/method definitions.
 	ctypes := complexityTypesFor(fc.ext)
-	for _, dq := range defQueriesFor(fc.ext) {
-		q, err := sitter.NewQuery([]byte(dq.q), fc.lang)
-		if err != nil {
-			continue
-		}
-		qc := sitter.NewQueryCursor()
-		qc.Exec(q, root)
-		for {
-			m, ok := qc.NextMatch()
-			if !ok {
-				break
+	defined := map[uint32]bool{} // where the definitions' own names are
+	for _, spec := range defQueriesFor(fc.ext) {
+		fc.each(root, spec.q, func(captured map[string]*sitter.Node) {
+			def, name := captured["def"], captured["name"].Content(fc.src)
+			defined[captured["name"].StartByte()] = true
+			container := findContainerAt(containers, def)
+			if c := captured["container"]; c != nil {
+				container = c.Content(fc.src)
 			}
-			var name string
-			var defNode *sitter.Node
-			for _, c := range m.Captures {
-				switch q.CaptureNameForId(c.Index) {
-				case "name":
-					name = c.Node.Content(fc.src)
-				case "def":
-					defNode = c.Node
-				}
-			}
-			if name == "" || defNode == nil {
-				continue
-			}
-			lineStart := int(defNode.StartPoint().Row) + 1
-			lineEnd := int(defNode.EndPoint().Row) + 1
-			container := findContainerAt(containers, lineStart)
-			fqn := fileSymFQN(fc, pkgDecl, container, name)
-			shortName := name
+			shortName, kind := name, spec.kind
 			if container != "" {
 				shortName = container + "." + name
-			}
-			kind := dq.kind
-			if container != "" && kind == "func" {
 				kind = "method"
 			}
-			nodes = append(nodes, Node{
-				FQN:        fqn,
-				ShortName:  shortName,
-				Kind:       kind,
-				LineStart:  lineStart,
-				LineEnd:    lineEnd,
-				Complexity: countComplexity(root, lineStart, lineEnd, ctypes),
-			})
-		}
+			n := newNode(fileSymFQN(fc, pkgDecl, container, name), shortName, kind, def)
+			n.Complexity = countComplexity(def, ctypes)
+			nodes = append(nodes, n)
+		})
 	}
 
 	// Import edges.
-	for _, qStr := range importQueriesFor(fc.ext) {
-		q, err := sitter.NewQuery([]byte(qStr), fc.lang)
-		if err != nil {
-			continue
-		}
-		qc := sitter.NewQueryCursor()
-		qc.Exec(q, root)
-		for {
-			m, ok := qc.NextMatch()
-			if !ok {
-				break
+	aliases := map[string]string{} // Elixir: the last segment of an imported module → its name
+	for _, q := range importQueriesFor(fc.ext) {
+		fc.each(root, q, func(captured map[string]*sitter.Node) {
+			target := importTarget(fc, captured["path"].Content(fc.src))
+			if target == "" {
+				return
 			}
-			for _, c := range m.Captures {
-				if q.CaptureNameForId(c.Index) == "path" {
-					importPath := cleanImportPath(c.Node.Content(fc.src), fc.ext)
-					if importPath != "" {
-						edges = append(edges, Edge{
-							SourceFQN: pkgFQN,
-							TargetFQN: importPath,
-							Relation:  "imports",
-						})
-					}
-				}
-			}
-		}
+			edges = append(edges, Edge{SourceFQN: pkgFQN, TargetFQN: target, Relation: "imports"})
+			aliases[lastDotSegment(target)] = target
+		})
 	}
 
 	// Call edges.
-	for _, qStr := range callQueriesFor(fc.ext) {
-		q, err := sitter.NewQuery([]byte(qStr), fc.lang)
-		if err != nil {
-			continue
-		}
-		qc := sitter.NewQueryCursor()
-		qc.Exec(q, root)
-		for {
-			m, ok := qc.NextMatch()
-			if !ok {
-				break
+	for _, q := range callQueriesFor(fc.ext) {
+		fc.each(root, q, func(captured map[string]*sitter.Node) {
+			if defined[captured["called_name"].StartByte()] {
+				return // the head of an Elixir definition reads as a call
 			}
-			var calledName string
-			var callNode *sitter.Node
-			for _, c := range m.Captures {
-				switch q.CaptureNameForId(c.Index) {
-				case "called_name":
-					calledName = c.Node.Content(fc.src)
-				case "call":
-					callNode = c.Node
+			sourceFQN := findEnclosingFQN(nodes, captured["call"])
+			if sourceFQN == "" {
+				return
+			}
+			target := captured["called_name"].Content(fc.src)
+			if q := captured["qualifier"]; q != nil {
+				first, rest, nested := strings.Cut(q.Content(fc.src), ".")
+				if full, ok := aliases[first]; ok {
+					first = full
 				}
+				if nested {
+					first += "." + rest
+				}
+				target = first + "." + target
 			}
-			if calledName == "" || callNode == nil {
-				continue
-			}
-			callLine := int(callNode.StartPoint().Row) + 1
-			if sourceFQN := findEnclosingFQN(nodes, callLine); sourceFQN != "" {
-				edges = append(edges, Edge{
-					SourceFQN: sourceFQN,
-					TargetFQN: calledName,
-					Relation:  "calls",
-				})
-			}
-		}
+			edges = append(edges, Edge{SourceFQN: sourceFQN, TargetFQN: target, Relation: "calls"})
+		})
 	}
 
 	// A component's className and the stylesheets it imports (web_jsx.go).
@@ -520,52 +374,15 @@ func parseGenericFile(ctx context.Context, fc *fileCtx, root *sitter.Node) ([]No
 // scanPkgDecl extracts the package/module declaration string for languages that have one.
 // Returns "" for languages that derive identity from file path (TS, JS, Python, Rust, Ruby, Elixir).
 func scanPkgDecl(fc *fileCtx, root *sitter.Node) string {
-	switch fc.ext {
-	case ".java":
-		for _, qStr := range []string{
-			`(package_declaration (scoped_identifier) @path)`,
-			`(package_declaration (identifier) @path)`,
-		} {
-			if v := singleCapture(fc, root, qStr, "path"); v != "" {
-				return v
+	decl := ""
+	for _, q := range packageQueriesFor(fc.ext) {
+		fc.each(root, q, func(captured map[string]*sitter.Node) {
+			if decl == "" {
+				decl = captured["path"].Content(fc.src)
 			}
-		}
-	case ".cs":
-		for _, qStr := range []string{
-			`(namespace_declaration name: (qualified_name) @path)`,
-			`(namespace_declaration name: (identifier) @path)`,
-		} {
-			if v := singleCapture(fc, root, qStr, "path"); v != "" {
-				return v
-			}
-		}
-	case ".kt", ".kts":
-		for _, qStr := range []string{
-			`(package_header (dot_qualified_expression) @path)`,
-			`(package_header (simple_identifier) @path)`,
-		} {
-			if v := singleCapture(fc, root, qStr, "path"); v != "" {
-				return v
-			}
-		}
-	case ".scala":
-		for _, qStr := range []string{
-			`(package_clause (package_identifier) @path)`,
-		} {
-			if v := singleCapture(fc, root, qStr, "path"); v != "" {
-				return v
-			}
-		}
-	case ".php":
-		for _, qStr := range []string{
-			`(namespace_definition (namespace_name) @path)`,
-		} {
-			if v := singleCapture(fc, root, qStr, "path"); v != "" {
-				return v
-			}
-		}
+		})
 	}
-	return ""
+	return decl
 }
 
 // filePkgFQN returns the file/module-level FQN for the given language.
@@ -634,381 +451,101 @@ func fileSymFQN(fc *fileCtx, pkgDecl, container, symbol string) string {
 
 // scanContainersFor runs container queries and returns all class/struct/impl/etc. blocks.
 func scanContainersFor(fc *fileCtx, root *sitter.Node) []containerDef {
-	specs := containerQueriesFor(fc.ext)
-	if len(specs) == 0 {
-		return nil
-	}
 	var result []containerDef
-	for _, spec := range specs {
-		q, err := sitter.NewQuery([]byte(spec.q), fc.lang)
-		if err != nil {
-			continue
-		}
-		qc := sitter.NewQueryCursor()
-		qc.Exec(q, root)
-		for {
-			m, ok := qc.NextMatch()
-			if !ok {
-				break
+	seen := map[[2]uint32]bool{}
+	for _, spec := range containerQueriesFor(fc.ext) {
+		fc.each(root, spec.q, func(captured map[string]*sitter.Node) {
+			def := captured["def"]
+			span := [2]uint32{def.StartByte(), def.EndByte()}
+			if seen[span] {
+				return // the more particular query before this one had it
 			}
-			var name string
-			var defNode *sitter.Node
-			for _, c := range m.Captures {
-				switch q.CaptureNameForId(c.Index) {
-				case "name":
-					name = c.Node.Content(fc.src)
-				case "def":
-					defNode = c.Node
-				}
-			}
-			if name == "" || defNode == nil {
-				continue
-			}
+			seen[span] = true
 			result = append(result, containerDef{
-				name:      name,
-				kind:      spec.kind,
-				lineStart: int(defNode.StartPoint().Row) + 1,
-				lineEnd:   int(defNode.EndPoint().Row) + 1,
-				emitNode:  spec.emitNode,
+				name:     captured["name"].Content(fc.src),
+				kind:     spec.kind,
+				def:      def,
+				emitNode: spec.emitNode,
 			})
-		}
+		})
 	}
 	return result
 }
 
-// findContainerAt returns the innermost container name spanning line, or "".
-func findContainerAt(containers []containerDef, line int) string {
-	best, bestStart := "", 0
+// findContainerAt returns the name of the innermost container around def, or "".
+func findContainerAt(containers []containerDef, def *sitter.Node) string {
+	best, bestStart := "", -1
 	for _, c := range containers {
-		if line >= c.lineStart && line <= c.lineEnd && c.lineStart > bestStart {
-			bestStart = c.lineStart
-			best = c.name
+		if start := int(c.def.StartByte()); start <= int(def.StartByte()) && def.EndByte() <= c.def.EndByte() && start > bestStart {
+			best, bestStart = c.name, start
 		}
 	}
 	return best
 }
 
-// findEnclosingFQN returns the FQN of the non-package node that spans line, or "".
-func findEnclosingFQN(nodes []Node, line int) string {
-	for _, n := range nodes {
-		if n.Kind == "package" {
+func newNode(fqn, shortName, kind string, def *sitter.Node) Node {
+	return Node{
+		FQN:       fqn,
+		ShortName: shortName,
+		Kind:      kind,
+		LineStart: int(def.StartPoint().Row) + 1,
+		LineEnd:   int(def.EndPoint().Row) + 1,
+		start:     def.StartByte(),
+		end:       def.EndByte(),
+	}
+}
+
+// findEnclosingFQN returns the FQN of the innermost symbol around at, or "":
+// a call in a method is the method's, not its class's.
+func findEnclosingFQN(nodes []Node, at *sitter.Node) string {
+	best := -1
+	pos := at.StartByte()
+	for i, n := range nodes {
+		if pos < n.start || pos >= n.end {
 			continue
 		}
-		if line >= n.LineStart && line <= n.LineEnd {
-			return n.FQN
+		if best < 0 || n.end-n.start <= nodes[best].end-nodes[best].start {
+			best = i
 		}
 	}
-	return ""
-}
-
-// singleCapture runs qStr against root and returns the first match for the named capture.
-func singleCapture(fc *fileCtx, root *sitter.Node, qStr, capture string) string {
-	q, err := sitter.NewQuery([]byte(qStr), fc.lang)
-	if err != nil {
+	if best < 0 {
 		return ""
 	}
-	qc := sitter.NewQueryCursor()
-	qc.Exec(q, root)
-	if m, ok := qc.NextMatch(); ok {
-		for _, c := range m.Captures {
-			if q.CaptureNameForId(c.Index) == capture {
-				return c.Node.Content(fc.src)
-			}
-		}
-	}
-	return ""
+	return nodes[best].FQN
 }
 
-// cleanImportPath strips quotes from TS/JS string literals; other languages need no cleaning.
-func cleanImportPath(raw, ext string) string {
-	switch ext {
+// importTarget is what an import names, as the graph would name it: without
+// quotes or brackets, and a relative Python module by its place in the
+// workspace.
+func importTarget(fc *fileCtx, raw string) string {
+	switch fc.ext {
 	case ".ts", ".tsx", ".js", ".jsx":
 		return strings.Trim(raw, `"'`+"`")
+	case ".c", ".h", ".cpp", ".cc", ".cxx", ".hpp":
+		return strings.Trim(raw, `"<>`)
+	case ".py":
+		if !strings.HasPrefix(raw, ".") {
+			return raw
+		}
+		module := strings.TrimLeft(raw, ".")
+		pkg := strings.Split(PyPackageFQN(fc.rootDir, fc.filePath), ".")
+		pkg = pkg[:max(0, len(pkg)-(len(raw)-len(module)))]
+		if module != "" {
+			pkg = append(pkg, module)
+		}
+		return strings.Join(pkg, ".")
+	case ".scala":
+		// import a.b.C · a.b._ · a.b.* · a.b.{C, D => E}
+		path := strings.TrimSpace(strings.TrimPrefix(raw, "import"))
+		path, _, _ = strings.Cut(path, "{")
+		path = strings.TrimSpace(path)
+		for _, all := range []string{"._", ".*"} {
+			path = strings.TrimSuffix(path, all)
+		}
+		return strings.TrimSuffix(path, ".")
 	default:
 		return raw
 	}
-}
-
-// ---- Query dispatch ----
-
-func containerQueriesFor(ext string) []containerQuerySpec {
-	switch ext {
-	case ".ts", ".tsx", ".js", ".jsx":
-		return []containerQuerySpec{
-			{q: `(class_declaration name: (type_identifier) @name) @def`, kind: "struct", emitNode: true},
-			{q: `(abstract_class_declaration name: (type_identifier) @name) @def`, kind: "struct", emitNode: true},
-			{q: `(interface_declaration name: (type_identifier) @name) @def`, kind: "interface", emitNode: true},
-			{q: `(enum_declaration name: (identifier) @name) @def`, kind: "type", emitNode: true},
-		}
-	case ".py":
-		return []containerQuerySpec{
-			{q: `(class_definition name: (identifier) @name) @def`, kind: "struct", emitNode: true},
-		}
-	case ".rs":
-		return []containerQuerySpec{
-			{q: `(struct_item name: (type_identifier) @name) @def`, kind: "struct", emitNode: true},
-			{q: `(enum_item name: (type_identifier) @name) @def`, kind: "type", emitNode: true},
-			{q: `(trait_item name: (type_identifier) @name) @def`, kind: "interface", emitNode: true},
-			// impl blocks: used only for method-to-container association, not emitted as nodes
-			{q: `(impl_item type: (type_identifier) @name) @def`, kind: "struct", emitNode: false},
-		}
-	case ".java":
-		return []containerQuerySpec{
-			{q: `(class_declaration name: (identifier) @name) @def`, kind: "struct", emitNode: true},
-			{q: `(interface_declaration name: (identifier) @name) @def`, kind: "interface", emitNode: true},
-			{q: `(enum_declaration name: (identifier) @name) @def`, kind: "type", emitNode: true},
-			{q: `(annotation_type_declaration name: (identifier) @name) @def`, kind: "type", emitNode: true},
-			{q: `(record_declaration name: (identifier) @name) @def`, kind: "struct", emitNode: true},
-		}
-	case ".c", ".h":
-		return []containerQuerySpec{
-			{q: `(struct_specifier name: (type_identifier) @name) @def`, kind: "struct", emitNode: true},
-			{q: `(union_specifier name: (type_identifier) @name) @def`, kind: "type", emitNode: true},
-			{q: `(enum_specifier name: (type_identifier) @name) @def`, kind: "type", emitNode: true},
-		}
-	case ".cpp", ".cc", ".cxx", ".hpp":
-		return []containerQuerySpec{
-			{q: `(class_specifier name: (type_identifier) @name) @def`, kind: "struct", emitNode: true},
-			{q: `(struct_specifier name: (type_identifier) @name) @def`, kind: "struct", emitNode: true},
-			{q: `(enum_specifier name: (type_identifier) @name) @def`, kind: "type", emitNode: true},
-		}
-	case ".cs":
-		return []containerQuerySpec{
-			{q: `(class_declaration name: (identifier) @name) @def`, kind: "struct", emitNode: true},
-			{q: `(interface_declaration name: (identifier) @name) @def`, kind: "interface", emitNode: true},
-			{q: `(struct_declaration name: (identifier) @name) @def`, kind: "struct", emitNode: true},
-			{q: `(enum_declaration name: (identifier) @name) @def`, kind: "type", emitNode: true},
-			{q: `(record_declaration name: (identifier) @name) @def`, kind: "struct", emitNode: true},
-		}
-	case ".kt", ".kts":
-		return []containerQuerySpec{
-			{q: `(class_declaration (type_identifier) @name) @def`, kind: "struct", emitNode: true},
-			{q: `(interface_declaration (type_identifier) @name) @def`, kind: "interface", emitNode: true},
-			{q: `(object_declaration (type_identifier) @name) @def`, kind: "struct", emitNode: true},
-			{q: `(enum_class (type_identifier) @name) @def`, kind: "type", emitNode: true},
-		}
-	case ".scala":
-		return []containerQuerySpec{
-			{q: `(class_definition name: (identifier) @name) @def`, kind: "struct", emitNode: true},
-			{q: `(trait_definition name: (identifier) @name) @def`, kind: "interface", emitNode: true},
-			{q: `(object_definition name: (identifier) @name) @def`, kind: "struct", emitNode: true},
-			{q: `(enum_definition name: (identifier) @name) @def`, kind: "type", emitNode: true},
-		}
-	case ".rb":
-		return []containerQuerySpec{
-			{q: `(class name: (constant) @name) @def`, kind: "struct", emitNode: true},
-			{q: `(module name: (constant) @name) @def`, kind: "struct", emitNode: true},
-			{q: `(singleton_class) @def`, kind: "struct", emitNode: false},
-		}
-	case ".php":
-		return []containerQuerySpec{
-			{q: `(class_declaration name: (name) @name) @def`, kind: "struct", emitNode: true},
-			{q: `(interface_declaration name: (name) @name) @def`, kind: "interface", emitNode: true},
-			{q: `(trait_declaration name: (name) @name) @def`, kind: "struct", emitNode: true},
-			{q: `(enum_declaration name: (name) @name) @def`, kind: "type", emitNode: true},
-		}
-	case ".ex", ".exs":
-		return []containerQuerySpec{
-			// defmodule MyApp.Module do ... end
-			{q: `(call target: (identifier) arguments: (arguments (alias) @name)) @def`, kind: "struct", emitNode: true},
-		}
-	case ".swift":
-		return []containerQuerySpec{
-			{q: `(class_declaration name: (type_identifier) @name) @def`, kind: "struct", emitNode: true},
-			{q: `(struct_declaration name: (type_identifier) @name) @def`, kind: "struct", emitNode: true},
-			{q: `(protocol_declaration name: (type_identifier) @name) @def`, kind: "interface", emitNode: true},
-			{q: `(enum_declaration name: (type_identifier) @name) @def`, kind: "type", emitNode: true},
-			// extension blocks: used only for method association, not emitted as nodes
-			{q: `(extension_declaration (type_identifier) @name) @def`, kind: "struct", emitNode: false},
-		}
-	}
-	return nil
-}
-
-func defQueriesFor(ext string) []defQuerySpec {
-	switch ext {
-	case ".ts", ".tsx", ".js", ".jsx":
-		return []defQuerySpec{
-			{q: `(function_declaration name: (identifier) @name) @def`, kind: "func"},
-			{q: `(method_definition name: (property_identifier) @name) @def`, kind: "method"},
-			{q: `(method_definition name: (private_property_identifier) @name) @def`, kind: "method"},
-			{q: `(lexical_declaration (variable_declarator name: (identifier) @name value: (arrow_function))) @def`, kind: "func"},
-			{q: `(lexical_declaration (variable_declarator name: (identifier) @name value: (function_expression))) @def`, kind: "func"},
-			{q: `(variable_declaration (variable_declarator name: (identifier) @name value: (arrow_function))) @def`, kind: "func"},
-		}
-	case ".py":
-		return []defQuerySpec{
-			{q: `(function_definition name: (identifier) @name) @def`, kind: "func"},
-		}
-	case ".rs":
-		return []defQuerySpec{
-			{q: `(function_item name: (identifier) @name) @def`, kind: "func"},
-		}
-	case ".java":
-		return []defQuerySpec{
-			{q: `(method_declaration name: (identifier) @name) @def`, kind: "method"},
-			{q: `(constructor_declaration name: (identifier) @name) @def`, kind: "func"},
-		}
-	case ".c", ".h":
-		return []defQuerySpec{
-			{q: `(function_definition declarator: (function_declarator declarator: (identifier) @name)) @def`, kind: "func"},
-		}
-	case ".cpp", ".cc", ".cxx", ".hpp":
-		return []defQuerySpec{
-			{q: `(function_definition declarator: (function_declarator declarator: (identifier) @name)) @def`, kind: "func"},
-			{q: `(function_definition declarator: (function_declarator declarator: (qualified_identifier name: (identifier) @name))) @def`, kind: "method"},
-		}
-	case ".cs":
-		return []defQuerySpec{
-			{q: `(method_declaration name: (identifier) @name) @def`, kind: "method"},
-			{q: `(constructor_declaration name: (identifier) @name) @def`, kind: "func"},
-			{q: `(local_function_statement name: (identifier) @name) @def`, kind: "func"},
-		}
-	case ".kt", ".kts":
-		return []defQuerySpec{
-			{q: `(function_declaration (simple_identifier) @name) @def`, kind: "func"},
-		}
-	case ".scala":
-		return []defQuerySpec{
-			{q: `(function_definition name: (identifier) @name) @def`, kind: "func"},
-		}
-	case ".rb":
-		return []defQuerySpec{
-			{q: `(method name: (identifier) @name) @def`, kind: "func"},
-			{q: `(singleton_method name: (identifier) @name) @def`, kind: "func"},
-		}
-	case ".php":
-		return []defQuerySpec{
-			{q: `(function_definition name: (name) @name) @def`, kind: "func"},
-			{q: `(method_declaration name: (name) @name) @def`, kind: "method"},
-		}
-	case ".ex", ".exs":
-		return []defQuerySpec{
-			// def/defp my_func(...) do...end — inner call target is the function name
-			{q: `(call target: (identifier) arguments: (arguments (call target: (identifier) @name))) @def`, kind: "func"},
-		}
-	case ".swift":
-		return []defQuerySpec{
-			{q: `(function_declaration name: (simple_identifier) @name) @def`, kind: "func"},
-			{q: `(init_declaration) @def`, kind: "func"},
-		}
-	}
-	return nil
-}
-
-func importQueriesFor(ext string) []string {
-	switch ext {
-	case ".ts", ".tsx", ".js", ".jsx":
-		return []string{
-			`(import_statement source: (string) @path)`,
-		}
-	case ".py":
-		return []string{
-			`(import_statement (dotted_name) @path)`,
-			`(import_from_statement module_name: (dotted_name) @path)`,
-		}
-	case ".rs":
-		return []string{
-			`(use_declaration argument: (scoped_identifier) @path)`,
-			`(use_declaration argument: (identifier) @path)`,
-			`(use_declaration argument: (scoped_use_list path: (scoped_identifier) @path))`,
-		}
-	case ".java":
-		return []string{
-			`(import_declaration (scoped_identifier) @path)`,
-			`(import_declaration (identifier) @path)`,
-		}
-	case ".c", ".h", ".cpp", ".cc", ".cxx", ".hpp":
-		return []string{
-			`(preproc_include path: (string_literal) @path)`,
-			`(preproc_include path: (system_lib_string) @path)`,
-		}
-	case ".cs":
-		return []string{
-			`(using_directive (qualified_name) @path)`,
-			`(using_directive (identifier) @path)`,
-		}
-	case ".kt", ".kts":
-		return []string{
-			`(import_header (dot_qualified_expression) @path)`,
-			`(import_header (simple_identifier) @path)`,
-		}
-	case ".scala":
-		return []string{
-			`(import_declaration (stable_identifier) @path)`,
-			`(import_declaration (identifier) @path)`,
-		}
-	case ".php":
-		return []string{
-			`(namespace_use_declaration (namespace_use_clause (qualified_name) @path))`,
-		}
-	case ".swift":
-		return []string{
-			`(import_declaration (identifier) @path)`,
-		}
-	}
-	return nil
-}
-
-func callQueriesFor(ext string) []string {
-	switch ext {
-	case ".ts", ".tsx", ".js", ".jsx":
-		return []string{
-			`(call_expression function: (identifier) @called_name) @call`,
-			`(call_expression function: (member_expression property: (property_identifier) @called_name)) @call`,
-		}
-	case ".py":
-		return []string{
-			`(call function: (identifier) @called_name) @call`,
-			`(call function: (attribute attribute: (identifier) @called_name)) @call`,
-		}
-	case ".rs":
-		return []string{
-			`(call_expression function: (identifier) @called_name) @call`,
-			`(call_expression function: (scoped_identifier name: (identifier) @called_name)) @call`,
-			`(method_call_expression name: (field_identifier) @called_name) @call`,
-		}
-	case ".java":
-		return []string{
-			`(method_invocation name: (identifier) @called_name) @call`,
-		}
-	case ".c", ".h", ".cpp", ".cc", ".cxx", ".hpp":
-		return []string{
-			`(call_expression function: (identifier) @called_name) @call`,
-		}
-	case ".cs":
-		return []string{
-			`(invocation_expression function: (identifier) @called_name) @call`,
-			`(invocation_expression function: (member_access_expression name: (identifier) @called_name)) @call`,
-		}
-	case ".kt", ".kts":
-		return []string{
-			`(call_expression (simple_identifier) @called_name) @call`,
-		}
-	case ".scala":
-		return []string{
-			`(call_expression (identifier) @called_name) @call`,
-		}
-	case ".rb":
-		return []string{
-			`(call method: (identifier) @called_name) @call`,
-		}
-	case ".php":
-		return []string{
-			`(function_call_expression function: (name) @called_name) @call`,
-			`(member_call_expression name: (name) @called_name) @call`,
-		}
-	case ".ex", ".exs":
-		return []string{
-			`(call target: (identifier) @called_name) @call`,
-		}
-	case ".swift":
-		return []string{
-			`(call_expression function: (simple_identifier) @called_name) @call`,
-			`(call_expression function: (navigation_expression (simple_identifier) @called_name)) @call`,
-		}
-	}
-	return nil
 }
 
 // ---- Complexity ----
@@ -1148,27 +685,17 @@ func complexityTypesFor(ext string) map[string]bool {
 	return nil
 }
 
-// countComplexity counts AST decision nodes in [lineStart, lineEnd] whose type is in kinds.
-func countComplexity(root *sitter.Node, lineStart, lineEnd int, kinds map[string]bool) int {
+// countComplexity counts the decision nodes in a definition whose type is in kinds.
+func countComplexity(def *sitter.Node, kinds map[string]bool) int {
 	if len(kinds) == 0 {
 		return 0
 	}
 	count := 0
-	var walk func(*sitter.Node)
-	walk = func(n *sitter.Node) {
-		nStart := int(n.StartPoint().Row) + 1
-		nEnd := int(n.EndPoint().Row) + 1
-		if nEnd < lineStart || nStart > lineEnd {
-			return
-		}
-		if kinds[n.Type()] && nStart >= lineStart && nStart <= lineEnd {
+	walkTree(def, func(n *sitter.Node) {
+		if kinds[n.Type()] {
 			count++
 		}
-		for i := 0; i < int(n.ChildCount()); i++ {
-			walk(n.Child(i))
-		}
-	}
-	walk(root)
+	})
 	return count
 }
 
@@ -1219,33 +746,15 @@ func extractGoReceiverType(recvNode *sitter.Node, src []byte) string {
 // blank imports are skipped for call qualification.
 func scanGoImportMap(fc *fileCtx, root *sitter.Node) map[string]string {
 	out := map[string]string{}
-	q, err := sitter.NewQuery([]byte(`(import_spec) @spec`), fc.lang)
-	if err != nil {
-		return out
-	}
-	qc := sitter.NewQueryCursor()
-	qc.Exec(q, root)
-	for {
-		m, ok := qc.NextMatch()
-		if !ok {
-			break
-		}
-		var spec *sitter.Node
-		for _, c := range m.Captures {
-			if q.CaptureNameForId(c.Index) == "spec" {
-				spec = c.Node
-			}
-		}
-		if spec == nil {
-			continue
-		}
+	fc.each(root, goImportQuery, func(captured map[string]*sitter.Node) {
+		spec := captured["spec"]
 		pathNode := spec.ChildByFieldName("path")
 		if pathNode == nil {
-			continue
+			return
 		}
 		importPath := strings.Trim(pathNode.Content(fc.src), `"`)
 		if importPath == "" {
-			continue
+			return
 		}
 		alias := ""
 		if name := spec.ChildByFieldName("name"); name != nil {
@@ -1253,7 +762,7 @@ func scanGoImportMap(fc *fileCtx, root *sitter.Node) map[string]string {
 			case "dot":
 				alias = "."
 			case "blank_identifier":
-				continue
+				return
 			default:
 				alias = name.Content(fc.src)
 			}
@@ -1262,7 +771,7 @@ func scanGoImportMap(fc *fileCtx, root *sitter.Node) map[string]string {
 			alias = defaultImportAlias(importPath)
 		}
 		out[alias] = importPath
-	}
+	})
 	return out
 }
 
@@ -1334,58 +843,19 @@ func qualifyGoRef(name, operand string, imports map[string]string, pkgFQN string
 
 func scanGoInstantiates(fc *fileCtx, root *sitter.Node, nodes []Node, imports map[string]string, pkgFQN string, local map[string]string) []Edge {
 	var edges []Edge
-	queries := []string{
-		`(composite_literal type: (type_identifier) @type) @lit`,
-		`(composite_literal type: (qualified_type package: (package_identifier) @pkg name: (type_identifier) @type)) @lit`,
-		`(composite_literal type: (pointer_type (type_identifier) @type)) @lit`,
-		`(call_expression function: (identifier) @fn arguments: (argument_list (type_identifier) @type)) @lit`,
-		`(call_expression function: (identifier) @fn arguments: (argument_list (qualified_type package: (package_identifier) @pkg name: (type_identifier) @type))) @lit`,
-	}
-	for _, qStr := range queries {
-		q, err := sitter.NewQuery([]byte(qStr), fc.lang)
-		if err != nil {
-			continue
-		}
-		qc := sitter.NewQueryCursor()
-		qc.Exec(q, root)
-		for {
-			m, ok := qc.NextMatch()
-			if !ok {
-				break
-			}
-			var typeName, pkg, fn string
-			var lit *sitter.Node
-			for _, c := range m.Captures {
-				switch q.CaptureNameForId(c.Index) {
-				case "type":
-					typeName = c.Node.Content(fc.src)
-				case "pkg":
-					pkg = c.Node.Content(fc.src)
-				case "fn":
-					fn = c.Node.Content(fc.src)
-				case "lit":
-					lit = c.Node
-				}
-			}
-			if typeName == "" || lit == nil {
-				continue
-			}
-			if fn != "" && fn != "new" {
-				continue
-			}
-			line := int(lit.StartPoint().Row) + 1
-			src := findEnclosingFQN(nodes, line)
+	for _, q := range goInstantiateQueries {
+		fc.each(root, q, func(captured map[string]*sitter.Node) {
+			src := findEnclosingFQN(nodes, captured["lit"])
 			if src == "" {
-				continue
+				return
 			}
-			tgt, ext := qualifyGoRef(typeName, pkg, imports, pkgFQN, local, fc.modulePath)
-			edges = append(edges, Edge{
-				SourceFQN:  src,
-				TargetFQN:  tgt,
-				Relation:   "instantiates",
-				IsExternal: ext,
-			})
-		}
+			pkg := ""
+			if p := captured["pkg"]; p != nil {
+				pkg = p.Content(fc.src)
+			}
+			tgt, ext := qualifyGoRef(captured["type"].Content(fc.src), pkg, imports, pkgFQN, local, fc.modulePath)
+			edges = append(edges, Edge{SourceFQN: src, TargetFQN: tgt, Relation: "instantiates", IsExternal: ext})
+		})
 	}
 	return edges
 }

@@ -65,6 +65,9 @@ func TestCalls_PreferTheFileThenItsImports(t *testing.T) {
 		"other/text.py":      "def clean(): pass\n",
 		"src/util/text.py":   "def clean(): pass\n",
 		"src/run.py":         "from util.text import clean\n\ndef start():\n    clean()\n",
+		"a/Fmt.kt":           "package com.a\n\nfun pretty() {}\n",
+		"b/Fmt.kt":           "package com.b\n\nfun pretty() {}\n",
+		"c/Use.kt":           "package com.c\n\nimport com.b.pretty\n\nfun show() { pretty() }\n",
 		"native/one/buf.c":   "int fill(void) { return 1; }\n",
 		"native/two/buf.c":   "int fill(void) { return 2; }\n",
 		"native/use.c":       "#include \"two/buf.h\"\nint use(void) { return fill(); }\n",
@@ -77,6 +80,7 @@ func TestCalls_PreferTheFileThenItsImports(t *testing.T) {
 		{"Page", "helper", "app/page.jsx::helper"},
 		{"Page", "load", "lib/io/index.js::load"},
 		{"start", "clean", "src.util.text::clean"},
+		{"show", "pretty", "com.b.pretty"},
 		{"use", "fill", "native/two/buf.c::fill"},
 		{"entry", "parse", "crate::src::two::parse"},
 	} {
@@ -119,6 +123,27 @@ func TestCalls_ThroughAGoVariableAreToMethodsOfItsPackage(t *testing.T) {
 	}
 	if got, _ := callTarget(t, store, "stop", "halt"); got != "" {
 		t.Errorf("w.halt() is linked to another command's %s", got)
+	}
+}
+
+// In a language whose package is the file, a method is called from its file as
+// it is from its package in the others.
+func TestCalls_ToAMethodOfTheSameFile(t *testing.T) {
+	_, store, _ := indexTree(t, map[string]string{
+		"cart.ts":  "export class Cart {\n  total() { return this.round_up() }\n  round_up() { return 1 }\n  roundXup() { return 2 }\n}\n",
+		"dog.py":   "class Dog:\n    def bark(self):\n        self.wag()\n    def wag(self):\n        pass\n    def Wag(self):\n        pass\n",
+		"walk.rs":  "struct Walker;\nimpl Walker {\n    fn go(&self) { self.step(); }\n    fn step(&self) {}\n}\n",
+		"other.py": "class Cat:\n    def purr(self):\n        self.wag()\n",
+	})
+	for _, tc := range []struct{ caller, callee, want string }{
+		{"Cart.total", "round_up", "cart.ts::Cart.round_up"},
+		{"Dog.bark", "wag", "dog::Dog.wag"},
+		{"Walker.go", "step", "walk::Walker::step"},
+		{"Cat.purr", "wag", ""}, // another file's Dog.wag
+	} {
+		if got, _ := callTarget(t, store, tc.caller, tc.callee); got != tc.want {
+			t.Errorf("%s calls %q, want %q", tc.caller, got, tc.want)
+		}
 	}
 }
 
@@ -172,6 +197,7 @@ func TestUpdateGraph_LinksAsAFreshIndexWould(t *testing.T) {
 		{"the method moves to another type", map[string]string{"cmd/one/server.go": "package main\n\ntype server struct{}\n", "cmd/one/worker.go": "package main\n\ntype worker struct{}\n\nfunc (w *worker) start() {}\n"}, "main", "start", "example.com/app/cmd/one.worker.start"},
 		{"a second type has it", map[string]string{"cmd/one/server.go": "package main\n\ntype server struct{}\n\nfunc (s *server) start() {}\n"}, "main", "start", ""},
 		{"only the body of a function changes", map[string]string{"lib/index.php": "<?php\nfunction greet() { hello(); }\nfunction hello() { return 1; }\n"}, "greet", "hello", "hello"},
+		{"a neighbour of its package is saved", map[string]string{"src/Post.kt": "package com.app\n\nfun deliver() { stamp() }\nfun stamp() {}\n"}, "deliver", "stamp", "com.app.stamp"},
 	} {
 		for p, content := range step.files {
 			if content == "" {

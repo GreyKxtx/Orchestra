@@ -514,7 +514,7 @@ func parsePageScript(ctx context.Context, rootDir, filePath, rel string, src []b
 				}
 			}
 		}
-		source := findEnclosingFQN(nodes, int(n.StartPoint().Row)+1)
+		source := findEnclosingFQN(nodes, n)
 		if source == "" {
 			source = rel
 		}
@@ -548,7 +548,7 @@ func parsePageScript(ctx context.Context, rootDir, filePath, rel string, src []b
 			if p := n.Parent(); p != nil && p.Type() == "variable_declarator" && p.ChildByFieldName("name") == n {
 				return // the declaration itself
 			}
-			source := findEnclosingFQN(nodes, int(n.StartPoint().Row)+1)
+			source := findEnclosingFQN(nodes, n)
 			if source == "" {
 				return // top level: the lookup's own edge already says it
 			}

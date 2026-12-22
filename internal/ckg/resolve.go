@@ -100,55 +100,69 @@ type symbolRef struct {
 // call through a variable). It remembers what it looked up: one linker is for
 // one pass, during which the nodes do not change.
 type linker struct {
-	byName, byPackage *sql.Stmt
-	named             map[string][]symbolRef
-	packaged          map[[2]string][]symbolRef
+	byName, byPackage, byFile *sql.Stmt
+	found                     map[lookup][]symbolRef
 }
+
+// lookup is a name and where it is looked for: a package, a file, or
+// anywhere.
+type lookup struct{ pkg, file, name string }
 
 func newLinker(ctx context.Context, q queryer) (*linker, error) {
 	const sel = `SELECT id, fqn, (SELECT path FROM files WHERE id = nodes.file_id), (SELECT language FROM files WHERE id = nodes.file_id)
 		FROM nodes WHERE kind NOT IN ('package', 'element', 'style') AND `
-	l := &linker{named: map[string][]symbolRef{}, packaged: map[[2]string][]symbolRef{}}
-	var err error
-	if l.byName, err = q.PrepareContext(ctx, sel+`short_name = ?`); err != nil {
-		return nil, fmt.Errorf("link calls: %w", err)
-	}
 	// A method's short name is "Type.method". Not LIKE: it is blind to case,
 	// and an underscore in the name would match any letter.
-	if l.byPackage, err = q.PrepareContext(ctx, sel+`package = ? AND (short_name = ? OR substr(short_name, ?) = ?)`); err != nil {
-		l.close()
-		return nil, fmt.Errorf("link calls: %w", err)
+	const orMethod = ` AND (short_name = ? OR substr(short_name, ?) = ?)`
+	l := &linker{found: map[lookup][]symbolRef{}}
+	for _, p := range []struct {
+		stmt  **sql.Stmt
+		where string
+	}{
+		{&l.byName, `short_name = ?`},
+		{&l.byPackage, `package = ?` + orMethod},
+		{&l.byFile, `file_id = (SELECT id FROM files WHERE path = ?)` + orMethod},
+	} {
+		st, err := q.PrepareContext(ctx, sel+p.where)
+		if err != nil {
+			l.close()
+			return nil, fmt.Errorf("link calls: %w", err)
+		}
+		*p.stmt = st
 	}
 	return l, nil
 }
 
 func (l *linker) close() {
-	_ = l.byName.Close()
-	if l.byPackage != nil {
-		_ = l.byPackage.Close()
+	for _, st := range []*sql.Stmt{l.byName, l.byPackage, l.byFile} {
+		if st != nil {
+			_ = st.Close()
+		}
 	}
 }
 
 // resolve returns the symbol a call to name means at site, or nil when the
 // graph has none or cannot tell which. Only symbols of the caller's language
 // family are looked at, the nearest first: the file's own, its package's,
-// what it imports, and then the only one of that name.
+// what it imports, and then the only one of that name. A method is looked for
+// no further than the package — the file, where that is the package: beyond
+// it, a name says too little about whose it is.
 func (l *linker) resolve(ctx context.Context, name string, site callSite) (*symbolRef, error) {
-	var inPackage []symbolRef
-	if site.pkg != "" {
-		refs, err := l.inPackage(ctx, site.pkg, name)
-		if err != nil {
-			return nil, err
-		}
-		inPackage = ofFamily(refs, site.lang)
+	place := lookup{pkg: site.pkg, name: name}
+	if site.pkg == "" {
+		place.file = site.path
 	}
+	refs, err := l.look(ctx, place)
+	if err != nil {
+		return nil, err
+	}
+	inPackage := ofFamily(refs, site.lang)
 	if site.lang == "go" {
 		// A call through a variable: a method of a type the parser does not
 		// know. Every command is a package main; the directory tells them apart.
 		return only(inPackage, func(r symbolRef) bool { return parentDir(r.path) == parentDir(site.path) }), nil
 	}
-	refs, err := l.functions(ctx, name)
-	if err != nil {
+	if refs, err = l.look(ctx, lookup{name: name}); err != nil {
 		return nil, err
 	}
 	named := ofFamily(refs, site.lang)
@@ -198,32 +212,27 @@ func ofFamily(refs []symbolRef, lang string) []symbolRef {
 	return out
 }
 
-// functions are the symbols whose whole short name is name: not methods.
-func (l *linker) functions(ctx context.Context, name string) ([]symbolRef, error) {
-	refs, ok := l.named[name]
+// look returns the symbols of a name: in a package or a file, its functions
+// and methods; anywhere, those whose whole name it is, which no method's is.
+func (l *linker) look(ctx context.Context, what lookup) ([]symbolRef, error) {
+	refs, ok := l.found[what]
 	if ok {
 		return refs, nil
 	}
-	refs, err := scanSymbols(l.byName.QueryContext(ctx, name))
+	tail := []any{what.name, -(utf8.RuneCountInString(what.name) + 1), "." + what.name}
+	var err error
+	switch {
+	case what.pkg != "":
+		refs, err = scanSymbols(l.byPackage.QueryContext(ctx, append([]any{what.pkg}, tail...)...))
+	case what.file != "":
+		refs, err = scanSymbols(l.byFile.QueryContext(ctx, append([]any{what.file}, tail...)...))
+	default:
+		refs, err = scanSymbols(l.byName.QueryContext(ctx, what.name))
+	}
 	if err != nil {
-		return nil, fmt.Errorf("symbols named %s: %w", name, err)
+		return nil, fmt.Errorf("symbols named %s: %w", what.name, err)
 	}
-	l.named[name] = refs
-	return refs, nil
-}
-
-// inPackage are the functions and methods called name in a package.
-func (l *linker) inPackage(ctx context.Context, pkg, name string) ([]symbolRef, error) {
-	key := [2]string{pkg, name}
-	refs, ok := l.packaged[key]
-	if ok {
-		return refs, nil
-	}
-	refs, err := scanSymbols(l.byPackage.QueryContext(ctx, pkg, name, -(utf8.RuneCountInString(name) + 1), "."+name))
-	if err != nil {
-		return nil, fmt.Errorf("symbols named %s in %s: %w", name, pkg, err)
-	}
-	l.packaged[key] = refs
+	l.found[what] = refs
 	return refs, nil
 }
 
