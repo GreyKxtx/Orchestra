@@ -24,6 +24,10 @@ type ToolBlock struct {
 	Expanded    bool
 	StartedAt   time.Time
 	Duration    time.Duration
+
+	// step is the turn's step that made the call, for a TurnRecorder: a
+	// command's output names its step, not its call.
+	step int
 }
 
 // ToolDiagnostic is one LSP diagnostic attached to a write/edit tool result.

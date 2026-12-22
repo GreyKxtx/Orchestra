@@ -23,6 +23,10 @@ const (
 	SystemKindRetry   SystemKind = "retry"
 	SystemKindError   SystemKind = "error"
 	SystemKindSuccess SystemKind = "success"
+	// SystemKindInterjection is what the person said to a running turn. Not a
+	// user row: fork and rewind find a turn by counting those, and a message
+	// inside a turn does not start one.
+	SystemKindInterjection SystemKind = "interjection"
 )
 
 // SystemNotice is a compact status line shown inside an assistant turn.
@@ -33,7 +37,10 @@ type SystemNotice struct {
 
 // Message is one entry in the chat scroll.
 type Message struct {
-	Role        Role
+	Role Role
+	// TurnID names the turn the core recorded the row in; "" for a client's
+	// own row and for one written before the core recorded answers.
+	TurnID      string
 	Text        string
 	Attachments []Attachment
 	ToolBlocks  []ToolBlock

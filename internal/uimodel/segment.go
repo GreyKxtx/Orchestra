@@ -23,6 +23,10 @@ type Segment struct {
 	Tools      []ToolBlock
 	Todos      []TodoItem
 	NoticeKind SystemKind
+
+	// step counts a TurnRecorder's steps: what one step says is one
+	// paragraph, and can be taken back as one.
+	step int
 }
 
 // TodoItem is one checklist row in an assistant SegmentTodos.
@@ -97,9 +101,9 @@ func (m *Message) syncProjections() {
 	for _, seg := range m.Segments {
 		switch seg.Kind {
 		case SegmentReasoning:
-			reasoning += seg.Text
+			reasoning = joinParagraphs(reasoning, seg.Text)
 		case SegmentText:
-			text += seg.Text
+			text = joinParagraphs(text, seg.Text)
 		case SegmentTools:
 			tools = append(tools, seg.Tools...)
 		case SegmentNotice:
@@ -112,6 +116,18 @@ func (m *Message) syncProjections() {
 	m.Text = text
 	m.ToolBlocks = tools
 	m.Notices = notices
+}
+
+// joinParagraphs puts next after text as a paragraph of its own: two parts of
+// an answer with a tool call between them are not one sentence.
+func joinParagraphs(text, next string) string {
+	if strings.TrimSpace(next) == "" {
+		return text
+	}
+	if text == "" {
+		return next
+	}
+	return strings.TrimRight(text, " \n") + "\n\n" + strings.TrimLeft(next, "\n")
 }
 
 // HasVisibleContent reports whether the assistant turn has anything to show.

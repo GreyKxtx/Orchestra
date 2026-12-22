@@ -16,6 +16,7 @@ func ToSessionfile(msgs []Message) []sessionfile.UIMessage {
 		m.NormalizeSegments()
 		ui := sessionfile.UIMessage{
 			Role:              string(m.Role),
+			TurnID:            m.TurnID,
 			Text:              m.Text,
 			Reasoning:         m.Reasoning,
 			SystemKind:        string(m.SystemKind),
@@ -44,6 +45,7 @@ func ToSessionfile(msgs []Message) []sessionfile.UIMessage {
 					Kind:       string(seg.Kind),
 					Text:       seg.Text,
 					Tools:      toolBlocksToFile(seg.Tools),
+					Todos:      todosToFile(seg.Todos),
 					NoticeKind: string(seg.NoticeKind),
 				})
 			}
@@ -83,6 +85,7 @@ func FromSessionfile(msgs []sessionfile.UIMessage) []Message {
 	for _, m := range msgs {
 		msg := Message{
 			Role:              Role(m.Role),
+			TurnID:            m.TurnID,
 			Text:              m.Text,
 			Reasoning:         m.Reasoning,
 			SystemKind:        SystemKind(m.SystemKind),
@@ -111,6 +114,7 @@ func FromSessionfile(msgs []sessionfile.UIMessage) []Message {
 					Kind:       SegmentKind(seg.Kind),
 					Text:       seg.Text,
 					Tools:      toolBlocksFromFile(seg.Tools),
+					Todos:      todosFromFile(seg.Todos),
 					NoticeKind: SystemKind(seg.NoticeKind),
 				})
 			}
@@ -246,6 +250,28 @@ func attachmentsFromFile(atts []sessionfile.UIAttachment) []Attachment {
 			MIME: a.MIME,
 			Ext:  a.Ext,
 		})
+	}
+	return out
+}
+
+func todosToFile(items []TodoItem) []sessionfile.UITodo {
+	if len(items) == 0 {
+		return nil
+	}
+	out := make([]sessionfile.UITodo, 0, len(items))
+	for _, it := range items {
+		out = append(out, sessionfile.UITodo{ID: it.ID, Content: it.Content, Status: it.Status})
+	}
+	return out
+}
+
+func todosFromFile(items []sessionfile.UITodo) []TodoItem {
+	if len(items) == 0 {
+		return nil
+	}
+	out := make([]TodoItem, 0, len(items))
+	for _, it := range items {
+		out = append(out, TodoItem{ID: it.ID, Content: it.Content, Status: it.Status})
 	}
 	return out
 }
