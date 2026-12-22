@@ -123,6 +123,45 @@ func TestUpdateFile_SerialisesWritersAndLeavesNothingBehind(t *testing.T) {
 	}
 }
 
+// The lock is taken from a writer that died with it, not from a queue that
+// moves: on a busy machine writers waited longer than the timeout, took the
+// lock from each other in turn and lost each other's edits.
+func TestAcquireFileLock_ALongQueueIsNotADeadWriter(t *testing.T) {
+	defer func(d time.Duration) { lockHoldLimit = d }(lockHoldLimit)
+	lockHoldLimit = time.Second
+	path := filepath.Join(t.TempDir(), ".orchestra.yml")
+	lock := path + ".lock"
+	if err := os.WriteFile(lock, []byte("other"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got := make(chan func(), 1)
+	go func() { got <- acquireFileLock(path) }()
+	for end := time.Now().Add(2 * lockHoldLimit); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+		now := time.Now() // the next writer in the queue
+		if err := os.Chtimes(lock, now, now); err != nil {
+			t.Fatalf("the lock was taken from a working writer: %v", err)
+		}
+	}
+	if err := os.Remove(lock); err != nil {
+		t.Fatal(err)
+	}
+	(<-got)()
+}
+
+// A writer taken for dead may still finish: it does not unlock the one that
+// has the lock now.
+func TestAcquireFileLock_UnlocksOnlyItsOwn(t *testing.T) {
+	path := filepath.Join(t.TempDir(), ".orchestra.yml")
+	unlock := acquireFileLock(path)
+	if err := os.WriteFile(path+".lock", []byte("the next writer"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	unlock()
+	if _, err := os.Stat(path + ".lock"); err != nil {
+		t.Fatalf("another writer's lock was removed: %v", err)
+	}
+}
+
 // A writer that holds the lock keeps UpdateFile waiting: the model command
 // used to write straight over the config while a Save was in flight.
 func TestUpdateFile_WaitsForTheLock(t *testing.T) {
@@ -183,7 +222,7 @@ func TestAcquireFileLockGivesUpWhereNoLockCanBeCreated(t *testing.T) {
 	}()
 	select {
 	case <-done:
-	case <-time.After(4 * lockAcquireTimeout):
+	case <-time.After(4 * noLockTimeout):
 		t.Fatal("waiting forever for a lock that cannot be created")
 	}
 }
