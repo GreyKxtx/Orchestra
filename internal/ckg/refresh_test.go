@@ -117,7 +117,7 @@ func TestFileStamps_SurviveReopen(t *testing.T) {
 
 // A files table from before the stamp columns gains them on open and keeps
 // its rows; those rows are hashed once more and restamped.
-func TestEnsureFileStamps_OldDatabaseGainsTheColumns(t *testing.T) {
+func TestEnsureFileColumns_OldDatabaseGainsTheColumns(t *testing.T) {
 	root := t.TempDir()
 	writeAppModule(t, root)
 	writeGoFile(t, root, "a.go", "package app\n\nfunc Alpha() {}\n")

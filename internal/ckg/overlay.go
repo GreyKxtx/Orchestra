@@ -51,6 +51,8 @@ func overlayRead(ctx context.Context, rel string) ([]byte, bool) {
 // for the graph's tables on the one connection that has them: the graph
 // without the replaced files' rows, plus the staged files' own. An edge from
 // the graph into a replaced file points at the staged node of the same FQN.
+// The node of a package with a staged file is replaced too, whichever file
+// holds it: what the package imports is its files' imports taken together.
 const overlayDDL = `
 CREATE TEMP TABLE ov_files (
     id INTEGER PRIMARY KEY, path TEXT NOT NULL, hash TEXT NOT NULL, language TEXT NOT NULL,
@@ -79,7 +81,7 @@ CREATE TEMP VIEW files AS
   SELECT id, path, hash, language, module_path, package, updated_at, mtime_ns, size FROM temp.ov_files;
 CREATE TEMP VIEW nodes AS
   SELECT id, file_id, fqn, short_name, kind, line_start, line_end, complexity, package FROM main.nodes
-   WHERE file_id NOT IN (SELECT id FROM temp.ov_replaced_files)
+   WHERE id NOT IN (SELECT id FROM temp.ov_replaced_nodes)
   UNION ALL
   SELECT id, file_id, fqn, short_name, kind, line_start, line_end, complexity, package FROM temp.ov_nodes;
 CREATE TEMP VIEW edges AS
@@ -180,6 +182,14 @@ func (o *Orchestrator) buildOverlay(ctx context.Context, conn *sql.Conn, files [
 		if _, err := conn.ExecContext(ctx, `INSERT OR IGNORE INTO temp.ov_replaced_nodes SELECT id FROM main.nodes WHERE file_id IN (SELECT id FROM main.files WHERE path = ?)`, rel); err != nil {
 			return err
 		}
+		for _, n := range p.nodes {
+			if n.Kind != "package" {
+				continue
+			}
+			if _, err := conn.ExecContext(ctx, `INSERT OR IGNORE INTO temp.ov_replaced_nodes SELECT id FROM main.nodes WHERE kind = 'package' AND fqn = ?`, n.FQN); err != nil {
+				return err
+			}
+		}
 		if _, err := conn.ExecContext(ctx,
 			`INSERT INTO temp.ov_files (id, path, hash, language, module_path, package, updated_at, mtime_ns, size) VALUES (?, ?, 'staged', ?, ?, ?, ?, 0, ?)`,
 			-(len(parsed) + 1), rel, p.lang, p.module, p.pkgName, time.Now(), len(f.Content)); err != nil {
@@ -188,6 +198,7 @@ func (o *Orchestrator) buildOverlay(ctx context.Context, conn *sql.Conn, files [
 		parsed = append(parsed, p)
 	}
 	// Every file's nodes first, then the edges, which resolve against them.
+	var packages []string
 	ids := make([]map[string]int64, len(parsed))
 	nextID := int64(-1)
 	for i, p := range parsed {
@@ -214,7 +225,22 @@ func (o *Orchestrator) buildOverlay(ctx context.Context, conn *sql.Conn, files [
 				return err
 			}
 			ids[i][n.FQN] = nextID
+			if n.Kind == "package" {
+				packages = append(packages, n.FQN)
+			}
 			nextID--
+		}
+	}
+	for _, pkg := range packages {
+		if _, err := conn.ExecContext(ctx, `
+			INSERT OR IGNORE INTO temp.ov_edges (source_id, target_id, target_fqn, relation, is_external)
+			SELECT p.id, t.id, i.target_fqn, 'imports', CASE WHEN t.id IS NULL THEN i.is_external ELSE 0 END
+			FROM temp.ov_nodes p
+			JOIN main.files f ON f.package_fqn = p.fqn AND f.id NOT IN (SELECT id FROM temp.ov_replaced_files)
+			JOIN main.file_imports i ON i.file_id = f.id
+			LEFT JOIN nodes t ON t.fqn = i.target_fqn
+			WHERE p.fqn = ?`, pkg); err != nil {
+			return err
 		}
 	}
 	for i, p := range parsed {
