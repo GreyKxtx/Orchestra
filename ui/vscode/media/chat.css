@@ -2462,6 +2462,10 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   transition: background 0.12s, color 0.12s, border-color 0.12s;
 }
 
+.pending-head-actions .pending-icon-btn.hidden {
+  display: none;
+}
+
 .pending-icon-btn:hover {
   background: var(--active-wash);
   color: var(--fg);

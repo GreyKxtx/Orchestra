@@ -160,11 +160,18 @@
         pendingState = {
           ops: Array.isArray(payload.ops) ? payload.ops : [],
           diff: Array.isArray(payload.diff) ? payload.diff : [],
+          sessionId: String(msg.sessionId || ""),
+          projectId: String(msg.projectId || ""),
+          unlisted: msg.unlisted === true,
         };
         diffReviewCursor = 0;
         renderPendingBar();
         void syncToolDiffPreviews();
-        maybeAutoApplyPending();
+        // A bar that comes back with its chat stages nothing new: what was left
+        // for review then is not Auto's to accept now.
+        if (msg.restored !== true) {
+          maybeAutoApplyPending();
+        }
         break;
       }
       // The host decides the language — the editor's display language, the
@@ -191,10 +198,7 @@
         break;
       }
       case "pendingCleared":
-        pendingState = { ops: [], diff: [] };
-        pendingExpanded = false;
-        diffReviewCursor = 0;
-        renderPendingBar();
+        clearPending();
         syncToolDiffStats();
         break;
       // Changes the turn wrote to disk itself. Nothing to approve, so the bar
@@ -238,6 +242,10 @@
         execSteps.clear();
         // The blocks these described are gone with the transcript.
         appliedDiffs = [];
+        // The bar is the chat's as much as its messages are. Left up, it
+        // offered the last chat's edits over the next one; the host sends them
+        // again when it draws the chat they belong to.
+        clearPending();
         todos = [];
         todosExpanded = false;
         todosHadOpen = false;
@@ -340,8 +348,11 @@
         if (inputEl && typeof msg.text === "string" && msg.text) {
           inputEl.value = inputEl.value.trim() ? `${inputEl.value}\n\n${msg.text}` : msg.text;
           autoGrow();
-          updateBusyUi();
         }
+        for (const f of Array.isArray(msg.files) ? msg.files : []) {
+          addFileRef(f);
+        }
+        updateBusyUi();
         break;
       case "userEcho":
         saTurnGoal = String(msg.text || "");

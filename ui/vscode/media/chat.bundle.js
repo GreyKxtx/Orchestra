@@ -210,6 +210,7 @@
       "pending.discard_aria": "Discard",
       "pending.files_changed": "{n} files changed",
       "pending.changes": "{n} pending changes",
+      "pending.unlisted": "This chat has changes waiting for review",
       "pending.expand": "Show the changes",
       "pending.collapse": "Hide the changes",
 
@@ -462,6 +463,8 @@
       "web.no_workspace": "No workspace is open.",
       "web.opening": "The workspace is still opening…",
       "web.compacted": "Context compacted.",
+      "web.waits_for_other_chat":
+        "Another chat of this project is working. This message waits here and goes out when that turn ends.",
       "web.trust_ignored":
         "This workspace is not trusted: its settings that act on this machine are not in effect — {ignored}. If the project is yours, /trust applies them (or `orchestra trust` in a terminal); /trust revoke forgets the trust.",
       "web.trusted": "Workspace trusted: its settings are in effect.",
@@ -1056,6 +1059,7 @@
       "pending.discard_aria": "Отклонить",
       "pending.files_changed": "Изменено файлов: {n}",
       "pending.changes": "Ожидающих правок: {n}",
+      "pending.unlisted": "В этом чате есть правки, ждущие решения",
       "pending.expand": "Показать изменения",
       "pending.collapse": "Скрыть изменения",
 
@@ -1307,6 +1311,8 @@
       "web.no_workspace": "Проект не открыт.",
       "web.opening": "Проект ещё открывается…",
       "web.compacted": "Контекст сжат.",
+      "web.waits_for_other_chat":
+        "Сейчас работает другой чат этого проекта. Сообщение ждёт здесь и уйдёт, когда тот ход закончится.",
       "web.trust_ignored":
         "Рабочая область не доверена: её настройки, влияющие на машину, не применяются — {ignored}. Если проект ваш, /trust применит их (или `orchestra trust` в терминале); /trust revoke забудет доверие.",
       "web.trusted": "Рабочая область доверена: её настройки применены.",
@@ -2207,7 +2213,14 @@
   let ctxPopoverOpen = false;
 
   /** @type {{ ops: any[]; diff: { path?: string; before?: string; after?: string; reviewStatus?: string }[] }} */
-  let pendingState = { ops: [], diff: [] };
+  /**
+   * The edits waiting for review in the chat on screen. They belong to the
+   * session whose turn staged them, so its name travels with them and back to
+   * the host with the click that settles them. unlisted: the core says edits
+   * wait, and the host does not know which files.
+   */
+  const NO_PENDING = { ops: [], diff: [], sessionId: "", projectId: "", unlisted: false };
+  let pendingState = NO_PENDING;
   // The review bar opens as one line — files, +/− and the two buttons — and
   // shows its diffs only when asked: the full list took half the window.
   let pendingExpanded = false;
@@ -3083,10 +3096,26 @@
     block.classList.add("write-card-only");
   }
 
+  /** Nothing waits for review in the chat on screen. */
+  function clearPending() {
+    pendingState = NO_PENDING;
+    pendingExpanded = false;
+    diffReviewCursor = 0;
+    renderPendingBar();
+  }
+
+  /** Whose edits a click on the bar settles, for the host. */
+  function pendingOwner() {
+    const owner = {};
+    if (pendingState.sessionId) owner.sessionId = pendingState.sessionId;
+    if (pendingState.projectId) owner.projectId = pendingState.projectId;
+    return owner;
+  }
+
   function renderPendingBar() {
     const n = pendingState.diff.length || pendingState.ops.length;
     if (!pendingBar) return;
-    if (!n) {
+    if (!n && !pendingState.unlisted) {
       pendingBar.classList.add("hidden");
       return;
     }
@@ -3101,10 +3130,12 @@
     }
     if (pendingLabel) {
       pendingLabel.innerHTML =
-        escapeAttr(fileCount ? i18n("pending.files_changed", { n: fileCount }) : i18n("pending.changes", { n })) +
+        escapeAttr(!n ? i18n("pending.unlisted") : fileCount ? i18n("pending.files_changed", { n: fileCount }) : i18n("pending.changes", { n })) +
         diffStatsHtml({ add, del });
     }
     ensurePendingToggle();
+    // Nothing to unfold when the files are not known.
+    document.getElementById("pending-toggle-btn")?.classList.toggle("hidden", !n);
     pendingBar.classList.toggle("collapsed", !pendingExpanded);
     if (pendingExpanded) {
       renderPendingReviewList();
@@ -3145,7 +3176,7 @@
   function maybeAutoApplyPending() {
     if (accessId !== "auto" || !(pendingState.ops.length || pendingState.diff.length)) return;
     // auto: no "changes applied" line per edit — under Auto that is every edit.
-    host.postMessage({ type: "applyPending", auto: true });
+    host.postMessage({ type: "applyPending", auto: true, ...pendingOwner() });
   }
 
   /** @param {any} request A command's consent under Auto is already given. */
@@ -3266,15 +3297,11 @@
   // files and the core hands back what is still pending, so a reviewer can
   // keep the good edits of a turn and throw away the bad one.
   function applyPendingChanges(paths) {
-    host.postMessage(
-      paths && paths.length ? { type: "applyPending", paths } : { type: "applyPending" }
-    );
+    host.postMessage({ type: "applyPending", ...pendingOwner(), ...(paths && paths.length ? { paths } : {}) });
   }
 
   function discardPendingChanges(paths) {
-    host.postMessage(
-      paths && paths.length ? { type: "discardPending", paths } : { type: "discardPending" }
-    );
+    host.postMessage({ type: "discardPending", ...pendingOwner(), ...(paths && paths.length ? { paths } : {}) });
   }
 
   /** Apply or reject the file the review cursor is on. */
@@ -9332,11 +9359,18 @@
         pendingState = {
           ops: Array.isArray(payload.ops) ? payload.ops : [],
           diff: Array.isArray(payload.diff) ? payload.diff : [],
+          sessionId: String(msg.sessionId || ""),
+          projectId: String(msg.projectId || ""),
+          unlisted: msg.unlisted === true,
         };
         diffReviewCursor = 0;
         renderPendingBar();
         void syncToolDiffPreviews();
-        maybeAutoApplyPending();
+        // A bar that comes back with its chat stages nothing new: what was left
+        // for review then is not Auto's to accept now.
+        if (msg.restored !== true) {
+          maybeAutoApplyPending();
+        }
         break;
       }
       // The host decides the language — the editor's display language, the
@@ -9363,10 +9397,7 @@
         break;
       }
       case "pendingCleared":
-        pendingState = { ops: [], diff: [] };
-        pendingExpanded = false;
-        diffReviewCursor = 0;
-        renderPendingBar();
+        clearPending();
         syncToolDiffStats();
         break;
       // Changes the turn wrote to disk itself. Nothing to approve, so the bar
@@ -9410,6 +9441,10 @@
         execSteps.clear();
         // The blocks these described are gone with the transcript.
         appliedDiffs = [];
+        // The bar is the chat's as much as its messages are. Left up, it
+        // offered the last chat's edits over the next one; the host sends them
+        // again when it draws the chat they belong to.
+        clearPending();
         todos = [];
         todosExpanded = false;
         todosHadOpen = false;
@@ -9512,8 +9547,11 @@
         if (inputEl && typeof msg.text === "string" && msg.text) {
           inputEl.value = inputEl.value.trim() ? `${inputEl.value}\n\n${msg.text}` : msg.text;
           autoGrow();
-          updateBusyUi();
         }
+        for (const f of Array.isArray(msg.files) ? msg.files : []) {
+          addFileRef(f);
+        }
+        updateBusyUi();
         break;
       case "userEcho":
         saTurnGoal = String(msg.text || "");

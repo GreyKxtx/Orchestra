@@ -665,6 +665,8 @@
       (sessionsByProject.get(projectId) || []).filter((s) => s && s.id !== sessionId)
     );
     const st = projectState(projectId);
+    keepPending(projectId, sessionId, null);
+    forgetTurnRecords(projectId, sessionId);
     if (st.sessionId === sessionId) {
       st.sessionId = "";
       if (projectId === currentProjectId) {

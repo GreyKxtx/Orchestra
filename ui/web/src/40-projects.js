@@ -237,7 +237,9 @@
         // The turn died with the socket, whatever it had reached. Its id and
         // any outstanding prompt refer to a connection that no longer exists.
         st.inFlightTurnId = null;
+        st.turnSessionId = "";
         st.pendingAsk = null;
+        forgetTurnRecords(id);
         st.status = "idle";
         scheduleReconnect(id);
 

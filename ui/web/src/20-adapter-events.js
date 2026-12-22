@@ -78,36 +78,172 @@
     return out;
   }
 
-  /** @type {Map<string, string>} */
-  const turnTextByProject = new Map();
-  // Where the text on screen starts in turnTextByProject: after a message the
-  // person sent mid-turn, the agent's words continue in a new bubble below it,
-  // and that bubble must not repeat what was said above it.
-  const turnTextShownFrom = new Map();
-  // Where the current step's words start in turnTextByProject. A final the
-  // core refuses (step_done "invalid": a path it could not find, an open
-  // checklist) was already streamed; the model then answers again, and both
-  // answers ended up glued together on screen and in the session file.
-  const turnStepTextFrom = new Map();
-  /** @type {Map<string, Map<string, any>>} */
-  const liveToolBlocksByProject = new Map();
-  // The rest of the turn, kept for the same reason: the core records the
-  // person's message itself but never the answer, so whatever is going to be
-  // in the session file afterwards has to be accumulated here and written
-  // back when the turn ends (saveAssistantTurn in 10-adapter-session.js).
-  /** @type {Map<string, string>} */
-  const turnReasoningByProject = new Map();
-  /** @type {Map<string, any[]>} */
-  const turnToolsByProject = new Map();
-  /** @type {Map<string, any>} */
-  const turnUsageByProject = new Map();
+  /**
+   * One session's turn as this page has seen it, in the order it was drawn.
+   *
+   * Kept per session and not per project: a turn goes on when the person opens
+   * another chat, and its words must neither land there nor be missing from
+   * its own chat afterwards. The core records the person's message itself but
+   * never the answer, so this is also what is written into the session when
+   * the turn ends (saveAssistantTurn in 10-adapter-session.js), and what a
+   * return to the chat draws below the history (replayTurn).
+   *
+   * parts is the turn in order: {kind: "text" | "reasoning" | "tool" | "user"
+   * | "note"}. text is the part the agent's words go into now; a tool call or a
+   * message from the person ends it, because the renderer starts a new bubble
+   * below either. textAtStep is how long that part was when the current step
+   * began: a final the core refuses (step_done "invalid": a path it could not
+   * find, an open checklist) was already streamed, and is cut back to there.
+   * @typedef {{prompt: {text: string, files: any[]} | null, parts: any[], text: any,
+   *   textAtStep: number, usage: any, gauge: any, todos: any}} TurnRecord
+   */
 
-  // Named blocksForProject, not toolBlocks: ui/vscode/media/chat-src/01-dom-state.js
-  // already declares a top-level `const toolBlocks = new Map()`, and the whole
-  // bundle is one IIFE — a same-named top-level function here would be a
-  // duplicate declaration and fail to parse. That file may not change, so this
-  // one avoids the name instead.
-  /** @param {string} projectId */
+  /** @type {Map<string, TurnRecord>} */
+  const turnRecords = new Map();
+
+  /** @param {string} projectId @param {string} sessionId */
+  function turnKey(projectId, sessionId) {
+    return projectId + "\n" + sessionId;
+  }
+
+  /**
+   * A new turn starts with an empty record.
+   * @param {string} projectId @param {string} sessionId
+   * @param {{text: string, files: any[]} | null} prompt what the person sent
+   * @returns {TurnRecord}
+   */
+  function beginTurnRecord(projectId, sessionId, prompt) {
+    const rec = { prompt, parts: [], text: null, textAtStep: 0, usage: {}, gauge: null, todos: null };
+    turnRecords.set(turnKey(projectId, sessionId), rec);
+    return rec;
+  }
+
+  /** @param {string} projectId @param {string} sessionId @returns {TurnRecord} */
+  function turnRecordFor(projectId, sessionId) {
+    return turnRecords.get(turnKey(projectId, sessionId)) || beginTurnRecord(projectId, sessionId, null);
+  }
+
+  /** The record of a session's turn, without making one. @param {string} projectId @param {string} sessionId */
+  function peekTurnRecord(projectId, sessionId) {
+    return turnRecords.get(turnKey(projectId, sessionId)) || null;
+  }
+
+  /**
+   * How a turn this page saw fits under the history the core gave. The core
+   * writes the person's messages as the turn goes and the answer once it has
+   * ended, so a history read meanwhile ends on the question: what was seen
+   * since is drawn below it. The messages sent mid-turn are both in the
+   * history and in the record; they are drawn from the record, in their place.
+   * @param {TurnRecord} rec @param {any} uiMessages @param {boolean} running
+   * @returns {{history: any[], draw: boolean, echo: boolean}}
+   *   echo: the question itself is not in the history yet
+   */
+  function turnBelowHistory(rec, uiMessages, running) {
+    const list = Array.isArray(uiMessages) ? uiMessages : [];
+    if (!rec.prompt) {
+      return { history: list, draw: false, echo: false };
+    }
+    let asked = list.length - 1;
+    while (asked >= 0 && !(list[asked] && list[asked].role === "user")) {
+      asked--;
+    }
+    const row = asked >= 0 ? list[asked] : null;
+    const same = Boolean(row) && String(row.text || row.content || "").trim() === rec.prompt.text.trim();
+    if (!same) {
+      return { history: list, draw: running, echo: running };
+    }
+    if (!running && list.slice(asked + 1).some((m) => m && m.role === "assistant")) {
+      return { history: list, draw: false, echo: false };
+    }
+    return { history: list.slice(0, asked + 1), draw: true, echo: false };
+  }
+
+  /** @param {string} projectId @param {string=} sessionId every session's when left out */
+  function forgetTurnRecords(projectId, sessionId) {
+    for (const key of Array.from(turnRecords.keys())) {
+      if (sessionId === undefined ? key.startsWith(projectId + "\n") : key === turnKey(projectId, sessionId)) {
+        turnRecords.delete(key);
+      }
+    }
+  }
+
+  /**
+   * Draw a turn again from its record, with the same messages that drew it
+   * live. A finished call is marked restored so that the renderer does not
+   * time the replay.
+   * @param {TurnRecord} rec
+   */
+  function replayTurn(rec) {
+    for (const p of rec.parts) {
+      if (p.kind === "text") {
+        if (p.text) toRenderer({ type: "deltaSync", content: p.text });
+      } else if (p.kind === "reasoning") {
+        toRenderer({ type: "reasoningDelta", content: p.text });
+      } else if (p.kind === "user") {
+        toRenderer({ type: "userInterjection", text: p.text });
+      } else if (p.kind === "note") {
+        toRenderer(p.msg);
+      } else if (p.kind === "tool") {
+        const running = p.status === "running";
+        const head = { type: "toolBlock", toolCallId: p.id, toolName: p.name, step: p.step };
+        const replayed = running ? {} : { restored: true };
+        toRenderer({ ...head, ...replayed, phase: "start" });
+        if (p.argsRaw) {
+          toRenderer({ ...head, ...replayed, phase: "update", argsDelta: p.argsRaw });
+        }
+        if (!running) {
+          toRenderer({
+            ...head,
+            ...replayed,
+            phase: "complete",
+            content: p.result,
+            diagnostics: p.diagnostics,
+            durationMs: p.durationMs || undefined,
+          });
+        }
+      }
+    }
+    if (rec.gauge) toRenderer(rec.gauge);
+    if (rec.todos) toRenderer(rec.todos);
+  }
+
+  // ---- edits waiting for review -------------------------------------------
+  //
+  // They belong to the session whose turn staged them. The bar shows one
+  // session's at a time, so every message about them names it, and the click
+  // that settles them carries the name back (settlePending in 60-composer.js).
+
+  /**
+   * @param {string} projectId @param {string} sessionId
+   * @param {{ops: any[], diff: any[]} | null} payload null: nothing waits
+   */
+  function keepPending(projectId, sessionId, payload) {
+    const st = projectState(projectId);
+    st.pendingSeq++;
+    if (payload) {
+      st.pending.set(sessionId, { ops: payload.ops, diff: payload.diff });
+    } else {
+      st.pending.delete(sessionId);
+    }
+  }
+
+  /**
+   * @param {string} projectId @param {string} sessionId
+   * @param {{restored?: boolean, unlisted?: boolean}=} how restored: the bar comes
+   *   back with its chat, nothing new was staged. unlisted: the core says
+   *   edits wait and this page does not know which files.
+   */
+  function postPending(projectId, sessionId, how) {
+    const held = projectState(projectId).pending.get(sessionId) || { ops: [], diff: [] };
+    toRenderer({
+      type: "pendingOps",
+      projectId,
+      sessionId,
+      payload: { ops: held.ops, diff: held.diff, applied: false },
+      ...(how || {}),
+    });
+  }
+
   /**
    * A subagent's tool calls stay out of the chat; the Subagents tab still
    * shows what each one is doing, so they go to the renderer as
@@ -116,13 +252,13 @@
    */
   const childToolCalls = new Map();
 
-  /** @param {any} ev @param {"start"|"delta"|"complete"} phase */
-  function forwardChildTool(ev, phase) {
+  /** @param {any} ev @param {"start"|"delta"|"complete"} phase @param {(m: any) => void} show */
+  function forwardChildTool(ev, phase, show) {
     const id = ev.tool_call_id;
     if (!id || !ev.task_id) return;
     if (phase === "start") {
       childToolCalls.set(id, { name: ev.tool_call_name || "tool", args: "", taskId: ev.task_id });
-      toRenderer({ type: "childActivity", phase: "start", taskId: ev.task_id, toolName: ev.tool_call_name || "tool", argsRaw: "" });
+      show({ type: "childActivity", phase: "start", taskId: ev.task_id, toolName: ev.tool_call_name || "tool", argsRaw: "" });
       return;
     }
     const call = childToolCalls.get(id);
@@ -131,7 +267,7 @@
       return;
     }
     childToolCalls.delete(id);
-    toRenderer({
+    show({
       type: "childActivity",
       phase: "complete",
       taskId: ev.task_id,
@@ -140,25 +276,42 @@
     });
   }
 
-  function blocksForProject(projectId) {
-    let m = liveToolBlocksByProject.get(projectId);
-    if (!m) {
-      m = new Map();
-      liveToolBlocksByProject.set(projectId, m);
-    }
-    return m;
+  /**
+   * The session a notification belongs to. One that names none — a workflow's
+   * stages — is taken for the one on screen.
+   * @param {string} projectId @param {any} params
+   */
+  function sessionOfEvent(projectId, params) {
+    return String((params && params.session_id) || "") || projectState(projectId).sessionId;
   }
 
   /**
-   * Every notification from every connection lands here first. A project the
-   * renderer is not showing contributes its state to the rail and nothing to
-   * the transcript: folding a background project's text into the visible
-   * bubble is the bug this routing exists to prevent.
+   * Whether what happens in this session is drawn as it happens. Not while its
+   * history is still being read (paintSession): it would land above it.
+   * @param {string} projectId @param {string} sessionId
+   */
+  function sessionOnScreen(projectId, sessionId) {
+    const st = peekProjectState(projectId);
+    return Boolean(st) && projectId === currentProjectId && st.sessionId === sessionId && !st.painting;
+  }
+
+  /** Whether this page's running turn is that session's. @param {string} projectId @param {string} sessionId */
+  function turnRunsIn(projectId, sessionId) {
+    const st = peekProjectState(projectId);
+    return Boolean(st) && st.inFlightTurnId !== null && st.turnSessionId === sessionId;
+  }
+
+  /**
+   * Every notification from every connection lands here first. A session the
+   * renderer is not showing contributes its state to the rail and its words to
+   * its own record, and nothing to the transcript: folding one chat's text
+   * into another's bubble is the bug this routing exists to prevent.
    * @param {string} projectId @param {any} msg
    */
   function noteProjectEvent(projectId, msg) {
     const st = projectState(projectId);
     const before = st.status;
+    const sessionId = sessionOfEvent(projectId, msg.params);
 
     if (msg.method === "agent/event") {
       const ev = msg.params || {};
@@ -169,11 +322,13 @@
           if (st.status === "idle") st.status = "working";
           break;
         case "user_message":
-          // Every project's, not only the one on screen: the queue item must
-          // leave whichever project's composer it waits in.
+          // Every session's, not only the one on screen: the queue item must
+          // leave whichever composer it waits in.
           if (ev.scope !== "child") {
-            turnTextShownFrom.set(projectId, (turnTextByProject.get(projectId) || "").length);
-            noteInterjectionDelivered(projectId, ev);
+            const rec = turnRecordFor(projectId, sessionId);
+            rec.parts.push({ kind: "user", text: String(ev.content || "") });
+            rec.text = null;
+            noteInterjectionDelivered(projectId, sessionId, ev);
           }
           break;
         case "done":
@@ -182,6 +337,8 @@
           // the root may be waiting on the person right now: clearing its ask
           // here dropped a question whose reply the core was still waiting for.
           if (ev.scope === "child") break;
+          // Nor does another session's turn: the prompt is this page's turn's.
+          if (st.inFlightTurnId !== null && !turnRunsIn(projectId, sessionId)) break;
           // A turn can end (or error out) while a permission/question prompt
           // is still outstanding — e.g. the agent errored before the tool
           // that raised it ever got an answer (30-adapter-asks.js).
@@ -193,45 +350,38 @@
       }
     }
 
-    if (projectId === currentProjectId) {
-      handleNotification(projectId, msg);
-    }
+    handleNotification(projectId, sessionId, msg);
     return st.status !== before;
   }
 
-  /** @param {string} projectId @param {any} msg */
-  function handleNotification(projectId, msg) {
+  /** @param {string} projectId @param {string} sessionId @param {any} msg */
+  function handleNotification(projectId, sessionId, msg) {
+    // The record is kept whatever is on screen; only the drawing is gated.
+    const onScreen = sessionOnScreen(projectId, sessionId);
+    const show = (/** @type {any} */ m) => {
+      if (onScreen) toRenderer(m);
+    };
     // The trajectory sees the raw notification, before the chat's lossy
     // translation below: one live row per event, reconciled against the log
     // when the turn ends. Only these four methods are recorded by the core's
-    // tee, so only these four are forwarded — and only for the session
-    // currently on screen. A session switch within this project (new/open
-    // session) can leave an old turn still streaming, and its notifications
-    // must not paint into a pane that now shows a different session. An
-    // event with no session_id (workflow/stage_*, which is not
-    // session-scoped at all) is forwarded unfiltered — there is nothing to
-    // check it against.
+    // tee, so only these four are forwarded.
     if (
       msg.method === "agent/event" ||
       msg.method === "exec/output_chunk" ||
       msg.method === "workflow/stage_start" ||
       msg.method === "workflow/stage_done"
     ) {
-      const evSessionId = msg.params && msg.params.session_id;
-      const onScreenSessionId = projectState(projectId).sessionId;
-      if (!evSessionId || evSessionId === onScreenSessionId) {
-        toRenderer({ type: "trajectoryEvent", event: { type: msg.method, data: msg.params || {} } });
-      }
+      show({ type: "trajectoryEvent", event: { type: msg.method, data: msg.params || {} } });
     }
     if (msg.method === "exec/output_chunk") {
-      toRenderer({ type: "execChunk", chunk: (msg.params && msg.params.chunk) || "" });
+      show({ type: "execChunk", chunk: (msg.params && msg.params.chunk) || "" });
       return;
     }
     // The renderer has drawn the workflow strip all along; only the extension
     // host ever fed it (panel.ts, onWorkflow). In the browser a workflow ran
     // with nothing on screen to say which stage it was on.
     if (msg.method === "workflow/stage_start" || msg.method === "workflow/stage_done") {
-      toRenderer({
+      show({
         type: "workflowStage",
         phase: msg.method === "workflow/stage_start" ? "start" : "done",
         stage: msg.params || {},
@@ -243,36 +393,45 @@
     }
     const ev = msg.params || {};
     const isChild = ev.scope === "child";
-    const blocks = blocksForProject(projectId);
+    // Something said once, which a return to this chat has to say again.
+    const noteInTurn = (/** @type {any} */ m) => {
+      rec.parts.push({ kind: "note", msg: m });
+      show(m);
+    };
+    const rec = turnRecordFor(projectId, sessionId);
 
     switch (ev.type) {
       case "step_done":
         if (!isChild) {
-          let acc = turnTextByProject.get(projectId) || "";
-          if (ev.content === "invalid") {
-            const from = Math.max(turnStepTextFrom.get(projectId) || 0, turnTextShownFrom.get(projectId) || 0);
-            if (from < acc.length) {
-              acc = acc.slice(0, from);
-              turnTextByProject.set(projectId, acc);
-              toRenderer({ type: "deltaSync", content: acc.slice(turnTextShownFrom.get(projectId) || 0) });
-            }
+          if (ev.content === "invalid" && rec.text && rec.text.text.length > rec.textAtStep) {
+            rec.text.text = rec.text.text.slice(0, rec.textAtStep);
+            show({ type: "deltaSync", content: rec.text.text });
           }
-          turnStepTextFrom.set(projectId, acc.length);
+          rec.textAtStep = rec.text ? rec.text.text.length : 0;
         }
         break;
 
       case "message_delta":
         if (ev.content && !isChild) {
-          const acc = (turnTextByProject.get(projectId) || "") + ev.content;
-          turnTextByProject.set(projectId, acc);
-          toRenderer({ type: "deltaSync", content: acc.slice(turnTextShownFrom.get(projectId) || 0) });
+          if (!rec.text) {
+            rec.text = { kind: "text", text: "" };
+            rec.textAtStep = 0;
+            rec.parts.push(rec.text);
+          }
+          rec.text.text += ev.content;
+          show({ type: "deltaSync", content: rec.text.text });
         }
         break;
 
       case "reasoning_delta":
         if (ev.content && !isChild) {
-          turnReasoningByProject.set(projectId, (turnReasoningByProject.get(projectId) || "") + ev.content);
-          toRenderer({ type: "reasoningDelta", content: ev.content });
+          const last = rec.parts[rec.parts.length - 1];
+          if (last && last.kind === "reasoning") {
+            last.text += ev.content;
+          } else {
+            rec.parts.push({ kind: "reasoning", text: ev.content });
+          }
+          show({ type: "reasoningDelta", content: ev.content });
         }
         break;
 
@@ -283,22 +442,19 @@
       // these must stay in step with ui/vscode/src/chat/panel.ts.
       case "tool_call_start": {
         if (isChild) {
-          forwardChildTool(ev, "start");
+          forwardChildTool(ev, "start", show);
           break;
         }
         if (!ev.tool_call_id) {
           break;
         }
-        const block = {
-          id: ev.tool_call_id,
-          name: ev.tool_call_name || "tool",
-          argsRaw: "",
-          status: "running",
-          result: "",
-          startedAt: Date.now(),
-        };
-        blocks.set(ev.tool_call_id, block);
-        toRenderer({
+        const block = newToolPart(ev);
+        block.startedAt = Date.now();
+        rec.parts.push(block);
+        // The renderer closes the bubble at the call; the words after it are a
+        // new one, and must not repeat what was said above.
+        rec.text = null;
+        show({
           type: "toolBlock",
           phase: "start",
           toolCallId: block.id,
@@ -310,17 +466,17 @@
 
       case "tool_call_delta": {
         if (isChild) {
-          forwardChildTool(ev, "delta");
+          forwardChildTool(ev, "delta", show);
           break;
         }
         if (!ev.tool_call_id || !ev.args_delta) {
           break;
         }
-        const block = blocks.get(ev.tool_call_id);
+        const block = runningTool(rec, ev.tool_call_id);
         if (block) {
           block.argsRaw += ev.args_delta;
         }
-        toRenderer({
+        show({
           type: "toolBlock",
           phase: "update",
           toolCallId: ev.tool_call_id,
@@ -333,18 +489,17 @@
 
       case "tool_call_completed": {
         if (isChild) {
-          forwardChildTool(ev, "complete");
+          forwardChildTool(ev, "complete", show);
           break;
         }
         if (!ev.tool_call_id) {
           break;
         }
-        const block = blocks.get(ev.tool_call_id) || {
-          id: ev.tool_call_id,
-          name: ev.tool_call_name || "tool",
-          argsRaw: "",
-          startedAt: 0,
-        };
+        let block = runningTool(rec, ev.tool_call_id);
+        if (!block) {
+          block = newToolPart(ev);
+          rec.parts.push(block);
+        }
         const content = ev.content || "";
         block.status = toolStatusOf(content);
         block.result = content;
@@ -352,9 +507,7 @@
         // Only when this page saw the start; a tool whose start went to
         // another page has no honest duration to keep.
         block.durationMs = block.startedAt ? Date.now() - block.startedAt : 0;
-        blocks.delete(ev.tool_call_id);
-        turnToolsFor(projectId).push(block);
-        toRenderer({
+        show({
           type: "toolBlock",
           phase: "complete",
           toolCallId: block.id,
@@ -372,7 +525,7 @@
       case "mode_route": {
         const d = ev.data || {};
         if (!isChild && d.from && d.from !== "agent" && d.to) {
-          toRenderer({ type: "modeSwitched", from: String(d.from), to: String(d.to) });
+          show({ type: "modeSwitched", from: String(d.from), to: String(d.to) });
         }
         break;
       }
@@ -384,7 +537,8 @@
       case "todos_updated": {
         const todos = parseTodosPayload(ev.content);
         if (todos.length > 0) {
-          toRenderer({ type: "todosUpdate", todos });
+          rec.todos = { type: "todosUpdate", todos };
+          show(rec.todos);
         }
         break;
       }
@@ -401,18 +555,22 @@
           // core's own before/after, and dropping them left the tool blocks
           // rebuilding a diff from the call's arguments — where a `write` has
           // no "before", so a rewritten file drew as entirely new lines.
-          toRenderer({ type: "pendingCleared" });
-          if (Array.isArray(payload.diff) && payload.diff.length > 0) {
-            toRenderer({ type: "appliedOps", diff: payload.diff });
+          keepPending(projectId, sessionId, null);
+          show({ type: "pendingCleared" });
+          if (payload.diff.length > 0) {
+            noteInTurn({ type: "appliedOps", diff: payload.diff });
           }
         } else if (payload) {
-          toRenderer({ type: "pendingOps", payload });
+          keepPending(projectId, sessionId, payload);
+          if (onScreen) {
+            postPending(projectId, sessionId);
+          }
         }
         break;
       }
 
       case "child_started":
-        toRenderer({
+        show({
           type: "childLifecycle",
           phase: "started",
           taskId: ev.task_id || "",
@@ -429,7 +587,7 @@
         break;
 
       case "child_queued":
-        toRenderer({
+        show({
           type: "childLifecycle",
           phase: "queued",
           taskId: ev.task_id || "",
@@ -440,7 +598,7 @@
         break;
 
       case "agent_message":
-        toRenderer({
+        show({
           type: "agentMessage",
           channel: ev.channel,
           from: ev.from,
@@ -452,7 +610,7 @@
         break;
 
       case "child_done":
-        toRenderer({
+        show({
           type: "childLifecycle",
           phase: "done",
           taskId: ev.task_id || "",
@@ -495,13 +653,15 @@
         // reopened session can show what the turn cost. An estimate does not:
         // only a measurement may be recorded as spend.
         if (!isChild && ev.type === "step_usage") {
-          const acc = turnUsageByProject.get(projectId) || {};
-          if (usage.prompt_tokens > 0) acc.promptCtx = usage.prompt_tokens;
-          if (usage.completion_tokens > 0) acc.tokensOut = usage.completion_tokens;
-          if (usage.total_tokens > 0) acc.tokensIn = usage.total_tokens;
-          turnUsageByProject.set(projectId, acc);
+          if (usage.prompt_tokens > 0) rec.usage.promptCtx = usage.prompt_tokens;
+          if (usage.completion_tokens > 0) rec.usage.tokensOut = usage.completion_tokens;
+          if (usage.total_tokens > 0) rec.usage.tokensIn = usage.total_tokens;
         }
-        toRenderer({ type: "stepUsage", usage, scope: ev.scope, taskId: ev.task_id });
+        const message = { type: "stepUsage", usage, scope: ev.scope, taskId: ev.task_id };
+        if (!isChild) {
+          rec.gauge = { ...message, usage: { ...usage, cost_usd: undefined } };
+        }
+        show(message);
         break;
       }
 
@@ -515,10 +675,10 @@
         // word CONTEXT_PRESSURE under a red error heading.
         const note = compactionNotice(ev.content || "");
         if (note) {
-          toRenderer({ type: "systemNote", text: note });
+          noteInTurn({ type: "systemNote", text: note });
           break;
         }
-        toRenderer({ type: "error", message: ev.content || "error" });
+        noteInTurn({ type: "error", message: ev.content || "error" });
         break;
       }
 
@@ -586,14 +746,25 @@
     return "";
   }
 
-  /** The tools this project's turn has finished, in the order they ran. */
-  function turnToolsFor(projectId) {
-    let list = turnToolsByProject.get(projectId);
-    if (!list) {
-      list = [];
-      turnToolsByProject.set(projectId, list);
-    }
-    return list;
+  /** A call as the turn's record keeps it. @param {any} ev */
+  function newToolPart(ev) {
+    return {
+      kind: "tool",
+      id: ev.tool_call_id,
+      name: ev.tool_call_name || "tool",
+      step: ev.step,
+      argsRaw: "",
+      status: "running",
+      result: "",
+      diagnostics: undefined,
+      startedAt: 0,
+      durationMs: 0,
+    };
+  }
+
+  /** The call that is still running under this id. @param {TurnRecord} rec @param {string} id */
+  function runningTool(rec, id) {
+    return rec.parts.find((p) => p.kind === "tool" && p.id === id && p.status === "running") || null;
   }
 
   /**
@@ -613,12 +784,15 @@
    * nothing at all. Mirrors buildAssistantProjection in
    * ui/vscode/src/chat/turnProjection.ts — the same session file is read back
    * by the editor, the TUI and this page, so the shape is not ours to invent.
-   * @param {string} projectId
+   * @param {TurnRecord} rec
    */
-  function assistantTurnProjection(projectId) {
-    const text = (turnTextByProject.get(projectId) || "").trim();
-    const reasoning = (turnReasoningByProject.get(projectId) || "").trim();
-    const tools = (turnToolsByProject.get(projectId) || []).map((t) => {
+  function assistantTurnProjection(rec) {
+    // What was said before a tool call and after it are two paragraphs, on
+    // screen and in the session (joinAssistantStreamSegments there).
+    const said = rec.parts.filter((p) => p.kind === "text").map((p) => p.text.trim());
+    const text = said.filter(Boolean).join("\n\n");
+    const reasoning = rec.parts.filter((p) => p.kind === "reasoning").map((p) => p.text).join("").trim();
+    const tools = rec.parts.filter((p) => p.kind === "tool" && p.status !== "running").map((t) => {
       const b = { name: t.name || "tool", status: t.status || "completed" };
       if (t.id) b.id = t.id;
       if (t.argsRaw) b.args_raw = t.argsRaw;
@@ -635,23 +809,9 @@
     const msg = { role: "assistant", text };
     if (reasoning) msg.reasoning = reasoning;
     if (tools.length) msg.tool_blocks = tools;
-    const usage = turnUsageByProject.get(projectId) || {};
+    const usage = rec.usage;
     if (usage.promptCtx > 0) msg.prompt_ctx = usage.promptCtx;
     if (usage.tokensIn > 0) msg.tokens_in = usage.tokensIn;
     if (usage.tokensOut > 0) msg.tokens_out = usage.tokensOut;
     return msg;
   }
-
-  // A new turn starts with an empty transcript — for the project whose turn it
-  // is, which is always the one the renderer is showing.
-  window.addEventListener("message", (ev) => {
-    if (ev.data && ev.data.type === "turnStart") {
-      turnTextByProject.set(currentProjectId, "");
-      turnTextShownFrom.set(currentProjectId, 0);
-      turnStepTextFrom.set(currentProjectId, 0);
-      turnReasoningByProject.set(currentProjectId, "");
-      turnToolsByProject.set(currentProjectId, []);
-      turnUsageByProject.delete(currentProjectId);
-      blocksForProject(currentProjectId).clear();
-    }
-  });

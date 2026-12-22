@@ -21,6 +21,12 @@
     return st.sendQueue;
   }
 
+  /** The queue of the chat on screen: every message goes to the chat it was typed in. @param {string} projectId */
+  function queuedOnScreen(projectId) {
+    const sessionId = projectState(projectId).sessionId;
+    return sendQueueOf(projectId).filter((it) => it.sessionId === sessionId);
+  }
+
   /** @param {string} projectId */
   function postSendQueue(projectId) {
     if (projectId !== currentProjectId) {
@@ -28,7 +34,8 @@
     }
     toRenderer({
       type: "queueUpdate",
-      items: sendQueueOf(projectId).map((it) => ({
+      // What waits behind another chat's messages is that chat's to show.
+      items: queuedOnScreen(projectId).map((it) => ({
         id: it.id,
         preview: it.text,
         fileCount: it.files.length,
@@ -38,7 +45,9 @@
   }
 
   /**
-   * A send while this project's turn runs.
+   * A send while this project's turn runs. The turn may be another chat's: a
+   * project runs one turn at a time, so the message waits for it to end, and
+   * is not given to it.
    * @param {string} projectId @param {any} msg
    */
   async function sendWhileBusy(projectId, msg) {
@@ -48,19 +57,28 @@
       text: String(msg.text || ""),
       files: Array.isArray(msg.files) ? msg.files : [],
       msg,
+      sessionId: st.sessionId,
       coreId: "",
+      // Its turn was stopped: it goes back to the composer, not out.
+      held: false,
     };
     const queue = sendQueueOf(projectId);
     queue.push(item);
     postSendQueue(projectId);
+    if (!turnRunsIn(projectId, item.sessionId)) {
+      if (queuedOnScreen(projectId).length === 1) {
+        toRenderer({ type: "systemNote", text: i18n("web.waits_for_other_chat") });
+      }
+      return;
+    }
     // session.interject carries text: a message with attachments waits for a
     // turn of its own.
-    if (item.files.length || !item.text.trim() || !st.sessionId) {
+    if (item.files.length || !item.text.trim()) {
       return;
     }
     let res = null;
     try {
-      res = await connFor(projectId).send("session.interject", { session_id: st.sessionId, content: item.text });
+      res = await connFor(projectId).send("session.interject", { session_id: item.sessionId, content: item.text });
     } catch (err) {
       return; // an older core: the message waits for the next turn
     }
@@ -81,9 +99,9 @@
   /**
    * The user_message event: a message the turn took reached the model. It goes
    * into the chat where the model read it.
-   * @param {string} projectId @param {any} ev
+   * @param {string} projectId @param {string} sessionId @param {any} ev
    */
-  function noteInterjectionDelivered(projectId, ev) {
+  function noteInterjectionDelivered(projectId, sessionId, ev) {
     const st = projectState(projectId);
     const queue = sendQueueOf(projectId);
     const id = ev && ev.data && ev.data.id ? String(ev.data.id) : "";
@@ -93,7 +111,7 @@
     } else if (id) {
       st.deliveredEarly.add(id);
     }
-    if (projectId === currentProjectId) {
+    if (sessionOnScreen(projectId, sessionId)) {
       toRenderer({ type: "userInterjection", text: String((ev && ev.content) || "") });
       postSendQueue(projectId);
     }
@@ -113,31 +131,45 @@
    * After a turn: what it never took waits no longer. Stopped by the person,
    * it goes back into the composer; otherwise it goes out as one next turn
    * once `saved` (the answer written into the session) has settled, so the two
-   * writes to the chat cannot cross. Reports whether a next turn is coming.
+   * writes to the chat cannot cross. Only the chat on screen sends: a message
+   * typed in another one keeps waiting until that chat is opened again. Reports
+   * whether a next turn is coming.
    * @param {string} projectId @param {boolean} stopped @param {Promise<any>} saved
+   * @param {string=} ended the session whose turn has just ended
    */
-  function drainSendQueue(projectId, stopped, saved) {
+  function drainSendQueue(projectId, stopped, saved, ended) {
     const queue = sendQueueOf(projectId);
     for (const it of queue) {
       it.coreId = "";
-    }
-    if (!queue.length) {
-      return false;
-    }
-    if (stopped || projectId !== currentProjectId) {
-      // A background project keeps its queue until it is on screen again.
-      if (stopped) {
-        const text = queue.map((it) => it.text).filter(Boolean).join("\n\n");
-        queue.length = 0;
-        if (text && projectId === currentProjectId) {
-          toRenderer({ type: "restoreDraft", text });
-        }
+      if (stopped && it.sessionId === ended) {
+        it.held = true;
       }
-      postSendQueue(projectId);
+    }
+    // A chat whose history is still being read sends when it is drawn.
+    if (projectId !== currentProjectId || projectState(projectId).painting) {
       return false;
     }
-    const items = queue.splice(0);
+    const sessionId = projectState(projectId).sessionId;
+    const mine = queuedOnScreen(projectId);
+    if (!mine.length) {
+      return false;
+    }
+    for (const it of mine) {
+      queue.splice(queue.indexOf(it), 1);
+    }
     postSendQueue(projectId);
+    const held = mine.filter((it) => it.held);
+    if (held.length) {
+      toRenderer({
+        type: "restoreDraft",
+        text: held.map((it) => it.text).filter(Boolean).join("\n\n"),
+        files: held.flatMap((it) => it.files),
+      });
+    }
+    const items = mine.filter((it) => !it.held);
+    if (!items.length) {
+      return false;
+    }
     const next = Object.assign({}, items[0].msg, {
       text: items.map((it) => it.text).filter(Boolean).join("\n\n"),
       files: items.flatMap((it) => it.files),
@@ -145,7 +177,8 @@
     void Promise.resolve(saved)
       .catch(() => undefined)
       .then(() => {
-        if (projectId === currentProjectId && projectState(projectId).inFlightTurnId === null) {
+        const st = projectState(projectId);
+        if (projectId === currentProjectId && st.sessionId === sessionId && st.inFlightTurnId === null) {
           void sendTurn(next);
         } else {
           queue.push(...items);

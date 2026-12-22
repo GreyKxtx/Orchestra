@@ -210,6 +210,7 @@
       "pending.discard_aria": "Discard",
       "pending.files_changed": "{n} files changed",
       "pending.changes": "{n} pending changes",
+      "pending.unlisted": "This chat has changes waiting for review",
       "pending.expand": "Show the changes",
       "pending.collapse": "Hide the changes",
 
@@ -462,6 +463,8 @@
       "web.no_workspace": "No workspace is open.",
       "web.opening": "The workspace is still opening…",
       "web.compacted": "Context compacted.",
+      "web.waits_for_other_chat":
+        "Another chat of this project is working. This message waits here and goes out when that turn ends.",
       "web.trust_ignored":
         "This workspace is not trusted: its settings that act on this machine are not in effect — {ignored}. If the project is yours, /trust applies them (or `orchestra trust` in a terminal); /trust revoke forgets the trust.",
       "web.trusted": "Workspace trusted: its settings are in effect.",
@@ -1056,6 +1059,7 @@
       "pending.discard_aria": "Отклонить",
       "pending.files_changed": "Изменено файлов: {n}",
       "pending.changes": "Ожидающих правок: {n}",
+      "pending.unlisted": "В этом чате есть правки, ждущие решения",
       "pending.expand": "Показать изменения",
       "pending.collapse": "Скрыть изменения",
 
@@ -1307,6 +1311,8 @@
       "web.no_workspace": "Проект не открыт.",
       "web.opening": "Проект ещё открывается…",
       "web.compacted": "Контекст сжат.",
+      "web.waits_for_other_chat":
+        "Сейчас работает другой чат этого проекта. Сообщение ждёт здесь и уйдёт, когда тот ход закончится.",
       "web.trust_ignored":
         "Рабочая область не доверена: её настройки, влияющие на машину, не применяются — {ignored}. Если проект ваш, /trust применит их (или `orchestra trust` в терминале); /trust revoke забудет доверие.",
       "web.trusted": "Рабочая область доверена: её настройки применены.",

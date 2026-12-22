@@ -57,11 +57,11 @@
         return true;
 
       case "applyPending":
-        void settlePending(true, msg.paths, msg.auto === true);
+        void settlePending(true, msg);
         return true;
 
       case "discardPending":
-        void settlePending(false, msg.paths);
+        void settlePending(false, msg);
         return true;
 
       case "deleteSession":
@@ -274,9 +274,10 @@
    * Run one core method for the composer. Failures are reported in the chat,
    * because every one of these is something the user just clicked.
    * @param {string} method @param {any} [params] @param {string} [what]
+   * @param {string} [projectId] the project on screen when left out
    */
-  async function composerRpc(method, params, what) {
-    const conn = composerConn();
+  async function composerRpc(method, params, what, projectId) {
+    const conn = projectId ? connFor(projectId) : composerConn();
     if (!conn) {
       toRenderer({ type: "systemNote", text: "No workspace is open." });
       return null;
@@ -827,50 +828,68 @@
   }
 
   /**
+   * Settle edits waiting for review. The renderer sends back whose edits its
+   * bar was showing: by the time the click arrives here the person can be in
+   * another chat, or another project, and those edits are not this click's.
    * @param {boolean} apply true applies the staged changes, false discards.
-   * @param {string[]=} paths when given, settle only these files and leave the
-   *   rest of the turn pending — the review list's per-file Keep / Drop.
-   * @param {boolean=} quiet an apply the renderer made itself (access Auto):
-   *   no note in the chat for it.
+   * @param {{sessionId?: string, projectId?: string, paths?: string[], auto?: boolean}} msg
+   *   paths: settle only these files and leave the rest of the turn pending —
+   *   the review list's per-file Keep / Drop. auto: an apply the renderer made
+   *   itself (access Auto), with no note in the chat for it.
    */
-  async function settlePending(apply, paths, quiet) {
-    const st = projectState(currentProjectId);
+  async function settlePending(apply, msg) {
+    const projectId = String(msg.projectId || "") || currentProjectId;
+    const st = peekProjectState(projectId);
+    if (!st) {
+      return; // the project was closed under the click
+    }
+    const sessionId = String(msg.sessionId || "") || st.sessionId;
+    const quiet = msg.auto === true;
     const method = apply ? "session.apply_pending" : "session.discard_pending";
-    const only = Array.isArray(paths) ? paths.filter((p) => String(p || "").trim()) : [];
+    const only = Array.isArray(msg.paths) ? msg.paths.filter((p) => String(p || "").trim()) : [];
     const r = await composerRpc(
       method,
       // backup asks the applier for .orchestra.bak. The same call in VS Code
       // asks for one; this host wrote without it, so a user whose files are
       // not in git had no way back from an applied change.
       {
-        session_id: st.sessionId,
+        session_id: sessionId,
         ...(apply ? { backup: true } : {}),
         ...(only.length ? { paths: only } : {}),
       },
-      apply ? "apply changes" : "discard changes"
+      apply ? "apply changes" : "discard changes",
+      projectId
     );
     if (!r) {
       return;
     }
     const remaining = Array.isArray(r.remaining_ops) ? r.remaining_ops : [];
+    const onScreen = sessionOnScreen(projectId, sessionId);
     if (only.length && remaining.length) {
       // The core answers with ops only. The diffs for the files still pending
-      // are already in the renderer's own state, so carry them over filtered
-      // down — otherwise the review list would empty out after the first
-      // per-file decision and the rest of the turn would lose its diffs.
+      // are the ones this page kept, so carry them over filtered down —
+      // otherwise the review list would empty out after the first per-file
+      // decision and the rest of the turn would lose its diffs.
       const kept = new Set(remaining.map((op) => normPendingPath(op && op.path)));
-      const diff = (pendingState.diff || []).filter((d) => kept.has(normPendingPath(d.path)));
-      toRenderer({ type: "pendingOps", payload: { ops: remaining, diff, applied: false } });
+      const held = st.pending.get(sessionId) || { ops: [], diff: [] };
+      const diff = held.diff.filter((d) => kept.has(normPendingPath(d.path)));
+      keepPending(projectId, sessionId, { ops: remaining, diff });
+      if (onScreen) {
+        postPending(projectId, sessionId);
+      }
     } else {
-      // pendingCleared is what the renderer listens for (07-events.js). The
-      // message posted here was "pending", which that switch has no case for,
-      // so the bar stayed on screen after the user had applied or discarded.
-      toRenderer({ type: "pendingCleared" });
+      keepPending(projectId, sessionId, null);
+      if (onScreen) {
+        // pendingCleared is what the renderer listens for (07-events.js). The
+        // message posted here was "pending", which that switch has no case for,
+        // so the bar stayed on screen after the user had applied or discarded.
+        toRenderer({ type: "pendingCleared" });
+      }
     }
     // "Changes applied" when nothing was applied told the person their click
     // worked while the edits came back; and under Auto it is every edit.
     const settled = apply ? r.applied === true : r.discarded === true;
-    if (quiet || !settled) {
+    if (quiet || !settled || !onScreen) {
       return;
     }
     toRenderer({
