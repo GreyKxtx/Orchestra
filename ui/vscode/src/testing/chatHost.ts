@@ -127,6 +127,13 @@ export class ChatHost {
     (this.session as unknown as { handleNotification(m: string, p: unknown): void }).handleNotification(method, params);
   }
 
+  /** Something the core asks; resolves with the answer it is given. */
+  ask(method: string, params: Params): Promise<unknown> {
+    return (
+      this.session as unknown as { handleServerRequest(m: string, p: unknown, id: number): Promise<unknown> }
+    ).handleServerRequest(method, params, 1);
+  }
+
   event(sessionId: string, params: Params): void {
     this.notify("agent/event", { session_id: sessionId, turn_id: "t-" + sessionId, ...params });
   }

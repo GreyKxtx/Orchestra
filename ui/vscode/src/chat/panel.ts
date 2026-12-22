@@ -2755,7 +2755,10 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
     const isLSP =
       request.kind === "lsp.install" || request.tool === "lsp.install";
     const tool = request.tool || "tool";
-    const detail = [request.description, request.reason].filter(Boolean).join("\n");
+    const isTaint = request.kind === "taint";
+    const detail = [request.description, request.reason, isTaint ? t("permission.taint") : ""]
+      .filter(Boolean)
+      .join("\n");
     let pick: string | undefined;
     if (isLSP) {
       pick = await vscode.window.showWarningMessage(
@@ -2775,7 +2778,8 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
       `Orchestra permission: ${tool}`,
       { modal: true, detail: detail || undefined },
       "Allow",
-      "Allow always",
+      // After untrusted text each call is asked about on its own.
+      ...(isTaint ? [] : ["Allow always"]),
       "Deny"
     );
     this.session.resolvePermission({

@@ -307,6 +307,8 @@
       "perm.allow_tool": "Allow {tool}?",
       "perm.tool": "tool",
       "perm.install_extra": "Install the language server for this workspace, or skip.",
+      "perm.taint_extra":
+        "Asked even under Auto: this turn has read text that someone else wrote (a web page, an issue, a tool's answer), and the action could come from that text. Allow it only if it is what you want done.",
       "perm.skip": "Skip",
       "perm.install_once": "Install once",
       "perm.install_always": "Install always",
@@ -1164,6 +1166,8 @@
       "perm.allow_tool": "Разрешить {tool}?",
       "perm.tool": "инструмент",
       "perm.install_extra": "Установить языковой сервер для этого проекта или пропустить.",
+      "perm.taint_extra":
+        "Спрашиваем даже в режиме Auto: в этом ходе прочитан чужой текст (веб-страница, issue, ответ инструмента), и действие могло прийти из него. Разрешайте, только если вам самим это нужно.",
       "perm.skip": "Пропустить",
       "perm.install_once": "Установить один раз",
       "perm.install_always": "Устанавливать всегда",

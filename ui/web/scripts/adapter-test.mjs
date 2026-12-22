@@ -1410,6 +1410,29 @@ test("permission/request opens the overlay and the reply goes back with the same
   assert.equal(reply.result.approved, true);
 });
 
+// "Auto" is the person's word about what they asked for. After the turn has
+// read a web page or an issue, the command may be that text's idea.
+test("Auto never answers for a turn that read untrusted text", async () => {
+  const b = await ready(loadBundle({ state: { accessId: "auto" } }));
+  const ask = (id, params) => b.deliver({ jsonrpc: "2.0", id, method: "permission/request", params });
+
+  ask("srv-exec", { tool: "bash", kind: "exec", description: "go test ./..." });
+  assert.equal(b.sent.find((m) => m.id === "srv-exec")?.result.approved, true, "Auto runs an ordinary command");
+
+  ask("srv-taint", { tool: "bash", kind: "taint", description: "git push", reason: "read https://example.com" });
+  assert.equal(b.sent.find((m) => m.id === "srv-taint"), undefined, "Auto answered in the person's place");
+  assert.ok(!b.elementById("overlay").classList.contains("hidden"), "nobody was asked");
+  const body = b.elementById("overlay-body").textContent;
+  assert.match(body, /git push/);
+  assert.match(body, /read https:\/\/example\.com/);
+  assert.match(body, /someone else wrote/, "the prompt does not say why Auto asks");
+  const buttons = b.elementById("overlay-actions").children.map((c) => c.textContent);
+  assert.deepEqual(buttons, ["Deny", "Allow once"], "the yes is for this one call");
+
+  dispatch(b, { type: "permissionReply", approved: false, always: false });
+  assert.equal(b.sent.find((m) => m.id === "srv-taint").result.approved, false);
+});
+
 test("question/ask round trips answers", async () => {
   const b = await ready(loadBundle());
   b.deliver({

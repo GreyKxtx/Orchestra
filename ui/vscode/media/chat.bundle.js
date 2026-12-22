@@ -311,6 +311,8 @@
       "perm.allow_tool": "Allow {tool}?",
       "perm.tool": "tool",
       "perm.install_extra": "Install the language server for this workspace, or skip.",
+      "perm.taint_extra":
+        "Asked even under Auto: this turn has read text that someone else wrote (a web page, an issue, a tool's answer), and the action could come from that text. Allow it only if it is what you want done.",
       "perm.skip": "Skip",
       "perm.install_once": "Install once",
       "perm.install_always": "Install always",
@@ -1168,6 +1170,8 @@
       "perm.allow_tool": "Разрешить {tool}?",
       "perm.tool": "инструмент",
       "perm.install_extra": "Установить языковой сервер для этого проекта или пропустить.",
+      "perm.taint_extra":
+        "Спрашиваем даже в режиме Auto: в этом ходе прочитан чужой текст (веб-страница, issue, ответ инструмента), и действие могло прийти из него. Разрешайте, только если вам самим это нужно.",
       "perm.skip": "Пропустить",
       "perm.install_once": "Установить один раз",
       "perm.install_always": "Устанавливать всегда",
@@ -3195,7 +3199,13 @@
     host.postMessage({ type: "applyPending", auto: true, ...pendingOwner() });
   }
 
-  /** @param {any} request A command's consent under Auto is already given. */
+  /**
+   * A command's consent under Auto is already given. Auto answers these kinds
+   * and no other, so a kind the core adds later is asked about. "taint" must
+   * never join them: the turn has read text someone else wrote, and the core
+   * asks because the command may be that text's idea and not the person's.
+   * @param {any} request
+   */
   function autoApprovesPermission(request) {
     const kind = request && request.kind;
     return accessId === "auto" && (!kind || kind === "exec");
@@ -4101,7 +4111,8 @@
     overlayTitle.textContent = isLSP
       ? i18n("perm.install_lsp")
       : i18n("perm.allow_tool", { tool: request.tool || i18n("perm.tool") });
-    const extra = isLSP ? i18n("perm.install_extra") : "";
+    const isTaint = request.kind === "taint";
+    const extra = isLSP ? i18n("perm.install_extra") : isTaint ? i18n("perm.taint_extra") : "";
     overlayBody.textContent = [request.description, request.reason, extra]
       .filter(Boolean)
       .join("\n\n");
@@ -4115,7 +4126,9 @@
       : [
           { label: i18n("perm.deny"), approved: false },
           { label: i18n("perm.allow_once"), approved: true },
-          { label: i18n("perm.allow_always"), approved: true, always: true },
+          // After untrusted text each call is asked about: a yes for ever is what
+          // that text would want.
+          ...(isTaint ? [] : [{ label: i18n("perm.allow_always"), approved: true, always: true }]),
         ];
     buttons.forEach((btn) => {
       const el = document.createElement("button");

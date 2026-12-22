@@ -98,8 +98,9 @@
     // Only the project on screen may raise an overlay. A background project's
     // prompt waits in its record and is raised by activateProject.
     if (projectId === currentProjectId) {
-      toRenderer(st.pendingAsk.rendererMessage);
+      // Named first: under Auto the renderer can answer as soon as it is told.
       setDisplayedAsk(projectId, st.pendingAsk);
+      toRenderer(st.pendingAsk.rendererMessage);
     }
     renderProjects();
   }

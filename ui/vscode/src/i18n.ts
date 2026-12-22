@@ -35,6 +35,8 @@ const CATALOGUE: Record<UiLang, Record<string, string>> = {
       "ui_sync failed — the last answer may not be saved to history: {detail}",
     "notice.session_busy":
       "session is busy: the previous turn is still running. Press Stop to interrupt it.",
+    "permission.taint":
+      "This turn has read text that someone else wrote (a web page, an issue, a tool's answer), and the action could come from that text. Allow it only if it is what you want done.",
     "notice.waits_for_other_chat":
       "Another chat of this project is working. This message waits here and goes out when that turn ends.",
     "notice.memory_written": "Memory: note written to agent.md ({source})",
@@ -65,6 +67,8 @@ const CATALOGUE: Record<UiLang, Record<string, string>> = {
       "ui_sync failed — последний ответ может не сохраниться в истории: {detail}",
     "notice.session_busy":
       "session is busy: предыдущий ход ещё выполняется. Нажмите Stop, чтобы прервать его.",
+    "permission.taint":
+      "В этом ходе прочитан чужой текст (веб-страница, issue, ответ инструмента), и действие могло прийти из него. Разрешайте, только если вам самим это нужно.",
     "notice.waits_for_other_chat":
       "Сейчас работает другой чат этого проекта. Сообщение ждёт здесь и уйдёт, когда тот ход закончится.",
     "notice.memory_written": "Память: заметка записана в agent.md ({source})",
