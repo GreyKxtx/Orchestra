@@ -256,6 +256,7 @@ func (a *App) routePermissionKey(key string) (tea.Model, tea.Cmd, bool) {
 		return a, nil, false
 	}
 	rule := a.permModal.Kind == "lesson_rule"
+	once := rule || isTaintPermission(a.permModal.Kind) // no answer to remember
 	switch key {
 	case "y":
 		if rule {
@@ -264,12 +265,12 @@ func (a *App) routePermissionKey(key string) (tea.Model, tea.Cmd, bool) {
 		a.respondShellPermission(true, false, false)
 		return a, nil, true
 	case "a":
-		if !rule {
+		if !once {
 			a.respondShellPermission(true, true, false)
 		}
 		return a, nil, true
 	case "t":
-		if !rule {
+		if !once {
 			a.respondShellPermission(true, false, true)
 		}
 		return a, nil, true

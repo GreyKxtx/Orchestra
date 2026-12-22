@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/orchestra/orchestra/internal/config"
+	"github.com/orchestra/orchestra/internal/permission"
 	"github.com/orchestra/orchestra/ui/tui/rpcclient"
 	"github.com/orchestra/orchestra/ui/tui/theme"
 	"github.com/orchestra/orchestra/ui/tui/view"
@@ -66,6 +67,9 @@ func (a *App) respondShellPermission(approved, sessionAllow, toolAlways bool) {
 	kind := req.Kind
 	isLSP := strings.EqualFold(kind, "lsp.install") || tool == "lsp.install"
 	isMCP := strings.HasPrefix(kind, "mcp.")
+	if isTaintPermission(kind) {
+		sessionAllow, toolAlways = false, false // the yes is for this call
+	}
 	reqID := req.ReqID
 	a.permModal = nil
 	if approved && sessionAllow {
@@ -146,7 +150,11 @@ func (a *App) persistLSPAutoInstall(on bool) error {
 // it used to approve every request, so turning it on also installed language
 // servers, let MCP servers run the user's model and ask them questions, and
 // ran MCP tools that write — none of which the switch names.
+// A question about a turn that has read untrusted text is never answered so.
 func (a *App) toolAllowedThisSession(tool, kind string) bool {
+	if isTaintPermission(kind) {
+		return false
+	}
 	if a.allowExec && isShellPermission(tool, kind) {
 		return true
 	}
@@ -165,6 +173,11 @@ func isShellPermission(tool, kind string) bool {
 	}
 	return kind == "" || strings.EqualFold(kind, "exec")
 }
+
+// isTaintPermission is the question a turn asks after it has read text a
+// third party wrote (permission.KindTaint): only the person answers it, and
+// for one call.
+func isTaintPermission(kind string) bool { return strings.EqualFold(kind, permission.KindTaint) }
 
 // persistShellPerms remembers the shell switch for this workspace, in the
 // user's own trust store: it is their choice for their machine, and in

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/orchestra/orchestra/internal/agent/guard"
 
@@ -120,7 +119,7 @@ func (a *Agent) gatePermissionRules(ctx context.Context, c *gateCall, _ []llm.Me
 		c.allowExec, c.allowWeb, c.mcpConsented = true, true, true
 		c.userApproved = true
 	case "ask":
-		approved, err := a.requestInteractivePermission(ctx, c.name, subject, c.input)
+		approved, err := a.requestInteractivePermission(ctx, c.name, c.input)
 		if err != nil {
 			return err.Error()
 		}
@@ -151,17 +150,10 @@ func (a *Agent) gateExecConsent(ctx context.Context, c *gateCall, _ []llm.Messag
 	}
 	cmd, args := execCommandFromInput(c.input)
 	if a.opts.PermissionRequester != nil {
-		line := cmd
-		if len(args) > 0 {
-			line += " " + strings.Join(args, " ")
-		}
-		if strings.TrimSpace(line) == "" {
-			line = string(c.input)
-		}
-		resp, err := a.opts.PermissionRequester.RequestPermission(ctx, PermissionRequest{
+		resp, err := a.opts.PermissionRequester.RequestPermission(ctx, a.asTaintQuestion(PermissionRequest{
 			Tool:        "bash",
-			Description: permissionText(line),
-		})
+			Description: permissionText(approvalText(c.name, c.input)),
+		}))
 		if err == nil && resp.Approved {
 			c.allowExec, c.userApproved = true, true
 			return ""

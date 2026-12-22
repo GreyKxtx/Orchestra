@@ -1277,7 +1277,9 @@ Params:
 {"tool": "bash", "description": "go test ./...", "reason": "to verify the fix"}
 ```
 
-Optional `kind` names the consent flow so a client can render it differently: absent/`"exec"` (shell), `"lsp.install"`, `"lesson_rule"`, `"mcp.tool"`, and the two MCP kinds below.
+Optional `kind` names the consent flow so a client can render it differently: absent/`"exec"` (shell), `"taint"`, `"lsp.install"`, `"lesson_rule"`, `"mcp.tool"`, and the two MCP kinds below. A `permissions.rules` entry that asks about another tool sends that tool's name.
+
+**A tainted turn (`kind: "taint"`).** Once a turn has read text a third party wrote (web, an MCP answer, a PR, or a subagent that read one), every `bash`, `git.push` and `gh.pr.create` call is asked about under this kind, whatever the static consent, the client's mode or an earlier answer. `description` is the call and the source, `reason` says why it is asked. **Only the person may answer it**: a client's auto mode, "always" list or shell switch must not, and `always: true` has no effect. An `allow` rule in `permissions.rules` that matches the call is the user's answer given in advance.
 
 **MCP tool calls.** An MCP server tool runs for real, outside the staging overlay, so in a turn that does not apply changes too. Unless its server marks it `annotations.readOnlyHint: true`, the agent sends `permission/request` before **each** call, with `tool` set to `mcp:<server>:<tool>`, `kind: "mcp.tool"`, and `description` holding the call's arguments (clipped). A matching `permissions.rules` entry decides instead (`allow` runs it unasked, `deny` refuses, `ask` asks). With no client to ask, the call is refused. Modes that only read (`ask`, `plan`, `explore`, `architecture`, `verifier`, `product`, `documentation`) are offered only the read-only MCP tools, and refuse a call to any other without asking.
 

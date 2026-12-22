@@ -7,8 +7,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/orchestra/orchestra/internal/agent/guard"
-
+	"github.com/orchestra/orchestra/internal/permission"
 	"github.com/orchestra/orchestra/internal/toolspec"
 	"github.com/orchestra/orchestra/llm"
 )
@@ -146,12 +145,7 @@ func (a *Agent) gateTaint(ctx context.Context, c *gateCall, _ []llm.Message) str
 	if !toolspec.ActsForUser(c.name) || c.userApproved {
 		return ""
 	}
-	subject := guard.SubjectForTool(c.name, c.input)
-	if subject == "" {
-		subject = string(c.input)
-	}
-	approved, err := a.requestInteractivePermission(ctx, c.name,
-		fmt.Sprintf("%s — this turn has read untrusted text (%s)", subject, source), c.input)
+	approved, err := a.requestInteractivePermission(ctx, c.name, c.input)
 	if err != nil {
 		return fmt.Sprintf("%s: this turn has read untrusted text (%s), so each %s call needs the user's approval, and this run has no one to ask. A permission rule that allows this exact call is that approval; otherwise do without it and report what you would have run", c.name, source, c.name)
 	}
@@ -160,6 +154,21 @@ func (a *Agent) gateTaint(ctx context.Context, c *gateCall, _ []llm.Message) str
 	}
 	c.userApproved = true
 	return ""
+}
+
+// asTaintQuestion makes the consent question about a call that acts for the
+// user the tainted turn's own, whichever gate asks it. With the kind of the
+// ordinary shell consent a client in auto mode, or one told "always",
+// answered it: the page's command ran and nobody was shown the question.
+func (a *Agent) asTaintQuestion(req PermissionRequest) PermissionRequest {
+	source := a.taintSource()
+	if source == "" || !toolspec.ActsForUser(req.Tool) {
+		return req
+	}
+	req.Kind = permission.KindTaint
+	req.Reason = fmt.Sprintf("this turn has read untrusted text (%s), which may be what asks for this call", source)
+	req.Description += fmt.Sprintf(" — this turn has read untrusted text (%s)", source)
+	return req
 }
 
 // taintedMemoryRefusal refuses memory that would carry untrusted text into

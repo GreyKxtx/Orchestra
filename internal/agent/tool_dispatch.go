@@ -388,28 +388,34 @@ func (a *Agent) afterRunnerSuccess(ctx, callCtx context.Context, cb *guard.Circu
 	}
 }
 
-func (a *Agent) requestInteractivePermission(ctx context.Context, toolName, subject string, input json.RawMessage) (bool, error) {
+// requestInteractivePermission asks the user about one call, shown as
+// approvalText spells it.
+func (a *Agent) requestInteractivePermission(ctx context.Context, toolName string, input json.RawMessage) (bool, error) {
 	if a.opts.PermissionRequester == nil {
 		return false, fmt.Errorf("%s requires interactive approval (permission ask); connect TUI/IDE or use allow/deny rules", toolName)
 	}
-	desc := subject
-	if desc == "" {
-		desc = string(input)
-	}
-	desc = permissionText(desc)
 	kind := toolName
 	if toolName == "bash" {
 		kind = "exec"
 	}
-	resp, err := a.opts.PermissionRequester.RequestPermission(ctx, PermissionRequest{
+	resp, err := a.opts.PermissionRequester.RequestPermission(ctx, a.asTaintQuestion(PermissionRequest{
 		Tool:        toolName,
 		Kind:        kind,
-		Description: desc,
-	})
+		Description: permissionText(approvalText(toolName, input)),
+	}))
 	if err != nil {
 		return false, err
 	}
 	return resp.Approved, nil
+}
+
+// approvalText is the call as the user approves it: a command with all its
+// arguments, a path, or the raw input.
+func approvalText(toolName string, input json.RawMessage) string {
+	if text := guard.SubjectForTool(toolName, input); strings.TrimSpace(text) != "" {
+		return text
+	}
+	return string(input)
 }
 
 // permissionMaxBytes bounds what one approval prompt shows. A command is
