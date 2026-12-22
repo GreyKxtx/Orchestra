@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -27,6 +29,22 @@ func TestMain(m *testing.M) {
 		fmt.Println("parent out")
 		fmt.Fprintln(os.Stderr, "parent err")
 		os.Exit(3)
+	case "owner":
+		if err := NewTree(role(context.Background(), "beating")).Start(); err != nil {
+			os.Exit(9)
+		}
+		time.Sleep(time.Minute)
+		os.Exit(0)
+	case "beating":
+		for range 600 {
+			f, err := os.OpenFile(os.Getenv("SUBPROC_TEST_BEAT"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+			if err == nil {
+				_, _ = f.WriteString("x")
+				_ = f.Close()
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+		os.Exit(0)
 	case "child":
 		time.Sleep(time.Minute)
 		os.Exit(0)
@@ -84,5 +102,43 @@ func TestTree_ACommandThatCannotStart(t *testing.T) {
 	cmd.Stdout = &out
 	if err := NewTree(cmd).Run(); !errors.Is(err, exec.ErrNotFound) {
 		t.Fatalf("got %v", err)
+	}
+}
+
+// The core is killed (the desktop app does that, and so does a crash): a dev
+// server it had started must not go on without anybody to stop it. Only Windows
+// ties the two together; elsewhere it takes a core that ends in order.
+func TestTree_TheCommandEndsWithAKilledCore(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("Windows' job objects")
+	}
+	beat := filepath.Join(t.TempDir(), "beat")
+	size := func() int64 {
+		st, err := os.Stat(beat)
+		if err != nil {
+			return 0
+		}
+		return st.Size()
+	}
+	owner := role(context.Background(), "owner")
+	owner.Env = append(owner.Env, "SUBPROC_TEST_BEAT="+beat)
+	if err := owner.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = owner.Process.Kill(); _ = owner.Wait() }()
+	for end := time.Now().Add(20 * time.Second); size() == 0; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("the command never ran")
+		}
+	}
+	if err := owner.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	_ = owner.Wait()
+	time.Sleep(300 * time.Millisecond)
+	before := size()
+	time.Sleep(800 * time.Millisecond)
+	if size() != before {
+		t.Fatal("the command outlived the process that ran it")
 	}
 }

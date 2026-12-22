@@ -16,7 +16,7 @@ import (
 // A command line whose shell starts a program of its own: the program writes a
 // beat to a file and holds the shell's output open. What ends the command has to
 // end the program too.
-const beating = `(while true; do echo x >> beat; sleep 0.1; done); echo end`
+const beating = `(for i in $(seq 600); do echo x >> beat; sleep 0.1; done); echo end`
 
 func needBash(t *testing.T) {
 	t.Helper()
@@ -116,7 +116,7 @@ func TestRun_AProgramLeftInTheBackgroundDoesNotHoldTheCommand(t *testing.T) {
 	var err error
 	inTime(t, 20*time.Second, func() {
 		resp, err = Run(context.Background(), root, time.Minute, 1024, RunRequest{
-			Command: `(while true; do echo x >> beat; sleep 0.1; done) & sleep 0.5; echo started`,
+			Command: `(for i in $(seq 600); do echo x >> beat; sleep 0.1; done) & sleep 0.5; echo started`,
 		})
 	})
 	if err != nil {
@@ -161,7 +161,7 @@ func TestBackground_AServerStartedWithAmpersandGoesOn(t *testing.T) {
 	needBash(t)
 	bg, root := newTestRegistry(t)
 	resp, err := bg.SpawnBackground(context.Background(), BashBackgroundRequest{
-		Command: `(while true; do echo x >> beat; sleep 0.1; done) & echo started`, Workdir: root,
+		Command: `(for i in $(seq 600); do echo x >> beat; sleep 0.1; done) & echo started`, Workdir: root,
 	})
 	if err != nil {
 		t.Fatal(err)

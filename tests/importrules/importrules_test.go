@@ -195,6 +195,7 @@ func TestConfigStaysALeaf(t *testing.T) {
 		modulePath + "/internal/execshell":  true, // stdlib only: which shell a line runs in
 		modulePath + "/internal/authstore":  true,
 		modulePath + "/internal/llmauth":    true,
+		modulePath + "/internal/subproc":    true, // no imports of ours: how a program is ended (llmauth's helper)
 		modulePath + "/internal/toolspec":   true,
 		modulePath + "/internal/roles":      true,
 	}

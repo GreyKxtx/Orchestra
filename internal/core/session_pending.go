@@ -62,14 +62,7 @@ func (c *Core) pendingView(ctx context.Context, pending []ops.AnyOp) (wire.Pendi
 	if err := json.Unmarshal(raw, &view.Ops); err != nil {
 		return view, fmt.Errorf("pending ops: %w", err)
 	}
-	preview := make([]ops.AnyOp, 0, len(pending))
-	for _, op := range pending {
-		wa := *op.WriteAtomic
-		hash, exists := diskVersion(c.workspaceRoot, wa.Path)
-		wa.Conditions = ops.WriteAtomicConditions{MustNotExist: !exists, FileHash: hash}
-		preview = append(preview, ops.AnyOp{Op: wa.Op, Path: wa.Path, WriteAtomic: &wa})
-	}
-	resp, err := c.tools.FSApplyOps(ctx, tools.FSApplyOpsRequest{Ops: preview, DryRun: true})
+	resp, err := c.tools.PreviewOps(ctx, pending)
 	if err != nil {
 		return view, fmt.Errorf("pending diff: %w", err)
 	}

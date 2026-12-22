@@ -65,6 +65,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **`ast_rename` works on what the turn has already changed.** It read the disk past the turn's own edits: a second rename in one file failed as stale for good, a name the turn had just introduced had "0 occurrences", and a file it had just created was "not found".
 - **Windows: a folder of an open project can be renamed.** The watcher held every directory open, and Windows refuses to rename a folder that has an open one below it. One watch on the project's root now sees the whole tree.
 - **`ckg-ui`, `ckg embed` and the `runtime` commands** set a damaged graph aside and build it again too.
+- **A renamed folder keeps its place in the graph on Linux.** Changes in it were noted under the folder's old name.
 
 ### Fixed — edits that wait for you, and chats that do not get in each other's way (2026-12)
 
@@ -77,6 +78,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **A deleted chat stays deleted.** A turn still running could write it back.
 - **Model calls stay in the telemetry trace after the model is changed.**
 - **The event log says how many of its lines could not be read**, and starting a turn no longer reads the whole log.
+- **Saving or accepting a file while the model finishes no longer fails the turn.** The edit waits as before, and accepting it says that the file changed.
 
 ### Fixed — agents, subagents and providers (2026-12)
 
@@ -96,6 +98,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **A worker's result is no longer lost from a department's notes** when the lead writes them at the same moment.
 - **A playbook that could not be read is not overwritten.** A locked or unreadable department playbook was taken for a missing one, and the merge wrote a fresh one over it.
 - **The checks on a worker's result get the worker's environment**, `exec.env_passthrough` included. Work that needs such a variable was sent back as failing.
+- **A timeout and Stop end the whole command.** Only the shell used to end; the server or test run it had started went on and held its output, so the turn waited without a limit, and `bash.kill` left a dev server running. This covers `bash`, hooks, git, `gh`, clones, language server installs and the browser tools' server. A server left with `&` in a foreground command is stopped with it, and the answer says to use `run_in_background`.
+- **On Windows commands end with the core**, also when it is killed.
+- **A `token_command` that hangs is given up after two minutes** instead of holding every request.
 
 ### Changed — two ways to work in several steps instead of four (2026-12)
 

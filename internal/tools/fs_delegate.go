@@ -137,6 +137,23 @@ func (r *Runner) FSApplyOps(ctx context.Context, req FSApplyOpsRequest) (*FSAppl
 	return r.fsClient().ApplyOps(ctx, req)
 }
 
+// PreviewOps is what writing staged files would change on the disk as it is now.
+// It does not check the versions the edits were made against: that is for the
+// write, and a preview that did failed the whole turn when the user accepted a
+// file, or saved one of their own, while the model was finishing.
+func (r *Runner) PreviewOps(ctx context.Context, staged []ops.AnyOp) (*FSApplyOpsResponse, error) {
+	preview := make([]ops.AnyOp, 0, len(staged))
+	for _, op := range staged {
+		if op.WriteAtomic != nil {
+			wa := *op.WriteAtomic
+			wa.Conditions = ops.WriteAtomicConditions{}
+			op.WriteAtomic = &wa
+		}
+		preview = append(preview, op)
+	}
+	return r.FSApplyOps(ctx, FSApplyOpsRequest{Ops: preview, DryRun: true})
+}
+
 func (r *Runner) SearchText(ctx context.Context, req SearchTextRequest) (*SearchTextResponse, error) {
 	return r.fsClient().SearchText(ctx, req)
 }
