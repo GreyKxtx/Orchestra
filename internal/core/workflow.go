@@ -2,14 +2,15 @@ package core
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	"github.com/orchestra/orchestra/internal/memory"
-	"github.com/orchestra/orchestra/internal/skills"
 	"github.com/orchestra/orchestra/internal/tools"
 	"github.com/orchestra/orchestra/internal/workflow"
+	"github.com/orchestra/orchestra/internal/workflow/catalog"
 	"github.com/orchestra/orchestra/protocol"
 	"github.com/orchestra/orchestra/protocol/wire"
 )
@@ -20,7 +21,7 @@ func (c *Core) WorkflowList(_ WorkflowListParams) (*WorkflowListResult, error) {
 	if c == nil {
 		return nil, protocol.NewError(protocol.ExecFailed, "core is nil", nil)
 	}
-	ws, err := workflow.Discover(c.workspaceRoot)
+	ws, err := catalog.Discover(c.workspaceRoot)
 	if err != nil {
 		return nil, err
 	}
@@ -78,7 +79,7 @@ func (c *Core) WorkflowRun(ctx context.Context, params WorkflowRunParams) (*Work
 	defer leave()
 	c = c.pinned()
 
-	w, discoveredSkills, discoveredRefs, err := c.loadWorkflow(params.Name)
+	w, err := c.loadWorkflow(params.Name)
 	if err != nil {
 		return nil, err
 	}
@@ -87,7 +88,7 @@ func (c *Core) WorkflowRun(ctx context.Context, params WorkflowRunParams) (*Work
 	// stream, and its end, beside the workflow's own stage events.
 	spent := newAgentUsageTracker(c.cfg, "workflow:"+w.Name)
 	defer finalizeAgentUsage(spent, c.workspaceRoot)
-	inv := c.skillRunner(discoveredSkills, discoveredRefs, skillRunnerOptions{
+	inv := c.skillRunner(w.Skills, w.Refs, skillRunnerOptions{
 		AllowExec:           params.AllowExec,
 		AllowWeb:            params.AllowWeb,
 		AllowBrowser:        params.AllowBrowser,
@@ -101,14 +102,6 @@ func (c *Core) WorkflowRun(ctx context.Context, params WorkflowRunParams) (*Work
 	turn := c.tools.NewTurn(tools.TurnOptions{DryRun: true, Apply: params.Apply, Memory: memory.ConfigFrom(c.cfg.Memory)})
 	defer turn.Close()
 	ctx = tools.WithTurn(ctx, turn)
-
-	markersFor := func(skillName string) []string {
-		s := skills.Find(discoveredSkills, skillName)
-		if s == nil {
-			return nil
-		}
-		return s.CompletionMarkers
-	}
 
 	emit := params.OnEvent
 	if emit == nil {
@@ -137,7 +130,7 @@ func (c *Core) WorkflowRun(ctx context.Context, params WorkflowRunParams) (*Work
 	}
 
 	start := time.Now()
-	res, runErr := workflow.Run(ctx, w, inv, markersFor, opts)
+	res, runErr := workflow.Run(ctx, w.Workflow, inv, w.MarkersFor, opts)
 	elapsed := time.Since(start)
 
 	out := workflowResult(w.Name, res, elapsed)
@@ -164,42 +157,19 @@ func (c *Core) applyStaged(ctx context.Context) error {
 	return err
 }
 
-// loadWorkflow finds the workflow and what its stages run on, and refuses one
-// whose stages do not add up before any of them starts.
-func (c *Core) loadWorkflow(name string) (*workflow.Workflow, []*skills.Skill, map[string]string, error) {
-	ws, err := workflow.Discover(c.workspaceRoot)
-	if err != nil {
-		return nil, nil, nil, fmt.Errorf("discover workflows: %w", err)
-	}
-	w := workflow.Find(ws, name)
-	if w == nil {
-		return nil, nil, nil, protocol.NewError(protocol.NotFound,
-			fmt.Sprintf("workflow %q not found", name), nil)
-	}
-
-	discoveredSkills, err := skills.DiscoverCached(c.workspaceRoot)
-	if err != nil {
-		return nil, nil, nil, fmt.Errorf("discover skills: %w", err)
-	}
-	discoveredRefs, err := skills.DiscoverRefs(c.workspaceRoot)
-	if err != nil {
-		return nil, nil, nil, fmt.Errorf("discover refs: %w", err)
-	}
-	for _, stage := range w.Stages {
-		if skills.Find(discoveredSkills, stage.Skill) == nil {
-			return nil, nil, nil, protocol.NewError(protocol.NotFound,
-				fmt.Sprintf("workflow %q: stage %q references unknown skill %q", w.Name, stage.ID, stage.Skill), nil)
+// loadWorkflow finds the workflow and what its stages run on; one that is not
+// there or does not add up is the caller's mistake, with the code that says so.
+func (c *Core) loadWorkflow(name string) (*catalog.Runnable, error) {
+	w, err := catalog.Load(c.workspaceRoot, name)
+	var refused *catalog.Error
+	if errors.As(err, &refused) {
+		code := protocol.InvalidParams
+		if refused.NotFound {
+			code = protocol.NotFound
 		}
+		return nil, protocol.NewError(code, refused.Error(), nil)
 	}
-	if err := workflow.ValidateAgainstSkills(w, func(name string) []string {
-		if s := skills.Find(discoveredSkills, name); s != nil {
-			return s.CompletionMarkers
-		}
-		return nil
-	}); err != nil {
-		return nil, nil, nil, protocol.NewError(protocol.InvalidParams, err.Error(), nil)
-	}
-	return w, discoveredSkills, discoveredRefs, nil
+	return w, err
 }
 
 func workflowResult(name string, res *workflow.RunResult, elapsed time.Duration) *WorkflowRunResult {

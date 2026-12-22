@@ -786,3 +786,82 @@ func TestPipeline_ARetryStartsFromTheFirstAttempt(t *testing.T) {
 		t.Error("a preview wrote draft.txt")
 	}
 }
+
+// Nothing is on disk before the run ends, whatever the coder works with.
+func TestPipeline_NothingIsWrittenBeforeTheEnd(t *testing.T) {
+	coders := map[string]func(pipelineCall) *llm.CompleteResponse{
+		"final.patches": func(c pipelineCall) *llm.CompleteResponse {
+			return finalAnswer("", map[string]any{"type": "file.write_atomic", "path": "out.txt", "content": "made\n", "conditions": map[string]any{"must_not_exist": true}})
+		},
+		"write": func(c pipelineCall) *llm.CompleteResponse {
+			if c.step == 1 {
+				return writeFileCall("out.txt", "made\n")
+			}
+			return nil
+		},
+	}
+	for name, coder := range coders {
+		for _, write := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s apply=%v", name, write), func(t *testing.T) {
+				dir := pipelineProject(t)
+				early := false
+				mock := &pipelineLLM{coder: coder, critic: func(pipelineCall) *llm.CompleteResponse {
+					_, early = onDisk(t, dir, "out.txt")
+					return nil
+				}}
+				res := runPipelineApply(t, mock, write)
+				if res.err != nil {
+					t.Fatal(res.err)
+				}
+				if early {
+					t.Error("out.txt was on disk while the critic was reading it")
+				}
+				if _, ok := onDisk(t, dir, "out.txt"); ok != write {
+					t.Errorf("out.txt on disk after the run: %v", ok)
+				}
+				if got := planFiles(readPlan(t, dir))["out.txt"]; got != "made\n" {
+					t.Errorf("plan.json does not carry out.txt: %q", got)
+				}
+				if write && !strings.Contains(res.stdout, "Changed files: out.txt") {
+					t.Errorf("stdout = %s", res.stdout)
+				}
+			})
+		}
+	}
+}
+
+// What the run ends with is everything its attempts changed: a file only the
+// first attempt touched is part of what the critic accepted.
+func TestPipeline_ARetryKeepsTheFirstAttemptsFiles(t *testing.T) {
+	for _, write := range []bool{false, true} {
+		t.Run(fmt.Sprintf("apply=%v", write), func(t *testing.T) {
+			dir := pipelineProject(t)
+			mock := &pipelineLLM{
+				coder: func(c pipelineCall) *llm.CompleteResponse {
+					if c.step == 1 {
+						return writeFileCall(fmt.Sprintf("file%d.txt", c.attempt), "x\n")
+					}
+					return nil
+				},
+				critic: func(c pipelineCall) *llm.CompleteResponse {
+					if c.attempt == 1 {
+						return rejectWith("file2.txt is missing")
+					}
+					return nil
+				},
+			}
+			if res := runPipelineApply(t, mock, write); res.err != nil {
+				t.Fatal(res.err)
+			}
+			files := planFiles(readPlan(t, dir))
+			for _, f := range []string{"file1.txt", "file2.txt"} {
+				if files[f] != "x\n" {
+					t.Errorf("plan.json lacks %s: %v", f, files)
+				}
+				if _, ok := onDisk(t, dir, f); ok != write {
+					t.Errorf("%s on disk: %v", f, ok)
+				}
+			}
+		})
+	}
+}
