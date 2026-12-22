@@ -148,6 +148,19 @@ type WorkerVerifyOptions struct {
 	AllowExec bool
 }
 
+// place is where a worker's checks run: the folder its edits are in, and the
+// environment its own commands get. A check without a variable the worker had
+// (exec.env_passthrough) fails work that is right.
+type place struct {
+	root string
+	env  []string
+}
+
+func (at place) run(ctx context.Context, timeout time.Duration, req exec.RunRequest) (*exec.RunResponse, error) {
+	req.Env = at.env
+	return exec.Run(ctx, at.root, timeout, 32*1024, req)
+}
+
 // VerifyWorkerOutcome runs deterministic checks before Lead sees worker success.
 func VerifyWorkerOutcome(ctx context.Context, runner *tools.Runner, paths []string, opts WorkerVerifyOptions) WorkerVerifyReport {
 	if len(paths) == 0 {
@@ -171,14 +184,15 @@ func VerifyWorkerOutcome(ctx context.Context, runner *tools.Runner, paths []stri
 		root, inShadow, _ = runner.VerificationRoot(ctx)
 	}
 	if runner != nil && (!runner.TurnAt(ctx).DryRun() || inShadow) {
+		at := place{root: root, env: runner.CommandEnv()}
 		for _, pkg := range goBuildPackages(paths) {
-			record(verifyWorkerGoBuild(ctx, root, pkg, ""))
+			record(verifyWorkerGoBuild(ctx, at, pkg, ""))
 			if opts.AffectedTests {
-				record(verifyWorkerGoTest(ctx, root, pkg, "", opts.AllowExec))
+				record(verifyWorkerGoTest(ctx, at, pkg, "", opts.AllowExec))
 			}
 		}
 		if opts.FrontendTypecheck && hasFrontendFile(paths) {
-			record(verifyWorkerFrontendTypecheck(ctx, root, opts.AllowExec))
+			record(verifyWorkerFrontendTypecheck(ctx, at, opts.AllowExec))
 		}
 	} else if runner != nil {
 		// Every core turn runs in dry-run — edits live in the staging
@@ -268,11 +282,12 @@ func verifyStagedGo(ctx context.Context, runner *tools.Runner, paths []string, o
 		return skip("skipped in dry-run: overlay: " + err.Error())
 	}
 	defer cleanup()
+	at := place{root: root, env: runner.CommandEnv()}
 	var out []WorkerVerifyCheck
 	for _, pkg := range goBuildPackages(paths) {
-		out = append(out, verifyWorkerGoBuild(ctx, root, pkg, overlay))
+		out = append(out, verifyWorkerGoBuild(ctx, at, pkg, overlay))
 		if opts.AffectedTests {
-			out = append(out, verifyWorkerGoTest(ctx, root, pkg, overlay, opts.AllowExec))
+			out = append(out, verifyWorkerGoTest(ctx, at, pkg, overlay, opts.AllowExec))
 		}
 	}
 	return out
@@ -352,9 +367,9 @@ func verifyWorkerLSP(ctx context.Context, runner *tools.Runner, relPath string) 
 	return check
 }
 
-func verifyWorkerGoBuild(ctx context.Context, root, pkg, overlay string) WorkerVerifyCheck {
+func verifyWorkerGoBuild(ctx context.Context, at place, pkg, overlay string) WorkerVerifyCheck {
 	check := WorkerVerifyCheck{Name: "go_build", Path: pkg, OK: true}
-	if _, err := os.Stat(filepath.Join(root, "go.mod")); err != nil {
+	if _, err := os.Stat(filepath.Join(at.root, "go.mod")); err != nil {
 		check.Skip = true
 		check.Detail = "no go.mod"
 		return check
@@ -363,7 +378,7 @@ func verifyWorkerGoBuild(ctx context.Context, root, pkg, overlay string) WorkerV
 	if overlay != "" {
 		args = append(args, "-overlay", overlay)
 	}
-	resp, err := exec.Run(ctx, root, workerVerifyBuildTimeout, 32*1024, exec.RunRequest{
+	resp, err := at.run(ctx, workerVerifyBuildTimeout, exec.RunRequest{
 		Command:   "go",
 		Args:      append(args, pkg),
 		TimeoutMS: int(workerVerifyBuildTimeout / time.Millisecond),
@@ -390,9 +405,9 @@ func verifyWorkerGoBuild(ctx context.Context, root, pkg, overlay string) WorkerV
 // verifyWorkerGoTest runs the tests of one edited package (affected tests,
 // checklist 23). Whole-repo test runs stay on the Platform stage; the worker
 // gate covers only the packages the worker touched.
-func verifyWorkerGoTest(ctx context.Context, root, pkg, overlay string, allowExec bool) WorkerVerifyCheck {
+func verifyWorkerGoTest(ctx context.Context, at place, pkg, overlay string, allowExec bool) WorkerVerifyCheck {
 	check := WorkerVerifyCheck{Name: "go_test", Path: pkg, OK: true}
-	if _, err := os.Stat(filepath.Join(root, "go.mod")); err != nil {
+	if _, err := os.Stat(filepath.Join(at.root, "go.mod")); err != nil {
 		check.Skip = true
 		check.Detail = "no go.mod"
 		return check
@@ -406,7 +421,7 @@ func verifyWorkerGoTest(ctx context.Context, root, pkg, overlay string, allowExe
 	if overlay != "" {
 		args = append(args, "-overlay", overlay)
 	}
-	resp, err := exec.Run(ctx, root, workerVerifyBuildTimeout, 32*1024, exec.RunRequest{
+	resp, err := at.run(ctx, workerVerifyBuildTimeout, exec.RunRequest{
 		Command:   "go",
 		Args:      append(args, pkg),
 		TimeoutMS: int(workerVerifyBuildTimeout / time.Millisecond),
@@ -426,9 +441,9 @@ func verifyWorkerGoTest(ctx context.Context, root, pkg, overlay string, allowExe
 // verifyWorkerFrontendTypecheck runs `tsc --noEmit` when the worker touched
 // frontend sources and the project has a tsconfig.json. A missing toolchain
 // downgrades to skip — the gate must not fail on environments without node.
-func verifyWorkerFrontendTypecheck(ctx context.Context, root string, allowExec bool) WorkerVerifyCheck {
+func verifyWorkerFrontendTypecheck(ctx context.Context, at place, allowExec bool) WorkerVerifyCheck {
 	check := WorkerVerifyCheck{Name: "frontend_typecheck", OK: true}
-	if _, err := os.Stat(filepath.Join(root, "tsconfig.json")); err != nil {
+	if _, err := os.Stat(filepath.Join(at.root, "tsconfig.json")); err != nil {
 		check.Skip = true
 		check.Detail = "no tsconfig.json"
 		return check
@@ -438,7 +453,7 @@ func verifyWorkerFrontendTypecheck(ctx context.Context, root string, allowExec b
 		check.Detail = "needs exec consent (--allow-exec or exec.confirm: false): tsc is a program from the project's node_modules"
 		return check
 	}
-	resp, err := exec.Run(ctx, root, workerVerifyBuildTimeout, 32*1024, exec.RunRequest{
+	resp, err := at.run(ctx, workerVerifyBuildTimeout, exec.RunRequest{
 		Command:   "npx",
 		Args:      []string{"--no-install", "tsc", "--noEmit"},
 		TimeoutMS: int(workerVerifyBuildTimeout / time.Millisecond),
@@ -916,7 +931,7 @@ func (r *TaskRunner) runAcceptanceChecksAt(ctx context.Context, checks []Accepta
 		root = r.toolRunner.WorkspaceRoot()
 		dryRun = true
 	}
-	return runAcceptanceChecks(ctx, root, checks, r.child.Caps.Exec, dryRun)
+	return runAcceptanceChecks(ctx, place{root: root, env: r.toolRunner.CommandEnv()}, checks, r.child.Caps.Exec, dryRun)
 }
 
 // runWorkerRounds executes up to maxRounds worker attempts with post-run

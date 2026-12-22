@@ -36,6 +36,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **A command's output is live again on the web**, and a subagent's no longer lands in the main turn's block in VS Code.
 - **After untrusted text the prompt says why it is asked**, Auto never answers it, and a yes counts for that one call.
 - **Two questions asked at once are answered one after the other.** On the web the first used to wait for ever.
+- **A change's card shows its own file.** Cards were matched to diffs by file name: of two `same.txt` in two folders, both showed the first one's text. The line break that ends a file is no longer counted as a line.
+- **A refused or failed edit is a step with its reason**, not one more card that reads as a change to the file.
+- **Every refused call ends in the chat.** A call a permission rule refused inside a batch, and a read repeated too many times, never reported their end: their rows spun until the step was over.
+- **One can read back while an answer comes in.** Every word put the chat at its end. It follows again once you are back there, and a question or the list of edits opening under the chat no longer covers its last lines.
+- **A stopped turn is not a failed one.** The header said "turn failed" after Stop, and the web page showed `SSE read error: context canceled`.
+- **Web: a new chat gets its name in the list with its first message**, not when the page is opened again.
+- **Settings: the roles in Orchestra routing are told apart.** Three rows were cut to the same "Worker · …".
 - **VS Code: the Subagents tab has its names and its tree**, the browser switches work, and the context gauge moves before the answer.
 - **The page and the VS Code panel speak the reader's language** in notes, errors and lists; the conversation is announced to screen readers.
 - **Desktop: no black console window beside the app.** A core that stops by itself is reported with its last words and an offer to start again; a core of another version gets a warning.
@@ -88,6 +95,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **The orchestrator cannot wave itself past the PRD and the contract.** Once a job goes by the phases, skipping them, switching to a hotfix and approving the PRD are questions to you. A small job still starts at once.
 - **A worker's result is no longer lost from a department's notes** when the lead writes them at the same moment.
 - **A playbook that could not be read is not overwritten.** A locked or unreadable department playbook was taken for a missing one, and the merge wrote a fresh one over it.
+- **The checks on a worker's result get the worker's environment**, `exec.env_passthrough` included. Work that needs such a variable was sent back as failing.
 
 ### Changed — two ways to work in several steps instead of four (2026-12)
 

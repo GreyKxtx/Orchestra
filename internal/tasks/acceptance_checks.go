@@ -22,7 +22,7 @@ const checkAcceptance = "acceptance_check"
 
 // runAcceptanceChecks executes the WorkOrder's acceptance_checks sequentially
 // and returns them as verify-report entries.
-func runAcceptanceChecks(ctx context.Context, root string, checks []AcceptanceCheck, execAllowed, dryRun bool) []WorkerVerifyCheck {
+func runAcceptanceChecks(ctx context.Context, at place, checks []AcceptanceCheck, execAllowed, dryRun bool) []WorkerVerifyCheck {
 	out := make([]WorkerVerifyCheck, 0, len(checks))
 	for _, ac := range checks {
 		cmd := strings.TrimSpace(ac.Cmd)
@@ -38,15 +38,15 @@ func runAcceptanceChecks(ctx context.Context, root string, checks []AcceptanceCh
 			c.Skip = true
 			c.Detail = "skipped: exec consent required (--allow-exec or exec.confirm: false)"
 		default:
-			evalAcceptanceCheck(ctx, root, ac, &c)
+			evalAcceptanceCheck(ctx, at, ac, &c)
 		}
 		out = append(out, c)
 	}
 	return out
 }
 
-func evalAcceptanceCheck(ctx context.Context, root string, ac AcceptanceCheck, c *WorkerVerifyCheck) {
-	resp, err := exec.Run(ctx, root, acceptanceCheckTimeout, 32*1024, exec.RunRequest{
+func evalAcceptanceCheck(ctx context.Context, at place, ac AcceptanceCheck, c *WorkerVerifyCheck) {
+	resp, err := at.run(ctx, acceptanceCheckTimeout, exec.RunRequest{
 		Command:   strings.TrimSpace(ac.Cmd),
 		TimeoutMS: int(acceptanceCheckTimeout / time.Millisecond),
 	})
