@@ -22,7 +22,9 @@ type Session struct {
 	LastActivity time.Time
 
 	mu         sync.Mutex
-	cancelFn   context.CancelFunc // non-nil while a turn is running
+	cancelFn   context.CancelFunc // non-nil while a turn or a compaction is running
+	idle       chan struct{}      // closed when it ends
+	closing    bool               // the session is being deleted: nothing begins, nothing is saved
 	pendingOps []ops.AnyOp        // edits waiting for the user: what the turn's overlay holds and the disk does not
 	restage    bool               // pendingOps were set from outside the overlay, which Turn rebuilds from them
 	todos      []tools.TodoItem   // model's working checklist, persisted across turns
@@ -92,14 +94,51 @@ func (s *Session) Lock() { s.mu.Lock() }
 // Unlock releases the session mutex.
 func (s *Session) Unlock() { s.mu.Unlock() }
 
-// IsBusy reports whether a turn is currently running. Must be called with lock held.
-func (s *Session) IsBusy() bool { return s.cancelFn != nil }
+// IsBusy reports whether a turn or a compaction is at work on the session, or
+// it is being deleted. Must be called with lock held.
+func (s *Session) IsBusy() bool { return s.cancelFn != nil || s.closing }
 
-// SetCancel stores the cancel func for the running turn. Must be called with lock held.
-func (s *Session) SetCancel(fn context.CancelFunc) { s.cancelFn = fn }
+// SetCancel makes the session busy: fn is what Cancel calls. Must be called
+// with lock held.
+func (s *Session) SetCancel(fn context.CancelFunc) {
+	s.cancelFn = fn
+	s.idle = make(chan struct{})
+}
 
-// ClearCancel removes the cancel func after a turn completes. Must be called with lock held.
-func (s *Session) ClearCancel() { s.cancelFn = nil }
+// ClearCancel ends what SetCancel began. Must be called with lock held.
+func (s *Session) ClearCancel() {
+	s.cancelFn = nil
+	if s.idle != nil {
+		close(s.idle)
+		s.idle = nil
+	}
+}
+
+// BeginClose starts the session's deletion: the work under way is told to
+// stop, no other begins, and nothing is written to the snapshot any more — a
+// turn that ends after its chat was deleted used to write it back. The channel
+// closes when the session is idle. EndClose takes it back.
+func (s *Session) BeginClose() (idle <-chan struct{}) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.closing = true
+	if s.cancelFn == nil {
+		done := make(chan struct{})
+		close(done)
+		return done
+	}
+	s.cancelFn()
+	return s.idle
+}
+
+// EndClose gives up a deletion that could not be carried out. What was kept
+// from the snapshot meanwhile is written now.
+func (s *Session) EndClose(workspaceRoot string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.closing = false
+	return s.Snapshot(workspaceRoot)
+}
 
 // Cancel cancels the currently running turn (no-op if idle).
 // Keeps cancelFn non-nil until ClearCancel so IsBusy stays true while the

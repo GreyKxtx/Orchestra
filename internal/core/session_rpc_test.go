@@ -88,7 +88,7 @@ func TestSessionClose_DoesNotReportSuccessWhenTheSnapshotSurvives(t *testing.T) 
 	}
 	defer func() { _ = w.Close() }()
 
-	closeErr := c.SessionClose(SessionCloseParams{SessionID: sess.ID})
+	closeErr := c.SessionClose(context.Background(), SessionCloseParams{SessionID: sess.ID})
 	if closeErr == nil {
 		t.Fatal("expected SessionClose to report an error while the sidecar is held open, got nil")
 	}

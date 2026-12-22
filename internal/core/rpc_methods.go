@@ -130,8 +130,8 @@ var rpcMethods = map[string]rpcMethod{
 	wire.MethodSessionDiscardPending: serve(func(ctx context.Context, h *RPCHandler, p SessionDiscardPendingParams) (any, error) {
 		return h.core.SessionDiscardPending(ctx, p)
 	}),
-	wire.MethodSessionClose: serve(func(_ context.Context, h *RPCHandler, p SessionCloseParams) (any, error) {
-		return nil, h.core.SessionClose(p)
+	wire.MethodSessionClose: serve(func(ctx context.Context, h *RPCHandler, p SessionCloseParams) (any, error) {
+		return nil, h.core.SessionClose(ctx, p)
 	}),
 
 	wire.MethodRuntimeSetModel: serve(func(ctx context.Context, h *RPCHandler, p RuntimeSetModelParams) (any, error) {

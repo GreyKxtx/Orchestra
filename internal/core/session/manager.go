@@ -78,7 +78,7 @@ func (m *Manager) EvictIdle(maxIdle time.Duration) int {
 		if !s.mu.TryLock() {
 			continue
 		}
-		idle := s.cancelFn == nil && s.LastActivity.Before(cutoff)
+		idle := !s.IsBusy() && s.LastActivity.Before(cutoff)
 		s.mu.Unlock()
 		if idle {
 			delete(m.sessions, id)

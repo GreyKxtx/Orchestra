@@ -494,25 +494,9 @@ func (c *Core) SessionMessage(ctx context.Context, params SessionMessageParams) 
 		return nil, protocol.NewError(protocol.ExecFailed, err.Error(), map[string]any{"session_id": params.SessionID})
 	}
 
-	// Cross-process turn lock: refuse to run a second turn on the same
-	// session while a detached core is still finishing one — two parallel
-	// agents would burn tokens twice and race on the snapshot file.
-	releaseTurnLock, lockErr := coresession.AcquireTurnLock(c.workspaceRoot, params.SessionID)
-	if lockErr != nil {
-		var active *coresession.TurnActiveError
-		if errors.As(lockErr, &active) {
-			msg := "session is busy"
-			if active.PID != os.Getpid() {
-				msg = fmt.Sprintf("предыдущий ход этой сессии ещё завершается в фоновом процессе (pid %d) — подождите несколько секунд и повторите", active.PID)
-			}
-			return nil, protocol.NewError(protocol.ExecFailed, msg, map[string]any{
-				"session_id": params.SessionID,
-				"holder_pid": active.PID,
-			})
-		}
-		// Lock is advisory: a filesystem error must not block the turn.
-		fmt.Fprintf(os.Stderr, "core: session %s turn lock: %v\n", params.SessionID, lockErr)
-		releaseTurnLock = func() {}
+	releaseTurnLock, err := c.claimSession(params.SessionID)
+	if err != nil {
+		return nil, err
 	}
 	defer releaseTurnLock()
 
@@ -803,6 +787,35 @@ func (c *Core) SessionMessage(ctx context.Context, params SessionMessageParams) 
 	return out, nil
 }
 
+// claimSession takes the session's cross-process turn lock: a detached core may
+// still be finishing a turn on it, and two parallel agents would burn tokens
+// twice and race on the snapshot file. Whatever rewrites the history claims it.
+func (c *Core) claimSession(id string) (release func(), err error) {
+	release, err = coresession.AcquireTurnLock(c.workspaceRoot, id)
+	if err == nil {
+		return release, nil
+	}
+	var active *coresession.TurnActiveError
+	if errors.As(err, &active) {
+		return nil, sessionHeldError(id, active.PID)
+	}
+	// Lock is advisory: a filesystem error must not block the turn.
+	fmt.Fprintf(os.Stderr, "core: session %s turn lock: %v\n", id, err)
+	return func() {}, nil
+}
+
+// sessionHeldError says who is at work on the session.
+func sessionHeldError(id string, pid int) error {
+	msg := "session is busy"
+	if pid != os.Getpid() {
+		msg = fmt.Sprintf("предыдущий ход этой сессии ещё завершается в фоновом процессе (pid %d) — подождите несколько секунд и повторите", pid)
+	}
+	return protocol.NewError(protocol.ExecFailed, msg, map[string]any{
+		"session_id": id,
+		"holder_pid": pid,
+	})
+}
+
 // persistMidTurnHistory writes partial-turn history to disk so a crash mid-turn
 // loses at most a few seconds of LLM work.
 //
@@ -973,26 +986,65 @@ func (c *Core) SessionHistory(params SessionHistoryParams) (*SessionHistoryResul
 }
 
 // SessionCompact forces ModeCompaction on the session LLM history and persists
-// the sticky checkpoint (UIMessages untouched).
+// the sticky checkpoint (UIMessages untouched). It rewrites the history, so for
+// as long as it runs the session is busy, as with a turn: a message is refused,
+// session.cancel stops it, and a cancelled or failed compaction leaves the
+// history as it was.
 func (c *Core) SessionCompact(ctx context.Context, params SessionCompactParams) (*SessionCompactResult, error) {
 	if c == nil {
 		return nil, protocol.NewError(protocol.ExecFailed, "core is nil", nil)
 	}
+	c.sessions.RefreshFromDiskIfNewer(c.workspaceRoot, params.SessionID)
 	sess, err := c.sessions.GetOrLoad(c.workspaceRoot, params.SessionID)
 	if err != nil {
 		return nil, protocol.NewError(protocol.ExecFailed, err.Error(), map[string]any{"session_id": params.SessionID})
 	}
+	releaseTurnLock, err := c.claimSession(params.SessionID)
+	if err != nil {
+		return nil, err
+	}
+	defer releaseTurnLock()
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	sess.Lock()
 	if sess.IsBusy() {
 		sess.Unlock()
 		return nil, protocol.NewError(protocol.ExecFailed, "session is busy", map[string]any{"session_id": params.SessionID})
 	}
+	sess.SetCancel(cancel)
 	hist := sess.CopyHistory()
 	sess.Unlock()
+	defer func() {
+		sess.Lock()
+		sess.ClearCancel()
+		sess.Unlock()
+	}()
 	if len(hist) == 0 {
 		return &SessionCompactResult{SessionID: params.SessionID}, nil
 	}
+	leave, err := c.enterTurn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer leave()
+	c = c.pinned()
 
+	compacted, err := c.compactHistory(ctx, params.Query, hist)
+	if err != nil {
+		return nil, err
+	}
+	if err := saveCompacted(c.workspaceRoot, sess, compacted); err != nil {
+		return nil, protocol.NewError(protocol.ExecFailed, "the compacted history was not saved: "+err.Error(), map[string]any{"session_id": params.SessionID})
+	}
+	return &SessionCompactResult{
+		SessionID:  params.SessionID,
+		BeforeMsgs: len(hist),
+		AfterMsgs:  len(compacted),
+	}, nil
+}
+
+// compactHistory has the compaction agent summarise hist.
+func (c *Core) compactHistory(ctx context.Context, goal string, hist []llm.Message) ([]llm.Message, error) {
 	launch, err := c.prepareAgentLaunch(ctx, agentLaunchSpec{
 		Mode:   string(agent.ModeBuild),
 		Apply:  false,
@@ -1007,24 +1059,34 @@ func (c *Core) SessionCompact(ctx context.Context, params SessionCompactParams) 
 	if err != nil {
 		return nil, protocol.NewError(protocol.ExecFailed, err.Error(), nil)
 	}
-	goal := strings.TrimSpace(params.Query)
-	if goal == "" {
+	if goal = strings.TrimSpace(goal); goal == "" {
 		goal = "Summarize the session so far"
 	}
-	before := len(hist)
-	compacted, cerr := ag.CompactNow(launch.RunContext(ctx), goal, hist)
-	if cerr != nil {
-		return nil, protocol.NewError(protocol.ExecFailed, cerr.Error(), nil)
+	compacted, err := ag.CompactNow(launch.RunContext(ctx), goal, hist)
+	if err == nil {
+		// Cancelled as the answer came: what the user asked for last wins.
+		err = ctx.Err()
 	}
+	if err != nil {
+		return nil, protocol.NewError(protocol.ExecFailed, err.Error(), nil)
+	}
+	return compacted, nil
+}
+
+// saveCompacted installs the compacted history and writes it. A history that
+// could not be written is not installed either: reported as compacted, it would
+// come back whole with the next start of the core.
+func saveCompacted(workspaceRoot string, sess *coresession.Session, compacted []llm.Message) error {
 	sess.Lock()
+	defer sess.Unlock()
+	hist, starts := sess.CopyHistory(), sess.TurnStarts()
 	applyCompactedHistory(sess, compacted)
-	_ = sess.Snapshot(c.workspaceRoot)
-	sess.Unlock()
-	return &SessionCompactResult{
-		SessionID:  params.SessionID,
-		BeforeMsgs: before,
-		AfterMsgs:  len(compacted),
-	}, nil
+	if err := sess.Snapshot(workspaceRoot); err != nil {
+		sess.ReplaceHistory(hist)
+		sess.SetTurnStarts(starts)
+		return err
+	}
+	return nil
 }
 
 // SessionInterject hands a message to the session's running turn. The model
@@ -1083,32 +1145,44 @@ func (c *Core) SessionCancel(params SessionCancelParams) error {
 	return nil
 }
 
-// SessionClose cancels any running turn and removes the session.
-func (c *Core) SessionClose(params SessionCloseParams) error {
+// sessionCloseWait is how long a deletion waits for the session's turn to stop.
+// A cancelled model call or tool ends in moments; this is for one that does not
+// heed its context.
+var sessionCloseWait = 10 * time.Second
+
+// SessionClose stops whatever is running on the session and removes it. It
+// waits for the turn to end first: ending, a turn writes its history, and until
+// then it holds the event log open. When the turn does not stop, or the files
+// cannot be removed, the session stays as it was and the caller may retry.
+func (c *Core) SessionClose(ctx context.Context, params SessionCloseParams) error {
 	if c == nil {
 		return protocol.NewError(protocol.ExecFailed, "core is nil", nil)
 	}
+	// A turn in another process cannot be stopped from here, and it writes the
+	// session back when it ends.
+	if held, stale := coresession.CheckTurnLock(c.workspaceRoot, params.SessionID); held != nil && !stale && held.PID != os.Getpid() {
+		return sessionHeldError(params.SessionID, held.PID)
+	}
+	fail := func(err error) error {
+		return protocol.NewError(protocol.ExecFailed, err.Error(), map[string]any{"session_id": params.SessionID})
+	}
 	sess, sessErr := c.sessions.Get(params.SessionID)
 	if sessErr == nil {
-		// Ask the turn to stop and give it a chance to release the sidecar
-		// handle before the disk delete below. Cancel does not wait for the
-		// turn to unwind, so this is best-effort, not a guarantee.
-		sess.Cancel()
+		if err := waitIdle(ctx, sess.BeginClose()); err != nil {
+			return fail(keepSession(c.workspaceRoot, sess, err))
+		}
 	}
 
 	// Disk first, and only drop in-memory state if it succeeded. The reverse
-	// order — which this function used — removes the session from memory,
-	// discovers it cannot remove it from disk, and reports success anyway, so
-	// the session the caller was told was deleted resurrects on the next
-	// restart. A live turn makes that reachable rather than theoretical: the
-	// trajectory writer holds the sidecar open, Cancel does not wait for the
-	// turn to unwind, and on Windows an open handle makes the removal fail.
-	//
-	// Failing before anything is destroyed leaves the session whole and the
-	// error truthful, and the caller can retry once the turn ends.
+	// order removes the session from memory, discovers it cannot remove it
+	// from disk, and the session the caller was told was deleted resurrects on
+	// the next restart. Failing before anything is destroyed leaves the
+	// session whole and the error truthful.
 	if err := coresession.DeleteSnapshot(c.workspaceRoot, params.SessionID); err != nil {
-		return protocol.NewError(protocol.ExecFailed, err.Error(),
-			map[string]any{"session_id": params.SessionID})
+		if sessErr == nil {
+			err = keepSession(c.workspaceRoot, sess, err)
+		}
+		return fail(err)
 	}
 
 	if sessErr == nil {
@@ -1124,6 +1198,28 @@ func (c *Core) SessionClose(params SessionCloseParams) error {
 		_ = os.Remove(filepath.Join(memDir, sid+".turns.md"))
 	}
 	return nil
+}
+
+// waitIdle waits for the session's work to end.
+func waitIdle(ctx context.Context, idle <-chan struct{}) error {
+	timeout := time.NewTimer(sessionCloseWait)
+	defer timeout.Stop()
+	select {
+	case <-idle:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timeout.C:
+		return errors.New("the session's turn was told to stop and has not yet; try again in a moment")
+	}
+}
+
+// keepSession takes a deletion back; the answer is why.
+func keepSession(workspaceRoot string, sess *coresession.Session, why error) error {
+	if err := sess.EndClose(workspaceRoot); err != nil {
+		fmt.Fprintf(os.Stderr, "core: session %s snapshot failed: %v\n", sess.ID, err)
+	}
+	return why
 }
 
 // The wire types of this file live in protocol/wire (ARCH-4); the aliases

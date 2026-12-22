@@ -11,9 +11,10 @@ import (
 )
 
 // Snapshot serialises the session to .orchestra/sessions/<id>.json atomically.
-// Callers should hold Session.mu when building a consistent view.
+// Callers should hold Session.mu when building a consistent view. A session
+// being deleted is not written.
 func (s *Session) Snapshot(workspaceRoot string) error {
-	if workspaceRoot == "" || s == nil {
+	if workspaceRoot == "" || s == nil || s.closing {
 		return nil
 	}
 	snap := s.toSnapshot()
