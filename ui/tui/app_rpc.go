@@ -171,8 +171,12 @@ func (a *App) listenForEvents() tea.Cmd {
 // the end of a turn asks for.
 func (a *App) handleRPCEvent(ev rpcclient.Event) tea.Cmd {
 	// A stopped turn goes on talking for a moment, and by then another chat may
-	// be open.
-	if ev.SessionID != "" && a.coreSessionID != "" && ev.SessionID != a.coreSessionID {
+	// be open, or be on its way: a new one has no name until the core gives it.
+	open := a.coreSessionID
+	if open == "" {
+		open = a.currentSessionID
+	}
+	if ev.SessionID != "" && ev.SessionID != open {
 		return nil
 	}
 	var saveCmd tea.Cmd

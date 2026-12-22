@@ -8,6 +8,7 @@ import (
 
 	"github.com/orchestra/orchestra/internal/sessionfile"
 	"github.com/orchestra/orchestra/ui/tui/rpcclient"
+	"github.com/orchestra/orchestra/ui/tui/state"
 )
 
 func oneTurnChat() *rpcclient.SessionGetResult {
@@ -99,5 +100,50 @@ func TestResume_WaitsForARewind(t *testing.T) {
 	run(a, a.cmdResumeTurn())
 	if len(f.sessionMessages) != 0 || a.resumableTurnID != "t1" {
 		t.Fatalf("resumed in a chat that is being cut: %+v", f.sessionMessages)
+	}
+}
+
+// A stopped turn's last word is the edits it leaves. Another chat may be on its
+// way by then, one the core has not opened yet.
+func TestEvents_OfAnotherChatWhileOneIsOpened(t *testing.T) {
+	left := rpcclient.Event{Kind: rpcclient.EventPendingOps, SessionID: "sess-1", TurnID: "t1", PendingOps: &rpcclient.PendingOpsPayload{
+		Ops:  []map[string]any{{"op": "file.write_atomic", "path": "other.go"}},
+		Diff: []rpcclient.FileDiff{{Path: "other.go", Before: "a", After: "b"}},
+	}}
+	a, _ := openChat(t, oneTurnChat())
+	open := a.loadSession("sess-2")
+	a.handleRPCEvent(left)
+	run(a, open)
+	if a.session.HasDiff() || a.review.HasPendingOps() {
+		t.Error("the edits of sess-1 are in sess-2")
+	}
+
+	a, _ = openChat(t, oneTurnChat())
+	_ = a.executePaletteCmd("/clear") // a new chat has no name yet
+	a.handleRPCEvent(left)
+	if a.session.HasDiff() || a.review.HasPendingOps() {
+		t.Error("the edits of sess-1 are in the new chat")
+	}
+}
+
+// Stop before the core has named the turn, and the next message at once.
+func TestTurnStarted_OfAStoppedTurnDoesNotNameTheNext(t *testing.T) {
+	a, _ := openChat(t, &rpcclient.SessionGetResult{})
+	a.submitUserMessage("first")
+	a.turnCancelled = true
+	a.handleRPCEvent(rpcclient.Event{Kind: rpcclient.EventError, Err: "context canceled"})
+	a.handleRPCEvent(rpcclient.Event{Kind: rpcclient.EventAgentRunCompleted})
+	a.submitUserMessage("second")
+	for _, turn := range []string{"t1", "t2"} {
+		a.handleRPCEvent(rpcclient.Event{Kind: rpcclient.EventTurnStarted, SessionID: "sess-1", TurnID: turn})
+	}
+	var names []string
+	for _, m := range a.session.Messages {
+		if m.Role == state.RoleUser {
+			names = append(names, m.Text+"="+m.TurnID)
+		}
+	}
+	if !slices.Equal(names, []string{"first=", "second=t2"}) {
+		t.Fatalf("a rewind goes to another message: %v", names)
 	}
 }
