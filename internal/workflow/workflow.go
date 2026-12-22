@@ -45,10 +45,9 @@ type Stage struct {
 	// Used for topological ordering and the {ID.output} substitution scope.
 	DependsOn []string `yaml:"depends_on,omitempty"`
 
-	// Inputs are templated strings appended to the user query handed to the
-	// skill. Supports two substitutions:
-	//   - $ARGUMENTS  → the original CLI query
-	//   - {ID.output} → previous stage's final output text
+	// Inputs are the parts of the user query handed to the skill, a blank line
+	// apart, with $ARGUMENTS, {ID.output} and the other references of
+	// stageInputs filled in. One whose references are all empty is left out.
 	Inputs []string `yaml:"inputs,omitempty"`
 
 	// Parallel, when > 1, runs this stage N times concurrently with the same

@@ -25,6 +25,9 @@ type StageInvoker interface {
 type RunOptions struct {
 	// Arguments is substituted for $ARGUMENTS in every stage input.
 	Arguments string
+	// RuntimeEvidence is substituted for $RUNTIME_EVIDENCE: what a trace the
+	// user named says happened. Empty without one.
+	RuntimeEvidence string
 
 	// OnStageStart, if non-nil, is called before each stage begins.
 	// stageID identifies the stage; attempt is 1-based (for looped stages).
@@ -109,6 +112,7 @@ func Run(ctx context.Context, w *Workflow, inv StageInvoker, markersFor func(ski
 		topoIdx[id] = i
 	}
 	descendants := buildDescendants(w)
+	inputs := newStageInputs(w, opts)
 
 	result := &RunResult{Outputs: make(map[string]string, len(w.Stages))}
 	done := make(map[string]bool, len(w.Stages))
@@ -146,7 +150,7 @@ func Run(ctx context.Context, w *Workflow, inv StageInvoker, markersFor func(ski
 			s := s
 			attempts[s.ID]++
 			attempt := attempts[s.ID]
-			query := buildQuery(s, result.Outputs, opts.Arguments)
+			query := inputs.query(s, attempt, result.Outputs)
 			maxAttempts := effectiveMaxAttempts(s)
 			markers := markersFor(s.Skill)
 			wg.Add(1)
@@ -372,32 +376,6 @@ func runStage(ctx context.Context, inv StageInvoker, s *Stage, query string) (st
 		parts[i] = g.out
 	}
 	return strings.Join(parts, "\n\n---\n\n"), nil
-}
-
-// buildQuery assembles the user query for a stage by joining its inputs with
-// newlines after applying $ARGUMENTS and {ID.output} substitutions. When the
-// stage has no inputs, Arguments alone is used (compatibility with the trivial
-// linear pipeline).
-func buildQuery(s *Stage, outputs map[string]string, args string) string {
-	if len(s.Inputs) == 0 {
-		return args
-	}
-	parts := make([]string, 0, len(s.Inputs))
-	for _, in := range s.Inputs {
-		parts = append(parts, interpolate(in, outputs, args))
-	}
-	return strings.Join(parts, "\n\n")
-}
-
-// interpolate replaces $ARGUMENTS and {ID.output} tokens in s.
-func interpolate(s string, outputs map[string]string, args string) string {
-	out := strings.ReplaceAll(s, "$ARGUMENTS", args)
-	// Replace {ID.output} for every known id. Cheap to do unconditionally
-	// — outputs map is small (≤ stage count).
-	for id, val := range outputs {
-		out = strings.ReplaceAll(out, "{"+id+".output}", val)
-	}
-	return out
 }
 
 // detectMarker scans output for the first marker line that matches any known
