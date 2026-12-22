@@ -84,9 +84,8 @@ Content-Length: <bytes>\r\n
 Ограничения (защита от DoS/аллоцирования бесконечности):
 
 - `Content-Length` обязателен, дубликаты запрещены (регистр не важен).
-- Одно сообщение — не больше 64 МБ в обе стороны. Результат длиннее приходит как ошибка этого запроса (`-32603`, `Message too large`, в `data` — `bytes` и `limit`); соединение живёт дальше.
 - Лимиты заголовков: `maxHeaderLines=64`, `maxHeaderLineBytes=8KiB`, `maxHeaderBytes=32KiB`.
-- Лимит payload: `DefaultMaxContentBytes=4MiB`.
+- Лимит payload: `DefaultMaxContentBytes=64MiB`, в обе стороны. Результат длиннее приходит как ошибка этого запроса (`-32603`, `Message too large`, в `data` — `bytes` и `limit`); слишком длинный запрос получает такую же ошибку со своим `id`. Соединение живёт дальше.
 - `\r\n` и `\n` принимаются, пробелы вокруг `:` допускаются.
 
 ### HTTP (debug-only, not the supported transport)
