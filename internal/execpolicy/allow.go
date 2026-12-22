@@ -109,12 +109,14 @@ func dangerousAssignment(name string) bool {
 // its words with leading VAR=value assignments removed. It refuses — with an
 // error naming the construct — what it cannot see through: command and
 // process substitution, subshells and groups, here-documents, a command word
-// that is not literal, a dangerous assignment, and output redirection to a
-// file (only /dev/null and descriptor duplication are allowed).
+// that is not literal, a dangerous assignment, output redirection to a file
+// (only /dev/null and descriptor duplication are allowed), and what follows a
+// '$' other than a plain name (see checkDollar).
 //
 // It lexes line the way the shell that will run it does: sh on Unix,
 // cmd.exe on Windows, where '^' escapes, a backslash and a single quote are
-// ordinary characters, and %VAR% / !VAR! expand.
+// ordinary characters — a backslash inside double quotes too — '#' starts no
+// comment, NAME=value is no assignment, and %VAR% / !VAR! expand.
 func commandsFor(line string, windows bool) ([][]string, error) {
 	var (
 		cmds    [][]string
@@ -146,9 +148,10 @@ func commandsFor(line string, windows bool) ([][]string, error) {
 		if pending != "" {
 			return fmt.Errorf("redirection %q has no target", pending)
 		}
-		// Drop leading assignments; the first remaining word runs.
+		// Drop leading assignments; the first remaining word runs. cmd.exe
+		// has none: to it "curl=x" is curl with an argument.
 		i := 0
-		for ; i < len(words); i++ {
+		for ; i < len(words) && !windows; i++ {
 			name, _, ok := strings.Cut(words[i], "=")
 			if !ok || !isName(name) {
 				break
@@ -173,6 +176,11 @@ func commandsFor(line string, windows bool) ([][]string, error) {
 	}
 
 	rs := []rune(line)
+	if windows && strings.Count(line, "%") > 1 {
+		// cmd.exe expands %NAME% before it looks for '&', and a substring of
+		// %CMDCMDLINE% can be any character of the line itself.
+		return nil, fmt.Errorf("%%NAME%% is not literal: it can expand to another command")
+	}
 	for i := 0; i < len(rs); i++ {
 		c := rs[i]
 		next := func() rune {
@@ -216,34 +224,39 @@ func commandsFor(line string, windows bool) ([][]string, error) {
 		case c == '"':
 			j := i + 1
 			for ; j < len(rs) && rs[j] != '"'; j++ {
-				switch rs[j] {
-				case '\\':
+				switch {
+				case windows: // nothing is special inside cmd.exe's quotes
+				case rs[j] == '\\':
 					if j+1 < len(rs) {
 						j++
 						cur.WriteRune(rs[j])
 					}
 					continue
-				case '`':
+				case rs[j] == '`':
 					return nil, fmt.Errorf("command substitution")
-				case '$':
-					if j+1 < len(rs) && rs[j+1] == '(' {
-						return nil, fmt.Errorf("command substitution")
+				case rs[j] == '$':
+					if err := checkDollar(rs[j+1:], true); err != nil {
+						return nil, err
 					}
 				}
 				cur.WriteRune(rs[j])
 			}
-			if j >= len(rs) {
+			if j >= len(rs) && !windows { // cmd.exe closes a quote at the line's end
 				return nil, fmt.Errorf("unterminated double quote")
 			}
 			inWord, quoted = true, true
 			i = j
 		case c == '`':
 			return nil, fmt.Errorf("command substitution")
-		case c == '$' && next() == '(':
-			return nil, fmt.Errorf("command substitution")
+		case c == '$' && !windows:
+			if err := checkDollar(rs[i+1:], false); err != nil {
+				return nil, err
+			}
+			cur.WriteRune(c)
+			inWord = true
 		case c == '(' || c == ')':
 			return nil, fmt.Errorf("subshell")
-		case c == '#' && !inWord:
+		case c == '#' && !inWord && !windows:
 			for i < len(rs) && rs[i] != '\n' {
 				i++
 			}
@@ -311,6 +324,38 @@ func commandsFor(line string, windows bool) ([][]string, error) {
 		return nil, err
 	}
 	return cmds, nil
+}
+
+// checkDollar refuses what follows a '$' that this lexer reads differently
+// from the shell. $'…' escapes a quote with a backslash, which '…' does not;
+// inside ${…} and $[…] a '#' starts no comment and quotes pair on their own.
+// In each, a separator the lexer took for text would start a second command.
+// $NAME, ${NAME} and a lone '$' are all an ordinary command needs.
+func checkDollar(rest []rune, inQuotes bool) error {
+	if len(rest) == 0 {
+		return nil
+	}
+	switch rest[0] {
+	case '(':
+		return fmt.Errorf("command substitution")
+	case '[':
+		return fmt.Errorf("arithmetic expansion")
+	case '\\':
+		if len(rest) > 1 && rest[1] == '\n' {
+			// The shell joins the lines first: "$\<newline>(" is "$(".
+			return fmt.Errorf("a line break after $")
+		}
+	case '\'', '"':
+		if !inQuotes {
+			return fmt.Errorf("$%c…%c quoting", rest[0], rest[0])
+		}
+	case '{':
+		end := indexRune(rest, 1, '}')
+		if end < 0 || !isName(string(rest[1:end])) {
+			return fmt.Errorf("a ${…} expansion other than ${NAME}")
+		}
+	}
+	return nil
 }
 
 // checkRedirect admits input redirection and here-strings, output only to
