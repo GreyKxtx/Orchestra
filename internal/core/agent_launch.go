@@ -110,6 +110,10 @@ type agentLaunch struct {
 	// of whatever events happened to bracket it.
 	turnStartedAt time.Time
 	sessionID     string
+
+	// prep is what the launch was resolved from; a mode switch resolves the
+	// rest of the turn from it again (switchTurnMode).
+	prep *turnPrep
 }
 
 // RunContext returns ctx attributed to this turn (llm.Trace): the model calls
@@ -316,7 +320,47 @@ func (c *Core) prepareAgentLaunch(ctx context.Context, spec agentLaunchSpec) (la
 		telemetry:       c.telemetry,
 		turnStartedAt:   time.Now(),
 		sessionID:       spec.SessionID,
+		prep:            p,
 	}, nil
+}
+
+// switchTurnMode readies the launch for the mode the user switched the turn
+// to. What a mode decides — the client and its window, the agency, the plan
+// file, the skills — is what a turn launched in it would have; the rest of the
+// turn goes on as it is: its budgets and consents, its usage, its tasks, and
+// the callbacks next already carries.
+//
+// Changing the mode alone left an orchestra half without its planner and with
+// nobody to delegate to, and a plan half with no file of its session's to
+// write.
+func (c *Core) switchTurnMode(l *agentLaunch, to agent.Mode, next *agent.Options) (llm.Client, error) {
+	p := l.prep
+	p.effectiveMode = string(to)
+	p.providerLabel, p.modelLabel = "", ""
+	if err := c.resolveTurnAgent(p); err != nil {
+		return nil, err
+	}
+	p.childCfg = c.turnChildConfig(p)
+	p.taskRunner = p.taskRunner.InMode(p.custom.llmClient, p.childCfg)
+	// A plan the turn already has stays its plan.
+	p.spec.PlanPath = resolvePlanPath(p.effectiveMode, l.Opts.PlanPath, p.spec.SessionID)
+	o, err := c.turnOptions(p)
+	if err != nil {
+		return nil, protocol.NewError(protocol.InvalidParams, err.Error(), nil)
+	}
+	next.SystemPromptOverride, next.CustomTools = o.SystemPromptOverride, o.CustomTools
+	next.SubtaskRunner = o.SubtaskRunner
+	next.Skills, next.SkillRunner = o.Skills, o.SkillRunner
+	next.PlanPath = o.PlanPath
+	next.ProviderLabel, next.ModelLabel, next.PromptFamily = o.ProviderLabel, o.ModelLabel, o.PromptFamily
+	next.ModelContextTokens, next.MaxPromptBytes = o.ModelContextTokens, o.MaxPromptBytes
+	next.MaxInvalidRetries, next.MaxFinalFailures = o.MaxInvalidRetries, o.MaxFinalFailures
+	next.MaxDeniedToolRepeats, next.MaxToolErrorRepeats = o.MaxDeniedToolRepeats, o.MaxToolErrorRepeats
+
+	l.EffectiveMode = p.effectiveMode
+	l.Opts.PlanPath = o.PlanPath
+	l.TaskRunner = p.taskRunner
+	return p.custom.llmClient, nil
 }
 
 // newTurnPrep resolves what the turn may do and how much of it there may
@@ -490,6 +534,12 @@ func (c *Core) newTurnTaskRunner(p *turnPrep) {
 		usageLabel = "agent.run"
 	}
 	p.usage = newAgentUsageTracker(c.cfg, usageLabel)
+	p.childCfg = c.turnChildConfig(p)
+	p.taskRunner = tasks.New(p.custom.llmClient, c.validator, c.tools, p.childCfg)
+}
+
+// turnChildConfig is what the turn's subagents get, in the mode the turn is in.
+func (c *Core) turnChildConfig(p *turnPrep) tasks.ChildAgentConfig {
 	cfg := c.buildChildAgentConfig(p.maxPromptBytes, p.usage, p.allowExec, p.agentLogger)
 	// A child with no model of its own runs on the turn's client: it is
 	// named after that client, not after the project's llm: — an architect
@@ -517,8 +567,7 @@ func (c *Core) newTurnTaskRunner(p *turnPrep) {
 			return buildAgentOnEventWithChild(notify, env, meta)
 		}
 	}
-	p.childCfg = cfg
-	p.taskRunner = tasks.New(p.custom.llmClient, c.validator, c.tools, cfg)
+	return cfg
 }
 
 // turnOptions builds the turn's agent.Options through the composition root.

@@ -271,7 +271,7 @@ func (c *Core) AgentRun(ctx context.Context, params AgentRunParams) (*AgentRunRe
 	ck.save()
 	outHistory, res, err := ag.Run(ctx, history, agentQuery)
 	if err == nil {
-		_, res, err = continueInSwitchedMode(ctx, launch, params.OnEvent, launch.Custom.llmClient, c.validator, c.tools, outHistory, res)
+		_, res, err = c.continueInSwitchedMode(ctx, launch, ck, params.OnEvent, outHistory, res)
 	}
 	launch.noteOutcome(res, err)
 	ck.finish(err)

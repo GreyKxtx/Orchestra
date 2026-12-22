@@ -279,6 +279,11 @@ type Options struct {
 	// Set by the caller when restarting an agent in build mode after plan approval.
 	JustSwitchedFromPlan bool
 
+	// modeSwitchesSpent: the turn has switched modes as often as it may
+	// (maxModeSwitches), so no further switch is offered. Set by
+	// ContinueInSwitchedMode.
+	modeSwitchesSpent bool
+
 	// PlanPath is the session plan markdown file (relative to project root).
 	// Used in plan mode write guards and {{PLAN_PATH}} substitution in prompts/tools.
 	PlanPath string
@@ -570,6 +575,11 @@ type Result struct {
 	// human a rule for ORCHESTRA.md, instead of the count being silently
 	// discarded. nil on every other turn.
 	RuleSuggestion *RuleSuggestion
+
+	// tainted is the first untrusted source the run read (taint.go), for the
+	// half of the turn that goes on after a mode switch: what this one read is
+	// in its history.
+	tainted string
 }
 
 // Incomplete says whether the run was stopped before the model finished — by
@@ -705,6 +715,9 @@ type Agent struct {
 	// finalHistory is the conversation the final under review answers, set by
 	// finalStep: a path it already named is not one the answer invented.
 	finalHistory []llm.Message
+	// loop is the current Run's loop, for what is known of a run that ended in
+	// an error (unfinishedResult).
+	loop *turnLoop
 	// modeSwitchDeclined records that the user said no to a mode switch this
 	// turn: a refused call is not put to them again (mode_switch.go).
 	modeSwitchDeclined bool

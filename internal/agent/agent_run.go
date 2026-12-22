@@ -56,6 +56,7 @@ func (a *Agent) run(ctx context.Context, history []llm.Message, userQuery string
 	defer func() { a.recordTurnLesson(result) }()
 
 	l := a.newTurnLoop(ctx, userQuery)
+	a.loop = l
 	// Set the moment the loop below replaces the history array wholesale
 	// instead of appending to it. Stamped onto the Result from a defer rather
 	// than at each return, because this loop returns from a dozen places and a
@@ -64,6 +65,7 @@ func (a *Agent) run(ctx context.Context, history []llm.Message, userQuery string
 	defer func() {
 		if result != nil {
 			result.HistoryRewritten = l.historyRewritten
+			result.tainted = a.taintSource()
 			// Every return path, the breaker's and max_steps' included, reports
 			// what the turn already committed beside what its final applied.
 			if a.turnCommitted != nil {
@@ -476,7 +478,7 @@ func (l *turnLoop) toolStep(history []llm.Message, ans *modelAnswer) ([]llm.Mess
 	// its reply: a user message between two replies splits the batch
 	// and the provider rejects the second reply as an orphan.
 	var deferred []llm.Message
-	for _, tc := range calls {
+	for i, tc := range calls {
 		mark := len(history)
 		outcome, err := a.runSerialToolCall(l.ctx, l.cb, &history, tc, l.steps, l.emitStepDone)
 		history, deferred = deferNonToolMessages(history, mark, deferred)
@@ -484,8 +486,11 @@ func (l *turnLoop) toolStep(history []llm.Message, ans *modelAnswer) ([]llm.Mess
 			h, r, err := a.stopOnBreaker(l.ctx, append(history, deferred...), l.steps, err)
 			return h, r, true, err
 		}
-		if outcome.EarlyResult != nil {
-			return append(history, deferred...), outcome.EarlyResult, true, nil
+		if early := outcome.EarlyResult; early != nil {
+			if early.SwitchToMode != "" {
+				history = append(history, unrunCallReplies(calls[i+1:], early.SwitchToMode)...)
+			}
+			return append(history, deferred...), early, true, nil
 		}
 	}
 	history = append(history, deferred...)

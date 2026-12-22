@@ -689,7 +689,7 @@ func (c *Core) SessionMessage(ctx context.Context, params SessionMessageParams) 
 	// not ask for by name; a message sent during it goes as the next turn.
 	sess.EndInterjections()
 	if err == nil {
-		outHistory, res, err = continueInSwitchedMode(turnCtx, launch, params.OnEvent, launch.Custom.llmClient, c.validator, c.tools, outHistory, res)
+		outHistory, res, err = c.continueInSwitchedMode(turnCtx, launch, ck, params.OnEvent, outHistory, res)
 	}
 	launch.noteOutcome(res, err)
 	ck.finish(err)

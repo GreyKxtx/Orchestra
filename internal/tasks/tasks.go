@@ -204,7 +204,13 @@ type TaskRunner struct {
 	graph *taskGraph
 	// bus routes the notes agents leave each other (bus.go).
 	bus *artifactBus
+	*turnMessages
+}
 
+// turnMessages is what the agents of one turn say to each other and to the
+// user, beside the graph: shared by the turn's runners when a mode switch
+// gives it a second one (InMode).
+type turnMessages struct {
 	// mu guards the messaging state below: the message budget and the
 	// root's inbox. The tasks themselves are the graph's, under its lock.
 	mu sync.Mutex
@@ -292,9 +298,29 @@ func New(llmClient llm.Client, validator *schema.Validator, toolRunner *tools.Ru
 		toolRunner: toolRunner,
 		child:      child,
 		graph:      newTaskGraph(child.Budget, child.UsageTracker, child.Agency.MaxParallel),
+
+		turnMessages: &turnMessages{},
 	}
 	r.bus = newArtifactBus(r)
 	return r
+}
+
+// InMode is the runner for the rest of the turn in another mode: what it
+// starts from here on is started with llmClient and child — the agency that
+// mode has, the planner's client — while the tasks already there, their ids,
+// the budget and the notes stay the turn's own. A child at work keeps the
+// settings it was started with. Closing either runner closes the turn's tasks.
+func (r *TaskRunner) InMode(llmClient llm.Client, child ChildAgentConfig) *TaskRunner {
+	next := &TaskRunner{
+		llmClient:    llmClient,
+		validator:    r.validator,
+		toolRunner:   r.toolRunner,
+		child:        child,
+		graph:        r.graph,
+		turnMessages: r.turnMessages,
+	}
+	next.bus = newArtifactBus(next)
+	return next
 }
 
 func childToolsForSubagent(subagentType string, caps tools.Capabilities) []llm.ToolDef {

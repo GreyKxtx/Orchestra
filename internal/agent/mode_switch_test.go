@@ -60,7 +60,7 @@ func TestModeSwitch_ApprovedSwitchGoesOnInTheNewModeAndTheChangeLands(t *testing
 		t.Errorf("the mode_switch call must be answered in history before the turn goes on, last = %+v", last)
 	}
 
-	_, merged, err := ContinueInSwitchedMode(context.Background(), client, v, tr, opts, hist, res)
+	_, merged, err := ContinueInSwitchedMode(context.Background(), client, v, tr, opts, hist, res, nil)
 	if err != nil {
 		t.Fatalf("build half: %v", err)
 	}

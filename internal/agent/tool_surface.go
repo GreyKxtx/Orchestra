@@ -30,7 +30,7 @@ func (a *Agent) offersTool(name string) bool {
 // A name that is no tool at all is left to tools.Call, whose "unknown tool"
 // answer lists what exists.
 func (a *Agent) offeredToolRefusal(name string) error {
-	if name == "task_result" {
+	if name == "task_result" || (name == "mode_switch" && a.opts.modeSwitchesSpent) {
 		// Its handler answers the not-offered case with a direction of its
 		// own (finish with a final answer).
 		return nil
