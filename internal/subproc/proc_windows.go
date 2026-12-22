@@ -65,13 +65,14 @@ func (g *group) started(cmd *exec.Cmd) {
 	g.job = job
 }
 
-// limitJob sets the job's limits. A program that asks to be started outside its
-// parent's job always may be: that is how a daemon detaches, and Windows refuses
-// to start it otherwise.
+// limitJob sets the job's limits. JOB_OBJECT_LIMIT_BREAKAWAY_OK is not among
+// them: Git Bash starts every program outside a job that allows it, so a stop
+// ended the shell and left what it was running. A program that insists on
+// leaving is refused by Windows and does not start.
 func limitJob(job windows.Handle, flags uint32) error {
 	info := windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION{
 		BasicLimitInformation: windows.JOBOBJECT_BASIC_LIMIT_INFORMATION{
-			LimitFlags: flags | windows.JOB_OBJECT_LIMIT_BREAKAWAY_OK,
+			LimitFlags: flags,
 		},
 	}
 	_, err := windows.SetInformationJobObject(job, windows.JobObjectExtendedLimitInformation,

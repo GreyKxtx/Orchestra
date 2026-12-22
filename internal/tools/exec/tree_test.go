@@ -16,7 +16,10 @@ import (
 // A command line whose shell starts a program of its own: the program writes a
 // beat to a file and holds the shell's output open. What ends the command has to
 // end the program too.
-const beating = `(for i in $(seq 600); do echo x >> beat; sleep 0.1; done); echo end`
+//
+// The loop is a program of its own, not a part of the shell: Git Bash starts one
+// outside our job object when the job lets it.
+const beating = `bash -c 'for i in $(seq 600); do echo x >> beat; sleep 0.1; done'; echo end`
 
 func needBash(t *testing.T) {
 	t.Helper()

@@ -147,7 +147,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **A worker's result is no longer lost from a department's notes** when the lead writes them at the same moment.
 - **A playbook that could not be read is not overwritten.** A locked or unreadable department playbook was taken for a missing one, and the merge wrote a fresh one over it.
 - **The checks on a worker's result get the worker's environment**, `exec.env_passthrough` included. Work that needs such a variable was sent back as failing.
-- **A timeout and Stop end the whole command.** Only the shell used to end; the server or test run it had started went on and held its output, so the turn waited without a limit, and `bash.kill` left a dev server running. This covers `bash`, hooks, git, `gh`, clones, language server installs and the browser tools' server. A server left with `&` in a foreground command is stopped with it, and the answer says to use `run_in_background`.
+- **A timeout and Stop end the whole command.** Only the shell used to end; the server or test run it had started went on and held its output, so the turn waited without a limit, and `bash.kill` left a dev server running. This covers `bash`, hooks, git, `gh`, clones, language server installs and the browser tools' server. A server left with `&` in a foreground command is stopped with it, and the answer says to use `run_in_background`. On Windows a program that insists on starting outside the job of the command that starts it does not start.
 - **On Windows commands end with the core**, also when it is killed.
 - **A `token_command` that hangs is given up after two minutes** instead of holding every request.
 
