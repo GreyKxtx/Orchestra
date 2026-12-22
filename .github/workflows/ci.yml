@@ -93,7 +93,7 @@ jobs:
       - name: golangci-lint
         uses: golangci/golangci-lint-action@v8
         with:
-          version: v2.5.0
+          version: v2.12.2
           verify: false
           args: ./... ./llm/... ./patch/... ./protocol/...
 

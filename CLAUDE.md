@@ -42,7 +42,7 @@ Lint (all four modules; linters and exclusions in `.golangci.yml`):
 
 ```bash
 gofmt -l $(git ls-files '*.go')                                # must print nothing
-golangci-lint run ./... ./llm/... ./patch/... ./protocol/...   # v2.5: unused, staticcheck, ineffassign
+golangci-lint run ./... ./llm/... ./patch/... ./protocol/...   # v2.12: unused, staticcheck, ineffassign
 go run golang.org/x/vuln/cmd/govulncheck@v1.7.0 ./... ./llm/... ./patch/... ./protocol/...
 go test ./tests/importrules/... -count=1                       # layering rules
 ```
