@@ -79,6 +79,10 @@ func TestPhaseTransitionMatrix(t *testing.T) {
 
 		{name: "delivery follows execution", from: PhaseDiscovery, to: PhaseDelivery,
 			wantBlocked: true, wantContains: "follows execution"},
+		{name: "a job by the phases is not delivered without its PRD", from: PhaseExecution, to: PhaseDelivery,
+			setup: writeEpoch, wantBlocked: true, wantContains: "approved PRD"},
+		{name: "a job by the phases is delivered with it", from: PhaseExecution, to: PhaseDelivery,
+			setup: writeEpoch, state: State{PRDStatus: "approved"}},
 		{name: "a hotfix is delivered too", from: PhaseMaintenance, to: PhaseDelivery},
 
 		// The table refuses neither maintenance (whether the user has to

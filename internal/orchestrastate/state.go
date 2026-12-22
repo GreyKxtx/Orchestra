@@ -522,6 +522,14 @@ func GuardPhaseTransition(projectRoot string, v wsview.View, enforcement string,
 			return fmt.Errorf("runtime_guard: delivery follows execution (phase=%s); "+
 				"unblock: go on to execution first | a new idea is phase=discovery", from)
 		}
+		// No worker could run with the PRD not approved, so there is nothing
+		// to deliver. The contract that opened execution may be the last
+		// job's, and a delivered job leaves the next one free.
+		if from == PhaseExecution && gatesInForce(projectRoot, v, &State{Phase: from}) &&
+			!prdApproved(next) && !next.HasWaiver(WaiverPRD) {
+			return fmt.Errorf("runtime_guard: delivery needs an approved PRD (prd_status=%s); unblock: %s",
+				prdStatusLabel(next), prdUnblock(v))
+		}
 		if len(next.DocDebt) == 0 || next.HasWaiver(WaiverDocDebt) {
 			return nil
 		}

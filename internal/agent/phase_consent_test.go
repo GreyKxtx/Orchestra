@@ -268,3 +268,31 @@ func TestPhaseConsent_PromptOnlyAsksNobody(t *testing.T) {
 		t.Errorf("state = %s", raw)
 	}
 }
+
+// A frozen contract and a PRD outlive the job that made them, so the next one
+// finds the contract gate open. With its PRD not approved it could still go
+// discovery → execution → delivery, and from a delivered job whatever comes
+// next is free: three writes, no work done, and the user's no walked around.
+func TestPhaseConsent_AnUnapprovedPRDIsNotDeliveredAway(t *testing.T) {
+	small := stateDoc("execution", "  waivers: [prd, contract]")
+	for name, last := range map[string]string{"a small job": small, "maintenance": stateDoc("maintenance")} {
+		for who, asker := range map[string]*gateAsker{"nobody to ask": nil, "the user says no": {answer: "no"}} {
+			t.Run(name+", "+who, func(t *testing.T) {
+				var qa tools.QuestionAsker
+				if asker != nil {
+					qa = asker
+				}
+				a, root := leadWith(t, qa)
+				seedFile(t, root, orchestrastate.StateFileRel, stateDoc("discovery"))
+				seedFile(t, root, orchestrastate.PRDFileRel, "---\nstatus: approved\n---\n# Shop\n")
+				seedFile(t, root, contract.EpochFileRel, "epoch: 1\nartifacts: {}\n")
+				for _, s := range []string{stateDoc("execution"), stateDoc("delivery"), last} {
+					_ = updateState(t, a, s)
+				}
+				if err := orchestrastate.GuardSpawn(root, a.tools.View(a.staging()), orchestrastate.EnforcementStrict, "worker"); err == nil {
+					t.Fatalf("a worker may write code with the PRD not approved: %+v", phaseOf(t, root))
+				}
+			})
+		}
+	}
+}
