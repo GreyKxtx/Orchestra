@@ -255,8 +255,9 @@ type excludedRoom struct {
 	bytes int64
 }
 
-// take reports whether the directory at path fits, and counts it if it does.
-func (r *excludedRoom) take(path string) bool {
+// take reports whether the directory at path fits, without what is linked in
+// it, and counts it if it does.
+func (r *excludedRoom) take(path string, excludes map[string]bool) bool {
 	left := *r
 	err := filepath.WalkDir(path, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -266,7 +267,7 @@ func (r *excludedRoom) take(path string) bool {
 			return nil
 		}
 		if d.IsDir() {
-			if p != path && (shadowAlwaysSkipped[d.Name()] || shadowLinkedDirs[d.Name()]) {
+			if name := d.Name(); p != path && (shadowAlwaysSkipped[name] || shadowLinkedDirs[name] && excludes[name]) {
 				return filepath.SkipDir
 			}
 			return nil
@@ -302,7 +303,7 @@ func (s *shadowWorkspace) copyExcluded(rel, path string, room *excludedRoom) boo
 		s.linkExcluded(rel, path)
 		return false
 	}
-	if room.take(path) {
+	if room.take(path, s.excludes) {
 		s.copied[rel] = true
 		delete(s.unseen, rel)
 		return true
@@ -317,7 +318,7 @@ func (s *shadowWorkspace) copyExcluded(rel, path string, room *excludedRoom) boo
 // lie.
 func (s *shadowWorkspace) inCopied(rel string) bool {
 	name := rel[strings.LastIndexByte(rel, '/')+1:]
-	if shadowAlwaysSkipped[name] || shadowLinkedDirs[name] {
+	if shadowAlwaysSkipped[name] || shadowLinkedDirs[name] && s.excludes[name] {
 		return false
 	}
 	for dir := parentOf(rel); dir != ""; dir = parentOf(dir) {
