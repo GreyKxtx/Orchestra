@@ -17,7 +17,7 @@
 - `internal/tools/registry.go` — набор инструментов;
 - `internal/core/rpc_handler.go` — JSON-RPC методы;
 - `patch/resolver/`, `patch/applier/` — External → Internal Ops;
-- `internal/pipeline/pipeline.go` — мульти-агентный пайплайн.
+- `internal/workflow/` — workflows; мульти-агентный пайплайн — встроенный workflow в `catalog/builtin/pipeline.yaml`.
 
 ---
 
@@ -126,7 +126,7 @@ content:"ping"}]`), без tool-defs. Замеряет латентность, �
 |---|---|
 | `orchestra skills list\|show\|install\|uninstall` | File-based skills (`~/.orchestra/skills/`, `.orchestra/skills/`) |
 | `orchestra mcp list-tools` | Introspect MCP-серверов из конфига |
-| `orchestra workflow list\|show\|run` | YAML-workflows из `.orchestra/workflows/` |
+| `orchestra workflow list\|show\|run` | YAML-workflows из `.orchestra/workflows/`, `~/.orchestra/workflows/` и встроенный `pipeline` |
 | `orchestra model select\|status` | Выбор модели LM Studio + `num_ctx` в `.orchestra.yml` |
 | `orchestra lsp list\|status\|doctor\|ensure\|upgrade` | Управление language servers |
 | `orchestra ckg embed` | Эмбеддинги CKG для `semantic_search` |
@@ -214,7 +214,7 @@ MCP tools (`mcp:<server>:<tool>`), browser.* (`--allow-browser`).
 
 ### 2.5. Pipeline-роли (не отдельные Tab-режимы)
 
-В `--pipeline` (`internal/pipeline/pipeline.go`):
+В `--pipeline` (встроенный workflow `internal/workflow/catalog/builtin/pipeline.yaml`; файл с тем же именем в `.orchestra/workflows/` занимает его место):
 - **Investigator** — read-only + `runtime.query`;
 - **Coder** — build, dry-run внутри;
 - **Critic** — review, цикл Coder ↔ Critic.
@@ -539,9 +539,12 @@ flowchart LR
 
 ### 4.4. Многоагентный пайплайн: `--pipeline`
 
-`internal/pipeline/pipeline.go::Run`. Detached от стандартного `agent.Run`:
-оркестрирует три отдельных запуска агента с инжекцией результатов между
-стадиями.
+Встроенный workflow `pipeline` (`internal/workflow/catalog/builtin/`): три
+стадии-скилла, каждая — отдельный дочерний агент, результаты передаются между
+ними. Правки всех попыток копятся в staging и пишутся на диск один раз, после
+критика; если критик так и не принял, остаётся последний вариант кодера и
+печатается предупреждение. То же самое без `--pipeline` —
+`orchestra workflow run pipeline "..."`.
 
 ```mermaid
 flowchart TB
@@ -556,14 +559,15 @@ flowchart TB
     CRIT -->|rejected & attempts left| COD2[Coder retry<br/>with critique injected]
     COD2 --> CRIT
     CRIT -->|rejected & exhausted| FAIL[return last patches<br/>+ critique]
-    APPLY --> RESULT[Pipeline.Result]
+    APPLY --> RESULT[plan.json, diff.txt,<br/>last_result.json]
     FAIL --> RESULT
 ```
 
 State между стадиями передаётся **строкой в goal** следующего агента:
 - `<runtime_evidence>...</runtime_evidence>` — для Investigator/Critic;
 - `<investigation>...</investigation>` — для Coder;
-- `<critique>...</critique>` — для повторного Coder.
+- `<critique>...</critique>` — для повторного Coder;
+- `<proposed_changes>...</proposed_changes>` — список изменённых файлов для Critic.
 
 ### 4.5. Интерактивный TUI: `orchestra`
 

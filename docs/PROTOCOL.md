@@ -1095,8 +1095,9 @@ Payload (в `error.data`) для ошибок из `protocol/`:
 
 Workflows orchestrate skills as a DAG of stages defined by YAML in
 `.orchestra/workflows/<name>.yaml` (project) or `~/.orchestra/workflows/`
-(user). The runner executes stages in cohort-parallel topological order
-with marker-based completion routing (advance / loop / fail / redo:<id>).
+(user), or are built into the program (`pipeline`). The runner executes stages
+in cohort-parallel topological order with marker-based completion routing
+(advance / loop / fail / redo:<id>). The file format is in `docs/skills.md`.
 
 ### `workflow.list`
 
@@ -1107,10 +1108,14 @@ Response `result`:
 ```json
 {
   "workflows": [
-    {"name": "tdd_feature", "description": "...", "stages": ["spec","tests","execute"], "source": "/path/to/file.yaml"}
+    {"name": "tdd_feature", "description": "...", "stages": ["spec","tests","execute"], "source": "/path/to/file.yaml"},
+    {"name": "pipeline", "description": "Built in: ...", "stages": ["investigator","coder","critic"], "source": "built-in"}
   ]
 }
 ```
+
+`source` is the file, or `"built-in"` for a workflow that comes with the
+program. A file of the same name takes the built-in's place.
 
 ### `workflow.run`
 
@@ -1118,7 +1123,7 @@ Response `result`:
 
 - `name` (string, required) — workflow name as registered by `workflow.list`.
 - `arguments` (string, required) — user task; passed to every stage as the initial `$ARGUMENTS`.
-- `apply` (bool, optional, default false) — when true, stages write to disk; otherwise they run dry-run with the staging overlay.
+- `apply` (bool, optional, default false) — when true, what the stages staged is written to disk once, with backups, after the last stage; a workflow that fails writes nothing. Otherwise nothing is written. While the workflow runs its stages stage either way: a stage's command runs in a shadow of the workspace that carries the staged edits (see "Commands in a preview").
 - `allow_exec` / `allow_web` / `allow_browser` (bool, optional) — per-call policy that filters the tool list each stage may invoke.
 
 Each stage runs as a child of the call, on a layer of its own that commits into the workflow's turn when the stage succeeds and is dropped when it fails. Beside `workflow/stage_start` / `workflow/stage_done`, the client receives the child's `agent/event` stream: `child_started` (`subagent_type: "stage:<skill>"`), its step events scoped to the child, and `child_done`.
@@ -1126,7 +1131,8 @@ Each stage runs as a child of the call, on a layer of its own that commits into 
 Errors:
 
 - `NotFound` (-32012) — workflow or one of its stages' skills is unknown.
-- `InvalidParams` (-32602) — empty name/arguments, or `loop_until_marker` references a skill without `completion_markers`.
+- `InvalidParams` (-32602) — empty name/arguments, or `loop_until_marker` references a skill without `completion_markers` (a `verdict` stage needs none).
+- A stage whose child was stopped before it finished (step limit, circuit breaker) fails the workflow; the error carries what the child had so far.
 
 Response `result`:
 

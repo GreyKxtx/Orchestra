@@ -11,6 +11,10 @@ internal/cli           subcommands
     │
 internal/core          JSON-RPC orchestrator (sessions, agent.run, tools runner)
     │
+    ├── internal/tasks                   work the model shapes as it goes (task_spawn)
+    ├── internal/workflow (+ catalog)    work in a fixed order: stages, each one a skill
+    ├── internal/skillrun                runs a skill as a child agent, whoever asks
+    ├── internal/app                     composition root: agent.Options, RunChild
     ├── internal/agent (+ subpackages)   LLM loop
     ├── internal/tools                   tool registry + execution
     ├── llm/ (sub-module), mcp, lsp, ckg    providers & integrations
@@ -38,6 +42,8 @@ Shared UI DTOs (client-neutral):
 | `internal/uimodel`, `sessionfile` | stdlib | `ui/*`, `agent`, `tools` |
 | `internal/tools` | patch, llm, lsp, ckg, config, … | `ui/*`, `cli` |
 | `internal/agent` | tools, llm, prompt, … | `ui/*`, `cli`, `core` |
+| `internal/app` | agent, tools, config, llm | its callers: `core`, `cli`, `tasks`, `skillrun`, `workflow` |
+| `internal/workflow` | `patch/ops`, `patch/patches` | `agent`, `tools`, `skillrun` (it asks a `StageInvoker`) |
 | `internal/core` | agent, tools, sessionfile, uimodel, … | `ui/*` (except none — **zero** ui imports) |
 | `internal/sessionstore` | uimodel, sessionfile | **`ui/*`** |
 | `ui/tui` | protocol, uimodel (via state aliases), rpcclient | should avoid `internal/agent` directly |

@@ -86,7 +86,7 @@ type Stage struct {
 	// stage emitted a different marker. Actions:
 	//   "redo:<stage_id>"  → re-run that earlier stage with updated inputs
 	//   "fail"             → abort the whole workflow with that marker as reason
-	// When unset and a non-loop_until marker is seen, defaults to "fail".
+	// A marker without an entry, or none at all, runs this stage again.
 	OnMarker map[string]string `yaml:"on_marker,omitempty"`
 
 	// MaxAttempts caps how often the stage runs, whether it loops on itself or
