@@ -18,6 +18,8 @@
   let selectedProviderKey = "";
   /** @type {string} */
   let selectedModelId = "";
+  /** The person has picked a model that is not saved yet. */
+  let modelPicked = false;
   /** @type {string} */
   let activeProviderKey = "";
   /** @type {string} */

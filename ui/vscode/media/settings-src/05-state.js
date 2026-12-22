@@ -107,8 +107,8 @@
     }
     if (msg.type === "modelsBusy") {
       const status = el("modelsStatus");
-      if (status)
-        status.textContent = msg.busy ? msg.message || i18n("set.models.loading") : status.textContent;
+      if (status && msg.busy) status.textContent = msg.message || i18n("set.models.loading");
+      if (!msg.busy) renderModels(); // they are here, or they are not to be had
       return;
     }
     if (msg.type === "providerCatalog") {

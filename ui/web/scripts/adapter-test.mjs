@@ -5547,3 +5547,26 @@ test("the tools of one server are not drawn in another's form", () => {
   assert.deepEqual(s.toolBoxes().map((b) => b.getAttribute("data-tool")), ["search"]);
   assert.deepEqual(s.savedTools(), ["search"]);
 });
+
+test("a model picked while the providers are asked for theirs stays picked", () => {
+  const s = loadSettings();
+  s.state([]);
+  s.id("modelSearch").value = "new-model";
+  (s.id("modelSearch").listeners.input || []).forEach((f) => f({ target: s.id("modelSearch") }));
+  s.id("modelList").querySelector("button").click();
+  assert.equal(s.id("model").value, "new-model");
+  s.send({ type: "providerCatalog", catalog: s.llm([{ id: "old" }, { id: "new-model" }]) });
+  assert.equal(s.id("model").value, "new-model");
+  // Read again after Save, the panel shows what the core has.
+  s.state([]);
+  assert.equal(s.id("model").value, "old");
+});
+
+test("the panel stops saying that models load when they could not be had", () => {
+  const s = loadSettings();
+  s.state([]);
+  s.send({ type: "modelsBusy", busy: true });
+  assert.match(s.id("modelsStatus").textContent, /Loading/);
+  s.send({ type: "modelsBusy", busy: false });
+  assert.doesNotMatch(s.id("modelsStatus").textContent, /Loading/);
+});
