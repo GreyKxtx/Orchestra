@@ -46,6 +46,9 @@ func initProject(ctx context.Context, root string, opts InitOptions) error {
 
 	// Create default config
 	cfg := config.DefaultConfig(root)
+	// "This folder", not its path on this machine: the file is committed, and
+	// in a clone — or after the folder moved — the path is somebody else's.
+	cfg.ProjectRoot = "."
 	// No model until the user picks one from the providers they connect: a
 	// placeholder here was asked of every provider the project moved to.
 	cfg.LLM.APIBase = ""

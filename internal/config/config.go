@@ -975,6 +975,12 @@ func Load(path string) (*ProjectConfig, error) {
 	if err != nil {
 		return nil, err
 	}
+	if gate.outsideRoot != "" {
+		// Not left out like the other settings: the project would then open on
+		// files its config does not mean.
+		return nil, fmt.Errorf("project_root in %s leads out of the project, to %s, and this workspace is not trusted: "+
+			"if that is what you want, run `orchestra trust` in %s; otherwise set `project_root: .`", path, gate.outsideRoot, filepath.Dir(path))
+	}
 	data := layers.projectData
 	var untrustedLeaves [][]string
 	if !gate.trust.Trusted {

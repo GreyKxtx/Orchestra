@@ -48,7 +48,7 @@ func (s *configStore) Mutate(fn func(cfg *config.ProjectConfig) error) error {
 			return err
 		}
 		cfg = config.DefaultConfig(s.workspaceRoot)
-		cfg.ProjectRoot = s.workspaceRoot
+		cfg.ProjectRoot = "." // the config's own folder, on any machine
 	}
 	if err := fn(cfg); err != nil {
 		return err

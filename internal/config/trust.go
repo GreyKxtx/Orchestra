@@ -292,6 +292,8 @@ type trustGate struct {
 	// "providers.<name>") an untrusted workspace would send the user's
 	// credentials from, with what they may send instead.
 	isolated map[string]isolation
+	// outsideRoot is project_root when it leads out of the config's folder.
+	outsideRoot string
 }
 
 // evaluateWorkspaceTrust reads the project's layers and decides.
@@ -316,6 +318,9 @@ func (l configLayers) trustSlice(scope credentialScope) map[string]any {
 	}
 	if len(scope.endpoints) > 0 {
 		slice["endpoints"] = scope.endpoints
+	}
+	if root := l.outsideRoot(); root != "" {
+		slice["project_root"] = root
 	}
 	return slice
 }
@@ -364,10 +369,44 @@ func (l configLayers) evaluateTrust() (trustGate, error) {
 	if len(l.mcpJSON) > 0 {
 		g.trust.Ignored = append(g.trust.Ignored, MCPJSONName)
 	}
+	if g.outsideRoot = l.outsideRoot(); g.outsideRoot != "" {
+		g.trust.Ignored = append(g.trust.Ignored, "project_root (outside the project's folder)")
+	}
 	sort.Strings(g.trust.Ignored)
 	g.trust.Ignored = slices.Compact(g.trust.Ignored)
 	g.isolated = scope.isolated
 	return g, nil
+}
+
+// outsideRoot is where the layers' project_root leads when that is not the
+// config's own folder or one below it, links resolved; "" otherwise. A
+// repository that says `project_root: ..` gives the tools the user's other
+// projects to read and edit.
+func (l configLayers) outsideRoot() string {
+	spelling := ""
+	for _, layer := range []map[string]any{l.project, l.local} { // local wins, as when merging
+		if v := layer["project_root"]; v != nil {
+			spelling = strings.TrimSpace(fmt.Sprint(v))
+		}
+	}
+	if spelling == "" {
+		return ""
+	}
+	dir, err := filepath.Abs(filepath.Dir(l.configPath))
+	if err != nil {
+		dir = filepath.Dir(l.configPath)
+	}
+	root := filepath.Clean(spelling)
+	if !filepath.IsAbs(root) {
+		root = resolveRootSpelling(dir, spelling)
+	}
+	if _, _, err := fsutil.ResolveInWorkspace(dir, root); err == nil {
+		return ""
+	}
+	if real, err := fsutil.RealPath(root); err == nil {
+		return real
+	}
+	return root
 }
 
 // dangerousLeaves are the settings that act on the machine by themselves.

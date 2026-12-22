@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/orchestra/orchestra/internal/config"
 )
 
 // initProject must work on a directory that is NOT the process's cwd — that is
@@ -49,5 +51,26 @@ func TestInitProject_IsIdempotent(t *testing.T) {
 	}
 	if string(before) != string(after) {
 		t.Fatal("re-running init rewrote an existing .orchestra.yml — it must be left untouched")
+	}
+}
+
+// The committed config names its own folder, not where it lies on this
+// machine: a clone opened the path of whoever ran init.
+func TestInitProject_ProjectRootIsTheFolderItself(t *testing.T) {
+	enforceTrust(t)
+	root := t.TempDir()
+	if err := initProject(context.Background(), root, InitOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	moved := filepath.Join(t.TempDir(), "moved")
+	if err := os.CopyFS(moved, os.DirFS(root)); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := config.Load(filepath.Join(moved, ".orchestra.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.ProjectRoot != moved {
+		t.Fatalf("the copy works on %s, want %s", cfg.ProjectRoot, moved)
 	}
 }

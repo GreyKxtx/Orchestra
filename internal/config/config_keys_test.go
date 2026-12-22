@@ -87,7 +87,7 @@ var guardedKeys = map[string]string{
 	"permissions.rules.pattern": "part of its rule",
 	"permissions.rules.tool":    "part of its rule",
 	"apply.patch_dir":           "PatchExportDir keeps it in the project",
-	"project_root":              "the directory the project is opened at",
+	"project_root":              "outside the project it is refused until trusted (outsideRoot)",
 	"exclude_dirs":              "only hides files from the tools",
 	"context_limit_kb":          "a size",
 }
