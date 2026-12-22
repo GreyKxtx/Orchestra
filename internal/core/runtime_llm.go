@@ -2,7 +2,6 @@ package core
 
 import (
 	"context"
-	"fmt"
 	"path/filepath"
 	"strings"
 
@@ -59,6 +58,11 @@ func (c *Core) RuntimeSetModel(ctx context.Context, params RuntimeSetModelParams
 
 	c.cfg.LLM.Model = model
 	if provKey != "" {
+		if config.AnotherService(c.cfg.LLM, llmCfg) {
+			c.cfg.KeepLeftProvider()
+			dropCredentials(&c.cfg.LLM)
+			c.cfg.LLM.Auth, c.cfg.LLM.TokenSource = llmCfg.Auth, llmCfg.TokenSource
+		}
 		c.cfg.LLM.Provider = llmCfg.Provider
 		if strings.TrimSpace(llmCfg.APIBase) != "" {
 			c.cfg.LLM.APIBase = llmCfg.APIBase
@@ -257,11 +261,12 @@ func (c *Core) RuntimeConfigureLLM(ctx context.Context, params RuntimeConfigureL
 	incomingBase := strings.TrimSpace(params.APIBase)
 	incomingKey := strings.TrimSpace(params.APIKey)
 
+	entryBefore, hadEntry := c.cfg.Providers[targetProv]
 	if targetProv != "" {
 		if c.cfg.Providers == nil {
 			c.cfg.Providers = map[string]config.LLMConfig{}
 		}
-		pc := c.cfg.Providers[targetProv]
+		pc := entryBefore
 		if pc.Provider == "" {
 			pc.Provider = targetProv
 		}
@@ -303,12 +308,17 @@ func (c *Core) RuntimeConfigureLLM(ctx context.Context, params RuntimeConfigureL
 	}
 
 	if shouldActivate {
-		if strings.TrimSpace(params.Provider) != "" {
-			c.cfg.LLM.Provider = targetProv
-		}
 		pc := c.cfg.LLM
 		if entry, ok := c.cfg.Providers[targetProv]; ok {
+			if !strings.EqualFold(targetProv, activeProv) && config.AnotherService(pc, entry) {
+				dropCredentials(&pc)
+				pc.APIBase = ""
+				pc.Auth, pc.TokenSource = entry.Auth, entry.TokenSource
+			}
 			pc = mergeLLMFromProvider(entry, pc)
+		}
+		if strings.TrimSpace(params.Provider) != "" {
+			pc.Provider = targetProv
 		}
 		if incomingBase != "" {
 			pc.APIBase = incomingBase
@@ -334,14 +344,21 @@ func (c *Core) RuntimeConfigureLLM(ctx context.Context, params RuntimeConfigureL
 		if params.Multimodal != nil {
 			pc.Multimodal = *params.Multimodal
 		}
+		for _, required := range []struct{ name, value string }{{"api_base", pc.APIBase}, {"model", pc.Model}} {
+			if strings.TrimSpace(required.value) != "" {
+				continue
+			}
+			if hadEntry {
+				c.cfg.Providers[targetProv] = entryBefore
+			} else {
+				delete(c.cfg.Providers, targetProv)
+			}
+			return nil, protocol.NewError(protocol.InvalidLLMOutput, required.name+" is empty", nil)
+		}
+		if config.AnotherService(c.cfg.LLM, pc) {
+			c.cfg.KeepLeftProvider()
+		}
 		c.cfg.LLM = pc
-
-		if strings.TrimSpace(c.cfg.LLM.APIBase) == "" {
-			return nil, protocol.NewError(protocol.InvalidLLMOutput, "api_base is empty", nil)
-		}
-		if strings.TrimSpace(c.cfg.LLM.Model) == "" {
-			return nil, protocol.NewError(protocol.InvalidLLMOutput, "model is empty", nil)
-		}
 
 		if !c.llmClientInjected {
 			client := llm.BuildClient(c.cfg.LLM, c.cfg.LLMRegistry(), llm.NewLogger(c.workspaceRoot))
@@ -394,6 +411,12 @@ func (c *Core) RuntimeConfigureLLM(ctx context.Context, params RuntimeConfigureL
 		Persisted: persisted,
 		APIKeySet: keySet,
 	}, nil
+}
+
+// dropCredentials makes llm forget the provider it is leaving. The key used to
+// stay when the next provider had none, and went to it.
+func dropCredentials(l *config.LLMConfig) {
+	l.APIKey, l.Auth, l.TokenSource = "", nil, nil
 }
 
 func mergeLLMFromProvider(entry config.LLMConfig, base config.LLMConfig) config.LLMConfig {
@@ -463,11 +486,8 @@ type (
 )
 
 // saveConfigKeysOut writes the config the panel changed, its API keys moved
-// to the gitignored .orchestra.env first (MoveKeysToEnvFile): the panel saved
-// a key it was given straight into the committed .orchestra.yml.
+// to the gitignored .orchestra.env first: the panel saved a key it was given
+// straight into the committed .orchestra.yml.
 func saveConfigKeysOut(path string, cfg *config.ProjectConfig) error {
-	if err := cfg.MoveKeysToEnvFile(); err != nil {
-		return fmt.Errorf("store the API key in %s: %w", config.EnvFileName, err)
-	}
-	return config.Save(path, cfg)
+	return config.SaveKeysOut(path, cfg)
 }

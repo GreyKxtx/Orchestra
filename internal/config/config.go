@@ -622,6 +622,13 @@ type ProjectConfig struct {
 	// the reference back in place of the value. Unexported, so yaml never
 	// sees it — and so a marshalled config can never carry the secrets.
 	envRefs map[string]envRef
+	// userKeys are the API keys spelled out in the user's own files, and
+	// localKeys the api_key fields .orchestra.local.yml sets (key_owner.go).
+	userKeys  []userKey
+	localKeys []string
+	// configDir is the folder of the file this config is loaded from or
+	// saved to: .orchestra.env is next to it.
+	configDir string
 }
 
 // ModelPricing is the per-1M-token USD price for one model.
@@ -1026,7 +1033,12 @@ func Load(path string) (*ProjectConfig, error) {
 
 	// Credentials named as ${VAR} resolve here, before Validate reads the
 	// endpoints and before llmauth attaches a token source to them.
-	cfg.expandEnvRefs(filepath.Dir(path))
+	cfg.configDir = filepath.Dir(path)
+	cfg.expandEnvRefs(cfg.configDir)
+	if err := cfg.noteUserKeys(layers); err != nil {
+		return nil, err
+	}
+	cfg.takeKeysForAddress()
 
 	if gate.trust.Trusted && layers.mcpJSON != nil {
 		fromMCPJSON, err := parseMCPJSON(layers.mcpJSON)
@@ -1149,6 +1161,7 @@ func renderForSave(path string, cfg *ProjectConfig) ([]byte, error) {
 	// resolved to at load: otherwise the first setting the UI saves commits the
 	// key along with it.
 	out.restoreEnvRefs()
+	out.dropInheritedKeys()
 	out.dropKeptDenies()
 	if sp := cfg.projectRootSpelling; sp != "" {
 		dir := filepath.Dir(path)
@@ -1169,7 +1182,7 @@ func renderForSave(path string, cfg *ProjectConfig) ([]byte, error) {
 	}
 	// Same reasoning one layer down: values inherited from ~/.orchestra/config.yml
 	// are owned by that file and must not be written into the committed config.
-	data, err = maskGlobalConfig(path, data)
+	data, err = maskGlobalConfig(path, data, cfg.loaded)
 	if err != nil {
 		return nil, err
 	}

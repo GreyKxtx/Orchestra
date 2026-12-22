@@ -53,7 +53,7 @@ func (s *configStore) Mutate(fn func(cfg *config.ProjectConfig) error) error {
 	if err := fn(cfg); err != nil {
 		return err
 	}
-	return config.Save(s.path, cfg)
+	return config.SaveKeysOut(s.path, cfg)
 }
 
 // MutateExisting is Mutate for flows that must not create a config file (e.g.
@@ -71,5 +71,5 @@ func (s *configStore) MutateExisting(fn func(cfg *config.ProjectConfig) error) e
 	if err := fn(cfg); err != nil {
 		return err
 	}
-	return config.Save(s.path, cfg)
+	return config.SaveKeysOut(s.path, cfg)
 }

@@ -1,0 +1,131 @@
+package tui
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/orchestra/orchestra/internal/config"
+	"github.com/orchestra/orchestra/ui/tui/view"
+)
+
+// openAIStore is a project on OpenAI, its key in .orchestra.env.
+func openAIStore(t *testing.T) (*configStore, string) {
+	t.Helper()
+	store, path := testStore(t)
+	for _, name := range []string{"OPENAI_API_KEY", "ANTHROPIC_API_KEY"} {
+		t.Setenv(name, "") // restored after the test
+		_ = os.Unsetenv(name)
+	}
+	yml := "project_root: .\nllm:\n  provider: openai\n  api_base: https://api.openai.com/v1\n  model: gpt-5\n  api_key: ${OPENAI_API_KEY}\n"
+	for name, body := range map[string]string{".orchestra.yml": yml, config.EnvFileName: "OPENAI_API_KEY=sk-openai\n"} {
+		if err := os.WriteFile(filepath.Join(filepath.Dir(path), name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := config.TrustWorkspace(path); err != nil {
+		t.Fatal(err)
+	}
+	return store, path
+}
+
+func anthropicChoice(key string) view.SettingsDialogResult {
+	return view.SettingsDialogResult{
+		Provider: view.ProviderEntry{Key: "anthropic", Endpoint: "https://api.anthropic.com"},
+		Model:    view.ModelEntry{ID: "claude-opus-5-5"},
+		APIKey:   key,
+	}
+}
+
+// The settings dialog for one provider offered the active one's key, and
+// Enter saved it as the new provider's.
+func TestSettingsDialogDoesNotOfferAnotherProvidersKey(t *testing.T) {
+	_, path := openAIStore(t)
+	for provider, want := range map[string]string{"anthropic": "", "openai": "sk-openai"} {
+		a := &App{cfg: Config{ConfigPath: path}}
+		a.pushDialog(view.NewModelDialog(view.ProviderEntry{Key: provider}, false))
+		a.handleModelDialog(view.ModelDialogMsg{Model: view.ModelEntry{ID: "m"}})
+		_, cmd := a.topDialog().Update(tea.KeyMsg{Type: tea.KeyEnter})
+		m, ok := cmd().(view.SettingsDialogMsg)
+		if !ok {
+			t.Fatal("Enter did not save the settings")
+		}
+		if m.Result.APIKey != want {
+			t.Errorf("%s: the dialog offers %q, want %q", provider, m.Result.APIKey, want)
+		}
+	}
+}
+
+// A key typed into a dialog goes into .orchestra.env under its provider's
+// name; the committed config names the variable.
+func TestSettingsKeysGoToTheEnvFile(t *testing.T) {
+	store, path := openAIStore(t)
+	if err := store.Mutate(func(cfg *config.ProjectConfig) error {
+		applySettingsResult(cfg, anthropicChoice("sk-ant"))
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	yml, _ := os.ReadFile(path)
+	if strings.Contains(string(yml), "sk-") {
+		t.Fatalf("a key is in the committed config:\n%s", yml)
+	}
+	env, _ := os.ReadFile(filepath.Join(filepath.Dir(path), config.EnvFileName))
+	if string(env) != "OPENAI_API_KEY=sk-openai\nANTHROPIC_API_KEY=sk-ant\n" {
+		t.Fatalf("%s:\n%s", config.EnvFileName, env)
+	}
+	cfg, err := config.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.LLM.APIKey != "sk-ant" {
+		t.Fatalf("reloaded %q", cfg.LLM.APIKey)
+	}
+}
+
+// In a folder without a config the first save makes both files there, not in
+// the directory the process runs in.
+func TestSettingsKeysOfANewConfigGoBesideIt(t *testing.T) {
+	store, path := testStore(t)
+	if err := store.Mutate(func(cfg *config.ProjectConfig) error {
+		applySettingsResult(cfg, anthropicChoice("sk-ant"))
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := config.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.LLM.APIKey != "sk-ant" {
+		t.Fatalf("reloaded %q", cfg.LLM.APIKey)
+	}
+	if yml, _ := os.ReadFile(path); strings.Contains(string(yml), "sk-ant") {
+		t.Fatalf("the key is in the committed config:\n%s", yml)
+	}
+}
+
+// Left empty, the key field means "none yet" for a provider switched to, not
+// the key of the one before.
+func TestApplySettingsResult_ASwitchTakesNoKeyAlong(t *testing.T) {
+	cfg := config.DefaultConfig(t.TempDir())
+	cfg.LLM.Provider, cfg.LLM.APIBase, cfg.LLM.APIKey = "openai", "https://api.openai.com/v1", "sk-openai"
+	applySettingsResult(cfg, anthropicChoice(""))
+	if cfg.LLM.APIKey != "" || cfg.Providers["anthropic"].APIKey != "" {
+		t.Fatalf("Anthropic got llm %q, entry %q", cfg.LLM.APIKey, cfg.Providers["anthropic"].APIKey)
+	}
+	if cfg.Providers["openai"].APIKey != "sk-openai" {
+		t.Fatalf("the OpenAI key is lost: %+v", cfg.Providers["openai"])
+	}
+
+	// Its own, if it has one.
+	cfg.Providers["anthropic"] = config.LLMConfig{Provider: "anthropic", APIBase: "https://api.anthropic.com", APIKey: "sk-ant"}
+	cfg.LLM.Provider, cfg.LLM.APIBase, cfg.LLM.APIKey = "openai", "https://api.openai.com/v1", "sk-openai"
+	applySettingsResult(cfg, anthropicChoice(""))
+	if cfg.LLM.APIKey != "sk-ant" {
+		t.Fatalf("llm.api_key = %q", cfg.LLM.APIKey)
+	}
+}

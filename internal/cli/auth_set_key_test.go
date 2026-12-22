@@ -139,3 +139,21 @@ func readTestFile(t *testing.T, path string) string {
 	}
 	return string(b)
 }
+
+// A shell that exports another key under the same name wins over
+// .orchestra.env: the key just set would not have been used, without a word.
+func TestAuthSetKey_AKeyTheShellWouldOverrideGetsItsOwnName(t *testing.T) {
+	isolateHome(t)
+	dir := chdirWithConfig(t, configWithProvider)
+	t.Setenv("GEMINI_API_KEY", "sk-from-the-shell")
+
+	setKey(t, "gemini", "sk-typed")
+
+	cfg, err := config.Load(filepath.Join(dir, ".orchestra.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cfg.Providers["gemini"].APIKey; got != "sk-typed" {
+		t.Fatalf("the key in effect is %q", got)
+	}
+}

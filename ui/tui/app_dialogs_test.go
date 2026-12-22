@@ -51,7 +51,7 @@ func TestApplySettingsResult_WritesAllLayers(t *testing.T) {
 
 func TestApplySettingsResult_EmptyKeyNeverWipesExisting(t *testing.T) {
 	cfg := config.DefaultConfig(t.TempDir())
-	cfg.LLM.APIKey = "sk-existing"
+	cfg.LLM.Provider, cfg.LLM.APIKey = "vllm", "sk-existing"
 
 	r := testSettingsResult()
 	r.APIKey = "   "
