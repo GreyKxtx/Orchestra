@@ -526,7 +526,7 @@ func normalizeLeadingAndTrailingWS(s string) (normalized string, origIdx []int) 
 func forgivingFind(haystack, needle string) (start, end, matches int, strategy string) {
 	start, end, matches = findUnique(haystack, needle)
 	if matches != 0 {
-		return start, end, matches, "exact"
+		return wholeLineBreak(haystack, start), end, matches, "exact"
 	}
 	passes := []struct {
 		name string
@@ -544,10 +544,21 @@ func forgivingFind(haystack, needle string) (start, end, matches int, strategy s
 	for _, p := range passes {
 		start, end, matches = p.fn(haystack, needle)
 		if matches != 0 {
-			return start, end, matches, p.name
+			return wholeLineBreak(haystack, start), end, matches, p.name
 		}
 	}
 	return 0, 0, 0, ""
+}
+
+// wholeLineBreak moves the start of a match that begins at the "\n" of a
+// "\r\n" back to its "\r". A search block that begins with a line break
+// matches there whichever pass finds it, and the "\r" left in front of the
+// replacement was one too many: "\r\r\n".
+func wholeLineBreak(haystack string, start int) int {
+	if start > 0 && start < len(haystack) && haystack[start] == '\n' && haystack[start-1] == '\r' {
+		return start - 1
+	}
+	return start
 }
 
 func indentFlexibleFind(haystack, needle string) (start, end, matches int) {
@@ -729,14 +740,17 @@ const boundaryTrimChars = " \t\r\n"
 
 // trimmedBoundaryFind trims whitespace only at the start/end of the whole search
 // block, finds the inner core in haystack, and maps back to original bytes.
+// The match takes back as many whitespace characters on each side as the block
+// had, a line break being one of them whether it is "\n" or "\r\n".
 // Phase 11 pass 6.
 func trimmedBoundaryFind(haystack, needle string) (start, end, matches int) {
-	inner := strings.Trim(needle, boundaryTrimChars)
+	unixNeedle := strings.ReplaceAll(needle, "\r\n", "\n")
+	inner := matchLineEndings(strings.Trim(unixNeedle, boundaryTrimChars), haystack)
 	if inner == "" {
 		return 0, 0, 0
 	}
-	leadTrim := len(needle) - len(strings.TrimLeft(needle, boundaryTrimChars))
-	trailTrim := len(needle) - len(strings.TrimRight(needle, boundaryTrimChars))
+	leadTrim := len(unixNeedle) - len(strings.TrimLeft(unixNeedle, boundaryTrimChars))
+	trailTrim := len(unixNeedle) - len(strings.TrimRight(unixNeedle, boundaryTrimChars))
 
 	idx := 0
 	for {
@@ -749,11 +763,14 @@ func trimmedBoundaryFind(haystack, needle string) (start, end, matches int) {
 
 		expStart := absStart
 		for trimmed := 0; trimmed < leadTrim && expStart > 0 && isBoundaryWS(haystack[expStart-1]); trimmed++ {
-			expStart--
+			expStart = wholeLineBreak(haystack, expStart-1)
 		}
 
 		expEnd := absEnd
 		for trimmed := 0; trimmed < trailTrim && expEnd < len(haystack) && isBoundaryWS(haystack[expEnd]); trimmed++ {
+			if strings.HasPrefix(haystack[expEnd:], "\r\n") {
+				expEnd++
+			}
 			expEnd++
 		}
 
@@ -838,21 +855,21 @@ func trimAnchorLine(s string) string {
 	return strings.TrimRight(strings.ReplaceAll(s, "\r\n", "\n"), " \t\r")
 }
 
+// blockLinesAndOffsets returns the lines of haystack without their line breaks,
+// and the offset in haystack at which each begins. The offsets are into the
+// text as given: counted in a copy with "\r\n" made "\n", they fell one byte
+// short for every CRLF line above, and the edit landed that much too early.
 func blockLinesAndOffsets(haystack string) (lines []string, starts []int) {
-	s := strings.ReplaceAll(haystack, "\r\n", "\n")
-	starts = append(starts, 0)
-	var b strings.Builder
-	for i := 0; i < len(s); i++ {
-		if s[i] == '\n' {
-			lines = append(lines, b.String())
-			b.Reset()
-			starts = append(starts, i+1)
-		} else {
-			b.WriteByte(s[i])
+	start := 0
+	for {
+		starts = append(starts, start)
+		nl := strings.IndexByte(haystack[start:], '\n')
+		if nl < 0 {
+			return append(lines, haystack[start:]), starts
 		}
+		lines = append(lines, strings.TrimSuffix(haystack[start:start+nl], "\r"))
+		start += nl + 1
 	}
-	lines = append(lines, b.String())
-	return lines, starts
 }
 
 func max(a, b int) int {
@@ -1167,9 +1184,14 @@ func ApplySearchReplace(content []byte, search, replace string) ([]byte, error) 
 // of a CRLF line. The match stops before that line's "\n", so whatever the
 // replacement's last line is — an empty one too, when the search ended with a
 // line break and matched the blank line after it — it needs the "\r" back, or
-// the line is left on a bare LF.
+// the line is left on a bare LF. The line break a match begins with ends the
+// line before the edit: it keeps its "\r" too, in a mostly-LF file whose
+// replacement stays in LF.
 func fitReplacement(matched, replace, file string) string {
 	r := matchLineEndings(replace, file)
+	if strings.HasPrefix(matched, "\r\n") && strings.HasPrefix(r, "\n") {
+		r = "\r" + r
+	}
 	if strings.HasSuffix(matched, "\r") && !strings.HasSuffix(r, "\r") {
 		r += "\r"
 	}

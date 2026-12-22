@@ -8,6 +8,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased] — vNext
 
+### Fixed — edits that landed off their place in CRLF files (2026-12)
+
+- **A search block with a typo in it lands where it belongs in a CRLF file.** When neither the exact nor the whitespace passes find the block, the anchor and fuzzy passes do; they took its place from a copy of the file with LF endings, so the edit landed one byte early for every line above it, cut the text before the block and left the block's own tail behind — with no error, since the applier re-checks the text cut from that same place. Offsets are now into the file as it is.
+- **A search that begins with a line break** matched between the `\r` and the `\n` of a CRLF file, in every pass, and left a stray `\r` in front of the edit. The match takes the whole line break.
+- **A search with more blank lines around it than the file has** counts a CRLF as one line break: it left an extra blank line behind, and a block of several lines took the blank line after it.
+
 ### Changed — no model until the user picks one (2026-10)
 
 - **A project starts with no model.** `orchestra init`, and the app opening a folder with no `.orchestra.yml`, wrote `http://localhost:1234/v1` + `qwen2.5-coder-7b` whether or not anything served it; a project then moved to Anthropic kept asking it for qwen. Now `llm.model` stays empty until the user picks a model from the providers they connected. A running local server still gives `llm.api_base` and has its models listed, but none is picked for the user.
