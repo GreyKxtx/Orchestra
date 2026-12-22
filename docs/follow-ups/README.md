@@ -157,17 +157,6 @@ provoke the failure through configuration, so it constructs the core with no
 injected LLM client and appends to `c.cfg.Agents` in memory, bypassing the
 validation every real entry point enforces. Precedent exists in the package.
 
-**5.8 `ui/desktop/src-tauri/src/boot.rs` parses and stores a `protocol_version`
-and never compares it to anything.** — Done (2026-12): the versions the shell
-was built with come from `protocol/version.go` (`build.rs`), and a core of
-another version gets a warning.
-
-**5.9 `SessionClose` does not wait for a cancelled turn to release the log.** —
-Done (2026-12): it stops the turn, keeps new ones out and waits up to 10 s
-(`BeginClose`/`EndClose`, `internal/core/session/session.go`); a turn that does
-not stop, or a file that cannot be deleted, leaves the chat whole and the call
-says so.
-
 **5.10 The context estimate is emitted twice in one step after compaction.**
 `agent_run.go:261` fires `emitPromptContextEstimate` every step and `:244` fires
 it again after a compaction. Duplicate noise rather than a wrong number, since
