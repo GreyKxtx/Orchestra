@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/orchestra/orchestra/internal/sessionfile"
+	"github.com/orchestra/orchestra/internal/tools"
 	"github.com/orchestra/orchestra/llm"
 	"github.com/orchestra/orchestra/patch/ops"
 )
@@ -185,6 +186,31 @@ func TestAnotherProcessesTurn_NothingIsWrittenUnderIt(t *testing.T) {
 	got := getSession(t, c, sid)
 	if got.Title == "another name" || !strings.Contains(shape(got.UIMessages), "Edited.") || !got.HasPending {
 		t.Errorf("the chat now: %q, pending %v\n%s", got.Title, got.HasPending, shape(got.UIMessages))
+	}
+}
+
+// The other process begins its turn after the call looked and before it saves.
+// Nothing is discarded then: that turn has the edit and writes it back.
+func TestSettlePending_ADiscardThatIsNotSavedIsAnError(t *testing.T) {
+	c, root := recordCore(t, &scriptedLLM{named: map[string][]step{"edit a.txt": {
+		{text: "Editing.", calls: calls(aCall("c1", "edit", `{"path":"a.txt","search":"alpha","replace":"beta"}`))},
+		{text: "Edited."},
+	}}})
+	sid := startSession(t, c)
+	if _, err := c.SessionMessage(context.Background(), SessionMessageParams{SessionID: sid, Content: "edit a.txt", Mode: "build"}); err != nil {
+		t.Fatal(err)
+	}
+	sess, turn, err := c.openPending(sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	chosen := turn.PendingOps()
+	heldByAnother(t, root, sid)
+	if _, err := c.settlePending(sess, func(turn *tools.Turn) { turn.DropStaged(stillStaged(turn, chosen)) }); err == nil {
+		t.Error("the edit still waits in the chat's file and the client is told that it is gone")
+	}
+	if !getSession(t, c, sid).HasPending {
+		t.Error("the refused discard is left in memory")
 	}
 }
 

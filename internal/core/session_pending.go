@@ -281,12 +281,13 @@ func (c *Core) SessionDiscardPending(ctx context.Context, params SessionDiscardP
 	if err != nil {
 		return nil, err
 	}
-	return &SessionDiscardPendingResult{
-		Discarded: true,
-		RemainingOps: c.settlePending(sess, func(turn *tools.Turn) {
-			turn.DropStaged(stillStaged(turn, chosen))
-		}),
-	}, nil
+	left, err := c.settlePending(sess, func(turn *tools.Turn) {
+		turn.DropStaged(stillStaged(turn, chosen))
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &SessionDiscardPendingResult{Discarded: true, RemainingOps: left}, nil
 }
 
 // SessionApplyPending writes pending edits to disk: all of them, or with
@@ -324,15 +325,17 @@ func (c *Core) SessionApplyPending(ctx context.Context, params SessionApplyPendi
 	if err != nil {
 		return nil, c.acceptError(chosen, err)
 	}
-	return &SessionApplyPendingResult{
-		Applied:       true,
-		ApplyResponse: resp,
-		RemainingOps: c.settlePending(sess, func(turn *tools.Turn) {
-			for _, op := range chosen {
-				turn.Overlay().SettleWritten(op.Path, fsutil.ComputeSHA256([]byte(op.WriteAtomic.Content)))
-			}
-		}),
-	}, nil
+	left, err := c.settlePending(sess, func(turn *tools.Turn) {
+		for _, op := range chosen {
+			turn.Overlay().SettleWritten(op.Path, fsutil.ComputeSHA256([]byte(op.WriteAtomic.Content)))
+		}
+	})
+	if err != nil {
+		// The files are written, which is what was asked for. An edit the disk
+		// has does not wait, whatever the chat's file says.
+		fmt.Fprintf(os.Stderr, "core: session %s pending snapshot failed: %v\n", sess.ID, err)
+	}
+	return &SessionApplyPendingResult{Applied: true, ApplyResponse: resp, RemainingOps: left}, nil
 }
 
 // settlePending takes what the user settled off the pending edits, saves what
@@ -341,20 +344,16 @@ func (c *Core) SessionApplyPending(ctx context.Context, params SessionApplyPendi
 // could not be applied again, a created file being there now.
 //
 // settle is run again on the newer version when another core saved the chat
-// meanwhile. By then the user's word is carried out, so a chat that cannot be
-// saved is only reported.
-func (c *Core) settlePending(sess *coresession.Session, settle func(*tools.Turn)) []ops.AnyOp {
+// meanwhile.
+func (c *Core) settlePending(sess *coresession.Session, settle func(*tools.Turn)) ([]ops.AnyOp, error) {
 	err := c.updateSession(sess.ID, func(now *coresession.Session) error {
 		sess = now
 		settle(now.Turn(c.tools))
 		return c.savePending(now)
 	})
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "core: session %s pending snapshot failed: %v\n", sess.ID, err)
-	}
 	sess.Lock()
 	defer sess.Unlock()
-	return sess.CopyPending()
+	return sess.CopyPending(), err
 }
 
 // stillStaged is the files of chosen the turn holds as they were chosen. A

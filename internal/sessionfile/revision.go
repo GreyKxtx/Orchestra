@@ -29,24 +29,30 @@ func ReadStamp(workspaceRoot, id string) (Stamp, error) {
 	if err := CheckID(id); err != nil {
 		return Stamp{}, err
 	}
-	var err error
-	// On Windows a file that is being replaced or scanned cannot be opened for
-	// a moment.
+	f, err := openSnapshot(workspaceRoot, id)
+	if errors.Is(err, fs.ErrNotExist) {
+		return Stamp{}, nil
+	}
+	if err != nil {
+		return Stamp{}, err
+	}
+	defer f.Close()
+	return stampOf(f), nil
+}
+
+// openSnapshot opens the session's file. On Windows one that is being replaced
+// or scanned cannot be opened for a moment, and a running turn replaces its
+// chat's every few seconds.
+func openSnapshot(workspaceRoot, id string) (f *os.File, err error) {
 	for try := range 5 {
 		if try > 0 {
 			time.Sleep(20 * time.Millisecond)
 		}
-		var f *os.File
-		if f, err = os.Open(snapshotPath(workspaceRoot, id)); err == nil {
-			st := stampOf(f)
-			_ = f.Close()
-			return st, nil
-		}
-		if errors.Is(err, fs.ErrNotExist) {
-			return Stamp{}, nil
+		if f, err = os.Open(snapshotPath(workspaceRoot, id)); err == nil || errors.Is(err, fs.ErrNotExist) {
+			return f, err
 		}
 	}
-	return Stamp{}, err
+	return nil, err
 }
 
 // LoadStamped is Load with the stamp of the version it read.

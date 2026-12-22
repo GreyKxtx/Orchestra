@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -91,7 +92,12 @@ func readSnapshot(workspaceRoot, id string) ([]byte, error) {
 	if err := CheckID(id); err != nil {
 		return nil, err
 	}
-	return os.ReadFile(snapshotPath(workspaceRoot, id))
+	f, err := openSnapshot(workspaceRoot, id)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return io.ReadAll(f)
 }
 
 // Delete removes a session's trajectory sidecar and then its snapshot.
@@ -146,7 +152,7 @@ func ListMeta(workspaceRoot string) ([]Meta, error) {
 			continue
 		}
 		id := strings.TrimSuffix(e.Name(), ".json")
-		data, err := os.ReadFile(filepath.Join(dir, e.Name()))
+		data, err := readSnapshot(workspaceRoot, id)
 		if err != nil {
 			continue
 		}

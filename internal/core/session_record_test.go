@@ -725,7 +725,11 @@ func TestTurnRecord_AKilledCoreLeavesTheAnswerSoFar(t *testing.T) {
 	}()
 	h.wait(t)
 	deadline := time.Now().Add(20 * time.Second)
-	for !strings.Contains(shape(onDisk(t, root, sid).UIMessages), "half of the answer") {
+	saved := func() bool {
+		snap, err := sessionfile.Load(root, sid)
+		return err == nil && strings.Contains(shape(snap.UIMessages), "half of the answer")
+	}
+	for !saved() {
 		if time.Now().After(deadline) {
 			t.Error("the file of the chat has nothing of the answer the model is giving")
 			break
@@ -760,7 +764,9 @@ func TestTurnRecord_ReadAndSavedWhileItIsWritten(t *testing.T) {
 	for _, look := range []func(){
 		func() { getSession(t, c, sid) },
 		func() {
-			_, _ = c.SessionUISync(SessionUISyncParams{SessionID: sid, UIMessages: []sessionfile.UIMessage{{Role: "system", SystemKind: "info", Text: "a note"}}})
+			if _, err := c.SessionUISync(SessionUISyncParams{SessionID: sid, UIMessages: []sessionfile.UIMessage{{Role: "system", SystemKind: "info", Text: "a note"}}}); err != nil {
+				t.Error(err)
+			}
 		},
 		func() { c.saveRunning(sess, "t1") },
 	} {
@@ -768,11 +774,11 @@ func TestTurnRecord_ReadAndSavedWhileItIsWritten(t *testing.T) {
 		go func() {
 			defer readers.Done()
 			for {
+				look()
 				select {
 				case <-stop:
 					return
 				default:
-					look()
 				}
 			}
 		}()
