@@ -36,6 +36,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **A subagent that ran out of steps is shown as unfinished**, with why it stopped and what it had done. It was drawn as done, and so was a call that never ran or was cancelled.
 - **The Trajectory view says when part of the log could not be read.**
 - **The last words before Stop are in the chat, and text stays before the call that followed it.** Text on its way to the chat at that moment could be left out or land after the call.
+- **An answer that breaks off and starts again is shown once.** The piece that had arrived stayed above the whole one, in the saved chat too.
 - **Long turns stay quick.** Each piece of a call's arguments made the core build the whole answer again, which after a few hundred calls slowed every word.
 - **TUI: rewind and branch go to the message you picked**, also in a chat with notes or a diff in it.
 - **TUI: a message sent right after Esc is not lost**, and a subagent's words no longer slip into the answer.

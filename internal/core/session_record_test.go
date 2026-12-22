@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,6 +17,7 @@ import (
 	coresession "github.com/orchestra/orchestra/internal/core/session"
 	"github.com/orchestra/orchestra/internal/sessionfile"
 	"github.com/orchestra/orchestra/internal/tools"
+	"github.com/orchestra/orchestra/internal/uimodel"
 	"github.com/orchestra/orchestra/llm"
 	"github.com/orchestra/orchestra/protocol/wire"
 )
@@ -796,5 +798,22 @@ func TestTurnRecord_ReadAndSavedWhileItIsWritten(t *testing.T) {
 		if strings.Count(got, want) != 1 {
 			t.Errorf("%q is there %d times:\n%s", want, strings.Count(got, want), got)
 		}
+	}
+}
+
+// The agent's own words for an answer that broke off are what the record and
+// the clients know it by (uimodel.CutOffNotice).
+func TestSessionTurn_AnAnswerCutOffIsNotInTheChatTwice(t *testing.T) {
+	c, _ := recordCore(t, &scriptedLLM{steps: []step{
+		{text: "The file is", err: io.ErrUnexpectedEOF},
+		{text: "The file is empty."},
+	}})
+	sid := startSession(t, c)
+	if _, err := c.SessionMessage(context.Background(), SessionMessageParams{SessionID: sid, Content: "what is in it?", Mode: "ask"}); err != nil {
+		t.Fatal(err)
+	}
+	got := shape(getSession(t, c, sid).UIMessages)
+	if !strings.Contains(got, uimodel.CutOffNotice) || strings.Count(got, "The file is") != 1 {
+		t.Fatalf("the chat is\n%s", got)
 	}
 }

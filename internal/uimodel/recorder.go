@@ -16,6 +16,10 @@ const (
 	UnfinishedCallResult = "skipped: the call was not run"
 	// StoppedNotice says the person stopped the turn.
 	StoppedNotice = "the turn was stopped"
+	// CutOffNotice begins what the agent says when an answer broke off on its
+	// way and it asks for it again. The clients' recorder knows it too
+	// (ui/vscode/src/shared/turnRecord.js).
+	CutOffNotice = "LLM stream cut off mid-answer"
 
 	// maxLiveOutputRunes bounds what a running command's row keeps of its
 	// output: the tail, which is what a person watches.
@@ -119,6 +123,11 @@ func (r *TurnRecorder) Event(at time.Time, ev wire.AgentEvent) bool {
 	case wire.EventStepDone:
 		r.stepDone(at, ev.Content)
 	case wire.EventRecoverableError:
+		if strings.HasPrefix(ev.Content, CutOffNotice) {
+			// Asked for again from its beginning: what came of it goes, as with
+			// a refused one.
+			r.stepDone(at, "invalid")
+		}
 		if kind, text := noticeOf(ev.Content); text != "" {
 			r.notice(at, kind, text)
 		}

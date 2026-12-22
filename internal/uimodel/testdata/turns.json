@@ -706,6 +706,140 @@
    ]
   },
   {
+   "name": "an answer cut off and asked for again",
+   "events": [
+    {
+     "at_ms": 10,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "reasoning_delta",
+      "content": "Let me see.",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1"
+     }
+    },
+    {
+     "at_ms": 11,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "message_delta",
+      "content": "The file is",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1"
+     }
+    },
+    {
+     "at_ms": 12,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "recoverable_error",
+      "content": "LLM stream cut off mid-answer; the partial answer above is discarded, retry 1/2: EOF",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1"
+     }
+    },
+    {
+     "at_ms": 20,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "message_delta",
+      "content": "The file",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1"
+     }
+    },
+    {
+     "at_ms": 21,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "recoverable_error",
+      "content": "LLM stream cut off mid-answer; the partial answer above is discarded, retry 2/2: EOF",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1"
+     }
+    },
+    {
+     "at_ms": 30,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "message_delta",
+      "content": "The file is empty.",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1"
+     }
+    },
+    {
+     "at_ms": 31,
+     "method": "agent/event",
+     "params": {
+      "step": 1,
+      "type": "step_done",
+      "content": "final",
+      "tool_call_index": 0,
+      "session_id": "s1",
+      "turn_id": "t1"
+     }
+    }
+   ],
+   "finish": {
+    "at_ms": 40
+   },
+   "rows": [
+    {
+     "role": "assistant",
+     "turn_id": "t1",
+     "text": "The file is empty.",
+     "segments": [
+      {
+       "kind": "reasoning",
+       "text": "Let me see."
+      },
+      {
+       "kind": "notice",
+       "text": "LLM stream cut off mid-answer; the partial answer above is discarded, retry 1/2: EOF",
+       "notice_kind": "retry"
+      },
+      {
+       "kind": "notice",
+       "text": "LLM stream cut off mid-answer; the partial answer above is discarded, retry 2/2: EOF",
+       "notice_kind": "retry"
+      },
+      {
+       "kind": "text",
+       "text": "The file is empty."
+      }
+     ],
+     "reasoning": "Let me see.",
+     "notices": [
+      {
+       "kind": "retry",
+       "text": "LLM stream cut off mid-answer; the partial answer above is discarded, retry 1/2: EOF"
+      },
+      {
+       "kind": "retry",
+       "text": "LLM stream cut off mid-answer; the partial answer above is discarded, retry 2/2: EOF"
+      }
+     ],
+     "started_at": "2026-01-02T03:04:05Z",
+     "duration_ms": 40,
+     "mode": "build",
+     "model": "test-model"
+    }
+   ]
+  },
+  {
    "name": "a call the model began and the turn went on without",
    "events": [
     {
@@ -842,7 +976,7 @@
        "args_raw": "{\"path\":\"a",
        "status": "skipped",
        "result": "skipped: the call was not run",
-       "duration_ms": 21
+       "duration_ms": 2
       },
       {
        "id": "c2",
@@ -863,7 +997,7 @@
          "args_raw": "{\"path\":\"a",
          "status": "skipped",
          "result": "skipped: the call was not run",
-         "duration_ms": 21
+         "duration_ms": 2
         }
        ]
       },
