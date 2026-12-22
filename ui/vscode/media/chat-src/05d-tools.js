@@ -1042,7 +1042,7 @@
       role: subagentRole(sa.type),
       status,
       name: subagentRoleName(sa.type),
-      time: status === "error" || status === "waiting" || !clock ? i18n("subagents.status." + status) : clock,
+      time: status === "error" || status === "incomplete" || status === "waiting" || !clock ? i18n("subagents.status." + status) : clock,
       caption: graphCaption(goal),
       label: `${subagentRoleName(sa.type)}: ${goal}. ${i18n("subagents.status." + status)}`,
       kids: sa.taskId ? (tree.kids.get(sa.taskId) || []).length : 0,
@@ -1295,7 +1295,8 @@
           ? sec(i18n(status === "waiting" ? "subagents.sec.waits_on" : "subagents.sec.now"), `<div class="sa-now"><span></span><p>${escapeAttr(live.now)}</p></div>`)
           : "") +
         (status === "error" && sa.error ? sec(i18n("subagents.sec.error"), `<div class="sa-err">${escapeAttr(sa.error)}</div>`) : "") +
-        (status === "done" && sa.result ? sec(i18n("subagents.sec.result"), `<p>${escapeAttr(sa.result)}</p>`) : "") +
+        (status === "incomplete" && sa.error ? sec(i18n("subagents.sec.incomplete"), `<p>${escapeAttr(sa.error)}</p>`) : "") +
+        ((status === "done" || status === "incomplete") && sa.result ? sec(i18n("subagents.sec.result"), `<p>${escapeAttr(sa.result)}</p>`) : "") +
         (files.length
           ? sec(
               i18n("subagents.sec.files"),
@@ -1742,11 +1743,12 @@
     if (!n && app && app.dataset && app.dataset.view === "subagents") setView("chat");
   }
 
-  /** "2 running · 5 done · 1 failed", the parts there are. */
+  /** "2 running · 5 done · 1 unfinished · 1 failed", the parts there are. */
   function subagentsSummary(list) {
-    const count = { running: 0, waiting: 0, done: 0, error: 0 };
+    const count = { running: 0, waiting: 0, done: 0, incomplete: 0, error: 0 };
     (list || subagents).forEach((s) => {
       if (s.status === "error") count.error++;
+      else if (s.status === "incomplete") count.incomplete++;
       else if (s.status === "done") count.done++;
       else if (s.status === "waiting") count.waiting++;
       else count.running++;
@@ -1755,6 +1757,7 @@
     if (count.running) parts.push(i18n("subagents.running", { n: count.running }));
     if (count.waiting) parts.push(i18n("subagents.waiting", { n: count.waiting }));
     if (count.done) parts.push(i18n("subagents.done", { n: count.done }));
+    if (count.incomplete) parts.push(i18n("subagents.unfinished", { n: count.incomplete }));
     if (count.error) parts.push(i18n("subagents.failed", { n: count.error }));
     return parts.join(" · ");
   }

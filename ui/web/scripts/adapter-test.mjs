@@ -2607,6 +2607,59 @@ test("subagents are a tab of their own: shown once there is one, never over the 
   assert.equal(app.dataset.view, "chat", "a cleared chat left the view on an empty Subagents pane");
 });
 
+// A subagent stopped at its step limit (or by the breaker) ends "incomplete":
+// it was drawn as done, and why it stopped was nowhere. A status the page does
+// not know was drawn as done too.
+test("a subagent that did not finish is not drawn as done, and says why", async () => {
+  const b = loadBundle({ search: "?project=A" });
+  await tick();
+  const child = (taskId, status, rest) => {
+    b.post({ type: "childLifecycle", phase: "started", taskId, subagentType: "worker", content: "goal of " + taskId });
+    b.post({ type: "childLifecycle", phase: "done", taskId, status, ...rest });
+  };
+  child("task_1", "incomplete", { error: "stopped at the step limit (24)", result: "two of three files edited" });
+  child("task_2", "cancelled", {});
+  child("task_3", "some_new_status", { error: "why it ended" });
+  child("task_4", "done", { result: "all edited" });
+  await tick();
+  b.elementById("view-subagents-btn").click();
+  const tree = b.elementById("subagents-tree");
+  const nodesIn = (el, out = []) => {
+    for (const c of el.childNodes || []) {
+      if (/(^| )sa-node( |$)/.test(c.className || "")) out.push(c);
+      nodesIn(c, out);
+    }
+    return out;
+  };
+  const popOf = (el) => {
+    for (const c of el.childNodes || []) {
+      const f = /(^| )sa-pop( |$)/.test(c.className || "") ? c : popOf(c);
+      if (f) return f;
+    }
+    return null;
+  };
+  const card = (taskId) => {
+    const node = nodesIn(tree).find((n) => n.innerHTML.includes("goal of " + taskId));
+    assert.ok(node, `${taskId} has no block`);
+    return node;
+  };
+  assert.match(card("task_1").className, /status-incomplete/, "an unfinished subagent has no look of its own");
+  assert.match(card("task_1").innerHTML, /unfinished/, "the block does not say that it did not finish");
+  assert.match(card("task_2").className, /status-error/, "a cancelled subagent is drawn as done");
+  assert.match(card("task_3").className, /status-error/, "a status the page does not know is drawn as done");
+  assert.match(card("task_4").className, /status-done/);
+
+  const read = (taskId) => {
+    card(taskId).click();
+    return popOf(tree).innerHTML;
+  };
+  assert.match(read("task_1"), /stopped at the step limit \(24\)/, "the card does not say why it stopped");
+  assert.match(read("task_1"), /two of three files edited/, "the card lost what it had done");
+  assert.match(read("task_2"), /cancelled/, "the card does not say that it was cancelled");
+  assert.match(read("task_3"), /why it ended/);
+  assert.match(b.elementById("subagents-head").innerHTML, /1 done · 1 unfinished · 2 failed/, "the summary counts it wrong");
+});
+
 test("a subagent's own calls fill its card: what it is doing and its files", async () => {
   const b = loadBundle({ search: "?project=A" });
   await tick();

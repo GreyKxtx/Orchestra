@@ -3779,6 +3779,10 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   stroke: color-mix(in srgb, var(--error-fg) 55%, transparent);
   stroke-dasharray: 2 5;
 }
+.sa-edge.status-incomplete {
+  stroke: color-mix(in srgb, var(--warn-fg) 55%, transparent);
+  stroke-dasharray: 2 5;
+}
 .sa-edge.dim {
   opacity: 0.25;
 }
@@ -3851,6 +3855,9 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 .sa-node.status-error {
   border-color: color-mix(in srgb, var(--error-fg) 55%, var(--border));
 }
+.sa-node.status-incomplete {
+  border-color: color-mix(in srgb, var(--warn-fg) 55%, var(--border));
+}
 .sa-node.lead {
   width: 256px;
   background: color-mix(in srgb, var(--mode-accent) 9%, var(--bg));
@@ -3894,7 +3901,8 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 .status-error .sa-st {
   background: var(--error-fg);
 }
-.status-waiting .sa-st {
+.status-waiting .sa-st,
+.status-incomplete .sa-st {
   background: var(--warn-fg);
 }
 @keyframes sa-ping {
@@ -3930,6 +3938,9 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 }
 .status-error .sa-time {
   color: var(--error-fg);
+}
+.status-incomplete .sa-time {
+  color: var(--warn-fg);
 }
 .sa-task {
   grid-column: 2 / span 2;
@@ -4094,7 +4105,8 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   background: color-mix(in srgb, var(--error-fg) 10%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--error-fg) 32%, transparent);
 }
-.sa-pill.waiting {
+.sa-pill.waiting,
+.sa-pill.incomplete {
   color: var(--warn-fg);
 }
 .sa-sec {

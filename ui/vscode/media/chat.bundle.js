@@ -109,6 +109,7 @@
       "subagents.running": "{n} running",
       "subagents.done": "{n} done",
       "subagents.failed": "{n} failed",
+      "subagents.unfinished": "{n} unfinished",
       "subagents.learning": "A subagent suggests keeping what it learnt ({hints}). The Lead decides.",
       "subagents.lead": "Lead",
       "subagents.seconds": "{n}s",
@@ -121,6 +122,7 @@
       "subagents.sec.task": "Task",
       "subagents.sec.now": "Now",
       "subagents.sec.error": "Why it failed",
+      "subagents.sec.incomplete": "Why it stopped",
       "subagents.sec.result": "Result",
       "subagents.sec.files": "Files",
       "subagents.sec.facts": "Details",
@@ -188,6 +190,7 @@
       "subagents.status.waiting": "waiting",
       "subagents.status.done": "done",
       "subagents.status.error": "failed",
+      "subagents.status.incomplete": "unfinished",
       "subagents.lead_desc": "talks to you and hands out the work",
       "subagents.count.one": "{n} subagent",
       "subagents.count.other": "{n} subagents",
@@ -1032,6 +1035,7 @@
       "subagents.running": "работают: {n}",
       "subagents.done": "готово: {n}",
       "subagents.failed": "с ошибкой: {n}",
+      "subagents.unfinished": "не закончили: {n}",
       "subagents.learning": "Субагент предлагает сохранить то, что узнал ({hints}). Решает Lead.",
       "subagents.lead": "Оркестратор",
       "subagents.seconds": "{n} с",
@@ -1044,6 +1048,7 @@
       "subagents.sec.task": "Задача",
       "subagents.sec.now": "Сейчас",
       "subagents.sec.error": "Почему упал",
+      "subagents.sec.incomplete": "Почему остановлен",
       "subagents.sec.result": "Итог",
       "subagents.sec.files": "Файлы",
       "subagents.sec.facts": "Сведения",
@@ -1111,6 +1116,7 @@
       "subagents.status.waiting": "ждёт",
       "subagents.status.done": "готово",
       "subagents.status.error": "ошибка",
+      "subagents.status.incomplete": "не закончил",
       "subagents.lead_desc": "говорит с вами и раздаёт работу",
       "subagents.count.one": "{n} подагент",
       "subagents.count.few": "{n} подагента",
@@ -4025,16 +4031,13 @@
       if (msg.parentToolCallId) patch.parentToolCallId = msg.parentToolCallId;
       upsertSubagentTask(taskId, patch);
     } else if (msg.phase === "done") {
-      const st =
-        msg.status === "done"
-          ? "done"
-          : msg.status === "error" || msg.status === "timeout"
-            ? "error"
-            : "done";
+      // "incomplete" was stopped with work left. What is not known to have
+      // ended well did not: "timeout", "cancelled" and whatever comes later.
+      const st = msg.status === "done" || msg.status === "incomplete" ? msg.status : "error";
       const patch = { status: st, endedAt: msg.at || Date.now(), waitingFor: [], waitReason: "" };
       if (msg.result) patch.result = String(msg.result);
-      if (st === "error" && msg.error) {
-        patch.error = String(msg.error);
+      if (st !== "done") {
+        patch.error = String(msg.error || (st === "error" && msg.status !== "error" && msg.status) || "");
       }
       const lessonHint = String(msg.lessonPromoteSuggestion || "").trim();
       const playbookHint = String(msg.playbookPromoteSuggestion || "").trim();
@@ -6312,7 +6315,7 @@
       role: subagentRole(sa.type),
       status,
       name: subagentRoleName(sa.type),
-      time: status === "error" || status === "waiting" || !clock ? i18n("subagents.status." + status) : clock,
+      time: status === "error" || status === "incomplete" || status === "waiting" || !clock ? i18n("subagents.status." + status) : clock,
       caption: graphCaption(goal),
       label: `${subagentRoleName(sa.type)}: ${goal}. ${i18n("subagents.status." + status)}`,
       kids: sa.taskId ? (tree.kids.get(sa.taskId) || []).length : 0,
@@ -6565,7 +6568,8 @@
           ? sec(i18n(status === "waiting" ? "subagents.sec.waits_on" : "subagents.sec.now"), `<div class="sa-now"><span></span><p>${escapeAttr(live.now)}</p></div>`)
           : "") +
         (status === "error" && sa.error ? sec(i18n("subagents.sec.error"), `<div class="sa-err">${escapeAttr(sa.error)}</div>`) : "") +
-        (status === "done" && sa.result ? sec(i18n("subagents.sec.result"), `<p>${escapeAttr(sa.result)}</p>`) : "") +
+        (status === "incomplete" && sa.error ? sec(i18n("subagents.sec.incomplete"), `<p>${escapeAttr(sa.error)}</p>`) : "") +
+        ((status === "done" || status === "incomplete") && sa.result ? sec(i18n("subagents.sec.result"), `<p>${escapeAttr(sa.result)}</p>`) : "") +
         (files.length
           ? sec(
               i18n("subagents.sec.files"),
@@ -7012,11 +7016,12 @@
     if (!n && app && app.dataset && app.dataset.view === "subagents") setView("chat");
   }
 
-  /** "2 running · 5 done · 1 failed", the parts there are. */
+  /** "2 running · 5 done · 1 unfinished · 1 failed", the parts there are. */
   function subagentsSummary(list) {
-    const count = { running: 0, waiting: 0, done: 0, error: 0 };
+    const count = { running: 0, waiting: 0, done: 0, incomplete: 0, error: 0 };
     (list || subagents).forEach((s) => {
       if (s.status === "error") count.error++;
+      else if (s.status === "incomplete") count.incomplete++;
       else if (s.status === "done") count.done++;
       else if (s.status === "waiting") count.waiting++;
       else count.running++;
@@ -7025,6 +7030,7 @@
     if (count.running) parts.push(i18n("subagents.running", { n: count.running }));
     if (count.waiting) parts.push(i18n("subagents.waiting", { n: count.waiting }));
     if (count.done) parts.push(i18n("subagents.done", { n: count.done }));
+    if (count.incomplete) parts.push(i18n("subagents.unfinished", { n: count.incomplete }));
     if (count.error) parts.push(i18n("subagents.failed", { n: count.error }));
     return parts.join(" · ");
   }

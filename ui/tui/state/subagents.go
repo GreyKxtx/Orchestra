@@ -13,7 +13,7 @@ type SubagentTask struct {
 	TaskID        string
 	Role          string // worker, explore, debug, ask
 	Goal          string
-	Status        string // queued, running, verifying, done, failed
+	Status        string // queued, running, verifying, done, incomplete (stopped with work left), failed
 	Iterations    int
 	StartTime     time.Time
 	Duration      time.Duration
@@ -120,11 +120,27 @@ func (t *SubagentTracker) OnDone(taskID, role, childStatus, summary, errText str
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	e := t.ensureLocked(taskID, role, "")
-	failed := childStatus != "" && childStatus != "done" && childStatus != "ok" && childStatus != "success"
-	if failed {
-		e.task.Status = "failed"
-	} else {
+	text := summary
+	switch childStatus {
+	case "done", "ok", "success":
 		e.task.Status = "done"
+		if text == "" {
+			text = errText
+		}
+	case "incomplete":
+		e.task.Status = "incomplete"
+		if errText != "" && summary != "" {
+			text = errText + " · " + summary
+		} else if errText != "" {
+			text = errText
+		}
+	default: // what is not known to have ended well did not
+		e.task.Status = "failed"
+		if errText != "" {
+			text = errText
+		} else if text == "" && childStatus != "error" {
+			text = childStatus
+		}
 	}
 	if e.task.StartTime.IsZero() {
 		e.task.StartTime = at
@@ -132,10 +148,8 @@ func (t *SubagentTracker) OnDone(taskID, role, childStatus, summary, errText str
 	e.done = at
 	e.task.Duration = at.Sub(e.task.StartTime)
 	e.task.WaitingReason = ""
-	if summary != "" {
-		e.task.ResultSummary = truncateRunes(summary, 160)
-	} else if errText != "" {
-		e.task.ResultSummary = truncateRunes(errText, 160)
+	if text != "" {
+		e.task.ResultSummary = truncateRunes(text, 160)
 	}
 }
 

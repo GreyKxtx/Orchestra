@@ -39,3 +39,16 @@ func TestRenderSubagentBar_Empty(t *testing.T) {
 		t.Fatal("empty tasks must render nothing")
 	}
 }
+
+func TestRenderSubagentBar_Unfinished(t *testing.T) {
+	got := RenderSubagentBar([]state.SubagentTask{
+		{TaskID: "t1", Role: "worker", Status: "incomplete", ResultSummary: "stopped at the step limit", Duration: time.Second},
+		{TaskID: "t2", Role: "worker", Status: "incomplete"},
+	}, 80, 0)
+	if strings.Contains(got, "Done") || strings.Contains(got, "✅") || strings.Contains(got, "❌") {
+		t.Fatalf("an unfinished worker reads as ended: %q", got)
+	}
+	if strings.Count(got, "Unfinished") != 2 || !strings.Contains(got, "stopped at the step limit") {
+		t.Fatalf("bar=%q", got)
+	}
+}
