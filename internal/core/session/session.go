@@ -82,6 +82,9 @@ type Session struct {
 	heldBack bool
 	// pendingUnsaved: pendingOps changed and no snapshot has them yet.
 	pendingUnsaved bool
+	// used is when somebody last asked the manager for the session. LastActivity
+	// is the chat's: that of one just opened can be months ago.
+	used time.Time
 }
 
 // New creates a new session with a sortable TUI-compatible ID.

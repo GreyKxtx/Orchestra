@@ -156,6 +156,7 @@ func LoadFromDisk(workspaceRoot, id string) (*Session, error) {
 	}
 	s := sessionFromSnapshot(snap)
 	s.synced = stamp
+	s.used = time.Now()
 	return s, nil
 }
 
@@ -252,12 +253,10 @@ func (m *Manager) Update(workspaceRoot, id string, change func(*Session) error) 
 // stays as it is: what runs here goes on from it. Reports whether the state was
 // replaced. Not to be called with the session locked.
 func (s *Session) refresh(workspaceRoot string) bool {
-	if workspaceRoot == "" {
-		return false
-	}
 	s.Lock()
 	defer s.Unlock()
-	if s.IsBusy() {
+	s.used = time.Now()
+	if workspaceRoot == "" || s.IsBusy() {
 		return false
 	}
 	if !s.refused {

@@ -378,12 +378,22 @@ func stillStaged(turn *tools.Turn, chosen []ops.AnyOp) []string {
 // them behind.
 func (c *Core) settleApplied() {
 	for _, id := range c.sessions.IDs() {
-		err := c.sessions.Update(c.workspaceRoot, id, func(sess *coresession.Session) error {
+		held, err := c.sessions.Get(id)
+		if err != nil {
+			continue
+		}
+		held.Lock()
+		waits := held.HasPending()
+		held.Unlock()
+		if !waits {
+			continue
+		}
+		err = c.sessions.Update(c.workspaceRoot, id, func(sess *coresession.Session) error {
 			sess.Lock()
 			// A running turn drops what is settled when it ends.
-			waits := sess.HasPending() && !sess.IsBusy()
+			busy := sess.IsBusy()
 			sess.Unlock()
-			if waits {
+			if !busy {
 				sess.Turn(c.tools).DropSettled()
 			}
 			return c.savePending(sess)
