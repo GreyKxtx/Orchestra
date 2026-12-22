@@ -290,3 +290,21 @@ test("the result of a skill is said in the chat that asked for it", async () => 
   await h.click({ type: "openSession", sessionId: "a" });
   assert.match(h.only("systemNote").pop()?.text ?? "", /shipped/);
 });
+
+// "turn failed" stood in the header after the person pressed Stop.
+test("a stopped turn is not a failed one", async () => {
+  for (const [message, ok] of [
+    ["rpc error -32000: SSE read error: context canceled", true],
+    ["the provider refused", false],
+  ] as const) {
+    const h = new ChatHost("a");
+    const turn = await h.send("build it");
+    await h.click({ type: "cancelTurn" });
+    turn.reject(message);
+    await h.settle();
+    const end = h.only("turnComplete").pop();
+    assert.equal(end?.ok, ok, message);
+    const told = h.only("systemNote", "error").map((m) => m.type);
+    assert.deepEqual(told, [ok ? "systemNote" : "error"], message);
+  }
+});

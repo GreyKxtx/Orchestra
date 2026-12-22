@@ -426,6 +426,7 @@
       "session.messages_n": "messages: {n}",
       "session.delete": "Delete chat",
       "turn.failed": "turn failed",
+      "turn.stopped": "Turn stopped.",
       "turn.writing": "Writing…",
 
       // ---- the sidebar and the start screen (the browser and the desktop) ---
@@ -1353,6 +1354,7 @@
       "session.messages_n": "сообщений: {n}",
       "session.delete": "Удалить чат",
       "turn.failed": "ход не удался",
+      "turn.stopped": "Ход остановлен.",
       "turn.writing": "Пишу…",
 
       // ---- the sidebar and the start screen (the browser and the desktop) ---

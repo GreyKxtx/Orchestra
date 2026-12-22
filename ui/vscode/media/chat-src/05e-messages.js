@@ -42,7 +42,7 @@
       if (toolKind(tb.name) === "write" && (tb.diffBefore !== undefined || tb.diffAfter !== undefined)) {
         const block = toolBlocks.get(id);
         const fp = toolPathFromArgs(tb.name || "", tb.argsRaw || "", tb.result || "");
-        if (block && fp) {
+        if (fp && isMutatingToolBlock(block)) {
           rememberBlockDiff(block, tb.diffBefore || "", tb.diffAfter || "");
           void attachInlineToolDiff(block, fp, tb.diffBefore || "", tb.diffAfter || "");
         }
@@ -58,7 +58,7 @@
     settleToolTrace();
     resetTurnState();
     void syncToolDiffPreviews();
-    messagesEl.scrollTop = messagesEl.scrollHeight;
+    followLog();
   }
 
   /** The words of a user message and its buttons, side by side. @param {HTMLElement} el */
@@ -155,8 +155,93 @@
       el.textContent = text;
     }
     messagesEl.appendChild(el);
-    messagesEl.scrollTop = messagesEl.scrollHeight;
+    if (role === "user") logFollows = true;
+    followLog();
     return el;
+  }
+
+  /**
+   * The row of a call: its head and, when it folds, the body its result goes
+   * into. An edit has a card of its own instead of a body.
+   */
+  function buildToolRow(block, name, folds) {
+    const head = document.createElement("button");
+    head.type = "button";
+    head.className = "tool-head";
+    head.innerHTML =
+      `<span class="tool-icon" data-icon-for="${escapeAttr(name || "")}">${toolIconMarkup(name)}</span>` +
+      `<span class="tool-label">${escapeAttr(toolDisplayName(name))}</span>` +
+      `<span class="tool-sub"></span>` +
+      `<span class="tool-dur"></span>` +
+      `<span class="tool-stats"></span>` +
+      `<span class="tool-spinner"></span>` +
+      (!folds ? "" : `<span class="tool-chev">${orchIconMarkup("chevron-down", { size: "sm" })}</span>`);
+    let body = null;
+    if (folds) {
+      // A wrapper, not the <pre> itself: the result needs a strip of its
+      // own (how much there is, how to read it, how to copy it) and a
+      // footer that unfolds the rest. The <pre> is one child of it.
+      body = document.createElement("div");
+      body.className = "tool-body hidden";
+      body.innerHTML =
+        `<div class="tool-body-bar">` +
+        `<span class="tool-body-meta"></span>` +
+        `<span class="tool-body-acts">` +
+        `<button type="button" class="tool-body-btn" data-body-action="format" hidden></button>` +
+        `<button type="button" class="tool-body-btn" data-body-action="copy" data-i18n="tool.body.copy">${escapeAttr(i18n("tool.body.copy"))}</button>` +
+        `</span></div>` +
+        `<pre class="tool-body-pre"></pre>` +
+        `<button type="button" class="tool-body-more" data-body-action="expand" hidden></button>`;
+      head.addEventListener("click", (e) => {
+        const stats = e.target.closest?.(".tool-stats");
+        const fp = block.dataset.filePath || "";
+        if (stats && fp && stats.textContent.trim()) {
+          e.preventDefault();
+          e.stopPropagation();
+          const d = findDiffForPath(fp);
+          openDiffMessage(fp, d?.before || "", d?.after || "", e.shiftKey);
+          return;
+        }
+        body.classList.toggle("hidden");
+        head.classList.toggle("open");
+      });
+      // The body's own controls. Delegated from the wrapper so the three
+      // buttons need no separate bookkeeping, and stopped here so a click
+      // inside the result never reaches the head and folds it shut.
+      body.addEventListener("click", (e) => {
+        const btn = e.target.closest?.("[data-body-action]");
+        if (!btn) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const action = btn.dataset.bodyAction;
+        if (action === "format") {
+          block.dataset.bodyFormat = block.dataset.bodyFormat === "raw" ? "pretty" : "raw";
+        } else if (action === "expand") {
+          block.dataset.bodyExpanded = block.dataset.bodyExpanded === "1" ? "0" : "1";
+        } else if (action === "copy") {
+          copyToolBody(block, btn);
+          return;
+        }
+        renderToolBody(block);
+      });
+    } else {
+      bindWriteToolHead(block, head);
+    }
+    block.appendChild(head);
+    if (body) block.appendChild(body);
+  }
+
+  /**
+   * An edit that was refused or failed changed no file, so it is told as a
+   * step with its reason. Its card was drawn while the arguments came in, and
+   * left standing it read as one more change to the file.
+   */
+  function showRefusedWrite(block, name) {
+    block.replaceChildren();
+    block.classList.remove("write-card-only", "kind-write");
+    delete block.dataset.diffBefore;
+    delete block.dataset.diffAfter;
+    buildToolRow(block, name, true);
   }
 
   /** @param {{ phase: string; toolCallId?: string; toolName: string; content?: string; argsDelta?: string; step?: number; diagnostics?: any[]; restored?: boolean; durationMs?: number }} msg */
@@ -211,74 +296,11 @@
         if (!msg.restored) {
           setChromeHint(toolDisplayName(msg.toolName) + "…", false);
         }
-        if (host) host.scrollTop = host.scrollHeight;
-        messagesEl.scrollTop = messagesEl.scrollHeight;
+        if (host && host !== messagesEl) host.scrollTop = host.scrollHeight;
+        followLog();
         return;
       }
-      const head = document.createElement("button");
-      head.type = "button";
-      head.className = "tool-head";
-      head.innerHTML =
-        `<span class="tool-icon" data-icon-for="${escapeAttr(msg.toolName || "")}">${toolIconMarkup(msg.toolName)}</span>` +
-        `<span class="tool-label">${escapeAttr(toolDisplayName(msg.toolName))}</span>` +
-        `<span class="tool-sub"></span>` +
-        `<span class="tool-dur"></span>` +
-        `<span class="tool-stats"></span>` +
-        `<span class="tool-spinner"></span>` +
-        (kind === "write" ? "" : `<span class="tool-chev">${orchIconMarkup("chevron-down", { size: "sm" })}</span>`);
-      let body = null;
-      if (kind !== "write") {
-        // A wrapper, not the <pre> itself: the result needs a strip of its
-        // own (how much there is, how to read it, how to copy it) and a
-        // footer that unfolds the rest. The <pre> is one child of it.
-        body = document.createElement("div");
-        body.className = "tool-body hidden";
-        body.innerHTML =
-          `<div class="tool-body-bar">` +
-          `<span class="tool-body-meta"></span>` +
-          `<span class="tool-body-acts">` +
-          `<button type="button" class="tool-body-btn" data-body-action="format" hidden></button>` +
-          `<button type="button" class="tool-body-btn" data-body-action="copy" data-i18n="tool.body.copy">${escapeAttr(i18n("tool.body.copy"))}</button>` +
-          `</span></div>` +
-          `<pre class="tool-body-pre"></pre>` +
-          `<button type="button" class="tool-body-more" data-body-action="expand" hidden></button>`;
-        head.addEventListener("click", (e) => {
-          const stats = e.target.closest?.(".tool-stats");
-          const fp = block.dataset.filePath || "";
-          if (stats && fp && stats.textContent.trim()) {
-            e.preventDefault();
-            e.stopPropagation();
-            const d = findDiffForPath(fp);
-            openDiffMessage(fp, d?.before || "", d?.after || "", e.shiftKey);
-            return;
-          }
-          body.classList.toggle("hidden");
-          head.classList.toggle("open");
-        });
-        // The body's own controls. Delegated from the wrapper so the three
-        // buttons need no separate bookkeeping, and stopped here so a click
-        // inside the result never reaches the head and folds it shut.
-        body.addEventListener("click", (e) => {
-          const btn = e.target.closest?.("[data-body-action]");
-          if (!btn) return;
-          e.preventDefault();
-          e.stopPropagation();
-          const action = btn.dataset.bodyAction;
-          if (action === "format") {
-            block.dataset.bodyFormat = block.dataset.bodyFormat === "raw" ? "pretty" : "raw";
-          } else if (action === "expand") {
-            block.dataset.bodyExpanded = block.dataset.bodyExpanded === "1" ? "0" : "1";
-          } else if (action === "copy") {
-            copyToolBody(block, btn);
-            return;
-          }
-          renderToolBody(block);
-        });
-      } else {
-        bindWriteToolHead(block, head);
-      }
-      block.appendChild(head);
-      if (body) block.appendChild(body);
+      buildToolRow(block, msg.toolName, kind !== "write");
       (host || messagesEl).appendChild(block);
       toolBlocks.set(id, block);
       if (msg.scope === "child" && msg.taskId) {
@@ -296,8 +318,8 @@
         if (!msg.restored) {
           setChromeHint(toolDisplayName(msg.toolName) + "…", false);
         }
-      if (host) host.scrollTop = host.scrollHeight;
-      messagesEl.scrollTop = messagesEl.scrollHeight;
+      if (host && host !== messagesEl) host.scrollTop = host.scrollHeight;
+      followLog();
       return;
     }
 
@@ -319,13 +341,16 @@
       return;
     }
 
-    const body = block.querySelector(".tool-body");
-    const head = block.querySelector(".tool-head");
     const argsRaw = toolArgs.get(id) || "";
 
     if (msg.phase === "complete") {
+      const refused = kind === "write" && toolCallOutcome(msg.content) !== "ok";
+      const folds = kind !== "write" || refused;
       block.classList.remove("running");
       block.classList.add("done", `kind-${kind}`);
+      if (refused) showRefusedWrite(block, msg.toolName);
+      const body = block.querySelector(".tool-body");
+      const head = block.querySelector(".tool-head");
       const spinner = block.querySelector(".tool-spinner");
       if (spinner) spinner.remove();
       if (block.dataset.startedAt) {
@@ -337,9 +362,9 @@
         block.dataset.durationMs = String(msg.durationMs);
       }
       updateToolHead(block, msg.toolName, argsRaw, msg.content || "", false);
-      if (head && kind !== "write") head.classList.remove("open");
+      if (head && folds) head.classList.remove("open");
 
-      if (body && msg.content && kind !== "write") {
+      if (body && msg.content && folds) {
         // The whole result, not a slice of it. It used to be cut at 8000
         // characters with an ellipsis and no way back to the rest; the
         // body now folds instead, and unfolds on request.
@@ -359,7 +384,7 @@
         block.appendChild(diag);
       }
 
-      if (kind === "write") {
+      if (!folds) {
         tryShowWriteDiff(block, msg.toolName, argsRaw, msg.content || "");
       }
 
@@ -377,8 +402,8 @@
         setChromeHint("", false);
       }
     }
-    if (host) host.scrollTop = host.scrollHeight;
-    messagesEl.scrollTop = messagesEl.scrollHeight;
+    if (host && host !== messagesEl) host.scrollTop = host.scrollHeight;
+    followLog();
   }
 
   function appendExecChunk(step, chunk) {
@@ -390,5 +415,5 @@
     body.classList.remove("hidden");
     if (head) head.classList.add("open");
     appendToolBodyContent(block, chunk);
-    if (messagesEl) messagesEl.scrollTop = messagesEl.scrollHeight;
+    followLog();
   }

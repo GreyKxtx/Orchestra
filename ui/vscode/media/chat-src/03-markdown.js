@@ -495,6 +495,7 @@
     mdRenderPending = requestAnimationFrame(() => {
       mdRenderPending = null;
       applyAssistantMarkdown(el, raw);
+      followLog();
     });
   }
 

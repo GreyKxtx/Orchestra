@@ -171,6 +171,7 @@ func (a *Agent) runParallelToolBatch(ctx context.Context, cb *guard.CircuitBreak
 		if reason := a.runToolGates(ctx, gc, history); reason != "" {
 			denied[i] = true
 			results[i] = a.deniedToolResult(gc.name, call.Input, reason)
+			a.reportCallDenied(stepNum, gc.name, call.ID, reason)
 		}
 	}
 	if a.opts.HooksRunner != nil {
@@ -188,16 +189,7 @@ func (a *Agent) runParallelToolBatch(ctx context.Context, cb *guard.CircuitBreak
 			if dec.Denied {
 				denied[i] = true
 				results[i] = formatToolDeniedJSON(call.Name, call.Input, hookDenialReason(dec))
-				if a.opts.OnEvent != nil {
-					_ = agentformat.SafeRun("OnEvent ToolCallCompleted (pre-deny)", func() {
-						a.opts.OnEvent(AgentEvent{Step: stepNum, Stream: llm.StreamEvent{
-							Kind:         llm.StreamEventToolCallCompleted,
-							ToolCallID:   call.ID,
-							ToolCallName: call.Name,
-							Content:      "error: pre-tool hook denied",
-						}})
-					})
-				}
+				a.reportCallDenied(stepNum, call.Name, call.ID, hookDenialReason(dec))
 			}
 		}
 	}
@@ -239,6 +231,11 @@ func (a *Agent) runParallelToolBatch(ctx context.Context, cb *guard.CircuitBreak
 		if guard.DedupExemptTool(tc.Name) && cb != nil && cb.IsReadOnlyBlocked(tc.Name, tc.Input) {
 			denied[i] = true
 			results[i] = "⛔ STOP. The tool «" + tc.Name + "» was called too many times with identical arguments — proceed with a different tool or final answer."
+			if a.opts.AgentLogger != nil {
+				a.opts.AgentLogger.LogToolCall(tc.Name, len(tc.Input), string(tc.Input))
+			}
+			a.recordBlocked(tc.Name, "read-only call repeated with identical arguments")
+			a.reportCallSkipped(stepNum, tc.Name, tc.ID, skippedRepeat)
 			continue
 		}
 		wg.Add(1)
@@ -271,11 +268,7 @@ func (a *Agent) runParallelToolBatch(ctx context.Context, cb *guard.CircuitBreak
 					a.opts.AgentLogger.LogToolResult(call.Name, len(out), time.Since(started).Milliseconds(), "", string(out))
 				}
 				results[idx] = rewrote[idx] + a.prepareToolHistoryContent(call.Name, call.Input, out)
-				if a.opts.OnEvent != nil {
-					_ = agentformat.SafeRun("OnEvent ToolCallCompleted", func() {
-						a.opts.OnEvent(AgentEvent{Step: stepNum, Stream: toolCallCompletedStreamEvent(call.Name, call.ID, out, nil)})
-					})
-				}
+				a.reportCallEnd(stepNum, toolCallCompletedStreamEvent(call.Name, call.ID, out, nil))
 				return nil
 			})
 			if err != nil {
@@ -284,11 +277,7 @@ func (a *Agent) runParallelToolBatch(ctx context.Context, cb *guard.CircuitBreak
 					a.opts.AgentLogger.LogToolResult(call.Name, 0, time.Since(started).Milliseconds(), err.Error(), "")
 				}
 				results[idx] = formatToolErrorJSON(call.Name, call.Input, err)
-				if a.opts.OnEvent != nil {
-					_ = agentformat.SafeRun("OnEvent ToolCallCompleted (err)", func() {
-						a.opts.OnEvent(AgentEvent{Step: stepNum, Stream: toolCallCompletedStreamEvent(call.Name, call.ID, nil, err)})
-					})
-				}
+				a.reportCallEnd(stepNum, toolCallCompletedStreamEvent(call.Name, call.ID, nil, err))
 			}
 		}(i, tc)
 	}
@@ -309,17 +298,7 @@ func (a *Agent) runParallelToolBatch(ctx context.Context, cb *guard.CircuitBreak
 		if a.opts.AgentLogger != nil {
 			a.opts.AgentLogger.LogToolResult(tc.Name, 0, 0, "identical call in the same step; answered from the twin above", "")
 		}
-		if a.opts.OnEvent != nil {
-			name, id, content := tc.Name, tc.ID, results[i]
-			_ = agentformat.SafeRun("OnEvent ToolCallCompleted (dup)", func() {
-				a.opts.OnEvent(AgentEvent{Step: stepNum, Stream: llm.StreamEvent{
-					Kind:         llm.StreamEventToolCallCompleted,
-					ToolCallID:   id,
-					ToolCallName: name,
-					Content:      content,
-				}})
-			})
-		}
+		a.reportCallSkipped(stepNum, tc.Name, tc.ID, skippedTwin)
 	}
 
 	// 4) Stitch tool replies into history in original order.

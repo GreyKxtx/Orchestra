@@ -2,47 +2,52 @@
     return block?.classList?.contains("kind-write") === true;
   }
 
-  function diffPathMatches(candidate, norm) {
-    const p = (candidate || "").replace(/\\/g, "/");
-    return p === norm || p.endsWith("/" + norm) || norm.endsWith("/" + p) || basename(p) === basename(norm);
+  /**
+   * How a finished call ended: "ok", "failed" or "skipped" (refused, or never
+   * run). The core says so in the result's text rather than out of band, so
+   * this is the only signal a renderer has.
+   */
+  function toolCallOutcome(result) {
+    const s = String(result || "").trimStart();
+    if (s.startsWith("skipped: ")) return "skipped";
+    if (/^error[:\s]/i.test(s) || /^\{"(error"|ok":false)/i.test(s)) return "failed";
+    return "ok";
+  }
+
+  /**
+   * Whether two paths name one file. The core speaks in paths from the
+   * project's root and a model may give the full one, so a full path matches
+   * the relative one it ends with. Nothing less will do: by name alone, or by
+   * the end of a relative path, src/b/x.txt was shown the diff of src/a/x.txt.
+   */
+  function samePath(a, b) {
+    const clean = (p) => String(p || "").replace(/\\/g, "/").replace(/^(\.\/)+/, "");
+    const isFull = (p) => /^([a-z]:)?\//i.test(p);
+    const x = clean(a);
+    const y = clean(b);
+    if (!x || !y) return false;
+    if (x === y) return true;
+    if (isFull(x) === isFull(y)) return false;
+    return isFull(x) ? x.endsWith("/" + y) : y.endsWith("/" + x);
   }
 
   function findDiffForPath(filePath) {
     if (!filePath) return null;
-    const norm = filePath.replace(/\\/g, "/");
-    if (pendingState.diff.length) {
-      const hit = pendingState.diff.find((d) => diffPathMatches(d.path, norm));
-      if (hit) {
-        return hit;
-      }
-    }
-    // Changes already written to disk. The core computes the same before/after
-    // it computes for a dry run, so a turn that applies as it goes shows the
-    // same diff as one that waits for approval. Without this the block falls
-    // back to what it can rebuild from the call's arguments — for `write` that
-    // is before="" and a rewritten file renders as entirely new lines.
-    if (appliedDiffs.length) {
-      const hit = appliedDiffs.find((d) => diffPathMatches(d.path, norm));
-      if (hit) {
-        return hit;
-      }
+    // Changes already written to disk come second. The core computes the same
+    // before/after it computes for a dry run, so a turn that applies as it goes
+    // shows the same diff as one that waits for approval. Without this the
+    // block falls back to what it can rebuild from the call's arguments — for
+    // `write` that is before="" and a rewritten file renders as entirely new
+    // lines.
+    for (const known of [pendingState.diff, appliedDiffs]) {
+      const hit = known.find((d) => samePath(d.path, filePath));
+      if (hit) return hit;
     }
     for (const block of toolBlocks.values()) {
-      if (!isMutatingToolBlock(block)) continue;
-      const fp = block.dataset.filePath || "";
-      if (!fp) continue;
-      const p = fp.replace(/\\/g, "/");
-      if (
-        p !== norm &&
-        !p.endsWith("/" + norm) &&
-        !norm.endsWith("/" + p) &&
-        basename(p) !== basename(norm)
-      ) {
-        continue;
-      }
+      if (!isMutatingToolBlock(block) || !samePath(block.dataset.filePath, filePath)) continue;
       if (block.dataset.diffBefore !== undefined || block.dataset.diffAfter !== undefined) {
         return {
-          path: fp,
+          path: block.dataset.filePath,
           before: block.dataset.diffBefore || "",
           after: block.dataset.diffAfter || "",
         };
@@ -372,15 +377,19 @@
     else discardPendingChanges([path]);
   }
 
+  /**
+   * Both sides of a diff as lines. An empty side has none — a new file is all
+   * "+", without a "−" for a blank line that never was — and the line break
+   * that ends a file starts no line after it. It is kept as one only where the
+   * sides differ in it, so that a break that came or went still shows.
+   */
+  function diffSides(before, after) {
+    const ended = [before, after].every((t) => !t || t.endsWith("\n"));
+    return [before, after].map((t) => (t ? (ended ? t.slice(0, -1) : t).split("\n") : []));
+  }
+
   function countDiffStats(before, after) {
-    const bLines = (before || "").split("\n");
-    const aLines = (after || "").split("\n");
-    if (!before && after) {
-      return { add: aLines.length, del: 0 };
-    }
-    if (before && !after) {
-      return { add: 0, del: bLines.length };
-    }
+    const [bLines, aLines] = diffSides(before, after);
     const freq = new Map();
     for (const line of bLines) {
       freq.set(line, (freq.get(line) || 0) + 1);
@@ -430,10 +439,7 @@
 
   /** Myers-style line alignment for side-by-side diff panes. */
   function alignDiffLines(before, after) {
-    // An empty side has no lines, not one empty line: a new file is all "+",
-    // without a "−" for a blank line that never was.
-    const a = before ? before.split("\n") : [];
-    const b = after ? after.split("\n") : [];
+    const [a, b] = diffSides(before, after);
     const n = a.length;
     const m = b.length;
     const dp = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));

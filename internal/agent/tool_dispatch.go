@@ -248,6 +248,7 @@ func (a *Agent) repeatRefusal(cb *guard.CircuitBreaker, history *[]llm.Message, 
 			stopMsg := "⛔ The tool «" + name + "» was called too many times with identical arguments — the result is already in your history. Proceed with edit/write or use different arguments."
 			a.logf("tool_call name=%s read_only_doom_blocked", name)
 			a.recordBlocked(name, "read-only call repeated with identical arguments")
+			a.reportCallSkipped(steps, name, toolCallID, skippedRepeat)
 			*history = append(*history, llm.Message{
 				Role:       llm.RoleTool,
 				ToolCallID: toolCallID,
@@ -263,14 +264,7 @@ func (a *Agent) repeatRefusal(cb *guard.CircuitBreaker, history *[]llm.Message, 
 		stopMsg := duplicateCallRefusal(name)
 		a.logf("tool_call name=%s dedup_blocked", name)
 		a.recordBlocked(name, "duplicate call with identical arguments")
-		if a.opts.OnEvent != nil {
-			a.opts.OnEvent(AgentEvent{Step: steps, Stream: llm.StreamEvent{
-				Kind:         llm.StreamEventToolCallCompleted,
-				ToolCallName: name,
-				ToolCallID:   toolCallID,
-				Content:      "[dedup blocked]",
-			}})
-		}
+		a.reportCallSkipped(steps, name, toolCallID, skippedDuplicate)
 		*history = append(*history, llm.Message{
 			Role:       llm.RoleTool,
 			ToolCallID: toolCallID,

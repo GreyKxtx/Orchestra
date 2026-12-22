@@ -213,7 +213,7 @@
     assistantTurnInner.className = "turn-inner";
     assistantTurn.appendChild(assistantTurnInner);
     messagesEl.appendChild(assistantTurn);
-    messagesEl.scrollTop = messagesEl.scrollHeight;
+    followLog();
     return assistantTurnInner;
   }
 
@@ -432,21 +432,6 @@
     return parts[parts.length - 1] || path;
   }
 
-  function normalizePath(p) {
-    return (p || "").replace(/\\/g, "/").toLowerCase();
-  }
-
-  function pathsMatch(a, b) {
-    const na = normalizePath(a);
-    const nb = normalizePath(b);
-    if (!na || !nb) return false;
-    if (na === nb) return true;
-    if (na.endsWith("/" + nb) || nb.endsWith("/" + na)) return true;
-    const ba = basename(na);
-    const bb = basename(nb);
-    return ba !== "" && ba === bb;
-  }
-
   function bindPendingReviewListEvents() {
     if (!pendingReviewListEl || pendingReviewListEl.dataset.bound === "1") return;
     pendingReviewListEl.dataset.bound = "1";
@@ -602,4 +587,5 @@
     if (lines._diffDraw !== token) return;
     lines.replaceChildren(...fresh.childNodes);
     applyDiffFold(block, diffWrap, lines, stats);
+    followLog();
   }

@@ -318,6 +318,7 @@
 
     if (msg.method === "agent/event") {
       const ev = msg.params || {};
+      noteChatStarted(projectId, sessionId);
       switch (ev.type) {
         case "tool_call_start":
         case "message_delta":

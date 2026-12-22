@@ -1031,8 +1031,14 @@
     try {
       turnResult = await turn.done;
     } catch (err) {
-      failed = true;
-      tell(projectId, sessionId, { type: "error", message: reasonOf(err) });
+      const message = reasonOf(err);
+      // A stopped call answers with whatever the cancelled work said last.
+      failed = !(st.stopRequested && /\bcancell?ed\b/i.test(message));
+      tell(
+        projectId,
+        sessionId,
+        failed ? { type: "error", message } : { type: "systemNote", text: i18n("turn.stopped") }
+      );
     } finally {
       // The record and the rail always tell the truth, whichever chat is on
       // screen; only the renderer is gated.
@@ -1043,6 +1049,8 @@
       // to take its prompt down, and an answer to it would go nowhere.
       dropTurnAsk(projectId);
       renderProjects();
+      // The chat moved to the top and may have been named by this turn.
+      void refreshSessionList(projectId);
       // Write the answer into the session before anything else: the core
       // records the person's message when the turn starts and nothing else,
       // so an answer this page does not save is gone when the session is

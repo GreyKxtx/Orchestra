@@ -881,6 +881,30 @@ test("stopping a turn returns what waited for it to the composer", async () => {
   assert.ok(back && back.text === "with a lexer first", "the undelivered message was lost");
 });
 
+// The answer to a stopped call is whatever the cancelled work said, and the
+// person who pressed Stop read "SSE read error: context canceled" in red.
+test("a turn the person stopped ends with a note, and one that broke with its error", async () => {
+  for (const [stop, message, want] of [
+    [true, "SSE read error: context canceled", "systemNote"],
+    [true, "cancelled", "systemNote"],
+    // It broke before the stop reached it: the reason is worth reading.
+    [true, "model not found", "error"],
+    [false, "SSE read error: context canceled", "error"],
+  ]) {
+    const b = await ready(loadBundle());
+    dispatch(b, sendMsg("build the parser"));
+    const turn = b.sent.find((m) => m.method === "session.message");
+    if (stop) dispatch(b, { type: "cancelTurn" });
+    b.inbound.length = 0;
+    b.deliver({ jsonrpc: "2.0", id: turn.id, error: { code: -32000, message } });
+    for (let i = 0; i < 5; i++) await tick();
+    const told = b.inbound.filter((m) => m.type === "error" || m.type === "systemNote");
+    assert.deepEqual(told.map((m) => m.type), [want], `${message} (stop: ${stop})`);
+    if (want === "systemNote") assert.doesNotMatch(told[0].text, /cancell?ed/);
+    assert.equal(b.inbound.find((m) => m.type === "turnComplete").ok, want === "systemNote", "stopped is not failed");
+  }
+});
+
 // Stop while the agent waits on a question: the turn ends with an error and no
 // step "done" ever comes. The question stayed in the dock, and an answer to it
 // went to a request nobody was waiting on — "I answered and nothing happened".
@@ -2700,6 +2724,88 @@ test("the header's tab strip is the open project's session list, and closing a t
   assert.ok(after, "closing a tab did not repaint the strip");
   assert.deepEqual(after.tabs.map((t) => t.id), ["s-A"]);
   assert.equal(after.activeId, "s-A", "closing another tab moved the session on screen");
+});
+
+// The core writes a chat down with its first message and names it after that.
+// The page read the list when it opened the chat, before there was anything to
+// list, and never again: the rail said "0 chats" and "New chat" for as long as
+// the person stayed in it.
+test("a new chat gets its name in the rail with its first message, and the list is read again when the turn ends", async () => {
+  const b = await handshake(loadBundle());
+  answer(b, "session.list", { sessions: [] });
+  await tick();
+  b.sent.length = 0;
+  dispatch(b, { type: "send", text: "rename the gauge", mode: "build", profile: "", allowExec: false, files: [] });
+  assert.equal(b.sent.filter((m) => m.method === "session.list").length, 0);
+  const turn = b.sent.find((m) => m.method === "session.message");
+
+  const step = (content) =>
+    b.deliver({ jsonrpc: "2.0", method: "agent/event", params: { type: "message_delta", content, session_id: "s-1" } });
+  step("On ");
+  step("it.");
+  await tick();
+  const asked = b.sent.filter((m) => m.method === "session.list");
+  assert.equal(asked.length, 1, "the first word of a chat the list does not have asks for the list, once");
+  b.inbound.length = 0;
+  b.deliver({
+    jsonrpc: "2.0",
+    id: asked[0].id,
+    result: { sessions: [{ id: "s-1", title: "rename the gauge", updated_at: "2026-12-22T10:00:00Z" }] },
+  });
+  await tick();
+  const tabs = b.inbound.filter((m) => m.type === "sessionTabs").pop();
+  assert.equal(tabs && tabs.tabs[0].title, "rename the gauge");
+
+  b.sent.length = 0;
+  step(" Done.");
+  await tick();
+  assert.equal(b.sent.filter((m) => m.method === "session.list").length, 0, "a chat the list has is not asked about again");
+  b.deliver({ jsonrpc: "2.0", id: turn.id, result: {} });
+  await tick();
+  assert.equal(b.sent.filter((m) => m.method === "session.list").length, 1, "the list is as old as the turn that just ended");
+});
+
+// Every event put the log at its end, so nobody could read back while an
+// answer was coming: the page was pulled away several times a second.
+test("the chat follows the answer until the reader scrolls up, and again once they are back at the end", async () => {
+  const b = await handshake(loadBundle());
+  const log = b.elementById("messages");
+  Object.assign(log, { scrollHeight: 1000, clientHeight: 200, scrollTop: 800 });
+  const scrollTo = (top) => {
+    log.scrollTop = top;
+    for (const fn of log._listeners.scroll || []) fn({ target: log });
+  };
+  const grow = (msg) => {
+    log.scrollHeight += 100;
+    b.post(msg);
+    // What the browser does with an assignment past the end.
+    if (log.scrollTop > log.scrollHeight - log.clientHeight) scrollTo(log.scrollHeight - log.clientHeight);
+    return log.scrollHeight - log.clientHeight - log.scrollTop;
+  };
+  const delta = { type: "delta", content: "word " };
+  assert.equal(grow(delta), 0, "a reader at the end is kept there");
+
+  scrollTo(300);
+  const calls = [
+    delta,
+    { type: "reasoningDelta", content: "hm" },
+    { type: "toolBlock", phase: "start", toolCallId: "t1", toolName: "read" },
+    { type: "toolBlock", phase: "complete", toolCallId: "t1", toolName: "read", content: "{}" },
+    { type: "systemNote", text: "note" },
+  ];
+  for (const msg of calls) {
+    grow(msg);
+    assert.equal(log.scrollTop, 300, `${msg.type} pulled the reader away`);
+  }
+
+  scrollTo(log.scrollHeight - log.clientHeight - 10);
+  assert.equal(grow(delta), 0, "back at the end, the log follows again");
+
+  scrollTo(300);
+  assert.equal(grow({ type: "userEcho", text: "next" }), 0, "one's own message is always shown");
+  scrollTo(300);
+  b.post({ type: "clearMessages" });
+  assert.equal(grow(delta), 0, "another chat opens at its end");
 });
 
 test("clearMessages also clears the trajectory", async () => {
