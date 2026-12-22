@@ -4,6 +4,9 @@
 // followed by a Markdown body used as the agent system prompt.
 package skills
 
+// BaseBuild is the one value of Skill.Base.
+const BaseBuild = "build"
+
 // Skill is a parsed skill definition. Source is the absolute file path
 // the skill was loaded from (empty when constructed in tests). Origin
 // classifies where the file came from (project / user / pack-<id>) and
@@ -15,6 +18,13 @@ type Skill struct {
 	Tools       []string `yaml:"tools,omitempty"`
 	Model       string   `yaml:"model,omitempty"`
 	Provider    string   `yaml:"provider,omitempty"`
+
+	// Base says what the skill builds on. Empty: nothing — the body is the
+	// whole system prompt, and a skill without tools reads and does not write.
+	// BaseBuild: the build agent — its system prompt (.orchestra/system.txt
+	// included) stays, a skill without tools has build's, and the body goes
+	// into the user turn with the task: at $ARGUMENTS, or in front of it.
+	Base string `yaml:"base,omitempty"`
 
 	// CompletionMarkers lists strings the workflow runner watches for in the
 	// final output to detect stage completion (e.g. "## RESEARCH COMPLETE",

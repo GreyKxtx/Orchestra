@@ -46,12 +46,12 @@ func TestRun_AStagesMaxStepsReachItsChild(t *testing.T) {
 }
 
 // Every execution keeps what it came to; the workers of a parallel stage are
-// one outcome. A worker that closed without a word says that it ran.
+// one outcome. A worker that closed without a word says what it changed.
 func TestRun_AnExecutionKeepsItsOutcome(t *testing.T) {
 	w := &Workflow{Name: "w", Stages: []Stage{{ID: "a", Skill: "sa", Parallel: 2, Inputs: []string{"$ARGUMENTS"}}}}
 	inv := &outcomeInvoker{}
 	inv.next = func(StageCall) (*StageOutcome, error) {
-		out := &StageOutcome{Steps: 3, Patches: []patches.Patch{{Path: "a.txt"}}}
+		out := &StageOutcome{Steps: 3, Patches: []patches.Patch{{Type: patches.TypeFileWriteAtomic, Path: "a.txt"}}}
 		if len(inv.calls) == 1 {
 			out.Output = "spoke"
 		}
@@ -68,7 +68,7 @@ func TestRun_AnExecutionKeepsItsOutcome(t *testing.T) {
 	if out.Steps != 6 || len(out.Patches) != 2 {
 		t.Errorf("outcome = %+v", out)
 	}
-	if !strings.Contains(res.Outputs["a"], "spoke") || !strings.Contains(res.Outputs["a"], `skill "sa" finished (no text output; 1 patch(es))`) {
+	if !strings.Contains(res.Outputs["a"], "spoke") || !strings.Contains(res.Outputs["a"], "finished without a text answer. It changed:\n[write_atomic] a.txt (0 bytes)") {
 		t.Errorf("output = %q", res.Outputs["a"])
 	}
 }

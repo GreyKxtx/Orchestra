@@ -157,15 +157,11 @@ type childCall struct {
 	onEvent  func(agent.AgentEvent)
 }
 
-// runChild runs s as a child agent: its body as the system prompt, its tools
-// as the tool list, its provider or model when it names one, on a layer of
-// its own that commits when the child succeeds. The outcome says what the
-// child managed even when err is set; it is nil when none was started.
-//
-// An empty task is a normal way to run a command — its body carries the
-// instructions — and the child is asked to run it.
+// runChild runs s as a child agent, on a layer of its own that commits when
+// the child succeeds. The outcome says what the child managed even when err is
+// set; it is nil when none was started.
 func (r *Runner) runChild(ctx context.Context, s *skills.Skill, call childCall) (*app.ChildOutcome, error) {
-	systemPrompt, err := skills.PrepareBody(s.Body, call.task, r.c.Refs)
+	systemPrompt, goal, err := r.promptOf(s, call.task)
 	if err != nil {
 		return nil, fmt.Errorf("skill %q: %w", s.Name, err)
 	}
@@ -187,13 +183,6 @@ func (r *Runner) runChild(ctx context.Context, s *skills.Skill, call childCall) 
 		o.OnEvent = call.onEvent
 	})
 
-	// The skill's body is the instruction (it is the system prompt), but the
-	// agent still needs a user turn to answer; a command run with nothing
-	// after its name gets one that says what was asked.
-	goal := strings.TrimSpace(call.task)
-	if goal == "" {
-		goal = "Run the /" + s.Name + " command."
-	}
 	out, err := app.RunChild(ctx, app.ChildRun{
 		Client:    m.client,
 		Validator: r.c.Validator,
@@ -209,10 +198,40 @@ func (r *Runner) runChild(ctx context.Context, s *skills.Skill, call childCall) 
 	return out, nil
 }
 
+// promptOf is what s's child is told: the skill's body as the system prompt
+// and the task as the user turn. A skill on the build agent keeps that agent's
+// own system prompt (system is empty) and brings its body with the task.
+//
+// An empty task is a normal way to run a command — its body carries the
+// instructions — but the agent still needs a user turn to answer, so it gets
+// one that says what was asked.
+func (r *Runner) promptOf(s *skills.Skill, task string) (system, goal string, err error) {
+	body, err := skills.ExpandRefs(s.Body, r.c.Refs)
+	if err != nil {
+		return "", "", err
+	}
+	goal = strings.TrimSpace(task)
+	if s.Base != skills.BaseBuild {
+		if goal == "" {
+			goal = "Run the /" + s.Name + " command."
+		}
+		return strings.ReplaceAll(body, "$ARGUMENTS", task), goal, nil
+	}
+	if !strings.Contains(body, "$ARGUMENTS") {
+		body = strings.TrimSpace(body) + "\n\n$ARGUMENTS"
+	}
+	return "", strings.TrimSpace(strings.ReplaceAll(body, "$ARGUMENTS", goal)), nil
+}
+
 // toolsOf is the tool list of s's child: what the skill names, as far as the
-// run's consent goes, or the read-only list every child without one gets.
+// run's consent goes. One that names none has build's list when it is based on
+// build — nil, which the agent fills in — and else the read-only list every
+// child without one gets.
 func (r *Runner) toolsOf(s *skills.Skill) ([]llm.ToolDef, error) {
 	if len(s.Tools) == 0 {
+		if s.Base == skills.BaseBuild {
+			return nil, nil
+		}
 		return tools.ListToolsForChild(), nil
 	}
 	for _, t := range s.Tools {

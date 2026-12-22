@@ -46,6 +46,7 @@ func stageOutcome(out *app.ChildOutcome) *workflow.StageOutcome {
 		Reason:     out.Reason,
 	}
 	if out.Result != nil {
+		o.Answered = out.Result.SubtaskResult != ""
 		o.Patches, o.Ops = out.Result.Patches, out.Result.Ops
 	}
 	return o

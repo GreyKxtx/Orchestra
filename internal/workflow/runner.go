@@ -37,7 +37,10 @@ type StageCall struct {
 type StageOutcome struct {
 	// Output is the child's answer: its task_result, else its closing words.
 	Output string
-	Steps  int
+	// Answered: the child gave Output through task_result. Otherwise it is
+	// what the child happened to close with.
+	Answered bool
+	Steps    int
 
 	// Incomplete: the child was stopped before it finished, and Reason says
 	// by what.
@@ -148,6 +151,7 @@ func Run(ctx context.Context, w *Workflow, inv StageInvoker, markersFor func(ski
 	result := &RunResult{Outputs: make(map[string]string, len(w.Stages))}
 	done := make(map[string]bool, len(w.Stages))
 	attempts := make(map[string]int, len(w.Stages))
+	last := make(map[string]*StageOutcome, len(w.Stages))
 
 	for {
 		if ctx.Err() != nil {
@@ -181,7 +185,7 @@ func Run(ctx context.Context, w *Workflow, inv StageInvoker, markersFor func(ski
 			s := s
 			attempts[s.ID]++
 			attempt := attempts[s.ID]
-			query := inputs.query(s, attempt, result.Outputs)
+			query := inputs.query(s, attempt, last)
 			maxAttempts := effectiveMaxAttempts(s)
 			markers := markersFor(s.Skill)
 			wg.Add(1)
@@ -195,7 +199,12 @@ func Run(ctx context.Context, w *Workflow, inv StageInvoker, markersFor func(ski
 					resultsCh <- stageResult{id: s.ID, attempt: attempt, err: runErr}
 					return
 				}
-				marker := detectMarker(out.Output, markers, s.OnMarker, s.LoopUntilMarker)
+				var marker string
+				if s.Verdict {
+					marker, out.Output = readVerdict(out)
+				} else {
+					marker = detectMarker(out.Output, markers, s.OnMarker, s.LoopUntilMarker)
+				}
 				action, spent := decideAction(s, marker, attempt, maxAttempts)
 				if opts.OnStageDone != nil {
 					opts.OnStageDone(s.ID, attempt, out.Output, marker, action)
@@ -243,6 +252,7 @@ func Run(ctx context.Context, w *Workflow, inv StageInvoker, markersFor func(ski
 				result.Exhausted = append(result.Exhausted, r.id)
 			}
 			result.Outputs[r.id] = r.out.Output
+			last[r.id] = r.out
 			// FinalStage tracks the highest-topo-index stage we've completed.
 			if cur, ok := topoIdx[result.FinalStage]; !ok || topoIdx[r.id] > cur {
 				result.FinalStage = r.id
@@ -376,7 +386,12 @@ func decideAction(s *Stage, marker string, attempt, maxAttempts int) (action str
 // runStage executes the stage, honouring Parallel > 1 by fanning out.
 func runStage(ctx context.Context, inv StageInvoker, s *Stage, call StageCall) (*StageOutcome, error) {
 	if s.Parallel <= 1 {
-		return runWorker(ctx, inv, call)
+		out, err := runWorker(ctx, inv, call)
+		if err == nil && !s.Verdict {
+			// Nothing said is a verdict of its own.
+			out.saySomething(call.Skill)
+		}
+		return out, err
 	}
 	outs := make([]*StageOutcome, s.Parallel)
 	errs := make([]error, s.Parallel)
@@ -395,6 +410,7 @@ func runStage(ctx context.Context, inv StageInvoker, s *Stage, call StageCall) (
 		if errs[i] != nil {
 			return nil, fmt.Errorf("parallel worker %d: %w", i, errs[i])
 		}
+		out.saySomething(call.Skill)
 		parts[i] = out.Output
 		all.Steps += out.Steps
 		all.Patches = append(all.Patches, out.Patches...)
@@ -404,21 +420,26 @@ func runStage(ctx context.Context, inv StageInvoker, s *Stage, call StageCall) (
 	return all, nil
 }
 
-// runWorker is one child of a stage. One that closes without a word — a coder
-// whose answer is its patches — still leaves the stages after it a line that
-// says it ran.
+// runWorker is one child of a stage, as an outcome of its own to change.
 func runWorker(ctx context.Context, inv StageInvoker, call StageCall) (*StageOutcome, error) {
 	out, err := inv.InvokeStage(ctx, call)
 	if err != nil {
 		return nil, err
 	}
 	if out == nil {
-		out = &StageOutcome{}
+		return &StageOutcome{}, nil
 	}
-	if strings.TrimSpace(out.Output) == "" {
-		out.Output = fmt.Sprintf("skill %q finished (no text output; %d patch(es))", call.Skill, len(out.Patches))
+	own := *out
+	return &own, nil
+}
+
+// saySomething fills in the output of a child that did its work without a
+// word — a coder whose answer is its patches — so that the stages after it
+// hear of the work. One that did nothing either has nothing to say.
+func (o *StageOutcome) saySomething(skill string) {
+	if changes := o.changes(); strings.TrimSpace(o.Output) == "" && changes != "" {
+		o.Output = fmt.Sprintf("skill %q finished without a text answer. It changed:\n%s", skill, changes)
 	}
-	return out, nil
 }
 
 // detectMarker scans output for the first marker line that matches any known

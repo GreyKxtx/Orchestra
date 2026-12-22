@@ -402,3 +402,17 @@ func wfNames(ws []*Workflow) []string {
 	}
 	return out
 }
+
+// apply: at_end is the only value there is; anything else is a typo that
+// would otherwise write to disk when its author thought it did not.
+func TestLoad_ChecksApply(t *testing.T) {
+	dir := t.TempDir()
+	const stages = "\nstages:\n  - id: a\n    skill: x\n"
+	w, err := Load(writeWF(t, dir, "ok.yaml", "name: w\napply: at_end"+stages))
+	if err != nil || w.Apply != ApplyAtEnd {
+		t.Fatalf("workflow = %+v, %v", w, err)
+	}
+	if _, err := Load(writeWF(t, dir, "bad.yaml", "name: w\napply: at-end"+stages)); err == nil || !strings.Contains(err.Error(), "at_end") {
+		t.Fatalf("err = %v, want the value it takes", err)
+	}
+}
