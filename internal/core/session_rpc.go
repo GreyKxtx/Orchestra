@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 
@@ -21,8 +20,6 @@ import (
 	"github.com/orchestra/orchestra/internal/sessionfile"
 	"github.com/orchestra/orchestra/internal/tools"
 	"github.com/orchestra/orchestra/llm"
-	"github.com/orchestra/orchestra/patch/applier"
-	"github.com/orchestra/orchestra/patch/fsutil"
 	"github.com/orchestra/orchestra/patch/ops"
 	"github.com/orchestra/orchestra/patch/patches"
 	"github.com/orchestra/orchestra/protocol"
@@ -145,7 +142,11 @@ type SessionGetResult struct {
 	CostUSD    float64                 `json:"cost_usd,omitempty"`
 	HistoryLen int                     `json:"history_len"`
 	HasPending bool                    `json:"has_pending,omitempty"`
-	Restored   bool                    `json:"restored,omitempty"`
+	// Pending is what HasPending names: the edits waiting for the user's word
+	// and their diffs against the disk, in the shape of a pending_ops event,
+	// so a reopened chat gets its review bar back.
+	Pending  *wire.PendingOps `json:"pending,omitempty"`
+	Restored bool             `json:"restored,omitempty"`
 	// ExternalTurn is true while another core process (detached background
 	// core) is still running a turn on this session. UIs should show a
 	// neutral notice and poll session.get until it clears — the refreshed
@@ -191,6 +192,18 @@ func (c *Core) SessionGet(params SessionGetParams) (*SessionGetResult, error) {
 		}
 	}
 
+	pending := sess.Turn(c.tools).PendingOps()
+	var pendingView *wire.PendingOps
+	if len(pending) > 0 {
+		view, err := c.pendingView(context.Background(), pending)
+		if err != nil {
+			// The flag still says that something waits.
+			fmt.Fprintf(os.Stderr, "core: session %s: %v\n", sess.ID, err)
+		} else {
+			pendingView = &view
+		}
+	}
+
 	sess.Lock()
 	defer sess.Unlock()
 	ui := withToolArgs(sess.UIMessages(), sess.History)
@@ -203,7 +216,8 @@ func (c *Core) SessionGet(params SessionGetParams) (*SessionGetResult, error) {
 		PlanPath:     sess.PlanPath(),
 		CostUSD:      sess.CostUSD(),
 		HistoryLen:   len(sess.History),
-		HasPending:   sess.HasPending(),
+		HasPending:   len(pending) > 0,
+		Pending:      pendingView,
 		Restored:     sessionLooksRestoredLocked(sess),
 		ExternalTurn: externalTurn,
 		ExternalPID:  externalPID,
@@ -578,6 +592,14 @@ func (c *Core) SessionMessage(ctx context.Context, params SessionMessageParams) 
 	turn := sess.Turn(c.tools)
 	turn.Begin(params.Apply, params.SessionID, memory.ConfigFrom(c.cfg.Memory))
 	defer turn.End()
+	news := c.newPendingNews(sess, turn)
+	if resumed == nil {
+		// Inside this turn, after the message that opens it: a rewind to the
+		// message takes the note away with everything that followed.
+		if note := c.pendingEditsNote(turn, params.Apply); note != "" {
+			inHistory = append(inHistory, llm.Message{Role: llm.RoleUser, Content: note})
+		}
+	}
 
 	// The turn's checkpoint: after each step and each change of the task
 	// graph, the history, the staged edits and the graph, for
@@ -595,6 +617,7 @@ func (c *Core) SessionMessage(ctx context.Context, params SessionMessageParams) 
 		MaxSteps: params.MaxSteps, MaxInvalidRetries: params.MaxInvalidRetries, MaxPromptBytes: params.MaxPromptBytes,
 		SessionID: params.SessionID, TurnStart: turnStart, UIText: params.Content,
 	}, turn)
+	ck.beforeSave = func() { c.savePending(sess) }
 	if resumed != nil {
 		ck.resumeFrom(resumed)
 	}
@@ -635,18 +658,20 @@ func (c *Core) SessionMessage(ctx context.Context, params SessionMessageParams) 
 	ck.setMode(launch.EffectiveMode)
 	ck.setTasks(launch.TaskRunner)
 	if resumed != nil {
-		inHistory = restoreRun(turnCtx, resumed, turn, launch.TaskRunner)
+		turn.Overlay().OwnStaged(ownStaged(resumed))
+		inHistory = resumeHistory(turnCtx, resumed, len(turn.PendingOps()), launch.TaskRunner)
 	}
 
 	// Persist todos as soon as todowrite succeeds so a crash / cancel mid-turn
 	// (or reopen before SessionMessage returns) does not lose the checklist.
+	// The pending edits likewise, at every event that reports them.
 	innerOnEvent := launch.Opts.OnEvent
 	launch.Opts.OnEvent = func(ev agent.AgentEvent) {
-		if ev.Stream.Kind == llm.StreamEventTodosUpdated {
+		switch ev.Stream.Kind {
+		case llm.StreamEventTodosUpdated:
 			persistSessionTodos(c.workspaceRoot, sess, ev.Stream.Content)
-		}
-		if !params.Apply && ev.Stream.Kind == llm.StreamEventPendingOps {
-			persistSessionPendingFromEvent(c.workspaceRoot, sess, ev.Stream.Content)
+		case llm.StreamEventPendingOps:
+			ev = news.observe(ev)
 		}
 		if innerOnEvent != nil {
 			innerOnEvent(ev)
@@ -693,6 +718,10 @@ func (c *Core) SessionMessage(ctx context.Context, params SessionMessageParams) 
 	}
 	launch.noteOutcome(res, err)
 	ck.finish(err)
+	// After the checkpoint, which records what was still running so a resume
+	// starts it again: a task that committed its edits once the pending ones
+	// were taken stock of would leave them staged with nobody told.
+	launch.TaskRunner.Close()
 	finalizeAgentUsage(launch.Usage, c.workspaceRoot)
 	profileName := launch.Profile
 
@@ -709,7 +738,10 @@ func (c *Core) SessionMessage(ctx context.Context, params SessionMessageParams) 
 	// Always persist whatever history we have — including failed turns.
 	// Previously err != nil skipped ReplaceHistory, so TUI reopen showed the
 	// chat (ui_sync) while agent history was empty and the model re-explored.
-	c.persistSessionTurn(sess, outHistory, res, launch.Opts.PlanPath, profileName, applyOutput, params.Apply)
+	c.persistSessionTurn(sess, outHistory, res, launch.Opts.PlanPath, profileName, applyOutput)
+	if ev, ok := news.closing(); ok {
+		launch.Opts.OnEvent(ev)
+	}
 
 	// turn_end fires for failed turns too: an audit or notification hook that
 	// only ever hears about successes reports a quiet day when the turn died.
@@ -764,32 +796,6 @@ func (c *Core) SessionMessage(ctx context.Context, params SessionMessageParams) 
 		out.Applied = false
 	}
 	return out, nil
-}
-
-// persistSessionTurn writes agent history (+ todos/pending when present) to the
-// in-memory session and snapshots to disk. Safe to call after failed turns —
-// empty outHistory is a no-op for ReplaceHistory only when nil; we still want
-// to keep prior history if the agent returned nothing.
-func persistSessionPendingFromEvent(workspaceRoot string, sess *coresession.Session, content string) {
-	if sess == nil || strings.TrimSpace(content) == "" {
-		return
-	}
-	var payload struct {
-		Ops     []ops.AnyOp `json:"ops"`
-		Applied bool        `json:"applied"`
-	}
-	if err := json.Unmarshal([]byte(content), &payload); err != nil {
-		return
-	}
-	if payload.Applied || len(payload.Ops) == 0 {
-		return
-	}
-	sess.Lock()
-	sess.SetPending(payload.Ops)
-	sess.Unlock()
-	if snapErr := sess.Snapshot(workspaceRoot); snapErr != nil {
-		fmt.Fprintf(os.Stderr, "core: session %s pending snapshot failed: %v\n", sess.ID, snapErr)
-	}
 }
 
 // persistMidTurnHistory writes partial-turn history to disk so a crash mid-turn
@@ -864,12 +870,15 @@ func countOpenTodoItems(todos []tools.TodoItem) int {
 	return n
 }
 
+// persistSessionTurn writes the turn's history, todos and pending edits to the
+// in-memory session and snapshots to disk. Safe to call after failed turns: a
+// nil outHistory keeps the history there was, and what is pending comes from
+// the turn's overlay, however the turn ended.
 func (c *Core) persistSessionTurn(
 	sess *coresession.Session,
 	outHistory []llm.Message,
 	res *agent.Result,
 	planPath, profileName, applyOutput string,
-	apply bool,
 ) {
 	if c == nil || sess == nil {
 		return
@@ -921,12 +930,8 @@ func (c *Core) persistSessionTurn(
 	}
 	if res != nil {
 		sess.SetTodos(res.Todos)
-		if !apply && len(res.Ops) > 0 {
-			sess.SetPending(res.Ops)
-		} else {
-			sess.SetPending(nil)
-		}
 	}
+	sess.SyncPending()
 	if planPath != "" {
 		sess.SetPlanPath(planPath)
 	}
@@ -939,311 +944,6 @@ func (c *Core) persistSessionTurn(
 	if snapErr := sess.Snapshot(c.workspaceRoot); snapErr != nil {
 		fmt.Fprintf(os.Stderr, "core: session %s snapshot failed: %v\n", sess.ID, snapErr)
 	}
-}
-
-type SessionApplyPendingResult struct {
-	Applied       bool                      `json:"applied"`
-	ApplyResponse *tools.FSApplyOpsResponse `json:"apply_response,omitempty"`
-	RemainingOps  []ops.AnyOp               `json:"remaining_ops,omitempty"`
-}
-
-type SessionDiscardPendingResult struct {
-	Discarded    bool        `json:"discarded"`
-	RemainingOps []ops.AnyOp `json:"remaining_ops,omitempty"`
-}
-
-// SessionDiscardPending drops staged overlay changes and session pending ops
-// without writing to disk (VS Code / TUI "reject all"). With Paths set it
-// drops only those files and leaves the rest of the turn pending, so a
-// reviewer can throw away one bad edit without losing the good ones — the
-// mirror of the Paths filter session.apply_pending already had.
-func (c *Core) SessionDiscardPending(params SessionDiscardPendingParams) (*SessionDiscardPendingResult, error) {
-	if c == nil {
-		return nil, protocol.NewError(protocol.ExecFailed, "core is nil", nil)
-	}
-	if strings.TrimSpace(params.SessionID) == "" {
-		return nil, protocol.NewError(protocol.InvalidLLMOutput, "session_id is empty", nil)
-	}
-	sess, err := c.sessions.GetOrLoad(c.workspaceRoot, params.SessionID)
-	if err != nil {
-		return nil, protocol.NewError(protocol.ExecFailed, err.Error(), map[string]any{"session_id": params.SessionID})
-	}
-
-	c.runMu.RLock()
-	defer c.runMu.RUnlock()
-	turn := sess.Turn(c.tools)
-
-	sess.Lock()
-	// With no Paths this returns (everything, nil) — the reject-all behaviour.
-	dropped, remaining := filterPendingOpsByPaths(sess.CopyPending(), params.Paths)
-	sess.SetPending(remaining)
-	sess.Unlock()
-
-	hadStaging := false
-	if turn != nil {
-		if len(params.Paths) > 0 {
-			// Drop only the named files from the overlay; the others stay
-			// staged so a later apply still has them.
-			for _, p := range filterStagedPaths(turn.ListStagedPaths(), params.Paths) {
-				hadStaging = true
-				turn.UnstagePath(p)
-			}
-		} else {
-			hadStaging = turn.HasStagedChanges()
-			turn.ClearStaged()
-		}
-	}
-
-	if snapErr := sess.Snapshot(c.workspaceRoot); snapErr != nil {
-		fmt.Fprintf(os.Stderr, "core: session %s discard snapshot failed: %v\n", sess.ID, snapErr)
-	}
-	return &SessionDiscardPendingResult{
-		Discarded:    len(dropped) > 0 || hadStaging,
-		RemainingOps: remaining,
-	}, nil
-}
-
-// SessionApplyPending applies ops stored from the last dry-run turn of the session.
-func (c *Core) SessionApplyPending(ctx context.Context, params SessionApplyPendingParams) (*SessionApplyPendingResult, error) {
-	if c == nil {
-		return nil, protocol.NewError(protocol.ExecFailed, "core is nil", nil)
-	}
-	if strings.TrimSpace(params.SessionID) == "" {
-		return nil, protocol.NewError(protocol.InvalidLLMOutput, "session_id is empty", nil)
-	}
-	sess, err := c.sessions.GetOrLoad(c.workspaceRoot, params.SessionID)
-	if err != nil {
-		return nil, protocol.NewError(protocol.ExecFailed, err.Error(), map[string]any{"session_id": params.SessionID})
-	}
-
-	sess.Lock()
-	allPending := sess.CopyPending()
-	sess.Unlock()
-
-	c.runMu.RLock()
-	defer c.runMu.RUnlock()
-	turn := sess.Turn(c.tools)
-
-	// The session's staging overlay is authoritative while it holds the
-	// turn's edits; the pending ops in the snapshot are the fallback after a
-	// core restart.
-	if turn.HasStagedChanges() {
-		return c.sessionApplyFromStaging(ctx, sess, turn, params, allPending)
-	}
-
-	pendingOps, remaining := filterPendingOpsByPaths(allPending, params.Paths)
-	if len(pendingOps) == 0 {
-		return &SessionApplyPendingResult{Applied: false}, nil
-	}
-	refreshPendingWriteHashes(c.workspaceRoot, pendingOps)
-
-	resp, err := c.tools.FSApplyOps(ctx, tools.FSApplyOpsRequest{
-		Ops:    pendingOps,
-		Backup: params.Backup,
-	})
-	if err != nil {
-		// Restore pending so the user can retry. Prepend original ops to any
-		// newer ops that a concurrent turn may have added while we were applying.
-		sess.Lock()
-		newer := sess.TakePending()
-		sess.SetPending(append(allPending, newer...))
-		sess.Unlock()
-		return nil, rpcApplyError(err)
-	}
-
-	sess.Lock()
-	if len(params.Paths) > 0 {
-		sess.SetPending(remaining)
-	} else {
-		sess.SetPending(nil)
-	}
-	sess.Unlock()
-
-	if len(remaining) == 0 {
-		turn.ClearStaged()
-	} else {
-		for _, op := range pendingOps {
-			if p := strings.TrimSpace(op.Path); p != "" {
-				turn.UnstagePath(p)
-			}
-		}
-	}
-	snapshotSettledPending(c.workspaceRoot, sess)
-
-	return &SessionApplyPendingResult{
-		Applied:       true,
-		ApplyResponse: resp,
-		RemainingOps:  remaining,
-	}, nil
-}
-
-func (c *Core) sessionApplyFromStaging(
-	ctx context.Context,
-	sess *coresession.Session,
-	turn *tools.Turn,
-	params SessionApplyPendingParams,
-	allPending []ops.AnyOp,
-) (*SessionApplyPendingResult, error) {
-	ctx = tools.WithTurn(ctx, turn)
-	paths := turn.ListStagedPaths()
-	if len(params.Paths) > 0 {
-		paths = filterStagedPaths(paths, params.Paths)
-	}
-	if len(paths) == 0 {
-		return &SessionApplyPendingResult{Applied: false}, nil
-	}
-
-	merged := &tools.FSApplyOpsResponse{
-		Diffs:        make([]applier.FileDiff, 0, len(paths)),
-		ChangedFiles: make([]string, 0, len(paths)),
-	}
-	for _, path := range paths {
-		resp, err := c.tools.CommitStagedPath(ctx, path, params.Backup)
-		if err != nil {
-			return nil, rpcApplyError(err)
-		}
-		if resp == nil {
-			continue
-		}
-		merged.Diffs = append(merged.Diffs, resp.Diffs...)
-		merged.ChangedFiles = append(merged.ChangedFiles, resp.ChangedFiles...)
-	}
-	if len(merged.ChangedFiles) == 0 && len(merged.Diffs) == 0 {
-		return &SessionApplyPendingResult{Applied: false}, nil
-	}
-
-	var remaining []ops.AnyOp
-	sess.Lock()
-	if len(params.Paths) > 0 {
-		_, remaining = filterPendingOpsByPaths(allPending, params.Paths)
-		sess.SetPending(remaining)
-	} else {
-		sess.SetPending(nil)
-	}
-	sess.Unlock()
-	snapshotSettledPending(c.workspaceRoot, sess)
-
-	return &SessionApplyPendingResult{
-		Applied:       true,
-		ApplyResponse: merged,
-		RemainingOps:  remaining,
-	}, nil
-}
-
-// snapshotSettledPending writes the session after its pending ops were
-// settled. The chat reloads the review bar from the session file: cleared only
-// in memory, the applied edits came back as pending — and could not be applied
-// again, a created file being there now.
-func snapshotSettledPending(workspaceRoot string, sess *coresession.Session) {
-	if err := sess.Snapshot(workspaceRoot); err != nil {
-		fmt.Fprintf(os.Stderr, "core: session %s apply snapshot failed: %v\n", sess.ID, err)
-	}
-}
-
-func rpcApplyError(err error) error {
-	if pe, ok := protocol.AsError(err); ok {
-		return pe
-	}
-	return protocol.NewError(protocol.ExecFailed, err.Error(), nil)
-}
-
-// refreshPendingWriteHashes re-reads disk so stored pending ops match the current
-// file before apply (session reload paths where overlay was cleared).
-func refreshPendingWriteHashes(workspaceRoot string, pendingOps []ops.AnyOp) {
-	root := strings.TrimSpace(workspaceRoot)
-	if root == "" {
-		return
-	}
-	for i := range pendingOps {
-		wa := pendingOps[i].WriteAtomic
-		if wa == nil {
-			continue
-		}
-		rel := filepath.ToSlash(strings.TrimSpace(wa.Path))
-		if rel == "" {
-			continue
-		}
-		abs := filepath.Join(root, filepath.FromSlash(rel))
-		b, err := os.ReadFile(abs)
-		if err != nil {
-			if os.IsNotExist(err) {
-				wa.Conditions.FileHash = ""
-				wa.Conditions.MustNotExist = true
-			}
-			continue
-		}
-		wa.Conditions.MustNotExist = false
-		wa.Conditions.FileHash = fsutil.ComputeSHA256(b)
-	}
-}
-
-func filterStagedPaths(staged []string, paths []string) []string {
-	if len(staged) == 0 || len(paths) == 0 {
-		return staged
-	}
-	out := make([]string, 0, len(staged))
-	for _, p := range staged {
-		if pendingPathMatches(p, paths) {
-			out = append(out, p)
-		}
-	}
-	return out
-}
-
-func filterPendingOpsByPaths(all []ops.AnyOp, paths []string) (toApply, remaining []ops.AnyOp) {
-	if len(all) == 0 {
-		return nil, nil
-	}
-	if len(paths) == 0 {
-		return append([]ops.AnyOp(nil), all...), nil
-	}
-	toApply = make([]ops.AnyOp, 0, len(all))
-	remaining = make([]ops.AnyOp, 0)
-	for _, op := range all {
-		if pendingPathMatches(op.Path, paths) {
-			toApply = append(toApply, op)
-		} else {
-			remaining = append(remaining, op)
-		}
-	}
-	return toApply, remaining
-}
-
-func pendingPathMatches(opPath string, paths []string) bool {
-	opPath = filepath.ToSlash(strings.TrimSpace(opPath))
-	if opPath == "" {
-		return false
-	}
-	for _, raw := range paths {
-		p := filepath.ToSlash(strings.TrimSpace(raw))
-		if p == "" {
-			continue
-		}
-		if pendingPathsEqual(opPath, p) {
-			return true
-		}
-	}
-	return false
-}
-
-func pendingPathsEqual(a, b string) bool {
-	a = filepath.Clean(a)
-	b = filepath.Clean(b)
-	a = filepath.ToSlash(a)
-	b = filepath.ToSlash(b)
-	if runtime.GOOS == "windows" {
-		if strings.EqualFold(a, b) {
-			return true
-		}
-	} else if a == b {
-		return true
-	}
-	if strings.HasSuffix(a, "/"+b) || strings.HasSuffix(b, "/"+a) {
-		return true
-	}
-	baseA := filepath.Base(a)
-	baseB := filepath.Base(b)
-	return baseA != "" && baseA == baseB
 }
 
 type SessionHistoryResult struct {

@@ -329,7 +329,8 @@ stateDiagram-v2
     Running --> SessionOpen : result (no patches)
     Running --> Pending : result (patches & !apply)
     Pending --> Applied : session.apply_pending
-    Pending --> SessionOpen : new session.message<br/>(replaces pending)
+    Pending --> SessionOpen : session.discard_pending
+    Pending --> Running : new session.message<br/>(carries pending)
     Running --> SessionOpen : session.cancel
     Applied --> SessionOpen
     SessionOpen --> Closed : session.close
@@ -338,7 +339,7 @@ stateDiagram-v2
 ```
 
 Ключевое:
-- `pending` патчи живут до следующего `session.message` или явного `apply_pending`;
+- `pending` правки живут, пока пользователь их не примет (`apply_pending`) или не отклонит (`discard_pending`): следующий `session.message` работает поверх них;
 - `cancel` прерывает текущий ход, но сессию не закрывает;
 - режим (`build`/`plan`) — атрибут *хода* (`session.message`), не сессии.
 

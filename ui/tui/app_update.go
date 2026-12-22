@@ -307,6 +307,10 @@ func (a *App) updateCoreMsg(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 		return a, nil, true
 	case diffRevertResultMsg:
 		return a, a.handleDiffRevertResult(m), true
+	case diffDiscardFailedMsg:
+		a.session.AppendSystemNotice(state.SystemKindError, "discard: "+m.err.Error())
+		a.chat.SetMessages(a.session.Messages)
+		return a, nil, true
 	case diffApplyResultMsg:
 		return a, a.handleDiffApplyResult(m), true
 	case attachResultMsg:

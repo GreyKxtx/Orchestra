@@ -24,6 +24,7 @@ type fakeCore struct {
 	uiSyncs         []string // session ids
 	appliedOps      [][]map[string]any
 	toolCalls       []string // tool names
+	discarded       []fakeDiscard
 
 	// MCP prompts.
 	mcpPrompts    []rpcclient.MCPPromptCommand
@@ -165,6 +166,13 @@ func (f *fakeCore) ApplyOps(_ context.Context, rawOps []map[string]any) error {
 	return nil
 }
 
+func (f *fakeCore) SessionDiscardPending(_ context.Context, sessionID string, paths []string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.discarded = append(f.discarded, fakeDiscard{SessionID: sessionID, Paths: paths})
+	return nil
+}
+
 func (f *fakeCore) ToolCall(_ context.Context, tool string, _ json.RawMessage) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -274,4 +282,9 @@ func (f *fakeCore) recordedPermAnswers() []fakePermAnswer {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return append([]fakePermAnswer(nil), f.permAnswers...)
+}
+
+type fakeDiscard struct {
+	SessionID string
+	Paths     []string
 }

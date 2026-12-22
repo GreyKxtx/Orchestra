@@ -68,10 +68,18 @@ func TestTurn_StagingIsPerTurn(t *testing.T) {
 	if !ta.HasStagedChanges() || !tb.HasStagedChanges() {
 		t.Fatal("a turn lost its staged edit")
 	}
-	// A session's next message starts clean; the other session keeps its edit.
+	// A session's next message goes on with the edit the user has not settled:
+	// it reads it, and does not count it as its own work. The other session
+	// has nothing to do with it.
 	ta.Begin(false, "a", memory.DefaultConfig())
-	if ta.HasStagedChanges() {
-		t.Fatal("Begin kept the previous message's staged edits")
+	if got := readIn(ctxA); !strings.Contains(got, "from a") {
+		t.Fatalf("after Begin turn a reads %q, want its waiting edit", got)
+	}
+	if own := ta.Overlay().StagedOps(); len(own) != 0 {
+		t.Fatalf("a message that changed nothing owns %d op(s)", len(own))
+	}
+	if len(ta.PendingOps()) != 1 {
+		t.Fatalf("pending = %+v, want a.txt", ta.PendingOps())
 	}
 	if got := readIn(ctxB); !strings.Contains(got, "from b") {
 		t.Fatalf("turn b lost its edit when turn a began a message: %q", got)

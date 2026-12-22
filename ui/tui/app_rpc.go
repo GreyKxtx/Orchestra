@@ -595,6 +595,12 @@ func (a *App) applyPendingOpsEvent(po *rpcclient.PendingOpsPayload) {
 		a.showDiffReview()
 		a.syncActionBar()
 		a.chat.SetMessages(a.session.Messages)
+	} else if a.review.PendingReview() {
+		// Nothing waits any more: the turn undid or wrote what did.
+		a.review.Reset()
+		a.session.RemoveDiff()
+		a.syncActionBar()
+		a.chat.SetMessages(a.session.Messages)
 	}
 	a.layout()
 }

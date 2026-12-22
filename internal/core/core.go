@@ -563,6 +563,7 @@ func (c *Core) OpsApply(ctx context.Context, p OpsApplyParams) (*OpsApplyResult,
 	if err != nil {
 		return nil, err
 	}
+	c.settleApplied()
 	return &OpsApplyResult{
 		Applied:      resp.Applied,
 		ChangedFiles: resp.ChangedFiles,

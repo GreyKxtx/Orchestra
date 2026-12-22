@@ -389,11 +389,37 @@ func TestDiffReviewApply_FullFlowThroughCore(t *testing.T) {
 	if applied[0][0]["path"] != "a.go" {
 		t.Fatalf("rejected file leaked into apply: %v", applied[0][0])
 	}
+	// The core keeps pending edits across messages: a rejection it never hears
+	// of comes back with the next turn.
+	f.mu.Lock()
+	discarded := append([]fakeDiscard(nil), f.discarded...)
+	f.mu.Unlock()
+	if len(discarded) != 1 || discarded[0].SessionID != a.coreSessionID || len(discarded[0].Paths) != 1 || discarded[0].Paths[0] != "b.go" {
+		t.Fatalf("discarded in the core = %+v, want b.go", discarded)
+	}
 
 	// Result message clears review mode.
 	a.handleDiffApplyResult(diffApplyResultMsg{applied: 1})
 	if a.review.PendingReview() || len(a.review.PendingOps()) != 0 {
 		t.Fatal("review must be cleared after successful apply")
+	}
+}
+
+func TestDiscardAll_ReachesTheCore(t *testing.T) {
+	a, f := startedTurnApp(t)
+	a.handleRPCEvent(rpcclient.Event{
+		Kind: rpcclient.EventPendingOps,
+		PendingOps: &rpcclient.PendingOpsPayload{
+			Ops:  []map[string]any{{"op": "file.write_atomic", "path": "a.go"}},
+			Diff: []rpcclient.FileDiff{{Path: "a.go", Before: "1", After: "2"}},
+		},
+	})
+	a.handleRPCEvent(rpcclient.Event{Kind: rpcclient.EventAgentRunCompleted})
+	execCmdTree(a.discardPendingOpsCmd())
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.discarded) != 1 || f.discarded[0].SessionID != a.coreSessionID || len(f.discarded[0].Paths) != 0 {
+		t.Fatalf("discarded in the core = %+v, want everything of the session", f.discarded)
 	}
 }
 

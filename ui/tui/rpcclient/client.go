@@ -545,6 +545,18 @@ func (c *Client) ApplyOps(ctx context.Context, rawOps []map[string]any) error {
 	return c.rpc.Call(ctx, "ops.apply", params, &result)
 }
 
+// SessionDiscardPending drops the session's pending edits, all of them or only
+// the named files. They wait across messages, so a client that only forgot
+// them would see them again after the next turn.
+func (c *Client) SessionDiscardPending(ctx context.Context, sessionID string, paths []string) error {
+	params := map[string]any{"session_id": strings.TrimSpace(sessionID)}
+	if len(paths) > 0 {
+		params["paths"] = paths
+	}
+	var result map[string]any
+	return c.rpc.Call(ctx, "session.discard_pending", params, &result)
+}
+
 // ToolCall invokes a core tool synchronously (e.g. fs.delete for diff revert).
 func (c *Client) ToolCall(ctx context.Context, tool string, input json.RawMessage) error {
 	params := map[string]any{

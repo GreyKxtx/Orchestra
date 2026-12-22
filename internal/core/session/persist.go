@@ -209,7 +209,7 @@ func (m *Manager) RefreshFromDiskIfNewer(workspaceRoot, id string) bool {
 	s.History = fresh.History
 	s.CreatedAt = fresh.CreatedAt
 	s.LastActivity = fresh.LastActivity
-	s.pendingOps = fresh.pendingOps
+	s.SetPending(fresh.pendingOps)
 	s.todos = fresh.todos
 	s.planPath = fresh.planPath
 	s.title = fresh.title
