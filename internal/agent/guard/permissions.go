@@ -3,6 +3,8 @@ package guard
 import (
 	"encoding/json"
 	"path"
+	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/orchestra/orchestra/internal/config"
@@ -19,7 +21,7 @@ func matchSubject(pattern, subject string, isPathSubject bool) bool {
 		return true
 	}
 	if isPathSubject {
-		ok, _ := path.Match(pattern, subject)
+		ok, _ := path.Match(sameCase(strings.TrimPrefix(pattern, "./")), sameCase(subject))
 		return ok
 	}
 	return matchSimpleGlob(pattern, subject)
@@ -53,7 +55,7 @@ func matchSimpleGlob(pattern, s string) bool {
 	return true
 }
 
-// subjectForTool returns the string that permission rule patterns are matched
+// SubjectForTool returns the string that permission rule patterns are matched
 // against for the given tool name.
 //
 // Subject table (tool names are the short canonical forms used throughout the
@@ -72,14 +74,18 @@ func SubjectForTool(name string, input json.RawMessage) string {
 	if key == "" {
 		return ""
 	}
-	var m map[string]json.RawMessage
-	if err := json.Unmarshal(input, &m); err != nil || m == nil {
+	// Decoded into fields, as the tools decode it: encoding/json takes
+	// "Path" and "PATH" for path, and the last of two wins. Looked up in a
+	// map, such a call had no subject, and no rule with a pattern saw it.
+	var in struct {
+		Command, Args, URL, Path, Pattern, Name json.RawMessage
+	}
+	if err := json.Unmarshal(input, &in); err != nil {
 		return ""
 	}
-	raw, ok := m[key]
-	if !ok {
-		return ""
-	}
+	raw := map[string]json.RawMessage{
+		"command": in.Command, "url": in.URL, "path": in.Path, "pattern": in.Pattern, "name": in.Name,
+	}[key]
 	var s string
 	if err := json.Unmarshal(raw, &s); err != nil {
 		return ""
@@ -87,10 +93,46 @@ func SubjectForTool(name string, input json.RawMessage) string {
 	if name == "bash" {
 		// The command as it runs: its arguments may come apart from it.
 		var args []string
-		_ = json.Unmarshal(m["args"], &args)
+		_ = json.Unmarshal(in.Args, &args)
 		s = strings.Join(append([]string{s}, args...), " ")
 	}
 	return s
+}
+
+// RuleSubject is SubjectForTool in the form rules are written in: a path is
+// relative to the workspace at root, with '/' and without "." or "..",
+// however the call spells it.
+func RuleSubject(root, name string, input json.RawMessage) string {
+	s := SubjectForTool(name, input)
+	if subjectKey(name) != "path" || strings.TrimSpace(s) == "" {
+		return s
+	}
+	return relPath(root, s)
+}
+
+func relPath(root, p string) string {
+	p = strings.TrimSpace(p)
+	if filepath.IsAbs(p) {
+		if rel, err := filepath.Rel(root, p); err == nil {
+			p = rel
+		}
+	}
+	return path.Clean(filepath.ToSlash(p))
+}
+
+// sameCase folds what Windows does not tell apart in a path: letter case,
+// and dots and spaces at the end of a name.
+func sameCase(p string) string {
+	if runtime.GOOS != "windows" {
+		return p
+	}
+	names := strings.Split(strings.ToLower(p), "/")
+	for i, n := range names {
+		if t := strings.TrimRight(n, ". "); t != "" {
+			names[i] = t
+		}
+	}
+	return strings.Join(names, "/")
 }
 
 func subjectKey(name string) string {

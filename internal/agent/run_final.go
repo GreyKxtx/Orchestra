@@ -124,7 +124,11 @@ func (a *Agent) handleFinalStep(
 	}
 
 	for _, p := range finalPatches {
-		if err := a.finalPatchRefusal(p.Path); err != nil {
+		err := a.finalPatchRefusal(p.Path)
+		if err == nil {
+			err = a.finalPatchRuleRefusal(p)
+		}
+		if err != nil {
 			a.logf("final rejected: patch for %s: %v", p.Path, err)
 			*history = append(*history, llm.Message{Role: llm.RoleUser, Content: "final.patches refused: " + err.Error()})
 			emitStepDone("invalid")
