@@ -25,6 +25,27 @@ pub fn parse_announce(line: &str) -> Result<Announce, String> {
     Ok(a)
 }
 
+// PROTOCOL_VERSION and MIN_PROTOCOL_VERSION of protocol/version.go, by build.rs.
+include!(concat!(env!("OUT_DIR"), "/protocol.rs"));
+
+/// What to tell the user about a core that is not of this app's version.
+/// `None` when it is. It is a word and not a refusal: the core serves the page
+/// that talks to it, so those two always agree, and only what the page asks of
+/// the shell (the browser panel, the folder picker) can be missing.
+pub fn version_note(announced: i64) -> Option<String> {
+    if (MIN_PROTOCOL_VERSION..=PROTOCOL_VERSION).contains(&announced) {
+        return None;
+    }
+    let age = if announced < MIN_PROTOCOL_VERSION {
+        "older"
+    } else {
+        "newer"
+    };
+    Some(format!(
+        "The Orchestra core that started is {age} than this app (protocol {announced}; the app was built for {PROTOCOL_VERSION}). Some things in the window may not work.\n\nThis is usually an update that did not finish, or another \"orchestra\" found on PATH. Installing Orchestra again puts it right."
+    ))
+}
+
 /// Exactly the arguments the spec fixes; a test pins them byte for byte.
 ///
 /// `None` starts the core with no project open. The window then opens on the
@@ -197,6 +218,27 @@ mod tests {
             "empty token"
         );
         assert!(parse_announce("").is_err());
+    }
+
+    #[test]
+    fn a_core_of_this_version_or_the_one_before_is_not_remarked_on() {
+        assert_eq!(version_note(PROTOCOL_VERSION), None);
+        assert_eq!(version_note(MIN_PROTOCOL_VERSION), None);
+    }
+
+    #[test]
+    fn a_core_of_another_version_is_named_with_both_versions() {
+        let old = version_note(MIN_PROTOCOL_VERSION - 1).expect("an older core");
+        assert!(old.contains("older"), "{old}");
+        assert!(
+            old.contains(&(MIN_PROTOCOL_VERSION - 1).to_string()),
+            "{old}"
+        );
+        assert!(old.contains(&PROTOCOL_VERSION.to_string()), "{old}");
+        let new = version_note(PROTOCOL_VERSION + 1).expect("a newer core");
+        assert!(new.contains("newer"), "{new}");
+        // Before the announce line carried a version at all.
+        assert!(version_note(0).is_some());
     }
 
     #[test]

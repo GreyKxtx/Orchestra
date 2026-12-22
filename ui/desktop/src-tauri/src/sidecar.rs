@@ -47,9 +47,14 @@ pub struct Sidecar {
     child: Child,
     stdin: Option<ChildStdin>,
     tail: Arc<Mutex<Tail>>,
+    /// Ends when the child's stderr is closed.
+    stderr_reader: Option<thread::JoinHandle<()>>,
 }
 
 const STDERR_TAIL_LINES: usize = 40;
+/// How long a dead core's last lines may take to arrive. Bounded: a program
+/// the core left behind can hold its stderr open for as long as it runs.
+const LAST_WORDS: Duration = Duration::from_millis(500);
 
 /// Spawn `program args…` with piped stdio and read exactly one stdout line
 /// within `timeout`. On any failure the child (if any) is killed. Public so the
@@ -59,19 +64,20 @@ pub fn spawn_and_announce(
     args: &[String],
     timeout: Duration,
 ) -> Result<(Sidecar, Announce), StartError> {
-    let mut child = Command::new(program)
+    let mut command = Command::new(program);
+    command
         .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| StartError {
-            message: format!("cannot start {}: {e}", program.display()),
-            stderr_tail: String::new(),
-        })?;
+        .stderr(Stdio::piped());
+    hide_console(&mut command);
+    let mut child = command.spawn().map_err(|e| StartError {
+        message: format!("cannot start {}: {e}", program.display()),
+        stderr_tail: String::new(),
+    })?;
 
     let tail = Arc::new(Mutex::new(Tail::new(STDERR_TAIL_LINES)));
-    if let Some(stderr) = child.stderr.take() {
+    let stderr_reader = child.stderr.take().map(|stderr| {
         let tail = Arc::clone(&tail);
         thread::spawn(move || {
             for line in BufReader::new(stderr).lines().map_while(Result::ok) {
@@ -80,8 +86,8 @@ pub fn spawn_and_announce(
                     t.push(line);
                 }
             }
-        });
-    }
+        })
+    });
 
     let stdout = child.stdout.take().expect("stdout is piped");
     let (tx, rx) = mpsc::channel::<Option<String>>();
@@ -102,7 +108,12 @@ pub fn spawn_and_announce(
     });
 
     let stdin = child.stdin.take();
-    let sidecar = Sidecar { child, stdin, tail };
+    let sidecar = Sidecar {
+        child,
+        stdin,
+        tail,
+        stderr_reader,
+    };
 
     let line = match rx.recv_timeout(timeout) {
         Ok(Some(line)) => line,
@@ -127,6 +138,19 @@ pub fn spawn_and_announce(
         Err(e) => Err(fail(sidecar, e)),
     }
 }
+
+/// The core is a console program and the app has no console to share with it,
+/// so Windows would open one: an empty black window beside the app. What the
+/// core runs shares the core's console, and stays out of sight with it.
+#[cfg(windows)]
+fn hide_console(command: &mut Command) {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    command.creation_flags(CREATE_NO_WINDOW);
+}
+
+#[cfg(not(windows))]
+fn hide_console(_command: &mut Command) {}
 
 /// Kill the child and turn the situation into a StartError with its stderr.
 fn fail(mut sidecar: Sidecar, message: String) -> StartError {
@@ -175,9 +199,51 @@ pub fn start(
     })
 }
 
+/// A core that ended without being asked to.
+pub struct CoreExit {
+    /// What it ended with, as the system words it: "exit code: 2".
+    pub status: String,
+    pub stderr_tail: String,
+}
+
+/// Wait until the core in `slot` ends by itself, and take it out. `None` when
+/// the slot is empty: the app took the core to stop it, and its end is no
+/// news. Blocks, so not for the main thread.
+pub fn watch(slot: &Mutex<Option<Sidecar>>, poll: Duration) -> Option<CoreExit> {
+    loop {
+        {
+            let mut held = slot.lock().unwrap_or_else(|e| e.into_inner());
+            if let Ok(Some(status)) = held.as_mut()?.child.try_wait() {
+                let core = held.take()?;
+                drop(held);
+                return Some(CoreExit {
+                    status: status.to_string(),
+                    stderr_tail: core.last_words(),
+                });
+            }
+        }
+        thread::sleep(poll);
+    }
+}
+
 impl Sidecar {
     pub fn stderr_tail(&self) -> String {
         self.tail.lock().map(|t| t.text()).unwrap_or_default()
+    }
+
+    /// The stderr of a child that has ended: what it said last may still be on
+    /// its way through the pipe.
+    fn last_words(&self) -> String {
+        let deadline = Instant::now() + LAST_WORDS;
+        while self
+            .stderr_reader
+            .as_ref()
+            .is_some_and(|r| !r.is_finished())
+            && Instant::now() < deadline
+        {
+            thread::sleep(Duration::from_millis(10));
+        }
+        self.stderr_tail()
     }
 
     /// Close stdin (the shutdown signal under --announce), wait up to `grace`
@@ -243,6 +309,40 @@ pub fn maybe_run_fake_sidecar() -> bool {
             let _ = std::io::stdin().read_line(&mut sink);
             let stdin = std::io::stdin();
             for _ in stdin.lock().lines() {}
+        }
+        "announce-then-die" => {
+            let mut o = out.lock();
+            let _ = writeln!(o, r#"{{"url":"http://127.0.0.1:1","token":"t"}}"#);
+            let _ = o.flush();
+            eprintln!("panic: out of luck");
+            std::process::exit(3);
+        }
+        #[cfg(windows)]
+        "report-console" => {
+            #[link(name = "kernel32")]
+            extern "system" {
+                fn GetConsoleWindow() -> isize;
+                fn GetConsoleProcessList(list: *mut u32, len: u32) -> u32;
+            }
+            let mut list = [0u32; 8];
+            // SAFETY: the first takes nothing; the second writes at most
+            // `len` ids into a list that long and returns how many there are.
+            let (window, sharing) = unsafe {
+                (
+                    GetConsoleWindow(),
+                    GetConsoleProcessList(list.as_mut_ptr(), 8),
+                )
+            };
+            // Alone in a console without a window. One shared with the parent
+            // is the parent's, which the app does not have.
+            let token = match (window, sharing) {
+                (0, 1) => "hidden",
+                (0, _) => "inherited",
+                _ => "window",
+            };
+            let mut o = out.lock();
+            let _ = writeln!(o, r#"{{"url":"http://127.0.0.1:1","token":"{token}"}}"#);
+            let _ = o.flush();
         }
         "stderr-then-hang" => {
             eprintln!("boom: something went wrong");

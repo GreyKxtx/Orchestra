@@ -67,6 +67,8 @@ export function loadBundle(opts = {}) {
 
   const handlers = [];
   const store = new Map();
+  // What the renderer remembers between loads: the access mode, the mode pill.
+  if (opts.state) store.set("orchestra.web.state", JSON.stringify(opts.state));
   const elementsById = new Map();
   // A real classList, not a no-op stub: I1's fix reads back whether "hidden" is
   // present, and a stub that silently drops add()/remove() would make that
@@ -1371,16 +1373,19 @@ test("a tool call becomes a running block, then a completed one", async () => {
   assert.equal(blocks[1].content, "ok");
 });
 
-test("exec output is streamed into the tool block", async () => {
+test("exec output is streamed into the block of the step that runs it", async () => {
   const b = await ready(loadBundle());
-  b.deliver({
-    jsonrpc: "2.0",
-    method: "exec/output_chunk",
-    params: { chunk: "line one\n" },
-  });
+  const chunk = (params) => b.deliver({ jsonrpc: "2.0", method: "exec/output_chunk", params });
+  chunk({ step: 3, chunk: "line one\n" });
   const chunks = b.inbound.filter((m) => m.type === "execChunk");
   assert.equal(chunks.length, 1);
   assert.equal(chunks[0].chunk, "line one\n");
+  // The renderer finds the block by its step and draws nothing without one.
+  assert.equal(chunks[0].step, 3, "the step is dropped, so the output shows only when the command has ended");
+
+  // A subagent's command counts its own steps: step 3 there is not step 3 here.
+  chunk({ step: 3, chunk: "not yours\n", scope: "child", task_id: "c1" });
+  assert.equal(b.inbound.filter((m) => m.type === "execChunk").length, 1, "a subagent's output went into the turn's own block");
 });
 
 test("permission/request opens the overlay and the reply goes back with the same id", async () => {
@@ -1403,6 +1408,46 @@ test("permission/request opens the overlay and the reply goes back with the same
   const reply = b.sent.find((m) => m.id === "srv-1");
   assert.ok(reply, "no reply was sent for srv-1 — the tool would hang");
   assert.equal(reply.result.approved, true);
+});
+
+// The agent can put a question while a subagent waits for a permission. The
+// second used to take the first one's place, and the first waited for ever.
+test("two things asked at once are answered one after the other", async () => {
+  const b = await ready(loadBundle());
+  b.deliver({ jsonrpc: "2.0", id: "ask-1", method: "permission/request", params: { tool: "bash", kind: "exec" } });
+  b.deliver({ jsonrpc: "2.0", id: "ask-2", method: "question/ask", params: { questions: [{ question: "Which?" }] } });
+  const asked = () => b.inbound.filter((m) => m.type === "permissionRequest" || m.type === "questionAsk").map((m) => m.type);
+  assert.deepEqual(asked(), ["permissionRequest"], "the second question covered the first");
+
+  dispatch(b, { type: "permissionReply", approved: true, always: false });
+  assert.equal(b.sent.find((m) => m.id === "ask-1")?.result.approved, true);
+  assert.deepEqual(asked(), ["permissionRequest", "questionAsk"]);
+
+  dispatch(b, { type: "questionReply", answers: ["this"] });
+  assert.deepEqual(b.sent.find((m) => m.id === "ask-2")?.result.answers, ["this"]);
+});
+
+// "Auto" is the person's word about what they asked for. After the turn has
+// read a web page or an issue, the command may be that text's idea.
+test("Auto never answers for a turn that read untrusted text", async () => {
+  const b = await ready(loadBundle({ state: { accessId: "auto" } }));
+  const ask = (id, params) => b.deliver({ jsonrpc: "2.0", id, method: "permission/request", params });
+
+  ask("srv-exec", { tool: "bash", kind: "exec", description: "go test ./..." });
+  assert.equal(b.sent.find((m) => m.id === "srv-exec")?.result.approved, true, "Auto runs an ordinary command");
+
+  ask("srv-taint", { tool: "bash", kind: "taint", description: "git push", reason: "read https://example.com" });
+  assert.equal(b.sent.find((m) => m.id === "srv-taint"), undefined, "Auto answered in the person's place");
+  assert.ok(!b.elementById("overlay").classList.contains("hidden"), "nobody was asked");
+  const body = b.elementById("overlay-body").textContent;
+  assert.match(body, /git push/);
+  assert.match(body, /read https:\/\/example\.com/);
+  assert.match(body, /someone else wrote/, "the prompt does not say why Auto asks");
+  const buttons = b.elementById("overlay-actions").children.map((c) => c.textContent);
+  assert.deepEqual(buttons, ["Deny", "Allow once"], "the yes is for this one call");
+
+  dispatch(b, { type: "permissionReply", approved: false, always: false });
+  assert.equal(b.sent.find((m) => m.id === "srv-taint").result.approved, false);
 });
 
 test("question/ask round trips answers", async () => {
@@ -3914,7 +3959,7 @@ test("/workflow runs one and reports where it ended", async () => {
   });
   await tick();
   assert.ok(
-    b.inbound.find((m) => m.type === "systemNote" && /workflow:review/.test(m.text || "")),
+    b.inbound.find((m) => m.type === "systemNote" && /“review” is done/.test(m.text || "")),
     "the run's outcome must come back to the chat"
   );
 });
@@ -3942,7 +3987,7 @@ test("a rejected project request reads as a sentence, not as a machine code", as
   b.setFetchResponder(() => ({ __httpStatus: 503, error: "not_initialized" }));
   await tick();
 
-  const note = b.inbound.find((m) => m.type === "systemNote" && /could not list projects/.test(m.text || ""));
+  const note = b.inbound.find((m) => m.type === "systemNote" && /could not list the projects/i.test(m.text || ""));
   assert.ok(note, `no systemNote for the failed listing; got: ${b.inbound.map((m) => m.type).join(", ")}`);
   assert.ok(
     /still starting/.test(note.text),
@@ -3963,7 +4008,7 @@ test("a rejected request falls back to the server's detail when the code is unkn
   }));
   await tick();
 
-  const note = b.inbound.find((m) => m.type === "systemNote" && /could not list projects/.test(m.text || ""));
+  const note = b.inbound.find((m) => m.type === "systemNote" && /could not list the projects/i.test(m.text || ""));
   assert.ok(note, "no systemNote for the failed listing");
   assert.ok(/the disk is full/.test(note.text), `detail must be preferred, got: ${note.text}`);
 });
@@ -4209,4 +4254,643 @@ test("a trajectory read that the core refuses reaches the renderer as unavailabl
   assert.equal(msg.recorded, true, "a failure must not read as 'this session predates the log'");
   assert.deepEqual(msg.events, []);
   assert.match(String(msg.error), /permission denied/);
+});
+
+// ---- a turn and its edits belong to a session ----------------------------
+//
+// The page shows one chat of a project at a time, and a turn goes on when the
+// person opens another. What the turn says used to be drawn in whichever chat
+// was on screen, and its review bar followed the person around.
+
+/** One agent event of a named session, as the core stamps it. */
+const agentEvent = (sessionId, params, projectId) => ({
+  jsonrpc: "2.0",
+  method: "agent/event",
+  params: { session_id: sessionId, turn_id: "t-" + sessionId, ...params },
+});
+
+/** Answer the newest unanswered request for a method. */
+async function answerLast(b, method, result) {
+  if (!b.__answeredLast) b.__answeredLast = new Set();
+  const req = b.sent
+    .filter((m) => m.method === method && m.id !== undefined && !b.__answeredLast.has(m.id))
+    .pop();
+  assert.ok(req, `no unanswered ${method}; sent: ${b.sent.map((m) => m.method).join(", ")}`);
+  b.__answeredLast.add(req.id);
+  b.deliver({ jsonrpc: "2.0", id: req.id, result });
+  await tick();
+  return req;
+}
+
+/** Open a session the way a click on its tab does, and answer the core's half. */
+async function openChat(b, sessionId, view) {
+  dispatch(b, { type: "openSession", sessionId });
+  await tick();
+  await answerLast(b, "session.start", { session_id: sessionId, restored: true });
+  await answerLast(b, "session.get", { session_id: sessionId, ui_messages: [], ...(view || {}) });
+  await tick();
+}
+
+const types = (b) => b.inbound.map((m) => m.type);
+
+test("nothing of a running turn is drawn in another chat of the same project", async () => {
+  const b = await handshake(loadBundle());
+  dispatch(b, sendMsg("build it"));
+  const turn = b.sent.filter((m) => m.method === "session.message").pop();
+  b.deliver(agentEvent("s-1", { type: "message_delta", content: "one " }));
+  await openChat(b, "s-2");
+  b.inbound.length = 0;
+
+  b.deliver(agentEvent("s-1", { type: "message_delta", content: "two" }));
+  b.deliver(agentEvent("s-1", { type: "reasoning_delta", content: "hm" }));
+  b.deliver(agentEvent("s-1", { type: "tool_call_start", tool_call_id: "t1", tool_call_name: "bash", step: 1 }));
+  b.deliver({
+    jsonrpc: "2.0",
+    method: "exec/output_chunk",
+    params: { session_id: "s-1", step: 1, chunk: "line\n" },
+  });
+  b.deliver(agentEvent("s-1", { type: "tool_call_completed", tool_call_id: "t1", tool_call_name: "bash", content: "ok", step: 1 }));
+  b.deliver(agentEvent("s-1", { type: "todos_updated", content: '[{"id":"1","content":"x","status":"pending"}]' }));
+  b.deliver(agentEvent("s-1", { type: "step_usage", data: { prompt_tokens: 10, completion_tokens: 1 } }));
+  b.deliver(agentEvent("s-1", { type: "child_started", scope: "child", task_id: "c1", subagent_type: "explore" }));
+  b.deliver(agentEvent("s-1", { type: "recoverable_error", content: "retrying" }));
+  b.deliver(agentEvent("s-1", { type: "user_message", content: "and this", data: { id: "ij" } }));
+  b.deliver(
+    agentEvent("s-1", {
+      type: "pending_ops",
+      data: { ops: [{ op: "file.write_atomic", path: "a.go" }], diff: [{ path: "a.go", before: "", after: "x" }], applied: false },
+    })
+  );
+  await tick();
+  b.deliver({ jsonrpc: "2.0", id: turn.id, result: { usage: { cost_usd: 1 }, session_cost_usd: 1 } });
+  await tick();
+
+  const leaked = types(b).filter((t) => !["sessionTabs", "sessionList", "projectList", "queueUpdate"].includes(t));
+  assert.deepEqual(leaked, [], "the other chat's turn reached the chat on screen");
+
+  // The answer is still that chat's, whole.
+  const get = await answerLast(b, "session.get", { session_id: "s-1", ui_messages: [{ role: "user", text: "build it" }] });
+  assert.equal(get.params.session_id, "s-1");
+  const sync = b.sent.find((m) => m.method === "session.ui_sync");
+  assert.ok(sync, "the answer was never saved");
+  assert.equal(sync.params.session_id, "s-1");
+  assert.equal(sync.params.ui_messages[1].text, "one two");
+});
+
+test("a chat opened beside a running turn is idle: Stop there does not stop it, and a message waits its turn", async () => {
+  const b = await handshake(loadBundle());
+  dispatch(b, sendMsg("build it"));
+  const turn = b.sent.filter((m) => m.method === "session.message").pop();
+  await openChat(b, "s-2");
+  assert.equal(
+    b.inbound.filter((m) => ["turnInFlight", "turnComplete"].includes(m.type)).pop().type,
+    "turnComplete",
+    "the composer of an idle chat stayed on Stop"
+  );
+
+  b.sent.length = 0;
+  dispatch(b, { type: "cancelTurn" });
+  assert.deepEqual(b.sent.map((m) => m.method), [], "Stop in one chat stopped another chat's turn");
+
+  dispatch(b, sendMsg("a question"));
+  await tick();
+  assert.equal(b.sent.length, 0, "the message went into the other chat's turn: " + b.sent.map((m) => m.method));
+  assert.equal(lastQueue(b).items.length, 1, "the waiting message is not shown");
+
+  b.deliver({ jsonrpc: "2.0", id: turn.id, result: {} });
+  for (let i = 0; i < 5; i++) await tick();
+  const next = b.sent.filter((m) => m.method === "session.message").pop();
+  assert.ok(next, "the waiting message never went out");
+  assert.equal(next.params.session_id, "s-2", "it must go to the chat it was typed in");
+  assert.equal(next.params.content, "a question");
+});
+
+test("a message queued in one chat is not sent from another", async () => {
+  const b = await handshake(loadBundle());
+  dispatch(b, sendMsg("build it"));
+  const turn = b.sent.filter((m) => m.method === "session.message").pop();
+  dispatch(b, sendMsg("then test it"));
+  await answerLast(b, "session.interject", { accepted: false });
+  await openChat(b, "s-2");
+  assert.equal(lastQueue(b).items.length, 0, "the other chat's queue is on screen");
+  b.sent.length = 0;
+  b.deliver({ jsonrpc: "2.0", id: turn.id, result: {} });
+  for (let i = 0; i < 5; i++) await tick();
+  assert.equal(b.sent.filter((m) => m.method === "session.message").length, 0, "it went out into the wrong chat");
+
+  // Back in its own chat it goes out.
+  await openChat(b, "s-1", { ui_messages: [{ role: "user", text: "build it" }] });
+  for (let i = 0; i < 3; i++) await tick();
+  const next = b.sent.filter((m) => m.method === "session.message").pop();
+  assert.ok(next, "the message was lost");
+  assert.equal(next.params.session_id, "s-1");
+  assert.equal(next.params.content, "then test it");
+});
+
+test("coming back to a chat whose turn still runs shows the turn so far, below the history", async () => {
+  const b = await handshake(loadBundle());
+  dispatch(b, sendMsg("build it"));
+  b.deliver(agentEvent("s-1", { type: "message_delta", content: "Looking." }));
+  b.deliver(agentEvent("s-1", { type: "tool_call_start", tool_call_id: "t1", tool_call_name: "bash", step: 1 }));
+  await openChat(b, "s-2");
+  b.deliver({ jsonrpc: "2.0", method: "exec/output_chunk", params: { session_id: "s-1", step: 1, chunk: "12% " } });
+  // A command that is still running shows what it has printed so far.
+  await openChat(b, "s-1", { ui_messages: [{ role: "user", text: "build it" }] });
+  assert.equal(b.inbound.filter((m) => m.type === "execChunk").pop().chunk, "12% ");
+  await openChat(b, "s-2");
+  b.deliver(agentEvent("s-1", { type: "tool_call_completed", tool_call_id: "t1", tool_call_name: "bash", content: "ok", step: 1 }));
+  b.deliver(agentEvent("s-1", { type: "user_message", content: "and fast", data: { id: "ij" } }));
+  b.deliver(agentEvent("s-1", { type: "message_delta", content: "Found" }));
+
+  dispatch(b, { type: "openSession", sessionId: "s-1" });
+  await tick();
+  await answerLast(b, "session.start", { session_id: "s-1", restored: true });
+  b.inbound.length = 0;
+  // While the history is on its way the turn goes on.
+  b.deliver(agentEvent("s-1", { type: "message_delta", content: " it" }));
+  await tick();
+  assert.equal(types(b).includes("deltaSync"), false, "live text was drawn above the history that has not come yet");
+  await answerLast(b, "session.get", {
+    session_id: "s-1",
+    ui_messages: [
+      { role: "user", text: "build it" },
+      { role: "system", system_kind: "interjection", text: "and fast" },
+    ],
+  });
+  await tick();
+
+  const drawn = b.inbound
+    .filter((m) => ["history", "deltaSync", "toolBlock", "userInterjection", "turnInFlight", "turnComplete"].includes(m.type))
+    .map((m) => (m.type === "toolBlock" ? "tool:" + m.phase : m.type === "deltaSync" ? "text:" + m.content : m.type));
+  assert.deepEqual(drawn, [
+    "turnInFlight",
+    "history",
+    "text:Looking.",
+    "tool:start",
+    "tool:complete",
+    "userInterjection",
+    "text:Found it",
+  ]);
+  const history = b.inbound.find((m) => m.type === "history");
+  assert.equal(history.messages.length, 1, "the message sent mid-turn is drawn once, in its place in the turn");
+
+  b.inbound.length = 0;
+  b.deliver(agentEvent("s-1", { type: "message_delta", content: "." }));
+  await tick();
+  assert.equal(b.inbound.filter((m) => m.type === "deltaSync").pop().content, "Found it.");
+});
+
+test("what was said before a tool call is not said again after it", async () => {
+  const b = await handshake(loadBundle());
+  dispatch(b, sendMsg("find it"));
+  b.deliver(agentEvent("s-1", { type: "message_delta", content: "Let me look." }));
+  b.deliver(agentEvent("s-1", { type: "tool_call_start", tool_call_id: "t1", tool_call_name: "read", step: 1 }));
+  b.deliver(agentEvent("s-1", { type: "tool_call_completed", tool_call_id: "t1", tool_call_name: "read", content: "x", step: 1 }));
+  b.deliver(agentEvent("s-1", { type: "message_delta", content: "Found it." }));
+  await tick();
+  // The renderer closes the bubble at the call and opens a new one below it.
+  assert.equal(b.inbound.filter((m) => m.type === "deltaSync").pop().content, "Found it.");
+  await answerLast(b, "session.message", {});
+  await answerLast(b, "session.get", { session_id: "s-1", ui_messages: [{ role: "user", text: "find it" }] });
+  const sync = b.sent.find((m) => m.method === "session.ui_sync");
+  assert.equal(sync.params.ui_messages[1].text, "Let me look.\n\nFound it.", "the two parts are glued together in the saved answer");
+});
+
+const pendingEvent = (sessionId, path) =>
+  agentEvent(sessionId, {
+    type: "pending_ops",
+    data: {
+      ops: [{ op: "file.write_atomic", path }],
+      diff: [{ path, before: "a", after: "b" }],
+      applied: false,
+    },
+  });
+
+/** Whether the review bar is up, as the renderer left it. */
+const barShown = (b) => !b.elementById("pending-bar").classList.contains("hidden");
+
+test("the review bar stays with the chat whose edits it lists", async () => {
+  const b = await handshake(loadBundle());
+  b.deliver(pendingEvent("s-1", "a.go"));
+  await tick();
+  assert.ok(barShown(b), "no bar for the chat's own edits");
+
+  await openChat(b, "s-2");
+  assert.equal(barShown(b), false, "the bar moved to a chat that has no edits");
+
+  b.inbound.length = 0;
+  await openChat(b, "s-1", { has_pending: true });
+  assert.ok(barShown(b), "the bar did not come back with its chat");
+  const back = b.inbound.filter((m) => m.type === "pendingOps").pop();
+  assert.equal(back.payload.diff[0].path, "a.go");
+  assert.equal(back.sessionId, "s-1");
+  assert.equal(back.restored, true, "a bar that comes back is not a new edit");
+
+  // Settled elsewhere meanwhile: the core's word wins over what this page kept.
+  await openChat(b, "s-2");
+  await openChat(b, "s-1", { has_pending: false });
+  assert.equal(barShown(b), false, "a bar for edits the core no longer holds");
+});
+
+test("the review bar does not follow the person to another project", async () => {
+  const b = loadBundle({ search: "?project=A" });
+  b.setFetchResponder(() => ({
+    projects: [
+      { id: "A", path: "/a", name: "a", state: "ready", error: "", opened_at: 1 },
+      { id: "B", path: "/b", name: "b", state: "ready", error: "", opened_at: 2 },
+    ],
+  }));
+  await tick();
+  await handshakeFor(b, "A");
+  await openBackground(b, "B");
+  b.deliverTo("A", pendingEvent("s-A", "a.go"));
+  // Edits of a project in the background are its own too, and kept.
+  b.deliverTo("B", pendingEvent("s-B", "b.go"));
+  await tick();
+  assert.equal(b.inbound.filter((m) => m.type === "pendingOps").length, 1);
+
+  dispatch(b, { type: "switchProject", projectId: "B" });
+  await tick();
+  assert.equal(barShown(b), false, "A's bar is up over B while B is read");
+  answerOn(b, "B", "session.get", { ui_messages: [], has_pending: true });
+  await tick();
+  const shown = b.inbound.filter((m) => m.type === "pendingOps").pop();
+  assert.equal(shown.payload.diff[0].path, "b.go");
+
+  // A click that was on its way when the person switched settles A's edits.
+  dispatch(b, { type: "applyPending", sessionId: "s-A", projectId: "A" });
+  await tick();
+  const call = b.sent.filter((m) => m.method === "session.apply_pending").pop();
+  assert.equal(call.params.session_id, "s-A", "Accept went to another chat's edits");
+  assert.match(String(call.url), /project=A/, "Accept went to another project's core");
+  b.inbound.length = 0;
+  b.deliverTo("A", { jsonrpc: "2.0", id: call.id, result: { applied: true } });
+  await tick();
+  assert.deepEqual(
+    b.inbound.filter((m) => ["pendingCleared", "pendingOps", "systemNote"].includes(m.type)),
+    [],
+    "settling A's edits changed B's bar"
+  );
+});
+
+test("Accept and Discard name the chat the edits came from", async () => {
+  const b = await handshake(loadBundle());
+  b.deliver(pendingEvent("s-1", "a.go"));
+  await tick();
+  const seen = b.inbound.filter((m) => m.type === "pendingOps").pop();
+  assert.equal(seen.sessionId, "s-1", "the renderer is not told whose edits these are");
+  assert.equal(seen.projectId, "p-default");
+  // The bar's own button: the click carries the session back.
+  b.sent.length = 0;
+  b.elementById("pending-apply-btn").click();
+  await tick();
+  const call = b.sent.find((m) => m.method === "session.apply_pending");
+  assert.ok(call, "the Accept button did nothing");
+  assert.equal(call.params.session_id, "s-1");
+});
+
+test("a chat known only to have edits waiting says so and can still settle them", async () => {
+  const b = await handshake(loadBundle());
+  // The page starts with the bar's class="… hidden"; the stub DOM does not.
+  b.elementById("pending-bar").classList.add("hidden");
+  // Reopened after a reload: the core answers has_pending and not which files.
+  await openChat(b, "s-9", { has_pending: true });
+  assert.ok(barShown(b), "the chat's waiting edits are nowhere to be seen");
+  b.sent.length = 0;
+  b.elementById("pending-reject-btn").click();
+  await tick();
+  const call = await answerLast(b, "session.discard_pending", { discarded: true });
+  assert.equal(call.params.session_id, "s-9");
+  assert.equal(barShown(b), false, "the bar stayed after its edits were settled");
+});
+
+test("a bar that comes back is not accepted by itself under Auto", async () => {
+  const b = await handshake(loadBundle({ state: { accessId: "auto" } }));
+  b.sent.length = 0;
+  b.post({ type: "pendingOps", sessionId: "s-1", restored: true, payload: { ops: [{ op: "file.write_atomic", path: "a" }], diff: [] } });
+  await tick();
+  assert.equal(b.sent.filter((m) => m.method === "session.apply_pending").length, 0);
+});
+
+// ---- sending with no core to send to -------------------------------------
+//
+// The socket drops when a laptop sleeps. A message sent before it was back
+// threw inside the page: the words were gone from the composer and nowhere
+// else, and the button stayed on Stop with nothing to stop.
+
+test("a message sent while disconnected goes back to the composer, with a notice, and can be sent again", async () => {
+  const b = await handshake(loadBundle());
+  b.socketFor("p-default").emit("close", {});
+  b.sent.length = 0;
+  b.inbound.length = 0;
+
+  const file = { name: "a.png", path: ".orchestra/attachments/a.png", kind: "image" };
+  dispatch(b, { ...sendMsg("do not lose me"), files: [file] });
+  await tick();
+  const back = b.inbound.find((m) => m.type === "restoreDraft");
+  assert.ok(back, "the message vanished; inbound: " + types(b).join(", "));
+  assert.equal(back.text, "do not lose me");
+  assert.equal(back.files[0].path, file.path, "its attachment vanished");
+  assert.ok(b.inbound.some((m) => m.type === "systemNote"), "nothing says why it was not sent");
+  assert.equal(types(b).includes("userEcho"), false, "it is drawn as sent");
+  const busy = b.inbound.filter((m) => ["turnInFlight", "turnComplete"].includes(m.type)).pop();
+  assert.equal(busy && busy.type, "turnComplete", "the button stays on Stop");
+  assert.equal(b.elementById("input").value, "do not lose me");
+  assert.equal(b.allSocketsFor("p-default").length, 2, "one new connection, not two");
+
+  b.open();
+  await answerLast(b, "core.health", { workspace_root: "/w", project_id: "p", protocol_version: WIRE_MAX, ops_version: 1, tools_version: 15 });
+  // The socket is up and the chat is not: still too early.
+  dispatch(b, sendMsg("too early"));
+  await tick();
+  assert.equal(b.sent.filter((m) => m.method === "session.message").length, 0);
+  assert.equal(b.inbound.filter((m) => m.type === "restoreDraft").pop().text, "too early");
+
+  await answerLast(b, "initialize", {});
+  await answerLast(b, "session.start", { session_id: "s-1", restored: true });
+  await answerLast(b, "session.get", { session_id: "s-1", ui_messages: [] });
+  dispatch(b, sendMsg("do not lose me"));
+  const sent = b.sent.filter((m) => m.method === "session.message").pop();
+  assert.ok(sent, "it cannot be sent again");
+  assert.equal(sent.params.content, "do not lose me");
+});
+
+test("a message queued behind a turn survives the drop that ends the turn", async () => {
+  const b = await handshake(loadBundle());
+  dispatch(b, sendMsg("build it"));
+  dispatch(b, sendMsg("then test it"));
+  await answerLast(b, "session.interject", { accepted: false });
+  b.sent.length = 0;
+  b.socketFor("p-default").emit("close", {});
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(lastQueue(b).items.length, 1, "the queued message is gone");
+
+  b.open();
+  await answerLast(b, "core.health", { workspace_root: "/w", project_id: "p", protocol_version: WIRE_MAX, ops_version: 1, tools_version: 15 });
+  await answerLast(b, "initialize", {});
+  await answerLast(b, "session.start", { session_id: "s-1", restored: true });
+  await answerLast(b, "session.get", { session_id: "s-1", ui_messages: [{ role: "user", text: "build it" }] });
+  for (let i = 0; i < 3; i++) await tick();
+  const next = b.sent.filter((m) => m.method === "session.message").pop();
+  assert.ok(next, "it never went out after the reconnect");
+  assert.equal(next.params.content, "then test it");
+});
+
+test("opening a chat while disconnected says so in words", async () => {
+  const b = await handshake(loadBundle());
+  b.socketFor("p-default").emit("close", {});
+  b.inbound.length = 0;
+  dispatch(b, { type: "openSession", sessionId: "s-7" });
+  await tick();
+  const err = b.inbound.find((m) => m.type === "error");
+  assert.ok(err, "the click did nothing");
+  assert.doesNotMatch(err.message, /undefined|null/, "a TypeError is not an explanation");
+});
+
+// ---- checkpoints ----------------------------------------------------------
+
+test("a rewound chat keeps its tool blocks, files and buttons", async () => {
+  const b = await handshake(loadBundle());
+  b.deliver(pendingEvent("s-1", "a.go"));
+  b.sent.length = 0;
+  b.inbound.length = 0;
+  dispatch(b, { type: "rewindToMessage", uiIndex: 2 });
+  await tick();
+  await answerLast(b, "session.rewind", { session_id: "s-1", ui_messages: 3, history_messages: 4 });
+  await answerLast(b, "session.get", {
+    session_id: "s-1",
+    title: "A chat",
+    ui_messages: [
+      { role: "user", text: "look at this", attachments: [{ path: "docs/a.png", name: "a.png", kind: "image" }] },
+      { role: "assistant", text: "seen", tool_blocks: [{ id: "t1", name: "read", args_raw: '{"path":"a.go"}', result: "x", duration_ms: 12 }] },
+      { role: "user", text: "now change it" },
+    ],
+  });
+  await tick();
+  const history = b.inbound.filter((m) => m.type === "history").pop();
+  assert.ok(history, "the rewound chat was not drawn again");
+  const [asked, answered, again] = history.messages;
+  assert.equal(asked.files && asked.files[0].path, "docs/a.png", "the attachment is gone");
+  assert.equal(asked.uiIndex, 0, "the Rewind button is gone");
+  assert.equal(answered.toolBlocks && answered.toolBlocks[0].argsRaw, '{"path":"a.go"}', "the tool block is gone");
+  assert.equal(again.uiIndex, 2);
+  assert.ok(b.sent.some((m) => m.method === "session.trajectory"), "the trajectory was cleared and never read again");
+  assert.equal(barShown(b), false, "rewinding drops the edits of the turns it cut");
+  // A turn cut off by the rewind is not drawn again from what the page saw.
+  await openChat(b, "s-2");
+  b.inbound.length = 0;
+  await openChat(b, "s-1", { ui_messages: [{ role: "user", text: "look at this" }] });
+  assert.equal(b.inbound.filter((m) => m.type === "pendingOps").length, 0);
+});
+
+test("a message just sent gets its Rewind and Branch buttons when its turn ends", async () => {
+  const b = await handshake(loadBundle());
+  const buttons = (cls) => byClass(b.elementById("messages"), cls).length;
+  dispatch(b, sendMsg("first"));
+  assert.equal(buttons("rewind-btn"), 0);
+  b.deliver(agentEvent("s-1", { type: "message_delta", content: "ok" }));
+  await answerLast(b, "session.message", {});
+  await answerLast(b, "session.get", { session_id: "s-1", ui_messages: [{ role: "user", text: "first" }] });
+  await answerLast(b, "session.ui_sync", {});
+  await tick();
+  assert.equal(buttons("rewind-btn"), 1, "the first message has no Rewind until the chat is reopened");
+  assert.equal(buttons("fork-btn"), 0, "there is nothing before the first message to branch from");
+
+  // A turn that said nothing is a message all the same.
+  dispatch(b, sendMsg("second"));
+  await answerLast(b, "session.message", {});
+  await answerLast(b, "session.get", {
+    session_id: "s-1",
+    ui_messages: [{ role: "user", text: "first" }, { role: "assistant", text: "ok" }, { role: "user", text: "second" }],
+  });
+  await tick();
+  assert.equal(buttons("rewind-btn"), 2);
+  assert.equal(buttons("fork-btn"), 1);
+  b.sent.length = 0;
+  byClass(b.elementById("messages"), "rewind-btn")[1].click();
+  assert.equal(b.sent.find((m) => m.method === "session.rewind").params.ui_message_index, 2, "it aims at another message");
+});
+
+test("the buttons go to the message whose turn ended, not to the newest one", async () => {
+  const b = await handshake(loadBundle());
+  dispatch(b, sendMsg("first"));
+  await answerLast(b, "session.message", {});
+  const late = b.sent.filter((m) => m.method === "session.get").pop();
+  dispatch(b, sendMsg("second"));
+  b.deliver({ jsonrpc: "2.0", id: late.id, result: { session_id: "s-1", ui_messages: [{ role: "user", text: "first" }, { role: "user", text: "second" }] } });
+  await tick();
+  const [first, second] = byClass(b.elementById("messages"), "msg user");
+  assert.equal(byClass(first, "rewind-btn").length, 1);
+  assert.equal(byClass(second, "rewind-btn").length, 0);
+});
+
+test("what one chat cost is not shown under another", async () => {
+  const b = await ready(loadBundle());
+  const spend = () => (b.elementById("cost-wrap").classList.contains("hidden") ? "" : b.elementById("cost-label").textContent);
+  b.elementById("cost-wrap").classList.add("hidden");
+  b.post({ type: "header", sessionId: "s-a", title: "A", sessionCost: 1.5 });
+  b.post({ type: "turnUsage", usage: { cost_usd: 0.5, entries: [] }, sessionCost: 2 });
+  assert.match(spend(), /2\.00/);
+  // The tab strip says first which chat is open; the header then comes from the
+  // last session.list and names no cost.
+  b.post({ type: "sessionTabs", activeId: "s-b", tabs: [{ id: "s-b", title: "B" }] });
+  b.post({ type: "header", sessionId: "s-b", title: "B" });
+  assert.equal(spend(), "", "the other chat's total stayed on screen");
+  b.post({ type: "header", sessionId: "s-a", title: "A", sessionCost: 2 });
+  assert.match(spend(), /2\.00/);
+  b.post({ type: "header", sessionId: "s-c", title: "C" });
+  assert.equal(spend(), "");
+});
+
+// ---- what the page says, in the reader's language --------------------------
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
+
+test("every text the page asks the catalogue for is there in both languages", () => {
+  const box = { navigator: { language: "en" } };
+  vm.createContext(box);
+  vm.runInContext(
+    fs.readFileSync(path.join(repoRoot, "ui/vscode/media/i18n.js"), "utf8") + "\n;this.catalogue = I18N_CATALOGUE;",
+    box
+  );
+  const missing = [];
+  for (const dir of ["ui/vscode/media/chat-src", "ui/web/src"]) {
+    for (const file of fs.readdirSync(path.join(repoRoot, dir)).filter((f) => f.endsWith(".js"))) {
+      const src = fs.readFileSync(path.join(repoRoot, dir, file), "utf8");
+      for (const m of src.matchAll(/\bi18n\(\s*"([^"]+)"\s*[,)]/g)) {
+        for (const lang of ["en", "ru"]) {
+          if (box.catalogue[lang][m[1]] === undefined) missing.push(`${file}: ${m[1]} (${lang})`);
+        }
+      }
+    }
+  }
+  assert.deepEqual(missing, []);
+});
+
+/** The notes and errors the chat was given, in order. */
+const said = (b) => b.inbound.filter((m) => m.type === "systemNote" || m.type === "error").map((m) => m.text || m.message);
+
+test("what the page says about a click or a command is in Russian for a Russian reader", async () => {
+  const b = await ready(loadBundle());
+  b.post({ type: "uiLang", lang: "ru" });
+  const answersIn = async (msg, method, message) => {
+    b.inbound.length = 0;
+    dispatch(b, msg);
+    await tick();
+    if (method) {
+      const req = b.sent.filter((m) => m.method === method).pop();
+      assert.ok(req, `${method} was not called`);
+      b.deliver({ jsonrpc: "2.0", id: req.id, error: { code: -32000, message } });
+      await tick();
+    }
+    const last = said(b).pop() || "";
+    assert.match(last, /[а-яё]{3,}/i, `${msg.cmd || msg.type} answers in English: ${last}`);
+    return last;
+  };
+  // A file click asks for an editor, which this page does not have: say which
+  // file, not the name of the message.
+  const file = await answersIn({ type: "openFile", path: "internal/core/core.go" });
+  assert.match(file, /internal\/core\/core\.go/);
+  assert.doesNotMatch(file, /openFile/);
+  await answersIn({ type: "slashCommand", cmd: "/rewind" });
+  await answersIn({ type: "slashCommand", cmd: "/nope" }, "skill.invoke", "skill not found: nope");
+  assert.match(await answersIn({ type: "slashCommand", cmd: "/deploy" }, "skill.invoke", "no model"), /no model/);
+  await answersIn({ type: "slashCommand", cmd: "/workflow", arg: "nope" }, "workflow.run", "workflow not found");
+  await answersIn({ type: "slashCommand", cmd: "/workflows" }, "workflow.list", "broken");
+  await answersIn({ type: "slashCommand", cmd: "/compact" }, "session.compact", "session is busy");
+  b.inbound.length = 0;
+  b.deliver(agentEvent("s-1", { type: "recoverable_error", content: "CONTEXT_PRESSURE" }));
+  assert.match(said(b).pop(), /[а-яё]{3,}/i);
+});
+
+test("a refused project says why in Russian", async () => {
+  const b = loadBundle();
+  b.setFetchResponder(() => ({ __httpStatus: 503, error: "not_initialized" }));
+  b.post({ type: "uiLang", lang: "ru" });
+  await tick();
+  await tick();
+  const note = said(b).pop() || "";
+  assert.match(note, /[а-яё]{3,}/i);
+  assert.doesNotMatch(note, /[a-z]{4,}/i, note);
+});
+
+test("the list of chats and the queue are in the reader's language", async () => {
+  const b = await ready(loadBundle());
+  b.post({ type: "uiLang", lang: "ru" });
+  const now = new Date();
+  const day = (n) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - n, 12).toISOString();
+  b.post({
+    type: "sessionList",
+    sessions: [
+      { id: "s-1", title: "a", updated_at: day(0), msg_count: 3 },
+      { id: "s-2", title: "b", updated_at: day(1) },
+      { id: "s-3", title: "c" },
+    ],
+  });
+  const rows = b.elementById("session-menu-list").children;
+  assert.deepEqual(rows.filter((r) => r.className === "menu-section").map((r) => r.textContent), ["Сегодня", "Вчера", "Раньше"]);
+  assert.match(rows.find((r) => r.className === "menu-item session-row").title, /сообщ/);
+  b.post({ type: "queueUpdate", items: [{ id: "q1", preview: "", fileCount: 2 }, { id: "q2", preview: "x" }] });
+  const words = walk(b.elementById("message-queue")).map((n) => n.textContent).join(" ");
+  assert.doesNotMatch(words, /message|attachment|queued/, words);
+  assert.match(b.elementById("send").title, /[а-яё]{3,}/i, "the send button");
+});
+
+test("the name of a workspace command is text in the palette, not markup", async () => {
+  const b = await ready(loadBundle());
+  b.post({ type: "skillsList", skills: [{ name: "x<img src=q onerror=alert(1)>", description: "d" }] });
+  b.elementById("input").input("/x");
+  const items = b.elementById("palette-menu").children.map((c) => c.innerHTML);
+  assert.equal(items.length, 1, "the command is not offered");
+  assert.doesNotMatch(items[0], /<img/, "a name from the workspace's files ran as markup");
+  assert.match(items[0], /x&lt;img/);
+});
+
+test("the result of a long command is said in the chat that asked for it", async () => {
+  const b = await handshake(loadBundle());
+  dispatch(b, { type: "slashCommand", cmd: "/deploy" });
+  await tick();
+  await openChat(b, "s-2");
+  b.inbound.length = 0;
+  await answerLast(b, "skill.invoke", { skill: "deploy", steps: 2, output: "shipped" });
+  assert.deepEqual(said(b), [], "the other chat got the answer");
+  await openChat(b, "s-1");
+  assert.match(said(b).join("\n"), /shipped/);
+  b.inbound.length = 0;
+  await openChat(b, "s-1");
+  assert.doesNotMatch(said(b).join("\n"), /shipped/, "said twice");
+});
+
+test("the error that ended a turn is said in its chat, once it is opened again", async () => {
+  const b = await handshake(loadBundle());
+  dispatch(b, sendMsg("build it"));
+  const turn = b.sent.filter((m) => m.method === "session.message").pop();
+  await openChat(b, "s-2");
+  b.inbound.length = 0;
+  b.deliver({ jsonrpc: "2.0", id: turn.id, error: { code: -32000, message: "the provider refused" } });
+  await tick();
+  assert.deepEqual(said(b), []);
+  await openChat(b, "s-1", { ui_messages: [{ role: "user", text: "build it" }] });
+  assert.deepEqual(said(b), ["the provider refused"]);
+});
+
+// A screen reader said nothing of the conversation: not the answer, not the
+// errors. While a turn streams, the same bubble is written again and again, so
+// the region is marked busy and is read when the turn has settled.
+test("the conversation is announced to a screen reader, once a turn has settled", async () => {
+  for (const file of ["ui/web/index.src.html", "ui/vscode/src/chat/panel.ts"]) {
+    const tag = /<div id="messages"[^>]*>/.exec(fs.readFileSync(path.join(repoRoot, file), "utf8"))[0];
+    assert.match(tag, /role="log"/, file);
+    assert.match(tag, /aria-live="polite"/, file);
+    assert.match(tag, /data-i18n-aria-label="chrome\.messages_aria"/, file);
+  }
+  const b = await ready(loadBundle());
+  const states = [];
+  b.elementById("messages").setAttribute = (name, value) => name === "aria-busy" && states.push(value);
+  dispatch(b, sendMsg("hello"));
+  assert.equal(states.pop(), "true");
+  const turn = b.sent.filter((m) => m.method === "session.message").pop();
+  b.deliver({ jsonrpc: "2.0", id: turn.id, result: {} });
+  await tick();
+  assert.equal(states.pop(), "false");
 });

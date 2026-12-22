@@ -15,21 +15,40 @@
     return /^(https?:|mailto:)/i.test(url) ? url : "";
   }
 
+  /** A code span: closed by as many backticks as opened it. */
+  const MD_CODE_SPAN = /(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)/g;
+
+  /** @param {string} x Escaped text. */
+  function markdownEmphasis(x) {
+    return x
+      .replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>")
+      .replace(/(?<!\*)\*(?![\s*])([^*\n]*[^*\s])\*(?!\*)/g, "<em>$1</em>");
+  }
+
   /** @param {string} s */
   function markdownInline(s) {
+    // Code and links are set aside, each under a mark, and put back last: the
+    // rules for bold and italic must not read into them (`*.go` and `*.ts`,
+    // an address with asterisks).
+    const kept = [];
+    const keep = (html) => `\u0000${kept.push(html) - 1}\u0000`;
+    const restore = (x) => x.replace(/\u0000(\d+)\u0000/g, (_m, n) => restore(kept[n] || ""));
     let x = escapeHtml(s);
-    x = x.replace(/`([^`\n]+)`/g, '<code class="md-code">$1</code>');
-    x = x.replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>");
-    x = x.replace(/(?<![*])\*([^*\n]+)\*(?![*])/g, "<em>$1</em>");
-    x = x.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_m, label, url) => {
+    x = x.replace(MD_CODE_SPAN, (_m, _ticks, code) =>
+      keep(`<code class="md-code">${code.replace(/^ (.*[^ ].*) $/, "$1")}</code>`)
+    );
+    // The length is bounded because every "[a](" of an answer looks for its end.
+    x = x.replace(/\[([^\[\]]+)\]\(([^)\s\u0000]{1,4096})\)/g, (_m, label, url) => {
       const href = safeLinkHref(url);
       if (!href) {
         // javascript:, command:, data: etc. — render as plain text.
         return `${label} (${url})`;
       }
-      return `<a class="md-link" href="${href}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+      return keep(
+        `<a class="md-link" href="${href}" target="_blank" rel="noopener noreferrer">${markdownEmphasis(label)}</a>`
+      );
     });
-    return x;
+    return restore(markdownEmphasis(x));
   }
 
   function pathLooksLikeFile(s) {
@@ -175,106 +194,287 @@
     }
   }
 
+  /** Lists and quotes nest this deep; what is deeper is shown as text. */
+  const MD_MAX_DEPTH = 12;
+
+  const MD_RULE = /^(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$/;
+  const MD_HEADING = /^ {0,3}(#{1,6})(?:\s+(.*))?$/;
+  // ">=" at the start of a line is a comparison: "- >= 1.20".
+  const MD_QUOTE = /^\s*>(?!=) ?/;
+
+  /** The columns of white space a line starts with; a tab goes to the next stop of four. */
+  function mdIndent(line) {
+    let col = 0;
+    for (const ch of line) {
+      if (ch.trim()) {
+        break;
+      }
+      col += ch === "\t" ? 4 - (col % 4) : 1;
+    }
+    return col;
+  }
+
+  /** The line without its first `cols` columns of white space, or without all it has. */
+  function mdDedent(line, cols) {
+    let col = 0;
+    let at = 0;
+    while (col < cols && at < line.length && !line[at].trim()) {
+      col += line[at] === "\t" ? 4 - (col % 4) : 1;
+      at++;
+    }
+    return " ".repeat(Math.max(0, col - cols)) + line.slice(at);
+  }
+
+  /** @returns {{ indent: number; mark: string; info: string } | null} */
+  function mdFenceOpen(line) {
+    const m = /^(`{3,}|~{3,})(.*)$/.exec(line.trim());
+    if (!m || (m[1][0] === "`" && m[2].includes("`"))) {
+      return null;
+    }
+    return { indent: mdIndent(line), mark: m[1], info: m[2].trim() };
+  }
+
+  /** A fence closes on a line of nothing but its own character, as many or more. */
+  function mdFenceCloses(line, fence) {
+    const t = line.trim();
+    return t.length >= fence.mark.length && t === fence.mark[0].repeat(t.length);
+  }
+
+  /**
+   * A line that starts a list item. An item without text counts only where a
+   * list is already open: "42." by itself is an answer, not an empty step.
+   * @returns {{ indent: number; column: number; number: number | null; text: string } | null}
+   */
+  function mdListItem(line, inList) {
+    const m = /^(\s*)([-*+]|\d{1,9}[.)])(?:(\s+)(.*))?$/.exec(line);
+    if (!m || (!inList && !m[4]) || MD_RULE.test(line.trim())) {
+      return null;
+    }
+    return {
+      indent: mdIndent(m[1]),
+      column: mdIndent(m[1] + " ".repeat(m[2].length) + (m[3] || " ")),
+      number: /\d/.test(m[2]) ? parseInt(m[2], 10) : null,
+      text: m[4] || "",
+    };
+  }
+
+  /** The cells of a table's line. A pipe in a code span, or after "\", is text. */
+  function mdCells(line) {
+    return line
+      .trim()
+      .replace(MD_CODE_SPAN, (code) => code.replace(/\\?\|/g, "\u0000"))
+      .replace(/\\\|/g, "\u0000")
+      .replace(/^\|/, "")
+      .replace(/\|$/, "")
+      .split("|")
+      .map((cell) => cell.trim().replace(/\u0000/g, "|"));
+  }
+
+  /** @returns {{ cells: string[]; classes: string[] } | null} The head of a table that starts at lines[at]. */
+  function mdTableHead(lines, at) {
+    const rule = (lines[at + 1] || "").trim();
+    if (!lines[at].includes("|") || !rule.includes("|") || !/^[|:\-\s]+$/.test(rule)) {
+      return null;
+    }
+    const marks = mdCells(rule);
+    const cells = mdCells(lines[at]);
+    if (marks.length !== cells.length || !marks.every((mark) => /^:?-+:?$/.test(mark))) {
+      return null;
+    }
+    // By class: the page's policy refuses inline styles.
+    const classes = marks.map((mark) =>
+      !mark.endsWith(":") ? "" : mark.startsWith(":") ? ' class="md-center"' : ' class="md-right"'
+    );
+    return { cells, classes };
+  }
+
+  /** Whether lines[at] ends the paragraph or the table above it. */
+  function mdStartsBlock(lines, at) {
+    const line = lines[at];
+    return Boolean(
+      mdFenceOpen(line) ||
+        MD_RULE.test(line.trim()) ||
+        MD_HEADING.test(line) ||
+        MD_QUOTE.test(line) ||
+        mdListItem(line, false) ||
+        mdTableHead(lines, at)
+    );
+  }
+
+  /**
+   * The list that starts at lines[start], with all that is indented under its items.
+   * @returns {{ html: string; next: number }}
+   */
+  function mdList(lines, start, depth) {
+    const first = mdListItem(lines[start], false);
+    const ordered = first.number !== null;
+    const items = [];
+    let at = start;
+    for (let item = first; item && (item.number !== null) === ordered; item = at < lines.length ? mdListItem(lines[at], true) : null) {
+      const body = [item.text];
+      let fence = mdFenceOpen(item.text);
+      let cut = item.column;
+      let blank = 0;
+      let loose = false;
+      for (at++; at < lines.length; at++) {
+        const line = lines[at];
+        if (!line.trim()) {
+          blank++;
+          continue;
+        }
+        if (!fence) {
+          // Two columns are enough to belong to the item, though "1. " is
+          // three wide: that is how models indent what is under a number.
+          const indent = mdIndent(line);
+          if (indent < item.indent + 2) {
+            break;
+          }
+          cut = Math.min(cut, indent);
+          loose = loose || blank > 0;
+        }
+        for (; blank > 0; blank--) {
+          body.push("");
+        }
+        const inner = mdDedent(line, cut);
+        body.push(inner);
+        if (!fence) {
+          fence = mdFenceOpen(inner);
+        } else if (mdFenceCloses(inner, fence)) {
+          fence = null;
+        }
+      }
+      items.push(`<li>${mdBlocks(body, depth + 1, !loose)}</li>`);
+    }
+    // A list that something interrupted goes on from its own number.
+    const from = ordered && first.number !== 1 ? ` start="${first.number}"` : "";
+    const html = ordered
+      ? `<ol class="md-ol"${from}>${items.join("")}</ol>`
+      : `<ul class="md-ul">${items.join("")}</ul>`;
+    return { html, next: at };
+  }
+
+  /** @returns {{ html: string; next: number }} */
+  function mdTable(lines, start, head) {
+    const row = (tag, cells) =>
+      `<tr>${cells.map((cell, n) => `<${tag}${head.classes[n] || ""}>${markdownInline(cell)}</${tag}>`).join("")}</tr>`;
+    const rows = [];
+    let at = start + 2;
+    while (at < lines.length && lines[at].includes("|") && !mdStartsBlock(lines, at)) {
+      const cells = mdCells(lines[at]);
+      while (cells.length < head.cells.length) {
+        cells.push("");
+      }
+      rows.push(row("td", cells));
+      at++;
+    }
+    const html =
+      `<div class="md-table-wrap"><table class="md-table"><thead>${row("th", head.cells)}</thead>` +
+      `<tbody>${rows.join("")}</tbody></table></div>`;
+    return { html, next: at };
+  }
+
+  /** @returns {{ html: string; next: number }} */
+  function mdFence(lines, start, fence) {
+    const code = [];
+    let at = start + 1;
+    while (at < lines.length && !mdFenceCloses(lines[at], fence)) {
+      code.push(mdDedent(lines[at], fence.indent));
+      at++;
+    }
+    const text = code.join("\n");
+    const meta = parseCodeFenceMeta(fence.info);
+    const html = meta.path
+      ? buildCodeRefCardHtml(meta.path, meta.lang || langFromPath(meta.path), meta.startLine, meta.endLine, text)
+      : `<pre class="md-pre"><code>${escapeHtml(text)}</code></pre>`;
+    // Past the closing line, if the answer has got to it.
+    return { html, next: at + 1 };
+  }
+
+  /**
+   * Every turn of the loop takes at least one line, whatever the line holds:
+   * the paragraph at the end takes its first line without a condition. One
+   * that looked like the start of another block and was none used to be
+   * refused by both, and the loop never moved on.
+   * @param {string[]} lines
+   * @param {number} depth How many lists and quotes these lines are inside.
+   * @param {boolean} tight In a list item without blank lines: its text is no paragraph.
+   */
+  function mdBlocks(lines, depth, tight) {
+    const out = [];
+    const nests = depth < MD_MAX_DEPTH;
+    let at = 0;
+    while (at < lines.length) {
+      const line = lines[at];
+      if (!line.trim()) {
+        at++;
+        continue;
+      }
+      const fence = mdFenceOpen(line);
+      if (fence) {
+        const block = mdFence(lines, at, fence);
+        out.push(block.html);
+        at = block.next;
+        continue;
+      }
+      if (MD_RULE.test(line.trim())) {
+        out.push('<hr class="md-hr">');
+        at++;
+        continue;
+      }
+      const heading = MD_HEADING.exec(line);
+      if (heading) {
+        const level = heading[1].length;
+        const title = (heading[2] || "").trim().replace(/(^|\s)#+$/, "").trim();
+        if (title) {
+          out.push(`<h${level} class="md-h${level}">${markdownInline(title)}</h${level}>`);
+        }
+        at++;
+        continue;
+      }
+      if (nests && MD_QUOTE.test(line)) {
+        const quoted = [];
+        while (at < lines.length && MD_QUOTE.test(lines[at])) {
+          quoted.push(lines[at].replace(MD_QUOTE, ""));
+          at++;
+        }
+        out.push(`<blockquote class="md-quote">${mdBlocks(quoted, depth + 1, false)}</blockquote>`);
+        continue;
+      }
+      if (nests && mdListItem(line, false)) {
+        const block = mdList(lines, at, depth);
+        out.push(block.html);
+        at = block.next;
+        continue;
+      }
+      const head = mdTableHead(lines, at);
+      if (head) {
+        const block = mdTable(lines, at, head);
+        out.push(block.html);
+        at = block.next;
+        continue;
+      }
+      const para = [line.trim()];
+      at++;
+      while (at < lines.length && lines[at].trim() && !mdStartsBlock(lines, at)) {
+        para.push(lines[at].trim());
+        at++;
+      }
+      const html = markdownInline(para.join(" "));
+      out.push(tight ? html : `<p class="md-p">${html}</p>`);
+    }
+    return out.join("");
+  }
+
   /** @param {string} raw */
   function renderMarkdownToHtml(raw) {
-    const text = String(raw || "");
+    // NUL marks what the renderer set aside; the model's own must not pass for it.
+    const text = String(raw || "").replace(/\u0000/g, "\uFFFD");
     if (!text.trim()) {
       return "";
     }
-    const lines = text.split("\n");
-    const out = [];
-    let i = 0;
-    while (i < lines.length) {
-      const line = lines[i];
-      const trimmed = line.trim();
-      if (trimmed.startsWith("```")) {
-        const meta = parseCodeFenceMeta(trimmed.slice(3).trim());
-        i++;
-        const codeLines = [];
-        while (i < lines.length && !lines[i].trim().startsWith("```")) {
-          codeLines.push(lines[i]);
-          i++;
-        }
-        if (i < lines.length) {
-          i++;
-        }
-        const code = codeLines.join("\n");
-        if (meta.path) {
-          out.push(
-            buildCodeRefCardHtml(
-              meta.path,
-              meta.lang || langFromPath(meta.path),
-              meta.startLine,
-              meta.endLine,
-              code
-            )
-          );
-        } else {
-          out.push(`<pre class="md-pre"><code>${escapeHtml(code)}</code></pre>`);
-        }
-        continue;
-      }
-      if (/^(-{3,}|\*{3,}|_{3,})$/.test(trimmed)) {
-        out.push('<hr class="md-hr">');
-        i++;
-        continue;
-      }
-      const h3 = line.match(/^###\s+(.+)$/);
-      if (h3) {
-        out.push(`<h3 class="md-h3">${markdownInline(h3[1])}</h3>`);
-        i++;
-        continue;
-      }
-      const h2 = line.match(/^##\s+(.+)$/);
-      if (h2) {
-        out.push(`<h2 class="md-h2">${markdownInline(h2[1])}</h2>`);
-        i++;
-        continue;
-      }
-      const h1 = line.match(/^#\s+(.+)$/);
-      if (h1) {
-        out.push(`<h1 class="md-h1">${markdownInline(h1[1])}</h1>`);
-        i++;
-        continue;
-      }
-      if (/^[-*+]\s+/.test(line)) {
-        const items = [];
-        while (i < lines.length && /^[-*+]\s+/.test(lines[i])) {
-          items.push(`<li>${markdownInline(lines[i].replace(/^[-*+]\s+/, ""))}</li>`);
-          i++;
-        }
-        out.push(`<ul class="md-ul">${items.join("")}</ul>`);
-        continue;
-      }
-      if (/^\d+\.\s+/.test(line)) {
-        const items = [];
-        while (i < lines.length && /^\d+\.\s+/.test(lines[i])) {
-          items.push(`<li>${markdownInline(lines[i].replace(/^\d+\.\s+/, ""))}</li>`);
-          i++;
-        }
-        out.push(`<ol class="md-ol">${items.join("")}</ol>`);
-        continue;
-      }
-      if (!trimmed) {
-        i++;
-        continue;
-      }
-      const para = [];
-      while (
-        i < lines.length &&
-        lines[i].trim() &&
-        !lines[i].trim().startsWith("```") &&
-        !/^#{1,3}\s+/.test(lines[i]) &&
-        !/^[-*+]\s+/.test(lines[i]) &&
-        !/^\d+\.\s+/.test(lines[i]) &&
-        !/^(-{3,}|\*{3,}|_{3,})$/.test(lines[i].trim())
-      ) {
-        para.push(lines[i]);
-        i++;
-      }
-      out.push(`<p class="md-p">${markdownInline(para.join(" "))}</p>`);
-    }
-    return out.join("");
+    // Every separator "." refuses to match, not only "\n": a heading with one
+    // of them left on its line is not matched as a heading.
+    return mdBlocks(text.split(/\r\n|[\r\n\u2028\u2029]/), 0, false);
   }
 
   /** @param {HTMLElement} el @param {string} raw */

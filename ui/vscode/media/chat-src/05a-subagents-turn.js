@@ -165,10 +165,7 @@
       if (lessonHint) hints.push("lesson_promote");
       if (playbookHint) hints.push("playbook_promote");
       if (hints.length && !msg.quiet) {
-        appendMsg(
-          "system",
-          `Learning: worker finished with ${hints.join(" + ")} suggestion — Lead should review task_result / call promote tool.`
-        );
+        appendMsg("system", i18n("subagents.learning", { hints: hints.join(", ") }));
       }
     }
   }

@@ -320,7 +320,7 @@
       await t.core.invoke(command, args || {});
       return true;
     } catch (err) {
-      const text = `[error] browser: ${String((err && err.message) || err)}`;
+      const text = actionFailed(i18n("web.do_browser"), err);
       browserStatus(text);
       toRenderer({ type: "systemNote", text });
       return false;
@@ -341,7 +341,7 @@
       const raw = await t.core.invoke("browser_eval", { js });
       return JSON.parse(String(raw));
     } catch (err) {
-      const text = `[error] browser: ${String((err && err.message) || err)}`;
+      const text = actionFailed(i18n("web.do_browser"), err);
       browserStatus(text);
       return undefined;
     }
@@ -366,7 +366,7 @@
       return raw ? JSON.parse(String(raw)) : {};
     } catch (err) {
       if (!quiet) {
-        const text = `[error] browser: ${String((err && err.message) || err)}`;
+        const text = actionFailed(i18n("web.do_browser"), err);
         browserStatus(text);
         toRenderer({ type: "systemNote", text });
       }

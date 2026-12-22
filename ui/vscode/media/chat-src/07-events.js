@@ -31,12 +31,7 @@
         setBusy(true);
         break;
       case "header":
-        if (msg.sessionId && msg.sessionId !== activeSessionId) {
-          // Session switch: drop the previous session's turn breakdown.
-          lastTurnUsage = null;
-          turnCostAccum = 0;
-        }
-        activeSessionId = msg.sessionId || activeSessionId;
+        setActiveSession(msg.sessionId || activeSessionId);
         updateActiveTabTitle(msg.title || i18n("chrome.new_chat"));
         // A header that names no model at all (a new chat) keeps the chip;
         // one that names an empty model means none is chosen.
@@ -83,17 +78,17 @@
         const dayLabel = (d) => {
           const k = dayKey(d);
           if (k === todayKey) {
-            return "Today";
+            return i18n("session.today");
           }
           if (k === yesterdayKey) {
-            return "Yesterday";
+            return i18n("session.yesterday");
           }
           return d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
         };
         let lastGroup = "";
         sessions.slice(0, 100).forEach((s) => {
           const d = sessionDate(s);
-          const group = d ? dayLabel(d) : "Older";
+          const group = d ? dayLabel(d) : i18n("session.older");
           if (group !== lastGroup) {
             lastGroup = group;
             const header = document.createElement("div");
@@ -106,7 +101,7 @@
           row.setAttribute("role", "button");
           row.setAttribute("tabindex", "0");
           row.setAttribute("data-session-id", s.id);
-          row.title = [s.model, s.msg_count ? `${s.msg_count} messages` : ""].filter(Boolean).join(" · ");
+          row.title = [s.model, s.msg_count ? i18n("session.messages_n", { n: s.msg_count }) : ""].filter(Boolean).join(" · ");
 
           const label = document.createElement("span");
           label.className = "session-row-title";
@@ -160,11 +155,18 @@
         pendingState = {
           ops: Array.isArray(payload.ops) ? payload.ops : [],
           diff: Array.isArray(payload.diff) ? payload.diff : [],
+          sessionId: String(msg.sessionId || ""),
+          projectId: String(msg.projectId || ""),
+          unlisted: msg.unlisted === true,
         };
         diffReviewCursor = 0;
         renderPendingBar();
         void syncToolDiffPreviews();
-        maybeAutoApplyPending();
+        // A bar that comes back with its chat stages nothing new: what was left
+        // for review then is not Auto's to accept now.
+        if (msg.restored !== true) {
+          maybeAutoApplyPending();
+        }
         break;
       }
       // The host decides the language — the editor's display language, the
@@ -188,13 +190,12 @@
         if (!busy) {
           busyStatusText = i18n("turn.working");
         }
+        // These are written as the turn goes, not from the markup's keys.
+        renderSendQueue();
         break;
       }
       case "pendingCleared":
-        pendingState = { ops: [], diff: [] };
-        pendingExpanded = false;
-        diffReviewCursor = 0;
-        renderPendingBar();
+        clearPending();
         syncToolDiffStats();
         break;
       // Changes the turn wrote to disk itself. Nothing to approve, so the bar
@@ -223,6 +224,9 @@
       case "questionAsk":
         showQuestionOverlay(Array.isArray(msg.questions) ? msg.questions : []);
         break;
+      case "asksDropped":
+        hideOverlay();
+        break;
       case "clearMessages":
         resetTrajectory();
         sendQueue = [];
@@ -234,10 +238,15 @@
         assistantBubble = null;
         resetTurnState();
         toolBlocks.clear();
+        echoedMessages.clear();
         toolArgs.clear();
         execSteps.clear();
         // The blocks these described are gone with the transcript.
         appliedDiffs = [];
+        // The bar is the chat's as much as its messages are. Left up, it
+        // offered the last chat's edits over the next one; the host sends them
+        // again when it draws the chat they belong to.
+        clearPending();
         todos = [];
         todosExpanded = false;
         todosHadOpen = false;
@@ -340,16 +349,33 @@
         if (inputEl && typeof msg.text === "string" && msg.text) {
           inputEl.value = inputEl.value.trim() ? `${inputEl.value}\n\n${msg.text}` : msg.text;
           autoGrow();
-          updateBusyUi();
         }
+        for (const f of Array.isArray(msg.files) ? msg.files : []) {
+          addFileRef(f);
+        }
+        updateBusyUi();
         break;
-      case "userEcho":
+      case "userEcho": {
         saTurnGoal = String(msg.text || "");
-        appendMsg("user", msg.text, {
+        const el = appendMsg("user", msg.text, {
           uiIndex: typeof msg.uiIndex === "number" ? msg.uiIndex : undefined,
           files: Array.isArray(msg.files) ? msg.files : undefined,
         });
+        if (el && msg.echoId) {
+          echoedMessages.set(msg.echoId, el);
+        }
         break;
+      }
+      case "userIndex": {
+        // Where a message drawn by userEcho has ended up in the chat: from now
+        // on it can be rewound to and branched from.
+        const el = echoedMessages.get(msg.echoId);
+        echoedMessages.delete(msg.echoId);
+        if (el && typeof msg.uiIndex === "number") {
+          addCheckpointButtons(el, msg.uiIndex);
+        }
+        break;
+      }
       case "reasoningDelta": {
         if (typeof msg.content === "string") {
           appendReasoning(msg.content);
@@ -399,7 +425,7 @@
         if (msg.path) {
           openExternalFile(msg.path, false);
         } else {
-          appendMsg("system", `Cannot open attachment: ${msg.name || "file"}`);
+          appendMsg("system", i18n("composer.cannot_open_attachment", { name: msg.name || "" }));
         }
         break;
       case "childLifecycle":
@@ -621,7 +647,7 @@
       return;
     }
     const entries = Array.isArray(usage.entries) ? usage.entries : [];
-    const parts = ["turn " + formatUsd(cost)];
+    const parts = [i18n("cost.turn", { amount: formatUsd(cost) })];
     // Prompt-cache hit, when the provider reports one (Anthropic via a
     // gateway or native). Local models never set this. Without it, a long
     // Anthropic-through-OpenRouter turn that re-billed its whole transcript
@@ -630,7 +656,7 @@
     const cached = typeof usage.cached_prompt_tokens === "number" ? usage.cached_prompt_tokens : 0;
     const promptTotal = typeof usage.prompt_tokens === "number" ? usage.prompt_tokens : 0;
     if (cached > 0 && promptTotal > 0) {
-      parts.push("cache " + Math.round((cached / promptTotal) * 100) + "%");
+      parts.push(i18n("cost.turn_cache", { pct: Math.round((cached / promptTotal) * 100) }));
     }
     if (entries.length > 1 || (modeId === "orchestra" && entries.length > 0)) {
       entries.forEach((en) => {

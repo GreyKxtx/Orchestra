@@ -25,7 +25,45 @@ class ThemeColor {
   constructor(public readonly id: string) {}
 }
 
-const stub = { Position, Range, ThemeColor };
+class Uri {
+  readonly scheme = "file";
+  private constructor(public readonly fsPath: string) {}
+  static file(p: string): Uri {
+    return new Uri(p);
+  }
+  static joinPath(base: Uri, ...parts: string[]): Uri {
+    return new Uri([base.fsPath, ...parts].join("/"));
+  }
+  toString(): string {
+    return "file://" + this.fsPath;
+  }
+}
+
+/** Nobody is there to pick anything: every dialog is dismissed. */
+const dismissed = async (): Promise<undefined> => undefined;
+
+// Enough of the host to construct a ChatPanel over a CoreSession: no folder is
+// open, no setting is set, and what is shown to the person goes nowhere.
+const stub = {
+  Position,
+  Range,
+  ThemeColor,
+  Uri,
+  ViewColumn: { Active: -1, Beside: -2, One: 1 },
+  env: { language: "en" },
+  commands: { executeCommand: dismissed },
+  workspace: {
+    workspaceFolders: undefined,
+    textDocuments: [],
+    getConfiguration: () => ({ get: () => undefined }),
+    onDidChangeConfiguration: () => ({ dispose() {} }),
+  },
+  window: {
+    showInformationMessage: dismissed,
+    showWarningMessage: dismissed,
+    showErrorMessage: dismissed,
+  },
+};
 
 type LoadFn = (request: string, parent: unknown, isMain: boolean) => unknown;
 const loader = Module as unknown as { _load: LoadFn };

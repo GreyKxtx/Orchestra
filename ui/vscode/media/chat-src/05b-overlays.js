@@ -13,7 +13,8 @@
     overlayTitle.textContent = isLSP
       ? i18n("perm.install_lsp")
       : i18n("perm.allow_tool", { tool: request.tool || i18n("perm.tool") });
-    const extra = isLSP ? i18n("perm.install_extra") : "";
+    const isTaint = request.kind === "taint";
+    const extra = isLSP ? i18n("perm.install_extra") : isTaint ? i18n("perm.taint_extra") : "";
     overlayBody.textContent = [request.description, request.reason, extra]
       .filter(Boolean)
       .join("\n\n");
@@ -27,7 +28,9 @@
       : [
           { label: i18n("perm.deny"), approved: false },
           { label: i18n("perm.allow_once"), approved: true },
-          { label: i18n("perm.allow_always"), approved: true, always: true },
+          // After untrusted text each call is asked about: a yes for ever is what
+          // that text would want.
+          ...(isTaint ? [] : [{ label: i18n("perm.allow_always"), approved: true, always: true }]),
         ];
     buttons.forEach((btn) => {
       const el = document.createElement("button");

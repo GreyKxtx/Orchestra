@@ -3,12 +3,14 @@ import * as fs from "fs/promises";
 import * as path from "path";
 import * as vscode from "vscode";
 import { highlightLines } from "../highlight";
-import type { CoreSession, SessionMeta } from "../coreSession";
+import type { CoreSession, SessionMeta, SessionView } from "../coreSession";
 import type {
   AgentEventParams,
   ChatFileKind,
   ChatFileRef,
+  ChatHistoryMessage,
   ConnectionStatus,
+  ExecChunkPayload,
   HostToWebview,
   MemoryNotePayload,
   PendingOpsPayload,
@@ -34,6 +36,7 @@ import {
   diffFromToolArgs,
   toolBlocksFromUIMessage,
   toolStatusFromResult,
+  type RawUIMessage,
   type TurnToolTracker,
 } from "./turnProjection";
 import { PendingHighlightManager } from "./pendingHighlight";
@@ -45,13 +48,29 @@ const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
 /** Must match webview `send` payload (+ stable id for queue cancel). */
 interface PendingSend {
   id: string;
+  /** The chat it was typed in; "" when the core had not given the panel one yet. */
+  sessionId: string;
   text: string;
   mode?: string;
   profile?: string;
   allowExec?: boolean;
   allowBrowser?: boolean;
+  allowBrowserDrive?: boolean;
+  allowBrowserEval?: boolean;
   files?: ChatFileRef[];
 }
+
+/**
+ * The running turn in the order it was drawn, so that it can be drawn again
+ * when its chat is reopened. A "tool" names a row of turnToolBlocks; "shown" is
+ * a message said once (a notice, an error). The words of the step under way are
+ * not here yet: they are turnAssistantText.
+ */
+type TurnPart =
+  | { kind: "text"; text: string }
+  | { kind: "reasoning"; text: string }
+  | { kind: "tool"; id: string }
+  | { kind: "shown"; msg: HostToWebview };
 
 export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider {
   public static readonly viewType = "orchestra.chat";
@@ -76,8 +95,24 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
    * answers again, and the two answers were glued together.
    */
   private turnStepTextFrom = 0;
-  /** Committed prose segments before tool blocks within the same user turn. */
-  private turnAssistantSegments: string[] = [];
+  /**
+   * The session the running turn was sent in, "" when none runs. The person can
+   * open another chat meanwhile, so it is not always the one on screen: the
+   * turn's words, its end and its answer all go here.
+   */
+  private turnSessionId = "";
+  /** The running turn itself, for whoever has to wait until it has ended. */
+  private turnRun: Promise<boolean> | undefined;
+  /** Stop was pressed: a turn that has not reached the core yet does not. */
+  private turnStopped = false;
+  /**
+   * What the person asked in the running turn, from the moment it is drawn.
+   * uiIndex is where the core will put it in the session's messages.
+   */
+  private turnPrompt: { text: string; files?: ChatFileRef[]; uiIndex?: number } | undefined;
+  private turnParts: TurnPart[] = [];
+  private turnTodos: TodoItemPayload[] | undefined;
+  private turnGauge: StepUsagePayload | undefined;
   private turnReasoning = "";
   private readonly turnToolBlocks = new Map<string, TurnToolTracker>();
   private turnPromptCtx = 0;
@@ -99,12 +134,30 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
   private chatHtmlWebview: vscode.Webview | undefined;
   /** Coalesced streaming: deltaSync snapshots are flushed at most every 40 ms. */
   private deltaSyncTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The session whose words the scheduled deltaSync carries. */
+  private deltaSyncSession = "";
+  /**
+   * The open chat is being read and is not on screen yet. What happens in it
+   * meanwhile is kept, not drawn: it would land in the chat before it.
+   */
+  private painting = false;
+  private paintSeq = 0;
+  /** The chat whose messages the webview holds. */
+  private drawnSessionId = "";
+  /** What was to be said in a chat while another was open; see tell. */
+  private readonly untold = new Map<string, HostToWebview[]>();
   /** Orders trajectory fetches — see refreshTrajectory. */
   private trajectorySeq = 0;
-  /** Critical messages re-posted after a webview reload ("ready"). */
-  private pendingPermission: PermissionRequestPayload | undefined;
-  private pendingQuestions: QuestionItemPayload[] | undefined;
-  private lastPendingOps: PendingOpsPayload | undefined;
+  /**
+   * What the core waits for an answer to, oldest first. The page has room for
+   * one and its reply names none, so it is shown the first; the next follows
+   * its answer. Two at once are ordinary: subagents run in parallel.
+   */
+  private readonly asks: Array<Extract<HostToWebview, { type: "permissionRequest" | "questionAsk" }>> = [];
+  /** Edits waiting for review, by the session whose turn staged them. */
+  private readonly pendingOps = new Map<string, PendingOpsPayload>();
+  /** Counts their changes, so that a session.get asked before one does not undo it. */
+  private pendingSeq = 0;
   /** Loaded skill names, refreshed by syncSkillCommands — matched against a
    * typed "/<name> args" command in handleSlashCommand's default branch. */
   private lastSkillNames: string[] = [];
@@ -130,13 +183,10 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
     });
 
     const onAgent = (event: AgentEventParams): void => {
-      // Settings open in a separate panel, so the chat webview always stays
-      // alive — render unconditionally.
-      this.forwardAgentEvent(event, true);
+      this.forwardAgentEvent(event);
     };
-    const onExecChunk = (payload: { step: number; chunk: string }): void => {
-      this.post({ type: "trajectoryEvent", event: { type: "exec/output_chunk", data: payload } });
-      this.post({ type: "execChunk", step: payload.step, chunk: payload.chunk });
+    const onExecChunk = (payload: ExecChunkPayload): void => {
+      this.forwardExecChunk(payload);
     };
     const onWorkflow = (phase: "start" | "done", stage: WorkflowStagePayload): void => {
       this.post({
@@ -145,7 +195,15 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
       });
       this.post({ type: "workflowStage", phase, stage });
     };
-    const onStatus = (status: ConnectionStatus, detail?: string): void => {
+    const onStatus = (status: ConnectionStatus, detail?: string, sessionId?: string): void => {
+      // Another chat's turn says nothing about the composer of this one, and
+      // the core being ready does not mean that this one's turn is over.
+      if (sessionId !== undefined && !this.isOnScreen(sessionId)) {
+        return;
+      }
+      if (status === "ready" && this.turnSessionId && this.isOnScreen(this.turnSessionId)) {
+        return;
+      }
       const pass =
         status === "error" || status === "connecting" ? detail : undefined;
       this.post({ type: "status", status, detail: pass });
@@ -162,19 +220,24 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
         void this.showPermissionDialog(request);
         return;
       }
-      this.pendingPermission = request;
-      this.post({ type: "permissionRequest", request });
+      this.ask({ type: "permissionRequest", request });
     };
     const onQuestion = (questions: QuestionItemPayload[]): void => {
       if (!this.webviewTarget()) {
         void this.showQuestionDialog(questions);
         return;
       }
-      this.pendingQuestions = questions;
-      this.post({ type: "questionAsk", questions });
+      this.ask({ type: "questionAsk", questions });
+    };
+    const onAsksDropped = (): void => {
+      if (this.asks.length > 0) {
+        this.asks.length = 0;
+        this.post({ type: "asksDropped" });
+      }
     };
     this.session.on("permissionRequest", onPermission);
     this.session.on("questionAsk", onQuestion);
+    this.session.on("asksDropped", onAsksDropped);
 
     this.disposables.push({
       dispose: () => {
@@ -184,6 +247,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
         this.session.off("status", onStatus);
         this.session.off("permissionRequest", onPermission);
         this.session.off("questionAsk", onQuestion);
+        this.session.off("asksDropped", onAsksDropped);
       },
     });
 
@@ -508,17 +572,86 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
       .catch(() => undefined);
   }
 
-  private async refreshHeaderAndHistory(): Promise<void> {
-    const id = this.session.getSessionId();
-    if (!id) {
+  /**
+   * Whether what happens in this session is drawn as it happens: it is the open
+   * chat, and its messages are already on screen.
+   */
+  private isOnScreen(sessionId: string): boolean {
+    return !this.painting && (this.session.getSessionId() || "") === sessionId;
+  }
+
+  /**
+   * Say something in a chat: now if it is on screen, or else when it is next
+   * drawn. For what is said once and is not in the core's history — the error
+   * that ended a turn, the result of a long command.
+   */
+  private tell(sessionId: string, msg: HostToWebview): void {
+    if (this.isOnScreen(sessionId)) {
+      this.post(msg);
       return;
     }
+    this.untold.set(sessionId, [...(this.untold.get(sessionId) ?? []), msg]);
+  }
+
+  /**
+   * Open another chat. The turn that runs in this one goes on: only what is
+   * drawn changes.
+   */
+  private async switchSession(options: { sessionId?: string; forceNew?: boolean }): Promise<void> {
+    this.paintSeq++;
+    this.painting = true;
+    try {
+      await this.session.startSession(options);
+    } catch (err) {
+      // Still in the chat it was in.
+      await this.refreshHeaderAndHistory().catch(() => undefined);
+      throw err;
+    }
+    await this.refreshHeaderAndHistory();
+  }
+
+  /**
+   * Draw the open chat from the core's answer, and the turn that runs in it
+   * from what the panel has seen of it. Everything is read before anything is
+   * posted, and an answer for a chat that is no longer the open one is dropped.
+   */
+  private async refreshHeaderAndHistory(): Promise<void> {
+    const paint = ++this.paintSeq;
+    const id = this.session.getSessionId();
+    if (!id) {
+      this.painting = false;
+      return;
+    }
+    this.painting = true;
     this.syncSkillCommands();
-    const [view, health, llm] = await Promise.all([
-      this.session.getSession(id),
-      this.session.healthInfo(),
-      this.session.getLLM(),
-    ]);
+    const pendingSeq = this.pendingSeq;
+    let view: SessionView;
+    let health: Awaited<ReturnType<CoreSession["healthInfo"]>>;
+    let llm: Awaited<ReturnType<CoreSession["getLLM"]>>;
+    let rows: Array<{ index: number; message: ChatHistoryMessage }>;
+    try {
+      [view, health, llm] = await Promise.all([
+        this.session.getSession(id),
+        this.session.healthInfo(),
+        this.session.getLLM(),
+      ]);
+      rows = await this.historyRows(view.uiMessages);
+    } catch (err) {
+      if (paint === this.paintSeq) {
+        this.painting = false;
+        if (this.drawnSessionId !== id) {
+          // Another chat's messages must not stand under this one's tab.
+          this.post({ type: "clearMessages" });
+          this.drawnSessionId = id;
+        }
+      }
+      throw err;
+    }
+    if (paint !== this.paintSeq) {
+      return;
+    }
+    this.painting = false;
+    this.drawnSessionId = id;
     const title = view.title || "New chat";
     // "" is a project whose model is not chosen yet; the chip says so.
     const model = health.model || view.model || "";
@@ -548,29 +681,48 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
       },
     });
     this.post({ type: "clearMessages" });
-    const history: Array<{
-      role: string;
-      text: string;
-      uiIndex?: number;
-      files?: ChatFileRef[];
-      reasoning?: string;
-      toolBlocks?: Array<{
-        id?: string;
-        name: string;
-        argsRaw?: string;
-        status?: string;
-        result?: string;
-        diagnostics?: import("../protocol/events").ToolDiagnosticPayload[];
-      }>;
-      promptCtx?: number;
-      tokensIn?: number;
-      tokensOut?: number;
-    }> = [];
-    let restoredPrompt = 0;
-    let restoredCompletion = 0;
-    let restoredEstimated = false;
-    for (let idx = 0; idx < view.uiMessages.length; idx++) {
-      const m = view.uiMessages[idx];
+    // The core writes the question when the turn starts and never the answer:
+    // whatever the running turn has said so far is drawn below the question.
+    const prompt = this.turnSessionId === id ? this.turnPrompt : undefined;
+    const asked = prompt?.uiIndex;
+    const inHistory = asked !== undefined && asked < view.uiMessages.length;
+    const history = rows
+      .filter((r) => !prompt || !inHistory || r.index <= asked)
+      .map((r) => r.message);
+    if (history.length > 0) {
+      this.post({ type: "history", messages: history });
+    }
+    // Not awaited: the tab bar and step-usage posts below must not wait on the
+    // log fetch. refreshTrajectory drops its answer if the session changed
+    // meanwhile, so a late reply lands right or not at all.
+    void this.refreshTrajectory(view.sessionId);
+    this.postRestoredUsage(view.uiMessages);
+    if (this.turnSessionId === id) {
+      this.post({ type: "turnInFlight" });
+    }
+    if (prompt) {
+      if (!inHistory) {
+        this.post({ type: "userEcho", text: prompt.text, files: prompt.files, uiIndex: asked });
+      }
+      this.replayTurn();
+    }
+    this.postRestoredPending(id, view.hasPending, pendingSeq);
+    for (const msg of this.untold.get(id) ?? []) {
+      this.post(msg);
+    }
+    this.untold.delete(id);
+    this.postQueueUpdate();
+    this.trackExternalTurn(id, view.externalTurn, view.interrupted);
+    await this.refreshSessionTabs();
+  }
+
+  /** A session's messages as the page draws them, each with its place in the session. */
+  private async historyRows(
+    uiMessages: RawUIMessage[]
+  ): Promise<Array<{ index: number; message: ChatHistoryMessage }>> {
+    const history: Array<{ index: number; message: ChatHistoryMessage }> = [];
+    for (let idx = 0; idx < uiMessages.length; idx++) {
+      const m = uiMessages[idx];
       const raw = (m.text || m.content || "").trim();
       const role = (m.role || "assistant").toLowerCase();
       let files: ChatFileRef[] | undefined;
@@ -609,45 +761,52 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
           diffAfter: diff?.after,
         };
       });
-      if (role === "assistant") {
-        if (typeof m.prompt_ctx === "number" && m.prompt_ctx > 0) {
-          restoredPrompt = m.prompt_ctx;
-        }
-        if (typeof m.tokens_out === "number" && m.tokens_out > 0) {
-          restoredCompletion = m.tokens_out;
-        } else if (typeof m.tokens_in === "number" && m.tokens_in > 0 && restoredPrompt === 0) {
-          restoredPrompt = m.tokens_in;
-        }
-      }
       const hasTools = toolBlocks.length > 0;
       const hasReasoning = reasoning.length > 0;
       if (text.length > 0 || (files && files.length > 0) || hasTools || hasReasoning) {
         history.push({
-          role,
-          text,
-          uiIndex: role === "user" ? idx : undefined,
-          files: files?.length ? files : undefined,
-          reasoning: hasReasoning ? reasoning : undefined,
-          toolBlocks: hasTools ? toolBlocks : undefined,
-          promptCtx: role === "assistant" ? m.prompt_ctx : undefined,
-          tokensIn: role === "assistant" ? m.tokens_in : undefined,
-          tokensOut: role === "assistant" ? m.tokens_out : undefined,
+          index: idx,
+          message: {
+            role,
+            text,
+            uiIndex: role === "user" ? idx : undefined,
+            files: files?.length ? files : undefined,
+            reasoning: hasReasoning ? reasoning : undefined,
+            toolBlocks: hasTools ? toolBlocks : undefined,
+            promptCtx: role === "assistant" ? m.prompt_ctx : undefined,
+            tokensIn: role === "assistant" ? m.tokens_in : undefined,
+            tokensOut: role === "assistant" ? m.tokens_out : undefined,
+          },
         });
       }
     }
-    if (history.length > 0) {
-      this.post({ type: "history", messages: history });
+    return history;
+  }
+
+  /** The context gauge of a reopened chat, from what its last answers measured. */
+  private postRestoredUsage(uiMessages: RawUIMessage[]): void {
+    let restoredPrompt = 0;
+    let restoredCompletion = 0;
+    let restoredEstimated = false;
+    for (const m of uiMessages) {
+      if ((m.role || "assistant").toLowerCase() !== "assistant") {
+        continue;
+      }
+      if (typeof m.prompt_ctx === "number" && m.prompt_ctx > 0) {
+        restoredPrompt = m.prompt_ctx;
+      }
+      if (typeof m.tokens_out === "number" && m.tokens_out > 0) {
+        restoredCompletion = m.tokens_out;
+      } else if (typeof m.tokens_in === "number" && m.tokens_in > 0 && restoredPrompt === 0) {
+        restoredPrompt = m.tokens_in;
+      }
     }
-    // Not awaited: the tab bar and step-usage posts below must not wait on the
-    // log fetch. refreshTrajectory drops its answer if the session changed
-    // meanwhile, so a late reply lands right or not at all.
-    void this.refreshTrajectory(view.sessionId);
-    if (restoredPrompt <= 0 && view.uiMessages.length > 0) {
-      restoredPrompt = estimatePromptTokensFromUI(view.uiMessages);
+    if (restoredPrompt <= 0 && uiMessages.length > 0) {
+      restoredPrompt = estimatePromptTokensFromUI(uiMessages);
       restoredEstimated = restoredPrompt > 0;
     }
-    if (restoredCompletion <= 0 && view.uiMessages.length > 0) {
-      restoredCompletion = sumCompletionTokensFromUI(view.uiMessages);
+    if (restoredCompletion <= 0 && uiMessages.length > 0) {
+      restoredCompletion = sumCompletionTokensFromUI(uiMessages);
     }
     this.post({
       type: "stepUsage",
@@ -657,8 +816,30 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
         source: restoredEstimated ? "estimate" : restoredPrompt > 0 ? "restored" : "session",
       },
     });
-    this.trackExternalTurn(id, view.externalTurn, view.interrupted);
-    await this.refreshSessionTabs();
+  }
+
+  /**
+   * The review bar of a chat that is drawn again. The core says only whether
+   * edits wait; which ones is known when this window saw the turn stage them.
+   * @param pendingSeq this.pendingSeq when the core was asked
+   */
+  private postRestoredPending(sessionId: string, coreHasPending: boolean, pendingSeq: number): void {
+    const upToDate = pendingSeq === this.pendingSeq;
+    if (upToDate && !coreHasPending && this.turnSessionId !== sessionId) {
+      this.pendingOps.delete(sessionId); // settled elsewhere
+    }
+    const payload = this.pendingOps.get(sessionId);
+    if (payload) {
+      this.post({ type: "pendingOps", sessionId, payload, restored: true });
+    } else if (upToDate && coreHasPending) {
+      this.post({
+        type: "pendingOps",
+        sessionId,
+        payload: { ops: [], diff: [] },
+        restored: true,
+        unlisted: true,
+      });
+    }
   }
 
   /**
@@ -702,7 +883,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
     }
     this.externalTurnTimer = setTimeout(() => {
       this.externalTurnTimer = undefined;
-      if (this.session.getSessionId() !== sessionId || this.sendInFlight) {
+      if (this.session.getSessionId() !== sessionId || this.turnSessionId === sessionId) {
         return;
       }
       void this.refreshHeaderAndHistory().catch(() => undefined);
@@ -749,6 +930,9 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
         msg_count: undefined,
       });
     }
+    if (this.session.getSessionId() !== activeId) {
+      return; // another chat was opened meanwhile, and posts its own
+    }
     this.post({ type: "sessionTabs", activeId, tabs });
   }
 
@@ -766,21 +950,8 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
           void this.refreshCredits();
           // Re-deliver dialogs/state that were posted while the webview was
           // being recreated — otherwise the core waits forever on an answer.
-          if (this.pendingPermission && this.session.hasPendingServerRequests()) {
-            this.post({ type: "permissionRequest", request: this.pendingPermission });
-          }
-          if (this.pendingQuestions && this.session.hasPendingServerRequests()) {
-            this.post({ type: "questionAsk", questions: this.pendingQuestions });
-          }
-          if (this.lastPendingOps) {
-            this.post({ type: "pendingOps", payload: this.lastPendingOps });
-          }
-          // Opening Settings replaces the chat webview HTML; coming back
-          // rebuilds the DOM from scratch while the turn may still be running
-          // in the core. Replay the accumulated projection so the stream
-          // does not look "cut off".
-          if (this.sendInFlight) {
-            this.restoreLiveTurn();
+          if (this.asks[0]) {
+            this.post(this.asks[0]);
           }
           return;
         case "attach": {
@@ -846,17 +1017,11 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
           return;
         }
         case "newSession": {
-          this.clearSendQueue();
-          this.resetTurnProjection();
-          await this.session.startSession({ forceNew: true });
-          await this.refreshHeaderAndHistory();
+          await this.switchSession({ forceNew: true });
           return;
         }
         case "openSession": {
-          this.clearSendQueue();
-          this.resetTurnProjection();
-          await this.session.startSession({ sessionId: msg.sessionId });
-          await this.refreshHeaderAndHistory();
+          await this.switchSession({ sessionId: msg.sessionId });
           return;
         }
         case "closeSession": {
@@ -873,12 +1038,9 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
             const remaining = this.sortSessionsByRecent(await this.session.listSessions()).filter(
               (s) => !this.hiddenTabIds.has(s.id)
             );
-            if (remaining.length > 0) {
-              await this.session.startSession({ sessionId: remaining[0].id });
-            } else {
-              await this.session.startSession({ forceNew: true });
-            }
-            await this.refreshHeaderAndHistory();
+            await this.switchSession(
+              remaining.length > 0 ? { sessionId: remaining[0].id } : { forceNew: true }
+            );
           } else {
             await this.refreshSessionTabs();
           }
@@ -900,8 +1062,12 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
           if (choice !== "Delete") {
             return;
           }
+          // A turn that goes on would write its answer into a deleted chat.
+          await this.stopTurn(sid);
           const active = this.session.getSessionId();
           await this.session.closeSession(sid);
+          this.pendingOps.delete(sid);
+          this.untold.delete(sid);
           if (this.hiddenTabIds.delete(sid)) {
             await this.persistHiddenTabs();
           }
@@ -909,12 +1075,9 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
             const remaining = this.sortSessionsByRecent(await this.session.listSessions()).filter(
               (s) => !this.hiddenTabIds.has(s.id)
             );
-            if (remaining.length > 0) {
-              await this.session.startSession({ sessionId: remaining[0].id });
-            } else {
-              await this.session.startSession({ forceNew: true });
-            }
-            await this.refreshHeaderAndHistory();
+            await this.switchSession(
+              remaining.length > 0 ? { sessionId: remaining[0].id } : { forceNew: true }
+            );
           } else {
             await this.refreshSessionTabs();
           }
@@ -1005,11 +1168,14 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
         case "send": {
           await this.handleSendRequest({
             id: crypto.randomUUID(),
+            sessionId: this.session.getSessionId() || "",
             text: msg.text,
             mode: msg.mode,
             profile: msg.profile,
             allowExec: msg.allowExec,
             allowBrowser: msg.allowBrowser,
+            allowBrowserDrive: msg.allowBrowserDrive,
+            allowBrowserEval: msg.allowBrowserEval,
             files: msg.files,
           });
           return;
@@ -1031,63 +1197,79 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
           return;
         }
         case "cancelTurn": {
-          this.clearSendQueue();
+          const sid = this.session.getSessionId() || "";
+          this.clearSendQueue(sid);
+          if (this.turnSessionId && this.turnSessionId !== sid) {
+            return; // another chat's turn is not this composer's to stop
+          }
+          this.turnStopped = true;
           try {
-            await this.session.cancelTurn();
-            this.post({ type: "systemNote", text: "Turn stopped." });
+            await this.session.cancelTurn(sid);
+            this.tell(sid, { type: "systemNote", text: t("notice.turn_stopped") });
           } catch (err) {
             const message = err instanceof Error ? err.message : String(err);
-            this.post({ type: "error", message });
+            this.tell(sid, { type: "error", message });
           }
           return;
         }
         case "applyPending": {
+          const sid = msg.sessionId || this.session.getSessionId() || "";
           try {
             const paths = Array.isArray(msg.paths)
               ? msg.paths.filter((p): p is string => typeof p === "string" && p.trim() !== "")
               : undefined;
-            const res = await this.session.applyPending(true, paths);
+            const res = await this.session.applyPending(sid, true, paths);
             if (res.applied) {
               void vscode.window.showInformationMessage("Orchestra: changes applied");
-              this.postRemainingPending(res.remainingOps);
+              this.keepRemainingPending(sid, res.remainingOps);
             } else {
+              // The core holds none of them any more: a bar that offers them
+              // again could only be refused again.
               void vscode.window.showWarningMessage("Orchestra: no pending changes to apply");
+              this.keepPending(sid, undefined);
             }
           } catch (err) {
             const message = err instanceof Error ? err.message : String(err);
-            this.post({ type: "error", message });
+            this.tell(sid, { type: "error", message });
           }
           return;
         }
         case "discardPending": {
+          const sid = msg.sessionId || this.session.getSessionId() || "";
           try {
             const paths = Array.isArray(msg.paths)
               ? msg.paths.filter((p): p is string => typeof p === "string" && p.trim() !== "")
               : undefined;
-            const res = await this.session.discardPending(paths);
+            const res = await this.session.discardPending(sid, paths);
             // A per-file reject leaves the rest of the turn waiting for a
             // decision, so the bar must stay up with those files still in it.
-            this.postRemainingPending(res.remainingOps);
+            this.keepRemainingPending(sid, res.remainingOps);
           } catch (err) {
             const message = err instanceof Error ? err.message : String(err);
-            this.post({ type: "error", message });
+            this.tell(sid, { type: "error", message });
           }
           return;
         }
         case "permissionReply": {
-          this.pendingPermission = undefined;
+          if (this.asks[0]?.type !== "permissionRequest") {
+            return; // a stale click: it answers nothing that is on screen
+          }
           this.session.resolvePermission({
             approved: Boolean(msg.approved),
             always: Boolean(msg.always),
           });
+          this.askNext();
           return;
         }
         case "questionReply": {
-          this.pendingQuestions = undefined;
+          if (this.asks[0]?.type !== "questionAsk") {
+            return;
+          }
           const answers = Array.isArray(msg.answers)
             ? msg.answers.filter((a): a is string => typeof a === "string")
             : [];
           this.session.resolveQuestion(answers);
+          this.askNext();
           return;
         }
         case "mentionSearch": {
@@ -1106,18 +1288,13 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
             return;
           }
           try {
-            if (this.sendInFlight) {
-              this.clearSendQueue();
-              await this.session.cancelTurn();
-            }
+            await this.stopTurn(this.session.getSessionId() || "");
             const res = await this.session.forkSession(msg.uiIndex);
             if (!res.sessionId) {
               throw new Error("fork returned no session");
             }
             // Switch to the branch; the chat it came from stays on disk.
-            this.resetTurnProjection();
-            await this.session.startSession({ sessionId: res.sessionId });
-            await this.refreshHeaderAndHistory();
+            await this.switchSession({ sessionId: res.sessionId });
             void vscode.window.showInformationMessage(
               `Orchestra: branched a new chat (${res.uiMessages} msgs)`
             );
@@ -1133,11 +1310,9 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
           if (typeof msg.uiIndex !== "number" || msg.uiIndex < 0) {
             return;
           }
+          const sid = this.session.getSessionId() || "";
           try {
-            if (this.sendInFlight) {
-              this.clearSendQueue();
-              await this.session.cancelTurn();
-            }
+            await this.stopTurn(sid);
             let res: { uiMessages: number; historyMessages: number } | undefined;
             let lastErr: unknown;
             for (let attempt = 0; attempt < 8; attempt++) {
@@ -1161,9 +1336,8 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
             void vscode.window.showInformationMessage(
               `Orchestra: rewound to message (${res.uiMessages} UI msgs)`
             );
-            this.resetTurnProjection();
+            this.keepPending(sid, undefined);
             await this.refreshHeaderAndHistory();
-            this.post({ type: "pendingCleared" });
           } catch (err) {
             const message = err instanceof Error ? err.message : String(err);
             this.post({ type: "error", message });
@@ -1269,7 +1443,10 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
     this.flushDeltaSync(false);
     this.turnAssistantText = "";
     this.turnStepTextFrom = 0;
-    this.turnAssistantSegments = [];
+    this.turnPrompt = undefined;
+    this.turnParts = [];
+    this.turnTodos = undefined;
+    this.turnGauge = undefined;
     this.turnReasoning = "";
     this.turnToolBlocks.clear();
     this.turnPromptCtx = 0;
@@ -1277,12 +1454,37 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
     this.turnTokensOut = 0;
   }
 
-  private clearSendQueue(): void {
-    if (this.sendQueue.length === 0) {
+  /** Drop what waits to be sent in one chat; the other chats' messages stay. */
+  private clearSendQueue(sessionId: string): void {
+    const kept = this.sendQueue.filter((q) => q.sessionId !== sessionId);
+    if (kept.length === this.sendQueue.length) {
       return;
     }
-    this.sendQueue.length = 0;
+    this.sendQueue.splice(0, this.sendQueue.length, ...kept);
     this.postQueueUpdate();
+  }
+
+  /**
+   * Stop a chat's turn and wait until it has written what it had: rewinding or
+   * deleting the chat under it would be undone by that write. Not for ever — a
+   * core that does not answer is reported by the request that follows.
+   */
+  private async stopTurn(sessionId: string): Promise<void> {
+    if (!this.turnSessionId || this.turnSessionId !== sessionId) {
+      return;
+    }
+    this.clearSendQueue(sessionId);
+    this.turnStopped = true;
+    const run = this.turnRun;
+    await this.session.cancelTurn(sessionId);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      run,
+      new Promise((r) => {
+        timer = setTimeout(r, 5_000);
+      }),
+    ]);
+    clearTimeout(timer);
   }
 
   private queuePreview(item: PendingSend): string {
@@ -1290,14 +1492,15 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
     if (t) {
       return t.length > 96 ? `${t.slice(0, 93)}…` : t;
     }
-    const n = item.files?.length || 0;
-    return n > 0 ? `${n} attachment${n === 1 ? "" : "s"}` : "";
+    return ""; // the page counts the files itself, in the reader's language
   }
 
+  /** What waits in the open chat: another chat's messages are that chat's to show. */
   private postQueueUpdate(): void {
+    const open = this.session.getSessionId() || "";
     this.post({
       type: "queueUpdate",
-      items: this.sendQueue.map((q) => ({
+      items: this.sendQueue.filter((q) => q.sessionId === open).map((q) => ({
         id: q.id,
         preview: this.queuePreview(q),
         fileCount: q.files?.length || 0,
@@ -1314,70 +1517,112 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
     if (this.sendInFlight) {
       this.sendQueue.push(item);
       this.postQueueUpdate();
+      const waiting = this.sendQueue.filter((q) => q.sessionId === item.sessionId);
+      if (this.turnSessionId !== item.sessionId && waiting.length === 1) {
+        this.tell(item.sessionId, { type: "systemNote", text: t("notice.waits_for_other_chat") });
+      }
       return;
     }
     this.sendInFlight = true;
-    let drainOk = true;
+    let ran = item;
+    let ok = true;
     try {
-      drainOk = await this.runSendTurn(item);
-      while (this.sendQueue.length > 0) {
-        const next = this.sendQueue.shift()!;
+      // One turn at a time, in the order they were sent, each in the chat it
+      // was typed in — whichever is on screen by then.
+      for (let next: PendingSend | undefined = item; next; next = this.sendQueue.shift()) {
         this.postQueueUpdate();
-        const ok = await this.runSendTurn(next);
-        drainOk = drainOk && ok;
+        const okSoFar: boolean = next.sessionId !== ran.sessionId || ok;
+        ran = next;
+        this.turnRun = this.runSendTurn(next);
+        ok = (await this.turnRun) && okSoFar;
       }
     } finally {
       this.sendInFlight = false;
+      this.turnRun = undefined;
       this.postQueueUpdate();
-      this.post({ type: "status", status: drainOk ? "ready" : "error" });
+      if (this.isOnScreen(ran.sessionId)) {
+        this.post({ type: "status", status: ok ? "ready" : "error" });
+      }
     }
   }
 
+  /**
+   * One turn, in the chat the message was typed in. The person may open another
+   * chat at any moment of it, so everything here names the session: what is
+   * said goes to that chat, and the answer is saved there. Never rejects; false
+   * is a turn that failed.
+   */
   private async runSendTurn(item: PendingSend): Promise<boolean> {
     const userText = item.text.trim();
-    const hasFiles = Boolean(item.files && item.files.length > 0);
-    const prepared = hasFiles
-      ? await Promise.all(item.files!.map((f) => this.prepareAttachmentForSend(f)))
-      : undefined;
-    const echoFiles = prepared
-      ? await Promise.all(prepared.map((f) => this.enrichFileRef(f)))
-      : undefined;
+    const show = (msg: HostToWebview): void => {
+      if (this.isOnScreen(item.sessionId)) {
+        this.post(msg);
+      }
+    };
+    this.turnStopped = false;
+    this.turnSessionId = item.sessionId;
+    let prepared: ChatFileRef[] | undefined;
+    let echoFiles: ChatFileRef[] | undefined;
+    try {
+      const openId = await this.session.startSession();
+      for (const it of [item, ...this.sendQueue]) {
+        it.sessionId ||= openId;
+      }
+      this.turnSessionId = item.sessionId;
+      if (item.files && item.files.length > 0) {
+        prepared = await Promise.all(item.files.map((f) => this.prepareAttachmentForSend(f)));
+        echoFiles = await Promise.all(prepared.map((f) => this.enrichFileRef(f)));
+      }
+    } catch (err) {
+      // Nothing was sent: the message goes back to where it was typed.
+      this.turnSessionId = "";
+      const message = err instanceof Error ? err.message : String(err);
+      this.tell(item.sessionId, { type: "restoreDraft", text: item.text, files: item.files });
+      this.tell(item.sessionId, { type: "error", message });
+      return false;
+    }
+    const sid = item.sessionId;
     let echoUiIndex: number | undefined;
     try {
-      const sid = this.session.getSessionId();
-      if (sid) {
-        const view = await this.session.getSession(sid);
-        echoUiIndex = view.uiMessages.length;
-      }
+      echoUiIndex = (await this.session.getSession(sid)).uiMessages.length;
     } catch {
       echoUiIndex = undefined;
     }
-    this.post({ type: "turnStart" });
-    this.post({
+    this.resetTurnProjection();
+    this.turnPrompt = { text: userText, files: echoFiles, uiIndex: echoUiIndex };
+    show({ type: "turnStart" });
+    show({
       type: "userEcho",
       text: userText,
       files: echoFiles,
       uiIndex: echoUiIndex,
     });
-    this.post({ type: "status", status: "running" });
-    this.resetTurnProjection();
+    show({ type: "status", status: "running" });
     let ok = true;
     try {
       // Clear any leftover busy turn from a previous Stop that didn't unwind.
       try {
-        await this.session.clearServerBusy();
+        await this.session.clearServerBusy(sid);
       } catch {
         /* idle */
       }
       await this.session.maybeSetSessionTitle(
         userText ||
           item.files?.map((f) => f.name).filter(Boolean).join(", ") ||
-          "Attachment"
+          "Attachment",
+        sid
       );
+      if (this.turnStopped) {
+        // Stop came before there was a request to cancel.
+        throw new Error("request cancelled");
+      }
       const turnResult = (await this.session.sendMessage(userText, {
+        sessionId: sid,
         apply: item.allowExec === true,
         allowExec: item.allowExec === true,
         allowBrowser: item.allowBrowser === true,
+        allowBrowserDrive: item.allowBrowserDrive === true,
+        allowBrowserEval: item.allowBrowserEval === true,
         mode: item.mode,
         profile: item.profile,
         attachments: prepared,
@@ -1389,7 +1634,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
       // Deliver the tail of the coalesced stream before finalizing the turn.
       this.flushDeltaSync();
       if (turnResult && turnResult.usage) {
-        this.post({
+        show({
           type: "turnUsage",
           usage: turnResult.usage,
           sessionCost:
@@ -1400,95 +1645,118 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
       }
       const memoryNote = turnResult ? memoryNoticeText(turnResult.memory) : null;
       if (memoryNote) {
-        this.post({ type: "systemNote", text: memoryNote });
+        this.tell(sid, { type: "systemNote", text: memoryNote });
       }
       void this.refreshCredits();
-      const id = this.session.getSessionId();
-      if (id) {
-        const [view, health] = await Promise.all([
-          this.session.getSession(id),
-          this.session.healthInfo(),
-        ]);
-        this.post({
-          type: "header",
-          sessionId: id,
-          title: view.title || "New chat",
-          model: health.model || view.model || "",
-          provider: health.provider,
-          sessionCost: view.costUSD,
-        });
-      }
-      await this.ensureTurnPromptEstimate(id);
+      const [view, health] = await Promise.all([
+        this.session.getSession(sid),
+        this.session.healthInfo(),
+      ]);
+      show({
+        type: "header",
+        sessionId: sid,
+        title: view.title || "New chat",
+        model: health.model || view.model || "",
+        provider: health.provider,
+        sessionCost: view.costUSD,
+      });
+      await this.ensureTurnPromptEstimate(sid);
       if (
         looksLikeCorruptedStream(this.turnAssistantText) &&
         this.turnToolBlocks.size === 0
       ) {
-        this.post({ type: "discardAssistantBubble" });
-        this.post({
+        show({ type: "discardAssistantBubble" });
+        this.tell(sid, {
           type: "systemNote",
           text: t("notice.bad_stream"),
         });
       }
-      await this.syncTurnProjection();
-      this.resetTurnProjection();
+      await this.syncTurnProjection(sid);
     } catch (err) {
       ok = false;
       this.flushDeltaSync();
       const message = err instanceof Error ? err.message : String(err);
       if (!isBenignTurnError(message)) {
-        this.post({ type: "error", message });
+        this.tell(sid, { type: "error", message });
       }
-      if (this.turnAssistantText.trim() || this.turnToolBlocks.size > 0) {
-        await this.ensureTurnPromptEstimate();
-        await this.syncTurnProjection();
+      if (this.assistantVisibleText() || this.turnToolBlocks.size > 0) {
+        await this.ensureTurnPromptEstimate(sid);
+        await this.syncTurnProjection(sid);
       }
-      this.resetTurnProjection();
-    } finally {
-      this.flushDeltaSync();
-      const queuedNext = this.sendQueue.length > 0;
-      this.post({ type: "turnComplete", ok, queuedNext });
-      // session.message has returned, so the core has closed the writer and
-      // the log is complete: replace the live rows with the recorded ones.
-      void this.refreshTrajectory(this.session.getSessionId() ?? "");
+    }
+    this.flushDeltaSync();
+    this.resetTurnProjection();
+    this.turnSessionId = "";
+    show({ type: "turnComplete", ok, queuedNext: this.sendQueue[0]?.sessionId === sid });
+    if (this.session.getSessionId() === sid) {
+      if (this.painting) {
+        // The history being drawn was read before the answer was in it.
+        void this.refreshHeaderAndHistory().catch(() => undefined);
+      } else {
+        // session.message has returned, so the core has closed the writer and
+        // the log is complete: replace the live rows with the recorded ones.
+        void this.refreshTrajectory(sid);
+      }
     }
     return ok;
   }
 
   /**
-   * Replay the in-flight turn into a freshly (re)created chat webview:
-   * busy indicator, reasoning, tool blocks and the streamed text so far.
-   * Ongoing deltas keep appending on top (deltaSync carries full snapshots).
+   * Draw the running turn again, with the messages that drew it live: after its
+   * chat was away from the screen, or after the webview was rebuilt. What comes
+   * next goes on from there (deltaSync carries the whole text of the step).
    */
-  private restoreLiveTurn(): void {
-    this.post({ type: "turnInFlight" });
-    if (this.turnReasoning) {
-      this.post({ type: "reasoningDelta", content: this.turnReasoning });
-    }
-    for (const tb of this.turnToolBlocks.values()) {
-      this.post({ type: "toolBlock", phase: "start", toolCallId: tb.id, toolName: tb.name });
-      if (tb.argsRaw) {
-        this.post({
-          type: "toolBlock",
-          phase: "update",
-          toolCallId: tb.id,
-          toolName: tb.name,
-          argsDelta: tb.argsRaw,
-        });
-      }
-      if (tb.status !== "running") {
-        this.post({
-          type: "toolBlock",
-          phase: "complete",
-          toolCallId: tb.id,
-          toolName: tb.name,
-          content: tb.result,
-          diagnostics: tb.diagnostics,
-        });
+  private replayTurn(): void {
+    this.flushDeltaSync(false); // its words are drawn below
+    for (const part of this.turnParts) {
+      if (part.kind === "text") {
+        this.post({ type: "deltaSync", content: part.text });
+      } else if (part.kind === "reasoning") {
+        this.post({ type: "reasoningDelta", content: part.text });
+      } else if (part.kind === "shown") {
+        this.post(part.msg);
+      } else {
+        const tool = this.turnToolBlocks.get(part.id);
+        if (tool) {
+          this.replayTool(tool);
+        }
       }
     }
-    const text = this.assistantVisibleText();
+    const text = this.currentStreamVisibleText();
     if (text) {
       this.post({ type: "deltaSync", content: text });
+    }
+    if (this.turnGauge) {
+      this.post({ type: "stepUsage", usage: this.turnGauge });
+    }
+    if (this.turnTodos) {
+      this.post({ type: "todosUpdate", todos: this.turnTodos });
+    }
+  }
+
+  private replayTool(tool: TurnToolTracker): void {
+    const running = tool.status === "running";
+    const block = {
+      type: "toolBlock" as const,
+      toolCallId: tool.id,
+      toolName: tool.name,
+      step: tool.step,
+      restored: running ? undefined : true,
+    };
+    this.post({ ...block, phase: "start" });
+    if (tool.argsRaw) {
+      this.post({ ...block, phase: "update", argsDelta: tool.argsRaw });
+    }
+    if (!running) {
+      this.post({
+        ...block,
+        phase: "complete",
+        content: tool.result,
+        diagnostics: tool.diagnostics,
+        durationMs: tool.durationMs,
+      });
+    } else if (tool.output && tool.step !== undefined) {
+      this.post({ type: "execChunk", step: tool.step, chunk: tool.output });
     }
   }
 
@@ -1500,17 +1768,18 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
   private commitAssistantStreamSegment(): void {
     const seg = this.currentStreamVisibleText().trim();
     if (seg) {
-      this.turnAssistantSegments.push(seg);
+      this.turnParts.push({ kind: "text", text: seg });
     }
     this.turnAssistantText = "";
     this.turnStepTextFrom = 0;
   }
 
   private assistantVisibleText(): string {
-    return joinAssistantStreamSegments(this.turnAssistantSegments, this.currentStreamVisibleText());
+    const before = this.turnParts.map((p) => (p.kind === "text" ? p.text : ""));
+    return joinAssistantStreamSegments(before, this.currentStreamVisibleText());
   }
 
-  private async syncTurnProjection(): Promise<void> {
+  private async syncTurnProjection(sessionId: string): Promise<void> {
     const projection = buildAssistantProjection({
       text: this.assistantVisibleText(),
       reasoning: this.turnReasoning,
@@ -1520,7 +1789,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
       tokensOut: this.turnTokensOut,
     });
     if (projection) {
-      await this.session.syncUIProjection(projection);
+      await this.session.syncUIProjection(projection, sessionId);
     }
   }
 
@@ -1544,15 +1813,16 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
   }
 
   /** Fill prompt_ctx when the provider omits stream usage (common with LM Studio). */
-  private async ensureTurnPromptEstimate(sessionId?: string): Promise<void> {
+  private async ensureTurnPromptEstimate(sessionId: string): Promise<void> {
     if (this.turnPromptCtx > 0) {
       return;
     }
-    const id = (sessionId || this.session.getSessionId() || "").trim();
-    if (!id) {
-      return;
+    let view: SessionView;
+    try {
+      view = await this.session.getSession(sessionId);
+    } catch {
+      return; // a gauge is not worth the answer, which is saved after this
     }
-    const view = await this.session.getSession(id);
     const proj = buildAssistantProjection({
       text: this.assistantVisibleText(),
       reasoning: this.turnReasoning,
@@ -1578,6 +1848,9 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
     if (this.turnTokensOut <= 0 && proj?.text) {
       this.turnTokensOut = Math.max(1, Math.ceil(proj.text.length / 4));
     }
+    if (!this.isOnScreen(sessionId)) {
+      return;
+    }
     this.post({
       type: "stepUsage",
       usage: {
@@ -1589,14 +1862,12 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
   }
 
   /** Coalesce full-snapshot deltaSync posts (O(n²) traffic otherwise). */
-  private scheduleDeltaSync(): void {
+  private scheduleDeltaSync(sessionId: string): void {
+    this.deltaSyncSession = sessionId;
     if (this.deltaSyncTimer) {
       return;
     }
-    this.deltaSyncTimer = setTimeout(() => {
-      this.deltaSyncTimer = undefined;
-      this.post({ type: "deltaSync", content: this.currentStreamVisibleText() });
-    }, 40);
+    this.deltaSyncTimer = setTimeout(() => this.flushDeltaSync(), 40);
   }
 
   /** Flush (or drop) a scheduled deltaSync so ordered messages stay ordered. */
@@ -1606,7 +1877,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
     }
     clearTimeout(this.deltaSyncTimer);
     this.deltaSyncTimer = undefined;
-    if (emit) {
+    if (emit && this.isOnScreen(this.deltaSyncSession)) {
       this.post({ type: "deltaSync", content: this.currentStreamVisibleText() });
     }
   }
@@ -1624,9 +1895,6 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
    * longer the latest has already been superseded and is dropped.
    */
   private async refreshTrajectory(sessionId: string): Promise<void> {
-    if (!sessionId) {
-      return;
-    }
     const seq = ++this.trajectorySeq;
     // The user switched sessions, or a later fetch went out, while this one
     // was in flight.
@@ -1652,17 +1920,59 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
   }
 
   /**
-   * Handle one agent/event. State (turn projection) is always accumulated;
-   * `render` gates webview posts (false while the Settings view is open).
+   * The session a notification belongs to. One that names none — a skill run
+   * from the composer — is taken for the open one.
    */
-  private forwardAgentEvent(event: AgentEventParams, render = true): void {
+  private sessionOfEvent(sessionId: string | undefined): string {
+    return sessionId || this.session.getSessionId() || "";
+  }
+
+  /** Output of a running command, as it is printed. */
+  private forwardExecChunk(payload: ExecChunkPayload): void {
+    const sid = this.sessionOfEvent(payload.session_id);
+    const onScreen = this.isOnScreen(sid);
+    if (onScreen) {
+      this.post({ type: "trajectoryEvent", event: { type: "exec/output_chunk", data: payload } });
+    }
+    // A subagent's command counts its own steps: drawn here, its output went
+    // into whichever of the turn's own calls had the same number.
+    if (payload.scope === "child") {
+      return;
+    }
+    if (sid === this.turnSessionId) {
+      for (const tool of this.turnToolBlocks.values()) {
+        if (tool.status === "running" && tool.step === payload.step) {
+          tool.output = (tool.output ?? "") + payload.chunk;
+        }
+      }
+    }
+    if (onScreen) {
+      this.post({ type: "execChunk", step: payload.step, chunk: payload.chunk });
+    }
+  }
+
+  /**
+   * Handle one agent/event. What a turn says is always kept; it is drawn only
+   * while its chat is the one on screen (replayTurn draws the rest later).
+   */
+  private forwardAgentEvent(event: AgentEventParams): void {
+    const sid = this.sessionOfEvent(event.session_id);
+    if (event.type === "pending_ops") {
+      this.notePendingOps(sid, event);
+    }
+    if (this.turnSessionId && sid !== this.turnSessionId) {
+      return; // the tail of another chat's stopped turn
+    }
+    const render = this.isOnScreen(sid);
     const post = (msg: HostToWebview): void => {
       if (render) {
         this.post(msg);
-      } else if (msg.type === "pendingOps" || msg.type === "pendingCleared") {
-        // Keep pending-changes state in sync even without rendering.
-        this.lastPendingOps = msg.type === "pendingOps" ? msg.payload : undefined;
       }
+    };
+    // Said once: a return to the chat has to say it again.
+    const postInTurn = (msg: HostToWebview): void => {
+      this.turnParts.push({ kind: "shown", msg });
+      post(msg);
     };
     // The trajectory sees every event raw, including child scope, before the
     // chat's translation below. Reconciled from the log when the turn ends.
@@ -1731,9 +2041,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
         if (event.scope !== "child") {
           if (event.content === "invalid" && this.turnStepTextFrom < this.turnAssistantText.length) {
             this.turnAssistantText = this.turnAssistantText.slice(0, this.turnStepTextFrom);
-            if (render) {
-              this.scheduleDeltaSync();
-            }
+            this.scheduleDeltaSync(sid);
           }
           this.turnStepTextFrom = this.turnAssistantText.length;
         }
@@ -1743,14 +2051,18 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
           if (!shouldSuppressStreamChunk(event.content)) {
             this.turnAssistantText += event.content;
           }
-          if (render) {
-            this.scheduleDeltaSync();
-          }
+          this.scheduleDeltaSync(sid);
         }
         break;
       case "reasoning_delta":
         if (event.content && event.scope !== "child") {
           this.turnReasoning += event.content;
+          const last = this.turnParts[this.turnParts.length - 1];
+          if (last?.kind === "reasoning") {
+            last.text += event.content;
+          } else {
+            this.turnParts.push({ kind: "reasoning", text: event.content });
+          }
           post({ type: "reasoningDelta", content: event.content });
         }
         break;
@@ -1767,8 +2079,10 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
             argsRaw: "",
             status: "running",
             result: "",
+            step: event.step,
             startedAt: Date.now(),
           });
+          this.turnParts.push({ kind: "tool", id: event.tool_call_id });
         }
         post({
           type: "toolBlock",
@@ -1799,15 +2113,21 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
         }
         break;
       case "tool_call_completed":
-        if (event.tool_call_id) {
+        // A subagent's calls are its own: kept here they were saved into the
+        // answer as if the agent had made them.
+        if (event.tool_call_id && event.scope !== "child") {
           const content = event.content || "";
           const existing = this.turnToolBlocks.get(event.tool_call_id);
+          if (!existing) {
+            this.turnParts.push({ kind: "tool", id: event.tool_call_id });
+          }
           this.turnToolBlocks.set(event.tool_call_id, {
             id: event.tool_call_id,
             name: event.tool_call_name || existing?.name || "tool",
             argsRaw: existing?.argsRaw || "",
             status: toolStatusFromResult(content),
             result: content,
+            step: event.step,
             diagnostics: event.diagnostics,
             // Only when this panel saw the start. A tool whose start arrived
             // before the panel attached has no honest duration to persist.
@@ -1829,13 +2149,14 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
         // A switch the user approved; from "agent" is the router's pick.
         const d = (event.data || {}) as { from?: string; to?: string };
         if (event.scope !== "child" && d.from && d.from !== "agent" && d.to) {
-          post({ type: "modeSwitched", from: d.from, to: d.to });
+          postInTurn({ type: "modeSwitched", from: d.from, to: d.to });
         }
         break;
       }
       case "todos_updated": {
         const todos = parseTodosUpdated(event.content);
         if (todos.length > 0) {
+          this.turnTodos = todos;
           post({ type: "todosUpdate", todos });
         }
         break;
@@ -1857,6 +2178,8 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
             } else if (typeof usage.prompt_tokens === "number" && usage.prompt_tokens > 0) {
               this.turnTokensIn = usage.prompt_tokens;
             }
+            // The gauge alone: drawn again, the cost would be counted twice.
+            this.turnGauge = { ...usage, cost_usd: undefined };
           }
           post({ type: "stepUsage", usage, scope: event.scope, taskId: event.task_id });
         }
@@ -1869,6 +2192,8 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
         if (usage && event.scope !== "child") {
           if (typeof usage.prompt_tokens === "number" && usage.prompt_tokens > 0) {
             this.turnPromptCtx = usage.prompt_tokens;
+            this.turnGauge = { ...usage, cost_usd: undefined, source: "estimate" };
+            post({ type: "stepUsage", usage: this.turnGauge });
           }
         }
         break;
@@ -1878,33 +2203,11 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
         const content = event.content || "";
         const compactNote = compactionNoticeText(content);
         if (compactNote) {
-          post({ type: "systemNote", text: compactNote });
+          postInTurn({ type: "systemNote", text: compactNote });
           break;
         }
         if (content && !isBenignTurnError(content)) {
-          post({ type: "error", message: content });
-        }
-        break;
-      }
-      case "pending_ops": {
-        let payload = parsePendingOps(event.data);
-        if (!payload && event.content) {
-          payload = parsePendingOps(parseJSONSafe(event.content));
-        }
-        if (payload && !payload.applied) {
-          post({ type: "pendingOps", payload });
-        } else if (payload?.applied) {
-          // Already on disk: no bar, nothing to approve.
-          post({ type: "pendingCleared" });
-          // But the diffs in the payload are the core's own before/after, and
-          // they used to be dropped here. The tool blocks then fell back to
-          // rebuilding a diff from the call's arguments, where a `write` has
-          // no "before" at all — so a rewritten file drew as entirely new
-          // lines, and the more confident the mode, the less the user could
-          // see of what changed.
-          if (payload.diff && payload.diff.length > 0) {
-            post({ type: "appliedOps", diff: payload.diff });
-          }
+          postInTurn({ type: "error", message: content });
         }
         break;
       }
@@ -1913,23 +2216,52 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
     }
   }
 
+  /** The edits a turn left for review, or wrote itself. */
+  private notePendingOps(sessionId: string, event: AgentEventParams): void {
+    let payload = parsePendingOps(event.data);
+    if (!payload && event.content) {
+      payload = parsePendingOps(parseJSONSafe(event.content));
+    }
+    if (!payload) {
+      return;
+    }
+    if (!payload.applied) {
+      this.keepPending(sessionId, payload);
+      return;
+    }
+    // Already on disk: no bar, nothing to approve.
+    this.keepPending(sessionId, undefined);
+    // But the diffs in the payload are the core's own before/after, and
+    // they used to be dropped here. The tool blocks then fell back to
+    // rebuilding a diff from the call's arguments, where a `write` has
+    // no "before" at all — so a rewritten file drew as entirely new
+    // lines, and the more confident the mode, the less the user could
+    // see of what changed.
+    if (payload.diff && payload.diff.length > 0) {
+      const applied: HostToWebview = { type: "appliedOps", diff: payload.diff };
+      if (sessionId === this.turnSessionId) {
+        this.turnParts.push({ kind: "shown", msg: applied });
+      }
+      if (this.isOnScreen(sessionId)) {
+        this.post(applied);
+      }
+    }
+  }
+
   private async handleSlashCommand(cmd: string, arg?: string): Promise<void> {
     const name = (cmd || "").trim().toLowerCase();
     switch (name) {
       case "/clear":
-        this.clearSendQueue();
-        this.resetTurnProjection();
-        await this.session.startSession({ forceNew: true });
-        await this.refreshHeaderAndHistory();
+        await this.switchSession({ forceNew: true });
         break;
       case "/compact":
         await this.onWebviewMessage({ type: "compactSession", query: arg });
         break;
       case "/sessions":
-        this.post({ type: "systemNote", text: "Open the session menu (↑ title bar) to switch chats." });
+        this.post({ type: "systemNote", text: t("slash.sessions") });
         break;
       case "/model":
-        this.post({ type: "systemNote", text: "Use the model pill in the composer to change model." });
+        this.post({ type: "systemNote", text: t("slash.model") });
         break;
       case "/settings":
         await this.showSettings();
@@ -1949,24 +2281,13 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
       case "/help":
         this.post({
           type: "systemNote",
-          text: [
-            "Slash commands:",
-            "/clear — new chat",
-            "/compact [hint] — compress LLM context",
-            "/sessions — switch session (title menu)",
-            "/model — change model (composer pill)",
-            "/settings — Orchestra settings",
-            "/trust [revoke] — trust this workspace's settings (MCP servers, hooks, consent)",
-            "/<skill-name> args — run a loaded skill",
-            "Rewind: hover a user message → ↩ Rewind",
-            "@file — mention files in composer",
-          ].join("\n"),
+          text: t("slash.help"),
         });
         break;
       case "/rewind":
         this.post({
           type: "systemNote",
-          text: "Hover a user message and click ↩ Rewind to truncate history to that checkpoint.",
+          text: t("slash.rewind"),
         });
         break;
       default: {
@@ -1975,7 +2296,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
           await this.runSkillCommand(skillName, arg ?? "");
           break;
         }
-        this.post({ type: "systemNote", text: `Unknown command: ${name}. Try /help` });
+        this.post({ type: "systemNote", text: t("slash.unknown", { name }) });
         break;
       }
     }
@@ -1984,16 +2305,19 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
   /** Runs one skill via skill.invoke and reports the result the same way
    * the TUI's /skill command does — as a system note in the chat. */
   private async runSkillCommand(name: string, args: string): Promise<void> {
+    // It can take minutes, and the person can be in another chat by then.
+    const sid = this.session.getSessionId() || "";
     try {
       const result = await this.session.invokeSkill(name, args);
-      const marker = result.marker || "(no marker)";
-      this.post({
-        type: "systemNote",
-        text: `[skill:${result.skill}] ${result.steps} step(s) · marker=${marker}\n---\n${result.output}`,
+      const head = t("slash.skill_result", {
+        name: result.skill,
+        steps: result.steps,
+        marker: result.marker || t("slash.no_marker"),
       });
+      this.tell(sid, { type: "systemNote", text: `${head}\n---\n${result.output}` });
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      this.post({ type: "systemNote", text: `[error] skill.invoke: ${msg}` });
+      const reason = err instanceof Error ? err.message : String(err);
+      this.tell(sid, { type: "systemNote", text: t("slash.skill_failed", { name, reason }) });
     }
   }
 
@@ -2383,8 +2707,23 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
     return this.sidebar?.webview ?? this.panel?.webview;
   }
 
+  /** Keep what waits for review in a session, and show it if its chat is on screen. */
+  private keepPending(sessionId: string, payload: PendingOpsPayload | undefined): void {
+    this.pendingSeq++;
+    if (payload) {
+      this.pendingOps.set(sessionId, payload);
+    } else {
+      this.pendingOps.delete(sessionId);
+      // Applied or discarded: inline highlights no longer describe reality.
+      this.pendingHighlights.clearAll();
+    }
+    if (this.isOnScreen(sessionId)) {
+      this.post(payload ? { type: "pendingOps", sessionId, payload } : { type: "pendingCleared" });
+    }
+  }
+
   /**
-   * Re-post what is still pending after a partial apply or reject.
+   * Keep what is still pending after a partial apply or reject.
    *
    * The core answers those with ops only, so the per-file diffs are carried
    * over from the payload the webview was last given and filtered down to the
@@ -2392,9 +2731,9 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
    * first per-file decision and the reviewer would lose the diffs for the rest
    * of the turn.
    */
-  private postRemainingPending(remaining: unknown[] | undefined): void {
+  private keepRemainingPending(sessionId: string, remaining: unknown[] | undefined): void {
     if (!remaining || remaining.length === 0) {
-      this.post({ type: "pendingCleared" });
+      this.keepPending(sessionId, undefined);
       return;
     }
     const norm = (p: string): string =>
@@ -2407,7 +2746,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
         .filter((p): p is string => typeof p === "string" && p.trim() !== "")
         .map(norm)
     );
-    const prev = this.lastPendingOps?.diff;
+    const prev = this.pendingOps.get(sessionId)?.diff;
     const diff = Array.isArray(prev)
       ? prev.filter((d) => typeof d?.path === "string" && kept.has(norm(d.path)))
       : [];
@@ -2416,29 +2755,36 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
     // describe code that is already on disk (or gone), so drop them; opening
     // another file that is still pending re-applies them.
     this.pendingHighlights.clearAll();
-    this.post({
-      type: "pendingOps",
-      payload: { ops: remaining, diff, applied: false },
-    });
+    this.keepPending(sessionId, { ops: remaining, diff, applied: false });
   }
 
   private post(msg: HostToWebview): void {
-    // Track pending-changes state so it can be re-delivered after a webview reload.
-    if (msg.type === "pendingOps") {
-      this.lastPendingOps = msg.payload;
-    } else if (msg.type === "pendingCleared") {
-      this.lastPendingOps = undefined;
-      // Applied/discarded — inline highlights no longer describe reality.
-      this.pendingHighlights.clearAll();
-    }
     void this.webviewTarget()?.postMessage(msg);
+  }
+
+  private ask(msg: ChatPanel["asks"][number]): void {
+    this.asks.push(msg);
+    if (this.asks.length === 1) {
+      this.post(msg);
+    }
+  }
+
+  /** The first one is answered; show the one behind it. */
+  private askNext(): void {
+    this.asks.shift();
+    if (this.asks[0]) {
+      this.post(this.asks[0]);
+    }
   }
 
   private async showPermissionDialog(request: PermissionRequestPayload): Promise<void> {
     const isLSP =
       request.kind === "lsp.install" || request.tool === "lsp.install";
     const tool = request.tool || "tool";
-    const detail = [request.description, request.reason].filter(Boolean).join("\n");
+    const isTaint = request.kind === "taint";
+    const detail = [request.description, request.reason, isTaint ? t("permission.taint") : ""]
+      .filter(Boolean)
+      .join("\n");
     let pick: string | undefined;
     if (isLSP) {
       pick = await vscode.window.showWarningMessage(
@@ -2458,7 +2804,8 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
       `Orchestra permission: ${tool}`,
       { modal: true, detail: detail || undefined },
       "Allow",
-      "Allow always",
+      // After untrusted text each call is asked about on its own.
+      ...(isTaint ? [] : ["Allow always"]),
       "Deny"
     );
     this.session.resolvePermission({
@@ -2577,7 +2924,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
       </div>
       <div id="workflow-stages" class="workflow-stages"></div>
     </div>
-    <div id="messages"></div>
+    <div id="messages" role="log" aria-live="polite" data-i18n-aria-label="chrome.messages_aria" aria-label="Conversation"></div>
     <div id="trajectory" class="trajectory" role="tabpanel" aria-labelledby="view-trajectory-btn">
       <div id="traj-toolbar" class="traj-toolbar">
         <div id="traj-metric" class="traj-metric" role="tablist" data-i18n-aria-label="traj.scale_aria" aria-label="Timeline scale">

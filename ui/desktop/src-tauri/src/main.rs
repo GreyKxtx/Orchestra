@@ -2,19 +2,21 @@
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use orchestra_desktop::{boot, browser, sidecar};
 use sidecar::Sidecar;
 use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent};
-use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 /// The running core, if any. Taken (and stopped) on exit.
 struct CoreSlot(Mutex<Option<Sidecar>>);
 
 const ANNOUNCE_TIMEOUT: Duration = Duration::from_secs(15);
 const STOP_GRACE: Duration = Duration::from_secs(3);
+/// How often the app looks whether its core is still there.
+const WATCH_INTERVAL: Duration = Duration::from_millis(500);
 // Window creation is normally near-instant; 10s is generous headroom for a
 // slow machine while still bounding the wait so a main thread that never
 // runs the dispatched closure cannot hang the boot thread forever.
@@ -104,24 +106,13 @@ fn boot(app: AppHandle) {
         boot::simplify_canonical_path(w)
     });
 
-    let exe_dir = std::env::current_exe()
-        .ok()
-        .and_then(|p| p.parent().map(Path::to_path_buf));
-    let (core, announce) =
-        match sidecar::start(exe_dir.as_deref(), workspace.as_deref(), ANNOUNCE_TIMEOUT) {
-            Ok(ok) => ok,
-            Err(e) => {
-                fatal(&app, &e);
-                return;
-            }
-        };
-    // Recover a poisoned mutex rather than drop `core` unstopped: nothing
-    // else that locks this ever panics, but if it somehow did, the sidecar
-    // must still land in the slot so `RunEvent::Exit` can stop it.
-    *app.state::<CoreSlot>()
-        .0
-        .lock()
-        .unwrap_or_else(|e| e.into_inner()) = Some(core);
+    let (url, version_note) = match launch_core(&app, workspace.as_deref()) {
+        Ok(ok) => ok,
+        Err(e) => {
+            fatal(&app, &e);
+            return;
+        }
+    };
 
     if let (Some(h), Some(w)) = (&home, &workspace) {
         let _ = std::fs::create_dir_all(h);
@@ -131,21 +122,6 @@ fn boot(app: AppHandle) {
         );
     }
 
-    let url = format!(
-        "{}/?token={}",
-        announce.url.trim_end_matches('/'),
-        announce.token
-    );
-    let Ok(url) = url.parse::<tauri::Url>() else {
-        fatal(
-            &app,
-            &sidecar::StartError {
-                message: format!("bad url from the core: {url}"),
-                stderr_tail: String::new(),
-            },
-        );
-        return;
-    };
     // `build()` and dispatch failures both must end in `fatal()` — a native
     // dialog — same as every other startup failure. `fatal()` blocks on the
     // dialog and must only be called from this (boot) thread, but the
@@ -161,7 +137,9 @@ fn boot(app: AppHandle) {
     // announced, so the grant only ever reaches that page: no other loopback
     // port, and nothing outside the machine, can be navigated to and inherit
     // it. Links in chat carry target="_blank" and do not navigate this window.
-    let allowed_origin = url.origin();
+    // Shared, because a core started again has a port of its own.
+    let address = Arc::new(Mutex::new(url.clone()));
+    let allowed = Arc::clone(&address);
     let dispatched = app.run_on_main_thread(move || {
         // Reassigned only under cfg(windows) below; elsewhere the `mut` is
         // unused and `clippy -D warnings` refuses it.
@@ -169,7 +147,10 @@ fn boot(app: AppHandle) {
         let mut builder = WebviewWindowBuilder::new(&handle, "main", WebviewUrl::External(url))
             .title("Orchestra")
             .inner_size(1200.0, 800.0)
-            .on_navigation(move |to| to.origin() == allowed_origin);
+            .on_navigation(move |to| {
+                let allowed = allowed.lock().unwrap_or_else(|e| e.into_inner());
+                to.origin() == allowed.origin()
+            });
         // ORCH_DEBUG_PORT=<port> opens WebView2's remote debugging on loopback,
         // so a script can drive the shell the way a person would (click the
         // Browser tab, type an address) and look at the result — the one way
@@ -220,7 +201,17 @@ fn boot(app: AppHandle) {
         return;
     }
     match rx.recv_timeout(WINDOW_DISPATCH_TIMEOUT) {
-        Ok(None) => {} // window created; the success path above already wired it up
+        Ok(None) => {
+            if let Some(note) = version_note {
+                app.dialog()
+                    .message(note)
+                    .kind(MessageDialogKind::Warning)
+                    .title("Orchestra")
+                    .show(|_| {});
+            }
+            // This thread has nothing else to do from here on.
+            keep_core(&app, workspace.as_deref(), &address);
+        }
         Ok(Some(msg)) => {
             // In a release build there is no console (windows_subsystem =
             // "windows"), so this is the only place the user learns why the
@@ -250,6 +241,93 @@ fn boot(app: AppHandle) {
                     stderr_tail: String::new(),
                 },
             );
+        }
+    }
+}
+
+/// Start the core and put it where `RunEvent::Exit` finds it. Returns the
+/// page's address, and a word about the core's version if there is one to say.
+fn launch_core(
+    app: &AppHandle,
+    workspace: Option<&Path>,
+) -> Result<(tauri::Url, Option<String>), sidecar::StartError> {
+    let exe_dir = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(Path::to_path_buf));
+    let (core, announce) = sidecar::start(exe_dir.as_deref(), workspace, ANNOUNCE_TIMEOUT)?;
+    // Recover a poisoned mutex rather than drop `core` unstopped: nothing
+    // else that locks this ever panics, but if it somehow did, the sidecar
+    // must still land in the slot so `RunEvent::Exit` can stop it.
+    *app.state::<CoreSlot>()
+        .0
+        .lock()
+        .unwrap_or_else(|e| e.into_inner()) = Some(core);
+    let url = format!(
+        "{}/?token={}",
+        announce.url.trim_end_matches('/'),
+        announce.token
+    );
+    let url = url.parse::<tauri::Url>().map_err(|_| sidecar::StartError {
+        message: format!("bad url from the core: {}", announce.url),
+        stderr_tail: String::new(),
+    })?;
+    Ok((url, boot::version_note(announce.protocol_version)))
+}
+
+/// Watch the core for as long as the app runs. One that dies leaves a window
+/// that answers nothing; say so, and start another if the user wants one.
+/// Never by itself: a core that dies on every start would do it for ever.
+fn keep_core(app: &AppHandle, workspace: Option<&Path>, address: &Mutex<tauri::Url>) {
+    while let Some(exit) = sidecar::watch(&app.state::<CoreSlot>().0, WATCH_INTERVAL) {
+        let mut text = format!(
+            "The Orchestra core stopped unexpectedly ({}). An answer it was working on did not finish; what was saved of your chats is still there.",
+            exit.status
+        );
+        if !exit.stderr_tail.is_empty() {
+            text.push_str("\n\n");
+            text.push_str(&exit.stderr_tail);
+        }
+        eprintln!("[orchestra-desktop] {text}");
+        let restart = app
+            .dialog()
+            .message(text)
+            .kind(MessageDialogKind::Error)
+            .title("Orchestra stopped")
+            .buttons(MessageDialogButtons::OkCancelCustom(
+                "Start again".to_string(),
+                "Quit".to_string(),
+            ))
+            .blocking_show();
+        if !restart {
+            app.exit(1);
+            return;
+        }
+        let url = match launch_core(app, workspace) {
+            Ok((url, _)) => url,
+            Err(e) => {
+                fatal(app, &e);
+                return;
+            }
+        };
+        *address.lock().unwrap_or_else(|e| e.into_inner()) = url.clone();
+        // The panel is a view over the page, and the page that placed it goes.
+        browser::browser_close(app.clone());
+        // Not get_webview_window: it knows no window with a panel in it.
+        let gone = match app.get_webview("main") {
+            Some(page) => page.navigate(url).err().map(|e| e.to_string()),
+            None => Some("its window is gone".to_string()),
+        };
+        if let Some(why) = gone {
+            fatal(
+                app,
+                &sidecar::StartError {
+                    message: format!(
+                        "The core is running again, but its page could not be opened: {why}"
+                    ),
+                    stderr_tail: String::new(),
+                },
+            );
+            return;
         }
     }
 }

@@ -169,6 +169,10 @@
 
   /** @type {Map<string, HTMLElement>} */
   const toolBlocks = new Map();
+  /** Messages drawn before the host knew their place in the chat, by echoId. */
+  const echoedMessages = new Map();
+  /** A user message's row of words and buttons (05e-messages.js). @type {WeakMap<HTMLElement, HTMLElement>} */
+  const userWraps = new WeakMap();
   /** @type {Map<string, string>} */
   const toolArgs = new Map();
   /** @type {Map<number, HTMLElement>} step → tool body pre */
@@ -188,7 +192,14 @@
   let ctxPopoverOpen = false;
 
   /** @type {{ ops: any[]; diff: { path?: string; before?: string; after?: string; reviewStatus?: string }[] }} */
-  let pendingState = { ops: [], diff: [] };
+  /**
+   * The edits waiting for review in the chat on screen. They belong to the
+   * session whose turn staged them, so its name travels with them and back to
+   * the host with the click that settles them. unlisted: the core says edits
+   * wait, and the host does not know which files.
+   */
+  const NO_PENDING = { ops: [], diff: [], sessionId: "", projectId: "", unlisted: false };
+  let pendingState = NO_PENDING;
   // The review bar opens as one line — files, +/− and the two buttons — and
   // shows its diffs only when asked: the full list took half the window.
   let pendingExpanded = false;

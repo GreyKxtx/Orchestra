@@ -1,0 +1,292 @@
+import "../testing/vscodeShim";
+import assert from "node:assert/strict";
+import test from "node:test";
+import { ChatHost } from "../testing/chatHost";
+
+// One chat is on screen and a turn goes on when another is opened. The turn's
+// words, its end and its edits belong to the session it was sent in; the panel
+// used to give them all to whichever session was open.
+
+const DRAWN = [
+  "deltaSync",
+  "reasoningDelta",
+  "toolBlock",
+  "execChunk",
+  "childLifecycle",
+  "trajectoryEvent",
+  "todosUpdate",
+  "stepUsage",
+  "turnUsage",
+  "turnComplete",
+  "turnInFlight",
+  "pendingOps",
+  "error",
+  "systemNote",
+] as const;
+
+test("a running turn draws nothing in another chat, and its answer is saved in its own", async () => {
+  const h = new ChatHost("a");
+  const turn = await h.send("build it");
+  assert.equal(turn.params.session_id, "a");
+  h.event("a", { type: "message_delta", content: "one " });
+  await h.click({ type: "openSession", sessionId: "b" });
+  h.shown.length = 0;
+
+  h.event("a", { type: "message_delta", content: "two" });
+  h.event("a", { type: "reasoning_delta", content: "hm" });
+  h.event("a", { type: "tool_call_start", tool_call_id: "t1", tool_call_name: "bash", step: 1 });
+  h.notify("exec/output_chunk", { session_id: "a", step: 1, chunk: "line\n" });
+  h.event("a", { type: "tool_call_completed", tool_call_id: "t1", tool_call_name: "bash", content: "ok", step: 1 });
+  h.event("a", { type: "todos_updated", content: '[{"id":"1","content":"x","status":"pending"}]' });
+  h.event("a", { type: "step_usage", data: { prompt_tokens: 10, completion_tokens: 1 } });
+  h.event("a", { type: "child_started", scope: "child", task_id: "c1" });
+  h.event("a", { type: "recoverable_error", content: "retrying" });
+  h.event("a", { type: "pending_ops", data: { ops: [{ path: "x" }], diff: [{ path: "x", after: "1" }] } });
+  await h.settle();
+  turn.resolve({ usage: { cost_usd: 1 }, session_cost_usd: 1 });
+  await h.settle();
+  assert.deepEqual(h.only(...DRAWN).map((m) => m.type), [], "the other chat's turn was drawn here");
+  assert.ok(!h.only("header").some((m) => m.sessionId === "a"), "the header names the chat that is not open");
+  assert.ok(
+    !h.only("status").some((m) => m.status === "running" || m.status === "error"),
+    "the open chat's composer went to Stop"
+  );
+
+  const sync = h.last("session.ui_sync");
+  assert.equal(sync.params.session_id, "a", "the answer was written into the chat that was open");
+  const ui = sync.params.ui_messages as Array<{ role: string; text: string }>;
+  assert.equal(ui[ui.length - 1].text, "one two");
+  assert.deepEqual(h.views.b.ui_messages, []);
+});
+
+test("coming back to a chat whose turn still runs draws the turn so far, below the history", async () => {
+  const h = new ChatHost("a");
+  await h.send("build it");
+  h.event("a", { type: "message_delta", content: "Looking." });
+  h.event("a", { type: "tool_call_start", tool_call_id: "t1", tool_call_name: "bash", step: 1 });
+  await h.click({ type: "openSession", sessionId: "b" });
+  h.event("a", { type: "tool_call_completed", tool_call_id: "t1", tool_call_name: "bash", content: "ok", step: 1 });
+  h.event("a", { type: "message_delta", content: "Found" });
+  h.shown.length = 0;
+  await h.click({ type: "openSession", sessionId: "a" });
+
+  const order = h
+    .only("clearMessages", "history", "deltaSync", "toolBlock", "turnInFlight")
+    .map((m) => (m.type === "deltaSync" ? "text:" + m.content : m.type === "toolBlock" ? "tool:" + m.phase : m.type));
+  assert.deepEqual(order, [
+    "clearMessages",
+    "history",
+    "turnInFlight",
+    "text:Looking.",
+    "tool:start",
+    "tool:complete",
+    "text:Found",
+  ]);
+  h.shown.length = 0;
+  h.event("a", { type: "message_delta", content: " it" });
+  await h.settle();
+  assert.equal(h.only("deltaSync").pop()?.content, "Found it", "what was said before the call must stay above it");
+});
+
+test("a repaint in the middle of a turn keeps the turn on screen", async () => {
+  const h = new ChatHost("a");
+  await h.send("build it");
+  h.event("a", { type: "message_delta", content: "Working on it" });
+  await h.settle();
+  h.shown.length = 0;
+  // Picking a model redraws the chat; so does an edit of .orchestra.yml.
+  await h.click({ type: "setModel", model: "m2" });
+  assert.equal(h.only("deltaSync").pop()?.content, "Working on it", "the answer so far is gone from the screen");
+  assert.equal(h.only("turnInFlight", "turnComplete").pop()?.type, "turnInFlight", "the composer forgot the turn");
+});
+
+test("Stop in one chat does not stop another chat's turn", async () => {
+  const h = new ChatHost("a");
+  await h.send("build it");
+  await h.click({ type: "openSession", sessionId: "b" });
+  h.calls.length = 0;
+  await h.click({ type: "cancelTurn" });
+  assert.deepEqual(h.calls.map((c) => c.method), []);
+  await h.click({ type: "openSession", sessionId: "a" });
+  h.calls.length = 0;
+  await h.click({ type: "cancelTurn" });
+  assert.equal(h.last("session.cancel").params.session_id, "a");
+});
+
+test("a queued message goes to the chat it was typed in, whatever is open by then", async () => {
+  const h = new ChatHost("a");
+  const turn = await h.send("build it");
+  await h.click({ type: "send", text: "then test it" });
+  assert.equal(h.only("queueUpdate").pop()?.items.length, 1);
+  await h.click({ type: "openSession", sessionId: "b" });
+  assert.equal(h.only("queueUpdate").pop()?.items.length, 0, "the other chat's queue is on screen");
+  await h.click({ type: "send", text: "a question for b" });
+  assert.deepEqual(h.only("queueUpdate").pop()?.items.map((i) => i.preview), ["a question for b"]);
+
+  turn.resolve({});
+  await h.settle();
+  const second = h.last("session.message");
+  assert.equal(second.params.content, "then test it", "opening another chat dropped the queued message");
+  assert.equal(second.params.session_id, "a");
+  second.resolve({});
+  await h.settle();
+  const third = h.last("session.message");
+  assert.equal(third.params.content, "a question for b");
+  assert.equal(third.params.session_id, "b");
+});
+
+test("the review bar stays with the chat whose edits it lists", async () => {
+  const h = new ChatHost("a");
+  const edits = { ops: [{ op: "file.write_atomic", path: "a.go" }], diff: [{ path: "a.go", before: "1", after: "2" }] };
+  h.event("a", { type: "pending_ops", data: edits });
+  h.views.a.has_pending = true;
+  assert.equal(h.only("pendingOps").pop()?.sessionId, "a", "the page is not told whose edits these are");
+
+  await h.click({ type: "openSession", sessionId: "b" });
+  const cleared = h.types().lastIndexOf("clearMessages");
+  assert.ok(!h.types().slice(cleared).includes("pendingOps"), "the bar moved to a chat that has no edits");
+
+  h.shown.length = 0;
+  await h.click({ type: "openSession", sessionId: "a" });
+  const back = h.only("pendingOps").pop();
+  assert.ok(back, "the bar did not come back with its chat");
+  assert.ok(h.types().lastIndexOf("clearMessages") < h.types().lastIndexOf("pendingOps"), "and was cleared again");
+  assert.equal(back.payload.diff?.[0].path, "a.go");
+  assert.equal(back.restored, true);
+
+  // A click that was on its way when the person switched settles a's edits.
+  await h.click({ type: "openSession", sessionId: "b" });
+  await h.click({ type: "applyPending", sessionId: "a" });
+  assert.equal(h.last("session.apply_pending").params.session_id, "a", "Accept went to another chat's edits");
+  h.shown.length = 0;
+  h.last("session.apply_pending").resolve({ applied: true });
+  h.views.a.has_pending = false;
+  await h.settle();
+  assert.deepEqual(h.only("pendingOps", "pendingCleared"), [], "settling a's edits changed b's bar");
+  await h.click({ type: "openSession", sessionId: "a" });
+  assert.deepEqual(h.only("pendingOps"), []);
+});
+
+test("edits the panel only knows of are announced without a file list", async () => {
+  const h = new ChatHost("a");
+  h.views.b = { ui_messages: [], has_pending: true };
+  await h.click({ type: "openSession", sessionId: "b" });
+  const bar = h.only("pendingOps").pop();
+  assert.ok(bar, "after a restart the chat's waiting edits are nowhere to be seen");
+  assert.equal(bar.sessionId, "b");
+  assert.equal(bar.unlisted, true);
+});
+
+test("a subagent's command output stays out of the turn's own block", async () => {
+  const h = new ChatHost("a");
+  await h.send("build it");
+  h.shown.length = 0;
+  h.notify("exec/output_chunk", { session_id: "a", step: 1, chunk: "mine" });
+  h.notify("exec/output_chunk", { session_id: "a", step: 1, chunk: "not mine", scope: "child", task_id: "c1" });
+  assert.deepEqual(h.only("execChunk").map((m) => m.chunk), ["mine"]);
+});
+
+test("a chat that is reopened while its turn ends shows the answer", async () => {
+  const h = new ChatHost("a");
+  const turn = await h.send("build it");
+  h.event("a", { type: "message_delta", content: "done" });
+  await h.click({ type: "openSession", sessionId: "b" });
+  h.shown.length = 0;
+  h.hold("session.get");
+  await h.click({ type: "openSession", sessionId: "a" });
+  const early = h.last("session.get");
+  const asRead = structuredClone(h.views.a);
+  h.release();
+  turn.resolve({});
+  await h.settle();
+  early.resolve({ session_id: "a", ...asRead });
+  await h.settle();
+  const drawn = h.only("history").pop()?.messages ?? [];
+  assert.equal(drawn[drawn.length - 1]?.text, "done", "the history from before the end was drawn over it");
+  assert.equal(h.only("turnInFlight").length, 0);
+});
+
+test("what ended a turn is said when its chat is opened again", async () => {
+  const h = new ChatHost("a");
+  const turn = await h.send("build it");
+  await h.click({ type: "openSession", sessionId: "b" });
+  h.shown.length = 0;
+  turn.reject("the provider refused");
+  await h.settle();
+  assert.deepEqual(h.only("error"), []);
+  await h.click({ type: "openSession", sessionId: "a" });
+  assert.deepEqual(h.only("error").map((m) => m.message), ["the provider refused"]);
+  await h.click({ type: "openSession", sessionId: "a" });
+  assert.equal(h.only("error").length, 1, "and only once");
+});
+
+test("the chat opened last is the one that stays open", async () => {
+  const h = new ChatHost("a");
+  h.hold("session.start");
+  await h.click({ type: "openSession", sessionId: "b" });
+  const b = h.last("session.start");
+  await h.click({ type: "openSession", sessionId: "c" });
+  const c = h.last("session.start");
+  h.release();
+  h.views.b = { title: "B", ui_messages: [] };
+  h.views.c = { title: "C", ui_messages: [] };
+  c.resolve({ session_id: "c" });
+  await h.settle();
+  b.resolve({ session_id: "b" });
+  await h.settle();
+  assert.equal(h.only("header").pop()?.sessionId, "c");
+  assert.equal((await h.send("hello")).params.session_id, "c");
+});
+
+test("a message whose files cannot be sent goes back into the composer", async () => {
+  const h = new ChatHost("a");
+  // No folder is open, so there is nowhere to copy the file to.
+  await h.click({ type: "send", text: "look at this", files: [{ name: "x.png", path: "/elsewhere/x.png" }] });
+  assert.equal(h.only("restoreDraft").pop()?.text, "look at this");
+  assert.equal(h.only("error").length, 1);
+  assert.ok(!h.types().includes("userEcho"));
+  assert.equal((await h.send("next")).params.content, "next", "the panel still thinks a turn is running");
+});
+
+test("the browser switches of the access menu reach the core", async () => {
+  const h = new ChatHost("a");
+  await h.click({
+    type: "send",
+    text: "open the page",
+    allowBrowser: true,
+    allowBrowserDrive: true,
+    allowBrowserEval: true,
+  });
+  const { params } = h.last("session.message");
+  assert.equal(params.allow_browser, true);
+  assert.equal(params.allow_browser_drive, true, "clicking and typing was allowed and not passed on");
+  assert.equal(params.allow_browser_eval, true, "running scripts was allowed and not passed on");
+});
+
+test("the context gauge moves before the provider has answered", async () => {
+  const h = new ChatHost("a");
+  await h.send("build it");
+  h.shown.length = 0;
+  h.event("a", { type: "context_estimate", data: { prompt_tokens: 9000, cost_usd: 1, context_tokens: 20000 } });
+  h.event("a", { type: "context_estimate", scope: "child", data: { prompt_tokens: 50 } });
+  const gauge = h.only("stepUsage");
+  assert.equal(gauge.length, 1, "a worker's estimate is not this gauge's");
+  assert.equal(gauge[0].usage.prompt_tokens, 9000);
+  assert.equal(gauge[0].usage.source, "estimate");
+  assert.equal(gauge[0].usage.cost_usd, undefined, "an estimate was counted as spend");
+});
+
+test("the result of a skill is said in the chat that asked for it", async () => {
+  const h = new ChatHost("a");
+  Object.assign(h.panel, { lastSkillNames: ["deploy"] });
+  h.hold("skill.invoke");
+  await h.click({ type: "slashCommand", cmd: "/deploy", arg: "now" });
+  const call = h.last("skill.invoke");
+  await h.click({ type: "openSession", sessionId: "b" });
+  h.shown.length = 0;
+  call.resolve({ skill: "deploy", steps: 1, output: "shipped" });
+  await h.settle();
+  assert.deepEqual(h.only("systemNote"), []);
+  await h.click({ type: "openSession", sessionId: "a" });
+  assert.match(h.only("systemNote").pop()?.text ?? "", /shipped/);
+});

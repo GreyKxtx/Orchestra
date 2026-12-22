@@ -387,7 +387,7 @@
    */
   async function probeSettingsProviders(seq, projectId) {
     const current = () => seq === settingsPushSeq && projectId === currentProjectId;
-    postToSettings({ type: "modelsBusy", busy: true, message: "Loading models…" });
+    postToSettings({ type: "modelsBusy", busy: true, message: i18n("set.models.loading") });
     try {
       const catalog = await listProviders({ probe: true, includeSecrets: true });
       if (current()) {
@@ -504,8 +504,7 @@
 
       case "openGraphViewer":
         settingsNote(
-          "The graph viewer runs as its own local server — start it with `orchestra ckg-ui`. " +
-            "The web UI cannot launch processes.",
+          i18n("set.note.graph_viewer"),
           "info"
         );
         return;
@@ -520,7 +519,7 @@
             version: 1,
             entries: mapLocalCatalog(file, settingsWorkspaceRoot()),
             source: "local",
-            error: "Browsing the remote registry is not available in the web UI yet — this is the bundled catalogue.",
+            error: i18n("set.note.registry_local"),
           },
         });
         postToSettings({ type: "mcpCatalogBusy", busy: false, prefetching: false });
@@ -574,7 +573,7 @@
         await settingsRpc("runtime.configure_llm", params);
         settingsNote(
           !model
-            ? "Provider saved — pick a model and save again to activate"
+            ? i18n("set.note.provider_saved")
             : i18n("set.note.model_saved")
         );
         // The chat's own pill and context gauge show the model too; a change
@@ -585,7 +584,7 @@
       }
 
       case "refreshOrchModels": {
-        postToSettings({ type: "modelsBusy", busy: true, message: "Loading models…" });
+        postToSettings({ type: "modelsBusy", busy: true, message: i18n("set.models.loading") });
         const catalog = await listProviders({ probe: true });
         postToSettings({ type: "providerCatalog", catalog });
         postToSettings({ type: "modelsBusy", busy: false });
@@ -620,7 +619,7 @@
       }
 
       case "rebuildGraph": {
-        postToSettings({ type: "indexBusy", busy: true, message: "Rebuilding graph…" });
+        postToSettings({ type: "indexBusy", busy: true, message: i18n("set.index.rebuilding") });
         const r = (await settingsRpc("index.rebuild", {})) || {};
         const g = r.graph || {};
         postToSettings({
@@ -640,7 +639,7 @@
       }
 
       case "runEmbed": {
-        postToSettings({ type: "indexBusy", busy: true, message: "Embedding…" });
+        postToSettings({ type: "indexBusy", busy: true, message: i18n("set.index.embedding") });
         const params = {};
         if (msg.rebuild) params.rebuild = true;
         if (posInt(msg.limit) !== undefined) params.limit = posInt(msg.limit);

@@ -135,6 +135,7 @@ export interface ChatHistoryToolBlock {
   status?: string;
   result?: string;
   diagnostics?: ToolDiagnosticPayload[];
+  durationMs?: number;
   /** Reconstructed from tool args so diffs survive session reopen. */
   diffBefore?: string;
   diffAfter?: string;
@@ -247,6 +248,8 @@ export type HostToWebview =
   | { type: "delta"; content: string }
   | { type: "deltaSync"; content: string }
   | { type: "discardAssistantBubble" }
+  /** A message that was not sent goes back into the composer. */
+  | { type: "restoreDraft"; text: string; files?: ChatFileRef[] }
   | { type: "reasoningDelta"; content: string }
   | { type: "tool"; toolName: string; detail?: string; done?: boolean }
   | {
@@ -262,6 +265,9 @@ export type HostToWebview =
       taskId?: string;
       parentToolCallId?: string;
       subagentType?: string;
+      /** Drawn again after it happened: the page must not time it. */
+      restored?: boolean;
+      durationMs?: number;
     }
   | {
       type: "childLifecycle";
@@ -327,7 +333,19 @@ export type HostToWebview =
   | { type: "systemNote"; text: string }
   | { type: "skillsList"; skills: Array<{ name: string; description: string }> }
   | { type: "mentionResults"; query: string; files: ChatFileRef[] }
-  | { type: "pendingOps"; payload: PendingOpsPayload }
+  /**
+   * Edits waiting for review. They belong to the session whose turn staged
+   * them: the click that settles them carries sessionId back.
+   * restored: the bar comes back with its chat, nothing new was staged.
+   * unlisted: the core says edits wait, but not in which files.
+   */
+  | {
+      type: "pendingOps";
+      sessionId: string;
+      payload: PendingOpsPayload;
+      restored?: boolean;
+      unlisted?: boolean;
+    }
   | { type: "pendingCleared" }
   // The language the chat speaks. Sent once the webview says it is ready,
   // and again whenever the setting changes.
@@ -338,6 +356,8 @@ export type HostToWebview =
   | { type: "appliedOps"; diff: PendingFileDiff[] }
   | { type: "permissionRequest"; request: PermissionRequestPayload }
   | { type: "questionAsk"; questions: QuestionItemPayload[] }
+  /** Nobody waits for the answer any more: the turn that asked was stopped. */
+  | { type: "asksDropped" }
   | { type: "error"; message: string }
   | { type: "turnStart" }
   | { type: "turnComplete"; ok: boolean; queuedNext?: boolean }
@@ -359,6 +379,9 @@ export type WebviewToHost =
       profile?: string;
       allowExec?: boolean;
       allowBrowser?: boolean;
+      /** With allowBrowser: click and type in the page, run scripts in it. */
+      allowBrowserDrive?: boolean;
+      allowBrowserEval?: boolean;
       files?: ChatFileRef[];
     }
   | { type: "attach" }
@@ -371,8 +394,8 @@ export type WebviewToHost =
   | { type: "listProviderModels" }
   | { type: "listOrchestraRoles" }
   | { type: "setModel"; model: string; provider?: string }
-  | { type: "applyPending"; paths?: string[]; ops?: unknown[] }
-  | { type: "discardPending"; paths?: string[] }
+  | { type: "applyPending"; sessionId?: string; paths?: string[]; ops?: unknown[] }
+  | { type: "discardPending"; sessionId?: string; paths?: string[] }
   | { type: "togglePendingDiff" }
   | { type: "openSettings"; section?: string }
   | { type: "openOrchestraSettings" }

@@ -360,9 +360,9 @@
     }
     if (go) {
       go.disabled = true;
-      go.textContent = "Cloning…";
+      go.textContent = i18n("start.cloning");
     }
-    startBusy("Cloning " + url + "…", "");
+    startBusy(i18n("start.cloning_url", { url }), "");
     try {
       const created = await api("/api/projects/clone", {
         method: "POST",
@@ -378,7 +378,7 @@
       startBusy("");
       if (go) {
         go.disabled = false;
-        go.textContent = "Clone";
+        go.textContent = i18n("start.clone");
       }
     }
   }

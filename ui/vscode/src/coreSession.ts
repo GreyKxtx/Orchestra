@@ -69,6 +69,8 @@ export interface SessionView {
   externalTurn: boolean;
   /** A previous turn holder died mid-turn; history kept up to the last persisted step. */
   interrupted: boolean;
+  /** Edits of an earlier turn wait for review. */
+  hasPending: boolean;
 }
 
 export interface ModelInfo {
@@ -130,13 +132,16 @@ export interface OrchestraConfigView {
 }
 
 export interface CoreSessionEvents {
-  status: (status: ConnectionStatus, detail?: string) => void;
+  /** sessionId: whose turn this is about; absent when it is about the core. */
+  status: (status: ConnectionStatus, detail?: string, sessionId?: string) => void;
   agentEvent: (event: AgentEventParams) => void;
   execChunk: (payload: ExecChunkPayload) => void;
   workflowStage: (phase: "start" | "done", stage: WorkflowStagePayload) => void;
   stderr: (line: string) => void;
   permissionRequest: (request: PermissionRequestPayload) => void;
   questionAsk: (questions: QuestionItemPayload[]) => void;
+  /** Everything asked so far has been answered for the person: a stop, a core that is gone. */
+  asksDropped: () => void;
 }
 
 /**
@@ -171,6 +176,8 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
   >();
   /** In-flight session.message JSON-RPC id (for $/cancelRequest). */
   private messageRequestId: number | undefined;
+  /** Orders session.start calls: the chat opened last is the one that stays open. */
+  private startSeq = 0;
 
   constructor(
     output: vscode.OutputChannel,
@@ -273,6 +280,12 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
     const forceNew = options?.forceNew === true;
     let reopenId = options?.sessionId?.trim() || "";
 
+    // Before the remembered one: that is written a moment after a chat is
+    // opened, and until then it still names the chat before it.
+    if (!forceNew && this.sessionId && (!reopenId || this.sessionId === reopenId)) {
+      this.setStatus("ready", this.sessionId);
+      return this.sessionId;
+    }
     if (!forceNew && !reopenId) {
       reopenId = this.getPersistedSessionId() || "";
     }
@@ -280,21 +293,11 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
       reopenId = (await this.mostRecentSessionId()) || "";
     }
 
-    if (!forceNew && !reopenId && this.sessionId) {
-      this.setStatus("ready", this.sessionId);
-      return this.sessionId;
-    }
-    if (!forceNew && reopenId && this.sessionId === reopenId) {
-      this.setStatus("ready", this.sessionId);
-      return this.sessionId;
-    }
-
     const params: Record<string, unknown> = {};
-    if (forceNew) {
-      this.sessionId = undefined;
-    } else if (reopenId) {
+    if (!forceNew && reopenId) {
       params.session_id = reopenId;
     }
+    const seq = ++this.startSeq;
 
     this.output.appendLine(
       forceNew
@@ -309,6 +312,9 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
     const id = typeof result.session_id === "string" ? result.session_id.trim() : "";
     if (!id) {
       throw new Error(`session.start returned no session_id: ${JSON.stringify(result)}`);
+    }
+    if (seq !== this.startSeq) {
+      return id; // another chat was opened while the core answered
     }
     this.sessionId = id;
     this.output.appendLine(`[orchestra] session_id: ${id}`);
@@ -385,10 +391,14 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
   }
 
   /**
-   * Append or update the assistant turn in ui_messages (TUI-compatible projection).
+   * Append or update the assistant turn in a session's ui_messages
+   * (TUI-compatible projection). The session is the one the turn ran in, which
+   * is not always the one that is open.
    */
-  async syncUIProjection(projection?: AssistantTurnProjection | string): Promise<void> {
-    const id = this.sessionId;
+  async syncUIProjection(
+    projection: AssistantTurnProjection | string | undefined,
+    id: string
+  ): Promise<void> {
     if (!id || !this.client) {
       return;
     }
@@ -481,6 +491,7 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
       cost_usd?: number;
       external_turn?: boolean;
       interrupted?: boolean;
+      has_pending?: boolean;
     };
     return {
       sessionId: result.session_id || id,
@@ -490,6 +501,7 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
       costUSD: typeof result.cost_usd === "number" ? result.cost_usd : 0,
       externalTurn: result.external_turn === true,
       interrupted: result.interrupted === true,
+      hasPending: result.has_pending === true,
     };
   }
 
@@ -532,8 +544,7 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
   }
 
   /** Best-effort: set human title when session still untitled (preserves ui_messages). */
-  async maybeSetSessionTitle(title: string): Promise<void> {
-    const id = this.sessionId;
+  async maybeSetSessionTitle(title: string, id: string): Promise<void> {
     if (!id || !this.client) {
       return;
     }
@@ -1327,6 +1338,8 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
   async sendMessage(
     content: string,
     options?: {
+      /** The chat the message was typed in; the open one when left out. */
+      sessionId?: string;
       apply?: boolean;
       mode?: string;
       profile?: string;
@@ -1355,12 +1368,13 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
     if (!text && attachments.length === 0) {
       throw new Error("empty message");
     }
-    const sessionId = await this.startSession();
+    const openId = await this.startSession();
+    const sessionId = options?.sessionId || openId;
     if (!this.client) {
       throw new Error("core client missing");
     }
 
-    this.setStatus("running");
+    this.setStatus("running", undefined, sessionId);
     this.output.appendLine(
       `[orchestra] session.message (${text.length} chars)` +
         (options?.mode ? ` mode=${options.mode}` : "") +
@@ -1425,14 +1439,14 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
           throw err;
         }
       }
-      this.setStatus("ready", sessionId);
+      this.setStatus("ready", sessionId, sessionId);
       return result;
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       if (/cancel/i.test(msg)) {
-        this.setStatus("ready", sessionId);
+        this.setStatus("ready", sessionId, sessionId);
       } else {
-        this.setStatus("error", msg);
+        this.setStatus("error", msg, sessionId);
       }
       throw err;
     } finally {
@@ -1441,10 +1455,9 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
   }
 
   /** Abort the in-flight session turn (session.cancel first, then $/cancelRequest). */
-  async cancelTurn(): Promise<void> {
+  async cancelTurn(sessionId: string | undefined): Promise<void> {
     // Unblock the core if it is parked on a permission/question dialog.
     this.rejectPendingResolvers("turn cancelled");
-    const sessionId = this.sessionId;
     const client = this.client;
     const reqId = this.messageRequestId;
     // Cancel the agent turn on the server BEFORE rejecting the local RPC
@@ -1461,14 +1474,13 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
       client.cancelRequest(reqId);
     }
     if (this.getConnectionStatus() === "running") {
-      this.setStatus("ready", sessionId);
+      this.setStatus("ready", sessionId, sessionId);
     }
     this.output.appendLine("[orchestra] turn cancelled");
   }
 
   /** Best-effort: clear a stuck busy flag without aborting a local promise. */
-  async clearServerBusy(): Promise<void> {
-    const sessionId = this.sessionId;
+  async clearServerBusy(sessionId: string): Promise<void> {
     const client = this.client;
     if (!sessionId || !client || client.isClosed) {
       return;
@@ -1481,6 +1493,7 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
   }
 
   async applyPending(
+    sessionId: string,
     backup = true,
     paths?: string[]
   ): Promise<{ applied: boolean; remainingOps?: unknown[] }> {
@@ -1488,7 +1501,6 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
     if (!this.client) {
       throw new Error("core client missing");
     }
-    const sessionId = (this.sessionId || "").trim();
     if (!sessionId) {
       throw new Error("session_id required");
     }
@@ -1511,13 +1523,13 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
   }
 
   async discardPending(
+    sessionId: string,
     paths?: string[]
   ): Promise<{ discarded: boolean; remainingOps?: unknown[] }> {
     await this.ensure();
     if (!this.client) {
       throw new Error("core client missing");
     }
-    const sessionId = (this.sessionId || "").trim();
     if (!sessionId) {
       throw new Error("session_id required");
     }
@@ -1631,11 +1643,6 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
     };
   }
 
-  /** Whether any permission/question dialog is still waiting for an answer. */
-  hasPendingServerRequests(): boolean {
-    return this.permissionResolvers.size > 0 || this.questionResolvers.size > 0;
-  }
-
   resolvePermission(decision: { approved: boolean; always?: boolean; reason?: string }): void {
     // FIFO: answer the oldest outstanding request (UI shows them in order).
     const first = this.permissionResolvers.entries().next();
@@ -1671,6 +1678,7 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
       resolve({ answers: [] });
     }
     this.questionResolvers.clear();
+    this.emit("asksDropped");
   }
 
   /**
@@ -1865,9 +1873,9 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
     return Promise.reject(new Error(`unsupported server request: ${method}`));
   }
 
-  private setStatus(status: ConnectionStatus, detail?: string): void {
+  private setStatus(status: ConnectionStatus, detail?: string, sessionId?: string): void {
     this.status = status;
-    this.emit("status", status, detail);
+    this.emit("status", status, detail, sessionId);
   }
 }
 
@@ -1900,32 +1908,58 @@ function normalizeAgentEvent(params: unknown): AgentEventParams | undefined {
       }
     }
   }
+  const str = (key: string): string | undefined => {
+    const v = p[key];
+    return typeof v === "string" ? v : undefined;
+  };
+  const num = (key: string): number | undefined => {
+    const v = p[key];
+    return typeof v === "number" ? v : undefined;
+  };
+  const strings = (key: string): string[] | undefined => {
+    const v = p[key];
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : undefined;
+  };
+  // Every field of the wire's AgentEvent: `satisfies` makes one the core adds
+  // later an error here, where it used to go missing without a word.
   return {
     type,
-    step: typeof p.step === "number" ? p.step : undefined,
-    content: typeof p.content === "string" ? p.content : undefined,
+    step: num("step"),
+    content: str("content"),
     data: p.data,
-    session_id: typeof p.session_id === "string" ? p.session_id : undefined,
-    turn_id: typeof p.turn_id === "string" ? p.turn_id : undefined,
-    tool_call_id: typeof p.tool_call_id === "string" ? p.tool_call_id : undefined,
-    tool_call_name: typeof p.tool_call_name === "string" ? p.tool_call_name : undefined,
-    tool_call_index: typeof p.tool_call_index === "number" ? p.tool_call_index : undefined,
-    args_delta: typeof p.args_delta === "string" ? p.args_delta : undefined,
+    error: str("error"),
+    session_id: str("session_id"),
+    turn_id: str("turn_id"),
+    tool_call_id: str("tool_call_id"),
+    tool_call_name: str("tool_call_name"),
+    tool_call_index: num("tool_call_index"),
+    args_delta: str("args_delta"),
     diagnostics,
-    scope: typeof p.scope === "string" ? p.scope : undefined,
-    task_id: typeof p.task_id === "string" ? p.task_id : undefined,
-    parent_tool_call_id:
-      typeof p.parent_tool_call_id === "string" ? p.parent_tool_call_id : undefined,
-    subagent_type: typeof p.subagent_type === "string" ? p.subagent_type : undefined,
-    tier: typeof p.tier === "string" ? p.tier : undefined,
-    model: typeof p.model === "string" ? p.model : undefined,
-    status: typeof p.status === "string" ? p.status : undefined,
-    error: typeof p.error === "string" ? p.error : undefined,
-    lesson_promote_suggestion:
-      typeof p.lesson_promote_suggestion === "string" ? p.lesson_promote_suggestion : undefined,
-    playbook_promote_suggestion:
-      typeof p.playbook_promote_suggestion === "string" ? p.playbook_promote_suggestion : undefined,
-  };
+    scope: str("scope"),
+    task_id: str("task_id"),
+    parent_tool_call_id: str("parent_tool_call_id"),
+    parent_task_id: str("parent_task_id"),
+    subagent_type: str("subagent_type"),
+    tier: str("tier"),
+    model: str("model"),
+    status: str("status"),
+    depth: num("depth"),
+    agent: str("agent"),
+    parent_agent: str("parent_agent"),
+    waiting_for: strings("waiting_for"),
+    reason: str("reason"),
+    lesson_promote_suggestion: str("lesson_promote_suggestion"),
+    playbook_promote_suggestion: str("playbook_promote_suggestion"),
+    channel: str("channel"),
+    from: str("from"),
+    to: str("to"),
+    kind: str("kind"),
+    task_ids: strings("task_ids"),
+    rejected: num("rejected"),
+    workers: num("workers"),
+    files: num("files"),
+    summary: str("summary"),
+  } satisfies Record<keyof AgentEventParams, unknown>;
 }
 
 function parseDiagnostic(item: unknown): ToolDiagnosticPayload | undefined {
@@ -1966,6 +2000,8 @@ function parseExecChunk(params: unknown): ExecChunkPayload | undefined {
     chunk,
     session_id: typeof p.session_id === "string" ? p.session_id : undefined,
     turn_id: typeof p.turn_id === "string" ? p.turn_id : undefined,
+    scope: typeof p.scope === "string" ? p.scope : undefined,
+    task_id: typeof p.task_id === "string" ? p.task_id : undefined,
   };
 }
 

@@ -194,6 +194,18 @@
     }, RECONNECT_DELAYS_MS[attempt]);
   }
 
+  /**
+   * Try the project's connection now rather than at the next step of the
+   * waits above, or again after they ran out: the person is asking for it.
+   * @param {string} projectId
+   */
+  function redial(projectId) {
+    const entry = known.find((p) => p.id === projectId);
+    if (projectId && !(entry && entry.state === "closed")) {
+      ensureConn(projectId);
+    }
+  }
+
   /** Whether this project is still one the page is holding. @param {string} projectId */
   function perProjectKnows(projectId) {
     return projectId === currentProjectId || known.some((p) => p.id === projectId && p.state !== "closed");
@@ -236,8 +248,12 @@
         const st = projectState(id);
         // The turn died with the socket, whatever it had reached. Its id and
         // any outstanding prompt refer to a connection that no longer exists.
+        st.ready = false;
         st.inFlightTurnId = null;
+        st.turnSessionId = "";
         st.pendingAsk = null;
+        st.asksBehind = [];
+        forgetTurnRecords(id);
         st.status = "idle";
         scheduleReconnect(id);
 
@@ -494,25 +510,30 @@
     const detail = String((body && body.detail) || "").trim();
     switch (code) {
       case "already_open":
-        return "that project is already open";
+        return i18n("web.err_already_open");
       case "no_such_dir":
-        return "there is no folder at that path";
+        return i18n("web.err_no_such_dir");
       case "project_not_open":
-        return "that project is not open";
+        return i18n("web.err_project_not_open");
       case "not_initialized":
-        return "the core is still starting — try again in a moment";
+        return i18n("web.err_core_starting");
       case "clone_not_enabled":
-        return "cloning is turned off in this build";
+        return i18n("web.err_clone_disabled");
       case "open_failed":
-        return detail || "the project could not be opened";
+        return detail || i18n("web.err_open_failed");
       case "forget_failed":
-        return detail || "the project could not be removed from the list";
+        return detail || i18n("web.err_forget_failed");
       case "clone_failed":
-        return detail || "the clone did not finish";
+        return detail || i18n("web.err_clone_failed");
       case "bad_request":
-        return detail || "the request was rejected";
+        return detail || i18n("web.err_bad_request");
     }
-    return detail || code || `request failed (${status})`;
+    return detail || code || i18n("web.err_status", { status });
+  }
+
+  /** A failure's own words. @param {any} err */
+  function reasonOf(err) {
+    return String((err && err.message) || err);
   }
 
   async function refreshProjects() {
@@ -522,7 +543,7 @@
     } catch (err) {
       toRenderer({
         type: "systemNote",
-        text: "could not list projects: " + String(err && err.message ? err.message : err),
+        text: i18n("web.projects_not_listed", { reason: reasonOf(err) }),
       });
     }
     renderProjects();
@@ -556,13 +577,13 @@
       if (err && err.code === "not_initialized" && !init) {
         toRenderer({
           type: "systemNote",
-          text: `${path} is not an Orchestra project yet. Use "Add project" again and confirm initialising it.`,
+          text: i18n("web.project_not_initialized", { path }),
         });
         return false;
       }
       toRenderer({
         type: "systemNote",
-        text: "could not open " + path + ": " + String(err && err.message ? err.message : err),
+        text: i18n("web.project_not_opened", { path, reason: reasonOf(err) }),
       });
       return false;
     }
@@ -577,7 +598,7 @@
     } catch (err) {
       toRenderer({
         type: "systemNote",
-        text: "could not close the project: " + String(err && err.message ? err.message : err),
+        text: i18n("web.project_not_closed", { reason: reasonOf(err) }),
       });
     }
     await refreshProjects();
@@ -600,7 +621,7 @@
     } catch (err) {
       toRenderer({
         type: "systemNote",
-        text: "could not remove the project: " + String(err && err.message ? err.message : err),
+        text: i18n("web.project_not_removed", { reason: reasonOf(err) }),
       });
     }
     await refreshProjects();

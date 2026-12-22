@@ -98,6 +98,7 @@
       "notice.compaction": "Chat summary — {detail}",
 
       // ---- the window's own chrome --------------------------------------
+      "chrome.messages_aria": "Conversation",
       "chrome.new_chat": "New chat",
       "chrome.all_sessions": "All sessions",
       "chrome.settings": "Settings",
@@ -109,6 +110,7 @@
       "subagents.running": "{n} running",
       "subagents.done": "{n} done",
       "subagents.failed": "{n} failed",
+      "subagents.learning": "A subagent suggests keeping what it learnt ({hints}). The Lead decides.",
       "subagents.lead": "Lead",
       "subagents.seconds": "{n}s",
       "subagents.phase": "Phase",
@@ -210,6 +212,7 @@
       "pending.discard_aria": "Discard",
       "pending.files_changed": "{n} files changed",
       "pending.changes": "{n} pending changes",
+      "pending.unlisted": "This chat has changes waiting for review",
       "pending.expand": "Show the changes",
       "pending.collapse": "Hide the changes",
 
@@ -223,6 +226,7 @@
       "image.open_file": "Open file",
       "image.close": "Close",
 
+      "todos.more_n": "{n} more",
       "todos.aria": "Task checklist",
       "model.menu_title": "Models",
       "model.search": "Search models…",
@@ -231,8 +235,12 @@
       "model.changed_saved": "Model: {model} · saved",
       "mode.switched": "Mode: {from} → {to}",
       "model.title": "Model",
+      "queue.head_n": "Queued messages: {n}",
+      "queue.files_n": "Attachments: {n}",
       "queue.aria": "Queued messages",
       "composer.placeholder": "Message, @ for files, / for commands…",
+      "composer.stop": "Stop",
+      "composer.cannot_open_attachment": "Cannot open the attachment {name}.",
       "composer.attach": "Attach files",
       "browser.title": "Browser",
       "browser.pane_aria": "Browser panel",
@@ -310,6 +318,8 @@
       "perm.allow_tool": "Allow {tool}?",
       "perm.tool": "tool",
       "perm.install_extra": "Install the language server for this workspace, or skip.",
+      "perm.taint_extra":
+        "Asked even under Auto: this turn has read text that someone else wrote (a web page, an issue, a tool's answer), and the action could come from that text. Allow it only if it is what you want done.",
       "perm.skip": "Skip",
       "perm.install_once": "Install once",
       "perm.install_always": "Install always",
@@ -397,6 +407,8 @@
       "model.no_match": "No models match “{q}”",
       "model.retry": "No models — retry",
 
+      "cost.turn": "turn {amount}",
+      "cost.turn_cache": "cache {pct}%",
       "cost.session_spend": "Session spend",
       "cost.balance": "Balance",
       "cost.balance_prefix": "balance {amount}",
@@ -405,7 +417,17 @@
       "cost.last_turn": "last turn {amount}",
 
       "conn.error": "connection error",
+      "conn.not_connected": "not connected to the core",
+      "conn.dropped": "the connection to the core was lost",
+      "conn.send_refused":
+        "Not connected to the core, so the message was not sent. It is back in the composer: send it again once the connection is up.",
+      "conn.send_too_early":
+        "The chat is still being opened, so the message was not sent. It is back in the composer: try again in a moment, or reload the page if this stays.",
       "session.none": "No saved sessions",
+      "session.today": "Today",
+      "session.yesterday": "Yesterday",
+      "session.older": "Older",
+      "session.messages_n": "messages: {n}",
       "session.delete": "Delete chat",
       "turn.failed": "turn failed",
       "turn.writing": "Writing…",
@@ -441,6 +463,8 @@
       "start.clone_github": "Clone from GitHub…",
       "start.clone_url_label": "Repository URL",
       "start.clone": "Clone",
+      "start.cloning": "Cloning…",
+      "start.cloning_url": "Cloning {url}…",
       "start.cancel": "Cancel",
       "start.clone_hint":
         "You will be asked where to put it. Private repositories need git credentials already set up on this machine.",
@@ -460,8 +484,61 @@
       "start.no_project": "no project is open",
 
       "web.no_workspace": "No workspace is open.",
+      "web.no_editor": "This page has no editor to open {path} in. Open it in your own.",
+      "web.no_editor_action": "This needs an editor, which this page does not have.",
+      "web.answer_not_saved": "The answer could not be saved in this chat: {reason}",
+      "web.action_failed": "Could not {what}: {reason}",
+      "web.do_list_providers": "list the providers",
+      "web.do_set_model": "change the model",
+      "web.do_compact": "compact the chat",
+      "web.do_trust": "change the trust in this workspace",
+      "web.do_attach": "attach the file",
+      "web.do_attach_named": "attach {name}",
+      "web.do_rewind": "rewind the chat",
+      "web.do_branch": "branch the chat",
+      "web.do_apply": "apply the changes",
+      "web.do_discard": "discard the changes",
+      "web.do_browser": "do this in the browser view",
+      "web.files_n": "{n} files",
+      "web.do_run_skill": "run /{name}",
+      "web.do_list_workflows": "list the workflows",
+      "web.do_run_workflow": "run the workflow “{name}”",
+      "web.file_too_big": "{name} is not attached: it is larger than 20 MB.",
+      "web.not_attached_outside":
+        "Not attached — outside the workspace: {names}. Drag the file into the chat or paste it instead; a copy is kept in .orchestra/attachments.",
+      "web.rewind_hint": "Hover one of your messages and click ↩ Rewind to take the chat back to it.",
+      "web.unknown_command": "Unknown command: /{name}. Try /help",
+      "web.unknown_workflow": "Unknown workflow: {name}. Try /workflows",
+      "web.skill_result": "/{name} · {steps} step(s) · {marker}",
+      "web.no_marker": "no marker",
+      "web.workflow_stopped": "Workflow “{name}” stopped at {stage}: {reason}",
+      "web.workflow_done": "Workflow “{name}” is done in {seconds} s",
+      "web.attempt_n": "attempt {n}",
+      "web.branched":
+        "Branched: this chat has everything up to that message, and the original is untouched. Ask it differently here.",
+      "web.waiting_for_answer": "{name} is waiting for your answer",
+      "web.context_pressure": "The context is nearly full — the history will be summarised before the next step.",
+      "web.context_compacted": "History summarised; the turn carries on.",
+      "web.context_overflow": "Summarising the chat — {detail}",
+      "web.projects_not_listed": "Could not list the projects: {reason}",
+      "web.project_not_opened": "Could not open {path}: {reason}",
+      "web.project_not_closed": "Could not close the project: {reason}",
+      "web.project_not_removed": "Could not remove the project: {reason}",
+      "web.project_not_initialized": "{path} is not an Orchestra project yet. Open it again and agree to set it up.",
+      "web.err_already_open": "that project is already open",
+      "web.err_no_such_dir": "there is no folder at that path",
+      "web.err_project_not_open": "that project is not open",
+      "web.err_core_starting": "the core is still starting — try again in a moment",
+      "web.err_clone_disabled": "cloning is turned off in this build",
+      "web.err_open_failed": "the project could not be opened",
+      "web.err_forget_failed": "the project could not be removed from the list",
+      "web.err_clone_failed": "the clone did not finish",
+      "web.err_bad_request": "the request was rejected",
+      "web.err_status": "request failed ({status})",
       "web.opening": "The workspace is still opening…",
       "web.compacted": "Context compacted.",
+      "web.waits_for_other_chat":
+        "Another chat of this project is working. This message waits here and goes out when that turn ends.",
       "web.trust_ignored":
         "This workspace is not trusted: its settings that act on this machine are not in effect — {ignored}. If the project is yours, /trust applies them (or `orchestra trust` in a terminal); /trust revoke forgets the trust.",
       "web.trusted": "Workspace trusted: its settings are in effect.",
@@ -580,6 +657,11 @@
       "set.note.agent_deleted": "Agent deleted",
       "set.note.mcp_saved": "MCP server saved",
       "set.note.mcp_removed": "MCP server removed",
+      "set.note.provider_saved": "Provider saved — pick a model and save again to use it",
+      "set.note.graph_viewer":
+        "The graph viewer runs as its own local server: start it with `orchestra ckg-ui`. This page cannot start programs.",
+      "set.note.registry_local":
+        "The remote registry cannot be browsed from this page yet — this is the catalogue that comes with Orchestra.",
       "set.note.model_saved": "Model settings saved",
       "set.note.models_failed": "Could not load models: {detail}",
       "set.nav.general": "General",
@@ -942,6 +1024,7 @@
       "notice.compaction": "Суммаризация чата — {detail}",
 
       // ---- the window's own chrome --------------------------------------
+      "chrome.messages_aria": "Переписка",
       "chrome.new_chat": "Новый чат",
       "chrome.all_sessions": "Все чаты",
       "chrome.settings": "Настройки",
@@ -953,6 +1036,7 @@
       "subagents.running": "работают: {n}",
       "subagents.done": "готово: {n}",
       "subagents.failed": "с ошибкой: {n}",
+      "subagents.learning": "Субагент предлагает сохранить то, что узнал ({hints}). Решает Lead.",
       "subagents.lead": "Оркестратор",
       "subagents.seconds": "{n} с",
       "subagents.phase": "Фаза",
@@ -1056,6 +1140,7 @@
       "pending.discard_aria": "Отклонить",
       "pending.files_changed": "Изменено файлов: {n}",
       "pending.changes": "Ожидающих правок: {n}",
+      "pending.unlisted": "В этом чате есть правки, ждущие решения",
       "pending.expand": "Показать изменения",
       "pending.collapse": "Скрыть изменения",
 
@@ -1069,6 +1154,7 @@
       "image.open_file": "Открыть файл",
       "image.close": "Закрыть",
 
+      "todos.more_n": "ещё {n}",
       "todos.aria": "Список задач",
       "model.menu_title": "Модели",
       "model.search": "Поиск моделей…",
@@ -1077,8 +1163,12 @@
       "model.changed_saved": "Модель: {model} · сохранена",
       "mode.switched": "Режим: {from} → {to}",
       "model.title": "Модель",
+      "queue.head_n": "Сообщений в очереди: {n}",
+      "queue.files_n": "Вложений: {n}",
       "queue.aria": "Сообщения в очереди",
       "composer.placeholder": "Сообщение, @ — файлы, / — команды…",
+      "composer.stop": "Остановить",
+      "composer.cannot_open_attachment": "Не удалось открыть вложение {name}.",
       "composer.attach": "Прикрепить файлы",
       "browser.title": "Браузер",
       "browser.pane_aria": "Панель браузера",
@@ -1158,6 +1248,8 @@
       "perm.allow_tool": "Разрешить {tool}?",
       "perm.tool": "инструмент",
       "perm.install_extra": "Установить языковой сервер для этого проекта или пропустить.",
+      "perm.taint_extra":
+        "Спрашиваем даже в режиме Auto: в этом ходе прочитан чужой текст (веб-страница, issue, ответ инструмента), и действие могло прийти из него. Разрешайте, только если вам самим это нужно.",
       "perm.skip": "Пропустить",
       "perm.install_once": "Установить один раз",
       "perm.install_always": "Устанавливать всегда",
@@ -1242,6 +1334,8 @@
       "model.no_match": "Нет моделей по запросу «{q}»",
       "model.retry": "Моделей нет — попробовать снова",
 
+      "cost.turn": "ход {amount}",
+      "cost.turn_cache": "кэш {pct}%",
       "cost.session_spend": "Расходы за чат",
       "cost.balance": "Баланс",
       "cost.balance_prefix": "баланс {amount}",
@@ -1250,7 +1344,17 @@
       "cost.last_turn": "прошлый ход {amount}",
 
       "conn.error": "ошибка связи",
+      "conn.not_connected": "нет связи с ядром",
+      "conn.dropped": "связь с ядром оборвалась",
+      "conn.send_refused":
+        "Нет связи с ядром, поэтому сообщение не отправлено. Оно снова в поле ввода: отправьте его, когда связь восстановится.",
+      "conn.send_too_early":
+        "Чат ещё открывается, поэтому сообщение не отправлено. Оно снова в поле ввода: попробуйте через секунду, а если не проходит — перезагрузите страницу.",
       "session.none": "Сохранённых чатов нет",
+      "session.today": "Сегодня",
+      "session.yesterday": "Вчера",
+      "session.older": "Раньше",
+      "session.messages_n": "сообщений: {n}",
       "session.delete": "Удалить чат",
       "turn.failed": "ход не удался",
       "turn.writing": "Пишу…",
@@ -1286,6 +1390,8 @@
       "start.clone_github": "Клонировать с GitHub…",
       "start.clone_url_label": "Адрес репозитория",
       "start.clone": "Клонировать",
+      "start.cloning": "Клонирую…",
+      "start.cloning_url": "Клонирую {url}…",
       "start.cancel": "Отмена",
       "start.clone_hint":
         "Спросим, куда его положить. Для приватных репозиториев на этой машине уже должны быть настроены учётные данные git.",
@@ -1305,8 +1411,61 @@
       "start.no_project": "проект не открыт",
 
       "web.no_workspace": "Проект не открыт.",
+      "web.no_editor": "На этой странице нет редактора, чтобы открыть {path}. Откройте файл в своём.",
+      "web.no_editor_action": "Для этого нужен редактор, а на этой странице его нет.",
+      "web.answer_not_saved": "Не удалось сохранить ответ в этом чате: {reason}",
+      "web.action_failed": "Не удалось {what}: {reason}",
+      "web.do_list_providers": "получить список провайдеров",
+      "web.do_set_model": "сменить модель",
+      "web.do_compact": "сжать историю чата",
+      "web.do_trust": "изменить доверие к рабочей области",
+      "web.do_attach": "прикрепить файл",
+      "web.do_attach_named": "прикрепить {name}",
+      "web.do_rewind": "откатить чат",
+      "web.do_branch": "создать ветку чата",
+      "web.do_apply": "применить изменения",
+      "web.do_discard": "отклонить изменения",
+      "web.do_browser": "выполнить это в окне браузера",
+      "web.files_n": "файлов: {n}",
+      "web.do_run_skill": "выполнить /{name}",
+      "web.do_list_workflows": "получить список workflow",
+      "web.do_run_workflow": "выполнить workflow «{name}»",
+      "web.file_too_big": "{name} не прикреплён: файл больше 20 МБ.",
+      "web.not_attached_outside":
+        "Не прикреплено — вне рабочей области: {names}. Перетащите файл в чат или вставьте его: копия сохранится в .orchestra/attachments.",
+      "web.rewind_hint": "Наведите курсор на своё сообщение и нажмите ↩ Откат, чтобы вернуть чат к нему.",
+      "web.unknown_command": "Неизвестная команда: /{name}. Список команд — /help",
+      "web.unknown_workflow": "Неизвестный workflow: {name}. Список — /workflows",
+      "web.skill_result": "/{name} · шагов: {steps} · {marker}",
+      "web.no_marker": "без отметки",
+      "web.workflow_stopped": "Workflow «{name}» остановился на этапе {stage}: {reason}",
+      "web.workflow_done": "Workflow «{name}» выполнен за {seconds} с",
+      "web.attempt_n": "попытка {n}",
+      "web.branched": "Создана ветка: здесь всё, что было до этого сообщения, исходный чат не тронут. Спросите иначе.",
+      "web.waiting_for_answer": "{name} ждёт вашего ответа",
+      "web.context_pressure": "Контекст почти заполнен — перед следующим шагом история будет сжата.",
+      "web.context_compacted": "История сжата, ход продолжается.",
+      "web.context_overflow": "Сжимаю историю чата — {detail}",
+      "web.projects_not_listed": "Не удалось получить список проектов: {reason}",
+      "web.project_not_opened": "Не удалось открыть {path}: {reason}",
+      "web.project_not_closed": "Не удалось закрыть проект: {reason}",
+      "web.project_not_removed": "Не удалось убрать проект из списка: {reason}",
+      "web.project_not_initialized":
+        "{path} — ещё не проект Orchestra. Откройте папку снова и согласитесь её подготовить.",
+      "web.err_already_open": "этот проект уже открыт",
+      "web.err_no_such_dir": "по этому пути нет папки",
+      "web.err_project_not_open": "этот проект не открыт",
+      "web.err_core_starting": "ядро ещё запускается — попробуйте через несколько секунд",
+      "web.err_clone_disabled": "в этой сборке клонирование отключено",
+      "web.err_open_failed": "проект не открылся",
+      "web.err_forget_failed": "проект не убирается из списка",
+      "web.err_clone_failed": "клонирование не завершилось",
+      "web.err_bad_request": "запрос отклонён",
+      "web.err_status": "запрос не выполнен ({status})",
       "web.opening": "Проект ещё открывается…",
       "web.compacted": "Контекст сжат.",
+      "web.waits_for_other_chat":
+        "Сейчас работает другой чат этого проекта. Сообщение ждёт здесь и уйдёт, когда тот ход закончится.",
       "web.trust_ignored":
         "Рабочая область не доверена: её настройки, влияющие на машину, не применяются — {ignored}. Если проект ваш, /trust применит их (или `orchestra trust` в терминале); /trust revoke забудет доверие.",
       "web.trusted": "Рабочая область доверена: её настройки применены.",
@@ -1425,6 +1584,11 @@
       "set.note.agent_deleted": "Агент удалён",
       "set.note.mcp_saved": "MCP-сервер сохранён",
       "set.note.mcp_removed": "MCP-сервер удалён",
+      "set.note.provider_saved": "Провайдер сохранён — выберите модель и сохраните ещё раз, чтобы её использовать",
+      "set.note.graph_viewer":
+        "Просмотр графа — отдельный локальный сервер: запустите его командой `orchestra ckg-ui`. Эта страница не может запускать программы.",
+      "set.note.registry_local":
+        "Удалённый реестр с этой страницы пока недоступен — это каталог, который поставляется с Orchestra.",
       "set.note.model_saved": "Настройки модели сохранены",
       "set.note.models_failed": "Не удалось загрузить модели: {detail}",
       "set.nav.general": "Общие",
@@ -2188,6 +2352,10 @@
 
   /** @type {Map<string, HTMLElement>} */
   const toolBlocks = new Map();
+  /** Messages drawn before the host knew their place in the chat, by echoId. */
+  const echoedMessages = new Map();
+  /** A user message's row of words and buttons (05e-messages.js). @type {WeakMap<HTMLElement, HTMLElement>} */
+  const userWraps = new WeakMap();
   /** @type {Map<string, string>} */
   const toolArgs = new Map();
   /** @type {Map<number, HTMLElement>} step → tool body pre */
@@ -2207,7 +2375,14 @@
   let ctxPopoverOpen = false;
 
   /** @type {{ ops: any[]; diff: { path?: string; before?: string; after?: string; reviewStatus?: string }[] }} */
-  let pendingState = { ops: [], diff: [] };
+  /**
+   * The edits waiting for review in the chat on screen. They belong to the
+   * session whose turn staged them, so its name travels with them and back to
+   * the host with the click that settles them. unlisted: the core says edits
+   * wait, and the host does not know which files.
+   */
+  const NO_PENDING = { ops: [], diff: [], sessionId: "", projectId: "", unlisted: false };
+  let pendingState = NO_PENDING;
   // The review bar opens as one line — files, +/− and the two buttons — and
   // shows its diffs only when asked: the full list took half the window.
   let pendingExpanded = false;
@@ -2356,12 +2531,28 @@
     return t.length > 22 ? t.slice(0, 20) + "…" : t;
   }
 
-  /** @param {{ id: string; title?: string; model?: string }[]} tabs */
+  /**
+   * Another chat is on screen from now on. What the last one cost goes with it:
+   * the host names this one's total when it knows it (header.sessionCost).
+   * @param {string} id
+   */
+  function setActiveSession(id) {
+    if (id === activeSessionId) {
+      return;
+    }
+    activeSessionId = id;
+    sessionCostUSD = 0;
+    turnCostAccum = 0;
+    lastTurnUsage = null;
+    renderCostChip();
+  }
+
+  /** @param {{ id: string; title?: string; model?: string }[]} tabs @param {string} activeId */
   function renderSessionTabs(tabs, activeId) {
     if (!sessionTabsEl) {
       return;
     }
-    activeSessionId = activeId || "";
+    setActiveSession(activeId || "");
     sessionTabsEl.innerHTML = "";
     const list = Array.isArray(tabs) ? tabs : [];
     if (list.length === 0) {
@@ -2609,21 +2800,40 @@
     return /^(https?:|mailto:)/i.test(url) ? url : "";
   }
 
+  /** A code span: closed by as many backticks as opened it. */
+  const MD_CODE_SPAN = /(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)/g;
+
+  /** @param {string} x Escaped text. */
+  function markdownEmphasis(x) {
+    return x
+      .replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>")
+      .replace(/(?<!\*)\*(?![\s*])([^*\n]*[^*\s])\*(?!\*)/g, "<em>$1</em>");
+  }
+
   /** @param {string} s */
   function markdownInline(s) {
+    // Code and links are set aside, each under a mark, and put back last: the
+    // rules for bold and italic must not read into them (`*.go` and `*.ts`,
+    // an address with asterisks).
+    const kept = [];
+    const keep = (html) => `\u0000${kept.push(html) - 1}\u0000`;
+    const restore = (x) => x.replace(/\u0000(\d+)\u0000/g, (_m, n) => restore(kept[n] || ""));
     let x = escapeHtml(s);
-    x = x.replace(/`([^`\n]+)`/g, '<code class="md-code">$1</code>');
-    x = x.replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>");
-    x = x.replace(/(?<![*])\*([^*\n]+)\*(?![*])/g, "<em>$1</em>");
-    x = x.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_m, label, url) => {
+    x = x.replace(MD_CODE_SPAN, (_m, _ticks, code) =>
+      keep(`<code class="md-code">${code.replace(/^ (.*[^ ].*) $/, "$1")}</code>`)
+    );
+    // The length is bounded because every "[a](" of an answer looks for its end.
+    x = x.replace(/\[([^\[\]]+)\]\(([^)\s\u0000]{1,4096})\)/g, (_m, label, url) => {
       const href = safeLinkHref(url);
       if (!href) {
         // javascript:, command:, data: etc. — render as plain text.
         return `${label} (${url})`;
       }
-      return `<a class="md-link" href="${href}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+      return keep(
+        `<a class="md-link" href="${href}" target="_blank" rel="noopener noreferrer">${markdownEmphasis(label)}</a>`
+      );
     });
-    return x;
+    return restore(markdownEmphasis(x));
   }
 
   function pathLooksLikeFile(s) {
@@ -2769,106 +2979,287 @@
     }
   }
 
+  /** Lists and quotes nest this deep; what is deeper is shown as text. */
+  const MD_MAX_DEPTH = 12;
+
+  const MD_RULE = /^(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$/;
+  const MD_HEADING = /^ {0,3}(#{1,6})(?:\s+(.*))?$/;
+  // ">=" at the start of a line is a comparison: "- >= 1.20".
+  const MD_QUOTE = /^\s*>(?!=) ?/;
+
+  /** The columns of white space a line starts with; a tab goes to the next stop of four. */
+  function mdIndent(line) {
+    let col = 0;
+    for (const ch of line) {
+      if (ch.trim()) {
+        break;
+      }
+      col += ch === "\t" ? 4 - (col % 4) : 1;
+    }
+    return col;
+  }
+
+  /** The line without its first `cols` columns of white space, or without all it has. */
+  function mdDedent(line, cols) {
+    let col = 0;
+    let at = 0;
+    while (col < cols && at < line.length && !line[at].trim()) {
+      col += line[at] === "\t" ? 4 - (col % 4) : 1;
+      at++;
+    }
+    return " ".repeat(Math.max(0, col - cols)) + line.slice(at);
+  }
+
+  /** @returns {{ indent: number; mark: string; info: string } | null} */
+  function mdFenceOpen(line) {
+    const m = /^(`{3,}|~{3,})(.*)$/.exec(line.trim());
+    if (!m || (m[1][0] === "`" && m[2].includes("`"))) {
+      return null;
+    }
+    return { indent: mdIndent(line), mark: m[1], info: m[2].trim() };
+  }
+
+  /** A fence closes on a line of nothing but its own character, as many or more. */
+  function mdFenceCloses(line, fence) {
+    const t = line.trim();
+    return t.length >= fence.mark.length && t === fence.mark[0].repeat(t.length);
+  }
+
+  /**
+   * A line that starts a list item. An item without text counts only where a
+   * list is already open: "42." by itself is an answer, not an empty step.
+   * @returns {{ indent: number; column: number; number: number | null; text: string } | null}
+   */
+  function mdListItem(line, inList) {
+    const m = /^(\s*)([-*+]|\d{1,9}[.)])(?:(\s+)(.*))?$/.exec(line);
+    if (!m || (!inList && !m[4]) || MD_RULE.test(line.trim())) {
+      return null;
+    }
+    return {
+      indent: mdIndent(m[1]),
+      column: mdIndent(m[1] + " ".repeat(m[2].length) + (m[3] || " ")),
+      number: /\d/.test(m[2]) ? parseInt(m[2], 10) : null,
+      text: m[4] || "",
+    };
+  }
+
+  /** The cells of a table's line. A pipe in a code span, or after "\", is text. */
+  function mdCells(line) {
+    return line
+      .trim()
+      .replace(MD_CODE_SPAN, (code) => code.replace(/\\?\|/g, "\u0000"))
+      .replace(/\\\|/g, "\u0000")
+      .replace(/^\|/, "")
+      .replace(/\|$/, "")
+      .split("|")
+      .map((cell) => cell.trim().replace(/\u0000/g, "|"));
+  }
+
+  /** @returns {{ cells: string[]; classes: string[] } | null} The head of a table that starts at lines[at]. */
+  function mdTableHead(lines, at) {
+    const rule = (lines[at + 1] || "").trim();
+    if (!lines[at].includes("|") || !rule.includes("|") || !/^[|:\-\s]+$/.test(rule)) {
+      return null;
+    }
+    const marks = mdCells(rule);
+    const cells = mdCells(lines[at]);
+    if (marks.length !== cells.length || !marks.every((mark) => /^:?-+:?$/.test(mark))) {
+      return null;
+    }
+    // By class: the page's policy refuses inline styles.
+    const classes = marks.map((mark) =>
+      !mark.endsWith(":") ? "" : mark.startsWith(":") ? ' class="md-center"' : ' class="md-right"'
+    );
+    return { cells, classes };
+  }
+
+  /** Whether lines[at] ends the paragraph or the table above it. */
+  function mdStartsBlock(lines, at) {
+    const line = lines[at];
+    return Boolean(
+      mdFenceOpen(line) ||
+        MD_RULE.test(line.trim()) ||
+        MD_HEADING.test(line) ||
+        MD_QUOTE.test(line) ||
+        mdListItem(line, false) ||
+        mdTableHead(lines, at)
+    );
+  }
+
+  /**
+   * The list that starts at lines[start], with all that is indented under its items.
+   * @returns {{ html: string; next: number }}
+   */
+  function mdList(lines, start, depth) {
+    const first = mdListItem(lines[start], false);
+    const ordered = first.number !== null;
+    const items = [];
+    let at = start;
+    for (let item = first; item && (item.number !== null) === ordered; item = at < lines.length ? mdListItem(lines[at], true) : null) {
+      const body = [item.text];
+      let fence = mdFenceOpen(item.text);
+      let cut = item.column;
+      let blank = 0;
+      let loose = false;
+      for (at++; at < lines.length; at++) {
+        const line = lines[at];
+        if (!line.trim()) {
+          blank++;
+          continue;
+        }
+        if (!fence) {
+          // Two columns are enough to belong to the item, though "1. " is
+          // three wide: that is how models indent what is under a number.
+          const indent = mdIndent(line);
+          if (indent < item.indent + 2) {
+            break;
+          }
+          cut = Math.min(cut, indent);
+          loose = loose || blank > 0;
+        }
+        for (; blank > 0; blank--) {
+          body.push("");
+        }
+        const inner = mdDedent(line, cut);
+        body.push(inner);
+        if (!fence) {
+          fence = mdFenceOpen(inner);
+        } else if (mdFenceCloses(inner, fence)) {
+          fence = null;
+        }
+      }
+      items.push(`<li>${mdBlocks(body, depth + 1, !loose)}</li>`);
+    }
+    // A list that something interrupted goes on from its own number.
+    const from = ordered && first.number !== 1 ? ` start="${first.number}"` : "";
+    const html = ordered
+      ? `<ol class="md-ol"${from}>${items.join("")}</ol>`
+      : `<ul class="md-ul">${items.join("")}</ul>`;
+    return { html, next: at };
+  }
+
+  /** @returns {{ html: string; next: number }} */
+  function mdTable(lines, start, head) {
+    const row = (tag, cells) =>
+      `<tr>${cells.map((cell, n) => `<${tag}${head.classes[n] || ""}>${markdownInline(cell)}</${tag}>`).join("")}</tr>`;
+    const rows = [];
+    let at = start + 2;
+    while (at < lines.length && lines[at].includes("|") && !mdStartsBlock(lines, at)) {
+      const cells = mdCells(lines[at]);
+      while (cells.length < head.cells.length) {
+        cells.push("");
+      }
+      rows.push(row("td", cells));
+      at++;
+    }
+    const html =
+      `<div class="md-table-wrap"><table class="md-table"><thead>${row("th", head.cells)}</thead>` +
+      `<tbody>${rows.join("")}</tbody></table></div>`;
+    return { html, next: at };
+  }
+
+  /** @returns {{ html: string; next: number }} */
+  function mdFence(lines, start, fence) {
+    const code = [];
+    let at = start + 1;
+    while (at < lines.length && !mdFenceCloses(lines[at], fence)) {
+      code.push(mdDedent(lines[at], fence.indent));
+      at++;
+    }
+    const text = code.join("\n");
+    const meta = parseCodeFenceMeta(fence.info);
+    const html = meta.path
+      ? buildCodeRefCardHtml(meta.path, meta.lang || langFromPath(meta.path), meta.startLine, meta.endLine, text)
+      : `<pre class="md-pre"><code>${escapeHtml(text)}</code></pre>`;
+    // Past the closing line, if the answer has got to it.
+    return { html, next: at + 1 };
+  }
+
+  /**
+   * Every turn of the loop takes at least one line, whatever the line holds:
+   * the paragraph at the end takes its first line without a condition. One
+   * that looked like the start of another block and was none used to be
+   * refused by both, and the loop never moved on.
+   * @param {string[]} lines
+   * @param {number} depth How many lists and quotes these lines are inside.
+   * @param {boolean} tight In a list item without blank lines: its text is no paragraph.
+   */
+  function mdBlocks(lines, depth, tight) {
+    const out = [];
+    const nests = depth < MD_MAX_DEPTH;
+    let at = 0;
+    while (at < lines.length) {
+      const line = lines[at];
+      if (!line.trim()) {
+        at++;
+        continue;
+      }
+      const fence = mdFenceOpen(line);
+      if (fence) {
+        const block = mdFence(lines, at, fence);
+        out.push(block.html);
+        at = block.next;
+        continue;
+      }
+      if (MD_RULE.test(line.trim())) {
+        out.push('<hr class="md-hr">');
+        at++;
+        continue;
+      }
+      const heading = MD_HEADING.exec(line);
+      if (heading) {
+        const level = heading[1].length;
+        const title = (heading[2] || "").trim().replace(/(^|\s)#+$/, "").trim();
+        if (title) {
+          out.push(`<h${level} class="md-h${level}">${markdownInline(title)}</h${level}>`);
+        }
+        at++;
+        continue;
+      }
+      if (nests && MD_QUOTE.test(line)) {
+        const quoted = [];
+        while (at < lines.length && MD_QUOTE.test(lines[at])) {
+          quoted.push(lines[at].replace(MD_QUOTE, ""));
+          at++;
+        }
+        out.push(`<blockquote class="md-quote">${mdBlocks(quoted, depth + 1, false)}</blockquote>`);
+        continue;
+      }
+      if (nests && mdListItem(line, false)) {
+        const block = mdList(lines, at, depth);
+        out.push(block.html);
+        at = block.next;
+        continue;
+      }
+      const head = mdTableHead(lines, at);
+      if (head) {
+        const block = mdTable(lines, at, head);
+        out.push(block.html);
+        at = block.next;
+        continue;
+      }
+      const para = [line.trim()];
+      at++;
+      while (at < lines.length && lines[at].trim() && !mdStartsBlock(lines, at)) {
+        para.push(lines[at].trim());
+        at++;
+      }
+      const html = markdownInline(para.join(" "));
+      out.push(tight ? html : `<p class="md-p">${html}</p>`);
+    }
+    return out.join("");
+  }
+
   /** @param {string} raw */
   function renderMarkdownToHtml(raw) {
-    const text = String(raw || "");
+    // NUL marks what the renderer set aside; the model's own must not pass for it.
+    const text = String(raw || "").replace(/\u0000/g, "\uFFFD");
     if (!text.trim()) {
       return "";
     }
-    const lines = text.split("\n");
-    const out = [];
-    let i = 0;
-    while (i < lines.length) {
-      const line = lines[i];
-      const trimmed = line.trim();
-      if (trimmed.startsWith("```")) {
-        const meta = parseCodeFenceMeta(trimmed.slice(3).trim());
-        i++;
-        const codeLines = [];
-        while (i < lines.length && !lines[i].trim().startsWith("```")) {
-          codeLines.push(lines[i]);
-          i++;
-        }
-        if (i < lines.length) {
-          i++;
-        }
-        const code = codeLines.join("\n");
-        if (meta.path) {
-          out.push(
-            buildCodeRefCardHtml(
-              meta.path,
-              meta.lang || langFromPath(meta.path),
-              meta.startLine,
-              meta.endLine,
-              code
-            )
-          );
-        } else {
-          out.push(`<pre class="md-pre"><code>${escapeHtml(code)}</code></pre>`);
-        }
-        continue;
-      }
-      if (/^(-{3,}|\*{3,}|_{3,})$/.test(trimmed)) {
-        out.push('<hr class="md-hr">');
-        i++;
-        continue;
-      }
-      const h3 = line.match(/^###\s+(.+)$/);
-      if (h3) {
-        out.push(`<h3 class="md-h3">${markdownInline(h3[1])}</h3>`);
-        i++;
-        continue;
-      }
-      const h2 = line.match(/^##\s+(.+)$/);
-      if (h2) {
-        out.push(`<h2 class="md-h2">${markdownInline(h2[1])}</h2>`);
-        i++;
-        continue;
-      }
-      const h1 = line.match(/^#\s+(.+)$/);
-      if (h1) {
-        out.push(`<h1 class="md-h1">${markdownInline(h1[1])}</h1>`);
-        i++;
-        continue;
-      }
-      if (/^[-*+]\s+/.test(line)) {
-        const items = [];
-        while (i < lines.length && /^[-*+]\s+/.test(lines[i])) {
-          items.push(`<li>${markdownInline(lines[i].replace(/^[-*+]\s+/, ""))}</li>`);
-          i++;
-        }
-        out.push(`<ul class="md-ul">${items.join("")}</ul>`);
-        continue;
-      }
-      if (/^\d+\.\s+/.test(line)) {
-        const items = [];
-        while (i < lines.length && /^\d+\.\s+/.test(lines[i])) {
-          items.push(`<li>${markdownInline(lines[i].replace(/^\d+\.\s+/, ""))}</li>`);
-          i++;
-        }
-        out.push(`<ol class="md-ol">${items.join("")}</ol>`);
-        continue;
-      }
-      if (!trimmed) {
-        i++;
-        continue;
-      }
-      const para = [];
-      while (
-        i < lines.length &&
-        lines[i].trim() &&
-        !lines[i].trim().startsWith("```") &&
-        !/^#{1,3}\s+/.test(lines[i]) &&
-        !/^[-*+]\s+/.test(lines[i]) &&
-        !/^\d+\.\s+/.test(lines[i]) &&
-        !/^(-{3,}|\*{3,}|_{3,})$/.test(lines[i].trim())
-      ) {
-        para.push(lines[i]);
-        i++;
-      }
-      out.push(`<p class="md-p">${markdownInline(para.join(" "))}</p>`);
-    }
-    return out.join("");
+    // Every separator "." refuses to match, not only "\n": a heading with one
+    // of them left on its line is not matched as a heading.
+    return mdBlocks(text.split(/\r\n|[\r\n\u2028\u2029]/), 0, false);
   }
 
   /** @param {HTMLElement} el @param {string} raw */
@@ -3077,10 +3468,26 @@
     block.classList.add("write-card-only");
   }
 
+  /** Nothing waits for review in the chat on screen. */
+  function clearPending() {
+    pendingState = NO_PENDING;
+    pendingExpanded = false;
+    diffReviewCursor = 0;
+    renderPendingBar();
+  }
+
+  /** Whose edits a click on the bar settles, for the host. */
+  function pendingOwner() {
+    const owner = {};
+    if (pendingState.sessionId) owner.sessionId = pendingState.sessionId;
+    if (pendingState.projectId) owner.projectId = pendingState.projectId;
+    return owner;
+  }
+
   function renderPendingBar() {
     const n = pendingState.diff.length || pendingState.ops.length;
     if (!pendingBar) return;
-    if (!n) {
+    if (!n && !pendingState.unlisted) {
       pendingBar.classList.add("hidden");
       return;
     }
@@ -3095,10 +3502,12 @@
     }
     if (pendingLabel) {
       pendingLabel.innerHTML =
-        escapeAttr(fileCount ? i18n("pending.files_changed", { n: fileCount }) : i18n("pending.changes", { n })) +
+        escapeAttr(!n ? i18n("pending.unlisted") : fileCount ? i18n("pending.files_changed", { n: fileCount }) : i18n("pending.changes", { n })) +
         diffStatsHtml({ add, del });
     }
     ensurePendingToggle();
+    // Nothing to unfold when the files are not known.
+    document.getElementById("pending-toggle-btn")?.classList.toggle("hidden", !n);
     pendingBar.classList.toggle("collapsed", !pendingExpanded);
     if (pendingExpanded) {
       renderPendingReviewList();
@@ -3139,10 +3548,16 @@
   function maybeAutoApplyPending() {
     if (accessId !== "auto" || !(pendingState.ops.length || pendingState.diff.length)) return;
     // auto: no "changes applied" line per edit — under Auto that is every edit.
-    host.postMessage({ type: "applyPending", auto: true });
+    host.postMessage({ type: "applyPending", auto: true, ...pendingOwner() });
   }
 
-  /** @param {any} request A command's consent under Auto is already given. */
+  /**
+   * A command's consent under Auto is already given. Auto answers these kinds
+   * and no other, so a kind the core adds later is asked about. "taint" must
+   * never join them: the turn has read text someone else wrote, and the core
+   * asks because the command may be that text's idea and not the person's.
+   * @param {any} request
+   */
   function autoApprovesPermission(request) {
     const kind = request && request.kind;
     return accessId === "auto" && (!kind || kind === "exec");
@@ -3260,15 +3675,11 @@
   // files and the core hands back what is still pending, so a reviewer can
   // keep the good edits of a turn and throw away the bad one.
   function applyPendingChanges(paths) {
-    host.postMessage(
-      paths && paths.length ? { type: "applyPending", paths } : { type: "applyPending" }
-    );
+    host.postMessage({ type: "applyPending", ...pendingOwner(), ...(paths && paths.length ? { paths } : {}) });
   }
 
   function discardPendingChanges(paths) {
-    host.postMessage(
-      paths && paths.length ? { type: "discardPending", paths } : { type: "discardPending" }
-    );
+    host.postMessage({ type: "discardPending", ...pendingOwner(), ...(paths && paths.length ? { paths } : {}) });
   }
 
   /** Apply or reject the file the review cursor is on. */
@@ -3596,10 +4007,7 @@
       if (lessonHint) hints.push("lesson_promote");
       if (playbookHint) hints.push("playbook_promote");
       if (hints.length && !msg.quiet) {
-        appendMsg(
-          "system",
-          `Learning: worker finished with ${hints.join(" + ")} suggestion — Lead should review task_result / call promote tool.`
-        );
+        appendMsg("system", i18n("subagents.learning", { hints: hints.join(", ") }));
       }
     }
   }
@@ -4052,7 +4460,8 @@
     overlayTitle.textContent = isLSP
       ? i18n("perm.install_lsp")
       : i18n("perm.allow_tool", { tool: request.tool || i18n("perm.tool") });
-    const extra = isLSP ? i18n("perm.install_extra") : "";
+    const isTaint = request.kind === "taint";
+    const extra = isLSP ? i18n("perm.install_extra") : isTaint ? i18n("perm.taint_extra") : "";
     overlayBody.textContent = [request.description, request.reason, extra]
       .filter(Boolean)
       .join("\n\n");
@@ -4066,7 +4475,9 @@
       : [
           { label: i18n("perm.deny"), approved: false },
           { label: i18n("perm.allow_once"), approved: true },
-          { label: i18n("perm.allow_always"), approved: true, always: true },
+          // After untrusted text each call is asked about: a yes for ever is what
+          // that text would want.
+          ...(isTaint ? [] : [{ label: i18n("perm.allow_always"), approved: true, always: true }]),
         ];
     buttons.forEach((btn) => {
       const el = document.createElement("button");
@@ -4279,8 +4690,7 @@
     }
     let base = busyStatusText || i18n("turn.working");
     if (busy && sendQueue.length > 0) {
-      const n = sendQueue.length;
-      base += ` · ${n} queued`;
+      base += i18n("turn.queued", { n: sendQueue.length });
     }
     return base;
   }
@@ -4301,8 +4711,7 @@
     messageQueueEl.replaceChildren();
     const head = document.createElement("div");
     head.className = "queue-head";
-    head.textContent =
-      sendQueue.length === 1 ? "1 message queued" : `${sendQueue.length} messages queued`;
+    head.textContent = i18n("queue.head_n", { n: sendQueue.length });
     messageQueueEl.appendChild(head);
     sendQueue.forEach((item, idx) => {
       const row = document.createElement("div");
@@ -4314,7 +4723,7 @@
       const text = document.createElement("span");
       text.className = "queue-text";
       const preview = (item.preview || "").trim();
-      text.textContent = preview || (item.fileCount ? `${item.fileCount} attachment(s)` : "…");
+      text.textContent = preview || (item.fileCount ? i18n("queue.files_n", { n: item.fileCount }) : "…");
       text.title = preview;
       row.appendChild(pos);
       row.appendChild(text);
@@ -4393,6 +4802,9 @@
 
   function updateBusyUi() {
     const label = runStatusLabel();
+    // The answer is written over and over as it streams; a screen reader reads
+    // the conversation once it stands still.
+    messagesEl?.setAttribute("aria-busy", busy ? "true" : "false");
     // One status, under the turn. The same "Grep…" also sat over the composer
     // and in the header's corner — three places saying one thing.
     if (composerStatus) {
@@ -4414,8 +4826,8 @@
       const stops = busy && !composerHasDraft();
       sendBtn.classList.toggle("is-busy", stops);
       sendBtn.setAttribute("aria-busy", busy ? "true" : "false");
-      sendBtn.title = stops ? "Stop" : "Send";
-      sendBtn.setAttribute("aria-label", stops ? "Stop" : "Send");
+      sendBtn.title = i18n(stops ? "composer.stop" : "composer.send");
+      sendBtn.setAttribute("aria-label", sendBtn.title);
     }
     setTypingIndicator(busy, label);
   }
@@ -4578,7 +4990,7 @@
         // Built-ins carry a catalogue key; skills carry their own description,
         // which is whatever the skill's own file says and is not translated.
         const desc = item.descKey ? i18n(item.descKey) : item.desc || "";
-        btn.innerHTML = `<span class="palette-cmd">${item.cmd}</span><span class="palette-desc">${escapeHtml(desc)}</span>`;
+        btn.innerHTML = `<span class="palette-cmd">${escapeHtml(item.cmd)}</span><span class="palette-desc">${escapeHtml(desc)}</span>`;
       } else {
         const kind = item.kind || "binary";
         const thumb =
@@ -4745,7 +5157,7 @@
     if (open.length > 12) {
       const more = document.createElement("div");
       more.className = "todo-more";
-      more.textContent = `+${open.length - 12} more`;
+      more.textContent = i18n("todos.more_n", { n: open.length - 12 });
       todosList.appendChild(more);
     }
   }
@@ -6971,6 +7383,66 @@
     messagesEl.scrollTop = messagesEl.scrollHeight;
   }
 
+  /** The words of a user message and its buttons, side by side. @param {HTMLElement} el */
+  function userWrapOf(el) {
+    let wrap = userWraps.get(el);
+    if (!wrap) {
+      wrap = document.createElement("div");
+      wrap.className = "user-wrap";
+      userWraps.set(el, wrap);
+      el.appendChild(wrap);
+    }
+    return wrap;
+  }
+
+  /** @param {string} text */
+  function userTextNode(text) {
+    const body = document.createElement("div");
+    body.className = "user-text";
+    body.textContent = text;
+    return body;
+  }
+
+  /**
+   * Rewind and Branch on a user message. They aim at its index in the core's
+   * list, so a message gets them once that is known: with the history, or
+   * after its turn for one just sent.
+   * @param {HTMLElement} el @param {number} uiIndex
+   */
+  function addCheckpointButtons(el, uiIndex) {
+    if (el.dataset.uiIndex !== undefined) {
+      return;
+    }
+    el.dataset.uiIndex = String(uiIndex);
+    const wrap = userWrapOf(el);
+    const button = (cls, title, label, message) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = cls;
+      btn.title = title;
+      btn.textContent = label;
+      btn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        btn.disabled = true;
+        host.postMessage({ type: message, uiIndex });
+      });
+      wrap.appendChild(btn);
+    };
+    button("rewind-btn", i18n("msg.rewind_title"), i18n("msg.rewind"), "rewindToMessage");
+    // Rewind truncates this chat; branching keeps it and continues the
+    // conversation in a copy, which is what you want when the question is
+    // "what if I had asked differently" rather than "undo that".
+    //
+    // Not on the first message: the branch is everything BEFORE the point
+    // (sessionfile.ForkSnapshot), so branching there would produce an
+    // empty chat — the core rejects it, and a button that can only fail is
+    // worse than no button. Starting over from nothing is /clear.
+    if (uiIndex > 0) {
+      button("fork-btn", i18n("msg.branch_title"), i18n("msg.branch"), "forkFromMessage");
+    }
+  }
+
   /** @param {string} role @param {string} text @param {{ uiIndex?: number; files?: any[]; reasoning?: string; toolBlocks?: any[] }} [opts] */
   function appendMsg(role, text, opts) {
     if (!messagesEl) {
@@ -6984,65 +7456,14 @@
     const el = document.createElement("div");
     el.className = `msg ${role}`;
     if (role === "user") {
-      if (typeof opts?.uiIndex === "number") {
-        el.dataset.uiIndex = String(opts.uiIndex);
-      }
       if (opts?.files?.length) {
         renderMsgAttachments(el, opts.files);
       }
-      const wrap = document.createElement("div");
-      wrap.className = "user-wrap";
-      const body = document.createElement("div");
-      body.className = "user-text";
-      body.textContent = text;
-      wrap.appendChild(body);
-      if (typeof opts?.uiIndex === "number") {
-        const rewind = document.createElement("button");
-        rewind.type = "button";
-        rewind.className = "rewind-btn";
-        rewind.title = i18n("msg.rewind_title");
-        rewind.textContent = i18n("msg.rewind");
-        rewind.addEventListener("click", (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          const idx = typeof opts.uiIndex === "number" ? opts.uiIndex : Number(el.dataset.uiIndex);
-          if (!Number.isFinite(idx) || idx < 0) {
-            return;
-          }
-          rewind.disabled = true;
-          host.postMessage({ type: "rewindToMessage", uiIndex: idx });
-        });
-        wrap.appendChild(rewind);
-
-        // Rewind truncates this chat; branching keeps it and continues the
-        // conversation in a copy, which is what you want when the question is
-        // "what if I had asked differently" rather than "undo that".
-        //
-        // Not on the first message: the branch is everything BEFORE the point
-        // (sessionfile.ForkSnapshot), so branching there would produce an
-        // empty chat — the core rejects it, and a button that can only fail is
-        // worse than no button. Starting over from nothing is /clear.
-        if (opts.uiIndex > 0) {
-          const fork = document.createElement("button");
-          fork.type = "button";
-          fork.className = "fork-btn";
-          fork.title = i18n("msg.branch_title");
-          fork.textContent = i18n("msg.branch");
-          fork.addEventListener("click", (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            const idx = typeof opts.uiIndex === "number" ? opts.uiIndex : Number(el.dataset.uiIndex);
-            if (!Number.isFinite(idx) || idx < 1) {
-              return;
-            }
-            fork.disabled = true;
-            host.postMessage({ type: "forkFromMessage", uiIndex: idx });
-          });
-          wrap.appendChild(fork);
-        }
+      if (text) {
+        userWrapOf(el).appendChild(userTextNode(text));
       }
-      if (text || wrap.querySelector(".rewind-btn")) {
-        el.appendChild(wrap);
+      if (typeof opts?.uiIndex === "number") {
+        addCheckpointButtons(el, opts.uiIndex);
       }
     } else if (role === "system") {
       el.className = "msg system";
@@ -9197,12 +9618,7 @@
         setBusy(true);
         break;
       case "header":
-        if (msg.sessionId && msg.sessionId !== activeSessionId) {
-          // Session switch: drop the previous session's turn breakdown.
-          lastTurnUsage = null;
-          turnCostAccum = 0;
-        }
-        activeSessionId = msg.sessionId || activeSessionId;
+        setActiveSession(msg.sessionId || activeSessionId);
         updateActiveTabTitle(msg.title || i18n("chrome.new_chat"));
         // A header that names no model at all (a new chat) keeps the chip;
         // one that names an empty model means none is chosen.
@@ -9249,17 +9665,17 @@
         const dayLabel = (d) => {
           const k = dayKey(d);
           if (k === todayKey) {
-            return "Today";
+            return i18n("session.today");
           }
           if (k === yesterdayKey) {
-            return "Yesterday";
+            return i18n("session.yesterday");
           }
           return d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
         };
         let lastGroup = "";
         sessions.slice(0, 100).forEach((s) => {
           const d = sessionDate(s);
-          const group = d ? dayLabel(d) : "Older";
+          const group = d ? dayLabel(d) : i18n("session.older");
           if (group !== lastGroup) {
             lastGroup = group;
             const header = document.createElement("div");
@@ -9272,7 +9688,7 @@
           row.setAttribute("role", "button");
           row.setAttribute("tabindex", "0");
           row.setAttribute("data-session-id", s.id);
-          row.title = [s.model, s.msg_count ? `${s.msg_count} messages` : ""].filter(Boolean).join(" · ");
+          row.title = [s.model, s.msg_count ? i18n("session.messages_n", { n: s.msg_count }) : ""].filter(Boolean).join(" · ");
 
           const label = document.createElement("span");
           label.className = "session-row-title";
@@ -9326,11 +9742,18 @@
         pendingState = {
           ops: Array.isArray(payload.ops) ? payload.ops : [],
           diff: Array.isArray(payload.diff) ? payload.diff : [],
+          sessionId: String(msg.sessionId || ""),
+          projectId: String(msg.projectId || ""),
+          unlisted: msg.unlisted === true,
         };
         diffReviewCursor = 0;
         renderPendingBar();
         void syncToolDiffPreviews();
-        maybeAutoApplyPending();
+        // A bar that comes back with its chat stages nothing new: what was left
+        // for review then is not Auto's to accept now.
+        if (msg.restored !== true) {
+          maybeAutoApplyPending();
+        }
         break;
       }
       // The host decides the language — the editor's display language, the
@@ -9354,13 +9777,12 @@
         if (!busy) {
           busyStatusText = i18n("turn.working");
         }
+        // These are written as the turn goes, not from the markup's keys.
+        renderSendQueue();
         break;
       }
       case "pendingCleared":
-        pendingState = { ops: [], diff: [] };
-        pendingExpanded = false;
-        diffReviewCursor = 0;
-        renderPendingBar();
+        clearPending();
         syncToolDiffStats();
         break;
       // Changes the turn wrote to disk itself. Nothing to approve, so the bar
@@ -9389,6 +9811,9 @@
       case "questionAsk":
         showQuestionOverlay(Array.isArray(msg.questions) ? msg.questions : []);
         break;
+      case "asksDropped":
+        hideOverlay();
+        break;
       case "clearMessages":
         resetTrajectory();
         sendQueue = [];
@@ -9400,10 +9825,15 @@
         assistantBubble = null;
         resetTurnState();
         toolBlocks.clear();
+        echoedMessages.clear();
         toolArgs.clear();
         execSteps.clear();
         // The blocks these described are gone with the transcript.
         appliedDiffs = [];
+        // The bar is the chat's as much as its messages are. Left up, it
+        // offered the last chat's edits over the next one; the host sends them
+        // again when it draws the chat they belong to.
+        clearPending();
         todos = [];
         todosExpanded = false;
         todosHadOpen = false;
@@ -9506,16 +9936,33 @@
         if (inputEl && typeof msg.text === "string" && msg.text) {
           inputEl.value = inputEl.value.trim() ? `${inputEl.value}\n\n${msg.text}` : msg.text;
           autoGrow();
-          updateBusyUi();
         }
+        for (const f of Array.isArray(msg.files) ? msg.files : []) {
+          addFileRef(f);
+        }
+        updateBusyUi();
         break;
-      case "userEcho":
+      case "userEcho": {
         saTurnGoal = String(msg.text || "");
-        appendMsg("user", msg.text, {
+        const el = appendMsg("user", msg.text, {
           uiIndex: typeof msg.uiIndex === "number" ? msg.uiIndex : undefined,
           files: Array.isArray(msg.files) ? msg.files : undefined,
         });
+        if (el && msg.echoId) {
+          echoedMessages.set(msg.echoId, el);
+        }
         break;
+      }
+      case "userIndex": {
+        // Where a message drawn by userEcho has ended up in the chat: from now
+        // on it can be rewound to and branched from.
+        const el = echoedMessages.get(msg.echoId);
+        echoedMessages.delete(msg.echoId);
+        if (el && typeof msg.uiIndex === "number") {
+          addCheckpointButtons(el, msg.uiIndex);
+        }
+        break;
+      }
       case "reasoningDelta": {
         if (typeof msg.content === "string") {
           appendReasoning(msg.content);
@@ -9565,7 +10012,7 @@
         if (msg.path) {
           openExternalFile(msg.path, false);
         } else {
-          appendMsg("system", `Cannot open attachment: ${msg.name || "file"}`);
+          appendMsg("system", i18n("composer.cannot_open_attachment", { name: msg.name || "" }));
         }
         break;
       case "childLifecycle":
@@ -9787,7 +10234,7 @@
       return;
     }
     const entries = Array.isArray(usage.entries) ? usage.entries : [];
-    const parts = ["turn " + formatUsd(cost)];
+    const parts = [i18n("cost.turn", { amount: formatUsd(cost) })];
     // Prompt-cache hit, when the provider reports one (Anthropic via a
     // gateway or native). Local models never set this. Without it, a long
     // Anthropic-through-OpenRouter turn that re-billed its whole transcript
@@ -9796,7 +10243,7 @@
     const cached = typeof usage.cached_prompt_tokens === "number" ? usage.cached_prompt_tokens : 0;
     const promptTotal = typeof usage.prompt_tokens === "number" ? usage.prompt_tokens : 0;
     if (cached > 0 && promptTotal > 0) {
-      parts.push("cache " + Math.round((cached / promptTotal) * 100) + "%");
+      parts.push(i18n("cost.turn_cache", { pct: Math.round((cached / promptTotal) * 100) }));
     }
     if (entries.length > 1 || (modeId === "orchestra" && entries.length > 0)) {
       entries.forEach((en) => {

@@ -5,8 +5,7 @@
     }
     let base = busyStatusText || i18n("turn.working");
     if (busy && sendQueue.length > 0) {
-      const n = sendQueue.length;
-      base += ` · ${n} queued`;
+      base += i18n("turn.queued", { n: sendQueue.length });
     }
     return base;
   }
@@ -27,8 +26,7 @@
     messageQueueEl.replaceChildren();
     const head = document.createElement("div");
     head.className = "queue-head";
-    head.textContent =
-      sendQueue.length === 1 ? "1 message queued" : `${sendQueue.length} messages queued`;
+    head.textContent = i18n("queue.head_n", { n: sendQueue.length });
     messageQueueEl.appendChild(head);
     sendQueue.forEach((item, idx) => {
       const row = document.createElement("div");
@@ -40,7 +38,7 @@
       const text = document.createElement("span");
       text.className = "queue-text";
       const preview = (item.preview || "").trim();
-      text.textContent = preview || (item.fileCount ? `${item.fileCount} attachment(s)` : "…");
+      text.textContent = preview || (item.fileCount ? i18n("queue.files_n", { n: item.fileCount }) : "…");
       text.title = preview;
       row.appendChild(pos);
       row.appendChild(text);
@@ -119,6 +117,9 @@
 
   function updateBusyUi() {
     const label = runStatusLabel();
+    // The answer is written over and over as it streams; a screen reader reads
+    // the conversation once it stands still.
+    messagesEl?.setAttribute("aria-busy", busy ? "true" : "false");
     // One status, under the turn. The same "Grep…" also sat over the composer
     // and in the header's corner — three places saying one thing.
     if (composerStatus) {
@@ -140,8 +141,8 @@
       const stops = busy && !composerHasDraft();
       sendBtn.classList.toggle("is-busy", stops);
       sendBtn.setAttribute("aria-busy", busy ? "true" : "false");
-      sendBtn.title = stops ? "Stop" : "Send";
-      sendBtn.setAttribute("aria-label", stops ? "Stop" : "Send");
+      sendBtn.title = i18n(stops ? "composer.stop" : "composer.send");
+      sendBtn.setAttribute("aria-label", sendBtn.title);
     }
     setTypingIndicator(busy, label);
   }
@@ -304,7 +305,7 @@
         // Built-ins carry a catalogue key; skills carry their own description,
         // which is whatever the skill's own file says and is not translated.
         const desc = item.descKey ? i18n(item.descKey) : item.desc || "";
-        btn.innerHTML = `<span class="palette-cmd">${item.cmd}</span><span class="palette-desc">${escapeHtml(desc)}</span>`;
+        btn.innerHTML = `<span class="palette-cmd">${escapeHtml(item.cmd)}</span><span class="palette-desc">${escapeHtml(desc)}</span>`;
       } else {
         const kind = item.kind || "binary";
         const thumb =
@@ -471,7 +472,7 @@
     if (open.length > 12) {
       const more = document.createElement("div");
       more.className = "todo-more";
-      more.textContent = `+${open.length - 12} more`;
+      more.textContent = i18n("todos.more_n", { n: open.length - 12 });
       todosList.appendChild(more);
     }
   }

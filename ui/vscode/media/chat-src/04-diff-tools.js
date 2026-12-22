@@ -147,10 +147,26 @@
     block.classList.add("write-card-only");
   }
 
+  /** Nothing waits for review in the chat on screen. */
+  function clearPending() {
+    pendingState = NO_PENDING;
+    pendingExpanded = false;
+    diffReviewCursor = 0;
+    renderPendingBar();
+  }
+
+  /** Whose edits a click on the bar settles, for the host. */
+  function pendingOwner() {
+    const owner = {};
+    if (pendingState.sessionId) owner.sessionId = pendingState.sessionId;
+    if (pendingState.projectId) owner.projectId = pendingState.projectId;
+    return owner;
+  }
+
   function renderPendingBar() {
     const n = pendingState.diff.length || pendingState.ops.length;
     if (!pendingBar) return;
-    if (!n) {
+    if (!n && !pendingState.unlisted) {
       pendingBar.classList.add("hidden");
       return;
     }
@@ -165,10 +181,12 @@
     }
     if (pendingLabel) {
       pendingLabel.innerHTML =
-        escapeAttr(fileCount ? i18n("pending.files_changed", { n: fileCount }) : i18n("pending.changes", { n })) +
+        escapeAttr(!n ? i18n("pending.unlisted") : fileCount ? i18n("pending.files_changed", { n: fileCount }) : i18n("pending.changes", { n })) +
         diffStatsHtml({ add, del });
     }
     ensurePendingToggle();
+    // Nothing to unfold when the files are not known.
+    document.getElementById("pending-toggle-btn")?.classList.toggle("hidden", !n);
     pendingBar.classList.toggle("collapsed", !pendingExpanded);
     if (pendingExpanded) {
       renderPendingReviewList();
@@ -209,10 +227,16 @@
   function maybeAutoApplyPending() {
     if (accessId !== "auto" || !(pendingState.ops.length || pendingState.diff.length)) return;
     // auto: no "changes applied" line per edit — under Auto that is every edit.
-    host.postMessage({ type: "applyPending", auto: true });
+    host.postMessage({ type: "applyPending", auto: true, ...pendingOwner() });
   }
 
-  /** @param {any} request A command's consent under Auto is already given. */
+  /**
+   * A command's consent under Auto is already given. Auto answers these kinds
+   * and no other, so a kind the core adds later is asked about. "taint" must
+   * never join them: the turn has read text someone else wrote, and the core
+   * asks because the command may be that text's idea and not the person's.
+   * @param {any} request
+   */
   function autoApprovesPermission(request) {
     const kind = request && request.kind;
     return accessId === "auto" && (!kind || kind === "exec");
@@ -330,15 +354,11 @@
   // files and the core hands back what is still pending, so a reviewer can
   // keep the good edits of a turn and throw away the bad one.
   function applyPendingChanges(paths) {
-    host.postMessage(
-      paths && paths.length ? { type: "applyPending", paths } : { type: "applyPending" }
-    );
+    host.postMessage({ type: "applyPending", ...pendingOwner(), ...(paths && paths.length ? { paths } : {}) });
   }
 
   function discardPendingChanges(paths) {
-    host.postMessage(
-      paths && paths.length ? { type: "discardPending", paths } : { type: "discardPending" }
-    );
+    host.postMessage({ type: "discardPending", ...pendingOwner(), ...(paths && paths.length ? { paths } : {}) });
   }
 
   /** Apply or reject the file the review cursor is on. */
