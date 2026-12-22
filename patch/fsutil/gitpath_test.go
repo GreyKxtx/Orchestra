@@ -2,6 +2,17 @@ package fsutil
 
 import "testing"
 
+func TestCanonicalPath(t *testing.T) {
+	for path, want := range map[string]string{
+		"": "", " ": "", ".": ".", "..": "..", "../A.": "../a", "a/..": ".", "./A/b. /C::$DATA": "a/b/c",
+		`Docs\x\..\Y.md. `: "docs/y.md", "a/.../b": "a/.../b", "/A": "/a",
+	} {
+		if got := CanonicalPath(path); got != want {
+			t.Errorf("CanonicalPath(%q) = %q, want %q", path, got, want)
+		}
+	}
+}
+
 func TestIsGitPath(t *testing.T) {
 	for path, want := range map[string]bool{
 		".git": true, ".git/config": true, "a/b/.git/hooks/x": true, `a\.git\config`: true, "sub/.git": true,

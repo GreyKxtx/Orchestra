@@ -40,6 +40,13 @@ func ResolveForWrite(workspaceRoot, p string) (abs string, relSlash string, _ er
 	return abs, relSlash, nil
 }
 
+// RealRel is the workspace-relative path of the file p leads to: through
+// links, and with the short names of Windows spelled out.
+func RealRel(workspaceRoot, p string) (string, error) {
+	_, _, real, err := resolve(workspaceRoot, p)
+	return real, err
+}
+
 // resolve checks p and returns, beside its absolute and relative form, the
 // relative path of the file it really leads to.
 func resolve(workspaceRoot, p string) (abs, relSlash, realSlash string, _ error) {

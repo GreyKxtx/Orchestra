@@ -1,6 +1,9 @@
 package fsutil
 
-import "strings"
+import (
+	"path"
+	"strings"
+)
 
 // IsGitPath reports whether a workspace-relative path is a repository's
 // store, or inside one: any .git on the way, the file a worktree or a
@@ -35,4 +38,22 @@ func CanonicalName(name string) string {
 		return r
 	}, name)
 	return strings.ToLower(strings.TrimRight(name, ". "))
+}
+
+// CanonicalPath is the relative path a file system may take rel for: clean,
+// with '/', every name on the way in its CanonicalName. Whatever refuses a
+// path by its name compares this form. A list of what is allowed compares the
+// path as it is written: another spelling is then simply not on the list.
+func CanonicalPath(rel string) string {
+	rel = strings.TrimSpace(rel)
+	if rel == "" {
+		return ""
+	}
+	names := strings.Split(path.Clean(strings.ReplaceAll(rel, `\`, "/")), "/")
+	for i, n := range names {
+		if c := CanonicalName(n); c != "" {
+			names[i] = c
+		}
+	}
+	return strings.Join(names, "/")
 }

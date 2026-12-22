@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/orchestra/orchestra/internal/playbooks"
+	"github.com/orchestra/orchestra/patch/fsutil"
 )
 
 // OrchestraStateRelPath is the Lead scratchpad file (relative to project root).
@@ -38,9 +39,10 @@ var (
 // and the agency's inboxes and threads. Each has a tool that keeps its rules
 // (update_working_state, the Question Barrier, contract_freeze, send_message,
 // agent_post); no mode changes them with write, edit, delete, rename or a
-// final patch. The comparison ignores case, as Windows and macOS do.
+// final patch. Every name a file system takes for the record is the record
+// (fsutil.CanonicalPath).
 func IsRuntimeOwnedPath(path string) bool {
-	p := strings.ToLower(NormalizeRelPath(path))
+	p := fsutil.CanonicalPath(path)
 	for _, f := range runtimeOwnedFiles {
 		if p == f {
 			return true
@@ -60,7 +62,7 @@ func HoldsRuntimeOwnedPath(path string) bool {
 	if IsRuntimeOwnedPath(path) {
 		return true
 	}
-	p := strings.ToLower(NormalizeRelPath(path))
+	p := fsutil.CanonicalPath(path)
 	if p == "" {
 		return false
 	}
@@ -95,7 +97,7 @@ func IsDeptLeadWritablePath(path, assignedPlan string) bool {
 	if strings.HasPrefix(p, OrchestraSpecsRelDir) && p != strings.TrimSuffix(OrchestraSpecsRelDir, "/") {
 		return true
 	}
-	if p == NormalizeRelPath(OrchestraConventionsRel) {
+	if fsutil.CanonicalPath(p) == OrchestraConventionsRel {
 		return false
 	}
 	if _, ok := playbooks.ParseLocalOverlayPath(p); ok {

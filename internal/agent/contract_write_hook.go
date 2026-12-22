@@ -6,6 +6,7 @@ import (
 
 	"github.com/orchestra/orchestra/internal/contract"
 	"github.com/orchestra/orchestra/internal/tools"
+	"github.com/orchestra/orchestra/internal/tools/toolpath"
 )
 
 // ContractInvalidator is implemented by the task runner (tasks.TaskRunner):
@@ -27,6 +28,9 @@ type ContractInvalidator interface {
 // (tasks.afterContractCommit). Nothing happens before the contract is
 // adopted: the initial freeze is contract_freeze's, not a write's side effect.
 func (a *Agent) afterContractArtifactWrite(ctx context.Context, relPath string) {
+	if rel, err := toolpath.RealRel(a.tools.WorkspaceRoot(), relPath); err == nil {
+		relPath = rel // the call may name it by its absolute path
+	}
 	if _, ok := contract.ArtifactFileName(relPath); !ok || tools.InLayer(ctx) {
 		return
 	}

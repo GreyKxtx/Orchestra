@@ -11,6 +11,7 @@ import (
 	"github.com/orchestra/orchestra/internal/contract"
 	"github.com/orchestra/orchestra/internal/plan"
 	"github.com/orchestra/orchestra/internal/roles"
+	"github.com/orchestra/orchestra/internal/tools/toolpath"
 	"github.com/orchestra/orchestra/patch/fsutil"
 )
 
@@ -151,6 +152,12 @@ func (a *Agent) runtimeOwnedRefusal(path string, owned func(string) bool) error 
 		}
 		rel = r
 	}
+	// The name it is given by, and the one it leads to: a link, or the short
+	// name Windows keeps beside a long one (DECISI~1.MD), says nothing of the
+	// record behind it.
+	if real, err := toolpath.RealRel(a.tools.WorkspaceRoot(), rel); err == nil && !owned(rel) && !fsutil.IsGitPath(rel) {
+		rel = real
+	}
 	if fsutil.IsGitPath(rel) {
 		return fmt.Errorf("%s is git's own store: what is written there runs with the next git command. Use git (the git tools, or bash) for what you need, or ask the user", plan.NormalizeRelPath(rel))
 	}
@@ -162,7 +169,7 @@ func (a *Agent) runtimeOwnedRefusal(path string, owned func(string) bool) error 
 
 // runtimeOwnedRoute says how a runtime record does change.
 func runtimeOwnedRoute(rel string) string {
-	p := strings.ToLower(plan.NormalizeRelPath(rel))
+	p := fsutil.CanonicalPath(rel)
 	switch {
 	case p == plan.OrchestraStateRelPath:
 		return "the orchestra Lead changes it with update_working_state{content}, which checks the phase transition and asks the user for what is theirs to allow"

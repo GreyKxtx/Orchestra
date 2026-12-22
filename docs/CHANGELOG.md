@@ -20,7 +20,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **The command allowlist reads a line as its shell does**, on cmd.exe too; what it cannot follow, such as `$'…'`, it refuses.
 - **Commands run without your tokens.** `GITHUB_TOKEN`, `GH_TOKEN`, `NPM_TOKEN` and other `…_TOKEN` variables are removed like API keys; name the ones you need in `exec.env_passthrough`. The git and GitHub tools keep them.
 - **`.orchestra.env` stays unread** under any spelling, through a link, and by `grep`.
-- **A permission rule holds however the model spells it:** a command with its arguments apart, `./config/x`, another case on Windows, or a patch in the final answer.
+- **A permission rule holds however the model spells it:** a command with its arguments apart, `./config/x`, another case on Windows and macOS, a link or a short name (`PRIVAT~1`), or a patch in the final answer.
+- **The run's own records stay the run's.** `.orchestra/decisions.md.` with a dot at the end, `.orchestra/state.md::$DATA`, a short name or a link let a model write the file where your answers are kept, and so approve its own requests. The product and documentation roles can no longer leave their folders with `docs/../main.go`.
 - **Windows junctions out of the workspace** are refused again.
 - **`qwen2.5-coder-7b` on your own server** is no longer cleared on every load.
 - **Error texts in `llm_log.jsonl` and in OpenTelemetry traces** are stripped of keys.

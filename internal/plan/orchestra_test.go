@@ -33,6 +33,15 @@ func TestIsRuntimeOwnedPath(t *testing.T) {
 		".orchestra/decisions.md",
 		".orchestra/contract/EPOCH.yaml",
 		".orchestra/agency/threads/t1.jsonl",
+		// Other names Windows and macOS take for the same files.
+		".orchestra/decisions.md.",
+		".orchestra/decisions.md . ",
+		".orchestra./decisions.md",
+		".orchestra/decisions.md::$DATA",
+		".orchestra::$INDEX_ALLOCATION/state.md",
+		".orchestra/Depts./frontend.md",
+		`.orchestra\contract\epoch.yaml.`,
+		".orchestra/deci\u200csions.md",
 	}
 	for _, p := range owned {
 		if !plan.IsRuntimeOwnedPath(p) {
@@ -52,7 +61,7 @@ func TestIsRuntimeOwnedPath(t *testing.T) {
 			t.Errorf("%s is not a runtime record", p)
 		}
 	}
-	for _, p := range []string{".orchestra", ".", ".orchestra/contract", ".ORCHESTRA/depts"} {
+	for _, p := range []string{".orchestra", ".", ".orchestra/contract", ".ORCHESTRA/depts", ".orchestra.", ".orchestra/contract. "} {
 		if !plan.HoldsRuntimeOwnedPath(p) {
 			t.Errorf("deleting %s takes runtime records with it", p)
 		}

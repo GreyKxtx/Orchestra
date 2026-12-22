@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 
@@ -234,14 +235,22 @@ func Refresh(projectRoot string, v wsview.View, changed []string) ([]string, err
 
 // ArtifactFileName reports whether rel is a contract artifact — a file
 // directly inside .orchestra/contract/ other than EPOCH.yaml — and returns
-// its bare name.
+// its bare name. The artifacts the runtime knows are found under every name a
+// file system takes for them: the owner's write is recorded whichever it used.
 func ArtifactFileName(rel string) (string, bool) {
+	if dir, file := path.Split(fsutil.CanonicalPath(rel)); dir == DirRel+"/" {
+		if file == strings.ToLower(path.Base(EpochFileRel)) {
+			return "", false
+		}
+		for name := range DefaultOwners {
+			if file == strings.ToLower(name) {
+				return name, true
+			}
+		}
+	}
 	p := wsview.Clean(rel)
 	rest, ok := strings.CutPrefix(p, DirRel+"/")
 	if !ok || rest == "" || strings.Contains(rest, "/") {
-		return "", false
-	}
-	if rest == filepath.Base(EpochFileRel) {
 		return "", false
 	}
 	return rest, true

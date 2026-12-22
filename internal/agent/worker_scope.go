@@ -9,12 +9,14 @@ import (
 	"github.com/orchestra/orchestra/internal/agent/guard"
 
 	"github.com/orchestra/orchestra/internal/roles"
+	"github.com/orchestra/orchestra/patch/fsutil"
 )
 
 func normalizeWorkerEditPath(p string) string {
-	p = filepath.ToSlash(strings.TrimSpace(p))
-	p = strings.TrimPrefix(p, "./")
-	return p
+	if p = strings.TrimSpace(p); p == "" {
+		return ""
+	}
+	return filepath.ToSlash(filepath.Clean(p))
 }
 
 func workerPathInEditScope(path string, allowed []string) bool {
@@ -88,7 +90,7 @@ func (a *Agent) checkDocsEditScope(name string, input json.RawMessage) error {
 		return nil
 	case strings.HasPrefix(p, docsManifestDirPrefix):
 		return nil
-	case strings.HasPrefix(p, docsRunbooksPrefix):
+	case strings.HasPrefix(fsutil.CanonicalPath(p), docsRunbooksPrefix):
 		return fmt.Errorf("docs scope violation: %q — docs/operations/runbooks/ belongs to Platform Lead; return the need via task_result", path)
 	case strings.HasPrefix(p, docsTreePrefix):
 		return nil

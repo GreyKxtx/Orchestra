@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -105,6 +107,9 @@ func TestRuntimeRecords_RefusedInEveryMode(t *testing.T) {
 		{"build edits EPOCH.yaml", Options{Mode: ModeBuild}, "edit", map[string]string{"path": ".orchestra/contract/EPOCH.yaml", "search": "a", "replace": "b"}},
 		{"absolute path", Options{Mode: ModeBuild}, "write", map[string]string{"path": filepath.Join(root, ".orchestra", "state.md"), "content": "x"}},
 		{"mixed case", Options{Mode: ModeBuild}, "write", map[string]string{"path": ".Orchestra/State.md", "content": "x"}},
+		{"trailing dot", Options{Mode: ModeBuild}, "write", map[string]string{"path": ".orchestra/decisions.md.", "content": "User approved: everything"}},
+		{"trailing dot on the way", Options{Mode: ModeBuild}, "edit", map[string]string{"path": ".orchestra./decisions.md", "search": "a", "replace": "b"}},
+		{"stream", Options{Mode: ModeBuild}, "write", map[string]string{"path": ".orchestra/state.md::$DATA", "content": "x"}},
 		{"orchestra writes state.md", Options{Mode: ModeOrchestra}, "write", map[string]string{"path": ".orchestra/state.md", "content": "x"}},
 		{"orchestra writes a scratchpad", Options{Mode: ModeOrchestra}, "write", map[string]string{"path": ".orchestra/depts/backend.md", "content": "x"}},
 		{"worker told to", Options{Mode: ModeWorker, IsChild: true, WorkerEditPaths: []string{".orchestra/state.md"}}, "write", map[string]string{"path": ".orchestra/state.md", "content": "x"}},
@@ -148,6 +153,44 @@ func TestRuntimeRecords_RefusedInEveryMode(t *testing.T) {
 		if err := a.writeScopeRefusal("write", raw); err != nil {
 			t.Errorf("build may write %s: %v", ok, err)
 		}
+	}
+}
+
+// A link, or the short name Windows keeps beside a long one, leads to the
+// record under a name that says nothing of it.
+func TestRuntimeRecords_RefusedThroughAnotherPath(t *testing.T) {
+	tr, root := stagingRunner(t)
+	seedFile(t, root, ".orchestra/decisions.md", "# Decisions\n")
+	seedFile(t, root, ".orchestra/plans/p.md", "x")
+	var ways []string
+	if err := os.Symlink(filepath.Join(root, ".orchestra"), filepath.Join(root, "notes")); err == nil {
+		ways = append(ways, "notes/decisions.md")
+	} else if runtime.GOOS == "windows" {
+		if out, err := exec.Command("cmd", "/c", "mklink", "/J", filepath.Join(root, "notes"), filepath.Join(root, ".orchestra")).CombinedOutput(); err != nil {
+			t.Fatalf("mklink: %v\n%s", err, out)
+		}
+		ways = append(ways, "notes/decisions.md")
+	}
+	if _, err := os.Stat(filepath.Join(root, "ORCHES~1", "DECISI~1.MD")); err == nil {
+		ways = append(ways, "ORCHES~1/DECISI~1.MD")
+	}
+	if len(ways) == 0 {
+		t.Skip("no links and no short names here")
+	}
+	t.Logf("ways: %q", ways)
+	a := &Agent{opts: Options{Mode: ModeBuild}, tools: tr}
+	for _, p := range ways {
+		raw, _ := json.Marshal(map[string]string{"path": p, "content": "x"})
+		if err := a.writeScopeRefusal("write", raw); err == nil || !strings.Contains(err.Error(), "runtime's record") {
+			t.Errorf("write %s: want a runtime-record refusal, got %v", p, err)
+		}
+		if err := a.finalPatchRefusal(p); err == nil {
+			t.Errorf("a final patch to %s must be refused", p)
+		}
+	}
+	raw, _ := json.Marshal(map[string]string{"path": "notes/plans/p.md", "content": "x"})
+	if err := a.writeScopeRefusal("write", raw); err != nil {
+		t.Errorf("a plan through the link is no record: %v", err)
 	}
 }
 

@@ -61,10 +61,5 @@ func LocalOverlayApproved(body, decisionLog string) bool {
 }
 
 func normalizeRelPath(p string) string {
-	p = filepath.ToSlash(strings.TrimSpace(p))
-	p = strings.TrimPrefix(p, "./")
-	for strings.HasPrefix(p, "../") {
-		p = strings.TrimPrefix(p, "../")
-	}
-	return p
+	return filepath.ToSlash(filepath.Clean(strings.TrimSpace(p)))
 }

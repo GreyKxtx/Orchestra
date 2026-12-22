@@ -31,6 +31,11 @@ func TestCheckDocsEditScope(t *testing.T) {
 		".orchestra/playbooks/frontend.md",
 		".orchestra/playbooks/frontend@web.md",
 		"docs/operations/runbooks/deploy.md",
+		"docs/Operations/Runbooks/deploy.md",
+		"docs/operations./runbooks/deploy.md",
+		"docs/x/../operations/runbooks/deploy.md",
+		"docs/../main.go",
+		".orchestra/docs/../../main.go",
 		".orchestra/state.md",
 	} {
 		if err := a.checkDocsEditScope("edit", []byte(`{"path":"`+p+`","search":"x","replace":"y"}`)); err == nil {
