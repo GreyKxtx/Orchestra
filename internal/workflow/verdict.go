@@ -35,18 +35,30 @@ func readVerdict(out *StageOutcome) (marker, text string) {
 		Issues []string `json:"issues"`
 	}
 	if json.Unmarshal([]byte(answer), &v) == nil && v.Status != "" {
-		if strings.EqualFold(v.Status, "accept") {
+		if accepts(v.Status) {
 			return VerdictAccepted, v.Reason
 		}
 		return VerdictRejected, strings.TrimSpace(strings.Join(append([]string{v.Reason}, v.Issues...), "\n"))
 	}
 	switch lower := strings.ToLower(answer); {
+	case accepts(strings.TrimRight(answer, ".!")):
+		return VerdictAccepted, answer
 	case strings.Contains(lower, "reject"):
 		return VerdictRejected, answer
 	case strings.Contains(lower, "accept"):
 		return VerdictAccepted, answer
 	}
 	return VerdictRejected, answer
+}
+
+// accepts reports a status that means acceptance. Models write "approved" where
+// "accept" was asked for, and a reviewer content with the work sent it back.
+func accepts(status string) bool {
+	switch strings.ToLower(strings.TrimSpace(status)) {
+	case "accept", "accepted", "approve", "approved":
+		return true
+	}
+	return false
 }
 
 // validateVerdict refuses what a verdict stage cannot mean: markers other than

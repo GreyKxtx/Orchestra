@@ -131,6 +131,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - With `--pipeline --apply` nothing is written before the critic is done, whatever tools the coder uses, and `plan.json` and the summary list every file its attempts changed.
 - `apply --pipeline --apply` no longer writes over a file you saved while it was running: it stops and says so, and `plan.json` keeps its work.
 - A workflow that sends work back stops at `max_attempts`; `on_exhausted: accept` lets it go on with the last answer.
+- A reviewer that answers `approved` or `accepted` instead of `accept` has accepted; its answer used to send the work back.
 - Workflow stages can be reviews (`verdict: true`), have their own `max_steps`, see the files an earlier stage changed (`{stage.changes}`), and leave out an input that refers to a stage with nothing to say.
 - `workflow.run` with `apply: true` writes the result; it used to report success and write nothing.
 - Skills and workflow stages run under the project's tool hooks, and their tokens are counted, whether they are started from a chat, a client or the terminal.

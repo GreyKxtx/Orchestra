@@ -154,7 +154,7 @@ Stage fields:
 | `on_marker` | What another marker does: `redo:<stage id>` runs that stage again and everything after it, `fail` stops. Without an entry the stage itself runs again. |
 | `max_attempts` | How often the stage may run, whether it repeats itself or sends an earlier one back. Default 3 with `loop_until_marker`. |
 | `on_exhausted` | When the attempts are used up: `fail` (default) stops the workflow, `accept` goes on with the last answer. |
-| `verdict` | The stage is a review. Its answer — `{"status":"accept"\|"reject","reason":"…","issues":["…"]}`, or words that say accept or reject — becomes the marker `## ACCEPTED` or `## REJECTED`, and its output the reason and the issues. Only an answer given through `task_result` is read; without one the stage accepts. Not together with `parallel`. |
+| `verdict` | The stage is a review. Its answer — `{"status":"accept"\|"reject","reason":"…","issues":["…"]}`, or words that say accept or reject — becomes the marker `## ACCEPTED` or `## REJECTED`, and its output the reason and the issues. The statuses `accepted`, `approve` and `approved` accept too; any other is a rejection. Only an answer given through `task_result` is read; without one the stage accepts. Not together with `parallel`. |
 
 References in `inputs`:
 
