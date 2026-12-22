@@ -1,6 +1,9 @@
 package tui
 
 import (
+	"errors"
+	"fmt"
+	"os"
 	"strings"
 
 	"github.com/orchestra/orchestra/internal/config"
@@ -38,11 +41,11 @@ func (a *App) toggleAllowExec(on bool) {
 	a.updateStatusHints()
 }
 
-// cycleShellPerms toggles shell ask ↔ allow (bypass) and persists UI prefs.
+// cycleShellPerms toggles shell ask ↔ allow (bypass) and remembers the choice.
 // Bound to Shift+Tab so Tab keeps cycling agent modes.
 func (a *App) cycleShellPerms() {
 	a.toggleAllowExec(!a.allowExec)
-	_ = a.persistUIPrefs()
+	_ = a.persistShellPerms()
 	if a.allowExec {
 		a.showToast("shell · allow · Shift+Tab")
 	} else {
@@ -52,7 +55,7 @@ func (a *App) cycleShellPerms() {
 }
 
 // respondShellPermission closes the permission modal and answers the core.
-// sessionAllow flips shell · allow for the rest of the session (+ prefs),
+// sessionAllow flips shell · allow and remembers it,
 // for lsp.install sets lsp.auto_install=true, and for an MCP consent
 // (kind mcp.*) tells the core to stop asking for that server — the core
 // remembers it; the TUI keeps no state of its own for it.
@@ -76,7 +79,7 @@ func (a *App) respondShellPermission(approved, sessionAllow, toolAlways bool) {
 			a.showToast("mcp · " + strings.TrimPrefix(tool, "mcp:") + " — не спрашивать больше")
 		default:
 			a.toggleAllowExec(true)
-			_ = a.persistUIPrefs()
+			_ = a.persistShellPerms()
 			a.showToast("shell · allow — на сессию")
 		}
 	}
@@ -163,14 +166,34 @@ func isShellPermission(tool, kind string) bool {
 	return kind == "" || strings.EqualFold(kind, "exec")
 }
 
-func (a *App) persistUIPrefs() error {
-	allowExec := a.allowExec
+// persistShellPerms remembers the shell switch for this workspace, in the
+// user's own trust store: it is their choice for their machine, and in
+// .orchestra.yml — where it used to go — it answered the consent prompts of
+// everyone who cloned the project. A key an earlier version left in the file
+// is taken out, as it would go on asking for trust.
+func (a *App) persistShellPerms() error {
+	if a.cfgStore == nil || a.cfgStore.path == "" {
+		return fmt.Errorf("no .orchestra.yml path configured")
+	}
+	if err := config.SetShellAllowed(a.cfgStore.path, a.allowExec); err != nil {
+		return err
+	}
+	err := a.cfgStore.MutateExisting(func(cfg *config.ProjectConfig) error {
+		if !cfg.DropShellAllowed() {
+			return errConfigUnchanged
+		}
+		return nil
+	})
+	if errors.Is(err, errConfigUnchanged) || errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	return err
+}
+
+func (a *App) persistTheme() error {
 	themeName := a.cfg.Theme
 	return a.cfgStore.Mutate(func(cfg *config.ProjectConfig) error {
-		cfg.UI.AllowExec = allowExec
-		if themeName != "" {
-			cfg.UI.Theme = themeName
-		}
+		cfg.UI.Theme = themeName
 		return nil
 	})
 }
@@ -187,6 +210,6 @@ func (a *App) cycleTheme() string {
 	}
 	a.cfg.Theme = next
 	theme.SetTheme(theme.ByName(next))
-	_ = a.persistUIPrefs()
+	_ = a.persistTheme()
 	return next
 }

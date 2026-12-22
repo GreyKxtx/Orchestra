@@ -357,7 +357,7 @@ func (a *App) executePaletteCmd(cmd string) tea.Cmd {
 	case "/shell", "/exec":
 		dismissWelcome()
 		a.toggleAllowExec(!a.allowExec)
-		if err := a.persistUIPrefs(); err != nil {
+		if err := a.persistShellPerms(); err != nil {
 			a.showToast(fmt.Sprintf("shell: %v", a.allowExec))
 		} else {
 			if a.allowExec {

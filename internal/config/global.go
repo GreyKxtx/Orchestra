@@ -71,6 +71,9 @@ func mergeGlobalConfig(global map[string]any, projectData []byte) ([]byte, error
 		return projectData, nil
 	}
 	base := cloneMap(global) // the merge writes into it
+	// Lists that forbid are united, not replaced: keepDenies adds them.
+	deletePath(base, execDenyPath)
+	deletePath(base, permissionRulesPath)
 	var over map[string]any
 	if err := yaml.Unmarshal(projectData, &over); err != nil {
 		return nil, fmt.Errorf("failed to parse config file: %w", err)

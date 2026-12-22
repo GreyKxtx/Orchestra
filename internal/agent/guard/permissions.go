@@ -103,8 +103,13 @@ func subjectKey(name string) string {
 	return ""
 }
 
-// checkPermissions evaluates the ordered ruleset against the resolved tool name
+// CheckPermissions evaluates the ordered ruleset against the resolved tool name
 // and its subject. First matching rule wins.
+//
+// The user's own rules (rule.User, from ~/.orchestra/config.yml) are a list of
+// their own beside the project's: a deny in either is final, so a project
+// cannot lift one of the user's; otherwise the project's answer is taken, and
+// the user's where the project has none.
 //
 // Returns action ("allow", "deny", or "ask") and matched=true when a rule fires.
 // Returns matched=false when no rule matches → caller falls through to existing
@@ -115,7 +120,15 @@ func subjectKey(name string) string {
 //   - rule.Pattern == ""  OR  path.Match(rule.Pattern, subject) is true
 func CheckPermissions(rules []config.PermissionRule, name, subject string) (action string, matched bool) {
 	isPath := subjectKey(name) == "path" || subjectKey(name) == "pattern"
+	var project, user string
 	for _, r := range rules {
+		verdict := &project
+		if r.User {
+			verdict = &user
+		}
+		if *verdict != "" {
+			continue
+		}
 		if !ruleToolMatches(r.Tool, name) {
 			continue
 		}
@@ -127,12 +140,18 @@ func CheckPermissions(rules []config.PermissionRule, name, subject string) (acti
 		act := strings.ToLower(strings.TrimSpace(r.Action))
 		switch act {
 		case "allow", "deny", "ask":
-			return act, true
+			*verdict = act
 		default:
 			continue // skip malformed rules silently
 		}
 	}
-	return "", false
+	switch {
+	case project == "deny" || user == "deny":
+		return "deny", true
+	case project != "":
+		return project, true
+	}
+	return user, user != ""
 }
 
 // ruleToolMatches reports whether the rule's Tool field applies to the given

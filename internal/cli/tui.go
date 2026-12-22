@@ -61,7 +61,7 @@ func runTUI(cmd *cobra.Command, args []string) error {
 		model = cfg.LLM.Model
 		themeName = cfg.UI.Theme
 		profile = strings.TrimSpace(cfg.Agent.Profile)
-		allowExec = cfg.UI.AllowExec
+		allowExec = cfg.ShellAllowed(cfgPath)
 		reviewBeforeApply = !cfg.UI.ResolvedAutoApply()
 		if len(cfg.ExcludeDirs) > 0 {
 			excludeDirs = append([]string(nil), cfg.ExcludeDirs...)

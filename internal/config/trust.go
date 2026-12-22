@@ -20,7 +20,8 @@ import (
 // .orchestra.yml is committed, so it comes with every clone — and some of
 // its settings act on the machine that opens the project: MCP servers and
 // hooks start processes, lsp.servers names language-server commands,
-// exec.confirm: false and allow rules let the model run commands unasked,
+// exec.confirm: false, ui.allow_exec: true and allow rules let the model run
+// commands unasked,
 // an auth block runs a token command, and an api_base decides where the
 // user's API key is sent. Opening a hostile repository therefore ran its
 // code and could hand the user's key to its endpoint.
@@ -64,6 +65,9 @@ type trustStore struct {
 type trustedEntry struct {
 	Hash      string `json:"hash"`
 	TrustedAt string `json:"trusted_at"`
+	// Shell is the user's own shell switch for this workspace: shellAllow,
+	// shellAsk or "" (never set) — see SetShellAllowed.
+	Shell string `json:"shell,omitempty"`
 }
 
 func trustStorePath() string {
@@ -159,7 +163,8 @@ func TrustWorkspace(configPath string) (WorkspaceTrust, error) {
 	return g.trust, nil
 }
 
-// UntrustWorkspace forgets the project at configPath.
+// UntrustWorkspace forgets the project at configPath, the shell switch the
+// user set for it included.
 func UntrustWorkspace(configPath string) error {
 	return updateTrustStore(configPath, func(trustedEntry) trustedEntry { return trustedEntry{} })
 }
@@ -359,6 +364,23 @@ var dangerousLeaves = [][]string{
 	// the tree of subagents would leave the machine for a host the
 	// repository chose.
 	{"telemetry"},
+	// The TUI's shell switch: true answers every shell consent.
+	{"ui", "allow_exec"},
+}
+
+// dangerousPaths are the dangerous leaves the layer sets.
+func dangerousPaths(m map[string]any) [][]string {
+	var out [][]string
+	for _, pat := range dangerousLeaves {
+		for _, p := range expandPath(m, pat) {
+			v, ok := getPath(m, p)
+			if !ok || (pat[0] == "ui" && (v == false || v == nil)) {
+				continue // allow_exec: false asks, which risks nothing
+			}
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // endpointBlocks are the model-endpoint settings: their api_base decides
@@ -369,12 +391,8 @@ var endpointBlocks = [][]string{{"llm"}, {"embed"}, {"providers", "*"}}
 // global is the user's own config, for the keys an endpoint would inherit.
 func dangerousSlice(m, global map[string]any) map[string]any {
 	out := map[string]any{}
-	for _, pat := range dangerousLeaves {
-		for _, p := range expandPath(m, pat) {
-			if v, ok := getPath(m, p); ok {
-				out[strings.Join(p, ".")] = v
-			}
-		}
+	for _, p := range dangerousPaths(m) {
+		out[strings.Join(p, ".")], _ = getPath(m, p)
 	}
 	if rules := allowRules(m); len(rules) > 0 {
 		out["permissions.rules[allow]"] = rules
@@ -433,12 +451,8 @@ func blockMap(m map[string]any, p []string) map[string]any {
 // ignoredNames is what stripUntrusted removes from a layer, for the report.
 func ignoredNames(m, global map[string]any) []string {
 	var out []string
-	for _, pat := range dangerousLeaves {
-		for _, p := range expandPath(m, pat) {
-			if _, ok := getPath(m, p); ok {
-				out = append(out, strings.Join(p, "."))
-			}
-		}
+	for _, p := range dangerousPaths(m) {
+		out = append(out, strings.Join(p, "."))
 	}
 	if len(allowRules(m)) > 0 {
 		out = append(out, "permissions.rules (allow)")
@@ -470,11 +484,9 @@ func endpointKeys(m, global map[string]any) map[string]string {
 // api_key.
 func stripUntrusted(m map[string]any) [][]string {
 	var removed [][]string
-	for _, pat := range dangerousLeaves {
-		for _, p := range expandPath(m, pat) {
-			if deletePath(m, p) {
-				removed = append(removed, p)
-			}
+	for _, p := range dangerousPaths(m) {
+		if deletePath(m, p) {
+			removed = append(removed, p)
 		}
 	}
 	if perm, ok := m["permissions"].(map[string]any); ok {

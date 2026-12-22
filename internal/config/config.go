@@ -379,6 +379,10 @@ type PermissionRule struct {
 	Tool    string `yaml:"tool"`
 	Pattern string `yaml:"pattern,omitempty"`
 	Action  string `yaml:"action"` // "allow" | "deny" | "ask"
+	// User marks a rule of ~/.orchestra/config.yml. Load keeps those beside
+	// the project's: a deny on either side is final, and where only one side
+	// has an answer it is taken (guard.CheckPermissions).
+	User bool `yaml:"-"`
 }
 
 // PermissionsConfig holds the ordered permission ruleset evaluated before
@@ -523,7 +527,10 @@ type UIConfig struct {
 	// so a command the agent runs in that turn (tests, a build) still sees the
 	// unedited files.
 	AutoApply *bool `yaml:"auto_apply,omitempty"`
-	// AllowExec mirrors `--allow-exec` for TUI agent runs (bash/git commit, etc.).
+	// AllowExec mirrors `--allow-exec` for TUI agent runs (bash/git commit,
+	// etc.). In a project it takes effect once the workspace is trusted; the
+	// TUI's own switch is kept in the user's trust store and wins over it —
+	// read both with ShellAllowed.
 	AllowExec bool `yaml:"allow_exec,omitempty"`
 }
 
@@ -596,6 +603,10 @@ type ProjectConfig struct {
 	// mcpJSONNames are the servers Load found in .mcp.json: that file's, so
 	// Save leaves them out even if the file has changed since.
 	mcpJSONNames map[string]bool
+	// addedDenies are the exec.deny entries Load took from the layers the
+	// project's list would have replaced (keepDenies); not the project's, so
+	// Save leaves them out.
+	addedDenies map[string]bool
 	// loaded is set by Load; a config built in code (DefaultConfig, init)
 	// has no workspace it came from.
 	loaded bool
@@ -968,6 +979,9 @@ func Load(path string) (*ProjectConfig, error) {
 	if err := yaml.Unmarshal(data, &cfg); err != nil {
 		return nil, fmt.Errorf("failed to parse config file: %w", err)
 	}
+	if err := cfg.keepDenies(layers); err != nil {
+		return nil, err
+	}
 
 	cfg.applyDefaults()
 	cfg.dropInitPlaceholder()
@@ -1104,6 +1118,7 @@ func renderForSave(path string, cfg *ProjectConfig) ([]byte, error) {
 	// resolved to at load: otherwise the first setting the UI saves commits the
 	// key along with it.
 	out.restoreEnvRefs()
+	out.dropKeptDenies()
 	if sp := cfg.projectRootSpelling; sp != "" {
 		dir := filepath.Dir(path)
 		if abs, aerr := filepath.Abs(dir); aerr == nil {
