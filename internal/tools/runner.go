@@ -52,6 +52,8 @@ type Runner struct {
 	// (RunnerOptions.WatchCKG); nil when the tree is walked instead.
 	ckgWatcher  *ckg.Watcher
 	ckgProvider *ckg.Provider
+	// ckgErr is why there is no ckgStore; set once, by NewRunner.
+	ckgErr error
 
 	// The embedding passes a graph refresh starts (WarmupEmbeddings): one
 	// at a time, cancelled and waited for by Close.
@@ -210,13 +212,20 @@ func NewRunner(workspaceRoot string, opts RunnerOptions) (*Runner, error) {
 		return nil, fmt.Errorf("mkdir .orchestra: %w", err)
 	}
 	dbPath := filepath.Join(orchDir, "ckg.db")
-	store, err := ckg.NewStore("file:" + dbPath + "?cache=shared")
-	if err != nil {
-		return nil, fmt.Errorf("open ckg store: %w", err)
+	// The graph is a cache, and what it answers can be had with grep: nothing
+	// about its database keeps the runner from starting.
+	store, note, ckgErr := ckg.OpenOrRebuild(dbPath)
+	var provider *ckg.Provider
+	if ckgErr != nil {
+		fmt.Fprintf(os.Stderr, "orchestra: working without the code graph (%s): %v\n", dbPath, ckgErr)
+	} else {
+		provider = ckg.NewProvider(store, rootAbs)
 	}
-	provider := ckg.NewProvider(store, rootAbs)
+	if note != "" {
+		fmt.Fprintf(os.Stderr, "orchestra: %s\n", note)
+	}
 	var watcher *ckg.Watcher
-	if opts.WatchCKG && ckgWatchEnabled() {
+	if store != nil && opts.WatchCKG && ckgWatchEnabled() {
 		w, err := ckg.Watch(rootAbs, exclude)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "orchestra: code graph refreshes walk the tree (watcher unavailable: %v)\n", err)
@@ -266,6 +275,7 @@ func NewRunner(workspaceRoot string, opts RunnerOptions) (*Runner, error) {
 		execEnvPassthrough:      opts.ExecEnvPassthrough,
 		ckgStore:                store,
 		ckgProvider:             provider,
+		ckgErr:                  ckgErr,
 		ckgWatcher:              watcher,
 		webFetchTimeout:         webTimeout,
 		webMaxContentBytes:      webMaxBytes,

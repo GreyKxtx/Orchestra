@@ -57,7 +57,7 @@ func (c *Client) SemanticSearch(ctx context.Context, req SemanticSearchRequest) 
 	snap, unlock := c.ckgSnap()
 	defer unlock()
 	if snap.Store == nil {
-		return nil, protocol.NewError(protocol.InvalidLLMOutput, "semantic_search disabled: no CKG store on this runner", nil)
+		return nil, protocol.NewError(protocol.InvalidLLMOutput, "semantic_search disabled: "+snap.unavailable().Error(), nil)
 	}
 
 	topK := req.TopK
@@ -235,7 +235,7 @@ func (c *Client) RebuildCKG(ctx context.Context) error {
 	}
 	return c.withCKG(func(snap CKGAccess) error {
 		if snap.Store == nil {
-			return fmt.Errorf("ckg store unavailable")
+			return snap.unavailable()
 		}
 		orch := ckg.NewOrchestratorWithIgnores(snap.Store, c.Root, c.ExcludeDirs)
 		return orch.UpdateGraph(ctx)
@@ -257,7 +257,7 @@ func (c *Client) RunCKGEmbed(ctx context.Context, rebuild bool, limit int) (*CKG
 	snap, unlock := c.ckgSnap()
 	defer unlock()
 	if snap.Store == nil {
-		return nil, fmt.Errorf("ckg store unavailable")
+		return nil, snap.unavailable()
 	}
 	if strings.TrimSpace(c.EmbedCfg.Model) == "" {
 		return nil, fmt.Errorf("embed.model is empty in .orchestra.yml")

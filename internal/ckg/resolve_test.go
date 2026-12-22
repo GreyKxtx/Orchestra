@@ -187,7 +187,7 @@ func TestUpdateGraph_LinksAsAFreshIndexWould(t *testing.T) {
 			t.Errorf("%s: %s calls %q, want %q", step.name, step.caller, got, step.want)
 		}
 
-		fresh, err := NewStore(filepath.Join(t.TempDir(), "fresh.db"))
+		fresh, err := NewStore(":memory:")
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -13,6 +13,15 @@ import (
 type CKGAccess struct {
 	Store    *ckg.Store
 	Provider *ckg.Provider
+	Err      error // why there is no Store
+}
+
+// unavailable is what a tool that needs the graph answers when there is none.
+func (a CKGAccess) unavailable() error {
+	if a.Err != nil {
+		return fmt.Errorf("the code graph is not available: %w", a.Err)
+	}
+	return fmt.Errorf("the code graph is not available")
 }
 
 // Client executes navigation, CKG, and repo-map tools.

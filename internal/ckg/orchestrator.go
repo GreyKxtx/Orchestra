@@ -82,6 +82,7 @@ func (o *Orchestrator) UpdateGraph(ctx context.Context) error {
 // graph has released its locks.
 func (o *Orchestrator) afterPass(err error) {
 	if err != nil {
+		o.store.noteDamage(err)
 		return
 	}
 	if st := o.store.LastRefresh(); st.Parsed > 0 || st.Deleted > 0 {

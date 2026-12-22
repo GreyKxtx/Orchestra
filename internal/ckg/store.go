@@ -17,6 +17,8 @@ import (
 
 type Store struct {
 	db *sql.DB
+	// path is the database's file when OpenOrRebuild opened it.
+	path string
 	// indexMu holds readers (traversals, stats, step-1 context) out while a
 	// refresh writes the graph. Do not lock it inside SaveFileNodes /
 	// GetAllFiles — the orchestrator holds it around them.
@@ -173,6 +175,11 @@ type Edge struct {
 
 // NewStore initializes the SQLite database with the given path.
 func NewStore(dbPath string) (*Store, error) {
+	// In a URI, what follows a "#" is not part of the path: the graph of a
+	// project under "C#" went to a file called C beside it.
+	if strings.HasPrefix(dbPath, "file:") {
+		dbPath = strings.ReplaceAll(dbPath, "#", "%23")
+	}
 	// Enable foreign keys via connection string for modernc.org/sqlite
 	sep := "?"
 	if strings.Contains(dbPath, "?") {
@@ -189,7 +196,10 @@ func NewStore(dbPath string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Closed on failure: an open handle would keep OpenOrRebuild from moving
+	// the file away.
 	if err := db.Ping(); err != nil {
+		_ = db.Close()
 		return nil, err
 	}
 	// One connection: SQLite writers and the in-process RWMutex stay aligned.
@@ -197,6 +207,7 @@ func NewStore(dbPath string) (*Store, error) {
 	db.SetMaxOpenConns(1)
 	s := &Store{db: db}
 	if err := s.migrate(); err != nil {
+		_ = db.Close()
 		return nil, err
 	}
 	return s, nil
@@ -211,7 +222,7 @@ func (s *Store) migrate() error {
 	const targetVersion = 5 // bump for each new schema version
 
 	if version > targetVersion {
-		return fmt.Errorf("ckg store: database schema version %d is newer than supported %d; upgrade the binary", version, targetVersion)
+		return fmt.Errorf("ckg store: %w: schema version %d, supported %d; upgrade the binary", errNewerSchema, version, targetVersion)
 	}
 
 	// memory_embeddings is created outside the versioned block, and never
