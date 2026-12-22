@@ -1,6 +1,7 @@
 package core
 
 import (
+	"os"
 	"testing"
 
 	"github.com/orchestra/orchestra/internal/trajectory"
@@ -129,5 +130,40 @@ func TestSessionTrajectory_BusyFirstTurnIsRecordedAndEmpty(t *testing.T) {
 	}
 	if len(res.Events) != 0 {
 		t.Errorf("len(Events) = %d, want 0", len(res.Events))
+	}
+}
+
+// A log with lines nobody can read is reported as one, in the answer: the view
+// showed the rest as if it were everything that happened.
+func TestSessionTrajectory_SaysHowManyLinesAreUnreadable(t *testing.T) {
+	root := t.TempDir()
+	w, err := trajectory.NewWriter(root, "s1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Append("agent/event", map[string]any{"type": "done"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.OpenFile(trajectory.Path(root, "s1"), os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteString("{\"seq\":2,\"ty\n"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	c, _ := setupInitializedCore(t, root, &fixedLLM{})
+	res, err := c.SessionTrajectory(SessionTrajectoryParams{SessionID: "s1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Events) != 1 || res.Unreadable != 1 {
+		t.Fatalf("%d events, %d unreadable; want 1 and 1", len(res.Events), res.Unreadable)
 	}
 }

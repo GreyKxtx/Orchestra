@@ -43,7 +43,8 @@ func ReadRun(workspaceRoot, runID string) (events []Event, recorded bool, err er
 	if err := sessionfile.CheckID(runID); err != nil {
 		return nil, false, err
 	}
-	return readFile(RunPath(workspaceRoot, runID))
+	log, err := readFile(RunPath(workspaceRoot, runID))
+	return log.Events, log.Recorded, err
 }
 
 // pruneRunLogs removes the oldest logs in dir so that at most keep remain.

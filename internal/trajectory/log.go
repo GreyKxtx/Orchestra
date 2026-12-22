@@ -101,8 +101,10 @@ func openWriter(p string) (*Writer, error) {
 	}
 	// A log that just rotated is empty; its sequence went on in the older
 	// generation, and restarting it would number two events the same.
-	if older, err := lastSeq(p + ".1"); err == nil && older > last {
-		last = older
+	if last == 0 {
+		if older, err := lastSeq(p + ".1"); err == nil {
+			last = older
+		}
 	}
 	var size int64
 	if st, err := f.Stat(); err == nil {
@@ -235,62 +237,79 @@ func (w *Writer) Close() error {
 	return nil
 }
 
-// Read returns a session's events. recorded is false when no log exists for
-// the session at all, which is a different answer from a log with no events:
-// one means "this session predates the log", the other "nothing happened yet".
-func Read(workspaceRoot, sessionID string) (events []Event, recorded bool, err error) {
+// Log is a log as it was read back.
+type Log struct {
+	// Recorded is false when there is no log at all, which is a different
+	// answer from a log with no events: one means "this session predates the
+	// log", the other "nothing happened yet".
+	Recorded bool
+	Events   []Event
+	// Unreadable counts the lines that would not parse. They are left out of
+	// Events — one bad line must not deny a reader the rest of the log, and a
+	// log outlives the code that reads it — but a log with holes in it must
+	// not pass for a whole one.
+	Unreadable int
+}
+
+// ReadLog returns a session's log.
+func ReadLog(workspaceRoot, sessionID string) (Log, error) {
 	if err := sessionfile.CheckID(sessionID); err != nil {
-		return nil, false, err
+		return Log{}, err
 	}
 	return readGenerations(Path(workspaceRoot, sessionID))
 }
 
-// readGenerations returns the rotated generation's events, if any, followed
-// by the current file's.
-func readGenerations(p string) (events []Event, recorded bool, err error) {
-	older, recOlder, err := readFile(p + ".1")
-	if err != nil {
-		return nil, recOlder, err
-	}
-	current, recCurrent, err := readFile(p)
-	if err != nil {
-		return nil, recOlder || recCurrent, err
-	}
-	if !recOlder && !recCurrent {
-		return nil, false, nil
-	}
-	out := append([]Event{}, older...)
-	return append(out, current...), true, nil
+// Read is ReadLog for a caller with no use for the count of unreadable lines.
+func Read(workspaceRoot, sessionID string) (events []Event, recorded bool, err error) {
+	log, err := ReadLog(workspaceRoot, sessionID)
+	return log.Events, log.Recorded, err
 }
 
-// readFile reads the log at p; recorded is false when it does not exist.
-func readFile(p string) (events []Event, recorded bool, err error) {
+// readGenerations returns the rotated generation's events, if any, followed
+// by the current file's.
+func readGenerations(p string) (Log, error) {
+	older, err := readFile(p + ".1")
+	if err != nil {
+		return Log{Recorded: older.Recorded}, err
+	}
+	current, err := readFile(p)
+	if err != nil {
+		return Log{Recorded: older.Recorded || current.Recorded}, err
+	}
+	if !older.Recorded && !current.Recorded {
+		return Log{}, nil
+	}
+	return Log{
+		Recorded:   true,
+		Events:     append(append([]Event{}, older.Events...), current.Events...),
+		Unreadable: older.Unreadable + current.Unreadable,
+	}, nil
+}
+
+// readFile reads the log at p.
+func readFile(p string) (Log, error) {
 	f, err := os.Open(p)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return nil, false, nil
+			return Log{}, nil
 		}
-		return nil, false, fmt.Errorf("trajectory: open %s: %w", p, err)
+		return Log{}, fmt.Errorf("trajectory: open %s: %w", p, err)
 	}
 	defer func() { _ = f.Close() }()
 
-	out := []Event{}
+	out := Log{Recorded: true, Events: []Event{}}
 	err = eachLine(f, func(line []byte) {
 		var ev Event
 		if err := json.Unmarshal(line, &ev); err != nil {
-			// Any line that will not parse is skipped, wherever it sits — not
-			// only a torn tail. That is deliberate: one unreadable line must
-			// not deny a reader the rest of the log, and a log outlives the
-			// code that reads it. The cost is that a corrupt line in the middle
-			// of a file is as quiet as an expected one at the end.
+			out.Unreadable++
 			return
 		}
-		out = append(out, ev)
+		out.Events = append(out.Events, ev)
 	})
 	if err != nil {
-		return nil, true, fmt.Errorf("trajectory: read %s: %w", p, err)
+		return Log{Recorded: true}, fmt.Errorf("trajectory: read %s: %w", p, err)
 	}
-	return out, true, nil
+	return out, nil
 }
 
 // eachLine calls fn with every non-empty line of r, whatever its length. A
@@ -313,6 +332,10 @@ func eachLine(r io.Reader, fn func(line []byte)) error {
 	}
 }
 
+// tailChunk is how much of the log lastSeq reads at a time.
+const tailChunk = 64 * 1024
+
+// lastSeq is the number of the log's last event, 0 when it has none.
 func lastSeq(path string) (int64, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -322,19 +345,53 @@ func lastSeq(path string) (int64, error) {
 		return 0, fmt.Errorf("trajectory: open %s: %w", path, err)
 	}
 	defer func() { _ = f.Close() }()
-
-	var last int64
-	err = eachLine(f, func(line []byte) {
-		var ev Event
-		if err := json.Unmarshal(line, &ev); err != nil {
-			return
-		}
-		if ev.Seq > last {
-			last = ev.Seq
-		}
-	})
+	st, err := f.Stat()
+	if err != nil {
+		return 0, fmt.Errorf("trajectory: stat %s: %w", path, err)
+	}
+	last, err := lastSeqAt(f, st.Size())
 	if err != nil {
 		return 0, fmt.Errorf("trajectory: scan %s: %w", path, err)
 	}
 	return last, nil
+}
+
+// lastSeqAt looks for the last readable event from the end of the log: the
+// numbers only grow, and every turn asks, so reading both generations — up to
+// 64 MB of JSON — was the price of each message in a long session.
+func lastSeqAt(r io.ReaderAt, size int64) (int64, error) {
+	var rest []byte // the end of a line that begins further back
+	chunk := int64(tailChunk)
+	for end := size; end > 0; {
+		n := min(chunk, end)
+		end -= n
+		buf := make([]byte, n, n+int64(len(rest)))
+		if got, err := r.ReadAt(buf, end); err != nil && (err != io.EOF || int64(got) < n) {
+			return 0, err
+		}
+		buf = append(buf, rest...)
+		for i := bytes.LastIndexByte(buf, '\n'); i >= 0; i = bytes.LastIndexByte(buf, '\n') {
+			if seq := seqOf(buf[i+1:]); seq > 0 {
+				return seq, nil
+			}
+			buf = buf[:i]
+			chunk = tailChunk
+		}
+		// A line longer than what has been read: more at a time, so that its
+		// bytes are not copied once per chunk.
+		if len(buf) >= int(chunk) {
+			chunk *= 2
+		}
+		rest = buf
+	}
+	return seqOf(rest), nil
+}
+
+// seqOf is a line's sequence number, 0 for a line that is not an event.
+func seqOf(line []byte) int64 {
+	var ev Event
+	if len(line) == 0 || json.Unmarshal(line, &ev) != nil {
+		return 0
+	}
+	return ev.Seq
 }

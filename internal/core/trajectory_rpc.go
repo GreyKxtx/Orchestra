@@ -1,6 +1,8 @@
 package core
 
 import (
+	"fmt"
+	"os"
 	"strings"
 
 	coresession "github.com/orchestra/orchestra/internal/core/session"
@@ -16,9 +18,13 @@ import (
 // empty". They look identical in the events array and mean different things to
 // a reader: the first is a session that predates the feature, the second a
 // session where nothing has happened yet. The view says which, in words.
+//
+// Unreadable is how many lines of the log would not parse and are missing from
+// Events; absent when the log is whole.
 type SessionTrajectoryResult struct {
-	Recorded bool               `json:"recorded"`
-	Events   []trajectory.Event `json:"events"`
+	Recorded   bool               `json:"recorded"`
+	Events     []trajectory.Event `json:"events"`
+	Unreadable int                `json:"unreadable,omitempty"`
 }
 
 // SessionTrajectory returns the append-only event log for a session.
@@ -39,10 +45,14 @@ func (c *Core) SessionTrajectory(p SessionTrajectoryParams) (*SessionTrajectoryR
 	if id == "" {
 		return nil, protocol.NewError(protocol.InvalidParams, "session_id is empty", nil)
 	}
-	events, recorded, err := trajectory.Read(c.workspaceRoot, id)
+	log, err := trajectory.ReadLog(c.workspaceRoot, id)
 	if err != nil {
 		return nil, protocol.NewError(protocol.ExecFailed, err.Error(), map[string]any{"session_id": id})
 	}
+	if log.Unreadable > 0 {
+		fmt.Fprintf(os.Stderr, "core: session %s event log: %d unreadable line(s) left out\n", id, log.Unreadable)
+	}
+	events, recorded := log.Events, log.Recorded
 	if !recorded {
 		// No sidecar yet. If the session exists and is empty, the log is
 		// simply not born: the first agent launch creates it. Saying
@@ -61,7 +71,7 @@ func (c *Core) SessionTrajectory(p SessionTrajectoryParams) (*SessionTrajectoryR
 	if events == nil {
 		events = []trajectory.Event{}
 	}
-	return &SessionTrajectoryResult{Recorded: recorded, Events: events}, nil
+	return &SessionTrajectoryResult{Recorded: recorded, Events: events, Unreadable: log.Unreadable}, nil
 }
 
 // sessionHasNothingToRecordLocked reports whether this session could not yet
