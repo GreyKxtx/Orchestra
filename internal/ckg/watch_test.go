@@ -241,7 +241,7 @@ func TestWatcher_IgnoredDirectoriesAreNotFollowed(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = w.Close() })
-	for _, p := range w.fs.WatchList() {
+	for p := range w.followed {
 		rel, _ := filepath.Rel(root, p)
 		for _, bad := range []string{"node_modules", ".git", "gen"} {
 			if rel == bad || strings.HasPrefix(rel, bad+string(filepath.Separator)) {

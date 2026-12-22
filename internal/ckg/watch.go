@@ -51,7 +51,7 @@ var errTooManyDirs = fmt.Errorf("more than %d directories", maxWatchedDirs)
 // named in every Snapshot until it can: the scanner looks under it, and the
 // rest of the tree stays followed.
 type Watcher struct {
-	fs      *fsnotify.Watcher
+	fs      notifier
 	root    string
 	ignores *ignoreRules // the scanner's own, so both see the same tree
 
@@ -65,6 +65,9 @@ type Watcher struct {
 	// so an Ack of an earlier snapshot does not clear it.
 	full    bool
 	fullGen uint64
+	// ended says the notifications stopped by themselves (the root was moved
+	// away, its drive was unplugged): from then on every pass walks.
+	ended bool
 	// followed are the directories the notifier has, lost the ones it could
 	// not take and why, by their absolute path.
 	followed map[string]bool
@@ -75,7 +78,6 @@ type Watcher struct {
 	// and an Add it had not got to when it stopped is never answered.
 	addMu   sync.Mutex
 	closing bool
-	add     func(path string) error // fs.Add; tests put their own
 
 	// queue holds notifications the pump took from the notifier and the
 	// worker has not handled yet. The notifier must never wait on us: it
@@ -89,6 +91,28 @@ type Watcher struct {
 	pumped chan struct{}
 
 	done chan struct{}
+}
+
+// notifier is the OS's file notifications. add asks for those of one
+// directory; one that tells of the whole tree has nothing to do there.
+type notifier struct {
+	events <-chan fsnotify.Event
+	errs   <-chan error
+	add    func(dir string) error
+	close  func() error
+	fsw    *fsnotify.Watcher // nil but for perDirectory
+}
+
+// errNotifierEnded is a notifier that will tell nothing more.
+var errNotifierEnded = errors.New("file notifications ended")
+
+// perDirectory is a notifier that has to be given every directory.
+func perDirectory() (notifier, error) {
+	fsw, err := fsnotify.NewWatcher()
+	if err != nil {
+		return notifier{}, err
+	}
+	return notifier{events: fsw.Events, errs: fsw.Errors, add: fsw.Add, close: fsw.Close, fsw: fsw}, nil
 }
 
 // Watch starts following root, minus what the scanner leaves out
@@ -106,25 +130,28 @@ func watchWith(root string, ignores []string, add func(fsw *fsnotify.Watcher, pa
 	if err != nil {
 		return nil, err
 	}
-	fsw, err := fsnotify.NewWatcher()
+	var fsn notifier
+	if add == nil {
+		fsn, err = newNotifier(abs)
+	} else {
+		fsn, err = perDirectory()
+		whole := fsn.fsw
+		fsn.add = func(path string) error { return add(whole, path) }
+	}
 	if err != nil {
 		return nil, err
 	}
 	w := &Watcher{
-		fs:       fsw,
+		fs:       fsn,
 		root:     abs,
 		ignores:  newIgnoreRules(abs, ignores),
 		pending:  map[string]uint64{},
 		full:     true,
 		followed: map[string]bool{},
 		lost:     map[string]error{},
-		add:      fsw.Add,
 		wake:     make(chan struct{}, 1),
 		pumped:   make(chan struct{}),
 		done:     make(chan struct{}),
-	}
-	if add != nil {
-		w.add = func(path string) error { return add(fsw, path) }
 	}
 	// Reading starts before the first Add: the tree may already be changing.
 	go w.pump()
@@ -149,7 +176,7 @@ func (w *Watcher) Close() error {
 	w.owe()
 	w.addMu.Lock()
 	w.closing = true
-	err := w.fs.Close()
+	err := w.fs.close()
 	w.addMu.Unlock()
 	<-w.done
 	return err
@@ -174,7 +201,7 @@ func (w *Watcher) Snapshot() ([]string, bool, uint64) {
 	sort.Strings(paths)
 	gen := w.gen
 	w.gen++
-	return paths, w.full, gen
+	return paths, w.full || w.ended, gen
 }
 
 // Ack implements ChangeFeed.
@@ -259,7 +286,7 @@ func (w *Watcher) follow(dir string) error {
 	w.addMu.Lock()
 	err := fsnotify.ErrClosed
 	if !w.closing {
-		err = w.add(dir)
+		err = w.fs.add(dir)
 	}
 	w.addMu.Unlock()
 	switch {
@@ -277,6 +304,12 @@ func (w *Watcher) follow(dir string) error {
 		w.lose(dir, fmt.Errorf("watch %s: %w", dir, err))
 	}
 	return nil
+}
+
+func (w *Watcher) follows(dir string) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.followed[dir]
 }
 
 // lose notes a directory whose changes no notification will name.
@@ -340,7 +373,7 @@ func (w *Watcher) relOf(abs string) (string, bool) {
 // noted, so they are handled here.
 func (w *Watcher) pump() {
 	defer close(w.pumped)
-	events, errs := w.fs.Events, w.fs.Errors
+	events, errs := w.fs.events, w.fs.errs
 	for events != nil || errs != nil {
 		select {
 		case ev, ok := <-events:
@@ -394,9 +427,15 @@ func (w *Watcher) work() {
 }
 
 // noteError is the Errors channel: an overflow means notifications were
-// dropped, so a walk is owed; anything else is the OS's business.
+// dropped, so a walk is owed, and an end that there will be no more; anything
+// else is the OS's business.
 func (w *Watcher) noteError(err error) {
-	if errors.Is(err, fsnotify.ErrEventOverflow) {
+	switch {
+	case errors.Is(err, errNotifierEnded):
+		w.mu.Lock()
+		w.ended = true
+		w.mu.Unlock()
+	case errors.Is(err, fsnotify.ErrEventOverflow):
 		w.owe()
 	}
 }
@@ -412,6 +451,16 @@ func (w *Watcher) noteError(err error) {
 func (w *Watcher) handle(ev fsnotify.Event) {
 	rel, ok := w.relOf(ev.Name)
 	if !ok {
+		return
+	}
+	// A notifier of the whole tree tells of ignored directories too, and an
+	// install writes tens of thousands of files into one.
+	if w.ignores.ignored(parentDir(rel), true) {
+		return
+	}
+	// A directory is written to when an entry of it comes or goes, and the
+	// entry has a notification of its own.
+	if ev.Op == fsnotify.Write && w.follows(ev.Name) {
 		return
 	}
 	if ev.Has(fsnotify.Remove | fsnotify.Rename) {
