@@ -644,8 +644,7 @@ func (s *Store) GetAllFiles(ctx context.Context) (map[string]string, error) {
 // the read lock: the scanner runs outside the write lock now, and Close
 // must not pull the database from under it.
 func (s *Store) FileStamps(ctx context.Context) (map[string]FileStamp, error) {
-	s.indexMu.RLock()
-	defer s.indexMu.RUnlock()
+	defer s.readLock(ctx)()
 	return s.fileStampsUnlocked(ctx)
 }
 
@@ -1048,8 +1047,7 @@ func tokenizeQuery(q string) []string {
 // FindRelevantNodes returns up to limit nodes whose FQN or short_name contains
 // at least one token from query. Results are ranked by number of matching tokens.
 func (s *Store) FindRelevantNodes(ctx context.Context, query string, limit int) ([]Node, error) {
-	s.indexMu.RLock()
-	defer s.indexMu.RUnlock()
+	defer s.readLock(ctx)()
 	if s.db == nil {
 		return nil, nil
 	}

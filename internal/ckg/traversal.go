@@ -91,8 +91,7 @@ func (s *Store) TraverseBFS(ctx context.Context, startFQN string, dir TraversalD
 	if startFQN == "" {
 		return nil, fmt.Errorf("start FQN is empty")
 	}
-	s.indexMu.RLock()
-	defer s.indexMu.RUnlock()
+	defer s.readLock(ctx)()
 	if s.db == nil {
 		return nil, fmt.Errorf("ckg store is closed")
 	}
@@ -297,8 +296,7 @@ func (s *Store) FindPath(ctx context.Context, fromFQN, toFQN string, maxDepth in
 	if fromFQN == "" || toFQN == "" {
 		return nil, fmt.Errorf("from/to FQN is empty")
 	}
-	s.indexMu.RLock()
-	defer s.indexMu.RUnlock()
+	defer s.readLock(ctx)()
 	if s.db == nil {
 		return nil, fmt.Errorf("ckg store is closed")
 	}
@@ -396,8 +394,7 @@ func (s *Store) TraverseDFS(ctx context.Context, startFQN string, dir TraversalD
 	if startFQN == "" {
 		return nil, fmt.Errorf("start FQN is empty")
 	}
-	s.indexMu.RLock()
-	defer s.indexMu.RUnlock()
+	defer s.readLock(ctx)()
 	if s.db == nil {
 		return nil, fmt.Errorf("ckg store is closed")
 	}

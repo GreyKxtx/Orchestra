@@ -85,6 +85,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **`ast_rename` works on what the turn has already changed.** It read the disk past the turn's own edits: a second rename in one file failed as stale for good, a name the turn had just introduced had "0 occurrences", and a file it had just created was "not found".
 - **Windows: a folder of an open project can be renamed.** The watcher held every directory open, and Windows refuses to rename a folder that has an open one below it. One watch on the project's root now sees the whole tree.
 - **`ckg-ui`, `ckg embed` and the `runtime` commands** set a damaged graph aside and build it again too.
+- **`explore` no longer hangs beside another agent.** With edits waiting, it and an update of the graph could each wait for what the other held; from then on every look at the graph waited too, until a restart.
 - **A renamed folder keeps its place in the graph on Linux.** Changes in it were noted under the folder's old name.
 
 ### Fixed — edits that wait for you, and chats that do not get in each other's way (2026-12)

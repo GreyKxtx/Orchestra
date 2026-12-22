@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -17,12 +18,31 @@ type StagedFile struct {
 	Content []byte
 }
 
+// The order of the store's locks: refreshMu, then indexMu, then the store's one
+// connection. A refresh writes in that order, and an overlay holds the
+// connection for as long as an answer takes. It took indexMu under it, in the
+// traversals, so an explore and a refresh each waited for what the other held,
+// and nothing but a restart ended it. Now an overlay takes indexMu first and
+// keeps it, and what is read under one takes neither again (readLock).
+
+// readLock holds the graph's writers out for a read and returns what ends
+// that. Under an overlay they are held out already, and asking again would wait
+// for ever behind a writer that waits for the overlay.
+func (s *Store) readLock(ctx context.Context) (unlock func()) {
+	if sc, ok := ctx.Value(overlayKey{}).(*overlayScope); ok && sc != nil && sc.store == s {
+		return func() {}
+	}
+	s.indexMu.RLock()
+	return s.indexMu.RUnlock
+}
+
 // overlayScope is what a context carries while the graph answers from a
 // turn's staged files: the connection whose temp schema shadows the graph's
 // tables, and the reader that serves the staged content for snippets.
 type overlayScope struct {
-	conn *sql.Conn
-	read func(rel string) ([]byte, bool)
+	store *Store
+	conn  *sql.Conn
+	read  func(rel string) ([]byte, bool)
 }
 
 type overlayKey struct{}
@@ -121,13 +141,13 @@ DROP TABLE IF EXISTS temp.ov_replaced_nodes;
 // cannot parse, stays as the graph has it.
 //
 // The store is one connection (NewStore), and the overlay holds it until
-// release: a read under the returned context goes through it, a read with
+// release, with the graph's writers kept out: a read under the returned context goes through it, a read with
 // any other context waits for it. Answer the whole question under the one
 // context, then release; never read the disk's graph beside a held overlay
 // on the same goroutine.
 func (o *Orchestrator) OverlayContext(ctx context.Context, files []StagedFile, read func(rel string) ([]byte, bool)) (context.Context, func(), error) {
 	none := func() {}
-	if o == nil || o.store == nil || o.store.db == nil {
+	if o == nil || o.store == nil {
 		return ctx, none, nil
 	}
 	var indexable []StagedFile
@@ -146,19 +166,26 @@ func (o *Orchestrator) OverlayContext(ctx context.Context, files []StagedFile, r
 	if len(indexable) == 0 {
 		return ctx, none, nil
 	}
+	unlock := o.store.readLock(ctx)
+	if o.store.db == nil {
+		unlock()
+		return ctx, none, nil
+	}
 	conn, err := o.store.db.Conn(ctx)
 	if err != nil {
+		unlock()
 		return ctx, none, fmt.Errorf("graph overlay: %w", err)
 	}
-	release := func() {
+	release := sync.OnceFunc(func() {
 		_, _ = conn.ExecContext(context.Background(), overlayDropDDL)
 		_ = conn.Close()
-	}
+		unlock()
+	})
 	if err := o.buildOverlay(ctx, conn, indexable, modules); err != nil {
 		release()
 		return ctx, none, fmt.Errorf("graph overlay: %w", err)
 	}
-	return context.WithValue(ctx, overlayKey{}, &overlayScope{conn: conn, read: read}), release, nil
+	return context.WithValue(ctx, overlayKey{}, &overlayScope{store: o.store, conn: conn, read: read}), release, nil
 }
 
 // buildOverlay fills the temp schema on conn: the staged files parsed, their
