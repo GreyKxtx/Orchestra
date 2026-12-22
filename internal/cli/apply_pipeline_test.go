@@ -865,3 +865,46 @@ func TestPipeline_ARetryKeepsTheFirstAttemptsFiles(t *testing.T) {
 		})
 	}
 }
+
+// The one write at the end comes minutes after the coder read the files. A
+// file the user saved in between is theirs: the run is refused as stale, and
+// writes none of its files rather than half of them.
+func TestPipeline_AFileTheUserChangedMeanwhileIsKept(t *testing.T) {
+	for name, users := range map[string]string{"edited": "a.txt", "created": "new.txt"} {
+		t.Run(name, func(t *testing.T) {
+			dir := pipelineProject(t)
+			if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("old\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			mock := &pipelineLLM{
+				coder: func(c pipelineCall) *llm.CompleteResponse {
+					if c.step == 1 {
+						return writeFileCall("new.txt", "made\n")
+					}
+					return finalAnswer("", map[string]any{"type": "file.search_replace", "path": "a.txt", "search": "old", "replace": "new"})
+				},
+				critic: func(pipelineCall) *llm.CompleteResponse {
+					if err := os.WriteFile(filepath.Join(dir, users), []byte("the user's\n"), 0o600); err != nil {
+						t.Error(err)
+					}
+					return nil
+				},
+			}
+			res := runPipelineApply(t, mock, true)
+			if res.err == nil {
+				t.Error("the run wrote over what the user saved")
+			}
+			want := map[string]string{"a.txt": "old\n", "new.txt": ""}
+			want[users] = "the user's\n"
+			for f, content := range want {
+				if got, _ := onDisk(t, dir, f); got != content {
+					t.Errorf("%s = %q, want %q", f, got, content)
+				}
+			}
+			// The work is not lost: plan.json has it.
+			if files := planFiles(readPlan(t, dir)); files["a.txt"] != "new\n" || files["new.txt"] != "made\n" {
+				t.Errorf("plan.json = %v", files)
+			}
+		})
+	}
+}
