@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/orchestra/orchestra/patch/fsutil"
 )
@@ -35,33 +34,7 @@ func FileAntiPatternKey(file, verify, task string) string {
 // BumpRuleSignal records one occurrence of key for dept and returns the
 // running count for that key (including this bump).
 func BumpRuleSignal(projectRoot, dept, key string) int {
-	if projectRoot == "" {
-		return 0
-	}
-	dept = NormalizeDept(dept)
-	key = strings.TrimSpace(key)
-	if key == "" {
-		return 0
-	}
-	dir := filepath.Join(projectRoot, filepath.FromSlash(ruleSignalsRelDir))
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return 0
-	}
-	path := filepath.Join(dir, dept+".log")
-	unlock, err := fsutil.LockFile(path + ".lock")
-	if err != nil {
-		return 0
-	}
-	defer unlock()
-	line := time.Now().UTC().Format(time.RFC3339) + "|" + key + "\n"
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
-	if err != nil {
-		return 0
-	}
-	_, _ = f.WriteString(line)
-	_ = f.Close()
-	trimSignalLog(path)
-	return countSignalKey(path, key)
+	return bumpSignal(projectRoot, ruleSignalsRelDir, dept, key)
 }
 
 // ClearRuleSignal removes every recorded occurrence of key (only key, not

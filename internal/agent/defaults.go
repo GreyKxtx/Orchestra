@@ -4,6 +4,7 @@ import (
 	"strings"
 	"time"
 
+	promptpkg "github.com/orchestra/orchestra/internal/prompt"
 	"github.com/orchestra/orchestra/llm"
 	"github.com/orchestra/orchestra/protocol/schema"
 )
@@ -59,6 +60,12 @@ func FillRetryLimits(opts *Options, provider string) {
 		return
 	}
 	lim := RetryLimitsForProvider(provider)
+	// "openai" is also what an endpoint that only speaks the protocol goes by:
+	// a model of another make behind it is not one of OpenAI's.
+	if strings.EqualFold(strings.TrimSpace(provider), "openai") && opts.ModelLabel != "" &&
+		promptpkg.DetectPromptFamily(opts.ModelLabel) != "gpt" {
+		lim = RetryLimitsForProvider("")
+	}
 	if opts.MaxInvalidRetries <= 0 {
 		opts.MaxInvalidRetries = lim.MaxInvalidRetries
 	}

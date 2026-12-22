@@ -17,8 +17,6 @@ import (
 	"github.com/orchestra/orchestra/internal/config"
 	"github.com/orchestra/orchestra/internal/core"
 	"github.com/orchestra/orchestra/internal/git"
-	"github.com/orchestra/orchestra/internal/pipeline"
-	promptpkg "github.com/orchestra/orchestra/internal/prompt"
 	"github.com/orchestra/orchestra/internal/retention"
 	"github.com/orchestra/orchestra/internal/tools"
 	"github.com/orchestra/orchestra/internal/usage"
@@ -29,7 +27,6 @@ import (
 	"github.com/orchestra/orchestra/patch/patches"
 	"github.com/orchestra/orchestra/protocol"
 	"github.com/orchestra/orchestra/protocol/jsonrpc"
-	"github.com/orchestra/orchestra/protocol/schema"
 	"github.com/orchestra/orchestra/protocol/wire"
 	"github.com/spf13/cobra"
 )
@@ -81,7 +78,7 @@ func init() {
 	applyCmd.Flags().StringVar(&agentMode, "mode", "",
 		"Agent mode: "+strings.Join(config.UserSelectableModeNames(), "|")+" (or a custom agents: name)")
 	applyCmd.Flags().BoolVar(&pipelineMode, "pipeline", false, "Run multi-agent pipeline: Investigator → Coder → Critic")
-	applyCmd.Flags().IntVar(&pipelineMaxAttempts, "pipeline-attempts", 2, "Max Coder→Critic cycles in pipeline mode")
+	applyCmd.Flags().IntVar(&pipelineMaxAttempts, "pipeline-attempts", defaultPipelineAttempts, "Max Coder→Critic cycles in pipeline mode")
 	applyCmd.Flags().StringVar(&pipelineTraceID, "trace-id", "", "Trace ID for runtime evidence pre-fetch in pipeline mode")
 	applyCmd.Flags().StringVar(&applyProvider, "provider", "", "Use a named provider from .orchestra.yml providers: section")
 	applyCmd.Flags().StringVar(&applySkill, "skill", "", "Run with the named skill from .orchestra/skills/")
@@ -119,6 +116,9 @@ type applyRun struct {
 	allowExec    bool
 	allowWeb     bool
 	allowBrowser bool
+
+	// attemptsGiven: --pipeline-attempts was on the command line.
+	attemptsGiven bool
 
 	usage *usage.Tracker
 }
@@ -202,7 +202,7 @@ func resolveApplyRun(cmd *cobra.Command, args []string) (*applyRun, error) {
 		return nil, fmt.Errorf("missing query (or use --from-plan, or --resume)")
 	}
 
-	r := &applyRun{query: query}
+	r := &applyRun{query: query, attemptsGiven: cmd.Flags().Changed("pipeline-attempts")}
 	r.dryRun = planOnly || !applyFlag
 	r.backup = !r.dryRun
 
@@ -409,102 +409,6 @@ func (r *applyRun) runViaCore(cmd *cobra.Command, out *applyOutcome) error {
 		return err
 	}
 	out.steps, out.plan, out.applyResp, out.corePatchPath = takeCoreResult(r.query, res)
-	return nil
-}
-
-// runPipeline runs the Investigator → Coder → Critic pipeline.
-func (r *applyRun) runPipeline(ctx context.Context, out *applyOutcome) error {
-	out.mode = "pipeline"
-	cfg := r.cfg
-
-	var llmClient llm.Client
-	if getTestLLMClient() != nil {
-		llmClient = getTestLLMClient()
-	} else {
-		c, _, err := app.ClientFor(cfg, "", "", llm.NewLogger(cfg.ProjectRoot))
-		if err != nil {
-			return err
-		}
-		llmClient = c
-	}
-
-	validator, err := schema.NewValidator()
-	if err != nil {
-		return err
-	}
-	runner, err := tools.NewRunner(cfg.ProjectRoot, cliRunnerOptions(cfg, r.dryRun, r.allowBrowser))
-	if err != nil {
-		return err
-	}
-	defer runner.Close()
-
-	respFmt := agent.ResolveResponseFormat(cfg.LLM, providerLabelFor(cfg, applyProvider), agent.ResponseFormatToolAgent)
-	agentLogger := llm.LoggerOf(llmClient)
-
-	cliRenderer := buildCLIRenderer()
-	var onPipelineEvent func(stage string, ev agent.AgentEvent)
-	if cliRenderer != nil {
-		var lastStage string
-		onPipelineEvent = func(stage string, ev agent.AgentEvent) {
-			if stage != lastStage {
-				fmt.Fprintf(os.Stderr, "\n[pipeline:%s]\n", stage)
-				lastStage = stage
-			}
-			cliRenderer(ev)
-		}
-	}
-
-	var traceCtx *pipeline.TraceContext
-	if pipelineTraceID != "" {
-		traceCtx = &pipeline.TraceContext{TraceID: pipelineTraceID}
-	}
-
-	compactionClient, compactionCtxTokens := compactionClientFor(cfg, agentLogger)
-	budget := app.SettingsFrom(cfg)
-	pipeRes, err := pipeline.Run(ctx, llmClient, validator, runner, r.query, pipeline.Options{
-		UsageTracker:            r.usage,
-		ProviderLabel:           providerLabelFor(cfg, applyProvider),
-		ModelLabel:              cfg.LLM.Model,
-		MaxCoderAttempts:        pipelineMaxAttempts,
-		Apply:                   !r.dryRun,
-		Backup:                  r.backup,
-		TraceCtx:                traceCtx,
-		MaxStepsCoder:           cfg.Agent.MaxSteps,
-		MaxInvalidRetries:       cfg.Agent.MaxInvalidRetries,
-		MaxDeniedToolRepeats:    cfg.Agent.MaxDeniedRepeats,
-		MaxToolErrorRepeats:     cfg.Agent.MaxToolErrors,
-		MaxFinalFailures:        cfg.Agent.MaxFinalFailures,
-		MaxPromptBytes:          budget.MaxPromptBytes,
-		MaxPromptBytesCeiling:   budget.MaxPromptBytesCeiling,
-		CompactThresholdPct:     cfg.EffectiveCompactThresholdPct(),
-		ModelContextTokens:      int(cfg.EffectiveNumCtx()),
-		CompletionMaxTokens:     cfg.LLM.MaxTokens,
-		LLMStepTimeout:          time.Duration(cfg.LLM.TimeoutS) * time.Second,
-		PromptFamily:            promptpkg.ResolvePromptFamily(cfg.LLM.PromptFamily, cfg.LLM.Model),
-		CompactionClient:        compactionClient,
-		CompactionContextTokens: compactionCtxTokens,
-		ResponseFormat:          respFmt,
-		Debug:                   debugMode,
-		AgentLogger:             agentLogger,
-		OnEvent:                 onPipelineEvent,
-		PermissionRules:         cfg.Permissions.Rules,
-	})
-	if err != nil {
-		return err
-	}
-
-	for _, sr := range pipeRes.StageResults {
-		out.steps += sr.Steps
-	}
-	if !pipeRes.Accepted {
-		fmt.Fprintln(os.Stderr, "[pipeline] WARNING: Critic did not accept after all attempts — using last Coder output")
-	} else {
-		fmt.Fprintf(os.Stderr, "[pipeline] Critic accepted after %d attempt(s)\n", pipeRes.Attempts)
-	}
-	out.plan = newPlanArtifact(r.query, time.Now())
-	out.plan.Patches = pipeRes.Patches
-	out.plan.Ops = pipeRes.Ops
-	out.applyResp = pipeRes.ApplyResponse
 	return nil
 }
 

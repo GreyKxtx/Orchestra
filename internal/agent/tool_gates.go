@@ -107,8 +107,7 @@ func (a *Agent) gatePermissionRules(ctx context.Context, c *gateCall, _ []llm.Me
 	if len(a.opts.PermissionRules) == 0 {
 		return ""
 	}
-	subject := guard.SubjectForTool(c.name, c.input)
-	act, matched := guard.CheckPermissions(a.opts.PermissionRules, c.name, subject)
+	act, matched := guard.Decide(a.tools.WorkspaceRoot(), a.opts.PermissionRules, c.name, c.input)
 	if !matched {
 		return ""
 	}

@@ -157,22 +157,6 @@ provoke the failure through configuration, so it constructs the core with no
 injected LLM client and appends to `c.cfg.Agents` in memory, bypassing the
 validation every real entry point enforces. Precedent exists in the package.
 
-**5.8 `ui/desktop/src-tauri/src/boot.rs` parses and stores a `protocol_version`
-and never compares it to anything.** Harmless today because nothing reads it —
-and on this list because **it is the same shape as the bug the pin test exists
-to fix**. A stored-but-unchecked version is a pin waiting to be wired up at
-whatever number it happens to hold. When packaging lands, either compare it or
-delete it.
-
-**5.9 `SessionClose` does not wait for a cancelled turn to release the log.**
-The delete now happens before in-memory state is dropped and the error is
-returned truthfully, so a failure destroys nothing. It does not make the delete
-succeed while a turn is live. Acquiring `c.runMu` after `sess.Cancel()` would
-work but puts new blocking semantics into an RPC method, and a deadlock against
-a caller already holding `runMu` cannot be ruled out without analysis. Meanwhile
-on Windows, deleting a session during a live turn fails with a retryable error —
-a truthful failure in place of the false success it replaced.
-
 **5.10 The context estimate is emitted twice in one step after compaction.**
 `agent_run.go:261` fires `emitPromptContextEstimate` every step and `:244` fires
 it again after a compaction. Duplicate noise rather than a wrong number, since

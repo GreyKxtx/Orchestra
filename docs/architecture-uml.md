@@ -103,7 +103,7 @@ flowchart TB
         CB["CircuitBreaker"]
         TR["tools.Runner<br/>Call(name, input)"]
         REG["tools.Registry<br/>ListToolsForMode"]
-        PIPE["pipeline.Run<br/>Investigator→Coder→Critic"]
+        PIPE["workflow.Run<br/>стадии-скиллы, в т.ч. встроенный<br/>Investigator→Coder→Critic"]
     end
 
     subgraph L4[Patches — слой намерения и применения]
@@ -416,7 +416,8 @@ flowchart TB
     subgraph App[Слой 2 — приложение]
         direction LR
         core["internal/core"]
-        pipeline["internal/pipeline"]
+        workflow["internal/workflow"]
+        skillrun["internal/skillrun"]
     end
 
     subgraph Domain[Слой 3 — домен]
@@ -628,7 +629,7 @@ flowchart LR
 | Internal ops | `patch/ops/` |
 | Resolver | `patch/resolver/` |
 | Applier | `patch/applier/` |
-| Pipeline | `internal/pipeline/pipeline.go` |
+| Workflows, `--pipeline` | `internal/workflow/runner.go`, `internal/workflow/catalog/builtin/pipeline.yaml` |
 | CKG | `internal/ckg/` |
 | Runtime bridge | `ckg.IngestTrace`, `internal/cli/runtime.go` |
 | Versions | `protocol/version.go` |

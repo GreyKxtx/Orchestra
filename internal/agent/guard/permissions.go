@@ -3,9 +3,13 @@ package guard
 import (
 	"encoding/json"
 	"path"
+	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 
 	"github.com/orchestra/orchestra/internal/config"
+	"github.com/orchestra/orchestra/patch/fsutil"
 )
 
 // matchSubject reports whether pattern matches subject.
@@ -53,7 +57,7 @@ func matchSimpleGlob(pattern, s string) bool {
 	return true
 }
 
-// subjectForTool returns the string that permission rule patterns are matched
+// SubjectForTool returns the string that permission rule patterns are matched
 // against for the given tool name.
 //
 // Subject table (tool names are the short canonical forms used throughout the
@@ -68,29 +72,30 @@ func matchSimpleGlob(pattern, s string) bool {
 //	explore           → name argument
 //	(all others)      → "" (rules can still match by tool name with no pattern)
 func SubjectForTool(name string, input json.RawMessage) string {
-	key := subjectKey(name)
-	if key == "" {
-		return ""
+	// Decoded into the types the tools decode it into, so that both read the
+	// same call: encoding/json takes "PATH" for path, the last of two wins,
+	// and a null changes nothing. A field of the wrong type is an error the
+	// tool will report; the others are filled in all the same.
+	var in struct {
+		Command, URL, Path, Pattern, Name string
+
+		Args []string
 	}
-	var m map[string]json.RawMessage
-	if err := json.Unmarshal(input, &m); err != nil || m == nil {
-		return ""
-	}
-	raw, ok := m[key]
-	if !ok {
-		return ""
-	}
-	var s string
-	if err := json.Unmarshal(raw, &s); err != nil {
-		return ""
-	}
-	if name == "bash" {
+	_ = json.Unmarshal(input, &in)
+	switch subjectKey(name) {
+	case "command":
 		// The command as it runs: its arguments may come apart from it.
-		var args []string
-		_ = json.Unmarshal(m["args"], &args)
-		s = strings.Join(append([]string{s}, args...), " ")
+		return strings.Join(append([]string{in.Command}, in.Args...), " ")
+	case "url":
+		return in.URL
+	case "path":
+		return in.Path
+	case "pattern":
+		return in.Pattern
+	case "name":
+		return in.Name
 	}
-	return s
+	return ""
 }
 
 func subjectKey(name string) string {
@@ -107,6 +112,46 @@ func subjectKey(name string) string {
 		return "name"
 	}
 	return ""
+}
+
+// Decide is CheckPermissions for one call in the workspace at root. A path is
+// compared as the file it names: relative to root, with '/' and without "."
+// or "..", in the rule as in the call, whichever way each spells it.
+func Decide(root string, rules []config.PermissionRule, name string, input json.RawMessage) (action string, matched bool) {
+	subject := SubjectForTool(name, input)
+	if subjectKey(name) != "path" || strings.TrimSpace(subject) == "" {
+		return CheckPermissions(rules, name, subject)
+	}
+	rules = slices.Clone(rules)
+	for i, r := range rules {
+		if r.Pattern != "" {
+			rules[i].Pattern = relPath(root, r.Pattern)
+		}
+	}
+	return CheckPermissions(rules, name, relPath(root, subject))
+}
+
+// relPath is p, relative to root where it is absolute, in the one form two
+// spellings of a file share. Windows does not tell apart letter case, dots and
+// spaces at the end of a name, or a file and its stream.
+func relPath(root, p string) string {
+	p = strings.TrimSpace(p)
+	if filepath.IsAbs(p) {
+		if rel, err := filepath.Rel(root, p); err == nil {
+			p = rel
+		}
+	}
+	p = path.Clean(filepath.ToSlash(p))
+	if runtime.GOOS != "windows" {
+		return p
+	}
+	names := strings.Split(p, "/")
+	for i, n := range names {
+		if c := fsutil.CanonicalName(n); c != "" {
+			names[i] = c
+		}
+	}
+	return strings.Join(names, "/")
 }
 
 // CheckPermissions evaluates the ordered ruleset against the resolved tool name

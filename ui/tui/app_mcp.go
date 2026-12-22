@@ -1,8 +1,8 @@
 package tui
 
 import (
-	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -193,37 +193,23 @@ func (a *App) testMCPCmd(serverName string) tea.Cmd {
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		mgr, errs := mcp.NewManager(ctx, mcpCfg, filepath.Dir(cfgPath))
-		defer mgr.Close()
-
-		var b bytes.Buffer
-		defs := mgr.ListToolDefs()
-		if len(defs) == 0 && len(errs) == 0 {
-			b.WriteString("нет tools (сервер пуст или disabled)")
-		}
-		byServer := map[string][]string{}
-		for _, def := range defs {
-			parts := strings.SplitN(def.Function.Name, ":", 3)
-			if len(parts) != 3 {
-				continue
-			}
-			byServer[parts[1]] = append(byServer[parts[1]], def.Function.Name)
-		}
-		for _, srv := range mcpCfg.Servers {
-			if srv.Disabled {
+		var b strings.Builder
+		var failed []error
+		for _, srv := range mcp.Probe(ctx, mcpCfg, filepath.Dir(cfgPath)) {
+			switch {
+			case srv.Disabled:
 				fmt.Fprintf(&b, "▷ %s [disabled]\n", srv.Name)
 				continue
+			case srv.Err != nil:
+				failed = append(failed, &mcp.StartError{Server: srv.Name, Err: srv.Err})
+				continue
 			}
-			tools := byServer[srv.Name]
-			fmt.Fprintf(&b, "▶ %s — %d tool(s)\n", srv.Name, len(tools))
-			for _, name := range tools {
-				fmt.Fprintf(&b, "  %s\n", name)
+			fmt.Fprintf(&b, "▶ %s — %d tool(s)\n", srv.Name, len(srv.Tools))
+			for _, def := range srv.Tools {
+				fmt.Fprintf(&b, "  %s\n", def.Function.Name)
 			}
 		}
-		for _, e := range errs {
-			fmt.Fprintf(&b, "⚠ %v\n", e)
-		}
-		return mcpTestMsg{server: serverName, out: strings.TrimSpace(b.String())}
+		return mcpTestMsg{server: serverName, out: strings.TrimSpace(b.String()), err: errors.Join(failed...)}
 	}
 }
 
@@ -231,7 +217,11 @@ func (a *App) handleMCPTestMsg(m mcpTestMsg) {
 	a.showWelcome = false
 	a.chat.SetForceWelcome(false)
 	if m.err != nil {
-		a.session.AppendSystemNotice(state.SystemKindError, "mcp test: "+m.err.Error())
+		text := "mcp test: " + m.err.Error()
+		if m.out != "" {
+			text += "\n" + m.out
+		}
+		a.session.AppendSystemNotice(state.SystemKindError, text)
 		a.chat.SetMessages(a.session.Messages)
 		a.showToast("MCP ✗")
 		return

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -153,7 +154,7 @@ func NewManager(ctx context.Context, cfg config.MCPConfig, workDir string, hooks
 		// A server declaring neither transport used to be dropped in silence,
 		// so a typo'd key meant the server simply never appeared. Report it.
 		if len(srv.Command) == 0 && strings.TrimSpace(srv.URL) == "" {
-			errs = append(errs, fmt.Errorf("mcp server %q: no transport configured — set command for a local server or url for a remote one", srv.Name))
+			errs = append(errs, &StartError{srv.Name, errors.New("no transport configured — set command for a local server or url for a remote one")})
 			continue
 		}
 		enabled = append(enabled, srv)
@@ -181,7 +182,7 @@ func NewManager(ctx context.Context, cfg config.MCPConfig, workDir string, hooks
 
 	for i, r := range results {
 		if r.err != nil {
-			errs = append(errs, fmt.Errorf("mcp server %q: %w", enabled[i].Name, r.err))
+			errs = append(errs, &StartError{enabled[i].Name, r.err})
 			continue
 		}
 		m.clients = append(m.clients, r.c)

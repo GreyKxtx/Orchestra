@@ -54,6 +54,29 @@ func TestFillRetryLimits_ProviderAuto(t *testing.T) {
 	}
 }
 
+// "openai" names the protocol as often as the vendor: an endpoint without a
+// provider of its own goes by it. A local qwen behind it got the limits of a
+// frontier model, and its turn ended at the second malformed answer.
+func TestFillRetryLimits_OpenAIIsAProtocolToo(t *testing.T) {
+	for _, tc := range []struct {
+		provider, model string
+		want            int
+	}{
+		{"openai", "gpt-5.2", 1},
+		{"openai", "o3-mini", 1},
+		{"openai", "", 1},
+		{"openai", "qwen2.5-coder-7b-instruct", 5},
+		{"OpenAI", "my-finetune", 5},
+		{"anthropic", "claude-opus-5-6", 1},
+	} {
+		opts := Options{ModelLabel: tc.model}
+		FillRetryLimits(&opts, tc.provider)
+		if opts.MaxInvalidRetries != tc.want {
+			t.Errorf("%s/%s: MaxInvalidRetries = %d, want %d", tc.provider, tc.model, opts.MaxInvalidRetries, tc.want)
+		}
+	}
+}
+
 func TestResolveResponseFormat_LocalAutoSchema(t *testing.T) {
 	rf := ResolveResponseFormat(llm.LLMConfig{}, "lmstudio", ResponseFormatLegacyJSON)
 	if rf == nil || rf.Type != "json_schema" || len(rf.Schema) == 0 {

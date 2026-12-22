@@ -231,15 +231,8 @@ func (c *Core) startMCPServers() {
 	for _, err := range startErrs {
 		// Log to stderr — not a fatal error.
 		fmt.Fprintf(os.Stderr, "orchestra: mcp startup warning: %v\n", err)
-		msg := err.Error()
-		const prefix = `mcp server "`
-		if strings.HasPrefix(msg, prefix) {
-			rest := msg[len(prefix):]
-			if i := strings.Index(rest, `"`); i > 0 {
-				c.mcpStartErrs[rest[:i]] = msg
-			}
-		}
 	}
+	c.mcpStartErrs = mcp.StartErrorsByServer(startErrs)
 	c.mcpManager = mcpMgr
 	if !mcpMgr.IsEmpty() {
 		c.tools.SetMCPCaller(mcpMgr)

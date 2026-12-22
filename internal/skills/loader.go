@@ -75,6 +75,10 @@ func Parse(source string, r io.Reader) (*Skill, error) {
 		return nil, fmt.Errorf("skill %s: parse frontmatter: %w", source, err)
 	}
 
+	if s.Base != "" && s.Base != BaseBuild {
+		return nil, fmt.Errorf("skill %s: unknown base %q (expected %s)", source, s.Base, BaseBuild)
+	}
+
 	bodyBytes, err := io.ReadAll(br)
 	if err != nil {
 		return nil, fmt.Errorf("read body: %w", err)

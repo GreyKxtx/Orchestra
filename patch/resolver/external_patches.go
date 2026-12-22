@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/orchestra/orchestra/patch/fsutil"
 	"github.com/orchestra/orchestra/patch/ops"
@@ -315,7 +317,7 @@ func findAllMatchLines(haystack, needle string, cap int) []int {
 		// 1-based line number = 1 + number of '\n' in haystack[:absOff].
 		line := 1 + strings.Count(haystack[:absOff], "\n")
 		out = append(out, line)
-		idx = absOff + max(1, len(needle))
+		idx = absOff + 1
 	}
 	return out
 }
@@ -338,9 +340,24 @@ func findUnique(haystack string, needle string) (start int, end int, matches int
 		if matches > 1 {
 			return start, end, matches
 		}
-		idx = idx + j + max(1, len(needle))
+		idx += j + 1 // the next one may share lines with this one
 	}
 	return start, end, matches
+}
+
+// matchSpan is where a match of n bytes at at in norm, a normalised copy of
+// orig, lies in orig; idx maps the copy's bytes back. A blank line's spaces
+// are not in the copy. They belong to that line: to the match when it is the
+// block's first line, and not to it when the block ends on the line before.
+func matchSpan(orig, norm string, idx []int, at, n int) (start, end int) {
+	start, end = idx[at], idx[at+n]
+	if norm[at] == '\n' && (at == 0 || norm[at-1] == '\n') {
+		start = strings.LastIndexByte(orig[:start], '\n') + 1
+	}
+	if norm[at+n-1] == '\n' {
+		end = idx[at+n-1] + 1
+	}
+	return start, end
 }
 
 // lineTrimmedFind is a forgiving variant of findUnique that ignores trailing
@@ -352,32 +369,54 @@ func findUnique(haystack string, needle string) (start int, end int, matches int
 // caller treats matches==0 as StaleContent and matches>1 as AmbiguousMatch,
 // exactly like findUnique.
 func lineTrimmedFind(haystack, needle string) (start, end, matches int) {
-	if needle == "" {
-		return 0, 0, 0
-	}
-	normHay, hayMap := normalizeTrailingWS(haystack)
-	normNeedle, _ := normalizeTrailingWS(needle)
-	if normNeedle == "" {
-		return 0, 0, 0
-	}
+	return findNormalized(haystack, needle, normalizeTrailingWS, false)
+}
 
-	idx := 0
-	for {
-		j := strings.Index(normHay[idx:], normNeedle)
+// findNormalized looks for needle in haystack with both in the form normalize
+// gives them, and says where the match lies in haystack; lineStart takes only
+// a match at the start of a line. It counts up to 2 matches.
+func findNormalized(haystack, needle string, normalize func(string) (string, []int), lineStart bool) (start, end, matches int) {
+	norm, idx := normalize(haystack)
+	want, _ := normalize(needle)
+	if want == "" {
+		return 0, 0, 0
+	}
+	// A first line of spaces is a blank line; its "\n" is not the end of
+	// whatever line comes before the block.
+	if want[0] == '\n' && needle[0] != '\n' && needle[0] != '\r' {
+		lineStart = true
+	}
+	for from := 0; ; {
+		j := strings.Index(norm[from:], want)
 		if j < 0 {
-			break
-		}
-		matches++
-		if matches == 1 {
-			start = hayMap[idx+j]
-			end = hayMap[idx+j+len(normNeedle)]
-		}
-		if matches > 1 {
 			return start, end, matches
 		}
-		idx = idx + j + max(1, len(normNeedle))
+		at := from + j
+		from = at + 1 // the next match may share lines with this one
+		if lineStart && at > 0 && norm[at-1] != '\n' || cutsWord(norm, at, at+len(want)) {
+			continue
+		}
+		if matches++; matches > 1 {
+			return start, end, matches
+		}
+		start, end = matchSpan(haystack, norm, idx, at, len(want))
 	}
-	return start, end, matches
+}
+
+// cutsWord says whether s[start:end] begins or ends inside a word. An exact
+// search may, it says what it means; one that fits only roughly was written
+// for another line: "x = 1 " replaced in "x = 10" left the "0".
+func cutsWord(s string, start, end int) bool {
+	inside := func(at int) bool {
+		before, _ := utf8.DecodeLastRuneInString(s[:at])
+		after, _ := utf8.DecodeRuneInString(s[at:])
+		return isWordRune(before) && isWordRune(after)
+	}
+	return inside(start) || inside(end)
+}
+
+func isWordRune(r rune) bool {
+	return r == '_' || r != utf8.RuneError && (unicode.IsLetter(r) || unicode.IsDigit(r))
 }
 
 // normalizeTrailingWS returns:
@@ -525,6 +564,10 @@ func normalizeLeadingAndTrailingWS(s string) (normalized string, origIdx []int) 
 // line (e.g. "    hello" found at offset 4 of "        hello").
 func forgivingFind(haystack, needle string) (start, end, matches int, strategy string) {
 	start, end, matches = findUnique(haystack, needle)
+	if matches == 0 {
+		// The model writes "\n"; the same text in a CRLF file is as exact.
+		start, end, matches = findUnique(haystack, matchLineEndings(needle, haystack))
+	}
 	if matches != 0 {
 		return wholeLineBreak(haystack, start), end, matches, "exact"
 	}
@@ -562,69 +605,13 @@ func wholeLineBreak(haystack string, start int) int {
 }
 
 func indentFlexibleFind(haystack, needle string) (start, end, matches int) {
-	if needle == "" {
-		return 0, 0, 0
-	}
-	normHay, hayMap := normalizeLeadingAndTrailingWS(haystack)
-	normNeedle, _ := normalizeLeadingAndTrailingWS(needle)
-	if normNeedle == "" {
-		return 0, 0, 0
-	}
-
-	idx := 0
-	for {
-		j := strings.Index(normHay[idx:], normNeedle)
-		if j < 0 {
-			break
-		}
-		absJ := idx + j
-		// Reject matches that don't start at a line boundary.
-		if absJ != 0 && normHay[absJ-1] != '\n' {
-			idx = absJ + 1
-			continue
-		}
-		matches++
-		if matches == 1 {
-			start = hayMap[absJ]
-			end = hayMap[absJ+len(normNeedle)]
-		}
-		if matches > 1 {
-			return start, end, matches
-		}
-		idx = absJ + max(1, len(normNeedle))
-	}
-	return start, end, matches
+	return findNormalized(haystack, needle, normalizeLeadingAndTrailingWS, true)
 }
 
 // whitespaceNormalizedFind collapses runs of spaces/tabs within each line to a
 // single space (after CRLF→LF and per-line trailing trim). Phase 11 pass 4.
 func whitespaceNormalizedFind(haystack, needle string) (start, end, matches int) {
-	if needle == "" {
-		return 0, 0, 0
-	}
-	normHay, hayMap := normalizeWhitespaceInternal(haystack)
-	normNeedle, _ := normalizeWhitespaceInternal(needle)
-	if normNeedle == "" {
-		return 0, 0, 0
-	}
-
-	idx := 0
-	for {
-		j := strings.Index(normHay[idx:], normNeedle)
-		if j < 0 {
-			break
-		}
-		matches++
-		if matches == 1 {
-			start = hayMap[idx+j]
-			end = hayMap[idx+j+len(normNeedle)]
-		}
-		if matches > 1 {
-			return start, end, matches
-		}
-		idx = idx + j + max(1, len(normNeedle))
-	}
-	return start, end, matches
+	return findNormalized(haystack, needle, normalizeWhitespaceInternal, false)
 }
 
 // normalizeWhitespaceInternal normalises each line: CRLF→LF, trailing WS stripped,
@@ -739,9 +726,8 @@ func unescapeSearchString(s string) string {
 const boundaryTrimChars = " \t\r\n"
 
 // trimmedBoundaryFind trims whitespace only at the start/end of the whole search
-// block, finds the inner core in haystack, and maps back to original bytes.
-// The match takes back as many whitespace characters on each side as the block
-// had, a line break being one of them whether it is "\n" or "\r\n".
+// block, finds the inner core in haystack, and gives the match the whitespace
+// the block had around it, as far as the file has it (takeLead, takeTrail).
 // Phase 11 pass 6.
 func trimmedBoundaryFind(haystack, needle string) (start, end, matches int) {
 	unixNeedle := strings.ReplaceAll(needle, "\r\n", "\n")
@@ -749,45 +735,98 @@ func trimmedBoundaryFind(haystack, needle string) (start, end, matches int) {
 	if inner == "" {
 		return 0, 0, 0
 	}
-	leadTrim := len(unixNeedle) - len(strings.TrimLeft(unixNeedle, boundaryTrimChars))
-	trailTrim := len(unixNeedle) - len(strings.TrimRight(unixNeedle, boundaryTrimChars))
+	lead := unixNeedle[:len(unixNeedle)-len(strings.TrimLeft(unixNeedle, boundaryTrimChars))]
+	trail := unixNeedle[len(strings.TrimRight(unixNeedle, boundaryTrimChars)):]
 
-	idx := 0
-	for {
-		j := strings.Index(haystack[idx:], inner)
+	for from := 0; ; {
+		j := strings.Index(haystack[from:], inner)
 		if j < 0 {
-			break
-		}
-		absStart := idx + j
-		absEnd := absStart + len(inner)
-
-		expStart := absStart
-		for trimmed := 0; trimmed < leadTrim && expStart > 0 && isBoundaryWS(haystack[expStart-1]); trimmed++ {
-			expStart = wholeLineBreak(haystack, expStart-1)
-		}
-
-		expEnd := absEnd
-		for trimmed := 0; trimmed < trailTrim && expEnd < len(haystack) && isBoundaryWS(haystack[expEnd]); trimmed++ {
-			if strings.HasPrefix(haystack[expEnd:], "\r\n") {
-				expEnd++
-			}
-			expEnd++
-		}
-
-		matches++
-		if matches == 1 {
-			start, end = expStart, expEnd
-		}
-		if matches > 1 {
 			return start, end, matches
 		}
-		idx = absStart + max(1, len(inner))
+		at := from + j
+		from = at + 1
+		if cutsWord(haystack, at, at+len(inner)) ||
+			strings.Contains(lead, "\n") && !blankToLineStart(haystack, at) ||
+			strings.Contains(trail, "\n") && !blankToLineEnd(haystack, at+len(inner)) {
+			continue
+		}
+		if matches++; matches > 1 {
+			return start, end, matches
+		}
+		start, end = takeLead(haystack, at, lead), takeTrail(haystack, at+len(inner), trail)
 	}
-	return start, end, matches
 }
 
-func isBoundaryWS(b byte) bool {
-	return b == ' ' || b == '\t' || b == '\r' || b == '\n'
+func blankToLineStart(s string, at int) bool {
+	return strings.Trim(s[strings.LastIndexByte(s[:at], '\n')+1:at], " \t") == ""
+}
+
+func blankToLineEnd(s string, at int) bool {
+	line, _, _ := strings.Cut(s[at:], "\n")
+	return strings.Trim(line, " \t\r") == ""
+}
+
+// takeLead moves at back over the whitespace a block has in front of its text.
+// An indent is taken whole, whatever its width: a part of it left behind would
+// indent the replacement once more. A line break is taken only for one the
+// block has, and when the block has a blank line there, only the break of a
+// blank line.
+func takeLead(s string, at int, lead string) int {
+	if lead == "" {
+		return at
+	}
+	parts := strings.Split(lead, "\n")
+	for k := len(parts) - 1; ; k-- {
+		line := strings.LastIndexByte(s[:at], '\n') + 1
+		if !blankToLineStart(s, at) {
+			if k == len(parts)-1 {
+				for n := len(parts[k]); n > 0 && (s[at-1] == ' ' || s[at-1] == '\t'); n-- {
+					at--
+				}
+			}
+			return at
+		}
+		at = line
+		if k == 0 || line == 0 {
+			return at
+		}
+		brk := wholeLineBreak(s, line-1)
+		if !blankToLineStart(s, brk) && parts[k-1] != "" {
+			return at
+		}
+		at = brk
+	}
+}
+
+// takeTrail is takeLead for the other side.
+func takeTrail(s string, at int, trail string) int {
+	parts := strings.Split(trail, "\n")
+	for k, part := range parts {
+		eol := len(s)
+		if n := strings.IndexByte(s[at:], '\n'); n >= 0 {
+			eol = wholeLineBreak(s, at+n)
+		}
+		last := k == len(parts)-1
+		if strings.Trim(s[at:eol], " \t") != "" || last && k > 0 {
+			if last {
+				for n := len(part); n > 0 && at < eol && (s[at] == ' ' || s[at] == '\t'); n-- {
+					at++
+				}
+			}
+			return at
+		}
+		if part != "" || !last {
+			at = eol
+		}
+		if last || eol == len(s) {
+			return at
+		}
+		at = eol + 1
+		if s[eol] == '\r' {
+			at++
+		}
+	}
+	return at
 }
 
 // blockAnchorFind locates a multi-line block by matching trimmed first and last
@@ -945,7 +984,12 @@ func applyUnifiedDiff(original string, diffText string) (string, error) {
 	original = strings.ReplaceAll(original, "\r\n", "\n")
 	diffText = strings.ReplaceAll(diffText, "\r\n", "\n")
 
-	origLines, origHasNL := splitLines(original)
+	// The result ends as the original does, a new file with a line break (M15
+	// in audit ledger), unless the diff says otherwise.
+	origLines, endsWithNL := splitLines(original)
+	if original == "" {
+		endsWithNL = true
+	}
 	hunks, err := parseUnifiedDiff(diffText)
 	if err != nil {
 		return "", err
@@ -973,16 +1017,9 @@ func applyUnifiedDiff(original string, diffText string) (string, error) {
 		out = append(out, origLines[origIdx:target]...)
 		origIdx = target
 
+		var last byte
 		for _, l := range h.lines {
-			if l == "" {
-				// empty context/add/remove line (prefix-only) is valid
-				continue
-			}
-			prefix := l[0]
-			body := ""
-			if len(l) > 1 {
-				body = l[1:]
-			}
+			prefix, body := l[0], l[1:]
 			switch prefix {
 			case ' ':
 				if origIdx >= len(origLines) {
@@ -1004,29 +1041,20 @@ func applyUnifiedDiff(original string, diffText string) (string, error) {
 			case '+':
 				out = append(out, body)
 			case '\\':
-				// "\ No newline at end of file" - ignore
+				// "\ No newline at end of file", about the line above it: a
+				// removed one says the old file had none, any other that the
+				// new one has none.
+				endsWithNL = last == '-'
 			default:
 				return "", fmt.Errorf("invalid hunk line prefix: %q", prefix)
 			}
+			last = prefix
 		}
 	}
 
 	out = append(out, origLines[origIdx:]...)
 	res := strings.Join(out, "\n")
-	if origHasNL && res != "" {
-		res += "\n"
-	}
-	// If original was empty and had no newline, keep it as-is.
-	if origHasNL && original == "" && res == "" {
-		res = "\n"
-	}
-	// M15 in audit ledger: when adding lines to a previously-empty file,
-	// `origHasNL` is false (no newline to detect) so the trailing-newline
-	// rule above doesn't fire and the new file ends without `\n`. Almost
-	// every text format expects a trailing newline; add one when we wrote
-	// content into a brand-new file. The diff-as-creation path here is
-	// triggered by `oldStart == 0` (see hunk loop above).
-	if !origHasNL && original == "" && res != "" && !strings.HasSuffix(res, "\n") {
+	if endsWithNL && len(out) > 0 {
 		res += "\n"
 	}
 	// Restore CRLF if the original file used it. The hunk-line bodies
@@ -1075,32 +1103,20 @@ func parseUnifiedDiff(diffText string) ([]hunk, error) {
 			newCount = atoi(m[4])
 		}
 
+		// The header's counts say how long the body is: a removed "-- x" is
+		// "--- x" there, and no file header. Past them the body goes on to the
+		// next hunk or file, so that one longer than its header is refused
+		// below: applied anyway, it corrupted the file (H10 in audit ledger).
 		i++
 		var hLines []string
-		for i < len(lines) {
-			if strings.HasPrefix(lines[i], "@@") {
-				break
-			}
-			// Stop if next file header begins (rare when diff contains multiple files).
-			if strings.HasPrefix(lines[i], "diff --git ") || strings.HasPrefix(lines[i], "--- ") || strings.HasPrefix(lines[i], "+++ ") {
-				// treat as separator; next loop will skip until next @@
-				break
-			}
-			hLines = append(hLines, lines[i])
-			i++
-		}
-
-		// H10 in audit ledger: enforce that the actual `-`/` ` and
-		// `+`/` ` line counts inside the hunk match the header's
-		// oldCount/newCount declarations. A malformed hunk with
-		// "-3 +1" header but 5 actual `-` lines previously applied
-		// anyway and silently corrupted the file. `\ No newline at
-		// end of file` and entirely empty lines (some diff tools
-		// emit them) do not count toward either side.
 		var gotOld, gotNew int
-		for _, l := range hLines {
-			if l == "" || strings.HasPrefix(l, "\\") {
+		for ; i < len(lines) && !strings.HasPrefix(lines[i], "@@"); i++ {
+			l := lines[i]
+			switch full := gotOld >= oldCount && gotNew >= newCount; {
+			case full && (l == "" || isFileHeader(lines[i:])):
 				continue
+			case l == "":
+				l = " " // a blank line whose space was stripped, as git reads it
 			}
 			switch l[0] {
 			case ' ':
@@ -1111,6 +1127,7 @@ func parseUnifiedDiff(diffText string) ([]hunk, error) {
 			case '+':
 				gotNew++
 			}
+			hLines = append(hLines, l)
 		}
 		if gotOld != oldCount {
 			return nil, fmt.Errorf("hunk header @@-%d,%d +%d,%d@@ declares %d `-`/` ` lines but body has %d",
@@ -1133,14 +1150,16 @@ func parseUnifiedDiff(diffText string) ([]hunk, error) {
 	return hunks, nil
 }
 
+// isFileHeader says whether lines begin with the "--- a" and "+++ b" of a file.
+func isFileHeader(lines []string) bool {
+	return len(lines) > 1 && strings.HasPrefix(lines[0], "--- ") && strings.HasPrefix(lines[1], "+++ ")
+}
+
 func splitLines(s string) (lines []string, endsWithNewline bool) {
-	if strings.HasSuffix(s, "\n") {
-		endsWithNewline = true
-		s = strings.TrimSuffix(s, "\n")
-	}
 	if s == "" {
-		return nil, endsWithNewline
+		return nil, false
 	}
+	s, endsWithNewline = strings.CutSuffix(s, "\n")
 	return strings.Split(s, "\n"), endsWithNewline
 }
 

@@ -5,10 +5,12 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/orchestra/orchestra/internal/agent/guard"
 	"github.com/orchestra/orchestra/internal/contract"
 	"github.com/orchestra/orchestra/internal/plan"
 	"github.com/orchestra/orchestra/internal/roles"
 	"github.com/orchestra/orchestra/internal/tools"
+	"github.com/orchestra/orchestra/patch/patches"
 )
 
 // The tool list a mode offers is its boundary. It used to be advice only:
@@ -106,6 +108,25 @@ func (a *Agent) finalPatchRefusal(path string) error {
 		if err := check("write", input); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// finalPatchRuleRefusal applies the permission rules for write and edit to a
+// final.patches entry. A rule that asks asks per call, which the final answer
+// is not: the change has to come as one.
+func (a *Agent) finalPatchRuleRefusal(p patches.Patch) error {
+	tool := "edit"
+	if p.Type == patches.TypeFileWriteAtomic {
+		tool = "write"
+	}
+	input, _ := json.Marshal(map[string]string{"path": p.Path})
+	act, _ := guard.Decide(a.tools.WorkspaceRoot(), a.opts.PermissionRules, tool, input)
+	switch act {
+	case "deny":
+		return fmt.Errorf("%s: the permission rules deny %s on this file", p.Path, tool)
+	case "ask":
+		return fmt.Errorf("%s: the permission rules ask the user before %s on this file. Call the %s tool for it", p.Path, tool, tool)
 	}
 	return nil
 }

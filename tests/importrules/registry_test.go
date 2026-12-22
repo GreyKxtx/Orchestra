@@ -96,9 +96,9 @@ func TestAgentOptionsAreBuiltOnlyInApp(t *testing.T) {
 }
 
 // Every child agent is built and run by app.RunChild — the task runner, the
-// skills, the workflow stages and the pipeline's stages all go through it —
-// so a child gets its layer, the commit-or-drop of its edits, the containment
-// of a panic and its lifecycle events from one place (ARCH-7). The core
+// skills and the workflow stages all go through it — so a child gets its
+// layer, the commit-or-drop of its edits, the containment of a panic and its
+// lifecycle events from one place (ARCH-7). The core
 // builds the turn, the top-level agent, and nothing else may build one.
 func TestChildAgentsAreBuiltOnlyInApp(t *testing.T) {
 	root := repoRoot(t)
@@ -141,14 +141,28 @@ func TestChildAgentsAreBuiltOnlyInApp(t *testing.T) {
 }
 
 // The composition root sits below everything that launches an agent: core,
-// the CLI, the task runner, skills, workflow stages and the pipeline all call
-// it, so it may import none of them.
+// the CLI, the task runner, skills and workflow stages all call it, so it may
+// import none of them.
 func TestAppStaysBelowItsCallers(t *testing.T) {
 	root := repoRoot(t)
 	for _, dep := range listDeps(t, root, "./internal/app") {
-		for _, caller := range []string{"core", "cli", "tasks", "skillrun", "stageinvoke", "pipeline", "workflow"} {
+		for _, caller := range []string{"core", "cli", "tasks", "skillrun", "workflow"} {
 			if dep == modulePath+"/internal/"+caller {
 				t.Errorf("internal/app links %s, one of its callers", dep)
+			}
+		}
+	}
+}
+
+// A workflow is an order of stages, not a way to run them: it asks a
+// StageInvoker, and skillrun is the one there is. Linking an agent or the
+// tools here is how a second launcher of stages would begin.
+func TestWorkflowRunsNoAgents(t *testing.T) {
+	root := repoRoot(t)
+	for _, dep := range listDeps(t, root, "./internal/workflow") {
+		for _, below := range []string{"app", "agent", "tools", "skillrun"} {
+			if dep == modulePath+"/internal/"+below {
+				t.Errorf("internal/workflow links %s; stages run behind workflow.StageInvoker", dep)
 			}
 		}
 	}
