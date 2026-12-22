@@ -232,6 +232,9 @@ var (
 	// ErrCauseWaitAbandoned marks children cancelled because the parent's
 	// task_wait timed out or the parent turn ended.
 	ErrCauseWaitAbandoned = errors.New("cancelled: parent stopped waiting (wait timeout or turn end)")
+	// ErrCauseSpawnerStopped marks children cancelled because the agent they
+	// worked for was stopped at its step limit or by the circuit breaker.
+	ErrCauseSpawnerStopped = errors.New("cancelled: the agent that started it was stopped before it finished")
 	// ErrCauseShutdown marks children cancelled by TaskRunner.Close.
 	ErrCauseShutdown = errors.New("cancelled: task runner shutting down")
 	// ErrRunnerClosed refuses a spawn after TaskRunner.Close: the turn it
@@ -272,12 +275,12 @@ type taskEntry struct {
 	depth        int          // root children = 1
 	deps         []*taskEntry // must succeed before this one starts
 	goal         string       // first line of the goal, for the board
-	status       string       // queued|waiting_deps|running|done|error|timeout|cancelled
+	status       string       // queued|waiting_deps|running|done|incomplete|failed|error|timeout|cancelled
 	started      time.Time
 	finished     time.Time
 	worker       bool
 	fingerprint  string               // role + goal, to spot a task started twice (budget.go)
-	edited       []string             // files a successful worker changed
+	edited       []string             // files a successful worker changed, or a stopped task left changed
 	inbox        []agent.InboxMessage // live notes for the running child
 }
 
@@ -873,6 +876,9 @@ func (r *TaskRunner) runChild(ctx context.Context, taskID string, req agent.Subt
 	if runErr != nil {
 		return r.childFailed(ctx, c, hist, runErr)
 	}
+	if why, stopped := res.Incomplete(); stopped {
+		return r.childIncomplete(ctx, c, hist, res, why)
+	}
 	return r.childDone(ctx, c, hist, res)
 }
 
@@ -1247,6 +1253,7 @@ func classifyChildRunErr(ctx context.Context, runErr error) (status, errMsg stri
 	case errors.Is(cause, ErrCauseStaleContract),
 		errors.Is(cause, ErrCauseUserCancel),
 		errors.Is(cause, ErrCauseWaitAbandoned),
+		errors.Is(cause, ErrCauseSpawnerStopped),
 		errors.Is(cause, ErrCauseShutdown),
 		errors.Is(cause, ErrCauseTurnBudget):
 		return "cancelled", cause.Error()

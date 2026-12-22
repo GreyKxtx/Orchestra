@@ -33,6 +33,9 @@ var (
 	_ agent.AgencyRunner  = (*TaskRunner)(nil)
 	_ agent.SubtaskPoller = (*TaskRunner)(nil)
 	_ agent.SubtaskPoller = (*scopedRunner)(nil)
+
+	_ agent.SubtaskStopper = (*TaskRunner)(nil)
+	_ agent.SubtaskStopper = (*scopedRunner)(nil)
 )
 
 func (sr *scopedRunner) Spawn(ctx context.Context, req agent.SubtaskSpawnRequest) (string, error) {
@@ -402,7 +405,7 @@ func (r *TaskRunner) sendMessage(ctx context.Context, from agentScope, req agent
 		return nil, fmt.Errorf("send_message: %w", err)
 	}
 	reply := &agent.AgentMessageReply{To: to, TaskID: id, Status: res.Status, Reply: res.Result, Error: res.Error, Tainted: res.Tainted}
-	if res.Status == "done" && r.child.Agency.Threads {
+	if (res.Status == "done" || res.Status == statusIncomplete) && r.child.Agency.Threads {
 		history = append(history, llmMessage{Role: "user", Content: message}, llmMessage{Role: "assistant", Content: res.Result})
 		var trimmed int
 		history, trimmed = trimThread(history)

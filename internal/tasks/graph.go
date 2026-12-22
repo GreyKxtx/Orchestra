@@ -293,6 +293,36 @@ func (g *taskGraph) findLocked(id string) *taskEntry {
 	return nil
 }
 
+// unfinishedUnder is every task that has not ended and answers to owner — it
+// started them, or one of its tasks did; "" is the root, which answers for all
+// of them — in start order, with the board's row for each.
+func (g *taskGraph) unfinishedUnder(owner string) (rows []agent.TaskBoardEntry, entries []*taskEntry) {
+	board := g.board(time.Now())
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	for i, e := range g.all[:len(board)] {
+		if board[i].Finished || !e.finished.IsZero() || !g.answersToLocked(e, owner) {
+			continue
+		}
+		rows = append(rows, board[i])
+		entries = append(entries, e)
+	}
+	return rows, entries
+}
+
+func (g *taskGraph) answersToLocked(e *taskEntry, owner string) bool {
+	for e != nil && owner != "" {
+		if e.parentTaskID == owner {
+			return true
+		}
+		if e.parentTaskID == "" {
+			return false
+		}
+		e = g.findLocked(e.parentTaskID)
+	}
+	return e != nil
+}
+
 // lookup is any task of the turn by id, collected or not; nil when unknown.
 func (g *taskGraph) lookup(id string) *taskEntry {
 	g.mu.Lock()
@@ -536,14 +566,14 @@ func (g *taskGraph) records() []TaskRecord {
 }
 
 // verifiedEdits is what an integration check looks at: how many of entries
-// are workers that finished with edits, and the files they changed, in
-// first-seen order.
+// are workers whose edits were taken, a stopped one's included, and the files
+// they changed, in first-seen order.
 func (g *taskGraph) verifiedEdits(entries []*taskEntry) (workers int, files []string) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	seen := map[string]bool{}
 	for _, e := range entries {
-		if e == nil || !e.worker || e.status != "done" || len(e.edited) == 0 {
+		if e == nil || !e.worker || (e.status != "done" && e.status != statusIncomplete) || len(e.edited) == 0 {
 			continue
 		}
 		workers++

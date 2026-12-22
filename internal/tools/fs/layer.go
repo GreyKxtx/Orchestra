@@ -150,6 +150,22 @@ func (o *Overlay) Commit() ([]string, error) {
 	return paths, nil
 }
 
+// OwnPaths are the files staged in this overlay itself, sorted, without what
+// it sees of its owners.
+func (o *Overlay) OwnPaths() []string {
+	if o == nil {
+		return nil
+	}
+	o.mu.RLock()
+	defer o.mu.RUnlock()
+	paths := make([]string, 0, len(o.staged))
+	for _, sf := range o.staged {
+		paths = append(paths, sf.path)
+	}
+	sort.Strings(paths)
+	return paths
+}
+
 // Discard drops the layer's changes and returns the paths it dropped. A
 // no-op on a layer already merged.
 func (o *Overlay) Discard() []string {

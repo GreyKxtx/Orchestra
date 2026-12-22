@@ -447,10 +447,11 @@ func looksLikeWorkerResult(raw string) bool {
 		_, hasPath := m["path"]
 		_, hasWorker := m["worker_result"]
 		return hasPath || hasWorker
-	case "no_result":
+	case "no_result", "incomplete":
 		// no_result carries neither path nor worker_result: there is no result
 		// to carry, which is the whole point of it. The status alone identifies
-		// it, and it is the outcome the Lead can least afford to miss.
+		// it, and it is the outcome the Lead can least afford to miss. A worker
+		// stopped at its step limit (incomplete) gave no answer either.
 		return true
 	}
 	return false

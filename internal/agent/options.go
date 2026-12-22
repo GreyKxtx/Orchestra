@@ -68,6 +68,14 @@ type SubtaskPoller interface {
 	Poll(ctx context.Context, taskID string, timeoutMS int) (*SubtaskResult, error)
 }
 
+// SubtaskStopper is a SubtaskRunner that can end every task its agent is
+// answerable for: the whole turn's for the top-level agent, a child's own and
+// what they started for a child. It waits, for a bounded time, until they are
+// gone, and returns the ones it cancelled as they stood.
+type SubtaskStopper interface {
+	StopRunning(ctx context.Context) []TaskBoardEntry
+}
+
 // SubtaskSpawnRequest is the request for spawning a child agent task.
 type SubtaskSpawnRequest struct {
 	Goal         string
@@ -117,7 +125,10 @@ type SkillRunner interface {
 // SubtaskResult is the result returned by a completed child agent task.
 type SubtaskResult struct {
 	TaskID string `json:"task_id"`
-	Status string `json:"status"` // "done" | "cancelled" | "error"
+	// Status is "done", "incomplete" (stopped at the step limit or by the
+	// circuit breaker before it finished), "error", "timeout", "cancelled" or,
+	// from a wait that gave up, "still_running".
+	Status string `json:"status"`
 	Result string `json:"result,omitempty"`
 	Error  string `json:"error,omitempty"`
 	// Tainted names the untrusted source the child read, if it read one:
@@ -517,8 +528,16 @@ type Result struct {
 	MaxStepsExceeded bool
 
 	// StopReason is a stable machine token for the TUI:
-	//   "completed" | "partial" | "max_steps"
+	//   "completed" | "partial" | "max_steps" | "blocked"
+	// "blocked" is the circuit breaker ending a run that had changed files.
 	StopReason string
+	// StopDetail is what the circuit breaker said, when it ended the run.
+	StopDetail string
+
+	// CancelledTasks names the subtasks still at work when the run stopped
+	// before its final: they were cancelled, and what they had not committed
+	// went with them.
+	CancelledTasks []string
 
 	// HistoryRewritten is true when this run replaced the history array
 	// wholesale instead of only appending to it — either because compaction
@@ -551,6 +570,26 @@ type Result struct {
 	// human a rule for ORCHESTRA.md, instead of the count being silently
 	// discarded. nil on every other turn.
 	RuleSuggestion *RuleSuggestion
+}
+
+// Incomplete says whether the run was stopped before the model finished — by
+// the step limit or the circuit breaker — and what stopped it. Such a run
+// returns a result, not an error, because the work it did is real; whoever
+// asked for the work still has to know that it is not all of it.
+func (r *Result) Incomplete() (why string, stopped bool) {
+	switch {
+	case r == nil:
+		return "", false
+	case r.StopReason == "blocked":
+		why = fmt.Sprintf("stopped by the circuit breaker after %d steps", r.Steps)
+		if r.StopDetail != "" {
+			why += ": " + r.StopDetail
+		}
+		return why, true
+	case r.MaxStepsExceeded || r.StopReason == "max_steps":
+		return fmt.Sprintf("stopped at the step limit after %d steps", r.Steps), true
+	}
+	return "", false
 }
 
 // RuleSuggestion is a human-facing offer to turn a repeated anti-pattern

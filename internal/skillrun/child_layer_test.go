@@ -123,3 +123,20 @@ func TestRun_AnEmptyTaskRunsTheCommand(t *testing.T) {
 		t.Errorf("Text = %q", out.Text)
 	}
 }
+
+// A skill that ran out of steps is an error to whoever invoked it, with what
+// it had: the parent used to read "changed a.txt" and go on as if the job was
+// done.
+func TestRun_ASkillStoppedAtItsStepLimitIsAnError(t *testing.T) {
+	client := &scriptLLM{steps: []func() (*llm.CompleteResponse, error){
+		writeStep("a.txt", "1\\n"), writeStep("b.txt", "2\\n"), writeStep("c.txt", "3\\n"), writeStep("d.txt", "4\\n"),
+	}}
+	r, tr := newSkillRunner(t, client)
+	_, err := r.InvokeSkill(context.Background(), "writer", "write six files")
+	if err == nil || !strings.Contains(err.Error(), "step limit") || !strings.Contains(err.Error(), "a.txt") {
+		t.Fatalf("err = %v, want the limit and the files", err)
+	}
+	if got := tr.StagedFileContent(context.Background()); len(got) != 0 {
+		t.Fatalf("an unfinished skill's edits reached the turn: %v", got)
+	}
+}
