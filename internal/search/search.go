@@ -66,7 +66,8 @@ func SearchInProject(root string, query string, excludeDirs []string, opts Optio
 
 		// A link is not followed: it can lead out of the project, or to a file
 		// the next check would have left out. A pipe or a device is no text.
-		if !info.Mode().IsRegular() || toolpath.IsCredentialFile(filepath.ToSlash(path)) {
+		// Not "anything irregular": that is what a OneDrive file is.
+		if info.Mode()&notAFile != 0 || toolpath.IsCredentialFile(filepath.ToSlash(path)) {
 			return nil
 		}
 
@@ -104,6 +105,8 @@ func SearchInProject(root string, query string, excludeDirs []string, opts Optio
 
 	return matches, nil
 }
+
+const notAFile = os.ModeSymlink | os.ModeNamedPipe | os.ModeSocket | os.ModeDevice | os.ModeCharDevice
 
 func searchInFile(filePath string, content string, query string, queryLower string, opts Options) []Match {
 	var matches []Match
