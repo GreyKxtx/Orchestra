@@ -5352,4 +5352,47 @@ test("a subagent's checklist does not take the place of the turn's own", async (
   assert.deepEqual(b.inbound.filter((m) => m.type === "todosUpdate").map((m) => m.todos[0].content), ["mine"]);
 });
 
+// ---- one prompt after another ---------------------------------------------
+
+const promptButtons = (b) => b.elementById("overlay-options").querySelectorAll("button").map((n) => n.textContent);
+const askQuestion = (b, id, sessionId, question) =>
+  b.deliver({ jsonrpc: "2.0", id, method: "question/ask", params: { questions: [question], session_id: sessionId, turn_id: "t" } });
+const askPermission = (b, id, sessionId) =>
+  b.deliver({
+    jsonrpc: "2.0",
+    id,
+    method: "permission/request",
+    params: { tool: "bash", kind: "exec", description: "rm x", session_id: sessionId, turn_id: "t2" },
+  });
+
+test("a permission has none of the options of a question left in another chat", async () => {
+  const b = await handshake(loadBundle({ dom: true }));
+  askQuestion(b, "q", "s-1", { question: "Which?", options: ["Postgres", "SQLite"] });
+  await tick();
+  assert.equal(promptButtons(b).length, 2);
+  await openChat(b, "s-2");
+  askPermission(b, "p", "s-2");
+  await tick();
+  assert.deepEqual(promptButtons(b), []);
+  assert.ok(!b.elementById("overlay").classList.contains("hidden"), "the permission is not asked");
+});
+
+test("a permission has neither the options nor the field of a question the person stopped", async () => {
+  for (const question of [{ question: "Which?", options: ["Postgres", "SQLite"] }, { question: "Name?" }]) {
+    const b = await handshake(loadBundle({ dom: true }));
+    dispatch(b, sendMsg("hi"));
+    await tick();
+    askQuestion(b, "q", "s-1", question);
+    await tick();
+    dispatch(b, { type: "cancelTurn" });
+    const turn = b.sent.filter((m) => m.method === "session.message").pop();
+    b.deliver({ jsonrpc: "2.0", id: turn.id, error: { code: -32000, message: "request cancelled" } });
+    for (let i = 0; i < 6; i++) await tick();
+    askPermission(b, "p", "s-1");
+    await tick();
+    assert.deepEqual(promptButtons(b), []);
+    assert.ok(b.elementById("overlay-input").classList.contains("hidden"), "a field for typing stands under a permission");
+  }
+});
+
 /

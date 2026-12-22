@@ -9,6 +9,7 @@
   /** @param {any} request */
   function showPermissionOverlay(request) {
     if (!overlay || !overlayTitle || !overlayBody || !overlayActions) return;
+    hideOverlay(); // nothing of the prompt before it stays
     const isLSP = request.kind === "lsp.install" || request.tool === "lsp.install";
     overlayTitle.textContent = isLSP
       ? i18n("perm.install_lsp")
@@ -56,6 +57,7 @@
       host.postMessage({ type: "questionReply", answers: [] });
       return;
     }
+    hideOverlay();
     questionState = { questions, index: 0, answers: [], mode: "question" };
     renderQuestionStep();
   }

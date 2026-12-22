@@ -50,9 +50,8 @@
     if (displayedAsk ? displayedAsk.ask === ask : !ask) {
       return;
     }
-    const overlay = document.getElementById("overlay");
-    if (overlay) {
-      overlay.classList.add("hidden");
+    if (displayedAsk) {
+      toRenderer({ type: "asksDropped" });
     }
     displayedAsk = null;
     if (ask) {
