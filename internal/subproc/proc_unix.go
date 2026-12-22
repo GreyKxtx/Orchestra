@@ -8,6 +8,9 @@ import (
 	"time"
 )
 
+// termFor is how long a program asked to end has before it is made to.
+const termFor = 2 * time.Second
+
 // SetProcessGroup puts cmd in its own process group so KillProcessTree
 // can signal every descendant at once via syscall.Kill(-pgid). Without
 // this, `npx → node` style chains (MCP servers) and `gopls → builder`

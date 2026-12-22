@@ -10,13 +10,9 @@ import (
 	"time"
 )
 
-const (
-	// leftFor is how long a program the command left behind may go on holding
-	// the command's output once the command itself is done.
-	leftFor = 3 * time.Second
-	// termFor is how long a program asked to end has before it is made to.
-	termFor = 2 * time.Second
-)
+// leftFor is how long a program the command left behind may go on holding the
+// command's output once the command itself is done.
+const leftFor = 3 * time.Second
 
 // Tree is a command with everything it starts. Ending a shell does not end the
 // server or the test run it started, and those hold the shell's output open, so
