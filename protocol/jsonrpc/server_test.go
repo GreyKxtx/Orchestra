@@ -115,8 +115,8 @@ func TestWriter_ConcurrentWrites_NoInterleaving(t *testing.T) {
 }
 
 func TestServer_MessageTooLarge_ReturnsParseError(t *testing.T) {
-	// Default limit is 4MB; send a larger Content-Length without a body.
-	in := "Content-Length: 5000000\r\n\r\n"
+	// A Content-Length over the limit, without a body to say whose it is.
+	in := fmt.Sprintf("Content-Length: %d\r\n\r\n", DefaultMaxContentBytes+1)
 	var out strings.Builder
 
 	s := NewServer(testHandler{}, strings.NewReader(in), &out)

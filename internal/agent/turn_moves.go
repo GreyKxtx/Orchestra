@@ -1,9 +1,13 @@
 package agent
 
 import (
+	"bytes"
 	"encoding/json"
+	"fmt"
+	"io"
 	"os"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/orchestra/orchestra/internal/tools"
 	"github.com/orchestra/orchestra/internal/tools/toolpath"
@@ -59,12 +63,50 @@ func (a *Agent) beforeDiskMove(name string, input json.RawMessage) *diskMove {
 		m.isDir = true
 		return m
 	}
-	b, err := os.ReadFile(fromAbs)
+	m.before, err = moveBody(fromAbs, info.Size())
 	if err != nil {
 		return nil
 	}
-	m.before = string(b)
 	return m
+}
+
+// moveBodyMaxBytes is the longest file whose text goes into the turn's result
+// when it is deleted or renamed.
+const moveBodyMaxBytes = 256 * 1024
+
+// moveBody is what the result shows for a file that is about to move: its
+// text, or one line saying what it was when it is large or binary. The result
+// travels in one message, with the text in it twice for a rename, and nothing
+// reads a diff of a database dump. The line depends on the file alone, so a
+// file renamed and renamed back is still no change.
+func moveBody(abs string, size int64) (string, error) {
+	f, err := os.Open(abs)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, moveBodyMaxBytes+1))
+	if err != nil {
+		return "", err
+	}
+	whole := len(b) <= moveBodyMaxBytes
+	switch {
+	case bytes.IndexByte(b, 0) >= 0 || (whole && !utf8.Valid(b)):
+		return fmt.Sprintf("[binary file, %s: content not shown]\n", humanBytes(size)), nil
+	case !whole:
+		return fmt.Sprintf("[large file, %s: content not shown]\n", humanBytes(size)), nil
+	}
+	return string(b), nil
+}
+
+func humanBytes(n int64) string {
+	switch {
+	case n >= 1<<20:
+		return fmt.Sprintf("%.1f MB", float64(n)/(1<<20))
+	case n >= 1<<10:
+		return fmt.Sprintf("%.1f KB", float64(n)/(1<<10))
+	}
+	return fmt.Sprintf("%d bytes", n)
 }
 
 // afterDiskMove adds a delete or rename that happened to the turn's committed

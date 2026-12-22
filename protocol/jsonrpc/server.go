@@ -106,6 +106,11 @@ func (s *Server) Serve(ctx context.Context) error {
 			if errors.Is(err, io.EOF) {
 				return nil
 			}
+			var tooLarge *TooLargeError
+			if errors.As(err, &tooLarge) {
+				s.refuseTooLarge(tooLarge)
+				continue
+			}
 			// Parse error: respond with id=null.
 			_ = s.w.WriteMessage(Response{
 				JSONRPC: "2.0",
@@ -122,19 +127,11 @@ func (s *Server) Serve(ctx context.Context) error {
 		// Intercept client responses to server-initiated requests (no method field + non-null id).
 		var probe srvWireMsg
 		if json.Unmarshal(msg, &probe) == nil && probe.Method == "" && len(probe.ID) > 0 && string(probe.ID) != "null" {
-			id := normalizeID(probe.ID)
-			s.pMu.Lock()
-			ch, ok := s.pending[id]
-			if ok {
-				delete(s.pending, id)
+			reply := clientReply{result: probe.Result}
+			if probe.Error != nil {
+				reply = clientReply{err: &RPCError{Code: probe.Error.Code, Message: probe.Error.Message, Data: probe.Error.Data}}
 			}
-			s.pMu.Unlock()
-			if ok {
-				if probe.Error != nil {
-					ch <- clientReply{err: &RPCError{Code: probe.Error.Code, Message: probe.Error.Message, Data: probe.Error.Data}}
-				} else {
-					ch <- clientReply{result: probe.Result}
-				}
+			if s.deliver(probe.ID, reply) {
 				continue
 			}
 			// Stale or unknown response — fall through to parsePayload (will produce an error, which is fine).
@@ -195,20 +192,56 @@ func (s *Server) Serve(ctx context.Context) error {
 			cancel()
 
 			if callErr != nil {
-				_ = s.w.WriteMessage(Response{
+				_ = s.w.writeResponse(Response{
 					JSONRPC: "2.0",
 					ID:      req.ID,
 					Error:   toRPCError(callErr),
 				})
 				return
 			}
-			_ = s.w.WriteMessage(Response{
+			_ = s.w.writeResponse(Response{
 				JSONRPC: "2.0",
 				ID:      req.ID,
 				Result:  res,
 			})
 		}(req, reqCtx, cancel, idKey)
 	}
+}
+
+// deliver hands a client's reply to the server-initiated request waiting for
+// id, and says whether one was.
+func (s *Server) deliver(id json.RawMessage, r clientReply) bool {
+	key := normalizeID(id)
+	s.pMu.Lock()
+	ch, ok := s.pending[key]
+	delete(s.pending, key)
+	s.pMu.Unlock()
+	if ok {
+		ch <- r
+	}
+	return ok
+}
+
+// refuseTooLarge answers a message that was over the limit and was read past:
+// a request with its own id, a reply to the server's own request as that
+// request's error, and what cannot be told apart with id null.
+func (s *Server) refuseTooLarge(e *TooLargeError) {
+	id, method := e.addressee()
+	if method == "" && len(id) > 0 && s.deliver(id, clientReply{err: fmt.Errorf("jsonrpc: reply %w", e)}) {
+		return
+	}
+	if len(id) == 0 {
+		if method != "" {
+			return // a notification is never answered
+		}
+		_ = s.w.WriteMessage(Response{JSONRPC: "2.0", ID: json.RawMessage("null"), Error: &Error{
+			Code:    -32700,
+			Message: "Parse error",
+			Data:    map[string]any{"error": e.Error()},
+		}})
+		return
+	}
+	_ = s.w.WriteMessage(Response{JSONRPC: "2.0", ID: id, Error: e.rpcError()})
 }
 
 // handleCancelRequest interprets the params of `$/cancelRequest` and cancels
