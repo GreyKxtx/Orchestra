@@ -304,7 +304,6 @@ test("a stopped turn is not a failed one", async () => {
     await h.settle();
     const end = h.only("turnComplete").pop();
     assert.equal(end?.ok, ok, message);
-    const told = h.only("systemNote", "error").map((m) => m.type);
-    assert.deepEqual(told, [ok ? "systemNote" : "error"], message);
+    assert.deepEqual(h.only("error").map((m) => m.message), ok ? [] : [message]);
   }
 });
