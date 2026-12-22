@@ -82,9 +82,16 @@ func TestApplySearchReplace_SameEditOnACRLFFile(t *testing.T) {
 			want:    strings.Replace(crlfSheet, "two", "TWO", 1),
 		},
 		{
-			name: "whole lines, the search begins with a line break", pass: "line-trimmed",
+			name: "whole lines, the search begins with a line break", pass: "exact",
 			file:    "one  \ntwo\nthree\n",
 			search:  "\ntwo\nthree\n",
+			replace: "\nTWO\nthree\n",
+			want:    "one  \nTWO\nthree\n",
+		},
+		{
+			name: "whole lines, the search begins with a line break, and has a space too many", pass: "line-trimmed",
+			file:    "one  \ntwo\nthree\n",
+			search:  "\ntwo\nthree \n",
 			replace: "\nTWO\nthree\n",
 			want:    "one  \nTWO\nthree\n",
 		},

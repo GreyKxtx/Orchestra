@@ -650,7 +650,7 @@ func TestTrimmedBoundaryFind_Unit(t *testing.T) {
 		wantHits int
 	}{
 		{"leading newline in needle only", "foo\n", "\n\nfoo\n", 0, 4, 1},
-		{"needle trailing trim only", "foo   \n", "foo\n", 0, 4, 1},
+		{"needle trailing trim only", "foo   \n", "foo\n", 0, 7, 1}, // to the end of the line: the rest of it became a line of its own
 		{"two inner matches", "aa\naa\n", "\naa\n", 0, 3, 2},
 	}
 	for _, c := range cases {
