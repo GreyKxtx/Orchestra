@@ -1,14 +1,15 @@
 package lessons
 
 import (
-	"os"
 	"strings"
+
+	"github.com/orchestra/orchestra/patch/fsutil"
 )
 
 // LastEntryOfKind returns the newest lesson entry of the given kind for a dept.
 func LastEntryOfKind(projectRoot, dept string, kind Kind) (Entry, bool) {
 	path := lessonPath(projectRoot, dept)
-	data, err := os.ReadFile(path)
+	data, err := fsutil.ReadInWorkspace(projectRoot, path)
 	if err != nil {
 		return Entry{}, false
 	}

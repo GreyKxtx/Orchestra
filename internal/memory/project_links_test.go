@@ -1,0 +1,234 @@
+package memory
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/orchestra/orchestra/internal/lessons"
+)
+
+// linkFile makes link a symlink to target; Windows wants rights for that.
+func linkFile(t *testing.T, target, link string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, link); err != nil {
+		t.Skipf("cannot make a file symlink here: %v", err)
+	}
+}
+
+// linkedProject is a project and a folder beside it that it must not reach.
+func linkedProject(t *testing.T) (root, outside string) {
+	t.Helper()
+	setHome(t, t.TempDir())
+	return t.TempDir(), t.TempDir()
+}
+
+// linkMemoryDir links a directory of the project out of it.
+func linkMemoryDir(t *testing.T, root, rel, target string) {
+	t.Helper()
+	link := filepath.Join(root, filepath.FromSlash(rel))
+	if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	linkDir(t, target, link)
+}
+
+// everything is all the project's text that can reach the model from a store.
+func everything(s *Store, root string) string {
+	var b strings.Builder
+	b.WriteString(s.FormatInject(1 << 16))
+	for _, layer := range []string{"orchestra", "session", "repo", "lessons"} {
+		b.WriteString(s.Read(layer, "", 1<<16).Content)
+	}
+	for _, e := range s.List() {
+		b.WriteString(e.Path + " " + e.Preview + "\n")
+	}
+	for _, c := range collectSearchChunks(s, root) {
+		b.WriteString(c.text)
+	}
+	b.WriteString(lessons.FormatInject(root, "engineering"))
+	b.WriteString(lessons.FormatLeadInject(root))
+	if e, ok := lessons.LastEntryOfKind(root, "engineering", lessons.KindPattern); ok {
+		b.WriteString(e.Task)
+	}
+	return b.String()
+}
+
+func eagerStore(root string) *Store {
+	cfg := DefaultConfig()
+	cfg.Mode = ModeEager
+	return NewStore(root, "s1", cfg)
+}
+
+const outsideLesson = "\n## 2026-01-01 00:00 · pattern · engineering\n- task: SECRET\n"
+
+func TestProjectLinks_LinkedDirectoriesAreNotRead(t *testing.T) {
+	t.Run("the memory directory", func(t *testing.T) {
+		root, outside := linkedProject(t)
+		writeFile(t, filepath.Join(outside, "agent.md"), "\n---\n*2026-01-01T00:00:00Z*\n\nSECRET-agent\n")
+		writeFile(t, filepath.Join(outside, "other.md"), "SECRET-other")
+		writeFile(t, filepath.Join(outside, "sessions", "s1.md"), "SECRET-session")
+		writeFile(t, filepath.Join(outside, "lessons", "engineering.md"), outsideLesson)
+		linkMemoryDir(t, root, memoryRelDir, outside)
+		if got := everything(eagerStore(root), root); strings.Contains(got, "SECRET") {
+			t.Errorf("read through the link: %s", got)
+		}
+	})
+	t.Run("lessons", func(t *testing.T) {
+		root, outside := linkedProject(t)
+		writeFile(t, filepath.Join(outside, "engineering.md"), outsideLesson)
+		linkMemoryDir(t, root, lessons.RelDir, outside)
+		if got := everything(eagerStore(root), root); strings.Contains(got, "SECRET") {
+			t.Errorf("read through the link: %s", got)
+		}
+	})
+	t.Run("sessions", func(t *testing.T) {
+		root, outside := linkedProject(t)
+		writeFile(t, filepath.Join(outside, "s1.md"), "SECRET-session")
+		linkMemoryDir(t, root, memoryRelDir+"/sessions", outside)
+		if got := everything(eagerStore(root), root); strings.Contains(got, "SECRET") {
+			t.Errorf("read through the link: %s", got)
+		}
+	})
+	t.Run("a subfolder with its instructions", func(t *testing.T) {
+		root, outside := linkedProject(t)
+		writeFile(t, filepath.Join(root, "ORCHESTRA.md"), "ROOT RULES")
+		writeFile(t, filepath.Join(outside, "ORCHESTRA.md"), "SECRET")
+		writeFile(t, filepath.Join(outside, "ORCHESTRA.local.md"), "SECRET-local")
+		linkDir(t, outside, filepath.Join(root, "sub"))
+		if got := eagerStore(root).LazyOrchestra(filepath.Join(root, "sub")); got != "ROOT RULES" {
+			t.Errorf("got %q", got)
+		}
+	})
+}
+
+func TestProjectLinks_LinkedFiles(t *testing.T) {
+	t.Run("an instruction file out of the project gives way to the next name", func(t *testing.T) {
+		root, outside := linkedProject(t)
+		writeFile(t, filepath.Join(outside, "secret.md"), "SECRET")
+		linkFile(t, filepath.Join(outside, "secret.md"), filepath.Join(root, "ORCHESTRA.md"))
+		store := eagerStore(root)
+		if got := everything(store, root); strings.Contains(got, "SECRET") {
+			t.Errorf("read through the link: %s", got)
+		}
+		writeFile(t, filepath.Join(root, "AGENTS.md"), "NEXT RULES")
+		if got, name := FindProjectInstructions(root); got != "NEXT RULES" || name != "AGENTS.md" {
+			t.Errorf("got %q from %q", got, name)
+		}
+	})
+	t.Run("in a subfolder", func(t *testing.T) {
+		root, outside := linkedProject(t)
+		writeFile(t, filepath.Join(outside, "secret.md"), "SECRET")
+		linkFile(t, filepath.Join(outside, "secret.md"), filepath.Join(root, "pkg", "ORCHESTRA.md"))
+		if got := eagerStore(root).LazyOrchestra(filepath.Join(root, "pkg")); got != "" {
+			t.Errorf("got %q", got)
+		}
+	})
+	t.Run("the local overlay", func(t *testing.T) {
+		root, outside := linkedProject(t)
+		writeFile(t, filepath.Join(root, "ORCHESTRA.md"), "TEAM RULES")
+		writeFile(t, filepath.Join(outside, "secret.md"), "SECRET")
+		linkFile(t, filepath.Join(outside, "secret.md"), filepath.Join(root, localOrchestraFile))
+		if got := eagerStore(root).sliceLayer(layerOrchestra, 4096); got != "TEAM RULES" {
+			t.Errorf("got %q", got)
+		}
+	})
+	t.Run("memory files", func(t *testing.T) {
+		root, outside := linkedProject(t)
+		secret := filepath.Join(outside, "secret.md")
+		writeFile(t, secret, outsideLesson)
+		for _, rel := range []string{"agent.md", "other.md", "sessions/s1.md", "lessons/engineering.md"} {
+			linkFile(t, secret, filepath.Join(root, filepath.FromSlash(memoryRelDir+"/"+rel)))
+		}
+		if got := everything(eagerStore(root), root); strings.Contains(got, "SECRET") {
+			t.Errorf("read through the link: %s", got)
+		}
+	})
+	t.Run("a link inside the project is read", func(t *testing.T) {
+		root, _ := linkedProject(t)
+		writeFile(t, filepath.Join(root, "AGENTS.md"), "SHARED RULES")
+		linkFile(t, filepath.Join(root, "AGENTS.md"), filepath.Join(root, "ORCHESTRA.md"))
+		if got, name := FindProjectInstructions(root); got != "SHARED RULES" || name != "ORCHESTRA.md" {
+			t.Errorf("got %q from %q", got, name)
+		}
+	})
+	t.Run("the user's own linked file is read", func(t *testing.T) {
+		root, outside := linkedProject(t)
+		home := t.TempDir()
+		setHome(t, home)
+		writeFile(t, filepath.Join(outside, "dotfiles.md"), "MY RULES")
+		linkFile(t, filepath.Join(outside, "dotfiles.md"), filepath.Join(home, ".orchestra", "ORCHESTRA.md"))
+		if got := eagerStore(root).sliceLayer(layerUserOrchestra, 4096); got != "MY RULES" {
+			t.Errorf("got %q", got)
+		}
+	})
+}
+
+// The user's folder may itself be a link: it is theirs.
+func TestProjectLinks_TheUsersLinkedFolderIsRead(t *testing.T) {
+	root, outside := linkedProject(t)
+	home := t.TempDir()
+	setHome(t, home)
+	writeFile(t, filepath.Join(outside, "ORCHESTRA.md"), "MY RULES")
+	linkDir(t, outside, filepath.Join(home, ".orchestra"))
+	if got := eagerStore(root).sliceLayer(layerUserOrchestra, 4096); got != "MY RULES" {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestFindProjectInstructions_RelativeDir(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "ORCHESTRA.md"), "RULES")
+	t.Chdir(dir)
+	if got, _ := FindProjectInstructions("."); got != "RULES" {
+		t.Errorf("got %q", got)
+	}
+}
+
+// A note written through a link would land outside and could not be read back.
+func TestProjectLinks_NothingIsWrittenThroughALink(t *testing.T) {
+	writes := func(root string) map[string]error {
+		store := eagerStore(root)
+		out := map[string]error{}
+		_, _, out["project"] = store.Append("project", "a fact")
+		_, _, out["session"] = store.Append("session", "a fact")
+		out["lessons"] = lessons.AppendAgentNote(root, "engineering", "a note")
+		return out
+	}
+	empty := func(t *testing.T, dir string) {
+		t.Helper()
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range entries {
+			t.Errorf("written outside the project: %s", e.Name())
+		}
+	}
+	t.Run("a linked memory directory", func(t *testing.T) {
+		root, outside := linkedProject(t)
+		linkMemoryDir(t, root, memoryRelDir, outside)
+		for scope, err := range writes(root) {
+			if err == nil {
+				t.Errorf("%s: written through the link", scope)
+			}
+		}
+		empty(t, outside)
+	})
+	t.Run("files that lead nowhere yet", func(t *testing.T) {
+		root, outside := linkedProject(t)
+		for _, rel := range []string{"agent.md", "sessions/s1.md", "lessons/engineering.md"} {
+			linkFile(t, filepath.Join(outside, filepath.Base(rel)), filepath.Join(root, filepath.FromSlash(memoryRelDir+"/"+rel)))
+		}
+		for scope, err := range writes(root) {
+			if err == nil {
+				t.Errorf("%s: written through the link", scope)
+			}
+		}
+		empty(t, outside)
+	})
+}

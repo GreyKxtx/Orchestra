@@ -8,6 +8,7 @@ import (
 
 	"github.com/orchestra/orchestra/docs/examples"
 	"github.com/orchestra/orchestra/internal/memory"
+	"github.com/orchestra/orchestra/patch/fsutil"
 )
 
 // orchestraMDLanguagePlaceholder marks the spot in the template filled with
@@ -42,6 +43,11 @@ func ensureOrchestraMD(projectRoot string, dryRun bool, languages []string) (act
 		return "exists", "", nil
 	} else if !os.IsNotExist(statErr) {
 		return "", "", statErr
+	}
+	// A link that leads nowhere looks like no file, and writing would create
+	// its target.
+	if err := fsutil.CheckWriteInWorkspace(projectRoot, path); err != nil {
+		return "", "", err
 	}
 	if _, name := memory.FindProjectInstructions(projectRoot); name != "" {
 		return "exists", name, nil

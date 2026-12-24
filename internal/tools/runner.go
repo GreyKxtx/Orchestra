@@ -21,6 +21,7 @@ import (
 	"github.com/orchestra/orchestra/internal/permission"
 	"github.com/orchestra/orchestra/internal/tools/exec"
 	"github.com/orchestra/orchestra/internal/tools/fs"
+	"github.com/orchestra/orchestra/patch/fsutil"
 )
 
 // MCPCaller routes mcp:<server>:<tool> calls to the appropriate MCP server.
@@ -659,8 +660,9 @@ func (r *Runner) discoverInstructions(ctx context.Context, dir string) string {
 				// injected twice — once under a label naming a file that does
 				// not exist ("Instructions from internal/api/ORCHESTRA.md") and
 				// once under its real name. Only the directory's own file
-				// belongs at this level.
-				if _, statErr := os.Stat(candidate); statErr == nil {
+				// belongs at this level, and one that leads out of the
+				// project was not the source of the text.
+				if _, readErr := fsutil.ReadInWorkspace(root, candidate); readErr == nil {
 					rel, _ := filepath.Rel(root, candidate)
 					parts = append(parts, "Instructions from "+filepath.ToSlash(rel)+":\n"+text)
 				}

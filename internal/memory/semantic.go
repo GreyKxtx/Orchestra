@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/orchestra/orchestra/internal/lessons"
+	"github.com/orchestra/orchestra/patch/fsutil"
 )
 
 // SearchHit is one memory_search result.
@@ -65,7 +66,7 @@ func collectSearchChunks(store *Store, root string) []searchChunk {
 			if ent.IsDir() || !strings.HasSuffix(ent.Name(), ".md") {
 				continue
 			}
-			data, err := os.ReadFile(filepath.Join(dir, ent.Name()))
+			data, err := fsutil.ReadInWorkspace(root, filepath.Join(dir, ent.Name()))
 			if err != nil {
 				continue
 			}

@@ -272,11 +272,13 @@ func PersistTurnDigest(workspaceRoot, sessionID, digest string) error {
 	if digest == "" || !sessionfile.ValidID(sessionID) || workspaceRoot == "" {
 		return nil
 	}
-	dir := filepath.Join(workspaceRoot, ".orchestra", "memory", "sessions")
-	if err := os.MkdirAll(dir, 0755); err != nil {
+	path := turnDigestPath(workspaceRoot, sessionID)
+	if err := fsutil.CheckWriteInWorkspace(workspaceRoot, path); err != nil {
 		return err
 	}
-	path := filepath.Join(dir, sessionID+".turns.md")
+	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+		return err
+	}
 	entry := "\n---\n" + digest + "\n"
 	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
 	if err != nil {

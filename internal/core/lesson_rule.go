@@ -7,6 +7,7 @@ import (
 	"github.com/orchestra/orchestra/internal/agent"
 	"github.com/orchestra/orchestra/internal/lessons"
 	"github.com/orchestra/orchestra/internal/memory"
+	"github.com/orchestra/orchestra/patch/fsutil"
 	"github.com/orchestra/orchestra/protocol"
 	"github.com/orchestra/orchestra/protocol/wire"
 )
@@ -59,7 +60,13 @@ func appendProjectInstructionsLine(root, line string) error {
 	if name == "" {
 		name = "ORCHESTRA.md"
 	}
-	f, err := os.OpenFile(filepath.Join(root, name), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	path := filepath.Join(root, name)
+	// A linked file that leads out of the project counts as absent above, so
+	// the default name may be that very link.
+	if err := fsutil.CheckWriteInWorkspace(root, path); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 	if err != nil {
 		return err
 	}

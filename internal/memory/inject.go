@@ -7,6 +7,8 @@ import (
 	"sort"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/orchestra/orchestra/patch/fsutil"
 )
 
 // FormatInjectReport is FormatInject plus a compact per-layer byte
@@ -228,7 +230,7 @@ func (s *Store) sliceRepoMemory(maxBytes int, includeOtherFiles bool) string {
 	remaining := maxBytes
 
 	agentPath := filepath.Join(s.workspaceRoot, ".orchestra", "memory", "agent.md")
-	if data, err := os.ReadFile(agentPath); err == nil {
+	if data, err := fsutil.ReadInWorkspace(s.workspaceRoot, agentPath); err == nil {
 		entries := splitEntries(string(data))
 		if len(entries) > 0 {
 			// Ordered by type, then recency, so the budget is spent on the
@@ -264,7 +266,7 @@ func (s *Store) sliceRepoMemory(maxBytes int, includeOtherFiles bool) string {
 	}
 	sort.Strings(files)
 	for _, f := range files {
-		data, err := os.ReadFile(f)
+		data, err := fsutil.ReadInWorkspace(s.workspaceRoot, f)
 		if err != nil {
 			continue
 		}

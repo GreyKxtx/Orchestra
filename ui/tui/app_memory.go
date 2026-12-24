@@ -13,6 +13,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/orchestra/orchestra/internal/memory"
+	"github.com/orchestra/orchestra/patch/fsutil"
 	"github.com/orchestra/orchestra/ui/tui/state"
 )
 
@@ -295,6 +296,10 @@ type memoryOpenDoneMsg struct {
 func (a *App) cmdMemoryOpen() tea.Cmd {
 	root := a.cfg.WorkspaceRoot
 	target := memoryOpenTarget(root)
+	// The editor must not be handed a file outside the project.
+	if err := fsutil.CheckWriteInWorkspace(root, target); err != nil {
+		return func() tea.Msg { return memoryOpenDoneMsg{path: target, err: err} }
+	}
 	c := editorCommand(root)
 	return tea.ExecProcess(c, func(err error) tea.Msg {
 		return memoryOpenDoneMsg{path: target, err: err}

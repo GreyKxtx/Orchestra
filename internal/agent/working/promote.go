@@ -1,11 +1,11 @@
 package working
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/orchestra/orchestra/internal/sessionfile"
+	"github.com/orchestra/orchestra/patch/fsutil"
 )
 
 // splitPersistedDigests extracts digest bodies from a .turns.md file, oldest first.
@@ -28,7 +28,7 @@ func loadTurnDigests(workspaceRoot, sessionID string) []string {
 	if !sessionfile.ValidID(strings.TrimSpace(sessionID)) {
 		return nil
 	}
-	data, err := os.ReadFile(turnDigestPath(workspaceRoot, sessionID))
+	data, err := fsutil.ReadInWorkspace(workspaceRoot, turnDigestPath(workspaceRoot, sessionID))
 	if err != nil {
 		return nil
 	}

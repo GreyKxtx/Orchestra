@@ -126,3 +126,22 @@ func TestMaybeRunMemoryCommand_RefreshShowsTheLastInject(t *testing.T) {
 		t.Fatalf("refresh must show the last inject detail, messages: %+v", a.session.Messages)
 	}
 }
+
+// /memory open must not hand the editor a file outside the project.
+func TestCmdMemoryOpen_RefusesALinkOutOfTheProject(t *testing.T) {
+	root, target := t.TempDir(), filepath.Join(t.TempDir(), "profile")
+	if err := os.WriteFile(target, []byte("mine"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, filepath.Join(root, "ORCHESTRA.md")); err != nil {
+		t.Skipf("cannot make a file symlink here: %v", err)
+	}
+	a := &App{}
+	a.cfg.WorkspaceRoot = root
+
+	msg, ok := a.cmdMemoryOpen()().(memoryOpenDoneMsg)
+
+	if !ok || msg.err == nil {
+		t.Fatalf("the editor would open a file outside the project: %#v", msg)
+	}
+}

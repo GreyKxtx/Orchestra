@@ -40,11 +40,12 @@ const localOrchestraFile = "ORCHESTRA.local.md"
 
 // readOrchestraFile returns the content and filename of the first existing,
 // non-empty candidate in dir, with ORCHESTRA.local.md (if present) appended,
-// or ("", "") when nothing at all exists. root bounds what the files in dir
-// may @import: the project's root, of which dir may be a subfolder.
+// or ("", "") when nothing at all exists. root is the project's root, of which
+// dir may be a subfolder: the files in dir, and what they @import, are read
+// only if they resolve inside it.
 func readOrchestraFile(dir, root string) (content, name string) {
 	for _, n := range orchestraFallbackNames {
-		data, err := os.ReadFile(filepath.Join(dir, n))
+		data, err := fsutil.ReadInWorkspace(root, filepath.Join(dir, n))
 		if err != nil {
 			continue
 		}
@@ -66,7 +67,7 @@ func readOrchestraFile(dir, root string) (content, name string) {
 // readLocalOrchestra returns ORCHESTRA.local.md's trimmed content (with its
 // own @import lines expanded), or "".
 func readLocalOrchestra(dir, root string) string {
-	data, err := os.ReadFile(filepath.Join(dir, localOrchestraFile))
+	data, err := fsutil.ReadInWorkspace(root, filepath.Join(dir, localOrchestraFile))
 	if err != nil {
 		return ""
 	}
@@ -186,7 +187,7 @@ func (s *Store) List() []LayerSummary {
 				continue
 			}
 			f := filepath.Join(memDir, e.Name())
-			data, err := os.ReadFile(f)
+			data, err := fsutil.ReadInWorkspace(s.workspaceRoot, f)
 			if err != nil {
 				continue
 			}
@@ -206,7 +207,7 @@ func (s *Store) List() []LayerSummary {
 				continue
 			}
 			f := filepath.Join(s.workspaceRoot, filepath.FromSlash(lessons.RelDir), e.Name())
-			data, err := os.ReadFile(f)
+			data, err := fsutil.ReadInWorkspace(s.workspaceRoot, f)
 			if err != nil {
 				continue
 			}

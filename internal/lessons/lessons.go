@@ -99,6 +99,10 @@ func Append(projectRoot string, e Entry) error {
 	}
 	dept := NormalizeDept(e.Dept)
 	path := lessonPath(projectRoot, dept)
+	// Before MkdirAll and the lock file, which write too.
+	if err := fsutil.CheckWriteInWorkspace(projectRoot, path); err != nil {
+		return fmt.Errorf("lessons: %w", err)
+	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return fmt.Errorf("lessons mkdir: %w", err)
 	}
@@ -237,7 +241,7 @@ func Tail(projectRoot, dept string, maxBytes int) string {
 		maxBytes = defaultInjectBytes
 	}
 	path := lessonPath(projectRoot, dept)
-	data, err := os.ReadFile(path)
+	data, err := fsutil.ReadInWorkspace(projectRoot, path)
 	if err != nil {
 		return ""
 	}
@@ -320,7 +324,7 @@ func FormatLeadInject(projectRoot string) string {
 }
 
 func readLessonFile(projectRoot, dept string) string {
-	data, err := os.ReadFile(lessonPath(projectRoot, dept))
+	data, err := fsutil.ReadInWorkspace(projectRoot, lessonPath(projectRoot, dept))
 	if err != nil {
 		return ""
 	}

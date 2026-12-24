@@ -68,7 +68,7 @@ func (s *Store) readSessionFile(maxBytes int) string {
 	if !s.cfg.SessionEnabled || s.sessionID == "" {
 		return ""
 	}
-	data, err := os.ReadFile(s.sessionFilePath())
+	data, err := fsutil.ReadInWorkspace(s.workspaceRoot, s.sessionFilePath())
 	if err != nil {
 		return ""
 	}
@@ -138,6 +138,10 @@ func (s *Store) AppendEntryFrom(scope, entryType, content, source string) (Appen
 			return AppendResult{}, fmt.Errorf("no active session — use scope project or start a session")
 		}
 		dir := filepath.Join(s.workspaceRoot, ".orchestra", "memory", "sessions")
+		// Before MkdirAll and the lock file, which write too.
+		if err := fsutil.CheckWriteInWorkspace(s.workspaceRoot, s.sessionFilePath()); err != nil {
+			return AppendResult{}, err
+		}
 		if err := os.MkdirAll(dir, 0755); err != nil {
 			return AppendResult{}, err
 		}
@@ -159,6 +163,9 @@ func (s *Store) AppendEntryFrom(scope, entryType, content, source string) (Appen
 		rel = "~/.orchestra/memory.md"
 	default:
 		dir := filepath.Join(s.workspaceRoot, ".orchestra", "memory")
+		if err := fsutil.CheckWriteInWorkspace(s.workspaceRoot, filepath.Join(dir, "agent.md")); err != nil {
+			return AppendResult{}, err
+		}
 		if err := os.MkdirAll(dir, 0755); err != nil {
 			return AppendResult{}, err
 		}

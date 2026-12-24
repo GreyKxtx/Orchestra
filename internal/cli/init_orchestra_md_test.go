@@ -151,3 +151,19 @@ func TestRunInit_ReRunOnOlderProjectBackfillsOrchestraMD(t *testing.T) {
 		t.Fatalf("re-running init on an older project must backfill ORCHESTRA.md: %v", err)
 	}
 }
+
+// init must not create the file a dangling ORCHESTRA.md link points at.
+func TestEnsureOrchestraMD_DoesNotWriteThroughADanglingLink(t *testing.T) {
+	root, target := t.TempDir(), filepath.Join(t.TempDir(), "profile")
+	if err := os.Symlink(target, filepath.Join(root, "ORCHESTRA.md")); err != nil {
+		t.Skipf("cannot make a file symlink here: %v", err)
+	}
+	for _, dryRun := range []bool{true, false} {
+		if action, _, err := ensureOrchestraMD(root, dryRun, nil); err == nil {
+			t.Errorf("dryRun=%v: %s", dryRun, action)
+		}
+	}
+	if _, err := os.Stat(target); err == nil {
+		t.Error("a file appeared outside the project")
+	}
+}

@@ -4,7 +4,9 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -136,5 +138,32 @@ func TestInstructionSeen_IsBounded(t *testing.T) {
 	}
 	if len(s.sets) != maxInstructionAgents || len(s.order) != maxInstructionAgents {
 		t.Fatalf("kept %d sets, want %d", len(s.sets), maxInstructionAgents)
+	}
+}
+
+// A linked folder's file is not read, and the root's text must not be handed
+// out under its name.
+func TestDiscoverInstructions_FolderLinkedOutOfTheProject(t *testing.T) {
+	dir, outside := t.TempDir(), t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "ORCHESTRA.md"), []byte("ROOT RULES"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(outside, "ORCHESTRA.md"), []byte("SECRET"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sub := filepath.Join(dir, "sub")
+	if runtime.GOOS == "windows" {
+		if out, err := exec.Command("cmd", "/c", "mklink", "/J", sub, outside).CombinedOutput(); err != nil {
+			t.Skipf("mklink: %v: %s", err, out)
+		}
+	} else if err := os.Symlink(outside, sub); err != nil {
+		t.Skip(err)
+	}
+
+	r := testMemoryRunner(t, dir)
+	got := r.discoverInstructions(context.Background(), sub)
+
+	if strings.Contains(got, "SECRET") || strings.Contains(got, "sub/ORCHESTRA.md") || strings.Count(got, "ROOT RULES") != 1 {
+		t.Fatalf("got:\n%s", got)
 	}
 }
