@@ -141,7 +141,7 @@
         search.value = "";
         context.value = "0";
         panel.hidden = false;
-        release = stCloser(close);
+        release = stCloser(close, panel);
         paint();
       },
     };

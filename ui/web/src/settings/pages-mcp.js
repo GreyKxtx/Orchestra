@@ -199,11 +199,9 @@
     body.hidden = true;
     item.append(bar, status, body);
     let form = null;
-    let release = () => {};
     const close = () => {
       body.hidden = true;
       head.setAttribute("aria-expanded", "false");
-      release();
     };
     const open = () => {
       if (!body.hidden) return;
@@ -211,10 +209,6 @@
       if (first) form = stServerForm(body, name);
       body.hidden = false;
       head.setAttribute("aria-expanded", "true");
-      release = stCloser(() => {
-        close();
-        head.focus();
-      });
       form.show();
       if (first) form.probe();
     };

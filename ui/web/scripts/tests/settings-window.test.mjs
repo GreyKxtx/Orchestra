@@ -3,6 +3,7 @@
 //
 // Run: node ui/web/scripts/tests/settings-window.test.mjs
 
+import { createRequire } from "node:module";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -431,19 +432,55 @@ test("trust is granted and revoked only by its buttons", () => {
 
 // ---- Escape, the open page, another project -----------------------------------
 
-test("Escape closes what is open, then the search, then the window", () => {
+// An expanded form is part of its page, not something laid over it: only the
+// question before a removal and the list of a role's models take Escape first.
+test("Escape closes a question or a list, then the search, then the window", () => {
   const w = filled();
   w.open("p");
-  w.search("temp");
+  w.one('[data-go="roles"]').click();
+  w.one('[data-pick="focused"]').click();
   w.posted.length = 0;
   w.escape();
-  assert.equal(w.row("provider:p").querySelector(".st-item-body").hidden, true);
-  assert.equal(w.one("#st-search").value, "temp");
+  assert.equal(w.row("role:focused").querySelector(".st-picker").hidden, true);
+  assert.deepEqual(w.posted, []);
+  w.search("temp");
   w.escape();
   assert.equal(w.one("#st-search").value, "");
   assert.deepEqual(w.posted, []);
   w.escape();
   assert.equal(w.last("backToChat").type, "backToChat");
+  assert.equal(w.row("provider:p").querySelector(".st-item-body").hidden, false, "the form stays as it was");
+});
+
+test("a list that is not on screen does not take an Escape", () => {
+  const w = filled();
+  w.one('[data-go="roles"]').click();
+  w.one('[data-pick="focused"]').click();
+  w.one('[data-go="appearance"]').click();
+  w.posted.length = 0;
+  w.escape();
+  assert.equal(w.last("backToChat")?.type, "backToChat");
+});
+
+test("Enter in the search opens the place and presses nothing there", () => {
+  for (const query of ["read files", "theme", "max tokens"]) {
+    const w = filled();
+    w.search(query);
+    let kept = false;
+    w.fire(w.one("#st-search"), "keydown", { key: "Enter", preventDefault: () => (kept = true) });
+    assert.ok(kept, query + ": the key press goes on to whatever gets the focus");
+    assert.notEqual(w.document.activeElement.tagName, "BUTTON", query);
+    assert.equal(w.one("#st-search").value, "", query);
+  }
+});
+
+test("a question starts on the way back, not on yes", () => {
+  const w = filled();
+  w.open("server:gh");
+  w.one('[data-act="deleteMCP"]').click();
+  const at = w.document.activeElement;
+  assert.equal(at.getAttribute("data-yes"), null);
+  assert.equal(at.textContent, "Cancel");
 });
 
 test("the open page and its scroll are there again when the window is opened again", () => {
@@ -539,4 +576,41 @@ test("trust from the settings page is the core's workspace.trust", async () => {
   s.b.postFromFrame("settings-frame", { type: "trust", revoke: true, rid: 4 });
   await s.answer();
   assert.deepEqual(plain(s.b.sent.filter((m) => m.method === "workspace.trust")[1].params), { revoke: true });
+});
+
+// ---- the editor's panel over the same host code -----------------------------
+
+test("the editor's panel saves auto-explore as the config states it", async () => {
+  const { coreSettings } = createRequire(import.meta.url)("../../../vscode/src/shared/coreSettings.js");
+  // index.status as the core words it, with the setting switched off.
+  const core = coreSettings(async () => ({ embed: { model: "m", semantic_auto_explore: false }, limits: {}, graph: {} }));
+  const index = await core.getIndexStatus();
+  assert.equal(index.embed.semantic_auto_explore, false);
+
+  const vscode = path.join(root, "..", "vscode", "media");
+  const document = miniDocument();
+  document.parseInto(document.body, fs.readFileSync(path.join(vscode, "settings-body.html"), "utf8"));
+  const made = document.getElementById;
+  document.getElementById = (id) => document.body.descendants().find((n) => n.id === id) || made.call(document, id);
+  document.querySelectorAll = (s) => document.body.querySelectorAll(s);
+  const listeners = [];
+  const posted = [];
+  const page = {
+    document,
+    console,
+    setTimeout,
+    clearTimeout,
+    navigator: { language: "en" },
+    addEventListener: (type, f) => type === "message" && listeners.push(f),
+    removeEventListener() {},
+    acquireVsCodeApi: () => ({ postMessage: (m) => posted.push(plain(m)), getState: () => undefined, setState() {} }),
+  };
+  page.window = page;
+  vm.createContext(page);
+  vm.runInContext(fs.readFileSync(path.join(vscode, "settings.bundle.js"), "utf8"), page);
+  listeners.forEach((f) => f({ data: plain({ type: "state", index }) }));
+  document.getElementById("saveIndex").click();
+  const sent = posted.find((m) => m.type === "saveIndex");
+  assert.ok(sent, "the panel posted no save");
+  assert.equal(sent.semanticAutoExplore, false);
 });

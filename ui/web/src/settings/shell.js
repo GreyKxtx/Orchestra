@@ -18,7 +18,7 @@
     pages: [],
     current: "",
     query: "",
-    /** Open editors and lists, the last opened on top: what Escape closes first. */
+    /** Open questions and lists, the last opened on top: what Escape closes first. */
     closers: [],
     /** A navigation asked for before its page could be shown. */
     wanted: "",
@@ -82,17 +82,26 @@
 
   // ---- what Escape closes ------------------------------------------------
 
-  /** @param {() => void} close @returns {() => void} takes it off the list */
-  function stCloser(close) {
-    st.closers.push(close);
+  /**
+   * For what is laid over a page: a question, a list to pick from. A form that
+   * is open is part of its page.
+   * @param {() => void} close @param {any} node what Escape would take away
+   * @returns {() => void} takes it off the list
+   */
+  function stCloser(close, node) {
+    const entry = { close, node };
+    st.closers.push(entry);
     return () => {
-      const at = st.closers.indexOf(close);
+      const at = st.closers.indexOf(entry);
       if (at >= 0) st.closers.splice(at, 1);
     };
   }
 
   function stEscape() {
-    if (st.closers.length) return st.closers.pop()();
+    // Only what can be seen: not a list left open on a page that was left.
+    for (let i = st.closers.length - 1; i >= 0; i--) {
+      if (stOnScreen(st.closers[i].node)) return st.closers.splice(i, 1)[0].close();
+    }
     if (st.query) return stSearch("");
     vscode.postMessage({ type: "backToChat" });
   }
@@ -285,8 +294,11 @@
     row.scrollIntoView({ block: "center" });
     row.classList.add("st-found");
     setTimeout(() => row.classList.remove("st-found"), 1600);
-    const control = row.querySelector("input, select, textarea, button");
-    if (control) control.focus();
+    // A field, or the row itself: never a button, which the key that brought the
+    // person here could press.
+    const field = Array.from(row.querySelectorAll("input, select, textarea")).find(stOnScreen);
+    if (!field) row.setAttribute("tabindex", "-1");
+    (field || row).focus();
   }
 
   // ---- the parent's messages ----------------------------------------------
@@ -388,6 +400,8 @@
     search.addEventListener("input", () => stSearch(search.value));
     search.addEventListener("keydown", (ev) => {
       if (ev.key !== "Enter") return;
+      // The focus moves below; the press must not follow it.
+      ev.preventDefault();
       const first = stNode("st-results").querySelector(".st-result");
       if (first) first.click();
     });

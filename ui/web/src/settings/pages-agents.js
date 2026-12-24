@@ -115,7 +115,6 @@
     const body = stEl("div", "st-item-body");
     body.hidden = true;
     item.append(head, body);
-    let release = () => {};
     let tools = null;
     let form = null;
     const now = () => stAgents().find((a) => a.name === name) || { name: "", system_prompt: "", tools: [] };
@@ -151,17 +150,12 @@
     const close = () => {
       body.hidden = true;
       head.setAttribute("aria-expanded", "false");
-      release();
     };
     const open = () => {
       if (!body.hidden) return;
       if (!form) fill();
       body.hidden = false;
       head.setAttribute("aria-expanded", "true");
-      release = stCloser(() => {
-        close();
-        head.focus();
-      });
       tools.show(now().tools);
     };
     body.stOpen = open;

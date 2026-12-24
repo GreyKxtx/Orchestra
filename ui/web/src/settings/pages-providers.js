@@ -47,7 +47,6 @@
     const body = stEl("div", "st-item-body");
     body.hidden = true;
     item.appendChild(body);
-    let release = () => {};
     const now = () => stProviders().find((x) => x.key === key) || p;
     let filled = false;
     let refreshModels = () => {};
@@ -162,17 +161,12 @@
     const close = () => {
       body.hidden = true;
       head.setAttribute("aria-expanded", "false");
-      release();
     };
     const open = () => {
       if (!body.hidden) return;
       if (!filled) fill();
       body.hidden = false;
       head.setAttribute("aria-expanded", "true");
-      release = stCloser(() => {
-        close();
-        head.focus();
-      });
       refreshModels();
     };
     body.stOpen = open;

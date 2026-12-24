@@ -220,6 +220,12 @@
     return { row, status };
   }
 
+  /** Whether nothing above `node` hides it. @param {any} node */
+  function stOnScreen(node) {
+    for (let n = node; n; n = n.parentNode) if (n.hidden) return false;
+    return true;
+  }
+
   /** A button that asks once more, in place, before it does what it says. */
   function stConfirm(label, question, onYes) {
     const node = stEl("span", "st-confirm");
@@ -236,9 +242,11 @@
         onYes();
       }, "danger");
       yes.setAttribute("data-yes", "");
-      node.append(stEl("span", "", question), yes, stButton(i18n("start.cancel"), () => (back(), button.focus())));
-      release = stCloser(() => (back(), button.focus()));
-      yes.focus();
+      const no = stButton(i18n("start.cancel"), () => (back(), button.focus()));
+      node.append(stEl("span", "", question), yes, no);
+      release = stCloser(() => (back(), button.focus()), node);
+      // On the way back: the key that asked the question can still be down.
+      no.focus();
     }, "danger");
     node.appendChild(button);
     return { node, button };

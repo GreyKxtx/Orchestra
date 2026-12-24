@@ -3182,6 +3182,12 @@
     return { row, status };
   }
 
+  /** Whether nothing above `node` hides it. @param {any} node */
+  function stOnScreen(node) {
+    for (let n = node; n; n = n.parentNode) if (n.hidden) return false;
+    return true;
+  }
+
   /** A button that asks once more, in place, before it does what it says. */
   function stConfirm(label, question, onYes) {
     const node = stEl("span", "st-confirm");
@@ -3198,9 +3204,11 @@
         onYes();
       }, "danger");
       yes.setAttribute("data-yes", "");
-      node.append(stEl("span", "", question), yes, stButton(i18n("start.cancel"), () => (back(), button.focus())));
-      release = stCloser(() => (back(), button.focus()));
-      yes.focus();
+      const no = stButton(i18n("start.cancel"), () => (back(), button.focus()));
+      node.append(stEl("span", "", question), yes, no);
+      release = stCloser(() => (back(), button.focus()), node);
+      // On the way back: the key that asked the question can still be down.
+      no.focus();
     }, "danger");
     node.appendChild(button);
     return { node, button };
@@ -3225,7 +3233,7 @@
     pages: [],
     current: "",
     query: "",
-    /** Open editors and lists, the last opened on top: what Escape closes first. */
+    /** Open questions and lists, the last opened on top: what Escape closes first. */
     closers: [],
     /** A navigation asked for before its page could be shown. */
     wanted: "",
@@ -3289,17 +3297,26 @@
 
   // ---- what Escape closes ------------------------------------------------
 
-  /** @param {() => void} close @returns {() => void} takes it off the list */
-  function stCloser(close) {
-    st.closers.push(close);
+  /**
+   * For what is laid over a page: a question, a list to pick from. A form that
+   * is open is part of its page.
+   * @param {() => void} close @param {any} node what Escape would take away
+   * @returns {() => void} takes it off the list
+   */
+  function stCloser(close, node) {
+    const entry = { close, node };
+    st.closers.push(entry);
     return () => {
-      const at = st.closers.indexOf(close);
+      const at = st.closers.indexOf(entry);
       if (at >= 0) st.closers.splice(at, 1);
     };
   }
 
   function stEscape() {
-    if (st.closers.length) return st.closers.pop()();
+    // Only what can be seen: not a list left open on a page that was left.
+    for (let i = st.closers.length - 1; i >= 0; i--) {
+      if (stOnScreen(st.closers[i].node)) return st.closers.splice(i, 1)[0].close();
+    }
     if (st.query) return stSearch("");
     vscode.postMessage({ type: "backToChat" });
   }
@@ -3492,8 +3509,11 @@
     row.scrollIntoView({ block: "center" });
     row.classList.add("st-found");
     setTimeout(() => row.classList.remove("st-found"), 1600);
-    const control = row.querySelector("input, select, textarea, button");
-    if (control) control.focus();
+    // A field, or the row itself: never a button, which the key that brought the
+    // person here could press.
+    const field = Array.from(row.querySelectorAll("input, select, textarea")).find(stOnScreen);
+    if (!field) row.setAttribute("tabindex", "-1");
+    (field || row).focus();
   }
 
   // ---- the parent's messages ----------------------------------------------
@@ -3595,6 +3615,8 @@
     search.addEventListener("input", () => stSearch(search.value));
     search.addEventListener("keydown", (ev) => {
       if (ev.key !== "Enter") return;
+      // The focus moves below; the press must not follow it.
+      ev.preventDefault();
       const first = stNode("st-results").querySelector(".st-result");
       if (first) first.click();
     });
@@ -3726,7 +3748,6 @@
     const body = stEl("div", "st-item-body");
     body.hidden = true;
     item.append(head, body);
-    let release = () => {};
     let tools = null;
     let form = null;
     const now = () => stAgents().find((a) => a.name === name) || { name: "", system_prompt: "", tools: [] };
@@ -3762,17 +3783,12 @@
     const close = () => {
       body.hidden = true;
       head.setAttribute("aria-expanded", "false");
-      release();
     };
     const open = () => {
       if (!body.hidden) return;
       if (!form) fill();
       body.hidden = false;
       head.setAttribute("aria-expanded", "true");
-      release = stCloser(() => {
-        close();
-        head.focus();
-      });
       tools.show(now().tools);
     };
     body.stOpen = open;
@@ -4365,11 +4381,9 @@
     body.hidden = true;
     item.append(bar, status, body);
     let form = null;
-    let release = () => {};
     const close = () => {
       body.hidden = true;
       head.setAttribute("aria-expanded", "false");
-      release();
     };
     const open = () => {
       if (!body.hidden) return;
@@ -4377,10 +4391,6 @@
       if (first) form = stServerForm(body, name);
       body.hidden = false;
       head.setAttribute("aria-expanded", "true");
-      release = stCloser(() => {
-        close();
-        head.focus();
-      });
       form.show();
       if (first) form.probe();
     };
@@ -4473,7 +4483,6 @@
     const body = stEl("div", "st-item-body");
     body.hidden = true;
     item.appendChild(body);
-    let release = () => {};
     const now = () => stProviders().find((x) => x.key === key) || p;
     let filled = false;
     let refreshModels = () => {};
@@ -4588,17 +4597,12 @@
     const close = () => {
       body.hidden = true;
       head.setAttribute("aria-expanded", "false");
-      release();
     };
     const open = () => {
       if (!body.hidden) return;
       if (!filled) fill();
       body.hidden = false;
       head.setAttribute("aria-expanded", "true");
-      release = stCloser(() => {
-        close();
-        head.focus();
-      });
       refreshModels();
     };
     body.stOpen = open;
@@ -4793,7 +4797,7 @@
         search.value = "";
         context.value = "0";
         panel.hidden = false;
-        release = stCloser(close);
+        release = stCloser(close, panel);
         paint();
       },
     };
