@@ -804,3 +804,67 @@ test("a link to a chat that is gone says so and opens nothing", async () => {
   assert.match(t.b.body.textContent, /chat of that link is not there/);
   assert.equal(t.sentAll("session.start").length, before);
 });
+
+// ---- the search row, "waiting: n" and the chat's name over the chat --------
+
+test("search is a row until it is used", async () => {
+  const t = await page();
+  const seek = t.b.elementById("mn-seek");
+  const field = t.b.elementById("mn-search");
+  seek.click();
+  assert.equal(field.hidden, false);
+  assert.equal(seek.hidden, true);
+  assert.equal(t.b.activeElement(), field);
+  field.dispatchEvent({ type: "keydown", key: "Escape" });
+  assert.equal(field.hidden, true);
+  assert.equal(seek.hidden, false);
+  seek.click();
+  field.value = "older";
+  field.dispatchEvent({ type: "blur" });
+  assert.equal(field.hidden, false, "a search with words in it was put away");
+});
+
+test("the Projects heading counts who waits and can show them alone", async () => {
+  const t = await page({ chats: [row("s-A", "On screen"), row("s-w", "Asked", { status: "waiting" })] });
+  const toggle = () => t.tree.querySelector('[data-mn-act="waiting"]');
+  assert.equal(toggle().textContent, "waiting: 1");
+  assert.equal(toggle().getAttribute("aria-pressed"), "false");
+  toggle().click();
+  assert.deepEqual(t.ids(), ["s-w"]);
+  assert.equal(t.project("A"), undefined);
+  assert.equal(toggle().getAttribute("aria-pressed"), "true");
+  assert.deepEqual(t.outline(), ["# Waiting for you", "s-w"]);
+  toggle().click();
+  assert.ok(t.project("A"));
+  const quiet = await page();
+  assert.equal(quiet.tree.querySelector('[data-mn-act="waiting"]').hidden, true);
+});
+
+test("the header names the open chat, and F2 or a double click renames it", async () => {
+  const t = await page({ chats: [row("s-A", "A <b>title</b>"), row("s-old", "Older one")] });
+  const head = () => t.b.elementById("chrome-inner").querySelector(".mn-head");
+  assert.equal(head().textContent, "A <b>title</b>");
+  assert.equal(head().title, "A <b>title</b>");
+  for (const open of [{ type: "keydown", key: "F2" }, { type: "dblclick" }]) {
+    head().dispatchEvent(open);
+    const field = head().querySelector(".mn-rename");
+    assert.ok(field, "no field after " + open.type);
+    assert.equal(t.tree.querySelector(".mn-rename"), null, "the row took the field too");
+    assert.equal(t.b.activeElement(), field);
+    field.dispatchEvent({ type: "keydown", key: "Escape" });
+    await settled();
+    assert.equal(head().querySelector(".mn-rename"), null);
+  }
+  head().dispatchEvent({ type: "dblclick" });
+  const field = head().querySelector(".mn-rename");
+  field.value = "Renamed";
+  field.dispatchEvent({ type: "keydown", key: "Enter" });
+  await settled();
+  await reply(t, "session.set_meta", { meta: row("s-A", "Renamed") });
+  assert.equal(head().textContent, "Renamed");
+});
+
+test("a chat with no name yet is headed by its project's", async () => {
+  const t = await page({ chats: [row("s-A", "")] });
+  assert.equal(t.b.elementById("chrome-inner").querySelector(".mn-head").textContent, "alpha");
+});

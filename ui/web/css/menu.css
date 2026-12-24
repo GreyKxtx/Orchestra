@@ -373,14 +373,42 @@
 
 .mn-search {
   flex: none;
-  margin: var(--sp-2) var(--sp-2) var(--sp-1);
-  padding: 7px var(--sp-2);
+  min-height: 28px;
+  margin: var(--sp-1) var(--sp-2);
+  padding: 0 var(--sp-2);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--bg);
   color: var(--fg);
   font: inherit;
   font-size: var(--fs-body);
+}
+
+/* Search stands in the list as a row until it is used. */
+.mn-seek {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: 28px;
+  margin: var(--sp-1) var(--sp-2);
+  padding: 0 var(--sp-2);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  font-size: var(--fs-body);
+  text-align: left;
+  cursor: pointer;
+}
+
+.mn-seek[hidden] {
+  display: none;
+}
+
+.mn-seek:hover {
+  background: var(--accent);
 }
 
 .mn-search::placeholder {
@@ -410,6 +438,27 @@
 
 .mn-cap-text {
   flex: 1 1 auto;
+}
+
+.mn-waiting {
+  flex: none;
+  height: 20px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--warning);
+  font: inherit;
+  font-size: var(--fs-micro);
+  cursor: pointer;
+}
+
+.mn-waiting:is(:hover, [aria-pressed="true"]) {
+  background: var(--accent);
+}
+
+.mn-waiting[hidden] {
+  display: none;
 }
 
 .mn-day {
@@ -444,7 +493,7 @@
   display: flex;
   align-items: center;
   gap: var(--sp-2);
-  min-height: 32px;
+  min-height: 28px;
   padding: 0 var(--sp-1) 0 var(--sp-2);
   border-radius: var(--radius-md);
   font-size: var(--fs-body);
@@ -510,7 +559,7 @@
   padding-left: 30px;
   /* Three hundred chats are laid out only where they are looked at. */
   content-visibility: auto;
-  contain-intrinsic-size: auto 32px;
+  contain-intrinsic-size: auto 28px;
 }
 
 .mn-chat:has(.mn-row-note:not([hidden])) {
@@ -529,7 +578,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  line-height: 32px;
+  line-height: 28px;
 }
 
 .mn-title[hidden] {
@@ -564,7 +613,7 @@
   content: "";
   position: absolute;
   left: 13px;
-  top: 13px;
+  top: 11px;
   width: 6px;
   height: 6px;
   border-radius: 50%;
@@ -670,7 +719,7 @@
   cursor: pointer;
 }
 
-:is(.mn-morerow, .mn-note-act, .mn-undo-act, .mn-tool, .mn-item, .mn-seg-item, .mn-select, .mn-search, .mn-account):focus-visible {
+:is(.mn-seek, .mn-waiting, .mn-head, .mn-morerow, .mn-note-act, .mn-undo-act, .mn-tool, .mn-item, .mn-seg-item, .mn-select, .mn-search, .mn-account):focus-visible {
   outline: 1px solid var(--ring);
   outline-offset: -1px;
 }
@@ -906,8 +955,9 @@
 }
 
 /* Workspace navigation above the tree (src/78-workspace.js). */
-.desk-nav { padding: 8px 10px 0; display: grid; gap: 2px; }
-.desk-nav .wf-action { padding: 9px 11px; gap: 11px; font-size: 14px; color: var(--fg); }
+.desk-nav { padding: var(--sp-1) var(--sp-2) 0; display: grid; }
+/* Rows like the tree's own. */
+.desk-nav .wf-action { min-height: 28px; padding: 0 var(--sp-2); gap: var(--sp-2); font-size: var(--fs-body); color: var(--fg); }
 .desk-nav .wf-action:hover { background: var(--desk-tint); }
 
 /* What the open project says of itself, on its row. */
@@ -932,4 +982,28 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .trust-panel:popover-open { animation: studio-zoom .15s ease-out; }
+}
+
+/* The open chat's name over the chat (src/41-projects-rail.js). */
+.mn-head {
+  flex: 1 1 0;
+  min-width: 0;
+  align-self: center;
+  display: flex;
+  margin: 0 var(--sp-2);
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-body);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.mn-head[hidden],
+.mn-head-text[hidden] {
+  display: none;
+}
+
+.mn-head-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }

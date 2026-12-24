@@ -16473,8 +16473,53 @@
   /** Projects showing all their chats, for this page's life. */
   const showingAll = new Set();
 
-  /** The chat whose name is being edited. @type {{key: string, projectId: string, sessionId: string, title: string} | null} */
+  /** The chat whose name is being edited. @type {{key: string, projectId: string, sessionId: string, title: string, where: "row"|"head"} | null} */
   let renaming = null;
+
+  /** Whether the tree shows only the chats that wait for the person. */
+  let onlyWaiting = false;
+
+  /**
+   * The open chat's name over the chat. Built here and carrying no id: the
+   * markup inside #app is the same as the editor's webview.
+   * @type {any}
+   */
+  let chromeTitleEl = null;
+
+  function paintChromeTitle() {
+    const inner = document.getElementById("chrome-inner");
+    if (!inner || !inner.appendChild) return;
+    if (!chromeTitleEl) {
+      chromeTitleEl = UI.el("div", "mn-head");
+      chromeTitleEl.tabIndex = 0;
+      const rename = () => {
+        const sessionId = peekProjectState(currentProjectId)?.sessionId;
+        if (sessionId && !renaming) startRename(currentProjectId, sessionId, "head");
+      };
+      chromeTitleEl.addEventListener("dblclick", rename);
+      chromeTitleEl.addEventListener("keydown", (ev) => {
+        if (ev.key === "F2") rename();
+      });
+      chromeTitleEl.append(UI.el("span", "mn-head-text"));
+      const view = document.getElementById("view-switch");
+      if (view?.parentNode === inner) inner.insertBefore(chromeTitleEl, view);
+      else inner.appendChild(chromeTitleEl);
+    }
+    const [text, field] = chromeTitleEl.children;
+    const openId = peekProjectState(currentProjectId)?.sessionId || "";
+    const listed = (sessionsByProject.get(currentProjectId) || []).find((s) => s.id === openId);
+    const project = known.find((p) => p.id === currentProjectId);
+    // Another person's words: text only.
+    const name = String(listed?.title || "").trim() || project?.name || "";
+    text.textContent = name;
+    chromeTitleEl.title = name;
+    chromeTitleEl.hidden = !name;
+    const editing = renaming?.where === "head" && renaming.sessionId === openId && renaming.projectId === currentProjectId;
+    text.hidden = editing;
+    if (editing && !field) chromeTitleEl.append(renameField());
+    if (!editing && field) field.remove();
+    if (renaming?.where === "head" && !editing) renaming = null;
+  }
 
   /** Chats by when they were on screen, the latest first. @type {string[]} */
   const recentChats = [];
@@ -16664,7 +16709,12 @@
       out.push({ key: "cap:pinned", kind: "cap", text: i18n("menu.pinned") });
       out.push(...pinned.map(flatRow));
     }
-    out.push({ key: "cap:all", kind: "cap", text: i18n(menuFlat() ? "studio.chats" : "menu.projects"), tools: true });
+    if (!waiting.length) onlyWaiting = false;
+    const all_ = { key: "cap:all", kind: "cap", tools: true, waiting: waiting.length };
+    if (onlyWaiting) {
+      return [{ ...all_, text: i18n("menu.waiting") }, ...waiting.map(flatRow)];
+    }
+    out.push({ ...all_, text: i18n(menuFlat() ? "studio.chats" : "menu.projects") });
     if (menuFlat()) {
       for (const row of rows) {
         wantList(row.id);
@@ -16735,6 +16785,10 @@
         cap.setAttribute("role", "presentation");
         cap.append(UI.el("span", "mn-cap-text"));
         if (entry.tools) {
+          const waiting = UI.el("button", "mn-waiting");
+          waiting.type = "button";
+          waiting.dataset.mnAct = "waiting";
+          cap.append(waiting);
           for (const [act, icon] of [["recent", "history"], ["view", "dots"], ["add-project", "plus"]]) {
             const b = iconButton("mn-tool", icon);
             b.tabIndex = 0;
@@ -16810,7 +16864,10 @@
     } else if (entry.kind === "cap") {
       node.firstChild.textContent = entry.text;
       if (entry.tools) {
-        const [, recent, view, add] = node.children;
+        const [, waiting, recent, view, add] = node.children;
+        waiting.hidden = !entry.waiting;
+        waiting.textContent = i18n("menu.only_waiting", { n: entry.waiting });
+        waiting.setAttribute("aria-pressed", String(onlyWaiting));
         labelButton(recent, i18n("menu.recent"));
         labelButton(view, i18n("menu.view"));
         labelButton(add, i18n("rail.add_workspace"));
@@ -16880,7 +16937,7 @@
     const openId = peekProjectState(chat.projectId)?.sessionId || "";
     const active = chat.projectId === currentProjectId && chat.id === openId;
     const flat = Boolean(entry.project);
-    const editing = renaming?.key === chat.key;
+    const editing = renaming?.key === chat.key && renaming.where === "row";
     node.dataset.key = entry.key;
     node.dataset.projectId = chat.projectId;
     node.dataset.sessionId = chat.id;
@@ -17000,6 +17057,7 @@
     panel.sync();
 
     paintChromeProject();
+    paintChromeTitle();
 
     // A chat left to be deleted stays if the person goes elsewhere.
     if (drawnProject !== currentProjectId) {
@@ -17038,7 +17096,7 @@
     const held = before.findIndex((n) => n === document.activeElement || n.contains(document.activeElement));
     UI.list(list, menuEntries(rows), (e) => e.key, makeEntry, updateEntry);
     // A field whose row left the list is not to come back with it.
-    if (renaming && list.querySelector && !list.querySelector(".mn-rename")) renaming = null;
+    if (renaming?.where === "row" && list.querySelector && !list.querySelector(".mn-rename")) renaming = null;
     // The row that had the focus is gone: the next one has it, or the one
     // before, and not the page.
     if (held >= 0 && !before[held].isConnected) {
@@ -17311,7 +17369,9 @@
       if (railAlone()) showRail(true);
       // The search field does not scroll away and has room under it; a folded
       // menu has only its mark.
-      const anchor = document.getElementById(!railAlone() && railCollapsed() ? "rail-brand" : "mn-search");
+      const field = document.getElementById("mn-search");
+      const row = field?.hidden ? "mn-seek" : "mn-search";
+      const anchor = document.getElementById(!railAlone() && railCollapsed() ? "rail-brand" : row);
       if (anchor && openRecent(anchor, true)) ev.preventDefault();
     });
     document.addEventListener("keyup", (ev) => {
@@ -17323,13 +17383,17 @@
 
   // ---- renaming in place -----------------------------------------------------
 
-  /** @param {string} projectId @param {string} sessionId */
-  function startRename(projectId, sessionId) {
+  /**
+   * @param {string} projectId @param {string} sessionId
+   * @param {"row"|"head"=} where the menu's row, or the name over the chat
+   */
+  function startRename(projectId, sessionId, where = "row") {
     const chat = menuChats(projectId).find((c) => c.id === sessionId);
     if (!chat || !chat.listed) return;
-    renaming = { key: chat.key, projectId, sessionId, title: chat.title };
+    renaming = { key: chat.key, projectId, sessionId, title: chat.title, where };
     renderProjects();
-    const input = document.getElementById("project-rail-list")?.querySelector(".mn-rename");
+    const host = where === "head" ? chromeTitleEl : document.getElementById("project-rail-list");
+    const input = host?.querySelector(".mn-rename");
     input?.focus();
     input?.select?.();
   }
@@ -17406,6 +17470,10 @@
     view: (b) => openViewMenu(b),
     recent: (b) => openRecent(b, false),
     "new-chat": (b) => startChatIn(b.dataset.projectId || ""),
+    waiting: () => {
+      onlyWaiting = !onlyWaiting;
+      renderProjects();
+    },
     "show-all": (b) => {
       const list = document.getElementById("project-rail-list");
       const had = new Set(treeItems(list).map((n) => n.dataset.key));
@@ -17510,6 +17578,22 @@
   });
 
   const searchEl = document.getElementById("mn-search");
+  const seekEl = document.getElementById("mn-seek");
+
+  /** Search is a row of the menu until it is used, then the field. @param {boolean} on */
+  function showSearchField(on) {
+    if (!searchEl || !seekEl) return;
+    searchEl.hidden = !on;
+    seekEl.hidden = on;
+  }
+
+  seekEl?.addEventListener?.("click", () => {
+    showSearchField(true);
+    searchEl.focus();
+  });
+  searchEl?.addEventListener?.("blur", () => {
+    if (!searchEl.value.trim()) showSearchField(false);
+  });
   if (searchEl && searchEl.addEventListener) {
     let debounce = 0;
     const clear = () => {
@@ -17530,11 +17614,11 @@
       debounce = setTimeout(() => void showSessionSearch(text), 200);
     });
     searchEl.addEventListener("keydown", (ev) => {
-      if (ev.key === "Escape" && searchEl.value) {
-        ev.preventDefault?.();
-        ev.stopPropagation?.();
-        clear();
-      }
+      if (ev.key !== "Escape") return;
+      ev.preventDefault?.();
+      ev.stopPropagation?.();
+      if (searchEl.value) clear();
+      showSearchField(false);
     });
   }
 

@@ -50,7 +50,11 @@
         </button>
       </div>
       <div class="rail-pane">
-        <input type="search" id="mn-search" class="mn-search" autocomplete="off" data-i18n-placeholder="rail.search_chats" placeholder="Search chats" data-i18n-aria-label="menu.search_aria" aria-label="Search the chats, or paste a chat link" />
+        <button type="button" id="mn-seek" class="mn-seek">
+          <svg class="oi" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg>
+          <span data-i18n="menu.search">Search</span>
+        </button>
+        <input type="search" id="mn-search" class="mn-search" hidden autocomplete="off" data-i18n-placeholder="rail.search_chats" placeholder="Search chats" data-i18n-aria-label="menu.search_aria" aria-label="Search the chats, or paste a chat link" />
         <div id="project-rail-list" class="mn-tree" role="tree" data-i18n-aria-label="rail.aria" aria-label="Projects and sessions"></div>
         <div id="mn-undo" class="mn-undo" role="status"></div>
       </div>

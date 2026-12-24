@@ -239,7 +239,9 @@
       if (railAlone()) showRail(true);
       // The search field does not scroll away and has room under it; a folded
       // menu has only its mark.
-      const anchor = document.getElementById(!railAlone() && railCollapsed() ? "rail-brand" : "mn-search");
+      const field = document.getElementById("mn-search");
+      const row = field?.hidden ? "mn-seek" : "mn-search";
+      const anchor = document.getElementById(!railAlone() && railCollapsed() ? "rail-brand" : row);
       if (anchor && openRecent(anchor, true)) ev.preventDefault();
     });
     document.addEventListener("keyup", (ev) => {
@@ -251,13 +253,17 @@
 
   // ---- renaming in place -----------------------------------------------------
 
-  /** @param {string} projectId @param {string} sessionId */
-  function startRename(projectId, sessionId) {
+  /**
+   * @param {string} projectId @param {string} sessionId
+   * @param {"row"|"head"=} where the menu's row, or the name over the chat
+   */
+  function startRename(projectId, sessionId, where = "row") {
     const chat = menuChats(projectId).find((c) => c.id === sessionId);
     if (!chat || !chat.listed) return;
-    renaming = { key: chat.key, projectId, sessionId, title: chat.title };
+    renaming = { key: chat.key, projectId, sessionId, title: chat.title, where };
     renderProjects();
-    const input = document.getElementById("project-rail-list")?.querySelector(".mn-rename");
+    const host = where === "head" ? chromeTitleEl : document.getElementById("project-rail-list");
+    const input = host?.querySelector(".mn-rename");
     input?.focus();
     input?.select?.();
   }
@@ -334,6 +340,10 @@
     view: (b) => openViewMenu(b),
     recent: (b) => openRecent(b, false),
     "new-chat": (b) => startChatIn(b.dataset.projectId || ""),
+    waiting: () => {
+      onlyWaiting = !onlyWaiting;
+      renderProjects();
+    },
     "show-all": (b) => {
       const list = document.getElementById("project-rail-list");
       const had = new Set(treeItems(list).map((n) => n.dataset.key));
@@ -438,6 +448,22 @@
   });
 
   const searchEl = document.getElementById("mn-search");
+  const seekEl = document.getElementById("mn-seek");
+
+  /** Search is a row of the menu until it is used, then the field. @param {boolean} on */
+  function showSearchField(on) {
+    if (!searchEl || !seekEl) return;
+    searchEl.hidden = !on;
+    seekEl.hidden = on;
+  }
+
+  seekEl?.addEventListener?.("click", () => {
+    showSearchField(true);
+    searchEl.focus();
+  });
+  searchEl?.addEventListener?.("blur", () => {
+    if (!searchEl.value.trim()) showSearchField(false);
+  });
   if (searchEl && searchEl.addEventListener) {
     let debounce = 0;
     const clear = () => {
@@ -458,11 +484,11 @@
       debounce = setTimeout(() => void showSessionSearch(text), 200);
     });
     searchEl.addEventListener("keydown", (ev) => {
-      if (ev.key === "Escape" && searchEl.value) {
-        ev.preventDefault?.();
-        ev.stopPropagation?.();
-        clear();
-      }
+      if (ev.key !== "Escape") return;
+      ev.preventDefault?.();
+      ev.stopPropagation?.();
+      if (searchEl.value) clear();
+      showSearchField(false);
     });
   }
 
