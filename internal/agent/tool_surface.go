@@ -68,7 +68,7 @@ func wouldRun(name string) bool {
 
 func (a *Agent) notOffered(name string) error {
 	if slices.Contains(a.opts.WithheldTools, name) {
-		return fmt.Errorf("%s was left off your tool list: %s, and this run does not have it. Go on without it and tell the user", name, MissingConsent([]string{name}))
+		return fmt.Errorf("%s was left off your tool list: %s, and this run does not have it. Go on without it and tell the user", name, a.opts.consent().Missing([]string{name}))
 	}
 	return fmt.Errorf("%s is not available in %s mode — it is not in your tool list; use one of the tools you were given", name, a.modeLabel())
 }

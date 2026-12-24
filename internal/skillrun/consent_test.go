@@ -8,6 +8,7 @@ import (
 
 	"github.com/orchestra/orchestra/internal/agent"
 	"github.com/orchestra/orchestra/internal/config"
+	"github.com/orchestra/orchestra/internal/permission"
 	"github.com/orchestra/orchestra/internal/skills"
 	"github.com/orchestra/orchestra/internal/tools"
 	"github.com/orchestra/orchestra/internal/workflow"
@@ -161,5 +162,83 @@ func TestASkillWithoutBashIsNotGivenIt(t *testing.T) {
 				t.Errorf("%s: asked %d: %s", tool, who.asked, l.result)
 			}
 		})
+	}
+}
+
+// At an access level the person answers for what the skill lists: a rule does
+// not, and a yes gives it nothing it does not list.
+func TestASkillAtEachLevel(t *testing.T) {
+	at := func(level permission.Access) func(*Config) {
+		return func(c *Config) { // as the core sets them
+			rules("*")(c)
+			c.Access, c.AllowExec, c.AllowWeb = level, level.Acts(), !level.AsksWeb()
+		}
+	}
+	fetch := `{"url":"http://127.0.0.1:1/"}`
+	for _, row := range []struct {
+		level      permission.Access
+		tool, args string
+		asked      int
+		alone      bool // runs with nobody to ask
+	}{
+		{"ask", "bash", sayRan, 1, false},
+		{"auto", "bash", sayRan, 0, true},
+		{"full", "bash", sayRan, 0, true},
+		{"ask", "webfetch", fetch, 1, false},
+		{"auto", "webfetch", fetch, 1, false},
+		{"full", "webfetch", fetch, 0, true},
+	} {
+		for _, who := range []*answers{{yes: true}, {yes: false}, nil} {
+			callFrom(t, []string{"read", row.tool}, row.tool, row.args, who, at(row.level), func(t *testing.T, l *oneCallLLM) {
+				runs := row.alone
+				if who != nil {
+					runs = row.asked == 0 || who.yes
+					if who.asked != row.asked {
+						t.Errorf("%s: %s: asked %d", row.level, row.tool, who.asked)
+					}
+				}
+				if refused(l.result) == runs || strings.Contains(l.offered, row.tool) != (runs || who != nil) {
+					t.Errorf("%s: %s with %+v: offered %s: %s", row.level, row.tool, who, l.offered, l.result)
+				}
+				if strings.Contains(l.result, "--allow-") || !runs && who == nil && !strings.Contains(l.result, "access level ("+string(row.level)+")") {
+					t.Errorf("%s: the refusal names no way to allow it: %s", row.level, l.result)
+				}
+			})
+		}
+	}
+	for _, level := range []permission.Access{"ask", "auto", "full"} {
+		for _, tool := range []string{"bash", "bash.output", "webfetch"} {
+			who := &answers{yes: true}
+			callFrom(t, []string{"read"}, tool, `{"command":"echo it-ran","url":"http://127.0.0.1:1/","bg_id":"x"}`, who, at(level), func(t *testing.T, l *oneCallLLM) {
+				if !refused(l.result) || who.asked != 0 {
+					t.Errorf("%s: %s is not listed: asked %d: %s", level, tool, who.asked, l.result)
+				}
+			})
+		}
+	}
+	// The gh queries are offered to a build turn at ask and asked about; the git
+	// tools that write are not offered there.
+	who := &answers{yes: false}
+	callFrom(t, []string{"read", "gh.pr.list"}, "gh.pr.list", `{}`, who, at("ask"), func(t *testing.T, l *oneCallLLM) {
+		if who.asked != 1 || !refused(l.result) {
+			t.Errorf("gh.pr.list: asked %d: %s", who.asked, l.result)
+		}
+	})
+	who = &answers{yes: true}
+	callFrom(t, []string{"read", "git.commit"}, "git.commit", `{"message":"m"}`, who, at("ask"), func(t *testing.T, l *oneCallLLM) {
+		if who.asked != 0 || !refused(l.result) || strings.Contains(l.result, "--allow-") || !strings.Contains(l.result, "access level (ask)") {
+			t.Errorf("git.commit: asked %d: %s", who.asked, l.result)
+		}
+	})
+}
+
+func TestASkillLeftWithoutToolsAtAskSaysWhy(t *testing.T) {
+	r, _ := newSkillRunner(t, &oneCallLLM{}, func(c *Config) {
+		c.Skills = []*skills.Skill{{Name: "writer", Body: "x", Tools: []string{"bash"}}}
+		c.Access = permission.AccessAsk
+	})
+	_, err := r.InvokeSkill(context.Background(), "writer", "run it")
+	if err == nil || !strings.Contains(err.Error(), "bash needs") || !strings.Contains(err.Error(), "access level (ask)") || strings.Contains(err.Error(), "--allow-") {
+		t.Errorf("%v", err)
 	}
 }

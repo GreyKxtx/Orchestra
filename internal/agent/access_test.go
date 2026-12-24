@@ -227,3 +227,16 @@ func TestAccess_ANameThatIsNoToolIsNotAskedAbout(t *testing.T) {
 		}
 	}
 }
+
+// What bash started may be read and stopped at a level too, when bash could
+// have been allowed: a rule is no consent there.
+func TestAccess_BashOutputGoesWithBash(t *testing.T) {
+	rule := []config.PermissionRule{{Tool: "bash", Action: "allow"}}
+	for level, runs := range map[permission.Access]bool{permission.AccessAsk: false, permission.AccessAuto: true} {
+		o := Options{Mode: ModeBuild, Access: level, AllowExec: level.Acts(), PermissionRules: rule}
+		got := runCalls(t, o, toolCall("c", "bash.output", `{"bg_id":"none"}`))["c"]
+		if ran := !strings.Contains(got, `"status":"denied"`); ran != runs {
+			t.Errorf("%s: %s", level, got)
+		}
+	}
+}

@@ -6,20 +6,23 @@ import (
 
 	"github.com/orchestra/orchestra/internal/agent/guard"
 	"github.com/orchestra/orchestra/internal/config"
+	"github.com/orchestra/orchestra/internal/permission"
 	"github.com/orchestra/orchestra/internal/tools"
 	"github.com/orchestra/orchestra/internal/toolspec"
 	"github.com/orchestra/orchestra/llm"
 )
 
-// Consent is where a call the run has no consent for may still get one.
+// Consent is where a call the run has no consent for may still get one. At an
+// access level that is the user alone.
 type Consent struct {
+	Access    permission.Access
 	Asks      bool                    // there is a user to ask about bash
 	ExecAllow []string                // commands that need no asking
 	Rules     []config.PermissionRule // allow rules, for bash and the web tools
 }
 
 func (o Options) consent() Consent {
-	return Consent{Asks: o.PermissionRequester != nil, ExecAllow: o.ExecAllow, Rules: o.PermissionRules}
+	return Consent{Access: o.Access, Asks: o.PermissionRequester != nil, ExecAllow: o.ExecAllow, Rules: o.PermissionRules}
 }
 
 // ListedTools resolves the list a skill or an agents: entry was written with.
@@ -41,8 +44,13 @@ func ListedTools(names []string, caps tools.Capabilities, c Consent) (defs []llm
 
 // mayCome reports whether a call of a tool the run has no consent for may still
 // be let through: every bash command is put to the user, the allowlist or the
-// rules, and a web call to the rules.
+// rules, and a web call to the rules. At an access level the user is asked about
+// all but the git tools that write, which wait for a level that acts.
 func (c Consent) mayCome(name string) bool {
+	if c.Access != "" {
+		spec, _ := toolspec.Lookup(name)
+		return c.Asks && (spec.Group == toolspec.GroupExec || spec.Group == toolspec.GroupWeb)
+	}
 	switch {
 	case isBashTool(name):
 		return c.Asks || len(c.ExecAllow) > 0 || guard.HasAllowRule(c.Rules, "bash")
@@ -56,17 +64,23 @@ func isBashTool(name string) bool {
 	return name == "bash" || name == "bash.output" || name == "bash.kill"
 }
 
-// MissingConsent says of each tool which consent it lacks.
-func MissingConsent(names []string) string {
+// Missing says of each tool which consent it lacks.
+func (c Consent) Missing(names []string) string {
 	parts := make([]string, len(names))
 	for i, name := range names {
-		parts[i] = fmt.Sprintf("%s needs %s", name, consentFor(name))
+		parts[i] = fmt.Sprintf("%s needs %s", name, c.neededFor(name))
 	}
 	return strings.Join(parts, "; ")
 }
 
-func consentFor(name string) string {
+func (c Consent) neededFor(name string) string {
 	spec, _ := toolspec.Lookup(name)
+	if c.Access != "" && spec.Consent() != toolspec.GroupBrowser {
+		if spec.Group == toolspec.GroupRepoMutating {
+			return fmt.Sprintf("a turn that acts by itself, which this access level (%s) does not", c.Access)
+		}
+		return fmt.Sprintf("the user's yes at this turn's access level (%s), and there is no one to ask", c.Access)
+	}
 	switch spec.Consent() {
 	case toolspec.GroupExec:
 		return "consent to run commands (--allow-exec, or exec.confirm: false)"

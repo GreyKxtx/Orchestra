@@ -49,8 +49,9 @@ func (a *commandAnswers) RequestPermission(context.Context, PermissionRequest) (
 	return PermissionResponse{Approved: a.yes}, nil
 }
 
-// customAgentCall runs a turn of a custom agent with the listed tools.
-func customAgentCall(t *testing.T, listed []string, l *oneCallLLM, who *commandAnswers, set func(*config.ProjectConfig)) error {
+// customAgentCall runs a turn of a custom agent with the listed tools, at an
+// access level when one is given.
+func customAgentCall(t *testing.T, listed []string, l *oneCallLLM, who *commandAnswers, set func(*config.ProjectConfig), level ...string) error {
 	t.Helper()
 	root := t.TempDir()
 	cfg := config.DefaultConfig(root)
@@ -74,6 +75,9 @@ func customAgentCall(t *testing.T, listed []string, l *oneCallLLM, who *commandA
 	params := SessionMessageParams{SessionID: startSession(t, c), Content: "run it", Mode: "runner", Apply: true}
 	if who != nil {
 		params.PermissionRequester = who
+	}
+	if len(level) > 0 {
+		params.Access = level[0]
 	}
 	_, err = c.SessionMessage(context.Background(), params)
 	return err
@@ -149,6 +153,76 @@ func TestCustomAgent_LeftWithoutToolsDoesNotStart(t *testing.T) {
 	}
 	l = &oneCallLLM{tool: "bash", args: echoRan}
 	if err := customAgentCall(t, []string{"bash"}, l, &commandAnswers{yes: true}, nil); err != nil || !strings.Contains(l.result, `"stdout":"it-ran`) {
+		t.Errorf("with somebody to ask: %v, %s", err, l.result)
+	}
+}
+
+// At an access level the person answers for what the agent lists: a rule or a
+// list in the config does not, and a yes gives it nothing it does not list.
+func TestCustomAgent_AtEachLevel(t *testing.T) {
+	consents := func(cfg *config.ProjectConfig) {
+		cfg.Exec.Allow = []string{"echo"}
+		cfg.Permissions.Rules = []config.PermissionRule{{Tool: "*", Action: "allow"}}
+	}
+	fetch := `{"url":"http://127.0.0.1:1/"}` // the fetcher refuses it: no network
+	for _, row := range []struct {
+		level, listed, tool, args string
+		asked                     int  // when there is somebody
+		alone                     bool // runs with nobody to ask
+	}{
+		{"ask", "bash", "bash", echoRan, 1, false},
+		{"auto", "bash", "bash", echoRan, 0, true},
+		{"full", "bash", "bash", echoRan, 0, true},
+		{"auto", "bash", "bash", `{"command":"rm a.txt"}`, 1, false},
+		{"ask", "webfetch", "webfetch", fetch, 1, false},
+		{"auto", "webfetch", "webfetch", fetch, 1, false},
+		{"full", "webfetch", "webfetch", fetch, 0, true},
+	} {
+		for _, who := range []*commandAnswers{{yes: true}, {yes: false}, nil} {
+			l := &oneCallLLM{tool: row.tool, args: row.args}
+			if err := customAgentCall(t, []string{"read", row.listed}, l, who, consents, row.level); err != nil {
+				t.Fatal(err)
+			}
+			runs := row.alone
+			if who != nil {
+				runs = row.asked == 0 || who.yes
+				if who.asked != row.asked {
+					t.Errorf("%s: %s: asked %d", row.level, row.args, who.asked)
+				}
+			}
+			if ran := !denied(l.result); ran != runs {
+				t.Errorf("%s: %s with %+v: %s", row.level, row.args, who, l.result)
+			}
+			if strings.Contains(l.result, "--allow-") || !runs && who == nil && !strings.Contains(l.result, "access level ("+row.level+")") {
+				t.Errorf("%s: the refusal names no way to allow it: %s", row.level, l.result)
+			}
+		}
+	}
+	for _, level := range []string{"ask", "auto", "full"} {
+		for _, tool := range []string{"bash", "bash.output", "webfetch"} {
+			who := &commandAnswers{yes: true}
+			l := &oneCallLLM{tool: tool, args: `{"command":"echo it-ran","bg_id":"x","url":"http://127.0.0.1:1/"}`}
+			if err := customAgentCall(t, []string{"read"}, l, who, consents, level); err != nil {
+				t.Fatal(err)
+			}
+			if !denied(l.result) || who.asked != 0 {
+				t.Errorf("%s: %s is not listed: asked %d: %s", level, tool, who.asked, l.result)
+			}
+		}
+	}
+}
+
+func TestCustomAgent_LeftWithoutToolsAtAskDoesNotStart(t *testing.T) {
+	allow := func(cfg *config.ProjectConfig) { cfg.Exec.Allow = []string{"echo"} }
+	l := &oneCallLLM{tool: "bash", args: echoRan}
+	err := customAgentCall(t, []string{"bash"}, l, nil, allow, "ask")
+	if err == nil || l.started {
+		t.Fatalf("it started with %v", l.offered)
+	}
+	if !strings.Contains(err.Error(), "bash needs") || !strings.Contains(err.Error(), "access level (ask)") || strings.Contains(err.Error(), "--allow-") {
+		t.Errorf("%v", err)
+	}
+	if err := customAgentCall(t, []string{"bash"}, l, &commandAnswers{yes: true}, nil, "ask"); err != nil || !strings.Contains(l.result, `"stdout":"it-ran`) {
 		t.Errorf("with somebody to ask: %v, %s", err, l.result)
 	}
 }

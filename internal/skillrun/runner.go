@@ -243,11 +243,12 @@ func (r *Runner) toolsOf(s *skills.Skill) (defs []llm.ToolDef, withheld []string
 		}
 	}
 	c := r.c
+	consent := agent.Consent{Access: c.Access, Asks: c.PermissionRequester != nil, Rules: app.SettingsFrom(c.Cfg).PermissionRules}
 	defs, withheld, err = agent.ListedTools(s.Tools, tools.Capabilities{
 		Exec:    c.AllowExec,
 		Web:     c.AllowWeb,
 		Browser: c.AllowBrowser,
-	}, agent.Consent{Asks: c.PermissionRequester != nil, Rules: app.SettingsFrom(c.Cfg).PermissionRules})
+	}, consent)
 	if err != nil {
 		return nil, nil, fmt.Errorf("resolve tools: %w", err)
 	}
@@ -255,6 +256,9 @@ func (r *Runner) toolsOf(s *skills.Skill) (defs []llm.ToolDef, withheld []string
 	// tools are bash and git.commit, run without --allow-exec), a child with
 	// no way to act burns its retries and ends with an opaque error. The
 	// operator gets the cause instead.
+	if len(defs) == 0 && c.Access != "" {
+		return nil, nil, fmt.Errorf("this turn allows none of its tools. %s", consent.Missing(withheld))
+	}
 	if len(defs) == 0 {
 		return nil, nil, fmt.Errorf("every tool in `tools: %v` is disabled by current policy "+
 			"(allow_exec=%v allow_web=%v allow_browser=%v) — re-run with the appropriate --allow-* flag or drop the gated tools from the skill",

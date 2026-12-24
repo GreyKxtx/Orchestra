@@ -542,8 +542,8 @@ func (c *Core) routeTurn(ctx context.Context, p *turnPrep) {
 // agent's when the mode names one, the orchestra planner's for a Lead when
 // one is configured.
 func (c *Core) resolveTurnAgent(p *turnPrep) error {
-	web := p.allowWeb || (p.spec.Access.AsksWeb() && p.spec.PermissionRequester != nil)
-	custom, err := c.resolveCustomAgentOpts(p.effectiveMode, tools.Capabilities{Exec: p.allowExec, Web: web, Browser: p.allowBrowser}, agent.Consent{
+	custom, err := c.resolveCustomAgentOpts(p.effectiveMode, tools.Capabilities{Exec: p.allowExec, Web: p.allowWeb, Browser: p.allowBrowser}, agent.Consent{
+		Access:    p.settings.Access,
 		Asks:      p.spec.PermissionRequester != nil,
 		ExecAllow: p.settings.ExecAllow,
 		Rules:     p.settings.PermissionRules,

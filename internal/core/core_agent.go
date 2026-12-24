@@ -453,7 +453,7 @@ func (c *Core) resolveCustomAgentOpts(mode string, caps tools.Capabilities, cons
 			if len(withheld) == 0 {
 				return result, fmt.Errorf("agent %q cannot start: none of its tools (%s) is connected", def.Name, strings.Join(def.Tools, ", "))
 			}
-			return result, fmt.Errorf("agent %q cannot start: this run allows none of its tools. %s", def.Name, agent.MissingConsent(withheld))
+			return result, fmt.Errorf("agent %q cannot start: this run allows none of its tools. %s", def.Name, consent.Missing(withheld))
 		}
 		result.customTools, result.withheldTools = defs, withheld
 	}
