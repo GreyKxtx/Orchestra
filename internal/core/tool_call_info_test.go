@@ -307,3 +307,34 @@ func TestTrajectory_OneTurn(t *testing.T) {
 		t.Errorf("an unknown turn has %d events", len(got))
 	}
 }
+
+// The same from a subagent the runtime started.
+func TestSubagentsCallSaysWhatItTouches(t *testing.T) {
+	c, _ := recordCore(t, &scriptedLLM{steps: []step{
+		{calls: calls(aCall("t1", "task", `{"prompt":"read a.txt","subagent_type":"explore"}`))},
+		{calls: calls(aCall("c1", "read", `{"path":"a.txt"}`))},
+		{calls: calls(aCall("c2", "task_result", `{"content":"alpha"}`))},
+		{text: "The helper read it."},
+	}})
+	sid := startSession(t, c)
+	sent := &events{}
+	if _, err := c.SessionMessage(context.Background(), SessionMessageParams{
+		SessionID: sid, Content: "ask a helper", Mode: "build", OnEvent: sent.on,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for _, ev := range sent.list() {
+		if ev.ToolCallID != "c1" || (ev.Type != wire.EventToolCallReady && ev.Type != wire.EventToolCallCompleted) {
+			continue
+		}
+		seen[ev.Type] = true
+		if ev.Scope != "child" || ev.TaskID == "" || ev.Target == nil ||
+			*ev.Target != (wire.ToolTarget{Path: "a.txt", Action: wire.ActionRead}) {
+			t.Errorf("%s: scope %q, task %q, target %+v", ev.Type, ev.Scope, ev.TaskID, ev.Target)
+		}
+	}
+	if len(seen) != 2 {
+		t.Errorf("the helper's read sent %v of its two events", seen)
+	}
+}

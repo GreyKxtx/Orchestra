@@ -135,7 +135,7 @@ func (a *Agent) runInProcessTool(ctx context.Context, cb *guard.CircuitBreaker, 
 	if a.opts.AgentLogger != nil {
 		a.opts.AgentLogger.LogToolResult(c.name, len(content), time.Since(start).Milliseconds(), errText(res.err), content)
 	}
-	if !asksThePerson(c.name) {
+	if !waitsOnOthers(c.name) {
 		a.ran(ctx, c.report, time.Since(start), []byte(content), res.err)
 	}
 	a.reportCallEnd(c.report, []byte(content), res.err)

@@ -412,3 +412,25 @@ func TestToolEvent_BrowserShotThatIsNotKept(t *testing.T) {
 		t.Errorf("written outside the project: %v", left)
 	}
 }
+
+type doneRunner struct{ SubtaskRunner }
+
+func (doneRunner) Spawn(context.Context, SubtaskSpawnRequest) (string, error) { return "t1", nil }
+
+func (doneRunner) Wait(context.Context, string, int) (*SubtaskResult, error) {
+	return &SubtaskResult{Status: "done", Result: "ok"}, nil
+}
+
+// Waiting on a helper, which may be waiting on the person, is nobody's time.
+func TestToolEvent_NoDurationForWaitingOnAHelper(t *testing.T) {
+	_, tr := projectWith(t, nil)
+	log := runSteps(t, context.Background(), tr, Options{Mode: ModeBuild, SubtaskRunner: doneRunner{}},
+		step(toolCall("t", "task", `{"prompt":"look around"}`)),
+		step(toolCall("w", "task_wait", `{"task_id":"t1"}`)))
+	for _, id := range []string{"t", "w"} {
+		done := log.one(t, llm.StreamEventToolCallCompleted, id)
+		if strings.HasPrefix(done.Stream.Content, "error:") || done.Call.DurationMS != nil {
+			t.Errorf("%s: %+v %s", id, done.Call, done.Stream.Content)
+		}
+	}
+}

@@ -21,10 +21,23 @@ func TestAgentEvent_JSONShape(t *testing.T) {
 			t.Errorf("%q is always on the wire: %s", key, b)
 		}
 	}
-	for _, key := range []string{"data", "error", "task_id", "scope", "diagnostics", "waiting_for", "depth"} {
+	for _, key := range []string{"data", "error", "task_id", "scope", "diagnostics", "waiting_for", "depth",
+		"target", "exit_code", "duration_ms", "attachments"} {
 		if _, ok := m[key]; ok {
 			t.Errorf("%q is absent from a message_delta: %s", key, b)
 		}
+	}
+}
+
+// A core of an older version, and a command with no call to name, send what
+// they always did.
+func TestExecOutputChunk_JSONShape(t *testing.T) {
+	b, err := json.Marshal(ExecOutputChunk{Step: 1, Chunk: "x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(b) != `{"step":1,"chunk":"x"}` {
+		t.Errorf("%s", b)
 	}
 }
 

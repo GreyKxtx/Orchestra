@@ -147,11 +147,13 @@ func timed(ctx context.Context, call func(context.Context) ([]byte, error)) ([]b
 	return out, took, err
 }
 
-// asksThePerson are the in-process tools whose own time includes the person's
-// answer, which is no time of theirs: they report no duration.
-func asksThePerson(name string) bool {
+// waitsOnOthers are the in-process tools that ask the person, or run or wait
+// on another agent that may: that wait is no time of theirs, and they report
+// no duration.
+func waitsOnOthers(name string) bool {
 	switch name {
-	case "question", "plan_exit", "mode_switch", "agent_post":
+	case "question", "plan_exit", "mode_switch", "contract_freeze",
+		"task", "task_wait", "skill_invoke", "send_message", "agent_post":
 		return true
 	}
 	return false
