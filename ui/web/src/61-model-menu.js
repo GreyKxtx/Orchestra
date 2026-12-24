@@ -420,6 +420,8 @@
           const again = recent.findIndex(([k, id], i) => i > 0 && k === provider && id === currentModel);
           if (again > 0) recent.splice(again, 1);
         }
+        // The rows are kept between openings; the pointer is not on one yet.
+        under = null;
         first = { recent, pinned: modelRefs("pinned") };
         active = "";
         shown = UI.popup(anchor, node, { align: "end", onClose: () => { shown = null; } });
