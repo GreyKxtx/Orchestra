@@ -62,6 +62,7 @@ const order = [
   [webDir, "69-graph-check.js"],
   [webDir, "70-graph.js"],
   [webDir, "75-turn-rail.js"],
+  [webDir, "76-activity.js"],
   [webDir, "77-composer-options.js"],
   [webDir, "78-workspace.js"],
   [webDir, "79-git.js"],
