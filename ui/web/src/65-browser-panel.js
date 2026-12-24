@@ -444,7 +444,6 @@
       if (el && !el.hidden && el.getBoundingClientRect) out.push(el.getBoundingClientRect());
     };
     add(browserSuggestEl);
-    add(document.querySelector?.(".studio-options:popover-open"));
     for (const el of document.querySelectorAll?.(BROWSER_MODALS) || []) add(el);
     for (const p of browserPopups) add(p.menu);
     return out;

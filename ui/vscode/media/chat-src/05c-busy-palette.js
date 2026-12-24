@@ -145,6 +145,7 @@
       sendBtn.setAttribute("aria-label", sendBtn.title);
     }
     setTypingIndicator(busy, label);
+    composerMenus?.redraw();
   }
 
   function setChromeHint(text, isError) {
@@ -240,6 +241,7 @@
     accessBtn?.classList.remove("open");
     sessionHistoryBtn?.classList.remove("open");
     modelPill?.classList.remove("open");
+    composerMenus?.close();
     hidePalette();
   }
 

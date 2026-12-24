@@ -267,6 +267,7 @@ export function loadBundle(opts = {}) {
       querySelectorAll: () => [],
     },
     navigator: { clipboard: { writeText: async () => {} }, userAgent: "node" },
+    URL,
     URLSearchParams,
     TextEncoder,
     crypto: { randomUUID: () => "test-uuid" },

@@ -141,7 +141,9 @@
         orchestraRolesInfo = {
           roles: Array.isArray(msg.roles) ? msg.roles : [],
           defaultTier: msg.defaultTier || "",
+          error: msg.error || "",
         };
+        composerMenus?.redraw();
         if (modeId === "orchestra") {
           renderOrchestraPill();
           if (modelMenu?.classList.contains("open")) {
@@ -477,6 +479,7 @@
           // can name another one (a Lead on Claude over a local llm: model).
           if (typeof u.context_tokens === "number" && u.context_tokens > 0) {
             ctxState.limit = u.context_tokens;
+            ctxState.limitKnown = true;
           }
           if (Array.isArray(u.breakdown) && u.breakdown.length > 0) {
             ctxState.breakdown = u.breakdown;
@@ -519,6 +522,7 @@
         const info = msg.info || {};
         if (typeof info.contextLimit === "number" && info.contextLimit > 0) {
           ctxState.limit = info.contextLimit;
+          ctxState.limitKnown = info.limitKnown !== false;
         }
         if (typeof info.maxResponseTokens === "number" && info.maxResponseTokens > 0) {
           ctxState.maxResponse = info.maxResponseTokens;

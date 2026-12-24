@@ -75,8 +75,8 @@ function todosMessage(ev) {
 
 /**
  * The usage in a step_usage or context_estimate event. What is not a number is
- * left out rather than zeroed; a breakdown row without a key or tokens is
- * dropped.
+ * left out rather than zeroed; a breakdown row without tokens is dropped, and
+ * one without a key counts as "other", so the parts still add up.
  * @param {unknown} data @returns {StepUsagePayload | undefined}
  */
 function parseStepUsage(data) {
@@ -87,11 +87,11 @@ function parseStepUsage(data) {
   const breakdown = (Array.isArray(d.breakdown) ? d.breakdown : [])
     .map(fieldsOf)
     .map((/** @type {any} */ b) => ({
-      key: stringOrNone(b.key) ?? "",
+      key: stringOrNone(b.key) || "other",
       label: stringOrNone(b.label) ?? "",
       tokens: finiteOrNone(b.tokens) ?? 0,
     }))
-    .filter((/** @type {any} */ b) => b.key !== "" && b.tokens > 0);
+    .filter((/** @type {any} */ b) => b.tokens > 0);
   // The window of the model that answered: the gauge's ceiling.
   const window = finiteOrNone(d.context_tokens);
   return {

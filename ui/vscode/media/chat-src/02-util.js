@@ -184,6 +184,7 @@
       modelLabelEl.title = currentModel || i18n("model.pick_hint");
     }
     if (modelPill && modelPill.classList) modelPill.classList.toggle("no-model", !currentModel);
+    composerMenus?.redraw();
   }
 
   function currentMode() {
@@ -222,7 +223,7 @@
       btn.title = i18n(m.hintKey);
       btn.innerHTML =
         `<span class="mi access-icon access-${escapeAttr(m.id)}">${orchIconMarkup(m.icon, { size: "sm" })}</span>` +
-        `<span class="access-item-text"><span class="access-item-label">${escapeAttr(m.label)}</span>` +
+        `<span class="access-item-text"><span class="access-item-label">${escapeAttr(i18n(m.labelKey))}</span>` +
         `<span class="access-item-hint">${escapeAttr(i18n(m.hintKey))}</span></span>`;
       accessMenu.appendChild(btn);
     });
@@ -264,7 +265,7 @@
   function syncAccessUi() {
     const m = currentAccess();
     if (accessLabel) {
-      accessLabel.textContent = m.label;
+      accessLabel.textContent = i18n(m.labelKey);
     }
     const icon = document.getElementById("access-icon");
     if (icon) {
@@ -295,6 +296,7 @@
         : i18n(m.hintKey);
     }
     host.setState({ ...(host.getState() || {}), accessId, browserOn, browserDrive: browserDriveOn, browserEval: browserEvalOn });
+    composerMenus?.redraw();
   }
 
   function statsHtml(stats) {

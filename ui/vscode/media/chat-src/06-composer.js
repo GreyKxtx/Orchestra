@@ -1,3 +1,11 @@
+  /**
+   * Set by a host that draws the composer's menus itself (the web client): the
+   * buttons then open its menus, over the same state and the setters below.
+   * redraw is called whenever that state changed.
+   * @type {{ open(which: "model" | "mode" | "access" | "context" | "cost", why?: string): void, redraw(): void, close(): void } | null}
+   */
+  let composerMenus = null;
+
   function initModeMenu() {
     if (!modeMenu) {
       return;
@@ -20,7 +28,7 @@
         btn.dataset.id = m.id;
         btn.title = m.mode;
         btn.innerHTML =
-          `<span class="mi mode-icon mode-${escapeAttr(m.id)}">${orchIconMarkup(m.icon, { size: "sm" })}</span>${escapeAttr(m.label)}`;
+          `<span class="mi mode-icon mode-${escapeAttr(m.id)}">${orchIconMarkup(m.icon, { size: "sm" })}</span>${escapeAttr(i18n("mode.name." + m.id))}`;
         modeMenu.appendChild(btn);
       });
     });
@@ -29,7 +37,7 @@
   function syncModeUi() {
     const m = currentMode();
     if (modeLabel) {
-      modeLabel.textContent = m.label;
+      modeLabel.textContent = i18n("mode.name." + m.id);
     }
     const icon = document.getElementById("mode-icon");
     if (icon) {
@@ -59,6 +67,58 @@
       setModelLabel(currentModel);
       if (modelPill) modelPill.title = i18n("model.title");
     }
+    composerMenus?.redraw();
+  }
+
+  /** @param {string} id */
+  function chooseMode(id) {
+    if (!MODES.some((m) => m.id === id)) return;
+    modeId = id;
+    syncModeUi();
+    host.setState({ ...(host.getState() || {}), modeId });
+  }
+
+  /** @param {string} id */
+  function chooseAccess(id) {
+    if (!ACCESS_MODES.some((m) => m.id === id)) return;
+    accessId = id;
+    syncAccessUi();
+    // Mid-turn, the turn's edits stop waiting. With no turn running they are
+    // what was left for review before Auto was on.
+    if (busy) maybeAutoApplyPending();
+  }
+
+  /** @param {string} id */
+  function chooseEffort(id) {
+    if (!EFFORTS.some((e) => e.id === id)) return;
+    effortId = id;
+    syncEffortUi();
+  }
+
+  /**
+   * Each step of the browser needs the ones before it, and none of them
+   * survives the browser being off.
+   * @param {"browser" | "drive" | "eval"} step
+   */
+  function toggleBrowserStep(step) {
+    if (step === "browser") {
+      browserOn = !browserOn;
+      if (!browserOn) {
+        browserDriveOn = false;
+        browserEvalOn = false;
+      }
+    } else if (step === "drive") {
+      browserDriveOn = !browserDriveOn;
+      if (browserDriveOn) browserOn = true;
+      else browserEvalOn = false;
+    } else {
+      browserEvalOn = !browserEvalOn;
+      if (browserEvalOn) {
+        browserOn = true;
+        browserDriveOn = true;
+      }
+    }
+    syncAccessUi();
   }
 
   /** The six roles the catalogue names; anything else keeps the core's label. */
@@ -224,6 +284,7 @@
       toggle.setAttribute("aria-checked", fastOn ? "true" : "false");
     }
     effortMenu?.querySelector(".menu-row-fast")?.classList.toggle("fast-on", fastOn);
+    composerMenus?.redraw();
   }
 
   function ensureAssistant() {
@@ -495,7 +556,7 @@
     });
   }
 
-  contextBtn?.addEventListener("mouseenter", () => showContextPopover(true));
+  contextBtn?.addEventListener("mouseenter", () => composerMenus || showContextPopover(true));
   contextBtn?.addEventListener("mouseleave", () => {
     window.setTimeout(() => {
       if (!contextPopover?.matches(":hover")) showContextPopover(false);
@@ -505,6 +566,7 @@
   contextPopover?.addEventListener("mouseleave", () => showContextPopover(false));
   contextBtn?.addEventListener("click", (e) => {
     e.stopPropagation();
+    if (composerMenus) return composerMenus.open("context");
     showContextPopover(!ctxPopoverOpen);
   });
 
@@ -590,7 +652,7 @@
     costPopover?.classList.toggle("hidden", !show);
     costBtn?.classList.toggle("open", show);
   }
-  costBtn?.addEventListener("mouseenter", () => showCostPopover(true));
+  costBtn?.addEventListener("mouseenter", () => composerMenus || showCostPopover(true));
   costBtn?.addEventListener("mouseleave", () => {
     window.setTimeout(() => {
       if (!costPopover?.matches(":hover")) showCostPopover(false);
@@ -600,6 +662,7 @@
   costPopover?.addEventListener("mouseleave", () => showCostPopover(false));
   costBtn?.addEventListener("click", (e) => {
     e.stopPropagation();
+    if (composerMenus) return composerMenus.open("cost");
     showCostPopover(!costPopoverOpen);
   });
 
@@ -638,6 +701,7 @@
 
   modeBtn?.addEventListener("click", (e) => {
     e.stopPropagation();
+    if (composerMenus) return composerMenus.open("mode");
     const open = !modeMenu?.classList.contains("open");
     closeMenus();
     if (open) {
@@ -648,6 +712,7 @@
 
   accessBtn?.addEventListener("click", (e) => {
     e.stopPropagation();
+    if (composerMenus) return composerMenus.open("access");
     const open = !accessMenu?.classList.contains("open");
     closeMenus();
     if (open) {
@@ -659,44 +724,18 @@
 
   accessMenu?.addEventListener("click", (e) => {
     e.stopPropagation();
-    if (/** @type {HTMLElement} */ (e.target).closest("#browser-toggle")) {
-      browserOn = !browserOn;
-      // Nothing below survives the browser being off.
-      if (!browserOn) {
-        browserDriveOn = false;
-        browserEvalOn = false;
-      }
-      syncAccessUi();
-      return;
-    }
-    if (/** @type {HTMLElement} */ (e.target).closest("#browser-drive-toggle")) {
-      browserDriveOn = !browserDriveOn;
-      if (browserDriveOn) browserOn = true;
-      else browserEvalOn = false;
-      syncAccessUi();
-      return;
-    }
-    if (/** @type {HTMLElement} */ (e.target).closest("#browser-eval-toggle")) {
-      browserEvalOn = !browserEvalOn;
-      if (browserEvalOn) {
-        browserOn = true;
-        browserDriveOn = true;
-      }
-      syncAccessUi();
-      return;
-    }
+    const target = /** @type {HTMLElement} */ (e.target);
+    if (target.closest("#browser-toggle")) return toggleBrowserStep("browser");
+    if (target.closest("#browser-drive-toggle")) return toggleBrowserStep("drive");
+    if (target.closest("#browser-eval-toggle")) return toggleBrowserStep("eval");
     const item = /** @type {HTMLElement | null} */ (e.target.closest("[data-access]"));
     if (!item || !accessMenu.contains(item)) {
       return;
     }
     const id = item.getAttribute("data-access");
     if (id) {
-      accessId = id;
-      syncAccessUi();
       closeMenus();
-      // Mid-turn, the turn's edits stop waiting. With no turn running they are
-      // what was left for review before Auto was on.
-      if (busy) maybeAutoApplyPending();
+      chooseAccess(id);
     }
   });
 
@@ -721,9 +760,7 @@
     if (!id) {
       return;
     }
-    modeId = id;
-    syncModeUi();
-    host.setState({ ...(host.getState() || {}), modeId });
+    chooseMode(id);
     closeMenus();
   });
 
@@ -732,8 +769,7 @@
     if (effortItem && effortMenu.contains(effortItem)) {
       const id = effortItem.getAttribute("data-effort");
       if (id) {
-        effortId = id;
-        syncEffortUi();
+        chooseEffort(id);
         closeMenus();
       }
       return;
@@ -871,6 +907,7 @@
 
   /** Open the model menu on the providers' models, titled with why. @param {string} [why] */
   function openModelPicker(why) {
+    if (composerMenus) return composerMenus.open("model", why);
     closeMenus();
     if (modelMenuTitle) {
       modelMenuTitle.hidden = !why;
@@ -888,6 +925,7 @@
 
   modelPill?.addEventListener("click", (e) => {
     e.stopPropagation();
+    if (composerMenus) return composerMenus.open("model");
     const open = !modelMenu?.classList.contains("open");
     closeMenus();
     if (open && modeId === "orchestra") {

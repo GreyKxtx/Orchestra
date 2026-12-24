@@ -320,7 +320,7 @@
 
   /** @param {string} id */
   function modeName(id) {
-    return (MODES.find((m) => m.id === id) || { label: id }).label;
+    return MODES.some((m) => m.id === id) ? i18n("mode.name." + id) : id;
   }
 
   /** @returns {HTMLElement | null} */

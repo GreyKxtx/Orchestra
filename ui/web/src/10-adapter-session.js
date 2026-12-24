@@ -37,6 +37,8 @@
         asks: [],
         // The core's last answer about the model and its window; see pushLLMInfo.
         llm: null,
+        // The providers and their models; see modelsOf.
+        models: null,
         // Edits waiting for review, by session; see keepPending.
         pending: new Map(),
         // Counts changes to pending, so a session.get that was asked before
@@ -108,6 +110,7 @@
       model: String(llm.model || ""),
       provider: String(llm.provider || ""),
       contextLimit: contextLimitOf({ numCtx: Number(llm.num_ctx) || 0, contextTokens: Number(llm.context_tokens) || 0 }),
+      limitKnown: Number(llm.num_ctx) > 0 || Number(llm.context_tokens) > 0,
       maxResponseTokens: maxTokens > 0 ? maxTokens : 4096,
     };
     if (projectId === currentProjectId) {
@@ -194,6 +197,7 @@
       type: "contextInfo",
       info: {
         contextLimit: st.llm.contextLimit,
+        limitKnown: st.llm.limitKnown,
         maxResponseTokens: st.llm.maxResponseTokens,
         model: st.llm.model,
       },
