@@ -37,23 +37,31 @@ func (a *Agent) levelAsks(name string, input json.RawMessage) string {
 // callRisk is execpolicy's judgement of a call: of a command, and of the tools
 // that do what a command could.
 func callRisk(name string, input json.RawMessage) (execpolicy.Risk, string) {
-	switch {
-	case name == "bash":
-		cmd, args := execCommandFromInput(input)
-		return execpolicy.RiskIn(execshell.Default(), cmd, args)
-	case toolspec.Sends(name):
+	spec, builtin := toolspec.Lookup(name)
+	if !builtin {
+		return execpolicy.RiskNone, "" // an MCP server's tool has a question of its own
+	}
+	switch spec.Risk {
+	case toolspec.RiskNone, toolspec.RiskOwnConsent:
+		return execpolicy.RiskNone, ""
+	case toolspec.RiskSends:
 		return execpolicy.RiskSend, name + ": sends data outside"
-	case isWebTool(name):
+	case toolspec.RiskNetwork:
 		return execpolicy.RiskChange, name + ": uses the network"
+	case toolspec.RiskByCall:
+		if name == "bash" {
+			cmd, args := execCommandFromInput(input)
+			return execpolicy.RiskIn(execshell.Default(), cmd, args)
+		}
+		if args := gitToolArgs(name, input); args != nil {
+			return execpolicy.RiskIn(execshell.Default(), "git", args)
+		}
 	}
-	if args := gitToolArgs(name, input); args != nil {
-		return execpolicy.RiskIn(execshell.Default(), "git", args)
-	}
-	return execpolicy.RiskNone, ""
+	return execpolicy.RiskChange, name + ": what it may do is not known"
 }
 
-// gitToolArgs is what a git tool that can lose work hands to git, as far as
-// its risk depends on it; nil for any other tool.
+// gitToolArgs is what a git tool hands to git, as far as its risk depends on
+// it; nil for a tool it does not know.
 func gitToolArgs(name string, input json.RawMessage) []string {
 	var in struct {
 		Delete, Create, Ref string
@@ -66,6 +74,7 @@ func gitToolArgs(name string, input json.RawMessage) []string {
 		if in.Delete != "" {
 			return []string{"branch", "-d", in.Delete}
 		}
+		return []string{"branch"}
 	case "git.checkout":
 		args := []string{"checkout"}
 		if in.NewBranch != "" {
@@ -78,6 +87,10 @@ func gitToolArgs(name string, input json.RawMessage) []string {
 			args = append(append(args, "--"), in.Paths...)
 		}
 		return args
+	case "git.worktree.add":
+		// -B with or without a branch named: the default one may exist too, left
+		// by a worktree of that name.
+		return []string{"worktree", "add", "-B"}
 	case "git.worktree.remove":
 		return []string{"worktree", "remove"}
 	case "git.worktree.prune":

@@ -9,6 +9,7 @@ import (
 	"github.com/orchestra/orchestra/internal/config"
 	"github.com/orchestra/orchestra/internal/permission"
 	"github.com/orchestra/orchestra/internal/tools"
+	"github.com/orchestra/orchestra/internal/toolspec"
 )
 
 const push = `{"command":"git","args":["push"]}`
@@ -186,6 +187,18 @@ func TestAccess_TheAllowlistDoesNotAnswerAtAsk(t *testing.T) {
 			if refused != (level == permission.AccessAsk) || (refused && !strings.Contains(got, "no one to ask")) {
 				t.Errorf("%s, level %q: %s", name, level, got)
 			}
+		}
+	}
+}
+
+// Every tool toolspec leaves to the call's arguments is judged by them.
+func TestAccess_EveryRiskByCallIsJudged(t *testing.T) {
+	for _, s := range toolspec.All() {
+		if s.Risk != toolspec.RiskByCall {
+			continue
+		}
+		if _, why := callRisk(s.Name, []byte(`{"command":"echo hi"}`)); strings.Contains(why, "not known") {
+			t.Errorf("%s: %s", s.Name, why)
 		}
 	}
 }

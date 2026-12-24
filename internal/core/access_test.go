@@ -21,6 +21,7 @@ type accessLLM struct {
 	mu      sync.Mutex
 	calls   []llm.ToolCall
 	child   []llm.ToolCall
+	inOne   bool // hands out all of calls in one step
 	offered map[string]bool
 	results map[string]string
 }
@@ -47,6 +48,11 @@ func (s *accessLLM) Complete(_ context.Context, req llm.CompleteRequest) (*llm.C
 	}
 	if len(*queue) == 0 {
 		return finalText("done"), nil
+	}
+	if s.inOne {
+		all := *queue
+		*queue = nil
+		return &llm.CompleteResponse{Message: llm.Message{Role: llm.RoleAssistant, ToolCalls: all}}, nil
 	}
 	next := (*queue)[0]
 	*queue = (*queue)[1:]
@@ -157,6 +163,13 @@ func TestAccess_Levels(t *testing.T) {
 		{"a command that sends", "bash", pushIt, map[string]string{"ask": "risk", "auto": "risk", "full": "risk"}},
 		{"git.push", "git.push", `{}`, map[string]string{"ask": absent, "auto": "risk", "full": "risk"}},
 		{"gh.pr.create", "gh.pr.create", `{"title":"t"}`, map[string]string{"ask": absent, "auto": "risk", "full": "risk"}},
+		{"gh.pr.list", "gh.pr.list", `{}`, map[string]string{"ask": "risk", "auto": "risk", "full": none}},
+		{"gh.pr.view", "gh.pr.view", `{"number":1}`, map[string]string{"ask": "risk", "auto": "risk", "full": none}},
+		{"gh.issue.list", "gh.issue.list", `{}`, map[string]string{"ask": "risk", "auto": "risk", "full": none}},
+		{"gh.issue.view", "gh.issue.view", `{"number":1}`, map[string]string{"ask": "risk", "auto": "risk", "full": none}},
+		{"git.worktree.add on a branch", "git.worktree.add", `{"name":"w","branch":"main"}`, map[string]string{"ask": absent, "auto": "risk", "full": none}},
+		{"git.worktree.add", "git.worktree.add", `{"name":"w"}`, map[string]string{"ask": absent, "auto": "risk", "full": none}},
+		{"git.branch, a new one", "git.branch", `{"create":"x"}`, map[string]string{"ask": absent, "auto": none, "full": none}},
 		{"git.checkout of files", "git.checkout", discardIt, map[string]string{"ask": absent, "auto": "risk", "full": none}},
 		{"webfetch", "webfetch", loopback, map[string]string{"ask": "risk", "auto": "risk", "full": none}},
 		{"write", "write", `{"path":"new.txt","content":"x\n","must_not_exist":true}`, map[string]string{"ask": none, "auto": none, "full": none}},
@@ -164,10 +177,10 @@ func TestAccess_Levels(t *testing.T) {
 	for _, row := range rows {
 		for level, want := range row.want {
 			for _, yes := range []bool{false, true} {
-				if yes && row.tool == "gh.pr.create" {
-					continue // nothing here may start gh
-				}
 				t.Run(row.name+"/"+level+map[bool]string{false: "/no", true: "/yes"}[yes], func(t *testing.T) {
+					if strings.HasPrefix(row.tool, "gh.") {
+						t.Setenv("PATH", t.TempDir()) // nothing here may start gh
+					}
 					root := accessProject(t, nil)
 					client := &accessLLM{calls: calls(aCall("c", row.tool, row.args))}
 					p := &person{says: always(yes)}
@@ -203,6 +216,22 @@ func TestAccess_Levels(t *testing.T) {
 					}
 				})
 			}
+		}
+	}
+}
+
+// Calls that would run together are asked about one by one.
+func TestAccess_CallsOfOneStepAreEachAsked(t *testing.T) {
+	for level, want := range map[string]string{"ask": "risk risk", "auto": "risk risk", "full": ""} {
+		client := &accessLLM{inOne: true, calls: calls(aCall("one", "webfetch", loopback), aCall("two", "webfetch", `{"url":"http://127.0.0.1:1/two"}`))}
+		p := &person{}
+		p.says = func(PermissionRequest) (bool, error) { return len(p.asked) == 1, nil }
+		accessTurn(t, accessProject(t, nil), client, p, SessionMessageParams{Access: level})
+		if p.kinds() != want {
+			t.Errorf("%s: asked %q, want %q", level, p.kinds(), want)
+		}
+		if denied(client.results["one"]) || denied(client.results["two"]) != (want != "") {
+			t.Errorf("%s: each answer is for its own call: %+v", level, client.results)
 		}
 	}
 }

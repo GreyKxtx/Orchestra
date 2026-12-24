@@ -152,8 +152,8 @@ func (a *Agent) gateMCPConsent(ctx context.Context, c *gateCall, _ []llm.Message
 }
 
 // gateExecConsent lets bash run on static consent, on the user's yes to this
-// command, or, without an access level, on the exec allowlist. The whole command is what the user
-// approves (permissionText).
+// command, or, without an access level, on the exec allowlist. The whole command
+// is what the user approves (permissionText).
 func (a *Agent) gateExecConsent(ctx context.Context, c *gateCall, _ []llm.Message) string {
 	if c.name != "bash" || c.allowExec {
 		return ""

@@ -1049,6 +1049,10 @@ func gitRisky(sub string, rest []string) bool {
 		return !(hasLong(rest, "--staged") || hasShort(rest, "S")) || hasLong(rest, "--worktree") || hasShort(rest, "W")
 	case "branch":
 		return hasLong(rest, "--delete", "--force") || hasShort(rest, "dDMCf")
+	case "worktree":
+		if w == "add" { // -B moves a branch that exists
+			return hasLong(rest, "--force") || hasShort(rest, "fB")
+		}
 	case "tag":
 		return hasLong(rest, "--delete", "--force") || hasShort(rest, "df")
 	case "archive":

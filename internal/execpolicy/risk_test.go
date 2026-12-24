@@ -214,6 +214,12 @@ func TestRiskOf_WhatCannotBeRead(t *testing.T) {
 	checkRisk(t, true, lines(RiskSend, `%GIT% push`, `!GIT! push`))
 }
 
+// -B moves a branch that exists; -b fails on one.
+func TestRiskOf_WorktreeAddResetsABranch(t *testing.T) {
+	checkRisk(t, false, lines(RiskChange, "git worktree add -B main ../w", "git worktree add -fB main ../w HEAD", "git worktree add --force ../w main"))
+	checkRisk(t, false, lines(RiskNone, "git worktree add -b x ../w", "git worktree add ../w main"))
+}
+
 func TestRiskOf_Redirection(t *testing.T) {
 	checkRisk(t, false, lines(RiskChange,
 		`go test > log.txt`, `> log.txt`, `echo x >| f`, `go test &> log`, `go test >& log`, `cat a | tee b`,
