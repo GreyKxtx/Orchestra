@@ -606,10 +606,6 @@
     window.addEventListener?.("message", switched);
     toRenderer({ type: "uiLang", lang });
     postToSettings({ type: "language", lang });
-    // The sidebar and the start screen are this host's, not the renderer's:
-    // nothing in toRenderer reaches them, and they would have kept the old
-    // language until the next time something happened to repaint them.
-    repaintHostChrome();
   }
 
   /**

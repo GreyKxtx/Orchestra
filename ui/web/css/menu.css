@@ -603,6 +603,10 @@
   background: var(--destructive);
 }
 
+.mn-more[data-off="true"] {
+  visibility: hidden;
+}
+
 /* The row's buttons take their room only while the row is being used. */
 .mn-row :is(.mn-new, .mn-more) {
   width: 0;
@@ -610,14 +614,10 @@
   opacity: 0;
 }
 
-.mn-row:is(:hover, :focus-visible, :focus-within) :is(.mn-new, .mn-more:not([hidden])),
+.mn-row:is(:hover, :focus-visible, :focus-within) :is(.mn-new, .mn-more:not([data-off="true"])),
 .mn-more[aria-expanded="true"] {
   width: 24px;
   opacity: 1;
-}
-
-.mn-more[hidden] {
-  display: none;
 }
 
 .mn-rename {

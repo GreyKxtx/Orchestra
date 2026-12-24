@@ -660,7 +660,9 @@
       : STATUS_WORD[chat.status]
         ? i18n(STATUS_WORD[chat.status])
         : when;
-    more.hidden = !chat.listed;
+    // Not `hidden`: an unused button still has its gap, and without it the
+    // "when" of this row would stand further right than every other row's.
+    more.dataset.off = String(!chat.listed);
     labelButton(more, i18n("menu.chat_actions"));
     const line = parts.note;
     line.textContent = note?.text || entry.snippet || "";
