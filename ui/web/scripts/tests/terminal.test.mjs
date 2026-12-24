@@ -8,7 +8,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
 import { loadBundle, ready, repoRoot } from "./harness.mjs";
-import { contrast, themeBlocks } from "../contrast.mjs";
+import { ANSI, themeBlocks } from "../contrast.mjs";
 
 test("the terminal's own rules reach the page without a <style>", async () => {
   const b = await ready(loadBundle());
@@ -39,21 +39,35 @@ test("the terminal's own rules reach the page without a <style>", async () => {
   assert.equal(style.removed, true);
 });
 
-// Labels are printed as black on a colour. Black was the second text's grey,
-// which is as bright as the colours are.
-test("black reads on every colour of the terminal, in both themes", async () => {
+undefined// A cell's colour of its own (24 bits, a selection) comes as a style attribute.
+test("a cell's colour reaches it without a style attribute", async () => {
+  const set = [];
+  class Element {
+    setAttribute(name, value) {
+      set.push([name, value]);
+    }
+  }
+  const b = await ready(loadBundle({ window: { Element } }));
+  const doc = b.globalFn("__orchTerminalDocument")({ createElement: () => Object.assign(new Element(), { style: {} }) });
+  const cell = doc.createElement("span");
+  cell.setAttribute("style", "background-color:#d6d9d7;");
+  cell.setAttribute("aria-hidden", "true");
+  assert.equal(cell.style.cssText, "background-color:#d6d9d7;");
+  assert.deepEqual(set, [["aria-hidden", "true"]]);
+});
+
+// The terminal's colours are its own: a label's colour is not a program's.
+// What reads on what is measured by check-web.mjs.
+test("the terminal is given sixteen colours of its own, in both themes", async () => {
   const b = await ready(loadBundle());
   const { dark, light } = themeBlocks(path.join(repoRoot, "ui", "vscode", "media", "tokens.css"));
-  // The light theme's colours are dark enough to be read as text on a white
-  // ground, so black on them stays weak: 2.23 on green is what there is.
-  for (const [name, tokens, least] of [["dark", dark, 4.5], ["light", light, 2.2]]) {
+  for (const [name, tokens] of [["dark", dark], ["light", light]]) {
     const theme = b.globalFn("__orchTerminalColours")((role) => tokens[role]);
-    for (const ground of ["green", "yellow", "red", "blue", "magenta", "cyan"]) {
-      const got = contrast(theme.black, theme[ground]);
-      assert.ok(got >= least, `${name}: black on ${ground} is ${got.toFixed(2)}:1`);
+    assert.equal(theme.background, tokens["--card"]);
+    for (const [i, colour] of ANSI.entries()) {
+      const key = colour.replace(/-(\w)/g, (_, c) => c.toUpperCase());
+      assert.equal(theme[key], tokens["--term-" + colour], name + ": " + i + " " + key);
+      assert.match(theme[key], /^#[0-9a-f]{6}$/);
     }
-    assert.ok(contrast(theme.brightBlack, theme.background) >= 4.5, name + ": bright black is the grey text");
   }
-  assert.equal(dark["--term-black"], dark["--card"]);
-  assert.equal(light["--term-black"], light["--foreground"]);
 });

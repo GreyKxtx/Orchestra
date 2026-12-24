@@ -63,7 +63,9 @@ export function loadBundle(opts = {}) {
     send(data) {
       sent.push({ url: this.url, ...JSON.parse(data) });
     }
-    close() {}
+    close() {
+      this.closed = true;
+    }
     emit(type, ev) {
       if (type === "open") this.readyState = 1;
       if (type === "close") this.readyState = 3;

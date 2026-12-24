@@ -317,7 +317,7 @@
       "browser.links_empty": "Nothing saved yet",
       "browser.link_save": "Save this page",
       "browser.link_saved": "Saved",
-      "browser.link_too_long": "This address is too long to save",
+      "browser.link_unkept": "This address can't be saved",
       "browser.links_unread": "The saved links could not be read, so nothing was changed. Try again.",
       "browser.link_forget": "Forget this link",
       "browser.agent_reading": "The agent is looking at this page",
@@ -338,6 +338,8 @@
       "browser.opened_outside": "Opened outside",
       "browser.zoom": "Zoom",
       "browser.zoom_reset": "Back to 100%",
+      "browser.zoom_in": "Zoom in",
+      "browser.zoom_out": "Zoom out",
       "browser.engine": "Search with",
       "browser.app": "Open links in",
       "browser.app_default": "The system's browser",
@@ -1373,7 +1375,7 @@
       "browser.links_empty": "Пока ничего не сохранено",
       "browser.link_save": "Сохранить эту страницу",
       "browser.link_saved": "Сохранено",
-      "browser.link_too_long": "Этот адрес слишком длинный, его не сохранить",
+      "browser.link_unkept": "Этот адрес сохранить нельзя",
       "browser.links_unread": "Не удалось прочитать сохранённые ссылки, поэтому ничего не изменено. Повторите попытку.",
       "browser.link_forget": "Убрать ссылку",
       "browser.agent_reading": "Агент смотрит на эту страницу",
@@ -1394,6 +1396,8 @@
       "browser.opened_outside": "Открыто во внешнем браузере",
       "browser.zoom": "Масштаб",
       "browser.zoom_reset": "Вернуть 100%",
+      "browser.zoom_in": "Крупнее",
+      "browser.zoom_out": "Мельче",
       "browser.engine": "Искать через",
       "browser.app": "Открывать ссылки в",
       "browser.app_default": "Браузер системы",
@@ -2836,14 +2840,9 @@
 
     // ---- what floats, and the browser view under it ---------------------------
 
-    /**
-     * Name a floating element to the browser view. `close`, when given, is what
-     * a menu of the browser's own toolbar calls when it opens.
-     * @param {any} node @param {() => void} [close]
-     */
-    function float(node, close) {
-      const entry = { menu: node, close };
-      browserPopups.push(entry);
+    /** Name a floating element to the browser view. @param {any} node */
+    function float(node) {
+      browserPopups.push(node);
       const tell = () => {
         // Its picture is taken before the page goes, or it would leave a hole.
         if (browserPopupsOver(browserStage)) void browserCover().then(placeBrowser);
@@ -2856,7 +2855,7 @@
       grown?.observe(node);
       return () => {
         grown?.disconnect();
-        browserPopups.splice(browserPopups.indexOf(entry), 1);
+        browserPopups.splice(browserPopups.indexOf(node), 1);
         placeBrowser();
       };
     }
@@ -2950,9 +2949,6 @@
     function popup(anchor, node, opts = {}) {
       open.find((p) => p.el === node)?.close();
       closeFrom(popupOf(anchor) + 1);
-      if (browserPopups.some((p) => p.btn && !p.menu.hidden && !p.menu.contains(anchor))) {
-        browserClosePopups();
-      }
       const p = { anchor, el: node, align: opts.align || "start", close };
       let sink = () => {};
       // What is hidden loses its size, and nothing is added or removed then.
@@ -2980,7 +2976,7 @@
       anchor.setAttribute("aria-expanded", "true");
       place(p);
       if (open.includes(p)) {
-        sink = float(node, close);
+        sink = float(node);
         hidden?.observe(anchor);
       }
       return { close: () => close() };
@@ -19848,9 +19844,8 @@
   /** @type {any} */ let browserStage = null;
   /** @type {any} */ let browserUrlEl = null;
   /** @type {any} */ let browserPickBtn = null;
-  /** @type {any} */ let browserMenuBtn = null;
-  /** @type {any} */ let browserMenuEl = null;
-  /** @type {any} */ let browserLinksBtn = null;
+  /** The toolbar's menu that is open (UI.popup). @type {{close: () => void} | null} */
+  let browserToolMenu = null;
   /** @type {any} */ let browserLinksEl = null;
   /** @type {any} */ let browserSuggestEl = null;
   /** @type {any} */ let browserDockEl = null;
@@ -19870,6 +19865,7 @@
   let browserPickArmed = false;
   let browserZoom = 1;
   /** @type {any[]} */ let browserInstalled = [];
+  let browserInstalledAsked = false;
 
   /** The search engines the address bar falls back to when the text is not a URL. */
   const BROWSER_ENGINES = [
@@ -20111,7 +20107,7 @@
     const url = Array.isArray(answer) ? String(answer[0] || "") : "";
     if (!url || url.startsWith("about:")) return;
     if (!browserKeepable(url)) {
-      browserStatus(i18n("browser.link_too_long"));
+      browserStatus(i18n("browser.link_unkept"));
       return;
     }
     if (!(await browserLinksRead())) return;
@@ -20280,7 +20276,11 @@
 
   /** That turn has ended. @param {any} turn */
   function browserTurnOver(turn) {
-    if (browserTurns.delete(turn)) placeBrowser();
+    if (!browserTurns.delete(turn)) return;
+    // Out of sight it is put away and muted now: a minimised window draws no
+    // frame, and placeBrowser() waits for one.
+    if (browserOpened && !browserViewActive()) void browserInvoke("browser_bounds", browserBounds(browserPlace(false)));
+    placeBrowser();
   }
 
   /** The dock's rectangle, in the same physical pixels as the stage's. */
@@ -20313,7 +20313,7 @@
     add(browserSuggestEl);
     add(document.querySelector?.(".studio-options:popover-open"));
     for (const el of document.querySelectorAll?.(UI.MODAL) || []) add(el);
-    for (const p of browserPopups) add(p.menu);
+    for (const p of browserPopups) add(p);
     return out;
   }
 
@@ -20423,7 +20423,8 @@
       if (!agent) browserUrlEl?.focus?.();
       return;
     }
-    if (browserUrlEl) browserUrlEl.value = address;
+    // What the person is typing there is not the agent's to replace.
+    if (browserUrlEl && !(agent && document.activeElement === browserUrlEl)) browserUrlEl.value = address;
     if (await browserInvoke("browser_open", { url: address, rect: browserPlace(), focus: !agent })) {
       browserOpened = true;
       // Opened while the panel was on its way: it had no place yet.
@@ -21093,11 +21094,18 @@
     browserStatus(i18n("browser.cleared"));
   }
 
+  /** A control's name, for the pointer and for who cannot see it. */
+  function browserName(el, key) {
+    el.title = i18n(key);
+    el.setAttribute("aria-label", i18n(key));
+    el.setAttribute("data-i18n-title", key);
+    el.setAttribute("data-i18n-aria-label", key);
+  }
+
   function buildBrowserMenu() {
     const menu = document.createElement("div");
     menu.className = "browser-menu";
     menu.setAttribute("role", "menu");
-    menu.hidden = true;
 
     menu.append(
       browserMenuItem("browser.shot", () => void browserShot(null)),
@@ -21117,21 +21125,22 @@
     minus.type = "button";
     minus.className = "browser-menu-step";
     minus.textContent = "−";
+    browserName(minus, "browser.zoom_out");
     minus.addEventListener("click", () => browserStepZoom(-1));
     browserZoomEl = document.createElement("span");
     browserZoomEl.className = "browser-menu-value";
-    browserZoomEl.textContent = "100%";
+    browserZoomEl.textContent = `${Math.round(browserZoom * 100)}%`;
     const plus = document.createElement("button");
     plus.type = "button";
     plus.className = "browser-menu-step";
     plus.textContent = "+";
+    browserName(plus, "browser.zoom_in");
     plus.addEventListener("click", () => browserStepZoom(1));
     const reset = document.createElement("button");
     reset.type = "button";
     reset.className = "browser-menu-step";
     reset.textContent = "↺";
-    reset.title = i18n("browser.zoom_reset");
-    reset.setAttribute("data-i18n-title", "browser.zoom_reset");
+    browserName(reset, "browser.zoom_reset");
     reset.addEventListener("click", () => browserSetZoom(1));
     zoom.append(minus, browserZoomEl, plus, reset);
     menu.appendChild(zoom);
@@ -21140,6 +21149,7 @@
     const engine = browserMenuRow("browser.engine");
     browserEngineEl = document.createElement("select");
     browserEngineEl.className = "browser-menu-select";
+    browserName(browserEngineEl, "browser.engine");
     for (const e of BROWSER_ENGINES) {
       const opt = document.createElement("option");
       opt.value = e.id;
@@ -21159,6 +21169,7 @@
     const app = browserMenuRow("browser.app");
     browserAppEl = document.createElement("select");
     browserAppEl.className = "browser-menu-select";
+    browserName(browserAppEl, "browser.app");
     browserAppEl.addEventListener("change", () => {
       setBrowserPref("browser.exe", browserAppEl.value);
     });
@@ -21184,15 +21195,24 @@
     return menu;
   }
 
-  /** The browsers the machine has, asked for once. */
+  /** The browsers the machine has, asked for once; the list in the open menu. */
   async function fillBrowserApps() {
     const t = browserBridge();
-    if (!t || !browserAppEl) return;
-    try {
-      browserInstalled = (await t.core.invoke("browser_installed", {})) || [];
-    } catch (e) {
-      browserInstalled = [];
+    if (!t) return;
+    if (!browserInstalledAsked) {
+      browserInstalledAsked = true;
+      drawBrowserApps();
+      try {
+        browserInstalled = (await t.core.invoke("browser_installed", {})) || [];
+      } catch (e) {
+        browserInstalled = [];
+      }
     }
+    drawBrowserApps();
+  }
+
+  function drawBrowserApps() {
+    if (!browserAppEl) return;
     while (browserAppEl.firstChild) browserAppEl.removeChild(browserAppEl.firstChild);
     const first = document.createElement("option");
     first.value = "";
@@ -21209,53 +21229,34 @@
     browserAppEl.value = browserInstalled.some((b) => b.exe === chosen) ? chosen : "";
   }
 
-  /* ---- the toolbar's popups ------------------------------------------- */
+  /* ---- the toolbar's menus -------------------------------------------- */
 
   /**
-   * What may lie over the page: this toolbar's menus, and what the UI kit shows
-   * (04-ui-kit.js), which has no `btn` and looks after itself.
+   * What lies over the page: what the UI kit shows (04-ui-kit.js), which names
+   * it here so that the page steps aside.
    * @type {any[]}
    */
   const browserPopups = [];
 
   /**
-   * A popup under a toolbar button. One is open at a time, and a click
-   * anywhere else closes it.
-   * @param {any} wrap @param {any} btn @param {any} menu @param {() => void} [onOpen]
+   * A menu under a toolbar button, shown by the kit: Escape, a press outside and
+   * the tab going away close it. It is built each time it opens.
+   * @param {any} btn @param {() => any} build
    */
-  function browserPopup(wrap, btn, menu, onOpen) {
+  function browserDropdown(btn, build) {
     btn.setAttribute("aria-haspopup", "menu");
     btn.setAttribute("aria-expanded", "false");
-    browserPopups.push({ wrap, btn, menu, onOpen });
-    btn.addEventListener("click", () => browserOpenPopup(menu, Boolean(menu.hidden)));
-    document.addEventListener("click", (ev) => {
-      if (menu.hidden) return;
-      const target = ev && ev.target;
-      if (wrap.contains && target && wrap.contains(target)) return;
-      browserOpenPopup(menu, false);
+    btn.addEventListener("click", () => {
+      if (btn.getAttribute("aria-expanded") === "true") return browserToolMenu?.close();
+      hideBrowserSuggest();
+      const menu = build();
+      browserToolMenu = UI.popup(btn, menu, { align: "end" });
+      menu.querySelector?.("button")?.focus({ preventScroll: true });
     });
   }
 
-  /** @param {any} menu the one to show, or null to close them all @param {boolean} on */
-  async function browserOpenPopup(menu, on) {
-    // Opening over the page: its picture is taken before it is covered.
-    if (menu && on && browserWouldCover(menu)) await browserCover();
-    // A copy: closing one of the kit's popups takes it off the list.
-    for (const p of browserPopups.slice()) {
-      if (!p.btn) {
-        if (on && p.close) p.close();
-        continue;
-      }
-      const show = p.menu === menu && on;
-      p.menu.hidden = !show;
-      p.btn.setAttribute("aria-expanded", show ? "true" : "false");
-      if (show && p.onOpen) p.onOpen();
-    }
-    placeBrowser();
-  }
-
   function browserClosePopups() {
-    browserOpenPopup(null, false);
+    browserToolMenu?.close();
     hideBrowserSuggest();
   }
 
@@ -21353,7 +21354,15 @@
 
   /* ---- the links menu --------------------------------------------------- */
 
-  /** The saved links, drawn fresh: they change while the menu is closed. */
+  function buildBrowserLinks() {
+    browserLinksEl = document.createElement("div");
+    browserLinksEl.className = "browser-menu browser-links";
+    browserLinksEl.setAttribute("role", "menu");
+    drawBrowserLinks();
+    return browserLinksEl;
+  }
+
+  /** The saved links, drawn fresh: they change while the menu is open too. */
   function drawBrowserLinks() {
     if (!browserLinksEl) return;
     while (browserLinksEl.firstChild) browserLinksEl.removeChild(browserLinksEl.firstChild);
@@ -21430,16 +21439,9 @@
     );
 
     // The pages worth coming back to, beside the button that reloads this one.
-    const linksWrap = document.createElement("div");
-    linksWrap.className = "browser-menu-wrap";
-    browserLinksBtn = browserToolButton("bookmark", "browser.links", () => {});
-    browserLinksEl = document.createElement("div");
-    browserLinksEl.className = "browser-menu browser-menu-left";
-    browserLinksEl.setAttribute("role", "menu");
-    browserLinksEl.hidden = true;
-    linksWrap.append(browserLinksBtn, browserLinksEl);
-    toolbar.appendChild(linksWrap);
-    browserPopup(linksWrap, browserLinksBtn, browserLinksEl, () => drawBrowserLinks());
+    const links = browserToolButton("bookmark", "browser.links", () => {});
+    browserDropdown(links, buildBrowserLinks);
+    toolbar.appendChild(links);
 
     const urlWrap = document.createElement("div");
     urlWrap.className = "browser-url-wrap";
@@ -21448,6 +21450,8 @@
     browserUrlEl.className = "browser-url";
     browserUrlEl.placeholder = i18n("browser.url_hint");
     browserUrlEl.setAttribute("data-i18n-placeholder", "browser.url_hint");
+    browserUrlEl.setAttribute("aria-label", i18n("browser.url_hint"));
+    browserUrlEl.setAttribute("data-i18n-aria-label", "browser.url_hint");
     browserUrlEl.setAttribute("role", "combobox");
     browserUrlEl.setAttribute("aria-expanded", "false");
     browserUrlEl.setAttribute("aria-autocomplete", "list");
@@ -21497,13 +21501,9 @@
     browserDockBtn.setAttribute("aria-pressed", "false");
     toolbar.appendChild(browserDockBtn);
 
-    const menuWrap = document.createElement("div");
-    menuWrap.className = "browser-menu-wrap";
-    browserMenuBtn = browserToolButton("dots", "browser.more", () => {});
-    browserMenuEl = buildBrowserMenu();
-    menuWrap.append(browserMenuBtn, browserMenuEl);
-    toolbar.appendChild(menuWrap);
-    browserPopup(menuWrap, browserMenuBtn, browserMenuEl);
+    const more = browserToolButton("dots", "browser.more", () => {});
+    browserDropdown(more, buildBrowserMenu);
+    toolbar.appendChild(more);
 
     browserStage = document.createElement("div");
     browserStage.className = "browser-stage";
@@ -23587,6 +23587,8 @@
       quality.setAttribute("aria-label", quality.title);
     }
     let socket, terminal, observer;
+    /** Fit the live terminal to its box, and tell its program. */
+    let size = () => {};
 
     function reset() {
       details.hidePopover?.();
@@ -23594,6 +23596,7 @@
       socket?.close();
       terminal?.dispose();
       socket = terminal = observer = null;
+      size = () => {};
       hostEl.replaceChildren();
       delete dock.dataset.state;
       start.hidden = false;
@@ -23626,10 +23629,11 @@
       term.loadAddon(fit);
       term.open(hostEl);
       // The terminal measures one letter to lay out its cells, so the face is
-      // named only once it is there to be measured.
-      document.fonts?.load?.('14px "Geist Mono"').then(() => {
-        if (terminal !== term) return;
-        term.options.fontFamily = getComputedStyle(document.documentElement).getPropertyValue("--mono").trim();
+      // named only once it is there to be measured, and only on screen: out of
+      // sight a letter has no size. The sample asks for the Cyrillic too.
+      let face = "";
+      document.fonts?.load?.('14px "Geist Mono"', "mж").then(() => {
+        face = getComputedStyle(document.documentElement).getPropertyValue("--mono").trim();
         size();
       }).catch(() => {});
       const url = new URL(socketURL(currentProjectId));
@@ -23637,13 +23641,14 @@
       const ws = new WebSocket(url.href);
       socket = ws;
       ws.binaryType = "arraybuffer";
-      const size = () => {
+      size = () => {
         // Out of sight it has no size to be fitted to.
         if (panel.current() !== "terminal" || terminal !== term) return;
+        if (face) term.options.fontFamily = face;
         fit.fit();
         if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ cols: term.cols, rows: term.rows }));
       };
-      observer = new ResizeObserver(size);
+      observer = new ResizeObserver(() => size());
       observer.observe(hostEl);
       let connected = false;
       ws.onopen = () => { connected = true; size(); if (terminal === term) dock.dataset.state = "live"; };
@@ -23676,7 +23681,9 @@
       mount: (host) => host.append(dock),
       // A shell is a program on the person's computer: a tab that was only
       // remembered shows where to start it.
-      onShow: (_, { restored }) => { if (!restored) useTerminal(); },
+      // A live one is fitted again: the panel, the window or the face may have
+      // changed while it was out of sight.
+      onShow: (_, { restored }) => { if (!restored) useTerminal(); size(); },
       onClose: reset,
     });
 
@@ -23714,24 +23721,36 @@
   }
 
   /**
-   * The sixteen colours a program names, readable on the terminal's ground in
-   * either theme. xterm.js could mend any colour itself, but it writes the
-   * mended one into a style attribute, which the page's policy drops.
+   * The colours the terminal is given: sixteen of its own, by the names
+   * xterm.js takes them under (tokens.css). Where one of them would not read on
+   * another, css/panel.css says so; xterm.js could mend them itself, but it
+   * writes the mended one into a style attribute, which the page's policy drops.
    * @param {(role: string) => string} read
    */
   function terminalTheme(read) {
-    const named = { red: "--destructive", green: "--success", yellow: "--warning", blue: "--syn-key",
-      magenta: "--syn-kw", cyan: "--syn-cyan", white: "--foreground", black: "--term-black" };
+    const named = {
+      black: "--term-black", red: "--term-red", green: "--term-green", yellow: "--term-yellow",
+      blue: "--term-blue", magenta: "--term-magenta", cyan: "--term-cyan", white: "--term-white",
+      brightBlack: "--term-bright-black", brightRed: "--term-bright-red", brightGreen: "--term-bright-green",
+      brightYellow: "--term-bright-yellow", brightBlue: "--term-bright-blue",
+      brightMagenta: "--term-bright-magenta", brightCyan: "--term-bright-cyan", brightWhite: "--term-bright-white",
+    };
     /** @type {Record<string, string>} */
     const theme = { background: read("--card"), foreground: read("--foreground"), cursor: read("--foreground"),
       cursorAccent: read("--card"), selectionBackground: read("--input") };
-    for (const [name, role] of Object.entries(named)) {
-      theme[name] = theme["bright" + name[0].toUpperCase() + name.slice(1)] = read(role);
-    }
-    // Black is a dark colour, for labels printed on the others; bright black is
-    // the grey that quiet text is written in.
-    theme.brightBlack = read("--muted-foreground");
+    for (const [name, role] of Object.entries(named)) theme[name] = read(role);
     return theme;
+  }
+
+  /**
+   * A cell's setAttribute. xterm.js writes a colour of the cell's own (24 bits,
+   * a selection) as a style attribute, which the policy refuses with a message
+   * and drops; the same text set through the style object is allowed.
+   * @this {any} @param {string} name @param {string} value
+   */
+  function styleAsRules(name, value) {
+    if (name === "style") this.style.cssText = value;
+    else Element.prototype.setAttribute.call(this, name, value);
   }
 
   /**
@@ -23756,7 +23775,12 @@
     return new Proxy(doc, {
       get(target, key) {
         if (key === "createElement") {
-          return (/** @type {string} */ tag, /** @type {any} */ opts) => (tag === "style" ? holder() : target.createElement(tag, opts));
+          return (/** @type {string} */ tag, /** @type {any} */ opts) => {
+            if (tag === "style") return holder();
+            const el = target.createElement(tag, opts);
+            if (tag === "span") el.setAttribute = styleAsRules;
+            return el;
+          };
         }
         const value = Reflect.get(target, key, target);
         return typeof value === "function" ? value.bind(target) : value;

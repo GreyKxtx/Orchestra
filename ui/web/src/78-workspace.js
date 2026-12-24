@@ -40,6 +40,8 @@
       quality.setAttribute("aria-label", quality.title);
     }
     let socket, terminal, observer;
+    /** Fit the live terminal to its box, and tell its program. */
+    let size = () => {};
 
     function reset() {
       details.hidePopover?.();
@@ -47,6 +49,7 @@
       socket?.close();
       terminal?.dispose();
       socket = terminal = observer = null;
+      size = () => {};
       hostEl.replaceChildren();
       delete dock.dataset.state;
       start.hidden = false;
@@ -79,10 +82,11 @@
       term.loadAddon(fit);
       term.open(hostEl);
       // The terminal measures one letter to lay out its cells, so the face is
-      // named only once it is there to be measured.
-      document.fonts?.load?.('14px "Geist Mono"').then(() => {
-        if (terminal !== term) return;
-        term.options.fontFamily = getComputedStyle(document.documentElement).getPropertyValue("--mono").trim();
+      // named only once it is there to be measured, and only on screen: out of
+      // sight a letter has no size. The sample asks for the Cyrillic too.
+      let face = "";
+      document.fonts?.load?.('14px "Geist Mono"', "mж").then(() => {
+        face = getComputedStyle(document.documentElement).getPropertyValue("--mono").trim();
         size();
       }).catch(() => {});
       const url = new URL(socketURL(currentProjectId));
@@ -90,13 +94,14 @@
       const ws = new WebSocket(url.href);
       socket = ws;
       ws.binaryType = "arraybuffer";
-      const size = () => {
+      size = () => {
         // Out of sight it has no size to be fitted to.
         if (panel.current() !== "terminal" || terminal !== term) return;
+        if (face) term.options.fontFamily = face;
         fit.fit();
         if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ cols: term.cols, rows: term.rows }));
       };
-      observer = new ResizeObserver(size);
+      observer = new ResizeObserver(() => size());
       observer.observe(hostEl);
       let connected = false;
       ws.onopen = () => { connected = true; size(); if (terminal === term) dock.dataset.state = "live"; };
@@ -129,7 +134,9 @@
       mount: (host) => host.append(dock),
       // A shell is a program on the person's computer: a tab that was only
       // remembered shows where to start it.
-      onShow: (_, { restored }) => { if (!restored) useTerminal(); },
+      // A live one is fitted again: the panel, the window or the face may have
+      // changed while it was out of sight.
+      onShow: (_, { restored }) => { if (!restored) useTerminal(); size(); },
       onClose: reset,
     });
 
@@ -167,24 +174,36 @@
   }
 
   /**
-   * The sixteen colours a program names, readable on the terminal's ground in
-   * either theme. xterm.js could mend any colour itself, but it writes the
-   * mended one into a style attribute, which the page's policy drops.
+   * The colours the terminal is given: sixteen of its own, by the names
+   * xterm.js takes them under (tokens.css). Where one of them would not read on
+   * another, css/panel.css says so; xterm.js could mend them itself, but it
+   * writes the mended one into a style attribute, which the page's policy drops.
    * @param {(role: string) => string} read
    */
   function terminalTheme(read) {
-    const named = { red: "--destructive", green: "--success", yellow: "--warning", blue: "--syn-key",
-      magenta: "--syn-kw", cyan: "--syn-cyan", white: "--foreground", black: "--term-black" };
+    const named = {
+      black: "--term-black", red: "--term-red", green: "--term-green", yellow: "--term-yellow",
+      blue: "--term-blue", magenta: "--term-magenta", cyan: "--term-cyan", white: "--term-white",
+      brightBlack: "--term-bright-black", brightRed: "--term-bright-red", brightGreen: "--term-bright-green",
+      brightYellow: "--term-bright-yellow", brightBlue: "--term-bright-blue",
+      brightMagenta: "--term-bright-magenta", brightCyan: "--term-bright-cyan", brightWhite: "--term-bright-white",
+    };
     /** @type {Record<string, string>} */
     const theme = { background: read("--card"), foreground: read("--foreground"), cursor: read("--foreground"),
       cursorAccent: read("--card"), selectionBackground: read("--input") };
-    for (const [name, role] of Object.entries(named)) {
-      theme[name] = theme["bright" + name[0].toUpperCase() + name.slice(1)] = read(role);
-    }
-    // Black is a dark colour, for labels printed on the others; bright black is
-    // the grey that quiet text is written in.
-    theme.brightBlack = read("--muted-foreground");
+    for (const [name, role] of Object.entries(named)) theme[name] = read(role);
     return theme;
+  }
+
+  /**
+   * A cell's setAttribute. xterm.js writes a colour of the cell's own (24 bits,
+   * a selection) as a style attribute, which the policy refuses with a message
+   * and drops; the same text set through the style object is allowed.
+   * @this {any} @param {string} name @param {string} value
+   */
+  function styleAsRules(name, value) {
+    if (name === "style") this.style.cssText = value;
+    else Element.prototype.setAttribute.call(this, name, value);
   }
 
   /**
@@ -209,7 +228,12 @@
     return new Proxy(doc, {
       get(target, key) {
         if (key === "createElement") {
-          return (/** @type {string} */ tag, /** @type {any} */ opts) => (tag === "style" ? holder() : target.createElement(tag, opts));
+          return (/** @type {string} */ tag, /** @type {any} */ opts) => {
+            if (tag === "style") return holder();
+            const el = target.createElement(tag, opts);
+            if (tag === "span") el.setAttribute = styleAsRules;
+            return el;
+          };
         }
         const value = Reflect.get(target, key, target);
         return typeof value === "function" ? value.bind(target) : value;

@@ -137,3 +137,105 @@ export function fadedSelectors(css) {
   }
   return out;
 }
+
+// ---- the terminal ------------------------------------------------------------
+//
+// xterm.js names a cell's colours in its classes: 0-15 are the sixteen a program
+// names, 257 is the ground and the text changed over; a colour of its own (24
+// bits, a selection) is set on the cell and has no class. What the page's sheet
+// prints on top of the theme is resolved here as the browser would.
+
+export const ANSI = [
+  "black", "red", "green", "yellow", "blue", "magenta", "cyan", "white",
+  "bright-black", "bright-red", "bright-green", "bright-yellow", "bright-blue", "bright-magenta", "bright-cyan", "bright-white",
+];
+
+const TERM_CELL = ".desk-console .xterm-rows ";
+
+/** Whether one compound selector fits the cell: the few forms panel.css uses. */
+function compoundFits(compound, cell) {
+  let rest = compound;
+  const take = (re) => {
+    const m = re.exec(rest);
+    if (m) rest = rest.slice(m[0].length);
+    return m;
+  };
+  let specificity = 0;
+  while (rest) {
+    let m;
+    if ((m = take(/^\.([\w-]+)/))) {
+      if (!cell.classes.has(m[1])) return 0;
+      specificity++;
+    } else if ((m = take(/^:not\(\[class\*="([\w-]+)"\]\)/))) {
+      if ([...cell.classes].some((c) => c.includes(m[1]))) return 0;
+      specificity++;
+    } else if ((m = take(/^:where\(:not\(\[style\*="background"\]\)\)/))) {
+      if (cell.painted) return 0;
+    } else if ((m = take(/^:is\(([^()]*)\)/))) {
+      if (!m[1].split(",").some((one) => compoundFits(one.trim(), cell))) return 0;
+      specificity++;
+    } else {
+      throw new Error("a terminal selector this cannot read: " + compound);
+    }
+  }
+  return specificity;
+}
+
+/**
+ * The text and the ground of a cell as they are seen.
+ * @param {ReturnType<typeof cssRules>} rules panel.css
+ * @param {Record<string, string>} colours one theme of tokens.css
+ * @param {{fg?: number | null, bg?: number | null, selected?: boolean, painted?: string}} c
+ *   painted: a ground set on the cell itself
+ */
+export function termCell(rules, colours, { fg = null, bg = null, selected = false, painted = "" }) {
+  const classes = new Set();
+  if (fg !== null) classes.add("xterm-fg-" + fg);
+  if (bg !== null) classes.add("xterm-bg-" + bg);
+  if (selected) classes.add("xterm-decoration-top");
+  if (selected) painted = colours["--input"];
+  const cell = { classes, painted: Boolean(painted) };
+  const theme = (n, plain) => (n === null ? plain : n === 257 ? null : colours["--term-" + ANSI[n]]);
+  // 257 is the other of the pair: the ground as ink, the ink as ground.
+  let ink = theme(fg, colours["--foreground"]) ?? colours["--card"];
+  const ground = painted || (theme(bg, colours["--card"]) ?? colours["--foreground"]);
+  let best = 0;
+  for (const { selectors, body } of rules) {
+    const colour = /(?:^|[;\s])color\s*:\s*var\((--[\w-]+)\)/.exec(body);
+    if (!colour) continue;
+    for (const selector of selectors) {
+      if (!selector.startsWith(TERM_CELL)) continue;
+      const weight = compoundFits(selector.slice(TERM_CELL.length), cell);
+      if (weight && weight >= best) {
+        best = weight;
+        ink = colours[colour[1]];
+      }
+    }
+  }
+  return { ink, ground };
+}
+
+/** Every text of the terminal that has to read and does not: [theme, fg, bg, ratio]. */
+export function terminalProblems(rules, colours, least = 4.5) {
+  const out = [];
+  const check = (fg, bg) => {
+    const { ink, ground } = termCell(rules, colours, { fg, bg });
+    const got = contrast(ink, ground);
+    if (got < least) out.push([fg ?? "plain", bg ?? "ground", Number(got.toFixed(2))]);
+  };
+  const all = ANSI.map((_, i) => i);
+  // The ground: whatever a program writes in.
+  for (const fg of [null, ...all]) check(fg, null);
+  // On a ground it chose, and on the two changed over: plain text, black and
+  // the whites. A colour on itself is the program's own choice.
+  const white = (n) => n === 7 || n === 15;
+  for (const bg of [...all, 257]) {
+    for (const fg of [null, 0, 7, 15]) {
+      if (fg === bg || (white(fg) && white(bg))) continue;
+      check(fg, bg);
+    }
+  }
+  // And every colour on black.
+  for (const fg of all.slice(1)) check(fg, 0);
+  return out;
+}
