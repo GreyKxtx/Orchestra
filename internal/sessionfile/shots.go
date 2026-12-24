@@ -4,7 +4,9 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -140,11 +142,13 @@ func stillNamed(workspaceRoot string, names []string, inLogs func(string) bool) 
 		return all()
 	}
 	for _, e := range entries {
-		if !strings.HasSuffix(e.Name(), ".json") {
-			continue
+		id, ok := strings.CutSuffix(e.Name(), ".json")
+		if !ok || CheckID(id) != nil {
+			continue // no chat: nothing loads it
 		}
-		data, err := os.ReadFile(filepath.Join(dir, e.Name()))
-		if os.IsNotExist(err) {
+		// As a load does: a chat being saved this moment is read again.
+		data, err := readSnapshot(workspaceRoot, id)
+		if errors.Is(err, fs.ErrNotExist) {
 			continue // deleted since it was listed
 		}
 		if err != nil || !json.Valid(data) {

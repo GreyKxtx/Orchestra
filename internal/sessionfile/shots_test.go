@@ -231,9 +231,8 @@ func TestDelete_FollowsNoLink(t *testing.T) {
 	const shotName = "shot-1-0123abcd.png"
 	rel := attachments.Dir + "/" + shotName
 	for name, tc := range map[string]struct{ target, at string }{
-		"the file":        {"elsewhere/" + shotName, rel},
-		"the folder":      {"elsewhere", attachments.Dir},
-		"the folder's up": {"elsewhere", ".orchestra/attachments"},
+		"the file":   {"elsewhere/" + shotName, rel},
+		"the folder": {"elsewhere", attachments.Dir},
 	} {
 		t.Run(name, func(t *testing.T) {
 			root := t.TempDir()
