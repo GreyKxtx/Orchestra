@@ -16,6 +16,8 @@
   /** @param {any} env the window: ORCH_UI_STATE, localStorage, fetch, setTimeout */
   function createPrefs(env) {
     const WAIT = 300;
+    /** A value longer than this leaves the page in a request of its own. */
+    const LARGE = 4096;
     const MOVED = "orchestra.prefs.moved";
     const OLD_KEYS = [
       "theme",
@@ -69,6 +71,10 @@
       /** Sent, not answered. @type {Record<string, string> | null} */
       let sending = null;
       let timer = false;
+      /** Whether the server has answered a GET in this page's life. */
+      let wasRead = false;
+      /** @type {Promise<boolean> | null} */
+      let reading = null;
       let wroteWhileSending = false;
       /** Told what each accepted PATCH carried. @type {((sent: any) => void)[]} */
       const accepted = [];
@@ -89,33 +95,57 @@
         env.setTimeout(() => void flush(), WAIT);
       }
 
-      async function flush() {
-        timer = false;
-        if (noStore || sending || !Object.keys(pending).length) return;
-        const body = pending;
-        pending = {};
-        sending = body;
-        wroteWhileSending = false;
+      /**
+       * One PATCH, and what of it is to be tried again. 400 and 413 are final:
+       * the server will never take that body, so its keys are sent apart and
+       * the one still refused is dropped (localStorage keeps it). Kept in the
+       * queue it would fail every later write with it.
+       * @param {Record<string, string>} body
+       * @returns {Promise<Record<string, string>>}
+       */
+      async function deliver(body) {
         let status = 0;
         try {
           const res = await patch(body, false);
           status = res.ok ? 200 : res.status;
         } catch (e) {
-          // Offline, or the server went: the keys are kept below.
-        }
-        sending = null;
-        if (status === 200) {
-          for (const tell of accepted) tell(body);
-          schedule();
-          return;
+          // Offline, or the server went: the keys are kept.
         }
         if (status === 503) {
           noStore = true;
-          return;
+          return {};
         }
-        pending = Object.assign({}, body, pending);
+        const refused = status === 400 || status === 413;
+        const keys = Object.keys(body);
+        if (status === 200 || (refused && keys.length === 1)) {
+          // Answered for good, taken or not.
+          for (const k of keys) if (sending) delete sending[k];
+          for (const tell of accepted) tell(body);
+          return {};
+        }
+        if (!refused) return body;
+        const again = {};
+        for (const k of keys) {
+          if (!noStore) Object.assign(again, await deliver({ [k]: body[k] }));
+        }
+        return again;
+      }
+
+      async function flush() {
+        timer = false;
+        if (noStore || sending || !Object.keys(pending).length) return;
+        const body = pending;
+        pending = {};
+        // A copy: what is answered leaves it, and pagehide sends the rest.
+        sending = Object.assign({}, body);
+        wroteWhileSending = false;
+        const again = await deliver(body);
+        sending = null;
+        if (noStore) return;
+        const failed = Object.keys(again).length > 0;
+        pending = Object.assign({}, again, pending);
         // Tried again with the next write, not on a clock of its own.
-        if (wroteWhileSending) schedule();
+        if (!failed || wroteWhileSending) schedule();
       }
 
       /** @param {any} state an answer of the server */
@@ -147,8 +177,23 @@
         /** The page is going: nothing unanswered may be left behind. */
         leave() {
           const body = Object.assign({}, sending, pending);
-          if (!served || noStore || !Object.keys(body).length) return;
-          patch(body, true).catch(() => {});
+          if (!served || noStore) return;
+          // A browser refuses a keepalive body over 64 KiB, all of it: the
+          // small keys go first and do not ride with a long list.
+          const small = {};
+          const large = [];
+          for (const k of Object.keys(body)) {
+            if (body[k].length > LARGE) large.push(k);
+            else small[k] = body[k];
+          }
+          if (Object.keys(small).length) patch(small, true).catch(() => {});
+          for (const k of large) {
+            const one = { [k]: body[k] };
+            // Refused as keepalive, it may still get through without.
+            patch(one, true)
+              .catch(() => patch(one, false))
+              .catch(() => {});
+          }
         },
         /** @returns {Promise<any>} the server's state, or null when it gave none */
         async load() {
@@ -158,10 +203,26 @@
             if (!res.ok) return null;
             const state = await res.json();
             absorb(state);
+            wasRead = true;
             return state;
           } catch (e) {
             return null;
           }
+        },
+        /**
+         * For a value that is a whole list: writing it before the server's
+         * has been seen would replace that one.
+         * @returns {Promise<boolean>} false when the server could not be read
+         */
+        read() {
+          if (!served || wasRead) return Promise.resolve(true);
+          if (!reading) {
+            reading = this.load().then((state) => {
+              reading = null;
+              return state !== null;
+            });
+          }
+          return reading;
         },
         /**
          * The keys this origin has from before the server kept them, sent
@@ -209,6 +270,7 @@
     return {
       get: app.get,
       set: app.set,
+      read: () => app.read(),
       move: () => app.move(),
       /**
        * One project's settings, read from the server when first asked for.
@@ -218,8 +280,16 @@
         let scope = projects.get(id);
         if (!scope) {
           scope = makeScope(id);
-          scope.ready = scope.load();
           projects.set(id, scope);
+        }
+        // Read once; a read that failed is not remembered as an answer.
+        if (!scope.ready || scope.failed) {
+          const asked = scope;
+          asked.failed = false;
+          asked.ready = asked.load().then((state) => {
+            asked.failed = state === null;
+            return state;
+          });
         }
         return scope;
       },

@@ -93,7 +93,7 @@
         // Already on screen. The one useful thing the click can do is bring
         // the chats back if the sidebar was folded to the strip.
         if (railCollapsed()) {
-          applyRail(0, false);
+          chooseRail(0, false);
         }
         return;
       }

@@ -76,6 +76,18 @@
   const MAX_HISTORY = 200;
   const MAX_SUGGEST = 8;
 
+  // What the lists keep is sent to the server, which limits the whole of its
+  // file: an address past this, or one that carries its own content, is not
+  // kept, and the history drops its oldest rows past a size.
+  const MAX_URL = 2048;
+  const MAX_TITLE = 200;
+  const MAX_HISTORY_CHARS = 32 * 1024;
+
+  /** @param {string} url */
+  function browserKeepable(url) {
+    return url.length <= MAX_URL && !/^data:/i.test(url);
+  }
+
   /** Zoom steps, the ones a browser's menu offers. */
   const BROWSER_ZOOMS = [0.5, 0.67, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3];
 
@@ -120,14 +132,14 @@
 
   /**
    * The saved links after one more: newest first, one row per address, and
-   * bounded, because this lives in the browser's own storage.
+   * bounded, because the whole list is one setting (05-prefs.js).
    * @param {any[]} list @param {{url: string, title?: string}} entry
    */
   function browserLinksWith(list, entry) {
     const rows = Array.isArray(list) ? list.filter((r) => r && r.url) : [];
     const url = String((entry && entry.url) || "").trim();
-    if (!url) return rows.slice(0, MAX_LINKS);
-    const title = String((entry && entry.title) || "").trim() || url;
+    if (!url || !browserKeepable(url)) return rows.slice(0, MAX_LINKS);
+    const title = (String((entry && entry.title) || "").trim() || url).slice(0, MAX_TITLE);
     return [{ url, title }].concat(rows.filter((r) => r.url !== url)).slice(0, MAX_LINKS);
   }
 
@@ -166,6 +178,7 @@
   globalThis.__orchBrowserLinks = browserLinksWith;
   globalThis.__orchBrowserSuggest = browserSuggest;
   globalThis.__orchBrowserDockFit = browserDockFit;
+  globalThis.__orchBrowserStore = { save: saveBrowserLink };
   // The agent's side of the panel, so it can be exercised in a real window
   // without a model in the loop.
   globalThis.__orchBrowserPanelOp = (op, params) => browserPanelOp(op, params);
@@ -249,10 +262,13 @@
   }
 
   /** Where the panel has just been. Same shape as a saved link, no title. */
-  function rememberBrowserUrl(url) {
+  async function rememberBrowserUrl(url) {
     const address = String(url || "");
-    if (!address || address.indexOf("about:") === 0) return;
-    const rows = browserLinksWith(browserHistory(), { url: address }).slice(0, MAX_HISTORY);
+    if (!address || address.indexOf("about:") === 0 || !browserKeepable(address)) return;
+    if (!(await prefs.read())) return;
+    const before = browserHistory().filter((r) => browserKeepable(String(r.url)));
+    const rows = browserLinksWith(before, { url: address }).slice(0, MAX_HISTORY);
+    while (rows.length > 1 && JSON.stringify(rows).length > MAX_HISTORY_CHARS) rows.pop();
     setBrowserPref("browser.history", JSON.stringify(rows));
   }
 
@@ -277,12 +293,25 @@
     const answer = await browserEval("[String(location.href), String(document.title || '')]");
     const url = Array.isArray(answer) ? String(answer[0] || "") : "";
     if (!url || url.startsWith("about:")) return;
+    if (!browserKeepable(url)) {
+      browserStatus(i18n("browser.link_too_long"));
+      return;
+    }
+    if (!(await browserLinksRead())) return;
     setBrowserLinks(browserLinksWith(browserLinks(), { url, title: String(answer[1] || "") }));
     browserStatus(i18n("browser.link_saved"));
   }
 
+  /** Whether the saved list may be written; says why when it may not. */
+  async function browserLinksRead() {
+    if (await prefs.read()) return true;
+    browserStatus(i18n("browser.links_unread"));
+    return false;
+  }
+
   /** @param {string} url */
-  function forgetBrowserLink(url) {
+  async function forgetBrowserLink(url) {
+    if (!(await browserLinksRead())) return;
     setBrowserLinks(browserLinks().filter((r) => r.url !== url));
   }
 
@@ -525,7 +554,7 @@
     if (await browserInvoke("browser_open", { url: address, rect: browserRect() })) {
       browserOpened = true;
       browserStatus("");
-      rememberBrowserUrl(address);
+      void rememberBrowserUrl(address);
     }
   }
 
@@ -1742,7 +1771,7 @@
         if (!url || !browserUrlEl || document.activeElement === browserUrlEl) return;
         if (String(url).startsWith("about:")) return;
         browserUrlEl.value = String(url);
-        rememberBrowserUrl(String(url));
+        void rememberBrowserUrl(String(url));
       });
     }
   })();

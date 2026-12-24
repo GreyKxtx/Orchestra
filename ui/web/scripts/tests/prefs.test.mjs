@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
-import { loadBundle, attachSettingsFrame, plain, root, tick } from "./harness.mjs";
+import { loadBundle, attachSettingsFrame, dispatch, handshake, plain, root, tick } from "./harness.mjs";
 
 const src = (name) => fs.readFileSync(path.join(root, name), "utf8");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -33,7 +33,7 @@ function fakeServer(initial = {}) {
     server.calls.push({ method, scope, body, keepalive: Boolean(init.keepalive) });
     if (server.held) await server.held;
     else await Promise.resolve();
-    const status = server.status[method] || 200;
+    const status = server.status[method] || (method === "PATCH" && server.refuse?.(body)) || 200;
     if (status !== 200) {
       return { ok: false, status, json: async () => ({ error: status === 503 ? "no_store" : "x" }) };
     }
@@ -256,6 +256,154 @@ test("a project's settings are read when asked for, and a write made meanwhile w
   assert.equal(t.prefs.get("view", "none"), "none", "the window's own settings are another scope");
 });
 
+/** A server that will never take the history, as one over its size limit. */
+function refusingHistory(state, status) {
+  const server = fakeServer(state);
+  server.refuse = (body) => ("browser.history" in body ? status : 0);
+  return server;
+}
+
+test("a key the server refuses for good does not stop the others being saved", async () => {
+  for (const status of [400, 413]) {
+    const t = make({ state: {}, server: refusingHistory({}, status) });
+    t.prefs.set("browser.history", "[too much]");
+    t.prefs.set("theme", "dark");
+    await t.advance(300);
+    assert.equal(t.server.scopes.app.theme, "dark", String(status));
+    assert.equal(t.storage.map.get("orchestra.browser.history"), "[too much]");
+    t.server.calls.length = 0;
+    t.prefs.set("scale", "125");
+    await t.advance(300);
+    assert.deepEqual(plain(t.server.patches().map((c) => c.body)), [{ scale: "125" }], `${status}: the refused key is dropped`);
+  }
+});
+
+test("a refused old key does not block the move", async () => {
+  const t = make({ state: {}, stored: OLD, server: refusingHistory({}, 413) });
+  t.prefs.move();
+  await t.settle();
+  await t.advance(300);
+  assert.equal(t.server.scopes.app.lang, "ru");
+  assert.equal(t.server.scopes.app["browser.links"], OLD["orchestra.browser.links"]);
+  assert.equal(t.server.scopes.app["browser.history"], undefined);
+  assert.equal(t.storage.map.get(MARK), "1");
+  assert.equal(t.storage.map.get("orchestra.browser.history"), OLD["orchestra.browser.history"]);
+});
+
+test("on the way out a large value does not take the small ones with it", async () => {
+  const t = make({ state: {} });
+  t.prefs.set("browser.history", "x".repeat(70000));
+  t.prefs.set("theme", "dark");
+  t.pagehide();
+  const sent = t.server.patches();
+  assert.deepEqual(plain(sent[0].body), { theme: "dark" }, "small keys first, in a request of their own");
+  assert.deepEqual(Object.keys(sent[1].body), ["browser.history"]);
+  assert.equal(sent.every((c) => c.keepalive), true);
+});
+
+test("a project that could not be read is asked for again", async () => {
+  const id = "sha256:" + "b".repeat(64);
+  const server = fakeServer();
+  server.scopes[id] = { view: "map" };
+  server.status.GET = 500;
+  const t = make({ state: {}, server });
+  await t.prefs.project(id).ready;
+  delete server.status.GET;
+  const again = t.prefs.project(id);
+  await again.ready;
+  assert.equal(again.get("view", ""), "map");
+  await t.prefs.project(id).ready;
+  assert.equal(server.calls.length, 2, "once read, it is kept");
+});
+
+// ---- the browser panel's lists --------------------------------------------
+
+/** The page as the shell shows it, with the address the panel reports. */
+function panel({ answers }) {
+  const listeners = {};
+  const invoked = [];
+  const tauri = {
+    core: {
+      invoke: async (cmd) => {
+        invoked.push(cmd);
+        return cmd === "browser_eval" ? JSON.stringify(["https://new.example/", "New"]) : cmd === "browser_installed" ? [] : "";
+      },
+    },
+    event: { listen: async (name, fn) => (listeners[name] = fn) },
+  };
+  const storage = memoryStorage({ [MARK]: "1" });
+  const b = loadBundle({ uiState: {}, localStorage: storage, tauri, dom: true });
+  const saved = { ...answers.state };
+  b.setFetchResponder((url, init) => {
+    if (!url.startsWith("/api/ui-state")) return { projects: [{ id: "p-default", path: "/w", name: "w", state: "ready", sessions: 0 }] };
+    if (init.method === "PATCH") return Object.assign(saved, JSON.parse(init.body));
+    return answers.failing ? { __httpStatus: 500 } : { ...saved };
+  });
+  return {
+    saved,
+    storage,
+    visit: (url) => listeners["orchestra://browser-url"]({ payload: { url } }),
+    store: b.globalFn("__orchBrowserStore"),
+    urls: (key) => JSON.parse(saved[key] || "[]").map((r) => r.url),
+  };
+}
+
+const KEPT = {
+  "browser.history": JSON.stringify([{ url: "https://old.example/" }]),
+  "browser.links": JSON.stringify([{ url: "https://kept.example/", title: "Kept" }]),
+};
+
+test("a saved list is not written over before it has been read", async () => {
+  const answers = { state: KEPT, failing: true };
+  const p = panel({ answers });
+  p.visit("https://one.example/");
+  await p.store.save();
+  await sleep(400);
+  assert.deepEqual(p.urls("browser.history"), ["https://old.example/"]);
+  assert.deepEqual(p.urls("browser.links"), ["https://kept.example/"]);
+
+  answers.failing = false;
+  p.visit("https://two.example/");
+  await p.store.save();
+  await sleep(400);
+  assert.deepEqual(p.urls("browser.history"), ["https://two.example/", "https://old.example/"]);
+  assert.deepEqual(p.urls("browser.links"), ["https://new.example/", "https://kept.example/"]);
+});
+
+test("an address too long to keep, or one that is its own content, is not remembered", async () => {
+  const p = panel({ answers: { state: {} } });
+  p.visit("data:text/html," + "a".repeat(100));
+  p.visit("https://long.example/?q=" + "a".repeat(3000));
+  p.visit("https://short.example/");
+  await sleep(400);
+  assert.deepEqual(p.urls("browser.history"), ["https://short.example/"]);
+
+  for (let i = 0; i < 40; i++) p.visit(`https://bulk.example/${i}?q=` + "a".repeat(1900));
+  await sleep(400);
+  assert.ok(p.saved["browser.history"].length <= 32 * 1024, "the history is bounded as a whole");
+  assert.match(p.urls("browser.history")[0], /bulk\.example\/39/);
+
+  const links = loadBundle().globalFn("__orchBrowserLinks");
+  assert.equal(links([], { url: "data:," + "x" }).length, 0);
+  assert.equal(links([], { url: "https://a.example/", title: "t".repeat(5000) })[0].title.length, 200);
+});
+
+// ---- the folded sidebar ----------------------------------------------------
+
+test("a sidebar unfolded by /sessions or the project's chip stays unfolded", async () => {
+  const chip = { target: { closest: (s) => (s === ".project-chip" ? { dataset: { projectId: "p-default" } } : null) } };
+  for (const [route, unfold] of [
+    ["/sessions", (b) => dispatch(b, { type: "slashCommand", cmd: "/sessions" })],
+    ["the chip", (b) => b.elementById("project-rail")._listeners.click.forEach((f) => f(chip))],
+  ]) {
+    const { b, server } = page({ state: { railCollapsed: "1" } });
+    await handshake(b);
+    unfold(b);
+    await sleep(400);
+    assert.equal(server.scopes.app.railCollapsed, "0", route);
+  }
+});
+
 // ---- before the first paint ----------------------------------------------
 
 function boot({ state, stored, browser = "en-US" }) {
@@ -294,6 +442,13 @@ test("the static English is not painted on the way to another language", () => {
   assert.equal(held({ browser: "ru-RU" }), true, "the browser's own language counts");
   assert.equal(held({ browser: "ru-RU", state: { lang: "en" } }), false);
   assert.equal(held({ state: { lang: "" } }), false);
+  assert.equal(held({ browser: "de-DE" }), false, "no German catalogue: the page stays English, so nothing to wait for");
+  assert.equal(held({ browser: "ru-RU", state: { lang: "de" } }), true, "an unknown saved language falls back to the browser's");
+  const catalogue = fs.readFileSync(path.join(root, "..", "vscode", "media", "i18n.js"), "utf8");
+  const list = catalogue.slice(catalogue.indexOf("const UI_LANGUAGES"), catalogue.indexOf("];", catalogue.indexOf("const UI_LANGUAGES")));
+  const ids = [...list.matchAll(/id: "([a-z]+)"/g)].map((m) => m[1]);
+  assert.ok(ids.includes("ru"), list);
+  for (const id of ids.filter((x) => x !== "en")) assert.equal(held({ browser: id }), true, id);
   const b = boot({ state: { lang: "ru" } });
   b.load();
   assert.equal("data-untranslated" in b.attrs, false, "a bundle that never ran must not leave the page blank");

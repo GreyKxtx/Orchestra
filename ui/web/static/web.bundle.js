@@ -301,6 +301,8 @@
       "browser.links_empty": "Nothing saved yet",
       "browser.link_save": "Save this page",
       "browser.link_saved": "Saved",
+      "browser.link_too_long": "This address is too long to save",
+      "browser.links_unread": "The saved links could not be read, so nothing was changed. Try again.",
       "browser.link_forget": "Forget this link",
       "browser.agent_reading": "The agent is looking at this page",
       "browser.agent_driving": "The agent is acting on this page",
@@ -1341,6 +1343,8 @@
       "browser.links_empty": "Пока ничего не сохранено",
       "browser.link_save": "Сохранить эту страницу",
       "browser.link_saved": "Сохранено",
+      "browser.link_too_long": "Этот адрес слишком длинный, его не сохранить",
+      "browser.links_unread": "Не удалось прочитать сохранённые ссылки, поэтому ничего не изменено. Повторите попытку.",
       "browser.link_forget": "Убрать ссылку",
       "browser.agent_reading": "Агент смотрит на эту страницу",
       "browser.agent_driving": "Агент действует на этой странице",
@@ -3040,6 +3044,8 @@
   /** @param {any} env the window: ORCH_UI_STATE, localStorage, fetch, setTimeout */
   function createPrefs(env) {
     const WAIT = 300;
+    /** A value longer than this leaves the page in a request of its own. */
+    const LARGE = 4096;
     const MOVED = "orchestra.prefs.moved";
     const OLD_KEYS = [
       "theme",
@@ -3093,6 +3099,10 @@
       /** Sent, not answered. @type {Record<string, string> | null} */
       let sending = null;
       let timer = false;
+      /** Whether the server has answered a GET in this page's life. */
+      let wasRead = false;
+      /** @type {Promise<boolean> | null} */
+      let reading = null;
       let wroteWhileSending = false;
       /** Told what each accepted PATCH carried. @type {((sent: any) => void)[]} */
       const accepted = [];
@@ -3113,33 +3123,57 @@
         env.setTimeout(() => void flush(), WAIT);
       }
 
-      async function flush() {
-        timer = false;
-        if (noStore || sending || !Object.keys(pending).length) return;
-        const body = pending;
-        pending = {};
-        sending = body;
-        wroteWhileSending = false;
+      /**
+       * One PATCH, and what of it is to be tried again. 400 and 413 are final:
+       * the server will never take that body, so its keys are sent apart and
+       * the one still refused is dropped (localStorage keeps it). Kept in the
+       * queue it would fail every later write with it.
+       * @param {Record<string, string>} body
+       * @returns {Promise<Record<string, string>>}
+       */
+      async function deliver(body) {
         let status = 0;
         try {
           const res = await patch(body, false);
           status = res.ok ? 200 : res.status;
         } catch (e) {
-          // Offline, or the server went: the keys are kept below.
-        }
-        sending = null;
-        if (status === 200) {
-          for (const tell of accepted) tell(body);
-          schedule();
-          return;
+          // Offline, or the server went: the keys are kept.
         }
         if (status === 503) {
           noStore = true;
-          return;
+          return {};
         }
-        pending = Object.assign({}, body, pending);
+        const refused = status === 400 || status === 413;
+        const keys = Object.keys(body);
+        if (status === 200 || (refused && keys.length === 1)) {
+          // Answered for good, taken or not.
+          for (const k of keys) if (sending) delete sending[k];
+          for (const tell of accepted) tell(body);
+          return {};
+        }
+        if (!refused) return body;
+        const again = {};
+        for (const k of keys) {
+          if (!noStore) Object.assign(again, await deliver({ [k]: body[k] }));
+        }
+        return again;
+      }
+
+      async function flush() {
+        timer = false;
+        if (noStore || sending || !Object.keys(pending).length) return;
+        const body = pending;
+        pending = {};
+        // A copy: what is answered leaves it, and pagehide sends the rest.
+        sending = Object.assign({}, body);
+        wroteWhileSending = false;
+        const again = await deliver(body);
+        sending = null;
+        if (noStore) return;
+        const failed = Object.keys(again).length > 0;
+        pending = Object.assign({}, again, pending);
         // Tried again with the next write, not on a clock of its own.
-        if (wroteWhileSending) schedule();
+        if (!failed || wroteWhileSending) schedule();
       }
 
       /** @param {any} state an answer of the server */
@@ -3171,8 +3205,23 @@
         /** The page is going: nothing unanswered may be left behind. */
         leave() {
           const body = Object.assign({}, sending, pending);
-          if (!served || noStore || !Object.keys(body).length) return;
-          patch(body, true).catch(() => {});
+          if (!served || noStore) return;
+          // A browser refuses a keepalive body over 64 KiB, all of it: the
+          // small keys go first and do not ride with a long list.
+          const small = {};
+          const large = [];
+          for (const k of Object.keys(body)) {
+            if (body[k].length > LARGE) large.push(k);
+            else small[k] = body[k];
+          }
+          if (Object.keys(small).length) patch(small, true).catch(() => {});
+          for (const k of large) {
+            const one = { [k]: body[k] };
+            // Refused as keepalive, it may still get through without.
+            patch(one, true)
+              .catch(() => patch(one, false))
+              .catch(() => {});
+          }
         },
         /** @returns {Promise<any>} the server's state, or null when it gave none */
         async load() {
@@ -3182,10 +3231,26 @@
             if (!res.ok) return null;
             const state = await res.json();
             absorb(state);
+            wasRead = true;
             return state;
           } catch (e) {
             return null;
           }
+        },
+        /**
+         * For a value that is a whole list: writing it before the server's
+         * has been seen would replace that one.
+         * @returns {Promise<boolean>} false when the server could not be read
+         */
+        read() {
+          if (!served || wasRead) return Promise.resolve(true);
+          if (!reading) {
+            reading = this.load().then((state) => {
+              reading = null;
+              return state !== null;
+            });
+          }
+          return reading;
         },
         /**
          * The keys this origin has from before the server kept them, sent
@@ -3233,6 +3298,7 @@
     return {
       get: app.get,
       set: app.set,
+      read: () => app.read(),
       move: () => app.move(),
       /**
        * One project's settings, read from the server when first asked for.
@@ -3242,8 +3308,16 @@
         let scope = projects.get(id);
         if (!scope) {
           scope = makeScope(id);
-          scope.ready = scope.load();
           projects.set(id, scope);
+        }
+        // Read once; a read that failed is not remembered as an answer.
+        if (!scope.ready || scope.failed) {
+          const asked = scope;
+          asked.failed = false;
+          asked.ready = asked.load().then((state) => {
+            asked.failed = state === null;
+            return state;
+          });
         }
         return scope;
       },
@@ -16028,7 +16102,7 @@
       return false;
     }
     if (railCollapsed()) {
-      applyRail(0, false);
+      chooseRail(0, false);
     }
     renderProjects();
     const active = list.querySelector ? list.querySelector('.rail-session[data-active="true"]') : null;
@@ -16132,7 +16206,7 @@
         // Already on screen. The one useful thing the click can do is bring
         // the chats back if the sidebar was folded to the strip.
         if (railCollapsed()) {
-          applyRail(0, false);
+          chooseRail(0, false);
         }
         return;
       }
@@ -18447,6 +18521,18 @@
   const MAX_HISTORY = 200;
   const MAX_SUGGEST = 8;
 
+  // What the lists keep is sent to the server, which limits the whole of its
+  // file: an address past this, or one that carries its own content, is not
+  // kept, and the history drops its oldest rows past a size.
+  const MAX_URL = 2048;
+  const MAX_TITLE = 200;
+  const MAX_HISTORY_CHARS = 32 * 1024;
+
+  /** @param {string} url */
+  function browserKeepable(url) {
+    return url.length <= MAX_URL && !/^data:/i.test(url);
+  }
+
   /** Zoom steps, the ones a browser's menu offers. */
   const BROWSER_ZOOMS = [0.5, 0.67, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3];
 
@@ -18491,14 +18577,14 @@
 
   /**
    * The saved links after one more: newest first, one row per address, and
-   * bounded, because this lives in the browser's own storage.
+   * bounded, because the whole list is one setting (05-prefs.js).
    * @param {any[]} list @param {{url: string, title?: string}} entry
    */
   function browserLinksWith(list, entry) {
     const rows = Array.isArray(list) ? list.filter((r) => r && r.url) : [];
     const url = String((entry && entry.url) || "").trim();
-    if (!url) return rows.slice(0, MAX_LINKS);
-    const title = String((entry && entry.title) || "").trim() || url;
+    if (!url || !browserKeepable(url)) return rows.slice(0, MAX_LINKS);
+    const title = (String((entry && entry.title) || "").trim() || url).slice(0, MAX_TITLE);
     return [{ url, title }].concat(rows.filter((r) => r.url !== url)).slice(0, MAX_LINKS);
   }
 
@@ -18537,6 +18623,7 @@
   globalThis.__orchBrowserLinks = browserLinksWith;
   globalThis.__orchBrowserSuggest = browserSuggest;
   globalThis.__orchBrowserDockFit = browserDockFit;
+  globalThis.__orchBrowserStore = { save: saveBrowserLink };
   // The agent's side of the panel, so it can be exercised in a real window
   // without a model in the loop.
   globalThis.__orchBrowserPanelOp = (op, params) => browserPanelOp(op, params);
@@ -18620,10 +18707,13 @@
   }
 
   /** Where the panel has just been. Same shape as a saved link, no title. */
-  function rememberBrowserUrl(url) {
+  async function rememberBrowserUrl(url) {
     const address = String(url || "");
-    if (!address || address.indexOf("about:") === 0) return;
-    const rows = browserLinksWith(browserHistory(), { url: address }).slice(0, MAX_HISTORY);
+    if (!address || address.indexOf("about:") === 0 || !browserKeepable(address)) return;
+    if (!(await prefs.read())) return;
+    const before = browserHistory().filter((r) => browserKeepable(String(r.url)));
+    const rows = browserLinksWith(before, { url: address }).slice(0, MAX_HISTORY);
+    while (rows.length > 1 && JSON.stringify(rows).length > MAX_HISTORY_CHARS) rows.pop();
     setBrowserPref("browser.history", JSON.stringify(rows));
   }
 
@@ -18648,12 +18738,25 @@
     const answer = await browserEval("[String(location.href), String(document.title || '')]");
     const url = Array.isArray(answer) ? String(answer[0] || "") : "";
     if (!url || url.startsWith("about:")) return;
+    if (!browserKeepable(url)) {
+      browserStatus(i18n("browser.link_too_long"));
+      return;
+    }
+    if (!(await browserLinksRead())) return;
     setBrowserLinks(browserLinksWith(browserLinks(), { url, title: String(answer[1] || "") }));
     browserStatus(i18n("browser.link_saved"));
   }
 
+  /** Whether the saved list may be written; says why when it may not. */
+  async function browserLinksRead() {
+    if (await prefs.read()) return true;
+    browserStatus(i18n("browser.links_unread"));
+    return false;
+  }
+
   /** @param {string} url */
-  function forgetBrowserLink(url) {
+  async function forgetBrowserLink(url) {
+    if (!(await browserLinksRead())) return;
     setBrowserLinks(browserLinks().filter((r) => r.url !== url));
   }
 
@@ -18896,7 +18999,7 @@
     if (await browserInvoke("browser_open", { url: address, rect: browserRect() })) {
       browserOpened = true;
       browserStatus("");
-      rememberBrowserUrl(address);
+      void rememberBrowserUrl(address);
     }
   }
 
@@ -20113,7 +20216,7 @@
         if (!url || !browserUrlEl || document.activeElement === browserUrlEl) return;
         if (String(url).startsWith("about:")) return;
         browserUrlEl.value = String(url);
-        rememberBrowserUrl(String(url));
+        void rememberBrowserUrl(String(url));
       });
     }
   })();

@@ -292,6 +292,9 @@ export function loadBundle(opts = {}) {
   // has of its own. Absent by default: a page served without either.
   if (opts.uiState) sandbox.ORCH_UI_STATE = opts.uiState;
   if (opts.localStorage) sandbox.localStorage = opts.localStorage;
+  // Present before the bundle runs, as in the shell: the browser panel only
+  // builds itself at load.
+  if (opts.tauri) sandbox.__TAURI__ = opts.tauri;
   // What theme-boot.js leaves for the bundle.
   if (opts.lang) sandbox.__ORCH_LANG = opts.lang;
   sandbox.window = sandbox;

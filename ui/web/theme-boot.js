@@ -41,9 +41,12 @@
     document.documentElement.lang = lang;
   }
   // The markup is English until the bundle at the end of <body> has run, and
-  // the browser paints before that. For any other language the body waits:
-  // the bundle releases it, and "load" does if the bundle never ran.
-  if (!/^en\b/i.test(lang || navigator.language || "en")) {
+  // the browser paints before that. For a language the catalogue has, the body
+  // waits: the bundle releases it, and "load" does if the bundle never ran.
+  // Any other stays English, so there is nothing to wait for. "ru" is every
+  // catalogue language but English (UI_LANGUAGES, ui/vscode/media/i18n.js).
+  var want = /^(en|ru)([-_]|$)/i.test(lang) ? lang : navigator.language || "";
+  if (/^ru([-_]|$)/i.test(want)) {
     document.documentElement.setAttribute("data-untranslated", "");
     window.addEventListener("load", function () {
       document.documentElement.removeAttribute("data-untranslated");

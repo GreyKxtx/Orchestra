@@ -301,6 +301,8 @@
       "browser.links_empty": "Nothing saved yet",
       "browser.link_save": "Save this page",
       "browser.link_saved": "Saved",
+      "browser.link_too_long": "This address is too long to save",
+      "browser.links_unread": "The saved links could not be read, so nothing was changed. Try again.",
       "browser.link_forget": "Forget this link",
       "browser.agent_reading": "The agent is looking at this page",
       "browser.agent_driving": "The agent is acting on this page",
@@ -1341,6 +1343,8 @@
       "browser.links_empty": "Пока ничего не сохранено",
       "browser.link_save": "Сохранить эту страницу",
       "browser.link_saved": "Сохранено",
+      "browser.link_too_long": "Этот адрес слишком длинный, его не сохранить",
+      "browser.links_unread": "Не удалось прочитать сохранённые ссылки, поэтому ничего не изменено. Повторите попытку.",
       "browser.link_forget": "Убрать ссылку",
       "browser.agent_reading": "Агент смотрит на эту страницу",
       "browser.agent_driving": "Агент действует на этой странице",
@@ -2645,8 +2649,8 @@
     if (typeof window !== "undefined") {
       window.__ORCH_LANG = lang;
     }
-    // The host persists it — a VS Code setting, or this browser's storage —
-    // and tells the chat window, which is a different document.
+    // The host persists it — a VS Code setting, or on the web the window's
+    // saved settings — and tells the chat window, which is another document.
     vscode.postMessage({ type: "setLanguage", lang });
     applyUiLanguage();
     repaintTranslatedPanels();

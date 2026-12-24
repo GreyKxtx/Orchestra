@@ -235,8 +235,8 @@
     if (typeof window !== "undefined") {
       window.__ORCH_LANG = lang;
     }
-    // The host persists it — a VS Code setting, or this browser's storage —
-    // and tells the chat window, which is a different document.
+    // The host persists it — a VS Code setting, or on the web the window's
+    // saved settings — and tells the chat window, which is another document.
     vscode.postMessage({ type: "setLanguage", lang });
     applyUiLanguage();
     repaintTranslatedPanels();
