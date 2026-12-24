@@ -190,16 +190,16 @@
   font-size: 34px;
   font-weight: 500;
   letter-spacing: -0.025em;
-  color: var(--muted);
+  color: var(--muted-foreground);
   background-image: linear-gradient(
     100deg,
-    var(--muted) 0%,
-    var(--muted) 32%,
-    color-mix(in srgb, var(--mode-accent) 70%, var(--muted)) 44%,
+    var(--muted-foreground) 0%,
+    var(--muted-foreground) 32%,
+    color-mix(in srgb, var(--mode-accent) 70%, var(--muted-foreground)) 44%,
     color-mix(in srgb, var(--fg) 88%, var(--mode-accent)) 50%,
-    color-mix(in srgb, var(--mode-accent) 70%, var(--muted)) 56%,
-    var(--muted) 68%,
-    var(--muted) 100%
+    color-mix(in srgb, var(--mode-accent) 70%, var(--muted-foreground)) 56%,
+    var(--muted-foreground) 68%,
+    var(--muted-foreground) 100%
   );
   background-size: 300% 100%;
   background-repeat: no-repeat;
@@ -238,7 +238,7 @@
 .start-lead {
   margin: 16px 0 26px;
   font-size: 14px;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 
 .start-actions {
@@ -306,7 +306,7 @@
   gap: 9px;
   margin: 16px 0 0;
   font-size: 13px;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 
 .start-busy[hidden] {
@@ -380,7 +380,7 @@
   display: block;
   margin-bottom: 6px;
   font-size: 12.5px;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 
 .start-clone-row {

@@ -34,12 +34,12 @@
   --bg: #0a0a0b;
   --fg: #e7e7ea;
   --fg-dim: #b3b3b8;
-  --muted: #83838a;
+  --muted-foreground: #83838a;
   --muted-2: #55555c;
   --border: #232326;
   --border-soft: #19191c;
   --border-strong: #2a2a2e;
-  --input: #121214;
+  --field-bg: #121214;
   --surface: #17171a;
   --surface-2: #1d1d20;
   --well: #0d0d0d;
@@ -54,10 +54,10 @@
      button already is. It was a violet, which made the one filled button on
      each settings screen the loudest thing on it. The hue lives in exactly
      these four lines, so putting it back is a four-line change. */
-  --accent: #ececec;
-  --accent-dim: color-mix(in srgb, var(--accent) 13%, transparent);
-  --accent-border: color-mix(in srgb, var(--accent) 45%, var(--border));
-  --accent-ring: color-mix(in srgb, var(--accent) 12%, transparent);
+  --hover-bg: #ececec;
+  --accent-dim: color-mix(in srgb, var(--hover-bg) 13%, transparent);
+  --accent-border: color-mix(in srgb, var(--hover-bg) 45%, var(--border));
+  --accent-ring: color-mix(in srgb, var(--hover-bg) 12%, transparent);
   --focus: #ececec;
   /* Text on the one filled control — the same pairing the sidebar's
      new-session button uses. */
@@ -79,12 +79,12 @@
     --bg: #ffffff;
     --fg: #18181b;
     --fg-dim: #3f3f46;
-    --muted: #71717a;
+    --muted-foreground: #71717a;
     --muted-2: #a1a1aa;
     --border: #e3e3e7;
     --border-soft: #ededf0;
     --border-strong: #d4d4d8;
-    --input: #ffffff;
+    --field-bg: #ffffff;
     --surface: #f6f6f7;
     --surface-2: #ededef;
     --well: #ececee;
@@ -94,7 +94,7 @@
     --menu-shadow: 0 6px 28px rgba(0, 0, 0, 0.14);
     --modal-shadow: 0 12px 40px rgba(0, 0, 0, 0.16);
     --scrim: rgba(0, 0, 0, 0.35);
-    --accent: #18181b;
+    --hover-bg: #18181b;
     --focus: #18181b;
     --on-accent: #ffffff;
     --warn: #a16207;
@@ -109,12 +109,12 @@
   --bg: #ffffff;
   --fg: #18181b;
   --fg-dim: #3f3f46;
-  --muted: #71717a;
+  --muted-foreground: #71717a;
   --muted-2: #a1a1aa;
   --border: #e3e3e7;
   --border-soft: #ededf0;
   --border-strong: #d4d4d8;
-  --input: #ffffff;
+  --field-bg: #ffffff;
   --surface: #f6f6f7;
   --surface-2: #ededef;
   --well: #ececee;
@@ -124,7 +124,7 @@
   --menu-shadow: 0 6px 28px rgba(0, 0, 0, 0.14);
   --modal-shadow: 0 12px 40px rgba(0, 0, 0, 0.16);
   --scrim: rgba(0, 0, 0, 0.35);
-  --accent: #18181b;
+  --hover-bg: #18181b;
   --focus: #18181b;
   --on-accent: #ffffff;
   --warn: #a16207;
@@ -319,7 +319,7 @@ body {
   font-weight: 600;
   border-color: transparent;
   background: var(--accent-dim);
-  box-shadow: inset 2px 0 0 var(--accent);
+  box-shadow: inset 2px 0 0 var(--hover-bg);
 }
 
 .nav-item:focus-visible {
@@ -347,7 +347,7 @@ body {
   border: 0;
   border-radius: 7px;
   background: transparent;
-  color: var(--muted);
+  color: var(--muted-foreground);
   font-size: 13px;
 }
 
@@ -399,7 +399,7 @@ h2,
   margin: 0 0 16px;
   font-size: 13px;
   line-height: 1.55;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 
 .hint {
@@ -416,7 +416,7 @@ h2,
 label {
   gap: 7px;
   font-size: 12.5px;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 
 code {
@@ -434,7 +434,7 @@ select {
   color-scheme: inherit;
   padding: 8px 10px;
   border-radius: 8px;
-  background: var(--input);
+  background: var(--field-bg);
   border: 1px solid var(--border);
   font-size: 13px;
   transition: border-color 0.12s ease, box-shadow 0.12s ease;
@@ -454,7 +454,7 @@ select:focus,
 }
 
 select {
-  background-color: var(--input);
+  background-color: var(--field-bg);
 }
 
 textarea {
@@ -483,7 +483,7 @@ button:hover {
 button.secondary {
   border-color: var(--border);
   background: transparent;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 
 button.secondary:hover {
@@ -493,13 +493,13 @@ button.secondary:hover {
 
 button.primary {
   border-color: transparent;
-  background: var(--accent);
+  background: var(--hover-bg);
   color: var(--on-accent);
   font-weight: 600;
 }
 
 button.primary:hover {
-  background: var(--accent);
+  background: var(--hover-bg);
   border-color: transparent;
   filter: brightness(1.07);
 }
@@ -583,7 +583,7 @@ footer,
 
 .mcp-card.installed {
   background: var(--accent-dim);
-  box-shadow: inset 2px 0 0 var(--accent);
+  box-shadow: inset 2px 0 0 var(--hover-bg);
 }
 
 /* Browse / Installed is a view switch, and this app has one of those in the
@@ -602,7 +602,7 @@ footer,
   border: 0;
   border-radius: 7px;
   background: transparent;
-  color: var(--muted);
+  color: var(--muted-foreground);
   font-size: 13px;
   font-weight: 500;
 }
@@ -711,7 +711,7 @@ footer,
 /* ---- the switch -------------------------------------------------------- */
 
 .mcp-switch input:checked + .mcp-switch-ui {
-  background: var(--accent);
+  background: var(--hover-bg);
   border-color: transparent;
 }
 
@@ -729,7 +729,7 @@ footer,
 
 .adv summary {
   font-size: 13px;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 
 .adv summary:hover {
@@ -780,7 +780,7 @@ footer,
   content: "";
   grid-row: 1;
   grid-column: 1;
-  color: var(--accent);
+  color: var(--hover-bg);
 }
 
 .theme-choice:hover {
@@ -790,7 +790,7 @@ footer,
 .theme-choice[aria-checked="true"] {
   border-color: transparent;
   background: var(--accent-dim);
-  box-shadow: inset 2px 0 0 var(--accent);
+  box-shadow: inset 2px 0 0 var(--hover-bg);
 }
 
 .theme-choice[aria-checked="true"]::before {
@@ -813,7 +813,7 @@ footer,
   grid-row: 2;
   grid-column: 2;
   font-size: 12px;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 
 /* Scale is a row of short labels, so it reads as one control rather than
@@ -833,7 +833,7 @@ footer,
   border: 0;
   border-radius: 7px;
   background: transparent;
-  color: var(--muted);
+  color: var(--muted-foreground);
   font-size: 13px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;

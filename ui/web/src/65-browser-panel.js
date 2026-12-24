@@ -204,7 +204,7 @@
     ["surface2", "--surface-2"],
     ["border", "--border"],
     ["muted2", "--muted-2"],
-    ["muted", "--muted"],
+    ["muted", "--muted-foreground"],
     ["fgDim", "--fg-dim"],
     ["fg", "--fg"],
     ["accent", "--mode-accent"],

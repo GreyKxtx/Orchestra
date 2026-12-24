@@ -26,7 +26,7 @@
   gap: 8px 12px;
   padding: 8px 16px;
   font-size: 12px;
-  color: var(--muted);
+  color: var(--muted-foreground);
   border-bottom: 1px solid var(--border-soft);
 }
 
@@ -59,11 +59,11 @@
 }
 
 .graph-tool:hover {
-  border-color: var(--muted);
+  border-color: var(--muted-foreground);
 }
 
 .graph-tool.on {
-  border-color: var(--accent, #8b8cff);
+  border-color: var(--hover-bg, #8b8cff);
 }
 
 .graph-body {
@@ -104,7 +104,7 @@
   text-align: center;
   font-size: 13px;
   line-height: 1.5;
-  color: var(--muted);
+  color: var(--muted-foreground);
   pointer-events: none;
 }
 
@@ -136,7 +136,7 @@
 }
 
 .graph-card-path {
-  color: var(--muted);
+  color: var(--muted-foreground);
   font-family: ui-monospace, "Cascadia Code", monospace;
   font-size: 11px;
   word-break: break-all;
@@ -147,7 +147,7 @@
   display: flex;
   justify-content: space-between;
   gap: 12px;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 
 .graph-card-row span:last-child {
@@ -184,7 +184,7 @@
   font-size: 10.5px;
   letter-spacing: 0.09em;
   text-transform: uppercase;
-  color: var(--muted);
+  color: var(--muted-foreground);
   margin-bottom: 6px;
 }
 
@@ -197,7 +197,7 @@
 .graph-head-path {
   font-family: ui-monospace, "Cascadia Code", monospace;
   font-size: 10.5px;
-  color: var(--muted);
+  color: var(--muted-foreground);
   word-break: break-all;
   margin: 2px 0 6px;
 }
@@ -209,7 +209,7 @@
   font-family: ui-monospace, "Cascadia Code", monospace;
   font-size: 11.5px;
   line-height: 1.85;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 
 .graph-ro-dots {
@@ -225,7 +225,7 @@
 }
 
 .graph-ro.ok .graph-ro-v {
-  color: var(--accent, #8b8cff);
+  color: var(--hover-bg, #8b8cff);
 }
 
 .graph-swatch {
@@ -270,7 +270,7 @@
 }
 
 .graph-link-weight {
-  color: var(--muted);
+  color: var(--muted-foreground);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
@@ -279,7 +279,7 @@
   grid-column: 1 / -1;
   font-family: ui-monospace, "Cascadia Code", monospace;
   font-size: 10px;
-  color: var(--muted);
+  color: var(--muted-foreground);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -297,7 +297,7 @@
   font-size: 9.5px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 
 .graph-sym-name {
@@ -310,7 +310,7 @@
 
 .graph-sym-lines {
   font-size: 10.5px;
-  color: var(--muted);
+  color: var(--muted-foreground);
   font-variant-numeric: tabular-nums;
 }
 
@@ -331,13 +331,13 @@
 .graph-code-note {
   margin: -4px 0 10px;
   font-size: 10.5px;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 
 .graph-empty {
   font-size: 12px;
   line-height: 1.5;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 
 /* The project's state in the graph's side panel (ui/web/src/69-graph-check.js):
@@ -356,7 +356,7 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  border: 1.5px solid var(--muted);
+  border: 1.5px solid var(--muted-foreground);
 }
 
 .graph-criterion.good .graph-criterion-dot {
@@ -374,7 +374,7 @@
 }
 
 .graph-criterion-state {
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 
 .graph-criterion.problems .graph-criterion-state {
@@ -387,7 +387,7 @@
   margin-top: 6px;
   font-size: 12px;
   line-height: 1.45;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 
 .graph-check-error {
@@ -421,7 +421,7 @@
 }
 
 .graph-finding.hint {
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 
 .graph-finding-more {
@@ -432,7 +432,7 @@
   margin-bottom: 5px;
   font-size: 12px;
   line-height: 1.45;
-  color: var(--muted);
+  color: var(--muted-foreground);
   overflow-wrap: anywhere;
 }
 

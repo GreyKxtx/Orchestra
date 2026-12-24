@@ -443,7 +443,7 @@
   padding: 6px 9px;
   border: 1px solid var(--border-soft);
   border-radius: 7px;
-  background: var(--bg-inset, transparent);
+  background: transparent;
   color: var(--fg);
   font: inherit;
   font-size: 12.5px;
@@ -454,7 +454,7 @@
 }
 
 .rail-session-search:focus-visible {
-  outline: 2px solid var(--accent, var(--border-soft));
+  outline: 2px solid var(--hover-bg, var(--border-soft));
   outline-offset: -1px;
 }
 
@@ -542,7 +542,7 @@
   border: 0;
   border-radius: var(--r-md);
   background: transparent;
-  color: var(--muted);
+  color: var(--muted-foreground);
   cursor: pointer;
 }
 
@@ -700,8 +700,8 @@
 .desk-nav { padding: 8px 10px 0; display: grid; gap: 2px; }
 .desk-nav .wf-action { padding: 9px 11px; gap: 11px; font-size: 13.5px; color: var(--fg); }
 .desk-nav .wf-action:hover { background: var(--desk-tint); }
-.desk-caption { display: flex; align-items: center; justify-content: space-between; margin: 12px 0 3px 11px; color: var(--muted); font-size: 12px; font-weight: 550; }
-.desk-caption .wf-action { padding: 5px 9px; color: var(--muted); }
+.desk-caption { display: flex; align-items: center; justify-content: space-between; margin: 12px 0 3px 11px; color: var(--muted-foreground); font-size: 12px; font-weight: 550; }
+.desk-caption .wf-action { padding: 5px 9px; color: var(--muted-foreground); }
 .project-rail[data-collapsed=true] .desk-nav { display: none; }
 .project-rail:not([data-collapsed=true]) {
   .rail-columns { flex-direction: column; padding-bottom: 50px; }
@@ -718,7 +718,7 @@
   .rail-pane { min-height: 0; }
   .rail-pane-body { padding-top: 16px; }
   .rail-pane-head { padding: 0 9px 10px; }
-  .rail-pane-title { color: var(--muted); font-size: 12px; font-weight: 550; }
+  .rail-pane-title { color: var(--muted-foreground); font-size: 12px; font-weight: 550; }
   .rail-pane-head .rail-add { display:none; }
   .rail-session-search { padding: 8px 10px; border-radius: 9px; border: 0; background: var(--desk-tint); color: var(--fg); }
   .rail-session { border-radius: 9px; padding: 9px 10px; }

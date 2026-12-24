@@ -65,7 +65,7 @@
 }
 
 .browser-url:focus-visible {
-  outline: 1px solid var(--accent, #8b8cff);
+  outline: 1px solid var(--hover-bg, #8b8cff);
   outline-offset: -1px;
 }
 
@@ -133,7 +133,7 @@
 
 .browser-menu-label {
   flex: 1 1 auto;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 
 .browser-menu-step {
@@ -205,7 +205,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 12px;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 
 /* The saved links open under their own button, on the left of the bar. */
@@ -237,7 +237,7 @@
   border: none;
   border-radius: 6px;
   background: transparent;
-  color: var(--muted);
+  color: var(--muted-foreground);
   font: inherit;
   cursor: pointer;
 }
@@ -273,7 +273,7 @@
 }
 
 .browser-split:hover {
-  background: var(--accent, #8b8cff);
+  background: var(--hover-bg, #8b8cff);
 }
 
 /* Errors and the picker's prompts, said where the user is looking: the
@@ -286,7 +286,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 12px;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 .wf-foot .wf-action { border: 1px solid var(--border); padding: 8px 12px; border-radius: 12px; }
 .wf-panel:not([hidden]) {
@@ -297,7 +297,7 @@
 .wf-head { border-bottom: 1px solid var(--border); }
 .wf-head strong { font-size: 13px; font-weight: 550; margin-right: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wf-foot { justify-content: space-between; height: 58px; border-top: 1px solid var(--border); }
-.wf-panel small, .wf-note { color: var(--muted); font-size: 12px; }
+.wf-panel small, .wf-note { color: var(--muted-foreground); font-size: 12px; }
 .wf-note { padding: 12px; overflow-wrap: anywhere; }
 .wf-search { margin: 14px; padding: 9px 12px; border-radius: 10px; font: inherit; font-size: 13px; background: var(--surface); color: var(--fg); border: 1px solid var(--border); }
 .wf-list { overflow: auto; padding: 0 10px 16px; flex: 1; }
@@ -312,7 +312,7 @@
 .wf-code .syn-kw { color: var(--syn-kw); }
 .wf-code .syn-cm { color: var(--syn-cm); }
 .wf-code .syn-str { color: var(--syn-str); }
-.wf-code div::before { counter-increment: line; content: counter(line); display: inline-block; width: 4ch; margin: 0 16px 0 8px; color: var(--muted); text-align: right; user-select: none; }
+.wf-code div::before { counter-increment: line; content: counter(line); display: inline-block; width: 4ch; margin: 0 16px 0 8px; color: var(--muted-foreground); text-align: right; user-select: none; }
 @media (max-width: 1099px) {
   .wf-panel:not([hidden]) { position: fixed; inset: 0 0 0 auto; z-index: 80; width: min(100%,540px); box-shadow: -12px 0 44px #0002; }
 }
@@ -322,17 +322,17 @@
 .wf-tab:has([aria-pressed=true]) { border-color:var(--fg); }
 .wf-tab .wf-action { font-size:12px; max-width:185px; }
 .wf-tab .wf-action span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.wf-tab .wf-action:last-child { padding:4px; margin-right:4px; color:var(--muted); }
+.wf-tab .wf-action:last-child { padding:4px; margin-right:4px; color:var(--muted-foreground); }
 .wf-code .wf-target { background: color-mix(in srgb,#e3ae45 23%,transparent); box-shadow: inset 3px 0 #d29b31; }
 
 /* Git review */
 .desk-changes { overflow:auto; flex:1; padding:12px; font-size:13px; }
 .desk-branch,.desk-stats { display:flex; align-items:center; gap:8px; padding:5px 10px; font-weight:550; }
 .desk-branch small { margin-left:auto; background:var(--surface-2); padding:2px 7px; border-radius:12px; }
-.desk-changes h4 { margin:18px 10px 6px; font-size:12px; color:var(--muted); font-weight:550; }
+.desk-changes h4 { margin:18px 10px 6px; font-size:12px; color:var(--muted-foreground); font-weight:550; }
 .desk-changes > button { width:100%; padding:9px 8px; }
 .desk-changes > button > span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; direction:rtl; text-align:left; }
-.desk-kind { margin-left:auto; color:var(--muted); font:12px Consolas,monospace; }
+.desk-kind { margin-left:auto; color:var(--muted-foreground); font:12px Consolas,monospace; }
 .desk-changes button[aria-expanded=true] { background:var(--surface); color:var(--fg); }
 .desk-changes button[aria-expanded=true] svg { transform:rotate(90deg); }
 .desk-patch { margin:4px 0 12px; border:1px solid var(--border); border-radius:10px; overflow:hidden; }

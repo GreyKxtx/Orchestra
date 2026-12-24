@@ -25,10 +25,10 @@
      a color-mix() against it invalid and dropped the whole declaration
      wherever the host did not supply the name itself. */
   --fg-dim: #b3b3b8;
-  --muted: #8e919c;
+  --muted-foreground: #8e919c;
   --border: rgba(255, 255, 255, 0.09);
   --border-strong: rgba(255, 255, 255, 0.17);
-  --input: rgba(255, 255, 255, 0.045);
+  --field-bg: rgba(255, 255, 255, 0.045);
   --surface: rgba(255, 255, 255, 0.032);
   --surface-2: rgba(255, 255, 255, 0.06);
   --well: rgba(0, 0, 0, 0.26);
@@ -37,13 +37,13 @@
   --menu: #202020;
   /* The secondary colour, neutral rather than a hue: the filled control on
      each screen reads as the one thing to press without shouting. Derived
-     from --accent so the three washes follow it — they were rgba() literals
+     from --hover-bg so the three washes follow it — they were rgba() literals
      of the violet, which is why changing the accent used to change nothing. */
-  --accent: #ececec;
-  --accent-dim: color-mix(in srgb, var(--accent) 13%, transparent);
-  --accent-border: color-mix(in srgb, var(--accent) 42%, transparent);
-  --accent-ring: color-mix(in srgb, var(--accent) 28%, transparent);
-  --focus: var(--accent);
+  --hover-bg: #ececec;
+  --accent-dim: color-mix(in srgb, var(--hover-bg) 13%, transparent);
+  --accent-border: color-mix(in srgb, var(--hover-bg) 42%, transparent);
+  --accent-ring: color-mix(in srgb, var(--hover-bg) 28%, transparent);
+  --focus: var(--hover-bg);
   --warn: #d4a017;
   --err: #f48771;
   --nav: rgba(24, 24, 24, 0.8);
@@ -98,12 +98,12 @@ html {
   background:
     radial-gradient(
       48% 180% at -8% 50%,
-      color-mix(in srgb, var(--accent) 9%, transparent),
+      color-mix(in srgb, var(--hover-bg) 9%, transparent),
       transparent 68%
     ),
     radial-gradient(
       48% 180% at 108% 50%,
-      color-mix(in srgb, var(--accent) 9%, transparent),
+      color-mix(in srgb, var(--hover-bg) 9%, transparent),
       transparent 68%
     ),
     linear-gradient(180deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.01)),
@@ -125,12 +125,12 @@ html {
   background:
     radial-gradient(
       42% 160% at -5% 50%,
-      color-mix(in srgb, var(--accent) 14%, transparent),
+      color-mix(in srgb, var(--hover-bg) 14%, transparent),
       transparent 70%
     ),
     radial-gradient(
       42% 160% at 105% 50%,
-      color-mix(in srgb, var(--accent) 14%, transparent),
+      color-mix(in srgb, var(--hover-bg) 14%, transparent),
       transparent 70%
     );
   pointer-events: none;
@@ -247,7 +247,7 @@ html {
   gap: 6px;
   text-align: center;
   background: transparent;
-  color: var(--muted);
+  color: var(--muted-foreground);
   border: 1px solid transparent;
   border-radius: 999px;
   padding: 6px 12px;
@@ -308,14 +308,14 @@ h2 {
   margin: 16px 0 8px;
   font-size: 12px;
   font-weight: 600;
-  color: var(--muted);
+  color: var(--muted-foreground);
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
 
 .sub {
   margin: 0 0 14px;
-  color: var(--muted);
+  color: var(--muted-foreground);
   font-size: 12px;
   line-height: 1.4;
 }
@@ -347,7 +347,7 @@ label {
   gap: 6px;
   margin-bottom: 12px;
   font-size: 12px;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 
 label.row {
@@ -374,7 +374,7 @@ label.check input { width: auto; flex: 0 0 auto; }
 input, textarea, select {
   width: 100%;
   min-width: 0;
-  background: var(--input);
+  background: var(--field-bg);
   border: 1px solid var(--border);
   border-radius: 8px;
   color: var(--fg);
@@ -429,7 +429,7 @@ textarea {
 
 .hint {
   font-size: 11px;
-  color: var(--muted);
+  color: var(--muted-foreground);
   margin: 0 0 8px;
   line-height: 1.4;
 }
@@ -462,7 +462,7 @@ button.secondary {
 button.primary {
   background: var(--accent-dim);
   border-color: var(--accent-border);
-  color: var(--accent);
+  color: var(--hover-bg);
   font-weight: 600;
 }
 
@@ -478,8 +478,8 @@ button:hover {
 }
 
 button.primary:hover {
-  background: color-mix(in srgb, var(--accent) 22%, transparent);
-  border-color: var(--accent);
+  background: color-mix(in srgb, var(--hover-bg) 22%, transparent);
+  border-color: var(--hover-bg);
 }
 
 button.danger:hover {
@@ -514,7 +514,7 @@ button.danger:hover {
 }
 
 .toast-ok { border-left-color: var(--ok); }
-.toast-info { border-left-color: var(--accent); }
+.toast-info { border-left-color: var(--hover-bg); }
 
 .toast-title {
   font-size: 12px;
@@ -547,7 +547,7 @@ button.danger:hover {
   border: none;
   border-radius: var(--r-sm);
   background: transparent;
-  color: var(--muted);
+  color: var(--muted-foreground);
   font-size: 16px;
   line-height: 1;
   cursor: pointer;
@@ -652,7 +652,7 @@ button.danger:hover {
   font-size: 10px;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: var(--muted);
+  color: var(--muted-foreground);
   padding: 6px 8px 2px;
 }
 
@@ -694,7 +694,7 @@ button.danger:hover {
   padding: 2px 6px;
   border-radius: 999px;
   background: var(--surface-2);
-  color: var(--muted);
+  color: var(--muted-foreground);
   margin-left: auto;
   flex-shrink: 0;
 }
@@ -703,7 +703,7 @@ button.danger:hover {
 .badge.ok { color: var(--ok); }
 .badge.ready { color: var(--warn); }
 .badge.error { color: var(--err); }
-.badge.disabled { color: var(--muted); }
+.badge.disabled { color: var(--muted-foreground); }
 
 .prov-icon {
   flex: 0 0 22px;
@@ -754,7 +754,7 @@ button.danger:hover {
   padding: 6px 8px;
   border: 1px solid var(--border);
   border-radius: 7px;
-  background: var(--input);
+  background: var(--field-bg);
   color: var(--fg);
   font: inherit;
   font-size: 12px;
@@ -791,7 +791,7 @@ button.danger:hover {
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
-  color: var(--muted);
+  color: var(--muted-foreground);
   line-height: 1;
 }
 
@@ -868,7 +868,7 @@ button.danger:hover {
 
 .mcp-tab {
   background: transparent;
-  color: var(--muted);
+  color: var(--muted-foreground);
   border: 1px solid transparent;
   border-radius: 8px;
   padding: 6px 12px;
@@ -883,7 +883,7 @@ button.danger:hover {
 }
 
 .mcp-tab.active {
-  color: var(--accent);
+  color: var(--hover-bg);
   background: var(--accent-dim);
   border-color: var(--accent-border);
 }
@@ -897,7 +897,7 @@ button.danger:hover {
 
 .mcp-cat {
   background: transparent;
-  color: var(--muted);
+  color: var(--muted-foreground);
   border: 1px solid var(--border);
   border-radius: 999px;
   padding: 4px 10px;
@@ -912,7 +912,7 @@ button.danger:hover {
 }
 
 .mcp-cat.active {
-  color: var(--accent);
+  color: var(--hover-bg);
   background: var(--accent-dim);
   border-color: var(--accent-border);
 }
@@ -965,7 +965,7 @@ button.danger:hover {
 .mcp-card-version {
   flex: 0 0 auto;
   font-size: 11px;
-  color: var(--muted);
+  color: var(--muted-foreground);
   background: var(--surface-2);
   border: 1px solid var(--border);
   border-radius: 999px;
@@ -975,7 +975,7 @@ button.danger:hover {
 
 .mcp-card-meta {
   margin-top: 2px;
-  color: var(--muted);
+  color: var(--muted-foreground);
   font-size: 10px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -984,7 +984,7 @@ button.danger:hover {
 
 .mcp-card-cat {
   flex: 0 0 auto;
-  color: var(--muted);
+  color: var(--muted-foreground);
   font-size: 10px;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -993,7 +993,7 @@ button.danger:hover {
 
 .mcp-card-desc {
   margin: 0 0 10px;
-  color: var(--muted);
+  color: var(--muted-foreground);
   font-size: 12px;
   line-height: 1.4;
 }
@@ -1023,7 +1023,7 @@ button.danger:hover {
 }
 
 .mcp-page-label {
-  color: var(--muted);
+  color: var(--muted-foreground);
   font-size: 12px;
   min-width: 64px;
   text-align: center;
@@ -1049,7 +1049,7 @@ button.danger:hover {
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 
 .agent-tools-list {
@@ -1108,7 +1108,7 @@ button.danger:hover {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--muted);
+  color: var(--muted-foreground);
   width: var(--icon-sm);
   flex-shrink: 0;
 }
@@ -1121,7 +1121,7 @@ button.danger:hover {
 
 .agent-tools-cat-count {
   font-size: 11px;
-  color: var(--muted);
+  color: var(--muted-foreground);
   flex-shrink: 0;
 }
 
@@ -1214,7 +1214,7 @@ button.danger:hover {
 
 .mcp-installed-meta {
   font-size: 11px;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 
 .mcp-installed-meta.ok {
@@ -1235,7 +1235,7 @@ button.danger:hover {
   border: 1px solid transparent;
   border-radius: 8px;
   background: transparent;
-  color: var(--muted);
+  color: var(--muted-foreground);
   font-size: 15px;
   font-weight: 600;
   line-height: 1;
@@ -1307,13 +1307,13 @@ button.danger:hover {
 .mcp-cfg-sub {
   margin: 2px 0 0;
   font-size: 12px;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 
 .mcp-cfg-close {
   border: 0;
   background: transparent;
-  color: var(--muted);
+  color: var(--muted-foreground);
   font-size: 20px;
   line-height: 1;
   cursor: pointer;
@@ -1334,7 +1334,7 @@ button.danger:hover {
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 
 .mcp-cfg-card {
@@ -1358,7 +1358,7 @@ button.danger:hover {
 
 .mcp-cfg-meta {
   font-size: 11px;
-  color: var(--muted);
+  color: var(--muted-foreground);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1406,7 +1406,7 @@ button.danger:hover {
 
 .mcp-switch input:checked + .mcp-switch-ui {
   background: rgba(187, 154, 247, 0.45);
-  border-color: var(--accent);
+  border-color: var(--hover-bg);
 }
 
 .mcp-switch input:checked + .mcp-switch-ui::after {
@@ -1563,7 +1563,7 @@ button.danger:hover {
   border: 1px solid var(--border);
   border-radius: 999px;
   background: var(--surface-2);
-  color: var(--muted);
+  color: var(--muted-foreground);
   font-size: 10.5px;
   letter-spacing: 0.02em;
   white-space: nowrap;
@@ -1637,7 +1637,7 @@ button.danger:hover {
   gap: 7px;
   list-style: none;
   cursor: pointer;
-  color: var(--muted);
+  color: var(--muted-foreground);
   font-size: 12px;
   font-weight: 600;
   transition: color 0.12s ease;
@@ -1747,7 +1747,7 @@ button.danger:hover {
   margin: 8px 0 10px;
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: var(--input);
+  background: var(--field-bg);
   color: var(--fg);
 }
 
@@ -1819,7 +1819,7 @@ button.danger:hover {
   letter-spacing: 0.04em;
   background: var(--surface-2);
   border: 1px solid var(--border-strong);
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 
 /* Info icon + hover tooltip: what a role does and which models fit. */
@@ -1834,7 +1834,7 @@ button.danger:hover {
   border: 1px solid var(--border);
   border-radius: 50%;
   background: var(--surface-2);
-  color: var(--muted);
+  color: var(--muted-foreground);
   font-size: 9px;
   font-style: italic;
   font-weight: 700;
@@ -1885,7 +1885,7 @@ button.danger:hover {
   display: block;
   font-size: 12px;
   line-height: 1.5;
-  color: var(--muted);
+  color: var(--muted-foreground);
   white-space: normal;
 }
 
@@ -1911,9 +1911,9 @@ button.danger:hover {
   overflow: hidden;
   width: 100%;
   min-width: 0;
-  background: var(--input) !important;
+  background: var(--field-bg) !important;
   border: 1px solid var(--border) !important;
-  color: var(--muted) !important;
+  color: var(--muted-foreground) !important;
   font-size: 11px;
   padding: 6px 8px;
 }
@@ -1949,7 +1949,7 @@ button.danger:hover {
   justify-content: center;
   border-radius: 4px;
   background: var(--accent-dim);
-  color: var(--accent);
+  color: var(--hover-bg);
   font-size: 9px;
   font-family: inherit;
 }
@@ -2065,7 +2065,7 @@ button.danger:hover {
   font-size: 9px;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: var(--muted);
+  color: var(--muted-foreground);
   margin-bottom: 2px;
 }
 
@@ -2109,7 +2109,7 @@ button.danger:hover {
   cursor: pointer;
   font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
   font-size: 12px;
-  color: var(--muted);
+  color: var(--muted-foreground);
   background: transparent;
   border: none;
   text-align: left;
@@ -2140,7 +2140,7 @@ button.danger:hover {
   justify-content: center;
   border-radius: 5px;
   background: var(--accent-dim);
-  color: var(--accent);
+  color: var(--hover-bg);
   font-size: 10px;
   font-family: inherit;
 }
@@ -2159,7 +2159,7 @@ button.danger:hover {
   content: "";
   position: absolute;
   inset: 5px;
-  border: 1.5px solid var(--muted);
+  border: 1.5px solid var(--muted-foreground);
   border-radius: 50%;
 }
 
@@ -2191,7 +2191,7 @@ button.danger:hover {
   cursor: pointer;
   font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
   font-size: 12px;
-  color: var(--muted);
+  color: var(--muted-foreground);
   background: transparent;
   border: none;
 }

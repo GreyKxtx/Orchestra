@@ -42,7 +42,7 @@
   --bg: #151517;
   --fg: #e7e7ea;
   --fg-dim: #b3b3b8;
-  --muted: #86868d;
+  --muted-foreground: #86868d;
   --muted-2: #5c5c64;
   --border: #2b2b30;
   --border-soft: #212125;
@@ -62,7 +62,7 @@
   --user-bg: #232328;
   --tool-fg: #86adf7;
   --error-fg: #e8836b;
-  --accent: #a3a3a3;
+  --hover-bg: #a3a3a3;
   /* Process indicators follow active chat mode (see #app[data-mode]). */
   --mode-accent: #bb9af7;
   --hover-wash: rgba(255, 255, 255, 0.04);
@@ -174,7 +174,7 @@
     --bg: #ffffff;
     --fg: #18181b;
     --fg-dim: #3f3f46;
-    --muted: #71717a;
+    --muted-foreground: #71717a;
     --muted-2: #a1a1aa;
     --border: #e3e3e7;
     --border-soft: #ededf0;
@@ -194,7 +194,7 @@
     --user-bg: #f1f1f3;
     --tool-fg: #2563c9;
     --error-fg: #c2410c;
-    --accent: #52525b;
+    --hover-bg: #52525b;
     --mode-accent: #7c3aed;
     --hover-wash: rgba(0, 0, 0, 0.04);
     --active-wash: rgba(0, 0, 0, 0.07);
@@ -254,7 +254,7 @@ body.vscode-high-contrast-light {
   --bg: #ffffff;
   --fg: #18181b;
   --fg-dim: #3f3f46;
-  --muted: #71717a;
+  --muted-foreground: #71717a;
   --muted-2: #a1a1aa;
   --border: #e3e3e7;
   --border-soft: #ededf0;
@@ -274,7 +274,7 @@ body.vscode-high-contrast-light {
   --user-bg: #f1f1f3;
   --tool-fg: #2563c9;
   --error-fg: #c2410c;
-  --accent: #52525b;
+  --hover-bg: #52525b;
   --mode-accent: #7c3aed;
   --hover-wash: rgba(0, 0, 0, 0.04);
   --active-wash: rgba(0, 0, 0, 0.07);
@@ -473,7 +473,7 @@ body.vscode-high-contrast-light .chrome-logo {
   align-items: center;
   padding: 0 8px;
   font-size: 13px;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 
 .session-tab {
@@ -487,7 +487,7 @@ body.vscode-high-contrast-light .chrome-logo {
   border: 1px solid transparent;
   border-radius: 8px;
   background: transparent;
-  color: var(--muted);
+  color: var(--muted-foreground);
   font: inherit;
   font-size: 13px;
   font-weight: 450;
@@ -541,7 +541,7 @@ body.vscode-high-contrast-light .chrome-logo {
   font-size: 15px;
   line-height: 1;
   opacity: 0;
-  color: var(--muted);
+  color: var(--muted-foreground);
   transition: opacity 0.12s, background 0.12s, color 0.12s;
 }
 
@@ -586,7 +586,7 @@ body.vscode-high-contrast-light .chrome-logo {
   border: 1px solid transparent;
   border-radius: var(--r-md);
   background: transparent;
-  color: var(--muted);
+  color: var(--muted-foreground);
   cursor: pointer;
   transition: background 0.12s, color 0.12s;
 }
@@ -615,7 +615,7 @@ body.vscode-high-contrast-light .chrome-logo {
   white-space: nowrap;
   padding: 0 6px;
   font-size: 12.5px;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 
 .chrome-hint.error {
@@ -671,7 +671,7 @@ body.vscode-high-contrast-light .chrome-logo {
 .model-list .menu-item {
   font-family: ui-monospace, "Cascadia Code", monospace;
   font-size: 11px;
-  color: var(--muted);
+  color: var(--muted-foreground);
   padding: 4px 8px;
 }
 
@@ -690,7 +690,7 @@ body.vscode-high-contrast-light .chrome-logo {
 
 .provider-offline span {
   flex: none;
-  color: var(--muted);
+  color: var(--muted-foreground);
   font-weight: 400;
 }
 
@@ -701,7 +701,7 @@ body.vscode-high-contrast-light .chrome-logo {
 .menu-hint {
   padding: 4px 8px 6px;
   font-size: 11px;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 
 /* Orchestra mode: read-only tier → model rows in the model dropdown. */
@@ -956,7 +956,7 @@ body.vscode-high-contrast-light .chrome-logo {
 
 .trace-summary {
   cursor: pointer;
-  color: var(--muted);
+  color: var(--muted-foreground);
   font-size: 12px;
   user-select: none;
   list-style: none;
@@ -1000,7 +1000,7 @@ body.vscode-high-contrast-light .chrome-logo {
   font-family: ui-monospace, monospace;
   white-space: pre-wrap;
   word-break: break-word;
-  color: color-mix(in srgb, var(--fg) 72%, var(--muted));
+  color: color-mix(in srgb, var(--fg) 72%, var(--muted-foreground));
 }
 
 .tool-trace-list {
@@ -1025,7 +1025,7 @@ body.vscode-high-contrast-light .chrome-logo {
 
 .tool-trace-list .tool-label {
   font-size: 12px;
-  color: color-mix(in srgb, var(--fg) 80%, var(--muted));
+  color: color-mix(in srgb, var(--fg) 80%, var(--muted-foreground));
 }
 
 /* Inside the turn's trace a row has no card of its own, so its result gets
@@ -1093,7 +1093,7 @@ body.vscode-high-contrast-light .chrome-logo {
 
 .tool-trace-list .tool-block.done .tool-icon,
 .tool-trace-list .tool-block .tool-icon {
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 
 /* No band behind the running row: the spinner says it is running. */
@@ -1114,7 +1114,7 @@ body.vscode-high-contrast-light .chrome-logo {
 }
 
 .tr-detail {
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 
 .tr-detail::before {
@@ -1125,7 +1125,7 @@ body.vscode-high-contrast-light .chrome-logo {
 /* A path reads as a link: it is one (the row opens the file's result). */
 .tr-path {
   text-decoration: underline;
-  text-decoration-color: color-mix(in srgb, var(--muted) 55%, transparent);
+  text-decoration-color: color-mix(in srgb, var(--muted-foreground) 55%, transparent);
   text-underline-offset: 3px;
 }
 
@@ -1146,7 +1146,7 @@ body.vscode-high-contrast-light .chrome-logo {
   font-family: inherit;
   font-size: 12.5px;
   line-height: 1.55;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 
 .think-body.hidden {
@@ -1233,7 +1233,7 @@ body.vscode-high-contrast-light .chrome-logo {
 }
 
 #input::placeholder {
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 
 #input:disabled {
@@ -1270,7 +1270,7 @@ body.vscode-high-contrast-light .chrome-logo {
   border-radius: var(--r-sm);
   border: 1px solid var(--pill-border);
   background: transparent;
-  color: var(--muted);
+  color: var(--muted-foreground);
   font: inherit;
   font-size: 12px;
   font-weight: 500;
@@ -1332,7 +1332,7 @@ body.vscode-high-contrast-light .chrome-logo {
   border: none;
   border-radius: 999px;
   background: transparent;
-  color: var(--muted);
+  color: var(--muted-foreground);
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -1373,7 +1373,7 @@ body.vscode-high-contrast-light .chrome-logo {
   border: none;
   border-radius: 11px;
   background: var(--pill-bg);
-  color: var(--muted);
+  color: var(--muted-foreground);
   font-size: 10px;
   font-weight: 600;
   cursor: pointer;
@@ -1421,12 +1421,12 @@ body.vscode-high-contrast-light .chrome-logo {
 
 .cost-balance {
   font-size: 11px;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 
 .cost-summary {
   font-size: 11px;
-  color: var(--muted);
+  color: var(--muted-foreground);
   margin-bottom: 6px;
 }
 
@@ -1453,7 +1453,7 @@ body.vscode-high-contrast-light .chrome-logo {
 }
 
 .cost-row-meta {
-  color: var(--muted);
+  color: var(--muted-foreground);
   flex: 0 0 auto;
   white-space: nowrap;
 }
@@ -1461,7 +1461,7 @@ body.vscode-high-contrast-light .chrome-logo {
 .cost-note {
   margin: 8px 0 0;
   font-size: 9px;
-  color: var(--muted);
+  color: var(--muted-foreground);
   opacity: 0.75;
   line-height: 1.3;
 }
@@ -1470,7 +1470,7 @@ body.vscode-high-contrast-light .chrome-logo {
 .usage-note {
   margin: 2px 2px 10px;
   font-size: 10px;
-  color: var(--muted);
+  color: var(--muted-foreground);
   opacity: 0.8;
   text-align: right;
 }
@@ -1545,12 +1545,12 @@ body.vscode-high-contrast-light .chrome-logo {
 
 .ctx-pct {
   font-size: 11px;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 
 .ctx-summary {
   font-size: 11px;
-  color: var(--muted);
+  color: var(--muted-foreground);
   margin-bottom: 8px;
 }
 
@@ -1593,7 +1593,7 @@ body.vscode-high-contrast-light .chrome-logo {
 
 .ctx-row-label {
   flex: 1 1 auto;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 
 .ctx-row-val {
@@ -1604,7 +1604,7 @@ body.vscode-high-contrast-light .chrome-logo {
 .ctx-note {
   margin: 8px 0 0;
   font-size: 9px;
-  color: var(--muted);
+  color: var(--muted-foreground);
   opacity: 0.75;
   line-height: 1.3;
 }
@@ -1672,7 +1672,7 @@ body.vscode-high-contrast-light .chrome-logo {
 .queue-note {
   flex: 0 0 auto;
   font-size: 11px;
-  color: var(--muted);
+  color: var(--muted-foreground);
   white-space: nowrap;
 }
 
@@ -1680,7 +1680,7 @@ body.vscode-high-contrast-light .chrome-logo {
   flex: 0 0 auto;
   border: none;
   background: transparent;
-  color: var(--muted);
+  color: var(--muted-foreground);
   cursor: pointer;
   font-size: 16px;
   line-height: 1;
@@ -1736,7 +1736,7 @@ body.vscode-high-contrast-light .chrome-logo {
 }
 
 .msg.typing-indicator .typing-time {
-  color: var(--muted);
+  color: var(--muted-foreground);
   font-variant-numeric: tabular-nums;
 }
 
@@ -2239,7 +2239,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   font-weight: 500;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--muted);
+  color: var(--muted-foreground);
   opacity: 0.85;
 }
 
@@ -2266,7 +2266,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 .session-row-time {
   flex: 0 0 auto;
   font-size: 10px;
-  color: var(--muted);
+  color: var(--muted-foreground);
   font-variant-numeric: tabular-nums;
 }
 
@@ -2277,7 +2277,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   justify-content: center;
   width: var(--icon-md);
   height: var(--icon-md);
-  color: var(--muted);
+  color: var(--muted-foreground);
   border-radius: var(--r-sm);
   opacity: 0;
   transition: opacity 0.12s ease;
@@ -2394,7 +2394,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   font-weight: 650;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--muted);
+  color: var(--muted-foreground);
   font-family: ui-monospace, "Cascadia Code", monospace;
   background: var(--hover-wash);
 }
@@ -2404,7 +2404,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 }
 
 .file-attach-icon.kind-text {
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 
 .file-attach-meta {
@@ -2544,7 +2544,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--hover-wash);
-  color: var(--muted);
+  color: var(--muted-foreground);
   font: inherit;
   font-size: 15px;
   line-height: 1;
@@ -2583,7 +2583,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 
 .pending-kbd-hint {
   font-size: 11px;
-  color: var(--muted);
+  color: var(--muted-foreground);
   line-height: 1.35;
 }
 
@@ -2644,12 +2644,12 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   border-radius: 6px;
   border: 1px solid var(--border);
   background: transparent;
-  color: var(--fg-muted, inherit);
+  color: inherit;
   cursor: pointer;
 }
 
 .pending-item-act:hover {
-  background: var(--surface-3, var(--surface-2));
+  background: var(--surface-2);
   color: inherit;
 }
 
@@ -2658,7 +2658,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 }
 
 .pending-item-drop:hover {
-  border-color: var(--err-border, var(--border));
+  border-color: var(--border);
 }
 
 .diff-preview-head {
@@ -2691,7 +2691,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   text-align: left;
   font-family: ui-monospace, monospace;
   font-size: 11px;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 
 .diff-ext-badge {
@@ -2766,7 +2766,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   border: none;
   border-radius: 6px;
   background: transparent;
-  color: var(--muted);
+  color: var(--muted-foreground);
   font: inherit;
   font-size: 12px;
   cursor: pointer;
@@ -2834,7 +2834,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   line-height: 16px;
   padding-left: 40px;
   font-size: 10px;
-  color: var(--muted);
+  color: var(--muted-foreground);
   background: var(--hairline-wash);
   user-select: none;
 }
@@ -2855,7 +2855,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   border: none;
   border-top: 1px solid var(--hairline-wash);
   background: transparent;
-  color: var(--muted);
+  color: var(--muted-foreground);
   font: inherit;
   font-size: 11px;
   line-height: 1;
@@ -2872,7 +2872,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 .diff-preview-body .diff-more {
   padding: 6px 10px;
   font-size: 10px;
-  color: var(--muted);
+  color: var(--muted-foreground);
   border-top: 1px solid var(--border);
 }
 
@@ -2905,7 +2905,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 .pending-link-btn {
   border: none;
   background: transparent;
-  color: var(--muted);
+  color: var(--muted-foreground);
   font: inherit;
   font-size: 12px;
   padding: 0;
@@ -2979,7 +2979,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 .access-item-hint {
   font-size: 10px;
   line-height: 1.25;
-  color: var(--muted);
+  color: var(--muted-foreground);
   white-space: normal;
 }
 
@@ -3038,7 +3038,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   padding: 0;
   border: none;
   background: var(--pill-bg);
-  color: var(--muted);
+  color: var(--muted-foreground);
   font: inherit;
   font-size: 11px;
   cursor: pointer;
@@ -3113,7 +3113,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 
 .pending-review-hint {
   font-size: 11px;
-  color: var(--muted);
+  color: var(--muted-foreground);
   line-height: 1.35;
 }
 
@@ -3177,7 +3177,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 
 .file-change-card .fcc-path {
   font-size: 10px;
-  color: var(--muted);
+  color: var(--muted-foreground);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3186,7 +3186,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 .file-change-card .fcc-action {
   flex: 0 0 auto;
   font-size: 10px;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 
 .pending-diff {
@@ -3266,7 +3266,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   flex: 0 0 36px;
   padding: 1px 8px 1px 6px;
   text-align: right;
-  color: var(--muted);
+  color: var(--muted-foreground);
   user-select: none;
   font-size: 10px;
   border-right: 1px solid var(--hairline-wash);
@@ -3275,7 +3275,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 .diff-u-gutter {
   flex: 0 0 18px;
   text-align: center;
-  color: var(--muted);
+  color: var(--muted-foreground);
   user-select: none;
   font-weight: 600;
   padding-top: 1px;
@@ -3372,7 +3372,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 .code-ref-ln {
   flex: 0 0 2.5em;
   text-align: right;
-  color: var(--muted);
+  color: var(--muted-foreground);
   user-select: none;
   opacity: 0.75;
 }
@@ -3434,14 +3434,14 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 
 .tool-diff-pending {
   font-size: 10px;
-  color: var(--muted);
+  color: var(--muted-foreground);
   font-family: ui-monospace, monospace;
 }
 
 .tool-diff-pending-body {
   padding: 10px 12px;
   font-size: 11px;
-  color: var(--muted);
+  color: var(--muted-foreground);
   font-style: italic;
 }
 
@@ -3481,7 +3481,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 .diff-more {
   padding: 4px 6px;
   font-size: 10px;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 
 .diff-snippet {
@@ -3490,7 +3490,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   font-size: 10px;
   line-height: 1.35;
   white-space: pre-wrap;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 
 /* A question or a permission the agent waits on: docked directly above the
@@ -3509,7 +3509,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   max-height: min(60vh, 520px);
   overflow-y: auto;
   background: var(--composer-bg);
-  border: 1px solid var(--accent, var(--composer-border));
+  border: 1px solid var(--hover-bg, var(--composer-border));
   border-radius: 12px;
   padding: 12px 14px;
 }
@@ -3523,7 +3523,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 .overlay-body {
   margin: 0 0 12px;
   font-size: 12px;
-  color: var(--muted);
+  color: var(--muted-foreground);
   white-space: pre-wrap;
 }
 
@@ -3563,7 +3563,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   border-radius: 4px;
   border: 1px solid var(--pill-border);
   font-size: 11px;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 
 .overlay-input {
@@ -3645,7 +3645,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   padding: 0 16px;
   border-bottom: 1px solid var(--border);
   font-size: 12.5px;
-  color: var(--muted);
+  color: var(--muted-foreground);
   overflow: hidden;
 }
 .sa-counts {
@@ -3727,7 +3727,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: var(--muted);
+  color: var(--muted-foreground);
   font: inherit;
   font-size: 12px;
   cursor: pointer;
@@ -3901,7 +3901,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   height: 10px;
   border-radius: 50%;
   border: 2px solid var(--bg);
-  background: var(--muted);
+  background: var(--muted-foreground);
 }
 .status-running .sa-st {
   background: var(--mode-accent);
@@ -3948,7 +3948,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 }
 .sa-time {
   font-size: 11px;
-  color: var(--muted);
+  color: var(--muted-foreground);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -3965,7 +3965,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   grid-column: 2 / span 2;
   font-size: 12px;
   line-height: 1.35;
-  color: color-mix(in srgb, var(--fg) 82%, var(--muted));
+  color: color-mix(in srgb, var(--fg) 82%, var(--muted-foreground));
   overflow: hidden;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -3973,7 +3973,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 }
 .sa-dept {
   font-weight: 500;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 /* Tier, model and spend: what the agent runs on, under its task. */
 .sa-meta {
@@ -3984,7 +3984,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   min-width: 0;
   margin-top: 4px;
   font-size: 11px;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 .sa-tier {
   flex: 0 0 auto;
@@ -4020,7 +4020,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   font-size: 10.5px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  color: var(--muted);
+  color: var(--muted-foreground);
   background: var(--surface);
   box-shadow: inset 0 0 0 1px var(--border);
 }
@@ -4069,7 +4069,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 .sa-pop-desc {
   margin-top: 1px;
   font-size: 12px;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 .sa-close {
   width: 28px;
@@ -4079,7 +4079,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   display: grid;
   place-items: center;
   background: transparent;
-  color: var(--muted);
+  color: var(--muted-foreground);
   cursor: pointer;
 }
 .sa-close:hover {
@@ -4101,7 +4101,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   font-size: 12px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
-  color: var(--muted);
+  color: var(--muted-foreground);
   background: var(--surface);
   box-shadow: inset 0 0 0 1px var(--border);
 }
@@ -4136,7 +4136,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   margin: 0 0 6px;
   font-size: 12px;
   font-weight: 600;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 .sa-sec p {
   margin: 0;
@@ -4192,7 +4192,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   border-radius: 5px;
   font-size: 10.5px;
   font-weight: 600;
-  color: var(--muted);
+  color: var(--muted-foreground);
   background: var(--surface);
 }
 .sa-op.w {
@@ -4205,7 +4205,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   display: grid;
   gap: 4px;
   font-size: 12px;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 .sa-steps li {
   min-width: 0;
@@ -4249,7 +4249,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 .sa-note {
   margin-top: 6px !important;
   font-size: 12px !important;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 .sa-msgs {
   list-style: none;
@@ -4265,7 +4265,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   min-width: 0;
   font-size: 11.5px;
   font-weight: 600;
-  color: color-mix(in srgb, var(--fg) 80%, var(--muted));
+  color: color-mix(in srgb, var(--fg) 80%, var(--muted-foreground));
 }
 .sa-msg-head > span:not(.sa-msg-kind):not(.sa-msg-arrow) {
   min-width: 0;
@@ -4274,7 +4274,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   white-space: nowrap;
 }
 .sa-msg-arrow {
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 .sa-msg-kind {
   flex: 0 0 auto;
@@ -4282,13 +4282,13 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   padding: 0 5px;
   border-radius: 4px;
   font-weight: 500;
-  color: var(--muted);
+  color: var(--muted-foreground);
   box-shadow: inset 0 0 0 1px var(--border);
 }
 .sa-msgs p {
   margin: 2px 0 0 !important;
   font-size: 12px !important;
-  color: color-mix(in srgb, var(--fg) 78%, var(--muted));
+  color: color-mix(in srgb, var(--fg) 78%, var(--muted-foreground));
 }
 .sa-facts {
   display: grid;
@@ -4298,7 +4298,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   font-size: 12.5px;
 }
 .sa-facts dt {
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 .sa-facts dd {
   margin: 0;
@@ -4399,7 +4399,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   flex: 0 0 auto;
   font-size: 9px;
   text-transform: uppercase;
-  color: var(--muted);
+  color: var(--muted-foreground);
   padding: 1px 4px;
   border: 1px solid var(--border);
   border-radius: 4px;
@@ -4414,7 +4414,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   padding: 1px 4px;
   border-radius: 4px;
   border: 1px solid var(--border);
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 
 .subagent-tier-l5 { color: var(--error-fg); border-color: color-mix(in srgb, var(--error-fg) 35%, transparent); }
@@ -4458,7 +4458,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   border-radius: 999px;
   border: 1px solid var(--border);
   background: var(--surface);
-  color: var(--muted);
+  color: var(--muted-foreground);
   font-family: ui-monospace, monospace;
 }
 
@@ -4540,14 +4540,14 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 
 .todos-chip-chev {
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
-  color: var(--muted);
+  color: var(--muted-foreground);
   opacity: 0.85;
 }
 
@@ -4578,7 +4578,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 .todo-glyph {
   flex: 0 0 auto;
   width: 14px;
-  color: var(--muted);
+  color: var(--muted-foreground);
   font-size: 11px;
   line-height: 1.35;
 }
@@ -4603,7 +4603,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 
 .todo-row.status-done .todo-glyph,
 .todo-row.status-done .todo-text {
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 
 .todo-row.status-done .todo-text {
@@ -4612,7 +4612,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 
 .todo-more {
   font-size: 10px;
-  color: var(--muted);
+  color: var(--muted-foreground);
   padding: 2px 6px 0;
 }
 
@@ -4639,13 +4639,13 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 .palette-loading {
   padding: 8px 10px 10px;
   font-size: 11px;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 
 .palette-empty {
   padding: 8px 10px 10px;
   font-size: 11px;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 
 .turn-text-segment {
@@ -4690,7 +4690,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   letter-spacing: 0.03em;
   text-transform: uppercase;
   font-family: ui-monospace, monospace;
-  color: var(--muted);
+  color: var(--muted-foreground);
   background: var(--pill-bg);
   border: 1px solid var(--border);
 }
@@ -4710,7 +4710,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 }
 
 .palette-desc {
-  color: var(--muted);
+  color: var(--muted-foreground);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -4725,7 +4725,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   display: flex;
   align-items: center;
   gap: 12px;
-  color: var(--muted);
+  color: var(--muted-foreground);
   font-size: 11.5px;
   line-height: 1.45;
   white-space: pre-wrap;
@@ -4789,7 +4789,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   font-weight: 650;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--muted);
+  color: var(--muted-foreground);
   font-family: ui-monospace, "Cascadia Code", monospace;
 }
 
@@ -4833,7 +4833,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   border-radius: 6px;
   border: 1px solid var(--border);
   background: color-mix(in srgb, var(--fg) 6%, var(--surface));
-  color: var(--muted);
+  color: var(--muted-foreground);
   cursor: pointer;
   z-index: 2;
   pointer-events: auto;
@@ -4861,7 +4861,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 .rewind-btn:hover,
 .fork-btn:hover {
   color: var(--fg);
-  border-color: var(--muted);
+  border-color: var(--muted-foreground);
 }
 
 .tool-block {
@@ -4917,7 +4917,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   justify-content: center;
   width: var(--icon-md);
   height: var(--icon-md);
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 
 .tool-block.running .tool-icon {
@@ -4956,7 +4956,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   flex: 0 1 28%;
   min-width: 0;
   font-size: 10px;
-  color: var(--muted);
+  color: var(--muted-foreground);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -4967,7 +4967,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   flex: 0 0 auto;
   font-family: ui-monospace, monospace;
   font-size: 10px;
-  color: var(--muted);
+  color: var(--muted-foreground);
   margin-left: 6px;
   font-variant-numeric: tabular-nums;
 }
@@ -5022,7 +5022,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 .tool-chev {
   flex: 0 0 auto;
   display: inline-flex;
-  color: var(--muted);
+  color: var(--muted-foreground);
   opacity: 0.7;
   transition: transform 0.15s;
 }
@@ -5054,7 +5054,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   flex: 1 1 auto;
   min-width: 0;
   font-size: 10.5px;
-  color: var(--muted);
+  color: var(--muted-foreground);
   font-variant-numeric: tabular-nums;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -5074,7 +5074,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   border: 1px solid var(--border-soft);
   border-radius: var(--r-sm);
   background: transparent;
-  color: var(--muted);
+  color: var(--muted-foreground);
   font: inherit;
   font-size: 10.5px;
   cursor: pointer;
@@ -5145,7 +5145,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 }
 
 .tool-body-more:disabled {
-  color: var(--muted);
+  color: var(--muted-foreground);
   cursor: default;
 }
 
@@ -5170,7 +5170,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   align-items: flex-end;
   font-size: 9px;
   line-height: 1.2;
-  color: var(--muted);
+  color: var(--muted-foreground);
   min-width: 48px;
   margin-right: 4px;
 }
@@ -5198,7 +5198,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   gap: 8px;
   font-size: 11px;
   margin-bottom: 4px;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 
 .tool-block.child-tool {
@@ -5285,7 +5285,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   font-size: 10px;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: var(--muted);
+  color: var(--muted-foreground);
   padding: 4px 8px;
   border-bottom: 1px solid var(--border);
   background: var(--surface);
@@ -5326,7 +5326,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 .diff-ln {
   flex: 0 0 28px;
   text-align: right;
-  color: var(--muted);
+  color: var(--muted-foreground);
   user-select: none;
   font-size: 10px;
 }
@@ -5395,13 +5395,13 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 
 .image-preview-counter {
   font-size: 11px;
-  color: var(--muted);
+  color: var(--muted-foreground);
   min-width: 3.5em;
   text-align: center;
 }
 
 #composer-wrap.drag-over {
-  outline: 1px dashed var(--accent);
+  outline: 1px dashed var(--hover-bg);
   outline-offset: -2px;
 }
 
@@ -5505,7 +5505,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   border-radius: 0;
   background: transparent;
   box-shadow: inset 0 -2px 0 transparent;
-  color: var(--muted);
+  color: var(--muted-foreground);
   font: inherit;
   font-size: 13px;
   font-weight: 500;
@@ -5532,7 +5532,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 .view-count {
   font-size: 11px;
   font-variant-numeric: tabular-nums;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 .view-segment.has-running .view-count {
   color: var(--mode-accent);
@@ -5579,7 +5579,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   cursor: pointer;
 }
 .traj-metric-seg:hover {
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 .traj-metric-seg[aria-selected="true"] {
   background: var(--surface);
@@ -5664,7 +5664,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 
 .traj-summary {
   flex: 0 0 auto;
-  color: var(--muted);
+  color: var(--muted-foreground);
   padding: 0 14px 7px;
   font-variant-numeric: tabular-nums;
 }
@@ -5699,7 +5699,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   background: var(--menu-hover);
 }
 .traj-row:focus-visible {
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--hover-bg);
   outline-offset: -1px;
 }
 .traj-row[data-selected="true"] {
@@ -5709,7 +5709,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 .traj-off,
 .traj-dur,
 .traj-tok {
-  color: var(--muted);
+  color: var(--muted-foreground);
   white-space: nowrap;
 }
 .traj-dur,
@@ -5747,7 +5747,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   border-radius: 4px;
   padding: 1px 0;
   background: var(--surface-2);
-  color: var(--muted);
+  color: var(--muted-foreground);
   font-size: 9.5px;
   font-weight: 700;
   letter-spacing: 0.03em;
@@ -5810,7 +5810,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   font-size: 9.5px;
   font-weight: 700;
   letter-spacing: 0.04em;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 .traj-panel-kind[data-kind="turn"] {
   color: var(--mode-accent);
@@ -5825,7 +5825,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 .traj-panel-close {
   margin-left: auto;
@@ -5857,7 +5857,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   border-bottom: 2px solid transparent;
   padding: 4px 1px 8px;
   background: transparent;
-  color: var(--muted);
+  color: var(--muted-foreground);
   font: inherit;
   font-weight: 600;
   cursor: pointer;
@@ -5884,7 +5884,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 }
 .traj-panel-note {
   margin: 8px 0 0;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 .traj-facts {
   display: grid;
@@ -5938,7 +5938,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 }
 .traj-diff-stats {
   flex: 0 0 auto;
-  color: var(--muted);
+  color: var(--muted-foreground);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
@@ -5948,7 +5948,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   border-radius: 5px;
   padding: 3px 7px;
   background: var(--surface);
-  color: var(--muted);
+  color: var(--muted-foreground);
   font: inherit;
   font-size: 11px;
   cursor: pointer;

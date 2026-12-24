@@ -307,6 +307,109 @@ if (fs.existsSync(bundle)) {
   }
 }
 
+// 8. Every CSS variable a page reads is declared by something that page loads.
+//
+// A read of a name nobody declares is not an error: CSS quietly takes the
+// fallback, or nothing, and a canvas takes the colour written beside the call.
+// So a renamed or mistyped variable shows only as a wrong colour, on whichever
+// screen happens to use it. There are four pages, and each is held against its
+// own files: a name declared only in the web's theme is undeclared in VS Code.
+// The --vscode-* names are the editor's to declare, not ours.
+{
+  const media = path.join(repo, "ui", "vscode", "media");
+  const built = path.join(root, "static");
+  const webPage = (page, bundleName) => {
+    const html = fs.readFileSync(path.join(built, page), "utf8");
+    const sheets = [...html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map((m) => path.join(built, m[1]));
+    // xterm.css is copied into static by hand, not built; a link to a missing
+    // file is check 3b's to report.
+    return { sheets: sheets.filter((f) => fs.existsSync(f)), scripts: [path.join(built, bundleName)] };
+  };
+  const pages = {
+    "the web page": webPage("index.html", "web.bundle.js"),
+    "the web settings page": webPage("settings.html", "settings.bundle.js"),
+    "the VS Code chat panel": {
+      sheets: [path.join(media, "chat.css")],
+      scripts: [path.join(media, "chat-src")],
+    },
+    "the VS Code settings panel": {
+      sheets: [path.join(media, "settings.css")],
+      scripts: [path.join(media, "settings-src")],
+    },
+  };
+  // The editor's bundles are not committed, so its scripts are read from the
+  // fragments they are made of, plus the shared icons they are bundled with.
+  const textsOf = (p) =>
+    fs.statSync(p).isDirectory()
+      ? fs.readdirSync(p).filter((n) => n.endsWith(".js")).flatMap((n) => textsOf(path.join(p, n)))
+      : [fs.readFileSync(p, "utf8")];
+
+  let clean = true;
+  for (const [page, { sheets, scripts }] of Object.entries(pages)) {
+    const declared = new Set();
+    const read = new Set();
+    const reads = (text) => {
+      for (const m of text.matchAll(/var\(\s*(--[\w-]+)/g)) read.add(m[1]);
+    };
+    for (const file of sheets) {
+      const css = fs.readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\//g, " ");
+      for (const m of css.matchAll(/(?<=[{;\s])(--[\w-]+)\s*:/g)) declared.add(m[1]);
+      reads(css);
+    }
+    for (const js of scripts.flatMap(textsOf)) {
+      reads(js);
+      // A script names a variable as a whole string: to set it, which declares
+      // it, or to read it, through getPropertyValue or a helper or a table.
+      const set = /setProperty\(\s*["'`](--[\w-]+)["'`]/g;
+      for (const m of js.matchAll(set)) declared.add(m[1]);
+      for (const m of js.replace(set, "").matchAll(/["'`](--[A-Za-z][\w-]*)["'`]/g)) read.add(m[1]);
+    }
+    const unknown = [...read].filter((n) => !declared.has(n) && !n.startsWith("--vscode-")).sort();
+    if (unknown.length > 0) {
+      clean = false;
+      fail(`${page} reads ${unknown.length} CSS variable(s) nothing it loads declares: ${unknown.join(", ")}`);
+    }
+  }
+  if (clean) console.log("ok   every CSS variable the four pages read is declared");
+}
+
+// 9. --muted, --accent and --input are free.
+//
+// The family's token file means other things by these names (a sunken surface,
+// the active item's background, a field's border), so what was called so here
+// is --muted-foreground, --hover-bg and --field-bg. The change that brings the
+// tokens in declares the three and removes this check.
+{
+  const taken = /(?<![\w-])--(muted|accent|input)(?![\w-])/;
+  const walk = (dir) =>
+    fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) return e.name === "node_modules" ? [] : walk(p);
+      return /\.(css|js|ts|html)$/.test(e.name) ? [p] : [];
+    });
+  const dirs = [
+    path.join(repo, "ui", "vscode", "media"),
+    path.join(repo, "ui", "vscode", "src"),
+    path.join(root, "src"),
+    path.join(root, "css"),
+    path.join(root, "static"),
+  ];
+  const own = ["index.src.html", "rail.css", "settings-theme.css", "theme-boot.js"].map((n) => path.join(root, n));
+  const hits = [];
+  for (const file of dirs.flatMap(walk).concat(own)) {
+    fs.readFileSync(file, "utf8")
+      .split("\n")
+      .forEach((line, i) => {
+        if (taken.test(line)) hits.push(`${path.relative(repo, file)}:${i + 1}`);
+      });
+  }
+  if (hits.length > 0) {
+    fail(`${hits.length} line(s) still use --muted, --accent or --input: ${hits.slice(0, 8).join(", ")}, …`);
+  } else {
+    console.log("ok   --muted, --accent and --input are free");
+  }
+}
+
 if (failures > 0) {
   console.error(`\n${failures} check(s) failed`);
   process.exit(1);

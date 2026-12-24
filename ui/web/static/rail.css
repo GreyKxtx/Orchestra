@@ -156,7 +156,7 @@ body {
   border: 0;
   border-radius: var(--r-md);
   background: transparent;
-  color: var(--muted);
+  color: var(--muted-foreground);
   cursor: pointer;
 }
 
@@ -196,7 +196,7 @@ body {
   font-size: 13px;
   font-weight: 450;
   letter-spacing: -0.01em;
-  color: var(--muted);
+  color: var(--muted-foreground);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -240,7 +240,7 @@ body[data-rail-drag="true"] {
   border: 0; border-radius: 8px; padding: 7px; cursor: pointer; text-align: left;
 }
 .wf-action svg { flex: none; }
-.wf-action kbd { font: inherit; color: var(--muted); font-size: 11px; }
+.wf-action kbd { font: inherit; color: var(--muted-foreground); font-size: 11px; }
 .wf-action:hover, .wf-toggle[aria-expanded=true] { background: var(--surface-2); color: var(--fg); }
 .wf-toggle { margin: 0 12px 0 auto; }
 /* What the UI kit shows (src/04-ui-kit.js). Over the settings dialog and the

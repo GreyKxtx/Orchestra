@@ -18361,7 +18361,7 @@
     ["surface2", "--surface-2"],
     ["border", "--border"],
     ["muted2", "--muted-2"],
-    ["muted", "--muted"],
+    ["muted", "--muted-foreground"],
     ["fgDim", "--fg-dim"],
     ["fg", "--fg"],
     ["accent", "--mode-accent"],
@@ -20982,8 +20982,8 @@
     }
 
     const fg = graphCssVar("--fg", "#e6e6ea");
-    const muted = graphCssVar("--muted", "#86868d");
-    const accent = graphCssVar("--accent", "#8b8cff");
+    const muted = graphCssVar("--muted-foreground", "#86868d");
+    const accent = graphCssVar("--hover-bg", "#8b8cff");
     const border = graphCssVar("--border", "#2b2b30");
     const surface = graphCssVar("--surface", "#1f1f23");
     const focus = graphSelectedId ? s.byId.get(graphSelectedId) : null;
@@ -21411,7 +21411,7 @@
           const row = graphReadout(block, name, count, "graph-ro-lang");
           const dot = document.createElement("i");
           dot.className = "graph-swatch";
-          dot.style.background = GRAPH_LANG_COLORS[String(name).toLowerCase()] || "var(--accent)";
+          dot.style.background = GRAPH_LANG_COLORS[String(name).toLowerCase()] || "var(--hover-bg)";
           row.insertBefore(dot, row.firstChild);
         }
       }
