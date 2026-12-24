@@ -415,7 +415,7 @@ func ResolveToolNamesWithPolicy(names []string, caps Capabilities) ([]llm.ToolDe
 		if !ok {
 			return nil, fmt.Errorf("unknown tool name: %q", name)
 		}
-		if !caps.allows(name) {
+		if !caps.Allows(name) {
 			continue
 		}
 		out = append(out, d)
@@ -423,9 +423,9 @@ func ResolveToolNamesWithPolicy(names []string, caps Capabilities) ([]llm.ToolDe
 	return out, nil
 }
 
-// allows reports whether the capabilities cover the consent a built-in tool
+// Allows reports whether the capabilities cover the consent a built-in tool
 // needs. A name outside toolspec needs none here.
-func (c Capabilities) allows(name string) bool {
+func (c Capabilities) Allows(name string) bool {
 	spec, ok := toolspec.Lookup(name)
 	if !ok {
 		return true

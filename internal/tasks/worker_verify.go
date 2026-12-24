@@ -822,6 +822,7 @@ func (r *TaskRunner) runInlineLLMVerifier(
 		o.LLMStepTimeout = r.child.LLMStepTimeout
 		o.AgentLogger = r.child.AgentLogger
 		o.CustomTools = childToolsForSubagent("verifier", r.child.Caps)
+		o.WithheldTools = r.withheldTools(spawnTarget{role: "verifier"}, o.CustomTools)
 		o.Mode = agent.ModeVerifier
 		o.UsageTracker = r.child.UsageTracker
 		o.ProviderLabel = workerOpts.ProviderLabel
