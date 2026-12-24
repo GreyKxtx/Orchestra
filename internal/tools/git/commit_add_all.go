@@ -28,8 +28,8 @@ import (
 //
 // The patterns go in through --exclude-from rather than -x because -x does not
 // honour negation, and the knowledge files init keeps tracked are negations.
-func (c *Client) addAllExceptOrchestraArtifacts(ctx context.Context) error {
-	if _, stderr, code, err := c.runGit(ctx, 30*time.Second, "add", "-u", "--", "."); err != nil || code != 0 {
+func (c *Client) addAllExceptOrchestraArtifacts(ctx context.Context, locks *indexLocks) error {
+	if stderr, code, err := c.changeIndex(ctx, locks, "add", "-u", "--", "."); err != nil || code != 0 {
 		if err != nil {
 			return err
 		}
@@ -41,7 +41,7 @@ func (c *Client) addAllExceptOrchestraArtifacts(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return c.gitOnPaths(ctx, []string{"add"}, paths)
+	return c.gitOnPaths(ctx, locks, []string{"add"}, paths)
 }
 
 // untracked is the files under the pathspecs that git does not know, without
@@ -80,14 +80,14 @@ func (c *Client) untracked(ctx context.Context, specs ...string) ([]string, erro
 }
 
 // gitOnPaths runs a command that changes the index on each of the files.
-func (c *Client) gitOnPaths(ctx context.Context, command, paths []string) error {
+func (c *Client) gitOnPaths(ctx context.Context, locks *indexLocks, command, paths []string) error {
 	specs := make([]string, len(paths))
 	for i, p := range paths {
 		specs[i] = literal(p)
 	}
 	return inChunks(specs, func(specs []string) error {
 		args := append(append(slices.Clone(command), "--"), specs...)
-		if _, stderr, code, err := c.runGit(ctx, 30*time.Second, args...); err != nil || code != 0 {
+		if stderr, code, err := c.changeIndex(ctx, locks, args...); err != nil || code != 0 {
 			if err != nil {
 				return err
 			}
@@ -96,6 +96,16 @@ func (c *Client) gitOnPaths(ctx context.Context, command, paths []string) error 
 		}
 		return nil
 	})
+}
+
+// changeIndex runs one git command that writes the index and takes its lock
+// away if it is ended.
+func (c *Client) changeIndex(ctx context.Context, locks *indexLocks, args ...string) (stderr string, exitCode int, err error) {
+	err = locks.during(ctx, func(ctx context.Context) (err error) {
+		_, stderr, exitCode, err = c.runGit(ctx, 30*time.Second, args...)
+		return err
+	})
+	return stderr, exitCode, err
 }
 
 const literalMagic = ":(literal)"

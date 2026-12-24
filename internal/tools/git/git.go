@@ -374,6 +374,11 @@ func (c *Client) GitCommit(ctx context.Context, req GitCommitRequest) (*GitCommi
 		return c.commitOnly(ctx, msg, req)
 	}
 
+	var locks *indexLocks
+	if len(req.Add) > 0 {
+		// Without a repository there are none, and git add says why.
+		locks, _ = c.indexLocks(ctx)
+	}
 	for _, p := range req.Add {
 		p = strings.TrimSpace(p)
 		if p == "" {
@@ -381,7 +386,7 @@ func (c *Client) GitCommit(ctx context.Context, req GitCommitRequest) (*GitCommi
 		}
 		addArgs := []string{"add"}
 		if p == "." {
-			if err := c.addAllExceptOrchestraArtifacts(ctx); err != nil {
+			if err := c.addAllExceptOrchestraArtifacts(ctx, locks); err != nil {
 				return nil, err
 			}
 			continue
@@ -392,7 +397,7 @@ func (c *Client) GitCommit(ctx context.Context, req GitCommitRequest) (*GitCommi
 			}
 			addArgs = append(addArgs, relSlash)
 		}
-		if _, stderr, code, runErr := c.runGit(ctx, 30*time.Second, addArgs...); runErr != nil || code != 0 {
+		if stderr, code, runErr := c.changeIndex(ctx, locks, addArgs...); runErr != nil || code != 0 {
 			if runErr != nil {
 				return nil, runErr
 			}

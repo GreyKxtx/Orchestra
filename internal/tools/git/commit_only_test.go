@@ -535,6 +535,125 @@ func TestGitCommit_OnlyStoppedBeforeTheHooks(t *testing.T) {
 	r.staged("A a.txt")
 }
 
+// slowFilter has git take half a minute over a *.slow file, and says so in the
+// file it returns.
+func (r *commitRepo) slowFilter() (began string) {
+	r.t.Helper()
+	r.write(".git/info/attributes", "*.slow filter=slow\n")
+	r.git("config", "filter.slow.clean", "sh -c 'echo x > .git/began; sleep 30; cat'")
+	return filepath.Join(r.root, ".git", "began")
+}
+
+// twoLots is more names than one git command is given, the last one slow.
+func (r *commitRepo) twoLots() []string {
+	r.t.Helper()
+	var names []string
+	for i := range 100 {
+		names = append(names, fmt.Sprintf("%03d-%s.txt", i, strings.Repeat("n", 90)))
+	}
+	names = append(names, "z.slow")
+	for _, name := range names {
+		r.write(name, "x")
+	}
+	return names
+}
+
+// A long list goes to several gits, and each writes the index: that of the
+// first does not make the lock of the second somebody else's.
+func TestGitOnPaths_StoppedInTheSecondLot(t *testing.T) {
+	r := newCommitRepo(t)
+	began := r.slowFilter()
+	names := r.twoLots()
+	before := r.index()
+	locks, err := r.c.indexLocks(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.c.gitOnPaths(stopOnce(t, began), locks, []string{"add"}, names); !errors.Is(err, context.Canceled) {
+		t.Fatalf("got %v", err)
+	}
+	r.noLocks()
+	if r.index() == before {
+		t.Fatal("the first lot was not added, the second was not reached")
+	}
+	if err := r.c.gitOnPaths(t.Context(), locks, []string{"reset", "-q"}, names); err != nil {
+		t.Errorf("the undo: %v", err)
+	}
+	if now := r.index(); now != before {
+		t.Error("the index is not as it was")
+	}
+}
+
+// A stop while the files are staged leaves a repository the next commit works
+// in, without only too.
+func TestGitCommit_StoppedWhileStaging(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		add  string
+		file string
+	}{
+		{"a named file", "b.slow", "b.slow"},
+		{"a new file of all", ".", "b.slow"},
+		{"a changed file of all", ".", "readme.txt"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newCommitRepo(t)
+			r.write("a.txt", "a")
+			r.git("add", "a.txt")
+			began := r.slowFilter()
+			r.write(".git/info/attributes", tc.file+" filter=slow\n")
+			r.write(tc.file, "changed")
+			_, err := r.c.GitCommit(stopOnce(t, began), GitCommitRequest{Message: "m", Add: []string{tc.add}})
+			if !errors.Is(err, context.Canceled) {
+				t.Fatalf("got %v", err)
+			}
+			r.noLocks()
+			r.staged("A a.txt")
+			r.git("config", "filter.slow.clean", "cat")
+			if _, err := r.c.GitCommit(t.Context(), GitCommitRequest{Message: "m", Add: []string{tc.add}}); err != nil {
+				t.Errorf("the next commit: %v", err)
+			}
+		})
+	}
+	t.Run("another's lock stays", func(t *testing.T) {
+		r := newCommitRepo(t)
+		r.write("b.txt", "b")
+		lock := filepath.Join(r.root, ".git", "index.lock")
+		r.write(".git/index.lock", "")
+		for _, add := range []string{"b.txt", "."} {
+			_, err := r.c.GitCommit(t.Context(), GitCommitRequest{Message: "m", Add: []string{add}})
+			says(t, err, "git add: Unable to create")
+			if _, err := os.Stat(lock); err != nil {
+				t.Errorf("add %s: %v", add, err)
+			}
+		}
+	})
+}
+
+// A client reads the code of the commit's failure also when the new files
+// could not be taken back, and the text says both.
+func TestGitCommit_OnlyAFailedUndoKeepsTheCode(t *testing.T) {
+	r := newCommitRepo(t)
+	r.write("b.txt", "b")
+	r.hook("pre-commit", "echo 'the check says no' >&2\nrm -f .git/index\necho junk > .git/index\nexit 1")
+	_, err := r.only("b.txt")
+	says(t, err, "the check says no")
+	says(t, err, "git reset")
+	pe, ok := protocol.AsError(err)
+	if !ok || pe.Code != protocol.ExecFailed {
+		t.Fatalf("got %#v", err)
+	}
+	if data, _ := pe.Data.(map[string]any); data["exit"] != 1 {
+		t.Errorf("the commit's own data: %v", pe.Data)
+	}
+
+	// A stop has no code; it still says it is one.
+	stopped := withUndoError(fmt.Errorf("git commit was stopped: %w", context.Canceled), errors.New("undo"))
+	if !errors.Is(stopped, context.Canceled) || !strings.Contains(stopped.Error(), "undo") {
+		t.Errorf("got %v", stopped)
+	}
+}
+
 // The index of a merge with a conflict holds three versions of a file.
 func TestGitCommit_OnlyDuringAConflict(t *testing.T) {
 	r := newCommitRepo(t)

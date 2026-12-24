@@ -2,7 +2,7 @@ package git
 
 import (
 	"context"
-	"errors"
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -62,15 +62,11 @@ func (c *Client) commitOnly(ctx context.Context, msg string, req GitCommitReques
 				return
 			}
 			// It runs for a commit that was stopped too.
-			if left := locks.during(context.WithoutCancel(ctx), func(ctx context.Context) error {
-				return c.gitOnPaths(ctx, []string{"reset", "-q"}, unknown)
-			}); left != nil {
-				err = errors.Join(err, left)
+			if left := c.gitOnPaths(context.WithoutCancel(ctx), locks, []string{"reset", "-q"}, unknown); left != nil {
+				err = withUndoError(err, left)
 			}
 		}()
-		if err := locks.during(ctx, func(ctx context.Context) error {
-			return c.gitOnPaths(ctx, []string{"add", "--intent-to-add"}, unknown)
-		}); err != nil {
+		if err := c.gitOnPaths(ctx, locks, []string{"add", "--intent-to-add"}, unknown); err != nil {
 			return nil, err
 		}
 	}
@@ -103,6 +99,15 @@ func (c *Client) commitOnly(ctx context.Context, msg string, req GitCommitReques
 
 	hash, _, _, _ := c.readGit(context.WithoutCancel(ctx), 15*time.Second, "rev-parse", "--short", "HEAD")
 	return &GitCommitResponse{Output: stdout + stderr, Hash: strings.TrimSpace(hash)}, nil
+}
+
+// withUndoError is err, which a client tells by its code, with the text of the
+// undo that failed after it.
+func withUndoError(err, undo error) error {
+	if pe, ok := protocol.AsError(err); ok {
+		return protocol.NewError(pe.Code, pe.Message+"\n"+undo.Error(), pe.Data)
+	}
+	return fmt.Errorf("%w\n%w", err, undo)
 }
 
 // chosenFiles is the paths as git takes them literally. A list that names
@@ -212,8 +217,8 @@ func (c *Client) indexLocks(ctx context.Context) (*indexLocks, error) {
 	return &indexLocks{index: filepath.Join(filepath.FromSlash(strings.TrimRight(stdout, "\r\n")), "index.lock")}, nil
 }
 
-// during runs git commands that write the index. If the last was ended, the
-// lock it left goes, with those of a partial commit.
+// during runs one git command that writes the index. If it was ended, the lock
+// it left goes, with those of a partial commit. Without an l it only runs it.
 //
 // git does not hold the lock to its own end: it gives it up when it has
 // written the index, and a hook that runs after that (post-commit,
@@ -223,6 +228,9 @@ func (c *Client) indexLocks(ctx context.Context) (*indexLocks, error) {
 // a lock left behind is a message to the user, one taken from a git at work is
 // their commit.
 func (l *indexLocks) during(ctx context.Context, run func(context.Context) error) error {
+	if l == nil {
+		return run(ctx)
+	}
 	_, held := lstat(l.index)
 	found, _ := lstat(strings.TrimSuffix(l.index, lockSuffix))
 	partial := l.partial()
