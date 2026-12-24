@@ -3,6 +3,10 @@
   // the VS Code API. Everything the renderer knows about its host is here and
   // in the adapter fragments that follow.
 
+  // The saved language (theme-boot.js), set before any fragment computes a
+  // string: 07-events.js sets it again only for the markup.
+  setUiLang(window.__ORCH_LANG);
+
   const STATE_KEY = "orchestra.web.state";
   const demoFrame = new URLSearchParams(location.search).get("replay") === "agent";
   let demoFile = null;

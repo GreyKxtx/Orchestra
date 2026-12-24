@@ -384,6 +384,14 @@ test("leaving the page sends a change that has not gone yet", async () => {
   assert.deepEqual(plain(patchesOf(b).map((c) => JSON.parse(c.init.body))), [{ theme: "light" }]);
 });
 
+test("a page that boots in the saved language says everything in it", async () => {
+  const b = loadBundle({ uiState: { lang: "ru" }, lang: "ru" });
+  b.post({ type: "turnInFlight" });
+  await tick();
+  // The label is computed before the page is translated, in 01-dom-state.js.
+  assert.equal(b.elementById("composer-status-label").textContent, "Работаю…");
+});
+
 // ---- the settings page -----------------------------------------------------
 
 test("the settings page's own bundle reads the same settings as the chat page", () => {
