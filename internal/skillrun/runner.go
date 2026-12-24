@@ -9,6 +9,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync"
 
 	agenthistory "github.com/orchestra/orchestra/internal/agent/history"
 
@@ -80,6 +81,11 @@ const defaultMaxSteps = 24
 // Runner implements agent.SkillRunner and workflow.StageInvoker.
 type Runner struct {
 	c Config
+
+	// read is the first untrusted source a stage of the workflow read: the
+	// stages after it go on from its work.
+	mu   sync.Mutex
+	read string
 }
 
 // New builds a Runner.
@@ -125,7 +131,11 @@ func (r *Runner) Run(ctx context.Context, name, task string) (*Outcome, error) {
 			return nil, err
 		}
 	}
-	out, err := r.runChild(ctx, s, childCall{kind: "skill:" + s.Name, task: task})
+	out, err := r.runChild(ctx, s, childCall{
+		kind: "skill:" + s.Name, task: task,
+		tainted: agent.SpawnerTaint(ctx),
+		onTaint: func(source string) { agent.ReportTaint(ctx, source) },
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -158,6 +168,10 @@ type childCall struct {
 	// maxSteps is the call's own step limit; 0 leaves the project's.
 	maxSteps int
 	onEvent  func(agent.AgentEvent)
+	// tainted is the untrusted source its caller had read, and onTaint hears of
+	// what the child reads itself. Both hold at an access level.
+	tainted string
+	onTaint func(source string)
 }
 
 // runChild runs s as a child agent, on a layer of its own that commits when
@@ -184,6 +198,9 @@ func (r *Runner) runChild(ctx context.Context, s *skills.Skill, call childCall) 
 		o.CustomTools, o.WithheldTools = childTools, withheld
 		o.SystemPromptOverride = systemPrompt
 		o.OnEvent = call.onEvent
+		if r.c.Access != "" {
+			o.Tainted, o.OnTaint = call.tainted, call.onTaint
+		}
 	})
 
 	out, err := app.RunChild(ctx, app.ChildRun{

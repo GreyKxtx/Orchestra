@@ -419,6 +419,9 @@ func (r *TaskRunner) spawnFrom(ctx context.Context, from agentScope, req agent.S
 	if err != nil {
 		return "", err
 	}
+	if req.Tainted == "" {
+		req.Tainted = agent.SpawnerTaint(ctx)
+	}
 	spawned := spawnInputs{req: req, from: from, extra: extra}
 	plan, err := r.admit(ctx, from, &req, extra)
 	if err != nil {
@@ -916,13 +919,17 @@ func (r *TaskRunner) runChild(ctx context.Context, taskID string, req agent.Subt
 // newChildRun readies the child: its WorkOrder, its client, its options.
 // What the child is handed before its first step can be untrusted too — a
 // tainted dependency's result, a tainted agent's note — so the taint starts
-// with upstreamTaint.
+// with upstreamTaint, and at an access level with its spawner's: the goal is
+// that agent's words.
 func (r *TaskRunner) newChildRun(ctx context.Context, taskID string, req agent.SubtaskSpawnRequest, target spawnTarget, scope agentScope, maxSteps int, upstreamTaint string) (*childRun, error) {
 	c := &childRun{
 		taskID: taskID, req: req, target: target, scope: scope,
 		subagentType: target.role,
 		mode:         modeForSubagent(target.role),
 		taint:        &childTaint{},
+	}
+	if r.access() != "" {
+		c.taint.note(req.Tainted)
 	}
 	c.taint.note(upstreamTaint)
 	if strings.EqualFold(c.subagentType, "worker") {
@@ -1164,7 +1171,7 @@ func (r *TaskRunner) childDone(ctx context.Context, c *childRun, hist []llm.Mess
 	if held {
 		taskResult = holdBatchWorkOrders(taskResult)
 	} else {
-		taskResult = r.relayBatchWorkOrders(ctx, c.scope, c.target, taskResult)
+		taskResult = r.relayBatchWorkOrders(ctx, c.scope, c.target, c.taint.current(), taskResult)
 	}
 	taskResult = r.attachPlaybookPromoteHints(taskResult, c.workOrder)
 

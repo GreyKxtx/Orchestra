@@ -907,7 +907,16 @@ func (r *TaskRunner) runWorkerWithVerification(
 		}
 	}
 	declined := map[string]string{}
-	hist, res, err := r.runWorkerRounds(ctx, client, opts, childGoal, maxRounds, acChecks, declined)
+	taint := &childTaint{}
+	taint.note(opts.Tainted)
+	note := opts.OnTaint
+	opts.OnTaint = func(source string) {
+		taint.note(source)
+		if note != nil {
+			note(source)
+		}
+	}
+	hist, res, err := r.runWorkerRounds(ctx, client, opts, childGoal, maxRounds, acChecks, declined, taint)
 	if err != nil || res == nil || !esc.Enabled || !r.resolvedWorkerVerifyEnabled() {
 		return hist, res, err
 	}
@@ -924,7 +933,7 @@ func (r *TaskRunner) runWorkerWithVerification(
 	escOpts.ProviderLabel = providerLabel
 	escOpts.ModelLabel = modelLabel
 	escGoal := childGoal + formatTierEscalationPrompt(esc.tierName(), failSummary)
-	escHist, escRes, escErr := r.runWorkerRounds(ctx, escClient, escOpts, escGoal, esc.escalatedRounds(), acChecks, declined)
+	escHist, escRes, escErr := r.runWorkerRounds(ctx, escClient, escOpts, escGoal, esc.escalatedRounds(), acChecks, declined, taint)
 	if escErr != nil || escRes == nil {
 		// Escalation infrastructure failure must not mask the original outcome.
 		return hist, res, nil
@@ -938,13 +947,17 @@ func (r *TaskRunner) runWorkerWithVerification(
 // shadow workspace in a preview (ORC-12). A preview that cannot be shadowed
 // skips them, as it always did.
 func (r *TaskRunner) runAcceptanceChecksAt(ctx context.Context, checks []AcceptanceCheck) []WorkerVerifyCheck {
-	return r.runAcceptanceChecksUnless(ctx, checks, map[string]string{})
+	return r.runAcceptanceChecksUnless(ctx, checks, map[string]string{}, "")
 }
 
 // runAcceptanceChecksUnless is runAcceptanceChecksAt for a worker that may be
 // verified again: declined holds what nobody approved, by command, and is not
-// asked about twice.
-func (r *TaskRunner) runAcceptanceChecksUnless(ctx context.Context, checks []AcceptanceCheck, declined map[string]string) []WorkerVerifyCheck {
+// asked about twice. tainted is the untrusted source the worker read, if any: at
+// a level its checks are then asked about as its bash is.
+func (r *TaskRunner) runAcceptanceChecksUnless(ctx context.Context, checks []AcceptanceCheck, declined map[string]string, tainted string) []WorkerVerifyCheck {
+	if r.access() == "" {
+		tainted = ""
+	}
 	root, inShadow, err := r.toolRunner.VerificationRoot(ctx)
 	dryRun := r.toolRunner.TurnAt(ctx).DryRun() && !inShadow
 	if err != nil {
@@ -961,13 +974,21 @@ func (r *TaskRunner) runAcceptanceChecksUnless(ctx context.Context, checks []Acc
 		if why == "" && rule == "ask" {
 			why = "a permission rule asks about it"
 		}
+		kind := ""
+		switch {
+		case tainted != "" && (why != "" || rule != "allow"):
+			kind = permission.KindTaint
+			why = fmt.Sprintf("the task has read untrusted text (%s), which may be what asks for this command", tainted)
+		case risky:
+			kind = permission.KindRisk
+		}
 		if (why != "" || rule == "deny") && cmd != "" && !dryRun {
 			refusal, asked := declined[cmd]
 			switch {
 			case rule == "deny":
 				refusal = "denied by a rule in permissions.rules"
 			case !asked:
-				if refusal = r.askAboutCheck(ctx, cmd, why, risky); refusal != "" {
+				if refusal = r.askAboutCheck(ctx, cmd, why, kind); refusal != "" {
 					declined[cmd] = refusal
 				}
 			}
@@ -984,14 +1005,14 @@ func (r *TaskRunner) runAcceptanceChecksUnless(ctx context.Context, checks []Acc
 }
 
 // ruleOn is what permissions.rules say of a check's command at an access level,
-// as they would of the same command in bash: "deny", "ask" or "". A rule that
-// allows does not answer the level's questions.
+// as they would of the same command in bash: "deny", "ask", "allow" or "". A rule
+// that allows answers for a tainted task, not for the level.
 func (r *TaskRunner) ruleOn(cmd string) string {
 	if r.access() == "" {
 		return ""
 	}
 	input, _ := json.Marshal(map[string]string{"command": cmd})
-	if act, ok := guard.Decide(r.toolRunner.WorkspaceRoot(), r.child.Settings.PermissionRules, "bash", input); ok && act != "allow" {
+	if act, ok := guard.Decide(r.toolRunner.WorkspaceRoot(), r.child.Settings.PermissionRules, "bash", input); ok {
 		return act
 	}
 	return ""
@@ -999,16 +1020,13 @@ func (r *TaskRunner) ruleOn(cmd string) string {
 
 // askAboutCheck puts a check's command to the turn's client and returns why it
 // may not run, "" for a yes.
-func (r *TaskRunner) askAboutCheck(ctx context.Context, cmd, why string, risky bool) string {
+func (r *TaskRunner) askAboutCheck(ctx context.Context, cmd, why, kind string) string {
 	unanswered := fmt.Sprintf("the user has to approve it at this access level (%s)", why)
 	asker := permission.AskingAs(r.child.PermissionRequester, r.askerName(ctx, agent.ModeWorker), llm.TraceFrom(ctx).TaskID)
 	if asker == nil {
 		return unanswered + ", and there is no one to ask"
 	}
-	req := permission.Request{Tool: "bash", Description: cmd, Reason: "an acceptance check of its work order: " + why}
-	if risky {
-		req.Kind = permission.KindRisk
-	}
+	req := permission.Request{Tool: "bash", Description: cmd, Reason: "an acceptance check of its work order: " + why, Kind: kind}
 	resp, err := asker.RequestPermission(ctx, req)
 	switch {
 	case err != nil:
@@ -1050,17 +1068,10 @@ func (r *TaskRunner) runWorkerRounds(
 	maxRounds int,
 	acChecks []AcceptanceCheck,
 	declined map[string]string,
+	taint *childTaint,
 ) ([]llm.Message, *agent.Result, error) {
 	if maxRounds < 1 {
 		maxRounds = 1
-	}
-	taint := &childTaint{}
-	taint.note(opts.Tainted)
-	if note := opts.OnTaint; note != nil {
-		opts.OnTaint = func(source string) {
-			taint.note(source)
-			note(source)
-		}
 	}
 	var (
 		hist       []llm.Message
@@ -1072,6 +1083,10 @@ func (r *TaskRunner) runWorkerRounds(
 		runGoal := childGoal
 		if round > 0 && verifyFail != "" {
 			runGoal = childGoal + formatWorkerVerifyRetryPrompt(verifyFail)
+		}
+		if r.access() != "" {
+			// This one goes on from what the one before it left.
+			opts.Tainted = taint.current()
 		}
 		hist, res, runErr = r.launchChild(ctx, client, opts, nil, runGoal)
 		if runErr != nil {
@@ -1118,7 +1133,7 @@ func (r *TaskRunner) runWorkerRounds(
 		if report.Passed {
 			// Acceptance checks run only after green deterministic checks:
 			// no point probing behavior of code that does not compile.
-			acResults := r.runAcceptanceChecksUnless(ctx, acChecks, declined)
+			acResults := r.runAcceptanceChecksUnless(ctx, acChecks, declined, taint.current())
 			report.Checks = append(report.Checks, acResults...)
 			acRan, acGreen := acceptanceOutcome(acResults)
 			if !acGreen {

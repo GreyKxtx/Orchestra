@@ -89,7 +89,7 @@ func (r *agentRun) begin() {
 	r.turn = c.tools.NewTurn(tools.TurnOptions{DryRun: true, Apply: p.Apply, Memory: memory.ConfigFrom(c.cfg.Memory)})
 	r.ck = newTurnCheckpoint(c.workspaceRoot, r.id, resumableParams{
 		Query: r.query, Mode: p.Mode, Profile: p.Profile,
-		Apply: p.Apply, Backup: p.Backup, ApplyOutput: p.ApplyOutput,
+		Apply: r.startedWithApply(p.Apply), Backup: p.Backup, ApplyOutput: p.ApplyOutput,
 		MaxSteps: p.MaxSteps, MaxInvalidRetries: p.MaxInvalidRetries, MaxPromptBytes: p.MaxPromptBytes,
 	}, r.turn)
 	if r.resumed != nil {

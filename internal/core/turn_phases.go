@@ -44,6 +44,15 @@ func (in *turnInput) resume(c *Core, ref, sessionID string) error {
 	return nil
 }
 
+// startedWithApply is the apply a checkpoint records: what the run was started
+// with. A resume that does not write holds back itself, not the ones after it.
+func (in *turnInput) startedWithApply(now bool) bool {
+	if in.resumed != nil {
+		return in.recorded.Apply
+	}
+	return now
+}
+
 // settle checks the request and reads its attachments. what is the name of the
 // text's field in it. apply and backup follow apply_output.
 func (in *turnInput) settle(c *Core, what, text, mode string, atts []MessageAttachment, applyOutput, patchPath string, apply, backup *bool) (err error) {

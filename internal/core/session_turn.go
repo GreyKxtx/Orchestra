@@ -442,6 +442,10 @@ func (t *sessionTurn) prepare(ctx context.Context) error {
 	t.ck.setMode(launch.EffectiveMode)
 	t.record.setAgent(firstNonEmpty(t.params.Mode, launch.EffectiveMode), firstNonEmpty(launch.Opts.ModelLabel, t.c.cfg.LLM.Model))
 	t.ck.setTasks(launch.TaskRunner)
+	launch.Opts.OnTaint = t.ck.readUntrusted
+	if t.access != "" {
+		launch.Opts.Tainted = string(t.recorded.Tainted)
+	}
 	if t.resumed != nil {
 		// The session keeps its staged edits as pending ones, and between the
 		// crash and the resume the user may have accepted or discarded some, or
@@ -484,9 +488,10 @@ func (t *sessionTurn) newCheckpoint() {
 	p := t.params
 	t.ck = newTurnCheckpoint(t.c.workspaceRoot, t.id, resumableParams{
 		Query: t.query, Mode: p.Mode, Profile: p.Profile,
-		Apply: p.Apply, Backup: p.Backup, ApplyOutput: p.ApplyOutput,
+		Apply: t.startedWithApply(p.Apply), Backup: p.Backup, ApplyOutput: p.ApplyOutput,
 		MaxSteps: p.MaxSteps, MaxInvalidRetries: p.MaxInvalidRetries, MaxPromptBytes: p.MaxPromptBytes,
 		SessionID: p.SessionID, Access: recordedLevel(t.access), TurnStart: t.startsAt, UIText: p.Content,
+		Tainted: t.recorded.Tainted,
 	}, t.turn)
 	t.ck.beforeSave = func() bool { return t.c.keepPending(t.sess) }
 	if t.resumed != nil {

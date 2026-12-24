@@ -184,7 +184,7 @@ func TestAcceptanceCheck_TheLeadHearsWhatDidNotRun(t *testing.T) {
 	}
 	declined := map[string]string{}
 	for range 2 {
-		r.runAcceptanceChecksUnless(context.Background(), []AcceptanceCheck{{Cmd: "rm b.txt"}}, declined)
+		r.runAcceptanceChecksUnless(context.Background(), []AcceptanceCheck{{Cmd: "rm b.txt"}}, declined, "")
 	}
 	if len(p.asked) != 2 {
 		t.Errorf("a refused check was asked about again: %+v", p.asked)

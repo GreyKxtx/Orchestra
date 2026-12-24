@@ -106,6 +106,9 @@ type SubtaskSpawnRequest struct {
 	// (plan, architecture and ask at the top level): the runner refuses a
 	// child whose role can, whatever subagent_type or task_type routed to it.
 	ReadOnlyChildren bool
+	// Tainted is the untrusted source the spawner had read (taint.go). The
+	// runner fills it in; a checkpoint keeps it with the rest of the request.
+	Tainted string `json:",omitempty"`
 }
 
 // SkillSpec is a thin summary of a discovered skill, used for system-prompt

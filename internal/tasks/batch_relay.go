@@ -31,7 +31,7 @@ const batchRelayMax = 8
 // summary and a `relayed` block naming the task IDs and any WorkOrder the
 // runtime refused (phase guard, contract epoch, brief gate, a dependency
 // cycle), with the reason.
-func (r *TaskRunner) relayBatchWorkOrders(ctx context.Context, lead agentScope, target spawnTarget, result string) string {
+func (r *TaskRunner) relayBatchWorkOrders(ctx context.Context, lead agentScope, target spawnTarget, tainted, result string) string {
 	if !r.child.Agency.Enabled || !r.child.Agency.RelayWorkOrders || strings.EqualFold(target.role, "worker") {
 		return result
 	}
@@ -72,6 +72,7 @@ func (r *TaskRunner) relayBatchWorkOrders(ctx context.Context, lead agentScope, 
 			Goal:         string(raw),
 			SubagentType: "worker",
 			TimeoutMS:    DefaultTaskTimeoutMS,
+			Tainted:      tainted, // what the Lead has read by now
 		}, spawnExtra{verb: "relay WorkOrders to", owner: &owner})
 		if err != nil {
 			rejected = append(rejected, fmt.Sprintf("workorders[%d]: %v", i, err))

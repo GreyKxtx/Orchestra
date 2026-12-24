@@ -42,6 +42,8 @@ type resumableParams struct {
 	SessionID string `json:"session_id,omitempty"`
 	// Access is the level the session's turn ran at, empty when it had none.
 	Access recordedLevel `json:"access,omitempty"`
+	// Tainted is the first untrusted source the turn read (agent/taint.go).
+	Tainted recordedTaint `json:"tainted,omitempty"`
 	// TurnStart is where the turn began in the session's history, and UIText
 	// the user's message as the session's chat shows it: put back on resume
 	// when the crash came before a snapshot took them.
@@ -68,6 +70,21 @@ func (l *recordedLevel) UnmarshalJSON(raw []byte) error {
 		access = permission.AccessAsk
 	}
 	*l = recordedLevel(access)
+	return nil
+}
+
+// recordedTaint is the untrusted source a turn had read, back from a checkpoint.
+// One that cannot be read is a source all the same: the turn asks more, not less.
+type recordedTaint string
+
+const unreadableTaint = "a checkpoint that does not say what was read"
+
+func (s *recordedTaint) UnmarshalJSON(raw []byte) error {
+	var source string
+	if string(raw) == "null" || json.Unmarshal(raw, &source) != nil {
+		source = unreadableTaint
+	}
+	*s = recordedTaint(source)
 	return nil
 }
 
@@ -158,11 +175,21 @@ func (k *turnCheckpoint) setMode(mode string) {
 	if strings.TrimSpace(mode) == "" {
 		return
 	}
+	k.editParams(func(p *resumableParams) { p.Mode = mode })
+}
+
+// readUntrusted records what the turn read (agent.Options.OnTaint). It is in the
+// file no later than the history that has the text.
+func (k *turnCheckpoint) readUntrusted(source string) {
+	k.editParams(func(p *resumableParams) { p.Tainted = recordedTaint(source) })
+}
+
+func (k *turnCheckpoint) editParams(edit func(*resumableParams)) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	var p resumableParams
 	if json.Unmarshal(k.cp.Params, &p) == nil {
-		p.Mode = mode
+		edit(&p)
 		if raw, err := json.Marshal(p); err == nil {
 			k.cp.Params = raw
 		}
@@ -294,7 +321,19 @@ func restoreRun(ctx context.Context, cp *checkpoint.Checkpoint, turn *tools.Turn
 func resumeHistory(ctx context.Context, cp *checkpoint.Checkpoint, staged int, runner *tasks.TaskRunner) []llm.Message {
 	var records []tasks.TaskRecord
 	if len(cp.Tasks) > 0 {
-		_ = json.Unmarshal(cp.Tasks, &records)
+		if json.Unmarshal(cp.Tasks, &records) != nil {
+			// What could be read is there, and which field could not is not
+			// said: it may be the one that says what the task had read.
+			for i := range records {
+				rec := &records[i]
+				if rec.Request.Tainted == "" {
+					rec.Request.Tainted = unreadableTaint
+				}
+				if rec.Result != nil && rec.Result.Tainted == "" {
+					rec.Result.Tainted = unreadableTaint
+				}
+			}
+		}
 	}
 	historyJSON, _ := json.Marshal(cp.History)
 	// A whole id, not a prefix of a longer one: task_1_8 is not task_1_83.

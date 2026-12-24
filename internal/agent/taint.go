@@ -30,6 +30,48 @@ import (
 //
 // Taint travels up: a child that read untrusted text taints its result
 // (SubtaskResult.Tainted), and its parent reads that result as untrusted too.
+//
+// At an access level it travels down as well: what an agent asks another one to
+// do, it may be asking for the page. A task, a message's recipient, a relayed
+// WorkOrder and a skill start with the taint of the agent that started them
+// (SpawnerTaint).
+
+// taintHandoff is what the context of a call that starts another agent carries:
+// what its caller has read, and where to say what the new one read.
+type taintHandoff struct {
+	source string
+	mu     sync.Mutex
+	read   string
+}
+
+type taintHandoffKey struct{}
+
+// SpawnerTaint is the untrusted source the agent behind ctx had read when it
+// made the call that starts another agent, or "".
+func SpawnerTaint(ctx context.Context) string {
+	if h, ok := ctx.Value(taintHandoffKey{}).(*taintHandoff); ok {
+		return h.source
+	}
+	return ""
+}
+
+// ReportTaint tells the agent behind ctx that the one it called read untrusted
+// text from source, for a call whose answer has no place to say so.
+func ReportTaint(ctx context.Context, source string) {
+	if h, ok := ctx.Value(taintHandoffKey{}).(*taintHandoff); ok {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		if h.read == "" {
+			h.read = source
+		}
+	}
+}
+
+func (h *taintHandoff) reported() string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.read
+}
 
 // taintState is the agent's taint: the first untrusted source it read.
 type taintState struct {
