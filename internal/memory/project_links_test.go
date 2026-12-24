@@ -207,14 +207,14 @@ func records(root string) string {
 	b.WriteString(playbooks.FormatLeadPlaybooksInject(root, "backend"))
 	body, _ := playbooks.ReadLocalOverlayBody(root, "backend")
 	b.WriteString(body)
-	for _, rel := range []string{"decisions.md", "playbooks/backend.md", "specs/PRD.md"} {
+	for _, rel := range []string{"decisions.md", "playbooks/backend.md", "product/PRD.md"} {
 		data, _ := wsview.Disk(root).ReadFile(".orchestra/" + rel)
 		b.Write(data)
 	}
 	return b.String()
 }
 
-var recordFiles = []string{"system.txt", "system.worker.txt", "decisions.md", "playbooks/backend.md", "playbooks/local/backend.md", "specs/PRD.md"}
+var recordFiles = []string{"system.txt", "system.worker.txt", "decisions.md", "playbooks/backend.md", "playbooks/local/backend.md", "product/PRD.md"}
 
 func TestProjectLinks_LinkedRecordsAreAbsent(t *testing.T) {
 	t.Run("a linked directory", func(t *testing.T) {
@@ -365,5 +365,15 @@ func TestProjectLinks_PlaybookMergeStaysInTheProject(t *testing.T) {
 	}
 	if got, _ := os.ReadFile(filepath.Join(outside, "backend.md")); string(got) != "THEIRS" {
 		t.Errorf("changed outside the project: %q", got)
+	}
+}
+
+// A promote that would refuse must not be suggested.
+func TestProjectLinks_NoPromoteHintForALinkedPlaybook(t *testing.T) {
+	root, outside := linkedProject(t)
+	writeFile(t, filepath.Join(outside, "backend.md"), "THEIRS")
+	linkFile(t, filepath.Join(outside, "backend.md"), filepath.Join(root, ".orchestra", "playbooks", "backend.md"))
+	if playbooks.NeedsPlaybookPromoteHint(root, "backend", "---\ndecision_ref: yes-do-it\n---\nrule", "yes-do-it") {
+		t.Error("hinted")
 	}
 }

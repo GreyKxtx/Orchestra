@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -137,6 +138,10 @@ func (a *Agent) handleUpdateWorkingState(ctx context.Context, input json.RawMess
 	if relPath == plan.OrchestraStateRelPath {
 		root := a.tools.WorkspaceRoot()
 		prev, found, err := orchestrastate.Load(root)
+		// Before the user is asked anything about a file that cannot be written.
+		if errors.Is(err, fsutil.ErrOutsideWorkspace) {
+			return nil, fmt.Errorf("runtime_guard: %w; unblock: put the file itself inside the project", err)
+		}
 		if err != nil || !found {
 			prev = nil
 		}
@@ -151,7 +156,10 @@ func (a *Agent) handleUpdateWorkingState(ctx context.Context, input json.RawMess
 				prevPhase = prev.Phase
 			}
 			write = newStateWrite(content, prev)
-			needs := orchestrastate.NeedsConsent(root, a.tools.View(a.staging()), a.opts.PhaseEnforcement, prev, write.next)
+			needs, err := orchestrastate.NeedsConsent(root, a.tools.View(a.staging()), a.opts.PhaseEnforcement, prev, write.next)
+			if err != nil {
+				return "", err
+			}
 			if err := consents.check(needs, write.next); err != nil {
 				return "", err
 			}
@@ -386,7 +394,7 @@ func appendWorkerSummaryToScratchpad(root, summaryLine string) error {
 	defer unlock()
 	path := orchestraScratchpadAbs(root)
 	var content string
-	if b, err := os.ReadFile(path); err == nil {
+	if b, err := fsutil.ReadInWorkspace(root, path); err == nil {
 		content = string(b)
 	} else if os.IsNotExist(err) {
 		// No state.md means the Lead has not opened the phase machine, and

@@ -2,12 +2,14 @@ package contract
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
 	"gopkg.in/yaml.v3"
 
 	"github.com/orchestra/orchestra/internal/wsview"
+	"github.com/orchestra/orchestra/patch/fsutil"
 )
 
 // Built-in Artifact Verify (spec §5.4, ADR-4): machine checks that gate the
@@ -29,9 +31,17 @@ var RequiredArtifacts = []string{ArtifactDomainModel, ArtifactNFR, ArtifactOpenA
 // sees it and returns the list of issues (empty = green, freeze may proceed).
 func VerifyArtifacts(v wsview.View) []string {
 	var issues []string
+	// A PRD that leads out may ask for a stricter profile than the default.
+	if err := wsview.Outside(v, PRDFileRel); err != nil {
+		issues = append(issues, err.Error())
+	}
 	profile := ProjectProfile(v)
 	for _, name := range RequiredArtifacts {
 		data, err := v.ReadFile(DirRel + "/" + name)
+		if errors.Is(err, fsutil.ErrOutsideWorkspace) {
+			issues = append(issues, err.Error())
+			continue
+		}
 		if err != nil {
 			issues = append(issues, fmt.Sprintf("%s: missing (%v)", name, err))
 			continue

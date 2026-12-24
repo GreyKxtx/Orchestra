@@ -11,6 +11,7 @@
 package wsview
 
 import (
+	"errors"
 	"path"
 	"path/filepath"
 	"strings"
@@ -21,7 +22,8 @@ import (
 // View reads project files by slash path relative to the project root.
 type View interface {
 	// ReadFile returns the file's content, or an error that satisfies
-	// errors.Is(err, fs.ErrNotExist) when there is no such file.
+	// errors.Is(err, fs.ErrNotExist) when there is no such file, and
+	// errors.Is(err, fsutil.ErrOutsideWorkspace) when it is not the project's.
 	ReadFile(rel string) ([]byte, error)
 }
 
@@ -29,7 +31,7 @@ type View interface {
 type Disk string
 
 // ReadFile reads rel from under the root. A file that resolves outside it is
-// not the project's and reads as absent.
+// not the project's: the error is fsutil.ErrOutsideWorkspace.
 func (d Disk) ReadFile(rel string) ([]byte, error) {
 	return fsutil.ReadInWorkspace(string(d), filepath.Join(string(d), filepath.FromSlash(Clean(rel))))
 }
@@ -38,6 +40,15 @@ func (d Disk) ReadFile(rel string) ([]byte, error) {
 func Exists(v View, rel string) bool {
 	_, err := v.ReadFile(rel)
 	return err == nil
+}
+
+// Outside is the error of a rel that leads out of the project, or nil. A gate
+// asks it before taking a file it could not read for one that is not there.
+func Outside(v View, rel string) error {
+	if _, err := v.ReadFile(rel); errors.Is(err, fsutil.ErrOutsideWorkspace) {
+		return err
+	}
+	return nil
 }
 
 // Clean normalizes a project-relative path to the slash form staged files are

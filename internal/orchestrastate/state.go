@@ -116,7 +116,7 @@ func (s *State) HasWaiver(name string) bool {
 // (backward compatibility with pre-vNext projects).
 func Load(projectRoot string) (*State, bool, error) {
 	path := filepath.Join(projectRoot, filepath.FromSlash(StateFileRel))
-	data, err := os.ReadFile(path)
+	data, err := fsutil.ReadInWorkspace(projectRoot, path)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil, false, nil
@@ -180,6 +180,13 @@ func Lock(projectRoot string) (unlock func(), err error) {
 // project are two processes). Every writer of state.md holds it.
 func lockState(projectRoot string) (func(), error) {
 	path := filepath.Join(projectRoot, filepath.FromSlash(StateFileRel))
+	// Every writer comes through here. One that replaced a linked state.md
+	// would put its own in the place of the phase on file.
+	for _, p := range []string{path, path + ".lock"} {
+		if err := fsutil.CheckWriteInWorkspace(projectRoot, p); err != nil {
+			return nil, err
+		}
+	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, err
 	}
@@ -456,6 +463,10 @@ func GuardSpawn(projectRoot string, v wsview.View, enforcement, subagentType str
 // depends on this package.
 const ConventionsFileRel = ".orchestra/playbooks/conventions.md"
 
+// DocsManifestRel maps the project's docs to what makes them stale; doc debt
+// is counted from it.
+const DocsManifestRel = ".orchestra/docs/MANIFEST.md"
+
 // GuardPhaseTransition enforces the session state machine's transition table
 // (spec §4.2). The Lead drives phases by writing state.md through
 // update_working_state, and that write used to be unchecked: any phase could
@@ -493,7 +504,13 @@ func GuardPhaseTransition(projectRoot string, v wsview.View, enforcement string,
 			prdStatusLabel(next), prdUnblock(v))
 
 	case PhaseContract:
-		if wsview.Exists(v, ConventionsFileRel) || next.HasWaiver(WaiverPlaybooks) {
+		if next.HasWaiver(WaiverPlaybooks) {
+			return nil
+		}
+		if err := wsview.Outside(v, ConventionsFileRel); err != nil {
+			return outsideRefusal(err)
+		}
+		if wsview.Exists(v, ConventionsFileRel) {
 			return nil
 		}
 		return fmt.Errorf("runtime_guard: contract needs L1 conventions (%s missing); "+
@@ -525,12 +542,24 @@ func GuardPhaseTransition(projectRoot string, v wsview.View, enforcement string,
 		// No worker could run with the PRD not approved, so there is nothing
 		// to deliver. The contract that opened execution may be the last
 		// job's, and a delivered job leaves the next one free.
-		if from == PhaseExecution && gatesInForce(projectRoot, v, &State{Phase: from}) &&
-			!prdApproved(next) && !next.HasWaiver(WaiverPRD) {
-			return fmt.Errorf("runtime_guard: delivery needs an approved PRD (prd_status=%s); unblock: %s",
-				prdStatusLabel(next), prdUnblock(v))
+		if from == PhaseExecution && !prdApproved(next) && !next.HasWaiver(WaiverPRD) {
+			gated, err := gatesInForce(projectRoot, v, &State{Phase: from})
+			if err != nil {
+				return outsideRefusal(err)
+			}
+			if gated {
+				return fmt.Errorf("runtime_guard: delivery needs an approved PRD (prd_status=%s); unblock: %s",
+					prdStatusLabel(next), prdUnblock(v))
+			}
 		}
-		if len(next.DocDebt) == 0 || next.HasWaiver(WaiverDocDebt) {
+		if next.HasWaiver(WaiverDocDebt) {
+			return nil
+		}
+		// With the manifest unread no debt was ever counted.
+		if err := wsview.Outside(v, DocsManifestRel); err != nil {
+			return outsideRefusal(err)
+		}
+		if len(next.DocDebt) == 0 {
 			return nil
 		}
 		return fmt.Errorf("runtime_guard: delivery needs doc_debt empty (%d file(s) still owed: %s); "+
@@ -538,6 +567,12 @@ func GuardPhaseTransition(projectRoot string, v wsview.View, enforcement string,
 			len(next.DocDebt), strings.Join(next.DocDebt, ", "), StateFileRel)
 	}
 	return nil
+}
+
+// outsideRefusal is a gate's answer when what it rests on leads out of the
+// project: err names the file.
+func outsideRefusal(err error) error {
+	return fmt.Errorf("runtime_guard: %w; unblock: put the file itself inside the project", err)
 }
 
 func prdStatusLabel(st *State) string {
@@ -606,7 +641,7 @@ func ArchiveOverflow(projectRoot string, maxBytes int) (string, error) {
 	}
 	defer unlock()
 	path := filepath.Join(projectRoot, filepath.FromSlash(StateFileRel))
-	data, err := os.ReadFile(path)
+	data, err := fsutil.ReadInWorkspace(projectRoot, path)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return "", nil
@@ -715,6 +750,9 @@ const usersToGive = "the user's to give: declare it with update_working_state an
 // prdUnblock is the way past the PRD gate from where the project stands: a PRD
 // that is written waits for the user's yes, not for product.
 func prdUnblock(v wsview.View) string {
+	if err := wsview.Outside(v, PRDFileRel); err != nil {
+		return fmt.Sprintf("%v — put the file itself inside the project", err)
+	}
 	if wsview.Exists(v, PRDFileRel) {
 		return fmt.Sprintf("%s is written and the user has not approved it — move on with update_working_state (phase: documentation, or the phase you are in) and the runtime asks them | "+
 			"the user sets prd_status: approved in %s", PRDFileRel, StateFileRel)

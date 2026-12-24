@@ -2,6 +2,7 @@ package agent
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/orchestra/orchestra/internal/playbooks"
 	"github.com/orchestra/orchestra/internal/roles"
 	"github.com/orchestra/orchestra/internal/wsview"
+	"github.com/orchestra/orchestra/patch/fsutil"
 )
 
 // L2 playbook narrowing floor (spec §6.1, checklist 14b): a Dept Lead may only
@@ -47,7 +49,10 @@ func (a *Agent) checkDeptPlaybookNarrowing(input json.RawMessage) error {
 	if len(risks) == 0 {
 		return nil
 	}
-	log := readDecisionLogRaw(a.tools.WorkspaceRoot())
+	log, err := readDecisionLogRaw(a.tools.WorkspaceRoot())
+	if err != nil {
+		return decisionLogRefusal(err)
+	}
 	var unapproved []string
 	for _, r := range risks {
 		if !strings.Contains(log, r) {
@@ -118,7 +123,10 @@ func (a *Agent) checkLocalPlaybookOverlayGate(name string, input json.RawMessage
 	if _, ok := playbooks.ParseLocalOverlayPath(req.Path); !ok {
 		return nil
 	}
-	log := readDecisionLogRaw(a.tools.WorkspaceRoot())
+	log, err := readDecisionLogRaw(a.tools.WorkspaceRoot())
+	if err != nil {
+		return decisionLogRefusal(err)
+	}
 	if name == "write" {
 		if playbooks.LocalOverlayApproved(req.Content, log) {
 			return nil
@@ -153,10 +161,19 @@ func readProjectFile(root, relPath string) string {
 	return string(data)
 }
 
-func readDecisionLogRaw(root string) string {
+// readDecisionLogRaw is the log an approval gate looks in, "" when there is
+// none. A log that leads out of the project is an error.
+func readDecisionLogRaw(root string) (string, error) {
 	data, err := wsview.Disk(root).ReadFile(decisions.FileRel)
-	if err != nil {
-		return ""
+	if errors.Is(err, fsutil.ErrOutsideWorkspace) {
+		return "", err
 	}
-	return string(data)
+	if err != nil {
+		return "", nil
+	}
+	return string(data), nil
+}
+
+func decisionLogRefusal(err error) error {
+	return fmt.Errorf("runtime_guard: %w, so no approval can be read from it; unblock: put the file itself inside the project", err)
 }

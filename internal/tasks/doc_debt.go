@@ -22,8 +22,6 @@ import (
 // (* = within a segment, ** = across segments). Free-text triggers without
 // globs are for humans/L4 and are ignored by the runtime.
 
-const docsManifestRel = ".orchestra/docs/MANIFEST.md"
-
 type manifestRow struct {
 	docPath string
 	globs   []*regexp.Regexp
@@ -33,7 +31,7 @@ var backtickRe = regexp.MustCompile("`([^`]+)`")
 
 // loadDocsManifest parses MANIFEST table rows that carry trigger globs.
 func loadDocsManifest(projectRoot string) []manifestRow {
-	data, err := wsview.Disk(projectRoot).ReadFile(docsManifestRel)
+	data, err := wsview.Disk(projectRoot).ReadFile(orchestrastate.DocsManifestRel)
 	if err != nil {
 		return nil
 	}

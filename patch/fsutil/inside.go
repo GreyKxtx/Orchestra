@@ -1,18 +1,32 @@
 package fsutil
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 )
 
+// ErrOutsideWorkspace marks a path that resolves outside the workspace. It is
+// deliberately not fs.ErrNotExist: a gate that rests on a record must tell a
+// record it may not read from one that was never written.
+var ErrOutsideWorkspace = errors.New("leads outside the project")
+
 // ReadInWorkspace reads a file that has to be the project's own: path, with
-// every link on the way resolved, must stay inside root. A file that does not
-// is reported as fs.ErrNotExist, so that the caller treats it as absent. path
-// is a path as os.ReadFile takes it, not one relative to root.
+// every link on the way resolved, must stay inside root. A file that is there
+// and does not is reported as ErrOutsideWorkspace, by its name relative to root: a caller
+// that only wants the text treats it as absent, a gate refuses. path is a path
+// as os.ReadFile takes it, not one relative to root.
 func ReadInWorkspace(root, path string) ([]byte, error) {
 	abs, err := resolveOwn(root, path)
+	if errors.Is(err, ErrOutsideWorkspace) {
+		// Where there is no file at all, a linked folder or not, it is missing.
+		if _, statErr := os.Lstat(path); errors.Is(statErr, fs.ErrNotExist) {
+			return nil, statErr
+		}
+		return nil, fmt.Errorf("%s %w", ownName(root, path), ErrOutsideWorkspace)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", fs.ErrNotExist, err)
 	}
@@ -23,13 +37,10 @@ func ReadInWorkspace(root, path string) ([]byte, error) {
 // a link on the way or through one whose target does not exist yet. The error
 // names the file relative to root only.
 func CheckWriteInWorkspace(root, path string) error {
-	name := filepath.Base(path)
-	if rel, err := filepath.Rel(root, path); err == nil {
-		name = filepath.ToSlash(rel)
-	}
+	name := ownName(root, path)
 	abs, err := resolveOwn(root, path)
 	if err != nil {
-		return fmt.Errorf("not writing %s: it leads outside the project", name)
+		return fmt.Errorf("not writing %s: it %w", name, ErrOutsideWorkspace)
 	}
 	// ResolveInWorkspace cannot follow a link that leads nowhere and lets it
 	// pass; creating the file would create its target.
@@ -39,6 +50,14 @@ func CheckWriteInWorkspace(root, path string) error {
 		}
 	}
 	return nil
+}
+
+// ownName is path as an error may name it: relative to root.
+func ownName(root, path string) string {
+	if rel, err := filepath.Rel(root, path); err == nil {
+		return filepath.ToSlash(rel)
+	}
+	return filepath.Base(path)
 }
 
 func resolveOwn(root, path string) (string, error) {
