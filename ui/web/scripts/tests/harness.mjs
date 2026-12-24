@@ -16,6 +16,9 @@ import { miniDocument } from "../mini-dom.mjs";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const root = path.join(__dirname, "..", "..");
 
+/** The page as it is served: what is open and what is hidden when it loads. */
+const pageMarkup = fs.readFileSync(path.join(root, "index.src.html"), "utf8");
+
 // The protocol range this page speaks, read from the generated fragment the
 // bundle carries (protocol/wire is the source; go generate keeps it current).
 const wireSrc = fs.readFileSync(path.join(root, "src", "01-wire.generated.js"), "utf8");
@@ -285,7 +288,7 @@ export function loadBundle(opts = {}) {
     RegExp,
   };
   if (opts.dom) {
-    sandbox.document = miniDocument();
+    sandbox.document = miniDocument(pageMarkup);
     sandbox.MutationObserver = sandbox.document.MutationObserver;
     sandbox.ResizeObserver = sandbox.document.ResizeObserver;
   }

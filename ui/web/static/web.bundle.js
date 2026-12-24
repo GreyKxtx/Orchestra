@@ -14381,6 +14381,7 @@
       // The record and the rail always tell the truth, whichever chat is on
       // screen; only the renderer is gated.
       st.inFlightTurnId = null;
+      browserTurnOver(projectId);
       st.activeChildren.clear();
       st.turnSessionId = "";
       // A turn stopped while it waited on the person ends with no step "done"
@@ -14913,7 +14914,9 @@
         // has open. No overlay and no waiting on the person: the permission
         // was given when the turn was sent, and the panel answers or refuses.
         const conn = connFor(projectId);
-        void browserPanelOp(String(params.op || ""), params.params || {})
+        // The project stands for its turn: it has one at a time (sendTurn ends it).
+        const turn = projectState(projectId).inFlightTurnId !== null ? projectId : undefined;
+        void browserPanelOp(String(params.op || ""), params.params || {}, turn)
           .then((result) => conn.reply(msg.id, result || {}))
           .catch((err) => conn.reply(msg.id, { error: String((err && err.message) || err) }));
         return;
@@ -17600,10 +17603,14 @@
   }
   // ---- the keys of the window's frame ---------------------------------------------
 
-  /** What is open for a moment and closes with an Escape of its own. */
+  /**
+   * What is open for a moment. An entry has to say that the thing is open and not
+   * only that it is there: one that always fits would take every Escape. The card
+   * of an agent is not here: it stands in a view, which has holdsEscape().
+   */
   const PASSING_OPEN = [
     ".ui-popup", ".menu.open", ".project-menu:not([hidden])", ".browser-menu:not([hidden])", "#cost-popover:not(.hidden)",
-    "#context-popover:not(.hidden)", "#palette-menu:not(.hidden)", ".sa-pop:not([hidden])",
+    "#context-popover:not(.hidden)", "#palette-menu:not(.hidden)",
   ].join(", ");
   const PASSING = PASSING_OPEN + ", [popover]:popover-open";
 
@@ -17615,7 +17622,8 @@
    * @returns {(e: any) => (() => void) | null} what a key does to the frame
    */
   function createPanelKeys(o) {
-    const shows = (what) => Boolean(document.querySelector(what));
+    // What was left open in a part that is covered since is seen by nobody.
+    const shows = (what) => [...document.querySelectorAll(what)].some((n) => !n.closest("[inert]"));
 
     /**
      * A key of the window's own. Ctrl+B and Ctrl+J are the window's in the
@@ -17702,9 +17710,8 @@
   //   badge()       optional: { text, label, live } or null, asked after
   //                 refresh(id) and drawn on the tab.
   //
-  //   onBehind(on)  optional: the agent opened the tab and it stays behind (below).
-  //                 The view may have to work there unseen. False when that is
-  //                 over: the tab is opened or closed, or the project changes.
+  //   onBehind()    optional: the agent opened the tab and it stays behind (below).
+  //                 The person has not seen it; onShow says when they do.
   //
   // panel.open(id, args, { agent }) shows a tab; `agent` says that the agent asked,
   // who may show a thing to the person and not move their focus.
@@ -18024,14 +18031,6 @@
       return true;
     }
 
-    /** The agent opened a tab and it stays behind, or that is over. @param {string} id @param {boolean} on */
-    function putBehind(id, on) {
-      if (on === behind.has(id)) return;
-      if (on) behind.add(id);
-      else behind.delete(id);
-      views.tell(id, "onBehind", [on]);
-    }
-
     /**
      * Show a view: its tab, in front, in an open panel. What the agent opens may
      * have to stay behind (see the top of this file).
@@ -18047,7 +18046,8 @@
         early.closed.delete(id);
       }
       if (agent && wouldHideTyping(id)) {
-        putBehind(id, true);
+        behind.add(id);
+        views.tell(id, "onBehind");
         draw();
         remember();
         return;
@@ -18077,7 +18077,7 @@
     function drop(id) {
       const at = tabs.indexOf(id);
       tabs = tabs.filter((t) => t !== id);
-      putBehind(id, false);
+      behind.delete(id);
       if (want.id === id) wish({ ...want, id: tabs[Math.min(at, tabs.length) - 1] || tabs[0], args: undefined, restored: true, agent: false });
       else draw();
     }
@@ -18138,7 +18138,7 @@
     /** @param {typeof want} next */
     function wish(next) {
       want = next;
-      if (next.on) putBehind(next.id, false);
+      if (next.on) behind.delete(next.id);
       if (drawn) cover.wanted(next.on);
       if (page.fit === "wide") wideOn = next.on;
       if (next.on && page.fit === "single") putMenuAway();
@@ -18316,7 +18316,7 @@
       project = currentProjectId;
       offered.clear();
       declined.clear();
-      for (const id of behind) putBehind(id, false);
+      behind.clear();
       before = null;
       full = false;
       if (views.up()) leaving = views.leave() || leaving;
@@ -20237,26 +20237,50 @@
     };
   }
 
-  /** The agent opened the page and its tab stays behind another (44-panel.js). */
-  let browserBehind = false;
+  /** The turns under way whose agent has used the page. @type {Set<any>} */
+  const browserTurns = new Set();
+
+  /** The agent opened the page and the person has not looked at it yet. */
+  let browserUnseen = false;
 
   /**
-   * Where the page is to be drawn: over its stage, or nowhere. While the agent
-   * works in it behind the person's own work it stands just outside the window,
-   * as large as it would be in the panel: a page that is hidden is not drawn
-   * and has no size, so no picture could be taken of it and a click would miss.
+   * Where the page is to be drawn: over its stage, or nowhere. While a turn works
+   * in it and it is not on screen it stands far outside the window, as large as it
+   * would be in the panel: a page that is hidden is not drawn and has no size, so
+   * no picture could be taken of it and a click would miss.
+   * @param {boolean} [showing] the stage is there for it
    */
-  function browserPlace() {
-    if (browserViewActive()) return browserRect();
-    if (!browserBehind) return BROWSER_NOWHERE;
+  function browserPlace(showing = browserViewActive()) {
+    if (showing) return browserRect();
+    const inner = window.innerWidth || 0;
+    // A window without a width has no outside.
+    if (!browserTurns.size || !inner) return BROWSER_NOWHERE;
     const dpr = window.devicePixelRatio || 1;
-    const width = window.innerWidth || 0;
+    const width = Math.round(panel.width() * rootZoom() * dpr);
+    // Screens away: the window may grow before the page is placed anew. The
+    // system counts a window's place in 16 bits, so no further than that.
+    const away = 4 * Math.max(inner, window.screen?.width || 0) * dpr;
     return {
-      x: Math.ceil(width * dpr),
+      x: Math.round(Math.min(away, 32000 - width)),
       y: 0,
-      width: Math.round(panel.width() * rootZoom() * dpr),
-      height: Math.round((window.innerHeight || width) * dpr),
+      width,
+      height: Math.round((window.innerHeight || inner) * dpr),
     };
+  }
+
+  /** What the shell is told of the page: a page nobody has seen makes no sound once its turn is over. */
+  const browserBounds = (rect) => ({ rect, muted: browserUnseen && !browserTurns.size });
+
+  /** The agent of a turn begins to work in the page: it is drawn before anything is done to it. @param {any} turn */
+  async function browserTurnUses(turn) {
+    if (browserTurns.has(turn)) return;
+    browserTurns.add(turn);
+    if (browserOpened && !browserViewActive()) await browserInvoke("browser_bounds", browserBounds(browserPlace(false)));
+  }
+
+  /** That turn has ended. @param {any} turn */
+  function browserTurnOver(turn) {
+    if (browserTurns.delete(turn)) placeBrowser();
   }
 
   /** The dock's rectangle, in the same physical pixels as the stage's. */
@@ -20381,9 +20405,7 @@
       const up = browserViewActive();
       const pageShowing = up && !browserPopupsOver(browserStage);
       const dockShowing = up && browserDockOpen && !browserPopupsOver(browserDockEl);
-      void browserInvoke("browser_bounds", {
-        rect: up && !pageShowing ? BROWSER_NOWHERE : browserPlace(),
-      });
+      void browserInvoke("browser_bounds", browserBounds(browserPlace(pageShowing)));
       if (pageShowing) browserUncover();
       void browserInvoke("browser_devtools", {
         on: dockShowing,
@@ -20759,8 +20781,10 @@
   /**
    * One op from the core.
    * @param {string} op @param {any} params
+   * @param {any} [turn] the turn that asks, which browserTurnOver() will name;
+   *   without one the page is in use for this op alone
    */
-  async function browserPanelOp(op, params) {
+  async function browserPanelOp(op, params, turn) {
     // What the turn was granted comes first, before whether there is a panel:
     // a permission is a property of the turn and does not change under it,
     // while a view can be opened mid-turn — and answering "open the view"
@@ -20783,7 +20807,9 @@
       };
     }
     browserAgentBusy(BROWSER_DRIVE_OPS.has(op) || op === "eval" ? "driving" : "reading");
+    const user = turn || {};
     try {
+      await browserTurnUses(user);
       switch (op) {
         case "status":
           return await browserPanelStatus();
@@ -20812,6 +20838,7 @@
       return { error: String((err && err.message) || err) };
     } finally {
       browserAgentBusy("");
+      if (!turn) browserTurnOver(user);
     }
   }
 
@@ -21536,6 +21563,7 @@
       titleKey: "browser.title",
       mount: (host) => host.append(browserPane),
       onShow(_, { restored, agent }) {
+        browserUnseen = false;
         placeBrowser();
         if (!browserOpened && !restored && !agent) browserUrlEl?.focus?.({ preventScroll: true });
       },
@@ -21546,10 +21574,18 @@
         if (!browserOpened) return undefined;
         browserPickArmed = false;
         syncBrowserPickButton();
-        return browserInvoke("browser_hide", {});
+        return browserInvoke("browser_hide", {}).then(() => {
+          // The agent goes on in it.
+          if (browserTurns.size) placeBrowser();
+        });
       },
-      onBehind(on) {
-        browserBehind = on;
+      onBehind() {
+        browserUnseen = true;
+        placeBrowser();
+      },
+      // Until the agent asks for it again.
+      onClose() {
+        browserTurns.clear();
         placeBrowser();
       },
       // Its picture stands in for it while the panel is dragged.

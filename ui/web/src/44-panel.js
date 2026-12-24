@@ -42,9 +42,8 @@
   //   badge()       optional: { text, label, live } or null, asked after
   //                 refresh(id) and drawn on the tab.
   //
-  //   onBehind(on)  optional: the agent opened the tab and it stays behind (below).
-  //                 The view may have to work there unseen. False when that is
-  //                 over: the tab is opened or closed, or the project changes.
+  //   onBehind()    optional: the agent opened the tab and it stays behind (below).
+  //                 The person has not seen it; onShow says when they do.
   //
   // panel.open(id, args, { agent }) shows a tab; `agent` says that the agent asked,
   // who may show a thing to the person and not move their focus.
@@ -364,14 +363,6 @@
       return true;
     }
 
-    /** The agent opened a tab and it stays behind, or that is over. @param {string} id @param {boolean} on */
-    function putBehind(id, on) {
-      if (on === behind.has(id)) return;
-      if (on) behind.add(id);
-      else behind.delete(id);
-      views.tell(id, "onBehind", [on]);
-    }
-
     /**
      * Show a view: its tab, in front, in an open panel. What the agent opens may
      * have to stay behind (see the top of this file).
@@ -387,7 +378,8 @@
         early.closed.delete(id);
       }
       if (agent && wouldHideTyping(id)) {
-        putBehind(id, true);
+        behind.add(id);
+        views.tell(id, "onBehind");
         draw();
         remember();
         return;
@@ -417,7 +409,7 @@
     function drop(id) {
       const at = tabs.indexOf(id);
       tabs = tabs.filter((t) => t !== id);
-      putBehind(id, false);
+      behind.delete(id);
       if (want.id === id) wish({ ...want, id: tabs[Math.min(at, tabs.length) - 1] || tabs[0], args: undefined, restored: true, agent: false });
       else draw();
     }
@@ -478,7 +470,7 @@
     /** @param {typeof want} next */
     function wish(next) {
       want = next;
-      if (next.on) putBehind(next.id, false);
+      if (next.on) behind.delete(next.id);
       if (drawn) cover.wanted(next.on);
       if (page.fit === "wide") wideOn = next.on;
       if (next.on && page.fit === "single") putMenuAway();
@@ -656,7 +648,7 @@
       project = currentProjectId;
       offered.clear();
       declined.clear();
-      for (const id of behind) putBehind(id, false);
+      behind.clear();
       before = null;
       full = false;
       if (views.up()) leaving = views.leave() || leaving;

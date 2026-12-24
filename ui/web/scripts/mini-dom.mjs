@@ -10,23 +10,25 @@ const decode = (s) => s.replace(/&(#?\w+);/g, (m, e) => (e in ENTITIES ? ENTITIE
 const encode = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 
-/** One compound selector: tag, #id, .class, [attr], [attr="v"], :not(.x). */
+/** One compound selector: tag, #id, .class, [attr], [attr="v"], :not(.x), :popover-open. */
 function compound(sel) {
   const tests = [];
-  const re = /:not\(([^)]*)\)|#([\w-]+)|\.([\w-]+)|\[([\w-]+)(?:="([^"]*)")?\]|([\w-]+)|\*/y;
+  const re = /:not\(([^)]*)\)|:(popover-open)|#([\w-]+)|\.([\w-]+)|\[([\w-]+)(?:="([^"]*)")?\]|([\w-]+)|\*/y;
   let at = 0;
   while (at < sel.length) {
     re.lastIndex = at;
     const m = re.exec(sel);
     if (!m) throw new Error("mini-dom: selector not understood: " + sel);
     at = re.lastIndex;
-    if (m[1] !== undefined) {
-      const inner = compound(m[1]);
+    const [, not, popover, id, cls, attr, value, tag] = m;
+    if (not !== undefined) {
+      const inner = compound(not);
       tests.push((n) => !inner(n));
-    } else if (m[2]) tests.push((n) => n.id === m[2]);
-    else if (m[3]) tests.push((n) => n.classList.contains(m[3]));
-    else if (m[4]) tests.push((n) => (m[5] === undefined ? n.getAttribute(m[4]) !== null : n.getAttribute(m[4]) === m[5]));
-    else if (m[6]) tests.push((n) => n.tagName === m[6].toUpperCase());
+    } else if (popover) tests.push((n) => n.popoverOpen === true);
+    else if (id) tests.push((n) => n.id === id);
+    else if (cls) tests.push((n) => n.classList.contains(cls));
+    else if (attr) tests.push((n) => (value === undefined ? n.getAttribute(attr) !== null : n.getAttribute(attr) === value));
+    else if (tag) tests.push((n) => n.tagName === tag.toUpperCase());
   }
   return (n) => tests.every((t) => t(n));
 }
@@ -128,6 +130,24 @@ export class Element {
   }
   set id(v) {
     this.attrs.set("id", String(v));
+  }
+  // Both are read by selectors as attributes and set as properties.
+  get hidden() {
+    return this.attrs.has("hidden");
+  }
+  set hidden(on) {
+    this.toggleAttribute("hidden", Boolean(on));
+  }
+  get inert() {
+    return this.attrs.has("inert");
+  }
+  set inert(on) {
+    this.toggleAttribute("inert", Boolean(on));
+  }
+  toggleAttribute(k, on = !this.attrs.has(k)) {
+    if (on) this.attrs.set(k, "");
+    else this.attrs.delete(k);
+    return on;
   }
   setAttribute(k, v) {
     this.attrs.set(k, String(v));
@@ -344,9 +364,28 @@ export class Element {
   }
 }
 
-/** A document whose getElementById makes what it is asked for, as the page has it. */
-export function miniDocument() {
+/**
+ * A document whose getElementById makes what it is asked for. With the page's
+ * `markup` it starts as it does there: with its classes, hidden or not.
+ */
+export function miniDocument(markup = "") {
   const byId = new Map();
+  /** @type {Map<string, {class: string, hidden: boolean}>} */
+  const starts = new Map();
+  for (const [tag] of markup.matchAll(/<\w[^>]*\sid="[^"]+"[^>]*>/g)) {
+    const attr = (name) => tag.match(new RegExp(`\\s${name}="([^"]*)"`))?.[1] || "";
+    starts.set(attr("id"), { class: attr("class"), hidden: /\shidden[\s>]/.test(tag.replace(/"[^"]*"/g, '""')) });
+  }
+  /** All that stands in the page, wherever it hangs: see isRoot. */
+  const everything = () => {
+    const seen = new Set();
+    for (const root of [doc.documentElement, doc.body, ...byId.values()]) {
+      if (seen.has(root) || !root.isConnected) continue;
+      seen.add(root);
+      for (const n of root.descendants()) seen.add(n);
+    }
+    return [...seen];
+  };
   const doc = {
     activeElement: null,
     // The page's own markup is not here, so what it is asked for by id stands
@@ -387,12 +426,15 @@ export function miniDocument() {
       if (!byId.has(id)) {
         const n = new Element(doc, "div");
         n.id = id;
+        const start = starts.get(id);
+        if (start?.class) n.className = start.class;
+        if (start?.hidden) n.hidden = true;
         byId.set(id, n);
       }
       return byId.get(id);
     },
-    querySelector: () => null,
-    querySelectorAll: () => [],
+    querySelector: (selector) => doc.querySelectorAll(selector)[0] || null,
+    querySelectorAll: (selector) => everything().filter(matcher(selector)),
     parseInto(parent, html) {
       const re = /<!--[\s\S]*?-->|<\/([\w-]+)\s*>|<([\w-]+)((?:\s+[\w:-]+(?:="[^"]*"|='[^']*')?)*)\s*(\/?)>|([^<]+|<)/g;
       let into = parent;

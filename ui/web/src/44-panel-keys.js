@@ -1,9 +1,13 @@
   // ---- the keys of the window's frame ---------------------------------------------
 
-  /** What is open for a moment and closes with an Escape of its own. */
+  /**
+   * What is open for a moment. An entry has to say that the thing is open and not
+   * only that it is there: one that always fits would take every Escape. The card
+   * of an agent is not here: it stands in a view, which has holdsEscape().
+   */
   const PASSING_OPEN = [
     ".ui-popup", ".menu.open", ".project-menu:not([hidden])", ".browser-menu:not([hidden])", "#cost-popover:not(.hidden)",
-    "#context-popover:not(.hidden)", "#palette-menu:not(.hidden)", ".sa-pop:not([hidden])",
+    "#context-popover:not(.hidden)", "#palette-menu:not(.hidden)",
   ].join(", ");
   const PASSING = PASSING_OPEN + ", [popover]:popover-open";
 
@@ -15,7 +19,8 @@
    * @returns {(e: any) => (() => void) | null} what a key does to the frame
    */
   function createPanelKeys(o) {
-    const shows = (what) => Boolean(document.querySelector(what));
+    // What was left open in a part that is covered since is seen by nobody.
+    const shows = (what) => [...document.querySelectorAll(what)].some((n) => !n.closest("[inert]"));
 
     /**
      * A key of the window's own. Ctrl+B and Ctrl+J are the window's in the

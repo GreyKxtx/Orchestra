@@ -911,6 +911,7 @@
       // The record and the rail always tell the truth, whichever chat is on
       // screen; only the renderer is gated.
       st.inFlightTurnId = null;
+      browserTurnOver(projectId);
       st.activeChildren.clear();
       st.turnSessionId = "";
       // A turn stopped while it waited on the person ends with no step "done"

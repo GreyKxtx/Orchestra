@@ -413,26 +413,50 @@
     };
   }
 
-  /** The agent opened the page and its tab stays behind another (44-panel.js). */
-  let browserBehind = false;
+  /** The turns under way whose agent has used the page. @type {Set<any>} */
+  const browserTurns = new Set();
+
+  /** The agent opened the page and the person has not looked at it yet. */
+  let browserUnseen = false;
 
   /**
-   * Where the page is to be drawn: over its stage, or nowhere. While the agent
-   * works in it behind the person's own work it stands just outside the window,
-   * as large as it would be in the panel: a page that is hidden is not drawn
-   * and has no size, so no picture could be taken of it and a click would miss.
+   * Where the page is to be drawn: over its stage, or nowhere. While a turn works
+   * in it and it is not on screen it stands far outside the window, as large as it
+   * would be in the panel: a page that is hidden is not drawn and has no size, so
+   * no picture could be taken of it and a click would miss.
+   * @param {boolean} [showing] the stage is there for it
    */
-  function browserPlace() {
-    if (browserViewActive()) return browserRect();
-    if (!browserBehind) return BROWSER_NOWHERE;
+  function browserPlace(showing = browserViewActive()) {
+    if (showing) return browserRect();
+    const inner = window.innerWidth || 0;
+    // A window without a width has no outside.
+    if (!browserTurns.size || !inner) return BROWSER_NOWHERE;
     const dpr = window.devicePixelRatio || 1;
-    const width = window.innerWidth || 0;
+    const width = Math.round(panel.width() * rootZoom() * dpr);
+    // Screens away: the window may grow before the page is placed anew. The
+    // system counts a window's place in 16 bits, so no further than that.
+    const away = 4 * Math.max(inner, window.screen?.width || 0) * dpr;
     return {
-      x: Math.ceil(width * dpr),
+      x: Math.round(Math.min(away, 32000 - width)),
       y: 0,
-      width: Math.round(panel.width() * rootZoom() * dpr),
-      height: Math.round((window.innerHeight || width) * dpr),
+      width,
+      height: Math.round((window.innerHeight || inner) * dpr),
     };
+  }
+
+  /** What the shell is told of the page: a page nobody has seen makes no sound once its turn is over. */
+  const browserBounds = (rect) => ({ rect, muted: browserUnseen && !browserTurns.size });
+
+  /** The agent of a turn begins to work in the page: it is drawn before anything is done to it. @param {any} turn */
+  async function browserTurnUses(turn) {
+    if (browserTurns.has(turn)) return;
+    browserTurns.add(turn);
+    if (browserOpened && !browserViewActive()) await browserInvoke("browser_bounds", browserBounds(browserPlace(false)));
+  }
+
+  /** That turn has ended. @param {any} turn */
+  function browserTurnOver(turn) {
+    if (browserTurns.delete(turn)) placeBrowser();
   }
 
   /** The dock's rectangle, in the same physical pixels as the stage's. */
@@ -557,9 +581,7 @@
       const up = browserViewActive();
       const pageShowing = up && !browserPopupsOver(browserStage);
       const dockShowing = up && browserDockOpen && !browserPopupsOver(browserDockEl);
-      void browserInvoke("browser_bounds", {
-        rect: up && !pageShowing ? BROWSER_NOWHERE : browserPlace(),
-      });
+      void browserInvoke("browser_bounds", browserBounds(browserPlace(pageShowing)));
       if (pageShowing) browserUncover();
       void browserInvoke("browser_devtools", {
         on: dockShowing,
@@ -935,8 +957,10 @@
   /**
    * One op from the core.
    * @param {string} op @param {any} params
+   * @param {any} [turn] the turn that asks, which browserTurnOver() will name;
+   *   without one the page is in use for this op alone
    */
-  async function browserPanelOp(op, params) {
+  async function browserPanelOp(op, params, turn) {
     // What the turn was granted comes first, before whether there is a panel:
     // a permission is a property of the turn and does not change under it,
     // while a view can be opened mid-turn — and answering "open the view"
@@ -959,7 +983,9 @@
       };
     }
     browserAgentBusy(BROWSER_DRIVE_OPS.has(op) || op === "eval" ? "driving" : "reading");
+    const user = turn || {};
     try {
+      await browserTurnUses(user);
       switch (op) {
         case "status":
           return await browserPanelStatus();
@@ -988,6 +1014,7 @@
       return { error: String((err && err.message) || err) };
     } finally {
       browserAgentBusy("");
+      if (!turn) browserTurnOver(user);
     }
   }
 
@@ -1712,6 +1739,7 @@
       titleKey: "browser.title",
       mount: (host) => host.append(browserPane),
       onShow(_, { restored, agent }) {
+        browserUnseen = false;
         placeBrowser();
         if (!browserOpened && !restored && !agent) browserUrlEl?.focus?.({ preventScroll: true });
       },
@@ -1722,10 +1750,18 @@
         if (!browserOpened) return undefined;
         browserPickArmed = false;
         syncBrowserPickButton();
-        return browserInvoke("browser_hide", {});
+        return browserInvoke("browser_hide", {}).then(() => {
+          // The agent goes on in it.
+          if (browserTurns.size) placeBrowser();
+        });
       },
-      onBehind(on) {
-        browserBehind = on;
+      onBehind() {
+        browserUnseen = true;
+        placeBrowser();
+      },
+      // Until the agent asks for it again.
+      onClose() {
+        browserTurns.clear();
         placeBrowser();
       },
       // Its picture stands in for it while the panel is dragged.

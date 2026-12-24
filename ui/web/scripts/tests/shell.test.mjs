@@ -5,15 +5,13 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { dispatch, handshakeFor, loadBundle, plain, ready, settled, tick } from "./harness.mjs";
+import { answer, dispatch, handshakeFor, loadBundle, plain, ready, settled, tick } from "./harness.mjs";
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** A page with the frame up and two tabs of the test's own in it. */
 async function shell(opts = {}) {
   const b = loadBundle({ dom: true, window: { innerWidth: 1440 }, ...opts });
-  // As in the page: an Escape is not for a dialog that is closed.
-  b.elementById("rail-settings-modal").hidden = true;
   const panel = b.globalFn("__orchPanel");
   assert.ok(panel, "the bundle does not offer the panel");
   const calls = [];
@@ -165,7 +163,8 @@ function desktop() {
       core: {
         invoke: async (command, args) => {
           said.push(command);
-          if (command === "browser_bounds") bounds.push(args.rect.width);
+          // What of it is seen: outside the window it stands for the agent alone.
+          if (command === "browser_bounds") bounds.push(args.rect.x < 1440 ? args.rect.width : 0);
           return command === "browser_cdp" ? { data: "" } : null;
         },
       },
@@ -735,12 +734,20 @@ async function driven(innerWidth, opts = {}) {
     return command === "browser_cdp" ? JSON.stringify({ result: { value: true } }) : null;
   } } };
   const s = await shell({ tauri, ...opts, window: { ...opts.window, innerWidth } });
-  s.b.globalFn("__orchBrowserAgentSet")({ drive: true });
   // The page as it is nested.
   s.b.elementById("app").append(s.b.elementById("input"));
   s.b.elementById("input").tagName = "TEXTAREA";
-  const op = async (name, args) => {
-    void s.b.globalFn("__orchBrowserPanelOp")(name, args).catch(() => {});
+  let calls = 0;
+  /** What the agent asks of the browser, as the core sends it. */
+  const op = async (name, args = {}) => {
+    // Not the last socket: that may be the terminal's.
+    s.b.deliverTo("p-default", { jsonrpc: "2.0", id: "call-" + ++calls, method: "browser/call", params: { op: name, params: args } });
+    await settled();
+    await wait(20);
+  };
+  dispatch(s.b, { type: "send", text: "look", mode: "build", profile: "", allowBrowser: true, allowBrowserDrive: true, files: [] });
+  const over = async () => {
+    answer(s.b, "session.message", {});
     await settled();
     await wait(20);
   };
@@ -749,6 +756,9 @@ async function driven(innerWidth, opts = {}) {
     ...s,
     said,
     tab,
+    op,
+    /** The turn ends. */
+    over,
     navigate: (url = "https://example.com") => op("navigate", { url }),
     marked: () => Boolean(tab()) && /agent opened a page/i.test(tab().getAttribute("aria-label")) && tab().querySelector(".pn-badge").hidden === false,
     last: (command) => said.filter(([c]) => c === command).at(-1)?.[1],
@@ -835,7 +845,8 @@ test("a page behind its tab has a place to be drawn in, outside the window", asy
   const opened = s.last("browser_open");
   assert.equal(opened.focus, false, "the new page takes the keyboard of the whole window");
   for (const rect of [opened.rect, s.last("browser_bounds").rect]) {
-    assert.ok(rect.x >= 1100, "the page lies over the chat");
+    assert.ok(rect.x >= 3 * 1100, "a window that grows would show the page before it is moved");
+    assert.ok(rect.x + rect.width < 32768, "further than the system counts");
     assert.ok(rect.width >= 380 && rect.height >= 380, "the page has no size to be laid out in");
   }
   assert.ok(!s.said.some(([c]) => c === "browser_hide"));
@@ -919,32 +930,38 @@ test("a digit answers the question only from the chat, and only when it is seen"
     return box.appendChild(doc.createElement("button"));
   };
   const dialog = at(doc.body, "dialog");
-  dialog.parentNode.setAttribute("open", "");
+  const settings = at(doc.body, "div", { className: "rail-modal", hidden: true });
   const from = {
     "the panel": views.one,
     "a tab": side(b).querySelector('[role="tab"]'),
     "the menu": at(b.elementById("project-rail")),
     "a popup": at(doc.body, "div", { className: "ui-popup" }),
     "a menu of the composer": at(b.elementById("app"), "div", { className: "menu open" }),
-    "a dialog": dialog,
-    "the settings": at(doc.body, "div", { className: "rail-modal" }),
   };
   for (const [where, node] of Object.entries(from)) {
     node.dispatchEvent({ type: "keydown", key: "1" });
     await tick();
     assert.ok(!answered(), "answered from " + where);
   }
+  dialog.parentNode.setAttribute("open", "");
+  dialog.dispatchEvent({ type: "keydown", key: "1" });
+  dialog.parentNode.removeAttribute("open");
+  settings.parentNode.hidden = false;
+  settings.dispatchEvent({ type: "keydown", key: "1" });
+  settings.parentNode.hidden = true;
+  await tick();
+  assert.ok(!answered(), "answered from a dialog");
   side(b).querySelector(".pn-max").click();
   doc.body.dispatchEvent({ type: "keydown", key: "1" });
   await tick();
   assert.ok(!answered(), "a covered question was answered");
   side(b).querySelector(".pn-back").click();
   // A dialog is open and the focus is on nothing in it.
-  doc.querySelector = (what) => (/dialog/.test(what) ? dialog : null);
+  dialog.parentNode.setAttribute("open", "");
   doc.body.dispatchEvent({ type: "keydown", key: "1" });
   await tick();
   assert.ok(!answered(), "answered from under a dialog");
-  doc.querySelector = () => null;
+  dialog.parentNode.removeAttribute("open");
   doc.body.dispatchEvent({ type: "keydown", key: "2" });
   await tick();
   assert.deepEqual(plain(b.sent.find((m) => m.id === "ask-" + n && m.result).result.answers), ["B"]);
@@ -968,4 +985,93 @@ test("an Escape elsewhere leaves the selection of an agent nobody looks at", asy
   panel.open("agents");
   doc.body.dispatchEvent({ type: "keydown", key: "Escape", code: "Escape" });
   assert.equal(panel.current(), "agents", "the selection was dropped while another tab was in front");
+});
+
+test("Escape leads back to the chat in a session that has had an agent", async () => {
+  const esc = { type: "keydown", key: "Escape", code: "Escape" };
+  for (const innerWidth of [1100, 1440, 760]) {
+    const { b, panel, doc, key } = await shell({ window: { innerWidth } });
+    b.post({ type: "toolBlock", phase: "start", toolName: "task_spawn", toolCallId: "c1", args: JSON.stringify({ description: "look", goal: "look" }) });
+    panel.open("agents");
+    await settled();
+    assert.ok(b.elementById("subagents-tree").querySelector(".sa-pop"), "the agent's card was not made");
+    panel.open("one");
+    if (innerWidth === 1440) side(b).querySelector(".pn-max").click();
+    if (innerWidth === 760) key({ code: "KeyB", key: "b", ctrlKey: true });
+    assert.equal(panel.covers(), true);
+    doc.body.dispatchEvent(esc);
+    await settled();
+    assert.equal(panel.covers(), false, "Escape did nothing at " + innerWidth);
+  }
+});
+
+test("what was left open under the panel does not hold its Escape", async () => {
+  const { b, panel, doc, key } = await shell({ window: { innerWidth: 1100 } });
+  const wrap = b.elementById("composer-wrap");
+  b.elementById("app").append(wrap);
+  const [menu, cost] = [b.elementById("mode-menu"), b.elementById("cost-popover")];
+  wrap.append(menu, cost);
+  menu.className = "menu open";
+  cost.classList.remove("hidden");
+  key({ key: "Escape", code: "Escape" });
+  panel.open("one");
+  doc.body.dispatchEvent({ type: "keydown", key: "Escape", code: "Escape" });
+  assert.equal(panel.current(), "", "a menu nobody sees took the key");
+  // Seen, it is the innermost thing.
+  b.resizeWindow(1440);
+  panel.open("one");
+  side(b).querySelector(".pn-max").click();
+  const popup = doc.body.appendChild(Object.assign(doc.createElement("div"), { className: "ui-popup" }));
+  doc.body.dispatchEvent({ type: "keydown", key: "Escape", code: "Escape" });
+  assert.equal(panel.covers(), true);
+  popup.remove();
+});
+
+test("a page behind its tab is drawn only while a turn uses it", async () => {
+  const s = await driven(1100);
+  const place = () => s.last("browser_bounds");
+  s.b.elementById("input").focus();
+  await s.navigate();
+  assert.ok(place().rect.x > 1100);
+  assert.equal(place().muted, false);
+  await s.over();
+  assert.equal(place().rect.width, 0, "the turn is over and its page is still drawn");
+  assert.equal(place().muted, true, "a page nobody has opened can be heard");
+  assert.ok(s.marked(), "the mark went with the turn");
+  s.tab().click();
+  await settled();
+  await wait(20);
+  assert.equal(place().muted, false);
+  assert.ok(s.last("browser_bounds").rect.x < 1100);
+  assert.ok(!s.marked());
+
+  // Looked at and left while the turn goes on.
+  const t = await driven(1440);
+  await t.navigate();
+  assert.equal(t.panel.current(), "browser");
+  const at = () => t.last("browser_bounds").rect;
+  t.panel.open("one");
+  await settled();
+  await wait(20);
+  assert.ok(at().x > 1440 && at().width >= 380, "the agent's page is not drawn once its tab is left");
+  await t.over();
+  assert.equal(at().width, 0);
+  assert.equal(t.last("browser_bounds").muted, false, "the person has opened it: its sound is theirs");
+});
+
+test("a page the person left is drawn again before the agent looks at it", async () => {
+  const s = await driven(1440);
+  await s.navigate();
+  await s.over();
+  s.panel.open("one");
+  await settled();
+  await wait(20);
+  assert.equal(s.last("browser_bounds").rect.width, 0, "nobody works in it");
+  dispatch(s.b, { type: "send", text: "again", mode: "build", profile: "", allowBrowser: true, files: [] });
+  s.said.length = 0;
+  await s.op("screenshot");
+  const at = (what) => s.said.findIndex(what);
+  const placed = at(([c, a]) => c === "browser_bounds" && a.rect.x > 1440);
+  assert.ok(placed >= 0, "a picture is taken of a page that is not drawn");
+  assert.ok(placed < at(([c]) => c === "browser_cdp"));
 });
