@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"unicode/utf8"
 )
 
 // FormatInjectReport is FormatInject plus a compact per-layer byte
@@ -25,7 +26,8 @@ func (s *Store) FormatInjectReport(maxBytes int) (block, detail string, totalByt
 		return "", detail, 0
 	}
 	if totalBytes > maxBytes {
-		content = truncateToMax(content, maxBytes)
+		// The instructions come first, so the end is what goes.
+		content = truncateHead(content, maxBytes)
 	}
 	block = "<project_memory>\n" + content + "\n</project_memory>"
 	if s.cfg.Mode == ModeLazy || s.cfg.Mode == ModeHybrid {
@@ -125,16 +127,44 @@ func (s *Store) tieredInjectReport(maxBytes int, scope injectScope) (string, []l
 	return strings.Join(parts, "\n\n---\n\n"), stats
 }
 
+// truncationMarker ends a text that did not fit its budget.
+const truncationMarker = "\n...(truncated)"
+
+// truncateToMax cuts notes: they grow downwards, so the end is the newest.
 func truncateToMax(s string, maxBytes int) string {
 	if maxBytes <= 0 || len(s) <= maxBytes {
 		return s
 	}
-	const marker = "\n...(truncated)"
-	keep := maxBytes - len(marker)
+	keep := maxBytes - len(truncationMarker)
 	if keep <= 0 {
-		return marker[1:]
+		return truncationMarker[1:]
 	}
-	return tailBytes(s, keep) + marker
+	return tailBytes(s, keep) + truncationMarker
+}
+
+// truncateHead cuts instructions: a file of rules opens with what matters
+// most, so its start is what reaches the model. The result, mark included,
+// is never longer than maxBytes.
+func truncateHead(s string, maxBytes int) string {
+	if maxBytes <= 0 || len(s) <= maxBytes {
+		return s
+	}
+	keep := maxBytes - len(truncationMarker)
+	if keep <= 0 {
+		return headBytes(s, maxBytes)
+	}
+	return headBytes(s, keep) + truncationMarker
+}
+
+// headBytes keeps the first maxBytes of s without splitting a letter.
+func headBytes(s string, maxBytes int) string {
+	if maxBytes <= 0 || len(s) <= maxBytes {
+		return s
+	}
+	for maxBytes > 0 && !utf8.RuneStart(s[maxBytes]) {
+		maxBytes--
+	}
+	return s[:maxBytes]
 }
 
 // layerSeparator is the horizontal rule between injected layers.
@@ -180,7 +210,11 @@ func (s *Store) sliceLayer(layer string, maxBytes int) string {
 	if raw == "" {
 		return ""
 	}
-	return truncateToMax(raw, maxBytes)
+	// The global layer holds notes; the other two are instructions.
+	if layer == layerGlobal {
+		return truncateToMax(raw, maxBytes)
+	}
+	return truncateHead(raw, maxBytes)
 }
 
 // sliceRepoMemory returns recent agent.md entries and, when includeOtherFiles
@@ -269,7 +303,7 @@ func (s *Store) LazyOrchestraFile(dir string) (content, name string) {
 	for {
 		if raw, found := readOrchestraFile(absDir); raw != "" {
 			cap := s.cfg.LazyBytes()
-			return truncateToMax(raw, cap), found
+			return truncateHead(raw, cap), found
 		}
 		if absDir == s.workspaceRoot {
 			break

@@ -247,7 +247,7 @@ func (s *Store) Read(layer, path string, maxBytes int) ReadResult {
 		if err != nil {
 			return ReadResult{Content: "error: " + err.Error()}
 		}
-		truncated := len(content) >= maxBytes
+		truncated := len(content) >= maxBytes || strings.HasSuffix(content, truncationMarker)
 		return ReadResult{Layer: resolvedLayer, Path: path, Content: content, Truncated: truncated}
 	}
 
@@ -255,10 +255,10 @@ func (s *Store) Read(layer, path string, maxBytes int) ReadResult {
 	case layerUserOrchestra, "user":
 		raw := s.sliceLayer(layerUserOrchestra, maxBytes)
 		return ReadResult{Layer: layerUserOrchestra, Path: "~/.orchestra/ORCHESTRA.md",
-			Content: raw, Truncated: len(raw) >= maxBytes}
+			Content: raw, Truncated: strings.HasSuffix(raw, truncationMarker)}
 	case layerOrchestra, "project":
 		raw := s.sliceLayer(layerOrchestra, maxBytes)
-		return ReadResult{Layer: layerOrchestra, Path: s.orchestraFileName(), Content: raw, Truncated: len(raw) >= maxBytes}
+		return ReadResult{Layer: layerOrchestra, Path: s.orchestraFileName(), Content: raw, Truncated: strings.HasSuffix(raw, truncationMarker)}
 	case layerSession:
 		if s.sessionID == "" {
 			return ReadResult{Content: "no active session_id"}
