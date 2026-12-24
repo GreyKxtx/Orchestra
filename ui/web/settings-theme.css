@@ -851,3 +851,26 @@ textarea.st-input {
     transition: none !important;
   }
 }
+
+/* A server's variables: name, covered value, and what can be done with them. */
+.st-env,
+.st-env-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.st-env-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+.st-env-row > .st-input {
+  flex: 1;
+  min-width: 140px;
+}
+
+.st-env > .st-btn {
+  align-self: flex-start;
+}

@@ -504,7 +504,7 @@ test("a server from the catalogue that needs a variable waits for it", () => {
   w.one('[data-install="hub"]').click();
   assert.equal(w.last("upsertMCP"), undefined);
   assert.equal(w.field("mcpName:+new").value, "hub");
-  assert.equal(w.field("mcpEnv:+new").value, "TOKEN=");
+  assert.equal(w.row("mcpEnv:+new").querySelector("[data-env-name]").value, "TOKEN");
   w.one('[data-install="files"]').click();
   assert.equal(w.last("upsertMCP").command, "npx files /w");
 });
@@ -737,4 +737,31 @@ test("the editor's panel saves auto-explore as the config states it", async () =
   const sent = posted.find((m) => m.type === "saveIndex");
   assert.ok(sent, "the panel posted no save");
   assert.equal(sent.semanticAutoExplore, false);
+});
+
+test("a server's variables are covered until asked for, and saved exactly as they are", () => {
+  const w = filled();
+  const env = { API_TOKEN: "planted-token-value", PLAIN: "a=b c" };
+  w.send(state({ mcp: { servers: [{ name: "gh", command: ["npx"], env, status: "running" }] } }));
+  w.open("server:gh");
+  const row = w.row("mcpEnv:gh");
+  const inputs = () => row.querySelectorAll("input");
+  const value = (at) => row.querySelectorAll("[data-env-value]")[at];
+  assert.deepEqual(row.querySelectorAll("[data-env-name]").map((i) => i.value), ["API_TOKEN", "PLAIN"]);
+  assert.deepEqual([value(0).type, value(1).type], ["password", "password"]);
+  assert.equal(row.querySelectorAll("textarea").length, 0);
+  assert.doesNotMatch(w.row("server:gh").textContent, /planted-token/);
+  const save = () => (w.row("server:gh").querySelector('[data-act="upsertMCP"]').click(), w.last("upsertMCP").env);
+  assert.equal(save(), "API_TOKEN=planted-token-value\nPLAIN=a=b c", "covered is how it looks, not what is saved");
+  row.querySelector("[data-env-show]").click();
+  assert.deepEqual([value(0).type, value(1).type], ["text", "password"], "one value at a time");
+  row.querySelector("[data-env-show]").click();
+  assert.equal(value(0).type, "password");
+  // One is added, one taken away; a state that comes meanwhile takes neither back.
+  row.querySelector("[data-env-add]").click();
+  w.type(inputs()[4], "NEW");
+  w.type(inputs()[5], "1");
+  row.querySelector("[data-env-remove]").click();
+  w.send(state({ mcp: { servers: [{ name: "gh", command: ["npx"], env, status: "running" }] } }));
+  assert.equal(save(), "PLAIN=a=b c\nNEW=1");
 });

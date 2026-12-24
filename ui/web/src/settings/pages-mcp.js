@@ -11,6 +11,74 @@
   const stEnvText = (env) =>
     typeof env === "string" ? env : Object.keys(env || {}).map((k) => `${k}=${env[k]}`).join("\n");
 
+  /**
+   * NAME=value lines as a row each, the value covered until it is asked for. It
+   * reads and writes the text a text area would, so what is saved is what the
+   * config has, not what is on screen. `changed` is told of a removed row,
+   * which no typing announces.
+   * @param {() => void} changed
+   */
+  function stEnvEditor(changed) {
+    const node = stEl("div", "st-env");
+    const rows = stEl("div", "st-env-rows");
+    const parse = (text) =>
+      String(text)
+        .split("\n")
+        .filter((line) => line.trim())
+        .map((line) => {
+          const eq = line.indexOf("=");
+          return eq < 0 ? [line, ""] : [line.slice(0, eq), line.slice(eq + 1)];
+        });
+    const join = (pairs) => pairs.filter(([n, v]) => n || v).map(([n, v]) => n + "=" + v).join("\n");
+    const read = () => join(Array.from(rows.children).map((r) => [r.stName.value, r.stValue.value]));
+
+    function line(name, value) {
+      const row = stEl("div", "st-env-row");
+      const field = (type, text, attr, label) => {
+        const input = stEl("input", "st-input st-mono");
+        input.type = type;
+        input.value = text;
+        input.autocomplete = "off";
+        input.spellcheck = false;
+        input.setAttribute(attr, "");
+        input.setAttribute("aria-label", label);
+        return input;
+      };
+      row.stName = field("text", name, "data-env-name", i18n("st.mcp.env_name"));
+      row.stValue = field("password", value, "data-env-value", i18n("st.mcp.env_value"));
+      const show = stButton(i18n("set.prov.show"), () => {
+        const covered = row.stValue.type === "password";
+        row.stValue.type = covered ? "text" : "password";
+        show.textContent = i18n(covered ? "set.prov.hide" : "set.prov.show");
+      }, "quiet");
+      show.setAttribute("data-env-show", "");
+      const remove = stButton(i18n("st.mcp.env_remove"), () => {
+        row.remove();
+        changed();
+        add.focus();
+      }, "quiet");
+      remove.setAttribute("data-env-remove", "");
+      row.append(row.stName, row.stValue, show, remove);
+      rows.appendChild(row);
+      return row;
+    }
+
+    const add = stButton(i18n("st.mcp.env_add"), () => line("", "").stName.focus(), "quiet");
+    add.setAttribute("data-env-add", "");
+    node.append(rows, add);
+    Object.defineProperty(node, "value", {
+      get: read,
+      set: (text) => {
+        const pairs = parse(text);
+        if (join(pairs) === read()) return;
+        rows.textContent = "";
+        for (const [name, value] of pairs) line(name, value);
+      },
+    });
+    node.focus = () => (rows.children[0] ? rows.children[0].stValue : add).focus();
+    return node;
+  }
+
   /** Whether an allow-list lets a tool through: names, or patterns with * and ?. */
   function stToolAllowed(allowed, name) {
     return allowed.some((p) => {
@@ -44,7 +112,8 @@
     if (url) stRow(body, { key: "mcpUrl:" + id, name: i18n("set.mcp.address"), hint: url });
     const command = stSetting(body, { key: "mcpCommand:" + id, name: i18n("set.mcp.command"), type: "text",
       placeholder: "npx -y @modelcontextprotocol/server-filesystem .", read: () => stCommandLine(now().command) });
-    const env = stSetting(body, { key: "mcpEnv:" + id, name: i18n("set.mcp.env"), type: "area", rows: 3, read: () => stEnvText(now().env) });
+    const env = stSetting(body, { key: "mcpEnv:" + id, name: i18n("set.mcp.env"), wide: true,
+      make: () => stEnvEditor(() => st.drafts.set("mcpEnv:" + id, env.input.value)), read: () => stEnvText(now().env) });
 
     const tools = stRow(body, { key: "mcpTools:" + id, name: i18n("set.mcp.tools"), hint: i18n("set.mcp.tools_hint"), wide: true });
     const list = stEl("div", "st-tool-list");

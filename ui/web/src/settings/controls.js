@@ -238,9 +238,12 @@
    *   "switch" | "number" | "text" | "password" | "area" | "select", options, min, step, placeholder
    */
   function stSetting(host, o) {
-    const r = stRow(host, { ...o, wide: o.type === "area" });
+    const r = stRow(host, { ...o, wide: o.wide || o.type === "area" });
     let control;
-    if (o.type === "switch") {
+    if (o.make) {
+      control = o.make();
+      r.control.appendChild(control);
+    } else if (o.type === "switch") {
       const s = stSwitch("");
       control = s.box;
       r.control.appendChild(s.wrap);
