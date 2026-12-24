@@ -19,6 +19,7 @@
 ### История ProtocolVersion
 
 - **v29** (2026-12-24): рабочее место в окне приложения. Клиенту v28 ничего менять не нужно: всё ниже — новые методы и дополнительные поля.
+  - `project.check`: в отчёте появились `categories` (восемь оценок из 10), `total`, `checked`, `size` и `shape`. `criteria` и остальные поля прежние.
   - `session.set_meta` меняет название чата, закрепляет его и убирает в архив, в том числе во время хода. Закреплённые и архивные чаты `retention.*` не удаляет.
   - `session.list`: у чата появились `pinned`, `archived`, `status` (`idle` | `running` | `waiting` | `interrupted`) и `has_pending`.
   - `question/ask`: `kind: "plan"` у вопроса `plan_exit`.
@@ -1137,6 +1138,17 @@ Response `result`:
   - `findings` (array) — `id` (не меняется, пока жива сама находка, даже если строки сдвинулись), `criterion`, `kind` (`cycle`, `layer_break`, `hub`, `heavy_func`), `level` (`problem` или `hint`), `status` (`new`, `known`, `accepted`), `subject`, `units[]`, `places[{file, line}]`; у `cycle` — `circle[]` и `cut[{from, to, at}]`, самый дешёвый найденный набор импортов, которые его разрывают; у `hub` — `in`, `out`; у `heavy_func` — `lines`, `complexity`.
   - `fixed` (array, optional) — было известно, теперь не находится.
   - `coverage` — по языкам: `linked`, `external`, `unresolved` импорты; `unread` — языки, импорты которых не читаются, с числом файлов.
+  - `categories` (v29+; array of `{name, state, score?, partial?, problems?, hints?, new?, counts?}`) — всегда восемь, по порядку: `build`, `tests`, `security`, `arch`, `clean`, `fragile`, `deps`, `docs`. `state` — те же четыре значения, что у `criteria`; `score` — от 0 до 10 с одним знаком, нет его только у `unchecked`; `partial` — проверено не всё, и оценка не выше 8. Принятые находки не считаются. Сейчас оцениваются:
+    - `arch`: 10 − 1,5 за проблему − 0,25 за подсказку; `counts`: `cycles`, `layer_breaks`, `hubs`. Если связано слишком мало импортов, то без находок категория `unchecked`, а с находками — `partial`. `partial` она и тогда, когда среди своего кода проекта (не тесты, не генерируемое, не html и не css) есть языки, импорты которых не читаются.
+    - `clean` (находки `logic` и `clones`): 10 − 0,1 за сложную функцию − 0,05 за повтор; `counts.heavy`. Повторы пока не ищутся, поэтому всегда `partial`.
+    - `tests` и `docs` — `unchecked`, если Go меньше половины строк своего кода проекта (не тесты, не генерируемое, не html и не css).
+    - `tests` (только Go): 10 − 10 × доля пакетов без `_test.go`; `counts`: `packages`, `without_tests`. Тесты не запускаются, поэтому всегда `partial`.
+    - `docs` (только Go): 10 × доля пакетов с комментарием перед `package`; `counts`: `packages`, `without_docs`. Пакет, ни один файл которого не прочитан, в долю не входит; если что-то не прочитано — `partial`, а если не прочитано ничего — `unchecked`.
+    - `build`, `security`, `fragile`, `deps` — пока `unchecked`.
+  - `total` (v29+, number, optional) — среднее по категориям с оценкой; нет, если таких нет. `checked` (v29+) — сколько их; поля нет, если ни одной.
+  - `size` (v29+, optional: нет, когда в графе нет файлов) — по файлам графа кода (с учётом `exclude_dirs` и ignore-файлов): `files`, `lines`, `folders` (папки, в которых или ниже которых есть такие файлы, без корня), `links` (разные пары «файл → что из проекта он импортирует»; в Go — пакет), `languages[{name, files, lines}]` по убыванию строк (`tsx` входит в `typescript`, `jsx` — в `javascript`).
+  - `shape` (v29+, optional) — тип архитектуры, только если есть пакеты Go, Go — не меньше половины строк своего кода и хоть один пакет прочитан: `kind` (`library`, `monolith`, `modular_monolith`, `several_programs`), `layered` (от пяти папок со своим кодом на языках, импорты которых читаются, и в круги входит меньше десятой части таких папок; круг между файлами одной папки считает и её; `false`, если связано слишком мало импортов), `programs` (пакеты `main`, кроме лежащих в тестах и примерах), `modules` (модули Go). `modular_monolith` — одна программа и от пяти таких папок.
+  - В отчёте, записанном прежней версией, полей v29 нет. Модели (`project_check`) оценки не передаются.
 
 Порядок слоёв берётся из `architecture.layers` в `.orchestra.yml` (префиксы путей сверху вниз). То же из терминала: `orchestra check [--json] [--all] [--accept <id> --reason "…"]`.
 
