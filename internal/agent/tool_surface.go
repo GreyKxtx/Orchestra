@@ -3,6 +3,7 @@ package agent
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/orchestra/orchestra/internal/agent/guard"
@@ -49,6 +50,10 @@ func (a *Agent) offeredToolRefusal(name string) error {
 		(a.opts.Access == "" || a.opts.PermissionRequester == nil) {
 		return nil
 	}
+	// What bash started in the background may be read and stopped.
+	if name != "bash" && isBashTool(name) && a.modeHasTool("bash") && (a.opts.AllowExec || a.opts.consent().mayCome("bash")) {
+		return nil
+	}
 	if !wouldRun(name) || a.offersTool(name) {
 		return nil
 	}
@@ -62,13 +67,17 @@ func wouldRun(name string) bool {
 }
 
 func (a *Agent) notOffered(name string) error {
+	if slices.Contains(a.opts.WithheldTools, name) {
+		return fmt.Errorf("%s was left off your tool list: %s, and this run does not have it. Go on without it and tell the user", name, MissingConsent([]string{name}))
+	}
 	return fmt.Errorf("%s is not available in %s mode — it is not in your tool list; use one of the tools you were given", name, a.modeLabel())
 }
 
 // modeHasTool reports whether the agent would be offered name with every
-// consent given. A list written for this agent is all it has.
+// consent given. A list written for this agent is all it has, with what was
+// withheld from it.
 func (a *Agent) modeHasTool(name string) bool {
-	if a.offersTool(name) {
+	if a.offersTool(name) || slices.Contains(a.opts.WithheldTools, name) {
 		return true
 	}
 	if len(a.opts.CustomTools) > 0 {
