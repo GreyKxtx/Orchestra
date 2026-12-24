@@ -330,20 +330,13 @@ if (fs.existsSync(bundle)) {
     "the web settings page": webPage("settings.html", "settings.bundle.js"),
     "the VS Code chat panel": {
       sheets: [path.join(media, "chat.css")],
-      scripts: [path.join(media, "chat-src")],
+      scripts: [path.join(media, "chat.bundle.js")],
     },
     "the VS Code settings panel": {
       sheets: [path.join(media, "settings.css")],
-      scripts: [path.join(media, "settings-src")],
+      scripts: [path.join(media, "settings.bundle.js")],
     },
   };
-  // The editor's bundles are not committed, so its scripts are read from the
-  // fragments they are made of, plus the shared icons they are bundled with.
-  const textsOf = (p) =>
-    fs.statSync(p).isDirectory()
-      ? fs.readdirSync(p).filter((n) => n.endsWith(".js")).flatMap((n) => textsOf(path.join(p, n)))
-      : [fs.readFileSync(p, "utf8")];
-
   let clean = true;
   for (const [page, { sheets, scripts }] of Object.entries(pages)) {
     const declared = new Set();
@@ -356,7 +349,7 @@ if (fs.existsSync(bundle)) {
       for (const m of css.matchAll(/(?<=[{;\s])(--[\w-]+)\s*:/g)) declared.add(m[1]);
       reads(css);
     }
-    for (const js of scripts.flatMap(textsOf)) {
+    for (const js of scripts.map((f) => fs.readFileSync(f, "utf8"))) {
       reads(js);
       // A script names a variable as a whole string: to set it, which declares
       // it, or to read it, through getPropertyValue or a helper or a table.
