@@ -290,3 +290,80 @@ func TestProjectLinks_NothingIsWrittenThroughALink(t *testing.T) {
 		empty(t, outside)
 	})
 }
+
+// A lock is a file too: a dangling link under its name must not be followed.
+func TestProjectLinks_NoLockFileThroughALink(t *testing.T) {
+	root, outside := linkedProject(t)
+	for _, rel := range []string{"agent.md", "sessions/s1.md", "lessons/engineering.md",
+		"lessons/signals/engineering.log", "lessons/rule_signals/engineering.log"} {
+		name := strings.ReplaceAll(rel, "/", "-") + ".lock"
+		linkFile(t, filepath.Join(outside, name), filepath.Join(root, filepath.FromSlash(memoryRelDir+"/"+rel+".lock")))
+	}
+	store := eagerStore(root)
+	if _, _, err := store.Append("project", "a fact"); err == nil {
+		t.Error("project: no refusal")
+	}
+	if _, _, err := store.Append("session", "a fact"); err == nil {
+		t.Error("session: no refusal")
+	}
+	if err := lessons.AppendAgentNote(root, "engineering", "a note"); err == nil {
+		t.Error("lessons: no refusal")
+	}
+	lessons.BumpAntiPatternSignal(root, "engineering", "k")
+	lessons.BumpRuleSignal(root, "engineering", "k")
+	lessons.ClearRuleSignal(root, "engineering", "k")
+	entries, err := os.ReadDir(outside)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		t.Errorf("created outside the project: %s", e.Name())
+	}
+}
+
+// The repeat counters are neither written, rewritten nor removed out there.
+func TestProjectLinks_LessonCountersStayInTheProject(t *testing.T) {
+	root, outside := linkedProject(t)
+	const line = "2026-01-01T00:00:00Z|k\n"
+	files := []string{"signals/engineering.log", "rule_signals/engineering.log"}
+	for _, rel := range files {
+		writeFile(t, filepath.Join(outside, filepath.FromSlash(rel)), line)
+	}
+	linkMemoryDir(t, root, lessons.RelDir, outside)
+
+	if n := lessons.BumpAntiPatternSignal(root, "engineering", "k"); n != 0 {
+		t.Errorf("counted %d through the link", n)
+	}
+	if n := lessons.BumpRuleSignal(root, "engineering", "k"); n != 0 {
+		t.Errorf("counted %d through the link", n)
+	}
+	lessons.ClearRuleSignal(root, "engineering", "k")
+	lessons.ClearAntiPatternSignals(root, "engineering")
+
+	for _, rel := range files {
+		got, err := os.ReadFile(filepath.Join(outside, filepath.FromSlash(rel)))
+		if err != nil || string(got) != line {
+			t.Errorf("%s was changed outside the project: %q, %v", rel, got, err)
+		}
+	}
+	entries, err := os.ReadDir(filepath.Join(outside, "signals"))
+	if err != nil || len(entries) != 1 {
+		t.Errorf("signals: %v, %v", entries, err)
+	}
+}
+
+// Merging an overlay must not copy an outside playbook into the project, nor
+// replace one out there with a fresh file.
+func TestProjectLinks_PlaybookMergeStaysInTheProject(t *testing.T) {
+	root, outside := linkedProject(t)
+	writeFile(t, filepath.Join(outside, "backend.md"), "THEIRS")
+	writeFile(t, filepath.Join(root, ".orchestra", "playbooks", "local", "backend.md"), "---\ndecision_ref: yes-do-it\n---\nrule")
+	linkFile(t, filepath.Join(outside, "backend.md"), filepath.Join(root, ".orchestra", "playbooks", "backend.md"))
+
+	if _, err := playbooks.MergeApprovedLocalToL2(root, "backend", "", "yes-do-it"); err == nil {
+		t.Error("merged through the link")
+	}
+	if got, _ := os.ReadFile(filepath.Join(outside, "backend.md")); string(got) != "THEIRS" {
+		t.Errorf("changed outside the project: %q", got)
+	}
+}

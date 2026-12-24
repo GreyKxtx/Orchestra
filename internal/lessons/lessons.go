@@ -70,6 +70,15 @@ func lessonPath(projectRoot, dept string) string {
 	return filepath.Join(projectRoot, filepath.FromSlash(RelDir), NormalizeDept(dept)+".md")
 }
 
+// checkLogWrite refuses a log whose file, or whose lock file, would land
+// outside the project.
+func checkLogWrite(projectRoot, path string) error {
+	if err := fsutil.CheckWriteInWorkspace(projectRoot, path); err != nil {
+		return err
+	}
+	return fsutil.CheckWriteInWorkspace(projectRoot, path+".lock")
+}
+
 // ClipAgentNote trims agent_note content for memory_write routing.
 func ClipAgentNote(s string) string {
 	return clipLine(s, MaxAgentNoteBytes)
@@ -100,7 +109,7 @@ func Append(projectRoot string, e Entry) error {
 	dept := NormalizeDept(e.Dept)
 	path := lessonPath(projectRoot, dept)
 	// Before MkdirAll and the lock file, which write too.
-	if err := fsutil.CheckWriteInWorkspace(projectRoot, path); err != nil {
+	if err := checkLogWrite(projectRoot, path); err != nil {
 		return fmt.Errorf("lessons: %w", err)
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {

@@ -43,9 +43,6 @@ func StageIntoWorkspace(workspaceRoot, srcPath string) (string, error) {
 	}
 
 	dir := filepath.Join(root, ".orchestra", "attachments")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return "", fmt.Errorf("attachments dir: %w", err)
-	}
 	base := filepath.Base(absSrc)
 	safe := strings.Map(func(r rune) rune {
 		switch {
@@ -62,6 +59,13 @@ func StageIntoWorkspace(workspaceRoot, srcPath string) (string, error) {
 		safe = "attachment"
 	}
 	dest := filepath.Join(dir, fmt.Sprintf("%d-%s", time.Now().UnixMilli(), safe))
+	// Before anything is made: a linked folder would take the copy outside.
+	if err := fsutil.CheckWriteInWorkspace(root, dest); err != nil {
+		return "", fmt.Errorf("attachments dir: %w", err)
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", fmt.Errorf("attachments dir: %w", err)
+	}
 	if err := copyFile(absSrc, dest); err != nil {
 		return "", err
 	}

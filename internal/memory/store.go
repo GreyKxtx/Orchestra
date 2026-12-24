@@ -173,6 +173,12 @@ func (s *Store) AppendEntryFrom(scope, entryType, content, source string) (Appen
 		rel = ".orchestra/memory/agent.md"
 	}
 
+	// The lock is a file too. The global one is the user's own.
+	if scope != "global" {
+		if err := fsutil.CheckWriteInWorkspace(s.workspaceRoot, target+".lock"); err != nil {
+			return AppendResult{}, err
+		}
+	}
 	unlock, err := fsutil.LockFile(target + ".lock")
 	if err != nil {
 		return AppendResult{}, err
