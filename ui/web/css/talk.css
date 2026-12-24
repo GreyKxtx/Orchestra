@@ -140,8 +140,7 @@
 .traj-panel:not([hidden]) { animation:desk-arrive .22s cubic-bezier(.2,.75,.3,1); }
   .desk-activity.is-live::before { animation:desk-beat 1.35s infinite; }
   .tool-block.running[data-started-at] .tr-name,.desk-activity.is-live span {
-    background:linear-gradient(100deg,var(--fg-dim) 36%,var(--fg) 50%,var(--fg-dim) 64%) 0 0 / 260% 100%;
-    background-clip:text; color:transparent; animation:desk-sheen 1.65s linear infinite;
+    animation:desk-breathe 1.6s ease-in-out infinite;
   }
   .tool-block.done[data-started-at]:not(.tool-failed) .tool-icon { animation:desk-settle .55s ease-out; }
   .tool-block[data-started-at] .diff-preview-card { animation:desk-arrive .26s ease-out; }

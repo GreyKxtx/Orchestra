@@ -150,8 +150,13 @@ body {
   margin: 0;
   padding: 0;
   height: 100%;
-  background: var(--bg);
   color: var(--fg);
+}
+
+/* On <body> alone, which spreads it over the window: the editor's theme is a
+   class there, and <html> beside it would take the system's. */
+body {
+  background: var(--bg);
 }
 
 /* 100% of body, not 100vh: vh is the unzoomed viewport, so under the scale
@@ -212,21 +217,9 @@ body {
   height: 22px;
   object-fit: contain;
   border-radius: 5px;
-  filter: grayscale(1);
+  /* On light, a desaturated logo reads as a grey smudge; show it in colour. */
+  filter: grayscale(var(--logo-invert));
   opacity: 0.9;
-}
-
-/* On light, a desaturated logo reads as a grey smudge; show it in colour. */
-:root[data-theme="light"] .chrome-logo,
-body.vscode-light .chrome-logo,
-body.vscode-high-contrast-light .chrome-logo {
-  filter: none;
-}
-
-@media (prefers-color-scheme: light) {
-  :root:not([data-theme="dark"]) .chrome-logo {
-    filter: none;
-  }
 }
 
 .session-tabs {
@@ -1062,6 +1055,8 @@ body.vscode-high-contrast-light .chrome-logo {
 .pill.open {
   background: var(--menu-selected);
   color: var(--fg);
+  /* The row under the pointer has the same wash. */
+  box-shadow: inset 2px 0 0 var(--fg);
   border-color: var(--pill-border);
 }
 
@@ -1576,21 +1571,7 @@ body.vscode-high-contrast-light .chrome-logo {
 }
 
 #send:hover:not(:disabled) {
-  filter: brightness(1.05);
-}
-
-/* On light, --send-bg is near-black, so brightening does nothing visible;
-   lighten instead of darken so hover still gives feedback. */
-@media (prefers-color-scheme: light) {
-  :root:not([data-theme="dark"]) #send:hover:not(:disabled) {
-    filter: brightness(1.35);
-  }
-}
-
-:root[data-theme="light"] #send:hover:not(:disabled),
-body.vscode-light #send:hover:not(:disabled),
-body.vscode-high-contrast-light #send:hover:not(:disabled) {
-  filter: brightness(1.35);
+  opacity: 0.88;
 }
 
 #send:disabled {
@@ -3289,7 +3270,6 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 .sa-seg button[aria-pressed="true"] {
   color: var(--fg);
   background: var(--bg);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
 }
 .sa-replay {
   flex: 0 0 auto;
@@ -3387,7 +3367,6 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   background: var(--bg);
   border: 1px solid color-mix(in srgb, var(--sa-role) 26%, var(--border));
   border-radius: 12px;
-  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.16);
   cursor: pointer;
   transform: translate(-50%, -50%);
   transition: border-color 0.2s, box-shadow 0.2s, opacity 0.3s, transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1),
@@ -3398,7 +3377,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 }
 .sa-node.selected {
   border-color: var(--sa-role);
-  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.16), 0 0 0 3px color-mix(in srgb, var(--sa-role) 22%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--sa-role) 22%, transparent);
 }
 .sa-node.dim {
   opacity: 0.38;
@@ -3571,7 +3550,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 14px;
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.28);
+  box-shadow: var(--menu-shadow);
   opacity: 0;
   transform: translateY(6px) scale(0.98);
   pointer-events: none;

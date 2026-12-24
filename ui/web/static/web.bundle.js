@@ -22342,8 +22342,18 @@
     function terminalColours() {
       const css = getComputedStyle(document.documentElement);
       const read = (name) => css.getPropertyValue(name).trim();
-      return { background: read("--card"), foreground: read("--foreground"), cursor: read("--foreground"),
+      // The sixteen a program names, readable on the terminal's ground in
+      // either theme. xterm.js could mend any colour itself, but it writes the
+      // mended one into a style attribute, which the page's policy drops.
+      const named = { red: "--destructive", green: "--success", yellow: "--warning", blue: "--syn-key",
+        magenta: "--syn-kw", cyan: "--syn-cyan", white: "--foreground", black: "--muted-foreground" };
+      /** @type {Record<string, string>} */
+      const theme = { background: read("--card"), foreground: read("--foreground"), cursor: read("--foreground"),
         cursorAccent: read("--card"), selectionBackground: read("--input") };
+      for (const [name, role] of Object.entries(named)) {
+        theme[name] = theme["bright" + name[0].toUpperCase() + name.slice(1)] = read(role);
+      }
+      return theme;
     }
     const recolour = () => { if (terminal?.options) terminal.options.theme = terminalColours(); };
     if (typeof MutationObserver === "function") {
@@ -22355,7 +22365,7 @@
       const term = new window.Terminal({
         cursorBlink: true, fontFamily: "monospace",
         fontSize: 14, lineHeight: 1.32, scrollback: 4000,
-        theme: terminalColours(), minimumContrastRatio: 4.5
+        theme: terminalColours(), documentOverride: terminalDocument(document)
       });
       terminal = term;
       const fit = new window.FitAddon.FitAddon();
@@ -22454,6 +22464,40 @@
     });
     return { reset, translate, context, git, quality, trust };
   }
+
+  /**
+   * The document the terminal is given. xterm.js writes its rules into <style>
+   * elements and the page's policy drops those (style-src 'self'); a sheet
+   * built by script is allowed, so the text goes there instead.
+   * @param {any} doc
+   */
+  function terminalDocument(doc) {
+    const holder = () => {
+      const sheet = new doc.defaultView.CSSStyleSheet();
+      doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, sheet];
+      const el = doc.createElement("template");
+      const remove = el.remove.bind(el);
+      Object.defineProperty(el, "textContent", { set: (text) => sheet.replaceSync(text) });
+      el.remove = () => {
+        doc.adoptedStyleSheets = [...doc.adoptedStyleSheets].filter((s) => s !== sheet);
+        remove();
+      };
+      return el;
+    };
+    return new Proxy(doc, {
+      get(target, key) {
+        if (key === "createElement") {
+          return (/** @type {string} */ tag, /** @type {any} */ opts) => (tag === "style" ? holder() : target.createElement(tag, opts));
+        }
+        const value = Reflect.get(target, key, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+      set: (target, key, value) => Reflect.set(target, key, value, target),
+    });
+  }
+
+  // For the tests, as in 65-browser-panel.js.
+  globalThis.__orchTerminalDocument = terminalDocument;
   // Decode Git's core.quotePath syntax, including octal UTF-8 sequences.
   function gitWorkspacePath(raw) {
     if (!raw.startsWith('"')) return raw;

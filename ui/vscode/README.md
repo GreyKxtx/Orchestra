@@ -126,6 +126,7 @@ CI: TypeScript compile on every push (`.github/workflows/ci.yml`); full multi-pl
 
 ```
 ui/vscode/
+  media/tokens.css        # colours, type, measures: every page loads it first
   media/chat.css|js       # chat webview
   media/settings.css|js   # settings webview
   src/extension.ts

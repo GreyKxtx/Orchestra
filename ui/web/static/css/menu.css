@@ -92,6 +92,11 @@
   flex: 0 0 auto;
 }
 
+/* A row of the sidebar is clipped at its own edge, a ring outside it with it. */
+.project-rail :is(.wf-action, button):focus-visible {
+  outline-offset: -1px;
+}
+
 /* Sized and placed like a tile: the mark sits on the strip's centre line,
    so folded, with the word gone, it is the strip's first square. */
 .rail-mark {

@@ -127,7 +127,7 @@ body.vscode-high-contrast {
   --border-hover: #50535b;
   --input: #3a3c42; /* a field's border */
   --ring: #55b98f; /* the keyboard's focus */
-  --logo-invert: 1; /* a logo drawn in black, on this ground */
+  --logo-invert: 1; /* 1 where a logo drawn in black has to be turned white */
   --scrim: rgba(0, 0, 0, 0.55); /* over the page, under a dialog */
   --shadow-popover: 0 6px 28px rgba(0, 0, 0, 0.35);
   --shadow-dialog: 0 12px 40px rgba(0, 0, 0, 0.45);
@@ -137,6 +137,7 @@ body.vscode-high-contrast {
   --syn-num: #e0af68;
   --syn-key: #8fb4ee;
   --syn-cm: #8d9a86;
+  --syn-cyan: #7fc4cf;
 }
 
 /* ---- light --------------------------------------------------------------- */
@@ -180,6 +181,7 @@ body.vscode-high-contrast {
     --syn-num: #8a5d14;
     --syn-key: #2b57a5;
     --syn-cm: #5f6d58;
+    --syn-cyan: #1f6470;
   }
 }
 
@@ -223,6 +225,7 @@ body.vscode-high-contrast-light {
   --syn-num: #8a5d14;
   --syn-key: #2b57a5;
   --syn-cm: #5f6d58;
+  --syn-cyan: #1f6470;
 }
 
 /* ---- what the browser draws ---------------------------------------------- */

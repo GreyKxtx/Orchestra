@@ -13,6 +13,7 @@ import path from "node:path";
 import test from "node:test";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
+import { themeBlocks } from "../../web/scripts/contrast.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const src = fs.readFileSync(path.join(__dirname, "..", "devtools-paint.js"), "utf8");
@@ -28,7 +29,7 @@ function load() {
 /** A value from the other realm, as a plain one of ours. */
 const plain = (x) => JSON.parse(JSON.stringify(x));
 
-// The dark palette as the app measures it (ui/vscode/media/chat.css).
+// A palette whose steps all differ, so that each can be told in a result.
 const DARK = {
   bg: "#151517",
   surface: "#1f1f23",
@@ -99,6 +100,29 @@ test("their greys become ours by depth, their blue becomes our accent, meaning i
   assert.equal(out["--sys-color-token-tag"], undefined);
   assert.equal(out["--sys-color-error"], undefined);
   assert.equal(out["--sys-color-green"], undefined);
+});
+
+test("the tools take both of the app's own themes", () => {
+  const paint = load();
+  const themes = themeBlocks(path.join(__dirname, "..", "..", "vscode", "media", "tokens.css"));
+  // The names BROWSER_PALETTE (65-browser-panel.js) asks for, by the role
+  // each stands for.
+  const roles = {
+    bg: "background", surface: "card", surface2: "accent", border: "border",
+    muted2: "muted-foreground", muted: "muted-foreground", fgDim: "muted-foreground",
+    fg: "foreground", accent: "foreground",
+  };
+  const rgb = (hex) => `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(" ")})`;
+  for (const [theme, ground, text] of [["dark", 40, 227], ["light", 255, 31]]) {
+    const ours = Object.fromEntries(Object.entries(roles).map(([name, role]) => [name, themes[theme]["--" + role]]));
+    const theirs = {
+      "--sys-color-cdt-base-container": paint.parse(`rgb(${ground} ${ground} ${ground})`),
+      "--sys-color-on-surface": paint.parse(`rgb(${text} ${text} ${text})`),
+    };
+    const out = Object.fromEntries(plain(paint.mapping(theirs, ours)));
+    assert.equal(out["--sys-color-cdt-base-container"], rgb(ours.bg), theme);
+    assert.equal(out["--sys-color-on-surface"], rgb(ours.fg), theme);
+  }
 });
 
 test("a palette that cannot be read paints nothing", () => {

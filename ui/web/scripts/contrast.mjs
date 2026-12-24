@@ -47,6 +47,6 @@ export const PAIRS = [
   // A diff: the code, the line numbers and the sign on the row's own wash.
   ...states.flatMap((s) => [["foreground", `${s}-muted`, 4.5], ["muted-foreground", `${s}-muted`, 4.5], [s, `${s}-muted`, 4.5]]),
   ...["primary", ...states].map((s) => [`${s}-foreground`, s, 4.5]),
-  ...["background", "card", "muted"].flatMap((g) => ["kw", "str", "num", "key", "cm"].map((k) => [`syn-${k}`, g, 4.5])),
+  ...["background", "card", "muted"].flatMap((g) => ["kw", "str", "num", "key", "cm", "cyan"].map((k) => [`syn-${k}`, g, 4.5])),
   ...["background", "card", "popover"].map((g) => ["ring", g, 3]),
 ];

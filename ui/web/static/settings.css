@@ -64,8 +64,13 @@ html, body {
   margin: 0;
   padding: 0;
   height: 100%;
-  background: var(--bg);
   color: var(--fg);
+}
+
+/* On <body> alone, which spreads it over the window: the editor's theme is a
+   class there, and <html> beside it would take the system's. */
+body {
+  background: var(--bg);
 }
 
 html {
