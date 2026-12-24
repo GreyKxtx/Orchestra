@@ -404,6 +404,7 @@ if (fs.existsSync(bundle)) {
   for (const file of readers) {
     const js = fs.readFileSync(path.join(root, "src", file), "utf8");
     for (const m of js.matchAll(/"(--[\w-]+)"/g)) {
+      if (m[1] === "--mono") continue; // a face, not a colour
       const role = roles.get(m[1]) || m[1];
       for (const [theme, colours] of Object.entries(measured)) {
         if (!/^#[0-9a-f]{6}$/i.test(colours[role] || "")) {
@@ -414,6 +415,42 @@ if (fs.existsSync(bundle)) {
     }
   }
   if (clean) console.log(`ok   ${PAIRS.length} pairs of text and ground are readable in both themes`);
+}
+
+// 10. Two faces, both bundled. A face named in one sheet and nowhere shipped
+// is a different letter on every machine, so the sheets ask for --sans and
+// --mono and tokens.css alone says what they are.
+{
+  const media = path.join(repo, "ui", "vscode", "media");
+  const tokens = fs.readFileSync(path.join(media, "tokens.css"), "utf8");
+  let clean = true;
+  const faces = [...tokens.matchAll(/url\("(fonts\/[^"]+)"\)/g)].map((m) => m[1]);
+  for (const face of faces) {
+    for (const dir of [media, path.join(root, "static")]) {
+      if (!fs.existsSync(path.join(dir, face))) {
+        clean = false;
+        fail(`tokens.css names ${face}, which is not in ${path.relative(repo, dir)}`);
+      }
+    }
+  }
+  for (const [name, face] of [["--sans", "Geist Variable"], ["--mono", "Geist Mono"]]) {
+    const value = (tokens.match(new RegExp(`${name}:\\s*([^;]+);`)) || [])[1] || "";
+    if (!value.startsWith(`"${face}"`) || !tokens.includes(`font-family: "${face}";`)) {
+      clean = false;
+      fail(`tokens.css: ${name} does not start with ${face}, or ${face} has no @font-face`);
+    }
+  }
+  const sheets = [path.join(media, "chat.css"), path.join(media, "settings.css"), path.join(root, "rail.css"), path.join(root, "settings-theme.css")];
+  for (const name of fs.readdirSync(path.join(root, "css"))) sheets.push(path.join(root, "css", name));
+  for (const file of sheets) {
+    const css = fs.readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const own = css.match(/\b(?:monospace|sans-serif|Consolas|Segoe UI)\b/g) || [];
+    if (own.length > 0) {
+      clean = false;
+      fail(`${path.relative(repo, file)} names a face of its own ${own.length} time(s); use var(--sans) or var(--mono)`);
+    }
+  }
+  if (clean) console.log(`ok   the sheets use the two bundled faces, ${faces.length} files`);
 }
 
 if (failures > 0) {

@@ -78,7 +78,7 @@
 
     function startTerminal() {
       const term = new window.Terminal({
-        cursorBlink: true, fontFamily: "Cascadia Mono, Consolas, monospace",
+        cursorBlink: true, fontFamily: "monospace",
         fontSize: 14, lineHeight: 1.32, scrollback: 4000,
         theme: terminalColours(), minimumContrastRatio: 4.5
       });
@@ -86,6 +86,13 @@
       const fit = new window.FitAddon.FitAddon();
       term.loadAddon(fit);
       term.open(hostEl);
+      // The terminal measures one letter to lay out its cells, so the face is
+      // named only once it is there to be measured.
+      document.fonts?.load?.('14px "Geist Mono"').then(() => {
+        if (terminal !== term) return;
+        term.options.fontFamily = getComputedStyle(document.documentElement).getPropertyValue("--mono").trim();
+        fit.fit();
+      }).catch(() => {});
       const url = new URL(socketURL(currentProjectId));
       url.pathname = "/terminal";
       const ws = new WebSocket(url.href);

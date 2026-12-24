@@ -305,7 +305,7 @@
 .wf-list span, .wf-list small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wf-list small, .wf-arrow { margin-left: auto; }
 .wf-list button:has(.wf-arrow) svg { color: var(--fg-dim); }
-.wf-code { flex: 1; margin: 0; padding: 14px 0; overflow: auto; tab-size: 4; font: 13px/1.7 Consolas, monospace; white-space: pre; counter-reset: line; }
+.wf-code { flex: 1; margin: 0; padding: 14px 0; overflow: auto; tab-size: 4; font: 13px/1.7 var(--mono); white-space: pre; counter-reset: line; }
 .wf-code div { min-height: 1.7em; width: max-content; min-width: 100%; padding-right: 18px; }
 .wf-code div:hover { background: var(--surface); }
 .wf-code:focus { outline: 1px solid var(--ring); outline-offset: -1px; }
@@ -332,14 +332,14 @@
 .desk-changes h4 { margin:18px 10px 6px; font-size:12px; color:var(--muted-foreground); font-weight:550; }
 .desk-changes > button { width:100%; padding:9px 8px; }
 .desk-changes > button > span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; direction:rtl; text-align:left; }
-.desk-kind { margin-left:auto; color:var(--muted-foreground); font:12px Consolas,monospace; }
+.desk-kind { margin-left:auto; color:var(--muted-foreground); font:12px var(--mono); }
 .desk-changes button[aria-expanded=true] { background:var(--surface); color:var(--fg); }
 .desk-changes button[aria-expanded=true] svg { transform:rotate(90deg); }
 .desk-patch { margin:4px 0 12px; border:1px solid var(--border); border-radius:10px; overflow:hidden; }
 .desk-stats button { margin-left:auto; }
 .desk-stats .add { color:var(--ok-fg); }
 .desk-stats .del { color:var(--error-fg); }
-.desk-lines { margin:0; max-height:48vh; overflow:auto; tab-size:4; font:12px/1.65 Consolas, monospace; }
+.desk-lines { margin:0; max-height:48vh; overflow:auto; tab-size:4; font:12px/1.65 var(--mono); }
 .desk-lines div { min-width:100%; width:max-content; padding:0 12px; }
 .desk-lines .hunk { background:var(--surface-2); color:var(--fg-dim); }
 .desk-lines .add { background:var(--success-muted); box-shadow: inset 2px 0 var(--success); }

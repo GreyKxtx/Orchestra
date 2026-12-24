@@ -446,7 +446,7 @@ body.vscode-high-contrast-light .chrome-logo {
 }
 
 .model-list .menu-item {
-  font-family: ui-monospace, "Cascadia Code", monospace;
+  font-family: var(--mono);
   font-size: 11px;
   color: var(--muted-foreground);
   padding: 4px 8px;
@@ -483,7 +483,7 @@ body.vscode-high-contrast-light .chrome-logo {
 
 /* Orchestra mode: read-only tier → model rows in the model dropdown. */
 .orch-tier-model {
-  font-family: ui-monospace, "Cascadia Code", monospace;
+  font-family: var(--mono);
   color: var(--fg);
   white-space: nowrap;
   overflow: hidden;
@@ -685,7 +685,7 @@ body.vscode-high-contrast-light .chrome-logo {
 }
 
 .md-body .md-code {
-  font-family: ui-monospace, "Cascadia Code", "SF Mono", Consolas, monospace;
+  font-family: var(--mono);
   font-size: 12px;
   background: var(--code-bg);
   border-radius: 4px;
@@ -704,7 +704,7 @@ body.vscode-high-contrast-light .chrome-logo {
 }
 
 .md-body .md-pre code {
-  font-family: ui-monospace, "Cascadia Code", "SF Mono", Consolas, monospace;
+  font-family: var(--mono);
   white-space: pre;
 }
 
@@ -776,7 +776,7 @@ body.vscode-high-contrast-light .chrome-logo {
   overflow: auto;
   font-size: 11px;
   line-height: 1.45;
-  font-family: ui-monospace, monospace;
+  font-family: var(--mono);
   white-space: pre-wrap;
   word-break: break-word;
   color: color-mix(in srgb, var(--fg) 72%, var(--muted-foreground));
@@ -1985,7 +1985,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--muted-foreground);
-  font-family: ui-monospace, "Cascadia Code", monospace;
+  font-family: var(--mono);
   background: var(--hover-wash);
 }
 
@@ -2275,7 +2275,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   white-space: nowrap;
   direction: rtl;
   text-align: left;
-  font-family: ui-monospace, monospace;
+  font-family: var(--mono);
   font-size: 11px;
   color: var(--muted-foreground);
 }
@@ -2292,7 +2292,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   font-size: 8.5px;
   font-weight: 700;
   letter-spacing: 0.04em;
-  font-family: ui-monospace, monospace;
+  font-family: var(--mono);
   background: var(--info-bg);
   color: var(--tool-fg);
 }
@@ -2311,7 +2311,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-family: ui-monospace, monospace;
+  font-family: var(--mono);
   padding: 0;
 }
 
@@ -2358,7 +2358,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 }
 
 .diff-preview-body {
-  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-family: var(--mono);
   font-size: 11px;
   line-height: 18px;
   max-height: min(360px, 45vh);
@@ -2691,7 +2691,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 .fcc-stats {
   display: inline-flex;
   gap: 4px;
-  font-family: ui-monospace, monospace;
+  font-family: var(--mono);
   font-size: 10px;
 }
 
@@ -2724,7 +2724,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   letter-spacing: 0.04em;
   background: var(--info-bg);
   color: var(--tool-fg);
-  font-family: ui-monospace, monospace;
+  font-family: var(--mono);
 }
 
 .file-change-card .fcc-body {
@@ -2797,11 +2797,11 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-family: ui-monospace, monospace;
+  font-family: var(--mono);
 }
 
 .diff-u-block {
-  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-family: var(--mono);
   font-size: 11px;
   line-height: 1.5;
   border-top: 1px solid var(--border);
@@ -2912,7 +2912,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   display: flex;
   gap: 10px;
   padding: 1px 10px;
-  font-family: ui-monospace, "Cascadia Code", monospace;
+  font-family: var(--mono);
   font-size: 11px;
   line-height: 1.5;
 }
@@ -2987,7 +2987,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 .tool-diff-pending {
   font-size: 10px;
   color: var(--muted-foreground);
-  font-family: ui-monospace, monospace;
+  font-family: var(--mono);
 }
 
 .tool-diff-pending-body {
@@ -3007,7 +3007,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 }
 
 .diff-lines {
-  font-family: ui-monospace, "Cascadia Code", monospace;
+  font-family: var(--mono);
   font-size: 10px;
   line-height: 1.45;
   padding: 4px 2px 2px;
@@ -3535,7 +3535,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-family: var(--mono);
 }
 .sa-tok {
   flex: 0 0 auto;
@@ -3699,7 +3699,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--error-fg) 25%, transparent);
 }
 .sa-mono {
-  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-family: var(--mono);
   font-size: 12px;
 }
 .sa-files {
@@ -3941,7 +3941,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 
 .subagent-tier {
   flex: 0 0 auto;
-  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-family: var(--mono);
   font-size: 9px;
   font-weight: 700;
   letter-spacing: 0.04em;
@@ -3988,7 +3988,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--muted-foreground);
-  font-family: ui-monospace, monospace;
+  font-family: var(--mono);
 }
 
 .workflow-pill.state-running {
@@ -4218,7 +4218,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   font-weight: 650;
   letter-spacing: 0.03em;
   text-transform: uppercase;
-  font-family: ui-monospace, monospace;
+  font-family: var(--mono);
   color: var(--muted-foreground);
   background: var(--pill-bg);
   border: 1px solid var(--border);
@@ -4233,7 +4233,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 }
 
 .palette-cmd {
-  font-family: ui-monospace, monospace;
+  font-family: var(--mono);
   color: var(--fg);
   font-size: 11px;
 }
@@ -4319,7 +4319,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--muted-foreground);
-  font-family: ui-monospace, "Cascadia Code", monospace;
+  font-family: var(--mono);
 }
 
 .msg-attach-icon.kind-code {
@@ -4474,7 +4474,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 .tool-label {
   flex: 1 1 auto;
   min-width: 0;
-  font-family: ui-monospace, monospace;
+  font-family: var(--mono);
   font-size: 12px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -4494,7 +4494,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 
 .tool-dur {
   flex: 0 0 auto;
-  font-family: ui-monospace, monospace;
+  font-family: var(--mono);
   font-size: 10px;
   color: var(--muted-foreground);
   margin-left: 6px;
@@ -4509,7 +4509,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 
 .tool-stats {
   flex: 0 0 auto;
-  font-family: ui-monospace, monospace;
+  font-family: var(--mono);
   font-size: 10px;
   cursor: pointer;
 }
@@ -4544,7 +4544,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 
 .tool-name {
   flex: 1 1 auto;
-  font-family: ui-monospace, monospace;
+  font-family: var(--mono);
   font-size: 12px;
 }
 
@@ -4620,7 +4620,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   max-height: 260px;
   overflow: auto;
   font-size: 11px;
-  font-family: ui-monospace, monospace;
+  font-family: var(--mono);
   line-height: 1.5;
   white-space: pre-wrap;
   word-break: break-word;
@@ -4780,7 +4780,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 .diff-viewer-title {
   font-size: 12px;
   font-weight: 600;
-  font-family: ui-monospace, monospace;
+  font-family: var(--mono);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -4822,7 +4822,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 
 .diff-pane-body {
   overflow: auto;
-  font-family: ui-monospace, "Cascadia Code", monospace;
+  font-family: var(--mono);
   font-size: 11px;
   line-height: 1.45;
   padding: 4px 0;
@@ -4909,7 +4909,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 
 .image-preview-title {
   font-size: 12px;
-  font-family: ui-monospace, monospace;
+  font-family: var(--mono);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -5441,7 +5441,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 4px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--mono);
   font-size: 11.5px;
   white-space: pre-wrap;
   word-break: break-word;
@@ -5462,7 +5462,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--fg-dim);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--mono);
   font-size: 11px;
 }
 .traj-diff-stats {
@@ -5492,7 +5492,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   border: 1px solid var(--border);
   border-radius: 4px;
   background: var(--surface);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--mono);
   font-size: 11.5px;
 }
 .traj-diff-line {

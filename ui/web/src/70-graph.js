@@ -855,7 +855,7 @@
       const show = a.group === "root" || lit || named || room > (a.group === "folder" ? 12 : 13);
       if (!show) continue;
       const size = (a.group === "root" ? 14 : a.group === "folder" ? 12 : 11) * inv;
-      ctx.font = size + "px Geist, system-ui, sans-serif";
+      ctx.font = size + 'px "Geist Variable", system-ui, sans-serif';
       ctx.fillStyle = lit || a.group === "root" ? fg : muted;
       ctx.globalAlpha = lit ? 1 : 0.9;
       if (a.group === "root") {

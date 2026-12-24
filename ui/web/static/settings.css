@@ -381,7 +381,7 @@ select option {
 
 textarea {
   resize: vertical;
-  font-family: ui-monospace, Consolas, monospace;
+  font-family: var(--mono);
   font-size: 12px;
   line-height: 1.45;
 }
@@ -812,7 +812,7 @@ button.danger:hover {
 }
 
 .pick-title.mono {
-  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-family: var(--mono);
   font-size: 12px;
 }
 
@@ -1123,7 +1123,7 @@ button.danger:hover {
 .agent-tool-name {
   flex: 1;
   min-width: 0;
-  font-family: var(--vscode-editor-font-family, ui-monospace, monospace);
+  font-family: var(--vscode-editor-font-family, var(--mono));
   font-size: 12px;
   color: var(--fg);
   overflow: hidden;
@@ -1524,7 +1524,7 @@ button.danger:hover {
   border-radius: 6px;
   background: var(--lang-color, #777);
   color: var(--lang-fg, #fff);
-  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-family: var(--mono);
   font-size: 8px;
   font-weight: 800;
   letter-spacing: -0.03em;
@@ -1757,7 +1757,7 @@ button.danger:hover {
   min-width: 24px;
   padding: 1px 5px;
   border-radius: 5px;
-  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-family: var(--mono);
   font-size: 9px;
   font-weight: 700;
   letter-spacing: 0.04em;
@@ -1873,7 +1873,7 @@ button.danger:hover {
   background: var(--surface-2);
   border: 1px solid var(--border-strong);
   color: var(--fg);
-  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-family: var(--mono);
   font-size: 10px;
 }
 
@@ -2008,7 +2008,7 @@ button.danger:hover {
 
 .orch-slot-val {
   display: block;
-  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-family: var(--mono);
   font-size: 10px;
   color: var(--fg);
   overflow: hidden;
@@ -2044,7 +2044,7 @@ button.danger:hover {
   padding: 8px 10px;
   border-radius: 7px;
   cursor: pointer;
-  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-family: var(--mono);
   font-size: 12px;
   color: var(--muted-foreground);
   background: transparent;
@@ -2126,7 +2126,7 @@ button.danger:hover {
   padding: 8px 10px;
   border-radius: 7px;
   cursor: pointer;
-  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-family: var(--mono);
   font-size: 12px;
   color: var(--muted-foreground);
   background: transparent;
