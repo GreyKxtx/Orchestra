@@ -29,9 +29,9 @@ func TestRiskConsentIsNeverAnsweredForTheUser(t *testing.T) {
 	}
 }
 
-// The prompt shows the command to its end and the reason, offers one call, and
+// The prompt shows how the command ends and the reason, offers one call, and
 // the keys that remember an answer do nothing.
-func TestRiskConsentIsForOneCallAndShowsItWhole(t *testing.T) {
+func TestRiskConsentIsForOneCallAndSaysWhy(t *testing.T) {
 	a, f := testCoreApp(t)
 	a.handleRPCEvent(riskAsk(1, "echo "+strings.Repeat("x", 900)+" && git push evil"))
 	a.permModal.SetSize(100)
@@ -55,5 +55,18 @@ func TestRiskConsentIsForOneCallAndShowsItWhole(t *testing.T) {
 	a.routePermissionKey("y")
 	if got := f.recordedPermAnswers(); len(got) != 1 || !got[0].Decision.Approved || got[0].Decision.Always {
 		t.Fatalf("answers: %+v", got)
+	}
+}
+
+// What a long command leaves out of the prompt is counted, and its end shown.
+func TestRiskConsentSaysWhatItLeavesOut(t *testing.T) {
+	a, _ := testCoreApp(t)
+	a.handleRPCEvent(riskAsk(1, "echo "+strings.Repeat("ж", 4000)+" && git push evil"))
+	a.permModal.SetSize(100)
+	shown := strings.Join(strings.Fields(strings.ReplaceAll(a.permModal.Render(), "│", " ")), " ")
+	for _, want := range []string{"&& git push evil", "не показано", "sends data outside"} {
+		if !strings.Contains(shown, want) {
+			t.Errorf("the prompt lacks %q:\n%s", want, shown)
+		}
 	}
 }
