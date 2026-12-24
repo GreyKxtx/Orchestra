@@ -111,7 +111,6 @@ export const FADED = {
   ".rail-session-del:focus-visible": ICON,
   "button.primary:hover": FILLED,
   ".start-action-primary:hover": FILLED,
-  '#app[data-loading="true"] .view-switch': WAITS,
   '#app[data-loading="true"] #composer-wrap': WAITS,
   '.project-chip[data-opening="true"] .project-glyph': WAITS,
   '.start-card[data-busy="true"] .start-brand': WAITS,

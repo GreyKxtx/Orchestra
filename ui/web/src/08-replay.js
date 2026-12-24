@@ -7,7 +7,6 @@
 
   function openAgentReplay() {
     if (document.querySelector(".studio-player")) return;
-    if (document.getElementById("app").dataset.view === "browser") setView("chat");
     const modal = document.createElement("dialog");
     modal.className = "studio-player";
     modal.setAttribute("aria-label", i18n("studio.demo"));
@@ -23,9 +22,11 @@
     modal.onclose = () => {
       window.removeEventListener("message", done);
       modal.remove();
+      browserModalChanged();
     };
     modal.onclick = e => { if (e.target === modal) modal.close(); };
     modal.showModal();
+    browserModalChanged();
   }
 
   function runAgentReplay() {

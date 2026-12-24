@@ -7,13 +7,16 @@
     } catch { return raw; }
   }
 
-  async function renderWorkspaceGit(panel, conn, current, node, action, preview) {
+  async function renderWorkspaceGit(host, conn, current, node, action, preview) {
     const body = node("div", "desk-changes", i18n("files.wait"));
-    panel.append(body);
+    // Read again, the list that is there stays until the new one is.
+    const old = host.querySelector(".desk-changes");
+    if (!old) host.append(body);
     const tool = (name, input) => conn.send("tool.call", { name, input });
     try {
       const status = await tool("git.status", {all_untracked: true});
       if (!current()) return;
+      old?.replaceWith(body);
       const rows = status.output.split(/\r?\n/).filter(s => s && !s.startsWith("## "));
       const branch = node("div", "desk-branch", status.branch || "Git");
       branch.append(node("small", "", String(rows.length)));
@@ -68,6 +71,8 @@
         }
       }
     } catch (err) {
-      if (current()) body.textContent = reasonOf(err);
+      if (!current()) return;
+      old?.replaceWith(body);
+      body.textContent = reasonOf(err);
     }
   }

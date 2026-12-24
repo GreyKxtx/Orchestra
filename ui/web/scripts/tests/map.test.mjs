@@ -30,8 +30,9 @@ const checkReport = () => ({
 /** The page with the state panel open and the check answered. */
 async function openState() {
   const b = await ready(loadBundle({ dom: true }));
-  const side = () => b.elementById("app").querySelector(".graph-side");
-  const press = (text, among = b.elementById("app")) => {
+  b.globalFn("__orchPanel").open("map");
+  const side = () => b.elementById("work").querySelector(".graph-side");
+  const press = (text, among = b.elementById("work")) => {
     const btn = among.querySelectorAll("button").find((x) => x.textContent === text);
     assert.ok(btn, `no button "${text}"; there are: ${among.querySelectorAll("button").map((x) => x.textContent).join(" | ")}`);
     btn.click();
@@ -87,11 +88,42 @@ test("a check that failed says so and keeps the last report", async () => {
 });
 
 test("a graph opened before its project is reads it once the project is open", async () => {
-  const b = loadBundle({ dom: true });
-  b.elementById("view-switch").children.find((x) => /Graph/.test(x.innerHTML || x.textContent)).click();
+  const stored = { open: "1", current: "map" };
+  const localStorage = { getItem: (k) => stored[k.replace("orchestra.project.p-default.panel.", "")] ?? null, setItem() {} };
+  const b = loadBundle({ dom: true, localStorage });
   await tick();
+  assert.equal(b.globalFn("__orchPanel").current(), "map");
   assert.equal(b.sent.filter((m) => m.method === "index.graph").length, 0, "there is nothing to ask yet");
   await handshake(b);
   await tick();
   assert.equal(b.sent.filter((m) => m.method === "index.graph").length, 1);
+});
+
+test("a fitted map follows its column's width until the person moves it", async () => {
+  const b = await ready(loadBundle({ dom: true }));
+  b.globalFn("__orchPanel").open("map");
+  const canvas = b.elementById("work").querySelector(".graph-canvas");
+  let width = 800;
+  let middle = null; // the first shift of a drawing is the whole map's, the rest are labels
+  const ctx = new Proxy({}, {
+    get: (_, k) => (k === "translate" ? (x) => { middle ??= x; } : k === "measureText" ? () => ({ width: 10 }) : () => {}),
+    set: () => true,
+  });
+  canvas.getContext = () => ctx;
+  canvas.getBoundingClientRect = () => ({ top: 0, left: 0, width, height: 400, bottom: 400, right: width });
+  await answerLast(b, "index.graph", {
+    available: true,
+    nodes: [{ id: "a", group: "folder" }, { id: "a/x.go", group: "file" }],
+    links: [],
+  });
+  const links = b.elementById("work").querySelectorAll("button").find((x) => x.textContent === "Links");
+  const draw = async () => { middle = null; links.click(); await new Promise((r) => setTimeout(r, 10)); return middle; };
+  assert.equal(await draw(), 400);
+  width = 500;
+  assert.equal(await draw(), 250, "the map stays in the middle of a narrower column");
+  const at = (type, x) => canvas.dispatchEvent({ type, clientX: x, clientY: 100, pointerId: 1, preventDefault() {} });
+  at("pointerdown", 10); at("pointermove", 60); at("pointerup", 60);
+  assert.equal(await draw(), 300);
+  width = 700;
+  assert.equal(await draw(), 300, "where the person put it is theirs");
 });

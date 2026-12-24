@@ -7,8 +7,8 @@ import test from "node:test";
 import { loadBundle, settled, tick } from "./harness.mjs";
 
 /** The page with something to open popups from. */
-async function kit() {
-  const b = loadBundle({ dom: true });
+async function kit(opts) {
+  const b = loadBundle({ dom: true, ...opts });
   await tick();
   const UI = b.globalFn("__orchUI");
   assert.ok(UI, "the bundle does not offer the UI kit");
@@ -298,20 +298,20 @@ test("a toast stays while the pointer or the focus is on it, whichever leaves fi
 });
 
 test("a popup that grows over the browser's page sends the page aside", async () => {
-  const { b, UI, doc, button } = await kit();
   const bounds = [];
-  b.setTauri({
+  const tauri = {
     core: {
       invoke: async (command, args) => {
         if (command === "browser_bounds") bounds.push(args.rect.width);
         return command === "browser_cdp" ? { data: "" } : null;
       },
     },
-  });
+  };
+  const { b, UI, doc, button } = await kit({ tauri });
   b.globalFn("__orchBrowserAgentSet")({ drive: true });
   void b.globalFn("__orchBrowserPanelOp")("navigate", { url: "https://example.com" });
   await settled();
-  const stage = b.body.ownerDocument.getElementById("app").descendants().find((n) => n.className === "browser-stage");
+  const stage = b.elementById("work").descendants().find((n) => n.className === "browser-stage");
   assert.ok(stage, "the browser view is not up");
   stage.getBoundingClientRect = () => box(0, 300, 800, 600);
 

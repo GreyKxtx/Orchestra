@@ -17,16 +17,9 @@
   // devtools protocol WebView2 already speaks — which is where the screenshot,
   // the hard reload and the two Clear items come from.
   //
-  // Desktop only. In a plain browser there is no panel, so the segment is
-  // never built rather than offering something that cannot work.
+  // Desktop only. In a plain browser there is nothing to put a page in, so the
+  // tab is never offered rather than offering something that cannot work.
 
-  const browserApp = document.getElementById("app");
-  const browserSwitchEl = document.getElementById("view-switch");
-  const browserChatBtn = document.getElementById("view-chat-btn");
-  const browserTrajectoryBtn = document.getElementById("view-trajectory-btn");
-  const browserTrajectoryPane = document.getElementById("trajectory");
-
-  /** @type {any} */ let browserBtn = null;
   /** @type {any} */ let browserPane = null;
   /** @type {any} */ let browserStage = null;
   /** @type {any} */ let browserUrlEl = null;
@@ -321,8 +314,12 @@
     return t && t.core && typeof t.core.invoke === "function" ? t : null;
   }
 
+  /**
+   * Whether the page may lie over its stage. Not while the panel moves: the
+   * page is a window of the system and cannot slide with it.
+   */
   function browserViewActive() {
-    return Boolean(browserApp && browserApp.dataset && browserApp.dataset.view === "browser");
+    return panel.current() === "browser" && !panel.moving();
   }
 
   /** A line in the toolbar — the transcript is hidden while this view is up. */
@@ -431,6 +428,15 @@
     };
   }
 
+  /** What the page itself opens over everything; the chat beside the view can. */
+  const BROWSER_MODALS = ".rail-modal:not([hidden]), #diff-viewer:not(.hidden), #image-preview:not(.hidden), dialog[open]";
+
+  /** One of them came or went. */
+  function browserModalChanged() {
+    if (browserViewActive() && browserPopupsOver(browserStage)) void browserCover().then(placeBrowser);
+    else placeBrowser();
+  }
+
   /** The rectangles of every menu and list open over this view right now. */
   function browserPopupRects() {
     const out = [];
@@ -439,6 +445,7 @@
     };
     add(browserSuggestEl);
     add(document.querySelector?.(".studio-options:popover-open"));
+    for (const el of document.querySelectorAll?.(BROWSER_MODALS) || []) add(el);
     for (const p of browserPopups) add(p.menu);
     return out;
   }
@@ -551,8 +558,10 @@
       return;
     }
     if (browserUrlEl) browserUrlEl.value = address;
-    if (await browserInvoke("browser_open", { url: address, rect: browserRect() })) {
+    if (await browserInvoke("browser_open", { url: address, rect: browserViewActive() ? browserRect() : BROWSER_NOWHERE })) {
       browserOpened = true;
+      // Opened while the panel was on its way: it had no place yet.
+      placeBrowser();
       browserStatus("");
       void rememberBrowserUrl(address);
     }
@@ -816,7 +825,7 @@
     if (!url) throw new Error("url is required");
     // Bring the view up on the way: the agent driving a browser nobody can
     // see is the thing every switch here exists to prevent.
-    showBrowserView();
+    panel.open("browser");
     const before = browserOpened ? await browserPanelStatus() : { url: "" };
     const again = Boolean(before.url) && (before.url === url || browserAddress(url) === before.url);
     browserSnapRefs.clear();
@@ -1535,23 +1544,9 @@
   }
 
   function ensureBrowserView() {
-    if (browserBtn || !browserApp || !browserSwitchEl || !browserSwitchEl.appendChild) {
-      return;
-    }
-    browserBtn = document.createElement("button");
-    browserBtn.type = "button";
-    browserBtn.className = "view-segment";
-    browserBtn.setAttribute("role", "tab");
-    browserBtn.setAttribute("aria-selected", "false");
-    // A fixed string, none of it from data.
-    browserBtn.innerHTML = orchIconMarkup("access-browser", { size: "md" }) + escapeHtml(i18n("browser.title"));
-    browserBtn.addEventListener("click", () => showBrowserView());
-    browserSwitchEl.appendChild(browserBtn);
-
+    if (browserPane) return;
     browserPane = document.createElement("div");
     browserPane.className = "browser-pane";
-    browserPane.setAttribute("role", "tabpanel");
-    browserPane.setAttribute("aria-label", i18n("browser.pane_aria"));
 
     const toolbar = document.createElement("div");
     toolbar.className = "browser-toolbar";
@@ -1659,17 +1654,13 @@
     body.append(browserStage, browserSplitEl, browserDockEl);
 
     browserPane.append(toolbar, body);
-    if (browserTrajectoryPane && browserTrajectoryPane.parentNode === browserApp && browserApp.insertBefore) {
-      browserApp.insertBefore(browserPane, browserTrajectoryPane.nextSibling);
-    } else {
-      browserApp.appendChild(browserPane);
-    }
 
-    if (typeof MutationObserver === "function" && browserApp.dataset) {
-      new MutationObserver(() => syncBrowserSegment()).observe(browserApp, {
-        attributes: true,
-        attributeFilter: ["data-view"],
-      });
+    if (typeof MutationObserver === "function") {
+      const modals = new MutationObserver(browserModalChanged);
+      for (const id of ["rail-settings-modal", "diff-viewer", "image-preview"]) {
+        const el = document.getElementById(id);
+        if (el) modals.observe(el, { attributes: true, attributeFilter: ["class", "hidden"] });
+      }
     }
     if (typeof ResizeObserver === "function") {
       new ResizeObserver(() => placeBrowser()).observe(browserStage);
@@ -1692,35 +1683,32 @@
     }
   }
 
-  function showBrowserView() {
-    workspaceFiles.hide?.();
-    ensureBrowserView();
-    if (!browserApp || !browserApp.dataset) return;
-    browserApp.dataset.view = "browser";
-    syncBrowserSegment();
-  }
-
-  /** One selected segment, whichever side stamped the view. */
-  function syncBrowserSegment() {
-    const active = browserViewActive();
-    if (browserBtn && browserBtn.setAttribute) {
-      browserBtn.setAttribute("aria-selected", active ? "true" : "false");
-    }
-    if (active) {
-      for (const b of [browserChatBtn, browserTrajectoryBtn, document.getElementById("view-subagents-btn")]) {
-        if (b && b.setAttribute) b.setAttribute("aria-selected", "false");
-      }
-      placeBrowser();
-      return;
-    }
-    // Left the view: the webview goes out of sight but stays loaded, so
-    // coming back does not reload the page under it.
-    browserClosePopups();
-    if (browserOpened) {
-      browserPickArmed = false;
-      syncBrowserPickButton();
-      void browserInvoke("browser_hide", {});
-    }
+  /** The view as a tab of the panel (44-panel.js). */
+  function registerBrowserTab() {
+    panel.register({
+      id: "browser",
+      icon: "access-browser",
+      titleKey: "browser.title",
+      mount: (host) => host.append(browserPane),
+      onShow(_, { restored }) {
+        placeBrowser();
+        if (!browserOpened && !restored) browserUrlEl?.focus?.({ preventScroll: true });
+      },
+      // The page goes out of sight but stays loaded, so coming back does not
+      // load it again. The panel waits: it must be gone before anything moves.
+      onHide() {
+        browserClosePopups();
+        if (!browserOpened) return undefined;
+        browserPickArmed = false;
+        syncBrowserPickButton();
+        return browserInvoke("browser_hide", {});
+      },
+      // Its picture stands in for it while the panel is dragged.
+      onMove(moving) {
+        if (moving) void browserCover().then(placeBrowser);
+        else placeBrowser();
+      },
+    });
   }
 
   function syncBrowserPickButton() {
@@ -1742,10 +1730,9 @@
 
   (function initBrowserPanel() {
     const t = browserBridge();
-    if (!t || !browserApp || !browserSwitchEl) {
-      return;
-    }
+    if (!t) return;
     ensureBrowserView();
+    registerBrowserTab();
 
     // The pick arrives as text from a page we do not control: it becomes an
     // attachment the user still has to send, and is never read as a command.

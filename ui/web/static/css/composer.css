@@ -16,7 +16,7 @@
 }
 .wf-welcome { display: none; }
 @media (min-height: 620px) and (min-width: 720px) {
-  #app:is([data-view="chat"],:not([data-view])):not(:has(#messages .msg:is(.user,.assistant,.assistant-turn,.typing-indicator), #messages .tool-block, #overlay:not(.hidden), .composer-busy, .desk-terminal:not([hidden]))) {
+  #app:is([data-view="chat"],:not([data-view])):not(:has(#messages .msg:is(.user,.assistant,.assistant-turn,.typing-indicator), #messages .tool-block, #overlay:not(.hidden), .composer-busy)) {
     #composer-wrap { margin-bottom: clamp(30px, 26vh, 310px); }
     .wf-welcome { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin-bottom: 23px; }
   }
@@ -27,8 +27,6 @@
   #composer-wrap { padding-bottom: 10px; }
 }
 #composer-wrap { max-width: 810px; }
-#app:has(.desk-terminal:not([hidden])) #composer-wrap { margin-bottom:0; padding-bottom:12px; }
-#app:has(.desk-terminal:not([hidden])) .wf-welcome { display:none; }
 .wf-welcome h2 { font-weight: 510; }
 @media (prefers-reduced-motion:no-preference) {
   .wf-welcome { animation:desk-arrive .22s cubic-bezier(.2,.75,.3,1); }

@@ -60,6 +60,7 @@ export function loadBundle(opts = {}) {
     send(data) {
       sent.push({ url: this.url, ...JSON.parse(data) });
     }
+    close() {}
     emit(type, ev) {
       if (type === "open") this.readyState = 1;
       if (type === "close") this.readyState = 3;
@@ -295,6 +296,8 @@ export function loadBundle(opts = {}) {
   // Present before the bundle runs, as in the shell: the browser panel only
   // builds itself at load.
   if (opts.tauri) sandbox.__TAURI__ = opts.tauri;
+  // Anything else the window has in a browser: its size, a terminal library.
+  Object.assign(sandbox, opts.window);
   // What theme-boot.js leaves for the bundle.
   if (opts.lang) sandbox.__ORCH_LANG = opts.lang;
   sandbox.window = sandbox;
@@ -371,7 +374,10 @@ export function loadBundle(opts = {}) {
     inbound,
     body: sandbox.document.body,
     /** The window changes its size. */
-    resizeWindow: () => resizeHandlers.forEach((fn) => fn({})),
+    resizeWindow: (innerWidth) => {
+      if (innerWidth) sandbox.innerWidth = innerWidth;
+      resizeHandlers.forEach((fn) => fn({}));
+    },
     fetchCalls,
     setFetchResponder: (fn) => {
       fetchResponder = fn;

@@ -124,13 +124,25 @@
       "studio.monitor": "Terminal",
       "studio.fileSearch": "Search files",
       "studio.tabs": "Open tabs",
-      "studio.fit": "Toggle terminal size",
       "desk.git": "Git changes",
       "desk.quality": "Project quality",
-      "desk.terminal": "Terminal (Ctrl + `)",
       "desk.restart": "Restart shell",
-      "desk.hide": "Hide terminal",
-      "desk.stop": "End terminal session",
+      "panel.aria": "Side panel",
+      "panel.tabs_aria": "Views in the panel",
+      "panel.changes": "Changes",
+      "panel.map": "Map",
+      "panel.terminal": "Terminal",
+      "panel.log": "Log",
+      "panel.agents": "Agents",
+      "panel.add": "Open a view",
+      "panel.close_tab": "Close tab: {name}",
+      "panel.width": "Panel width",
+      "panel.fold": "Hide the panel (Ctrl + J)",
+      "panel.show": "Show the panel (Ctrl + J)",
+      "panel.max": "Widen over the chat",
+      "panel.unmax": "Back to the usual width",
+      "desk.start": "Start the terminal",
+      "desk.start_note": "The terminal is not running.",
       "desk.ended": "Shell exited. Restart to reconnect.",
       "desk.offline": "Terminal unavailable. Start Orchestra with web --terminal.",
       "desk.closeTab": "Close tab",
@@ -143,7 +155,7 @@
       "desk.problems": "Problems",
       "desk.hints": "Suggestions",
       "desk.all": "All criteria",
-      "desk.trace": "View trajectory",
+      "desk.trace": "Open the log",
       "desk.empty": "No active findings",
       "desk.activity": "Activity",
       "chrome.all_sessions": "All sessions",
@@ -292,7 +304,6 @@
       "composer.cannot_open_attachment": "Cannot open the attachment {name}.",
       "composer.attach": "Attach files",
       "browser.title": "Browser",
-      "browser.pane_aria": "Browser panel",
       "browser.back": "Back",
       "browser.forward": "Forward",
       "browser.reload": "Reload",
@@ -490,8 +501,9 @@
       "brand.ask": "a chat is waiting for you",
       "rail.aria": "Projects and sessions",
       "rail.close_settings": "Close settings",
-      "rail.width": "Sidebar width",
-      "rail.show": "Show sidebar",
+      "rail.width": "Menu width",
+      "rail.show": "Show the menu (Ctrl + B)",
+      "rail.fold": "Fold the menu (Ctrl + B)",
       "rail.search_chats": "Search chats",
       "rail.search_aria": "Search this workspace's chats",
       "rail.delete_chat": "Delete this chat",
@@ -504,13 +516,10 @@
       "files.empty": "No files found",
       "files.more": "Showing the first 25,000 files",
       "files.next": "Show more",
-      "files.expand": "Expand preview",
-      "files.shrink": "Restore preview",
       "files.partial": "Preview limited to 256 KiB",
       "files.binary": "Only text files can be previewed",
       "files.attach": "Attach to chat",
       "files.reload": "Refresh",
-      "files.close": "Close files",
       "files.home": "What shall we work on?",
       "files.graph": "Explore graph",
       "files.wait": "Loading…",
@@ -648,8 +657,6 @@
         "@file — mention files in composer",
       ].join("\n"),
 
-      "graph.title": "Graph",
-      "graph.pane_aria": "Project graph",
       "graph.depth_less": "One level of nesting less",
       "graph.depth_more": "One level of nesting more",
       "graph.files": "Files",
@@ -1168,13 +1175,25 @@
       "studio.monitor": "Терминал",
       "studio.fileSearch": "Поиск по файлам",
       "studio.tabs": "Открытые вкладки",
-      "studio.fit": "Изменить высоту терминала",
       "desk.git": "Изменения Git",
       "desk.quality": "Качество проекта",
-      "desk.terminal": "Терминал (Ctrl + `)",
       "desk.restart": "Перезапустить оболочку",
-      "desk.hide": "Свернуть терминал",
-      "desk.stop": "Завершить сеанс терминала",
+      "panel.aria": "Панель справа",
+      "panel.tabs_aria": "Вкладки панели",
+      "panel.changes": "Изменения",
+      "panel.map": "Карта",
+      "panel.terminal": "Терминал",
+      "panel.log": "Журнал",
+      "panel.agents": "Агенты",
+      "panel.add": "Открыть вкладку",
+      "panel.close_tab": "Закрыть вкладку: {name}",
+      "panel.width": "Ширина панели справа",
+      "panel.fold": "Скрыть панель (Ctrl + J)",
+      "panel.show": "Показать панель (Ctrl + J)",
+      "panel.max": "Развернуть поверх чата",
+      "panel.unmax": "Вернуть обычную ширину",
+      "desk.start": "Запустить терминал",
+      "desk.start_note": "Терминал не запущен.",
       "desk.ended": "Сеанс завершён. Нажмите «Перезапустить оболочку».",
       "desk.offline": "Нет подключения. Запустите Orchestra с параметрами web --terminal.",
       "desk.closeTab": "Закрыть вкладку",
@@ -1187,7 +1206,7 @@
       "desk.problems": "Проблемы",
       "desk.hints": "Рекомендации",
       "desk.all": "Все критерии",
-      "desk.trace": "Показать траекторию",
+      "desk.trace": "Открыть журнал",
       "desk.empty": "Нет открытых замечаний",
       "desk.activity": "Ход работы",
       "chrome.all_sessions": "Все чаты",
@@ -1338,7 +1357,6 @@
       "composer.cannot_open_attachment": "Не удалось открыть вложение {name}.",
       "composer.attach": "Прикрепить файлы",
       "browser.title": "Браузер",
-      "browser.pane_aria": "Панель браузера",
       "browser.back": "Назад",
       "browser.forward": "Вперёд",
       "browser.reload": "Обновить",
@@ -1535,8 +1553,9 @@
       "brand.ask": "чат ждёт вас",
       "rail.aria": "Проекты и чаты",
       "rail.close_settings": "Закрыть настройки",
-      "rail.width": "Ширина панели",
-      "rail.show": "Показать панель",
+      "rail.width": "Ширина меню",
+      "rail.show": "Показать меню (Ctrl + B)",
+      "rail.fold": "Свернуть меню (Ctrl + B)",
       "rail.search_chats": "Поиск по чатам",
       "rail.search_aria": "Поиск по чатам этого проекта",
       "rail.delete_chat": "Удалить этот чат",
@@ -1549,13 +1568,10 @@
       "files.empty": "Файлы не найдены",
       "files.more": "Показаны первые 25 000 файлов",
       "files.next": "Показать ещё",
-      "files.expand": "Развернуть просмотр",
-      "files.shrink": "Вернуть прежнюю ширину",
       "files.partial": "Показаны первые 256 КиБ",
       "files.binary": "Просмотр доступен только для текстовых файлов",
       "files.attach": "Прикрепить к чату",
       "files.reload": "Обновить",
-      "files.close": "Закрыть файлы",
       "files.home": "Над чем поработаем?",
       "files.graph": "Посмотреть граф",
       "files.wait": "Загрузка…",
@@ -1693,8 +1709,6 @@
         "@файл — упомянуть файлы в composer",
       ].join("\n"),
 
-      "graph.title": "Граф",
-      "graph.pane_aria": "Граф проекта",
       "graph.depth_less": "На уровень вложенности меньше",
       "graph.depth_more": "На уровень вложенности больше",
       "graph.files": "Файлы",
@@ -9028,8 +9042,7 @@
     // while it is not, or once every agent has finished.
     if (!saView.ticker) {
       saView.ticker = setInterval(() => {
-        const app = document.getElementById("app");
-        if (app && app.dataset && app.dataset.view === "subagents" && subagents.some(saBusy)) renderSubagents();
+        if (viewUp("subagents") && subagents.some(saBusy)) renderSubagents();
       }, 1000);
       if (saView.ticker && typeof saView.ticker.unref === "function") saView.ticker.unref();
     }
@@ -9798,8 +9811,8 @@
     viewSubagentsBtn.classList.toggle("hidden", n === 0);
     viewSubagentsBtn.classList.toggle("has-running", running);
     if (subagentsCountEl) subagentsCountEl.textContent = n ? String(n) : "";
-    const app = document.getElementById("app");
-    if (!n && app && app.dataset && app.dataset.view === "subagents") setView("chat");
+    if (viewHost) viewHost.agents(n, running);
+    else if (!n && viewUp("subagents")) setView("chat");
   }
 
   /** "2 running · 5 done · 1 unfinished · 1 failed", the parts there are. */
@@ -11035,9 +11048,22 @@
     return BASE_VIEWS.includes(v) ? v : "chat";
   }
 
+  /**
+   * A host with a place of its own for the views beside the chat; the web
+   * client has one (ui/web/src/46-chat-views.js), the VS Code panel does not.
+   * @type {{show: (view: string) => void, shown: (view: string) => boolean, agents: (n: number, running: boolean) => void} | null}
+   */
+  let viewHost = null;
+
+  /** Whether a view is on screen. @param {string} view */
+  function viewUp(view) {
+    return viewHost ? viewHost.shown(view) : appViewEl?.dataset?.view === view;
+  }
+
   /** @param {string} view */
   function setView(view) {
     const v = BASE_VIEWS.includes(view) ? view : "chat";
+    if (viewHost) return viewHost.show(v);
     if (appViewEl) appViewEl.dataset.view = v;
     for (const name of BASE_VIEWS) {
       const b = viewButton(name);
@@ -13269,7 +13295,6 @@
 
   function openAgentReplay() {
     if (document.querySelector(".studio-player")) return;
-    if (document.getElementById("app").dataset.view === "browser") setView("chat");
     const modal = document.createElement("dialog");
     modal.className = "studio-player";
     modal.setAttribute("aria-label", i18n("studio.demo"));
@@ -13285,9 +13310,11 @@
     modal.onclose = () => {
       window.removeEventListener("message", done);
       modal.remove();
+      browserModalChanged();
     };
     modal.onclick = e => { if (e.target === modal) modal.close(); };
     modal.showModal();
+    browserModalChanged();
   }
 
   function runAgentReplay() {
@@ -16112,6 +16139,7 @@
     // host must not skip it just because the rail is missing.
     syncStartScreen();
     workspaceFiles.sync();
+    panel.sync();
 
     paintChromeProject();
 
@@ -16314,9 +16342,7 @@
     if (!list || !currentProjectId) {
       return false;
     }
-    if (railCollapsed()) {
-      chooseRail(0, false);
-    }
+    showRail(true);
     renderProjects();
     const active = list.querySelector ? list.querySelector('.rail-session[data-active="true"]') : null;
     if (active && active.scrollIntoView) {
@@ -16402,12 +16428,14 @@
           void addProject();
         } else if (add.dataset.railAction === "new-session") {
           void newSessionIn(add.dataset.projectId || "");
+          if (railAlone()) panel.showChat();
         }
         return;
       }
       const row = ev.target && ev.target.closest ? ev.target.closest(".rail-session") : null;
       if (row) {
         void openSessionRow(row.dataset.projectId || "", row.dataset.sessionId || "");
+        if (railAlone()) panel.showChat();
         return;
       }
       const chip = ev.target && ev.target.closest ? ev.target.closest(".project-chip") : null;
@@ -16418,9 +16446,7 @@
       if (projectId === currentProjectId) {
         // Already on screen. The one useful thing the click can do is bring
         // the chats back if the sidebar was folded to the strip.
-        if (railCollapsed()) {
-          chooseRail(0, false);
-        }
+        showRail(true);
         return;
       }
       void switchProject(projectId);
@@ -16527,179 +16553,104 @@
 
   // ---- the sidebar's width ------------------------------------------------
   //
-  // Dragging its edge sets the width; clicking the edge folds the pane away
-  // and back — the strip of tiles stays either way (css/menu.css draws the folded
-  // state at the strip's width). Both are remembered, because a width you
-  // have to set again on every launch is not a width you have set.
+  // Its edge is dragged and its button folds it: the strip of projects stays
+  // (css/menu.css draws the folded state at the strip's width). Both are
+  // remembered, because a width you have to set again on every launch is not a
+  // width you have set. In a window with room for one thing at a time the whole
+  // of it goes away, and comes over the chat when asked for.
 
-  /** Narrower than this and, past the 74px strip, a chat title has nowhere to go. */
-  const RAIL_MIN = 236;
-  /** Wider than this and the sidebar is competing with the transcript. */
-  const RAIL_MAX = 520;
-  /** Dragged below this, the sidebar folds rather than becoming unusable. */
-  const RAIL_FOLD_AT = 150;
+  const RAIL_MIN = 208;
+  const RAIL_MAX = 420;
+  /** --rail-w in rail.css: the width nobody has chosen. */
+  const RAIL_OWN = 282;
 
   const railColumn = document.getElementById("project-rail");
   const railResizer = document.getElementById("rail-resizer");
+  const railFold = document.getElementById("rail-fold");
+
+  /** What the chat and the panel leave of the window (44-panel.js). */
+  let railMost = RAIL_MAX;
 
   /** @param {number} px */
   function clampRailWidth(px) {
     return Math.max(RAIL_MIN, Math.min(RAIL_MAX, Math.round(px)));
   }
 
-  /** @returns {{width: number, collapsed: boolean}} */
-  function savedRail() {
+  /** The width the person has set, or the sidebar's own. */
+  function railWidth() {
     const width = parseInt(prefs.get("railWidth", ""), 10);
-    const collapsed = prefs.get("railCollapsed", "0") === "1";
-    return { width: isFinite(width) && width > 0 ? clampRailWidth(width) : 0, collapsed };
+    return isFinite(width) && width > 0 ? clampRailWidth(width) : RAIL_OWN;
   }
 
   /**
    * Draw the sidebar. Saving it is chooseRail's, for the same reason as the
    * theme's.
-   * @param {number} width 0 keeps whatever width is set — pass one only when
-   *   changing it, so folding and unfolding never lose the dragged size.
    * @param {boolean} collapsed
    */
-  function applyRail(width, collapsed) {
-    const root = document.documentElement;
-    if (width && root && root.style && root.style.setProperty) {
-      root.style.setProperty("--rail-w", width + "px");
+  function applyRail(collapsed) {
+    document.documentElement?.style?.setProperty("--rail-w", railWidth() + "px");
+    for (const el of [railColumn, railResizer]) {
+      if (el) el.dataset.collapsed = collapsed ? "true" : "false";
     }
-    if (railColumn) {
-      railColumn.dataset.collapsed = collapsed ? "true" : "false";
-    }
-    if (railResizer) {
-      railResizer.dataset.collapsed = collapsed ? "true" : "false";
-      if (railResizer.setAttribute) {
-        railResizer.setAttribute("aria-label", i18n(collapsed ? "rail.show" : "rail.width"));
-      }
-    }
-  }
-
-  /** @param {number} width @param {boolean} collapsed */
-  function chooseRail(width, collapsed) {
-    applyRail(width, collapsed);
-    if (width) {
-      prefs.set("railWidth", String(width));
-    }
-    prefs.set("railCollapsed", collapsed ? "1" : "0");
   }
 
   function railCollapsed() {
     return Boolean(railColumn && railColumn.dataset && railColumn.dataset.collapsed === "true");
   }
 
-  /** The width the sidebar has right now, dragged or default. */
-  function railWidthNow() {
-    if (railColumn && railColumn.getBoundingClientRect) {
-      const w = railColumn.getBoundingClientRect().width;
-      if (w > 1) {
-        return clampRailWidth(w);
-      }
+  /** Room for one thing at a time (panelFit). */
+  const railAlone = () => document.documentElement?.dataset?.fit === "single";
+
+  /** Whether the sidebar is there with its chats, and not only its strip. */
+  function railShown() {
+    return railAlone() ? railColumn?.dataset.over === "true" : !railCollapsed();
+  }
+
+  /** @param {boolean} on */
+  function showRail(on) {
+    if (on === railShown()) return;
+    const held = document.activeElement;
+    const unfold = document.querySelector(".sh-menu");
+    if (railAlone()) {
+      if (on) panel.toggle(false);
+      panel.menuMoves(() => (railColumn.dataset.over = String(on)));
+    } else {
+      panel.menuMoves(() => applyRail(!on));
+      prefs.set("railCollapsed", on ? "0" : "1");
     }
-    return savedRail().width || 312;
+    // The button that was pressed is the one that is gone now.
+    if (held && (held === unfold || held === railFold)) (on ? railFold : unfold)?.focus();
   }
 
-  {
-    const start = savedRail();
-    applyRail(start.width, start.collapsed);
+  /** The panel takes the window: a sidebar lying over it goes. */
+  function putMenuAway() {
+    if (railColumn) railColumn.dataset.over = "false";
   }
 
-  if (railResizer && railResizer.addEventListener && railColumn) {
-    let dragging = false;
-    let moved = false;
-    let originLeft = 0;
-    let startX = 0;
+  applyRail(prefs.get("railCollapsed", "0") === "1");
+  railFold?.addEventListener?.("click", () => showRail(false));
 
-    const endDrag = () => {
-      if (!dragging) {
-        return;
-      }
-      dragging = false;
-      railResizer.dataset.dragging = "false";
-      if (document.body && document.body.dataset) {
-        document.body.dataset.railDrag = "false";
-      }
-      // A press that never moved is a click, and a click folds. Doing this on
-      // pointerup rather than on "click" keeps the two gestures from both
-      // firing off one press.
-      if (!moved) {
-        chooseRail(0, !railCollapsed());
-      }
-    };
+  /** @param {number} px 0 for the sidebar's own width */
+  function setRailWidth(px) {
+    prefs.set("railWidth", px ? String(clampRailWidth(px)) : "");
+    applyRail(railCollapsed());
+    panel.layout();
+  }
 
-    railResizer.addEventListener("pointerdown", (ev) => {
-      if (ev.button !== undefined && ev.button !== 0) {
-        return;
-      }
-      dragging = true;
-      moved = false;
-      const box = railColumn.getBoundingClientRect ? railColumn.getBoundingClientRect() : null;
-      originLeft = box ? box.left : 0;
-      startX = ev.clientX;
-      railResizer.dataset.dragging = "true";
-      if (document.body && document.body.dataset) {
-        document.body.dataset.railDrag = "true";
-      }
-      if (railResizer.setPointerCapture && ev.pointerId !== undefined) {
-        // Capture, or the drag dies the moment the pointer crosses into the
-        // transcript — which is where every useful drag goes.
-        try {
-          railResizer.setPointerCapture(ev.pointerId);
-        } catch (e) {
-          // Not fatal: the listeners below still fire while the button is down.
-        }
-      }
-      if (ev.preventDefault) {
-        ev.preventDefault();
-      }
-    });
+  const railEdge = railResizer?.setAttribute
+    ? UI.grip(railResizer, {
+        side: 1,
+        get: () => Math.min(railWidth(), railMost),
+        range: () => ({ min: RAIL_MIN, max: railMost }),
+        set: setRailWidth,
+        reset: () => setRailWidth(0),
+      })
+    : null;
 
-    railResizer.addEventListener("pointermove", (ev) => {
-      if (!dragging) {
-        return;
-      }
-      const want = ev.clientX - originLeft;
-      // Measured against where the press landed, not against the current
-      // width: folded, the pointer starts a whole sidebar away from the width
-      // it would set, and any jitter would then read as a drag and swallow
-      // the click that was meant to unfold it.
-      if (Math.abs(ev.clientX - startX) > 3) {
-        moved = true;
-      }
-      if (!moved) {
-        return;
-      }
-      if (want < RAIL_FOLD_AT) {
-        // Dragged shut. The width is left alone, so letting go and clicking
-        // the edge again brings back the size that was there before.
-        chooseRail(0, true);
-        return;
-      }
-      chooseRail(clampRailWidth(want), false);
-    });
-
-    railResizer.addEventListener("pointerup", endDrag);
-    railResizer.addEventListener("pointercancel", endDrag);
-
-    // The same two gestures from the keyboard, since the handle is focusable.
-    railResizer.addEventListener("keydown", (ev) => {
-      const key = ev.key;
-      if (key === "Enter" || key === " " || key === "Spacebar") {
-        chooseRail(0, !railCollapsed());
-      } else if (key === "ArrowLeft") {
-        const next = railWidthNow() - 24;
-        chooseRail(next < RAIL_FOLD_AT ? 0 : clampRailWidth(next), next < RAIL_FOLD_AT);
-      } else if (key === "ArrowRight") {
-        chooseRail(clampRailWidth(railWidthNow() + 24), false);
-      } else {
-        return;
-      }
-      if (ev.preventDefault) {
-        ev.preventDefault();
-      }
-    });
+  /** @param {number} most */
+  function limitRail(most) {
+    railMost = Math.min(RAIL_MAX, most);
+    railEdge?.refresh();
   }
 
   const railSettingsBtn = document.getElementById("rail-settings-btn");
@@ -17330,6 +17281,860 @@
     setActiveConn(ensureConn(currentProjectId));
     renderProjects();
   })();
+  // ---- the frame of the window: the menu, the chat, the panel with its tabs ----
+  //
+  // The chat stands in the middle and is always the same page. What is looked
+  // at beside it is a view in the panel on the right, one tab per view, and
+  // panel.* is the only way to show one.
+  //
+  // panel.register({ id, icon, titleKey, mount, onShow, onHide, badge, … })
+  //   A view announces itself once, while the page loads. The ids are changes,
+  //   files, map, terminal, browser, log, agents. Those marked `fixed` are
+  //   always there, the others open from the plus.
+  //
+  // What the panel calls, and when:
+  //   mount(host)   once in the life of the window, the first time the tab is
+  //                 shown. The view puts its nodes into `host` and they stay
+  //                 there: a tab that is not looked at is hidden, never drawn
+  //                 anew, so its scroll, its text and its selection are kept.
+  //                 Switching the project does not mount again.
+  //   onShow(args, { restored })
+  //                 the tab is in front, `args` being what panel.open was given.
+  //                 Again for every open() of a tab already in front. The panel
+  //                 has its final width by now and may still be sliding.
+  //                 `restored` when nobody asked for it: it was remembered, or
+  //                 its neighbour was closed. Then nothing may be started that
+  //                 costs or runs (a shell, a page) and the focus stays put.
+  //   onHide()      before the tab goes out of sight: another one comes, the
+  //                 panel folds, the project changes. It may stop its clocks. It
+  //                 may not open, close or measure the panel, take its nodes
+  //                 down or move the focus: they are still on the screen. A
+  //                 promise is waited for, briefly, before anything moves; only
+  //                 what lies over this page and not in it needs that.
+  //   onMove(on)    optional, for the same kind of view: the panel begins to
+  //                 move or to be dragged with this tab in front, and has
+  //                 stopped. Always called with false in the end, whether the
+  //                 movement finished, was cut short or never took place.
+  //   onClose()     optional: the person closed the tab. What closing ends, ends
+  //                 here; onHide alone ends nothing.
+  //   badge()       optional: { text, label, live } or null, asked after
+  //                 refresh(id) and drawn on the tab.
+  //
+  // When the project is switched, the view in front gets onHide, a movement
+  // under way ends at once, and the other project's tabs, its tab in front and
+  // its width come back; the view in front gets onShow with restored: true. The
+  // panel does not know what a view holds: a view that shows a project's things
+  // drops them itself, before panel.sync() (see 80-workspace-files.js).
+
+  const PANEL_MIN = 380;
+  const CHAT_MIN = 420;
+  /** The folded menu: the strip of projects (--rail-strip-w). */
+  const MENU_STRIP = 74;
+
+  /**
+   * How the three columns share `page` pixels. The chat's least width comes
+   * first, then the panel's; the menu gives way to both.
+   * @param {{page: number, menu?: number, want?: number, open?: boolean}} o
+   *   menu: the width the menu asks for; want: the panel's, 0 for its own.
+   * @returns {{fit: "wide" | "over" | "single", panel: number, panelMax: number, menuMax: number}}
+   */
+  function panelFit({ page, menu = 0, want = 0, open = false }) {
+    if (page <= 760) return { fit: "single", panel: page, panelMax: page, menuMax: page };
+    if (page <= 1100) {
+      const menuMax = Math.min(RAIL_MAX, page - PANEL_MIN);
+      const panelMax = page - Math.min(menu, menuMax);
+      return { fit: "over", panel: panelMax, panelMax, menuMax };
+    }
+    const own = Math.max(PANEL_MIN + 60, Math.min(680, page * 0.4));
+    const menuMax = Math.min(RAIL_MAX, page - CHAT_MIN - (open ? PANEL_MIN : 0));
+    const panelMax = page - Math.min(menu, menuMax) - CHAT_MIN;
+    return { fit: "wide", panel: Math.round(Math.min(panelMax, Math.max(PANEL_MIN, want || own))), panelMax, menuMax };
+  }
+
+  /** The views in the order they are offered; the fixed ones stand first. */
+  const PANEL_ORDER = ["changes", "files", "map", "terminal", "browser", "log", "agents"];
+
+  const panel = createPanel();
+
+  function createPanel() {
+    /** Long enough to be followed, short enough not to be waited for. */
+    const SLIDE = 180;
+    const work = document.getElementById("work");
+    const app = document.getElementById("app");
+    const header = document.getElementById("chrome-inner");
+    const root = document.documentElement;
+    /** Without a page to stand in (a test of the shared code) only the state is kept. */
+    const drawn = Boolean(work?.prepend && header?.prepend);
+
+    /** @type {Map<string, any>} every view, by id, in the order they came */
+    const specs = new Map();
+    /** @type {Map<string, any>} the hosts of the views mounted so far */
+    const hosts = new Map();
+    /** The tabs there are, in order. @type {string[]} */
+    let tabs = [];
+    /** Tabs that came by themselves, and those of them the person sent away. */
+    const offered = new Set();
+    const declined = new Set();
+    /** What is to be on screen. Replaced whole: a newer one is a newer object. */
+    let want = { on: false, id: "", args: undefined, restored: true, jump: true };
+    /** The view that had onShow and not yet onHide. */
+    let up = "";
+    /** Whether the panel has its room on screen. */
+    let open = false;
+    let full = false;
+    let running = false;
+    let moving = false;
+    /** The panel itself is on its way, in or out. */
+    let sliding = false;
+    /** Ends the wait for the movement; true when it came to its end. @type {((done: boolean) => void) | null} */
+    let endSlide = null;
+    /** @type {any[]} */
+    let slides = [];
+    /** @type {any} */ let scope = null;
+    let project = "";
+    let language = "";
+    let width = 0;
+    /** The person has touched the tabs since the project came up. */
+    let touched = false;
+    /** What the wide window has, kept while a narrow one shows less. */
+    let wideOn = false;
+    let page = panelFit({ page: Infinity });
+    /** Where Ctrl+` goes back to. @type {{on: boolean, id: string} | null} */
+    let before = null;
+    /** @type {any} */ let addMenu = null;
+
+    // ---- what is on the page -------------------------------------------------
+
+    const box = UI.el("aside", "pn");
+    box.id = "side-panel";
+    const line = UI.el("div", "pn-grip sh-grip");
+    const head = UI.el("div", "pn-head");
+    const back = tool("arrow-left", "pn-back", () => showChat());
+    back.append(UI.el("span", "pn-back-word"), UI.el("span", "pn-back-ask"));
+    const strip = UI.el("div", "pn-tabs");
+    strip.setAttribute("role", "tablist");
+    const add = tool("plus", "pn-add", openAddMenu);
+    add.setAttribute("aria-haspopup", "menu");
+    const max = tool("expand", "pn-max", () => setFull(!full));
+    const fold = tool("sidebar", "pn-fold", () => toggle(false));
+    const body = UI.el("div", "pn-body");
+    const showMenu = tool("sidebar", "sh-menu", () => showRail(true));
+    const showPanel = tool("sidebar", "sh-panel", () => toggle(true));
+
+    if (drawn) {
+      head.append(back, strip, add, UI.el("span", "pn-gap"), max, fold);
+      box.append(line, head, body);
+      work.append(box);
+      header.prepend(showMenu);
+      header.append(showPanel);
+      strip.addEventListener("keydown", stripKey);
+      // The strip is one row: a wheel over it goes along it.
+      strip.addEventListener("wheel", (e) => {
+        if (!e.deltaY || strip.scrollWidth <= strip.clientWidth) return;
+        strip.scrollLeft += e.deltaY;
+        e.preventDefault();
+      }, { passive: false });
+    }
+    const edge = drawn
+      ? UI.grip(line, {
+          side: -1,
+          get: () => page.panel,
+          range: () => ({ min: PANEL_MIN, max: page.panelMax }),
+          set: setWidth,
+          reset: () => setWidth(0),
+          hold: (on) => move(on),
+        })
+      : null;
+
+    /** @param {string} icon @param {string} cls @param {() => void} run */
+    function tool(icon, cls, run) {
+      const b = UI.el("button", "pn-tool " + cls);
+      b.type = "button";
+      b.innerHTML = orchIconMarkup(icon, { size: "md" });
+      b.addEventListener("click", run);
+      return b;
+    }
+
+    /** @param {any} node @param {string} text */
+    function name(node, text) {
+      node.title = text;
+      node.setAttribute("aria-label", text);
+    }
+
+    // ---- the tabs ------------------------------------------------------------
+
+    const place = (id) => (PANEL_ORDER.includes(id) ? PANEL_ORDER.indexOf(id) : PANEL_ORDER.length);
+    const views = () => [...specs.keys()].sort((a, b) => place(a) - place(b));
+    const fixed = () => views().filter((id) => specs.get(id).fixed);
+    const title = (id) => i18n(specs.get(id).titleKey);
+    const tabNode = (id) => [...strip.children].find((n) => n.dataset.id === id)?.firstElementChild;
+
+    function draw() {
+      if (!drawn) return;
+      UI.list(strip, tabs, (id) => id, makeTab, paintTab);
+      add.hidden = !rest().length;
+      back.lastElementChild.hidden = !document.getElementById("overlay") || document.getElementById("overlay").classList.contains("hidden");
+      const shown = tabNode(want.id)?.parentNode;
+      if (want.on) shown?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    }
+
+    /** @param {string} id */
+    function makeTab(id) {
+      const node = UI.el("div", "pn-tab");
+      node.dataset.id = id;
+      node.setAttribute("role", "presentation");
+      const pick = UI.el("button", "pn-pick");
+      pick.type = "button";
+      pick.id = "pn-tab-" + id;
+      pick.setAttribute("role", "tab");
+      pick.setAttribute("aria-controls", "pn-view-" + id);
+      pick.innerHTML = orchIconMarkup(specs.get(id).icon, { size: "md" });
+      pick.append(UI.el("span", "pn-name"), UI.el("span", "pn-badge"));
+      pick.addEventListener("click", () => openTab(id));
+      node.append(pick);
+      if (!specs.get(id).fixed) {
+        const x = tool("close", "pn-x", () => closeTab(id));
+        // Delete on the tab does the same; a second stop per tab is one too many.
+        x.tabIndex = -1;
+        node.append(x);
+        node.addEventListener("auxclick", (e) => e.button === 1 && closeTab(id));
+      }
+      return node;
+    }
+
+    /** @param {any} node @param {string} id */
+    function paintTab(node, id) {
+      const [pick, x] = node.children;
+      const on = id === want.id;
+      const mark = specs.get(id).badge?.() || null;
+      const [word, badge] = [...pick.children].slice(-2);
+      word.textContent = title(id);
+      badge.textContent = mark ? mark.text : "";
+      badge.hidden = !mark;
+      badge.dataset.live = String(Boolean(mark?.live));
+      pick.title = title(id) + (mark ? " · " + mark.label : "");
+      pick.setAttribute("aria-label", pick.title);
+      pick.setAttribute("aria-selected", String(on));
+      pick.tabIndex = on ? 0 : -1;
+      if (x) name(x, i18n("panel.close_tab", { name: title(id) }));
+    }
+
+    /** @param {any} e */
+    function stripKey(e) {
+      const at = tabs.indexOf(e.target.closest?.(".pn-tab")?.dataset.id);
+      if (at < 0 || e.ctrlKey || e.altKey || e.metaKey) return;
+      if (e.key === "Delete") {
+        closeTab(tabs[at]);
+      } else {
+        const to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: tabs.length - 1 }[e.key];
+        if (to === undefined) return;
+        openTab(tabs[(to + tabs.length) % tabs.length]);
+      }
+      e.preventDefault();
+      tabNode(want.id)?.focus();
+    }
+
+    /** The views that have no tab. */
+    const rest = () => views().filter((id) => !tabs.includes(id));
+
+    function openAddMenu() {
+      if (addMenu) return addMenu.close();
+      const menu = UI.el("div", "pn-menu");
+      menu.setAttribute("role", "menu");
+      for (const id of rest()) {
+        const row = UI.el("button", "pn-menu-row");
+        row.type = "button";
+        row.setAttribute("role", "menuitem");
+        row.innerHTML = orchIconMarkup(specs.get(id).icon, { size: "md" });
+        row.append(UI.el("span", "", title(id)));
+        row.addEventListener("click", () => {
+          addMenu?.close();
+          openTab(id);
+        });
+        menu.append(row);
+      }
+      menu.addEventListener("keydown", (e) => {
+        const rows = [...menu.children];
+        const at = rows.indexOf(document.activeElement);
+        const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: rows.length - 1 }[e.key];
+        if (to === undefined) return;
+        e.preventDefault();
+        rows[(to + rows.length) % rows.length].focus();
+      });
+      let gone = false;
+      const shown = UI.popup(add, menu, { align: "end", onClose: () => ((gone = true), (addMenu = null)) });
+      if (gone) return;
+      addMenu = shown;
+      menu.firstElementChild?.focus();
+    }
+
+    // ---- what the views and the page ask for -----------------------------------
+
+    /** @param {any} spec */
+    function register(spec) {
+      specs.set(spec.id, spec);
+      tabs = [...fixed(), ...tabs.filter((id) => !specs.get(id).fixed)];
+      if (!want.on) want.id = tabs[0] || "";
+      draw();
+    }
+
+    /** Show a view: its tab, in front, in an open panel. @param {string} id @param {any} [args] */
+    function openTab(id, args) {
+      if (!specs.has(id)) return;
+      if (!tabs.includes(id)) tabs.push(id);
+      offered.delete(id);
+      declined.delete(id);
+      wish({ on: true, id, args, restored: false, jump: false });
+      takeFocus();
+      remember();
+    }
+
+    /** Close a tab for good. @param {string} id */
+    function closeTab(id) {
+      const at = tabs.indexOf(id);
+      if (at < 0 || specs.get(id).fixed) return;
+      if (offered.delete(id)) declined.add(id);
+      const held = drawn && strip.contains(document.activeElement);
+      drop(id);
+      specs.get(id).onClose?.();
+      if (held) tabNode(want.id)?.focus();
+      remember();
+    }
+
+    /** @param {string} id */
+    function drop(id) {
+      const at = tabs.indexOf(id);
+      tabs = tabs.filter((t) => t !== id);
+      if (want.id === id) wish({ ...want, id: tabs[Math.min(at, tabs.length) - 1] || tabs[0], args: undefined, restored: true });
+      else draw();
+    }
+
+    /** A view has something to say: its tab appears and takes nothing away. @param {string} id */
+    function offer(id) {
+      if (tabs.includes(id) || declined.has(id)) return refresh(id);
+      tabs.push(id);
+      offered.add(id);
+      draw();
+    }
+
+    /** It has nothing any more. A tab the person opened stays. @param {string} id */
+    function withdraw(id) {
+      declined.delete(id);
+      if (offered.delete(id)) drop(id);
+      else refresh(id);
+    }
+
+    /** @param {string} id */
+    function refresh(id) {
+      if (tabs.includes(id)) draw();
+    }
+
+    /** Fold the panel or bring it back. @param {boolean} [on] */
+    function toggle(on = !want.on) {
+      if (on === want.on) return;
+      if (!on) giveFocusBack();
+      wish({ on, id: want.id, args: undefined, restored: false, jump: false });
+      if (on) takeFocus();
+      remember();
+    }
+
+    /** The chat is wanted: whatever lies over it goes. */
+    function showChat() {
+      if (page.fit === "single" && railShown()) showRail(false);
+      if (page.fit === "wide") setFull(false);
+      else toggle(false);
+    }
+
+    /** Over the chat, the panel covers what was pressed: the keys go on in it. */
+    function takeFocus() {
+      if (drawn && page.fit !== "wide" && !box.contains(document.activeElement)) tabNode(want.id)?.focus({ preventScroll: true });
+    }
+
+    /** The focus must not stay on what is about to be out of sight. */
+    function giveFocusBack() {
+      if (drawn && box.contains(document.activeElement)) {
+        // Hidden until the panel is folded, and a hidden button takes no focus.
+        showPanel.hidden = false;
+        showPanel.focus({ preventScroll: true });
+      }
+    }
+
+    /** The panel over the whole of the chat, until told otherwise. @param {boolean} on */
+    function setFull(on) {
+      if (full === (on && page.fit === "wide")) return;
+      full = on && page.fit === "wide";
+      layout();
+    }
+
+    // ---- from what is wanted to what is on screen ---------------------------------
+
+    /** @param {typeof want} next */
+    function wish(next) {
+      want = next;
+      if (page.fit === "wide") wideOn = next.on;
+      if (next.on && page.fit === "single") putMenuAway();
+      if (!next.on) full = false;
+      addMenu?.close();
+      draw();
+      void settle();
+    }
+
+    /** One at a time, and always towards the latest wish. */
+    async function settle() {
+      endSlide?.(false);
+      if (running) return;
+      running = true;
+      /** @type {any} */ let done = null;
+      while (done !== want) {
+        const goal = want;
+        const folds = goal.on !== open;
+        if (up && (!goal.on || up !== goal.id)) {
+          const held = leave();
+          if (held) {
+            await Promise.race([held, new Promise((r) => setTimeout(r, SLIDE))]);
+            if (goal !== want) continue;
+          }
+        }
+        if (folds) slide(goal.on, goal.jump);
+        else if (goal.jump) stopSlide();
+        if (!slides.length) arrive();
+        if (goal.on) enter(goal);
+        if (moving && slides.length) {
+          const ended = await new Promise((r) => (endSlide = r));
+          endSlide = null;
+          if (!ended) continue;
+          stopSlide();
+        }
+        arrive();
+        done = goal;
+      }
+      running = false;
+    }
+
+    function leave() {
+      const id = up;
+      up = "";
+      const host = hosts.get(id);
+      if (host) UI.closeIn(host);
+      if (moving) specs.get(id).onMove?.(false);
+      const held = specs.get(id).onHide?.();
+      return held && typeof held.then === "function" ? held : null;
+    }
+
+    /** @param {typeof want} goal */
+    function enter(goal) {
+      const spec = specs.get(goal.id);
+      if (!spec) return;
+      if (up !== goal.id) {
+        let host = hosts.get(goal.id);
+        if (!host) {
+          host = UI.el("div", "pn-view");
+          host.id = "pn-view-" + goal.id;
+          host.setAttribute("role", "tabpanel");
+          host.setAttribute("aria-labelledby", "pn-tab-" + goal.id);
+          hosts.set(goal.id, host);
+          if (drawn) body.append(host);
+          spec.mount?.(host);
+        }
+        for (const [id, h] of hosts) h.hidden = id !== goal.id;
+        up = goal.id;
+        if (moving) spec.onMove?.(true);
+      }
+      spec.onShow?.(goal.args, { restored: goal.restored });
+    }
+
+    /** The movement is over, or there was none. */
+    function arrive() {
+      if (!moving) return;
+      moving = false;
+      specs.get(up)?.onMove?.(false);
+    }
+
+    /** @param {boolean} on a drag begins, or ends */
+    function move(on) {
+      if (moving === on) return;
+      moving = on;
+      specs.get(up)?.onMove?.(on);
+    }
+
+    // ---- movement ---------------------------------------------------------------------
+
+    const calm = () => Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+
+    /**
+     * Give the panel its room or take it, once, and let what is on screen glide
+     * from where it was. The chat is laid out again a single time: a column that
+     * changed its width in every frame would wrap a long talk anew in each.
+     * @param {boolean} on @param {boolean} jump
+     */
+    function slide(on, jump) {
+      glide(() => {
+        open = on;
+        layout();
+      }, jump, on);
+    }
+
+    /**
+     * @param {() => void} change @param {boolean} jump
+     * @param {boolean} [on] where the panel goes, when it is the panel that moves
+     */
+    function glide(change, jump, on) {
+      const panelMoves = on !== undefined;
+      const still = jump || !drawn || calm() || !box.animate;
+      if (still) {
+        stopSlide();
+        change();
+        return;
+      }
+      const z = rootZoom();
+      const parts = panelMoves && page.fit !== "wide" ? [] : ["messages", "composer-wrap"].map((id) => document.getElementById(id));
+      const middle = (n) => {
+        const r = n.getBoundingClientRect();
+        return r.left + r.width / 2;
+      };
+      const left = () => app.getBoundingClientRect().left;
+      const was = { app: left(), parts: parts.map(middle), panel: box.getBoundingClientRect().left };
+      const seen = open || sliding;
+      const talk = parts[0];
+      const atEnd = talk && talk.scrollHeight - talk.scrollTop - talk.clientHeight < 2;
+      stopSlide();
+      change();
+      if (atEnd) talk.scrollTop = talk.scrollHeight;
+      const shift = was.app - left();
+      const run = (node, from, to) => {
+        if (!node.animate || Math.abs(from - to) < 1) return;
+        slides.push(node.animate([{ transform: `translateX(${from / z}px)` }, { transform: `translateX(${to / z}px)` }], {
+          duration: SLIDE,
+          easing: "cubic-bezier(0.2, 0.8, 0.2, 1)",
+          fill: "both",
+        }));
+      };
+      if (panelMoves) {
+        const at = box.getBoundingClientRect();
+        run(box, seen ? was.panel - at.left : at.width || z, on ? 0 : at.width || z);
+        sliding = slides.length > 0;
+        box.dataset.sliding = String(sliding);
+      }
+      run(app, shift, 0);
+      parts.forEach((n, i) => run(n, was.parts[i] - middle(n) - shift, 0));
+      if (!slides.length) return;
+      move(true);
+      const mine = slides;
+      const end = () => mine === slides && (endSlide ? endSlide(true) : running || stopMenu());
+      slides[0].onfinish = end;
+      // A window that is not drawn never says that the movement ended.
+      setTimeout(end, SLIDE + 60);
+    }
+
+    function stopSlide() {
+      const old = slides;
+      slides = [];
+      for (const a of old) a.cancel();
+      sliding = false;
+      box.dataset.sliding = "false";
+    }
+
+    /** The end of a movement of the menu alone. */
+    function stopMenu() {
+      stopSlide();
+      arrive();
+    }
+
+    // ---- the columns ---------------------------------------------------------------------
+
+    /** Measure the window and set the widths. Called whenever one of them may change. */
+    function layout() {
+      const inner = Number(window.innerWidth) || 0;
+      const was = page.fit;
+      page = panelFit({ page: inner ? inner / rootZoom() : Infinity, menu: railCollapsed() ? MENU_STRIP : railWidth(), want: width, open });
+      if (!inner) page = { ...page, panel: width || PANEL_MIN + 60 };
+      if (!drawn) return;
+      if (page.fit !== "wide") full = false;
+      root.dataset.fit = page.fit;
+      // On its way out the panel keeps the width it had.
+      if (open) root.style.setProperty("--pn-w", page.panel + "px");
+      root.style.setProperty("--sh-menu-max", page.menuMax + "px");
+      work.dataset.panel = String(open);
+      box.dataset.open = String(open);
+      box.dataset.full = String(full);
+      box.inert = !open;
+      showPanel.hidden = open;
+      showMenu.hidden = railShown();
+      max.innerHTML = orchIconMarkup(full ? "collapse" : "expand", { size: "md" });
+      name(max, i18n(full ? "panel.unmax" : "panel.max"));
+      edge?.refresh();
+      limitRail(page.menuMax);
+      if (was !== page.fit && project) refit(was);
+    }
+
+    /** The window crossed a breakpoint. @param {string} was */
+    function refit(was) {
+      if (page.fit !== "single") putMenuAway();
+      // Over the chat it was opened for a moment; beside it, it is part of the
+      // window and comes back as it was left there.
+      const on = page.fit === "wide" ? wideOn || want.on : was === "wide" ? false : want.on;
+      if (on !== want.on) wish({ ...want, on, args: undefined, restored: true, jump: true });
+    }
+
+    /** @param {number} px 0 for the panel's own width */
+    function setWidth(px) {
+      width = px ? Math.max(PANEL_MIN, Math.round(px)) : 0;
+      layout();
+      touched = true;
+      scope?.set("panel.width", String(width));
+    }
+
+    /** The menu folds or comes back: the same movement, without the panel. @param {() => void} change */
+    function menuMoves(change) {
+      if (running) {
+        change();
+        layout();
+        return;
+      }
+      glide(() => {
+        change();
+        layout();
+      }, page.fit === "single");
+    }
+
+    // ---- what is remembered ------------------------------------------------------------------
+
+    function remember() {
+      touched = true;
+      if (!scope) return;
+      scope.set("panel.tabs", JSON.stringify(tabs.filter((id) => !specs.get(id).fixed && !offered.has(id))));
+      scope.set("panel.current", want.id);
+      // Over the chat it is open for a moment, not as a habit.
+      if (page.fit === "wide") scope.set("panel.open", want.on ? "1" : "0");
+    }
+
+    function restore() {
+      let saved = [];
+      try {
+        const list = JSON.parse(scope.get("panel.tabs", "[]"));
+        if (Array.isArray(list)) saved = list;
+      } catch (e) {
+        // Not a list: as if nothing were remembered.
+      }
+      const known = saved.filter((id, i) => specs.has(id) && !specs.get(id).fixed && saved.indexOf(id) === i);
+      tabs = [...fixed(), ...known, ...[...offered].filter((id) => !known.includes(id))];
+      width = Number(scope.get("panel.width", "0")) || 0;
+      wideOn = scope.get("panel.open", "1") !== "0";
+      const id = scope.get("panel.current", "");
+      const next = { on: page.fit === "wide" && wideOn, id: tabs.includes(id) ? id : tabs[0] || "", args: undefined, restored: true, jump: true };
+      layout();
+      if (next.on !== want.on || next.id !== want.id || (next.on && up !== next.id)) wish(next);
+      else draw();
+    }
+
+    /** The project or the language may have changed. */
+    function sync() {
+      if (language !== currentUiLang()) {
+        language = currentUiLang();
+        translate();
+      }
+      if (project === currentProjectId) return;
+      project = currentProjectId;
+      offered.clear();
+      declined.clear();
+      before = null;
+      full = false;
+      if (up) leave();
+      touched = false;
+      scope = project ? prefs.project(project) : null;
+      if (!scope) {
+        wish({ on: false, id: fixed()[0] || "", args: undefined, restored: true, jump: true });
+        return;
+      }
+      // Until the server has answered, only what this window remembers is shown:
+      // the usual look would flash by and give way to the project's own.
+      if (scope.get("panel.open", "")) restore();
+      else wish({ on: false, id: fixed()[0] || "", args: undefined, restored: true, jump: true });
+      const asked = scope;
+      void asked.ready.then(() => {
+        // The server's answer, unless the person was quicker.
+        if (scope === asked && !touched) restore();
+      });
+    }
+
+    function translate() {
+      if (!drawn) return;
+      box.setAttribute("aria-label", i18n("panel.aria"));
+      strip.setAttribute("aria-label", i18n("panel.tabs_aria"));
+      line.setAttribute("aria-label", i18n("panel.width"));
+      name(add, i18n("panel.add"));
+      name(fold, i18n("panel.fold"));
+      name(showPanel, i18n("panel.show"));
+      name(showMenu, i18n("rail.show"));
+      back.children[1].textContent = i18n("chrome.view_chat");
+      back.lastElementChild.textContent = i18n("rail.asks");
+      layout();
+      draw();
+    }
+
+    // ---- keys -------------------------------------------------------------------------------------
+
+    /** What takes the window for itself, and what only the next Escape is for. */
+    const MODAL = ".rail-modal:not([hidden]), #diff-viewer:not(.hidden), #image-preview:not(.hidden), dialog[open]";
+    const LIGHT = [
+      ".ui-popup", ".menu.open", ".project-menu:not([hidden])", ".browser-menu:not([hidden])", "#cost-popover:not(.hidden)",
+      "#context-popover:not(.hidden)", "#palette-menu:not(.hidden)", ".sa-pop:not([hidden])", "[popover]:popover-open",
+    ].join(", ");
+    const shows = (what) => Boolean(document.querySelector(what));
+
+    /**
+     * A key of the window's own. Ctrl+B and Ctrl+J are the window's in the
+     * terminal too: folding a side is wanted most while a program runs there.
+     * What it costs is that a shell's own Ctrl+B and Ctrl+J do not reach it
+     * (tmux's prefix, a second Enter).
+     * @param {any} e @returns {(() => void) | null}
+     */
+    function hotkey(e) {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return null;
+      if (e.code === "KeyB") return () => showRail(!railShown());
+      if (e.code === "KeyJ") return () => toggle();
+      if (e.code === "Backquote" && e.ctrlKey) return toggleTerminal;
+      return null;
+    }
+
+    /** The terminal comes, or what was there before it. */
+    function toggleTerminal() {
+      if (current() !== "terminal") {
+        before = { on: want.on, id: want.id };
+        openTab("terminal");
+        return;
+      }
+      const id = before && tabs.includes(before.id) ? before.id : want.id;
+      if (before?.on && id !== "terminal") {
+        openTab(id);
+        return;
+      }
+      giveFocusBack();
+      wish({ on: false, id, args: undefined, restored: false, jump: false });
+      remember();
+    }
+
+    if (drawn) {
+      let taken = false;
+      document.addEventListener("keydown", (e) => (taken = e.key === "Escape" && (shows(MODAL) || shows(LIGHT))), true);
+      document.addEventListener("keydown", (e) => {
+        if (e.defaultPrevented || e.isComposing || !project || app.hidden) return;
+        const run = hotkey(e);
+        if (run) {
+          if (shows(MODAL)) return;
+          e.preventDefault();
+          if (!e.repeat) run();
+        } else if (e.key === "Escape" && !taken && escapes(e.target)) {
+          e.preventDefault();
+        }
+      });
+      window.addEventListener("resize", layout);
+      if (typeof MutationObserver === "function") {
+        // The page's zoom is a saved setting; no resize tells of it.
+        new MutationObserver(layout).observe(root, { attributes: true, attributeFilter: ["data-scale"] });
+        // Someone waits for an answer in the chat that the panel covers.
+        const ask = document.getElementById("overlay");
+        if (ask) new MutationObserver(draw).observe(ask, { attributes: true, attributeFilter: ["class"] });
+      }
+      layout();
+      draw();
+    }
+
+    /** One step back towards the chat. @param {any} from @returns {boolean} whether there was one */
+    function escapes(from) {
+      // A shell has its own use for the key, and so has a text half written.
+      if (from?.closest?.(".desk-console") || from?.value) return false;
+      if (page.fit === "single" && railShown()) showRail(false);
+      else if (full) setFull(false);
+      else if (page.fit !== "wide" && want.on) toggle(false);
+      else return false;
+      return true;
+    }
+
+    /** The tab in front of an open panel, or "". */
+    function current() {
+      return want.on ? want.id : "";
+    }
+
+    return {
+      register,
+      open: openTab,
+      close: closeTab,
+      current,
+      toggle,
+      showChat,
+      offer,
+      withdraw,
+      refresh,
+      sync,
+      layout,
+      menuMoves,
+      setWidth,
+      hotkey,
+      /** Sliding or being dragged: what lies over the page keeps away. */
+      moving: () => moving,
+      fit: () => page.fit,
+      menuMax: () => page.menuMax,
+      width: () => page.panel,
+      tabs: () => tabs.slice(),
+      /** Whether the panel is laid out at all, and not only kept in mind. */
+      drawn,
+    };
+  }
+
+  // For the tests, as in 65-browser-panel.js.
+  globalThis.__orchPanel = panel;
+  globalThis.__orchPanelFit = panelFit;
+  // The log of the work and the agents, beside the chat.
+  //
+  // In the VS Code panel each takes the place of the messages and data-view on
+  // #app says which is up. This page has a panel for them, so the chat stays:
+  // what the shared code asks to be shown (setView, 05f-trajectory.js) comes
+  // here through `viewHost`, and the same nodes stand in the panel's tabs.
+  function bindChatViews() {
+    if (!panel.drawn) return;
+    /** @type {Record<string, string>} the shared name of a view, and its tab */
+    const tabs = { trajectory: "log", subagents: "agents" };
+    let count = 0;
+    let running = false;
+
+    for (const [view, id, icon] of [["trajectory", "trajectory", "trajectory"], ["subagents", "subagents-bar", "task"]]) {
+      const node = document.getElementById(id);
+      panel.register({
+        id: tabs[view],
+        icon,
+        titleKey: "panel." + tabs[view],
+        mount(host) {
+          // The tab names it now; the button it was named by is hidden.
+          for (const a of ["role", "aria-labelledby"]) node.removeAttribute(a);
+          host.append(node);
+        },
+        // Drawn from its size and by a clock that stops while it is hidden.
+        onShow() {
+          if (view === "subagents") renderSubagents();
+        },
+        badge: () =>
+          view === "subagents" && count
+            ? { text: String(count), label: subagentsSummary(), live: running }
+            : null,
+      });
+    }
+
+    viewHost = {
+      show(view) {
+        if (tabs[view]) panel.open(tabs[view]);
+        else panel.showChat();
+      },
+      shown: (view) => (tabs[view] ? panel.current() === tabs[view] : true),
+      agents(n, busy) {
+        count = n;
+        running = busy;
+        if (n) panel.offer("agents");
+        else panel.withdraw("agents");
+      },
+    };
+  }
+  bindChatViews();
   // The settings panel's window, on the web.
   //
   // What the panel reads and saves in the core is SettingsHost
@@ -18675,16 +19480,9 @@
   // devtools protocol WebView2 already speaks — which is where the screenshot,
   // the hard reload and the two Clear items come from.
   //
-  // Desktop only. In a plain browser there is no panel, so the segment is
-  // never built rather than offering something that cannot work.
+  // Desktop only. In a plain browser there is nothing to put a page in, so the
+  // tab is never offered rather than offering something that cannot work.
 
-  const browserApp = document.getElementById("app");
-  const browserSwitchEl = document.getElementById("view-switch");
-  const browserChatBtn = document.getElementById("view-chat-btn");
-  const browserTrajectoryBtn = document.getElementById("view-trajectory-btn");
-  const browserTrajectoryPane = document.getElementById("trajectory");
-
-  /** @type {any} */ let browserBtn = null;
   /** @type {any} */ let browserPane = null;
   /** @type {any} */ let browserStage = null;
   /** @type {any} */ let browserUrlEl = null;
@@ -18979,8 +19777,12 @@
     return t && t.core && typeof t.core.invoke === "function" ? t : null;
   }
 
+  /**
+   * Whether the page may lie over its stage. Not while the panel moves: the
+   * page is a window of the system and cannot slide with it.
+   */
   function browserViewActive() {
-    return Boolean(browserApp && browserApp.dataset && browserApp.dataset.view === "browser");
+    return panel.current() === "browser" && !panel.moving();
   }
 
   /** A line in the toolbar — the transcript is hidden while this view is up. */
@@ -19089,6 +19891,15 @@
     };
   }
 
+  /** What the page itself opens over everything; the chat beside the view can. */
+  const BROWSER_MODALS = ".rail-modal:not([hidden]), #diff-viewer:not(.hidden), #image-preview:not(.hidden), dialog[open]";
+
+  /** One of them came or went. */
+  function browserModalChanged() {
+    if (browserViewActive() && browserPopupsOver(browserStage)) void browserCover().then(placeBrowser);
+    else placeBrowser();
+  }
+
   /** The rectangles of every menu and list open over this view right now. */
   function browserPopupRects() {
     const out = [];
@@ -19097,6 +19908,7 @@
     };
     add(browserSuggestEl);
     add(document.querySelector?.(".studio-options:popover-open"));
+    for (const el of document.querySelectorAll?.(BROWSER_MODALS) || []) add(el);
     for (const p of browserPopups) add(p.menu);
     return out;
   }
@@ -19209,8 +20021,10 @@
       return;
     }
     if (browserUrlEl) browserUrlEl.value = address;
-    if (await browserInvoke("browser_open", { url: address, rect: browserRect() })) {
+    if (await browserInvoke("browser_open", { url: address, rect: browserViewActive() ? browserRect() : BROWSER_NOWHERE })) {
       browserOpened = true;
+      // Opened while the panel was on its way: it had no place yet.
+      placeBrowser();
       browserStatus("");
       void rememberBrowserUrl(address);
     }
@@ -19474,7 +20288,7 @@
     if (!url) throw new Error("url is required");
     // Bring the view up on the way: the agent driving a browser nobody can
     // see is the thing every switch here exists to prevent.
-    showBrowserView();
+    panel.open("browser");
     const before = browserOpened ? await browserPanelStatus() : { url: "" };
     const again = Boolean(before.url) && (before.url === url || browserAddress(url) === before.url);
     browserSnapRefs.clear();
@@ -20193,23 +21007,9 @@
   }
 
   function ensureBrowserView() {
-    if (browserBtn || !browserApp || !browserSwitchEl || !browserSwitchEl.appendChild) {
-      return;
-    }
-    browserBtn = document.createElement("button");
-    browserBtn.type = "button";
-    browserBtn.className = "view-segment";
-    browserBtn.setAttribute("role", "tab");
-    browserBtn.setAttribute("aria-selected", "false");
-    // A fixed string, none of it from data.
-    browserBtn.innerHTML = orchIconMarkup("access-browser", { size: "md" }) + escapeHtml(i18n("browser.title"));
-    browserBtn.addEventListener("click", () => showBrowserView());
-    browserSwitchEl.appendChild(browserBtn);
-
+    if (browserPane) return;
     browserPane = document.createElement("div");
     browserPane.className = "browser-pane";
-    browserPane.setAttribute("role", "tabpanel");
-    browserPane.setAttribute("aria-label", i18n("browser.pane_aria"));
 
     const toolbar = document.createElement("div");
     toolbar.className = "browser-toolbar";
@@ -20317,17 +21117,13 @@
     body.append(browserStage, browserSplitEl, browserDockEl);
 
     browserPane.append(toolbar, body);
-    if (browserTrajectoryPane && browserTrajectoryPane.parentNode === browserApp && browserApp.insertBefore) {
-      browserApp.insertBefore(browserPane, browserTrajectoryPane.nextSibling);
-    } else {
-      browserApp.appendChild(browserPane);
-    }
 
-    if (typeof MutationObserver === "function" && browserApp.dataset) {
-      new MutationObserver(() => syncBrowserSegment()).observe(browserApp, {
-        attributes: true,
-        attributeFilter: ["data-view"],
-      });
+    if (typeof MutationObserver === "function") {
+      const modals = new MutationObserver(browserModalChanged);
+      for (const id of ["rail-settings-modal", "diff-viewer", "image-preview"]) {
+        const el = document.getElementById(id);
+        if (el) modals.observe(el, { attributes: true, attributeFilter: ["class", "hidden"] });
+      }
     }
     if (typeof ResizeObserver === "function") {
       new ResizeObserver(() => placeBrowser()).observe(browserStage);
@@ -20350,35 +21146,32 @@
     }
   }
 
-  function showBrowserView() {
-    workspaceFiles.hide?.();
-    ensureBrowserView();
-    if (!browserApp || !browserApp.dataset) return;
-    browserApp.dataset.view = "browser";
-    syncBrowserSegment();
-  }
-
-  /** One selected segment, whichever side stamped the view. */
-  function syncBrowserSegment() {
-    const active = browserViewActive();
-    if (browserBtn && browserBtn.setAttribute) {
-      browserBtn.setAttribute("aria-selected", active ? "true" : "false");
-    }
-    if (active) {
-      for (const b of [browserChatBtn, browserTrajectoryBtn, document.getElementById("view-subagents-btn")]) {
-        if (b && b.setAttribute) b.setAttribute("aria-selected", "false");
-      }
-      placeBrowser();
-      return;
-    }
-    // Left the view: the webview goes out of sight but stays loaded, so
-    // coming back does not reload the page under it.
-    browserClosePopups();
-    if (browserOpened) {
-      browserPickArmed = false;
-      syncBrowserPickButton();
-      void browserInvoke("browser_hide", {});
-    }
+  /** The view as a tab of the panel (44-panel.js). */
+  function registerBrowserTab() {
+    panel.register({
+      id: "browser",
+      icon: "access-browser",
+      titleKey: "browser.title",
+      mount: (host) => host.append(browserPane),
+      onShow(_, { restored }) {
+        placeBrowser();
+        if (!browserOpened && !restored) browserUrlEl?.focus?.({ preventScroll: true });
+      },
+      // The page goes out of sight but stays loaded, so coming back does not
+      // load it again. The panel waits: it must be gone before anything moves.
+      onHide() {
+        browserClosePopups();
+        if (!browserOpened) return undefined;
+        browserPickArmed = false;
+        syncBrowserPickButton();
+        return browserInvoke("browser_hide", {});
+      },
+      // Its picture stands in for it while the panel is dragged.
+      onMove(moving) {
+        if (moving) void browserCover().then(placeBrowser);
+        else placeBrowser();
+      },
+    });
   }
 
   function syncBrowserPickButton() {
@@ -20400,10 +21193,9 @@
 
   (function initBrowserPanel() {
     const t = browserBridge();
-    if (!t || !browserApp || !browserSwitchEl) {
-      return;
-    }
+    if (!t) return;
     ensureBrowserView();
+    registerBrowserTab();
 
     // The pick arrives as text from a page we do not control: it becomes an
     // attachment the user still has to send, and is never read as a command.
@@ -20751,7 +21543,7 @@
   }
   // ---- the Graph view -------------------------------------------------------
   //
-  // A third segment beside Chat and Trajectory: the shape of the project, read
+  // A tab of the panel beside the chat: the shape of the project, read
   // from the code knowledge graph the core keeps (.orchestra/ckg.db, over
   // index.graph). The workspace sits in the middle with the files that answer
   // to no folder; every ring outwards is one more level of nesting, and a
@@ -20761,12 +21553,7 @@
   // selected, its neighbours and — for a file — its functions with the first
   // lines of each, read back with index.outline.
   //
-  // Built at runtime, like the project label in the header: everything inside
-  // #app is byte-identical with the VS Code webview's markup, and the editor
-  // has its own graph viewer. The shared switch (05f-trajectory.js) knows two
-  // views and stamps data-view on #app; this segment stamps "graph" the same
-  // way and follows the attribute back, so either side's click leaves exactly
-  // one segment selected.
+  // Built at runtime and web-only: the editor has its own graph viewer.
 
   const GRAPH_LEVEL = "file";
   /** Past this many drawn nodes the picture folds a level of nesting away. */
@@ -20777,13 +21564,6 @@
   const GRAPH_RING_MIN = 110;
   const GRAPH_RING_MAX = 460;
 
-  const graphApp = document.getElementById("app");
-  const graphSwitchEl = document.getElementById("view-switch");
-  const graphTrajectoryBtn = document.getElementById("view-trajectory-btn");
-  const graphChatBtn = document.getElementById("view-chat-btn");
-  const graphTrajectoryPane = document.getElementById("trajectory");
-
-  /** @type {any} */ let graphBtn = null;
   /** @type {any} */ let graphPane = null;
   /** @type {any} */ let graphStage = null;
   /** @type {any} */ let graphCanvas = null;
@@ -20812,11 +21592,8 @@
   let graphOpenSymbol = -1;
 
   function graphViewActive() {
-    return Boolean(graphApp && graphApp.dataset && graphApp.dataset.view === "graph");
+    return panel.current() === "map";
   }
-
-  /* The Graph segment's icon, at the size the other two segments use. */
-  const GRAPH_ICON = orchIconMarkup("graph", { size: "md" });
 
   /** One colour per language, so a ring of files says what it is made of. */
   const GRAPH_LANG_COLORS = {
@@ -20864,34 +21641,9 @@
   }
 
   function ensureGraphView() {
-    if (graphBtn || !graphApp || !graphSwitchEl || !graphSwitchEl.appendChild) {
-      return;
-    }
-    graphBtn = document.createElement("button");
-    graphBtn.type = "button";
-    graphBtn.className = "view-segment";
-    graphBtn.setAttribute("role", "tab");
-    graphBtn.setAttribute("aria-selected", "false");
-    // A fixed string, none of it from data.
-    graphBtn.innerHTML = GRAPH_ICON + escapeHtml(i18n("graph.title"));
-    graphBtn.addEventListener("click", () => showGraphView());
-    graphBtn.addEventListener("keydown", (e) => {
-      if (e.key === "ArrowLeft" && graphTrajectoryBtn && graphTrajectoryBtn.click) {
-        e.preventDefault();
-        graphTrajectoryBtn.click();
-        if (graphTrajectoryBtn.focus) graphTrajectoryBtn.focus();
-      }
-    });
-    if (graphTrajectoryBtn && graphTrajectoryBtn.parentNode === graphSwitchEl && graphSwitchEl.insertBefore) {
-      graphSwitchEl.insertBefore(graphBtn, graphTrajectoryBtn.nextSibling);
-    } else {
-      graphSwitchEl.appendChild(graphBtn);
-    }
-
+    if (graphPane) return;
     graphPane = document.createElement("div");
     graphPane.className = "graph-pane";
-    graphPane.setAttribute("role", "tabpanel");
-    graphPane.setAttribute("aria-label", i18n("graph.pane_aria"));
 
     const toolbar = document.createElement("div");
     toolbar.className = "graph-toolbar";
@@ -20947,23 +21699,13 @@
     body.append(graphStage, graphSideEl);
     graphPane.append(toolbar, body);
 
-    if (graphTrajectoryPane && graphTrajectoryPane.parentNode === graphApp && graphApp.insertBefore) {
-      graphApp.insertBefore(graphPane, graphTrajectoryPane.nextSibling);
-    } else {
-      graphApp.appendChild(graphPane);
-    }
     bindGraphCanvas();
     syncGraphControls();
     renderGraphSide();
 
-    if (typeof MutationObserver === "function" && graphApp.dataset) {
-      new MutationObserver(() => syncGraphSegment()).observe(graphApp, {
-        attributes: true,
-        attributeFilter: ["data-view"],
-      });
-    }
     if (typeof ResizeObserver === "function") {
-      new ResizeObserver(() => scheduleGraphDraw()).observe(graphPane);
+      // The stage, not the pane: the side beside it takes width of its own.
+      new ResizeObserver(() => scheduleGraphDraw()).observe(graphStage);
     }
   }
 
@@ -20989,31 +21731,6 @@
     return b;
   }
 
-  function showGraphView() {
-    ensureGraphView();
-    if (!graphApp || !graphApp.dataset) {
-      return;
-    }
-    graphApp.dataset.view = "graph";
-    syncGraphSegment();
-    void loadGraph(false);
-  }
-
-  /** One selected segment, whichever side stamped the view. */
-  function syncGraphSegment() {
-    const active = graphViewActive();
-    if (graphBtn && graphBtn.setAttribute) {
-      graphBtn.setAttribute("aria-selected", active ? "true" : "false");
-    }
-    if (active) {
-      for (const b of [graphChatBtn, graphTrajectoryBtn, document.getElementById("view-subagents-btn")]) {
-        if (b && b.setAttribute) b.setAttribute("aria-selected", "false");
-      }
-      void loadGraph(false);
-      scheduleGraphDraw();
-    }
-  }
-
   /** @param {number} by */
   function stepGraphDepth(by) {
     if (!graphTree) return;
@@ -21027,18 +21744,12 @@
 
   /**
    * Relabel what was built once, when the language changes. The view's chrome
-   * is created on first open and never rebuilt, so without this the segment
-   * and its tool buttons keep whichever language was in force back then.
+   * is created on first open and never rebuilt, so without this its
+   * tool buttons keep whichever language was in force back then.
    */
   function relabelGraphChrome() {
-    if (!graphBtn) {
-      return;
-    }
-    graphBtn.innerHTML = GRAPH_ICON + escapeHtml(i18n("graph.title"));
-    if (graphPane) {
-      graphPane.setAttribute("aria-label", i18n("graph.pane_aria"));
-      applyStaticI18n(graphPane);
-    }
+    if (!graphPane) return;
+    applyStaticI18n(graphPane);
     // After applyStaticI18n, which would otherwise undo the state-dependent
     // titles the two toggles carry.
     syncGraphControls();
@@ -21448,6 +22159,7 @@
       tx: keep ? keep.tx : 0,
       ty: keep ? keep.ty : 0,
       fitPending: !keep,
+      moved: keep ? keep.moved : false, // by the person: a new size leaves it there
     };
     graphHover = null;
     syncGraphControls();
@@ -21471,6 +22183,7 @@
     s.scale = Math.max(0.04, Math.min(2.5, Math.min((width - 32) / span, (height - 32) / span)));
     s.tx = width / 2;
     s.ty = height / 2;
+    s.moved = false;
   }
 
   function scheduleGraphDraw() {
@@ -21491,6 +22204,7 @@
     if (graphCanvas.width !== Math.floor(width * dpr) || graphCanvas.height !== Math.floor(height * dpr)) {
       graphCanvas.width = Math.floor(width * dpr);
       graphCanvas.height = Math.floor(height * dpr);
+      if (graphLayout && !graphLayout.moved) graphLayout.fitPending = true;
     }
     const ctx = graphCanvas.getContext("2d");
     if (!ctx) return;
@@ -21739,6 +22453,7 @@
         if (graphDrag.moved > 3) {
           graphLayout.tx += dx;
           graphLayout.ty += dy;
+          graphLayout.moved = true;
           graphCanvas.classList.add("dragging");
           showGraphCard(null);
           scheduleGraphDraw();
@@ -21781,6 +22496,7 @@
         graphLayout.ty = p.sy - p.y * next;
         graphLayout.scale = next;
         graphLayout.fitPending = false;
+        graphLayout.moved = true;
         scheduleGraphDraw();
       },
       { passive: false }
@@ -22125,7 +22841,26 @@
     });
   }
 
-  ensureGraphView();
+  // The map as a tab of the panel (44-panel.js).
+  panel.register({
+    id: "map",
+    icon: "graph",
+    titleKey: "panel.map",
+    fixed: true,
+    mount(host) {
+      ensureGraphView();
+      host.append(graphPane);
+    },
+    /** @param {{check?: boolean}} [args] check: the project's state beside the map */
+    onShow(args) {
+      if (args?.check) {
+        if (!graphCheckOpen) toggleGraphCheck();
+        else if (!graphCheckReport()) void runGraphCheck();
+      }
+      void loadGraph(false);
+      scheduleGraphDraw();
+    },
+  });
   // ---- the turn rail ----------------------------------------------------------
   //
   // One short bar per message of the person's own, down the right edge of
@@ -22386,29 +23121,22 @@
     };
   }
   // The terminal belongs to the current browser session, never to the model.
-  function workspaceControls(node, action, chrome, changes, closePanel) {
+  function workspaceControls(node, action) {
     const rail = document.getElementById("project-rail");
     const nav = node("div", "desk-nav");
     const sample = action("play", i18n("studio.demo"), openAgentReplay, true);
     document.querySelector(".start-brand")?.append(sample);
-    const shortcuts = node("div", "desk-shortcuts");
     const dock = node("section", "desk-terminal");
-    dock.hidden = true;
     const bar = node("div", "desk-bar");
     const hostEl = node("div", "desk-console");
-    dock.append(bar, hostEl);
-    document.getElementById("app").append(dock);
+    // Stands where the shell will be while there is none.
+    const start = node("div", "desk-start");
+    dock.append(bar, start, hostEl);
     rail.prepend(nav);
-    chrome.append(shortcuts);
     const options = composerOptions(node, action);
     const shellPath = node("span", "desk-shell-path");
     const tool = node("div", "desk-shell-label");
-    const quality = action("activity", "", () => {
-      closePanel();
-      showGraphView();
-      if (!graphCheckOpen) toggleGraphCheck();
-      else if (!graphCheckReport()) void runGraphCheck();
-    });
+    const quality = action("activity", "", () => panel.open("map", { check: true }));
     quality.classList.add("desk-quality");
     const details = node("div", "trust-panel");
     details.popover = "auto";
@@ -22422,7 +23150,6 @@
     });
     trust.classList.add("desk-trust");
     trust.popoverTargetElement = details;
-    const git = action("git", "", changes);
     function context() {
       const project = known.find(p => p.id === currentProjectId);
       shellPath.textContent = project?.name || "";
@@ -22434,7 +23161,7 @@
       quality.title = i18n("desk.quality") + " · " + shellPath.textContent;
       quality.setAttribute("aria-label", quality.title);
     }
-    let socket, terminal, observer, terminalButton;
+    let socket, terminal, observer;
 
     function reset() {
       details.hidePopover?.();
@@ -22443,10 +23170,9 @@
       terminal?.dispose();
       socket = terminal = observer = null;
       hostEl.replaceChildren();
-      dock.hidden = true;
-      dock.classList.remove("desk-tall");
+      delete dock.dataset.state;
+      start.hidden = false;
       options.close();
-      terminalButton?.setAttribute("aria-expanded", "false");
     }
 
     // The terminal paints on its own canvas, so it is handed the colours and
@@ -22462,6 +23188,7 @@
     window.matchMedia?.("(prefers-color-scheme: dark)").addEventListener?.("change", recolour);
 
     function startTerminal() {
+      start.hidden = true;
       const term = new window.Terminal({
         cursorBlink: true, fontFamily: "monospace",
         fontSize: 14, lineHeight: 1.32, scrollback: 4000,
@@ -22486,7 +23213,8 @@
       socket = ws;
       ws.binaryType = "arraybuffer";
       const size = () => {
-        if (dock.hidden || terminal !== term) return;
+        // Out of sight it has no size to be fitted to.
+        if (panel.current() !== "terminal" || terminal !== term) return;
         fit.fit();
         if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ cols: term.cols, rows: term.rows }));
       };
@@ -22506,17 +23234,26 @@
       term.onData(text => {
         if (ws.readyState === WebSocket.OPEN) ws.send(new TextEncoder().encode(text));
       });
-      term.attachCustomKeyEventHandler(e => !(e.ctrlKey && e.code === "Backquote"));
+      // The window's own keys go on to the page (44-panel.js says which and why).
+      term.attachCustomKeyEventHandler(e => !panel.hotkey(e));
     }
 
-    function toggleTerminal() {
+    function useTerminal() {
       if (!currentProjectId) return;
-      dock.hidden = !dock.hidden;
-      terminalButton.setAttribute("aria-expanded", String(!dock.hidden));
-      if (dock.hidden) return;
       if (!terminal) startTerminal();
       terminal.focus();
     }
+
+    panel.register({
+      id: "terminal",
+      icon: "terminal",
+      titleKey: "panel.terminal",
+      mount: (host) => host.append(dock),
+      // A shell is a program on the person's computer: a tab that was only
+      // remembered shows where to start it.
+      onShow: (_, { restored }) => { if (!restored) useTerminal(); },
+      onClose: reset,
+    });
 
     function translate() {
       const btn = (icon, key, run) => action(icon, i18n(key), run, true);
@@ -22527,28 +23264,19 @@
       const projects = node("div", "desk-caption", i18n("rail.workspaces_aria"));
       projects.append(action("plus", i18n("rail.add_workspace"), () => addProject()));
       nav.replaceChildren(
-        btn("compose", "chrome.new_chat", () => { setView("chat"); void newSessionIn(currentProjectId); }),
+        btn("compose", "chrome.new_chat", () => { panel.showChat(); void newSessionIn(currentProjectId); }),
         btn("play", "studio.demo", openAgentReplay),
         projects
       );
-      terminalButton = action("terminal", i18n("desk.terminal"), toggleTerminal);
-      terminalButton.setAttribute("aria-expanded", String(!dock.hidden));
-      git.title = i18n("desk.git");
-      git.setAttribute("aria-label", git.title);
-      shortcuts.replaceChildren(git, terminalButton);
+      start.replaceChildren(node("p", "", i18n("desk.start_note")), btn("play", "desk.start", useTerminal));
       tool.innerHTML = orchIconMarkup("terminal", {size:"md"});
       tool.append(node("strong","", /Win/.test(navigator.platform) ? "PowerShell" : i18n("studio.monitor")), shellPath);
-      bar.replaceChildren(tool,
-        action("expand", i18n("studio.fit"), () => dock.classList.toggle("desk-tall")),
-        action("reload", i18n("desk.restart"), () => { reset(); toggleTerminal(); }),
-        action("minus", i18n("desk.hide"), toggleTerminal),
-        action("close", i18n("desk.stop"), reset));
+      bar.replaceChildren(tool, action("reload", i18n("desk.restart"), () => { reset(); useTerminal(); }));
       const gear = document.getElementById("rail-settings-btn");
       if (gear) gear.dataset.caption = i18n("chrome.settings");
       for (const [tab,key] of [[document.getElementById("view-chat-btn"),"chrome.view_chat"],
         [document.getElementById("view-subagents-btn"),"chrome.subagents"],
-        [document.getElementById("view-trajectory-btn"),"chrome.view_trajectory"],
-        [graphBtn,"graph.title"],[browserBtn,"browser.title"]]) {
+        [document.getElementById("view-trajectory-btn"),"chrome.view_trajectory"]]) {
         if (!tab) continue;
         tab.title = i18n(key);
         tab.setAttribute("aria-label",tab.title);
@@ -22557,14 +23285,7 @@
       if (children && !children.querySelector("svg")) children.insertAdjacentHTML?.("afterbegin", orchIconMarkup("task", {size:"md"}));
     }
 
-    document.addEventListener("keydown", e => {
-      if (e.defaultPrevented || !currentProjectId || document.getElementById("app").hidden) return;
-      if (e.ctrlKey && e.code === "Backquote" && !e.repeat) {
-        e.preventDefault();
-        toggleTerminal();
-      }
-    });
-    return { reset, translate, context, git, quality, trust };
+    return { reset, translate, context, quality, trust };
   }
 
   /**
@@ -22631,13 +23352,16 @@
     } catch { return raw; }
   }
 
-  async function renderWorkspaceGit(panel, conn, current, node, action, preview) {
+  async function renderWorkspaceGit(host, conn, current, node, action, preview) {
     const body = node("div", "desk-changes", i18n("files.wait"));
-    panel.append(body);
+    // Read again, the list that is there stays until the new one is.
+    const old = host.querySelector(".desk-changes");
+    if (!old) host.append(body);
     const tool = (name, input) => conn.send("tool.call", { name, input });
     try {
       const status = await tool("git.status", {all_untracked: true});
       if (!current()) return;
+      old?.replaceWith(body);
       const rows = status.output.split(/\r?\n/).filter(s => s && !s.startsWith("## "));
       const branch = node("div", "desk-branch", status.branch || "Git");
       branch.append(node("small", "", String(rows.length)));
@@ -22692,15 +23416,16 @@
         }
       }
     } catch (err) {
-      if (current()) body.textContent = reasonOf(err);
+      if (!current()) return;
+      old?.replaceWith(body);
+      body.textContent = reasonOf(err);
     }
   }
   // A read-only companion to the chat. Both requests go through the active
   // project's tool permissions, just like the composer's @ picker.
   const workspaceFiles = (() => {
-    const chrome = document.getElementById("chrome-inner");
     const composer = document.getElementById("composer-wrap");
-    if (!chrome?.append || !composer?.prepend) return { sync() {}, preview() {} };
+    if (!composer?.prepend) return { sync() {}, preview() {} };
 
     function node(tag, cls, text) {
       const el = document.createElement(tag);
@@ -22719,22 +23444,18 @@
       return b;
     }
 
-    const panel = node("aside", "wf-panel");
-    panel.hidden = true;
-    panel.id = "workspace-files";
-    document.body.append(panel);
-    const toggle = node("button", "wf-action wf-toggle");
-    toggle.type = "button";
-    toggle.setAttribute("aria-controls", panel.id);
-    toggle.addEventListener("click", () => panel.hidden || gitOpen ? browse() : close());
-    chrome.append(toggle);
+    const view = node("div", "wf-panel");
+    const review = node("div", "wf-panel");
     const welcome = node("div", "wf-welcome");
     composer.prepend(welcome);
     const tabs = new Map();
-    let gitOpen = false;
-    const desk = workspaceControls(node, action, chrome, () => gitOpen ? close() : changes(), close);
+    const desk = workspaceControls(node, action);
 
     let project, language, request = 0, files = null, folder = "", query = "", path = "";
+    /** Whether the view holds what it should; if not, it is drawn when shown. */
+    let drawn = false;
+    /** The same for the changes: what was read may not be so any more. */
+    let read = false, reading = 0;
     const search = node("input", "wf-search");
     search.type = "search";
     const list = node("div", "wf-list");
@@ -22761,66 +23482,82 @@
         if (graphCheckOpen && graphViewActive()) renderGraphSide();
         tabs.clear();
         desk.reset();
-        close();
+        clear();
       }
       if (language === currentUiLang()) return;
       language = currentUiLang();
       desk.translate();
-      panel.setAttribute("aria-label", i18n("files.title"));
-      toggle.title = i18n("files.open") + " (Ctrl+P)";
-      toggle.innerHTML = orchIconMarkup("folder", { size: "md" });
-      toggle.setAttribute("aria-label",i18n("files.title"));
       search.placeholder = i18n("files.search");
       search.setAttribute("aria-label", search.placeholder);
       const logo = node("div", "studio-mark");
       logo.innerHTML = mark("idle");
       welcome.replaceChildren(logo,node("h2", "", i18n("files.home")));
-      if (!panel.hidden) gitOpen ? changes() : path ? preview(path) : browse(folder);
+      drawn = read = false;
+      review.replaceChildren();
+      redraw();
     }
 
-    function close() {
-      gitOpen = false;
-      desk.git.setAttribute("aria-expanded", "false");
+    /** The project changed: nothing of the last one stays, answers to come included. */
+    function clear() {
       request++;
-      if (panel.contains(document.activeElement)) toggle.focus();
-      panel.hidden = true;
-      panel.classList.remove("wf-wide");
-      panel.replaceChildren();
+      reading++;
+      drawn = read = false;
+      view.replaceChildren();
+      review.replaceChildren();
       list.replaceChildren();
-      toggle.setAttribute("aria-expanded", "false");
       files = null;
       search.value = folder = path = query = "";
     }
 
+    /** Draw what is in front and no longer holds. */
+    function redraw() {
+      // A core that is still starting says "ready" when there is someone to ask.
+      if (!composerConn()?.isOpen()) return;
+      if (panel.current() === "files" && !drawn) path ? preview(path) : browse(folder, false, false);
+      if (panel.current() === "changes" && !read) changes();
+    }
+
+    panel.register({
+      id: "changes",
+      icon: "diff",
+      titleKey: "panel.changes",
+      fixed: true,
+      mount: (host) => host.append(review),
+      onShow: redraw,
+    });
+    panel.register({
+      id: "files",
+      icon: "folder",
+      titleKey: "files.title",
+      mount: (host) => host.append(view),
+      /** @param {{file?: string, line?: number, find?: boolean}} [args] a file to read, or the search to type in */
+      onShow(args) {
+        if (args?.file) preview(args.file, args.line);
+        else if (args?.find) browse();
+        else redraw();
+      },
+    });
+
+    // The connection came up, or the agent has just written: what was read of
+    // the changes may be old. A patch that is open is being read; it stays.
+    window.addEventListener("message", (e) => {
+      const type = e.data?.type;
+      if (type !== "ready" && type !== "turnComplete" && type !== "pendingCleared") return;
+      if (review.querySelector('[aria-expanded="true"]')) return;
+      read = false;
+      redraw();
+    });
+
     function header(title, back, reload) {
-      if (document.getElementById("app").dataset.view === "browser") setView("chat");
-      desk.git.setAttribute("aria-expanded", "false");
-      gitOpen = false;
-      panel.hidden = false;
-      toggle.setAttribute("aria-expanded", "true");
+      drawn = true;
       const bar = node("div", "wf-head");
-      if (!path) panel.classList.remove("wf-wide");
       if (back) bar.append(action("arrow-left", i18n("files.title"), back));
       const location = path ? path.split("/").slice(0,-1).join("  /  ") : "";
       const name = node("strong", "", path ? location || workspaceRootNow().split(/[\\/]/).pop() || i18n("files.title") : title);
       name.title = title;
-      bar.append(name);
-      if (path) {
-        const expand = () => {
-          const wide = panel.classList.contains("wf-wide");
-          return action(wide ? "collapse" : "expand", i18n(wide ? "files.shrink" : "files.expand"), e => {
-            panel.classList.toggle("wf-wide");
-            const next = expand();
-            e.currentTarget.replaceWith(next);
-            next.focus();
-          });
-        };
-        bar.append(expand());
-      }
-      bar.append(action("reload", i18n("files.reload"), reload),
-        action("close", i18n("files.close"), close));
-      panel.replaceChildren(bar);
-      if (tabs.size && title !== i18n("desk.git")) {
+      bar.append(name, action("reload", i18n("files.reload"), reload));
+      view.replaceChildren(bar);
+      if (tabs.size) {
         const strip = node("div", "wf-tabs");
         strip.setAttribute("aria-label", i18n("studio.tabs"));
         strip.addEventListener("wheel", e => {
@@ -22851,7 +23588,7 @@
           strip.append(tab);
         }
         strip.append(action("plus", i18n("files.open"), () => browse()));
-        panel.append(strip);
+        view.append(strip);
         const active = strip.querySelector('[aria-pressed="true"]');
         active?.scrollIntoView({ block: "nearest", inline: "nearest" });
       }
@@ -22861,12 +23598,14 @@
     function changes() {
       const conn = composerConn();
       if (!conn) return;
-      path = "";
-      const id = header(i18n("desk.git"), null, changes);
-      gitOpen = true;
-      desk.git.setAttribute("aria-expanded", "true");
-      toggle.setAttribute("aria-expanded", "false");
-      renderWorkspaceGit(panel, conn, () => request === id, node, action, preview);
+      read = true;
+      const id = ++reading;
+      if (!review.childElementCount) {
+        const bar = node("div", "wf-head");
+        bar.append(node("strong", "", i18n("desk.git")), action("reload", i18n("files.reload"), changes));
+        review.append(bar);
+      }
+      renderWorkspaceGit(review, conn, () => reading === id, node, action, open);
     }
 
     function renderList() {
@@ -22915,7 +23654,12 @@
       list.scrollTop = 0;
     }
 
-    async function browse(dir = "", refresh = false) {
+    /** Read a file in the Files tab. */
+    function open(file, line = 0) {
+      panel.open("files", { file, line });
+    }
+
+    async function browse(dir = "", refresh = false, focus = true) {
       const conn = composerConn();
       if (!conn) return;
       path = "";
@@ -22923,9 +23667,11 @@
       folder = dir;
       const back = dir ? () => browse(dir.split("/").slice(0, -1).join("/")) : null;
       const id = header(dir || i18n("files.title"), back, () => browse(dir, true));
-      panel.append(search, list);
-      search.focus();
-      search.select();
+      view.append(search, list);
+      if (focus) {
+        search.focus({ preventScroll: true });
+        search.select();
+      }
       if (refresh) files = null;
       if (!files) {
         list.textContent = i18n("files.wait");
@@ -22971,7 +23717,7 @@
       const id = header(path, () => browse(folder), () => preview(path));
       const status = node("p", "wf-note", i18n("files.wait"));
       status.setAttribute("role", "status");
-      panel.append(status);
+      view.append(status);
       try {
         const r = await conn.send("tool.call", { name: "read", input: { path, max_bytes: 262144 } });
         if (id !== request) return;
@@ -22991,7 +23737,7 @@
           lang.toUpperCase() + "   ·   " + lines.length + " " + i18n("studio.lines") + "   ·   " + Math.ceil(r.size / 1024) + " KiB"),
           action("attach", i18n("files.attach"), () => {
             toRenderer({ type: "filesPicked", files: [attachmentRefFromPath(path)] });
-            if (window.innerWidth < 1100) close();
+            panel.showChat();
             document.getElementById("input").focus();
           }, true));
         status.replaceWith(code, foot);
@@ -23010,16 +23756,13 @@
     }
 
     document.addEventListener("keydown", e => {
-      if (e.defaultPrevented || !currentProjectId || e.target?.closest?.(".desk-terminal")) return;
+      if (e.defaultPrevented || !currentProjectId || e.target?.closest?.(".desk-console")) return;
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.code === "KeyP" || e.key.toLowerCase() === "p")) {
         if (document.getElementById("app").hidden) return;
         e.preventDefault();
-        browse();
-      } else if (e.key === "Escape" && !panel.hidden && (panel.contains(e.target) || e.target === toggle)) {
-        e.preventDefault();
-        close();
+        panel.open("files", { find: true });
       }
     });
-    return { sync, preview, quality: desk.quality, trust: desk.trust, hide: close };
+    return { sync, preview: open, quality: desk.quality, trust: desk.trust };
   })();
 })();

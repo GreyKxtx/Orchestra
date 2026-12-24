@@ -956,8 +956,7 @@
     // while it is not, or once every agent has finished.
     if (!saView.ticker) {
       saView.ticker = setInterval(() => {
-        const app = document.getElementById("app");
-        if (app && app.dataset && app.dataset.view === "subagents" && subagents.some(saBusy)) renderSubagents();
+        if (viewUp("subagents") && subagents.some(saBusy)) renderSubagents();
       }, 1000);
       if (saView.ticker && typeof saView.ticker.unref === "function") saView.ticker.unref();
     }
@@ -1726,8 +1725,8 @@
     viewSubagentsBtn.classList.toggle("hidden", n === 0);
     viewSubagentsBtn.classList.toggle("has-running", running);
     if (subagentsCountEl) subagentsCountEl.textContent = n ? String(n) : "";
-    const app = document.getElementById("app");
-    if (!n && app && app.dataset && app.dataset.view === "subagents") setView("chat");
+    if (viewHost) viewHost.agents(n, running);
+    else if (!n && viewUp("subagents")) setView("chat");
   }
 
   /** "2 running · 5 done · 1 unfinished · 1 failed", the parts there are. */

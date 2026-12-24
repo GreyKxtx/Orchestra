@@ -379,9 +379,22 @@
     return BASE_VIEWS.includes(v) ? v : "chat";
   }
 
+  /**
+   * A host with a place of its own for the views beside the chat; the web
+   * client has one (ui/web/src/46-chat-views.js), the VS Code panel does not.
+   * @type {{show: (view: string) => void, shown: (view: string) => boolean, agents: (n: number, running: boolean) => void} | null}
+   */
+  let viewHost = null;
+
+  /** Whether a view is on screen. @param {string} view */
+  function viewUp(view) {
+    return viewHost ? viewHost.shown(view) : appViewEl?.dataset?.view === view;
+  }
+
   /** @param {string} view */
   function setView(view) {
     const v = BASE_VIEWS.includes(view) ? view : "chat";
+    if (viewHost) return viewHost.show(v);
     if (appViewEl) appViewEl.dataset.view = v;
     for (const name of BASE_VIEWS) {
       const b = viewButton(name);

@@ -1,22 +1,11 @@
-/* ── The Graph view (web only; ui/web/src/70-graph.js builds it) ──────────────
-   A third pane beside the transcript and the trajectory: a radial tree of the
-   project on the left, what the index holds on the right. The shared switch
-   stamps data-view on #app; "graph" is one more value of it. */
-#app[data-view="graph"] #messages,
-#app[data-view="graph"] #trajectory,
-#app[data-view="graph"] #composer-wrap {
-  display: none;
-}
-
+/* ── The map (web only; ui/web/src/70-graph.js builds it) ───────────────────
+   A tab of the panel: a radial tree of the project, and what the index holds
+   beside it, or under it where there is no room for both. */
 .graph-pane {
-  display: none;
+  display: flex;
   flex: 1 1 auto;
   min-height: 0;
   flex-direction: column;
-}
-
-#app[data-view="graph"] .graph-pane {
-  display: flex;
 }
 
 .graph-toolbar {
@@ -170,9 +159,15 @@
   gap: 18px;
 }
 
-@media (max-width: 900px) {
+@container pn-view (max-width: 640px) {
+  .graph-body {
+    flex-direction: column;
+  }
   .graph-side {
-    display: none;
+    flex: 0 1 45%;
+    width: auto;
+    border-left: 0;
+    border-top: 1px solid var(--border-soft);
   }
 }
 
@@ -456,7 +451,7 @@
 }
 
 /* The project's state in numbers */
-.graph-side.checking { flex-basis:clamp(340px,32vw,490px); width:auto; }
+.graph-side.checking { flex-basis:clamp(300px,50%,490px); width:auto; }
 .quality-summary { display:grid; grid-template-columns:1fr 1fr 1fr; gap:4px; margin:12px 0; padding:14px 8px; background:var(--surface); border-radius:14px; text-align:center; }
 .quality-value { font-size:22px; font-weight:550; font-variant-numeric:tabular-nums; }
 .quality-label { color:var(--fg-dim); font-size:11px; }
@@ -466,8 +461,8 @@
 .graph-finding { margin-bottom:5px; border-radius:8px; padding:9px; background:var(--surface); }
 .graph-finding-acts { flex-wrap:wrap; }
 .quality-summary { font-variant-numeric:tabular-nums; }
-@media (max-width:900px) {
-  .graph-side.checking { display:flex; flex:1; min-width:0; }
+@container pn-view (max-width:640px) {
+  .graph-side.checking { flex:1 1 auto; }
   .graph-body:has(.checking) .graph-stage { display:none; }
 }
 @media (prefers-reduced-motion:no-preference) {

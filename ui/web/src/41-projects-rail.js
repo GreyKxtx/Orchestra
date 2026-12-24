@@ -540,6 +540,7 @@
     // host must not skip it just because the rail is missing.
     syncStartScreen();
     workspaceFiles.sync();
+    panel.sync();
 
     paintChromeProject();
 
@@ -742,9 +743,7 @@
     if (!list || !currentProjectId) {
       return false;
     }
-    if (railCollapsed()) {
-      chooseRail(0, false);
-    }
+    showRail(true);
     renderProjects();
     const active = list.querySelector ? list.querySelector('.rail-session[data-active="true"]') : null;
     if (active && active.scrollIntoView) {

@@ -58,6 +58,8 @@ const order = [
   [webDir, "41-projects-rail.js"],
   [webDir, "42-projects-chrome.js"],
   [webDir, "43-start-screen.js"],
+  [webDir, "44-panel.js"],
+  [webDir, "46-chat-views.js"],
   [webDir, "50-settings.js"],
   [webDir, "60-composer.js"],
   [webDir, "62-send-queue.js"],

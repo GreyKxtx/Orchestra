@@ -1,27 +1,20 @@
   // The terminal belongs to the current browser session, never to the model.
-  function workspaceControls(node, action, chrome, changes, closePanel) {
+  function workspaceControls(node, action) {
     const rail = document.getElementById("project-rail");
     const nav = node("div", "desk-nav");
     const sample = action("play", i18n("studio.demo"), openAgentReplay, true);
     document.querySelector(".start-brand")?.append(sample);
-    const shortcuts = node("div", "desk-shortcuts");
     const dock = node("section", "desk-terminal");
-    dock.hidden = true;
     const bar = node("div", "desk-bar");
     const hostEl = node("div", "desk-console");
-    dock.append(bar, hostEl);
-    document.getElementById("app").append(dock);
+    // Stands where the shell will be while there is none.
+    const start = node("div", "desk-start");
+    dock.append(bar, start, hostEl);
     rail.prepend(nav);
-    chrome.append(shortcuts);
     const options = composerOptions(node, action);
     const shellPath = node("span", "desk-shell-path");
     const tool = node("div", "desk-shell-label");
-    const quality = action("activity", "", () => {
-      closePanel();
-      showGraphView();
-      if (!graphCheckOpen) toggleGraphCheck();
-      else if (!graphCheckReport()) void runGraphCheck();
-    });
+    const quality = action("activity", "", () => panel.open("map", { check: true }));
     quality.classList.add("desk-quality");
     const details = node("div", "trust-panel");
     details.popover = "auto";
@@ -35,7 +28,6 @@
     });
     trust.classList.add("desk-trust");
     trust.popoverTargetElement = details;
-    const git = action("git", "", changes);
     function context() {
       const project = known.find(p => p.id === currentProjectId);
       shellPath.textContent = project?.name || "";
@@ -47,7 +39,7 @@
       quality.title = i18n("desk.quality") + " · " + shellPath.textContent;
       quality.setAttribute("aria-label", quality.title);
     }
-    let socket, terminal, observer, terminalButton;
+    let socket, terminal, observer;
 
     function reset() {
       details.hidePopover?.();
@@ -56,10 +48,9 @@
       terminal?.dispose();
       socket = terminal = observer = null;
       hostEl.replaceChildren();
-      dock.hidden = true;
-      dock.classList.remove("desk-tall");
+      delete dock.dataset.state;
+      start.hidden = false;
       options.close();
-      terminalButton?.setAttribute("aria-expanded", "false");
     }
 
     // The terminal paints on its own canvas, so it is handed the colours and
@@ -75,6 +66,7 @@
     window.matchMedia?.("(prefers-color-scheme: dark)").addEventListener?.("change", recolour);
 
     function startTerminal() {
+      start.hidden = true;
       const term = new window.Terminal({
         cursorBlink: true, fontFamily: "monospace",
         fontSize: 14, lineHeight: 1.32, scrollback: 4000,
@@ -99,7 +91,8 @@
       socket = ws;
       ws.binaryType = "arraybuffer";
       const size = () => {
-        if (dock.hidden || terminal !== term) return;
+        // Out of sight it has no size to be fitted to.
+        if (panel.current() !== "terminal" || terminal !== term) return;
         fit.fit();
         if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ cols: term.cols, rows: term.rows }));
       };
@@ -119,17 +112,26 @@
       term.onData(text => {
         if (ws.readyState === WebSocket.OPEN) ws.send(new TextEncoder().encode(text));
       });
-      term.attachCustomKeyEventHandler(e => !(e.ctrlKey && e.code === "Backquote"));
+      // The window's own keys go on to the page (44-panel.js says which and why).
+      term.attachCustomKeyEventHandler(e => !panel.hotkey(e));
     }
 
-    function toggleTerminal() {
+    function useTerminal() {
       if (!currentProjectId) return;
-      dock.hidden = !dock.hidden;
-      terminalButton.setAttribute("aria-expanded", String(!dock.hidden));
-      if (dock.hidden) return;
       if (!terminal) startTerminal();
       terminal.focus();
     }
+
+    panel.register({
+      id: "terminal",
+      icon: "terminal",
+      titleKey: "panel.terminal",
+      mount: (host) => host.append(dock),
+      // A shell is a program on the person's computer: a tab that was only
+      // remembered shows where to start it.
+      onShow: (_, { restored }) => { if (!restored) useTerminal(); },
+      onClose: reset,
+    });
 
     function translate() {
       const btn = (icon, key, run) => action(icon, i18n(key), run, true);
@@ -140,28 +142,19 @@
       const projects = node("div", "desk-caption", i18n("rail.workspaces_aria"));
       projects.append(action("plus", i18n("rail.add_workspace"), () => addProject()));
       nav.replaceChildren(
-        btn("compose", "chrome.new_chat", () => { setView("chat"); void newSessionIn(currentProjectId); }),
+        btn("compose", "chrome.new_chat", () => { panel.showChat(); void newSessionIn(currentProjectId); }),
         btn("play", "studio.demo", openAgentReplay),
         projects
       );
-      terminalButton = action("terminal", i18n("desk.terminal"), toggleTerminal);
-      terminalButton.setAttribute("aria-expanded", String(!dock.hidden));
-      git.title = i18n("desk.git");
-      git.setAttribute("aria-label", git.title);
-      shortcuts.replaceChildren(git, terminalButton);
+      start.replaceChildren(node("p", "", i18n("desk.start_note")), btn("play", "desk.start", useTerminal));
       tool.innerHTML = orchIconMarkup("terminal", {size:"md"});
       tool.append(node("strong","", /Win/.test(navigator.platform) ? "PowerShell" : i18n("studio.monitor")), shellPath);
-      bar.replaceChildren(tool,
-        action("expand", i18n("studio.fit"), () => dock.classList.toggle("desk-tall")),
-        action("reload", i18n("desk.restart"), () => { reset(); toggleTerminal(); }),
-        action("minus", i18n("desk.hide"), toggleTerminal),
-        action("close", i18n("desk.stop"), reset));
+      bar.replaceChildren(tool, action("reload", i18n("desk.restart"), () => { reset(); useTerminal(); }));
       const gear = document.getElementById("rail-settings-btn");
       if (gear) gear.dataset.caption = i18n("chrome.settings");
       for (const [tab,key] of [[document.getElementById("view-chat-btn"),"chrome.view_chat"],
         [document.getElementById("view-subagents-btn"),"chrome.subagents"],
-        [document.getElementById("view-trajectory-btn"),"chrome.view_trajectory"],
-        [graphBtn,"graph.title"],[browserBtn,"browser.title"]]) {
+        [document.getElementById("view-trajectory-btn"),"chrome.view_trajectory"]]) {
         if (!tab) continue;
         tab.title = i18n(key);
         tab.setAttribute("aria-label",tab.title);
@@ -170,14 +163,7 @@
       if (children && !children.querySelector("svg")) children.insertAdjacentHTML?.("afterbegin", orchIconMarkup("task", {size:"md"}));
     }
 
-    document.addEventListener("keydown", e => {
-      if (e.defaultPrevented || !currentProjectId || document.getElementById("app").hidden) return;
-      if (e.ctrlKey && e.code === "Backquote" && !e.repeat) {
-        e.preventDefault();
-        toggleTerminal();
-      }
-    });
-    return { reset, translate, context, git, quality, trust };
+    return { reset, translate, context, quality, trust };
   }
 
   /**

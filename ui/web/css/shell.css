@@ -1,0 +1,384 @@
+/* The frame of the window: the chat, the panel with its tabs beside it and the
+   lines between the columns. src/44-panel.js sets --pn-w, --sh-menu-max and
+   data-fit on <html>: the breakpoints are in the page's own pixels, and a media
+   query knows nothing of the page's zoom. */
+.sh-work {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  overflow: hidden;
+}
+
+.sh-work:has(> #app[hidden]) {
+  display: none;
+}
+
+/* It slides over the menu's place when that folds. */
+#app {
+  background: var(--bg);
+}
+
+html[data-fit="wide"] .sh-work[data-panel="true"] > #app {
+  margin-right: var(--pn-w);
+}
+
+/* What the panel shows has one switch, and it is not in the chat's header. The
+   buttons stay: the shared code presses and reads them. */
+#app .view-switch {
+  display: none;
+}
+
+/* ---- the lines ---------------------------------------------------------- */
+/* A line shows a hair and is caught nine pixels wide. */
+.sh-grip {
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.sh-grip::before {
+  content: "";
+  position: absolute;
+  inset: 0 4px;
+  transition: background var(--t-fast);
+}
+
+.sh-grip:is(:hover, :focus-visible, [data-dragging="true"])::before {
+  background: var(--fg-dim);
+}
+
+.sh-grip:focus-visible {
+  outline: none;
+}
+
+.sh-grip:focus-visible::before {
+  background: var(--ring);
+  inset: 0 3px;
+}
+
+/* While dragging, the pointer owns the window: without this every pass over
+   the transcript selects text and the cursor flickers between the panes. */
+body[data-grip-drag="true"] {
+  cursor: col-resize;
+  user-select: none;
+}
+
+/* ---- the panel ------------------------------------------------------------ */
+/* Beside the chat and not in the row with it: it slides in from the edge, and
+   the chat is laid out once and not in every frame. */
+.pn {
+  position: absolute;
+  z-index: 21;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: var(--pn-w);
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--fg);
+}
+
+html:not([data-fit="wide"]) .pn,
+.pn[data-full="true"] {
+  width: 100%;
+  border-left: 0;
+}
+
+/* Out of sight, and not without a size: what is in it keeps its scroll. */
+.pn[data-open="false"]:not([data-sliding="true"]) {
+  visibility: hidden;
+}
+
+.pn-grip {
+  position: absolute;
+  z-index: 3;
+  top: 0;
+  bottom: 0;
+  left: -5px;
+  width: 9px;
+}
+
+html:not([data-fit="wide"]) .pn-grip,
+.pn[data-full="true"] .pn-grip {
+  display: none;
+}
+
+.pn-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  height: 55px; /* the chat header and its line */
+  padding: 0 var(--sp-3) 0 var(--sp-2);
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.pn-gap {
+  flex: 1 1 0;
+}
+
+.pn-tool {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-1-5);
+  min-width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: var(--fs-body);
+  cursor: pointer;
+}
+
+.pn-tool:hover,
+.pn-tool[aria-expanded="true"] {
+  background: var(--accent);
+  color: var(--fg);
+}
+
+/* The page itself scrolls nowhere, so a ring outside the box may be cut. */
+:is(.pn-tool, .pn-pick, .pn-menu-row):focus-visible {
+  outline: 1px solid var(--ring);
+  outline-offset: -1px;
+}
+
+:is(.pn-tool, .pn-tab, .pn-back)[hidden],
+.pn-head [hidden] {
+  display: none;
+}
+
+/* The panel is on the right; the icon draws the left side. */
+:is(.pn-fold, .sh-panel) svg {
+  transform: scaleX(-1);
+}
+
+.pn-back {
+  padding: 0 var(--sp-2);
+  color: var(--fg);
+}
+
+html[data-fit="wide"] .pn-back,
+html:not([data-fit="wide"]) :is(.pn-max, .pn-fold) {
+  display: none;
+}
+
+.pn-back-ask {
+  color: var(--warn-fg);
+  font-size: var(--fs-sm);
+}
+
+/* ---- the tabs --------------------------------------------------------------- */
+.pn-tabs {
+  flex: 0 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.pn-tab {
+  position: relative;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  height: 32px;
+  border-radius: var(--radius-md);
+  color: var(--muted-foreground);
+}
+
+.pn-tab:hover {
+  background: var(--accent);
+  color: var(--fg);
+}
+
+.pn-tab:has([aria-selected="true"]) {
+  background: var(--secondary);
+  color: var(--fg);
+}
+
+.pn-pick {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1-5);
+  height: 32px;
+  padding: 0 var(--sp-2);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: var(--fs-body);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.pn-pick svg {
+  flex: none;
+}
+
+/* A row of many tabs keeps the words and gives up the pictures. */
+.pn-head {
+  container: pn-head / inline-size;
+}
+
+@container pn-head (max-width: 600px) {
+  .pn-pick svg {
+    display: none;
+  }
+}
+
+.pn-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  color: var(--muted-foreground);
+  font-size: var(--fs-micro);
+  font-variant-numeric: tabular-nums;
+}
+
+.pn-badge[hidden] {
+  display: none;
+}
+
+.pn-badge[data-live="true"]::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--success);
+}
+
+.pn-tab .pn-x {
+  min-width: 20px;
+  height: 20px;
+  margin: 0 var(--sp-1) 0 calc(-1 * var(--sp-1));
+  border-radius: var(--radius-sm);
+}
+
+/* The cross of a tab that is not in front comes over its name's end. */
+.pn-tab:not(:has([aria-selected="true"])) .pn-x {
+  position: absolute;
+  right: 0;
+  opacity: 0;
+  background: var(--accent);
+}
+
+.pn-tab:hover .pn-x {
+  opacity: 1;
+}
+
+.pn-x svg {
+  width: 12px;
+  height: 12px;
+}
+
+.pn-tab .pn-x:hover {
+  background: var(--border-hover);
+}
+
+.pn-menu-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 180px;
+  height: 32px;
+  padding: 0 var(--sp-2);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  font-size: var(--fs-body);
+  text-align: left;
+  cursor: pointer;
+}
+
+.pn-menu-row svg {
+  color: var(--muted-foreground);
+}
+
+.pn-menu-row:is(:hover, :focus-visible) {
+  background: var(--accent);
+}
+
+/* ---- the views ------------------------------------------------------------------ */
+.pn-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+}
+
+/* A view lays itself out by the room it has here, not by the window's. */
+.pn-view {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  container: pn-view / inline-size;
+}
+
+.pn-view[hidden] {
+  display: none;
+}
+
+/* The log and the agents come from the chat's markup and its sheet. */
+.pn-view > #subagents-bar {
+  flex: 1 1 auto;
+}
+
+@container pn-view (max-width: 820px) {
+  .traj-body {
+    flex-direction: column;
+  }
+  .traj-off {
+    display: none;
+  }
+  .traj-row {
+    grid-template-columns: 4.4em minmax(0, 1fr) 4.2em auto;
+  }
+  .traj-panel {
+    flex: 0 0 auto;
+    max-height: 55%;
+    border-left: 0;
+    border-top: 1px solid var(--border);
+  }
+  .traj-tl-name {
+    flex-basis: 34px;
+  }
+}
+
+/* ---- the buttons at the header's ends ---------------------------------------------- */
+#chrome-inner > .sh-panel {
+  margin: 0 var(--sp-2) 0 auto;
+}
+
+#chrome-inner > .chrome-actions + .sh-panel {
+  margin-left: 0;
+}
+
+/* ---- one thing at a time ------------------------------------------------------------- */
+html[data-fit="single"] .project-rail {
+  position: fixed;
+  z-index: 60;
+  inset: 0;
+  width: 100%;
+  border-right: 0;
+}
+
+html[data-fit="single"] .project-rail:not([data-over="true"]) {
+  display: none;
+}
+
+html[data-fit="single"] .rail-resizer {
+  display: none;
+}
