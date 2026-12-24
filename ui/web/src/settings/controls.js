@@ -142,7 +142,7 @@
     } else {
       control.addEventListener("change", () => {
         const value = get();
-        const reason = o.check ? o.check(value) : "";
+        const reason = o.check ? o.check(value, control) : "";
         if (reason) {
           st.drafts.set(o.key, value);
           return stSay(o.status, reason, "error");
@@ -199,9 +199,11 @@
    * Why a number field's value cannot be saved, or "". Without a step it takes
    * whole numbers only; emptyOk says an empty field is a setting of its own.
    * @param {string} value @param {{min?: number, step?: number, emptyOk?: boolean}} o
+   * @param {any} control a number field gives "" for text it cannot read, too
    */
-  function stBadNumber(value, o) {
-    if (value === "") return o.emptyOk ? "" : i18n("st.number.missing");
+  function stBadNumber(value, o, control) {
+    const unreadable = Boolean(control.validity && control.validity.badInput);
+    if (value === "") return o.emptyOk && !unreadable ? "" : i18n("st.number.missing");
     const n = Number(value);
     const min = o.min || 0;
     const whole = o.step === undefined;
@@ -228,8 +230,21 @@
    */
   const stMoved = (host) =>
     Array.from(host.querySelectorAll("[data-tool]"))
-      .filter((b) => b.checked !== (b.getAttribute("data-was") === "on"))
+      .filter((b) => b.checked !== ((b.getAttribute("data-sent") || b.getAttribute("data-was")) === "on"))
       .map((b) => [b.getAttribute("data-tool"), b.checked]);
+
+  /**
+   * Note what a save carries, so that a switch moved after it counts as moved
+   * from that. The function it returns takes the note back: nothing was saved.
+   * @param {any} host
+   */
+  function stSent(host) {
+    const boxes = Array.from(host.querySelectorAll("[data-tool]"));
+    for (const b of boxes) b.setAttribute("data-sent", b.checked ? "on" : "off");
+    return () => {
+      for (const b of boxes) b.removeAttribute("data-sent");
+    };
+  }
 
   /** @param {any} host @param {[string, boolean][]} moved */
   function stMove(host, moved) {
@@ -274,7 +289,7 @@
       status: r.status,
       type: o.type === "switch" ? "check" : o.type,
       save: o.save,
-      check: o.type === "number" ? (v) => stBadNumber(v, o) : undefined,
+      check: o.type === "number" ? (v, c) => stBadNumber(v, o, c) : undefined,
     });
     return { ...r, field, input: control };
   }

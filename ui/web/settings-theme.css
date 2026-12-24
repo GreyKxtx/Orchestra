@@ -644,15 +644,15 @@ textarea.st-input {
   height: 22px;
 }
 
+/* One tone: a mark takes the colour of the text. */
+.st-logo > svg {
+  width: 18px;
+  height: 18px;
+}
+
 .st-logo > * {
   width: 20px;
   height: 20px;
-}
-
-/* One tone: the coloured marks in grey, those drawn in black alone as they are,
-   turned for a dark ground. */
-.st-logo img:not(.is-mono) {
-  filter: grayscale(1);
 }
 
 /* Logos drawn in black alone are turned for a dark ground. */

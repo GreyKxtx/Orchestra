@@ -13,6 +13,25 @@
   const stActiveProvider = () => (st.catalog && (st.catalog.activeProvider || st.catalog.active_provider)) || "";
   const stActiveModel = () => (st.catalog && (st.catalog.activeModel || st.catalog.active_model)) || "";
 
+  /**
+   * The marks the shared set draws in colour on a tile: here the glyph alone, in
+   * the colour of the text like the rest. A filter cannot take a tile away.
+   */
+  const ST_MARKS = {
+    vllm: '<path d="M7 17 12 7l5 10h-2.2l-.8-1.6H10l-.8 1.6H7zm3.2-3.2h3.6L12 9.4 10.2 13.8z"/>',
+    groq: '<path d="M8 8h8v2h-3v6h-2v-6H8V8z"/>',
+    together: '<circle cx="9" cy="12" r="2.5"/><circle cx="15" cy="12" r="2.5"/>',
+    moonshot: '<path d="M14 6a5.5 5.5 0 1 1-4.5 8.7A4.5 4.5 0 0 0 14 6z"/>',
+    cerebras: '<path d="M7 8h10v2H7V8zm0 4h7v2H7v-2zm0 4h10v2H7v-2z"/>',
+    fireworks:
+      '<path d="M12 5l1 3 3 1-3 1-1 3-1-3-3-1 3-1 1-3zm-5 9 .8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8.8-2zm10 0 .8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8.8-2z"/>',
+  };
+
+  const stLogo = (key) => {
+    const mark = ST_MARKS[String(key).toLowerCase()];
+    return mark ? '<svg viewBox="4 4 16 16" fill="currentColor" aria-hidden="true">' + mark + "</svg>" : providerLogoHtml(key);
+  };
+
   /** Set up by the person: it has its own card, and what is wrong with it shows. */
   const stConnected = (p) => Boolean(p.active || p.configured || p.api_key_set);
 
@@ -22,10 +41,11 @@
     // Nothing is wrong with a provider nobody set up: no colour, no dot.
     if (!stConnected(p)) return lacks ? [i18n(lacks), "plain"] : ["", ""];
     if (p.models_error) return [i18n("set.badge.error"), "error"];
-    if (p.active) return [i18n("set.badge.active"), "ok"];
     if (lacks) return [i18n(lacks), "warn"];
     // Green is a server's answer, not a form that is filled in.
-    if (st.probed !== "*" && st.probed !== p.key) return [i18n("st.unchecked"), ""];
+    const heard = st.probed === "*" || st.probed === p.key;
+    if (p.active) return [i18n("set.badge.active"), heard ? "ok" : ""];
+    if (!heard) return [i18n("st.unchecked"), ""];
     if (p.ready && p.model_count > 0) return [i18n("set.badge.models_n", { n: p.model_count }), "ok"];
     return p.ready ? [i18n("set.badge.ready"), "ok"] : ["", ""];
   }
@@ -39,7 +59,7 @@
     head.setAttribute("aria-expanded", "false");
     head.setAttribute("data-open", key);
     const logo = stEl("span", "st-logo");
-    logo.innerHTML = providerLogoHtml(key);
+    logo.innerHTML = stLogo(key);
     const text = stEl("span", "st-item-text");
     text.append(stEl("span", "st-row-name"), stEl("span", "st-row-hint"));
     const pip = stEl("span", "st-pip");

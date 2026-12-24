@@ -138,7 +138,8 @@
           // A new agent's form closes, unless the next one is already being typed.
           if (!name && !["agentName:", "agentPrompt:"].some((k) => st.drafts.has(k + id))) close();
         };
-        stSend({ type: "upsertAgent", name: who.input.value, system_prompt: prompt.input.value, tools: list }, { button: save, status: actions.status, done });
+        const unsent = stSent(picks.control);
+        stSend({ type: "upsertAgent", name: who.input.value, system_prompt: prompt.input.value, tools: list }, { button: save, status: actions.status, done, failed: unsent });
       }, "primary");
       save.setAttribute("data-act", "upsertAgent");
       if (name) {

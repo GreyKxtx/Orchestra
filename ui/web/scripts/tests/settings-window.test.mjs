@@ -929,3 +929,94 @@ test("the sections of the open page are listed under it and lead to them", () =>
   w.send({ type: "providerCatalog", catalog: { providers: [PROVIDERS[0]], activeProvider: "p", activeModel: "old" } });
   assert.deepEqual(listed(), []);
 });
+
+test("the list of sections steps aside for a search and comes back after it", () => {
+  const w = filled();
+  w.send({ type: "navigate", section: "index" });
+  const listed = () => w.all("[data-sect]").length;
+  assert.ok(listed() > 1);
+  w.search("size");
+  assert.equal(listed(), 0, "its entries would lead to a page that is not shown");
+  w.send(state());
+  w.search("");
+  assert.ok(listed() > 1);
+});
+
+test("text a number field cannot read is not taken for an empty one", () => {
+  const w = filled();
+  w.posted.length = 0;
+  const field = w.field("maxTokens");
+  // What a browser gives for "4096e": no value, and the field says why.
+  field.validity = { badInput: true };
+  w.change(field, "");
+  assert.deepEqual(w.posted, []);
+  assert.match(w.status("maxTokens"), /number/);
+});
+
+test("the active provider is not green before it is heard from, nor without its key", () => {
+  const w = filled();
+  const pip = () => w.row("provider:p").querySelector(".st-pip");
+  const catalog = (over) => ({ providers: [{ ...PROVIDERS[0], ...over }, PROVIDERS[1]], activeProvider: "p", activeModel: "old" });
+  w.send(state({ providerCatalog: catalog() }));
+  assert.equal(pip().textContent, "active");
+  assert.equal(pip().className, "st-pip");
+  w.send({ type: "providerCatalog", catalog: catalog() });
+  assert.equal(pip().className, "st-pip st-ok");
+  w.send({ type: "providerCatalog", catalog: catalog({ needs_key: true, api_key_set: false }) });
+  assert.equal(pip().textContent, "needs key");
+  assert.equal(pip().className, "st-pip st-warn");
+});
+
+test("a tool switched back while its save runs stays switched back", () => {
+  const w = filled();
+  for (const [open, type, tool, next] of [
+    ["agent:reviewer", "upsertAgent", "write", { agents: { agents: [{ name: "reviewer", system_prompt: "review", tools: ["read", "write"] }], availableTools: ["read", "write", "grep"] } }],
+    ["server:gh", "upsertMCP", "close_issue", { mcp: { servers: [{ name: "gh", command: ["npx", "gh"], allowed_tools: [], status: "running", tools: ["read_issue", "close_issue"], tool_count: 2 }] } }],
+  ]) {
+    w.open(open);
+    const box = () => w.row(open).querySelector(`[data-tool="${tool}"]`);
+    w.change(box(), true);
+    w.row(open).querySelector(`[data-act="${type}"]`).click();
+    w.change(box(), false);
+    w.settle(type, true);
+    w.send(state(next));
+    assert.equal(box().checked, false, type);
+  }
+});
+
+test("removing a variable leaves the focus where a held key presses nothing", () => {
+  const w = filled();
+  w.send(state({ mcp: { servers: [{ name: "gh", command: ["npx"], env: { A: "1", B: "2" }, status: "running" }] } }));
+  w.open("server:gh");
+  const row = w.row("mcpEnv:gh");
+  for (const left of [1, 1]) {
+    row.querySelector("[data-env-remove]").click();
+    assert.equal(w.document.activeElement.tagName, "INPUT");
+    assert.equal(row.querySelectorAll("[data-env-name]").length, left);
+  }
+  w.row("server:gh").querySelector('[data-act="upsertMCP"]').click();
+  assert.equal(w.last("upsertMCP").env, "");
+});
+
+test("a skill of the person's own is not said to belong to the project", () => {
+  const w = filled();
+  const skills = [{ name: "mine", origin: "user" }, { name: "theirs", origin: "project" }, { name: "packed", origin: "pack:x" }];
+  w.send(state({ skills }));
+  const tag = (name) => w.row("skill:" + name).querySelector(".st-scope").getAttribute("data-scope");
+  assert.deepEqual(["mine", "theirs", "packed"].map(tag), ["app", "project", "app"]);
+  assert.equal(headScope(w, "skills"), "");
+  w.send(state({ skills: [skills[0]] }));
+  assert.equal(headScope(w, "skills"), "All projects");
+  assert.doesNotMatch(w.row("skill:mine").textContent, /\buser\b/);
+});
+
+test("a coloured mark is drawn as its glyph, in the colour of the text", () => {
+  const w = filled();
+  w.page.__ORCH_ICON_BASE = "provider-icons";
+  w.send(state({ providerCatalog: { providers: ["vllm", "openai"].map((key) => ({ key, name: key })), activeProvider: "", activeModel: "" } }));
+  const logo = (key) => w.row("provider:" + key).querySelector(".st-logo").innerHTML;
+  assert.match(logo("vllm"), /<svg/);
+  assert.match(logo("vllm"), /currentColor/);
+  assert.doesNotMatch(logo("vllm"), /<img|<rect|#F59E0B/i);
+  assert.match(logo("openai"), /<img/);
+});

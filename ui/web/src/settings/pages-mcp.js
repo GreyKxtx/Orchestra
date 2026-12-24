@@ -53,9 +53,12 @@
       }, "quiet");
       show.setAttribute("data-env-show", "");
       const remove = stButton(i18n("st.mcp.env_remove"), () => {
+        const at = Array.from(rows.children).indexOf(row);
         row.remove();
         changed();
-        add.focus();
+        // A field, never a button: the key that removed this can still be down.
+        // With none left an empty row stands in; it is not part of the value.
+        (rows.children[at] || rows.children[at - 1] || line("", "")).stName.focus();
       }, "quiet");
       remove.setAttribute("data-env-remove", "");
       row.append(row.stName, row.stValue, show, remove);
@@ -190,9 +193,10 @@
       const allowed = allowedTools();
       if (!allowed) return stSay(actions.status, i18n("set.mcp.none_allowed"), "error");
       const s = stServer(name);
+      const unsent = stSent(list);
       stSend(
         { type: "upsertMCP", ...payload(), allowed_tools: allowed, disabled: Boolean(s && s.disabled) },
-        { button: save, status: actions.status, done: stDrafts("mcpName:" + id, "mcpCommand:" + id, "mcpEnv:" + id) }
+        { button: save, status: actions.status, done: stDrafts("mcpName:" + id, "mcpCommand:" + id, "mcpEnv:" + id), failed: unsent }
       );
     }, "primary");
     save.setAttribute("data-act", "upsertMCP");

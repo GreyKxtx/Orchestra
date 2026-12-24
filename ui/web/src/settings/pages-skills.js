@@ -22,11 +22,11 @@
           list,
           (s) => s.name,
           (s) => {
-            const r = stRow(card, { key: "skill:" + s.name, name: s.name, hint: s.description });
-            r.row.appendChild(r.control);
-            return r.row;
-          },
-          (row, s) => (row.querySelector(".st-row-control").textContent = s.origin || i18n("set.skills.badge"))
+            // A skill from the person's own folder or an installed pack goes
+            // with every project; the tag says which.
+            const own = s.origin === "user" || String(s.origin || "").startsWith("pack:");
+            return stRow(card, { key: "skill:" + s.name, name: s.name, hint: s.description, scope: own ? "app" : "project" }).row;
+          }
         );
       };
     },

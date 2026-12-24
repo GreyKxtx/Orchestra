@@ -381,13 +381,16 @@
   const railSettingsCloseBtn = document.getElementById("rail-settings-close");
 
   /** @param {boolean} open */
-  function showRailSettings(open, section) {
-    if (railSettingsModal) railSettingsModal.hidden = !open;
-    // Tab must not walk out of the window into what it covers.
+  /** Tab must not walk out of the window into what it covers. */
+  function behindSettings(inert) {
     for (const id of ["project-rail", "rail-resizer", "app", "start-screen"]) {
       const behind = document.getElementById(id);
-      if (behind) behind.inert = Boolean(open);
+      if (behind) behind.inert = inert;
     }
+  }
+
+  function showRailSettings(open, section) {
+    if (railSettingsModal) railSettingsModal.hidden = !open;
     if (railSettingsBtn && railSettingsBtn.setAttribute) {
       railSettingsBtn.setAttribute("aria-expanded", open ? "true" : "false");
     }
@@ -396,7 +399,12 @@
       // and answers it from there. The section is what the composer's own
       // "settings" affordances ask to land on.
       openSettingsPanel(section || "general");
-    } else if (railSettingsBtn && railSettingsBtn.focus) {
+      // After the panel has noted what had the focus: inert takes it away.
+      behindSettings(true);
+      return;
+    }
+    behindSettings(false);
+    if (railSettingsBtn && railSettingsBtn.focus) {
       // Sending focus back to the opener is the whole reason a dialog is
       // navigable by keyboard at all.
       railSettingsBtn.focus();

@@ -326,6 +326,8 @@
     results.textContent = "";
     results.hidden = !query;
     for (const p of st.pages) if (p.scroll) p.scroll.hidden = Boolean(query) || p.id !== st.current;
+    // The sections are of a page on screen; results stand in its place.
+    stSections();
     if (!query) return;
     const box = stEl("div", "st-page");
     const found = stFind(query);

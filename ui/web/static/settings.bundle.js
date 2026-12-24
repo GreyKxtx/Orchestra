@@ -3130,7 +3130,7 @@
     } else {
       control.addEventListener("change", () => {
         const value = get();
-        const reason = o.check ? o.check(value) : "";
+        const reason = o.check ? o.check(value, control) : "";
         if (reason) {
           st.drafts.set(o.key, value);
           return stSay(o.status, reason, "error");
@@ -3187,9 +3187,11 @@
    * Why a number field's value cannot be saved, or "". Without a step it takes
    * whole numbers only; emptyOk says an empty field is a setting of its own.
    * @param {string} value @param {{min?: number, step?: number, emptyOk?: boolean}} o
+   * @param {any} control a number field gives "" for text it cannot read, too
    */
-  function stBadNumber(value, o) {
-    if (value === "") return o.emptyOk ? "" : i18n("st.number.missing");
+  function stBadNumber(value, o, control) {
+    const unreadable = Boolean(control.validity && control.validity.badInput);
+    if (value === "") return o.emptyOk && !unreadable ? "" : i18n("st.number.missing");
     const n = Number(value);
     const min = o.min || 0;
     const whole = o.step === undefined;
@@ -3216,8 +3218,21 @@
    */
   const stMoved = (host) =>
     Array.from(host.querySelectorAll("[data-tool]"))
-      .filter((b) => b.checked !== (b.getAttribute("data-was") === "on"))
+      .filter((b) => b.checked !== ((b.getAttribute("data-sent") || b.getAttribute("data-was")) === "on"))
       .map((b) => [b.getAttribute("data-tool"), b.checked]);
+
+  /**
+   * Note what a save carries, so that a switch moved after it counts as moved
+   * from that. The function it returns takes the note back: nothing was saved.
+   * @param {any} host
+   */
+  function stSent(host) {
+    const boxes = Array.from(host.querySelectorAll("[data-tool]"));
+    for (const b of boxes) b.setAttribute("data-sent", b.checked ? "on" : "off");
+    return () => {
+      for (const b of boxes) b.removeAttribute("data-sent");
+    };
+  }
 
   /** @param {any} host @param {[string, boolean][]} moved */
   function stMove(host, moved) {
@@ -3262,7 +3277,7 @@
       status: r.status,
       type: o.type === "switch" ? "check" : o.type,
       save: o.save,
-      check: o.type === "number" ? (v) => stBadNumber(v, o) : undefined,
+      check: o.type === "number" ? (v, c) => stBadNumber(v, o, c) : undefined,
     });
     return { ...r, field, input: control };
   }
@@ -3637,6 +3652,8 @@
     results.textContent = "";
     results.hidden = !query;
     for (const p of st.pages) if (p.scroll) p.scroll.hidden = Boolean(query) || p.id !== st.current;
+    // The sections are of a page on screen; results stand in its place.
+    stSections();
     if (!query) return;
     const box = stEl("div", "st-page");
     const found = stFind(query);
@@ -3938,7 +3955,8 @@
           // A new agent's form closes, unless the next one is already being typed.
           if (!name && !["agentName:", "agentPrompt:"].some((k) => st.drafts.has(k + id))) close();
         };
-        stSend({ type: "upsertAgent", name: who.input.value, system_prompt: prompt.input.value, tools: list }, { button: save, status: actions.status, done });
+        const unsent = stSent(picks.control);
+        stSend({ type: "upsertAgent", name: who.input.value, system_prompt: prompt.input.value, tools: list }, { button: save, status: actions.status, done, failed: unsent });
       }, "primary");
       save.setAttribute("data-act", "upsertAgent");
       if (name) {
@@ -4402,9 +4420,12 @@
       }, "quiet");
       show.setAttribute("data-env-show", "");
       const remove = stButton(i18n("st.mcp.env_remove"), () => {
+        const at = Array.from(rows.children).indexOf(row);
         row.remove();
         changed();
-        add.focus();
+        // A field, never a button: the key that removed this can still be down.
+        // With none left an empty row stands in; it is not part of the value.
+        (rows.children[at] || rows.children[at - 1] || line("", "")).stName.focus();
       }, "quiet");
       remove.setAttribute("data-env-remove", "");
       row.append(row.stName, row.stValue, show, remove);
@@ -4539,9 +4560,10 @@
       const allowed = allowedTools();
       if (!allowed) return stSay(actions.status, i18n("set.mcp.none_allowed"), "error");
       const s = stServer(name);
+      const unsent = stSent(list);
       stSend(
         { type: "upsertMCP", ...payload(), allowed_tools: allowed, disabled: Boolean(s && s.disabled) },
-        { button: save, status: actions.status, done: stDrafts("mcpName:" + id, "mcpCommand:" + id, "mcpEnv:" + id) }
+        { button: save, status: actions.status, done: stDrafts("mcpName:" + id, "mcpCommand:" + id, "mcpEnv:" + id), failed: unsent }
       );
     }, "primary");
     save.setAttribute("data-act", "upsertMCP");
@@ -4696,6 +4718,25 @@
   const stActiveProvider = () => (st.catalog && (st.catalog.activeProvider || st.catalog.active_provider)) || "";
   const stActiveModel = () => (st.catalog && (st.catalog.activeModel || st.catalog.active_model)) || "";
 
+  /**
+   * The marks the shared set draws in colour on a tile: here the glyph alone, in
+   * the colour of the text like the rest. A filter cannot take a tile away.
+   */
+  const ST_MARKS = {
+    vllm: '<path d="M7 17 12 7l5 10h-2.2l-.8-1.6H10l-.8 1.6H7zm3.2-3.2h3.6L12 9.4 10.2 13.8z"/>',
+    groq: '<path d="M8 8h8v2h-3v6h-2v-6H8V8z"/>',
+    together: '<circle cx="9" cy="12" r="2.5"/><circle cx="15" cy="12" r="2.5"/>',
+    moonshot: '<path d="M14 6a5.5 5.5 0 1 1-4.5 8.7A4.5 4.5 0 0 0 14 6z"/>',
+    cerebras: '<path d="M7 8h10v2H7V8zm0 4h7v2H7v-2zm0 4h10v2H7v-2z"/>',
+    fireworks:
+      '<path d="M12 5l1 3 3 1-3 1-1 3-1-3-3-1 3-1 1-3zm-5 9 .8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8.8-2zm10 0 .8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8.8-2z"/>',
+  };
+
+  const stLogo = (key) => {
+    const mark = ST_MARKS[String(key).toLowerCase()];
+    return mark ? '<svg viewBox="4 4 16 16" fill="currentColor" aria-hidden="true">' + mark + "</svg>" : providerLogoHtml(key);
+  };
+
   /** Set up by the person: it has its own card, and what is wrong with it shows. */
   const stConnected = (p) => Boolean(p.active || p.configured || p.api_key_set);
 
@@ -4705,10 +4746,11 @@
     // Nothing is wrong with a provider nobody set up: no colour, no dot.
     if (!stConnected(p)) return lacks ? [i18n(lacks), "plain"] : ["", ""];
     if (p.models_error) return [i18n("set.badge.error"), "error"];
-    if (p.active) return [i18n("set.badge.active"), "ok"];
     if (lacks) return [i18n(lacks), "warn"];
     // Green is a server's answer, not a form that is filled in.
-    if (st.probed !== "*" && st.probed !== p.key) return [i18n("st.unchecked"), ""];
+    const heard = st.probed === "*" || st.probed === p.key;
+    if (p.active) return [i18n("set.badge.active"), heard ? "ok" : ""];
+    if (!heard) return [i18n("st.unchecked"), ""];
     if (p.ready && p.model_count > 0) return [i18n("set.badge.models_n", { n: p.model_count }), "ok"];
     return p.ready ? [i18n("set.badge.ready"), "ok"] : ["", ""];
   }
@@ -4722,7 +4764,7 @@
     head.setAttribute("aria-expanded", "false");
     head.setAttribute("data-open", key);
     const logo = stEl("span", "st-logo");
-    logo.innerHTML = providerLogoHtml(key);
+    logo.innerHTML = stLogo(key);
     const text = stEl("span", "st-item-text");
     text.append(stEl("span", "st-row-name"), stEl("span", "st-row-hint"));
     const pip = stEl("span", "st-pip");
@@ -5207,11 +5249,11 @@
           list,
           (s) => s.name,
           (s) => {
-            const r = stRow(card, { key: "skill:" + s.name, name: s.name, hint: s.description });
-            r.row.appendChild(r.control);
-            return r.row;
-          },
-          (row, s) => (row.querySelector(".st-row-control").textContent = s.origin || i18n("set.skills.badge"))
+            // A skill from the person's own folder or an installed pack goes
+            // with every project; the tag says which.
+            const own = s.origin === "user" || String(s.origin || "").startsWith("pack:");
+            return stRow(card, { key: "skill:" + s.name, name: s.name, hint: s.description, scope: own ? "app" : "project" }).row;
+          }
         );
       };
     },
