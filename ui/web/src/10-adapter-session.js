@@ -568,19 +568,19 @@
     }
   }
 
+  // 07-events.js, above, has translated the page: let it be painted
+  // (theme-boot.js held it).
+  if (document.documentElement && document.documentElement.removeAttribute) {
+    document.documentElement.removeAttribute("data-untranslated");
+  }
+
   /**
-   * The language the user chose, or "" for "follow the browser". Kept in
-   * localStorage beside the theme and the scale (theme-boot.js), because it is
-   * a per-viewer preference the core has no business holding: the same core
-   * serves a desktop window and a browser tab that may want different ones.
+   * The language the user chose, or "" for "follow the browser". Kept beside
+   * the theme and the scale (05-prefs.js): the window's own setting, not the
+   * project's and not the core's.
    */
   function savedUiLang() {
-    try {
-      return localStorage.getItem("orchestra.lang") || "";
-    } catch (e) {
-      // Storage can throw outright in a locked-down browser.
-      return "";
-    }
+    return prefs.get("lang", "");
   }
 
   /**
@@ -589,15 +589,7 @@
    * @param {string} lang
    */
   function applyUiLanguageChoice(lang) {
-    try {
-      if (lang) {
-        localStorage.setItem("orchestra.lang", lang);
-      } else {
-        localStorage.removeItem("orchestra.lang");
-      }
-    } catch (e) {
-      // A locked-down browser still gets the change for this page's lifetime.
-    }
+    prefs.set("lang", lang);
     // The renderer's own handler runs inside this call and switches the
     // catalogue, so everything below already speaks the new language.
     toRenderer({ type: "uiLang", lang });

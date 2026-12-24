@@ -122,16 +122,23 @@
       // The frame has stamped and translated itself already; this document
       // keeps the choice and follows it.
       case "setTheme":
-        applyTheme(msg.theme === "light" || msg.theme === "dark" ? msg.theme : "system");
+        chooseTheme(msg.theme === "light" || msg.theme === "dark" ? msg.theme : "system");
         return;
       case "setScale":
         // The dialog is inside this document, so the frame is scaled with it.
-        applyScale(String(msg.scale || "auto"));
+        chooseScale(String(msg.scale || "auto"));
         return;
       case "setLanguage":
         applyUiLanguageChoice(String(msg.lang || ""));
         return;
       case "ready":
+        // The frame read what the server had when it loaded; a change still on
+        // its way there is only known here.
+        postToSettings({ type: "theme", theme: savedTheme() });
+        postToSettings({ type: "scale", scale: savedScale() });
+        postToSettings({ type: "language", lang: savedUiLang() });
+        await pushSettingsState();
+        return;
       case "reload":
         await pushSettingsState();
         return;

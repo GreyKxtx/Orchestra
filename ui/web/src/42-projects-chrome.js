@@ -143,16 +143,15 @@
 
   /** @returns {string} "system" | "light" | "dark" */
   function savedTheme() {
-    try {
-      const v = window.localStorage ? window.localStorage.getItem("orchestra.theme") : "";
-      return v === "light" || v === "dark" ? v : "system";
-    } catch (e) {
-      // A browser with site data blocked throws on access, not on read.
-      return "system";
-    }
+    const v = prefs.get("theme", "system");
+    return v === "light" || v === "dark" ? v : "system";
   }
 
-  /** @param {string} choice */
+  /**
+   * Draw the theme. Saving it is chooseTheme's: the page load draws too, and
+   * must not write over what the server has.
+   * @param {string} choice
+   */
   function applyTheme(choice) {
     const root = document.documentElement;
     if (!root) return;
@@ -161,14 +160,12 @@
     } else if (root.removeAttribute) {
       root.removeAttribute("data-theme");
     }
-    try {
-      if (window.localStorage) {
-        if (choice === "system") window.localStorage.removeItem("orchestra.theme");
-        else window.localStorage.setItem("orchestra.theme", choice);
-      }
-    } catch (e) {
-      // Not persisting is survivable; the page still honours the click.
-    }
+  }
+
+  /** @param {string} choice */
+  function chooseTheme(choice) {
+    applyTheme(choice);
+    prefs.set("theme", choice);
   }
 
   /** The scales Appearance offers, as percentages. @type {string[]} */
@@ -176,12 +173,8 @@
 
   /** @returns {string} "auto" or one of SCALE_CHOICES */
   function savedScale() {
-    try {
-      const v = window.localStorage ? window.localStorage.getItem("orchestra.scale") : "";
-      return SCALE_CHOICES.indexOf(v || "") >= 0 ? String(v) : "auto";
-    } catch (e) {
-      return "auto";
-    }
+    const v = prefs.get("scale", "auto");
+    return SCALE_CHOICES.indexOf(v) >= 0 ? v : "auto";
   }
 
   /**
@@ -198,17 +191,12 @@
     } else if (root.removeAttribute) {
       root.removeAttribute("data-scale");
     }
-    try {
-      if (window.localStorage) {
-        if (SCALE_CHOICES.indexOf(choice) >= 0) {
-          window.localStorage.setItem("orchestra.scale", choice);
-        } else {
-          window.localStorage.removeItem("orchestra.scale");
-        }
-      }
-    } catch (e) {
-      // Not persisting is survivable; the page still honours the click.
-    }
+  }
+
+  /** @param {string} choice */
+  function chooseScale(choice) {
+    applyScale(choice);
+    prefs.set("scale", SCALE_CHOICES.indexOf(choice) >= 0 ? choice : "auto");
   }
 
   // ---- the sidebar's width ------------------------------------------------
@@ -235,20 +223,14 @@
 
   /** @returns {{width: number, collapsed: boolean}} */
   function savedRail() {
-    let width = 0;
-    let collapsed = false;
-    try {
-      if (window.localStorage) {
-        width = parseInt(window.localStorage.getItem("orchestra.railWidth") || "", 10);
-        collapsed = window.localStorage.getItem("orchestra.railCollapsed") === "1";
-      }
-    } catch (e) {
-      // A locked-down browser just gets the default.
-    }
+    const width = parseInt(prefs.get("railWidth", ""), 10);
+    const collapsed = prefs.get("railCollapsed", "0") === "1";
     return { width: isFinite(width) && width > 0 ? clampRailWidth(width) : 0, collapsed };
   }
 
   /**
+   * Draw the sidebar. Saving it is chooseRail's, for the same reason as the
+   * theme's.
    * @param {number} width 0 keeps whatever width is set — pass one only when
    *   changing it, so folding and unfolding never lose the dragged size.
    * @param {boolean} collapsed
@@ -267,16 +249,15 @@
         railResizer.setAttribute("aria-label", i18n(collapsed ? "rail.show" : "rail.width"));
       }
     }
-    try {
-      if (window.localStorage) {
-        if (width) {
-          window.localStorage.setItem("orchestra.railWidth", String(width));
-        }
-        window.localStorage.setItem("orchestra.railCollapsed", collapsed ? "1" : "0");
-      }
-    } catch (e) {
-      // Same: the click still takes effect for this session.
+  }
+
+  /** @param {number} width @param {boolean} collapsed */
+  function chooseRail(width, collapsed) {
+    applyRail(width, collapsed);
+    if (width) {
+      prefs.set("railWidth", String(width));
     }
+    prefs.set("railCollapsed", collapsed ? "1" : "0");
   }
 
   function railCollapsed() {
@@ -318,7 +299,7 @@
       // pointerup rather than on "click" keeps the two gestures from both
       // firing off one press.
       if (!moved) {
-        applyRail(0, !railCollapsed());
+        chooseRail(0, !railCollapsed());
       }
     };
 
@@ -367,10 +348,10 @@
       if (want < RAIL_FOLD_AT) {
         // Dragged shut. The width is left alone, so letting go and clicking
         // the edge again brings back the size that was there before.
-        applyRail(0, true);
+        chooseRail(0, true);
         return;
       }
-      applyRail(clampRailWidth(want), false);
+      chooseRail(clampRailWidth(want), false);
     });
 
     railResizer.addEventListener("pointerup", endDrag);
@@ -380,12 +361,12 @@
     railResizer.addEventListener("keydown", (ev) => {
       const key = ev.key;
       if (key === "Enter" || key === " " || key === "Spacebar") {
-        applyRail(0, !railCollapsed());
+        chooseRail(0, !railCollapsed());
       } else if (key === "ArrowLeft") {
         const next = railWidthNow() - 24;
-        applyRail(next < RAIL_FOLD_AT ? 0 : clampRailWidth(next), next < RAIL_FOLD_AT);
+        chooseRail(next < RAIL_FOLD_AT ? 0 : clampRailWidth(next), next < RAIL_FOLD_AT);
       } else if (key === "ArrowRight") {
-        applyRail(clampRailWidth(railWidthNow() + 24), false);
+        chooseRail(clampRailWidth(railWidthNow() + 24), false);
       } else {
         return;
       }
@@ -449,6 +430,7 @@
   // this only makes the in-memory choice and the DOM agree on first load.
   applyTheme(savedTheme());
   applyScale(savedScale());
+  void prefs.move();
 
   /**
    * Open one session from the sidebar. A row of another project is reachable

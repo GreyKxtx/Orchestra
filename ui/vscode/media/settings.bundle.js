@@ -1053,7 +1053,7 @@
       "set.mcp.test_failed": "Failed: {detail}",
       "set.mcp.unknown": "unknown",
 
-      "set.appear.sub": "How this page looks. Stored in this browser only.",
+      "set.appear.sub": "How this page looks. Remembered on this computer.",
       "set.appear.theme_aria": "Theme",
       "set.appear.system": "Follow the system",
       "set.appear.system_hint": "Whatever your OS is set to",
@@ -2095,7 +2095,7 @@
       "set.mcp.test_failed": "Ошибка: {detail}",
       "set.mcp.unknown": "неизвестно",
 
-      "set.appear.sub": "Как выглядит эта страница. Хранится только в этом браузере.",
+      "set.appear.sub": "Как выглядит эта страница. Запоминается на этом компьютере.",
       "set.appear.theme_aria": "Тема",
       "set.appear.system": "Как в системе",
       "set.appear.system_hint": "То, что выбрано в операционной системе",
@@ -2601,7 +2601,7 @@
   // This panel is its own document, so it reads the choice itself rather than
   // waiting for a message: the VS Code host stamps window.__ORCH_LANG into the
   // webview's head (from the `orchestra.language` setting), and on the web
-  // ui/web/src/settings/frame.js stamps it from localStorage. Empty means
+  // ui/web/theme-boot.js stamps it from the saved settings. Empty means
   // "follow the environment", which pickLang() reads off navigator.language.
 
   /** What the picker shows when no language is forced. */

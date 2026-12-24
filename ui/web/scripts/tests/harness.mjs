@@ -68,6 +68,7 @@ export function loadBundle(opts = {}) {
   }
 
   const handlers = [];
+  const hideHandlers = [];
   const store = new Map();
   // What the renderer remembers between loads: the access mode, the mode pill.
   if (opts.state) store.set("orchestra.web.state", JSON.stringify(opts.state));
@@ -282,10 +283,15 @@ export function loadBundle(opts = {}) {
     RegExp,
   };
   if (opts.dom) sandbox.document = miniDocument();
+  // What the server keeps for this window (/ui-state.js) and what this origin
+  // has of its own. Absent by default: a page served without either.
+  if (opts.uiState) sandbox.ORCH_UI_STATE = opts.uiState;
+  if (opts.localStorage) sandbox.localStorage = opts.localStorage;
   sandbox.window = sandbox;
   sandbox.self = sandbox;
   sandbox.window.addEventListener = (type, fn) => {
     if (type === "message") handlers.push(fn);
+    if (type === "pagehide") hideHandlers.push(fn);
   };
   sandbox.window.removeEventListener = () => {};
   sandbox.window.postMessage = (msg) => {
@@ -382,6 +388,7 @@ export function loadBundle(opts = {}) {
       s.emit("message", { data: JSON.stringify(obj) });
     },
     post: (msg) => sandbox.window.postMessage(msg),
+    pagehide: () => hideHandlers.forEach((fn) => fn({})),
     /**
      * A message from an iframe: same-origin, with the frame's contentWindow as
      * its source. 50-settings.js accepts nothing else on the window's message

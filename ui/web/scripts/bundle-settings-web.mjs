@@ -32,6 +32,7 @@ const order = [
   // The same catalogue the chat page reads; see ui/vscode/scripts/bundle-settings.mjs.
   [mediaDir, "i18n.js"],
   [mediaDir, "icons.js"],
+  [webDir, "05-prefs.js"],
   [frameDir, "frame.js"],
   [srcDir, "01-core.js"],
   [srcDir, "01b-provider-ui.js"],
@@ -111,7 +112,7 @@ const appearanceNav =
 const appearancePanel = `
       <section id="sec-appearance" class="panel">
         <h1 data-i18n="set.nav.appearance">Appearance</h1>
-        <p class="sub" data-i18n="set.appear.sub">How this page looks. Stored in this browser only.</p>
+        <p class="sub" data-i18n="set.appear.sub">How this page looks. Remembered on this computer.</p>
         <div class="theme-choices" role="radiogroup" data-i18n-aria-label="set.appear.theme_aria" aria-label="Theme">
           <button type="button" class="theme-choice" data-theme-choice="system" role="radio" aria-checked="true">
             <span class="theme-choice-name" data-i18n="set.appear.system">Follow the system</span>
@@ -185,6 +186,7 @@ const page = `<!DOCTYPE html>
   <!-- Stamped before the first paint, as the chat page does, or the panel
        flashes the other theme on every open. A file, not an inline block: the
        page is served under a CSP with script-src 'self'. -->
+  <script src="ui-state.js"></script>
   <script src="theme-boot.js"></script>
 </head>
 <body>

@@ -191,7 +191,7 @@
   // This panel is its own document, so it reads the choice itself rather than
   // waiting for a message: the VS Code host stamps window.__ORCH_LANG into the
   // webview's head (from the `orchestra.language` setting), and on the web
-  // ui/web/src/settings/frame.js stamps it from localStorage. Empty means
+  // ui/web/theme-boot.js stamps it from the saved settings. Empty means
   // "follow the environment", which pickLang() reads off navigator.language.
 
   /** What the picker shows when no language is forced. */

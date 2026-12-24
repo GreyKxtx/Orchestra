@@ -1053,7 +1053,7 @@
       "set.mcp.test_failed": "Failed: {detail}",
       "set.mcp.unknown": "unknown",
 
-      "set.appear.sub": "How this page looks. Stored in this browser only.",
+      "set.appear.sub": "How this page looks. Remembered on this computer.",
       "set.appear.theme_aria": "Theme",
       "set.appear.system": "Follow the system",
       "set.appear.system_hint": "Whatever your OS is set to",
@@ -2095,7 +2095,7 @@
       "set.mcp.test_failed": "Ошибка: {detail}",
       "set.mcp.unknown": "неизвестно",
 
-      "set.appear.sub": "Как выглядит эта страница. Хранится только в этом браузере.",
+      "set.appear.sub": "Как выглядит эта страница. Запоминается на этом компьютере.",
       "set.appear.theme_aria": "Тема",
       "set.appear.system": "Как в системе",
       "set.appear.system_hint": "То, что выбрано в операционной системе",
@@ -2980,6 +2980,235 @@
 
   // For the tests, as in 65-browser-panel.js.
   globalThis.__orchUI = UI;
+  // The client's own settings: theme, scale, language, panel widths, the
+  // browser panel's choices.
+  //
+  // They are kept by the server (/api/ui-state) because localStorage belongs
+  // to one origin and the desktop window gets a new port on every launch.
+  // localStorage is still written: it is all there is when the server has
+  // nothing to keep them in, and it answers for a key the server does not have.
+  //
+  // Reading is synchronous: the "app" scope arrives before this script, as
+  // window.ORCH_UI_STATE (/ui-state.js). Values are strings, as localStorage
+  // kept them. A default the user picked is stored as a value ("system",
+  // "auto", ""), never removed, or the old key would bring the last one back.
+  //
+  // The settings page carries this file too and only reads.
+
+  /** @param {any} env the window: ORCH_UI_STATE, localStorage, fetch, setTimeout */
+  function createPrefs(env) {
+    const WAIT = 300;
+    const MOVED = "orchestra.prefs.moved";
+    const OLD_KEYS = [
+      "theme",
+      "scale",
+      "lang",
+      "railWidth",
+      "railCollapsed",
+      "browser.engine",
+      "browser.exe",
+      "browser.dock",
+      "browser.history",
+      "browser.links",
+    ];
+
+    /** @param {any} o @param {string} k */
+    const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+    /** The page came with no server state: a 401, or no server at all. */
+    const served = Boolean(env.ORCH_UI_STATE) && typeof env.ORCH_UI_STATE === "object";
+    /** Set once the server says it has nowhere to keep them (503). */
+    let noStore = false;
+
+    /** @param {string} key @returns {string | null} */
+    function local(key) {
+      try {
+        return env.localStorage ? env.localStorage.getItem(key) : null;
+      } catch (e) {
+        // A browser with site data blocked throws on access.
+        return null;
+      }
+    }
+
+    /** @param {string} key @param {string} value */
+    function keepLocal(key, value) {
+      try {
+        if (env.localStorage) env.localStorage.setItem(key, value);
+      } catch (e) {
+        // The choice still holds for this page's lifetime.
+      }
+    }
+
+    /** @param {string} scope "app" or a project id */
+    function makeScope(scope) {
+      const prefix = scope === "app" ? "orchestra." : "orchestra.project." + scope + ".";
+      const url = "/api/ui-state?scope=" + encodeURIComponent(scope);
+      /** What the server has, with this page's own writes over it. */
+      const memory = Object.assign({}, scope === "app" && served ? env.ORCH_UI_STATE : {});
+      /** Written here: a later answer of the server must not undo it. */
+      const touched = new Set();
+      /** Not sent yet. @type {Record<string, string>} */
+      let pending = {};
+      /** Sent, not answered. @type {Record<string, string> | null} */
+      let sending = null;
+      let timer = false;
+      let wroteWhileSending = false;
+      /** Told what each accepted PATCH carried. @type {((sent: any) => void)[]} */
+      const accepted = [];
+
+      /** @param {Record<string, string>} body @param {boolean} keepalive */
+      const patch = (body, keepalive) =>
+        env.fetch(url, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+          keepalive,
+        });
+
+      function schedule() {
+        if (!served || noStore || timer || sending || !Object.keys(pending).length) return;
+        // Not restarted by later writes: a drag would otherwise never be saved.
+        timer = true;
+        env.setTimeout(() => void flush(), WAIT);
+      }
+
+      async function flush() {
+        timer = false;
+        if (noStore || sending || !Object.keys(pending).length) return;
+        const body = pending;
+        pending = {};
+        sending = body;
+        wroteWhileSending = false;
+        let status = 0;
+        try {
+          const res = await patch(body, false);
+          status = res.ok ? 200 : res.status;
+        } catch (e) {
+          // Offline, or the server went: the keys are kept below.
+        }
+        sending = null;
+        if (status === 200) {
+          for (const tell of accepted) tell(body);
+          schedule();
+          return;
+        }
+        if (status === 503) {
+          noStore = true;
+          return;
+        }
+        pending = Object.assign({}, body, pending);
+        // Tried again with the next write, not on a clock of its own.
+        if (wroteWhileSending) schedule();
+      }
+
+      /** @param {any} state an answer of the server */
+      function absorb(state) {
+        for (const k of Object.keys(state || {})) {
+          if (!touched.has(k)) memory[k] = state[k];
+        }
+      }
+
+      return {
+        /** @param {string} key @param {string} fallback @returns {string} */
+        get(key, fallback) {
+          if (has(memory, key)) return String(memory[key]);
+          const kept = local(prefix + key);
+          return kept === null ? fallback : kept;
+        },
+        /** @param {string} key @param {string} value */
+        set(key, value) {
+          const next = String(value);
+          keepLocal(prefix + key, next);
+          if (has(memory, key) && String(memory[key]) === next) return;
+          memory[key] = next;
+          touched.add(key);
+          if (!served || noStore) return;
+          pending[key] = next;
+          if (sending) wroteWhileSending = true;
+          schedule();
+        },
+        /** The page is going: nothing unanswered may be left behind. */
+        leave() {
+          const body = Object.assign({}, sending, pending);
+          if (!served || noStore || !Object.keys(body).length) return;
+          patch(body, true).catch(() => {});
+        },
+        /** @returns {Promise<any>} the server's state, or null when it gave none */
+        async load() {
+          if (!served) return null;
+          try {
+            const res = await env.fetch(url);
+            if (!res.ok) return null;
+            const state = await res.json();
+            absorb(state);
+            return state;
+          } catch (e) {
+            return null;
+          }
+        },
+        /**
+         * The keys this origin has from before the server kept them, sent
+         * once. The mark is written only when the server has them all.
+         */
+        async move() {
+          if (!served || local(MOVED) !== null) return;
+          if (!OLD_KEYS.some((k) => local(prefix + k) !== null)) return;
+          // Asked anew: {} from /ui-state.js may be a failed read.
+          const state = await this.load();
+          if (!state) return;
+          const missing = OLD_KEYS.filter(
+            (k) => local(prefix + k) !== null && !has(state, k) && !has(pending, k) && !(sending && has(sending, k))
+          );
+          if (!missing.length) {
+            keepLocal(MOVED, "1");
+            return;
+          }
+          const left = new Set(missing);
+          accepted.push((sent) => {
+            for (const k of Object.keys(sent)) left.delete(k);
+            if (!left.size) keepLocal(MOVED, "1");
+          });
+          for (const k of missing) {
+            const value = /** @type {string} */ (local(prefix + k));
+            memory[k] = value;
+            pending[k] = value;
+          }
+          schedule();
+        },
+      };
+    }
+
+    const app = makeScope("app");
+    /** @type {Map<string, any>} */
+    const projects = new Map();
+
+    if (env.addEventListener) {
+      env.addEventListener("pagehide", () => {
+        app.leave();
+        for (const p of projects.values()) p.leave();
+      });
+    }
+
+    return {
+      get: app.get,
+      set: app.set,
+      move: () => app.move(),
+      /**
+       * One project's settings, read from the server when first asked for.
+       * @param {string} id @returns {{ready: Promise<any>, get: (key: string, fallback: string) => string, set: (key: string, value: string) => void}}
+       */
+      project(id) {
+        let scope = projects.get(id);
+        if (!scope) {
+          scope = makeScope(id);
+          scope.ready = scope.load();
+          projects.set(id, scope);
+        }
+        return scope;
+      },
+    };
+  }
+
+  const prefs = createPrefs(window);
   // Shared: the extension imports this file, and the renderer's and the web
   // page's bundles carry it. Plain JavaScript, no imports.
 
@@ -12692,7 +12921,7 @@
   // The environment's own language is the starting point, so the first frame
   // is already right for most people; the host may correct it (a VS Code
   // setting, a saved choice) with a "uiLang" message straight after.
-  setUiLang("");
+  setUiLang(window.__ORCH_LANG);
   applyStaticI18n();
   initModeMenu();
   initEffortMenu();
@@ -13440,19 +13669,19 @@
     }
   }
 
+  // 07-events.js, above, has translated the page: let it be painted
+  // (theme-boot.js held it).
+  if (document.documentElement && document.documentElement.removeAttribute) {
+    document.documentElement.removeAttribute("data-untranslated");
+  }
+
   /**
-   * The language the user chose, or "" for "follow the browser". Kept in
-   * localStorage beside the theme and the scale (theme-boot.js), because it is
-   * a per-viewer preference the core has no business holding: the same core
-   * serves a desktop window and a browser tab that may want different ones.
+   * The language the user chose, or "" for "follow the browser". Kept beside
+   * the theme and the scale (05-prefs.js): the window's own setting, not the
+   * project's and not the core's.
    */
   function savedUiLang() {
-    try {
-      return localStorage.getItem("orchestra.lang") || "";
-    } catch (e) {
-      // Storage can throw outright in a locked-down browser.
-      return "";
-    }
+    return prefs.get("lang", "");
   }
 
   /**
@@ -13461,15 +13690,7 @@
    * @param {string} lang
    */
   function applyUiLanguageChoice(lang) {
-    try {
-      if (lang) {
-        localStorage.setItem("orchestra.lang", lang);
-      } else {
-        localStorage.removeItem("orchestra.lang");
-      }
-    } catch (e) {
-      // A locked-down browser still gets the change for this page's lifetime.
-    }
+    prefs.set("lang", lang);
     // The renderer's own handler runs inside this call and switches the
     // catalogue, so everything below already speaks the new language.
     toRenderer({ type: "uiLang", lang });
@@ -15919,16 +16140,15 @@
 
   /** @returns {string} "system" | "light" | "dark" */
   function savedTheme() {
-    try {
-      const v = window.localStorage ? window.localStorage.getItem("orchestra.theme") : "";
-      return v === "light" || v === "dark" ? v : "system";
-    } catch (e) {
-      // A browser with site data blocked throws on access, not on read.
-      return "system";
-    }
+    const v = prefs.get("theme", "system");
+    return v === "light" || v === "dark" ? v : "system";
   }
 
-  /** @param {string} choice */
+  /**
+   * Draw the theme. Saving it is chooseTheme's: the page load draws too, and
+   * must not write over what the server has.
+   * @param {string} choice
+   */
   function applyTheme(choice) {
     const root = document.documentElement;
     if (!root) return;
@@ -15937,14 +16157,12 @@
     } else if (root.removeAttribute) {
       root.removeAttribute("data-theme");
     }
-    try {
-      if (window.localStorage) {
-        if (choice === "system") window.localStorage.removeItem("orchestra.theme");
-        else window.localStorage.setItem("orchestra.theme", choice);
-      }
-    } catch (e) {
-      // Not persisting is survivable; the page still honours the click.
-    }
+  }
+
+  /** @param {string} choice */
+  function chooseTheme(choice) {
+    applyTheme(choice);
+    prefs.set("theme", choice);
   }
 
   /** The scales Appearance offers, as percentages. @type {string[]} */
@@ -15952,12 +16170,8 @@
 
   /** @returns {string} "auto" or one of SCALE_CHOICES */
   function savedScale() {
-    try {
-      const v = window.localStorage ? window.localStorage.getItem("orchestra.scale") : "";
-      return SCALE_CHOICES.indexOf(v || "") >= 0 ? String(v) : "auto";
-    } catch (e) {
-      return "auto";
-    }
+    const v = prefs.get("scale", "auto");
+    return SCALE_CHOICES.indexOf(v) >= 0 ? v : "auto";
   }
 
   /**
@@ -15974,17 +16188,12 @@
     } else if (root.removeAttribute) {
       root.removeAttribute("data-scale");
     }
-    try {
-      if (window.localStorage) {
-        if (SCALE_CHOICES.indexOf(choice) >= 0) {
-          window.localStorage.setItem("orchestra.scale", choice);
-        } else {
-          window.localStorage.removeItem("orchestra.scale");
-        }
-      }
-    } catch (e) {
-      // Not persisting is survivable; the page still honours the click.
-    }
+  }
+
+  /** @param {string} choice */
+  function chooseScale(choice) {
+    applyScale(choice);
+    prefs.set("scale", SCALE_CHOICES.indexOf(choice) >= 0 ? choice : "auto");
   }
 
   // ---- the sidebar's width ------------------------------------------------
@@ -16011,20 +16220,14 @@
 
   /** @returns {{width: number, collapsed: boolean}} */
   function savedRail() {
-    let width = 0;
-    let collapsed = false;
-    try {
-      if (window.localStorage) {
-        width = parseInt(window.localStorage.getItem("orchestra.railWidth") || "", 10);
-        collapsed = window.localStorage.getItem("orchestra.railCollapsed") === "1";
-      }
-    } catch (e) {
-      // A locked-down browser just gets the default.
-    }
+    const width = parseInt(prefs.get("railWidth", ""), 10);
+    const collapsed = prefs.get("railCollapsed", "0") === "1";
     return { width: isFinite(width) && width > 0 ? clampRailWidth(width) : 0, collapsed };
   }
 
   /**
+   * Draw the sidebar. Saving it is chooseRail's, for the same reason as the
+   * theme's.
    * @param {number} width 0 keeps whatever width is set — pass one only when
    *   changing it, so folding and unfolding never lose the dragged size.
    * @param {boolean} collapsed
@@ -16043,16 +16246,15 @@
         railResizer.setAttribute("aria-label", i18n(collapsed ? "rail.show" : "rail.width"));
       }
     }
-    try {
-      if (window.localStorage) {
-        if (width) {
-          window.localStorage.setItem("orchestra.railWidth", String(width));
-        }
-        window.localStorage.setItem("orchestra.railCollapsed", collapsed ? "1" : "0");
-      }
-    } catch (e) {
-      // Same: the click still takes effect for this session.
+  }
+
+  /** @param {number} width @param {boolean} collapsed */
+  function chooseRail(width, collapsed) {
+    applyRail(width, collapsed);
+    if (width) {
+      prefs.set("railWidth", String(width));
     }
+    prefs.set("railCollapsed", collapsed ? "1" : "0");
   }
 
   function railCollapsed() {
@@ -16094,7 +16296,7 @@
       // pointerup rather than on "click" keeps the two gestures from both
       // firing off one press.
       if (!moved) {
-        applyRail(0, !railCollapsed());
+        chooseRail(0, !railCollapsed());
       }
     };
 
@@ -16143,10 +16345,10 @@
       if (want < RAIL_FOLD_AT) {
         // Dragged shut. The width is left alone, so letting go and clicking
         // the edge again brings back the size that was there before.
-        applyRail(0, true);
+        chooseRail(0, true);
         return;
       }
-      applyRail(clampRailWidth(want), false);
+      chooseRail(clampRailWidth(want), false);
     });
 
     railResizer.addEventListener("pointerup", endDrag);
@@ -16156,12 +16358,12 @@
     railResizer.addEventListener("keydown", (ev) => {
       const key = ev.key;
       if (key === "Enter" || key === " " || key === "Spacebar") {
-        applyRail(0, !railCollapsed());
+        chooseRail(0, !railCollapsed());
       } else if (key === "ArrowLeft") {
         const next = railWidthNow() - 24;
-        applyRail(next < RAIL_FOLD_AT ? 0 : clampRailWidth(next), next < RAIL_FOLD_AT);
+        chooseRail(next < RAIL_FOLD_AT ? 0 : clampRailWidth(next), next < RAIL_FOLD_AT);
       } else if (key === "ArrowRight") {
-        applyRail(clampRailWidth(railWidthNow() + 24), false);
+        chooseRail(clampRailWidth(railWidthNow() + 24), false);
       } else {
         return;
       }
@@ -16225,6 +16427,7 @@
   // this only makes the in-memory choice and the DOM agree on first load.
   applyTheme(savedTheme());
   applyScale(savedScale());
+  void prefs.move();
 
   /**
    * Open one session from the sidebar. A row of another project is reachable
@@ -16922,16 +17125,23 @@
       // The frame has stamped and translated itself already; this document
       // keeps the choice and follows it.
       case "setTheme":
-        applyTheme(msg.theme === "light" || msg.theme === "dark" ? msg.theme : "system");
+        chooseTheme(msg.theme === "light" || msg.theme === "dark" ? msg.theme : "system");
         return;
       case "setScale":
         // The dialog is inside this document, so the frame is scaled with it.
-        applyScale(String(msg.scale || "auto"));
+        chooseScale(String(msg.scale || "auto"));
         return;
       case "setLanguage":
         applyUiLanguageChoice(String(msg.lang || ""));
         return;
       case "ready":
+        // The frame read what the server had when it loaded; a change still on
+        // its way there is only known here.
+        postToSettings({ type: "theme", theme: savedTheme() });
+        postToSettings({ type: "scale", scale: savedScale() });
+        postToSettings({ type: "language", lang: savedUiLang() });
+        await pushSettingsState();
+        return;
       case "reload":
         await pushSettingsState();
         return;
@@ -18200,30 +18410,22 @@
 
   /* ---- what the user chose ------------------------------------------------ */
   //
-  // Beside the theme, the scale and the language: choices about this page, kept
-  // in this browser rather than in the project's config, because they say how
-  // the user likes to work and not what the project is.
+  // Beside the theme, the scale and the language (05-prefs.js): choices about
+  // this window, not in the project's config, because they say how the user
+  // likes to work and not what the project is.
 
   /** @param {string} key @param {string} fallback */
   function browserPref(key, fallback) {
-    try {
-      return (window.localStorage && window.localStorage.getItem(key)) || fallback;
-    } catch (e) {
-      return fallback;
-    }
+    return prefs.get(key, "") || fallback;
   }
 
   /** @param {string} key @param {string} value */
   function setBrowserPref(key, value) {
-    try {
-      if (window.localStorage) window.localStorage.setItem(key, value);
-    } catch (e) {
-      // A page without storage still works; the choice just does not survive.
-    }
+    prefs.set(key, value);
   }
 
   function browserEngine() {
-    const id = browserPref("orchestra.browser.engine", "google");
+    const id = browserPref("browser.engine", "google");
     return BROWSER_ENGINES.find((e) => e.id === id) || BROWSER_ENGINES[0];
   }
 
@@ -18368,7 +18570,7 @@
   /** @returns {any[]} */
   function browserHistory() {
     try {
-      const rows = JSON.parse(browserPref("orchestra.browser.history", "[]"));
+      const rows = JSON.parse(browserPref("browser.history", "[]"));
       return Array.isArray(rows) ? rows.filter((r) => r && r.url) : [];
     } catch (e) {
       return [];
@@ -18380,13 +18582,13 @@
     const address = String(url || "");
     if (!address || address.indexOf("about:") === 0) return;
     const rows = browserLinksWith(browserHistory(), { url: address }).slice(0, MAX_HISTORY);
-    setBrowserPref("orchestra.browser.history", JSON.stringify(rows));
+    setBrowserPref("browser.history", JSON.stringify(rows));
   }
 
   /** @returns {any[]} */
   function browserLinks() {
     try {
-      const rows = JSON.parse(browserPref("orchestra.browser.links", "[]"));
+      const rows = JSON.parse(browserPref("browser.links", "[]"));
       return Array.isArray(rows) ? rows.filter((r) => r && r.url) : [];
     } catch (e) {
       return [];
@@ -18395,7 +18597,7 @@
 
   /** @param {any[]} rows */
   function setBrowserLinks(rows) {
-    setBrowserPref("orchestra.browser.links", JSON.stringify(rows));
+    setBrowserPref("browser.links", JSON.stringify(rows));
     drawBrowserLinks();
   }
 
@@ -19203,7 +19405,7 @@
       window.removeEventListener("pointerup", stop);
       window.removeEventListener("pointercancel", stop);
       window.removeEventListener("blur", stop);
-      setBrowserPref("orchestra.browser.dock", String(browserDockW));
+      setBrowserPref("browser.dock", String(browserDockW));
       placeBrowser();
     };
     handle.addEventListener("pointerdown", (e) => {
@@ -19296,7 +19498,7 @@
     const url = (await browserEval("String(location.href)")) || (browserUrlEl && browserUrlEl.value);
     const address = browserAddress(String(url || ""));
     if (!address) return;
-    const exe = browserPref("orchestra.browser.exe", "");
+    const exe = browserPref("browser.exe", "");
     if (await browserInvoke("browser_external", { url: address, exe })) {
       browserStatus(i18n("browser.opened_outside"));
     }
@@ -19365,7 +19567,7 @@
     }
     browserEngineEl.value = browserEngine().id;
     browserEngineEl.addEventListener("change", () => {
-      setBrowserPref("orchestra.browser.engine", browserEngineEl.value);
+      setBrowserPref("browser.engine", browserEngineEl.value);
     });
     engine.appendChild(browserEngineEl);
     menu.appendChild(engine);
@@ -19377,7 +19579,7 @@
     browserAppEl = document.createElement("select");
     browserAppEl.className = "browser-menu-select";
     browserAppEl.addEventListener("change", () => {
-      setBrowserPref("orchestra.browser.exe", browserAppEl.value);
+      setBrowserPref("browser.exe", browserAppEl.value);
     });
     app.appendChild(browserAppEl);
     menu.appendChild(app);
@@ -19422,7 +19624,7 @@
       opt.textContent = String(b.name || b.exe || "");
       browserAppEl.appendChild(opt);
     }
-    const chosen = browserPref("orchestra.browser.exe", "");
+    const chosen = browserPref("browser.exe", "");
     browserAppEl.value = browserInstalled.some((b) => b.exe === chosen) ? chosen : "";
   }
 
@@ -19744,7 +19946,7 @@
     browserDockEl = document.createElement("div");
     browserDockEl.className = "browser-dock";
     browserDockEl.hidden = true;
-    browserDockW = Number(browserPref("orchestra.browser.dock", "")) || BROWSER_DOCK_W;
+    browserDockW = Number(browserPref("browser.dock", "")) || BROWSER_DOCK_W;
     browserDockEl.style.flexBasis = `${browserDockW}px`;
 
     browserSplitEl = document.createElement("div");

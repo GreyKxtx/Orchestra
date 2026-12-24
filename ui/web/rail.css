@@ -348,3 +348,8 @@ body[data-rail-drag="true"] {
 @media(prefers-reduced-motion:no-preference) {
   .wf-action:active { transform:scale(.96); }
 }
+
+/* Held by theme-boot.js until the page speaks the chosen language. */
+html[data-untranslated] body {
+  visibility: hidden;
+}

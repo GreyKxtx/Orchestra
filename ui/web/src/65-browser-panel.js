@@ -81,30 +81,22 @@
 
   /* ---- what the user chose ------------------------------------------------ */
   //
-  // Beside the theme, the scale and the language: choices about this page, kept
-  // in this browser rather than in the project's config, because they say how
-  // the user likes to work and not what the project is.
+  // Beside the theme, the scale and the language (05-prefs.js): choices about
+  // this window, not in the project's config, because they say how the user
+  // likes to work and not what the project is.
 
   /** @param {string} key @param {string} fallback */
   function browserPref(key, fallback) {
-    try {
-      return (window.localStorage && window.localStorage.getItem(key)) || fallback;
-    } catch (e) {
-      return fallback;
-    }
+    return prefs.get(key, "") || fallback;
   }
 
   /** @param {string} key @param {string} value */
   function setBrowserPref(key, value) {
-    try {
-      if (window.localStorage) window.localStorage.setItem(key, value);
-    } catch (e) {
-      // A page without storage still works; the choice just does not survive.
-    }
+    prefs.set(key, value);
   }
 
   function browserEngine() {
-    const id = browserPref("orchestra.browser.engine", "google");
+    const id = browserPref("browser.engine", "google");
     return BROWSER_ENGINES.find((e) => e.id === id) || BROWSER_ENGINES[0];
   }
 
@@ -249,7 +241,7 @@
   /** @returns {any[]} */
   function browserHistory() {
     try {
-      const rows = JSON.parse(browserPref("orchestra.browser.history", "[]"));
+      const rows = JSON.parse(browserPref("browser.history", "[]"));
       return Array.isArray(rows) ? rows.filter((r) => r && r.url) : [];
     } catch (e) {
       return [];
@@ -261,13 +253,13 @@
     const address = String(url || "");
     if (!address || address.indexOf("about:") === 0) return;
     const rows = browserLinksWith(browserHistory(), { url: address }).slice(0, MAX_HISTORY);
-    setBrowserPref("orchestra.browser.history", JSON.stringify(rows));
+    setBrowserPref("browser.history", JSON.stringify(rows));
   }
 
   /** @returns {any[]} */
   function browserLinks() {
     try {
-      const rows = JSON.parse(browserPref("orchestra.browser.links", "[]"));
+      const rows = JSON.parse(browserPref("browser.links", "[]"));
       return Array.isArray(rows) ? rows.filter((r) => r && r.url) : [];
     } catch (e) {
       return [];
@@ -276,7 +268,7 @@
 
   /** @param {any[]} rows */
   function setBrowserLinks(rows) {
-    setBrowserPref("orchestra.browser.links", JSON.stringify(rows));
+    setBrowserPref("browser.links", JSON.stringify(rows));
     drawBrowserLinks();
   }
 
@@ -1084,7 +1076,7 @@
       window.removeEventListener("pointerup", stop);
       window.removeEventListener("pointercancel", stop);
       window.removeEventListener("blur", stop);
-      setBrowserPref("orchestra.browser.dock", String(browserDockW));
+      setBrowserPref("browser.dock", String(browserDockW));
       placeBrowser();
     };
     handle.addEventListener("pointerdown", (e) => {
@@ -1177,7 +1169,7 @@
     const url = (await browserEval("String(location.href)")) || (browserUrlEl && browserUrlEl.value);
     const address = browserAddress(String(url || ""));
     if (!address) return;
-    const exe = browserPref("orchestra.browser.exe", "");
+    const exe = browserPref("browser.exe", "");
     if (await browserInvoke("browser_external", { url: address, exe })) {
       browserStatus(i18n("browser.opened_outside"));
     }
@@ -1246,7 +1238,7 @@
     }
     browserEngineEl.value = browserEngine().id;
     browserEngineEl.addEventListener("change", () => {
-      setBrowserPref("orchestra.browser.engine", browserEngineEl.value);
+      setBrowserPref("browser.engine", browserEngineEl.value);
     });
     engine.appendChild(browserEngineEl);
     menu.appendChild(engine);
@@ -1258,7 +1250,7 @@
     browserAppEl = document.createElement("select");
     browserAppEl.className = "browser-menu-select";
     browserAppEl.addEventListener("change", () => {
-      setBrowserPref("orchestra.browser.exe", browserAppEl.value);
+      setBrowserPref("browser.exe", browserAppEl.value);
     });
     app.appendChild(browserAppEl);
     menu.appendChild(app);
@@ -1303,7 +1295,7 @@
       opt.textContent = String(b.name || b.exe || "");
       browserAppEl.appendChild(opt);
     }
-    const chosen = browserPref("orchestra.browser.exe", "");
+    const chosen = browserPref("browser.exe", "");
     browserAppEl.value = browserInstalled.some((b) => b.exe === chosen) ? chosen : "";
   }
 
@@ -1625,7 +1617,7 @@
     browserDockEl = document.createElement("div");
     browserDockEl.className = "browser-dock";
     browserDockEl.hidden = true;
-    browserDockW = Number(browserPref("orchestra.browser.dock", "")) || BROWSER_DOCK_W;
+    browserDockW = Number(browserPref("browser.dock", "")) || BROWSER_DOCK_W;
     browserDockEl.style.flexBasis = `${browserDockW}px`;
 
     browserSplitEl = document.createElement("div");
