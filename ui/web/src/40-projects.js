@@ -13,62 +13,63 @@
   /** Each project's sessions, as last listed. @type {Map<string, Array<any>>} */
   const sessionsByProject = new Map();
   /**
-   * The live search over saved chats. hits=null means "not searching", so the
-   * sidebar draws the ordinary list; an empty array means "searched and found
-   * nothing", which has to look different from it.
-   * @type {{projectId: string, query: string, hits: Array<any>|null}}
+   * The search over saved chats. query "" means "not searching", so the menu
+   * draws its tree; hits is what the open cores found in the chats' text, null
+   * while they are asked.
+   * @type {{query: string, hits: Array<any>|null}}
    */
-  const sessionSearch = { projectId: "", query: "", hits: null };
+  const sessionSearch = { query: "", hits: null };
 
   /**
-   * Full-text search across this workspace's saved chats (session.search,
-   * protocol v14 — implemented in the core since then and never called by any
-   * interface until now). Results replace the session list in place, so a hit
-   * is opened by the same click that opens any chat.
+   * Full-text search across the saved chats of every open project
+   * (session.search). A closed project is matched by its chats' names alone:
+   * its files are not read for text, and no core is opened to look.
    * @param {string} query
    */
   async function showSessionSearch(query) {
     const q = String(query || "").trim();
+    sessionSearch.query = q;
+    sessionSearch.hits = null;
     if (!q) {
-      sessionSearch.projectId = "";
-      sessionSearch.query = "";
-      sessionSearch.hits = null;
       renderProjects();
       return;
     }
-    const projectId = currentProjectId;
-    const conn = projectId ? connFor(projectId) : null;
-    if (!conn || !conn.isOpen()) {
-      return;
-    }
-    sessionSearch.projectId = projectId;
-    sessionSearch.query = q;
     revealSessionList();
-    let hits = [];
-    try {
-      const r = (await conn.send("session.search", { query: q, insensitive: true, limit: 50 })) || {};
-      hits = Array.isArray(r.hits) ? r.hits : [];
-    } catch (err) {
-      hits = [];
+    const asked = [];
+    for (const [projectId, conn] of conns) {
+      if (!conn.isOpen()) continue;
+      asked.push(
+        conn
+          .send("session.search", { query: q, insensitive: true, limit: 50 })
+          .then((r) => ((r && Array.isArray(r.hits) ? r.hits : [])).map((h) => ({ ...h, project_id: projectId })))
+          .catch(() => [])
+      );
     }
-    // A slow search that lands after the user moved on must not repaint
-    // someone else's sidebar.
-    if (sessionSearch.query !== q || sessionSearch.projectId !== projectId) {
+    const found = (await Promise.all(asked)).flat();
+    // A slow search that lands after the person typed on is not an answer.
+    if (sessionSearch.query !== q) {
       return;
     }
     // One row per chat: a chat matching six times is one chat to open, and the
     // first hit carries the snippet worth showing.
     const seen = new Set();
-    sessionSearch.hits = hits.filter((h) => {
-      const id = String((h && h.session_id) || "");
-      if (!id || seen.has(id)) {
+    sessionSearch.hits = found.filter((h) => {
+      const key = chatKey(h.project_id, String((h && h.session_id) || ""));
+      if (!h.session_id || seen.has(key)) {
         return false;
       }
-      seen.add(id);
+      seen.add(key);
       return true;
     });
     renderProjects();
   }
+
+  /**
+   * How each project's list was got: from its core or, for a closed one, from
+   * its files (closed). partial: the server ran out of time before the end.
+   * @type {Map<string, {closed: boolean, busy?: boolean, error?: string, partial?: boolean}>}
+   */
+  const listStates = new Map();
 
   /**
    * Called by refreshSessionList for every project, on screen or not, so the
@@ -77,7 +78,320 @@
    */
   function noteSessionList(projectId, sessions) {
     sessionsByProject.set(projectId, Array.isArray(sessions) ? sessions : []);
+    listStates.set(projectId, { closed: false });
     renderProjects();
+  }
+
+  /** @param {string} projectId @param {any} err */
+  function noteListError(projectId, err) {
+    listStates.set(projectId, { closed: false, error: reasonOf(err) });
+    renderProjects();
+  }
+
+  /**
+   * Ask for a project's chats if nobody has since it was last opened or closed.
+   * The project on screen is listed by its connection (10-adapter-session.js).
+   * @param {string} projectId
+   */
+  function wantList(projectId) {
+    const entry = known.find((p) => p.id === projectId);
+    if (!entry || entry.missing) return;
+    const closed = entry.state === "closed";
+    if (!closed && projectId === currentProjectId) return;
+    const had = listStates.get(projectId);
+    if (had && had.closed === closed) return;
+    void loadList(projectId);
+  }
+
+  /**
+   * A closed project's list comes from the server, which opens no core for it;
+   * an open one's from its core.
+   * @param {string} projectId
+   */
+  async function loadList(projectId) {
+    const entry = known.find((p) => p.id === projectId);
+    if (!entry) return;
+    let closed = entry.state === "closed";
+    const state = { closed, busy: true };
+    listStates.set(projectId, state);
+    try {
+      if (closed) {
+        try {
+          const body = await api("/api/projects/" + encodeURIComponent(projectId) + "/sessions", { method: "GET" });
+          if (listStates.get(projectId) !== state) return;
+          let rows = Array.isArray(body.sessions) ? body.sessions : [];
+          if (body.partial) {
+            // What was seen before is still there, whatever this read got to.
+            const got = new Set(rows.map((r) => r.id));
+            rows = rows.concat((sessionsByProject.get(projectId) || []).filter((r) => !got.has(r.id)));
+          }
+          sessionsByProject.set(projectId, rows);
+          listStates.set(projectId, { closed: true, partial: Boolean(body.partial) });
+          renderProjects();
+          return;
+        } catch (err) {
+          // @ts-ignore
+          if (err.code !== "project_open") throw err;
+          // Another window opened it: its core is the one to ask.
+          await refreshProjects();
+          closed = false;
+        }
+      }
+      const conn = await readyConn(projectId);
+      const res = (await conn.send("session.list", {})) || {};
+      noteSessionList(projectId, res.sessions || []);
+    } catch (err) {
+      listStates.set(projectId, { closed, error: reasonOf(err) });
+      renderProjects();
+    }
+  }
+
+  /** The chats of every open project are followed, so one that waits is seen. */
+  function connectOpenProjects() {
+    for (const p of known) {
+      if (p.state === "ready" && p.id !== currentProjectId) wantList(p.id);
+    }
+  }
+
+  // ---- what can be done to a chat -----------------------------------------
+
+  /** @param {string} projectId @param {string} sessionId */
+  function chatKey(projectId, sessionId) {
+    return projectId + "\n" + sessionId;
+  }
+
+  /**
+   * A stored chat's row says what its core last knew; what this page hears
+   * itself is newer and wins.
+   * @param {string} projectId @param {any} s a session.list row
+   * @returns {string} "idle" | "running" | "waiting" | "interrupted"
+   */
+  function chatStatus(projectId, s) {
+    if (sessionAsks(projectId, s.id)) return "waiting";
+    if (turnRunsIn(projectId, s.id)) return "running";
+    return s.status || "idle";
+  }
+
+  /** What a chat's row says of the last thing done to it. @type {Map<string, {text: string, busy: boolean}>} */
+  const rowNotes = new Map();
+
+  /**
+   * The project's core, opened if it is closed. The project on screen stays on
+   * screen, and nothing is set up in a folder that never was.
+   * @param {string} projectId
+   */
+  async function openCore(projectId) {
+    const entry = known.find((p) => p.id === projectId);
+    if (entry && entry.state === "closed") {
+      try {
+        await api("/api/projects", { method: "POST", body: JSON.stringify({ path: entry.path, init: false }) });
+      } catch (err) {
+        // @ts-ignore
+        if (err.code === "not_initialized") throw new Error(i18n("menu.not_set_up"));
+        // @ts-ignore
+        if (err.code !== "already_open") throw err;
+      }
+      await refreshProjects();
+    }
+    return readyConn(projectId);
+  }
+
+  /**
+   * Do something to a chat through its project's core. The row says that the
+   * project is being opened, or why nothing happened.
+   * @param {string} projectId @param {string} sessionId @param {(conn: any) => any} run
+   * @returns {Promise<boolean>}
+   */
+  async function chatAction(projectId, sessionId, run) {
+    const key = chatKey(projectId, sessionId);
+    if (rowNotes.get(key)?.busy) return false;
+    if (chatReady(projectId)) {
+      rowNotes.delete(key);
+    } else {
+      rowNotes.set(key, { text: i18n("menu.opening"), busy: true });
+      renderProjects();
+    }
+    try {
+      await run(await openCore(projectId));
+      rowNotes.delete(key);
+      return true;
+    } catch (err) {
+      rowNotes.set(key, { text: i18n("menu.not_done", { reason: reasonOf(err) }), busy: false });
+      return false;
+    } finally {
+      renderProjects();
+    }
+  }
+
+  /**
+   * Title, pin or archive: the core keeps them, the page keeps no copy.
+   * @param {string} projectId @param {string} sessionId
+   * @param {{title?: string, pinned?: boolean, archived?: boolean}} patch
+   */
+  function setChatMeta(projectId, sessionId, patch) {
+    return chatAction(projectId, sessionId, async (conn) => {
+      const res = (await conn.send("session.set_meta", { session_id: sessionId, ...patch })) || {};
+      if (res.meta) {
+        const rows = sessionsByProject.get(projectId) || [];
+        noteSessionList(projectId, rows.map((r) => (r.id === sessionId ? res.meta : r)));
+      }
+    });
+  }
+
+  /** @param {string} projectId @param {string} sessionId */
+  async function archiveChat(projectId, sessionId) {
+    if (!(await setChatMeta(projectId, sessionId, { archived: true }))) return;
+    leaveChat(projectId, sessionId);
+    UI.toast(i18n("menu.archived_toast"), {
+      action: i18n("menu.undo"),
+      onAction: () => void setChatMeta(projectId, sessionId, { archived: false }),
+    });
+  }
+
+  /**
+   * Move off a chat that is leaving the menu, if it is the one on screen. A
+   * workspace is never left without a chat.
+   * @param {string} projectId @param {string} sessionId
+   */
+  function leaveChat(projectId, sessionId) {
+    if (projectId !== currentProjectId || projectState(projectId).sessionId !== sessionId) return;
+    const next = (sessionsByProject.get(projectId) || [])
+      .filter((s) => s.id !== sessionId && !s.archived && !deletions.has(chatKey(projectId, s.id)))
+      .sort(byRecent)[0];
+    if (next) void openSessionRow(projectId, next.id);
+    else void startSession(undefined);
+  }
+
+  /** How long a deletion can be taken back. */
+  const DELETE_AFTER_MS = 8000;
+
+  /**
+   * Chats the person deleted whose session.close has not been answered. Their
+   * rows are not drawn; the list itself is left alone, so taking one back is
+   * only forgetting it here.
+   * @type {Map<string, {projectId: string, sessionId: string, title: string, running: boolean, timer: any, sent: boolean}>}
+   */
+  const deletions = new Map();
+
+  /** @param {string} projectId @param {string} sessionId */
+  async function deleteSession(projectId, sessionId) {
+    const key = chatKey(projectId, sessionId);
+    if (!projectId || !sessionId || deletions.has(key)) return;
+    const shown = currentProjectId;
+    // A closed project's core is opened first: the seconds to undo are not
+    // spent waiting for it, and a failure leaves the chat where it was.
+    if (!chatReady(projectId) && !(await chatAction(projectId, sessionId, () => {}))) return;
+    if (currentProjectId !== shown || deletions.has(key)) return;
+    const row = (sessionsByProject.get(projectId) || []).find((r) => r.id === sessionId) || { id: sessionId };
+    const status = chatStatus(projectId, row);
+    rowNotes.delete(key);
+    deletions.set(key, {
+      projectId,
+      sessionId,
+      title: row.title || i18n("chrome.new_chat"),
+      running: status === "running" || status === "waiting",
+      sent: false,
+      timer: setTimeout(() => void commitDelete(key), DELETE_AFTER_MS),
+    });
+    leaveChat(projectId, sessionId);
+    renderProjects();
+  }
+
+  /** @param {string} key */
+  async function commitDelete(key) {
+    const d = deletions.get(key);
+    if (!d) return;
+    d.sent = true;
+    renderProjects();
+    const { projectId, sessionId } = d;
+    try {
+      await liveConn(projectId).send("session.close", { session_id: sessionId });
+    } catch (err) {
+      deletions.delete(key);
+      rowNotes.set(key, { text: i18n("rail.delete_failed", { detail: reasonOf(err) }), busy: false });
+      renderProjects();
+      return;
+    }
+    deletions.delete(key);
+    keepPending(projectId, sessionId, null);
+    forgetTurnRecords(projectId, sessionId);
+    noteSessionList(projectId, (sessionsByProject.get(projectId) || []).filter((r) => r.id !== sessionId));
+    void refreshSessionList(projectId);
+  }
+
+  /** @param {string} key */
+  function undoDelete(key) {
+    const d = deletions.get(key);
+    if (!d || d.sent) return;
+    clearTimeout(d.timer);
+    deletions.delete(key);
+    renderProjects();
+  }
+
+  /**
+   * Keep the chats whose seconds have not run out: the person moved on, or the
+   * project's connection is gone.
+   * @param {string=} projectId all projects when left out
+   */
+  function keepDeleted(projectId) {
+    for (const [key, d] of deletions) {
+      if (d.sent || (projectId && d.projectId !== projectId)) continue;
+      clearTimeout(d.timer);
+      deletions.delete(key);
+    }
+  }
+
+  // ---- a link to a chat ----------------------------------------------------
+
+  /**
+   * An address this client opens. Never the one in the bar, which may carry the
+   * access token.
+   * @param {string} projectId @param {string} sessionId
+   */
+  function chatLink(projectId, sessionId) {
+    return (
+      location.origin + "/?project=" + encodeURIComponent(projectId) + "&chat=" + encodeURIComponent(sessionId)
+    );
+  }
+
+  /**
+   * A chat link pasted into the search field: the desktop window has no address
+   * bar, and its port changes from one start to the next.
+   * @param {string} text @returns {{projectId: string, sessionId: string} | null}
+   */
+  function parseChatLink(text) {
+    const m = /^\s*https?:\/\/[^?\s]+\?(\S+)\s*$/.exec(text);
+    if (!m) return null;
+    const params = new URLSearchParams(m[1]);
+    const projectId = params.get("project");
+    const sessionId = params.get("chat");
+    return projectId && sessionId ? { projectId, sessionId } : null;
+  }
+
+  /**
+   * Show the chat a link names. A chat that is not there is said to be gone,
+   * and not made anew under its old id.
+   * @param {string} projectId @param {string} sessionId
+   */
+  async function openChatLink(projectId, sessionId) {
+    if (!known.some((p) => p.id === projectId)) {
+      UI.toast(i18n("menu.link_no_project"));
+      return false;
+    }
+    try {
+      const conn = await openCore(projectId);
+      const res = (await conn.send("session.list", {})) || {};
+      noteSessionList(projectId, res.sessions || []);
+    } catch (err) {
+      UI.toast(i18n("menu.not_done", { reason: reasonOf(err) }));
+      return false;
+    }
+    if (!(sessionsByProject.get(projectId) || []).some((r) => r.id === sessionId)) {
+      UI.toast(i18n("menu.link_no_chat"));
+      return false;
+    }
+    await openSessionRow(projectId, sessionId);
+    return true;
   }
 
   /** Chats the list was read again for, so one it never names is asked for once. */
@@ -173,6 +487,28 @@
     conns.delete(projectId);
   }
 
+  /** A session has been started on the project's connection. @param {string} projectId */
+  function noteConnReady(projectId) {
+    conns.get(projectId)?.settle.resolve(conns.get(projectId));
+  }
+
+  /** The handshake failed. @param {string} projectId @param {string} reason */
+  function noteConnFailed(projectId, reason) {
+    const conn = conns.get(projectId);
+    if (!conn) return;
+    conn.failed = true;
+    conn.settle.reject(new Error(reason));
+  }
+
+  /**
+   * The project's connection with a session on it, dialled if there is none.
+   * @param {string} projectId @returns {Promise<any>}
+   */
+  function readyConn(projectId) {
+    if (conns.get(projectId)?.failed) closeConnOnPurpose(projectId);
+    return ensureConn(projectId).ready;
+  }
+
   /** @param {string} projectId */
   function scheduleReconnect(projectId) {
     const attempt = reconnectAttempts.get(projectId) || 0;
@@ -238,8 +574,10 @@
     if (existing) {
       return existing;
     }
+    let opened = false;
     const conn = createConn(projectId, {
       onOpen: (id) => {
+        opened = true;
         reconnectAttempts.delete(id);
         if (id === currentProjectId) {
           toRenderer({ type: "status", status: "ok" });
@@ -247,7 +585,14 @@
         void onConnected(id);
       },
       onClose: (id) => {
+        conn.settle.reject(new Error(i18n("conn.dropped")));
+        // A connection given up for a newer one has nothing left to say.
+        if (conns.has(id) && conns.get(id) !== conn) {
+          closingOnPurpose.delete(id);
+          return;
+        }
         conns.delete(id);
+        keepDeleted(id);
         noteProjectLive(id);
         if (closingOnPurpose.has(id)) {
           // We closed it: the project was closed or forgotten. Nothing to
@@ -273,7 +618,9 @@
         showAsk(id);
         forgetTurnRecords(id);
         st.status = "idle";
-        scheduleReconnect(id);
+        // A project that is only listed, and never answered, is not chased:
+        // another window holds it.
+        if (opened || id === currentProjectId || reconnectAttempts.has(id)) scheduleReconnect(id);
 
         renderProjects();
       },
@@ -295,6 +642,11 @@
         }
       },
     });
+    conn.ready = new Promise((resolve, reject) => {
+      conn.settle = { resolve, reject };
+    });
+    // Nobody may be waiting for it.
+    conn.ready.catch(() => {});
     conns.set(projectId, conn);
     return conn;
   }
@@ -558,6 +910,7 @@
     try {
       const body = await api("/api/projects", { method: "GET" });
       known = Array.isArray(body.projects) ? body.projects : [];
+      if (currentProjectId) connectOpenProjects();
     } catch (err) {
       toRenderer({
         type: "systemNote",
@@ -609,6 +962,7 @@
 
   /** Close a project. It stays in the list. @param {string} projectId */
   async function closeProject(projectId) {
+    keepDeleted(projectId);
     closeConnOnPurpose(projectId);
     forgetProjectState(projectId);
     try {
@@ -630,6 +984,9 @@
 
   /** Close a project and drop it from the list. @param {string} projectId */
   async function forgetProject(projectId) {
+    keepDeleted(projectId);
+    sessionsByProject.delete(projectId);
+    listStates.delete(projectId);
     closeConnOnPurpose(projectId);
     forgetProjectState(projectId);
     try {

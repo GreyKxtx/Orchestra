@@ -26,14 +26,10 @@
 </head>
 <body>
   <nav id="project-rail" class="project-rail" data-i18n-aria-label="rail.aria" aria-label="Projects and sessions">
-    <!-- The brand row across the top, then two columns under it. The STRIP
-         on the left is the list of workspaces: one labelled tile per project,
-         with its state on the tile — the point of this sidebar is seeing,
-         without switching, which project is working and which is waiting for
-         you. The PANE beside it is the chats of the one on screen, under its
-         name. renderProjects writes the tiles into #project-strip and the
-         pane's contents into #project-rail-list; every click is delegated
-         from this <nav>. -->
+    <!-- The brand row, the tree of projects and their chats
+         (src/41-projects-rail.js draws it into #project-rail-list), and the
+         account at the foot. Folded, the tree gives way to the strip: one tile
+         per project. -->
     <div class="rail-brand" id="rail-brand" title="Orchestra">
       <!-- The same drawing as src/06-mark.js, here so that the first paint has it. -->
       <span id="brand-mark" class="brand-mark"><svg class="rail-mark" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true">
@@ -52,14 +48,17 @@
         <button type="button" class="rail-add rail-strip-add" data-rail-action="add-project" data-i18n-title="rail.add_workspace" title="Add a workspace folder" data-i18n-aria-label="rail.add_workspace" aria-label="Add a workspace folder">
           <svg class="oi" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5.5v13"/><path d="M5.5 12h13"/></svg>
         </button>
-        <button type="button" id="rail-settings-btn" class="rail-settings" data-i18n-title="chrome.settings" title="Settings" data-i18n-aria-label="chrome.settings" aria-label="Settings" aria-expanded="false">
-          <svg class="oi" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 13a7.8 7.8 0 0 0 0-2l2-1.2-2-3.5-2.3 1a7.9 7.9 0 0 0-1.7-1L15 3h-4l-.4 2.3a7.9 7.9 0 0 0-1.7 1l-2.3-1-2 3.5 2 1.2a7.8 7.8 0 0 0 0 2l-2 1.2 2 3.5 2.3-1a7.9 7.9 0 0 0 1.7 1L11 21h4l.4-2.3a7.9 7.9 0 0 0 1.7-1l2.3 1 2-3.5z"/></svg>
-        </button>
       </div>
       <div class="rail-pane">
-        <div id="project-rail-list" class="rail-pane-body"></div>
+        <input type="search" id="mn-search" class="mn-search" autocomplete="off" data-i18n-placeholder="rail.search_chats" placeholder="Search chats" data-i18n-aria-label="menu.search_aria" aria-label="Search the chats, or paste a chat link" />
+        <div id="project-rail-list" class="mn-tree" role="tree" data-i18n-aria-label="rail.aria" aria-label="Projects and sessions"></div>
+        <div id="mn-undo" class="mn-undo" role="status"></div>
       </div>
     </div>
+    <button type="button" id="rail-settings-btn" class="rail-settings mn-account" data-i18n-title="account.button" title="Settings" aria-haspopup="dialog" aria-expanded="false">
+      <svg class="oi" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 13a7.8 7.8 0 0 0 0-2l2-1.2-2-3.5-2.3 1a7.9 7.9 0 0 0-1.7-1L15 3h-4l-.4 2.3a7.9 7.9 0 0 0-1.7 1l-2.3-1-2 3.5 2 1.2a7.8 7.8 0 0 0 0 2l-2 1.2 2 3.5 2.3-1a7.9 7.9 0 0 0 1.7 1L11 21h4l.4-2.3a7.9 7.9 0 0 0 1.7-1l2.3 1 2-3.5z"/></svg>
+      <span class="mn-account-text" data-i18n="account.button">Settings</span>
+    </button>
   </nav>
   <!-- The sidebar's edge: drag it, move it with the arrows, or double-click it
        for the usual width. A flex item between the two panes rather than

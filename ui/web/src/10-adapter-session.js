@@ -284,6 +284,7 @@
       const started = await conn.send("session.start", wanted ? { session_id: wanted } : {});
       st.sessionId = started.session_id || "";
       st.ready = true;
+      noteConnReady(projectId);
       const reopened = Boolean(wanted) && st.sessionId === wanted;
       // Not awaited: the pill and the gauge fill in from the core's answer
       // when it comes, and the transcript does not wait for them.
@@ -332,6 +333,7 @@
         toRenderer({ type: "error", message });
       }
       st.status = "idle";
+      noteConnFailed(projectId, message);
     }
     // Live, or failed trying: either way the project's frame stops loading.
     noteProjectLive(projectId);
@@ -564,7 +566,9 @@
         toRenderer({ type: "sessionList", sessions: res.sessions || [] });
       }
     } catch (err) {
-      // A missing session list is not fatal; the chat still works.
+      // A missing session list is not fatal; the chat still works. The menu
+      // says so and offers to ask again.
+      noteListError(projectId, err);
     }
   }
 
@@ -666,15 +670,9 @@
         void startSession(msg.sessionId);
         return;
 
-      case "closeSession":
-        // Web-only: closing a tab hides it from the strip. The session is not
-        // deleted — the sidebar still lists it. See 40-projects.js.
-        closeSessionTab(msg.sessionId || "");
-        return;
-
       case "deleteSession":
-        // Web-only: throws the chat away in the core. The sidebar's × asks
-        // twice before it gets here.
+        // Web-only: throws the chat away, after the seconds in which it can
+        // be taken back (40-projects.js).
         void deleteSession(msg.projectId || currentProjectId, msg.sessionId || "");
         return;
 

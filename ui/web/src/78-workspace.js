@@ -139,19 +139,14 @@
       sample.title = i18n("studio.demo");
       sample.setAttribute("aria-label",sample.title);
       sample.querySelector("span").textContent = sample.title;
-      const projects = node("div", "desk-caption", i18n("rail.workspaces_aria"));
-      projects.append(action("plus", i18n("rail.add_workspace"), () => addProject()));
       nav.replaceChildren(
         btn("compose", "chrome.new_chat", () => { panel.showChat(); void newSessionIn(currentProjectId); }),
-        btn("play", "studio.demo", openAgentReplay),
-        projects
+        btn("play", "studio.demo", openAgentReplay)
       );
       start.replaceChildren(node("p", "", i18n("desk.start_note")), btn("play", "desk.start", useTerminal));
       tool.innerHTML = orchIconMarkup("terminal", {size:"md"});
       tool.append(node("strong","", /Win/.test(navigator.platform) ? "PowerShell" : i18n("studio.monitor")), shellPath);
       bar.replaceChildren(tool, action("reload", i18n("desk.restart"), () => { reset(); useTerminal(); }));
-      const gear = document.getElementById("rail-settings-btn");
-      if (gear) gear.dataset.caption = i18n("chrome.settings");
       for (const [tab,key] of [[document.getElementById("view-chat-btn"),"chrome.view_chat"],
         [document.getElementById("view-subagents-btn"),"chrome.subagents"],
         [document.getElementById("view-trajectory-btn"),"chrome.view_trajectory"]]) {

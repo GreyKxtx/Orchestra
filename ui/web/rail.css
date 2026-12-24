@@ -49,9 +49,10 @@ body {
 /* Everything that names or switches a chat has its home in the sidebar now:
    the brand, the open project's name, the two session buttons and the gear.
    The markup stays (chat-src looks these ids up), but the page must not show
-   two of each. The header keeps the open chats, until the menu lists them as
-   its own, and the status hint. */
+   two of each. The open chats are the tree's (its ids stay); the header keeps
+   the status hint. */
 
+#session-tabs,
 #session-new-btn,
 #session-history-btn,
 #settings-btn,

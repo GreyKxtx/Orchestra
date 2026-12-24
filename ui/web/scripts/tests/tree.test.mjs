@@ -1,0 +1,444 @@
+// The side menu's tree: projects and their chats, what waits, and what can be
+// done to a chat.
+//
+// Run: node ui/web/scripts/tests/tree.test.mjs
+
+import assert from "node:assert/strict";
+import test from "node:test";
+import { loadBundle, byClass, dispatch, tick, settled, handshakeFor, answerOn } from "./harness.mjs";
+
+/** The page's clock, moved by hand. */
+function clock() {
+  let now = 0;
+  let next = 1;
+  const timers = new Map();
+  return {
+    window: {
+      setTimeout: (fn, ms = 0) => {
+        const id = next++;
+        timers.set(id, { fn, at: now + ms });
+        return id;
+      },
+      clearTimeout: (id) => timers.delete(id),
+    },
+    async advance(ms) {
+      now += ms;
+      for (const [id, t] of [...timers]) {
+        if (t.at <= now && timers.delete(id)) t.fn();
+      }
+      await settled();
+    },
+  };
+}
+
+const at = (days) => new Date(Date.now() - days * 86400000).toISOString();
+const row = (id, title, extra) => ({
+  id,
+  title,
+  updated_at: at(1),
+  msg_count: 1,
+  status: "idle",
+  pinned: false,
+  archived: false,
+  has_pending: false,
+  ...extra,
+});
+
+/**
+ * Project A open and on screen, B closed. `server.closed` is what the files of
+ * B say; `server.open` turns it into a ready project on the next list.
+ */
+async function page({ chats, closed, search = "?project=A", state } = {}) {
+  const time = clock();
+  const b = loadBundle({ search, dom: true, window: time.window, uiState: state });
+  const server = {
+    opened: false,
+    closed: closed || { sessions: [row("b-1", "Fix the parser")], partial: false },
+    refuse: null,
+    posts: [],
+  };
+  b.setFetchResponder((url, init) => {
+    if (url === "/api/projects" && init.method === "POST") {
+      server.posts.push(JSON.parse(init.body));
+      if (server.refuse) return server.refuse;
+      server.opened = true;
+      return {};
+    }
+    if (url === "/api/projects/B/sessions") return server.closed;
+    if (url.startsWith("/api/ui-state")) return {};
+    return {
+      projects: [
+        { id: "A", path: "/a", name: "alpha", state: "ready" },
+        { id: "B", path: "/b", name: "beta", state: server.opened ? "ready" : "closed" },
+      ],
+    };
+  });
+  await tick();
+  await handshakeFor(b, "A");
+  if (b.sent.some((m) => m.method === "session.list")) {
+    answerOn(b, "A", "session.list", { sessions: chats || [row("s-A", "On screen"), row("s-old", "Older one")] });
+  }
+  await settled();
+  const tree = b.elementById("project-rail-list");
+  const t = {
+    b,
+    time,
+    server,
+    tree,
+    rows: () => byClass(tree, "mn-row mn-chat"),
+    ids: () => t.rows().map((n) => n.dataset.sessionId),
+    chat: (id) => t.rows().find((n) => n.dataset.sessionId === id),
+    project: (id) => byClass(tree, "mn-row mn-project").find((n) => n.dataset.projectId === id),
+    /** Captions and chats in the order they stand. */
+    outline: () =>
+      [...tree.children]
+        .map((n) =>
+          n.className === "mn-cap"
+            ? "# " + n.firstChild.textContent
+            : n.className === "mn-row mn-chat"
+              ? n.dataset.sessionId
+              : null
+        )
+        .filter(Boolean),
+    sentAll: (method) => b.sent.filter((m) => m.method === method),
+    menu: () => b.body.querySelector(".mn-menu"),
+    items: () => [...b.body.querySelectorAll(".mn-item")],
+    /** Open a row's menu and press the item of that name. */
+    async pick(node, label) {
+      node.querySelector(".mn-more").click();
+      const item = t.items().find((n) => n.textContent.startsWith(label));
+      assert.ok(item, `no item "${label}" in: ${t.items().map((n) => n.textContent).join(" | ")}`);
+      item.click();
+      await settled();
+    },
+    undoLines: () => byClass(b.elementById("mn-undo"), "mn-undo-line"),
+  };
+  return t;
+}
+
+const reply = async (t, method, result) => {
+  const req = t.sentAll(method).pop();
+  assert.ok(req, "no " + method + " was sent");
+  t.b.deliverTo(new URL(req.url).searchParams.get("project"), { jsonrpc: "2.0", id: req.id, result });
+  await settled();
+  return req;
+};
+
+test("a closed project shows its chats without opening it", async () => {
+  const t = await page();
+  assert.equal(t.chat("b-1"), undefined, "a folded project shows chats");
+  t.project("B").click();
+  await settled();
+  assert.ok(t.chat("b-1"), "the closed project's chat is not listed");
+  assert.equal(t.chat("b-1").querySelector(".mn-title").textContent, "Fix the parser");
+  assert.equal(t.server.posts.length, 0, "looking at the tree opened a core");
+  assert.equal(t.b.socketFor("B"), null);
+  assert.equal(t.project("B").getAttribute("aria-expanded"), "true");
+});
+
+test("a chat waiting for an answer is lifted under Ждут вас", async () => {
+  const t = await page({ chats: [row("s-A", "On screen"), row("s-w", "Asking", { pinned: true })] });
+  t.b.deliverTo("A", { jsonrpc: "2.0", id: "q1", method: "permission/request", params: { tool: "bash", kind: "exec", session_id: "s-w" } });
+  await settled();
+  assert.deepEqual(t.outline().slice(0, 2), ["# Waiting for you", "s-w"]);
+  assert.equal(t.ids().filter((id) => id === "s-w").length, 1, "the chat is drawn twice");
+  assert.equal(t.chat("s-w").querySelector(".mn-state").textContent, "waiting");
+  // What the core last said loses to what the page hears now.
+  const stored = await page({ chats: [row("s-A", "On screen"), row("s-w", "Asked elsewhere", { status: "waiting" })] });
+  assert.deepEqual(stored.outline().slice(0, 2), ["# Waiting for you", "s-w"]);
+});
+
+test("the row keeps focus through a repaint, and so does an open name field", async () => {
+  const t = await page({ chats: [row("s-A", "On screen"), row("s-old", "Older one"), row("s-w", "Third")] });
+  const node = t.chat("s-w");
+  node.focus();
+  // Another chat jumps to the top section: the rows around are re-ordered.
+  t.b.deliverTo("A", { jsonrpc: "2.0", id: "q1", method: "permission/request", params: { tool: "bash", kind: "exec", session_id: "s-old" } });
+  await settled();
+  assert.equal(t.chat("s-w"), node, "the row was built anew");
+  assert.equal(t.b.activeElement(), node);
+
+  node.dispatchEvent({ type: "keydown", key: "F2" });
+  const field = t.tree.querySelector(".mn-rename");
+  assert.equal(t.b.activeElement(), field);
+  field.value = "half typ";
+  t.b.deliverTo("A", { jsonrpc: "2.0", id: "q2", method: "permission/request", params: { tool: "bash", kind: "exec", session_id: "s-w" } });
+  await settled();
+  assert.equal(t.tree.querySelector(".mn-rename"), field, "the field was built anew");
+  assert.equal(field.value, "half typ");
+  assert.equal(t.b.activeElement(), field);
+});
+
+test("rename in place, Escape keeps the old name", async () => {
+  const t = await page();
+  t.chat("s-old").dispatchEvent({ type: "keydown", key: "F2" });
+  let field = t.tree.querySelector(".mn-rename");
+  field.value = "Never mind";
+  field.dispatchEvent({ type: "keydown", key: "Escape" });
+  await settled();
+  assert.equal(t.tree.querySelector(".mn-rename"), null);
+  assert.equal(t.sentAll("session.set_meta").length, 0);
+  assert.equal(t.chat("s-old").querySelector(".mn-title").textContent, "Older one");
+
+  await t.pick(t.chat("s-old"), "Rename");
+  field = t.tree.querySelector(".mn-rename");
+  field.value = "  A better name ";
+  field.dispatchEvent({ type: "keydown", key: "Enter" });
+  await settled();
+  const req = await reply(t, "session.set_meta", { meta: row("s-old", "A better name") });
+  assert.deepEqual({ ...req.params }, { session_id: "s-old", title: "A better name" });
+  assert.equal(t.chat("s-old").querySelector(".mn-title").textContent, "A better name");
+});
+
+test("delete waits 8 seconds and can be undone", async () => {
+  const t = await page();
+  await t.pick(t.chat("s-old"), "Delete");
+  assert.equal(t.chat("s-old"), undefined, "the row did not go at once");
+  assert.equal(t.undoLines().length, 1);
+  await t.time.advance(7900);
+  assert.equal(t.sentAll("session.close").length, 0, "closed before the seconds ran out");
+  t.undoLines()[0].querySelector(".mn-undo-act").click();
+  await t.time.advance(60000);
+  assert.ok(t.chat("s-old"), "the chat did not come back");
+  assert.equal(t.sentAll("session.close").length, 0);
+
+  await t.pick(t.chat("s-old"), "Delete");
+  // The window closing sends nothing: the chat stays.
+  t.b.pagehide();
+  assert.equal(t.sentAll("session.close").length, 0);
+  await t.time.advance(8000);
+  const close = await reply(t, "session.close", null);
+  assert.equal(close.params.session_id, "s-old");
+  assert.equal(t.chat("s-old"), undefined);
+  assert.equal(t.undoLines().length, 0);
+});
+
+test("two deletions each have their own undo", async () => {
+  const t = await page({ chats: [row("s-A", "On screen"), row("one", "One"), row("two", "Two")] });
+  await t.pick(t.chat("one"), "Delete");
+  await t.time.advance(1000);
+  await t.pick(t.chat("two"), "Delete");
+  assert.equal(t.undoLines().length, 2);
+  t.undoLines()[0].querySelector(".mn-undo-act").click();
+  await t.time.advance(8000);
+  assert.ok(t.chat("one"), "the first was not taken back");
+  assert.deepEqual(t.sentAll("session.close").map((m) => m.params.session_id), ["two"]);
+});
+
+test("a deletion that fails brings the row back with the reason", async () => {
+  const t = await page();
+  await t.pick(t.chat("s-old"), "Delete");
+  await t.time.advance(8000);
+  const req = t.sentAll("session.close").pop();
+  t.b.deliverTo("A", { jsonrpc: "2.0", id: req.id, error: { code: -32000, message: "file is locked" } });
+  await settled();
+  assert.match(t.chat("s-old").querySelector(".mn-row-note").textContent, /file is locked/);
+});
+
+test("deleting a running chat says that its work will be stopped", async () => {
+  const t = await page({ chats: [row("s-A", "On screen"), row("s-run", "Busy", { status: "running" })] });
+  await t.pick(t.chat("s-run"), "Delete");
+  assert.match(t.undoLines()[0].textContent, /its work will be stopped/);
+});
+
+test("deleting the chat on screen moves off it at once", async () => {
+  const t = await page();
+  await t.pick(t.chat("s-A"), "Delete");
+  assert.equal(t.sentAll("session.start").pop().params.session_id, "s-old");
+  assert.equal(t.sentAll("session.close").length, 0);
+});
+
+test("a lost connection inside the seconds leaves the chat in place", async () => {
+  const t = await page();
+  await t.pick(t.chat("s-old"), "Delete");
+  t.b.socketFor("A").emit("close", {});
+  await t.time.advance(9000);
+  assert.ok(t.chat("s-old"));
+  assert.equal(t.undoLines().length, 0);
+  assert.equal(t.sentAll("session.close").length, 0);
+});
+
+test("switching project inside the seconds leaves the chat in place", async () => {
+  const t = await page();
+  await t.pick(t.chat("s-old"), "Delete");
+  t.server.opened = true;
+  dispatch(t.b, { type: "switchProject", projectId: "B" });
+  await settled();
+  assert.equal(t.undoLines().length, 0);
+  await t.time.advance(9000);
+  assert.equal(t.sentAll("session.close").length, 0);
+});
+
+test("archive hides the chat, search still finds it", async () => {
+  const t = await page();
+  await t.pick(t.chat("s-old"), "Archive");
+  const req = await reply(t, "session.set_meta", { meta: row("s-old", "Older one", { archived: true }) });
+  assert.deepEqual({ ...req.params }, { session_id: "s-old", archived: true });
+  assert.equal(t.chat("s-old"), undefined, "an archived chat is still listed");
+
+  const field = t.b.elementById("mn-search");
+  field.value = "older";
+  field.dispatchEvent({ type: "input" });
+  await t.time.advance(200);
+  await reply(t, "session.search", { hits: [{ session_id: "s-old", title: "Older one", snippet: "the older words" }] });
+  assert.ok(t.chat("s-old"), "search does not find it");
+  assert.equal(t.chat("s-old").querySelector(".mn-state").textContent, "archived");
+  assert.equal(t.ids().filter((id) => id === "s-old").length, 1);
+
+  await t.pick(t.chat("s-old"), "Take out of the archive");
+  assert.equal(t.sentAll("session.set_meta").pop().params.archived, false);
+});
+
+test("a repaint does not touch what is typed in the search field", async () => {
+  const t = await page();
+  const field = t.b.elementById("mn-search");
+  field.focus();
+  field.value = "circuit brea";
+  t.b.deliverTo("A", { jsonrpc: "2.0", id: "q1", method: "permission/request", params: { tool: "bash", kind: "exec", session_id: "s-old" } });
+  await settled();
+  assert.equal(field.value, "circuit brea");
+  assert.equal(t.b.activeElement(), field);
+});
+
+test("an action on a chat of a closed project opens the project first, without switching to it", async () => {
+  const t = await page();
+  t.project("B").click();
+  await settled();
+  await t.pick(t.chat("b-1"), "Pin");
+  assert.deepEqual(t.server.posts, [{ path: "/b", init: false }]);
+  assert.match(t.chat("b-1").querySelector(".mn-row-note").textContent, /Opening/);
+  assert.equal(t.sentAll("session.set_meta").length, 0, "sent before the core was ready");
+  await handshakeFor(t.b, "B");
+  await settled();
+  const req = await reply(t, "session.set_meta", { meta: row("b-1", "Fix the parser", { pinned: true }) });
+  assert.match(req.url, /project=B/);
+  assert.deepEqual(t.outline().slice(0, 2), ["# Pinned", "b-1"]);
+  assert.equal(t.project("A").querySelector(".mn-title").textContent, "alpha");
+  assert.equal(t.chat("s-A").getAttribute("aria-current"), "page", "the window switched projects");
+});
+
+test("a project that will not open changes nothing, and the row says why", async () => {
+  const t = await page();
+  t.server.refuse = { __httpStatus: 422, error: "not_initialized", path: "/b" };
+  t.project("B").click();
+  await settled();
+  await t.pick(t.chat("b-1"), "Delete");
+  assert.ok(t.chat("b-1"));
+  assert.match(t.chat("b-1").querySelector(".mn-row-note").textContent, /not set up/);
+  assert.equal(t.undoLines().length, 0);
+});
+
+test("a list the server could not finish is shown as not complete", async () => {
+  const t = await page({ closed: { sessions: [], partial: true } });
+  t.project("B").click();
+  await settled();
+  const note = byClass(t.tree, "mn-note").find((n) => /not complete/.test(n.textContent));
+  assert.ok(note, "nothing says the list is partial");
+  assert.ok(!/No sessions|No chats/.test(t.tree.textContent), "a partial list reads as no chats");
+  note.querySelector(".mn-note-act").click();
+  await settled();
+  assert.equal(t.server.posts.length, 1, "the rest is read by the project's core");
+  await handshakeFor(t.b, "B");
+  await settled();
+  await reply(t, "session.list", { sessions: [row("b-1", "Fix the parser"), row("b-2", "Another")] });
+  assert.ok(t.chat("b-2"));
+  assert.ok(!/not complete/.test(t.tree.textContent));
+});
+
+test("a list that failed is an error with a retry, not an empty project", async () => {
+  const t = await page({ closed: { __httpStatus: 500, error: "disk on fire" } });
+  t.project("B").click();
+  await settled();
+  const note = byClass(t.tree, "mn-note").find((n) => /disk on fire/.test(n.textContent));
+  assert.ok(note);
+  assert.ok(!/No sessions yet/.test(t.tree.textContent));
+  t.server.closed = { sessions: [row("b-1", "Back again")], partial: false };
+  note.querySelector(".mn-note-act").click();
+  await settled();
+  assert.ok(t.chat("b-1"));
+});
+
+test("a name with markup is text", async () => {
+  const name = '<img src=x onerror="alert(1)">';
+  const t = await page({ chats: [row("s-A", name)] });
+  const title = t.chat("s-A").querySelector(".mn-title");
+  assert.equal(title.textContent, name);
+  assert.equal(title.children.length, 0);
+  assert.ok(t.chat("s-A").title.startsWith(name), "a cut name is whole in the title");
+});
+
+test("the tree is worked from the keyboard", async () => {
+  const t = await page();
+  const key = (node, name, extra) => node.dispatchEvent({ type: "keydown", key: name, ...extra });
+  assert.equal(t.tree.querySelectorAll('[role="treeitem"]').filter((n) => n.tabIndex === 0).length, 1);
+  const a = t.project("A");
+  a.focus();
+  key(a, "ArrowDown");
+  assert.equal(t.b.activeElement().dataset.sessionId, "s-A");
+  assert.equal(t.b.activeElement().getAttribute("aria-level"), "2");
+  key(t.b.activeElement(), "ArrowLeft");
+  assert.equal(t.b.activeElement(), a);
+  key(a, "ArrowLeft");
+  await settled();
+  assert.equal(a.getAttribute("aria-expanded"), "false");
+  key(a, "ArrowRight");
+  await settled();
+  key(t.chat("s-old"), "F10", { shiftKey: true });
+  assert.ok(t.menu(), "Shift+F10 opens no menu");
+  assert.equal(t.b.activeElement(), t.items()[0]);
+});
+
+test("a copied chat link names the project and the chat and no token", async () => {
+  const t = await page();
+  let copied = "";
+  t.b.globalFn("navigator").clipboard.writeText = async (s) => (copied = s);
+  await t.pick(t.chat("s-old"), "Copy link");
+  assert.equal(copied, "http://127.0.0.1:9/?project=A&chat=s-old");
+
+  const field = t.b.elementById("mn-search");
+  field.value = "http://127.0.0.1:1/?project=A&chat=s-old";
+  field.dispatchEvent({ type: "input" });
+  await settled();
+  await reply(t, "session.list", { sessions: [row("s-A", "On screen"), row("s-old", "Older one")] });
+  assert.equal(t.sentAll("session.start").pop().params.session_id, "s-old");
+});
+
+test("a page opened by a chat link goes to that chat of a closed project", async () => {
+  const t = await page({ search: "?project=B&chat=b-1" });
+  await settled();
+  assert.deepEqual(t.server.posts, [{ path: "/b", init: false }]);
+  await handshakeFor(t.b, "B");
+  await settled();
+  await reply(t, "session.list", { sessions: [row("b-1", "Fix the parser")] });
+  // The switch draws the chat the background connection had, then goes on.
+  await reply(t, "session.get", { ui_messages: [] });
+  await reply(t, "session.list", { sessions: [row("b-1", "Fix the parser")] });
+  assert.equal(t.sentAll("session.start").pop().params.session_id, "b-1");
+});
+
+test("Ctrl+Tab lists recent chats, and so does the tree", async () => {
+  const t = await page();
+  t.tree.querySelector('[data-mn-act="recent"]').click();
+  assert.deepEqual(t.items().map((n) => n.title), ["On screen", "Older one"]);
+});
+
+test("a project shows five chats and the rest on request", async () => {
+  const many = Array.from({ length: 12 }, (_, i) => row("c" + i, "Chat " + i, { updated_at: at(i + 1) }));
+  const t = await page({ chats: [row("s-A", "On screen", { updated_at: at(0) }), ...many] });
+  assert.equal(t.rows().length, 5);
+  t.tree.querySelector('[data-mn-act="show-all"]').click();
+  assert.equal(t.rows().length, 13);
+});
+
+test("the account menu draws no name and changes the theme the settings' way", async () => {
+  const t = await page();
+  t.b.elementById("rail-settings-btn").click();
+  const box = t.b.body.querySelector(".mn-account-menu");
+  assert.ok(box, "no account menu");
+  box.querySelectorAll(".mn-seg-item").find((n) => n.textContent === "Light").click();
+  assert.equal(t.b.globalFn("document").documentElement.getAttribute("data-theme"), "light");
+  const zoom = box.querySelectorAll(".mn-select")[0];
+  zoom.value = "125";
+  zoom.dispatchEvent({ type: "change" });
+  assert.equal(t.b.globalFn("document").documentElement.getAttribute("data-scale"), "125");
+});

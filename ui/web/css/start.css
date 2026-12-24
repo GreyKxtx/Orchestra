@@ -121,85 +121,75 @@
   }
 }
 
-/* The screen is a title page, so it is set like one: the mark, the name, the
-   line under it and the two ways in all share one centre line, and only the
-   list of workspaces below reverts to rows, which is how a list is read. */
-/* margin: auto inside the flex parent, not align-items: center — it centres
-   on both axes the same way and, unlike centring on the container, a card
-   taller than the window overflows downwards instead of losing its top edge
-   off the top of the screen. */
+/* The screen reads from the top left of one column: the name, what to do, the
+   two ways in, then the projects already known. */
+/* margin: auto inside the flex parent, not align-items: center: a column
+   taller than the window overflows downwards instead of losing its top. */
 .start-inner {
   position: relative;
-  width: min(100%, 620px);
+  width: min(100%, 600px);
   margin: auto;
-  padding: 40px 28px;
-  text-align: center;
+  padding: 48px 20px;
 }
 
-/* No border, no fill, no shadow: there is one thing on this window, so
-   nothing has to be marked off from anything else. */
 .start-card {
-  padding: 8px 24px 4px;
+  padding: 0;
 }
 
 .start-brand {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 18px;
+  gap: 10px;
   color: var(--fg);
 }
 
 .start-mark {
-  width: 56px;
-  height: 56px;
+  width: 28px;
+  height: 28px;
   flex: 0 0 auto;
 }
 
 .start-wordmark {
   display: flex;
   align-items: baseline;
-  gap: 9px;
+  gap: 6px;
   min-width: 0;
 }
 
 .start-word {
-  font-size: 34px;
-  font-weight: 700;
-  letter-spacing: -0.025em;
+  font-size: var(--fs-metric);
+  font-weight: 600;
+  letter-spacing: -0.02em;
 }
 
 .start-word-sub {
-  font-size: 34px;
-  font-weight: 500;
-  letter-spacing: -0.025em;
+  font-size: var(--fs-metric);
+  font-weight: 400;
+  letter-spacing: -0.02em;
   color: var(--muted-foreground);
 }
 
 .start-lead {
-  margin: 16px 0 26px;
-  font-size: 14px;
+  margin: 14px 0 18px;
+  font-size: var(--fs-body);
   color: var(--muted-foreground);
 }
 
 .start-actions {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
-  gap: 10px;
+  gap: var(--sp-2);
 }
 
 /* The two ways in are one pair, not a choice with a recommendation: same
-   border, same weight, same width, so neither leads. Opening a folder you
-   already have and cloning one you do not are simply the two things a person
-   arrives here to do. */
+   border, same weight, so neither leads. */
 .start-action {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-width: 196px;
-  padding: 10px 16px;
+  min-width: 0;
+  padding: 8px 14px;
   border: 1px solid var(--pill-border);
   border-radius: 8px;
   background: var(--surface);
@@ -241,7 +231,6 @@
 .start-busy {
   display: flex;
   align-items: center;
-  justify-content: center;
   gap: 9px;
   margin: 16px 0 0;
   font-size: 13px;
@@ -325,7 +314,6 @@
 .start-clone-row {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
   gap: 8px;
 }
 
@@ -376,17 +364,15 @@
 }
 
 .start-recent {
-  margin-top: 34px;
+  margin-top: 36px;
 }
 
 .start-recent-head {
   margin-bottom: 6px;
-  padding: 0 2px;
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--muted-2);
+  padding: 0 var(--sp-2);
+  font-size: var(--fs-sm);
+  font-weight: 550;
+  color: var(--muted-foreground);
 }
 
 .start-recent-list {
