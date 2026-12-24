@@ -246,6 +246,7 @@ func (s *Store) migrate() error {
 	}
 
 	if version >= schemaVersion {
+		s.dropRepeatedIndexes()
 		if err := s.ensureColumns(); err != nil {
 			return err
 		}
@@ -284,7 +285,6 @@ func (s *Store) migrate() error {
         package_fqn TEXT,
         linked      INTEGER NOT NULL DEFAULT 0
     );
-    CREATE INDEX idx_files_path ON files(path);
 
     CREATE TABLE nodes (
         id          INTEGER PRIMARY KEY,
@@ -298,7 +298,6 @@ func (s *Store) migrate() error {
         package     TEXT NOT NULL DEFAULT '',
         FOREIGN KEY(file_id) REFERENCES files(id) ON DELETE CASCADE
     );
-    CREATE INDEX idx_nodes_fqn        ON nodes(fqn);
     CREATE INDEX idx_nodes_short_name ON nodes(short_name);
     CREATE INDEX idx_nodes_file_id    ON nodes(file_id);
     CREATE INDEX idx_nodes_package    ON nodes(package, short_name);
@@ -314,9 +313,7 @@ func (s *Store) migrate() error {
         FOREIGN KEY(source_id) REFERENCES nodes(id) ON DELETE CASCADE,
         FOREIGN KEY(target_id) REFERENCES nodes(id) ON DELETE SET NULL
     );
-    CREATE INDEX idx_edges_source_id  ON edges(source_id);
     CREATE INDEX idx_edges_target_id  ON edges(target_id);
-    CREATE INDEX idx_edges_target_fqn ON edges(target_fqn);
     -- source_id stands in for source_fqn: edges always originate at a node row.
     CREATE INDEX idx_edges_source_rel ON edges(source_id, relation);
     CREATE INDEX idx_edges_target_rel ON edges(target_fqn, relation);
@@ -350,7 +347,6 @@ func (s *Store) migrate() error {
         FOREIGN KEY(ckg_node_id) REFERENCES nodes(id) ON DELETE SET NULL,
         UNIQUE(trace_id, span_id)
     );
-    CREATE INDEX idx_spans_trace_id    ON spans(trace_id);
     CREATE INDEX idx_spans_ckg_node_id ON spans(ckg_node_id);
     CREATE INDEX idx_spans_code_file   ON spans(code_file);
 
@@ -448,6 +444,25 @@ func (s *Store) ensureColumns() error {
 		}
 	}
 	return nil
+}
+
+// repeatedIndexes are the ones earlier builds made at this schema version whose
+// columns another index of the same table begins with: every query they served
+// is served by that one, and they took a fifth of the file.
+var repeatedIndexes = []string{
+	"idx_files_path", "idx_nodes_fqn", "idx_edges_source_id",
+	"idx_edges_target_fqn", "idx_spans_trace_id", "idx_memory_embeddings_model",
+}
+
+// dropRepeatedIndexes removes them from an older database. The graph is right
+// with them too, so a database another process is writing to keeps them until
+// it is opened again.
+func (s *Store) dropRepeatedIndexes() {
+	for _, name := range repeatedIndexes {
+		if _, err := s.db.Exec("DROP INDEX IF EXISTS " + name); err != nil {
+			return
+		}
+	}
 }
 
 // ensureLinkTables creates what the relations between files are worked out
@@ -574,7 +589,6 @@ func (s *Store) ensureMemoryEmbeddings() error {
         vector     BLOB NOT NULL,
         PRIMARY KEY (chunk_hash, model)
     );
-    CREATE INDEX IF NOT EXISTS idx_memory_embeddings_model ON memory_embeddings(model);
     CREATE INDEX IF NOT EXISTS idx_memory_embeddings_scope ON memory_embeddings(model, scope);
     `
 	if _, err := s.db.Exec(ddl); err != nil {
