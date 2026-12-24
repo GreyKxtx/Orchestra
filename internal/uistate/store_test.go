@@ -252,16 +252,3 @@ func TestStore_AFileThatCannotBeReadIsNotOverwritten(t *testing.T) {
 		t.Fatal("Merge over an unreadable file returned no error")
 	}
 }
-
-func TestDefaultPathIsUnderTheHomeDirectory(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("USERPROFILE", home)
-	t.Setenv("HOME", home)
-	got, err := DefaultPath()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := filepath.Join(home, ".orchestra", "ui.json"); got != want {
-		t.Fatalf("DefaultPath = %q, want %q", got, want)
-	}
-}

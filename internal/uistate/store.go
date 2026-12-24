@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"regexp"
 
 	"github.com/orchestra/orchestra/patch/fsutil"
@@ -40,15 +39,6 @@ var projectID = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 // exists is the caller's question.
 func ValidScope(scope string) bool {
 	return scope == ScopeApp || projectID.MatchString(scope)
-}
-
-// DefaultPath is ~/.orchestra/ui.json, beside the remembered project list.
-func DefaultPath() (string, error) {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "", fmt.Errorf("resolve home directory: %w", err)
-	}
-	return filepath.Join(home, ".orchestra", "ui.json"), nil
 }
 
 // state is the file: one object per scope.
