@@ -267,6 +267,27 @@ html:not([data-fit="wide"]) :is(.pn-max, .pn-fold) {
   background: var(--success);
 }
 
+/* The agent opened something that is not seen yet; the button's name says so. */
+.pn-badge[data-news="true"]::after,
+.sh-panel[data-news="true"]::after {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--fg);
+}
+
+.sh-panel[data-news="true"] {
+  position: relative;
+}
+
+.sh-panel[data-news="true"]::after {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+}
+
 .pn-tab .pn-x {
   min-width: 20px;
   height: 20px;

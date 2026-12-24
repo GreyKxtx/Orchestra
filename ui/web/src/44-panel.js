@@ -42,8 +42,20 @@
   //   badge()       optional: { text, label, live } or null, asked after
   //                 refresh(id) and drawn on the tab.
   //
+  //   onBehind(on)  optional: the agent opened the tab and it stays behind (below).
+  //                 The view may have to work there unseen. False when that is
+  //                 over: the tab is opened or closed, or the project changes.
+  //
   // panel.open(id, args, { agent }) shows a tab; `agent` says that the agent asked,
   // who may show a thing to the person and not move their focus.
+  //
+  // The agent never takes a text field from under the person's keys. While the
+  // focus is in one that opening the tab would cover or hide (the composer where
+  // the panel lies over the chat; the terminal, or a field of another tab, at any
+  // width) the tab is opened behind: what is in front stays, the focus stays, and
+  // the tab is marked as opened by the agent, as is the button of a folded panel.
+  // The mark goes when the tab is shown. With no such field in the way, the tab
+  // comes forward. What the person opens always does.
   //
   // A hook that throws or rejects harms its own view alone. When mount or onShow
   // does, the tab says that it could not open and offers to try again; the rest
@@ -107,6 +119,8 @@
     /** Tabs that came by themselves, and those of them the person sent away. */
     const offered = new Set();
     const declined = new Set();
+    /** Tabs the agent opened behind what the person was typing in, not seen yet. */
+    const behind = new Set();
     /** What is to be on screen. Replaced whole: a newer one is a newer object. */
     let want = { on: false, id: "", args: /** @type {any} */ (undefined), restored: true, agent: false, jump: true };
     /** What the last view asked to be waited for when it went. @type {Promise<any> | null} */
@@ -229,6 +243,8 @@
       back.setAttribute("aria-label", words);
       const said = asked && cover.on() ? words : "";
       if (news.textContent !== said) news.textContent = said;
+      name(showPanel, i18n("panel.show") + (behind.size ? " · " + i18n("panel.agent_opened") : ""));
+      showPanel.dataset.news = String(behind.size > 0);
       const shown = tabNode(want.id)?.parentNode;
       if (want.on) shown?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
     }
@@ -265,9 +281,10 @@
       const [word, badge] = [...pick.children].slice(-2);
       word.textContent = title(id);
       badge.textContent = mark ? mark.text : "";
-      badge.hidden = !mark;
+      badge.hidden = !mark && !behind.has(id);
       badge.dataset.live = String(Boolean(mark?.live));
-      pick.title = title(id) + (mark ? " · " + mark.label : "");
+      badge.dataset.news = String(behind.has(id));
+      pick.title = [title(id), mark?.label, behind.has(id) && i18n("panel.agent_opened")].filter(Boolean).join(" · ");
       pick.setAttribute("aria-label", pick.title);
       pick.setAttribute("aria-selected", String(on));
       pick.tabIndex = on ? 0 : -1;
@@ -334,7 +351,30 @@
     }
 
     /**
-     * Show a view: its tab, in front, in an open panel.
+     * Whether the person is typing in what goes out of sight when `id` comes in
+     * front. A field of unknown standing (a popup's) counts as one that goes.
+     * @param {string} id
+     */
+    function wouldHideTyping(id) {
+      const at = document.activeElement;
+      if (!drawn || !isTextField(at) || at.closest(UI.MODAL)) return false;
+      if (box.contains(at)) return current() !== id;
+      if (app.contains(at)) return page.fit !== "wide";
+      if (railColumn?.contains(at)) return page.fit === "single";
+      return true;
+    }
+
+    /** The agent opened a tab and it stays behind, or that is over. @param {string} id @param {boolean} on */
+    function putBehind(id, on) {
+      if (on === behind.has(id)) return;
+      if (on) behind.add(id);
+      else behind.delete(id);
+      views.tell(id, "onBehind", [on]);
+    }
+
+    /**
+     * Show a view: its tab, in front, in an open panel. What the agent opens may
+     * have to stay behind (see the top of this file).
      * @param {string} id @param {any} [args] @param {{agent?: boolean}} [by]
      */
     function openTab(id, args, { agent = false } = {}) {
@@ -342,12 +382,18 @@
       if (!tabs.includes(id)) tabs.push(id);
       offered.delete(id);
       declined.delete(id);
-      before = null;
       if (early) {
         early.opened.add(id);
         early.closed.delete(id);
-        early.picked = early.folded = true;
       }
+      if (agent && wouldHideTyping(id)) {
+        putBehind(id, true);
+        draw();
+        remember();
+        return;
+      }
+      before = null;
+      if (early) early.picked = early.folded = true;
       wish({ on: true, id, args, restored: false, agent, jump: false });
       if (!agent) takeFocus();
       remember();
@@ -371,6 +417,7 @@
     function drop(id) {
       const at = tabs.indexOf(id);
       tabs = tabs.filter((t) => t !== id);
+      putBehind(id, false);
       if (want.id === id) wish({ ...want, id: tabs[Math.min(at, tabs.length) - 1] || tabs[0], args: undefined, restored: true, agent: false });
       else draw();
     }
@@ -406,6 +453,7 @@
 
     /** The chat is wanted: whatever lies over it goes. */
     function showChat() {
+      cover.back();
       if (page.fit === "single" && railShown()) showRail(false);
       if (page.fit === "wide") setFull(false);
       else toggle(false);
@@ -430,6 +478,7 @@
     /** @param {typeof want} next */
     function wish(next) {
       want = next;
+      if (next.on) putBehind(next.id, false);
       if (drawn) cover.wanted(next.on);
       if (page.fit === "wide") wideOn = next.on;
       if (next.on && page.fit === "single") putMenuAway();
@@ -607,6 +656,7 @@
       project = currentProjectId;
       offered.clear();
       declined.clear();
+      for (const id of behind) putBehind(id, false);
       before = null;
       full = false;
       if (views.up()) leaving = views.leave() || leaving;
@@ -635,7 +685,6 @@
       line.setAttribute("aria-label", i18n("panel.width"));
       name(add, i18n("panel.add"));
       name(fold, i18n("panel.fold"));
-      name(showPanel, i18n("panel.show"));
       name(showMenu, i18n("rail.show"));
       back.children[1].textContent = i18n("chrome.view_chat");
       back.lastElementChild.textContent = i18n("rail.asks");

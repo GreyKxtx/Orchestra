@@ -950,7 +950,8 @@
       { passive: false }
     );
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && saView.selected) saSelect("");
+      // With a tab of its own the tree may be out of sight, its selection kept.
+      if (e.key === "Escape" && saView.selected && (!viewHost || viewHost.shown("subagents"))) saSelect("");
     });
     // A running agent's clock ticks while the tab is open; nothing runs
     // while it is not, or once every agent has finished.

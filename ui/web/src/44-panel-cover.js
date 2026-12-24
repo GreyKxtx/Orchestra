@@ -7,6 +7,12 @@
   /** What the chat's markup holds and lays over the whole window. */
   const OVER_ALL = ["diff-viewer", "image-preview"];
 
+  /** Whether keys pressed in `node` write a text. The terminal takes them in a textarea too. @param {any} node */
+  function isTextField(node) {
+    if (node?.tagName === "INPUT") return !/^(button|checkbox|color|file|image|radio|range|reset|submit)$/.test(node.type || "");
+    return node?.tagName === "TEXTAREA" || Boolean(node?.isContentEditable);
+  }
+
   /**
    * @param {{box: any, app: any, overlay: any, button: any, menu: () => boolean}} o
    *   overlay: the question the chat waits with; button: what brings the panel
@@ -18,6 +24,11 @@
     let left = null;
     /** The panel had the focus when it was told to go. */
     let returning = false;
+    /** The person asked for the chat: the keys go there, wherever they were. */
+    let asked = false;
+    /** What had the focus in the chat last, however long ago. @type {any} */
+    let last = null;
+    app?.addEventListener?.("focusin", (e) => (last = e.target));
 
     const asks = () => Boolean(overlay && !overlay.classList.contains("hidden"));
 
@@ -29,6 +40,12 @@
     /** The panel is to be there, or to go. @param {boolean} on */
     function wanted(on) {
       returning = !on && (returning || box.contains(document.activeElement));
+      if (on) asked = false;
+    }
+
+    /** The chat is asked for. When it is seen again it has the focus. */
+    function back() {
+      asked = covered;
     }
 
     /**
@@ -47,18 +64,23 @@
       }
       const at = document.activeElement;
       const lost = !at || at === document.body || Boolean(railAlone() && railColumn?.contains(at));
-      if ((was && lost) || (returning && !open)) giveBack(was);
+      if ((was && (lost || asked)) || (returning && !open)) giveBack(was);
       left = null;
+      asked = false;
       if (!open) returning = false;
       return was;
     }
 
-    /** To the question that waits, to what had the focus before, or to the button. @param {boolean} was covered */
+    /**
+     * To the question that waits, to what had the focus before, or to the button.
+     * Who asked for the chat is put into it in any case.
+     * @param {boolean} was covered
+     */
     function giveBack(was) {
       const ask = was && asks()
         ? overlay.querySelector("#overlay-options button, #overlay-input:not(.hidden), #overlay-actions button")
         : null;
-      for (const n of [ask, left, button.hidden ? null : button]) {
+      for (const n of [ask, left, ...(asked ? [last, inputEl] : []), button.hidden ? null : button]) {
         if (!n?.isConnected) continue;
         n.focus({ preventScroll: true });
         // What is hidden does not take it.
@@ -66,5 +88,5 @@
       }
     }
 
-    return { asks, keep, wanted, set, on: () => covered };
+    return { asks, keep, wanted, back, set, on: () => covered };
   }

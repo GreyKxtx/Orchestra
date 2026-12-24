@@ -4,6 +4,8 @@
   // #app says which is up. This page has a panel for them, so the chat stays:
   // what the shared code asks to be shown (setView, 05f-trajectory.js) comes
   // here through `viewHost`, and the same nodes stand in the panel's tabs.
+  const NOT_CHAT = "#side-panel, #project-rail, [popover], " + PASSING_OPEN + ", " + UI.MODAL;
+
   function bindChatViews() {
     if (!panel.drawn) return;
     /** @type {Record<string, string>} the shared name of a view, and its tab */
@@ -40,8 +42,9 @@
         else panel.showChat();
       },
       shown: (view) => (tabs[view] ? panel.current() === tabs[view] : true),
-      // Beside the chat stands what has keys of its own.
-      reviewKey: (target) => !panel.covers() && !target?.closest?.("#side-panel, #project-rail, .ui-popup, .rail-modal, [popover]"),
+      // Beside the chat and over it stands what has keys of its own, and what
+      // nobody sees takes none.
+      chatKey: (target) => !panel.covers() && !document.querySelector(UI.MODAL) && !target?.closest?.(NOT_CHAT),
       agents(n, busy) {
         count = n;
         running = busy;

@@ -165,3 +165,11 @@ test("the list of chats and the queue are in the reader's language", async () =>
   assert.doesNotMatch(words, /message|attachment|queued/, words);
   assert.match(b.elementById("send").title, /[а-яё]{3,}/i, "the send button");
 });
+
+// The tab beside the chat calls them «Помощники»; a second word for the same
+// thing reads as a second thing.
+test("a helper of the agent has one name in Russian", () => {
+  const catalogue = fs.readFileSync(path.join(repoRoot, "ui", "vscode", "media", "i18n.js"), "utf8");
+  const others = catalogue.split("\n").filter((l) => /(под|суб|саб)-?агент/i.test(l));
+  assert.deepEqual(others, []);
+});

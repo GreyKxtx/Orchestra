@@ -266,9 +266,16 @@ fn may_navigate(url: &Url) -> bool {
 }
 
 /// Opens the panel at `url` over `rect`, or navigates it there when it is
-/// already open.
+/// already open. `focus` is whether a new panel takes the keyboard: it does
+/// when a person opens it, and not when the agent does, who would take the
+/// keys away in the middle of a word.
 #[tauri::command(async)]
-pub fn browser_open(app: AppHandle, url: String, rect: Rect) -> Result<(), String> {
+pub fn browser_open(
+    app: AppHandle,
+    url: String,
+    rect: Rect,
+    focus: Option<bool>,
+) -> Result<(), String> {
     let target = web_url(&url)?;
     if let Some(webview) = app.get_webview(LABEL) {
         webview.navigate(target).map_err(|e| e.to_string())?;
@@ -290,6 +297,7 @@ pub fn browser_open(app: AppHandle, url: String, rect: Rect) -> Result<(), Strin
         .data_directory(panel_profile(&app))
         .additional_browser_args(&panel_args())
         .initialization_script(PICKER_JS)
+        .focused(focus.unwrap_or(true))
         .on_navigation(move |url| {
             if !may_navigate(url) {
                 return false;

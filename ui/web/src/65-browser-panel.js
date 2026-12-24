@@ -413,6 +413,28 @@
     };
   }
 
+  /** The agent opened the page and its tab stays behind another (44-panel.js). */
+  let browserBehind = false;
+
+  /**
+   * Where the page is to be drawn: over its stage, or nowhere. While the agent
+   * works in it behind the person's own work it stands just outside the window,
+   * as large as it would be in the panel: a page that is hidden is not drawn
+   * and has no size, so no picture could be taken of it and a click would miss.
+   */
+  function browserPlace() {
+    if (browserViewActive()) return browserRect();
+    if (!browserBehind) return BROWSER_NOWHERE;
+    const dpr = window.devicePixelRatio || 1;
+    const width = window.innerWidth || 0;
+    return {
+      x: Math.ceil(width * dpr),
+      y: 0,
+      width: Math.round(panel.width() * rootZoom() * dpr),
+      height: Math.round((window.innerHeight || width) * dpr),
+    };
+  }
+
   /** The dock's rectangle, in the same physical pixels as the stage's. */
   function browserDockRect() {
     if (!browserDockEl || browserDockEl.hidden || !browserDockEl.getBoundingClientRect) {
@@ -536,7 +558,7 @@
       const pageShowing = up && !browserPopupsOver(browserStage);
       const dockShowing = up && browserDockOpen && !browserPopupsOver(browserDockEl);
       void browserInvoke("browser_bounds", {
-        rect: pageShowing ? browserRect() : BROWSER_NOWHERE,
+        rect: up && !pageShowing ? BROWSER_NOWHERE : browserPlace(),
       });
       if (pageShowing) browserUncover();
       void browserInvoke("browser_devtools", {
@@ -556,7 +578,7 @@
       return;
     }
     if (browserUrlEl) browserUrlEl.value = address;
-    if (await browserInvoke("browser_open", { url: address, rect: browserViewActive() ? browserRect() : BROWSER_NOWHERE })) {
+    if (await browserInvoke("browser_open", { url: address, rect: browserPlace(), focus: !agent })) {
       browserOpened = true;
       // Opened while the panel was on its way: it had no place yet.
       placeBrowser();
@@ -822,7 +844,8 @@
     const url = String((params && params.url) || "");
     if (!url) throw new Error("url is required");
     // Bring the view up on the way: the agent driving a browser nobody can
-    // see is the thing every switch here exists to prevent.
+    // see is the thing every switch here exists to prevent. It stays behind,
+    // marked, only where it would hide what the person is typing in.
     panel.open("browser", undefined, { agent: true });
     const before = browserOpened ? await browserPanelStatus() : { url: "" };
     const again = Boolean(before.url) && (before.url === url || browserAddress(url) === before.url);
@@ -1700,6 +1723,10 @@
         browserPickArmed = false;
         syncBrowserPickButton();
         return browserInvoke("browser_hide", {});
+      },
+      onBehind(on) {
+        browserBehind = on;
+        placeBrowser();
       },
       // Its picture stands in for it while the panel is dragged.
       onMove(moving) {

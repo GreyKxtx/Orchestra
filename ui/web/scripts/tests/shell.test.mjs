@@ -727,22 +727,245 @@ test("the review list's keys are not pressed from beside the chat, nor under wha
   assert.equal(count(), 1);
 });
 
+/** A desktop whose agent may drive the browser; every command is written down with what it was given. */
+async function driven(innerWidth, opts = {}) {
+  const said = [];
+  const tauri = { core: { invoke: async (command, args) => {
+    said.push([command, args]);
+    return command === "browser_cdp" ? JSON.stringify({ result: { value: true } }) : null;
+  } } };
+  const s = await shell({ tauri, ...opts, window: { ...opts.window, innerWidth } });
+  s.b.globalFn("__orchBrowserAgentSet")({ drive: true });
+  // The page as it is nested.
+  s.b.elementById("app").append(s.b.elementById("input"));
+  s.b.elementById("input").tagName = "TEXTAREA";
+  const op = async (name, args) => {
+    void s.b.globalFn("__orchBrowserPanelOp")(name, args).catch(() => {});
+    await settled();
+    await wait(20);
+  };
+  const tab = () => side(s.b).querySelector('.pn-tab[data-id="browser"] .pn-pick');
+  return {
+    ...s,
+    said,
+    tab,
+    navigate: (url = "https://example.com") => op("navigate", { url }),
+    marked: () => Boolean(tab()) && /agent opened a page/i.test(tab().getAttribute("aria-label")) && tab().querySelector(".pn-badge").hidden === false,
+    last: (command) => said.filter(([c]) => c === command).at(-1)?.[1],
+  };
+}
+
 test("the agent opens a page and the person's focus stays", async () => {
-  for (const innerWidth of [1440, 1100]) {
-    for (const url of ["https://example.com", "   "]) {
-      const { tauri } = desktop();
-      const { b, panel, doc } = await shell({ tauri, window: { innerWidth } });
-      b.globalFn("__orchBrowserAgentSet")({ drive: true });
-      const input = b.elementById("input");
-      input.focus();
-      void b.globalFn("__orchBrowserPanelOp")("navigate", { url }).catch(() => {});
-      await settled();
-      assert.equal(panel.current(), "browser");
-      assert.ok(doc.activeElement === input, `the focus was moved at ${innerWidth}`);
-    }
+  for (const url of ["https://example.com", "   "]) {
+    const s = await driven(1440);
+    const input = s.b.elementById("input");
+    input.focus();
+    await s.navigate(url);
+    assert.equal(s.panel.current(), "browser", "beside the chat it covers nothing");
+    assert.ok(!s.marked());
+    assert.ok(s.doc.activeElement === input);
   }
+  const s = await driven(1100);
+  await s.navigate();
+  assert.equal(s.panel.current(), "browser", "nobody was typing");
   const { tauri } = desktop();
   const { b, panel, doc } = await shell({ tauri });
   panel.open("browser");
   assert.ok(doc.activeElement === side(b).querySelector(".browser-url"), "a person who opens it types an address");
+});
+
+test("the agent's page stays behind what the person is typing in, and is marked", async () => {
+  for (const innerWidth of [1100, 760]) {
+    const s = await driven(innerWidth);
+    const input = s.b.elementById("input");
+    const button = s.b.elementById("chrome-inner").querySelector(".sh-panel");
+    input.focus();
+    await s.navigate();
+    assert.equal(s.panel.current(), "", `the page covered the composer at ${innerWidth}`);
+    assert.ok(s.doc.activeElement === input);
+    assert.ok(!input.inert);
+    assert.ok(s.marked(), "nothing says that a page was opened");
+    assert.match(button.getAttribute("aria-label"), /agent opened a page/i, "the folded panel does not say it");
+    assert.equal(button.dataset.news, "true");
+    // Opening the panel shows what was there, and the mark waits for its tab.
+    button.click();
+    await settled();
+    assert.equal(s.panel.current(), "changes");
+    assert.ok(s.marked());
+    s.tab().click();
+    await settled();
+    assert.equal(s.panel.current(), "browser");
+    assert.ok(!s.marked(), "the mark stayed after the tab was opened");
+    assert.doesNotMatch(button.getAttribute("aria-label"), /agent/i);
+  }
+});
+
+test("the agent's page does not take the panel from under a field there", async () => {
+  const { window } = shellProgram();
+  const s = await driven(1440, { window });
+  s.panel.open("terminal");
+  const typing = side(s.b).querySelector(".desk-console").appendChild(s.doc.createElement("textarea"));
+  typing.focus();
+  await s.navigate();
+  assert.equal(s.panel.current(), "terminal", "the terminal went from under the person's keys");
+  assert.ok(s.doc.activeElement === typing);
+  assert.ok(s.marked());
+
+  s.panel.open("one");
+  const field = s.views.one.appendChild(s.doc.createElement("input"));
+  field.focus();
+  await s.navigate();
+  assert.equal(s.panel.current(), "one");
+  assert.ok(s.marked());
+  // What is not typed in may give way.
+  field.type = "checkbox";
+  await s.navigate();
+  assert.equal(s.panel.current(), "browser");
+  assert.ok(!s.marked());
+  // Its own address field is in no danger.
+  side(s.b).querySelector(".browser-url").focus();
+  await s.navigate();
+  assert.equal(s.panel.current(), "browser");
+});
+
+test("a page behind its tab has a place to be drawn in, outside the window", async () => {
+  const s = await driven(1100);
+  s.b.elementById("input").focus();
+  await s.navigate();
+  const opened = s.last("browser_open");
+  assert.equal(opened.focus, false, "the new page takes the keyboard of the whole window");
+  for (const rect of [opened.rect, s.last("browser_bounds").rect]) {
+    assert.ok(rect.x >= 1100, "the page lies over the chat");
+    assert.ok(rect.width >= 380 && rect.height >= 380, "the page has no size to be laid out in");
+  }
+  assert.ok(!s.said.some(([c]) => c === "browser_hide"));
+  s.panel.close("browser");
+  await wait(20);
+  assert.equal(s.last("browser_bounds").rect.width, 0, "a closed tab left its page running at full size");
+
+  await s.navigate();
+  assert.ok(s.last("browser_bounds").rect.x >= 1100);
+  s.panel.open("browser");
+  await wait(20);
+  assert.ok(s.last("browser_bounds").rect.x < 1100, "the opened page is still outside the window");
+
+  const person = await driven(1440);
+  person.panel.open("browser");
+  side(person.b).querySelector(".browser-url").value = "https://example.com";
+  person.b.globalFn("__orchBrowserAgentSet")({ drive: true });
+  side(person.b).querySelector(".browser-url").dispatchEvent({ type: "keydown", key: "Enter" });
+  await settled();
+  assert.equal(person.last("browser_open")?.focus, true);
+});
+
+test("back to the chat from the widened panel, by the keyboard", async () => {
+  const { b, panel, doc } = await shell();
+  const [app, wrap, input] = ["app", "composer-wrap", "input"].map((id) => b.elementById(id));
+  const ask = b.elementById("overlay");
+  ask.classList.add("hidden");
+  const other = doc.createElement("button");
+  wrap.append(input, other);
+  app.append(wrap);
+  panel.open("one");
+  const [max, back] = [".pn-max", ".pn-back"].map((c) => side(b).querySelector(c));
+  /** As Enter does it: the button has the focus first. */
+  const press = (node) => (node.focus(), node.click());
+
+  other.focus();
+  press(max);
+  assert.equal(wrap.inert, true);
+  press(back);
+  assert.equal(wrap.inert, false);
+  assert.ok(doc.activeElement === other, "the focus stayed on a button that is gone");
+
+  press(max);
+  const answer = doc.createElement("button");
+  wrap.append(answer);
+  ask.querySelector = () => answer;
+  ask.classList.remove("hidden");
+  press(back);
+  assert.ok(doc.activeElement === answer, "the question waits");
+  ask.classList.add("hidden");
+
+  // Nothing of the chat was ever held: then what the chat is there for.
+  const fresh = await shell();
+  fresh.b.elementById("overlay").classList.add("hidden");
+  fresh.b.elementById("app").append(fresh.b.elementById("input"));
+  fresh.panel.open("one");
+  press(side(fresh.b).querySelector(".pn-max"));
+  press(side(fresh.b).querySelector(".pn-back"));
+  assert.ok(fresh.doc.activeElement === fresh.b.elementById("input"));
+
+  // The other way back moves nothing: its button is still there.
+  press(max);
+  press(max);
+  assert.ok(doc.activeElement === max);
+});
+
+test("a digit answers the question only from the chat, and only when it is seen", async () => {
+  const { b, panel, doc, views } = await shell();
+  let n = 0;
+  const ask = async () => {
+    b.deliver({ jsonrpc: "2.0", id: "ask-" + ++n, method: "question/ask", params: { questions: [{ question: "Which?", options: ["A", "B"] }] } });
+    await tick();
+    assert.ok(!b.elementById("overlay").classList.contains("hidden"));
+  };
+  const answered = () => b.sent.some((m) => m.id === "ask-" + n && m.result);
+  await ask();
+  panel.open("one");
+  const at = (parent, tag = "button", set = {}) => {
+    const box = Object.assign(doc.createElement(tag), set);
+    parent.append(box);
+    return box.appendChild(doc.createElement("button"));
+  };
+  const dialog = at(doc.body, "dialog");
+  dialog.parentNode.setAttribute("open", "");
+  const from = {
+    "the panel": views.one,
+    "a tab": side(b).querySelector('[role="tab"]'),
+    "the menu": at(b.elementById("project-rail")),
+    "a popup": at(doc.body, "div", { className: "ui-popup" }),
+    "a menu of the composer": at(b.elementById("app"), "div", { className: "menu open" }),
+    "a dialog": dialog,
+    "the settings": at(doc.body, "div", { className: "rail-modal" }),
+  };
+  for (const [where, node] of Object.entries(from)) {
+    node.dispatchEvent({ type: "keydown", key: "1" });
+    await tick();
+    assert.ok(!answered(), "answered from " + where);
+  }
+  side(b).querySelector(".pn-max").click();
+  doc.body.dispatchEvent({ type: "keydown", key: "1" });
+  await tick();
+  assert.ok(!answered(), "a covered question was answered");
+  side(b).querySelector(".pn-back").click();
+  // A dialog is open and the focus is on nothing in it.
+  doc.querySelector = (what) => (/dialog/.test(what) ? dialog : null);
+  doc.body.dispatchEvent({ type: "keydown", key: "1" });
+  await tick();
+  assert.ok(!answered(), "answered from under a dialog");
+  doc.querySelector = () => null;
+  doc.body.dispatchEvent({ type: "keydown", key: "2" });
+  await tick();
+  assert.deepEqual(plain(b.sent.find((m) => m.id === "ask-" + n && m.result).result.answers), ["B"]);
+});
+
+test("an Escape elsewhere leaves the selection of an agent nobody looks at", async () => {
+  const { b, panel, doc } = await shell();
+  b.post({ type: "toolBlock", phase: "start", toolName: "task_spawn", toolCallId: "c1", args: JSON.stringify({ description: "look", goal: "look" }) });
+  panel.open("agents");
+  await settled();
+  // Whether one is selected shows in whom the next Escape is for.
+  const agent = b.elementById("subagents-tree").querySelectorAll("[data-key]").at(-1);
+  assert.ok(agent, "no agent was drawn");
+  agent.click();
+  panel.open("one");
+  await settled();
+  doc.body.dispatchEvent({ type: "keydown", key: "Escape" });
+  panel.open("agents");
+  await settled();
+  b.resizeWindow(1100);
+  panel.open("agents");
+  doc.body.dispatchEvent({ type: "keydown", key: "Escape", code: "Escape" });
+  assert.equal(panel.current(), "agents", "the selection was dropped while another tab was in front");
 });

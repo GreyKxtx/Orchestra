@@ -143,6 +143,7 @@
       "panel.unmax": "Back to the usual width",
       "panel.failed": "This view could not open.",
       "panel.retry": "Try again",
+      "panel.agent_opened": "the agent opened a page",
       "desk.start": "Start the terminal",
       "desk.start_note": "The terminal is not running.",
       "desk.ended": "Shell exited. Restart to reconnect.",
@@ -1196,6 +1197,7 @@
       "panel.unmax": "Вернуть обычную ширину",
       "panel.failed": "Не удалось открыть вкладку.",
       "panel.retry": "Попробовать снова",
+      "panel.agent_opened": "агент открыл страницу",
       "desk.start": "Запустить терминал",
       "desk.start_note": "Терминал не запущен.",
       "desk.ended": "Сеанс завершён. Нажмите «Перезапустить оболочку».",
@@ -1219,12 +1221,12 @@
       "chrome.view_aria": "Вид",
       "chrome.view_chat": "Чат",
       "chrome.view_trajectory": "Траектория",
-      "chrome.subagents": "Подагенты",
+      "chrome.subagents": "Помощники",
       "subagents.running": "работают: {n}",
       "subagents.done": "готово: {n}",
       "subagents.failed": "с ошибкой: {n}",
       "subagents.unfinished": "не закончили: {n}",
-      "subagents.learning": "Субагент предлагает сохранить то, что узнал ({hints}). Решает Lead.",
+      "subagents.learning": "Помощник предлагает сохранить то, что узнал ({hints}). Решает Lead.",
       "subagents.lead": "Оркестратор",
       "subagents.seconds": "{n} с",
       "subagents.phase": "Фаза",
@@ -1253,7 +1255,7 @@
       "subagents.fact.context": "Контекст",
       "subagents.sec.model": "Модель",
       "subagents.sec.spend": "Расход",
-      "subagents.sec.spend_all": "Расход подагентов",
+      "subagents.sec.spend_all": "Расход помощников",
       "subagents.sec.waiting": "Ждёт",
       "subagents.sec.messages": "Переписка ({n})",
       "subagents.tok.in": "вход",
@@ -1270,7 +1272,7 @@
       "subagents.sec.waits_on": "Чего ждёт",
       "subagents.sec.steps": "Шаги ({n})",
       "subagents.steps": "Шаги ({n})",
-      "subagents.fact.agents": "Подагенты",
+      "subagents.fact.agents": "Помощники",
       "subagents.more": "Показать полностью",
       "subagents.less": "Свернуть",
       "subagents.tier.parent": "модель запустившего",
@@ -1298,7 +1300,7 @@
       "role.debug.desc": "находит причину сбоя и чинит её",
       "role.general": "Общий",
       "role.general.desc": "многошаговое чтение и запись",
-      "role.agent": "Подагент",
+      "role.agent": "Помощник",
       "role.agent.desc": "задача, которую выдал оркестратор",
       "subagents.status.running": "работает",
       "subagents.status.waiting": "ждёт",
@@ -1306,10 +1308,10 @@
       "subagents.status.error": "ошибка",
       "subagents.status.incomplete": "не закончил",
       "subagents.lead_desc": "говорит с вами и раздаёт работу",
-      "subagents.count.one": "{n} подагент",
-      "subagents.count.few": "{n} подагента",
-      "subagents.count.many": "{n} подагентов",
-      "subagents.count.other": "{n} подагента",
+      "subagents.count.one": "{n} помощник",
+      "subagents.count.few": "{n} помощника",
+      "subagents.count.many": "{n} помощников",
+      "subagents.count.other": "{n} помощника",
 
       "traj.scale_aria": "Шкала времени",
       "traj.duration": "Длительность",
@@ -7330,7 +7332,7 @@
   function isDiffReviewKey(e) {
     if (!pendingExpanded || !pendingState.diff.length || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return false;
     const view = appViewEl?.dataset.view;
-    if (viewHost ? !viewHost.reviewKey(e.target) : view && view !== "chat") return false;
+    if (viewHost ? !viewHost.chatKey(e.target) : view && view !== "chat") return false;
     const on = (/** @type {string} */ what) => Boolean(/** @type {Element} */ (e.target)?.closest?.(what));
     return !on("input, textarea, select, [contenteditable]") && (e.key !== "Enter" || !on("button, a, [role=\"button\"]"));
   }
@@ -7584,13 +7586,15 @@
   });
 
   // 1…9 picks the numbered option of the question on screen, unless the key is
-  // meant for a text field (the composer, the answer input).
+  // meant for a text field (the composer, the answer input) or for what stands
+  // beside the chat or over it.
   document.addEventListener("keydown", (ev) => {
     if (!overlay || overlay.classList.contains("hidden") || questionState.mode !== "question") return;
     if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.isComposing) return;
     const t = /** @type {HTMLElement | null} */ (ev.target);
     if (t && (t.tagName === "TEXTAREA" || t.tagName === "INPUT" || t.isContentEditable)) return;
     if (!/^[1-9]$/.test(ev.key)) return;
+    if (viewHost && !viewHost.chatKey(ev.target)) return;
     const btn = overlayOptions?.querySelectorAll("button")[Number(ev.key) - 1];
     if (btn) {
       ev.preventDefault();
@@ -9043,7 +9047,8 @@
       { passive: false }
     );
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && saView.selected) saSelect("");
+      // With a tab of its own the tree may be out of sight, its selection kept.
+      if (e.key === "Escape" && saView.selected && (!viewHost || viewHost.shown("subagents"))) saSelect("");
     });
     // A running agent's clock ticks while the tab is open; nothing runs
     // while it is not, or once every agent has finished.
@@ -11058,8 +11063,9 @@
   /**
    * A host with a place of its own for the views beside the chat; the web
    * client has one (ui/web/src/46-chat-views.js), the VS Code panel does not.
-   * @type {{show: (view: string) => void, shown: (view: string) => boolean, reviewKey: (target: any) => boolean, agents: (n: number, running: boolean) => void} | null}
-   * reviewKey: whether a key pressed on `target` may be the review list's (05a)
+   * @type {{show: (view: string) => void, shown: (view: string) => boolean, chatKey: (target: any) => boolean, agents: (n: number, running: boolean) => void} | null}
+   * chatKey: whether a key pressed on `target` may be the chat's own, which has
+   * no field of its own for it: the review list's (05a), the question's (05b)
    */
   let viewHost = null;
 
@@ -17385,6 +17391,12 @@
   /** What the chat's markup holds and lays over the whole window. */
   const OVER_ALL = ["diff-viewer", "image-preview"];
 
+  /** Whether keys pressed in `node` write a text. The terminal takes them in a textarea too. @param {any} node */
+  function isTextField(node) {
+    if (node?.tagName === "INPUT") return !/^(button|checkbox|color|file|image|radio|range|reset|submit)$/.test(node.type || "");
+    return node?.tagName === "TEXTAREA" || Boolean(node?.isContentEditable);
+  }
+
   /**
    * @param {{box: any, app: any, overlay: any, button: any, menu: () => boolean}} o
    *   overlay: the question the chat waits with; button: what brings the panel
@@ -17396,6 +17408,11 @@
     let left = null;
     /** The panel had the focus when it was told to go. */
     let returning = false;
+    /** The person asked for the chat: the keys go there, wherever they were. */
+    let asked = false;
+    /** What had the focus in the chat last, however long ago. @type {any} */
+    let last = null;
+    app?.addEventListener?.("focusin", (e) => (last = e.target));
 
     const asks = () => Boolean(overlay && !overlay.classList.contains("hidden"));
 
@@ -17407,6 +17424,12 @@
     /** The panel is to be there, or to go. @param {boolean} on */
     function wanted(on) {
       returning = !on && (returning || box.contains(document.activeElement));
+      if (on) asked = false;
+    }
+
+    /** The chat is asked for. When it is seen again it has the focus. */
+    function back() {
+      asked = covered;
     }
 
     /**
@@ -17425,18 +17448,23 @@
       }
       const at = document.activeElement;
       const lost = !at || at === document.body || Boolean(railAlone() && railColumn?.contains(at));
-      if ((was && lost) || (returning && !open)) giveBack(was);
+      if ((was && (lost || asked)) || (returning && !open)) giveBack(was);
       left = null;
+      asked = false;
       if (!open) returning = false;
       return was;
     }
 
-    /** To the question that waits, to what had the focus before, or to the button. @param {boolean} was covered */
+    /**
+     * To the question that waits, to what had the focus before, or to the button.
+     * Who asked for the chat is put into it in any case.
+     * @param {boolean} was covered
+     */
     function giveBack(was) {
       const ask = was && asks()
         ? overlay.querySelector("#overlay-options button, #overlay-input:not(.hidden), #overlay-actions button")
         : null;
-      for (const n of [ask, left, button.hidden ? null : button]) {
+      for (const n of [ask, left, ...(asked ? [last, inputEl] : []), button.hidden ? null : button]) {
         if (!n?.isConnected) continue;
         n.focus({ preventScroll: true });
         // What is hidden does not take it.
@@ -17444,7 +17472,7 @@
       }
     }
 
-    return { asks, keep, wanted, set, on: () => covered };
+    return { asks, keep, wanted, back, set, on: () => covered };
   }
   // ---- the views in the panel: where they stand and what they are told ----------
   //
@@ -17573,10 +17601,11 @@
   // ---- the keys of the window's frame ---------------------------------------------
 
   /** What is open for a moment and closes with an Escape of its own. */
-  const PASSING = [
+  const PASSING_OPEN = [
     ".ui-popup", ".menu.open", ".project-menu:not([hidden])", ".browser-menu:not([hidden])", "#cost-popover:not(.hidden)",
-    "#context-popover:not(.hidden)", "#palette-menu:not(.hidden)", ".sa-pop:not([hidden])", "[popover]:popover-open",
+    "#context-popover:not(.hidden)", "#palette-menu:not(.hidden)", ".sa-pop:not([hidden])",
   ].join(", ");
+  const PASSING = PASSING_OPEN + ", [popover]:popover-open";
 
   /**
    * @param {{ready: () => boolean, toggle: () => void, terminal: () => void,
@@ -17673,8 +17702,20 @@
   //   badge()       optional: { text, label, live } or null, asked after
   //                 refresh(id) and drawn on the tab.
   //
+  //   onBehind(on)  optional: the agent opened the tab and it stays behind (below).
+  //                 The view may have to work there unseen. False when that is
+  //                 over: the tab is opened or closed, or the project changes.
+  //
   // panel.open(id, args, { agent }) shows a tab; `agent` says that the agent asked,
   // who may show a thing to the person and not move their focus.
+  //
+  // The agent never takes a text field from under the person's keys. While the
+  // focus is in one that opening the tab would cover or hide (the composer where
+  // the panel lies over the chat; the terminal, or a field of another tab, at any
+  // width) the tab is opened behind: what is in front stays, the focus stays, and
+  // the tab is marked as opened by the agent, as is the button of a folded panel.
+  // The mark goes when the tab is shown. With no such field in the way, the tab
+  // comes forward. What the person opens always does.
   //
   // A hook that throws or rejects harms its own view alone. When mount or onShow
   // does, the tab says that it could not open and offers to try again; the rest
@@ -17738,6 +17779,8 @@
     /** Tabs that came by themselves, and those of them the person sent away. */
     const offered = new Set();
     const declined = new Set();
+    /** Tabs the agent opened behind what the person was typing in, not seen yet. */
+    const behind = new Set();
     /** What is to be on screen. Replaced whole: a newer one is a newer object. */
     let want = { on: false, id: "", args: /** @type {any} */ (undefined), restored: true, agent: false, jump: true };
     /** What the last view asked to be waited for when it went. @type {Promise<any> | null} */
@@ -17860,6 +17903,8 @@
       back.setAttribute("aria-label", words);
       const said = asked && cover.on() ? words : "";
       if (news.textContent !== said) news.textContent = said;
+      name(showPanel, i18n("panel.show") + (behind.size ? " · " + i18n("panel.agent_opened") : ""));
+      showPanel.dataset.news = String(behind.size > 0);
       const shown = tabNode(want.id)?.parentNode;
       if (want.on) shown?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
     }
@@ -17896,9 +17941,10 @@
       const [word, badge] = [...pick.children].slice(-2);
       word.textContent = title(id);
       badge.textContent = mark ? mark.text : "";
-      badge.hidden = !mark;
+      badge.hidden = !mark && !behind.has(id);
       badge.dataset.live = String(Boolean(mark?.live));
-      pick.title = title(id) + (mark ? " · " + mark.label : "");
+      badge.dataset.news = String(behind.has(id));
+      pick.title = [title(id), mark?.label, behind.has(id) && i18n("panel.agent_opened")].filter(Boolean).join(" · ");
       pick.setAttribute("aria-label", pick.title);
       pick.setAttribute("aria-selected", String(on));
       pick.tabIndex = on ? 0 : -1;
@@ -17965,7 +18011,30 @@
     }
 
     /**
-     * Show a view: its tab, in front, in an open panel.
+     * Whether the person is typing in what goes out of sight when `id` comes in
+     * front. A field of unknown standing (a popup's) counts as one that goes.
+     * @param {string} id
+     */
+    function wouldHideTyping(id) {
+      const at = document.activeElement;
+      if (!drawn || !isTextField(at) || at.closest(UI.MODAL)) return false;
+      if (box.contains(at)) return current() !== id;
+      if (app.contains(at)) return page.fit !== "wide";
+      if (railColumn?.contains(at)) return page.fit === "single";
+      return true;
+    }
+
+    /** The agent opened a tab and it stays behind, or that is over. @param {string} id @param {boolean} on */
+    function putBehind(id, on) {
+      if (on === behind.has(id)) return;
+      if (on) behind.add(id);
+      else behind.delete(id);
+      views.tell(id, "onBehind", [on]);
+    }
+
+    /**
+     * Show a view: its tab, in front, in an open panel. What the agent opens may
+     * have to stay behind (see the top of this file).
      * @param {string} id @param {any} [args] @param {{agent?: boolean}} [by]
      */
     function openTab(id, args, { agent = false } = {}) {
@@ -17973,12 +18042,18 @@
       if (!tabs.includes(id)) tabs.push(id);
       offered.delete(id);
       declined.delete(id);
-      before = null;
       if (early) {
         early.opened.add(id);
         early.closed.delete(id);
-        early.picked = early.folded = true;
       }
+      if (agent && wouldHideTyping(id)) {
+        putBehind(id, true);
+        draw();
+        remember();
+        return;
+      }
+      before = null;
+      if (early) early.picked = early.folded = true;
       wish({ on: true, id, args, restored: false, agent, jump: false });
       if (!agent) takeFocus();
       remember();
@@ -18002,6 +18077,7 @@
     function drop(id) {
       const at = tabs.indexOf(id);
       tabs = tabs.filter((t) => t !== id);
+      putBehind(id, false);
       if (want.id === id) wish({ ...want, id: tabs[Math.min(at, tabs.length) - 1] || tabs[0], args: undefined, restored: true, agent: false });
       else draw();
     }
@@ -18037,6 +18113,7 @@
 
     /** The chat is wanted: whatever lies over it goes. */
     function showChat() {
+      cover.back();
       if (page.fit === "single" && railShown()) showRail(false);
       if (page.fit === "wide") setFull(false);
       else toggle(false);
@@ -18061,6 +18138,7 @@
     /** @param {typeof want} next */
     function wish(next) {
       want = next;
+      if (next.on) putBehind(next.id, false);
       if (drawn) cover.wanted(next.on);
       if (page.fit === "wide") wideOn = next.on;
       if (next.on && page.fit === "single") putMenuAway();
@@ -18238,6 +18316,7 @@
       project = currentProjectId;
       offered.clear();
       declined.clear();
+      for (const id of behind) putBehind(id, false);
       before = null;
       full = false;
       if (views.up()) leaving = views.leave() || leaving;
@@ -18266,7 +18345,6 @@
       line.setAttribute("aria-label", i18n("panel.width"));
       name(add, i18n("panel.add"));
       name(fold, i18n("panel.fold"));
-      name(showPanel, i18n("panel.show"));
       name(showMenu, i18n("rail.show"));
       back.children[1].textContent = i18n("chrome.view_chat");
       back.lastElementChild.textContent = i18n("rail.asks");
@@ -18368,6 +18446,8 @@
   // #app says which is up. This page has a panel for them, so the chat stays:
   // what the shared code asks to be shown (setView, 05f-trajectory.js) comes
   // here through `viewHost`, and the same nodes stand in the panel's tabs.
+  const NOT_CHAT = "#side-panel, #project-rail, [popover], " + PASSING_OPEN + ", " + UI.MODAL;
+
   function bindChatViews() {
     if (!panel.drawn) return;
     /** @type {Record<string, string>} the shared name of a view, and its tab */
@@ -18404,8 +18484,9 @@
         else panel.showChat();
       },
       shown: (view) => (tabs[view] ? panel.current() === tabs[view] : true),
-      // Beside the chat stands what has keys of its own.
-      reviewKey: (target) => !panel.covers() && !target?.closest?.("#side-panel, #project-rail, .ui-popup, .rail-modal, [popover]"),
+      // Beside the chat and over it stands what has keys of its own, and what
+      // nobody sees takes none.
+      chatKey: (target) => !panel.covers() && !document.querySelector(UI.MODAL) && !target?.closest?.(NOT_CHAT),
       agents(n, busy) {
         count = n;
         running = busy;
@@ -20156,6 +20237,28 @@
     };
   }
 
+  /** The agent opened the page and its tab stays behind another (44-panel.js). */
+  let browserBehind = false;
+
+  /**
+   * Where the page is to be drawn: over its stage, or nowhere. While the agent
+   * works in it behind the person's own work it stands just outside the window,
+   * as large as it would be in the panel: a page that is hidden is not drawn
+   * and has no size, so no picture could be taken of it and a click would miss.
+   */
+  function browserPlace() {
+    if (browserViewActive()) return browserRect();
+    if (!browserBehind) return BROWSER_NOWHERE;
+    const dpr = window.devicePixelRatio || 1;
+    const width = window.innerWidth || 0;
+    return {
+      x: Math.ceil(width * dpr),
+      y: 0,
+      width: Math.round(panel.width() * rootZoom() * dpr),
+      height: Math.round((window.innerHeight || width) * dpr),
+    };
+  }
+
   /** The dock's rectangle, in the same physical pixels as the stage's. */
   function browserDockRect() {
     if (!browserDockEl || browserDockEl.hidden || !browserDockEl.getBoundingClientRect) {
@@ -20279,7 +20382,7 @@
       const pageShowing = up && !browserPopupsOver(browserStage);
       const dockShowing = up && browserDockOpen && !browserPopupsOver(browserDockEl);
       void browserInvoke("browser_bounds", {
-        rect: pageShowing ? browserRect() : BROWSER_NOWHERE,
+        rect: up && !pageShowing ? BROWSER_NOWHERE : browserPlace(),
       });
       if (pageShowing) browserUncover();
       void browserInvoke("browser_devtools", {
@@ -20299,7 +20402,7 @@
       return;
     }
     if (browserUrlEl) browserUrlEl.value = address;
-    if (await browserInvoke("browser_open", { url: address, rect: browserViewActive() ? browserRect() : BROWSER_NOWHERE })) {
+    if (await browserInvoke("browser_open", { url: address, rect: browserPlace(), focus: !agent })) {
       browserOpened = true;
       // Opened while the panel was on its way: it had no place yet.
       placeBrowser();
@@ -20565,7 +20668,8 @@
     const url = String((params && params.url) || "");
     if (!url) throw new Error("url is required");
     // Bring the view up on the way: the agent driving a browser nobody can
-    // see is the thing every switch here exists to prevent.
+    // see is the thing every switch here exists to prevent. It stays behind,
+    // marked, only where it would hide what the person is typing in.
     panel.open("browser", undefined, { agent: true });
     const before = browserOpened ? await browserPanelStatus() : { url: "" };
     const again = Boolean(before.url) && (before.url === url || browserAddress(url) === before.url);
@@ -21443,6 +21547,10 @@
         browserPickArmed = false;
         syncBrowserPickButton();
         return browserInvoke("browser_hide", {});
+      },
+      onBehind(on) {
+        browserBehind = on;
+        placeBrowser();
       },
       // Its picture stands in for it while the panel is dragged.
       onMove(moving) {

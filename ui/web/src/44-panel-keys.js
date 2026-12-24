@@ -1,10 +1,11 @@
   // ---- the keys of the window's frame ---------------------------------------------
 
   /** What is open for a moment and closes with an Escape of its own. */
-  const PASSING = [
+  const PASSING_OPEN = [
     ".ui-popup", ".menu.open", ".project-menu:not([hidden])", ".browser-menu:not([hidden])", "#cost-popover:not(.hidden)",
-    "#context-popover:not(.hidden)", "#palette-menu:not(.hidden)", ".sa-pop:not([hidden])", "[popover]:popover-open",
+    "#context-popover:not(.hidden)", "#palette-menu:not(.hidden)", ".sa-pop:not([hidden])",
   ].join(", ");
+  const PASSING = PASSING_OPEN + ", [popover]:popover-open";
 
   /**
    * @param {{ready: () => boolean, toggle: () => void, terminal: () => void,

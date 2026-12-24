@@ -143,6 +143,7 @@
       "panel.unmax": "Back to the usual width",
       "panel.failed": "This view could not open.",
       "panel.retry": "Try again",
+      "panel.agent_opened": "the agent opened a page",
       "desk.start": "Start the terminal",
       "desk.start_note": "The terminal is not running.",
       "desk.ended": "Shell exited. Restart to reconnect.",
@@ -1196,6 +1197,7 @@
       "panel.unmax": "Вернуть обычную ширину",
       "panel.failed": "Не удалось открыть вкладку.",
       "panel.retry": "Попробовать снова",
+      "panel.agent_opened": "агент открыл страницу",
       "desk.start": "Запустить терминал",
       "desk.start_note": "Терминал не запущен.",
       "desk.ended": "Сеанс завершён. Нажмите «Перезапустить оболочку».",
@@ -1219,12 +1221,12 @@
       "chrome.view_aria": "Вид",
       "chrome.view_chat": "Чат",
       "chrome.view_trajectory": "Траектория",
-      "chrome.subagents": "Подагенты",
+      "chrome.subagents": "Помощники",
       "subagents.running": "работают: {n}",
       "subagents.done": "готово: {n}",
       "subagents.failed": "с ошибкой: {n}",
       "subagents.unfinished": "не закончили: {n}",
-      "subagents.learning": "Субагент предлагает сохранить то, что узнал ({hints}). Решает Lead.",
+      "subagents.learning": "Помощник предлагает сохранить то, что узнал ({hints}). Решает Lead.",
       "subagents.lead": "Оркестратор",
       "subagents.seconds": "{n} с",
       "subagents.phase": "Фаза",
@@ -1253,7 +1255,7 @@
       "subagents.fact.context": "Контекст",
       "subagents.sec.model": "Модель",
       "subagents.sec.spend": "Расход",
-      "subagents.sec.spend_all": "Расход подагентов",
+      "subagents.sec.spend_all": "Расход помощников",
       "subagents.sec.waiting": "Ждёт",
       "subagents.sec.messages": "Переписка ({n})",
       "subagents.tok.in": "вход",
@@ -1270,7 +1272,7 @@
       "subagents.sec.waits_on": "Чего ждёт",
       "subagents.sec.steps": "Шаги ({n})",
       "subagents.steps": "Шаги ({n})",
-      "subagents.fact.agents": "Подагенты",
+      "subagents.fact.agents": "Помощники",
       "subagents.more": "Показать полностью",
       "subagents.less": "Свернуть",
       "subagents.tier.parent": "модель запустившего",
@@ -1298,7 +1300,7 @@
       "role.debug.desc": "находит причину сбоя и чинит её",
       "role.general": "Общий",
       "role.general.desc": "многошаговое чтение и запись",
-      "role.agent": "Подагент",
+      "role.agent": "Помощник",
       "role.agent.desc": "задача, которую выдал оркестратор",
       "subagents.status.running": "работает",
       "subagents.status.waiting": "ждёт",
@@ -1306,10 +1308,10 @@
       "subagents.status.error": "ошибка",
       "subagents.status.incomplete": "не закончил",
       "subagents.lead_desc": "говорит с вами и раздаёт работу",
-      "subagents.count.one": "{n} подагент",
-      "subagents.count.few": "{n} подагента",
-      "subagents.count.many": "{n} подагентов",
-      "subagents.count.other": "{n} подагента",
+      "subagents.count.one": "{n} помощник",
+      "subagents.count.few": "{n} помощника",
+      "subagents.count.many": "{n} помощников",
+      "subagents.count.other": "{n} помощника",
 
       "traj.scale_aria": "Шкала времени",
       "traj.duration": "Длительность",
@@ -4815,7 +4817,7 @@
   function isDiffReviewKey(e) {
     if (!pendingExpanded || !pendingState.diff.length || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return false;
     const view = appViewEl?.dataset.view;
-    if (viewHost ? !viewHost.reviewKey(e.target) : view && view !== "chat") return false;
+    if (viewHost ? !viewHost.chatKey(e.target) : view && view !== "chat") return false;
     const on = (/** @type {string} */ what) => Boolean(/** @type {Element} */ (e.target)?.closest?.(what));
     return !on("input, textarea, select, [contenteditable]") && (e.key !== "Enter" || !on("button, a, [role=\"button\"]"));
   }
@@ -5069,13 +5071,15 @@
   });
 
   // 1…9 picks the numbered option of the question on screen, unless the key is
-  // meant for a text field (the composer, the answer input).
+  // meant for a text field (the composer, the answer input) or for what stands
+  // beside the chat or over it.
   document.addEventListener("keydown", (ev) => {
     if (!overlay || overlay.classList.contains("hidden") || questionState.mode !== "question") return;
     if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.isComposing) return;
     const t = /** @type {HTMLElement | null} */ (ev.target);
     if (t && (t.tagName === "TEXTAREA" || t.tagName === "INPUT" || t.isContentEditable)) return;
     if (!/^[1-9]$/.test(ev.key)) return;
+    if (viewHost && !viewHost.chatKey(ev.target)) return;
     const btn = overlayOptions?.querySelectorAll("button")[Number(ev.key) - 1];
     if (btn) {
       ev.preventDefault();
@@ -6528,7 +6532,8 @@
       { passive: false }
     );
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && saView.selected) saSelect("");
+      // With a tab of its own the tree may be out of sight, its selection kept.
+      if (e.key === "Escape" && saView.selected && (!viewHost || viewHost.shown("subagents"))) saSelect("");
     });
     // A running agent's clock ticks while the tab is open; nothing runs
     // while it is not, or once every agent has finished.
@@ -8543,8 +8548,9 @@
   /**
    * A host with a place of its own for the views beside the chat; the web
    * client has one (ui/web/src/46-chat-views.js), the VS Code panel does not.
-   * @type {{show: (view: string) => void, shown: (view: string) => boolean, reviewKey: (target: any) => boolean, agents: (n: number, running: boolean) => void} | null}
-   * reviewKey: whether a key pressed on `target` may be the review list's (05a)
+   * @type {{show: (view: string) => void, shown: (view: string) => boolean, chatKey: (target: any) => boolean, agents: (n: number, running: boolean) => void} | null}
+   * chatKey: whether a key pressed on `target` may be the chat's own, which has
+   * no field of its own for it: the review list's (05a), the question's (05b)
    */
   let viewHost = null;
 

@@ -331,7 +331,9 @@ export class Element {
     if (!this.disabled) this.dispatchEvent({ type: "click" });
   }
   focus() {
+    if (this.ownerDocument.activeElement === this) return;
     this.ownerDocument.activeElement = this;
+    this.dispatchEvent({ type: "focusin" });
   }
   blur() {
     if (this.ownerDocument.activeElement === this) this.ownerDocument.activeElement = null;
