@@ -4,10 +4,21 @@
   // in the adapter fragments that follow.
 
   const STATE_KEY = "orchestra.web.state";
+  const demoFrame = new URLSearchParams(location.search).get("replay") === "agent";
+  let demoFile = null;
 
   const host = {
     /** @param {any} msg */
     postMessage(msg) {
+      if (demoFrame) {
+        if (msg.type === "openFile" && msg.path === demoFile?.path) toRenderer({type:"diffViewer", ...demoFile});
+        if (msg.type === "openDiff") toRenderer({ ...msg, type: "diffViewer" });
+        if (msg.type === "highlightCode") {
+          toRenderer({ type:"highlightResult", requestId:msg.requestId,
+            lines:msg.lines.map(line => escapeHtml(String(line))) });
+        }
+        return;
+      }
       // dispatchToCore is defined in 10-adapter-session.js. Calls that arrive
       // before it exists are a bug, not a race: the renderer only posts in
       // response to user input or an inbound message, both of which come after
@@ -15,6 +26,7 @@
       dispatchToCore(msg);
     },
     getState() {
+      if (demoFrame) return {};
       try {
         return JSON.parse(sessionStorage.getItem(STATE_KEY) || "{}");
       } catch (e) {
@@ -23,6 +35,7 @@
     },
     /** @param {any} state */
     setState(state) {
+      if (demoFrame) return;
       try {
         sessionStorage.setItem(STATE_KEY, JSON.stringify(state));
       } catch (e) {

@@ -27,6 +27,7 @@ var (
 	webPort          int
 	webToken         string
 	webNoOpen        bool
+	webTerminal      bool
 	webDebug         bool
 	webInit          bool
 	webAnnounce      bool
@@ -55,6 +56,7 @@ func init() {
 	webCmd.Flags().IntVar(&webPort, "port", 0, "Port (0 = auto)")
 	webCmd.Flags().StringVar(&webToken, "token", "", "Bearer token (auto-generated if empty)")
 	webCmd.Flags().BoolVar(&webNoOpen, "no-open", false, "Do not open a browser")
+	webCmd.Flags().BoolVar(&webTerminal, "terminal", false, "Enable an interactive local shell for authenticated UI users (full user permissions)")
 	webCmd.Flags().BoolVar(&webDebug, "debug", false, "Enable debug logs to stderr")
 	webCmd.Flags().BoolVar(&webInit, "init", false, "Initialise the workspace when it has no .orchestra.yml (same as orchestra init)")
 	webCmd.Flags().BoolVar(&webAnnounce, "announce", false, "Sidecar mode: print one JSON line (the discovery object) to stdout when listening; exit when stdin closes. Not for a headless run whose stdin is closed at spawn — the server would exit before the first request; use --port and --token instead")
@@ -107,6 +109,7 @@ type webRunConfig struct {
 	Port      int    // 0 = auto
 	Token     string // "" = generated
 	NoOpen    bool
+	Terminal  bool
 	Debug     bool
 	Init      bool // initialise Workspace when it has no .orchestra.yml
 	// NoProject starts the server with nothing open. The remembered list is
@@ -153,6 +156,7 @@ func runWeb(cmd *cobra.Command, args []string) error {
 		Port:      webPort,
 		Token:     webToken,
 		NoOpen:    webNoOpen || webAnnounce, // a sidecar never opens a browser
+		Terminal:  webTerminal,
 		Debug:     webDebug,
 		Init:      webInit,
 		NoProject: webNoProject,
@@ -279,6 +283,7 @@ func serveWeb(ctx context.Context, cfg webRunConfig, streams webIO) error {
 		Health:   startupHealth(startupCore),
 		Assets:   webui.Assets(),
 		Registry: reg,
+		Terminal: cfg.Terminal,
 		Known:    known,
 		InitProject: func(ctx context.Context, root string) error {
 			return initProject(ctx, root, InitOptions{})

@@ -15,7 +15,7 @@ Tauri-оболочка поверх `orchestra web`: приложение зап
    `~/.orchestra/desktop.json` как `last_project`.
 2. Ядро: `orchestra[.exe]` рядом с exe оболочки, иначе `orchestra` из `PATH`
    (dev-режим, о чём пишется в stderr). Запуск:
-   `orchestra web --workspace-root <dir> --no-open --port 0 --init --announce`.
+   `orchestra web --workspace-root <dir> --no-open --terminal --port 0 --init --announce`.
 3. Ядро печатает одну JSON-строку (объект discovery) в stdout — оболочка берёт
    из неё `url` и `token` и открывает окно на `<url>/?token=…`; сервер ставит
    cookie и редиректит на `/`.

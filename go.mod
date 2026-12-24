@@ -32,6 +32,13 @@ require (
 require github.com/fsnotify/fsnotify v1.10.1
 
 require (
+	github.com/aymanbagabas/go-pty v0.2.2
+	github.com/creack/pty v1.1.21 // indirect
+	github.com/u-root/u-root v0.11.0 // indirect
+	golang.org/x/crypto v0.60.0 // indirect
+)
+
+require (
 	github.com/alecthomas/chroma/v2 v2.20.0 // indirect
 	github.com/aymanbagabas/go-osc52/v2 v2.0.1 // indirect
 	github.com/aymerick/douceur v0.2.0 // indirect

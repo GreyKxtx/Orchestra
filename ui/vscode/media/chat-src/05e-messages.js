@@ -245,15 +245,21 @@
     if (!messagesEl) return;
     const id = toolBlockKey(msg);
     const kind = toolKind(msg.toolName);
-    const host = messagesHostFor(msg);
-
     if (msg.phase === "start") {
       if (msg.scope !== "child") {
         commitPreToolText();
         // The next thought after this call is a row of its own, below it.
         finalizeReasoningSummary();
-        bumpToolTraceCount(msg.toolName);
+        // A diff lives outside the fold. Finish the preceding group so a
+        // later test run cannot appear above the edit it was testing.
+        if (kind === "write") {
+          settleToolTrace();
+          toolTraceEl = toolTraceSummary = null;
+          turnToolCount = { read: 0, search: 0, write: 0, other: 0 };
+        }
       }
+      const host = messagesHostFor(msg);
+      if (msg.scope !== "child" && kind !== "write") bumpToolTraceCount(msg.toolName);
       toolArgs.set(id, "");
       const block = document.createElement("div");
       block.className = `tool-block running kind-${kind}` + (msg.scope === "child" ? " child-tool" : "");
@@ -398,7 +404,8 @@
         setChromeHint("", false);
       }
     }
-    if (host && host !== messagesEl) host.scrollTop = host.scrollHeight;
+    const parent = block.parentElement;
+    if (parent && parent !== messagesEl) parent.scrollTop = parent.scrollHeight;
     followLog();
   }
 

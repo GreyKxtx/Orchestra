@@ -675,6 +675,25 @@ body.vscode-high-contrast-light .chrome-logo {
   padding: 4px 8px;
 }
 
+.model-list .menu-section.provider-offline {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  text-transform: none;
+  letter-spacing: normal;
+  font-size: 12px;
+  padding: 8px 10px;
+  color: var(--fg);
+  overflow-wrap: anywhere;
+}
+
+.provider-offline span {
+  flex: none;
+  color: var(--muted);
+  font-weight: 400;
+}
+
 .model-list .menu-item.selected {
   color: var(--fg);
 }

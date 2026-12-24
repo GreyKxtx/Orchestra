@@ -47,6 +47,7 @@ const order = [
   [sharedDir, "05f-trajectory.js"],
   [sharedDir, "06-composer.js"],
   [sharedDir, "07-events.js"],
+  [webDir, "08-replay.js"],
   [webDir, "10-adapter-session.js"],
   [webDir, "20-adapter-events.js"],
   [webDir, "30-adapter-asks.js"],
@@ -61,6 +62,10 @@ const order = [
   [webDir, "69-graph-check.js"],
   [webDir, "70-graph.js"],
   [webDir, "75-turn-rail.js"],
+  [webDir, "77-composer-options.js"],
+  [webDir, "78-workspace.js"],
+  [webDir, "79-git.js"],
+  [webDir, "80-workspace-files.js"],
   [sharedDir, "99-footer.txt"],
 ];
 

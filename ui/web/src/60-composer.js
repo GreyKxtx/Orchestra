@@ -538,8 +538,10 @@
         // The workspace's own settings take effect (or, with revoke, stop)
         // without restarting the core (docs/security.md).
         const revoke = (arg || "").trim().toLowerCase() === "revoke";
+        const projectId = currentProjectId;
         const r = await composerRpc("workspace.trust", revoke ? { revoke: true } : {}, i18n("web.do_trust"));
         if (r) {
+          void refreshTrustStatus(projectId);
           const warnings = Array.isArray(r.warnings) && r.warnings.length ? " " + r.warnings.join("; ") : "";
           toRenderer({ type: "systemNote", text: i18n(revoke ? "web.trust_revoked" : "web.trusted") + warnings });
         }

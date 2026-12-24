@@ -43,6 +43,8 @@ type Options struct {
 	// Registry, when non-nil, enables /api/projects and the ?project= form of
 	// /ws. Nil keeps the original single-core behaviour.
 	Registry *projects.Registry
+	// Terminal grants the authenticated browser an interactive local shell.
+	Terminal bool
 	// InitProject initialises a directory for POST /api/projects {"init":true}.
 	// Injected rather than imported so this package does not depend on
 	// internal/cli.
@@ -240,6 +242,23 @@ func Serve(ctx context.Context, opts Options) (baseURL string, stop func() error
 		// when a browser sends one, must name this server.
 		api := func(next http.HandlerFunc) http.HandlerFunc {
 			return requireToken(token, requireSameOrigin(next))
+		}
+		if opts.Terminal {
+			mux.HandleFunc("/terminal", api(func(w http.ResponseWriter, r *http.Request) {
+				id := r.URL.Query().Get("project")
+				busyMu.Lock()
+				session := live[id]
+				busyMu.Unlock()
+				if session != nil && id != "" && r.Header.Get("Origin") == "http://"+ln.Addr().String() {
+					for _, project := range opts.Registry.List() {
+						if project.ID == id && project.State == projects.StateReady {
+							serveTerminal(ctx, w, r, project.Path, session.done)
+							return
+						}
+					}
+				}
+				http.Error(w, "no active project session", http.StatusForbidden)
+			}))
 		}
 		mux.HandleFunc("/api/projects", api(func(w http.ResponseWriter, r *http.Request) {
 			switch r.Method {

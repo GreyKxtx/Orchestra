@@ -397,6 +397,9 @@
   window.addEventListener("message", (ev) => {
     if (ev.data && (ev.data.type === "clearMessages" || ev.data.type === "ready") && graphViewActive()) {
       void loadGraph(false);
+      if (graphCheckOpen && !graphCheckReport() && currentProjectId && connFor(currentProjectId)?.isOpen()) {
+        void runGraphCheck();
+      }
     }
   });
 

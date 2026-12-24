@@ -183,12 +183,20 @@
   function noteProjectEvent(projectId, msg) {
     const st = projectState(projectId);
     const before = st.status;
+    const agentsBefore = st.activeChildren.size;
     const sessionId = sessionOfEvent(projectId, msg.params);
 
     if (msg.method === "agent/event") {
       const ev = msg.params || {};
       noteChatStarted(projectId, sessionId);
       switch (ev.type) {
+        case "child_started":
+          if (ev.task_id) st.activeChildren.add(ev.task_id);
+          if (st.status === "idle") st.status = "working";
+          break;
+        case "child_done":
+          st.activeChildren.delete(ev.task_id);
+          break;
         case "tool_call_start":
         case "message_delta":
         case "reasoning_delta":
@@ -213,6 +221,7 @@
           // is still outstanding — e.g. the agent errored before the tool
           // that raised it ever got an answer (30-adapter-asks.js).
           dropTurnAsk(projectId, sessionId);
+          st.activeChildren.clear();
           st.status = st.asks.length ? "asking" : "idle";
           break;
         default:
@@ -221,7 +230,7 @@
     }
 
     handleNotification(projectId, sessionId, msg);
-    return st.status !== before;
+    return st.status !== before || agentsBefore !== st.activeChildren.size;
   }
 
   /** @param {string} projectId @param {string} sessionId @param {any} msg */

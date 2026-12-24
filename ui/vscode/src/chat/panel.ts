@@ -2686,7 +2686,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
         <div id="toolbar">
           <div id="toolbar-left">
             <button type="button" class="pill" id="mode-btn" aria-haspopup="menu">
-              <span class="ico mode-icon mode-agent" id="mode-icon"><svg class="oi" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 8.5a3.5 3.5 0 1 0 0 7c3.5 0 6-7 10-7a3.5 3.5 0 1 1 0 7c-4 0-6.5-7-10-7z"/></svg></span>
+              <span class="ico mode-icon mode-agent" id="mode-icon"><svg class="oi" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 6 6 6-6 6m8 0h6"/></svg></span>
               <span id="mode-label">Agent</span>
               <span class="chev"><svg class="oi" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5l5.5 5.5 5.5-5.5"/></svg></span>
             </button>
@@ -2697,7 +2697,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
               <span class="chev"><svg class="oi" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5l5.5 5.5 5.5-5.5"/></svg></span>
             </button>
             <button type="button" class="pill" id="access-btn" data-access="ask" aria-haspopup="menu" data-i18n-title="access.ask.hint">
-              <span class="ico access-icon access-ask" id="access-icon"><svg class="oi" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5" stroke-dasharray="3 3"/></svg></span>
+              <span class="ico access-icon access-ask" id="access-icon"><svg class="oi" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></svg></span>
               <span id="access-label">Ask</span>
               <span class="chev"><svg class="oi" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5l5.5 5.5 5.5-5.5"/></svg></span>
             </button>

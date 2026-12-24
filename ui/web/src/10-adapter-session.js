@@ -9,7 +9,7 @@
    * Per-project session state. The renderer shows one project at a time, so
    * exactly one of these is "current"; the others are what a switch restores.
    * @type {Map<string, {sessionId: string, inFlightTurnId: any, turnSessionId: string, workspaceRoot: string,
-   *   status: string, asks: any[], llm: any, pending: Map<string, {ops: any[], diff: any[], turnPaths?: string[]}>, pendingSeq: number,
+   *   trustSeq: number, ignoredSettings: string[], status: string, activeChildren: Set<string>, asks: any[], llm: any, pending: Map<string, {ops: any[], diff: any[], turnPaths?: string[]}>, pendingSeq: number,
    *   ready: boolean, painting: any, untold: Map<string, any[]>, opening: any}>}
    */
   const perProject = new Map();
@@ -28,7 +28,10 @@
         workspaceRoot: "",
         // The core has given this connection its session: a turn can be sent.
         ready: false,
+        trustSeq: 0,
+        ignoredSettings: [],
         status: "idle",
+        activeChildren: new Set(),
         // What the core asked and nobody has answered yet, oldest first; see
         // handleServerRequest.
         asks: [],
@@ -57,29 +60,23 @@
     forgetTurnRecords(projectId);
   }
 
-  /**
-   * What the core leaves out until this workspace is trusted — its MCP
-   * servers, hooks, consent settings — said in the transcript with the
-   * command that trusts it (docs/security.md). A core that cannot say leaves
-   * the transcript without the note.
-   * @param {string} projectId
-   */
-  async function pushTrustNotice(projectId) {
+  /** Keep the restriction on its project, outside the chat history. */
+  async function refreshTrustStatus(projectId) {
     const conn = connFor(projectId);
-    if (!conn) {
-      return;
-    }
+    const state = peekProjectState(projectId);
+    if (!conn || !state) return;
+    const seq = ++state.trustSeq;
     let st;
     try {
       st = (await conn.send("workspace.trust_status", {})) || {};
     } catch (err) {
       return;
     }
-    const ignored = Array.isArray(st.ignored) ? st.ignored : [];
-    if (!st.enforced || st.trusted || ignored.length === 0 || projectId !== currentProjectId) {
-      return;
-    }
-    toRenderer({ type: "systemNote", text: i18n("web.trust_ignored", { ignored: ignored.join(", ") }) });
+    if (peekProjectState(projectId) !== state || state.trustSeq !== seq) return;
+    state.ignoredSettings = st.enforced && !st.trusted && Array.isArray(st.ignored)
+      ? st.ignored.map(key => String(key).replace(/ \(the project chose where it goes\)$/, ""))
+      : [];
+    if (projectId === currentProjectId) workspaceFiles.sync();
   }
 
   /**
@@ -294,9 +291,7 @@
       // What "/" offers beyond the built-in commands: this workspace's own
       // skills and .claude/commands, which only the core can enumerate.
       void pushSkillCommands(projectId);
-      // Whether this workspace's own settings are in effect, said once in the
-      // transcript when they are not (docs/security.md).
-      void pushTrustNotice(projectId);
+      void refreshTrustStatus(projectId);
       // Settings opened while this workspace was still coming up had nothing
       // to read from and said so; now there is. Without this the panel kept
       // that note, an empty provider list and no tool catalogue until it was
@@ -728,6 +723,9 @@
       // A diff has a viewer of its own on this page: the renderer's
       // side-by-side panel. Pointing the click there beats a note that the
       // page has no editor — which a click on every changed file produced.
+      case "openFile":
+        if (msg.path) workspaceFiles.preview(msg.path);
+        return;
       case "openDiff":
         toRenderer({ type: "diffViewer", path: msg.path || "", before: msg.before || "", after: msg.after || "" });
         return;
@@ -921,6 +919,7 @@
       // The record and the rail always tell the truth, whichever chat is on
       // screen; only the renderer is gated.
       st.inFlightTurnId = null;
+      st.activeChildren.clear();
       st.turnSessionId = "";
       // A turn stopped while it waited on the person ends with no step "done"
       // to take its prompt down, and an answer to it would go nowhere.

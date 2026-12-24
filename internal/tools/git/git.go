@@ -114,7 +114,9 @@ func IsGitSafeRef(s string) bool {
 // ─── git.status ──────────────────────────────────────────────────────────────
 
 // GitStatusRequest is the input for the git.status tool.
-type GitStatusRequest struct{}
+type GitStatusRequest struct {
+	AllUntracked bool `json:"all_untracked,omitempty"`
+}
 
 // GitStatusResponse is the output of the git.status tool.
 type GitStatusResponse struct {
@@ -124,11 +126,15 @@ type GitStatusResponse struct {
 }
 
 // GitStatus returns the current git working-tree status.
-func (c *Client) GitStatus(ctx context.Context, _ GitStatusRequest) (*GitStatusResponse, error) {
+func (c *Client) GitStatus(ctx context.Context, req GitStatusRequest) (*GitStatusResponse, error) {
 	if c == nil {
 		return nil, fmt.Errorf("runner is nil")
 	}
-	stdout, stderr, code, err := c.readGit(ctx, 15*time.Second, "status", "--short", "--branch")
+	args := []string{"status", "--short", "--branch"}
+	if req.AllUntracked {
+		args = append(args, "--untracked-files=all")
+	}
+	stdout, stderr, code, err := c.readGit(ctx, 15*time.Second, args...)
 	if err != nil {
 		return nil, err
 	}

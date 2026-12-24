@@ -1,5 +1,12 @@
 # Third-party notices
 
+The embedded terminal uses @xterm/xterm 5.5.0 and @xterm/addon-fit 0.10.0.
+Their MIT notices ship in `ui/web/static/xterm.LICENSE` and
+`ui/web/static/addon-fit.LICENSE`. The PTY backend uses
+[go-pty v0.2.2](https://github.com/aymanbagabas/go-pty/blob/v0.2.2/LICENSE)
+and [creack/pty v1.1.21](https://github.com/creack/pty/blob/v1.1.21/LICENSE)
+under the MIT license.
+
 The `orchestra` binary statically links the Go modules below. Orchestra
 itself is MIT-licensed (see `LICENSE`); this file lists what else is
 compiled in and under what license, generated from `go.mod` via

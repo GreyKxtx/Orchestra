@@ -82,19 +82,17 @@
     waiting: '<circle cx="12" cy="12" r="8.5"/><path d="M8 12h8"/>',
 
     /* --- modes: the composer's left-hand pills ----------------------- */
-    "mode-agent":
-      '<path d="M7 8.5a3.5 3.5 0 1 0 0 7c3.5 0 6-7 10-7a3.5 3.5 0 1 1 0 7c-4 0-6.5-7-10-7z"/>',
-    "mode-orchestra": '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4"/>',
-    "mode-build": '<rect x="4.5" y="4.5" width="15" height="15" rx="2.5"/><path d="M9 12h6"/>',
-    "mode-plan": '<path d="M5 7h14"/><path d="M5 12h14"/><path d="M5 17h9"/>',
+    "mode-agent": '<path d="m5 6 6 6-6 6m8 0h6"/>',
+    "mode-orchestra": '<rect x="9" y="3" width="6" height="5" rx="1"/><path d="M12 8v4M5 15v-3h14v3"/><rect x="2" y="15" width="6" height="6" rx="1"/><rect x="16" y="15" width="6" height="6" rx="1"/>',
+    "mode-build": '<path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/>',
+    "mode-plan": '<path d="m3 6 1.5 1.5L7 4.5m-4 8 1.5 1.5L7 11m-4 8h4m4-13h10M11 12.5h10M11 19h10"/>',
     "mode-explore": '<circle cx="11" cy="11" r="7"/><path d="M20.5 20.5l-4.2-4.2"/>',
-    "mode-ask": '<path d="M12 3.5l8.5 8.5L12 20.5 3.5 12z"/>',
-    "mode-debug": '<path d="M13.5 3L5.5 13.5H11L10.5 21l8-10.5H13z"/>',
-    "mode-architecture": '<rect x="4" y="5" width="16" height="14" rx="2"/><path d="M12 5v14"/>',
+    "mode-ask": '<path d="M6 4h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H9l-6 3V7a3 3 0 0 1 3-3Z"/>',
+    "mode-debug": '<rect x="7" y="7" width="10" height="13" rx="5"/><path d="m9 3 2 4m4-4-2 4M4 7l3 3m10 0 3-3M3 13h4m10 0h4M4 20l3-3m10 0 3 3M12 14v5"/>',
+    "mode-architecture": '<path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/>',
 
     /* --- access ------------------------------------------------------ */
-    // Ask: a ring left open, so the state reads as "waits for you".
-    "access-ask": '<circle cx="12" cy="12" r="8.5" stroke-dasharray="3 3"/>',
+    "access-ask": '<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/>',
     "access-auto": '<path d="M8 5.5l11 6.5-11 6.5z"/>',
     "access-browser": '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17"/><path d="M12 3.5a12.5 12.5 0 0 1 0 17a12.5 12.5 0 0 1 0-17z"/>',
 
@@ -111,6 +109,10 @@
     stop: '<rect x="6.5" y="6.5" width="11" height="11" rx="2"/>',
     play: '<path d="M7.5 5.5v13l11-6.5z"/>',
     bolt: '<path d="M13.5 3L5.5 13.5H11L10.5 21l8-10.5H13z"/>',
+    sliders: '<path d="M3 7h4m5 0h9M3 17h9m5 0h4"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/>',
+    compose: '<path d="M11 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5M18 3l3 3-10 10-4 1 1-4Z"/>',
+    shield: '<path d="M12 2 4 5v6q0 7 8 11 8-4 8-11V5Z"/><path d="M12 8v4m0 3v.1"/>',
+    activity: '<path d="M2 12h5l3-9 4 18 3-9h5"/>',
     "arrow-left": '<path d="M19 12H5"/><path d="M11 6l-6 6 6 6"/>',
     "arrow-right": '<path d="M5 12h14"/><path d="M13 6l6 6-6 6"/>',
     reload: '<path d="M20 12a8 8 0 1 1-2.5-5.8"/><path d="M20 4v5h-5"/>',

@@ -311,6 +311,14 @@
           tile.setAttribute("aria-hidden", "true");
           reconcileByKey(tile, [
             {
+              key: "folder",
+              render: (h) => {
+                const folder = railNode(h, "span", "project-folder");
+                if (!h) folder.innerHTML = orchIconMarkup("folder", { size: "md" });
+                return folder;
+              },
+            },
+            {
               key: "glyph",
               render: (h) => {
                 const g = railNode(h, "span", "project-glyph");
@@ -332,6 +340,19 @@
           // textContent: a folder name off disk.
           l.textContent = row.name || "?";
           return l;
+        },
+      },
+      {
+        key: "agents",
+        render: (had) => {
+          const count = railNode(had, "span", "project-agents");
+          const busy = row.status === "working" || row.status === "asking";
+          const n = busy ? 1 + (peekProjectState(row.id)?.activeChildren.size || 0) : 0;
+          count.hidden = !busy;
+          count.textContent = busy ? String(n) : "";
+          count.title = i18n("studio.agents", { n });
+          if (busy) chip.setAttribute("aria-label", row.name + " · " + count.title);
+          return count;
         },
       },
     ]);
@@ -459,8 +480,7 @@
         key: "name",
         render: (h) => {
           const t = railNode(h, "span", "rail-pane-title");
-          // textContent: a folder name off disk.
-          t.textContent = row.name || "?";
+          t.textContent = i18n("studio.chats");
           t.title = row.path || "";
           return t;
         },
@@ -471,7 +491,7 @@
         key: "count",
         render: (h) => {
           const c = railNode(h, "span", "rail-pane-count");
-          c.textContent = i18n(count === 1 ? "rail.chats_one" : "rail.chats_n", { n: count });
+          c.textContent = String(count);
           return c;
         },
       });
@@ -509,6 +529,7 @@
     // nor a start screen, and syncStartScreen is a no-op there, but the web
     // host must not skip it just because the rail is missing.
     syncStartScreen();
+    workspaceFiles.sync();
 
     paintChromeProject();
 
@@ -517,7 +538,21 @@
     if (strip) {
       reconcileByKey(
         strip,
-        rows.map((row) => ({ key: "chip:" + row.id, render: (had) => railProjectChip(row, had) }))
+        rows.map((row) => ({
+          key: "chip:" + row.id,
+          render: (had) => {
+            const group = railNode(had, "div", "studio-project");
+            const chip = railProjectChip(row, group.children[0]);
+            if (!had) group.appendChild(chip);
+            if (row.active && workspaceFiles.trust && workspaceFiles.trust.parentNode !== group) {
+              group.appendChild(workspaceFiles.trust);
+            }
+            if (row.active && workspaceFiles.quality && workspaceFiles.quality.parentNode !== group) {
+              group.appendChild(workspaceFiles.quality);
+            }
+            return group;
+          }
+        }))
       );
     }
 

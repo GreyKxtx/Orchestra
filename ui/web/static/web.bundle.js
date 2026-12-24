@@ -99,6 +99,51 @@
       // ---- the window's own chrome --------------------------------------
       "chrome.messages_aria": "Conversation",
       "chrome.new_chat": "New chat",
+      "studio.demo": "Agent demo",
+      "studio.chats": "Chats",
+      "studio.lines": "lines",
+      "studio.again": "Replay",
+      "studio.offline": "Simulation · no model or file changes",
+      "studio.pause": "Pause",
+      "studio.resume": "Resume",
+      "studio.speed": "Playback speed",
+      "studio.exit": "Close demo",
+      "studio.done": "Finished",
+      "studio.parallel": "2 parallel calls",
+      "studio.running": "Running",
+      "studio.agents": "Active agents: {n}",
+      "studio.options": "Agent settings",
+      "studio.mode": "Mode",
+      "studio.effort": "Reasoning",
+      "studio.access": "Permissions",
+      "studio.advanced": "Roles",
+      "studio.apply": "Done",
+      "studio.other": "More settings",
+      "studio.monitor": "Terminal",
+      "studio.fileSearch": "Search files",
+      "studio.tabs": "Open tabs",
+      "studio.fit": "Toggle terminal size",
+      "desk.git": "Git changes",
+      "desk.quality": "Project quality",
+      "desk.terminal": "Terminal (Ctrl + `)",
+      "desk.restart": "Restart shell",
+      "desk.hide": "Hide terminal",
+      "desk.stop": "End terminal session",
+      "desk.ended": "Shell exited. Restart to reconnect.",
+      "desk.offline": "Terminal unavailable. Start Orchestra with web --terminal.",
+      "desk.closeTab": "Close tab",
+      "desk.working": "Working tree",
+      "desk.staged": "Staged",
+      "desk.untracked": "Untracked",
+      "desk.clean": "Working tree clean",
+      "desk.truncated": "Diff truncated",
+      "desk.checked": "Criteria checked",
+      "desk.problems": "Problems",
+      "desk.hints": "Suggestions",
+      "desk.all": "All criteria",
+      "desk.trace": "View trajectory",
+      "desk.empty": "No active findings",
+      "desk.activity": "Activity",
       "chrome.all_sessions": "All sessions",
       "chrome.settings": "Settings",
       "chrome.sessions_aria": "Chat sessions",
@@ -447,6 +492,22 @@
       "rail.delete_confirm": "Delete?",
       "rail.delete_confirm_title": "Click again to delete this chat for good",
       "rail.add_workspace": "Add a workspace folder",
+      "files.title": "Files",
+      "files.open": "Open file",
+      "files.search": "Find by name or path",
+      "files.empty": "No files found",
+      "files.more": "Showing the first 25,000 files",
+      "files.next": "Show more",
+      "files.expand": "Expand preview",
+      "files.shrink": "Restore preview",
+      "files.partial": "Preview limited to 256 KiB",
+      "files.binary": "Only text files can be previewed",
+      "files.attach": "Attach to chat",
+      "files.reload": "Refresh",
+      "files.close": "Close files",
+      "files.home": "What shall we work on?",
+      "files.graph": "Explore graph",
+      "files.wait": "Loading…",
       "rail.new_session": "New session in this workspace",
       "rail.new_session_label": "New session",
       "rail.now": "now",
@@ -541,8 +602,12 @@
       "web.compacted": "Context compacted.",
       "web.waits_for_other_chat":
         "Another chat of this project is working. This message waits here and goes out when that turn ends.",
-      "web.trust_ignored":
-        "This workspace is not trusted: its settings that act on this machine are not in effect — {ignored}. If the project is yours, /trust applies them (or `orchestra trust` in a terminal); /trust revoke forgets the trust.",
+      "studio.restricted": "Restricted mode",
+      "studio.restrictedInfo": "This project is not trusted. The following project settings are disabled.",
+      "studio.trustHelp": "If you trust this project, type /trust in chat. Use /trust revoke to undo.",
+      "studio.back": "Back",
+      "model.offline": "Offline",
+      "model.unavailable": "Unavailable",
       "web.trusted": "Workspace trusted: its settings are in effect.",
       "web.trust_revoked": "Trust revoked: the workspace's machine-level settings are no longer in effect.",
       "web.switch_tabs": "Switch chats from the tabs in the title bar.",
@@ -1006,18 +1071,18 @@
       "mode.group.more": "Дополнительные",
 
       "access.section": "Доступ",
-      "access.ask.hint": "Shell с подтверждением; правки через Accept/Reject",
-      "access.auto.hint": "Shell и запись файлов сразу на диск (без Accept/Reject)",
+      "access.ask.hint": "Подтверждать команды и правки",
+      "access.auto.hint": "Выполнять команды и сохранять правки без подтверждения",
       "access.note": "Ask: правки в staging + Accept/Reject. Auto: правки пишутся на диск сразу.",
       "access.tools.section": "Инструменты",
       "access.browser.label": "Браузер",
       "access.browser.hint":
         "Агент может смотреть на страницу: её элементы и снимок. Когда открыта вкладка «Браузер» — это ваша страница с вашей сессией, иначе он поднимет свою. Не действует при Fast.",
       "access.browser.on": "{hint} · браузер включён",
-      "access.browser.drive.label": "…и действовать в ней",
+      "access.browser.drive.label": "Управлять страницей",
       "access.browser.drive.hint":
         "Нажимать, вводить текст, заполнять формы и открывать другие адреса во вкладке «Браузер». Вкладка показывает, когда это делает агент.",
-      "access.browser.eval.label": "…и выполнять скрипт",
+      "access.browser.eval.label": "Выполнять JavaScript",
       "access.browser.eval.hint":
         "Выполнять собственный JavaScript агента на странице, с вашей сессией. Сильнее всего остального вместе взятого — выключено, пока не включите отдельно.",
 
@@ -1072,6 +1137,51 @@
       // ---- the window's own chrome --------------------------------------
       "chrome.messages_aria": "Переписка",
       "chrome.new_chat": "Новый чат",
+      "studio.demo": "Демо агента",
+      "studio.chats": "Чаты",
+      "studio.lines": "стр.",
+      "studio.again": "Повторить",
+      "studio.offline": "Симуляция · без модели и изменений файлов",
+      "studio.pause": "Пауза",
+      "studio.resume": "Продолжить",
+      "studio.speed": "Скорость",
+      "studio.exit": "Закрыть демо",
+      "studio.done": "Готово",
+      "studio.parallel": "2 параллельных вызова",
+      "studio.running": "В работе",
+      "studio.agents": "Активных агентов: {n}",
+      "studio.options": "Настройки агента",
+      "studio.mode": "Режим",
+      "studio.effort": "Глубина рассуждения",
+      "studio.access": "Разрешения",
+      "studio.advanced": "Роли",
+      "studio.apply": "Готово",
+      "studio.other": "Другие настройки",
+      "studio.monitor": "Терминал",
+      "studio.fileSearch": "Поиск по файлам",
+      "studio.tabs": "Открытые вкладки",
+      "studio.fit": "Изменить высоту терминала",
+      "desk.git": "Изменения Git",
+      "desk.quality": "Качество проекта",
+      "desk.terminal": "Терминал (Ctrl + `)",
+      "desk.restart": "Перезапустить оболочку",
+      "desk.hide": "Свернуть терминал",
+      "desk.stop": "Завершить сеанс терминала",
+      "desk.ended": "Сеанс завершён. Нажмите «Перезапустить оболочку».",
+      "desk.offline": "Нет подключения. Запустите Orchestra с параметрами web --terminal.",
+      "desk.closeTab": "Закрыть вкладку",
+      "desk.working": "Рабочая папка",
+      "desk.staged": "В индексе",
+      "desk.untracked": "Новые файлы",
+      "desk.clean": "Нет изменений",
+      "desk.truncated": "Показана часть изменений",
+      "desk.checked": "Проверено критериев",
+      "desk.problems": "Проблемы",
+      "desk.hints": "Рекомендации",
+      "desk.all": "Все критерии",
+      "desk.trace": "Показать траекторию",
+      "desk.empty": "Нет открытых замечаний",
+      "desk.activity": "Ход работы",
       "chrome.all_sessions": "Все чаты",
       "chrome.settings": "Настройки",
       "chrome.sessions_aria": "Чаты",
@@ -1421,6 +1531,22 @@
       "rail.delete_confirm": "Удалить?",
       "rail.delete_confirm_title": "Нажмите ещё раз, чтобы удалить чат навсегда",
       "rail.add_workspace": "Добавить папку проекта",
+      "files.title": "Файлы",
+      "files.open": "Открыть файл",
+      "files.search": "Поиск по имени или пути",
+      "files.empty": "Файлы не найдены",
+      "files.more": "Показаны первые 25 000 файлов",
+      "files.next": "Показать ещё",
+      "files.expand": "Развернуть просмотр",
+      "files.shrink": "Вернуть прежнюю ширину",
+      "files.partial": "Показаны первые 256 КиБ",
+      "files.binary": "Просмотр доступен только для текстовых файлов",
+      "files.attach": "Прикрепить к чату",
+      "files.reload": "Обновить",
+      "files.close": "Закрыть файлы",
+      "files.home": "Над чем поработаем?",
+      "files.graph": "Посмотреть граф",
+      "files.wait": "Загрузка…",
       "rail.new_session": "Новый чат в этом проекте",
       "rail.new_session_label": "Новый чат",
       "rail.now": "сейчас",
@@ -1515,8 +1641,12 @@
       "web.compacted": "Контекст сжат.",
       "web.waits_for_other_chat":
         "Сейчас работает другой чат этого проекта. Сообщение ждёт здесь и уйдёт, когда тот ход закончится.",
-      "web.trust_ignored":
-        "Рабочая область не доверена: её настройки, влияющие на машину, не применяются — {ignored}. Если проект ваш, /trust применит их (или `orchestra trust` в терминале); /trust revoke забудет доверие.",
+      "studio.restricted": "Ограниченный режим",
+      "studio.restrictedInfo": "Вы пока не доверили проекту доступ к системе. Orchestra пропускает эти настройки.",
+      "studio.trustHelp": "Если доверяете проекту, введите /trust в чате. Отозвать доверие можно командой /trust revoke.",
+      "studio.back": "Назад",
+      "model.offline": "Нет связи",
+      "model.unavailable": "Недоступно",
       "web.trusted": "Рабочая область доверена: её настройки применены.",
       "web.trust_revoked": "Доверие снято: настройки рабочей области, влияющие на машину, больше не применяются.",
       "web.switch_tabs": "Переключайте чаты вкладками в заголовке окна.",
@@ -2178,19 +2308,17 @@
     waiting: '<circle cx="12" cy="12" r="8.5"/><path d="M8 12h8"/>',
 
     /* --- modes: the composer's left-hand pills ----------------------- */
-    "mode-agent":
-      '<path d="M7 8.5a3.5 3.5 0 1 0 0 7c3.5 0 6-7 10-7a3.5 3.5 0 1 1 0 7c-4 0-6.5-7-10-7z"/>',
-    "mode-orchestra": '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4"/>',
-    "mode-build": '<rect x="4.5" y="4.5" width="15" height="15" rx="2.5"/><path d="M9 12h6"/>',
-    "mode-plan": '<path d="M5 7h14"/><path d="M5 12h14"/><path d="M5 17h9"/>',
+    "mode-agent": '<path d="m5 6 6 6-6 6m8 0h6"/>',
+    "mode-orchestra": '<rect x="9" y="3" width="6" height="5" rx="1"/><path d="M12 8v4M5 15v-3h14v3"/><rect x="2" y="15" width="6" height="6" rx="1"/><rect x="16" y="15" width="6" height="6" rx="1"/>',
+    "mode-build": '<path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/>',
+    "mode-plan": '<path d="m3 6 1.5 1.5L7 4.5m-4 8 1.5 1.5L7 11m-4 8h4m4-13h10M11 12.5h10M11 19h10"/>',
     "mode-explore": '<circle cx="11" cy="11" r="7"/><path d="M20.5 20.5l-4.2-4.2"/>',
-    "mode-ask": '<path d="M12 3.5l8.5 8.5L12 20.5 3.5 12z"/>',
-    "mode-debug": '<path d="M13.5 3L5.5 13.5H11L10.5 21l8-10.5H13z"/>',
-    "mode-architecture": '<rect x="4" y="5" width="16" height="14" rx="2"/><path d="M12 5v14"/>',
+    "mode-ask": '<path d="M6 4h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H9l-6 3V7a3 3 0 0 1 3-3Z"/>',
+    "mode-debug": '<rect x="7" y="7" width="10" height="13" rx="5"/><path d="m9 3 2 4m4-4-2 4M4 7l3 3m10 0 3-3M3 13h4m10 0h4M4 20l3-3m10 0 3 3M12 14v5"/>',
+    "mode-architecture": '<path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/>',
 
     /* --- access ------------------------------------------------------ */
-    // Ask: a ring left open, so the state reads as "waits for you".
-    "access-ask": '<circle cx="12" cy="12" r="8.5" stroke-dasharray="3 3"/>',
+    "access-ask": '<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/>',
     "access-auto": '<path d="M8 5.5l11 6.5-11 6.5z"/>',
     "access-browser": '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17"/><path d="M12 3.5a12.5 12.5 0 0 1 0 17a12.5 12.5 0 0 1 0-17z"/>',
 
@@ -2207,6 +2335,10 @@
     stop: '<rect x="6.5" y="6.5" width="11" height="11" rx="2"/>',
     play: '<path d="M7.5 5.5v13l11-6.5z"/>',
     bolt: '<path d="M13.5 3L5.5 13.5H11L10.5 21l8-10.5H13z"/>',
+    sliders: '<path d="M3 7h4m5 0h9M3 17h9m5 0h4"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/>',
+    compose: '<path d="M11 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5M18 3l3 3-10 10-4 1 1-4Z"/>',
+    shield: '<path d="M12 2 4 5v6q0 7 8 11 8-4 8-11V5Z"/><path d="M12 8v4m0 3v.1"/>',
+    activity: '<path d="M2 12h5l3-9 4 18 3-9h5"/>',
     "arrow-left": '<path d="M19 12H5"/><path d="M11 6l-6 6 6 6"/>',
     "arrow-right": '<path d="M5 12h14"/><path d="M13 6l6 6-6 6"/>',
     reload: '<path d="M20 12a8 8 0 1 1-2.5-5.8"/><path d="M20 4v5h-5"/>',
@@ -2282,10 +2414,21 @@
   // in the adapter fragments that follow.
 
   const STATE_KEY = "orchestra.web.state";
+  const demoFrame = new URLSearchParams(location.search).get("replay") === "agent";
+  let demoFile = null;
 
   const host = {
     /** @param {any} msg */
     postMessage(msg) {
+      if (demoFrame) {
+        if (msg.type === "openFile" && msg.path === demoFile?.path) toRenderer({type:"diffViewer", ...demoFile});
+        if (msg.type === "openDiff") toRenderer({ ...msg, type: "diffViewer" });
+        if (msg.type === "highlightCode") {
+          toRenderer({ type:"highlightResult", requestId:msg.requestId,
+            lines:msg.lines.map(line => escapeHtml(String(line))) });
+        }
+        return;
+      }
       // dispatchToCore is defined in 10-adapter-session.js. Calls that arrive
       // before it exists are a bug, not a race: the renderer only posts in
       // response to user input or an inbound message, both of which come after
@@ -2293,6 +2436,7 @@
       dispatchToCore(msg);
     },
     getState() {
+      if (demoFrame) return {};
       try {
         return JSON.parse(sessionStorage.getItem(STATE_KEY) || "{}");
       } catch (e) {
@@ -2301,6 +2445,7 @@
     },
     /** @param {any} state */
     setState(state) {
+      if (demoFrame) return;
       try {
         sessionStorage.setItem(STATE_KEY, JSON.stringify(state));
       } catch (e) {
@@ -9546,15 +9691,21 @@
     if (!messagesEl) return;
     const id = toolBlockKey(msg);
     const kind = toolKind(msg.toolName);
-    const host = messagesHostFor(msg);
-
     if (msg.phase === "start") {
       if (msg.scope !== "child") {
         commitPreToolText();
         // The next thought after this call is a row of its own, below it.
         finalizeReasoningSummary();
-        bumpToolTraceCount(msg.toolName);
+        // A diff lives outside the fold. Finish the preceding group so a
+        // later test run cannot appear above the edit it was testing.
+        if (kind === "write") {
+          settleToolTrace();
+          toolTraceEl = toolTraceSummary = null;
+          turnToolCount = { read: 0, search: 0, write: 0, other: 0 };
+        }
       }
+      const host = messagesHostFor(msg);
+      if (msg.scope !== "child" && kind !== "write") bumpToolTraceCount(msg.toolName);
       toolArgs.set(id, "");
       const block = document.createElement("div");
       block.className = `tool-block running kind-${kind}` + (msg.scope === "child" ? " child-tool" : "");
@@ -9699,7 +9850,8 @@
         setChromeHint("", false);
       }
     }
-    if (host && host !== messagesEl) host.scrollTop = host.scrollHeight;
+    const parent = block.parentElement;
+    if (parent && parent !== messagesEl) parent.scrollTop = parent.scrollHeight;
     followLog();
   }
 
@@ -10725,7 +10877,10 @@
   /** Read-only tier → models breakdown inside the model dropdown. */
   function renderOrchestraRolesMenu() {
     if (!modelMenuList) return;
-    if (modelMenuTitle) modelMenuTitle.textContent = i18n("orch.tiers");
+    if (modelMenuTitle) {
+      modelMenuTitle.hidden = false;
+      modelMenuTitle.textContent = i18n("orch.tiers");
+    }
     if (modelMenuSearch) modelMenuSearch.style.display = "none";
     modelMenuList.innerHTML = "";
     const roles = orchestraRolesInfo?.roles || [];
@@ -10804,7 +10959,7 @@
     const fastRow = document.createElement("div");
     fastRow.className = "menu-row menu-row-fast";
     fastRow.innerHTML =
-      '<span class="menu-row-label"><span class="mi effort-icon effort-fast" aria-hidden="true">⚡</span>Fast</span>' +
+      '<span class="menu-row-label"><span class="mi effort-icon effort-fast" aria-hidden="true">' + orchIconMarkup("bolt", { size: "sm" }) + '</span>Fast</span>' +
       '<button type="button" id="fast-toggle" class="toggle" role="switch" aria-checked="false"></button>';
     effortMenu.appendChild(fastRow);
     fastToggleRef.el = /** @type {HTMLButtonElement | null} */ (document.getElementById("fast-toggle"));
@@ -11030,12 +11185,13 @@
       return;
     }
     let shown = 0;
-    providers.forEach((p) => {
+    const available = p => Array.isArray(p.models) && p.models.length > 0;
+    providers.slice().sort((a, b) => Number(available(b)) - Number(available(a))).forEach((p) => {
       const models = Array.isArray(p.models) ? p.models : [];
       const filtered = q
         ? models.filter((m) => (m.id || "").toLowerCase().includes(q))
         : models;
-      if (!filtered.length && models.length && q) {
+      if (!filtered.length && q) {
         return;
       }
       const head = document.createElement("div");
@@ -11044,17 +11200,16 @@
       head.textContent = `${p.name || p.key}${count ? ` (${count})` : ""}`;
       modelMenuList.appendChild(head);
       if (!models.length) {
-        const empty = document.createElement("div");
-        empty.className = "menu-hint";
-        empty.textContent = p.models_error || i18n(p.ready ? "model.none" : "model.not_configured");
-        modelMenuList.appendChild(empty);
-        return;
-      }
-      if (!filtered.length) {
-        const empty = document.createElement("div");
-        empty.className = "menu-hint";
-        empty.textContent = i18n("palette.no_matches");
-        modelMenuList.appendChild(empty);
+        head.classList.add("provider-offline");
+        const status = document.createElement("span");
+        // Provider errors can contain URLs, response bodies and credentials.
+        const error = String(p.models_error || "");
+        const http = error.match(/\bHTTP\s+([45]\d\d)\b/i);
+        if (http) status.textContent = "HTTP " + http[1];
+        else if (/refused|connectex|dial tcp|timeout|no such host/i.test(error)) status.textContent = i18n("model.offline");
+        else if (error) status.textContent = i18n("model.unavailable");
+        else status.textContent = i18n(p.ready ? "model.none" : "model.not_configured");
+        head.appendChild(status);
         return;
       }
       filtered.forEach((m) => {
@@ -11486,7 +11641,10 @@
   /** Open the model menu on the providers' models, titled with why. @param {string} [why] */
   function openModelPicker(why) {
     closeMenus();
-    if (modelMenuTitle) modelMenuTitle.textContent = why || i18n("model.menu_title");
+    if (modelMenuTitle) {
+      modelMenuTitle.hidden = !why;
+      modelMenuTitle.textContent = why || i18n("model.menu_title");
+    }
     if (modelMenuSearch) modelMenuSearch.style.display = "";
     modelMenuFilter = "";
     if (modelMenuSearch) modelMenuSearch.value = "";
@@ -11520,6 +11678,22 @@
   });
 
   modelMenuSearch?.addEventListener("click", (e) => e.stopPropagation());
+  modelMenu?.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      closeMenus();
+      modelPill?.focus();
+      return;
+    }
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    const items = Array.from(modelMenu.querySelectorAll("button.menu-item"));
+    const i = items.indexOf(document.activeElement);
+    const next = e.key === "ArrowDown" ? items[i + 1] : items[i - 1];
+    e.preventDefault();
+    if (next instanceof HTMLElement) next.focus();
+    else if (i === 0) modelMenuSearch?.focus();
+  });
 
   orchConfigBtn?.addEventListener("click", (e) => {
     e.stopPropagation();
@@ -12303,6 +12477,173 @@
   renderContextUi();
   autoGrow();
   host.postMessage({ type: "ready" });
+  // Stop before any workspace, socket, permission or terminal code starts.
+  // This document owns a private instance of the same transcript and timeline.
+  if (demoFrame) {
+    runAgentReplay();
+    return;
+  }
+
+  function openAgentReplay() {
+    if (document.querySelector(".studio-player")) return;
+    if (document.getElementById("app").dataset.view === "browser") setView("chat");
+    const modal = document.createElement("dialog");
+    modal.className = "studio-player";
+    modal.setAttribute("aria-label", i18n("studio.demo"));
+    const frame = document.createElement("iframe");
+    frame.title = i18n("studio.demo");
+    frame.src = "./?replay=agent&lang=" + currentUiLang();
+    modal.append(frame);
+    document.body.append(modal);
+    const done = e => {
+      if (e.source === frame.contentWindow && e.data?.type === "closeAgentReplay") modal.close();
+    };
+    window.addEventListener("message", done);
+    modal.onclose = () => {
+      window.removeEventListener("message", done);
+      modal.remove();
+    };
+    modal.onclick = e => { if (e.target === modal) modal.close(); };
+    modal.showModal();
+  }
+
+  function runAgentReplay() {
+    setUiLang(new URLSearchParams(location.search).get("lang") || "");
+    applyStaticI18n();
+    const ru = currentUiLang() === "ru";
+    const local = (en, russian) => ru ? russian : en;
+    document.body.classList.add("studio-replay");
+    const app = document.getElementById("app");
+    const el = (tag, cls, label = "") => {
+      const item = document.createElement(tag);
+      item.className = cls;
+      item.textContent = label;
+      return item;
+    };
+    const button = (icon, title, run) => {
+      const b = el("button", "wf-action");
+      b.title = title;
+      b.setAttribute("aria-label", title);
+      b.innerHTML = orchIconMarkup(icon, { size: "md" });
+      b.onclick = run;
+      return b;
+    };
+    const head = el("header", "replay-bar");
+    const close = () => window.parent.postMessage({type:"closeAgentReplay"}, location.origin);
+    const pause = button("stop", "", toggle);
+    const replay = button("reload", i18n("studio.again"), restart);
+    const progress = el("progress", "replay-progress");
+    const time = el("span","replay-time");
+    const agents = el("span", "replay-agents");
+    const timeline = document.getElementById("trajectory");
+    const title = el("div", "replay-heading", i18n("chrome.view_trajectory"));
+    timeline.prepend(title);
+    const speed = el("button","wf-action","1×");
+    let rate = 1;
+    speed.title = i18n("studio.speed");
+    speed.onclick = () => {
+      rate = rate === 1 ? 2 : rate === 2 ? 0.5 : 1;
+      speed.textContent = rate + "×";
+    };
+    head.append(el("strong","",i18n("studio.demo")), el("small","",i18n("studio.offline")),
+      agents, time, pause, replay, speed, button("close", i18n("studio.exit"), close), progress);
+    app.prepend(head);
+    const steps = [];
+    function at(ms, ...messages) { steps.push({ms, messages}); }
+    let seq = 0;
+    function trace(ms, step, data, type = "agent/event") {
+      return { type:"trajectoryEvent", event: {seq:++seq, time_ms:ms, type, data:{turn_id:"sample",step,...data}} };
+    }
+    const before = 'function title(name) {\n  return name.trim();\n}';
+    const after = 'function title(name) {\n  const label = name?.trim();\n  return label || "Untitled";\n}';
+    demoFile = {path:"src/title.js", before, after};
+    function call(start, end, step, name, input, output) {
+      const id = name + step;
+      const tool = {type:"toolBlock", toolCallId:id, toolName:name, step};
+      const raw = {tool_call_id:id, tool_call_name:name};
+      const argsDelta = JSON.stringify(input);
+      at(start, {...tool,phase:"start"}, trace(start,step,{...raw,type:"tool_call_start"}));
+      at(start+260, {...tool,phase:"update",argsDelta},
+        trace(start+260,step,{...raw,type:"tool_call_delta",args_delta:argsDelta}));
+      at(end, {...tool,phase:"complete",content:output},
+        trace(end,step,{...raw,type:"tool_call_completed",content:output}));
+    }
+    const question = local("Handle blank file names and run the tests.", "Исправь обработку пустых имён файлов и запусти тесты.");
+    at(0, {type:"userEcho",text:question},{type:"turnStart"},trace(0,0,{},"turn/start"));
+    const intro = local("I’ll check the formatter and its tests in parallel.", "Проверю форматирование имён и тесты параллельно.");
+    at(460, {type:"delta",content:intro}, trace(460,1,{type:"message_delta",content:intro}));
+    call(1200, 3940, 1, "read", {path:"src/title.js"}, JSON.stringify({content:before}));
+    call(1720, 3510, 1, "grep", {pattern:"title(",path:"tests"}, "tests/title.test.js");
+    call(4570, 7560, 2, "edit", {path:"src/title.js",search:before,replace:after}, "{}");
+    call(8120, 11000, 3, "bash", {command:"npm test"}, JSON.stringify({stdout:"PASS  tests/title.test.js\n6 passed",exit_code:0}));
+    at(9800, {type:"execChunk",step:3,toolCallId:"bash3",chunk:"PASS  tests/title.test.js\n6 passed\n"},
+      trace(9800,3,{chunk:"PASS  tests/title.test.js\n6 passed\n"},"exec/output_chunk"));
+    const answer = local("Empty names now display as Untitled. All six tests passed.", "Для пустых имён теперь используется Untitled. Все шесть тестов прошли.");
+    answer.split(" ").forEach((word,i) => {
+      const ms = 11500 + i*135;
+      at(ms, {type:"delta",content:word+" "}, trace(ms,4,{type:"message_delta",content:word+" "}));
+    });
+    const duration = 14000;
+    at(duration, {type:"turnComplete",ok:true},trace(duration,4,{duration_ms:duration},"turn/end"));
+    steps.sort((a,b) => a.ms - b.ms);
+    const recorded = [];
+    let index = 0, elapsed = 0, running = true, last = performance.now(), raf;
+    progress.max = duration;
+    function caption() {
+      const label = i18n(running ? "studio.pause" : elapsed === duration ? "studio.again" : "studio.resume");
+      pause.title = label;
+      pause.setAttribute("aria-label",label);
+      pause.innerHTML = running ? '<span class="replay-pause"></span>' : orchIconMarkup("play",{size:"md"});
+      document.body.classList.toggle("replay-paused", !running);
+    }
+    function tick(now) {
+      elapsed = Math.min(duration,elapsed + Math.max(0,now-last)*rate);
+      last = now;
+      while (index < steps.length && steps[index].ms <= elapsed) {
+        for (const msg of steps[index++].messages) {
+          if (msg.type !== "trajectoryEvent") {
+            toRenderer(msg);
+            continue;
+          }
+          // Live notifications drop timestamps. Replay the recorded prefix so
+          // overlapping calls and completed durations keep their own times.
+          recorded.push({...msg.event, seq:recorded.length + 1});
+          toRenderer({type:"trajectory",recorded:true,events:recorded});
+        }
+      }
+      progress.value = elapsed;
+      time.textContent = "0:" + String(Math.floor(elapsed/1000)).padStart(2,"0") + " / 0:14";
+      agents.textContent = elapsed === duration ? i18n("studio.done") :
+        elapsed >= 1720 && elapsed < 3510 ? i18n("studio.parallel") : i18n("studio.running");
+      if (elapsed === duration) { running = false; caption(); }
+      else raf = requestAnimationFrame(tick);
+    }
+    function restart() {
+      if (!document.getElementById("diff-viewer").classList.contains("hidden")) hideDiffViewer();
+      cancelAnimationFrame(raf);
+      index = elapsed = 0;
+      recorded.length = 0;
+      running = true;
+      last = performance.now();
+      toRenderer({type:"clearMessages"});
+      toRenderer({type:"trajectory",recorded:true,events:[]});
+      caption();
+      raf = requestAnimationFrame(tick);
+    }
+    function toggle() {
+      if (elapsed === duration) return restart();
+      running = !running;
+      caption();
+      cancelAnimationFrame(raf);
+      last = performance.now();
+      if (running) raf = requestAnimationFrame(tick);
+    }
+    document.addEventListener("keydown", e => {
+      if (e.key === "Escape" && !document.querySelector("#diff-viewer:not(.hidden)")) close();
+      if (e.code === "Space" && e.target === document.body) { e.preventDefault(); toggle(); }
+    });
+    restart();
+  }
   // Outbound: the renderer's message protocol -> JSON-RPC.
   //
   // This is the browser's half of what ui/vscode/src/chat/panel.ts does for the
@@ -12314,7 +12655,7 @@
    * Per-project session state. The renderer shows one project at a time, so
    * exactly one of these is "current"; the others are what a switch restores.
    * @type {Map<string, {sessionId: string, inFlightTurnId: any, turnSessionId: string, workspaceRoot: string,
-   *   status: string, asks: any[], llm: any, pending: Map<string, {ops: any[], diff: any[], turnPaths?: string[]}>, pendingSeq: number,
+   *   trustSeq: number, ignoredSettings: string[], status: string, activeChildren: Set<string>, asks: any[], llm: any, pending: Map<string, {ops: any[], diff: any[], turnPaths?: string[]}>, pendingSeq: number,
    *   ready: boolean, painting: any, untold: Map<string, any[]>, opening: any}>}
    */
   const perProject = new Map();
@@ -12333,7 +12674,10 @@
         workspaceRoot: "",
         // The core has given this connection its session: a turn can be sent.
         ready: false,
+        trustSeq: 0,
+        ignoredSettings: [],
         status: "idle",
+        activeChildren: new Set(),
         // What the core asked and nobody has answered yet, oldest first; see
         // handleServerRequest.
         asks: [],
@@ -12362,29 +12706,23 @@
     forgetTurnRecords(projectId);
   }
 
-  /**
-   * What the core leaves out until this workspace is trusted — its MCP
-   * servers, hooks, consent settings — said in the transcript with the
-   * command that trusts it (docs/security.md). A core that cannot say leaves
-   * the transcript without the note.
-   * @param {string} projectId
-   */
-  async function pushTrustNotice(projectId) {
+  /** Keep the restriction on its project, outside the chat history. */
+  async function refreshTrustStatus(projectId) {
     const conn = connFor(projectId);
-    if (!conn) {
-      return;
-    }
+    const state = peekProjectState(projectId);
+    if (!conn || !state) return;
+    const seq = ++state.trustSeq;
     let st;
     try {
       st = (await conn.send("workspace.trust_status", {})) || {};
     } catch (err) {
       return;
     }
-    const ignored = Array.isArray(st.ignored) ? st.ignored : [];
-    if (!st.enforced || st.trusted || ignored.length === 0 || projectId !== currentProjectId) {
-      return;
-    }
-    toRenderer({ type: "systemNote", text: i18n("web.trust_ignored", { ignored: ignored.join(", ") }) });
+    if (peekProjectState(projectId) !== state || state.trustSeq !== seq) return;
+    state.ignoredSettings = st.enforced && !st.trusted && Array.isArray(st.ignored)
+      ? st.ignored.map(key => String(key).replace(/ \(the project chose where it goes\)$/, ""))
+      : [];
+    if (projectId === currentProjectId) workspaceFiles.sync();
   }
 
   /**
@@ -12599,9 +12937,7 @@
       // What "/" offers beyond the built-in commands: this workspace's own
       // skills and .claude/commands, which only the core can enumerate.
       void pushSkillCommands(projectId);
-      // Whether this workspace's own settings are in effect, said once in the
-      // transcript when they are not (docs/security.md).
-      void pushTrustNotice(projectId);
+      void refreshTrustStatus(projectId);
       // Settings opened while this workspace was still coming up had nothing
       // to read from and said so; now there is. Without this the panel kept
       // that note, an empty provider list and no tool catalogue until it was
@@ -13033,6 +13369,9 @@
       // A diff has a viewer of its own on this page: the renderer's
       // side-by-side panel. Pointing the click there beats a note that the
       // page has no editor — which a click on every changed file produced.
+      case "openFile":
+        if (msg.path) workspaceFiles.preview(msg.path);
+        return;
       case "openDiff":
         toRenderer({ type: "diffViewer", path: msg.path || "", before: msg.before || "", after: msg.after || "" });
         return;
@@ -13226,6 +13565,7 @@
       // The record and the rail always tell the truth, whichever chat is on
       // screen; only the renderer is gated.
       st.inFlightTurnId = null;
+      st.activeChildren.clear();
       st.turnSessionId = "";
       // A turn stopped while it waited on the person ends with no step "done"
       // to take its prompt down, and an answer to it would go nowhere.
@@ -13482,12 +13822,20 @@
   function noteProjectEvent(projectId, msg) {
     const st = projectState(projectId);
     const before = st.status;
+    const agentsBefore = st.activeChildren.size;
     const sessionId = sessionOfEvent(projectId, msg.params);
 
     if (msg.method === "agent/event") {
       const ev = msg.params || {};
       noteChatStarted(projectId, sessionId);
       switch (ev.type) {
+        case "child_started":
+          if (ev.task_id) st.activeChildren.add(ev.task_id);
+          if (st.status === "idle") st.status = "working";
+          break;
+        case "child_done":
+          st.activeChildren.delete(ev.task_id);
+          break;
         case "tool_call_start":
         case "message_delta":
         case "reasoning_delta":
@@ -13512,6 +13860,7 @@
           // is still outstanding — e.g. the agent errored before the tool
           // that raised it ever got an answer (30-adapter-asks.js).
           dropTurnAsk(projectId, sessionId);
+          st.activeChildren.clear();
           st.status = st.asks.length ? "asking" : "idle";
           break;
         default:
@@ -13520,7 +13869,7 @@
     }
 
     handleNotification(projectId, sessionId, msg);
-    return st.status !== before;
+    return st.status !== before || agentsBefore !== st.activeChildren.size;
   }
 
   /** @param {string} projectId @param {string} sessionId @param {any} msg */
@@ -14060,6 +14409,7 @@
         // any outstanding prompt refer to a connection that no longer exists.
         st.ready = false;
         st.inFlightTurnId = null;
+        st.activeChildren.clear();
         st.turnSessionId = "";
         st.asks = [];
         showAsk(id);
@@ -14758,6 +15108,14 @@
           tile.setAttribute("aria-hidden", "true");
           reconcileByKey(tile, [
             {
+              key: "folder",
+              render: (h) => {
+                const folder = railNode(h, "span", "project-folder");
+                if (!h) folder.innerHTML = orchIconMarkup("folder", { size: "md" });
+                return folder;
+              },
+            },
+            {
               key: "glyph",
               render: (h) => {
                 const g = railNode(h, "span", "project-glyph");
@@ -14779,6 +15137,19 @@
           // textContent: a folder name off disk.
           l.textContent = row.name || "?";
           return l;
+        },
+      },
+      {
+        key: "agents",
+        render: (had) => {
+          const count = railNode(had, "span", "project-agents");
+          const busy = row.status === "working" || row.status === "asking";
+          const n = busy ? 1 + (peekProjectState(row.id)?.activeChildren.size || 0) : 0;
+          count.hidden = !busy;
+          count.textContent = busy ? String(n) : "";
+          count.title = i18n("studio.agents", { n });
+          if (busy) chip.setAttribute("aria-label", row.name + " · " + count.title);
+          return count;
         },
       },
     ]);
@@ -14906,8 +15277,7 @@
         key: "name",
         render: (h) => {
           const t = railNode(h, "span", "rail-pane-title");
-          // textContent: a folder name off disk.
-          t.textContent = row.name || "?";
+          t.textContent = i18n("studio.chats");
           t.title = row.path || "";
           return t;
         },
@@ -14918,7 +15288,7 @@
         key: "count",
         render: (h) => {
           const c = railNode(h, "span", "rail-pane-count");
-          c.textContent = i18n(count === 1 ? "rail.chats_one" : "rail.chats_n", { n: count });
+          c.textContent = String(count);
           return c;
         },
       });
@@ -14956,6 +15326,7 @@
     // nor a start screen, and syncStartScreen is a no-op there, but the web
     // host must not skip it just because the rail is missing.
     syncStartScreen();
+    workspaceFiles.sync();
 
     paintChromeProject();
 
@@ -14964,7 +15335,21 @@
     if (strip) {
       reconcileByKey(
         strip,
-        rows.map((row) => ({ key: "chip:" + row.id, render: (had) => railProjectChip(row, had) }))
+        rows.map((row) => ({
+          key: "chip:" + row.id,
+          render: (had) => {
+            const group = railNode(had, "div", "studio-project");
+            const chip = railProjectChip(row, group.children[0]);
+            if (!had) group.appendChild(chip);
+            if (row.active && workspaceFiles.trust && workspaceFiles.trust.parentNode !== group) {
+              group.appendChild(workspaceFiles.trust);
+            }
+            if (row.active && workspaceFiles.quality && workspaceFiles.quality.parentNode !== group) {
+              group.appendChild(workspaceFiles.quality);
+            }
+            return group;
+          }
+        }))
       );
     }
 
@@ -16920,8 +17305,10 @@
         // The workspace's own settings take effect (or, with revoke, stop)
         // without restarting the core (docs/security.md).
         const revoke = (arg || "").trim().toLowerCase() === "revoke";
+        const projectId = currentProjectId;
         const r = await composerRpc("workspace.trust", revoke ? { revoke: true } : {}, i18n("web.do_trust"));
         if (r) {
+          void refreshTrustStatus(projectId);
           const warnings = Array.isArray(r.warnings) && r.warnings.length ? " " + r.warnings.join("; ") : "";
           toRenderer({ type: "systemNote", text: i18n(revoke ? "web.trust_revoked" : "web.trusted") + warnings });
         }
@@ -17914,6 +18301,7 @@
       if (el && !el.hidden && el.getBoundingClientRect) out.push(el.getBoundingClientRect());
     };
     add(browserSuggestEl);
+    add(document.querySelector?.(".studio-options:popover-open"));
     for (const p of browserPopups) add(p.menu);
     return out;
   }
@@ -19158,6 +19546,7 @@
   }
 
   function showBrowserView() {
+    workspaceFiles.hide?.();
     ensureBrowserView();
     if (!browserApp || !browserApp.dataset) return;
     browserApp.dataset.view = "browser";
@@ -19251,6 +19640,7 @@
   let graphCheck = null;
   let graphCheckSeq = 0;
   let graphCheckPicked = "";
+  let qualityFilter = "";
   let graphCheckAccepting = false;
   /** @type {Set<string>} */ const graphCheckUnfolded = new Set();
   /** @type {any} */ let graphCheckBtn = null;
@@ -19392,7 +19782,22 @@
       graphEl(head, "graph-empty", i18n("graph.check.no_graph"));
     }
     if (report) {
-      for (const c of report.criteria || []) renderGraphCriterion(head, c);
+      const criteria = report.criteria || [];
+      const checked = criteria.filter(c => c.state !== "unchecked");
+      const summary = graphEl(head, "quality-summary");
+      const metric = (label, value, cls) => {
+        const tile = graphEl(summary, "quality-metric " + cls);
+        graphEl(tile, "quality-value", String(value));
+        graphEl(tile, "quality-label", i18n(label));
+      };
+      metric("desk.checked", checked.length + "/" + criteria.length, "checked");
+      metric("desk.problems", checked.reduce((n, c) => n + (c.problems || 0), 0), "problems");
+      metric("desk.hints", checked.reduce((n, c) => n + (c.hints || 0), 0), "hints");
+      for (const c of criteria) renderGraphCriterion(head, c);
+      if (qualityFilter) graphCheckButton(head, "desk.all", () => {
+        qualityFilter = "";
+        renderGraphSide();
+      });
       const when = new Date(report.at);
       if (!Number.isNaN(when.getTime())) {
         graphEl(head, "graph-check-note", i18n("graph.check.at", { time: when.toLocaleString() }));
@@ -19402,7 +19807,8 @@
     if (!own || !own.busy) graphCheckButton(head, "graph.check.again", () => void runGraphCheck());
     if (!report) return;
 
-    const findings = report.findings || [];
+    const findings = (report.findings || []).filter(f => !qualityFilter || f.criterion === qualityFilter);
+    if (!findings.length) graphEl(head, "graph-check-note", i18n("desk.empty"));
     for (const status of ["new", "known", "accepted"]) {
       const of = findings.filter((f) => (f.status || "known") === status);
       if (!of.length) continue;
@@ -19435,6 +19841,21 @@
 
   function renderGraphCriterion(parent, c) {
     const row = graphEl(parent, "graph-criterion " + c.state);
+    if (c.state !== "unchecked") {
+      row.tabIndex = 0;
+      row.setAttribute("role", "button");
+      row.setAttribute("aria-pressed", String(qualityFilter === c.name));
+      const filter = () => {
+        qualityFilter = qualityFilter === c.name ? "" : c.name;
+        graphCheckPicked = "";
+        renderGraphSide();
+        scheduleGraphDraw();
+      };
+      row.addEventListener("click", filter);
+      row.addEventListener("keydown", e => {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); filter(); }
+      });
+    }
     graphEl(row, "graph-criterion-dot");
     graphEl(row, "graph-criterion-name", i18n("graph.check.criterion." + c.name));
     const said = [];
@@ -19464,6 +19885,8 @@
     const more = graphEl(parent, "graph-finding-more");
     for (const line of graphFindingDetails(f)) graphEl(more, "graph-finding-line", line);
     const acts = graphEl(more, "graph-finding-acts");
+    const place = (f.places || [])[0] || (f.cut || [])[0]?.at;
+    if (place?.file) graphCheckButton(acts, "files.open", () => workspaceFiles.preview(place.file, place.line));
     graphCheckButton(acts, "graph.check.fix", () => askAboutGraphFinding(f, "graph.check.fix_prompt"));
     graphCheckButton(acts, "graph.check.explain", () => askAboutGraphFinding(f, "graph.check.explain_prompt"));
     if (f.status === "accepted") return;
@@ -19920,6 +20343,9 @@
   window.addEventListener("message", (ev) => {
     if (ev.data && (ev.data.type === "clearMessages" || ev.data.type === "ready") && graphViewActive()) {
       void loadGraph(false);
+      if (graphCheckOpen && !graphCheckReport() && currentProjectId && connFor(currentProjectId)?.isOpen()) {
+        void runGraphCheck();
+      }
     }
   });
 
@@ -21026,4 +21452,694 @@
       scheduleTurnRail();
     }
   });
+  // Keep the existing controls and their command/permission handlers. The
+  // popover only arranges them and never owns a second copy of their state.
+  function composerOptions(node, action) {
+    const panel = node("div", "studio-options");
+    if (!panel.showPopover) return { close() {}, translate() {} };
+    panel.popover = "auto";
+    panel.setAttribute("role", "group");
+    const button = action("sliders", "", () => closeMenus());
+    button.classList.add("studio-options-trigger");
+    button.popoverTargetElement = panel;
+    const summary = node("span", "");
+    button.append(summary);
+    let parentControl;
+    function goBack(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      closeMenus();
+      parentControl?.focus();
+    }
+    const back = action("arrow-left", "", goBack, true);
+    back.classList.add("studio-back");
+    panel.append(back);
+    panel.addEventListener("keydown", e => {
+      const open = panel.querySelector(".menu.open");
+      if (e.key === "Escape" && open) goBack(e);
+      if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+      const buttons = [...(open || panel).querySelectorAll("button")].filter(b => b.offsetHeight && !b.disabled);
+      if (!buttons.length) return;
+      e.preventDefault();
+      const index = buttons.indexOf(document.activeElement);
+      const next = index + (e.key === "ArrowDown" ? 1 : -1);
+      buttons[(next + buttons.length) % buttons.length].focus();
+    });
+    const rows = [];
+    for (const [id, key] of [["mode","studio.mode"],["effort","studio.effort"],["access","studio.access"],["orch-config","studio.advanced"]]) {
+      const control = document.getElementById(id + "-btn");
+      const menu = document.getElementById(id + "-menu");
+      const row = node("div","studio-control");
+      const label = node("span","studio-key");
+      control.prepend(label);
+      row.append(control);
+      if (menu) {
+        row.append(menu);
+        control.addEventListener("click", () => {
+          parentControl = control;
+          back.querySelector("span").textContent = i18n(key);
+          panel.scrollTop = 0;
+          menu.scrollTop = 0;
+          back.focus({preventScroll:true});
+        });
+        menu.addEventListener("click", () => {
+          if (!menu.classList.contains("open")) control.focus({preventScroll:true});
+        });
+      } else control.addEventListener("click", () => panel.hidePopover());
+      rows.push({label,key});
+      panel.append(row);
+    }
+    document.body.append(panel);
+    document.getElementById("toolbar-left").prepend(button);
+    // Dismiss only our submenu. A click outside may already have opened the model picker.
+    panel.onbeforetoggle = e => {
+      if (e.newState === "closed" && panel.querySelector(".menu.open")) closeMenus();
+    };
+    panel.ontoggle = e => {
+      const open = e.newState === "open";
+      button.setAttribute("aria-expanded", String(open));
+      if (browserViewActive()) placeBrowser();
+    };
+    const update = () => {
+      const values = ["mode","effort","access"].map(id => document.getElementById(id + "-label").textContent);
+      summary.textContent = values[0];
+      button.dataset.auto = String(document.getElementById("access-btn").dataset.access === "auto");
+      if (button.dataset.auto === "true") summary.textContent += " · " + values[2];
+      button.title = i18n("studio.options") + " · " + values.join(" / ");
+      button.setAttribute("aria-label",button.title);
+    };
+    new MutationObserver(update).observe(panel,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:["data-access"]});
+    return {
+      translate() {
+        back.title = i18n("studio.back");
+        back.setAttribute("aria-label", back.title);
+        panel.setAttribute("aria-label",i18n("studio.options"));
+        for (const row of rows) row.label.textContent = i18n(row.key);
+        update();
+      },
+      close() { if (panel.matches(":popover-open")) panel.hidePopover(); }
+    };
+  }
+  // The terminal belongs to the current browser session, never to the model.
+  function workspaceControls(node, action, chrome, changes, closePanel) {
+    const rail = document.getElementById("project-rail");
+    const nav = node("div", "desk-nav");
+    const sample = action("play", i18n("studio.demo"), openAgentReplay, true);
+    document.querySelector(".start-brand")?.append(sample);
+    const shortcuts = node("div", "desk-shortcuts");
+    const dock = node("section", "desk-terminal");
+    dock.hidden = true;
+    const bar = node("div", "desk-bar");
+    const hostEl = node("div", "desk-console");
+    dock.append(bar, hostEl);
+    document.getElementById("app").append(dock);
+    rail.prepend(nav);
+    chrome.append(shortcuts);
+    const options = composerOptions(node, action);
+    const shellPath = node("span", "desk-shell-path");
+    const tool = node("div", "desk-shell-label");
+    const quality = action("activity", "", () => {
+      closePanel();
+      showGraphView();
+      if (!graphCheckOpen) toggleGraphCheck();
+      else if (!graphCheckReport()) void runGraphCheck();
+    });
+    quality.classList.add("desk-quality");
+    const details = node("div", "trust-panel");
+    details.popover = "auto";
+    document.body.append(details);
+    const trust = action("shield", "", () => {
+      const keys = peekProjectState(currentProjectId)?.ignoredSettings || [];
+      details.replaceChildren(node("strong", "", trust.title),
+        node("p", "", i18n("studio.restrictedInfo")),
+        ...keys.map(key => node("code", "", key)),
+        node("p", "", i18n("studio.trustHelp")));
+    });
+    trust.classList.add("desk-trust");
+    trust.popoverTargetElement = details;
+    const git = action("git", "", changes);
+    function context() {
+      const project = known.find(p => p.id === currentProjectId);
+      shellPath.textContent = project?.name || "";
+      shellPath.title = project?.path || "";
+      trust.hidden = !peekProjectState(currentProjectId)?.ignoredSettings.length;
+      trust.title = i18n("studio.restricted");
+      trust.setAttribute("aria-label", trust.title);
+      if (trust.hidden) details.hidePopover?.();
+      quality.title = i18n("desk.quality") + " · " + shellPath.textContent;
+      quality.setAttribute("aria-label", quality.title);
+    }
+    let socket, terminal, observer, terminalButton;
+
+    function reset() {
+      details.hidePopover?.();
+      observer?.disconnect();
+      socket?.close();
+      terminal?.dispose();
+      socket = terminal = observer = null;
+      hostEl.replaceChildren();
+      dock.hidden = true;
+      dock.classList.remove("desk-tall");
+      options.close();
+      terminalButton?.setAttribute("aria-expanded", "false");
+    }
+
+    function startTerminal() {
+      const term = new window.Terminal({
+        cursorBlink: true, fontFamily: "Cascadia Mono, Consolas, monospace",
+        fontSize: 14, lineHeight: 1.32, scrollback: 4000,
+        theme: { background: "#17191c", foreground: "#e2e6eb", cursor: "#78deae", selectionBackground: "#43596b" }
+      });
+      terminal = term;
+      const fit = new window.FitAddon.FitAddon();
+      term.loadAddon(fit);
+      term.open(hostEl);
+      const url = new URL(socketURL(currentProjectId));
+      url.pathname = "/terminal";
+      const ws = new WebSocket(url.href);
+      socket = ws;
+      ws.binaryType = "arraybuffer";
+      const size = () => {
+        if (dock.hidden || terminal !== term) return;
+        fit.fit();
+        if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ cols: term.cols, rows: term.rows }));
+      };
+      observer = new ResizeObserver(size);
+      observer.observe(hostEl);
+      let connected = false;
+      ws.onopen = () => { connected = true; size(); if (terminal === term) dock.dataset.state = "live"; };
+      ws.onmessage = e => {
+        if (terminal === term) term.write(new Uint8Array(e.data));
+      };
+      ws.onclose = () => {
+        if (terminal === term) {
+          dock.dataset.state = "closed";
+          term.writeln("\r\n" + i18n(connected ? "desk.ended" : "desk.offline"));
+        }
+      };
+      term.onData(text => {
+        if (ws.readyState === WebSocket.OPEN) ws.send(new TextEncoder().encode(text));
+      });
+      term.attachCustomKeyEventHandler(e => !(e.ctrlKey && e.code === "Backquote"));
+    }
+
+    function toggleTerminal() {
+      if (!currentProjectId) return;
+      dock.hidden = !dock.hidden;
+      terminalButton.setAttribute("aria-expanded", String(!dock.hidden));
+      if (dock.hidden) return;
+      if (!terminal) startTerminal();
+      terminal.focus();
+    }
+
+    function translate() {
+      const btn = (icon, key, run) => action(icon, i18n(key), run, true);
+      options.translate();
+      sample.title = i18n("studio.demo");
+      sample.setAttribute("aria-label",sample.title);
+      sample.querySelector("span").textContent = sample.title;
+      const projects = node("div", "desk-caption", i18n("rail.workspaces_aria"));
+      projects.append(action("plus", i18n("rail.add_workspace"), () => addProject()));
+      nav.replaceChildren(
+        btn("compose", "chrome.new_chat", () => { setView("chat"); void newSessionIn(currentProjectId); }),
+        btn("play", "studio.demo", openAgentReplay),
+        projects
+      );
+      terminalButton = action("terminal", i18n("desk.terminal"), toggleTerminal);
+      terminalButton.setAttribute("aria-expanded", String(!dock.hidden));
+      git.title = i18n("desk.git");
+      git.setAttribute("aria-label", git.title);
+      shortcuts.replaceChildren(git, terminalButton);
+      tool.innerHTML = orchIconMarkup("terminal", {size:"md"});
+      tool.append(node("strong","", /Win/.test(navigator.platform) ? "PowerShell" : i18n("studio.monitor")), shellPath);
+      bar.replaceChildren(tool,
+        action("expand", i18n("studio.fit"), () => dock.classList.toggle("desk-tall")),
+        action("reload", i18n("desk.restart"), () => { reset(); toggleTerminal(); }),
+        action("minus", i18n("desk.hide"), toggleTerminal),
+        action("close", i18n("desk.stop"), reset));
+      const gear = document.getElementById("rail-settings-btn");
+      if (gear) gear.dataset.caption = i18n("chrome.settings");
+      for (const [tab,key] of [[document.getElementById("view-chat-btn"),"chrome.view_chat"],
+        [document.getElementById("view-subagents-btn"),"chrome.subagents"],
+        [document.getElementById("view-trajectory-btn"),"chrome.view_trajectory"],
+        [graphBtn,"graph.title"],[browserBtn,"browser.title"]]) {
+        if (!tab) continue;
+        tab.title = i18n(key);
+        tab.setAttribute("aria-label",tab.title);
+      }
+      const children = document.getElementById("view-subagents-btn");
+      if (children && !children.querySelector("svg")) children.insertAdjacentHTML?.("afterbegin", orchIconMarkup("task", {size:"md"}));
+    }
+
+    document.addEventListener("keydown", e => {
+      if (e.defaultPrevented || !currentProjectId || document.getElementById("app").hidden) return;
+      if (e.ctrlKey && e.code === "Backquote" && !e.repeat) {
+        e.preventDefault();
+        toggleTerminal();
+      }
+    });
+    return { reset, translate, context, git, quality, trust };
+  }
+
+  // Mirror only the lifecycle of live calls. Restoring a transcript is silent.
+  function bindActivityStrip() {
+    const wrap = document.getElementById("composer-wrap");
+    if (!wrap?.prepend) return;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "desk-activity";
+    button.hidden = true;
+    button.addEventListener("click", () => setView("trajectory"));
+    wrap.prepend(button);
+    let count = 0;
+    const active = new Map();
+    window.addEventListener("message", event => {
+      if (event.source !== window) return;
+      const msg = event.data;
+      if (!msg || msg.restored) return;
+      if (["clearMessages","turnStart","turnComplete","error","history"].includes(msg.type)) {
+        button.hidden = true;
+        count = 0;
+        active.clear();
+        return;
+      }
+      if (msg.type !== "toolBlock" || !["start","complete"].includes(msg.phase)) return;
+      const key = msg.toolCallId || msg.toolName;
+      if (msg.phase === "start") {
+        count++;
+        active.set(key, msg.toolName || "");
+      } else active.delete(key);
+      if (!count) return;
+      button.hidden = false;
+      button.title = i18n("desk.trace");
+      button.classList.toggle("is-live", !!active.size);
+      const label = document.createElement("span");
+      label.textContent = active.size ? toolDisplayName(Array.from(active.values()).pop()) : i18n("desk.activity");
+      const counter = document.createElement("b");
+      counter.textContent = Math.max(0, count - active.size) + " / " + count;
+      button.replaceChildren(label, counter, i18n("desk.trace") + " ↗");
+    });
+  }
+  bindActivityStrip();
+  // Decode Git's core.quotePath syntax, including octal UTF-8 sequences.
+  function gitWorkspacePath(raw) {
+    if (!raw.startsWith('"')) return raw;
+    try {
+      return JSON.parse(raw.replace(/(?:\\[0-7]{3})+/g, octets =>
+        decodeURIComponent(octets.replace(/\\([0-7]{3})/g, (_, n) => "%" + parseInt(n, 8).toString(16).padStart(2, "0")))));
+    } catch { return raw; }
+  }
+
+  async function renderWorkspaceGit(panel, conn, current, node, action, preview) {
+    const body = node("div", "desk-changes", i18n("files.wait"));
+    panel.append(body);
+    const tool = (name, input) => conn.send("tool.call", { name, input });
+    try {
+      const status = await tool("git.status", {all_untracked: true});
+      if (!current()) return;
+      const rows = status.output.split(/\r?\n/).filter(s => s && !s.startsWith("## "));
+      const branch = node("div", "desk-branch", status.branch || "Git");
+      branch.append(node("small", "", String(rows.length)));
+      body.replaceChildren(branch);
+      if (status.clean) body.append(node("p", "wf-note", i18n("desk.clean")));
+      const groups = [[], [], []];
+      for (const line of rows) {
+        const file = gitWorkspacePath(/[RC]/.test(line.slice(0,2)) ? line.slice(3).split(" -> ").pop() : line.slice(3));
+        if (line.startsWith("??")) groups[2].push({file, kind: "+"});
+        else {
+          if (line[1] !== " ") groups[0].push({file, kind: line[1]});
+          if (line[0] !== " ") groups[1].push({file, kind: line[0]});
+        }
+      }
+      for (const [index, group] of groups.entries()) {
+        if (!group.length) continue;
+        const title = ["desk.working", "desk.staged", "desk.untracked"][index];
+        body.append(node("h4", "", i18n(title) + " · " + group.length));
+        for (const {file, kind} of group) {
+          const detail = node("div", "desk-patch");
+          detail.hidden = true;
+          const button = action(index === 2 ? "read" : "chevron-right", file, async () => {
+            if (index === 2) return file.endsWith("/") ? null : preview(file);
+            detail.hidden = !detail.hidden;
+            button.setAttribute("aria-expanded", String(!detail.hidden));
+            if (detail.hidden || detail.childElementCount) return;
+            detail.textContent = i18n("files.wait");
+            try {
+              const diff = await tool("git.diff", {path: file, staged: index === 1});
+              if (!current()) return;
+              const lines = diff.output.split(/\r?\n/);
+              detail.replaceChildren();
+              const code = node("pre", "desk-lines");
+              let added = 0, removed = 0, hunk = false;
+              for (const text of lines) {
+                if (text.startsWith("@@")) hunk = true;
+                const type = hunk && text.startsWith("+") ? "add" : hunk && text.startsWith("-") ? "del" : "";
+                if (type === "add") added++;
+                if (type === "del") removed++;
+                code.append(node("div", type || (text.startsWith("@@") ? "hunk" : ""), text));
+              }
+              const info = node("div", "desk-stats");
+              info.append(node("span", "add", "+" + added), node("span", "del", "−" + removed));
+              if (kind !== "D") info.append(action("read", i18n("files.open"), () => preview(file), true));
+              detail.append(info, code);
+              if (diff.truncated) detail.append(node("p", "wf-note", i18n("desk.truncated")));
+            } catch (err) { detail.textContent = reasonOf(err); }
+          }, true);
+          if (index !== 2) button.setAttribute("aria-expanded", "false");
+          button.append(node("b", "desk-kind", kind));
+          body.append(button, detail);
+        }
+      }
+    } catch (err) {
+      if (current()) body.textContent = reasonOf(err);
+    }
+  }
+  // A read-only companion to the chat. Both requests go through the active
+  // project's tool permissions, just like the composer's @ picker.
+  const workspaceFiles = (() => {
+    const chrome = document.getElementById("chrome-inner");
+    const composer = document.getElementById("composer-wrap");
+    if (!chrome?.append || !composer?.prepend) return { sync() {}, preview() {} };
+
+    function node(tag, cls, text) {
+      const el = document.createElement(tag);
+      el.className = cls;
+      if (text) el.textContent = text;
+      return el;
+    }
+    function action(icon, label, run, visible = false) {
+      const b = node("button", "wf-action");
+      b.type = "button";
+      b.title = label;
+      b.setAttribute("aria-label", label);
+      b.innerHTML = orchIconMarkup(icon, { size: "md" });
+      if (visible) b.append(node("span", "", label));
+      b.addEventListener("click", run);
+      return b;
+    }
+
+    const panel = node("aside", "wf-panel");
+    panel.hidden = true;
+    panel.id = "workspace-files";
+    document.body.append(panel);
+    const toggle = node("button", "wf-action wf-toggle");
+    toggle.type = "button";
+    toggle.setAttribute("aria-controls", panel.id);
+    toggle.addEventListener("click", () => panel.hidden || gitOpen ? browse() : close());
+    chrome.append(toggle);
+    const welcome = node("div", "wf-welcome");
+    composer.prepend(welcome);
+    const tabs = new Map();
+    let gitOpen = false;
+    const desk = workspaceControls(node, action, chrome, () => gitOpen ? close() : changes(), close);
+
+    let project, language, request = 0, files = null, folder = "", query = "", path = "";
+    const search = node("input", "wf-search");
+    search.type = "search";
+    const list = node("div", "wf-list");
+    search.oninput = () => {
+      query = search.value.trim().toLowerCase();
+      if (files) renderList();
+    };
+    search.onkeydown = e => {
+      if (e.key === "Enter") list.querySelector("button")?.click();
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        list.querySelector("button")?.focus();
+      }
+    };
+
+    function sync() {
+      desk.context();
+      if (project !== currentProjectId) {
+        project = currentProjectId;
+        qualityFilter = "";
+        graphCheckPicked = "";
+        graphCheckAccepting = false;
+        graphCheckUnfolded.clear();
+        if (graphCheckOpen && graphViewActive()) renderGraphSide();
+        tabs.clear();
+        desk.reset();
+        close();
+      }
+      if (language === currentUiLang()) return;
+      language = currentUiLang();
+      desk.translate();
+      panel.setAttribute("aria-label", i18n("files.title"));
+      toggle.title = i18n("files.open") + " (Ctrl+P)";
+      toggle.innerHTML = orchIconMarkup("folder", { size: "md" });
+      toggle.setAttribute("aria-label",i18n("files.title"));
+      search.placeholder = i18n("files.search");
+      search.setAttribute("aria-label", search.placeholder);
+      const mark = node("div", "studio-mark");
+      const logo = document.querySelector(".rail-mark");
+      if (logo) mark.append(logo.cloneNode(true));
+      welcome.replaceChildren(mark,node("h2", "", i18n("files.home")));
+      if (!panel.hidden) gitOpen ? changes() : path ? preview(path) : browse(folder);
+    }
+
+    function close() {
+      gitOpen = false;
+      desk.git.setAttribute("aria-expanded", "false");
+      request++;
+      if (panel.contains(document.activeElement)) toggle.focus();
+      panel.hidden = true;
+      panel.classList.remove("wf-wide");
+      panel.replaceChildren();
+      list.replaceChildren();
+      toggle.setAttribute("aria-expanded", "false");
+      files = null;
+      search.value = folder = path = query = "";
+    }
+
+    function header(title, back, reload) {
+      if (document.getElementById("app").dataset.view === "browser") setView("chat");
+      desk.git.setAttribute("aria-expanded", "false");
+      gitOpen = false;
+      panel.hidden = false;
+      toggle.setAttribute("aria-expanded", "true");
+      const bar = node("div", "wf-head");
+      if (!path) panel.classList.remove("wf-wide");
+      if (back) bar.append(action("arrow-left", i18n("files.title"), back));
+      const location = path ? path.split("/").slice(0,-1).join("  /  ") : "";
+      const name = node("strong", "", path ? location || workspaceRootNow().split(/[\\/]/).pop() || i18n("files.title") : title);
+      name.title = title;
+      bar.append(name);
+      if (path) {
+        const expand = () => {
+          const wide = panel.classList.contains("wf-wide");
+          return action(wide ? "collapse" : "expand", i18n(wide ? "files.shrink" : "files.expand"), e => {
+            panel.classList.toggle("wf-wide");
+            const next = expand();
+            e.currentTarget.replaceWith(next);
+            next.focus();
+          });
+        };
+        bar.append(expand());
+      }
+      bar.append(action("reload", i18n("files.reload"), reload),
+        action("close", i18n("files.close"), close));
+      panel.replaceChildren(bar);
+      if (tabs.size && title !== i18n("desk.git")) {
+        const strip = node("div", "wf-tabs");
+        strip.setAttribute("aria-label", i18n("studio.tabs"));
+        strip.addEventListener("wheel", e => {
+          if (e.deltaY && strip.scrollWidth > strip.clientWidth) {
+            strip.scrollLeft += e.deltaY;
+            e.preventDefault();
+          }
+        }, {passive:false});
+        for (const file of tabs.keys()) {
+          const tab = node("div", "wf-tab");
+          const pick = action("read", file.split("/").pop(), () => preview(file), true);
+          pick.title = file;
+          tab.dataset.ext = file.split(".").pop().toLowerCase();
+          tab.addEventListener("auxclick", e => {
+            if (e.button === 1) tab.lastElementChild.click();
+          });
+          pick.setAttribute("aria-pressed", String(file === path));
+          tab.append(pick, action("close", i18n("desk.closeTab") + " " + file, () => {
+            tabs.delete(file);
+            if (file === path) {
+              const last = Array.from(tabs.keys()).pop();
+              last ? preview(last) : browse(folder);
+            } else {
+              tab.remove();
+              if (!tabs.size) strip.remove();
+            }
+          }));
+          strip.append(tab);
+        }
+        strip.append(action("plus", i18n("files.open"), () => browse()));
+        panel.append(strip);
+        const active = strip.querySelector('[aria-pressed="true"]');
+        active?.scrollIntoView({ block: "nearest", inline: "nearest" });
+      }
+      return ++request;
+    }
+
+    function changes() {
+      const conn = composerConn();
+      if (!conn) return;
+      path = "";
+      const id = header(i18n("desk.git"), null, changes);
+      gitOpen = true;
+      desk.git.setAttribute("aria-expanded", "true");
+      toggle.setAttribute("aria-expanded", "false");
+      renderWorkspaceGit(panel, conn, () => request === id, node, action, preview);
+    }
+
+    function renderList() {
+      const prefix = folder ? folder + "/" : "";
+      const dirs = new Set(), rows = [];
+      for (const file of files) {
+        if (query) {
+          if (file.toLowerCase().includes(query)) rows.push(file);
+        } else if (file.startsWith(prefix)) {
+          const rest = file.slice(prefix.length);
+          if (rest.includes("/")) dirs.add(rest.split("/")[0]);
+          else rows.push(file);
+        }
+      }
+      list.replaceChildren();
+      for (const dir of dirs) {
+        const b = action("folder", dir, () => browse(prefix + dir), true);
+        b.append(node("span", "wf-arrow", "›"));
+        list.append(b);
+      }
+      let shown = 0;
+      function more() {
+        for (const file of rows.slice(shown, shown + 200)) {
+          addFile(file);
+          shown++;
+        }
+        if (shown < rows.length) {
+          const next = action("chevron-down", i18n("files.next"), () => {
+            next.remove();
+            more();
+          }, true);
+          list.append(next);
+        }
+      }
+      function addFile(file) {
+        const name = file.split("/").pop();
+        const b = action("read", name, () => preview(file), true);
+        b.title = file;
+        b.dataset.ext = name.split(".").pop().toLowerCase();
+        if (query && file.includes("/")) b.append(node("small", "", file.slice(0, -name.length - 1)));
+        list.append(b);
+      }
+      more();
+      if (!list.childElementCount) list.append(node("p", "wf-note", i18n("files.empty")));
+      if (files.length >= 25000) list.prepend(node("p", "wf-note", i18n("files.more")));
+      list.scrollTop = 0;
+    }
+
+    async function browse(dir = "", refresh = false) {
+      const conn = composerConn();
+      if (!conn) return;
+      path = "";
+      if (dir !== folder) search.value = query = "";
+      folder = dir;
+      const back = dir ? () => browse(dir.split("/").slice(0, -1).join("/")) : null;
+      const id = header(dir || i18n("files.title"), back, () => browse(dir, true));
+      panel.append(search, list);
+      search.focus();
+      search.select();
+      if (refresh) files = null;
+      if (!files) {
+        list.textContent = i18n("files.wait");
+        try {
+          const result = await conn.send("tool.call", { name: "glob", input: { pattern: "**/*", limit: 25000 } });
+          if (id !== request) return;
+          files = (result.files || []).map(f => f.path.replace(/\\/g, "/")).sort();
+        } catch (err) {
+          if (id === request) list.textContent = reasonOf(err);
+          return;
+        }
+      }
+      renderList();
+    }
+
+    function sourceLine(line, lang) {
+      const row = node("div", "");
+      if (line.length > 1500 || !["go","js","jsx","ts","tsx","py","rust"].includes(lang)) {
+        row.textContent = line;
+        return row;
+      }
+      // Keep the source as text nodes, even for files containing markup.
+      const tokens = /\/\/.*|#.*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\b(?:package|import|func|function|class|def|if|else|for|range|return|var|const|let|struct|type|interface|switch|case|default|async|await|export|from|defer|fn|pub|use)\b/g;
+      let end = 0;
+      for (const match of line.matchAll(tokens)) {
+        const token = match[0];
+        const kind = /^[#/]/.test(token) ? "cm" : /^["']/.test(token) ? "str" : "kw";
+        row.append(line.slice(end, match.index), node("span", "syn-" + kind, token));
+        end = match.index + token.length;
+      }
+      row.append(line.slice(end));
+      return row;
+    }
+
+    async function preview(file, lineNumber = 0) {
+      const conn = composerConn();
+      if (!conn) return;
+      const root = workspaceRootNow();
+      path = file.replace(/\\/g, "/");
+      if (pathInsideWorkspace(root, path)) path = path.slice(root.replace(/[\\/]+$/, "").length + 1);
+      if (!tabs.has(path)) tabs.set(path, 0);
+      const selected = path;
+      const id = header(path, () => browse(folder), () => preview(path));
+      const status = node("p", "wf-note", i18n("files.wait"));
+      status.setAttribute("role", "status");
+      panel.append(status);
+      try {
+        const r = await conn.send("tool.call", { name: "read", input: { path, max_bytes: 262144 } });
+        if (id !== request) return;
+        const text = r.content.replace(/^<system-reminder>[\s\S]*?<\/system-reminder>\r?\n\r?\n/, "");
+        if (text.includes("\0") || (!r.truncated && text.includes("\ufffd"))) {
+          status.textContent = i18n("files.binary");
+          return;
+        }
+        const code = node("pre", "wf-code");
+        code.tabIndex = 0;
+        // read numbers each line. Keep the gutter outside the selectable text.
+        const lines = text.replace(/\r?\n$/, "").split(/\r?\n/);
+        const lang = langFromPath(path);
+        for (const line of lines) code.append(sourceLine(line.replace(/^ *\d+: /, ""), lang));
+        const foot = node("div", "wf-foot");
+        foot.append(node("small", "", r.truncated ? i18n("files.partial") :
+          lang.toUpperCase() + "   ·   " + lines.length + " " + i18n("studio.lines") + "   ·   " + Math.ceil(r.size / 1024) + " KiB"),
+          action("attach", i18n("files.attach"), () => {
+            toRenderer({ type: "filesPicked", files: [attachmentRefFromPath(path)] });
+            if (window.innerWidth < 1100) close();
+            document.getElementById("input").focus();
+          }, true));
+        status.replaceWith(code, foot);
+        code.focus();
+        const target = lineNumber && code.children[lineNumber - 1];
+        if (target) {
+          target.classList.add("wf-target");
+          target.scrollIntoView({ block: "center" });
+        } else code.scrollTop = tabs.get(selected) || 0;
+        code.onscroll = () => {
+          if (id === request) tabs.set(selected, code.scrollTop);
+        };
+      } catch (err) {
+        if (id === request) status.textContent = reasonOf(err);
+      }
+    }
+
+    document.addEventListener("keydown", e => {
+      if (e.defaultPrevented || !currentProjectId || e.target?.closest?.(".desk-terminal")) return;
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.code === "KeyP" || e.key.toLowerCase() === "p")) {
+        if (document.getElementById("app").hidden) return;
+        e.preventDefault();
+        browse();
+      } else if (e.key === "Escape" && !panel.hidden && (panel.contains(e.target) || e.target === toggle)) {
+        e.preventDefault();
+        close();
+      }
+    });
+    return { sync, preview, quality: desk.quality, trust: desk.trust, hide: close };
+  })();
 })();

@@ -99,6 +99,51 @@
       // ---- the window's own chrome --------------------------------------
       "chrome.messages_aria": "Conversation",
       "chrome.new_chat": "New chat",
+      "studio.demo": "Agent demo",
+      "studio.chats": "Chats",
+      "studio.lines": "lines",
+      "studio.again": "Replay",
+      "studio.offline": "Simulation · no model or file changes",
+      "studio.pause": "Pause",
+      "studio.resume": "Resume",
+      "studio.speed": "Playback speed",
+      "studio.exit": "Close demo",
+      "studio.done": "Finished",
+      "studio.parallel": "2 parallel calls",
+      "studio.running": "Running",
+      "studio.agents": "Active agents: {n}",
+      "studio.options": "Agent settings",
+      "studio.mode": "Mode",
+      "studio.effort": "Reasoning",
+      "studio.access": "Permissions",
+      "studio.advanced": "Roles",
+      "studio.apply": "Done",
+      "studio.other": "More settings",
+      "studio.monitor": "Terminal",
+      "studio.fileSearch": "Search files",
+      "studio.tabs": "Open tabs",
+      "studio.fit": "Toggle terminal size",
+      "desk.git": "Git changes",
+      "desk.quality": "Project quality",
+      "desk.terminal": "Terminal (Ctrl + `)",
+      "desk.restart": "Restart shell",
+      "desk.hide": "Hide terminal",
+      "desk.stop": "End terminal session",
+      "desk.ended": "Shell exited. Restart to reconnect.",
+      "desk.offline": "Terminal unavailable. Start Orchestra with web --terminal.",
+      "desk.closeTab": "Close tab",
+      "desk.working": "Working tree",
+      "desk.staged": "Staged",
+      "desk.untracked": "Untracked",
+      "desk.clean": "Working tree clean",
+      "desk.truncated": "Diff truncated",
+      "desk.checked": "Criteria checked",
+      "desk.problems": "Problems",
+      "desk.hints": "Suggestions",
+      "desk.all": "All criteria",
+      "desk.trace": "View trajectory",
+      "desk.empty": "No active findings",
+      "desk.activity": "Activity",
       "chrome.all_sessions": "All sessions",
       "chrome.settings": "Settings",
       "chrome.sessions_aria": "Chat sessions",
@@ -447,6 +492,22 @@
       "rail.delete_confirm": "Delete?",
       "rail.delete_confirm_title": "Click again to delete this chat for good",
       "rail.add_workspace": "Add a workspace folder",
+      "files.title": "Files",
+      "files.open": "Open file",
+      "files.search": "Find by name or path",
+      "files.empty": "No files found",
+      "files.more": "Showing the first 25,000 files",
+      "files.next": "Show more",
+      "files.expand": "Expand preview",
+      "files.shrink": "Restore preview",
+      "files.partial": "Preview limited to 256 KiB",
+      "files.binary": "Only text files can be previewed",
+      "files.attach": "Attach to chat",
+      "files.reload": "Refresh",
+      "files.close": "Close files",
+      "files.home": "What shall we work on?",
+      "files.graph": "Explore graph",
+      "files.wait": "Loading…",
       "rail.new_session": "New session in this workspace",
       "rail.new_session_label": "New session",
       "rail.now": "now",
@@ -541,8 +602,12 @@
       "web.compacted": "Context compacted.",
       "web.waits_for_other_chat":
         "Another chat of this project is working. This message waits here and goes out when that turn ends.",
-      "web.trust_ignored":
-        "This workspace is not trusted: its settings that act on this machine are not in effect — {ignored}. If the project is yours, /trust applies them (or `orchestra trust` in a terminal); /trust revoke forgets the trust.",
+      "studio.restricted": "Restricted mode",
+      "studio.restrictedInfo": "This project is not trusted. The following project settings are disabled.",
+      "studio.trustHelp": "If you trust this project, type /trust in chat. Use /trust revoke to undo.",
+      "studio.back": "Back",
+      "model.offline": "Offline",
+      "model.unavailable": "Unavailable",
       "web.trusted": "Workspace trusted: its settings are in effect.",
       "web.trust_revoked": "Trust revoked: the workspace's machine-level settings are no longer in effect.",
       "web.switch_tabs": "Switch chats from the tabs in the title bar.",
@@ -1006,18 +1071,18 @@
       "mode.group.more": "Дополнительные",
 
       "access.section": "Доступ",
-      "access.ask.hint": "Shell с подтверждением; правки через Accept/Reject",
-      "access.auto.hint": "Shell и запись файлов сразу на диск (без Accept/Reject)",
+      "access.ask.hint": "Подтверждать команды и правки",
+      "access.auto.hint": "Выполнять команды и сохранять правки без подтверждения",
       "access.note": "Ask: правки в staging + Accept/Reject. Auto: правки пишутся на диск сразу.",
       "access.tools.section": "Инструменты",
       "access.browser.label": "Браузер",
       "access.browser.hint":
         "Агент может смотреть на страницу: её элементы и снимок. Когда открыта вкладка «Браузер» — это ваша страница с вашей сессией, иначе он поднимет свою. Не действует при Fast.",
       "access.browser.on": "{hint} · браузер включён",
-      "access.browser.drive.label": "…и действовать в ней",
+      "access.browser.drive.label": "Управлять страницей",
       "access.browser.drive.hint":
         "Нажимать, вводить текст, заполнять формы и открывать другие адреса во вкладке «Браузер». Вкладка показывает, когда это делает агент.",
-      "access.browser.eval.label": "…и выполнять скрипт",
+      "access.browser.eval.label": "Выполнять JavaScript",
       "access.browser.eval.hint":
         "Выполнять собственный JavaScript агента на странице, с вашей сессией. Сильнее всего остального вместе взятого — выключено, пока не включите отдельно.",
 
@@ -1072,6 +1137,51 @@
       // ---- the window's own chrome --------------------------------------
       "chrome.messages_aria": "Переписка",
       "chrome.new_chat": "Новый чат",
+      "studio.demo": "Демо агента",
+      "studio.chats": "Чаты",
+      "studio.lines": "стр.",
+      "studio.again": "Повторить",
+      "studio.offline": "Симуляция · без модели и изменений файлов",
+      "studio.pause": "Пауза",
+      "studio.resume": "Продолжить",
+      "studio.speed": "Скорость",
+      "studio.exit": "Закрыть демо",
+      "studio.done": "Готово",
+      "studio.parallel": "2 параллельных вызова",
+      "studio.running": "В работе",
+      "studio.agents": "Активных агентов: {n}",
+      "studio.options": "Настройки агента",
+      "studio.mode": "Режим",
+      "studio.effort": "Глубина рассуждения",
+      "studio.access": "Разрешения",
+      "studio.advanced": "Роли",
+      "studio.apply": "Готово",
+      "studio.other": "Другие настройки",
+      "studio.monitor": "Терминал",
+      "studio.fileSearch": "Поиск по файлам",
+      "studio.tabs": "Открытые вкладки",
+      "studio.fit": "Изменить высоту терминала",
+      "desk.git": "Изменения Git",
+      "desk.quality": "Качество проекта",
+      "desk.terminal": "Терминал (Ctrl + `)",
+      "desk.restart": "Перезапустить оболочку",
+      "desk.hide": "Свернуть терминал",
+      "desk.stop": "Завершить сеанс терминала",
+      "desk.ended": "Сеанс завершён. Нажмите «Перезапустить оболочку».",
+      "desk.offline": "Нет подключения. Запустите Orchestra с параметрами web --terminal.",
+      "desk.closeTab": "Закрыть вкладку",
+      "desk.working": "Рабочая папка",
+      "desk.staged": "В индексе",
+      "desk.untracked": "Новые файлы",
+      "desk.clean": "Нет изменений",
+      "desk.truncated": "Показана часть изменений",
+      "desk.checked": "Проверено критериев",
+      "desk.problems": "Проблемы",
+      "desk.hints": "Рекомендации",
+      "desk.all": "Все критерии",
+      "desk.trace": "Показать траекторию",
+      "desk.empty": "Нет открытых замечаний",
+      "desk.activity": "Ход работы",
       "chrome.all_sessions": "Все чаты",
       "chrome.settings": "Настройки",
       "chrome.sessions_aria": "Чаты",
@@ -1421,6 +1531,22 @@
       "rail.delete_confirm": "Удалить?",
       "rail.delete_confirm_title": "Нажмите ещё раз, чтобы удалить чат навсегда",
       "rail.add_workspace": "Добавить папку проекта",
+      "files.title": "Файлы",
+      "files.open": "Открыть файл",
+      "files.search": "Поиск по имени или пути",
+      "files.empty": "Файлы не найдены",
+      "files.more": "Показаны первые 25 000 файлов",
+      "files.next": "Показать ещё",
+      "files.expand": "Развернуть просмотр",
+      "files.shrink": "Вернуть прежнюю ширину",
+      "files.partial": "Показаны первые 256 КиБ",
+      "files.binary": "Просмотр доступен только для текстовых файлов",
+      "files.attach": "Прикрепить к чату",
+      "files.reload": "Обновить",
+      "files.close": "Закрыть файлы",
+      "files.home": "Над чем поработаем?",
+      "files.graph": "Посмотреть граф",
+      "files.wait": "Загрузка…",
       "rail.new_session": "Новый чат в этом проекте",
       "rail.new_session_label": "Новый чат",
       "rail.now": "сейчас",
@@ -1515,8 +1641,12 @@
       "web.compacted": "Контекст сжат.",
       "web.waits_for_other_chat":
         "Сейчас работает другой чат этого проекта. Сообщение ждёт здесь и уйдёт, когда тот ход закончится.",
-      "web.trust_ignored":
-        "Рабочая область не доверена: её настройки, влияющие на машину, не применяются — {ignored}. Если проект ваш, /trust применит их (или `orchestra trust` в терминале); /trust revoke забудет доверие.",
+      "studio.restricted": "Ограниченный режим",
+      "studio.restrictedInfo": "Вы пока не доверили проекту доступ к системе. Orchestra пропускает эти настройки.",
+      "studio.trustHelp": "Если доверяете проекту, введите /trust в чате. Отозвать доверие можно командой /trust revoke.",
+      "studio.back": "Назад",
+      "model.offline": "Нет связи",
+      "model.unavailable": "Недоступно",
       "web.trusted": "Рабочая область доверена: её настройки применены.",
       "web.trust_revoked": "Доверие снято: настройки рабочей области, влияющие на машину, больше не применяются.",
       "web.switch_tabs": "Переключайте чаты вкладками в заголовке окна.",
@@ -2178,19 +2308,17 @@
     waiting: '<circle cx="12" cy="12" r="8.5"/><path d="M8 12h8"/>',
 
     /* --- modes: the composer's left-hand pills ----------------------- */
-    "mode-agent":
-      '<path d="M7 8.5a3.5 3.5 0 1 0 0 7c3.5 0 6-7 10-7a3.5 3.5 0 1 1 0 7c-4 0-6.5-7-10-7z"/>',
-    "mode-orchestra": '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4"/>',
-    "mode-build": '<rect x="4.5" y="4.5" width="15" height="15" rx="2.5"/><path d="M9 12h6"/>',
-    "mode-plan": '<path d="M5 7h14"/><path d="M5 12h14"/><path d="M5 17h9"/>',
+    "mode-agent": '<path d="m5 6 6 6-6 6m8 0h6"/>',
+    "mode-orchestra": '<rect x="9" y="3" width="6" height="5" rx="1"/><path d="M12 8v4M5 15v-3h14v3"/><rect x="2" y="15" width="6" height="6" rx="1"/><rect x="16" y="15" width="6" height="6" rx="1"/>',
+    "mode-build": '<path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/>',
+    "mode-plan": '<path d="m3 6 1.5 1.5L7 4.5m-4 8 1.5 1.5L7 11m-4 8h4m4-13h10M11 12.5h10M11 19h10"/>',
     "mode-explore": '<circle cx="11" cy="11" r="7"/><path d="M20.5 20.5l-4.2-4.2"/>',
-    "mode-ask": '<path d="M12 3.5l8.5 8.5L12 20.5 3.5 12z"/>',
-    "mode-debug": '<path d="M13.5 3L5.5 13.5H11L10.5 21l8-10.5H13z"/>',
-    "mode-architecture": '<rect x="4" y="5" width="16" height="14" rx="2"/><path d="M12 5v14"/>',
+    "mode-ask": '<path d="M6 4h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H9l-6 3V7a3 3 0 0 1 3-3Z"/>',
+    "mode-debug": '<rect x="7" y="7" width="10" height="13" rx="5"/><path d="m9 3 2 4m4-4-2 4M4 7l3 3m10 0 3-3M3 13h4m10 0h4M4 20l3-3m10 0 3 3M12 14v5"/>',
+    "mode-architecture": '<path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/>',
 
     /* --- access ------------------------------------------------------ */
-    // Ask: a ring left open, so the state reads as "waits for you".
-    "access-ask": '<circle cx="12" cy="12" r="8.5" stroke-dasharray="3 3"/>',
+    "access-ask": '<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/>',
     "access-auto": '<path d="M8 5.5l11 6.5-11 6.5z"/>',
     "access-browser": '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17"/><path d="M12 3.5a12.5 12.5 0 0 1 0 17a12.5 12.5 0 0 1 0-17z"/>',
 
@@ -2207,6 +2335,10 @@
     stop: '<rect x="6.5" y="6.5" width="11" height="11" rx="2"/>',
     play: '<path d="M7.5 5.5v13l11-6.5z"/>',
     bolt: '<path d="M13.5 3L5.5 13.5H11L10.5 21l8-10.5H13z"/>',
+    sliders: '<path d="M3 7h4m5 0h9M3 17h9m5 0h4"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/>',
+    compose: '<path d="M11 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5M18 3l3 3-10 10-4 1 1-4Z"/>',
+    shield: '<path d="M12 2 4 5v6q0 7 8 11 8-4 8-11V5Z"/><path d="M12 8v4m0 3v.1"/>',
+    activity: '<path d="M2 12h5l3-9 4 18 3-9h5"/>',
     "arrow-left": '<path d="M19 12H5"/><path d="M11 6l-6 6 6 6"/>',
     "arrow-right": '<path d="M5 12h14"/><path d="M13 6l6 6-6 6"/>',
     reload: '<path d="M20 12a8 8 0 1 1-2.5-5.8"/><path d="M20 4v5h-5"/>',
@@ -7792,15 +7924,21 @@
     if (!messagesEl) return;
     const id = toolBlockKey(msg);
     const kind = toolKind(msg.toolName);
-    const host = messagesHostFor(msg);
-
     if (msg.phase === "start") {
       if (msg.scope !== "child") {
         commitPreToolText();
         // The next thought after this call is a row of its own, below it.
         finalizeReasoningSummary();
-        bumpToolTraceCount(msg.toolName);
+        // A diff lives outside the fold. Finish the preceding group so a
+        // later test run cannot appear above the edit it was testing.
+        if (kind === "write") {
+          settleToolTrace();
+          toolTraceEl = toolTraceSummary = null;
+          turnToolCount = { read: 0, search: 0, write: 0, other: 0 };
+        }
       }
+      const host = messagesHostFor(msg);
+      if (msg.scope !== "child" && kind !== "write") bumpToolTraceCount(msg.toolName);
       toolArgs.set(id, "");
       const block = document.createElement("div");
       block.className = `tool-block running kind-${kind}` + (msg.scope === "child" ? " child-tool" : "");
@@ -7945,7 +8083,8 @@
         setChromeHint("", false);
       }
     }
-    if (host && host !== messagesEl) host.scrollTop = host.scrollHeight;
+    const parent = block.parentElement;
+    if (parent && parent !== messagesEl) parent.scrollTop = parent.scrollHeight;
     followLog();
   }
 
@@ -8971,7 +9110,10 @@
   /** Read-only tier → models breakdown inside the model dropdown. */
   function renderOrchestraRolesMenu() {
     if (!modelMenuList) return;
-    if (modelMenuTitle) modelMenuTitle.textContent = i18n("orch.tiers");
+    if (modelMenuTitle) {
+      modelMenuTitle.hidden = false;
+      modelMenuTitle.textContent = i18n("orch.tiers");
+    }
     if (modelMenuSearch) modelMenuSearch.style.display = "none";
     modelMenuList.innerHTML = "";
     const roles = orchestraRolesInfo?.roles || [];
@@ -9050,7 +9192,7 @@
     const fastRow = document.createElement("div");
     fastRow.className = "menu-row menu-row-fast";
     fastRow.innerHTML =
-      '<span class="menu-row-label"><span class="mi effort-icon effort-fast" aria-hidden="true">⚡</span>Fast</span>' +
+      '<span class="menu-row-label"><span class="mi effort-icon effort-fast" aria-hidden="true">' + orchIconMarkup("bolt", { size: "sm" }) + '</span>Fast</span>' +
       '<button type="button" id="fast-toggle" class="toggle" role="switch" aria-checked="false"></button>';
     effortMenu.appendChild(fastRow);
     fastToggleRef.el = /** @type {HTMLButtonElement | null} */ (document.getElementById("fast-toggle"));
@@ -9276,12 +9418,13 @@
       return;
     }
     let shown = 0;
-    providers.forEach((p) => {
+    const available = p => Array.isArray(p.models) && p.models.length > 0;
+    providers.slice().sort((a, b) => Number(available(b)) - Number(available(a))).forEach((p) => {
       const models = Array.isArray(p.models) ? p.models : [];
       const filtered = q
         ? models.filter((m) => (m.id || "").toLowerCase().includes(q))
         : models;
-      if (!filtered.length && models.length && q) {
+      if (!filtered.length && q) {
         return;
       }
       const head = document.createElement("div");
@@ -9290,17 +9433,16 @@
       head.textContent = `${p.name || p.key}${count ? ` (${count})` : ""}`;
       modelMenuList.appendChild(head);
       if (!models.length) {
-        const empty = document.createElement("div");
-        empty.className = "menu-hint";
-        empty.textContent = p.models_error || i18n(p.ready ? "model.none" : "model.not_configured");
-        modelMenuList.appendChild(empty);
-        return;
-      }
-      if (!filtered.length) {
-        const empty = document.createElement("div");
-        empty.className = "menu-hint";
-        empty.textContent = i18n("palette.no_matches");
-        modelMenuList.appendChild(empty);
+        head.classList.add("provider-offline");
+        const status = document.createElement("span");
+        // Provider errors can contain URLs, response bodies and credentials.
+        const error = String(p.models_error || "");
+        const http = error.match(/\bHTTP\s+([45]\d\d)\b/i);
+        if (http) status.textContent = "HTTP " + http[1];
+        else if (/refused|connectex|dial tcp|timeout|no such host/i.test(error)) status.textContent = i18n("model.offline");
+        else if (error) status.textContent = i18n("model.unavailable");
+        else status.textContent = i18n(p.ready ? "model.none" : "model.not_configured");
+        head.appendChild(status);
         return;
       }
       filtered.forEach((m) => {
@@ -9732,7 +9874,10 @@
   /** Open the model menu on the providers' models, titled with why. @param {string} [why] */
   function openModelPicker(why) {
     closeMenus();
-    if (modelMenuTitle) modelMenuTitle.textContent = why || i18n("model.menu_title");
+    if (modelMenuTitle) {
+      modelMenuTitle.hidden = !why;
+      modelMenuTitle.textContent = why || i18n("model.menu_title");
+    }
     if (modelMenuSearch) modelMenuSearch.style.display = "";
     modelMenuFilter = "";
     if (modelMenuSearch) modelMenuSearch.value = "";
@@ -9766,6 +9911,22 @@
   });
 
   modelMenuSearch?.addEventListener("click", (e) => e.stopPropagation());
+  modelMenu?.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      closeMenus();
+      modelPill?.focus();
+      return;
+    }
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    const items = Array.from(modelMenu.querySelectorAll("button.menu-item"));
+    const i = items.indexOf(document.activeElement);
+    const next = e.key === "ArrowDown" ? items[i + 1] : items[i - 1];
+    e.preventDefault();
+    if (next instanceof HTMLElement) next.focus();
+    else if (i === 0) modelMenuSearch?.focus();
+  });
 
   orchConfigBtn?.addEventListener("click", (e) => {
     e.stopPropagation();

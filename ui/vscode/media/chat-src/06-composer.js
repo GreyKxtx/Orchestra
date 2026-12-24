@@ -108,7 +108,10 @@
   /** Read-only tier → models breakdown inside the model dropdown. */
   function renderOrchestraRolesMenu() {
     if (!modelMenuList) return;
-    if (modelMenuTitle) modelMenuTitle.textContent = i18n("orch.tiers");
+    if (modelMenuTitle) {
+      modelMenuTitle.hidden = false;
+      modelMenuTitle.textContent = i18n("orch.tiers");
+    }
     if (modelMenuSearch) modelMenuSearch.style.display = "none";
     modelMenuList.innerHTML = "";
     const roles = orchestraRolesInfo?.roles || [];
@@ -187,7 +190,7 @@
     const fastRow = document.createElement("div");
     fastRow.className = "menu-row menu-row-fast";
     fastRow.innerHTML =
-      '<span class="menu-row-label"><span class="mi effort-icon effort-fast" aria-hidden="true">⚡</span>Fast</span>' +
+      '<span class="menu-row-label"><span class="mi effort-icon effort-fast" aria-hidden="true">' + orchIconMarkup("bolt", { size: "sm" }) + '</span>Fast</span>' +
       '<button type="button" id="fast-toggle" class="toggle" role="switch" aria-checked="false"></button>';
     effortMenu.appendChild(fastRow);
     fastToggleRef.el = /** @type {HTMLButtonElement | null} */ (document.getElementById("fast-toggle"));
@@ -413,12 +416,13 @@
       return;
     }
     let shown = 0;
-    providers.forEach((p) => {
+    const available = p => Array.isArray(p.models) && p.models.length > 0;
+    providers.slice().sort((a, b) => Number(available(b)) - Number(available(a))).forEach((p) => {
       const models = Array.isArray(p.models) ? p.models : [];
       const filtered = q
         ? models.filter((m) => (m.id || "").toLowerCase().includes(q))
         : models;
-      if (!filtered.length && models.length && q) {
+      if (!filtered.length && q) {
         return;
       }
       const head = document.createElement("div");
@@ -427,17 +431,16 @@
       head.textContent = `${p.name || p.key}${count ? ` (${count})` : ""}`;
       modelMenuList.appendChild(head);
       if (!models.length) {
-        const empty = document.createElement("div");
-        empty.className = "menu-hint";
-        empty.textContent = p.models_error || i18n(p.ready ? "model.none" : "model.not_configured");
-        modelMenuList.appendChild(empty);
-        return;
-      }
-      if (!filtered.length) {
-        const empty = document.createElement("div");
-        empty.className = "menu-hint";
-        empty.textContent = i18n("palette.no_matches");
-        modelMenuList.appendChild(empty);
+        head.classList.add("provider-offline");
+        const status = document.createElement("span");
+        // Provider errors can contain URLs, response bodies and credentials.
+        const error = String(p.models_error || "");
+        const http = error.match(/\bHTTP\s+([45]\d\d)\b/i);
+        if (http) status.textContent = "HTTP " + http[1];
+        else if (/refused|connectex|dial tcp|timeout|no such host/i.test(error)) status.textContent = i18n("model.offline");
+        else if (error) status.textContent = i18n("model.unavailable");
+        else status.textContent = i18n(p.ready ? "model.none" : "model.not_configured");
+        head.appendChild(status);
         return;
       }
       filtered.forEach((m) => {
@@ -869,7 +872,10 @@
   /** Open the model menu on the providers' models, titled with why. @param {string} [why] */
   function openModelPicker(why) {
     closeMenus();
-    if (modelMenuTitle) modelMenuTitle.textContent = why || i18n("model.menu_title");
+    if (modelMenuTitle) {
+      modelMenuTitle.hidden = !why;
+      modelMenuTitle.textContent = why || i18n("model.menu_title");
+    }
     if (modelMenuSearch) modelMenuSearch.style.display = "";
     modelMenuFilter = "";
     if (modelMenuSearch) modelMenuSearch.value = "";
@@ -903,6 +909,22 @@
   });
 
   modelMenuSearch?.addEventListener("click", (e) => e.stopPropagation());
+  modelMenu?.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      closeMenus();
+      modelPill?.focus();
+      return;
+    }
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    const items = Array.from(modelMenu.querySelectorAll("button.menu-item"));
+    const i = items.indexOf(document.activeElement);
+    const next = e.key === "ArrowDown" ? items[i + 1] : items[i - 1];
+    e.preventDefault();
+    if (next instanceof HTMLElement) next.focus();
+    else if (i === 0) modelMenuSearch?.focus();
+  });
 
   orchConfigBtn?.addEventListener("click", (e) => {
     e.stopPropagation();

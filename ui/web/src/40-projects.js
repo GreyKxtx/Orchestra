@@ -267,6 +267,7 @@
         // any outstanding prompt refer to a connection that no longer exists.
         st.ready = false;
         st.inFlightTurnId = null;
+        st.activeChildren.clear();
         st.turnSessionId = "";
         st.asks = [];
         showAsk(id);

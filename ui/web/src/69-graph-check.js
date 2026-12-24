@@ -10,6 +10,7 @@
   let graphCheck = null;
   let graphCheckSeq = 0;
   let graphCheckPicked = "";
+  let qualityFilter = "";
   let graphCheckAccepting = false;
   /** @type {Set<string>} */ const graphCheckUnfolded = new Set();
   /** @type {any} */ let graphCheckBtn = null;
@@ -151,7 +152,22 @@
       graphEl(head, "graph-empty", i18n("graph.check.no_graph"));
     }
     if (report) {
-      for (const c of report.criteria || []) renderGraphCriterion(head, c);
+      const criteria = report.criteria || [];
+      const checked = criteria.filter(c => c.state !== "unchecked");
+      const summary = graphEl(head, "quality-summary");
+      const metric = (label, value, cls) => {
+        const tile = graphEl(summary, "quality-metric " + cls);
+        graphEl(tile, "quality-value", String(value));
+        graphEl(tile, "quality-label", i18n(label));
+      };
+      metric("desk.checked", checked.length + "/" + criteria.length, "checked");
+      metric("desk.problems", checked.reduce((n, c) => n + (c.problems || 0), 0), "problems");
+      metric("desk.hints", checked.reduce((n, c) => n + (c.hints || 0), 0), "hints");
+      for (const c of criteria) renderGraphCriterion(head, c);
+      if (qualityFilter) graphCheckButton(head, "desk.all", () => {
+        qualityFilter = "";
+        renderGraphSide();
+      });
       const when = new Date(report.at);
       if (!Number.isNaN(when.getTime())) {
         graphEl(head, "graph-check-note", i18n("graph.check.at", { time: when.toLocaleString() }));
@@ -161,7 +177,8 @@
     if (!own || !own.busy) graphCheckButton(head, "graph.check.again", () => void runGraphCheck());
     if (!report) return;
 
-    const findings = report.findings || [];
+    const findings = (report.findings || []).filter(f => !qualityFilter || f.criterion === qualityFilter);
+    if (!findings.length) graphEl(head, "graph-check-note", i18n("desk.empty"));
     for (const status of ["new", "known", "accepted"]) {
       const of = findings.filter((f) => (f.status || "known") === status);
       if (!of.length) continue;
@@ -194,6 +211,21 @@
 
   function renderGraphCriterion(parent, c) {
     const row = graphEl(parent, "graph-criterion " + c.state);
+    if (c.state !== "unchecked") {
+      row.tabIndex = 0;
+      row.setAttribute("role", "button");
+      row.setAttribute("aria-pressed", String(qualityFilter === c.name));
+      const filter = () => {
+        qualityFilter = qualityFilter === c.name ? "" : c.name;
+        graphCheckPicked = "";
+        renderGraphSide();
+        scheduleGraphDraw();
+      };
+      row.addEventListener("click", filter);
+      row.addEventListener("keydown", e => {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); filter(); }
+      });
+    }
     graphEl(row, "graph-criterion-dot");
     graphEl(row, "graph-criterion-name", i18n("graph.check.criterion." + c.name));
     const said = [];
@@ -223,6 +255,8 @@
     const more = graphEl(parent, "graph-finding-more");
     for (const line of graphFindingDetails(f)) graphEl(more, "graph-finding-line", line);
     const acts = graphEl(more, "graph-finding-acts");
+    const place = (f.places || [])[0] || (f.cut || [])[0]?.at;
+    if (place?.file) graphCheckButton(acts, "files.open", () => workspaceFiles.preview(place.file, place.line));
     graphCheckButton(acts, "graph.check.fix", () => askAboutGraphFinding(f, "graph.check.fix_prompt"));
     graphCheckButton(acts, "graph.check.explain", () => askAboutGraphFinding(f, "graph.check.explain_prompt"));
     if (f.status === "accepted") return;

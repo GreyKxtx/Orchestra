@@ -15,6 +15,10 @@ import (
 )
 
 func startProjectServer(t *testing.T) (base string, reg *projects.Registry) {
+	return projectServerWithTerminal(t, false)
+}
+
+func projectServerWithTerminal(t *testing.T, enabled bool) (base string, reg *projects.Registry) {
 	t.Helper()
 	_ = t.TempDir() // register the temp-dir RemoveAll before reg.Shutdown; see startRegistryServer
 	ctx, cancel := context.WithCancel(context.Background())
@@ -27,6 +31,7 @@ func startProjectServer(t *testing.T) (base string, reg *projects.Registry) {
 		Token:    "secret",
 		Health:   map[string]any{"status": "ok"},
 		Registry: reg,
+		Terminal: enabled,
 		NewProjectHandler: func(c *core.Core) (jsonrpc.Handler, func(*jsonrpc.Server)) {
 			h := core.NewRPCHandler(c)
 			return h, func(srv *jsonrpc.Server) {
@@ -41,6 +46,40 @@ func startProjectServer(t *testing.T) (base string, reg *projects.Registry) {
 	}
 	t.Cleanup(func() { _ = stop() })
 	return base, reg
+}
+
+func TestTerminalRequiresActiveProjectAndSameOrigin(t *testing.T) {
+	base, reg := projectServerWithTerminal(t, true)
+	p, err := reg.Open(t.Context(), initWS(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	probe := func(token, origin string, want int) {
+		t.Helper()
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, base+"/terminal?project="+p.ID, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Origin", origin)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != want {
+			t.Fatalf("terminal returned %d, want %d", resp.StatusCode, want)
+		}
+	}
+	probe("secret", base, http.StatusForbidden)
+	c, _, err := dialProject(t, base, p.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.CloseNow()
+	probe("wrong", base, http.StatusUnauthorized)
+	probe("secret", "http://127.0.0.1:1", http.StatusForbidden)
+	probe("secret", "", http.StatusForbidden)
 }
 
 func dialProject(t *testing.T, base, id string) (*websocket.Conn, *http.Response, error) {

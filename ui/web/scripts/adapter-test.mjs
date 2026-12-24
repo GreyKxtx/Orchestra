@@ -353,6 +353,7 @@ export function loadBundle(opts = {}) {
   return {
     sent,
     inbound,
+    body: sandbox.document.body,
     fetchCalls,
     setFetchResponder: (fn) => {
       fetchResponder = fn;
@@ -469,6 +470,16 @@ async function handshake(b) {
   await tick();
   return b;
 }
+
+test("restricted workspace settings stay out of chat and never grant trust", async () => {
+  const b = await handshake(loadBundle());
+  assert.ok(answer(b, "workspace.trust_status", {
+    enforced: true, trusted: false, ignored: ["lsp.servers", "providers.example.api_key (the project chose where it goes)"],
+  }));
+  await tick();
+  assert.ok(!b.inbound.some(m => m.type === "systemNote"));
+  assert.ok(!b.sent.some(m => m.method === "workspace.trust"));
+});
 
 test("connecting handshakes and starts a session", async () => {
   const b = loadBundle();
@@ -4476,6 +4487,21 @@ test("a status flip elsewhere leaves the focused chip focused, and the same node
     "the chip was rebuilt rather than updated — anything the user was doing to it is gone"
   );
   assert.equal(b.activeElement(), chipB, "the repaint took the keyboard focus off the chip");
+  const n = () => byClass(chipB, "project-agents")[0].textContent;
+  const event = async (type, task_id) => {
+    b.deliverTo("B", { jsonrpc:"2.0", method:"agent/event",
+      params: {type, task_id, turn_id:"t1", session_id:"s-B"} });
+    await tick();
+  };
+  assert.equal(n(), "1");
+  await event("child_started", "one");
+  await event("child_started", "two");
+  await event("child_started", "two");
+  assert.equal(n(), "3");
+  await event("child_done", "one");
+  assert.equal(n(), "2");
+  await event("done");
+  assert.equal(n(), "");
 });
 
 test("a repaint mid-word does not empty the chat-search box", async () => {
@@ -5199,7 +5225,50 @@ test("every text the page asks the catalogue for is there in both languages", ()
 /** The notes and errors the chat was given, in order. */
 const said = (b) => b.inbound.filter((m) => m.type === "systemNote" || m.type === "error").map((m) => m.text || m.message);
 
-test("what the page says about a click or a command is in Russian for a Russian reader", async () => {
+test("file clicks preview the latest read in the workspace without sending a chat message", async () => {
+  const b = await ready(loadBundle({ dom: true }));
+  b.post({ type: "uiLang", lang: "ru" });
+  dispatch(b, { type: "openFile", path: "old.go" });
+  dispatch(b, { type: "openFile", path: "internal/core/core.go" });
+  await tick();
+  const [old, current] = b.sent.filter(m => m.method === "tool.call").slice(-2);
+  assert.equal(current.params.name, "read");
+  assert.equal(current.params.input.path, "internal/core/core.go");
+  b.deliver({ jsonrpc: "2.0", id: current.id, result: { content: "1: package core\n2: // <img>\n", size: 23 } });
+  b.deliver({ jsonrpc: "2.0", id: old.id, result: { content: "1: stale", size: 5 } });
+  await tick();
+  const panel = b.body.querySelector(".wf-panel");
+  assert.match(panel.textContent, /Прикрепить к чату/);
+  assert.equal(panel.querySelector(".wf-code").textContent, "package core// <img>");
+  assert.equal(panel.querySelector("img"), null);
+  assert.equal(panel.querySelectorAll(".wf-tab").length, 2);
+  panel.querySelector(".wf-tab button").click();
+  await tick();
+  assert.equal(b.sent.filter(m => m.method === "tool.call").at(-1).params.input.path, "old.go");
+  assert.equal(b.sent.some(m => m.method === "agent.run"), false);
+});
+
+test("Git review separates staged and unstaged edits and reads just the selected diff", async () => {
+  const b = await ready(loadBundle({ dom: true }));
+  const buttons = b.elementById("chrome-inner").querySelectorAll(".desk-shortcuts button");
+  buttons[0].click();
+  await tick();
+  const last = () => b.sent.filter(m => m.method === "tool.call").at(-1);
+  assert.equal(last().params.name, "git.status");
+  b.deliver({ jsonrpc: "2.0", id: last().id, result: { branch: "main", output: "## main\nMM app.go\n?? notes.md\n" } });
+  await tick();
+  const rows = b.body.querySelectorAll(".desk-changes button");
+  assert.equal(rows.length, 3);
+  rows[1].click();
+  await tick();
+  assert.equal(last().params.name, "git.diff");
+  assert.deepEqual(last().params.input, {path: "app.go", staged: true});
+  b.deliver({ jsonrpc: "2.0", id: last().id, result: { output: "@@ -1 +1 @@\n-a\n+<img>\n" } });
+  await tick();
+  assert.equal(b.body.querySelector(".desk-lines .add").textContent, "+<img>");
+});
+
+test("what the page says about a command is in Russian for a Russian reader", async () => {
   const b = await ready(loadBundle());
   b.post({ type: "uiLang", lang: "ru" });
   const answersIn = async (msg, method, message) => {
@@ -5216,11 +5285,6 @@ test("what the page says about a click or a command is in Russian for a Russian 
     assert.match(last, /[а-яё]{3,}/i, `${msg.cmd || msg.type} answers in English: ${last}`);
     return last;
   };
-  // A file click asks for an editor, which this page does not have: say which
-  // file, not the name of the message.
-  const file = await answersIn({ type: "openFile", path: "internal/core/core.go" });
-  assert.match(file, /internal\/core\/core\.go/);
-  assert.doesNotMatch(file, /openFile/);
   await answersIn({ type: "slashCommand", cmd: "/rewind" });
   await answersIn({ type: "slashCommand", cmd: "/nope" }, "skill.invoke", "skill not found: nope");
   assert.match(await answersIn({ type: "slashCommand", cmd: "/deploy" }, "skill.invoke", "no model"), /no model/);

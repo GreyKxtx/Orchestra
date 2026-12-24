@@ -417,6 +417,7 @@
       if (el && !el.hidden && el.getBoundingClientRect) out.push(el.getBoundingClientRect());
     };
     add(browserSuggestEl);
+    add(document.querySelector?.(".studio-options:popover-open"));
     for (const p of browserPopups) add(p.menu);
     return out;
   }
@@ -1661,6 +1662,7 @@
   }
 
   function showBrowserView() {
+    workspaceFiles.hide?.();
     ensureBrowserView();
     if (!browserApp || !browserApp.dataset) return;
     browserApp.dataset.view = "browser";
