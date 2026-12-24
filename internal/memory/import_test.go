@@ -19,7 +19,7 @@ func writeImportFile(t *testing.T, path, content string) {
 
 func TestExpandImports_NoImportsReturnsUnchanged(t *testing.T) {
 	dir := t.TempDir()
-	got := expandImports("plain content, no macro here", dir)
+	got := expandImports("plain content, no macro here", dir, dir)
 	if got != "plain content, no macro here" {
 		t.Errorf("got %q", got)
 	}
@@ -29,7 +29,7 @@ func TestExpandImports_BasicSubstitution(t *testing.T) {
 	dir := t.TempDir()
 	writeImportFile(t, filepath.Join(dir, "arch.md"), "ARCHITECTURE NOTES")
 
-	got := expandImports("See @import arch.md for details.", dir)
+	got := expandImports("See @import arch.md for details.", dir, dir)
 
 	if !strings.Contains(got, "ARCHITECTURE NOTES") {
 		t.Fatalf("import not expanded: %q", got)
@@ -48,7 +48,7 @@ func TestExpandImports_RelativeToImportingFile(t *testing.T) {
 	writeImportFile(t, filepath.Join(dir, "sub", "c.md"), "DEEP CONTENT")
 	// c.md lives next to b.md (dir/sub/c.md), NOT next to the root file.
 
-	got := expandImports("@import sub/b.md", dir)
+	got := expandImports("@import sub/b.md", dir, dir)
 
 	if !strings.Contains(got, "DEEP CONTENT") {
 		t.Fatalf("nested relative import failed: %q", got)
@@ -60,7 +60,7 @@ func TestExpandImports_CycleIsReportedNotInfiniteLoop(t *testing.T) {
 	writeImportFile(t, filepath.Join(dir, "a.md"), "@import b.md")
 	writeImportFile(t, filepath.Join(dir, "b.md"), "@import a.md")
 
-	got := expandImports("@import a.md", dir)
+	got := expandImports("@import a.md", dir, dir)
 
 	if !strings.Contains(got, "cycle") {
 		t.Fatalf("expected a cycle marker in output, got: %q", got)
@@ -75,7 +75,7 @@ func TestExpandImports_MaxDepthExceeded(t *testing.T) {
 	writeImportFile(t, filepath.Join(dir, "l3.md"), "@import l4.md")
 	writeImportFile(t, filepath.Join(dir, "l4.md"), "TOO DEEP")
 
-	got := expandImports("@import l1.md", dir)
+	got := expandImports("@import l1.md", dir, dir)
 
 	if strings.Contains(got, "TOO DEEP") {
 		t.Fatalf("depth cap did not stop expansion: %q", got)
@@ -88,7 +88,7 @@ func TestExpandImports_MaxDepthExceeded(t *testing.T) {
 func TestExpandImports_MissingFileLeavesMarkerNotCrash(t *testing.T) {
 	dir := t.TempDir()
 
-	got := expandImports("before @import does-not-exist.md after", dir)
+	got := expandImports("before @import does-not-exist.md after", dir, dir)
 
 	if !strings.Contains(got, "before") || !strings.Contains(got, "after") {
 		t.Fatalf("surrounding content lost: %q", got)
@@ -102,7 +102,7 @@ func TestExpandImports_OneBadImportDoesNotDropOthers(t *testing.T) {
 	dir := t.TempDir()
 	writeImportFile(t, filepath.Join(dir, "good.md"), "GOOD CONTENT")
 
-	got := expandImports("@import missing.md\n@import good.md", dir)
+	got := expandImports("@import missing.md\n@import good.md", dir, dir)
 
 	if !strings.Contains(got, "GOOD CONTENT") {
 		t.Fatalf("a failing import must not take down a sibling import: %q", got)

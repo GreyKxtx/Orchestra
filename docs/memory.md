@@ -32,6 +32,8 @@ Budget split: orchestra 35%, session 25%, repo 30%, global remainder — in hybr
 
 **What is cut.** A file over its budget loses one end, and a `...(truncated)` mark says so. Instructions — `ORCHESTRA.md` (or the fallback read instead of it) and `~/.orchestra/ORCHESTRA.md` — keep their **start**, so put the rules that matter most at the top; `ORCHESTRA.local.md` is appended after the project's file and is therefore cut first. Notes — session memory, `.orchestra/memory/`, lessons, `~/.orchestra/memory.md` — keep their **end**, the newest part. If the joined block is still over `inject_kb`, its end is cut, and the instructions stand first in it.
 
+**`@import`.** A line `@import <path>` in an instruction file is replaced by that file, resolved from the folder of the importing file, up to three files deep. A project's files may import only from inside the project (links that lead out included), the user's `~/.orchestra/ORCHESTRA.md` only from `~/.orchestra`. A refused or unreadable import stays as a line with a short `(import error: …)` note.
+
 ## Embeddings (`embed:`)
 
 ```yaml

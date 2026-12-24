@@ -1,10 +1,14 @@
 package memory
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/orchestra/orchestra/patch/fsutil"
 )
 
 // importMacro matches "@import <path>", the same leading-boundary shape as
@@ -23,22 +27,34 @@ const maxImportDepth = 3
 // resolves relative to THAT file's own directory, so moving a doc subtree
 // doesn't break the imports inside it.
 //
-// A bad import — missing file, a cycle, or the depth cap — leaves that one
-// "@import ..." line in place with a short inline error note, rather than
-// discarding the whole file's content: one broken doc link should not take
-// project instructions down with it.
-func expandImports(content, dir string) string {
-	return expandImportsDepth(content, dir, 0, nil)
+// Nothing outside root is read, however the path gets there: an instruction
+// file comes with the repository, and what it imports goes into the prompt.
+// root is the project's root, not dir — a subfolder's file may import from
+// anywhere in the project.
+//
+// A bad import — outside root, missing file, a cycle, or the depth cap —
+// leaves that one "@import ..." line in place with a short inline error note,
+// rather than discarding the whole file's content: one broken doc link should
+// not take project instructions down with it. The note goes to the model, so
+// it names no path of this computer.
+func expandImports(content, dir, root string) string {
+	// Both absolute, or a relative root would refuse every import.
+	absRoot, errRoot := filepath.Abs(root)
+	absDir, errDir := filepath.Abs(dir)
+	if errRoot != nil || errDir != nil {
+		return content
+	}
+	return expandImportsDepth(content, absDir, absRoot, 0, nil)
 }
 
-func expandImportsDepth(content, dir string, depth int, stack []string) string {
+func expandImportsDepth(content, dir, root string, depth int, stack []string) string {
 	return importMacro.ReplaceAllStringFunc(content, func(match string) string {
 		sm := importMacro.FindStringSubmatch(match)
 		prefix, rel := sm[1], sm[2]
 
-		abs, err := filepath.Abs(filepath.Join(dir, filepath.FromSlash(rel)))
+		abs, _, err := fsutil.ResolveInWorkspace(root, filepath.Join(dir, filepath.FromSlash(rel)))
 		if err != nil {
-			return match + " (import error: " + err.Error() + ")"
+			return match + " (import error: outside the project)"
 		}
 		for _, prev := range stack {
 			if prev == abs {
@@ -49,10 +65,13 @@ func expandImportsDepth(content, dir string, depth int, stack []string) string {
 			return match + " (import error: max depth exceeded)"
 		}
 		data, err := os.ReadFile(abs)
-		if err != nil {
-			return match + " (import error: " + err.Error() + ")"
+		if errors.Is(err, fs.ErrNotExist) {
+			return match + " (import error: file not found)"
 		}
-		expanded := expandImportsDepth(strings.TrimSpace(string(data)), filepath.Dir(abs), depth+1, append(stack, abs))
+		if err != nil {
+			return match + " (import error: cannot read the file)"
+		}
+		expanded := expandImportsDepth(strings.TrimSpace(string(data)), filepath.Dir(abs), root, depth+1, append(stack, abs))
 		return prefix + expanded
 	})
 }

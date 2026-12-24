@@ -23,7 +23,7 @@ var FallbackNames = append([]string(nil), orchestraFallbackNames...)
 // existing, non-empty candidate among FallbackNames in dir, or ("", "")
 // when none exist.
 func FindProjectInstructions(dir string) (content, name string) {
-	return readOrchestraFile(dir)
+	return readOrchestraFile(dir, dir)
 }
 
 // orchestraFallbackNames is the candidate chain for project instructions,
@@ -40,8 +40,9 @@ const localOrchestraFile = "ORCHESTRA.local.md"
 
 // readOrchestraFile returns the content and filename of the first existing,
 // non-empty candidate in dir, with ORCHESTRA.local.md (if present) appended,
-// or ("", "") when nothing at all exists.
-func readOrchestraFile(dir string) (content, name string) {
+// or ("", "") when nothing at all exists. root bounds what the files in dir
+// may @import: the project's root, of which dir may be a subfolder.
+func readOrchestraFile(dir, root string) (content, name string) {
 	for _, n := range orchestraFallbackNames {
 		data, err := os.ReadFile(filepath.Join(dir, n))
 		if err != nil {
@@ -51,12 +52,12 @@ func readOrchestraFile(dir string) (content, name string) {
 		if raw == "" {
 			continue
 		}
-		return appendLocalOrchestra(dir, expandImports(raw, dir)), n
+		return appendLocalOrchestra(dir, root, expandImports(raw, dir, root)), n
 	}
 	// No team file at all — a personal ORCHESTRA.local.md still counts as
 	// project instructions instead of being silently dropped on a repo that
 	// doesn't (yet) have a shared one.
-	if local := readLocalOrchestra(dir); local != "" {
+	if local := readLocalOrchestra(dir, root); local != "" {
 		return local, localOrchestraFile
 	}
 	return "", ""
@@ -64,7 +65,7 @@ func readOrchestraFile(dir string) (content, name string) {
 
 // readLocalOrchestra returns ORCHESTRA.local.md's trimmed content (with its
 // own @import lines expanded), or "".
-func readLocalOrchestra(dir string) string {
+func readLocalOrchestra(dir, root string) string {
 	data, err := os.ReadFile(filepath.Join(dir, localOrchestraFile))
 	if err != nil {
 		return ""
@@ -73,12 +74,12 @@ func readLocalOrchestra(dir string) string {
 	if raw == "" {
 		return ""
 	}
-	return expandImports(raw, dir)
+	return expandImports(raw, dir, root)
 }
 
 // appendLocalOrchestra layers ORCHESTRA.local.md onto raw, when present.
-func appendLocalOrchestra(dir, raw string) string {
-	local := readLocalOrchestra(dir)
+func appendLocalOrchestra(dir, root, raw string) string {
+	local := readLocalOrchestra(dir, root)
 	if local == "" {
 		return raw
 	}
@@ -93,7 +94,7 @@ func (s *Store) orchestraFileName() string {
 	if s.workspaceRoot == "" {
 		return "ORCHESTRA.md"
 	}
-	if _, name := readOrchestraFile(s.workspaceRoot); name != "" {
+	if _, name := readOrchestraFile(s.workspaceRoot, s.workspaceRoot); name != "" {
 		return name
 	}
 	return "ORCHESTRA.md"
@@ -105,7 +106,7 @@ func (s *Store) readLayerRaw(layer string) string {
 		if s.workspaceRoot == "" {
 			return ""
 		}
-		content, _ := readOrchestraFile(s.workspaceRoot)
+		content, _ := readOrchestraFile(s.workspaceRoot, s.workspaceRoot)
 		return content
 	case layerUserOrchestra:
 		// Deliberately NOT gated on cfg.GlobalEnabled. That switch governs the
@@ -125,8 +126,8 @@ func (s *Store) readLayerRaw(layer string) string {
 			return ""
 		}
 		// @import lines resolve against the file's own directory, the same way
-		// they do for a project's ORCHESTRA.md.
-		return expandImports(raw, dir)
+		// they do for a project's ORCHESTRA.md, and stay in that directory.
+		return expandImports(raw, dir, dir)
 	case layerGlobal:
 		if !s.cfg.GlobalEnabled {
 			return ""

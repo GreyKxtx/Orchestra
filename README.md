@@ -406,7 +406,7 @@ Create `ORCHESTRA.md` at the project root — it's automatically injected into t
 
 Personal notes you don't want committed go in `ORCHESTRA.local.md` next to the main file (`orchestra init` adds it to `.gitignore` for you). Its content is appended to the team file, not swapped in for it.
 
-Inside `ORCHESTRA.md` (or `ORCHESTRA.local.md`), `@import path/to/file.md` works — the path is resolved relative to the file that contains the `@import`, nesting depth ≤3, cycles are detected. That lets one root file pull in `docs/*.md` instead of duplicating their content. A broken import (wrong path, cycle, depth exceeded) doesn't take down the rest of the file — the `@import ...` line stays in place with an inline error marker.
+Inside `ORCHESTRA.md` (or `ORCHESTRA.local.md`), `@import path/to/file.md` works — the path is resolved relative to the file that contains the `@import`, nesting depth ≤3, cycles are detected. Nothing outside the project is imported (for `~/.orchestra/ORCHESTRA.md`, nothing outside `~/.orchestra`). That lets one root file pull in `docs/*.md` instead of duplicating their content. A broken import (wrong path, cycle, depth exceeded) doesn't take down the rest of the file — the `@import ...` line stays in place with an inline error marker.
 
 In the TUI: `/memory` shows the memory layers and pinned facts; `/memory open` opens the real project-instructions file in `$EDITOR`; `/memory refresh` shows what actually went into the prompt on the last turn (bytes per layer against the budget) — read from the `memory.inject` event in `.orchestra/llm_log.jsonl`, the same log that already carries `memory.note` events.
 

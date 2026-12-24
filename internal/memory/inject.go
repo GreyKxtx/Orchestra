@@ -301,7 +301,7 @@ func (s *Store) LazyOrchestraFile(dir string) (content, name string) {
 		return "", ""
 	}
 	for {
-		if raw, found := readOrchestraFile(absDir); raw != "" {
+		if raw, found := readOrchestraFile(absDir, s.workspaceRoot); raw != "" {
 			cap := s.cfg.LazyBytes()
 			return truncateHead(raw, cap), found
 		}
