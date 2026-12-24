@@ -64,22 +64,10 @@
 
     // The terminal paints on its own canvas, so it is handed the colours and
     // handed them again when the theme changes under it.
-    function terminalColours() {
+    const terminalColours = () => {
       const css = getComputedStyle(document.documentElement);
-      const read = (name) => css.getPropertyValue(name).trim();
-      // The sixteen a program names, readable on the terminal's ground in
-      // either theme. xterm.js could mend any colour itself, but it writes the
-      // mended one into a style attribute, which the page's policy drops.
-      const named = { red: "--destructive", green: "--success", yellow: "--warning", blue: "--syn-key",
-        magenta: "--syn-kw", cyan: "--syn-cyan", white: "--foreground", black: "--muted-foreground" };
-      /** @type {Record<string, string>} */
-      const theme = { background: read("--card"), foreground: read("--foreground"), cursor: read("--foreground"),
-        cursorAccent: read("--card"), selectionBackground: read("--input") };
-      for (const [name, role] of Object.entries(named)) {
-        theme[name] = theme["bright" + name[0].toUpperCase() + name.slice(1)] = read(role);
-      }
-      return theme;
-    }
+      return terminalTheme((name) => css.getPropertyValue(name).trim());
+    };
     const recolour = () => { if (terminal?.options) terminal.options.theme = terminalColours(); };
     if (typeof MutationObserver === "function") {
       new MutationObserver(recolour).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
@@ -90,6 +78,8 @@
       const term = new window.Terminal({
         cursorBlink: true, fontFamily: "monospace",
         fontSize: 14, lineHeight: 1.32, scrollback: 4000,
+        // Bold black stays black: a bold label on green would turn grey on it.
+        drawBoldTextInBrightColors: false,
         theme: terminalColours(), documentOverride: terminalDocument(document)
       });
       terminal = term;
@@ -191,6 +181,27 @@
   }
 
   /**
+   * The sixteen colours a program names, readable on the terminal's ground in
+   * either theme. xterm.js could mend any colour itself, but it writes the
+   * mended one into a style attribute, which the page's policy drops.
+   * @param {(role: string) => string} read
+   */
+  function terminalTheme(read) {
+    const named = { red: "--destructive", green: "--success", yellow: "--warning", blue: "--syn-key",
+      magenta: "--syn-kw", cyan: "--syn-cyan", white: "--foreground", black: "--term-black" };
+    /** @type {Record<string, string>} */
+    const theme = { background: read("--card"), foreground: read("--foreground"), cursor: read("--foreground"),
+      cursorAccent: read("--card"), selectionBackground: read("--input") };
+    for (const [name, role] of Object.entries(named)) {
+      theme[name] = theme["bright" + name[0].toUpperCase() + name.slice(1)] = read(role);
+    }
+    // Black is a dark colour, for labels printed on the others; bright black is
+    // the grey that quiet text is written in.
+    theme.brightBlack = read("--muted-foreground");
+    return theme;
+  }
+
+  /**
    * The document the terminal is given. xterm.js writes its rules into <style>
    * elements and the page's policy drops those (style-src 'self'); a sheet
    * built by script is allowed, so the text goes there instead.
@@ -223,3 +234,4 @@
 
   // For the tests, as in 65-browser-panel.js.
   globalThis.__orchTerminalDocument = terminalDocument;
+  globalThis.__orchTerminalColours = terminalTheme;

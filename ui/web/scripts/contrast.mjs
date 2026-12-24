@@ -1,4 +1,5 @@
-// The colours of ui/vscode/media/tokens.css, measured. Used by check-web.mjs.
+// The colours of ui/vscode/media/tokens.css, measured, and the rules that
+// would make them fainter than measured. Used by check-web.mjs.
 import fs from "fs";
 
 /** The colour declarations of every theme block, by where the block applies. */
@@ -50,3 +51,90 @@ export const PAIRS = [
   ...["background", "card", "muted"].flatMap((g) => ["kw", "str", "num", "key", "cm", "cyan"].map((k) => [`syn-${k}`, g, 4.5])),
   ...["background", "card", "popover"].map((g) => ["ring", g, 3]),
 ];
+
+/** The rules of a sheet, those inside @media too: { selectors, body }. */
+export function cssRules(css) {
+  const out = [];
+  for (const m of css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{};]+)\{([^{}]*)\}/g)) {
+    // Split at the commas between selectors, not at those inside :is().
+    const selectors = [""];
+    let depth = 0;
+    for (const c of m[1].trim().replace(/\s+/g, " ")) {
+      if (c === "(") depth++;
+      if (c === ")") depth--;
+      if (c === "," && depth === 0) selectors.push("");
+      else selectors[selectors.length - 1] += c;
+    }
+    out.push({ selectors: selectors.map((one) => one.trim()), body: m[2] });
+  }
+  return out;
+}
+
+const ICON = "an icon or a mark, not text";
+const WAITS = "cannot be used until the project has loaded";
+const FILLED = "a filled button under the pointer, far above 4.5:1 with it";
+
+/**
+ * Where a rule may be seen through: PAIRS measures the colours whole, so an
+ * opacity on text makes it fainter than what was measured. Disabled controls
+ * (:disabled) need no entry.
+ * @type {Record<string, string>}
+ */
+export const FADED = {
+  ".chrome-logo": ICON,
+  ".session-tab-icon": ICON,
+  ".session-tab.active .session-tab-icon": ICON,
+  ".session-tab:hover .session-tab-close": ICON,
+  ".session-tab.active .session-tab-close": ICON,
+  ".trace-summary::after": ICON,
+  ".tool-trace-list .tool-head:hover .tool-chev": ICON,
+  ".tool-trace-list .tool-head.open .tool-chev": ICON,
+  ".pill .chev": ICON,
+  ".pill .ico": ICON,
+  "#send.is-busy:hover::after": ICON,
+  ".menu-item .mi:not(.mode-icon)": ICON,
+  ".menu-item .mi.mode-icon": ICON,
+  ".menu-item .mi.effort-icon": ICON,
+  ".menu-row-fast .effort-fast": ICON,
+  ".effort-fast-mark": ICON,
+  ".session-row:hover .session-row-del": ICON,
+  ".sa-edge.dim": ICON,
+  ".sa-now span": ICON,
+  ".todos-chip-chev": ICON,
+  ".tool-chev": ICON,
+  ".nav-logo": ICON,
+  ".nav-ico": ICON,
+  ".stat-ico": ICON,
+  ".orch-row-dot": ICON,
+  ".rail-session::before": ICON,
+  ".rail-session-row:hover .rail-session-del": ICON,
+  ".rail-session-del:focus-visible": ICON,
+  "button.primary:hover": FILLED,
+  ".start-action-primary:hover": FILLED,
+  '#app[data-loading="true"] .view-switch': WAITS,
+  '#app[data-loading="true"] #composer-wrap': WAITS,
+  '.project-chip[data-opening="true"] .project-glyph': WAITS,
+  '.start-card[data-busy="true"] .start-brand': WAITS,
+  '.start-card[data-busy="true"] .start-lead': WAITS,
+  '.start-card[data-busy="true"] .start-actions': WAITS,
+  '.start-card[data-busy="true"] .start-recent': WAITS,
+  '.start-card[data-busy="true"] .start-action': WAITS,
+  '.start-card[data-busy="true"] .start-recent-item': WAITS,
+  ".orch-model-row.dimmed": "cannot be chosen: the list is full",
+  ".sa-node.dim": "steps back while another agent is chosen, whole again after",
+  '.project-chip[data-state="closed"] .project-tile': "a letter in a square; the name beside it is whole",
+  '.project-chip[data-state="closed"]:hover .project-tile': "a letter in a square; the name beside it is whole",
+};
+
+/** The selectors a sheet makes see-through, frames of a movement left out. */
+export function fadedSelectors(css) {
+  const out = [];
+  for (const { selectors, body } of cssRules(css)) {
+    const value = (body.match(/(?:^|[;\s])opacity\s*:\s*([^;]+)/) || [])[1];
+    if (!value || /^(?:0|1|1\.0|0%|100%)\s*(?:!important)?$/.test(value.trim())) continue;
+    for (const one of selectors) {
+      if (!/^(?:from|to|[\d.]+%)$/.test(one) && !/:disabled/.test(one)) out.push(one);
+    }
+  }
+  return out;
+}

@@ -6,7 +6,9 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { loadBundle, ready } from "./harness.mjs";
+import path from "node:path";
+import { loadBundle, ready, repoRoot } from "./harness.mjs";
+import { contrast, themeBlocks } from "../contrast.mjs";
 
 test("the terminal's own rules reach the page without a <style>", async () => {
   const b = await ready(loadBundle());
@@ -35,4 +37,23 @@ test("the terminal's own rules reach the page without a <style>", async () => {
   style.remove();
   assert.equal(real.adoptedStyleSheets.join(), "page", "a closed terminal leaves its rules behind");
   assert.equal(style.removed, true);
+});
+
+// Labels are printed as black on a colour. Black was the second text's grey,
+// which is as bright as the colours are.
+test("black reads on every colour of the terminal, in both themes", async () => {
+  const b = await ready(loadBundle());
+  const { dark, light } = themeBlocks(path.join(repoRoot, "ui", "vscode", "media", "tokens.css"));
+  // The light theme's colours are dark enough to be read as text on a white
+  // ground, so black on them stays weak: 2.23 on green is what there is.
+  for (const [name, tokens, least] of [["dark", dark, 4.5], ["light", light, 2.2]]) {
+    const theme = b.globalFn("__orchTerminalColours")((role) => tokens[role]);
+    for (const ground of ["green", "yellow", "red", "blue", "magenta", "cyan"]) {
+      const got = contrast(theme.black, theme[ground]);
+      assert.ok(got >= least, `${name}: black on ${ground} is ${got.toFixed(2)}:1`);
+    }
+    assert.ok(contrast(theme.brightBlack, theme.background) >= 4.5, name + ": bright black is the grey text");
+  }
+  assert.equal(dark["--term-black"], dark["--card"]);
+  assert.equal(light["--term-black"], light["--foreground"]);
 });

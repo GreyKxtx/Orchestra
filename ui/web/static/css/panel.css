@@ -395,7 +395,7 @@
 }
 @media(prefers-reduced-motion:no-preference) {
   .wf-tab, .wf-list button:nth-child(-n+12) { animation:studio-open .2s both; }
-  .wf-list button:nth-child(n+4):nth-child(-n+12) { animation-delay:35ms; }
-  .wf-list button:nth-child(n+8):nth-child(-n+12) { animation-delay:65ms; }
+  .wf-list button:nth-child(n+4):nth-child(-n+12) { animation-delay:25ms; }
+  .wf-list button:nth-child(n+8):nth-child(-n+12) { animation-delay:50ms; }
   .desk-terminal { transition:height .22s ease-out; }
 }

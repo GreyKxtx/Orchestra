@@ -138,6 +138,7 @@ body.vscode-high-contrast {
   --syn-key: #8fb4ee;
   --syn-cm: #8d9a86;
   --syn-cyan: #7fc4cf;
+  --term-black: #222327; /* the terminal's black: its own ground, as black is */
 }
 
 /* ---- light --------------------------------------------------------------- */
@@ -182,6 +183,7 @@ body.vscode-high-contrast {
     --syn-key: #2b57a5;
     --syn-cm: #5f6d58;
     --syn-cyan: #1f6470;
+    --term-black: #191a1a;
   }
 }
 
@@ -226,6 +228,7 @@ body.vscode-high-contrast-light {
   --syn-key: #2b57a5;
   --syn-cm: #5f6d58;
   --syn-cyan: #1f6470;
+  --term-black: #191a1a;
 }
 
 /* ---- what the browser draws ---------------------------------------------- */

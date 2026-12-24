@@ -17,7 +17,7 @@ import path from "path";
 import { fileURLToPath } from "url";
 import { catalogueKeys, markupKeys } from "../../vscode/scripts/i18n-keys.mjs";
 import { sharedDir, sharedSource } from "../../vscode/scripts/shared-source.mjs";
-import { PAIRS, contrast, themeBlocks } from "./contrast.mjs";
+import { PAIRS, contrast, themeBlocks, cssRules, fadedSelectors, FADED } from "./contrast.mjs";
 import { iconNames, iconCallSites, strayIconSvgs } from "../../vscode/scripts/icon-names.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -453,28 +453,95 @@ if (fs.existsSync(bundle)) {
   if (clean) console.log(`ok   the sheets use the two bundled faces, ${faces.length} files`);
 }
 
-// 11. What moves once is over in a quarter of a second. What repeats while
-// something runs is a sign of work, not a movement, and is left alone.
+// The sheets the pages are drawn with, tokens.css aside.
+const drawn = [
+  ...["chat.css", "settings.css"].map((name) => path.join(repo, "ui", "vscode", "media", name)),
+  ...["rail.css", "settings-theme.css"].map((name) => path.join(root, name)),
+  ...fs.readdirSync(path.join(root, "css")).map((name) => path.join(root, "css", name)),
+].map((file) => ({ name: path.relative(repo, file), css: fs.readFileSync(file, "utf8") }));
+
+// 11. What moves once is over in a quarter of a second, the wait before it
+// included. What repeats while something runs is a sign of work, not a
+// movement, and is left alone.
 {
-  const media = path.join(repo, "ui", "vscode", "media");
-  const sheets = [path.join(media, "chat.css"), path.join(media, "settings.css"), path.join(root, "rail.css"), path.join(root, "settings-theme.css")];
-  for (const name of fs.readdirSync(path.join(root, "css"))) sheets.push(path.join(root, "css", name));
+  const tokens = fs.readFileSync(path.join(repo, "ui", "vscode", "media", "tokens.css"), "utf8");
+  const steps = new Map([...tokens.matchAll(/(--t-[\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2]]));
+  const times = (text) =>
+    [...text.matchAll(/(\d*\.?\d+)(ms|s)\b/g)].map((t) => Number(t[1]) * (t[2] === "s" ? 1000 : 1));
+  // Rows are staggered by their number, so a row's delay belongs to the
+  // movement its list declares.
+  const list = (selector) => selector.replace(/:nth-(?:last-)?child\([^)]*\)/g, "");
   let clean = true;
-  for (const file of sheets) {
-    const css = fs.readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/cubic-bezier\([^)]*\)/g, "ease");
-    for (const m of css.matchAll(/\b(?:transition|animation)\s*:\s*([^;}]+)/g)) {
-      for (const one of m[1].split(",")) {
-        if (/\binfinite\b/.test(one)) continue;
-        // The time it takes and the time it waits.
-        const total = [...one.matchAll(/(\d*\.?\d+)(ms|s)\b/g)].reduce((sum, t) => sum + Number(t[1]) * (t[2] === "s" ? 1000 : 1), 0);
-        if (total > 250.5) {
-          clean = false;
-          fail(`${path.relative(repo, file)} moves for ${Math.round(total)} ms: ${one.trim()}`);
+  for (const { name, css } of drawn) {
+    /** @type {Map<string, { endless: boolean, runs: number, waits: number }>} */
+    const moves = new Map();
+    const parts = [];
+    for (const { selectors, body } of cssRules(css)) {
+      const plain = body.replace(/cubic-bezier\([^)]*\)/g, "ease").replace(/var\((--t-[\w-]+)\)/g, (all, n) => steps.get(n) || all);
+      for (const m of plain.matchAll(/(?:^|[;\s])(transition|animation)(-delay|-duration)?\s*:\s*([^;]+)/g)) {
+        for (const selector of selectors) {
+          const key = m[1] + " " + list(selector);
+          if (m[2]) {
+            parts.push({ key, selector, part: m[2], time: Math.max(0, ...times(m[3])) });
+            continue;
+          }
+          for (const one of m[3].split(",")) {
+            const [runs = 0, waits = 0] = times(one);
+            const endless = /\binfinite\b/.test(one);
+            if (!endless && runs + waits > 250.5) {
+              clean = false;
+              fail(`${name} moves for ${Math.round(runs + waits)} ms: ${selector}`);
+            }
+            const had = moves.get(key);
+            if (!had || runs > had.runs) moves.set(key, { endless, runs, waits });
+          }
         }
       }
     }
+    for (const { key, selector, part, time } of parts) {
+      const move = moves.get(key);
+      if (move && move.endless) continue;
+      const total = !move ? Infinity : part === "-delay" ? move.runs + time : move.waits + time;
+      if (total > 250.5) {
+        clean = false;
+        fail(`${name} ${move ? `moves for ${Math.round(total)} ms` : "times a movement no rule here declares"}: ${selector}`);
+      }
+    }
   }
-  if (clean) console.log("ok   nothing that moves once takes longer than 250 ms");
+  if (clean) console.log("ok   nothing that moves once takes longer than 250 ms, its delay included");
+}
+
+// 12. Text is drawn as strong as section 9 measured it. An opacity on it is
+// not in the measure, so each one is named in contrast.mjs with its reason.
+{
+  let clean = true;
+  const seen = new Set();
+  for (const { name, css } of drawn) {
+    for (const selector of fadedSelectors(css)) {
+      seen.add(selector);
+      if (!Object.hasOwn(FADED, selector)) {
+        clean = false;
+        fail(`${name}: ${selector} is see-through; give text a colour that reads, or name it in FADED`);
+      }
+    }
+  }
+  for (const selector of Object.keys(FADED)) {
+    if (!seen.has(selector)) {
+      clean = false;
+      fail(`contrast.mjs: FADED names ${selector}, which no sheet makes see-through`);
+    }
+  }
+  if (clean) console.log(`ok   no text is see-through; ${seen.size} other places are, each with a reason`);
+}
+
+// 13. The chosen row of a menu is told from the row under the pointer, which
+// has the same wash, by a bar. The button that opened the menu has none.
+{
+  const chat = cssRules(drawn[0].css);
+  const bar = (selector) => chat.some((r) => r.selectors.includes(selector) && /box-shadow\s*:\s*inset 2px 0/.test(r.body));
+  if (!bar(".menu-item.selected")) fail("chat.css: .menu-item.selected has no bar, so it looks like the row under the pointer");
+  else if (bar(".pill.open")) fail("chat.css: .pill.open has the bar of a chosen row");
+  else console.log("ok   the chosen row of a menu has a bar of its own");
 }
 
 if (failures > 0) {

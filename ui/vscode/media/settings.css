@@ -966,10 +966,6 @@ button.danger:hover {
   line-height: 1.4;
 }
 
-.mcp-card.remote-only {
-  opacity: 0.92;
-}
-
 .mcp-card-actions {
   display: flex;
   align-items: center;
