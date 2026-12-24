@@ -210,13 +210,17 @@ func (o *Overlay) CurrentContent(relSlash string) (string, bool) {
 }
 
 // ReadFile is relSlash as o sees it, for the runtime's checks (wsview.View):
-// staged in o or an owner, else on disk.
+// staged in o or an owner, else on disk, where a file that resolves outside
+// the project is fsutil.ErrOutsideWorkspace.
 func (o *Overlay) ReadFile(relSlash string) ([]byte, error) {
-	c, ok := o.currentContent(nil, wsview.Clean(relSlash))
-	if !ok {
+	rel := wsview.Clean(relSlash)
+	if c, _, ok := o.stagedContent(rel); ok {
+		return []byte(c), nil
+	}
+	if o.gone(rel) {
 		return nil, fmt.Errorf("%s: %w", relSlash, iofs.ErrNotExist)
 	}
-	return []byte(c), nil
+	return wsview.Disk(o.root).ReadFile(rel)
 }
 
 func (o *Overlay) discardLocked() {

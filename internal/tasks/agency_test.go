@@ -429,7 +429,7 @@ func TestAgency_SendMessageKeepsTheConversation(t *testing.T) {
 		t.Fatalf("the second message must continue the first conversation, got %+v", second)
 	}
 	var thread threadFile
-	if err := readJSONFile(filepath.Join(root, ".orchestra", "agency", "threads", "orchestrator__backend.json"), &thread); err != nil {
+	if err := readJSONFile(root, filepath.Join(root, ".orchestra", "agency", "threads", "orchestrator__backend.json"), &thread); err != nil {
 		t.Fatalf("thread not persisted: %v", err)
 	}
 	if len(thread.Messages) != 4 {

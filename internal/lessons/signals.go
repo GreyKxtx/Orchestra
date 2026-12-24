@@ -75,10 +75,13 @@ func bumpSignal(projectRoot, relDir, dept, key string) int {
 		return 0
 	}
 	dir := filepath.Join(projectRoot, filepath.FromSlash(relDir))
+	path := filepath.Join(dir, dept+".log")
+	if checkLogWrite(projectRoot, path) != nil {
+		return 0
+	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return 0
 	}
-	path := filepath.Join(dir, dept+".log")
 	unlock, err := fsutil.LockFile(path + ".lock")
 	if err != nil {
 		return 0
@@ -124,6 +127,9 @@ func ClearAntiPatternSignals(projectRoot, dept string) {
 		return
 	}
 	path := filepath.Join(projectRoot, filepath.FromSlash(signalsRelDir), NormalizeDept(dept)+".log")
+	if fsutil.CheckWriteInWorkspace(projectRoot, path) != nil {
+		return
+	}
 	_ = os.Remove(path)
 }
 

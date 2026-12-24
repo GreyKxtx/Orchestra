@@ -1,6 +1,7 @@
 package tasks
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/orchestra/orchestra/internal/orchestrastate"
 	"github.com/orchestra/orchestra/internal/wsview"
+	"github.com/orchestra/orchestra/patch/fsutil"
 )
 
 // Brief completeness gate (spec §6.2, checklist 15): a Lead must not spawn
@@ -56,8 +58,8 @@ func checkBriefCompleteness(projectRoot string, v wsview.View, wo *WorkOrder) er
 	if instance == "" {
 		return nil
 	}
-	required, playbookRel := briefRequiredFields(v, instance)
-	if len(required) == 0 {
+	required, playbookRel, readErr := briefRequiredFields(v, instance)
+	if readErr == nil && len(required) == 0 {
 		return nil
 	}
 	st, found, err := orchestrastate.Load(projectRoot)
@@ -66,7 +68,13 @@ func checkBriefCompleteness(projectRoot string, v wsview.View, wo *WorkOrder) er
 			return nil
 		}
 	}
-	briefRel, briefBody := findBrief(v, instance)
+	if readErr != nil {
+		return briefRefusal(readErr)
+	}
+	briefRel, briefBody, readErr := findBrief(v, instance)
+	if readErr != nil {
+		return briefRefusal(readErr)
+	}
 	if briefRel == "" {
 		return fmt.Errorf("runtime_guard: brief_completeness — %s declares brief_required_fields but no Implementation Brief found under %s/%s/; "+
 			"unblock: Lead writes the brief (brief.md) | user waiver 'brief_completeness'",
@@ -86,21 +94,29 @@ func checkBriefCompleteness(projectRoot string, v wsview.View, wo *WorkOrder) er
 	return nil
 }
 
+func briefRefusal(err error) error {
+	return fmt.Errorf("runtime_guard: brief_completeness — %w; unblock: put the file itself inside the project | user waiver 'brief_completeness'", err)
+}
+
 // briefRequiredFields reads brief_required_fields from the instance playbook,
-// falling back to the dept-type playbook (frontend@web.md → frontend.md).
-func briefRequiredFields(v wsview.View, instance string) (fields []string, playbookRel string) {
+// falling back to the dept-type playbook (frontend@web.md → frontend.md). A
+// playbook that leads out of the project is an error, not a missing one.
+func briefRequiredFields(v wsview.View, instance string) (fields []string, playbookRel string, err error) {
 	for _, name := range playbookCandidates(instance) {
 		rel := playbooksRelDir + "/" + name + ".md"
 		data, err := v.ReadFile(rel)
+		if errors.Is(err, fsutil.ErrOutsideWorkspace) {
+			return nil, rel, err
+		}
 		if err != nil {
 			continue
 		}
 		if f := parseBriefRequiredFields(string(data)); len(f) > 0 {
-			return f, rel
+			return f, rel, nil
 		}
-		return nil, rel // playbook exists but does not opt in
+		return nil, rel, nil // playbook exists but does not opt in
 	}
-	return nil, ""
+	return nil, "", nil
 }
 
 func playbookCandidates(instance string) []string {
@@ -136,17 +152,20 @@ func parseBriefRequiredFields(body string) []string {
 
 // findBrief locates the Implementation Brief for an instance:
 // .orchestra/specs/{instance}/brief.md, then the dept-type variants.
-func findBrief(v wsview.View, instance string) (rel, body string) {
+func findBrief(v wsview.View, instance string) (rel, body string, err error) {
 	for _, dir := range playbookCandidates(instance) {
 		for _, name := range []string{"brief.md", "implementation_brief.md"} {
 			r := specsRelDir + "/" + dir + "/" + name
 			data, err := v.ReadFile(r)
+			if errors.Is(err, fsutil.ErrOutsideWorkspace) {
+				return "", "", err
+			}
 			if err == nil {
-				return r, string(data)
+				return r, string(data), nil
 			}
 		}
 	}
-	return "", ""
+	return "", "", nil
 }
 
 // briefHasSection reports whether the brief contains a non-empty "## <field>"

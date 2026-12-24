@@ -39,17 +39,22 @@ func TestImport_StaysInsideItsRoot(t *testing.T) {
 	store := NewStore(root, "", DefaultConfig())
 
 	const refused = "(import error: outside the project)"
-	check := func(name, got, line string) {
+	refusedAs := func(name, got, line, note string) {
 		t.Helper()
 		if strings.Contains(got, "SECRET") {
 			t.Errorf("%s: a file outside was read: %q", name, got)
 		}
-		if !strings.Contains(got, line+" "+refused) {
+		if !strings.Contains(got, line+" "+note) {
 			t.Errorf("%s: want the line kept and marked, got %q", name, got)
 		}
 		if strings.Contains(got, base) {
 			t.Errorf("%s: the note gives the path away: %q", name, got)
 		}
+	}
+
+	check := func(name, got, line string) {
+		t.Helper()
+		refusedAs(name, got, line, refused)
 	}
 
 	for _, line := range []string{"@import ../../secret.md", "@import out/secret.md", "@import ../../absent.md"} {
@@ -67,7 +72,8 @@ func TestImport_StaysInsideItsRoot(t *testing.T) {
 	check("nested directory", store.LazyOrchestra(sub), "@import ../../../secret.md")
 
 	writeUserOrchestra(t, home, "@import ../secret.md")
-	check("user file", store.sliceLayer(layerUserOrchestra, 4096), "@import ../secret.md")
+	// The user's file has no project: its own folder is what bounds it.
+	refusedAs("user file", store.sliceLayer(layerUserOrchestra, 4096), "@import ../secret.md", "(import error: outside ~/.orchestra)")
 
 	writeUserOrchestra(t, home, "@import mine.md")
 	writeFile(t, filepath.Join(home, ".orchestra", "mine.md"), "USER-IMPORT")

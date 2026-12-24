@@ -49,6 +49,13 @@ func appendDeptScratchpadEntry(workspaceRoot, relPath, line string, done bool) e
 		return nil
 	}
 	abs := filepath.Join(workspaceRoot, filepath.FromSlash(relPath))
+	// The append reads the file and replaces it: through a link, outside text
+	// would become the project's.
+	for _, p := range []string{abs, abs + ".lock"} {
+		if err := fsutil.CheckWriteInWorkspace(workspaceRoot, p); err != nil {
+			return err
+		}
+	}
 	if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
 		return err
 	}
@@ -60,7 +67,7 @@ func appendDeptScratchpadEntry(workspaceRoot, relPath, line string, done bool) e
 	}
 	defer unlock()
 	var content string
-	if b, err := os.ReadFile(abs); err == nil {
+	if b, err := fsutil.ReadInWorkspace(workspaceRoot, abs); err == nil {
 		content = string(b)
 	} else if os.IsNotExist(err) {
 		instance := strings.TrimSuffix(filepath.Base(abs), ".md")

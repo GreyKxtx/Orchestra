@@ -43,7 +43,10 @@ type consentAnswer struct {
 func (a *Agent) askPhaseConsents(ctx context.Context, prev, next *orchestrastate.State) (phaseConsents, error) {
 	res := phaseConsents{granted: map[string]bool{}}
 	view := a.tools.View(a.staging())
-	needs := orchestrastate.NeedsConsent(a.tools.WorkspaceRoot(), view, a.opts.PhaseEnforcement, prev, next)
+	needs, err := orchestrastate.NeedsConsent(a.tools.WorkspaceRoot(), view, a.opts.PhaseEnforcement, prev, next)
+	if err != nil {
+		return res, err
+	}
 	if len(needs) == 0 {
 		return res, nil
 	}

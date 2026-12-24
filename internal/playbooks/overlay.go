@@ -9,6 +9,7 @@ import (
 	"github.com/orchestra/orchestra/internal/decisions"
 	"github.com/orchestra/orchestra/internal/lessons"
 	"github.com/orchestra/orchestra/internal/wsview"
+	"github.com/orchestra/orchestra/patch/fsutil"
 )
 
 const (
@@ -106,6 +107,10 @@ func listPlaybookDepts(root string) []string {
 				continue
 			}
 			if e.Name() == "conventions.md" {
+				continue
+			}
+			// The name itself goes into the prompt.
+			if _, err := fsutil.ReadInWorkspace(root, filepath.Join(dir, e.Name())); err != nil {
 				continue
 			}
 			dept := lessons.NormalizeDept(strings.TrimSuffix(e.Name(), ".md"))

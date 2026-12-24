@@ -94,6 +94,10 @@ func (a *App) cmdShowMemory() tea.Cmd {
 			continue
 		}
 		st, err := os.Stat(p.path)
+		// A project's file that leads out of it does not reach the model.
+		if err == nil && p.label != "orchestra-user" && p.label != "global" {
+			_, err = fsutil.ReadInWorkspace(root, p.path)
+		}
 		if err != nil {
 			b.WriteString(fmt.Sprintf("  %s: —\n", p.label))
 			continue
@@ -102,7 +106,7 @@ func (a *App) cmdShowMemory() tea.Cmd {
 	}
 	// Pinned facts preview
 	agentPath := filepath.Join(root, ".orchestra", "memory", "agent.md")
-	if raw, err := os.ReadFile(agentPath); err == nil {
+	if raw, err := fsutil.ReadInWorkspace(root, agentPath); err == nil {
 		pins := memory.PinnedEntries(string(raw))
 		if len(pins) > 0 {
 			b.WriteString("\nPinned facts:\n")

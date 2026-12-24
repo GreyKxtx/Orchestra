@@ -57,10 +57,10 @@ func TestGates_ReadTheStagedArtifacts(t *testing.T) {
 	}
 	next = &State{Phase: PhaseDocumentation}
 	prev := &State{Phase: PhaseDiscovery}
-	if needs := NeedsConsent(root, disk, EnforcementStrict, prev, next); len(needs) != 0 {
+	if needs, _ := NeedsConsent(root, disk, EnforcementStrict, prev, next); len(needs) != 0 {
 		t.Fatalf("there is no PRD on disk to approve: %+v", needs)
 	}
-	needs := NeedsConsent(root, view, EnforcementStrict, prev, next)
+	needs, _ := NeedsConsent(root, view, EnforcementStrict, prev, next)
 	if len(needs) != 1 || needs[0].Kind != ConsentPRD {
 		t.Fatalf("the staged PRD is what the user is asked about: %+v", needs)
 	}

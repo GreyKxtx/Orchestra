@@ -50,6 +50,9 @@ func ClearRuleSignal(projectRoot, dept, key string) {
 		return
 	}
 	path := filepath.Join(projectRoot, filepath.FromSlash(ruleSignalsRelDir), NormalizeDept(dept)+".log")
+	if checkLogWrite(projectRoot, path) != nil {
+		return
+	}
 	unlock, err := fsutil.LockFile(path + ".lock")
 	if err != nil {
 		return

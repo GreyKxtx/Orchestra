@@ -38,23 +38,29 @@ const maxImportDepth = 3
 // not take project instructions down with it. The note goes to the model, so
 // it names no path of this computer.
 func expandImports(content, dir, root string) string {
+	return expandImportsWithin(content, dir, root, "the project")
+}
+
+// expandImportsWithin is expandImports for a root that the note about a path
+// outside it calls boundary.
+func expandImportsWithin(content, dir, root, boundary string) string {
 	// Both absolute, or a relative root would refuse every import.
 	absRoot, errRoot := filepath.Abs(root)
 	absDir, errDir := filepath.Abs(dir)
 	if errRoot != nil || errDir != nil {
 		return content
 	}
-	return expandImportsDepth(content, absDir, absRoot, 0, nil)
+	return expandImportsDepth(content, absDir, absRoot, boundary, 0, nil)
 }
 
-func expandImportsDepth(content, dir, root string, depth int, stack []string) string {
+func expandImportsDepth(content, dir, root, boundary string, depth int, stack []string) string {
 	return importMacro.ReplaceAllStringFunc(content, func(match string) string {
 		sm := importMacro.FindStringSubmatch(match)
 		prefix, rel := sm[1], sm[2]
 
 		abs, _, err := fsutil.ResolveInWorkspace(root, filepath.Join(dir, filepath.FromSlash(rel)))
 		if err != nil {
-			return match + " (import error: outside the project)"
+			return match + " (import error: outside " + boundary + ")"
 		}
 		for _, prev := range stack {
 			if prev == abs {
@@ -71,7 +77,7 @@ func expandImportsDepth(content, dir, root string, depth int, stack []string) st
 		if err != nil {
 			return match + " (import error: cannot read the file)"
 		}
-		expanded := expandImportsDepth(strings.TrimSpace(string(data)), filepath.Dir(abs), root, depth+1, append(stack, abs))
+		expanded := expandImportsDepth(strings.TrimSpace(string(data)), filepath.Dir(abs), root, boundary, depth+1, append(stack, abs))
 		return prefix + expanded
 	})
 }

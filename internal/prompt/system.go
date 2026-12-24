@@ -119,7 +119,7 @@ func LoadModeSystemOverride(workspaceRoot, mode string) string {
 	if workspaceRoot == "" || strings.TrimSpace(mode) == "" {
 		return ""
 	}
-	data, err := os.ReadFile(ModeSystemOverridePath(workspaceRoot, mode))
+	data, err := fsutil.ReadInWorkspace(workspaceRoot, ModeSystemOverridePath(workspaceRoot, mode))
 	if err != nil {
 		return ""
 	}
@@ -133,7 +133,7 @@ func LoadSystemOverride(workspaceRoot string) string {
 	if workspaceRoot == "" {
 		return ""
 	}
-	data, err := os.ReadFile(SystemOverridePath(workspaceRoot))
+	data, err := fsutil.ReadInWorkspace(workspaceRoot, SystemOverridePath(workspaceRoot))
 	if err != nil {
 		return ""
 	}

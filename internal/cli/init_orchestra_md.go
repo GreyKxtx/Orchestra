@@ -34,12 +34,16 @@ func renderOrchestraTemplate(languages []string) string {
 // already has real content: ORCHESTRA.md wins that fallback at runtime
 // (memory.FindProjectInstructions), so writing an empty stub would shadow
 // working instructions instead of adding to them. Returns the action taken
-// ("created", "would-create", or "exists") and, for "exists" via a
+// ("created", "would-create", "exists", or
+// "outside" for one that leads out of the project and so is not read) and, for "exists" via a
 // fallback, which file was found (empty when ORCHESTRA.md itself is what
 // exists). Never writes anything under dryRun.
 func ensureOrchestraMD(projectRoot string, dryRun bool, languages []string) (action, foundFallback string, err error) {
 	path := filepath.Join(projectRoot, "ORCHESTRA.md")
 	if _, statErr := os.Stat(path); statErr == nil {
+		if fsutil.CheckWriteInWorkspace(projectRoot, path) != nil {
+			return "outside", "", nil
+		}
 		return "exists", "", nil
 	} else if !os.IsNotExist(statErr) {
 		return "", "", statErr
@@ -69,6 +73,8 @@ func reportOrchestraMD(action, foundFallback string) {
 		fmt.Println("Created ORCHESTRA.md — edit it with your stack, build/test commands, and conventions.")
 	case "would-create":
 		fmt.Println("[dry-run] would create ORCHESTRA.md")
+	case "outside":
+		fmt.Println("ORCHESTRA.md leads outside the project — Orchestra does not read it. Keep the file inside the project.")
 	case "exists":
 		if foundFallback != "" {
 			fmt.Printf("%s already provides project instructions — Orchestra reads it; not creating ORCHESTRA.md.\n", foundFallback)

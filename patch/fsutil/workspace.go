@@ -8,6 +8,13 @@ import (
 	"strings"
 )
 
+// escapeError is a path that leads out of the workspace: errors.Is finds it as
+// ErrOutsideWorkspace.
+type escapeError string
+
+func (e escapeError) Error() string        { return string(e) }
+func (e escapeError) Is(target error) bool { return target == ErrOutsideWorkspace }
+
 // ResolveInWorkspace resolves p under workspaceRoot with lexical + realpath checks.
 // Returns absolute path, workspace-relative slash path, and error on escape.
 func ResolveInWorkspace(workspaceRoot, p string) (abs string, relSlash string, err error) {
@@ -28,7 +35,7 @@ func ResolveInWorkspace(workspaceRoot, p string) (abs string, relSlash string, e
 
 	rel, err := filepath.Rel(workspaceRoot, abs)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
-		return "", "", fmt.Errorf("path escapes workspace: %s", p)
+		return "", "", escapeError(fmt.Sprintf("path escapes workspace: %s", p))
 	}
 
 	rootAbs, err := filepath.Abs(workspaceRoot)
@@ -47,7 +54,7 @@ func ResolveInWorkspace(workspaceRoot, p string) (abs string, relSlash string, e
 
 	if realAbs, err := RealPath(absAbs); err == nil {
 		if !isWithinRoot(rootReal, realAbs) {
-			return "", "", fmt.Errorf("path escapes workspace via symlink: %s", p)
+			return "", "", escapeError(fmt.Sprintf("path escapes workspace via symlink: %s", p))
 		}
 	} else if os.IsNotExist(err) {
 		dir := absAbs
@@ -62,7 +69,7 @@ func ResolveInWorkspace(workspaceRoot, p string) (abs string, relSlash string, e
 			if st, statErr := os.Stat(parentDir); statErr == nil && st.IsDir() {
 				if realDir, eerr := RealPath(parentDir); eerr == nil {
 					if !isWithinRoot(rootReal, realDir) {
-						return "", "", fmt.Errorf("path escapes workspace via parent symlink: %s", p)
+						return "", "", escapeError(fmt.Sprintf("path escapes workspace via parent symlink: %s", p))
 					}
 				}
 				break

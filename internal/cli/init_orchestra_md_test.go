@@ -167,3 +167,23 @@ func TestEnsureOrchestraMD_DoesNotWriteThroughADanglingLink(t *testing.T) {
 		t.Error("a file appeared outside the project")
 	}
 }
+
+// The model does not read a link that leads out, so init must not call it an
+// instruction file that exists.
+func TestEnsureOrchestraMD_SaysALinkOutOfTheProjectIsNotRead(t *testing.T) {
+	root, target := t.TempDir(), filepath.Join(t.TempDir(), "rules.md")
+	if err := os.WriteFile(target, []byte("mine"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, filepath.Join(root, "ORCHESTRA.md")); err != nil {
+		t.Skipf("cannot make a file symlink here: %v", err)
+	}
+	for _, dryRun := range []bool{true, false} {
+		if action, _, err := ensureOrchestraMD(root, dryRun, nil); err != nil || action != "outside" {
+			t.Errorf("dryRun=%v: %q, %v", dryRun, action, err)
+		}
+	}
+	if got, _ := os.ReadFile(target); string(got) != "mine" {
+		t.Errorf("the file outside was changed: %q", got)
+	}
+}
