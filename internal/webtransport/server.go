@@ -19,6 +19,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/orchestra/orchestra/internal/core"
 	"github.com/orchestra/orchestra/internal/projects"
+	"github.com/orchestra/orchestra/internal/uistate"
 	"github.com/orchestra/orchestra/protocol/jsonrpc"
 )
 
@@ -62,6 +63,9 @@ type Options struct {
 	// what it opened, and DELETE ?forget=1 removes an entry. Nil keeps the
 	// open-only behaviour, which is what a caller with no persistence wants.
 	Known *projects.Store
+	// UIState keeps the window's settings (see uistate.go). Nil: they read as
+	// empty and cannot be written.
+	UIState *uistate.Store
 }
 
 func Serve(ctx context.Context, opts Options) (baseURL string, stop func() error, err error) {
@@ -234,6 +238,8 @@ func Serve(ctx context.Context, opts Options) (baseURL string, stop func() error
 		// which is what makes a closed tab fail permission requests closed.
 		_ = srv.Serve(connCtx)
 	}))
+
+	registerUIState(mux, token, opts)
 
 	if opts.Registry != nil {
 		// requireToken then requireSameOrigin: the cookie is SameSite=Strict,
