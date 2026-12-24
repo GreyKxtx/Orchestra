@@ -154,7 +154,8 @@ const FIELD_AT = {
   mcpEnabled: (w) => w.one('[data-server="gh"]'),
   mcpName: (w) => (w.open("server:gh"), w.field("mcpName:gh")),
   mcpCommand: (w) => w.field("mcpCommand:gh"),
-  mcpEnv: (w) => w.field("mcpEnv:gh"),
+  // With no variable yet, the row is its "add" button.
+  mcpEnv: (w) => w.row("mcpEnv:gh").querySelector("[data-env-add]"),
 };
 
 /** Fields of the editor's panel with nothing behind them on the web. */
@@ -753,6 +754,7 @@ test("a server's variables are covered until asked for, and saved exactly as the
   assert.doesNotMatch(w.row("server:gh").textContent, /planted-token/);
   const save = () => (w.row("server:gh").querySelector('[data-act="upsertMCP"]').click(), w.last("upsertMCP").env);
   assert.equal(save(), "API_TOKEN=planted-token-value\nPLAIN=a=b c", "covered is how it looks, not what is saved");
+  w.settle("upsertMCP", true);
   row.querySelector("[data-env-show]").click();
   assert.deepEqual([value(0).type, value(1).type], ["text", "password"], "one value at a time");
   row.querySelector("[data-env-show]").click();
