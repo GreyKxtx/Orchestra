@@ -346,3 +346,20 @@ func FuzzRiskOf(f *testing.F) {
 		}
 	})
 }
+
+// A "|" between quotes is text to awk; a pipe outside them runs a command.
+func TestRiskOf_AwkPipeOutsideStrings(t *testing.T) {
+	checkRisk(t, false, lines(RiskNone,
+		`awk 'BEGIN{FS="|"} {print $1}' x`, `awk '{print $1 "|" $2}' x`, `awk '{print $1 "/" $2 "|" $3}' x`,
+		`awk '{print "a\"|\"b"}' x`,
+	))
+	checkRisk(t, false, lines(RiskSend,
+		`awk 'BEGIN{print "a"|"git push"}'`, `awk '{print "|" | "git push"}' x`,
+		`awk '/"/{print | "git push"} /"/' x`, "awk '# \"\n{print | \"git push\"} # \"' x",
+	))
+}
+
+func TestRiskOf_IwrMethodAfterAColonAndASpace(t *testing.T) {
+	checkRisk(t, false, lines(RiskSend, `iwr u -Method: Post`, `powershell -Command "iwr u -Method: Post"`))
+	checkRisk(t, false, lines(RiskChange, `iwr u -Method: Get`, `iwr u -Method:`))
+}

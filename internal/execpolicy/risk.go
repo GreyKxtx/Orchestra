@@ -735,7 +735,24 @@ func (j *judge) gitSettings(args []string) finding {
 // ---- What each program does ----
 
 // awkPipe: print | "command", and "command" | getline.
-var awkPipe = regexp.MustCompile(`(?:^|[^|])\|&?\s*"|"\s*\|&?\s*getline`)
+var (
+	awkPipe   = regexp.MustCompile(`(?:^|[^|])\|&?\s*"|"\s*\|&?\s*getline`)
+	awkString = regexp.MustCompile(`"(?:\\.|[^"\\\n])*"`)
+)
+
+// awkPipes: a "|" inside a string is text (FS="|"). A regular expression or a
+// comment may hold a quote of its own, and the strings would be paired wrongly:
+// where a "/" or a lone quote is left over, the text counts as it stands.
+func awkPipes(code string) bool {
+	if !awkPipe.MatchString(code) {
+		return false
+	}
+	rest := awkString.ReplaceAllString(code, "\x00")
+	if strings.ContainsAny(rest, `/"`) {
+		return true
+	}
+	return awkPipe.MatchString(strings.ReplaceAll(rest, "\x00", `""`))
+}
 
 func knownProgram(name string) bool {
 	if _, ok := tools[name]; ok || special[name] || plainSend[name] || strings.HasPrefix(name, "mkfs.") {
@@ -788,8 +805,8 @@ func (j *judge) program(name string, args []string) finding {
 				return send(name)
 			}
 			if hasPrefixAny(a, "-me", "-cu") {
-				_, method, attached := strings.Cut(a, ":")
-				if !attached && i+1 < len(args) {
+				_, method, _ := strings.Cut(a, ":")
+				if method == "" && i+1 < len(args) { // "-Method Post", "-Method: Post"
 					method = args[i+1]
 				}
 				if writes(method) {
@@ -829,7 +846,7 @@ func (j *judge) program(name string, args []string) finding {
 		}
 	case "awk", "gawk", "mawk":
 		for _, a := range args {
-			if strings.Contains(a, "system(") || awkPipe.MatchString(a) {
+			if strings.Contains(a, "system(") || awkPipes(a) {
 				return worse(j.scan(a), change(name, whyCode))
 			}
 		}

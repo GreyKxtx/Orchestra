@@ -211,3 +211,16 @@ func TestCommandsWindows_CaretBeforeSpace(t *testing.T) {
 		t.Fatalf("want git, push, x: %q %v", cmds, err)
 	}
 }
+
+// A caret with nothing but a space after it, where a command should start: the
+// program cmd.exe looks for is not the word that follows.
+func TestCommandAllowedWindows_CaretInPlaceOfAProgram(t *testing.T) {
+	for _, line := range []string{`^ go x`, "^\tgo x", `go x & ^ go x`, `>nul ^ go x`} {
+		if ok, _ := commandAllowedFor(line, nil, []string{"go"}, nil, true); ok {
+			t.Errorf("%q passed an allowlist of go", line)
+		}
+	}
+	if risk, _ := RiskOf(`^ git push`, nil, true); risk != RiskSend {
+		t.Errorf("^ git push = %d, want RiskSend", risk)
+	}
+}

@@ -233,6 +233,9 @@ func splitLine(line string, windows bool, rules lineRules) ([][]string, error) {
 				inWord = true
 				continue
 			case '^':
+				if !inWord && len(words) == 0 && (next() == ' ' || next() == '\t') {
+					return nil, fmt.Errorf("a caret where a command should start")
+				}
 				// A space after it still ends the word.
 				if i+1 < len(rs) && rs[i+1] != ' ' && rs[i+1] != '\t' {
 					cur.WriteRune(rs[i+1])
