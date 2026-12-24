@@ -212,9 +212,10 @@ func (a *Agent) gateHuman(ctx context.Context, c *gateCall, _ []llm.Message) str
 
 // refuseCall answers a call a gate refused: the denial goes into history and
 // the log, and counts toward the denied-repeat breaker.
-func (a *Agent) refuseCall(cb *guard.CircuitBreaker, history *[]llm.Message, toolCallID string, step int, c *gateCall, reason string) (serialToolOutcome, error) {
+func (a *Agent) refuseCall(cb *guard.CircuitBreaker, history *[]llm.Message, report *callReport, c *gateCall, reason string) (serialToolOutcome, error) {
+	toolCallID := report.id
 	// The UI showed the call start; without this its row spins until the turn ends.
-	a.reportCallDenied(step, c.name, toolCallID, reason)
+	a.reportCallDenied(report, reason)
 	*history = append(*history, llm.Message{
 		Role:       llm.RoleTool,
 		ToolCallID: toolCallID,

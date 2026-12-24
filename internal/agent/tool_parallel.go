@@ -166,12 +166,14 @@ func (a *Agent) runParallelToolBatch(ctx context.Context, cb *guard.CircuitBreak
 	// serial path runs, so a permission rule, a consent the run lacks or a
 	// tool the mode was not given refuses a call here exactly as it would
 	// alone. A gate that asks the user asks before anything fans out.
+	reports := make([]*callReport, len(calls))
 	for i, call := range calls {
+		reports[i] = a.announceCall(ctx, stepNum, digest.NormalizeToolName(call.Name), call.ID, call.Input)
 		gc := a.newGateCall(digest.NormalizeToolName(call.Name), call.Input)
 		if reason := a.runToolGates(ctx, gc, history); reason != "" {
 			denied[i] = true
 			results[i] = a.deniedToolResult(gc.name, call.Input, reason)
-			a.reportCallDenied(stepNum, gc.name, call.ID, reason)
+			a.reportCallDenied(reports[i], reason)
 		}
 	}
 	if a.opts.HooksRunner != nil {
@@ -184,12 +186,13 @@ func (a *Agent) runParallelToolBatch(ctx context.Context, cb *guard.CircuitBreak
 				// The fan-out below re-ranges over calls, so the rewritten
 				// input is what actually runs.
 				calls[i].Input = dec.Input
+				reports[i].info.Target = a.toolTarget(ctx, reports[i].name, dec.Input)
 				rewrote[i] = hookRewriteNote(dec)
 			}
 			if dec.Denied {
 				denied[i] = true
 				results[i] = formatToolDeniedJSON(call.Name, call.Input, hookDenialReason(dec))
-				a.reportCallDenied(stepNum, call.Name, call.ID, hookDenialReason(dec))
+				a.reportCallDenied(reports[i], hookDenialReason(dec))
 			}
 		}
 	}
@@ -235,7 +238,7 @@ func (a *Agent) runParallelToolBatch(ctx context.Context, cb *guard.CircuitBreak
 				a.opts.AgentLogger.LogToolCall(tc.Name, len(tc.Input), string(tc.Input))
 			}
 			a.recordBlocked(tc.Name, "read-only call repeated with identical arguments")
-			a.reportCallSkipped(stepNum, tc.Name, tc.ID, skippedRepeat)
+			a.reportCallSkipped(reports[i], skippedRepeat)
 			continue
 		}
 		wg.Add(1)
@@ -259,7 +262,10 @@ func (a *Agent) runParallelToolBatch(ctx context.Context, cb *guard.CircuitBreak
 				if a.opts.AgentLogger != nil {
 					a.opts.AgentLogger.LogToolCall(call.Name, len(call.Input), string(call.Input))
 				}
-				out, callErr := a.tools.Call(ctx, call.Name, call.Input)
+				out, took, callErr := timed(ctx, func(ctx context.Context) ([]byte, error) {
+					return a.tools.Call(ctx, call.Name, call.Input)
+				})
+				a.ran(ctx, reports[idx], took, out, callErr)
 				if callErr != nil {
 					a.observeWorkingTool(call.Name, call.Input, out, callErr)
 					return callErr
@@ -268,7 +274,7 @@ func (a *Agent) runParallelToolBatch(ctx context.Context, cb *guard.CircuitBreak
 					a.opts.AgentLogger.LogToolResult(call.Name, len(out), time.Since(started).Milliseconds(), "", string(out))
 				}
 				results[idx] = rewrote[idx] + a.prepareToolHistoryContent(call.Name, call.Input, out)
-				a.reportCallEnd(stepNum, toolCallCompletedStreamEvent(call.Name, call.ID, out, nil))
+				a.reportCallEnd(reports[idx], out, nil)
 				return nil
 			})
 			if err != nil {
@@ -277,7 +283,7 @@ func (a *Agent) runParallelToolBatch(ctx context.Context, cb *guard.CircuitBreak
 					a.opts.AgentLogger.LogToolResult(call.Name, 0, time.Since(started).Milliseconds(), err.Error(), "")
 				}
 				results[idx] = formatToolErrorJSON(call.Name, call.Input, err)
-				a.reportCallEnd(stepNum, toolCallCompletedStreamEvent(call.Name, call.ID, nil, err))
+				a.reportCallEnd(reports[idx], nil, err)
 			}
 		}(i, tc)
 	}
@@ -298,7 +304,7 @@ func (a *Agent) runParallelToolBatch(ctx context.Context, cb *guard.CircuitBreak
 		if a.opts.AgentLogger != nil {
 			a.opts.AgentLogger.LogToolResult(tc.Name, 0, 0, "identical call in the same step; answered from the twin above", "")
 		}
-		a.reportCallSkipped(stepNum, tc.Name, tc.ID, skippedTwin)
+		a.reportCallSkipped(reports[i], skippedTwin)
 	}
 
 	// 4) Stitch tool replies into history in original order.

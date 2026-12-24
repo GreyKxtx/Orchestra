@@ -164,6 +164,18 @@ func (r *TurnRecorder) ExecOutput(_ time.Time, chunk wire.ExecOutputChunk) bool 
 	}
 	var running *ToolBlock
 	r.eachCall(func(tb *ToolBlock) bool {
+		if tb.Status == ToolBlockRunning && chunk.ToolCallID != "" && tb.ID == chunk.ToolCallID {
+			running = tb
+			return false
+		}
+		return true
+	})
+	// Without a name, or for a call the model gave none, the step's command.
+	named := running != nil
+	r.eachCall(func(tb *ToolBlock) bool {
+		if named {
+			return false
+		}
 		if tb.Status != ToolBlockRunning || tb.step != chunk.Step {
 			return true
 		}
@@ -394,6 +406,10 @@ func (r *TurnRecorder) callCompleted(at time.Time, ev wire.AgentEvent) {
 	tb.Diagnostics = nil
 	for _, d := range ev.Diagnostics {
 		tb.Diagnostics = append(tb.Diagnostics, ToolDiagnostic(d))
+	}
+	tb.Attachments = nil
+	for _, a := range ev.Attachments {
+		tb.Attachments = append(tb.Attachments, ToolAttachment(a))
 	}
 	endCall(tb, at)
 }

@@ -89,6 +89,9 @@ const (
 	// StreamEventTodosUpdated carries the full todo list after a successful todowrite.
 	// Content is a JSON array of todo items.
 	StreamEventTodosUpdated StreamEventKind = "todos_updated"
+	// StreamEventToolCallReady is emitted by the agent loop when a call's
+	// arguments are whole, before anything checks or runs it.
+	StreamEventToolCallReady StreamEventKind = "tool_call_ready"
 	// StreamEventRecoverableError is emitted when a non-fatal error (StaleContent, AmbiguousMatch,
 	// schema validation failure) occurs and the loop will retry. Content holds a short message.
 	StreamEventRecoverableError StreamEventKind = "recoverable_error"

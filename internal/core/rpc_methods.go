@@ -236,6 +236,9 @@ var rpcMethods = map[string]rpcMethod{
 	wire.MethodAttachmentsStore: serve(func(_ context.Context, h *RPCHandler, p AttachmentsStoreParams) (any, error) {
 		return h.core.AttachmentsStore(p)
 	}),
+	wire.MethodAttachmentsGet: serve(func(_ context.Context, h *RPCHandler, p AttachmentsGetParams) (any, error) {
+		return h.core.AttachmentsGet(p)
+	}),
 
 	wire.MethodWorkflowList: serve(func(_ context.Context, h *RPCHandler, p WorkflowListParams) (any, error) {
 		return h.core.WorkflowList(p)

@@ -96,10 +96,11 @@ func childEventsFor(notify func(method string, params any), env EventEnvelope) a
 func emitAgentStreamEvent(notify func(method string, params any), env EventEnvelope, child *ChildScopeMeta, ev agent.AgentEvent) {
 	if ev.Stream.Kind == llm.StreamEventExecOutput {
 		chunk := wire.ExecOutputChunk{
-			Step:      ev.Step,
-			Chunk:     ev.Stream.Content,
-			SessionID: env.SessionID,
-			TurnID:    env.TurnID,
+			Step:       ev.Step,
+			Chunk:      ev.Stream.Content,
+			SessionID:  env.SessionID,
+			TurnID:     env.TurnID,
+			ToolCallID: ev.Stream.ToolCallID,
 		}
 		if child != nil && child.TaskID != "" {
 			chunk.Scope = "child"
@@ -149,6 +150,9 @@ func emitAgentStreamEvent(notify func(method string, params any), env EventEnvel
 	out.ToolCallName = ev.Stream.ToolCallName
 	out.ToolCallIndex = ev.Stream.ToolCallIndex
 	out.ArgsDelta = ev.Stream.ArgsDelta
+	if call := ev.Call; call != nil {
+		out.Target, out.ExitCode, out.DurationMS, out.Attachments = call.Target, call.ExitCode, call.DurationMS, call.Attachments
+	}
 	if len(ev.Stream.Diagnostics) > 0 {
 		var diags []wire.ToolDiagnostic
 		if err := json.Unmarshal(ev.Stream.Diagnostics, &diags); err == nil {

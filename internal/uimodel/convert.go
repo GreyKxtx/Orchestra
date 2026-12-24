@@ -161,6 +161,9 @@ func toolBlocksToFile(blocks []ToolBlock) []sessionfile.UIToolBlock {
 			Result:      tb.Result,
 			Expanded:    tb.Expanded,
 		}
+		for _, a := range tb.Attachments {
+			block.Attachments = append(block.Attachments, sessionfile.UIToolAttachment(a))
+		}
 		if tb.Duration > 0 {
 			block.DurationMS = tb.Duration.Milliseconds()
 		}
@@ -197,6 +200,9 @@ func toolBlocksFromFile(blocks []sessionfile.UIToolBlock) []ToolBlock {
 			Status:      ToolBlockStatus(tb.Status),
 			Result:      tb.Result,
 			Expanded:    tb.Expanded,
+		}
+		for _, a := range tb.Attachments {
+			block.Attachments = append(block.Attachments, ToolAttachment(a))
 		}
 		if tb.DurationMS > 0 {
 			block.Duration = time.Duration(tb.DurationMS) * time.Millisecond

@@ -2,7 +2,9 @@ package core
 
 import (
 	"encoding/base64"
+	"errors"
 	"fmt"
+	"io/fs"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -58,6 +60,31 @@ func (c *Core) AttachmentsStore(params AttachmentsStoreParams) (*AttachmentsStor
 	}, nil
 }
 
+// AttachmentsGet answers with a picture kept under .orchestra/attachments of
+// this project, and nothing else.
+func (c *Core) AttachmentsGet(params AttachmentsGetParams) (*AttachmentsGetResult, error) {
+	if c == nil {
+		return nil, protocol.NewError(protocol.ExecFailed, "core is nil", nil)
+	}
+	data, mime, err := attpkg.ReadImage(c.workspaceRoot, params.Path)
+	if err != nil {
+		code, why := protocol.ExecFailed, "the file cannot be read"
+		switch {
+		case errors.Is(err, attpkg.ErrNotAttachment):
+			code, why = protocol.PathTraversal, err.Error()
+		case errors.Is(err, fs.ErrNotExist):
+			code, why = protocol.NotFound, "no such attachment"
+		case errors.Is(err, attpkg.ErrNotImage):
+			code, why = protocol.InvalidParams, err.Error()
+		case errors.Is(err, attpkg.ErrTooLarge):
+			code, why = protocol.InvalidParams,
+				fmt.Sprintf("attachment exceeds %d MB", attpkg.MaxReadBytes/(1024*1024))
+		}
+		return nil, protocol.NewError(code, "attachments.get: "+why, nil)
+	}
+	return &AttachmentsGetResult{MIME: mime, Data: base64.StdEncoding.EncodeToString(data)}, nil
+}
+
 var (
 	attachmentNameUnsafe = regexp.MustCompile(`[^\w.\-()+ ]+`)
 	attachmentNameSpaces = regexp.MustCompile(`\s+`)
@@ -102,4 +129,6 @@ func safeAttachmentName(name, mime string) string {
 type (
 	AttachmentsStoreParams = wire.AttachmentsStoreParams
 	AttachmentsStoreResult = wire.AttachmentsStoreResult
+	AttachmentsGetParams   = wire.AttachmentsGetParams
+	AttachmentsGetResult   = wire.AttachmentsGetResult
 )

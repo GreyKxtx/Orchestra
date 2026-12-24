@@ -21,6 +21,8 @@ type ToolBlock struct {
 	Status      ToolBlockStatus
 	Result      string
 	Diagnostics []ToolDiagnostic
+	// Attachments are the pictures the call left in the project.
+	Attachments []ToolAttachment
 	Expanded    bool
 	StartedAt   time.Time
 	Duration    time.Duration
@@ -28,6 +30,12 @@ type ToolBlock struct {
 	// step is the turn's step that made the call, for a TurnRecorder: a
 	// command's output names its step, not its call.
 	step int
+}
+
+// ToolAttachment is a file a call left in the project.
+type ToolAttachment struct {
+	Path string `json:"path"`
+	MIME string `json:"mime"`
 }
 
 // ToolDiagnostic is one LSP diagnostic attached to a write/edit tool result.

@@ -21,6 +21,7 @@ import (
 	"github.com/orchestra/orchestra/internal/memory"
 	"github.com/orchestra/orchestra/internal/permission"
 	"github.com/orchestra/orchestra/llm"
+	"github.com/orchestra/orchestra/protocol/wire"
 )
 
 // PermissionRequester / PermissionRequest / PermissionResponse are
@@ -514,6 +515,18 @@ type PromptCacheRecorder interface {
 type AgentEvent struct {
 	Step   int
 	Stream llm.StreamEvent
+	// Call, on tool_call_ready and tool_call_completed, is what the runtime
+	// knows of the call beyond the model's stream.
+	Call *CallInfo
+}
+
+// CallInfo is where a tool call works and how it ended; see the fields of the
+// same names on wire.AgentEvent.
+type CallInfo struct {
+	Target      *wire.ToolTarget
+	ExitCode    *int
+	DurationMS  *int64
+	Attachments []wire.EventAttachment
 }
 
 type Result struct {

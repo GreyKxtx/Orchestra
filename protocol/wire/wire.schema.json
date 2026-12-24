@@ -9,6 +9,12 @@
         "args_delta": {
           "type": "string"
         },
+        "attachments": {
+          "items": {
+            "$ref": "#/$defs/EventAttachment"
+          },
+          "type": "array"
+        },
         "channel": {
           "description": "agent_message: Channel is send | reply | post.",
           "type": "string"
@@ -30,8 +36,15 @@
           },
           "type": "array"
         },
+        "duration_ms": {
+          "type": "integer"
+        },
         "error": {
           "type": "string"
+        },
+        "exit_code": {
+          "description": "On tool_call_completed: ExitCode of a command that ended with one,\nDurationMS of the tool's own run, without the wait for the person, and\nthe pictures the call left in the project. (ProtocolVersion 29.)",
+          "type": "integer"
         },
         "files": {
           "type": "integer"
@@ -87,6 +100,10 @@
         },
         "summary": {
           "type": "string"
+        },
+        "target": {
+          "$ref": "#/$defs/ToolTarget",
+          "description": "What a call touches, on tool_call_ready and tool_call_completed; absent\nwhen the tool touches no one place, or one outside the project."
         },
         "task_id": {
           "type": "string"
@@ -159,6 +176,34 @@
     "AgentsListParams": {
       "description": "AgentsListParams is reserved.",
       "properties": {},
+      "type": "object"
+    },
+    "AttachmentsGetParams": {
+      "description": "AttachmentsGetParams names a picture kept under .orchestra/attachments: the\npath as an event or a chat row gave it. (ProtocolVersion 29.)",
+      "properties": {
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
+    "AttachmentsGetResult": {
+      "description": "AttachmentsGetResult is the picture: its type as the content says, and the\nbytes in base64.",
+      "properties": {
+        "data": {
+          "type": "string"
+        },
+        "mime": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "mime",
+        "data"
+      ],
       "type": "object"
     },
     "AttachmentsStoreParams": {
@@ -343,6 +388,22 @@
       ],
       "type": "object"
     },
+    "EventAttachment": {
+      "description": "EventAttachment is a file a call left in the project: Path relative to\nproject_root, read with attachments.get.",
+      "properties": {
+        "mime": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "mime"
+      ],
+      "type": "object"
+    },
     "ExecOutputChunk": {
       "description": "ExecOutputChunk is the params of exec/output_chunk: a piece of a running\ncommand's output.",
       "properties": {
@@ -366,6 +427,10 @@
           "type": "string"
         },
         "task_id": {
+          "type": "string"
+        },
+        "tool_call_id": {
+          "description": "ToolCallID names the command's call, to tell the output of two apart.\n(ProtocolVersion 29.)",
           "type": "string"
         },
         "turn_id": {
@@ -2381,6 +2446,10 @@
       "properties": {
         "session_id": {
           "type": "string"
+        },
+        "turn_id": {
+          "description": "TurnID, when set, asks for that turn's events only; an unknown one has\nnone. (ProtocolVersion 29.)",
+          "type": "string"
         }
       },
       "required": [
@@ -2588,6 +2657,30 @@
         "start_col",
         "severity",
         "message"
+      ],
+      "type": "object"
+    },
+    "ToolTarget": {
+      "description": "ToolTarget is the place a tool call works on and what it does there.",
+      "properties": {
+        "action": {
+          "description": "Action is read | edit | create | delete | run | search.",
+          "type": "string"
+        },
+        "end_line": {
+          "type": "integer"
+        },
+        "path": {
+          "description": "Path is relative to project_root, with forward slashes. Absent when the\ncall names no one file or folder (a command, a search of the project).\nA rename's is the new name.",
+          "type": "string"
+        },
+        "start_line": {
+          "description": "StartLine and EndLine are 1-based and inclusive, present only when the\ncall's result says them.",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "action"
       ],
       "type": "object"
     },
@@ -2858,6 +2951,7 @@
       "tool_call_start",
       "tool_call_delta",
       "tool_call_completed",
+      "tool_call_ready",
       "step_done",
       "pending_ops",
       "recoverable_error",
@@ -2882,6 +2976,7 @@
       "agents.delete",
       "agents.list",
       "agents.upsert",
+      "attachments.get",
       "attachments.store",
       "core.health",
       "index.configure",
@@ -2964,6 +3059,14 @@
         }
       },
       "agents.upsert": {},
+      "attachments.get": {
+        "params": {
+          "$ref": "#/$defs/AttachmentsGetParams"
+        },
+        "result": {
+          "$ref": "#/$defs/AttachmentsGetResult"
+        }
+      },
       "attachments.store": {
         "params": {
           "$ref": "#/$defs/AttachmentsStoreParams"

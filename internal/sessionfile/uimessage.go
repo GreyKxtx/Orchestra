@@ -22,8 +22,16 @@ type UIToolBlock struct {
 	Status      string             `json:"status"`
 	Result      string             `json:"result,omitempty"`
 	Diagnostics []UIToolDiagnostic `json:"diagnostics,omitempty"`
+	Attachments []UIToolAttachment `json:"attachments,omitempty"`
 	Expanded    bool               `json:"expanded,omitempty"`
 	DurationMS  int64              `json:"duration_ms,omitempty"`
+}
+
+// UIToolAttachment is a file a call left in the project: Path relative to its
+// root.
+type UIToolAttachment struct {
+	Path string `json:"path"`
+	MIME string `json:"mime"`
 }
 
 // UIDiffFile is one file change in a persisted diff message.

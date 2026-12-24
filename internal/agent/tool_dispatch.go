@@ -147,34 +147,37 @@ func (a *Agent) runSerialToolCall(ctx context.Context, cb *guard.CircuitBreaker,
 	if toolCallID == "" {
 		toolCallID = fmt.Sprintf("call_%d_%d", steps, time.Now().UnixNano())
 	}
+	report := a.announceCall(ctx, steps, name, toolCallID, tc.Input)
 	gc := a.newGateCall(name, tc.Input)
 	if reason := a.runToolGates(ctx, gc, *history); reason != "" {
 		// Refused for the mode's sake: the user may switch it (mode_switch.go).
-		if out, handled := a.switchForRefusedCall(ctx, history, tc, name, toolCallID, steps, reason); handled {
+		if out, handled := a.switchForRefusedCall(ctx, history, tc, report, reason); handled {
 			if out.EarlyResult != nil {
 				emitStepDone("final")
 			}
 			return out, nil
 		}
-		return a.refuseCall(cb, history, toolCallID, steps, gc, reason)
+		return a.refuseCall(cb, history, report, gc, reason)
 	}
 	if h, ok := a.inProcessHandler(name); ok {
-		return a.runInProcessTool(ctx, cb, history, inProcessCall{id: toolCallID, name: name, input: tc.Input, step: steps}, h, emitStepDone)
+		return a.runInProcessTool(ctx, cb, history, inProcessCall{id: toolCallID, name: name, input: tc.Input, step: steps, report: report}, h, emitStepDone)
 	}
-	return a.runRunnerTool(ctx, cb, history, tc, name, toolCallID, steps)
+	return a.runRunnerTool(ctx, cb, history, tc, report)
 }
 
 // runRunnerTool runs a gated call through tools.Runner: the PreTool hooks,
 // the repeat guards, the call, and what a successful result sets off.
-func (a *Agent) runRunnerTool(ctx context.Context, cb *guard.CircuitBreaker, history *[]llm.Message, tc ToolCall, name, toolCallID string, steps int) (serialToolOutcome, error) {
+func (a *Agent) runRunnerTool(ctx context.Context, cb *guard.CircuitBreaker, history *[]llm.Message, tc ToolCall, report *callReport) (serialToolOutcome, error) {
+	name, toolCallID, steps := report.name, report.id, report.step
 	callCtx := ctx
 	if name == "bash" && a.opts.OnEvent != nil {
 		capturedStep := steps
 		onEvent := a.opts.OnEvent
 		callCtx = tools.WithExecOutputCallback(ctx, func(chunk string) {
 			onEvent(AgentEvent{Step: capturedStep, Stream: llm.StreamEvent{
-				Kind:    llm.StreamEventExecOutput,
-				Content: chunk,
+				Kind:       llm.StreamEventExecOutput,
+				ToolCallID: toolCallID,
+				Content:    chunk,
 			}})
 		})
 	}
@@ -183,7 +186,7 @@ func (a *Agent) runRunnerTool(ctx context.Context, cb *guard.CircuitBreaker, his
 	if a.opts.HooksRunner != nil {
 		dec := a.runPreToolHooks(callCtx, name, tc.Input)
 		if dec.Denied {
-			return a.refuseCall(cb, history, toolCallID, steps, a.newGateCall(name, tc.Input), hookDenialReason(dec))
+			return a.refuseCall(cb, history, report, a.newGateCall(name, tc.Input), hookDenialReason(dec))
 		}
 		if len(dec.Input) > 0 {
 			// The model asked for one thing and another ran. Everything after
@@ -191,6 +194,7 @@ func (a *Agent) runRunnerTool(ctx context.Context, cb *guard.CircuitBreaker, his
 			// uses what actually ran, and the model is told about the swap so
 			// it does not read the result as an answer to its own arguments.
 			tc.Input = dec.Input
+			report.info.Target = a.toolTarget(ctx, name, tc.Input)
 			hookRewrite = hookRewriteNote(dec)
 		}
 	}
@@ -199,14 +203,15 @@ func (a *Agent) runRunnerTool(ctx context.Context, cb *guard.CircuitBreaker, his
 		a.opts.AgentLogger.LogToolCall(name, len(tc.Input), string(tc.Input))
 	}
 
-	if blocked, cbErr := a.repeatRefusal(cb, history, tc, name, toolCallID, steps); blocked {
+	if blocked, cbErr := a.repeatRefusal(cb, history, tc, report); blocked {
 		return serialToolOutcome{}, cbErr
 	}
 
 	moved := a.beforeDiskMove(name, tc.Input)
-	start := time.Now()
-	out, err := a.tools.Call(callCtx, name, tc.Input)
-	dur := time.Since(start).Milliseconds()
+	out, took, err := timed(callCtx, func(ctx context.Context) ([]byte, error) {
+		return a.tools.Call(ctx, name, tc.Input)
+	})
+	dur := took.Milliseconds()
 	if err == nil {
 		a.afterDiskMove(moved)
 	}
@@ -214,9 +219,8 @@ func (a *Agent) runRunnerTool(ctx context.Context, cb *guard.CircuitBreaker, his
 		a.observeWorkingTool(name, tc.Input, out, err)
 	}
 
-	if a.opts.OnEvent != nil {
-		a.opts.OnEvent(AgentEvent{Step: steps, Stream: toolCallCompletedStreamEvent(name, toolCallID, out, err)})
-	}
+	a.ran(callCtx, report, took, out, err)
+	a.reportCallEnd(report, out, err)
 
 	if err != nil {
 		a.logf("tool_call name=%s status=error duration_ms=%d err=%v", name, dur, err)
@@ -243,13 +247,14 @@ func (a *Agent) runRunnerTool(ctx context.Context, cb *guard.CircuitBreaker, his
 // arguments: a read-only call past its budget, or a duplicate of a mutating
 // call. blocked reports that the call was answered here; cbErr is a breaker
 // trip.
-func (a *Agent) repeatRefusal(cb *guard.CircuitBreaker, history *[]llm.Message, tc ToolCall, name, toolCallID string, steps int) (blocked bool, cbErr error) {
+func (a *Agent) repeatRefusal(cb *guard.CircuitBreaker, history *[]llm.Message, tc ToolCall, report *callReport) (blocked bool, cbErr error) {
+	name, toolCallID := report.name, report.id
 	if guard.DedupExemptTool(name) {
 		if cb.IsReadOnlyBlocked(name, tc.Input) {
 			stopMsg := "⛔ The tool «" + name + "» was called too many times with identical arguments — the result is already in your history. Proceed with edit/write or use different arguments."
 			a.logf("tool_call name=%s read_only_doom_blocked", name)
 			a.recordBlocked(name, "read-only call repeated with identical arguments")
-			a.reportCallSkipped(steps, name, toolCallID, skippedRepeat)
+			a.reportCallSkipped(report, skippedRepeat)
 			*history = append(*history, llm.Message{
 				Role:       llm.RoleTool,
 				ToolCallID: toolCallID,
@@ -265,7 +270,7 @@ func (a *Agent) repeatRefusal(cb *guard.CircuitBreaker, history *[]llm.Message, 
 		stopMsg := duplicateCallRefusal(name)
 		a.logf("tool_call name=%s dedup_blocked", name)
 		a.recordBlocked(name, "duplicate call with identical arguments")
-		a.reportCallSkipped(steps, name, toolCallID, skippedDuplicate)
+		a.reportCallSkipped(report, skippedDuplicate)
 		*history = append(*history, llm.Message{
 			Role:       llm.RoleTool,
 			ToolCallID: toolCallID,

@@ -21,6 +21,8 @@ type inProcessCall struct {
 	name  string
 	input json.RawMessage
 	step  int
+	// report, when the call was announced, is what its events carry.
+	report *callReport
 }
 
 // inProcessOutcome is what an in-process tool returns.
@@ -133,9 +135,10 @@ func (a *Agent) runInProcessTool(ctx context.Context, cb *guard.CircuitBreaker, 
 	if a.opts.AgentLogger != nil {
 		a.opts.AgentLogger.LogToolResult(c.name, len(content), time.Since(start).Milliseconds(), errText(res.err), content)
 	}
-	if a.opts.OnEvent != nil {
-		a.opts.OnEvent(AgentEvent{Step: c.step, Stream: toolCallCompletedStreamEvent(c.name, c.id, []byte(content), res.err)})
+	if !asksThePerson(c.name) {
+		a.ran(ctx, c.report, time.Since(start), []byte(content), res.err)
 	}
+	a.reportCallEnd(c.report, []byte(content), res.err)
 	if res.early != nil {
 		// A switch goes on with this history: the call must have its answer,
 		// or the next half starts on an assistant call with no reply.
