@@ -28,22 +28,37 @@ const gitOutputLimit = 256 * 1024 // 256 KB
 // runGit runs a git command that changes the repository, in the workspace
 // root.
 func (c *Client) runGit(ctx context.Context, timeout time.Duration, args ...string) (stdout, stderr string, exitCode int, err error) {
-	return c.start(ctx, timeout, args, func(ctx context.Context) (*exec.Cmd, error) {
+	return c.start(ctx, timeout, true, args, c.changing(args))
+}
+
+// commitTimeout is how long a commit may take. Its hooks are the project's own
+// checks, a linter or the tests, and those take minutes.
+const commitTimeout = 5 * time.Minute
+
+// runCommit is runGit for the commit itself. It ends with everything its hooks
+// started, so off Windows it is a process group of its own and cannot ask on
+// the terminal.
+func (c *Client) runCommit(ctx context.Context, args ...string) (stdout, stderr string, exitCode int, err error) {
+	return c.start(ctx, commitTimeout, false, args, c.changing(args))
+}
+
+func (c *Client) changing(args []string) func(context.Context) (*exec.Cmd, error) {
+	return func(ctx context.Context) (*exec.Cmd, error) {
 		cmd := exec.CommandContext(ctx, "git", coregit.SafeArgs(args...)...)
 		cmd.Dir = c.root
 		return cmd, nil
-	})
+	}
 }
 
 // readGit runs a git command that only reads. No gate stands before it, so it
 // starts no program the repository names (coregit.ReadCommand).
 func (c *Client) readGit(ctx context.Context, timeout time.Duration, args ...string) (stdout, stderr string, exitCode int, err error) {
-	return c.start(ctx, timeout, args, func(ctx context.Context) (*exec.Cmd, error) {
+	return c.start(ctx, timeout, true, args, func(ctx context.Context) (*exec.Cmd, error) {
 		return coregit.ReadCommand(ctx, c.root, args...)
 	})
 }
 
-func (c *Client) start(ctx context.Context, timeout time.Duration, args []string, command func(context.Context) (*exec.Cmd, error)) (stdout, stderr string, exitCode int, err error) {
+func (c *Client) start(ctx context.Context, timeout time.Duration, onTerminal bool, args []string, command func(context.Context) (*exec.Cmd, error)) (stdout, stderr string, exitCode int, err error) {
 	if _, lookErr := exec.LookPath("git"); lookErr != nil {
 		return "", "", -1, protocol.NewError(protocol.ExecFailed, "git not found on PATH", nil)
 	}
@@ -64,7 +79,7 @@ func (c *Client) start(ctx context.Context, timeout time.Duration, args []string
 	cmd.Stderr = &stderrBuf
 
 	tree := subproc.NewTree(cmd)
-	tree.OnTerminal = true
+	tree.OnTerminal = onTerminal
 	runErr := tree.Run()
 	stdout = stdoutBuf.String()
 	stderr = stderrBuf.String()
@@ -79,6 +94,9 @@ func (c *Client) start(ctx context.Context, timeout time.Duration, args []string
 		if errors.Is(tctx.Err(), context.DeadlineExceeded) {
 			return stdout, stderr, -1, protocol.NewError(protocol.ExecTimeout,
 				"git command timed out", map[string]any{"args": args})
+		}
+		if ctx.Err() != nil {
+			return stdout, stderr, -1, fmt.Errorf("git %s was stopped: %w", args[0], ctx.Err())
 		}
 		var ee *exec.ExitError
 		if errors.As(runErr, &ee) {
@@ -279,6 +297,9 @@ type GitCommitRequest struct {
 	Message    string   `json:"message"`
 	Add        []string `json:"add,omitempty"`
 	AllowEmpty bool     `json:"allow_empty,omitempty"`
+	// Only commits the files in Add and nothing else that is staged. It is for
+	// a client's own commit button; the model's schema does not offer it.
+	Only bool `json:"only,omitempty"`
 }
 
 type GitCommitResponse struct {
@@ -293,6 +314,9 @@ func (c *Client) GitCommit(ctx context.Context, req GitCommitRequest) (*GitCommi
 	msg := strings.TrimSpace(req.Message)
 	if msg == "" {
 		return nil, protocol.NewError(protocol.InvalidLLMOutput, "commit message is empty", nil)
+	}
+	if req.Only {
+		return c.commitOnly(ctx, msg, req)
 	}
 
 	for _, p := range req.Add {
@@ -327,7 +351,7 @@ func (c *Client) GitCommit(ctx context.Context, req GitCommitRequest) (*GitCommi
 		commitArgs = append(commitArgs, "--allow-empty")
 	}
 
-	stdout, stderr, code, err := c.runGit(ctx, 30*time.Second, commitArgs...)
+	stdout, stderr, code, err := c.runCommit(ctx, commitArgs...)
 	if err != nil {
 		return nil, err
 	}

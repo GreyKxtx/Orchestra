@@ -88,7 +88,7 @@
 | `git.status` | ✅ | `git status --short --branch`; подмодуль виден по коммиту, правки внутри него — нет |
 | `git.log` | ✅ | История коммитов |
 | `git.diff` | ✅ | Diff staged/unstaged/против ref |
-| `git.commit` | ✅ | Создать коммит (`--allow-exec`; только режимы build/debug/general) |
+| `git.commit` | ✅ | Создать коммит (`--allow-exec`; только режимы build/debug/general). На коммит с хуками — 5 минут. Клиенту через `tool.call` доступен `only`: закоммитить только файлы из `add`; модели он не предлагается |
 | `git.branch` | ✅ | Список / создание веток (`--allow-exec`; только build/debug/general) |
 | `git.checkout` | ✅ | Переключение / создание ветки (`--allow-exec`; только build/debug/general) |
 | `git.push` | ✅ | Push с гардами (`--allow-exec`; только build/debug/general) |
