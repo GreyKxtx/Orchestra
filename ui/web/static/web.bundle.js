@@ -1071,6 +1071,60 @@
       "set.appear.scale_sub":
         "How large everything is drawn. The automatic setting reads the window's width, which cannot know your monitor's physical size — set it yourself if the guess is wrong for your screen.",
       "set.appear.auto": "Automatic",
+      // The web client's settings window.
+      "st.search": "Search settings",
+      "st.search_none": "Nothing found for “{q}”",
+      "st.scope.app": "App",
+      "st.scope.project": "Project",
+      "st.saving": "Saving…",
+      "st.saved": "Saved",
+      "st.saved_next_turn": "Saved — takes effect from the next turn",
+      "st.not_saved": "Not saved: {detail}",
+      "st.no_project": "Open a project to change its settings.",
+      "st.waiting": "Reading the project’s settings…",
+      "st.unchecked": "not checked",
+      "st.confirm_delete": "Delete “{name}”?",
+      "st.group.models": "Models",
+      "st.group.agent": "Agent",
+      "st.group.integrations": "Integrations",
+      "st.group.project": "Project",
+      "st.group.application": "Application",
+      "st.page.roles": "Roles",
+      "st.page.answers": "Model answers",
+      "st.page.instructions": "Instructions",
+      "st.page.mcp": "MCP servers",
+      "st.page.index": "Index",
+      "st.page.trust": "Trust",
+      "st.prov.connected": "Connected",
+      "st.prov.available": "Can be connected",
+      "st.prov.test": "Check connection",
+      "st.prov.key_saved": "A key is saved — type to replace it",
+      "st.prov.key_saved_hint": "A key is saved. It is not shown.",
+      "st.roles.title": "Roles",
+      "st.roles.to_all": "Use for all roles",
+      "st.tools.fs": "Files",
+      "st.tools.search": "Search and navigation",
+      "st.tools.exec": "Commands",
+      "st.tools.web": "Web",
+      "st.tools.browser": "Browser",
+      "st.tools.lsp": "Language servers",
+      "st.tools.git": "Git",
+      "st.tools.github": "GitHub",
+      "st.tools.session": "Session",
+      "st.tools.tasks": "Tasks and plan",
+      "st.tools.other": "Other",
+      "st.mcp.catalog": "Catalogue",
+      "st.mcp.check": "Check",
+      "st.index.graph": "Code graph",
+      "st.index.no_embed_model": "No embedding model selected — pick one on the Roles page, then press Run embed.",
+      "st.trust.name": "Trust in this folder",
+      "st.trust.hint": "Servers the project starts, its hooks, consent settings and an address that would receive your key apply only in a trusted folder.",
+      "st.trust.yes": "trusted",
+      "st.trust.no": "not trusted",
+      "st.trust.not_enforced": "not required",
+      "st.trust.grant": "Trust this folder",
+      "st.trust.revoke": "Revoke trust",
+      "st.trust.revoke_sure": "Stop applying the folder’s own settings?",
     },
     ru: {
       "mode.group.core": "Основные",
@@ -2119,6 +2173,60 @@
       "set.appear.scale_sub":
         "Насколько крупно всё нарисовано. Автоматический режим смотрит на ширину окна и не знает физический размер монитора — если он угадал неверно, задайте масштаб сами.",
       "set.appear.auto": "Автоматически",
+      // The web client's settings window.
+      "st.search": "Найти настройку",
+      "st.search_none": "По запросу «{q}» ничего не найдено",
+      "st.scope.app": "Приложение",
+      "st.scope.project": "Проект",
+      "st.saving": "Сохраняю…",
+      "st.saved": "Сохранено",
+      "st.saved_next_turn": "Сохранено — вступит в силу со следующего хода",
+      "st.not_saved": "Не сохранено: {detail}",
+      "st.no_project": "Откройте проект, чтобы менять его настройки.",
+      "st.waiting": "Читаю настройки проекта…",
+      "st.unchecked": "не проверено",
+      "st.confirm_delete": "Удалить «{name}»?",
+      "st.group.models": "Модели",
+      "st.group.agent": "Агент",
+      "st.group.integrations": "Интеграции",
+      "st.group.project": "Проект",
+      "st.group.application": "Приложение",
+      "st.page.roles": "Роли",
+      "st.page.answers": "Ответы модели",
+      "st.page.instructions": "Инструкции",
+      "st.page.mcp": "MCP-серверы",
+      "st.page.index": "Индекс",
+      "st.page.trust": "Доверие",
+      "st.prov.connected": "Подключены",
+      "st.prov.available": "Можно подключить",
+      "st.prov.test": "Проверить связь",
+      "st.prov.key_saved": "Ключ сохранён — введите новый, чтобы заменить",
+      "st.prov.key_saved_hint": "Ключ сохранён. Он не показывается.",
+      "st.roles.title": "Роли",
+      "st.roles.to_all": "Назначить всем ролям",
+      "st.tools.fs": "Файлы",
+      "st.tools.search": "Поиск и переходы",
+      "st.tools.exec": "Команды",
+      "st.tools.web": "Веб",
+      "st.tools.browser": "Браузер",
+      "st.tools.lsp": "Языковые серверы",
+      "st.tools.git": "Git",
+      "st.tools.github": "GitHub",
+      "st.tools.session": "Сессия",
+      "st.tools.tasks": "Задачи и план",
+      "st.tools.other": "Прочее",
+      "st.mcp.catalog": "Каталог",
+      "st.mcp.check": "Проверить",
+      "st.index.graph": "Граф кода",
+      "st.index.no_embed_model": "Модель эмбеддингов не выбрана — выберите её на странице «Роли» и запустите построение.",
+      "st.trust.name": "Доверие к этой папке",
+      "st.trust.hint": "Серверы, которые запускает проект, его хуки, настройки согласия и адрес, получающий ваш ключ, действуют только в доверенной папке.",
+      "st.trust.yes": "доверяете",
+      "st.trust.no": "не доверяете",
+      "st.trust.not_enforced": "не требуется",
+      "st.trust.grant": "Доверять этой папке",
+      "st.trust.revoke": "Отозвать доверие",
+      "st.trust.revoke_sure": "Перестать применять настройки самой папки?",
     },
   };
 
@@ -4758,19 +4866,27 @@
 
     /**
      * Does what the panel asks and answers it. false: the message is not one of
-     * the settings', the window has to know it.
+     * the settings', the window has to know it. A message with a `rid` also gets
+     * a "settled" one back that says whether it was done, so the panel can show it
+     * where it was asked; a failure is then told there and nowhere else.
      * @param {SettingsMessage} msg @returns {Promise<boolean>}
      */
     async handle(msg) {
       const does = SETTINGS_ACTIONS[String(msg.type)];
       if (!does) return false;
+      /** @param {string=} error */
+      const settle = (error) => {
+        if (msg.rid !== undefined) this.page.post({ type: "settled", rid: msg.rid, ok: error === undefined, error });
+      };
       try {
         const note = await does(this, msg, this.coreOf());
+        settle();
         if (note === false) return true;
         if (note) this.note(note);
         await this.push();
       } catch (err) {
-        this.fail(err);
+        if (msg.rid === undefined) this.fail(err);
+        else settle(String(/** @type {any} */ (err)?.message || err));
         this.page.post({ type: "indexBusy", busy: false });
         this.page.post({ type: "modelsBusy", busy: false });
       }
@@ -17236,11 +17352,18 @@
 
   const settingsFrame = document.getElementById("settings-frame");
 
+  /** A turn of the project on screen is running: a change waits for the next one. */
+  function settingsTurnRunning() {
+    const state = currentProjectId ? peekProjectState(currentProjectId) : null;
+    return Boolean(state && state.status && state.status !== "idle");
+  }
+
   /** @param {any} msg */
   function postToSettings(msg) {
     if (!settingsFrame || !settingsFrame.contentWindow) {
       return;
     }
+    if (msg.type === "settled") msg = { ...msg, turnRunning: settingsTurnRunning() };
     try {
       settingsFrame.contentWindow.postMessage(msg, window.location.origin);
     } catch (e) {
@@ -17256,15 +17379,45 @@
    */
   const SETTINGS_OPENING_NOTE = () => i18n("start.opening_note");
 
+  /**
+   * The methods a project's core turned out not to have, by project: the pages
+   * that stand on them are not shown.
+   * @type {Map<string, Set<string>>}
+   */
+  const settingsMissing = new Map();
+
   /** The core of the project on screen, for as long as an action on it takes. */
   function projectSettings() {
-    const conn = currentProjectId ? connFor(currentProjectId) : null;
+    const id = currentProjectId;
+    const conn = id ? connFor(id) : null;
     return coreSettings(async (method, params) => {
       if (!conn || !conn.isOpen()) {
         throw new Error(pendingOpen() || currentProjectId ? SETTINGS_OPENING_NOTE() : i18n("start.no_project"));
       }
-      return conn.send(method, params);
+      return settingsSend(id, conn, method, params);
     });
+  }
+
+  /**
+   * One request of the panel. The page shows that a key is set and never the
+   * key, so it is not asked for, nor the masked end of it kept.
+   */
+  async function settingsSend(projectId, conn, method, params) {
+    const asked = { ...params };
+    delete asked.include_secrets;
+    try {
+      const answer = await conn.send(method, asked);
+      if (answer && method === "runtime.get_llm") delete answer.api_key_hint;
+      if (answer && method === "runtime.list_providers") {
+        for (const p of answer.providers || []) delete p.api_key;
+      }
+      return answer;
+    } catch (err) {
+      if (!err || err.rpcCode !== -32601) throw err;
+      if (!settingsMissing.has(projectId)) settingsMissing.set(projectId, new Set());
+      settingsMissing.get(projectId).add(method);
+      return {};
+    }
   }
 
   /** Whether the settings dialog is on screen. */
@@ -17285,8 +17438,8 @@
     return mapLocalCatalog(mcpCatalogFile, root);
   }
 
-  /** The section to open on the next push; the panel navigates to it once. */
-  let settingsPendingSection = "general";
+  /** The page asked for before the frame was there to be told. */
+  let settingsPendingSection = "";
 
   function settingsProjectEntry() {
     return known.find((p) => p.id === currentProjectId) || null;
@@ -17328,18 +17481,72 @@
       extension: { binaryPath: "", projectRoot: "" },
       mcpEntries: await mcpCatalogEntries(),
     }),
-    section: () => {
-      const section = settingsPendingSection;
-      settingsPendingSection = "";
-      return section;
-    },
+    // The page is told at once, not with a state: it opens before there is one.
+    section: () => "",
     // The chat's own pill and gauge show the model too.
     modelSaved: () => void pushLLMInfo(currentProjectId),
   });
 
+  /**
+   * What only the page around the frame knows: the project, the trust of its
+   * folder, the turn, and what its core cannot do.
+   */
+  async function postSettingsHost() {
+    const id = currentProjectId;
+    const conn = id ? connFor(id) : null;
+    let trust = null;
+    if (conn && conn.isOpen()) {
+      try {
+        const answer = await settingsSend(id, conn, "workspace.trust_status", {});
+        if (typeof answer.trusted === "boolean") {
+          trust = { trusted: answer.trusted, enforced: Boolean(answer.enforced), ignored: answer.ignored || [] };
+        }
+      } catch (err) {
+        // Not known is shown as not checked.
+      }
+    }
+    if (id !== currentProjectId) return;
+    postToSettings({
+      type: "host",
+      host: {
+        project: Boolean(id),
+        trust,
+        missing: [...(settingsMissing.get(id) || [])],
+        turnRunning: settingsTurnRunning(),
+      },
+    });
+  }
+
   async function pushSettingsState() {
     postSettingsWorkspace();
+    // Without a project there is nothing to read; the page says so itself.
+    if (!currentProjectId) return postSettingsHost();
     await settingsHost.push();
+    await postSettingsHost();
+  }
+
+  /**
+   * Trust this folder's own settings, or stop: what "/trust" in the chat does.
+   * The core decides what that lets in, and refuses during a turn.
+   * @param {any} msg
+   */
+  async function changeSettingsTrust(msg) {
+    const id = currentProjectId;
+    const conn = id ? connFor(id) : null;
+    try {
+      if (!conn || !conn.isOpen()) throw new Error(SETTINGS_OPENING_NOTE());
+      const answer = (await conn.send("workspace.trust", msg.revoke ? { revoke: true } : {})) || {};
+      postToSettings({ type: "settled", rid: msg.rid, ok: true });
+      if (answer.warnings && answer.warnings.length) {
+        postToSettings({ type: "toast", kind: "info", message: answer.warnings.join("; ") });
+      }
+    } catch (err) {
+      postToSettings({ type: "settled", rid: msg.rid, ok: false, error: String((err && err.message) || err) });
+      return;
+    }
+    void refreshTrustStatus(id);
+    void pushLLMInfo(id);
+    await pushSettingsState();
   }
 
   /** @param {any} msg */
@@ -17366,7 +17573,13 @@
         postToSettings({ type: "theme", theme: savedTheme() });
         postToSettings({ type: "scale", scale: savedScale() });
         postToSettings({ type: "language", lang: savedUiLang() });
+        postToSettings({ type: "opened" });
+        if (settingsPendingSection) postToSettings({ type: "navigate", section: settingsPendingSection });
+        settingsPendingSection = "";
         await pushSettingsState();
+        return;
+      case "trust":
+        await changeSettingsTrust(msg);
         return;
       case "reload":
         await pushSettingsState();
@@ -17418,22 +17631,63 @@
     });
   }
 
+  /** What had the focus when the window opened; it gets it back. @type {any} */
+  let settingsOpener = null;
+  let settingsWatched = false;
+  /** The window as the browser view's list of what floats. */
+  const settingsFloat = { menu: railSettingsModalEl() };
+
+  function railSettingsModalEl() {
+    return document.getElementById("rail-settings-modal");
+  }
+
   /**
-   * Called when the dialog opens. The frame is loaded lazily — its 2400 lines
-   * of script and a round of RPC are not worth paying for on every page load —
-   * and announces itself with "ready", which pushes the state.
-   * @param {string} section
+   * The page of the Browser view is an OS window over this one, so it steps
+   * aside while this window is up. Watched on the dialog, so that every way of
+   * closing it is covered.
+   */
+  function watchSettingsModal() {
+    const modal = railSettingsModalEl();
+    if (settingsWatched || !modal || typeof MutationObserver !== "function") return;
+    settingsWatched = true;
+    new MutationObserver(() => {
+      if (!modal.hidden) return;
+      const at = browserPopups.indexOf(settingsFloat);
+      if (at >= 0) browserPopups.splice(at, 1);
+      placeBrowser();
+      if (settingsOpener && settingsOpener.isConnected && settingsOpener.focus) settingsOpener.focus();
+      settingsOpener = null;
+    }).observe(modal, { attributes: true, attributeFilter: ["hidden"] });
+  }
+
+  /**
+   * Called when the dialog opens. The frame is loaded lazily — its script and a
+   * round of RPC are not worth paying for on every page load — and announces
+   * itself with "ready", which pushes the state. Once loaded it keeps its page
+   * and its scroll between openings.
+   * @param {string} section "general" for wherever it was
    */
   function openSettingsPanel(section) {
-    settingsPendingSection = section || "general";
+    const wanted = section && section !== "general" ? section : "";
+    const modal = railSettingsModalEl();
+    const focused = document.activeElement;
+    if (focused && modal && !(modal.contains && modal.contains(focused))) settingsOpener = focused;
+    watchSettingsModal();
+    if (!browserPopups.includes(settingsFloat)) browserPopups.push(settingsFloat);
+    placeBrowser();
     if (!settingsFrame) {
       return;
     }
+    // The keys have to reach the frame, or Escape closes the window at once.
+    if (settingsFrame.focus) settingsFrame.focus();
     if (!settingsFrame.getAttribute("src")) {
+      settingsPendingSection = wanted;
       settingsFrame.setAttribute("src", "settings.html");
       return;
     }
     // Already loaded: ask it to repaint from a fresh read.
+    if (wanted) postToSettings({ type: "navigate", section: wanted });
+    postToSettings({ type: "opened" });
     void pushSettingsState();
   }
   // ---- the composer's own messages ---------------------------------------

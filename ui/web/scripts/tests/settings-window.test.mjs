@@ -1,0 +1,532 @@
+// The web client's settings window: its own page, and what the page around it
+// does for it. The editor's panel is settings.test.mjs.
+//
+// Run: node ui/web/scripts/tests/settings-window.test.mjs
+
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import test from "node:test";
+import vm from "node:vm";
+import { miniDocument } from "../mini-dom.mjs";
+import { loadBundle, tick, handshakeFor, plain, attachSettingsFrame, root, repoRoot } from "./harness.mjs";
+
+const read = (...p) => fs.readFileSync(path.join(...p), "utf8");
+
+// ---- the page on its own ----------------------------------------------------
+
+/** The window's page: what it is told, what it asks for, what it shows. */
+function loadWindow() {
+  const document = miniDocument();
+  const html = read(root, "static", "settings.html");
+  document.parseInto(document.body, html.slice(html.indexOf("<body>") + 6, html.indexOf('<script src="settings.bundle.js">')));
+  const made = document.getElementById;
+  document.getElementById = (id) => document.body.descendants().find((n) => n.id === id) || made.call(document, id);
+  document.querySelectorAll = (s) => document.body.querySelectorAll(s);
+  const listeners = [];
+  const posted = [];
+  const page = {
+    document,
+    console,
+    setTimeout,
+    clearTimeout,
+    navigator: { language: "en" },
+    localStorage: { getItem: () => null, setItem() {} },
+    location: { origin: "http://x" },
+    addEventListener: (type, f) => type === "message" && listeners.push(f),
+    removeEventListener() {},
+  };
+  page.window = page;
+  page.parent = { postMessage: (m) => posted.push(plain(m)) };
+  vm.createContext(page);
+  vm.runInContext(read(root, "static", "settings.bundle.js"), page);
+
+  const all = (s) => document.body.querySelectorAll(s);
+  const one = (s) => {
+    const n = document.body.querySelector(s);
+    assert.ok(n, "nothing on the page matches " + s);
+    return n;
+  };
+  const send = (msg) => listeners.forEach((f) => f({ data: plain(msg) }));
+  const fire = (node, type, more) => node.dispatchEvent({ type, ...more });
+  const row = (key) => one(`[data-row="${key}"]`);
+  const w = {
+    document,
+    posted,
+    send,
+    all,
+    one,
+    row,
+    fire,
+    /** The control of a row. */
+    field: (key) => row(key).querySelector("input, textarea, select"),
+    type(node, value) {
+      node.value = value;
+      fire(node, "input");
+    },
+    change(node, value) {
+      if (node.getAttribute("type") === "checkbox" || node.type === "checkbox") node.checked = value;
+      else node.value = value;
+      fire(node, "input");
+      fire(node, "change");
+    },
+    open: (key) => one(`[data-open="${key}"]`).click(),
+    /** The last message of a type the page posted. */
+    last: (type) => [...posted].reverse().find((m) => m.type === type),
+    settle: (type, ok = true, error, more) => send({ type: "settled", rid: w.last(type).rid, ok, error, ...more }),
+    status: (key) => row(key).querySelector(".st-status").textContent,
+    shownPage: () => all("[data-page]").find((p) => !p.hidden)?.getAttribute("data-page"),
+    pages: () => all("[data-go]").map((b) => b.getAttribute("data-go")),
+    escape: () => fire(document.body, "keydown", { key: "Escape" }),
+    search(q) {
+      w.type(one("#st-search"), q);
+      return all(".st-result").map((r) => r.querySelector(".st-row-name").textContent);
+    },
+  };
+  return w;
+}
+
+const PROVIDERS = [
+  { key: "p", name: "Local One", category: "Local", active: true, ready: true, configured: true, current_model: "old", api_base: "http://one", models: [{ id: "old" }, { id: "new", context_tokens: 128000 }, { id: "nomic-embed" }] },
+  { key: "q", name: "Cloud Two", category: "Cloud", needs_key: true, models: [] },
+];
+
+const role = (key) => ({ key, label: key, provider: "", model: "old", models: ["old"] });
+
+/** Everything SettingsHost sends, with something in every list. */
+function state(over = {}) {
+  return {
+    type: "state",
+    llm: { temperature: 0.2, maxTokens: 0, timeoutS: 60, promptFamily: "local", multimodal: false },
+    prompt: { content: "be brief" },
+    agents: { agents: [{ name: "reviewer", system_prompt: "review", tools: ["read"] }], availableTools: ["read", "write", "grep"] },
+    mcp: { servers: [{ name: "gh", command: ["npx", "gh"], allowed_tools: ["read_*"], status: "running", tools: ["read_issue", "close_issue"], tool_count: 2 }] },
+    index: { excludeDirs: [".git", "node_modules"], contextLimitKB: 64, limits: { max_files: 100 }, embed: { batch_size: 16, semantic_auto_explore: true }, graph: { available: true, files: 3 } },
+    skills: [{ name: "debugger", description: "finds the cause", origin: "user" }],
+    providerCatalog: { providers: PROVIDERS, activeProvider: "p", activeModel: "old" },
+    orchestra: { roles: ["planner", "focused", "embed"].map(role), defaultTier: "focused", maxWorkerRetries: 3, maxWorkerVerifyRetries: 1, workerVerifyEnabled: true, workerLLMVerifyEnabled: false, mainProvider: "p" },
+    workspaceRoot: "/w",
+    mcpCatalog: { entries: [{ id: "files", name: "files", title: "Files", description: "read files", command: "npx files ${workspaceRoot}", homepage: "http://docs", source: "local" }, { id: "hub", name: "hub", command: "npx hub", env: ["TOKEN="], envRequired: true }] },
+    ...over,
+  };
+}
+
+const host = (over = {}) => ({ type: "host", host: { project: true, missing: [], trust: { trusted: false, enforced: true, ignored: ["mcp.servers"] }, turnRunning: false, ...over } });
+
+function filled() {
+  const w = loadWindow();
+  w.send({ type: "workspace", name: "w", path: "/w" });
+  w.send(state());
+  w.send(host());
+  return w;
+}
+
+// ---- every setting of the old page ------------------------------------------
+
+/** Where each field of the editor's panel is on this page. */
+const FIELD_AT = {
+  uiLanguage: (w) => w.field("uiLanguage"),
+  orchDefaultTier: (w) => w.field("orchDefaultTier"),
+  orchVerifyEnabled: (w) => w.field("orchVerifyEnabled"),
+  orchLLMVerify: (w) => w.field("orchLLMVerify"),
+  orchMaxRetries: (w) => w.field("orchMaxRetries"),
+  orchMaxVerifyRetries: (w) => w.field("orchMaxVerifyRetries"),
+  orchModelSearch: (w) => (w.one('[data-pick="planner"]').click(), w.row("role:planner").querySelector('input[type="search"], .st-picker input')),
+  orchContextFilter: (w) => w.row("role:planner").querySelector(".st-picker select"),
+  apiBase: (w) => (w.open("p"), w.field("apiBase:p")),
+  apiKey: (w) => w.field("apiKey:p"),
+  modelSearch: (w) => w.row("model:p").querySelector("input"),
+  promptFamily: (w) => w.field("promptFamily"),
+  temperature: (w) => w.field("temperature"),
+  maxTokens: (w) => w.field("maxTokens"),
+  timeoutS: (w) => w.field("timeoutS"),
+  multimodal: (w) => w.field("multimodal"),
+  excludeDirs: (w) => w.field("excludeDirs"),
+  contextLimitKB: (w) => w.field("contextLimitKB"),
+  limitsMaxFiles: (w) => w.field("limitsMaxFiles"),
+  embedBatchSize: (w) => w.field("embedBatchSize"),
+  semanticAutoExplore: (w) => w.field("semanticAutoExplore"),
+  systemPrompt: (w) => w.field("systemPrompt"),
+  agentName: (w) => (w.open("agent:reviewer"), w.field("agentName:reviewer")),
+  agentPrompt: (w) => w.field("agentPrompt:reviewer"),
+  mcpCatalogSearch: (w) => w.one("#st-mcp-search"),
+  mcpEnabled: (w) => w.one('[data-server="gh"]'),
+  mcpName: (w) => (w.open("server:gh"), w.field("mcpName:gh")),
+  mcpCommand: (w) => w.field("mcpCommand:gh"),
+  mcpEnv: (w) => w.field("mcpEnv:gh"),
+};
+
+/** Fields of the editor's panel with nothing behind them on the web. */
+const FIELD_NOT_HERE = {
+  binaryPath: "a setting of the editor: the server is already running",
+  projectRoot: "a setting of the editor: the server was given the folder",
+  model: "a hidden field; the model is picked from the list",
+  provider: "a hidden field; the provider is picked from the list",
+};
+
+/** What each message of the old page is done with on this one. */
+const SENDS = {
+  ready: () => {},
+  reload: (w) => w.one('[data-page="providers"] [data-act="reload"]').click(),
+  backToChat: (w) => w.escape(),
+  setTheme: (w) => w.one('[data-theme-choice="dark"]').click(),
+  setScale: (w) => w.one('[data-scale-choice="125"]').click(),
+  setLanguage: (w) => w.change(w.field("uiLanguage"), "ru"),
+  saveOrchestra: (w) => w.change(w.field("orchLLMVerify"), true),
+  saveModels: (w) => w.change(w.field("temperature"), "0.5"),
+  refreshModels: (w) => (w.open("p"), w.row("provider:p").querySelector('[data-act="refreshModels"]').click()),
+  refreshOrchModels: (w) => w.one('[data-act="refreshOrchModels"]').click(),
+  saveIndex: (w) => w.change(w.field("contextLimitKB"), "32"),
+  rebuildGraph: (w) => w.one('[data-act="rebuildGraph"]').click(),
+  runEmbed: (w) => w.one('[data-act="runEmbed"]').click(),
+  openGraphViewer: (w) => w.one('[data-act="openGraphViewer"]').click(),
+  savePrompt: (w) => w.one('[data-act="savePrompt"]').click(),
+  clearPrompt: (w) => w.one('[data-act="clearPrompt"]').click(),
+  upsertAgent: (w) => (w.open("agent:reviewer"), w.row("agent:reviewer").querySelector('[data-act="upsertAgent"]').click()),
+  deleteAgent: (w) => {
+    w.open("agent:reviewer");
+    w.one('[data-act="deleteAgent"]').click();
+    w.one("[data-yes]").click();
+  },
+  upsertMCP: (w) => (w.open("server:gh"), w.row("server:gh").querySelector('[data-act="upsertMCP"]').click()),
+  testMCP: (w) => (w.open("server:gh"), w.row("server:gh").querySelector('[data-act="testMCP"]').click()),
+  setMCPDisabled: (w) => w.change(w.one('[data-server="gh"]'), false),
+  deleteMCP: (w) => {
+    w.open("server:gh");
+    w.one('[data-act="deleteMCP"]').click();
+    w.one("[data-yes]").click();
+  },
+  openExternal: (w) => w.one('[data-act="openExternal"]').click(),
+};
+
+const SENDS_NOT_HERE = {
+  saveGeneral: "the editor's General tab; its roles are saved as saveOrchestra",
+  fetchMcpRegistry: "the registry cannot be reached from the page; the search is over the list it has",
+};
+
+test("every setting of the old page is on the new one", () => {
+  const media = path.join(repoRoot, "ui", "vscode", "media");
+  // Fields: what the old page's markup lets a person set.
+  const fields = [...read(media, "settings-body.html").matchAll(/<(?:input|select|textarea)\b[^>]*?\bid="([^"]+)"/g)].map((m) => m[1]);
+  assert.ok(fields.length > 25, "the old markup was not read: " + fields.length);
+  assert.deepEqual(
+    fields.filter((id) => !FIELD_AT[id] && !FIELD_NOT_HERE[id]),
+    [],
+    "fields of the old page with no place on the new one"
+  );
+  const w = filled();
+  for (const id of fields.filter((id) => FIELD_AT[id])) assert.ok(FIELD_AT[id](w), id + " is not on the page");
+
+  // Actions: every message the old page's script sends, every one SettingsHost
+  // does, and every one the page around the frame answers.
+  const srcDir = path.join(media, "settings-src");
+  const scripts = fs.readdirSync(srcDir).filter((n) => n.endsWith(".js")).map((n) => read(srcDir, n)).join("\n");
+  const hostSrc = read(repoRoot, "ui/vscode/src/shared/settingsHost.js");
+  const actionsAt = hostSrc.indexOf("const SETTINGS_ACTIONS");
+  const parent = read(root, "src", "50-settings.js");
+  const types = new Set([
+    ...[...scripts.matchAll(/postMessage\(\{\s*type:\s*"(\w+)"/g)].map((m) => m[1]),
+    ...[...hostSrc.slice(actionsAt).matchAll(/^  (?:async )?(\w+)[(:]/gm)].map((m) => m[1]),
+    ...[...parent.matchAll(/case "(\w+)":/g)].map((m) => m[1]).filter((t) => t !== "trust"),
+  ]);
+  assert.ok(types.size > 20, "the old messages were not read: " + [...types]);
+  assert.deepEqual([...types].filter((t) => !SENDS[t] && !SENDS_NOT_HERE[t]), [], "actions of the old page with no way to do them on the new one");
+  for (const type of [...types].filter((t) => SENDS[t])) {
+    const page = filled();
+    page.posted.length = type === "ready" ? page.posted.length : 0;
+    SENDS[type](page);
+    assert.ok(page.last(type), type + " is not sent: " + page.posted.map((m) => m.type).join(", "));
+  }
+});
+
+// ---- search -----------------------------------------------------------------
+
+test("search finds a setting by its hint", () => {
+  const w = filled();
+  assert.deepEqual(w.search("hosted model answers"), ["Max tokens"]);
+  assert.equal(w.shownPage(), undefined, "the results stand in place of the page");
+  w.one(".st-result").click();
+  assert.equal(w.shownPage(), "answers");
+  assert.equal(w.document.activeElement, w.field("maxTokens"), "opened at the row");
+});
+
+test("search finds by category and in the language on screen", () => {
+  const w = filled();
+  assert.ok(w.search("integrations").includes("debugger"));
+  assert.deepEqual(w.search("zzz"), []);
+  w.send({ type: "language", lang: "ru" });
+  assert.deepEqual(w.search("таймаут"), ["Таймаут (с)"]);
+});
+
+// ---- saves ------------------------------------------------------------------
+
+test("a failed save says so and puts the value back, and keeps what is being typed", () => {
+  const w = filled();
+  w.type(w.field("promptFamily"), "gp");
+  w.change(w.field("temperature"), "1.5");
+  assert.equal(w.status("temperature"), "Saving…");
+  // Meanwhile the core's state comes again: neither field is overwritten.
+  w.send(state());
+  assert.equal(w.field("promptFamily").value, "gp");
+  w.settle("saveModels", false, "disk is read-only");
+  assert.equal(w.field("temperature").value, "0.2", "the core's value is back");
+  assert.match(w.status("temperature"), /Not saved: disk is read-only/);
+  assert.equal(w.field("promptFamily").value, "gp");
+});
+
+test("a save says when it takes effect from the next turn", () => {
+  const w = filled();
+  w.change(w.field("temperature"), "0.7");
+  w.settle("saveModels", true, undefined, { turnRunning: true });
+  assert.match(w.status("temperature"), /next turn/);
+  assert.equal(w.field("temperature").value, "0.7", "shown until the core's next state");
+});
+
+test("an index setting is saved with the excluded folders as they are", () => {
+  const w = filled();
+  w.change(w.field("contextLimitKB"), "32");
+  w.change(w.field("limitsMaxFiles"), "5");
+  const sent = w.last("saveIndex");
+  assert.equal(sent.excludeDirs, ".git\nnode_modules");
+  assert.equal(sent.contextLimitKB, 32, "a second save does not undo the first");
+  assert.equal(sent.limitsMaxFiles, 5);
+});
+
+test("a role's models are saved with every other role as it is", () => {
+  const w = filled();
+  w.one('[data-pick="focused"]').click();
+  const row = w.row("role:focused");
+  row.querySelector('[data-model="new"]').click();
+  row.querySelector('[data-act="saveOrchestra"]').click();
+  const sent = w.last("saveOrchestra");
+  assert.deepEqual(sent.roles.map((r) => r.models), [["old"], ["old", "new"], ["old"]]);
+  assert.equal(sent.maxWorkerRetries, 3);
+});
+
+test("opening a provider changes nothing, and a model goes with its own provider", () => {
+  const w = filled();
+  w.posted.length = 0;
+  w.open("q");
+  assert.deepEqual(w.posted, []);
+  w.type(w.field("apiKey:q"), "sk-test");
+  w.row("provider:q").querySelector('[data-act="saveModels"]').click();
+  const saved = w.last("saveModels");
+  assert.equal(saved.provider, "q");
+  assert.equal(saved.model, undefined);
+  w.open("p");
+  w.row("model:p").querySelector('[data-model="new"]').click();
+  assert.deepEqual([w.last("saveModels").provider, w.last("saveModels").model, w.last("saveModels").apiKey], ["p", "new", ""]);
+});
+
+test("a saved key is not put into the field", () => {
+  const w = filled();
+  w.open("p");
+  w.send({ type: "providerCatalog", catalog: { providers: [{ ...PROVIDERS[0], api_key: "sk-secret", api_key_set: true }], activeProvider: "p", activeModel: "old" } });
+  assert.equal(w.field("apiKey:p").value, "");
+  assert.ok(!w.document.body.outerHTML.includes("sk-secret"));
+});
+
+// ---- what a server is allowed -----------------------------------------------
+
+test("a server's allowed tools are kept unless a switch is moved, and not all can be off", () => {
+  const w = filled();
+  w.open("server:gh");
+  // The button waits for the answer to the save before the next one.
+  const save = () => {
+    if (w.last("upsertMCP")) w.settle("upsertMCP");
+    w.row("server:gh").querySelector('[data-act="upsertMCP"]').click();
+  };
+  save();
+  assert.deepEqual(w.last("upsertMCP").allowed_tools, ["read_*"]);
+  const [first, second] = w.row("mcpTools:gh").querySelectorAll("input");
+  assert.deepEqual([first.checked, second.checked], [true, false]);
+  second.checked = true;
+  save();
+  assert.deepEqual(w.last("upsertMCP").allowed_tools, [], "every tool of a known list is all of them");
+  first.checked = false;
+  second.checked = false;
+  w.settle("upsertMCP");
+  w.posted.length = 0;
+  save();
+  assert.equal(w.last("upsertMCP"), undefined, "no tool at all was saved as all of them");
+});
+
+test("the tools of one server are not drawn in another's form", () => {
+  const w = loadWindow();
+  w.send(state({ mcp: { servers: [{ name: "gh", command: ["gh"] }, { name: "docs", command: ["docs"], allowed_tools: ["search"], disabled: true }] } }));
+  w.send(host());
+  w.open("server:gh"); // nothing known of it: it is asked
+  assert.equal(w.last("testMCP").name, "gh");
+  w.open("server:docs");
+  w.send({ type: "mcpTestResult", result: { ok: true, name: "gh", tools: ["read_issue"] } });
+  const tools = (name) => w.row("mcpTools:" + name).querySelectorAll("input").map((b) => b.getAttribute("data-tool"));
+  assert.deepEqual(tools("docs"), ["search"]);
+  assert.deepEqual(tools("gh"), ["read_issue"]);
+});
+
+test("a server from the catalogue that needs a variable waits for it", () => {
+  const w = filled();
+  w.posted.length = 0;
+  w.one('[data-install="hub"]').click();
+  assert.equal(w.last("upsertMCP"), undefined);
+  assert.equal(w.field("mcpName:+new").value, "hub");
+  assert.equal(w.field("mcpEnv:+new").value, "TOKEN=");
+  w.one('[data-install="files"]').click();
+  assert.equal(w.last("upsertMCP").command, "npx files /w");
+});
+
+// ---- what is shown ------------------------------------------------------------
+
+test("a page without a method in this core is not shown", () => {
+  const w = filled();
+  assert.ok(w.pages().includes("skills"));
+  w.send(host({ missing: ["skill.list"] }));
+  assert.ok(!w.pages().includes("skills"), w.pages().join(", "));
+  assert.deepEqual(w.search("debugger"), []);
+});
+
+test("without a project its pages are off and say why; the application's work", () => {
+  const w = loadWindow();
+  w.send(host({ project: false, trust: null }));
+  const fields = w.one('[data-page="providers"] .st-fields');
+  assert.equal(fields.disabled, true);
+  assert.match(w.one('[data-page="providers"] .st-why').textContent, /Open a project/);
+  assert.equal(w.one('[data-page="appearance"] .st-fields').disabled, false);
+});
+
+test("every row says what it belongs to", () => {
+  const w = filled();
+  for (const key of ["provider:p", "provider:q", "agent:reviewer", "server:gh"]) assert.ok(w.row(key).querySelector(".st-scope"), key);
+  for (const r of w.all("[data-row]")) {
+    if (r.getAttribute("data-row") === "indexStats") continue;
+    assert.ok(r.querySelector(".st-scope"), r.getAttribute("data-row") + " does not say");
+  }
+});
+
+test("trust is granted and revoked only by its buttons", () => {
+  const w = filled();
+  w.send({ type: "navigate", section: "trust" });
+  assert.equal(w.shownPage(), "trust");
+  assert.match(w.one('[data-page="trust"]').textContent, /not trusted.*mcp\.servers/);
+  w.one('[data-act="trust"]').click();
+  assert.equal(w.last("trust").revoke, undefined);
+  w.settle("trust", false, "a turn is running; change workspace trust after it ends");
+  assert.match(w.one('[data-page="trust"]').textContent, /a turn is running/);
+  w.send(host({ trust: { trusted: true, enforced: true, ignored: [] } }));
+  w.one('[data-act="revokeTrust"]').click();
+  w.posted.length = 0;
+  w.one("[data-yes]").click();
+  assert.equal(w.last("trust").revoke, true);
+});
+
+// ---- Escape, the open page, another project -----------------------------------
+
+test("Escape closes what is open, then the search, then the window", () => {
+  const w = filled();
+  w.open("p");
+  w.search("temp");
+  w.posted.length = 0;
+  w.escape();
+  assert.equal(w.row("provider:p").querySelector(".st-item-body").hidden, true);
+  assert.equal(w.one("#st-search").value, "temp");
+  w.escape();
+  assert.equal(w.one("#st-search").value, "");
+  assert.deepEqual(w.posted, []);
+  w.escape();
+  assert.equal(w.last("backToChat").type, "backToChat");
+});
+
+test("the open page and its scroll are there again when the window is opened again", () => {
+  const w = filled();
+  w.one('[data-go="index"]').click();
+  const scroll = w.one('[data-page="index"]');
+  scroll.scrollTop = 240;
+  w.fire(scroll, "scroll");
+  scroll.scrollTop = 0; // as a browser leaves a frame that was not shown
+  w.send({ type: "opened" });
+  w.send(state());
+  assert.equal(w.shownPage(), "index");
+  assert.equal(scroll.scrollTop, 240);
+});
+
+test("what was typed for one project is not there for another", () => {
+  const w = filled();
+  w.type(w.field("systemPrompt"), "for w only");
+  w.send({ type: "workspace", name: "other", path: "/other" });
+  w.send(state({ prompt: { content: "" } }));
+  assert.equal(w.field("systemPrompt").value, "");
+});
+
+test("an older name of a page still opens it", () => {
+  const w = filled();
+  for (const [name, page] of [["tools", "mcp"], ["agent", "agents"], ["models", "providers"], ["index", "index"]]) {
+    w.send({ type: "navigate", section: name });
+    assert.equal(w.shownPage(), page, name);
+  }
+});
+
+// ---- the page around the frame -------------------------------------------------
+
+async function inChat(results = {}) {
+  const b = loadBundle({ search: "?project=A" });
+  b.setFetchResponder(() => ({ projects: [{ id: "A", path: "/a", name: "a", state: "ready", error: "", opened_at: 1 }] }));
+  await tick();
+  await handshakeFor(b, "A");
+  const posted = attachSettingsFrame(b);
+  const done = new Set();
+  const answer = async () => {
+    for (let i = 0; i < 4; i++) {
+      await tick();
+      for (const req of b.sent.filter((m) => m.id !== undefined && m.method && !done.has(m.id))) {
+        if (!(req.method in results) && !/^(runtime|agents|mcp|index|skill|workspace)\./.test(req.method)) continue;
+        done.add(req.id);
+        const result = results[req.method] ?? {};
+        b.deliverTo("A", { jsonrpc: "2.0", id: req.id, ...(result.error ? result : { result }) });
+      }
+    }
+  };
+  return { b, posted, answer };
+}
+
+test("no key reaches the settings page", async () => {
+  const s = await inChat({
+    "runtime.get_llm": { provider: "p", model: "m", api_key_set: true, api_key_hint: "sk-…cret" },
+    "runtime.list_providers": { providers: [{ key: "p", api_key_set: true, api_key: "sk-secret" }] },
+  });
+  s.b.postFromFrame("settings-frame", { type: "ready" });
+  await s.answer();
+  assert.ok(s.posted.some((m) => m.type === "providerCatalog"), s.posted.map((m) => m.type).join(", "));
+  assert.doesNotMatch(JSON.stringify(s.posted), /sk-/);
+  for (const req of s.b.sent.filter((m) => m.method === "runtime.list_providers")) assert.equal(req.params.include_secrets, undefined);
+});
+
+test("a method this core does not have is named to the page", async () => {
+  const s = await inChat({ "skill.list": { error: { code: -32601, message: "method not found" } } });
+  s.b.postFromFrame("settings-frame", { type: "ready" });
+  await s.answer();
+  assert.ok(s.posted.some((m) => m.type === "state"), "one missing method blanked the window");
+  const last = s.posted.filter((m) => m.type === "host").pop();
+  assert.deepEqual(last.host.missing, ["skill.list"]);
+});
+
+test("a save from the page is answered with how it went", async () => {
+  const s = await inChat({ "mcp.set_disabled": { error: { code: -32000, message: "a turn is running" } } });
+  s.b.postFromFrame("settings-frame", { type: "setMCPDisabled", name: "gh", disabled: true, rid: 7 });
+  await s.answer();
+  const settled = s.posted.find((m) => m.type === "settled");
+  assert.equal(settled.rid, 7);
+  assert.equal(settled.ok, false);
+  assert.match(settled.error, /a turn is running/);
+  assert.equal(s.posted.find((m) => m.type === "error"), undefined, "said twice");
+});
+
+test("trust from the settings page is the core's workspace.trust", async () => {
+  const s = await inChat({ "workspace.trust": { trusted: true } });
+  s.b.postFromFrame("settings-frame", { type: "trust", rid: 3 });
+  await s.answer();
+  assert.deepEqual(plain(s.b.sent.find((m) => m.method === "workspace.trust").params), {});
+  assert.equal(s.posted.find((m) => m.type === "settled").ok, true);
+  s.b.postFromFrame("settings-frame", { type: "trust", revoke: true, rid: 4 });
+  await s.answer();
+  assert.deepEqual(plain(s.b.sent.filter((m) => m.method === "workspace.trust")[1].params), { revoke: true });
+});

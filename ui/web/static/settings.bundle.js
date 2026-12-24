@@ -1,6 +1,4 @@
-/* AUTO-GENERATED — do not edit. Sources: ui/vscode/media/settings-src/* + ui/web/src/settings/frame.js  →  node ui/web/scripts/bundle-settings-web.mjs */
-//@ts-check
-/* Generated from media/settings-src — edit fragments there, then: npm run bundle:webview */
+/* AUTO-GENERATED — do not edit. Sources: ui/web/src/settings/*  →  node ui/web/scripts/bundle-settings-web.mjs */
 (function () {
   // Everything the user reads goes through i18n(). Two languages now, more later:
   // a language is one more object in CATALOGUE plus one more entry in
@@ -1071,6 +1069,60 @@
       "set.appear.scale_sub":
         "How large everything is drawn. The automatic setting reads the window's width, which cannot know your monitor's physical size — set it yourself if the guess is wrong for your screen.",
       "set.appear.auto": "Automatic",
+      // The web client's settings window.
+      "st.search": "Search settings",
+      "st.search_none": "Nothing found for “{q}”",
+      "st.scope.app": "App",
+      "st.scope.project": "Project",
+      "st.saving": "Saving…",
+      "st.saved": "Saved",
+      "st.saved_next_turn": "Saved — takes effect from the next turn",
+      "st.not_saved": "Not saved: {detail}",
+      "st.no_project": "Open a project to change its settings.",
+      "st.waiting": "Reading the project’s settings…",
+      "st.unchecked": "not checked",
+      "st.confirm_delete": "Delete “{name}”?",
+      "st.group.models": "Models",
+      "st.group.agent": "Agent",
+      "st.group.integrations": "Integrations",
+      "st.group.project": "Project",
+      "st.group.application": "Application",
+      "st.page.roles": "Roles",
+      "st.page.answers": "Model answers",
+      "st.page.instructions": "Instructions",
+      "st.page.mcp": "MCP servers",
+      "st.page.index": "Index",
+      "st.page.trust": "Trust",
+      "st.prov.connected": "Connected",
+      "st.prov.available": "Can be connected",
+      "st.prov.test": "Check connection",
+      "st.prov.key_saved": "A key is saved — type to replace it",
+      "st.prov.key_saved_hint": "A key is saved. It is not shown.",
+      "st.roles.title": "Roles",
+      "st.roles.to_all": "Use for all roles",
+      "st.tools.fs": "Files",
+      "st.tools.search": "Search and navigation",
+      "st.tools.exec": "Commands",
+      "st.tools.web": "Web",
+      "st.tools.browser": "Browser",
+      "st.tools.lsp": "Language servers",
+      "st.tools.git": "Git",
+      "st.tools.github": "GitHub",
+      "st.tools.session": "Session",
+      "st.tools.tasks": "Tasks and plan",
+      "st.tools.other": "Other",
+      "st.mcp.catalog": "Catalogue",
+      "st.mcp.check": "Check",
+      "st.index.graph": "Code graph",
+      "st.index.no_embed_model": "No embedding model selected — pick one on the Roles page, then press Run embed.",
+      "st.trust.name": "Trust in this folder",
+      "st.trust.hint": "Servers the project starts, its hooks, consent settings and an address that would receive your key apply only in a trusted folder.",
+      "st.trust.yes": "trusted",
+      "st.trust.no": "not trusted",
+      "st.trust.not_enforced": "not required",
+      "st.trust.grant": "Trust this folder",
+      "st.trust.revoke": "Revoke trust",
+      "st.trust.revoke_sure": "Stop applying the folder’s own settings?",
     },
     ru: {
       "mode.group.core": "Основные",
@@ -2119,6 +2171,60 @@
       "set.appear.scale_sub":
         "Насколько крупно всё нарисовано. Автоматический режим смотрит на ширину окна и не знает физический размер монитора — если он угадал неверно, задайте масштаб сами.",
       "set.appear.auto": "Автоматически",
+      // The web client's settings window.
+      "st.search": "Найти настройку",
+      "st.search_none": "По запросу «{q}» ничего не найдено",
+      "st.scope.app": "Приложение",
+      "st.scope.project": "Проект",
+      "st.saving": "Сохраняю…",
+      "st.saved": "Сохранено",
+      "st.saved_next_turn": "Сохранено — вступит в силу со следующего хода",
+      "st.not_saved": "Не сохранено: {detail}",
+      "st.no_project": "Откройте проект, чтобы менять его настройки.",
+      "st.waiting": "Читаю настройки проекта…",
+      "st.unchecked": "не проверено",
+      "st.confirm_delete": "Удалить «{name}»?",
+      "st.group.models": "Модели",
+      "st.group.agent": "Агент",
+      "st.group.integrations": "Интеграции",
+      "st.group.project": "Проект",
+      "st.group.application": "Приложение",
+      "st.page.roles": "Роли",
+      "st.page.answers": "Ответы модели",
+      "st.page.instructions": "Инструкции",
+      "st.page.mcp": "MCP-серверы",
+      "st.page.index": "Индекс",
+      "st.page.trust": "Доверие",
+      "st.prov.connected": "Подключены",
+      "st.prov.available": "Можно подключить",
+      "st.prov.test": "Проверить связь",
+      "st.prov.key_saved": "Ключ сохранён — введите новый, чтобы заменить",
+      "st.prov.key_saved_hint": "Ключ сохранён. Он не показывается.",
+      "st.roles.title": "Роли",
+      "st.roles.to_all": "Назначить всем ролям",
+      "st.tools.fs": "Файлы",
+      "st.tools.search": "Поиск и переходы",
+      "st.tools.exec": "Команды",
+      "st.tools.web": "Веб",
+      "st.tools.browser": "Браузер",
+      "st.tools.lsp": "Языковые серверы",
+      "st.tools.git": "Git",
+      "st.tools.github": "GitHub",
+      "st.tools.session": "Сессия",
+      "st.tools.tasks": "Задачи и план",
+      "st.tools.other": "Прочее",
+      "st.mcp.catalog": "Каталог",
+      "st.mcp.check": "Проверить",
+      "st.index.graph": "Граф кода",
+      "st.index.no_embed_model": "Модель эмбеддингов не выбрана — выберите её на странице «Роли» и запустите построение.",
+      "st.trust.name": "Доверие к этой папке",
+      "st.trust.hint": "Серверы, которые запускает проект, его хуки, настройки согласия и адрес, получающий ваш ключ, действуют только в доверенной папке.",
+      "st.trust.yes": "доверяете",
+      "st.trust.no": "не доверяете",
+      "st.trust.not_enforced": "не требуется",
+      "st.trust.grant": "Доверять этой папке",
+      "st.trust.revoke": "Отозвать доверие",
+      "st.trust.revoke_sure": "Перестать применять настройки самой папки?",
     },
   };
 
@@ -2739,21 +2845,15 @@
   }
 
   const prefs = createPrefs(window);
-  // The settings panel's host, on the web.
+  // The settings frame's way to the page around it, on the web.
   //
-  // In VS Code the panel is its own webview and reaches the extension through
-  // acquireVsCodeApi(). Here the very same panel is an iframe inside the chat
-  // page and the other end is ui/web/src/50-settings.js in the parent document
-  // — the message protocol is identical, only the pipe differs, so every
-  // fragment under ui/vscode/media/settings-src is used unchanged.
+  // The panel is an iframe inside the chat page and the other end is
+  // ui/web/src/50-settings.js in the parent document. The messages are the ones
+  // the editor's settings panel sends to its extension, so the parent answers
+  // them with the same SettingsHost; what only this window needs is added there.
   //
-  // An iframe rather than an inlined panel because settings.css declares its
-  // own :root palette under the same token names chat.css uses: inlined, it
-  // would repaint the whole app. A separate document also keeps its 2400 lines
-  // of script out of the chat bundle's one shared scope.
-  //
-  // bundle-settings-web.mjs strips 01-core.js's own `const vscode = ...` line,
-  // so this binding stands in for it.
+  // An iframe rather than an inlined panel: its styles and its script are its
+  // own, and nothing here can repaint or collide with the chat.
 
   /** The parent is same-origin; naming it beats posting to "*". */
   const PARENT_ORIGIN = window.location.origin;
@@ -2767,529 +2867,42 @@
         // A detached frame is not worth a broken page.
       }
     },
-    /** The panel never reads it back; VS Code's own is a per-webview cache. */
-    getState() {
-      return undefined;
-    },
-    setState() {
-      return undefined;
-    },
   };
 
-  // getHtml injects these in the webview; here they are files beside this one.
-  // The catalogue arrives with the state message instead — 05-state.js prefers
-  // msg.mcpCatalog and only falls back to the global.
   if (!window.__ORCH_ICON_BASE) {
     window.__ORCH_ICON_BASE = "provider-icons/";
   }
-  if (!window.__ORCH_ICON_V) {
-    window.__ORCH_ICON_V = "web";
+
+  // ---- this window's look, which the parent keeps ---------------------------
+
+  const ST_SCALES = ["auto", "100", "110", "125", "150", "175", "200"];
+  let stTheme = "system";
+  let stScale = "auto";
+
+  /** @param {string} attr @param {string} value */
+  function stCheck(attr, value) {
+    document.querySelectorAll("[" + attr + "]").forEach((el) => {
+      el.setAttribute("aria-checked", el.getAttribute(attr) === value ? "true" : "false");
+    });
   }
 
-  // ---- Appearance, which exists only on this host -------------------------
-  //
-  // VS Code panels follow the editor's theme, so the shared markup has no such
-  // section; bundle-settings-web.mjs adds one to this page. Navigation between
-  // tabs is generic over [data-section] in 01-core.js and needs nothing here —
-  // only the three choices do.
-
-  /** @returns {string} "system" | "light" | "dark" */
-  function savedFrameTheme() {
-    const v = prefs.get("theme", "system");
-    return v === "light" || v === "dark" ? v : "system";
-  }
-
-  /** @param {string} choice */
-  function syncFrameTheme(choice) {
+  function stSetTheme(choice) {
+    stTheme = choice === "light" || choice === "dark" ? choice : "system";
     const root = document.documentElement;
-    if (choice === "light" || choice === "dark") {
-      root.setAttribute("data-theme", choice);
-    } else {
-      root.removeAttribute("data-theme");
-    }
-    document.querySelectorAll("[data-theme-choice]").forEach((el) => {
-      el.setAttribute("aria-checked", el.getAttribute("data-theme-choice") === choice ? "true" : "false");
-    });
+    if (stTheme === "system") root.removeAttribute("data-theme");
+    else root.setAttribute("data-theme", stTheme);
+    stCheck("data-theme-choice", stTheme);
   }
 
-  document.addEventListener("click", (ev) => {
-    const item = ev.target && ev.target.closest ? ev.target.closest("[data-theme-choice]") : null;
-    if (!item) {
-      return;
-    }
-    const choice = item.getAttribute("data-theme-choice") || "system";
-    syncFrameTheme(choice);
-    // The parent owns the stored value and the chat page's own stamp; it
-    // echoes the change back so both documents always agree.
-    vscode.postMessage({ type: "setTheme", theme: choice });
-  });
-
-  // ---- interface scale ---------------------------------------------------
-  //
-  // The parent's zoom already scales this frame with everything else, so there
-  // is nothing to stamp here — only the current choice to show.
-
-  const SCALES = ["100", "110", "125", "150", "175", "200"];
-
-  /** @returns {string} "auto" or a percentage */
-  function savedFrameScale() {
-    const v = prefs.get("scale", "auto");
-    return SCALES.indexOf(v) >= 0 ? v : "auto";
+  // The parent's zoom scales this frame with everything else, so there is
+  // nothing to stamp: only the choice to show.
+  function stSetScale(choice) {
+    stScale = ST_SCALES.includes(String(choice)) ? String(choice) : "auto";
+    stCheck("data-scale-choice", stScale);
   }
 
-  /** @param {string} choice */
-  function syncFrameScale(choice) {
-    document.querySelectorAll("[data-scale-choice]").forEach((el) => {
-      el.setAttribute(
-        "aria-checked",
-        el.getAttribute("data-scale-choice") === choice ? "true" : "false"
-      );
-    });
-  }
-
-  document.addEventListener("click", (ev) => {
-    const item = ev.target && ev.target.closest ? ev.target.closest("[data-scale-choice]") : null;
-    if (!item) {
-      return;
-    }
-    const choice = item.getAttribute("data-scale-choice") || "auto";
-    syncFrameScale(choice);
-    vscode.postMessage({ type: "setScale", scale: choice });
-  });
-
-  window.addEventListener("message", (event) => {
-    const msg = event && event.data;
-    if (!msg || typeof msg !== "object") {
-      return;
-    }
-    if (msg.type === "theme") {
-      syncFrameTheme(msg.theme === "light" || msg.theme === "dark" ? msg.theme : "system");
-    }
-    if (msg.type === "scale") {
-      syncFrameScale(SCALES.indexOf(String(msg.scale)) >= 0 ? String(msg.scale) : "auto");
-    }
-    if (msg.type === "language") {
-      // The parent stores the choice and echoes it, so a change made in the
-      // chat window reaches an already-open panel.
-      window.__ORCH_LANG = typeof msg.lang === "string" ? msg.lang : "";
-      applyUiLanguage();
-      repaintTranslatedPanels();
-    }
-    if (msg.type === "workspace") {
-      // Every setting on these screens belongs to one workspace's own
-      // .orchestra.yml, so the panel names the workspace it is editing.
-      const el = document.getElementById("navWorkspaceName");
-      if (el) {
-        el.textContent = String(msg.name || "—");
-        el.title = String(msg.path || "");
-      }
-    }
-  });
-
-  // This script translates the panel before it yields (01-core.js, below), so
-  // the body theme-boot.js held may be painted when it does.
-  document.documentElement.removeAttribute("data-untranslated");
-  syncFrameTheme(savedFrameTheme());
-  syncFrameScale(savedFrameScale());
-  /* vscode is supplied by ui/web/src/settings-frame.js */
-
-  /** @type {string} */
-  let workspaceRoot = ".";
-  /** @type {any[]} */
-  let agents = [];
-  /** @type {string[]} */
-  let agentAvailableTools = [];
-  /** @type {any[]} */
-  let mcpServers = [];
-  /** @type {any[]} */
-  let skills = [];
-  /** @type {number} */
-  let graphUIPort = 6061;
-  /** @type {any[]} */
-  let providers = [];
-  /** @type {string} */
-  let selectedProviderKey = "";
-  /** @type {string} */
-  let selectedModelId = "";
-  /** The person has picked a model that is not saved yet. */
-  let modelPicked = false;
-  /** @type {string} */
-  let activeProviderKey = "";
-  /** @type {string} */
-  let activeModelId = "";
-  /** @type {string} */
-  let modelSearchFilter = "";
-  /** @type {any} */
-  let orchestraConfig = null;
-  /** @type {string} */
-  let orchSharedProvider = "";
-  /** @type {string | null} */
-  let orchModalRoleKey = null;
-  /** @type {string[]} */
-  let orchModalSelection = [];
-  /** @type {string} */
-  let orchModalSearch = "";
-  /** Minimum model context window in tokens; zero disables filtering. */
-  let orchModalMinContext = 0;
-  /** @type {boolean} */
-  let apiKeyVisible = false;
-  /** @type {{ version?: number, entries?: any[] }} */
-  let mcpCatalog = { version: 1, entries: [] };
-  /** @type {"browse" | "installed"} */
-  let mcpTab = "browse";
-  /** @type {string[]} */
-  let mcpDraftTools = [];
-  /** @type {boolean} */
-  let mcpConfigureOpen = false;
-  /** @type {boolean} */
-  let mcpIsNewCustom = false;
-  /** @type {boolean} */
-  let mcpToolsLoading = false;
-  /** The server whose tools were asked for last, by the name its answer has. */
-  let mcpToolsAsked = "";
-  /** The allow-list the form was filled from, and whether the switches are all the server's tools. @type {string[]} */
-  let mcpToolsSaved = [];
-  let mcpToolsKnown = false;
-  /** @type {string} */
-  let mcpCatalogFilter = "";
-  /** @type {string} */
-  let mcpCatalogCategory = "All";
-  /** @type {string} */
-  let mcpCatalogNextCursor = "";
-  /** @type {string} */
-  let mcpCatalogSource = "local";
-  /** @type {string} */
-  let mcpCatalogError = "";
-  /** @type {boolean} */
-  let mcpCatalogBusy = false;
-  /** @type {boolean} */
-  let mcpCatalogPrefetching = false;
-  /** @type {number | null} */
-  let mcpSearchTimer = null;
-  /** @type {number} */
-  let mcpCatalogPage = 0;
-  const MCP_PAGE_SIZE = 20;
-
-  const CATEGORY_ORDER = ["Local", "Cloud", "Gateway", "Other", "Named"];
-  const MCP_CAT_ORDER = ["All", "Installable", "Featured", "Remote"];
-
-  // What went wrong is a toast in the bottom-right corner, with the whole
-  // message, until it times out or is closed. It was a strip over the page,
-  // and the host clears a note by sending an empty one: the strip turned that
-  // into the bare word "error", and kept it there for good.
-  const TOAST_MS = 9000;
-  const TOAST_MAX = 4;
-
-  function toastHost() {
-    let host = document.getElementById("toasts");
-    if (!host) {
-      host = document.createElement("div");
-      host.id = "toasts";
-      host.className = "toasts";
-      host.setAttribute("role", "status");
-      host.setAttribute("aria-live", "polite");
-      document.body.appendChild(host);
-    }
-    return host;
-  }
-
-  /**
-   * @param {string} text the message; empty does nothing (a host "clearing")
-   * @param {"error" | "ok" | "info"=} kind
-   */
-  function toast(text, kind) {
-    const msg = String(text || "").trim();
-    if (!msg) return;
-    const host = toastHost();
-    // The same message twice in a row is one toast, shown again.
-    for (const t of Array.from(host.children)) {
-      if (t.getAttribute("data-msg") === msg) t.remove();
-    }
-    while (host.children.length >= TOAST_MAX) host.firstElementChild?.remove();
-    const t = document.createElement("div");
-    t.className = "toast toast-" + (kind || "error");
-    t.setAttribute("data-msg", msg);
-    const title = document.createElement("div");
-    title.className = "toast-title";
-    title.textContent = i18n(kind === "ok" ? "set.toast.ok" : kind === "info" ? "set.toast.info" : "set.toast.error");
-    const body = document.createElement("div");
-    body.className = "toast-body";
-    body.textContent = msg;
-    const close = document.createElement("button");
-    close.type = "button";
-    close.className = "toast-close";
-    close.setAttribute("aria-label", i18n("set.toast.close"));
-    close.textContent = "×";
-    close.addEventListener("click", () => t.remove());
-    t.append(title, body, close);
-    host.appendChild(t);
-    let timer = setTimeout(() => t.remove(), TOAST_MS);
-    // Reading it holds it: the pointer over a toast stops its clock.
-    t.addEventListener("mouseenter", () => clearTimeout(timer));
-    t.addEventListener("mouseleave", () => {
-      timer = setTimeout(() => t.remove(), TOAST_MS / 2);
-    });
-  }
-
-  /** An error the page or its host reports. Empty is a no-op: toasts leave on their own. */
-  function showError(text) {
-    toast(text, "error");
-  }
-
-  function el(id) {
-    return document.getElementById(id);
-  }
-
-  /** @returns {HTMLInputElement | null} */
-  function input(id) {
-    return /** @type {HTMLInputElement | null} */ (el(id));
-  }
-
-  /** @returns {HTMLTextAreaElement | null} */
-  function area(id) {
-    return /** @type {HTMLTextAreaElement | null} */ (el(id));
-  }
-
-  function navigateToSection(section) {
-    if (!section) return;
-    document.querySelectorAll(".nav-item").forEach((b) => {
-      b.classList.toggle("active", b.getAttribute("data-section") === section);
-    });
-    document.querySelectorAll(".panel").forEach((p) => p.classList.remove("active"));
-    el("sec-" + section)?.classList.add("active");
-  }
-
-  document.querySelectorAll(".nav-item").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const section = btn.getAttribute("data-section");
-      if (!section) return;
-      document.querySelectorAll(".nav-item").forEach((b) => b.classList.remove("active"));
-      document.querySelectorAll(".panel").forEach((p) => p.classList.remove("active"));
-      btn.classList.add("active");
-      el("sec-" + section)?.classList.add("active");
-      btn.scrollIntoView({ inline: "nearest", block: "nearest", behavior: "smooth" });
-    });
-  });
-
-  el("backChat")?.addEventListener("click", () => {
-    vscode.postMessage({ type: "backToChat" });
-  });
-
-  if (typeof window !== "undefined" && window.__ORCH_MCP_CATALOG) {
-    mcpCatalog = window.__ORCH_MCP_CATALOG;
-  }
-
-  // ---- language -----------------------------------------------------------
-  //
-  // This panel is its own document, so it reads the choice itself rather than
-  // waiting for a message: the VS Code host stamps window.__ORCH_LANG into the
-  // webview's head (from the `orchestra.language` setting), and on the web
-  // ui/web/theme-boot.js stamps it from the saved settings. Empty means
-  // "follow the environment", which pickLang() reads off navigator.language.
-
-  /** What the picker shows when no language is forced. */
-  const UI_LANG_AUTO = "";
-
-  function savedUiLangSetting() {
-    const raw = typeof window !== "undefined" ? window.__ORCH_LANG : "";
-    return typeof raw === "string" ? raw : "";
-  }
-
-  function renderUiLanguageSelect() {
-    const sel = /** @type {HTMLSelectElement | null} */ (el("uiLanguage"));
-    if (!sel) return;
-    const current = savedUiLangSetting();
-    sel.innerHTML = "";
-    const auto = document.createElement("option");
-    auto.value = UI_LANG_AUTO;
-    auto.textContent = i18n("set.lang.auto");
-    sel.appendChild(auto);
-    for (const lang of UI_LANGUAGES) {
-      const opt = document.createElement("option");
-      opt.value = lang.id;
-      // A language names itself in its own language — a reader looking for
-      // "Русский" should not have to find it under "Russian".
-      opt.textContent = lang.label;
-      sel.appendChild(opt);
-    }
-    sel.value = current;
-  }
-
-  /** Re-read the language and repaint everything already on screen. */
-  function applyUiLanguage() {
-    setUiLang(savedUiLangSetting());
-    applyStaticI18n();
-    renderUiLanguageSelect();
-  }
-
-  el("uiLanguage")?.addEventListener("change", () => {
-    const sel = /** @type {HTMLSelectElement | null} */ (el("uiLanguage"));
-    const lang = sel ? sel.value : "";
-    if (typeof window !== "undefined") {
-      window.__ORCH_LANG = lang;
-    }
-    // The host persists it — a VS Code setting, or on the web the window's
-    // saved settings — and tells the chat window, which is another document.
-    vscode.postMessage({ type: "setLanguage", lang });
-    applyUiLanguage();
-    repaintTranslatedPanels();
-  });
-  const MAX_ORCH_MODELS = 3;
-
-  const ORCH_SLOT_LABEL_KEYS = ["set.orch.slot.primary", "set.orch.slot.fallback2", "set.orch.slot.fallback3"];
-
-  /** @type {HTMLElement | null} */
-  let openProvDropdown = null;
-
-  function closeProvDropdowns() {
-    if (openProvDropdown) {
-      openProvDropdown.classList.remove("open");
-      openProvDropdown = null;
-    }
-  }
-
-  document.addEventListener("click", closeProvDropdowns);
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") closeProvDropdowns();
-  });
-
-  /** @param {number | undefined} n */
-  function formatContextTokens(n) {
-    if (!n || n <= 0) return "";
-    if (n >= 1_000_000) {
-      const m = n / 1_000_000;
-      return (m >= 10 ? Math.round(m) : Math.round(m * 10) / 10) + "M ctx";
-    }
-    if (n >= 1000) {
-      const k = n / 1000;
-      return (k >= 100 ? Math.round(k) : Math.round(k * 10) / 10) + "k ctx";
-    }
-    return n + " ctx";
-  }
-
-  /** @param {any} p */
-  function providerBadgeMeta(p) {
-    if (!p) return { text: "—", className: "disabled" };
-    if (p.models_error)
-      return { text: i18n("set.badge.error"), className: "error", title: p.models_error };
-    if (p.active) return { text: i18n("set.badge.active"), className: "running" };
-    if (p.ready && p.model_count > 0) {
-      return { text: i18n("set.badge.models_n", { n: p.model_count }), className: "ok" };
-    }
-    if (p.ready) return { text: i18n("set.badge.ready"), className: "ready" };
-    if (p.needs_key && !p.api_key_set)
-      return { text: i18n("set.badge.needs_key"), className: "disabled" };
-    if (p.custom && !p.api_base)
-      return { text: i18n("set.badge.needs_url"), className: "disabled" };
-    return { text: "—", className: "disabled" };
-  }
-
-  /** @param {string} key @param {string} [extraClass] */
-  function makeProviderIconEl(key, extraClass) {
-    const span = document.createElement("span");
-    span.className = "prov-icon" + (extraClass ? " " + extraClass : "");
-    span.innerHTML = providerLogoHtml(key);
-    span.title = key || "global";
-    span.setAttribute("aria-hidden", "true");
-    return span;
-  }
-
-  /** @param {HTMLElement} iconEl @param {string} key */
-  function setProviderIconEl(iconEl, key) {
-    iconEl.innerHTML = providerLogoHtml(key);
-    iconEl.title = key || "global";
-  }
-
-  /** @param {any} p */
-  function appendProviderBadge(parent, p) {
-    const meta = providerBadgeMeta(p);
-    const badge = document.createElement("span");
-    badge.className = "badge " + meta.className;
-    badge.textContent = meta.text;
-    if (meta.title) badge.title = meta.title;
-    parent.appendChild(badge);
-  }
-
-  /**
-   * Custom provider picker with logos (replaces native select in orchestra).
-   * @param {string} value
-   * @param {(key: string) => void} onChange
-   * @param {{ key: string, label: string }[]} options
-   */
-  function buildProviderDropdown(value, onChange, options) {
-    const root = document.createElement("div");
-    root.className = "prov-dropdown";
-
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "prov-dropdown-btn";
-
-    const btnIcon = makeProviderIconEl(value, "prov-dropdown-icon");
-    const btnLabel = document.createElement("span");
-    btnLabel.className = "prov-dropdown-label";
-    const btnChevron = document.createElement("span");
-    btnChevron.className = "prov-dropdown-chevron";
-    btnChevron.innerHTML = orchIconMarkup("chevron-down", { size: "sm" });
-
-    btn.appendChild(btnIcon);
-    btn.appendChild(btnLabel);
-    btn.appendChild(btnChevron);
-
-    const menu = document.createElement("div");
-    menu.className = "prov-dropdown-menu";
-    menu.setAttribute("role", "listbox");
-
-    /** @param {string} key */
-    function labelFor(key) {
-      const hit = options.find((o) => o.key === key);
-      return hit ? hit.label : key || i18n("set.prov.main_global");
-    }
-
-    /** @param {string} key */
-    function syncButton(key) {
-      setProviderIconEl(btnIcon, key);
-      btnLabel.textContent = labelFor(key);
-      menu.querySelectorAll(".prov-dropdown-item").forEach((item) => {
-        item.classList.toggle("selected", item.getAttribute("data-key") === key);
-      });
-    }
-
-    options.forEach((o) => {
-      const item = document.createElement("button");
-      item.type = "button";
-      item.className = "prov-dropdown-item" + (o.key === value ? " selected" : "");
-      item.setAttribute("data-key", o.key);
-      item.setAttribute("role", "option");
-      item.appendChild(makeProviderIconEl(o.key, "prov-dropdown-icon"));
-      const lab = document.createElement("span");
-      lab.className = "prov-dropdown-label";
-      lab.textContent = o.label;
-      item.appendChild(lab);
-      item.addEventListener("click", (e) => {
-        e.stopPropagation();
-        syncButton(o.key);
-        onChange(o.key);
-        closeProvDropdowns();
-      });
-      menu.appendChild(item);
-    });
-
-    syncButton(value || "");
-
-    btn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      const wasOpen = root.classList.contains("open");
-      closeProvDropdowns();
-      if (!wasOpen) {
-        root.classList.add("open");
-        openProvDropdown = root;
-      }
-    });
-
-    root.appendChild(btn);
-    root.appendChild(menu);
-    return root;
-  }
+  stSetTheme(prefs.get("theme", "system"));
+  stSetScale(prefs.get("scale", "auto"));
   /** Catalog keys with bundled SVG logos under media/provider-icons/. */
   const PROVIDER_ICON_FILES = new Set([
     "",
@@ -3347,1476 +2960,1218 @@
     }
     return `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-opacity="0.4" stroke-width="1.5" fill="none"/><path d="M8 12h8M12 8v8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`;
   }
-  function modelsPayload() {
-    return {
-      provider: selectedProviderKey || input("provider")?.value || "",
-      apiBase: input("apiBase")?.value || "",
-      apiKey: input("apiKey")?.value || "",
-      model: selectedModelId || input("model")?.value || "",
-      promptFamily: input("promptFamily")?.value || "",
-      temperature: input("temperature") ? Number(input("temperature").value) : undefined,
-      maxTokens: input("maxTokens") ? Number(input("maxTokens").value) : undefined,
-      timeoutS: input("timeoutS") ? Number(input("timeoutS").value) : undefined,
-      multimodal: input("multimodal")?.checked,
+  // What the pages are made of: rows, fields bound to what the core says, and
+  // lists that keep their nodes. shell.js holds the state they read.
+
+  /** @param {string} tag @param {string=} className @param {string=} text @returns {any} */
+  function stEl(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined && text !== "") node.textContent = text;
+    return node;
+  }
+
+  /** @param {string} label @param {(() => void)=} onClick @param {string=} kind "primary" | "danger" | "quiet" */
+  function stButton(label, onClick, kind) {
+    const b = stEl("button", "st-btn" + (kind ? " st-btn-" + kind : ""), label);
+    b.type = "button";
+    if (onClick) b.addEventListener("click", onClick);
+    return b;
+  }
+
+  /** A word with a dot in the colour of its state: never the colour alone. */
+  function stPip(node, text, state) {
+    node.className = "st-pip" + (state ? " st-" + state : "");
+    node.textContent = text;
+    node.hidden = !text;
+  }
+
+  /**
+   * Show `items` in `host`, one node per key. A node that is still wanted is
+   * kept, with its focus, its caret and its listeners; `update` runs for new
+   * and kept ones alike.
+   */
+  function stKeyed(host, items, keyOf, make, update) {
+    const spare = new Map();
+    for (const node of Array.from(host.children)) spare.set(node.getAttribute("data-key"), node);
+    let at = 0;
+    for (const item of items) {
+      const key = String(keyOf(item));
+      let node = spare.get(key);
+      spare.delete(key);
+      if (!node) {
+        node = make(item);
+        node.setAttribute("data-key", key);
+      }
+      if (update) update(node, item);
+      if (host.children[at] !== node) host.insertBefore(node, host.children[at] || null);
+      at++;
+    }
+    for (const node of spare.values()) node.remove();
+  }
+
+  /** A titled group of rows. @returns {any} where the rows go */
+  function stCard(host, title, className) {
+    const sect = stEl("section", "st-sect");
+    if (title) sect.appendChild(stEl("h2", "st-sect-title", title));
+    const card = stEl("div", "st-card" + (className ? " " + className : ""));
+    sect.appendChild(card);
+    host.appendChild(sect);
+    return card;
+  }
+
+  /**
+   * One setting: its name, what it means, what it belongs to, the control, and
+   * the line where a save says how it went. `key` is how search, tests and a
+   * save find the row.
+   * @param {any} host
+   * @param {{key: string, name: string, hint?: string, scope?: "app" | "project", wide?: boolean}} o
+   */
+  function stRow(host, o) {
+    const row = stEl("div", "st-row" + (o.wide ? " st-row-wide" : ""));
+    row.setAttribute("data-row", o.key);
+    const text = stEl("div", "st-row-text");
+    const head = stEl("div", "st-row-head");
+    const name = stEl("span", "st-row-name", o.name);
+    name.id = "st-name-" + o.key;
+    head.appendChild(name);
+    head.appendChild(stEl("span", "st-scope", i18n(o.scope === "app" ? "st.scope.app" : "st.scope.project")));
+    text.appendChild(head);
+    const hint = stEl("div", "st-row-hint", o.hint || "");
+    hint.hidden = !o.hint;
+    text.appendChild(hint);
+    const status = stEl("div", "st-status");
+    status.setAttribute("role", "status");
+    status.hidden = true;
+    const control = stEl("div", "st-row-control");
+    row.append(text, control, status);
+    host.appendChild(row);
+    return { row, control, status, name, hint };
+  }
+
+  /** @param {any} status @param {string} text @param {string=} state "ok" | "error" | "busy" */
+  function stSay(status, text, state) {
+    status.textContent = text;
+    status.hidden = !text;
+    status.className = "st-status" + (state ? " st-" + state : "");
+  }
+
+  /**
+   * A control bound to one value. What the person has typed and not saved stays
+   * in st.drafts, over whatever the core sends meanwhile; what was sent shows
+   * until the core's next state; a refused save puts the core's value back.
+   *
+   * auto: saved as soon as it changes, with the message `save` returns (null for
+   * nothing to save). Without it the value waits for a button (stSubmit).
+   * @param {{key: string, control: any, read: () => any, status?: any, type?: "check" | "select" | "text",
+   *   save?: (value: any) => (Record<string, unknown> | null)}} o
+   */
+  function stBind(o) {
+    const control = o.control;
+    const check = o.type === "check";
+    const get = () => (check ? Boolean(control.checked) : control.value);
+    const set = (v) => {
+      if (check) control.checked = Boolean(v);
+      else if (control.value !== String(v ?? "")) control.value = String(v ?? "");
     };
-  }
-
-  /** @param {string} key */
-  function findProvider(key) {
-    return providers.find((p) => p.key === key);
-  }
-
-  function syncHiddenFields() {
-    if (input("provider")) input("provider").value = selectedProviderKey;
-    if (input("model")) input("model").value = selectedModelId;
-  }
-
-  function applyApiKeyVisibility() {
-    const field = input("apiKey");
-    const btn = el("toggleApiKey");
-    if (!field) return;
-    field.type = apiKeyVisible ? "text" : "password";
-    if (btn) btn.textContent = i18n(apiKeyVisible ? "set.prov.hide" : "set.prov.show");
-  }
-
-  /** What populateProviderCreds left in the two fields. */
-  let credsShown = { base: "", key: "" };
-
-  function credsTyped() {
-    return (input("apiBase")?.value || "") !== credsShown.base || (input("apiKey")?.value || "") !== credsShown.key;
-  }
-
-  /** @param {any} p @param {{ force?: boolean }} [opts] */
-  function populateProviderCreds(p, opts) {
-    if (!p) return;
-    const force = Boolean(opts?.force);
-    if (input("apiBase")) {
-      const base = p.api_base || "";
-      if (force || p.custom || !input("apiBase").value) {
-        input("apiBase").value = base;
-      }
-    }
-    if (input("apiKey")) {
-      const key = typeof p.api_key === "string" ? p.api_key : "";
-      if (force || key) {
-        input("apiKey").value = key;
-      }
-    }
-    credsShown = { base: input("apiBase")?.value || "", key: input("apiKey")?.value || "" };
-    applyApiKeyVisibility();
-  }
-
-  function updateCredBlock() {
-    const cred = el("providerCreds");
-    const p = findProvider(selectedProviderKey);
-    if (!cred || !p) {
-      cred?.classList.add("hidden");
-      return;
-    }
-    const show = p.custom || p.needs_key || p.named || p.category === "Local";
-    cred.classList.toggle("hidden", !show);
-    if (input("apiBase") && (!input("apiBase").value || p.custom)) {
-      input("apiBase").value = p.api_base || "";
-    }
-    populateProviderCreds(p);
-    const keyHint = el("keyHint");
-    if (keyHint) {
-      if (p.api_key_set && p.api_key) {
-        keyHint.textContent = i18n("set.prov.key.loaded");
-      } else if (p.api_key_set) {
-        keyHint.textContent = i18n("set.prov.key.saved");
-      } else if (p.needs_key) {
-        keyHint.textContent = i18n("set.prov.key.required");
-      } else {
-        keyHint.textContent = i18n("set.prov.key.none");
-      }
-    }
-    const status = el("providerStatus");
-    if (status) {
-      if (p.active) {
-        status.textContent = i18n("set.prov.status.active");
-      } else if (p.ready) {
-        status.textContent = i18n("set.prov.status.ready");
-      } else if (p.needs_key && !p.api_key_set) {
-        status.textContent = i18n("set.prov.status.need_key");
-      } else if (p.custom && !p.api_base) {
-        status.textContent = i18n("set.prov.status.need_base");
-      } else {
-        status.textContent = i18n("set.prov.status.none");
-      }
-    }
-  }
-
-  function renderProviders() {
-    const list = el("providerList");
-    if (!list) return;
-    list.innerHTML = "";
-    if (!providers.length) {
-      const empty = document.createElement("div");
-      empty.className = "hint";
-      empty.textContent = i18n("set.prov.loading");
-      list.appendChild(empty);
-      return;
-    }
-
-    /** @type {Record<string, any[]>} */
-    const groups = {};
-    providers.forEach((p) => {
-      const cat = p.category || "Other";
-      if (!groups[cat]) groups[cat] = [];
-      groups[cat].push(p);
-    });
-
-    CATEGORY_ORDER.forEach((cat) => {
-      const items = groups[cat];
-      if (!items || !items.length) return;
-      const head = document.createElement("div");
-      head.className = "pick-group-label";
-      // The five buckets the core sorts providers into; the catalogue names
-      // them again so the heading reads in the chosen language.
-      head.textContent = i18n("set.prov.cat." + cat.toLowerCase());
-      list.appendChild(head);
-      items.forEach((p) => {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "list-item pick-item" + (p.key === selectedProviderKey ? " selected" : "");
-        btn.appendChild(makeProviderIconEl(p.key));
-        const title = document.createElement("span");
-        title.className = "pick-title";
-        title.textContent = p.name || p.key;
-        btn.appendChild(title);
-        appendProviderBadge(btn, p);
-        btn.addEventListener("click", () => {
-          selectedProviderKey = p.key;
-          modelPicked = false;
-          apiKeyVisible = false;
-          populateProviderCreds(p, { force: true });
-          // A model belongs to its provider: the one picked for the provider
-          // being left must not ride along and be saved as this one's (a
-          // project's "anthropic + qwen2.5-coder-7b"). With no model listed
-          // yet, none is picked; Save then stores the provider's key without
-          // switching to it, and its models come with the key.
-          const listed = (p.models || []).map((m) => m.id).filter(Boolean);
-          const saved = p.current_model && (p.active || p.current_model !== activeModelId) ? p.current_model : "";
-          if (listed.length) {
-            selectedModelId = saved && (p.active || listed.includes(saved)) ? saved : listed[0];
-          } else {
-            selectedModelId = saved;
-          }
-          syncHiddenFields();
-          renderProviders();
-          renderModels();
-          updateCredBlock();
-        });
-        list.appendChild(btn);
-      });
-    });
-    updateCredBlock();
-  }
-
-  /** @param {string} id */
-  function makeManualModelItem(id) {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    const isSelected = id === selectedModelId;
-    btn.className = "list-item pick-item" + (isSelected ? " selected" : "");
-    const title = document.createElement("span");
-    title.className = "pick-title mono";
-    title.textContent = isSelected ? id : i18n("set.models.use_typed", { q: id });
-    btn.appendChild(title);
-    const badge = document.createElement("span");
-    badge.className = "badge ok";
-    badge.textContent = i18n("set.models.manual_badge");
-    btn.appendChild(badge);
-    btn.addEventListener("click", () => {
-      selectedModelId = id;
-      modelPicked = true;
-      syncHiddenFields();
-      renderModels();
-    });
-    return btn;
-  }
-
-  function renderModels() {
-    const list = el("modelList");
-    const status = el("modelsStatus");
-    const p = findProvider(selectedProviderKey);
-    if (!list) return;
-    list.innerHTML = "";
-    if (!p) {
-      if (status) status.textContent = i18n("set.models.select_provider");
-      return;
-    }
-    if (status) status.classList.toggle("status-error", Boolean(p.models_error));
-    if (p.models_error) {
-      if (status) status.textContent = i18n("set.models.failed", { detail: p.models_error });
-    } else if (!p.ready) {
-      if (status) status.textContent = i18n("set.models.configure_first");
-    } else if (!p.models || !p.models.length) {
-      if (status) status.textContent = i18n("set.models.none_returned");
+    const field = {
+      key: o.key,
+      control,
+      sent: undefined,
+      /** What the control stands for now: what was sent, else what the core has. */
+      value: () => (field.sent !== undefined ? field.sent : o.read()),
+      refresh() {
+        if (st.drafts.has(o.key)) set(st.drafts.get(o.key));
+        else if (field.sent !== undefined) set(field.sent);
+        else set(o.read());
+      },
+    };
+    const typed = () => st.drafts.set(o.key, get());
+    control.addEventListener("input", typed);
+    if (!o.save) {
+      control.addEventListener("change", typed);
     } else {
-      if (status)
-        status.textContent = i18n("set.models.count_from", {
-          n: p.models.length,
-          provider: p.name || p.key,
+      control.addEventListener("change", () => {
+        const value = get();
+        st.drafts.delete(o.key);
+        const message = o.save(value);
+        if (!message) return field.refresh();
+        field.sent = value;
+        stSend(message, {
+          status: o.status,
+          done: () => {},
+          failed: () => {
+            field.sent = undefined;
+            field.refresh();
+          },
         });
-    }
-    const models = p.models || [];
-    const q = (modelSearchFilter || "").trim().toLowerCase();
-    const filtered = q ? models.filter((m) => (m.id || "").toLowerCase().includes(q)) : models;
-    if (!filtered.length) {
-      const empty = document.createElement("div");
-      empty.className = "hint";
-      empty.textContent = q
-        ? i18n("set.models.no_match", { q: modelSearchFilter })
-        : i18n(p.ready ? "set.models.none_listed" : "set.models.not_ready");
-      list.appendChild(empty);
-      // Some OpenAI-compatible servers answer chat/completions but refuse
-      // GET /models — there is never a list to pick from. The typed query
-      // doubles as a model ID the user can use directly, once the provider
-      // has enough to try it.
-      const typed = (modelSearchFilter || "").trim();
-      if (typed && p.ready) {
-        list.appendChild(makeManualModelItem(typed));
-      }
-      return;
-    }
-    if (status && filtered.length !== models.length) {
-      status.textContent = i18n("set.models.filtered", {
-        shown: filtered.length,
-        total: models.length,
       });
     }
-    filtered.forEach((m) => {
-      const id = m.id || "";
-      const btn = document.createElement("button");
-      btn.type = "button";
-      const isActive = id === activeModelId && p.key === activeProviderKey;
-      const isSelected = id === selectedModelId;
-      btn.className = "list-item pick-item" + (isSelected ? " selected" : "");
-      const title = document.createElement("span");
-      title.className = "pick-title mono";
-      title.textContent = id;
-      btn.appendChild(title);
-      const badge = document.createElement("span");
-      badge.className = "badge" + (isActive ? " running" : " ok");
-      const ctx = formatContextTokens(m.context_tokens);
-      if (isActive)
-        badge.textContent = ctx ? i18n("set.models.active_ctx", { ctx }) : i18n("set.models.active");
-      else if (ctx) badge.textContent = ctx;
-      else badge.textContent = m.owned_by || "";
-      btn.appendChild(badge);
-      btn.addEventListener("click", () => {
-        selectedModelId = id;
-        modelPicked = true;
-        syncHiddenFields();
-        renderModels();
-      });
-      list.appendChild(btn);
-    });
+    st.fields.set(o.key, field);
+    field.refresh();
+    return field;
   }
 
-  /** @param {any} catalog @param {boolean} [resetSelection] */
-  function applyProviderCatalog(catalog, resetSelection) {
-    if (!catalog) return;
-    providers = catalog.providers || [];
-    activeProviderKey = catalog.activeProvider || catalog.active_provider || "";
-    activeModelId = catalog.activeModel || catalog.active_model || "";
-    if (resetSelection) modelPicked = false;
-    if (resetSelection || !selectedProviderKey) {
-      selectedProviderKey = activeProviderKey || (providers[0] && providers[0].key) || "";
-      selectedModelId = activeModelId || "";
+  /** A select's options, rebuilt only when they change, so an open list stays. */
+  function stOptions(select, options) {
+    const sig = JSON.stringify(options);
+    if (select.getAttribute("data-options") === sig) return;
+    select.setAttribute("data-options", sig);
+    select.textContent = "";
+    for (const [value, label] of options) {
+      const o = stEl("option", "", label);
+      o.value = value;
+      select.appendChild(o);
     }
-    const cur = findProvider(selectedProviderKey);
-    if (modelPicked) {
-      // The models of a slow provider come long after the panel is up.
-    } else if (cur && cur.active && cur.current_model) {
-      selectedModelId = cur.current_model;
-    } else if (resetSelection && activeModelId) {
-      selectedModelId = activeModelId;
-    }
-    syncHiddenFields();
-    renderProviders();
-    renderModels();
-    // What was typed meanwhile stays too.
-    if (cur && (resetSelection || !credsTyped())) populateProviderCreds(cur, { force: true });
   }
 
-  el("saveGeneral")?.addEventListener("click", () => {
-    showError("");
-    // orchestraSavePayload() lives in 03-orchestra.js (same bundle scope):
-    // the General tab contains the Orchestra routing section, so its Save
-    // must persist the role/model picks too — otherwise pushState() would
-    // re-render from disk and silently wipe the unsaved selections.
-    const orch = orchestraSavePayload();
-    vscode.postMessage({
-      type: "saveGeneral",
-      binaryPath: input("binaryPath")?.value || "",
-      projectRoot: input("projectRoot")?.value || "",
-      ...(orch || {}),
-    });
-  });
-
-  el("saveModels")?.addEventListener("click", () => {
-    showError("");
-    vscode.postMessage({ type: "saveModels", ...modelsPayload() });
-  });
-
-  el("refreshModels")?.addEventListener("click", () => {
-    showError("");
-    const status = el("modelsStatus");
-    if (status) status.textContent = i18n("set.models.refreshing");
-    vscode.postMessage({
-      type: "refreshModels",
-      provider: selectedProviderKey || "",
-      apiBase: input("apiBase")?.value || "",
-      apiKey: input("apiKey")?.value || "",
-    });
-  });
-
-  input("modelSearch")?.addEventListener("input", () => {
-    modelSearchFilter = input("modelSearch")?.value || "";
-    renderModels();
-  });
-
-  el("toggleApiKey")?.addEventListener("click", () => {
-    apiKeyVisible = !apiKeyVisible;
-    applyApiKeyVisibility();
-  });
-  function orchProviderOptions() {
-    const ready = providers.filter((p) => p.ready || p.configured || p.active);
-    const opts = [{ key: "", label: i18n("set.prov.main_global") }];
-    ready.forEach((p) => opts.push({ key: p.key, label: p.name || p.key }));
-    return opts;
-  }
-
-  /** @param {string} value @param {(key: string) => void} onChange */
-  function buildOrchProviderSelect(value, onChange) {
-    return buildProviderDropdown(value, onChange, orchProviderOptions());
-  }
-
-  /** @param {string[]} models */
-  function renderOrchPickLabel(models) {
-    if (!models.length) return "Pick models…";
-    if (models.length === 1) return models[0];
-    const first = models[0];
-    const rest = models.length - 1;
-    return `${first} +${rest}`;
-  }
-
-  /** @param {string[]} models @param {HTMLElement} host */
-  function renderOrchPickChips(models, host) {
-    host.innerHTML = "";
-    if (!models.length) {
-      host.textContent = i18n("set.orch.pick_models");
-      host.classList.remove("has-models");
-      return;
-    }
-    host.classList.add("has-models");
-    models.forEach((id, i) => {
-      const chip = document.createElement("span");
-      chip.className = "orch-chip";
-      const slot = document.createElement("span");
-      slot.className = "orch-chip-slot";
-      slot.textContent = String(i + 1);
-      chip.appendChild(slot);
-      const label = document.createElement("span");
-      label.className = "orch-chip-label";
-      label.textContent = id;
-      label.title = id;
-      chip.appendChild(label);
-      host.appendChild(chip);
-    });
+  /** A switch: a checkbox drawn as one. @returns {{wrap: any, box: any}} */
+  function stSwitch(label) {
+    const wrap = stEl("label", "st-switch");
+    const box = stEl("input");
+    box.type = "checkbox";
+    if (label) box.setAttribute("aria-label", label);
+    wrap.append(box, stEl("span", "st-switch-ui"));
+    return { wrap, box };
   }
 
   /**
-   * A role's name for the reader. The core sends one, in English; the
-   * catalogue has the same six roles and answers in the chosen language. A
-   * role the core adds later is not in the catalogue, so its own label stands.
-   * @param {any} role
+   * A row with a control of one kind, bound.
+   * @param {any} host @param {any} o as stRow and stBind take, plus type:
+   *   "switch" | "number" | "text" | "password" | "area" | "select", options, min, step, placeholder
    */
-  function orchRoleName(role) {
-    const key = role && role.key;
-    if (key && ORCH_ROLE_INFO_KEYS.indexOf(key) >= 0) {
-      return i18n("orch.role." + key);
+  function stSetting(host, o) {
+    const r = stRow(host, { ...o, wide: o.type === "area" });
+    let control;
+    if (o.type === "switch") {
+      const s = stSwitch("");
+      control = s.box;
+      r.control.appendChild(s.wrap);
+    } else {
+      control = stEl(o.type === "area" ? "textarea" : o.type === "select" ? "select" : "input", "st-input");
+      if (o.type === "area") control.rows = o.rows || 4;
+      else if (o.type !== "select") control.type = o.type;
+      if (o.min !== undefined) control.min = String(o.min);
+      if (o.step !== undefined) control.step = String(o.step);
+      if (o.placeholder) control.placeholder = o.placeholder;
+      control.autocomplete = "off";
+      control.spellcheck = false;
+      if (o.options) stOptions(control, o.options);
+      r.control.appendChild(control);
     }
-    return (role && (role.label || role.key)) || "";
+    control.setAttribute("aria-labelledby", r.name.id);
+    const field = stBind({
+      key: o.key,
+      control,
+      read: o.read,
+      status: r.status,
+      type: o.type === "switch" ? "check" : o.type,
+      save: o.save,
+    });
+    return { ...r, field, input: control };
   }
 
-  function orchRoleByKey(key) {
-    const roles = (orchestraConfig && orchestraConfig.roles) || [];
-    return roles.find((r) => r.key === key);
+  /** A row of buttons under a form, with the line that says how it went. */
+  function stActions(host) {
+    const row = stEl("div", "st-actions");
+    const status = stEl("div", "st-status");
+    status.setAttribute("role", "status");
+    status.hidden = true;
+    host.appendChild(row);
+    host.appendChild(status);
+    return { row, status };
   }
 
-  /** Canonical L-tier for a role: core-provided or legacy_map defaults. */
-  /** @param {any} role */
-  function orchRoleTier(role) {
-    if (role && role.tier) return String(role.tier);
-    const defaults = { planner: "L5", lead: "L4", complex: "L3", focused: "L3", micro: "L1", embed: "EMB" };
-    return defaults[role && role.key] || "";
+  /** A button that asks once more, in place, before it does what it says. */
+  function stConfirm(label, question, onYes) {
+    const node = stEl("span", "st-confirm");
+    let release = () => {};
+    const back = () => {
+      release();
+      node.textContent = "";
+      node.appendChild(button);
+    };
+    const button = stButton(label, () => {
+      node.textContent = "";
+      const yes = stButton(label, () => {
+        back();
+        onYes();
+      }, "danger");
+      yes.setAttribute("data-yes", "");
+      node.append(stEl("span", "", question), yes, stButton(i18n("start.cancel"), () => (back(), button.focus())));
+      release = stCloser(() => (back(), button.focus()));
+      yes.focus();
+    }, "danger");
+    node.appendChild(button);
+    return { node, button };
   }
+  // The settings window: the state the pages read, the save and its answer, the
+  // categories, the search, Escape, and which page is open and where it was
+  // scrolled. What the pages are is list.js; a page is one file (pages-*.js).
+
+  const st = {
+    /** The core's settings, as SettingsHost sends them. @type {any} */
+    state: null,
+    /** @type {any} */
+    catalog: null,
+    /** What the parent knows: the project, the turn, the trust, what this core lacks. @type {any} */
+    host: { project: true, missing: [], trust: null, turnRunning: false },
+    workspace: { name: "", path: "" },
+    drafts: new Map(),
+    fields: new Map(),
+    /** rid -> what waits for the answer */
+    pending: new Map(),
+    seq: 0,
+    pages: [],
+    current: "",
+    query: "",
+    /** Open editors and lists, the last opened on top: what Escape closes first. */
+    closers: [],
+    /** A navigation asked for before its page could be shown. */
+    wanted: "",
+  };
+
+  /** The names other parts of the app use for a page. */
+  const ST_ALIASES = { models: "providers", agent: "agents", tools: "mcp" };
+
+  /** @param {string} id */
+  const stNode = (id) => document.getElementById(id);
 
   /**
-   * Per-role hover help: what the role does + model examples (spec §1–2).
-   * The text itself lives in media/i18n.js under set.role.<key>.*; this is the
-   * set of roles that have help, in the order the catalogue carries them.
+   * Send what the core has to do, and say in `status` how it went.
+   * @param {Record<string, unknown>} message
+   * @param {{status?: any, button?: any, done?: () => void, failed?: () => void, quiet?: boolean}=} o
    */
-  const ORCH_ROLE_INFO_KEYS = ["planner", "lead", "complex", "focused", "micro", "embed"];
+  function stSend(message, o = {}) {
+    const rid = ++st.seq;
+    st.pending.set(rid, o);
+    if (o.status && !o.quiet) stSay(o.status, i18n("st.saving"), "busy");
+    if (o.button) o.button.disabled = true;
+    vscode.postMessage({ ...message, rid });
+  }
 
-  /** @param {string} key */
-  function orchRoleInfo(key) {
-    if (!key || ORCH_ROLE_INFO_KEYS.indexOf(key) < 0) return null;
-    return {
-      title: i18n("set.role." + key + ".title"),
-      desc: i18n("set.role." + key + ".desc"),
-      example: i18n("set.role." + key + ".example"),
+  /** @param {any} msg */
+  function stSettled(msg) {
+    const o = st.pending.get(msg.rid);
+    if (!o) return;
+    st.pending.delete(msg.rid);
+    if (o.button) o.button.disabled = false;
+    if (msg.ok) {
+      if (o.status && !o.quiet) stSay(o.status, i18n(msg.turnRunning ? "st.saved_next_turn" : "st.saved"), "ok");
+      if (o.done) o.done();
+    } else {
+      if (o.status) stSay(o.status, i18n("st.not_saved", { detail: msg.error || "" }), "error");
+      else stToast(String(msg.error || ""), "error");
+      if (o.failed) o.failed();
+    }
+  }
+
+  /** @param {string} text @param {string=} kind */
+  function stToast(text, kind) {
+    if (!text) return;
+    const host = stNode("st-toasts");
+    for (const t of Array.from(host.children)) if (t.getAttribute("data-msg") === text) t.remove();
+    while (host.children.length >= 3) host.children[0].remove();
+    const t = stEl("div", "st-toast st-" + (kind || "info"));
+    t.setAttribute("data-msg", text);
+    const close = stButton("×", () => t.remove(), "quiet");
+    close.setAttribute("aria-label", i18n("set.toast.close"));
+    t.append(stEl("span", "", text), close);
+    host.appendChild(t);
+    setTimeout(() => t.remove(), 9000);
+  }
+
+  function stNotice(text) {
+    const n = stNode("st-notice");
+    n.textContent = text || "";
+    n.hidden = !text;
+  }
+
+  // ---- what Escape closes ------------------------------------------------
+
+  /** @param {() => void} close @returns {() => void} takes it off the list */
+  function stCloser(close) {
+    st.closers.push(close);
+    return () => {
+      const at = st.closers.indexOf(close);
+      if (at >= 0) st.closers.splice(at, 1);
     };
   }
 
-  /** @param {any} role @returns {HTMLElement | null} */
-  function buildOrchInfoIcon(role) {
-    const info = orchRoleInfo(role && role.key);
-    if (!info) return null;
-    const wrap = document.createElement("span");
-    wrap.className = "orch-info";
-    wrap.tabIndex = 0;
-    wrap.setAttribute("aria-label", `${info.title}: ${info.desc}`);
-    wrap.textContent = "i";
-    const tip = document.createElement("span");
-    tip.className = "orch-tip";
-    const t = document.createElement("strong");
-    t.textContent = info.title;
-    tip.appendChild(t);
-    const d = document.createElement("span");
-    d.className = "orch-tip-desc";
-    d.textContent = info.desc;
-    tip.appendChild(d);
-    const ex = document.createElement("span");
-    ex.className = "orch-tip-example";
-    ex.textContent = info.example;
-    tip.appendChild(ex);
-    wrap.appendChild(tip);
-    return wrap;
+  function stEscape() {
+    if (st.closers.length) return st.closers.pop()();
+    if (st.query) return stSearch("");
+    vscode.postMessage({ type: "backToChat" });
   }
 
-  /** Effective provider key for a role (never unrelated fallbacks). */
-  /** @param {any} role */
-  function effectiveRoleProvider(role) {
-    if (!role) return orchSharedProvider || orchestraConfig?.mainProvider || activeProviderKey || "";
-    if (role.provider !== undefined && role.provider !== null) {
-      const explicit = String(role.provider).trim();
-      if (explicit === "") {
-        return orchestraConfig?.mainProvider || activeProviderKey || "";
-      }
-      return explicit;
+  // ---- pages --------------------------------------------------------------
+
+  /** A page this core has every method of. */
+  const stShown = (page) => !(page.needs || []).some((m) => st.host.missing.includes(m));
+
+  /** Built once per language and project; hidden, not dropped, on leaving. */
+  function stBuild() {
+    const host = stNode("st-pages");
+    host.textContent = "";
+    st.fields.clear();
+    st.closers.length = 0;
+    for (const page of st.pages) {
+      const scroll = stEl("div", "st-scroll");
+      scroll.setAttribute("data-page", page.id);
+      scroll.hidden = true;
+      const box = stEl("div", "st-page");
+      const head = stEl("header", "st-head");
+      head.appendChild(stEl("h1", "", i18n(page.title)));
+      const reload = stButton(i18n("set.reload_all"), () => vscode.postMessage({ type: "reload" }), "quiet");
+      reload.setAttribute("data-act", "reload");
+      if (page.scope !== "app") head.appendChild(reload);
+      // A fieldset: without a project, or before its core has answered, every
+      // control of the page is off at once.
+      const body = stEl("fieldset", "st-fields");
+      const why = stEl("p", "st-why");
+      why.hidden = true;
+      box.append(head, why, body);
+      scroll.appendChild(box);
+      host.appendChild(scroll);
+      scroll.addEventListener("scroll", () => (page.at = scroll.scrollTop));
+      page.scroll = scroll;
+      page.body = body;
+      page.why = why;
+      page.update = page.build(body) || (() => {});
     }
-    if (orchSharedProvider) return orchSharedProvider;
-    return orchestraConfig?.mainProvider || activeProviderKey || "";
+    stRender();
   }
 
-  /** @param {string} provKey */
-  function providerModelIds(provKey) {
-    const key = (provKey || "").trim();
-    const p = key ? findProvider(key) : findProvider(orchestraConfig?.mainProvider || activeProviderKey || "");
-    if (!p || !Array.isArray(p.models)) return [];
-    return p.models.map((m) => m.id || "").filter(Boolean);
-  }
-
-  /** Drop models that are not offered by the role's provider. */
-  /** @param {any} role */
-  function sanitizeRoleModels(role) {
-    if (!role) return;
-    const allowed = new Set(providerModelIds(effectiveRoleProvider(role)));
-    let models =
-      role.models && role.models.length ? role.models.slice() : role.model ? [role.model] : [];
-    // Filter only when we actually know the provider's model list. An empty
-    // list means the catalog probe hasn't loaded (or failed) — wiping the
-    // persisted picks here would destroy saved settings on the next Save.
-    if (allowed.size > 0) {
-      const filtered = models.filter((id) => allowed.has(id));
-      if (filtered.length > 0 || models.length === 0) {
-        models = filtered;
-      }
-      // else: none matched — likely a stale/partial catalog; keep saved picks.
+  /** Everything on screen, from the state as it is now. */
+  function stRender() {
+    for (const page of st.pages) {
+      if (!page.body) continue;
+      const project = page.scope !== "app";
+      const why = !project ? "" : !st.host.project ? i18n("st.no_project") : !st.state ? i18n("st.waiting") : "";
+      page.body.disabled = Boolean(why);
+      page.why.textContent = why;
+      page.why.hidden = !why;
+      page.update();
     }
-    models = models.slice(0, maxModelsForRole(role));
-    role.models = models;
-    role.model = models[0] || "";
+    for (const field of st.fields.values()) field.refresh();
+    stNav();
+    const shown = st.pages.filter(stShown);
+    const wanted = st.wanted && shown.find((p) => p.id === st.wanted);
+    if (wanted) {
+      st.wanted = "";
+      stOpen(wanted.id);
+    } else {
+      stOpen(shown.some((p) => p.id === st.current) ? st.current : (shown[0] || {}).id);
+    }
+    if (st.query) stSearch(st.query);
   }
 
-  function sanitizeOrchestraRoles() {
-    if (!orchestraConfig?.roles) return;
-    orchestraConfig.roles.forEach((role) => sanitizeRoleModels(role));
-  }
-
-  /** @param {any} role @param {string} provKey */
-  function setRoleProvider(role, provKey) {
-    role.provider = provKey;
-    role.models = [];
-    role.model = "";
-  }
-
-  function maxModelsForRole(role) {
-    return role && role.key === "embed" ? 1 : MAX_ORCH_MODELS;
+  function stNav() {
+    const nav = stNode("st-nav");
+    const groups = [];
+    for (const page of st.pages.filter(stShown)) {
+      let g = groups.find((x) => x.id === page.category);
+      if (!g) groups.push((g = { id: page.category, pages: [] }));
+      g.pages.push(page);
+    }
+    stKeyed(
+      nav,
+      groups,
+      (g) => g.id,
+      (g) => {
+        const node = stEl("div", "st-group");
+        node.append(stEl("div", "st-cap"), stEl("div", "st-group-pages"));
+        return node;
+      },
+      (node, g) => {
+        node.children[0].textContent = i18n("st.group." + g.id);
+        stKeyed(
+          node.children[1],
+          g.pages,
+          (p) => p.id,
+          (p) => {
+            const b = stEl("button", "st-nav-item");
+            b.type = "button";
+            b.setAttribute("data-go", p.id);
+            const ico = stEl("span", "st-ico");
+            ico.innerHTML = orchIconMarkup(p.icon, { size: "sm" });
+            b.append(ico, stEl("span", "st-nav-label"));
+            b.addEventListener("click", () => {
+              stSearch("");
+              stOpen(p.id);
+            });
+            return b;
+          },
+          (b, p) => {
+            b.children[1].textContent = i18n(p.title);
+            b.title = i18n(p.title);
+            b.setAttribute("aria-current", p.id === st.current ? "page" : "false");
+          }
+        );
+      }
+    );
   }
 
   /** @param {string} id */
-  function isEmbeddingModelId(id) {
-    const s = String(id || "").toLowerCase();
-    return /embed|embedding|nomic|bge-|e5-|gte-|minilm|voyage/.test(s);
+  function stOpen(id) {
+    const page = st.pages.find((p) => p.id === id);
+    if (!page || !page.scroll) return;
+    const moved = st.current !== id;
+    st.current = id;
+    for (const p of st.pages) if (p.scroll) p.scroll.hidden = p !== page || Boolean(st.query);
+    if (moved) page.scroll.scrollTop = page.at || 0;
+    stNode("st-nav")
+      .querySelectorAll("[data-go]")
+      .forEach((b) => b.setAttribute("aria-current", b.getAttribute("data-go") === id ? "page" : "false"));
   }
 
-  function roleModelsList(role) {
-    if (role.models && role.models.length) return role.models.slice();
-    if (role.model) return [role.model];
-    return [];
+  /** @param {string} name a page's id, or an older name of it */
+  function stNavigate(name) {
+    const id = ST_ALIASES[name] || name;
+    if (!st.pages.some((p) => p.id === id)) return;
+    stSearch("");
+    if (st.pages.some((p) => p.id === id && p.scroll && stShown(p))) stOpen(id);
+    else st.wanted = id;
   }
 
-  function renderOrchestra() {
-    const host = el("orchRoles");
-    const sharedHost = el("orchSharedProviderWrap");
-    if (!host || !orchestraConfig) return;
+  // ---- search -------------------------------------------------------------
 
-    if (sharedHost) {
-      sharedHost.innerHTML = "";
-      const sharedSel = buildOrchProviderSelect(orchSharedProvider, (key) => {
-        orchSharedProvider = key;
-        if (!orchestraConfig) return;
-        orchestraConfig.roles.forEach((r) => {
-          setRoleProvider(r, key);
-        });
-        renderOrchestra();
-      });
-      sharedHost.appendChild(sharedSel);
-    }
-
-    host.innerHTML = "";
-    (orchestraConfig.roles || []).forEach((role) => {
-      const row = document.createElement("div");
-      row.className = "orch-row";
-      const title = document.createElement("div");
-      title.className = "orch-row-title";
-      const tier = orchRoleTier(role);
-      if (tier) {
-        const badge = document.createElement("span");
-        badge.className = "orch-tier orch-tier-" + tier.toLowerCase();
-        badge.textContent = tier;
-        badge.title = i18n("set.orch.tier_title", { tier });
-        title.appendChild(badge);
-      }
-      const name = document.createElement("span");
-      name.className = "orch-role-name";
-      name.textContent = orchRoleName(role);
-      title.appendChild(name);
-      const infoIcon = buildOrchInfoIcon(role);
-      if (infoIcon) title.appendChild(infoIcon);
-      const provValue =
-        role.provider !== undefined && role.provider !== null ? role.provider : orchSharedProvider || "";
-      const provWrap = buildOrchProviderSelect(provValue, (key) => {
-        setRoleProvider(role, key);
-        renderOrchestra();
-      });
-      const models = roleModelsList(role);
-      const pick = document.createElement("button");
-      pick.type = "button";
-      pick.className = "orch-pick" + (models.length ? " has-models" : "");
-      pick.title = models.length
-        ? models.map((m, i) => `${i + 1}. ${m}`).join("\n")
-        : i18n(role.key === "embed" ? "set.orch.pick_embed" : "set.orch.pick_up_to_3");
-      const pickInner = document.createElement("span");
-      pickInner.className = "orch-pick-inner";
-      renderOrchPickChips(models, pickInner);
-      pick.appendChild(pickInner);
-      pick.addEventListener("click", () => openOrchModal(role.key));
-      row.appendChild(title);
-      row.appendChild(provWrap);
-      row.appendChild(pick);
-      host.appendChild(row);
-    });
-
-    const tier = el("orchDefaultTier");
-    if (tier) tier.value = orchestraConfig.defaultTier || "focused";
-    const verify = /** @type {HTMLInputElement | null} */ (el("orchVerifyEnabled"));
-    if (verify) verify.checked = orchestraConfig.workerVerifyEnabled !== false;
-    const llmV = /** @type {HTMLInputElement | null} */ (el("orchLLMVerify"));
-    if (llmV) llmV.checked = Boolean(orchestraConfig.workerLLMVerifyEnabled);
-    const maxR = input("orchMaxRetries");
-    if (maxR) maxR.value = String(orchestraConfig.maxWorkerRetries ?? 3);
-    const maxVR = input("orchMaxVerifyRetries");
-    if (maxVR) maxVR.value = String(orchestraConfig.maxWorkerVerifyRetries ?? 1);
-  }
-
-  function renderOrchModalSlots() {
-    const slots = el("orchModalSlots");
-    if (!slots) return;
-    const role = orchModalRoleKey ? orchRoleByKey(orchModalRoleKey) : null;
-    const max = maxModelsForRole(role);
-    slots.innerHTML = "";
-    for (let i = 0; i < max; i++) {
-      const slot = document.createElement("div");
-      slot.className = "orch-slot" + (orchModalSelection[i] ? " filled" : "");
-      const label = document.createElement("span");
-      label.className = "orch-slot-label";
-      label.textContent =
-        role && role.key === "embed"
-          ? i18n("set.orch.slot.embed")
-          : ORCH_SLOT_LABEL_KEYS[i]
-            ? i18n(ORCH_SLOT_LABEL_KEYS[i])
-            : i18n("set.orch.slot.n", { n: i + 1 });
-      slot.appendChild(label);
-      const val = document.createElement("span");
-      val.className = "orch-slot-val";
-      val.textContent = orchModalSelection[i] || "—";
-      val.title = orchModalSelection[i] || "";
-      slot.appendChild(val);
-      slots.appendChild(slot);
-    }
-    const hint = el("orchModalHint");
-    if (hint) {
-      if (role && role.key === "embed") {
-        hint.textContent = i18n("set.orch.hint_embed");
-      } else {
-        hint.textContent =
-          orchModalSelection.length >= max
-            ? i18n("set.orch.hint_max")
-            : i18n("set.orch.hint_select", { max });
+  /** By name, hint, page and category, in the language on screen. */
+  function stFind(query) {
+    const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+    const found = [];
+    for (const page of st.pages.filter(stShown)) {
+      const where = i18n("st.group." + page.category) + " › " + i18n(page.title);
+      for (const row of page.body.querySelectorAll("[data-row]")) {
+        const name = row.querySelector(".st-row-name");
+        if (!name) continue;
+        const hint = row.querySelector(".st-row-hint");
+        const text = [name.textContent, hint ? hint.textContent : "", where].join(" ").toLowerCase();
+        if (words.every((w) => text.includes(w))) found.push({ page, row, name: name.textContent, where });
       }
     }
+    return found;
   }
 
-  function toggleOrchModel(id) {
-    const idx = orchModalSelection.indexOf(id);
-    if (idx >= 0) {
-      orchModalSelection.splice(idx, 1);
-    } else if (orchModalSelection.length < maxModelsForRole(orchRoleByKey(orchModalRoleKey))) {
-      orchModalSelection.push(id);
-    }
-    renderOrchModalSlots();
-    renderOrchModalList();
-  }
-
-  function openOrchModal(roleKey) {
-    const role = orchRoleByKey(roleKey);
-    if (!role) return;
-    sanitizeRoleModels(role);
-    orchModalRoleKey = roleKey;
-    const existing = roleModelsList(role);
-    orchModalSelection = existing.slice(0, maxModelsForRole(role));
-    orchModalSearch = "";
-    orchModalMinContext = 0;
-    const search = input("orchModelSearch");
-    if (search) search.value = "";
-    const contextFilter = /** @type {HTMLSelectElement | null} */ (el("orchContextFilter"));
-    if (contextFilter) {
-      contextFilter.value = "0";
-      contextFilter.classList.toggle("hidden", roleKey === "embed");
-    }
-    const title = el("orchModalTitle");
-    if (title) title.textContent = i18n("set.orch.modal_title_role", { role: orchRoleName(role) });
-    renderOrchModalSlots();
-    renderOrchModalList();
-    el("orchModelModal")?.classList.remove("hidden");
-  }
-
-  function renderOrchModalList() {
-    const list = el("orchModelPickList");
-    if (!list) return;
-    list.innerHTML = "";
-    const role = orchModalRoleKey ? orchRoleByKey(orchModalRoleKey) : null;
-    const provKey = effectiveRoleProvider(role);
-    const p = findProvider(provKey);
-    if (!p || !p.models || !p.models.length) {
-      const empty = document.createElement("div");
-      empty.className = "hint";
-      empty.textContent = p?.models_error || i18n("set.orch.no_models");
-      list.appendChild(empty);
-      return;
-    }
-    const q = (orchModalSearch || "").trim().toLowerCase();
-    let models = p.models.filter((m) => {
-      const matchesSearch = !q || (m.id || "").toLowerCase().includes(q);
-      const contextTokens = Number(m.context_tokens) || 0;
-      const matchesContext = orchModalMinContext <= 0 || contextTokens >= orchModalMinContext;
-      return matchesSearch && matchesContext;
-    });
-    if (role && role.key === "embed") {
-      const embeddingOnly = models.filter((m) => isEmbeddingModelId(m.id));
-      if (embeddingOnly.length) models = embeddingOnly;
-    }
-    if (!models.length) {
-      const empty = document.createElement("div");
-      empty.className = "hint orch-filter-empty";
-      empty.textContent = i18n("set.orch.filter_empty");
-      list.appendChild(empty);
-      return;
-    }
-    const atMax = orchModalSelection.length >= maxModelsForRole(role);
-    models.forEach((m) => {
-      const id = m.id || "";
-      const selIdx = orchModalSelection.indexOf(id);
-      const selected = selIdx >= 0;
-      const row = document.createElement("button");
-      row.type = "button";
-      row.className = "orch-model-row" + (selected ? " selected" : "") + (!selected && atMax ? " dimmed" : "");
-      if (selected) {
-        const slot = document.createElement("span");
-        slot.className = "orch-row-slot";
-        slot.textContent = String(selIdx + 1);
-        row.appendChild(slot);
-      } else {
-        const dot = document.createElement("span");
-        dot.className = "orch-row-dot";
-        row.appendChild(dot);
+  function stSearch(query) {
+    st.query = query;
+    const input = stNode("st-search");
+    if (input.value !== query) input.value = query;
+    const results = stNode("st-results");
+    results.textContent = "";
+    results.hidden = !query;
+    for (const p of st.pages) if (p.scroll) p.scroll.hidden = Boolean(query) || p.id !== st.current;
+    if (!query) return;
+    const box = stEl("div", "st-page");
+    const found = stFind(query);
+    if (!found.length) box.appendChild(stEl("p", "st-why", i18n("st.search_none", { q: query })));
+    else {
+      const card = stEl("div", "st-card");
+      for (const hit of found) {
+        const b = stEl("button", "st-result");
+        b.type = "button";
+        b.append(stEl("span", "st-row-name", hit.name), stEl("span", "st-row-hint", hit.where));
+        b.addEventListener("click", () => stGoTo(hit.page.id, hit.row));
+        card.appendChild(b);
       }
-      const name = document.createElement("span");
-      name.className = "orch-row-name";
-      name.textContent = id;
-      row.appendChild(name);
-      const ctx = formatContextTokens(m.context_tokens);
-      if (ctx) {
-        const meta = document.createElement("span");
-        meta.className = "orch-row-meta";
-        meta.textContent = ctx;
-        row.appendChild(meta);
+      box.appendChild(card);
+    }
+    results.appendChild(box);
+  }
+
+  /** Open a page at one of its rows. */
+  function stGoTo(pageId, row) {
+    stSearch("");
+    stOpen(pageId);
+    for (let n = row; n; n = n.parentNode) if (n.hidden && n.stOpen) n.stOpen();
+    row.scrollIntoView({ block: "center" });
+    row.classList.add("st-found");
+    setTimeout(() => row.classList.remove("st-found"), 1600);
+    const control = row.querySelector("input, select, textarea, button");
+    if (control) control.focus();
+  }
+
+  // ---- the parent's messages ----------------------------------------------
+
+  function stLanguage() {
+    const raw = typeof window !== "undefined" ? window.__ORCH_LANG : "";
+    setUiLang(typeof raw === "string" ? raw : "");
+    applyStaticI18n();
+    document.documentElement.lang = currentUiLang();
+  }
+
+  /** @param {any} msg */
+  function stReceive(msg) {
+    switch (msg.type) {
+      case "state":
+        st.state = msg;
+        st.catalog = msg.providerCatalog || st.catalog;
+        for (const f of st.fields.values()) f.sent = undefined;
+        stNotice("");
+        stRender();
+        return;
+      case "providerCatalog":
+        st.catalog = msg.catalog || st.catalog;
+        stRender();
+        return;
+      case "host":
+        st.host = { ...st.host, ...msg.host };
+        stRender();
+        return;
+      case "settled":
+        stSettled(msg);
+        return;
+      case "error":
+        stNotice(String(msg.message || ""));
+        return;
+      case "toast":
+        // A save says how it went in its own row.
+        if (msg.kind === "info" || msg.kind === "error") stToast(msg.key ? i18n(msg.key, msg.params) : String(msg.message || ""), msg.kind);
+        return;
+      case "navigate":
+        stNavigate(String(msg.section || ""));
+        return;
+      case "opened": {
+        const page = st.pages.find((p) => p.id === st.current);
+        if (page && page.scroll) page.scroll.scrollTop = page.at || 0;
+        const item = stNode("st-nav").querySelector(`[data-go="${st.current}"]`);
+        if (item) item.focus();
+        return;
       }
-      row.addEventListener("click", () => {
-        if (!selected && atMax) return;
-        toggleOrchModel(id);
-      });
-      list.appendChild(row);
-    });
-  }
-
-  input("orchModelSearch")?.addEventListener("input", () => {
-    orchModalSearch = input("orchModelSearch")?.value || "";
-    renderOrchModalList();
-  });
-
-  el("orchContextFilter")?.addEventListener("change", () => {
-    const filter = /** @type {HTMLSelectElement | null} */ (el("orchContextFilter"));
-    orchModalMinContext = Number(filter?.value) || 0;
-    renderOrchModalList();
-  });
-
-  el("orchModalClose")?.addEventListener("click", () => {
-    el("orchModelModal")?.classList.add("hidden");
-    orchModalRoleKey = null;
-  });
-
-  el("orchModalApply")?.addEventListener("click", () => {
-    const role = orchModalRoleKey ? orchRoleByKey(orchModalRoleKey) : null;
-    if (role) {
-      role.models = orchModalSelection.slice(0, maxModelsForRole(role));
-      role.model = role.models[0] || "";
-    }
-    el("orchModelModal")?.classList.add("hidden");
-    orchModalRoleKey = null;
-    renderOrchestra();
-  });
-
-  /**
-   * Orchestra routing fields for a save message (roles + verification knobs).
-   * Used by the General tab Save button so one click persists the whole tab.
-   * @returns {Record<string, any> | null}
-   */
-  function orchestraSavePayload() {
-    if (!orchestraConfig) return null;
-    return {
-      roles: orchestraConfig.roles,
-      defaultTier: el("orchDefaultTier")?.value || "focused",
-      maxWorkerRetries: input("orchMaxRetries") ? Number(input("orchMaxRetries").value) : undefined,
-      workerVerifyEnabled: /** @type {HTMLInputElement | null} */ (el("orchVerifyEnabled"))?.checked,
-      maxWorkerVerifyRetries: input("orchMaxVerifyRetries")
-        ? Number(input("orchMaxVerifyRetries").value)
-        : undefined,
-      workerLLMVerifyEnabled: /** @type {HTMLInputElement | null} */ (el("orchLLMVerify"))?.checked,
-    };
-  }
-
-  el("refreshOrchModels")?.addEventListener("click", () => {
-    showError("");
-    vscode.postMessage({ type: "refreshOrchModels" });
-  });
-  el("saveIndex")?.addEventListener("click", () => {
-    showError("");
-    const sem = /** @type {HTMLInputElement | null} */ (el("semanticAutoExplore"));
-    vscode.postMessage({
-      type: "saveIndex",
-      excludeDirs: area("excludeDirs")?.value || "",
-      contextLimitKB: input("contextLimitKB") ? Number(input("contextLimitKB").value) : undefined,
-      limitsMaxFiles: input("limitsMaxFiles") ? Number(input("limitsMaxFiles").value) : undefined,
-      embedBatchSize: input("embedBatchSize") ? Number(input("embedBatchSize").value) : undefined,
-      semanticAutoExplore: sem ? sem.checked : undefined,
-    });
-  });
-
-  el("rebuildGraph")?.addEventListener("click", () => {
-    showError("");
-    const out = el("indexActionOut");
-    if (out) out.textContent = i18n("set.index.rebuilding");
-    vscode.postMessage({ type: "rebuildGraph" });
-  });
-
-  el("runEmbed")?.addEventListener("click", () => {
-    showError("");
-    const out = el("indexActionOut");
-    if (out) out.textContent = i18n("set.index.embedding");
-    vscode.postMessage({ type: "runEmbed", rebuild: false });
-  });
-
-  el("openGraph")?.addEventListener("click", () => {
-    vscode.postMessage({ type: "openGraphViewer", port: graphUIPort });
-  });
-
-  el("reload")?.addEventListener("click", () => {
-    showError("");
-    vscode.postMessage({ type: "reload" });
-  });
-
-  el("savePrompt")?.addEventListener("click", () => {
-    showError("");
-    vscode.postMessage({
-      type: "savePrompt",
-      content: area("systemPrompt")?.value || "",
-      promptFamily: input("promptFamily")?.value || "",
-    });
-  });
-
-  el("clearPrompt")?.addEventListener("click", () => {
-    showError("");
-    vscode.postMessage({ type: "clearPrompt" });
-  });
-
-  el("newAgent")?.addEventListener("click", () => {
-    if (input("agentName")) input("agentName").value = "";
-    if (area("agentPrompt")) area("agentPrompt").value = "";
-    renderAgentToolsList(null);
-  });
-
-  el("saveAgent")?.addEventListener("click", () => {
-    showError("");
-    const tools = collectAgentTools();
-    if (tools === null) {
-      showError(i18n("set.agent.need_one_tool"));
-      return;
-    }
-    vscode.postMessage({
-      type: "upsertAgent",
-      name: input("agentName")?.value || "",
-      system_prompt: area("agentPrompt")?.value || "",
-      tools,
-    });
-  });
-
-  el("deleteAgent")?.addEventListener("click", () => {
-    const name = input("agentName")?.value?.trim();
-    if (!name) return;
-    showError("");
-    vscode.postMessage({ type: "deleteAgent", name });
-  });
-
-  /**
-   * @returns {string[] | "" | null}
-   * "" / empty array meaning inherit (all on);
-   * string[] allowlist;
-   * null = invalid (none enabled).
-   */
-  function collectAgentTools() {
-    const host = el("agentToolsList");
-    if (!host) return "";
-    const boxes = /** @type {NodeListOf<HTMLInputElement>} */ (
-      host.querySelectorAll("input[data-tool]")
-    );
-    if (!boxes.length) return "";
-    const on = [];
-    let off = 0;
-    boxes.forEach((box) => {
-      const name = box.getAttribute("data-tool") || "";
-      if (box.checked) {
-        if (name) on.push(name);
-      } else {
-        off += 1;
+      case "workspace": {
+        // Every project page is one project's: what was typed for another one
+        // must not be saved into this one.
+        const path = String(msg.path || "");
+        const other = st.workspace.path && path !== st.workspace.path;
+        st.workspace = { name: String(msg.name || ""), path };
+        const name = stNode("st-ws-name");
+        name.textContent = st.workspace.name || "—";
+        name.title = path;
+        if (other) {
+          st.drafts.clear();
+          st.pending.clear();
+          st.state = null;
+          st.catalog = null;
+          st.host = { ...st.host, project: true, missing: [], trust: null };
+          stNotice("");
+          stBuild();
+        }
+        return;
       }
+      case "theme":
+        stSetTheme(msg.theme);
+        return;
+      case "scale":
+        stSetScale(msg.scale);
+        return;
+      case "language":
+        window.__ORCH_LANG = typeof msg.lang === "string" ? msg.lang : "";
+        stLanguage();
+        stBuild();
+        return;
+      case "indexBusy":
+      case "indexActionResult":
+      case "modelsBusy":
+      case "mcpTestResult":
+        for (const page of st.pages) if (page.on && page.on[msg.type]) page.on[msg.type](msg);
+        return;
+    }
+  }
+
+  /** @param {any[]} pages */
+  function stStart(pages) {
+    st.pages = pages;
+    st.current = pages[0].id;
+    window.addEventListener("message", (event) => {
+      const msg = event && event.data;
+      if (msg && typeof msg === "object") stReceive(msg);
     });
-    if (off === 0) return "";
-    if (!on.length) return null;
-    return on;
+    const search = stNode("st-search");
+    search.addEventListener("input", () => stSearch(search.value));
+    search.addEventListener("keydown", (ev) => {
+      if (ev.key !== "Enter") return;
+      const first = stNode("st-results").querySelector(".st-result");
+      if (first) first.click();
+    });
+    document.addEventListener("keydown", (ev) => {
+      if (ev.key !== "Escape" || ev.isComposing) return;
+      ev.preventDefault();
+      stEscape();
+    });
+    stLanguage();
+    stBuild();
+    // Held by theme-boot.js until the page speaks the chosen language.
+    document.documentElement.removeAttribute("data-untranslated");
+    vscode.postMessage({ type: "ready" });
   }
+  // Agent › Own agents: the project's subagents, their prompt and their tools.
 
-  /** @param {string} name */
-  function agentToolCategory(name) {
-    if (
-      name === "ls" ||
-      name === "read" ||
-      name === "glob" ||
-      name === "write" ||
-      name === "edit" ||
-      name === "fs.delete" ||
-      name === "fs.rename" ||
-      name === "diff.preview" ||
-      name === "ast_rename"
-    ) {
-      return "Filesystem";
-    }
-    if (
-      name === "grep" ||
-      name === "symbols" ||
-      name === "explore" ||
-      name === "semantic_search" ||
-      name === "repo_map"
-    ) {
-      return "Search & nav";
-    }
-    if (name === "bash" || name.startsWith("bash.")) return "Exec";
-    if (name === "webfetch" || name === "websearch") return "Web";
-    if (name.startsWith("browser.")) return "Browser";
-    if (name.startsWith("lsp.")) return "LSP";
-    if (name.startsWith("git.")) return "Git";
-    if (name.startsWith("gh.")) return "GitHub";
-    if (
-      name === "todowrite" ||
-      name === "todoread" ||
-      name.startsWith("memory_") ||
-      name === "runtime_query" ||
-      name === "question"
-    ) {
-      return "Session";
-    }
-    if (name.startsWith("task_") || name.startsWith("plan_")) return "Tasks & plan";
-    return "Other";
-  }
-
-  const AGENT_TOOL_CAT_ORDER = [
-    "Filesystem",
-    "Search & nav",
-    "Exec",
-    "Web",
-    "Browser",
-    "LSP",
-    "Git",
-    "GitHub",
-    "Session",
-    "Tasks & plan",
-    "Other",
+  const ST_TOOL_GROUPS = [
+    ["fs", ["ls", "read", "glob", "write", "edit", "fs.delete", "fs.rename", "diff.preview", "ast_rename"]],
+    ["search", ["grep", "symbols", "explore", "semantic_search", "repo_map"]],
+    ["exec", /^bash(\.|$)/],
+    ["web", ["webfetch", "websearch"]],
+    ["browser", /^browser\./],
+    ["lsp", /^lsp\./],
+    ["git", /^git\./],
+    ["github", /^gh\./],
+    ["session", /^(todowrite|todoread|runtime_query|question|memory_.*)$/],
+    ["tasks", /^(task_|plan_)/],
+    ["other", /./],
   ];
 
-  /** @param {HTMLElement} section */
-  function syncAgentCategoryToggle(section) {
-    const master = /** @type {HTMLInputElement | null} */ (
-      section.querySelector('input[data-cat-toggle]')
-    );
-    if (!master) return;
-    const boxes = /** @type {NodeListOf<HTMLInputElement>} */ (
-      section.querySelectorAll("input[data-tool]")
-    );
-    let on = 0;
-    boxes.forEach((b) => {
-      if (b.checked) on += 1;
-    });
-    master.checked = boxes.length > 0 && on === boxes.length;
-    master.indeterminate = on > 0 && on < boxes.length;
-    const count = section.querySelector(".agent-tools-cat-count");
-    if (count) count.textContent = `${on}/${boxes.length}`;
-  }
+  const stToolGroup = (name) =>
+    ST_TOOL_GROUPS.find(([, m]) => (Array.isArray(m) ? m.includes(name) : m.test(name)))[0];
 
-  function updateAgentToolsHint() {
-    const hint = el("agentToolsHint");
-    const host = el("agentToolsList");
-    if (!hint || !host) return;
-    const boxes = /** @type {NodeListOf<HTMLInputElement>} */ (
-      host.querySelectorAll("input[data-tool]")
-    );
-    if (!boxes.length) {
-      hint.textContent = i18n("set.agent.catalog_na");
-      return;
-    }
-    let on = 0;
-    boxes.forEach((b) => {
-      if (b.checked) on += 1;
-    });
-    hint.textContent =
-      on === boxes.length
-        ? i18n("set.agent.tools_full", { n: boxes.length })
-        : i18n("set.agent.tools_on", { on, total: boxes.length });
-  }
-
-  /** @param {any} a */
-  function renderAgentToolsList(a) {
-    const host = el("agentToolsList");
-    const hint = el("agentToolsHint");
-    if (!host) return;
-    const openCats = new Set();
-    host.querySelectorAll(".agent-tools-cat:not(.collapsed)").forEach((d) => {
-      const id = d.getAttribute("data-cat");
-      if (id) openCats.add(id);
-    });
-    host.innerHTML = "";
-    const catalog = (agentAvailableTools.length
-      ? agentAvailableTools
-      : Array.isArray(a?.tools)
-        ? a.tools
-        : []
-    )
-      .map((x) => String(x || "").trim())
-      .filter(Boolean);
-    if (!catalog.length) {
-      if (hint) hint.textContent = i18n("set.agent.catalog_na");
-      return;
-    }
-    const selected = Array.isArray(a?.tools) ? a.tools.map((x) => String(x || "")) : null;
-    const allOn = !selected || !selected.length;
-
-    /** @type {Map<string, string[]>} */
-    const byCat = new Map();
-    catalog.forEach((name) => {
-      const cat = agentToolCategory(name);
-      if (!byCat.has(cat)) byCat.set(cat, []);
-      byCat.get(cat)?.push(name);
-    });
-
-    AGENT_TOOL_CAT_ORDER.forEach((cat) => {
-      const tools = byCat.get(cat);
-      if (!tools || !tools.length) return;
-      tools.sort();
-
-      const section = document.createElement("div");
-      section.className = "agent-tools-cat";
-      section.setAttribute("data-cat", cat);
-      const shouldOpen = openCats.has(cat) || (openCats.size === 0 && cat === "Filesystem");
-      if (!shouldOpen) section.classList.add("collapsed");
-
-      const head = document.createElement("div");
-      head.className = "agent-tools-cat-head";
-
-      const expand = document.createElement("button");
-      expand.type = "button";
-      expand.className = "agent-tools-cat-expand";
-      expand.setAttribute("aria-expanded", shouldOpen ? "true" : "false");
-      const chevron = document.createElement("span");
-      chevron.className = "agent-tools-cat-chevron";
-      chevron.setAttribute("aria-hidden", "true");
-      chevron.innerHTML = orchIconMarkup(shouldOpen ? "chevron-down" : "chevron-right", { size: "sm" });
-      expand.appendChild(chevron);
-      const title = document.createElement("span");
-      title.className = "agent-tools-cat-title";
-      title.textContent = cat;
-      expand.appendChild(title);
-      const count = document.createElement("span");
-      count.className = "agent-tools-cat-count";
-      expand.appendChild(count);
-      expand.addEventListener("click", () => {
-        const willOpen = section.classList.contains("collapsed");
-        if (willOpen) {
-          host.querySelectorAll(".agent-tools-cat").forEach((other) => {
-            if (other === section) return;
-            other.classList.add("collapsed");
-            const btn = other.querySelector(".agent-tools-cat-expand");
-            const chev = other.querySelector(".agent-tools-cat-chevron");
-            if (btn) btn.setAttribute("aria-expanded", "false");
-            if (chev) chev.innerHTML = orchIconMarkup("chevron-right", { size: "sm" });
-          });
-        }
-        const open = section.classList.toggle("collapsed") === false;
-        expand.setAttribute("aria-expanded", open ? "true" : "false");
-        chevron.innerHTML = orchIconMarkup(open ? "chevron-down" : "chevron-right", { size: "sm" });
-      });
-      head.appendChild(expand);
-
-      const masterWrap = document.createElement("label");
-      masterWrap.className = "mcp-switch";
-      masterWrap.title = i18n("set.agent.toggle_all", { cat });
-      const master = document.createElement("input");
-      master.type = "checkbox";
-      master.setAttribute("data-cat-toggle", cat);
-      const masterUi = document.createElement("span");
-      masterUi.className = "mcp-switch-ui";
-      masterUi.setAttribute("aria-hidden", "true");
-      masterWrap.appendChild(master);
-      masterWrap.appendChild(masterUi);
-      head.appendChild(masterWrap);
-      section.appendChild(head);
-
-      const body = document.createElement("div");
-      body.className = "agent-tools-cat-body";
-      tools.forEach((name) => {
-        const row = document.createElement("div");
-        row.className = "agent-tool-row";
-        const labelText = document.createElement("span");
-        labelText.className = "agent-tool-name";
-        labelText.textContent = name;
-        labelText.title = name;
-        row.appendChild(labelText);
-        const label = document.createElement("label");
-        label.className = "mcp-switch";
-        label.title = name;
-        const box = document.createElement("input");
-        box.type = "checkbox";
-        box.setAttribute("data-tool", name);
-        box.checked = allOn || (selected ? selected.includes(name) : false);
-        box.addEventListener("change", () => {
-          syncAgentCategoryToggle(section);
-          updateAgentToolsHint();
-        });
-        const ui = document.createElement("span");
-        ui.className = "mcp-switch-ui";
-        ui.setAttribute("aria-hidden", "true");
-        label.appendChild(box);
-        label.appendChild(ui);
-        row.appendChild(label);
-        body.appendChild(row);
-      });
-      section.appendChild(body);
-
-      master.addEventListener("change", () => {
-        const boxes = /** @type {NodeListOf<HTMLInputElement>} */ (
-          section.querySelectorAll("input[data-tool]")
-        );
-        boxes.forEach((b) => {
-          b.checked = master.checked;
-        });
-        master.indeterminate = false;
-        syncAgentCategoryToggle(section);
-        updateAgentToolsHint();
-      });
-
-      host.appendChild(section);
-      syncAgentCategoryToggle(section);
-    });
-    updateAgentToolsHint();
-  }
-
-  function fillAgentForm(a) {
-    if (!a) return;
-    if (input("agentName")) input("agentName").value = a.name || "";
-    if (area("agentPrompt")) area("agentPrompt").value = a.system_prompt || "";
-    renderAgentToolsList(a);
-  }
-
-  function renderAgents() {
-    const list = el("agentsList");
-    if (!list) return;
-    list.innerHTML = "";
-    if (!agents.length) {
-      const empty = document.createElement("div");
-      empty.className = "hint";
-      empty.textContent = i18n("set.agent.none");
-      list.appendChild(empty);
-    } else {
-      agents.forEach((a) => {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "list-item";
-        btn.textContent = a.name;
-        const badge = document.createElement("span");
-        badge.className = "badge";
-        badge.textContent =
-          Array.isArray(a.tools) && a.tools.length
-            ? i18n("set.agent.tools_n", { n: a.tools.length })
-            : i18n("set.agent.tools_all");
-        btn.appendChild(badge);
-        btn.addEventListener("click", () => fillAgentForm(a));
-        list.appendChild(btn);
-      });
-    }
-    const name = input("agentName")?.value?.trim();
-    const cur = name ? agents.find((x) => x.name === name) : null;
-    if (cur) {
-      renderAgentToolsList(cur);
-      return;
-    }
-    const host = el("agentToolsList");
-    if (!host || !host.querySelector('input[data-tool]')) {
-      renderAgentToolsList(null);
-    }
-  }
-
-  function renderSkills() {
-    const list = el("skillsList");
-    if (!list) return;
-    list.innerHTML = "";
-    if (!skills.length) {
-      const empty = document.createElement("div");
-      empty.className = "hint";
-      empty.textContent = i18n("set.skills.none");
-      list.appendChild(empty);
-      return;
-    }
-    skills.forEach((s) => {
-      const row = document.createElement("div");
-      row.className = "list-item static";
-      const title = document.createElement("span");
-      title.textContent = s.name;
-      row.appendChild(title);
-      const badge = document.createElement("span");
-      badge.className = "badge";
-      badge.textContent = s.origin || i18n("set.skills.badge");
-      badge.title = s.description || "";
-      row.appendChild(badge);
-      list.appendChild(row);
-    });
-  }
-
-  /** @param {number} v */
-  function fmtStatNum(v) {
-    const n = Number(v) || 0;
-    if (n >= 100000) return `${Math.round(n / 1000)}k`;
-    if (n >= 10000) return `${(n / 1000).toFixed(1)}k`;
-    return String(n);
-  }
-
-  /** @param {string} language */
-  function languageVisual(language) {
-    const raw = String(language || "").trim();
-    const key = raw.toLowerCase().replace(/[^a-z0-9+#]/g, "");
-    if (key === "go" || key === "golang") return { key: "go", mark: "GO" };
-    if (key === "tsx" || key === "jsx") return { key: "react", mark: "Re" };
-    if (key === "typescript" || key === "ts") return { key: "typescript", mark: "TS" };
-    if (key === "javascript" || key === "js") return { key: "javascript", mark: "JS" };
-    if (key === "python" || key === "py") return { key: "python", mark: "Py" };
-    if (key === "rust" || key === "rs") return { key: "rust", mark: "Rs" };
-    if (key === "java") return { key: "java", mark: "Jv" };
-    if (key === "c#" || key === "csharp" || key === "cs") return { key: "csharp", mark: "C#" };
-    if (key === "c++" || key === "cpp" || key === "cplusplus") return { key: "cpp", mark: "C+" };
-    if (key === "c") return { key: "c", mark: "C" };
-    if (key === "html") return { key: "html", mark: "H5" };
-    if (key === "css" || key === "scss" || key === "sass") return { key: "css", mark: "CSS" };
-    if (key === "shell" || key === "bash" || key === "powershell") return { key: "shell", mark: ">_" };
-    return { key: "other", mark: raw.slice(0, 2).toUpperCase() || "·" };
-  }
-
-  function renderIndexStats(index) {
-    const g = (index && index.graph) || {};
-    const set = (id, v) => {
-      const n = el(id);
-      if (n) {
-        n.textContent = g.available ? fmtStatNum(v) : "—";
-        n.title = g.available ? String(Number(v) || 0) : "";
-      }
-    };
-    set("statFiles", g.files);
-    set("statNodes", g.nodes);
-    set("statEdges", g.edges);
-    set("statEmb", g.embeddings);
-    set("statFuncs", g.funcs);
-    set("statTypes", g.types);
-    set("statTests", g.tests);
-    set("statPkgs", g.packages);
-
-    const langsHost = el("indexLangs");
-    if (langsHost) {
-      langsHost.innerHTML = "";
-      const langs = (g.available && g.langs && typeof g.langs === "object" && g.langs) || {};
-      const entries = Object.entries(langs)
-        .filter(([, n]) => Number(n) > 0)
-        .sort((a, b) => Number(b[1]) - Number(a[1]));
-      const total = entries.reduce((acc, [, n]) => acc + Number(n), 0);
-      for (const [lang, n] of entries.slice(0, 6)) {
-        const chip = document.createElement("span");
-        chip.className = "lang-chip";
-        const pct = total > 0 ? Math.round((Number(n) / total) * 100) : 0;
-        const visual = languageVisual(lang);
-        const logo = document.createElement("span");
-        logo.className = `lang-logo lang-${visual.key}`;
-        logo.textContent = visual.mark;
-        logo.setAttribute("aria-hidden", "true");
-        const label = document.createElement("span");
-        label.textContent = `${lang} · ${pct}%`;
-        chip.appendChild(logo);
-        chip.appendChild(label);
-        chip.title = i18n("set.index.files_n", { n });
-        langsHost.appendChild(chip);
-      }
-      langsHost.classList.toggle("hidden", entries.length === 0);
-    }
-
-    const hint = el("indexStatusHint");
-    if (hint) {
-      if (!g.available) {
-        hint.textContent = i18n("set.index.no_ckg");
-      } else {
-        const miss = g.missing_embeddings || 0;
-        const dbPath = g.db_path || ".orchestra/ckg.db";
-        hint.textContent =
-          miss > 0
-            ? i18n("set.index.need_embed", { n: miss, path: dbPath })
-            : i18n("set.index.graph_ready", { path: dbPath });
-      }
-    }
-    const embedHint = el("indexEmbedHint");
-    if (embedHint) {
-      const emb = (index && index.embed) || {};
-      const model = String(emb.model || "").trim();
-      const provider = String(emb.provider || "").trim();
-      if (!model) {
-        embedHint.textContent = i18n("set.index.no_embed_model");
-      } else {
-        embedHint.textContent = provider
-          ? i18n("set.index.embed_model_via", { model, provider })
-          : i18n("set.index.embed_model", { model });
-      }
-    }
-  }
-
-  /** @param {string} cmd */
-  function resolveMcpCommand(cmd) {
-    const root = workspaceRoot || ".";
-    return String(cmd || "").replace(/\$\{workspaceRoot\}/g, root);
-  }
-
-  /** @param {any} entry */
-  function catalogEntryToForm(entry) {
-    const envLines = Array.isArray(entry.env) ? entry.env.slice() : [];
-    return {
-      name: entry.name || entry.id || "",
-      command: resolveMcpCommand(entry.command || ""),
-      env: envLines.join("\n"),
-      allowed_tools: "",
-      call_timeout_s: 0,
-      disabled: false,
-      envRequired: Boolean(entry.envRequired),
-      title: entry.title || entry.name || "",
-    };
-  }
-
-  /** @param {"browse" | "installed"} tab */
-  function setMcpTab(tab) {
-    mcpTab = tab === "installed" ? "installed" : "browse";
-    document.querySelectorAll(".mcp-tab").forEach((btn) => {
-      const on = btn.getAttribute("data-mcp-tab") === mcpTab;
-      btn.classList.toggle("active", on);
-      btn.setAttribute("aria-selected", on ? "true" : "false");
-    });
-    el("mcpBrowsePane")?.classList.toggle("hidden", mcpTab !== "browse");
-    el("mcpInstalledPane")?.classList.toggle("hidden", mcpTab !== "installed");
-  }
-
-  /** @param {string} name */
-  function findInstalledMcp(name) {
-    const key = (name || "").toLowerCase();
-    return mcpServers.find((s) => String(s.name || "").toLowerCase() === key);
-  }
-
-  /** The command as it is typed: a word with a space in it is in quotes. @param {string[]} command */
-  function commandLine(command) {
-    return command.map((w) => (/\s|^$/.test(w) ? (w.includes('"') ? `'${w}'` : `"${w}"`) : w)).join(" ");
-  }
-
-  function fillMcpForm(s) {
-    if (!s) return;
-    mcpIsNewCustom = false;
-    if (input("mcpName")) input("mcpName").value = s.name || "";
-    if (input("mcpCommand")) {
-      input("mcpCommand").value = Array.isArray(s.command) ? commandLine(s.command) : s.command || "";
-    }
-    if (area("mcpEnv")) {
-      if (typeof s.env === "string") {
-        area("mcpEnv").value = s.env;
-      } else {
-        const env = s.env || {};
-        area("mcpEnv").value = Object.keys(env)
-          .map((k) => `${k}=${env[k]}`)
-          .join("\n");
-      }
-    }
-    const enabled = /** @type {HTMLInputElement | null} */ (el("mcpEnabled"));
-    if (enabled) enabled.checked = !Boolean(s.disabled);
-    const title = el("mcpCfgTitle");
-    if (title)
-      title.textContent = i18n("set.mcp.configure_named", { name: s.name || i18n("set.mcp.server") });
-    const sub = el("mcpCfgSub");
-    if (sub) {
-      const n = Number(s.tool_count) || (Array.isArray(s.tools) ? s.tools.length : 0);
-      sub.textContent = s.disabled
-        ? i18n("set.mcp.off")
-        : n > 0
-          ? i18n(n === 1 ? "set.mcp.tool_one" : "set.mcp.tool_n", { n })
-          : s.status || i18n("set.mcp.installed");
-    }
-    const srcLabel = el("mcpCfgSourceLabel");
-    if (srcLabel) srcLabel.textContent = i18n(s.url ? "set.mcp.address" : "set.mcp.command");
-    const srcMeta = el("mcpCfgSourceMeta");
-    if (srcMeta) {
-      srcMeta.textContent = s.url || (Array.isArray(s.command) ? commandLine(s.command) : s.command) || "—";
-    }
-    mcpToolsLoading = false;
-    mcpDraftTools = Array.isArray(s.tools) && s.tools.length ? s.tools.slice() : [];
-    renderMcpToolsList(s);
-    updateMcpDeleteVisibility(s);
-    openMcpConfigure(true);
-    if (!mcpDraftTools.length && !s.disabled && (s.url || (s.command || []).length)) {
-      requestMcpToolsProbe(false);
-    }
-  }
-
-  function clearMcpForm() {
-    mcpIsNewCustom = true;
-    mcpToolsLoading = false;
-    mcpDraftTools = [];
-    if (input("mcpName")) input("mcpName").value = "";
-    if (input("mcpCommand")) input("mcpCommand").value = "";
-    if (area("mcpEnv")) area("mcpEnv").value = "";
-    const enabled = /** @type {HTMLInputElement | null} */ (el("mcpEnabled"));
-    if (enabled) enabled.checked = true;
-    const title = el("mcpCfgTitle");
-    if (title) title.textContent = i18n("set.mcp.configure_custom");
-    const sub = el("mcpCfgSub");
-    if (sub) sub.textContent = i18n("set.mcp.new_server");
-    const srcLabel = el("mcpCfgSourceLabel");
-    if (srcLabel) srcLabel.textContent = i18n("set.mcp.custom");
-    const srcMeta = el("mcpCfgSourceMeta");
-    if (srcMeta) srcMeta.textContent = i18n("set.mcp.enter_command");
-    const out = el("mcpTestOut");
-    if (out) out.textContent = "";
-    renderMcpToolsList(null);
-    updateMcpDeleteVisibility(null);
-    openMcpConfigure(true);
-  }
-
-  /** @param {boolean} open */
-  function openMcpConfigure(open) {
-    mcpConfigureOpen = Boolean(open);
-    el("mcpConfigure")?.classList.toggle("hidden", !mcpConfigureOpen);
-  }
-
-  /** @param {any} s */
-  function updateMcpDeleteVisibility(s) {
-    const btn = /** @type {HTMLButtonElement | null} */ (el("deleteMCP"));
-    if (!btn) return;
-    const name = String(s?.name || "").trim();
-    const exists = Boolean(name && findInstalledMcp(name));
-    btn.classList.toggle("hidden", !exists);
-  }
-
-  /** @param {any} s */
-  function mcpStatusLabel(s) {
-    if (!s) return "";
-    if (s.disabled) return i18n("set.mcp.off");
-    if (s.status === "error") return s.error || i18n("set.mcp.error");
-    const n = Number(s.tool_count) || 0;
-    if (s.status === "running" || n > 0) {
-      return i18n(n === 1 ? "set.mcp.tool_one" : "set.mcp.tool_n", { n });
-    }
-    if (s.status === "stopped") return i18n("set.mcp.stopped");
-    return s.status || i18n("set.mcp.installed");
-  }
+  const stAgents = () => (st.state && st.state.agents && st.state.agents.agents) || [];
+  const stToolCatalog = () => {
+    const a = (st.state && st.state.agents) || {};
+    return a.availableTools || a.available_tools || [];
+  };
 
   /**
-   * The allow-list the switches stand for; an empty one allows every tool. The
-   * saved list goes back as it was unless a switch was moved: the server's
-   * tools may be unknown, and a pattern in it is more than what it matches now.
-   * @returns {string[] | null} null for no tool at all, which a list cannot say
+   * The tools of one agent, by group. `saved` is its list; empty for all of
+   * them. read(): "" for all, a list, null for none, which a list cannot say.
    */
-  function collectAllowedTools() {
-    /** @type {HTMLInputElement[]} */
-    const boxes = Array.from(el("mcpToolsList")?.querySelectorAll("input[data-tool]") || []);
-    if (boxes.every((box) => box.checked === (box.getAttribute("data-was") === "on"))) return mcpToolsSaved;
-    const on = boxes.filter((box) => box.checked).map((box) => box.getAttribute("data-tool") || "");
-    if (!on.length) return null;
-    return mcpToolsKnown && on.length === boxes.length ? [] : on;
+  function stToolChecks(host) {
+    const hint = stEl("p", "st-row-hint");
+    const groups = stEl("div", "st-tools");
+    host.append(hint, groups);
+    let sig = "";
+    const boxes = () => Array.from(groups.querySelectorAll("[data-tool]"));
+    const count = () => {
+      for (const g of Array.from(groups.children)) {
+        const mine = Array.from(g.querySelectorAll("[data-tool]"));
+        const on = mine.filter((b) => b.checked).length;
+        const master = g.querySelector("[data-group]");
+        master.checked = on === mine.length;
+        master.indeterminate = on > 0 && on < mine.length;
+        g.querySelector(".st-meta").textContent = on + "/" + mine.length;
+      }
+      const all = boxes();
+      const on = all.filter((b) => b.checked).length;
+      hint.textContent = !all.length
+        ? i18n("set.agent.catalog_na")
+        : on === all.length ? i18n("set.agent.tools_full", { n: all.length }) : i18n("set.agent.tools_on", { on, total: all.length });
+    };
+    return {
+      show(saved) {
+        const catalog = stToolCatalog().length ? stToolCatalog() : saved || [];
+        const next = JSON.stringify([catalog, saved || []]);
+        if (next === sig) return;
+        sig = next;
+        groups.textContent = "";
+        const all = !saved || !saved.length;
+        for (const [group] of ST_TOOL_GROUPS) {
+          const mine = catalog.filter((n) => stToolGroup(n) === group).sort();
+          if (!mine.length) continue;
+          const box = stEl("div", "st-group-tools");
+          const head = stEl("div", "st-tool-head");
+          const open = stEl("button", "st-btn st-btn-quiet", i18n("st.tools." + group));
+          open.type = "button";
+          open.setAttribute("aria-expanded", "false");
+          const body = stEl("div", "st-tool-list");
+          body.hidden = true;
+          open.addEventListener("click", () => {
+            body.hidden = !body.hidden;
+            open.setAttribute("aria-expanded", body.hidden ? "false" : "true");
+          });
+          const master = stSwitch(i18n("set.agent.toggle_all", { cat: i18n("st.tools." + group) }));
+          master.box.setAttribute("data-group", group);
+          master.box.addEventListener("change", () => {
+            for (const b of Array.from(body.querySelectorAll("[data-tool]"))) b.checked = master.box.checked;
+            count();
+          });
+          head.append(open, stEl("span", "st-meta"), master.wrap);
+          for (const name of mine) {
+            const row = stEl("div", "st-tool");
+            const s = stSwitch(name);
+            s.box.setAttribute("data-tool", name);
+            s.box.checked = all || saved.includes(name);
+            s.box.addEventListener("change", count);
+            row.append(stEl("span", "st-mono", name), s.wrap);
+            body.appendChild(row);
+          }
+          box.append(head, body);
+          groups.appendChild(box);
+        }
+        count();
+      },
+      read() {
+        const all = boxes();
+        const on = all.filter((b) => b.checked).map((b) => b.getAttribute("data-tool"));
+        return on.length === all.length ? "" : on.length ? on : null;
+      },
+    };
   }
 
-  /** Whether an allow-list lets a tool through: names, or patterns with * and ?. @param {string[]} allowed @param {string} name */
-  function mcpToolAllowed(allowed, name) {
+  /** One agent's form; `name` is "" for a new one. */
+  function stAgentItem(name) {
+    const item = stEl("div", "st-item");
+    item.setAttribute("data-row", "agent:" + (name || "+new"));
+    const head = stEl("button", "st-item-head");
+    head.type = "button";
+    head.setAttribute("aria-expanded", "false");
+    head.setAttribute("data-open", "agent:" + name);
+    const text = stEl("span", "st-item-text");
+    text.append(stEl("span", "st-row-name", name || i18n("set.agent.new")), stEl("span", "st-row-hint"));
+    const chev = stEl("span", "st-ico st-chev");
+    chev.innerHTML = orchIconMarkup(name ? "chevron-down" : "plus", { size: "sm" });
+    head.append(text, stEl("span", "st-scope", i18n("st.scope.project")), chev);
+    const body = stEl("div", "st-item-body");
+    body.hidden = true;
+    item.append(head, body);
+    let release = () => {};
+    let tools = null;
+    let form = null;
+    const now = () => stAgents().find((a) => a.name === name) || { name: "", system_prompt: "", tools: [] };
+    const id = name || "+new";
+
+    function fill() {
+      const who = stSetting(body, { key: "agentName:" + id, name: i18n("set.agent.name"), type: "text", placeholder: "reviewer", read: () => now().name });
+      const prompt = stSetting(body, { key: "agentPrompt:" + id, name: i18n("set.agent.system_prompt"), type: "area", rows: 6, read: () => now().system_prompt || "" });
+      const picks = stRow(body, { key: "agentTools:" + id, name: i18n("set.agent.tools"), hint: i18n("set.agent.tools_hint"), wide: true });
+      tools = stToolChecks(picks.control);
+      const actions = stActions(body);
+      const done = () => {
+        for (const k of ["agentName:", "agentPrompt:"]) st.drafts.delete(k + id);
+        if (!name) close();
+      };
+      const save = stButton(i18n("set.agent.save"), () => {
+        const list = tools.read();
+        if (list === null) return stSay(actions.status, i18n("set.agent.need_one_tool"), "error");
+        stSend({ type: "upsertAgent", name: who.input.value, system_prompt: prompt.input.value, tools: list }, { button: save, status: actions.status, done });
+      }, "primary");
+      save.setAttribute("data-act", "upsertAgent");
+      if (name) {
+        const remove = stConfirm(i18n("set.agent.delete"), i18n("st.confirm_delete", { name }), () =>
+          stSend({ type: "deleteAgent", name }, { status: actions.status })
+        );
+        remove.button.setAttribute("data-act", "deleteAgent");
+        actions.row.appendChild(remove.node);
+      }
+      actions.row.appendChild(save);
+      form = { status: actions.status };
+    }
+
+    const close = () => {
+      body.hidden = true;
+      head.setAttribute("aria-expanded", "false");
+      release();
+    };
+    const open = () => {
+      if (!body.hidden) return;
+      if (!form) fill();
+      body.hidden = false;
+      head.setAttribute("aria-expanded", "true");
+      release = stCloser(() => {
+        close();
+        head.focus();
+      });
+      tools.show(now().tools);
+    };
+    body.stOpen = open;
+    head.addEventListener("click", () => (body.hidden ? open() : close()));
+    item.stRefresh = () => {
+      const a = now();
+      const n = (a.tools || []).length;
+      text.children[1].textContent = name ? (n ? i18n("set.agent.tools_n", { n }) : i18n("set.agent.tools_all")) : "";
+      if (form) tools.show(a.tools);
+    };
+    return item;
+  }
+
+  const agentsPage = {
+    id: "agents",
+    category: "agent",
+    title: "set.agent.custom",
+    icon: "mode-agent",
+    needs: ["agents.list"],
+    build(host) {
+      const card = stCard(host, "");
+      const empty = stEl("p", "st-why", i18n("set.agent.none"));
+      host.insertBefore(empty, card.parentNode);
+      return () => {
+        const names = stAgents().map((a) => a.name);
+        empty.hidden = names.length > 0;
+        stKeyed(card, [...names, ""], (n) => "agent:" + n, stAgentItem, (node) => node.stRefresh());
+      };
+    },
+  };
+  // Models › Answers: how the active model is asked to answer. Each field is
+  // saved by itself; the model and the provider stay as they are.
+
+  const answersPage = {
+    id: "answers",
+    category: "models",
+    title: "st.page.answers",
+    icon: "sliders",
+    needs: ["runtime.get_llm"],
+    build(host) {
+      const card = stCard(host, i18n("set.prov.adv"));
+      const llm = () => (st.state && st.state.llm) || {};
+      const save = (field, as) => (value) => ({ type: "saveModels", [field]: as ? as(value) : value });
+      const number = (v) => (v === "" ? undefined : Number(v));
+      stSetting(card, { key: "temperature", name: i18n("set.prov.temperature"), type: "number", step: 0.1, min: 0,
+        read: () => (st.state ? llm().temperature ?? 0 : ""),
+        save: (v) => (v === "" ? null : save("temperature", number)(v)) });
+      stSetting(card, { key: "maxTokens", name: i18n("set.prov.max_tokens"), hint: i18n("set.prov.max_tokens_hint"), type: "number", min: 0,
+        read: () => llm().maxTokens || "", save: save("maxTokens", (v) => Number(v) || 0) });
+      stSetting(card, { key: "timeoutS", name: i18n("set.prov.timeout"), type: "number", min: 1,
+        read: () => llm().timeoutS || "", save: (v) => (Number(v) > 0 ? save("timeoutS", number)(v) : null) });
+      stSetting(card, { key: "promptFamily", name: i18n("set.prov.prompt_family"), type: "text", placeholder: "auto / local / gpt / anthropic",
+        read: () => llm().promptFamily || (st.state && st.state.prompt && st.state.prompt.promptFamily) || "",
+        save: save("promptFamily") });
+      stSetting(card, { key: "multimodal", name: i18n("set.prov.multimodal"), type: "switch",
+        read: () => Boolean(llm().multimodal), save: save("multimodal") });
+    },
+  };
+  // Application › Appearance: this window's look and language, kept on this
+  // computer. The parent stores the choice and echoes it, so the chat and this
+  // frame agree.
+
+  /** Choices of which one is checked. */
+  function stChoices(host, attr, label, values, name, onPick) {
+    const seg = stEl("div", "st-seg");
+    seg.setAttribute("role", "radiogroup");
+    seg.setAttribute("aria-label", label);
+    for (const v of values) {
+      const b = stEl("button", "st-seg-btn", name(v));
+      b.type = "button";
+      b.setAttribute("role", "radio");
+      b.setAttribute(attr, v);
+      b.addEventListener("click", () => onPick(v));
+      seg.appendChild(b);
+    }
+    host.appendChild(seg);
+  }
+
+  const appearancePage = {
+    id: "appearance",
+    category: "application",
+    title: "set.nav.appearance",
+    icon: "sun",
+    scope: "app",
+    build(host) {
+      const card = stCard(host, "");
+      const theme = stRow(card, { key: "theme", name: i18n("set.appear.theme_aria"), hint: i18n("set.appear.system_hint"), scope: "app" });
+      stChoices(theme.control, "data-theme-choice", i18n("set.appear.theme_aria"), ["system", "light", "dark"],
+        (v) => i18n("set.appear." + v), (v) => {
+          stSetTheme(v);
+          vscode.postMessage({ type: "setTheme", theme: v });
+        });
+      const scale = stRow(card, { key: "scale", name: i18n("set.appear.scale"), hint: i18n("set.appear.scale_sub"), scope: "app", wide: true });
+      stChoices(scale.control, "data-scale-choice", i18n("set.appear.scale"), ST_SCALES,
+        (v) => (v === "auto" ? i18n("set.appear.auto") : v + "%"), (v) => {
+          stSetScale(v);
+          vscode.postMessage({ type: "setScale", scale: v });
+        });
+      const lang = stRow(card, { key: "uiLanguage", name: i18n("set.lang.title"), hint: i18n("set.lang.hint"), scope: "app" });
+      const select = stEl("select", "st-input");
+      select.setAttribute("aria-labelledby", lang.name.id);
+      // A language names itself in its own language.
+      stOptions(select, [["", i18n("set.lang.auto")], ...UI_LANGUAGES.map((l) => [l.id, l.label])]);
+      select.value = typeof window.__ORCH_LANG === "string" ? window.__ORCH_LANG : "";
+      select.addEventListener("change", () => {
+        window.__ORCH_LANG = select.value;
+        vscode.postMessage({ type: "setLanguage", lang: select.value });
+        stLanguage();
+        stBuild();
+      });
+      lang.control.appendChild(select);
+      return () => {
+        // Built off the page, then marked: the rows are not there to be found before.
+        for (const b of Array.from(host.querySelectorAll("[data-theme-choice]"))) {
+          b.setAttribute("aria-checked", b.getAttribute("data-theme-choice") === stTheme ? "true" : "false");
+        }
+        for (const b of Array.from(host.querySelectorAll("[data-scale-choice]"))) {
+          b.setAttribute("aria-checked", b.getAttribute("data-scale-choice") === stScale ? "true" : "false");
+        }
+      };
+    },
+  };
+  // Project › Index: the code graph and the embeddings, what goes into them.
+
+  const ST_STATS = [
+    ["files", "files"], ["nodes", "symbols"], ["edges", "links"], ["embeddings", "embeddings"],
+    ["funcs", "functions"], ["types", "types"], ["tests", "tests"], ["packages", "packages"],
+  ];
+
+  const stIndex = () => (st.state && st.state.index) || {};
+
+  /** What index.configure is sent: it replaces the excluded folders whole. */
+  function stIndexMessage(over) {
+    const ix = stIndex();
+    const value = (key, fallback) => (st.fields.has(key) ? st.fields.get(key).value() : fallback);
+    return {
+      type: "saveIndex",
+      excludeDirs: value("excludeDirs", (ix.excludeDirs || []).join("\n")),
+      contextLimitKB: Number(value("contextLimitKB", ix.contextLimitKB)) || undefined,
+      limitsMaxFiles: Number(value("limitsMaxFiles", ix.limits && ix.limits.max_files)) || undefined,
+      embedBatchSize: Number(value("embedBatchSize", ix.embed && ix.embed.batch_size)) || undefined,
+      semanticAutoExplore: value("semanticAutoExplore", !ix.embed || ix.embed.semantic_auto_explore !== false),
+      ...over,
+    };
+  }
+
+  const indexPage = {
+    id: "index",
+    category: "project",
+    title: "st.page.index",
+    icon: "graph",
+    needs: ["index.status"],
+    on: {
+      indexBusy: (msg) => stSay(indexPage.out, msg.busy ? msg.message || i18n("turn.working") : "", "busy"),
+      indexActionResult: (msg) => {
+        if (msg.action === "embed" && msg.result) stSay(indexPage.out, i18n("set.index.embed_result", msg.result), "ok");
+        if (msg.action === "rebuild" && msg.graph) stSay(indexPage.out, i18n("set.index.graph_result", msg.graph), "ok");
+      },
+    },
+    build(host) {
+      const card = stCard(host, i18n("st.index.graph"));
+      const stats = stEl("div", "st-stats");
+      const cells = ST_STATS.map(([field, label]) => {
+        const cell = stEl("div", "st-stat");
+        const value = stEl("span", "st-stat-val", "—");
+        cell.append(value, stEl("span", "st-row-hint", i18n("set.index.stat." + label)));
+        stats.appendChild(cell);
+        return [field, value];
+      });
+      const langs = stEl("p", "st-row-hint");
+      const graph = stEl("p", "st-row-hint");
+      const embed = stEl("p", "st-row-hint");
+      const info = stEl("div", "st-row st-row-wide");
+      info.setAttribute("data-row", "indexStats");
+      info.append(stEl("span", "st-row-name", i18n("set.nav.index")), stats, langs, graph, embed);
+      card.appendChild(info);
+      const actions = stActions(card);
+      const out = actions.status;
+      indexPage.out = out;
+      const action = (label, message, busy) => {
+        const b = stButton(i18n(label), () => {
+          stSend(message, { button: b, status: out, quiet: true });
+          if (busy) stSay(out, i18n(busy), "busy");
+        });
+        b.setAttribute("data-act", message.type);
+        actions.row.appendChild(b);
+      };
+      action("set.index.rebuild", { type: "rebuildGraph" }, "set.index.rebuilding");
+      action("set.index.run_embed", { type: "runEmbed", rebuild: false }, "set.index.embedding");
+      const open = stButton(i18n("set.index.open_graph"), () => vscode.postMessage({ type: "openGraphViewer" }), "quiet");
+      open.setAttribute("data-act", "openGraphViewer");
+      actions.row.appendChild(open);
+
+      const scope = stCard(host, i18n("set.index.scope"));
+      const number = (key, label, read, hint) =>
+        stSetting(scope, { key, name: i18n(label), hint, type: "number", min: 1, read,
+          save: (v) => (Number(v) > 0 ? stIndexMessage({ [key]: Number(v) }) : null) });
+      stSetting(scope, { key: "excludeDirs", name: i18n("set.index.exclude"), type: "area", rows: 5,
+        placeholder: ".git\nnode_modules", read: () => (stIndex().excludeDirs || []).join("\n"),
+        save: (v) => stIndexMessage({ excludeDirs: v }) });
+      number("contextLimitKB", "set.index.ctx_limit", () => stIndex().contextLimitKB || "");
+      number("limitsMaxFiles", "set.index.max_files", () => (stIndex().limits && stIndex().limits.max_files) || "");
+
+      const semantic = stCard(host, i18n("set.index.semantic"));
+      stSetting(semantic, { key: "embedBatchSize", name: i18n("set.index.batch"), type: "number", min: 1,
+        read: () => (stIndex().embed && stIndex().embed.batch_size) || "",
+        save: (v) => (Number(v) > 0 ? stIndexMessage({ embedBatchSize: Number(v) }) : null) });
+      stSetting(semantic, { key: "semanticAutoExplore", name: i18n("set.index.auto_explore"), type: "switch",
+        read: () => !stIndex().embed || stIndex().embed.semantic_auto_explore !== false,
+        save: (v) => stIndexMessage({ semanticAutoExplore: v }) });
+
+      return () => {
+        const g = stIndex().graph || {};
+        for (const [field, value] of cells) value.textContent = g.available ? String(Number(g[field]) || 0) : "—";
+        const found = Object.entries((g.available && g.langs) || {}).filter(([, n]) => Number(n) > 0);
+        const total = found.reduce((sum, [, n]) => sum + Number(n), 0);
+        langs.textContent = found
+          .sort((a, b) => Number(b[1]) - Number(a[1]))
+          .slice(0, 6)
+          .map(([name, n]) => `${name} ${Math.round((Number(n) / total) * 100)}%`)
+          .join(" · ");
+        const missing = g.missing_embeddings || 0;
+        const path = g.db_path || ".orchestra/ckg.db";
+        graph.textContent = !g.available
+          ? i18n("set.index.no_ckg")
+          : missing > 0 ? i18n("set.index.need_embed", { n: missing, path }) : i18n("set.index.graph_ready", { path });
+        const e = stIndex().embed || {};
+        embed.textContent = !e.model
+          ? i18n("st.index.no_embed_model")
+          : e.provider ? i18n("set.index.embed_model_via", e) : i18n("set.index.embed_model", e);
+      };
+    },
+  };
+  // Agent › Instructions: the project's own system prompt.
+
+  const instructionsPage = {
+    id: "instructions",
+    category: "agent",
+    title: "st.page.instructions",
+    icon: "bookmark",
+    needs: ["runtime.get_system_prompt"],
+    build(host) {
+      const card = stCard(host, i18n("set.agent.system_prompt"));
+      const prompt = stSetting(card, {
+        key: "systemPrompt",
+        name: i18n("set.agent.override"),
+        type: "area",
+        rows: 16,
+        placeholder: i18n("set.agent.override_ph"),
+        read: () => (st.state && st.state.prompt && st.state.prompt.content) || "",
+      });
+      const actions = stActions(card);
+      const done = () => {
+        st.drafts.delete("systemPrompt");
+      };
+      const clear = stButton(i18n("set.agent.clear"), () =>
+        stSend({ type: "clearPrompt" }, { button: clear, status: actions.status, done })
+      );
+      clear.setAttribute("data-act", "clearPrompt");
+      const save = stButton(i18n("set.agent.save_prompt"), () => {
+        stSend({ type: "savePrompt", content: prompt.input.value }, { button: save, status: actions.status, done });
+      }, "primary");
+      save.setAttribute("data-act", "savePrompt");
+      actions.row.append(clear, save);
+    },
+  };
+  // Integrations › MCP servers, the catalogue: what comes with Orchestra, to
+  // add to the project. The registry on the network cannot be reached from
+  // this page, so the search is over the list it has.
+
+  const ST_MCP_CATS = ["All", "Installable", "Featured", "Remote"];
+
+  function stInCategory(cat, e) {
+    if (cat === "All") return true;
+    if (cat === "Installable") return e.installable !== false && Boolean(e.command);
+    if (cat === "Featured") return e.source === "local" || (e.tags || []).includes("featured");
+    return e.installable === false || (e.tags || []).includes("remote") || e.category === "Remote";
+  }
+
+  /** @param {any} installed the card of the project's servers, where a form opens */
+  function stMcpCatalog(host, installed) {
+    const card = stCard(host, i18n("st.mcp.catalog"));
+    const sect = card.parentNode;
+    const bar = stEl("div", "st-catalog-bar");
+    const search = stEl("input", "st-input");
+    search.type = "search";
+    search.id = "st-mcp-search";
+    search.placeholder = i18n("set.mcp.search_ph");
+    search.setAttribute("aria-label", i18n("set.mcp.search_ph"));
+    const cats = stEl("div", "st-seg");
+    let cat = "All";
+    const entries = () => (st.state && st.state.mcpCatalog && st.state.mcpCatalog.entries) || [];
+    for (const c of ST_MCP_CATS) {
+      const b = stEl("button", "st-seg-btn", i18n("set.mcp.cat." + c.toLowerCase()));
+      b.type = "button";
+      b.setAttribute("data-cat", c);
+      b.setAttribute("aria-pressed", c === cat ? "true" : "false");
+      b.addEventListener("click", () => {
+        cat = c;
+        for (const x of Array.from(cats.children)) x.setAttribute("aria-pressed", x === b ? "true" : "false");
+        update();
+      });
+      cats.appendChild(b);
+    }
+    bar.append(search, cats);
+    sect.insertBefore(bar, card);
+    sect.insertBefore(stEl("p", "st-row-hint", i18n("set.note.registry_local")), card);
+    const status = stEl("div", "st-status");
+    status.setAttribute("role", "status");
+    status.hidden = true;
+    sect.appendChild(status);
+    search.addEventListener("input", () => update());
+
+    /** A new server's form, filled from an entry that needs variables first. */
+    function fill(e) {
+      const root = (st.state && st.state.workspaceRoot) || ".";
+      st.drafts.set("mcpName:+new", e.name || e.id || "");
+      st.drafts.set("mcpCommand:+new", String(e.command || "").replace(/\$\{workspaceRoot\}/g, root));
+      st.drafts.set("mcpEnv:+new", (e.env || []).join("\n"));
+    }
+
+    function install(e) {
+      const name = e.name || e.id;
+      fill(e);
+      if (e.envRequired) {
+        const item = installed.children[installed.children.length - 1];
+        item.stOpen();
+        for (const k of ["mcpName:+new", "mcpCommand:+new", "mcpEnv:+new"]) st.fields.get(k).refresh();
+        stSay(status, i18n("set.mcp.fill_env", { name: e.title || name }), "");
+        st.fields.get("mcpEnv:+new").control.focus();
+        return;
+      }
+      const command = st.drafts.get("mcpCommand:+new");
+      const env = st.drafts.get("mcpEnv:+new");
+      stForgetServer("+new");
+      stSend(
+        { type: "upsertMCP", name, command, env, allowed_tools: "", call_timeout_s: 0, disabled: false },
+        { status }
+      );
+    }
+
+    function update() {
+      const q = String(search.value || "").trim().toLowerCase();
+      const shown = entries().filter(
+        (e) => stInCategory(cat, e) && (!q || [e.name, e.title, e.id, e.description].join(" ").toLowerCase().includes(q))
+      );
+      card.hidden = !shown.length;
+      stKeyed(
+        card,
+        shown,
+        (e) => e.id || e.name,
+        (e) => {
+          const item = stEl("div", "st-row");
+          item.setAttribute("data-row", "catalog:" + (e.id || e.name));
+          const text = stEl("div", "st-row-text");
+          const head = stEl("div", "st-row-head");
+          head.append(stEl("span", "st-row-name", e.title || e.name || e.id), stEl("span", "st-scope", i18n("st.scope.project")));
+          text.append(head, stEl("div", "st-row-hint", e.description || ""));
+          const control = stEl("div", "st-row-control");
+          item.append(text, control);
+          if (e.installable === false || !e.command) {
+            const b = stEl("span", "st-meta", i18n("set.mcp.remote_only"));
+            b.title = i18n("set.mcp.remote_only_title");
+            control.appendChild(b);
+          } else {
+            const b = stButton(i18n(e.envRequired ? "set.mcp.install_env" : "set.mcp.install"), () => install(e));
+            b.setAttribute("data-install", e.id || e.name);
+            control.appendChild(b);
+          }
+          if (e.homepage) {
+            const docs = stButton(i18n("set.mcp.docs"), () => vscode.postMessage({ type: "openExternal", url: e.homepage }), "quiet");
+            docs.setAttribute("data-act", "openExternal");
+            control.appendChild(docs);
+          }
+          return item;
+        },
+        (item, e) => {
+          // The server's own row says what it does now.
+          const have = stServer(e.name || e.id);
+          const b = item.querySelector("[data-install]");
+          if (b) {
+            b.disabled = Boolean(have);
+            b.textContent = have ? i18n("set.mcp.installed") : i18n(e.envRequired ? "set.mcp.install_env" : "set.mcp.install");
+          }
+        }
+      );
+    }
+    return { update };
+  }
+  // Integrations › MCP servers: the project's servers, and the form of one.
+  // The catalogue under them is pages-mcp-catalog.js.
+
+  const stServers = () => (st.state && st.state.mcp && st.state.mcp.servers) || [];
+  const stServer = (name) => stServers().find((s) => String(s.name || "").toLowerCase() === String(name || "").toLowerCase());
+
+  /** The command as it is typed: a word with a space in it is in quotes. */
+  const stCommandLine = (command) =>
+    (command || []).map((w) => (/\s|^$/.test(w) ? (w.includes('"') ? `'${w}'` : `"${w}"`) : w)).join(" ");
+
+  const stEnvText = (env) =>
+    typeof env === "string" ? env : Object.keys(env || {}).map((k) => `${k}=${env[k]}`).join("\n");
+
+  /** Whether an allow-list lets a tool through: names, or patterns with * and ?. */
+  function stToolAllowed(allowed, name) {
     return allowed.some((p) => {
       const re = p.replace(/[.+^${}()|\\]/g, "\\$&").replace(/\*/g, "[^/]*").replace(/\?/g, "[^/]");
       try {
@@ -4827,727 +4182,801 @@
     });
   }
 
-  /** @param {any} s */
-  function renderMcpToolsList(s) {
-    const host = el("mcpToolsList");
-    const hint = el("mcpToolsHint");
-    if (!host) return;
-    host.innerHTML = "";
-    const allowed = Array.isArray(s?.allowed_tools) ? s.allowed_tools : [];
-    const allAllowed = !allowed.length;
-    const tools = mcpDraftTools.length
-      ? mcpDraftTools
-      : Array.isArray(s?.tools)
-        ? s.tools
-        : allowed.slice();
-    mcpToolsSaved = allowed.slice();
-    mcpToolsKnown = Boolean(mcpDraftTools.length || s?.tools?.length);
-    if (mcpToolsLoading) {
-      if (hint) hint.textContent = i18n("set.mcp.loading_tools");
-      return;
-    }
-    if (!tools.length) {
-      if (hint) {
-        hint.textContent = i18n(s?.disabled ? "set.mcp.turn_on" : "set.mcp.no_tools");
-      }
-      return;
-    }
-    if (hint)
-      hint.textContent = i18n(tools.length === 1 ? "set.mcp.tool_one" : "set.mcp.tool_n", {
-        n: tools.length,
-      });
-    tools.forEach((name) => {
-      const row = document.createElement("div");
-      row.className = "mcp-tool-row";
-      const code = document.createElement("code");
-      code.textContent = name;
-      row.appendChild(code);
-      const label = document.createElement("label");
-      label.className = "mcp-switch";
-      label.title = name;
-      const box = document.createElement("input");
-      box.type = "checkbox";
-      box.setAttribute("data-tool", name);
-      box.checked = allAllowed || mcpToolAllowed(allowed, name);
-      box.setAttribute("data-was", box.checked ? "on" : "off");
-      const ui = document.createElement("span");
-      ui.className = "mcp-switch-ui";
-      ui.setAttribute("aria-hidden", "true");
-      label.appendChild(box);
-      label.appendChild(ui);
-      row.appendChild(label);
-      host.appendChild(row);
-    });
-  }
-
-  /** @param {boolean} showStatus */
-  function requestMcpToolsProbe(showStatus) {
-    const payload = mcpFormPayload();
-    if (!payload.name && !payload.command) return;
-    mcpToolsLoading = true;
-    mcpToolsAsked = payload.name.trim() || "test"; // as SettingsHost names it
-    renderMcpToolsList(findInstalledMcp(payload.name) || payload);
-    if (showStatus) {
-      const out = el("mcpTestOut");
-      if (out) out.textContent = i18n("set.mcp.reloading");
-    }
-    vscode.postMessage({ type: "testMCP", ...payload });
-  }
-
-  function renderMcpCatalogCats() {
-    const host = el("mcpCatalogCats");
-    if (!host) return;
-    if (mcpCatalogCategory === "Official") mcpCatalogCategory = "All";
-    host.innerHTML = "";
-    const all = mcpCatalog.entries || [];
-    MCP_CAT_ORDER.forEach((cat) => {
-      const count =
-        cat === "All" ? all.length : all.filter((e) => entryMatchesCategoryFor(cat, e)).length;
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "mcp-cat" + (mcpCatalogCategory === cat ? " active" : "");
-      btn.textContent = `${i18n("set.mcp.cat." + cat.toLowerCase())} (${count})`;
-      btn.addEventListener("click", () => {
-        mcpCatalogCategory = cat;
-        mcpCatalogPage = 0;
-        renderMcpCatalog();
-      });
-      host.appendChild(btn);
-    });
-  }
-
-  function updateMcpCatalogStatus() {
-    const status = el("mcpCatalogStatus");
-    if (!status) return;
-    if (mcpCatalogBusy && !(mcpCatalog.entries || []).length) {
-      status.textContent = i18n("set.mcp.registry_loading");
-      return;
-    }
-    const src = i18n(
-      mcpCatalogSource === "registry"
-        ? "set.mcp.src_registry"
-        : mcpCatalogSource === "mixed"
-          ? "set.mcp.src_mixed"
-          : "set.mcp.src_local"
-    );
-    let text = src;
-    const n = (mcpCatalog.entries || []).length;
-    if (n) text += i18n("set.mcp.loaded_n", { n });
-    if (mcpCatalogPrefetching) text += i18n("set.mcp.loading_more");
-    if (mcpCatalogFilter.trim()) text += i18n("set.mcp.search_note", { q: mcpCatalogFilter.trim() });
-    if (mcpCatalogError) text += ` · ${mcpCatalogError}`;
-    status.textContent = text;
-  }
-
-  /** @param {string} cat @param {any} entry */
-  function entryMatchesCategoryFor(cat, entry) {
-    if (cat === "All") return true;
-    if (cat === "Installable") return entry.installable !== false && Boolean(entry.command);
-    if (cat === "Featured") return entry.source === "local" || (entry.tags || []).includes("featured");
-    if (cat === "Remote") return entry.installable === false || (entry.tags || []).includes("remote") || entry.category === "Remote";
-    return (entry.category || "") === cat;
-  }
-
-  /** @param {any} entry */
-  function entryMatchesCategory(entry) {
-    return entryMatchesCategoryFor(mcpCatalogCategory, entry);
-  }
-
-  function filteredMcpEntries() {
-    return (mcpCatalog.entries || []).filter((e) => entryMatchesCategory(e));
-  }
-
-  function updateMcpPager(totalFiltered) {
-    const pages = Math.max(1, Math.ceil(totalFiltered / MCP_PAGE_SIZE) || 1);
-    if (mcpCatalogPage > pages - 1) mcpCatalogPage = pages - 1;
-    if (mcpCatalogPage < 0) mcpCatalogPage = 0;
-    const label = el("mcpCatalogPageLabel");
-    if (label) label.textContent = `${mcpCatalogPage + 1} / ${pages}`;
-    const prev = /** @type {HTMLButtonElement | null} */ (el("mcpCatalogPrev"));
-    const next = /** @type {HTMLButtonElement | null} */ (el("mcpCatalogNext"));
-    if (prev) prev.disabled = mcpCatalogPage <= 0;
-    if (next) next.disabled = mcpCatalogPage >= pages - 1 || totalFiltered === 0;
-  }
-
-  function renderMcpCatalog() {
-    renderMcpCatalogCats();
-    updateMcpCatalogStatus();
-    const list = el("mcpCatalogList");
-    if (!list) return;
-    list.innerHTML = "";
-    const filtered = filteredMcpEntries();
-    updateMcpPager(filtered.length);
-    const start = mcpCatalogPage * MCP_PAGE_SIZE;
-    const entries = filtered.slice(start, start + MCP_PAGE_SIZE);
-    if (!entries.length) {
-      const empty = document.createElement("div");
-      empty.className = "hint";
-      empty.textContent = mcpCatalogBusy
-        ? i18n("set.mcp.empty_loading")
-        : i18n(mcpCatalogFilter.trim() ? "set.mcp.empty_search" : "set.mcp.empty_catalog");
-      list.appendChild(empty);
-      return;
-    }
-    entries.forEach((entry) => {
-      const installed = findInstalledMcp(entry.name || entry.id);
-      const card = document.createElement("div");
-      card.className =
-        "mcp-card" + (installed ? " installed" : "") + (entry.installable === false ? " remote-only" : "");
-
-      const head = document.createElement("div");
-      head.className = "mcp-card-head";
-
-      const titleWrap = document.createElement("div");
-      titleWrap.className = "mcp-card-title-wrap";
-      const titleRow = document.createElement("div");
-      titleRow.className = "mcp-card-name-row";
-      const title = document.createElement("strong");
-      title.textContent = entry.title || entry.name || entry.id;
-      titleRow.appendChild(title);
-      if (entry.version) {
-        const ver = document.createElement("span");
-        ver.className = "mcp-card-version";
-        ver.textContent = `v${entry.version}`;
-        titleRow.appendChild(ver);
-      }
-      titleWrap.appendChild(titleRow);
-      if (entry.name && entry.name !== (entry.title || "")) {
-        const meta = document.createElement("div");
-        meta.className = "mcp-card-meta";
-        meta.textContent = entry.name;
-        titleWrap.appendChild(meta);
-      }
-      head.appendChild(titleWrap);
-
-      const kind = document.createElement("span");
-      kind.className = "mcp-card-cat";
-      kind.textContent =
-        entry.installable === false
-          ? i18n("set.mcp.kind_remote")
-          : entry.source === "local"
-            ? i18n("set.mcp.kind_featured")
-            : "stdio";
-      head.appendChild(kind);
-      card.appendChild(head);
-
-      const desc = document.createElement("p");
-      desc.className = "mcp-card-desc";
-      desc.textContent = entry.description || "";
-      card.appendChild(desc);
-
-      const actions = document.createElement("div");
-      actions.className = "mcp-card-actions";
-      if (installed) {
-        const badge = document.createElement("span");
-        badge.className = "badge " + (installed.status || "");
-        badge.textContent = installed.disabled
-          ? i18n("set.mcp.off")
-          : Number(installed.tool_count) > 0
-            ? i18n("set.mcp.tool_n", { n: installed.tool_count })
-            : installed.status || i18n("set.mcp.installed");
-        actions.appendChild(badge);
-        const cfg = document.createElement("button");
-        cfg.type = "button";
-        cfg.className = "secondary";
-        cfg.textContent = i18n("set.mcp.configure");
-        cfg.addEventListener("click", () => {
-          fillMcpForm(installed);
-          setMcpTab("installed");
-        });
-        actions.appendChild(cfg);
-      } else if (entry.installable === false || !entry.command) {
-        const badge = document.createElement("span");
-        badge.className = "badge";
-        badge.textContent = i18n("set.mcp.remote_only");
-        badge.title = i18n("set.mcp.remote_only_title");
-        actions.appendChild(badge);
-      } else {
-        const install = document.createElement("button");
-        install.type = "button";
-        install.className = "secondary";
-        install.textContent = i18n(entry.envRequired ? "set.mcp.install_env" : "set.mcp.install");
-        install.addEventListener("click", () => installCatalogEntry(entry));
-        actions.appendChild(install);
-      }
-      if (entry.homepage) {
-        const link = document.createElement("button");
-        link.type = "button";
-        link.className = "secondary";
-        link.textContent = i18n("set.mcp.docs");
-        link.addEventListener("click", () => {
-          vscode.postMessage({ type: "openExternal", url: entry.homepage });
-        });
-        actions.appendChild(link);
-      }
-      card.appendChild(actions);
-      list.appendChild(card);
-    });
-  }
-
-  /** @param {any} entry */
-  function installCatalogEntry(entry) {
-    if (entry.installable === false || !entry.command) {
-      const out = el("mcpTestOut");
-      if (out) out.textContent = i18n("set.mcp.remote_not_supported");
-      setMcpTab("installed");
-      openMcpConfigure(true);
-      return;
-    }
-    const form = catalogEntryToForm(entry);
-    fillMcpForm(form);
-    setMcpTab("installed");
-    const out = el("mcpTestOut");
-    if (form.envRequired) {
-      if (out) {
-        out.textContent = i18n("set.mcp.fill_env", { name: form.title || form.name });
-      }
-      area("mcpEnv")?.focus();
-      return;
-    }
-    if (out) out.textContent = i18n("set.mcp.installing", { name: form.name });
-    showError("");
-    vscode.postMessage({
-      type: "upsertMCP",
-      name: form.name,
-      command: form.command,
-      env: form.env,
-      allowed_tools: "",
-      call_timeout_s: 0,
-      disabled: false,
-    });
-  }
-
-  function requestMcpRegistry() {
-    mcpCatalogPage = 0;
-    vscode.postMessage({
-      type: "fetchMcpRegistry",
-      search: mcpCatalogFilter,
-    });
-  }
-
-  function renderMcp() {
-    const list = el("mcpList");
-    if (!list) return;
-    list.innerHTML = "";
-    if (!mcpServers.length) {
-      const empty = document.createElement("div");
-      empty.className = "hint";
-      empty.textContent = i18n("set.mcp.none_installed");
-      list.appendChild(empty);
-    } else {
-      const selectedName = (input("mcpName")?.value || "").trim().toLowerCase();
-      mcpServers.forEach((s) => {
-        const row = document.createElement("div");
-        row.className =
-          "mcp-installed-row" +
-          (mcpConfigureOpen && selectedName && String(s.name || "").toLowerCase() === selectedName
-            ? " active"
-            : "");
-
-        const main = document.createElement("button");
-        main.type = "button";
-        main.className = "mcp-installed-row-main";
-        const title = document.createElement("strong");
-        title.textContent = s.name;
-        main.appendChild(title);
-        const meta = document.createElement("span");
-        meta.className =
-          "mcp-installed-meta" +
-          (s.disabled ? "" : s.status === "error" ? " err" : s.status === "running" ? " ok" : "");
-        meta.textContent = mcpStatusLabel(s);
-        if (s.error) meta.title = s.error;
-        main.appendChild(meta);
-        main.addEventListener("click", () => fillMcpForm(s));
-        row.appendChild(main);
-
-        const del = document.createElement("button");
-        del.type = "button";
-        del.className = "mcp-row-delete";
-        del.title = i18n("set.mcp.remove_server");
-        del.setAttribute("aria-label", i18n("set.mcp.remove_named", { name: s.name }));
-        del.textContent = "×";
-        del.addEventListener("click", (ev) => {
-          ev.preventDefault();
-          ev.stopPropagation();
-          const name = String(s.name || "").trim();
-          if (!name) return;
-          showError("");
-          openMcpConfigure(false);
-          mcpIsNewCustom = false;
-          vscode.postMessage({ type: "deleteMCP", name });
-        });
-        row.appendChild(del);
-
-        const toggle = document.createElement("label");
-        toggle.className = "mcp-switch";
-        toggle.title = i18n(s.disabled ? "set.mcp.enable" : "set.mcp.disable");
-        const box = document.createElement("input");
-        box.type = "checkbox";
-        box.checked = !Boolean(s.disabled);
-        box.addEventListener("click", (ev) => ev.stopPropagation());
-        box.addEventListener("change", () => {
-          const name = String(s.name || "").trim();
-          if (!name) return;
-          showError("");
-          vscode.postMessage({
-            type: "setMCPDisabled",
-            name,
-            disabled: !box.checked,
-          });
-        });
-        const ui = document.createElement("span");
-        ui.className = "mcp-switch-ui";
-        ui.setAttribute("aria-hidden", "true");
-        toggle.appendChild(box);
-        toggle.appendChild(ui);
-        toggle.addEventListener("click", (ev) => ev.stopPropagation());
-        row.appendChild(toggle);
-
-        list.appendChild(row);
-      });
-    }
-    if (mcpConfigureOpen) {
-      const cur = findInstalledMcp(input("mcpName")?.value || "");
-      if (cur) {
-        const enabled = /** @type {HTMLInputElement | null} */ (el("mcpEnabled"));
-        if (enabled) enabled.checked = !Boolean(cur.disabled);
-        if (Array.isArray(cur.tools) && cur.tools.length) {
-          mcpDraftTools = cur.tools.slice();
-        }
-        const sub = el("mcpCfgSub");
-        if (sub) sub.textContent = mcpStatusLabel(cur);
-        updateMcpDeleteVisibility(cur);
-        if (!mcpToolsLoading) renderMcpToolsList(cur);
-      } else if (!mcpIsNewCustom) {
-        openMcpConfigure(false);
-      }
-    }
-    renderMcpCatalog();
-  }
-
-  function mcpFormPayload() {
-    const enabled = /** @type {HTMLInputElement | null} */ (el("mcpEnabled"));
-    const name = input("mcpName")?.value || "";
-    const existing = findInstalledMcp(name);
-    return {
-      name,
-      command: input("mcpCommand")?.value || "",
-      env: area("mcpEnv")?.value || "",
-      allowed_tools: collectAllowedTools(),
-      call_timeout_s: Number(existing?.call_timeout_s) || 0,
-      disabled: enabled ? !enabled.checked : false,
-    };
-  }
-
-  document.querySelectorAll(".mcp-tab").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      setMcpTab(/** @type {"browse" | "installed"} */ (btn.getAttribute("data-mcp-tab") || "browse"));
-    });
-  });
-
-  input("mcpCatalogSearch")?.addEventListener("input", () => {
-    mcpCatalogFilter = input("mcpCatalogSearch")?.value || "";
-    if (mcpSearchTimer) clearTimeout(mcpSearchTimer);
-    mcpSearchTimer = window.setTimeout(() => {
-      requestMcpRegistry();
-    }, 350);
-  });
-
-  el("mcpCatalogPrev")?.addEventListener("click", () => {
-    if (mcpCatalogPage <= 0) return;
-    mcpCatalogPage -= 1;
-    renderMcpCatalog();
-  });
-
-  el("mcpCatalogNext")?.addEventListener("click", () => {
-    const pages = Math.max(1, Math.ceil(filteredMcpEntries().length / MCP_PAGE_SIZE) || 1);
-    if (mcpCatalogPage >= pages - 1) return;
-    mcpCatalogPage += 1;
-    renderMcpCatalog();
-  });
-
-  el("mcpAddCustom")?.addEventListener("click", () => {
-    clearMcpForm();
-    const out = el("mcpTestOut");
-    if (out) out.textContent = i18n("set.mcp.enter_command_done");
-    input("mcpName")?.focus();
-  });
-
-  el("mcpCfgClose")?.addEventListener("click", () => {
-    openMcpConfigure(false);
-    mcpIsNewCustom = false;
-    renderMcp();
-  });
-
-  el("mcpConfigure")?.addEventListener("click", (ev) => {
-    if (ev.target === el("mcpConfigure")) {
-      openMcpConfigure(false);
-      mcpIsNewCustom = false;
-      renderMcp();
-    }
-  });
-
-  el("mcpEnabled")?.addEventListener("change", () => {
-    const name = input("mcpName")?.value?.trim();
-    const enabled = /** @type {HTMLInputElement | null} */ (el("mcpEnabled"));
-    if (!name || mcpIsNewCustom || !enabled) return;
-    showError("");
-    vscode.postMessage({
-      type: "setMCPDisabled",
-      name,
-      disabled: !enabled.checked,
-    });
-  });
-
-  el("saveMCP")?.addEventListener("click", () => {
-    showError("");
-    const payload = mcpFormPayload();
-    if (!payload.allowed_tools) {
-      showError(i18n("set.mcp.none_allowed"));
-      return;
-    }
-    openMcpConfigure(false);
-    mcpIsNewCustom = false;
-    vscode.postMessage({ type: "upsertMCP", ...payload });
-  });
-
-  el("deleteMCP")?.addEventListener("click", (ev) => {
-    ev.preventDefault();
-    ev.stopPropagation();
-    const name = input("mcpName")?.value?.trim();
-    if (!name) return;
-    showError("");
-    openMcpConfigure(false);
-    mcpIsNewCustom = false;
-    vscode.postMessage({ type: "deleteMCP", name });
-  });
-
-  el("reloadMCP")?.addEventListener("click", () => {
-    showError("");
-    requestMcpToolsProbe(true);
-  });
-  window.addEventListener("message", (event) => {
-    const msg = event.data;
-    if (!msg || typeof msg !== "object") return;
-    if (msg.type === "error") {
-      // An empty message is the host taking its note back, not an error.
-      showError(msg.message || "");
-      return;
-    }
-    if (msg.type === "toast") {
-      const kind = msg.kind === "error" || msg.kind === "info" ? msg.kind : "ok";
-      toast(msg.key ? i18n(msg.key, msg.params) : msg.message || "", kind);
-      return;
-    }
-    if (msg.type === "modelPicked" && input("model") && msg.model) {
-      input("model").value = msg.model;
-      return;
-    }
-    if (msg.type === "mcpTestResult") {
-      const r = msg.result || {};
-      if (!mcpToolsLoading || r.name !== mcpToolsAsked) return; // of a form that is not open any more
-      mcpToolsLoading = false;
-      const out = el("mcpTestOut");
-      if (out) {
-        const found = (r.tools || []).length;
-        out.textContent = r.ok
-          ? i18n(found === 1 ? "set.mcp.test_ok_one" : "set.mcp.test_ok_n", {
-              elapsed: r.elapsed,
-              n: found,
-            })
-          : i18n("set.mcp.test_failed", { detail: r.error || i18n("set.mcp.unknown") });
-      }
-      if (r.ok && Array.isArray(r.tools)) {
-        mcpDraftTools = r.tools.slice();
-        const cur = findInstalledMcp(input("mcpName")?.value || "");
-        renderMcpToolsList(
-          cur || {
-            allowed_tools: [],
-          }
-        );
-        const sub = el("mcpCfgSub");
-        if (sub && mcpConfigureOpen) {
-          const n = mcpDraftTools.length;
-          sub.textContent = i18n(n === 1 ? "set.mcp.tool_one" : "set.mcp.tool_n", { n });
-        }
-      } else {
-        renderMcpToolsList(findInstalledMcp(input("mcpName")?.value || ""));
-      }
-      return;
-    }
-    if (msg.type === "mcpCatalogBusy") {
-      mcpCatalogBusy = Boolean(msg.busy);
-      if (msg.prefetching !== undefined) mcpCatalogPrefetching = Boolean(msg.prefetching);
-      if (msg.error) mcpCatalogError = String(msg.error);
-      updateMcpCatalogStatus();
-      return;
-    }
-    if (msg.type === "mcpCatalog") {
-      const catalog = msg.catalog || {};
-      const incoming = Array.isArray(catalog.entries) ? catalog.entries : [];
-      if (msg.append && !msg.replace) {
-        const seen = new Set((mcpCatalog.entries || []).map((e) => String(e.id || e.name || "").toLowerCase()));
-        const merged = (mcpCatalog.entries || []).slice();
-        incoming.forEach((e) => {
-          const key = String(e.id || e.name || "").toLowerCase();
-          if (!key || seen.has(key)) return;
-          seen.add(key);
-          merged.push(e);
-        });
-        mcpCatalog = { ...catalog, entries: merged };
-      } else {
-        mcpCatalog = { ...catalog, entries: incoming };
-      }
-      mcpCatalogNextCursor = catalog.nextCursor || "";
-      mcpCatalogSource = catalog.source || "registry";
-      mcpCatalogError = catalog.error || "";
-      mcpCatalogPrefetching = Boolean(catalog.prefetching);
-      mcpCatalogBusy = Boolean(catalog.prefetching);
-      renderMcpCatalog();
-      return;
-    }
-    if (msg.type === "indexBusy") {
-      const out = el("indexActionOut");
-      if (out) out.textContent = msg.busy ? msg.message || i18n("turn.working") : "";
-      return;
-    }
-    if (msg.type === "indexActionResult") {
-      const out = el("indexActionOut");
-      if (out) {
-        if (msg.action === "embed" && msg.result) {
-          const r = msg.result;
-          out.textContent = i18n("set.index.embed_result", {
-            embedded: r.embedded,
-            total: r.total,
-            remaining: r.remaining,
-            elapsed: r.elapsed,
-          });
-        } else if (msg.action === "rebuild" && msg.graph) {
-          const g = msg.graph;
-          out.textContent = i18n("set.index.graph_result", {
-            files: g.files,
-            nodes: g.nodes,
-            edges: g.edges,
-          });
-        }
-      }
-      return;
-    }
-    if (msg.type === "modelsBusy") {
-      const status = el("modelsStatus");
-      if (status && msg.busy) status.textContent = msg.message || i18n("set.models.loading");
-      if (!msg.busy) renderModels(); // they are here, or they are not to be had
-      return;
-    }
-    if (msg.type === "providerCatalog") {
-      applyProviderCatalog(msg.catalog, false);
-      if (orchestraConfig) {
-        sanitizeOrchestraRoles();
-        renderOrchestra();
-      }
-      return;
-    }
-    if (msg.type === "state") return handleState(msg);
-    return;
-  });
-
-  /** @param {any} msg */
-  function handleState(msg) {
-    workspaceRoot = msg.workspaceRoot || ".";
-    const llm = msg.llm || {};
-    const ext = msg.extension || {};
-    const prompt = msg.prompt || {};
-    const index = msg.index || {};
-
-    if (input("binaryPath")) input("binaryPath").value = ext.binaryPath || "";
-    if (input("projectRoot")) input("projectRoot").value = ext.projectRoot || "";
-
-    applyProviderCatalog(msg.providerCatalog, true);
-    if (input("promptFamily")) input("promptFamily").value = llm.promptFamily || prompt.promptFamily || "";
-    if (input("temperature")) input("temperature").value = String(llm.temperature ?? 0);
-    if (input("maxTokens")) input("maxTokens").value = llm.maxTokens ? String(llm.maxTokens) : "";
-    if (input("timeoutS")) input("timeoutS").value = String(llm.timeoutS ?? 0);
-    if (input("multimodal")) input("multimodal").checked = Boolean(llm.multimodal);
-
-    if (area("excludeDirs")) {
-      area("excludeDirs").value = Array.isArray(index.excludeDirs)
-        ? index.excludeDirs.join("\n")
-        : "";
-    }
-    if (input("contextLimitKB")) input("contextLimitKB").value = String(index.contextLimitKB ?? 0);
-    if (input("limitsMaxFiles")) {
-      input("limitsMaxFiles").value = index.limits?.max_files ? String(index.limits.max_files) : "";
-    }
-    const emb = index.embed || {};
-    if (input("embedBatchSize")) input("embedBatchSize").value = emb.batch_size ? String(emb.batch_size) : "";
-    const sem = /** @type {HTMLInputElement | null} */ (el("semanticAutoExplore"));
-    if (sem) sem.checked = emb.semantic_auto_explore !== false;
-    graphUIPort = index.graphUIPort || 6061;
-    renderIndexStats(index);
-
-    if (area("systemPrompt")) area("systemPrompt").value = prompt.content || "";
-    agents = (msg.agents && msg.agents.agents) || [];
-    agentAvailableTools =
-      (msg.agents && Array.isArray(msg.agents.availableTools) && msg.agents.availableTools) ||
-      (msg.agents && Array.isArray(msg.agents.available_tools) && msg.agents.available_tools) ||
-      agentAvailableTools;
-    mcpServers = (msg.mcp && msg.mcp.servers) || [];
-    skills = msg.skills || [];
-    if (msg.mcpCatalog && Array.isArray(msg.mcpCatalog.entries)) {
-      mcpCatalog = msg.mcpCatalog;
-      mcpCatalogNextCursor = msg.mcpCatalog.nextCursor || "";
-      mcpCatalogSource = msg.mcpCatalog.source || "local";
-      mcpCatalogError = msg.mcpCatalog.error || "";
-    } else if (typeof window !== "undefined" && window.__ORCH_MCP_CATALOG) {
-      mcpCatalog = window.__ORCH_MCP_CATALOG;
-      mcpCatalogSource = mcpCatalog.source || "local";
-    }
-    renderAgents();
-    renderMcp();
-    renderSkills();
-    if (msg.orchestra) {
-      orchestraConfig = msg.orchestra;
-      const roles = orchestraConfig.roles || [];
-      const explicit = roles.map((r) => (r.provider || "").trim()).filter(Boolean);
-      const uniq = [...new Set(explicit)];
-      if (uniq.length === 1) {
-        orchSharedProvider = uniq[0];
-      } else {
-        orchSharedProvider =
-          roles.find((r) => r.provider)?.provider ||
-          orchestraConfig.mainProvider ||
-          selectedProviderKey ||
-          "";
-      }
-      sanitizeOrchestraRoles();
-      renderOrchestra();
-    }
-    if (msg.navigateSection) {
-      navigateToSection(msg.navigateSection);
-    }
-    showError("");
+  function stMcpStatus(s) {
+    if (s.disabled) return [i18n("set.mcp.off"), ""];
+    if (s.status === "error") return [i18n("set.mcp.error"), "error"];
+    const n = Number(s.tool_count) || 0;
+    if (s.status === "running" || n > 0) return [i18n(n === 1 ? "set.mcp.tool_one" : "set.mcp.tool_n", { n }), "ok"];
+    if (s.status === "stopped") return [i18n("set.mcp.stopped"), "warn"];
+    return [s.status || i18n("set.mcp.installed"), ""];
   }
 
   /**
-   * Redraw the parts of the panel that are built in JS rather than written in
-   * the markup. applyStaticI18n() covers the markup; these lists were painted
-   * with the previous language and would otherwise sit there until the next
-   * state push.
+   * One server, or the form of a new one (name ""): the source, and a switch
+   * per tool it offers.
    */
-  function repaintTranslatedPanels() {
-    renderProviders();
-    renderModels();
-    renderAgents();
-    renderMcp();
-    renderSkills();
-    renderMcpCatalog();
-    if (orchestraConfig) renderOrchestra();
+  function stServerForm(body, name) {
+    const id = name || "+new";
+    const now = () => stServer(name) || { name: "", command: [], env: {}, allowed_tools: [] };
+    stSetting(body, { key: "mcpName:" + id, name: i18n("set.mcp.name"), type: "text", placeholder: "filesystem", read: () => now().name });
+    const url = now().url;
+    if (url) stRow(body, { key: "mcpUrl:" + id, name: i18n("set.mcp.address"), hint: url });
+    const command = stSetting(body, { key: "mcpCommand:" + id, name: i18n("set.mcp.command"), type: "text",
+      placeholder: "npx -y @modelcontextprotocol/server-filesystem .", read: () => stCommandLine(now().command) });
+    const env = stSetting(body, { key: "mcpEnv:" + id, name: i18n("set.mcp.env"), type: "area", rows: 3, read: () => stEnvText(now().env) });
+
+    const tools = stRow(body, { key: "mcpTools:" + id, name: i18n("set.mcp.tools"), hint: i18n("set.mcp.tools_hint"), wide: true });
+    const list = stEl("div", "st-tool-list");
+    const note = stEl("p", "st-row-hint");
+    tools.control.append(note, list);
+
+    // The saved list goes back as it was unless a switch was moved: the
+    // server's tools may be unknown, and a pattern in it is more than what it
+    // matches now.
+    let saved = [];
+    let known = false;
+    let found = null; // the tools the last check of this form answered
+    let asked = "";
+    let sig = "";
+    const boxes = () => Array.from(list.querySelectorAll("[data-tool]"));
+
+    function showTools() {
+      const s = stServer(name) || now();
+      const allowed = s.allowed_tools || [];
+      const names = found || (s.tools && s.tools.length ? s.tools : allowed);
+      const next = JSON.stringify([names, allowed, asked, s.disabled]);
+      if (next === sig) return;
+      sig = next;
+      saved = allowed.slice();
+      known = Boolean((found && found.length) || (s.tools && s.tools.length));
+      list.textContent = "";
+      if (asked) {
+        note.textContent = i18n("set.mcp.loading_tools");
+        return;
+      }
+      note.textContent = names.length
+        ? i18n(names.length === 1 ? "set.mcp.tool_one" : "set.mcp.tool_n", { n: names.length })
+        : i18n(s.disabled ? "set.mcp.turn_on" : "set.mcp.no_tools");
+      for (const tool of names) {
+        const row = stEl("div", "st-tool");
+        const sw = stSwitch(tool);
+        sw.box.setAttribute("data-tool", tool);
+        sw.box.checked = !allowed.length || stToolAllowed(allowed, tool);
+        sw.box.setAttribute("data-was", sw.box.checked ? "on" : "off");
+        row.append(stEl("span", "st-mono", tool), sw.wrap);
+        list.appendChild(row);
+      }
+    }
+
+    /** @returns {string[] | null} null for no tool at all */
+    function allowedTools() {
+      const all = boxes();
+      if (all.every((b) => b.checked === (b.getAttribute("data-was") === "on"))) return saved;
+      const on = all.filter((b) => b.checked).map((b) => b.getAttribute("data-tool"));
+      if (!on.length) return null;
+      return known && on.length === all.length ? [] : on;
+    }
+
+    const payload = () => ({
+      name: (st.fields.get("mcpName:" + id).control.value || "").trim(),
+      command: command.input.value,
+      env: env.input.value,
+      call_timeout_s: Number((stServer(name) || {}).call_timeout_s) || 0,
+    });
+
+    const actions = stActions(body);
+    const check = stButton(i18n("st.mcp.check"), () => {
+      const p = payload();
+      if (!p.name && !p.command) return;
+      asked = p.name || "test"; // as SettingsHost names it
+      found = null;
+      showTools();
+      stSend({ type: "testMCP", ...p }, { status: actions.status, quiet: true });
+    });
+    check.setAttribute("data-act", "testMCP");
+    const save = stButton(i18n("set.save"), () => {
+      const allowed = allowedTools();
+      if (!allowed) return stSay(actions.status, i18n("set.mcp.none_allowed"), "error");
+      const s = stServer(name);
+      stSend(
+        { type: "upsertMCP", ...payload(), allowed_tools: allowed, disabled: Boolean(s && s.disabled) },
+        { button: save, status: actions.status, done: () => stForgetServer(id) }
+      );
+    }, "primary");
+    save.setAttribute("data-act", "upsertMCP");
+    if (name) {
+      const remove = stConfirm(i18n("set.mcp.remove"), i18n("st.confirm_delete", { name }), () =>
+        stSend({ type: "deleteMCP", name }, { status: actions.status })
+      );
+      remove.button.setAttribute("data-act", "deleteMCP");
+      actions.row.appendChild(remove.node);
+    }
+    actions.row.append(check, save);
+
+    return {
+      status: actions.status,
+      show: showTools,
+      answer(r) {
+        if (!asked || r.name !== asked) return; // of another form
+        asked = "";
+        if (r.ok && Array.isArray(r.tools)) found = r.tools.slice();
+        sig = "";
+        showTools();
+        stSay(
+          actions.status,
+          r.ok
+            ? i18n((r.tools || []).length === 1 ? "set.mcp.test_ok_one" : "set.mcp.test_ok_n", { elapsed: r.elapsed, n: (r.tools || []).length })
+            : i18n("set.mcp.test_failed", { detail: r.error || i18n("set.mcp.unknown") }),
+          r.ok ? "ok" : "error"
+        );
+      },
+      /** Ask a server that is on what it offers, when nothing says yet. */
+      probe() {
+        const s = stServer(name);
+        if (s && !s.disabled && !(s.tools || []).length && (s.url || (s.command || []).length)) check.click();
+      },
+    };
   }
 
-  // The panel is a document of its own and loads its script at the end of the
-  // body, so the markup is here: translate it before the first paint rather
-  // than waiting for the host's first state message.
-  applyUiLanguage();
+  function stForgetServer(id) {
+    for (const k of ["mcpName:", "mcpCommand:", "mcpEnv:"]) st.drafts.delete(k + id);
+    for (const k of ["mcpName:", "mcpCommand:", "mcpEnv:"]) {
+      const f = st.fields.get(k + id);
+      if (f) f.refresh();
+    }
+  }
 
-  vscode.postMessage({ type: "ready" });
+  function stServerItem(name) {
+    const item = stEl("div", "st-item");
+    item.setAttribute("data-row", "server:" + (name || "+new"));
+    const bar = stEl("div", "st-item-bar");
+    const head = stEl("button", "st-item-head");
+    head.type = "button";
+    head.setAttribute("aria-expanded", "false");
+    head.setAttribute("data-open", "server:" + name);
+    const text = stEl("span", "st-item-text");
+    text.append(stEl("span", "st-row-name", name || i18n("set.mcp.add_custom")), stEl("span", "st-row-hint"));
+    const pip = stEl("span", "st-pip");
+    const chev = stEl("span", "st-ico st-chev");
+    chev.innerHTML = orchIconMarkup(name ? "chevron-down" : "plus", { size: "sm" });
+    head.append(text, stEl("span", "st-scope", i18n("st.scope.project")), pip, chev);
+    bar.appendChild(head);
+    let toggle = null;
+    const status = stEl("div", "st-status");
+    status.hidden = true;
+    status.setAttribute("role", "status");
+    if (name) {
+      toggle = stSwitch(i18n("set.mcp.enable_title") + ": " + name);
+      toggle.box.setAttribute("data-server", name);
+      toggle.box.addEventListener("change", () => {
+        const on = toggle.box.checked;
+        stSend({ type: "setMCPDisabled", name, disabled: !on }, { status, failed: () => (toggle.box.checked = !on) });
+      });
+      bar.appendChild(toggle.wrap);
+    }
+    const body = stEl("div", "st-item-body");
+    body.hidden = true;
+    item.append(bar, status, body);
+    let form = null;
+    let release = () => {};
+    const close = () => {
+      body.hidden = true;
+      head.setAttribute("aria-expanded", "false");
+      release();
+    };
+    const open = () => {
+      if (!body.hidden) return;
+      const first = !form;
+      if (first) form = stServerForm(body, name);
+      body.hidden = false;
+      head.setAttribute("aria-expanded", "true");
+      release = stCloser(() => {
+        close();
+        head.focus();
+      });
+      form.show();
+      if (first) form.probe();
+    };
+    body.stOpen = open;
+    head.addEventListener("click", () => (body.hidden ? open() : close()));
+    item.stOpen = open;
+    item.stAnswer = (r) => form && form.answer(r);
+    item.stRefresh = () => {
+      const s = stServer(name);
+      text.children[1].textContent = s ? s.url || stCommandLine(s.command) : "";
+      stPip(pip, ...(s ? stMcpStatus(s) : ["", ""]));
+      pip.title = (s && s.error) || "";
+      if (toggle && s && !st.pending.size) toggle.box.checked = !s.disabled;
+      if (form) form.show();
+    };
+    return item;
+  }
+
+  const mcpPage = {
+    id: "mcp",
+    category: "integrations",
+    title: "st.page.mcp",
+    icon: "mcp",
+    needs: ["mcp.list"],
+    on: {
+      mcpTestResult: (msg) => {
+        for (const item of Array.from(mcpPage.installed.children)) item.stAnswer(msg.result || {});
+      },
+    },
+    build(host) {
+      const installed = stCard(host, i18n("set.mcp.tab_installed"));
+      mcpPage.installed = installed;
+      const empty = stEl("p", "st-why", i18n("set.mcp.none_installed"));
+      host.insertBefore(empty, installed.parentNode);
+      const catalog = stMcpCatalog(host, installed);
+      return () => {
+        const names = stServers().map((s) => s.name);
+        empty.hidden = names.length > 0;
+        stKeyed(installed, [...names, ""], (n) => "server:" + n, stServerItem, (node) => node.stRefresh());
+        catalog.update();
+      };
+    },
+  };
+  // Models › Providers: what the project talks to, its address and key, and
+  // which of its models answers.
+
+  /** A model's context, short: "128k ctx". @param {number=} n */
+  function stContext(n) {
+    if (!n || n <= 0) return "";
+    const [unit, size] = n >= 1_000_000 ? ["M", 1_000_000] : n >= 1000 ? ["k", 1000] : ["", 1];
+    const v = n / size;
+    return (v >= 100 ? Math.round(v) : Math.round(v * 10) / 10) + unit + " ctx";
+  }
+
+  const stProviders = () => (st.catalog && st.catalog.providers) || [];
+  const stActiveProvider = () => (st.catalog && (st.catalog.activeProvider || st.catalog.active_provider)) || "";
+  const stActiveModel = () => (st.catalog && (st.catalog.activeModel || st.catalog.active_model)) || "";
+
+  /** @returns {[string, string]} the word and its colour */
+  function stProviderState(p) {
+    if (p.models_error) return [i18n("set.badge.error"), "error"];
+    if (p.active) return [i18n("set.badge.active"), "ok"];
+    if (p.ready && p.model_count > 0) return [i18n("set.badge.models_n", { n: p.model_count }), "ok"];
+    if (p.ready) return [i18n("set.badge.ready"), "ok"];
+    if (p.needs_key && !p.api_key_set) return [i18n("set.badge.needs_key"), "warn"];
+    if (p.custom && !p.api_base) return [i18n("set.badge.needs_url"), "warn"];
+    return ["", ""];
+  }
+
+  /** One provider: a header that opens, and its form and models under it. */
+  function stProviderItem(p) {
+    const key = p.key;
+    const item = stEl("div", "st-item");
+    const head = stEl("button", "st-item-head");
+    head.type = "button";
+    head.setAttribute("aria-expanded", "false");
+    head.setAttribute("data-open", key);
+    const logo = stEl("span", "st-logo");
+    logo.innerHTML = providerLogoHtml(key);
+    const text = stEl("span", "st-item-text");
+    text.append(stEl("span", "st-row-name"), stEl("span", "st-row-hint"));
+    const pip = stEl("span", "st-pip");
+    const chev = stEl("span", "st-ico st-chev");
+    chev.innerHTML = orchIconMarkup("chevron-down", { size: "sm" });
+    head.append(logo, text, stEl("span", "st-scope", i18n("st.scope.project")), pip, chev);
+    // A row for search: it has a name and a hint like any other.
+    item.setAttribute("data-row", "provider:" + key);
+    item.appendChild(head);
+
+    const body = stEl("div", "st-item-body");
+    body.hidden = true;
+    item.appendChild(body);
+    let release = () => {};
+    const now = () => stProviders().find((x) => x.key === key) || p;
+    let filled = false;
+    let refreshModels = () => {};
+
+    function fill() {
+      filled = true;
+      const base = stSetting(body, {
+        key: "apiBase:" + key,
+        name: i18n("set.prov.api_base"),
+        type: "text",
+        placeholder: "http://127.0.0.1:8000/v1",
+        read: () => now().api_base || "",
+      });
+      const secret = stSetting(body, {
+        key: "apiKey:" + key,
+        name: i18n("set.prov.api_key"),
+        type: "password",
+        read: () => "",
+      });
+      const show = stButton(i18n("set.prov.show"), () => {
+        const hidden = secret.input.type === "password";
+        secret.input.type = hidden ? "text" : "password";
+        show.textContent = i18n(hidden ? "set.prov.hide" : "set.prov.show");
+      });
+      secret.control.appendChild(show);
+      const form = () => ({
+        provider: key,
+        apiBase: st.drafts.get("apiBase:" + key) || "",
+        apiKey: st.drafts.get("apiKey:" + key) || "",
+      });
+      const forget = () => {
+        st.drafts.delete("apiBase:" + key);
+        st.drafts.delete("apiKey:" + key);
+        for (const f of [base.field, secret.field]) f.refresh();
+      };
+      const actions = stActions(body);
+      const test = stButton(i18n("st.prov.test"), () =>
+        stSend({ type: "refreshModels", ...form() }, { button: test, status: actions.status, done: forget })
+      );
+      test.setAttribute("data-act", "refreshModels");
+      const save = stButton(
+        i18n("set.save"),
+        () => stSend({ type: "saveModels", ...form() }, { button: save, status: actions.status, done: forget }),
+        "primary"
+      );
+      save.setAttribute("data-act", "saveModels");
+      actions.row.append(test, save);
+
+      const models = stRow(body, {
+        key: "model:" + key,
+        name: i18n("set.prov.model"),
+        hint: " ",
+        wide: true,
+      });
+      const search = stEl("input", "st-input");
+      search.type = "search";
+      search.placeholder = i18n("model.search");
+      search.setAttribute("aria-label", i18n("model.search"));
+      const list = stEl("div", "st-picks");
+      models.control.append(search, list);
+      const use = (id) => {
+        stSend(
+          { type: "saveModels", ...form(), model: id },
+          { status: models.status, done: forget }
+        );
+      };
+      search.addEventListener("input", () => refreshModels());
+      refreshModels = () => {
+        const cur = now();
+        const all = cur.models || [];
+        const typed = String(search.value || "").trim();
+        const shown = typed ? all.filter((m) => (m.id || "").toLowerCase().includes(typed.toLowerCase())) : all;
+        models.hint.textContent = cur.models_error
+          ? i18n("set.models.failed", { detail: cur.models_error })
+          : !cur.ready
+            ? i18n("set.models.configure_first")
+            : !all.length
+              ? i18n("set.models.none_returned")
+              : i18n("set.models.count_from", { n: all.length, provider: cur.name || cur.key });
+        // Some servers answer chat requests and list nothing: what is typed
+        // can be used as the model's name.
+        const items = shown.length || !typed || !cur.ready ? shown : [{ id: typed, typed: true }];
+        stKeyed(
+          list,
+          items,
+          (m) => (m.typed ? "typed:" : "model:") + m.id,
+          (m) => {
+            const b = stEl("button", "st-pick");
+            b.type = "button";
+            b.setAttribute("data-model", m.id);
+            b.append(stEl("span", "st-mono", m.typed ? i18n("set.models.use_typed", { q: m.id }) : m.id), stEl("span", "st-meta"));
+            b.addEventListener("click", () => use(m.id));
+            return b;
+          },
+          (b, m) => {
+            const active = cur.key === stActiveProvider() && m.id === stActiveModel();
+            const context = stContext(m.context_tokens);
+            b.setAttribute("aria-pressed", active ? "true" : "false");
+            b.children[1].textContent = active
+              ? context ? i18n("set.models.active_ctx", { ctx: context }) : i18n("set.models.active")
+              : m.typed ? i18n("set.models.manual_badge") : context || m.owned_by || "";
+          }
+        );
+        secret.input.placeholder = i18n(cur.api_key_set ? "st.prov.key_saved" : "set.prov.key_ph");
+        secret.hint.hidden = false;
+        secret.hint.textContent = i18n(
+          cur.api_key_set ? "st.prov.key_saved_hint" : cur.needs_key ? "set.prov.key.required" : "set.prov.key.none"
+        );
+      };
+    }
+
+    const close = () => {
+      body.hidden = true;
+      head.setAttribute("aria-expanded", "false");
+      release();
+    };
+    const open = () => {
+      if (!body.hidden) return;
+      if (!filled) fill();
+      body.hidden = false;
+      head.setAttribute("aria-expanded", "true");
+      release = stCloser(() => {
+        close();
+        head.focus();
+      });
+      refreshModels();
+    };
+    body.stOpen = open;
+    head.addEventListener("click", () => (body.hidden ? open() : close()));
+    item.stRefresh = (cur) => {
+      text.children[0].textContent = cur.name || cur.key;
+      text.children[1].textContent = i18n("set.prov.cat." + String(cur.category || "other").toLowerCase());
+      stPip(pip, ...stProviderState(cur));
+      pip.title = cur.models_error || "";
+      if (filled) refreshModels();
+    };
+    return item;
+  }
+
+  const providersPage = {
+    id: "providers",
+    category: "models",
+    title: "set.nav.providers",
+    icon: "bolt",
+    needs: ["runtime.list_providers"],
+    on: {
+      modelsBusy: (msg) => stSay(providersPage.busy, msg.busy ? i18n("set.models.loading") : "", "busy"),
+    },
+    build(host) {
+      const actions = stActions(host);
+      const refresh = stButton(i18n("set.refresh_models"), () =>
+        stSend({ type: "refreshModels" }, { button: refresh, status: actions.status, quiet: true })
+      );
+      refresh.setAttribute("data-act", "refreshModels");
+      actions.row.appendChild(refresh);
+      providersPage.busy = actions.status;
+      const configured = stCard(host, i18n("st.prov.connected"));
+      const others = stCard(host, i18n("st.prov.available"));
+      const empty = stEl("p", "st-why", i18n("set.prov.loading"));
+      host.appendChild(empty);
+      return () => {
+        const all = stProviders();
+        const connected = (p) => p.active || p.configured || p.api_key_set;
+        empty.hidden = all.length > 0;
+        for (const [card, mine] of [[configured, true], [others, false]]) {
+          const items = all.filter((p) => Boolean(connected(p)) === mine);
+          card.parentNode.hidden = !items.length;
+          stKeyed(card, items, (p) => p.key, (p) => {
+            // It can have moved over from the other card; it keeps its node.
+            const moved = [configured, others].flatMap((c) => Array.from(c.children)).find((n) => n.getAttribute("data-key") === p.key);
+            return moved || stProviderItem(p);
+          }, (node, p) => node.stRefresh(p));
+        }
+      };
+    },
+  };
+  // Models › Roles: which models the orchestrator, the department leads, the
+  // workers and the embeddings use, and how a worker's result is checked.
+
+  const ST_ROLES = ["planner", "lead", "complex", "focused", "micro", "embed"];
+  const ST_TIERS = { planner: "L5", lead: "L4", complex: "L3", focused: "L3", micro: "L1", embed: "EMB" };
+
+  const stRoleSlots = (role) => (role.key === "embed" ? 1 : 3);
+  const stRoleModels = (role) => (role.models && role.models.length ? role.models : role.model ? [role.model] : []);
+  const stRoleName = (role) => (ST_ROLES.includes(role.key) ? i18n("orch.role." + role.key) : role.label || role.key);
+
+  /** The provider a role's requests go to. */
+  const stRoleProvider = (role) =>
+    String(role.provider || "").trim() || (st.state.orchestra && st.state.orchestra.mainProvider) || stActiveProvider();
+
+  const stProviderChoices = () => [
+    ["", i18n("set.prov.main_global")],
+    ...stProviders()
+      .filter((p) => p.ready || p.configured || p.active)
+      .map((p) => [p.key, p.name || p.key]),
+  ];
+
+  /** The roles as the core has them, or as just sent. */
+  let stRolesSent = null;
+  const stRoles = () => stRolesSent || (st.state && st.state.orchestra && st.state.orchestra.roles) || [];
+
+  const stKnob = (key, fallback) => {
+    const f = st.fields.get(key);
+    if (f) return f.value();
+    return fallback;
+  };
+
+  /** Everything SettingsHost saves with the roles: it replaces them all. */
+  function stOrchestraMessage(over) {
+    const o = (st.state && st.state.orchestra) || {};
+    return {
+      type: "saveOrchestra",
+      roles: stRoles(),
+      defaultTier: stKnob("orchDefaultTier", o.defaultTier),
+      maxWorkerRetries: Number(stKnob("orchMaxRetries", o.maxWorkerRetries)),
+      maxWorkerVerifyRetries: Number(stKnob("orchMaxVerifyRetries", o.maxWorkerVerifyRetries)),
+      workerVerifyEnabled: stKnob("orchVerifyEnabled", o.workerVerifyEnabled),
+      workerLLMVerifyEnabled: stKnob("orchLLMVerify", o.workerLLMVerifyEnabled),
+      ...over,
+    };
+  }
+
+  /** @param {any[]} roles @param {any} status */
+  function stSaveRoles(roles, status) {
+    stRolesSent = roles;
+    stSend(stOrchestraMessage({ roles }), { status, failed: () => ((stRolesSent = null), stRender()) });
+    stRender();
+  }
+
+  /** The list a role's models are picked from, under its row. */
+  function stRolePicker(row, key) {
+    const panel = stEl("div", "st-picker");
+    panel.hidden = true;
+    const search = stEl("input", "st-input");
+    search.type = "search";
+    search.placeholder = i18n("model.search");
+    search.setAttribute("aria-label", i18n("model.search"));
+    const context = stEl("select", "st-input");
+    context.setAttribute("aria-label", i18n("set.orch.ctx_filter_aria"));
+    stOptions(context, [
+      ["0", i18n("set.orch.ctx_any")],
+      ...[32768, 65536, 131072, 262144, 524288, 1000000].map((n) => [String(n), n >= 1000000 ? "1M+" : n / 1024 + "k+"]),
+    ]);
+    const hint = stEl("p", "st-row-hint");
+    const list = stEl("div", "st-picks");
+    const bar = stEl("div", "st-actions");
+    panel.append(search, context, hint, list, bar);
+    let chosen = [];
+    let release = () => {};
+    const role = () => stRoles().find((r) => r.key === key);
+    const close = () => {
+      panel.hidden = true;
+      release();
+    };
+
+    function paint() {
+      const r = role();
+      if (!r) return close();
+      const max = stRoleSlots(r);
+      const provider = stProviders().find((p) => p.key === stRoleProvider(r));
+      const min = Number(context.value) || 0;
+      const q = String(search.value || "").trim().toLowerCase();
+      let models = ((provider && provider.models) || []).filter(
+        (m) => (!q || m.id.toLowerCase().includes(q)) && (!min || (m.context_tokens || 0) >= min)
+      );
+      if (r.key === "embed") {
+        const embedding = models.filter((m) => /embed|nomic|bge-|e5-|gte-|minilm|voyage/i.test(m.id));
+        if (embedding.length) models = embedding;
+      }
+      context.hidden = r.key === "embed";
+      hint.textContent = !(provider && provider.models && provider.models.length)
+        ? (provider && provider.models_error) || i18n("set.orch.no_models")
+        : r.key === "embed"
+          ? i18n("set.orch.hint_embed")
+          : chosen.length >= max ? i18n("set.orch.hint_max") : i18n("set.orch.hint_select", { max });
+      stKeyed(
+        list,
+        models,
+        (m) => m.id,
+        (m) => {
+          const b = stEl("button", "st-pick");
+          b.type = "button";
+          b.setAttribute("data-model", m.id);
+          b.append(stEl("span", "st-slot"), stEl("span", "st-mono", m.id), stEl("span", "st-meta", stContext(m.context_tokens)));
+          b.addEventListener("click", () => {
+            const at = chosen.indexOf(m.id);
+            if (at >= 0) chosen.splice(at, 1);
+            else if (chosen.length < stRoleSlots(role())) chosen.push(m.id);
+            paint();
+          });
+          return b;
+        },
+        (b, m) => {
+          const at = chosen.indexOf(m.id);
+          b.children[0].textContent = at >= 0 ? String(at + 1) : "";
+          b.setAttribute("aria-pressed", at >= 0 ? "true" : "false");
+          b.disabled = at < 0 && chosen.length >= max;
+        }
+      );
+    }
+    search.addEventListener("input", paint);
+    context.addEventListener("change", paint);
+    const apply = stButton(i18n("set.apply"), () => {
+      const roles = stRoles().map((r) => (r.key === key ? { ...r, models: chosen.slice(), model: chosen[0] || "" } : r));
+      close();
+      stSaveRoles(roles, row.status);
+    }, "primary");
+    apply.setAttribute("data-act", "saveOrchestra");
+    bar.append(apply, stButton(i18n("start.cancel"), close));
+
+    return {
+      panel,
+      paint: () => !panel.hidden && paint(),
+      toggle() {
+        if (!panel.hidden) return close();
+        chosen = stRoleModels(role() || {}).slice(0, stRoleSlots(role() || {}));
+        search.value = "";
+        context.value = "0";
+        panel.hidden = false;
+        release = stCloser(close);
+        paint();
+      },
+    };
+  }
+
+  /** One role: its provider, and its models in the order they are tried. */
+  function stRoleRow(host, r) {
+    const key = r.key;
+    const known = ST_ROLES.includes(key);
+    const row = stRow(host, {
+      key: "role:" + key,
+      name: stRoleName(r),
+      hint: known ? i18n("set.role." + key + ".desc") + " " + i18n("set.role." + key + ".example") : "",
+      wide: true,
+    });
+    const tier = r.tier || ST_TIERS[key];
+    if (tier) row.name.parentNode.insertBefore(stEl("span", "st-tier", tier), row.name);
+    const provider = stEl("select", "st-input");
+    provider.setAttribute("aria-label", stRoleName(r) + " · " + i18n("set.prov.provider"));
+    const models = stButton("", () => picker.toggle());
+    models.classList.add("st-mono");
+    models.setAttribute("data-pick", key);
+    row.control.append(provider, models);
+    const picker = stRolePicker(row, key);
+    row.row.appendChild(picker.panel);
+    provider.addEventListener("change", () => {
+      const roles = stRoles().map((x) => (x.key === key ? { ...x, provider: provider.value, models: [], model: "" } : x));
+      stSaveRoles(roles, row.status);
+    });
+    const node = stEl("div", "st-contents");
+    host.insertBefore(node, row.row);
+    node.appendChild(row.row);
+    node.stRefresh = (role) => {
+      stOptions(provider, stProviderChoices());
+      provider.value = role.provider || "";
+      const list = stRoleModels(role);
+      models.textContent = list.length
+        ? list.map((m, i) => (list.length > 1 ? `${i + 1}. ${m}` : m)).join("  ")
+        : i18n("set.orch.pick_models");
+      picker.paint();
+    };
+    return node;
+  }
+
+  const rolesPage = {
+    id: "roles",
+    category: "models",
+    title: "st.page.roles",
+    icon: "role-lead",
+    needs: ["runtime.get_orchestra"],
+    build(host) {
+      const actions = stActions(host);
+      const refresh = stButton(i18n("set.refresh_models"), () =>
+        stSend({ type: "refreshOrchModels" }, { button: refresh, status: actions.status, quiet: true })
+      );
+      refresh.setAttribute("data-act", "refreshOrchModels");
+      actions.row.appendChild(refresh);
+
+      const shared = stCard(host, i18n("set.orch.title"));
+      const all = stRow(shared, {
+        key: "orchSharedProvider",
+        name: i18n("set.orch.shared_provider"),
+        hint: i18n("set.orch.shared_hint"),
+      });
+      const select = stEl("select", "st-input");
+      select.setAttribute("aria-labelledby", all.name.id);
+      // It takes every role's models with it, so it waits for a button.
+      const give = stButton(i18n("st.roles.to_all"), () =>
+        stSaveRoles(stRoles().map((r) => ({ ...r, provider: select.value, models: [], model: "" })), all.status)
+      );
+      give.setAttribute("data-act", "saveOrchestra");
+      all.control.append(select, give);
+
+      const roles = stCard(host, i18n("st.roles.title"));
+      const knobs = stCard(host, i18n("set.orch.verify_summary"));
+      const o = () => (st.state && st.state.orchestra) || {};
+      const save = (field) => (value) => stOrchestraMessage({ [field]: value });
+      stSetting(knobs, { key: "orchVerifyEnabled", name: i18n("set.orch.verify_det"), type: "switch",
+        read: () => o().workerVerifyEnabled !== false, save: save("workerVerifyEnabled") });
+      stSetting(knobs, { key: "orchLLMVerify", name: i18n("set.orch.verify_llm"), type: "switch",
+        read: () => Boolean(o().workerLLMVerifyEnabled), save: save("workerLLMVerifyEnabled") });
+      stSetting(knobs, { key: "orchMaxRetries", name: i18n("set.orch.max_retries"), type: "number", min: 1,
+        read: () => o().maxWorkerRetries ?? "", save: (v) => (Number(v) > 0 ? save("maxWorkerRetries")(Number(v)) : null) });
+      stSetting(knobs, { key: "orchMaxVerifyRetries", name: i18n("set.orch.max_verify_retries"), type: "number", min: 1,
+        read: () => o().maxWorkerVerifyRetries ?? "", save: (v) => (Number(v) > 0 ? save("maxWorkerVerifyRetries")(Number(v)) : null) });
+      stSetting(knobs, { key: "orchDefaultTier", name: i18n("set.orch.default_tier"), type: "select",
+        options: [["complex", "complex · L3"], ["focused", "focused · L3"], ["micro", "micro · L1"]],
+        read: () => o().defaultTier || "focused", save: save("defaultTier") });
+
+      let seen = null;
+      return () => {
+        // A fresh read of the core replaces what was sent.
+        if (st.state !== seen) {
+          seen = st.state;
+          stRolesSent = null;
+        }
+        stKeyed(roles, stRoles(), (r) => r.key, (r) => stRoleRow(roles, r), (node, r) => node.stRefresh(r));
+        stOptions(select, stProviderChoices());
+        const used = [...new Set(stRoles().map((r) => r.provider || ""))];
+        if (document.activeElement !== select && used.length === 1) select.value = used[0];
+      };
+    },
+  };
+  // Integrations › Skills: the folders the core found. Nothing is changed here.
+
+  const skillsPage = {
+    id: "skills",
+    category: "integrations",
+    title: "set.skills.title",
+    icon: "skill",
+    needs: ["skill.list"],
+    build(host) {
+      const sub = stEl("p", "st-why");
+      sub.innerHTML = i18n("set.skills.sub");
+      host.appendChild(sub);
+      const card = stCard(host, "");
+      const empty = stEl("p", "st-why", i18n("set.skills.none"));
+      host.appendChild(empty);
+      return () => {
+        const list = (st.state && st.state.skills) || [];
+        empty.hidden = list.length > 0;
+        card.parentNode.hidden = !list.length;
+        stKeyed(
+          card,
+          list,
+          (s) => s.name,
+          (s) => {
+            const r = stRow(card, { key: "skill:" + s.name, name: s.name, hint: s.description });
+            r.row.appendChild(r.control);
+            return r.row;
+          },
+          (row, s) => (row.querySelector(".st-row-control").textContent = s.origin || i18n("set.skills.badge"))
+        );
+      };
+    },
+  };
+  // Project › Trust: whether this folder's own machine-level settings (servers
+  // it starts, hooks, consent, an endpoint that gets the key) are in effect.
+  // The core decides and keeps that; this page only asks it what the chat's
+  // /trust asks.
+
+  const trustPage = {
+    id: "trust",
+    category: "project",
+    title: "st.page.trust",
+    icon: "shield",
+    needs: ["workspace.trust_status"],
+    build(host) {
+      const card = stCard(host, "");
+      const row = stRow(card, { key: "trust", name: i18n("st.trust.name"), hint: i18n("st.trust.hint") });
+      const pip = stEl("span", "st-pip");
+      row.control.appendChild(pip);
+      const list = stEl("ul", "st-ignored st-mono");
+      const actions = stActions(card);
+      card.insertBefore(list, actions.row);
+      const grant = stButton(i18n("st.trust.grant"), () =>
+        stSend({ type: "trust" }, { button: grant, status: actions.status }), "primary");
+      grant.setAttribute("data-act", "trust");
+      const revoke = stConfirm(i18n("st.trust.revoke"), i18n("st.trust.revoke_sure"), () =>
+        stSend({ type: "trust", revoke: true }, { status: actions.status })
+      );
+      revoke.button.setAttribute("data-act", "revokeTrust");
+      actions.row.append(revoke.node, grant);
+      return () => {
+        const t = st.host.trust;
+        const trusted = Boolean(t && t.trusted);
+        if (!t) stPip(pip, i18n("st.unchecked"), "");
+        else if (!t.enforced) stPip(pip, i18n("st.trust.not_enforced"), "");
+        else stPip(pip, i18n(trusted ? "st.trust.yes" : "st.trust.no"), trusted ? "ok" : "warn");
+        const ignored = (t && !trusted && t.ignored) || [];
+        list.hidden = !ignored.length;
+        list.textContent = "";
+        for (const key of ignored) list.appendChild(stEl("li", "", key));
+        grant.hidden = !t || trusted || !t.enforced;
+        revoke.node.hidden = !trusted;
+      };
+    },
+  };
+  // The pages of the window, in the order the menu shows them; `category`
+  // groups them. A new page is its file (pages-*.js) and one line here.
+  stStart([
+    providersPage,
+    rolesPage,
+    answersPage,
+    agentsPage,
+    instructionsPage,
+    mcpPage,
+    skillsPage,
+    indexPage,
+    trustPage,
+    appearancePage,
+  ]);
 })();

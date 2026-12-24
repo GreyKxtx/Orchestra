@@ -7,11 +7,18 @@
 
   const settingsFrame = document.getElementById("settings-frame");
 
+  /** A turn of the project on screen is running: a change waits for the next one. */
+  function settingsTurnRunning() {
+    const state = currentProjectId ? peekProjectState(currentProjectId) : null;
+    return Boolean(state && state.status && state.status !== "idle");
+  }
+
   /** @param {any} msg */
   function postToSettings(msg) {
     if (!settingsFrame || !settingsFrame.contentWindow) {
       return;
     }
+    if (msg.type === "settled") msg = { ...msg, turnRunning: settingsTurnRunning() };
     try {
       settingsFrame.contentWindow.postMessage(msg, window.location.origin);
     } catch (e) {
@@ -27,15 +34,45 @@
    */
   const SETTINGS_OPENING_NOTE = () => i18n("start.opening_note");
 
+  /**
+   * The methods a project's core turned out not to have, by project: the pages
+   * that stand on them are not shown.
+   * @type {Map<string, Set<string>>}
+   */
+  const settingsMissing = new Map();
+
   /** The core of the project on screen, for as long as an action on it takes. */
   function projectSettings() {
-    const conn = currentProjectId ? connFor(currentProjectId) : null;
+    const id = currentProjectId;
+    const conn = id ? connFor(id) : null;
     return coreSettings(async (method, params) => {
       if (!conn || !conn.isOpen()) {
         throw new Error(pendingOpen() || currentProjectId ? SETTINGS_OPENING_NOTE() : i18n("start.no_project"));
       }
-      return conn.send(method, params);
+      return settingsSend(id, conn, method, params);
     });
+  }
+
+  /**
+   * One request of the panel. The page shows that a key is set and never the
+   * key, so it is not asked for, nor the masked end of it kept.
+   */
+  async function settingsSend(projectId, conn, method, params) {
+    const asked = { ...params };
+    delete asked.include_secrets;
+    try {
+      const answer = await conn.send(method, asked);
+      if (answer && method === "runtime.get_llm") delete answer.api_key_hint;
+      if (answer && method === "runtime.list_providers") {
+        for (const p of answer.providers || []) delete p.api_key;
+      }
+      return answer;
+    } catch (err) {
+      if (!err || err.rpcCode !== -32601) throw err;
+      if (!settingsMissing.has(projectId)) settingsMissing.set(projectId, new Set());
+      settingsMissing.get(projectId).add(method);
+      return {};
+    }
   }
 
   /** Whether the settings dialog is on screen. */
@@ -56,8 +93,8 @@
     return mapLocalCatalog(mcpCatalogFile, root);
   }
 
-  /** The section to open on the next push; the panel navigates to it once. */
-  let settingsPendingSection = "general";
+  /** The page asked for before the frame was there to be told. */
+  let settingsPendingSection = "";
 
   function settingsProjectEntry() {
     return known.find((p) => p.id === currentProjectId) || null;
@@ -99,18 +136,72 @@
       extension: { binaryPath: "", projectRoot: "" },
       mcpEntries: await mcpCatalogEntries(),
     }),
-    section: () => {
-      const section = settingsPendingSection;
-      settingsPendingSection = "";
-      return section;
-    },
+    // The page is told at once, not with a state: it opens before there is one.
+    section: () => "",
     // The chat's own pill and gauge show the model too.
     modelSaved: () => void pushLLMInfo(currentProjectId),
   });
 
+  /**
+   * What only the page around the frame knows: the project, the trust of its
+   * folder, the turn, and what its core cannot do.
+   */
+  async function postSettingsHost() {
+    const id = currentProjectId;
+    const conn = id ? connFor(id) : null;
+    let trust = null;
+    if (conn && conn.isOpen()) {
+      try {
+        const answer = await settingsSend(id, conn, "workspace.trust_status", {});
+        if (typeof answer.trusted === "boolean") {
+          trust = { trusted: answer.trusted, enforced: Boolean(answer.enforced), ignored: answer.ignored || [] };
+        }
+      } catch (err) {
+        // Not known is shown as not checked.
+      }
+    }
+    if (id !== currentProjectId) return;
+    postToSettings({
+      type: "host",
+      host: {
+        project: Boolean(id),
+        trust,
+        missing: [...(settingsMissing.get(id) || [])],
+        turnRunning: settingsTurnRunning(),
+      },
+    });
+  }
+
   async function pushSettingsState() {
     postSettingsWorkspace();
+    // Without a project there is nothing to read; the page says so itself.
+    if (!currentProjectId) return postSettingsHost();
     await settingsHost.push();
+    await postSettingsHost();
+  }
+
+  /**
+   * Trust this folder's own settings, or stop: what "/trust" in the chat does.
+   * The core decides what that lets in, and refuses during a turn.
+   * @param {any} msg
+   */
+  async function changeSettingsTrust(msg) {
+    const id = currentProjectId;
+    const conn = id ? connFor(id) : null;
+    try {
+      if (!conn || !conn.isOpen()) throw new Error(SETTINGS_OPENING_NOTE());
+      const answer = (await conn.send("workspace.trust", msg.revoke ? { revoke: true } : {})) || {};
+      postToSettings({ type: "settled", rid: msg.rid, ok: true });
+      if (answer.warnings && answer.warnings.length) {
+        postToSettings({ type: "toast", kind: "info", message: answer.warnings.join("; ") });
+      }
+    } catch (err) {
+      postToSettings({ type: "settled", rid: msg.rid, ok: false, error: String((err && err.message) || err) });
+      return;
+    }
+    void refreshTrustStatus(id);
+    void pushLLMInfo(id);
+    await pushSettingsState();
   }
 
   /** @param {any} msg */
@@ -137,7 +228,13 @@
         postToSettings({ type: "theme", theme: savedTheme() });
         postToSettings({ type: "scale", scale: savedScale() });
         postToSettings({ type: "language", lang: savedUiLang() });
+        postToSettings({ type: "opened" });
+        if (settingsPendingSection) postToSettings({ type: "navigate", section: settingsPendingSection });
+        settingsPendingSection = "";
         await pushSettingsState();
+        return;
+      case "trust":
+        await changeSettingsTrust(msg);
         return;
       case "reload":
         await pushSettingsState();
@@ -189,21 +286,62 @@
     });
   }
 
+  /** What had the focus when the window opened; it gets it back. @type {any} */
+  let settingsOpener = null;
+  let settingsWatched = false;
+  /** The window as the browser view's list of what floats. */
+  const settingsFloat = { menu: railSettingsModalEl() };
+
+  function railSettingsModalEl() {
+    return document.getElementById("rail-settings-modal");
+  }
+
   /**
-   * Called when the dialog opens. The frame is loaded lazily — its 2400 lines
-   * of script and a round of RPC are not worth paying for on every page load —
-   * and announces itself with "ready", which pushes the state.
-   * @param {string} section
+   * The page of the Browser view is an OS window over this one, so it steps
+   * aside while this window is up. Watched on the dialog, so that every way of
+   * closing it is covered.
+   */
+  function watchSettingsModal() {
+    const modal = railSettingsModalEl();
+    if (settingsWatched || !modal || typeof MutationObserver !== "function") return;
+    settingsWatched = true;
+    new MutationObserver(() => {
+      if (!modal.hidden) return;
+      const at = browserPopups.indexOf(settingsFloat);
+      if (at >= 0) browserPopups.splice(at, 1);
+      placeBrowser();
+      if (settingsOpener && settingsOpener.isConnected && settingsOpener.focus) settingsOpener.focus();
+      settingsOpener = null;
+    }).observe(modal, { attributes: true, attributeFilter: ["hidden"] });
+  }
+
+  /**
+   * Called when the dialog opens. The frame is loaded lazily — its script and a
+   * round of RPC are not worth paying for on every page load — and announces
+   * itself with "ready", which pushes the state. Once loaded it keeps its page
+   * and its scroll between openings.
+   * @param {string} section "general" for wherever it was
    */
   function openSettingsPanel(section) {
-    settingsPendingSection = section || "general";
+    const wanted = section && section !== "general" ? section : "";
+    const modal = railSettingsModalEl();
+    const focused = document.activeElement;
+    if (focused && modal && !(modal.contains && modal.contains(focused))) settingsOpener = focused;
+    watchSettingsModal();
+    if (!browserPopups.includes(settingsFloat)) browserPopups.push(settingsFloat);
+    placeBrowser();
     if (!settingsFrame) {
       return;
     }
+    // The keys have to reach the frame, or Escape closes the window at once.
+    if (settingsFrame.focus) settingsFrame.focus();
     if (!settingsFrame.getAttribute("src")) {
+      settingsPendingSection = wanted;
       settingsFrame.setAttribute("src", "settings.html");
       return;
     }
     // Already loaded: ask it to repaint from a fresh read.
+    if (wanted) postToSettings({ type: "navigate", section: wanted });
+    postToSettings({ type: "opened" });
     void pushSettingsState();
   }
