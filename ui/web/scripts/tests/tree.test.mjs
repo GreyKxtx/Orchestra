@@ -148,6 +148,44 @@ test("a chat waiting for an answer is lifted under Ждут вас", async () =>
   assert.deepEqual(stored.outline().slice(0, 2), ["# Waiting for you", "s-w"]);
 });
 
+// On a narrow window the menu covers the chat: its own marks have to tell of the
+// question, for the chat that is open as much as for any other.
+test("the open chat that asks is marked, and so is its unfolded project", async () => {
+  for (const session_id of ["s-A", undefined]) {
+    const t = await page();
+    const project = () => t.project("A").querySelector(".mn-state").textContent;
+    assert.equal(project(), "");
+    t.b.deliverTo("A", { jsonrpc: "2.0", id: "q1", method: "permission/request", params: { tool: "bash", kind: "exec", session_id } });
+    await settled();
+    // The word is the mark's name: it is text of the row, the dot is drawn by CSS.
+    assert.equal(t.chat("s-A").dataset.status, "waiting");
+    assert.equal(t.chat("s-A").querySelector(".mn-state").textContent, "waiting");
+    assert.equal(t.chat("s-A").getAttribute("aria-current"), "page");
+    assert.equal(t.project("A").getAttribute("aria-expanded"), "true");
+    assert.equal(t.project("A").dataset.status, "waiting");
+    assert.equal(project(), "waiting");
+
+    dispatch(t.b, { type: "permissionReply", approved: true, always: false });
+    await settled();
+    assert.equal(t.chat("s-A").querySelector(".mn-state").textContent === "waiting", false, "the mark outlived the answer");
+    assert.equal(project(), "");
+  }
+});
+
+test("a repaint leaves the open project's own buttons their names", async () => {
+  const t = await page();
+  const names = () => [...t.project("A").children].filter((n) => n.tagName === "BUTTON").map((n) => n.getAttribute("aria-label"));
+  // Repaints: a question comes and goes.
+  t.b.deliverTo("A", { jsonrpc: "2.0", id: "q1", method: "permission/request", params: { tool: "bash", kind: "exec", session_id: "s-A" } });
+  await settled();
+  dispatch(t.b, { type: "permissionReply", approved: true, always: false });
+  await settled();
+  const all = names();
+  assert.ok(all.length > 2, "the open project's buttons are not on its row: " + all);
+  assert.equal(all.filter((n) => n === "New chat in alpha").length, 1, all.join(" | "));
+  assert.equal(all.filter((n) => n === "Project actions").length, 1, all.join(" | "));
+});
+
 test("the row keeps focus through a repaint, and so does an open name field", async () => {
   const t = await page({ chats: [row("s-A", "On screen"), row("s-old", "Older one"), row("s-w", "Third")] });
   const node = t.chat("s-w");

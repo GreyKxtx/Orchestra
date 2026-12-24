@@ -548,12 +548,19 @@
       // is opened for a project that does not exist.
       currentProjectId = "";
       renderProjects();
-      if (startupChat) await openChatLink(startupId, startupChat);
+      if (startupChat) await followStartupLink();
       return;
     }
     currentProjectId = first.id;
     setActiveConn(ensureConn(currentProjectId));
     connectOpenProjects();
     renderProjects();
-    if (startupChat) await openChatLink(startupId, startupChat);
+    if (startupChat) await followStartupLink();
+
+    // Once followed, the link leaves the address: a reload later would
+    // otherwise jump back to that chat from whichever one is on screen.
+    async function followStartupLink() {
+      if (typeof history !== "undefined") history.replaceState?.(null, "", location.pathname);
+      await openChatLink(startupId, startupChat);
+    }
   })();

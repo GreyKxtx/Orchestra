@@ -513,10 +513,6 @@
   contain-intrinsic-size: auto 32px;
 }
 
-.mn-chat[aria-level="1"] {
-  padding-left: var(--sp-4);
-}
-
 .mn-chat:has(.mn-row-note:not([hidden])) {
   flex-wrap: wrap;
   row-gap: 0;
@@ -562,8 +558,20 @@
   white-space: nowrap;
 }
 
-/* Colour is only ever a state's, and the word is beside the dot. */
-.mn-row:is([data-status="waiting"], [data-status="running"], [data-status="interrupted"]) .mn-state:not(:empty)::before {
+/* Colour is only ever a state's: a dot at the start of the row and the word
+   at its end. */
+.mn-chat:is([data-status="waiting"], [data-status="running"], [data-status="interrupted"]):not([data-archived="true"])::before {
+  content: "";
+  position: absolute;
+  left: 13px;
+  top: 13px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--warning);
+}
+
+.mn-project:is([data-status="waiting"], [data-status="running"]) .mn-state:not(:empty)::before {
   content: "";
   display: inline-block;
   width: 6px;
@@ -582,7 +590,8 @@
   color: var(--success);
 }
 
-.mn-row[data-status="running"] .mn-state::before {
+.mn-chat[data-status="running"]::before,
+.mn-project[data-status="running"] .mn-state::before {
   background: var(--success);
 }
 
@@ -590,12 +599,8 @@
   color: var(--destructive);
 }
 
-.mn-row[data-status="interrupted"] .mn-state::before {
+.mn-chat[data-status="interrupted"]::before {
   background: var(--destructive);
-}
-
-.mn-row[data-archived="true"] .mn-state::before {
-  display: none;
 }
 
 /* The row's buttons take their room only while the row is being used. */

@@ -523,7 +523,8 @@
       "menu.in_archive": "archived",
       "menu.today": "Today",
       "menu.yesterday": "Yesterday",
-      "menu.day_unknown": "Earlier",
+      "menu.this_week": "This week",
+      "menu.earlier": "Earlier",
       "menu.more": "{n} more",
       "menu.recent": "Recent chats",
       "menu.view": "How the list is shown",
@@ -1630,7 +1631,8 @@
       "menu.in_archive": "в архиве",
       "menu.today": "Сегодня",
       "menu.yesterday": "Вчера",
-      "menu.day_unknown": "Раньше",
+      "menu.this_week": "На этой неделе",
+      "menu.earlier": "Раньше",
       "menu.more": "Ещё {n}",
       "menu.recent": "Недавние чаты",
       "menu.view": "Вид списка",
@@ -14158,10 +14160,18 @@
    * renderer in this page, and the settings panel in its iframe.
    * @param {string} lang
    */
-  function applyUiLanguageChoice(lang) {
+  function applyUiLanguageChoice(lang, done) {
     prefs.set("lang", lang);
-    // The renderer's own handler runs inside this call and switches the
-    // catalogue, so everything below already speaks the new language.
+    // The renderer switches the catalogue when this posted message reaches it.
+    // A listener added now hears it after the renderer's own, so what it
+    // paints is in the new language.
+    const switched = (event) => {
+      if (event.data?.type !== "uiLang") return;
+      window.removeEventListener?.("message", switched);
+      repaintHostChrome();
+      done?.();
+    };
+    window.addEventListener?.("message", switched);
     toRenderer({ type: "uiLang", lang });
     postToSettings({ type: "language", lang });
     // The sidebar and the start screen are this host's, not the renderer's:
@@ -14932,7 +14942,8 @@
   /** Whether a chat waits for the person. @param {string} projectId @param {string} sessionId */
   function sessionAsks(projectId, sessionId) {
     const st = peekProjectState(projectId);
-    return Boolean(st && st.asks.some((a) => a.sessionId === sessionId));
+    // One that names no chat is put to the chat on screen, so it is that chat's.
+    return Boolean(st && st.asks.some((a) => (a.sessionId || st.sessionId) === sessionId));
   }
 
   /**
@@ -16359,23 +16370,14 @@
     return (b.at || 0) - (a.at || 0);
   }
 
-  /** @param {number} at */
+  /** The group of days a chat was last worked in. @param {number} at */
   function dayLabel(at) {
-    if (!isFinite(at)) return i18n("menu.day_unknown");
-    const day = new Date(at);
-    const now = new Date();
-    const days = Math.round(
-      (new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() -
-        new Date(day.getFullYear(), day.getMonth(), day.getDate()).getTime()) /
-        86400000
-    );
+    if (!isFinite(at)) return i18n("menu.earlier");
+    const midnight = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    const days = Math.round((midnight(new Date()) - midnight(new Date(at))) / 86400000);
     if (days <= 0) return i18n("menu.today");
     if (days === 1) return i18n("menu.yesterday");
-    return day.toLocaleDateString(currentUiLang(), {
-      day: "numeric",
-      month: "long",
-      ...(day.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }),
-    });
+    return i18n(days < 7 ? "menu.this_week" : "menu.earlier");
   }
 
   /** The short "when" at a row's end: the time today, the date before. @param {number} at */
@@ -16589,7 +16591,12 @@
         add.dataset.mnAct = "new-chat";
         const more = iconButton("mn-more", "dots");
         more.setAttribute("aria-haspopup", "menu");
-        row.append(fold, UI.el("span", "mn-title"), UI.el("span", "mn-state"), add, more);
+        // Kept by name: the trust and quality buttons come to sit between them,
+        // and a child counted by its place would then be one of those.
+        const parts = { title: UI.el("span", "mn-title"), state: UI.el("span", "mn-state"), add, more };
+        row.append(fold, parts.title, parts.state, add, more);
+        // @ts-ignore
+        row.orchParts = parts;
         return row;
       }
       case "chat": {
@@ -16659,7 +16666,7 @@
   /** @param {any} node @param {any} entry */
   function updateProjectRow(node, entry) {
     const row = entry.row;
-    const [, title, state, add, more] = node.children;
+    const { title, state, add, more } = node.orchParts;
     node.dataset.projectId = row.id;
     node.dataset.key = entry.key;
     node.setAttribute("aria-expanded", String(entry.open));
@@ -16670,7 +16677,10 @@
     // Folder names are other people's text.
     title.textContent = row.name || "?";
     node.title = (row.name || "") + "\n" + (row.path || "");
-    state.textContent = opening ? i18n("menu.opening_short") : status && !entry.open ? i18n(STATUS_WORD[status]) : "";
+    // A project that waits says so unfolded too: on a narrow window the menu
+    // covers the chat and the panel, and this is what tells of the question.
+    const marked = status === "waiting" || (status && !entry.open);
+    state.textContent = opening ? i18n("menu.opening_short") : marked ? i18n(STATUS_WORD[status]) : "";
     add.dataset.projectId = row.id;
     labelButton(add, i18n("menu.new_chat_in", { name: row.name }));
     labelButton(more, i18n("menu.project_actions"));
@@ -17089,7 +17099,8 @@
   if (document.addEventListener) {
     document.addEventListener("keydown", (ev) => {
       if (ev.key !== "Tab" || !ev.ctrlKey || ev.altKey || ev.metaKey) return;
-      const anchor = document.getElementById("project-rail-list");
+      // The search field: it does not scroll away, and there is room under it.
+      const anchor = document.getElementById("mn-search");
       if (!anchor || !currentProjectId) return;
       ev.preventDefault();
       if (recentList) return moveRecent(ev.shiftKey ? -1 : 1);
@@ -18141,14 +18152,21 @@
       // is opened for a project that does not exist.
       currentProjectId = "";
       renderProjects();
-      if (startupChat) await openChatLink(startupId, startupChat);
+      if (startupChat) await followStartupLink();
       return;
     }
     currentProjectId = first.id;
     setActiveConn(ensureConn(currentProjectId));
     connectOpenProjects();
     renderProjects();
-    if (startupChat) await openChatLink(startupId, startupChat);
+    if (startupChat) await followStartupLink();
+
+    // Once followed, the link leaves the address: a reload later would
+    // otherwise jump back to that chat from whichever one is on screen.
+    async function followStartupLink() {
+      if (typeof history !== "undefined") history.replaceState?.(null, "", location.pathname);
+      await openChatLink(startupId, startupChat);
+    }
   })();
   // ---- the frame of the window: the menu, the chat, the panel with its tabs ----
   //
@@ -19027,8 +19045,7 @@
         }),
         select(i18n("account.language"), savedUiLang(), langs, (v) => {
           popup?.close();
-          applyUiLanguageChoice(v);
-          open();
+          applyUiLanguageChoice(v, open);
         }),
         UI.el("hr", "mn-menu-line"),
         settings

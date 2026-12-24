@@ -592,10 +592,18 @@
    * renderer in this page, and the settings panel in its iframe.
    * @param {string} lang
    */
-  function applyUiLanguageChoice(lang) {
+  function applyUiLanguageChoice(lang, done) {
     prefs.set("lang", lang);
-    // The renderer's own handler runs inside this call and switches the
-    // catalogue, so everything below already speaks the new language.
+    // The renderer switches the catalogue when this posted message reaches it.
+    // A listener added now hears it after the renderer's own, so what it
+    // paints is in the new language.
+    const switched = (event) => {
+      if (event.data?.type !== "uiLang") return;
+      window.removeEventListener?.("message", switched);
+      repaintHostChrome();
+      done?.();
+    };
+    window.addEventListener?.("message", switched);
     toRenderer({ type: "uiLang", lang });
     postToSettings({ type: "language", lang });
     // The sidebar and the start screen are this host's, not the renderer's:

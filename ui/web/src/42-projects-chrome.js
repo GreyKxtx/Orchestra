@@ -221,7 +221,8 @@
   if (document.addEventListener) {
     document.addEventListener("keydown", (ev) => {
       if (ev.key !== "Tab" || !ev.ctrlKey || ev.altKey || ev.metaKey) return;
-      const anchor = document.getElementById("project-rail-list");
+      // The search field: it does not scroll away, and there is room under it.
+      const anchor = document.getElementById("mn-search");
       if (!anchor || !currentProjectId) return;
       ev.preventDefault();
       if (recentList) return moveRecent(ev.shiftKey ? -1 : 1);

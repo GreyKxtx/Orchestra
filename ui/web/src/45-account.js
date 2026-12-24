@@ -71,8 +71,7 @@
         }),
         select(i18n("account.language"), savedUiLang(), langs, (v) => {
           popup?.close();
-          applyUiLanguageChoice(v);
-          open();
+          applyUiLanguageChoice(v, open);
         }),
         UI.el("hr", "mn-menu-line"),
         settings

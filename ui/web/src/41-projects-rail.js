@@ -295,23 +295,14 @@
     return (b.at || 0) - (a.at || 0);
   }
 
-  /** @param {number} at */
+  /** The group of days a chat was last worked in. @param {number} at */
   function dayLabel(at) {
-    if (!isFinite(at)) return i18n("menu.day_unknown");
-    const day = new Date(at);
-    const now = new Date();
-    const days = Math.round(
-      (new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() -
-        new Date(day.getFullYear(), day.getMonth(), day.getDate()).getTime()) /
-        86400000
-    );
+    if (!isFinite(at)) return i18n("menu.earlier");
+    const midnight = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    const days = Math.round((midnight(new Date()) - midnight(new Date(at))) / 86400000);
     if (days <= 0) return i18n("menu.today");
     if (days === 1) return i18n("menu.yesterday");
-    return day.toLocaleDateString(currentUiLang(), {
-      day: "numeric",
-      month: "long",
-      ...(day.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }),
-    });
+    return i18n(days < 7 ? "menu.this_week" : "menu.earlier");
   }
 
   /** The short "when" at a row's end: the time today, the date before. @param {number} at */
@@ -525,7 +516,12 @@
         add.dataset.mnAct = "new-chat";
         const more = iconButton("mn-more", "dots");
         more.setAttribute("aria-haspopup", "menu");
-        row.append(fold, UI.el("span", "mn-title"), UI.el("span", "mn-state"), add, more);
+        // Kept by name: the trust and quality buttons come to sit between them,
+        // and a child counted by its place would then be one of those.
+        const parts = { title: UI.el("span", "mn-title"), state: UI.el("span", "mn-state"), add, more };
+        row.append(fold, parts.title, parts.state, add, more);
+        // @ts-ignore
+        row.orchParts = parts;
         return row;
       }
       case "chat": {
@@ -595,7 +591,7 @@
   /** @param {any} node @param {any} entry */
   function updateProjectRow(node, entry) {
     const row = entry.row;
-    const [, title, state, add, more] = node.children;
+    const { title, state, add, more } = node.orchParts;
     node.dataset.projectId = row.id;
     node.dataset.key = entry.key;
     node.setAttribute("aria-expanded", String(entry.open));
@@ -606,7 +602,10 @@
     // Folder names are other people's text.
     title.textContent = row.name || "?";
     node.title = (row.name || "") + "\n" + (row.path || "");
-    state.textContent = opening ? i18n("menu.opening_short") : status && !entry.open ? i18n(STATUS_WORD[status]) : "";
+    // A project that waits says so unfolded too: on a narrow window the menu
+    // covers the chat and the panel, and this is what tells of the question.
+    const marked = status === "waiting" || (status && !entry.open);
+    state.textContent = opening ? i18n("menu.opening_short") : marked ? i18n(STATUS_WORD[status]) : "";
     add.dataset.projectId = row.id;
     labelButton(add, i18n("menu.new_chat_in", { name: row.name }));
     labelButton(more, i18n("menu.project_actions"));
