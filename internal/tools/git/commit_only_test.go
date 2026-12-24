@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -362,6 +363,7 @@ func TestGitCommit_OnlyAHookThatRefusesChangesNothing(t *testing.T) {
 // Stop during a hook that has minutes to go ends git and the hook, and leaves
 // a repository that works.
 func TestGitCommit_StopEndsTheHook(t *testing.T) {
+	noTerminal(t)
 	for _, only := range []bool{false, true} {
 		name := "whole index"
 		if only {
@@ -423,6 +425,283 @@ func TestGitCommit_StopEndsTheHook(t *testing.T) {
 			r.committed("A b.txt")
 			r.staged("A a.txt")
 		})
+	}
+}
+
+// index is the index as it stands, conflicts included.
+func (r *commitRepo) index() string {
+	r.t.Helper()
+	return r.git("ls-files", "--stage") + r.git("status", "--porcelain", "--untracked-files=all")
+}
+
+// noTerminal is a process like a core, whose stdin is a pipe.
+func noTerminal(t *testing.T) {
+	t.Helper()
+	was := stdinIsTerminal
+	stdinIsTerminal = func() bool { return false }
+	t.Cleanup(func() { stdinIsTerminal = was })
+}
+
+// stopOnce cancels when the file appears, which says how far git has come.
+func stopOnce(t *testing.T, appears string) context.Context {
+	t.Helper()
+	ctx, cancel := context.WithCancel(t.Context())
+	t.Cleanup(cancel)
+	go func() {
+		for end := time.Now().Add(20 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+			if _, err := os.Stat(appears); err == nil {
+				break
+			}
+		}
+		cancel()
+	}()
+	return ctx
+}
+
+// Somebody staged a deletion and kept the file: git calls it untracked, and
+// it is not a new one.
+func TestGitCommit_OnlyKeepsAStagedDeletion(t *testing.T) {
+	for _, chosen := range []string{"src/x.txt", "src"} {
+		repo := func(t *testing.T) *commitRepo {
+			r := newCommitRepo(t)
+			r.write("src/x.txt", "x\n")
+			r.git("add", "src")
+			r.git("commit", "-q", "-m", "x")
+			r.git("rm", "-q", "--cached", "src/x.txt")
+			r.write("src/x.txt", "x\nmore\n")
+			r.write("src/new.txt", "new\n")
+			return r
+		}
+		t.Run(chosen+" refused", func(t *testing.T) {
+			r := repo(t)
+			before := r.index()
+			r.hook("pre-commit", "exit 1")
+			if _, err := r.only(chosen); err == nil {
+				t.Fatal("the hook refused")
+			}
+			if now := r.index(); now != before {
+				t.Errorf("the index was\n%s\nand is\n%s", before, now)
+			}
+		})
+		t.Run(chosen+" stopped", func(t *testing.T) {
+			r := repo(t)
+			before := r.index()
+			r.hook("pre-commit", "echo x > .git/began\nsleep 30")
+			ctx := stopOnce(t, filepath.Join(r.root, ".git", "began"))
+			if _, err := r.c.GitCommit(ctx, GitCommitRequest{Message: "m", Add: []string{chosen}, Only: true}); !errors.Is(err, context.Canceled) {
+				t.Fatalf("got %v", err)
+			}
+			if now := r.index(); now != before {
+				t.Errorf("the index was\n%s\nand is\n%s", before, now)
+			}
+			r.noLocks()
+		})
+		t.Run(chosen+" made", func(t *testing.T) {
+			r := repo(t)
+			r.mustOnly(chosen)
+			if chosen == "src" {
+				r.committed("M src/x.txt", "A src/new.txt")
+			} else {
+				r.committed("M src/x.txt")
+			}
+			r.staged()
+		})
+	}
+}
+
+// git holds the index before any hook runs, while it reads the files and has
+// the repository's filters clean them.
+func TestGitCommit_OnlyStoppedBeforeTheHooks(t *testing.T) {
+	r := newCommitRepo(t)
+	r.write("a.txt", "a")
+	r.git("add", "a.txt")
+	r.write(".git/info/attributes", "*.slow filter=slow\n")
+	r.git("config", "filter.slow.clean", "sh -c 'echo x > .git/began; sleep 30; cat'")
+	r.write("b.slow", "b")
+	before := r.index()
+	ctx := stopOnce(t, filepath.Join(r.root, ".git", "began"))
+	_, err := r.c.GitCommit(ctx, GitCommitRequest{Message: "m", Add: []string{"b.slow"}, Only: true})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("got %v", err)
+	}
+	r.noLocks()
+	if now := r.index(); now != before {
+		t.Errorf("the index was\n%s\nand is\n%s", before, now)
+	}
+	r.git("config", "filter.slow.clean", "cat")
+	r.mustOnly("b.slow")
+	r.committed("A b.slow")
+	r.staged("A a.txt")
+}
+
+// The index of a merge with a conflict holds three versions of a file.
+func TestGitCommit_OnlyDuringAConflict(t *testing.T) {
+	r := newCommitRepo(t)
+	r.git("switch", "-q", "-c", "side")
+	r.write("readme.txt", "theirs\n")
+	r.git("commit", "-qam", "theirs")
+	r.git("switch", "-q", "main")
+	r.write("readme.txt", "ours\n")
+	r.git("commit", "-qam", "ours")
+	merge := exec.Command("git", "merge", "-q", "side")
+	merge.Dir = r.root
+	if out, err := merge.CombinedOutput(); err == nil {
+		t.Fatalf("no conflict: %s", out)
+	}
+	r.write("b.txt", "b")
+	before := r.index()
+	for _, chosen := range [][]string{{"b.txt"}, {"readme.txt", "b.txt"}} {
+		if _, err := r.only(chosen...); err == nil {
+			t.Fatalf("%q was committed in the middle of a merge", chosen)
+		}
+		if now := r.index(); now != before {
+			t.Errorf("%q: the index was\n%s\nand is\n%s", chosen, before, now)
+		}
+	}
+	r.noLocks()
+}
+
+// A credential file somebody forced into the index does not leave with its
+// folder. Taking it out of the repository, or leaving it as it is, is fine.
+func TestGitCommit_OnlyAFolderWithACredentialFile(t *testing.T) {
+	const secret = "sub/.orchestra.local.yml"
+	r := newCommitRepo(t)
+	r.write("sub/b.txt", "b")
+	r.write(secret, "k: v")
+	r.git("add", "-f", secret)
+	before := r.index()
+	_, err := r.only("sub")
+	says(t, err, secret)
+	if now := r.index(); now != before {
+		t.Errorf("the index was\n%s\nand is\n%s", before, now)
+	}
+
+	r.git("commit", "-q", "-m", "the secret is in")
+	r.mustOnly("sub")
+	r.committed("A sub/b.txt")
+
+	r.write(secret, "k: other")
+	_, err = r.only("sub")
+	says(t, err, secret)
+
+	// Taken out of the index and still on disk: git would put it back.
+	r.git("rm", "-q", "--cached", secret)
+	_, err = r.only("sub")
+	says(t, err, secret)
+
+	r.remove(secret)
+	r.mustOnly("sub")
+	r.committed("D " + secret)
+}
+
+// More names than a Windows command line takes.
+func TestGitCommit_OnlyManyFiles(t *testing.T) {
+	r := newCommitRepo(t)
+	r.write("a.txt", "a")
+	r.git("add", "a.txt")
+	var names []string
+	for i := range 400 {
+		name := fmt.Sprintf("many/%03d-%s.txt", i, strings.Repeat("n", 90))
+		r.write(name, "x")
+		names = append(names, name)
+	}
+	r.mustOnly(names...)
+	if got := strings.Count(r.git("show", "--format=", "--name-only", "HEAD"), "\n"); got != len(names) {
+		t.Errorf("%d files committed, want %d", got, len(names))
+	}
+	r.staged("A a.txt")
+}
+
+// A server a hook starts on purpose goes on once the commit is made.
+func TestGitCommit_WhatAHookLeftRunningGoesOn(t *testing.T) {
+	noTerminal(t)
+	for _, only := range []bool{false, true} {
+		t.Run(fmt.Sprintf("only=%v", only), func(t *testing.T) {
+			r := newCommitRepo(t)
+			r.write("b.txt", "b")
+			beat := filepath.Join(r.root, ".git", "beat")
+			// It writes to the output it was given too, and ends by itself.
+			r.hook("post-commit", `sh -c 'i=0; while [ $i -lt 100 ] && [ ! -e .git/enough ]; do echo x; echo x >> .git/beat; sleep 0.1; i=$((i+1)); done' &`)
+			t.Cleanup(func() {
+				r.write(".git/enough", "")
+				time.Sleep(time.Second)
+			})
+			if _, err := r.c.GitCommit(t.Context(), GitCommitRequest{Message: "m", Add: []string{"b.txt"}, Only: only}); err != nil {
+				t.Fatal(err)
+			}
+			size := func() int64 {
+				st, err := os.Stat(beat)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return st.Size()
+			}
+			before := size()
+			time.Sleep(time.Second)
+			if size() == before {
+				t.Error("what the hook left running was ended")
+			}
+		})
+	}
+}
+
+// Ctrl+C in a terminal reaches git and its hooks, and they may ask there. Only
+// a commit that has to end with its hooks gives that up.
+func TestGitCommit_KeepsTheTerminalOfAPlainCommit(t *testing.T) {
+	was := stdinIsTerminal
+	t.Cleanup(func() { stdinIsTerminal = was })
+	for _, tc := range []struct{ terminal, only, want bool }{
+		{true, false, true}, {true, true, false}, {false, false, false}, {false, true, false},
+	} {
+		stdinIsTerminal = func() bool { return tc.terminal }
+		if got := commitOnTerminal(tc.only); got != tc.want {
+			t.Errorf("terminal=%v only=%v: %v", tc.terminal, tc.only, got)
+		}
+	}
+}
+
+// A lock is removed only when the git it belongs to is ours and has ended.
+func TestIndexLocks_AnothersStay(t *testing.T) {
+	dir := t.TempDir()
+	index := filepath.Join(dir, "index.lock")
+	put := func(name string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	there := func() bool { _, err := os.Stat(index); return err == nil }
+	stopped := fmt.Errorf("git add was stopped: %w", context.Canceled)
+	during := func(result error, appears ...string) {
+		t.Helper()
+		l := &indexLocks{index: index}
+		if err := l.during(func() error {
+			for _, name := range appears {
+				put(name)
+			}
+			return result
+		}); !errors.Is(err, result) {
+			t.Fatalf("got %v", err)
+		}
+	}
+
+	during(stopped, "index.lock")
+	if there() {
+		t.Error("the lock of our ended git is left")
+	}
+	during(errors.New("index.lock: File exists"), "index.lock")
+	if !there() {
+		t.Error("ours failed on another git's lock and removed it")
+	}
+	during(stopped)
+	if !there() {
+		t.Error("a lock from before was removed")
+	}
+	_ = os.Remove(index)
+	// Another git at its hooks: its process runs, as this one does.
+	during(stopped, "index.lock", fmt.Sprintf("next-index-%d.lock", os.Getpid()))
+	if !there() {
+		t.Error("the lock of a git that runs was removed")
 	}
 }
 

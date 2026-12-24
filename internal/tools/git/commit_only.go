@@ -3,12 +3,15 @@ package git
 import (
 	"context"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
+	"github.com/orchestra/orchestra/internal/subproc"
 	"github.com/orchestra/orchestra/internal/tools/toolpath"
 	"github.com/orchestra/orchestra/protocol"
 )
@@ -21,7 +24,9 @@ import (
 // repository's once the commit is made. The chosen files are not staged first:
 // that would lose the half of a file somebody had staged. Only a file git does
 // not know yet has to be named to it, and that is taken back if there is no
-// commit.
+// commit. The paths go in on stdin, which no command line limits; git takes
+// them there since 2.25, and one before 2.26 is refused earlier, by the first
+// command that reads (coregit.ReadCommand).
 func (c *Client) commitOnly(ctx context.Context, msg string, req GitCommitRequest) (_ *GitCommitResponse, err error) {
 	specs, err := c.chosenFiles(req.Add)
 	if err != nil {
@@ -36,32 +41,51 @@ func (c *Client) commitOnly(ctx context.Context, msg string, req GitCommitReques
 		return nil, err
 	}
 
+	known, err := c.inHead(ctx, head, specs)
+	if err != nil {
+		return nil, err
+	}
+	if err := c.refuseCredentials(ctx, known, specs); err != nil {
+		return nil, err
+	}
 	unknown, err := c.untracked(ctx, specs...)
 	if err != nil {
 		return nil, err
 	}
+	// A file HEAD has and the index has not is one whose deletion somebody
+	// staged. git takes it without help, and undoing ours would undo the deletion.
+	unknown = slices.DeleteFunc(unknown, func(p string) bool { return known[p] })
 	if len(unknown) > 0 {
 		// Before the add: one that fails half way has named some of them.
 		defer func() {
 			if err == nil {
 				return
 			}
-			if left := c.forget(ctx, unknown); left != nil {
+			// It runs for a commit that was stopped too.
+			if left := locks.during(func() error {
+				return c.gitOnPaths(context.WithoutCancel(ctx), []string{"reset", "-q"}, unknown)
+			}); left != nil {
 				err = errors.Join(err, left)
 			}
 		}()
-		if err := c.gitOnPaths(ctx, []string{"add", "--intent-to-add"}, unknown); err != nil {
+		if err := locks.during(func() error {
+			return c.gitOnPaths(ctx, []string{"add", "--intent-to-add"}, unknown)
+		}); err != nil {
 			return nil, err
 		}
 	}
 
-	args := []string{"commit", "-m", msg, "--only"}
+	args := []string{"commit", "-m", msg, "--only", "--pathspec-from-file=-", "--pathspec-file-nul"}
 	if req.AllowEmpty {
 		args = append(args, "--allow-empty")
 	}
-	stdout, stderr, code, err := c.runCommit(ctx, append(append(args, "--"), specs...)...)
+	var stdout, stderr string
+	var code int
+	err = locks.during(func() (err error) {
+		stdout, stderr, code, err = c.runCommit(ctx, commitOnTerminal(true), strings.Join(specs, "\x00"), args...)
+		return err
+	})
 	if err != nil {
-		locks.release()
 		// Stopped in the hook that runs after the commit: it is made.
 		if now, headErr := c.head(context.WithoutCancel(ctx)); headErr != nil || now == head {
 			return nil, err
@@ -100,10 +124,61 @@ func (c *Client) chosenFiles(paths []string) ([]string, error) {
 	return specs, nil
 }
 
-// forget takes back what add --intent-to-add did. It runs for a commit that
-// was stopped too.
-func (c *Client) forget(ctx context.Context, paths []string) error {
-	return c.gitOnPaths(context.WithoutCancel(ctx), []string{"reset", "-q"}, paths)
+// inHead is the files under the pathspecs that the last commit has.
+func (c *Client) inHead(ctx context.Context, head string, specs []string) (map[string]bool, error) {
+	files := map[string]bool{}
+	if head == "" {
+		return files, nil
+	}
+	return files, inChunks(specs, func(specs []string) error {
+		listed, err := c.listGit(ctx, append([]string{"ls-tree", "-r", "-z", "--name-only", "HEAD", "--"}, specs...)...)
+		for _, p := range listed {
+			files[p] = true
+		}
+		return err
+	})
+}
+
+// refuseCredentials keeps a chosen folder from taking a credential file along
+// that somebody forced into the index or the last commit. One that is deleted
+// may go, and one that is as it was committed is no part of this commit.
+func (c *Client) refuseCredentials(ctx context.Context, inHead map[string]bool, specs []string) error {
+	inIndex := map[string]bool{}
+	if err := inChunks(specs, func(specs []string) error {
+		listed, err := c.listGit(ctx, append([]string{"ls-files", "-z", "--"}, specs...)...)
+		for _, p := range listed {
+			if toolpath.IsCredentialFile(p) {
+				inIndex[p] = true
+			}
+		}
+		return err
+	}); err != nil {
+		return err
+	}
+	found := maps.Clone(inIndex)
+	for p := range inHead {
+		if toolpath.IsCredentialFile(p) {
+			found[p] = true
+		}
+	}
+	for _, p := range slices.Sorted(maps.Keys(found)) {
+		if _, err := os.Lstat(filepath.Join(c.root, filepath.FromSlash(p))); os.IsNotExist(err) {
+			continue
+		}
+		if inIndex[p] && inHead[p] {
+			_, _, code, err := c.readGit(ctx, 15*time.Second, "diff", "--quiet", "HEAD", "--", literal(p))
+			if err != nil {
+				return err
+			}
+			if code == 0 {
+				continue
+			}
+		}
+		return protocol.NewError(protocol.InvalidParams,
+			"git commit: refusing "+p+": it holds this project's credentials. Choose the other files by name, or take it out of the repository",
+			map[string]any{"path": p, "reason": "credential file"})
+	}
+	return nil
 }
 
 // head is the commit HEAD is at, or "" before the first one.
@@ -112,11 +187,12 @@ func (c *Client) head(ctx context.Context) (string, error) {
 	return strings.TrimSpace(stdout), err
 }
 
-// indexLocks is the locks on the repository's index before a commit.
+// indexLocks removes the lock on the index that a git of ours leaves when it
+// is ended. git holds it while it reads the files, and through the hooks of a
+// partial commit; on Windows it is ended without a chance to let go, and no
+// later command could write the index.
 type indexLocks struct {
-	index string   // the index's own lock
-	held  bool     // it was there: somebody else's git
-	next  []string // the locks of partial commits that were there
+	index string // the lock's path
 }
 
 func (c *Client) indexLocks(ctx context.Context) (*indexLocks, error) {
@@ -127,12 +203,63 @@ func (c *Client) indexLocks(ctx context.Context) (*indexLocks, error) {
 	if code != 0 {
 		return nil, gitExitError("git commit", stderr, code)
 	}
-	l := &indexLocks{index: filepath.Join(filepath.FromSlash(strings.TrimRight(stdout, "\r\n")), "index.lock")}
-	_, statErr := os.Lstat(l.index)
-	l.held = statErr == nil
-	l.next = l.partial()
-	return l, nil
+	return &indexLocks{index: filepath.Join(filepath.FromSlash(strings.TrimRight(stdout, "\r\n")), "index.lock")}, nil
 }
+
+// during runs git commands that write the index. If the last was ended, not
+// left to finish, the locks that appeared meanwhile and belong to no other git
+// go with it. A git that finds the index locked fails by itself, so a lock is
+// another's only if that git came first in the moment ours was starting.
+func (l *indexLocks) during(run func() error) error {
+	_, statErr := os.Lstat(l.index)
+	held, partial := statErr == nil, l.partial()
+	err := run()
+	if !held && wasEnded(err) {
+		l.release(partial)
+	}
+	return err
+}
+
+// wasEnded says of an error of Client.start that git was running and was
+// stopped, or took too long.
+func wasEnded(err error) bool {
+	var pe *protocol.Error
+	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) ||
+		errors.As(err, &pe) && pe.Code == protocol.ExecTimeout
+}
+
+// release removes the index's lock and those of partial commits that are not
+// among before.
+func (l *indexLocks) release(before []string) {
+	first, err := os.Lstat(l.index)
+	if err != nil {
+		return
+	}
+	next := slices.DeleteFunc(l.partial(), func(name string) bool { return slices.Contains(before, name) })
+	// Another git's lock is gone in a moment, or the process named in its
+	// partial commit's lock goes on. Ours may take that long to be gone.
+	for range 10 {
+		time.Sleep(50 * time.Millisecond)
+		if now, err := os.Lstat(l.index); err != nil || !os.SameFile(first, now) {
+			return
+		}
+	}
+	for _, name := range next {
+		pid, _ := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(name, partialPrefix), lockSuffix))
+		if subproc.Alive(pid) {
+			return
+		}
+	}
+	for _, name := range next {
+		_ = os.Remove(filepath.Join(filepath.Dir(l.index), name))
+	}
+	_ = os.Remove(l.index)
+}
+
+const (
+	partialPrefix = "next-index-"
+	lockSuffix    = ".lock"
+)
 
 // partial is the locks of partial commits: next-index-<pid>.lock, which git
 // makes once it holds the index's own.
@@ -140,28 +267,11 @@ func (l *indexLocks) partial() []string {
 	entries, _ := os.ReadDir(filepath.Dir(l.index))
 	var out []string
 	for _, e := range entries {
-		if strings.HasPrefix(e.Name(), "next-index-") && strings.HasSuffix(e.Name(), ".lock") {
+		if strings.HasPrefix(e.Name(), partialPrefix) && strings.HasSuffix(e.Name(), lockSuffix) {
 			out = append(out, e.Name())
 		}
 	}
 	return out
-}
-
-// release removes the locks a commit that was ended left behind. git holds
-// the index while the hooks of a partial commit run, and on Windows it is
-// ended without a chance to let go: no later command could write the index.
-// A lock is ours only if it was not there before and a new partial commit's
-// lock is beside it.
-func (l *indexLocks) release() {
-	if l.held {
-		return
-	}
-	for _, name := range l.partial() {
-		if !slices.Contains(l.next, name) {
-			_ = os.Remove(filepath.Join(filepath.Dir(l.index), name))
-			_ = os.Remove(l.index)
-		}
-	}
 }
 
 // onlyFailureMessage says why a commit of chosen files was not made. git puts

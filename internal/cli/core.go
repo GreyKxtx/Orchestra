@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/orchestra/orchestra/internal/core"
+	"github.com/orchestra/orchestra/internal/subproc"
 	"github.com/orchestra/orchestra/patch/fsutil"
 	"github.com/orchestra/orchestra/protocol"
 	"github.com/orchestra/orchestra/protocol/jsonrpc"
@@ -193,7 +194,7 @@ func cleanupStaleDiscovery(discPath string) error {
 
 	// Primary check: if PID is valid, check if process is alive.
 	if info.PID > 0 {
-		if isProcessAlive(info.PID) {
+		if subproc.Alive(info.PID) {
 			// Process is alive, keep file regardless of age.
 			return nil
 		}

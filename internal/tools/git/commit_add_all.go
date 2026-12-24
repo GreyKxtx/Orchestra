@@ -72,19 +72,9 @@ func (c *Client) untracked(ctx context.Context, specs ...string) ([]string, erro
 	var paths []string
 	err = inChunks(specs, func(specs []string) error {
 		args := []string{"ls-files", "-z", "--others", "--exclude-standard", "--exclude-from=" + exclPath, "--"}
-		listed, stderr, code, err := c.readGit(ctx, 30*time.Second, append(args, specs...)...)
-		if err != nil {
-			return err
-		}
-		if code != 0 {
-			return protocol.NewError(protocol.ExecFailed, gitFailureMessage("git ls-files", stderr), nil)
-		}
-		for _, p := range strings.Split(listed, "\x00") {
-			if p != "" {
-				paths = append(paths, p)
-			}
-		}
-		return nil
+		listed, err := c.listGit(ctx, append(args, specs...)...)
+		paths = append(paths, listed...)
+		return err
 	})
 	return paths, err
 }
