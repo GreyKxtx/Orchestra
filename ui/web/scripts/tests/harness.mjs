@@ -69,6 +69,7 @@ export function loadBundle(opts = {}) {
 
   const handlers = [];
   const hideHandlers = [];
+  const resizeHandlers = [];
   const store = new Map();
   // What the renderer remembers between loads: the access mode, the mode pill.
   if (opts.state) store.set("orchestra.web.state", JSON.stringify(opts.state));
@@ -282,7 +283,11 @@ export function loadBundle(opts = {}) {
     Boolean,
     RegExp,
   };
-  if (opts.dom) sandbox.document = miniDocument();
+  if (opts.dom) {
+    sandbox.document = miniDocument();
+    sandbox.MutationObserver = sandbox.document.MutationObserver;
+    sandbox.ResizeObserver = sandbox.document.ResizeObserver;
+  }
   // What the server keeps for this window (/ui-state.js) and what this origin
   // has of its own. Absent by default: a page served without either.
   if (opts.uiState) sandbox.ORCH_UI_STATE = opts.uiState;
@@ -294,6 +299,7 @@ export function loadBundle(opts = {}) {
   sandbox.window.addEventListener = (type, fn) => {
     if (type === "message") handlers.push(fn);
     if (type === "pagehide") hideHandlers.push(fn);
+    if (type === "resize") resizeHandlers.push(fn);
   };
   sandbox.window.removeEventListener = () => {};
   sandbox.window.postMessage = (msg) => {
@@ -361,6 +367,8 @@ export function loadBundle(opts = {}) {
     sent,
     inbound,
     body: sandbox.document.body,
+    /** The window changes its size. */
+    resizeWindow: () => resizeHandlers.forEach((fn) => fn({})),
     fetchCalls,
     setFetchResponder: (fn) => {
       fetchResponder = fn;
