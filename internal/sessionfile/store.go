@@ -2,6 +2,7 @@ package sessionfile
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -32,7 +33,7 @@ func Save(workspaceRoot string, snap *Snapshot) error {
 // SaveIf is Save after check has agreed to replace the version onDisk (zero
 // when there is none), and nobody writes the session between the two. A nil
 // check agrees to all. It returns the stamp of what it wrote, which snap has
-// too.
+// too. Marks the file has and snap is behind on are kept, and snap takes them.
 func SaveIf(workspaceRoot string, snap *Snapshot, check func(onDisk Stamp) error) (Stamp, error) {
 	if snap == nil {
 		return Stamp{}, fmt.Errorf("sessionfile: nil snapshot")
@@ -50,7 +51,7 @@ func SaveIf(workspaceRoot string, snap *Snapshot, check func(onDisk Stamp) error
 	if release, err := Lock(workspaceRoot, snap.ID); err == nil {
 		defer release()
 	}
-	onDisk, err := ReadStamp(workspaceRoot, snap.ID)
+	onDisk, marks, err := diskHead(workspaceRoot, snap.ID)
 	if check != nil {
 		if err != nil {
 			return Stamp{}, fmt.Errorf("sessionfile: %w", err)
@@ -60,6 +61,7 @@ func SaveIf(workspaceRoot string, snap *Snapshot, check func(onDisk Stamp) error
 		}
 	}
 
+	snap.newerMarks(marks)
 	normalizeSnapshot(snap, snap.ID)
 	if snap.CreatedAt.IsZero() {
 		snap.CreatedAt = time.Now().UTC()
@@ -68,7 +70,11 @@ func SaveIf(workspaceRoot string, snap *Snapshot, check func(onDisk Stamp) error
 	snap.MsgCount = len(snap.UIMessages)
 	snap.Version = Version
 	snap.Revision = max(snap.Revision, onDisk.Revision) + 1
+	return write(workspaceRoot, snap)
+}
 
+// write puts snap on disk as it is. The caller holds the session's file lock.
+func write(workspaceRoot string, snap *Snapshot) (Stamp, error) {
 	data, err := json.MarshalIndent(snap, "", "  ")
 	if err != nil {
 		return Stamp{}, fmt.Errorf("sessionfile: marshal: %w", err)
@@ -136,38 +142,53 @@ func Delete(workspaceRoot, id string) error {
 	return nil
 }
 
-// ListMeta returns metadata for every session file, newest first.
-func ListMeta(workspaceRoot string) ([]Meta, error) {
-	dir := sessionsDir(workspaceRoot)
-	entries, err := os.ReadDir(dir)
+// EachMeta calls fn with the metadata of every session file, the one written
+// last first, until ctx is done: whoever has little time gets the chats that
+// matter most. A file that cannot be read is left out.
+func EachMeta(ctx context.Context, workspaceRoot string, fn func(Meta)) error {
+	entries, err := os.ReadDir(sessionsDir(workspaceRoot))
 	if err != nil {
 		if os.IsNotExist(err) {
-			return nil, nil
+			return nil
 		}
-		return nil, err
+		return err
 	}
-	out := make([]Meta, 0, len(entries))
+	type file struct {
+		id      string
+		written time.Time
+	}
+	files := make([]file, 0, len(entries))
 	for _, e := range entries {
-		if e.IsDir() || !strings.HasSuffix(e.Name(), ".json") {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		id, ok := strings.CutSuffix(e.Name(), ".json")
+		if e.IsDir() || !ok {
 			continue
 		}
-		id := strings.TrimSuffix(e.Name(), ".json")
-		data, err := readSnapshot(workspaceRoot, id)
-		if err != nil {
-			continue
+		f := file{id: id}
+		if info, err := e.Info(); err == nil {
+			f.written = info.ModTime()
 		}
-		snap, err := ParseSnapshot(data, id)
-		if err != nil {
-			continue
+		files = append(files, f)
+	}
+	sort.SliceStable(files, func(i, j int) bool { return files[i].written.After(files[j].written) })
+	for _, f := range files {
+		if ctx.Err() != nil {
+			return ctx.Err()
 		}
-		out = append(out, Meta{
-			ID:        snap.ID,
-			Title:     snap.Title,
-			Model:     snap.Model,
-			CreatedAt: snap.CreatedAt,
-			UpdatedAt: snap.UpdatedAt,
-			MsgCount:  snap.MsgCount,
-		})
+		if snap, err := Load(workspaceRoot, f.id); err == nil {
+			fn(metaOf(snap))
+		}
+	}
+	return nil
+}
+
+// ListMeta returns metadata for every session file, newest first.
+func ListMeta(workspaceRoot string) ([]Meta, error) {
+	var out []Meta
+	if err := EachMeta(context.Background(), workspaceRoot, func(m Meta) { out = append(out, m) }); err != nil {
+		return nil, err
 	}
 	sort.Slice(out, func(i, j int) bool {
 		return out[i].UpdatedAt.After(out[j].UpdatedAt)
@@ -178,28 +199,70 @@ func ListMeta(workspaceRoot string) ([]Meta, error) {
 // Prune removes the sessions past keep (newest first by UpdatedAt) and those
 // untouched for longer than maxAge, each with its trajectory sidecar. keep < 0
 // and maxAge <= 0 disable the respective bound; the ids in protect are never
-// removed — the sessions a core holds in memory. It returns the ids removed
-// (DATA-11: the store only grew).
+// removed — the sessions a core holds in memory. Neither is a pinned or an
+// archived one, and it does not count towards keep: the person keeps it, and
+// it is not to push out the others. It returns the ids removed (DATA-11: the
+// store only grew).
 func Prune(workspaceRoot string, keep int, maxAge time.Duration, protect map[string]bool) ([]string, error) {
 	metas, err := ListMeta(workspaceRoot)
 	if err != nil {
 		return nil, err
 	}
+	return pruneListed(workspaceRoot, metas, keep, maxAge, protect)
+}
+
+// pruneListed is Prune over metas, which were read a while ago.
+func pruneListed(workspaceRoot string, metas []Meta, keep int, maxAge time.Duration, protect map[string]bool) (removed []string, err error) {
 	now := time.Now()
-	var removed []string
-	for i, m := range metas {
+	place := -1
+	for _, m := range metas {
+		if m.Pinned || m.Archived {
+			continue
+		}
+		place++
 		if protect[m.ID] {
 			continue
 		}
 		tooOld := maxAge > 0 && !m.UpdatedAt.IsZero() && now.Sub(m.UpdatedAt) > maxAge
-		past := keep >= 0 && i >= keep
+		past := keep >= 0 && place >= keep
 		if !tooOld && !past {
 			continue
 		}
-		if err := Delete(workspaceRoot, m.ID); err != nil {
-			return removed, err
+		gone, derr := deleteUnmarked(workspaceRoot, m.ID)
+		if gone {
+			removed = append(removed, m.ID)
 		}
-		removed = append(removed, m.ID)
+		if derr != nil && err == nil {
+			err = derr
+		}
 	}
-	return removed, nil
+	return removed, err
+}
+
+// deleteUnmarked deletes the session unless it is pinned or archived by now:
+// the person may have done that since the list was read. It looks under the
+// session's lock, which UpdateMarks takes too, and deletes nothing without it.
+func deleteUnmarked(workspaceRoot, id string) (deleted bool, err error) {
+	release, err := Lock(workspaceRoot, id)
+	if err != nil {
+		return false, fmt.Errorf("sessionfile: %w", err)
+	}
+	defer func() {
+		release()
+		if deleted {
+			// Windows does not remove a file that is open, as ours was.
+			_ = os.Remove(lockPath(workspaceRoot, id))
+		}
+	}()
+	_, marks, err := diskHead(workspaceRoot, id)
+	if err != nil {
+		return false, fmt.Errorf("sessionfile: %w", err)
+	}
+	if marks.Pinned || marks.Archived {
+		return false, nil
+	}
+	if err := Delete(workspaceRoot, id); err != nil {
+		return false, err
+	}
+	return true, nil
 }

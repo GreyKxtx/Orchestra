@@ -12,6 +12,7 @@ import (
 
 	"github.com/orchestra/orchestra/internal/tools"
 	"github.com/orchestra/orchestra/llm"
+	"github.com/orchestra/orchestra/protocol/wire"
 )
 
 // inProcessCall is a gated call to a tool the agent answers itself.
@@ -254,6 +255,7 @@ func (a *Agent) runPlanExit(ctx context.Context, c inProcessCall) inProcessOutco
 		reason = "план готов"
 	}
 	q := modeSwitchQuestion(ModePlan, ModeBuild, reason, a.userSpeaksRussian)
+	q.Kind = wire.QuestionPlan
 	answers, err := a.opts.QuestionAsker.Ask(ctx, []tools.QuestionItem{q})
 	said := answerInWords(answers, q.Options)
 	if err == nil && len(answers) > 0 && isYesAnswer(answers[0], q.Options[0]) {

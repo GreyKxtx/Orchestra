@@ -279,6 +279,7 @@ func Serve(ctx context.Context, opts Options) (baseURL string, stop func() error
 			}
 			handleCloneProject(ctx, w, r, opts)
 		}))
+		mux.HandleFunc("/api/projects/{id}/sessions", api(closedSessions(opts)))
 		mux.HandleFunc("/api/projects/", api(func(w http.ResponseWriter, r *http.Request) {
 			if r.Method != http.MethodDelete {
 				http.Error(w, "method not allowed", http.StatusMethodNotAllowed)

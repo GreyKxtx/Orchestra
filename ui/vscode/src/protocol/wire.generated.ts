@@ -5,7 +5,7 @@
 // every params, result and event. Field meanings: protocol/wire/*.go.
 
 /** The newest protocol version this contract describes. */
-export const PROTOCOL_VERSION = 28;
+export const PROTOCOL_VERSION = 29;
 /** The oldest protocol version a core of this version still speaks. */
 export const MIN_PROTOCOL_VERSION = 25;
 /** Internal ops; must match the core's. */
@@ -63,6 +63,7 @@ export const METHODS = [
   "session.message",
   "session.rewind",
   "session.search",
+  "session.set_meta",
   "session.start",
   "session.trajectory",
   "session.ui_sync",
@@ -444,6 +445,11 @@ export interface PermissionDecision {
 /** QuestionAsk is the params of question/ask. */
 export interface QuestionAsk {
   questions: QuestionItem[];
+  /**
+   * Kind is "plan" when the question is whether to carry out the plan
+   * (plan_exit), empty for any other. (ProtocolVersion 29.)
+   */
+  kind?: string;
   /** SessionID and TurnID, as on PermissionRequest. */
   session_id?: string;
   turn_id?: string;
@@ -1114,8 +1120,6 @@ export interface SessionGetParams {
   session_id: string;
 }
 
-export type SessionListParams = Record<string, never>;
-
 export interface SessionUISyncResult {
   session_id: string;
   saved: boolean;
@@ -1191,6 +1195,49 @@ export interface SessionSearchParams {
 /** SessionTrajectoryParams selects the session whose log to read. */
 export interface SessionTrajectoryParams {
   session_id: string;
+}
+
+// ── protocol/wire/session_meta.go ──
+
+/** SessionMeta is a chat without its conversation. */
+export interface SessionMeta {
+  id: string;
+  title: string;
+  model?: string;
+  created_at: string;
+  updated_at: string;
+  msg_count: number;
+  /**
+   * Pinned and Archived are the person's (session.set_meta); retention keeps
+   * such a chat. (ProtocolVersion 29, as the fields below.)
+   */
+  pinned: boolean;
+  archived: boolean;
+  /** Status is one of idle, running, waiting, interrupted. */
+  status: string;
+  /** HasPending: edits of the chat wait to be accepted. */
+  has_pending: boolean;
+}
+
+export type SessionListParams = Record<string, never>;
+
+export interface SessionListResult {
+  sessions: SessionMeta[];
+}
+
+/**
+ * SessionSetMetaParams changes the fields it has and leaves the others. It
+ * may be sent while a turn runs. (ProtocolVersion 29.)
+ */
+export interface SessionSetMetaParams {
+  session_id: string;
+  title?: string;
+  pinned?: boolean;
+  archived?: boolean;
+}
+
+export interface SessionSetMetaResult {
+  meta: SessionMeta;
 }
 
 // ── protocol/wire/signatures.go ──
@@ -1325,8 +1372,9 @@ export interface MethodSignatures {
   "ops.apply": { params: unknown; result: OpsApplyResult };
   "session.start": { params: SessionStartParams; result: SessionStartResult };
   "session.get": { params: SessionGetParams; result: unknown };
-  "session.list": { params: SessionListParams; result: unknown };
+  "session.list": { params: SessionListParams; result: SessionListResult };
   "session.ui_sync": { params: unknown; result: SessionUISyncResult };
+  "session.set_meta": { params: SessionSetMetaParams; result: SessionSetMetaResult };
   "session.message": { params: unknown; result: unknown };
   "session.history": { params: SessionHistoryParams; result: unknown };
   "session.compact": { params: SessionCompactParams; result: SessionCompactResult };

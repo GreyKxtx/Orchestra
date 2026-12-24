@@ -57,3 +57,26 @@ func TestLoad_RefusesAnotherVersion(t *testing.T) {
 		t.Fatal("a checkpoint of another format version is not read as this one")
 	}
 }
+
+func TestLoadHead_IsTheStatusAndTheParams(t *testing.T) {
+	root := t.TempDir()
+	if _, err := LoadHead(root, "r1"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("no checkpoint: %v", err)
+	}
+	if err := Save(root, &Checkpoint{RunID: "r1", Status: StatusFailed, Error: "why", Params: json.RawMessage(`{"session_id":"s"}`)}); err != nil {
+		t.Fatal(err)
+	}
+	// What follows the params is not looked at.
+	data, err := os.ReadFile(Path(root, "r1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	data = append(data[:len(data)-1], []byte(`,"history":[{"role":`)...)
+	if err := os.WriteFile(Path(root, "r1"), data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cp, err := LoadHead(root, "r1")
+	if err != nil || cp.Status != StatusFailed || string(cp.Params) != `{"session_id":"s"}` {
+		t.Errorf("%+v %v", cp, err)
+	}
+}

@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/orchestra/orchestra/internal/sessionfile"
@@ -33,7 +34,7 @@ type Session struct {
 	planPath   string             // per-session plan markdown path (relative)
 
 	// UI projection (v2 unified session schema).
-	title      string
+	marks      sessionfile.Marks // title, pinned, archived
 	model      string
 	uiMessages []sessionfile.UIMessage
 	// turnRows is the running turn's part of uiMessages, while it is recorded:
@@ -57,6 +58,9 @@ type Session struct {
 	// Fork lineage, carried so a branch's own saves do not drop it.
 	parentID        string
 	forkedFromIndex int
+
+	// asking counts the questions to the person that the session's turn waits on.
+	asking atomic.Int32
 
 	// turn is the session's own turn state — its staging overlay and flags
 	// — made on first use by Turn. Every session used to stage into the
@@ -120,6 +124,20 @@ func (s *Session) SetCancel(fn context.CancelFunc) {
 	s.cancelFn = fn
 	s.idle = make(chan struct{})
 }
+
+// IsWorking reports whether a turn or a compaction is at work on the session.
+// Must be called with lock held.
+func (s *Session) IsWorking() bool { return s.cancelFn != nil }
+
+// BeginAsk says that the session's turn waits for the person from now until
+// answered is called. The lock is not needed.
+func (s *Session) BeginAsk() (answered func()) {
+	s.asking.Add(1)
+	return func() { s.asking.Add(-1) }
+}
+
+// IsAsking reports whether the session's turn waits for the person.
+func (s *Session) IsAsking() bool { return s.asking.Load() > 0 }
 
 // SetRunningTurn names the turn SetCancel made the session busy with. Must be
 // called with lock held.
@@ -297,11 +315,11 @@ func (s *Session) SetPlanPath(path string) {
 }
 
 // Title returns the persisted chat title (UI projection).
-func (s *Session) Title() string { return s.title }
+func (s *Session) Title() string { return s.marks.Title }
 
-// SetTitle updates the chat title. Must be called with lock held when mutating
-// alongside other fields before Snapshot.
-func (s *Session) SetTitle(title string) { s.title = strings.TrimSpace(title) }
+// SetTitle names a chat that has no name yet, after its first message. What a
+// person says goes through ChangeMarks. Must be called with lock held.
+func (s *Session) SetTitle(title string) { s.marks.Title = strings.TrimSpace(title) }
 
 // Model returns the last-used model name for this session.
 func (s *Session) Model() string { return s.model }

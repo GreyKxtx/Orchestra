@@ -11,6 +11,10 @@ import (
 type QuestionItem struct {
 	Question string   `json:"question"`
 	Options  []string `json:"options,omitempty"`
+	// Kind says what the question is for when a client shows it in a way of
+	// its own (wire.QuestionAsk.Kind). The agent sets it: a model that writes
+	// one in its arguments is not heard.
+	Kind string `json:"-"`
 }
 
 type QuestionAsker interface {

@@ -4,6 +4,7 @@ package session
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"math/rand/v2"
 	"os"
 	"time"
@@ -48,10 +49,13 @@ func (s *Session) save(workspaceRoot string, over bool) error {
 	if over {
 		check = nil
 	}
-	stamp, err := sessionfile.SaveIf(workspaceRoot, s.toSnapshot(), check)
+	snap := s.toSnapshot()
+	stamp, err := sessionfile.SaveIf(workspaceRoot, snap, check)
 	if err != nil {
 		return err
 	}
+	// The file may have had newer ones, from another process.
+	s.marks = snap.Marks()
 	s.synced = stamp
 	s.pendingUnsaved = false
 	return nil
@@ -75,7 +79,6 @@ func (s *Session) toSnapshot() *sessionfile.Snapshot {
 	snap := &sessionfile.Snapshot{
 		Version:     sessionfile.Version,
 		ID:          s.ID,
-		Title:       s.title,
 		Model:       s.model,
 		CreatedAt:   s.CreatedAt,
 		UpdatedAt:   s.LastActivity,
@@ -96,6 +99,7 @@ func (s *Session) toSnapshot() *sessionfile.Snapshot {
 		ParentID:        s.parentID,
 		ForkedFromIndex: s.forkedFromIndex,
 	}
+	snap.SetMarks(s.marks)
 	if snap.UIMessages == nil {
 		snap.UIMessages = []sessionfile.UIMessage{}
 	}
@@ -117,7 +121,7 @@ func sessionFromSnapshot(snap *sessionfile.Snapshot) *Session {
 		pendingOps:      snap.PendingOps,
 		todos:           todosFromFile(snap.Todos),
 		planPath:        snap.PlanPath,
-		title:           snap.Title,
+		marks:           snap.Marks(),
 		model:           snap.Model,
 		uiMessages:      snap.UIMessages,
 		profile:         snap.Profile,
@@ -137,6 +141,45 @@ func sessionFromSnapshot(snap *sessionfile.Snapshot) *Session {
 		s.uiMessages = make([]sessionfile.UIMessage, 0, 8)
 	}
 	return s
+}
+
+// ChangeMarks changes what the person says about the chat — its name, pinned,
+// archived — in its file and in memory. Unlike any other change it goes in
+// while a turn runs, here or in another process: the file keeps the
+// conversation that turn last saved, and the turn's next save keeps the marks.
+// The answer is the chat's row in a list. Must be called with lock held.
+func (s *Session) ChangeMarks(workspaceRoot string, change func(*sessionfile.Marks)) (sessionfile.Meta, error) {
+	if s.closing {
+		return sessionfile.Meta{}, errors.New("the chat is being deleted")
+	}
+	did, err := sessionfile.UpdateMarks(workspaceRoot, s.ID, change)
+	if errors.Is(err, fs.ErrNotExist) {
+		if s.synced != (sessionfile.Stamp{}) {
+			// It had a file: another process deleted the chat.
+			return sessionfile.Meta{}, fmt.Errorf("session not found: %s", s.ID)
+		}
+		// Nobody has saved it yet: this is its first save.
+		was := s.marks
+		change(&s.marks)
+		if s.marks != was {
+			s.marks.Revision++
+		}
+		if err := s.Snapshot(workspaceRoot); err != nil {
+			s.marks = was
+			return sessionfile.Meta{}, err
+		}
+		did, err = sessionfile.UpdateMarks(workspaceRoot, s.ID, func(*sessionfile.Marks) {})
+	}
+	if err != nil {
+		return sessionfile.Meta{}, err
+	}
+	s.marks = did.Marks
+	// A copy that was one with the file still is. One that was behind stays so,
+	// and is read again.
+	if s.synced == did.Before {
+		s.synced = did.After
+	}
+	return did.Meta, nil
 }
 
 // DeleteSnapshot removes the on-disk snapshot for id (and its turn lock).
@@ -276,7 +319,7 @@ func (s *Session) refresh(workspaceRoot string) bool {
 	s.SetPending(fresh.pendingOps)
 	s.todos = fresh.todos
 	s.planPath = fresh.planPath
-	s.title = fresh.title
+	s.marks = fresh.marks
 	s.model = fresh.model
 	s.uiMessages = fresh.uiMessages
 	s.profile = fresh.profile

@@ -13,6 +13,7 @@ import (
 	"github.com/orchestra/orchestra/internal/autorouter"
 	"github.com/orchestra/orchestra/internal/config"
 	"github.com/orchestra/orchestra/internal/contract"
+	coresession "github.com/orchestra/orchestra/internal/core/session"
 	"github.com/orchestra/orchestra/internal/hooks"
 	"github.com/orchestra/orchestra/internal/orchestrastate"
 	"github.com/orchestra/orchestra/internal/permission"
@@ -71,6 +72,11 @@ type agentLaunchSpec struct {
 	EventEnvelope       EventEnvelope
 	PermissionRequester PermissionRequester
 	QuestionAsker       tools.QuestionAsker
+	// Session is the session whose turn this is, nil for a run without one. It
+	// is told when the turn waits for the person.
+	Session *coresession.Session
+	// Resumed: the turn goes on from a checkpoint.
+	Resumed bool
 
 	Attachments []MessageAttachment
 	UserImages  []llm.ContentPart
@@ -114,6 +120,10 @@ type agentLaunch struct {
 	// prep is what the launch was resolved from; a mode switch resolves the
 	// rest of the turn from it again (switchTurnMode).
 	prep *turnPrep
+
+	// refusedResume: the turn was to go on from a checkpoint and its agent has
+	// not begun. It is as unfinished as before.
+	refusedResume bool
 }
 
 // RunContext returns ctx attributed to this turn (llm.Trace): the model calls
@@ -163,11 +173,13 @@ func (l *agentLaunch) Close() {
 	if !l.turnStartedAt.IsZero() {
 		dur = time.Since(l.turnStartedAt).Milliseconds()
 	}
-	_ = l.Trajectory.Append(trajectory.TypeTurnEnd, map[string]any{
-		"turn_id":     l.EventEnvelope.TurnID,
-		"session_id":  l.sessionID,
-		"duration_ms": dur,
-	})
+	if !l.refusedResume {
+		_ = l.Trajectory.Append(trajectory.TypeTurnEnd, map[string]any{
+			"turn_id":     l.EventEnvelope.TurnID,
+			"session_id":  l.sessionID,
+			"duration_ms": dur,
+		})
+	}
 	_ = l.Trajectory.Close()
 }
 
@@ -270,6 +282,15 @@ func (c *Core) prepareAgentLaunch(ctx context.Context, spec agentLaunchSpec) (la
 	if c.tools != nil {
 		c.WarmupLSP(permission.WithRequester(context.Background(), spec.PermissionRequester))
 	}
+	// After the warmup: the turn does not wait for the answer to its offer.
+	if spec.Session != nil {
+		if spec.PermissionRequester != nil {
+			spec.PermissionRequester = countedRequester{spec.PermissionRequester, spec.Session}
+		}
+		if spec.QuestionAsker != nil {
+			spec.QuestionAsker = countedAsker{spec.QuestionAsker, spec.Session}
+		}
+	}
 	profileName, err := resolveProfileName(c.cfg, spec.Profile)
 	if err != nil {
 		return nil, err
@@ -289,6 +310,14 @@ func (c *Core) prepareAgentLaunch(ctx context.Context, spec agentLaunchSpec) (la
 	// exist today would not.
 	defer func() {
 		if retErr != nil && p.trajectory != nil {
+			// The turn ends here. Without its end the log is that of a turn
+			// whose core died, which is what a refused resume leaves it.
+			if !spec.Resumed {
+				_ = p.trajectory.Append(trajectory.TypeTurnEnd, map[string]any{
+					"turn_id":    p.env.TurnID,
+					"session_id": spec.SessionID,
+				})
+			}
 			_ = p.trajectory.Close()
 		}
 	}()
@@ -326,6 +355,7 @@ func (c *Core) prepareAgentLaunch(ctx context.Context, spec agentLaunchSpec) (la
 		turnStartedAt:   time.Now(),
 		sessionID:       spec.SessionID,
 		prep:            p,
+		refusedResume:   spec.Resumed,
 	}, nil
 }
 

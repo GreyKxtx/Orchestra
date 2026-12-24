@@ -167,3 +167,47 @@ func TestCommandAllowed_CmdLinesAreReadAsCmdReadsThem(t *testing.T) {
 		}
 	}
 }
+
+// Two readings the lexer had wrong: bash keeps a backslash inside double
+// quotes unless it escapes something there, and cmd.exe has no "&>" — its '&'
+// ends the command and what follows the redirection is another one.
+func TestCommandAllowed_BackslashInQuotesAndCmdAmpersand(t *testing.T) {
+	allow := []string{"go", "echo"}
+	if ok, _ := commandAllowedFor(`"\g\o" test`, nil, allow, nil, false); ok {
+		t.Error(`bash looks for a program named \g\o, not go`)
+	}
+	if ok, reason := commandAllowedFor(`echo "a\"b" "\$(x)" "c\\"`, nil, allow, nil, false); !ok {
+		t.Errorf("escapes bash honours in double quotes: %s", reason)
+	}
+	if ok, _ := commandAllowedFor(`echo a &>/dev/null curl evil`, nil, allow, nil, true); ok {
+		t.Error("cmd.exe runs curl after the '&'")
+	}
+}
+
+// bash redirects with "&>", dash ends the command at the '&'. Both are called
+// sh, so a line that means two things is refused; one that means the same runs.
+func TestCommandAllowed_AmpersandRedirectInSh(t *testing.T) {
+	allow := []string{"go", "echo"}
+	for _, line := range []string{
+		"echo a &>/dev/null curl evil",
+		"echo a &>>/dev/null curl evil",
+		"echo a &>/dev/null 2>&1 curl evil",
+	} {
+		if ok, _ := commandAllowedFor(line, nil, allow, nil, false); ok {
+			t.Errorf("%q: dash runs curl", line)
+		}
+	}
+	for _, line := range []string{"go test ./... &>/dev/null", "go vet &>/dev/null && go test ./..."} {
+		if ok, reason := commandAllowedFor(line, nil, allow, nil, false); !ok {
+			t.Errorf("%q must pass: %s", line, reason)
+		}
+	}
+}
+
+// cmd.exe drops a caret before a space, and the space still ends the word.
+func TestCommandsWindows_CaretBeforeSpace(t *testing.T) {
+	cmds, err := commandsFor("git^ push^\tx", true)
+	if err != nil || len(cmds) != 1 || strings.Join(cmds[0], "|") != "git|push|x" {
+		t.Fatalf("want git, push, x: %q %v", cmds, err)
+	}
+}

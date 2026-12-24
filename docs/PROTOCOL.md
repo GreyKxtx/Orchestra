@@ -4,7 +4,7 @@
 
 ## Версии
 
-- **`protocol.ProtocolVersion`**: `28` — core говорит на диапазоне `MinProtocolVersion..ProtocolVersion` = `25..28`
+- **`protocol.ProtocolVersion`**: `29` — core говорит на диапазоне `MinProtocolVersion..ProtocolVersion` = `25..29`
 - **`protocol.OpsVersion`**: `1`
 - **`protocol.ToolsVersion`**: `19`
 
@@ -18,6 +18,10 @@
 
 ### История ProtocolVersion
 
+- **v29** (2026-12-24): рабочее место в окне приложения. Клиенту v28 ничего менять не нужно: всё ниже — новые методы и дополнительные поля.
+  - `session.set_meta` меняет название чата, закрепляет его и убирает в архив, в том числе во время хода. Закреплённые и архивные чаты `retention.*` не удаляет.
+  - `session.list`: у чата появились `pinned`, `archived`, `status` (`idle` | `running` | `waiting` | `interrupted`) и `has_pending`.
+  - `question/ask`: `kind: "plan"` у вопроса `plan_exit`.
 - **v28** (2026-12-22): состояние проекта. `project.check` проверяет проект по графу кода и отвечает итогом по критериям и одним списком находок; `project.accept` помечает находку как задуманную. Модель в проверке не участвует. Клиенту v27 ничего менять не нужно.
 - **v27** (2026-12-22): ответ хода записывает core. До этого в `ui_messages` он клал только сообщение пользователя, а ответ собирал и присылал обратно через `session.ui_sync` тот клиент, который его показывал; закрытое окно или обрыв связи — и ответа в чате нет. Теперь строки ответа появляются в сессии по мере хода, а `session.ui_sync` сливает собственные строки клиента и разговор не меняет, так что клиент v25/v26, присылающий весь чат, ничего не теряет и не удваивает. Новое: событие `turn_started` (`{turn_id, ui_message_index}`), поле `turn_id` у строк `ui_messages`, `running_turn_id` в `session.get`, `turn_paths` в `pending_ops` и `session.get.pending` (какие из ждущих правок сделал сам ход), `session_id` / `turn_id` в `permission/request` и `question/ask`. Всё это — дополнительные поля; клиент, который их не знает, работает как раньше.
 - **v26** (2026-10): `session.interject` — сообщение идущему ходу; событие `user_message` говорит, что оно дошло до модели.
@@ -188,6 +192,16 @@ query-параметр, а не новый метод или новую форм
 Список **не** сверяется с файловой системой: запомненный путь на недоступной
 сетевой шаре не должен подвешивать этот запрос, поэтому существование каталога
 выясняется в момент открытия проекта, а не здесь.
+
+`GET /api/projects/{id}/sessions` — чаты проекта, который запомнен, но не
+открыт: `{"sessions": [...], "partial": false}`, строки — как в `session.list`.
+Core для этого не запускается: читаются файлы проекта, поэтому ход, который
+ведёт другой процесс, — `running`, даже если он ждёт ответа. На чтение отведено
+столько же времени, сколько на подсчёт чатов в `GET /api/projects`
+(`sessionDirBudget`), начиная с записанных последними; `partial: true` — не
+успели или папку не удалось прочитать, в списке не всё. `404 unknown_project` —
+такого id нет среди запомненных, `409 project_open` — проект открыт, его чаты
+отдаёт `session.list`.
 
 `DELETE /api/projects/{id}` закрывает проект и оставляет его в списке.
 `DELETE /api/projects/{id}?forget=1` закрывает, если проект открыт, и убирает
@@ -728,7 +742,15 @@ Response `result`:
 
 `params`: `{}`
 
-Response `result`: `{ "sessions": [ { "id", "title", "model", "created_at", "updated_at", "msg_count" }, ... ] }`
+Response `result`: `{ "sessions": [ { "id", "title", "model", "created_at", "updated_at", "msg_count", "pinned", "archived", "status", "has_pending" }, ... ] }`, последний изменённый — первым.
+
+- `pinned`, `archived` (bool; v29+) — отметки пользователя, их ставит `session.set_meta`. На порядок списка они не влияют.
+- `has_pending` (bool; v29+) — в чате есть непринятые правки.
+- `status` (string; v29+) — чем чат занят:
+  - `running` — идёт ход или сжатие истории, в этом core или в другом процессе;
+  - `waiting` — ход этого core ждёт ответа пользователя на `question/ask` или `permission/request`, в том числе в очереди за вопросом другого чата. Вопрос, который MCP-сервер задаёт от себя, ни к какому чату не относится и сюда не попадает; ход другого процесса — всегда `running`;
+  - `interrupted` — core, который вёл последний ход чата, умер, не закончив его. Ход, который остановили или который упал с ошибкой, закончился: это `idle`. Так же и ход, который core успел остановить, закрываясь. Признак держится, пока в чат не отправят следующее сообщение или не продолжат этот ход (`session.message` с `resume`), и от `session.get` не зависит. Для чатов, записанных до v27, его нет;
+  - `idle` — всё остальное.
 
 **Одна сессия в нескольких core.** TUI и расширение VS Code могут держать открытым один чат, каждый в своём процессе. Core, у которого копия чата старее файла, перечитывает файл и делает изменение поверх него: чужой ответ не пропадает. Пока ход сессии выполняет другой процесс (`external_turn`), `session.message`, `session.compact`, `session.rewind`, `session.ui_sync`, `session.apply_pending`, `session.discard_pending` и `session.close` отвечают ошибкой `ExecFailed` с `data.holder_pid`; ничего не меняется, вызов можно повторить, когда тот ход закончится.
 
@@ -747,6 +769,21 @@ Response `result`: `{ "sessions": [ { "id", "title", "model", "created_at", "upd
 Клиент до v27 присылает весь чат вместе с ответом, который собрал сам. Такой ответ берётся лишь для сообщения без `turn_id`, под которым у core ответа нет, — то есть записанного до v27.
 
 Response `result`: `{ "session_id": "...", "saved": true }`
+
+### `session.set_meta`
+
+Меняет то, что о чате говорит пользователь: название, закрепление, архив (v29+).
+
+`params`:
+
+- `session_id` (string)
+- `title` (string, optional) — пустое название — ошибка `InvalidParams`
+- `pinned` (bool, optional)
+- `archived` (bool, optional)
+
+Поле, которого нет, не меняется. Response `result`: `{ "meta": { ... } }` — строка чата в том же виде, что в `session.list`.
+
+Работает и во время хода, в том числе хода другого процесса: в файл пишутся только отметки, а ход, сохраняя чат, их не теряет. `updated_at` не сдвигается. Название у чата одно: `title` в `session.ui_sync` меняет его же, остаётся последнее. Закреплённый или архивный чат `retention.sessions` и `retention.session_max_age_days` не удаляют, и в число хранимых он не входит.
 
 ### `session.message`
 
@@ -1381,6 +1418,8 @@ Params:
   "turn_id": "..."
 }
 ```
+
+`kind` (v29) is `"plan"` when the question is `plan_exit`'s — whether to carry out the plan the turn has written — and is absent from every other question.
 
 Expected response (`result`):
 

@@ -44,8 +44,6 @@ type SessionGetParams struct {
 	SessionID string `json:"session_id"`
 }
 
-type SessionListParams struct{}
-
 type SessionUISyncResult struct {
 	SessionID string `json:"session_id"`
 	Saved     bool   `json:"saved"`

@@ -103,6 +103,7 @@ func (c *Core) runLaunched(
 	if err != nil {
 		return nil, nil, nil, err
 	}
+	launch.refusedResume = false
 	out, res, runErr = ag.Run(ctx, history, query)
 	if between != nil {
 		between()

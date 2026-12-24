@@ -257,25 +257,6 @@ func withToolArgs(ui []sessionfile.UIMessage, history []llm.Message) []sessionfi
 	return ui
 }
 
-type SessionListResult struct {
-	Sessions []sessionfile.Meta `json:"sessions"`
-}
-
-// SessionList returns session picker metadata from on-disk v2 snapshots.
-func (c *Core) SessionList(_ SessionListParams) (*SessionListResult, error) {
-	if c == nil {
-		return nil, protocol.NewError(protocol.ExecFailed, "core is nil", nil)
-	}
-	metas, err := sessionfile.ListMeta(c.workspaceRoot)
-	if err != nil {
-		return nil, protocol.NewError(protocol.ExecFailed, err.Error(), nil)
-	}
-	if metas == nil {
-		metas = []sessionfile.Meta{}
-	}
-	return &SessionListResult{Sessions: metas}, nil
-}
-
 type SessionUISyncParams struct {
 	SessionID  string                  `json:"session_id"`
 	Title      string                  `json:"title,omitempty"`
@@ -295,9 +276,6 @@ func (c *Core) SessionUISync(params SessionUISyncParams) (*SessionUISyncResult, 
 	err := c.updateSession(params.SessionID, func(sess *coresession.Session) error {
 		sess.Lock()
 		defer sess.Unlock()
-		if strings.TrimSpace(params.Title) != "" {
-			sess.SetTitle(params.Title)
-		}
 		if strings.TrimSpace(params.Model) != "" {
 			sess.SetModel(params.Model)
 		}
@@ -312,7 +290,16 @@ func (c *Core) SessionUISync(params SessionUISyncParams) (*SessionUISyncResult, 
 			sess.SetCostUSD(params.CostUSD)
 		}
 		sess.LastActivity = time.Now()
-		return sess.Snapshot(c.workspaceRoot)
+		if err := sess.Snapshot(c.workspaceRoot); err != nil {
+			return err
+		}
+		// Last, so that a refused call renames nothing.
+		title := strings.TrimSpace(params.Title)
+		if title == "" || title == sess.Title() {
+			return nil
+		}
+		_, err := sess.ChangeMarks(c.workspaceRoot, func(m *sessionfile.Marks) { m.Title = title })
+		return err
 	})
 	if err != nil {
 		return nil, err
@@ -428,7 +415,6 @@ type (
 	SessionDiscardPendingParams = wire.SessionDiscardPendingParams
 	SessionGetParams            = wire.SessionGetParams
 	SessionHistoryParams        = wire.SessionHistoryParams
-	SessionListParams           = wire.SessionListParams
 	SessionStartParams          = wire.SessionStartParams
 	SessionStartResult          = wire.SessionStartResult
 	SessionUISyncResult         = wire.SessionUISyncResult

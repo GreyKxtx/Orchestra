@@ -500,6 +500,8 @@ func (t *sessionTurn) launchSpec() agentLaunchSpec {
 		EventEnvelope:       t.envelope(),
 		PermissionRequester: p.PermissionRequester,
 		QuestionAsker:       p.QuestionAsker,
+		Session:             t.sess,
+		Resumed:             t.resumed != nil,
 		Attachments:         p.Attachments,
 		UserImages:          t.images,
 		Multimodal:          len(t.images) > 0,
