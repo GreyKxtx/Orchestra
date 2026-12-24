@@ -112,12 +112,58 @@ func dangerousAssignment(name string) bool {
 // that is not literal, a dangerous assignment, output redirection to a file
 // (only /dev/null and descriptor duplication are allowed), and what follows a
 // '$' other than a plain name (see checkDollar).
+func commandsFor(line string, windows bool) ([][]string, error) {
+	return splitLine(line, windows, lineRules{
+		redirect: checkRedirect,
+		command:  func(words []string) ([]string, error) { return literalCommand(words, windows) },
+	})
+}
+
+// lineRules is what a caller of splitLine makes of the parts whose meaning
+// depends on the question asked. An error from either ends the split.
+type lineRules struct {
+	// redirect sees every redirection with its target word.
+	redirect func(op, target string) error
+	// command turns the words of one simple command into what is kept of it;
+	// nothing kept drops the command.
+	command func(words []string) ([]string, error)
+}
+
+// literalCommand drops leading assignments; the first remaining word runs.
+// cmd.exe has none: to it "curl=x" is curl with an argument.
+func literalCommand(words []string, windows bool) ([]string, error) {
+	i := 0
+	for ; i < len(words) && !windows; i++ {
+		name, _, ok := strings.Cut(words[i], "=")
+		if !ok || !isName(name) {
+			break
+		}
+		if dangerousAssignment(name) {
+			return nil, fmt.Errorf("assigning %s changes what runs", name)
+		}
+	}
+	if i == len(words) {
+		return nil, nil
+	}
+	cmd := words[i:]
+	notLiteral := "$*?[]{}~"
+	if windows {
+		notLiteral += "%!"
+	}
+	if strings.ContainsAny(cmd[0], notLiteral) {
+		return nil, fmt.Errorf("command %q is not a literal name", cmd[0])
+	}
+	return cmd, nil
+}
+
+// splitLine splits a shell line into simple commands and refuses the
+// constructs it cannot follow.
 //
 // It lexes line the way the shell that will run it does: sh on Unix,
 // cmd.exe on Windows, where '^' escapes, a backslash and a single quote are
 // ordinary characters — a backslash inside double quotes too — '#' starts no
 // comment, NAME=value is no assignment, and %VAR% / !VAR! expand.
-func commandsFor(line string, windows bool) ([][]string, error) {
+func splitLine(line string, windows bool, rules lineRules) ([][]string, error) {
 	var (
 		cmds    [][]string
 		words   []string
@@ -136,7 +182,7 @@ func commandsFor(line string, windows bool) ([][]string, error) {
 		if pending != "" {
 			op := pending
 			pending = ""
-			return checkRedirect(op, w)
+			return rules.redirect(op, w)
 		}
 		words = append(words, w)
 		return nil
@@ -148,27 +194,11 @@ func commandsFor(line string, windows bool) ([][]string, error) {
 		if pending != "" {
 			return fmt.Errorf("redirection %q has no target", pending)
 		}
-		// Drop leading assignments; the first remaining word runs. cmd.exe
-		// has none: to it "curl=x" is curl with an argument.
-		i := 0
-		for ; i < len(words) && !windows; i++ {
-			name, _, ok := strings.Cut(words[i], "=")
-			if !ok || !isName(name) {
-				break
-			}
-			if dangerousAssignment(name) {
-				return fmt.Errorf("assigning %s changes what runs", name)
-			}
+		cmd, err := rules.command(words)
+		if err != nil {
+			return err
 		}
-		if i < len(words) {
-			cmd := words[i:]
-			notLiteral := "$*?[]{}~"
-			if windows {
-				notLiteral += "%!"
-			}
-			if strings.ContainsAny(cmd[0], notLiteral) {
-				return fmt.Errorf("command %q is not a literal name", cmd[0])
-			}
+		if len(cmd) > 0 {
 			cmds = append(cmds, cmd)
 		}
 		words = nil
@@ -229,7 +259,14 @@ func commandsFor(line string, windows bool) ([][]string, error) {
 				case rs[j] == '\\':
 					if j+1 < len(rs) {
 						j++
-						cur.WriteRune(rs[j])
+						// Inside quotes bash drops the backslash only before
+						// these; "C:\bin\git" keeps its own.
+						if !strings.ContainsRune("$`\"\\\n", rs[j]) {
+							cur.WriteRune('\\')
+						}
+						if rs[j] != '\n' {
+							cur.WriteRune(rs[j])
+						}
 					}
 					continue
 				case rs[j] == '`':
@@ -266,8 +303,9 @@ func commandsFor(line string, windows bool) ([][]string, error) {
 				return nil, err
 			}
 		case c == ';' || c == '\n' || c == '|' || c == '&':
-			if c == '&' && next() == '>' {
-				// &> / &>> redirect stdout and stderr together.
+			if c == '&' && next() == '>' && !windows {
+				// &> / &>> redirect stdout and stderr together. To cmd.exe
+				// the '&' ends the command.
 				if err := endWord(); err != nil {
 					return nil, err
 				}

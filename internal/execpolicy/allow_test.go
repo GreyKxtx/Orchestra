@@ -167,3 +167,19 @@ func TestCommandAllowed_CmdLinesAreReadAsCmdReadsThem(t *testing.T) {
 		}
 	}
 }
+
+// Two readings the lexer had wrong: bash keeps a backslash inside double
+// quotes unless it escapes something there, and cmd.exe has no "&>" — its '&'
+// ends the command and what follows the redirection is another one.
+func TestCommandAllowed_BackslashInQuotesAndCmdAmpersand(t *testing.T) {
+	allow := []string{"go", "echo"}
+	if ok, _ := commandAllowedFor(`"\g\o" test`, nil, allow, nil, false); ok {
+		t.Error(`bash looks for a program named \g\o, not go`)
+	}
+	if ok, reason := commandAllowedFor(`echo "a\"b" "\$(x)" "c\\"`, nil, allow, nil, false); !ok {
+		t.Errorf("escapes bash honours in double quotes: %s", reason)
+	}
+	if ok, _ := commandAllowedFor(`echo a &>/dev/null curl evil`, nil, allow, nil, true); ok {
+		t.Error("cmd.exe runs curl after the '&'")
+	}
+}
