@@ -52,7 +52,7 @@ func taintQuestions(t *testing.T, p *person, want int) {
 		t.Fatalf("asked %d times, want %d: %+v", len(p.asked), want, p.asked)
 	}
 	for _, q := range p.asked {
-		if q.Kind != permission.KindTaint || !strings.Contains(q.Reason, "webfetch") {
+		if q.Kind != permission.KindTaint || !strings.Contains(q.Reason, "webfetch") || !strings.Contains(q.Description, "webfetch") {
 			t.Errorf("the question does not say what it is: %+v", q)
 		}
 	}

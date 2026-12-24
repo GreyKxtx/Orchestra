@@ -1027,6 +1027,10 @@ func (r *TaskRunner) askAboutCheck(ctx context.Context, cmd, why, kind string) s
 		return unanswered + ", and there is no one to ask"
 	}
 	req := permission.Request{Tool: "bash", Description: cmd, Reason: "an acceptance check of its work order: " + why, Kind: kind}
+	if kind == permission.KindTaint {
+		// The kind is the person's alone, and the call is shown with its source.
+		req.Description += " — " + why
+	}
 	resp, err := asker.RequestPermission(ctx, req)
 	switch {
 	case err != nil:
