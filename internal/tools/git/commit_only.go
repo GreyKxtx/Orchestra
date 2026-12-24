@@ -62,13 +62,13 @@ func (c *Client) commitOnly(ctx context.Context, msg string, req GitCommitReques
 				return
 			}
 			// It runs for a commit that was stopped too.
-			if left := locks.during(func() error {
-				return c.gitOnPaths(context.WithoutCancel(ctx), []string{"reset", "-q"}, unknown)
+			if left := locks.during(context.WithoutCancel(ctx), func(ctx context.Context) error {
+				return c.gitOnPaths(ctx, []string{"reset", "-q"}, unknown)
 			}); left != nil {
 				err = errors.Join(err, left)
 			}
 		}()
-		if err := locks.during(func() error {
+		if err := locks.during(ctx, func(ctx context.Context) error {
 			return c.gitOnPaths(ctx, []string{"add", "--intent-to-add"}, unknown)
 		}); err != nil {
 			return nil, err
@@ -82,7 +82,7 @@ func (c *Client) commitOnly(ctx context.Context, msg string, req GitCommitReques
 	var stdout, stderr string
 	var code int
 	made := false
-	if err := locks.during(func() (err error) {
+	if err := locks.during(ctx, func(ctx context.Context) (err error) {
 		stdout, stderr, code, err = c.runCommit(ctx, commitOnTerminal(true), strings.Join(specs, "\x00"), args...)
 		if err != nil {
 			// Stopped in the hook that runs after the commit: it is made, and
@@ -222,15 +222,15 @@ func (c *Client) indexLocks(ctx context.Context) (*indexLocks, error) {
 // the one ours found, and the lock is older than the stop. In doubt it stays:
 // a lock left behind is a message to the user, one taken from a git at work is
 // their commit.
-func (l *indexLocks) during(run func() error) error {
+func (l *indexLocks) during(ctx context.Context, run func(context.Context) error) error {
 	_, held := lstat(l.index)
 	found, _ := lstat(strings.TrimSuffix(l.index, lockSuffix))
 	partial := l.partial()
-	err := run()
-	var ended *endedError
-	if !held && errors.As(err, &ended) {
+	var ended time.Time
+	err := run(context.WithValue(ctx, endedKey{}, &ended))
+	if err != nil && !held && !ended.IsZero() {
 		if now, _ := lstat(strings.TrimSuffix(l.index, lockSuffix)); sameFile(found, now) {
-			l.release(partial, ended.at)
+			l.release(partial, ended)
 		}
 	}
 	return err

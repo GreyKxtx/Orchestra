@@ -663,47 +663,51 @@ func TestGitCommit_KeepsTheTerminalOfAPlainCommit(t *testing.T) {
 
 // A lock is removed only when the git it belongs to is ours and has ended.
 func TestIndexLocks_AnothersStay(t *testing.T) {
+	stopped := func(ctx context.Context, at time.Time) error {
+		*ctx.Value(endedKey{}).(*time.Time) = at
+		return context.Canceled
+	}
 	const settled = 100 * time.Millisecond // well over what a file's time is off by
 	for _, tc := range []struct {
 		name string
 		stay bool
-		run  func(put func(name string)) error
+		run  func(ctx context.Context, put func(name string)) error
 	}{
-		{"ours, ended", false, func(put func(string)) error {
+		{"ours, ended", false, func(ctx context.Context, put func(string)) error {
 			put("index.lock")
 			time.Sleep(settled)
-			return &endedError{context.Canceled, time.Now()}
+			return stopped(ctx, time.Now())
 		}},
-		{"ours failed on it", true, func(put func(string)) error {
+		{"ours failed on it", true, func(ctx context.Context, put func(string)) error {
 			put("index.lock")
 			time.Sleep(settled)
 			return errors.New("index.lock: File exists")
 		}},
-		{"of another git at its hooks", true, func(put func(string)) error {
+		{"of another git at its hooks", true, func(ctx context.Context, put func(string)) error {
 			// Its process runs, as this one does.
 			put("index.lock")
 			put(fmt.Sprintf("next-index-%d.lock", os.Getpid()))
 			time.Sleep(settled)
-			return &endedError{context.Canceled, time.Now()}
+			return stopped(ctx, time.Now())
 		}},
-		{"made after the stop", true, func(put func(string)) error {
+		{"made after the stop", true, func(ctx context.Context, put func(string)) error {
 			at := time.Now()
 			time.Sleep(settled)
 			put("index.lock")
-			return &endedError{context.Canceled, at}
+			return stopped(ctx, at)
 		}},
-		{"made as the stop came", true, func(put func(string)) error {
+		{"made as the stop came", true, func(ctx context.Context, put func(string)) error {
 			put("index.lock")
-			return &endedError{context.Canceled, time.Now()}
+			return stopped(ctx, time.Now())
 		}},
-		{"made after ours wrote the index", true, func(put func(string)) error {
+		{"made after ours wrote the index", true, func(ctx context.Context, put func(string)) error {
 			put("new")
 			put("rename new index")
 			put("index.lock")
 			time.Sleep(settled)
-			return &endedError{context.Canceled, time.Now()}
+			return stopped(ctx, time.Now())
 		}},
-		{"of a git that comes and goes", true, func(put func(string)) error {
+		{"of a git that comes and goes", true, func(ctx context.Context, put func(string)) error {
 			put("index.lock")
 			time.Sleep(settled)
 			go func() {
@@ -711,7 +715,7 @@ func TestIndexLocks_AnothersStay(t *testing.T) {
 				put("other")
 				put("rename other index.lock")
 			}()
-			return &endedError{context.Canceled, time.Now()}
+			return stopped(ctx, time.Now())
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -730,7 +734,7 @@ func TestIndexLocks_AnothersStay(t *testing.T) {
 			}
 			put("index")
 			l := &indexLocks{index: filepath.Join(dir, "index.lock")}
-			if err := l.during(func() error { return tc.run(put) }); err == nil {
+			if err := l.during(t.Context(), func(ctx context.Context) error { return tc.run(ctx, put) }); err == nil {
 				t.Fatal("the error is lost")
 			}
 			_, err := os.Stat(l.index)
@@ -746,7 +750,7 @@ func TestIndexLocks_AnothersStay(t *testing.T) {
 			t.Fatal(err)
 		}
 		time.Sleep(settled)
-		_ = l.during(func() error { return &endedError{context.Canceled, time.Now()} })
+		_ = l.during(t.Context(), func(ctx context.Context) error { return stopped(ctx, time.Now()) })
 		if _, err := os.Stat(l.index); err != nil {
 			t.Error("it was removed")
 		}
@@ -757,7 +761,7 @@ func TestIndexLocks_AnothersStay(t *testing.T) {
 	t.Run("on a file system with coarse times", func(t *testing.T) {
 		l := &indexLocks{index: filepath.Join(t.TempDir(), "index.lock")}
 		at := time.Now()
-		_ = l.during(func() error {
+		_ = l.during(t.Context(), func(ctx context.Context) error {
 			if err := os.WriteFile(l.index, nil, 0o644); err != nil {
 				return err
 			}
@@ -765,12 +769,22 @@ func TestIndexLocks_AnothersStay(t *testing.T) {
 			if err := os.Chtimes(l.index, coarse, coarse); err != nil {
 				return err
 			}
-			return &endedError{context.Canceled, at}
+			return stopped(ctx, at)
 		})
 		if _, err := os.Stat(l.index); err != nil {
 			t.Error("it was removed")
 		}
 	})
+}
+
+// Clients and the agent tell a timeout by its code, which protocol.AsError
+// reads from the error itself and not from one inside it.
+func TestGit_ATimeoutKeepsItsCode(t *testing.T) {
+	r := newCommitRepo(t)
+	_, _, _, err := r.c.runGit(t.Context(), time.Nanosecond, "add", "readme.txt")
+	if pe, ok := protocol.AsError(err); !ok || pe.Code != protocol.ExecTimeout {
+		t.Errorf("got %#v", err)
+	}
 }
 
 // git gives the index up when the commit is made, before the post-commit hook:

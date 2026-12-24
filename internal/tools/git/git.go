@@ -138,12 +138,15 @@ func (c *Client) start(ctx context.Context, r gitRun) (stdout, stderr string, ex
 	}
 
 	if runErr != nil {
+		if at, asked := ctx.Value(endedKey{}).(*time.Time); asked && at.IsZero() && tctx.Err() != nil {
+			*at = <-ended
+		}
 		if errors.Is(tctx.Err(), context.DeadlineExceeded) {
-			return stdout, stderr, -1, &endedError{protocol.NewError(protocol.ExecTimeout,
-				"git command timed out", map[string]any{"args": args}), <-ended}
+			return stdout, stderr, -1, protocol.NewError(protocol.ExecTimeout,
+				"git command timed out", map[string]any{"args": args})
 		}
 		if ctx.Err() != nil {
-			return stdout, stderr, -1, &endedError{fmt.Errorf("git %s was stopped: %w", args[0], ctx.Err()), <-ended}
+			return stdout, stderr, -1, fmt.Errorf("git %s was stopped: %w", args[0], ctx.Err())
 		}
 		var ee *exec.ExitError
 		if errors.As(runErr, &ee) {
@@ -155,14 +158,10 @@ func (c *Client) start(ctx context.Context, r gitRun) (stdout, stderr string, ex
 	return stdout, stderr, 0, nil
 }
 
-// endedError is the error of a git that was not left to finish: it was stopped
-// or took too long.
-type endedError struct {
-	error
-	at time.Time
-}
-
-func (e *endedError) Unwrap() error { return e.error }
+// endedKey is a *time.Time in the context of a git command, set to the moment
+// the first command run under it was stopped or its time was up, if one was not
+// left to finish.
+type endedKey struct{}
 
 // IsGitSafeRef returns true if s contains only characters valid in a git ref.
 func IsGitSafeRef(s string) bool {
