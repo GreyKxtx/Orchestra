@@ -16,9 +16,10 @@
    * The search over saved chats. query "" means "not searching", so the menu
    * draws its tree; hits is what the open cores found in the chats' text, null
    * while they are asked.
-   * @type {{query: string, hits: Array<any>|null}}
+   * failed: a core could not be asked, so the hits are not all there may be.
+   * @type {{query: string, hits: Array<any>|null, failed: boolean}}
    */
-  const sessionSearch = { query: "", hits: null };
+  const sessionSearch = { query: "", hits: null, failed: false };
 
   /**
    * Full-text search across the saved chats of every open project
@@ -30,22 +31,21 @@
     const q = String(query || "").trim();
     sessionSearch.query = q;
     sessionSearch.hits = null;
-    if (!q) {
-      renderProjects();
-      return;
-    }
-    revealSessionList();
-    const asked = [];
-    for (const [projectId, conn] of conns) {
-      if (!conn.isOpen()) continue;
-      asked.push(
-        conn
-          .send("session.search", { query: q, insensitive: true, limit: 50 })
-          .then((r) => ((r && Array.isArray(r.hits) ? r.hits : [])).map((h) => ({ ...h, project_id: projectId })))
-          .catch(() => [])
+    sessionSearch.failed = false;
+    renderProjects();
+    if (!q) return;
+    const asked = known
+      .filter((p) => p.state === "ready" && !p.missing)
+      // Its core is asked over a socket of its own if it has none, which
+      // opens no chat there.
+      .map((p) =>
+        openCore(p.id)
+          .then((conn) => conn.send("session.search", { query: q, insensitive: true, limit: 50 }))
+          .then((r) => ((r && Array.isArray(r.hits) ? r.hits : [])).map((h) => ({ ...h, project_id: p.id })))
+          .catch(() => null)
       );
-    }
-    const found = (await Promise.all(asked)).flat();
+    const answers = await Promise.all(asked);
+    const found = answers.filter(Boolean).flat();
     // A slow search that lands after the person typed on is not an answer.
     if (sessionSearch.query !== q) {
       return;
@@ -53,6 +53,7 @@
     // One row per chat: a chat matching six times is one chat to open, and the
     // first hit carries the snippet worth showing.
     const seen = new Set();
+    sessionSearch.failed = answers.includes(null);
     sessionSearch.hits = found.filter((h) => {
       const key = chatKey(h.project_id, String((h && h.session_id) || ""));
       if (!h.session_id || seen.has(key)) {

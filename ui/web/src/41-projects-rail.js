@@ -43,15 +43,11 @@
    * Put `entries` under `parent`, in order, reusing the nodes already there.
    *
    * The rail repaints on every status flip, and a running turn flips status
-   * constantly, so emptying the list first — which is what it used to do —
-   * cost the user real things. The keyboard focus came off whatever chip they
-   * were on. The chat-search box emptied mid-word: its value only reaches
-   * sessionSearch after a 200 ms debounce, so a repaint inside that window
-   * threw the keystrokes away. And the delete button's "click again to
-   * confirm" lives in a closure, so an armed one silently disarmed.
+   * constantly, so emptying the list first would cost the user real things: the
+   * keyboard focus, and whatever a node's listeners closed over.
    *
    * Matching by key keeps every node that is still wanted, along with its
-   * focus, its caret, its listeners and whatever those listeners closed over.
+   * focus, its caret and its listeners.
    * Each entry renders from the node it had last time, or from nothing on the
    * first paint; a key no entry claims is removed — first, so the rows after
    * it stay where they are instead of being moved over it.
@@ -345,16 +341,18 @@
    * What a project's list has to say for itself: that it is being read, could
    * not be, or is not all of it. A list that failed is never an empty one.
    */
-  function listNotes(out, projectId, count) {
+  function listNotes(out, projectId, count, name) {
     const state = listStates.get(projectId);
+    // Among other projects' chats a note says whose it is.
+    const say = (note) => (name ? i18n("menu.note_of", { name, note }) : note);
     if (state?.busy && !count) {
-      out.push({ key: "load:" + projectId, kind: "note", projectId, text: i18n("menu.loading") });
+      out.push({ key: "load:" + projectId, kind: "note", projectId, text: say(i18n("menu.loading")) });
     } else if (state?.error) {
       out.push({
         key: "error:" + projectId,
         kind: "note",
         projectId,
-        text: i18n("menu.list_failed", { reason: state.error }),
+        text: say(i18n("menu.list_failed", { reason: state.error })),
         action: "retry",
         label: i18n("menu.retry"),
       });
@@ -363,7 +361,7 @@
         key: "partial:" + projectId,
         kind: "note",
         projectId,
-        text: i18n("menu.partial"),
+        text: say(i18n("menu.partial")),
         action: "rest",
         label: i18n("menu.load_rest"),
       });
@@ -397,7 +395,14 @@
       const row = rows.find((r) => r.id === hit.project_id);
       out.push({ key: "c:" + key, kind: "chat", chat, project: row?.name || "", snippet: String(hit.snippet || "").trim() });
     }
-    if (out.length === 1) {
+    const found = out.length > 1;
+    // "Nothing matches" is said only when everything has been looked at.
+    const busy = sessionSearch.hits === null || rows.some((r) => listStates.get(r.id)?.busy);
+    const short = rows.some((r) => listStates.get(r.id)?.error || listStates.get(r.id)?.partial);
+    if (busy) out.push({ key: "searching", kind: "note", text: i18n("menu.searching") });
+    else if (sessionSearch.failed) out.push({ key: "unsearched", kind: "note", text: i18n("menu.search_failed") });
+    for (const row of rows) listNotes(out, row.id, 1, row.name);
+    if (!found && !busy && !short && !sessionSearch.failed) {
       out.push({ key: "no-hits", kind: "note", text: i18n("rail.no_match", { q: sessionSearch.query }) });
     }
     return out;
@@ -428,10 +433,14 @@
     if (menuFlat()) {
       for (const row of rows) {
         wantList(row.id);
-        listNotes(out, row.id, all.get(row.id).length);
+        listNotes(out, row.id, all.get(row.id).length, row.name);
       }
       const chats = rest(every);
-      if (!every.length) out.push({ key: "empty", kind: "note", text: i18n("rail.no_sessions") });
+      const unsure = rows.some((r) => {
+        const state = listStates.get(r.id);
+        return state?.busy || state?.error || state?.partial;
+      });
+      if (!every.length && !unsure) out.push({ key: "empty", kind: "note", text: i18n("rail.no_sessions") });
       withDays(out, chats, "flat", { flat: true });
       return out;
     }
@@ -684,9 +693,12 @@
   /** The project on screen when the menu was drawn last. */
   let drawnProject = "";
 
+  /** @param {any} list */
+  const treeItems = (list) => (list.querySelectorAll ? Array.from(list.querySelectorAll('[role="treeitem"]')) : []);
+
   /** One row of the tree takes Tab; the arrows move from there. */
   function placeTabStop(list) {
-    const items = list.querySelectorAll ? Array.from(list.querySelectorAll('[role="treeitem"]')) : [];
+    const items = treeItems(list);
     if (!items.length) return;
     const stop =
       items.find((n) => n === document.activeElement || n.contains(document.activeElement)) ||
@@ -787,7 +799,17 @@
     if (search && document.activeElement !== search && search.value !== sessionSearch.query) {
       search.value = sessionSearch.query;
     }
+    const before = treeItems(list);
+    const held = before.findIndex((n) => n === document.activeElement || n.contains(document.activeElement));
     UI.list(list, menuEntries(rows), (e) => e.key, makeEntry, updateEntry);
+    // A field whose row left the list is not to come back with it.
+    if (renaming && list.querySelector && !list.querySelector(".mn-rename")) renaming = null;
+    // The row that had the focus is gone: the next one has it, or the one
+    // before, and not the page.
+    if (held >= 0 && !before[held].isConnected) {
+      const next = before.slice(held + 1).find((n) => n.isConnected) || before.slice(0, held).reverse().find((n) => n.isConnected);
+      next?.focus();
+    }
     placeTabStop(list);
     drawUndo();
   }

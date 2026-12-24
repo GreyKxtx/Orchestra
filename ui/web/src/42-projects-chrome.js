@@ -205,10 +205,19 @@
       ev.preventDefault();
       moveRecent(step);
     });
-    const popup = UI.popup(anchor, box, { onClose: () => (recentList = null) });
+    // A popup with no place for it closes before this returns.
+    let gone = false;
+    const popup = UI.popup(anchor, box, {
+      onClose: () => {
+        gone = true;
+        recentList = null;
+      },
+    });
+    if (gone) return false;
     recentList = { rows, close: popup.close, held };
     // Ctrl+Tab once goes to the chat before this one.
     rows[held && rows.length > 1 ? 1 : 0]?.focus();
+    return true;
   }
 
   function moveRecent(step) {
@@ -221,13 +230,17 @@
   if (document.addEventListener) {
     document.addEventListener("keydown", (ev) => {
       if (ev.key !== "Tab" || !ev.ctrlKey || ev.altKey || ev.metaKey) return;
-      // The search field: it does not scroll away, and there is room under it.
-      const anchor = document.getElementById("mn-search");
-      if (!anchor || !currentProjectId) return;
-      ev.preventDefault();
-      if (recentList) return moveRecent(ev.shiftKey ? -1 : 1);
-      showRail(true);
-      openRecent(anchor, true);
+      if (!currentProjectId) return;
+      if (recentList) {
+        ev.preventDefault();
+        return moveRecent(ev.shiftKey ? -1 : 1);
+      }
+      // A menu that is over the chat is raised; one the person folded stays so.
+      if (railAlone()) showRail(true);
+      // The search field does not scroll away and has room under it; a folded
+      // menu has only its mark.
+      const anchor = document.getElementById(!railAlone() && railCollapsed() ? "rail-brand" : "mn-search");
+      if (anchor && openRecent(anchor, true)) ev.preventDefault();
     });
     document.addEventListener("keyup", (ev) => {
       if (ev.key !== "Control" || !recentList?.held) return;
@@ -322,8 +335,14 @@
     recent: (b) => openRecent(b, false),
     "new-chat": (b) => startChatIn(b.dataset.projectId || ""),
     "show-all": (b) => {
+      const list = document.getElementById("project-rail-list");
+      const had = new Set(treeItems(list).map((n) => n.dataset.key));
       showingAll.add(b.dataset.projectId);
       renderProjects();
+      // The focus goes to the first of the chats that were asked for.
+      treeItems(list)
+        .find((n) => n.dataset.sessionId && n.dataset.projectId === b.dataset.projectId && !had.has(n.dataset.key))
+        ?.focus();
     },
     retry: (b) => void loadList(b.dataset.projectId),
     rest: (b) => void loadRest(b.dataset.projectId),
