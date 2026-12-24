@@ -382,7 +382,8 @@
   /**
    * A host with a place of its own for the views beside the chat; the web
    * client has one (ui/web/src/46-chat-views.js), the VS Code panel does not.
-   * @type {{show: (view: string) => void, shown: (view: string) => boolean, agents: (n: number, running: boolean) => void} | null}
+   * @type {{show: (view: string) => void, shown: (view: string) => boolean, reviewKey: (target: any) => boolean, agents: (n: number, running: boolean) => void} | null}
+   * reviewKey: whether a key pressed on `target` may be the review list's (05a)
    */
   let viewHost = null;
 

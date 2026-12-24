@@ -564,7 +564,7 @@
   function isDiffReviewKey(e) {
     if (!pendingExpanded || !pendingState.diff.length || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return false;
     const view = appViewEl?.dataset.view;
-    if (view && view !== "chat") return false;
+    if (viewHost ? !viewHost.reviewKey(e.target) : view && view !== "chat") return false;
     const on = (/** @type {string} */ what) => Boolean(/** @type {Element} */ (e.target)?.closest?.(what));
     return !on("input, textarea, select, [contenteditable]") && (e.key !== "Enter" || !on("button, a, [role=\"button\"]"));
   }

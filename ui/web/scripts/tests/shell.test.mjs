@@ -12,6 +12,8 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 /** A page with the frame up and two tabs of the test's own in it. */
 async function shell(opts = {}) {
   const b = loadBundle({ dom: true, window: { innerWidth: 1440 }, ...opts });
+  // As in the page: an Escape is not for a dialog that is closed.
+  b.elementById("rail-settings-modal").hidden = true;
   const panel = b.globalFn("__orchPanel");
   assert.ok(panel, "the bundle does not offer the panel");
   const calls = [];
@@ -361,13 +363,15 @@ test("the columns keep their least widths, in the page's own pixels", async () =
   assert.equal(fit({ page: 760 }).fit, "single");
   assert.equal(fit({ page: 761 }).fit, "over");
   assert.equal(fit({ page: 1100 }).fit, "over");
-  for (const page of [1101, 1200, 1440, 2560]) {
+  for (const page of [761, 800, 1000, 1100, 1101, 1200, 1440, 2560]) {
     for (const menu of [74, 208, 282, 420]) {
       for (const want of [0, 100, 380, 5000]) {
         const got = fit({ page, menu, want, open: true });
-        assert.equal(got.fit, "wide");
+        assert.equal(got.fit, page > 1100 ? "wide" : "over");
         assert.ok(got.panel >= 380, `panel ${got.panel} at ${page}`);
-        assert.ok(page - Math.min(menu, got.menuMax) - got.panel >= 420, `chat too narrow at ${page}/${menu}/${want}`);
+        // Over the chat the panel has all that the menu leaves; so has the chat.
+        const chat = page - Math.min(menu, got.menuMax) - (got.fit === "wide" ? got.panel : 0);
+        assert.ok(chat >= 420, `chat too narrow at ${page}/${menu}/${want}`);
         assert.ok(got.menuMax >= 208);
       }
     }
@@ -445,4 +449,300 @@ test("the tabs are worked from the keyboard", async () => {
   at().dispatchEvent({ type: "keydown", key: "Delete" });
   assert.deepEqual(names(), ["changes", "map"]);
   assert.ok(doc.activeElement === at(), "the focus was lost with the tab");
+});
+
+/** What the console is told while `run` goes on. */
+async function complaints(b, run) {
+  const said = [];
+  const real = console.error;
+  console.error = (...a) => said.push(a.map(String).join(" "));
+  try {
+    await run();
+    await settled();
+  } finally {
+    console.error = real;
+  }
+  return said;
+}
+
+for (const hook of ["mount", "onShow", "onHide", "onMove", "onClose", "badge"]) {
+  for (const [how, fail] of [["throws", () => { throw new Error("broken view"); }], ["rejects", () => Promise.reject(new Error("broken view"))]]) {
+    test(`a view whose ${hook} ${how} does not lock the panel`, async () => {
+      const { b, panel, calls, add } = await shell();
+      add("bad", { [hook]: fail });
+      const running = animated(b, side(b));
+      const said = await complaints(b, async () => {
+        panel.toggle(false);
+        await wait(300);
+        panel.open("bad");
+        await wait(300);
+        panel.open("one");
+        await settled();
+        panel.open("bad");
+        await settled();
+        panel.close("bad");
+        await settled();
+        panel.open("two");
+      });
+      assert.ok(said.some((l) => l.includes("bad." + hook)), "nobody was told: " + said.join("; "));
+      assert.ok(running.length);
+      assert.equal(panel.moving(), false);
+      assert.equal(panel.current(), "two");
+      assert.equal(calls.at(-1), "show two");
+    });
+  }
+}
+
+for (const hook of ["mount", "onShow"]) {
+  for (const later of [false, true]) {
+    test(`a tab says that its view did not open and tries again: ${hook}${later ? ", later" : ""}`, async () => {
+      const { b, panel, add } = await shell();
+      let sound = false;
+      const got = [];
+      add("bad", {
+        mount(host) {
+          host.append("half");
+          if (hook === "mount" && !sound) {
+            if (!later) throw new Error("no");
+            return Promise.reject(new Error("no"));
+          }
+        },
+        onShow(args) {
+          got.push(args);
+          if (hook === "onShow" && !sound) {
+            if (!later) throw new Error("no");
+            return Promise.reject(new Error("no"));
+          }
+        },
+      });
+      await complaints(b, async () => panel.open("bad", { file: "a" }));
+      const host = side(b).querySelector("#pn-view-bad");
+      assert.match(host.querySelector(".pn-broken").textContent, /could not open/);
+      sound = true;
+      host.querySelector(".pn-broken button").click();
+      await settled();
+      assert.ok(!host.querySelector(".pn-broken"));
+      assert.equal(host.textContent, "half", "a failed mount left its half behind");
+      assert.deepEqual(plain(got.at(-1)), { file: "a" });
+    });
+  }
+}
+
+test("a view that takes longer to go than the panel to move does not hold the panel", async () => {
+  const { b, panel, add } = await shell();
+  let gone = () => {};
+  add("slow", { onHide: () => new Promise((r) => (gone = r)) });
+  panel.toggle(false);
+  await settled();
+  const running = animated(b, side(b));
+  panel.open("slow");
+  assert.equal(panel.moving(), true);
+  panel.open("one");
+  running[0].onfinish();
+  await settled();
+  gone();
+  await settled();
+  assert.equal(panel.moving(), false, "the end came while nobody listened");
+  assert.equal(panel.current(), "one");
+});
+
+test("a menu folded back before it has moved leaves nothing moving", async () => {
+  const { b, panel, key } = await shell();
+  const app = b.elementById("app");
+  animated(b, side(b), app);
+  const lefts = [282, 74, 282, 282];
+  app.getBoundingClientRect = () => ({ left: lefts.shift() ?? 282, top: 0, width: 500, height: 500, right: 0, bottom: 0 });
+  key({ code: "KeyB", key: "b", ctrlKey: true });
+  assert.equal(panel.moving(), true);
+  key({ code: "KeyB", key: "b", ctrlKey: true });
+  assert.equal(panel.moving(), false);
+});
+
+test("after a project switch the next tab waits for the last one to be gone", async () => {
+  const b = loadBundle({ dom: true, window: { innerWidth: 1440 } });
+  b.setFetchResponder((url) => (/ui-state/.test(url) ? {} : TWO));
+  const panel = b.globalFn("__orchPanel");
+  const calls = [];
+  let gone = () => {};
+  panel.register({ id: "one", icon: "read", titleKey: "files.title", mount() {}, onShow() {},
+    onHide: () => new Promise((r) => (gone = () => (calls.push("gone"), r()))) });
+  panel.register({ id: "changes", icon: "diff", titleKey: "panel.changes", fixed: true, mount() {}, onShow: () => calls.push("changes") });
+  await settled();
+  await handshakeFor(b, "A");
+  panel.open("one");
+  await settled();
+  calls.length = 0;
+  dispatch(b, { type: "switchProject", projectId: "B" });
+  await settled();
+  assert.deepEqual(calls, [], "the next tab came up under the page of the last");
+  gone();
+  await settled();
+  assert.deepEqual(calls, ["gone", "changes"]);
+});
+
+test("what is done before the project's settings arrive is added to them", async () => {
+  let answer = () => {};
+  const store = {};
+  const b = loadBundle({ dom: true, window: { innerWidth: 1440 }, uiState: { theme: "dark" } });
+  b.setFetchResponder((url, init) => {
+    if (!/ui-state/.test(url)) return { projects: [{ id: "p-default", path: "/w", name: "w", state: "ready", sessions: 0 }] };
+    if (init.method === "PATCH") return Object.assign(store, JSON.parse(init.body)), {};
+    return /scope=p-default/.test(url) ? new Promise((r) => (answer = r)) : {};
+  });
+  const panel = b.globalFn("__orchPanel");
+  for (const id of ["one", "two", "three"]) panel.register({ id, icon: "read", titleKey: "files.title", mount() {} });
+  await settled();
+  panel.open("three");
+  panel.setWidth(500);
+  await wait(350);
+  assert.equal(store["panel.tabs"], undefined, "the saved tabs were written over");
+  answer({ "panel.tabs": '["one","two"]', "panel.current": "one", "panel.open": "1", "panel.width": "700" });
+  await wait(350);
+  assert.deepEqual(plain(panel.tabs()), ["changes", "map", "one", "two", "three"]);
+  assert.equal(panel.current(), "three");
+  assert.equal(panel.width(), 500);
+  assert.deepEqual(JSON.parse(store["panel.tabs"]), ["one", "two", "three"]);
+});
+
+test("a terminal opened by a click has nothing to go back to", async () => {
+  const { window } = shellProgram();
+  const { panel, key } = await shell({ window });
+  const tick = { code: "Backquote", key: "`", ctrlKey: true };
+  panel.open("map");
+  key(tick);
+  panel.open("one");
+  panel.open("terminal");
+  key(tick);
+  assert.equal(panel.current(), "", "it went back to what was there the time before");
+});
+
+test("one Escape does one thing, the innermost first", async () => {
+  const { b, panel, key, doc } = await shell({ window: { innerWidth: 760 } });
+  const rail = b.elementById("project-rail");
+  const esc = { key: "Escape", code: "Escape" };
+  key({ code: "KeyB", key: "b", ctrlKey: true });
+  const search = rail.appendChild(doc.createElement("input"));
+  search.value = "core";
+  search.addEventListener("keydown", () => (search.value = ""));
+  key(esc, search);
+  assert.equal(rail.dataset.over, "true", "clearing the search closed the menu as well");
+  key(esc, search);
+  assert.notEqual(rail.dataset.over, "true");
+
+  let selected = true;
+  panel.register({ id: "pick", icon: "read", titleKey: "files.title", mount() {}, holdsEscape: () => selected });
+  doc.addEventListener("keydown", () => (selected = false));
+  panel.open("pick");
+  key(esc);
+  assert.equal(panel.current(), "pick", "dropping the selection closed the panel as well");
+  key(esc);
+  assert.equal(panel.current(), "");
+});
+
+test("what is covered cannot be reached, and gets its focus back", async () => {
+  const { b, panel, doc, key } = await shell({ window: { innerWidth: 1100 } });
+  const [app, wrap, input, viewer] = ["app", "composer-wrap", "input", "diff-viewer"].map((id) => b.elementById(id));
+  const ask = b.elementById("overlay");
+  ask.classList.add("hidden");
+  wrap.append(input);
+  app.append(wrap, viewer);
+  input.focus();
+  panel.open("one");
+  assert.equal(wrap.inert, true, "a message can be sent from under the panel");
+  assert.ok(!viewer.inert, "what lies over everything is shut as well");
+  assert.ok(side(b).contains(doc.activeElement));
+  assert.equal(side(b).inert, false);
+  const said = () => side(b).querySelector('.pn-head [role="status"]').textContent;
+  assert.equal(said(), "");
+  ask.classList.remove("hidden");
+  panel.refresh("one");
+  assert.equal(said(), "Chat asks you");
+  assert.equal(side(b).querySelector(".pn-back-ask").hidden, false);
+  ask.classList.add("hidden");
+  key({ key: "Escape", code: "Escape" });
+  assert.equal(wrap.inert, false);
+  assert.ok(doc.activeElement === input, "the focus did not come back");
+
+  // A question that came meanwhile is what the person goes back for.
+  panel.open("one");
+  ask.classList.remove("hidden");
+  const answer = doc.createElement("button");
+  ask.querySelector = () => answer;
+  wrap.append(answer);
+  side(b).querySelector(".pn-back").click();
+  assert.ok(doc.activeElement === answer);
+  ask.classList.add("hidden");
+
+  // The menu over the chat, and the widened panel.
+  b.resizeWindow(760);
+  key({ code: "KeyB", key: "b", ctrlKey: true });
+  assert.equal(wrap.inert, true, "the chat takes keys under the menu");
+  key({ key: "Escape", code: "Escape" });
+  assert.equal(wrap.inert, false);
+  b.resizeWindow(1440);
+  panel.open("one");
+  assert.equal(wrap.inert, false);
+  side(b).querySelector(".pn-max").click();
+  assert.equal(wrap.inert, true);
+  side(b).querySelector(".pn-back").click();
+  assert.equal(wrap.inert, false);
+  assert.equal(panel.current(), "one");
+});
+
+test("a menu folded in a wide window is whole where there is room for one thing", async () => {
+  const { b, key } = await shell();
+  const rail = b.elementById("project-rail");
+  key({ code: "KeyB", key: "b", ctrlKey: true });
+  assert.equal(rail.dataset.collapsed, "true");
+  b.resizeWindow(760);
+  assert.equal(rail.dataset.collapsed, "false", "only the strip of projects would fill the window");
+  key({ code: "KeyB", key: "b", ctrlKey: true });
+  assert.equal(rail.dataset.over, "true");
+  b.resizeWindow(1440);
+  assert.equal(rail.dataset.collapsed, "true", "the wide window forgot that its menu was folded");
+});
+
+test("the review list's keys are not pressed from beside the chat, nor under what covers it", async () => {
+  const { b, panel, doc, views } = await shell();
+  b.deliver({ jsonrpc: "2.0", method: "agent/event", params: { type: "pending_ops", session_id: "s-1", data: {
+    ops: [{ op: "file.write_atomic", path: "a.go" }], diff: [{ path: "a.go", before: "", after: "a" }], applied: false } } });
+  await tick();
+  b.elementById("pending-toggle-btn").click();
+  const count = () => b.sent.filter((m) => /session\.(apply|discard)_pending/.test(m.method)).length;
+  panel.open("one");
+  const menuButton = b.elementById("project-rail").appendChild(doc.createElement("button"));
+  for (const from of [views.one, side(b).querySelector('[role="tab"]'), menuButton]) {
+    for (const k of ["x", "a", "Enter"]) from.dispatchEvent({ type: "keydown", key: k });
+  }
+  await tick();
+  assert.equal(count(), 0, "a key pressed beside the chat settled its files");
+  b.resizeWindow(1100);
+  panel.open("one");
+  doc.body.dispatchEvent({ type: "keydown", key: "x" });
+  await tick();
+  assert.equal(count(), 0, "a key settled files nobody sees");
+  panel.toggle(false);
+  doc.body.dispatchEvent({ type: "keydown", key: "x" });
+  await tick();
+  assert.equal(count(), 1);
+});
+
+test("the agent opens a page and the person's focus stays", async () => {
+  for (const innerWidth of [1440, 1100]) {
+    for (const url of ["https://example.com", "   "]) {
+      const { tauri } = desktop();
+      const { b, panel, doc } = await shell({ tauri, window: { innerWidth } });
+      b.globalFn("__orchBrowserAgentSet")({ drive: true });
+      const input = b.elementById("input");
+      input.focus();
+      void b.globalFn("__orchBrowserPanelOp")("navigate", { url }).catch(() => {});
+      await settled();
+      assert.equal(panel.current(), "browser");
+      assert.ok(doc.activeElement === input, `the focus was moved at ${innerWidth}`);
+    }
+  }
+  const { tauri } = desktop();
+  const { b, panel, doc } = await shell({ tauri });
+  panel.open("browser");
+  assert.ok(doc.activeElement === side(b).querySelector(".browser-url"), "a person who opens it types an address");
 });

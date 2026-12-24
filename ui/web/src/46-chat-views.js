@@ -26,6 +26,7 @@
         onShow() {
           if (view === "subagents") renderSubagents();
         },
+        holdsEscape: () => view === "subagents" && Boolean(saView.selected),
         badge: () =>
           view === "subagents" && count
             ? { text: String(count), label: subagentsSummary(), live: running }
@@ -39,6 +40,8 @@
         else panel.showChat();
       },
       shown: (view) => (tabs[view] ? panel.current() === tabs[view] : true),
+      // Beside the chat stands what has keys of its own.
+      reviewKey: (target) => !panel.covers() && !target?.closest?.("#side-panel, #project-rail, .ui-popup, .rail-modal, [popover]"),
       agents(n, busy) {
         count = n;
         running = busy;

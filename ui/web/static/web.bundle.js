@@ -141,6 +141,8 @@
       "panel.show": "Show the panel (Ctrl + J)",
       "panel.max": "Widen over the chat",
       "panel.unmax": "Back to the usual width",
+      "panel.failed": "This view could not open.",
+      "panel.retry": "Try again",
       "desk.start": "Start the terminal",
       "desk.start_note": "The terminal is not running.",
       "desk.ended": "Shell exited. Restart to reconnect.",
@@ -1184,7 +1186,7 @@
       "panel.map": "Карта",
       "panel.terminal": "Терминал",
       "panel.log": "Журнал",
-      "panel.agents": "Агенты",
+      "panel.agents": "Помощники",
       "panel.add": "Открыть вкладку",
       "panel.close_tab": "Закрыть вкладку: {name}",
       "panel.width": "Ширина панели справа",
@@ -1192,6 +1194,8 @@
       "panel.show": "Показать панель (Ctrl + J)",
       "panel.max": "Развернуть поверх чата",
       "panel.unmax": "Вернуть обычную ширину",
+      "panel.failed": "Не удалось открыть вкладку.",
+      "panel.retry": "Попробовать снова",
       "desk.start": "Запустить терминал",
       "desk.start_note": "Терминал не запущен.",
       "desk.ended": "Сеанс завершён. Нажмите «Перезапустить оболочку».",
@@ -2825,6 +2829,9 @@
       return node;
     }
 
+    /** What the page opens over everything and takes the window for itself. */
+    const MODAL = ".rail-modal:not([hidden]), #diff-viewer:not(.hidden), #image-preview:not(.hidden), dialog[open]";
+
     // ---- what floats, and the browser view under it ---------------------------
 
     /**
@@ -3168,7 +3175,7 @@
       );
     }
 
-    return { el, popup, closeIn, toast, grip, list, popupRects: () => browserPopupRects() };
+    return { MODAL, el, popup, closeIn, toast, grip, list, popupRects: () => browserPopupRects() };
   })();
 
   // For the tests, as in 65-browser-panel.js.
@@ -7323,7 +7330,7 @@
   function isDiffReviewKey(e) {
     if (!pendingExpanded || !pendingState.diff.length || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return false;
     const view = appViewEl?.dataset.view;
-    if (view && view !== "chat") return false;
+    if (viewHost ? !viewHost.reviewKey(e.target) : view && view !== "chat") return false;
     const on = (/** @type {string} */ what) => Boolean(/** @type {Element} */ (e.target)?.closest?.(what));
     return !on("input, textarea, select, [contenteditable]") && (e.key !== "Enter" || !on("button, a, [role=\"button\"]"));
   }
@@ -11051,7 +11058,8 @@
   /**
    * A host with a place of its own for the views beside the chat; the web
    * client has one (ui/web/src/46-chat-views.js), the VS Code panel does not.
-   * @type {{show: (view: string) => void, shown: (view: string) => boolean, agents: (n: number, running: boolean) => void} | null}
+   * @type {{show: (view: string) => void, shown: (view: string) => boolean, reviewKey: (target: any) => boolean, agents: (n: number, running: boolean) => void} | null}
+   * reviewKey: whether a key pressed on `target` may be the review list's (05a)
    */
   let viewHost = null;
 
@@ -17281,6 +17289,346 @@
     setActiveConn(ensureConn(currentProjectId));
     renderProjects();
   })();
+  // ---- how the panel and the menu move ------------------------------------------
+  //
+  // The columns take their new widths at once and what is on screen glides from
+  // where it was. The chat is laid out again a single time: a column that changed
+  // its width in every frame would wrap a long talk anew in each.
+
+  /** Long enough to be followed, short enough not to be waited for. */
+  const PANEL_SLIDE = 180;
+
+  /** @param {{box: any, app: any}} o the panel and the chat */
+  function createPanelMotion({ box, app }) {
+    /** @type {any[]} */
+    let slides = [];
+    /** The panel itself is on its way, in or out. */
+    let sliding = false;
+    /** Tells who waits: true at the movement's own end, false when it is cut short. @type {(whole: boolean) => void} */
+    let tell = () => {};
+    /** Kept after it is told, so one who asks late does not wait for ever. */
+    let ended = Promise.resolve(true);
+
+    const calm = () => Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+
+    /**
+     * @param {() => void} change what gives the columns their new widths
+     * @param {{still: boolean, talk: boolean, panel?: {on: boolean, seen: boolean}}} o
+     *   talk: the chat's text moves inside its column; panel: where the panel
+     *   goes and whether it was on screen, when it is the panel that moves
+     * @returns {boolean} whether anything is moving now
+     */
+    function glide(change, { still, talk, panel }) {
+      if (still || calm() || !box.animate) {
+        stop();
+        change();
+        return false;
+      }
+      const z = rootZoom();
+      const parts = talk ? ["messages", "composer-wrap"].map((id) => document.getElementById(id)) : [];
+      const middle = (n) => {
+        const r = n.getBoundingClientRect();
+        return r.left + r.width / 2;
+      };
+      const left = (n) => n.getBoundingClientRect().left;
+      const was = { app: left(app), parts: parts.map(middle), panel: left(box) };
+      const seen = panel && (panel.seen || sliding);
+      const log = parts[0];
+      const atEnd = log && log.scrollHeight - log.scrollTop - log.clientHeight < 2;
+      stop();
+      change();
+      if (atEnd) log.scrollTop = log.scrollHeight;
+      const shift = was.app - left(app);
+      const run = (node, from, to) => {
+        if (!node.animate || Math.abs(from - to) < 1) return;
+        slides.push(node.animate([{ transform: `translateX(${from / z}px)` }, { transform: `translateX(${to / z}px)` }], {
+          duration: PANEL_SLIDE,
+          easing: "cubic-bezier(0.2, 0.8, 0.2, 1)",
+          fill: "both",
+        }));
+      };
+      if (panel) {
+        const at = box.getBoundingClientRect();
+        run(box, seen ? was.panel - at.left : at.width || z, panel.on ? 0 : at.width || z);
+        sliding = slides.length > 0;
+        box.dataset.sliding = String(sliding);
+      }
+      run(app, shift, 0);
+      parts.forEach((n, i) => run(n, was.parts[i] - middle(n) - shift, 0));
+      if (!slides.length) return false;
+      ended = new Promise((r) => (tell = r));
+      const mine = tell;
+      slides[0].onfinish = () => mine(true);
+      // A window that is not drawn never says that the movement ended.
+      setTimeout(() => mine(true), PANEL_SLIDE + 60);
+      return true;
+    }
+
+    /** Everything is where it belongs, whether it got there by itself or not. */
+    function stop() {
+      const old = slides;
+      slides = [];
+      for (const a of old) a.cancel();
+      sliding = false;
+      box.dataset.sliding = "false";
+      tell(false);
+    }
+
+    return { glide, stop, active: () => slides.length > 0, ended: () => ended };
+  }
+  // ---- what lies over the chat, and the focus -------------------------------------
+  //
+  // The panel, or the menu in a narrow window, may cover the chat. What nobody
+  // sees takes no key: a message could be sent from there unseen. It is inert,
+  // and has its focus back when it is seen again.
+
+  /** What the chat's markup holds and lays over the whole window. */
+  const OVER_ALL = ["diff-viewer", "image-preview"];
+
+  /**
+   * @param {{box: any, app: any, overlay: any, button: any, menu: () => boolean}} o
+   *   overlay: the question the chat waits with; button: what brings the panel
+   *   back; menu: whether it is the menu that covers the chat
+   */
+  function createPanelCover({ box, app, overlay, button, menu }) {
+    let covered = false;
+    /** What had the focus in the chat. @type {any} */
+    let left = null;
+    /** The panel had the focus when it was told to go. */
+    let returning = false;
+
+    const asks = () => Boolean(overlay && !overlay.classList.contains("hidden"));
+
+    /** Remember what has the focus in the chat. */
+    function keep() {
+      if (app.contains(document.activeElement)) left = document.activeElement;
+    }
+
+    /** The panel is to be there, or to go. @param {boolean} on */
+    function wanted(on) {
+      returning = !on && (returning || box.contains(document.activeElement));
+    }
+
+    /**
+     * The columns have their places.
+     * @param {boolean} now the chat is covered @param {boolean} open the panel is there
+     * @returns {boolean} whether that is news
+     */
+    function set(now, open) {
+      const was = covered;
+      covered = now;
+      if (covered) keep();
+      for (const n of app.children) if (!OVER_ALL.includes(n.id)) n.inert = covered;
+      if (covered) {
+        if (!was && left && menu()) railFold?.focus({ preventScroll: true });
+        return !was;
+      }
+      const at = document.activeElement;
+      const lost = !at || at === document.body || Boolean(railAlone() && railColumn?.contains(at));
+      if ((was && lost) || (returning && !open)) giveBack(was);
+      left = null;
+      if (!open) returning = false;
+      return was;
+    }
+
+    /** To the question that waits, to what had the focus before, or to the button. @param {boolean} was covered */
+    function giveBack(was) {
+      const ask = was && asks()
+        ? overlay.querySelector("#overlay-options button, #overlay-input:not(.hidden), #overlay-actions button")
+        : null;
+      for (const n of [ask, left, button.hidden ? null : button]) {
+        if (!n?.isConnected) continue;
+        n.focus({ preventScroll: true });
+        // What is hidden does not take it.
+        if (document.activeElement === n) return;
+      }
+    }
+
+    return { asks, keep, wanted, set, on: () => covered };
+  }
+  // ---- the views in the panel: where they stand and what they are told ----------
+  //
+  // The one place that runs a view's hooks (the contract is in 44-panel.js). A
+  // hook may throw or reject; the panel goes on without it.
+
+  /**
+   * @param {{specs: Map<string, any>, body: any, retry: (goal: any) => void}} o
+   *   body: where the views stand, or null where nothing is drawn; retry: open
+   *   again what did not open
+   */
+  function createPanelViews({ specs, body, retry }) {
+    /** @type {Map<string, {node: any, mounted: boolean, tries: number, notice: any}>} */
+    const hosts = new Map();
+    /** The view that had onShow and not yet onHide. */
+    let up = "";
+    let moving = false;
+
+    /**
+     * Run a hook of a view. What goes wrong in it stays its own trouble: the
+     * panel goes on, and `broke` hears of it.
+     * @param {string} id @param {string} hook @param {any[]} [args] @param {() => void} [broke]
+     */
+    function tell(id, hook, args = [], broke) {
+      const trouble = (err) => {
+        console.error(`panel: ${id}.${hook}`, err);
+        broke?.();
+      };
+      try {
+        const said = specs.get(id)?.[hook]?.(...args);
+        return typeof said?.then === "function" ? said.then((v) => v, trouble) : said;
+      } catch (err) {
+        trouble(err);
+        return undefined;
+      }
+    }
+
+    /** The view in front goes. @returns {Promise<any> | null} what it asks to be waited for */
+    function leave() {
+      const id = up;
+      up = "";
+      const host = hosts.get(id);
+      if (host) UI.closeIn(host.node);
+      if (moving) tell(id, "onMove", [false]);
+      const held = tell(id, "onHide");
+      return typeof held?.then === "function" ? held : null;
+    }
+
+    /** @param {string} id */
+    function hostOf(id) {
+      let host = hosts.get(id);
+      if (!host) {
+        const node = UI.el("div", "pn-view");
+        node.id = "pn-view-" + id;
+        node.setAttribute("role", "tabpanel");
+        node.setAttribute("aria-labelledby", "pn-tab-" + id);
+        host = { node, mounted: false, tries: 0, notice: null };
+        hosts.set(id, host);
+        body?.append(node);
+      }
+      return host;
+    }
+
+    /** Show a view, for the first time or again. @param {{id: string, args: any, restored: boolean, agent: boolean}} goal */
+    function enter(goal) {
+      const { id } = goal;
+      const host = hostOf(id);
+      const attempt = ++host.tries;
+      host.notice?.remove();
+      host.notice = null;
+      delete host.node.dataset.broken;
+      for (const [other, h] of hosts) h.node.hidden = other !== id;
+      // A refusal that comes late may be of an attempt already made good.
+      const broke = () => attempt === host.tries && showBroken(host, goal);
+      if (!host.mounted) {
+        host.mounted = true;
+        host.node.replaceChildren();
+        tell(id, "mount", [host.node], () => {
+          host.mounted = false;
+          broke();
+        });
+        if (!host.mounted) {
+          up = "";
+          return;
+        }
+      }
+      if (up !== id) {
+        up = id;
+        if (moving) tell(id, "onMove", [true]);
+      }
+      tell(id, "onShow", [goal.args, { restored: goal.restored, agent: goal.agent }], broke);
+    }
+
+    /** The view did not open: say so in its place. */
+    function showBroken(host, goal) {
+      host.notice = UI.el("div", "pn-broken");
+      host.notice.setAttribute("role", "alert");
+      const again = UI.el("button", "pill small");
+      again.type = "button";
+      again.addEventListener("click", () => retry(goal));
+      host.notice.append(UI.el("p"), again);
+      nameBroken(host.notice);
+      host.node.dataset.broken = "true";
+      host.node.append(host.notice);
+    }
+
+    function nameBroken(notice) {
+      notice.firstElementChild.textContent = i18n("panel.failed");
+      notice.lastElementChild.textContent = i18n("panel.retry");
+    }
+
+    /** The panel begins to move, or stands. @param {boolean} on */
+    function move(on) {
+      if (moving === on) return;
+      moving = on;
+      if (up) tell(up, "onMove", [on]);
+    }
+
+    /** The language changed. */
+    function translate() {
+      for (const h of hosts.values()) if (h.notice) nameBroken(h.notice);
+    }
+
+    return { tell, leave, enter, move, translate, up: () => up, moving: () => moving };
+  }
+  // ---- the keys of the window's frame ---------------------------------------------
+
+  /** What is open for a moment and closes with an Escape of its own. */
+  const PASSING = [
+    ".ui-popup", ".menu.open", ".project-menu:not([hidden])", ".browser-menu:not([hidden])", "#cost-popover:not(.hidden)",
+    "#context-popover:not(.hidden)", "#palette-menu:not(.hidden)", ".sa-pop:not([hidden])", "[popover]:popover-open",
+  ].join(", ");
+
+  /**
+   * @param {{ready: () => boolean, toggle: () => void, terminal: () => void,
+   *   holdsEscape: () => boolean, stepBack: () => boolean}} o
+   *   holdsEscape: the view in front has a use for the key; stepBack: one step
+   *   back towards the chat, and whether there was one
+   * @returns {(e: any) => (() => void) | null} what a key does to the frame
+   */
+  function createPanelKeys(o) {
+    const shows = (what) => Boolean(document.querySelector(what));
+
+    /**
+     * A key of the window's own. Ctrl+B and Ctrl+J are the window's in the
+     * terminal too: folding a side is wanted most while a program runs there.
+     * What it costs is that a shell's own Ctrl+B and Ctrl+J do not reach it
+     * (tmux's prefix, a second Enter).
+     * @param {any} e
+     */
+    function hotkey(e) {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return null;
+      if (e.code === "KeyB") return () => showRail(!railShown());
+      if (e.code === "KeyJ") return o.toggle;
+      if (e.code === "Backquote" && e.ctrlKey) return o.terminal;
+      return null;
+    }
+
+    /**
+     * Whether an Escape is for something further in than the frame: what is
+     * open, what is selected, a text half written, the program in the terminal.
+     * @param {any} from
+     */
+    const inner = (from) =>
+      shows(UI.MODAL) || shows(PASSING) || o.holdsEscape() || Boolean(from?.closest?.(".desk-console") || from?.value);
+
+    // Asked before anyone acts on the key: by the time it comes up to the
+    // document the search is empty and the selection dropped, and one press
+    // would do two things.
+    let taken = false;
+    document.addEventListener("keydown", (e) => (taken = e.key === "Escape" && inner(e.target)), true);
+    document.addEventListener("keydown", (e) => {
+      if (e.defaultPrevented || e.isComposing || !o.ready()) return;
+      const run = hotkey(e);
+      if (run) {
+        if (shows(UI.MODAL)) return;
+        e.preventDefault();
+        if (!e.repeat) run();
+      } else if (e.key === "Escape" && !taken && o.stepBack()) {
+        e.preventDefault();
+      }
+    });
+    return hotkey;
+  }
   // ---- the frame of the window: the menu, the chat, the panel with its tabs ----
   //
   // The chat stands in the middle and is always the same page. What is looked
@@ -17297,14 +17645,17 @@
   //                 shown. The view puts its nodes into `host` and they stay
   //                 there: a tab that is not looked at is hidden, never drawn
   //                 anew, so its scroll, its text and its selection are kept.
-  //                 Switching the project does not mount again.
-  //   onShow(args, { restored })
+  //                 Switching the project does not mount again. Only a mount that
+  //                 failed is run again, on an emptied host.
+  //   onShow(args, { restored, agent })
   //                 the tab is in front, `args` being what panel.open was given.
   //                 Again for every open() of a tab already in front. The panel
   //                 has its final width by now and may still be sliding.
   //                 `restored` when nobody asked for it: it was remembered, or
   //                 its neighbour was closed. Then nothing may be started that
   //                 costs or runs (a shell, a page) and the focus stays put.
+  //                 `agent` when the agent asked and not the person: the focus
+  //                 stays put then too.
   //   onHide()      before the tab goes out of sight: another one comes, the
   //                 panel folds, the project changes. It may stop its clocks. It
   //                 may not open, close or measure the panel, take its nodes
@@ -17317,8 +17668,23 @@
   //                 movement finished, was cut short or never took place.
   //   onClose()     optional: the person closed the tab. What closing ends, ends
   //                 here; onHide alone ends nothing.
+  //   holdsEscape() optional: whether the next Escape is the view's own, for a
+  //                 selection it drops. The panel stays open on that press.
   //   badge()       optional: { text, label, live } or null, asked after
   //                 refresh(id) and drawn on the tab.
+  //
+  // panel.open(id, args, { agent }) shows a tab; `agent` says that the agent asked,
+  // who may show a thing to the person and not move their focus.
+  //
+  // A hook that throws or rejects harms its own view alone. When mount or onShow
+  // does, the tab says that it could not open and offers to try again; the rest
+  // goes to the console.
+  //
+  // What the panel or the menu covers is inert: nothing is typed or sent there
+  // unseen. An answer the chat waits for is announced in the panel's header.
+  //
+  // Beside this file: 44-panel-views.js runs the hooks, 44-panel-motion.js moves
+  // the columns, 44-panel-cover.js minds what is covered, 44-panel-keys.js the keys.
   //
   // When the project is switched, the view in front gets onHide, a movement
   // under way ends at once, and the other project's tabs, its tab in front and
@@ -17341,7 +17707,7 @@
   function panelFit({ page, menu = 0, want = 0, open = false }) {
     if (page <= 760) return { fit: "single", panel: page, panelMax: page, menuMax: page };
     if (page <= 1100) {
-      const menuMax = Math.min(RAIL_MAX, page - PANEL_MIN);
+      const menuMax = Math.min(RAIL_MAX, page - CHAT_MIN);
       const panelMax = page - Math.min(menu, menuMax);
       return { fit: "over", panel: panelMax, panelMax, menuMax };
     }
@@ -17357,45 +17723,43 @@
   const panel = createPanel();
 
   function createPanel() {
-    /** Long enough to be followed, short enough not to be waited for. */
-    const SLIDE = 180;
     const work = document.getElementById("work");
     const app = document.getElementById("app");
     const header = document.getElementById("chrome-inner");
     const root = document.documentElement;
+    const overlay = document.getElementById("overlay");
     /** Without a page to stand in (a test of the shared code) only the state is kept. */
     const drawn = Boolean(work?.prepend && header?.prepend);
 
     /** @type {Map<string, any>} every view, by id, in the order they came */
     const specs = new Map();
-    /** @type {Map<string, any>} the hosts of the views mounted so far */
-    const hosts = new Map();
     /** The tabs there are, in order. @type {string[]} */
     let tabs = [];
     /** Tabs that came by themselves, and those of them the person sent away. */
     const offered = new Set();
     const declined = new Set();
     /** What is to be on screen. Replaced whole: a newer one is a newer object. */
-    let want = { on: false, id: "", args: undefined, restored: true, jump: true };
-    /** The view that had onShow and not yet onHide. */
-    let up = "";
+    let want = { on: false, id: "", args: /** @type {any} */ (undefined), restored: true, agent: false, jump: true };
+    /** What the last view asked to be waited for when it went. @type {Promise<any> | null} */
+    let leaving = null;
     /** Whether the panel has its room on screen. */
     let open = false;
     let full = false;
     let running = false;
-    let moving = false;
-    /** The panel itself is on its way, in or out. */
-    let sliding = false;
-    /** Ends the wait for the movement; true when it came to its end. @type {((done: boolean) => void) | null} */
-    let endSlide = null;
-    /** @type {any[]} */
-    let slides = [];
+    /** The panel's line is held by the pointer. */
+    let dragged = false;
+    /** Ends the wait for the movement: there is something newer to do. @type {(() => void) | null} */
+    let nudge = null;
     /** @type {any} */ let scope = null;
     let project = "";
     let language = "";
     let width = 0;
-    /** The person has touched the tabs since the project came up. */
-    let touched = false;
+    /**
+     * What the person did before the project's own tabs had arrived, to be done
+     * to those as well; null once they have.
+     * @type {{opened: Set<string>, closed: Set<string>, picked: boolean, folded: boolean} | null}
+     */
+    let early = null;
     /** What the wide window has, kept while a narrow one shows less. */
     let wideOn = false;
     let page = panelFit({ page: Infinity });
@@ -17418,11 +17782,14 @@
     const max = tool("expand", "pn-max", () => setFull(!full));
     const fold = tool("sidebar", "pn-fold", () => toggle(false));
     const body = UI.el("div", "pn-body");
+    // Said aloud: the question itself is in the part that is covered.
+    const news = UI.el("span", "pn-news");
+    news.setAttribute("role", "status");
     const showMenu = tool("sidebar", "sh-menu", () => showRail(true));
     const showPanel = tool("sidebar", "sh-panel", () => toggle(true));
 
     if (drawn) {
-      head.append(back, strip, add, UI.el("span", "pn-gap"), max, fold);
+      head.append(back, strip, add, UI.el("span", "pn-gap"), news, max, fold);
       box.append(line, head, body);
       work.append(box);
       header.prepend(showMenu);
@@ -17442,7 +17809,10 @@
           range: () => ({ min: PANEL_MIN, max: page.panelMax }),
           set: setWidth,
           reset: () => setWidth(0),
-          hold: (on) => move(on),
+          hold(on) {
+            dragged = on;
+            views.move(on);
+          },
         })
       : null;
 
@@ -17455,6 +17825,17 @@
       return b;
     }
 
+    const motion = createPanelMotion({ box, app });
+    const cover = createPanelCover({ box, app, overlay, button: showPanel, menu: () => page.fit === "single" && railShown() });
+    const views = createPanelViews({
+      specs,
+      body: drawn ? body : null,
+      retry(goal) {
+        openTab(goal.id, goal.args);
+        tabNode(goal.id)?.focus();
+      },
+    });
+
     /** @param {any} node @param {string} text */
     function name(node, text) {
       node.title = text;
@@ -17464,16 +17845,21 @@
     // ---- the tabs ------------------------------------------------------------
 
     const place = (id) => (PANEL_ORDER.includes(id) ? PANEL_ORDER.indexOf(id) : PANEL_ORDER.length);
-    const views = () => [...specs.keys()].sort((a, b) => place(a) - place(b));
-    const fixed = () => views().filter((id) => specs.get(id).fixed);
+    const ids = () => [...specs.keys()].sort((a, b) => place(a) - place(b));
+    const fixed = () => ids().filter((id) => specs.get(id).fixed);
     const title = (id) => i18n(specs.get(id).titleKey);
     const tabNode = (id) => [...strip.children].find((n) => n.dataset.id === id)?.firstElementChild;
 
     function draw() {
       if (!drawn) return;
       UI.list(strip, tabs, (id) => id, makeTab, paintTab);
-      add.hidden = !rest().length;
-      back.lastElementChild.hidden = !document.getElementById("overlay") || document.getElementById("overlay").classList.contains("hidden");
+      add.hidden = !closed().length;
+      const asked = cover.asks();
+      back.lastElementChild.hidden = !asked;
+      const words = i18n("chrome.view_chat") + (asked ? " " + i18n("rail.asks") : "");
+      back.setAttribute("aria-label", words);
+      const said = asked && cover.on() ? words : "";
+      if (news.textContent !== said) news.textContent = said;
       const shown = tabNode(want.id)?.parentNode;
       if (want.on) shown?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
     }
@@ -17506,7 +17892,7 @@
     function paintTab(node, id) {
       const [pick, x] = node.children;
       const on = id === want.id;
-      const mark = specs.get(id).badge?.() || null;
+      const mark = views.tell(id, "badge") || null;
       const [word, badge] = [...pick.children].slice(-2);
       word.textContent = title(id);
       badge.textContent = mark ? mark.text : "";
@@ -17535,13 +17921,13 @@
     }
 
     /** The views that have no tab. */
-    const rest = () => views().filter((id) => !tabs.includes(id));
+    const closed = () => ids().filter((id) => !tabs.includes(id));
 
     function openAddMenu() {
       if (addMenu) return addMenu.close();
       const menu = UI.el("div", "pn-menu");
       menu.setAttribute("role", "menu");
-      for (const id of rest()) {
+      for (const id of closed()) {
         const row = UI.el("button", "pn-menu-row");
         row.type = "button";
         row.setAttribute("role", "menuitem");
@@ -17578,14 +17964,23 @@
       draw();
     }
 
-    /** Show a view: its tab, in front, in an open panel. @param {string} id @param {any} [args] */
-    function openTab(id, args) {
+    /**
+     * Show a view: its tab, in front, in an open panel.
+     * @param {string} id @param {any} [args] @param {{agent?: boolean}} [by]
+     */
+    function openTab(id, args, { agent = false } = {}) {
       if (!specs.has(id)) return;
       if (!tabs.includes(id)) tabs.push(id);
       offered.delete(id);
       declined.delete(id);
-      wish({ on: true, id, args, restored: false, jump: false });
-      takeFocus();
+      before = null;
+      if (early) {
+        early.opened.add(id);
+        early.closed.delete(id);
+        early.picked = early.folded = true;
+      }
+      wish({ on: true, id, args, restored: false, agent, jump: false });
+      if (!agent) takeFocus();
       remember();
     }
 
@@ -17595,8 +17990,10 @@
       if (at < 0 || specs.get(id).fixed) return;
       if (offered.delete(id)) declined.add(id);
       const held = drawn && strip.contains(document.activeElement);
+      early?.opened.delete(id);
+      early?.closed.add(id);
       drop(id);
-      specs.get(id).onClose?.();
+      views.tell(id, "onClose");
       if (held) tabNode(want.id)?.focus();
       remember();
     }
@@ -17605,7 +18002,7 @@
     function drop(id) {
       const at = tabs.indexOf(id);
       tabs = tabs.filter((t) => t !== id);
-      if (want.id === id) wish({ ...want, id: tabs[Math.min(at, tabs.length) - 1] || tabs[0], args: undefined, restored: true });
+      if (want.id === id) wish({ ...want, id: tabs[Math.min(at, tabs.length) - 1] || tabs[0], args: undefined, restored: true, agent: false });
       else draw();
     }
 
@@ -17632,8 +18029,8 @@
     /** Fold the panel or bring it back. @param {boolean} [on] */
     function toggle(on = !want.on) {
       if (on === want.on) return;
-      if (!on) giveFocusBack();
-      wish({ on, id: want.id, args: undefined, restored: false, jump: false });
+      if (early) early.folded = true;
+      wish({ on, id: want.id, args: undefined, restored: false, agent: false, jump: false });
       if (on) takeFocus();
       remember();
     }
@@ -17647,16 +18044,9 @@
 
     /** Over the chat, the panel covers what was pressed: the keys go on in it. */
     function takeFocus() {
-      if (drawn && page.fit !== "wide" && !box.contains(document.activeElement)) tabNode(want.id)?.focus({ preventScroll: true });
-    }
-
-    /** The focus must not stay on what is about to be out of sight. */
-    function giveFocusBack() {
-      if (drawn && box.contains(document.activeElement)) {
-        // Hidden until the panel is folded, and a hidden button takes no focus.
-        showPanel.hidden = false;
-        showPanel.focus({ preventScroll: true });
-      }
+      if (!drawn || page.fit === "wide" || box.contains(document.activeElement)) return;
+      cover.keep();
+      tabNode(want.id)?.focus({ preventScroll: true });
     }
 
     /** The panel over the whole of the chat, until told otherwise. @param {boolean} on */
@@ -17671,6 +18061,7 @@
     /** @param {typeof want} next */
     function wish(next) {
       want = next;
+      if (drawn) cover.wanted(next.on);
       if (page.fit === "wide") wideOn = next.on;
       if (next.on && page.fit === "single") putMenuAway();
       if (!next.on) full = false;
@@ -17681,163 +18072,58 @@
 
     /** One at a time, and always towards the latest wish. */
     async function settle() {
-      endSlide?.(false);
+      nudge?.();
       if (running) return;
       running = true;
-      /** @type {any} */ let done = null;
-      while (done !== want) {
-        const goal = want;
-        const folds = goal.on !== open;
-        if (up && (!goal.on || up !== goal.id)) {
-          const held = leave();
-          if (held) {
-            await Promise.race([held, new Promise((r) => setTimeout(r, SLIDE))]);
-            if (goal !== want) continue;
+      try {
+        /** @type {any} */ let done = null;
+        while (done !== want) {
+          const goal = want;
+          if (views.up() && (!goal.on || views.up() !== goal.id)) leaving = views.leave() || leaving;
+          if (leaving) {
+            const held = leaving;
+            await Promise.race([held, new Promise((r) => setTimeout(r, PANEL_SLIDE))]);
+            if (leaving === held) leaving = null;
+            if (goal !== want || leaving) continue;
           }
+          if (goal.on !== open) slide(goal);
+          else if (goal.jump) motion.stop();
+          if (!motion.active()) rest();
+          if (goal.on && specs.has(goal.id)) views.enter(goal);
+          if (views.moving() && motion.active()) {
+            const whole = await Promise.race([motion.ended(), new Promise((r) => (nudge = () => r(false)))]);
+            nudge = null;
+            if (!whole) continue;
+            motion.stop();
+          }
+          rest();
+          done = goal;
         }
-        if (folds) slide(goal.on, goal.jump);
-        else if (goal.jump) stopSlide();
-        if (!slides.length) arrive();
-        if (goal.on) enter(goal);
-        if (moving && slides.length) {
-          const ended = await new Promise((r) => (endSlide = r));
-          endSlide = null;
-          if (!ended) continue;
-          stopSlide();
-        }
-        arrive();
-        done = goal;
+      } catch (err) {
+        console.error("panel:", err);
+        motion.stop();
+        rest();
+      } finally {
+        running = false;
       }
-      running = false;
-    }
-
-    function leave() {
-      const id = up;
-      up = "";
-      const host = hosts.get(id);
-      if (host) UI.closeIn(host);
-      if (moving) specs.get(id).onMove?.(false);
-      const held = specs.get(id).onHide?.();
-      return held && typeof held.then === "function" ? held : null;
-    }
-
-    /** @param {typeof want} goal */
-    function enter(goal) {
-      const spec = specs.get(goal.id);
-      if (!spec) return;
-      if (up !== goal.id) {
-        let host = hosts.get(goal.id);
-        if (!host) {
-          host = UI.el("div", "pn-view");
-          host.id = "pn-view-" + goal.id;
-          host.setAttribute("role", "tabpanel");
-          host.setAttribute("aria-labelledby", "pn-tab-" + goal.id);
-          hosts.set(goal.id, host);
-          if (drawn) body.append(host);
-          spec.mount?.(host);
-        }
-        for (const [id, h] of hosts) h.hidden = id !== goal.id;
-        up = goal.id;
-        if (moving) spec.onMove?.(true);
-      }
-      spec.onShow?.(goal.args, { restored: goal.restored });
-    }
-
-    /** The movement is over, or there was none. */
-    function arrive() {
-      if (!moving) return;
-      moving = false;
-      specs.get(up)?.onMove?.(false);
-    }
-
-    /** @param {boolean} on a drag begins, or ends */
-    function move(on) {
-      if (moving === on) return;
-      moving = on;
-      specs.get(up)?.onMove?.(on);
     }
 
     // ---- movement ---------------------------------------------------------------------
 
-    const calm = () => Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+    /** Nothing moves any more, unless the line is held. */
+    function rest() {
+      if (!dragged) views.move(false);
+    }
 
-    /**
-     * Give the panel its room or take it, once, and let what is on screen glide
-     * from where it was. The chat is laid out again a single time: a column that
-     * changed its width in every frame would wrap a long talk anew in each.
-     * @param {boolean} on @param {boolean} jump
-     */
-    function slide(on, jump) {
-      glide(() => {
-        open = on;
+    /** Give the panel its room or take it. @param {typeof want} goal */
+    function slide(goal) {
+      const seen = open;
+      const talk = page.fit === "wide";
+      const change = () => {
+        open = goal.on;
         layout();
-      }, jump, on);
-    }
-
-    /**
-     * @param {() => void} change @param {boolean} jump
-     * @param {boolean} [on] where the panel goes, when it is the panel that moves
-     */
-    function glide(change, jump, on) {
-      const panelMoves = on !== undefined;
-      const still = jump || !drawn || calm() || !box.animate;
-      if (still) {
-        stopSlide();
-        change();
-        return;
-      }
-      const z = rootZoom();
-      const parts = panelMoves && page.fit !== "wide" ? [] : ["messages", "composer-wrap"].map((id) => document.getElementById(id));
-      const middle = (n) => {
-        const r = n.getBoundingClientRect();
-        return r.left + r.width / 2;
       };
-      const left = () => app.getBoundingClientRect().left;
-      const was = { app: left(), parts: parts.map(middle), panel: box.getBoundingClientRect().left };
-      const seen = open || sliding;
-      const talk = parts[0];
-      const atEnd = talk && talk.scrollHeight - talk.scrollTop - talk.clientHeight < 2;
-      stopSlide();
-      change();
-      if (atEnd) talk.scrollTop = talk.scrollHeight;
-      const shift = was.app - left();
-      const run = (node, from, to) => {
-        if (!node.animate || Math.abs(from - to) < 1) return;
-        slides.push(node.animate([{ transform: `translateX(${from / z}px)` }, { transform: `translateX(${to / z}px)` }], {
-          duration: SLIDE,
-          easing: "cubic-bezier(0.2, 0.8, 0.2, 1)",
-          fill: "both",
-        }));
-      };
-      if (panelMoves) {
-        const at = box.getBoundingClientRect();
-        run(box, seen ? was.panel - at.left : at.width || z, on ? 0 : at.width || z);
-        sliding = slides.length > 0;
-        box.dataset.sliding = String(sliding);
-      }
-      run(app, shift, 0);
-      parts.forEach((n, i) => run(n, was.parts[i] - middle(n) - shift, 0));
-      if (!slides.length) return;
-      move(true);
-      const mine = slides;
-      const end = () => mine === slides && (endSlide ? endSlide(true) : running || stopMenu());
-      slides[0].onfinish = end;
-      // A window that is not drawn never says that the movement ended.
-      setTimeout(end, SLIDE + 60);
-    }
-
-    function stopSlide() {
-      const old = slides;
-      slides = [];
-      for (const a of old) a.cancel();
-      sliding = false;
-      box.dataset.sliding = "false";
-    }
-
-    /** The end of a movement of the menu alone. */
-    function stopMenu() {
-      stopSlide();
-      arrive();
+      if (motion.glide(change, { still: !drawn || goal.jump, talk, panel: { on: goal.on, seen } })) views.move(true);
     }
 
     // ---- the columns ---------------------------------------------------------------------
@@ -17846,7 +18132,12 @@
     function layout() {
       const inner = Number(window.innerWidth) || 0;
       const was = page.fit;
-      page = panelFit({ page: inner ? inner / rootZoom() : Infinity, menu: railCollapsed() ? MENU_STRIP : railWidth(), want: width, open });
+      const px = inner ? inner / rootZoom() : Infinity;
+      // With room for one thing the menu is there or it is not: its strip alone
+      // would fill the window and lead nowhere.
+      const alone = panelFit({ page: px }).fit === "single";
+      if (alone !== (was === "single")) applyRail(!alone && prefs.get("railCollapsed", "0") === "1");
+      page = panelFit({ page: px, menu: railCollapsed() ? MENU_STRIP : railWidth(), want: width, open });
       if (!inner) page = { ...page, panel: width || PANEL_MIN + 60 };
       if (!drawn) return;
       if (page.fit !== "wide") full = false;
@@ -17864,6 +18155,7 @@
       name(max, i18n(full ? "panel.unmax" : "panel.max"));
       edge?.refresh();
       limitRail(page.menuMax);
+      if (cover.set((page.fit === "single" && railShown()) || (open && (page.fit !== "wide" || full)), open)) draw();
       if (was !== page.fit && project) refit(was);
     }
 
@@ -17873,41 +18165,45 @@
       // Over the chat it was opened for a moment; beside it, it is part of the
       // window and comes back as it was left there.
       const on = page.fit === "wide" ? wideOn || want.on : was === "wide" ? false : want.on;
-      if (on !== want.on) wish({ ...want, on, args: undefined, restored: true, jump: true });
+      if (on !== want.on) wish({ ...want, on, args: undefined, restored: true, agent: false, jump: true });
     }
 
     /** @param {number} px 0 for the panel's own width */
     function setWidth(px) {
       width = px ? Math.max(PANEL_MIN, Math.round(px)) : 0;
       layout();
-      touched = true;
       scope?.set("panel.width", String(width));
     }
 
     /** The menu folds or comes back: the same movement, without the panel. @param {() => void} change */
     function menuMoves(change) {
-      if (running) {
+      const both = () => {
         change();
         layout();
-        return;
-      }
-      glide(() => {
-        change();
-        layout();
-      }, page.fit === "single");
+      };
+      if (running) return both();
+      if (!motion.glide(both, { still: !drawn || page.fit === "single", talk: true })) return rest();
+      views.move(true);
+      void motion.ended().then((whole) => {
+        // Otherwise a newer movement has taken over, and it ends this one too.
+        if (!whole || running) return;
+        motion.stop();
+        rest();
+      });
     }
 
     // ---- what is remembered ------------------------------------------------------------------
 
     function remember() {
-      touched = true;
-      if (!scope) return;
+      // Written before the project's own have come, these would replace them.
+      if (!scope || early) return;
       scope.set("panel.tabs", JSON.stringify(tabs.filter((id) => !specs.get(id).fixed && !offered.has(id))));
       scope.set("panel.current", want.id);
       // Over the chat it is open for a moment, not as a habit.
       if (page.fit === "wide") scope.set("panel.open", want.on ? "1" : "0");
     }
 
+    /** Show what is remembered, with what the person has done meanwhile. */
     function restore() {
       let saved = [];
       try {
@@ -17916,16 +18212,21 @@
       } catch (e) {
         // Not a list: as if nothing were remembered.
       }
-      const known = saved.filter((id, i) => specs.has(id) && !specs.get(id).fixed && saved.indexOf(id) === i);
-      tabs = [...fixed(), ...known, ...[...offered].filter((id) => !known.includes(id))];
+      const did = early || { opened: new Set(), closed: new Set(), picked: false, folded: false };
+      const kept = [...saved.filter((id) => !did.closed.has(id)), ...did.opened, ...offered];
+      tabs = [...fixed(), ...kept.filter((id, i) => specs.has(id) && !specs.get(id).fixed && kept.indexOf(id) === i)];
       width = Number(scope.get("panel.width", "0")) || 0;
-      wideOn = scope.get("panel.open", "1") !== "0";
-      const id = scope.get("panel.current", "");
-      const next = { on: page.fit === "wide" && wideOn, id: tabs.includes(id) ? id : tabs[0] || "", args: undefined, restored: true, jump: true };
+      if (!did.folded) wideOn = scope.get("panel.open", "1") !== "0";
+      const id = did.picked ? want.id : scope.get("panel.current", "");
+      const on = did.folded ? want.on : page.fit === "wide" && wideOn;
+      const next = { on, id: tabs.includes(id) ? id : tabs[0] || "", args: undefined, restored: true, agent: false, jump: true };
       layout();
-      if (next.on !== want.on || next.id !== want.id || (next.on && up !== next.id)) wish(next);
+      if (next.on !== want.on || next.id !== want.id || (next.on && views.up() !== next.id && !did.picked)) wish(next);
       else draw();
     }
+
+    /** Nothing is remembered, or not known yet. */
+    const blank = () => wish({ on: false, id: fixed()[0] || "", args: undefined, restored: true, agent: false, jump: true });
 
     /** The project or the language may have changed. */
     function sync() {
@@ -17939,21 +18240,22 @@
       declined.clear();
       before = null;
       full = false;
-      if (up) leave();
-      touched = false;
+      if (views.up()) leaving = views.leave() || leaving;
+      early = null;
       scope = project ? prefs.project(project) : null;
-      if (!scope) {
-        wish({ on: false, id: fixed()[0] || "", args: undefined, restored: true, jump: true });
-        return;
-      }
+      if (!scope) return blank();
+      early = { opened: new Set(), closed: new Set(), picked: false, folded: false };
       // Until the server has answered, only what this window remembers is shown:
       // the usual look would flash by and give way to the project's own.
       if (scope.get("panel.open", "")) restore();
-      else wish({ on: false, id: fixed()[0] || "", args: undefined, restored: true, jump: true });
+      else blank();
       const asked = scope;
       void asked.ready.then(() => {
-        // The server's answer, unless the person was quicker.
-        if (scope === asked && !touched) restore();
+        if (scope !== asked || !early) return;
+        restore();
+        const did = early;
+        early = null;
+        if (did.folded || did.opened.size || did.closed.size) remember();
       });
     }
 
@@ -17968,40 +18270,19 @@
       name(showMenu, i18n("rail.show"));
       back.children[1].textContent = i18n("chrome.view_chat");
       back.lastElementChild.textContent = i18n("rail.asks");
+      views.translate();
       layout();
       draw();
     }
 
     // ---- keys -------------------------------------------------------------------------------------
 
-    /** What takes the window for itself, and what only the next Escape is for. */
-    const MODAL = ".rail-modal:not([hidden]), #diff-viewer:not(.hidden), #image-preview:not(.hidden), dialog[open]";
-    const LIGHT = [
-      ".ui-popup", ".menu.open", ".project-menu:not([hidden])", ".browser-menu:not([hidden])", "#cost-popover:not(.hidden)",
-      "#context-popover:not(.hidden)", "#palette-menu:not(.hidden)", ".sa-pop:not([hidden])", "[popover]:popover-open",
-    ].join(", ");
-    const shows = (what) => Boolean(document.querySelector(what));
-
-    /**
-     * A key of the window's own. Ctrl+B and Ctrl+J are the window's in the
-     * terminal too: folding a side is wanted most while a program runs there.
-     * What it costs is that a shell's own Ctrl+B and Ctrl+J do not reach it
-     * (tmux's prefix, a second Enter).
-     * @param {any} e @returns {(() => void) | null}
-     */
-    function hotkey(e) {
-      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return null;
-      if (e.code === "KeyB") return () => showRail(!railShown());
-      if (e.code === "KeyJ") return () => toggle();
-      if (e.code === "Backquote" && e.ctrlKey) return toggleTerminal;
-      return null;
-    }
-
     /** The terminal comes, or what was there before it. */
     function toggleTerminal() {
       if (current() !== "terminal") {
-        before = { on: want.on, id: want.id };
+        const there = { on: want.on, id: want.id };
         openTab("terminal");
+        before = there;
         return;
       }
       const id = before && tabs.includes(before.id) ? before.id : want.id;
@@ -18009,41 +18290,35 @@
         openTab(id);
         return;
       }
-      giveFocusBack();
-      wish({ on: false, id, args: undefined, restored: false, jump: false });
+      if (early) early.folded = true;
+      wish({ on: false, id, args: undefined, restored: false, agent: false, jump: false });
       remember();
     }
 
+    const hotkey = createPanelKeys({
+      ready: () => Boolean(drawn && project && !app.hidden),
+      toggle: () => toggle(),
+      terminal: toggleTerminal,
+      holdsEscape: () => Boolean(current() && views.tell(current(), "holdsEscape")),
+      stepBack,
+    });
+
     if (drawn) {
-      let taken = false;
-      document.addEventListener("keydown", (e) => (taken = e.key === "Escape" && (shows(MODAL) || shows(LIGHT))), true);
-      document.addEventListener("keydown", (e) => {
-        if (e.defaultPrevented || e.isComposing || !project || app.hidden) return;
-        const run = hotkey(e);
-        if (run) {
-          if (shows(MODAL)) return;
-          e.preventDefault();
-          if (!e.repeat) run();
-        } else if (e.key === "Escape" && !taken && escapes(e.target)) {
-          e.preventDefault();
-        }
-      });
       window.addEventListener("resize", layout);
       if (typeof MutationObserver === "function") {
         // The page's zoom is a saved setting; no resize tells of it.
         new MutationObserver(layout).observe(root, { attributes: true, attributeFilter: ["data-scale"] });
         // Someone waits for an answer in the chat that the panel covers.
-        const ask = document.getElementById("overlay");
-        if (ask) new MutationObserver(draw).observe(ask, { attributes: true, attributeFilter: ["class"] });
+        if (overlay) new MutationObserver(draw).observe(overlay, { attributes: true, attributeFilter: ["class"] });
+        // What is put into the chat while it is covered.
+        new MutationObserver(() => cover.on() && layout()).observe(app, { childList: true });
       }
       layout();
       draw();
     }
 
-    /** One step back towards the chat. @param {any} from @returns {boolean} whether there was one */
-    function escapes(from) {
-      // A shell has its own use for the key, and so has a text half written.
-      if (from?.closest?.(".desk-console") || from?.value) return false;
+    /** One step back towards the chat. @returns {boolean} whether there was one */
+    function stepBack() {
       if (page.fit === "single" && railShown()) showRail(false);
       else if (full) setFull(false);
       else if (page.fit !== "wide" && want.on) toggle(false);
@@ -18072,7 +18347,9 @@
       setWidth,
       hotkey,
       /** Sliding or being dragged: what lies over the page keeps away. */
-      moving: () => moving,
+      moving: views.moving,
+      /** The panel or the menu lies over the chat. */
+      covers: cover.on,
       fit: () => page.fit,
       menuMax: () => page.menuMax,
       width: () => page.panel,
@@ -18113,6 +18390,7 @@
         onShow() {
           if (view === "subagents") renderSubagents();
         },
+        holdsEscape: () => view === "subagents" && Boolean(saView.selected),
         badge: () =>
           view === "subagents" && count
             ? { text: String(count), label: subagentsSummary(), live: running }
@@ -18126,6 +18404,8 @@
         else panel.showChat();
       },
       shown: (view) => (tabs[view] ? panel.current() === tabs[view] : true),
+      // Beside the chat stands what has keys of its own.
+      reviewKey: (target) => !panel.covers() && !target?.closest?.("#side-panel, #project-rail, .ui-popup, .rail-modal, [popover]"),
       agents(n, busy) {
         count = n;
         running = busy;
@@ -19891,10 +20171,7 @@
     };
   }
 
-  /** What the page itself opens over everything; the chat beside the view can. */
-  const BROWSER_MODALS = ".rail-modal:not([hidden]), #diff-viewer:not(.hidden), #image-preview:not(.hidden), dialog[open]";
-
-  /** One of them came or went. */
+  /** A dialog over the whole window came or went (UI.MODAL). */
   function browserModalChanged() {
     if (browserViewActive() && browserPopupsOver(browserStage)) void browserCover().then(placeBrowser);
     else placeBrowser();
@@ -19908,7 +20185,7 @@
     };
     add(browserSuggestEl);
     add(document.querySelector?.(".studio-options:popover-open"));
-    for (const el of document.querySelectorAll?.(BROWSER_MODALS) || []) add(el);
+    for (const el of document.querySelectorAll?.(UI.MODAL) || []) add(el);
     for (const p of browserPopups) add(p.menu);
     return out;
   }
@@ -20014,10 +20291,11 @@
     });
   }
 
-  async function openBrowserAt(url) {
+  /** @param {any} url @param {boolean} [agent] who asked: the person's focus is not the agent's to move */
+  async function openBrowserAt(url, agent = false) {
     const address = browserAddress(url);
     if (!address) {
-      if (browserUrlEl && browserUrlEl.focus) browserUrlEl.focus();
+      if (!agent) browserUrlEl?.focus?.();
       return;
     }
     if (browserUrlEl) browserUrlEl.value = address;
@@ -20288,14 +20566,14 @@
     if (!url) throw new Error("url is required");
     // Bring the view up on the way: the agent driving a browser nobody can
     // see is the thing every switch here exists to prevent.
-    panel.open("browser");
+    panel.open("browser", undefined, { agent: true });
     const before = browserOpened ? await browserPanelStatus() : { url: "" };
     const again = Boolean(before.url) && (before.url === url || browserAddress(url) === before.url);
     browserSnapRefs.clear();
     if (again) {
       await browserCdp("Page.reload", { ignoreCache: true }, true);
     } else {
-      await openBrowserAt(url);
+      await openBrowserAt(url, true);
     }
     const loaded = await browserPanelSettled();
     const after = await browserPanelStatus();
@@ -21153,9 +21431,9 @@
       icon: "access-browser",
       titleKey: "browser.title",
       mount: (host) => host.append(browserPane),
-      onShow(_, { restored }) {
+      onShow(_, { restored, agent }) {
         placeBrowser();
-        if (!browserOpened && !restored) browserUrlEl?.focus?.({ preventScroll: true });
+        if (!browserOpened && !restored && !agent) browserUrlEl?.focus?.({ preventScroll: true });
       },
       // The page goes out of sight but stays loaded, so coming back does not
       // load it again. The panel waits: it must be gone before anything moves.

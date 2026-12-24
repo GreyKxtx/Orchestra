@@ -141,6 +141,8 @@
       "panel.show": "Show the panel (Ctrl + J)",
       "panel.max": "Widen over the chat",
       "panel.unmax": "Back to the usual width",
+      "panel.failed": "This view could not open.",
+      "panel.retry": "Try again",
       "desk.start": "Start the terminal",
       "desk.start_note": "The terminal is not running.",
       "desk.ended": "Shell exited. Restart to reconnect.",
@@ -1184,7 +1186,7 @@
       "panel.map": "Карта",
       "panel.terminal": "Терминал",
       "panel.log": "Журнал",
-      "panel.agents": "Агенты",
+      "panel.agents": "Помощники",
       "panel.add": "Открыть вкладку",
       "panel.close_tab": "Закрыть вкладку: {name}",
       "panel.width": "Ширина панели справа",
@@ -1192,6 +1194,8 @@
       "panel.show": "Показать панель (Ctrl + J)",
       "panel.max": "Развернуть поверх чата",
       "panel.unmax": "Вернуть обычную ширину",
+      "panel.failed": "Не удалось открыть вкладку.",
+      "panel.retry": "Попробовать снова",
       "desk.start": "Запустить терминал",
       "desk.start_note": "Терминал не запущен.",
       "desk.ended": "Сеанс завершён. Нажмите «Перезапустить оболочку».",
@@ -4811,7 +4815,7 @@
   function isDiffReviewKey(e) {
     if (!pendingExpanded || !pendingState.diff.length || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return false;
     const view = appViewEl?.dataset.view;
-    if (view && view !== "chat") return false;
+    if (viewHost ? !viewHost.reviewKey(e.target) : view && view !== "chat") return false;
     const on = (/** @type {string} */ what) => Boolean(/** @type {Element} */ (e.target)?.closest?.(what));
     return !on("input, textarea, select, [contenteditable]") && (e.key !== "Enter" || !on("button, a, [role=\"button\"]"));
   }
@@ -8539,7 +8543,8 @@
   /**
    * A host with a place of its own for the views beside the chat; the web
    * client has one (ui/web/src/46-chat-views.js), the VS Code panel does not.
-   * @type {{show: (view: string) => void, shown: (view: string) => boolean, agents: (n: number, running: boolean) => void} | null}
+   * @type {{show: (view: string) => void, shown: (view: string) => boolean, reviewKey: (target: any) => boolean, agents: (n: number, running: boolean) => void} | null}
+   * reviewKey: whether a key pressed on `target` may be the review list's (05a)
    */
   let viewHost = null;
 

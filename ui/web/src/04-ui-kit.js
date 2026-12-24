@@ -16,6 +16,9 @@
       return node;
     }
 
+    /** What the page opens over everything and takes the window for itself. */
+    const MODAL = ".rail-modal:not([hidden]), #diff-viewer:not(.hidden), #image-preview:not(.hidden), dialog[open]";
+
     // ---- what floats, and the browser view under it ---------------------------
 
     /**
@@ -359,7 +362,7 @@
       );
     }
 
-    return { el, popup, closeIn, toast, grip, list, popupRects: () => browserPopupRects() };
+    return { MODAL, el, popup, closeIn, toast, grip, list, popupRects: () => browserPopupRects() };
   })();
 
   // For the tests, as in 65-browser-panel.js.

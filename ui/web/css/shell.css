@@ -164,7 +164,7 @@ html:not([data-fit="wide"]) .pn-grip,
   color: var(--fg);
 }
 
-html[data-fit="wide"] .pn-back,
+html[data-fit="wide"] .pn:not([data-full="true"]) .pn-back,
 html:not([data-fit="wide"]) :is(.pn-max, .pn-fold) {
   display: none;
 }
@@ -172,6 +172,16 @@ html:not([data-fit="wide"]) :is(.pn-max, .pn-fold) {
 .pn-back-ask {
   color: var(--warn-fg);
   font-size: var(--fs-sm);
+}
+
+/* Heard and not seen: the button beside it shows the same words. */
+.pn-news {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* ---- the tabs --------------------------------------------------------------- */
@@ -329,6 +339,18 @@ html:not([data-fit="wide"]) :is(.pn-max, .pn-fold) {
 
 .pn-view[hidden] {
   display: none;
+}
+
+.pn-view[data-broken="true"] > :not(.pn-broken) {
+  display: none;
+}
+
+.pn-broken {
+  margin: auto;
+  padding: var(--sp-4);
+  text-align: center;
+  color: var(--muted-foreground);
+  font-size: var(--fs-body);
 }
 
 /* The log and the agents come from the chat's markup and its sheet. */

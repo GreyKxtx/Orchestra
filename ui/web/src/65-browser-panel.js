@@ -428,10 +428,7 @@
     };
   }
 
-  /** What the page itself opens over everything; the chat beside the view can. */
-  const BROWSER_MODALS = ".rail-modal:not([hidden]), #diff-viewer:not(.hidden), #image-preview:not(.hidden), dialog[open]";
-
-  /** One of them came or went. */
+  /** A dialog over the whole window came or went (UI.MODAL). */
   function browserModalChanged() {
     if (browserViewActive() && browserPopupsOver(browserStage)) void browserCover().then(placeBrowser);
     else placeBrowser();
@@ -445,7 +442,7 @@
     };
     add(browserSuggestEl);
     add(document.querySelector?.(".studio-options:popover-open"));
-    for (const el of document.querySelectorAll?.(BROWSER_MODALS) || []) add(el);
+    for (const el of document.querySelectorAll?.(UI.MODAL) || []) add(el);
     for (const p of browserPopups) add(p.menu);
     return out;
   }
@@ -551,10 +548,11 @@
     });
   }
 
-  async function openBrowserAt(url) {
+  /** @param {any} url @param {boolean} [agent] who asked: the person's focus is not the agent's to move */
+  async function openBrowserAt(url, agent = false) {
     const address = browserAddress(url);
     if (!address) {
-      if (browserUrlEl && browserUrlEl.focus) browserUrlEl.focus();
+      if (!agent) browserUrlEl?.focus?.();
       return;
     }
     if (browserUrlEl) browserUrlEl.value = address;
@@ -825,14 +823,14 @@
     if (!url) throw new Error("url is required");
     // Bring the view up on the way: the agent driving a browser nobody can
     // see is the thing every switch here exists to prevent.
-    panel.open("browser");
+    panel.open("browser", undefined, { agent: true });
     const before = browserOpened ? await browserPanelStatus() : { url: "" };
     const again = Boolean(before.url) && (before.url === url || browserAddress(url) === before.url);
     browserSnapRefs.clear();
     if (again) {
       await browserCdp("Page.reload", { ignoreCache: true }, true);
     } else {
-      await openBrowserAt(url);
+      await openBrowserAt(url, true);
     }
     const loaded = await browserPanelSettled();
     const after = await browserPanelStatus();
@@ -1690,9 +1688,9 @@
       icon: "access-browser",
       titleKey: "browser.title",
       mount: (host) => host.append(browserPane),
-      onShow(_, { restored }) {
+      onShow(_, { restored, agent }) {
         placeBrowser();
-        if (!browserOpened && !restored) browserUrlEl?.focus?.({ preventScroll: true });
+        if (!browserOpened && !restored && !agent) browserUrlEl?.focus?.({ preventScroll: true });
       },
       // The page goes out of sight but stays loaded, so coming back does not
       // load it again. The panel waits: it must be gone before anything moves.
