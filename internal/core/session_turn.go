@@ -14,6 +14,7 @@ import (
 	coresession "github.com/orchestra/orchestra/internal/core/session"
 	"github.com/orchestra/orchestra/internal/hooks"
 	"github.com/orchestra/orchestra/internal/memory"
+	"github.com/orchestra/orchestra/internal/permission"
 	promptpkg "github.com/orchestra/orchestra/internal/prompt"
 	"github.com/orchestra/orchestra/internal/sessionfile"
 	"github.com/orchestra/orchestra/internal/tools"
@@ -34,6 +35,11 @@ type SessionMessageParams struct {
 	// one the checkpoint recorded — its message, mode, apply — and content
 	// may be empty; consent comes from this request. (ProtocolVersion 25.)
 	Resume string `json:"resume,omitempty"`
+
+	// Access is how much the turn does by itself: "ask", "auto" or "full"
+	// (permission.Access). Set, it decides apply and allow_exec, whatever
+	// they say; empty leaves the turn to them. (ProtocolVersion 29.)
+	Access string `json:"access,omitempty"`
 
 	Apply     bool `json:"apply,omitempty"`
 	Backup    bool `json:"backup,omitempty"`
@@ -182,8 +188,9 @@ type sessionTurn struct {
 	params SessionMessageParams
 	id     string // a resumed turn keeps its own
 
-	// resolve: what the turn is to do.
+	// resolve: what the turn is to do, and how much of it by itself.
 	turnInput
+	access permission.Access
 
 	// claim and open: the session, and what the turn takes from it.
 	sess          *coresession.Session
@@ -218,14 +225,27 @@ func (t *sessionTurn) resolve(ctx context.Context) error {
 	if strings.TrimSpace(t.params.SessionID) == "" {
 		return protocol.NewError(protocol.InvalidLLMOutput, "session_id is empty", nil)
 	}
+	access, err := permission.ParseAccess(t.params.Access)
+	if err != nil {
+		return protocol.NewError(protocol.InvalidParams, err.Error(), nil)
+	}
 	c := t.c
 	if err := t.resume(c, t.params.Resume, t.params.SessionID, t.params.PatchPath); err != nil {
 		return err
 	}
 	if t.resumed != nil {
 		t.params = t.recorded.applyToSession(t.params)
+		// What began as a preview stays one: the level of a resume does not
+		// apply edits the person was to look at first.
+		if access != "" && !t.recorded.Apply {
+			access = permission.AccessAsk
+		}
 	}
+	t.access = access
 	p := &t.params
+	if access != "" {
+		p.Apply, p.AllowExec = access.Acts(), access.Acts()
+	}
 	if err := t.settle(c, "content", p.Content, p.Mode, p.Attachments, p.ApplyOutput, p.PatchPath, &p.Apply, &p.Backup); err != nil {
 		return err
 	}
@@ -236,7 +256,6 @@ func (t *sessionTurn) resolve(ctx context.Context) error {
 	t.id = NewTurnID()
 	// Before anything is spent: a user_prompt_submit hook may refuse the turn
 	// or add context the model cannot know.
-	var err error
 	t.query, err = c.applyUserPromptHooks(ctx, p.SessionID, t.query)
 	return err
 }
@@ -488,6 +507,7 @@ func (t *sessionTurn) launchSpec() agentLaunchSpec {
 		Apply:               p.Apply,
 		Backup:              p.Backup,
 		AllowExec:           p.AllowExec,
+		Access:              t.access,
 		AllowBrowser:        p.AllowBrowser,
 		Debug:               t.c.debug,
 		MaxSteps:            p.MaxSteps,

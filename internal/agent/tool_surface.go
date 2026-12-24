@@ -39,10 +39,11 @@ func (a *Agent) offeredToolRefusal(name string) error {
 	}
 	// Without consent the consent gates answer, and say how to grant it (bash
 	// may still ask the user); the tool list is checked once consent exists.
-	if isWebTool(name) && !a.opts.AllowWeb {
+	if isWebTool(name) && !a.opts.AllowWeb && !a.asksWeb() {
 		return nil
 	}
-	if (name == "bash" || strings.HasPrefix(name, "bash.")) && !a.opts.AllowExec {
+	if (name == "bash" || strings.HasPrefix(name, "bash.")) && !a.opts.AllowExec &&
+		(a.opts.Access == "" || a.opts.PermissionRequester == nil) {
 		return nil
 	}
 	known := tools.IsRegisteredTool(name) || IsAgencyTool(name) || isAgentInProcessTool(name) ||

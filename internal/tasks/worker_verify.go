@@ -13,6 +13,8 @@ import (
 	"github.com/orchestra/orchestra/internal/agent"
 	"github.com/orchestra/orchestra/internal/agent/guard"
 	"github.com/orchestra/orchestra/internal/app"
+	"github.com/orchestra/orchestra/internal/execpolicy"
+	"github.com/orchestra/orchestra/internal/execshell"
 	"github.com/orchestra/orchestra/internal/tools"
 	"github.com/orchestra/orchestra/internal/tools/exec"
 	"github.com/orchestra/orchestra/internal/tools/fs"
@@ -931,7 +933,34 @@ func (r *TaskRunner) runAcceptanceChecksAt(ctx context.Context, checks []Accepta
 		root = r.toolRunner.WorkspaceRoot()
 		dryRun = true
 	}
-	return runAcceptanceChecks(ctx, place{root: root, env: r.toolRunner.CommandEnv()}, checks, r.child.Caps.Exec, dryRun)
+	at := place{root: root, env: r.toolRunner.CommandEnv()}
+	out := make([]WorkerVerifyCheck, 0, len(checks))
+	for _, ac := range checks {
+		// The model wrote the command, and no gate of the agent sees it.
+		if why := r.levelAsks(ac.Cmd); why != "" {
+			out = append(out, WorkerVerifyCheck{Name: checkAcceptance, Path: strings.TrimSpace(ac.Cmd), OK: true, Skip: true,
+				Detail: "not run: the user has to approve it at this access level (" + why + ")"})
+			continue
+		}
+		out = append(out, runAcceptanceChecks(ctx, at, []AcceptanceCheck{ac}, r.child.Caps.Exec, dryRun)...)
+	}
+	return out
+}
+
+// levelAsks says why the turn's access level leaves command to the person, ""
+// when it does not.
+func (r *TaskRunner) levelAsks(command string) string {
+	if r.child.Settings == nil || r.child.Settings.Access == "" {
+		return ""
+	}
+	risk, why := execpolicy.RiskIn(execshell.Default(), strings.TrimSpace(command), nil)
+	switch access := r.child.Settings.Access; {
+	case access.AsksAbout(risk):
+		return why
+	case !access.Acts(): // every command is the person's to allow
+		return "it runs a command"
+	}
+	return ""
 }
 
 // runWorkerRounds executes up to maxRounds worker attempts with post-run

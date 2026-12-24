@@ -15,6 +15,7 @@ import (
 	"github.com/orchestra/orchestra/internal/agent"
 	"github.com/orchestra/orchestra/internal/app"
 	"github.com/orchestra/orchestra/internal/config"
+	"github.com/orchestra/orchestra/internal/permission"
 	"github.com/orchestra/orchestra/internal/skills"
 	"github.com/orchestra/orchestra/internal/tools"
 	"github.com/orchestra/orchestra/llm"
@@ -54,6 +55,8 @@ type Config struct {
 	AllowExec    bool
 	AllowWeb     bool
 	AllowBrowser bool
+	// Access is the access level of the turn the skills run in.
+	Access permission.Access
 
 	// HooksRunner runs the project's tool hooks around the child's calls.
 	HooksRunner agent.HooksRunner
@@ -321,6 +324,7 @@ func (r *Runner) options(m childModel, set func(*agent.Options)) agent.Options {
 	c := r.c
 	settings := app.SettingsFrom(c.Cfg)
 	settings.CapPromptBytes(c.MaxPromptBytes)
+	settings.Access = c.Access
 	return app.ChildOptions(&settings, func(o *agent.Options) {
 		if o.MaxSteps <= 0 {
 			o.MaxSteps = defaultMaxSteps

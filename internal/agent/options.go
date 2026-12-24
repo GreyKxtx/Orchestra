@@ -204,6 +204,11 @@ type Options struct {
 	// AllowWeb enables the webfetch tool — equivalent to --allow-web.
 	AllowWeb bool
 
+	// Access is the turn's access level: which calls are put to the person
+	// however the consent above and the permission rules stand (gateRisk).
+	// Empty asks nothing of its own.
+	Access permission.Access
+
 	// AllowBrowser enables browser.* tools — equivalent to --allow-browser.
 	AllowBrowser bool
 

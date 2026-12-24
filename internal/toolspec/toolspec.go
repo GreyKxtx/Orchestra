@@ -73,6 +73,9 @@ type Spec struct {
 	// workspace: they run commands or publish. In a tainted turn each call
 	// needs the user's yes, blanket consent or not (SEC-8).
 	ActsForUser bool
+	// Sends tools send something outside by what they are: a turn's access
+	// level asks about each call, as about a command that does it.
+	Sends bool
 }
 
 // Mutating reports whether the tool must run serially. Every built-in tool is
@@ -158,11 +161,11 @@ var table = []Spec{
 	{Name: "git.commit", Group: GroupRepoMutating},
 	{Name: "git.branch", Group: GroupRepoMutating},
 	{Name: "git.checkout", Group: GroupRepoMutating},
-	{Name: "git.push", Group: GroupRepoMutating, ActsForUser: true},
+	{Name: "git.push", Group: GroupRepoMutating, ActsForUser: true, Sends: true},
 	{Name: "git.worktree.add", Group: GroupRepoMutating},
 	{Name: "git.worktree.remove", Group: GroupRepoMutating},
 	{Name: "git.worktree.prune", Group: GroupRepoMutating},
-	{Name: "gh.pr.create", Group: GroupRepoMutating, ActsForUser: true},
+	{Name: "gh.pr.create", Group: GroupRepoMutating, ActsForUser: true, Sends: true},
 
 	// Web.
 	{Name: "webfetch", Parallel: true, Group: GroupWeb, Untrusted: true},
@@ -280,4 +283,10 @@ func ResultUntrusted(name string) bool {
 func ActsForUser(name string) bool {
 	s, ok := byName[name]
 	return ok && s.ActsForUser
+}
+
+// Sends reports whether a tool sends something outside (Spec.Sends).
+func Sends(name string) bool {
+	s, ok := byName[name]
+	return ok && s.Sends
 }

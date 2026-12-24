@@ -40,7 +40,7 @@ func (a *Agent) computeToolDefs() []llm.ToolDef {
 			// A preview turn in core refuses every command; offering bash
 			// there only buys refusals until the breaker ends the turn.
 			Exec:    (staticExec || a.opts.PermissionRequester != nil) && !a.tools.ExecRefusedByDryRunIn(a.runCtx),
-			Web:     a.opts.AllowWeb,
+			Web:     a.opts.AllowWeb || a.asksWeb(),
 			Browser: a.opts.AllowBrowser,
 		}
 		hasSubtasks := a.opts.SubtaskRunner != nil
@@ -53,7 +53,9 @@ func (a *Agent) computeToolDefs() []llm.ToolDef {
 		default:
 			base = tools.ListTools(caps)
 		}
-		if caps.Exec && !staticExec {
+		// Under an access level exec.allow, a list of commands, unlocks none of
+		// them either.
+		if caps.Exec && (!staticExec || (a.opts.Access != "" && !a.opts.AllowExec)) {
 			base = tools.StripRepoMutatingTools(base)
 		}
 	}

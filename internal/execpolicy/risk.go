@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"strings"
 	"unicode/utf16"
+
+	"github.com/orchestra/orchestra/internal/execshell"
 )
 
 // Risk says how much a command can do that an edit in the project cannot.
@@ -43,6 +45,11 @@ func RiskOf(command string, args []string, windows bool) (Risk, string) {
 		f = worse(f, j.command(append([]string{command}, args...), windows))
 	}
 	return f.risk, f.reason
+}
+
+// RiskIn is RiskOf for a command that runs in shell.
+func RiskIn(shell execshell.Shell, command string, args []string) (Risk, string) {
+	return RiskOf(command, args, lexesAsCmd(shell))
 }
 
 type finding struct {

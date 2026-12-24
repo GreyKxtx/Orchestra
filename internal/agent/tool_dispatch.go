@@ -12,6 +12,7 @@ import (
 	agentformat "github.com/orchestra/orchestra/internal/agent/format"
 	"github.com/orchestra/orchestra/internal/agent/guard"
 
+	"github.com/orchestra/orchestra/internal/permission"
 	"github.com/orchestra/orchestra/internal/tools"
 	"github.com/orchestra/orchestra/internal/toolspec"
 	"github.com/orchestra/orchestra/llm"
@@ -392,15 +393,24 @@ func (a *Agent) requestInteractivePermission(ctx context.Context, toolName strin
 	if toolName == "bash" {
 		kind = "exec"
 	}
-	resp, err := a.opts.PermissionRequester.RequestPermission(ctx, a.asTaintQuestion(PermissionRequest{
+	resp, err := a.opts.PermissionRequester.RequestPermission(ctx, a.stampQuestion(PermissionRequest{
 		Tool:        toolName,
 		Kind:        kind,
 		Description: permissionText(approvalText(toolName, input)),
-	}))
+	}, input))
 	if err != nil {
 		return false, err
 	}
 	return resp.Approved, nil
+}
+
+// stampQuestion gives a question the kind that says who may answer it: the
+// tainted turn's, else the access level's, else the one it came with.
+func (a *Agent) stampQuestion(req PermissionRequest, input json.RawMessage) PermissionRequest {
+	if req = a.asTaintQuestion(req); req.Kind == permission.KindTaint {
+		return req
+	}
+	return a.asLevelQuestion(req, input)
 }
 
 // approvalText is the call as the user approves it: a command with all its
