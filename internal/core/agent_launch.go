@@ -289,6 +289,12 @@ func (c *Core) prepareAgentLaunch(ctx context.Context, spec agentLaunchSpec) (la
 	// exist today would not.
 	defer func() {
 		if retErr != nil && p.trajectory != nil {
+			// The turn ends here. Without its end the log is that of a turn
+			// whose core died.
+			_ = p.trajectory.Append(trajectory.TypeTurnEnd, map[string]any{
+				"turn_id":    p.env.TurnID,
+				"session_id": spec.SessionID,
+			})
 			_ = p.trajectory.Close()
 		}
 	}()

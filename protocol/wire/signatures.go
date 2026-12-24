@@ -20,8 +20,9 @@ var signatures = []Signature{
 
 	{MethodSessionStart, "SessionStartParams", "SessionStartResult"},
 	{MethodSessionGet, "SessionGetParams", ""},
-	{MethodSessionList, "SessionListParams", ""},
+	{MethodSessionList, "SessionListParams", "SessionListResult"},
 	{MethodSessionUISync, "", "SessionUISyncResult"},
+	{MethodSessionSetMeta, "SessionSetMetaParams", "SessionSetMetaResult"},
 	{MethodSessionMessage, "", ""},
 	{MethodSessionHistory, "SessionHistoryParams", ""},
 	{MethodSessionCompact, "SessionCompactParams", "SessionCompactResult"},

@@ -92,6 +92,9 @@ var rpcMethods = map[string]rpcMethod{
 	wire.MethodSessionUISync: serve(func(_ context.Context, h *RPCHandler, p SessionUISyncParams) (any, error) {
 		return h.core.SessionUISync(p)
 	}),
+	wire.MethodSessionSetMeta: serve(func(_ context.Context, h *RPCHandler, p SessionSetMetaParams) (any, error) {
+		return h.core.SessionSetMeta(p)
+	}),
 	wire.MethodSessionMessage: serve(func(ctx context.Context, h *RPCHandler, p SessionMessageParams) (any, error) {
 		p.OnEvent = h.onEvent()
 		if h.requester != nil {

@@ -66,3 +66,33 @@ func TestPrune_ByAgeAndUnbounded(t *testing.T) {
 		t.Fatalf("removed %v, %v; want [old]", removed, err)
 	}
 }
+
+// What the person pinned or archived is theirs to delete, and takes no place
+// from the chats retention counts.
+func TestPrune_KeepsPinnedAndArchived(t *testing.T) {
+	root := t.TempDir()
+	saveWithAge(t, root, "pinned", time.Minute)
+	saveWithAge(t, root, "newest", time.Hour)
+	saveWithAge(t, root, "ordinary", 24*time.Hour)
+	saveWithAge(t, root, "archived", 72*time.Hour)
+	mark := func(id string, change func(*Marks)) {
+		t.Helper()
+		if _, err := UpdateMarks(root, id, change); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mark("pinned", func(m *Marks) { m.Pinned = true })
+	mark("archived", func(m *Marks) { m.Archived = true })
+
+	removed, err := Prune(root, 1, 48*time.Hour, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(removed) != 1 || removed[0] != "ordinary" {
+		t.Fatalf("removed %v, want [ordinary]", removed)
+	}
+	metas, _ := ListMeta(root)
+	if len(metas) != 3 || !metas[0].Pinned || metas[1].ID != "newest" || !metas[2].Archived {
+		t.Fatalf("left %+v", metas)
+	}
+}

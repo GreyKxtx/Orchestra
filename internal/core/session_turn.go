@@ -478,6 +478,12 @@ func (t *sessionTurn) newCheckpoint() {
 
 func (t *sessionTurn) launchSpec() agentLaunchSpec {
 	p := t.params
+	if p.PermissionRequester != nil {
+		p.PermissionRequester = countedRequester{p.PermissionRequester, t.sess}
+	}
+	if p.QuestionAsker != nil {
+		p.QuestionAsker = countedAsker{p.QuestionAsker, t.sess}
+	}
 	return agentLaunchSpec{
 		Mode:                p.Mode,
 		Profile:             p.Profile,

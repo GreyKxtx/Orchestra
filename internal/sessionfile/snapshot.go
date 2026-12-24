@@ -26,15 +26,21 @@ type Snapshot struct {
 	// Revision counts the saves of the file. With UpdatedAt it is the version's
 	// Stamp, which is read without the conversation: both stay above History.
 	// Additive: a version of Orchestra that does not know it drops it.
-	Revision    int64         `json:"revision,omitempty"`
-	History     []llm.Message `json:"history"`
-	PendingOps  []ops.AnyOp   `json:"pending_ops,omitempty"`
-	Todos       []TodoItem    `json:"todos,omitempty"`
-	PlanPath    string        `json:"plan_path,omitempty"`
-	UIMessages  []UIMessage   `json:"ui_messages"`
-	Profile     string        `json:"profile,omitempty"`
-	ApplyOutput string        `json:"apply_output,omitempty"`
-	CostUSD     float64       `json:"cost_usd,omitempty"` // session spend (paid providers)
+	Revision int64 `json:"revision,omitempty"`
+	// Pinned and Archived, with Title, are the chat's Marks. MarksRevision
+	// counts their changes: a save by a copy that is behind takes the file's.
+	// Above History too, since every save reads them from the file.
+	Pinned        bool          `json:"pinned,omitempty"`
+	Archived      bool          `json:"archived,omitempty"`
+	MarksRevision int64         `json:"marks_revision,omitempty"`
+	History       []llm.Message `json:"history"`
+	PendingOps    []ops.AnyOp   `json:"pending_ops,omitempty"`
+	Todos         []TodoItem    `json:"todos,omitempty"`
+	PlanPath      string        `json:"plan_path,omitempty"`
+	UIMessages    []UIMessage   `json:"ui_messages"`
+	Profile       string        `json:"profile,omitempty"`
+	ApplyOutput   string        `json:"apply_output,omitempty"`
+	CostUSD       float64       `json:"cost_usd,omitempty"` // session spend (paid providers)
 	// MsgCount supports legacy list UIs; equals len(UIMessages) when unset.
 	MsgCount int `json:"msg_count,omitempty"`
 	// ParentID and ForkedFromIndex record where a forked session branched from.
@@ -85,4 +91,32 @@ type Meta struct {
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
 	MsgCount  int       `json:"msg_count"`
+	Pinned    bool      `json:"pinned,omitempty"`
+	Archived  bool      `json:"archived,omitempty"`
+	// HasPending: the file has edits that wait for the user.
+	HasPending bool `json:"has_pending,omitempty"`
+	// LastTurnID is the turn of the chat's last user message, "" when no core
+	// recorded one with it.
+	LastTurnID string `json:"-"`
+}
+
+func metaOf(snap *Snapshot) Meta {
+	m := Meta{
+		ID:         snap.ID,
+		Title:      snap.Title,
+		Model:      snap.Model,
+		CreatedAt:  snap.CreatedAt,
+		UpdatedAt:  snap.UpdatedAt,
+		MsgCount:   snap.MsgCount,
+		Pinned:     snap.Pinned,
+		Archived:   snap.Archived,
+		HasPending: len(snap.PendingOps) > 0,
+	}
+	for i := len(snap.UIMessages) - 1; i >= 0; i-- {
+		if snap.UIMessages[i].Role == "user" {
+			m.LastTurnID = snap.UIMessages[i].TurnID
+			break
+		}
+	}
+	return m
 }

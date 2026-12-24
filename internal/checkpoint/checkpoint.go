@@ -149,6 +149,47 @@ func Load(projectRoot, runID string) (*Checkpoint, error) {
 	return &c, nil
 }
 
+// LoadHead is Load without what the run has done: its status and what it was
+// started with. Those come first in the file, which can be megabytes.
+func LoadHead(projectRoot, runID string) (*Checkpoint, error) {
+	if err := sessionfile.CheckID(runID); err != nil {
+		return nil, fmt.Errorf("checkpoint: %w", err)
+	}
+	f, err := os.Open(Path(projectRoot, runID))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("checkpoint: %w", err)
+	}
+	defer f.Close()
+	var c Checkpoint
+	fields := map[string]any{"version": &c.Version, "run_id": &c.RunID, "status": &c.Status, "params": &c.Params}
+	dec := json.NewDecoder(f)
+	if open, err := dec.Token(); err != nil || open != json.Delim('{') {
+		return nil, fmt.Errorf("checkpoint %s: not a checkpoint", runID)
+	}
+	for len(fields) > 0 && dec.More() {
+		key, err := dec.Token()
+		if err != nil {
+			return nil, fmt.Errorf("checkpoint %s: %w", runID, err)
+		}
+		name, _ := key.(string)
+		into, wanted := fields[name]
+		if !wanted {
+			into = new(json.RawMessage)
+		}
+		if err := dec.Decode(into); err != nil {
+			return nil, fmt.Errorf("checkpoint %s: %w", runID, err)
+		}
+		delete(fields, name)
+	}
+	if c.Version != Version {
+		return nil, fmt.Errorf("checkpoint %s: format version %d, this build reads %d", runID, c.Version, Version)
+	}
+	return &c, nil
+}
+
 // Latest returns the most recent resumable checkpoint, or ErrNotFound.
 // Run ids begin with their UTC start time, so name order is age order.
 func Latest(projectRoot string) (*Checkpoint, error) {

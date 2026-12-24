@@ -1251,6 +1251,10 @@
     "QuestionAsk": {
       "description": "QuestionAsk is the params of question/ask.",
       "properties": {
+        "kind": {
+          "description": "Kind is \"plan\" when the question is whether to carry out the plan\n(plan_exit), empty for any other. (ProtocolVersion 29.)",
+          "type": "string"
+        },
         "questions": {
           "items": {
             "$ref": "#/$defs/QuestionItem"
@@ -2194,6 +2198,70 @@
       "properties": {},
       "type": "object"
     },
+    "SessionListResult": {
+      "properties": {
+        "sessions": {
+          "items": {
+            "$ref": "#/$defs/SessionMeta"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "sessions"
+      ],
+      "type": "object"
+    },
+    "SessionMeta": {
+      "description": "SessionMeta is a chat without its conversation.",
+      "properties": {
+        "archived": {
+          "type": "boolean"
+        },
+        "created_at": {
+          "type": "string"
+        },
+        "has_pending": {
+          "description": "HasPending: edits of the chat wait to be accepted.",
+          "type": "boolean"
+        },
+        "id": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "msg_count": {
+          "type": "integer"
+        },
+        "pinned": {
+          "description": "Pinned and Archived are the person's (session.set_meta); retention keeps\nsuch a chat. (ProtocolVersion 29, as the fields below.)",
+          "type": "boolean"
+        },
+        "status": {
+          "description": "Status is one of idle, running, waiting, interrupted.",
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "updated_at": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "created_at",
+        "updated_at",
+        "msg_count",
+        "pinned",
+        "archived",
+        "status",
+        "has_pending"
+      ],
+      "type": "object"
+    },
     "SessionRewindParams": {
       "properties": {
         "session_id": {
@@ -2246,6 +2314,38 @@
       },
       "required": [
         "query"
+      ],
+      "type": "object"
+    },
+    "SessionSetMetaParams": {
+      "description": "SessionSetMetaParams changes the fields it has and leaves the others. It\nmay be sent while a turn runs. (ProtocolVersion 29.)",
+      "properties": {
+        "archived": {
+          "type": "boolean"
+        },
+        "pinned": {
+          "type": "boolean"
+        },
+        "session_id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "session_id"
+      ],
+      "type": "object"
+    },
+    "SessionSetMetaResult": {
+      "properties": {
+        "meta": {
+          "$ref": "#/$defs/SessionMeta"
+        }
+      },
+      "required": [
+        "meta"
       ],
       "type": "object"
     },
@@ -2750,7 +2850,7 @@
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "description": "Generated from protocol/wire (go generate ./protocol/wire/...). The client↔core JSON-RPC contract: methods, notifications, requests, and the shape of every params, result and event.",
-  "title": "Orchestra wire contract, protocol v28",
+  "title": "Orchestra wire contract, protocol v29",
   "x-orchestra": {
     "event_types": [
       "message_delta",
@@ -2825,6 +2925,7 @@
       "session.message",
       "session.rewind",
       "session.search",
+      "session.set_meta",
       "session.start",
       "session.trajectory",
       "session.ui_sync",
@@ -2844,7 +2945,7 @@
       "workflow/stage_start"
     ],
     "ops_version": 1,
-    "protocol_version": 28,
+    "protocol_version": 29,
     "requests": [
       "browser/call",
       "permission/request",
@@ -3139,6 +3240,9 @@
       "session.list": {
         "params": {
           "$ref": "#/$defs/SessionListParams"
+        },
+        "result": {
+          "$ref": "#/$defs/SessionListResult"
         }
       },
       "session.message": {},
@@ -3153,6 +3257,14 @@
       "session.search": {
         "params": {
           "$ref": "#/$defs/SessionSearchParams"
+        }
+      },
+      "session.set_meta": {
+        "params": {
+          "$ref": "#/$defs/SessionSetMetaParams"
+        },
+        "result": {
+          "$ref": "#/$defs/SessionSetMetaResult"
         }
       },
       "session.start": {

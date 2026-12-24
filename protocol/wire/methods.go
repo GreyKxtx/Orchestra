@@ -15,6 +15,7 @@ const (
 	MethodSessionGet            = "session.get"
 	MethodSessionList           = "session.list"
 	MethodSessionUISync         = "session.ui_sync"
+	MethodSessionSetMeta        = "session.set_meta"
 	MethodSessionMessage        = "session.message"
 	MethodSessionHistory        = "session.history"
 	MethodSessionCompact        = "session.compact"
@@ -101,7 +102,7 @@ const (
 
 var methods = []string{
 	MethodCoreHealth, MethodInitialize, MethodAgentRun, MethodToolCall, MethodOpsApply,
-	MethodSessionStart, MethodSessionGet, MethodSessionList, MethodSessionUISync, MethodSessionMessage,
+	MethodSessionStart, MethodSessionGet, MethodSessionList, MethodSessionUISync, MethodSessionSetMeta, MethodSessionMessage,
 	MethodSessionHistory, MethodSessionCompact, MethodSessionRewind, MethodSessionFork, MethodSessionSearch,
 	MethodSessionTrajectory, MethodSessionCancel, MethodSessionInterject, MethodSessionApplyPending, MethodSessionDiscardPending, MethodSessionClose,
 	MethodRuntimeSetModel, MethodRuntimeListModels, MethodRuntimeListProviders, MethodRuntimeGetLLM, MethodRuntimeCredits,

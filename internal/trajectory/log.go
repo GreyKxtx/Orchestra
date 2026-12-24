@@ -360,6 +360,17 @@ func lastSeq(path string) (int64, error) {
 // numbers only grow, and every turn asks, so reading both generations — up to
 // 64 MB of JSON — was the price of each message in a long session.
 func lastSeqAt(r io.ReaderAt, size int64) (int64, error) {
+	var seq int64
+	err := eachLineBack(r, size, func(line []byte) (more bool) {
+		seq = seqOf(line)
+		return seq == 0
+	})
+	return seq, err
+}
+
+// eachLineBack calls fn with the lines of r from the last to the first, until
+// it says that it needs no more.
+func eachLineBack(r io.ReaderAt, size int64, fn func(line []byte) (more bool)) error {
 	var rest []byte // the end of a line that begins further back
 	chunk := int64(tailChunk)
 	for end := size; end > 0; {
@@ -367,12 +378,12 @@ func lastSeqAt(r io.ReaderAt, size int64) (int64, error) {
 		end -= n
 		buf := make([]byte, n, n+int64(len(rest)))
 		if got, err := r.ReadAt(buf, end); err != nil && (err != io.EOF || int64(got) < n) {
-			return 0, err
+			return err
 		}
 		buf = append(buf, rest...)
 		for i := bytes.LastIndexByte(buf, '\n'); i >= 0; i = bytes.LastIndexByte(buf, '\n') {
-			if seq := seqOf(buf[i+1:]); seq > 0 {
-				return seq, nil
+			if !fn(buf[i+1:]) {
+				return nil
 			}
 			buf = buf[:i]
 			chunk = tailChunk
@@ -384,7 +395,8 @@ func lastSeqAt(r io.ReaderAt, size int64) (int64, error) {
 		}
 		rest = buf
 	}
-	return seqOf(rest), nil
+	fn(rest)
+	return nil
 }
 
 // seqOf is a line's sequence number, 0 for a line that is not an event.

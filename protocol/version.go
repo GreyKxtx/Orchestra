@@ -83,7 +83,10 @@ const (
 	//      (session_id, turn_id).
 	// v28: project.check gives the project's state by criterion with one list
 	//      of findings, and project.accept marks one as meant.
-	ProtocolVersion = 28
+	// v29: the desktop workspace. session.set_meta names, pins and archives a
+	//      chat; a session.list row says pinned, archived, status and
+	//      has_pending; question/ask says kind: "plan" for plan_exit.
+	ProtocolVersion = 29
 
 	// MinProtocolVersion is the oldest protocol version this core still
 	// speaks. initialize picks the newest version both sides speak, so a

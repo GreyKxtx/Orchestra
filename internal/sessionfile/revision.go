@@ -26,18 +26,25 @@ type Stamp struct {
 // ReadStamp is the stamp of the session's file as it is on disk. It reads the
 // head of the file, not the conversation.
 func ReadStamp(workspaceRoot, id string) (Stamp, error) {
+	st, _, err := diskHead(workspaceRoot, id)
+	return st, err
+}
+
+// diskHead is ReadStamp with the marks, which are in the head too.
+func diskHead(workspaceRoot, id string) (Stamp, Marks, error) {
 	if err := CheckID(id); err != nil {
-		return Stamp{}, err
+		return Stamp{}, Marks{}, err
 	}
 	f, err := openSnapshot(workspaceRoot, id)
 	if errors.Is(err, fs.ErrNotExist) {
-		return Stamp{}, nil
+		return Stamp{}, Marks{}, nil
 	}
 	if err != nil {
-		return Stamp{}, err
+		return Stamp{}, Marks{}, err
 	}
 	defer f.Close()
-	return stampOf(f), nil
+	st, marks := headOf(f)
+	return st, marks, nil
 }
 
 // openSnapshot opens the session's file. On Windows one that is being replaced
@@ -68,18 +75,23 @@ func LoadStamped(workspaceRoot, id string) (*Snapshot, Stamp, error) {
 	return snap, stampOf(bytes.NewReader(data)), nil
 }
 
-// stampOf reads the stamp from a session's JSON. Snapshot has its fields
-// before the conversation, so as a rule it stops there.
+// stampOf reads the stamp from a session's JSON.
 func stampOf(r io.Reader) Stamp {
-	var st Stamp
+	st, _ := headOf(r)
+	return st
+}
+
+// headOf reads the stamp and the marks from a session's JSON. Snapshot has
+// their fields before the conversation, so as a rule it stops there.
+func headOf(r io.Reader) (st Stamp, marks Marks) {
 	dec := json.NewDecoder(r)
 	if open, err := dec.Token(); err != nil || open != json.Delim('{') {
-		return st
+		return st, marks
 	}
 	for dec.More() {
 		key, err := dec.Token()
 		if err != nil {
-			return st
+			return st, marks
 		}
 		var into any = new(json.RawMessage)
 		switch key {
@@ -87,16 +99,24 @@ func stampOf(r io.Reader) Stamp {
 			into = &st.UpdatedAt
 		case "revision":
 			into = &st.Revision
+		case "title":
+			into = &marks.Title
+		case "pinned":
+			into = &marks.Pinned
+		case "archived":
+			into = &marks.Archived
+		case "marks_revision":
+			into = &marks.Revision
 		case "history", "ui_messages":
 			if st.UpdatedAt != "" {
-				return st
+				return st, marks
 			}
 		}
 		if err := dec.Decode(into); err != nil {
-			return st
+			return st, marks
 		}
 	}
-	return st
+	return st, marks
 }
 
 // Lock serialises what is done to a session's files, across processes: from

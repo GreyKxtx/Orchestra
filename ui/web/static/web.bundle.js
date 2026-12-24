@@ -2654,7 +2654,7 @@
   // A fragment of the web bundle: ui/web/scripts/bundle-web.mjs puts it right
   // after the prelude, so every later fragment sees WIRE.
   const WIRE = Object.freeze({
-    PROTOCOL_VERSION: 28,
+    PROTOCOL_VERSION: 29,
     MIN_PROTOCOL_VERSION: 25,
     OPS_VERSION: 1,
     TOOLS_VERSION: 19,
@@ -2707,6 +2707,7 @@
       "session.message",
       "session.rewind",
       "session.search",
+      "session.set_meta",
       "session.start",
       "session.trajectory",
       "session.ui_sync",

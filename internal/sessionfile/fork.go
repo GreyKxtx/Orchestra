@@ -72,6 +72,8 @@ func ForkSnapshot(snap *Snapshot, uiIndex int, newID string) (*Snapshot, error) 
 	// session (counting it twice would inflate the project total), and apply
 	// output refers to work the branch does not contain.
 	out.PendingOps = nil
+	// The person pinned or archived the original, not the branch.
+	out.Pinned, out.Archived, out.MarksRevision = false, false, 0
 	out.Todos = nil
 	out.CostUSD = 0
 	out.ApplyOutput = ""

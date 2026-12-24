@@ -326,9 +326,15 @@ type PermissionDecision struct {
 	Always   bool   `json:"always,omitempty"`
 }
 
+// QuestionPlan is QuestionAsk.Kind of plan_exit's question.
+const QuestionPlan = "plan"
+
 // QuestionAsk is the params of question/ask.
 type QuestionAsk struct {
 	Questions []QuestionItem `json:"questions"`
+	// Kind is "plan" when the question is whether to carry out the plan
+	// (plan_exit), empty for any other. (ProtocolVersion 29.)
+	Kind string `json:"kind,omitempty"`
 	// SessionID and TurnID, as on PermissionRequest.
 	SessionID string `json:"session_id,omitempty"`
 	TurnID    string `json:"turn_id,omitempty"`

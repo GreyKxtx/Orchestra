@@ -39,7 +39,10 @@ func (r *rpcQuestionAsker) Ask(ctx context.Context, questions []tools.QuestionIt
 	env := askedBy(ctx)
 	req := wire.QuestionAsk{SessionID: env.SessionID, TurnID: env.TurnID}
 	for _, q := range questions {
-		req.Questions = append(req.Questions, wire.QuestionItem(q))
+		req.Questions = append(req.Questions, wire.QuestionItem{Question: q.Question, Options: q.Options})
+		if q.Kind != "" {
+			req.Kind = q.Kind
+		}
 	}
 	if err := r.requestFn(ctx, wire.RequestQuestionAsk, req, &resp); err != nil {
 		return nil, err
