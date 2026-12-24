@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -259,12 +260,16 @@ func TestStore_AFileThatCannotBeReadIsNotOverwritten(t *testing.T) {
 }
 
 // A window reads while another writes. On Windows a rename over a file that is
-// open fails, and the writer's fallback rewrites it in place.
+// open fails, and the writer's fallback rewrites it in place. No read may then
+// fail for the file's sake or find the state missing. It may give up on the
+// lock: the wait is bounded, the writer here takes the lock again at once, and
+// on a loaded machine one write can hold it for longer than the bound.
 func TestStore_AReaderDuringWritesSeesTheStateEveryTime(t *testing.T) {
 	_, path := storeAt(t)
 	writer, reader := Open(path), Open(path)
 	merge(t, writer, ScopeApp, `{"theme":"dark","pad":"`+strings.Repeat("x", 16<<10)+`"}`)
 
+	var writes atomic.Int64
 	stop := make(chan struct{})
 	done := make(chan struct{})
 	go func() {
@@ -279,15 +284,21 @@ func TestStore_AReaderDuringWritesSeesTheStateEveryTime(t *testing.T) {
 				t.Errorf("Merge: %v", err)
 				return
 			}
+			writes.Add(1)
 			time.Sleep(2 * time.Millisecond)
 		}
 	}()
 
-	var reads, failed, empty int
+	// Two seconds, and longer on a machine too slow to have given the test
+	// something to judge by then.
+	var good, gaveUp, failed, empty int
 	var first error
-	for end := time.Now().Add(2 * time.Second); time.Now().Before(end); reads++ {
+	start := time.Now()
+	for time.Since(start) < time.Minute && (time.Since(start) < 2*time.Second || good < 20 || writes.Load() < 5) {
 		got, err := reader.Get(ScopeApp)
 		switch {
+		case errors.Is(err, fsutil.ErrLocked):
+			gaveUp++
 		case err != nil:
 			failed++
 			if first == nil {
@@ -295,12 +306,18 @@ func TestStore_AReaderDuringWritesSeesTheStateEveryTime(t *testing.T) {
 			}
 		case !strings.Contains(string(got), `"theme":"dark"`):
 			empty++
+		default:
+			good++
 		}
 	}
 	close(stop)
 	<-done
+	t.Logf("%d reads saw the state, %d gave up on the lock, %d writes", good, gaveUp, writes.Load())
 	if failed+empty > 0 {
-		t.Fatalf("of %d reads %d failed and %d were empty; first error: %v", reads, failed, empty, first)
+		t.Fatalf("%d reads failed and %d were empty; first error: %v", failed, empty, first)
+	}
+	if good < 20 || writes.Load() < 5 {
+		t.Fatalf("too little to judge by: %d good reads, %d writes", good, writes.Load())
 	}
 }
 
