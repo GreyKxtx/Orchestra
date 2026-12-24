@@ -552,6 +552,15 @@
       return;
     }
     currentProjectId = first.id;
+    // A link into the project shown first names its chat before anything is
+    // opened in that core, which could prune it.
+    if (startupChat && first.id === startupId) {
+      try {
+        if (await hasChat(startupId, startupChat)) projectState(startupId).sessionId = startupChat;
+      } catch (err) {
+        // Followed below, which says what happened.
+      }
+    }
     setActiveConn(ensureConn(currentProjectId));
     connectOpenProjects();
     renderProjects();

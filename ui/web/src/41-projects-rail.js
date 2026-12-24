@@ -228,8 +228,9 @@
     const kept = unfoldedProjects();
     kept[projectId] = on;
     prefs.set("menuOpen", JSON.stringify(kept));
-    // Unfolded again, a list that failed is asked for again.
-    if (on && listStates.get(projectId)?.error) listStates.delete(projectId);
+    // Unfolded again, a list that failed is asked for again, and so is one that
+    // no socket keeps fresh.
+    if (on && (listStates.get(projectId)?.error || !conns.has(projectId))) listStates.delete(projectId);
     renderProjects();
   }
 
@@ -605,7 +606,15 @@
     // A project that waits says so unfolded too: on a narrow window the menu
     // covers the chat and the panel, and this is what tells of the question.
     const marked = status === "waiting" || (status && !entry.open);
-    state.textContent = opening ? i18n("menu.opening_short") : marked ? i18n(STATUS_WORD[status]) : "";
+    const held = !row.active && heldElsewhere.has(row.id);
+    // A question outranks where the project is: it is what needs the person.
+    state.textContent = opening
+      ? i18n("menu.opening_short")
+      : held && status !== "waiting"
+        ? i18n("menu.held_elsewhere")
+        : marked
+          ? i18n(STATUS_WORD[status])
+          : "";
     add.dataset.projectId = row.id;
     labelButton(add, i18n("menu.new_chat_in", { name: row.name }));
     labelButton(more, i18n("menu.project_actions"));
@@ -750,6 +759,7 @@
       if (drawnProject) keepDeleted();
       drawnProject = currentProjectId;
     }
+    syncViews();
     const openId = currentProjectId ? peekProjectState(currentProjectId)?.sessionId || "" : "";
     if (openId) {
       const key = chatKey(currentProjectId, openId);

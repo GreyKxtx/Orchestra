@@ -5,7 +5,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { loadBundle, byClass, dispatch, tick, settled, handshakeFor, answerOn } from "./harness.mjs";
+import { loadBundle, byClass, dispatch, tick, settled, handshakeFor, handshakeBackground, startsOf, answerOn } from "./harness.mjs";
 
 /** The page's clock, moved by hand. */
 function clock() {
@@ -48,11 +48,14 @@ const row = (id, title, extra) => ({
  * Project A open and on screen, B closed. `server.closed` is what the files of
  * B say; `server.open` turns it into a ready project on the next list.
  */
-async function page({ chats, closed, search = "?project=A", state } = {}) {
+async function page({ chats, closed, search = "?project=A", state, ready = false, mine } = {}) {
   const time = clock();
   const b = loadBundle({ search, dom: true, window: time.window, uiState: state });
   const server = {
-    opened: false,
+    opened: ready,
+    // What the server says of A's chats over HTTP.
+    mine: mine || { sessions: chats || [row("s-A", "On screen"), row("s-old", "Older one")], partial: false },
+    views: [],
     closed: closed || { sessions: [row("b-1", "Fix the parser")], partial: false },
     refuse: null,
     posts: [],
@@ -64,7 +67,12 @@ async function page({ chats, closed, search = "?project=A", state } = {}) {
       server.opened = true;
       return {};
     }
+    if (url === "/api/projects/A/sessions") return server.mine;
     if (url === "/api/projects/B/sessions") return server.closed;
+    if (url.endsWith("/view")) {
+      server.views.push([url.split("/")[3], JSON.parse(init.body)]);
+      return {};
+    }
     if (url.startsWith("/api/ui-state")) return {};
     return {
       projects: [
@@ -74,7 +82,17 @@ async function page({ chats, closed, search = "?project=A", state } = {}) {
     };
   });
   await tick();
-  await handshakeFor(b, "A");
+  // A page opened by a link to another project may have left A before its
+  // handshake ends: then A is only initialized.
+  b.openFor("A");
+  answerOn(b, "A", "core.health", { workspace_root: "/A", project_id: "A", protocol_version: 25 });
+  await tick();
+  answerOn(b, "A", "initialize", {});
+  await tick();
+  if (startsOf(b, "A").length) {
+    answerOn(b, "A", "session.start", { session_id: startsOf(b, "A")[0].params.session_id || "s-A", restored: false });
+    await tick();
+  }
   if (b.sent.some((m) => m.method === "session.list")) {
     answerOn(b, "A", "session.list", { sessions: chats || [row("s-A", "On screen"), row("s-old", "Older one")] });
   }
@@ -346,8 +364,7 @@ test("an action on a chat of a closed project opens the project first, without s
   assert.deepEqual(t.server.posts, [{ path: "/b", init: false }]);
   assert.match(t.chat("b-1").querySelector(".mn-row-note").textContent, /Opening/);
   assert.equal(t.sentAll("session.set_meta").length, 0, "sent before the core was ready");
-  await handshakeFor(t.b, "B");
-  await settled();
+  await handshakeBackground(t.b, "B");
   const req = await reply(t, "session.set_meta", { meta: row("b-1", "Fix the parser", { pinned: true }) });
   assert.match(req.url, /project=B/);
   assert.deepEqual(t.outline().slice(0, 2), ["# Pinned", "b-1"]);
@@ -376,8 +393,7 @@ test("a list the server could not finish is shown as not complete", async () => 
   note.querySelector(".mn-note-act").click();
   await settled();
   assert.equal(t.server.posts.length, 1, "the rest is read by the project's core");
-  await handshakeFor(t.b, "B");
-  await settled();
+  await handshakeBackground(t.b, "B");
   await reply(t, "session.list", { sessions: [row("b-1", "Fix the parser"), row("b-2", "Another")] });
   assert.ok(t.chat("b-2"));
   assert.ok(!/not complete/.test(t.tree.textContent));
@@ -444,14 +460,146 @@ test("a copied chat link names the project and the chat and no token", async () 
 test("a page opened by a chat link goes to that chat of a closed project", async () => {
   const t = await page({ search: "?project=B&chat=b-1" });
   await settled();
-  assert.deepEqual(t.server.posts, [{ path: "/b", init: false }]);
+  assert.deepEqual(t.server.posts, [{ path: "/b", init: true }]);
   await handshakeFor(t.b, "B");
   await settled();
-  await reply(t, "session.list", { sessions: [row("b-1", "Fix the parser")] });
-  // The switch draws the chat the background connection had, then goes on.
-  await reply(t, "session.get", { ui_messages: [] });
-  await reply(t, "session.list", { sessions: [row("b-1", "Fix the parser")] });
-  assert.equal(t.sentAll("session.start").pop().params.session_id, "b-1");
+  // The first and only chat the core is asked to open is the linked one.
+  assert.deepEqual(startsOf(t.b, "B").map((m) => m.params.session_id), ["b-1"]);
+});
+
+test("a link to a chat of the project shown first is opened before any other", async () => {
+  const t = await page({ search: "?project=A&chat=s-old" });
+  await settled();
+  assert.deepEqual(startsOf(t.b, "A").map((m) => m.params.session_id), ["s-old"]);
+});
+
+test("a link to a chat that is being deleted takes it back", async () => {
+  const t = await page();
+  await t.pick(t.chat("s-old"), "Delete");
+  const field = t.b.elementById("mn-search");
+  field.value = "http://127.0.0.1:1/?project=A&chat=s-old";
+  field.dispatchEvent({ type: "input" });
+  await settled();
+  assert.ok(t.chat("s-old"), "the linked chat is still going");
+  await t.time.advance(9000);
+  assert.equal(t.sentAll("session.close").length, 0);
+});
+
+// ---- a project off screen ------------------------------------------------
+
+const busyB = { sessions: [row("b-1", "Fix the parser", { status: "running" })], partial: false };
+const socketsOf = (t, id) => t.b.allSocketsFor(id);
+
+test("at page load only a project with a chat at work is connected, and no chat is opened in it", async () => {
+  const idle = await page({ ready: true });
+  await settled();
+  assert.equal(socketsOf(idle, "B").length, 0, "an idle project was given a socket");
+
+  const t = await page({ ready: true, closed: busyB });
+  await settled();
+  assert.equal(socketsOf(t, "B").length, 1);
+  assert.match(socketsOf(t, "B")[0].url, /background=1/);
+  assert.match(socketsOf(t, "B")[0].url, /window=/);
+  await handshakeBackground(t.b, "B");
+  assert.equal(t.sentAll("session.list").filter((m) => m.url.includes("project=B")).length, 1);
+});
+
+test("pinning a chat off screen opens no chat in its core", async () => {
+  const t = await page({ ready: true });
+  t.project("B").click();
+  await settled();
+  await t.pick(t.chat("b-1"), "Pin");
+  await handshakeBackground(t.b, "B");
+  await reply(t, "session.set_meta", { meta: row("b-1", "Fix the parser", { pinned: true }) });
+  assert.equal(startsOf(t.b, "B").length, 0);
+});
+
+test("showing a project that was only initialized opens its chat once", async () => {
+  for (const early of [false, true]) {
+    const t = await page({ ready: true, closed: busyB });
+    await settled();
+    if (early) {
+      // The person switches during the handshake.
+      t.b.openFor("B");
+      dispatch(t.b, { type: "switchProject", projectId: "B" });
+      await settled();
+      answerOn(t.b, "B", "core.health", { workspace_root: "/B", project_id: "B", protocol_version: 25 });
+      await settled();
+      answerOn(t.b, "B", "initialize", {});
+    } else {
+      await handshakeBackground(t.b, "B");
+      dispatch(t.b, { type: "switchProject", projectId: "B" });
+    }
+    await settled();
+    assert.equal(startsOf(t.b, "B").length, 1, "early=" + early);
+  }
+});
+
+test("the server is told which project the window shows, in order", async () => {
+  const t = await page({ ready: true, closed: busyB });
+  await settled();
+  await handshakeBackground(t.b, "B");
+  dispatch(t.b, { type: "switchProject", projectId: "B" });
+  await settled();
+  dispatch(t.b, { type: "switchProject", projectId: "A" });
+  await settled();
+  const said = t.server.views.map(([id, body]) => id + (body.shown ? "+" : "-"));
+  assert.deepEqual(said, ["A-", "B+", "B-", "A+"]);
+  assert.equal(new Set(t.server.views.map(([, body]) => body.window)).size, 1);
+});
+
+test("a refused background dial is tried again, then the project is left alone", async () => {
+  const t = await page({ ready: true, closed: busyB });
+  await settled();
+  // Each dial is refused once, as a browser says it.
+  for (let i = 0; i < socketsOf(t, "B").length && i < 12; i++) {
+    socketsOf(t, "B")[i].emit("close", { code: 1006 });
+    await t.time.advance(10000);
+  }
+  const dialled = socketsOf(t, "B").length;
+  assert.equal(dialled, 7, "six tries after the first");
+  assert.match(t.project("B").querySelector(".mn-state").textContent, /another window/);
+  await t.time.advance(60000);
+  assert.equal(socketsOf(t, "B").length, dialled, "it goes on fighting");
+});
+
+test("a project another window takes over is not dialled again until it is shown", async () => {
+  const t = await page({ ready: true, closed: busyB });
+  await settled();
+  await handshakeBackground(t.b, "B");
+  socketsOf(t, "B")[0].emit("close", { code: 4001 });
+  await t.time.advance(60000);
+  assert.equal(socketsOf(t, "B").length, 1);
+  assert.match(t.project("B").querySelector(".mn-state").textContent, /another window/);
+  dispatch(t.b, { type: "switchProject", projectId: "B" });
+  await settled();
+  assert.equal(socketsOf(t, "B").length, 2);
+  assert.doesNotMatch(socketsOf(t, "B")[1].url, /background=1/);
+  assert.doesNotMatch(t.project("B").querySelector(".mn-state").textContent, /another window/);
+});
+
+test("after a reconnect the Stop button goes to the new socket", async () => {
+  const t = await page();
+  socketsOf(t, "A")[0].emit("close", { code: 1006 });
+  await t.time.advance(10);
+  const fresh = socketsOf(t, "A")[1];
+  assert.ok(fresh, "no reconnect");
+  fresh.emit("open", {});
+  await settled();
+  const answer = async (method, result) => {
+    const req = t.sentAll(method).pop();
+    fresh.emit("message", { data: JSON.stringify({ jsonrpc: "2.0", id: req.id, result }) });
+    await settled();
+  };
+  await answer("core.health", { workspace_root: "/A", project_id: "A", protocol_version: 25 });
+  await answer("initialize", {});
+  await answer("session.start", { session_id: "s-A", restored: true });
+  await answer("session.get", { ui_messages: [] });
+  dispatch(t.b, { type: "send", text: "go", mode: "build", profile: "", allowExec: false, files: [] });
+  await settled();
+  dispatch(t.b, { type: "cancelTurn" });
+  await settled();
+  assert.equal(t.sentAll("$/cancelRequest").length, 1, "Stop went to the dead socket");
 });
 
 test("Ctrl+Tab lists recent chats, and so does the tree", async () => {

@@ -557,6 +557,14 @@
       "menu.link_no_project": "The project of that link is not in your list",
       "menu.link_no_chat": "The chat of that link is not there",
       "menu.search_aria": "Search the chats, or paste a chat link",
+      "menu.search": "Search",
+      "menu.searching": "Searching…",
+      "menu.search_failed": "Could not search the text of every chat.",
+      "menu.note_of": "{name}: {note}",
+      "menu.only_waiting": "waiting: {n}",
+      "menu.held_elsewhere": "in another window",
+      "menu.open_timeout": "the project took too long to open",
+      "conn.busy_elsewhere": "another window is working in this project — wait for it to finish, then reload",
       "account.button": "Appearance and settings",
       "account.theme": "Theme",
       "account.theme_system": "System",
@@ -1665,6 +1673,14 @@
       "menu.link_no_project": "Проекта из ссылки нет в вашем списке",
       "menu.link_no_chat": "Чата из ссылки здесь нет",
       "menu.search_aria": "Поиск по чатам или вставьте ссылку на чат",
+      "menu.search": "Поиск",
+      "menu.searching": "Ищу…",
+      "menu.search_failed": "Не во всех чатах удалось поискать по тексту.",
+      "menu.note_of": "{name}: {note}",
+      "menu.only_waiting": "ждут: {n}",
+      "menu.held_elsewhere": "в другом окне",
+      "menu.open_timeout": "проект открывается слишком долго",
+      "conn.busy_elsewhere": "в этом проекте работает другое окно: дождитесь конца и перезагрузите страницу",
       "account.button": "Вид и настройки",
       "account.theme": "Тема",
       "account.theme_system": "Системная",
@@ -2638,10 +2654,21 @@
    * cookie, which the browser attaches to the handshake by itself.
    * @param {string} projectId
    */
-  function socketURL(projectId) {
+  /** Names this page to the server, for as long as it lives. */
+  const WINDOW_ID = Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+
+  /**
+   * background says the page does not show the project: a window that does may
+   * take its socket (internal/webtransport/server.go).
+   * @param {string} projectId @param {boolean=} background
+   */
+  function socketURL(projectId, background) {
     const scheme = location.protocol === "https:" ? "wss:" : "ws:";
     const base = `${scheme}//${location.host}/ws`;
-    return projectId ? `${base}?project=${encodeURIComponent(projectId)}` : base;
+    if (!projectId) return base;
+    return (
+      `${base}?project=${encodeURIComponent(projectId)}&window=${WINDOW_ID}` + (background ? "&background=1" : "")
+    );
   }
 
   /** @type {any} */
@@ -2651,12 +2678,12 @@
    * @param {string} projectId "" for the project-less socket
    * @param {{onOpen?: Function, onClose?: Function, onError?: Function, onNotification?: Function, onServerRequest?: Function}} handlers
    */
-  function createConn(projectId, handlers) {
+  function createConn(projectId, handlers, background) {
     const h = handlers || {};
     let nextRpcId = 1;
     /** @type {Map<number, {resolve: Function, reject: Function}>} */
     const pendingCalls = new Map();
-    const ws = new WebSocket(socketURL(projectId));
+    const ws = new WebSocket(socketURL(projectId, background));
 
     const conn = {
       projectId,
@@ -2708,12 +2735,12 @@
     ws.addEventListener("open", () => {
       if (h.onOpen) h.onOpen(projectId);
     });
-    ws.addEventListener("close", () => {
+    ws.addEventListener("close", (ev) => {
       for (const { reject } of pendingCalls.values()) {
         reject(new Error(i18n("conn.dropped")));
       }
       pendingCalls.clear();
-      if (h.onClose) h.onClose(projectId);
+      if (h.onClose) h.onClose(projectId, (ev && ev.code) || 0);
     });
     ws.addEventListener("error", () => {
       if (h.onError) h.onError(projectId);
@@ -13844,68 +13871,100 @@
         ops_version: WIRE.OPS_VERSION,
         tools_version: WIRE.TOOLS_VERSION,
       });
-      // A remembered id means this is a reconnect, not a first connection:
-      // reopen the conversation that was on screen instead of silently
-      // starting an empty one beside it. The core loads it from disk, so the
-      // history survives even a core that was restarted under us.
-      const wanted = st.sessionId;
-      const started = await conn.send("session.start", wanted ? { session_id: wanted } : {});
-      st.sessionId = started.session_id || "";
-      st.ready = true;
-      noteConnReady(projectId);
-      const reopened = Boolean(wanted) && st.sessionId === wanted;
-      // Not awaited: the pill and the gauge fill in from the core's answer
-      // when it comes, and the transcript does not wait for them.
-      void pushLLMInfo(projectId);
-      // What "/" offers beyond the built-in commands: this workspace's own
-      // skills and .claude/commands, which only the core can enumerate.
-      void pushSkillCommands(projectId);
-      void refreshTrustStatus(projectId);
-      // Settings opened while this workspace was still coming up had nothing
-      // to read from and said so; now there is. Without this the panel kept
-      // that note, an empty provider list and no tool catalogue until it was
-      // closed and opened again.
-      if (projectId === currentProjectId && settingsPanelOpen()) {
-        void pushSettingsState();
-      }
-      if (projectId === currentProjectId) {
-        toRenderer({
-          type: "header",
-          model: health.model || "",
-          provider: health.provider || "",
-          sessionId: st.sessionId,
-        });
-        toRenderer({ type: "ready" });
-        if (reopened) {
-          // Repaint from the core rather than trust what is on screen. The
-          // turn that was streaming died with the socket, so the last bubble
-          // may be half a sentence; the core's own record is where the turn
-          // actually got to.
-          await paintSession(projectId, {
-            clear: true,
-            // The connection is live and usable, so say what happened and
-            // leave the transcript alone.
-            onError: (detail) =>
-              toRenderer({ type: "systemNote", text: i18n("conn.reopen_failed", { detail }) }),
-          });
-        }
-        // The first session of this connection: give the Trajectory pane its
-        // (usually empty) log now, or it sits on "Loading trajectory…" until
-        // the user switches, starts a session, or finishes a turn.
-        void refreshTrajectory(projectId, conn, st.sessionId);
+      st.initialized = true;
+      st.model = health.model || "";
+      st.provider = health.provider || "";
+      // A project off screen is only listened to. Opening a chat in its core
+      // would prune its old chats and run its session hooks, which nobody
+      // asked for: that waits until the project is shown.
+      if (projectId !== currentProjectId && !conn.wantSession) {
+        noteConnReady(projectId);
         await refreshSessionList(projectId);
+      } else {
+        await startShownSession(projectId, conn);
       }
     } catch (err) {
-      const message = String(err && err.message ? err.message : err);
-      if (projectId === currentProjectId) {
-        toRenderer({ type: "error", message });
-      }
-      st.status = "idle";
-      noteConnFailed(projectId, message);
+      noteHandshakeFailed(projectId, err);
     }
     // Live, or failed trying: either way the project's frame stops loading.
     noteProjectLive(projectId);
     renderProjects();
+  }
+
+  /** @param {string} projectId @param {any} err */
+  function noteHandshakeFailed(projectId, err) {
+    const message = String(err && err.message ? err.message : err);
+    if (projectId === currentProjectId) {
+      toRenderer({ type: "error", message });
+    }
+    projectState(projectId).status = "idle";
+    noteConnFailed(projectId, message);
+  }
+
+  /**
+   * Open the chat of a project that is shown, once for each connection.
+   * @param {string} projectId @param {any} conn
+   * @returns {Promise<void>}
+   */
+  function startShownSession(projectId, conn) {
+    conn.starting = conn.starting || openShownSession(projectId, conn);
+    return conn.starting;
+  }
+
+  /** @param {string} projectId @param {any} conn */
+  async function openShownSession(projectId, conn) {
+    const st = projectState(projectId);
+    // A remembered id means this is a reconnect, or the chat that was asked
+    // for: reopen it instead of silently starting an empty one beside it. The
+    // core loads it from disk, so the history survives even a core that was
+    // restarted under us.
+    const wanted = st.sessionId;
+    const started = await conn.send("session.start", wanted ? { session_id: wanted } : {});
+    st.sessionId = started.session_id || "";
+    st.ready = true;
+    noteConnReady(projectId);
+    const reopened = Boolean(wanted) && st.sessionId === wanted;
+    // Not awaited: the pill and the gauge fill in from the core's answer
+    // when it comes, and the transcript does not wait for them.
+    void pushLLMInfo(projectId);
+    // What "/" offers beyond the built-in commands: this workspace's own
+    // skills and .claude/commands, which only the core can enumerate.
+    void pushSkillCommands(projectId);
+    void refreshTrustStatus(projectId);
+    // Settings opened while this workspace was still coming up had nothing
+    // to read from and said so; now there is. Without this the panel kept
+    // that note, an empty provider list and no tool catalogue until it was
+    // closed and opened again.
+    if (projectId === currentProjectId && settingsPanelOpen()) {
+      void pushSettingsState();
+    }
+    if (projectId === currentProjectId) {
+      toRenderer({
+        type: "header",
+        model: st.model,
+        provider: st.provider,
+        sessionId: st.sessionId,
+      });
+      toRenderer({ type: "ready" });
+      if (reopened) {
+        // Repaint from the core rather than trust what is on screen. The
+        // turn that was streaming died with the socket, so the last bubble
+        // may be half a sentence; the core's own record is where the turn
+        // actually got to.
+        await paintSession(projectId, {
+          clear: true,
+          // The connection is live and usable, so say what happened and
+          // leave the transcript alone.
+          onError: (detail) =>
+            toRenderer({ type: "systemNote", text: i18n("conn.reopen_failed", { detail }) }),
+        });
+      }
+      // The first session of this connection: give the Trajectory pane its
+      // (usually empty) log now, or it sits on "Loading trajectory…" until
+      // the user switches, starts a session, or finishes a turn.
+      void refreshTrajectory(projectId, conn, st.sessionId);
+      await refreshSessionList(projectId);
+    }
   }
 
   /**
@@ -14099,6 +14158,18 @@
     // (30-adapter-asks.js).
     showAsk(projectId);
 
+    if (conn && st.initialized && !st.ready) {
+      // Connected while off screen: its chat is opened now that it is shown.
+      toRenderer({ type: "turnComplete", ok: true });
+      postSendQueue(projectId);
+      try {
+        await startShownSession(projectId, conn);
+      } catch (err) {
+        noteHandshakeFailed(projectId, err);
+      }
+      renderProjects();
+      return;
+    }
     if (st.sessionId) {
       await paintSession(projectId);
       if (projectId !== currentProjectId) {
@@ -14263,7 +14334,8 @@
         return;
 
       case "openProjectConnection":
-        void ensureConn(msg.projectId || "");
+        // A project that was on screen and is not now; the tests' way to one.
+        ensureConn(msg.projectId || "").wantSession = true;
         return;
 
       case "highlightCode":
@@ -14770,6 +14842,7 @@
           // the root may be waiting on the person right now: clearing its ask
           // here dropped a question whose reply the core was still waiting for.
           if (ev.scope === "child") break;
+          noteChatEnded(projectId, sessionId);
           // Nor does another session's turn: the prompt is this page's turn's.
           if (st.inFlightTurnId !== null && !turnRunsIn(projectId, sessionId)) break;
           // A turn can end (or error out) while a permission/question prompt
@@ -15170,39 +15243,63 @@
   async function loadList(projectId) {
     const entry = known.find((p) => p.id === projectId);
     if (!entry) return;
-    let closed = entry.state === "closed";
+    const closed = entry.state === "closed";
     const state = { closed, busy: true };
     listStates.set(projectId, state);
     try {
-      if (closed) {
-        try {
-          const body = await api("/api/projects/" + encodeURIComponent(projectId) + "/sessions", { method: "GET" });
-          if (listStates.get(projectId) !== state) return;
-          let rows = Array.isArray(body.sessions) ? body.sessions : [];
-          if (body.partial) {
-            // What was seen before is still there, whatever this read got to.
-            const got = new Set(rows.map((r) => r.id));
-            rows = rows.concat((sessionsByProject.get(projectId) || []).filter((r) => !got.has(r.id)));
-          }
-          sessionsByProject.set(projectId, rows);
-          listStates.set(projectId, { closed: true, partial: Boolean(body.partial) });
-          renderProjects();
-          return;
-        } catch (err) {
-          // @ts-ignore
-          if (err.code !== "project_open") throw err;
-          // Another window opened it: its core is the one to ask.
-          await refreshProjects();
-          closed = false;
-        }
+      if (connInitialized(projectId)) {
+        const res = (await connFor(projectId).send("session.list", {})) || {};
+        noteSessionList(projectId, res.sessions || []);
+        return;
       }
-      const conn = await readyConn(projectId);
-      const res = (await conn.send("session.list", {})) || {};
-      noteSessionList(projectId, res.sessions || []);
+      // Without a socket the server answers, from the core of an open project
+      // and from the files of a closed one.
+      const body = await api("/api/projects/" + encodeURIComponent(projectId) + "/sessions", { method: "GET" });
+      if (listStates.get(projectId) !== state) return;
+      let rows = Array.isArray(body.sessions) ? body.sessions : [];
+      if (body.partial) {
+        // What was seen before is still there, whatever this read got to.
+        const got = new Set(rows.map((r) => r.id));
+        rows = rows.concat((sessionsByProject.get(projectId) || []).filter((r) => !got.has(r.id)));
+      }
+      sessionsByProject.set(projectId, rows);
+      listStates.set(projectId, { closed, partial: Boolean(body.partial) });
+      followBusy(projectId);
+      renderProjects();
     } catch (err) {
       listStates.set(projectId, { closed, error: reasonOf(err) });
       renderProjects();
     }
+  }
+
+  /** Projects whose socket another window has; showing one asks for it again. */
+  const heldElsewhere = new Set();
+
+  /**
+   * A chat at work in a project off screen is listened to, so that its question
+   * is seen. No other project gets a socket at all.
+   * @param {string} projectId
+   */
+  function followBusy(projectId) {
+    const entry = known.find((p) => p.id === projectId);
+    if (!entry || entry.state !== "ready" || projectId === currentProjectId) return;
+    if (conns.has(projectId) || heldElsewhere.has(projectId) || reconnectAttempts.has(projectId)) return;
+    if (hasBusyChat(projectId)) ensureConn(projectId);
+  }
+
+  /** @param {string} projectId */
+  function hasBusyChat(projectId) {
+    return (sessionsByProject.get(projectId) || []).some((s) => s.status === "running" || s.status === "waiting");
+  }
+
+  /**
+   * A turn of this chat ended: a row that still says it runs or waits is read
+   * again.
+   * @param {string} projectId @param {string} sessionId
+   */
+  function noteChatEnded(projectId, sessionId) {
+    const row = (sessionsByProject.get(projectId) || []).find((s) => s.id === sessionId);
+    if (row && (row.status === "running" || row.status === "waiting")) void refreshSessionList(projectId);
   }
 
   /** The chats of every open project are followed, so one that waits is seen. */
@@ -15239,7 +15336,26 @@
    * screen, and nothing is set up in a folder that never was.
    * @param {string} projectId
    */
-  async function openCore(projectId) {
+  function openCore(projectId) {
+    return within(openCoreNow(projectId), OPEN_TIMEOUT_MS);
+  }
+
+  /** How long one action waits for its project to open. */
+  const OPEN_TIMEOUT_MS = 30000;
+
+  /** @param {Promise<any>} promise @param {number} ms */
+  function within(promise, ms) {
+    let timer;
+    return Promise.race([
+      promise,
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error(i18n("menu.open_timeout"))), ms);
+      }),
+    ]).finally(() => clearTimeout(timer));
+  }
+
+  /** @param {string} projectId */
+  async function openCoreNow(projectId) {
     const entry = known.find((p) => p.id === projectId);
     if (entry && entry.state === "closed") {
       try {
@@ -15252,7 +15368,7 @@
       }
       await refreshProjects();
     }
-    return readyConn(projectId);
+    return connInitialized(projectId) ? connFor(projectId) : readyConn(projectId);
   }
 
   /**
@@ -15264,7 +15380,7 @@
   async function chatAction(projectId, sessionId, run) {
     const key = chatKey(projectId, sessionId);
     if (rowNotes.get(key)?.busy) return false;
-    if (chatReady(projectId)) {
+    if (connInitialized(projectId)) {
       rowNotes.delete(key);
     } else {
       rowNotes.set(key, { text: i18n("menu.opening"), busy: true });
@@ -15339,7 +15455,7 @@
     const shown = currentProjectId;
     // A closed project's core is opened first: the seconds to undo are not
     // spent waiting for it, and a failure leaves the chat where it was.
-    if (!chatReady(projectId) && !(await chatAction(projectId, sessionId, () => {}))) return;
+    if (!connInitialized(projectId) && !(await chatAction(projectId, sessionId, () => {}))) return;
     if (currentProjectId !== shown || deletions.has(key)) return;
     const row = (sessionsByProject.get(projectId) || []).find((r) => r.id === sessionId) || { id: sessionId };
     const status = chatStatus(projectId, row);
@@ -15437,20 +15553,36 @@
       UI.toast(i18n("menu.link_no_project"));
       return false;
     }
+    // A chat about to be deleted is asked for again.
+    undoDelete(chatKey(projectId, sessionId));
     try {
-      const conn = await openCore(projectId);
-      const res = (await conn.send("session.list", {})) || {};
-      noteSessionList(projectId, res.sessions || []);
+      if (!(await hasChat(projectId, sessionId))) {
+        UI.toast(i18n("menu.link_no_chat"));
+        return false;
+      }
     } catch (err) {
       UI.toast(i18n("menu.not_done", { reason: reasonOf(err) }));
       return false;
     }
-    if (!(sessionsByProject.get(projectId) || []).some((r) => r.id === sessionId)) {
-      UI.toast(i18n("menu.link_no_chat"));
-      return false;
-    }
     await openSessionRow(projectId, sessionId);
     return true;
+  }
+
+  /**
+   * Whether the project has that chat. Asked without opening a chat in its
+   * core, which could prune the very one that is asked for.
+   * @param {string} projectId @param {string} sessionId
+   */
+  async function hasChat(projectId, sessionId) {
+    const named = (rows) => (Array.isArray(rows) ? rows : []).some((r) => r.id === sessionId);
+    const body = await api("/api/projects/" + encodeURIComponent(projectId) + "/sessions", { method: "GET" });
+    if (named(body.sessions)) return true;
+    if (!body.partial) return false;
+    // The files did not all fit in the server's time: the core reads them all.
+    const conn = await openCore(projectId);
+    const res = (await conn.send("session.list", {})) || {};
+    noteSessionList(projectId, res.sessions || []);
+    return named(res.sessions);
   }
 
   /** Chats the list was read again for, so one it never names is asked for once. */
@@ -15492,27 +15624,6 @@
     return (isFinite(y) ? y : 0) - (isFinite(x) ? x : 0);
   }
 
-  /** "4m" / "3h" / "5d" for a session row. @param {any} s */
-  function sessionAge(s) {
-    const ms = sessionStamp(s);
-    if (!isFinite(ms)) {
-      return "";
-    }
-    const secs = Math.max(0, Math.round((Date.now() - ms) / 1000));
-    if (secs < 60) {
-      return secs + "s";
-    }
-    const mins = Math.round(secs / 60);
-    if (mins < 60) {
-      return mins + "m";
-    }
-    const hours = Math.round(mins / 60);
-    if (hours < 24) {
-      return hours + "h";
-    }
-    return Math.round(hours / 24) + "d";
-  }
-
   /** The Conn for an open project, or null. @param {string} projectId */
   function connFor(projectId) {
     return conns.get(projectId) || null;
@@ -15544,6 +15655,42 @@
     reconnectAttempts.delete(projectId);
     conn.close();
     conns.delete(projectId);
+  }
+
+  /** Whether the project's core can be asked about its chats. @param {string} projectId */
+  function connInitialized(projectId) {
+    const conn = connFor(projectId);
+    return Boolean(peekProjectState(projectId)?.initialized && conn && conn.isOpen());
+  }
+
+  /** What the server was last asked to take down, so the calls stay in order. */
+  let viewChain = Promise.resolve();
+
+  /**
+   * Tell the server which of this page's sockets show their project: the others
+   * give way to a window that does.
+   */
+  function syncViews() {
+    const changed = [];
+    for (const [projectId, conn] of conns) {
+      const shown = projectId === currentProjectId;
+      // Said once the socket is open: before that the server holds nothing.
+      if (!projectId || !conn.isOpen() || conn.shown === shown) continue;
+      conn.shown = shown;
+      changed.push([projectId, shown]);
+    }
+    // What is left first: a project is never held as shown and hidden at once.
+    changed.sort((a, b) => Number(a[1]) - Number(b[1]));
+    for (const [projectId, shown] of changed) {
+      viewChain = viewChain
+        .then(() =>
+          api("/api/projects/" + encodeURIComponent(projectId) + "/view", {
+            method: "POST",
+            body: JSON.stringify({ window: WINDOW_ID, shown }),
+          })
+        )
+        .catch(() => {});
+    }
   }
 
   /** A session has been started on the project's connection. @param {string} projectId */
@@ -15579,8 +15726,11 @@
         toRenderer({
           type: "status",
           status: "error",
-          detail: i18n("conn.lost"),
+          detail: i18n(hasBusyChat(projectId) ? "conn.busy_elsewhere" : "conn.lost"),
         });
+      } else {
+        heldElsewhere.add(projectId);
+        renderProjects();
       }
       return;
     }
@@ -15627,23 +15777,28 @@
    * Create the project's connection if it has none. The handshake runs from
    * onOpen, so a caller only awaits the socket, not the session.
    * @param {string} projectId
+   * @param {boolean=} shown the project is about to be put on screen
    */
-  function ensureConn(projectId) {
+  function ensureConn(projectId, shown) {
+    if (shown) heldElsewhere.delete(projectId);
     const existing = conns.get(projectId);
     if (existing) {
       return existing;
     }
-    let opened = false;
-    const conn = createConn(projectId, {
+    const background = Boolean(projectId) && !shown && projectId !== currentProjectId;
+    const handlers = {
       onOpen: (id) => {
-        opened = true;
         reconnectAttempts.delete(id);
+        // The dial has told the server; syncViews says what changed since.
+        conn.shown = !background;
+        syncViews();
         if (id === currentProjectId) {
+          setActiveConn(conn);
           toRenderer({ type: "status", status: "ok" });
         }
         void onConnected(id);
       },
-      onClose: (id) => {
+      onClose: (id, code) => {
         conn.settle.reject(new Error(i18n("conn.dropped")));
         // A connection given up for a newer one has nothing left to say.
         if (conns.has(id) && conns.get(id) !== conn) {
@@ -15670,6 +15825,7 @@
         // The turn died with the socket, whatever it had reached. Its id and
         // any outstanding prompt refer to a connection that no longer exists.
         st.ready = false;
+        st.initialized = false;
         st.inFlightTurnId = null;
         st.activeChildren.clear();
         st.turnSessionId = "";
@@ -15677,9 +15833,13 @@
         showAsk(id);
         forgetTurnRecords(id);
         st.status = "idle";
-        // A project that is only listed, and never answered, is not chased:
-        // another window holds it.
-        if (opened || id === currentProjectId || reconnectAttempts.has(id)) scheduleReconnect(id);
+        // Taken over by a window that shows it: not fought for.
+        if (code === 4001 && id !== currentProjectId) {
+          heldElsewhere.add(id);
+          reconnectAttempts.delete(id);
+        } else {
+          scheduleReconnect(id);
+        }
 
         renderProjects();
       },
@@ -15700,7 +15860,8 @@
           notifyAsking(id);
         }
       },
-    });
+    };
+    const conn = createConn(projectId, handlers, background);
     conn.ready = new Promise((resolve, reject) => {
       conn.settle = { resolve, reject };
     });
@@ -15735,7 +15896,7 @@
         return;
       }
     }
-    ensureConn(projectId);
+    ensureConn(projectId, true);
     await activateProject(projectId);
   }
 
@@ -15885,7 +16046,7 @@
           return;
         }
       }
-      ensureConn(id);
+      ensureConn(id, true);
       await activateProject(id);
       if (!connFor(id)) {
         return;
@@ -16299,8 +16460,9 @@
     const kept = unfoldedProjects();
     kept[projectId] = on;
     prefs.set("menuOpen", JSON.stringify(kept));
-    // Unfolded again, a list that failed is asked for again.
-    if (on && listStates.get(projectId)?.error) listStates.delete(projectId);
+    // Unfolded again, a list that failed is asked for again, and so is one that
+    // no socket keeps fresh.
+    if (on && (listStates.get(projectId)?.error || !conns.has(projectId))) listStates.delete(projectId);
     renderProjects();
   }
 
@@ -16676,7 +16838,15 @@
     // A project that waits says so unfolded too: on a narrow window the menu
     // covers the chat and the panel, and this is what tells of the question.
     const marked = status === "waiting" || (status && !entry.open);
-    state.textContent = opening ? i18n("menu.opening_short") : marked ? i18n(STATUS_WORD[status]) : "";
+    const held = !row.active && heldElsewhere.has(row.id);
+    // A question outranks where the project is: it is what needs the person.
+    state.textContent = opening
+      ? i18n("menu.opening_short")
+      : held && status !== "waiting"
+        ? i18n("menu.held_elsewhere")
+        : marked
+          ? i18n(STATUS_WORD[status])
+          : "";
     add.dataset.projectId = row.id;
     labelButton(add, i18n("menu.new_chat_in", { name: row.name }));
     labelButton(more, i18n("menu.project_actions"));
@@ -16821,6 +16991,7 @@
       if (drawnProject) keepDeleted();
       drawnProject = currentProjectId;
     }
+    syncViews();
     const openId = currentProjectId ? peekProjectState(currentProjectId)?.sessionId || "" : "";
     if (openId) {
       const key = chatKey(currentProjectId, openId);
@@ -18154,6 +18325,15 @@
       return;
     }
     currentProjectId = first.id;
+    // A link into the project shown first names its chat before anything is
+    // opened in that core, which could prune it.
+    if (startupChat && first.id === startupId) {
+      try {
+        if (await hasChat(startupId, startupChat)) projectState(startupId).sessionId = startupChat;
+      } catch (err) {
+        // Followed below, which says what happened.
+      }
+    }
     setActiveConn(ensureConn(currentProjectId));
     connectOpenProjects();
     renderProjects();

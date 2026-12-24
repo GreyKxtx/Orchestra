@@ -276,68 +276,100 @@
         ops_version: WIRE.OPS_VERSION,
         tools_version: WIRE.TOOLS_VERSION,
       });
-      // A remembered id means this is a reconnect, not a first connection:
-      // reopen the conversation that was on screen instead of silently
-      // starting an empty one beside it. The core loads it from disk, so the
-      // history survives even a core that was restarted under us.
-      const wanted = st.sessionId;
-      const started = await conn.send("session.start", wanted ? { session_id: wanted } : {});
-      st.sessionId = started.session_id || "";
-      st.ready = true;
-      noteConnReady(projectId);
-      const reopened = Boolean(wanted) && st.sessionId === wanted;
-      // Not awaited: the pill and the gauge fill in from the core's answer
-      // when it comes, and the transcript does not wait for them.
-      void pushLLMInfo(projectId);
-      // What "/" offers beyond the built-in commands: this workspace's own
-      // skills and .claude/commands, which only the core can enumerate.
-      void pushSkillCommands(projectId);
-      void refreshTrustStatus(projectId);
-      // Settings opened while this workspace was still coming up had nothing
-      // to read from and said so; now there is. Without this the panel kept
-      // that note, an empty provider list and no tool catalogue until it was
-      // closed and opened again.
-      if (projectId === currentProjectId && settingsPanelOpen()) {
-        void pushSettingsState();
-      }
-      if (projectId === currentProjectId) {
-        toRenderer({
-          type: "header",
-          model: health.model || "",
-          provider: health.provider || "",
-          sessionId: st.sessionId,
-        });
-        toRenderer({ type: "ready" });
-        if (reopened) {
-          // Repaint from the core rather than trust what is on screen. The
-          // turn that was streaming died with the socket, so the last bubble
-          // may be half a sentence; the core's own record is where the turn
-          // actually got to.
-          await paintSession(projectId, {
-            clear: true,
-            // The connection is live and usable, so say what happened and
-            // leave the transcript alone.
-            onError: (detail) =>
-              toRenderer({ type: "systemNote", text: i18n("conn.reopen_failed", { detail }) }),
-          });
-        }
-        // The first session of this connection: give the Trajectory pane its
-        // (usually empty) log now, or it sits on "Loading trajectory…" until
-        // the user switches, starts a session, or finishes a turn.
-        void refreshTrajectory(projectId, conn, st.sessionId);
+      st.initialized = true;
+      st.model = health.model || "";
+      st.provider = health.provider || "";
+      // A project off screen is only listened to. Opening a chat in its core
+      // would prune its old chats and run its session hooks, which nobody
+      // asked for: that waits until the project is shown.
+      if (projectId !== currentProjectId && !conn.wantSession) {
+        noteConnReady(projectId);
         await refreshSessionList(projectId);
+      } else {
+        await startShownSession(projectId, conn);
       }
     } catch (err) {
-      const message = String(err && err.message ? err.message : err);
-      if (projectId === currentProjectId) {
-        toRenderer({ type: "error", message });
-      }
-      st.status = "idle";
-      noteConnFailed(projectId, message);
+      noteHandshakeFailed(projectId, err);
     }
     // Live, or failed trying: either way the project's frame stops loading.
     noteProjectLive(projectId);
     renderProjects();
+  }
+
+  /** @param {string} projectId @param {any} err */
+  function noteHandshakeFailed(projectId, err) {
+    const message = String(err && err.message ? err.message : err);
+    if (projectId === currentProjectId) {
+      toRenderer({ type: "error", message });
+    }
+    projectState(projectId).status = "idle";
+    noteConnFailed(projectId, message);
+  }
+
+  /**
+   * Open the chat of a project that is shown, once for each connection.
+   * @param {string} projectId @param {any} conn
+   * @returns {Promise<void>}
+   */
+  function startShownSession(projectId, conn) {
+    conn.starting = conn.starting || openShownSession(projectId, conn);
+    return conn.starting;
+  }
+
+  /** @param {string} projectId @param {any} conn */
+  async function openShownSession(projectId, conn) {
+    const st = projectState(projectId);
+    // A remembered id means this is a reconnect, or the chat that was asked
+    // for: reopen it instead of silently starting an empty one beside it. The
+    // core loads it from disk, so the history survives even a core that was
+    // restarted under us.
+    const wanted = st.sessionId;
+    const started = await conn.send("session.start", wanted ? { session_id: wanted } : {});
+    st.sessionId = started.session_id || "";
+    st.ready = true;
+    noteConnReady(projectId);
+    const reopened = Boolean(wanted) && st.sessionId === wanted;
+    // Not awaited: the pill and the gauge fill in from the core's answer
+    // when it comes, and the transcript does not wait for them.
+    void pushLLMInfo(projectId);
+    // What "/" offers beyond the built-in commands: this workspace's own
+    // skills and .claude/commands, which only the core can enumerate.
+    void pushSkillCommands(projectId);
+    void refreshTrustStatus(projectId);
+    // Settings opened while this workspace was still coming up had nothing
+    // to read from and said so; now there is. Without this the panel kept
+    // that note, an empty provider list and no tool catalogue until it was
+    // closed and opened again.
+    if (projectId === currentProjectId && settingsPanelOpen()) {
+      void pushSettingsState();
+    }
+    if (projectId === currentProjectId) {
+      toRenderer({
+        type: "header",
+        model: st.model,
+        provider: st.provider,
+        sessionId: st.sessionId,
+      });
+      toRenderer({ type: "ready" });
+      if (reopened) {
+        // Repaint from the core rather than trust what is on screen. The
+        // turn that was streaming died with the socket, so the last bubble
+        // may be half a sentence; the core's own record is where the turn
+        // actually got to.
+        await paintSession(projectId, {
+          clear: true,
+          // The connection is live and usable, so say what happened and
+          // leave the transcript alone.
+          onError: (detail) =>
+            toRenderer({ type: "systemNote", text: i18n("conn.reopen_failed", { detail }) }),
+        });
+      }
+      // The first session of this connection: give the Trajectory pane its
+      // (usually empty) log now, or it sits on "Loading trajectory…" until
+      // the user switches, starts a session, or finishes a turn.
+      void refreshTrajectory(projectId, conn, st.sessionId);
+      await refreshSessionList(projectId);
+    }
   }
 
   /**
@@ -531,6 +563,18 @@
     // (30-adapter-asks.js).
     showAsk(projectId);
 
+    if (conn && st.initialized && !st.ready) {
+      // Connected while off screen: its chat is opened now that it is shown.
+      toRenderer({ type: "turnComplete", ok: true });
+      postSendQueue(projectId);
+      try {
+        await startShownSession(projectId, conn);
+      } catch (err) {
+        noteHandshakeFailed(projectId, err);
+      }
+      renderProjects();
+      return;
+    }
     if (st.sessionId) {
       await paintSession(projectId);
       if (projectId !== currentProjectId) {
@@ -695,7 +739,8 @@
         return;
 
       case "openProjectConnection":
-        void ensureConn(msg.projectId || "");
+        // A project that was on screen and is not now; the tests' way to one.
+        ensureConn(msg.projectId || "").wantSession = true;
         return;
 
       case "highlightCode":

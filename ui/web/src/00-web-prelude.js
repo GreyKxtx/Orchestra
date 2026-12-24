@@ -70,10 +70,21 @@
    * cookie, which the browser attaches to the handshake by itself.
    * @param {string} projectId
    */
-  function socketURL(projectId) {
+  /** Names this page to the server, for as long as it lives. */
+  const WINDOW_ID = Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+
+  /**
+   * background says the page does not show the project: a window that does may
+   * take its socket (internal/webtransport/server.go).
+   * @param {string} projectId @param {boolean=} background
+   */
+  function socketURL(projectId, background) {
     const scheme = location.protocol === "https:" ? "wss:" : "ws:";
     const base = `${scheme}//${location.host}/ws`;
-    return projectId ? `${base}?project=${encodeURIComponent(projectId)}` : base;
+    if (!projectId) return base;
+    return (
+      `${base}?project=${encodeURIComponent(projectId)}&window=${WINDOW_ID}` + (background ? "&background=1" : "")
+    );
   }
 
   /** @type {any} */
@@ -83,12 +94,12 @@
    * @param {string} projectId "" for the project-less socket
    * @param {{onOpen?: Function, onClose?: Function, onError?: Function, onNotification?: Function, onServerRequest?: Function}} handlers
    */
-  function createConn(projectId, handlers) {
+  function createConn(projectId, handlers, background) {
     const h = handlers || {};
     let nextRpcId = 1;
     /** @type {Map<number, {resolve: Function, reject: Function}>} */
     const pendingCalls = new Map();
-    const ws = new WebSocket(socketURL(projectId));
+    const ws = new WebSocket(socketURL(projectId, background));
 
     const conn = {
       projectId,
@@ -140,12 +151,12 @@
     ws.addEventListener("open", () => {
       if (h.onOpen) h.onOpen(projectId);
     });
-    ws.addEventListener("close", () => {
+    ws.addEventListener("close", (ev) => {
       for (const { reject } of pendingCalls.values()) {
         reject(new Error(i18n("conn.dropped")));
       }
       pendingCalls.clear();
-      if (h.onClose) h.onClose(projectId);
+      if (h.onClose) h.onClose(projectId, (ev && ev.code) || 0);
     });
     ws.addEventListener("error", () => {
       if (h.onError) h.onError(projectId);

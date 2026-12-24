@@ -525,6 +525,29 @@ export async function handshakeFor(b, projectId) {
   await tick();
 }
 
+/**
+ * The handshake of a project that is not on screen: it ends at initialize, no
+ * chat is opened in its core.
+ */
+export async function handshakeBackground(b, projectId) {
+  b.openFor(projectId);
+  answerOn(b, projectId, "core.health", {
+    workspace_root: "/" + projectId,
+    project_id: projectId,
+    protocol_version: WIRE_MAX,
+    ops_version: 1,
+    tools_version: 15,
+  });
+  await tick();
+  answerOn(b, projectId, "initialize", {});
+  await settled();
+  assert.equal(startsOf(b, projectId).length, 0, "a chat was opened in a project off screen");
+}
+
+/** The session.start requests sent to a project. */
+export const startsOf = (b, projectId) =>
+  b.sent.filter((m) => m.method === "session.start" && new URL(m.url).searchParams.get("project") === projectId);
+
 /** Open a project's socket without making it active. */
 export async function openBackground(b, projectId) {
   dispatch(b, { type: "openProjectConnection", projectId });

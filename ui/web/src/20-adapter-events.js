@@ -215,6 +215,7 @@
           // the root may be waiting on the person right now: clearing its ask
           // here dropped a question whose reply the core was still waiting for.
           if (ev.scope === "child") break;
+          noteChatEnded(projectId, sessionId);
           // Nor does another session's turn: the prompt is this page's turn's.
           if (st.inFlightTurnId !== null && !turnRunsIn(projectId, sessionId)) break;
           // A turn can end (or error out) while a permission/question prompt
