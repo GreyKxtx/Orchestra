@@ -66,10 +66,13 @@
     turnRailEl.style.top = Math.round(box.top - appRect.top + 8) + "px";
     turnRailEl.style.height = Math.max(0, Math.round(box.height - 16)) + "px";
     const total = Math.max(railMessagesEl.scrollHeight || box.height, 1);
+    // Measured before the first bar is put in: a bar added between two readings
+    // has the whole of a long transcript laid out again for each of them.
+    const from = box.top - (railMessagesEl.scrollTop || 0);
+    const offsets = users.map((el) => el.getBoundingClientRect().top - from);
     turnRailEl.innerHTML = "";
-    for (const el of users) {
-      const r = el.getBoundingClientRect();
-      const offset = r.top - box.top + (railMessagesEl.scrollTop || 0);
+    for (const [i, el] of users.entries()) {
+      const offset = offsets[i];
       const tick = document.createElement("button");
       tick.type = "button";
       tick.className = "turn-tick";
