@@ -22,6 +22,7 @@
   - `session.set_meta` меняет название чата, закрепляет его и убирает в архив, в том числе во время хода. Закреплённые и архивные чаты `retention.*` не удаляет.
   - `session.list`: у чата появились `pinned`, `archived`, `status` (`idle` | `running` | `waiting` | `interrupted`) и `has_pending`.
   - `question/ask`: `kind: "plan"` у вопроса `plan_exit`.
+  - `session.message` принимает `access` — уровень доступа хода: `ask` | `auto` | `full`. То, что уровень оставляет человеку, приходит в `permission/request` с `kind: "risk"`. Без `access` всё как раньше, и такого вопроса не бывает.
 - **v28** (2026-12-22): состояние проекта. `project.check` проверяет проект по графу кода и отвечает итогом по критериям и одним списком находок; `project.accept` помечает находку как задуманную. Модель в проверке не участвует. Клиенту v27 ничего менять не нужно.
 - **v27** (2026-12-22): ответ хода записывает core. До этого в `ui_messages` он клал только сообщение пользователя, а ответ собирал и присылал обратно через `session.ui_sync` тот клиент, который его показывал; закрытое окно или обрыв связи — и ответа в чате нет. Теперь строки ответа появляются в сессии по мере хода, а `session.ui_sync` сливает собственные строки клиента и разговор не меняет, так что клиент v25/v26, присылающий весь чат, ничего не теряет и не удваивает. Новое: событие `turn_started` (`{turn_id, ui_message_index}`), поле `turn_id` у строк `ui_messages`, `running_turn_id` в `session.get`, `turn_paths` в `pending_ops` и `session.get.pending` (какие из ждущих правок сделал сам ход), `session_id` / `turn_id` в `permission/request` и `question/ask`. Всё это — дополнительные поля; клиент, который их не знает, работает как раньше.
 - **v26** (2026-10): `session.interject` — сообщение идущему ходу; событие `user_message` говорит, что оно дошло до модели.
@@ -823,6 +824,15 @@ Response `result`: `{ "session_id": "...", "saved": true }`
 - `apply` (bool, optional; default=false) — применить изменения на диск
 - `backup` (bool, optional) — делать резервные копии изменённых файлов
 - `allow_exec` (bool, optional) — разрешить инструмент `exec.run`
+- `access` (string, optional; v29+) — уровень доступа хода. Он сам решает, что даёт `apply` и `allow_exec`: эти поля при нём не читаются. Другое значение — `InvalidParams`; пустое или отсутствующее — решают старые поля.
+
+  | `access` | правки | команды | о чём спрашивает |
+  |---|---|---|---|
+  | `ask` | ждут | в копии проекта (`exec.shadow`) | о каждой команде и о сети |
+  | `auto` | сразу | сразу | о командах, которые удаляют, перезаписывают, устанавливают, ходят в сеть или отправляют наружу; о `webfetch` и `websearch` |
+  | `full` | сразу | сразу | о командах, которые отправляют наружу, о `git.push` и `gh.pr.create` |
+
+  Уровень ничего не ослабляет: правила `deny`, вопросы `taint` и MCP, `orchestra.gates` и доверие к рабочей области действуют на каждом. Если спросить некого, вызов отклоняется. При `resume` ход, записанный как предпросмотр, остаётся предпросмотром (`ask`). Подробнее — в `docs/security.md`.
 - `allow_browser` (bool, optional; v19+) — как у `agent.run`
 - `max_steps` (int, optional)
 - `max_invalid_retries` (int, optional)
@@ -1406,9 +1416,11 @@ Params:
 
 `session_id` and `turn_id` (v27) say whose turn asks, on `question/ask` too: a client that shows several chats shows the prompt in that one. They are absent when no turn of a session asks — `agent.run` has no `session_id`, an MCP server asking on its own has neither.
 
-Optional `kind` names the consent flow so a client can render it differently: absent/`"exec"` (shell), `"taint"`, `"lsp.install"`, `"lesson_rule"`, `"mcp.tool"`, and the two MCP kinds below. A `permissions.rules` entry that asks about another tool sends that tool's name.
+Optional `kind` names the consent flow so a client can render it differently: absent/`"exec"` (shell), `"taint"`, `"risk"`, `"lsp.install"`, `"lesson_rule"`, `"mcp.tool"`, and the two MCP kinds below. A `permissions.rules` entry that asks about another tool sends that tool's name.
 
 **A tainted turn (`kind: "taint"`).** Once a turn has read text a third party wrote (web, an MCP answer, a PR, or a subagent that read one), every `bash`, `git.push` and `gh.pr.create` call is asked about under this kind, whatever the static consent, the client's mode or an earlier answer. `description` is the call and the source, `reason` says why it is asked. **Only the person may answer it**: a client's auto mode, "always" list or shell switch must not, and `always: true` has no effect. An `allow` rule in `permissions.rules` that matches the call is the user's answer given in advance.
+
+**What the access level leaves to the person (`kind: "risk"`).** A turn started with `access` asks under this kind about a command that deletes, overwrites, installs, uses the network or sends data outside, about `git.push` and `gh.pr.create`, and about `webfetch` / `websearch`, as its level says. `description` is the call, `reason` says what was seen in it and never repeats an argument. As with `"taint"`, **only the person may answer it**, for one call: no auto mode, "always" list or shell switch, and `always: true` has no effect. An `allow` rule does not answer it either; the yes to an `ask` rule does. A tainted turn asks once, under `"taint"`. With no client to ask, the call is refused. An ordinary command at `access: "ask"` keeps the ordinary kind.
 
 **MCP tool calls.** An MCP server tool runs for real, outside the staging overlay, so in a turn that does not apply changes too. Unless its server marks it `annotations.readOnlyHint: true`, the agent sends `permission/request` before **each** call, with `tool` set to `mcp:<server>:<tool>`, `kind: "mcp.tool"`, and `description` holding the call's arguments (clipped). A matching `permissions.rules` entry decides instead (`allow` runs it unasked, `deny` refuses, `ask` asks). With no client to ask, the call is refused. Modes that only read (`ask`, `plan`, `explore`, `architecture`, `verifier`, `product`, `documentation`) are offered only the read-only MCP tools, and refuse a call to any other without asking.
 

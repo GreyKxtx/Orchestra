@@ -8,6 +8,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased] — vNext
 
+### Added — access levels (2026-12)
+
+- **A turn can be given an access level**: `session.message` takes `access`. `ask` keeps edits waiting and asks about every command; `auto` acts at once and asks about risky commands and the web; `full` asks only before something leaves the machine. No level lifts a deny rule or the question after untrusted text.
+- **An `ask` rule asks once.** After your yes to it, the same call is not asked about again as a command or a web request.
+
 ### Added — the state of a project (2026-12)
 
 - **"Project state" on the graph** says what is wrong with the project, by criterion, and shows a finding on the picture. Explain and Fix put it into the message box; "Meant to be so" takes it off the list, with your reason. `orchestra check` prints the same in the terminal.
