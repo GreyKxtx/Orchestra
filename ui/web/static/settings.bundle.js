@@ -1121,6 +1121,7 @@
       "st.tools.other": "Other",
       "st.mcp.catalog": "Catalogue",
       "st.mcp.check": "Check",
+      "st.mcp.env": "Variables",
       "st.mcp.env_name": "Variable name",
       "st.mcp.env_value": "Variable value",
       "st.mcp.env_add": "Add a variable",
@@ -2235,6 +2236,7 @@
       "st.tools.other": "Прочее",
       "st.mcp.catalog": "Каталог",
       "st.mcp.check": "Проверить",
+      "st.mcp.env": "Переменные",
       "st.mcp.env_name": "Имя переменной",
       "st.mcp.env_value": "Значение переменной",
       "st.mcp.env_add": "Добавить переменную",
@@ -4459,7 +4461,7 @@
     if (url) stRow(body, { key: "mcpUrl:" + id, name: i18n("set.mcp.address"), hint: url });
     const command = stSetting(body, { key: "mcpCommand:" + id, name: i18n("set.mcp.command"), type: "text",
       placeholder: "npx -y @modelcontextprotocol/server-filesystem .", read: () => stCommandLine(now().command) });
-    const env = stSetting(body, { key: "mcpEnv:" + id, name: i18n("set.mcp.env"), wide: true,
+    const env = stSetting(body, { key: "mcpEnv:" + id, name: i18n("st.mcp.env"), wide: true,
       make: () => stEnvEditor(() => st.drafts.set("mcpEnv:" + id, env.input.value)), read: () => stEnvText(now().env) });
 
     const tools = stRow(body, { key: "mcpTools:" + id, name: i18n("set.mcp.tools"), hint: i18n("set.mcp.tools_hint"), wide: true });
