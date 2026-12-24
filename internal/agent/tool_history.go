@@ -11,12 +11,7 @@ import (
 
 // prepareToolHistoryContent optionally digests large tool output and auto-writes session memory.
 func (a *Agent) prepareToolHistoryContent(name string, input json.RawMessage, out []byte) string {
-	content := a.toolHistoryContent(name, input, out)
-	if source := untrustedSource(name, out); source != "" {
-		a.markTainted(source)
-		content = spotlight(source, content)
-	}
-	return content
+	return a.takeIn(untrustedSource(name, out), a.toolHistoryContent(name, input, out))
 }
 
 func (a *Agent) toolHistoryContent(name string, input json.RawMessage, out []byte) string {

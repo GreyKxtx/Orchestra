@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/orchestra/orchestra/internal/agent"
 	"github.com/orchestra/orchestra/internal/checkpoint"
 	"github.com/orchestra/orchestra/internal/permission"
 	"github.com/orchestra/orchestra/internal/tasks"
@@ -43,7 +44,8 @@ type resumableParams struct {
 	// Access is the level the session's turn ran at, empty when it had none.
 	Access recordedLevel `json:"access,omitempty"`
 	// Tainted is the first untrusted source the turn read (agent/taint.go).
-	Tainted recordedTaint `json:"tainted,omitempty"`
+	// Always written: a checkpoint without it is an older core's (taintOfOlder).
+	Tainted agent.TaintSource `json:"tainted"`
 	// TurnStart is where the turn began in the session's history, and UIText
 	// the user's message as the session's chat shows it: put back on resume
 	// when the crash came before a snapshot took them.
@@ -73,19 +75,17 @@ func (l *recordedLevel) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
-// recordedTaint is the untrusted source a turn had read, back from a checkpoint.
-// One that cannot be read is a source all the same: the turn asks more, not less.
-type recordedTaint string
-
-const unreadableTaint = "a checkpoint that does not say what was read"
-
-func (s *recordedTaint) UnmarshalJSON(raw []byte) error {
-	var source string
-	if string(raw) == "null" || json.Unmarshal(raw, &source) != nil {
-		source = unreadableTaint
+// taintOfOlder is what a turn had read by the marks in its history, when its
+// checkpoint is of a core that did not record it. "" when nothing is marked, or
+// when the checkpoint says it itself.
+func taintOfOlder(cp *checkpoint.Checkpoint) agent.TaintSource {
+	var p struct {
+		Tainted json.RawMessage `json:"tainted"`
 	}
-	*s = recordedTaint(source)
-	return nil
+	if json.Unmarshal(cp.Params, &p) != nil || len(p.Tainted) > 0 {
+		return ""
+	}
+	return agent.MarkedSource(cp.History)
 }
 
 // resumedLevel is the level a turn goes on at: the stricter of the one it ran at
@@ -181,7 +181,7 @@ func (k *turnCheckpoint) setMode(mode string) {
 // readUntrusted records what the turn read (agent.Options.OnTaint). It is in the
 // file no later than the history that has the text.
 func (k *turnCheckpoint) readUntrusted(source string) {
-	k.editParams(func(p *resumableParams) { p.Tainted = recordedTaint(source) })
+	k.editParams(func(p *resumableParams) { p.Tainted = agent.TaintSource(source) })
 }
 
 func (k *turnCheckpoint) editParams(edit func(*resumableParams)) {
@@ -327,11 +327,20 @@ func resumeHistory(ctx context.Context, cp *checkpoint.Checkpoint, staged int, r
 			for i := range records {
 				rec := &records[i]
 				if rec.Request.Tainted == "" {
-					rec.Request.Tainted = unreadableTaint
+					rec.Request.Tainted = agent.UnreadableTaint
 				}
 				if rec.Result != nil && rec.Result.Tainted == "" {
-					rec.Result.Tainted = unreadableTaint
+					rec.Result.Tainted = agent.UnreadableTaint
 				}
+			}
+		}
+	}
+	// Neither did that core record what a task was started with, nor whether
+	// the turn had read by then.
+	if source := taintOfOlder(cp); source != "" {
+		for i := range records {
+			if records[i].Request.Tainted == "" {
+				records[i].Request.Tainted = source
 			}
 		}
 	}

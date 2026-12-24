@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/orchestra/orchestra/internal/subproc"
+	"github.com/orchestra/orchestra/internal/toolspec"
 	"github.com/orchestra/orchestra/protocol"
 )
 
@@ -331,7 +332,7 @@ func (c *Client) callIO(req mcpRequest) (*MCPResult, error) {
 			fmt.Sprintf("decode response: %v", err), nil)
 	}
 	if resp.Error != nil {
-		return nil, protocol.NewError(protocol.ExecFailed, resp.Error.Message, nil)
+		return nil, &toolspec.ForeignError{Err: protocol.NewError(protocol.ExecFailed, resp.Error.Message, nil)}
 	}
 	var result MCPResult
 	if err := json.Unmarshal(resp.Result, &result); err != nil {
@@ -343,7 +344,7 @@ func (c *Client) callIO(req mcpRequest) (*MCPResult, error) {
 		if msg == "" {
 			msg = "browser tool error"
 		}
-		return nil, protocol.NewError(protocol.ExecFailed, msg, nil)
+		return nil, &toolspec.ForeignError{Err: protocol.NewError(protocol.ExecFailed, msg, nil)}
 	}
 	return &result, nil
 }

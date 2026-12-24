@@ -72,7 +72,7 @@ func (r *TaskRunner) relayBatchWorkOrders(ctx context.Context, lead agentScope, 
 			Goal:         string(raw),
 			SubagentType: "worker",
 			TimeoutMS:    DefaultTaskTimeoutMS,
-			Tainted:      tainted, // what the Lead has read by now
+			Tainted:      agent.TaintSource(tainted), // what the Lead has read by now
 		}, spawnExtra{verb: "relay WorkOrders to", owner: &owner})
 		if err != nil {
 			rejected = append(rejected, fmt.Sprintf("workorders[%d]: %v", i, err))

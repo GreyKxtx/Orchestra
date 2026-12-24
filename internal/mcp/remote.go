@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -11,8 +12,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/orchestra/orchestra/internal/mcpauth"
+	"github.com/orchestra/orchestra/internal/toolspec"
 )
 
 // Remote MCP servers speak Streamable HTTP rather than stdio. The protocol
@@ -267,7 +270,7 @@ func (c *RemoteClient) CallRich(ctx context.Context, toolName string, arguments 
 		c.mu.Lock()
 		c.lastErr = err.Error()
 		c.mu.Unlock()
-		return "", nil, err
+		return "", nil, serverSaid(err)
 	}
 
 	var out strings.Builder
@@ -313,7 +316,7 @@ func (c *RemoteClient) CallRich(ctx context.Context, toolName string, arguments 
 		out.WriteString(droppedNotice(dropped))
 	}
 	if res.IsError {
-		return "", nil, fmt.Errorf("mcp tool error: %s", out.String())
+		return "", nil, &toolspec.ForeignError{Err: fmt.Errorf("mcp tool error: %s", out.String())}
 	}
 	return out.String(), images, nil
 }
@@ -343,6 +346,16 @@ func toolNameAllowed(allowed []string, name string) bool {
 	return false
 }
 
+// serverSaid tells an error the server answered with, whose message is its own
+// text, from one of the connection.
+func serverSaid(err error) error {
+	var answer *jsonrpc.Error
+	if errors.As(err, &answer) {
+		return &toolspec.ForeignError{Err: err}
+	}
+	return err
+}
+
 // ListResources implements resourceServer over Streamable HTTP. A server that
 // declines the optional resources capability yields no resources rather than
 // an error.
@@ -352,7 +365,7 @@ func (c *RemoteClient) ListResources(ctx context.Context) ([]MCPResource, error)
 		if isMethodNotFound(err) {
 			return nil, nil
 		}
-		return nil, err
+		return nil, serverSaid(err)
 	}
 	out := make([]MCPResource, 0, len(res.Resources))
 	for _, r := range res.Resources {
@@ -373,7 +386,7 @@ func (c *RemoteClient) ListResources(ctx context.Context) ([]MCPResource, error)
 func (c *RemoteClient) ReadResource(ctx context.Context, uri string) (string, error) {
 	res, err := c.session.ReadResource(ctx, &mcpsdk.ReadResourceParams{URI: uri})
 	if err != nil {
-		return "", err
+		return "", serverSaid(err)
 	}
 	var b strings.Builder
 	binary := 0

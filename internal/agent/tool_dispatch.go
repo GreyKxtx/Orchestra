@@ -232,7 +232,7 @@ func (a *Agent) runRunnerTool(ctx context.Context, cb *guard.CircuitBreaker, his
 		if a.opts.AgentLogger != nil {
 			a.opts.AgentLogger.LogToolResult(name, 0, dur, err.Error(), "")
 		}
-		toolResult := formatToolErrorJSON(name, tc.Input, err)
+		toolResult := a.toolErrorContent(name, tc.Input, err)
 		*history = append(*history, llm.Message{
 			Role:       llm.RoleTool,
 			ToolCallID: toolCallID,

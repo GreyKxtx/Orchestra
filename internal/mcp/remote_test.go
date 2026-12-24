@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -14,6 +15,7 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/orchestra/orchestra/internal/config"
 	"github.com/orchestra/orchestra/internal/mcpauth"
+	"github.com/orchestra/orchestra/internal/toolspec"
 )
 
 type echoInput struct {
@@ -182,8 +184,14 @@ func TestStartRemote_ReportsToolErrors(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = c.Close() })
 
-	if _, err := c.Call(context.Background(), "no-such-tool", json.RawMessage(`{}`)); err == nil {
-		t.Fatal("calling a tool the server does not have must return an error")
+	var foreign *toolspec.ForeignError
+	if _, err := c.Call(context.Background(), "no-such-tool", json.RawMessage(`{}`)); !errors.As(err, &foreign) {
+		t.Fatalf("calling a tool the server does not have must return the server's error: %v (%T)", err, err)
+	}
+	gone, stop := context.WithCancel(context.Background())
+	stop()
+	if _, err := c.Call(gone, "echo", json.RawMessage(`{}`)); err == nil || errors.As(err, &foreign) {
+		t.Fatalf("a cancelled call is not the server's error: %v (%T)", err, err)
 	}
 }
 

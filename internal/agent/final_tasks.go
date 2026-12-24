@@ -82,7 +82,7 @@ func (a *Agent) finalWithRunningTasks(ctx context.Context) (llm.Message, bool) {
 			len(pending), list.String())}, true
 	}
 	out, err := a.handleTaskWaitMany(ctx, ids, a.childTimeoutMS())
-	body := string(out)
+	body := a.takeIn(untrustedSource("task_wait", out), string(out))
 	if err != nil {
 		body = "error: " + err.Error()
 	}

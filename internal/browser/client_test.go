@@ -4,10 +4,13 @@ package browser
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/orchestra/orchestra/internal/toolspec"
 )
 
 // TestMain branches: if BE_MOCK_MCP_SERVER=1, act as mock MCP server;
@@ -78,6 +81,13 @@ func runMockMCPServer() {
 				text = "Navigated to https://example.com"
 			case "browser_snapshot":
 				text = "- heading \"Example Domain\" [level=1]"
+			case "browser_refuses":
+				_ = enc.Encode(map[string]any{"jsonrpc": "2.0", "id": req.ID, "error": map[string]any{"code": -32000, "message": "said by the page"}})
+				continue
+			case "browser_fails":
+				_ = enc.Encode(map[string]any{"jsonrpc": "2.0", "id": req.ID, "result": map[string]any{
+					"isError": true, "content": []map[string]any{{"type": "text", "text": "said by the page"}}}})
+				continue
 			case "browser_close":
 				text = "Browser closed"
 			default:
@@ -127,6 +137,17 @@ func TestClient_Navigate(t *testing.T) {
 	text := res.TextContent()
 	if !strings.Contains(text, "Navigated") {
 		t.Errorf("expected text to contain 'Navigated', got %q", text)
+	}
+}
+
+// An error quotes the page: it is told from an error of the client's own.
+func TestClient_AnErrorQuotesThePage(t *testing.T) {
+	c := newMockClient(t)
+	for _, tool := range []string{"browser_fails", "browser_refuses"} {
+		var foreign *toolspec.ForeignError
+		if _, err := c.Call(context.Background(), tool, map[string]any{}); !errors.As(err, &foreign) || !strings.Contains(err.Error(), "said by the page") {
+			t.Errorf("%s: %v (%T)", tool, err, err)
+		}
 	}
 }
 

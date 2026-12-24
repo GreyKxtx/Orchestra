@@ -40,6 +40,9 @@ func (in *turnInput) resume(c *Core, ref, sessionID string) error {
 	if err := json.Unmarshal(cp.Params, &in.recorded); err != nil {
 		return protocol.NewError(protocol.InvalidParams, fmt.Sprintf("resume %q: %v", cp.RunID, err), nil)
 	}
+	if source := taintOfOlder(cp); source != "" {
+		in.recorded.Tainted = source
+	}
 	in.resumed = cp
 	return nil
 }

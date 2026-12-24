@@ -325,7 +325,7 @@ func (a *Agent) drainAgencyInbox(history []llm.Message) []llm.Message {
 	// A note from an agent that read untrusted text may carry it.
 	for _, m := range msgs[:len(msgs)-len(rest)] {
 		if m.Tainted != "" {
-			a.markTainted("a note from " + m.From + " (read " + m.Tainted + ")")
+			a.markTainted(m.source())
 			break
 		}
 	}
@@ -334,6 +334,9 @@ func (a *Agent) drainAgencyInbox(history []llm.Message) []llm.Message {
 	a.inboxCarry = rest
 	return append(history, llm.Message{Role: llm.RoleUser, Content: text})
 }
+
+// source names a tainted note as untrusted text.
+func (m InboxMessage) source() string { return "a note from " + m.From + " (read " + m.Tainted + ")" }
 
 // FitAgentMessages renders as many notes as fit in maxBytes and returns the
 // rest, which the caller delivers later. The block says how many are still
@@ -361,7 +364,11 @@ func FitAgentMessages(msgs []InboxMessage, maxBytes int) (string, []InboxMessage
 			head += " · artifact " + escapeAgentText(m.Artifact)
 		}
 		head += "] "
-		entry := head + escapeAgentText(strings.TrimSpace(m.Message)) + "\n"
+		text := escapeAgentText(strings.TrimSpace(m.Message))
+		if m.Tainted != "" {
+			text = spotlight(escapeAgentText(m.source()), text)
+		}
+		entry := head + text + "\n"
 		if maxBytes > 0 && b.Len()+len(entry) > maxBytes && i > 0 {
 			rest = msgs[i:]
 			fmt.Fprintf(&b, "…(%d more notes did not fit here; they follow on your next step)\n", len(rest))

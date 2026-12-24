@@ -420,7 +420,7 @@ func (r *TaskRunner) spawnFrom(ctx context.Context, from agentScope, req agent.S
 		return "", err
 	}
 	if req.Tainted == "" {
-		req.Tainted = agent.SpawnerTaint(ctx)
+		req.Tainted = agent.TaintSource(agent.SpawnerTaint(ctx))
 	}
 	spawned := spawnInputs{req: req, from: from, extra: extra}
 	plan, err := r.admit(ctx, from, &req, extra)
@@ -896,7 +896,7 @@ func (r *TaskRunner) runChild(ctx context.Context, taskID string, req agent.Subt
 	// however it ended (SEC-8): its error carries its progress too.
 	defer func() {
 		if src := c.taint.current(); out != nil && src != "" {
-			out.Tainted = src
+			out.Tainted = agent.TaintSource(src)
 		}
 	}()
 	if err != nil {
@@ -929,7 +929,7 @@ func (r *TaskRunner) newChildRun(ctx context.Context, taskID string, req agent.S
 		taint:        &childTaint{},
 	}
 	if r.access() != "" {
-		c.taint.note(req.Tainted)
+		c.taint.note(string(req.Tainted))
 	}
 	c.taint.note(upstreamTaint)
 	if strings.EqualFold(c.subagentType, "worker") {

@@ -12,8 +12,9 @@ import (
 // runningAgency reports one running task until something waits for it.
 type runningAgency struct {
 	*fakeAgency
-	mu     sync.Mutex
-	waited []string
+	mu      sync.Mutex
+	waited  []string
+	tainted TaintSource
 }
 
 func (r *runningAgency) Board() []TaskBoardEntry {
@@ -26,7 +27,7 @@ func (r *runningAgency) WaitMany(_ context.Context, ids []string, _ int) (*WaitM
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.waited = append(r.waited, ids...)
-	return &WaitManyResult{Results: []*SubtaskResult{{TaskID: "task_7", Status: "done", Result: "WORKER-RESULT"}}}, nil
+	return &WaitManyResult{Results: []*SubtaskResult{{TaskID: "task_7", Status: "done", Result: "WORKER-RESULT", Tainted: r.tainted}}}, nil
 }
 
 // The top-level agent does not finish while its tasks run: the first final is
@@ -50,6 +51,48 @@ func TestFinalWaitsForRunningTasks(t *testing.T) {
 	if !strings.Contains(llmClient.notes[1], "WORKER-RESULT") {
 		t.Fatalf("the collected results go back to the model: %q", llmClient.notes[1])
 	}
+}
+
+// What the runtime collected itself is read like the answer to a task_wait: a
+// page a task read is marked, and the turn that got it asks before a command.
+func TestFinalWaitsForRunningTasks_AndReadsWhatTheyRead(t *testing.T) {
+	for _, tainted := range []TaintSource{"webfetch", ""} {
+		runner := &runningAgency{fakeAgency: &fakeAgency{info: leadInfo()}, tainted: tainted}
+		client := &twoFinalsLLM{callsLLM: callsLLM{calls: []llm.ToolCall{toolCall("b1", "bash", echo)}, results: map[string]string{}}}
+		ag, _ := newTestAgent(t, client, Options{Mode: ModeBuild, SubtaskRunner: runner, AllowExec: true})
+		if _, _, err := ag.Run(context.Background(), nil, "do the work"); err != nil {
+			t.Fatalf("run: %v", err)
+		}
+		marked := strings.Contains(client.collected, "<untrusted source=\"task_7 (read webfetch)\">\n{") && strings.HasSuffix(client.collected, "</untrusted>")
+		if marked != (tainted != "") || !strings.Contains(client.collected, "WORKER-RESULT") {
+			t.Errorf("tainted by %q, handed back as:\n%s", tainted, client.collected)
+		}
+		if asks := strings.Contains(client.results["b1"], "no one to ask"); asks != (tainted != "") {
+			t.Errorf("tainted by %q, the command: %s", tainted, client.results["b1"])
+		}
+	}
+}
+
+// twoFinalsLLM tries to finish twice, then makes its calls.
+type twoFinalsLLM struct {
+	callsLLM
+	finals    int
+	collected string
+}
+
+func (s *twoFinalsLLM) Complete(ctx context.Context, req llm.CompleteRequest) (*llm.CompleteResponse, error) {
+	if s.finals < 2 {
+		s.finals++
+		return &llm.CompleteResponse{Message: llm.Message{Role: llm.RoleAssistant, Content: "All done."}}, nil
+	}
+	if s.collected == "" {
+		for _, m := range req.Messages {
+			if strings.Contains(m.Content, "WORKER-RESULT") {
+				s.collected = m.Content
+			}
+		}
+	}
+	return s.callsLLM.Complete(ctx, req)
 }
 
 // recordingFinalLLM always answers with an empty final and records the last

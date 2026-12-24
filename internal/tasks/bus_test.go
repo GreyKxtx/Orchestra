@@ -25,7 +25,7 @@ func TestBus_AQuestionToTheRootIsAskedTheUserAndAnsweredInTheReceipt(t *testing.
 	asker := &scriptedAsker{answers: []string{"keep it 24 months"}}
 	r := barrierRunner(t, root, ChildAgencyConfigOn(ChildAgentConfig{QuestionAsker: asker}))
 
-	receipt, err := r.post(context.Background(), childScope("backend@api", "backend", "task_1_1"), agent.AgentPostRequest{To: "lead", Kind: "question", Message: "How long do we keep audit logs?"})
+	receipt, err := r.post(context.Background(), childScope("backend@api", "backend", "task_1_1"), agent.AgentPostRequest{To: "lead", Kind: "question", Message: "How long do we keep audit logs?", Tainted: "webfetch"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,6 +46,9 @@ func TestBus_AQuestionToTheRootIsAskedTheUserAndAnsweredInTheReceipt(t *testing.
 	notes := r.DrainInbox()
 	if len(notes) != 1 || notes[0].Origin != agent.InboxOriginRuntime || !strings.Contains(notes[0].Message, "backend@api asked the user") || !strings.Contains(notes[0].Message, "keep it 24 months") {
 		t.Fatalf("root inbox: %+v", notes)
+	}
+	if notes[0].Tainted != "webfetch" {
+		t.Fatalf("the note quotes a department that read a page, and does not say so: %+v", notes[0])
 	}
 	// The same question from another department is answered from the
 	// first answer, and the user is not asked twice.

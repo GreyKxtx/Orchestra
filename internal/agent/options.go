@@ -108,7 +108,7 @@ type SubtaskSpawnRequest struct {
 	ReadOnlyChildren bool
 	// Tainted is the untrusted source the spawner had read (taint.go). The
 	// runner fills it in; a checkpoint keeps it with the rest of the request.
-	Tainted string `json:",omitempty"`
+	Tainted TaintSource `json:",omitempty"`
 }
 
 // SkillSpec is a thin summary of a discovered skill, used for system-prompt
@@ -137,7 +137,7 @@ type SubtaskResult struct {
 	Error  string `json:"error,omitempty"`
 	// Tainted names the untrusted source the child read, if it read one:
 	// its result is then untrusted for the parent too (taint.go).
-	Tainted string `json:"tainted,omitempty"`
+	Tainted TaintSource `json:"tainted,omitempty"`
 }
 
 // Mode is the agent's execution-policy selector. M6 in architecture

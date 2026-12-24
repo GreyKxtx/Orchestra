@@ -210,7 +210,7 @@ func (r *TaskRunner) awaitDeps(ctx context.Context, e *taskEntry) (upstream, tai
 		}
 		text = strings.TrimSpace(text)
 		if res.Tainted != "" {
-			source := name + " (read " + res.Tainted + ")"
+			source := name + " (read " + string(res.Tainted) + ")"
 			if tainted == "" {
 				tainted = source
 			}
@@ -404,7 +404,7 @@ func (r *TaskRunner) sendMessage(ctx context.Context, from agentScope, req agent
 	if err != nil {
 		return nil, fmt.Errorf("send_message: %w", err)
 	}
-	reply := &agent.AgentMessageReply{To: to, TaskID: id, Status: res.Status, Reply: res.Result, Error: res.Error, Tainted: res.Tainted}
+	reply := &agent.AgentMessageReply{To: to, TaskID: id, Status: res.Status, Reply: res.Result, Error: res.Error, Tainted: string(res.Tainted)}
 	if (res.Status == "done" || res.Status == statusIncomplete) && r.child.Agency.Threads {
 		history = append(history, llmMessage{Role: "user", Content: message}, llmMessage{Role: "assistant", Content: res.Result})
 		var trimmed int

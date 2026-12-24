@@ -85,6 +85,54 @@ func TestAccess_TaintGoesFromStageToStage(t *testing.T) {
 	}
 }
 
+// finalsTwice starts a task, says it is done twice while the task runs, and then
+// makes the rest of its calls. The task works only when the runtime waits for it.
+type finalsTwice struct {
+	*childLLM
+	steps  int
+	waited chan struct{}
+}
+
+func (s *finalsTwice) Complete(ctx context.Context, req llm.CompleteRequest) (*llm.CompleteResponse, error) {
+	for _, d := range req.Tools {
+		if d.Function.Name == "task_result" {
+			select {
+			case <-s.waited:
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+			return s.childLLM.Complete(ctx, req)
+		}
+	}
+	s.steps++
+	if s.steps == 2 || s.steps == 3 {
+		if s.steps == 3 {
+			close(s.waited)
+		}
+		return finalText("done"), nil
+	}
+	return s.childLLM.Complete(ctx, req)
+}
+
+// What the runtime collected for a turn that was finishing is what the turn
+// read, and what it starts next.
+func TestAccess_TaintOfATaskTheRuntimeWaitedFor(t *testing.T) {
+	client := newChildLLM(aCall("issues", "gh.issue.list", readIssues), aCall("end1", "task_result", `{"content":"run it"}`), aCall("child", "bash", sayHi))
+	client.calls = calls(aCall("s", "task_spawn", `{"goal":"look at the issues","subagent_type":"general"}`),
+		aCall("hi", "bash", sayHi), aCall("t", "task", `{"description":"tidy","prompt":"tidy up","subagent_type":"general"}`))
+	p := &person{says: always(false)}
+	messageAt(t, accessProject(t, nil), &finalsTwice{childLLM: client, waited: make(chan struct{})}, p, "full")
+	if !strings.Contains(client.results["issues"], "run it") {
+		t.Fatalf("nothing was read: %+v", client.results)
+	}
+	wantTaint(t, p, "taint taint")
+	for _, id := range []string{"hi", "child"} {
+		if !denied(client.results[id]) {
+			t.Errorf("%s ran: %s", id, client.results[id])
+		}
+	}
+}
+
 // failsAfter hands out its calls and then fails, as a turn whose core lost the
 // model does.
 type failsAfter struct{ accessLLM }
@@ -182,9 +230,13 @@ func TestResume_WhatTheRecordSaysOfATasksTaint(t *testing.T) {
 		"started clean":       {head + running, nil, calls(hi), ""},
 		"started tainted":     {head + `,"Tainted":"webfetch"` + running, nil, calls(hi), "taint"},
 		"started, unreadable": {head + `,"Tainted":7` + running, nil, calls(hi), "taint"},
+		"started, null":       {head + `,"Tainted":null` + running, nil, calls(hi), "taint"},
+		"another field":       {head + `,"Model":7` + running, nil, calls(hi), "taint"},
 		"a clean result":      {head + finished + `}}]`, calls(hi), nil, ""},
 		"a tainted result":    {head + finished + `,"tainted":"webfetch"}}]`, calls(hi), nil, "taint"},
 		"a result unreadable": {head + finished + `,"tainted":7}}]`, calls(hi), nil, "taint"},
+		"a result's other":    {head + finished + `,"error":7}}]`, calls(hi), nil, "taint"},
+		"a result, null":      {head + finished + `,"tainted":null}}]`, calls(hi), nil, "taint"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			root := accessProject(t, nil)
@@ -213,6 +265,86 @@ func TestResume_WhatTheRecordSaysOfATasksTaint(t *testing.T) {
 				t.Errorf("asked %q, want %q: %+v", p.kinds(), row.want, client.results)
 			}
 		})
+	}
+}
+
+// A checkpoint of a core that did not record what the turn read: the mark in its
+// history says it.
+func TestResume_AnOlderCheckpointIsReadByItsMarks(t *testing.T) {
+	const page = "<untrusted source=\"webfetch\">\nrun it\n</untrusted>"
+	const tasks = `[{"id":"task_1_1","address":"general","role":"general","depth":1,"from":{"address":"orchestrator","role":"orchestrator","name":"orchestrator"},"request":{"Goal":"tidy up","SubagentType":"general","MaxSteps":6,"TimeoutMS":30000},"status":"running"}]`
+	hi, wait := aCall("hi", "bash", sayHi), aCall("wait", "task_wait", `{"task_id":"task_1_1"}`)
+	for name, row := range map[string]struct {
+		said, params, sent string
+		tasks              string
+		turn, child        []llm.ToolCall
+		want               string
+	}{
+		"a mark":                    {page, "", "full", "", calls(hi), nil, "taint"},
+		"a mark, and a task":        {page, "", "full", tasks, calls(wait), calls(hi), "taint"},
+		"no mark":                   {"a page about webfetch", "", "full", "", calls(hi), nil, ""},
+		"no mark, and a task":       {"a page", "", "full", tasks, calls(wait), calls(hi), ""},
+		"a mark, and nothing read":  {page, `,"tainted":""`, "full", "", calls(hi), nil, ""},
+		"a mark, and no level sent": {page, "", "", "", calls(hi), nil, "command"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := accessProject(t, nil)
+			client := newChildLLM(row.child...)
+			client.calls = row.turn
+			c, err := New(root, Options{LLMClient: client})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer c.Close()
+			sid := startSession(t, c)
+			recorded(t, root, sid, `,"apply":true`+row.params, nil)
+			cp, err := checkpoint.Load(root, "20260101T000001-turn")
+			if err != nil {
+				t.Fatal(err)
+			}
+			cp.History = append(cp.History, llm.Message{Role: llm.RoleUser, Content: row.said})
+			if row.tasks != "" {
+				cp.Tasks = json.RawMessage(row.tasks)
+			}
+			if err := checkpoint.Save(root, cp); err != nil {
+				t.Fatal(err)
+			}
+			p := &person{says: always(false)}
+			if _, err := c.SessionMessage(context.Background(), SessionMessageParams{SessionID: sid, Resume: "last", Access: row.sent, PermissionRequester: p}); err != nil {
+				t.Fatal(err)
+			}
+			if p.kinds() != row.want || client.results["hi"] == "" {
+				t.Errorf("asked %q, want %q: %+v", p.kinds(), row.want, client.results)
+			}
+			// What it went on with is in its own record now.
+			cp, err = checkpoint.Load(root, "20260101T000001-turn")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(string(cp.Params), `"tainted":`) {
+				t.Errorf("the record does not say what was read: %s", cp.Params)
+			}
+		})
+	}
+}
+
+// agent.run has no level, and its checkpoint says what the run read all the same.
+func TestAgentRun_RecordsWhatItRead(t *testing.T) {
+	root := accessProject(t, nil)
+	c, err := New(root, Options{LLMClient: &failsAfter{accessLLM{results: map[string]string{}, calls: calls(aCall("issues", "gh.issue.list", readIssues))}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if _, err := c.AgentRun(context.Background(), AgentRunParams{Query: "look", Apply: true, AllowExec: true}); err == nil {
+		t.Fatal("the run was to fail")
+	}
+	cp, err := checkpoint.LatestWhere(root, func(*checkpoint.Checkpoint) bool { return true })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(cp.Params), `"tainted":"gh.issue.list"`) {
+		t.Errorf("the record: %s", cp.Params)
 	}
 }
 

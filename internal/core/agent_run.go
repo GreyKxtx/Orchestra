@@ -91,6 +91,7 @@ func (r *agentRun) begin() {
 		Query: r.query, Mode: p.Mode, Profile: p.Profile,
 		Apply: r.startedWithApply(p.Apply), Backup: p.Backup, ApplyOutput: p.ApplyOutput,
 		MaxSteps: p.MaxSteps, MaxInvalidRetries: p.MaxInvalidRetries, MaxPromptBytes: p.MaxPromptBytes,
+		Tainted: r.recorded.Tainted,
 	}, r.turn)
 	if r.resumed != nil {
 		r.ck.resumeFrom(r.resumed)
@@ -136,6 +137,7 @@ func (r *agentRun) prepare(ctx context.Context) error {
 	r.ck.setMode(launch.EffectiveMode)
 	r.ck.setTasks(launch.TaskRunner)
 	launch.Opts.OnStepHistory = r.ck.stepHistory
+	launch.Opts.OnTaint = r.ck.readUntrusted
 	return nil
 }
 
