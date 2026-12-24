@@ -1,6 +1,7 @@
 package git
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -662,47 +663,179 @@ func TestGitCommit_KeepsTheTerminalOfAPlainCommit(t *testing.T) {
 
 // A lock is removed only when the git it belongs to is ours and has ended.
 func TestIndexLocks_AnothersStay(t *testing.T) {
-	dir := t.TempDir()
-	index := filepath.Join(dir, "index.lock")
-	put := func(name string) {
-		t.Helper()
-		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	there := func() bool { _, err := os.Stat(index); return err == nil }
-	stopped := fmt.Errorf("git add was stopped: %w", context.Canceled)
-	during := func(result error, appears ...string) {
-		t.Helper()
-		l := &indexLocks{index: index}
-		if err := l.during(func() error {
-			for _, name := range appears {
-				put(name)
+	const settled = 100 * time.Millisecond // well over what a file's time is off by
+	for _, tc := range []struct {
+		name string
+		stay bool
+		run  func(put func(name string)) error
+	}{
+		{"ours, ended", false, func(put func(string)) error {
+			put("index.lock")
+			time.Sleep(settled)
+			return &endedError{context.Canceled, time.Now()}
+		}},
+		{"ours failed on it", true, func(put func(string)) error {
+			put("index.lock")
+			time.Sleep(settled)
+			return errors.New("index.lock: File exists")
+		}},
+		{"of another git at its hooks", true, func(put func(string)) error {
+			// Its process runs, as this one does.
+			put("index.lock")
+			put(fmt.Sprintf("next-index-%d.lock", os.Getpid()))
+			time.Sleep(settled)
+			return &endedError{context.Canceled, time.Now()}
+		}},
+		{"made after the stop", true, func(put func(string)) error {
+			at := time.Now()
+			time.Sleep(settled)
+			put("index.lock")
+			return &endedError{context.Canceled, at}
+		}},
+		{"made as the stop came", true, func(put func(string)) error {
+			put("index.lock")
+			return &endedError{context.Canceled, time.Now()}
+		}},
+		{"made after ours wrote the index", true, func(put func(string)) error {
+			put("new")
+			put("rename new index")
+			put("index.lock")
+			time.Sleep(settled)
+			return &endedError{context.Canceled, time.Now()}
+		}},
+		{"of a git that comes and goes", true, func(put func(string)) error {
+			put("index.lock")
+			time.Sleep(settled)
+			go func() {
+				time.Sleep(200 * time.Millisecond)
+				put("other")
+				put("rename other index.lock")
+			}()
+			return &endedError{context.Canceled, time.Now()}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			put := func(name string) {
+				var from, to string
+				var err error
+				if n, _ := fmt.Sscanf(name, "rename %s %s", &from, &to); n == 2 {
+					err = os.Rename(filepath.Join(dir, from), filepath.Join(dir, to))
+				} else {
+					err = os.WriteFile(filepath.Join(dir, name), nil, 0o644)
+				}
+				if err != nil {
+					t.Error(err)
+				}
 			}
-			return result
-		}); !errors.Is(err, result) {
-			t.Fatalf("got %v", err)
-		}
+			put("index")
+			l := &indexLocks{index: filepath.Join(dir, "index.lock")}
+			if err := l.during(func() error { return tc.run(put) }); err == nil {
+				t.Fatal("the error is lost")
+			}
+			_, err := os.Stat(l.index)
+			if stays := err == nil; stays != tc.stay {
+				t.Errorf("the lock stays: %v, want %v", stays, tc.stay)
+			}
+		})
 	}
 
-	during(stopped, "index.lock")
-	if there() {
-		t.Error("the lock of our ended git is left")
+	t.Run("from before", func(t *testing.T) {
+		l := &indexLocks{index: filepath.Join(t.TempDir(), "index.lock")}
+		if err := os.WriteFile(l.index, nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(settled)
+		_ = l.during(func() error { return &endedError{context.Canceled, time.Now()} })
+		if _, err := os.Stat(l.index); err != nil {
+			t.Error("it was removed")
+		}
+	})
+
+	// FAT keeps a time to two seconds: a lock made after the stop can seem
+	// older than it.
+	t.Run("on a file system with coarse times", func(t *testing.T) {
+		l := &indexLocks{index: filepath.Join(t.TempDir(), "index.lock")}
+		at := time.Now()
+		_ = l.during(func() error {
+			if err := os.WriteFile(l.index, nil, 0o644); err != nil {
+				return err
+			}
+			coarse := at.Truncate(time.Second).Add(-time.Second)
+			if err := os.Chtimes(l.index, coarse, coarse); err != nil {
+				return err
+			}
+			return &endedError{context.Canceled, at}
+		})
+		if _, err := os.Stat(l.index); err != nil {
+			t.Error("it was removed")
+		}
+	})
+}
+
+// git gives the index up when the commit is made, before the post-commit hook:
+// the lock somebody's own git takes then is theirs, and a stop of ours leaves
+// it.
+func TestGitCommit_OnlyStoppedWhileAnotherGitWorks(t *testing.T) {
+	r := newCommitRepo(t)
+	r.write("b.txt", "b")
+	r.write("readme.txt", "changed by hand\n")
+	r.hook("post-commit", "[ -e .git/theirs ] && exit 0\necho x > .git/theirs\necho x > .git/began\nsleep 40")
+
+	// A person's commit with the editor open. It holds the index until the
+	// editor is closed.
+	r.write(".git/editor", "#!/bin/sh\necho x > .git/editing\nwhile [ ! -e .git/close ]; do sleep 0.1; done\necho theirs > \"$1\"\n")
+	theirs := make(chan string, 1)
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	appeared := func(name string) bool {
+		for end := time.Now().Add(20 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+			if _, err := os.Stat(filepath.Join(r.root, ".git", name)); err == nil {
+				return true
+			}
+		}
+		return false
 	}
-	during(errors.New("index.lock: File exists"), "index.lock")
-	if !there() {
-		t.Error("ours failed on another git's lock and removed it")
+	go func() {
+		defer stop()
+		if !appeared("began") {
+			theirs <- "our commit never came to its hook"
+			return
+		}
+		cmd := exec.Command("git", "commit", "-a")
+		cmd.Dir = r.root
+		cmd.Env = append(os.Environ(), "GIT_EDITOR=sh .git/editor")
+		var out bytes.Buffer
+		cmd.Stdout, cmd.Stderr = &out, &out
+		if err := cmd.Start(); err != nil {
+			theirs <- err.Error()
+			return
+		}
+		go func() {
+			if err := cmd.Wait(); err != nil {
+				theirs <- fmt.Sprintf("%v: %s", err, out.String())
+				return
+			}
+			theirs <- ""
+		}()
+		appeared("editing")
+		time.Sleep(100 * time.Millisecond)
+	}()
+
+	_, err := r.c.GitCommit(ctx, GitCommitRequest{Message: "m", Add: []string{"b.txt"}, Only: true})
+	if err != nil {
+		t.Errorf("our commit is made: %v", err)
 	}
-	during(stopped)
-	if !there() {
-		t.Error("a lock from before was removed")
+	if _, err := os.Stat(filepath.Join(r.root, ".git", "index.lock")); err != nil {
+		t.Errorf("their lock: %v", err)
 	}
-	_ = os.Remove(index)
-	// Another git at its hooks: its process runs, as this one does.
-	during(stopped, "index.lock", fmt.Sprintf("next-index-%d.lock", os.Getpid()))
-	if !there() {
-		t.Error("the lock of a git that runs was removed")
+	r.write(".git/close", "")
+	if said := <-theirs; said != "" {
+		t.Errorf("their commit: %s", said)
 	}
+	r.committed("M readme.txt")
+	r.staged()
+	r.noLocks()
 }
 
 // A stop in the hook that runs after the commit does not undo it, and is not

@@ -113,6 +113,9 @@ func (c *Client) start(ctx context.Context, r gitRun) (stdout, stderr string, ex
 	tctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
+	ended := make(chan time.Time, 1)
+	defer context.AfterFunc(tctx, func() { ended <- time.Now() })()
+
 	cmd, err := r.command(tctx)
 	if err != nil {
 		return "", "", -1, protocol.NewError(protocol.ExecFailed, err.Error(), map[string]any{"args": args})
@@ -136,11 +139,11 @@ func (c *Client) start(ctx context.Context, r gitRun) (stdout, stderr string, ex
 
 	if runErr != nil {
 		if errors.Is(tctx.Err(), context.DeadlineExceeded) {
-			return stdout, stderr, -1, protocol.NewError(protocol.ExecTimeout,
-				"git command timed out", map[string]any{"args": args})
+			return stdout, stderr, -1, &endedError{protocol.NewError(protocol.ExecTimeout,
+				"git command timed out", map[string]any{"args": args}), <-ended}
 		}
 		if ctx.Err() != nil {
-			return stdout, stderr, -1, fmt.Errorf("git %s was stopped: %w", args[0], ctx.Err())
+			return stdout, stderr, -1, &endedError{fmt.Errorf("git %s was stopped: %w", args[0], ctx.Err()), <-ended}
 		}
 		var ee *exec.ExitError
 		if errors.As(runErr, &ee) {
@@ -151,6 +154,15 @@ func (c *Client) start(ctx context.Context, r gitRun) (stdout, stderr string, ex
 	}
 	return stdout, stderr, 0, nil
 }
+
+// endedError is the error of a git that was not left to finish: it was stopped
+// or took too long.
+type endedError struct {
+	error
+	at time.Time
+}
+
+func (e *endedError) Unwrap() error { return e.error }
 
 // IsGitSafeRef returns true if s contains only characters valid in a git ref.
 func IsGitSafeRef(s string) bool {

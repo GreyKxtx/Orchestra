@@ -81,16 +81,22 @@ func (c *Client) commitOnly(ctx context.Context, msg string, req GitCommitReques
 	}
 	var stdout, stderr string
 	var code int
-	err = locks.during(func() (err error) {
+	made := false
+	if err := locks.during(func() (err error) {
 		stdout, stderr, code, err = c.runCommit(ctx, commitOnTerminal(true), strings.Join(specs, "\x00"), args...)
-		return err
-	})
-	if err != nil {
-		// Stopped in the hook that runs after the commit: it is made.
-		if now, headErr := c.head(context.WithoutCancel(ctx)); headErr != nil || now == head {
-			return nil, err
+		if err != nil {
+			// Stopped in the hook that runs after the commit: it is made, and
+			// a lock there is now is not this commit's.
+			if now, headErr := c.head(context.WithoutCancel(ctx)); headErr == nil && now != head {
+				made = true
+				return nil
+			}
 		}
-	} else if code != 0 {
+		return err
+	}); err != nil {
+		return nil, err
+	}
+	if code != 0 && !made {
 		return nil, protocol.NewError(protocol.ExecFailed, onlyFailureMessage(stdout, stderr),
 			map[string]any{"stderr": stderr, "stdout": stdout, "exit": code})
 	}
@@ -206,33 +212,35 @@ func (c *Client) indexLocks(ctx context.Context) (*indexLocks, error) {
 	return &indexLocks{index: filepath.Join(filepath.FromSlash(strings.TrimRight(stdout, "\r\n")), "index.lock")}, nil
 }
 
-// during runs git commands that write the index. If the last was ended, not
-// left to finish, the locks that appeared meanwhile and belong to no other git
-// go with it. A git that finds the index locked fails by itself, so a lock is
-// another's only if that git came first in the moment ours was starting.
+// during runs git commands that write the index. If the last was ended, the
+// lock it left goes, with those of a partial commit.
+//
+// git does not hold the lock to its own end: it gives it up when it has
+// written the index, and a hook that runs after that (post-commit,
+// post-index-change) may take minutes, in which anybody's git may take the
+// lock. So a lock is ours only if it was not there before, the index is still
+// the one ours found, and the lock is older than the stop. In doubt it stays:
+// a lock left behind is a message to the user, one taken from a git at work is
+// their commit.
 func (l *indexLocks) during(run func() error) error {
-	_, statErr := os.Lstat(l.index)
-	held, partial := statErr == nil, l.partial()
+	_, held := lstat(l.index)
+	found, _ := lstat(strings.TrimSuffix(l.index, lockSuffix))
+	partial := l.partial()
 	err := run()
-	if !held && wasEnded(err) {
-		l.release(partial)
+	var ended *endedError
+	if !held && errors.As(err, &ended) {
+		if now, _ := lstat(strings.TrimSuffix(l.index, lockSuffix)); sameFile(found, now) {
+			l.release(partial, ended.at)
+		}
 	}
 	return err
 }
 
-// wasEnded says of an error of Client.start that git was running and was
-// stopped, or took too long.
-func wasEnded(err error) bool {
-	var pe *protocol.Error
-	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) ||
-		errors.As(err, &pe) && pe.Code == protocol.ExecTimeout
-}
-
 // release removes the index's lock and those of partial commits that are not
-// among before.
-func (l *indexLocks) release(before []string) {
-	first, err := os.Lstat(l.index)
-	if err != nil {
+// among before, unless they were made about when our git was ended or later.
+func (l *indexLocks) release(before []string, ended time.Time) {
+	lock, there := lstat(l.index)
+	if !there || !olderThan(lock, ended) {
 		return
 	}
 	next := slices.DeleteFunc(l.partial(), func(name string) bool { return slices.Contains(before, name) })
@@ -240,7 +248,7 @@ func (l *indexLocks) release(before []string) {
 	// partial commit's lock goes on. Ours may take that long to be gone.
 	for range 10 {
 		time.Sleep(50 * time.Millisecond)
-		if now, err := os.Lstat(l.index); err != nil || !os.SameFile(first, now) {
+		if now, _ := lstat(l.index); !sameFile(lock, now) {
 			return
 		}
 	}
@@ -254,6 +262,37 @@ func (l *indexLocks) release(before []string) {
 		_ = os.Remove(filepath.Join(filepath.Dir(l.index), name))
 	}
 	_ = os.Remove(l.index)
+}
+
+// olderThan says that a file was surely written before t. A file's time lags
+// by a tick of the system's clock, and one with no fraction of a second may
+// come from a file system that keeps it to two seconds.
+func olderThan(st os.FileInfo, t time.Time) bool {
+	off := 20 * time.Millisecond
+	if st.ModTime().Nanosecond() == 0 {
+		off = 2 * time.Second
+	}
+	return st.ModTime().Add(off).Before(t)
+}
+
+// lstat is os.Lstat with the file's identity read now. On Windows os.SameFile
+// reads it when it is asked, from whatever has the name by then.
+func lstat(path string) (os.FileInfo, bool) {
+	st, err := os.Lstat(path)
+	if err != nil {
+		return nil, false
+	}
+	os.SameFile(st, st)
+	return st, true
+}
+
+// sameFile says that both are one file, not written in between, or that there
+// was none and is none.
+func sameFile(a, b os.FileInfo) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return os.SameFile(a, b) && a.ModTime().Equal(b.ModTime())
 }
 
 const (
