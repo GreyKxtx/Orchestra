@@ -42,7 +42,7 @@ LSP-обрамления, одно сообщение на кадр) и по н�
 |---|---|
 | Разметка | `index.src.html` |
 | Стили веба | `rail.css` — каркас страницы, `css/*.css` — по файлу на часть; порядок ссылок в разметке важен |
-| Хост и адаптеры | `src/*.js` (`00-web-prelude` … `75-turn-rail`) |
+| Хост и адаптеры | `src/*.js` (`00-web-prelude` … `80-workspace-files`) |
 | Общий с расширением хост | `ui/vscode/src/shared/*.js` |
 | Сборка | `scripts/bundle-web.mjs` → `static/` |
 | Отдача в Go | `embed.go` (`//go:embed all:static`) |
@@ -63,7 +63,8 @@ LSP-обрамления, одно сообщение на кадр) и по н�
 ```bash
 node scripts/bundle-web.mjs      # пересобрать static/
 node scripts/watch-web.mjs       # то же в режиме наблюдения
-node scripts/adapter-test.mjs    # тесты адаптера (настоящий бандл в VM-песочнице)
+node scripts/adapter-test.mjs    # все тесты адаптера (настоящий бандл в VM-песочнице)
+node scripts/tests/menu.test.mjs # тесты одной части
 node scripts/check-web.mjs       # бандл свеж, id из разметки существуют, имена не дублируются
 ```
 
@@ -72,6 +73,7 @@ node scripts/check-web.mjs       # бандл свеж, id из разметки
 пересобирает и сравнивает — забытая пересборка падает здесь, а не у
 пользователя. Оба скрипта запускаются в CI.
 
-`adapter-test.mjs` гоняет настоящий `static/web.bundle.js` в песочнице `vm` с
+`adapter-test.mjs` запускает все файлы `scripts/tests/*.test.mjs`; общее для них лежит
+в `scripts/tests/harness.mjs`. Тесты гоняют настоящий `static/web.bundle.js` в песочнице `vm` с
 заглушками DOM, WebSocket и fetch, поэтому тест видит ровно тот код, который
 получит браузер.

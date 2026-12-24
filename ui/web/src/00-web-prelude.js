@@ -229,7 +229,7 @@
     true
   );
 
-  // Test seam: adapter-test.mjs drives the outbound path by posting a window
+  // Test seam: scripts/tests drives the outbound path by posting a window
   // message, because `host` lives inside this IIFE and nothing outside can
   // reach it. Harmless in a real page — no renderer fragment posts this type.
   window.addEventListener("message", (ev) => {

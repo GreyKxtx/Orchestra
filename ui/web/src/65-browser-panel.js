@@ -169,7 +169,7 @@
   }
 
   // The three pieces of this view worth testing without a browser
-  // (ui/web/scripts/adapter-test.mjs reads them off the global).
+  // (ui/web/scripts/tests/browser.test.mjs reads them off the global).
   globalThis.__orchBrowserAddress = browserAddress;
   globalThis.__orchBrowserLinks = browserLinksWith;
   globalThis.__orchBrowserSuggest = browserSuggest;

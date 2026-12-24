@@ -2639,7 +2639,7 @@
     true
   );
 
-  // Test seam: adapter-test.mjs drives the outbound path by posting a window
+  // Test seam: scripts/tests drives the outbound path by posting a window
   // message, because `host` lives inside this IIFE and nothing outside can
   // reach it. Harmless in a real page — no renderer fragment posts this type.
   window.addEventListener("message", (ev) => {
@@ -18053,7 +18053,7 @@
   }
 
   // The three pieces of this view worth testing without a browser
-  // (ui/web/scripts/adapter-test.mjs reads them off the global).
+  // (ui/web/scripts/tests/browser.test.mjs reads them off the global).
   globalThis.__orchBrowserAddress = browserAddress;
   globalThis.__orchBrowserLinks = browserLinksWith;
   globalThis.__orchBrowserSuggest = browserSuggest;

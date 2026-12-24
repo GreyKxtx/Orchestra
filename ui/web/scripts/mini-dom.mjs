@@ -1,6 +1,6 @@
 // A document small enough to read and real enough to draw the chat into: it
 // parses the markup the renderer writes and answers the selectors it asks for.
-// The stub in adapter-test.mjs does neither, so nothing the renderer draws can
+// The stub in tests/harness.mjs does neither, so nothing the renderer draws can
 // be read back out of it.
 
 const VOID = new Set(["br", "hr", "img", "input", "path", "circle", "rect", "line", "polyline", "polygon", "ellipse"]);
