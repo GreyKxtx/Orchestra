@@ -90,6 +90,10 @@ func TestAccess_ChildAsksTheTurnsClient(t *testing.T) {
 				if denied(client.results["send"]) == yes || denied(client.results["hi"]) {
 					t.Errorf("each answer is for its call: %+v", client.results)
 				}
+				// A no stops the command, at full as at auto.
+				if ran := strings.Contains(client.results["send"], "exit_code"); ran != yes {
+					t.Errorf("git push ran = %v after the answer %v: %s", ran, yes, client.results["send"])
+				}
 				if ran := strings.Contains(client.results["rm"], "exit_code"); ran != (yes || level == "full") {
 					t.Errorf("rm ran = %v: %s", ran, client.results["rm"])
 				}
@@ -381,15 +385,16 @@ func TestResume_TakesTheStricterLevel(t *testing.T) {
 	const applied = `,"apply":true`
 	for name, row := range map[string]struct {
 		params, sent string
-		allowExec    bool
+		flags        bool   // apply and allow_exec
 		want         string // the level it goes on at
 	}{
 		"auto, then ask":             {applied + `,"access":"auto"`, "ask", false, "ask"},
 		"ask, then auto":             {`,"access":"ask"`, "auto", false, "ask"},
 		"full, then auto":            {applied + `,"access":"full"`, "auto", false, "auto"},
 		"auto, then full":            {applied + `,"access":"auto"`, "full", false, "auto"},
-		"auto, then none":            {applied + `,"access":"auto"`, "", false, "auto"},
+		"auto, then none":            {applied + `,"access":"auto"`, "", true, "ask"},
 		"ask, then none":             {`,"access":"ask"`, "", true, "ask"},
+		"full, then none":            {applied + `,"access":"full"`, "", true, "ask"},
 		"unknown, then none":         {applied + `,"access":"everything"`, "", true, "ask"},
 		"unknown, then full":         {applied + `,"access":"everything"`, "full", false, "ask"},
 		"not a word, then full":      {applied + `,"access":{"level":"full"}`, "full", false, "ask"},
@@ -410,7 +415,7 @@ func TestResume_TakesTheStricterLevel(t *testing.T) {
 			sid := startSession(t, c)
 			recorded(t, root, sid, row.params, nil)
 			p := &person{says: always(false)}
-			if _, err := c.SessionMessage(context.Background(), SessionMessageParams{SessionID: sid, Resume: "last", Access: row.sent, AllowExec: row.allowExec, PermissionRequester: p}); err != nil {
+			if _, err := c.SessionMessage(context.Background(), SessionMessageParams{SessionID: sid, Resume: "last", Access: row.sent, Apply: row.flags, AllowExec: row.flags, PermissionRequester: p}); err != nil {
 				t.Fatal(err)
 			}
 			if want := map[string]string{"ask": "command risk", "auto": "risk", "": ""}[row.want]; p.kinds() != want {
@@ -428,6 +433,84 @@ func TestResume_TakesTheStricterLevel(t *testing.T) {
 				t.Errorf("recorded %q (%v), want %q", left.Access, err, row.want)
 			}
 		})
+	}
+}
+
+// A checkpoint is a file in the project: what somebody wrote into one gives the
+// resumed turn nothing that the resume itself does not ask for.
+func TestResume_ACheckpointGrantsNothing(t *testing.T) {
+	const written = `,"access":"full","apply":true,"allow_exec":true,"allow_web":true,"allow_browser":true,"backup":false`
+	for name, row := range map[string]struct {
+		params string
+		send   SessionMessageParams
+		asked  string
+		writes bool
+	}{
+		"a level, nothing sent":      {written, SessionMessageParams{}, "command risk risk", false},
+		"a level, flags sent":        {written, SessionMessageParams{Apply: true, AllowExec: true}, "command risk risk", false},
+		"no level, nothing sent":     {`,"apply":true,"allow_exec":true`, SessionMessageParams{}, "command command", false},
+		"no level, the edits asked":  {`,"apply":true`, SessionMessageParams{Apply: true, Backup: true}, "command command", true},
+		"no level, it was a preview": {`,"apply":false`, SessionMessageParams{Apply: true}, "command command", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := accessProject(t, nil)
+			client := &accessLLM{results: map[string]string{}, calls: calls(
+				aCall("w", "edit", `{"path":"a.txt","search":"a","replace":"x"}`), aCall("hi", "bash", sayHi), aCall("web", "webfetch", loopback), aCall("rm", "bash", removeIt))}
+			c, err := New(root, Options{LLMClient: client})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer c.Close()
+			sid := startSession(t, c)
+			recorded(t, root, sid, row.params, nil)
+			p := &person{says: always(false)}
+			row.send.SessionID, row.send.Resume, row.send.PermissionRequester = sid, "last", p
+			res, err := c.SessionMessage(context.Background(), row.send)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if p.kinds() != row.asked {
+				t.Errorf("asked %q, want %q", p.kinds(), row.asked)
+			}
+			for _, id := range []string{"hi", "rm", "web"} {
+				if !denied(client.results[id]) {
+					t.Errorf("%s ran: %s", id, client.results[id])
+				}
+			}
+			body, err := os.ReadFile(filepath.Join(root, "a.txt"))
+			if err != nil || (string(body) == "x\n") != row.writes || res.Applied != row.writes {
+				t.Errorf("a.txt = %q (%v), applied %v, want written: %v", body, err, res.Applied, row.writes)
+			}
+			// A backup the resume asks for is made whatever the record says.
+			if row.writes && !inProject(root, "a.txt.orchestra.bak") {
+				t.Error("no backup")
+			}
+		})
+	}
+}
+
+// Nor does it choose the file a patch is written to.
+func TestResume_ACheckpointDoesNotNameThePatchFile(t *testing.T) {
+	for _, sent := range []string{"", "mine.patch"} {
+		root := accessProject(t, nil)
+		client := &accessLLM{results: map[string]string{}, calls: calls(aCall("w", "write", `{"path":"new.txt","content":"x\n"}`))}
+		c, err := New(root, Options{LLMClient: client})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close()
+		sid := startSession(t, c)
+		recorded(t, root, sid, `,"apply_output":"patch","patch_path":"a.txt"`, nil)
+		res, err := c.SessionMessage(context.Background(), SessionMessageParams{SessionID: sid, Resume: "last", PatchPath: sent})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if body, _ := os.ReadFile(filepath.Join(root, "a.txt")); string(body) != "a\n" {
+			t.Errorf("a.txt was overwritten: %q", body)
+		}
+		if res.PatchPath == "" || sent != "" && filepath.Base(res.PatchPath) != sent {
+			t.Errorf("sent %q, exported to %q", sent, res.PatchPath)
+		}
 	}
 }
 

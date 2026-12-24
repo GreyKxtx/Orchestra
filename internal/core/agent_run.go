@@ -62,7 +62,7 @@ type agentRun struct {
 
 // resolve settles what the run is to do, before anything is spent on it.
 func (r *agentRun) resolve() error {
-	if err := r.resume(r.c, r.params.Resume, "", r.params.PatchPath); err != nil {
+	if err := r.resume(r.c, r.params.Resume, ""); err != nil {
 		return err
 	}
 	if r.resumed != nil {
@@ -89,7 +89,7 @@ func (r *agentRun) begin() {
 	r.turn = c.tools.NewTurn(tools.TurnOptions{DryRun: true, Apply: p.Apply, Memory: memory.ConfigFrom(c.cfg.Memory)})
 	r.ck = newTurnCheckpoint(c.workspaceRoot, r.id, resumableParams{
 		Query: r.query, Mode: p.Mode, Profile: p.Profile,
-		Apply: p.Apply, Backup: p.Backup, ApplyOutput: p.ApplyOutput, PatchPath: p.PatchPath,
+		Apply: p.Apply, Backup: p.Backup, ApplyOutput: p.ApplyOutput,
 		MaxSteps: p.MaxSteps, MaxInvalidRetries: p.MaxInvalidRetries, MaxPromptBytes: p.MaxPromptBytes,
 	}, r.turn)
 	if r.resumed != nil {

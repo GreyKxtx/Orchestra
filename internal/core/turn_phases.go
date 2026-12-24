@@ -26,9 +26,9 @@ type turnInput struct {
 
 // resume loads the checkpoint ref names; an empty ref is a new turn. sessionID
 // is whose turn it has to be. A resumed turn is the one its checkpoint
-// recorded: its message, mode and apply. The request brings only the consent
-// (checkpoint.go).
-func (in *turnInput) resume(c *Core, ref, sessionID, patchPath string) error {
+// recorded: its message, mode and limits. What it may do is the request's to
+// say, and the record can only hold it back (checkpoint.go).
+func (in *turnInput) resume(c *Core, ref, sessionID string) error {
 	ref = strings.TrimSpace(ref)
 	if ref == "" {
 		return nil
@@ -39,9 +39,6 @@ func (in *turnInput) resume(c *Core, ref, sessionID, patchPath string) error {
 	}
 	if err := json.Unmarshal(cp.Params, &in.recorded); err != nil {
 		return protocol.NewError(protocol.InvalidParams, fmt.Sprintf("resume %q: %v", cp.RunID, err), nil)
-	}
-	if in.recorded.PatchPath, err = c.resumedPatchPath(patchPath, in.recorded.PatchPath); err != nil {
-		return err
 	}
 	in.resumed = cp
 	return nil

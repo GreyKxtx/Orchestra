@@ -423,18 +423,17 @@ func TestAccess_AnUntrustedProjectGetsNoMore(t *testing.T) {
 	}
 }
 
-// A subagent of a turn has nobody to ask yet: what the turn would be asked
-// about it does not do.
+// A subagent of a turn with nobody to ask does not do what the turn would be
+// asked about. With somebody to ask it asks (TestAccess_ChildAsksTheTurnsClient).
 func TestAccess_ASubagentGetsNoMoreThanItsTurn(t *testing.T) {
 	for level, command := range map[string]string{"auto": removeIt, "full": pushIt} {
 		client := &accessLLM{
 			calls: calls(aCall("t", "task", `{"description":"tidy","prompt":"tidy up","subagent_type":"general"}`)),
 			child: calls(aCall("risky", "bash", command), aCall("hi", "bash", sayHi), aCall("end", "task_result", `{"content":"done"}`)),
 		}
-		p := &person{says: always(true)}
-		accessTurn(t, accessProject(t, nil), client, p, SessionMessageParams{Access: level})
-		if got := client.results["risky"]; !denied(got) || len(p.asked) != 0 {
-			t.Errorf("%s: a subagent's command: asked %q, %s", level, p.kinds(), got)
+		accessTurn(t, accessProject(t, nil), client, nil, SessionMessageParams{Access: level})
+		if got := client.results["risky"]; !denied(got) {
+			t.Errorf("%s: a subagent's command: %s", level, got)
 		}
 		if got := client.results["hi"]; got == "" || denied(got) {
 			t.Errorf("%s: an ordinary command of a subagent: %s", level, got)

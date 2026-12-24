@@ -230,7 +230,7 @@ func (t *sessionTurn) resolve(ctx context.Context) error {
 		return protocol.NewError(protocol.InvalidParams, err.Error(), nil)
 	}
 	c := t.c
-	if err := t.resume(c, t.params.Resume, t.params.SessionID, t.params.PatchPath); err != nil {
+	if err := t.resume(c, t.params.Resume, t.params.SessionID); err != nil {
 		return err
 	}
 	if t.resumed != nil {
@@ -484,7 +484,7 @@ func (t *sessionTurn) newCheckpoint() {
 	p := t.params
 	t.ck = newTurnCheckpoint(t.c.workspaceRoot, t.id, resumableParams{
 		Query: t.query, Mode: p.Mode, Profile: p.Profile,
-		Apply: p.Apply, Backup: p.Backup, ApplyOutput: p.ApplyOutput, PatchPath: p.PatchPath,
+		Apply: p.Apply, Backup: p.Backup, ApplyOutput: p.ApplyOutput,
 		MaxSteps: p.MaxSteps, MaxInvalidRetries: p.MaxInvalidRetries, MaxPromptBytes: p.MaxPromptBytes,
 		SessionID: p.SessionID, Access: recordedLevel(t.access), TurnStart: t.startsAt, UIText: p.Content,
 	}, t.turn)
@@ -684,10 +684,9 @@ func (p resumableParams) applyToSession(req SessionMessageParams) SessionMessage
 	req.Content = p.UIText
 	req.Mode = p.Mode
 	req.Profile = p.Profile
-	req.Apply = p.Apply
-	req.Backup = p.Backup
+	req.Apply = req.Apply && p.Apply
+	req.Backup = req.Backup || p.Backup
 	req.ApplyOutput = p.ApplyOutput
-	req.PatchPath = p.PatchPath
 	req.MaxSteps = p.MaxSteps
 	req.MaxInvalidRetries = p.MaxInvalidRetries
 	req.MaxPromptBytes = p.MaxPromptBytes

@@ -16,15 +16,16 @@ import (
 	"github.com/orchestra/orchestra/internal/tools"
 	"github.com/orchestra/orchestra/internal/tools/fs"
 	"github.com/orchestra/orchestra/llm"
-	"github.com/orchestra/orchestra/patch/fsutil"
 	"github.com/orchestra/orchestra/protocol"
 )
 
 // resumableParams is what a checkpoint records of its request: what the run is,
-// not what it may do. Consent — exec, web, browser — comes from the request that
-// resumes it: a checkpoint lives in the project, and a project must not be able
-// to hand a run the user's consent. The access level of a session's turn is the
-// exception: it is recorded to hold the resumed turn to it (resumedLevel).
+// not what it may do. A checkpoint lives in the project, and a project must not
+// be able to hand a run the user's consent: what is recorded can hold the
+// resumed turn back and never lets it do more than the request that resumes it.
+// Exec, web and browser come from that request alone. Edits are written when
+// both say so (Apply), and the level is the stricter one (resumedLevel). The
+// limits are the recorded ones: they bound the work and consent to nothing.
 type resumableParams struct {
 	Query             string `json:"query"`
 	Mode              string `json:"mode,omitempty"`
@@ -32,7 +33,6 @@ type resumableParams struct {
 	Apply             bool   `json:"apply,omitempty"`
 	Backup            bool   `json:"backup,omitempty"`
 	ApplyOutput       string `json:"apply_output,omitempty"`
-	PatchPath         string `json:"patch_path,omitempty"`
 	MaxSteps          int    `json:"max_steps,omitempty"`
 	MaxInvalidRetries int    `json:"max_invalid_retries,omitempty"`
 	MaxPromptBytes    int    `json:"max_prompt_bytes,omitempty"`
@@ -72,12 +72,13 @@ func (l *recordedLevel) UnmarshalJSON(raw []byte) error {
 }
 
 // resumedLevel is the level a turn goes on at: the stricter of the one it ran at
-// and the one the resume sends. Sent none, it keeps its own; without either it
-// has none. What began as a preview stays one: no level applies edits the person
-// was to look at first.
+// and the one the resume sends. A turn that ran at a level goes on at ask when
+// the resume sends none: the record alone would be the project's word for it.
+// Without either it has none. What began as a preview stays one: no level applies
+// edits the person was to look at first.
 func (p resumableParams) resumedLevel(sent permission.Access) permission.Access {
 	level := permission.Stricter(sent, permission.Access(p.Access))
-	if level != "" && !p.Apply {
+	if level != "" && (sent == "" || !p.Apply) {
 		return permission.AccessAsk
 	}
 	return level
@@ -99,34 +100,15 @@ func (p resumableParams) applyTo(req AgentRunParams) AgentRunParams {
 	req.Query = p.Query
 	req.Mode = p.Mode
 	req.Profile = p.Profile
-	req.Apply = p.Apply
-	req.Backup = p.Backup
+	req.Apply = req.Apply && p.Apply
+	req.Backup = req.Backup || p.Backup
 	req.ApplyOutput = p.ApplyOutput
-	req.PatchPath = p.PatchPath
 	req.MaxSteps = p.MaxSteps
 	req.MaxInvalidRetries = p.MaxInvalidRetries
 	req.MaxPromptBytes = p.MaxPromptBytes
 	req.Attachments = nil
 	req.UserImages = nil
 	return req
-}
-
-// resumedPatchPath is where a resumed run exports its patch: the path the
-// request names, else the recorded one. A path outside the project is the
-// caller's to choose, and a checkpoint is a file in the project, so the
-// recorded one has to be inside.
-func (c *Core) resumedPatchPath(requested, recorded string) (string, error) {
-	if strings.TrimSpace(requested) != "" {
-		return requested, nil
-	}
-	if strings.TrimSpace(recorded) == "" {
-		return "", nil
-	}
-	if _, _, err := fsutil.ResolveInWorkspace(c.workspaceRoot, recorded); err != nil {
-		return "", protocol.NewError(protocol.InvalidParams,
-			fmt.Sprintf("the checkpoint exports its patch to %s, outside the project; name the path again (patch_path) to resume", recorded), nil)
-	}
-	return recorded, nil
 }
 
 // turnCheckpoint keeps an agent.run's checkpoint current: after each step of

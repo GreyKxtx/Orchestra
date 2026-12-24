@@ -88,7 +88,7 @@ func init() {
 	applyCmd.Flags().Lookup("output-patch").NoOptDefVal = "AUTO"
 	applyCmd.Flags().StringVar(&applyProfile, "profile", "", "Adaptive execution profile: fast|precision")
 	applyCmd.Flags().StringVar(&applyWorktree, "worktree", "", "Run in orchestra-managed git worktree (name from orchestra worktree list)")
-	applyCmd.Flags().StringVar(&applyResume, "resume", "", "Resume a run that did not finish (a crash, a kill) from its checkpoint: a run id, or \"last\". The run keeps its own query, mode and --apply; consent flags (--allow-exec, --allow-web) come from this command")
+	applyCmd.Flags().StringVar(&applyResume, "resume", "", "Resume a run that did not finish (a crash, a kill) from its checkpoint: a run id, or \"last\". The run keeps its own query and mode; --apply (for a run that had it), --allow-exec, --allow-web and the patch path come from this command")
 	rootCmd.AddCommand(applyCmd)
 }
 
@@ -951,6 +951,6 @@ func compactionClientFor(cfg *config.ProjectConfig, logger *llm.Logger) (llm.Cli
 // error: it keeps a checkpoint, and resuming continues from its last step.
 func printResumeHint(projectRoot string) {
 	if cp, err := checkpoint.Latest(projectRoot); err == nil {
-		fmt.Fprintf(os.Stderr, "The run can be resumed from its last step: orchestra apply --resume %s\n", cp.RunID)
+		fmt.Fprintf(os.Stderr, "The run can be resumed from its last step: orchestra apply --resume %s (with --apply again, if it had it)\n", cp.RunID)
 	}
 }
