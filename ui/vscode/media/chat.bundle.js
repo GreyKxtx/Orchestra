@@ -7440,12 +7440,7 @@
       if (used > 0) {
         tokens = Math.max(tokens, used - fixedSum);
       }
-      const messages = talk?.key === "messages";
-      rows.push({
-        key: messages ? "messages" : "conversation",
-        label: (messages && talk.label) || i18n("ctx.row.conversation"),
-        tokens: Math.max(0, tokens),
-      });
+      rows.push({ key: "messages", label: i18n("ctx.row.conversation"), tokens: Math.max(0, tokens) });
     } else if (used > 0) {
       rows.push({ key: "conversation", label: i18n("ctx.row.prompt"), tokens: used });
     }

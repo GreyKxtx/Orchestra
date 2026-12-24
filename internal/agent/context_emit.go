@@ -135,8 +135,7 @@ func historyPartBytes(history []llm.Message) map[string]int {
 }
 
 // contextBreakdown appends the parts of the live history to the fixed
-// categories. A part that is not there has no row; the messages always do, for
-// a client gives them what the real prompt holds beyond the estimate.
+// categories. A part that is not there has no row.
 func (a *Agent) contextBreakdown(history []llm.Message) []ctxCategory {
 	bpt := a.bytesPerToken()
 	if bpt <= 0 {
@@ -147,7 +146,7 @@ func (a *Agent) contextBreakdown(history []llm.Message) []ctxCategory {
 	out = append(out, fixed...)
 	bytes := historyPartBytes(history)
 	for _, part := range historyParts {
-		if bytes[part.Key] > 0 || part.Key == ctxMessages {
+		if bytes[part.Key] > 0 {
 			part.Tokens = bytes[part.Key] / bpt
 			out = append(out, part)
 		}

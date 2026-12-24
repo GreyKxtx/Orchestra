@@ -399,9 +399,20 @@ test("the context popover draws the parts by their names, one it does not know t
     ["Files", "300"],
     ["Something new", "40"],
     ["no_label", "10"],
-    ["Messages", "400"],
+    ["Conversation", "400"],
   ]);
   assert.equal(rows.length, 7, "the reserved row and nothing else: " + JSON.stringify(rows));
+});
+
+test("before anything is said the conversation row has the name it keeps", async () => {
+  const rows = await contextRows({
+    prompt_tokens: 900,
+    breakdown: [{ key: "files", label: "Files", tokens: 300 }],
+  });
+  assert.deepEqual(rows.slice(0, -1), [
+    ["Files", "300"],
+    ["Conversation", "600"],
+  ]);
 });
 
 test("the context popover still draws the one conversation row of an older core", async () => {

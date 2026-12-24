@@ -180,7 +180,8 @@ func TestContextParts_InTheEvent(t *testing.T) {
 	a := partsAgent(t, nil)
 	var events []AgentEvent
 	a.opts.OnEvent = func(e AgentEvent) { events = append(events, e) }
-	a.emitPromptContextEstimate(1, toolStep("1", "read", `{"path":"a"}`, strings.Repeat("x", 400)))
+	a.emitPromptContextEstimate(1, append(toolStep("1", "read", `{"path":"a"}`, strings.Repeat("x", 400)),
+		llm.Message{Role: llm.RoleAssistant, Content: "it is x"}))
 	if len(events) != 1 {
 		t.Fatalf("%d events", len(events))
 	}
@@ -200,5 +201,8 @@ func TestContextParts_InTheEvent(t *testing.T) {
 	}
 	if last := payload.Breakdown[len(payload.Breakdown)-1]; last.Key != "messages" {
 		t.Errorf("the last row is %q", last.Key)
+	}
+	if _, there := tokensByPart(a.contextBreakdown(nil))["messages"]; there {
+		t.Error("there is a messages row before anything is said")
 	}
 }
