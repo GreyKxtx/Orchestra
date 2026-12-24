@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 )
 
 type toolDispatchFn func(ctx context.Context, r *Runner, input json.RawMessage) (json.RawMessage, error)
@@ -120,6 +121,13 @@ var toolDispatchTable = map[string]toolDispatchFn{
 		}
 		return mustJSON(resp)
 	},
+}
+
+// Dispatches reports whether Call runs name itself. That is more than the
+// tools: fs.apply_ops is the runtime's own entry, given to no model.
+func Dispatches(name string) bool {
+	_, ok := toolDispatchTable[strings.TrimSpace(name)]
+	return ok
 }
 
 func (r *Runner) callDispatch(ctx context.Context, name string, input json.RawMessage) (json.RawMessage, error) {

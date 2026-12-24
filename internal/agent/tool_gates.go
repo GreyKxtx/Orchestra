@@ -196,6 +196,9 @@ func (a *Agent) gateWebConsent(_ context.Context, c *gateCall, _ []llm.Message) 
 	if isWebTool(c.name) && !c.allowWeb && !a.opts.Access.AsksWeb() {
 		return c.name + " requires user consent (use --allow-web, or web.confirm: false)"
 	}
+	if isWebTool(c.name) && !a.modeHasTool(c.name) {
+		return errText(a.notOffered(c.name))
+	}
 	return ""
 }
 
