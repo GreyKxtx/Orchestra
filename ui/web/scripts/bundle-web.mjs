@@ -29,6 +29,7 @@ const order = [
   [webDir, "00-web-prelude.js"],
   [webDir, "01-wire.generated.js"],
   [webDir, "04-ui-kit.js"],
+  [webDir, "05-prefs.js"],
   [hostDir, "streamSanitize.js"],
   [hostDir, "turnRecord.js"],
   [hostDir, "coreEvents.js"],
@@ -100,6 +101,18 @@ let out = banner + parts.join("\n") + "\n";
     process.exit(1);
   }
   out = stripped;
+}
+
+// 07-events.js translates the page as it is evaluated, in the environment's
+// language; this host already knows the saved one (theme-boot.js), and saying
+// it later would show the other language first. The VS Code bundle keeps "".
+{
+  const boot = 'setUiLang("");';
+  if (out.split(boot).length !== 2) {
+    console.error("could not stamp the saved language — 07-events.js changed shape");
+    process.exit(1);
+  }
+  out = out.replace(boot, "setUiLang(window.__ORCH_LANG);");
 }
 
 fs.writeFileSync(path.join(outDir, "web.bundle.js"), out);

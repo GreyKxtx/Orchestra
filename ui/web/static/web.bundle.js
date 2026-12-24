@@ -301,6 +301,8 @@
       "browser.links_empty": "Nothing saved yet",
       "browser.link_save": "Save this page",
       "browser.link_saved": "Saved",
+      "browser.link_too_long": "This address is too long to save",
+      "browser.links_unread": "The saved links could not be read, so nothing was changed. Try again.",
       "browser.link_forget": "Forget this link",
       "browser.agent_reading": "The agent is looking at this page",
       "browser.agent_driving": "The agent is acting on this page",
@@ -1053,7 +1055,7 @@
       "set.mcp.test_failed": "Failed: {detail}",
       "set.mcp.unknown": "unknown",
 
-      "set.appear.sub": "How this page looks. Stored in this browser only.",
+      "set.appear.sub": "How this page looks. Remembered on this computer.",
       "set.appear.theme_aria": "Theme",
       "set.appear.system": "Follow the system",
       "set.appear.system_hint": "Whatever your OS is set to",
@@ -1341,6 +1343,8 @@
       "browser.links_empty": "Пока ничего не сохранено",
       "browser.link_save": "Сохранить эту страницу",
       "browser.link_saved": "Сохранено",
+      "browser.link_too_long": "Этот адрес слишком длинный, его не сохранить",
+      "browser.links_unread": "Не удалось прочитать сохранённые ссылки, поэтому ничего не изменено. Повторите попытку.",
       "browser.link_forget": "Убрать ссылку",
       "browser.agent_reading": "Агент смотрит на эту страницу",
       "browser.agent_driving": "Агент действует на этой странице",
@@ -2095,7 +2099,7 @@
       "set.mcp.test_failed": "Ошибка: {detail}",
       "set.mcp.unknown": "неизвестно",
 
-      "set.appear.sub": "Как выглядит эта страница. Хранится только в этом браузере.",
+      "set.appear.sub": "Как выглядит эта страница. Запоминается на этом компьютере.",
       "set.appear.theme_aria": "Тема",
       "set.appear.system": "Как в системе",
       "set.appear.system_hint": "То, что выбрано в операционной системе",
@@ -2412,6 +2416,10 @@
   // reach for (see 01-dom-state.js's `host`), backed by a WebSocket instead of
   // the VS Code API. Everything the renderer knows about its host is here and
   // in the adapter fragments that follow.
+
+  // The saved language (theme-boot.js), set before any fragment computes a
+  // string: 07-events.js sets it again only for the markup.
+  setUiLang(window.__ORCH_LANG);
 
   const STATE_KEY = "orchestra.web.state";
   const demoFrame = new URLSearchParams(location.search).get("replay") === "agent";
@@ -3018,6 +3026,305 @@
 
   // For the tests, as in 65-browser-panel.js.
   globalThis.__orchUI = UI;
+  // The client's own settings: theme, scale, language, panel widths, the
+  // browser panel's choices.
+  //
+  // They are kept by the server (/api/ui-state) because localStorage belongs
+  // to one origin and the desktop window gets a new port on every launch.
+  // localStorage is still written: it is all there is when the server has
+  // nothing to keep them in, and it answers for a key the server does not have.
+  //
+  // Reading is synchronous: the "app" scope arrives before this script, as
+  // window.ORCH_UI_STATE (/ui-state.js). Values are strings, as localStorage
+  // kept them. A default the user picked is stored as a value ("system",
+  // "auto", ""), never removed, or the old key would bring the last one back.
+  //
+  // The settings page carries this file too and only reads.
+
+  /** @param {any} env the window: ORCH_UI_STATE, localStorage, fetch, setTimeout */
+  function createPrefs(env) {
+    const WAIT = 300;
+    /** A value longer than this leaves the page in a request of its own. */
+    const LARGE = 4096;
+    const MOVED = "orchestra.prefs.moved";
+    const OLD_KEYS = [
+      "theme",
+      "scale",
+      "lang",
+      "railWidth",
+      "railCollapsed",
+      "browser.engine",
+      "browser.exe",
+      "browser.dock",
+      "browser.history",
+      "browser.links",
+    ];
+
+    /** @param {any} o @param {string} k */
+    const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+    /** The page came with no server state: a 401, or no server at all. */
+    const served = Boolean(env.ORCH_UI_STATE) && typeof env.ORCH_UI_STATE === "object";
+    /** Set once the server says it has nowhere to keep them (503). */
+    let noStore = false;
+
+    /** @param {string} key @returns {string | null} */
+    function local(key) {
+      try {
+        return env.localStorage ? env.localStorage.getItem(key) : null;
+      } catch (e) {
+        // A browser with site data blocked throws on access.
+        return null;
+      }
+    }
+
+    /** @param {string} key @param {string} value */
+    function keepLocal(key, value) {
+      try {
+        if (env.localStorage) env.localStorage.setItem(key, value);
+      } catch (e) {
+        // The choice still holds for this page's lifetime.
+      }
+    }
+
+    /** @param {string} scope "app" or a project id */
+    function makeScope(scope) {
+      const prefix = scope === "app" ? "orchestra." : "orchestra.project." + scope + ".";
+      const url = "/api/ui-state?scope=" + encodeURIComponent(scope);
+      /** What the server has, with this page's own writes over it. */
+      const memory = Object.assign({}, scope === "app" && served ? env.ORCH_UI_STATE : {});
+      /** Written here: a later answer of the server must not undo it. */
+      const touched = new Set();
+      /** Not sent yet. @type {Record<string, string>} */
+      let pending = {};
+      /** Sent, not answered. @type {Record<string, string> | null} */
+      let sending = null;
+      let timer = false;
+      /** Whether the server has answered a GET in this page's life. */
+      let wasRead = false;
+      /** @type {Promise<boolean> | null} */
+      let reading = null;
+      let wroteWhileSending = false;
+      /** Told what each accepted PATCH carried. @type {((sent: any) => void)[]} */
+      const accepted = [];
+
+      /** @param {Record<string, string>} body @param {boolean} keepalive */
+      const patch = (body, keepalive) =>
+        env.fetch(url, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+          keepalive,
+        });
+
+      function schedule() {
+        if (!served || noStore || timer || sending || !Object.keys(pending).length) return;
+        // Not restarted by later writes: a drag would otherwise never be saved.
+        timer = true;
+        env.setTimeout(() => void flush(), WAIT);
+      }
+
+      /**
+       * One PATCH, and what of it is to be tried again. 400 and 413 are final:
+       * the server will never take that body, so its keys are sent apart and
+       * the one still refused is dropped (localStorage keeps it). Kept in the
+       * queue it would fail every later write with it.
+       * @param {Record<string, string>} body
+       * @returns {Promise<Record<string, string>>}
+       */
+      async function deliver(body) {
+        let status = 0;
+        try {
+          const res = await patch(body, false);
+          status = res.ok ? 200 : res.status;
+        } catch (e) {
+          // Offline, or the server went: the keys are kept.
+        }
+        if (status === 503) {
+          noStore = true;
+          return {};
+        }
+        const refused = status === 400 || status === 413;
+        const keys = Object.keys(body);
+        if (status === 200 || (refused && keys.length === 1)) {
+          // Answered for good, taken or not.
+          for (const k of keys) if (sending) delete sending[k];
+          for (const tell of accepted) tell(body);
+          return {};
+        }
+        if (!refused) return body;
+        const again = {};
+        for (const k of keys) {
+          if (!noStore) Object.assign(again, await deliver({ [k]: body[k] }));
+        }
+        return again;
+      }
+
+      async function flush() {
+        timer = false;
+        if (noStore || sending || !Object.keys(pending).length) return;
+        const body = pending;
+        pending = {};
+        // A copy: what is answered leaves it, and pagehide sends the rest.
+        sending = Object.assign({}, body);
+        wroteWhileSending = false;
+        const again = await deliver(body);
+        sending = null;
+        if (noStore) return;
+        const failed = Object.keys(again).length > 0;
+        pending = Object.assign({}, again, pending);
+        // Tried again with the next write, not on a clock of its own.
+        if (!failed || wroteWhileSending) schedule();
+      }
+
+      /** @param {any} state an answer of the server */
+      function absorb(state) {
+        for (const k of Object.keys(state || {})) {
+          if (!touched.has(k)) memory[k] = state[k];
+        }
+      }
+
+      return {
+        /** @param {string} key @param {string} fallback @returns {string} */
+        get(key, fallback) {
+          if (has(memory, key)) return String(memory[key]);
+          const kept = local(prefix + key);
+          return kept === null ? fallback : kept;
+        },
+        /** @param {string} key @param {string} value */
+        set(key, value) {
+          const next = String(value);
+          keepLocal(prefix + key, next);
+          if (has(memory, key) && String(memory[key]) === next) return;
+          memory[key] = next;
+          touched.add(key);
+          if (!served || noStore) return;
+          pending[key] = next;
+          if (sending) wroteWhileSending = true;
+          schedule();
+        },
+        /** The page is going: nothing unanswered may be left behind. */
+        leave() {
+          const body = Object.assign({}, sending, pending);
+          if (!served || noStore) return;
+          // A browser refuses a keepalive body over 64 KiB, all of it: the
+          // small keys go first and do not ride with a long list.
+          const small = {};
+          const large = [];
+          for (const k of Object.keys(body)) {
+            if (body[k].length > LARGE) large.push(k);
+            else small[k] = body[k];
+          }
+          if (Object.keys(small).length) patch(small, true).catch(() => {});
+          for (const k of large) {
+            const one = { [k]: body[k] };
+            // Refused as keepalive, it may still get through without.
+            patch(one, true)
+              .catch(() => patch(one, false))
+              .catch(() => {});
+          }
+        },
+        /** @returns {Promise<any>} the server's state, or null when it gave none */
+        async load() {
+          if (!served) return null;
+          try {
+            const res = await env.fetch(url);
+            if (!res.ok) return null;
+            const state = await res.json();
+            absorb(state);
+            wasRead = true;
+            return state;
+          } catch (e) {
+            return null;
+          }
+        },
+        /**
+         * For a value that is a whole list: writing it before the server's
+         * has been seen would replace that one.
+         * @returns {Promise<boolean>} false when the server could not be read
+         */
+        read() {
+          if (!served || wasRead) return Promise.resolve(true);
+          if (!reading) {
+            reading = this.load().then((state) => {
+              reading = null;
+              return state !== null;
+            });
+          }
+          return reading;
+        },
+        /**
+         * The keys this origin has from before the server kept them, sent
+         * once. The mark is written only when the server has them all.
+         */
+        async move() {
+          if (!served || local(MOVED) !== null) return;
+          if (!OLD_KEYS.some((k) => local(prefix + k) !== null)) return;
+          // Asked anew: {} from /ui-state.js may be a failed read.
+          const state = await this.load();
+          if (!state) return;
+          const missing = OLD_KEYS.filter(
+            (k) => local(prefix + k) !== null && !has(state, k) && !has(pending, k) && !(sending && has(sending, k))
+          );
+          if (!missing.length) {
+            keepLocal(MOVED, "1");
+            return;
+          }
+          const left = new Set(missing);
+          accepted.push((sent) => {
+            for (const k of Object.keys(sent)) left.delete(k);
+            if (!left.size) keepLocal(MOVED, "1");
+          });
+          for (const k of missing) {
+            const value = /** @type {string} */ (local(prefix + k));
+            memory[k] = value;
+            pending[k] = value;
+          }
+          schedule();
+        },
+      };
+    }
+
+    const app = makeScope("app");
+    /** @type {Map<string, any>} */
+    const projects = new Map();
+
+    if (env.addEventListener) {
+      env.addEventListener("pagehide", () => {
+        app.leave();
+        for (const p of projects.values()) p.leave();
+      });
+    }
+
+    return {
+      get: app.get,
+      set: app.set,
+      read: () => app.read(),
+      move: () => app.move(),
+      /**
+       * One project's settings, read from the server when first asked for.
+       * @param {string} id @returns {{ready: Promise<any>, get: (key: string, fallback: string) => string, set: (key: string, value: string) => void}}
+       */
+      project(id) {
+        let scope = projects.get(id);
+        if (!scope) {
+          scope = makeScope(id);
+          projects.set(id, scope);
+        }
+        // Read once; a read that failed is not remembered as an answer.
+        if (!scope.ready || scope.failed) {
+          const asked = scope;
+          asked.failed = false;
+          asked.ready = asked.load().then((state) => {
+            asked.failed = state === null;
+            return state;
+          });
+        }
+        return scope;
+      },
+    };
+  }
+
+  const prefs = createPrefs(window);
   // Shared: the extension imports this file, and the renderer's and the web
   // page's bundles carry it. Plain JavaScript, no imports.
 
@@ -12730,7 +13037,7 @@
   // The environment's own language is the starting point, so the first frame
   // is already right for most people; the host may correct it (a VS Code
   // setting, a saved choice) with a "uiLang" message straight after.
-  setUiLang("");
+  setUiLang(window.__ORCH_LANG);
   applyStaticI18n();
   initModeMenu();
   initEffortMenu();
@@ -13478,19 +13785,19 @@
     }
   }
 
+  // 07-events.js, above, has translated the page: let it be painted
+  // (theme-boot.js held it).
+  if (document.documentElement && document.documentElement.removeAttribute) {
+    document.documentElement.removeAttribute("data-untranslated");
+  }
+
   /**
-   * The language the user chose, or "" for "follow the browser". Kept in
-   * localStorage beside the theme and the scale (theme-boot.js), because it is
-   * a per-viewer preference the core has no business holding: the same core
-   * serves a desktop window and a browser tab that may want different ones.
+   * The language the user chose, or "" for "follow the browser". Kept beside
+   * the theme and the scale (05-prefs.js): the window's own setting, not the
+   * project's and not the core's.
    */
   function savedUiLang() {
-    try {
-      return localStorage.getItem("orchestra.lang") || "";
-    } catch (e) {
-      // Storage can throw outright in a locked-down browser.
-      return "";
-    }
+    return prefs.get("lang", "");
   }
 
   /**
@@ -13499,15 +13806,7 @@
    * @param {string} lang
    */
   function applyUiLanguageChoice(lang) {
-    try {
-      if (lang) {
-        localStorage.setItem("orchestra.lang", lang);
-      } else {
-        localStorage.removeItem("orchestra.lang");
-      }
-    } catch (e) {
-      // A locked-down browser still gets the change for this page's lifetime.
-    }
+    prefs.set("lang", lang);
     // The renderer's own handler runs inside this call and switches the
     // catalogue, so everything below already speaks the new language.
     toRenderer({ type: "uiLang", lang });
@@ -15803,7 +16102,7 @@
       return false;
     }
     if (railCollapsed()) {
-      applyRail(0, false);
+      chooseRail(0, false);
     }
     renderProjects();
     const active = list.querySelector ? list.querySelector('.rail-session[data-active="true"]') : null;
@@ -15907,7 +16206,7 @@
         // Already on screen. The one useful thing the click can do is bring
         // the chats back if the sidebar was folded to the strip.
         if (railCollapsed()) {
-          applyRail(0, false);
+          chooseRail(0, false);
         }
         return;
       }
@@ -15957,16 +16256,15 @@
 
   /** @returns {string} "system" | "light" | "dark" */
   function savedTheme() {
-    try {
-      const v = window.localStorage ? window.localStorage.getItem("orchestra.theme") : "";
-      return v === "light" || v === "dark" ? v : "system";
-    } catch (e) {
-      // A browser with site data blocked throws on access, not on read.
-      return "system";
-    }
+    const v = prefs.get("theme", "system");
+    return v === "light" || v === "dark" ? v : "system";
   }
 
-  /** @param {string} choice */
+  /**
+   * Draw the theme. Saving it is chooseTheme's: the page load draws too, and
+   * must not write over what the server has.
+   * @param {string} choice
+   */
   function applyTheme(choice) {
     const root = document.documentElement;
     if (!root) return;
@@ -15975,14 +16273,12 @@
     } else if (root.removeAttribute) {
       root.removeAttribute("data-theme");
     }
-    try {
-      if (window.localStorage) {
-        if (choice === "system") window.localStorage.removeItem("orchestra.theme");
-        else window.localStorage.setItem("orchestra.theme", choice);
-      }
-    } catch (e) {
-      // Not persisting is survivable; the page still honours the click.
-    }
+  }
+
+  /** @param {string} choice */
+  function chooseTheme(choice) {
+    applyTheme(choice);
+    prefs.set("theme", choice);
   }
 
   /** The scales Appearance offers, as percentages. @type {string[]} */
@@ -15990,12 +16286,8 @@
 
   /** @returns {string} "auto" or one of SCALE_CHOICES */
   function savedScale() {
-    try {
-      const v = window.localStorage ? window.localStorage.getItem("orchestra.scale") : "";
-      return SCALE_CHOICES.indexOf(v || "") >= 0 ? String(v) : "auto";
-    } catch (e) {
-      return "auto";
-    }
+    const v = prefs.get("scale", "auto");
+    return SCALE_CHOICES.indexOf(v) >= 0 ? v : "auto";
   }
 
   /**
@@ -16012,17 +16304,12 @@
     } else if (root.removeAttribute) {
       root.removeAttribute("data-scale");
     }
-    try {
-      if (window.localStorage) {
-        if (SCALE_CHOICES.indexOf(choice) >= 0) {
-          window.localStorage.setItem("orchestra.scale", choice);
-        } else {
-          window.localStorage.removeItem("orchestra.scale");
-        }
-      }
-    } catch (e) {
-      // Not persisting is survivable; the page still honours the click.
-    }
+  }
+
+  /** @param {string} choice */
+  function chooseScale(choice) {
+    applyScale(choice);
+    prefs.set("scale", SCALE_CHOICES.indexOf(choice) >= 0 ? choice : "auto");
   }
 
   // ---- the sidebar's width ------------------------------------------------
@@ -16049,20 +16336,14 @@
 
   /** @returns {{width: number, collapsed: boolean}} */
   function savedRail() {
-    let width = 0;
-    let collapsed = false;
-    try {
-      if (window.localStorage) {
-        width = parseInt(window.localStorage.getItem("orchestra.railWidth") || "", 10);
-        collapsed = window.localStorage.getItem("orchestra.railCollapsed") === "1";
-      }
-    } catch (e) {
-      // A locked-down browser just gets the default.
-    }
+    const width = parseInt(prefs.get("railWidth", ""), 10);
+    const collapsed = prefs.get("railCollapsed", "0") === "1";
     return { width: isFinite(width) && width > 0 ? clampRailWidth(width) : 0, collapsed };
   }
 
   /**
+   * Draw the sidebar. Saving it is chooseRail's, for the same reason as the
+   * theme's.
    * @param {number} width 0 keeps whatever width is set — pass one only when
    *   changing it, so folding and unfolding never lose the dragged size.
    * @param {boolean} collapsed
@@ -16081,16 +16362,15 @@
         railResizer.setAttribute("aria-label", i18n(collapsed ? "rail.show" : "rail.width"));
       }
     }
-    try {
-      if (window.localStorage) {
-        if (width) {
-          window.localStorage.setItem("orchestra.railWidth", String(width));
-        }
-        window.localStorage.setItem("orchestra.railCollapsed", collapsed ? "1" : "0");
-      }
-    } catch (e) {
-      // Same: the click still takes effect for this session.
+  }
+
+  /** @param {number} width @param {boolean} collapsed */
+  function chooseRail(width, collapsed) {
+    applyRail(width, collapsed);
+    if (width) {
+      prefs.set("railWidth", String(width));
     }
+    prefs.set("railCollapsed", collapsed ? "1" : "0");
   }
 
   function railCollapsed() {
@@ -16132,7 +16412,7 @@
       // pointerup rather than on "click" keeps the two gestures from both
       // firing off one press.
       if (!moved) {
-        applyRail(0, !railCollapsed());
+        chooseRail(0, !railCollapsed());
       }
     };
 
@@ -16181,10 +16461,10 @@
       if (want < RAIL_FOLD_AT) {
         // Dragged shut. The width is left alone, so letting go and clicking
         // the edge again brings back the size that was there before.
-        applyRail(0, true);
+        chooseRail(0, true);
         return;
       }
-      applyRail(clampRailWidth(want), false);
+      chooseRail(clampRailWidth(want), false);
     });
 
     railResizer.addEventListener("pointerup", endDrag);
@@ -16194,12 +16474,12 @@
     railResizer.addEventListener("keydown", (ev) => {
       const key = ev.key;
       if (key === "Enter" || key === " " || key === "Spacebar") {
-        applyRail(0, !railCollapsed());
+        chooseRail(0, !railCollapsed());
       } else if (key === "ArrowLeft") {
         const next = railWidthNow() - 24;
-        applyRail(next < RAIL_FOLD_AT ? 0 : clampRailWidth(next), next < RAIL_FOLD_AT);
+        chooseRail(next < RAIL_FOLD_AT ? 0 : clampRailWidth(next), next < RAIL_FOLD_AT);
       } else if (key === "ArrowRight") {
-        applyRail(clampRailWidth(railWidthNow() + 24), false);
+        chooseRail(clampRailWidth(railWidthNow() + 24), false);
       } else {
         return;
       }
@@ -16263,6 +16543,7 @@
   // this only makes the in-memory choice and the DOM agree on first load.
   applyTheme(savedTheme());
   applyScale(savedScale());
+  void prefs.move();
 
   /**
    * Open one session from the sidebar. A row of another project is reachable
@@ -16960,16 +17241,23 @@
       // The frame has stamped and translated itself already; this document
       // keeps the choice and follows it.
       case "setTheme":
-        applyTheme(msg.theme === "light" || msg.theme === "dark" ? msg.theme : "system");
+        chooseTheme(msg.theme === "light" || msg.theme === "dark" ? msg.theme : "system");
         return;
       case "setScale":
         // The dialog is inside this document, so the frame is scaled with it.
-        applyScale(String(msg.scale || "auto"));
+        chooseScale(String(msg.scale || "auto"));
         return;
       case "setLanguage":
         applyUiLanguageChoice(String(msg.lang || ""));
         return;
       case "ready":
+        // The frame read what the server had when it loaded; a change still on
+        // its way there is only known here.
+        postToSettings({ type: "theme", theme: savedTheme() });
+        postToSettings({ type: "scale", scale: savedScale() });
+        postToSettings({ type: "language", lang: savedUiLang() });
+        await pushSettingsState();
+        return;
       case "reload":
         await pushSettingsState();
         return;
@@ -18233,35 +18521,39 @@
   const MAX_HISTORY = 200;
   const MAX_SUGGEST = 8;
 
+  // What the lists keep is sent to the server, which limits the whole of its
+  // file: an address past this, or one that carries its own content, is not
+  // kept, and the history drops its oldest rows past a size.
+  const MAX_URL = 2048;
+  const MAX_TITLE = 200;
+  const MAX_HISTORY_CHARS = 32 * 1024;
+
+  /** @param {string} url */
+  function browserKeepable(url) {
+    return url.length <= MAX_URL && !/^data:/i.test(url);
+  }
+
   /** Zoom steps, the ones a browser's menu offers. */
   const BROWSER_ZOOMS = [0.5, 0.67, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3];
 
   /* ---- what the user chose ------------------------------------------------ */
   //
-  // Beside the theme, the scale and the language: choices about this page, kept
-  // in this browser rather than in the project's config, because they say how
-  // the user likes to work and not what the project is.
+  // Beside the theme, the scale and the language (05-prefs.js): choices about
+  // this window, not in the project's config, because they say how the user
+  // likes to work and not what the project is.
 
   /** @param {string} key @param {string} fallback */
   function browserPref(key, fallback) {
-    try {
-      return (window.localStorage && window.localStorage.getItem(key)) || fallback;
-    } catch (e) {
-      return fallback;
-    }
+    return prefs.get(key, "") || fallback;
   }
 
   /** @param {string} key @param {string} value */
   function setBrowserPref(key, value) {
-    try {
-      if (window.localStorage) window.localStorage.setItem(key, value);
-    } catch (e) {
-      // A page without storage still works; the choice just does not survive.
-    }
+    prefs.set(key, value);
   }
 
   function browserEngine() {
-    const id = browserPref("orchestra.browser.engine", "google");
+    const id = browserPref("browser.engine", "google");
     return BROWSER_ENGINES.find((e) => e.id === id) || BROWSER_ENGINES[0];
   }
 
@@ -18285,14 +18577,14 @@
 
   /**
    * The saved links after one more: newest first, one row per address, and
-   * bounded, because this lives in the browser's own storage.
+   * bounded, because the whole list is one setting (05-prefs.js).
    * @param {any[]} list @param {{url: string, title?: string}} entry
    */
   function browserLinksWith(list, entry) {
     const rows = Array.isArray(list) ? list.filter((r) => r && r.url) : [];
     const url = String((entry && entry.url) || "").trim();
-    if (!url) return rows.slice(0, MAX_LINKS);
-    const title = String((entry && entry.title) || "").trim() || url;
+    if (!url || !browserKeepable(url)) return rows.slice(0, MAX_LINKS);
+    const title = (String((entry && entry.title) || "").trim() || url).slice(0, MAX_TITLE);
     return [{ url, title }].concat(rows.filter((r) => r.url !== url)).slice(0, MAX_LINKS);
   }
 
@@ -18331,6 +18623,7 @@
   globalThis.__orchBrowserLinks = browserLinksWith;
   globalThis.__orchBrowserSuggest = browserSuggest;
   globalThis.__orchBrowserDockFit = browserDockFit;
+  globalThis.__orchBrowserStore = { save: saveBrowserLink };
   // The agent's side of the panel, so it can be exercised in a real window
   // without a model in the loop.
   globalThis.__orchBrowserPanelOp = (op, params) => browserPanelOp(op, params);
@@ -18406,7 +18699,7 @@
   /** @returns {any[]} */
   function browserHistory() {
     try {
-      const rows = JSON.parse(browserPref("orchestra.browser.history", "[]"));
+      const rows = JSON.parse(browserPref("browser.history", "[]"));
       return Array.isArray(rows) ? rows.filter((r) => r && r.url) : [];
     } catch (e) {
       return [];
@@ -18414,17 +18707,20 @@
   }
 
   /** Where the panel has just been. Same shape as a saved link, no title. */
-  function rememberBrowserUrl(url) {
+  async function rememberBrowserUrl(url) {
     const address = String(url || "");
-    if (!address || address.indexOf("about:") === 0) return;
-    const rows = browserLinksWith(browserHistory(), { url: address }).slice(0, MAX_HISTORY);
-    setBrowserPref("orchestra.browser.history", JSON.stringify(rows));
+    if (!address || address.indexOf("about:") === 0 || !browserKeepable(address)) return;
+    if (!(await prefs.read())) return;
+    const before = browserHistory().filter((r) => browserKeepable(String(r.url)));
+    const rows = browserLinksWith(before, { url: address }).slice(0, MAX_HISTORY);
+    while (rows.length > 1 && JSON.stringify(rows).length > MAX_HISTORY_CHARS) rows.pop();
+    setBrowserPref("browser.history", JSON.stringify(rows));
   }
 
   /** @returns {any[]} */
   function browserLinks() {
     try {
-      const rows = JSON.parse(browserPref("orchestra.browser.links", "[]"));
+      const rows = JSON.parse(browserPref("browser.links", "[]"));
       return Array.isArray(rows) ? rows.filter((r) => r && r.url) : [];
     } catch (e) {
       return [];
@@ -18433,7 +18729,7 @@
 
   /** @param {any[]} rows */
   function setBrowserLinks(rows) {
-    setBrowserPref("orchestra.browser.links", JSON.stringify(rows));
+    setBrowserPref("browser.links", JSON.stringify(rows));
     drawBrowserLinks();
   }
 
@@ -18442,12 +18738,25 @@
     const answer = await browserEval("[String(location.href), String(document.title || '')]");
     const url = Array.isArray(answer) ? String(answer[0] || "") : "";
     if (!url || url.startsWith("about:")) return;
+    if (!browserKeepable(url)) {
+      browserStatus(i18n("browser.link_too_long"));
+      return;
+    }
+    if (!(await browserLinksRead())) return;
     setBrowserLinks(browserLinksWith(browserLinks(), { url, title: String(answer[1] || "") }));
     browserStatus(i18n("browser.link_saved"));
   }
 
+  /** Whether the saved list may be written; says why when it may not. */
+  async function browserLinksRead() {
+    if (await prefs.read()) return true;
+    browserStatus(i18n("browser.links_unread"));
+    return false;
+  }
+
   /** @param {string} url */
-  function forgetBrowserLink(url) {
+  async function forgetBrowserLink(url) {
+    if (!(await browserLinksRead())) return;
     setBrowserLinks(browserLinks().filter((r) => r.url !== url));
   }
 
@@ -18690,7 +18999,7 @@
     if (await browserInvoke("browser_open", { url: address, rect: browserRect() })) {
       browserOpened = true;
       browserStatus("");
-      rememberBrowserUrl(address);
+      void rememberBrowserUrl(address);
     }
   }
 
@@ -19241,7 +19550,7 @@
       window.removeEventListener("pointerup", stop);
       window.removeEventListener("pointercancel", stop);
       window.removeEventListener("blur", stop);
-      setBrowserPref("orchestra.browser.dock", String(browserDockW));
+      setBrowserPref("browser.dock", String(browserDockW));
       placeBrowser();
     };
     handle.addEventListener("pointerdown", (e) => {
@@ -19334,7 +19643,7 @@
     const url = (await browserEval("String(location.href)")) || (browserUrlEl && browserUrlEl.value);
     const address = browserAddress(String(url || ""));
     if (!address) return;
-    const exe = browserPref("orchestra.browser.exe", "");
+    const exe = browserPref("browser.exe", "");
     if (await browserInvoke("browser_external", { url: address, exe })) {
       browserStatus(i18n("browser.opened_outside"));
     }
@@ -19403,7 +19712,7 @@
     }
     browserEngineEl.value = browserEngine().id;
     browserEngineEl.addEventListener("change", () => {
-      setBrowserPref("orchestra.browser.engine", browserEngineEl.value);
+      setBrowserPref("browser.engine", browserEngineEl.value);
     });
     engine.appendChild(browserEngineEl);
     menu.appendChild(engine);
@@ -19415,7 +19724,7 @@
     browserAppEl = document.createElement("select");
     browserAppEl.className = "browser-menu-select";
     browserAppEl.addEventListener("change", () => {
-      setBrowserPref("orchestra.browser.exe", browserAppEl.value);
+      setBrowserPref("browser.exe", browserAppEl.value);
     });
     app.appendChild(browserAppEl);
     menu.appendChild(app);
@@ -19460,7 +19769,7 @@
       opt.textContent = String(b.name || b.exe || "");
       browserAppEl.appendChild(opt);
     }
-    const chosen = browserPref("orchestra.browser.exe", "");
+    const chosen = browserPref("browser.exe", "");
     browserAppEl.value = browserInstalled.some((b) => b.exe === chosen) ? chosen : "";
   }
 
@@ -19782,7 +20091,7 @@
     browserDockEl = document.createElement("div");
     browserDockEl.className = "browser-dock";
     browserDockEl.hidden = true;
-    browserDockW = Number(browserPref("orchestra.browser.dock", "")) || BROWSER_DOCK_W;
+    browserDockW = Number(browserPref("browser.dock", "")) || BROWSER_DOCK_W;
     browserDockEl.style.flexBasis = `${browserDockW}px`;
 
     browserSplitEl = document.createElement("div");
@@ -19907,7 +20216,7 @@
         if (!url || !browserUrlEl || document.activeElement === browserUrlEl) return;
         if (String(url).startsWith("about:")) return;
         browserUrlEl.value = String(url);
-        rememberBrowserUrl(String(url));
+        void rememberBrowserUrl(String(url));
       });
     }
   })();

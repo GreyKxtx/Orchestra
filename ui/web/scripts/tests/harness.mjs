@@ -68,6 +68,7 @@ export function loadBundle(opts = {}) {
   }
 
   const handlers = [];
+  const hideHandlers = [];
   const resizeHandlers = [];
   const store = new Map();
   // What the renderer remembers between loads: the access mode, the mode pill.
@@ -287,10 +288,20 @@ export function loadBundle(opts = {}) {
     sandbox.MutationObserver = sandbox.document.MutationObserver;
     sandbox.ResizeObserver = sandbox.document.ResizeObserver;
   }
+  // What the server keeps for this window (/ui-state.js) and what this origin
+  // has of its own. Absent by default: a page served without either.
+  if (opts.uiState) sandbox.ORCH_UI_STATE = opts.uiState;
+  if (opts.localStorage) sandbox.localStorage = opts.localStorage;
+  // Present before the bundle runs, as in the shell: the browser panel only
+  // builds itself at load.
+  if (opts.tauri) sandbox.__TAURI__ = opts.tauri;
+  // What theme-boot.js leaves for the bundle.
+  if (opts.lang) sandbox.__ORCH_LANG = opts.lang;
   sandbox.window = sandbox;
   sandbox.self = sandbox;
   sandbox.window.addEventListener = (type, fn) => {
     if (type === "message") handlers.push(fn);
+    if (type === "pagehide") hideHandlers.push(fn);
     if (type === "resize") resizeHandlers.push(fn);
   };
   sandbox.window.removeEventListener = () => {};
@@ -390,6 +401,7 @@ export function loadBundle(opts = {}) {
       s.emit("message", { data: JSON.stringify(obj) });
     },
     post: (msg) => sandbox.window.postMessage(msg),
+    pagehide: () => hideHandlers.forEach((fn) => fn({})),
     /**
      * A message from an iframe: same-origin, with the frame's contentWindow as
      * its source. 50-settings.js accepts nothing else on the window's message

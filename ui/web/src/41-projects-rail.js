@@ -742,7 +742,7 @@
       return false;
     }
     if (railCollapsed()) {
-      applyRail(0, false);
+      chooseRail(0, false);
     }
     renderProjects();
     const active = list.querySelector ? list.querySelector('.rail-session[data-active="true"]') : null;

@@ -905,3 +905,8 @@ footer,
     padding: 20px 18px 36px;
   }
 }
+
+/* Held by theme-boot.js until the page speaks the chosen language. */
+html[data-untranslated] body {
+  visibility: hidden;
+}

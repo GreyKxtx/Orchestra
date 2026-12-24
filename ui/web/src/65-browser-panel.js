@@ -76,35 +76,39 @@
   const MAX_HISTORY = 200;
   const MAX_SUGGEST = 8;
 
+  // What the lists keep is sent to the server, which limits the whole of its
+  // file: an address past this, or one that carries its own content, is not
+  // kept, and the history drops its oldest rows past a size.
+  const MAX_URL = 2048;
+  const MAX_TITLE = 200;
+  const MAX_HISTORY_CHARS = 32 * 1024;
+
+  /** @param {string} url */
+  function browserKeepable(url) {
+    return url.length <= MAX_URL && !/^data:/i.test(url);
+  }
+
   /** Zoom steps, the ones a browser's menu offers. */
   const BROWSER_ZOOMS = [0.5, 0.67, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3];
 
   /* ---- what the user chose ------------------------------------------------ */
   //
-  // Beside the theme, the scale and the language: choices about this page, kept
-  // in this browser rather than in the project's config, because they say how
-  // the user likes to work and not what the project is.
+  // Beside the theme, the scale and the language (05-prefs.js): choices about
+  // this window, not in the project's config, because they say how the user
+  // likes to work and not what the project is.
 
   /** @param {string} key @param {string} fallback */
   function browserPref(key, fallback) {
-    try {
-      return (window.localStorage && window.localStorage.getItem(key)) || fallback;
-    } catch (e) {
-      return fallback;
-    }
+    return prefs.get(key, "") || fallback;
   }
 
   /** @param {string} key @param {string} value */
   function setBrowserPref(key, value) {
-    try {
-      if (window.localStorage) window.localStorage.setItem(key, value);
-    } catch (e) {
-      // A page without storage still works; the choice just does not survive.
-    }
+    prefs.set(key, value);
   }
 
   function browserEngine() {
-    const id = browserPref("orchestra.browser.engine", "google");
+    const id = browserPref("browser.engine", "google");
     return BROWSER_ENGINES.find((e) => e.id === id) || BROWSER_ENGINES[0];
   }
 
@@ -128,14 +132,14 @@
 
   /**
    * The saved links after one more: newest first, one row per address, and
-   * bounded, because this lives in the browser's own storage.
+   * bounded, because the whole list is one setting (05-prefs.js).
    * @param {any[]} list @param {{url: string, title?: string}} entry
    */
   function browserLinksWith(list, entry) {
     const rows = Array.isArray(list) ? list.filter((r) => r && r.url) : [];
     const url = String((entry && entry.url) || "").trim();
-    if (!url) return rows.slice(0, MAX_LINKS);
-    const title = String((entry && entry.title) || "").trim() || url;
+    if (!url || !browserKeepable(url)) return rows.slice(0, MAX_LINKS);
+    const title = (String((entry && entry.title) || "").trim() || url).slice(0, MAX_TITLE);
     return [{ url, title }].concat(rows.filter((r) => r.url !== url)).slice(0, MAX_LINKS);
   }
 
@@ -174,6 +178,7 @@
   globalThis.__orchBrowserLinks = browserLinksWith;
   globalThis.__orchBrowserSuggest = browserSuggest;
   globalThis.__orchBrowserDockFit = browserDockFit;
+  globalThis.__orchBrowserStore = { save: saveBrowserLink };
   // The agent's side of the panel, so it can be exercised in a real window
   // without a model in the loop.
   globalThis.__orchBrowserPanelOp = (op, params) => browserPanelOp(op, params);
@@ -249,7 +254,7 @@
   /** @returns {any[]} */
   function browserHistory() {
     try {
-      const rows = JSON.parse(browserPref("orchestra.browser.history", "[]"));
+      const rows = JSON.parse(browserPref("browser.history", "[]"));
       return Array.isArray(rows) ? rows.filter((r) => r && r.url) : [];
     } catch (e) {
       return [];
@@ -257,17 +262,20 @@
   }
 
   /** Where the panel has just been. Same shape as a saved link, no title. */
-  function rememberBrowserUrl(url) {
+  async function rememberBrowserUrl(url) {
     const address = String(url || "");
-    if (!address || address.indexOf("about:") === 0) return;
-    const rows = browserLinksWith(browserHistory(), { url: address }).slice(0, MAX_HISTORY);
-    setBrowserPref("orchestra.browser.history", JSON.stringify(rows));
+    if (!address || address.indexOf("about:") === 0 || !browserKeepable(address)) return;
+    if (!(await prefs.read())) return;
+    const before = browserHistory().filter((r) => browserKeepable(String(r.url)));
+    const rows = browserLinksWith(before, { url: address }).slice(0, MAX_HISTORY);
+    while (rows.length > 1 && JSON.stringify(rows).length > MAX_HISTORY_CHARS) rows.pop();
+    setBrowserPref("browser.history", JSON.stringify(rows));
   }
 
   /** @returns {any[]} */
   function browserLinks() {
     try {
-      const rows = JSON.parse(browserPref("orchestra.browser.links", "[]"));
+      const rows = JSON.parse(browserPref("browser.links", "[]"));
       return Array.isArray(rows) ? rows.filter((r) => r && r.url) : [];
     } catch (e) {
       return [];
@@ -276,7 +284,7 @@
 
   /** @param {any[]} rows */
   function setBrowserLinks(rows) {
-    setBrowserPref("orchestra.browser.links", JSON.stringify(rows));
+    setBrowserPref("browser.links", JSON.stringify(rows));
     drawBrowserLinks();
   }
 
@@ -285,12 +293,25 @@
     const answer = await browserEval("[String(location.href), String(document.title || '')]");
     const url = Array.isArray(answer) ? String(answer[0] || "") : "";
     if (!url || url.startsWith("about:")) return;
+    if (!browserKeepable(url)) {
+      browserStatus(i18n("browser.link_too_long"));
+      return;
+    }
+    if (!(await browserLinksRead())) return;
     setBrowserLinks(browserLinksWith(browserLinks(), { url, title: String(answer[1] || "") }));
     browserStatus(i18n("browser.link_saved"));
   }
 
+  /** Whether the saved list may be written; says why when it may not. */
+  async function browserLinksRead() {
+    if (await prefs.read()) return true;
+    browserStatus(i18n("browser.links_unread"));
+    return false;
+  }
+
   /** @param {string} url */
-  function forgetBrowserLink(url) {
+  async function forgetBrowserLink(url) {
+    if (!(await browserLinksRead())) return;
     setBrowserLinks(browserLinks().filter((r) => r.url !== url));
   }
 
@@ -533,7 +554,7 @@
     if (await browserInvoke("browser_open", { url: address, rect: browserRect() })) {
       browserOpened = true;
       browserStatus("");
-      rememberBrowserUrl(address);
+      void rememberBrowserUrl(address);
     }
   }
 
@@ -1084,7 +1105,7 @@
       window.removeEventListener("pointerup", stop);
       window.removeEventListener("pointercancel", stop);
       window.removeEventListener("blur", stop);
-      setBrowserPref("orchestra.browser.dock", String(browserDockW));
+      setBrowserPref("browser.dock", String(browserDockW));
       placeBrowser();
     };
     handle.addEventListener("pointerdown", (e) => {
@@ -1177,7 +1198,7 @@
     const url = (await browserEval("String(location.href)")) || (browserUrlEl && browserUrlEl.value);
     const address = browserAddress(String(url || ""));
     if (!address) return;
-    const exe = browserPref("orchestra.browser.exe", "");
+    const exe = browserPref("browser.exe", "");
     if (await browserInvoke("browser_external", { url: address, exe })) {
       browserStatus(i18n("browser.opened_outside"));
     }
@@ -1246,7 +1267,7 @@
     }
     browserEngineEl.value = browserEngine().id;
     browserEngineEl.addEventListener("change", () => {
-      setBrowserPref("orchestra.browser.engine", browserEngineEl.value);
+      setBrowserPref("browser.engine", browserEngineEl.value);
     });
     engine.appendChild(browserEngineEl);
     menu.appendChild(engine);
@@ -1258,7 +1279,7 @@
     browserAppEl = document.createElement("select");
     browserAppEl.className = "browser-menu-select";
     browserAppEl.addEventListener("change", () => {
-      setBrowserPref("orchestra.browser.exe", browserAppEl.value);
+      setBrowserPref("browser.exe", browserAppEl.value);
     });
     app.appendChild(browserAppEl);
     menu.appendChild(app);
@@ -1303,7 +1324,7 @@
       opt.textContent = String(b.name || b.exe || "");
       browserAppEl.appendChild(opt);
     }
-    const chosen = browserPref("orchestra.browser.exe", "");
+    const chosen = browserPref("browser.exe", "");
     browserAppEl.value = browserInstalled.some((b) => b.exe === chosen) ? chosen : "";
   }
 
@@ -1625,7 +1646,7 @@
     browserDockEl = document.createElement("div");
     browserDockEl.className = "browser-dock";
     browserDockEl.hidden = true;
-    browserDockW = Number(browserPref("orchestra.browser.dock", "")) || BROWSER_DOCK_W;
+    browserDockW = Number(browserPref("browser.dock", "")) || BROWSER_DOCK_W;
     browserDockEl.style.flexBasis = `${browserDockW}px`;
 
     browserSplitEl = document.createElement("div");
@@ -1750,7 +1771,7 @@
         if (!url || !browserUrlEl || document.activeElement === browserUrlEl) return;
         if (String(url).startsWith("about:")) return;
         browserUrlEl.value = String(url);
-        rememberBrowserUrl(String(url));
+        void rememberBrowserUrl(String(url));
       });
     }
   })();
