@@ -176,7 +176,7 @@
     head.setAttribute("aria-expanded", "false");
     head.setAttribute("data-open", "server:" + name);
     const text = stEl("span", "st-item-text");
-    text.append(stEl("span", "st-row-name", name || i18n("set.mcp.add_custom")), stEl("span", "st-row-hint"));
+    text.append(stEl("span", "st-row-name", name || i18n("set.mcp.add_custom").replace(/^\+\s*/, "")), stEl("span", "st-row-hint"));
     const pip = stEl("span", "st-pip");
     const chev = stEl("span", "st-ico st-chev");
     chev.innerHTML = orchIconMarkup(name ? "chevron-down" : "plus", { size: "sm" });

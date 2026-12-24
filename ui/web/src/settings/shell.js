@@ -216,6 +216,9 @@
     stNode("st-nav")
       .querySelectorAll("[data-go]")
       .forEach((b) => b.setAttribute("aria-current", b.getAttribute("data-go") === id ? "page" : "false"));
+    // In a narrow window the pages are one line that scrolls: keep the open one on it.
+    const item = moved && stNode("st-nav").querySelector('[aria-current="page"]');
+    if (item && item.scrollIntoView) item.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
 
   /** @param {string} name a page's id, or an older name of it */

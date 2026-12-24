@@ -3423,6 +3423,9 @@
     stNode("st-nav")
       .querySelectorAll("[data-go]")
       .forEach((b) => b.setAttribute("aria-current", b.getAttribute("data-go") === id ? "page" : "false"));
+    // In a narrow window the pages are one line that scrolls: keep the open one on it.
+    const item = moved && stNode("st-nav").querySelector('[aria-current="page"]');
+    if (item && item.scrollIntoView) item.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
 
   /** @param {string} name a page's id, or an older name of it */
@@ -3880,6 +3883,7 @@
       });
       lang.control.appendChild(select);
       return () => {
+        theme.hint.textContent = i18n("set.appear." + stTheme + "_hint");
         // Built off the page, then marked: the rows are not there to be found before.
         for (const b of Array.from(host.querySelectorAll("[data-theme-choice]"))) {
           b.setAttribute("aria-checked", b.getAttribute("data-theme-choice") === stTheme ? "true" : "false");
@@ -4335,7 +4339,7 @@
     head.setAttribute("aria-expanded", "false");
     head.setAttribute("data-open", "server:" + name);
     const text = stEl("span", "st-item-text");
-    text.append(stEl("span", "st-row-name", name || i18n("set.mcp.add_custom")), stEl("span", "st-row-hint"));
+    text.append(stEl("span", "st-row-name", name || i18n("set.mcp.add_custom").replace(/^\+\s*/, "")), stEl("span", "st-row-hint"));
     const pip = stEl("span", "st-pip");
     const chev = stEl("span", "st-ico st-chev");
     chev.innerHTML = orchIconMarkup(name ? "chevron-down" : "plus", { size: "sm" });

@@ -52,6 +52,7 @@
       });
       lang.control.appendChild(select);
       return () => {
+        theme.hint.textContent = i18n("set.appear." + stTheme + "_hint");
         // Built off the page, then marked: the rows are not there to be found before.
         for (const b of Array.from(host.querySelectorAll("[data-theme-choice]"))) {
           b.setAttribute("aria-checked", b.getAttribute("data-theme-choice") === stTheme ? "true" : "false");

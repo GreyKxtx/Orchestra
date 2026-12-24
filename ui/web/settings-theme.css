@@ -124,6 +124,11 @@ code {
   text-align: left;
 }
 
+/* Inside: the list scrolls, and would cut a ring drawn around the button. */
+.st-nav-item:focus-visible {
+  outline-offset: -2px;
+}
+
 .st-nav-item:hover {
   background: var(--accent);
   color: var(--foreground);
