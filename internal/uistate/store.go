@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"time"
 
 	"github.com/orchestra/orchestra/patch/fsutil"
 )
@@ -24,6 +25,11 @@ const (
 	// DamagedSuffix names the copy kept of a file that could not be parsed,
 	// made before the first write over it.
 	DamagedSuffix = ".damaged"
+
+	// A read waits for a writer this long: it is in the way of the page's
+	// first paint, so a holder that hangs must not hang the page.
+	defaultReadWait = 2 * time.Second
+	readRetry       = 2 * time.Millisecond
 )
 
 var (
@@ -46,21 +52,65 @@ type state map[string]map[string]json.RawMessage
 
 // Store reads and writes the file at one path. It caches nothing: several
 // `orchestra web` processes share the file.
-type Store struct{ path string }
+type Store struct {
+	path     string
+	readWait time.Duration
+}
 
 // Open names the file; nothing is read or created until it is used.
-func Open(path string) *Store { return &Store{path: path} }
+func Open(path string) *Store { return &Store{path: path, readWait: defaultReadWait} }
 
 // Get returns the object of one scope, {} when there is none.
 func (s *Store) Get(scope string) (json.RawMessage, error) {
 	if !ValidScope(scope) {
 		return nil, ErrBadScope
 	}
-	// No lock: writes replace the file by rename.
+	// No file, no writer to wait for, and a read creates nothing.
+	if _, err := os.Stat(s.path); errors.Is(err, os.ErrNotExist) {
+		return json.RawMessage(`{}`), nil
+	}
+	// Under the writers' lock: on Windows a file that is open cannot be renamed
+	// over, and the writer then rewrites it in place.
+	release, err := s.lockForRead()
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	doc, _, _, err := s.read()
 	if err != nil {
 		return nil, err
 	}
+	return scopeState(doc, scope)
+}
+
+// lockForRead is the writers' lock with a bounded wait: TryLockFile until
+// readWait has passed.
+func (s *Store) lockForRead() (release func(), err error) {
+	path := s.path + ".lock"
+	for end := time.Now().Add(s.readWait); ; time.Sleep(readRetry) {
+		release, err = fsutil.TryLockFile(path)
+		switch {
+		case err == nil:
+			return release, nil
+		case errors.Is(err, os.ErrNotExist):
+			// TryLockFile does not create it, and the file may have been put
+			// there by hand.
+			f, cerr := os.OpenFile(path, os.O_CREATE, 0o600)
+			if cerr != nil {
+				return nil, fmt.Errorf("lock ui state: %w", cerr)
+			}
+			_ = f.Close()
+		case !errors.Is(err, fsutil.ErrLocked):
+			return nil, err
+		}
+		if time.Now().After(end) {
+			return nil, fmt.Errorf("lock ui state: %w", err)
+		}
+	}
+}
+
+// scopeState is the object of a scope as it is answered.
+func scopeState(doc state, scope string) (json.RawMessage, error) {
 	if len(doc[scope]) == 0 {
 		return json.RawMessage(`{}`), nil
 	}
@@ -70,28 +120,36 @@ func (s *Store) Get(scope string) (json.RawMessage, error) {
 // Merge writes the top-level keys of patch over those of the scope; a key whose
 // value is null is removed.
 func (s *Store) Merge(scope string, patch json.RawMessage) error {
+	_, err := s.Update(scope, patch)
+	return err
+}
+
+// Update is Merge that also answers with the state of the scope it wrote. A
+// second read could see another process's write, or fail after this one had
+// succeeded.
+func (s *Store) Update(scope string, patch json.RawMessage) (json.RawMessage, error) {
 	if !ValidScope(scope) {
-		return ErrBadScope
+		return nil, ErrBadScope
 	}
 	if len(patch) > MaxSize {
-		return ErrTooLarge
+		return nil, ErrTooLarge
 	}
 	var changes map[string]json.RawMessage
 	if err := json.Unmarshal(patch, &changes); err != nil || changes == nil {
-		return ErrBadPatch
+		return nil, ErrBadPatch
 	}
 
 	// The read, the merge and the write are one step for every process that
 	// shares the file, or one of two writers loses its keys.
 	release, err := fsutil.LockFile(s.path + ".lock")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer release()
 
 	doc, raw, damaged, err := s.read()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	values := doc[scope]
 	if values == nil {
@@ -112,20 +170,31 @@ func (s *Store) Merge(scope string, patch json.RawMessage) error {
 
 	data, err := encode(doc)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if len(data) > MaxSize {
-		return ErrTooLarge
+	// A file already over the limit (edited by hand) may still be shrunk, or
+	// it could never be brought back under.
+	if len(data) > MaxSize && len(data) >= len(raw) {
+		return nil, ErrTooLarge
+	}
+	// The file is one level deeper than the patch, and the decoder stops at a
+	// depth: what it could not read back would take every scope with it.
+	if !json.Valid(data) {
+		return nil, ErrBadPatch
+	}
+	written, err := scopeState(doc, scope)
+	if err != nil {
+		return nil, err
 	}
 	if damaged {
 		if err := fsutil.AtomicWriteFile(s.path+DamagedSuffix, raw, 0o600); err != nil {
-			return fmt.Errorf("keep a copy of the damaged ui state: %w", err)
+			return nil, fmt.Errorf("keep a copy of the damaged ui state: %w", err)
 		}
 	}
 	if err := fsutil.AtomicWriteFile(s.path, data, 0o600); err != nil {
-		return fmt.Errorf("write ui state: %w", err)
+		return nil, fmt.Errorf("write ui state: %w", err)
 	}
-	return nil
+	return written, nil
 }
 
 // read parses the file. A missing file is empty. One that does not parse is

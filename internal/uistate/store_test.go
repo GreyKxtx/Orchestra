@@ -10,6 +10,9 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
+
+	"github.com/orchestra/orchestra/patch/fsutil"
 )
 
 var projectScope = "sha256:" + strings.Repeat("a1", 32)
@@ -237,7 +240,9 @@ func TestStore_NoWriteWithoutTheLock(t *testing.T) {
 	if err := s.Merge(ScopeApp, json.RawMessage(`{"theme":"light"}`)); err == nil {
 		t.Fatal("wrote without the lock")
 	}
-	wantState(t, s, ScopeApp, `{"theme":"dark"}`)
+	if b, err := os.ReadFile(path); err != nil || string(b) != `{"app":{"theme":"dark"}}` {
+		t.Fatalf("file = %q, %v", b, err)
+	}
 }
 
 func TestStore_AFileThatCannotBeReadIsNotOverwritten(t *testing.T) {
@@ -251,4 +256,140 @@ func TestStore_AFileThatCannotBeReadIsNotOverwritten(t *testing.T) {
 	if err := s.Merge(ScopeApp, json.RawMessage(`{"a":1}`)); err == nil {
 		t.Fatal("Merge over an unreadable file returned no error")
 	}
+}
+
+// A window reads while another writes. On Windows a rename over a file that is
+// open fails, and the writer's fallback rewrites it in place.
+func TestStore_AReaderDuringWritesSeesTheStateEveryTime(t *testing.T) {
+	_, path := storeAt(t)
+	writer, reader := Open(path), Open(path)
+	merge(t, writer, ScopeApp, `{"theme":"dark","pad":"`+strings.Repeat("x", 16<<10)+`"}`)
+
+	stop := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for n := 0; ; n++ {
+			select {
+			case <-stop:
+				return
+			default:
+			}
+			if err := writer.Merge(ScopeApp, json.RawMessage(fmt.Sprintf(`{"n":%d}`, n))); err != nil {
+				t.Errorf("Merge: %v", err)
+				return
+			}
+			time.Sleep(2 * time.Millisecond)
+		}
+	}()
+
+	var reads, failed, empty int
+	var first error
+	for end := time.Now().Add(2 * time.Second); time.Now().Before(end); reads++ {
+		got, err := reader.Get(ScopeApp)
+		switch {
+		case err != nil:
+			failed++
+			if first == nil {
+				first = err
+			}
+		case !strings.Contains(string(got), `"theme":"dark"`):
+			empty++
+		}
+	}
+	close(stop)
+	<-done
+	if failed+empty > 0 {
+		t.Fatalf("of %d reads %d failed and %d were empty; first error: %v", reads, failed, empty, first)
+	}
+}
+
+func TestStore_AReadDoesNotWaitForTheLockForEver(t *testing.T) {
+	s, path := storeAt(t)
+	merge(t, s, ScopeApp, `{"theme":"dark"}`)
+	release, err := fsutil.LockFile(path + ".lock")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	s.readWait = 50 * time.Millisecond
+	got := make(chan error, 1)
+	go func() {
+		_, err := s.Get(ScopeApp)
+		got <- err
+	}()
+	select {
+	case err := <-got:
+		if !errors.Is(err, fsutil.ErrLocked) {
+			t.Fatalf("Get under a held lock = %v, want ErrLocked", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Get is still waiting")
+	}
+}
+
+// A file that someone put there has no lock file yet.
+func TestStore_AFileWithoutItsLockFileIsRead(t *testing.T) {
+	s, path := storeAt(t)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(`{"app":{"theme":"dark"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wantState(t, s, ScopeApp, `{"theme":"dark"}`)
+}
+
+func TestStore_MergeAnswersWithWhatItWrote(t *testing.T) {
+	s, _ := storeAt(t)
+	merge(t, s, ScopeApp, `{"theme":"dark"}`)
+	got, err := s.Update(ScopeApp, json.RawMessage(`{"lang":"ru"}`))
+	if err != nil || string(got) != `{"lang":"ru","theme":"dark"}` {
+		t.Fatalf("Merge = %s, %v", got, err)
+	}
+	got, err = s.Update(ScopeApp, json.RawMessage(`{"lang":null,"theme":null}`))
+	if err != nil || string(got) != `{}` {
+		t.Fatalf("Merge = %s, %v", got, err)
+	}
+}
+
+// The file is one level deeper than the patch, and the decoder has a depth
+// limit.
+func TestStore_APatchTheFileCouldNotBeReadBackWithIsRefused(t *testing.T) {
+	s, path := storeAt(t)
+	merge(t, s, projectScope, `{"keep":1}`)
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const depth = 10000 - 1
+	deep := `{"a":` + strings.Repeat("[", depth) + strings.Repeat("]", depth) + `}`
+	if !json.Valid([]byte(deep)) {
+		t.Fatal("the patch itself must be at the limit, not over it")
+	}
+	if err := s.Merge(ScopeApp, json.RawMessage(deep)); !errors.Is(err, ErrBadPatch) {
+		t.Errorf("Merge = %v, want ErrBadPatch", err)
+	}
+	if after, _ := os.ReadFile(path); string(after) != string(before) {
+		t.Error("the file changed")
+	}
+	wantState(t, s, projectScope, `{"keep":1}`)
+}
+
+func TestStore_AFileOverTheLimitCanBeShrunk(t *testing.T) {
+	s, path := storeAt(t)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	content := `{"app":{"a":"` + strings.Repeat("x", MaxSize) + `","b":"` + strings.Repeat("y", 100) + `"}}`
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Merge(ScopeApp, json.RawMessage(`{"c":1}`)); !errors.Is(err, ErrTooLarge) {
+		t.Fatalf("growing it: %v, want ErrTooLarge", err)
+	}
+	// Smaller, though still over.
+	merge(t, s, ScopeApp, `{"b":null}`)
+	merge(t, s, ScopeApp, `{"a":null}`)
+	wantState(t, s, ScopeApp, `{}`)
 }

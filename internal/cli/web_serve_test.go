@@ -502,3 +502,59 @@ func TestServeWeb_KeepsUISettingsBesideTheProjectList(t *testing.T) {
 		t.Fatalf("ui.json = %q, %v", b, err)
 	}
 }
+
+// With no home directory there is nowhere to keep settings; the server still
+// starts, reads them as empty and refuses to write.
+func TestServeWeb_WithoutAHomeDirectoryUISettingsAreNotKept(t *testing.T) {
+	t.Setenv("USERPROFILE", "")
+	t.Setenv("HOME", "")
+	ctx, cancel := context.WithCancel(context.Background())
+	out, w := io.Pipe()
+	done := make(chan error, 1)
+	// Not startServeWeb: it gives a list path, and here there must be none.
+	go func() {
+		err := serveWeb(ctx, webRunConfig{NoOpen: true, NoProject: true, Workspace: t.TempDir(), Token: "secret"}, webIO{Announce: w})
+		_ = w.CloseWithError(err)
+		done <- err
+	}()
+	t.Cleanup(func() {
+		cancel()
+		select {
+		case <-done:
+		case <-time.After(15 * time.Second):
+			t.Error("serveWeb did not return after cancel")
+		}
+	})
+
+	line, err := bufio.NewReader(out).ReadString('\n')
+	if err != nil {
+		t.Fatalf("announce: %v", err)
+	}
+	var disc webDiscovery
+	if err := json.Unmarshal([]byte(line), &disc); err != nil {
+		t.Fatalf("announce line: %v", err)
+	}
+	for _, c := range []struct {
+		method string
+		status int
+		want   string
+	}{
+		{http.MethodGet, http.StatusOK, `{}`},
+		{http.MethodPatch, http.StatusServiceUnavailable, `"no_store"`},
+	} {
+		req, err := http.NewRequest(c.method, disc.URL+"/api/ui-state?scope=app", strings.NewReader(`{"theme":"dark"}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer secret")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, err := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		if err != nil || resp.StatusCode != c.status || !strings.Contains(string(body), c.want) {
+			t.Fatalf("%s = %d %s (%v), want %d with %s", c.method, resp.StatusCode, body, err, c.status, c.want)
+		}
+	}
+}

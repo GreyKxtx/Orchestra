@@ -6,7 +6,9 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 
+	"github.com/orchestra/orchestra/internal/projects"
 	"github.com/orchestra/orchestra/internal/uistate"
 )
 
@@ -67,44 +69,45 @@ func handleUIState(w http.ResponseWriter, r *http.Request, opts Options) {
 	}
 
 	store := opts.UIState
-	if r.Method == http.MethodPatch {
-		if store == nil {
-			fail(http.StatusServiceUnavailable, "no_store", errors.New("there is no home directory to keep settings in"))
-			return
-		}
-		patch, err := io.ReadAll(http.MaxBytesReader(w, r.Body, uistate.MaxSize))
-		if err != nil {
-			var tooLarge *http.MaxBytesError
-			if errors.As(err, &tooLarge) {
-				fail(http.StatusRequestEntityTooLarge, "too_large", uistate.ErrTooLarge)
+	if r.Method == http.MethodGet {
+		state := json.RawMessage(`{}`)
+		if store != nil {
+			got, err := store.Get(scope)
+			if err != nil {
+				fail(http.StatusInternalServerError, "read_failed", err)
 				return
 			}
-			fail(http.StatusBadRequest, "bad_request", err)
-			return
+			state = got
 		}
-		switch err := store.Merge(scope, patch); {
-		case errors.Is(err, uistate.ErrBadPatch):
-			fail(http.StatusBadRequest, "bad_patch", err)
-			return
-		case errors.Is(err, uistate.ErrTooLarge):
-			fail(http.StatusRequestEntityTooLarge, "too_large", err)
-			return
-		case err != nil:
-			fail(http.StatusInternalServerError, "write_failed", err)
-			return
-		}
+		writeJSONStatus(w, http.StatusOK, state)
+		return
 	}
 
-	state := json.RawMessage(`{}`)
-	if store != nil {
-		got, err := store.Get(scope)
-		if err != nil {
-			fail(http.StatusInternalServerError, "read_failed", err)
+	if store == nil {
+		fail(http.StatusServiceUnavailable, "no_store", errors.New("there is no home directory to keep settings in"))
+		return
+	}
+	patch, err := io.ReadAll(http.MaxBytesReader(w, r.Body, uistate.MaxSize))
+	if err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			fail(http.StatusRequestEntityTooLarge, "too_large", uistate.ErrTooLarge)
 			return
 		}
-		state = got
+		fail(http.StatusBadRequest, "bad_request", err)
+		return
 	}
-	writeJSONStatus(w, http.StatusOK, state)
+	state, err := store.Update(scope, patch)
+	switch {
+	case errors.Is(err, uistate.ErrBadPatch):
+		fail(http.StatusBadRequest, "bad_patch", err)
+	case errors.Is(err, uistate.ErrTooLarge):
+		fail(http.StatusRequestEntityTooLarge, "too_large", err)
+	case err != nil:
+		fail(http.StatusInternalServerError, "write_failed", err)
+	default:
+		writeJSONStatus(w, http.StatusOK, state)
+	}
 }
 
 // knownProject reports whether id is a project this server has open or
@@ -119,9 +122,10 @@ func knownProject(opts Options, id string) bool {
 	if opts.Known == nil {
 		return false
 	}
-	opts.Known.Paths() // reloads the list
-	_, ok := opts.Known.PathForID(id)
-	return ok
+	return slices.ContainsFunc(opts.Known.Paths(), func(path string) bool {
+		p, ok := projects.ClosedProject(path)
+		return ok && p.ID == id
+	})
 }
 
 // handleUIStateScript is GET /ui-state.js: the "app" scope as
