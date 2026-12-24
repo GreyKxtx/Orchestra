@@ -47,6 +47,7 @@ const (
 // seen is what the marks are worked out from besides the findings.
 type seen struct {
 	blind      bool // the graph does not see all of the project's structure
+	unread     bool // some of its languages have imports that are not read
 	complexity bool // there is code whose functions are measured
 	// Of the Go packages; none in a project without Go.
 	packages, withoutTests, withoutDocs int
@@ -84,7 +85,7 @@ func archMark(findings []arch.Finding, s seen) Category {
 		return c
 	}
 	c.Counts = map[string]int{"cycles": kinds[arch.KindCycle], "layer_breaks": kinds[arch.KindLayer], "hubs": kinds[arch.KindHub]}
-	c.mark(fullScore-costProblem*float64(c.Problems)-costHint*float64(c.Hints), s.blind)
+	c.mark(fullScore-costProblem*float64(c.Problems)-costHint*float64(c.Hints), s.blind || s.unread)
 	return c
 }
 

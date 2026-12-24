@@ -115,7 +115,7 @@ func Run(ctx context.Context, o Options) (*Report, error) {
 
 // measure fills in the marks, the size and the kind of the project.
 func (r *Report) measure(sources []source, links int) {
-	facts := seen{blind: r.blind() != ""}
+	facts := seen{blind: r.blind() != "", unread: len(r.Unread) > 0}
 	for _, s := range sources {
 		facts.complexity = facts.complexity || !s.test && !s.generated && ckg.MeasuresComplexity(s.Path)
 	}

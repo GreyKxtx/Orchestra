@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/orchestra/orchestra/internal/arch"
+	"github.com/orchestra/orchestra/internal/ckg"
 )
 
 // Kinds of architecture.
@@ -50,11 +51,15 @@ func shapeOf(packages []goPackage, sources []source, findings []arch.Finding, bl
 	}
 	s.Modules = len(modules)
 
-	folders, files := map[string]bool{}, map[string]bool{}
+	// read are those of the folders where a circle could have been found.
+	folders, read, files := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	for _, f := range sources {
 		files[f.Path] = true
 		if !f.test && !f.generated && !f.ignored && f.Language != "html" && f.Language != "css" {
 			folders[path.Dir(f.Path)] = true
+			if ckg.LinksImports(f.Language) {
+				read[path.Dir(f.Path)] = true
+			}
 		}
 	}
 	// A unit of a circle is a Go package's folder, or a file of another
@@ -71,7 +76,7 @@ func shapeOf(packages []goPackage, sources []source, findings []arch.Finding, bl
 			circled[unit] = true
 		}
 	}
-	s.Layered = !blind && len(circled)*layeredShare < len(folders)
+	s.Layered = !blind && len(circled)*layeredShare < len(read)
 
 	switch {
 	case s.Programs == 0:

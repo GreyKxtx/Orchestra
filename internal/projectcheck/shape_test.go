@@ -48,6 +48,11 @@ func TestShape(t *testing.T) {
 		// Two of 21 folders are under a tenth, two of 20 are a tenth.
 		{"a circle in less than a tenth", goProject(many(21), ring), Shape{Kind: ShapeLibrary, Layered: true, Modules: 1}},
 		{"a circle in a tenth", goProject(many(20), ring), Shape{Kind: ShapeLibrary, Modules: 1}},
+		// Folders whose imports are not read can hold no circle, and do not
+		// thin the ones found.
+		{"a circle beside unread folders", goProject(many(20), map[string]string{
+			"p00/f.go": importing("p01"), "p01/f.go": importing("p00"), "scripts/a.rb": "def a\nend\n",
+		}), Shape{Kind: ShapeLibrary, Modules: 1}},
 	} {
 		got := newProject(t, c.files).run().Shape
 		if got == nil || *got != c.want {

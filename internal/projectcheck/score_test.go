@@ -53,6 +53,8 @@ func TestScore_Table(t *testing.T) {
 	undocumented.withoutDocs = 12
 	blind := whole
 	blind.blind = true
+	unread := whole
+	unread.unread = true
 	accepted := found(arch.CriterionArch, arch.KindCycle, arch.LevelProblem, arch.StatusAccepted, 1)
 	clones := found(CriterionClones, "clone", arch.LevelHint, arch.StatusKnown, 4)
 
@@ -69,6 +71,7 @@ func TestScore_Table(t *testing.T) {
 		{"an accepted circle", CategoryArch, "10.0", StateGood, false, accepted, whole},
 		{"a circle in a graph seen in part", CategoryArch, "8.0", StateProblems, true, cyclesOf(1), blind},
 		{"nothing in a graph seen in part", CategoryArch, "none", StateUnchecked, false, nil, blind},
+		{"nothing wrong, some languages unread", CategoryArch, "8.0", StateGood, true, nil, unread},
 		{"23 heavy functions", CategoryClean, "7.7", StateHints, true, heavyOf(23), whole},
 		{"no heavy function", CategoryClean, "8.0", StateGood, true, nil, whole},
 		{"heavy functions and clones", CategoryClean, "7.5", StateHints, true, append(heavyOf(23), clones...), whole},
@@ -147,6 +150,14 @@ func TestScore_BlindGraphIsNotTen(t *testing.T) {
 	r := newProject(t, map[string]string{"a.ts": `import b from "@/b"` + "\n" + `import c from "@/c"`, "b.ts": "export {}"}).run()
 	if c := category(t, r.Categories, CategoryArch); c.State != StateUnchecked || c.Score != nil {
 		t.Fatalf("%+v", c)
+	}
+}
+
+// A language whose imports are not read is a part of the project not looked at.
+func TestScore_UnreadLanguageCapsArch(t *testing.T) {
+	r := newProject(t, map[string]string{"a.ts": "export {}", "b.rb": "def b\nend\n"}).run()
+	if c := category(t, r.Categories, CategoryArch); shown(c.Score) != "8.0" || !c.Partial {
+		t.Errorf("score %s, %+v", shown(c.Score), c)
 	}
 }
 
