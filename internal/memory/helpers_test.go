@@ -2,6 +2,11 @@ package memory
 
 import "strings"
 
+func (s *Store) FormatInjectReport(maxBytes int) (block, detail string, totalBytes int) {
+	in := s.Inject(maxBytes)
+	return in.Block, in.Detail, in.TotalBytes
+}
+
 func (s *Store) FormatInject(maxBytes int) string {
 	block, _, _ := s.FormatInjectReport(maxBytes)
 	return block

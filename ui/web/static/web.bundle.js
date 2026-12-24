@@ -9399,17 +9399,20 @@
   const CTX_COLORS = {
     system: "#8b8b8b", // grey
     tools: "#a78bfa", // purple
-    rules: "#34d399", // green
+    project_doc: "#34d399", // green
+    rules: "#34d399", // an older core's project_doc and memory
     skills: "#fbbf24", // orange
-    conversation: "#f472b6", // pink
+    messages: "#f472b6", // pink
+    conversation: "#f472b6", // an older core's whole history
     completion: "#60a5fa", // blue
     reserved: "#4a4a4a", // dark grey
   };
 
   /**
    * Rows for the context popover. Uses the agent's per-category breakdown when
-   * available; the conversation row absorbs the difference between the real
-   * prompt total and the fixed categories so the numbers always add up.
+   * available; the messages row (an older core's conversation) absorbs the
+   * difference between the real prompt total and the other categories so the
+   * numbers always add up.
    */
   function contextRowsData() {
     const used = ctxState.prompt;
@@ -9417,20 +9420,25 @@
     const rows = [];
     if (bd.length > 0) {
       let fixedSum = 0;
-      let convRow = null;
+      let talk = null;
       bd.forEach((c) => {
-        if (c.key === "conversation") {
-          convRow = { key: c.key, label: c.label || "Conversation", tokens: c.tokens };
+        if (c.key === "messages" || c.key === "conversation") {
+          talk = c;
         } else {
           fixedSum += c.tokens;
           rows.push({ key: c.key, label: c.label || c.key, tokens: c.tokens });
         }
       });
-      let conv = convRow ? convRow.tokens : 0;
+      let tokens = talk ? talk.tokens : 0;
       if (used > 0) {
-        conv = Math.max(conv, used - fixedSum);
+        tokens = Math.max(tokens, used - fixedSum);
       }
-      rows.push({ key: "conversation", label: i18n("ctx.row.conversation"), tokens: Math.max(0, conv) });
+      const messages = talk?.key === "messages";
+      rows.push({
+        key: messages ? "messages" : "conversation",
+        label: (messages && talk.label) || i18n("ctx.row.conversation"),
+        tokens: Math.max(0, tokens),
+      });
     } else if (used > 0) {
       rows.push({ key: "conversation", label: i18n("ctx.row.prompt"), tokens: used });
     }

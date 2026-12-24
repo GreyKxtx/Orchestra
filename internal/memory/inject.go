@@ -11,31 +11,55 @@ import (
 	"github.com/orchestra/orchestra/patch/fsutil"
 )
 
-// FormatInjectReport is FormatInject plus a compact per-layer byte
-// breakdown, e.g. "orchestra=512B repo=204B global=0B total=716B/2048B" —
-// what /memory refresh in the TUI and llm_log.jsonl's memory.inject event
-// answer "what actually got injected on this turn" from. Without it that
-// question is answerable only by re-deriving budgets from config and
-// guessing at file sizes.
-func (s *Store) FormatInjectReport(maxBytes int) (block, detail string, totalBytes int) {
+// Injected is what one inject pass puts into the prompt.
+type Injected struct {
+	Block string
+	// Detail is a compact per-layer byte breakdown, e.g. "orchestra=512B
+	// repo=204B global=0B total=716B/2048B" — what /memory refresh in the TUI
+	// and llm_log.jsonl's memory.inject event answer "what actually got
+	// injected on this turn" from. Without it that question is answerable only
+	// by re-deriving budgets from config and guessing at file sizes.
+	Detail string
+	// TotalBytes is the content without the tags around it.
+	TotalBytes int
+	// InstructionBytes is the part of Block that is instructions, the user's
+	// and the project's; the rest is remembered notes. A block with no notes
+	// is instructions whole.
+	InstructionBytes int
+}
+
+// Inject renders the memory block for the system prompt.
+func (s *Store) Inject(maxBytes int) Injected {
 	if maxBytes <= 0 {
 		maxBytes = s.cfg.InjectBytes()
 	}
 	content, stats := s.buildInjectContentReport(maxBytes)
-	totalBytes = len(content)
-	detail = formatInjectDetail(stats, totalBytes, maxBytes)
+	in := Injected{TotalBytes: len(content), Detail: formatInjectDetail(stats, len(content), maxBytes)}
 	if content == "" {
-		return "", detail, 0
+		return in
 	}
-	if totalBytes > maxBytes {
+	if in.TotalBytes > maxBytes {
 		// The instructions come first, so the end is what goes.
 		content = truncateHead(content, maxBytes)
 	}
-	block = "<project_memory>\n" + content + "\n</project_memory>"
+	in.Block = "<project_memory>\n" + content + "\n</project_memory>"
 	if s.cfg.Mode == ModeLazy || s.cfg.Mode == ModeHybrid {
-		block += "\n\n<memory_hint>\nUse memory_read to load additional project/session memory when needed.\n</memory_hint>"
+		in.Block += "\n\n<memory_hint>\nUse memory_read to load additional project/session memory when needed.\n</memory_hint>"
 	}
-	return block, detail, totalBytes
+	notes := false
+	for _, st := range stats {
+		if st.name == layerOrchestra || st.name == layerUserOrchestra {
+			in.InstructionBytes += st.bytes
+		} else {
+			notes = true
+		}
+	}
+	// The instructions come first, so they are what a cut content still holds.
+	in.InstructionBytes = min(in.InstructionBytes, len(content))
+	if !notes {
+		in.InstructionBytes = len(in.Block)
+	}
+	return in
 }
 
 // layerStat is one layer's contribution to an inject pass, for reporting.

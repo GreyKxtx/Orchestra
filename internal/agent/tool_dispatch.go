@@ -321,7 +321,7 @@ func (a *Agent) afterRunnerSuccess(ctx, callCtx context.Context, cb *guard.Circu
 			*history = append(*history, llm.Message{
 				Role: llm.RoleUser,
 				Parts: []llm.ContentPart{
-					{Kind: llm.PartText, Text: "Screenshot returned by browser.screenshot:"},
+					{Kind: llm.PartText, Text: screenshotNote},
 					part,
 				},
 			})

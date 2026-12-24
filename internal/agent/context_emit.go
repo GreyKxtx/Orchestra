@@ -2,7 +2,11 @@ package agent
 
 import (
 	"encoding/json"
+	"strings"
 
+	"github.com/orchestra/orchestra/internal/agent/digest"
+	agenthistory "github.com/orchestra/orchestra/internal/agent/history"
+	"github.com/orchestra/orchestra/internal/toolspec"
 	"github.com/orchestra/orchestra/llm"
 )
 
@@ -16,8 +20,8 @@ type ctxCategory struct {
 }
 
 // contextBreakdownFixed returns the per-category sizes of everything that is
-// constant for the agent's lifetime: system prompt, injected memory (rules),
-// tool definitions (catalog block + JSON schemas) and the skills block.
+// constant for the agent's lifetime: system prompt, project instructions,
+// memory, tool definitions (catalog block + JSON schemas) and the skills block.
 func (a *Agent) contextBreakdownFixed() []ctxCategory {
 	a.ctxBreakdownOnce.Do(func() {
 		bpt := a.bytesPerToken()
@@ -33,8 +37,11 @@ func (a *Agent) contextBreakdownFixed() []ctxCategory {
 			{Key: "system", Label: "System prompt", Tokens: len(parts.base) / bpt},
 			{Key: "tools", Label: "Tool definitions", Tokens: toolBytes / bpt},
 		}
-		if len(parts.memory) > 0 {
-			cats = append(cats, ctxCategory{Key: "rules", Label: "Memory & rules", Tokens: len(parts.memory) / bpt})
+		if parts.projectDoc > 0 {
+			cats = append(cats, ctxCategory{Key: "project_doc", Label: "Project instructions", Tokens: parts.projectDoc / bpt})
+		}
+		if notes := len(parts.memory) - parts.projectDoc; notes > 0 {
+			cats = append(cats, ctxCategory{Key: "memory", Label: "Memory", Tokens: notes / bpt})
 		}
 		if len(parts.skills) > 0 {
 			cats = append(cats, ctxCategory{Key: "skills", Label: "Skills", Tokens: len(parts.skills) / bpt})
@@ -47,20 +54,104 @@ func (a *Agent) contextBreakdownFixed() []ctxCategory {
 	return a.ctxBreakdownFixed
 }
 
-// contextBreakdown appends the live conversation size to the fixed categories.
+// The parts of the history. ctxMessages is what remains: the talk itself, the
+// agent's notes to the model, and tools that belong to no other part.
+const (
+	ctxFiles    = "files"
+	ctxCommands = "commands"
+	ctxWeb      = "web"
+	ctxSummary  = "summary"
+	ctxMessages = "messages"
+)
+
+// historyParts is the order and the names the parts are shown in.
+var historyParts = []ctxCategory{
+	{Key: ctxFiles, Label: "Files"},
+	{Key: ctxCommands, Label: "Commands"},
+	{Key: ctxWeb, Label: "Web"},
+	{Key: ctxSummary, Label: "Summary"},
+	{Key: ctxMessages, Label: "Messages"},
+}
+
+// fileTools read, search or change the project's files.
+var fileTools = map[string]bool{
+	"ls": true, "read": true, "glob": true, "write": true, "edit": true,
+	"fs.delete": true, "fs.rename": true, "ast_rename": true, "diff.preview": true,
+	"grep": true, "symbols": true, "explore": true, "repo_map": true,
+	"project_check": true, "semantic_search": true,
+	"lsp.definition": true, "lsp.references": true, "lsp.hover": true,
+	"lsp.diagnostics": true, "lsp.rename": true,
+}
+
+// toolPart is the part a tool's calls and results are counted in.
+func toolPart(name string) string {
+	name = digest.NormalizeToolName(name)
+	if fileTools[name] {
+		return ctxFiles
+	}
+	spec, _ := toolspec.Lookup(name)
+	switch {
+	case spec.Group == toolspec.GroupWeb, spec.Group == toolspec.GroupBrowser:
+		return ctxWeb
+	case spec.Group == toolspec.GroupExec, spec.Group == toolspec.GroupRepoMutating,
+		strings.HasPrefix(name, "git."):
+		return ctxCommands
+	}
+	return ctxMessages
+}
+
+// screenshotNote opens the user message that carries a browser.screenshot: no
+// provider takes an image in a tool's result.
+const screenshotNote = "Screenshot returned by browser.screenshot:"
+
+// historyPartBytes splits historyBytes(history) by what the bytes are; the
+// parts add up to it exactly.
+func historyPartBytes(history []llm.Message) map[string]int {
+	parts := map[string]int{}
+	// Ids are read in order: a provider may use one again in a later step.
+	calls := map[string]string{}
+	for _, m := range history {
+		size := agenthistory.EstimateMessageSize(m)
+		for _, tc := range m.ToolCalls {
+			part := toolPart(tc.Function.Name)
+			calls[tc.ID] = part
+			call := agenthistory.EstimateMessageSize(llm.Message{ToolCalls: []llm.ToolCall{tc}})
+			parts[part] += call
+			size -= call
+		}
+		part := ctxMessages
+		switch {
+		case m.Role == llm.RoleTool && calls[m.ToolCallID] != "":
+			part = calls[m.ToolCallID]
+		case m.Role == llm.RoleUser && (strings.HasPrefix(m.Content, checkpointHeader) ||
+			strings.HasPrefix(m.Content, agenthistory.GapMarkerPrefix)):
+			part = ctxSummary
+		case m.Role == llm.RoleUser && len(m.Parts) > 0 && m.Parts[0].Text == screenshotNote:
+			part = ctxWeb
+		}
+		parts[part] += size
+	}
+	return parts
+}
+
+// contextBreakdown appends the parts of the live history to the fixed
+// categories. A part that is not there has no row; the messages always do, for
+// a client gives them what the real prompt holds beyond the estimate.
 func (a *Agent) contextBreakdown(history []llm.Message) []ctxCategory {
 	bpt := a.bytesPerToken()
 	if bpt <= 0 {
 		bpt = DefaultBytesPerContextToken
 	}
 	fixed := a.contextBreakdownFixed()
-	out := make([]ctxCategory, 0, len(fixed)+1)
+	out := make([]ctxCategory, 0, len(fixed)+len(historyParts))
 	out = append(out, fixed...)
-	out = append(out, ctxCategory{
-		Key:    "conversation",
-		Label:  "Conversation",
-		Tokens: historyBytes(history) / bpt,
-	})
+	bytes := historyPartBytes(history)
+	for _, part := range historyParts {
+		if bytes[part.Key] > 0 || part.Key == ctxMessages {
+			part.Tokens = bytes[part.Key] / bpt
+			out = append(out, part)
+		}
+	}
 	return out
 }
 
