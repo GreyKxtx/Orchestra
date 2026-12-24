@@ -333,3 +333,90 @@ test("a popup that grows over the browser's page sends the page aside", async ()
   p.close();
   assert.equal(doc.sizers.size, watching, "a closed popup is still watched");
 });
+
+test("a popup goes with an anchor that is hidden and still on the page", async () => {
+  const { UI, doc, button } = await kit();
+  const anchor = button("menu");
+  let seen = true;
+  anchor.checkVisibility = () => seen;
+  const watching = doc.sizers.size;
+  const el = UI.el("div", "x-menu");
+  let closed = 0;
+  UI.popup(anchor, el, { onClose: () => closed++ });
+  doc.resized(anchor);
+  assert.equal(closed, 0, "a button that only changed its size lost its menu");
+  seen = false;
+  doc.resized(anchor);
+  assert.equal(closed, 1);
+  assert.equal(el.parentNode, null);
+  assert.equal(doc.sizers.size, watching, "the anchor of a closed popup is still watched");
+});
+
+test("a part of the page that is put away takes the popups opened from it", async () => {
+  const { b, UI, button } = await kit();
+  const view = UI.el("div", "x-view");
+  const inside = UI.el("button", "x-anchor", "inside");
+  view.append(inside);
+  b.body.append(view);
+  const el = UI.el("div", "x-menu");
+  UI.popup(inside, el);
+  UI.closeIn(view);
+  assert.equal(el.parentNode, null);
+  UI.popup(button("outside"), el);
+  UI.closeIn(view);
+  assert.ok(el.parentNode, "a popup from elsewhere closed with it");
+});
+
+/** A line of 400, between 380 and 600, that gives way to the left. */
+async function line() {
+  const k = await kit();
+  const node = k.UI.el("div", "x-line");
+  k.b.body.append(node);
+  const seen = [];
+  let width = 400;
+  const grip = k.UI.grip(node, {
+    side: -1,
+    get: () => width,
+    range: () => ({ min: 380, max: 600 }),
+    set: (px) => (width = px),
+    reset: () => (width = 500),
+    hold: (on) => seen.push(on),
+  });
+  const point = (type, clientX) => node.dispatchEvent({ type, clientX, button: 0, pointerId: 1 });
+  const key = (name) => node.dispatchEvent({ type: "keydown", key: name });
+  return { ...k, node, grip, point, key, seen, now: () => width };
+}
+
+test("a line between two panes is dragged in the page's own pixels, and stops at its limits", async () => {
+  const { b, node, point, seen, now } = await line();
+  b.globalFn("window").getComputedStyle = () => ({ zoom: "1.25" });
+  point("pointermove", 10);
+  assert.equal(now(), 400, "it moved without being held");
+  point("pointerdown", 1000);
+  point("pointermove", 900);
+  assert.equal(now(), 480, "100 window pixels at 125% are 80 of the page's");
+  assert.equal(node.getAttribute("aria-valuenow"), "480");
+  point("pointermove", 100);
+  assert.equal(now(), 600);
+  point("pointerup", 100);
+  point("pointermove", 1000);
+  assert.equal(now(), 600, "it moved after it was let go");
+  assert.deepEqual(seen, [true, false]);
+});
+
+test("a line between two panes answers the arrows, and a double click puts it back", async () => {
+  const { node, key, point, now } = await line();
+  assert.equal(node.getAttribute("role"), "separator");
+  assert.deepEqual(["min", "max", "now"].map((k) => node.getAttribute("aria-value" + k)), ["380", "600", "400"]);
+  key("ArrowLeft");
+  assert.equal(now(), 416, "the pane is on the right: its line goes left to widen it");
+  key("ArrowRight");
+  key("ArrowRight");
+  key("ArrowRight");
+  assert.equal(now(), 380);
+  key("End");
+  assert.equal(now(), 600);
+  point("dblclick", 0);
+  assert.equal(now(), 500);
+  assert.equal(node.getAttribute("aria-valuenow"), "500");
+});

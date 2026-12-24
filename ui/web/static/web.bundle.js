@@ -2863,6 +2863,9 @@
           })
         : null;
 
+    /** Off the page, or on it and not drawn. */
+    const unseen = (node) => !node.isConnected || node.checkVisibility?.() === false;
+
     /** The innermost popup `node` is in, or -1. With `orAnchor`, one whose
      * anchor it is in counts too. */
     function popupOf(node, orAnchor = false) {
@@ -2875,11 +2878,11 @@
     /**
      * Under the anchor, or over it where there is no room under it. Rectangles
      * are in window pixels and the page may be zoomed (rootZoom), so what is
-     * written back is divided by the zoom. A popup whose anchor is gone has no
-     * place and closes.
+     * written back is divided by the zoom. A popup whose anchor is gone or
+     * hidden has no place and closes.
      */
     function place(p) {
-      if (!p.anchor.isConnected) return p.close();
+      if (unseen(p.anchor)) return p.close();
       const z = rootZoom();
       const width = window.innerWidth || 0;
       const height = window.innerHeight || 0;
@@ -2906,7 +2909,14 @@
      * gives the focus back to its anchor; a press outside closes it and leaves
      * the focus where the person put it. A press on the anchor is the anchor's
      * own business, so a button can close what it opened. A popup goes with its
-     * anchor: when that leaves the page, the popup closes.
+     * anchor: when that leaves the page or is hidden, the popup closes.
+     *
+     * An anchor that is not on the page to begin with closes it at once: then
+     * onClose runs before this returns, so it may not count on the value
+     * returned here.
+     *
+     * A menu whose rows come later needs a width of its own: it is placed by
+     * the size it opens with.
      *
      * The focus is not moved into the popup: it stays on the anchor, and a
      * caller whose popup is worked from the keyboard focuses what comes first
@@ -2922,6 +2932,8 @@
       }
       const p = { anchor, el: node, align: opts.align || "start", close };
       let sink = () => {};
+      // What is hidden loses its size, and nothing is added or removed then.
+      const hidden = typeof ResizeObserver === "function" ? new ResizeObserver(() => unseen(anchor) && close()) : null;
       function close(how) {
         const at = open.indexOf(p);
         if (at < 0) return;
@@ -2929,6 +2941,7 @@
         open.splice(at, 1);
         const held = node.contains(document.activeElement);
         if (!open.length) watch?.disconnect();
+        hidden?.disconnect();
         node.remove();
         sink();
         anchor.setAttribute("aria-expanded", "false");
@@ -2943,8 +2956,17 @@
       document.body.appendChild(node);
       anchor.setAttribute("aria-expanded", "true");
       place(p);
-      if (open.includes(p)) sink = float(node, close);
+      if (open.includes(p)) {
+        sink = float(node, close);
+        hidden?.observe(anchor);
+      }
       return { close: () => close() };
+    }
+
+    /** `part` of the page is put away: what was opened from it closes. */
+    function closeIn(part) {
+      const at = open.findIndex((p) => part.contains(p.anchor));
+      if (at >= 0) closeFrom(at);
     }
 
     document.addEventListener(
@@ -3027,6 +3049,87 @@
       return { close };
     }
 
+    // ---- the line between two panes ----------------------------------------------
+
+    /**
+     * Make `node` the separator that sets one pane's width: dragged, moved with
+     * the arrows, put back by a double click. Widths are the page's own pixels;
+     * a pointer is read in window pixels, which the page's zoom sets apart.
+     * `refresh` is for when the width or its limits changed some other way.
+     * @param {any} node
+     * @param {{side: 1 | -1, get: () => number, range: () => {min: number, max: number},
+     *   set: (px: number) => void, reset: () => void, hold?: (on: boolean) => void}} o
+     *   side: 1 when the pane is on the left of its line, -1 when on the right;
+     *   hold: a drag begins, and ends; a press that never moved is neither.
+     */
+    function grip(node, o) {
+      /** @type {{x: number, width: number, moved: boolean} | null} */
+      let from = null;
+      node.setAttribute("role", "separator");
+      node.setAttribute("aria-orientation", "vertical");
+      node.tabIndex = 0;
+
+      function refresh() {
+        const { min, max } = o.range();
+        node.setAttribute("aria-valuemin", String(Math.round(min)));
+        node.setAttribute("aria-valuemax", String(Math.round(max)));
+        node.setAttribute("aria-valuenow", String(Math.round(o.get())));
+      }
+      function set(px) {
+        const { min, max } = o.range();
+        o.set(Math.round(Math.max(min, Math.min(max, px))));
+        refresh();
+      }
+      function hold(on) {
+        node.dataset.dragging = String(on);
+        // The pointer owns the window meanwhile, or text is selected on the way.
+        document.body.dataset.gripDrag = String(on);
+        o.hold?.(on);
+      }
+      function end() {
+        const moved = from?.moved;
+        from = null;
+        if (moved) hold(false);
+      }
+
+      node.addEventListener("pointerdown", (ev) => {
+        if (ev.button || from) return;
+        from = { x: ev.clientX, width: o.get(), moved: false };
+        // The drag goes on over the panes, and over the browser's page.
+        try {
+          node.setPointerCapture?.(ev.pointerId);
+        } catch (e) {
+          // A pointer that is gone already.
+        }
+      });
+      node.addEventListener("pointermove", (ev) => {
+        if (!from || (!from.moved && ev.clientX === from.x)) return;
+        if (!from.moved) {
+          from.moved = true;
+          hold(true);
+        }
+        set(from.width + (o.side * (ev.clientX - from.x)) / rootZoom());
+      });
+      for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) node.addEventListener(type, end);
+      node.addEventListener("dblclick", () => {
+        o.reset();
+        refresh();
+      });
+      node.addEventListener("keydown", (ev) => {
+        const to = {
+          ArrowLeft: () => o.get() - 16 * o.side,
+          ArrowRight: () => o.get() + 16 * o.side,
+          Home: () => o.range().min,
+          End: () => o.range().max,
+        }[ev.key];
+        if (!to || ev.ctrlKey || ev.altKey || ev.metaKey) return;
+        ev.preventDefault();
+        set(to());
+      });
+      refresh();
+      return { refresh };
+    }
+
     // ---- lists -----------------------------------------------------------------
 
     /**
@@ -3051,7 +3154,7 @@
       );
     }
 
-    return { el, popup, toast, list, popupRects: () => browserPopupRects() };
+    return { el, popup, closeIn, toast, grip, list, popupRects: () => browserPopupRects() };
   })();
 
   // For the tests, as in 65-browser-panel.js.
