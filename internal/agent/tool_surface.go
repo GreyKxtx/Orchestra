@@ -28,9 +28,10 @@ func (a *Agent) offersTool(name string) bool {
 	return false
 }
 
-// offeredToolRefusal refuses a call to a known tool this agent was not given.
-// A name that is no tool at all is left to tools.Call, whose "unknown tool"
-// answer lists what exists.
+// offeredToolRefusal refuses a call to anything that would run and that this
+// agent was not given: a tool, or an entry the runner keeps for the runtime. A
+// name that is neither is left to tools.Call, whose "unknown tool" answer lists
+// what exists.
 func (a *Agent) offeredToolRefusal(name string) error {
 	if name == "task_result" || (name == "mode_switch" && a.opts.modeSwitchesSpent) {
 		// Its handler answers the not-offered case with a direction of its
@@ -39,18 +40,42 @@ func (a *Agent) offeredToolRefusal(name string) error {
 	}
 	// Without consent the consent gates answer, and say how to grant it (bash
 	// may still ask the user); the tool list is checked once consent exists.
+	// A rule or the user's yes does not give a mode a tool it lacks: here for
+	// bash, which is not asked about then, in gateWebConsent for the web.
 	if isWebTool(name) && !a.opts.AllowWeb {
 		return nil
 	}
-	if (name == "bash" || strings.HasPrefix(name, "bash.")) && !a.opts.AllowExec {
+	if name == "bash" && !a.opts.AllowExec && a.modeHasTool(name) {
 		return nil
 	}
-	known := tools.IsRegisteredTool(name) || IsAgencyTool(name) || isAgentInProcessTool(name) ||
+	known := tools.Dispatches(name) || tools.IsRegisteredTool(name) || IsAgencyTool(name) || isAgentInProcessTool(name) ||
 		strings.HasPrefix(name, "mcp:") || strings.HasPrefix(name, "browser.")
 	if !known || a.offersTool(name) {
 		return nil
 	}
+	return a.notOffered(name)
+}
+
+func (a *Agent) notOffered(name string) error {
 	return fmt.Errorf("%s is not available in %s mode — it is not in your tool list; use one of the tools you were given", name, a.modeLabel())
+}
+
+// modeHasTool reports whether the agent would be offered name with every
+// consent given. A list written for this agent is all it has.
+func (a *Agent) modeHasTool(name string) bool {
+	if a.offersTool(name) {
+		return true
+	}
+	if len(a.opts.CustomTools) > 0 {
+		return false
+	}
+	all := tools.Capabilities{Exec: true, Web: true, Browser: true}
+	for _, d := range tools.ListToolsForMode(string(a.currentMode()), all, true, true) {
+		if d.Function.Name == name {
+			return true
+		}
+	}
+	return false
 }
 
 func (a *Agent) modeLabel() string {
