@@ -108,7 +108,12 @@ func (a *Agent) gateRisk(ctx context.Context, c *gateCall, _ []llm.Message) stri
 			return fmt.Sprintf("%s denied by the user (%s); do not retry it. Go on without it and say in your answer what is left to do", c.name, why)
 		}
 	}
-	return fmt.Sprintf("%s was not run (%s): at this turn's access level (%s) the user has to approve it, and this run has no one to ask. Do without it and report what you would have run", c.name, why, a.opts.Access)
+	return a.levelUnanswered(c.name, why)
+}
+
+// levelUnanswered refuses a call the level asks about when nobody can be asked.
+func (a *Agent) levelUnanswered(name, why string) string {
+	return fmt.Sprintf("%s was not run (%s): at this turn's access level (%s) the user has to approve it, and this run has no one to ask. Do without it and report what you would have run", name, why, a.opts.Access)
 }
 
 // asLevelQuestion makes a question about a call the level leaves to the person

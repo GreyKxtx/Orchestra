@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -146,4 +147,45 @@ type declining struct{ asked int }
 func (d *declining) Ask(_ context.Context, qs []tools.QuestionItem) ([]string, error) {
 	d.asked++
 	return make([]string, len(qs)), nil
+}
+
+// A yes given after someone else's text is the person's yes to this very call:
+// the level does not ask for it a second time.
+func TestAccess_ATaintedTurnAsksOnce(t *testing.T) {
+	for level, input := range map[permission.Access]string{
+		permission.AccessAuto: `{"command":"rm -rf nothing-here"}`,
+		permission.AccessFull: `{"command":"git push nowhere-at-all"}`,
+	} {
+		yes := &scriptedRequester{approve: true}
+		got := runTainted(t, Options{Access: level, AllowExec: true, PermissionRequester: yes},
+			toolCall("r1", mcpRead, `{}`), toolCall("c", "bash", input))
+		if len(yes.asked) != 1 || yes.asked[0].Kind != "taint" {
+			t.Errorf("%s: asked %+v", level, yes.asked)
+		}
+		if strings.Contains(got["c"], `"status":"denied"`) {
+			t.Errorf("%s: refused after the yes: %s", level, got["c"])
+		}
+	}
+}
+
+// failing is a client that cannot be reached.
+type failing struct{}
+
+func (failing) RequestPermission(context.Context, PermissionRequest) (PermissionResponse, error) {
+	return PermissionResponse{}, errors.New("no client")
+}
+
+// At ask every command is the person's to allow. With nobody to ask the exec
+// allowlist, which decides without a level, does not take their place.
+func TestAccess_TheAllowlistDoesNotAnswerAtAsk(t *testing.T) {
+	for name, requester := range map[string]PermissionRequester{"nobody": nil, "unreachable": failing{}} {
+		for _, level := range []permission.Access{permission.AccessAsk, ""} {
+			got := runCalls(t, Options{Mode: ModeBuild, Access: level, ExecAllow: []string{"echo"}, PermissionRequester: requester},
+				toolCall("c", "bash", echo))["c"]
+			refused := strings.Contains(got, `"status":"denied"`)
+			if refused != (level == permission.AccessAsk) || (refused && !strings.Contains(got, "no one to ask")) {
+				t.Errorf("%s, level %q: %s", name, level, got)
+			}
+		}
+	}
 }

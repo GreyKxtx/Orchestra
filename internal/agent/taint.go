@@ -152,7 +152,7 @@ func (a *Agent) gateTaint(ctx context.Context, c *gateCall, _ []llm.Message) str
 	if !approved {
 		return fmt.Sprintf("%s denied by the user (the turn has read untrusted text from %s); do not retry it", c.name, source)
 	}
-	c.userApproved = true
+	c.userApproved, c.answered = true, true
 	return ""
 }
 
