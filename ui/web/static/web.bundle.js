@@ -23512,12 +23512,15 @@
       search.value = folder = path = query = "";
     }
 
+    /** A patch that is open is being read: the list waits until it is folded. */
+    const reviewing = () => Boolean(review.querySelector('[aria-expanded="true"]'));
+
     /** Draw what is in front and no longer holds. */
     function redraw() {
       // A core that is still starting says "ready" when there is someone to ask.
       if (!composerConn()?.isOpen()) return;
       if (panel.current() === "files" && !drawn) path ? preview(path) : browse(folder, false, false);
-      if (panel.current() === "changes" && !read) changes();
+      if (panel.current() === "changes" && !read && !reviewing()) changes();
     }
 
     panel.register({
@@ -23542,14 +23545,14 @@
     });
 
     // The connection came up, or the agent has just written: what was read of
-    // the changes may be old. A patch that is open is being read; it stays.
+    // the changes may be old.
     window.addEventListener("message", (e) => {
       const type = e.data?.type;
       if (type !== "ready" && type !== "turnComplete" && type !== "pendingCleared") return;
-      if (review.querySelector('[aria-expanded="true"]')) return;
       read = false;
       redraw();
     });
+    review.addEventListener("click", redraw);
 
     function header(title, back, reload) {
       drawn = true;

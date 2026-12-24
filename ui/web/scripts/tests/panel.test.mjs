@@ -68,4 +68,28 @@ test("the changes are read again after a turn, unless a patch is being read", as
   b.post({ type: "turnComplete" });
   await tick();
   assert.equal(asked().length, before + 1, "the patch being read was taken away");
+  page.querySelector('.desk-changes button[aria-expanded="true"]').click();
+  await tick();
+  assert.equal(asked().length, before + 2, "the patch was folded and the old list stayed");
+});
+
+test("a patch open in the changes does not keep Files from being read", async () => {
+  const b = await handshake(loadBundle({ dom: true }));
+  const page = b.elementById("work");
+  const asked = (name) => b.sent.filter((m) => m.method === "tool.call" && m.params.name === name);
+  b.deliver({ jsonrpc: "2.0", id: asked("git.status").at(-1).id, result: { branch: "main", output: "## main\n M app.go\n" } });
+  await tick();
+  page.querySelector('.desk-changes button[aria-expanded="false"]').click();
+  b.close();
+  b.globalFn("__orchPanel").open("files");
+  await tick();
+  assert.equal(asked("glob").length, 0);
+  await tick();
+  await new Promise((r) => setTimeout(r, 50));
+  const conn = b.globalFn("__orchPanel");
+  assert.equal(conn.current(), "files");
+  b.open();
+  b.post({ type: "ready" });
+  await tick();
+  assert.equal(asked("glob").length, 1, "Files stayed empty");
 });
