@@ -114,7 +114,7 @@
     text.append(stEl("span", "st-row-name", name || i18n("set.agent.new")), stEl("span", "st-row-hint"));
     const chev = stEl("span", "st-ico st-chev");
     chev.innerHTML = orchIconMarkup(name ? "chevron-down" : "plus", { size: "sm" });
-    head.append(text, stEl("span", "st-scope", i18n("st.scope.project")), chev);
+    head.append(text, stScope(), chev);
     const body = stEl("div", "st-item-body");
     body.hidden = true;
     item.append(head, body);

@@ -251,7 +251,7 @@
     const pip = stEl("span", "st-pip");
     const chev = stEl("span", "st-ico st-chev");
     chev.innerHTML = orchIconMarkup(name ? "chevron-down" : "plus", { size: "sm" });
-    head.append(text, stEl("span", "st-scope", i18n("st.scope.project")), pip, chev);
+    head.append(text, stScope(), pip, chev);
     bar.appendChild(head);
     let toggle = null;
     let toggling = 0; // its own saves on the way

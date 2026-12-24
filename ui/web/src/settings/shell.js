@@ -127,6 +127,8 @@
       const box = stEl("div", "st-page");
       const head = stEl("header", "st-head");
       head.appendChild(stEl("h1", "", i18n(page.title)));
+      page.said = stEl("span", "st-head-scope");
+      head.appendChild(page.said);
       const reload = stButton(i18n("set.reload_all"), () => vscode.postMessage({ type: "reload" }), "quiet");
       reload.setAttribute("data-act", "reload");
       if (page.scope !== "app") head.appendChild(reload);
@@ -140,6 +142,10 @@
       host.appendChild(scroll);
       scroll.addEventListener("scroll", () => (page.at = scroll.scrollTop));
       page.scroll = scroll;
+      page.box = box;
+      page.head = head;
+      page.tools = [];
+      page.off = false;
       page.body = body;
       page.why = why;
       page.update = page.build(body) || (() => {});
@@ -154,11 +160,15 @@
       const project = page.scope !== "app";
       const why = !project ? "" : !st.host.project ? i18n("st.no_project") : !st.state ? i18n("st.waiting") : "";
       page.body.disabled = Boolean(why);
+      // The buttons in the head are outside the fieldset.
+      if (page.off !== Boolean(why)) for (const b of page.tools) b.disabled = Boolean(why);
+      page.off = Boolean(why);
       // Without a project there is nothing to show: the reason stands alone.
       page.body.hidden = project && !st.host.project;
       page.why.textContent = why;
       page.why.hidden = !why;
       page.update();
+      stScopeOf(page);
     }
     for (const field of st.fields.values()) field.refresh();
     stNav();
@@ -171,6 +181,50 @@
       stOpen(shown.some((p) => p.id === st.current) ? st.current : (shown[0] || {}).id);
     }
     if (st.query) stSearch(st.query);
+  }
+
+  /** A button of a page, in line with its heading. */
+  function stHeadTool(page, button) {
+    const reload = page.head.querySelector('[data-act="reload"]');
+    page.head.insertBefore(button, reload);
+    page.tools.push(button);
+  }
+
+  /** When every row of a page belongs to one place, its head says it for them. */
+  function stScopeOf(page) {
+    const found = new Set(Array.from(page.box.querySelectorAll(".st-scope"), (t) => t.getAttribute("data-scope")));
+    const one = found.size === 1 ? [...found][0] : page.scope === "app" ? "app" : "";
+    page.box.classList.toggle("st-one-scope", Boolean(one));
+    const away = page.scope !== "app" && !st.host.project;
+    page.said.textContent = !one || away ? "" : one === "app" ? i18n("st.scope.all") : st.workspace.name || i18n("st.scope.project");
+  }
+
+  /** The titled sections of the open page, under it in the menu. */
+  function stSections() {
+    const nav = stNode("st-nav");
+    const old = nav.querySelector(".st-sects");
+    const at = old ? Array.from(old.children).indexOf(document.activeElement) : -1;
+    if (old) old.remove();
+    const page = st.pages.find((p) => p.id === st.current);
+    const item = page && page.body && nav.querySelector(`[data-go="${page.id}"]`);
+    if (!item) return;
+    const titles = Array.from(page.body.querySelectorAll(".st-sect-title")).filter(stOnScreen);
+    if (titles.length < 2) return;
+    const list = stEl("div", "st-sects");
+    for (const title of titles) {
+      const b = stEl("button", "st-nav-item", title.textContent);
+      b.type = "button";
+      b.setAttribute("data-sect", "");
+      b.addEventListener("click", () => {
+        title.setAttribute("tabindex", "-1");
+        title.scrollIntoView({ block: "start" });
+        title.focus();
+      });
+      list.appendChild(b);
+    }
+    const siblings = Array.from(item.parentNode.children);
+    item.parentNode.insertBefore(list, siblings[siblings.indexOf(item) + 1] || null);
+    if (at >= 0 && list.children[at]) list.children[at].focus();
   }
 
   function stNav() {
@@ -233,6 +287,7 @@
     // In a narrow window the pages are one line that scrolls: keep the open one on it.
     const item = moved && stNode("st-nav").querySelector('[aria-current="page"]');
     if (item && item.scrollIntoView) item.scrollIntoView({ block: "nearest", inline: "nearest" });
+    stSections();
   }
 
   /** @param {string} name a page's id, or an older name of it */
@@ -367,6 +422,8 @@
         const name = stNode("st-ws-name");
         name.textContent = st.workspace.name || "—";
         name.title = path;
+        // The heads name the project; the first one comes after they are drawn.
+        for (const page of st.pages) if (page.box) stScopeOf(page);
         if (other) {
           st.drafts.clear();
           st.pending.clear();
@@ -409,6 +466,7 @@
       const msg = event && event.data;
       if (msg && typeof msg === "object") stReceive(msg);
     });
+    stNode("st-search-ico").innerHTML = orchIconMarkup("search", { size: "sm" });
     const search = stNode("st-search");
     search.addEventListener("input", () => stSearch(search.value));
     search.addEventListener("keydown", (ev) => {

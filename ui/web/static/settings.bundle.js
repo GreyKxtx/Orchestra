@@ -1073,6 +1073,7 @@
       "st.search": "Search settings",
       "st.search_none": "Nothing found for “{q}”",
       "st.scope.app": "App",
+      "st.scope.all": "All projects",
       "st.scope.project": "Project",
       "st.saving": "Saving…",
       "st.saved": "Saved",
@@ -2186,6 +2187,7 @@
       "st.search": "Найти настройку",
       "st.search_none": "По запросу «{q}» ничего не найдено",
       "st.scope.app": "Приложение",
+      "st.scope.all": "Для всех проектов",
       "st.scope.project": "Проект",
       "st.saving": "Сохраняю…",
       "st.saved": "Сохранено",
@@ -3042,6 +3044,13 @@
     return card;
   }
 
+  /** What a row belongs to; a page of one kind says it at its head instead. */
+  function stScope(scope = "project") {
+    const tag = stEl("span", "st-scope", i18n("st.scope." + scope));
+    tag.setAttribute("data-scope", scope);
+    return tag;
+  }
+
   /**
    * One setting: its name, what it means, what it belongs to, the control, and
    * the line where a save says how it went. `key` is how search, tests and a
@@ -3057,7 +3066,7 @@
     const name = stEl("span", "st-row-name", o.name);
     name.id = "st-name-" + o.key;
     head.appendChild(name);
-    head.appendChild(stEl("span", "st-scope", i18n(o.scope === "app" ? "st.scope.app" : "st.scope.project")));
+    head.appendChild(stScope(o.scope));
     text.appendChild(head);
     const hint = stEl("div", "st-row-hint", o.hint || "");
     hint.hidden = !o.hint;
@@ -3427,6 +3436,8 @@
       const box = stEl("div", "st-page");
       const head = stEl("header", "st-head");
       head.appendChild(stEl("h1", "", i18n(page.title)));
+      page.said = stEl("span", "st-head-scope");
+      head.appendChild(page.said);
       const reload = stButton(i18n("set.reload_all"), () => vscode.postMessage({ type: "reload" }), "quiet");
       reload.setAttribute("data-act", "reload");
       if (page.scope !== "app") head.appendChild(reload);
@@ -3440,6 +3451,10 @@
       host.appendChild(scroll);
       scroll.addEventListener("scroll", () => (page.at = scroll.scrollTop));
       page.scroll = scroll;
+      page.box = box;
+      page.head = head;
+      page.tools = [];
+      page.off = false;
       page.body = body;
       page.why = why;
       page.update = page.build(body) || (() => {});
@@ -3454,11 +3469,15 @@
       const project = page.scope !== "app";
       const why = !project ? "" : !st.host.project ? i18n("st.no_project") : !st.state ? i18n("st.waiting") : "";
       page.body.disabled = Boolean(why);
+      // The buttons in the head are outside the fieldset.
+      if (page.off !== Boolean(why)) for (const b of page.tools) b.disabled = Boolean(why);
+      page.off = Boolean(why);
       // Without a project there is nothing to show: the reason stands alone.
       page.body.hidden = project && !st.host.project;
       page.why.textContent = why;
       page.why.hidden = !why;
       page.update();
+      stScopeOf(page);
     }
     for (const field of st.fields.values()) field.refresh();
     stNav();
@@ -3471,6 +3490,50 @@
       stOpen(shown.some((p) => p.id === st.current) ? st.current : (shown[0] || {}).id);
     }
     if (st.query) stSearch(st.query);
+  }
+
+  /** A button of a page, in line with its heading. */
+  function stHeadTool(page, button) {
+    const reload = page.head.querySelector('[data-act="reload"]');
+    page.head.insertBefore(button, reload);
+    page.tools.push(button);
+  }
+
+  /** When every row of a page belongs to one place, its head says it for them. */
+  function stScopeOf(page) {
+    const found = new Set(Array.from(page.box.querySelectorAll(".st-scope"), (t) => t.getAttribute("data-scope")));
+    const one = found.size === 1 ? [...found][0] : page.scope === "app" ? "app" : "";
+    page.box.classList.toggle("st-one-scope", Boolean(one));
+    const away = page.scope !== "app" && !st.host.project;
+    page.said.textContent = !one || away ? "" : one === "app" ? i18n("st.scope.all") : st.workspace.name || i18n("st.scope.project");
+  }
+
+  /** The titled sections of the open page, under it in the menu. */
+  function stSections() {
+    const nav = stNode("st-nav");
+    const old = nav.querySelector(".st-sects");
+    const at = old ? Array.from(old.children).indexOf(document.activeElement) : -1;
+    if (old) old.remove();
+    const page = st.pages.find((p) => p.id === st.current);
+    const item = page && page.body && nav.querySelector(`[data-go="${page.id}"]`);
+    if (!item) return;
+    const titles = Array.from(page.body.querySelectorAll(".st-sect-title")).filter(stOnScreen);
+    if (titles.length < 2) return;
+    const list = stEl("div", "st-sects");
+    for (const title of titles) {
+      const b = stEl("button", "st-nav-item", title.textContent);
+      b.type = "button";
+      b.setAttribute("data-sect", "");
+      b.addEventListener("click", () => {
+        title.setAttribute("tabindex", "-1");
+        title.scrollIntoView({ block: "start" });
+        title.focus();
+      });
+      list.appendChild(b);
+    }
+    const siblings = Array.from(item.parentNode.children);
+    item.parentNode.insertBefore(list, siblings[siblings.indexOf(item) + 1] || null);
+    if (at >= 0 && list.children[at]) list.children[at].focus();
   }
 
   function stNav() {
@@ -3533,6 +3596,7 @@
     // In a narrow window the pages are one line that scrolls: keep the open one on it.
     const item = moved && stNode("st-nav").querySelector('[aria-current="page"]');
     if (item && item.scrollIntoView) item.scrollIntoView({ block: "nearest", inline: "nearest" });
+    stSections();
   }
 
   /** @param {string} name a page's id, or an older name of it */
@@ -3667,6 +3731,8 @@
         const name = stNode("st-ws-name");
         name.textContent = st.workspace.name || "—";
         name.title = path;
+        // The heads name the project; the first one comes after they are drawn.
+        for (const page of st.pages) if (page.box) stScopeOf(page);
         if (other) {
           st.drafts.clear();
           st.pending.clear();
@@ -3709,6 +3775,7 @@
       const msg = event && event.data;
       if (msg && typeof msg === "object") stReceive(msg);
     });
+    stNode("st-search-ico").innerHTML = orchIconMarkup("search", { size: "sm" });
     const search = stNode("st-search");
     search.addEventListener("input", () => stSearch(search.value));
     search.addEventListener("keydown", (ev) => {
@@ -3845,7 +3912,7 @@
     text.append(stEl("span", "st-row-name", name || i18n("set.agent.new")), stEl("span", "st-row-hint"));
     const chev = stEl("span", "st-ico st-chev");
     chev.innerHTML = orchIconMarkup(name ? "chevron-down" : "plus", { size: "sm" });
-    head.append(text, stEl("span", "st-scope", i18n("st.scope.project")), chev);
+    head.append(text, stScope(), chev);
     const body = stEl("div", "st-item-body");
     body.hidden = true;
     item.append(head, body);
@@ -4066,7 +4133,7 @@
       const embed = stEl("p", "st-row-hint");
       const info = stEl("div", "st-row st-row-wide");
       info.setAttribute("data-row", "indexStats");
-      info.append(stEl("span", "st-row-name", i18n("set.nav.index")), stats, langs, graph, embed);
+      info.append(stEl("span", "st-row-name", i18n("set.nav.index")), stScope(), stats, langs, graph, embed);
       card.appendChild(info);
       const actions = stActions(card);
       const out = actions.status;
@@ -4245,7 +4312,7 @@
           item.setAttribute("data-row", "catalog:" + (e.id || e.name));
           const text = stEl("div", "st-row-text");
           const head = stEl("div", "st-row-head");
-          head.append(stEl("span", "st-row-name", e.title || e.name || e.id), stEl("span", "st-scope", i18n("st.scope.project")));
+          head.append(stEl("span", "st-row-name", e.title || e.name || e.id), stScope());
           text.append(head, stEl("div", "st-row-hint", e.description || ""));
           const control = stEl("div", "st-row-control");
           item.append(text, control);
@@ -4531,7 +4598,7 @@
     const pip = stEl("span", "st-pip");
     const chev = stEl("span", "st-ico st-chev");
     chev.innerHTML = orchIconMarkup(name ? "chevron-down" : "plus", { size: "sm" });
-    head.append(text, stEl("span", "st-scope", i18n("st.scope.project")), pip, chev);
+    head.append(text, stScope(), pip, chev);
     bar.appendChild(head);
     let toggle = null;
     let toggling = 0; // its own saves on the way
@@ -4627,15 +4694,21 @@
   const stActiveProvider = () => (st.catalog && (st.catalog.activeProvider || st.catalog.active_provider)) || "";
   const stActiveModel = () => (st.catalog && (st.catalog.activeModel || st.catalog.active_model)) || "";
 
+  /** Set up by the person: it has its own card, and what is wrong with it shows. */
+  const stConnected = (p) => Boolean(p.active || p.configured || p.api_key_set);
+
   /** @returns {[string, string]} the word and its colour */
   function stProviderState(p) {
+    const lacks = p.needs_key && !p.api_key_set ? "set.badge.needs_key" : p.custom && !p.api_base ? "set.badge.needs_url" : "";
+    // Nothing is wrong with a provider nobody set up: no colour, no dot.
+    if (!stConnected(p)) return lacks ? [i18n(lacks), "plain"] : ["", ""];
     if (p.models_error) return [i18n("set.badge.error"), "error"];
     if (p.active) return [i18n("set.badge.active"), "ok"];
+    if (lacks) return [i18n(lacks), "warn"];
+    // Green is a server's answer, not a form that is filled in.
+    if (st.probed !== "*" && st.probed !== p.key) return [i18n("st.unchecked"), ""];
     if (p.ready && p.model_count > 0) return [i18n("set.badge.models_n", { n: p.model_count }), "ok"];
-    if (p.ready) return [i18n("set.badge.ready"), "ok"];
-    if (p.needs_key && !p.api_key_set) return [i18n("set.badge.needs_key"), "warn"];
-    if (p.custom && !p.api_base) return [i18n("set.badge.needs_url"), "warn"];
-    return ["", ""];
+    return p.ready ? [i18n("set.badge.ready"), "ok"] : ["", ""];
   }
 
   /** One provider: a header that opens, and its form and models under it. */
@@ -4653,7 +4726,7 @@
     const pip = stEl("span", "st-pip");
     const chev = stEl("span", "st-ico st-chev");
     chev.innerHTML = orchIconMarkup("chevron-down", { size: "sm" });
-    head.append(logo, text, stEl("span", "st-scope", i18n("st.scope.project")), pip, chev);
+    head.append(logo, text, stScope(), pip, chev);
     // A row for search: it has a name and a hint like any other.
     item.setAttribute("data-row", "provider:" + key);
     item.appendChild(head);
@@ -4830,7 +4903,7 @@
         stSend({ type: "refreshModels" }, { button: refresh, status: actions.status, quiet: true })
       );
       refresh.setAttribute("data-act", "refreshModels");
-      actions.row.appendChild(refresh);
+      stHeadTool(providersPage, refresh);
       providersPage.busy = actions.status;
       const configured = stCard(host, i18n("st.prov.connected"));
       const others = stCard(host, i18n("st.prov.available"));
@@ -4838,10 +4911,9 @@
       host.appendChild(empty);
       return () => {
         const all = stProviders();
-        const connected = (p) => p.active || p.configured || p.api_key_set;
         empty.hidden = all.length > 0;
         for (const [card, mine] of [[configured, true], [others, false]]) {
-          const items = all.filter((p) => Boolean(connected(p)) === mine);
+          const items = all.filter((p) => stConnected(p) === mine);
           card.parentNode.hidden = !items.length;
           stKeyed(card, items, (p) => p.key, (p) => {
             // It can have moved over from the other card; it keeps its node.
@@ -5058,7 +5130,7 @@
         stSend({ type: "refreshOrchModels" }, { button: refresh, status: actions.status, quiet: true })
       );
       refresh.setAttribute("data-act", "refreshOrchModels");
-      actions.row.appendChild(refresh);
+      stHeadTool(rolesPage, refresh);
 
       const shared = stCard(host, i18n("set.orch.title"));
       const all = stRow(shared, {

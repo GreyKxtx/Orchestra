@@ -58,6 +58,13 @@
     return card;
   }
 
+  /** What a row belongs to; a page of one kind says it at its head instead. */
+  function stScope(scope = "project") {
+    const tag = stEl("span", "st-scope", i18n("st.scope." + scope));
+    tag.setAttribute("data-scope", scope);
+    return tag;
+  }
+
   /**
    * One setting: its name, what it means, what it belongs to, the control, and
    * the line where a save says how it went. `key` is how search, tests and a
@@ -73,7 +80,7 @@
     const name = stEl("span", "st-row-name", o.name);
     name.id = "st-name-" + o.key;
     head.appendChild(name);
-    head.appendChild(stEl("span", "st-scope", i18n(o.scope === "app" ? "st.scope.app" : "st.scope.project")));
+    head.appendChild(stScope(o.scope));
     text.appendChild(head);
     const hint = stEl("div", "st-row-hint", o.hint || "");
     hint.hidden = !o.hint;

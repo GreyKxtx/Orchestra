@@ -373,10 +373,10 @@
       <button type="button" id="rail-settings-close" class="rail-modal-close" data-i18n-aria-label="rail.close_settings" aria-label="Close settings">
         <svg class="oi" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 6.5l11 11"/><path d="M17.5 6.5l-11 11"/></svg>
       </button>
-      <!-- The settings panel the VS Code extension has, as its own document:
-           ui/web/scripts/bundle-settings-web.mjs builds it from the same
-           markup and the same ui/vscode/media/settings-src fragments, and
-           ui/web/src/50-settings.js answers it. src is set on first open. -->
+      <!-- The settings window, a document of its own: ui/web/src/settings,
+           built by ui/web/scripts/bundle-settings-web.mjs. It talks to the
+           host code the VS Code panel uses, through ui/web/src/50-settings.js.
+           src is set on first open. -->
       <iframe id="settings-frame" class="rail-modal-frame" data-i18n-title="chrome.settings" title="Settings"></iframe>
     </div>
   </div>

@@ -13,15 +13,21 @@
   const stActiveProvider = () => (st.catalog && (st.catalog.activeProvider || st.catalog.active_provider)) || "";
   const stActiveModel = () => (st.catalog && (st.catalog.activeModel || st.catalog.active_model)) || "";
 
+  /** Set up by the person: it has its own card, and what is wrong with it shows. */
+  const stConnected = (p) => Boolean(p.active || p.configured || p.api_key_set);
+
   /** @returns {[string, string]} the word and its colour */
   function stProviderState(p) {
+    const lacks = p.needs_key && !p.api_key_set ? "set.badge.needs_key" : p.custom && !p.api_base ? "set.badge.needs_url" : "";
+    // Nothing is wrong with a provider nobody set up: no colour, no dot.
+    if (!stConnected(p)) return lacks ? [i18n(lacks), "plain"] : ["", ""];
     if (p.models_error) return [i18n("set.badge.error"), "error"];
     if (p.active) return [i18n("set.badge.active"), "ok"];
+    if (lacks) return [i18n(lacks), "warn"];
+    // Green is a server's answer, not a form that is filled in.
+    if (st.probed !== "*" && st.probed !== p.key) return [i18n("st.unchecked"), ""];
     if (p.ready && p.model_count > 0) return [i18n("set.badge.models_n", { n: p.model_count }), "ok"];
-    if (p.ready) return [i18n("set.badge.ready"), "ok"];
-    if (p.needs_key && !p.api_key_set) return [i18n("set.badge.needs_key"), "warn"];
-    if (p.custom && !p.api_base) return [i18n("set.badge.needs_url"), "warn"];
-    return ["", ""];
+    return p.ready ? [i18n("set.badge.ready"), "ok"] : ["", ""];
   }
 
   /** One provider: a header that opens, and its form and models under it. */
@@ -39,7 +45,7 @@
     const pip = stEl("span", "st-pip");
     const chev = stEl("span", "st-ico st-chev");
     chev.innerHTML = orchIconMarkup("chevron-down", { size: "sm" });
-    head.append(logo, text, stEl("span", "st-scope", i18n("st.scope.project")), pip, chev);
+    head.append(logo, text, stScope(), pip, chev);
     // A row for search: it has a name and a hint like any other.
     item.setAttribute("data-row", "provider:" + key);
     item.appendChild(head);
@@ -216,7 +222,7 @@
         stSend({ type: "refreshModels" }, { button: refresh, status: actions.status, quiet: true })
       );
       refresh.setAttribute("data-act", "refreshModels");
-      actions.row.appendChild(refresh);
+      stHeadTool(providersPage, refresh);
       providersPage.busy = actions.status;
       const configured = stCard(host, i18n("st.prov.connected"));
       const others = stCard(host, i18n("st.prov.available"));
@@ -224,10 +230,9 @@
       host.appendChild(empty);
       return () => {
         const all = stProviders();
-        const connected = (p) => p.active || p.configured || p.api_key_set;
         empty.hidden = all.length > 0;
         for (const [card, mine] of [[configured, true], [others, false]]) {
-          const items = all.filter((p) => Boolean(connected(p)) === mine);
+          const items = all.filter((p) => stConnected(p) === mine);
           card.parentNode.hidden = !items.length;
           stKeyed(card, items, (p) => p.key, (p) => {
             // It can have moved over from the other card; it keeps its node.

@@ -204,7 +204,7 @@
         stSend({ type: "refreshOrchModels" }, { button: refresh, status: actions.status, quiet: true })
       );
       refresh.setAttribute("data-act", "refreshOrchModels");
-      actions.row.appendChild(refresh);
+      stHeadTool(rolesPage, refresh);
 
       const shared = stCard(host, i18n("set.orch.title"));
       const all = stRow(shared, {

@@ -88,7 +88,7 @@
           item.setAttribute("data-row", "catalog:" + (e.id || e.name));
           const text = stEl("div", "st-row-text");
           const head = stEl("div", "st-row-head");
-          head.append(stEl("span", "st-row-name", e.title || e.name || e.id), stEl("span", "st-scope", i18n("st.scope.project")));
+          head.append(stEl("span", "st-row-name", e.title || e.name || e.id), stScope());
           text.append(head, stEl("div", "st-row-hint", e.description || ""));
           const control = stEl("div", "st-row-control");
           item.append(text, control);

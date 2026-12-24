@@ -49,7 +49,7 @@
       const embed = stEl("p", "st-row-hint");
       const info = stEl("div", "st-row st-row-wide");
       info.setAttribute("data-row", "indexStats");
-      info.append(stEl("span", "st-row-name", i18n("set.nav.index")), stats, langs, graph, embed);
+      info.append(stEl("span", "st-row-name", i18n("set.nav.index")), stScope(), stats, langs, graph, embed);
       card.appendChild(info);
       const actions = stActions(card);
       const out = actions.status;

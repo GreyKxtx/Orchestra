@@ -535,7 +535,6 @@ test("every row says what it belongs to", () => {
   const w = filled();
   for (const key of ["provider:p", "provider:q", "agent:reviewer", "server:gh"]) assert.ok(w.row(key).querySelector(".st-scope"), key);
   for (const r of w.all("[data-row]")) {
-    if (r.getAttribute("data-row") === "indexStats") continue;
     assert.ok(r.querySelector(".st-scope"), r.getAttribute("data-row") + " does not say");
   }
 });
@@ -865,4 +864,68 @@ test("what a core lacked is asked again of the core that answers the reconnect",
   s.b.postFromFrame("settings-frame", { type: "reload" });
   await s.answer();
   assert.deepEqual(s.posted.filter((m) => m.type === "host").pop().host.missing, []);
+});
+
+// ---- how a page reads ---------------------------------------------------------
+
+const pageOf = (w, id) => w.one(`[data-page="${id}"]`);
+const headScope = (w, id) => pageOf(w, id).querySelector(".st-head-scope").textContent;
+
+test("a page whose rows all belong to one place says so once, at its head", () => {
+  const w = filled();
+  for (const [id, said] of [["appearance", "All projects"], ["providers", "w"], ["index", "w"]]) {
+    assert.equal(headScope(w, id), said, id);
+    assert.ok(pageOf(w, id).querySelector(".st-page").classList.contains("st-one-scope"), id);
+  }
+  // The first project is named after the page was drawn.
+  const late = loadWindow();
+  late.send(state());
+  late.send(host());
+  late.send({ type: "workspace", name: "later", path: "/l" });
+  assert.equal(headScope(late, "providers"), "later");
+});
+
+test("a provider that can be connected is not coloured, and one never asked is not called ready", () => {
+  const w = filled();
+  const pip = (key) => w.row("provider:" + key).querySelector(".st-pip");
+  assert.equal(pip("q").textContent, "needs key");
+  assert.equal(pip("q").className, "st-pip st-plain");
+  const local = { key: "r", name: "Third", category: "Local", ready: true, configured: true, models: [] };
+  const catalog = { providers: [...PROVIDERS, local], activeProvider: "p", activeModel: "old" };
+  w.send(state({ providerCatalog: catalog }));
+  assert.equal(pip("r").textContent, "not checked");
+  assert.equal(pip("r").className, "st-pip");
+  w.send({ type: "providerCatalog", catalog });
+  assert.equal(pip("r").textContent, "ready");
+  assert.equal(pip("r").className, "st-pip st-ok");
+});
+
+test("rereading a page and its models stand in one line, and both wait for a project", () => {
+  const w = filled();
+  for (const [id, act] of [["providers", "refreshModels"], ["roles", "refreshOrchModels"]]) {
+    const head = pageOf(w, id).querySelector(".st-head");
+    const button = head.querySelector(`[data-act="${act}"]`);
+    assert.ok(button && head.querySelector('[data-act="reload"]'), id);
+    assert.equal(Boolean(button.disabled), false);
+  }
+  w.send(host({ project: false, trust: null }));
+  assert.equal(pageOf(w, "providers").querySelector('.st-head [data-act="refreshModels"]').disabled, true);
+});
+
+test("the sections of the open page are listed under it and lead to them", () => {
+  const w = filled();
+  w.send({ type: "navigate", section: "index" });
+  const listed = () => w.all("[data-sect]").map((b) => b.textContent);
+  const titles = pageOf(w, "index").querySelectorAll(".st-sect-title").map((t) => t.textContent);
+  assert.ok(titles.length > 1);
+  assert.deepEqual(listed(), titles);
+  w.all("[data-sect]")[1].click();
+  assert.equal(w.document.activeElement.textContent, titles[1]);
+  w.send({ type: "navigate", section: "instructions" });
+  assert.deepEqual(listed(), [], "one section needs no list");
+  // A section a state takes away is not listed.
+  w.send({ type: "navigate", section: "providers" });
+  assert.equal(listed().length, 2);
+  w.send({ type: "providerCatalog", catalog: { providers: [PROVIDERS[0]], activeProvider: "p", activeModel: "old" } });
+  assert.deepEqual(listed(), []);
 });

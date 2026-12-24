@@ -145,6 +145,39 @@ code {
   flex: none;
 }
 
+.st-search-box {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+.st-search-box > .st-ico {
+  position: absolute;
+  top: 50%;
+  left: var(--sp-2);
+  translate: 0 -50%;
+  color: var(--muted-foreground);
+  pointer-events: none;
+}
+
+.st-search-box > .st-input {
+  padding-left: var(--sp-7);
+}
+
+/* The sections of the open page. */
+.st-sects {
+  display: flex;
+  flex-direction: column;
+  margin-left: var(--sp-4);
+  border-left: 1px solid var(--border);
+  padding-left: var(--sp-2);
+}
+
+.st-sects > .st-nav-item {
+  min-height: 26px;
+  font-size: var(--fs-sm);
+}
+
 #st-main {
   display: flex;
   flex: 1;
@@ -188,6 +221,25 @@ code {
 .st-head h1 {
   margin: 0;
   font-size: var(--fs-head);
+}
+
+.st-head-scope {
+  margin-left: auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-sm);
+  color: var(--muted-foreground);
+}
+
+/* The head has said what every row under it belongs to. */
+.st-one-scope .st-scope {
+  display: none;
+}
+
+.st-pip.st-plain::before {
+  display: none;
 }
 
 .st-fields {
@@ -597,6 +649,12 @@ textarea.st-input {
   height: 20px;
 }
 
+/* One tone: the coloured marks in grey, those drawn in black alone as they are,
+   turned for a dark ground. */
+.st-logo img:not(.is-mono) {
+  filter: grayscale(1);
+}
+
 /* Logos drawn in black alone are turned for a dark ground. */
 .prov-logo-img.is-mono {
   filter: invert(var(--logo-invert));
@@ -808,6 +866,10 @@ textarea.st-input {
     gap: var(--sp-1);
     overflow-x: auto;
     overflow-y: hidden;
+    /* The line goes on past the window: the bar says so. */
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-hover) transparent;
+    padding-bottom: var(--sp-1);
   }
 
   .st-group {
@@ -821,6 +883,10 @@ textarea.st-input {
 
   .st-group-pages {
     flex-direction: row;
+  }
+
+  .st-sects {
+    display: none;
   }
 
   .st-nav-item {
