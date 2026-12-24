@@ -672,7 +672,8 @@ footer,
   }
 
   .nav-shell {
-    padding: 8px 10px;
+    /* The dialog's own close button lies over the corner. */
+    padding: 8px 56px 8px 10px;
     flex-direction: row;
     align-items: center;
   }
