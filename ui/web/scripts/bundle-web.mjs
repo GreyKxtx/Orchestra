@@ -55,6 +55,7 @@ const order = [
   [webDir, "20-adapter-events.js"],
   [webDir, "30-adapter-asks.js"],
   [webDir, "40-projects.js"],
+  [webDir, "40-chat-actions.js"],
   [webDir, "41-projects-rail.js"],
   [webDir, "42-projects-chrome.js"],
   [webDir, "43-start-screen.js"],
