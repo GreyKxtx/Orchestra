@@ -395,6 +395,7 @@ type customAgentOpts struct {
 	llmClient            llm.Client
 	systemPromptOverride string
 	customTools          []llm.ToolDef // nil = use mode-based selection
+	withheldTools        []string      // on its list, and without consent
 }
 
 // resolveCustomAgentOpts looks up mode in agents: and builds the per-agent
@@ -404,9 +405,10 @@ type customAgentOpts struct {
 // MCP tools are appended to customTools automatically so custom agents get the
 // same MCP access as standard modes.
 // resolveCustomAgentOpts applies an agents: entry named by mode: its prompt,
-// its model, and its tools — those the turn's consent (caps) allows; a tool it
-// names and may not use is left off the list rather than offered and refused.
-func (c *Core) resolveCustomAgentOpts(mode string, caps tools.Capabilities, agentLogger *llm.Logger) (customAgentOpts, error) {
+// its model, and its tools — those the turn's consent (caps) allows, or may yet
+// allow (agent.ListedTools); a tool it names and
+// may not use is left off the list rather than offered and refused.
+func (c *Core) resolveCustomAgentOpts(mode string, caps tools.Capabilities, consent agent.Consent, agentLogger *llm.Logger) (customAgentOpts, error) {
 	result := customAgentOpts{llmClient: c.llmClient}
 	if c.cfg == nil || mode == "" {
 		return result, nil
@@ -429,7 +431,7 @@ func (c *Core) resolveCustomAgentOpts(mode string, caps tools.Capabilities, agen
 	}
 
 	if def.Tools != nil {
-		defs, err := tools.ResolveToolNamesWithPolicy(def.Tools, caps)
+		defs, withheld, err := agent.ListedTools(def.Tools, caps, consent)
 		if err != nil {
 			return result, fmt.Errorf("agent %q: %w", def.Name, err)
 		}
@@ -445,7 +447,15 @@ func (c *Core) resolveCustomAgentOpts(mode string, caps tools.Capabilities, agen
 				break
 			}
 		}
-		result.customTools = defs
+		// An empty list means the mode's own tools, which this agent was not
+		// given.
+		if len(defs) == 0 {
+			if len(withheld) == 0 {
+				return result, fmt.Errorf("agent %q cannot start: none of its tools (%s) is connected", def.Name, strings.Join(def.Tools, ", "))
+			}
+			return result, fmt.Errorf("agent %q cannot start: this run allows none of its tools. %s", def.Name, agent.MissingConsent(withheld))
+		}
+		result.customTools, result.withheldTools = defs, withheld
 	}
 
 	return result, nil

@@ -353,7 +353,7 @@ func (c *Core) switchTurnMode(l *agentLaunch, to agent.Mode, next *agent.Options
 	if err != nil {
 		return nil, protocol.NewError(protocol.InvalidParams, err.Error(), nil)
 	}
-	next.SystemPromptOverride, next.CustomTools = o.SystemPromptOverride, o.CustomTools
+	next.SystemPromptOverride, next.CustomTools, next.WithheldTools = o.SystemPromptOverride, o.CustomTools, o.WithheldTools
 	next.SubtaskRunner = o.SubtaskRunner
 	next.Skills, next.SkillRunner = o.Skills, o.SkillRunner
 	next.PlanPath = o.PlanPath
@@ -504,7 +504,11 @@ func (c *Core) routeTurn(ctx context.Context, p *turnPrep) {
 // agent's when the mode names one, the orchestra planner's for a Lead when
 // one is configured.
 func (c *Core) resolveTurnAgent(p *turnPrep) error {
-	custom, err := c.resolveCustomAgentOpts(p.effectiveMode, tools.Capabilities{Exec: p.allowExec, Web: p.allowWeb, Browser: p.allowBrowser}, p.agentLogger)
+	custom, err := c.resolveCustomAgentOpts(p.effectiveMode, tools.Capabilities{Exec: p.allowExec, Web: p.allowWeb, Browser: p.allowBrowser}, agent.Consent{
+		Asks:      p.spec.PermissionRequester != nil,
+		ExecAllow: p.settings.ExecAllow,
+		Rules:     p.settings.PermissionRules,
+	}, p.agentLogger)
 	if err != nil {
 		return protocol.NewError(protocol.InvalidLLMOutput, err.Error(), nil)
 	}
@@ -598,7 +602,7 @@ func (c *Core) turnOptions(p *turnPrep) (agent.Options, error) {
 		o.ResponseFormat = respFmt
 		o.Mode = agent.Mode(p.effectiveMode)
 		o.SystemPromptOverride = p.custom.systemPromptOverride
-		o.CustomTools = p.custom.customTools
+		o.CustomTools, o.WithheldTools = p.custom.customTools, p.custom.withheldTools
 		o.OnEvent = p.onEvent
 		o.AgentLogger = p.agentLogger
 		o.SubtaskRunner = p.taskRunner

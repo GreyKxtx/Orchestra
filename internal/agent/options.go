@@ -327,6 +327,10 @@ type Options struct {
 	// CustomTools, if non-empty, overrides tools.ListTools() for this agent.
 	// Used to give child agents a restricted tool set.
 	CustomTools []llm.ToolDef
+	// WithheldTools are the tools the agent's own list names and CustomTools
+	// lacks for want of consent (ListedTools). A call may still get one from a
+	// permission rule; without it the refusal says what is missing.
+	WithheldTools []string
 
 	// ExtraTools are appended to the standard tool list (e.g. MCP server tools).
 	// Ignored when CustomTools is set.

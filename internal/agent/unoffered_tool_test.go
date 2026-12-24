@@ -146,3 +146,33 @@ func TestANameThatIsNoToolStaysUnknown(t *testing.T) {
 		t.Errorf("%s", got)
 	}
 }
+
+// A turn that may start a command in the background may read and stop it.
+func TestBashOutputAndKillGoWithBash(t *testing.T) {
+	allow := func(tool string) []config.PermissionRule {
+		return []config.PermissionRule{{Tool: tool, Action: "allow"}}
+	}
+	var bash []llm.ToolDef
+	for _, d := range tools.ListTools(tools.Capabilities{Exec: true}) {
+		if d.Function.Name == "bash" {
+			bash = append(bash, d)
+		}
+	}
+	for name, row := range map[string]struct {
+		opts Options
+		runs bool
+	}{
+		"a rule for bash":           {Options{Mode: ModeBuild, PermissionRules: allow("bash")}, true},
+		"a list with bash":          {Options{Mode: ModeBuild, AllowExec: true, CustomTools: bash}, true},
+		"no consent":                {Options{Mode: ModeBuild}, false},
+		"a rule for something else": {Options{Mode: ModeBuild, PermissionRules: allow("webfetch")}, false},
+		"a mode without bash":       {Options{Mode: ModeExplore, PermissionRules: allow("bash")}, false},
+	} {
+		for _, tool := range []string{"bash.output", "bash.kill"} {
+			got := runCalls(t, row.opts, toolCall("c", tool, `{"bg_id":"none"}`))["c"]
+			if ran := !strings.Contains(got, `"status":"denied"`); ran != row.runs {
+				t.Errorf("%s: %s: %s", name, tool, got)
+			}
+		}
+	}
+}

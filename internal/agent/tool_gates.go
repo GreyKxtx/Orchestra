@@ -168,7 +168,7 @@ func (a *Agent) gateExecConsent(ctx context.Context, c *gateCall, _ []llm.Messag
 		if len(a.opts.ExecAllow) > 0 {
 			return fmt.Sprintf("exec.run: command %q is not covered by the allowlist: %s", cmd, why)
 		}
-		return "exec.run requires user consent (use --allow-exec or configure exec.allow)"
+		return "bash requires user consent (use --allow-exec or configure exec.allow)"
 	}
 	return ""
 }
