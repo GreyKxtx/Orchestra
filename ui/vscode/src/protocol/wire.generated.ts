@@ -20,6 +20,7 @@ export const METHODS = [
   "agents.delete",
   "agents.list",
   "agents.upsert",
+  "attachments.get",
   "attachments.store",
   "core.health",
   "index.configure",
@@ -101,6 +102,7 @@ export const EVENT_TYPES = [
   "tool_call_start",
   "tool_call_delta",
   "tool_call_completed",
+  "tool_call_ready",
   "step_done",
   "pending_ops",
   "recoverable_error",
@@ -162,6 +164,25 @@ export interface AttachmentsStoreResult {
   size: number;
 }
 
+// ── protocol/wire/attachments_get.go ──
+
+/**
+ * AttachmentsGetParams names a picture kept under .orchestra/attachments: the
+ * path as an event or a chat row gave it. (ProtocolVersion 29.)
+ */
+export interface AttachmentsGetParams {
+  path: string;
+}
+
+/**
+ * AttachmentsGetResult is the picture: its type as the content says, and the
+ * bytes in base64.
+ */
+export interface AttachmentsGetResult {
+  mime: string;
+  data: string;
+}
+
 // ── protocol/wire/events.go ──
 
 /** UserMessage is the Data of a user_message event. */
@@ -215,6 +236,19 @@ export interface AgentEvent {
   args_delta?: string;
   diagnostics?: ToolDiagnostic[];
   /**
+   * What a call touches, on tool_call_ready and tool_call_completed; absent
+   * when the tool touches no one place, or one outside the project.
+   */
+  target?: ToolTarget;
+  /**
+   * On tool_call_completed: ExitCode of a command that ended with one,
+   * DurationMS of the tool's own run, without the wait for the person, and
+   * the pictures the call left in the project. (ProtocolVersion 29.)
+   */
+  exit_code?: number;
+  duration_ms?: number;
+  attachments?: EventAttachment[];
+  /**
    * Child scope: Scope is "child" on every event a subagent emits and on
    * the child_* events, with the task and its parent.
    */
@@ -264,6 +298,33 @@ export interface ToolDiagnostic {
   severity: string;
   source?: string;
   message: string;
+}
+
+/** ToolTarget is the place a tool call works on and what it does there. */
+export interface ToolTarget {
+  /**
+   * Path is relative to project_root, with forward slashes. Absent when the
+   * call names no one file or folder (a command, a search of the project).
+   * A rename's is the new name.
+   */
+  path?: string;
+  /**
+   * StartLine and EndLine are 1-based and inclusive, present only when the
+   * call's result says them.
+   */
+  start_line?: number;
+  end_line?: number;
+  /** Action is read | edit | create | delete | run | search. */
+  action: string;
+}
+
+/**
+ * EventAttachment is a file a call left in the project: Path relative to
+ * project_root, read with attachments.get.
+ */
+export interface EventAttachment {
+  path: string;
+  mime: string;
 }
 
 /**
@@ -405,6 +466,11 @@ export interface ExecOutputChunk {
   chunk: string;
   session_id?: string;
   turn_id?: string;
+  /**
+   * ToolCallID names the command's call, to tell the output of two apart.
+   * (ProtocolVersion 29.)
+   */
+  tool_call_id?: string;
   /** Child scope, as on AgentEvent, when a subagent's command is running. */
   scope?: string;
   task_id?: string;
@@ -1198,6 +1264,11 @@ export interface SessionSearchParams {
 /** SessionTrajectoryParams selects the session whose log to read. */
 export interface SessionTrajectoryParams {
   session_id: string;
+  /**
+   * TurnID, when set, asks for that turn's events only; an unknown one has
+   * none. (ProtocolVersion 29.)
+   */
+  turn_id?: string;
 }
 
 // ── protocol/wire/session_meta.go ──
@@ -1421,6 +1492,7 @@ export interface MethodSignatures {
   "project.check": { params: ProjectCheckParams; result: unknown };
   "project.accept": { params: ProjectAcceptParams; result: ProjectAcceptResult };
   "attachments.store": { params: AttachmentsStoreParams; result: AttachmentsStoreResult };
+  "attachments.get": { params: AttachmentsGetParams; result: AttachmentsGetResult };
   "workflow.list": { params: WorkflowListParams; result: WorkflowListResult };
   "workflow.run": { params: unknown; result: WorkflowRunResult };
   "skill.list": { params: SkillListParams; result: SkillListResult };

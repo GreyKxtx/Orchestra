@@ -66,6 +66,7 @@ const (
 	MethodProjectAccept = "project.accept"
 
 	MethodAttachmentsStore = "attachments.store"
+	MethodAttachmentsGet   = "attachments.get"
 
 	MethodWorkflowList = "workflow.list"
 	MethodWorkflowRun  = "workflow.run"
@@ -112,7 +113,7 @@ var methods = []string{
 	MethodAgentsList, MethodAgentsUpsert, MethodAgentsDelete,
 	MethodIndexStatus, MethodIndexConfigure, MethodIndexRebuild, MethodIndexEmbed, MethodIndexGraph, MethodIndexOutline,
 	MethodProjectCheck, MethodProjectAccept,
-	MethodAttachmentsStore,
+	MethodAttachmentsStore, MethodAttachmentsGet,
 	MethodWorkflowList, MethodWorkflowRun, MethodSkillList, MethodSkillInvoke,
 	MethodLessonRuleRespond,
 	MethodCancelRequest,

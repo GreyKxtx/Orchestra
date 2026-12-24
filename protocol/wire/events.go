@@ -13,14 +13,18 @@ const (
 	EventToolCallStart     = "tool_call_start"
 	EventToolCallDelta     = "tool_call_delta"
 	EventToolCallCompleted = "tool_call_completed"
-	EventStepDone          = "step_done"
-	EventPendingOps        = "pending_ops"
-	EventRecoverableError  = "recoverable_error"
-	EventDone              = "done"
-	EventError             = "error"
-	EventTodosUpdated      = "todos_updated"
-	EventStepUsage         = "step_usage"
-	EventContextEstimate   = "context_estimate"
+	// EventToolCallReady says a call's arguments are whole: it is about to be
+	// checked and run. It carries the Target, never the arguments.
+	// (ProtocolVersion 29.)
+	EventToolCallReady    = "tool_call_ready"
+	EventStepDone         = "step_done"
+	EventPendingOps       = "pending_ops"
+	EventRecoverableError = "recoverable_error"
+	EventDone             = "done"
+	EventError            = "error"
+	EventTodosUpdated     = "todos_updated"
+	EventStepUsage        = "step_usage"
+	EventContextEstimate  = "context_estimate"
 
 	// EventModeRoute says which mode a mode=agent turn was routed to (Data: ModeRoute).
 	EventModeRoute = "mode_route"
@@ -60,7 +64,7 @@ type TurnStarted struct {
 // EventTypes lists every AgentEvent.Type the core sends.
 func EventTypes() []string {
 	return []string{
-		EventMessageDelta, EventReasoningDelta, EventToolCallStart, EventToolCallDelta, EventToolCallCompleted,
+		EventMessageDelta, EventReasoningDelta, EventToolCallStart, EventToolCallDelta, EventToolCallCompleted, EventToolCallReady,
 		EventStepDone, EventPendingOps, EventRecoverableError, EventDone, EventError, EventTodosUpdated,
 		EventStepUsage, EventContextEstimate, EventModeRoute,
 		EventChildStarted, EventChildQueued, EventChildDone, EventAgentMessage, EventWorkordersRelayed, EventIntegrationVerify,
@@ -97,6 +101,15 @@ type AgentEvent struct {
 	ToolCallIndex int              `json:"tool_call_index"`
 	ArgsDelta     string           `json:"args_delta,omitempty"`
 	Diagnostics   []ToolDiagnostic `json:"diagnostics,omitempty"`
+	// What a call touches, on tool_call_ready and tool_call_completed; absent
+	// when the tool touches no one place, or one outside the project.
+	Target *ToolTarget `json:"target,omitempty"`
+	// On tool_call_completed: ExitCode of a command that ended with one,
+	// DurationMS of the tool's own run, without the wait for the person, and
+	// the pictures the call left in the project. (ProtocolVersion 29.)
+	ExitCode    *int              `json:"exit_code,omitempty"`
+	DurationMS  *int64            `json:"duration_ms,omitempty"`
+	Attachments []EventAttachment `json:"attachments,omitempty"`
 
 	// Child scope: Scope is "child" on every event a subagent emits and on
 	// the child_* events, with the task and its parent.
@@ -170,6 +183,37 @@ type ToolDiagnostic struct {
 	Severity  string `json:"severity"`
 	Source    string `json:"source,omitempty"`
 	Message   string `json:"message"`
+}
+
+// ToolTarget.Action values.
+const (
+	ActionRead   = "read"
+	ActionEdit   = "edit"
+	ActionCreate = "create"
+	ActionDelete = "delete"
+	ActionRun    = "run"
+	ActionSearch = "search"
+)
+
+// ToolTarget is the place a tool call works on and what it does there.
+type ToolTarget struct {
+	// Path is relative to project_root, with forward slashes. Absent when the
+	// call names no one file or folder (a command, a search of the project).
+	// A rename's is the new name.
+	Path string `json:"path,omitempty"`
+	// StartLine and EndLine are 1-based and inclusive, present only when the
+	// call's result says them.
+	StartLine int `json:"start_line,omitempty"`
+	EndLine   int `json:"end_line,omitempty"`
+	// Action is read | edit | create | delete | run | search.
+	Action string `json:"action"`
+}
+
+// EventAttachment is a file a call left in the project: Path relative to
+// project_root, read with attachments.get.
+type EventAttachment struct {
+	Path string `json:"path"`
+	MIME string `json:"mime"`
 }
 
 // PendingOps is the Data of a pending_ops event: the internal ops a turn
@@ -295,6 +339,9 @@ type ExecOutputChunk struct {
 	Chunk     string `json:"chunk"`
 	SessionID string `json:"session_id,omitempty"`
 	TurnID    string `json:"turn_id,omitempty"`
+	// ToolCallID names the command's call, to tell the output of two apart.
+	// (ProtocolVersion 29.)
+	ToolCallID string `json:"tool_call_id,omitempty"`
 	// Child scope, as on AgentEvent, when a subagent's command is running.
 	Scope            string `json:"scope,omitempty"`
 	TaskID           string `json:"task_id,omitempty"`

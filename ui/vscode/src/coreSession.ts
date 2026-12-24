@@ -1226,6 +1226,10 @@ function normalizeAgentEvent(params: unknown): AgentEventParams | undefined {
     tool_call_index: num("tool_call_index"),
     args_delta: str("args_delta"),
     diagnostics,
+    target: parseTarget(p.target),
+    exit_code: num("exit_code"),
+    duration_ms: num("duration_ms"),
+    attachments: parseAttachments(p.attachments),
     scope: str("scope"),
     task_id: str("task_id"),
     parent_tool_call_id: str("parent_tool_call_id"),
@@ -1251,6 +1255,32 @@ function normalizeAgentEvent(params: unknown): AgentEventParams | undefined {
     files: num("files"),
     summary: str("summary"),
   } satisfies Record<keyof AgentEventParams, unknown>;
+}
+
+function parseTarget(item: unknown): AgentEventParams["target"] {
+  if (!item || typeof item !== "object") {
+    return undefined;
+  }
+  const t = item as Record<string, unknown>;
+  if (typeof t.action !== "string") {
+    return undefined;
+  }
+  return {
+    action: t.action,
+    path: typeof t.path === "string" ? t.path : undefined,
+    start_line: typeof t.start_line === "number" ? t.start_line : undefined,
+    end_line: typeof t.end_line === "number" ? t.end_line : undefined,
+  };
+}
+
+function parseAttachments(items: unknown): AgentEventParams["attachments"] {
+  if (!Array.isArray(items)) {
+    return undefined;
+  }
+  return items.flatMap((item) => {
+    const a = (item ?? {}) as Record<string, unknown>;
+    return typeof a.path === "string" && typeof a.mime === "string" ? [{ path: a.path, mime: a.mime }] : [];
+  });
 }
 
 function parseDiagnostic(item: unknown): ToolDiagnosticPayload | undefined {

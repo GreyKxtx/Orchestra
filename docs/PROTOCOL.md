@@ -26,6 +26,7 @@
   - `tool.call` с `git.commit` принимает `only: true` — в коммит идут только файлы из `add` (см. `tool.call`).
   - `context_estimate`: в `breakdown` вместо `rules` — `project_doc` и `memory`, вместо `conversation` — `files`, `commands`, `web`, `summary` и `messages`. Часть с незнакомым `key` клиент показывает по её `label`.
   - `session.message` принимает `access` — уровень доступа хода: `ask` | `auto` | `full`. То, что уровень оставляет человеку, приходит в `permission/request` с `kind: "risk"`. Без `access` всё как раньше, и такого вопроса не бывает.
+  - `agent/event`: новый тип `tool_call_ready`; поле `target` у него и у `tool_call_completed`; у `tool_call_completed` ещё `exit_code`, `duration_ms`, `attachments`. `exec/output_chunk` называет свой вызов (`tool_call_id`). `session.trajectory` принимает `turn_id`. `attachments.get` отдаёт картинку из `.orchestra/attachments`; снимки браузера теперь сохраняются туда.
 - **v28** (2026-12-22): состояние проекта. `project.check` проверяет проект по графу кода и отвечает итогом по критериям и одним списком находок; `project.accept` помечает находку как задуманную. Модель в проверке не участвует. Клиенту v27 ничего менять не нужно.
 - **v27** (2026-12-22): ответ хода записывает core. До этого в `ui_messages` он клал только сообщение пользователя, а ответ собирал и присылал обратно через `session.ui_sync` тот клиент, который его показывал; закрытое окно или обрыв связи — и ответа в чате нет. Теперь строки ответа появляются в сессии по мере хода, а `session.ui_sync` сливает собственные строки клиента и разговор не меняет, так что клиент v25/v26, присылающий весь чат, ничего не теряет и не удваивает. Новое: событие `turn_started` (`{turn_id, ui_message_index}`), поле `turn_id` у строк `ui_messages`, `running_turn_id` в `session.get`, `turn_paths` в `pending_ops` и `session.get.pending` (какие из ждущих правок сделал сам ход), `session_id` / `turn_id` в `permission/request` и `question/ask`. Всё это — дополнительные поля; клиент, который их не знает, работает как раньше.
 - **v26** (2026-10): `session.interject` — сообщение идущему ходу; событие `user_message` говорит, что оно дошло до модели.
@@ -881,6 +882,16 @@ Response `result`:
 }
 ```
 
+**Что и где делает вызов (v29+).** Все поля необязательны; клиент, который их не знает, работает как раньше.
+
+- `tool_call_ready` — аргументы вызова разобраны; приходит один раз на вызов, до того как его проверят, спросят о нём или откажут. Несёт `tool_call_id`, `tool_call_name` и `target`. Самих аргументов в нём нет: там бывают тексты файлов и секреты. Согласия он не даёт и не просит.
+- `target` (у `tool_call_ready` и `tool_call_completed`): `{path?, start_line?, end_line?, action}`. `action`: `read` (`read`), `create` или `edit` (`write` — `create`, когда файла для этого хода не было, с учётом его непринятых правок), `edit` (`edit`, `fs.rename` с новым именем), `delete` (`fs.delete`), `search` (`grep`, `glob`, `symbols`, `explore`), `run` (`bash`, без пути). `path` — от корня проекта с прямыми слэшами; его нет, когда вызов не называет одного места (поиск по всему проекту, по нескольким путям). У прочих инструментов `target` нет. Его нет и тогда, когда вызов называет путь вне проекта — сам по себе или через ссылку.
+- `start_line`, `end_line` (с 1, включительно) — только у `tool_call_completed` удавшихся `write` и `edit`: строки, которые инструмент назвал изменёнными. Когда строки только убраны, есть один `start_line`.
+- `exit_code` — только у команды, которая сама завершилась с кодом; у остановленной, прерванной по времени и фоновой его нет.
+- `duration_ms` — время самого инструмента, без ожидания ответа человека. Нет у вызова, который не выполнялся (отказ, пропуск), у инструментов, которые спрашивают человека или ждут другого агента, а тот может спросить: `question`, `plan_exit`, `mode_switch`, `contract_freeze`, `update_working_state`, `task`, `task_wait`, `skill_invoke`, `send_message`, `agent_post`, а также у вызова `mcp:*`, во время которого сервер спросил человека (согласие на sampling или elicitation).
+- `attachments` — `[{path, mime}]`: снимок `browser.screenshot`, сохранённый в `.orchestra/attachments/` (и в прогоне без `apply`: это запись чата, а не правка проекта). Читается `attachments.get`. Те же `attachments` лежат у блока инструмента в `ui_messages`. Модель получает от инструмента то же, что и раньше. Снимок живёт, пока его называет хоть один сохранённый чат (в сообщениях или в журнале событий: снимок субагента есть только там): удаление чата (`session.close`, очистка по `retention.sessions`) убирает его снимки, кроме тех, что называет другой чат, например ветка; снимок крупнее 10 МБ не сохраняется и не называется. Снимок, оставшийся без чата, core убирает при запуске, когда ему больше недели. Если другой чат не прочитать, снимок остаётся. Файлы, приложенные человеком, по-прежнему убираются при запуске, когда им больше недели.
+- `exec/output_chunk` несёт `tool_call_id` своей команды.
+
 **Непринятые правки (pending).** Всё, что ход оставил staged и чего нет на диске, ждёт решения пользователя: `session.apply_pending` или `session.discard_pending`. Это верно для хода, закончившегося как угодно, — ошибкой, отменой, остановкой по лимиту.
 
 - Следующее сообщение непринятые правки не сбрасывает: модель читает и меняет файлы поверх них, а в начале хода получает `<pending_edits>` — список этих файлов. После хода pending — объединение прежних и новых правок, одна запись на файл, diff считается от диска.
@@ -1051,6 +1062,7 @@ Response `result`:
 `params`:
 
 - `session_id` (string) — обязателен, непустой после `TrimSpace`
+- `turn_id` (string, optional; v29+) — только события этого хода: те, что его называют, и не называющие никакого, пока он шёл. Без поля — всё. Неизвестный ход — `events: []`, не ошибка.
 
 Response `result`:
 
@@ -1186,6 +1198,21 @@ Response `result`:
 - `size` (int) — байт записано
 
 Ошибки: `InvalidParams` для пустых, не-base64 и слишком больших данных; `PathTraversal`, если итоговый путь вышел бы за корень (по построению не случается).
+
+### `attachments.get`
+
+v29+. Отдаёт картинку из `<workspace>/.orchestra/attachments/`; только читает.
+
+`params`:
+
+- `path` (string) — путь, как его назвали событие или строка чата: от корня проекта (`.orchestra/attachments/…`) или абсолютный внутри этой папки (так отвечает `attachments.store`).
+
+Response `result`:
+
+- `mime` (string) — по содержимому, а не по имени: `image/png`, `image/jpeg`, `image/gif`, `image/webp`, `image/bmp`
+- `data` (string) — содержимое в base64
+
+Ошибки: `PathTraversal` — путь вне папки, с `..`, с другим регистром имени папки, через ссылку, ведущую из неё, или не файл; `NotFound` — файла нет; `InvalidParams` — не картинка или больше 10 МБ.
 
 ## Ошибки
 
@@ -1373,7 +1400,8 @@ The params are `wire.AgentEvent` (protocol/wire/events.go; `AgentEvent` in the g
 | `reasoning_delta` | LLM streamed a token of its visible reasoning; what a model writes between `<think>` tags at the start of its text comes as this too | `content` |
 | `tool_call_start` | LLM declared intent to call a tool | `tool_call_name`, `tool_call_id` |
 | `tool_call_delta` | More argument bytes for in-progress call | `args_delta` |
-| `tool_call_completed` | Agent loop finished `tools.Call` | `tool_call_name`, `tool_call_id`, `content` (truncated preview, 256 bytes) |
+| `tool_call_ready` | The call's arguments are whole; it has not been checked or run yet (v29) | `tool_call_name`, `tool_call_id`, `target` — never the arguments |
+| `tool_call_completed` | Agent loop finished `tools.Call` | `tool_call_name`, `tool_call_id`, `content` (truncated preview, 256 bytes); v29: `target`, `exit_code`, `duration_ms`, `attachments` — see «Что и где делает вызов» |
 | `step_done` | End of one agent loop iteration | `content` ∈ {tool_call, final, invalid, final_retry} |
 | `pending_ops` | Agent finalized patches (dry-run or pre-apply) | `data` = `{ops: [...], diff: [{path, before, after}], applied: bool, turn_paths: [...]}`; see «Непринятые правки» for `turn_paths` (v27) |
 | `step_usage` | Provider reported token usage for a completed LLM call | `data` = `{prompt_tokens, completion_tokens, total_tokens, cached_prompt_tokens, cache_write_tokens, cost_usd, context_tokens?}` — measured, provider-reported numbers only; `context_tokens` is the window of the model the agent ran on (the gauge's ceiling), absent when unknown |
@@ -1396,6 +1424,7 @@ Streamed during `bash` (alias for `exec.run`) tool execution. The params are `wi
 | `chunk` | string | Raw stdout/stderr chunk |
 | `session_id` | string | Present for `session.message` turns; omitted for one-shot `agent.run` |
 | `turn_id` | string | Sortable id for this turn |
+| `tool_call_id` | string | The command's call, as on `agent/event` (v29) |
 | `scope`, `task_id`, `parent_tool_call_id`, `subagent_type` | optional | Child scope, as on `agent/event`, when a subagent's command is running |
 
 ### `workflow/stage_start` (v4+)

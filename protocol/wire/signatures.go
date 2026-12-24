@@ -73,6 +73,7 @@ var signatures = []Signature{
 	{MethodProjectAccept, "ProjectAcceptParams", "ProjectAcceptResult"},
 
 	{MethodAttachmentsStore, "AttachmentsStoreParams", "AttachmentsStoreResult"},
+	{MethodAttachmentsGet, "AttachmentsGetParams", "AttachmentsGetResult"},
 
 	{MethodWorkflowList, "WorkflowListParams", "WorkflowListResult"},
 	{MethodWorkflowRun, "", "WorkflowRunResult"},

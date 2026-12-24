@@ -112,4 +112,7 @@ type SessionSearchParams struct {
 // SessionTrajectoryParams selects the session whose log to read.
 type SessionTrajectoryParams struct {
 	SessionID string `json:"session_id"`
+	// TurnID, when set, asks for that turn's events only; an unknown one has
+	// none. (ProtocolVersion 29.)
+	TurnID string `json:"turn_id,omitempty"`
 }

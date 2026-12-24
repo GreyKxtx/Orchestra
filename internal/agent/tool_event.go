@@ -1,39 +1,161 @@
 package agent
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
+	"sync/atomic"
+	"time"
 	"unicode/utf8"
 
 	"github.com/orchestra/orchestra/internal/agent/format"
+	"github.com/orchestra/orchestra/internal/attachments"
+	"github.com/orchestra/orchestra/internal/permission"
 	"github.com/orchestra/orchestra/llm"
+	"github.com/orchestra/orchestra/protocol/wire"
 )
 
 const toolCompletedPreviewMax = 256
 
-// reportCallSkipped tells the UI that a call it saw begin was not run, and why.
-// "skipped: " is what every client reads that from, as "error: " is a failure.
-func (a *Agent) reportCallSkipped(step int, name, toolCallID, why string) {
-	a.reportCallEnd(step, llm.StreamEvent{
-		Kind:         llm.StreamEventToolCallCompleted,
+// callReport is one call's way to the client: what is known of it so far,
+// which its events carry.
+type callReport struct {
+	step     int
+	id, name string
+	info     CallInfo
+}
+
+// announceCall says a call's arguments are whole, before anything checks or
+// runs it, and starts its report. The event carries the target and never the
+// arguments: they can hold file text and secrets.
+func (a *Agent) announceCall(ctx context.Context, step int, name, toolCallID string, input json.RawMessage) *callReport {
+	r := &callReport{step: step, id: toolCallID, name: name}
+	r.info.Target = a.toolTarget(ctx, name, input)
+	a.emitCall(r, llm.StreamEvent{
+		Kind:         llm.StreamEventToolCallReady,
 		ToolCallName: name,
 		ToolCallID:   toolCallID,
+	})
+	return r
+}
+
+func (a *Agent) emitCall(r *callReport, ev llm.StreamEvent) {
+	if a.opts.OnEvent == nil {
+		return
+	}
+	info := r.info
+	_ = format.SafeRun("OnEvent "+string(ev.Kind), func() {
+		a.opts.OnEvent(AgentEvent{Step: r.step, Stream: ev, Call: &info})
+	})
+}
+
+// reportCallEnd sends the call's tool_call_completed: what came of it.
+func (a *Agent) reportCallEnd(r *callReport, out []byte, callErr error) {
+	a.emitCall(r, toolCallCompletedStreamEvent(r.name, r.id, out, callErr))
+}
+
+// reportCallSkipped tells the UI that a call it saw begin was not run, and why.
+// "skipped: " is what every client reads that from, as "error: " is a failure.
+func (a *Agent) reportCallSkipped(r *callReport, why string) {
+	a.emitCall(r, llm.StreamEvent{
+		Kind:         llm.StreamEventToolCallCompleted,
+		ToolCallName: r.name,
+		ToolCallID:   r.id,
 		Content:      "skipped: " + why,
 	})
 }
 
 // reportCallDenied tells the UI that a gate or a hook refused a call. Its row
 // spins until the step is over otherwise.
-func (a *Agent) reportCallDenied(step int, name, toolCallID, reason string) {
-	a.reportCallEnd(step, toolCallCompletedStreamEvent(name, toolCallID, nil, errors.New("denied: "+reason)))
+func (a *Agent) reportCallDenied(r *callReport, reason string) {
+	a.reportCallEnd(r, nil, errors.New("denied: "+reason))
 }
 
-func (a *Agent) reportCallEnd(step int, ev llm.StreamEvent) {
-	if a.opts.OnEvent == nil {
+// noDuration is the time of a call that waited for the person for a time
+// nobody measured.
+const noDuration = time.Duration(-1)
+
+// ran records a call that the runtime ran to its end, well or not: how long
+// the tool itself took (noDuration leaves it out, as it does for a tool that
+// waits on others), and what a successful one left to tell. ctx is the
+// call's: a command of a stopped turn has no code of its own.
+func (a *Agent) ran(ctx context.Context, r *callReport, took time.Duration, out []byte, callErr error) {
+	if took >= 0 {
+		ms := took.Milliseconds()
+		r.info.DurationMS = &ms
+	}
+	if callErr != nil {
 		return
 	}
-	_ = format.SafeRun("OnEvent ToolCallCompleted", func() {
-		a.opts.OnEvent(AgentEvent{Step: step, Stream: ev})
-	})
+	switch r.name {
+	case "write", "edit":
+		r.info.Target = linesFromResult(r.info.Target, out)
+	case "bash":
+		var res struct {
+			ExitCode *int `json:"exit_code"`
+		}
+		// Negative is a process ended by a signal, not one that ended.
+		if ctx.Err() == nil && json.Unmarshal(out, &res) == nil && res.ExitCode != nil && *res.ExitCode >= 0 {
+			r.info.ExitCode = res.ExitCode
+		}
+	case "browser.screenshot":
+		r.info.Attachments = a.keepShot(out)
+	}
+}
+
+// keepShot keeps a browser screenshot in the project, so that the chat can
+// show it. The model's result is not touched, and a picture that cannot be
+// kept does not fail the call.
+func (a *Agent) keepShot(out []byte) []wire.EventAttachment {
+	var res struct {
+		Image string `json:"image"`
+	}
+	if json.Unmarshal(out, &res) != nil {
+		return nil
+	}
+	data, ok := attachments.DecodeImage(res.Image)
+	if !ok {
+		return nil
+	}
+	rel, mime, err := attachments.SaveShot(a.tools.WorkspaceRoot(), data)
+	if err != nil {
+		a.logf("browser screenshot not kept: %v", err)
+		return nil
+	}
+	return []wire.EventAttachment{{Path: rel, MIME: mime}}
+}
+
+// consentClock counts the time a running tool spends waiting for the person,
+// whom it can ask by itself: a language server to install.
+type consentClock struct {
+	permission.Requester
+	waited atomic.Int64
+}
+
+func (c *consentClock) RequestPermission(ctx context.Context, req permission.Request) (permission.Response, error) {
+	start := time.Now()
+	defer func() { c.waited.Add(int64(time.Since(start))) }()
+	return c.Requester.RequestPermission(ctx, req)
+}
+
+// timed runs one tool call and says how long the tool itself took.
+func timed(ctx context.Context, call func(context.Context) ([]byte, error)) ([]byte, time.Duration, error) {
+	var clock *consentClock
+	if r := permission.RequesterFrom(ctx); r != nil {
+		clock = &consentClock{Requester: r}
+		ctx = permission.WithRequester(ctx, clock)
+	}
+	ctx, unmeasured := permission.WithWaitMark(ctx)
+	start := time.Now()
+	out, err := call(ctx)
+	took := time.Since(start)
+	if clock != nil {
+		took -= time.Duration(clock.waited.Load())
+	}
+	if unmeasured.Load() {
+		took = noDuration
+	}
+	return out, took, err
 }
 
 const (

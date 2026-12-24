@@ -1,6 +1,7 @@
 package core
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"strings"
@@ -53,6 +54,9 @@ func (c *Core) SessionTrajectory(p SessionTrajectoryParams) (*SessionTrajectoryR
 		fmt.Fprintf(os.Stderr, "core: session %s event log: %d unreadable line(s) left out\n", id, log.Unreadable)
 	}
 	events, recorded := log.Events, log.Recorded
+	if turn := strings.TrimSpace(p.TurnID); turn != "" {
+		events = turnEvents(events, turn)
+	}
 	if !recorded {
 		// No sidecar yet. If the session exists and is empty, the log is
 		// simply not born: the first agent launch creates it. Saying
@@ -72,6 +76,34 @@ func (c *Core) SessionTrajectory(p SessionTrajectoryParams) (*SessionTrajectoryR
 		events = []trajectory.Event{}
 	}
 	return &SessionTrajectoryResult{Recorded: recorded, Events: events, Unreadable: log.Unreadable}, nil
+}
+
+// turnEvents are the events of one turn: those that name it, and, of those
+// that name none, the ones sent while it ran.
+func turnEvents(events []trajectory.Event, turnID string) []trajectory.Event {
+	out := []trajectory.Event{}
+	open := ""
+	for _, ev := range events {
+		var data struct {
+			TurnID string `json:"turn_id"`
+		}
+		// Data that does not parse names no turn.
+		_ = json.Unmarshal(ev.Data, &data)
+		if ev.Type == trajectory.TypeTurnStart {
+			open = data.TurnID
+		}
+		of := data.TurnID
+		if of == "" {
+			of = open
+		}
+		if of == turnID {
+			out = append(out, ev)
+		}
+		if ev.Type == trajectory.TypeTurnEnd && data.TurnID == open {
+			open = ""
+		}
+	}
+	return out
 }
 
 // sessionHasNothingToRecordLocked reports whether this session could not yet

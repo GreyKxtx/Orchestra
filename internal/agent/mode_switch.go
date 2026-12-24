@@ -162,7 +162,8 @@ func buildOffers(name string, allowExec bool) bool {
 
 // switchForRefusedCall asks the user to switch when the call was refused for
 // the mode's sake. handled reports that the call was answered here.
-func (a *Agent) switchForRefusedCall(ctx context.Context, history *[]llm.Message, tc ToolCall, name, toolCallID string, steps int, reason string) (serialToolOutcome, bool) {
+func (a *Agent) switchForRefusedCall(ctx context.Context, history *[]llm.Message, tc ToolCall, report *callReport, reason string) (serialToolOutcome, bool) {
+	name, toolCallID, steps := report.name, report.id, report.step
 	target := a.modeSwitchTarget(name, tc.Input)
 	if target == "" {
 		return serialToolOutcome{}, false
@@ -177,9 +178,7 @@ func (a *Agent) switchForRefusedCall(ctx context.Context, history *[]llm.Message
 	if res.err != nil {
 		content = formatToolErrorJSON(name, tc.Input, res.err)
 	}
-	if a.opts.OnEvent != nil {
-		a.opts.OnEvent(AgentEvent{Step: steps, Stream: toolCallCompletedStreamEvent(name, toolCallID, []byte(content), res.err)})
-	}
+	a.reportCallEnd(report, []byte(content), res.err)
 	*history = append(*history, llm.Message{Role: llm.RoleTool, ToolCallID: toolCallID, Content: content})
 	if res.early != nil {
 		return serialToolOutcome{EarlyResult: res.early}, true

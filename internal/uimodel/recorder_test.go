@@ -195,3 +195,32 @@ func TestTurnRecorder_FinishIsTheEnd(t *testing.T) {
 		t.Fatalf("rows = %+v", rows)
 	}
 }
+
+// Two commands of one step print at once, and each chunk names its call.
+func TestTurnRecorder_OutputGoesToTheCallItNames(t *testing.T) {
+	now := time.Now()
+	r := uimodel.NewTurnRecorder("t", now)
+	for _, id := range []string{"c1", "c2"} {
+		r.Event(now, wire.AgentEvent{Type: wire.EventToolCallStart, ToolCallID: id, ToolCallName: "bash"})
+	}
+	r.ExecOutput(now, wire.ExecOutputChunk{ToolCallID: "c1", Chunk: "one"})
+	r.ExecOutput(now, wire.ExecOutputChunk{ToolCallID: "c2", Chunk: "two"})
+	// A core before the field says the step only.
+	r.ExecOutput(now, wire.ExecOutputChunk{Chunk: "!"})
+	tools := r.Rows()[0].Segments[0].Tools
+	if tools[0].Result != "one" || tools[1].Result != "two!" {
+		t.Fatalf("results %q and %q", tools[0].Result, tools[1].Result)
+	}
+}
+
+func TestTurnRecorder_KeepsACallsAttachments(t *testing.T) {
+	now := time.Now()
+	r := uimodel.NewTurnRecorder("t", now)
+	r.Event(now, wire.AgentEvent{Type: wire.EventToolCallCompleted, ToolCallID: "s", ToolCallName: "browser.screenshot",
+		Content: "{}", Attachments: []wire.EventAttachment{{Path: "p.png", MIME: "image/png"}}})
+	back := uimodel.FromSessionfile(uimodel.ToSessionfile(r.Rows()))
+	got := back[0].Segments[0].Tools[0].Attachments
+	if len(got) != 1 || got[0] != (uimodel.ToolAttachment{Path: "p.png", MIME: "image/png"}) {
+		t.Fatalf("attachments %+v", got)
+	}
+}
