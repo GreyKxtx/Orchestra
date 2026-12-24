@@ -46,7 +46,7 @@ func shown(score *float64) string {
 }
 
 func TestScore_Table(t *testing.T) {
-	whole := seen{complexity: true, packages: 107}
+	whole := seen{complexity: true, packages: 107, described: 107}
 	untested := whole
 	untested.withoutTests = 12
 	undocumented := whole
@@ -93,7 +93,7 @@ func TestScore_EightCategoriesAndTheirMean(t *testing.T) {
 	findings := append(cyclesOf(1), heavyOf(23)...)
 	findings = append(findings, found(arch.CriterionArch, arch.KindCycle, arch.LevelProblem, arch.StatusAccepted, 2)...)
 	findings[0].Status = arch.StatusNew
-	list, total, checked := score(findings, seen{complexity: true, packages: 10, withoutTests: 5})
+	list, total, checked := score(findings, seen{complexity: true, packages: 10, withoutTests: 5, described: 10})
 	var names []string
 	for _, c := range list {
 		names = append(names, c.Name)

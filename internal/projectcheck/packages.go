@@ -22,6 +22,7 @@ type source struct {
 	ckg.ProjectFile
 	lines           int
 	test, generated bool
+	unreadable      bool // nothing below is known of it, and lines is 0
 	// Of a Go file, by its package clause:
 	command bool // package main
 	doc     bool // it has a comment that describes the package
@@ -32,8 +33,14 @@ type source struct {
 // but a file may have grown since it did.
 const maxSourceRead = 1 << 20
 
+// own reports a file of the project's own code: what tests it, what is
+// generated and markup are not.
+func (s source) own() bool {
+	return !s.test && !s.generated && s.Language != "html" && s.Language != "css"
+}
+
 // readSources reads every file of the graph once. One that cannot be read, or
-// that now leads out of the project, is counted and says nothing more.
+// that now leads out of the project, is counted and marked unreadable.
 func readSources(ctx context.Context, root string, files []ckg.ProjectFile) ([]source, error) {
 	out := make([]source, 0, len(files))
 	dirs := dirResolver{root: root, real: map[string]string{}}
@@ -42,10 +49,11 @@ func readSources(ctx context.Context, root string, files []ckg.ProjectFile) ([]s
 			return nil, err
 		}
 		s := source{ProjectFile: f, test: isTestFile(f.Path)}
-		data := dirs.read(f.Path)
+		data, ok := dirs.read(f.Path)
+		s.unreadable = !ok
 		s.lines = countLines(data)
 		s.generated = isGenerated(f.Path, data)
-		if f.Language == "go" {
+		if ok && f.Language == "go" {
 			s.readClause(data)
 		}
 		out = append(out, s)
@@ -62,7 +70,7 @@ type dirResolver struct {
 
 // read reads a regular file of a folder of the project; a link is not
 // followed, as the graph does not follow one.
-func (r dirResolver) read(file string) []byte {
+func (r dirResolver) read(file string) ([]byte, bool) {
 	dir := path.Dir(file)
 	real, asked := r.real[dir]
 	if !asked {
@@ -70,19 +78,19 @@ func (r dirResolver) read(file string) []byte {
 		r.real[dir] = real
 	}
 	if real == "" {
-		return nil
+		return nil, false
 	}
 	name := filepath.Join(real, path.Base(file))
 	if st, err := os.Lstat(name); err != nil || !st.Mode().IsRegular() {
-		return nil
+		return nil, false
 	}
 	f, err := os.Open(name)
 	if err != nil {
-		return nil
+		return nil, false
 	}
 	defer f.Close()
-	data, _ := io.ReadAll(io.LimitReader(f, maxSourceRead))
-	return data
+	data, err := io.ReadAll(io.LimitReader(f, maxSourceRead))
+	return data, err == nil
 }
 
 func countLines(data []byte) int {
@@ -119,6 +127,8 @@ func (s *source) readClause(data []byte) {
 type goPackage struct {
 	dir, module        string
 	command, doc, test bool
+	// read: something of its code was read; unreadable: something was not.
+	read, unreadable bool
 }
 
 // goPackages are the project's packages by directory. What the go tool passes
@@ -141,6 +151,8 @@ func goPackages(sources []source) []goPackage {
 			p = &goPackage{dir: dir, module: s.Module}
 			byDir[dir] = p
 		}
+		p.read = p.read || !s.unreadable
+		p.unreadable = p.unreadable || s.unreadable
 		p.command = p.command || s.command
 		p.doc = p.doc || s.doc
 	}

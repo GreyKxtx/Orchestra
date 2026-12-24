@@ -115,18 +115,36 @@ func Run(ctx context.Context, o Options) (*Report, error) {
 
 // measure fills in the marks, the size and the kind of the project.
 func (r *Report) measure(sources []source, links int) {
-	facts := seen{blind: r.blind() != "", unread: len(r.Unread) > 0}
+	facts := seen{blind: r.blind() != ""}
+	lines, goLines := 0, 0 // of the project's own code
 	for _, s := range sources {
-		facts.complexity = facts.complexity || !s.test && !s.generated && ckg.MeasuresComplexity(s.Path)
+		if !s.own() {
+			continue
+		}
+		facts.complexity = facts.complexity || ckg.MeasuresComplexity(s.Path)
+		// Not r.Unread: a fixture in another language is no part of the project.
+		facts.unread = facts.unread || !ckg.LinksImports(s.Language)
+		lines += s.lines
+		if s.Language == "go" {
+			goLines += s.lines
+		}
 	}
-	packages := goPackages(sources)
+	// The Go packages speak for the project only when Go is half of it or more.
+	var packages []goPackage
+	if 2*goLines >= lines {
+		packages = goPackages(sources)
+	}
 	facts.packages = len(packages)
 	for _, p := range packages {
 		if !p.test {
 			facts.withoutTests++
 		}
-		if !p.doc {
-			facts.withoutDocs++
+		facts.unreadable = facts.unreadable || p.unreadable
+		if p.read {
+			facts.described++
+			if !p.doc {
+				facts.withoutDocs++
+			}
 		}
 	}
 	r.Categories, r.Total, r.Checked = score(r.Findings, facts)

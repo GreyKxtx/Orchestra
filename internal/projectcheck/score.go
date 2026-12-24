@@ -49,8 +49,11 @@ type seen struct {
 	blind      bool // the graph does not see all of the project's structure
 	unread     bool // some of its languages have imports that are not read
 	complexity bool // there is code whose functions are measured
-	// Of the Go packages; none in a project without Go.
-	packages, withoutTests, withoutDocs int
+	// Of the Go packages; none in a project without Go or mostly of another
+	// language. described are those of which something was read: only they can
+	// be said to have a description or not.
+	packages, withoutTests, described, withoutDocs int
+	unreadable                                     bool // some of their code could not be read
 }
 
 // score marks every category, and gives the mean of the marked ones (nil when
@@ -120,11 +123,11 @@ func testsMark(s seen) Category {
 
 func docsMark(s seen) Category {
 	c := Category{Name: CategoryDocs}
-	if s.packages == 0 {
+	if s.described == 0 {
 		return c
 	}
-	c.Counts = map[string]int{"packages": s.packages, "without_docs": s.withoutDocs}
-	c.mark(fullScore*float64(s.packages-s.withoutDocs)/float64(s.packages), false)
+	c.Counts = map[string]int{"packages": s.described, "without_docs": s.withoutDocs}
+	c.mark(fullScore*float64(s.described-s.withoutDocs)/float64(s.described), s.unreadable)
 	if s.withoutDocs > 0 {
 		c.State = StateHints
 	}
