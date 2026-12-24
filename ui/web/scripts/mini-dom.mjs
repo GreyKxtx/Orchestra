@@ -222,6 +222,11 @@ export class Element {
     if (at >= 0) {
       this.childNodes.splice(at, 1);
       node.parentNode = null;
+      // As in a browser: what leaves the page takes the focus off it, and a
+      // node that is put back does not get it back by itself.
+      if (node.contains && node.contains(this.ownerDocument.activeElement)) {
+        this.ownerDocument.activeElement = null;
+      }
     }
     return node;
   }
@@ -308,7 +313,10 @@ export class Element {
   }
   dispatchEvent(ev) {
     let stopped = false;
-    const event = { preventDefault() {}, target: this, ...ev, stopPropagation: () => (stopped = true), stopImmediatePropagation: () => (stopped = true) };
+    let halted = false;
+    const event = { preventDefault() {}, target: this, ...ev, stopPropagation: () => (stopped = true), stopImmediatePropagation: () => (stopped = halted = true) };
+    // The document hears it first when it asked to (capture), as in a browser.
+    for (const fn of this.ownerDocument.capturing[ev.type] || []) if (!halted) fn(event);
     for (let n = this; n && !stopped; n = n.parentNode) {
       for (const fn of (n.listeners && n.listeners[ev.type]) || []) fn({ ...event, currentTarget: n });
     }
@@ -336,12 +344,14 @@ export function miniDocument() {
   const doc = {
     activeElement: null,
     listeners: {},
+    capturing: {},
     createElement: (tag) => new Element(doc, tag),
     createElementNS: (_, tag) => new Element(doc, tag),
     createTextNode: (s) => new Text(String(s)),
     createDocumentFragment: () => new Element(doc, "#fragment"),
-    addEventListener(type, fn) {
-      (this.listeners[type] ||= []).push(fn);
+    addEventListener(type, fn, opts) {
+      const into = opts === true || (opts && opts.capture) ? this.capturing : this.listeners;
+      (into[type] ||= []).push(fn);
     },
     removeEventListener() {},
     getElementById(id) {

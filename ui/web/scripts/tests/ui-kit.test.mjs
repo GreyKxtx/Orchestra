@@ -1,0 +1,188 @@
+// The shared popup, toast and keyed list (src/04-ui-kit.js).
+//
+// Run: node ui/web/scripts/tests/ui-kit.test.mjs
+
+import assert from "node:assert/strict";
+import test from "node:test";
+import { loadBundle, tick } from "./harness.mjs";
+
+/** The page with something to open popups from. */
+async function kit() {
+  const b = loadBundle({ dom: true });
+  await tick();
+  const UI = b.globalFn("__orchUI");
+  assert.ok(UI, "the bundle does not offer the UI kit");
+  const doc = b.body.ownerDocument;
+  const button = (label) => {
+    const el = UI.el("button", "x-anchor", label);
+    b.body.append(el);
+    return el;
+  };
+  const press = (target) => target.dispatchEvent({ type: "pointerdown" });
+  const key = (name) => (doc.activeElement || b.body).dispatchEvent({ type: "keydown", key: name });
+  return { b, UI, doc, button, press, key };
+}
+
+const box = (left, top, width, height) => ({ left, top, width, height, right: left + width, bottom: top + height });
+
+test("an open popup is known to the browser view", async () => {
+  const { UI, button } = await kit();
+  const el = UI.el("div", "x-menu");
+  const rect = box(10, 20, 200, 100);
+  el.getBoundingClientRect = () => rect;
+  assert.ok(!UI.popupRects().includes(rect));
+  const p = UI.popup(button("open"), el);
+  assert.ok(UI.popupRects().includes(rect), "the page would stay on top of the popup");
+  p.close();
+  assert.ok(!UI.popupRects().includes(rect), "the page would stay hidden for a popup that is gone");
+});
+
+test("a toast is known to the browser view until it goes", async () => {
+  const { b, UI } = await kit();
+  const before = UI.popupRects().length;
+  const t = UI.toast("Saved");
+  assert.equal(UI.popupRects().length, before + 1);
+  assert.match(b.body.textContent, /Saved/);
+  t.close();
+  assert.equal(UI.popupRects().length, before);
+  assert.doesNotMatch(b.body.textContent, /Saved/);
+});
+
+test("Escape closes only the top popup and returns focus", async () => {
+  const { UI, doc, button, key } = await kit();
+  const anchor = button("menu");
+  const menu = UI.el("div", "x-menu");
+  const item = UI.el("button", "x-item", "more");
+  menu.append(item);
+  const sub = UI.el("div", "x-sub");
+  const closed = [];
+  anchor.focus();
+  UI.popup(anchor, menu, { onClose: () => closed.push("menu") });
+  item.focus();
+  UI.popup(item, sub, { onClose: () => closed.push("sub") });
+
+  key("Escape");
+  assert.deepEqual(closed, ["sub"]);
+  assert.equal(doc.activeElement, item);
+  assert.ok(menu.parentNode, "the popup under it closed as well");
+
+  key("Escape");
+  assert.deepEqual(closed, ["sub", "menu"]);
+  assert.equal(doc.activeElement, anchor);
+
+  key("Escape");
+  assert.deepEqual(closed, ["sub", "menu"], "onClose ran twice");
+});
+
+test("one popup is open at a time, and a second one closes the first", async () => {
+  const { UI, button } = await kit();
+  const first = UI.el("div", "x-menu");
+  const second = UI.el("div", "x-menu");
+  const one = button("one");
+  let closed = 0;
+  UI.popup(one, first, { onClose: () => closed++ });
+  assert.equal(one.getAttribute("aria-expanded"), "true");
+  UI.popup(button("two"), second);
+  assert.equal(closed, 1);
+  assert.equal(one.getAttribute("aria-expanded"), "false");
+  assert.equal(first.parentNode, null);
+  assert.ok(second.parentNode);
+});
+
+test("a press outside closes the popup, a press on it or on its anchor does not", async () => {
+  const { b, UI, doc, button, press } = await kit();
+  const anchor = button("menu");
+  const elsewhere = button("elsewhere");
+  const el = UI.el("div", "x-menu");
+  const item = UI.el("button", "x-item", "one");
+  el.append(item);
+  let closed = 0;
+  UI.popup(anchor, el, { onClose: () => closed++ });
+  press(item);
+  press(anchor);
+  assert.equal(closed, 0);
+  elsewhere.focus();
+  press(b.body);
+  assert.equal(closed, 1);
+  assert.equal(doc.activeElement, elsewhere, "focus was pulled back from where the person went");
+});
+
+test("a popup closed by its owner gives focus back only if it had it", async () => {
+  const { UI, doc, button } = await kit();
+  const anchor = button("menu");
+  const elsewhere = button("elsewhere");
+  const el = UI.el("div", "x-menu");
+  const item = UI.el("button", "x-item", "one");
+  el.append(item);
+  const p = UI.popup(anchor, el);
+  item.focus();
+  p.close();
+  assert.equal(doc.activeElement, anchor);
+  const q = UI.popup(anchor, el);
+  elsewhere.focus();
+  q.close();
+  assert.equal(doc.activeElement, elsewhere);
+});
+
+test("a toast's action runs once and takes the toast down; without one it goes by itself", async () => {
+  const { b, UI } = await kit();
+  let undone = 0;
+  UI.toast("Deleted", { action: "Undo", onAction: () => undone++, ms: 60000 });
+  const undo = b.body.descendants().find((n) => n.tagName === "BUTTON" && n.textContent === "Undo");
+  undo.click();
+  undo.click();
+  assert.equal(undone, 1);
+  assert.doesNotMatch(b.body.textContent, /Deleted/);
+  UI.toast("Copied", { ms: 5 });
+  await new Promise((r) => setTimeout(r, 30));
+  assert.doesNotMatch(b.body.textContent, /Copied/);
+});
+
+test("a toast leaves an open popup open", async () => {
+  const { UI, button } = await kit();
+  const el = UI.el("div", "x-menu");
+  UI.popup(button("menu"), el);
+  UI.toast("Saved").close();
+  assert.ok(el.parentNode);
+});
+
+test("a keyed list keeps its nodes", async () => {
+  const { b, UI, doc } = await kit();
+  const host = UI.el("div", "x-list");
+  b.body.append(host);
+  let made = 0;
+  const show = (items) =>
+    UI.list(
+      host,
+      items,
+      (it) => it.id,
+      () => {
+        made++;
+        return UI.el("button", "x-row");
+      },
+      (node, it) => {
+        node.textContent = it.name;
+      }
+    );
+  show([{ id: 1, name: "a" }, { id: 2, name: "b" }, { id: 3, name: "c" }]);
+  const [a, , c] = host.children;
+  c.focus();
+  show([{ id: 3, name: "C" }, { id: 1, name: "a" }, { id: 4, name: "d" }]);
+  assert.deepEqual(host.children.map((n) => n.textContent), ["C", "a", "d"]);
+  assert.equal(host.children[0], c);
+  assert.equal(host.children[1], a);
+  assert.equal(made, 4);
+  assert.equal(doc.activeElement, c, "the row under the keyboard lost it");
+});
+
+test("a keyed list does not move the rows that stay where one above them goes", async () => {
+  const { UI } = await kit();
+  const host = UI.el("div", "x-list");
+  const show = (ids) => UI.list(host, ids, (id) => id, () => UI.el("div", "x-row"));
+  show(["a", "b", "c"]);
+  let moved = 0;
+  const insert = host.insertBefore.bind(host);
+  host.insertBefore = (n, ref) => (moved++, insert(n, ref));
+  show(["b", "c"]);
+  assert.equal(moved, 0);
+});

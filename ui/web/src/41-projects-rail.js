@@ -155,7 +155,8 @@
    * Matching by key keeps every node that is still wanted, along with its
    * focus, its caret, its listeners and whatever those listeners closed over.
    * Each entry renders from the node it had last time, or from nothing on the
-   * first paint; a key no entry claims is removed.
+   * first paint; a key no entry claims is removed — first, so the rows after
+   * it stay where they are instead of being moved over it.
    *
    * @param {HTMLElement} parent
    * @param {{key: string, render: (existing: any) => any}[]} entries
@@ -172,6 +173,14 @@
         parent.removeChild(node);
       }
     }
+    const wanted = new Set(entries.map((entry) => entry.key));
+    for (const [key, node] of spare) {
+      if (!wanted.has(key)) {
+        parent.removeChild(node);
+        spare.delete(key);
+      }
+    }
+    const focused = document.activeElement;
     let cursor = parent.firstChild;
     for (const entry of entries) {
       const node = entry.render(spare.get(entry.key) || null);
@@ -183,12 +192,12 @@
       }
       // Either new, or reused from further down the list: insertBefore moves
       // a node that already has a parent, which is what makes reordering work.
-      parent.insertBefore(node, cursor);
+      // moveBefore, where there is one, does it without taking the node out.
+      if (parent.moveBefore && node.parentNode === parent) parent.moveBefore(node, cursor);
+      else parent.insertBefore(node, cursor);
     }
-    for (const node of spare.values()) {
-      if (node.parentNode === parent) {
-        parent.removeChild(node);
-      }
+    if (focused && document.activeElement !== focused && parent.contains?.(focused)) {
+      focused.focus({ preventScroll: true });
     }
   }
 

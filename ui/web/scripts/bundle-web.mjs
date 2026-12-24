@@ -28,6 +28,7 @@ const order = [
   [mediaDir, "icons.js"],
   [webDir, "00-web-prelude.js"],
   [webDir, "01-wire.generated.js"],
+  [webDir, "04-ui-kit.js"],
   [hostDir, "streamSanitize.js"],
   [hostDir, "turnRecord.js"],
   [hostDir, "coreEvents.js"],

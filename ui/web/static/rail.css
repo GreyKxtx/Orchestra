@@ -243,6 +243,57 @@ body[data-rail-drag="true"] {
 .wf-action kbd { font: inherit; color: var(--muted); font-size: 11px; }
 .wf-action:hover, .wf-toggle[aria-expanded=true] { background: var(--surface-2); color: var(--fg); }
 .wf-toggle { margin: 0 12px 0 auto; }
+/* What the UI kit shows (src/04-ui-kit.js). Over the settings dialog and the
+   lightbox: either may be what it was opened from. */
+.ui-popup {
+  position: fixed;
+  z-index: 220;
+  max-height: var(--ui-room);
+  overflow: auto;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--menu-bg);
+  color: var(--fg);
+  box-shadow: var(--menu-shadow);
+}
+.ui-toasts {
+  position: fixed;
+  top: 56px;
+  left: 0;
+  right: 0;
+  z-index: 230;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+.ui-toast {
+  display: flex;
+  gap: 16px;
+  max-width: calc(100% - 32px);
+  padding: 8px 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--menu-bg);
+  color: var(--fg);
+  font-size: 13px;
+  box-shadow: var(--menu-shadow);
+  overflow-wrap: anywhere;
+  pointer-events: auto;
+}
+.ui-toast-action {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.ui-toast-action:focus-visible { outline: 1px solid var(--fg-dim); outline-offset: 3px; border-radius: 4px; }
 @media (max-width: 760px) {
   .wf-toggle span { display: none; }
   .wf-toggle { margin-right: 2px; }

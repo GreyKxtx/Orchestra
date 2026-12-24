@@ -1309,7 +1309,12 @@
 
   /* ---- the toolbar's popups ------------------------------------------- */
 
-  /** @type {any[]} */ const browserPopups = [];
+  /**
+   * What may lie over the page: this toolbar's menus, and what the UI kit shows
+   * (04-ui-kit.js), which has no `btn` and looks after itself.
+   * @type {any[]}
+   */
+  const browserPopups = [];
 
   /**
    * A popup under a toolbar button. One is open at a time, and a click
@@ -1333,7 +1338,12 @@
   async function browserOpenPopup(menu, on) {
     // Opening over the page: its picture is taken before it is covered.
     if (menu && on && browserWouldCover(menu)) await browserCover();
-    for (const p of browserPopups) {
+    // A copy: closing one of the kit's popups takes it off the list.
+    for (const p of browserPopups.slice()) {
+      if (!p.btn) {
+        if (on && p.close) p.close();
+        continue;
+      }
       const show = p.menu === menu && on;
       p.menu.hidden = !show;
       p.btn.setAttribute("aria-expanded", show ? "true" : "false");
