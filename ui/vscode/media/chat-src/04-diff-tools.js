@@ -243,7 +243,8 @@
    * A command's consent under Auto is already given. Auto answers these kinds
    * and no other, so a kind the core adds later is asked about. "taint" must
    * never join them: the turn has read text someone else wrote, and the core
-   * asks because the command may be that text's idea and not the person's.
+   * asks because the command may be that text's idea and not the person's. Nor
+   * may "risk": it is what the turn's access level leaves to the person.
    * @param {any} request
    */
   function autoApprovesPermission(request) {

@@ -234,3 +234,11 @@ func ruleToolMatches(ruleTool, name string) bool {
 	}
 	return matchSimpleGlob(rt, n)
 }
+
+// HasAllowRule reports whether some call of the tool may be allowed by a rule.
+// Whether this call is, Decide says.
+func HasAllowRule(rules []config.PermissionRule, name string) bool {
+	return slices.ContainsFunc(rules, func(r config.PermissionRule) bool {
+		return ruleToolMatches(r.Tool, name) && strings.EqualFold(strings.TrimSpace(r.Action), "allow")
+	})
+}

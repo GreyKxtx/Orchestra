@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"strings"
 	"unicode/utf16"
+
+	"github.com/orchestra/orchestra/internal/execshell"
 )
 
 // Risk says how much a command can do that an edit in the project cannot.
@@ -43,6 +45,11 @@ func RiskOf(command string, args []string, windows bool) (Risk, string) {
 		f = worse(f, j.command(append([]string{command}, args...), windows))
 	}
 	return f.risk, f.reason
+}
+
+// RiskIn is RiskOf for a command that runs in shell.
+func RiskIn(shell execshell.Shell, command string, args []string) (Risk, string) {
+	return RiskOf(command, args, lexesAsCmd(shell))
 }
 
 type finding struct {
@@ -735,7 +742,24 @@ func (j *judge) gitSettings(args []string) finding {
 // ---- What each program does ----
 
 // awkPipe: print | "command", and "command" | getline.
-var awkPipe = regexp.MustCompile(`(?:^|[^|])\|&?\s*"|"\s*\|&?\s*getline`)
+var (
+	awkPipe   = regexp.MustCompile(`(?:^|[^|])\|&?\s*"|"\s*\|&?\s*getline`)
+	awkString = regexp.MustCompile(`"(?:\\.|[^"\\\n])*"`)
+)
+
+// awkPipes: a "|" inside a string is text (FS="|"). A regular expression or a
+// comment may hold a quote of its own, and the strings would be paired wrongly:
+// where a "/" or a lone quote is left over, the text counts as it stands.
+func awkPipes(code string) bool {
+	if !awkPipe.MatchString(code) {
+		return false
+	}
+	rest := awkString.ReplaceAllString(code, "\x00")
+	if strings.ContainsAny(rest, `/"`) {
+		return true
+	}
+	return awkPipe.MatchString(strings.ReplaceAll(rest, "\x00", `""`))
+}
 
 func knownProgram(name string) bool {
 	if _, ok := tools[name]; ok || special[name] || plainSend[name] || strings.HasPrefix(name, "mkfs.") {
@@ -788,8 +812,8 @@ func (j *judge) program(name string, args []string) finding {
 				return send(name)
 			}
 			if hasPrefixAny(a, "-me", "-cu") {
-				_, method, attached := strings.Cut(a, ":")
-				if !attached && i+1 < len(args) {
+				_, method, _ := strings.Cut(a, ":")
+				if method == "" && i+1 < len(args) { // "-Method Post", "-Method: Post"
 					method = args[i+1]
 				}
 				if writes(method) {
@@ -829,7 +853,7 @@ func (j *judge) program(name string, args []string) finding {
 		}
 	case "awk", "gawk", "mawk":
 		for _, a := range args {
-			if strings.Contains(a, "system(") || awkPipe.MatchString(a) {
+			if strings.Contains(a, "system(") || awkPipes(a) {
 				return worse(j.scan(a), change(name, whyCode))
 			}
 		}
@@ -1025,6 +1049,10 @@ func gitRisky(sub string, rest []string) bool {
 		return !(hasLong(rest, "--staged") || hasShort(rest, "S")) || hasLong(rest, "--worktree") || hasShort(rest, "W")
 	case "branch":
 		return hasLong(rest, "--delete", "--force") || hasShort(rest, "dDMCf")
+	case "worktree":
+		if w == "add" { // -B moves a branch that exists
+			return hasLong(rest, "--force") || hasShort(rest, "fB")
+		}
 	case "tag":
 		return hasLong(rest, "--delete", "--force") || hasShort(rest, "df")
 	case "archive":

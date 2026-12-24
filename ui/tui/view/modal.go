@@ -8,6 +8,7 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 
+	"github.com/orchestra/orchestra/internal/permission"
 	"github.com/orchestra/orchestra/ui/tui/theme"
 )
 
@@ -16,6 +17,7 @@ type Modal struct {
 	Tool        string
 	Description string
 	Kind        string // "" / exec vs lsp.install
+	Reason      string // why the core asks; shown for kind "risk"
 	width       int
 }
 
@@ -120,17 +122,18 @@ func (m *Modal) Render() string {
 		return border.Render(body)
 	}
 
-	// The turn has read a page, an MCP answer or a PR someone else wrote, and
-	// wants to act for the user. Nothing here is remembered: the next command
-	// is asked about again.
-	if strings.EqualFold(m.Kind, "taint") {
-		title := lipgloss.NewStyle().
-			Foreground(t.Warning()).
-			Bold(true).
-			Render("⚠ Ход прочитал чужой текст — " + tool)
-		body := fmt.Sprintf("%s\n\n%s\n\nЭтот вызов могла подсказать прочитанная страница, а не вы. Shell · allow на него не распространяется.\n\n[y] разрешить этот вызов   [n] запретить",
-			title, clipMiddle(m.Description, 1200))
-		return border.Render(body)
+	// Only the person answers these, and for this one call: the turn has read
+	// text someone else wrote, or its access level leaves the call to them. A
+	// long command is cut in the middle, and the prompt says by how much.
+	if permission.PersonOnly(m.Kind) {
+		head := "⚠ Ход прочитал чужой текст — "
+		note := "Этот вызов могла подсказать прочитанная страница, а не вы. Shell · allow на него не распространяется."
+		if strings.EqualFold(m.Kind, permission.KindRisk) {
+			head, note = "⚠ Нужно ваше разрешение — ", "Причина: "+m.Reason
+		}
+		title := lipgloss.NewStyle().Foreground(t.Warning()).Bold(true).Render(head + tool)
+		return border.Render(fmt.Sprintf("%s\n\n%s\n\n%s\n\n[y] разрешить этот вызов   [n] запретить",
+			title, clipMiddle(m.Description, 1200), note))
 	}
 
 	if strings.EqualFold(m.Kind, "lsp.install") || tool == "lsp.install" {

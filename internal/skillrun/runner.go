@@ -15,6 +15,7 @@ import (
 	"github.com/orchestra/orchestra/internal/agent"
 	"github.com/orchestra/orchestra/internal/app"
 	"github.com/orchestra/orchestra/internal/config"
+	"github.com/orchestra/orchestra/internal/permission"
 	"github.com/orchestra/orchestra/internal/skills"
 	"github.com/orchestra/orchestra/internal/tools"
 	"github.com/orchestra/orchestra/llm"
@@ -54,6 +55,8 @@ type Config struct {
 	AllowExec    bool
 	AllowWeb     bool
 	AllowBrowser bool
+	// Access is the access level of the turn the skills run in.
+	Access permission.Access
 
 	// HooksRunner runs the project's tool hooks around the child's calls.
 	HooksRunner agent.HooksRunner
@@ -165,7 +168,7 @@ func (r *Runner) runChild(ctx context.Context, s *skills.Skill, call childCall) 
 	if err != nil {
 		return nil, fmt.Errorf("skill %q: %w", s.Name, err)
 	}
-	childTools, err := r.toolsOf(s)
+	childTools, withheld, err := r.toolsOf(s)
 	if err != nil {
 		return nil, fmt.Errorf("skill %q: %w", s.Name, err)
 	}
@@ -178,7 +181,7 @@ func (r *Runner) runChild(ctx context.Context, s *skills.Skill, call childCall) 
 		if call.maxSteps > 0 {
 			o.MaxSteps = call.maxSteps
 		}
-		o.CustomTools = childTools
+		o.CustomTools, o.WithheldTools = childTools, withheld
 		o.SystemPromptOverride = systemPrompt
 		o.OnEvent = call.onEvent
 	})
@@ -224,40 +227,44 @@ func (r *Runner) promptOf(s *skills.Skill, task string) (system, goal string, er
 }
 
 // toolsOf is the tool list of s's child: what the skill names, as far as the
-// run's consent goes. One that names none has build's list when it is based on
-// build — nil, which the agent fills in — and else the read-only list every
-// child without one gets.
-func (r *Runner) toolsOf(s *skills.Skill) ([]llm.ToolDef, error) {
+// run's consent goes or may still come, and what that leaves out. One that
+// names none has build's list when it is based on build — nil, which the agent
+// fills in — and else the read-only list every child without one gets.
+func (r *Runner) toolsOf(s *skills.Skill) (defs []llm.ToolDef, withheld []string, err error) {
 	if len(s.Tools) == 0 {
 		if s.Base == skills.BaseBuild {
-			return nil, nil
+			return nil, nil, nil
 		}
-		return tools.ListToolsForChild(), nil
+		return tools.ListToolsForChild(), nil, nil
 	}
 	for _, t := range s.Tools {
 		if !config.ValidAgentTool(t) {
-			return nil, fmt.Errorf("invalid tool name %q", t)
+			return nil, nil, fmt.Errorf("invalid tool name %q", t)
 		}
 	}
 	c := r.c
-	resolved, err := tools.ResolveToolNamesWithPolicy(s.Tools, tools.Capabilities{
+	consent := agent.Consent{Access: c.Access, Asks: c.PermissionRequester != nil, Rules: app.SettingsFrom(c.Cfg).PermissionRules}
+	defs, withheld, err = agent.ListedTools(s.Tools, tools.Capabilities{
 		Exec:    c.AllowExec,
 		Web:     c.AllowWeb,
 		Browser: c.AllowBrowser,
-	})
+	}, consent)
 	if err != nil {
-		return nil, fmt.Errorf("resolve tools: %w", err)
+		return nil, nil, fmt.Errorf("resolve tools: %w", err)
 	}
 	// When policy removes every tool a skill asked for (a skill whose only
 	// tools are bash and git.commit, run without --allow-exec), a child with
 	// no way to act burns its retries and ends with an opaque error. The
 	// operator gets the cause instead.
-	if len(resolved) == 0 {
-		return nil, fmt.Errorf("every tool in `tools: %v` is disabled by current policy "+
+	if len(defs) == 0 && c.Access != "" {
+		return nil, nil, fmt.Errorf("this turn allows none of its tools. %s", consent.Missing(withheld))
+	}
+	if len(defs) == 0 {
+		return nil, nil, fmt.Errorf("every tool in `tools: %v` is disabled by current policy "+
 			"(allow_exec=%v allow_web=%v allow_browser=%v) — re-run with the appropriate --allow-* flag or drop the gated tools from the skill",
 			s.Tools, c.AllowExec, c.AllowWeb, c.AllowBrowser)
 	}
-	return resolved, nil
+	return defs, withheld, nil
 }
 
 // childModel is what a skill's child runs on.
@@ -321,6 +328,7 @@ func (r *Runner) options(m childModel, set func(*agent.Options)) agent.Options {
 	c := r.c
 	settings := app.SettingsFrom(c.Cfg)
 	settings.CapPromptBytes(c.MaxPromptBytes)
+	settings.Access = c.Access
 	return app.ChildOptions(&settings, func(o *agent.Options) {
 		if o.MaxSteps <= 0 {
 			o.MaxSteps = defaultMaxSteps

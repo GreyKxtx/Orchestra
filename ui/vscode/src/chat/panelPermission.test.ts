@@ -31,6 +31,32 @@ test("a call after untrusted text is asked about as such, and once", async () =>
   assert.deepEqual(buttons, ["Allow", "Deny"]);
 });
 
+test("a question of kind risk is asked, and its yes is for one call", async () => {
+  const h = new ChatHost("a");
+  Object.assign(h.panel, { sidebar: undefined });
+  const asked: unknown[][] = [];
+  const window = vscode.window as unknown as { showWarningMessage: (...a: unknown[]) => Promise<string> };
+  const before = window.showWarningMessage;
+  window.showWarningMessage = async (...args) => {
+    asked.push(args);
+    return "Deny";
+  };
+  try {
+    const answer = await h.ask("permission/request", {
+      tool: "bash",
+      kind: "risk",
+      description: "git push",
+      reason: "git push: sends data outside",
+    });
+    assert.deepEqual(answer, { approved: false, always: false, reason: "denied" });
+  } finally {
+    window.showWarningMessage = before;
+  }
+  const [, options, ...buttons] = asked[0];
+  assert.match((options as { detail: string }).detail, /git push[^]*sends data outside/);
+  assert.deepEqual(buttons, ["Allow", "Deny"]);
+});
+
 // The panel answered the oldest request with the reply to the newest one: the
 // second question took the first one's place on screen.
 test("two things asked at once are answered one after the other", async () => {

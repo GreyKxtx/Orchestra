@@ -214,6 +214,12 @@ func TestRiskOf_WhatCannotBeRead(t *testing.T) {
 	checkRisk(t, true, lines(RiskSend, `%GIT% push`, `!GIT! push`))
 }
 
+// -B moves a branch that exists; -b fails on one.
+func TestRiskOf_WorktreeAddResetsABranch(t *testing.T) {
+	checkRisk(t, false, lines(RiskChange, "git worktree add -B main ../w", "git worktree add -fB main ../w HEAD", "git worktree add --force ../w main"))
+	checkRisk(t, false, lines(RiskNone, "git worktree add -b x ../w", "git worktree add ../w main"))
+}
+
 func TestRiskOf_Redirection(t *testing.T) {
 	checkRisk(t, false, lines(RiskChange,
 		`go test > log.txt`, `> log.txt`, `echo x >| f`, `go test &> log`, `go test >& log`, `cat a | tee b`,
@@ -345,4 +351,21 @@ func FuzzRiskOf(f *testing.F) {
 			t.Fatalf("RiskOf(%q, %q, %v) = %d, %q", line, args, windows, risk, reason)
 		}
 	})
+}
+
+// A "|" between quotes is text to awk; a pipe outside them runs a command.
+func TestRiskOf_AwkPipeOutsideStrings(t *testing.T) {
+	checkRisk(t, false, lines(RiskNone,
+		`awk 'BEGIN{FS="|"} {print $1}' x`, `awk '{print $1 "|" $2}' x`, `awk '{print $1 "/" $2 "|" $3}' x`,
+		`awk '{print "a\"|\"b"}' x`,
+	))
+	checkRisk(t, false, lines(RiskSend,
+		`awk 'BEGIN{print "a"|"git push"}'`, `awk '{print "|" | "git push"}' x`,
+		`awk '/"/{print | "git push"} /"/' x`, "awk '# \"\n{print | \"git push\"} # \"' x",
+	))
+}
+
+func TestRiskOf_IwrMethodAfterAColonAndASpace(t *testing.T) {
+	checkRisk(t, false, lines(RiskSend, `iwr u -Method: Post`, `powershell -Command "iwr u -Method: Post"`))
+	checkRisk(t, false, lines(RiskChange, `iwr u -Method: Get`, `iwr u -Method:`))
 }

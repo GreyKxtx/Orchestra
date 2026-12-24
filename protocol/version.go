@@ -91,6 +91,9 @@ const (
 	//      names the parts of the history (files, commands, web, summary,
 	//      messages, once conversation) and project_doc and memory (once
 	//      rules).
+	//      session.message takes access: ask | auto | full, and
+	//      permission/request asks what the level leaves to the person with
+	//      kind: "risk".
 	ProtocolVersion = 29
 
 	// MinProtocolVersion is the oldest protocol version this core still

@@ -306,6 +306,9 @@ type ExecOutputChunk struct {
 // "exec" for a shell command, "lsp.install" for a language server, "taint"
 // for a call that acts for the user in a turn that has read untrusted text:
 // the person answers that one, never an auto mode or a remembered "always".
+// "risk" is the same for what the turn's access level leaves to the person: a
+// command that changes a lot or sends something out, and the web; Reason says
+// what was seen in it.
 type PermissionRequest struct {
 	Tool        string `json:"tool"`
 	Description string `json:"description"`

@@ -2,6 +2,7 @@ package tasks
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/orchestra/orchestra/internal/roles"
 	"github.com/orchestra/orchestra/internal/tools"
 	tasktools "github.com/orchestra/orchestra/internal/tools/task"
+	"github.com/orchestra/orchestra/internal/toolspec"
 	"github.com/orchestra/orchestra/llm"
 )
 
@@ -356,6 +358,29 @@ func withoutDelegationTools(defs []llm.ToolDef) []llm.ToolDef {
 			continue
 		}
 		out = append(out, d)
+	}
+	return out
+}
+
+// withheldTools are the exec and web tools a child's role or its custom agent
+// names and given lacks: the turn has no consent for them, and an allow rule may
+// still cover a call. The git mutators are no child's.
+func (r *TaskRunner) withheldTools(t spawnTarget, given []llm.ToolDef) []string {
+	var names []string
+	if t.profile != nil && t.profile.Tools != nil {
+		names = t.profile.Tools
+	} else {
+		for _, d := range childToolsForSubagent(t.role, tools.Capabilities{Exec: true, Web: true}) {
+			names = append(names, d.Function.Name)
+		}
+	}
+	var out []string
+	for _, name := range names {
+		spec, _ := toolspec.Lookup(name)
+		consented := spec.Group != toolspec.GroupExec && spec.Group != toolspec.GroupWeb
+		if !consented && !slices.ContainsFunc(given, func(d llm.ToolDef) bool { return d.Function.Name == name }) {
+			out = append(out, name)
+		}
 	}
 	return out
 }

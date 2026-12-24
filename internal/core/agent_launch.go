@@ -50,6 +50,9 @@ type agentLaunchSpec struct {
 	Apply     bool
 	Backup    bool
 	AllowExec bool
+	// Access is the turn's access level, "" for a turn on the flags alone.
+	// Set, it decides the exec and web consent, whatever the config says.
+	Access permission.Access
 	// AllowWeb is web consent for this turn beside web.confirm: false (a run
 	// in-process: --allow-web).
 	AllowWeb     bool
@@ -383,7 +386,7 @@ func (c *Core) switchTurnMode(l *agentLaunch, to agent.Mode, next *agent.Options
 	if err != nil {
 		return nil, protocol.NewError(protocol.InvalidParams, err.Error(), nil)
 	}
-	next.SystemPromptOverride, next.CustomTools = o.SystemPromptOverride, o.CustomTools
+	next.SystemPromptOverride, next.CustomTools, next.WithheldTools = o.SystemPromptOverride, o.CustomTools, o.WithheldTools
 	next.SubtaskRunner = o.SubtaskRunner
 	next.Skills, next.SkillRunner = o.Skills, o.SkillRunner
 	next.PlanPath = o.PlanPath
@@ -415,6 +418,11 @@ func (c *Core) newTurnPrep(spec agentLaunchSpec, profile string) *turnPrep {
 	// started with; the turn, its skills and its subagents all take it from
 	// here.
 	p.allowWeb = spec.AllowWeb || (c.cfg.Web.Confirm != nil && !*c.cfg.Web.Confirm)
+	if spec.Access != "" {
+		p.settings.Access = spec.Access
+		p.allowExec = spec.Access.Acts()
+		p.allowWeb = !spec.Access.AsksWeb()
+	}
 	p.maxSteps = spec.MaxSteps
 	if p.maxSteps <= 0 {
 		p.maxSteps = p.settings.MaxSteps
@@ -534,7 +542,12 @@ func (c *Core) routeTurn(ctx context.Context, p *turnPrep) {
 // agent's when the mode names one, the orchestra planner's for a Lead when
 // one is configured.
 func (c *Core) resolveTurnAgent(p *turnPrep) error {
-	custom, err := c.resolveCustomAgentOpts(p.effectiveMode, tools.Capabilities{Exec: p.allowExec, Web: p.allowWeb, Browser: p.allowBrowser}, p.agentLogger)
+	custom, err := c.resolveCustomAgentOpts(p.effectiveMode, tools.Capabilities{Exec: p.allowExec, Web: p.allowWeb, Browser: p.allowBrowser}, agent.Consent{
+		Access:    p.settings.Access,
+		Asks:      p.spec.PermissionRequester != nil,
+		ExecAllow: p.settings.ExecAllow,
+		Rules:     p.settings.PermissionRules,
+	}, p.agentLogger)
 	if err != nil {
 		return protocol.NewError(protocol.InvalidLLMOutput, err.Error(), nil)
 	}
@@ -628,7 +641,7 @@ func (c *Core) turnOptions(p *turnPrep) (agent.Options, error) {
 		o.ResponseFormat = respFmt
 		o.Mode = agent.Mode(p.effectiveMode)
 		o.SystemPromptOverride = p.custom.systemPromptOverride
-		o.CustomTools = p.custom.customTools
+		o.CustomTools, o.WithheldTools = p.custom.customTools, p.custom.withheldTools
 		o.OnEvent = p.onEvent
 		o.AgentLogger = p.agentLogger
 		o.SubtaskRunner = p.taskRunner
@@ -720,6 +733,7 @@ func (c *Core) turnSkills(p *turnPrep, requester agent.PermissionRequester) ([]a
 		AllowExec:               p.allowExec,
 		AllowWeb:                p.allowWeb,
 		AllowBrowser:            p.allowBrowser,
+		Access:                  p.settings.Access,
 		HooksRunner:             p.hooks,
 		UsageTracker:            p.usage,
 		PermissionRequester:     requester,

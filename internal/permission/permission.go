@@ -9,7 +9,10 @@
 // removes the adapter altogether (H6 in architecture audit).
 package permission
 
-import "context"
+import (
+	"context"
+	"strings"
+)
 
 // Requester asks the connected client (TUI / IDE / agent harness) for
 // interactive consent before running a sensitive tool (e.g. exec.run /
@@ -26,7 +29,7 @@ type Request struct {
 	Reason      string `json:"reason,omitempty"`
 	// Kind says what is asked, and with it who may answer: "" and "exec" are
 	// the shell consent, which a client's auto mode or "always" may answer;
-	// "taint" (KindTaint) never; "lsp.install", "lesson_rule" and "mcp.*" are
+	// "taint" (KindTaint) and "risk" (KindRisk) never; "lsp.install", "lesson_rule" and "mcp.*" are
 	// flows of their own. A permission rule that asks about another tool
 	// sends the tool's name.
 	Kind string `json:"kind,omitempty"`
@@ -37,6 +40,17 @@ type Request struct {
 // answers this one call: no auto mode, "always" or shell switch answers for
 // them, nor does the answer count for the next call.
 const KindTaint = "taint"
+
+// KindRisk asks about a call the turn's access level does not let through by
+// itself: it deletes, installs, uses the network or sends something outside.
+// Reason says which. As with KindTaint the person answers this one call.
+const KindRisk = "risk"
+
+// PersonOnly reports whether only the person may answer a question of this
+// kind, and only for the call it is about.
+func PersonOnly(kind string) bool {
+	return strings.EqualFold(kind, KindTaint) || strings.EqualFold(kind, KindRisk)
+}
 
 // Response is the client's consent decision.
 type Response struct {

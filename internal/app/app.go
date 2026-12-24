@@ -21,6 +21,7 @@ import (
 
 	"github.com/orchestra/orchestra/internal/agent"
 	"github.com/orchestra/orchestra/internal/config"
+	"github.com/orchestra/orchestra/internal/permission"
 	promptpkg "github.com/orchestra/orchestra/internal/prompt"
 	"github.com/orchestra/orchestra/llm"
 )
@@ -51,6 +52,11 @@ type Settings struct {
 	HumanGates       map[string]bool
 	StateMaxBytes    int
 	PhaseEnforcement string
+
+	// Access is the turn's access level. It is not from the config: the core
+	// sets it for a turn, and the turn's subagents take it from here with the
+	// permission rules.
+	Access permission.Access
 
 	cfg *config.ProjectConfig
 }
@@ -107,6 +113,7 @@ func (s Settings) limits() agent.Options {
 		LLMStepTimeout:        s.LLMStepTimeout,
 		PromptFamily:          s.PromptFamily,
 		PermissionRules:       s.PermissionRules,
+		Access:                s.Access,
 	}
 }
 

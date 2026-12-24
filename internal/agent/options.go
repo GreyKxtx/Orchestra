@@ -204,6 +204,11 @@ type Options struct {
 	// AllowWeb enables the webfetch tool — equivalent to --allow-web.
 	AllowWeb bool
 
+	// Access is the turn's access level: which calls are put to the person
+	// however the consent above and the permission rules stand (gateRisk).
+	// Empty asks nothing of its own.
+	Access permission.Access
+
 	// AllowBrowser enables browser.* tools — equivalent to --allow-browser.
 	AllowBrowser bool
 
@@ -327,6 +332,10 @@ type Options struct {
 	// CustomTools, if non-empty, overrides tools.ListTools() for this agent.
 	// Used to give child agents a restricted tool set.
 	CustomTools []llm.ToolDef
+	// WithheldTools are the tools the agent's own list names and CustomTools
+	// lacks for want of consent (ListedTools). A call may still get one from a
+	// permission rule; without it the refusal says what is missing.
+	WithheldTools []string
 
 	// ExtraTools are appended to the standard tool list (e.g. MCP server tools).
 	// Ignored when CustomTools is set.

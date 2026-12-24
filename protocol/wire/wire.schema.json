@@ -1170,7 +1170,7 @@
       "type": "object"
     },
     "PermissionRequest": {
-      "description": "PermissionRequest is the params of permission/request. Kind is \"\" or\n\"exec\" for a shell command, \"lsp.install\" for a language server, \"taint\"\nfor a call that acts for the user in a turn that has read untrusted text:\nthe person answers that one, never an auto mode or a remembered \"always\".",
+      "description": "PermissionRequest is the params of permission/request. Kind is \"\" or\n\"exec\" for a shell command, \"lsp.install\" for a language server, \"taint\"\nfor a call that acts for the user in a turn that has read untrusted text:\nthe person answers that one, never an auto mode or a remembered \"always\".\n\"risk\" is the same for what the turn's access level leaves to the person: a\ncommand that changes a lot or sends something out, and the web; Reason says\nwhat was seen in it.",
       "properties": {
         "description": {
           "type": "string"

@@ -25,6 +25,11 @@ type gateCall struct {
 	// matched it, or an approval asked for it. A tainted turn needs it for
 	// calls that act for the user (gateTaint).
 	userApproved bool
+	// answered: the person was asked about this very call and said yes. A rule
+	// is not that, and does not answer what the access level asks (gateRisk).
+	answered bool
+	// unreachable: asking about this call failed; it is not asked again.
+	unreachable bool
 }
 
 // toolGate refuses a call by returning the reason, or lets it through with "".
@@ -41,8 +46,9 @@ type toolGate func(a *Agent, ctx context.Context, c *gateCall, history []llm.Mes
 //  4. consent for an MCP tool that can write, for bash, for the web;
 //  5. the tainted turn: per-call approval for what acts for the user, no
 //     pinned or global memory (taint.go);
-//  6. the mode's write scope (roles.Spec.Write);
-//  7. the human gates on git.commit and git.push.
+//  6. what the turn's access level leaves to the person (access.go);
+//  7. the mode's write scope (roles.Spec.Write);
+//  8. the human gates on git.commit and git.push.
 //
 // It used to be two chains. The serial dispatcher ran its checks inline — the
 // refusal block was written out 18 times — and the parallel batch ran only the
@@ -58,6 +64,7 @@ var toolGates = []toolGate{
 	(*Agent).gateExecConsent,
 	(*Agent).gateWebConsent,
 	(*Agent).gateTaint,
+	(*Agent).gateRisk,
 	(*Agent).gateWriteScope,
 	(*Agent).gateHuman,
 }
@@ -101,7 +108,9 @@ func (a *Agent) gateExploreFirst(_ context.Context, c *gateCall, history []llm.M
 
 // gatePermissionRules applies the permission rules (cfg.Permissions.Rules):
 // deny refuses, allow is consent for exec, web and MCP for this call, and ask
-// puts the call to the user, whose yes is the MCP consent.
+// puts the call to the user, whose yes is that consent too. In a turn with an
+// access level a rule that allows is no consent for exec and web: the level
+// says what runs unasked.
 func (a *Agent) gatePermissionRules(ctx context.Context, c *gateCall, _ []llm.Message) string {
 	if len(a.opts.PermissionRules) == 0 {
 		return ""
@@ -114,8 +123,10 @@ func (a *Agent) gatePermissionRules(ctx context.Context, c *gateCall, _ []llm.Me
 	case "deny":
 		return "tool call denied by permission ruleset"
 	case "allow":
-		c.allowExec, c.allowWeb, c.mcpConsented = true, true, true
-		c.userApproved = true
+		c.mcpConsented, c.userApproved = true, true
+		if a.opts.Access == "" {
+			c.allowExec, c.allowWeb = true, true
+		}
 	case "ask":
 		approved, err := a.requestInteractivePermission(ctx, c.name, c.input)
 		if err != nil {
@@ -124,7 +135,8 @@ func (a *Agent) gatePermissionRules(ctx context.Context, c *gateCall, _ []llm.Me
 		if !approved {
 			return "tool call denied by interactive permission requester"
 		}
-		c.mcpConsented, c.userApproved = true, true
+		c.allowExec, c.allowWeb, c.mcpConsented = true, true, true
+		c.userApproved, c.answered = true, true
 	}
 	return ""
 }
@@ -140,20 +152,20 @@ func (a *Agent) gateMCPConsent(ctx context.Context, c *gateCall, _ []llm.Message
 }
 
 // gateExecConsent lets bash run on static consent, on the user's yes to this
-// command, or on the exec allowlist. The whole command is what the user
-// approves (permissionText).
+// command, or, without an access level, on the exec allowlist. The whole command
+// is what the user approves (permissionText).
 func (a *Agent) gateExecConsent(ctx context.Context, c *gateCall, _ []llm.Message) string {
 	if c.name != "bash" || c.allowExec {
 		return ""
 	}
 	cmd, args := execCommandFromInput(c.input)
 	if a.opts.PermissionRequester != nil {
-		resp, err := a.opts.PermissionRequester.RequestPermission(ctx, a.asTaintQuestion(PermissionRequest{
+		resp, err := a.opts.PermissionRequester.RequestPermission(ctx, a.stampQuestion(PermissionRequest{
 			Tool:        "bash",
 			Description: permissionText(approvalText(c.name, c.input)),
-		}))
+		}, c.input))
 		if err == nil && resp.Approved {
-			c.allowExec, c.userApproved = true, true
+			c.allowExec, c.userApproved, c.answered = true, true, true
 			return ""
 		}
 		if err == nil {
@@ -163,19 +175,29 @@ func (a *Agent) gateExecConsent(ctx context.Context, c *gateCall, _ []llm.Messag
 			return "exec.run denied by interactive permission requester"
 		}
 		// A requester that failed to ask leaves the allowlist to decide.
+		c.unreachable = true
+	}
+	if a.opts.Access != "" {
+		// The level asks about every command, and a list in a config is not the
+		// person it asks.
+		return a.levelUnanswered(c.name, "every command is asked about")
 	}
 	if ok, why := execCommandAllowed(cmd, args, a.opts.ExecAllow, a.opts.ExecDeny); !ok {
 		if len(a.opts.ExecAllow) > 0 {
 			return fmt.Sprintf("exec.run: command %q is not covered by the allowlist: %s", cmd, why)
 		}
-		return "exec.run requires user consent (use --allow-exec or configure exec.allow)"
+		return "bash requires user consent (use --allow-exec or configure exec.allow)"
 	}
 	return ""
 }
 
 func (a *Agent) gateWebConsent(_ context.Context, c *gateCall, _ []llm.Message) string {
-	if isWebTool(c.name) && !c.allowWeb {
+	// A level that asks about the web does it in gateRisk.
+	if isWebTool(c.name) && !c.allowWeb && !a.opts.Access.AsksWeb() {
 		return c.name + " requires user consent (use --allow-web, or web.confirm: false)"
+	}
+	if isWebTool(c.name) && !a.modeHasTool(c.name) {
+		return errText(a.notOffered(c.name))
 	}
 	return ""
 }

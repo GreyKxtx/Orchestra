@@ -115,6 +115,20 @@ test("Auto never answers for a turn that read untrusted text", async () => {
   assert.equal(b.sent.find((m) => m.id === "srv-taint").result.approved, false);
 });
 
+// What the turn's access level leaves to the person: Auto is not their answer,
+// on screen or in another chat, and there is no yes for ever.
+test("Auto never answers a question of kind risk", async () => {
+  const b = await ready(loadBundle({ state: { accessId: "auto" } }));
+  b.deliver({ jsonrpc: "2.0", id: "srv-risk", method: "permission/request",
+    params: { tool: "bash", kind: "risk", description: "git push", reason: "git push: sends data outside" } });
+  assert.equal(b.sent.find((m) => m.id === "srv-risk"), undefined, "Auto answered in the person's place");
+  assert.ok(!b.elementById("overlay").classList.contains("hidden"), "nobody was asked");
+  assert.match(b.elementById("overlay-body").textContent, /git push[^]*sends data outside/);
+  assert.deepEqual(b.elementById("overlay-actions").children.map((c) => c.textContent), ["Deny", "Allow once"]);
+  dispatch(b, { type: "permissionReply", approved: false, always: false });
+  assert.equal(b.sent.find((m) => m.id === "srv-risk").result.approved, false);
+});
+
 // Two chats of a project run at once: the question of one, asked over the
 // other, was answered for the wrong conversation.
 test("a chat's question is asked in that chat, and the rail says who waits", async () => {
@@ -175,6 +189,13 @@ test("Auto answers for the project's other chats too, but not after untrusted te
   assert.equal(b.sent.find((m) => m.id === "srv-1")?.result.approved, true, "a chat left to run stood still");
   ask("srv-2", "taint");
   assert.equal(b.sent.find((m) => m.id === "srv-2"), undefined, "Auto answered in the person's place");
+});
+
+test("Auto leaves a risk question of another chat of the project alone", async () => {
+  const b = await handshake(loadBundle({ state: { accessId: "auto" } }));
+  await openChat(b, "s-2");
+  b.deliver({ jsonrpc: "2.0", id: "srv-1", method: "permission/request", params: { tool: "bash", kind: "risk", session_id: "s-1" } });
+  assert.equal(b.sent.find((m) => m.id === "srv-1"), undefined, "Auto answered in the person's place");
 });
 
 test("question/ask round trips answers", async () => {

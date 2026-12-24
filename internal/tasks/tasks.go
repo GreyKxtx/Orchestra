@@ -953,7 +953,7 @@ func (r *TaskRunner) newChildRun(taskID string, req agent.SubtaskSpawnRequest, t
 		o.AgentLogger = r.child.AgentLogger
 		o.CompactionClient = r.child.CompactionClient
 		o.CompactionContextTokens = r.child.CompactionContextTokens
-		o.CustomTools = childTools
+		o.CustomTools, o.WithheldTools = childTools, r.withheldTools(target, childTools)
 		o.Mode = c.mode
 		o.Dept = scope.dept
 		o.OnTaint = c.taint.note
