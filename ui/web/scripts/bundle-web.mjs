@@ -30,6 +30,7 @@ const order = [
   [webDir, "01-wire.generated.js"],
   [webDir, "04-ui-kit.js"],
   [webDir, "05-prefs.js"],
+  [webDir, "06-mark.js"],
   [hostDir, "streamSanitize.js"],
   [hostDir, "turnRecord.js"],
   [hostDir, "coreEvents.js"],

@@ -38,6 +38,60 @@
   color: var(--fg);
 }
 
+/* The three parts step out in turn while an agent works; while a chat waits
+   for the person the lid stays raised, and stands still. */
+.rail-mark {
+  overflow: visible;
+}
+
+.rail-mark g {
+  transform-box: fill-box;
+}
+
+.rail-mark g:nth-child(1) {
+  --out: translate(-2px, 1.2px);
+}
+
+.rail-mark g:nth-child(2) {
+  --out: translate(2px, 1.2px);
+}
+
+.rail-mark g:nth-child(3) {
+  --out: translate(0, -2.2px);
+}
+
+.rail-mark[data-state="ask"] g:nth-child(3) {
+  transform: var(--out);
+}
+
+@keyframes mark-step {
+  0%,
+  45%,
+  100% {
+    transform: none;
+  }
+  18% {
+    transform: var(--out);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .rail-mark[data-state="live"] g {
+    animation: mark-step 1.6s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
+  }
+  .rail-mark[data-state="live"] g:nth-child(2) {
+    animation-delay: 0.2s;
+  }
+  .rail-mark[data-state="live"] g:nth-child(3) {
+    animation-delay: 0.4s;
+  }
+}
+
+.brand-mark {
+  display: flex;
+  flex: 0 0 auto;
+}
+
 /* Sized and placed like a tile: the mark sits on the strip's centre line,
    so folded, with the word gone, it is the strip's first square. */
 .rail-mark {

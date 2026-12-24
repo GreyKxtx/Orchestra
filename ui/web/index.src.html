@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <link rel="icon" href="favicon.ico" sizes="any" />
+  <link rel="icon" id="page-icon" href="favicon.ico" sizes="any" />
   <link rel="stylesheet" href="tokens.css" />
   <link rel="stylesheet" href="chat.css" />
   <link rel="stylesheet" href="xterm.css" />
@@ -33,18 +33,13 @@
          name. renderProjects writes the tiles into #project-strip and the
          pane's contents into #project-rail-list; every click is delegated
          from this <nav>. -->
-    <div class="rail-brand" title="Orchestra">
-      <svg class="rail-mark" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true">
-        <polygon points="10,13.5 15.63,16.75 10,20 4.37,16.75"/>
-        <polygon points="4.37,16.75 10,20 10,26.5 4.37,23.25" fill-opacity="0.55"/>
-        <polygon points="10,20 15.63,16.75 15.63,23.25 10,26.5" fill-opacity="0.78"/>
-        <polygon points="22,13.5 27.63,16.75 22,20 16.37,16.75"/>
-        <polygon points="16.37,16.75 22,20 22,26.5 16.37,23.25" fill-opacity="0.55"/>
-        <polygon points="22,20 27.63,16.75 27.63,23.25 22,26.5" fill-opacity="0.78"/>
-        <polygon points="16,4 21.63,7.25 16,10.5 10.37,7.25"/>
-        <polygon points="10.37,7.25 16,10.5 16,17 10.37,13.75" fill-opacity="0.55"/>
-        <polygon points="16,10.5 21.63,7.25 21.63,13.75 16,17" fill-opacity="0.78"/>
-      </svg>
+    <div class="rail-brand" id="rail-brand" title="Orchestra">
+      <!-- The same drawing as src/06-mark.js, here so that the first paint has it. -->
+      <span id="brand-mark" class="brand-mark"><svg class="rail-mark" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true">
+        <g><path d="M15.21 29.55L3.88 23.00L3.88 9.91L9.42 13.11L9.42 19.80L15.21 23.14z"/></g>
+        <g><path d="M28.12 9.91L28.12 23.00L16.79 29.55L16.79 23.14L22.58 19.80L22.58 13.11z"/></g>
+        <g><path d="M4.66 8.54L16.00 2.00L27.34 8.54L21.79 11.74L16.00 8.40L10.21 11.74z"/></g>
+      </svg></span>
       <span class="rail-word">Orchestra</span>
     </div>
     <div class="rail-columns">
@@ -318,21 +313,12 @@
        it has no use for this. #app is hidden while this is up. -->
   <main id="start-screen" class="start-screen" hidden>
     <div class="start-inner">
-      <!-- Frosted glass over the moving ground: the waves stay visible
-           through it, blurred, and the text sits on an even surface with
-           an edge of its own. -->
       <div class="start-card">
         <div class="start-brand">
           <svg class="start-mark" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true">
-            <polygon points="10,13.5 15.63,16.75 10,20 4.37,16.75"/>
-            <polygon points="4.37,16.75 10,20 10,26.5 4.37,23.25" fill-opacity="0.55"/>
-            <polygon points="10,20 15.63,16.75 15.63,23.25 10,26.5" fill-opacity="0.78"/>
-            <polygon points="22,13.5 27.63,16.75 22,20 16.37,16.75"/>
-            <polygon points="16.37,16.75 22,20 22,26.5 16.37,23.25" fill-opacity="0.55"/>
-            <polygon points="22,20 27.63,16.75 27.63,23.25 22,26.5" fill-opacity="0.78"/>
-            <polygon points="16,4 21.63,7.25 16,10.5 10.37,7.25"/>
-            <polygon points="10.37,7.25 16,10.5 16,17 10.37,13.75" fill-opacity="0.55"/>
-            <polygon points="16,10.5 21.63,7.25 21.63,13.75 16,17" fill-opacity="0.78"/>
+            <g><path d="M15.21 29.55L3.88 23.00L3.88 9.91L9.42 13.11L9.42 19.80L15.21 23.14z"/></g>
+            <g><path d="M28.12 9.91L28.12 23.00L16.79 29.55L16.79 23.14L22.58 19.80L22.58 13.11z"/></g>
+            <g><path d="M4.66 8.54L16.00 2.00L27.34 8.54L21.79 11.74L16.00 8.40L10.21 11.74z"/></g>
           </svg>
           <div class="start-wordmark">
             <span class="start-word">Orchestra</span>

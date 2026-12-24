@@ -480,6 +480,8 @@
       "turn.writing": "Writing…",
 
       // ---- the sidebar and the start screen (the browser and the desktop) ---
+      "brand.live": "an agent is working",
+      "brand.ask": "a chat is waiting for you",
       "rail.aria": "Projects and sessions",
       "rail.close_settings": "Close settings",
       "rail.width": "Sidebar width",
@@ -1521,6 +1523,8 @@
       "turn.writing": "Пишу…",
 
       // ---- the sidebar and the start screen (the browser and the desktop) ---
+      "brand.live": "агент работает",
+      "brand.ask": "чат ждёт вас",
       "rail.aria": "Проекты и чаты",
       "rail.close_settings": "Закрыть настройки",
       "rail.width": "Ширина панели",

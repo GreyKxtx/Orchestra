@@ -75,10 +75,9 @@
       toggle.setAttribute("aria-label",i18n("files.title"));
       search.placeholder = i18n("files.search");
       search.setAttribute("aria-label", search.placeholder);
-      const mark = node("div", "studio-mark");
-      const logo = document.querySelector(".rail-mark");
-      if (logo) mark.append(logo.cloneNode(true));
-      welcome.replaceChildren(mark,node("h2", "", i18n("files.home")));
+      const logo = node("div", "studio-mark");
+      logo.innerHTML = mark("idle");
+      welcome.replaceChildren(logo,node("h2", "", i18n("files.home")));
       if (!panel.hidden) gitOpen ? changes() : path ? preview(path) : browse(folder);
     }
 

@@ -484,6 +484,8 @@
       "turn.writing": "Writing…",
 
       // ---- the sidebar and the start screen (the browser and the desktop) ---
+      "brand.live": "an agent is working",
+      "brand.ask": "a chat is waiting for you",
       "rail.aria": "Projects and sessions",
       "rail.close_settings": "Close settings",
       "rail.width": "Sidebar width",
@@ -1525,6 +1527,8 @@
       "turn.writing": "Пишу…",
 
       // ---- the sidebar and the start screen (the browser and the desktop) ---
+      "brand.live": "агент работает",
+      "brand.ask": "чат ждёт вас",
       "rail.aria": "Проекты и чаты",
       "rail.close_settings": "Закрыть настройки",
       "rail.width": "Ширина панели",
@@ -2357,6 +2361,26 @@
     copy: '<rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5v-2a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/>',
     expand: '<path d="M8.5 4.5H4.5v4"/><path d="M15.5 19.5h4v-4"/><path d="M19.5 8.5v-4h-4"/><path d="M4.5 15.5v4h4"/>',
     collapse: '<path d="M4.5 8.5h4v-4"/><path d="M19.5 15.5h-4v4"/><path d="M15.5 4.5v4h4"/><path d="M8.5 19.5v-4h-4"/>',
+
+    // The desktop workspace: panels, screenshots, the theme, a chat's own menu.
+    window: '<rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M3 9h18M6.2 6.8h.01M8.6 6.8h.01"/>',
+    camera: '<path d="M4 8h3.2l1.6-2.5h6.4L16.8 8H20a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.2" r="3.2"/>',
+    compare: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M12 3v18M7.5 10L5.5 12l2 2M16.5 10l2 2-2 2"/>',
+    mic: '<path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5V21"/>',
+    "access-full": '<path d="M13 3L5 13.5h6L10 21l9-11h-6.2z"/>',
+    table: '<rect x="4" y="5" width="16" height="14" rx="2"/><path d="M4 10h16"/><path d="M4 14.5h16"/><path d="M10 10v9"/>',
+    sidebar: '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9.5 4.5v15"/>',
+    pin: '<path d="M9 4h6l-1 6 3 3H7l3-3z"/><path d="M12 13v7"/>',
+    archive: '<rect x="3.5" y="4.5" width="17" height="4.5" rx="1"/><path d="M5 9v9.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4"/>',
+    sun: '<circle cx="12" cy="12" r="3.8"/><path d="M12 3.5v2M12 18.5v2M3.5 12h2M18.5 12h2M6 6l1.4 1.4M16.6 16.6L18 18M6 18l1.4-1.4M16.6 7.4L18 6"/>',
+    moon: '<path d="M19.5 14.2A8 8 0 0 1 9.8 4.5a8 8 0 1 0 9.7 9.7z"/>',
+    screen: '<rect x="3.5" y="5" width="17" height="11.5" rx="1.5"/><path d="M9 20h6"/>',
+    keys: '<rect x="3" y="6.5" width="18" height="11" rx="1.5"/><path d="M7 10.5h.01M11 10.5h.01M15 10.5h.01M8 14h8"/>',
+    eye: '<path d="M3 12s3.2-6 9-6 9 6 9 6-3.2 6-9 6-9-6-9-6z"/><circle cx="12" cy="12" r="2.5"/>',
+    bell: '<path d="M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 1.5H5z"/><path d="M10.5 20.5h3"/>',
+    info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8h.01"/>',
+    coin: '<circle cx="12" cy="12" r="8.5"/><path d="M14.5 9.5c-.5-1-1.4-1.5-2.5-1.5-1.5 0-2.5.8-2.5 2s1 1.7 2.5 2 2.5.8 2.5 2-1 2-2.5 2c-1.2 0-2.1-.5-2.6-1.5M12 6.5V8M12 16v1.5"/>',
+    updown: '<path d="M8.5 10L12 6.5l3.5 3.5M8.5 14l3.5 3.5 3.5-3.5"/>',
     // The roles of the Subagents tab; the rest reuse task, explore, search,
     // question and tool above.
     "role-lead": '<circle cx="12" cy="12" r="3"/><path d="M12 3v3"/><path d="M12 18v3"/><path d="M3 12h3"/><path d="M18 12h3"/><path d="M5.6 5.6l2.1 2.1"/><path d="M16.3 16.3l2.1 2.1"/><path d="M5.6 18.4l2.1-2.1"/><path d="M16.3 7.7l2.1-2.1"/>',
@@ -3325,6 +3349,79 @@
   }
 
   const prefs = createPrefs(window);
+  // The mark: a cube in a ring, in three parts.
+  //
+  // The parts are what lets one drawing say three things: at rest they stand
+  // together, at work they step out one after another, and while a chat waits
+  // for the person the lid stays up. css/menu.css moves them; here is the
+  // drawing and what follows the projects' state: the sidebar's mark, its
+  // title, and a dot on the tab's icon, which is all that is seen of a window
+  // behind another one.
+
+  const orchestraMark = (() => {
+    const PARTS = [
+      "M15.21 29.55L3.88 23.00L3.88 9.91L9.42 13.11L9.42 19.80L15.21 23.14z",
+      "M28.12 9.91L28.12 23.00L16.79 29.55L16.79 23.14L22.58 19.80L22.58 13.11z",
+      "M4.66 8.54L16.00 2.00L27.34 8.54L21.79 11.74L16.00 8.40L10.21 11.74z",
+    ];
+    const parts = PARTS.map((d) => `<g><path d="${d}"/></g>`).join("");
+
+    /**
+     * No id and no style in it: it may stand on a page more than once, and the
+     * page's policy refuses a style attribute.
+     * @param {string} state "idle" | "live" | "ask" @returns {string} SVG markup
+     */
+    function mark(state) {
+      const known = state === "live" || state === "ask" ? state : "idle";
+      return (
+        `<svg class="rail-mark" data-state="${known}" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true">` +
+        `${parts}</svg>`
+      );
+    }
+
+    // Outside the page there are no tokens, so these are the dark theme's
+    // --background and --warning as colours, on the app icon's own square.
+    const waitingIcon =
+      "data:image/svg+xml," +
+      encodeURIComponent(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">' +
+          '<rect width="32" height="32" rx="7" fill="#1b1c1f"/>' +
+          `<g fill="#fff" transform="translate(4 4) scale(.75)">${parts}</g>` +
+          '<circle cx="25" cy="25" r="6" fill="#d9ab58" stroke="#1b1c1f" stroke-width="2"/></svg>'
+      );
+
+    let shown = "idle";
+    let restIcon = "";
+
+    /** @param {string[]} statuses each project's: "asking" | "working" | "idle" | "closed" */
+    function show(statuses) {
+      const state = statuses.includes("asking") ? "ask" : statuses.includes("working") ? "live" : "idle";
+      // Every time, not on a change alone: the language may be another one.
+      const brand = document.getElementById("rail-brand");
+      if (brand) brand.title = state === "idle" ? "Orchestra" : "Orchestra: " + i18n("brand." + state);
+      if (state === shown) return;
+      const slot = document.getElementById("brand-mark");
+      if (slot) slot.innerHTML = mark(state);
+      const icon = /** @type {HTMLLinkElement | null} */ (document.getElementById("page-icon"));
+      if (icon && state === "ask") {
+        restIcon = icon.href;
+        icon.href = waitingIcon;
+      } else if (icon && shown === "ask") {
+        icon.href = restIcon;
+      }
+      shown = state;
+    }
+
+    return { mark, show };
+  })();
+
+  /** @param {string} state "idle" | "live" | "ask" */
+  function mark(state) {
+    return orchestraMark.mark(state);
+  }
+
+  // For the tests, as in 65-browser-panel.js.
+  globalThis.__orchMark = mark;
   // Shared: the extension imports this file, and the renderer's and the web
   // page's bundles carry it. Plain JavaScript, no imports.
 
@@ -15897,6 +15994,7 @@
       };
     });
     toRenderer({ type: "projectList", projects: rows });
+    orchestraMark.show(rows.map((r) => r.status));
     // Before the early return below: the editor's webview has neither a rail
     // nor a start screen, and syncStartScreen is a no-op there, but the web
     // host must not skip it just because the rail is missing.
@@ -22506,10 +22604,9 @@
       toggle.setAttribute("aria-label",i18n("files.title"));
       search.placeholder = i18n("files.search");
       search.setAttribute("aria-label", search.placeholder);
-      const mark = node("div", "studio-mark");
-      const logo = document.querySelector(".rail-mark");
-      if (logo) mark.append(logo.cloneNode(true));
-      welcome.replaceChildren(mark,node("h2", "", i18n("files.home")));
+      const logo = node("div", "studio-mark");
+      logo.innerHTML = mark("idle");
+      welcome.replaceChildren(logo,node("h2", "", i18n("files.home")));
       if (!panel.hidden) gitOpen ? changes() : path ? preview(path) : browse(folder);
     }
 

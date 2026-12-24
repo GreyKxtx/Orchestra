@@ -534,6 +534,7 @@
       };
     });
     toRenderer({ type: "projectList", projects: rows });
+    orchestraMark.show(rows.map((r) => r.status));
     // Before the early return below: the editor's webview has neither a rail
     // nor a start screen, and syncStartScreen is a no-op there, but the web
     // host must not skip it just because the rail is missing.
