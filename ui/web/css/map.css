@@ -1,0 +1,475 @@
+/* ── The Graph view (web only; ui/web/src/70-graph.js builds it) ──────────────
+   A third pane beside the transcript and the trajectory: a radial tree of the
+   project on the left, what the index holds on the right. The shared switch
+   stamps data-view on #app; "graph" is one more value of it. */
+#app[data-view="graph"] #messages,
+#app[data-view="graph"] #trajectory,
+#app[data-view="graph"] #composer-wrap {
+  display: none;
+}
+
+.graph-pane {
+  display: none;
+  flex: 1 1 auto;
+  min-height: 0;
+  flex-direction: column;
+}
+
+#app[data-view="graph"] .graph-pane {
+  display: flex;
+}
+
+.graph-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 8px 16px;
+  font-size: 12px;
+  color: var(--muted);
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.graph-stats {
+  font-variant-numeric: tabular-nums;
+}
+
+.graph-depth {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.graph-depth-value {
+  min-width: 78px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.graph-tool {
+  font: inherit;
+  font-size: 12px;
+  color: var(--fg);
+  background: var(--pill-bg);
+  border: 1px solid var(--pill-border);
+  border-radius: 8px;
+  padding: 3px 10px;
+  cursor: pointer;
+}
+
+.graph-tool:hover {
+  border-color: var(--muted);
+}
+
+.graph-tool.on {
+  border-color: var(--accent, #8b8cff);
+}
+
+.graph-body {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.graph-stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.graph-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: grab;
+  touch-action: none;
+}
+
+.graph-canvas.dragging {
+  cursor: grabbing;
+}
+
+.graph-canvas.over-node {
+  cursor: pointer;
+}
+
+.graph-hint {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  max-width: 440px;
+  padding: 0 20px;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.graph-hint[hidden] {
+  display: none;
+}
+
+.graph-card {
+  position: absolute;
+  z-index: 6;
+  min-width: 180px;
+  max-width: 320px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--menu-bg);
+  border: 1px solid var(--pill-border);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  font-size: 12px;
+  color: var(--fg);
+  pointer-events: none;
+}
+
+.graph-card[hidden] {
+  display: none;
+}
+
+.graph-card-title {
+  font-weight: 600;
+}
+
+.graph-card-path {
+  color: var(--muted);
+  font-family: ui-monospace, "Cascadia Code", monospace;
+  font-size: 11px;
+  word-break: break-all;
+  margin: 2px 0 6px;
+}
+
+.graph-card-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--muted);
+}
+
+.graph-card-row span:last-child {
+  color: var(--fg);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The readout beside the picture: what the index holds, then whatever is
+   selected — its neighbours and, for a file, its functions. */
+.graph-side {
+  flex: 0 0 300px;
+  width: 300px;
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-left: 1px solid var(--border-soft);
+  padding: 14px 14px 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+@media (max-width: 900px) {
+  .graph-side {
+    display: none;
+  }
+}
+
+.graph-block {
+  display: block;
+}
+
+.graph-block-title {
+  font-size: 10.5px;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+
+.graph-head-name {
+  font-size: 13px;
+  font-weight: 600;
+  word-break: break-all;
+}
+
+.graph-head-path {
+  font-family: ui-monospace, "Cascadia Code", monospace;
+  font-size: 10.5px;
+  color: var(--muted);
+  word-break: break-all;
+  margin: 2px 0 6px;
+}
+
+.graph-ro {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-family: ui-monospace, "Cascadia Code", monospace;
+  font-size: 11.5px;
+  line-height: 1.85;
+  color: var(--muted);
+}
+
+.graph-ro-dots {
+  flex: 1 1 auto;
+  min-width: 12px;
+  border-bottom: 1px dotted var(--border);
+  transform: translateY(-3px);
+}
+
+.graph-ro-v {
+  color: var(--fg);
+  font-variant-numeric: tabular-nums;
+}
+
+.graph-ro.ok .graph-ro-v {
+  color: var(--accent, #8b8cff);
+}
+
+.graph-swatch {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  display: inline-block;
+  flex: 0 0 auto;
+  align-self: center;
+}
+
+.graph-link-row,
+.graph-sym {
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: 8px;
+  padding: 5px 7px;
+  color: var(--fg);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.graph-link-row:hover,
+.graph-sym:hover,
+.graph-sym.open {
+  background: var(--pill-bg);
+}
+
+.graph-link-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 8px;
+}
+
+.graph-link-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.graph-link-weight {
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.graph-link-path {
+  grid-column: 1 / -1;
+  font-family: ui-monospace, "Cascadia Code", monospace;
+  font-size: 10px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;
+}
+
+.graph-sym {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.graph-sym-kind {
+  font-size: 9.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.graph-sym-name {
+  font-family: ui-monospace, "Cascadia Code", monospace;
+  font-size: 11.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.graph-sym-lines {
+  font-size: 10.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.graph-code {
+  margin: 2px 0 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border-soft);
+  font-family: ui-monospace, "Cascadia Code", monospace;
+  font-size: 10.5px;
+  line-height: 1.55;
+  color: var(--fg);
+  white-space: pre;
+  overflow-x: auto;
+}
+
+.graph-code-note {
+  margin: -4px 0 10px;
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+.graph-empty {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+/* The project's state in the graph's side panel (ui/web/src/69-graph-check.js):
+   a line per criterion, then the findings. What was not checked is quiet, not
+   green. */
+.graph-criterion {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 9px;
+  padding: 4px 0;
+  font-size: 12.5px;
+}
+
+.graph-criterion-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  border: 1.5px solid var(--muted);
+}
+
+.graph-criterion.good .graph-criterion-dot {
+  border-color: var(--ok-fg);
+  background: var(--ok-fg);
+}
+
+.graph-criterion.problems .graph-criterion-dot {
+  border-color: var(--error-fg);
+  background: var(--error-fg);
+}
+
+.graph-criterion.hints .graph-criterion-dot {
+  border-color: var(--error-fg);
+}
+
+.graph-criterion-state {
+  color: var(--muted);
+}
+
+.graph-criterion.problems .graph-criterion-state {
+  color: var(--fg);
+}
+
+.graph-check-note,
+.graph-check-gone,
+.graph-check-error {
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.graph-check-error {
+  color: var(--error-fg);
+}
+
+.graph-criterion ~ .graph-tool {
+  margin-top: 10px;
+}
+
+.graph-finding {
+  display: block;
+  width: 100%;
+  margin: 0 0 2px;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.4;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.graph-finding:hover,
+.graph-finding.open {
+  background: var(--pill-bg);
+}
+
+.graph-finding.hint {
+  color: var(--muted);
+}
+
+.graph-finding-more {
+  padding: 4px 9px 12px;
+}
+
+.graph-finding-line {
+  margin-bottom: 5px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.graph-finding-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 9px;
+}
+
+.graph-finding-why {
+  width: 100%;
+  margin: 9px 0 7px;
+  padding: 6px 9px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-size: 12.5px;
+}
+
+/* The project's state in numbers */
+.graph-side.checking { flex-basis:clamp(340px,32vw,490px); width:auto; }
+.quality-summary { display:grid; grid-template-columns:1fr 1fr 1fr; gap:4px; margin:12px 0; padding:14px 8px; background:var(--surface); border-radius:14px; text-align:center; }
+.quality-value { font-size:22px; font-weight:550; font-variant-numeric:tabular-nums; }
+.quality-label { color:var(--fg-dim); font-size:11px; }
+.quality-metric.hints { color:var(--warn-fg); }
+.graph-criterion[role=button] { cursor:pointer; padding:8px 4px; border-radius:6px; }
+.graph-criterion[role=button]:hover,.graph-criterion[aria-pressed=true] { background:var(--surface-2); }
+.graph-finding { margin-bottom:5px; border-radius:8px; padding:9px; background:var(--surface); }
+.graph-finding-acts { flex-wrap:wrap; }
+.quality-summary { font-variant-numeric:tabular-nums; }
+@media (max-width:900px) {
+  .graph-side.checking { display:flex; flex:1; min-width:0; }
+  .graph-body:has(.checking) .graph-stage { display:none; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .graph-finding-more { animation:desk-slide .19s ease-out; }
+}

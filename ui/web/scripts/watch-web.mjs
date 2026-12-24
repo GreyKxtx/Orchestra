@@ -20,7 +20,8 @@ const watched = [
   path.join(repo, "ui", "vscode", "media", "chat-src"),
   path.join(repo, "ui", "vscode", "media"), // chat.css
   path.join(root, "src"),
-  root, // index.src.html
+  path.join(root, "css"),
+  root, // index.src.html, rail.css
 ];
 
 const bundle = () => {

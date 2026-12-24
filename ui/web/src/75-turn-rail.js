@@ -1,7 +1,7 @@
   // ---- the turn rail ----------------------------------------------------------
   //
   // One short bar per message of the person's own, down the right edge of
-  // the transcript, in place of the scrollbar (rail.css hides that). Each bar
+  // the transcript, in place of the scrollbar (css/talk.css hides that). Each bar
   // sits where its message is in the scroll, the one for the message in view
   // is lit, and a click scrolls to it: a long conversation is navigated by
   // its questions rather than by dragging a thumb. Built at runtime, outside

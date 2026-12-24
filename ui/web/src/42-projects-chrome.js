@@ -214,7 +214,7 @@
   // ---- the sidebar's width ------------------------------------------------
   //
   // Dragging its edge sets the width; clicking the edge folds the pane away
-  // and back — the strip of tiles stays either way (rail.css draws the folded
+  // and back — the strip of tiles stays either way (css/menu.css draws the folded
   // state at the strip's width). Both are remembered, because a width you
   // have to set again on every launch is not a width you have set.
 

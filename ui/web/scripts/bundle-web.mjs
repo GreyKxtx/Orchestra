@@ -108,6 +108,17 @@ fs.copyFileSync(path.join(root, "index.src.html"), path.join(outDir, "index.html
 fs.copyFileSync(path.join(repo, "ui", "vscode", "media", "chat.css"), path.join(outDir, "chat.css"));
 fs.copyFileSync(path.join(repo, "ui", "vscode", "media", "logo.png"), path.join(outDir, "logo.png"));
 fs.copyFileSync(path.join(root, "rail.css"), path.join(outDir, "rail.css"));
+// The parts' own stylesheets. The directory is emptied first: a file dropped
+// from the sources must not go on being embedded.
+{
+  const cssSrc = path.join(root, "css");
+  const cssOut = path.join(outDir, "css");
+  fs.rmSync(cssOut, { recursive: true, force: true });
+  fs.mkdirSync(cssOut, { recursive: true });
+  for (const name of fs.readdirSync(cssSrc)) {
+    fs.copyFileSync(path.join(cssSrc, name), path.join(cssOut, name));
+  }
+}
 // Both pages load this one before anything else; see the file for why it is
 // not inline. Copied by this bundler and by bundle-settings-web.mjs, so either
 // one run on its own still produces a page that can boot.

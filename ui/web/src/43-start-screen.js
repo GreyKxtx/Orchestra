@@ -23,7 +23,7 @@
    * renderProjects calls it; every path that changes what is open already
    * ends there.
    */
-  /** How long the start screen takes to fade; matches rail.css. */
+  /** How long the start screen takes to fade; matches css/start.css. */
   const FADE_MS = 280;
 
   /**

@@ -1,0 +1,206 @@
+/* The transcript, the ticks beside it, the trajectory and the demo player. */
+
+/* While the project is coming up: grey lines where the transcript will be,
+   and the composer held back until there is a session to send to. The wait
+   is spent inside the project's own frame, watching it fill in, instead of
+   on a launcher that has stopped doing anything. */
+.skel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  max-width: var(--content-max);
+  margin: 28px auto 0;
+  padding: 0 22px;
+}
+
+.skel-row {
+  width: var(--w, 60%);
+  height: 13px;
+  border-radius: 7px;
+  background: linear-gradient(90deg, var(--surface) 0%, var(--surface-2) 45%, var(--surface) 90%);
+  background-size: 220% 100%;
+  animation: skel-shimmer 1.5s ease-in-out infinite;
+}
+
+/* The person's own lines sit on the right, as their messages do. */
+.skel-user {
+  align-self: flex-end;
+  height: 15px;
+  border-radius: 9px;
+}
+
+.skel-row + .skel-user,
+.skel-user + .skel-row {
+  margin-top: 12px;
+}
+
+@keyframes skel-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -20% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skel-row {
+    animation: none;
+  }
+}
+
+/* ── The turn rail (web only; ui/web/src/75-turn-rail.js builds it) ──────────
+   The transcript's scrollbar gives way to a column of short bars, one per
+   message of the person's own, at the height of that message in the scroll.
+   The lit bar is the question currently in view; a click scrolls to one. */
+#messages {
+  scrollbar-width: none;
+}
+
+#messages::-webkit-scrollbar {
+  display: none;
+}
+
+.turn-rail {
+  position: absolute;
+  right: 6px;
+  width: 16px;
+  z-index: 5;
+  pointer-events: none;
+}
+
+.turn-rail[hidden] {
+  display: none;
+}
+
+.turn-tick {
+  position: absolute;
+  left: 3px;
+  width: 10px;
+  height: 3px;
+  margin-top: -1px;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--fg) 26%, transparent);
+  cursor: pointer;
+  pointer-events: auto;
+  transition:
+    background 120ms ease,
+    transform 120ms ease,
+    height 120ms ease;
+}
+
+.turn-tick:hover,
+.turn-tick:focus-visible {
+  background: var(--fg);
+  transform: scaleX(1.4);
+  outline: none;
+}
+
+.turn-tick.current {
+  height: 4px;
+  background: var(--accent, #8b8cff);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .turn-tick {
+    transition: none;
+  }
+}
+
+/* The desktop layout. */
+#messages { max-width: 824px; padding-inline: 22px; }
+.traj-rows .traj-row { border-radius:8px; padding-block:8px; }
+.traj-rows .traj-turn { background:var(--surface); margin-top:8px; }
+.traj-rows .traj-live { background:color-mix(in srgb,var(--mode-accent) 7%,transparent); }
+.traj-body { font-variant-numeric:tabular-nums; }
+@media (max-width:760px) {
+  #messages { padding-inline:12px; }
+}
+
+
+/* Live transcript. data-started-at is absent when history is restored. */
+.desk-activity:not([hidden]) { display:flex; align-items:center; gap:9px; margin:0 auto 9px; padding:7px 12px; font:inherit; font-size:12px; color:var(--fg-dim); background:var(--surface); border:1px solid var(--border-soft); border-radius:20px; cursor:pointer; }
+.desk-activity::before { content:""; width:7px; height:7px; border-radius:50%; background:#39ae79; }
+.desk-activity b { font-weight:500; color:var(--muted); font-variant-numeric:tabular-nums; }
+#messages .tool-trace { margin:8px 0 12px; }
+#messages .tool-trace-list { position:relative; gap:3px; }
+#messages .tool-trace-list::before { content:""; position:absolute; inset:13px auto 13px 14px; width:1px; background:var(--border); }
+#messages .tool-trace-list .tool-icon { position:relative; background:var(--bg); display:grid; place-items:center; width:28px; height:26px; border-radius:8px; }
+#messages .tool-trace-list .tool-head { padding:3px 6px 3px 0; border-radius:8px; }
+#messages .tool-head:hover { background:var(--surface); }
+#messages .tool-block.running .tool-icon { color:var(--mode-accent); }
+#messages .tool-trace-list .tool-body:not(.diff-preview-card) { margin-left:37px; }
+#messages .diff-preview-card { border-radius:13px; overflow:hidden; }
+#messages .diff-preview-head { padding:9px 12px; background:var(--surface); }
+#messages .diff-preview-body { scrollbar-width:thin; }
+#messages .diff-u-row.add { box-shadow:inset 2px 0 #32b676; }
+#messages .diff-u-row.del { box-shadow:inset 2px 0 #d75d5d; }
+@media (prefers-reduced-motion:no-preference) {
+  .desk-activity:not([hidden]),
+.tool-block[data-started-at],
+.tool-block .tool-body:not(.hidden,.tool-diff-body),
+.traj-panel:not([hidden]) { animation:desk-arrive .22s cubic-bezier(.2,.75,.3,1); }
+  .desk-activity.is-live::before { animation:desk-beat 1.35s infinite; }
+  .tool-block.running[data-started-at] .tr-name,.desk-activity.is-live span {
+    background:linear-gradient(100deg,var(--fg-dim) 36%,var(--fg) 50%,var(--fg-dim) 64%) 0 0 / 260% 100%;
+    background-clip:text; color:transparent; animation:desk-sheen 1.65s linear infinite;
+  }
+  .tool-block.done[data-started-at]:not(.tool-failed) .tool-icon { animation:desk-settle .55s ease-out; }
+  .tool-block[data-started-at] .diff-preview-card { animation:desk-arrive .26s ease-out; }
+  :is(.tool-block[data-started-at].done,.desk-lines) :is(.add,.del):nth-child(-n+18) { animation:desk-diff .2s ease-out backwards; }
+  :is(.tool-block[data-started-at].done,.desk-lines) :is(.add,.del):nth-child(n+2):nth-child(-n+18) { animation-delay:40ms; }
+  :is(.tool-block[data-started-at].done,.desk-lines) :is(.add,.del):nth-child(n+5):nth-child(-n+18) { animation-delay:85ms; }
+  :is(.tool-block[data-started-at].done,.desk-lines) :is(.add,.del):nth-child(n+9):nth-child(-n+18) { animation-delay:125ms; }
+  .tool-head { transition:background-color .14s,color .14s; }
+}
+#messages :is(.msg.user,.msg.assistant,.turn-text,.turn-text.md-body,.user-text,.md-body p) { font-size:15px; line-height:1.62; }
+#messages :is(.tr-name,.tr-detail,.trace-summary,.tool-label) { font-size:14px; }
+#messages .diff-preview-body :is(.diff-u-code,.diff-u-gutter,.diff-u-ln) { font-size:13px; line-height:1.65; }
+.studio-player { background:var(--bg); color:var(--fg); padding:0; border:1px solid var(--border); border-radius:20px; box-shadow:0 22px 95px #0003; }
+.studio-player::backdrop { background:#11151d60; backdrop-filter:blur(5px); }
+
+
+/* Embedded, disconnected playback. */
+.studio-player { width:min(1450px,95vw); height:min(960px,92vh); max-width:none; max-height:none; }
+.studio-player iframe { display:block; border:0; width:100%; height:100%; }
+body.studio-replay { background:var(--bg); }
+.studio-replay :is(#project-rail,#rail-resizer,#chrome-strip,#composer-wrap,#start-screen,.turn-rail,.rewind-btn,.fork-btn) { display:none !important; }
+.studio-replay #app { display:grid; grid-template: auto minmax(0,1fr) / minmax(0,1.35fr) minmax(370px,1fr); }
+.studio-replay #app #messages { grid-row:2; grid-column:1; margin:0 auto; padding:28px 22px; max-width:900px; }
+.studio-replay #app #trajectory { grid-row:2; grid-column:2; display:flex; border-left:1px solid var(--border); background:color-mix(in srgb,var(--surface) 55%,var(--bg)); min-width:0; position:relative; }
+.studio-replay .traj-row { grid-template-columns:3.8em 4.6em minmax(0,1fr) auto; font-size:12px; gap:5px; }
+.studio-replay .traj-tok { display:none; }
+.studio-replay .traj-panel:not([hidden]) { position:absolute; inset:0; width:auto; max-width:none; background:var(--bg); z-index:3; }
+.studio-replay .traj-toolbar { flex-wrap:wrap; }
+.studio-replay .traj-search { min-width:90px; }
+.replay-bar { grid-column:1/-1; display:flex; gap:8px; align-items:center; padding:15px 18px; position:relative; border-bottom:1px solid var(--border); }
+.replay-bar strong { font-size:17px; font-weight:570; }
+.replay-bar small,.replay-time { color:var(--muted); font-size:13px; }
+.replay-time { font-variant-numeric:tabular-nums; margin-inline:8px; }
+.replay-agents { margin-left:auto; font-size:13px; color:var(--fg-dim); }
+.replay-agents::before { content:""; display:inline-block; background:var(--studio-green); border-radius:50%; width:7px; height:7px; margin:0 8px 1px; }
+.replay-bar button { width:33px; height:33px; padding:0; justify-content:center; background:var(--surface); }
+.replay-bar button:first-of-type { color:var(--bg); background:var(--fg); }
+.replay-pause { display:block; height:12px; width:10px; border-inline:3px solid currentColor; }
+.replay-progress { position:absolute; margin:0; left:0; bottom:-1px; width:100%; height:3px; appearance:none; }
+.replay-progress::-webkit-progress-bar { background:transparent; }
+.replay-progress::-webkit-progress-value { background:var(--studio-green); }
+.replay-heading { font-size:16px; font-weight:550; padding:20px 16px 6px; }
+.replay-paused #messages * { animation-play-state:paused !important; }
+@media(max-width:880px) {
+  .studio-replay #app { grid-template:auto minmax(0,1fr) 37% / 100%; }
+  .studio-replay #app #trajectory { grid-row:3; grid-column:1; border-left:none; border-top:1px solid var(--border); }
+  .replay-bar small,.replay-agents,.studio-replay .traj-toolbar { display:none; }
+  .replay-heading { padding:6px 12px; font-size:14px; }
+  .replay-bar { gap:3px; padding:10px; }
+  .replay-bar strong { font-size:14px; margin-right:auto; }
+  .replay-time { font-size:11px; margin:0 4px; }
+  .studio-replay #app #messages { padding:14px 7px; }
+}
+@media(prefers-reduced-motion:no-preference) {
+  .studio-player[open] { animation:studio-zoom .18s ease-out; }
+  .studio-replay:not(.replay-paused) .replay-agents::before { animation:desk-beat 1.5s infinite; }
+  .studio-replay .traj-row:last-child { animation:studio-open .2s both; }
+}

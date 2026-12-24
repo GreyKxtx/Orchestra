@@ -1,0 +1,403 @@
+/* What stands beside the chat: the browser, the files, the Git review and the
+   terminal. */
+
+/* ---- the Browser view (web only; ui/web/src/65-browser-panel.js builds it) ──
+   A fourth pane beside the transcript, the trajectory and the graph. The page
+   draws the chrome and leaves .browser-stage empty: what fills it is a webview
+   of its own, an OS view the shell lays over this one, so nothing here may
+   paint on top of that rectangle. */
+#app[data-view="browser"] #messages,
+#app[data-view="browser"] #trajectory,
+#app[data-view="browser"] #composer-wrap {
+  display: none;
+}
+
+.browser-pane {
+  display: none;
+  flex: 1 1 auto;
+  min-height: 0;
+  flex-direction: column;
+}
+
+#app[data-view="browser"] .browser-pane {
+  display: flex;
+}
+
+.browser-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+/* While the agent is at this page, the pane says so: an accent edge around
+   the stage and a line in the toolbar. Nothing it does here is invisible. */
+.browser-pane[data-agent] .browser-stage {
+  outline: 2px solid var(--mode-accent, #bb9af7);
+  outline-offset: -2px;
+}
+
+.browser-pane[data-agent="driving"] .browser-stage {
+  outline-style: dashed;
+}
+
+.browser-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  background: var(--bg);
+  /* While a menu is open over it, the page leaves its picture here. */
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+}
+
+.browser-url {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0 6px;
+  padding: 5px 10px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: var(--pill-bg);
+  color: var(--fg, #e6e6e6);
+  font: inherit;
+  font-size: 12px;
+}
+
+.browser-url:focus-visible {
+  outline: 1px solid var(--accent, #8b8cff);
+  outline-offset: -1px;
+}
+
+/* The toolbar's controls are the composer's icon buttons; the picker
+   inverts while it is armed. */
+.browser-tool {
+  flex: 0 0 auto;
+}
+
+.browser-tool[aria-pressed="true"] {
+  color: var(--bg);
+  background: var(--fg);
+}
+
+/* The ⋯ menu: the panel's own settings, where a browser keeps them. */
+.browser-menu-wrap {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.browser-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 40;
+  min-width: 260px;
+  padding: 6px;
+  border: 1px solid var(--border, #33343a);
+  border-radius: 10px;
+  background: var(--surface, #1b1c20);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+.browser-menu-item {
+  display: block;
+  width: 100%;
+  padding: 6px 10px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg, #e6e6e6);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.browser-menu-item:hover {
+  background: var(--pill-bg);
+}
+
+.browser-menu-sep {
+  height: 1px;
+  margin: 6px 4px;
+  background: var(--border-soft);
+}
+
+.browser-menu-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  font-size: 13px;
+}
+
+.browser-menu-label {
+  flex: 1 1 auto;
+  color: var(--muted);
+}
+
+.browser-menu-step {
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--border, #33343a);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg, #e6e6e6);
+  font: inherit;
+  cursor: pointer;
+}
+
+.browser-menu-value {
+  min-width: 44px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.browser-menu-select {
+  max-width: 150px;
+  padding: 3px 6px;
+  border: 1px solid var(--border, #33343a);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--fg, #e6e6e6);
+  font: inherit;
+  font-size: 12px;
+}
+
+/* What the bar offers while it is being typed into: the saved links and
+   where the panel has been, under the bar itself. */
+.browser-url-wrap {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+}
+
+.browser-suggest {
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  max-height: 50vh;
+  overflow: auto;
+}
+
+.browser-suggest-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.browser-suggest-row[aria-selected="true"] {
+  background: var(--pill-bg);
+}
+
+.browser-suggest-title {
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.browser-suggest-url {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* The saved links open under their own button, on the left of the bar. */
+.browser-menu-left {
+  left: 0;
+  right: auto;
+  max-height: 60vh;
+  overflow: auto;
+}
+
+.browser-link-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.browser-link {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.browser-link-x {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.browser-link-x:hover {
+  color: var(--fg);
+  background: var(--pill-bg);
+}
+
+/* The inspector, beside the page rather than over it: the page is an OS view
+   of its own and nothing here can be drawn on top of it, so the stage gives
+   up the width instead. */
+.browser-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+}
+
+.browser-dock {
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+/* The line between the page and the tools, dragged to share the width. It is
+   all this page has left between the two panes — both are views of the
+   operating system laid over it — so it is the only thing here the mouse can
+   still reach. */
+.browser-split {
+  flex: 0 0 auto;
+  width: 6px;
+  background: var(--border-soft);
+  cursor: col-resize;
+}
+
+.browser-split:hover {
+  background: var(--accent, #8b8cff);
+}
+
+/* Errors and the picker's prompts, said where the user is looking: the
+   transcript is hidden in this view. */
+.browser-status {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--muted);
+}
+.wf-foot .wf-action { border: 1px solid var(--border); padding: 8px 12px; border-radius: 12px; }
+.wf-panel:not([hidden]) {
+  flex: none; width: clamp(340px, 34vw, 740px); display: flex; flex-direction: column;
+  color: var(--fg); background: var(--bg); border-left: 1px solid var(--border); min-height: 0;
+}
+.wf-head,.wf-foot { flex: none; display: flex; gap: 5px; align-items: center; padding: 0 12px; height: 49px; }
+.wf-head { border-bottom: 1px solid var(--border); }
+.wf-head strong { font-size: 13px; font-weight: 550; margin-right: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wf-foot { justify-content: space-between; height: 58px; border-top: 1px solid var(--border); }
+.wf-panel small, .wf-note { color: var(--muted); font-size: 12px; }
+.wf-note { padding: 12px; overflow-wrap: anywhere; }
+.wf-search { margin: 14px; padding: 9px 12px; border-radius: 10px; font: inherit; font-size: 13px; background: var(--surface); color: var(--fg); border: 1px solid var(--border); }
+.wf-list { overflow: auto; padding: 0 10px 16px; flex: 1; }
+.wf-list button { width: 100%; padding: 8px 10px; }
+.wf-list span, .wf-list small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wf-list small, .wf-arrow { margin-left: auto; }
+.wf-list button:has(.wf-arrow) svg { color: #518adb; }
+.wf-code { flex: 1; margin: 0; padding: 14px 0; overflow: auto; tab-size: 4; font: 13px/1.7 Consolas, monospace; white-space: pre; counter-reset: line; }
+.wf-code div { min-height: 1.7em; width: max-content; min-width: 100%; padding-right: 18px; }
+.wf-code div:hover { background: var(--surface); }
+.wf-code:focus { outline: 1px solid var(--border); outline-offset: -1px; }
+.wf-code .syn-kw { color: var(--syn-kw); }
+.wf-code .syn-cm { color: var(--syn-cm); }
+.wf-code .syn-str { color: var(--syn-str); }
+.wf-code div::before { counter-increment: line; content: counter(line); display: inline-block; width: 4ch; margin: 0 16px 0 8px; color: var(--muted); text-align: right; user-select: none; }
+@media (max-width: 1099px) {
+  .wf-panel:not([hidden]) { position: fixed; inset: 0 0 0 auto; z-index: 80; width: min(100%,540px); box-shadow: -12px 0 44px #0002; }
+}
+.wf-panel.wf-wide:not([hidden]) { position: fixed; inset: 0 0 0 auto; z-index: 80; width: min(100%, max(78vw, 900px)); box-shadow: -12px 0 44px #0002; }
+.wf-tabs { display:flex; align-items:stretch; overflow-x:auto; flex:none; border-bottom:1px solid var(--border); padding:0 6px; scrollbar-width: thin; }
+.wf-tab { display:flex; align-items:center; flex:none; border-bottom:2px solid transparent; padding:4px 0; }
+.wf-tab:has([aria-pressed=true]) { border-color:var(--fg); }
+.wf-tab .wf-action { font-size:12px; max-width:185px; }
+.wf-tab .wf-action span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.wf-tab .wf-action:last-child { padding:4px; margin-right:4px; color:var(--muted); }
+.wf-code .wf-target { background: color-mix(in srgb,#e3ae45 23%,transparent); box-shadow: inset 3px 0 #d29b31; }
+
+/* Git review */
+.desk-changes { overflow:auto; flex:1; padding:12px; font-size:13px; }
+.desk-branch,.desk-stats { display:flex; align-items:center; gap:8px; padding:5px 10px; font-weight:550; }
+.desk-branch small { margin-left:auto; background:var(--surface-2); padding:2px 7px; border-radius:12px; }
+.desk-changes h4 { margin:18px 10px 6px; font-size:12px; color:var(--muted); font-weight:550; }
+.desk-changes > button { width:100%; padding:9px 8px; }
+.desk-changes > button > span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; direction:rtl; text-align:left; }
+.desk-kind { margin-left:auto; color:var(--muted); font:12px Consolas,monospace; }
+.desk-changes button[aria-expanded=true] { background:var(--surface); color:var(--fg); }
+.desk-changes button[aria-expanded=true] svg { transform:rotate(90deg); }
+.desk-patch { margin:4px 0 12px; border:1px solid var(--border); border-radius:10px; overflow:hidden; }
+.desk-stats button { margin-left:auto; }
+.desk-stats .add { color:var(--syn-cm); }
+.desk-stats .del { color:var(--error-fg); }
+.desk-lines { margin:0; max-height:48vh; overflow:auto; tab-size:4; font:12px/1.65 Consolas, monospace; }
+.desk-lines div { min-width:100%; width:max-content; padding:0 12px; }
+.desk-lines .hunk { background:var(--surface-2); color:var(--fg-dim); }
+.desk-lines .add { background:color-mix(in srgb,#32b676 14%,transparent); box-shadow: inset 2px 0 #32b676; }
+.desk-lines .del { background:color-mix(in srgb,#e56060 14%,transparent); box-shadow: inset 2px 0 #e56060; }
+
+/* PTY dock */
+.desk-terminal:not([hidden]) { height:clamp(170px,32vh,440px); flex:none; min-width:0; display:flex; flex-direction:column; background:#181a1e; color:#e6e8eb; }
+.desk-bar { display:flex; align-items:center; padding:3px 12px; border-bottom:1px solid #ffffff19; }
+.desk-bar strong { font-size:12px; font-weight:500; margin-right:auto; }
+.desk-bar .wf-action { color:#c9cbd0; }
+.desk-bar .wf-action:hover { background:#ffffff17; }
+.desk-console { flex:1; min-height:0; padding:8px 0 5px 14px; overflow:hidden; }
+.desk-console .xterm { height:100%; }
+.desk-console .xterm-viewport { scrollbar-width:thin; }
+@media (prefers-reduced-motion:no-preference) {
+  .wf-panel:not([hidden]), .wf-code { animation:desk-slide .19s ease-out; }
+  .desk-terminal:not([hidden]), .desk-patch:not([hidden]) { animation:desk-arrive .22s cubic-bezier(.2,.75,.3,1); }
+  .desk-changes button svg { transition:transform .16s; }
+}
+
+/* Preview panes share the header and leave the conversation in place. */
+.wf-panel:not([hidden]) { width:clamp(390px,36vw,800px); }
+.wf-head { height:55px; gap:5px; }
+.wf-head strong { font-size:14px; }
+.wf-list button,.desk-changes > button { padding-block:10px; font-size:14px; border-radius:9px; }
+.wf-list .wf-action svg { width:17px; height:17px; }
+:is(.wf-tab,.wf-list button)[data-ext] svg:first-child { color:var(--fg-dim); }
+.wf-tabs { gap:4px; padding:6px 9px; background:var(--surface); }
+.wf-tab { padding:0 2px; border-radius:8px; border:1px solid transparent; }
+.wf-tab:has([aria-pressed=true]) { border:1px solid var(--border); background:var(--bg); box-shadow:0 2px 4px #00000008; }
+.wf-tab .wf-action { font-size:13px; }
+.wf-tab .wf-action:last-child svg { width:13px; height:13px; }
+.wf-code { font-size:14px; line-height:1.68; }
+.wf-foot small { white-space:pre; }
+.wf-search { font-size:14px; padding:11px 12px; }
+@media(min-width:1150px) {
+  #app[data-view=browser] { display:grid; grid-template: auto minmax(0,1fr) auto auto / minmax(380px,1fr) minmax(430px,1.1fr); }
+  #app[data-view=browser] #chrome-strip { grid-column:1 / -1; }
+  #app[data-view=browser] #messages { display:flex; grid-column:1; grid-row:2; }
+  #app[data-view=browser] #composer-wrap { display:block; grid-column:1; grid-row:3; }
+  #app[data-view=browser] .browser-pane { grid-column:2; grid-row:2 / 4; min-width:0; border-left:1px solid var(--border); }
+  #app[data-view=browser] .desk-terminal { grid-column:1 / -1; grid-row:4; }
+}
+.desk-terminal:not([hidden]) { background:#17191c; border-radius:14px; margin:0 12px 12px; border:1px solid #34373d; box-shadow:0 6px 18px #0001; overflow:hidden; }
+.desk-terminal.desk-tall:not([hidden]) { height:55vh; }
+.desk-bar { background:#212328; padding:5px 10px 5px 16px; }
+.desk-shell-label { margin-right:auto; display:flex; align-items:center; gap:9px; min-width:0; }
+.desk-shell-label strong { font-size:13px; font-weight:550; }
+.desk-shell-path { overflow:hidden; text-overflow:ellipsis; color:#acb4bf; font-size:13px; white-space:nowrap; }
+.desk-shell-path::before { content:"/"; margin-right:10px; color:#737b89; }
+.desk-terminal[data-state=live] .desk-shell-label svg { color:#77ddb3; }
+.desk-console { padding-top:12px; }
+@media(max-width:1099px) {
+  .wf-panel:not([hidden]) { width:min(100%,540px); }
+}
+@media(prefers-reduced-motion:no-preference) {
+  .wf-tab, .wf-list button:nth-child(-n+12) { animation:studio-open .2s both; }
+  .wf-list button:nth-child(n+4):nth-child(-n+12) { animation-delay:35ms; }
+  .wf-list button:nth-child(n+8):nth-child(-n+12) { animation-delay:65ms; }
+  .desk-terminal { transition:height .22s ease-out; }
+}

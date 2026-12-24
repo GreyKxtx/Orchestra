@@ -1,0 +1,771 @@
+/* The project sidebar: the workspaces, their chats and what opens from them. */
+
+/* All navigation lives here — the view switch included — so the header
+   above the transcript can shrink to a title bar. */
+.project-rail {
+  flex: 0 0 var(--rail-w);
+  width: var(--rail-w);
+  display: flex;
+  flex-direction: column;
+  /* A dot grid, quiet enough to read as texture rather than content: it
+     separates the navigator from the transcript without another border. */
+  background-color: var(--rail-bg);
+  background-image: radial-gradient(circle, var(--rail-dot) 1px, transparent 1px);
+  background-size: 18px 18px;
+  background-position: -1px -1px;
+  border-right: 1px solid var(--border);
+  overflow: hidden;
+}
+
+/* ---- the brand row, then the strip ------------------------------------- */
+/* The sidebar is a brand row over two columns. The row says whose window this
+   is — the mark and the name, once, across the whole width. Under it, the
+   STRIP on the left is the list of workspaces: one labelled tile per project
+   with its state on the tile — the point of this sidebar is seeing, without
+   switching, which project is working and which is waiting for you. The PANE
+   beside it is the chats of the one on screen, under its name.
+
+   Before this, both lived in one flat list: the open project was a small-caps
+   heading, the rest were folder rows with unlabelled numbers, three folders
+   called `ws` were three identical lines, and two "+" buttons meant two
+   different things. Readable to whoever wrote it, and to nobody else. The
+   first strip had the mark alone at the top of a 60px column and a bare
+   initial on each tile; the owner's verdict was "I would keep the logo and
+   the name, and the tiles need names so I can tell what is where". */
+.rail-brand {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 58px;
+  padding: 0 0 0 calc((var(--rail-strip-w) - 30px) / 2);
+  border-bottom: 1px solid var(--border);
+  color: var(--fg);
+}
+
+/* Sized and placed like a tile: the mark sits on the strip's centre line,
+   so folded, with the word gone, it is the strip's first square. */
+.rail-mark {
+  width: 30px;
+  height: 30px;
+  flex: 0 0 auto;
+}
+
+.rail-word {
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  white-space: nowrap;
+}
+
+.rail-columns {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: row;
+}
+
+.rail-strip {
+  flex: 0 0 var(--rail-strip-w);
+  width: var(--rail-strip-w);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0;
+  border-right: 1px solid var(--border);
+}
+
+.project-strip {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: none;
+}
+
+.project-strip::-webkit-scrollbar {
+  display: none;
+}
+
+/* The gear and the add button close the strip, at the tile's own size. */
+.rail-strip .rail-settings {
+  flex: 0 0 auto;
+  margin: 0;
+}
+
+.rail-strip-add {
+  flex: 0 0 auto;
+  width: var(--rail-tile);
+  height: var(--rail-tile);
+  border: 1px dashed var(--border);
+  border-radius: 12px;
+  color: var(--muted-2);
+}
+
+.rail-strip-add:hover {
+  border-style: solid;
+  color: var(--fg);
+  background: var(--surface);
+}
+
+/* ---- adding ------------------------------------------------------------ */
+
+/* There is no "New session" bar and no footer: each add button sits on the
+   heading of the group it adds to — a session under its workspace, a
+   workspace under the list of workspaces. The action is where its result
+   will appear, which is both the compact arrangement and the legible one. */
+.rail-add {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted-2);
+  cursor: pointer;
+}
+
+.rail-add:hover {
+  background: var(--surface-2);
+  color: var(--fg);
+}
+
+.rail-add:focus-visible {
+  outline: 2px solid var(--fg-dim);
+  outline-offset: -2px;
+}
+
+/* ---- the pane ---------------------------------------------------------- */
+
+.rail-pane {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.rail-pane-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 12px 10px 14px;
+}
+
+/* Which workspace these chats belong to: the name, the count and the button
+   that starts a chat, on one line. The path is not here — the tile's label
+   and this title say the same name, and the path is a tooltip on both. */
+.rail-pane-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 2px 10px 6px;
+}
+
+.rail-pane-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--fg);
+}
+
+.rail-pane-count {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-2);
+}
+
+.rail-pane-head .rail-add {
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+
+/* No workspace on screen: the strip still lists them, the pane says so. */
+.rail-pane-none {
+  padding: 8px 6px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--muted-2);
+}
+
+/* ---- a workspace tile ---------------------------------------------------- */
+/* A square with the workspace's initial and the name under it, cut to the
+   strip's width. Monochrome, in both themes: the first version tinted each
+   square by a hue hashed from the project's path, and the owner asked for
+   black and white — "simpler and more laconic". The name under the square is
+   what tells tiles apart now; the one on screen is the inverted square (the
+   page's foreground as ground) with the marker on the strip's edge. State
+   sits on the square's corner as a badge whose SHAPE differs per state. */
+.project-chip {
+  position: relative;
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  padding: 3px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--muted-2);
+  font: inherit;
+  cursor: pointer;
+}
+
+.project-tile {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--rail-tile);
+  height: var(--rail-tile);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--fg-dim);
+  transition: border-radius 0.15s ease, background 0.12s ease, color 0.12s ease;
+}
+
+.project-chip:hover .project-tile {
+  border-radius: 9px;
+  background: var(--surface-2);
+  color: var(--fg);
+}
+
+.project-chip:hover {
+  color: var(--fg-dim);
+}
+
+.project-chip[data-active="true"] {
+  color: var(--fg);
+}
+
+.project-chip[data-active="true"] .project-tile {
+  border-radius: 9px;
+  color: var(--rail-bg);
+  background: var(--fg);
+}
+
+/* The marker: a bar on the strip's edge, level with the square. */
+.project-chip[data-active="true"]::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: calc(3px + var(--rail-tile) * 0.22);
+  height: calc(var(--rail-tile) * 0.56);
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--fg);
+}
+
+/* In the list but not open: the square is there to click, quietly. Only the
+   square dims — the label stays readable, or the strip's whole point (telling
+   the tiles apart without hovering) goes for every project but the open one. */
+.project-chip[data-state="closed"] .project-tile {
+  opacity: 0.55;
+}
+
+.project-chip[data-state="closed"]:hover .project-tile {
+  opacity: 0.85;
+}
+
+.project-chip:focus-visible {
+  outline: none;
+}
+
+.project-chip:focus-visible .project-tile {
+  outline: 2px solid var(--fg-dim);
+  outline-offset: 2px;
+}
+
+.project-label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10.5px;
+  line-height: 1.2;
+  letter-spacing: -0.005em;
+  user-select: none;
+}
+
+.project-folder { display:none; }
+.project-glyph {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  user-select: none;
+}
+
+/* ---- the chat row's icon -------------------------------------------------- */
+/* A bubble, drawn as a mask filled with currentColor so it follows the row's
+   own colour through hover, the active state and both themes — and so that
+   renderProjects stays free of createElementNS, which the adapter tests'
+   document stub does not have. */
+.rail-session::before {
+  content: "";
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  background-color: currentColor;
+  -webkit-mask: var(--row-icon) center / contain no-repeat;
+  mask: var(--row-icon) center / contain no-repeat;
+  opacity: 0.8;
+  --row-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z'/%3E%3C/svg%3E");
+}
+
+/* ---- the state badge on a tile -------------------------------------------- */
+/* Only the two states that ask for attention get a badge: working, and
+   waiting for you. An open, idle workspace is simply a tile at full strength;
+   a closed one is dimmed (above). The shapes differ, so the strip stays
+   readable without colour vision. */
+.project-dot {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  display: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid var(--rail-bg);
+  background: transparent;
+}
+
+.project-chip[data-status="working"] .project-dot {
+  display: block;
+  background: var(--warn-fg);
+  animation: project-pulse 1.2s ease-in-out infinite;
+}
+
+.project-chip[data-status="asking"] .project-dot {
+  display: block;
+  width: 13px;
+  height: 13px;
+  border-radius: 4px;
+  background: var(--error-fg);
+}
+
+@keyframes project-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .project-chip[data-status="working"] .project-dot { animation: none; }
+}
+
+/* ---- sessions inside a project ---------------------------------------- */
+
+.project-sessions {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding-bottom: 2px;
+}
+
+.rail-session {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--fg-dim);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.rail-session:hover {
+  background: var(--surface);
+}
+
+.rail-session[data-active="true"] {
+  background: color-mix(in srgb, var(--mode-accent) 13%, transparent);
+  box-shadow: inset 2px 0 0 var(--mode-accent);
+}
+
+.rail-session[data-active="true"] .rail-session-title {
+  color: var(--fg);
+}
+
+.rail-session-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13.5px;
+}
+
+.rail-session-time {
+  flex: 0 0 auto;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-2);
+}
+
+/* "asks you" stands where the age was. */
+.rail-session[data-asking="true"] .rail-session-time {
+  color: var(--warn-fg);
+}
+
+/* Searching the saved chats (session.search). The box sits above the list and
+   replaces it with the chats whose text matches, each showing the line that
+   matched — a title alone rarely says which chat it was. */
+.rail-session-search {
+  width: 100%;
+  margin: 0 0 6px;
+  padding: 6px 9px;
+  border: 1px solid var(--border-soft);
+  border-radius: 7px;
+  background: var(--bg-inset, transparent);
+  color: var(--fg);
+  font: inherit;
+  font-size: 12.5px;
+}
+
+.rail-session-search::placeholder {
+  color: var(--muted-2);
+}
+
+.rail-session-search:focus-visible {
+  outline: 2px solid var(--accent, var(--border-soft));
+  outline-offset: -1px;
+}
+
+/* A hit row is a normal chat row plus the matching line, so it grows a second
+   line and stops being a single centred strip. */
+.rail-session > .rail-session-snippet {
+  flex: 1 1 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  color: var(--muted-2);
+}
+
+.rail-session:has(> .rail-session-snippet) {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+
+/* A chat and the button that throws it away. The button asks twice: the
+   first click arms it ("Delete?"), the second calls session.close, which
+   removes the snapshot and the event log from disk. */
+.rail-session-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.rail-session-row > .rail-session {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.rail-session-del {
+  flex: 0 0 auto;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted-2);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1;
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity 0.12s, color 0.12s, background 0.12s;
+}
+
+.rail-session-row:hover .rail-session-del,
+.rail-session-del:focus-visible {
+  opacity: 0.65;
+}
+
+.rail-session-del:hover {
+  opacity: 1;
+  color: var(--fg);
+  background: var(--surface);
+}
+
+.rail-session-del.armed {
+  opacity: 1;
+  font-size: 11px;
+  padding: 3px 7px;
+  color: var(--error-fg);
+  background: var(--error-bg);
+}
+
+.rail-sessions-empty {
+  padding: 6px 10px 8px;
+  font-size: 12.5px;
+  color: var(--muted-2);
+}
+
+/* ---- settings ---------------------------------------------------------- */
+
+.rail-settings {
+  margin-left: auto;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ctl-h-lg);
+  height: var(--ctl-h-lg);
+  border: 0;
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+/* The icon grows with the button. Both were literals before: the button took
+   the control scale and the gear kept the 16px baked into its markup, so on a
+   wide window a 34px button held a 16px gear — which is what made it read as
+   too small for the screen it was on. */
+.rail-settings svg {
+  width: var(--icon-lg);
+  height: var(--icon-lg);
+}
+
+.rail-settings:hover,
+.rail-settings[aria-expanded="true"] {
+  background: var(--surface);
+  color: var(--fg-dim);
+}
+
+/* ---- the project context menu ----------------------------------------- */
+
+.project-menu {
+  position: fixed;
+  z-index: 60;
+  min-width: 180px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--menu-bg);
+  color: var(--fg);
+  box-shadow: var(--menu-shadow);
+}
+
+.project-menu[hidden] { display: none; }
+
+.project-menu button {
+  display: block;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.project-menu button:hover {
+  background: var(--menu-hover);
+}
+
+/* ---- a workspace whose core is starting -------------------------------- */
+/* The click landed; the core takes a moment. Without this the sidebar sat
+   exactly as it was and the switch read as a click that did nothing. */
+.project-chip[data-opening="true"] .project-glyph {
+  opacity: 0.3;
+}
+
+.project-chip[data-opening="true"] .project-dot {
+  display: none;
+}
+
+.project-chip[data-opening="true"] .project-tile::after {
+  content: "";
+  position: absolute;
+  inset: 11px;
+  border: 2px solid color-mix(in srgb, var(--fg) 18%, transparent);
+  border-top-color: var(--fg);
+  border-radius: 50%;
+  animation: start-spin 720ms linear infinite;
+}
+
+/* ---- the sidebar's edge ------------------------------------------------ */
+/* Drag it to set the width, click it to fold the sidebar away and back. It
+   stays put when the sidebar is folded — that strip at the window's edge is
+   the way back, and the only one, so it is never the thing that disappears.
+
+   Wider than it looks: the bar is a hairline, the grab area either side of it
+   is a comfortable target, which is why the hit box is padding and the line
+   is drawn by a child. */
+.rail-resizer {
+  position: relative;
+  flex: 0 0 9px;
+  align-self: stretch;
+  margin-left: -4px;
+  margin-right: -4px;
+  z-index: 3;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.rail-resizer::before {
+  content: "";
+  position: absolute;
+  inset: 0 4px;
+  background: transparent;
+  transition: background 0.12s ease;
+}
+
+.rail-resizer:hover::before,
+.rail-resizer:focus-visible::before,
+.rail-resizer[data-dragging="true"]::before {
+  background: var(--mode-accent);
+}
+
+.rail-resizer:focus-visible {
+  outline: none;
+}
+
+.rail-resizer[hidden] {
+  display: none;
+}
+
+/* Folded: the pane goes away and the strip stays — the mark at the top, the
+   tiles, the add button and the gear — because the strip is exactly what you
+   want while the chats are out of the way: which project is working, which
+   is waiting, and a click to switch. The word beside the mark goes with the
+   pane; a 74px column has room for one or the other. The first version
+   folded the whole column to nothing, and the owner's note was that the
+   project icons and the logo have to stay. */
+.project-rail[data-collapsed="true"] {
+  flex-basis: var(--rail-strip-w);
+  width: var(--rail-strip-w);
+}
+
+.project-rail[data-collapsed="true"] .rail-pane,
+.project-rail[data-collapsed="true"] .rail-word {
+  display: none;
+}
+
+.project-rail[data-collapsed="true"] .rail-strip {
+  border-right: 0;
+}
+
+.rail-resizer[data-collapsed="true"] {
+  cursor: e-resize;
+}
+.project-rail[hidden] {
+  display: none;
+}
+
+/* The desktop workspace shares the chat renderer's theme and type scale. */
+.project-rail { background-image: none; }
+.rail-brand { height: 49px; }
+.rail-session-search { background: var(--bg); border-color: var(--border); border-radius: 9px; }
+.rail-session[data-active="true"] { background: color-mix(in srgb, var(--fg) 8%, transparent); box-shadow: none; }
+.rail-pane-head .rail-add { background: var(--fg); color: var(--bg); border-radius: 7px; }
+.rail-brand { order: -1; border: 0; padding-left: 19px; }
+.rail-mark { width: 23px; height: 23px; }
+.rail-word { font-size: 15px; letter-spacing: -.025em; }
+.project-rail { position: relative; background-color: color-mix(in srgb,var(--bg) 96%,var(--fg)); }
+
+/* Workspace navigation. The compact rail keeps its existing project switcher. */
+.desk-nav { padding: 8px 10px 0; display: grid; gap: 2px; }
+.desk-nav .wf-action { padding: 9px 11px; gap: 11px; font-size: 13.5px; color: var(--fg); }
+.desk-nav .wf-action:hover { background: var(--desk-tint); }
+.desk-caption { display: flex; align-items: center; justify-content: space-between; margin: 12px 0 3px 11px; color: var(--muted); font-size: 12px; font-weight: 550; }
+.desk-caption .wf-action { padding: 5px 9px; color: var(--muted); }
+.project-rail[data-collapsed=true] .desk-nav { display: none; }
+.project-rail:not([data-collapsed=true]) {
+  .rail-columns { flex-direction: column; padding-bottom: 50px; }
+  .rail-strip { flex: 0 0 auto; width: 100%; max-height: 32%; min-height: 41px; border: 0; padding: 0 10px; }
+  .project-strip { gap: 1px; flex: 1 1 auto; }
+  .project-chip { flex-direction: row; padding: 8px 11px; gap: 10px; border-radius: 8px; color: var(--fg-dim); }
+  .project-chip:is(:hover,[data-active=true]) { background: var(--desk-tint); color: var(--fg); }
+  .project-chip[data-active=true]::before,.rail-strip-add,.project-glyph { display: none; }
+  .project-chip .project-tile { width: 17px; height: 17px; background: transparent; color: inherit; }
+  .project-folder { display:flex; color:var(--fg-dim); }
+  .project-label { font-size: 13.5px; }
+  .rail-settings { position: absolute; left: 10px; bottom: 8px; width: calc(100% - 20px); border: 0; padding: 10px 11px; gap: 10px; display:flex; justify-content:flex-start; align-items:center; color: var(--fg); font: inherit; }
+  .rail-settings::after { content: attr(data-caption); font-size: 13px; }
+  .rail-pane { min-height: 0; }
+  .rail-pane-body { padding-top: 16px; }
+  .rail-pane-head { padding: 0 9px 10px; }
+  .rail-pane-title { color: var(--muted); font-size: 12px; font-weight: 550; }
+  .rail-pane-head .rail-add { display:none; }
+  .rail-session-search { padding: 8px 10px; border-radius: 9px; border: 0; background: var(--desk-tint); color: var(--fg); }
+  .rail-session { border-radius: 9px; padding: 9px 10px; }
+  .rail-session-title { font-size: 13px; }
+}
+@media (max-width:760px) {
+  .desk-nav { padding-top:0; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .project-chip, .rail-session { transition:background-color .14s,color .14s; }
+}
+.rail-brand { padding-left:21px; height:54px; }
+.rail-brand .rail-word { font-size:17px; }
+.desk-nav .wf-action,#project-rail .project-label,#project-rail .rail-session-title,#project-rail .rail-settings::after { font-size:14px; }
+#project-rail .project-label { min-width:0; }
+#project-rail .rail-pane-head { gap:7px; padding-bottom:6px; }
+.studio-project { width:100%; position:relative; }
+.studio-project .desk-quality { position:absolute; right:4px; top:0; bottom:0; margin:auto; height:30px; z-index:1; color:var(--fg-dim); }
+.studio-project .desk-trust { position:absolute; right:36px; top:0; bottom:0; margin:auto; height:30px; z-index:1; color:var(--fg-dim); anchor-name:--trust-trigger; }
+.studio-project .desk-trust[hidden],#project-rail[data-collapsed=true] .desk-trust { display:none; }
+.studio-project :is(.desk-quality,.desk-trust):hover { color:var(--fg); }
+#project-rail:not([data-collapsed=true]) .studio-project:has(.desk-trust:not([hidden])) .project-chip[data-active=true] { padding-right:72px; }
+.trust-panel {
+  position:fixed; position-anchor:--trust-trigger; inset:auto; margin:0;
+  top:calc(anchor(bottom) + 6px); left:clamp(8px,anchor(left) - 8px,100vw - 320px);
+  width:min(312px,100vw - 16px); max-height:calc(100vh - anchor(bottom) - 16px); overflow:auto;
+  color:var(--fg); font-size:13px; line-height:1.5; padding:16px;
+}
+.trust-panel p { margin:8px 0 0; color:var(--fg-dim); }
+.trust-panel code { display:block; font-size:12px; overflow-wrap:anywhere; }
+.trust-panel code:first-of-type { margin-top:10px; }
+#project-rail:not([data-collapsed=true]) .project-chip[data-active=true] { padding-right:40px; }
+#project-rail[data-collapsed=true] .desk-quality { display:none; }
+#project-rail .rail-pane-title,.desk-caption { font-size:13px; }
+#project-rail .rail-session-search { background:var(--bg); border:1px solid var(--border-soft); font-size:13px; }
+#project-rail .project-agents:not([hidden]) { flex:none; display:flex; align-items:center; gap:6px; color:var(--fg); font-size:12px; min-width:34px; background:var(--bg); border-radius:14px; padding:3px 7px; margin-left:auto; }
+.project-agents::before { content:""; width:7px; height:7px; border-radius:50%; background:var(--studio-green); }
+.project-chip[data-status=asking] .project-agents::before { background:#e49333; }
+#project-rail:not([data-collapsed=true]) .project-dot { display:none; }
+#project-rail[data-collapsed=true] .project-agents:not([hidden]) { position:absolute; top:0; right:0; }
+.trust-panel {
+  background:var(--surface); border:1px solid var(--border); border-radius:13px;
+  box-shadow:0 10px 36px #0002,0 2px 6px #0001;
+}
+@media (prefers-reduced-motion:no-preference) {
+  .trust-panel:popover-open { animation:studio-zoom .15s ease-out; }
+}
+@media(prefers-reduced-motion:no-preference) {
+  .project-chip[data-status=working] .project-agents::before { animation:desk-beat 1.5s infinite; }
+}

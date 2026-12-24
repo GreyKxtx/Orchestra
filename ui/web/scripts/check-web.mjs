@@ -97,6 +97,25 @@ if (!fs.existsSync(bundle)) {
   }
 }
 
+// 3b. The page links every stylesheet of ui/web/css, and only what is there.
+//
+// The bundler copies the whole directory, so a file nobody linked would ship
+// and style nothing, with no error anywhere.
+{
+  const html = fs.readFileSync(path.join(root, "static", "index.html"), "utf8");
+  const linked = [...html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map((m) => m[1]);
+  const gone = linked.filter((href) => !fs.existsSync(path.join(root, "static", href)));
+  const unlinked = fs
+    .readdirSync(path.join(root, "css"))
+    .map((name) => "css/" + name)
+    .filter((href) => !linked.includes(href));
+  if (gone.length > 0) fail(`index.html links stylesheets that are not built: ${gone.join(", ")}`);
+  if (unlinked.length > 0) fail(`index.html does not link ${unlinked.join(", ")}`);
+  if (gone.length + unlinked.length === 0) {
+    console.log(`ok   index.html links all ${linked.length} stylesheets`);
+  }
+}
+
 // 4. No fragment redeclares another's top-level name.
 //
 // Every fragment is concatenated into ONE function scope, so two files

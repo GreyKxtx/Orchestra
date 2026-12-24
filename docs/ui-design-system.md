@@ -59,7 +59,7 @@ Three, chosen by role. They are `--icon-*` in `chat.css` and restated in
   button that says GitHub shows GitHub, not a drawing of a branch.
 - **Two drawings that cannot be SVG elements** — the sidebar's chat-row bubble
   and the two disclosure markers — are CSS masks. They carry the same path data
-  at the same 1.75 weight; see `.rail-session::before` in `rail.css` and
+  at the same 1.75 weight; see `.rail-session::before` in `css/menu.css` and
   `.trace-summary::after` in `chat.css`.
 - **The settings panel's own drawings** (nav items, index stats) still live on
   16 and 20 grids. They are not on the 24 grid, but they are at the same
@@ -128,7 +128,7 @@ Two rules that came out of specific bugs, both worth keeping:
 ## 4. The sidebar
 
 A brand row over two columns, web and desktop only
-(`ui/web/src/41-projects-rail.js`, `ui/web/rail.css`).
+(`ui/web/src/41-projects-rail.js`, `ui/web/css/menu.css`).
 
 **The brand row** across the top is the mark and the word "Orchestra", once.
 It says whose window this is; nothing else in the sidebar repeats it. The
