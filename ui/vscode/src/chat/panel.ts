@@ -2441,8 +2441,9 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
       `Orchestra permission: ${tool}`,
       { modal: true, detail: detail || undefined },
       "Allow",
-      // After untrusted text each call is asked about on its own.
-      ...(isTaint ? [] : ["Allow always"]),
+      // After untrusted text, and for what the access level leaves to the
+      // person, each call is asked about on its own.
+      ...(isTaint || request.kind === "risk" ? [] : ["Allow always"]),
       "Deny"
     );
     this.session.resolvePermission(ask.id, {

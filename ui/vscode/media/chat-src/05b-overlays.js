@@ -30,8 +30,8 @@
           { label: i18n("perm.deny"), approved: false },
           { label: i18n("perm.allow_once"), approved: true },
           // After untrusted text each call is asked about: a yes for ever is what
-          // that text would want.
-          ...(isTaint ? [] : [{ label: i18n("perm.allow_always"), approved: true, always: true }]),
+          // that text would want. So is each risky one.
+          ...(isTaint || request.kind === "risk" ? [] : [{ label: i18n("perm.allow_always"), approved: true, always: true }]),
         ];
     buttons.forEach((btn) => {
       const el = document.createElement("button");

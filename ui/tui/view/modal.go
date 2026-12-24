@@ -16,6 +16,7 @@ type Modal struct {
 	Tool        string
 	Description string
 	Kind        string // "" / exec vs lsp.install
+	Reason      string // why the core asks; shown for kind "risk"
 	width       int
 }
 
@@ -195,6 +196,21 @@ func (m *Modal) Render() string {
 		if args.Workdir != "" {
 			command += "\nКаталог: " + args.Workdir
 		}
+	}
+	// The turn's access level leaves this call to the person: it is shown to
+	// its end, with the reason, and the yes is for this call.
+	if strings.EqualFold(m.Kind, "risk") {
+		if command == desc {
+			command = clipMiddle(m.Description, 1200)
+		} else {
+			command = clipMiddle(command, 1200)
+		}
+		why := ""
+		if m.Reason != "" {
+			why = "\nПричина: " + m.Reason
+		}
+		return border.Render(fmt.Sprintf("%s\n\nИнструмент: %s\nКоманда: %s%s\n\n[y] разрешить этот вызов   [n] запретить",
+			title, tool, command, why))
 	}
 	body := fmt.Sprintf("%s\n\nИнструмент: %s\nКоманда: %s\n\n[y] один раз   [a] на сессию   [t] этот tool   [n] запретить",
 		title, tool, command)

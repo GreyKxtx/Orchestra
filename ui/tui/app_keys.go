@@ -8,6 +8,7 @@ import (
 	"github.com/atotto/clipboard"
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/orchestra/orchestra/internal/permission"
 	"github.com/orchestra/orchestra/ui/tui/state"
 	"github.com/orchestra/orchestra/ui/tui/view"
 )
@@ -256,7 +257,7 @@ func (a *App) routePermissionKey(key string) (tea.Model, tea.Cmd, bool) {
 		return a, nil, false
 	}
 	rule := a.permModal.Kind == "lesson_rule"
-	once := rule || isTaintPermission(a.permModal.Kind) // no answer to remember
+	once := rule || permission.PersonOnly(a.permModal.Kind) // no answer to remember
 	switch key {
 	case "y":
 		if rule {

@@ -67,7 +67,7 @@ func (a *App) respondShellPermission(approved, sessionAllow, toolAlways bool) {
 	kind := req.Kind
 	isLSP := strings.EqualFold(kind, "lsp.install") || tool == "lsp.install"
 	isMCP := strings.HasPrefix(kind, "mcp.")
-	if isTaintPermission(kind) {
+	if permission.PersonOnly(kind) {
 		sessionAllow, toolAlways = false, false // the yes is for this call
 	}
 	reqID := req.ReqID
@@ -129,6 +129,7 @@ func (a *App) showNextPermissionModal() {
 			continue
 		}
 		a.permModal = view.NewPermissionModal(next.Tool, next.Description, next.Kind)
+		a.permModal.Reason = next.Reason
 		a.layout()
 		return
 	}
@@ -150,9 +151,10 @@ func (a *App) persistLSPAutoInstall(on bool) error {
 // it used to approve every request, so turning it on also installed language
 // servers, let MCP servers run the user's model and ask them questions, and
 // ran MCP tools that write — none of which the switch names.
-// A question about a turn that has read untrusted text is never answered so.
+// A question only the person may answer is never answered so: one about a turn
+// that has read untrusted text, or one the turn's access level leaves to them.
 func (a *App) toolAllowedThisSession(tool, kind string) bool {
-	if isTaintPermission(kind) {
+	if permission.PersonOnly(kind) {
 		return false
 	}
 	if a.allowExec && isShellPermission(tool, kind) {
@@ -173,11 +175,6 @@ func isShellPermission(tool, kind string) bool {
 	}
 	return kind == "" || strings.EqualFold(kind, "exec")
 }
-
-// isTaintPermission is the question a turn asks after it has read text a
-// third party wrote (permission.KindTaint): only the person answers it, and
-// for one call.
-func isTaintPermission(kind string) bool { return strings.EqualFold(kind, permission.KindTaint) }
 
 // persistShellPerms remembers the shell switch for this workspace, in the
 // user's own trust store: it is their choice for their machine, and in

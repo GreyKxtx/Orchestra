@@ -577,9 +577,11 @@ func (a *App) handlePermissionRequestEvent(pr *rpcclient.PermissionRequestPayloa
 		Tool:        pr.Tool,
 		Description: pr.Description,
 		Kind:        kind,
+		Reason:      pr.Reason,
 	}
 	if a.perms.Push(req) {
 		a.permModal = view.NewPermissionModal(req.Tool, req.Description, req.Kind)
+		a.permModal.Reason = req.Reason
 		a.layout()
 	}
 	// else: FIFO — shown after the current modal is answered.

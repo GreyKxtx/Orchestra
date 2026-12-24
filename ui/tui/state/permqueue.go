@@ -7,6 +7,7 @@ type PermRequest struct {
 	Tool        string
 	Description string
 	Kind        string
+	Reason      string // why the core asks, in its words
 }
 
 // PermQueue is the state machine behind the permission modal: at most one
