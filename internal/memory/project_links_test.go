@@ -6,7 +6,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/orchestra/orchestra/internal/decisions"
 	"github.com/orchestra/orchestra/internal/lessons"
+	"github.com/orchestra/orchestra/internal/playbooks"
+	"github.com/orchestra/orchestra/internal/prompt"
+	"github.com/orchestra/orchestra/internal/wsview"
 )
 
 // linkFile makes link a symlink to target; Windows wants rights for that.
@@ -52,6 +56,9 @@ func everything(s *Store, root string) string {
 	}
 	b.WriteString(lessons.FormatInject(root, "engineering"))
 	b.WriteString(lessons.FormatLeadInject(root))
+	for _, h := range lessons.Search(root, "secret", 8) {
+		b.WriteString(h.Snippet)
+	}
 	if e, ok := lessons.LastEntryOfKind(root, "engineering", lessons.KindPattern); ok {
 		b.WriteString(e.Task)
 	}
@@ -189,6 +196,57 @@ func TestFindProjectInstructions_RelativeDir(t *testing.T) {
 	}
 }
 
+// records is all the other .orchestra text the runtime gives the model that
+// can be reached from outside its packages.
+func records(root string) string {
+	var b strings.Builder
+	b.WriteString(prompt.LoadSystemOverride(root))
+	b.WriteString(prompt.LoadModeSystemOverride(root, "worker"))
+	b.WriteString(decisions.Tail(root, 1<<16))
+	b.WriteString(playbooks.FormatLeadPlaybooksInject(root, ""))
+	b.WriteString(playbooks.FormatLeadPlaybooksInject(root, "backend"))
+	body, _ := playbooks.ReadLocalOverlayBody(root, "backend")
+	b.WriteString(body)
+	for _, rel := range []string{"decisions.md", "playbooks/backend.md", "product/PRD.md"} {
+		data, _ := wsview.Disk(root).ReadFile(".orchestra/" + rel)
+		b.Write(data)
+	}
+	return b.String()
+}
+
+var recordFiles = []string{"system.txt", "system.worker.txt", "decisions.md", "playbooks/backend.md", "playbooks/local/backend.md", "product/PRD.md"}
+
+func TestProjectLinks_LinkedRecordsAreAbsent(t *testing.T) {
+	t.Run("a linked directory", func(t *testing.T) {
+		root, outside := linkedProject(t)
+		for _, rel := range append([]string{"playbooks/SECRET-name.md"}, recordFiles...) {
+			writeFile(t, filepath.Join(outside, filepath.FromSlash(rel)), "SECRET")
+		}
+		linkDir(t, outside, filepath.Join(root, ".orchestra"))
+		if got := records(root); strings.Contains(got, "SECRET") {
+			t.Errorf("read through the link: %s", got)
+		}
+	})
+	t.Run("linked files", func(t *testing.T) {
+		root, outside := linkedProject(t)
+		writeFile(t, filepath.Join(outside, "secret.md"), "SECRET")
+		for _, rel := range recordFiles {
+			linkFile(t, filepath.Join(outside, "secret.md"), filepath.Join(root, ".orchestra", filepath.FromSlash(rel)))
+		}
+		if got := records(root); strings.Contains(got, "SECRET") {
+			t.Errorf("read through the link: %s", got)
+		}
+	})
+	t.Run("a link inside the project is read", func(t *testing.T) {
+		root, _ := linkedProject(t)
+		writeFile(t, filepath.Join(root, "docs", "system.txt"), "OURS")
+		linkDir(t, filepath.Join(root, "docs"), filepath.Join(root, ".orchestra"))
+		if got := prompt.LoadSystemOverride(root); got != "OURS" {
+			t.Errorf("got %q", got)
+		}
+	})
+}
+
 // A note written through a link would land outside and could not be read back.
 func TestProjectLinks_NothingIsWrittenThroughALink(t *testing.T) {
 	writes := func(root string) map[string]error {
@@ -231,4 +289,91 @@ func TestProjectLinks_NothingIsWrittenThroughALink(t *testing.T) {
 		}
 		empty(t, outside)
 	})
+}
+
+// A lock is a file too: a dangling link under its name must not be followed.
+func TestProjectLinks_NoLockFileThroughALink(t *testing.T) {
+	root, outside := linkedProject(t)
+	for _, rel := range []string{"agent.md", "sessions/s1.md", "lessons/engineering.md",
+		"lessons/signals/engineering.log", "lessons/rule_signals/engineering.log"} {
+		name := strings.ReplaceAll(rel, "/", "-") + ".lock"
+		linkFile(t, filepath.Join(outside, name), filepath.Join(root, filepath.FromSlash(memoryRelDir+"/"+rel+".lock")))
+	}
+	store := eagerStore(root)
+	if _, _, err := store.Append("project", "a fact"); err == nil {
+		t.Error("project: no refusal")
+	}
+	if _, _, err := store.Append("session", "a fact"); err == nil {
+		t.Error("session: no refusal")
+	}
+	if err := lessons.AppendAgentNote(root, "engineering", "a note"); err == nil {
+		t.Error("lessons: no refusal")
+	}
+	lessons.BumpAntiPatternSignal(root, "engineering", "k")
+	lessons.BumpRuleSignal(root, "engineering", "k")
+	lessons.ClearRuleSignal(root, "engineering", "k")
+	entries, err := os.ReadDir(outside)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		t.Errorf("created outside the project: %s", e.Name())
+	}
+}
+
+// The repeat counters are neither written, rewritten nor removed out there.
+func TestProjectLinks_LessonCountersStayInTheProject(t *testing.T) {
+	root, outside := linkedProject(t)
+	const line = "2026-01-01T00:00:00Z|k\n"
+	files := []string{"signals/engineering.log", "rule_signals/engineering.log"}
+	for _, rel := range files {
+		writeFile(t, filepath.Join(outside, filepath.FromSlash(rel)), line)
+	}
+	linkMemoryDir(t, root, lessons.RelDir, outside)
+
+	if n := lessons.BumpAntiPatternSignal(root, "engineering", "k"); n != 0 {
+		t.Errorf("counted %d through the link", n)
+	}
+	if n := lessons.BumpRuleSignal(root, "engineering", "k"); n != 0 {
+		t.Errorf("counted %d through the link", n)
+	}
+	lessons.ClearRuleSignal(root, "engineering", "k")
+	lessons.ClearAntiPatternSignals(root, "engineering")
+
+	for _, rel := range files {
+		got, err := os.ReadFile(filepath.Join(outside, filepath.FromSlash(rel)))
+		if err != nil || string(got) != line {
+			t.Errorf("%s was changed outside the project: %q, %v", rel, got, err)
+		}
+	}
+	entries, err := os.ReadDir(filepath.Join(outside, "signals"))
+	if err != nil || len(entries) != 1 {
+		t.Errorf("signals: %v, %v", entries, err)
+	}
+}
+
+// Merging an overlay must not copy an outside playbook into the project, nor
+// replace one out there with a fresh file.
+func TestProjectLinks_PlaybookMergeStaysInTheProject(t *testing.T) {
+	root, outside := linkedProject(t)
+	writeFile(t, filepath.Join(outside, "backend.md"), "THEIRS")
+	writeFile(t, filepath.Join(root, ".orchestra", "playbooks", "local", "backend.md"), "---\ndecision_ref: yes-do-it\n---\nrule")
+	linkFile(t, filepath.Join(outside, "backend.md"), filepath.Join(root, ".orchestra", "playbooks", "backend.md"))
+
+	if _, err := playbooks.MergeApprovedLocalToL2(root, "backend", "", "yes-do-it"); err == nil {
+		t.Error("merged through the link")
+	}
+	if got, _ := os.ReadFile(filepath.Join(outside, "backend.md")); string(got) != "THEIRS" {
+		t.Errorf("changed outside the project: %q", got)
+	}
+}
+
+// A promote that would refuse must not be suggested.
+func TestProjectLinks_NoPromoteHintForALinkedPlaybook(t *testing.T) {
+	root, outside := linkedProject(t)
+	writeFile(t, filepath.Join(outside, "backend.md"), "THEIRS")
+	linkFile(t, filepath.Join(outside, "backend.md"), filepath.Join(root, ".orchestra", "playbooks", "backend.md"))
+	if playbooks.NeedsPlaybookPromoteHint(root, "backend", "---\ndecision_ref: yes-do-it\n---\nrule", "yes-do-it") {
+		t.Error("hinted")
+	}
 }

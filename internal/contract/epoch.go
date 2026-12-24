@@ -50,7 +50,7 @@ type Ref struct {
 // Load reads EPOCH.yaml. A missing file is not an error: (nil, false, nil) —
 // the contract layer is simply not adopted in this project yet.
 func Load(projectRoot string) (*Epoch, bool, error) {
-	data, err := os.ReadFile(filepath.Join(projectRoot, filepath.FromSlash(EpochFileRel)))
+	data, err := fsutil.ReadInWorkspace(projectRoot, filepath.Join(projectRoot, filepath.FromSlash(EpochFileRel)))
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil, false, nil

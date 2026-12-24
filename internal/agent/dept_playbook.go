@@ -2,9 +2,8 @@ package agent
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -13,6 +12,8 @@ import (
 	"github.com/orchestra/orchestra/internal/plan"
 	"github.com/orchestra/orchestra/internal/playbooks"
 	"github.com/orchestra/orchestra/internal/roles"
+	"github.com/orchestra/orchestra/internal/wsview"
+	"github.com/orchestra/orchestra/patch/fsutil"
 )
 
 // L2 playbook narrowing floor (spec §6.1, checklist 14b): a Dept Lead may only
@@ -48,7 +49,10 @@ func (a *Agent) checkDeptPlaybookNarrowing(input json.RawMessage) error {
 	if len(risks) == 0 {
 		return nil
 	}
-	log := readDecisionLogRaw(a.tools.WorkspaceRoot())
+	log, err := readDecisionLogRaw(a.tools.WorkspaceRoot())
+	if err != nil {
+		return decisionLogRefusal(err)
+	}
 	var unapproved []string
 	for _, r := range risks {
 		if !strings.Contains(log, r) {
@@ -119,7 +123,10 @@ func (a *Agent) checkLocalPlaybookOverlayGate(name string, input json.RawMessage
 	if _, ok := playbooks.ParseLocalOverlayPath(req.Path); !ok {
 		return nil
 	}
-	log := readDecisionLogRaw(a.tools.WorkspaceRoot())
+	log, err := readDecisionLogRaw(a.tools.WorkspaceRoot())
+	if err != nil {
+		return decisionLogRefusal(err)
+	}
 	if name == "write" {
 		if playbooks.LocalOverlayApproved(req.Content, log) {
 			return nil
@@ -147,17 +154,26 @@ func localOverlayGateError(path string) error {
 
 func readProjectFile(root, relPath string) string {
 	p := plan.NormalizeRelPath(relPath)
-	data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(p)))
+	data, err := wsview.Disk(root).ReadFile(p)
 	if err != nil {
 		return ""
 	}
 	return string(data)
 }
 
-func readDecisionLogRaw(root string) string {
-	data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(decisions.FileRel)))
-	if err != nil {
-		return ""
+// readDecisionLogRaw is the log an approval gate looks in, "" when there is
+// none. A log that leads out of the project is an error.
+func readDecisionLogRaw(root string) (string, error) {
+	data, err := wsview.Disk(root).ReadFile(decisions.FileRel)
+	if errors.Is(err, fsutil.ErrOutsideWorkspace) {
+		return "", err
 	}
-	return string(data)
+	if err != nil {
+		return "", nil
+	}
+	return string(data), nil
+}
+
+func decisionLogRefusal(err error) error {
+	return fmt.Errorf("runtime_guard: %w, so no approval can be read from it; unblock: put the file itself inside the project", err)
 }

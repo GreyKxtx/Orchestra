@@ -69,7 +69,10 @@ func (a *Agent) handlePlaybookPromote(ctx context.Context, input json.RawMessage
 	dept := lessons.NormalizeDept(req.Dept)
 	ref := strings.TrimSpace(req.PromotionRef)
 	root := a.tools.WorkspaceRoot()
-	log := readDecisionLogRaw(root)
+	log, err := readDecisionLogRaw(root)
+	if err != nil {
+		return nil, fmt.Errorf("playbook_promote: %w", decisionLogRefusal(err))
+	}
 	if ref == "" {
 		body, err := playbooks.ReadLocalOverlayBody(root, dept)
 		if err != nil {

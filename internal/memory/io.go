@@ -128,7 +128,7 @@ func (s *Store) readLayerRaw(layer string) string {
 		}
 		// @import lines resolve against the file's own directory, the same way
 		// they do for a project's ORCHESTRA.md, and stay in that directory.
-		return expandImports(raw, dir, dir)
+		return expandImportsWithin(raw, dir, dir, "~/.orchestra")
 	case layerGlobal:
 		if !s.cfg.GlobalEnabled {
 			return ""

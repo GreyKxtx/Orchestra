@@ -3,11 +3,13 @@ package orchestrastate
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"slices"
 	"strings"
 
 	"github.com/orchestra/orchestra/internal/contract"
 	"github.com/orchestra/orchestra/internal/wsview"
+	"github.com/orchestra/orchestra/patch/fsutil"
 )
 
 // ConsentKind is what the user is asked to allow.
@@ -52,15 +54,15 @@ func (c Consent) Grant(st *State) {
 // round a gate that refused — and the model that was refused used to write
 // itself the waiver (ORC-3). The same for "status: approved" in PRD.md: the
 // Product Lead writes that file.
-func NeedsConsent(projectRoot string, v wsview.View, enforcement string, prev, next *State) []Consent {
+func NeedsConsent(projectRoot string, v wsview.View, enforcement string, prev, next *State) ([]Consent, error) {
 	if next == nil || strings.EqualFold(strings.TrimSpace(enforcement), EnforcementPromptOnly) {
-		return nil
+		return nil, nil
 	}
 	var p State
 	if prev != nil {
 		p = *prev
 	}
-	gated := gatesInForce(projectRoot, v, &p)
+	gated, gateErr := gatesInForce(projectRoot, v, &p)
 	var out []Consent
 
 	var waived []string
@@ -71,6 +73,12 @@ func NeedsConsent(projectRoot string, v wsview.View, enforcement string, prev, n
 				waived = append(waived, w)
 			}
 		}
+	}
+	// A way round the gates is refused, not asked about, when it cannot be told
+	// whether they are in force.
+	wayRound := len(waived) > 0 || (next.Phase == PhaseMaintenance && p.Phase != PhaseMaintenance)
+	if gateErr != nil && wayRound && !goesByPhases(next.Phase) {
+		return nil, outsideRefusal(gateErr)
 	}
 	if len(waived) > 0 {
 		out = append(out, Consent{Kind: ConsentWaiver, Waivers: waived, Key: "waiver:" + strings.Join(waived, "+")})
@@ -86,9 +94,11 @@ func NeedsConsent(projectRoot string, v wsview.View, enforcement string, prev, n
 		if prd, err := v.ReadFile(PRDFileRel); err == nil {
 			sum := sha256.Sum256(prd)
 			out = append(out, Consent{Kind: ConsentPRD, Key: "prd:" + hex.EncodeToString(sum[:])})
+		} else if errors.Is(err, fsutil.ErrOutsideWorkspace) && next.Phase != p.Phase {
+			return nil, outsideRefusal(err)
 		}
 	}
-	return out
+	return out, nil
 }
 
 // goesByPhases: the phases that lead a job up to its contract.
@@ -104,19 +114,29 @@ func goesByPhases(p Phase) bool {
 // and contract gates are the user's to lift. A delivered job is over, and so
 // is a hotfix: the next one is the Lead's to size. In execution, or with no
 // phase declared, the project tells: a PRD or a frozen contract is what a job
-// that goes by the phases leaves.
-func gatesInForce(projectRoot string, v wsview.View, st *State) bool {
+// that goes by the phases leaves. An error names a record that leads out of the
+// project and could have told: the gates then count as in force.
+func gatesInForce(projectRoot string, v wsview.View, st *State) (bool, error) {
 	switch {
 	case goesByPhases(st.Phase):
-		return true
+		return true, nil
 	case st.Phase == PhaseDelivery || st.Phase == PhaseMaintenance:
-		return false
+		return false, nil
 	}
 	if wsview.Exists(v, PRDFileRel) {
-		return true
+		return true, nil
 	}
 	_, frozen, err := contract.Load(projectRoot)
-	return frozen || err != nil
+	if frozen {
+		return true, nil
+	}
+	if outside := wsview.Outside(v, PRDFileRel); outside != nil {
+		return true, outside
+	}
+	if errors.Is(err, fsutil.ErrOutsideWorkspace) {
+		return true, err
+	}
+	return err != nil, nil
 }
 
 // carriedGateWaivers are the prd/contract waivers on file that still hold in

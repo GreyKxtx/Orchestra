@@ -507,13 +507,13 @@ func (r *TaskRunner) appendInbox(address string, m agent.InboxMessage) error {
 	defer r.storeMu.Unlock()
 	path := r.inboxPath(address)
 	var f inboxFile
-	_ = readJSONFile(path, &f)
+	_ = readJSONFile(r.toolRunner.WorkspaceRoot(), path, &f)
 	f.Messages = append(f.Messages, m)
 	if over := len(f.Messages) - inboxMaxMessages; over > 0 {
 		f.Messages = f.Messages[over:]
 		f.Dropped += over
 	}
-	return writeJSONFile(path, f)
+	return writeJSONFile(r.toolRunner.WorkspaceRoot(), path, f)
 }
 
 // takeInbox returns and removes the notes waiting for address — and for its
@@ -532,7 +532,7 @@ func (r *TaskRunner) takeInbox(address string) []agent.InboxMessage {
 	for _, n := range names {
 		path := r.inboxPath(n)
 		var f inboxFile
-		if err := readJSONFile(path, &f); err != nil {
+		if err := readJSONFile(r.toolRunner.WorkspaceRoot(), path, &f); err != nil {
 			continue
 		}
 		if f.Dropped > 0 {
@@ -583,7 +583,7 @@ func (r *TaskRunner) loadThread(from, to string) (msgs []llmMessage, dropped int
 	r.storeMu.Lock()
 	defer r.storeMu.Unlock()
 	var f threadFile
-	if err := readJSONFile(r.threadPath(from, to), &f); err != nil {
+	if err := readJSONFile(r.toolRunner.WorkspaceRoot(), r.threadPath(from, to), &f); err != nil {
 		return nil, 0
 	}
 	return f.Messages, f.Dropped
@@ -595,7 +595,7 @@ func (r *TaskRunner) saveThread(from, to string, msgs []llmMessage, dropped int)
 	}
 	r.storeMu.Lock()
 	defer r.storeMu.Unlock()
-	return writeJSONFile(r.threadPath(from, to), threadFile{
+	return writeJSONFile(r.toolRunner.WorkspaceRoot(), r.threadPath(from, to), threadFile{
 		From:     from,
 		To:       to,
 		Updated:  time.Now().UTC().Format(time.RFC3339),
@@ -622,15 +622,19 @@ func trimThread(msgs []llmMessage) ([]llmMessage, int) {
 	return msgs, dropped
 }
 
-func readJSONFile(path string, v any) error {
-	data, err := os.ReadFile(path)
+func readJSONFile(root, path string, v any) error {
+	data, err := fsutil.ReadInWorkspace(root, path)
 	if err != nil {
 		return err
 	}
 	return json.Unmarshal(data, v)
 }
 
-func writeJSONFile(path string, v any) error {
+func writeJSONFile(root, path string, v any) error {
+	// What reads as absent must not be rewritten from nothing out there.
+	if err := fsutil.CheckWriteInWorkspace(root, path); err != nil {
+		return err
+	}
 	data, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
 		return err
@@ -703,7 +707,7 @@ func loadDeptScratchpadForLead(root, dept string) string {
 	if dept == "" || !config.ValidAgencyName(dept) {
 		return ""
 	}
-	data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(agent.DeptScratchpadDir), dept+".md"))
+	data, err := fsutil.ReadInWorkspace(root, filepath.Join(root, filepath.FromSlash(agent.DeptScratchpadDir), dept+".md"))
 	if err != nil {
 		return ""
 	}

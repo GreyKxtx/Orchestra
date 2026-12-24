@@ -2,7 +2,9 @@ package attachments
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -46,5 +48,36 @@ func TestMIMEForPath_SVGAndPDF(t *testing.T) {
 	}
 	if IsImagePath("doc.pdf") {
 		t.Fatal("pdf should not be image path")
+	}
+}
+
+// A linked attachments folder must be refused before anything is copied.
+func TestStageIntoWorkspace_DoesNotCopyThroughALink(t *testing.T) {
+	root, outside := t.TempDir(), t.TempDir()
+	src := filepath.Join(t.TempDir(), "pic.png")
+	if err := os.WriteFile(src, []byte("png"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, ".orchestra"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(root, ".orchestra", "attachments")
+	if runtime.GOOS == "windows" {
+		if out, err := exec.Command("cmd", "/c", "mklink", "/J", link, outside).CombinedOutput(); err != nil {
+			t.Skipf("mklink: %v: %s", err, out)
+		}
+	} else if err := os.Symlink(outside, link); err != nil {
+		t.Skip(err)
+	}
+
+	if got, err := StageIntoWorkspace(root, src); err == nil {
+		t.Errorf("staged to %s", got)
+	}
+	entries, err := os.ReadDir(outside)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		t.Errorf("copied outside the project: %s", e.Name())
 	}
 }

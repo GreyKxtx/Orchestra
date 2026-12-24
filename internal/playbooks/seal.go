@@ -186,6 +186,10 @@ func NeedsPlaybookPromoteHint(projectRoot, dept, localBody, decisionLog string) 
 	if section == "" {
 		return false
 	}
+	// The merge would refuse an L2 playbook that leads out of the project.
+	if wsview.Outside(wsview.Disk(projectRoot), ".orchestra/playbooks/"+dept+".md") != nil {
+		return false
+	}
 	l2, _ := readFirstPlaybook(wsview.Disk(projectRoot), dept)
 	if l2 == "" {
 		return true

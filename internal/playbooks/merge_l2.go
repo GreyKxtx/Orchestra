@@ -41,7 +41,12 @@ func MergeApprovedLocalToL2(projectRoot, dept, promotionRef, decisionLog string)
 
 	l2Rel = filepath.ToSlash(filepath.Join(".orchestra", "playbooks", dept+".md"))
 	l2Abs := filepath.Join(projectRoot, filepath.FromSlash(l2Rel))
-	existing, err := os.ReadFile(l2Abs)
+	// Before the read: an L2 file out there would read as absent and be
+	// replaced by a fresh one.
+	if err := fsutil.CheckWriteInWorkspace(projectRoot, l2Abs); err != nil {
+		return "", err
+	}
+	existing, err := fsutil.ReadInWorkspace(projectRoot, l2Abs)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return "", fmt.Errorf("read %s: %w", l2Rel, err)
 	}
@@ -76,9 +81,9 @@ func MergeApprovedLocalToL2(projectRoot, dept, promotionRef, decisionLog string)
 
 func readLocalOverlayFile(root, dept string) (string, error) {
 	abs := filepath.Join(root, filepath.FromSlash(LocalRelDir), dept+".md")
-	data, err := os.ReadFile(abs)
+	data, err := fsutil.ReadInWorkspace(root, abs)
 	if err != nil {
-		if os.IsNotExist(err) {
+		if errors.Is(err, os.ErrNotExist) {
 			return "", fmt.Errorf("local overlay %q does not exist", LocalOverlayRel(dept))
 		}
 		return "", err

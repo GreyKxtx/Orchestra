@@ -145,3 +145,35 @@ func TestCmdMemoryOpen_RefusesALinkOutOfTheProject(t *testing.T) {
 		t.Fatalf("the editor would open a file outside the project: %#v", msg)
 	}
 }
+
+// /memory must show what the model gets: a file that leads out of the project
+// is neither sized nor previewed.
+func TestCmdShowMemory_LeavesOutALinkOutOfTheProject(t *testing.T) {
+	root, target := t.TempDir(), filepath.Join(t.TempDir(), "notes.md")
+	if err := os.WriteFile(target, []byte("## entry\n*pinned*\n\nSECRET\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(root, ".orchestra", "memory")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, link := range []string{filepath.Join(dir, "agent.md"), filepath.Join(root, "ORCHESTRA.md")} {
+		if err := os.Symlink(target, link); err != nil {
+			t.Skipf("cannot make a file symlink here: %v", err)
+		}
+	}
+	a := testChromeApp(t)
+	a.cfg.WorkspaceRoot = root
+
+	a.cmdShowMemory()
+
+	got := a.session.Messages[len(a.session.Messages)-1].Text
+	for _, line := range []string{"agent: —", "orchestra: —"} {
+		if !strings.Contains(got, line) {
+			t.Errorf("want %q in:\n%s", line, got)
+		}
+	}
+	if strings.Contains(got, "SECRET") {
+		t.Errorf("previewed a file outside: %s", got)
+	}
+}

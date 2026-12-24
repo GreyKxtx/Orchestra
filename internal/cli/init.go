@@ -12,6 +12,7 @@ import (
 	coregit "github.com/orchestra/orchestra/internal/git"
 	"github.com/orchestra/orchestra/internal/instrument"
 	"github.com/orchestra/orchestra/internal/lsp/provision"
+	"github.com/orchestra/orchestra/patch/fsutil"
 	"github.com/spf13/cobra"
 )
 
@@ -67,6 +68,10 @@ const gitignoreSQLite = ".orchestra/*.db*"
 // `git add .` after init must not be able to commit them.
 func ensureGitignore(projectRoot string) error {
 	path := filepath.Join(projectRoot, ".gitignore")
+	// A link out of the project is neither read nor appended to.
+	if err := fsutil.CheckWriteInWorkspace(projectRoot, path); err != nil {
+		return err
+	}
 	existing, err := os.ReadFile(path)
 	if err != nil && !os.IsNotExist(err) {
 		return err

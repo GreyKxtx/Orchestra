@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/orchestra/orchestra/patch/fsutil"
 )
 
 // SearchHit is one lessons search match.
@@ -31,7 +33,7 @@ func Search(projectRoot, query string, limit int) []SearchHit {
 		if ent.IsDir() || !strings.HasSuffix(ent.Name(), ".md") {
 			continue
 		}
-		data, err := os.ReadFile(filepath.Join(dir, ent.Name()))
+		data, err := fsutil.ReadInWorkspace(projectRoot, filepath.Join(dir, ent.Name()))
 		if err != nil {
 			continue
 		}

@@ -188,3 +188,25 @@ func TestEnsureLearningDirs_RefreshesStaleL0Playbook(t *testing.T) {
 		t.Error("L0 playbook was not refreshed to the current shipped version")
 	}
 }
+
+// init must not append to a file outside the project, nor create one.
+func TestEnsureGitignore_DoesNotWriteThroughALink(t *testing.T) {
+	for _, live := range []bool{true, false} {
+		root, target := t.TempDir(), filepath.Join(t.TempDir(), "ignore")
+		if live {
+			if err := os.WriteFile(target, []byte("mine\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := os.Symlink(target, filepath.Join(root, ".gitignore")); err != nil {
+			t.Skipf("cannot make a file symlink here: %v", err)
+		}
+		if err := ensureGitignore(root); err == nil {
+			t.Errorf("live=%v: no refusal", live)
+		}
+		got, err := os.ReadFile(target)
+		if live && string(got) != "mine\n" || !live && err == nil {
+			t.Errorf("live=%v: written outside the project: %q", live, got)
+		}
+	}
+}

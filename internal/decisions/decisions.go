@@ -48,6 +48,14 @@ func Append(projectRoot string, entries []Entry) error {
 		return nil
 	}
 	path := filepath.Join(projectRoot, filepath.FromSlash(FileRel))
+	// The append writes through a link, and the rotation after it reads the
+	// log and replaces it: outside text would become the project's.
+	archive := filepath.Join(projectRoot, filepath.FromSlash(ArchiveFileRel))
+	for _, p := range []string{path, path + ".lock", archive} {
+		if err := fsutil.CheckWriteInWorkspace(projectRoot, p); err != nil {
+			return err
+		}
+	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
@@ -171,7 +179,7 @@ func Tail(projectRoot string, maxBytes int) string {
 	if maxBytes <= 0 {
 		return ""
 	}
-	data, err := os.ReadFile(filepath.Join(projectRoot, filepath.FromSlash(FileRel)))
+	data, err := fsutil.ReadInWorkspace(projectRoot, filepath.Join(projectRoot, filepath.FromSlash(FileRel)))
 	if err != nil {
 		return ""
 	}
