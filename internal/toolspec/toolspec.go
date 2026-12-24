@@ -86,7 +86,9 @@ const (
 	// RiskUnstated is a mistake in the table; the agent asks about the tool.
 	RiskUnstated Risk = iota
 	// RiskNone: it reads, edits files as the level's edits go, or only talks
-	// to the agent. Work it hands to another agent is asked about there.
+	// to the agent. Work it hands to another agent is asked about there. Notes
+	// do not wait as edits do: memory_write and lesson_promote write straight
+	// to disk, at AccessAsk too, where the agent asks about a global note.
 	RiskNone
 	// RiskByCall: the arguments decide. The agent judges them (callRisk).
 	RiskByCall

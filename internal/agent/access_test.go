@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/orchestra/orchestra/internal/config"
+	"github.com/orchestra/orchestra/internal/execpolicy"
 	"github.com/orchestra/orchestra/internal/permission"
 	"github.com/orchestra/orchestra/internal/tools"
 	"github.com/orchestra/orchestra/internal/toolspec"
@@ -199,6 +200,30 @@ func TestAccess_EveryRiskByCallIsJudged(t *testing.T) {
 		}
 		if _, why := callRisk(s.Name, []byte(`{"command":"echo hi"}`)); strings.Contains(why, "not known") {
 			t.Errorf("%s: %s", s.Name, why)
+		}
+	}
+}
+
+// Only an MCP server's tool has a question of its own. Any other name toolspec
+// does not know is asked about.
+func TestAccess_ANameOutsideToolspecIsNotHarmless(t *testing.T) {
+	if risk, _ := callRisk("mcp:fs:read_file", nil); risk != execpolicy.RiskNone {
+		t.Errorf("an MCP tool: %v", risk)
+	}
+	for _, name := range []string{"fs.apply_ops", "no.such.tool", "mcp"} {
+		if risk, why := callRisk(name, nil); risk != execpolicy.RiskChange || !strings.Contains(why, "not known") {
+			t.Errorf("%s: %v (%s)", name, risk, why)
+		}
+	}
+}
+
+// A made-up name is answered as without a level, and nobody is asked about it.
+func TestAccess_ANameThatIsNoToolIsNotAskedAbout(t *testing.T) {
+	for _, level := range []permission.Access{permission.AccessAsk, permission.AccessAuto, permission.AccessFull} {
+		yes := &scriptedRequester{approve: true}
+		got := runCalls(t, Options{Mode: ModeBuild, Access: level, PermissionRequester: yes}, toolCall("c", "file.replace_everything", `{}`))["c"]
+		if len(yes.asked) != 0 || !strings.Contains(got, "unknown tool") {
+			t.Errorf("%s: asked %+v: %s", level, yes.asked, got)
 		}
 	}
 }

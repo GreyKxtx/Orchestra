@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/orchestra/orchestra/internal/execpolicy"
 	"github.com/orchestra/orchestra/internal/execshell"
@@ -21,8 +22,11 @@ import (
 // does not. An ordinary command at AccessAsk is not here: gateExecConsent asks
 // about it as it does without a level.
 func (a *Agent) levelAsks(name string, input json.RawMessage) string {
-	if a.opts.Access == "" {
-		return ""
+	if a.opts.Access == "" || !(wouldRun(name) || a.offersTool(name)) {
+		return "" // a name nothing answers to is not worth a question
+	}
+	if !a.opts.Access.Acts() && name == "memory_write" && notesForEveryProject(input) {
+		return "memory_write: the note goes into the prompts of all your projects"
 	}
 	risk, why := callRisk(name, input)
 	if !a.opts.Access.AsksAbout(risk) {
@@ -34,12 +38,22 @@ func (a *Agent) levelAsks(name string, input json.RawMessage) string {
 	return why
 }
 
+// notesForEveryProject: the note goes to the user's global memory. Every later
+// prompt carries it, so at AccessAsk it waits for the person as an edit does.
+func notesForEveryProject(input json.RawMessage) bool {
+	var in struct {
+		Scope string `json:"scope"`
+	}
+	_ = json.Unmarshal(input, &in)
+	return strings.EqualFold(strings.TrimSpace(in.Scope), "global")
+}
+
 // callRisk is execpolicy's judgement of a call: of a command, and of the tools
 // that do what a command could.
 func callRisk(name string, input json.RawMessage) (execpolicy.Risk, string) {
 	spec, builtin := toolspec.Lookup(name)
-	if !builtin {
-		return execpolicy.RiskNone, "" // an MCP server's tool has a question of its own
+	if !builtin && strings.HasPrefix(name, "mcp:") {
+		return execpolicy.RiskNone, "" // it has a question of its own
 	}
 	switch spec.Risk {
 	case toolspec.RiskNone, toolspec.RiskOwnConsent:

@@ -49,12 +49,16 @@ func (a *Agent) offeredToolRefusal(name string) error {
 		(a.opts.Access == "" || a.opts.PermissionRequester == nil) {
 		return nil
 	}
-	known := tools.Dispatches(name) || tools.IsRegisteredTool(name) || IsAgencyTool(name) || isAgentInProcessTool(name) ||
-		strings.HasPrefix(name, "mcp:") || strings.HasPrefix(name, "browser.")
-	if !known || a.offersTool(name) {
+	if !wouldRun(name) || a.offersTool(name) {
 		return nil
 	}
 	return a.notOffered(name)
+}
+
+// wouldRun reports whether something answers to name, a tool or not.
+func wouldRun(name string) bool {
+	return tools.Dispatches(name) || tools.IsRegisteredTool(name) || IsAgencyTool(name) || isAgentInProcessTool(name) ||
+		strings.HasPrefix(name, "mcp:") || strings.HasPrefix(name, "browser.")
 }
 
 func (a *Agent) notOffered(name string) error {

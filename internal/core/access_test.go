@@ -220,6 +220,67 @@ func TestAccess_Levels(t *testing.T) {
 	}
 }
 
+// The runner's own entry is no tool of the model at any level, nor without one.
+func TestAccess_TheRuntimesOwnEntryIsNotTheModels(t *testing.T) {
+	const record = ".orchestra/decisions.md"
+	ops := func(path string) string {
+		return `{"ops":[{"op":"file.write_atomic","path":"` + path + `","content":"x\n"}],"dry_run":false}`
+	}
+	denyWrites := func(cfg *config.ProjectConfig) {
+		cfg.Permissions.Rules = []config.PermissionRule{{Tool: "write", Action: "deny"}, {Tool: "edit", Action: "deny"}}
+	}
+	for _, level := range []string{"", "ask", "auto", "full"} {
+		for _, mode := range []string{"build", "ask"} {
+			for rules, set := range map[string]func(*config.ProjectConfig){"no rules": nil, "deny rules": denyWrites} {
+				t.Run(level+"/"+mode+"/"+rules, func(t *testing.T) {
+					root := accessProject(t, set)
+					client := &accessLLM{calls: calls(aCall("file", "fs.apply_ops", ops("new.txt")), aCall("record", "fs.apply_ops", ops(record)))}
+					p := &person{says: always(true)}
+					accessTurn(t, root, client, p, SessionMessageParams{Access: level, Mode: mode, Apply: true, AllowExec: true})
+					if inProject(root, "new.txt") || inProject(root, record) {
+						t.Error("the project was changed")
+					}
+					if !denied(client.results["file"]) || p.kinds() != "" {
+						t.Errorf("asked %q: %+v", p.kinds(), client.results)
+					}
+				})
+			}
+		}
+	}
+}
+
+// A global note reaches later prompts of every project: at ask it waits for
+// the person as an edit does.
+func TestAccess_AGlobalNoteWaitsForThePersonAtAsk(t *testing.T) {
+	for _, row := range []struct {
+		level, scope string
+		yes          bool
+		asked        string
+	}{
+		{"ask", "global", false, "risk"}, {"ask", " Global ", true, "risk"}, {"ask", "project", false, ""},
+		{"auto", "global", false, ""}, {"full", "global", false, ""}, {"", "global", false, ""},
+	} {
+		home := t.TempDir()
+		t.Setenv("HOME", home)
+		t.Setenv("USERPROFILE", home)
+		client := &accessLLM{calls: calls(aCall("c", "memory_write", `{"content":"likes tabs","scope":"`+row.scope+`"}`))}
+		p := &person{says: always(row.yes)}
+		accessTurn(t, accessProject(t, nil), client, p, SessionMessageParams{Access: row.level})
+		if p.kinds() != row.asked {
+			t.Errorf("%+v: asked %q", row, p.kinds())
+		}
+		written := inProject(home, filepath.Join(".orchestra", "memory.md"))
+		if want := row.scope != "project" && (row.asked == "" || row.yes); written != want {
+			t.Errorf("%+v: written = %v: %s", row, written, client.results["c"])
+		}
+	}
+	client := &accessLLM{calls: calls(aCall("c", "memory_write", `{"content":"likes tabs","scope":"global"}`))}
+	accessTurn(t, accessProject(t, nil), client, nil, SessionMessageParams{Access: "ask"})
+	if !denied(client.results["c"]) {
+		t.Errorf("with nobody to ask: %s", client.results["c"])
+	}
+}
+
 // Calls that would run together are asked about one by one.
 func TestAccess_CallsOfOneStepAreEachAsked(t *testing.T) {
 	for level, want := range map[string]string{"ask": "risk risk", "auto": "risk risk", "full": ""} {
