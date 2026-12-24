@@ -101,7 +101,7 @@
       document.fonts?.load?.('14px "Geist Mono"').then(() => {
         if (terminal !== term) return;
         term.options.fontFamily = getComputedStyle(document.documentElement).getPropertyValue("--mono").trim();
-        fit.fit();
+        size();
       }).catch(() => {});
       const url = new URL(socketURL(currentProjectId));
       url.pathname = "/terminal";

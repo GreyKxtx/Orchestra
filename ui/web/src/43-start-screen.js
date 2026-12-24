@@ -24,7 +24,7 @@
    * ends there.
    */
   /** How long the start screen takes to fade; matches css/start.css. */
-  const FADE_MS = 280;
+  const FADE_MS = 200;
 
   /**
    * Run the arrival animation on one element once. The attribute is what the
@@ -39,7 +39,7 @@
     el.dataset.entering = "true";
     window.setTimeout(() => {
       el.dataset.entering = "false";
-    }, 760);
+    }, 260);
   }
 
   function syncStartScreen() {

@@ -178,6 +178,18 @@ test("each edit of a file shows its own change", async () => {
   assert.doesNotMatch(cards[1], /ONE/);
 });
 
+test("a call that failed says so in a word, not by its colour alone", async () => {
+  const b = await handshake(loadBundle({ dom: true }));
+  const read = (id, result) => ({ id, name: "read", status: "completed", args_raw: '{"path":"a.go"}', result });
+  const tools = [read("c1", "package a"), read("c2", "error: no such file"), read("c3", "skipped: the turn was stopped")];
+  await openChat(b, "s-1", {
+    ui_messages: [{ role: "user", text: "read it" }, { role: "assistant", text: "Done.", segments: [{ kind: "tools", tools }] }],
+  });
+  await settled();
+  const words = b.elementById("messages").querySelectorAll(".tool-sub").map((n) => n.textContent);
+  assert.deepEqual(words, ["", "failed", "skipped"]);
+});
+
 test("the card of a file written empty is not left loading", async () => {
   const b = await handshake(loadBundle({ dom: true }));
   await openChat(b, "s-1", {

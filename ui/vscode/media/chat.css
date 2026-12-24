@@ -2982,11 +2982,6 @@ body {
   cursor: pointer;
 }
 
-.tool-block.done .tool-sub {
-  opacity: 0.65;
-  font-size: 11px;
-}
-
 .diff-lines {
   font-family: var(--mono);
   font-size: 10px;
@@ -3239,7 +3234,7 @@ body {
   transform-origin: 0 0;
 }
 .sa-world.gliding {
-  transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .sa-head-gap {
   flex: 1 1 auto;
@@ -3369,8 +3364,8 @@ body {
   border-radius: 12px;
   cursor: pointer;
   transform: translate(-50%, -50%);
-  transition: border-color 0.2s, box-shadow 0.2s, opacity 0.3s, transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1),
-    left 0.5s cubic-bezier(0.2, 0.8, 0.2, 1), top 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: border-color 0.2s, box-shadow 0.2s, opacity 0.2s, transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1),
+    left 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), top 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .sa-node:hover {
   border-color: color-mix(in srgb, var(--sa-role) 60%, var(--border));
@@ -4460,15 +4455,20 @@ body {
   white-space: nowrap;
 }
 
+/* How a call ended, when it did not work. */
 .tool-sub {
-  flex: 0 1 28%;
-  min-width: 0;
-  font-size: 10px;
+  flex: 0 0 auto;
+  font-size: 12px;
   color: var(--muted-foreground);
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
-  text-align: right;
+}
+
+.tool-sub:empty {
+  display: none;
+}
+
+.tool-block.tool-failed .tool-sub {
+  color: var(--error-fg);
 }
 
 .tool-dur {

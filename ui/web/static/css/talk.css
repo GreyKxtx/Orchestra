@@ -142,8 +142,8 @@
   .tool-block.running[data-started-at] .tr-name,.desk-activity.is-live span {
     animation:desk-breathe 1.6s ease-in-out infinite;
   }
-  .tool-block.done[data-started-at]:not(.tool-failed) .tool-icon { animation:desk-settle .55s ease-out; }
-  .tool-block[data-started-at] .diff-preview-card { animation:desk-arrive .26s ease-out; }
+  .tool-block.done[data-started-at]:not(.tool-failed) .tool-icon { animation:desk-settle .24s ease-out; }
+  .tool-block[data-started-at] .diff-preview-card { animation:desk-arrive .22s ease-out; }
   :is(.tool-block[data-started-at].done,.desk-lines) :is(.add,.del):nth-child(-n+18) { animation:desk-diff .2s ease-out backwards; }
   :is(.tool-block[data-started-at].done,.desk-lines) :is(.add,.del):nth-child(n+2):nth-child(-n+18) { animation-delay:40ms; }
   :is(.tool-block[data-started-at].done,.desk-lines) :is(.add,.del):nth-child(n+5):nth-child(-n+18) { animation-delay:85ms; }

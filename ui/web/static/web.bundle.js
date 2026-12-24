@@ -53,6 +53,8 @@
       "turn.queued": " · {n} queued",
       "turn.tasks_done": "✓ Tasks done",
 
+      "tool.failed": "failed",
+      "tool.skipped": "skipped",
       "tool.body.lines": "{n} lines",
       "tool.body.copy": "Copy",
       "tool.body.copied": "Copied",
@@ -1095,6 +1097,8 @@
       "turn.queued": " · {n} в очереди",
       "turn.tasks_done": "✓ Задачи выполнены",
 
+      "tool.failed": "ошибка",
+      "tool.skipped": "пропущено",
       "tool.body.lines": "строк: {n}",
       "tool.body.copy": "Копировать",
       "tool.body.copied": "Скопировано",
@@ -8365,8 +8369,8 @@
       icon.innerHTML = toolIconMarkup(name);
       icon.dataset.iconFor = name || "";
     }
+    const outcome = running ? "" : toolCallOutcome(content);
     if (!running) {
-      const outcome = toolCallOutcome(content);
       block.classList.toggle("tool-failed", outcome === "failed");
       block.classList.toggle("tool-skipped", outcome === "skipped");
     }
@@ -8385,9 +8389,11 @@
       }
       if (parts.title) head.title = parts.title;
     }
-    // The detail carries the whole path now; a second copy at the right edge
-    // said the same thing smaller.
-    if (sub) sub.textContent = "";
+    // A call that did not work says so in a word; colour alone is not read by
+    // everyone.
+    if (sub) {
+      sub.textContent = outcome === "failed" || outcome === "skipped" ? i18n(`tool.${outcome}`) : "";
+    }
     if (statsEl && filePath && isMutatingToolBlock(block)) {
       const diff = blockDiff(block);
       if (diff) {
@@ -9129,7 +9135,7 @@
     saView.glideTimer = setTimeout(() => {
       w.classList.remove("gliding");
       if (saView.selected) saPlacePop();
-    }, 520);
+    }, 260);
   }
 
   /** Bring a node to the middle, leaving room for its card on the right. @param {string} key */
@@ -16693,7 +16699,7 @@
    * ends there.
    */
   /** How long the start screen takes to fade; matches css/start.css. */
-  const FADE_MS = 280;
+  const FADE_MS = 200;
 
   /**
    * Run the arrival animation on one element once. The attribute is what the
@@ -16708,7 +16714,7 @@
     el.dataset.entering = "true";
     window.setTimeout(() => {
       el.dataset.entering = "false";
-    }, 760);
+    }, 260);
   }
 
   function syncStartScreen() {
@@ -22376,7 +22382,7 @@
       document.fonts?.load?.('14px "Geist Mono"').then(() => {
         if (terminal !== term) return;
         term.options.fontFamily = getComputedStyle(document.documentElement).getPropertyValue("--mono").trim();
-        fit.fit();
+        size();
       }).catch(() => {});
       const url = new URL(socketURL(currentProjectId));
       url.pathname = "/terminal";

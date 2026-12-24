@@ -230,8 +230,15 @@ body.vscode-high-contrast-light {
 
 /* ---- what the browser draws ---------------------------------------------- */
 
-html {
+/* On body, not html: a VS Code theme is a class on body, and a colour set
+   above it is inherited as it came out for the system's theme. */
+body {
   caret-color: var(--foreground);
+}
+
+::placeholder {
+  color: var(--muted-foreground);
+  opacity: 1;
 }
 
 :focus-visible {

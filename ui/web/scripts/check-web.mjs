@@ -453,6 +453,30 @@ if (fs.existsSync(bundle)) {
   if (clean) console.log(`ok   the sheets use the two bundled faces, ${faces.length} files`);
 }
 
+// 11. What moves once is over in a quarter of a second. What repeats while
+// something runs is a sign of work, not a movement, and is left alone.
+{
+  const media = path.join(repo, "ui", "vscode", "media");
+  const sheets = [path.join(media, "chat.css"), path.join(media, "settings.css"), path.join(root, "rail.css"), path.join(root, "settings-theme.css")];
+  for (const name of fs.readdirSync(path.join(root, "css"))) sheets.push(path.join(root, "css", name));
+  let clean = true;
+  for (const file of sheets) {
+    const css = fs.readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/cubic-bezier\([^)]*\)/g, "ease");
+    for (const m of css.matchAll(/\b(?:transition|animation)\s*:\s*([^;}]+)/g)) {
+      for (const one of m[1].split(",")) {
+        if (/\binfinite\b/.test(one)) continue;
+        // The time it takes and the time it waits.
+        const total = [...one.matchAll(/(\d*\.?\d+)(ms|s)\b/g)].reduce((sum, t) => sum + Number(t[1]) * (t[2] === "s" ? 1000 : 1), 0);
+        if (total > 250.5) {
+          clean = false;
+          fail(`${path.relative(repo, file)} moves for ${Math.round(total)} ms: ${one.trim()}`);
+        }
+      }
+    }
+  }
+  if (clean) console.log("ok   nothing that moves once takes longer than 250 ms");
+}
+
 if (failures > 0) {
   console.error(`\n${failures} check(s) failed`);
   process.exit(1);

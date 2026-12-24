@@ -403,8 +403,8 @@
       icon.innerHTML = toolIconMarkup(name);
       icon.dataset.iconFor = name || "";
     }
+    const outcome = running ? "" : toolCallOutcome(content);
     if (!running) {
-      const outcome = toolCallOutcome(content);
       block.classList.toggle("tool-failed", outcome === "failed");
       block.classList.toggle("tool-skipped", outcome === "skipped");
     }
@@ -423,9 +423,11 @@
       }
       if (parts.title) head.title = parts.title;
     }
-    // The detail carries the whole path now; a second copy at the right edge
-    // said the same thing smaller.
-    if (sub) sub.textContent = "";
+    // A call that did not work says so in a word; colour alone is not read by
+    // everyone.
+    if (sub) {
+      sub.textContent = outcome === "failed" || outcome === "skipped" ? i18n(`tool.${outcome}`) : "";
+    }
     if (statsEl && filePath && isMutatingToolBlock(block)) {
       const diff = blockDiff(block);
       if (diff) {
@@ -1167,7 +1169,7 @@
     saView.glideTimer = setTimeout(() => {
       w.classList.remove("gliding");
       if (saView.selected) saPlacePop();
-    }, 520);
+    }, 260);
   }
 
   /** Bring a node to the middle, leaving room for its card on the right. @param {string} key */
