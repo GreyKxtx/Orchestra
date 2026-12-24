@@ -10,7 +10,7 @@ import path from "node:path";
 import test from "node:test";
 import vm from "node:vm";
 import { miniDocument } from "../mini-dom.mjs";
-import { loadBundle, tick, handshakeFor, plain, attachSettingsFrame, root, repoRoot } from "./harness.mjs";
+import { loadBundle, tick, handshakeFor, plain, attachSettingsFrame, answerLast, root, repoRoot } from "./harness.mjs";
 
 const read = (...p) => fs.readFileSync(path.join(...p), "utf8");
 
@@ -48,10 +48,11 @@ function loadWindow() {
     assert.ok(n, "nothing on the page matches " + s);
     return n;
   };
-  const send = (msg) => listeners.forEach((f) => f({ data: plain(msg) }));
+  const send = (msg, from = {}) => listeners.forEach((f) => f({ data: plain(msg), source: page.parent, origin: "http://x", ...from }));
   const fire = (node, type, more) => node.dispatchEvent({ type, ...more });
   const row = (key) => one(`[data-row="${key}"]`);
   const w = {
+    page,
     document,
     posted,
     send,
@@ -649,11 +650,12 @@ async function inChat(results = {}) {
   const answer = async () => {
     for (let i = 0; i < 4; i++) {
       await tick();
-      for (const req of b.sent.filter((m) => m.id !== undefined && m.method && !done.has(m.id))) {
+      for (const req of b.sent.filter((m) => m.id !== undefined && m.method && !done.has(m))) {
         if (!(req.method in results) && !/^(runtime|agents|mcp|index|skill|workspace)\./.test(req.method)) continue;
-        done.add(req.id);
+        done.add(req);
         const result = results[req.method] ?? {};
-        b.deliverTo("A", { jsonrpc: "2.0", id: req.id, ...(result.error ? result : { result }) });
+        // The newest socket: after a reconnect the first one is gone.
+        b.deliver({ jsonrpc: "2.0", id: req.id, ...(result.error ? result : { result }) });
       }
     }
   };
@@ -766,4 +768,101 @@ test("a server's variables are covered until asked for, and saved exactly as the
   row.querySelector("[data-env-remove]").click();
   w.send(state({ mcp: { servers: [{ name: "gh", command: ["npx"], env, status: "running" }] } }));
   assert.equal(save(), "PLAIN=a=b c\nNEW=1");
+});
+
+// ---- the window and the page around it --------------------------------------
+
+test("only the page around the frame is listened to", () => {
+  const w = filled();
+  w.send({ type: "workspace", name: "elsewhere", path: "/x" }, { source: {} });
+  w.send({ type: "workspace", name: "elsewhere", path: "/x" }, { origin: "http://y" });
+  assert.equal(w.one("#st-ws-name").textContent, "w");
+});
+
+test("a link the parent hands back opens without a way back, and only a web one", () => {
+  const w = filled();
+  const opened = [];
+  w.page.open = (...args) => opened.push(args);
+  w.send({ type: "openExternalFromFrame", url: "https://example.com/docs" });
+  w.send({ type: "openExternalFromFrame", url: "javascript:alert(1)" });
+  w.send({ type: "openExternalFromFrame", url: "file:///etc/passwd" });
+  assert.deepEqual(opened, [["https://example.com/docs", "_blank", "noopener,noreferrer"]]);
+});
+
+test("a write this core does not have is a failed save, not a saved one", async () => {
+  const s = await inChat({ "mcp.set_disabled": { error: { code: -32601, message: "method not found" } } });
+  s.b.postFromFrame("settings-frame", { type: "setMCPDisabled", name: "gh", disabled: true, rid: 9 });
+  await s.answer();
+  const settled = s.posted.find((m) => m.type === "settled");
+  assert.equal(settled.ok, false);
+  assert.match(settled.error, /method not found/);
+});
+
+test("the reads that may be missing are the ones the pages say they need", () => {
+  const needed = fs
+    .readdirSync(path.join(root, "src", "settings"))
+    .flatMap((f) => [...read(root, "src", "settings", f).matchAll(/needs: \[([^\]]*)\]/g)])
+    .flatMap((m) => m[1].match(/[\w.]+/g));
+  const listed = read(root, "src", "50-settings.js").match(/SETTINGS_READS = \[([^\]]*)\]/)[1].match(/[\w.]+/g);
+  assert.deepEqual([...listed].sort(), [...new Set(needed)].sort());
+});
+
+test("a link is opened by the desktop shell where there is one", async () => {
+  const invoked = [];
+  const b = loadBundle({ tauri: { core: { invoke: async (name, args) => (name === "browser_installed" ? [] : invoked.push(plain([name, args]))) } } });
+  await tick();
+  const posted = attachSettingsFrame(b);
+  b.postFromFrame("settings-frame", { type: "openExternal", url: "https://example.com/d" });
+  b.postFromFrame("settings-frame", { type: "openExternal", url: "file:///etc/passwd" });
+  await tick();
+  assert.deepEqual(invoked, [["browser_external", { url: "https://example.com/d", exe: "" }]]);
+  assert.deepEqual(posted, []);
+  const plainPage = loadBundle();
+  await tick();
+  const back = attachSettingsFrame(plainPage);
+  plainPage.postFromFrame("settings-frame", { type: "openExternal", url: "https://example.com/d" });
+  await tick();
+  assert.deepEqual(back, [{ type: "openExternalFromFrame", url: "https://example.com/d" }]);
+});
+
+test("the page is told where to go before it is told it was opened", async () => {
+  const s = await inChat();
+  s.b.postFromFrame("settings-frame", { type: "ready" });
+  await s.answer();
+  const types = s.posted.map((m) => m.type);
+  assert.ok(types.includes("opened"));
+  // Nothing was asked for here; the order is read from the source.
+  const source = read(root, "src", "50-settings.js");
+  const ready = source.slice(source.indexOf('case "ready":'), source.indexOf('case "trust":'));
+  assert.ok(ready.indexOf('type: "navigate"') < ready.indexOf('type: "opened"'), "opened comes first");
+});
+
+test("nothing behind the window takes the keyboard while it is up", async () => {
+  const s = await inChat();
+  const behind = () => ["project-rail", "rail-resizer", "app", "start-screen"].map((id) => Boolean(s.b.elementById(id).inert));
+  s.b.elementById("rail-settings-modal").hidden = true;
+  s.b.elementById("rail-settings-btn").click();
+  assert.deepEqual(behind(), [true, true, true, true]);
+  s.b.postFromFrame("settings-frame", { type: "backToChat" });
+  await tick();
+  assert.deepEqual(behind(), [false, false, false, false]);
+});
+
+test("what a core lacked is asked again of the core that answers the reconnect", async () => {
+  const results = { "skill.list": { error: { code: -32601, message: "method not found" } } };
+  const s = await inChat(results);
+  s.b.postFromFrame("settings-frame", { type: "ready" });
+  await s.answer();
+  assert.deepEqual(s.posted.filter((m) => m.type === "host").pop().host.missing, ["skill.list"]);
+  results["skill.list"] = {};
+  s.b.socketFor("A").emit("close", {});
+  await new Promise((r) => setTimeout(r, 5));
+  s.b.open();
+  await answerLast(s.b, "core.health", { workspace_root: "/A", project_id: "A" });
+  await answerLast(s.b, "initialize", {});
+  await answerLast(s.b, "session.start", { session_id: "s-A", restored: true });
+  s.posted.length = 0;
+  s.b.postFromFrame("settings-frame", { type: "reload" });
+  await s.answer();
+  assert.deepEqual(s.posted.filter((m) => m.type === "host").pop().host.missing, []);
 });

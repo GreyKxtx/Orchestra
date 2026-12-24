@@ -284,6 +284,8 @@
       const started = await conn.send("session.start", wanted ? { session_id: wanted } : {});
       st.sessionId = started.session_id || "";
       st.ready = true;
+      // The core on this connection may not be the one that lacked a method.
+      settingsMissing.delete(projectId);
       const reopened = Boolean(wanted) && st.sessionId === wanted;
       // Not awaited: the pill and the gauge fill in from the core's answer
       // when it comes, and the transcript does not wait for them.

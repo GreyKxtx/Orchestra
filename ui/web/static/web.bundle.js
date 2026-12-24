@@ -13748,6 +13748,8 @@
       const started = await conn.send("session.start", wanted ? { session_id: wanted } : {});
       st.sessionId = started.session_id || "";
       st.ready = true;
+      // The core on this connection may not be the one that lacked a method.
+      settingsMissing.delete(projectId);
       const reopened = Boolean(wanted) && st.sessionId === wanted;
       // Not awaited: the pill and the gauge fill in from the core's answer
       // when it comes, and the transcript does not wait for them.
@@ -16744,6 +16746,11 @@
   /** @param {boolean} open */
   function showRailSettings(open, section) {
     if (railSettingsModal) railSettingsModal.hidden = !open;
+    // Tab must not walk out of the window into what it covers.
+    for (const id of ["project-rail", "rail-resizer", "app", "start-screen"]) {
+      const behind = document.getElementById(id);
+      if (behind) behind.inert = Boolean(open);
+    }
     if (railSettingsBtn && railSettingsBtn.setAttribute) {
       railSettingsBtn.setAttribute("aria-expanded", open ? "true" : "false");
     }
@@ -17421,6 +17428,22 @@
   }
 
   /**
+   * The reads a page cannot do without: the `needs` of the pages. A core that
+   * lacks one has that page hidden.
+   */
+  const SETTINGS_READS = [
+    "agents.list",
+    "index.status",
+    "mcp.list",
+    "runtime.get_llm",
+    "runtime.get_orchestra",
+    "runtime.get_system_prompt",
+    "runtime.list_providers",
+    "skill.list",
+    "workspace.trust_status",
+  ];
+
+  /**
    * One request of the panel. The page shows that a key is set and never the
    * key, so it is not asked for, nor the masked end of it kept.
    */
@@ -17435,7 +17458,9 @@
       }
       return answer;
     } catch (err) {
-      if (!err || err.rpcCode !== -32601) throw err;
+      // Only a read is answered with nothing. A write that is not there has
+      // saved nothing, and has to say so.
+      if (!err || err.rpcCode !== -32601 || !SETTINGS_READS.includes(method)) throw err;
       if (!settingsMissing.has(projectId)) settingsMissing.set(projectId, new Set());
       settingsMissing.get(projectId).add(method);
       return {};
@@ -17571,6 +17596,19 @@
     await pushSettingsState();
   }
 
+  /**
+   * A web address from the panel, in a browser. The desktop shell opens it with
+   * the machine's own; in a browser the frame does, which holds the click that
+   * a new window needs.
+   * @param {string} url
+   */
+  async function openSettingsLink(url) {
+    if (!/^https?:\/\//i.test(url)) return;
+    const t = window.__TAURI__;
+    if (t && t.core && t.core.invoke) await t.core.invoke("browser_external", { url, exe: "" });
+    else postToSettings({ type: "openExternalFromFrame", url });
+  }
+
   /** @param {any} msg */
   async function handleSettingsMessage(msg) {
     switch (msg.type) {
@@ -17595,9 +17633,10 @@
         postToSettings({ type: "theme", theme: savedTheme() });
         postToSettings({ type: "scale", scale: savedScale() });
         postToSettings({ type: "language", lang: savedUiLang() });
-        postToSettings({ type: "opened" });
+        // Where to go first: "opened" puts the focus on the page it finds open.
         if (settingsPendingSection) postToSettings({ type: "navigate", section: settingsPendingSection });
         settingsPendingSection = "";
+        postToSettings({ type: "opened" });
         await pushSettingsState();
         return;
       case "trust":
@@ -17607,9 +17646,7 @@
         await pushSettingsState();
         return;
       case "openExternal":
-        // Only the frame can open a window without the parent guessing at
-        // pop-up rules, and it is the one that asked.
-        postToSettings({ type: "openExternalFromFrame", url: String(msg.url || "") });
+        await openSettingsLink(String(msg.url || ""));
         return;
       case "openGraphViewer":
         postToSettings({ type: "toast", kind: "info", key: "set.note.graph_viewer" });

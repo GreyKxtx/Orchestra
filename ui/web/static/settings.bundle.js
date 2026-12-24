@@ -3655,6 +3655,9 @@
         if (item) item.focus();
         return;
       }
+      case "openExternalFromFrame":
+        if (/^https?:\/\//i.test(String(msg.url))) window.open(msg.url, "_blank", "noopener,noreferrer");
+        return;
       case "workspace": {
         // Every project page is one project's: what was typed for another one
         // must not be saved into this one.
@@ -3701,6 +3704,8 @@
     st.pages = pages;
     st.current = pages[0].id;
     window.addEventListener("message", (event) => {
+      // Only the page around the frame: it is the one that speaks for the core.
+      if (!event || event.source !== window.parent || event.origin !== window.location.origin) return;
       const msg = event && event.data;
       if (msg && typeof msg === "object") stReceive(msg);
     });

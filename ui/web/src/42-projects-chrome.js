@@ -383,6 +383,11 @@
   /** @param {boolean} open */
   function showRailSettings(open, section) {
     if (railSettingsModal) railSettingsModal.hidden = !open;
+    // Tab must not walk out of the window into what it covers.
+    for (const id of ["project-rail", "rail-resizer", "app", "start-screen"]) {
+      const behind = document.getElementById(id);
+      if (behind) behind.inert = Boolean(open);
+    }
     if (railSettingsBtn && railSettingsBtn.setAttribute) {
       railSettingsBtn.setAttribute("aria-expanded", open ? "true" : "false");
     }
