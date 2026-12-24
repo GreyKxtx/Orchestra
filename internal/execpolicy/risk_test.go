@@ -121,6 +121,7 @@ func TestRiskOf_EverydayCommandsAskNothing(t *testing.T) {
 		`./scripts/deploy.sh`, `some-program --push`, `bash scripts/x.sh -c x`, `sh -c "go test ./..."`,
 		`bash -lc "go test ./... && git status"`, `cmd /c dir`, `powershell -NoProfile -Command "Get-ChildItem src"`,
 		`powershell -ExecutionPolicy Bypass -File x.ps1`, `pwsh ./x.ps1`,
+		`powershell -Command "Get-ChildItem -r | sls foo"`, `go help build`, `npm help`,
 	)
 	checkRisk(t, false, everyday)
 	checkRisk(t, true, everyday)
@@ -152,7 +153,7 @@ func TestRiskOf_Wrappers(t *testing.T) {
 		`ls | xargs rm`, `ls | xargs -n 1 -P 4 rm -f`, `ls | xargs -I {} rm {}`, `echo x | xargs git`,
 		`ls | xargs sh -c 'rm "$1"' _`,
 		`sh -c 'rm x'`, `bash -lc 'rm x'`, `bash -l -c 'rm x'`, `bash -euo pipefail -c 'rm x'`, `bash -o pipefail -c 'rm x'`,
-		`sh -c "sh -c 'rm x'"`, `sh -c "$X"`, `sh -c 'git "$1"' _ push`, `fish --command='rm x'`,
+		`sh -c "sh -c 'rm x'"`, `sh -c "$X"`, `fish --command='rm x'`,
 		`cmd /c del x`, `cmd.exe /s /c "del x"`, `cmd //c "rd /s /q x"`, `cmd /c "dir & del x"`, `cmd /c del/q x`,
 		`powershell Remove-Item x`, `powershell.exe -NoProfile -c "ri x"`, `pwsh -Com "ls | % { Remove-Item $_ }"`,
 		`powershell -Command "[IO.File]::Delete('x')"`, `powershell -Command "& $x"`, `powershell -c "iex $x"`,
@@ -206,10 +207,11 @@ func TestRiskOf_WhatCannotBeRead(t *testing.T) {
 	checkRisk(t, false, lines(RiskSend,
 		"`echo git` push", `echo $(git push)`, `(git push)`, `(sh -c "git push")`, `curl -d "$(cat f)" https://example.com`,
 		`gh pr create --body "$(cat f)"`, "cat <<EOF | curl -d @- url\nx\nEOF", `X=$(echo push); git $X`, `f() { git push; }; f`,
-		`git push "unterminated`, `diff <(scp h:a -) b`,
+		`git push "unterminated`, `$GIT push`, `sudo $GIT push`, `git {push,origin}`, `X=push; git $X`, `sh -c 'git "$1"' _ push`, `echo push | xargs git`,
+		`function f { git push; }; f`, `diff <(scp h:a -) b`,
 	))
 	checkRisk(t, true, lines(RiskChange, `%COMSPEC% /c x`, `!X! y`))
-	checkRisk(t, true, lines(RiskSend, `%GIT% push`))
+	checkRisk(t, true, lines(RiskSend, `%GIT% push`, `!GIT! push`))
 }
 
 func TestRiskOf_Redirection(t *testing.T) {
@@ -227,7 +229,8 @@ func TestRiskOf_Tools(t *testing.T) {
 		`git checkout -f main`, `git checkout main.go`, `git checkout HEAD a`, `git restore a.go`, `git restore --staged --worktree a`,
 		`git switch -C x`, `git rm x`, `git reflog expire --all`, `git gc --prune=now`, `git filter-branch x`, `git update-ref -d x`,
 		`git fetch`, `git pull`, `git clone u`, `git remote set-url origin u`, `git worktree remove x`, `git submodule update --init`,
-		`git config alias.x "!rm y"`, `git config --unset x.y`, `git lfs pull`, `git bisect run rm x`,
+		`git config alias.x "!rm y"`, `git config --unset x.y`, `git lfs pull`, `git bisect run rm x`, `git submodule foreach --recursive git clean -fdx`,
+		`git submodule foreach --quiet --recursive 'git reset --hard'`, `rm version`, `rm help`, `del version`, `shutdown -h`,
 		`git -c alias.x='!rm y' x`, `git -c alias.x='reset --hard' x`, `git -c core.pager='rm x' log`, `git p`,
 		`npm i`, `npm ci`, `npm --prefix ui install`, `npm --prefix test install`, `yarn workspace a add x`, `npm uninstall x`, `npm exec x`, `npx some-tool`, `npx -y tsc`, `npx tsc@latest`,
 		`yarn`, `yarn add x`, `pnpm i`, `pnpm dlx x`, `bun add x`, `pip install x`, `pipx install x`, `uv add x`, `uv pip install x`, `uvx x`,
@@ -240,7 +243,7 @@ func TestRiskOf_Tools(t *testing.T) {
 		`shutdown -h now`, `crontab -r`, `reg delete HKCU\x`, `dd if=a of=b`, `robocopy a b /MIR`,
 	))
 	checkRisk(t, false, lines(RiskSend,
-		`git -c a.b=c push`, `git --git-dir x push`, `git --no-pager push`, `git lfs push origin`, `git subtree push x`, `git send-email x`,
+		`git -c a.b=c push`, `git --git-dir x push`, `git --no-pager push`, `git lfs push origin`, `git subtree push x`, `git submodule foreach --recursive git push`, `sls deploy`, `git send-email x`,
 		`git -c alias.x=push x`, `git -c alias.x='!git push' x`,
 		`npm --prefix d publish`, `npm unpublish x`, `yarn publish`, `yarn npm publish`, `pnpm -r publish`, `bun publish`,
 		`cargo publish`, `poetry publish`, `uv publish`, `gem push x`, `twine upload x`, `dotnet nuget push x`, `mvn clean deploy`,

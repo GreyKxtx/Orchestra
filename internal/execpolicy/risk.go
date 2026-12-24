@@ -74,7 +74,12 @@ const (
 // in text could otherwise be judged over and over. Far above any real line.
 const judgeBudget = 1 << 20
 
-type judge struct{ budget int }
+type judge struct {
+	budget int
+	// dynamic: a program or a subcommand was an expansion, so the words of
+	// the line are the only hint at what it is.
+	dynamic bool
+}
 
 func (j *judge) spend(n int) bool {
 	j.budget -= n + 1
@@ -105,6 +110,9 @@ func (j *judge) line(text string, windows bool) finding {
 	}
 	for _, c := range cmds {
 		found = worse(found, j.command(c, windows))
+	}
+	if j.dynamic {
+		found = worse(found, sendWord(text))
 	}
 	return found
 }
@@ -223,6 +231,7 @@ func (j *judge) command(words []string, windows bool) finding {
 		return found
 	}
 	if !literal(name) || (windows && strings.ContainsAny(name, "%!")) {
+		j.dynamic = true
 		return worse(found, change("a command without a literal name", whyDynamic))
 	}
 	base, extra := splitName(programName(name))
@@ -294,6 +303,7 @@ var wrappers = map[string]bool{
 	"unbuffer": false, "winpty": false, "strace": false, "ltrace": false, "call": false,
 	"flock": true, "chroot": true, "su": true, "runuser": true, "runas": true, "watch": true, "parallel": true,
 	"script": true, "wsl": true, "start": true, "start-process": true, "saps": true, "forfiles": true, "if": true,
+	"function": true,
 }
 
 var shells = set("sh bash zsh dash ksh mksh ash fish")
@@ -384,7 +394,7 @@ func (j *judge) toolRun(name string, args []string, windows bool) (finding, bool
 	return finding{}, false
 }
 
-var asksVersion = set("--version --help -h -V version help")
+var asksVersion = set("--version --help -V")
 
 func isOption(a string) bool {
 	if len(a) < 2 {
@@ -709,7 +719,7 @@ var plainChange = map[string]map[string]bool{
 
 var plainSend = set(`scp sftp ssh ftp tftp lftp telnet nc ncat netcat socat mail mailx sendmail mutt msmtp swaks
 	send-mailmessage kubectl oc aws gcloud az gsutil s3cmd rclone pulumi vercel netlify heroku fly flyctl wrangler
-	firebase surge gh-pages ansible ansible-playbook serverless sls eas semantic-release`)
+	firebase surge gh-pages ansible ansible-playbook serverless eas semantic-release`)
 
 // tool is a program whose first word says what it does.
 type tool struct {
@@ -813,6 +823,7 @@ var tools = map[string]tool{
 	"twine": publisher, "vsce": publisher, "ovsx": publisher, "lerna": publisher, "changeset": publisher,
 	"goreleaser": publisher, "hatch": publisher, "flit": publisher, "dart": publisher, "flutter": publisher,
 	"jsr": publisher,
+	"sls": publisher, // or PowerShell's Select-String
 }
 
 func init() {
@@ -990,6 +1001,7 @@ func (j *judge) subcommand(name, shown string, args []string, t tool) finding {
 	case known:
 		return found
 	case dynamic:
+		j.dynamic = true
 		return change(shown, whyDynamic)
 	case unknown && t.other == RiskSend:
 		return send(shown)
@@ -1067,11 +1079,14 @@ func (j *judge) gitNested(sub string, rest []string) finding {
 	case "lfs push", "subtree push", "svn dcommit":
 		return send("git " + sub + " " + w)
 	case "submodule foreach", "bisect run":
-		for i, a := range rest {
-			if a == w {
-				return j.line(strings.Join(rest[i+1:], " "), false)
-			}
+		for len(rest) > 0 && rest[0] != w {
+			rest = rest[1:]
 		}
+		rest = rest[1:]
+		for len(rest) > 0 && strings.HasPrefix(rest[0], "-") { // foreach --recursive
+			rest = rest[1:]
+		}
+		return j.line(strings.Join(rest, " "), false)
 	}
 	return finding{}
 }
