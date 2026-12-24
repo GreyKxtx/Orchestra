@@ -225,6 +225,12 @@ func TestASkillAtEachLevel(t *testing.T) {
 		}
 	})
 	who = &answers{yes: true}
+	t.Setenv("PATH", t.TempDir()) // no gh to run: no network
+	callFrom(t, []string{"read", "gh.pr.list"}, "gh.pr.list", `{}`, who, at("ask"), func(t *testing.T, l *oneCallLLM) {
+		if who.asked != 1 || refused(l.result) || !strings.Contains(l.result, `"status":"error"`) {
+			t.Errorf("gh.pr.list after a yes: asked %d: %s", who.asked, l.result)
+		}
+	})
 	callFrom(t, []string{"read", "git.commit"}, "git.commit", `{"message":"m"}`, who, at("ask"), func(t *testing.T, l *oneCallLLM) {
 		if who.asked != 0 || !refused(l.result) || strings.Contains(l.result, "--allow-") || !strings.Contains(l.result, "access level (ask)") {
 			t.Errorf("git.commit: asked %d: %s", who.asked, l.result)
