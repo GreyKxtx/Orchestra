@@ -248,6 +248,7 @@
     }
     let pins = new Set();
     let due = false;
+    const FITS = 40;
 
     /** The row the pointer is on. @type {any} */
     let under = null;
@@ -260,13 +261,19 @@
     /**
      * Draw again, and keep the row under the pointer where it is: an answer of
      * one provider must not put another model under a finger already pressing.
+     * @param {boolean} [hold] @param {boolean} [whole] every row now, however many
      */
-    function render(hold = true) {
+    function render(hold = true, whole = false) {
       if (!shown) return;
       const held = hold && (under && under.parentNode === list ? under : nodeOf(active));
       const stood = held ? held.offsetTop - list.scrollTop : 0;
       pins = new Set(modelRefs("pinned").map(([k, id]) => refKey(k, id)));
       rows = build();
+      // Hundreds of new rows: what fits is painted first, the rest after it.
+      if (!whole && rows.length > FITS && list.children.length <= FITS) {
+        rows.length = FITS;
+        setTimeout(() => render(true, true), 20);
+      }
       UI.list(list, rows, (item) => item.key, make, update);
       if (held && held.parentNode === list && list.clientHeight) {
         list.style.paddingTop = list.style.paddingBottom = "";
@@ -283,6 +290,16 @@
       }
       mark(false);
       drawFoot();
+    }
+
+    /** Draw once more in the next frame: every provider's answer asks for it. */
+    function again() {
+      if (!shown || due) return;
+      due = true;
+      requestAnimationFrame(() => {
+        due = false;
+        render();
+      });
     }
 
     /** Show which row the keyboard is on. @param {boolean} reveal */
@@ -384,15 +401,7 @@
       node,
       isOpen: () => Boolean(shown),
       close,
-      /** Once a frame: every provider's answer asks for one. */
-      redraw() {
-        if (!shown || due) return;
-        due = true;
-        requestAnimationFrame(() => {
-          due = false;
-          render();
-        });
-      },
+      redraw: again,
       /** @param {any} anchor @param {string} [reason] why it opened by itself */
       open(anchor, reason) {
         search.value = "";
@@ -413,8 +422,8 @@
         }
         first = { recent, pinned: modelRefs("pinned") };
         active = "";
-        list.replaceChildren();
         shown = UI.popup(anchor, node, { align: "end", onClose: () => { shown = null; } });
+        list.scrollTop = 0;
         render(false);
         mark(true);
         search.focus();

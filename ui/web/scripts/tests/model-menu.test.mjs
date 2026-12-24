@@ -86,6 +86,10 @@ test("one list holds the models of every provider", async () => {
     openrouter: models("gemma", { id: "big", context_tokens: 1048576 }),
   });
   assert.deepEqual(names(b), ["qwen @ LM Studio", "gemma @ LM Studio", "gemma @ OpenRouter", "big @ OpenRouter"]);
+  // The page of the browser view has to step aside for it.
+  const rect = { left: 1, top: 1, right: 9, bottom: 9, width: 8, height: 8 };
+  shown(b).getBoundingClientRect = () => rect;
+  assert.ok(b.globalFn("__orchUI").popupRects().includes(rect));
   assert.deepEqual(byClass(shown(b), "mp-head").map((h) => h.textContent), ["Recent", "On this computer", "In the cloud"]);
   // Only what the core said: two sizes, and nothing where it was silent.
   assert.deepEqual(rowsOf(b).map((r) => r.side), ["", "262K", "", "1M"]);
@@ -356,6 +360,8 @@ test("full access is asked about once, says what is still asked, and sends today
   menuItem(b, "access-btn", "ask").click();
   menuItem(b, "access-btn", "auto").click();
   assert.equal(b.elementById("access-btn").dataset.access, "auto", "asked a second time");
+  // A narrow row may leave only the icon: the name is there to be read aloud.
+  assert.match(b.elementById("access-btn").getAttribute("aria-label"), /Full access/);
 });
 
 const usage = (b, u) => b.post({ type: "stepUsage", usage: u });

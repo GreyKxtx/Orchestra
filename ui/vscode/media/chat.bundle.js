@@ -82,7 +82,7 @@
       "ctx.no_window": "How much this model can hold is unknown.",
       "ctx.is_estimate": "This is an estimate: the provider has not reported a count yet.",
       "ctx.is_measured": "The total is the provider's count, the parts are estimated.",
-      "ctx.empty": "Nothing has been sent to the model in this chat yet.",
+      "ctx.empty": "No count yet: it comes with the model's work in this chat.",
       "ctx.compact": "Compact",
       "ctx.compacting": "Compacting…",
       "ctx.compact_hint": "Replaces the start of the chat with a short summary",
@@ -123,14 +123,14 @@
       "access.tools.section": "Tools",
       "access.browser.label": "Browser",
       "access.browser.hint":
-        "The agent may look at the page: its elements and a screenshot. With the Browser view open that is your page, with your session; otherwise one it starts for itself. Not available at low effort.",
+        "Sees the page in your Browser view, with your session, or opens one of its own. Not available at low effort.",
       "access.browser.on": "{hint} · browser on",
-      "access.browser.drive.label": "…and act in it",
+      "access.browser.drive.label": "Act on the page",
       "access.browser.drive.hint":
-        "Click, type, fill forms and open other addresses in the Browser view. The view shows when the agent is doing it.",
-      "access.browser.eval.label": "…and run script in it",
+        "Clicks, types and opens other addresses. The Browser view shows when it does.",
+      "access.browser.eval.label": "Run script on the page",
       "access.browser.eval.hint":
-        "Run the agent's own JavaScript in the page, with your session. Stronger than everything else together — off unless you turn it on for this.",
+        "Runs code of its own on the page, with your session. This is stronger than all of the above.",
 
       "turn.working": "Working…",
       "turn.running_tools": "Running tools…",
@@ -1209,7 +1209,7 @@
       "ctx.no_window": "Сколько вмещает эта модель, неизвестно.",
       "ctx.is_estimate": "Это оценка: провайдер ещё не прислал точное число.",
       "ctx.is_measured": "Общее число прислал провайдер, доли частей — оценка.",
-      "ctx.empty": "В этом чате модели ещё ничего не отправляли.",
+      "ctx.empty": "Подсчёта пока нет: он появится, когда модель поработает в этом чате.",
       "ctx.compact": "Сжать",
       "ctx.compacting": "Сжимаю…",
       "ctx.compact_hint": "Заменит начало переписки кратким пересказом",
@@ -1250,14 +1250,14 @@
       "access.tools.section": "Инструменты",
       "access.browser.label": "Браузер",
       "access.browser.hint":
-        "Агент может смотреть на страницу: её элементы и снимок. Когда открыта вкладка «Браузер» — это ваша страница с вашей сессией, иначе он поднимет свою. Не действует при низком усилии.",
+        "Видит страницу в вашей вкладке «Браузер», с вашей сессией, а без неё открывает свою. Не действует при низком усилии.",
       "access.browser.on": "{hint} · браузер включён",
       "access.browser.drive.label": "Управлять страницей",
       "access.browser.drive.hint":
-        "Нажимать, вводить текст, заполнять формы и открывать другие адреса во вкладке «Браузер». Вкладка показывает, когда это делает агент.",
+        "Нажимает, вводит текст и открывает другие адреса. Вкладка «Браузер» показывает, когда это происходит.",
       "access.browser.eval.label": "Выполнять JavaScript",
       "access.browser.eval.hint":
-        "Выполнять собственный JavaScript агента на странице, с вашей сессией. Сильнее всего остального вместе взятого — выключено, пока не включите отдельно.",
+        "Запускает на странице свой код, с вашей сессией. Это сильнее всего перечисленного выше.",
 
       "turn.working": "Работаю…",
       "turn.running_tools": "Выполняю инструменты…",

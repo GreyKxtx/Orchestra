@@ -28,6 +28,10 @@
       percent.textContent = known ? share + "%" : "";
       contextBtn.title = known ? i18n("ctx.pct_full", { n: share }) : i18n("ctx.title");
       contextBtn.dataset.full = String(known && share >= 85);
+      // Read aloud also where a narrow row leaves only the icon.
+      modeBtn?.setAttribute("aria-label", `${i18n("mode.menu")}: ${i18n("mode.name." + modeId)}`);
+      accessBtn?.setAttribute("aria-label", `${i18n("access.section")}: ${i18n(currentAccess().labelKey)}`);
+      contextBtn.setAttribute("aria-label", contextBtn.title);
       const llm = peekProjectState(currentProjectId)?.llm;
       const key = modeId === "orchestra" || !currentModel ? "" : (llm && llm.provider) || "";
       if (key !== logoOf) {
