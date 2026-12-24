@@ -37,6 +37,9 @@ type mcpHost struct {
 	// Trusting a server with the model is not trusting it with the user's
 	// attention, so the two are separate keys.
 	always map[string]bool
+	// asked counts the questions each server has put to the person, open
+	// those not yet answered (mcp_waits.go).
+	asked, open map[string]int
 	// model returns the client to sample with and its label for the reply.
 	model func() (llm.Client, string)
 }
@@ -127,6 +130,7 @@ func (h *mcpHost) consent(ctx context.Context, req mcp.ConsentRequest) bool {
 	if requester == nil {
 		return false
 	}
+	answered := h.prompting(req.Server)
 	resp, err := requester.RequestPermission(ctx, permission.Request{
 		// The tool name is what every client shows first. "mcp:linear" says
 		// who is asking; the kind says for what.
@@ -135,6 +139,7 @@ func (h *mcpHost) consent(ctx context.Context, req mcp.ConsentRequest) bool {
 		Reason:      consentReason(req.Kind),
 		Kind:        req.Kind,
 	})
+	answered()
 	if err != nil || !resp.Approved {
 		return false
 	}
@@ -203,7 +208,9 @@ func (h *mcpHost) elicit(ctx context.Context, req mcp.ElicitationRequest) (mcp.E
 	if asker == nil {
 		return mcp.ElicitationResult{Action: "decline"}, nil
 	}
+	answered := h.prompting(req.Server)
 	answers, err := asker.Ask(ctx, elicitationQuestions(req.Message, fields))
+	answered()
 	if err != nil {
 		// The client went away or has no handler: the dialog never reached a
 		// person, which is what "cancel" means.

@@ -38,7 +38,7 @@ func (c *Core) ReplaceMCP(ctx context.Context, mcpCfg config.MCPConfig) []string
 	c.setMCPServers(mgr, mcp.StartErrorsByServer(startErrs))
 	if c.tools != nil {
 		if mgr != nil && !mgr.IsEmpty() {
-			c.tools.SetMCPCaller(mgr)
+			c.tools.SetMCPCaller(c.mcpCaller(mgr))
 		} else {
 			c.tools.SetMCPCaller(nil)
 		}

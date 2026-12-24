@@ -40,9 +40,12 @@ func outcome(out []byte, err error) inProcessOutcome { return inProcessOutcome{o
 
 // inProcessTool is one entry of the table the dispatcher consults before
 // tools.Runner. needs, when set, is what the tool requires of this run; a call
-// without it goes on to the Runner, which does not know the tool.
+// without it goes on to the Runner, which does not know the tool. waits marks
+// a tool that asks the person, or runs or waits on another agent that may:
+// that wait is no time of its own, and its call reports no duration.
 type inProcessTool struct {
 	needs func(a *Agent) bool
+	waits bool
 	run   func(a *Agent, ctx context.Context, c inProcessCall) inProcessOutcome
 }
 
@@ -71,21 +74,22 @@ func runTodoTool(a *Agent, _ context.Context, c inProcessCall) inProcessOutcome 
 var inProcessTools = map[string]inProcessTool{
 	"task_result": {run: (*Agent).runTaskResult},
 	"skill_invoke": {
+		waits: true,
 		needs: func(a *Agent) bool { return a.opts.SkillRunner != nil },
 		run: func(a *Agent, ctx context.Context, c inProcessCall) inProcessOutcome {
 			return outcome(a.handleSkillInvoke(ctx, c.input))
 		},
 	},
-	"task":         {needs: hasSubtasks, run: runTaskTool},
+	"task":         {needs: hasSubtasks, waits: true, run: runTaskTool},
 	"task_spawn":   {needs: hasSubtasks, run: runTaskTool},
-	"task_wait":    {needs: hasSubtasks, run: runTaskTool},
+	"task_wait":    {needs: hasSubtasks, waits: true, run: runTaskTool},
 	"task_cancel":  {needs: hasSubtasks, run: runTaskTool},
-	"send_message": {needs: hasSubtasks, run: runTaskTool},
-	"agent_post":   {needs: hasSubtasks, run: runTaskTool},
+	"send_message": {needs: hasSubtasks, waits: true, run: runTaskTool},
+	"agent_post":   {needs: hasSubtasks, waits: true, run: runTaskTool},
 	"task_board":   {needs: hasSubtasks, run: runTaskTool},
 	"todowrite":    {run: runTodoTool},
 	"todoread":     {run: runTodoTool},
-	"contract_freeze": {run: func(a *Agent, ctx context.Context, _ inProcessCall) inProcessOutcome {
+	"contract_freeze": {waits: true, run: func(a *Agent, ctx context.Context, _ inProcessCall) inProcessOutcome {
 		return outcome(a.handleContractFreeze(ctx))
 	}},
 	"lesson_promote": {run: func(a *Agent, ctx context.Context, c inProcessCall) inProcessOutcome {
@@ -94,12 +98,12 @@ var inProcessTools = map[string]inProcessTool{
 	"playbook_promote": {run: func(a *Agent, ctx context.Context, c inProcessCall) inProcessOutcome {
 		return outcome(a.handlePlaybookPromote(ctx, c.input))
 	}},
-	"update_working_state": {run: func(a *Agent, ctx context.Context, c inProcessCall) inProcessOutcome {
+	"update_working_state": {waits: true, run: func(a *Agent, ctx context.Context, c inProcessCall) inProcessOutcome {
 		return outcome(a.handleUpdateWorkingState(ctx, c.input))
 	}},
-	"question":    {run: (*Agent).runQuestion},
-	"plan_exit":   {run: (*Agent).runPlanExit},
-	"mode_switch": {run: (*Agent).runModeSwitch},
+	"question":    {waits: true, run: (*Agent).runQuestion},
+	"plan_exit":   {waits: true, run: (*Agent).runPlanExit},
+	"mode_switch": {waits: true, run: (*Agent).runModeSwitch},
 }
 
 // inProcessHandler returns the handler for name when this run can serve it.
@@ -135,9 +139,11 @@ func (a *Agent) runInProcessTool(ctx context.Context, cb *guard.CircuitBreaker, 
 	if a.opts.AgentLogger != nil {
 		a.opts.AgentLogger.LogToolResult(c.name, len(content), time.Since(start).Milliseconds(), errText(res.err), content)
 	}
-	if !waitsOnOthers(c.name) {
-		a.ran(ctx, c.report, time.Since(start), []byte(content), res.err)
+	took := time.Since(start)
+	if t.waits {
+		took = noDuration
 	}
+	a.ran(ctx, c.report, took, []byte(content), res.err)
 	a.reportCallEnd(c.report, []byte(content), res.err)
 	if res.early != nil {
 		// A switch goes on with this history: the call must have its answer,

@@ -71,12 +71,19 @@ func (a *Agent) reportCallDenied(r *callReport, reason string) {
 	a.reportCallEnd(r, nil, errors.New("denied: "+reason))
 }
 
+// noDuration is the time of a call that waited for the person for a time
+// nobody measured.
+const noDuration = time.Duration(-1)
+
 // ran records a call that the runtime ran to its end, well or not: how long
-// the tool itself took, and what a successful one left to tell. ctx is the
+// the tool itself took (noDuration leaves it out, as it does for a tool that
+// waits on others), and what a successful one left to tell. ctx is the
 // call's: a command of a stopped turn has no code of its own.
 func (a *Agent) ran(ctx context.Context, r *callReport, took time.Duration, out []byte, callErr error) {
-	ms := max(took, 0).Milliseconds()
-	r.info.DurationMS = &ms
+	if took >= 0 {
+		ms := took.Milliseconds()
+		r.info.DurationMS = &ms
+	}
 	if callErr != nil {
 		return
 	}
@@ -138,25 +145,17 @@ func timed(ctx context.Context, call func(context.Context) ([]byte, error)) ([]b
 		clock = &consentClock{Requester: r}
 		ctx = permission.WithRequester(ctx, clock)
 	}
+	ctx, unmeasured := permission.WithWaitMark(ctx)
 	start := time.Now()
 	out, err := call(ctx)
 	took := time.Since(start)
 	if clock != nil {
 		took -= time.Duration(clock.waited.Load())
 	}
-	return out, took, err
-}
-
-// waitsOnOthers are the in-process tools that ask the person, or run or wait
-// on another agent that may: that wait is no time of theirs, and they report
-// no duration.
-func waitsOnOthers(name string) bool {
-	switch name {
-	case "question", "plan_exit", "mode_switch", "contract_freeze",
-		"task", "task_wait", "skill_invoke", "send_message", "agent_post":
-		return true
+	if unmeasured.Load() {
+		took = noDuration
 	}
-	return false
+	return out, took, err
 }
 
 const (

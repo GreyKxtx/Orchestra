@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/orchestra/orchestra/internal/agent"
+	"github.com/orchestra/orchestra/internal/attachments"
 	"github.com/orchestra/orchestra/internal/sessionfile"
 	"github.com/orchestra/orchestra/internal/tools/web"
 	"github.com/orchestra/orchestra/internal/trajectory"
@@ -119,22 +120,12 @@ func TestScreenshot_IsKeptWithTheChat(t *testing.T) {
 		t.Errorf("attachments.get: %s, %d characters", got.MIME, len(got.Data))
 	}
 
-	// Like the chat's other attachments, the file is not tied to the chat's
-	// file: a fork names it too, and the sweep at a core's start takes it
-	// once it is a week old.
+	// The shot goes with the chat.
 	if err := c.SessionClose(context.Background(), SessionCloseParams{SessionID: sid}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(file); err != nil {
-		t.Fatalf("after the chat was deleted: %v", err)
-	}
-	old := time.Now().Add(-artifactTTL - time.Hour)
-	if err := os.Chtimes(file, old, old); err != nil {
-		t.Fatal(err)
-	}
-	cleanupWorkspaceArtifacts(root)
 	if _, err := os.Stat(file); !errors.Is(err, iofs.ErrNotExist) {
-		t.Fatalf("after the sweep: %v", err)
+		t.Fatalf("after the chat was deleted: %v", err)
 	}
 }
 
@@ -336,5 +327,56 @@ func TestSubagentsCallSaysWhatItTouches(t *testing.T) {
 	}
 	if len(seen) != 2 {
 		t.Errorf("the helper's read sent %v of its two events", seen)
+	}
+}
+
+// The sweep at a core's start takes what is a week old, but not a shot that a
+// stored chat still names, in its rows or only in its log.
+func TestSweep_KeepsTheShotsChatsName(t *testing.T) {
+	c, root := recordCore(t, &scriptedLLM{})
+	sid := startSession(t, c)
+	png, _ := base64.StdEncoding.DecodeString(tinyPNG)
+	var shots []string
+	for range 3 {
+		rel, _, err := attachments.SaveShot(root, png)
+		if err != nil {
+			t.Fatal(err)
+		}
+		shots = append(shots, rel)
+	}
+	inRows, inLog, inNone := shots[0], shots[1], shots[2]
+	if err := sessionfile.Save(root, &sessionfile.Snapshot{Version: sessionfile.Version, ID: "other",
+		UIMessages: []sessionfile.UIMessage{{Role: "assistant", ToolBlocks: []sessionfile.UIToolBlock{{
+			Name: "browser.screenshot", Attachments: []sessionfile.UIToolAttachment{{Path: inRows, MIME: "image/png"}},
+		}}}}}); err != nil {
+		t.Fatal(err)
+	}
+	w, err := trajectory.NewWriter(root, sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Append(wire.NotifyAgentEvent, wire.AgentEvent{Type: wire.EventToolCallCompleted,
+		Attachments: []wire.EventAttachment{{Path: inLog, MIME: "image/png"}}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	photo := filepath.Join(root, ".orchestra", "attachments", "photo.png")
+	if err := os.WriteFile(photo, png, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-artifactTTL - time.Hour)
+	for _, file := range append([]string{".orchestra/attachments/photo.png"}, shots...) {
+		if err := os.Chtimes(filepath.Join(root, filepath.FromSlash(file)), old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cleanupWorkspaceArtifacts(root)
+	for file, want := range map[string]bool{inRows: true, inLog: true, inNone: false, ".orchestra/attachments/photo.png": false} {
+		_, err := os.Stat(filepath.Join(root, filepath.FromSlash(file)))
+		if (err == nil) != want {
+			t.Errorf("%s: kept %v, want %v", file, err == nil, want)
+		}
 	}
 }

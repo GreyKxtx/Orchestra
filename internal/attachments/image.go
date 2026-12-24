@@ -21,7 +21,8 @@ import (
 // Dir is where a project keeps its chats' attachments, relative to its root.
 const Dir = ".orchestra/attachments"
 
-// MaxReadBytes bounds a picture ReadImage hands to a client.
+// MaxReadBytes bounds a picture ReadImage hands to a client, and so a shot
+// SaveShot keeps: what a chat names can be opened.
 const MaxReadBytes = 10 * 1024 * 1024
 
 // imageExt are the pictures a client is shown: the raster types that can be
@@ -76,8 +77,8 @@ func SaveShot(workspaceRoot string, data []byte) (rel, mime string, err error) {
 	if !ok {
 		return "", "", ErrNotImage
 	}
-	if len(data) > MaxImageBytes {
-		return "", "", fmt.Errorf("screenshot: %w (over %d MB)", ErrTooLarge, MaxImageBytes/(1024*1024))
+	if len(data) > MaxReadBytes {
+		return "", "", fmt.Errorf("screenshot: %w (over %d MB)", ErrTooLarge, MaxReadBytes/(1024*1024))
 	}
 	var tail [4]byte
 	if _, err := rand.Read(tail[:]); err != nil {

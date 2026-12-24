@@ -236,7 +236,7 @@ func (c *Core) startMCPServers() {
 	c.mcpStartErrs = mcp.StartErrorsByServer(startErrs)
 	c.mcpManager = mcpMgr
 	if !mcpMgr.IsEmpty() {
-		c.tools.SetMCPCaller(mcpMgr)
+		c.tools.SetMCPCaller(c.mcpCaller(mcpMgr))
 	}
 }
 

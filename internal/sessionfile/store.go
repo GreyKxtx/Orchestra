@@ -106,8 +106,8 @@ func readSnapshot(workspaceRoot, id string) ([]byte, error) {
 	return io.ReadAll(f)
 }
 
-// Delete removes a session's trajectory sidecar and then its snapshot.
-// Missing files are not an error.
+// Delete removes a session's trajectory sidecar and then its snapshot, and the
+// browser shots no other chat names (shots.go). Missing files are not an error.
 //
 // The sidecar goes first, deliberately. The snapshot is the session's primary
 // record: if removing the sidecar fails — an open handle on Windows, a
@@ -128,6 +128,9 @@ func Delete(workspaceRoot, id string) error {
 	if err := CheckID(id); err != nil {
 		return err
 	}
+	// Read before the files that name them are gone, removed after: a stop in
+	// between leaves a file for the sweep, never a chat short of a picture.
+	shots := chatShots(workspaceRoot, id)
 	sidecar := filepath.Join(sessionsDir(workspaceRoot), id+".events.jsonl")
 	for _, p := range []string{sidecar + ".1", sidecar} {
 		if err := os.Remove(p); err != nil && !os.IsNotExist(err) {
@@ -139,6 +142,7 @@ func Delete(workspaceRoot, id string) error {
 	}
 	// Best effort: another process may have it open. It is empty.
 	_ = os.Remove(lockPath(workspaceRoot, id))
+	removeUnnamedShots(workspaceRoot, shots)
 	return nil
 }
 

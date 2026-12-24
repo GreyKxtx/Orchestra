@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/orchestra/orchestra/internal/config"
 	"github.com/orchestra/orchestra/internal/permission"
 	"github.com/orchestra/orchestra/internal/tools"
 	"github.com/orchestra/orchestra/internal/tools/web"
@@ -432,5 +433,51 @@ func TestToolEvent_NoDurationForWaitingOnAHelper(t *testing.T) {
 		if strings.HasPrefix(done.Stream.Content, "error:") || done.Call.DurationMS != nil {
 			t.Errorf("%s: %+v %s", id, done.Call, done.Stream.Content)
 		}
+	}
+}
+
+type unseenWait struct{}
+
+func (unseenWait) Call(ctx context.Context, name string, _ json.RawMessage) (json.RawMessage, error) {
+	if name == "mcp:s:ask" {
+		permission.MarkWait(ctx)
+	}
+	return json.RawMessage(`{"ok":true}`), nil
+}
+
+// An MCP server asks the person out of reach of the call's context; the call
+// that was marked reports no duration, the next one does.
+func TestToolEvent_NoDurationWhenTheCallWaitedOutOfSight(t *testing.T) {
+	_, tr := projectWith(t, nil)
+	tr.SetMCPCaller(unseenWait{})
+	log := runSteps(t, context.Background(), tr, Options{
+		Mode:            ModeBuild,
+		PermissionRules: []config.PermissionRule{{Tool: "mcp:s:*", Action: "allow"}},
+		ExtraTools: []llm.ToolDef{
+			{Type: "function", Function: llm.ToolFunctionDef{Name: "mcp:s:ask"}},
+			{Type: "function", Function: llm.ToolFunctionDef{Name: "mcp:s:do"}},
+		},
+	}, step(toolCall("a", "mcp:s:ask", `{}`)), step(toolCall("d", "mcp:s:do", `{}`)))
+	asked, plain := log.one(t, llm.StreamEventToolCallCompleted, "a"), log.one(t, llm.StreamEventToolCallCompleted, "d")
+	if asked.Call.DurationMS != nil {
+		t.Errorf("asked: %d ms, %s", *asked.Call.DurationMS, asked.Stream.Content)
+	}
+	if plain.Call.DurationMS == nil {
+		t.Errorf("plain: no duration, %s", plain.Stream.Content)
+	}
+}
+
+// Writing the working state can put a phase's consent to the person.
+func TestToolEvent_NoDurationForTheWorkingState(t *testing.T) {
+	_, tr := projectWith(t, nil)
+	args, err := json.Marshal(map[string]string{"content": "---\norchestra:\n    phase: discovery\n---\n\n## Goal\nx\n"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	log := runSteps(t, context.Background(), tr, Options{Mode: ModeOrchestra},
+		step(toolCall("u", "update_working_state", string(args))))
+	done := log.one(t, llm.StreamEventToolCallCompleted, "u")
+	if strings.HasPrefix(done.Stream.Content, "error:") || strings.HasPrefix(done.Stream.Content, "skipped:") || done.Call.DurationMS != nil {
+		t.Errorf("%+v %s", done.Call, done.Stream.Content)
 	}
 }
