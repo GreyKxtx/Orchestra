@@ -14,11 +14,11 @@
       const number = (v) => (v === "" ? undefined : Number(v));
       stSetting(card, { key: "temperature", name: i18n("set.prov.temperature"), type: "number", step: 0.1, min: 0,
         read: () => (st.state ? llm().temperature ?? 0 : ""),
-        save: (v) => (v === "" ? null : save("temperature", number)(v)) });
-      stSetting(card, { key: "maxTokens", name: i18n("set.prov.max_tokens"), hint: i18n("set.prov.max_tokens_hint"), type: "number", min: 0,
+        save: save("temperature", number) });
+      stSetting(card, { key: "maxTokens", name: i18n("set.prov.max_tokens"), hint: i18n("set.prov.max_tokens_hint"), type: "number", min: 0, emptyOk: true,
         read: () => llm().maxTokens || "", save: save("maxTokens", (v) => Number(v) || 0) });
       stSetting(card, { key: "timeoutS", name: i18n("set.prov.timeout"), type: "number", min: 1,
-        read: () => llm().timeoutS || "", save: (v) => (Number(v) > 0 ? save("timeoutS", number)(v) : null) });
+        read: () => llm().timeoutS || "", save: save("timeoutS", number) });
       stSetting(card, { key: "promptFamily", name: i18n("set.prov.prompt_family"), type: "text", placeholder: "auto / local / gpt / anthropic",
         read: () => llm().promptFamily || (st.state && st.state.prompt && st.state.prompt.promptFamily) || "",
         save: save("promptFamily") });

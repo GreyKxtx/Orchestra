@@ -102,7 +102,8 @@
    * auto: saved as soon as it changes, with the message `save` returns (null for
    * nothing to save). Without it the value waits for a button (stSubmit).
    * @param {{key: string, control: any, read: () => any, status?: any, type?: "check" | "select" | "text",
-   *   save?: (value: any) => (Record<string, unknown> | null)}} o
+   *   save?: (value: any) => (Record<string, unknown> | null), check?: (value: any) => string}} o
+   *   check says why a value cannot be saved; it stays where it was typed.
    */
   function stBind(o) {
     const control = o.control;
@@ -116,6 +117,9 @@
       key: o.key,
       control,
       sent: undefined,
+      /** The save that carries `sent`, and whether the core has answered it. */
+      rid: 0,
+      settled: false,
       /** What the control stands for now: what was sent, else what the core has. */
       value: () => (field.sent !== undefined ? field.sent : o.read()),
       refresh() {
@@ -131,18 +135,29 @@
     } else {
       control.addEventListener("change", () => {
         const value = get();
+        const reason = o.check ? o.check(value) : "";
+        if (reason) {
+          st.drafts.set(o.key, value);
+          return stSay(o.status, reason, "error");
+        }
         st.drafts.delete(o.key);
         const message = o.save(value);
         if (!message) return field.refresh();
         field.sent = value;
-        stSend(message, {
+        field.settled = false;
+        // An older save's answer says nothing about a newer one's value.
+        const rid = stSend(message, {
           status: o.status,
-          done: () => {},
+          done: () => {
+            if (field.rid === rid) field.settled = true;
+          },
           failed: () => {
+            if (field.rid !== rid) return;
             field.sent = undefined;
             field.refresh();
           },
         });
+        field.rid = rid;
       });
     }
     st.fields.set(o.key, field);
@@ -171,6 +186,50 @@
     if (label) box.setAttribute("aria-label", label);
     wrap.append(box, stEl("span", "st-switch-ui"));
     return { wrap, box };
+  }
+
+  /**
+   * Why a number field's value cannot be saved, or "". Without a step it takes
+   * whole numbers only; emptyOk says an empty field is a setting of its own.
+   * @param {string} value @param {{min?: number, step?: number, emptyOk?: boolean}} o
+   */
+  function stBadNumber(value, o) {
+    if (value === "") return o.emptyOk ? "" : i18n("st.number.missing");
+    const n = Number(value);
+    const min = o.min || 0;
+    const whole = o.step === undefined;
+    if (Number.isFinite(n) && n >= min && (!whole || Number.isInteger(n))) return "";
+    return i18n(whole ? "st.number.whole" : "st.number.any", { min });
+  }
+
+  /**
+   * The drafts a button is about to send. The function it returns drops them
+   * once saved, but not one that was typed over meanwhile.
+   * @param {string[]} keys
+   */
+  function stDrafts(...keys) {
+    const was = keys.map((key) => [key, st.drafts.get(key)]);
+    return () => {
+      for (const [key, value] of was) if (st.drafts.get(key) === value) st.drafts.delete(key);
+    };
+  }
+
+  /**
+   * The tool switches the person has moved and not saved, kept across a list
+   * that is drawn again. A switch says in data-was what the core had.
+   * @param {any} host @returns {[string, boolean][]}
+   */
+  const stMoved = (host) =>
+    Array.from(host.querySelectorAll("[data-tool]"))
+      .filter((b) => b.checked !== (b.getAttribute("data-was") === "on"))
+      .map((b) => [b.getAttribute("data-tool"), b.checked]);
+
+  /** @param {any} host @param {[string, boolean][]} moved */
+  function stMove(host, moved) {
+    const to = new Map(moved);
+    for (const b of Array.from(host.querySelectorAll("[data-tool]"))) {
+      if (to.has(b.getAttribute("data-tool"))) b.checked = to.get(b.getAttribute("data-tool"));
+    }
   }
 
   /**
@@ -205,6 +264,7 @@
       status: r.status,
       type: o.type === "switch" ? "check" : o.type,
       save: o.save,
+      check: o.type === "number" ? (v) => stBadNumber(v, o) : undefined,
     });
     return { ...r, field, input: control };
   }

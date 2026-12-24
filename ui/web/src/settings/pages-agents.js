@@ -54,6 +54,7 @@
         const next = JSON.stringify([catalog, saved || []]);
         if (next === sig) return;
         sig = next;
+        const moved = stMoved(groups);
         groups.textContent = "";
         const all = !saved || !saved.length;
         for (const [group] of ST_TOOL_GROUPS) {
@@ -82,6 +83,7 @@
             const s = stSwitch(name);
             s.box.setAttribute("data-tool", name);
             s.box.checked = all || saved.includes(name);
+            s.box.setAttribute("data-was", s.box.checked ? "on" : "off");
             s.box.addEventListener("change", count);
             row.append(stEl("span", "st-mono", name), s.wrap);
             body.appendChild(row);
@@ -89,6 +91,7 @@
           box.append(head, body);
           groups.appendChild(box);
         }
+        stMove(groups, moved);
         count();
       },
       read() {
@@ -126,13 +129,15 @@
       const picks = stRow(body, { key: "agentTools:" + id, name: i18n("set.agent.tools"), hint: i18n("set.agent.tools_hint"), wide: true });
       tools = stToolChecks(picks.control);
       const actions = stActions(body);
-      const done = () => {
-        for (const k of ["agentName:", "agentPrompt:"]) st.drafts.delete(k + id);
-        if (!name) close();
-      };
       const save = stButton(i18n("set.agent.save"), () => {
         const list = tools.read();
         if (list === null) return stSay(actions.status, i18n("set.agent.need_one_tool"), "error");
+        const forget = stDrafts("agentName:" + id, "agentPrompt:" + id);
+        const done = () => {
+          forget();
+          // A new agent's form closes, unless the next one is already being typed.
+          if (!name && !["agentName:", "agentPrompt:"].some((k) => st.drafts.has(k + id))) close();
+        };
         stSend({ type: "upsertAgent", name: who.input.value, system_prompt: prompt.input.value, tools: list }, { button: save, status: actions.status, done });
       }, "primary");
       save.setAttribute("data-act", "upsertAgent");

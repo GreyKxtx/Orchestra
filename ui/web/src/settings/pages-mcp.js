@@ -68,6 +68,7 @@
       const next = JSON.stringify([names, allowed, asked, s.disabled]);
       if (next === sig) return;
       sig = next;
+      const moved = stMoved(list);
       saved = allowed.slice();
       known = Boolean((found && found.length) || (s.tools && s.tools.length));
       list.textContent = "";
@@ -87,6 +88,7 @@
         row.append(stEl("span", "st-mono", tool), sw.wrap);
         list.appendChild(row);
       }
+      stMove(list, moved);
     }
 
     /** @returns {string[] | null} null for no tool at all */
@@ -121,7 +123,7 @@
       const s = stServer(name);
       stSend(
         { type: "upsertMCP", ...payload(), allowed_tools: allowed, disabled: Boolean(s && s.disabled) },
-        { button: save, status: actions.status, done: () => stForgetServer(id) }
+        { button: save, status: actions.status, done: stDrafts("mcpName:" + id, "mcpCommand:" + id, "mcpEnv:" + id) }
       );
     }, "primary");
     save.setAttribute("data-act", "upsertMCP");
@@ -183,6 +185,7 @@
     head.append(text, stEl("span", "st-scope", i18n("st.scope.project")), pip, chev);
     bar.appendChild(head);
     let toggle = null;
+    let toggling = 0; // its own saves on the way
     const status = stEl("div", "st-status");
     status.hidden = true;
     status.setAttribute("role", "status");
@@ -191,7 +194,15 @@
       toggle.box.setAttribute("data-server", name);
       toggle.box.addEventListener("change", () => {
         const on = toggle.box.checked;
-        stSend({ type: "setMCPDisabled", name, disabled: !on }, { status, failed: () => (toggle.box.checked = !on) });
+        toggling++;
+        stSend({ type: "setMCPDisabled", name, disabled: !on }, {
+          status,
+          done: () => toggling--,
+          failed: () => {
+            toggling--;
+            toggle.box.checked = !on;
+          },
+        });
       });
       bar.appendChild(toggle.wrap);
     }
@@ -221,7 +232,7 @@
       text.children[1].textContent = s ? s.url || stCommandLine(s.command) : "";
       stPip(pip, ...(s ? stMcpStatus(s) : ["", ""]));
       pip.title = (s && s.error) || "";
-      if (toggle && s && !st.pending.size) toggle.box.checked = !s.disabled;
+      if (toggle && s && !toggling) toggle.box.checked = !s.disabled;
       if (form) form.show();
     };
     return item;

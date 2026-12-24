@@ -11,6 +11,8 @@
     host: { project: true, missing: [], trust: null, turnRunning: false },
     workspace: { name: "", path: "" },
     drafts: new Map(),
+    /** "" for no server asked yet, "*" for all, or one provider's key. */
+    probed: "",
     fields: new Map(),
     /** rid -> what waits for the answer */
     pending: new Map(),
@@ -41,6 +43,7 @@
     if (o.status && !o.quiet) stSay(o.status, i18n("st.saving"), "busy");
     if (o.button) o.button.disabled = true;
     vscode.postMessage({ ...message, rid });
+    return rid;
   }
 
   /** @param {any} msg */
@@ -316,12 +319,16 @@
       case "state":
         st.state = msg;
         st.catalog = msg.providerCatalog || st.catalog;
-        for (const f of st.fields.values()) f.sent = undefined;
+        if (msg.providerCatalog) st.probed = "";
+        // What was sent gives way to the core's word once its save is answered.
+        for (const f of st.fields.values()) if (f.settled) f.sent = f.settled = undefined;
         stNotice("");
         stRender();
         return;
       case "providerCatalog":
         st.catalog = msg.catalog || st.catalog;
+        // Whose servers have answered; the catalogue of a state asked none.
+        st.probed = msg.probeKey || "*";
         stRender();
         return;
       case "host":
@@ -362,6 +369,7 @@
           st.pending.clear();
           st.state = null;
           st.catalog = null;
+          st.probed = "";
           st.host = { ...st.host, project: true, missing: [], trust: null };
           stNotice("");
           stBuild();

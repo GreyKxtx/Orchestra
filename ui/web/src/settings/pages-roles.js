@@ -21,33 +21,39 @@
 
   /** The roles as the core has them, or as just sent. */
   let stRolesSent = null;
+  /** The save that carries them, and whether the core has answered it. */
+  let stRolesRid = 0;
+  let stRolesSettled = false;
   const stRoles = () => stRolesSent || (st.state && st.state.orchestra && st.state.orchestra.roles) || [];
 
-  const stKnob = (key, fallback) => {
-    const f = st.fields.get(key);
-    if (f) return f.value();
-    return fallback;
-  };
-
-  /** Everything SettingsHost saves with the roles: it replaces them all. */
-  function stOrchestraMessage(over) {
-    const o = (st.state && st.state.orchestra) || {};
-    return {
-      type: "saveOrchestra",
-      roles: stRoles(),
-      defaultTier: stKnob("orchDefaultTier", o.defaultTier),
-      maxWorkerRetries: Number(stKnob("orchMaxRetries", o.maxWorkerRetries)),
-      maxWorkerVerifyRetries: Number(stKnob("orchMaxVerifyRetries", o.maxWorkerVerifyRetries)),
-      workerVerifyEnabled: stKnob("orchVerifyEnabled", o.workerVerifyEnabled),
-      workerLLMVerifyEnabled: stKnob("orchLLMVerify", o.workerLLMVerifyEnabled),
-      ...over,
-    };
+  /**
+   * What a save of roles carries. The core writes every role it is given, so a
+   * planner or embeddings change goes alone and a tier takes only the tiers,
+   * which it replaces together.
+   * @param {any[]} roles @param {string=} key the role changed; none for all
+   */
+  function stRolesToSend(roles, key) {
+    if (!key) return roles;
+    if (key === "planner" || key === "embed") return roles.filter((r) => r.key === key);
+    return roles.filter((r) => r.key !== "planner" && r.key !== "embed");
   }
 
-  /** @param {any[]} roles @param {any} status */
-  function stSaveRoles(roles, status) {
+  /** @param {any[]} roles @param {any} status @param {string=} key */
+  function stSaveRoles(roles, status, key) {
     stRolesSent = roles;
-    stSend(stOrchestraMessage({ roles }), { status, failed: () => ((stRolesSent = null), stRender()) });
+    stRolesSettled = false;
+    const rid = stSend({ type: "saveOrchestra", roles: stRolesToSend(roles, key) }, {
+      status,
+      done: () => {
+        if (stRolesRid === rid) stRolesSettled = true;
+      },
+      failed: () => {
+        if (stRolesRid !== rid) return;
+        stRolesSent = null;
+        stRender();
+      },
+    });
+    stRolesRid = rid;
     stRender();
   }
 
@@ -127,7 +133,7 @@
     const apply = stButton(i18n("set.apply"), () => {
       const roles = stRoles().map((r) => (r.key === key ? { ...r, models: chosen.slice(), model: chosen[0] || "" } : r));
       close();
-      stSaveRoles(roles, row.status);
+      stSaveRoles(roles, row.status, key);
     }, "primary");
     apply.setAttribute("data-act", "saveOrchestra");
     bar.append(apply, stButton(i18n("start.cancel"), close));
@@ -169,7 +175,7 @@
     row.row.appendChild(picker.panel);
     provider.addEventListener("change", () => {
       const roles = stRoles().map((x) => (x.key === key ? { ...x, provider: provider.value, models: [], model: "" } : x));
-      stSaveRoles(roles, row.status);
+      stSaveRoles(roles, row.status, key);
     });
     const node = stEl("div", "st-contents");
     host.insertBefore(node, row.row);
@@ -218,25 +224,29 @@
       const roles = stCard(host, i18n("st.roles.title"));
       const knobs = stCard(host, i18n("set.orch.verify_summary"));
       const o = () => (st.state && st.state.orchestra) || {};
-      const save = (field) => (value) => stOrchestraMessage({ [field]: value });
+      // A switch or a number says nothing about the roles.
+      const save = (field) => (value) => ({ type: "saveOrchestra", roles: [], [field]: value });
       stSetting(knobs, { key: "orchVerifyEnabled", name: i18n("set.orch.verify_det"), type: "switch",
         read: () => o().workerVerifyEnabled !== false, save: save("workerVerifyEnabled") });
       stSetting(knobs, { key: "orchLLMVerify", name: i18n("set.orch.verify_llm"), type: "switch",
         read: () => Boolean(o().workerLLMVerifyEnabled), save: save("workerLLMVerifyEnabled") });
       stSetting(knobs, { key: "orchMaxRetries", name: i18n("set.orch.max_retries"), type: "number", min: 1,
-        read: () => o().maxWorkerRetries ?? "", save: (v) => (Number(v) > 0 ? save("maxWorkerRetries")(Number(v)) : null) });
+        read: () => o().maxWorkerRetries ?? "", save: (v) => save("maxWorkerRetries")(Number(v)) });
       stSetting(knobs, { key: "orchMaxVerifyRetries", name: i18n("set.orch.max_verify_retries"), type: "number", min: 1,
-        read: () => o().maxWorkerVerifyRetries ?? "", save: (v) => (Number(v) > 0 ? save("maxWorkerVerifyRetries")(Number(v)) : null) });
+        read: () => o().maxWorkerVerifyRetries ?? "", save: (v) => save("maxWorkerVerifyRetries")(Number(v)) });
       stSetting(knobs, { key: "orchDefaultTier", name: i18n("set.orch.default_tier"), type: "select",
         options: [["complex", "complex · L3"], ["focused", "focused · L3"], ["micro", "micro · L1"]],
         read: () => o().defaultTier || "focused", save: save("defaultTier") });
 
+      stRolesSent = null;
+      stRolesSettled = false;
       let seen = null;
       return () => {
-        // A fresh read of the core replaces what was sent.
+        // A fresh read of the core replaces what was sent, once it was saved.
         if (st.state !== seen) {
           seen = st.state;
-          stRolesSent = null;
+          if (stRolesSettled) stRolesSent = null;
+          stRolesSettled = false;
         }
         stKeyed(roles, stRoles(), (r) => r.key, (r) => stRoleRow(roles, r), (node, r) => node.stRefresh(r));
         stOptions(select, stProviderChoices());

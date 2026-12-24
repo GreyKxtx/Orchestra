@@ -9,8 +9,7 @@
 
   /**
    * What index.configure is sent: the excluded folders, which it replaces whole,
-   * the context limit, and the one value that was changed. The core keeps what a
-   * save leaves out; sending a value this page could not read would overwrite it.
+   * and the one value that was changed. The core keeps what a save leaves out; sending a value this page could not read would overwrite it.
    */
   function stIndexMessage(over) {
     const ix = stIndex();
@@ -18,7 +17,6 @@
     return {
       type: "saveIndex",
       excludeDirs: value("excludeDirs", (ix.excludeDirs || []).join("\n")),
-      contextLimitKB: Number(value("contextLimitKB", ix.contextLimitKB)) || undefined,
       ...over,
     };
   }
@@ -73,7 +71,7 @@
       const scope = stCard(host, i18n("set.index.scope"));
       const number = (key, label, read, hint) =>
         stSetting(scope, { key, name: i18n(label), hint, type: "number", min: 1, read,
-          save: (v) => (Number(v) > 0 ? stIndexMessage({ [key]: Number(v) }) : null) });
+          save: (v) => stIndexMessage({ [key]: Number(v) }) });
       stSetting(scope, { key: "excludeDirs", name: i18n("set.index.exclude"), type: "area", rows: 5,
         placeholder: ".git\nnode_modules", read: () => (stIndex().excludeDirs || []).join("\n"),
         save: (v) => stIndexMessage({ excludeDirs: v }) });
@@ -83,7 +81,7 @@
       const semantic = stCard(host, i18n("set.index.semantic"));
       stSetting(semantic, { key: "embedBatchSize", name: i18n("set.index.batch"), type: "number", min: 1,
         read: () => (stIndex().embed && stIndex().embed.batch_size) || "",
-        save: (v) => (Number(v) > 0 ? stIndexMessage({ embedBatchSize: Number(v) }) : null) });
+        save: (v) => stIndexMessage({ embedBatchSize: Number(v) }) });
       stSetting(semantic, { key: "semanticAutoExplore", name: i18n("set.index.auto_explore"), type: "switch",
         read: () => !stIndex().embed || stIndex().embed.semantic_auto_explore !== false,
         save: (v) => stIndexMessage({ semanticAutoExplore: v }) });

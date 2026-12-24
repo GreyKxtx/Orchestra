@@ -1096,6 +1096,13 @@
       "st.prov.connected": "Connected",
       "st.prov.available": "Can be connected",
       "st.prov.test": "Check connection",
+      "st.prov.checking": "Checking…",
+      "st.prov.check_ok": "Answers, models: {n}",
+      "st.prov.check_failed": "Does not answer: {detail}",
+      "st.prov.not_saved_yet": "The address is not saved yet — press Save.",
+      "st.number.missing": "Not saved: enter a number",
+      "st.number.whole": "Not saved: a whole number from {min}",
+      "st.number.any": "Not saved: a number from {min}",
       "st.prov.key_saved": "A key is saved — type to replace it",
       "st.prov.key_saved_hint": "A key is saved. It is not shown.",
       "st.roles.title": "Roles",
@@ -2198,6 +2205,13 @@
       "st.prov.connected": "Подключены",
       "st.prov.available": "Можно подключить",
       "st.prov.test": "Проверить связь",
+      "st.prov.checking": "Проверяю…",
+      "st.prov.check_ok": "Отвечает, моделей: {n}",
+      "st.prov.check_failed": "Не отвечает: {detail}",
+      "st.prov.not_saved_yet": "Адрес ещё не сохранён — нажмите «Сохранить».",
+      "st.number.missing": "Не сохранено: введите число",
+      "st.number.whole": "Не сохранено: целое число от {min}",
+      "st.number.any": "Не сохранено: число от {min}",
       "st.prov.key_saved": "Ключ сохранён — введите новый, чтобы заменить",
       "st.prov.key_saved_hint": "Ключ сохранён. Он не показывается.",
       "st.roles.title": "Роли",
@@ -3064,7 +3078,8 @@
    * auto: saved as soon as it changes, with the message `save` returns (null for
    * nothing to save). Without it the value waits for a button (stSubmit).
    * @param {{key: string, control: any, read: () => any, status?: any, type?: "check" | "select" | "text",
-   *   save?: (value: any) => (Record<string, unknown> | null)}} o
+   *   save?: (value: any) => (Record<string, unknown> | null), check?: (value: any) => string}} o
+   *   check says why a value cannot be saved; it stays where it was typed.
    */
   function stBind(o) {
     const control = o.control;
@@ -3078,6 +3093,9 @@
       key: o.key,
       control,
       sent: undefined,
+      /** The save that carries `sent`, and whether the core has answered it. */
+      rid: 0,
+      settled: false,
       /** What the control stands for now: what was sent, else what the core has. */
       value: () => (field.sent !== undefined ? field.sent : o.read()),
       refresh() {
@@ -3093,18 +3111,29 @@
     } else {
       control.addEventListener("change", () => {
         const value = get();
+        const reason = o.check ? o.check(value) : "";
+        if (reason) {
+          st.drafts.set(o.key, value);
+          return stSay(o.status, reason, "error");
+        }
         st.drafts.delete(o.key);
         const message = o.save(value);
         if (!message) return field.refresh();
         field.sent = value;
-        stSend(message, {
+        field.settled = false;
+        // An older save's answer says nothing about a newer one's value.
+        const rid = stSend(message, {
           status: o.status,
-          done: () => {},
+          done: () => {
+            if (field.rid === rid) field.settled = true;
+          },
           failed: () => {
+            if (field.rid !== rid) return;
             field.sent = undefined;
             field.refresh();
           },
         });
+        field.rid = rid;
       });
     }
     st.fields.set(o.key, field);
@@ -3133,6 +3162,50 @@
     if (label) box.setAttribute("aria-label", label);
     wrap.append(box, stEl("span", "st-switch-ui"));
     return { wrap, box };
+  }
+
+  /**
+   * Why a number field's value cannot be saved, or "". Without a step it takes
+   * whole numbers only; emptyOk says an empty field is a setting of its own.
+   * @param {string} value @param {{min?: number, step?: number, emptyOk?: boolean}} o
+   */
+  function stBadNumber(value, o) {
+    if (value === "") return o.emptyOk ? "" : i18n("st.number.missing");
+    const n = Number(value);
+    const min = o.min || 0;
+    const whole = o.step === undefined;
+    if (Number.isFinite(n) && n >= min && (!whole || Number.isInteger(n))) return "";
+    return i18n(whole ? "st.number.whole" : "st.number.any", { min });
+  }
+
+  /**
+   * The drafts a button is about to send. The function it returns drops them
+   * once saved, but not one that was typed over meanwhile.
+   * @param {string[]} keys
+   */
+  function stDrafts(...keys) {
+    const was = keys.map((key) => [key, st.drafts.get(key)]);
+    return () => {
+      for (const [key, value] of was) if (st.drafts.get(key) === value) st.drafts.delete(key);
+    };
+  }
+
+  /**
+   * The tool switches the person has moved and not saved, kept across a list
+   * that is drawn again. A switch says in data-was what the core had.
+   * @param {any} host @returns {[string, boolean][]}
+   */
+  const stMoved = (host) =>
+    Array.from(host.querySelectorAll("[data-tool]"))
+      .filter((b) => b.checked !== (b.getAttribute("data-was") === "on"))
+      .map((b) => [b.getAttribute("data-tool"), b.checked]);
+
+  /** @param {any} host @param {[string, boolean][]} moved */
+  function stMove(host, moved) {
+    const to = new Map(moved);
+    for (const b of Array.from(host.querySelectorAll("[data-tool]"))) {
+      if (to.has(b.getAttribute("data-tool"))) b.checked = to.get(b.getAttribute("data-tool"));
+    }
   }
 
   /**
@@ -3167,6 +3240,7 @@
       status: r.status,
       type: o.type === "switch" ? "check" : o.type,
       save: o.save,
+      check: o.type === "number" ? (v) => stBadNumber(v, o) : undefined,
     });
     return { ...r, field, input: control };
   }
@@ -3226,6 +3300,8 @@
     host: { project: true, missing: [], trust: null, turnRunning: false },
     workspace: { name: "", path: "" },
     drafts: new Map(),
+    /** "" for no server asked yet, "*" for all, or one provider's key. */
+    probed: "",
     fields: new Map(),
     /** rid -> what waits for the answer */
     pending: new Map(),
@@ -3256,6 +3332,7 @@
     if (o.status && !o.quiet) stSay(o.status, i18n("st.saving"), "busy");
     if (o.button) o.button.disabled = true;
     vscode.postMessage({ ...message, rid });
+    return rid;
   }
 
   /** @param {any} msg */
@@ -3531,12 +3608,16 @@
       case "state":
         st.state = msg;
         st.catalog = msg.providerCatalog || st.catalog;
-        for (const f of st.fields.values()) f.sent = undefined;
+        if (msg.providerCatalog) st.probed = "";
+        // What was sent gives way to the core's word once its save is answered.
+        for (const f of st.fields.values()) if (f.settled) f.sent = f.settled = undefined;
         stNotice("");
         stRender();
         return;
       case "providerCatalog":
         st.catalog = msg.catalog || st.catalog;
+        // Whose servers have answered; the catalogue of a state asked none.
+        st.probed = msg.probeKey || "*";
         stRender();
         return;
       case "host":
@@ -3577,6 +3658,7 @@
           st.pending.clear();
           st.state = null;
           st.catalog = null;
+          st.probed = "";
           st.host = { ...st.host, project: true, missing: [], trust: null };
           stNotice("");
           stBuild();
@@ -3687,6 +3769,7 @@
         const next = JSON.stringify([catalog, saved || []]);
         if (next === sig) return;
         sig = next;
+        const moved = stMoved(groups);
         groups.textContent = "";
         const all = !saved || !saved.length;
         for (const [group] of ST_TOOL_GROUPS) {
@@ -3715,6 +3798,7 @@
             const s = stSwitch(name);
             s.box.setAttribute("data-tool", name);
             s.box.checked = all || saved.includes(name);
+            s.box.setAttribute("data-was", s.box.checked ? "on" : "off");
             s.box.addEventListener("change", count);
             row.append(stEl("span", "st-mono", name), s.wrap);
             body.appendChild(row);
@@ -3722,6 +3806,7 @@
           box.append(head, body);
           groups.appendChild(box);
         }
+        stMove(groups, moved);
         count();
       },
       read() {
@@ -3759,13 +3844,15 @@
       const picks = stRow(body, { key: "agentTools:" + id, name: i18n("set.agent.tools"), hint: i18n("set.agent.tools_hint"), wide: true });
       tools = stToolChecks(picks.control);
       const actions = stActions(body);
-      const done = () => {
-        for (const k of ["agentName:", "agentPrompt:"]) st.drafts.delete(k + id);
-        if (!name) close();
-      };
       const save = stButton(i18n("set.agent.save"), () => {
         const list = tools.read();
         if (list === null) return stSay(actions.status, i18n("set.agent.need_one_tool"), "error");
+        const forget = stDrafts("agentName:" + id, "agentPrompt:" + id);
+        const done = () => {
+          forget();
+          // A new agent's form closes, unless the next one is already being typed.
+          if (!name && !["agentName:", "agentPrompt:"].some((k) => st.drafts.has(k + id))) close();
+        };
         stSend({ type: "upsertAgent", name: who.input.value, system_prompt: prompt.input.value, tools: list }, { button: save, status: actions.status, done });
       }, "primary");
       save.setAttribute("data-act", "upsertAgent");
@@ -3835,11 +3922,11 @@
       const number = (v) => (v === "" ? undefined : Number(v));
       stSetting(card, { key: "temperature", name: i18n("set.prov.temperature"), type: "number", step: 0.1, min: 0,
         read: () => (st.state ? llm().temperature ?? 0 : ""),
-        save: (v) => (v === "" ? null : save("temperature", number)(v)) });
-      stSetting(card, { key: "maxTokens", name: i18n("set.prov.max_tokens"), hint: i18n("set.prov.max_tokens_hint"), type: "number", min: 0,
+        save: save("temperature", number) });
+      stSetting(card, { key: "maxTokens", name: i18n("set.prov.max_tokens"), hint: i18n("set.prov.max_tokens_hint"), type: "number", min: 0, emptyOk: true,
         read: () => llm().maxTokens || "", save: save("maxTokens", (v) => Number(v) || 0) });
       stSetting(card, { key: "timeoutS", name: i18n("set.prov.timeout"), type: "number", min: 1,
-        read: () => llm().timeoutS || "", save: (v) => (Number(v) > 0 ? save("timeoutS", number)(v) : null) });
+        read: () => llm().timeoutS || "", save: save("timeoutS", number) });
       stSetting(card, { key: "promptFamily", name: i18n("set.prov.prompt_family"), type: "text", placeholder: "auto / local / gpt / anthropic",
         read: () => llm().promptFamily || (st.state && st.state.prompt && st.state.prompt.promptFamily) || "",
         save: save("promptFamily") });
@@ -3923,8 +4010,7 @@
 
   /**
    * What index.configure is sent: the excluded folders, which it replaces whole,
-   * the context limit, and the one value that was changed. The core keeps what a
-   * save leaves out; sending a value this page could not read would overwrite it.
+   * and the one value that was changed. The core keeps what a save leaves out; sending a value this page could not read would overwrite it.
    */
   function stIndexMessage(over) {
     const ix = stIndex();
@@ -3932,7 +4018,6 @@
     return {
       type: "saveIndex",
       excludeDirs: value("excludeDirs", (ix.excludeDirs || []).join("\n")),
-      contextLimitKB: Number(value("contextLimitKB", ix.contextLimitKB)) || undefined,
       ...over,
     };
   }
@@ -3987,7 +4072,7 @@
       const scope = stCard(host, i18n("set.index.scope"));
       const number = (key, label, read, hint) =>
         stSetting(scope, { key, name: i18n(label), hint, type: "number", min: 1, read,
-          save: (v) => (Number(v) > 0 ? stIndexMessage({ [key]: Number(v) }) : null) });
+          save: (v) => stIndexMessage({ [key]: Number(v) }) });
       stSetting(scope, { key: "excludeDirs", name: i18n("set.index.exclude"), type: "area", rows: 5,
         placeholder: ".git\nnode_modules", read: () => (stIndex().excludeDirs || []).join("\n"),
         save: (v) => stIndexMessage({ excludeDirs: v }) });
@@ -3997,7 +4082,7 @@
       const semantic = stCard(host, i18n("set.index.semantic"));
       stSetting(semantic, { key: "embedBatchSize", name: i18n("set.index.batch"), type: "number", min: 1,
         read: () => (stIndex().embed && stIndex().embed.batch_size) || "",
-        save: (v) => (Number(v) > 0 ? stIndexMessage({ embedBatchSize: Number(v) }) : null) });
+        save: (v) => stIndexMessage({ embedBatchSize: Number(v) }) });
       stSetting(semantic, { key: "semanticAutoExplore", name: i18n("set.index.auto_explore"), type: "switch",
         read: () => !stIndex().embed || stIndex().embed.semantic_auto_explore !== false,
         save: (v) => stIndexMessage({ semanticAutoExplore: v }) });
@@ -4043,15 +4128,12 @@
         read: () => (st.state && st.state.prompt && st.state.prompt.content) || "",
       });
       const actions = stActions(card);
-      const done = () => {
-        st.drafts.delete("systemPrompt");
-      };
       const clear = stButton(i18n("set.agent.clear"), () =>
-        stSend({ type: "clearPrompt" }, { button: clear, status: actions.status, done })
+        stSend({ type: "clearPrompt" }, { button: clear, status: actions.status, done: stDrafts("systemPrompt") })
       );
       clear.setAttribute("data-act", "clearPrompt");
       const save = stButton(i18n("set.agent.save_prompt"), () => {
-        stSend({ type: "savePrompt", content: prompt.input.value }, { button: save, status: actions.status, done });
+        stSend({ type: "savePrompt", content: prompt.input.value }, { button: save, status: actions.status, done: stDrafts("systemPrompt") });
       }, "primary");
       save.setAttribute("data-act", "savePrompt");
       actions.row.append(clear, save);
@@ -4250,6 +4332,7 @@
       const next = JSON.stringify([names, allowed, asked, s.disabled]);
       if (next === sig) return;
       sig = next;
+      const moved = stMoved(list);
       saved = allowed.slice();
       known = Boolean((found && found.length) || (s.tools && s.tools.length));
       list.textContent = "";
@@ -4269,6 +4352,7 @@
         row.append(stEl("span", "st-mono", tool), sw.wrap);
         list.appendChild(row);
       }
+      stMove(list, moved);
     }
 
     /** @returns {string[] | null} null for no tool at all */
@@ -4303,7 +4387,7 @@
       const s = stServer(name);
       stSend(
         { type: "upsertMCP", ...payload(), allowed_tools: allowed, disabled: Boolean(s && s.disabled) },
-        { button: save, status: actions.status, done: () => stForgetServer(id) }
+        { button: save, status: actions.status, done: stDrafts("mcpName:" + id, "mcpCommand:" + id, "mcpEnv:" + id) }
       );
     }, "primary");
     save.setAttribute("data-act", "upsertMCP");
@@ -4365,6 +4449,7 @@
     head.append(text, stEl("span", "st-scope", i18n("st.scope.project")), pip, chev);
     bar.appendChild(head);
     let toggle = null;
+    let toggling = 0; // its own saves on the way
     const status = stEl("div", "st-status");
     status.hidden = true;
     status.setAttribute("role", "status");
@@ -4373,7 +4458,15 @@
       toggle.box.setAttribute("data-server", name);
       toggle.box.addEventListener("change", () => {
         const on = toggle.box.checked;
-        stSend({ type: "setMCPDisabled", name, disabled: !on }, { status, failed: () => (toggle.box.checked = !on) });
+        toggling++;
+        stSend({ type: "setMCPDisabled", name, disabled: !on }, {
+          status,
+          done: () => toggling--,
+          failed: () => {
+            toggling--;
+            toggle.box.checked = !on;
+          },
+        });
       });
       bar.appendChild(toggle.wrap);
     }
@@ -4403,7 +4496,7 @@
       text.children[1].textContent = s ? s.url || stCommandLine(s.command) : "";
       stPip(pip, ...(s ? stMcpStatus(s) : ["", ""]));
       pip.title = (s && s.error) || "";
-      if (toggle && s && !st.pending.size) toggle.box.checked = !s.disabled;
+      if (toggle && s && !toggling) toggle.box.checked = !s.disabled;
       if (form) form.show();
     };
     return item;
@@ -4513,19 +4606,39 @@
         apiBase: st.drafts.get("apiBase:" + key) || "",
         apiKey: st.drafts.get("apiKey:" + key) || "",
       });
-      const forget = () => {
-        st.drafts.delete("apiBase:" + key);
-        st.drafts.delete("apiKey:" + key);
-        for (const f of [base.field, secret.field]) f.refresh();
+      const drafts = () => stDrafts("apiBase:" + key, "apiKey:" + key);
+      // What the server said to the check: the core asks it before it answers.
+      const checked = (keyKept) => {
+        const cur = now();
+        const found = cur.models_error
+          ? i18n("st.prov.check_failed", { detail: cur.models_error })
+          : cur.ready || cur.model_count > 0
+            ? i18n("st.prov.check_ok", { n: cur.model_count || (cur.models || []).length })
+            : i18n("set.models.configure_first");
+        // Only a key makes the check keep anything.
+        const unsaved = !keyKept && st.drafts.has("apiBase:" + key);
+        stSay(actions.status, found + (unsaved ? " " + i18n("st.prov.not_saved_yet") : ""), cur.models_error ? "error" : "ok");
       };
       const actions = stActions(body);
-      const test = stButton(i18n("st.prov.test"), () =>
-        stSend({ type: "refreshModels", ...form() }, { button: test, status: actions.status, done: forget })
-      );
+      const test = stButton(i18n("st.prov.test"), () => {
+        const sent = form();
+        const forget = sent.apiKey ? drafts() : null;
+        stSay(actions.status, i18n("st.prov.checking"), "busy");
+        stSend({ type: "refreshModels", ...sent }, {
+          button: test,
+          status: actions.status,
+          quiet: true,
+          done: () => {
+            if (forget) forget();
+            checked(Boolean(sent.apiKey));
+            stRender();
+          },
+        });
+      });
       test.setAttribute("data-act", "refreshModels");
       const save = stButton(
         i18n("set.save"),
-        () => stSend({ type: "saveModels", ...form() }, { button: save, status: actions.status, done: forget }),
+        () => stSend({ type: "saveModels", ...form() }, { button: save, status: actions.status, done: drafts() }),
         "primary"
       );
       save.setAttribute("data-act", "saveModels");
@@ -4546,7 +4659,7 @@
       const use = (id) => {
         stSend(
           { type: "saveModels", ...form(), model: id },
-          { status: models.status, done: forget }
+          { status: models.status, done: drafts() }
         );
       };
       search.addEventListener("input", () => refreshModels());
@@ -4677,33 +4790,39 @@
 
   /** The roles as the core has them, or as just sent. */
   let stRolesSent = null;
+  /** The save that carries them, and whether the core has answered it. */
+  let stRolesRid = 0;
+  let stRolesSettled = false;
   const stRoles = () => stRolesSent || (st.state && st.state.orchestra && st.state.orchestra.roles) || [];
 
-  const stKnob = (key, fallback) => {
-    const f = st.fields.get(key);
-    if (f) return f.value();
-    return fallback;
-  };
-
-  /** Everything SettingsHost saves with the roles: it replaces them all. */
-  function stOrchestraMessage(over) {
-    const o = (st.state && st.state.orchestra) || {};
-    return {
-      type: "saveOrchestra",
-      roles: stRoles(),
-      defaultTier: stKnob("orchDefaultTier", o.defaultTier),
-      maxWorkerRetries: Number(stKnob("orchMaxRetries", o.maxWorkerRetries)),
-      maxWorkerVerifyRetries: Number(stKnob("orchMaxVerifyRetries", o.maxWorkerVerifyRetries)),
-      workerVerifyEnabled: stKnob("orchVerifyEnabled", o.workerVerifyEnabled),
-      workerLLMVerifyEnabled: stKnob("orchLLMVerify", o.workerLLMVerifyEnabled),
-      ...over,
-    };
+  /**
+   * What a save of roles carries. The core writes every role it is given, so a
+   * planner or embeddings change goes alone and a tier takes only the tiers,
+   * which it replaces together.
+   * @param {any[]} roles @param {string=} key the role changed; none for all
+   */
+  function stRolesToSend(roles, key) {
+    if (!key) return roles;
+    if (key === "planner" || key === "embed") return roles.filter((r) => r.key === key);
+    return roles.filter((r) => r.key !== "planner" && r.key !== "embed");
   }
 
-  /** @param {any[]} roles @param {any} status */
-  function stSaveRoles(roles, status) {
+  /** @param {any[]} roles @param {any} status @param {string=} key */
+  function stSaveRoles(roles, status, key) {
     stRolesSent = roles;
-    stSend(stOrchestraMessage({ roles }), { status, failed: () => ((stRolesSent = null), stRender()) });
+    stRolesSettled = false;
+    const rid = stSend({ type: "saveOrchestra", roles: stRolesToSend(roles, key) }, {
+      status,
+      done: () => {
+        if (stRolesRid === rid) stRolesSettled = true;
+      },
+      failed: () => {
+        if (stRolesRid !== rid) return;
+        stRolesSent = null;
+        stRender();
+      },
+    });
+    stRolesRid = rid;
     stRender();
   }
 
@@ -4783,7 +4902,7 @@
     const apply = stButton(i18n("set.apply"), () => {
       const roles = stRoles().map((r) => (r.key === key ? { ...r, models: chosen.slice(), model: chosen[0] || "" } : r));
       close();
-      stSaveRoles(roles, row.status);
+      stSaveRoles(roles, row.status, key);
     }, "primary");
     apply.setAttribute("data-act", "saveOrchestra");
     bar.append(apply, stButton(i18n("start.cancel"), close));
@@ -4825,7 +4944,7 @@
     row.row.appendChild(picker.panel);
     provider.addEventListener("change", () => {
       const roles = stRoles().map((x) => (x.key === key ? { ...x, provider: provider.value, models: [], model: "" } : x));
-      stSaveRoles(roles, row.status);
+      stSaveRoles(roles, row.status, key);
     });
     const node = stEl("div", "st-contents");
     host.insertBefore(node, row.row);
@@ -4874,25 +4993,29 @@
       const roles = stCard(host, i18n("st.roles.title"));
       const knobs = stCard(host, i18n("set.orch.verify_summary"));
       const o = () => (st.state && st.state.orchestra) || {};
-      const save = (field) => (value) => stOrchestraMessage({ [field]: value });
+      // A switch or a number says nothing about the roles.
+      const save = (field) => (value) => ({ type: "saveOrchestra", roles: [], [field]: value });
       stSetting(knobs, { key: "orchVerifyEnabled", name: i18n("set.orch.verify_det"), type: "switch",
         read: () => o().workerVerifyEnabled !== false, save: save("workerVerifyEnabled") });
       stSetting(knobs, { key: "orchLLMVerify", name: i18n("set.orch.verify_llm"), type: "switch",
         read: () => Boolean(o().workerLLMVerifyEnabled), save: save("workerLLMVerifyEnabled") });
       stSetting(knobs, { key: "orchMaxRetries", name: i18n("set.orch.max_retries"), type: "number", min: 1,
-        read: () => o().maxWorkerRetries ?? "", save: (v) => (Number(v) > 0 ? save("maxWorkerRetries")(Number(v)) : null) });
+        read: () => o().maxWorkerRetries ?? "", save: (v) => save("maxWorkerRetries")(Number(v)) });
       stSetting(knobs, { key: "orchMaxVerifyRetries", name: i18n("set.orch.max_verify_retries"), type: "number", min: 1,
-        read: () => o().maxWorkerVerifyRetries ?? "", save: (v) => (Number(v) > 0 ? save("maxWorkerVerifyRetries")(Number(v)) : null) });
+        read: () => o().maxWorkerVerifyRetries ?? "", save: (v) => save("maxWorkerVerifyRetries")(Number(v)) });
       stSetting(knobs, { key: "orchDefaultTier", name: i18n("set.orch.default_tier"), type: "select",
         options: [["complex", "complex · L3"], ["focused", "focused · L3"], ["micro", "micro · L1"]],
         read: () => o().defaultTier || "focused", save: save("defaultTier") });
 
+      stRolesSent = null;
+      stRolesSettled = false;
       let seen = null;
       return () => {
-        // A fresh read of the core replaces what was sent.
+        // A fresh read of the core replaces what was sent, once it was saved.
         if (st.state !== seen) {
           seen = st.state;
-          stRolesSent = null;
+          if (stRolesSettled) stRolesSent = null;
+          stRolesSettled = false;
         }
         stKeyed(roles, stRoles(), (r) => r.key, (r) => stRoleRow(roles, r), (node, r) => node.stRefresh(r));
         stOptions(select, stProviderChoices());

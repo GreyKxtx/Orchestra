@@ -289,28 +289,152 @@ test("an index setting is saved with the excluded folders as they are", () => {
   w.change(w.field("limitsMaxFiles"), "5");
   const sent = w.last("saveIndex");
   assert.equal(sent.excludeDirs, ".git\nnode_modules");
-  assert.equal(sent.contextLimitKB, 32, "a second save does not undo the first");
+  assert.equal(sent.contextLimitKB, undefined, "the core keeps what a save leaves out");
   assert.equal(sent.limitsMaxFiles, 5);
 });
 
 test("an index save leaves alone what was not changed", () => {
   const w = filled();
-  w.change(w.field("contextLimitKB"), "32");
+  w.change(w.field("limitsMaxFiles"), "32");
   const sent = w.last("saveIndex");
-  for (const key of ["limitsMaxFiles", "embedBatchSize", "semanticAutoExplore"]) {
+  for (const key of ["contextLimitKB", "embedBatchSize", "semanticAutoExplore"]) {
     assert.equal(sent[key], undefined, key + " is not overwritten by a save of something else");
   }
 });
 
-test("a role's models are saved with every other role as it is", () => {
+test("a role's models are saved with the rows that are saved with it, no more", () => {
   const w = filled();
+  const pick = (key, model = "new") => {
+    w.one(`[data-pick="${key}"]`).click();
+    w.row("role:" + key).querySelector(`[data-model="${model}"]`).click();
+    w.row("role:" + key).querySelector('[data-act="saveOrchestra"]').click();
+    return w.last("saveOrchestra");
+  };
+  // The tiers are replaced as a whole, so they go together.
+  assert.deepEqual(pick("focused").roles.map((r) => [r.key, r.models]), [["focused", ["old", "new"]]]);
+  assert.deepEqual(pick("planner").roles.map((r) => r.key), ["planner"]);
+  assert.deepEqual(pick("embed", "nomic-embed").roles.map((r) => r.key), ["embed"]);
+  for (const key of ["maxWorkerRetries", "defaultTier", "workerVerifyEnabled"]) assert.equal(w.last("saveOrchestra")[key], undefined, key);
+});
+
+test("a switch or a number on Roles is saved with no role at all", () => {
+  const w = filled();
+  for (const [key, field, value] of [["orchVerifyEnabled", "workerVerifyEnabled", false], ["orchLLMVerify", "workerLLMVerifyEnabled", true], ["orchMaxRetries", "maxWorkerRetries", "5"], ["orchDefaultTier", "defaultTier", "micro"]]) {
+    w.change(w.field(key), value);
+    const sent = w.last("saveOrchestra");
+    assert.deepEqual(sent, { type: "saveOrchestra", roles: [], [field]: field === "maxWorkerRetries" ? 5 : value, rid: sent.rid }, key);
+  }
+});
+
+test("an older save's answer and a later state do not take back what a newer one sent", () => {
+  const w = filled();
+  w.change(w.field("temperature"), "0.5");
+  const first = w.last("saveModels").rid;
+  w.change(w.field("temperature"), "0.9");
+  w.send({ type: "settled", rid: first, ok: true });
+  w.send(state({ llm: { temperature: 0.5, maxTokens: 0, timeoutS: 60 } }));
+  assert.equal(w.field("temperature").value, "0.9");
+  w.settle("saveModels", true);
+  w.send(state({ llm: { temperature: 0.9, maxTokens: 0, timeoutS: 60 } }));
+  assert.equal(w.field("temperature").value, "0.9");
+  // The same for the roles, which are sent from what is on screen.
   w.one('[data-pick="focused"]').click();
-  const row = w.row("role:focused");
-  row.querySelector('[data-model="new"]').click();
-  row.querySelector('[data-act="saveOrchestra"]').click();
-  const sent = w.last("saveOrchestra");
-  assert.deepEqual(sent.roles.map((r) => r.models), [["old"], ["old", "new"], ["old"]]);
-  assert.equal(sent.maxWorkerRetries, 3);
+  w.row("role:focused").querySelector('[data-model="new"]').click();
+  w.row("role:focused").querySelector('[data-act="saveOrchestra"]').click();
+  w.send(state());
+  assert.match(w.one('[data-pick="focused"]').textContent, /new/, "still shown while its save runs");
+  w.settle("saveOrchestra", true);
+  w.send(state());
+  assert.doesNotMatch(w.one('[data-pick="focused"]').textContent, /new/, "then the core has the word");
+});
+
+test("what is typed while a save runs stays", () => {
+  const w = filled();
+  const cases = [
+    ["systemPrompt", "savePrompt", () => w.one('[data-act="savePrompt"]')],
+    ["apiBase:p", "saveModels", () => (w.open("p"), w.row("provider:p").querySelector('[data-act="saveModels"]'))],
+    ["agentPrompt:reviewer", "upsertAgent", () => (w.open("agent:reviewer"), w.row("agent:reviewer").querySelector('[data-act="upsertAgent"]'))],
+    ["mcpCommand:gh", "upsertMCP", () => (w.open("server:gh"), w.row("server:gh").querySelector('[data-act="upsertMCP"]'))],
+  ];
+  for (const [field, type, button] of cases) {
+    const save = button();
+    w.type(w.field(field), "first");
+    save.click();
+    w.type(w.field(field), "first and second");
+    w.settle(type, true);
+    w.send(state());
+    assert.equal(w.field(field).value, "first and second", field);
+  }
+});
+
+test("a tool switched while an agent or a server is being saved stays switched", () => {
+  const w = filled();
+  for (const [open, row, type, tool, next] of [
+    ["agent:reviewer", "agent:reviewer", "upsertAgent", "write", { agents: { agents: [{ name: "reviewer", system_prompt: "review", tools: ["read", "grep"] }], availableTools: ["read", "write", "grep"] } }],
+    ["server:gh", "server:gh", "upsertMCP", "close_issue", { mcp: { servers: [{ name: "gh", command: ["npx", "gh"], allowed_tools: [], status: "running", tools: ["read_issue", "close_issue"], tool_count: 2 }] } }],
+  ]) {
+    w.open(open);
+    w.row(row).querySelector(`[data-act="${type}"]`).click();
+    const box = () => w.row(row).querySelector(`[data-tool="${tool}"]`);
+    w.change(box(), true);
+    w.settle(type, true);
+    w.send(state(next));
+    assert.equal(box().checked, true, type);
+  }
+});
+
+test("a number that cannot be saved stays in the field, says why, and is not sent", () => {
+  const w = filled();
+  w.posted.length = 0;
+  for (const [key, value] of [["maxTokens", "-5"], ["timeoutS", "0.5"], ["temperature", ""], ["temperature", "-1"], ["limitsMaxFiles", "0"], ["contextLimitKB", "2.5"], ["embedBatchSize", ""], ["orchMaxRetries", "0"]]) {
+    w.change(w.field(key), value);
+    assert.equal(w.field(key).value, value, key + " keeps what was typed");
+    assert.match(w.status(key), /number/, key);
+    w.send(state());
+    assert.equal(w.field(key).value, value, key + " keeps it over the next state");
+  }
+  assert.deepEqual(w.posted, []);
+  w.change(w.field("maxTokens"), "");
+  assert.equal(w.last("saveModels").maxTokens, 0, "empty is no limit of its own");
+});
+
+test("checking a connection says what came of it and keeps an address that is not saved", () => {
+  const w = filled();
+  w.open("p");
+  const check = w.row("provider:p").querySelector('[data-act="refreshModels"]');
+  const answer = (over) => {
+    check.click();
+    w.send({ type: "providerCatalog", probeKey: "p", catalog: { providers: [{ ...PROVIDERS[0], ...over }, PROVIDERS[1]], activeProvider: "p", activeModel: "old" } });
+    w.settle("refreshModels", true);
+    return w.row("provider:p").querySelector(".st-actions").parentNode.textContent;
+  };
+  w.type(w.field("apiBase:p"), "http://two");
+  const failed = answer({ models: [], ready: false, models_error: "connection refused" });
+  assert.match(failed, /connection refused/);
+  assert.doesNotMatch(failed, /Saved/);
+  assert.match(failed, /not saved yet/);
+  assert.equal(w.field("apiBase:p").value, "http://two");
+  const fine = answer({ models: [{ id: "a" }, { id: "b" }], model_count: 2 });
+  assert.match(fine, /Answers, models: 2/);
+  assert.match(fine, /not saved yet/);
+  assert.equal(w.field("apiBase:p").value, "http://two");
+  // A key is kept by the check itself.
+  w.type(w.field("apiKey:p"), "sk-test");
+  const kept = answer({ models: [{ id: "a" }], model_count: 1 });
+  assert.doesNotMatch(kept, /not saved yet/);
+  assert.equal(w.field("apiKey:p").value, "");
+});
+
+test("one server's switch waits for its own answer only", () => {
+  const w = filled();
+  const servers = [{ name: "gh", command: ["npx"], status: "running" }, { name: "docs", command: ["npx"], status: "running" }];
+  w.send(state({ mcp: { servers } }));
+  const box = (name) => w.one(`[data-server="${name}"]`);
+  w.change(box("gh"), false);
+  // Something else is pending; docs still follows the core.
+  w.send(state({ mcp: { servers: [servers[0], { ...servers[1], disabled: true }] } }));
+  assert.equal(box("docs").checked, false);
+  assert.equal(box("gh").checked, false, "the one being saved is left alone");
 });
 
 test("opening a provider changes nothing, and a model goes with its own provider", () => {

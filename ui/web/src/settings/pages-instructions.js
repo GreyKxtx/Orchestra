@@ -17,15 +17,12 @@
         read: () => (st.state && st.state.prompt && st.state.prompt.content) || "",
       });
       const actions = stActions(card);
-      const done = () => {
-        st.drafts.delete("systemPrompt");
-      };
       const clear = stButton(i18n("set.agent.clear"), () =>
-        stSend({ type: "clearPrompt" }, { button: clear, status: actions.status, done })
+        stSend({ type: "clearPrompt" }, { button: clear, status: actions.status, done: stDrafts("systemPrompt") })
       );
       clear.setAttribute("data-act", "clearPrompt");
       const save = stButton(i18n("set.agent.save_prompt"), () => {
-        stSend({ type: "savePrompt", content: prompt.input.value }, { button: save, status: actions.status, done });
+        stSend({ type: "savePrompt", content: prompt.input.value }, { button: save, status: actions.status, done: stDrafts("systemPrompt") });
       }, "primary");
       save.setAttribute("data-act", "savePrompt");
       actions.row.append(clear, save);

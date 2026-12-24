@@ -77,19 +77,39 @@
         apiBase: st.drafts.get("apiBase:" + key) || "",
         apiKey: st.drafts.get("apiKey:" + key) || "",
       });
-      const forget = () => {
-        st.drafts.delete("apiBase:" + key);
-        st.drafts.delete("apiKey:" + key);
-        for (const f of [base.field, secret.field]) f.refresh();
+      const drafts = () => stDrafts("apiBase:" + key, "apiKey:" + key);
+      // What the server said to the check: the core asks it before it answers.
+      const checked = (keyKept) => {
+        const cur = now();
+        const found = cur.models_error
+          ? i18n("st.prov.check_failed", { detail: cur.models_error })
+          : cur.ready || cur.model_count > 0
+            ? i18n("st.prov.check_ok", { n: cur.model_count || (cur.models || []).length })
+            : i18n("set.models.configure_first");
+        // Only a key makes the check keep anything.
+        const unsaved = !keyKept && st.drafts.has("apiBase:" + key);
+        stSay(actions.status, found + (unsaved ? " " + i18n("st.prov.not_saved_yet") : ""), cur.models_error ? "error" : "ok");
       };
       const actions = stActions(body);
-      const test = stButton(i18n("st.prov.test"), () =>
-        stSend({ type: "refreshModels", ...form() }, { button: test, status: actions.status, done: forget })
-      );
+      const test = stButton(i18n("st.prov.test"), () => {
+        const sent = form();
+        const forget = sent.apiKey ? drafts() : null;
+        stSay(actions.status, i18n("st.prov.checking"), "busy");
+        stSend({ type: "refreshModels", ...sent }, {
+          button: test,
+          status: actions.status,
+          quiet: true,
+          done: () => {
+            if (forget) forget();
+            checked(Boolean(sent.apiKey));
+            stRender();
+          },
+        });
+      });
       test.setAttribute("data-act", "refreshModels");
       const save = stButton(
         i18n("set.save"),
-        () => stSend({ type: "saveModels", ...form() }, { button: save, status: actions.status, done: forget }),
+        () => stSend({ type: "saveModels", ...form() }, { button: save, status: actions.status, done: drafts() }),
         "primary"
       );
       save.setAttribute("data-act", "saveModels");
@@ -110,7 +130,7 @@
       const use = (id) => {
         stSend(
           { type: "saveModels", ...form(), model: id },
-          { status: models.status, done: forget }
+          { status: models.status, done: drafts() }
         );
       };
       search.addEventListener("input", () => refreshModels());
