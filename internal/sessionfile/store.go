@@ -208,8 +208,12 @@ func Prune(workspaceRoot string, keep int, maxAge time.Duration, protect map[str
 	if err != nil {
 		return nil, err
 	}
+	return pruneListed(workspaceRoot, metas, keep, maxAge, protect)
+}
+
+// pruneListed is Prune over metas, which were read a while ago.
+func pruneListed(workspaceRoot string, metas []Meta, keep int, maxAge time.Duration, protect map[string]bool) (removed []string, err error) {
 	now := time.Now()
-	var removed []string
 	place := -1
 	for _, m := range metas {
 		if m.Pinned || m.Archived {
@@ -224,10 +228,41 @@ func Prune(workspaceRoot string, keep int, maxAge time.Duration, protect map[str
 		if !tooOld && !past {
 			continue
 		}
-		if err := Delete(workspaceRoot, m.ID); err != nil {
-			return removed, err
+		gone, derr := deleteUnmarked(workspaceRoot, m.ID)
+		if gone {
+			removed = append(removed, m.ID)
 		}
-		removed = append(removed, m.ID)
+		if derr != nil && err == nil {
+			err = derr
+		}
 	}
-	return removed, nil
+	return removed, err
+}
+
+// deleteUnmarked deletes the session unless it is pinned or archived by now:
+// the person may have done that since the list was read. It looks under the
+// session's lock, which UpdateMarks takes too, and deletes nothing without it.
+func deleteUnmarked(workspaceRoot, id string) (deleted bool, err error) {
+	release, err := Lock(workspaceRoot, id)
+	if err != nil {
+		return false, fmt.Errorf("sessionfile: %w", err)
+	}
+	defer func() {
+		release()
+		if deleted {
+			// Windows does not remove a file that is open, as ours was.
+			_ = os.Remove(lockPath(workspaceRoot, id))
+		}
+	}()
+	_, marks, err := diskHead(workspaceRoot, id)
+	if err != nil {
+		return false, fmt.Errorf("sessionfile: %w", err)
+	}
+	if marks.Pinned || marks.Archived {
+		return false, nil
+	}
+	if err := Delete(workspaceRoot, id); err != nil {
+		return false, err
+	}
+	return true, nil
 }

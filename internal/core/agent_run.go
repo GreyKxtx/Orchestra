@@ -121,6 +121,7 @@ func (r *agentRun) prepare(ctx context.Context) error {
 		EventEnvelope:       EventEnvelope{TurnID: r.id},
 		PermissionRequester: p.PermissionRequester,
 		QuestionAsker:       p.QuestionAsker,
+		Resumed:             r.resumed != nil,
 		Attachments:         p.Attachments,
 		UserImages:          r.images,
 		Multimodal:          len(r.images) > 0,

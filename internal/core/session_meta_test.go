@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/orchestra/orchestra/internal/checkpoint"
+	"github.com/orchestra/orchestra/internal/config"
 	"github.com/orchestra/orchestra/internal/sessionfile"
 	"github.com/orchestra/orchestra/internal/tools"
 	"github.com/orchestra/orchestra/internal/trajectory"
@@ -485,5 +486,115 @@ func TestTurnUnfinished(t *testing.T) {
 				t.Errorf("unfinished = %v, want %v", got, tc.want)
 			}
 		})
+	}
+}
+
+// Another process deleted a chat this core still holds: naming it does not
+// bring it back.
+func TestSetMeta_ADeletedChatStaysDeleted(t *testing.T) {
+	a, root := recordCore(t, &scriptedLLM{steps: []step{{text: "ok"}}})
+	sid := startSession(t, a)
+	ask(t, a, sid, "one")
+	b, _ := setupInitializedCore(t, root, &scriptedLLM{})
+	getSession(t, b, sid)
+	if err := a.SessionClose(context.Background(), SessionCloseParams{SessionID: sid}); err != nil {
+		t.Fatal(err)
+	}
+	yes := true
+	if _, err := b.SessionSetMeta(wire.SessionSetMetaParams{SessionID: sid, Pinned: &yes}); err == nil || !strings.Contains(err.Error(), "not found") {
+		t.Errorf("error %v", err)
+	}
+	if _, err := sessionfile.Load(root, sid); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the chat is on disk again: %v", err)
+	}
+}
+
+// A resume that is refused leaves the turn as its dead core did: unfinished,
+// and still there to resume.
+func TestSessionList_ARefusedResumeIsStillInterrupted(t *testing.T) {
+	h := newHold()
+	c, root := recordCore(t, &scriptedLLM{steps: []step{
+		{calls: calls(aCall("c1", "read", `{"path":"a.txt"}`))},
+		{text: "hm", hold: h},
+	}})
+	sid := startSession(t, c)
+	stop, done := beginTurn(c, SessionMessageParams{SessionID: sid, Content: "one", Mode: "ask"})
+	h.wait(t)
+	crashed := killed(t, root)
+	stop()
+	<-done
+
+	next, _ := setupInitializedCore(t, crashed, llm.NewClient(llm.LLMConfig{Provider: "openai", APIBase: "http://127.0.0.1:1/v1"}))
+	if got := listed(t, next, sid).Status; got != wire.SessionInterrupted {
+		t.Fatalf("setup: status %q", got)
+	}
+	if _, err := next.SessionMessage(context.Background(), SessionMessageParams{SessionID: sid, Resume: "last"}); err == nil || !strings.Contains(err.Error(), "no model") {
+		t.Fatalf("setup: the resume was not refused for want of a model: %v", err)
+	}
+	if got := listed(t, next, sid).Status; got != wire.SessionInterrupted {
+		t.Errorf("after the refusal: %q", got)
+	}
+	if next.resumableTurnOf(sid) == "" {
+		t.Error("the turn cannot be resumed any more")
+	}
+}
+
+// declineOnHold says no to an install once the test lets it.
+type declineOnHold struct{ askOnHold }
+
+func (d declineOnHold) RequestPermission(ctx context.Context, _ PermissionRequest) (PermissionResponse, error) {
+	_, err := d.Ask(ctx, nil)
+	return PermissionResponse{}, err
+}
+
+// The offer to install a language server is made in the background: the turn
+// does not wait for the answer.
+func TestSessionList_TheInstallOfferIsNotTheTurnsWait(t *testing.T) {
+	// A Go project on a computer without a Go language server.
+	home := t.TempDir()
+	t.Setenv("ORCHESTRA_LSP_AUTO_INSTALL", "ask")
+	t.Setenv("PATH", t.TempDir())
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "go.mod"), []byte("module x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h, person := newHold(), newHold()
+	c, err := New(root, Options{Config: config.DefaultConfig(root), LLMClient: &scriptedLLM{steps: []step{{text: "hm", hold: h}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = c.Close() })
+	sid := startSession(t, c)
+	_, done := beginTurn(c, SessionMessageParams{SessionID: sid, Content: "one", Mode: "ask", PermissionRequester: declineOnHold{askOnHold{person}}})
+	person.wait(t)
+	h.wait(t)
+	if got := listed(t, c, sid).Status; got != wire.SessionRunning {
+		t.Errorf("while the offer waits and the model works: %q", got)
+	}
+	close(person.release)
+	close(h.release)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A launch that is closed before its agent began ends a new turn, and leaves a
+// resumed one unfinished.
+func TestLaunchClose_LeavesARefusedResumeOpen(t *testing.T) {
+	for _, refused := range []bool{false, true} {
+		root := t.TempDir()
+		w, err := trajectory.NewWriter(root, "s")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := w.Append(trajectory.TypeTurnStart, map[string]any{"turn_id": "t"}); err != nil {
+			t.Fatal(err)
+		}
+		(&agentLaunch{Trajectory: w, EventEnvelope: EventEnvelope{TurnID: "t"}, refusedResume: refused}).Close()
+		if _, ended, err := trajectory.LastTurn(root, "s"); err != nil || ended == refused {
+			t.Errorf("refused resume %v: ended %v, %v", refused, ended, err)
+		}
 	}
 }

@@ -3,6 +3,7 @@ package sessionfile
 import (
 	"errors"
 	"io/fs"
+	"os"
 	"testing"
 	"time"
 )
@@ -75,5 +76,28 @@ func TestFork_IsNeitherPinnedNorArchived(t *testing.T) {
 	}
 	if branch.Pinned || branch.Archived {
 		t.Errorf("the branch has the original's marks: %+v", branch.Marks())
+	}
+}
+
+// unlockable has Lock fail for the session.
+func unlockable(t *testing.T, root, id string) {
+	t.Helper()
+	_ = os.Remove(lockPath(root, id))
+	if err := os.Mkdir(lockPath(root, id), 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Without the lock the conversation just read may not be the last any more.
+func TestUpdateMarks_NotWithoutTheLock(t *testing.T) {
+	root := t.TempDir()
+	saveWithAge(t, root, "s", time.Hour)
+	unlockable(t, root, "s")
+	_, err := UpdateMarks(root, "s", func(m *Marks) { m.Pinned = true })
+	if err == nil || errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("error %v", err)
+	}
+	if got, err := Load(root, "s"); err != nil || got.Pinned {
+		t.Errorf("written without the lock: %+v %v", got.Marks(), err)
 	}
 }

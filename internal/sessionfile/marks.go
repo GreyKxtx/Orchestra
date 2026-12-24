@@ -1,6 +1,10 @@
 package sessionfile
 
-import "strings"
+import (
+	"fmt"
+	"os"
+	"strings"
+)
 
 // Marks are what a person says about a chat: its name, that it is pinned,
 // that it is archived. They change at any time, under a running turn too, so
@@ -52,9 +56,18 @@ func UpdateMarks(workspaceRoot, id string, change func(*Marks)) (MarksUpdate, er
 	if err := CheckID(id); err != nil {
 		return MarksUpdate{}, err
 	}
-	if release, err := Lock(workspaceRoot, id); err == nil {
-		defer release()
+	// Asked first: taking the lock would leave a file for a session that is not
+	// there.
+	if _, err := os.Stat(snapshotPath(workspaceRoot, id)); err != nil {
+		return MarksUpdate{}, err
 	}
+	// Unlike a save, which has its own conversation to keep, this writes back
+	// the one it reads: without the lock that can undo a turn's last save.
+	release, err := Lock(workspaceRoot, id)
+	if err != nil {
+		return MarksUpdate{}, fmt.Errorf("sessionfile: %v", err)
+	}
+	defer release()
 	snap, stamp, err := LoadStamped(workspaceRoot, id)
 	if err != nil {
 		return MarksUpdate{}, err

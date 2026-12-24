@@ -154,6 +154,10 @@ func (s *Session) ChangeMarks(workspaceRoot string, change func(*sessionfile.Mar
 	}
 	did, err := sessionfile.UpdateMarks(workspaceRoot, s.ID, change)
 	if errors.Is(err, fs.ErrNotExist) {
+		if s.synced != (sessionfile.Stamp{}) {
+			// It had a file: another process deleted the chat.
+			return sessionfile.Meta{}, fmt.Errorf("session not found: %s", s.ID)
+		}
 		// Nobody has saved it yet: this is its first save.
 		was := s.marks
 		change(&s.marks)
