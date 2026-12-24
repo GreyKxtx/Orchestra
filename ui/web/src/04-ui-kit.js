@@ -72,6 +72,8 @@
       const above = a.top - (GAP + EDGE) * z;
       const style = p.el.style;
       style.setProperty("--ui-room", Math.max(below, above, 0) / z + "px");
+      // Measured from the left edge: where it stood last time would squeeze it.
+      style.left = "0";
       const size = p.el.getBoundingClientRect();
       const up = size.height > below && above > below;
       // Held by the edge next to the anchor: a list that grows while it is open
