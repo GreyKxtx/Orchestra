@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"strings"
 	"time"
@@ -28,22 +29,81 @@ const gitOutputLimit = 256 * 1024 // 256 KB
 // runGit runs a git command that changes the repository, in the workspace
 // root.
 func (c *Client) runGit(ctx context.Context, timeout time.Duration, args ...string) (stdout, stderr string, exitCode int, err error) {
-	return c.start(ctx, timeout, args, func(ctx context.Context) (*exec.Cmd, error) {
+	return c.start(ctx, gitRun{timeout: timeout, onTerminal: true, args: args, command: c.changing(args, "")})
+}
+
+// commitTimeout is how long a commit may take. Its hooks are the project's own
+// checks, a linter or the tests, and those take minutes.
+const commitTimeout = 5 * time.Minute
+
+// runCommit is runGit for the commit itself, with what it reads on stdin. What
+// its hooks leave running goes on once the commit is made.
+func (c *Client) runCommit(ctx context.Context, onTerminal bool, stdin string, args ...string) (stdout, stderr string, exitCode int, err error) {
+	return c.start(ctx, gitRun{timeout: commitTimeout, onTerminal: onTerminal, keepLeft: true, args: args, command: c.changing(args, stdin)})
+}
+
+// commitOnTerminal says whether a commit shares the terminal of this process:
+// Ctrl+C there reaches git and its hooks, and they may ask their user. Off
+// Windows such a commit is ended without what its hooks started, so a core,
+// which has no terminal, gives it a process group instead; so does a commit of
+// chosen files, always.
+func commitOnTerminal(only bool) bool { return !only && stdinIsTerminal() }
+
+var stdinIsTerminal = func() bool {
+	st, err := os.Stdin.Stat()
+	return err == nil && st.Mode()&os.ModeCharDevice != 0
+}
+
+func (c *Client) changing(args []string, stdin string) func(context.Context) (*exec.Cmd, error) {
+	return func(ctx context.Context) (*exec.Cmd, error) {
 		cmd := exec.CommandContext(ctx, "git", coregit.SafeArgs(args...)...)
 		cmd.Dir = c.root
+		if stdin != "" {
+			cmd.Stdin = strings.NewReader(stdin)
+		}
 		return cmd, nil
-	})
+	}
 }
 
 // readGit runs a git command that only reads. No gate stands before it, so it
 // starts no program the repository names (coregit.ReadCommand).
 func (c *Client) readGit(ctx context.Context, timeout time.Duration, args ...string) (stdout, stderr string, exitCode int, err error) {
-	return c.start(ctx, timeout, args, func(ctx context.Context) (*exec.Cmd, error) {
-		return coregit.ReadCommand(ctx, c.root, args...)
-	})
+	return c.start(ctx, c.reading(timeout, args))
 }
 
-func (c *Client) start(ctx context.Context, timeout time.Duration, args []string, command func(context.Context) (*exec.Cmd, error)) (stdout, stderr string, exitCode int, err error) {
+func (c *Client) reading(timeout time.Duration, args []string) gitRun {
+	return gitRun{timeout: timeout, onTerminal: true, args: args, command: func(ctx context.Context) (*exec.Cmd, error) {
+		return coregit.ReadCommand(ctx, c.root, args...)
+	}}
+}
+
+// listGit is the names a reading command lists with -z, all of them: a list
+// cut at gitOutputLimit would leave files out without a word.
+func (c *Client) listGit(ctx context.Context, args ...string) ([]string, error) {
+	r := c.reading(30*time.Second, args)
+	r.whole = true
+	stdout, stderr, code, err := c.start(ctx, r)
+	if err != nil {
+		return nil, err
+	}
+	if code != 0 {
+		return nil, protocol.NewError(protocol.ExecFailed, gitFailureMessage("git "+args[0], stderr), nil)
+	}
+	return strings.FieldsFunc(stdout, func(r rune) bool { return r == 0 }), nil
+}
+
+// gitRun is one git command and how it is run.
+type gitRun struct {
+	timeout    time.Duration
+	onTerminal bool // subproc.Tree.OnTerminal
+	keepLeft   bool // subproc.Tree.KeepLeft
+	whole      bool // the output is not cut at gitOutputLimit
+	args       []string
+	command    func(context.Context) (*exec.Cmd, error)
+}
+
+func (c *Client) start(ctx context.Context, r gitRun) (stdout, stderr string, exitCode int, err error) {
+	args, timeout := r.args, r.timeout
 	if _, lookErr := exec.LookPath("git"); lookErr != nil {
 		return "", "", -1, protocol.NewError(protocol.ExecFailed, "git not found on PATH", nil)
 	}
@@ -53,22 +113,24 @@ func (c *Client) start(ctx context.Context, timeout time.Duration, args []string
 	tctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	cmd, err := command(tctx)
+	ended := make(chan time.Time, 1)
+	defer context.AfterFunc(tctx, func() { ended <- time.Now() })()
+
+	cmd, err := r.command(tctx)
 	if err != nil {
 		return "", "", -1, protocol.NewError(protocol.ExecFailed, err.Error(), map[string]any{"args": args})
 	}
-	cmd.Stdin = nil
 
 	var stdoutBuf, stderrBuf bytes.Buffer
 	cmd.Stdout = &stdoutBuf
 	cmd.Stderr = &stderrBuf
 
 	tree := subproc.NewTree(cmd)
-	tree.OnTerminal = true
+	tree.OnTerminal, tree.KeepLeft = r.onTerminal, r.keepLeft
 	runErr := tree.Run()
 	stdout = stdoutBuf.String()
 	stderr = stderrBuf.String()
-	if len(stdout) > gitOutputLimit {
+	if len(stdout) > gitOutputLimit && !r.whole {
 		stdout = stdout[:gitOutputLimit] + "\n[output truncated]"
 	}
 	if len(stderr) > gitOutputLimit {
@@ -76,9 +138,15 @@ func (c *Client) start(ctx context.Context, timeout time.Duration, args []string
 	}
 
 	if runErr != nil {
+		if at, asked := ctx.Value(endedKey{}).(*time.Time); asked && at.IsZero() && tctx.Err() != nil {
+			*at = <-ended
+		}
 		if errors.Is(tctx.Err(), context.DeadlineExceeded) {
 			return stdout, stderr, -1, protocol.NewError(protocol.ExecTimeout,
 				"git command timed out", map[string]any{"args": args})
+		}
+		if ctx.Err() != nil {
+			return stdout, stderr, -1, fmt.Errorf("git %s was stopped: %w", args[0], ctx.Err())
 		}
 		var ee *exec.ExitError
 		if errors.As(runErr, &ee) {
@@ -89,6 +157,11 @@ func (c *Client) start(ctx context.Context, timeout time.Duration, args []string
 	}
 	return stdout, stderr, 0, nil
 }
+
+// endedKey is a *time.Time in the context of a git command, set to the moment
+// the first command run under it was stopped or its time was up, if one was not
+// left to finish.
+type endedKey struct{}
 
 // IsGitSafeRef returns true if s contains only characters valid in a git ref.
 func IsGitSafeRef(s string) bool {
@@ -279,6 +352,9 @@ type GitCommitRequest struct {
 	Message    string   `json:"message"`
 	Add        []string `json:"add,omitempty"`
 	AllowEmpty bool     `json:"allow_empty,omitempty"`
+	// Only commits the files in Add and nothing else that is staged. It is for
+	// a client's own commit button; the model's schema does not offer it.
+	Only bool `json:"only,omitempty"`
 }
 
 type GitCommitResponse struct {
@@ -294,7 +370,15 @@ func (c *Client) GitCommit(ctx context.Context, req GitCommitRequest) (*GitCommi
 	if msg == "" {
 		return nil, protocol.NewError(protocol.InvalidLLMOutput, "commit message is empty", nil)
 	}
+	if req.Only {
+		return c.commitOnly(ctx, msg, req)
+	}
 
+	var locks *indexLocks
+	if len(req.Add) > 0 {
+		// Without a repository there are none, and git add says why.
+		locks, _ = c.indexLocks(ctx)
+	}
 	for _, p := range req.Add {
 		p = strings.TrimSpace(p)
 		if p == "" {
@@ -302,7 +386,7 @@ func (c *Client) GitCommit(ctx context.Context, req GitCommitRequest) (*GitCommi
 		}
 		addArgs := []string{"add"}
 		if p == "." {
-			if err := c.addAllExceptOrchestraArtifacts(ctx); err != nil {
+			if err := c.addAllExceptOrchestraArtifacts(ctx, locks); err != nil {
 				return nil, err
 			}
 			continue
@@ -313,7 +397,7 @@ func (c *Client) GitCommit(ctx context.Context, req GitCommitRequest) (*GitCommi
 			}
 			addArgs = append(addArgs, relSlash)
 		}
-		if _, stderr, code, runErr := c.runGit(ctx, 30*time.Second, addArgs...); runErr != nil || code != 0 {
+		if stderr, code, runErr := c.changeIndex(ctx, locks, addArgs...); runErr != nil || code != 0 {
 			if runErr != nil {
 				return nil, runErr
 			}
@@ -327,7 +411,7 @@ func (c *Client) GitCommit(ctx context.Context, req GitCommitRequest) (*GitCommi
 		commitArgs = append(commitArgs, "--allow-empty")
 	}
 
-	stdout, stderr, code, err := c.runGit(ctx, 30*time.Second, commitArgs...)
+	stdout, stderr, code, err := c.runCommit(ctx, commitOnTerminal(false), "", commitArgs...)
 	if err != nil {
 		return nil, err
 	}

@@ -199,6 +199,11 @@ type systemPromptParts struct {
 	skills  string // <available_skills> advertisement
 	agents  string // <available_agents> advertisement (agency on)
 
+	// projectDoc is how many bytes of memory are instructions: the user's, the
+	// project's and those of the folders the query names. The rest is notes,
+	// lessons and playbooks.
+	projectDoc int
+
 	// lessonsDept is the department whose episodic lessons memory carries;
 	// withLessons says the mode gets them at all. The department follows the
 	// files the turn works on, which change mid-turn: see lessonsUpdate.
@@ -274,18 +279,20 @@ func (a *Agent) buildSystemPromptParts() systemPromptParts {
 			memCfg.InjectKB = 2 // Lead: ORCHESTRA.md header only; rest via memory_read
 		}
 		store := memory.NewStore(a.tools.WorkspaceRoot(), a.opts.SessionID, memCfg)
-		var detail string
-		p.memory, detail, _ = store.FormatInjectReport(memCfg.InjectBytes())
-		a.opts.AgentLogger.LogMemoryInject(detail)
+		injected := store.Inject(memCfg.InjectBytes())
+		p.memory, p.projectDoc = injected.Block, injected.InstructionBytes
+		a.opts.AgentLogger.LogMemoryInject(injected.Detail)
 	}
 	// 4a-pre: rules of the directories this turn's query points at. In the
 	// system prompt rather than the step-1 user prompt (where ckgContext goes)
 	// because these are rules for the whole turn, not context for one step.
 	if !a.opts.SkipMemoryInject && a.queryInstructions != "" {
+		before := len(p.memory)
 		if p.memory != "" {
 			p.memory += "\n\n"
 		}
 		p.memory += a.queryInstructions
+		p.projectDoc += len(p.memory) - before
 	}
 	// 4a: top-level single-agent modes replay their own episodic lessons.
 	// Without this the loop is half-built: recordTurnLesson writes what went

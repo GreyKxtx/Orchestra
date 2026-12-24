@@ -22,6 +22,8 @@
   - `session.set_meta` меняет название чата, закрепляет его и убирает в архив, в том числе во время хода. Закреплённые и архивные чаты `retention.*` не удаляет.
   - `session.list`: у чата появились `pinned`, `archived`, `status` (`idle` | `running` | `waiting` | `interrupted`) и `has_pending`.
   - `question/ask`: `kind: "plan"` у вопроса `plan_exit`.
+  - `tool.call` с `git.commit` принимает `only: true` — в коммит идут только файлы из `add` (см. `tool.call`).
+  - `context_estimate`: в `breakdown` вместо `rules` — `project_doc` и `memory`, вместо `conversation` — `files`, `commands`, `web`, `summary` и `messages`. Часть с незнакомым `key` клиент показывает по её `label`.
 - **v28** (2026-12-22): состояние проекта. `project.check` проверяет проект по графу кода и отвечает итогом по критериям и одним списком находок; `project.accept` помечает находку как задуманную. Модель в проверке не участвует. Клиенту v27 ничего менять не нужно.
 - **v27** (2026-12-22): ответ хода записывает core. До этого в `ui_messages` он клал только сообщение пользователя, а ответ собирал и присылал обратно через `session.ui_sync` тот клиент, который его показывал; закрытое окно или обрыв связи — и ответа в чате нет. Теперь строки ответа появляются в сессии по мере хода, а `session.ui_sync` сливает собственные строки клиента и разговор не меняет, так что клиент v25/v26, присылающий весь чат, ничего не теряет и не удваивает. Новое: событие `turn_started` (`{turn_id, ui_message_index}`), поле `turn_id` у строк `ui_messages`, `running_turn_id` в `session.get`, `turn_paths` в `pending_ops` и `session.get.pending` (какие из ждущих правок сделал сам ход), `session_id` / `turn_id` в `permission/request` и `question/ask`. Всё это — дополнительные поля; клиент, который их не знает, работает как раньше.
 - **v26** (2026-10): `session.interject` — сообщение идущему ходу; событие `user_message` говорит, что оно дошло до модели.
@@ -709,6 +711,13 @@ Response `result` — JSON-объект/массив (ответ инструм�
 ответ `ExecDenied` — так же, как `bash` при `exec.confirm`. Тот же `web.confirm: false` даёт
 веб-инструменты ходам `agent.run` и `session.message`, их подагентам и skills.
 
+`git.commit` принимает `only: true` — для кнопки коммита в клиенте; в схеме инструмента для
+модели этого поля нет. В коммит идут только файлы из `add`, такими, какие они на диске; всё, что
+подготовил кто-то другой, остаётся подготовленным — и после отказа хука, и после отмены запроса.
+Пути берутся буквально, без шаблонов; у переименованного файла называют оба имени. Пустой `add`,
+`.`, папка с изменённым файлом ключей Orchestra и коммит посреди слияния — отказ. Хуки выполняются всегда; на коммит с ними отведено 5 минут,
+`$/cancelRequest` останавливает его раньше. Незаписанных на диск правок хода коммит не видит.
+
 ## Методы сессий
 
 Сессия инкапсулирует multi-turn диалог. С **ProtocolVersion 6** состояние персистится в `.orchestra/sessions/<id>.json` (schema **v2**): `history` (LLM-память), `ui_messages` (TUI projection), `pending_ops`, `todos`, `plan_path`.
@@ -1346,7 +1355,7 @@ The params are `wire.AgentEvent` (protocol/wire/events.go; `AgentEvent` in the g
 | `step_done` | End of one agent loop iteration | `content` ∈ {tool_call, final, invalid, final_retry} |
 | `pending_ops` | Agent finalized patches (dry-run or pre-apply) | `data` = `{ops: [...], diff: [{path, before, after}], applied: bool, turn_paths: [...]}`; see «Непринятые правки» for `turn_paths` (v27) |
 | `step_usage` | Provider reported token usage for a completed LLM call | `data` = `{prompt_tokens, completion_tokens, total_tokens, cached_prompt_tokens, cache_write_tokens, cost_usd, context_tokens?}` — measured, provider-reported numbers only; `context_tokens` is the window of the model the agent ran on (the gauge's ceiling), absent when unknown |
-| `context_estimate` | Agent refreshed its byte-derived guess at the current prompt size (every step; not a provider measurement) | `data` = `{prompt_tokens, source: "estimate", breakdown: [...], context_tokens?}` — must never be summed with, or substituted for, `step_usage` |
+| `context_estimate` | Agent refreshed its byte-derived guess at the current prompt size (every step; not a provider measurement) | `data` = `{prompt_tokens, source: "estimate", breakdown: [{key, label, tokens}], context_tokens?}`; `key` is `system`, `tools`, `project_doc`, `memory`, `skills`, `agents`, `files`, `commands`, `web`, `summary` or `messages`, a part that is empty is left out, and a client draws a key it does not know by its `label` — must never be summed with, or substituted for, `step_usage` |
 | `recoverable_error` | StaleContent / AmbiguousMatch / schema invalid; loop will retry. A `content` that begins with `LLM stream cut off mid-answer` takes back the text the step has streamed so far: the answer comes again from its beginning, and the calls it had begun were not run | `content` (short message) |
 | `done` | LLM stream ended | (full assembled response in agent state) |
 | `error` | LLM-stream-level error (different from `recoverable_error`) | `content`, `error` |

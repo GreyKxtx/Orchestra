@@ -29,6 +29,25 @@ func TestMain(m *testing.M) {
 		fmt.Println("parent out")
 		fmt.Fprintln(os.Stderr, "parent err")
 		os.Exit(3)
+	case "leaver":
+		child := exec.Command(os.Args[0])
+		child.Env = append(os.Environ(), "SUBPROC_TEST_ROLE=chatty")
+		child.Stdout, child.Stderr = os.Stdout, os.Stderr
+		if err := child.Start(); err != nil {
+			os.Exit(9)
+		}
+		os.Exit(0)
+	case "chatty":
+		for range 80 {
+			fmt.Println("x")
+			f, err := os.OpenFile(os.Getenv("SUBPROC_TEST_BEAT"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+			if err == nil {
+				_, _ = f.WriteString("x")
+				_ = f.Close()
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+		os.Exit(0)
 	case "owner":
 		if err := NewTree(role(context.Background(), "beating")).Start(); err != nil {
 			os.Exit(9)
@@ -79,6 +98,41 @@ func TestTree_TheExitCodeIsTheCommandsOwn(t *testing.T) {
 		}
 		if s := out.String(); !strings.Contains(s, "parent out") || !strings.Contains(s, "parent err") {
 			t.Errorf("terminal=%v: output %q", terminal, s)
+		}
+	}
+}
+
+// A git commit is made, and the server its hook started is the user's own.
+func TestTree_KeepLeft(t *testing.T) {
+	for _, keep := range []bool{false, true} {
+		beat := filepath.Join(t.TempDir(), "beat")
+		var out bytes.Buffer
+		cmd := role(context.Background(), "leaver")
+		cmd.Env = append(cmd.Env, "SUBPROC_TEST_BEAT="+beat)
+		cmd.Stdout, cmd.Stderr = &out, &out
+		tree := NewTree(cmd)
+		tree.KeepLeft = keep
+		if err := tree.Run(); err != nil {
+			t.Fatal(err)
+		}
+		if !tree.LeftRunning() {
+			t.Error("a program was left running and nobody says so")
+		}
+		size := func() int64 {
+			st, err := os.Stat(beat)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return st.Size()
+		}
+		time.Sleep(300 * time.Millisecond)
+		wrote, before := out.Len(), size()
+		time.Sleep(time.Second)
+		if on := size() != before; on != keep {
+			t.Errorf("KeepLeft=%v: goes on: %v", keep, on)
+		}
+		if out.Len() != wrote {
+			t.Error("the output grew after Wait")
 		}
 	}
 }

@@ -311,7 +311,7 @@ func (l *Logger) LogMemoryNote(outcome, source, detail string) {
 // LogMemoryInject records what a turn's project-memory inject actually
 // included — a compact per-layer byte breakdown against the budget, e.g.
 // "orchestra=512B repo=0B global=0B total=512B/2048B"
-// (memory.Store.FormatInjectReport). /memory refresh in the TUI reads this
+// (memory.Store.Inject). /memory refresh in the TUI reads this
 // back; without it, "what got injected" is answerable only by re-deriving
 // budgets from config and guessing at file sizes.
 func (l *Logger) LogMemoryInject(detail string) {

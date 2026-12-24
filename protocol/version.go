@@ -86,6 +86,11 @@ const (
 	// v29: the desktop workspace. session.set_meta names, pins and archives a
 	//      chat; a session.list row says pinned, archived, status and
 	//      has_pending; question/ask says kind: "plan" for plan_exit.
+	//      git.commit through tool.call takes only: the files in add and
+	//      nothing else that is staged. The breakdown of context_estimate
+	//      names the parts of the history (files, commands, web, summary,
+	//      messages, once conversation) and project_doc and memory (once
+	//      rules).
 	ProtocolVersion = 29
 
 	// MinProtocolVersion is the oldest protocol version this core still

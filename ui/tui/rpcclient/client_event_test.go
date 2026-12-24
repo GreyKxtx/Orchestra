@@ -87,6 +87,11 @@ func TestHandleAgentEvent_ContextEstimate(t *testing.T) {
 			"prompt_tokens":     12456,
 			"completion_tokens": 0,
 			"source":            "estimate",
+			// The terminal draws the total; parts it does not know are no error.
+			"breakdown": []map[string]any{
+				{"key": "files", "label": "Files", "tokens": 400},
+				{"key": "from_a_later_core", "label": "Something new", "tokens": 40},
+			},
 		},
 	})
 	c.handleNotification("agent/event", estimatePayload)

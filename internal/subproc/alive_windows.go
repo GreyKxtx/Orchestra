@@ -1,17 +1,17 @@
 //go:build windows
 
-package cli
+package subproc
 
 import "syscall"
 
-// isProcessAlive reports whether a process with the given PID is still running.
+// Alive reports whether a process with the given PID is still running.
 //
 // The portable `proc.Signal(syscall.Signal(0))` idiom does NOT work here: Go's
 // os.Process.Signal on Windows supports only Kill and returns an error for
 // everything else, so it reports every process — including this one — as dead.
 // Discovery-file cleanup keyed on that answer would delete a *live* server's
 // file. Ask the OS instead.
-func isProcessAlive(pid int) bool {
+func Alive(pid int) bool {
 	if pid <= 0 {
 		return false
 	}

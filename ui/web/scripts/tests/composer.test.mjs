@@ -15,6 +15,7 @@ import {
   handshakeFor,
   openBackground,
   answerOn,
+  byClass,
 } from "./harness.mjs";
 
 test("a project with no model says so, and a message waits for the pick", async () => {
@@ -362,4 +363,68 @@ test("what one chat cost is not shown under another", async () => {
   assert.match(spend(), /2\.00/);
   b.post({ type: "header", sessionId: "s-c", title: "C" });
   assert.equal(spend(), "");
+});
+
+/** The rows of the context popover, as [name, value]. */
+async function contextRows(data) {
+  const b = await handshake(loadBundle({ dom: true }));
+  b.deliver({
+    jsonrpc: "2.0",
+    method: "agent/event",
+    params: { session_id: "s-1", step: 1, type: "context_estimate", data: { source: "estimate", ...data } },
+  });
+  await tick();
+  return byClass(b.elementById("ctx-rows"), "ctx-row").map((row) => [
+    byClass(row, "ctx-row-label")[0].textContent,
+    byClass(row, "ctx-row-val")[0].textContent,
+  ]);
+}
+
+test("the context popover draws the parts by their names, one it does not know too, and invents no row", async () => {
+  const rows = await contextRows({
+    prompt_tokens: 900,
+    breakdown: [
+      { key: "system", label: "System prompt", tokens: 100 },
+      { key: "project_doc", label: "Project instructions", tokens: 50 },
+      { key: "files", label: "Files", tokens: 300 },
+      { key: "from_a_later_core", label: "Something new", tokens: 40 },
+      { key: "no_label", tokens: 10 },
+      { key: "messages", label: "Messages", tokens: 200 },
+    ],
+  });
+  // The messages take what the prompt holds beyond the parts.
+  assert.deepEqual(rows.slice(0, -1), [
+    ["System prompt", "100"],
+    ["Project instructions", "50"],
+    ["Files", "300"],
+    ["Something new", "40"],
+    ["no_label", "10"],
+    ["Conversation", "400"],
+  ]);
+  assert.equal(rows.length, 7, "the reserved row and nothing else: " + JSON.stringify(rows));
+});
+
+test("before anything is said the conversation row has the name it keeps", async () => {
+  const rows = await contextRows({
+    prompt_tokens: 900,
+    breakdown: [{ key: "files", label: "Files", tokens: 300 }],
+  });
+  assert.deepEqual(rows.slice(0, -1), [
+    ["Files", "300"],
+    ["Conversation", "600"],
+  ]);
+});
+
+test("the context popover still draws the one conversation row of an older core", async () => {
+  const rows = await contextRows({
+    prompt_tokens: 900,
+    breakdown: [
+      { key: "rules", label: "Memory & rules", tokens: 100 },
+      { key: "conversation", label: "Conversation", tokens: 200 },
+    ],
+  });
+  assert.deepEqual(rows.slice(0, -1), [
+    ["Memory & rules", "100"],
+    ["Conversation", "800"],
+  ]);
 });

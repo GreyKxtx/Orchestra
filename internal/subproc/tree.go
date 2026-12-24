@@ -29,6 +29,9 @@ type Tree struct {
 	// passphrase). A process group of its own could not, so off Windows only the
 	// command itself is ended, and it is left to end what it started.
 	OnTerminal bool
+	// KeepLeft is a command whose success is the end of it: a program it left
+	// running then goes on, and what it still writes is read and dropped.
+	KeepLeft bool
 
 	cmd   *exec.Cmd
 	group group
@@ -137,18 +140,23 @@ func (t *Tree) pipes() (theirs []*os.File, copies []func(), err error) {
 
 // Wait waits for the command, as exec.Cmd.Wait does. A program the command left
 // running with the command's output in its hands is ended, unless Background
-// says to wait for it (LeftRunning). Nothing is written to the command's
+// says to wait for it or KeepLeft to let it go on (LeftRunning). Nothing is written to the command's
 // writers once Wait has returned.
 func (t *Tree) Wait() error {
 	err := t.cmd.Wait()
 	if !t.drained() {
+		keep := false
 		select {
 		case <-t.killed:
 		default:
 			t.left = true
-			t.Kill()
+			if keep = err == nil && t.KeepLeft; !keep {
+				t.Kill()
+			}
 		}
-		if !t.drained() {
+		if keep {
+			t.gate.drop()
+		} else if !t.drained() {
 			// Out of reach: it left the tree. Its output is not awaited.
 			go func() {
 				for _, f := range t.out {
@@ -181,7 +189,7 @@ func (t *Tree) drained() bool {
 }
 
 // LeftRunning says, after Wait, that the command was over while a program it had
-// started went on, and that the program was ended.
+// started went on; the program was ended, unless KeepLeft let it be.
 func (t *Tree) LeftRunning() bool { return t.left }
 
 // Kill ends the command and everything it started. It does not wait for the end.
@@ -196,6 +204,13 @@ func (t *Tree) Kill() {
 type gate struct {
 	mu   sync.Mutex
 	over bool
+	lost bool // what comes once it is over is dropped, not refused
+}
+
+func (g *gate) drop() {
+	g.mu.Lock()
+	g.lost = true
+	g.mu.Unlock()
 }
 
 func (g *gate) shut() {
@@ -212,6 +227,9 @@ type gated struct {
 func (w gated) Write(p []byte) (int, error) {
 	w.g.mu.Lock()
 	defer w.g.mu.Unlock()
+	if w.g.over && w.g.lost {
+		return len(p), nil
+	}
 	if w.g.over {
 		return 0, io.ErrClosedPipe
 	}
