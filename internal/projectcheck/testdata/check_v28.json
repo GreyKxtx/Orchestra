@@ -1,0 +1,82 @@
+{
+  "at": "2026-12-24T20:17:31.0301521Z",
+  "first": true,
+  "criteria": [
+    {
+      "name": "build",
+      "state": "unchecked",
+      "why": "this version does not check it"
+    },
+    {
+      "name": "tests",
+      "state": "unchecked",
+      "why": "this version does not check it"
+    },
+    {
+      "name": "arch",
+      "state": "problems",
+      "problems": 1
+    },
+    {
+      "name": "logic",
+      "state": "good"
+    },
+    {
+      "name": "clones",
+      "state": "unchecked",
+      "why": "this version does not check it"
+    },
+    {
+      "name": "security",
+      "state": "unchecked",
+      "why": "this version does not check it"
+    },
+    {
+      "name": "fragile",
+      "state": "unchecked",
+      "why": "this version does not check it"
+    }
+  ],
+  "findings": [
+    {
+      "id": "cycle:2eff92a9f84a",
+      "criterion": "arch",
+      "kind": "cycle",
+      "level": "problem",
+      "status": "known",
+      "subject": "a.ts",
+      "units": [
+        "a.ts",
+        "b.ts"
+      ],
+      "places": [
+        {
+          "file": "b.ts",
+          "line": 1
+        }
+      ],
+      "circle": [
+        "a.ts",
+        "b.ts",
+        "a.ts"
+      ],
+      "cut": [
+        {
+          "from": "b.ts",
+          "to": "a.ts",
+          "at": {
+            "file": "b.ts",
+            "line": 1
+          }
+        }
+      ]
+    }
+  ],
+  "coverage": {
+    "typescript": {
+      "linked": 2,
+      "external": 0,
+      "unresolved": 0
+    }
+  }
+}

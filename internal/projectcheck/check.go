@@ -8,10 +8,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"io"
-	"os"
 	"path"
-	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
@@ -19,7 +16,6 @@ import (
 
 	"github.com/orchestra/orchestra/internal/arch"
 	"github.com/orchestra/orchestra/internal/ckg"
-	"github.com/orchestra/orchestra/patch/fsutil"
 )
 
 // Criteria beside those of package arch.
@@ -61,6 +57,14 @@ type Report struct {
 	// Unread are the languages of the project whose imports are not read, with
 	// the number of files.
 	Unread map[string]int `json:"unread,omitempty"`
+	// Categories are the marks, always all eight; a report of an older check
+	// has none of what follows. Total is the mean of the marked ones, Checked
+	// their number. None of it is for the model: see BriefOf.
+	Categories []Category `json:"categories,omitempty"`
+	Total      *float64   `json:"total,omitempty"`
+	Checked    int        `json:"checked,omitempty"`
+	Size       Size       `json:"size,omitzero"`
+	Shape      *Shape     `json:"shape,omitempty"`
 }
 
 // Options say what to check.
@@ -87,7 +91,7 @@ func Run(ctx context.Context, o Options) (*Report, error) {
 		return nil, fmt.Errorf("update the code graph: %w", err)
 	}
 	r := &Report{At: time.Now().UTC(), First: !had, Coverage: arch.Coverage{}, Unread: map[string]int{}}
-	g, err := r.gather(ctx, o)
+	g, sources, links, err := r.gather(ctx, o)
 	if err != nil {
 		return nil, err
 	}
@@ -97,6 +101,7 @@ func Run(ctx context.Context, o Options) (*Report, error) {
 	}
 	r.Fixed = arch.Compare(r.Findings, base)
 	r.Criteria = r.judge()
+	r.measure(sources, links)
 	if r.First || len(r.Fixed) > 0 {
 		if err := writeBaseline(o.Root, without(base, r.Fixed)); err != nil {
 			return nil, err
@@ -108,13 +113,37 @@ func Run(ctx context.Context, o Options) (*Report, error) {
 	return r, nil
 }
 
-// gather makes the graph package arch looks at, and counts what it lacks.
-func (r *Report) gather(ctx context.Context, o Options) (arch.Graph, error) {
+// measure fills in the marks, the size and the kind of the project.
+func (r *Report) measure(sources []source, links int) {
+	facts := seen{blind: r.blind() != ""}
+	for _, s := range sources {
+		facts.complexity = facts.complexity || !s.test && !s.generated && ckg.MeasuresComplexity(s.Path)
+	}
+	packages := goPackages(sources)
+	facts.packages = len(packages)
+	for _, p := range packages {
+		if !p.test {
+			facts.withoutTests++
+		}
+		if !p.doc {
+			facts.withoutDocs++
+		}
+	}
+	r.Categories, r.Total, r.Checked = score(r.Findings, facts)
+	r.Size = sizeOf(sources, links)
+	r.Shape = shapeOf(packages, sources, r.Findings, facts.blind)
+}
+
+// gather makes the graph package arch looks at, and counts what it lacks. It
+// also returns the files as read, and the number of links between them and
+// what they import.
+func (r *Report) gather(ctx context.Context, o Options) (arch.Graph, []source, int, error) {
 	var g arch.Graph
 	links, err := o.Graph.ImportLinks(ctx)
 	if err != nil {
-		return g, err
+		return g, nil, 0, err
 	}
+	linked := map[[2]string]bool{} // a file and what it imports, once
 	units := map[string]string{}
 	for _, l := range links {
 		c := r.Coverage[l.Language]
@@ -125,6 +154,9 @@ func (r *Report) gather(ctx context.Context, o Options) (arch.Graph, error) {
 			c.Unresolved++
 		default:
 			c.Linked++
+			if l.File != l.Target {
+				linked[[2]string{l.File, l.Target}] = true
+			}
 			from := l.File
 			if l.Language == "go" {
 				from = path.Dir(l.File)
@@ -142,15 +174,23 @@ func (r *Report) gather(ctx context.Context, o Options) (arch.Graph, error) {
 	}
 	sort.Slice(g.Units, func(a, b int) bool { return g.Units[a].ID < g.Units[b].ID })
 
-	funcs, err := o.Graph.Functions(ctx, arch.MinComplexity)
+	files, err := o.Graph.ProjectFiles(ctx)
 	if err != nil {
-		return g, err
+		return g, nil, 0, err
+	}
+	sources, err := readSources(ctx, o.Root, files)
+	if err != nil {
+		return g, nil, 0, err
 	}
 	generated := map[string]bool{}
+	for _, s := range sources {
+		generated[s.Path] = s.generated
+	}
+	funcs, err := o.Graph.Functions(ctx, arch.MinComplexity)
+	if err != nil {
+		return g, nil, 0, err
+	}
 	for _, f := range funcs {
-		if _, asked := generated[f.File]; !asked {
-			generated[f.File] = isGenerated(o.Root, f.File)
-		}
 		g.Funcs = append(g.Funcs, arch.Func{
 			Name: f.Name, At: arch.Place{File: f.File, Line: f.Line}, Lines: f.Lines, Complexity: f.Complexity,
 			Test: isTestFile(f.File), Generated: generated[f.File],
@@ -159,7 +199,7 @@ func (r *Report) gather(ctx context.Context, o Options) (arch.Graph, error) {
 
 	languages, err := o.Graph.Languages(ctx)
 	if err != nil {
-		return g, err
+		return g, nil, 0, err
 	}
 	for lang, n := range languages {
 		switch {
@@ -171,7 +211,7 @@ func (r *Report) gather(ctx context.Context, o Options) (arch.Graph, error) {
 			r.Unread[lang] = n
 		}
 	}
-	return g, nil
+	return g, sources, len(linked), nil
 }
 
 // judge sums the findings up by criterion.
@@ -269,24 +309,13 @@ func isTestFile(file string) bool {
 
 // isGenerated reports a file no one writes by hand: by its name, or by what
 // its first lines say.
-func isGenerated(root, file string) bool {
+func isGenerated(file string, data []byte) bool {
 	base := strings.ToLower(path.Base(file))
 	for _, mark := range []string{".min.", ".bundle.", ".generated.", ".gen.", ".pb."} {
 		if strings.Contains(base, mark) {
 			return true
 		}
 	}
-	real, _, err := fsutil.ResolveInWorkspace(root, filepath.Join(root, filepath.FromSlash(file)))
-	if err != nil {
-		return false
-	}
-	f, err := os.Open(real)
-	if err != nil {
-		return false
-	}
-	defer f.Close()
-	head := make([]byte, 2048)
-	n, _ := io.ReadFull(f, head)
-	head = head[:n]
+	head := data[:min(len(data), 2048)]
 	return bytes.Contains(head, []byte("DO NOT EDIT")) || bytes.Contains(head, []byte("@generated"))
 }
