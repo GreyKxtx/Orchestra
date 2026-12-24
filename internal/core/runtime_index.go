@@ -14,15 +14,24 @@ import (
 	"github.com/orchestra/orchestra/protocol/wire"
 )
 
-// IndexStatusResult exposes CKG graph stats and index-related config.
-type IndexStatusResult struct {
-	ProjectRoot    string              `json:"project_root"`
-	ExcludeDirs    []string            `json:"exclude_dirs"`
-	ContextLimitKB int                 `json:"context_limit_kb"`
-	Limits         config.LimitsConfig `json:"limits"`
-	Embed          config.EmbedConfig  `json:"embed"`
-	Graph          toolsCKGView        `json:"graph"`
-	GraphUIPort    int                 `json:"graph_ui_port"`
+// indexLimits and indexEmbed give the config's blocks as the wire has them;
+// the embeddings' key is not part of the answer.
+func indexLimits(l config.LimitsConfig) wire.IndexLimits {
+	return wire.IndexLimits{ContextKB: l.ContextKB, MaxFiles: l.MaxFiles, MaxBytesPerFile: l.MaxBytesPerFile}
+}
+
+func indexEmbed(e config.EmbedConfig) wire.IndexEmbed {
+	return wire.IndexEmbed{
+		Provider:                e.Provider,
+		APIBase:                 e.APIBase,
+		Model:                   e.Model,
+		Dimensions:              e.Dimensions,
+		BatchSize:               e.BatchSize,
+		TimeoutS:                e.TimeoutS,
+		AutoIndex:               e.AutoIndex,
+		SemanticAutoExplore:     e.SemanticAutoExplore,
+		SemanticAutoExploreTopK: e.SemanticAutoExploreTopK,
+	}
 }
 
 // ckgViewToRPC maps the tools-layer CKG snapshot onto the RPC view.
@@ -42,15 +51,6 @@ func ckgViewToRPC(view tools.CKGIndexView) toolsCKGView {
 		Tests:             view.Tests,
 		Langs:             view.Langs,
 	}
-}
-
-// IndexConfigureResult mirrors saved index settings.
-type IndexConfigureResult struct {
-	ExcludeDirs    []string            `json:"exclude_dirs"`
-	ContextLimitKB int                 `json:"context_limit_kb"`
-	Limits         config.LimitsConfig `json:"limits"`
-	Embed          config.EmbedConfig  `json:"embed"`
-	Persisted      bool                `json:"persisted"`
 }
 
 // IndexGraphResult is the graph as the UI draws it. Available is false when
@@ -226,13 +226,12 @@ func (c *Core) IndexStatus(_ IndexStatusParams) (*IndexStatusResult, error) {
 		ctxKB = c.cfg.Limits.ContextKB
 	}
 	emb := c.cfg.ResolvedEmbed()
-	emb.APIKey = ""
 	return &IndexStatusResult{
 		ProjectRoot:    c.cfg.ProjectRoot,
 		ExcludeDirs:    exclude,
 		ContextLimitKB: ctxKB,
-		Limits:         c.cfg.Limits,
-		Embed:          emb,
+		Limits:         indexLimits(c.cfg.Limits),
+		Embed:          indexEmbed(emb),
 		Graph:          graph,
 		GraphUIPort:    6061,
 	}, nil
@@ -312,12 +311,11 @@ func (c *Core) IndexConfigure(ctx context.Context, params IndexConfigureParams) 
 		ctxKB = cfg.Limits.ContextKB
 	}
 	emb := cfg.ResolvedEmbed()
-	emb.APIKey = ""
 	return &IndexConfigureResult{
 		ExcludeDirs:    append([]string(nil), cfg.ExcludeDirs...),
 		ContextLimitKB: ctxKB,
-		Limits:         cfg.Limits,
-		Embed:          emb,
+		Limits:         indexLimits(cfg.Limits),
+		Embed:          indexEmbed(emb),
 		Persisted:      persisted,
 	}, nil
 }
@@ -384,5 +382,7 @@ type (
 	IndexRebuildParams   = wire.IndexRebuildParams
 	IndexRebuildResult   = wire.IndexRebuildResult
 	IndexStatusParams    = wire.IndexStatusParams
+	IndexStatusResult    = wire.IndexStatusResult
+	IndexConfigureResult = wire.IndexConfigureResult
 	toolsCKGView         = wire.CKGView
 )

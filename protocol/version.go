@@ -93,7 +93,10 @@ const (
 	//      rules).
 	//      session.message takes access: ask | auto | full, and
 	//      permission/request asks what the level leaves to the person with
-	//      kind: "risk".
+	//      kind: "risk". index.status and index.configure answer limits and
+	//      embed under the config's own names (they arrived under Go's), and
+	//      runtime.configure_orchestra reads default_tier without tier rows and
+	//      keeps the embeddings' endpoint while their model stays.
 	ProtocolVersion = 29
 
 	// MinProtocolVersion is the oldest protocol version this core still

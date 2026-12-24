@@ -637,6 +637,47 @@ export interface CKGView {
   langs?: Record<string, number>;
 }
 
+/** IndexLimits is the .orchestra.yml limits block. */
+export interface IndexLimits {
+  context_kb: number;
+  max_files: number;
+  max_bytes_per_file: number;
+}
+
+/** IndexEmbed is the embeddings' settings as they resolve, without the key. */
+export interface IndexEmbed {
+  provider?: string;
+  api_base?: string;
+  model?: string;
+  dimensions?: number;
+  batch_size?: number;
+  timeout_s?: number;
+  /** AutoIndex and SemanticAutoExplore are absent when the config does not say. */
+  auto_index?: boolean;
+  semantic_auto_explore?: boolean;
+  semantic_auto_explore_top_k?: number;
+}
+
+/** IndexStatusResult exposes CKG graph stats and index-related config. */
+export interface IndexStatusResult {
+  project_root: string;
+  exclude_dirs: string[];
+  context_limit_kb: number;
+  limits: IndexLimits;
+  embed: IndexEmbed;
+  graph: CKGView;
+  graph_ui_port: number;
+}
+
+/** IndexConfigureResult mirrors saved index settings. */
+export interface IndexConfigureResult {
+  exclude_dirs: string[];
+  context_limit_kb: number;
+  limits: IndexLimits;
+  embed: IndexEmbed;
+  persisted: boolean;
+}
+
 /** IndexConfigureParams updates scope + embed settings in .orchestra.yml. */
 export interface IndexConfigureParams {
   exclude_dirs?: string[];
@@ -1483,8 +1524,8 @@ export interface MethodSignatures {
   "agents.list": { params: AgentsListParams; result: unknown };
   "agents.upsert": { params: unknown; result: unknown };
   "agents.delete": { params: AgentsDeleteParams; result: unknown };
-  "index.status": { params: IndexStatusParams; result: unknown };
-  "index.configure": { params: IndexConfigureParams; result: unknown };
+  "index.status": { params: IndexStatusParams; result: IndexStatusResult };
+  "index.configure": { params: IndexConfigureParams; result: IndexConfigureResult };
   "index.rebuild": { params: IndexRebuildParams; result: IndexRebuildResult };
   "index.embed": { params: IndexEmbedParams; result: IndexEmbedResult };
   "index.graph": { params: IndexGraphParams; result: unknown };

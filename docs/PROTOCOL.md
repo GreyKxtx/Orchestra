@@ -27,6 +27,8 @@
   - `context_estimate`: в `breakdown` вместо `rules` — `project_doc` и `memory`, вместо `conversation` — `files`, `commands`, `web`, `summary` и `messages`. Часть с незнакомым `key` клиент показывает по её `label`.
   - `session.message` принимает `access` — уровень доступа хода: `ask` | `auto` | `full`. То, что уровень оставляет человеку, приходит в `permission/request` с `kind: "risk"`. Без `access` всё как раньше, и такого вопроса не бывает.
   - `agent/event`: новый тип `tool_call_ready`; поле `target` у него и у `tool_call_completed`; у `tool_call_completed` ещё `exit_code`, `duration_ms`, `attachments`. `exec/output_chunk` называет свой вызов (`tool_call_id`). `session.trajectory` принимает `turn_id`. `attachments.get` отдаёт картинку из `.orchestra/attachments`; снимки браузера теперь сохраняются туда.
+  - `index.status` и `index.configure`: `limits` и `embed` приходят под теми именами, под которыми клиенты их читают (`context_kb`, `max_files`, `semantic_auto_explore`…), без ключа; раньше — под именами полей Go.
+  - `runtime.configure_orchestra`: `default_tier` читается и без `tiers`; свои `embed.api_base` и `embed.api_key` остаются, пока провайдер и модель эмбеддингов те же.
 - **v28** (2026-12-22): состояние проекта. `project.check` проверяет проект по графу кода и отвечает итогом по критериям и одним списком находок; `project.accept` помечает находку как задуманную. Модель в проверке не участвует. Клиенту v27 ничего менять не нужно.
 - **v27** (2026-12-22): ответ хода записывает core. До этого в `ui_messages` он клал только сообщение пользователя, а ответ собирал и присылал обратно через `session.ui_sync` тот клиент, который его показывал; закрытое окно или обрыв связи — и ответа в чате нет. Теперь строки ответа появляются в сессии по мере хода, а `session.ui_sync` сливает собственные строки клиента и разговор не меняет, так что клиент v25/v26, присылающий весь чат, ничего не теряет и не удваивает. Новое: событие `turn_started` (`{turn_id, ui_message_index}`), поле `turn_id` у строк `ui_messages`, `running_turn_id` в `session.get`, `turn_paths` в `pending_ops` и `session.get.pending` (какие из ждущих правок сделал сам ход), `session_id` / `turn_id` в `permission/request` и `question/ask`. Всё это — дополнительные поля; клиент, который их не знает, работает как раньше.
 - **v26** (2026-10): `session.interject` — сообщение идущему ходу; событие `user_message` говорит, что оно дошло до модели.
@@ -546,7 +548,7 @@ Response `result`:
 
 ### `runtime.configure_orchestra`
 
-Обновляет то же самое. Поля-указатели меняются только когда переданы; `provider_patches` правит записи `providers:`. Default `persist: true` пишет `.orchestra.yml`.
+Обновляет то же самое. Поля-указатели меняются только когда переданы; `provider_patches` правит записи `providers:`. `default_tier` читается и без `tiers` (v29+). Default `persist: true` пишет `.orchestra.yml`.
 
 `params`: `roles`, `default_tier?`, `max_worker_retries?`, `worker_verify_enabled?`, `max_worker_verify_retries?`, `worker_llm_verify_enabled?`, `provider_patches?`, `persist?`
 
@@ -601,7 +603,7 @@ CRUD for custom `agents[]` in `.orchestra.yml`. Built-in mode names are reserved
 
 ### `index.status`
 
-Returns CKG graph counters (`files`, `nodes`, `edges`, `embeddings`, `missing_embeddings`), `exclude_dirs`, `context_limit_kb`, `limits`, and `embed` config. `graph_ui_port` defaults to `6061` for `orchestra ckg-ui`. `graph.watching` (bool) says the core follows the tree with file notifications, so a refresh looks only at what changed; false when it walks the tree (`ORCHESTRA_CKG_WATCH=0`, or a tree the OS cannot follow).
+Returns CKG graph counters (`files`, `nodes`, `edges`, `embeddings`, `missing_embeddings`), `exclude_dirs`, `context_limit_kb`, `limits` (`context_kb`, `max_files`, `max_bytes_per_file`), and `embed` config as it resolves (`provider`, `api_base`, `model`, `dimensions`, `batch_size`, `timeout_s`, `auto_index`, `semantic_auto_explore`, `semantic_auto_explore_top_k`; a setting the config does not state is absent; the key is never part of it). `graph_ui_port` defaults to `6061` for `orchestra ckg-ui`. `graph.watching` (bool) says the core follows the tree with file notifications, so a refresh looks only at what changed; false when it walks the tree (`ORCHESTRA_CKG_WATCH=0`, or a tree the OS cannot follow).
 
 ### `index.configure`
 

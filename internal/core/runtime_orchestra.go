@@ -264,11 +264,14 @@ func assignOrchestraRoles(cfg *config.ProjectConfig, params RuntimeConfigureOrch
 			cfg.Orchestra.Planner.Provider = prov
 			cfg.Orchestra.Planner.Model = model
 		case orchestraRoleEmbed:
+			// An endpoint and a key of the embeddings' own belong to the choice
+			// they were given for: a save of the same one keeps them.
+			if prov != strings.TrimSpace(cfg.Embed.Provider) || model != strings.TrimSpace(cfg.Embed.Model) {
+				cfg.Embed.APIBase = ""
+				cfg.Embed.APIKey = ""
+			}
 			cfg.Embed.Provider = prov
 			cfg.Embed.Model = model
-			// Inherit gateway credentials; drop stale embed.api_base (ngrok, etc.).
-			cfg.Embed.APIBase = ""
-			cfg.Embed.APIKey = ""
 		case orchestraRoleLead, orchestraRoleComplex, orchestraRoleFocused, orchestraRoleMicro:
 			tiers = append(tiers, config.OrchestraTier{
 				Name:     string(key),
@@ -280,11 +283,12 @@ func assignOrchestraRoles(cfg *config.ProjectConfig, params RuntimeConfigureOrch
 	}
 	if len(tiers) > 0 {
 		cfg.Orchestra.Tiers = tiers
-		if strings.TrimSpace(params.DefaultTier) != "" {
-			cfg.Orchestra.DefaultTier = strings.TrimSpace(params.DefaultTier)
-		} else if cfg.Orchestra.DefaultTier == "" {
-			cfg.Orchestra.DefaultTier = "focused"
-		}
+	}
+	// The default tier is a setting of its own: it needs no tier rows.
+	if tier := strings.TrimSpace(params.DefaultTier); tier != "" {
+		cfg.Orchestra.DefaultTier = tier
+	} else if len(tiers) > 0 && cfg.Orchestra.DefaultTier == "" {
+		cfg.Orchestra.DefaultTier = "focused"
 	}
 }
 

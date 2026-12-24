@@ -62,8 +62,8 @@ var signatures = []Signature{
 	{MethodAgentsUpsert, "", ""},
 	{MethodAgentsDelete, "AgentsDeleteParams", ""},
 
-	{MethodIndexStatus, "IndexStatusParams", ""},
-	{MethodIndexConfigure, "IndexConfigureParams", ""},
+	{MethodIndexStatus, "IndexStatusParams", "IndexStatusResult"},
+	{MethodIndexConfigure, "IndexConfigureParams", "IndexConfigureResult"},
 	{MethodIndexRebuild, "IndexRebuildParams", "IndexRebuildResult"},
 	{MethodIndexEmbed, "IndexEmbedParams", "IndexEmbedResult"},
 	{MethodIndexGraph, "IndexGraphParams", ""},
