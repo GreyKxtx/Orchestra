@@ -14,6 +14,7 @@ import (
 	"github.com/orchestra/orchestra/internal/core"
 	"github.com/orchestra/orchestra/internal/git"
 	"github.com/orchestra/orchestra/internal/projects"
+	"github.com/orchestra/orchestra/internal/uistate"
 	"github.com/orchestra/orchestra/internal/webtransport"
 	"github.com/orchestra/orchestra/patch/fsutil"
 	"github.com/orchestra/orchestra/protocol"
@@ -261,6 +262,13 @@ func serveWeb(ctx context.Context, cfg webRunConfig, streams webIO) error {
 		}
 	}
 
+	// The window's settings live beside the remembered list, so they are found
+	// the same way. With no home directory they are not kept.
+	var uiState *uistate.Store
+	if storePath != "" {
+		uiState = uistate.Open(filepath.Join(filepath.Dir(storePath), "ui.json"))
+	}
+
 	// Nil under --no-project: there is no core to report on until one is
 	// opened, and /health says so rather than inventing a reading.
 	var startupCore *core.Core
@@ -285,6 +293,7 @@ func serveWeb(ctx context.Context, cfg webRunConfig, streams webIO) error {
 		Registry: reg,
 		Terminal: cfg.Terminal,
 		Known:    known,
+		UIState:  uiState,
 		InitProject: func(ctx context.Context, root string) error {
 			return initProject(ctx, root, InitOptions{})
 		},
