@@ -208,10 +208,15 @@ func (a *Agent) runRunnerTool(ctx context.Context, cb *guard.CircuitBreaker, his
 	}
 
 	moved := a.beforeDiskMove(name, tc.Input)
+	started := time.Now()
 	out, took, err := timed(callCtx, func(ctx context.Context) ([]byte, error) {
 		return a.tools.Call(ctx, name, tc.Input)
 	})
 	dur := took.Milliseconds()
+	if took == noDuration {
+		// The event leaves the time out; the log says how long the call was open.
+		dur = time.Since(started).Milliseconds()
+	}
 	if err == nil {
 		a.afterDiskMove(moved)
 	}
