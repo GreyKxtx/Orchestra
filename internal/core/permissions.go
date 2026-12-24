@@ -39,6 +39,7 @@ func (r *rpcPermissionRequester) RequestPermission(ctx context.Context, req perm
 	params := wire.PermissionRequest{
 		Tool: req.Tool, Description: req.Description, Reason: req.Reason, Kind: req.Kind,
 		SessionID: env.SessionID, TurnID: env.TurnID,
+		Agent: req.Agent, TaskID: req.TaskID,
 	}
 	if err := r.requestFn(ctx, wire.RequestPermission, params, &resp); err != nil {
 		return permission.Response{Approved: false}, err

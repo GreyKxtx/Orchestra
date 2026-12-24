@@ -11,6 +11,7 @@ package permission
 
 import (
 	"context"
+	"fmt"
 	"strings"
 )
 
@@ -33,6 +34,35 @@ type Request struct {
 	// flows of their own. A permission rule that asks about another tool
 	// sends the tool's name.
 	Kind string `json:"kind,omitempty"`
+	// Agent and TaskID name the subagent that asks (AskingAs), as its
+	// child_started event does; empty when the turn's own agent asks.
+	Agent  string `json:"agent,omitempty"`
+	TaskID string `json:"task_id,omitempty"`
+}
+
+// AskingAs has every question of r name the subagent that asks it: in fields of
+// their own, and in the reason, which clients already show. The description
+// stays the call alone. A nil r stays nil: there is still nobody to ask.
+func AskingAs(r Requester, agent, taskID string) Requester {
+	if r == nil {
+		return nil
+	}
+	return namedRequester{Requester: r, agent: agent, taskID: taskID}
+}
+
+type namedRequester struct {
+	Requester
+	agent, taskID string
+}
+
+func (n namedRequester) RequestPermission(ctx context.Context, req Request) (Response, error) {
+	req.Agent, req.TaskID = n.agent, n.taskID
+	who := fmt.Sprintf("asked by the subagent %s (%s)", n.agent, n.taskID)
+	if req.Reason != "" {
+		who += ": " + req.Reason
+	}
+	req.Reason = who
+	return n.Requester.RequestPermission(ctx, req)
 }
 
 // KindTaint asks about a call that acts for the user — bash, git.push,

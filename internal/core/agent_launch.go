@@ -601,6 +601,9 @@ func (c *Core) turnChildConfig(p *turnPrep) tasks.ChildAgentConfig {
 	cfg.Caps.Web = p.allowWeb
 	cfg.QuestionAsker = p.spec.QuestionAsker
 	cfg.OnGraphChange = p.spec.OnGraphChange
+	if requester := convertPermissionRequester(p.spec.PermissionRequester); requester != nil && p.settings.Access != "" {
+		cfg.PermissionRequester = turnRequester{Requester: requester, env: p.env}
+	}
 	if notify := p.spec.OnEvent; notify != nil {
 		env := p.env
 		cfg.NotifyAgentEvent = func(ev wire.AgentEvent) {

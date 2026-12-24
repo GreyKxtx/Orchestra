@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"github.com/orchestra/orchestra/internal/checkpoint"
+	"github.com/orchestra/orchestra/internal/permission"
 	"github.com/orchestra/orchestra/internal/tasks"
 	"github.com/orchestra/orchestra/internal/tools"
 	"github.com/orchestra/orchestra/internal/tools/fs"
@@ -19,10 +20,11 @@ import (
 	"github.com/orchestra/orchestra/protocol"
 )
 
-// resumableParams is what an agent.run checkpoint records of its request:
-// what the run is, not what it may do. Consent — exec, web, browser — comes
-// from the request that resumes it: a checkpoint lives in the project, and a
-// project must not be able to hand a run the user's consent.
+// resumableParams is what a checkpoint records of its request: what the run is,
+// not what it may do. Consent — exec, web, browser — comes from the request that
+// resumes it: a checkpoint lives in the project, and a project must not be able
+// to hand a run the user's consent. The access level of a session's turn is the
+// exception: it is recorded to hold the resumed turn to it (resumedLevel).
 type resumableParams struct {
 	Query             string `json:"query"`
 	Mode              string `json:"mode,omitempty"`
@@ -38,11 +40,47 @@ type resumableParams struct {
 	// SessionID names the session whose turn this is; empty for agent.run.
 	// A session resumes its own turns, and agent.run resumes its own runs.
 	SessionID string `json:"session_id,omitempty"`
+	// Access is the level the session's turn ran at, empty when it had none.
+	Access recordedLevel `json:"access,omitempty"`
 	// TurnStart is where the turn began in the session's history, and UIText
 	// the user's message as the session's chat shows it: put back on resume
 	// when the crash came before a snapshot took them.
 	TurnStart int    `json:"turn_start,omitempty"`
 	UIText    string `json:"ui_text,omitempty"`
+}
+
+// recordedLevel is an access level read back from a checkpoint. What it does not
+// know is the strictest level, not an error: the turn can still go on, and
+// a word nobody knows is no consent.
+type recordedLevel permission.Access
+
+func (l *recordedLevel) UnmarshalJSON(raw []byte) error {
+	if string(raw) == "null" {
+		return nil
+	}
+	var word string
+	if err := json.Unmarshal(raw, &word); err != nil {
+		*l = recordedLevel(permission.AccessAsk)
+		return nil
+	}
+	access, err := permission.ParseAccess(word)
+	if err != nil {
+		access = permission.AccessAsk
+	}
+	*l = recordedLevel(access)
+	return nil
+}
+
+// resumedLevel is the level a turn goes on at: the stricter of the one it ran at
+// and the one the resume sends. Sent none, it keeps its own; without either it
+// has none. What began as a preview stays one: no level applies edits the person
+// was to look at first.
+func (p resumableParams) resumedLevel(sent permission.Access) permission.Access {
+	level := permission.Stricter(sent, permission.Access(p.Access))
+	if level != "" && !p.Apply {
+		return permission.AccessAsk
+	}
+	return level
 }
 
 // sessionOf is the session a checkpoint's turn belongs to; "" for a run.

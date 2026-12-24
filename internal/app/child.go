@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/orchestra/orchestra/internal/agent"
 	agenthistory "github.com/orchestra/orchestra/internal/agent/history"
+	"github.com/orchestra/orchestra/internal/permission"
 	"github.com/orchestra/orchestra/internal/tools"
 	"github.com/orchestra/orchestra/internal/tools/fs"
 	"github.com/orchestra/orchestra/llm"
@@ -42,6 +44,9 @@ type ChildRun struct {
 	// Kind names the child in its events and in the request log: a role, a
 	// skill ("skill:<name>"), a workflow stage ("stage:<skill>").
 	Kind string
+	// Asker names the child in the questions it puts to the person at an access
+	// level; empty is Kind.
+	Asker string
 	// TaskID identifies the child in its events and in the request log. Empty
 	// is given one; a caller that traced the child itself (the task runner)
 	// passes the id its context already carries.
@@ -144,6 +149,9 @@ func RunChild(ctx context.Context, r ChildRun) (out *ChildOutcome, err error) {
 	// A worker on Haiku is measured against Haiku's window, not the main
 	// model's num_ctx.
 	FitWindow(&r.Options, r.Client)
+	if r.Options.Access != "" {
+		r.Options.PermissionRequester = permission.AskingAs(r.Options.PermissionRequester, cmp.Or(r.Asker, r.Kind), r.TaskID)
+	}
 	parent := llm.TraceFrom(ctx)
 	depth := parent.Depth
 	parentTaskID := parent.ParentTaskID

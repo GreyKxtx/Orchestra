@@ -93,7 +93,8 @@ const (
 	//      rules).
 	//      session.message takes access: ask | auto | full, and
 	//      permission/request asks what the level leaves to the person with
-	//      kind: "risk".
+	//      kind: "risk", naming the subagent that asks (agent, task_id).
+	//      skill.invoke and workflow.run take access too.
 	ProtocolVersion = 29
 
 	// MinProtocolVersion is the oldest protocol version this core still

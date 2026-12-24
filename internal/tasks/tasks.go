@@ -115,11 +115,16 @@ type ChildAgentConfig struct {
 	CompactionClient        llm.Client
 	CompactionContextTokens int
 	Caps                    tools.Capabilities
-	ResolveClient           ChildClientResolver
-	ResolveTier             TierResolver
-	RouteTaskType           TaskTypeRouter
-	GuardSpawn              SpawnGuard
-	GuardContractRefs       ContractRefsGuard
+	// PermissionRequester is who answers for the turn at an access level: the
+	// children and the acceptance checks ask there, each under its own name.
+	// Nil leaves nobody to ask, and what the level leaves to the person is
+	// refused.
+	PermissionRequester agent.PermissionRequester
+	ResolveClient       ChildClientResolver
+	ResolveTier         TierResolver
+	RouteTaskType       TaskTypeRouter
+	GuardSpawn          SpawnGuard
+	GuardContractRefs   ContractRefsGuard
 	// OnGraphChange is called after a task is started or finishes, so the
 	// turn's checkpoint follows its graph (checkpoint.go). Nil: nobody keeps
 	// one.
@@ -883,7 +888,7 @@ type childRun struct {
 func (c *childRun) worker() bool { return c.mode == agent.ModeWorker }
 
 func (r *TaskRunner) runChild(ctx context.Context, taskID string, req agent.SubtaskSpawnRequest, target spawnTarget, scope agentScope, maxSteps int, history []llm.Message, upstream, upstreamTaint string) (out *agent.SubtaskResult) {
-	c, err := r.newChildRun(taskID, req, target, scope, maxSteps, upstreamTaint)
+	c, err := r.newChildRun(ctx, taskID, req, target, scope, maxSteps, upstreamTaint)
 	// A child that read untrusted text hands its parent an untrusted result,
 	// however it ended (SEC-8): its error carries its progress too.
 	defer func() {
@@ -912,7 +917,7 @@ func (r *TaskRunner) runChild(ctx context.Context, taskID string, req agent.Subt
 // What the child is handed before its first step can be untrusted too — a
 // tainted dependency's result, a tainted agent's note — so the taint starts
 // with upstreamTaint.
-func (r *TaskRunner) newChildRun(taskID string, req agent.SubtaskSpawnRequest, target spawnTarget, scope agentScope, maxSteps int, upstreamTaint string) (*childRun, error) {
+func (r *TaskRunner) newChildRun(ctx context.Context, taskID string, req agent.SubtaskSpawnRequest, target spawnTarget, scope agentScope, maxSteps int, upstreamTaint string) (*childRun, error) {
 	c := &childRun{
 		taskID: taskID, req: req, target: target, scope: scope,
 		subagentType: target.role,
@@ -940,7 +945,7 @@ func (r *TaskRunner) newChildRun(taskID string, req agent.SubtaskSpawnRequest, t
 	if c.worker() && maxPrompt > 48*1024 {
 		maxPrompt = 48 * 1024
 	}
-	childTools := r.childToolsForTarget(target, scope)
+	childTools := r.childToolsForTarget(target, scope, r.offeredCaps(ctx))
 	c.opts = app.ChildOptions(r.child.Settings, func(o *agent.Options) {
 		o.MaxSteps = maxSteps
 		o.MaxPromptBytes = maxPrompt
@@ -1081,7 +1086,13 @@ func (r *TaskRunner) runChildAgent(ctx context.Context, c *childRun, history []l
 		c.opts.WorkerStrictResult = true
 	}
 	if c.worker() {
-		return r.runWorkerWithVerification(ctx, c.client, c.opts, goal)
+		checks := acceptanceChecksFromGoal(goal)
+		if r.access() != "" && c.workOrder != nil {
+			// The goal is more than the WorkOrder by now. At a level every
+			// check is weighed on its own, so they are taken from the order.
+			checks = c.workOrder.AcceptanceChecks
+		}
+		return r.runWorkerWithVerification(ctx, c.client, c.opts, goal, checks)
 	}
 	return r.launchChild(ctx, c.client, c.opts, append([]llm.Message(nil), history...), goal)
 }
@@ -1206,6 +1217,7 @@ func (r *TaskRunner) childDone(ctx context.Context, c *childRun, hist []llm.Mess
 // its end with what it knows of the schedule (queued, waiting, cancelled),
 // so the launcher is told to leave both to it.
 func (r *TaskRunner) launchChild(ctx context.Context, client llm.Client, opts agent.Options, history []llm.Message, goal string) ([]llm.Message, *agent.Result, error) {
+	opts.PermissionRequester = r.child.PermissionRequester
 	out, err := app.RunChild(ctx, app.ChildRun{
 		Client:          client,
 		Validator:       r.validator,
@@ -1214,6 +1226,7 @@ func (r *TaskRunner) launchChild(ctx context.Context, client llm.Client, opts ag
 		Goal:            goal,
 		History:         history,
 		Kind:            string(opts.Mode),
+		Asker:           r.askerName(ctx, opts.Mode),
 		TaskID:          llm.TraceFrom(ctx).TaskID,
 		CallerOwnsLayer: true,
 	})

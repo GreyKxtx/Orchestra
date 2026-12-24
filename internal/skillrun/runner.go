@@ -243,7 +243,7 @@ func (r *Runner) toolsOf(s *skills.Skill) (defs []llm.ToolDef, withheld []string
 		}
 	}
 	c := r.c
-	consent := agent.Consent{Access: c.Access, Asks: c.PermissionRequester != nil, Rules: app.SettingsFrom(c.Cfg).PermissionRules}
+	consent := agent.Consent{Access: c.Access, Asks: c.PermissionRequester != nil, Rules: app.SettingsFrom(c.Cfg).PermissionRules, Child: true}
 	defs, withheld, err = agent.ListedTools(s.Tools, tools.Capabilities{
 		Exec:    c.AllowExec,
 		Web:     c.AllowWeb,

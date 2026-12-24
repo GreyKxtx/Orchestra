@@ -15,6 +15,7 @@ import (
 	"github.com/orchestra/orchestra/internal/app"
 	"github.com/orchestra/orchestra/internal/execpolicy"
 	"github.com/orchestra/orchestra/internal/execshell"
+	"github.com/orchestra/orchestra/internal/permission"
 	"github.com/orchestra/orchestra/internal/tools"
 	"github.com/orchestra/orchestra/internal/tools/exec"
 	"github.com/orchestra/orchestra/internal/tools/fs"
@@ -30,6 +31,9 @@ type WorkerVerifyCheck struct {
 	OK     bool   `json:"ok"`
 	Detail string `json:"detail,omitempty"`
 	Skip   bool   `json:"skip,omitempty"`
+	// NotApproved: a command the access level leaves to the person, who did
+	// not allow it, or one a permission rule denies. It comes with Skip: neither passed nor failed.
+	NotApproved bool `json:"not_approved,omitempty"`
 }
 
 // WorkerVerifyReport aggregates verifier output for the Lead.
@@ -742,7 +746,7 @@ func formatLLMVerifierPrompt(childGoal, workerResult string, paths []string, det
 		}
 	}
 	if len(detReport.Checks) > 0 {
-		b.WriteString("\n\n## Deterministic checks (already passed)\n")
+		b.WriteString("\n\n## Deterministic checks (none failed; one marked skip did not run and proves nothing)\n")
 		if raw, err := json.MarshalIndent(detReport, "", "  "); err == nil {
 			b.Write(raw)
 		}
@@ -823,7 +827,7 @@ func (r *TaskRunner) runInlineLLMVerifier(
 		o.HistoryPruneKeepRecent = r.child.HistoryPruneKeepRecent
 		o.LLMStepTimeout = r.child.LLMStepTimeout
 		o.AgentLogger = r.child.AgentLogger
-		o.CustomTools = childToolsForSubagent("verifier", r.child.Caps)
+		o.CustomTools = childToolsForSubagent("verifier", r.offeredCaps(ctx))
 		o.WithheldTools = r.withheldTools(spawnTarget{role: "verifier"}, o.CustomTools)
 		o.Mode = agent.ModeVerifier
 		o.UsageTracker = r.child.UsageTracker
@@ -831,6 +835,11 @@ func (r *TaskRunner) runInlineLLMVerifier(
 		o.ModelLabel = workerOpts.ModelLabel
 		o.AllowExec = r.child.Caps.Exec
 		o.SkipMemoryInject = true
+		if r.access() != "" {
+			o.AllowWeb = r.child.Caps.Web
+			// It is handed the worker's answer, and its verdict goes into it.
+			o.Tainted, o.OnTaint = workerOpts.Tainted, workerOpts.OnTaint
+		}
 	})
 	if r.child.OnChildEvent != nil {
 		opts.OnEvent = r.child.OnChildEvent
@@ -886,6 +895,7 @@ func (r *TaskRunner) runWorkerWithVerification(
 	client llm.Client,
 	opts agent.Options,
 	childGoal string,
+	acChecks []AcceptanceCheck,
 ) ([]llm.Message, *agent.Result, error) {
 	esc := r.child.TierEscalation
 	maxRounds := 1
@@ -896,8 +906,8 @@ func (r *TaskRunner) runWorkerWithVerification(
 			maxRounds = 1 + r.resolvedMaxWorkerVerifyRetries()
 		}
 	}
-	acChecks := acceptanceChecksFromGoal(childGoal)
-	hist, res, err := r.runWorkerRounds(ctx, client, opts, childGoal, maxRounds, acChecks)
+	declined := map[string]string{}
+	hist, res, err := r.runWorkerRounds(ctx, client, opts, childGoal, maxRounds, acChecks, declined)
 	if err != nil || res == nil || !esc.Enabled || !r.resolvedWorkerVerifyEnabled() {
 		return hist, res, err
 	}
@@ -914,7 +924,7 @@ func (r *TaskRunner) runWorkerWithVerification(
 	escOpts.ProviderLabel = providerLabel
 	escOpts.ModelLabel = modelLabel
 	escGoal := childGoal + formatTierEscalationPrompt(esc.tierName(), failSummary)
-	escHist, escRes, escErr := r.runWorkerRounds(ctx, escClient, escOpts, escGoal, esc.escalatedRounds(), acChecks)
+	escHist, escRes, escErr := r.runWorkerRounds(ctx, escClient, escOpts, escGoal, esc.escalatedRounds(), acChecks, declined)
 	if escErr != nil || escRes == nil {
 		// Escalation infrastructure failure must not mask the original outcome.
 		return hist, res, nil
@@ -928,6 +938,13 @@ func (r *TaskRunner) runWorkerWithVerification(
 // shadow workspace in a preview (ORC-12). A preview that cannot be shadowed
 // skips them, as it always did.
 func (r *TaskRunner) runAcceptanceChecksAt(ctx context.Context, checks []AcceptanceCheck) []WorkerVerifyCheck {
+	return r.runAcceptanceChecksUnless(ctx, checks, map[string]string{})
+}
+
+// runAcceptanceChecksUnless is runAcceptanceChecksAt for a worker that may be
+// verified again: declined holds what nobody approved, by command, and is not
+// asked about twice.
+func (r *TaskRunner) runAcceptanceChecksUnless(ctx context.Context, checks []AcceptanceCheck, declined map[string]string) []WorkerVerifyCheck {
 	root, inShadow, err := r.toolRunner.VerificationRoot(ctx)
 	dryRun := r.toolRunner.TurnAt(ctx).DryRun() && !inShadow
 	if err != nil {
@@ -937,31 +954,87 @@ func (r *TaskRunner) runAcceptanceChecksAt(ctx context.Context, checks []Accepta
 	at := place{root: root, env: r.toolRunner.CommandEnv()}
 	out := make([]WorkerVerifyCheck, 0, len(checks))
 	for _, ac := range checks {
+		cmd, allowed := strings.TrimSpace(ac.Cmd), r.child.Caps.Exec
 		// The model wrote the command, and no gate of the agent sees it.
-		if why := r.levelAsks(ac.Cmd); why != "" {
-			out = append(out, WorkerVerifyCheck{Name: checkAcceptance, Path: strings.TrimSpace(ac.Cmd), OK: true, Skip: true,
-				Detail: "not run: the user has to approve it at this access level (" + why + ")"})
-			continue
+		why, risky := r.levelAsks(cmd)
+		rule := r.ruleOn(cmd)
+		if why == "" && rule == "ask" {
+			why = "a permission rule asks about it"
 		}
-		out = append(out, runAcceptanceChecks(ctx, at, []AcceptanceCheck{ac}, r.child.Caps.Exec, dryRun)...)
+		if (why != "" || rule == "deny") && cmd != "" && !dryRun {
+			refusal, asked := declined[cmd]
+			switch {
+			case rule == "deny":
+				refusal = "denied by a rule in permissions.rules"
+			case !asked:
+				if refusal = r.askAboutCheck(ctx, cmd, why, risky); refusal != "" {
+					declined[cmd] = refusal
+				}
+			}
+			if refusal != "" {
+				out = append(out, WorkerVerifyCheck{Name: checkAcceptance, Path: cmd, Skip: true, NotApproved: true,
+					Detail: "not run: " + refusal})
+				continue
+			}
+			allowed = true
+		}
+		out = append(out, runAcceptanceChecks(ctx, at, []AcceptanceCheck{ac}, allowed, dryRun)...)
 	}
 	return out
 }
 
-// levelAsks says why the turn's access level leaves command to the person, ""
-// when it does not.
-func (r *TaskRunner) levelAsks(command string) string {
-	if r.child.Settings == nil || r.child.Settings.Access == "" {
+// ruleOn is what permissions.rules say of a check's command at an access level,
+// as they would of the same command in bash: "deny", "ask" or "". A rule that
+// allows does not answer the level's questions.
+func (r *TaskRunner) ruleOn(cmd string) string {
+	if r.access() == "" {
 		return ""
 	}
-	risk, why := execpolicy.RiskIn(execshell.Default(), strings.TrimSpace(command), nil)
-	switch access := r.child.Settings.Access; {
-	case access.AsksAbout(risk):
-		return why
-	case !access.Acts(): // every command is the person's to allow
-		return "it runs a command"
+	input, _ := json.Marshal(map[string]string{"command": cmd})
+	if act, ok := guard.Decide(r.toolRunner.WorkspaceRoot(), r.child.Settings.PermissionRules, "bash", input); ok && act != "allow" {
+		return act
 	}
 	return ""
+}
+
+// askAboutCheck puts a check's command to the turn's client and returns why it
+// may not run, "" for a yes.
+func (r *TaskRunner) askAboutCheck(ctx context.Context, cmd, why string, risky bool) string {
+	unanswered := fmt.Sprintf("the user has to approve it at this access level (%s)", why)
+	asker := permission.AskingAs(r.child.PermissionRequester, r.askerName(ctx, agent.ModeWorker), llm.TraceFrom(ctx).TaskID)
+	if asker == nil {
+		return unanswered + ", and there is no one to ask"
+	}
+	req := permission.Request{Tool: "bash", Description: cmd, Reason: "an acceptance check of its work order: " + why}
+	if risky {
+		req.Kind = permission.KindRisk
+	}
+	resp, err := asker.RequestPermission(ctx, req)
+	switch {
+	case err != nil:
+		return unanswered + ", and asking failed: " + err.Error()
+	case !resp.Approved:
+		return strings.TrimSpace("the user did not approve it (" + why + ") " + resp.Reason)
+	}
+	return ""
+}
+
+// levelAsks says why the turn's access level leaves command to the person, ""
+// when it does not, and whether for its risk: that answer is the person's
+// alone (permission.KindRisk).
+func (r *TaskRunner) levelAsks(command string) (why string, risky bool) {
+	access := r.access()
+	if access == "" {
+		return "", false
+	}
+	risk, why := execpolicy.RiskIn(execshell.Default(), strings.TrimSpace(command), nil)
+	switch {
+	case access.AsksAbout(risk):
+		return why, true
+	case !access.Acts(): // every command is the person's to allow
+		return "it runs a command", false
+	}
+	return "", false
 }
 
 // runWorkerRounds executes up to maxRounds worker attempts with post-run
@@ -976,9 +1049,18 @@ func (r *TaskRunner) runWorkerRounds(
 	childGoal string,
 	maxRounds int,
 	acChecks []AcceptanceCheck,
+	declined map[string]string,
 ) ([]llm.Message, *agent.Result, error) {
 	if maxRounds < 1 {
 		maxRounds = 1
+	}
+	taint := &childTaint{}
+	taint.note(opts.Tainted)
+	if note := opts.OnTaint; note != nil {
+		opts.OnTaint = func(source string) {
+			taint.note(source)
+			note(source)
+		}
 	}
 	var (
 		hist       []llm.Message
@@ -1036,7 +1118,7 @@ func (r *TaskRunner) runWorkerRounds(
 		if report.Passed {
 			// Acceptance checks run only after green deterministic checks:
 			// no point probing behavior of code that does not compile.
-			acResults := r.runAcceptanceChecksAt(ctx, acChecks)
+			acResults := r.runAcceptanceChecksUnless(ctx, acChecks, declined)
 			report.Checks = append(report.Checks, acResults...)
 			acRan, acGreen := acceptanceOutcome(acResults)
 			if !acGreen {
@@ -1055,7 +1137,9 @@ func (r *TaskRunner) runWorkerRounds(
 			}
 			if r.resolvedWorkerLLMVerifyEnabled() {
 				verifyPrompt := formatLLMVerifierPrompt(childGoal, taskResult, paths, report)
-				llmResult, verifyErr := r.runInlineLLMVerifier(ctx, client, opts, verifyPrompt)
+				verifierOpts := opts
+				verifierOpts.Tainted = taint.current()
+				llmResult, verifyErr := r.runInlineLLMVerifier(ctx, client, verifierOpts, verifyPrompt)
 				if verifyErr != nil {
 					if res != nil {
 						res.SubtaskResult = wrapWorkerLLMVerifyFailure(taskResult, report, verifyErr.Error())

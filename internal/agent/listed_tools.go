@@ -19,10 +19,19 @@ type Consent struct {
 	Asks      bool                    // there is a user to ask about bash
 	ExecAllow []string                // commands that need no asking
 	Rules     []config.PermissionRule // allow rules, for bash and the web tools
+	Child     bool                    // a subagent, a skill or a stage
 }
 
 func (o Options) consent() Consent {
-	return Consent{Access: o.Access, Asks: o.PermissionRequester != nil, ExecAllow: o.ExecAllow, Rules: o.PermissionRules}
+	return Consent{Access: o.Access, Asks: o.PermissionRequester != nil, ExecAllow: o.ExecAllow, Rules: o.PermissionRules, Child: o.IsChild}
+}
+
+// notForAChild: at an access level git.push and gh.pr.create stay with the
+// agent the person talks to. A child's bash can still do the same, and is
+// asked about it.
+func (c Consent) notForAChild(name string) bool {
+	spec, _ := toolspec.Lookup(name)
+	return c.Child && c.Access != "" && spec.Risk == toolspec.RiskSends
 }
 
 // ListedTools resolves the list a skill or an agents: entry was written with.
@@ -32,7 +41,7 @@ func (o Options) consent() Consent {
 func ListedTools(names []string, caps tools.Capabilities, c Consent) (defs []llm.ToolDef, withheld []string, err error) {
 	kept := make([]string, 0, len(names))
 	for _, name := range names {
-		if caps.Allows(name) || c.mayCome(name) {
+		if !c.notForAChild(name) && (caps.Allows(name) || c.mayCome(name)) {
 			kept = append(kept, name)
 		} else {
 			withheld = append(withheld, name)
@@ -74,6 +83,9 @@ func (c Consent) Missing(names []string) string {
 }
 
 func (c Consent) neededFor(name string) string {
+	if c.notForAChild(name) {
+		return "the turn's own agent: a skill or a subagent does not send anything outside with it"
+	}
 	spec, _ := toolspec.Lookup(name)
 	if c.Access != "" && spec.Consent() != toolspec.GroupBrowser {
 		if spec.Group == toolspec.GroupRepoMutating {
