@@ -26,7 +26,7 @@ func orchestraScratchpadAbs(root string) string {
 
 // readOrchestraScratchpad loads .orchestra/state.md for prompt inject (or "").
 func readOrchestraScratchpad(root string) string {
-	b, err := os.ReadFile(orchestraScratchpadAbs(root))
+	b, err := fsutil.ReadInWorkspace(root, orchestraScratchpadAbs(root))
 	if err != nil {
 		return ""
 	}

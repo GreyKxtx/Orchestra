@@ -6,7 +6,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/orchestra/orchestra/internal/decisions"
 	"github.com/orchestra/orchestra/internal/lessons"
+	"github.com/orchestra/orchestra/internal/playbooks"
+	"github.com/orchestra/orchestra/internal/prompt"
+	"github.com/orchestra/orchestra/internal/wsview"
 )
 
 // linkFile makes link a symlink to target; Windows wants rights for that.
@@ -52,6 +56,9 @@ func everything(s *Store, root string) string {
 	}
 	b.WriteString(lessons.FormatInject(root, "engineering"))
 	b.WriteString(lessons.FormatLeadInject(root))
+	for _, h := range lessons.Search(root, "secret", 8) {
+		b.WriteString(h.Snippet)
+	}
 	if e, ok := lessons.LastEntryOfKind(root, "engineering", lessons.KindPattern); ok {
 		b.WriteString(e.Task)
 	}
@@ -187,6 +194,57 @@ func TestFindProjectInstructions_RelativeDir(t *testing.T) {
 	if got, _ := FindProjectInstructions("."); got != "RULES" {
 		t.Errorf("got %q", got)
 	}
+}
+
+// records is all the other .orchestra text the runtime gives the model that
+// can be reached from outside its packages.
+func records(root string) string {
+	var b strings.Builder
+	b.WriteString(prompt.LoadSystemOverride(root))
+	b.WriteString(prompt.LoadModeSystemOverride(root, "worker"))
+	b.WriteString(decisions.Tail(root, 1<<16))
+	b.WriteString(playbooks.FormatLeadPlaybooksInject(root, ""))
+	b.WriteString(playbooks.FormatLeadPlaybooksInject(root, "backend"))
+	body, _ := playbooks.ReadLocalOverlayBody(root, "backend")
+	b.WriteString(body)
+	for _, rel := range []string{"decisions.md", "playbooks/backend.md", "specs/PRD.md"} {
+		data, _ := wsview.Disk(root).ReadFile(".orchestra/" + rel)
+		b.Write(data)
+	}
+	return b.String()
+}
+
+var recordFiles = []string{"system.txt", "system.worker.txt", "decisions.md", "playbooks/backend.md", "playbooks/local/backend.md", "specs/PRD.md"}
+
+func TestProjectLinks_LinkedRecordsAreAbsent(t *testing.T) {
+	t.Run("a linked directory", func(t *testing.T) {
+		root, outside := linkedProject(t)
+		for _, rel := range append([]string{"playbooks/SECRET-name.md"}, recordFiles...) {
+			writeFile(t, filepath.Join(outside, filepath.FromSlash(rel)), "SECRET")
+		}
+		linkDir(t, outside, filepath.Join(root, ".orchestra"))
+		if got := records(root); strings.Contains(got, "SECRET") {
+			t.Errorf("read through the link: %s", got)
+		}
+	})
+	t.Run("linked files", func(t *testing.T) {
+		root, outside := linkedProject(t)
+		writeFile(t, filepath.Join(outside, "secret.md"), "SECRET")
+		for _, rel := range recordFiles {
+			linkFile(t, filepath.Join(outside, "secret.md"), filepath.Join(root, ".orchestra", filepath.FromSlash(rel)))
+		}
+		if got := records(root); strings.Contains(got, "SECRET") {
+			t.Errorf("read through the link: %s", got)
+		}
+	})
+	t.Run("a link inside the project is read", func(t *testing.T) {
+		root, _ := linkedProject(t)
+		writeFile(t, filepath.Join(root, "docs", "system.txt"), "OURS")
+		linkDir(t, filepath.Join(root, "docs"), filepath.Join(root, ".orchestra"))
+		if got := prompt.LoadSystemOverride(root); got != "OURS" {
+			t.Errorf("got %q", got)
+		}
+	})
 }
 
 // A note written through a link would land outside and could not be read back.

@@ -11,10 +11,11 @@
 package wsview
 
 import (
-	"os"
 	"path"
 	"path/filepath"
 	"strings"
+
+	"github.com/orchestra/orchestra/patch/fsutil"
 )
 
 // View reads project files by slash path relative to the project root.
@@ -27,9 +28,10 @@ type View interface {
 // Disk is the view of a project root with nothing staged.
 type Disk string
 
-// ReadFile reads rel from under the root.
+// ReadFile reads rel from under the root. A file that resolves outside it is
+// not the project's and reads as absent.
 func (d Disk) ReadFile(rel string) ([]byte, error) {
-	return os.ReadFile(filepath.Join(string(d), filepath.FromSlash(Clean(rel))))
+	return fsutil.ReadInWorkspace(string(d), filepath.Join(string(d), filepath.FromSlash(Clean(rel))))
 }
 
 // Exists reports whether v has a file at rel.

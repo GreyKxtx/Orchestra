@@ -171,7 +171,7 @@ func Tail(projectRoot string, maxBytes int) string {
 	if maxBytes <= 0 {
 		return ""
 	}
-	data, err := os.ReadFile(filepath.Join(projectRoot, filepath.FromSlash(FileRel)))
+	data, err := fsutil.ReadInWorkspace(projectRoot, filepath.Join(projectRoot, filepath.FromSlash(FileRel)))
 	if err != nil {
 		return ""
 	}

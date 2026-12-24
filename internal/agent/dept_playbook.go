@@ -3,8 +3,6 @@ package agent
 import (
 	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -13,6 +11,7 @@ import (
 	"github.com/orchestra/orchestra/internal/plan"
 	"github.com/orchestra/orchestra/internal/playbooks"
 	"github.com/orchestra/orchestra/internal/roles"
+	"github.com/orchestra/orchestra/internal/wsview"
 )
 
 // L2 playbook narrowing floor (spec §6.1, checklist 14b): a Dept Lead may only
@@ -147,7 +146,7 @@ func localOverlayGateError(path string) error {
 
 func readProjectFile(root, relPath string) string {
 	p := plan.NormalizeRelPath(relPath)
-	data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(p)))
+	data, err := wsview.Disk(root).ReadFile(p)
 	if err != nil {
 		return ""
 	}
@@ -155,7 +154,7 @@ func readProjectFile(root, relPath string) string {
 }
 
 func readDecisionLogRaw(root string) string {
-	data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(decisions.FileRel)))
+	data, err := wsview.Disk(root).ReadFile(decisions.FileRel)
 	if err != nil {
 		return ""
 	}

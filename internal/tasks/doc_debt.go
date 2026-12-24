@@ -1,12 +1,12 @@
 package tasks
 
 import (
-	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 
 	"github.com/orchestra/orchestra/internal/orchestrastate"
+	"github.com/orchestra/orchestra/internal/wsview"
 )
 
 // Doc debt wiring (spec §2.3.2, checklist 17): the Docs Lead's MANIFEST maps
@@ -33,7 +33,7 @@ var backtickRe = regexp.MustCompile("`([^`]+)`")
 
 // loadDocsManifest parses MANIFEST table rows that carry trigger globs.
 func loadDocsManifest(projectRoot string) []manifestRow {
-	data, err := os.ReadFile(filepath.Join(projectRoot, filepath.FromSlash(docsManifestRel)))
+	data, err := wsview.Disk(projectRoot).ReadFile(docsManifestRel)
 	if err != nil {
 		return nil
 	}
