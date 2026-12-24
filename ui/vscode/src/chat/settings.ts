@@ -114,6 +114,9 @@ export class SettingsView {
 
   getHtml(webview: vscode.Webview): string {
     const v = String(Date.now());
+    const tokensUri = webview
+      .asWebviewUri(vscode.Uri.joinPath(this.extensionUri, "media", "tokens.css"))
+      .with({ query: `v=${v}` });
     const styleUri = webview
       .asWebviewUri(vscode.Uri.joinPath(this.extensionUri, "media", "settings.css"))
       .with({ query: `v=${v}` });
@@ -129,6 +132,7 @@ export class SettingsView {
       `style-src ${webview.cspSource}`,
       `script-src 'nonce-${nonce}'`,
       `img-src ${webview.cspSource} https: data:`,
+      `font-src ${webview.cspSource}`,
     ].join("; ");
 
     const settingsBody = loadSettingsBody(this.extensionUri);
@@ -144,6 +148,7 @@ export class SettingsView {
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy" content="${csp}" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="stylesheet" href="${tokensUri}" />
   <link rel="stylesheet" href="${styleUri}" />
   <script nonce="${nonce}">window.__ORCH_ICON_BASE=${JSON.stringify(String(iconBaseUri).replace(/\/?$/, "/"))};window.__ORCH_ICON_V=${JSON.stringify(v)};window.__ORCH_MCP_CATALOG=${JSON.stringify(localCatalog)};window.__ORCH_LANG=${JSON.stringify(settingsLanguage())};</script>
   <title>Orchestra Settings</title>

@@ -63,7 +63,7 @@
 }
 
 .graph-tool.on {
-  border-color: var(--hover-bg, #8b8cff);
+  border-color: var(--fg);
 }
 
 .graph-body {
@@ -121,7 +121,7 @@
   border-radius: 10px;
   background: var(--menu-bg);
   border: 1px solid var(--pill-border);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  box-shadow: var(--menu-shadow);
   font-size: 12px;
   color: var(--fg);
   pointer-events: none;
@@ -225,7 +225,7 @@
 }
 
 .graph-ro.ok .graph-ro-v {
-  color: var(--hover-bg, #8b8cff);
+  color: var(--ok-fg);
 }
 
 .graph-swatch {

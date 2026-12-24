@@ -10,7 +10,6 @@
    them say the same thing about one element, the later link wins, so the order
    is part of the styles. */
 :root {
-  --rail-bg: #0e0e11;
   /* The sidebar's width, dragged by the handle on its edge and remembered in
      localStorage. A custom property so the handle can set one number and the
      column, the media query below and the collapsed state all follow it. */
@@ -20,30 +19,6 @@
      needs: seven or eight characters of a folder name at 10.5px. */
   --rail-strip-w: 74px;
   --rail-tile: 40px;
-  --rail-dot: rgba(255, 255, 255, 0.075);
-  /* The start screen's own dots: a wider pitch than the sidebar's, because
-     this is a whole window rather than a column, and quiet enough to be
-     texture under the reading rather than something competing with it. */
-  --start-dot: rgba(255, 255, 255, 0.09);
-  /* Text on the one filled control, the new-session button, which is painted
-     in the mode accent. */
-  --rail-on-accent: #17131f;
-}
-
-@media (prefers-color-scheme: light) {
-  :root:not([data-theme="dark"]) {
-    --rail-bg: #f4f4f5;
-    --rail-dot: rgba(0, 0, 0, 0.10);
-    --start-dot: rgba(0, 0, 0, 0.1);
-    --rail-on-accent: #ffffff;
-  }
-}
-
-:root[data-theme="light"] {
-  --rail-bg: #f4f4f5;
-  --rail-dot: rgba(0, 0, 0, 0.10);
-  --start-dot: rgba(0, 0, 0, 0.1);
-  --rail-on-accent: #ffffff;
 }
 
 /* The sidebar sits beside #app, so this stylesheet never touches #app's own
@@ -300,7 +275,7 @@ body[data-rail-drag="true"] {
 }
 
 /* The desktop layout: icon tabs in the header, a narrower sidebar. */
-:root { --rail-w: 268px; --desk-tint: color-mix(in srgb, var(--fg) 6%, transparent); }
+:root { --rail-w: 268px; --desk-tint: var(--accent); }
 .desk-shortcuts .wf-action[aria-expanded=true] { background: var(--desk-tint); }
 #chrome-inner { gap: 6px; }
 .desk-shortcuts { margin-right: 9px; display:flex; gap: 2px; }
@@ -318,15 +293,15 @@ body[data-rail-drag="true"] {
 /* Movements more than one part uses. */
 @keyframes desk-arrive { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
 @keyframes desk-slide { from { opacity:.25; transform:translateX(9px); } to { opacity:1; transform:none; } }
-@keyframes desk-beat { 0%,100% { box-shadow:0 0 0 0 #39ae7950; } 65% { box-shadow:0 0 0 5px #39ae7900; } }
+@keyframes desk-beat { 0%,100% { box-shadow:0 0 0 0 color-mix(in srgb, var(--success) 32%, transparent); } 65% { box-shadow:0 0 0 5px transparent; } }
 @keyframes desk-sheen { from { background-position:110% 0; } to { background-position:-20% 0; } }
 @keyframes desk-diff { from { opacity:.2; transform:translateX(-5px); } to { opacity:1; transform:none; } }
-@keyframes desk-settle { 0% { color:#39ae79; transform:scale(.85); } 44% { color:#39ae79; transform:scale(1.12); } 100% { transform:none; } }
+@keyframes desk-settle { 0% { color:var(--success); transform:scale(.85); } 44% { color:var(--success); transform:scale(1.12); } 100% { transform:none; } }
 @media (prefers-reduced-motion:no-preference) {
   .wf-action, .view-segment { transition:background-color .14s,color .14s; }
 }
 
-:root { --studio-green:#249568; --rail-w:282px; }
+:root { --rail-w:282px; }
 #app .view-segment, #app .wf-toggle, .desk-shortcuts .wf-action { height:34px; width:36px; padding:0; justify-content:center; border-radius:10px; font-size:0; gap:0; }
 #app .view-segment svg, #app .wf-toggle svg, .desk-shortcuts svg { display:block; width:18px; height:18px; }
 #app .view-segment > span:not(.view-count) { display:none; }

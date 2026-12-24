@@ -3,8 +3,33 @@
   display: none !important;
 }
 
+/* The names this file was written with, each standing for one role of
+   tokens.css, which both hosts load before it. On <body> too: see the same
+   block in chat.css. */
+:root,
+body {
+  --bg: var(--background);
+  --fg: var(--foreground);
+  --fg-dim: var(--muted-foreground);
+  --muted-2: var(--muted-foreground);
+  --border-soft: var(--border);
+  --border-strong: var(--input);
+  --field-bg: var(--card);
+  --surface: var(--card);
+  --surface-2: var(--accent);
+  --well: var(--muted);
+  --hover: var(--accent);
+  --selected: var(--accent);
+  --menu: var(--popover);
+  --menu-shadow: var(--shadow-popover);
+  --modal-shadow: var(--shadow-dialog);
+  --focus: var(--ring);
+  --warn: var(--warning);
+  --err: var(--destructive);
+  --ok: var(--success);
+}
+
 :root {
-  color-scheme: dark;
   /* The same control scale as chat.css. This panel is a separate document
      with its own palette, so the scale has to be restated here — keep the
      values identical: the two surfaces sit one click apart. */
@@ -18,38 +43,8 @@
   --r-sm: 6px;
   --r-md: 8px;
   --r-lg: 10px;
-  /* Layered dark palette shared with the chat webview (not pure black). */
-  --bg: #181818;
-  --fg: #e6e6e9;
-  /* Used by `code` and the index stat labels. It was missing, which made
-     a color-mix() against it invalid and dropped the whole declaration
-     wherever the host did not supply the name itself. */
-  --fg-dim: #b3b3b8;
-  --muted-foreground: #8e919c;
-  --border: rgba(255, 255, 255, 0.09);
-  --border-strong: rgba(255, 255, 255, 0.17);
-  --field-bg: rgba(255, 255, 255, 0.045);
-  --surface: rgba(255, 255, 255, 0.032);
-  --surface-2: rgba(255, 255, 255, 0.06);
-  --well: rgba(0, 0, 0, 0.26);
-  --hover: rgba(255, 255, 255, 0.055);
-  --selected: rgba(255, 255, 255, 0.09);
-  --menu: #202020;
-  /* The secondary colour, neutral rather than a hue: the filled control on
-     each screen reads as the one thing to press without shouting. Derived
-     from --hover-bg so the three washes follow it — they were rgba() literals
-     of the violet, which is why changing the accent used to change nothing. */
-  --hover-bg: #ececec;
-  --accent-dim: color-mix(in srgb, var(--hover-bg) 13%, transparent);
-  --accent-border: color-mix(in srgb, var(--hover-bg) 42%, transparent);
-  --accent-ring: color-mix(in srgb, var(--hover-bg) 28%, transparent);
-  --focus: var(--hover-bg);
-  --warn: #d4a017;
-  --err: #f48771;
-  --nav: rgba(24, 24, 24, 0.8);
-  --ok: #7cb96f;
   --content-max: 920px;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  font-family: var(--sans);
   font-size: 13px;
   -webkit-font-smoothing: antialiased;
 }
@@ -57,12 +52,12 @@
 * {
   box-sizing: border-box;
   scrollbar-width: thin;
-  scrollbar-color: var(--border-strong) transparent;
+  scrollbar-color: var(--border-hover) transparent;
 }
 
 *::-webkit-scrollbar { width: 5px; height: 5px; }
-*::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.12); border-radius: 999px; }
-*::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.22); }
+*::-webkit-scrollbar-thumb { background: var(--border-hover); border-radius: 999px; }
+*::-webkit-scrollbar-thumb:hover { background: var(--muted-foreground); }
 *::-webkit-scrollbar-track { background: transparent; }
 
 html, body {
@@ -93,47 +88,14 @@ html {
   width: calc(100% - 16px);
   margin: 8px 8px 0;
   flex: 0 0 auto;
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  border: 1px solid var(--border);
   border-radius: 14px;
-  background:
-    radial-gradient(
-      48% 180% at -8% 50%,
-      color-mix(in srgb, var(--hover-bg) 9%, transparent),
-      transparent 68%
-    ),
-    radial-gradient(
-      48% 180% at 108% 50%,
-      color-mix(in srgb, var(--hover-bg) 9%, transparent),
-      transparent 68%
-    ),
-    linear-gradient(180deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.01)),
-    var(--nav);
-  -webkit-backdrop-filter: blur(28px) saturate(115%);
-  backdrop-filter: blur(28px) saturate(115%);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.16),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.025),
-    0 10px 30px rgba(0, 0, 0, 0.3);
+  background: var(--card);
   overflow: hidden;
 }
 
 .header-accent {
-  position: absolute;
-  inset: 0;
-  width: auto;
-  height: auto;
-  background:
-    radial-gradient(
-      42% 160% at -5% 50%,
-      color-mix(in srgb, var(--hover-bg) 14%, transparent),
-      transparent 70%
-    ),
-    radial-gradient(
-      42% 160% at 105% 50%,
-      color-mix(in srgb, var(--hover-bg) 14%, transparent),
-      transparent 70%
-    );
-  pointer-events: none;
+  display: none;
 }
 
 .nav-shell {
@@ -238,7 +200,7 @@ html {
 }
 
 .nav-items::-webkit-scrollbar { height: 4px; }
-.nav-items::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.12); border-radius: 4px; }
+.nav-items::-webkit-scrollbar-thumb { background: var(--border-hover); border-radius: 4px; }
 
 /* Tabs: neutral monochrome states; selected uses contrast, not brand color. */
 .nav-item {
@@ -380,20 +342,17 @@ input, textarea, select {
   color: var(--fg);
   padding: 9px 10px;
   font: inherit;
-  color-scheme: dark;
 }
 
 input:focus, textarea:focus, select:focus {
   outline: none;
-  border-color: var(--accent-border);
-  box-shadow: 0 0 0 1px var(--accent-ring);
+  border-color: var(--ring);
 }
 
 .orch-prov:focus,
 .prov-dropdown-btn:focus-visible,
 .search-input:focus {
-  border-color: var(--accent-border);
-  box-shadow: 0 0 0 1px var(--accent-ring);
+  border-color: var(--ring);
 }
 
 input[type="checkbox"],
@@ -403,7 +362,7 @@ input[type="radio"] {
   flex: 0 0 auto;
   margin: 0;
   padding: 0;
-  accent-color: var(--focus);
+  accent-color: var(--primary);
 }
 
 select {
@@ -460,9 +419,9 @@ button.secondary {
 }
 
 button.primary {
-  background: var(--accent-dim);
-  border-color: var(--accent-border);
-  color: var(--hover-bg);
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-foreground);
   font-weight: 600;
 }
 
@@ -478,15 +437,15 @@ button:hover {
 }
 
 button.primary:hover {
-  background: color-mix(in srgb, var(--hover-bg) 22%, transparent);
-  border-color: var(--hover-bg);
+  background: var(--primary);
+  border-color: var(--primary);
+  opacity: 0.9;
 }
 
 button.danger:hover {
   background: color-mix(in srgb, var(--err) 10%, transparent);
   border-color: var(--err);
 }
-
 
 /* Toasts: what went wrong, in the bottom-right corner, newest at the bottom. */
 .toasts {
@@ -509,12 +468,12 @@ button.danger:hover {
   border-left: 3px solid var(--err);
   border-radius: var(--r-md);
   background: var(--menu);
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+  box-shadow: var(--menu-shadow);
   animation: toast-in 0.18s ease-out;
 }
 
 .toast-ok { border-left-color: var(--ok); }
-.toast-info { border-left-color: var(--hover-bg); }
+.toast-info { border-left-color: var(--border-hover); }
 
 .toast-title {
   font-size: 12px;
@@ -590,7 +549,7 @@ button.danger:hover {
 }
 
 .list-item:hover { background: var(--hover); }
-.list-item.selected { border-color: var(--accent-border); background: var(--accent-dim); }
+.list-item.selected { border-color: var(--border-hover); background: var(--accent); }
 
 .pick-list {
   display: flex;
@@ -701,7 +660,7 @@ button.danger:hover {
 
 .badge.running { color: var(--ok); }
 .badge.ok { color: var(--ok); }
-.badge.ready { color: var(--warn); }
+.badge.ready { color: var(--fg); }
 .badge.error { color: var(--err); }
 .badge.disabled { color: var(--muted-foreground); }
 
@@ -732,6 +691,11 @@ button.danger:hover {
   display: block;
   border-radius: 6px;
   object-fit: contain;
+}
+
+/* A one-colour logo is drawn in black; on a dark ground it is turned white. */
+.prov-logo-img.is-mono {
+  filter: invert(var(--logo-invert));
 }
 
 .prov-icon.prov-dropdown-icon svg,
@@ -768,8 +732,7 @@ button.danger:hover {
 }
 
 .prov-dropdown.open .prov-dropdown-btn {
-  border-color: var(--accent-border);
-  box-shadow: 0 0 0 1px var(--accent-ring);
+  border-color: var(--border-hover);
 }
 
 .prov-dropdown-label {
@@ -808,7 +771,7 @@ button.danger:hover {
   border-radius: 8px;
   background: var(--menu);
   padding: 4px;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+  box-shadow: var(--menu-shadow);
 }
 
 .prov-dropdown.open .prov-dropdown-menu {
@@ -838,8 +801,8 @@ button.danger:hover {
 }
 
 .prov-dropdown-item.selected {
-  background: var(--accent-dim);
-  border-color: var(--accent-border);
+  background: var(--accent);
+  border-color: var(--border-hover);
 }
 
 .pick-title {
@@ -883,9 +846,9 @@ button.danger:hover {
 }
 
 .mcp-tab.active {
-  color: var(--hover-bg);
-  background: var(--accent-dim);
-  border-color: var(--accent-border);
+  color: var(--fg);
+  background: var(--accent);
+  border-color: var(--border-hover);
 }
 
 .mcp-cats {
@@ -912,9 +875,9 @@ button.danger:hover {
 }
 
 .mcp-cat.active {
-  color: var(--hover-bg);
-  background: var(--accent-dim);
-  border-color: var(--accent-border);
+  color: var(--fg);
+  background: var(--accent);
+  border-color: var(--border-hover);
 }
 
 .mcp-catalog {
@@ -1189,8 +1152,8 @@ button.danger:hover {
 }
 
 .mcp-installed-row.active {
-  border-color: var(--accent-border);
-  background: var(--accent-dim);
+  border-color: var(--border-hover);
+  background: var(--accent);
 }
 
 .mcp-installed-row-main {
@@ -1247,8 +1210,8 @@ button.danger:hover {
 
 .mcp-row-delete:hover {
   color: var(--err);
-  border-color: rgba(232, 88, 88, 0.35);
-  background: rgba(232, 88, 88, 0.08);
+  border-color: var(--err);
+  background: var(--destructive-muted);
 }
 
 .mcp-add-custom {
@@ -1258,7 +1221,7 @@ button.danger:hover {
 .mcp-modal {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.62);
+  background: var(--scrim);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1280,7 +1243,7 @@ button.danger:hover {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+  box-shadow: var(--modal-shadow);
 }
 
 .mcp-modal-body {
@@ -1400,18 +1363,18 @@ button.danger:hover {
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  background: #cfcfd6;
+  background: var(--border-hover);
   transition: transform 0.15s ease;
 }
 
 .mcp-switch input:checked + .mcp-switch-ui {
-  background: rgba(187, 154, 247, 0.45);
-  border-color: var(--hover-bg);
+  background: var(--primary);
+  border-color: var(--primary);
 }
 
 .mcp-switch input:checked + .mcp-switch-ui::after {
   transform: translateX(16px);
-  background: #fff;
+  background: var(--primary-foreground);
 }
 
 .mcp-switch input:disabled + .mcp-switch-ui {
@@ -1482,29 +1445,13 @@ button.danger:hover {
 }
 
 .stat {
-  --stat-color: #b8b8bd;
-  background:
-    linear-gradient(
-      145deg,
-      color-mix(in srgb, var(--stat-color) 9%, transparent),
-      transparent 58%
-    ),
-    var(--surface);
-  border: 1px solid color-mix(in srgb, var(--stat-color) 24%, var(--border));
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 10px;
   padding: 12px 8px;
   text-align: center;
   min-width: 0;
 }
-
-.stat-files { --stat-color: #78a9ff; }
-.stat-symbols { --stat-color: #b692f6; }
-.stat-links { --stat-color: #68c9c0; }
-.stat-embeddings { --stat-color: #e18bbd; }
-.stat-functions { --stat-color: #efaa72; }
-.stat-types { --stat-color: #c6a66a; }
-.stat-tests { --stat-color: #79c98b; }
-.stat-packages { --stat-color: #d98b73; }
 
 .stat-ico {
   display: inline-flex;
@@ -1513,7 +1460,7 @@ button.danger:hover {
   width: 20px;
   height: 20px;
   margin-bottom: 7px;
-  color: var(--stat-color);
+  color: var(--muted-foreground);
   opacity: 0.95;
 }
 
@@ -1533,12 +1480,10 @@ button.danger:hover {
   color: var(--fg);
 }
 
-/* Same fault, quieter: the mix pulled toward #d9d9de, a near-white grey, so
-   on light this was a pale tint of the stat's hue on a pale card. */
 .stat-lbl {
   display: block;
   font-size: 9.5px;
-  color: color-mix(in srgb, var(--stat-color) 45%, var(--fg-dim));
+  color: var(--muted-foreground);
   margin-top: 4px;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -1803,8 +1748,7 @@ button.danger:hover {
   overflow-wrap: anywhere;
 }
 
-/* Canonical Orchestra tier badge (L1–L5). Palette mirrors spec §1.2:
-   L5 red · L4 orange · L3 yellow · L2 green · L1 blue. */
+/* The tier badge (L1–L5): the letter and number say it, colour is for state. */
 .orch-tier {
   flex: 0 0 auto;
   display: inline-flex;
@@ -1860,9 +1804,9 @@ button.danger:hover {
   border: 1px solid var(--border-strong);
   border-radius: 10px;
   background: var(--menu);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  box-shadow: var(--menu-shadow);
   font-style: normal;
-  font-family: var(--vscode-font-family, sans-serif);
+  font-family: var(--sans);
   font-weight: 400;
   text-align: left;
   cursor: default;
@@ -1895,16 +1839,9 @@ button.danger:hover {
   padding-top: 6px;
   border-top: 1px solid var(--border);
   font-size: 11.5px;
-  color: #8fb573;
+  color: var(--muted-foreground);
   white-space: normal;
 }
-
-.orch-tier-l5 { color: #ff7b72; border-color: #5c2c2c; background: #2d1e1e; }
-.orch-tier-l4 { color: #ffa657; border-color: #5c452c; background: #2d261e; }
-.orch-tier-l3 { color: #e3c15c; border-color: #57512c; background: #2b291c; }
-.orch-tier-l2 { color: #7ee787; border-color: #2c5c34; background: #1e2d21; }
-.orch-tier-l1 { color: #79c0ff; border-color: #2c445c; background: #1e252d; }
-.orch-tier-emb { color: #e18bbd; border-color: #5c2c4a; background: #2d1e28; }
 
 .orch-pick {
   text-align: left;
@@ -1948,8 +1885,8 @@ button.danger:hover {
   align-items: center;
   justify-content: center;
   border-radius: 4px;
-  background: var(--accent-dim);
-  color: var(--hover-bg);
+  background: var(--accent);
+  color: var(--fg);
   font-size: 9px;
   font-family: inherit;
 }
@@ -1973,7 +1910,7 @@ button.danger:hover {
 .orch-modal {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.62);
+  background: var(--scrim);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1995,7 +1932,7 @@ button.danger:hover {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+  box-shadow: var(--modal-shadow);
 }
 
 .orch-modal-head {
@@ -2056,8 +1993,8 @@ button.danger:hover {
 
 .orch-slot.filled {
   border-style: solid;
-  border-color: var(--accent-border);
-  background: var(--accent-dim);
+  border-color: var(--border-hover);
+  background: var(--accent);
 }
 
 .orch-slot-label {
@@ -2121,9 +2058,9 @@ button.danger:hover {
 }
 
 .orch-model-row.selected {
-  background: var(--accent-dim);
+  background: var(--accent);
   color: var(--fg);
-  border: 1px solid var(--accent-border);
+  border: 1px solid var(--border-hover);
 }
 
 .orch-model-row.dimmed {
@@ -2139,8 +2076,8 @@ button.danger:hover {
   align-items: center;
   justify-content: center;
   border-radius: 5px;
-  background: var(--accent-dim);
-  color: var(--hover-bg);
+  background: var(--accent);
+  color: var(--fg);
   font-size: 10px;
   font-family: inherit;
 }
@@ -2174,7 +2111,7 @@ button.danger:hover {
   flex-shrink: 0;
   font-size: 10px;
   color: var(--ok);
-  font-family: "Segoe UI", system-ui, sans-serif;
+  font-family: var(--sans);
 }
 
 /* legacy checkbox rows — kept for compatibility if bundle stale */
@@ -2202,7 +2139,7 @@ button.danger:hover {
 }
 
 .orch-check.selected {
-  background: var(--accent-dim);
+  background: var(--accent);
   color: var(--fg);
 }
 

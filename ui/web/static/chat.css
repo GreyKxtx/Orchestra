@@ -1,28 +1,7 @@
-/* Geist ships with the extension and is served from the same origin as this
-   stylesheet, so the UI looks the same offline and in both hosts. The paths are
-   relative to this file: media/fonts/ in the webview, static/fonts/ on the web
-   (bundle-web.mjs copies the directory). Icons are SVG from media/icons.js,
-   never glyphs, so nothing in this UI depends on a font carrying a symbol
-   block — which is what the subsets below deliberately leave out. */
-@font-face {
-  font-family: "Geist Variable";
-  font-style: normal;
-  font-display: swap;
-  font-weight: 100 900;
-  src: url("fonts/geist-latin-wght-normal.woff2") format("woff2-variations");
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
-    U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193,
-    U+2212, U+2215, U+FEFF, U+FFFD;
-}
-
-@font-face {
-  font-family: "Geist Variable";
-  font-style: normal;
-  font-display: swap;
-  font-weight: 100 900;
-  src: url("fonts/geist-cyrillic-wght-normal.woff2") format("woff2-variations");
-  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
-}
+/* The chat, for both hosts: the VS Code panel and the web page. tokens.css is
+   loaded before it and holds every colour and the type; both files' paths to
+   fonts/ are relative. Icons are SVG from media/icons.js, never glyphs, so
+   nothing in this UI depends on a font carrying a symbol block. */
 
 /* `hidden` means hidden. Every rule below that gives an element a display of
    its own would otherwise outrank the attribute, and three did: the composer's
@@ -33,81 +12,70 @@
   display: none !important;
 }
 
+/* The names this file was written with, each standing for one role of
+   tokens.css. On <body> as well as the root: a VS Code editor says its theme
+   with a class on <body>, and a variable that stands for another is worked out
+   where it is declared. */
+:root,
+body {
+  --bg: var(--background);
+  --fg: var(--foreground);
+  --fg-dim: var(--muted-foreground);
+  --muted-2: var(--muted-foreground);
+  --border-soft: var(--border);
+  --surface: var(--card);
+  --surface-2: var(--accent);
+  --composer-bg: var(--card);
+  --composer-border: var(--border);
+  --pill-bg: var(--card);
+  --pill-hover: var(--accent);
+  --pill-border: var(--input);
+  --menu-bg: var(--popover);
+  --menu-hover: var(--accent);
+  --menu-selected: var(--accent);
+  --menu-shadow: var(--shadow-popover);
+  --modal-shadow: var(--shadow-dialog);
+  --send-bg: var(--primary);
+  --send-fg: var(--primary-foreground);
+  --user-bg: var(--muted);
+  --tool-fg: var(--foreground);
+  --mode-accent: var(--foreground);
+  --hover-bg: var(--accent);
+  --hover-wash: var(--accent);
+  --active-wash: var(--accent);
+  --hairline-wash: var(--border);
+  --scrollbar-thumb: var(--border-hover);
+  --scrollbar-thumb-hover: var(--muted-foreground);
+  --code-bg: var(--muted);
+  --code-block-bg: var(--card);
+  --well-bg: var(--muted);
+  --seg-active-bg: var(--secondary);
+  --card-bg: var(--card);
+  --track-bg: var(--input);
+  --toggle-bg: var(--border-hover);
+  --toggle-on-bg: var(--foreground);
+  --toggle-knob: var(--background);
+  --overlay-scrim: var(--scrim);
+  --ok-fg: var(--success);
+  --ok-bg: var(--success-muted);
+  --ok-border: var(--success);
+  --warn-fg: var(--warning);
+  --error-fg: var(--destructive);
+  --error-bg: var(--destructive-muted);
+  --error-border: var(--destructive);
+  --info-bg: var(--muted);
+  --diff-add-fg: var(--success);
+  --diff-add-bg: var(--success-muted);
+  --diff-del-fg: var(--destructive);
+  --diff-del-bg: var(--destructive-muted);
+}
+
 :root {
-  /* The dark ground is a grey, not a black. At #0a0a0b the transcript sat in
-     a hole: every surface above it had to be lifted far enough to be seen,
-     which made each panel read as a separate object instead of as depth in
-     one room. Everything below moves with it — the ladder is what carries the
-     depth, and one step raised on its own only flattens the next. */
-  --bg: #151517;
-  --fg: #e7e7ea;
-  --fg-dim: #b3b3b8;
-  --muted-foreground: #86868d;
-  --muted-2: #5c5c64;
-  --border: #2b2b30;
-  --border-soft: #212125;
-  --surface: #1f1f23;
-  --surface-2: #26262b;
-  --composer-bg: #1b1b1f;
-  --composer-border: #2e2e34;
-  --pill-bg: #1f1f23;
-  --pill-hover: rgba(255, 255, 255, 0.06);
-  --pill-border: #33333a;
-  --menu-bg: #1c1c20;
-  --menu-hover: rgba(255, 255, 255, 0.05);
-  --menu-selected: rgba(255, 255, 255, 0.08);
-  --menu-shadow: 0 6px 28px rgba(0, 0, 0, 0.6);
-  --send-bg: #ececec;
-  --send-fg: #111;
-  --user-bg: #232328;
-  --tool-fg: #86adf7;
-  --error-fg: #e8836b;
-  --hover-bg: #a3a3a3;
-  /* Process indicators follow active chat mode (see #app[data-mode]). */
-  --mode-accent: #bb9af7;
-  --hover-wash: rgba(255, 255, 255, 0.04);
-  --active-wash: rgba(255, 255, 255, 0.07);
-  --hairline-wash: rgba(255, 255, 255, 0.035);
-  --scrollbar-thumb: rgba(255, 255, 255, 0.12);
-  --scrollbar-thumb-hover: rgba(255, 255, 255, 0.22);
-  --code-bg: rgba(255, 255, 255, 0.07);
-  --code-block-bg: rgba(255, 255, 255, 0.03);
-  --well-bg: #121214;
-  --seg-active-bg: #26262b;
-  --card-bg: #141414;
-  --track-bg: #3a3a3a;
-  --toggle-bg: #444444;
-  --toggle-on-bg: #6b6b6b;
-  --toggle-knob: #ffffff;
-  --modal-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+  /* Over someone's picture, which is dark or light whatever the theme is. */
   --chip-scrim: rgba(0, 0, 0, 0.55);
   --chip-scrim-hover: rgba(0, 0, 0, 0.75);
   --lightbox-scrim: rgba(0, 0, 0, 0.82);
-  --overlay-scrim: rgba(0, 0, 0, 0.55);
-  --ok-fg: #7dcea0;
-  --ok-bg: rgba(80, 200, 120, 0.12);
-  --ok-border: rgba(80, 200, 120, 0.45);
-  --warn-fg: #e6c07b;
-  --error-bg: rgba(229, 115, 115, 0.12);
-  --error-border: rgba(229, 115, 115, 0.45);
-  --info-bg: rgba(124, 183, 255, 0.12);
-  --diff-add-fg: #9fdfb5;
-  --diff-add-bg: rgba(46, 125, 79, 0.14);
-  --diff-del-fg: #f0a8a8;
-  --diff-del-bg: rgba(180, 60, 60, 0.14);
-  --syn-kw: #c586c0;
-  --syn-str: #ce9178;
-  --syn-cm: #6a9955;
-  --mode-agent: #bb9af7;
-  --mode-orchestra: #7aa2f7;
-  --mode-build: #9ece6a;
-  --mode-plan: #e0af68;
-  --mode-explore: #7dcfff;
-  --mode-debug: #f7768e;
-  --mode-architecture: #c4a7e7;
-  --effort-low: #73daca;
-  --effort-medium: #e0af68;
-  --effort-high: #ff9e64;
+
   /* The reading column. Every centred region of the transcript measures
      against this one name, so widening the layout on a big screen is one
      declaration in the large-screen block at the end of this file rather
@@ -142,188 +110,15 @@
   --r-md: 8px;
   --r-lg: 10px;
 
-  /* Pretty-printed JSON in a tool result. Four roles, tuned against
-     --surface rather than against the editor's own token colours: this is a
-     result being skimmed, not code being edited. */
-  --json-key: #86adf7;
-  --json-str: #9ece6a;
-  --json-num: #ff9e64;
-  --json-lit: #bb9af7;
-
   /* How large the whole interface is drawn. Every size in this file is a
      literal pixel, so one zoom on the root scales all of them together and
      keeps the proportions tuned below exactly. The ladder at the end of this
      file sets the default from the viewport; Appearance can override it. */
   --ui-scale: 1;
   zoom: var(--ui-scale);
-  font-family: "Geist Variable", -apple-system, BlinkMacSystemFont, "Segoe UI",
-    system-ui, sans-serif;
+  font-family: var(--sans);
   font-size: 13px;
   -webkit-font-smoothing: antialiased;
-  color-scheme: dark;
-}
-
-/* The light theme. Dark stays the default above; light arrives three ways —
-   the system preference (unless the user pinned dark), the user pinning it in
-   the web UI, and the VS Code webview, which stamps its own class on <body>
-   and must win over whatever the OS says. Every rule below the token blocks
-   styles through these names, so a theme is a palette swap and nothing else. */
-@media (prefers-color-scheme: light) {
-  :root:not([data-theme="dark"]) {
-    color-scheme: light;
-    --bg: #ffffff;
-    --fg: #18181b;
-    --fg-dim: #3f3f46;
-    --muted-foreground: #71717a;
-    --muted-2: #a1a1aa;
-    --border: #e3e3e7;
-    --border-soft: #ededf0;
-    --surface: #f6f6f7;
-    --surface-2: #ededef;
-    --composer-bg: #ffffff;
-    --composer-border: #dededf;
-    --pill-bg: #ffffff;
-    --pill-hover: rgba(0, 0, 0, 0.05);
-    --pill-border: #dcdce0;
-    --menu-bg: #ffffff;
-    --menu-hover: rgba(0, 0, 0, 0.05);
-    --menu-selected: rgba(0, 0, 0, 0.055);
-    --menu-shadow: 0 6px 28px rgba(0, 0, 0, 0.14);
-    --send-bg: #18181b;
-    --send-fg: #fafafa;
-    --user-bg: #f1f1f3;
-    --tool-fg: #2563c9;
-    --error-fg: #c2410c;
-    --hover-bg: #52525b;
-    --mode-accent: #7c3aed;
-    --hover-wash: rgba(0, 0, 0, 0.04);
-    --active-wash: rgba(0, 0, 0, 0.07);
-    --hairline-wash: rgba(0, 0, 0, 0.06);
-    --scrollbar-thumb: rgba(0, 0, 0, 0.16);
-    --scrollbar-thumb-hover: rgba(0, 0, 0, 0.28);
-    --code-bg: rgba(0, 0, 0, 0.05);
-    --code-block-bg: rgba(0, 0, 0, 0.035);
-    --well-bg: #e4e4e8;
-    --seg-active-bg: #ffffff;
-    --card-bg: #fbfbfc;
-    --track-bg: #d8d8dc;
-    --toggle-bg: #c9c9cf;
-    --toggle-on-bg: #52525b;
-    --toggle-knob: #ffffff;
-    --modal-shadow: 0 12px 40px rgba(0, 0, 0, 0.16);
-    --chip-scrim: rgba(0, 0, 0, 0.55);
-    --chip-scrim-hover: rgba(0, 0, 0, 0.75);
-    --lightbox-scrim: rgba(0, 0, 0, 0.82);
-    --overlay-scrim: rgba(0, 0, 0, 0.35);
-    --ok-fg: #15803d;
-    /* JSON in a tool result, on the light ground. */
-    --json-key: #1d4ed8;
-    --json-str: #15803d;
-    --json-num: #b45309;
-    --json-lit: #7c3aed;
-    --ok-bg: rgba(21, 128, 61, 0.10);
-    --ok-border: rgba(21, 128, 61, 0.35);
-    --warn-fg: #a16207;
-    --error-bg: rgba(194, 65, 12, 0.10);
-    --error-border: rgba(194, 65, 12, 0.35);
-    --info-bg: rgba(37, 99, 201, 0.10);
-    --diff-add-fg: #0f5132;
-    --diff-add-bg: rgba(46, 125, 79, 0.12);
-    --diff-del-fg: #8b2020;
-    --diff-del-bg: rgba(180, 60, 60, 0.10);
-    --syn-kw: #af00db;
-    --syn-str: #a31515;
-    --syn-cm: #008000;
-    --mode-agent: #7c3aed;
-    --mode-orchestra: #2563eb;
-    --mode-build: #4d7c0f;
-    --mode-plan: #b45309;
-    --mode-explore: #0369a1;
-    --mode-debug: #be123c;
-    --mode-architecture: #7e22ce;
-    --effort-low: #0f766e;
-    --effort-medium: #b45309;
-    --effort-high: #c2410c;
-  }
-}
-
-:root[data-theme="light"],
-body.vscode-light,
-body.vscode-high-contrast-light {
-  color-scheme: light;
-  --bg: #ffffff;
-  --fg: #18181b;
-  --fg-dim: #3f3f46;
-  --muted-foreground: #71717a;
-  --muted-2: #a1a1aa;
-  --border: #e3e3e7;
-  --border-soft: #ededf0;
-  --surface: #f6f6f7;
-  --surface-2: #ededef;
-  --composer-bg: #ffffff;
-  --composer-border: #dededf;
-  --pill-bg: #ffffff;
-  --pill-hover: rgba(0, 0, 0, 0.05);
-  --pill-border: #dcdce0;
-  --menu-bg: #ffffff;
-  --menu-hover: rgba(0, 0, 0, 0.05);
-  --menu-selected: rgba(0, 0, 0, 0.055);
-  --menu-shadow: 0 6px 28px rgba(0, 0, 0, 0.14);
-  --send-bg: #18181b;
-  --send-fg: #fafafa;
-  --user-bg: #f1f1f3;
-  --tool-fg: #2563c9;
-  --error-fg: #c2410c;
-  --hover-bg: #52525b;
-  --mode-accent: #7c3aed;
-  --hover-wash: rgba(0, 0, 0, 0.04);
-  --active-wash: rgba(0, 0, 0, 0.07);
-  --hairline-wash: rgba(0, 0, 0, 0.06);
-  --scrollbar-thumb: rgba(0, 0, 0, 0.16);
-  --scrollbar-thumb-hover: rgba(0, 0, 0, 0.28);
-  --code-bg: rgba(0, 0, 0, 0.05);
-  --code-block-bg: rgba(0, 0, 0, 0.035);
-  --well-bg: #e4e4e8;
-  --seg-active-bg: #ffffff;
-  --card-bg: #fbfbfc;
-  --track-bg: #d8d8dc;
-  --toggle-bg: #c9c9cf;
-  --toggle-on-bg: #52525b;
-  --toggle-knob: #ffffff;
-  --modal-shadow: 0 12px 40px rgba(0, 0, 0, 0.16);
-  --chip-scrim: rgba(0, 0, 0, 0.55);
-  --chip-scrim-hover: rgba(0, 0, 0, 0.75);
-  --lightbox-scrim: rgba(0, 0, 0, 0.82);
-  --overlay-scrim: rgba(0, 0, 0, 0.35);
-  --ok-fg: #15803d;
-  /* JSON in a tool result, on the light ground. */
-  --json-key: #1d4ed8;
-  --json-str: #15803d;
-  --json-num: #b45309;
-  --json-lit: #7c3aed;
-  --ok-bg: rgba(21, 128, 61, 0.10);
-  --ok-border: rgba(21, 128, 61, 0.35);
-  --warn-fg: #a16207;
-  --error-bg: rgba(194, 65, 12, 0.10);
-  --error-border: rgba(194, 65, 12, 0.35);
-  --info-bg: rgba(37, 99, 201, 0.10);
-  --diff-add-fg: #0f5132;
-  --diff-add-bg: rgba(46, 125, 79, 0.12);
-  --diff-del-fg: #8b2020;
-  --diff-del-bg: rgba(180, 60, 60, 0.10);
-  --syn-kw: #af00db;
-  --syn-str: #a31515;
-  --syn-cm: #008000;
-  --mode-agent: #7c3aed;
-  --mode-orchestra: #2563eb;
-  --mode-build: #4d7c0f;
-  --mode-plan: #b45309;
-  --mode-explore: #0369a1;
-  --mode-debug: #be123c;
-  --mode-architecture: #7e22ce;
-  --effort-low: #0f766e;
-  --effort-medium: #b45309;
-  --effort-high: #c2410c;
 }
 
 * {
@@ -373,8 +168,7 @@ body {
 
 /* ── Header strip (full width) ── */
 /* Flat and full width: a floating glass card with an accent glow read as a
-   toy, and it cost the strip its alignment with the panes below it. The mode
-   is still signalled, by the hairline in #top-accent. */
+   toy, and it cost the strip its alignment with the panes below it. */
 #chrome-strip {
   flex: 0 0 auto;
   width: 100%;
@@ -388,27 +182,10 @@ body {
   overflow: hidden;
 }
 
-/* One hairline along the top edge, not a wash over the whole strip: the mode
-   still has a colour, and the header still reads as chrome. */
+/* The mode's own hairline. Colour is kept for state now, and the mode is
+   named in the composer; the element stays because the renderer's page has it. */
 #top-accent {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 2px;
-  background: var(--mode-accent);
-  pointer-events: none;
-}
-
-#chrome-strip::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 1px;
-  background: var(--hairline-wash);
-  pointer-events: none;
+  display: none;
 }
 
 /* One rhythm for the whole strip: tabs, the view switch and the icon
@@ -748,7 +525,7 @@ body.vscode-high-contrast-light .chrome-logo {
   max-width: min(78%, 640px);
   padding: 9px 14px;
   border-radius: 16px 16px 6px 16px;
-  background: color-mix(in srgb, var(--fg) 4%, var(--user-bg));
+  background: var(--user-bg);
   border: 1px solid transparent;
   color: var(--fg);
   position: relative;
@@ -939,7 +716,9 @@ body.vscode-high-contrast-light .chrome-logo {
 
 .md-body .md-link {
   color: var(--tool-fg);
-  text-decoration: none;
+  text-decoration: underline;
+  text-decoration-color: var(--border-hover);
+  text-underline-offset: 3px;
 }
 
 .md-body .md-link:hover {
@@ -1183,7 +962,7 @@ body.vscode-high-contrast-light .chrome-logo {
 
 .history-more:hover {
   color: var(--fg);
-  border-color: var(--fg-dim);
+  border-color: var(--fg);
 }
 
 /* Full width, unlike the transcript above it. The transcript is read, so it
@@ -1209,12 +988,9 @@ body.vscode-high-contrast-light .chrome-logo {
   transition: border-color 0.12s ease, box-shadow 0.12s ease;
 }
 
-/* The composer is where the mode lives, so it is the one place in the chat
-   that carries the mode colour as a focus ring — the same accent the top rule
-   and the active session row already use, rather than a fifth blue. */
+/* The caret says where the typing goes; the border steps up beside it. */
 #composer:focus-within {
-  border-color: color-mix(in srgb, var(--mode-accent) 45%, var(--composer-border));
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--mode-accent) 11%, transparent);
+  border-color: var(--border-hover);
 }
 
 #input {
@@ -1258,9 +1034,8 @@ body.vscode-high-contrast-light .chrome-logo {
   gap: 4px;
 }
 
-/* Outlined rather than filled: the mode, effort and access pills each carry
-   their own hue on this border (see #mode-btn[data-mode] below), so a filled
-   ground would bury the one thing the toolbar is there to state. */
+/* Outlined rather than filled: several stand in a row, and filled ones would
+   read as a second composer. */
 .pill {
   display: inline-flex;
   align-items: center;
@@ -1610,7 +1385,7 @@ body.vscode-high-contrast-light .chrome-logo {
 }
 
 #composer-wrap.composer-busy #composer {
-  border-color: color-mix(in srgb, var(--mode-accent) 35%, var(--border));
+  border-color: var(--border-hover);
 }
 
 .message-queue {
@@ -1621,7 +1396,7 @@ body.vscode-high-contrast-light .chrome-logo {
   padding: 8px 10px;
   border-radius: 8px;
   background: color-mix(in srgb, var(--bg) 82%, var(--mode-accent) 18%);
-  border: 1px solid color-mix(in srgb, var(--border) 70%, var(--mode-accent) 30%);
+  border: 1px solid var(--border-hover);
 }
 
 .message-queue.hidden {
@@ -1716,8 +1491,8 @@ body.vscode-high-contrast-light .chrome-logo {
   flex-shrink: 0;
 }
 
-/* The live status under the turn: "Read… 1m 51s" in the link blue, the way
-   the reference chat shows it — one quiet line, not a coloured badge. */
+/* The live status under the turn: "Read… 1m 51s" — one
+   quiet line, not a badge. */
 .msg.typing-indicator {
   display: flex;
   align-items: center;
@@ -1896,15 +1671,9 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   background: var(--menu-hover);
 }
 
-/* A chosen row is marked by a bar, not only by a wash. The mode and effort
-   menus already did this in their own hue; the access and model menus had the
-   wash alone, and on the light theme an 8% black band on a white menu reads as
-   a grey slab rather than a selection. The per-mode rules further down are
-   more specific, so they still colour their own bar. */
 .menu-item.selected {
   background: var(--menu-selected);
   color: var(--fg);
-  box-shadow: inset 2px 0 0 var(--fg);
 }
 
 .menu-item .check {
@@ -1924,35 +1693,6 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   opacity: 0.5;
 }
 
-.mode-icon.mode-agent {
-  color: var(--mode-agent);
-}
-
-.mode-icon.mode-orchestra {
-  color: var(--mode-orchestra);
-}
-
-.mode-icon.mode-build {
-  color: var(--mode-build);
-}
-
-.mode-icon.mode-plan {
-  color: var(--mode-plan);
-}
-
-.mode-icon.mode-explore,
-.mode-icon.mode-ask {
-  color: var(--mode-explore);
-}
-
-.mode-icon.mode-debug {
-  color: var(--mode-debug);
-}
-
-.mode-icon.mode-architecture {
-  color: var(--mode-architecture);
-}
-
 .menu-item .mi.mode-icon {
   opacity: 0.82;
   font-size: 12px;
@@ -1962,150 +1702,12 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   opacity: 1;
 }
 
-.menu-item.selected[data-id="agent"] {
-  box-shadow: inset 2px 0 0 var(--mode-agent);
-}
-
-.menu-item.selected[data-id="orchestra"] {
-  box-shadow: inset 2px 0 0 var(--mode-orchestra);
-}
-
-.menu-item.selected[data-id="build"] {
-  box-shadow: inset 2px 0 0 var(--mode-build);
-}
-
-.menu-item.selected[data-id="plan"] {
-  box-shadow: inset 2px 0 0 var(--mode-plan);
-}
-
-.menu-item.selected[data-id="explore"],
-.menu-item.selected[data-id="ask"] {
-  box-shadow: inset 2px 0 0 var(--mode-explore);
-}
-
-.menu-item.selected[data-id="debug"] {
-  box-shadow: inset 2px 0 0 var(--mode-debug);
-}
-
-.menu-item.selected[data-id="architecture"] {
-  box-shadow: inset 2px 0 0 var(--mode-architecture);
-}
-
 #mode-btn .ico.mode-icon {
   opacity: 1;
 }
 
-#mode-btn[data-mode="agent"] {
-  border-color: color-mix(in srgb, var(--mode-agent) 35%, transparent);
-  color: var(--mode-agent);
-}
-
-#mode-btn[data-mode="orchestra"] {
-  border-color: color-mix(in srgb, var(--mode-orchestra) 35%, transparent);
-  color: var(--mode-orchestra);
-}
-
-#mode-btn[data-mode="build"] {
-  border-color: color-mix(in srgb, var(--mode-build) 35%, transparent);
-  color: var(--mode-build);
-}
-
-#mode-btn[data-mode="plan"] {
-  border-color: color-mix(in srgb, var(--mode-plan) 35%, transparent);
-  color: var(--mode-plan);
-}
-
-#mode-btn[data-mode="explore"],
-#mode-btn[data-mode="ask"] {
-  border-color: color-mix(in srgb, var(--mode-explore) 35%, transparent);
-  color: var(--mode-explore);
-}
-
-#mode-btn[data-mode="debug"] {
-  border-color: color-mix(in srgb, var(--mode-debug) 35%, transparent);
-  color: var(--mode-debug);
-}
-
-#mode-btn[data-mode="architecture"] {
-  border-color: color-mix(in srgb, var(--mode-architecture) 35%, transparent);
-  color: var(--mode-architecture);
-}
-
 #mode-btn[data-mode] #mode-label {
   color: inherit;
-}
-
-#app[data-mode="agent"] {
-  --mode-accent: var(--mode-agent);
-}
-
-#app[data-mode="orchestra"] {
-  --mode-accent: var(--mode-orchestra);
-}
-
-#app[data-mode="build"] {
-  --mode-accent: var(--mode-build);
-}
-
-#app[data-mode="plan"] {
-  --mode-accent: var(--mode-plan);
-}
-
-#app[data-mode="explore"],
-#app[data-mode="ask"] {
-  --mode-accent: var(--mode-explore);
-}
-
-#app[data-mode="debug"] {
-  --mode-accent: var(--mode-debug);
-}
-
-#app[data-mode="architecture"] {
-  --mode-accent: var(--mode-architecture);
-}
-
-#app[data-mode] #top-accent {
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    color-mix(in srgb, var(--mode-accent) 12%, transparent) 15%,
-    color-mix(in srgb, var(--mode-accent) 50%, transparent) 35%,
-    color-mix(in srgb, var(--mode-accent) 65%, transparent) 50%,
-    color-mix(in srgb, var(--mode-accent) 50%, transparent) 65%,
-    color-mix(in srgb, var(--mode-accent) 12%, transparent) 85%,
-    transparent 100%
-  );
-}
-
-.effort-icon.effort-low {
-  color: var(--effort-low);
-}
-
-.effort-icon.effort-medium {
-  color: var(--effort-medium);
-}
-
-.effort-icon.effort-high {
-  color: var(--effort-high);
-}
-
-.effort-icon.effort-fast {
-  color: var(--fg);
-}
-
-#effort-btn[data-effort="low"] {
-  border-color: color-mix(in srgb, var(--effort-low) 35%, transparent);
-  color: var(--effort-low);
-}
-
-#effort-btn[data-effort="medium"] {
-  border-color: color-mix(in srgb, var(--effort-medium) 35%, transparent);
-  color: var(--effort-medium);
-}
-
-#effort-btn[data-effort="high"] {
-  border-color: color-mix(in srgb, var(--effort-high) 35%, transparent);
-  color: var(--effort-high);
 }
 
 #effort-btn[data-effort] #effort-label {
@@ -2180,18 +1782,6 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 
 .menu-item.selected .mi.effort-icon {
   opacity: 1;
-}
-
-.menu-item.selected[data-effort="low"] {
-  box-shadow: inset 2px 0 0 var(--effort-low);
-}
-
-.menu-item.selected[data-effort="medium"] {
-  box-shadow: inset 2px 0 0 var(--effort-medium);
-}
-
-.menu-item.selected[data-effort="high"] {
-  box-shadow: inset 2px 0 0 var(--effort-high);
 }
 
 #effort-btn .ico.effort-icon {
@@ -2511,13 +2101,9 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 }
 
 .pending-card {
-  border: 1px solid color-mix(in srgb, var(--mode-accent) 28%, var(--border));
+  border: 1px solid var(--border);
   border-radius: 12px;
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--mode-accent) 6%, var(--card-bg)),
-    var(--card-bg)
-  );
+  background: var(--card-bg);
   padding: 12px 14px;
   display: flex;
   flex-direction: column;
@@ -2612,7 +2198,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 }
 
 .pending-review-item.selected {
-  border-color: color-mix(in srgb, var(--mode-accent) 55%, var(--border));
+  border-color: var(--border-hover);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--mode-accent) 30%, transparent);
 }
 
@@ -2708,23 +2294,6 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   letter-spacing: 0.04em;
   font-family: ui-monospace, monospace;
   background: var(--info-bg);
-  color: var(--tool-fg);
-}
-
-.diff-ext-badge.lang-go {
-  background: color-mix(in srgb, var(--mode-explore) 16%, transparent);
-  color: var(--mode-explore);
-}
-
-.diff-ext-badge.lang-js,
-.diff-ext-badge.lang-jsx {
-  background: color-mix(in srgb, var(--warn-fg) 12%, transparent);
-  color: var(--warn-fg);
-}
-
-.diff-ext-badge.lang-ts,
-.diff-ext-badge.lang-tsx {
-  background: color-mix(in srgb, var(--tool-fg) 18%, transparent);
   color: var(--tool-fg);
 }
 
@@ -2936,26 +2505,17 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   color: var(--send-fg);
 }
 
-.access-icon.access-ask {
-  color: var(--mode-plan);
-}
-
 .access-icon.access-auto {
-  color: var(--mode-build);
+  color: var(--warn-fg);
 }
 
 #access-btn .ico.access-icon {
   opacity: 1;
 }
 
-#access-btn[data-access="ask"] {
-  border-color: color-mix(in srgb, var(--mode-plan) 35%, transparent);
-  color: var(--mode-plan);
-}
-
 #access-btn[data-access="auto"] {
-  border-color: color-mix(in srgb, var(--mode-build) 35%, transparent);
-  color: var(--mode-build);
+  border-color: color-mix(in srgb, var(--warn-fg) 35%, transparent);
+  color: var(--warn-fg);
 }
 
 #access-btn[data-access] #access-label {
@@ -3000,7 +2560,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 }
 
 .file-change-chip-wrap.selected {
-  border-color: color-mix(in srgb, var(--mode-accent) 55%, var(--border));
+  border-color: var(--border-hover);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--mode-accent) 35%, transparent);
 }
 
@@ -3090,7 +2650,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 }
 
 .file-change-chip-wrap:hover {
-  border-color: color-mix(in srgb, var(--mode-accent) 40%, var(--border));
+  border-color: var(--border-hover);
 }
 
 .file-change-card {
@@ -3108,7 +2668,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 
 .file-change-card:hover {
   background: var(--pill-hover);
-  border-color: color-mix(in srgb, var(--mode-accent) 40%, var(--border));
+  border-color: var(--border-hover);
 }
 
 .pending-review-hint {
@@ -3297,14 +2857,6 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   word-break: break-word;
 }
 
-.diff-u-row.del .diff-u-code {
-  color: var(--diff-del-fg);
-}
-
-.diff-u-row.add .diff-u-code {
-  color: var(--diff-add-fg);
-}
-
 .diff-u-row .syn-kw,
 .diff-line .syn-kw {
   color: var(--syn-kw);
@@ -3323,7 +2875,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 .turn-inner > .tool-block.kind-write {
   margin: 10px 0;
   border-color: color-mix(in srgb, var(--ok-fg) 30%, var(--border));
-  background: linear-gradient(180deg, color-mix(in srgb, var(--ok-fg) 5%, var(--surface)), var(--surface));
+  background: var(--surface);
 }
 
 .tool-block.write-card-only {
@@ -3509,7 +3061,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   max-height: min(60vh, 520px);
   overflow-y: auto;
   background: var(--composer-bg);
-  border: 1px solid var(--hover-bg, var(--composer-border));
+  border: 1px solid var(--border);
   border-radius: 12px;
   padding: 12px 14px;
 }
@@ -3634,8 +3186,8 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 }
 
 /* ---- the Subagents tab: the delegation as a tree, top down ---------------
-   A role has a colour of its own (--sa-role); text in it is mixed toward the
-   foreground so it reads on both themes. */
+   A role is told by its icon and its name; --sa-role is the quiet grey they
+   and the node's border are drawn in. */
 .subagents-head {
   flex: 0 0 auto;
   display: flex;
@@ -3695,8 +3247,6 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   overflow: hidden;
   cursor: grab;
   touch-action: none;
-  background-image: radial-gradient(color-mix(in srgb, var(--fg) 7%, transparent) 1px, transparent 1px);
-  background-size: 22px 22px;
 }
 .sa-stage.panning {
   cursor: grabbing;
@@ -3750,8 +3300,8 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   padding: 0 12px;
   border: 0;
   border-radius: 8px;
-  background: var(--mode-accent);
-  color: #fff;
+  background: var(--primary);
+  color: var(--primary-foreground);
   font: inherit;
   font-size: 12.5px;
   font-weight: 500;
@@ -3768,7 +3318,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 }
 .sa-seg button:focus-visible,
 .sa-replay:focus-visible {
-  outline: 2px solid var(--mode-accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 .sa-edges-svg {
@@ -3817,19 +3367,8 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 .sa-node,
 .sa-pop-head,
 .sa-chip {
-  --sa-role: #9aa0ac;
+  --sa-role: var(--muted-foreground);
 }
-.role-lead { --sa-role: var(--mode-accent); }
-.role-product { --sa-role: #b98af5; }
-.role-architecture { --sa-role: #5b9cf5; }
-.role-documentation { --sa-role: #2fb8a6; }
-.role-scout { --sa-role: #e0a33a; }
-.role-explore { --sa-role: #3fb978; }
-.role-worker { --sa-role: #e8709e; }
-.role-verifier { --sa-role: #34b5d6; }
-.role-debug { --sa-role: #e56b5d; }
-.role-ask,
-.role-general { --sa-role: #8f97a6; }
 
 .sa-node {
   position: absolute;
@@ -3876,11 +3415,6 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 }
 .sa-node.status-incomplete {
   border-color: color-mix(in srgb, var(--warn-fg) 55%, var(--border));
-}
-.sa-node.lead {
-  width: 256px;
-  background: color-mix(in srgb, var(--mode-accent) 9%, var(--bg));
-  border-color: color-mix(in srgb, var(--mode-accent) 45%, var(--border));
 }
 .sa-glyph {
   grid-row: 1 / span 2;
@@ -4224,7 +3758,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   font-weight: 500;
 }
 .sa-btn.on {
-  border-color: color-mix(in srgb, var(--mode-accent) 55%, var(--border));
+  border-color: var(--border-hover);
   color: color-mix(in srgb, var(--mode-accent) 80%, var(--fg));
 }
 .sa-long.clamped {
@@ -4417,11 +3951,6 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   color: var(--muted-foreground);
 }
 
-.subagent-tier-l5 { color: var(--error-fg); border-color: color-mix(in srgb, var(--error-fg) 35%, transparent); }
-.subagent-tier-l4 { color: var(--effort-high); border-color: color-mix(in srgb, var(--effort-high) 35%, transparent); }
-.subagent-tier-l3 { color: var(--warn-fg); border-color: color-mix(in srgb, var(--warn-fg) 35%, transparent); }
-.subagent-tier-l2 { color: var(--ok-fg); border-color: color-mix(in srgb, var(--ok-fg) 35%, transparent); }
-.subagent-tier-l1 { color: var(--tool-fg); border-color: color-mix(in srgb, var(--tool-fg) 35%, transparent); }
 
 .workflow-bar {
   display: flex;
@@ -4464,7 +3993,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 
 .workflow-pill.state-running {
   color: var(--mode-accent);
-  border-color: color-mix(in srgb, var(--mode-accent) 40%, var(--border));
+  border-color: var(--border-hover);
   background: color-mix(in srgb, var(--mode-accent) 10%, transparent);
 }
 
@@ -4874,8 +4403,8 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 }
 
 .tool-block.running {
-  border-color: color-mix(in srgb, var(--mode-accent) 35%, var(--border));
-  background: linear-gradient(180deg, color-mix(in srgb, var(--mode-accent) 4%, transparent), var(--surface));
+  border-color: var(--border-hover);
+  background: var(--surface);
 }
 
 .tool-block.done {
@@ -4884,7 +4413,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 
 .tool-block.kind-write.running,
 .tool-block.kind-exec.running {
-  border-color: color-mix(in srgb, var(--mode-accent) 35%, var(--border));
+  border-color: var(--border-hover);
 }
 
 .tool-head {
@@ -5111,19 +4640,19 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 }
 
 .tool-body-pre .jkey {
-  color: var(--json-key, #7dd3fc);
+  color: var(--syn-key);
 }
 
 .tool-body-pre .jstr {
-  color: var(--json-str, #a5d6a7);
+  color: var(--syn-str);
 }
 
 .tool-body-pre .jnum {
-  color: var(--json-num, #f0b67f);
+  color: var(--syn-num);
 }
 
 .tool-body-pre .jlit {
-  color: var(--json-lit, #c792ea);
+  color: var(--syn-kw);
 }
 
 .tool-body-more {
@@ -5182,7 +4711,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 .subagent-tools {
   margin: 4px 0 8px 12px;
   padding-left: 10px;
-  border-left: 2px solid color-mix(in srgb, var(--mode-accent) 35%, var(--border));
+  border-left: 2px solid var(--border-hover);
 }
 
 .subagent-panel {
@@ -5203,7 +4732,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 
 .tool-block.child-tool {
   margin-left: 0;
-  border-color: color-mix(in srgb, var(--mode-accent) 20%, var(--border));
+  border-color: var(--border-hover);
   font-size: 11px;
 }
 
@@ -5401,7 +4930,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 }
 
 #composer-wrap.drag-over {
-  outline: 1px dashed var(--hover-bg);
+  outline: 1px dashed var(--ring);
   outline-offset: -2px;
 }
 
@@ -5538,7 +5067,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   color: var(--mode-accent);
 }
 .view-segment:focus-visible {
-  outline: 2px solid var(--fg-dim);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 /* ---- Trajectory view -----------------------------------------------------
@@ -5658,7 +5187,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   background: var(--fg-dim);
 }
 .traj-tl-block:focus-visible {
-  outline: 1px solid var(--fg);
+  outline: 1px solid var(--ring);
   outline-offset: -1px;
 }
 
@@ -5699,7 +5228,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
   background: var(--menu-hover);
 }
 .traj-row:focus-visible {
-  outline: 1px solid var(--hover-bg);
+  outline: 1px solid var(--ring);
   outline-offset: -1px;
 }
 .traj-row[data-selected="true"] {
@@ -5843,7 +5372,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 }
 .traj-panel-close:hover {
   background: var(--menu-hover);
-  color: var(--fg-dim);
+  color: var(--fg);
 }
 .traj-panel-tabs {
   flex: 0 0 auto;
@@ -5955,7 +5484,7 @@ body.vscode-high-contrast-light #send:hover:not(:disabled) {
 }
 .traj-diff-open:hover {
   background: var(--surface-2);
-  color: var(--fg-dim);
+  color: var(--fg);
 }
 .traj-diff {
   max-height: 320px;

@@ -2480,6 +2480,9 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
   private getHtml(webview: vscode.Webview): string {
     // Cache-bust so CSS/JS changes show up after compile without stale webview cache.
     const v = String(Date.now());
+    const tokensUri = webview.asWebviewUri(
+      vscode.Uri.joinPath(this.extensionUri, "media", "tokens.css")
+    ).with({ query: `v=${v}` });
     const styleUri = webview.asWebviewUri(
       vscode.Uri.joinPath(this.extensionUri, "media", "chat.css")
     ).with({ query: `v=${v}` });
@@ -2495,7 +2498,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
       `style-src ${webview.cspSource}`,
       `script-src 'nonce-${nonce}'`,
       `img-src ${webview.cspSource} data:`,
-      // chat.css @font-face points at media/fonts/; without this the bundled
+      // tokens.css @font-face points at media/fonts/; without this the bundled
       // Geist is blocked by default-src 'none' and the UI silently falls back.
       `font-src ${webview.cspSource}`,
     ].join("; ");
@@ -2506,6 +2509,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy" content="${csp}" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="stylesheet" href="${tokensUri}" />
   <link rel="stylesheet" href="${styleUri}" />
   <title>Orchestra</title>
 </head>

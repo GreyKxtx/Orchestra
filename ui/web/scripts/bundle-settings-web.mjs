@@ -2,14 +2,15 @@
 //
 //   static/settings.html        the shell + the markup both hosts share
 //   static/settings.bundle.js   web prelude + ui/vscode/media/settings-src/*
+//   static/tokens.css           copied from media/ — the colours both pages share
 //   static/settings.css         copied from media/
 //   static/settings-theme.css   copied from ui/web/ — the web's own look
 //   static/provider-icons/      copied from media/
 //   static/mcp-catalog.json     copied from media/ (the parent maps it)
 //
 // It is a separate document, loaded in an iframe by the chat page, because
-// settings.css declares its own :root palette under the same token names
-// chat.css uses. See ui/web/src/settings-frame.js for the rest of the why.
+// settings.css and chat.css style the same class and token names each their
+// own way. See ui/web/src/settings-frame.js for the rest of the why.
 //
 // Run: node ui/web/scripts/bundle-settings-web.mjs   (no dependencies)
 
@@ -178,9 +179,10 @@ const page = `<!DOCTYPE html>
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="stylesheet" href="tokens.css" />
   <link rel="stylesheet" href="settings.css" />
-  <!-- Loaded second on purpose: it redefines the palette settings.css sets on
-       :root and restyles the panel into this app's shell. See the file. -->
+  <!-- After settings.css on purpose: it restyles the panel into this app's
+       shell. See the file. -->
   <link rel="stylesheet" href="settings-theme.css" />
   <title>Orchestra Settings</title>
   <!-- Stamped before the first paint, as the chat page does, or the panel
@@ -203,6 +205,7 @@ fs.writeFileSync(path.join(outDir, "settings.html"), page);
 // is written back into media/settings.css: the VS Code panel follows the
 // editor's theme and keeps the webview's chrome, while this host dresses the
 // same markup as the rest of the app. See ui/web/settings-theme.css.
+fs.copyFileSync(path.join(mediaDir, "tokens.css"), path.join(outDir, "tokens.css"));
 fs.copyFileSync(path.join(mediaDir, "settings.css"), path.join(outDir, "settings.css"));
 fs.copyFileSync(path.join(root, "settings-theme.css"), path.join(outDir, "settings-theme.css"));
 // The head above loads it; bundle-web.mjs copies it too, so either bundler run

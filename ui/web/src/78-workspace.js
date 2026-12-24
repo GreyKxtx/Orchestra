@@ -62,11 +62,25 @@
       terminalButton?.setAttribute("aria-expanded", "false");
     }
 
+    // The terminal paints on its own canvas, so it is handed the colours and
+    // handed them again when the theme changes under it.
+    function terminalColours() {
+      const css = getComputedStyle(document.documentElement);
+      const read = (name) => css.getPropertyValue(name).trim();
+      return { background: read("--card"), foreground: read("--foreground"), cursor: read("--foreground"),
+        cursorAccent: read("--card"), selectionBackground: read("--input") };
+    }
+    const recolour = () => { if (terminal?.options) terminal.options.theme = terminalColours(); };
+    if (typeof MutationObserver === "function") {
+      new MutationObserver(recolour).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    }
+    window.matchMedia?.("(prefers-color-scheme: dark)").addEventListener?.("change", recolour);
+
     function startTerminal() {
       const term = new window.Terminal({
         cursorBlink: true, fontFamily: "Cascadia Mono, Consolas, monospace",
         fontSize: 14, lineHeight: 1.32, scrollback: 4000,
-        theme: { background: "#17191c", foreground: "#e2e6eb", cursor: "#78deae", selectionBackground: "#43596b" }
+        theme: terminalColours(), minimumContrastRatio: 4.5
       });
       terminal = term;
       const fit = new window.FitAddon.FitAddon();

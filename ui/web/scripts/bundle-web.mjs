@@ -120,6 +120,8 @@ fs.writeFileSync(path.join(outDir, "web.bundle.js"), out);
 // Static assets: the page, the stylesheet (portable as-is — chat.css has zero
 // --vscode-* references) and the logo.
 fs.copyFileSync(path.join(root, "index.src.html"), path.join(outDir, "index.html"));
+// The colours, sizes and faces every page is drawn with; linked first.
+fs.copyFileSync(path.join(repo, "ui", "vscode", "media", "tokens.css"), path.join(outDir, "tokens.css"));
 fs.copyFileSync(path.join(repo, "ui", "vscode", "media", "chat.css"), path.join(outDir, "chat.css"));
 fs.copyFileSync(path.join(repo, "ui", "vscode", "media", "logo.png"), path.join(outDir, "logo.png"));
 fs.copyFileSync(path.join(root, "rail.css"), path.join(outDir, "rail.css"));
@@ -143,8 +145,8 @@ fs.copyFileSync(path.join(root, "theme-boot.js"), path.join(outDir, "theme-boot.
 // load — visible in the desktop window's console, which is where it was found.
 fs.copyFileSync(path.join(root, "favicon.ico"), path.join(outDir, "favicon.ico"));
 
-// chat.css resolves @font-face against its own URL, so the fonts directory has
-// to sit beside the copied stylesheet.
+// tokens.css resolves @font-face against its own URL, so the fonts directory
+// has to sit beside the copied stylesheet.
 {
   const fontsSrc = path.join(repo, "ui", "vscode", "media", "fonts");
   const fontsOut = path.join(outDir, "fonts");

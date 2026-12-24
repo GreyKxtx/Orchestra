@@ -17,6 +17,7 @@ import path from "path";
 import { fileURLToPath } from "url";
 import { catalogueKeys, markupKeys } from "../../vscode/scripts/i18n-keys.mjs";
 import { sharedDir, sharedSource } from "../../vscode/scripts/shared-source.mjs";
+import { PAIRS, contrast, themeBlocks } from "./contrast.mjs";
 import { iconNames, iconCallSites, strayIconSvgs } from "../../vscode/scripts/icon-names.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -329,11 +330,11 @@ if (fs.existsSync(bundle)) {
     "the web page": webPage("index.html", "web.bundle.js"),
     "the web settings page": webPage("settings.html", "settings.bundle.js"),
     "the VS Code chat panel": {
-      sheets: [path.join(media, "chat.css")],
+      sheets: [path.join(media, "tokens.css"), path.join(media, "chat.css")],
       scripts: [path.join(media, "chat.bundle.js")],
     },
     "the VS Code settings panel": {
-      sheets: [path.join(media, "settings.css")],
+      sheets: [path.join(media, "tokens.css"), path.join(media, "settings.css")],
       scripts: [path.join(media, "settings.bundle.js")],
     },
   };
@@ -366,41 +367,53 @@ if (fs.existsSync(bundle)) {
   if (clean) console.log("ok   every CSS variable the four pages read is declared");
 }
 
-// 9. --muted, --accent and --input are free.
+// 9. The tokens: readable, one light palette, plain where a script reads them.
 //
-// The family's token file means other things by these names (a sunken surface,
-// the active item's background, a field's border), so what was called so here
-// is --muted-foreground, --hover-bg and --field-bg. The change that brings the
-// tokens in declares the three and removes this check.
+// media/tokens.css is where every page takes its colours. A grey that reads on
+// the page's ground can fall short on the row under the pointer, so each pair
+// the client really draws is measured, in both themes.
 {
-  const taken = /(?<![\w-])--(muted|accent|input)(?![\w-])/;
-  const walk = (dir) =>
-    fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
-      const p = path.join(dir, e.name);
-      if (e.isDirectory()) return e.name === "node_modules" ? [] : walk(p);
-      return /\.(css|js|ts|html)$/.test(e.name) ? [p] : [];
-    });
-  const dirs = [
-    path.join(repo, "ui", "vscode", "media"),
-    path.join(repo, "ui", "vscode", "src"),
-    path.join(root, "src"),
-    path.join(root, "css"),
-    path.join(root, "static"),
-  ];
-  const own = ["index.src.html", "rail.css", "settings-theme.css", "theme-boot.js"].map((n) => path.join(root, n));
-  const hits = [];
-  for (const file of dirs.flatMap(walk).concat(own)) {
-    fs.readFileSync(file, "utf8")
-      .split("\n")
-      .forEach((line, i) => {
-        if (taken.test(line)) hits.push(`${path.relative(repo, file)}:${i + 1}`);
-      });
+  const media = path.join(repo, "ui", "vscode", "media");
+  const themes = themeBlocks(path.join(media, "tokens.css"));
+  const { system, ...measured } = themes;
+  let clean = true;
+  for (const [theme, colours] of Object.entries(measured)) {
+    for (const [front, ground, least] of PAIRS) {
+      const got = contrast(colours["--" + front], colours["--" + ground]);
+      if (got < least) {
+        clean = false;
+        fail(`tokens.css, ${theme}: --${front} on --${ground} is ${got.toFixed(2)}:1, at least ${least}:1 is needed`);
+      }
+    }
   }
-  if (hits.length > 0) {
-    fail(`${hits.length} line(s) still use --muted, --accent or --input: ${hits.slice(0, 8).join(", ")}, …`);
-  } else {
-    console.log("ok   --muted, --accent and --input are free");
+  const differs = [...new Set([...Object.keys(system), ...Object.keys(themes.light)])].filter(
+    (n) => system[n] !== themes.light[n]
+  );
+  if (differs.length > 0) {
+    clean = false;
+    fail(`tokens.css: the system's light palette and the pinned one differ in ${differs.join(", ")}`);
   }
+
+  // getPropertyValue gives a mix back as it is written, and neither a canvas
+  // nor the browser's tools (ui/desktop/devtools-paint.js) can read that. The
+  // old names stand for a role, in chat.css; the role must be a plain colour.
+  const roles = new Map();
+  const chat = fs.readFileSync(path.join(media, "chat.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  for (const m of chat.matchAll(/(--[\w-]+):\s*var\((--[\w-]+)\);/g)) roles.set(m[1], m[2]);
+  const readers = ["65-browser-panel.js", "69-graph-check.js", "70-graph.js", "78-workspace.js"];
+  for (const file of readers) {
+    const js = fs.readFileSync(path.join(root, "src", file), "utf8");
+    for (const m of js.matchAll(/"(--[\w-]+)"/g)) {
+      const role = roles.get(m[1]) || m[1];
+      for (const [theme, colours] of Object.entries(measured)) {
+        if (!/^#[0-9a-f]{6}$/i.test(colours[role] || "")) {
+          clean = false;
+          fail(`${file} reads ${m[1]}, which is not a plain colour in ${theme}: ${colours[role] || "not in tokens.css"}`);
+        }
+      }
+    }
+  }
+  if (clean) console.log(`ok   ${PAIRS.length} pairs of text and ground are readable in both themes`);
 }
 
 if (failures > 0) {

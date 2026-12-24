@@ -11,7 +11,7 @@ import (
 )
 
 func TestWebAssetsContainThePage(t *testing.T) {
-	for _, name := range []string{"index.html", "web.bundle.js", "chat.css", "rail.css", "logo.png",
+	for _, name := range []string{"index.html", "web.bundle.js", "tokens.css", "chat.css", "rail.css", "logo.png",
 		"css/menu.css", "css/start.css", "css/map.css", "css/panel.css", "css/talk.css", "css/composer.css"} {
 		f, err := webui.Assets().Open(name)
 		if err != nil {

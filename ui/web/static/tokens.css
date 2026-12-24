@@ -1,0 +1,219 @@
+/* The design family's tokens: the one place the client's colours, type and
+   measures are given a value. Four pages load this file before their own
+   sheet: the web page, its settings page and the two VS Code panels.
+
+   Every name below is a role, not a colour: a style asks for "a popup's
+   ground", never for a hex. chat.css and settings.css keep older names for the
+   same roles and take their values from here.
+
+   Dark is the default. Light comes three ways: the system asks for it and the
+   page did not pin dark; the page pinned light (data-theme, theme-boot.js); or
+   the VS Code editor is light, which it says with a class on <body>. A dark
+   editor on a light system says so the same way and gets dark. The two light
+   blocks are one palette written twice, because a media query and a selector
+   cannot share a rule; check-web.mjs holds them equal and measures the
+   contrast of every pair of text and ground.
+
+   Values that scripts read (a canvas, the terminal, the browser's tools) must
+   be plain colours: the readers know hex and rgb() only. */
+
+/* ---- type ---------------------------------------------------------------- */
+
+@font-face {
+  font-family: "Geist Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("fonts/geist-latin-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
+    U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193,
+    U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Geist Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("fonts/geist-cyrillic-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+
+/* ---- measures ------------------------------------------------------------ */
+
+:root {
+  --sans: "Geist Variable", -apple-system, BlinkMacSystemFont, "Segoe UI",
+    system-ui, sans-serif;
+
+  --fs-micro: 11px;
+  --fs-sm: 12px;
+  --fs-body: 13px;
+  --fs-base: 14px;
+  --fs-brand: 16px;
+  --fs-head: 17px;
+  --fs-metric: 24px;
+
+  --sp-0-5: 2px;
+  --sp-1: 4px;
+  --sp-1-5: 6px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-7: 28px;
+
+  /* A radius says how deep a thing is nested: a card's is always larger than
+     that of what lies in it. */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+
+  /* Nothing moves for longer than 250 ms. --t-pulse is the one endless
+     movement, the sign of work. */
+  --t-fast: 150ms;
+  --t-base: 200ms;
+  --t-slow: 250ms;
+  --t-pulse: 1.6s;
+}
+
+/* ---- dark: graphite, not black ------------------------------------------- */
+
+:root,
+body.vscode-dark,
+body.vscode-high-contrast {
+  color-scheme: dark;
+  --background: #1b1c1f; /* the whole window, side to side */
+  --foreground: #ededee;
+  --card: #222327; /* cards, fields */
+  --card-foreground: #ededee;
+  --popover: #28292e; /* what opens over the page */
+  --popover-foreground: #ededee;
+  --primary: #ededee; /* the one filled control */
+  --primary-foreground: #1b1c1f;
+  --secondary: #34363c; /* the pressed segment of a switch */
+  --secondary-foreground: #ededee;
+  --muted: #26272b; /* sunken ground, a control that is off */
+  --muted-foreground: #a3a5ac; /* second text: captions, placeholders */
+  --accent: #2d2f34; /* the row under the pointer, the open row */
+  --accent-foreground: #ededee;
+  --success: #55b98f;
+  --success-foreground: #1b1c1f;
+  --success-muted: #1e3029;
+  --warning: #d9ab58;
+  --warning-foreground: #1b1c1f;
+  --warning-muted: #332a19;
+  --destructive: #eb7267;
+  --destructive-foreground: #1b1c1f;
+  --destructive-muted: #3a2322;
+  --border: #2f3136;
+  --border-hover: #50535b;
+  --input: #3a3c42; /* a field's border */
+  --ring: #55b98f; /* the keyboard's focus */
+  --logo-invert: 1; /* a logo drawn in black, on this ground */
+  --scrim: rgba(0, 0, 0, 0.55); /* over the page, under a dialog */
+  --shadow-popover: 0 6px 28px rgba(0, 0, 0, 0.35);
+  --shadow-dialog: 0 12px 40px rgba(0, 0, 0, 0.45);
+  /* Code in the reader's own colours: not state, so not the roles above. */
+  --syn-kw: #c99ad0;
+  --syn-str: #d6a184;
+  --syn-num: #e0af68;
+  --syn-key: #8fb4ee;
+  --syn-cm: #8d9a86;
+}
+
+/* ---- light --------------------------------------------------------------- */
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    color-scheme: light;
+    --background: #f4f5f5;
+    --foreground: #191a1a;
+    --card: #ffffff;
+    --card-foreground: #191a1a;
+    --popover: #ffffff;
+    --popover-foreground: #191a1a;
+    --primary: #191a1a;
+    --primary-foreground: #ffffff;
+    --secondary: #eaebeb;
+    --secondary-foreground: #191a1a;
+    --muted: #eceded;
+    --muted-foreground: #696b68;
+    --accent: #eaebeb;
+    --accent-foreground: #191a1a;
+    --success: #2e5a4c;
+    --success-foreground: #ffffff;
+    --success-muted: #e7efec;
+    --warning: #8a5d14;
+    --warning-foreground: #ffffff;
+    --warning-muted: #f5efe2;
+    --destructive: #9a4b3c;
+    --destructive-foreground: #ffffff;
+    --destructive-muted: #f6edeb;
+    --border: #e2e4e3;
+    --border-hover: #c6c9c7;
+    --input: #d6d9d7;
+    --ring: #2e5a4c;
+    --scrim: rgba(0, 0, 0, 0.35);
+    --logo-invert: 0;
+    --shadow-popover: 0 6px 28px rgba(0, 0, 0, 0.12);
+    --shadow-dialog: 0 12px 40px rgba(0, 0, 0, 0.16);
+    --syn-kw: #8a2f93;
+    --syn-str: #97431f;
+    --syn-num: #8a5d14;
+    --syn-key: #2b57a5;
+    --syn-cm: #5f6d58;
+  }
+}
+
+:root[data-theme="light"],
+body.vscode-light,
+body.vscode-high-contrast-light {
+  color-scheme: light;
+  --background: #f4f5f5;
+  --foreground: #191a1a;
+  --card: #ffffff;
+  --card-foreground: #191a1a;
+  --popover: #ffffff;
+  --popover-foreground: #191a1a;
+  --primary: #191a1a;
+  --primary-foreground: #ffffff;
+  --secondary: #eaebeb;
+  --secondary-foreground: #191a1a;
+  --muted: #eceded;
+  --muted-foreground: #696b68;
+  --accent: #eaebeb;
+  --accent-foreground: #191a1a;
+  --success: #2e5a4c;
+  --success-foreground: #ffffff;
+  --success-muted: #e7efec;
+  --warning: #8a5d14;
+  --warning-foreground: #ffffff;
+  --warning-muted: #f5efe2;
+  --destructive: #9a4b3c;
+  --destructive-foreground: #ffffff;
+  --destructive-muted: #f6edeb;
+  --border: #e2e4e3;
+  --border-hover: #c6c9c7;
+  --input: #d6d9d7;
+  --ring: #2e5a4c;
+  --scrim: rgba(0, 0, 0, 0.35);
+  --logo-invert: 0;
+  --shadow-popover: 0 6px 28px rgba(0, 0, 0, 0.12);
+  --shadow-dialog: 0 12px 40px rgba(0, 0, 0, 0.16);
+  --syn-kw: #8a2f93;
+  --syn-str: #97431f;
+  --syn-num: #8a5d14;
+  --syn-key: #2b57a5;
+  --syn-cm: #5f6d58;
+}
+
+/* ---- what the browser draws ---------------------------------------------- */
+
+html {
+  caret-color: var(--foreground);
+}
+
+:focus-visible {
+  outline: 1px solid var(--ring);
+  outline-offset: 2px;
+}

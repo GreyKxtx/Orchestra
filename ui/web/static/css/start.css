@@ -14,15 +14,7 @@
   height: 100%;
   overflow-y: auto;
   transition: opacity 260ms ease;
-  /* The same dot grid the sidebar carries, on a wider pitch because this is a
-     whole window rather than a column: a plain black field this large reads
-     as a screen that has not loaded, and the texture gives the mark and the
-     two buttons something to sit on. Still, and quiet: it is under the only
-     thing being read on this screen, so it stays texture. */
-  background-color: var(--bg);
-  background-image: radial-gradient(circle, var(--start-dot) 1.3px, transparent 1.3px);
-  background-size: 24px 24px;
-  background-position: -1px -1px;
+  background: var(--bg);
 }
 
 .start-screen[hidden] {
@@ -144,11 +136,8 @@
   text-align: center;
 }
 
-/* No border, no fill, no shadow. The content sat first in a hole cut out of
-   the grid and then on a pane of frosted glass, and both drew a shape around
-   it that the screen does not need: there is one thing on this window, so
-   nothing has to be marked off from anything else. What keeps it readable now
-   is the grid being quiet, not a surface laid over it. */
+/* No border, no fill, no shadow: there is one thing on this window, so
+   nothing has to be marked off from anything else. */
 .start-card {
   padding: 8px 24px 4px;
 }
@@ -180,59 +169,11 @@
   letter-spacing: -0.025em;
 }
 
-/* "Code" carries the one moving flourish on the screen: a highlight crossing
-   the word every few seconds. The gradient begins and ends on the same muted
-   grey the word used to be, so the sweep starts from rest, returns to rest,
-   and the loop's jump back has nothing to show. Painted through the glyphs
-   with background-clip, so it is the letters that light up, not a box behind
-   them. */
 .start-word-sub {
   font-size: 34px;
   font-weight: 500;
   letter-spacing: -0.025em;
   color: var(--muted-foreground);
-  background-image: linear-gradient(
-    100deg,
-    var(--muted-foreground) 0%,
-    var(--muted-foreground) 32%,
-    color-mix(in srgb, var(--mode-accent) 70%, var(--muted-foreground)) 44%,
-    color-mix(in srgb, var(--fg) 88%, var(--mode-accent)) 50%,
-    color-mix(in srgb, var(--mode-accent) 70%, var(--muted-foreground)) 56%,
-    var(--muted-foreground) 68%,
-    var(--muted-foreground) 100%
-  );
-  background-size: 300% 100%;
-  background-repeat: no-repeat;
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  animation: start-word-sheen 5.5s ease-in-out infinite;
-}
-
-@keyframes start-word-sheen {
-  0%,
-  18% {
-    background-position: 100% 0;
-  }
-  72%,
-  100% {
-    background-position: 0% 0;
-  }
-}
-
-/* Nothing here is information, so under a reduced-motion setting all of it
-   stops: the sweep parks mid-word, where it looks deliberate, and the grid
-   stops answering the pointer. */
-@media (prefers-reduced-motion: reduce) {
-  .start-word-sub {
-    animation: none;
-    background-position: 50% 0;
-  }
-
-  .start-screen::before,
-  .start-screen::after {
-    display: none;
-  }
 }
 
 .start-lead {
@@ -261,9 +202,7 @@
   padding: 10px 16px;
   border: 1px solid var(--pill-border);
   border-radius: 8px;
-  /* A lift off the glass rather than a fill: the blur behind the card has
-     already made the ground even, so a button only has to read as raised. */
-  background: color-mix(in srgb, var(--fg) 6%, transparent);
+  background: var(--surface);
   color: var(--fg-dim);
   font: inherit;
   font-size: 13.5px;
@@ -272,7 +211,7 @@
 }
 
 .start-action:hover {
-  background: color-mix(in srgb, var(--fg) 12%, transparent);
+  background: var(--surface-2);
   color: var(--fg);
 }
 
@@ -280,14 +219,14 @@
    is the clone form's own submit, which only exists once that form is open. */
 .start-action-primary {
   border-color: transparent;
-  background: var(--mode-accent);
-  color: var(--rail-on-accent);
+  background: var(--primary);
+  color: var(--primary-foreground);
   font-weight: 600;
 }
 
 .start-action-primary:hover {
-  background: var(--mode-accent);
-  filter: brightness(1.07);
+  background: var(--primary);
+  opacity: 0.9;
 }
 
 .start-action:disabled {
@@ -410,8 +349,7 @@
 
 .start-clone-input:focus {
   outline: none;
-  border-color: color-mix(in srgb, var(--mode-accent) 45%, var(--composer-border));
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--mode-accent) 11%, transparent);
+  border-color: var(--ring);
 }
 
 .start-clone-hint {
@@ -483,7 +421,7 @@
 }
 
 .start-recent-item:focus-visible {
-  outline: 2px solid var(--fg-dim);
+  outline: 1px solid var(--ring);
   outline-offset: -2px;
 }
 

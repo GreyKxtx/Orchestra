@@ -21295,7 +21295,7 @@
 
     const fg = graphCssVar("--fg", "#e6e6ea");
     const muted = graphCssVar("--muted-foreground", "#86868d");
-    const accent = graphCssVar("--hover-bg", "#8b8cff");
+    const accent = graphCssVar("--foreground", "#ededee");
     const border = graphCssVar("--border", "#2b2b30");
     const surface = graphCssVar("--surface", "#1f1f23");
     const focus = graphSelectedId ? s.byId.get(graphSelectedId) : null;
@@ -21396,7 +21396,7 @@
       const show = a.group === "root" || lit || named || room > (a.group === "folder" ? 12 : 13);
       if (!show) continue;
       const size = (a.group === "root" ? 14 : a.group === "folder" ? 12 : 11) * inv;
-      ctx.font = size + "px ui-sans-serif, system-ui, sans-serif";
+      ctx.font = size + "px Geist, system-ui, sans-serif";
       ctx.fillStyle = lit || a.group === "root" ? fg : muted;
       ctx.globalAlpha = lit ? 1 : 0.9;
       if (a.group === "root") {
@@ -21723,7 +21723,7 @@
           const row = graphReadout(block, name, count, "graph-ro-lang");
           const dot = document.createElement("i");
           dot.className = "graph-swatch";
-          dot.style.background = GRAPH_LANG_COLORS[String(name).toLowerCase()] || "var(--hover-bg)";
+          dot.style.background = GRAPH_LANG_COLORS[String(name).toLowerCase()] || "var(--muted-foreground)";
           row.insertBefore(dot, row.firstChild);
         }
       }
@@ -22239,11 +22239,25 @@
       terminalButton?.setAttribute("aria-expanded", "false");
     }
 
+    // The terminal paints on its own canvas, so it is handed the colours and
+    // handed them again when the theme changes under it.
+    function terminalColours() {
+      const css = getComputedStyle(document.documentElement);
+      const read = (name) => css.getPropertyValue(name).trim();
+      return { background: read("--card"), foreground: read("--foreground"), cursor: read("--foreground"),
+        cursorAccent: read("--card"), selectionBackground: read("--input") };
+    }
+    const recolour = () => { if (terminal?.options) terminal.options.theme = terminalColours(); };
+    if (typeof MutationObserver === "function") {
+      new MutationObserver(recolour).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    }
+    window.matchMedia?.("(prefers-color-scheme: dark)").addEventListener?.("change", recolour);
+
     function startTerminal() {
       const term = new window.Terminal({
         cursorBlink: true, fontFamily: "Cascadia Mono, Consolas, monospace",
         fontSize: 14, lineHeight: 1.32, scrollback: 4000,
-        theme: { background: "#17191c", foreground: "#e2e6eb", cursor: "#78deae", selectionBackground: "#43596b" }
+        theme: terminalColours(), minimumContrastRatio: 4.5
       });
       terminal = term;
       const fit = new window.FitAddon.FitAddon();

@@ -8,7 +8,7 @@
 }
 
 #composer-wrap { max-width: 850px; padding-bottom: 24px; }
-#composer { border-radius: 20px; padding: 15px; box-shadow: 0 4px 18px #00000009, 0 1px 3px #00000008; }
+#composer { border-radius: 20px; padding: 15px; }
 #toolbar, #toolbar-left { flex-wrap: wrap; min-width: 0; }
 #toolbar-right { margin-left: auto; }
 #composer :is(#mode-btn,#effort-btn,#access-btn,#model-pill):not(:hover):not([aria-expanded=true]):not([data-access=auto]) {
@@ -34,7 +34,7 @@
   .wf-welcome { animation:desk-arrive .22s cubic-bezier(.2,.75,.3,1); }
 }
 #app #input { font-size:16px; line-height:1.55; min-height:56px; }
-#composer { padding:16px 15px 12px; border-radius:22px; box-shadow:0 3px 12px #00000007,0 10px 34px #00000005; }
+#composer { padding:16px 15px 12px; border-radius:22px; }
 #composer #toolbar { border:0; padding-top:4px; }
 #composer #toolbar-left { gap:6px; }
 #composer #model-pill { border-radius:9px; max-width:225px; font-size:13px; background:none; }
@@ -47,7 +47,7 @@
 #app .studio-options-trigger { background:var(--surface); border-radius:10px; font-size:13px; font-weight:500; color:var(--fg); }
 #app .studio-options-trigger[data-auto=true] { color:var(--warn-fg); }
 #app .studio-options-trigger:hover { background:var(--surface-2); }
-.studio-options { background:var(--bg); color:var(--fg); padding:0; border:1px solid var(--border); border-radius:20px; box-shadow:0 22px 95px #0003; }
+.studio-options { background:var(--bg); color:var(--fg); padding:0; border:1px solid var(--border); border-radius:20px; box-shadow:var(--menu-shadow); }
 .studio-options-trigger { anchor-name:--agent-options; }
 .studio-options {
   position:fixed; position-anchor:--agent-options; inset:auto; margin:0;
@@ -57,7 +57,7 @@
 }
 .studio-options, #model-menu.menu {
   background:var(--surface); border:1px solid var(--border); border-radius:13px;
-  box-shadow:0 10px 36px #0002,0 2px 6px #0001;
+  box-shadow:var(--menu-shadow);
 }
 .studio-control:has(>button[hidden]),.studio-options:not(:has(.menu.open)) .studio-back,
 .studio-options:has(.menu.open) .studio-control:not(:has(.menu.open)),
@@ -92,7 +92,7 @@
   padding:5px; transform-origin:bottom left;
 }
 #model-menu.open { display:flex; flex-direction:column; }
-.studio-options :is(.menu-item,.pill,.wf-action):focus-visible,#model-menu .menu-item:focus-visible { outline:1px solid var(--fg-dim); outline-offset:-1px; }
+.studio-options :is(.menu-item,.pill,.wf-action):focus-visible,#model-menu .menu-item:focus-visible { outline:1px solid var(--ring); outline-offset:-1px; }
 .studio-options #effort-menu .menu-section:first-child,.studio-options #access-menu :is(.access-menu-note,.menu-section:first-child) { display:none; }
 .studio-options .access-item-hint { font-size:12px; color:var(--fg-dim); line-height:1.4; }
 .studio-options .menu-row { padding:7px 10px; font-size:13px; }

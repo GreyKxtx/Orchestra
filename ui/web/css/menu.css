@@ -7,12 +7,7 @@
   width: var(--rail-w);
   display: flex;
   flex-direction: column;
-  /* A dot grid, quiet enough to read as texture rather than content: it
-     separates the navigator from the transcript without another border. */
-  background-color: var(--rail-bg);
-  background-image: radial-gradient(circle, var(--rail-dot) 1px, transparent 1px);
-  background-size: 18px 18px;
-  background-position: -1px -1px;
+  background: var(--bg);
   border-right: 1px solid var(--border);
   overflow: hidden;
 }
@@ -141,7 +136,7 @@
 }
 
 .rail-add:focus-visible {
-  outline: 2px solid var(--fg-dim);
+  outline: 1px solid var(--ring);
   outline-offset: -2px;
 }
 
@@ -263,7 +258,7 @@
 
 .project-chip[data-active="true"] .project-tile {
   border-radius: 9px;
-  color: var(--rail-bg);
+  color: var(--bg);
   background: var(--fg);
 }
 
@@ -295,7 +290,7 @@
 }
 
 .project-chip:focus-visible .project-tile {
-  outline: 2px solid var(--fg-dim);
+  outline: 1px solid var(--ring);
   outline-offset: 2px;
 }
 
@@ -349,7 +344,7 @@
   width: 12px;
   height: 12px;
   border-radius: 50%;
-  border: 2px solid var(--rail-bg);
+  border: 2px solid var(--bg);
   background: transparent;
 }
 
@@ -405,8 +400,7 @@
 }
 
 .rail-session[data-active="true"] {
-  background: color-mix(in srgb, var(--mode-accent) 13%, transparent);
-  box-shadow: inset 2px 0 0 var(--mode-accent);
+  background: var(--active-wash);
 }
 
 .rail-session[data-active="true"] .rail-session-title {
@@ -454,7 +448,7 @@
 }
 
 .rail-session-search:focus-visible {
-  outline: 2px solid var(--hover-bg, var(--border-soft));
+  outline: 1px solid var(--ring);
   outline-offset: -1px;
 }
 
@@ -686,7 +680,6 @@
 }
 
 /* The desktop workspace shares the chat renderer's theme and type scale. */
-.project-rail { background-image: none; }
 .rail-brand { height: 49px; }
 .rail-session-search { background: var(--bg); border-color: var(--border); border-radius: 9px; }
 .rail-session[data-active="true"] { background: color-mix(in srgb, var(--fg) 8%, transparent); box-shadow: none; }
@@ -694,7 +687,7 @@
 .rail-brand { order: -1; border: 0; padding-left: 19px; }
 .rail-mark { width: 23px; height: 23px; }
 .rail-word { font-size: 15px; letter-spacing: -.025em; }
-.project-rail { position: relative; background-color: color-mix(in srgb,var(--bg) 96%,var(--fg)); }
+.project-rail { position: relative; }
 
 /* Workspace navigation. The compact rail keeps its existing project switcher. */
 .desk-nav { padding: 8px 10px 0; display: grid; gap: 2px; }
@@ -755,13 +748,13 @@
 #project-rail .rail-pane-title,.desk-caption { font-size:13px; }
 #project-rail .rail-session-search { background:var(--bg); border:1px solid var(--border-soft); font-size:13px; }
 #project-rail .project-agents:not([hidden]) { flex:none; display:flex; align-items:center; gap:6px; color:var(--fg); font-size:12px; min-width:34px; background:var(--bg); border-radius:14px; padding:3px 7px; margin-left:auto; }
-.project-agents::before { content:""; width:7px; height:7px; border-radius:50%; background:var(--studio-green); }
-.project-chip[data-status=asking] .project-agents::before { background:#e49333; }
+.project-agents::before { content:""; width:7px; height:7px; border-radius:50%; background:var(--success); }
+.project-chip[data-status=asking] .project-agents::before { background:var(--warning); }
 #project-rail:not([data-collapsed=true]) .project-dot { display:none; }
 #project-rail[data-collapsed=true] .project-agents:not([hidden]) { position:absolute; top:0; right:0; }
 .trust-panel {
   background:var(--surface); border:1px solid var(--border); border-radius:13px;
-  box-shadow:0 10px 36px #0002,0 2px 6px #0001;
+  box-shadow:var(--menu-shadow);
 }
 @media (prefers-reduced-motion:no-preference) {
   .trust-panel:popover-open { animation:studio-zoom .15s ease-out; }
