@@ -7,7 +7,11 @@
 
   const stIndex = () => (st.state && st.state.index) || {};
 
-  /** What index.configure is sent: it replaces the excluded folders whole. */
+  /**
+   * What index.configure is sent: the excluded folders, which it replaces whole,
+   * the context limit, and the one value that was changed. The core keeps what a
+   * save leaves out; sending a value this page could not read would overwrite it.
+   */
   function stIndexMessage(over) {
     const ix = stIndex();
     const value = (key, fallback) => (st.fields.has(key) ? st.fields.get(key).value() : fallback);
@@ -15,9 +19,6 @@
       type: "saveIndex",
       excludeDirs: value("excludeDirs", (ix.excludeDirs || []).join("\n")),
       contextLimitKB: Number(value("contextLimitKB", ix.contextLimitKB)) || undefined,
-      limitsMaxFiles: Number(value("limitsMaxFiles", ix.limits && ix.limits.max_files)) || undefined,
-      embedBatchSize: Number(value("embedBatchSize", ix.embed && ix.embed.batch_size)) || undefined,
-      semanticAutoExplore: value("semanticAutoExplore", !ix.embed || ix.embed.semantic_auto_explore !== false),
       ...over,
     };
   }

@@ -292,6 +292,15 @@ test("an index setting is saved with the excluded folders as they are", () => {
   assert.equal(sent.limitsMaxFiles, 5);
 });
 
+test("an index save leaves alone what was not changed", () => {
+  const w = filled();
+  w.change(w.field("contextLimitKB"), "32");
+  const sent = w.last("saveIndex");
+  for (const key of ["limitsMaxFiles", "embedBatchSize", "semanticAutoExplore"]) {
+    assert.equal(sent[key], undefined, key + " is not overwritten by a save of something else");
+  }
+});
+
 test("a role's models are saved with every other role as it is", () => {
   const w = filled();
   w.one('[data-pick="focused"]').click();
@@ -391,6 +400,7 @@ test("without a project its pages are off and say why; the application's work", 
   const fields = w.one('[data-page="providers"] .st-fields');
   assert.equal(fields.disabled, true);
   assert.match(w.one('[data-page="providers"] .st-why').textContent, /Open a project/);
+  assert.equal(fields.hidden, true, "no rows of a project that is not there");
   assert.equal(w.one('[data-page="appearance"] .st-fields').disabled, false);
 });
 

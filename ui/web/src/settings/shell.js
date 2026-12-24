@@ -142,6 +142,8 @@
       const project = page.scope !== "app";
       const why = !project ? "" : !st.host.project ? i18n("st.no_project") : !st.state ? i18n("st.waiting") : "";
       page.body.disabled = Boolean(why);
+      // Without a project there is nothing to show: the reason stands alone.
+      page.body.hidden = project && !st.host.project;
       page.why.textContent = why;
       page.why.hidden = !why;
       page.update();
@@ -236,7 +238,7 @@
   function stFind(query) {
     const words = query.toLowerCase().split(/\s+/).filter(Boolean);
     const found = [];
-    for (const page of st.pages.filter(stShown)) {
+    for (const page of st.pages.filter((p) => stShown(p) && (st.host.project || p.scope === "app"))) {
       const where = i18n("st.group." + page.category) + " › " + i18n(page.title);
       for (const row of page.body.querySelectorAll("[data-row]")) {
         const name = row.querySelector(".st-row-name");

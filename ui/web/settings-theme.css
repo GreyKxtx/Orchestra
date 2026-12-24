@@ -333,6 +333,11 @@ code {
   display: block;
 }
 
+/* The line of a switch in an item head, lined up with the head. */
+.st-item > .st-status {
+  padding: 0 var(--sp-4) var(--sp-2);
+}
+
 /* ---- controls ---------------------------------------------------------- */
 
 .st-input {
@@ -382,8 +387,11 @@ textarea.st-input {
   background: var(--accent);
 }
 
+/* Told by its colour and ground, not by fading: the word stays readable. */
 .st-btn:disabled {
-  opacity: 0.5;
+  border-color: var(--border);
+  background: none;
+  color: var(--muted-foreground);
 }
 
 .st-btn-primary {
