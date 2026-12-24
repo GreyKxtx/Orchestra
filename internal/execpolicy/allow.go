@@ -171,6 +171,7 @@ func splitLine(line string, windows bool, rules lineRules) ([][]string, error) {
 		inWord  bool
 		quoted  bool // the current word had quotes: never an fd number or "#"
 		pending string
+		ampTo   bool // the current command has a "&>"
 	)
 	endWord := func() error {
 		if !inWord {
@@ -184,6 +185,11 @@ func splitLine(line string, windows bool, rules lineRules) ([][]string, error) {
 			pending = ""
 			return rules.redirect(op, w)
 		}
+		if ampTo {
+			// bash redirects and goes on with the command; dash, which is sh on
+			// Debian, ended it at the '&' and starts another one here.
+			return fmt.Errorf("words after &>, which sh and bash read differently")
+		}
 		words = append(words, w)
 		return nil
 	}
@@ -194,6 +200,7 @@ func splitLine(line string, windows bool, rules lineRules) ([][]string, error) {
 		if pending != "" {
 			return fmt.Errorf("redirection %q has no target", pending)
 		}
+		ampTo = false
 		cmd, err := rules.command(words)
 		if err != nil {
 			return err
@@ -226,7 +233,8 @@ func splitLine(line string, windows bool, rules lineRules) ([][]string, error) {
 				inWord = true
 				continue
 			case '^':
-				if i+1 < len(rs) {
+				// A space after it still ends the word.
+				if i+1 < len(rs) && rs[i+1] != ' ' && rs[i+1] != '\t' {
 					cur.WriteRune(rs[i+1])
 					inWord = true
 					i++
@@ -315,7 +323,7 @@ func splitLine(line string, windows bool, rules lineRules) ([][]string, error) {
 					op = "&>>"
 					i++
 				}
-				pending = op
+				pending, ampTo = op, true
 				continue
 			}
 			if err := endCommand(); err != nil {

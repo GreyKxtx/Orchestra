@@ -96,9 +96,7 @@ func (j *judge) line(text string, windows bool) finding {
 	var found finding
 	cmds, err := splitLine(text, windows, lineRules{
 		redirect: func(op, target string) error {
-			if overwrites(op, target, windows) {
-				found = worse(found, change(">", "writes over a file"))
-			}
+			found = worse(found, redirected(op, target, windows))
 			return nil
 		},
 		command: func(words []string) ([]string, error) { return words, nil },
@@ -115,6 +113,19 @@ func (j *judge) line(text string, windows bool) finding {
 		found = worse(found, sendWord(text))
 	}
 	return found
+}
+
+func redirected(op, target string, windows bool) finding {
+	switch {
+	case hasPrefixAny(target, "/dev/tcp/", "/dev/udp/"): // a socket, to bash
+		if strings.Contains(op, ">") {
+			return send(">")
+		}
+		return change("<", whyNetwork)
+	case overwrites(op, target, windows):
+		return change(">", "writes over a file")
+	}
+	return finding{}
 }
 
 // overwrites: the redirection empties a file first. Appending does not.
@@ -411,8 +422,9 @@ func (j *judge) wrapped(args []string, windows, every bool) finding {
 	var found finding
 	afterOption := false
 	for i, a := range args {
-		if name, value, ok := assignment(a); ok {
-			found = worse(found, j.assigned(name, value))
+		// Wider than the shell's NAME=value: env takes any name.
+		if k := strings.IndexByte(a, '='); k > 0 && a[0] != '-' && !(every && strings.ContainsAny(a, " \t\n")) {
+			found = worse(found, j.assigned(a[:k], a[k+1:]))
 			afterOption = false
 			continue
 		}
@@ -604,11 +616,27 @@ func (j *judge) powershellCode(text string) finding {
 // codeFlags: interpreters, with the short options whose value is code.
 var codeFlags = map[string]string{
 	"python": "c", "pythonw": "c", "pypy": "c", "py": "c", "node": "ep", "nodejs": "ep", "perl": "eE", "ruby": "e",
-	"php": "rBRE", "lua": "e", "luajit": "e", "rscript": "e", "osascript": "e",
+	"php": "rBRE", "lua": "e", "luajit": "e", "rscript": "e", "osascript": "e", "julia": "eE", "groovy": "e",
+	"bun": "ep", "tsx": "ep", "ts-node": "ep",
 }
 
+// Options of an interpreter that take no value: the word after them is its
+// script, and what follows the script is the script's own.
+var (
+	flagLetters = map[string]string{
+		"python": "uBbdEiIOqsSvxP", "py": "uBbdEiIOqsSvxP0123456789.", "pypy": "uBbdEiIOqsSvxP", "perl": "wWtTcU", "ruby": "wWvc",
+		"node": "ci", "bun": "bi",
+	}
+	flagWords = set(`-- --test --watch --check --interactive --inspect --inspect-brk --enable-source-maps --no-warnings
+		--no-deprecation --trace-warnings --trace-deprecation --expose-gc --experimental-strip-types
+		--experimental-transform-types --experimental-vm-modules --hot --bun --smol`)
+)
+
 func (j *judge) interpreter(name string, args []string, windows bool) finding {
-	if len(args) == 0 {
+	var found finding
+	if _, ok := tools[name]; ok { // bun has subcommands as well
+		found = j.program(name, args)
+	} else if len(args) == 0 {
 		return change(name, whyStdin)
 	}
 	afterOption := false
@@ -616,28 +644,28 @@ func (j *judge) interpreter(name string, args []string, windows bool) finding {
 		switch {
 		case a == "":
 		case a == "-":
-			return change(name, whyStdin)
+			return worse(found, change(name, whyStdin))
 		case strings.HasPrefix(a, "--"):
 			if hasPrefixAny(a, "--eval", "--print", "--run") {
-				return change(name, whyCode)
+				return worse(found, change(name, whyCode))
 			}
-			afterOption = !strings.Contains(a, "=")
+			afterOption = !flagWords[a] && !strings.Contains(a, "=")
 		case a[0] == '-':
 			if strings.HasPrefix(name, "py") && strings.HasPrefix(a, "-m") {
 				// python -m pip is pip.
 				return j.command(append(strings.Fields(a[2:]), args[i+1:]...), windows)
 			}
 			if strings.ContainsAny(a[1:], codeFlags[name]) {
-				return change(name, whyCode)
+				return worse(found, change(name, whyCode))
 			}
-			afterOption = true
-		case !afterOption || strings.Contains(a, "."):
-			return finding{} // its script
+			afterOption = strings.Trim(a[1:], flagLetters[name]) != ""
+		case !afterOption:
+			return found // its script
 		default:
 			afterOption = false
 		}
 	}
-	return finding{}
+	return found
 }
 
 func (j *judge) findExec(args []string, windows bool) finding {
@@ -668,7 +696,17 @@ func (j *judge) npx(name string, args []string, windows bool) finding {
 		args = args[1:]
 	}
 	if len(args) > 0 && localTools[args[0]] {
-		return finding{}
+		tool, rest := args[0], args[1:]
+		if len(rest) == 1 && asksVersion[rest[0]] {
+			return finding{}
+		}
+		if codeFlags[tool] != "" {
+			return j.interpreter(tool, rest, windows)
+		}
+		if _, ok := tools[tool]; ok {
+			return j.program(tool, rest)
+		}
+		return j.subcommand(tool, tool, rest, localTool)
 	}
 	return worse(change(name, "may download a package and run it"), j.wrapped(args, windows, true))
 }
@@ -695,6 +733,9 @@ func (j *judge) gitSettings(args []string) finding {
 }
 
 // ---- What each program does ----
+
+// awkPipe: print | "command", and "command" | getline.
+var awkPipe = regexp.MustCompile(`(?:^|[^|])\|&?\s*"|"\s*\|&?\s*getline`)
 
 func knownProgram(name string) bool {
 	if _, ok := tools[name]; ok || special[name] || plainSend[name] || strings.HasPrefix(name, "mkfs.") {
@@ -743,9 +784,17 @@ func (j *judge) program(name string, args []string) finding {
 	case "invoke-webrequest", "iwr", "invoke-restmethod", "irm":
 		for i, a := range args {
 			a = strings.ToLower(a)
-			if hasPrefixAny(a, "-b", "-inf", "-fo") ||
-				(hasPrefixAny(a, "-me", "-cu") && i+1 < len(args) && writes(args[i+1])) {
+			if hasPrefixAny(a, "-b", "-inf", "-fo") {
 				return send(name)
+			}
+			if hasPrefixAny(a, "-me", "-cu") {
+				_, method, attached := strings.Cut(a, ":")
+				if !attached && i+1 < len(args) {
+					method = args[i+1]
+				}
+				if writes(method) {
+					return send(name)
+				}
 			}
 		}
 		return change(name, whyNetwork)
@@ -780,8 +829,8 @@ func (j *judge) program(name string, args []string) finding {
 		}
 	case "awk", "gawk", "mawk":
 		for _, a := range args {
-			if strings.Contains(a, "system(") {
-				return change(name, whyCode)
+			if strings.Contains(a, "system(") || awkPipe.MatchString(a) {
+				return worse(j.scan(a), change(name, whyCode))
 			}
 		}
 	case "mvn", "mvnw", "gradle", "gradlew":
@@ -887,7 +936,11 @@ func (j *judge) detail(name, sub string, rest []string, why string) (f finding, 
 		risky = w != "" && w != "get" && w != "list"
 	case "yarn workspace":
 		if len(rest) > 1 {
-			return j.subcommand(name, name, rest[1:], tools[name]), true
+			return j.command(append([]string{name}, rest[1:]...), false), true
+		}
+	case "yarn workspaces":
+		if len(rest) > 1 && strings.EqualFold(rest[0], "foreach") {
+			return j.command(append([]string{name}, rest[1:]...), false), true
 		}
 	case "docker build", "podman build", "nerdctl build", "docker bake":
 		sends = hasLong(rest, "--push")

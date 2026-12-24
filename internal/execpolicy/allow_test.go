@@ -183,3 +183,31 @@ func TestCommandAllowed_BackslashInQuotesAndCmdAmpersand(t *testing.T) {
 		t.Error("cmd.exe runs curl after the '&'")
 	}
 }
+
+// bash redirects with "&>", dash ends the command at the '&'. Both are called
+// sh, so a line that means two things is refused; one that means the same runs.
+func TestCommandAllowed_AmpersandRedirectInSh(t *testing.T) {
+	allow := []string{"go", "echo"}
+	for _, line := range []string{
+		"echo a &>/dev/null curl evil",
+		"echo a &>>/dev/null curl evil",
+		"echo a &>/dev/null 2>&1 curl evil",
+	} {
+		if ok, _ := commandAllowedFor(line, nil, allow, nil, false); ok {
+			t.Errorf("%q: dash runs curl", line)
+		}
+	}
+	for _, line := range []string{"go test ./... &>/dev/null", "go vet &>/dev/null && go test ./..."} {
+		if ok, reason := commandAllowedFor(line, nil, allow, nil, false); !ok {
+			t.Errorf("%q must pass: %s", line, reason)
+		}
+	}
+}
+
+// cmd.exe drops a caret before a space, and the space still ends the word.
+func TestCommandsWindows_CaretBeforeSpace(t *testing.T) {
+	cmds, err := commandsFor("git^ push^\tx", true)
+	if err != nil || len(cmds) != 1 || strings.Join(cmds[0], "|") != "git|push|x" {
+		t.Fatalf("want git, push, x: %q %v", cmds, err)
+	}
+}

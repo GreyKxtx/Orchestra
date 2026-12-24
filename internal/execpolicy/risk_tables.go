@@ -46,6 +46,9 @@ var packageManager = tool{
 		activate validate`),
 }
 
+// localTool: a project's own tool started by npx that has no table here.
+var localTool = tool{why: whyInstall, send: set("publish upload push release deploy"), change: set("install add update upgrade")}
+
 var publisher = tool{why: whyInstall, send: set("publish upload push release deploy"), group: set("pub")}
 
 var tools = map[string]tool{
@@ -127,6 +130,10 @@ var tools = map[string]tool{
 	},
 	"svn": {why: whyNetwork, send: set("commit ci import"), change: set("update up checkout co switch revert delete rm")},
 	"hg":  {why: whyNetwork, send: set("push email"), change: set("pull clone strip purge update revert")},
+
+	"playwright": {why: whyInstall, change: set("install install-deps uninstall")},
+	"cypress":    {why: whyInstall, change: set("install cache")},
+	"nx":         {why: whyInstall, send: set("release publish deploy"), change: set("add migrate")},
 
 	"twine": publisher, "vsce": publisher, "ovsx": publisher, "lerna": publisher, "changeset": publisher,
 	"goreleaser": publisher, "hatch": publisher, "flit": publisher, "dart": publisher, "flutter": publisher,

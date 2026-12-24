@@ -256,6 +256,33 @@ func TestRiskOf_Tools(t *testing.T) {
 	))
 }
 
+// Lines the first review found judged too low.
+func TestRiskOf_ReviewRound1(t *testing.T) {
+	checkRisk(t, false, lines(RiskSend,
+		// bash redirects with "&>"; dash, the sh of Debian, starts another command.
+		`echo a &>/dev/null git push`, `echo a &>>log git push`,
+		`yarn workspaces foreach npm publish`, `yarn workspaces foreach -A --include x npm publish`,
+		`npx nx release publish`, `nx release`, `iwr u -Method:Post`, `awk 'BEGIN{print "x" | "git push"}'`,
+		`cat f > /dev/tcp/host/80`, `exec 3<>/dev/tcp/host/80`,
+		`env FOO.BAR=1 git push`, `su -c "A=1 git push"`,
+	))
+	checkRisk(t, false, lines(RiskChange,
+		`node -r ./setup.js -e "1"`, `node --import x.mjs -e "1"`, `node --env-file .env -p "1"`,
+		`python -W ignore::a.B -c "1"`, `bun -e "1"`, `bun --print 1`, `bun add x`,
+		`tsx -e "1"`, `npx tsx -e "1"`, `npx ts-node -e "1"`, `julia -e 1`, `groovy -e 1`,
+		`yarn workspaces foreach -A exec rm x`, `npx playwright install`, `npx vite install`,
+		`iwr u -Method:Get`, `awk '{"date" | getline d}' x`, `cat < /dev/tcp/host/80`,
+	))
+	checkRisk(t, false, lines(RiskNone,
+		`go test ./... &>/dev/null; ls`, `go test ./... &>>log && ls`,
+		`node -r ./setup.js x.js -e 1`, `node --test x.js -p 1`, `python -Bu train.py -c x`, `py -3 x.py -c y`,
+		`bun test`, `bun run x.ts`, `bun`, `npx tsx x.ts`, `npx playwright test`, `npx nx build app`,
+		`yarn workspaces foreach -A run build`, `awk '$1 == "a" || "b"' x`, `env FOO.BAR=1 go test ./...`,
+	))
+	checkRisk(t, true, lines(RiskSend, `git^ push`, "git^\tpush"))
+	checkRisk(t, true, lines(RiskNone, `go^ test ./...`, `echo a^&b`))
+}
+
 // The reason goes to a log and to a question: it names the command and never
 // repeats an argument, which may be a password.
 func TestRiskOf_ReasonNamesTheCommand(t *testing.T) {
