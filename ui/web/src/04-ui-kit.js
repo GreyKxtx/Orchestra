@@ -26,10 +26,18 @@
     function float(node, close) {
       const entry = { menu: node, close };
       browserPopups.push(entry);
-      // Its picture is taken before the page goes, or it would leave a hole.
-      if (browserPopupsOver(browserStage)) void browserCover().then(placeBrowser);
-      else placeBrowser();
+      const tell = () => {
+        // Its picture is taken before the page goes, or it would leave a hole.
+        if (browserPopupsOver(browserStage)) void browserCover().then(placeBrowser);
+        else placeBrowser();
+      };
+      tell();
+      // A list that fills up may reach the page only then. Telling moves the
+      // page and never the node, so it cannot call itself back.
+      const grown = typeof ResizeObserver === "function" ? new ResizeObserver(tell) : null;
+      grown?.observe(node);
       return () => {
+        grown?.disconnect();
         browserPopups.splice(browserPopups.indexOf(entry), 1);
         placeBrowser();
       };
@@ -49,6 +57,17 @@
       while (open.length > from) open[open.length - 1].close(how);
     }
 
+    // A list that is drawn again may drop the row a menu was opened from, and
+    // the menu would act on what is gone. This runs after the change is
+    // complete, so a row that was only moved is back on the page by then.
+    const watch =
+      typeof MutationObserver === "function"
+        ? new MutationObserver(() => {
+            const gone = open.findIndex((p) => !p.anchor.isConnected);
+            if (gone >= 0) closeFrom(gone);
+          })
+        : null;
+
     /** The innermost popup `node` is in, or -1. With `orAnchor`, one whose
      * anchor it is in counts too. */
     function popupOf(node, orAnchor = false) {
@@ -61,9 +80,11 @@
     /**
      * Under the anchor, or over it where there is no room under it. Rectangles
      * are in window pixels and the page may be zoomed (rootZoom), so what is
-     * written back is divided by the zoom.
+     * written back is divided by the zoom. A popup whose anchor is gone has no
+     * place and closes.
      */
     function place(p) {
+      if (!p.anchor.isConnected) return p.close();
       const z = rootZoom();
       const width = window.innerWidth || 0;
       const height = window.innerHeight || 0;
@@ -89,7 +110,12 @@
      * it, unless it is opened from inside it. Escape closes the top one and
      * gives the focus back to its anchor; a press outside closes it and leaves
      * the focus where the person put it. A press on the anchor is the anchor's
-     * own business, so a button can close what it opened.
+     * own business, so a button can close what it opened. A popup goes with its
+     * anchor: when that leaves the page, the popup closes.
+     *
+     * The focus is not moved into the popup: it stays on the anchor, and a
+     * caller whose popup is worked from the keyboard focuses what comes first
+     * in it, after this returns.
      * @param {any} anchor @param {any} node
      * @param {{onClose?: () => void, align?: "start" | "end"}} [opts]
      */
@@ -107,18 +133,22 @@
         closeFrom(at + 1, how);
         open.splice(at, 1);
         const held = node.contains(document.activeElement);
+        if (!open.length) watch?.disconnect();
         node.remove();
         sink();
         anchor.setAttribute("aria-expanded", "false");
-        if (how === "escape" || (held && how !== "press")) anchor.focus({ preventScroll: true });
+        if (anchor.isConnected && (how === "escape" || (held && how !== "press"))) {
+          anchor.focus({ preventScroll: true });
+        }
         if (opts.onClose) opts.onClose();
       }
       open.push(p);
+      if (open.length === 1) watch?.observe(document.body, { childList: true, subtree: true });
       node.classList.add("ui-popup");
       document.body.appendChild(node);
       anchor.setAttribute("aria-expanded", "true");
       place(p);
-      sink = float(node, close);
+      if (open.includes(p)) sink = float(node, close);
       return { close: () => close() };
     }
 
@@ -141,7 +171,10 @@
       },
       true
     );
-    window.addEventListener("resize", () => open.forEach(place));
+    window.addEventListener("resize", () => {
+      // A copy: placing closes the popup of an anchor that is gone.
+      for (const p of open.slice()) if (open.includes(p)) place(p);
+    });
 
     // ---- toasts ----------------------------------------------------------------
 
@@ -164,11 +197,11 @@
       const node = el("div", "ui-toast");
       node.append(el("span", "", text));
       let timer = 0;
+      const holding = new Set();
       const wait = () => {
         clearTimeout(timer);
-        timer = setTimeout(close, opts.ms ?? 5000);
+        if (!holding.size) timer = setTimeout(close, opts.ms ?? 5000);
       };
-      const hold = () => clearTimeout(timer);
       if (opts.action) {
         const act = el("button", "ui-toast-action", opts.action);
         act.type = "button";
@@ -179,8 +212,13 @@
         });
         node.append(act);
       }
-      for (const type of ["pointerenter", "focusin"]) node.addEventListener(type, hold);
-      for (const type of ["pointerleave", "focusout"]) node.addEventListener(type, wait);
+      for (const [by, on, off] of [
+        ["pointer", "pointerenter", "pointerleave"],
+        ["focus", "focusin", "focusout"],
+      ]) {
+        node.addEventListener(on, () => (holding.add(by), wait()));
+        node.addEventListener(off, () => (holding.delete(by), wait()));
+      }
       toasts.append(node);
       const sink = float(node);
       function close() {

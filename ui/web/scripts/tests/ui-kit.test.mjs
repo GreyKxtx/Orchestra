@@ -4,7 +4,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { loadBundle, tick } from "./harness.mjs";
+import { loadBundle, settled, tick } from "./harness.mjs";
 
 /** The page with something to open popups from. */
 async function kit() {
@@ -185,4 +185,151 @@ test("a keyed list does not move the rows that stay where one above them goes", 
   host.insertBefore = (n, ref) => (moved++, insert(n, ref));
   show(["b", "c"]);
   assert.equal(moved, 0);
+});
+
+test("a popup goes with the anchor it was opened from", async () => {
+  const { b, UI, doc, button } = await kit();
+  const watching = doc.observers.size;
+  const anchor = button("row menu");
+  const menu = UI.el("div", "x-menu");
+  const item = UI.el("button", "x-item", "more");
+  menu.append(item);
+  const sub = UI.el("div", "x-sub");
+  const closed = [];
+  UI.popup(anchor, menu, { onClose: () => closed.push("menu") });
+  UI.popup(item, sub, { onClose: () => closed.push("sub") });
+  item.focus();
+  anchor.focus = () => assert.fail("focus was given to a button that is gone");
+  anchor.remove();
+  await tick();
+  assert.deepEqual(closed, ["sub", "menu"]);
+  assert.equal(menu.parentNode, null);
+  assert.equal(sub.parentNode, null);
+  assert.equal(doc.observers.size, watching, "the page is watched with nothing open");
+
+  // Somewhere else on the page, nothing is closed.
+  const other = button("other");
+  const el = UI.el("div", "x-menu");
+  UI.popup(other, el);
+  const row = UI.el("div", "x-row");
+  b.body.append(row);
+  row.remove();
+  await tick();
+  assert.ok(el.parentNode);
+});
+
+test("a popup opened from inside another goes alone when only its own anchor does", async () => {
+  const { UI, button } = await kit();
+  const menu = UI.el("div", "x-menu");
+  const item = UI.el("button", "x-item", "more");
+  menu.append(item);
+  const sub = UI.el("div", "x-sub");
+  UI.popup(button("menu"), menu);
+  UI.popup(item, sub);
+  item.remove();
+  await tick();
+  assert.equal(sub.parentNode, null);
+  assert.ok(menu.parentNode, "the menu under it closed as well");
+});
+
+test("a row that is only moved keeps its popup", async () => {
+  const { b, UI } = await kit();
+  const host = UI.el("div", "x-list");
+  b.body.append(host);
+  const show = (ids) => UI.list(host, ids, (id) => id, (id) => UI.el("button", "x-row", id));
+  show(["a", "b", "c"]);
+  const c = host.children[2];
+  const el = UI.el("div", "x-menu");
+  let closed = 0;
+  UI.popup(c, el, { onClose: () => closed++ });
+  show(["c", "a", "b"]);
+  await tick();
+  assert.equal(host.children[0], c);
+  assert.equal(closed, 0);
+  assert.ok(el.parentNode);
+  show(["a", "b"]);
+  await tick();
+  assert.equal(closed, 1);
+});
+
+test("a window that changes its size closes the popup of an anchor that is gone", async () => {
+  const { b, UI, button } = await kit();
+  const anchor = button("menu");
+  const el = UI.el("div", "x-menu");
+  let closed = 0;
+  UI.popup(anchor, el, { onClose: () => closed++ });
+  anchor.getBoundingClientRect = () => assert.fail("a button that is gone was measured");
+  anchor.remove();
+  b.resizeWindow();
+  assert.equal(closed, 1);
+  assert.equal(el.parentNode, null);
+});
+
+test("a popup for an anchor that is not on the page does not stay", async () => {
+  const { UI } = await kit();
+  const before = UI.popupRects().length;
+  const el = UI.el("div", "x-menu");
+  let closed = 0;
+  const p = UI.popup(UI.el("button", "x-anchor"), el, { onClose: () => closed++ });
+  assert.equal(closed, 1, "it stands in the corner, with nothing to close it from");
+  p.close();
+  assert.equal(closed, 1);
+  assert.equal(el.parentNode, null);
+  assert.equal(UI.popupRects().length, before);
+});
+
+test("a toast stays while the pointer or the focus is on it, whichever leaves first", async () => {
+  const { b, UI } = await kit();
+  const later = () => new Promise((r) => setTimeout(r, 40));
+  for (const [hold, release] of [
+    [["focusin", "pointerenter"], ["pointerleave", "focusout"]],
+    [["pointerenter", "focusin"], ["focusout", "pointerleave"]],
+  ]) {
+    UI.toast("Deleted", { action: "Undo", ms: 10 });
+    const node = b.body.descendants().find((n) => n.className === "ui-toast");
+    for (const type of hold) node.dispatchEvent({ type });
+    node.dispatchEvent({ type: release[0] });
+    await later();
+    assert.ok(node.parentNode, `it went on ${release[0]}, while it was still held`);
+    node.dispatchEvent({ type: release[1] });
+    await later();
+    assert.equal(node.parentNode, null);
+  }
+});
+
+test("a popup that grows over the browser's page sends the page aside", async () => {
+  const { b, UI, doc, button } = await kit();
+  const bounds = [];
+  b.setTauri({
+    core: {
+      invoke: async (command, args) => {
+        if (command === "browser_bounds") bounds.push(args.rect.width);
+        return command === "browser_cdp" ? { data: "" } : null;
+      },
+    },
+  });
+  b.globalFn("__orchBrowserAgentSet")({ drive: true });
+  void b.globalFn("__orchBrowserPanelOp")("navigate", { url: "https://example.com" });
+  await settled();
+  const stage = b.body.ownerDocument.getElementById("app").descendants().find((n) => n.className === "browser-stage");
+  assert.ok(stage, "the browser view is not up");
+  stage.getBoundingClientRect = () => box(0, 300, 800, 600);
+
+  const watching = doc.sizers.size;
+  const el = UI.el("div", "x-menu");
+  let rect = box(10, 20, 200, 100);
+  el.getBoundingClientRect = () => rect;
+  const p = UI.popup(button("open"), el);
+  await settled();
+  assert.equal(bounds.at(-1), 800, "the page went for a popup that does not reach it");
+  rect = box(10, 20, 200, 400);
+  doc.resized(el);
+  await settled();
+  assert.equal(bounds.at(-1), 0, "the page stayed on top of the popup");
+  rect = box(10, 20, 200, 100);
+  doc.resized(el);
+  await settled();
+  assert.equal(bounds.at(-1), 800, "the page did not come back");
+  p.close();
+  assert.equal(doc.sizers.size, watching, "a closed popup is still watched");
 });

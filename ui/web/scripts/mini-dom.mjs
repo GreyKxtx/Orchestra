@@ -184,7 +184,9 @@ export class Element {
     return n || null;
   }
   get isConnected() {
-    return true;
+    let top = this;
+    while (top.parentNode) top = top.parentNode;
+    return this.ownerDocument.isRoot(top);
   }
 
   insertBefore(node, ref) {
@@ -198,6 +200,7 @@ export class Element {
     if (at >= 0) this.childNodes.splice(at, 0, node);
     else this.childNodes.push(node);
     node.parentNode = this;
+    this.ownerDocument.mutated(this);
     return node;
   }
   appendChild(node) {
@@ -227,6 +230,7 @@ export class Element {
       if (node.contains && node.contains(this.ownerDocument.activeElement)) {
         this.ownerDocument.activeElement = null;
       }
+      this.ownerDocument.mutated(this);
     }
     return node;
   }
@@ -343,6 +347,29 @@ export function miniDocument() {
   const byId = new Map();
   const doc = {
     activeElement: null,
+    // The page's own markup is not here, so what it is asked for by id stands
+    // for a node of the page.
+    isRoot: (node) => node === doc.body || node === doc.documentElement || byId.get(node.id) === node,
+    /** Who watches for nodes that come and go: childList only. */
+    observers: new Map(),
+    mutated(parent) {
+      for (const [observer, seen] of this.observers) {
+        if (observer.queued || !seen.some((s) => s.target === parent || (s.subtree && s.target.contains(parent)))) continue;
+        // After the code that did it has run, as in a browser: a node that was
+        // taken out and put back is back by then.
+        observer.queued = true;
+        queueMicrotask(() => {
+          observer.queued = false;
+          if (this.observers.has(observer)) observer.fn([], observer);
+        });
+      }
+    },
+    /** Who watches the size of what. Nothing is laid out here, so a test says
+     * when a size has changed: resized(node). */
+    sizers: new Map(),
+    resized(node) {
+      for (const [observer, seen] of this.sizers) if (seen.has(node)) observer.fn([{ target: node }], observer);
+    },
     listeners: {},
     capturing: {},
     createElement: (tag) => new Element(doc, tag),
@@ -388,6 +415,28 @@ export function miniDocument() {
       }
     },
 
+  };
+  doc.MutationObserver = class {
+    constructor(fn) {
+      this.fn = fn;
+    }
+    observe(target, opts = {}) {
+      if (opts.childList) doc.observers.set(this, [...(doc.observers.get(this) || []), { target, subtree: opts.subtree }]);
+    }
+    disconnect() {
+      doc.observers.delete(this);
+    }
+  };
+  doc.ResizeObserver = class {
+    constructor(fn) {
+      this.fn = fn;
+    }
+    observe(target) {
+      doc.sizers.set(this, (doc.sizers.get(this) || new Set()).add(target));
+    }
+    disconnect() {
+      doc.sizers.delete(this);
+    }
   };
   doc.body = new Element(doc, "body");
   doc.documentElement = new Element(doc, "html");
