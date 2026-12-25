@@ -161,6 +161,14 @@ type credentialScope struct {
 	settings map[string]string
 	// isolated are the blocks that get no such credential until then.
 	isolated map[string]isolation
+	// goes are the providers and addresses, as goesTo spells them, that would
+	// receive a credential which is not the project's own for that address.
+	goes map[string]string
+}
+
+// goesTo is where a provider goes: the two are one, a provider is its name.
+func goesTo(provider, base string) string {
+	return strings.ToLower(strings.TrimSpace(provider)) + " " + base
 }
 
 // isolation is what an untrusted workspace's block may send.
@@ -180,7 +188,7 @@ type isolation struct {
 // scopeCredentials compares the flows of the whole config with those of the
 // layers each credential comes from.
 func (l configLayers) scopeCredentials() (credentialScope, error) {
-	s := credentialScope{endpoints: map[string]string{}, settings: map[string]string{}, isolated: map[string]isolation{}}
+	s := credentialScope{endpoints: map[string]string{}, settings: map[string]string{}, isolated: map[string]isolation{}, goes: map[string]string{}}
 	covered := map[string]bool{}                                 // addresses the slice names already
 	for _, layer := range []map[string]any{l.project, l.local} { // local wins, as when merging
 		for block, key := range endpointKeys(layer, l.global) {
@@ -236,7 +244,11 @@ func (l configLayers) scopeCredentials() (credentialScope, error) {
 	if err != nil {
 		return s, err
 	}
+	slice := maps.Clone(covered)
 	for _, f := range append(foreign(full), foreign(reduced)...) {
+		if !slice[f.base] || !strings.HasPrefix(f.mark, credMark+ownerProject+":") {
+			s.goes[goesTo(full.providerOf(f.block), f.base)] = f.base
+		}
 		if !covered[f.base] {
 			covered[f.base] = true
 			s.endpoints[f.block], s.settings[f.block] = f.base, f.setting
@@ -261,6 +273,39 @@ func (l configLayers) scopeCredentials() (credentialScope, error) {
 		}
 	}
 	return s, nil
+}
+
+// providerOf is the provider an endpoint block is about.
+func (c *ProjectConfig) providerOf(block string) string {
+	switch path := blockPath(block); {
+	case len(path) == 2:
+		return path[1]
+	case block == "embed":
+		return c.Embed.Provider
+	}
+	return c.LLM.Provider
+}
+
+// sendsToBrought reports whether scope, that of these layers after a change,
+// gives a credential to an address the workspace's files had brought before it
+// and the user's own file does not send that provider to.
+func (l configLayers) sendsToBrought(scope credentialScope) (bool, error) {
+	brought := addresses(l.project, l.local)
+	own, err := markedConfig(l.global)
+	if err != nil {
+		return false, err
+	}
+	places := map[string]bool{}
+	_ = own.eachKeyField(func(f keyField) error {
+		places[goesTo(f.provider, f.base)] = true
+		return nil
+	})
+	for at, base := range scope.goes {
+		if brought[base] && !places[at] {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // addressedKey reports whether the project or the local overlay sets the

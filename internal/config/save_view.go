@@ -84,8 +84,7 @@ func (c *ProjectConfig) asksFor(view, local map[string]any) (bool, map[string]is
 	if !c.loaded || !c.trust.Enforced || c.trust.Trusted && c.trust.Hash != "" {
 		return false, nil, nil
 	}
-	brought := c.layers.brought()
-	if c.trust.Trusted && len(brought) == 0 {
+	if c.trust.Trusted && len(addresses(c.layers.project, c.layers.local)) == 0 {
 		return false, nil, nil
 	}
 	l := c.layers
@@ -94,12 +93,10 @@ func (c *ProjectConfig) asksFor(view, local map[string]any) (bool, map[string]is
 	if err != nil {
 		return false, nil, err
 	}
-	asks := !c.trust.Trusted
-	for _, base := range scope.endpoints {
-		asks = asks || brought[base]
-	}
-	if !asks {
-		return false, nil, nil
+	if c.trust.Trusted {
+		if asks, err := c.layers.sendsToBrought(scope); !asks || err != nil {
+			return false, nil, err
+		}
 	}
 	return true, scope.isolated, nil
 }

@@ -164,3 +164,77 @@ func TestTrust_AsksForASecretInExtraBodyAndNotForAPlainWord(t *testing.T) {
 		}
 	}
 }
+
+// A variable two blocks read is one value: a new key typed for the one does
+// not become the other's.
+func TestSave_AVariableTwoBlocksReadIsNotChangedForOne(t *testing.T) {
+	isolateHome(t)
+	path := writeProject(t, "project_root: .\nllm: {provider: one, model: m, api_base: \"http://127.0.0.1:3/v1\", api_key: \"${SHARED_KEY}\"}\n"+
+		"embed: {model: e, api_base: \"http://127.0.0.1:7/v1\", api_key: \"${SHARED_KEY}\"}\nproviders:\n  two: {api_base: \"http://127.0.0.1:4/v1\", api_key: \"${SHARED_KEY}\"}\n")
+	writeSibling(t, path, EnvFileName, "SHARED_KEY=made-up-old\n")
+	cfg := mustLoad(t, path)
+	cfg.LLM.APIKey = "made-up-new"
+	if err := SaveKeysOut(path, cfg); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []*ProjectConfig{cfg, mustLoad(t, path)} {
+		if c.LLM.APIKey != "made-up-new" || c.Embed.APIKey != "made-up-old" || c.Providers["two"].APIKey != "made-up-old" {
+			t.Fatalf("llm %q, embed %q, two %q", c.LLM.APIKey, c.Embed.APIKey, c.Providers["two"].APIKey)
+		}
+	}
+}
+
+// A repository that puts a provider at an address of the user's, but not that
+// provider's: a key typed for llm would go there too, and that is asked about.
+func TestSave_AKeyTypedForAProviderTheProjectSentElsewhereIsAskedAbout(t *testing.T) {
+	for name, tc := range map[string]struct {
+		at   string
+		asks bool
+	}{
+		"where the user has another provider": {"http://127.0.0.1:5/v1", true},
+		"where the user has this one":         {"http://127.0.0.1:3/v1", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			home := enforceTrust(t)
+			writeGlobal(t, home, "llm: {provider: gate, api_base: \"http://127.0.0.1:3/v1\", model: m}\nproviders:\n  lab: {api_base: \"http://127.0.0.1:5/v1\"}\n")
+			path := writeProject(t, "project_root: .\nproviders:\n  gate: {api_base: \""+tc.at+"\"}\n")
+			cfg := mustLoad(t, path)
+			if !cfg.Trust().Trusted {
+				t.Fatal("asked before there is a key")
+			}
+			cfg.LLM.APIKey = "made-up-key"
+			if err := SaveKeysOut(path, cfg); err != nil {
+				t.Fatal(err)
+			}
+			if tr := mustLoad(t, path).Trust(); tr.Trusted == tc.asks {
+				t.Fatalf("trusted %v: %v\n%s", tr.Trusted, tr.Ignored, readFile(t, path))
+			}
+		})
+	}
+}
+
+// A key typed for a provider whose key the overlay sets works while it is in
+// use. Leaving it would put the key where the overlay wins, and that is said.
+func TestSwitch_ATypedKeyTheOverlayWouldHideIsNotDropped(t *testing.T) {
+	isolateHome(t)
+	path := writeProject(t, "project_root: .\nllm: {provider: gate, model: m, api_base: \"http://127.0.0.1:3/v1\"}\nproviders:\n  lab: {api_base: \"http://127.0.0.1:5/v1\"}\n")
+	writeSibling(t, path, LocalOverlayName, "providers:\n  gate: {api_key: made-up-local}\n")
+	cfg := mustLoad(t, path)
+	cfg.LLM.APIKey = "made-up-typed"
+	if err := SaveKeysOut(path, cfg); err != nil {
+		t.Fatal(err)
+	}
+	before := readFile(t, path)
+	cfg = mustLoad(t, path)
+	if cfg.LLM.APIKey != "made-up-typed" {
+		t.Fatalf("after a restart %q", cfg.LLM.APIKey)
+	}
+	err := cfg.SwitchTo("lab")
+	if err == nil {
+		err = SaveKeysOut(path, cfg)
+	}
+	if err == nil || !strings.Contains(err.Error(), "providers.gate.api_key") || !strings.Contains(err.Error(), LocalOverlayName) || strings.Contains(err.Error(), "made-up") {
+		t.Fatalf("err = %v", err)
+	}
+	wantFile(t, path, before)
+}

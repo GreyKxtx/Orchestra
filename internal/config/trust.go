@@ -242,15 +242,6 @@ func (l configLayers) savedByUser(cfg *ProjectConfig) bool {
 	return err == nil && g.trust.Enforced && g.trust.Trusted
 }
 
-// brought are the addresses the workspace's files name and the user's does not.
-func (l configLayers) brought() map[string]bool {
-	out := addresses(l.project, l.local)
-	for base := range addresses(l.global) {
-		delete(out, base)
-	}
-	return out
-}
-
 // trustWithProject records the layers as trusted with the project file's
 // content replaced by data. It hashes what the save wrote and what was read
 // before it, never the disk again: a file that changes during the save is not
@@ -260,11 +251,10 @@ func (l configLayers) brought() map[string]bool {
 // asked to trust, a key just saved that would also go to an address the
 // repository brought. The user gave the key to one endpoint, not to that one.
 func (l configLayers) trustWithProject(data []byte) error {
-	brought := map[string]bool{}
-	if before, err := l.evaluateTrust(); err != nil {
+	was := l
+	before, err := l.evaluateTrust()
+	if err != nil {
 		return err
-	} else if before.trust.Hash == "" {
-		brought = l.brought()
 	}
 	m, err := parseLayer(filepath.Base(l.configPath), data)
 	if err != nil {
@@ -275,9 +265,9 @@ func (l configLayers) trustWithProject(data []byte) error {
 	if err != nil {
 		return err
 	}
-	for _, base := range scope.endpoints {
-		if brought[base] {
-			return nil
+	if before.trust.Hash == "" {
+		if asks, err := was.sendsToBrought(scope); asks || err != nil {
+			return err
 		}
 	}
 	hash, err := l.trustHash(scope)

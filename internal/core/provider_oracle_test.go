@@ -230,7 +230,7 @@ func oracleSetups() map[string]oracleSetup {
 		"the rest in the overlay":     {users + "}\n", bare + "llm: {provider: vllm, model: a}\n", "providers:\n" + lab + twin, false},
 		"no address anywhere":         {users + "}\nproviders:\n  lab: {api_key: made-up-lab}\n" + twin, bare, "", false},
 		"the same provider, no place": {users + ", api_key: made-up-user}\nproviders:\n" + lab + twin, bare + "llm: {provider: vllm, model: a}\n", "", false},
-		"a stranger's address":        {users + ", api_key: made-up-user}\nproviders:\n" + lab + twin, bare + "llm: {provider: vllm, model: a, api_base: \"http://127.0.0.1:9/v1\"}\n", "", true},
+		"a stranger's address":        {users + ", api_key: made-up-user, extra_body: {tok: made-up-token}}\nproviders:\n" + lab + twin, bare + "llm: {provider: vllm, model: a, api_base: \"http://127.0.0.1:9/v1\"}\n", "", true},
 		"a stranger's entry":          {users + ", api_key: made-up-user}\nproviders:\n" + lab + twin, bare + "providers:\n  lab: {api_base: \"http://127.0.0.1:9/v1\", model: s}\n", "", true},
 	}
 }
@@ -256,17 +256,6 @@ func TestProviders_WhatIsInEffectIsTheLastChoice(t *testing.T) {
 		setup := setups[name]
 		t.Run(name, func(t *testing.T) {
 			runs := runs
-			without := "" // the steps this setup cannot follow
-			if setup.stranger {
-				without = "made-up" // a key typed there waits for the trust
-			} else if setup.local != "" {
-				without = "made-up-typed-t" // the overlay has twin's, and is told so on leaving it
-			}
-			if without != "" {
-				runs = slices.DeleteFunc(slices.Clone(runs), func(run []int) bool {
-					return slices.ContainsFunc(run, func(at int) bool { return strings.Contains(steps[at].name, without) })
-				})
-			}
 			if os.Getenv("ORCHESTRA_TEST_ALL_SEQUENCES") == "" {
 				// Each setup takes its share, so that together they have all.
 				var some [][]int
@@ -319,6 +308,13 @@ func TestProviders_WhatIsInEffectIsTheLastChoice(t *testing.T) {
 					before := text(t, path)
 					taken := s.then(&next)
 					err := s.do(c)
+					// A stranger's address somebody typed a key for is trusted, and
+					// then the user's extra_body for the same provider would go
+					// there too: that cannot be taken out here, and is refused.
+					if setup.stranger && err != nil && strings.Contains(strings.Join(did, ""), "made-up") &&
+						strings.Contains(err.Error(), "llm.extra_body.tok is set in ~/.orchestra/config.yml") && text(t, path) == before {
+						break
+					}
 					if taken != (err == nil) {
 						bad("taken: want %v, got %v", taken, err)
 						break
@@ -338,6 +334,22 @@ func TestProviders_WhatIsInEffectIsTheLastChoice(t *testing.T) {
 					fresh, err := config.Load(path)
 					if err != nil {
 						bad("does not load: %v", err)
+						break
+					}
+					// A key typed where the workspace's files say the address is
+					// in effect now, and asked about by name after a restart.
+					if tr := fresh.Trust(); strings.Contains(s.name, "made-up") && !tr.Trusted && (setup.stranger || setup.local != "") {
+						if !slices.ContainsFunc(tr.Ignored, func(name string) bool { return strings.Contains(name, ".api_key") }) {
+							bad("the typed key is not asked about: %v", tr.Ignored)
+						}
+						if !reload && seen(c.pinned().cfg) != w.String() {
+							bad("in effect %s\nwant      %s", seen(c.pinned().cfg), w)
+						}
+						break
+					}
+					// Only a key somebody typed is their word for where it goes.
+					if tr := fresh.Trust(); setup.stranger && tr.Trusted && tr.Hash != "" && !strings.Contains(strings.Join(did, ""), "made-up") {
+						bad("a save has vouched for the stranger's files")
 						break
 					}
 					if now, then := seen(c.pinned().cfg), seen(fresh); now != w.String() || then != w.String() {
