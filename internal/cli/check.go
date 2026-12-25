@@ -28,7 +28,8 @@ heavy to change, dependencies against architecture.layers of .orchestra.yml or
 across a boundary of its architecture.deny.
 
 The first check is what later ones are compared with, so what a change made
-worse stands apart as new. --accept <id> marks a finding as meant.`,
+worse stands apart as new. --accept <id> marks a finding as meant. Of a crossing
+that was seen before and whose file is gone it says that it was deleted.`,
 	Args: cobra.NoArgs,
 	RunE: runCheck,
 }

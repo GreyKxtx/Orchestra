@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/orchestra/orchestra/internal/arch"
 	"github.com/orchestra/orchestra/patch/fsutil"
@@ -70,7 +71,9 @@ func Last(root string) (*Report, error) {
 }
 
 // Accept takes a finding of the last check for what it is: it is shown apart,
-// with the reason, and counts for nothing.
+// with the reason, and counts for nothing. A crossing of a boundary that the last
+// check did not see is dropped instead: the person says that it is gone, not that
+// it is meant, and seen again it is new.
 func Accept(root, id, reason string) error {
 	running.Lock()
 	defer running.Unlock()
@@ -85,11 +88,21 @@ func Accept(root, id, reason string) error {
 	if reason == "" {
 		reason = "accepted"
 	}
-	for i := range b.Findings {
-		if b.Findings[i].ID == id {
+	is := func(k arch.Known) bool { return k.ID == id }
+	seen := last == nil || slices.ContainsFunc(last.Findings, func(f arch.Finding) bool { return f.ID == id })
+	for i, k := range b.Findings {
+		if is(k) {
+			if !seen && k.Kind == arch.KindBoundary {
+				b.Findings = slices.Delete(b.Findings, i, i+1)
+				return writeBaseline(root, b)
+			}
 			b.Findings[i].Accepted = reason
 			return writeBaseline(root, b)
 		}
+	}
+	if i := slices.IndexFunc(b.Lost, is); i >= 0 && !seen {
+		b.Lost = slices.Delete(b.Lost, i, i+1)
+		return writeBaseline(root, b)
 	}
 	if last != nil {
 		for _, f := range last.Findings {

@@ -31,11 +31,14 @@ func TestIgnoredWhole(t *testing.T) {
 			t.Fatalf("git %v: %v\n%s", args, err, out)
 		}
 	}
-	dirs := []string{"dist", "web/dist", "web/[x] y/dist", "kept/dist", "part/dist", "had/dist", "off/dist", "sub/dist", "holds/dist", "src"}
+	dirs := []string{"dist", "web/dist", "web/[x] y/dist", "kept/dist", "part/dist", "had/dist", "off/dist", "sub/dist", "holds/dist", "src", "self/.venv", "self/some", "self/index"}
 	write(".gitignore", "dist/\n!kept/dist/\npart/dist/*\n!/part/dist\noff/\n")
 	for _, d := range dirs {
 		write(d+"/deep/f.js", "")
 	}
+	write("self/.venv/.gitignore", "*\n")
+	write("self/some/.gitignore", "*\n!deep\n!f.js\n")
+	write("self/index/.gitignore", "*\n")
 	ask := func() map[string]bool {
 		t.Helper()
 		got, err := IgnoredWhole(t.Context(), root, dirs)
@@ -50,8 +53,8 @@ func TestIgnoredWhole(t *testing.T) {
 	run("", "init", "-q")
 	run("sub", "init", "-q")
 	run("holds/dist/deep", "init", "-q")
-	run("", "add", "-f", "had/dist/deep/f.js")
-	want := map[string]bool{"dist": true, "web/dist": true, "web/[x] y/dist": true}
+	run("", "add", "-f", "had/dist/deep/f.js", "self/index/deep/f.js")
+	want := map[string]bool{"dist": true, "web/dist": true, "web/[x] y/dist": true, "self/.venv": true}
 	if got := ask(); !reflect.DeepEqual(got, want) {
 		t.Errorf("%v, want %v", got, want)
 	}
@@ -61,6 +64,11 @@ func TestIgnoredWhole(t *testing.T) {
 	delete(want, "web/dist")
 	if got := ask(); !reflect.DeepEqual(got, want) {
 		t.Errorf("%v, want %v", got, want)
+	}
+
+	// The project may be a folder of the repository.
+	if got, err := IgnoredWhole(t.Context(), filepath.Join(root, "self"), []string{".venv", "some", "index"}); err != nil || !reflect.DeepEqual(got, map[string]bool{".venv": true}) {
+		t.Errorf("%v, %v", got, err)
 	}
 
 	was := repositoryLook

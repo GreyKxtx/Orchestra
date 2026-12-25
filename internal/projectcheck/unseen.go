@@ -30,6 +30,7 @@ type unseenBoundary struct {
 type notedBoundary struct {
 	arch.Boundary
 	folders []string
+	hiding  []string // those of them under From: only there can a crossing be
 }
 
 func (u unseen) any() bool { return u.stale != "" || len(u.boundaries) > 0 }
@@ -46,9 +47,14 @@ func (u unseen) mayHave(k arch.Known) bool {
 	return u.stale != "" || crosses(k, deny)
 }
 
-// partly reports a crossing of a boundary with code under it that was not read.
+// partly reports a crossing of a boundary with code under its From that was not
+// read.
 func (u unseen) partly(k arch.Known) bool {
-	return u.mayHave(k) || k.Kind == arch.KindBoundary && slices.ContainsFunc(u.noted, func(b notedBoundary) bool { return crosses(k, []arch.Boundary{b.Boundary}) })
+	return u.mayHave(k) || k.Kind == arch.KindBoundary && slices.ContainsFunc(u.noted, func(b notedBoundary) bool { return b.mayHide(k) })
+}
+
+func (b notedBoundary) mayHide(k arch.Known) bool {
+	return len(b.hiding) > 0 && crosses(k, []arch.Boundary{b.Boundary})
 }
 
 // holds reports a crossing not found that cannot be called mended. Beside a
@@ -57,13 +63,26 @@ func (u unseen) holds(k arch.Known) bool {
 	return u.mayHave(k) || u.partly(k) && len(u.outOfSight(k)) > 0
 }
 
-// lose makes the boundaries a crossing was lost at ones not checked whole.
-func (u *unseen) lose(k arch.Known) {
+// lose makes the boundaries these crossings were lost at ones not checked whole.
+func (u *unseen) lose(lost []arch.Known) {
 	for _, b := range u.noted {
-		if !crosses(k, []arch.Boundary{b.Boundary}) {
+		var names, folders []string
+		for _, k := range lost {
+			if b.mayHide(k) {
+				names = append(names, fmt.Sprintf("%s (%s)", k.Subject, k.ID))
+			}
+		}
+		if len(names) == 0 {
 			continue
 		}
-		why := fmt.Sprintf("%s was there, and its file is gone: it may be in %q now, so check once without that folder", k.Subject, b.folders[0])
+		if n := len(names) - maxWhy; n > 0 {
+			names = append(names[:maxWhy], fmt.Sprintf("%d more", n))
+		}
+		for _, f := range b.hiding {
+			folders = append(folders, fmt.Sprintf("%q", f))
+		}
+		why := fmt.Sprintf("%s: seen before, and the file is gone; it may be in %s now. If it was deleted, a person can say so with \"orchestra check --accept <id>\", or check once without all of these folders",
+			strings.Join(names, ", "), strings.Join(folders, ", "))
 		if i := slices.IndexFunc(u.boundaries, func(x unseenBoundary) bool { return x.ID() == b.ID() }); i >= 0 {
 			u.boundaries[i].why = append(u.boundaries[i].why, why)
 		} else {
@@ -145,12 +164,12 @@ func unseenOf(ctx context.Context, o Options, sources []source, links []ckg.Impo
 	if err != nil {
 		return u, fmt.Errorf("look for code that is not read: %w", err)
 	}
-	outputs, err := buildsOutputs(ctx, o.Root, code)
+	outputs, late, err := buildsOutputs(ctx, o.Root, code)
 	if err != nil {
 		return u, err
 	}
 	for _, b := range o.Rules.Deny {
-		var why, folders []string
+		var why, folders, hiding []string
 		var unread []ckg.Unread
 		sides := []string{b.From, b.To}
 		matched := unitsOn(sides, sources)
@@ -163,13 +182,16 @@ func unseenOf(ctx context.Context, o Options, sources []source, links []ckg.Impo
 				// A side needs code that was read.
 				if x.Output && outputs[x.Path] && matched[i] {
 					folders = append(folders, x.Path)
+					if i == 0 && sideOf(x.Path, sides) == 0 {
+						hiding = append(hiding, x.Path)
+					}
 				} else {
 					unread = append(unread, x)
 				}
 			}
 		}
 		if len(folders) > 0 {
-			u.noted = append(u.noted, notedBoundary{b, folders})
+			u.noted = append(u.noted, notedBoundary{Boundary: b, folders: folders, hiding: hiding})
 		}
 		for _, s := range sources {
 			// The graph keeps what it had of a file it cannot read any more.
@@ -177,7 +199,7 @@ func unseenOf(ctx context.Context, o Options, sources []source, links []ckg.Impo
 				unread = append(unread, ckg.Unread{Path: s.Path, Why: ckg.UnreadFailed})
 			}
 		}
-		why = append(why, whyUnread(unread)...)
+		why = append(why, whyUnread(unread, late)...)
 		if why = append(why, whyUnplaced(o.Root, b, links, folders)...); len(why) > 0 {
 			u.boundaries = append(u.boundaries, unseenBoundary{b, why})
 		}
@@ -243,7 +265,8 @@ var unreadText = map[ckg.UnreadWhy]string{
 }
 
 // whyUnread names the first few places, and the languages by their files.
-func whyUnread(list []ckg.Unread) (out []string) {
+// late says that git had no time to tell a build's output.
+func whyUnread(list []ckg.Unread, late bool) (out []string) {
 	const most = 3
 	slices.SortStableFunc(list, func(a, b ckg.Unread) int { return strings.Compare(a.Path, b.Path) })
 	list = slices.CompactFunc(list, func(a, b ckg.Unread) bool { return a.Path == b.Path })
@@ -257,7 +280,10 @@ func whyUnread(list []ckg.Unread) (out []string) {
 		}
 		if places++; places <= most {
 			text := unreadText[x.Why]
-			if x.Output {
+			switch {
+			case x.Output && late:
+				text += fmt.Sprintf(", and git did not say in time (%s) whether it is one: check again", gitWait)
+			case x.Output:
 				text += ", and git does not say that it is one"
 			}
 			out = append(out, fmt.Sprintf("%q was not read (%s)", x.Path, text))
