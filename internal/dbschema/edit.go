@@ -125,8 +125,8 @@ var NoteCodes = []string{
 }
 
 // Propose gives a migration that does the edits, one after another, to the
-// database dbID; version is the Version it had when they were made. No file
-// that is there changes.
+// database dbID; version is the Version it had when they were made. No
+// migration that is there changes; the queries follow a field to its new name.
 //
 // The error is that of ctx or a *Refusal. The files are read again with the new
 // ones among them: a proposal is given only when that gives the schema that was
@@ -162,11 +162,19 @@ func (r *Reader) Propose(ctx context.Context, in Input, dbID, version string, ed
 	if !ok {
 		return nil, &Refusal{Code: RefuseNotVerified, Edit: -1}
 	}
-	out := &Proposal{Files: step.files, ByHand: e.hands(), Notes: e.notesWith(step)}
+	e.follow()
+	changed, refused := e.changed()
 	if p.stopped() {
 		return nil, p.err
 	}
-	if ok, err := e.verify(step, now); err != nil {
+	if refused != nil {
+		return nil, refused
+	}
+	out := &Proposal{Files: slices.Concat(step.files, changed), ByHand: e.hands(), Notes: e.notesWith(step)}
+	if p.stopped() {
+		return nil, p.err
+	}
+	if ok, err := e.verify(step, changed, now); err != nil {
 		return nil, err
 	} else if !ok {
 		return nil, &Refusal{Code: RefuseNotVerified, Edit: -1}
@@ -187,6 +195,11 @@ type editor struct {
 	byName  map[string]int
 	edited  map[int]bool // the tables that are the editor's own
 	renamed map[int]bool
+
+	was      map[int][]string    // of the tables that are edited, the names the fields have in the files, "" for a new one
+	splices  map[string][]splice // what changes in the files that are there
+	expected map[int]reading     // what the queries that are changed ask for then, by their number
+	asks     map[string]asking   // see index
 
 	up, down []string // statements; down in the order of up
 	hand     []Hand
@@ -228,6 +241,7 @@ func (p *project) editor(db *Database, n int) (*editor, *Refusal) {
 	e := &editor{
 		p: p, db: db, n: n, folder: folder, dialect: db.Dialect, s: newSchemaState(db.Dialect),
 		tables: slices.Clone(p.schemas[n].Tables), byName: map[string]int{}, edited: map[int]bool{}, renamed: map[int]bool{}, notes: map[string]bool{},
+		was: map[int][]string{}, splices: map[string][]splice{}, expected: map[int]reading{},
 	}
 	for i := range e.tables {
 		e.byName[foldAs(e.dialect, e.tables[i].Name)] = i
@@ -379,6 +393,9 @@ func (e *editor) edit(edit *Edit) *Refusal {
 	if !e.edited[n] {
 		e.edited[n] = true
 		e.tables[n] = ownTable(e.tables[n])
+		for _, c := range e.tables[n].Columns {
+			e.was[n] = append(e.was[n], c.Name)
+		}
 	}
 	t := &e.tables[n]
 	name, code := e.tableName(t)
@@ -387,7 +404,7 @@ func (e *editor) edit(edit *Edit) *Refusal {
 	}
 	switch edit.Kind {
 	case EditAddColumn:
-		return e.addColumn(t, name, edit)
+		return e.addColumn(n, name, edit)
 	case EditRenameColumn:
 		return e.renameColumn(n, name, edit)
 	}
@@ -438,7 +455,8 @@ func (e *editor) do(up, down string) {
 	e.up, e.down = append(e.up, up), append(e.down, down)
 }
 
-func (e *editor) addColumn(t *Table, table string, edit *Edit) *Refusal {
+func (e *editor) addColumn(n int, table string, edit *Edit) *Refusal {
+	t := &e.tables[n]
 	name, code := e.newName(t, edit.Column)
 	if code != "" {
 		return refuse(code, nil)
@@ -475,7 +493,7 @@ func (e *editor) addColumn(t *Table, table string, edit *Edit) *Refusal {
 	if col.Default != nil {
 		sql += " DEFAULT " + *col.Default
 	}
-	t.Columns = append(t.Columns, col)
+	t.Columns, e.was[n] = append(t.Columns, col), append(e.was[n], "")
 	e.do("ALTER TABLE "+table+" ADD COLUMN "+sql+";", "ALTER TABLE "+table+" DROP COLUMN "+name.sql+";")
 	if e.dialect == SQLite || e.dialect == "" {
 		e.notes[NoteRollbackNeedsSQLite] = true
@@ -561,18 +579,19 @@ func (e *editor) renameColumn(n int, table string, edit *Edit) *Refusal {
 		return refuse(RefuseInUse, &at)
 	}
 
-	e.uses(t.Name, func(u *Use) bool { return e.same(u.Column, old) || u.Column == "*" && u.How != "write" })
-	for _, h := range e.db.ByHand {
-		if (h.Table == "" || e.same(h.Table, t.Name)) && (h.Column == "" || e.same(h.Column, old)) {
-			e.hand = append(e.hand, h)
+	if e.was[n][i] == old { // the files know no other name; their queries see to themselves, see follow
+		for _, h := range e.db.ByHand {
+			if (h.Table == "" || e.same(h.Table, t.Name)) && (h.Column == "" || e.same(h.Column, old)) {
+				e.hand = append(e.hand, h)
+			}
 		}
-	}
-	for _, g := range e.facts.routines {
-		if g.names[folded] {
-			e.hand = append(e.hand, Hand{Table: t.Name, Column: old, Reason: HandMention, At: g.at})
+		for _, g := range e.facts.routines {
+			if g.names[folded] {
+				e.hand = append(e.hand, Hand{Table: t.Name, Column: old, Reason: HandMention, At: g.at})
+			}
 		}
+		e.copies(t.Name, old)
 	}
-	e.copies(t.Name, old)
 
 	e.renamed[n] = true
 	rename := func(list []string) {
@@ -914,13 +933,16 @@ func (e *editor) notesWith(step *newStep) (out []string) {
 
 // verify reads the project with the new files in it and compares what comes out
 // with what was asked for; then once more, with the way back as one more step.
-func (e *editor) verify(step *newStep, now time.Time) (bool, error) {
+func (e *editor) verify(step *newStep, changed []FileChange, now time.Time) (bool, error) {
 	before := e.p.schemas
 	after := slices.Clone(before)
 	after[e.n].Tables = e.tables
 	files, contents := slices.Clone(e.p.in.Files), map[string]string{}
 	for _, f := range step.files {
 		files, contents[f.Path] = append(files, f.Path), f.After
+	}
+	for _, f := range changed {
+		contents[f.Path] = f.After
 	}
 	in := Input{Files: files, Read: func(file string) ([]byte, error) {
 		if src, ok := contents[file]; ok {
@@ -931,10 +953,18 @@ func (e *editor) verify(step *newStep, now time.Time) (bool, error) {
 	known := e.p.now
 	reads := func(want []Database, steps int) (*project, bool, error) {
 		p := e.p.r.over(e.p.ctx, in, known)
-		got, _, err := p.describe()
-		if err != nil {
+		if len(e.expected) > 0 && steps == 1 {
+			dbs, err := p.read()
+			if err != nil {
+				return nil, false, err
+			}
+			if len(dbs) != len(want) || !e.followed(dbs[e.n].Queries) {
+				return nil, false, nil
+			}
+		} else if _, _, err := p.describe(); err != nil {
 			return nil, false, err
 		}
+		got := p.schemas
 		known = p.now
 		if len(got) != len(want) {
 			return nil, false, nil

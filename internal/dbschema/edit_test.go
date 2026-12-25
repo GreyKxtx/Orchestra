@@ -558,7 +558,7 @@ func TestPropose_ByHand(t *testing.T) {
 		edit Edit
 		want string
 	}{
-		{Edit{Kind: EditRenameColumn, Table: "a", Column: "b", To: "d"}, "copy db/schema.sql a (id ; view m/1_x.sql b; view m/1_x.sql a; query s/s.go b"},
+		{Edit{Kind: EditRenameColumn, Table: "a", Column: "b", To: "d"}, "copy db/schema.sql a (id ; view m/1_x.sql b; view m/1_x.sql a"},
 		{Edit{Kind: EditAddColumn, Table: "a", Column: "d", Type: "text"}, "copy db/schema.sql a (id ; query s/s.go a"},
 		{Edit{Kind: EditDropIndex, Table: "a", Index: "a_b"}, "copy db/schema.sql a (id ; mention db/schema.sql a_b; mention s/s.go a_b"},
 	} {
@@ -603,7 +603,7 @@ func TestPropose_LooksAtWhatItMade(t *testing.T) {
 		}
 		step, _ := e.folder.next("x", editTime, e.up, e.down)
 		spoil(e, step)
-		if ok, err := e.verify(step, editTime); err != nil || ok != (name == "nothing") {
+		if ok, err := e.verify(step, nil, editTime); err != nil || ok != (name == "nothing") {
 			t.Errorf("%s: %v %v", name, ok, err)
 		}
 	}
