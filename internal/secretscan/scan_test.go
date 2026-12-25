@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 )
 
@@ -56,65 +57,95 @@ func leaks(text, value string, limit int) string {
 	return ""
 }
 
-type knownKind struct{ kind, value string }
+type knownKind struct {
+	kind, value string
+	known       bool // a source says that keys of this kind look so
+}
 
 func knownKinds() []knownKind {
 	n := func(size int, seed uint32) string { return noise(letters, size, seed) }
+	hex := func(size int, seed uint32) string { return noise(hexes, size, seed) }
+	caps := func(size int, seed uint32) string { return noise(uppers+"234567", size, seed) }
+	uuid := hex(8, 60) + "-" + hex(4, 61) + "-" + hex(4, 62) + "-" + hex(4, 63) + "-" + hex(12, 64)
 	return []knownKind{
-		{"anthropic", "sk-" + "ant-api03-" + n(80, 1)},
-		{"openai", "sk-" + "proj-" + n(90, 2)},
-		{"openai", "sk-" + "svcacct-" + n(60, 3)},
-		{"openrouter", "sk-" + "or-v1-" + noise(hexes, 64, 4)},
-		{"model_key", "sk-" + n(48, 5)},
-		{"model_key", "sk-" + noise(hexes, 32, 6)},
-		{"model_key", "sk-" + "ab-" + noise(hexes, 8, 7) + "-" + noise(hexes, 4, 8) + "-" + noise(hexes, 4, 9) + "-" + noise(hexes, 12, 10)},
-		{"google", "AI" + "za" + n(35, 7)},
-		{"groq", "gs" + "k_" + n(52, 8)},
-		{"xai", "xa" + "i-" + n(80, 9)},
-		{"huggingface", "h" + "f_" + n(34, 10)},
-		{"replicate", "r" + "8_" + n(37, 11)},
-		{"perplexity", "pp" + "lx-" + n(48, 12)},
-		{"nvidia", "nv" + "api-" + n(64, 13)},
-		{"aws", "AK" + "IA" + noise(uppers+"234567", 16, 14)},
-		{"aws", "AS" + "IA" + noise(uppers+"234567", 16, 15)},
-		{"google", "GOC" + "SPX-" + n(28, 16)},
-		{"google", "ya" + "29." + n(80, 17)},
-		{"azure", "8Q" + "~" + n(34, 18)},
-		{"alibaba", "LT" + "AI" + n(20, 19)},
-		{"digitalocean", "do" + "p_v1_" + noise(hexes, 64, 20)},
-		{"databricks", "da" + "pi" + noise(hexes, 32, 21)},
-		{"vault", "hv" + "s." + n(40, 22)},
-		{"supabase", "sb" + "p_" + noise(hexes, 40, 23)},
-		{"github", "gh" + "p_" + n(36, 24)},
-		{"github", "gh" + "s_" + n(36, 25)},
-		{"github", "github" + "_pat_" + n(22, 26) + "_" + n(59, 27)},
-		{"gitlab", "gl" + "pat-" + n(20, 28)},
-		{"bitbucket", "AT" + "BB" + n(32, 29)},
-		{"atlassian", "ATA" + "TT3" + n(120, 30)},
-		{"npm", "np" + "m_" + n(36, 31)},
-		{"pypi", "py" + "pi-" + "AgE" + n(80, 32)},
-		{"gems", "ruby" + "gems_" + noise(hexes, 48, 33)},
-		{"docker", "dck" + "r_pat_" + n(27, 34)},
-		{"stripe", "sk" + "_live_" + n(24, 35)},
-		{"stripe", "rk" + "_test_" + n(24, 36)},
-		{"stripe", "wh" + "sec_" + n(32, 37)},
-		{"square", "sq0" + "csp-" + n(43, 38)},
-		{"shopify", "shp" + "at_" + noise(hexes, 32, 39)},
-		{"razorpay", "rzp" + "_live_" + n(14, 40)},
-		{"braintree", "access_token$" + "production$" + noise(lowers+digits, 16, 41) + "$" + noise(hexes, 32, 42)},
-		{"yookassa", "li" + "ve_" + n(43, 43)},
-		{"slack", "xo" + "xb-" + noise(digits, 12, 44) + "-" + n(24, 45)},
-		{"sendgrid", "S" + "G." + n(22, 46) + "." + n(43, 47)},
-		{"private_key", pemKey("", "\n")},
-		{"private_key", pemKey("RSA ", "\n")},
-		{"jwt", jwt()},
+		{"anthropic", "sk-" + "ant-api03-" + n(93, 1) + "AA", true},
+		{"openai", "sk-" + "proj-" + n(74, 2) + "T3Blbk" + "FJ" + n(74, 3), true},
+		{"openai", "sk-" + "svcacct-" + n(58, 3) + "T3Blbk" + "FJ" + n(58, 4), true},
+		{"openai", "sk-" + n(20, 5) + "T3Blbk" + "FJ" + n(20, 6), true},
+		{"openrouter", "sk-" + "or-v1-" + hex(64, 4), true},
+		{"model_key", "sk-" + n(48, 5), false},
+		{"model_key", "sk-" + hex(32, 6), false},
+		{"model_key", "sk-" + "ab-" + uuid, false},
+		{"google", "AI" + "za" + n(35, 7), true},
+		{"groq", "gs" + "k_" + n(52, 8), false},
+		{"xai", "xa" + "i-" + n(80, 9), false},
+		{"huggingface", "h" + "f_" + noise(lowers+uppers, 34, 10), true},
+		{"replicate", "r" + "8_" + n(37, 11), true},
+		{"perplexity", "pp" + "lx-" + n(48, 12), true},
+		{"nvidia", "nv" + "api-" + n(64, 13), true},
+		{"aws", "AK" + "IA" + caps(16, 14), true},
+		{"aws", "AS" + "IA" + caps(16, 15), true},
+		{"aws", "AB" + "IA" + caps(16, 16), true},
+		{"aws", "AC" + "CA" + caps(16, 17), true},
+		{"aws", "AB" + "SK" + n(112, 18), true},
+		{"google", "GOC" + "SPX-" + n(28, 16), false},
+		{"google", "ya" + "29." + n(80, 17), false},
+		{"azure", "abc" + "8Q" + "~" + n(31, 18), true},
+		{"azure", "UR" + "R7Q" + "~" + n(34, 19), true},
+		{"azure", "x1~" + "8Q" + "~" + n(33, 20), true},
+		{"alibaba", "LT" + "AI" + n(20, 19), true},
+		{"digitalocean", "do" + "p_v1_" + hex(64, 20), true},
+		{"databricks", "da" + "pi" + hex(32, 21), true},
+		{"vault", "hv" + "s." + n(95, 22), true},
+		{"supabase", "sb" + "p_" + hex(40, 23), true},
+		{"supabase", "sb_" + "secret_" + n(22, 23) + "_" + n(8, 24), true},
+		{"github", "gh" + "p_" + n(36, 24), true},
+		{"github", "gh" + "s_" + n(36, 25), true},
+		{"github", "github" + "_pat_" + n(22, 26) + "_" + n(59, 27), true},
+		{"gitlab", "gl" + "pat-" + n(20, 28), true},
+		{"gitlab", "gl" + "cbt-" + "64_" + n(20, 29), true},
+		{"gitlab", "gl" + "ft-" + n(20, 30), true},
+		{"gitlab", "gl" + "imt-" + n(25, 31), true},
+		{"gitlab", "gl" + "soat-" + n(20, 32), true},
+		{"gitlab", "gl" + "rtr-" + n(20, 33), true},
+		{"gitlab", "gl" + "ffct-" + n(20, 34), true},
+		{"gitlab", "gl" + "oas-" + n(64, 35), true},
+		{"gitlab", "gl" + "agent-" + n(50, 36), true},
+		{"gitlab", "gl" + "wt-" + n(20, 37), true},
+		{"gitlab", "gl" + "jsrt-" + n(20, 38), true},
+		{"gitlab", "gl" + "hcat-" + n(20, 39), true},
+		{"bitbucket", "AT" + "BB" + n(32, 29), true},
+		{"bitbucket", "ATC" + "TT3" + n(120, 30), true},
+		{"atlassian", "ATA" + "TT3" + n(186, 30), true},
+		{"npm", "np" + "m_" + n(36, 31), true},
+		{"pypi", "py" + "pi-" + "AgE" + "IcHlwaS5vcmc" + n(80, 32), true},
+		{"gems", "ruby" + "gems_" + hex(48, 33), true},
+		{"docker", "dck" + "r_pat_" + n(27, 34), true},
+		{"docker", "dck" + "r_oat_" + n(27, 35), true},
+		{"stripe", "sk" + "_live_" + n(24, 35), true},
+		{"stripe", "sk" + "_prod_" + n(24, 34), true},
+		{"stripe", "rk" + "_test_" + n(24, 36), true},
+		{"stripe", "wh" + "sec_" + n(32, 37), true},
+		{"square", "sq0" + "atp-" + n(22, 38), true},
+		{"square", "EA" + "AA" + n(60, 39), true},
+		{"square", "sq0" + "csp-" + n(43, 38), false},
+		{"shopify", "shp" + "at_" + hex(32, 39), true},
+		{"braintree", "access_token$" + "production$" + noise(lowers+digits, 16, 41) + "$" + hex(32, 42), false},
+		{"yookassa", "li" + "ve_" + n(43, 43), false},
+		{"mailgun", "ke" + "y-" + hex(32, 44), false},
+		{"slack", "xo" + "xb-" + noise(digits, 12, 44) + "-" + n(24, 45), true},
+		{"slack", "xo" + "xe-" + "1-" + n(146, 46), true},
+		{"sendgrid", "S" + "G." + n(22, 46) + "." + n(43, 47), true},
+		{"private_key", pemKey("", "\n"), true},
+		{"private_key", pemKey("RSA ", "\n"), true},
+		{"jwt", jwt(), true},
 	}
 }
 
 func TestMask_KnownKindsAreHidden(t *testing.T) {
 	for i, c := range knownKinds() {
 		// In a string, after an escape, alone in a comment, and percent-encoded before.
-		for _, frame := range []string{`x := "%s"`, `s = "line\n%s"`, "// %s", "see ?a%%3D%s here"} {
+		for _, frame := range []string{`x := "%s"`, `s = "line\n%s"`, "// %s", "see ?a%%3D%s here", `"\u0022%s"`, "\x1b[32m%s\x1b[0m"} {
 			text := strings.ReplaceAll(strings.Replace(frame, "%s", c.value, 1), "%%", "%")
 			for _, path := range []string{"main.go", ""} {
 				masked, hidden := Mask(path, text)
@@ -128,7 +159,7 @@ func TestMask_KnownKindsAreHidden(t *testing.T) {
 					t.Errorf("%d %s in %q: the mark does not name the kind", i, c.kind, frame)
 				}
 				found := Find(path, text)
-				if len(found) != 1 || found[0].Kind != c.kind || !found[0].Known || found[0].Example {
+				if len(found) != 1 || found[0].Kind != c.kind || found[0].Known != c.known || found[0].Example {
 					t.Errorf("%d %s in %q: found %+v", i, c.kind, frame, found)
 				}
 			}
@@ -224,6 +255,9 @@ func TestMask_NamedValues(t *testing.T) {
 		{"a.go", `dsn := "host=db password=%s"`},
 		{"a.go", `s := "host=x\ntoken=%s"`},
 		{"a.go", `s := "\tapi_key=%s"`},
+		{"a.go", `s := "a=1\u0026token=%s"`},
+		{"a.go", `s := "a%3D1%26token=%s"`},
+		{"a.log", "\x1b[32mtoken=%s"},
 		{"a.json", `{"Authorization": "%s"}`},
 		{"a.ts", `const password: string = '%s';`},
 		{"a.py", `PASSWORD = """%s"""`},
@@ -442,5 +476,194 @@ func BenchmarkMask(b *testing.B) {
 				Mask("a.go", text)
 			}
 		})
+	}
+}
+
+func TestMask_IdentifiersAreNoKeys(t *testing.T) {
+	for _, c := range []struct{ path, text string }{
+		{"a.py", "def test_authentication_fails_when_token_is_expired_2(self):"},
+		{"a.py", "live_updates_are_sent_to_the_client_when_v2_is_on = 1"},
+		{"a.c", "gsk_vulkan_image_new_for_d3d12_resource(gsk_gl_shader_args_builder_set_vec2(a))"},
+		{"a.css", ".sk-cube-grid-animation-delay-2, .sk-folding-cube-item-number2 {}"},
+		{"a.go", "x := npm_config_registry_for_version_2 + hf_transformers_model_name_v2"},
+		{"a.go", "const EnvToken = \"GITHUB_TOKEN\""},
+		{"a.go", "const EnvSecret = \"SERVICE_CREDENTIALS\""},
+		{"a.go", "const HeaderAuthorization = \"Authorization\""},
+		{"a.sh", "TOKEN=`cat /run/token`"},
+	} {
+		if masked, _ := Mask(c.path, c.text); masked != c.text {
+			t.Errorf("%q became %q", c.text, masked)
+		}
+	}
+}
+
+func TestMask_ValueOnTheNextLine(t *testing.T) {
+	const word = "hunter2" + "hunter"
+	for _, c := range []struct{ path, frame string }{
+		{"a.ts", "const apiToken =\n  \"%s\";"},
+		{"a.ts", "x = {\n  password:\n    \"%s\",\n}"},
+		{"a.json", "{\"password\":\r\n \"%s\"}"},
+		{"a.py", "password = (\n    '%s'\n)"},
+		{"a.py", "password = \\\n    '%s'"},
+		{"a.go", "const apiToken string =\n\t\"%s\""},
+		{"a.ts", "const token = process.env.API_TOKEN || \"%s\";"},
+		{"a.ts", "const token = process.env.API_TOKEN ??\n  '%s';"},
+		{"a.ts", "const token = process.env['API_TOKEN'] || '%s';"},
+		{"a.py", "token = os.getenv('API_TOKEN') or '%s'"},
+	} {
+		text := strings.Replace(c.frame, "%s", word, 1)
+		if masked, hidden := Mask(c.path, text); masked != strings.Replace(c.frame, "%s", "‹скрыто:named›", 1) || hidden != 1 {
+			t.Errorf("%s: %q, %d hidden", c.path, masked, hidden)
+		}
+	}
+	for _, text := range []string{"password:\n  \"min_length\": 8\n", "token:\n  'a': 1\n"} {
+		if masked, _ := Mask("a.yaml", text); masked != text {
+			t.Errorf("%q became %q", text, masked)
+		}
+	}
+}
+
+func TestMask_DollarByLanguage(t *testing.T) {
+	const mark = "‹скрыто:named›"
+	for _, c := range []struct{ path, text, want string }{
+		{"a.go", `password := "$ecret` + `pass"`, `password := "` + mark + `"`},
+		{"a.go", `password := "$uper` + `Man"`, `password := "` + mark + `"`},
+		{"a.go", `password := "Your$` + `ecret"`, `password := "` + mark + `"`},
+		{"a.json", `{"password":"$ecret` + `pass"}`, `{"password":"` + mark + `"}`},
+		{"a.toml", `password = "$ecret` + `pass"`, `password = "` + mark + `"`},
+		{"a.sh", `PASSWORD='$ecret` + `pass'`, `PASSWORD='` + mark + `'`},
+		{"a.php", `$password = '$ecret` + `pass';`, `$password = '` + mark + `';`},
+		{"a.yaml", "password: $ecret" + "pass", "password: " + mark},
+		{"a.sh", `PASSWORD="$db_password"`, ""},
+		{"a.php", `$password = "$secret";`, ""},
+		{"a.kt", `val token = "$token"`, ""},
+		{".env", `DB_PASSWORD="$OTHER_NAME"`, ""},
+		{"a.yaml", "password: $DB_PASS", ""},
+		{"README.md", `DB_PASSWORD="$OTHER_NAME" ./run`, ""},
+		{"a.ts", "const token = `${prefix}`", ""},
+		{"a.go", `cmd := "password=$DB_PASS ./run"`, ""},
+	} {
+		if c.want == "" {
+			c.want = c.text
+		}
+		if masked, _ := Mask(c.path, c.text); masked != c.want {
+			t.Errorf("%s: %q became %q", c.path, c.text, masked)
+		}
+	}
+}
+
+func TestMask_Addresses(t *testing.T) {
+	commit, key := noise(hexes, 40, 70), noise(letters, 40, 71)
+	for _, text := range []string{
+		"https://github.com/x/y/commit/" + commit,
+		"https://github.com/x/y/blob/" + commit + "/a/b.go#L3",
+		"see https://github.com/x/y/tree/" + commit + " there",
+		"https://raw.githubusercontent.com/x/y/" + commit + "/README.md",
+		"https://github.com/x/y/compare/" + commit + "..." + noise(hexes, 40, 72),
+		"http://h:8080?email=a@b",
+		"http://localhost:8080#x@y",
+		"fetch(`http://localhost:${port}/users/@me`)",
+		"get(\"http://127.0.0.1:%d/users/a@b\")",
+	} {
+		if masked, _ := Mask("a.go", text); masked != text {
+			t.Errorf("%q became %q", text, masked)
+		}
+	}
+	text := "https://host.example/some/long/path/of/words/" + key + "/more?x=1"
+	if masked, _ := Mask("a.go", text); masked != strings.Replace(text, key, "‹скрыто:random›", 1) {
+		t.Errorf("only the key must go: %q", masked)
+	}
+	if masked, hidden := Mask("a.go", "http://u:8080"+"abc@h/x"); hidden != 1 {
+		t.Errorf("a password of digits first: %q", masked)
+	}
+}
+
+func TestMask_ChecksumIsNamedSo(t *testing.T) {
+	hex32, hex40, hex64 := noise(hexes, 32, 80), noise(hexes, 40, 81), noise(hexes, 64, 82)
+	for _, text := range []string{
+		`hashKey := "` + hex64 + `"`,
+		`HashKey: []byte("` + hex32 + `"),`,
+		`rehash(1); k := "` + hex64 + `"`,
+		`{"commit":"abc","sessionid":"` + hex40 + `"}`,
+		`passwordHash := "` + hex64 + `"`,
+		`x := "` + hex32 + `" // the hash`,
+	} {
+		if masked, hidden := Mask("a.go", text); hidden != 1 {
+			t.Errorf("%q", masked)
+		}
+	}
+	for _, text := range []string{
+		`const wantSHA256 = "` + hex64 + `"`,
+		`{"commit": "` + hex40 + `", "file_hash":"` + hex64 + `"}`,
+		`digest := "sha256:` + hex64 + `"`,
+		"git show commit " + hex40,
+		"sha256sum: " + hex64,
+		"image: a@sha256:" + hex64,
+	} {
+		if masked, _ := Mask("a.go", text); masked != text {
+			t.Errorf("%q became %q", text, masked)
+		}
+	}
+}
+
+func TestMask_PublicKeysStay(t *testing.T) {
+	body := make([]string, 30)
+	for i := range body {
+		body[i] = noise(letters+"+/", 64, uint32(100+i))
+	}
+	lines := strings.Join(body, "\n")
+	for _, text := range []string{
+		"-----BEGIN CERTIFICATE-----\n" + lines + "\n-----END CERTIFICATE-----\n",
+		"-----BEGIN PUBLIC KEY-----\n" + lines + "\n-----END PUBLIC KEY-----\n",
+		"ca := \"-----BEGIN CERTIFICATE-----\\n" + strings.Join(body, "\\n") + "\\n-----END CERTIFICATE-----\"",
+		"ssh-ed25519 AAAAC3Nza" + noise(letters, 60, 5) + " me@host",
+		"ssh-rsa AAAAB3Nza" + noise(letters+"+/", 360, 6) + "== me@host",
+		"ecdsa-sha2-nistp256 AAAAE2Vj" + noise(letters, 130, 7) + "=",
+	} {
+		if masked, hidden := Mask("a.txt", text); hidden != 0 {
+			t.Errorf("%.40q: %d hidden", text, hidden)
+		} else if found := Find("a.txt", text); masked != text || len(found) != 0 {
+			t.Errorf("%.40q: found %+v", text, found)
+		}
+	}
+	both := "-----BEGIN CERTIFICATE-----\n" + lines + "\n-----END CERTIFICATE-----\n" + pemKey("", "\n")
+	if found := Find("a.pem", both); len(found) != 1 || found[0].Kind != "private_key" {
+		t.Errorf("found %+v", found)
+	}
+}
+
+// The time grows with the text and not with its square: from every name a
+// value could be read again to the end of a line that never ends.
+func TestMask_LongLinesTakeNoLongTime(t *testing.T) {
+	const size = 1 << 19
+	repeat := func(s string) string { return strings.Repeat(s, size/len(s)) }
+	for name, c := range map[string]struct{ path, text string }{
+		"one value":        {"a.go", `password = "` + repeat("ab12") + `"`},
+		"one env value":    {".env", "PASSWORD=" + repeat("ab12")},
+		"references":       {"a.yaml", repeat("token=$x ")},
+		"yaml names":       {"a.yaml", repeat("token:")},
+		"names in a chain": {"a.md", repeat("token=")},
+		"calls":            {"a.go", repeat("TOKEN=a(")},
+		"unclosed":         {"a.go", repeat(`token="`)},
+		"unclosed of two":  {"a.go", `token='` + repeat(`token="a\"`)},
+		"backticks":        {"a.go", repeat("token=`\n")},
+		"triple":           {"a.py", repeat(`token="""a`)},
+		"addresses":        {"a.go", repeat("a://a:")},
+		"prefixes":         {"a.go", repeat("sk-")},
+		"key headers":      {"a.go", repeat("-----BEGIN PRIVATE KEY-----")},
+		"public headers":   {"a.go", repeat("-----BEGIN CERTIFICATE-----")},
+		"slashes":          {"a.go", repeat("a1/")},
+		"json":             {"a.json", repeat(`{"password":"p4ss","token":x,`)},
+	} {
+		began := time.Now()
+		masked, _ := Mask(c.path, c.text)
+		took := time.Since(began)
+		t.Logf("%s: %v", name, took)
+		if took > 12*time.Second {
+			t.Errorf("%s: %v for half a MiB", name, took)
+		}
+		if strings.HasPrefix(name, "one") && strings.Contains(masked, "ab12") {
+			t.Errorf("%s: a part of it is left", name)
+		}
 	}
 }

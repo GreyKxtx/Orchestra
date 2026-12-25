@@ -2,7 +2,14 @@
 // the patterns of keys: whoever has to tell a key from other text asks here.
 //
 // It errs towards hiding. What it does not recognise stays in the text, so a
-// caller that sends text away must not promise that no secret is in it.
+// caller that sends text away must not promise that no secret is in it. Unless
+// the value has a known form or is a long random string, it does not see
+//   - a value handed to a call: Setenv("API_TOKEN", "v");
+//   - a value compared with: password == "v";
+//   - the text of an XML element: <password>v</password>;
+//   - a name and its value in fields of their own: {"name": "API_TOKEN", "value": "v"};
+//   - the members of a list: "tokens": ["v"];
+//   - a name execpolicy.IsSecretEnvName does not take for one: pwd, DB_PASS.
 package secretscan
 
 import (
@@ -113,6 +120,7 @@ func scan(path, text string) []span {
 	var found []span
 	found = appendPrivateKeys(found, text)
 	found = appendPrefixed(found, text)
+	found = appendEntra(found, text)
 	found = appendURLPasswords(found, text)
 	found = appendNamed(found, path, text)
 	found = appendRandom(found, path, text)
@@ -179,9 +187,8 @@ func merge(found []span) []span {
 	return spans
 }
 
-// maxValue is how far a value is read. Without a bound a file of one long line
-// would be read again from every name in it.
-const maxValue = 16 << 10
+// maxValue is how far a value of many lines is read.
+const maxValue = 64 << 10
 
 // reach is text from i, at most maxValue of it, not cut inside a character.
 func reach(text string, i int) string {
@@ -192,13 +199,16 @@ func reach(text string, i int) string {
 	return text[i:end]
 }
 
-// window is text from i to the end of its line, at most maxValue of it.
-func window(text string, i int) string {
-	rest := reach(text, i)
-	if end := strings.IndexByte(rest, '\n'); end >= 0 {
-		rest = strings.TrimSuffix(rest[:end], "\r")
+// lineEnd is where the line that holds i ends.
+func lineEnd(text string, i int) int {
+	end := strings.IndexByte(text[i:], '\n')
+	if end < 0 {
+		return len(text)
 	}
-	return rest
+	if end > 0 && text[i+end-1] == '\r' {
+		end--
+	}
+	return i + end
 }
 
 // syntax is how a file writes a value that has no quotes.
@@ -212,28 +222,68 @@ const (
 	yaml                 // name: the rest of the line, or a block below it
 )
 
-func syntaxOf(path string) syntax {
+// language is what the reader of values has to know about a file.
+type language struct {
+	syntax
+	name string // the extension, or "env", "make"
+}
+
+func languageOf(path string) language {
 	name := strings.ToLower(path[strings.LastIndexAny(path, `/\`)+1:])
 	switch {
 	case name == "":
-		return prose
-	case strings.HasPrefix(name, ".env") || strings.HasSuffix(name, ".env") || strings.HasPrefix(name, "makefile"):
-		return config
+		return language{prose, ""}
+	case strings.HasPrefix(name, ".env") || strings.HasSuffix(name, ".env"):
+		return language{config, "env"}
+	case strings.HasPrefix(name, "makefile"):
+		return language{config, "make"}
 	case strings.Contains(name, "dockerfile"):
-		return shell
+		return language{shell, ""}
 	}
-	switch name[strings.LastIndexByte(name, '.')+1:] {
+	ext := name[strings.LastIndexByte(name, '.')+1:]
+	switch ext {
 	case "yml", "yaml":
-		return yaml
-	case "toml", "ini", "cfg", "conf", "config", "properties", "json", "jsonc", "json5", "tfvars",
-		"npmrc", "pypirc", "netrc", "credentials", "mk":
-		return config
+		return language{yaml, ext}
+	case "json", "jsonc", "json5":
+		return language{config, "json"}
+	case "mk":
+		return language{config, "make"}
+	case "toml", "ini", "cfg", "conf", "config", "properties", "tfvars", "npmrc", "pypirc", "netrc", "credentials":
+		return language{config, ext}
 	case "sh", "bash", "zsh", "fish", "ps1", "bat", "cmd":
-		return shell
+		return language{shell, ext}
 	case "md", "markdown", "mdx", "txt", "rst", "adoc", "log":
-		return prose
+		return language{prose, ext}
 	}
-	return code
+	return language{code, ext}
+}
+
+// wraps says whether a value may stand on the line after its name.
+func (l language) wraps() bool { return l.syntax == code || l.syntax == prose || l.name == "json" }
+
+// references is what stands for a value from elsewhere between such quotes; 0
+// is no quotes. "$name" is a variable in some languages and a password that
+// begins with a dollar in the others. Where both are likely, only a name in
+// capitals is taken for a variable.
+func (l language) references(quote byte) *regexp.Regexp {
+	switch l.name {
+	case "php", "pl", "pm", "kt", "kts", "groovy", "gradle":
+		if quote == '"' {
+			return reAnyDollar
+		}
+		return reReference
+	case "dart", "make":
+		return reAnyDollar
+	}
+	switch {
+	case quote == '\'':
+		return reReference
+	case l.syntax == shell:
+		return reAnyDollar
+	case l.syntax == yaml, l.syntax == prose, l.name == "env", l.syntax == code && quote == 0:
+		return reCapitalDollar
+	}
+	return reReference
 }
 
 const typeName = `(?:&(?:'static )?)?[A-Za-z*\[][\w.*\[\]<>|? ]{0,60}`
@@ -241,9 +291,10 @@ const typeName = `(?:&(?:'static )?)?[A-Za-z*\[][\w.*\[\]<>|? ]{0,60}`
 var (
 	// From the end of a name to the opening quote of its value. A name in
 	// quotes is a key of a map; a bare one may have a type before the "=".
-	reQuoted = regexp.MustCompile("^(?:\\\\*[\"'`]\\]?[ \\t]*(?:=>|:=|[:=])|[ \\t]*(?:=>|:=|\\?=|[:=]|:?[ \\t]*" + typeName + "=))" +
-		`[ \t]*(?:\[\]byte\(|Some\(|String::from\(|Buffer\.from\(|SecretStr\()?[A-Za-z]{0,2}` + "(\\\\*)(\"\"\"|'''|[\"'`])")
-	rePlus = regexp.MustCompile("^[ \\t]*\\+[ \\t]*(?:\\r?\\n[ \\t]*)?[\"'`]")
+	// After "||" stands what is used when there is nothing by that name.
+	reQuoted  = quotedAfter(``, `[ \t]*`)
+	reWrapped = quotedAfter(`(?:\r?\n[ \t]*)?`, `[ \t]*(?:\\?\r?\n[ \t]*)?(?:\([ \t]*(?:\r?\n[ \t]*)?)?`)
+	rePlus    = regexp.MustCompile("^[ \\t]*\\+[ \\t]*(?:\\r?\\n[ \\t]*)?[\"'`]")
 
 	reAssign    = regexp.MustCompile(`^["']?[ \t]*(?:=>|:=|\?=|[:=])[ \t]*`)
 	reLineStart = regexp.MustCompile(`^[ \t]*(?:-[ \t]+)?(?:(?:export|set|ENV|ARG)[ \t]+)?["']?[^\s"'=#]*$`)
@@ -257,12 +308,18 @@ var (
 	reDotted    = regexp.MustCompile(`^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+$`)
 )
 
+func quotedAfter(wrap, gap string) *regexp.Regexp {
+	fallback := `|[ \t]*` + wrap + `(?:\|\||\?\?|\?:|or\b)`
+	return regexp.MustCompile("^(?:\\\\*[\"'`]\\]?\\)?(?:[ \\t]*(?:=>|:=|[:=])" + fallback + ")|[ \\t]*(?:=>|:=|\\?=|[:=]|:?[ \\t]*" + typeName + "=)" + fallback + ")" +
+		gap + `(?:\[\]byte\(|Some\(|String::from\(|Buffer\.from\(|SecretStr\()?[A-Za-z]{0,2}` + "(\\\\*)(\"\"\"|'''|[\"'`])")
+}
+
 // appendNamed adds the values given to the names of secrets.
 func appendNamed(found []span, path, text string) []span {
 	if isLockFile(path) {
 		return found // names of packages, not of secrets
 	}
-	how := syntaxOf(path)
+	lang := languageOf(path)
 	var line lineReader
 	for i := 0; i < len(text); {
 		if !isLetter(text[i]) && text[i] != '_' {
@@ -274,18 +331,20 @@ func appendNamed(found []span, path, text string) []span {
 			i++
 		}
 		if !isSecretName(text[start:i]) && !isAddressKey(text, start, i) {
-			// The letter of an escape before a name is not a part of it.
-			if start == 0 || text[start-1] != '\\' || strings.IndexByte("nrt", text[start]) < 0 || !isSecretName(text[start+1:i]) {
+			// The letters of an escape before a name are not a part of it.
+			escape := min(escapeLen(text, start), i-start)
+			if escape == 0 || !isSecretName(text[start+escape:i]) {
 				continue
 			}
-			start++
+			start += escape
 		}
 		end := start + len(strings.TrimRight(text[start:i], ".-"))
 		line.read(text, start)
-		if spans, ok := quotedValue(text, end, line.open); ok {
+		if spans, ok := quotedValue(lang, text, end, &line); ok {
 			found = append(found, spans...)
-		} else if from, to := bareValue(how, text, line, start, end); from < to {
-			found = appendValue(found, text, from, to)
+		} else if from, to := bareValue(lang, text, &line, start, end); from < to {
+			found = appendValue(found, text, from, to, lang.references(0))
+			i = max(i, to) // a name inside a value is a part of it
 		}
 	}
 	return found
@@ -300,7 +359,20 @@ func isAddressKey(text string, start, end int) bool {
 // the line and the quote that is open.
 type lineReader struct {
 	at, start int
+	end       int  // of the line, once it was asked for
 	open      byte // 0 outside of quotes
+}
+
+// endAfter is the end of the line that holds i. Names on one long line ask for
+// it again and again.
+func (l *lineReader) endAfter(text string, i int) int {
+	if l.end < l.at {
+		l.end = lineEnd(text, l.at)
+	}
+	if i <= l.end {
+		return l.end
+	}
+	return lineEnd(text, i)
 }
 
 func (l *lineReader) read(text string, to int) {
@@ -327,20 +399,27 @@ func (l *lineReader) read(text string, to int) {
 // quotedValue reads the value in quotes that follows a name ending at i, and
 // whatever is added to it. It says false when no quote follows, or when the
 // quote closes the string the name stands in: "token=" + t.
-func quotedValue(text string, i int, open byte) ([]span, bool) {
-	m := reQuoted.FindStringSubmatchIndex(text[i:min(len(text), i+256)])
+func quotedValue(lang language, text string, i int, line *lineReader) ([]span, bool) {
+	form := reQuoted
+	if lang.wraps() {
+		form = reWrapped
+	}
+	m := form.FindStringSubmatchIndex(text[i:min(len(text), i+256)])
 	if m == nil {
 		return nil, false
 	}
 	var found []span
 	closing := text[i+m[2] : i+m[5]] // with the backslashes of a string inside a string
 	i += m[5]
-	if len(closing) == 1 && closing[0] == open && (i == len(text) || strings.IndexByte(" \t\r\n+,;:.)]}`'\"", text[i]) >= 0) {
+	if closing == "`" && lang.syntax == shell {
+		return nil, true // what a command says
+	}
+	if len(closing) == 1 && closing[0] == line.open && (i == len(text) || strings.IndexByte(" \t\r\n+,;:.)]}`'\"", text[i]) >= 0) {
 		return nil, true
 	}
 	for {
-		end, after := closingQuote(text, i, closing)
-		found = appendValue(found, text, i, end)
+		end, after := closingQuote(text, i, closing, line)
+		found = appendValue(found, text, i, end, lang.references(closing[len(closing)-1]))
 		next := rePlus.FindString(text[after:min(len(text), after+256)])
 		if next == "" || len(closing) > 1 {
 			return found, true
@@ -352,14 +431,13 @@ func quotedValue(text string, i int, open byte) ([]span, bool) {
 
 // closingQuote is where the value that starts at i ends, and where the text
 // goes on after its quote.
-func closingQuote(text string, i int, closing string) (end, after int) {
-	rest := window(text, i)
+func closingQuote(text string, i int, closing string, line *lineReader) (end, after int) {
 	if closing == "`" || len(closing) == 3 && closing[0] != '\\' {
-		rest = reach(text, i)
-		if !strings.Contains(rest, closing) {
-			rest = window(text, i)
+		if at := strings.Index(reach(text, i), closing); at >= 0 {
+			return i + at, i + at + len(closing)
 		}
 	}
+	rest := text[i:line.endAfter(text, i)]
 	if len(closing) > 1 || closing == "`" {
 		if at := strings.Index(rest, closing); at >= 0 {
 			return i + at, i + at + len(closing)
@@ -383,13 +461,14 @@ func closingQuote(text string, i int, closing string) (end, after int) {
 
 // bareValue is where the value without quotes of the name text[start:end]
 // stands; nothing when there is none, or it is code.
-func bareValue(how syntax, text string, at lineReader, start, end int) (from, to int) {
-	line := window(text, end)
+func bareValue(lang language, text string, at *lineReader, start, end int) (from, to int) {
+	how := lang.syntax
 	if how == yaml {
 		if m := reYAMLValue.FindString(text[end:min(len(text), end+256)]); m != "" {
-			return trimmed(text, end+len(m), end+len(m)+len(window(text, end+len(m))))
+			return trimmed(text, end+len(m), lineEnd(text, end+len(m)))
 		}
 	}
+	line := text[end:max(end, at.endAfter(text, end))]
 	m := reAssign.FindString(line)
 	if m == "" {
 		return 0, 0
@@ -418,6 +497,10 @@ func bareValue(how syntax, text string, at lineReader, start, end int) (from, to
 	comment := reProseLine.MatchString(before) && (how == prose || strings.TrimLeft(before, " \t") != "")
 	upper := text[start:end] == strings.ToUpper(text[start:end])
 	quoted := at.open != 0
+	source := how == code && !quoted && !comment // not in a string or a comment
+	if strings.HasPrefix(value, "$(") || strings.HasPrefix(value, "(") {
+		return 0, 0 // what a command says
+	}
 	header := quoted && start > 0 && text[start-1] == at.open && strings.Contains(m, ":")
 	stops := " \t\"'`"
 	switch {
@@ -448,13 +531,16 @@ func bareValue(how syntax, text string, at lineReader, start, end int) (from, to
 	default:
 		return 0, 0
 	}
-	if at := strings.IndexAny(value, stops); at >= 0 {
-		value = value[:at]
+	if source {
+		stops += "([{"
 	}
-	if strings.HasPrefix(value, "$(") || strings.HasPrefix(value, "(") {
-		return 0, 0 // what a command says
+	if stop := strings.IndexAny(value, stops); stop >= 0 {
+		if source && strings.IndexByte("([{", value[stop]) >= 0 {
+			return 0, 0 // a call
+		}
+		value = value[:stop]
 	}
-	if how == code && !quoted && !comment && (strings.ContainsAny(value, "([{") || reDotted.MatchString(value)) {
+	if source && reDotted.MatchString(value) {
 		return 0, 0
 	}
 	if isSecretName(value) && strings.Trim(value, "_-.") == value && !strings.ContainsAny(value, digitsAndMarks) {
@@ -476,7 +562,7 @@ func yamlBlock(text, before string, i int) (from, to int) {
 			break
 		}
 		i += next + 1
-		line := window(text, i)
+		line := text[i:lineEnd(text, i)]
 		body := strings.TrimLeft(line, " ")
 		if body != "" && len(line)-len(body) <= depth {
 			break
@@ -501,16 +587,23 @@ func trimmed(text string, from, to int) (int, int) {
 	return from, from + len(inner)
 }
 
+var anyReference = `\$?\{\{.*?\}\}|<%.*?%>|[$#]\{[^{}]*\}|%[A-Z_]+%|%[svdqwx]|\{[A-Za-z_][\w.]*\}|` + reMark.String()
+
 var (
-	// What stands for a value from elsewhere: ${NAME}, $NAME, $1, {{ x }}, %s.
-	reReference = regexp.MustCompile(`\$?\{\{.*?\}\}|<%.*?%>|[$#]\{[^{}]*\}|\$\([^()]*\)|\$[A-Z_][A-Z0-9_]*\b|\$[a-z_]+(?:[A-Z][a-z]+)*\b|\$[0-9@*]|%[A-Z_]+%|%[svdqwx]|\{[A-Za-z_][\w.]*\}|` + reMark.String())
-	reDefault   = regexp.MustCompile(`^\$\{\w+:?[-=]?([^{}]*)\}$`)
-	reNothing   = regexp.MustCompile(`^(?i:null|nil|none|undefined|true|false|read|write|[0-9]{1,3}|bearer|basic)$`)
+	// What stands for a value from elsewhere: ${NAME}, {{ x }}, %s, and with a
+	// dollar alone $NAME, $1, $(command).
+	reReference     = regexp.MustCompile(anyReference)
+	reCapitalDollar = regexp.MustCompile(anyReference + `|\$\([^()]*\)|\$[0-9@*]|\$[A-Z_][A-Z0-9_]*\b`)
+	reAnyDollar     = regexp.MustCompile(anyReference + `|\$\([^()]*\)|\$[0-9@*]|\$[A-Za-z_]\w*`)
+
+	reDefault  = regexp.MustCompile(`^\$\{\w+:?[-=]?([^{}]*)\}$`)
+	reVariable = regexp.MustCompile(`^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$`)
+	reNothing  = regexp.MustCompile(`^(?i:null|nil|none|undefined|true|false|read|write|[0-9]{1,3}|bearer|basic)$`)
 )
 
 // appendValue adds text[from:to] unless it is empty or names a value that
 // stands elsewhere.
-func appendValue(found []span, text string, from, to int) []span {
+func appendValue(found []span, text string, from, to int, references *regexp.Regexp) []span {
 	value := text[from:to]
 	if m := reDefault.FindStringSubmatchIndex(value); m != nil && strings.ContainsAny(value, "-=") && !strings.Contains(value, ":?") {
 		from, to = from+m[2], from+m[3]
@@ -521,7 +614,10 @@ func appendValue(found []span, text string, from, to int) []span {
 	}
 	example := isExample(value)
 	if !example {
-		own := strings.TrimSpace(reReference.ReplaceAllString(value, ""))
+		if reVariable.MatchString(value) && (isSecretName(value) || !strings.ContainsAny(value, "0123456789")) {
+			return found // the name of a variable
+		}
+		own := strings.TrimSpace(references.ReplaceAllString(value, ""))
 		if own == "" || len(own) < 4 && !hasWord(own) {
 			return found
 		}

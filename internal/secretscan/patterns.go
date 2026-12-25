@@ -15,22 +15,45 @@ type key struct {
 	kind   string
 	prefix string
 	rest   *regexp.Regexp // what follows the prefix
-	mixed  bool           // the prefix alone says little: what follows must not read as a word
-	named  bool           // the prefix is a name, not a part of the key; it stays
+	must   func(string) bool
+	known  bool // its provider or a public list of rules says that keys look so
+	named  bool // the prefix is a name, not a part of the key; it stays
 }
 
+func compiled(kind, prefix, rest string, must func(string) bool) key {
+	return key{kind: kind, prefix: prefix, rest: regexp.MustCompile("^(?:" + rest + ")"), must: must}
+}
+
+// form is for a prefix no word begins with.
 func form(kind, prefix, rest string) key {
-	return key{kind: kind, prefix: prefix, rest: regexp.MustCompile("^(?:" + rest + ")")}
-}
-
-func mixedForm(kind, prefix, rest string) key {
-	k := form(kind, prefix, rest)
-	k.mixed = true
+	k := compiled(kind, prefix, rest, func(string) bool { return true })
+	k.known = true
 	return k
 }
 
+// mixedForm is for a prefix that a word may have: what follows has letters and
+// digits, or capitals among small letters.
+func mixedForm(kind, prefix, rest string) key {
+	k := form(kind, prefix, rest)
+	k.must = isMixed
+	return k
+}
+
+// randomForm is for a prefix that names of many words have.
+func randomForm(kind, prefix, rest string) key {
+	k := form(kind, prefix, rest)
+	k.must = hasRandomTail
+	return k
+}
+
+// guessedForm is for a form no source describes: such a key is hidden, but
+// nobody should be told for certain that it is one.
+func guessedForm(kind, prefix, rest string) key {
+	return compiled(kind, prefix, rest, hasRandomTail)
+}
+
 func afterName(kind, name, rest string) key {
-	k := mixedForm(kind, name, rest)
+	k := compiled(kind, name, rest, isMixed)
 	k.named = true
 	return k
 }
@@ -44,33 +67,36 @@ var keys = []key{
 	form("openai", "sk-proj-", `[\w\-]{16,}`),
 	form("openai", "sk-svcacct-", `[\w\-]{16,}`),
 	form("openai", "sk-admin-", `[\w\-]{16,}`),
-	form("openrouter", "sk-or-", `[\w\-]{16,}`),
-	mixedForm("model_key", "sk-", `[\w\-]{20,}`),
+	form("openai", "sk-", `[A-Za-z0-9]{16,}T3BlbkFJ[A-Za-z0-9]{16,}`),
+	form("openrouter", "sk-or-v1-", `[\w\-]{16,}`),
+	guessedForm("model_key", "sk-", `[\w\-]{20,}`),
 	form("google", "AIza", `[\w\-]{20,}`),
-	mixedForm("groq", "gsk_", `[\w\-]{20,}`),
-	mixedForm("xai", "xai-", `[\w\-]{20,}`),
-	mixedForm("huggingface", "hf_", `[A-Za-z0-9]{20,}`),
-	mixedForm("replicate", "r8_", `[A-Za-z0-9]{20,}`),
-	mixedForm("perplexity", "pplx-", `[A-Za-z0-9]{20,}`),
-	mixedForm("nvidia", "nvapi-", `[\w\-]{20,}`),
+	guessedForm("groq", "gsk_", `[A-Za-z0-9]{40,}`),
+	guessedForm("xai", "xai-", `[\w\-]{40,}`),
+	mixedForm("huggingface", "hf_", `[A-Za-z0-9]{30,}`),
+	mixedForm("huggingface", "api_org_", `[A-Za-z0-9]{30,}`),
+	mixedForm("replicate", "r8_", `[A-Za-z0-9]{30,}`),
+	mixedForm("perplexity", "pplx-", `[A-Za-z0-9]{40,}`),
+	randomForm("nvidia", "nvapi-", `[\w\-]{40,}`),
 
 	// Clouds.
 	form("aws", "AKIA", `[A-Z0-9]{16}\b`),
 	form("aws", "ASIA", `[A-Z0-9]{16}\b`),
-	form("google", "GOCSPX-", `[\w\-]{20,}`),
-	form("google", "ya29.", `[\w\-.]{20,}`),
-	mixedForm("azure", "8Q~", `[\w\-.~]{30,}`),
-	mixedForm("azure", "7Q~", `[\w\-.~]{30,}`),
+	form("aws", "ABIA", `[A-Z0-9]{16}\b`),
+	form("aws", "ACCA", `[A-Z0-9]{16}\b`),
+	mixedForm("aws", "ABSK", `[A-Za-z0-9+/]{100,}={0,2}`),
+	guessedForm("google", "GOCSPX-", `[\w\-]{24,}`),
+	guessedForm("google", "ya29.", `[\w\-.]{40,}`),
 	afterName("azure", "AccountKey=", `[A-Za-z0-9+/]{40,}={0,2}`),
-	mixedForm("alibaba", "LTAI", `[A-Za-z0-9]{12,}`),
+	mixedForm("alibaba", "LTAI", `[A-Za-z0-9]{16,}`),
 	form("digitalocean", "dop_v1_", `[a-f0-9]{32,}`),
 	form("digitalocean", "doo_v1_", `[a-f0-9]{32,}`),
 	form("digitalocean", "dor_v1_", `[a-f0-9]{32,}`),
 	form("databricks", "dapi", `[a-f0-9]{32,}`),
-	mixedForm("vault", "hvs.", `[\w\-]{20,}`),
-	mixedForm("vault", "hvb.", `[\w\-]{20,}`),
+	randomForm("vault", "hvs.", `[\w\-]{40,}`),
+	randomForm("vault", "hvb.", `[\w\-]{40,}`),
 	mixedForm("supabase", "sbp_", `[A-Za-z0-9]{32,}`),
-	mixedForm("supabase", "sb_secret_", `[\w\-]{20,}`),
+	mixedForm("supabase", "sb_secret_", `[A-Za-z0-9\-]{16,}[\w\-]*`),
 
 	// Where code and packages are kept.
 	form("github", "github_pat_", `\w{20,}`),
@@ -79,43 +105,49 @@ var keys = []key{
 	form("github", "ghu_", `[A-Za-z0-9]{20,}`),
 	form("github", "ghs_", `[\w\-.]{20,}`),
 	form("github", "ghr_", `[A-Za-z0-9]{20,}`),
-	form("gitlab", "glpat-", `[\w\-.]{20,}`),
-	form("gitlab", "gldt-", `[\w\-.]{20,}`),
-	form("gitlab", "glrt-", `[\w\-.]{20,}`),
-	form("gitlab", "glptt-", `[\w\-.]{20,}`),
+	gitlab("glpat-"), gitlab("gloas-"), gitlab("gldt-"), gitlab("glrt-"), gitlab("glrtr-"), gitlab("glcbt-"),
+	gitlab("gljsrt-"), gitlab("glptt-"), gitlab("glft-"), gitlab("glimt-"), gitlab("glagent-"), gitlab("glwt-"),
+	gitlab("glsoat-"), gitlab("glffct-"), gitlab("glhcat-"), gitlab("GR1348941"),
 	mixedForm("bitbucket", "ATBB", `[A-Za-z0-9]{24,}`),
+	form("bitbucket", "ATCTT3", `[\w\-=]{40,}`),
 	form("atlassian", "ATATT3", `[\w\-=]{40,}`),
-	mixedForm("npm", "npm_", `[A-Za-z0-9]{20,}`),
+	mixedForm("npm", "npm_", `[A-Za-z0-9]{30,}`),
 	form("pypi", "pypi-AgE", `[\w\-]{40,}`),
 	form("gems", "rubygems_", `[a-f0-9]{32,}`),
-	form("docker", "dckr_pat_", `[\w\-]{20,}`),
+	mixedForm("docker", "dckr_pat_", `[\w\-]{16,}`),
+	mixedForm("docker", "dckr_oat_", `[\w\-]{16,}`),
 
 	// Payments.
 	form("stripe", "sk_live_", `[A-Za-z0-9]{10,}`),
 	form("stripe", "sk_test_", `[A-Za-z0-9]{10,}`),
+	form("stripe", "sk_prod_", `[A-Za-z0-9]{10,}`),
 	form("stripe", "rk_live_", `[A-Za-z0-9]{10,}`),
 	form("stripe", "rk_test_", `[A-Za-z0-9]{10,}`),
+	form("stripe", "rk_prod_", `[A-Za-z0-9]{10,}`),
 	mixedForm("stripe", "whsec_", `[A-Za-z0-9+/]{24,}=*`),
 	form("square", "sq0atp-", `[\w\-]{20,}`),
-	form("square", "sq0csp-", `[\w\-]{20,}`),
+	randomForm("square", "EAAA", `[\w\-]{40,}`),
+	guessedForm("square", "sq0csp-", `[\w\-]{40,}`),
 	form("shopify", "shpat_", `[A-Fa-f0-9]{32,}`),
 	form("shopify", "shpca_", `[A-Fa-f0-9]{32,}`),
 	form("shopify", "shppa_", `[A-Fa-f0-9]{32,}`),
 	form("shopify", "shpss_", `[A-Fa-f0-9]{32,}`),
-	form("razorpay", "rzp_live_", `[A-Za-z0-9]{10,}`),
-	form("razorpay", "rzp_test_", `[A-Za-z0-9]{10,}`),
-	form("braintree", "access_token$", `(?:production|sandbox)\$[a-z0-9]{12,}\$[a-f0-9]{32,}`),
-	mixedForm("yookassa", "live_", `[\w\-]{40,}`),
-	mixedForm("yookassa", "test_", `[A-Za-z0-9][A-Za-z0-9\-]{12,}[\w\-]{27,}`),
+	guessedForm("braintree", "access_token$", `(?:production|sandbox)\$[a-z0-9]{12,}\$[a-f0-9]{32,}`),
+	guessedForm("yookassa", "live_", `[\w\-]{40,}`),
+	guessedForm("yookassa", "test_", `[\w\-]{40,}`),
 
 	// Messages.
 	form("slack", "xoxb-", `[A-Za-z0-9\-]{20,}`),
 	form("slack", "xoxp-", `[A-Za-z0-9\-]{20,}`),
-	form("slack", "xoxa-", `[A-Za-z0-9\-]{20,}`),
-	form("slack", "xoxr-", `[A-Za-z0-9\-]{20,}`),
+	form("slack", "xoxa-", `[A-Za-z0-9\-]{16,}`),
+	form("slack", "xoxr-", `[A-Za-z0-9\-]{16,}`),
 	form("slack", "xoxs-", `[A-Za-z0-9\-]{20,}`),
+	form("slack", "xoxo-", `[A-Za-z0-9\-]{20,}`),
+	form("slack", "xoxe-", `[A-Za-z0-9\-]{20,}`),
+	form("slack", "xoxe.xox", `[bp]-[A-Za-z0-9\-]{20,}`),
 	form("slack", "xapp-", `[A-Za-z0-9\-]{20,}`),
 	form("sendgrid", "SG.", `[\w\-]{16,}\.[\w\-]{30,}`),
+	guessedForm("mailgun", "key-", `[a-f0-9]{32}\b`),
 
 	form("jwt", "eyJ", `[\w\-]{8,}(?:\.[\w\-]*){2,4}`),
 
@@ -123,6 +155,8 @@ var keys = []key{
 	afterName("bearer", "bearer ", `[\w.~+/\-]{16,}=*`),
 	afterName("bearer", "Basic ", `[\w.~+/\-]{16,}=*`),
 }
+
+func gitlab(prefix string) key { return mixedForm("gitlab", prefix, `[\w\-.]{20,}`) }
 
 // appendPrefixed adds the keys that a prefix gives away.
 func appendPrefixed(found []span, text string) []span {
@@ -138,17 +172,40 @@ func appendPrefixed(found []span, text string) []span {
 				continue
 			}
 			rest := k.rest.FindString(text[i:])
-			if rest == "" || k.mixed && !isMixed(rest) {
-				continue
-			}
+			from := start
 			if k.named {
-				start = i
+				from = i
 			}
+			// What is no key as a whole has none inside: go on behind it.
 			i += len(rest)
-			found = append(found, span{start: start, end: i, kind: k.kind, known: !k.named, example: saysExample(rest)})
+			if rest != "" && k.must(rest) {
+				found = append(found, span{start: from, end: i, kind: k.kind, known: k.known, example: saysExample(rest)})
+			}
 		}
 	}
 	return found
+}
+
+var reEntra = regexp.MustCompile(`^[\w.~]{3}[0-9]Q~[\w.~\-]{30,}`)
+
+// appendEntra adds the client secrets of Microsoft Entra: their mark, a digit
+// and "Q~", stands after three characters of the secret.
+func appendEntra(found []span, text string) []span {
+	for i := 0; ; {
+		at := strings.Index(text[i:], "Q~")
+		if at < 0 {
+			return found
+		}
+		start := i + at - 4
+		i += at + 2
+		if start < 0 || !startsWord(text, start) {
+			continue
+		}
+		if secret := reEntra.FindString(text[start:]); secret != "" {
+			i = start + len(secret)
+			found = append(found, span{start: start, end: i, kind: "azure", known: true, example: saysExample(secret)})
+		}
+	}
 }
 
 // isMixed says whether s has two of small letters, capitals inside, and digits.
@@ -162,16 +219,69 @@ func isMixed(s string) bool {
 	return small && capital || digit && (small || capital)
 }
 
-// startsWord says whether a word can begin at i. The letter of an escape
-// ("\n" in a literal, "%3D" in an address) is not a part of the word after it.
+var reUUIDInside = regexp.MustCompile(`[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}`)
+
+// hasRandomTail says whether s, or a long part of it, is no name.
+func hasRandomTail(s string) bool {
+	if isRandom(s) || reUUIDInside.MatchString(s) {
+		return true
+	}
+	for _, part := range strings.FieldsFunc(s, func(r rune) bool { return strings.ContainsRune("-_.$", r) }) {
+		if len(part) < minTail {
+			continue
+		}
+		if c := count(part); c.digit > 0 && c.small+c.capital > 0 && (isHex(part) || c.turned() && !c.wordy()) {
+			return true
+		}
+	}
+	return false
+}
+
+// startsWord says whether a word can begin at i: behind something that is no
+// letter or digit, or behind an escape.
 func startsWord(text string, i int) bool {
 	if i == 0 || !isLetter(text[i-1]) && !isDigit(text[i-1]) {
 		return true
 	}
-	if i >= 2 && text[i-2] == '\\' && strings.IndexByte("nrt", text[i-1]) >= 0 {
-		return true
+	for n := 1; n <= 5 && n < i; n++ {
+		if escapeLen(text, i-n) == n {
+			return true
+		}
 	}
-	return i >= 3 && text[i-3] == '%' && isHex(text[i-3+1:i])
+	return false
+}
+
+// escapeLen is how many letters and digits at i end an escape that began
+// before them: "\n" and "\u0026" in a literal, "%3D" in an address, the colour
+// of a terminal.
+func escapeLen(text string, i int) int {
+	hex := func(from, n int) bool { return from+n <= len(text) && isHex(text[from:from+n]) }
+	switch {
+	case i == 0:
+		return 0
+	case text[i-1] == '\\':
+		switch c := text[i]; {
+		case c == 'u' && hex(i+1, 4):
+			return 5
+		case c == 'x' && hex(i+1, 2):
+			return 3
+		case strings.IndexByte("abefnrtv", c) >= 0:
+			return 1
+		}
+	case text[i-1] == '%' && hex(i, 2):
+		return 2
+	case i >= 2 && text[i-2] == '%' && hex(i-1, 2):
+		return 1
+	case text[i] == 'm':
+		from := i
+		for from > 0 && i-from < 16 && (isDigit(text[from-1]) || text[from-1] == ';') {
+			from--
+		}
+		if from < i && from > 0 && text[from-1] == '[' {
+			return 1
+		}
+	}
+	return 0
 }
 
 // saysExample: the keys that documentation prints say so inside.
@@ -237,7 +347,11 @@ func unfinishedKey(rest string) int {
 	return end
 }
 
-var rePort = regexp.MustCompile(`^[0-9]{1,5}/`)
+// maxAddress is how far an address is read.
+const maxAddress = 4 << 10
+
+// rePort is a port, or what will be one, with the end of the host after it.
+var rePort = regexp.MustCompile(`^(?:[0-9]{1,5}|\$?\{[^{}]*\}|%[dsv])(?:[/?#]|$)`)
 
 // appendURLPasswords adds the password of an address scheme://user:pass@host.
 func appendURLPasswords(found []span, text string) []span {
@@ -248,24 +362,24 @@ func appendURLPasswords(found []span, text string) []span {
 				break
 			}
 			i += at + len(slashes)
-			rest := text[i:min(len(text), i+maxValue)]
+			rest := text[i:min(len(text), i+maxAddress)]
+			colon := strings.IndexAny(rest, ":/@?#[ \t\r\n\"'`")
+			if colon < 0 || rest[colon] != ':' || rePort.MatchString(rest[colon+1:]) {
+				continue
+			}
 			if end := strings.IndexAny(rest, " \t\r\n\"'`"); end >= 0 {
 				rest = rest[:end]
-			}
-			colon := strings.IndexAny(rest, ":/@?#[")
-			if colon < 0 || rest[colon] != ':' {
-				continue
 			}
 			authority := rest
 			if end := strings.IndexAny(rest, "/?#"); end >= 0 && strings.Contains(rest[:end], "@") {
 				authority = rest[:end]
 			}
 			last := strings.LastIndexByte(authority, '@')
-			if last <= colon || rePort.MatchString(rest[colon+1:]) {
+			if last <= colon {
 				continue
 			}
 			before := len(found)
-			found = appendValue(found, text, i+colon+1, i+last)
+			found = appendValue(found, text, i+colon+1, i+last, reCapitalDollar)
 			if len(found) > before {
 				found[before].kind = "url_password"
 			}
@@ -291,22 +405,23 @@ const (
 	// How much of a mixed-case string stands in runs of three small letters or
 	// more: a quarter of a random one, most of ThisKindOfName_2.
 	randomWords = 0.5
+	// The least a part of a tail has to be to give it away as random.
+	minTail = 16
 )
 
-var (
-	// A checksum says so before it, on its line.
-	reDigestName   = regexp.MustCompile(`(?i)sha-?\d|md5|digest|checksum|integrity|hash|commit|revision|etag|fingerprint|\bh1:|\bsum\b|\brev\b`)
-	reDigestPrefix = regexp.MustCompile(`^(?i:sha\d{1,3}|md5)-`)
-	reUUID         = regexp.MustCompile(`^[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$`)
-	lockFiles      = []string{"go.sum", "go.work.sum", "package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml",
-		"cargo.lock", "poetry.lock", "pipfile.lock", "uv.lock", "composer.lock", "gemfile.lock", "pubspec.lock", "flake.lock"}
-)
+var lockFiles = []string{"go.sum", "go.work.sum", "package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml",
+	"cargo.lock", "poetry.lock", "pipfile.lock", "uv.lock", "composer.lock", "gemfile.lock", "pubspec.lock", "flake.lock"}
+
+func isLockFile(path string) bool {
+	return slices.Contains(lockFiles, strings.ToLower(path[strings.LastIndexAny(path, `/\`)+1:]))
+}
 
 // appendRandom adds the long strings that no one would write by hand.
 func appendRandom(found []span, path, text string) []span {
 	if isLockFile(path) {
 		return found
 	}
+	public := publicKeys(text)
 	for i := 0; i < len(text); i++ {
 		start := i
 		for i < len(text) && (isLetter(text[i]) || isDigit(text[i]) || strings.IndexByte("+/_-", text[i]) >= 0) {
@@ -315,116 +430,205 @@ func appendRandom(found []span, path, text string) []span {
 		if i-start < minRandom {
 			continue
 		}
-		end := i
-		for end < len(text) && end < i+2 && text[end] == '=' {
-			end++
+		for len(public) > 0 && public[0][1] <= start {
+			public = public[1:]
+		}
+		if len(public) > 0 && public[0][0] <= start {
+			continue
 		}
 		run := text[start:i]
-		switch {
-		case isDigest(text, start, run):
-		case isRandom(run):
-			found = append(found, span{start: start, end: end, kind: "random"})
-		default:
-			// The key can be one part of a path.
-			for at := start; at < i; {
-				part, _, _ := strings.Cut(text[at:i], "/")
-				if len(part) >= minRandom && len(part) < len(run) && isRandom(part) {
-					found = append(found, span{start: at, end: at + len(part), kind: "random"})
-				}
-				at += len(part) + 1
+		parts := strings.Split(run, "/")
+		// A path is read part by part, or its words would go with the key in
+		// it. Other than there a random string may have a slash of its own.
+		if len(parts) > 1 && !inAddress(text, start) && !slices.ContainsFunc(parts, isLongHex) && isRandom(run) {
+			parts = []string{run}
+		}
+		for at := start; len(parts) > 0; parts = parts[1:] {
+			from, to := at, at+len(parts[0])
+			at = to + 1
+			if to-from < minRandom || !isRandom(parts[0]) || isDigest(text, from, parts[0]) {
+				continue
 			}
+			for to == i && at <= i+2 && to < len(text) && text[to] == '=' {
+				to++
+				i++
+			}
+			found = append(found, span{start: from, end: to, kind: "random"})
 		}
 	}
 	return found
 }
 
-func isLockFile(path string) bool {
-	return slices.Contains(lockFiles, strings.ToLower(path[strings.LastIndexAny(path, `/\`)+1:]))
+func isLongHex(s string) bool { return len(s) >= minRandom && isHex(s) }
+
+// inAddress says whether i stands in the path of an address.
+func inAddress(text string, i int) bool {
+	before := text[max(0, i-512):i]
+	before = before[strings.LastIndexAny(before, " \t\r\n\"'`<>()")+1:]
+	at := strings.LastIndex(before, "://")
+	return at >= 0 && !strings.Contains(before[at:], "?")
 }
 
+var (
+	rePublicBegin = regexp.MustCompile(`-----BEGIN [A-Z0-9 ]+-----`)
+	rePublicEnd   = regexp.MustCompile(`-----END [A-Z0-9 ]+-----`)
+	rePublicSSH   = regexp.MustCompile(`(?:ssh-|ecdsa-sha2-)[\w@.\-]+[ \t]+AAAA[A-Za-z0-9+/]+`)
+)
+
+// publicKeys is where text holds certificates and public keys: random as they
+// look, they are no secrets.
+func publicKeys(text string) [][]int {
+	var found [][]int
+	for i := 0; ; {
+		m := rePublicBegin.FindStringIndex(text[i:])
+		if m == nil {
+			break
+		}
+		start, body := i+m[0], i+m[1]
+		i = body
+		if strings.Contains(text[start:body], "PRIVATE KEY") {
+			continue
+		}
+		rest := reach(text, body)
+		if next := rePublicBegin.FindStringIndex(rest); next != nil {
+			rest = rest[:next[0]]
+		}
+		if end := rePublicEnd.FindStringIndex(rest); end != nil {
+			i = body + end[1]
+		} else {
+			i = body + unfinishedKey(rest)
+		}
+		found = append(found, []int{start, i})
+	}
+	if strings.Contains(text, "AAAA") {
+		found = append(found, rePublicSSH.FindAllStringIndex(text, -1)...)
+		slices.SortFunc(found, func(a, b []int) int { return a[0] - b[0] })
+	}
+	return found
+}
+
+var (
+	reDigestPrefix = regexp.MustCompile(`^(?i:sha\d{1,3}|md5)-`)
+	reUUID         = regexp.MustCompile(`^[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$`)
+	// The page of a commit, or of a file as it was in one.
+	reCommitLink = regexp.MustCompile(`/(?:commits?|blob|tree|blame|raw|src)/$|/compare/[^\s"']*\.\.$|/compare/$|//raw\.githubusercontent\.com/[^/\s]+/[^/\s]+/$`)
+	// "commit 1f3a…", "sha256:1f3a…".
+	reDigestWord = regexp.MustCompile(`(?i)(?:^|[^A-Za-z0-9_\-])(?:sha-?\d{1,3}(?:sum)?|md5(?:sum)?|h1|commit|revision|rev|digest|checksum|hash|etag|fingerprint)(?::[ \t]?|[ \t])$`)
+	// The name whose value begins at the end, and a word between: "const name"
+	// or "name type".
+	reOwnName = regexp.MustCompile("([A-Za-z_][\\w.\\-]*)[\"'`]?\\]?(?:[ \\t]+([\\w.\\[\\]]+))?[ \\t]*(?::=|=>|[:=]{1,3})[ \\t]*(?:\\[\\]byte\\()?[\"'`]?$")
+	reDigest  = regexp.MustCompile(`^(?:SHA|MD|HASH|DIGEST|CHECKSUM|INTEGRITY|COMMIT|REVISION|REV|ETAG|FINGERPRINT|SUM)[0-9]*(?:SUM)?$`)
+	reKeyName = regexp.MustCompile(`KEY|SALT|HMAC|PASS|SECRET|TOKEN|SEED|SESSION|SIGNATURE`)
+)
+
 // isDigest says whether run is a checksum, a commit or a UUID: it has the
-// shape of one, and what stands right before it says so.
+// shape of one, and its own name or the word before it says so. A word that is
+// only near is not enough: a hidden checksum costs less than a missed key.
 func isDigest(text string, start int, run string) bool {
 	if reUUID.MatchString(run) {
 		return true
 	}
-	before := text[max(0, start-60):start]
+	before := text[max(0, start-160):start]
 	before = before[strings.LastIndexByte(before, '\n')+1:]
 	if strings.HasSuffix(before, ";base64,") {
 		return true // a picture inside a page
 	}
-	name := reDigestPrefix.FindString(run)
-	size := len(run) - len(name)
-	switch {
-	case isHex(run[len(name):]):
-		if size == 40 && (strings.HasSuffix(before, "@") || strings.HasSuffix(before, "#")) {
-			return true
-		}
+	prefix := reDigestPrefix.FindString(run)
+	size := len(run) - len(prefix)
+	if isHex(run[len(prefix):]) {
 		if !slices.Contains([]int{32, 40, 56, 64, 96, 128}, size) {
 			return false
 		}
-	case !slices.Contains([]int{43, 64, 86}, size): // base64 of 32, 48 and 64 bytes
+		if size == 40 && (strings.HasSuffix(before, "@") || strings.HasSuffix(before, "#") || reCommitLink.MatchString(before)) {
+			return true
+		}
+	} else if !slices.Contains([]int{43, 64, 86}, size) { // base64 of 32, 48 and 64 bytes
 		return false
 	}
-	return name != "" || reDigestName.MatchString(before)
+	if prefix != "" || reDigestWord.MatchString(before) {
+		return true
+	}
+	m := reOwnName.FindStringSubmatch(before)
+	if m == nil {
+		return false
+	}
+	name := snake(m[1]) + "_" + snake(m[2])
+	return !reKeyName.MatchString(name) && slices.ContainsFunc(strings.Split(name, "_"), reDigest.MatchString)
 }
 
-func isRandom(s string) bool {
-	var count [256]int
-	var small, capital, digit, turns, part, longest, row, inWords int
+// counted is what the characters of a string say about it.
+type counted struct {
+	size, small, capital, digit int
+	turns, inWords, longest     int // see randomTurns, randomWords, randomPart
+	bits                        float64
+}
+
+func (c counted) turned() bool { return float64(c.turns) >= randomTurns*float64(c.size) }
+func (c counted) wordy() bool {
+	return c.capital > 0 && float64(c.inWords) > randomWords*float64(c.size)
+}
+
+func count(s string) counted {
+	c := counted{size: len(s)}
+	var each [256]int
+	var part, row int
 	last := byte(0)
 	for i := range len(s) {
-		c := s[i]
-		count[c]++
+		each[s[i]]++
 		class := byte(0)
-		if c >= 'a' && c <= 'z' {
+		switch {
+		case isDigit(s[i]):
+			c.digit++
+			class = 'd'
+		case isCapital(s[i]):
+			c.capital++
+			class = 'c'
+		case isLetter(s[i]):
+			c.small++
+			class = 's'
+		}
+		if class == 's' {
 			row++
 			if row == 3 {
-				inWords += 3
+				c.inWords += 3
 			} else if row > 3 {
-				inWords++
+				c.inWords++
 			}
 		} else {
 			row = 0
 		}
-		switch {
-		case isDigit(c):
-			digit++
-			class = 'd'
-		case c >= 'a' && c <= 'z':
-			small++
-			class = 's'
-		case c >= 'A' && c <= 'Z':
-			capital++
-			class = 'c'
-		default:
+		if class == 0 {
 			part = 0
 			continue // a separator is no turn: it stands between words
 		}
 		if last != 0 && last != class && !(last == 'c' && class == 's') {
-			turns++
+			c.turns++
 		}
 		last = class
 		part++
-		longest = max(longest, part)
+		c.longest = max(c.longest, part)
 	}
-	if longest < randomPart || digit == 0 || small+capital == 0 {
-		return false
-	}
-	if capital > 0 && float64(inWords) > randomWords*float64(len(s)) {
-		return false
-	}
-	bits := 0.0
-	for _, n := range count {
+	for _, n := range each {
 		if n > 0 {
 			p := float64(n) / float64(len(s))
-			bits -= p * math.Log2(p)
+			c.bits -= p * math.Log2(p)
 		}
 	}
-	if isHex(s) {
-		return bits >= hexBits
+	return c
+}
+
+func isRandom(s string) bool {
+	if len(s) < minRandom {
+		return false
 	}
-	return bits >= randomBits && float64(turns) >= randomTurns*float64(len(s))
+	c := count(s)
+	if c.longest < randomPart || c.digit == 0 || c.small+c.capital == 0 || c.wordy() {
+		return false
+	}
+	if isHex(s) {
+		return c.bits >= hexBits
+	}
+	return c.bits >= randomBits && c.turned()
 }
 
 // isSecretName says whether a value given to name is a secret: by the names
@@ -435,6 +639,20 @@ func isSecretName(name string) bool {
 	if len(name) > 100 {
 		name = name[len(name)-100:]
 	}
+	upper := snake(name)
+	if execpolicy.IsSecretEnvName(upper) {
+		return true
+	}
+	for _, end := range []string{"PASSWORD", "PASSWD", "PASSPHRASE", "APIKEY", "AUTHTOKEN", "ACCESSTOKEN", "AUTHORIZATION"} {
+		if strings.HasSuffix(upper, end) {
+			return true
+		}
+	}
+	return false
+}
+
+// snake is a name of any case in UPPER_SNAKE.
+func snake(name string) string {
 	var b strings.Builder
 	for i := range len(name) {
 		c := name[i]
@@ -446,16 +664,7 @@ func isSecretName(name string) bool {
 		}
 		b.WriteByte(c)
 	}
-	snake := strings.ToUpper(b.String())
-	if execpolicy.IsSecretEnvName(snake) {
-		return true
-	}
-	for _, end := range []string{"PASSWORD", "PASSWD", "PASSPHRASE", "APIKEY", "AUTHTOKEN", "ACCESSTOKEN", "AUTHORIZATION"} {
-		if strings.HasSuffix(snake, end) {
-			return true
-		}
-	}
-	return false
+	return strings.ToUpper(b.String())
 }
 
 // placeholders are the words a stand-in is made of. A value is one only when
@@ -467,7 +676,7 @@ var placeholders = func() map[string]bool {
 		change changeme me replace replaceme insert enter put add set fill use paste
 		example sample placeholder dummy fake mock todo tbd xxx redacted hidden
 		api app access auth client server user private public secret key token password passwd pass passphrase
-		value string str text required optional inherit`) {
+		authorization header bearer basic value string str text required optional inherit`) {
 		words[w] = true
 	}
 	return words
@@ -479,6 +688,9 @@ func isExample(value string) bool {
 	value = strings.TrimSpace(value)
 	if len(value) >= 3 && strings.Trim(value, value[:1]) == "" {
 		return true // xxxxxxxx, ****
+	}
+	if len(value) > 200 {
+		return false // nobody writes a stand-in so long
 	}
 	words := reWord.FindAllString(value, -1)
 	for _, w := range words {
