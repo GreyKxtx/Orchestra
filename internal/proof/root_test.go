@@ -128,17 +128,36 @@ func TestStatus_TrackedFileCountsThoughIgnored(t *testing.T) {
 	p.want(p.tree, goTest, StatusPassed, "accepted")
 
 	// What git tracks changes while the project is open.
-	if err := p.tree.SetTracked(append(tracked, "dist/app.js")); err != nil {
-		t.Fatal(err)
-	}
+	p.tree.SetTracked(append(tracked, "dist/app.js"))
 	p.want(p.tree, goTest, StatusStale, "one more file is tracked")
 }
 
 func TestTree_TrackedPathsAreCheckedLikeAnyOther(t *testing.T) {
-	for _, bad := range []string{"../x.go", "/etc/passwd", "a/../../b", ""} {
-		if _, err := OpenTree(t.TempDir(), nil, []string{"a.go", bad}); err == nil {
-			t.Errorf("the tracked path %q was taken", bad)
+	// Beside the project, and named by an ignore rule like the tracked files are.
+	parent := t.TempDir()
+	root := filepath.Join(parent, "project")
+	for path, text := range map[string]string{
+		"out.txt": "outside", "project/in.txt": "in", "project/sub/deep.txt": "deep", "project/.gitignore": "*.txt\n",
+	} {
+		abs := filepath.Join(parent, filepath.FromSlash(path))
+		if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
+			t.Fatal(err)
 		}
+		if err := os.WriteFile(abs, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	bad := []string{
+		"../out.txt", `..\out.txt`, `sub\..\..\out.txt`, "sub/../../out.txt", filepath.Join(parent, "out.txt"), "/etc/passwd", "", ".",
+		"caf\xe9.txt", "what?.txt", "nul\x00.txt", "a:b.txt", // no file, and no reason to refuse the others
+	}
+	tree, err := OpenTree(root, nil, append(bad, "in.txt", "sub/deep.txt"))
+	if err != nil {
+		t.Fatalf("one bad path refused the list: %v", err)
+	}
+	want := []string{".gitignore", "in.txt", "sub/deep.txt"}
+	if got, err := tree.Files(context.Background()); err != nil || !slices.Equal(got, want) {
+		t.Errorf("files %q, %v\nwant  %q", got, err, want)
 	}
 	folderLinks(t, func(t *testing.T, link func(target, at string)) {
 		p := newProject(t, sources())
@@ -359,5 +378,43 @@ func TestStore_SignsWhatIsWritten(t *testing.T) {
 	}
 	if _, err := p.store.Output(*got); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		t.Error(err)
+	}
+}
+
+func TestTree_OpensOnlyFiles(t *testing.T) {
+	p := newProject(t, sources())
+	var opened []string
+	p.tree.open = func(path string) (*os.File, error) {
+		opened = append(opened, path)
+		return nil, os.ErrPermission
+	}
+	if _, err := p.tree.Hash(context.Background(), "lib"); !errors.Is(err, fs.ErrNotExist) || len(opened) != 0 {
+		t.Errorf("a folder in place of a file: %v, opened %v", err, opened)
+	}
+}
+
+// What a person reads as the output of a run is what the run said.
+func TestStore_ChangedOutputIsNotShown(t *testing.T) {
+	root := t.TempDir()
+	s, err := OpenStore(root, testKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Put(run("ORC-1", "i1", 1), []byte("FAIL")); err != nil {
+		t.Fatal(err)
+	}
+	r, ok := s.Latest("ORC-1", "i1")
+	if !ok {
+		t.Fatal("no record")
+	}
+	if out, err := s.Output(*r); err != nil || string(out) != "FAIL" {
+		t.Fatalf("as written: %q, %v", out, err)
+	}
+	path := filepath.Join(root, ".orchestra", "proofs", filepath.FromSlash(r.Output))
+	if err := os.WriteFile(path, []byte("ok"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := s.Output(*r); err == nil || out != nil {
+		t.Errorf("a changed output is shown: %q, %v", out, err)
 	}
 }

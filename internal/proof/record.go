@@ -38,17 +38,20 @@ const Person = "person"
 // CodeDigest of the one they looked at: a picture is of the code it was taken
 // of, not of the code there is when it is confirmed. The core alone writes it.
 type Record struct {
-	Task        string    `json:"task"`
-	Item        string    `json:"item"`
-	Claim       string    `json:"claim"` // Claim.Digest
-	Result      Result    `json:"result"`
-	Reason      string    `json:"reason,omitempty"`
-	Output      string    `json:"output,omitempty"` // a file under .orchestra/proofs; the store names it
-	ExitCode    int       `json:"exit_code"`
-	CodeDigest  string    `json:"code_digest,omitempty"`
-	Commit      string    `json:"commit,omitempty"`
-	ConfirmedBy string    `json:"confirmed_by,omitempty"` // Person for a shot or a place
-	At          time.Time `json:"at"`
+	Task   string `json:"task"`
+	Item   string `json:"item"`
+	Claim  string `json:"claim"` // Claim.Digest
+	Result Result `json:"result"`
+	Reason string `json:"reason,omitempty"`
+	Output string `json:"output,omitempty"` // a file under .orchestra/proofs; the store names it
+	// OutputDigest is of the text kept in that file, named by the store as well.
+	// The record is signed and the file is not.
+	OutputDigest string    `json:"output_digest,omitempty"`
+	ExitCode     int       `json:"exit_code"`
+	CodeDigest   string    `json:"code_digest,omitempty"`
+	Commit       string    `json:"commit,omitempty"`
+	ConfirmedBy  string    `json:"confirmed_by,omitempty"` // Person for a shot or a place
+	At           time.Time `json:"at"`
 }
 
 // namedFiles is how many files a reason names.
@@ -299,11 +302,13 @@ func (s *Store) put(r Record, output []byte) error {
 		return err
 	}
 	file.Runs = slices.DeleteFunc(file.Runs, func(old signedRecord) bool { return !s.signed(r.Task, r.Item, old) })
-	r.Output = ""
+	r.Output, r.OutputDigest = "", ""
 	if len(output) > 0 {
+		output = cut(output, OutputLimit)
+		r.OutputDigest = fsutil.ComputeSHA256(output)
 		// The output comes first: a record never names one that is not there.
 		r.Output = pathpkg.Join(dir, strings.ToLower(rand.Text())+outputExt)
-		if err := s.write(cut(output, OutputLimit), r.Output); err != nil {
+		if err := s.write(output, r.Output); err != nil {
 			return err
 		}
 	}
@@ -401,7 +406,8 @@ func (s *Store) Latest(task, item string) (*Record, bool) {
 }
 
 // Output is what is kept of a run's output; fs.ErrNotExist once newer runs
-// have pushed it out.
+// have pushed it out. A file that no longer holds what the run said is an
+// error, and its text is not given.
 func (s *Store) Output(r Record) ([]byte, error) {
 	if r.Output == "" {
 		return nil, nil
@@ -417,6 +423,9 @@ func (s *Store) Output(r Record) ([]byte, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("proofs: %w", err)
+	}
+	if fsutil.ComputeSHA256(data) != r.OutputDigest {
+		return nil, fmt.Errorf("proofs: the output %s was changed after the run", r.Output)
 	}
 	return data, nil
 }

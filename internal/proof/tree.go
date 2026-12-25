@@ -11,6 +11,7 @@ import (
 	"os"
 	pathpkg "path"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -80,9 +81,7 @@ func OpenTree(root string, excludeDirs, tracked []string) (*Tree, error) {
 		return nil, fmt.Errorf("the project's code: %w", notAFolder(root))
 	}
 	t := &Tree{root: real, open: os.Open, known: map[string]stamp{}}
-	if err := t.SetTracked(tracked); err != nil {
-		return nil, err
-	}
+	t.SetTracked(tracked)
 	for _, e := range excludeDirs {
 		e = strings.Trim(filepath.ToSlash(strings.TrimSpace(e)), "/")
 		if e != "" && !strings.HasPrefix(e, "!") {
@@ -95,17 +94,35 @@ func OpenTree(root string, excludeDirs, tracked []string) (*Tree, error) {
 func notAFolder(path string) error { return fmt.Errorf("%s is not a folder", path) }
 
 // SetTracked replaces the list of files git keeps (OpenTree): it changes while
-// a project is open, and what is remembered of the files need not go with it.
-func (t *Tree) SetTracked(paths []string) error {
+// a project is open, and what is remembered of the files need not go with it. A
+// path that cannot be of a file in the project is left out: one odd name is no
+// reason to know nothing of the others.
+func (t *Tree) SetTracked(paths []string) {
+	var tracked []string
 	for _, p := range paths {
-		if !fs.ValidPath(p) || p == "." {
-			return fmt.Errorf("the tracked file %q is not of the project", p)
+		if own, ok := ownPath(p); ok {
+			tracked = append(tracked, own)
 		}
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.tracked = slices.Clone(paths)
-	return nil
+	t.tracked = tracked
+}
+
+// ownPath is p as a View names it, if it can name a file under the root on this
+// system: where \ parts folders too, a path written with it is held to the same.
+func ownPath(p string) (string, bool) {
+	native := filepath.FromSlash(p)
+	if strings.ContainsRune(p, 0) || !filepath.IsLocal(native) {
+		return "", false
+	}
+	// Names no file can have there: asked of one, Windows does not say that it
+	// is not there but that the question is wrong.
+	if runtime.GOOS == "windows" && strings.ContainsFunc(p, func(r rune) bool { return r < ' ' || strings.ContainsRune(`<>:"|?*`, r) }) {
+		return "", false
+	}
+	own := pathpkg.Clean(filepath.ToSlash(native))
+	return own, own != "."
 }
 
 func (t *Tree) trackedNow() []string {
@@ -119,8 +136,8 @@ func (t *Tree) trackedNow() []string {
 func (t *Tree) With(edits []Edit) View {
 	v := &editedTree{tree: t, edits: make(map[string]Edit, len(edits))}
 	for _, e := range edits {
-		p := filepath.ToSlash(e.Path)
-		if !fs.ValidPath(p) || p == "." {
+		p, ok := ownPath(e.Path)
+		if !ok {
 			v.err = fmt.Errorf("an edit of %q is not of the project", e.Path)
 			continue
 		}
@@ -182,7 +199,7 @@ func (v *editedTree) Files(ctx context.Context) ([]string, error) {
 			}
 			return nil
 		}
-		if d.IsDir() || d.Type()&(fs.ModeNamedPipe|fs.ModeSocket|fs.ModeDevice) != 0 {
+		if !isFile(d.Type()) {
 			return nil
 		}
 		onDisk[rel] = true
@@ -256,7 +273,13 @@ func (t *Tree) isFileOfItsOwn(rel string) (bool, error) {
 		return false, err
 	}
 	// A folder git tracks is another repository.
-	return !st.IsDir(), nil
+	return isFile(st.Mode()), nil
+}
+
+// isFile reports what a walk lists as a file: neither a folder nor something
+// that is read by waiting for it, a pipe, a socket, a device.
+func isFile(m fs.FileMode) bool {
+	return m&(fs.ModeDir|fs.ModeNamedPipe|fs.ModeSocket|fs.ModeDevice) == 0
 }
 
 var errNotOwn = errors.New("is a link or not a folder")
@@ -368,6 +391,9 @@ func (t *Tree) Hash(ctx context.Context, path string) (string, error) {
 			return "link:" + target, nil
 		}
 		// Not a link after all: Windows calls a file kept in a cloud irregular.
+		if !isFile(st.Mode()) {
+			return "", notThere(path) // something else took its place since it was listed
+		}
 	}
 	t.mu.Lock()
 	k, ok := t.known[path]
@@ -408,5 +434,9 @@ func (t *Tree) Read(ctx context.Context, path string) ([]byte, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	return fsutil.ReadInWorkspace(t.root, filepath.Join(t.root, filepath.FromSlash(path)))
+	abs := filepath.Join(t.root, filepath.FromSlash(path))
+	if st, err := os.Stat(abs); err == nil && !isFile(st.Mode()) {
+		return nil, notThere(path)
+	}
+	return fsutil.ReadInWorkspace(t.root, abs)
 }
