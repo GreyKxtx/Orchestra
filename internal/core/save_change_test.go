@@ -394,3 +394,80 @@ func TestSave_WhatCameWhileItWaitedIsTakenUp(t *testing.T) {
 		t.Fatalf("in effect: %d %q\n%s", cfg.Web.FetchTimeoutS, cfg.UI.Theme, text(t, path))
 	}
 }
+
+// The same through the core's own requests: choosing models and providers and
+// typing keys, over a user's file with a secret in each place that has one.
+func TestSave_NoRequestCopiesTheUsersFile(t *testing.T) {
+	const secret = "made-up-secret"
+	block := func(name, address string) string {
+		return "    api_base: " + address + "\n    api_key: " + secret + "-key-" + name + "\n    model: own\n    extra_body: {t: " + secret + "-body}\n"
+	}
+	global := "llm:\n" + strings.ReplaceAll(block("llm", "http://127.0.0.1:3/v1"), "    ", "  ") + "  provider: vllm\n" +
+		"providers:\n  gate:\n" + strings.Replace(block("gate", "http://127.0.0.1:4/v1"), "    api_key: "+secret+"-key-gate\n", "    auth: {token_command: ["+secret+"-command]}\n", 1) +
+		"  lab:\n" + block("lab", "http://127.0.0.1:5/v1") +
+		"telemetry: {headers: {k: " + secret + "-header}}\n"
+	signIn := strings.Replace(global, "  api_key: "+secret+"-key-llm\n",
+		"  auth: {oauth: {auth_url: \"http://127.0.0.1:3/auth\", token_url: \"http://127.0.0.1:3/token\", client_id: "+secret+"-id, client_secret: "+secret+"-client}}\n", 1)
+	keep := true
+	requests := map[string]func(*Core) error{
+		"model": func(c *Core) error {
+			_, err := c.RuntimeSetModel(context.Background(), RuntimeSetModelParams{Model: "x", Persist: &keep})
+			return err
+		},
+		"to gate": func(c *Core) error {
+			_, err := c.RuntimeSetModel(context.Background(), RuntimeSetModelParams{Provider: "gate", Model: "x"})
+			return err
+		},
+		"to lab": func(c *Core) error {
+			_, err := c.RuntimeSetModel(context.Background(), RuntimeSetModelParams{Provider: "lab", Model: "x"})
+			return err
+		},
+		"key for gate": func(c *Core) error {
+			_, err := c.RuntimeConfigureLLM(context.Background(), RuntimeConfigureLLMParams{Provider: "gate", APIBase: "http://127.0.0.1:4/v1", APIKey: "typed-key"})
+			return err
+		},
+		"new address for gate": func(c *Core) error {
+			_, err := c.RuntimeConfigureLLM(context.Background(), RuntimeConfigureLLMParams{Provider: "gate", APIBase: "http://127.0.0.1:6/v1", Model: "x"})
+			return err
+		},
+	}
+	requests["new address"] = func(c *Core) error {
+		_, err := c.RuntimeConfigureLLM(context.Background(), RuntimeConfigureLLMParams{APIBase: "http://127.0.0.1:8/v1"})
+		return err
+	}
+	written := map[string]int{}
+	names := []string{"new address", "model", "to gate", "to lab", "key for gate", "new address for gate"}
+	type start struct{ global, project string }
+	var starts []start
+	for _, project := range []string{"project_root: .\n", sharedConfig, sharedConfig + "providers:\n  gate: {api_base: \"http://127.0.0.1:6/v1\"}\n"} {
+		starts = append(starts, start{global, project}, start{signIn, project})
+	}
+	for _, st := range starts {
+		project := st.project
+		for _, hand := range []string{"", "http://127.0.0.1:7/v1"} {
+			c, path := coreOver(t, st.global, map[string]string{".orchestra.yml": project})
+			for i, first := range names {
+				for _, second := range []string{names[(i+1)%len(names)]} {
+					if hand != "" {
+						put(t, path, strings.NewReplacer("127.0.0.1:9", "127.0.0.1:7", "127.0.0.1:6", "127.0.0.1:7", "provider: vllm", "provider: gate").Replace(project)+"apply:\n  output: nowhere\n")
+					}
+					for _, name := range []string{first, second} {
+						before := text(t, path)
+						err := requests[name](c)
+						if err == nil && text(t, path) != before {
+							written[name]++
+						}
+						if got := text(t, path); strings.Contains(got, secret) || err != nil && strings.Contains(err.Error(), secret) {
+							t.Fatalf("%s, %s (by hand %q): %v\n%s", first, second, hand, err, got)
+						}
+					}
+				}
+			}
+		}
+	}
+	for _, name := range names {
+		if written[name] == 0 {
+			t.Errorf("%s has written nothing: the test shows nothing of it", name)
+		}
+	}
+}

@@ -210,7 +210,11 @@ func (c *ProjectConfig) form(path string) (*saveForm, error) {
 	if out.LLM.Auth != nil && reflect.DeepEqual(out.LLM.Auth, out.entryAuth()) {
 		out.LLM.Auth = nil
 	}
+	if entry, ok := out.entryOfLLM(); ok && len(out.LLM.ExtraBody) > 0 && reflect.DeepEqual(out.LLM.ExtraBody, entry.ExtraBody) {
+		out.LLM.ExtraBody = nil
+	}
 	out.restoreEnvRefs()
+	out.nameAddresses()
 	var own [][]string
 	_ = out.eachKeyField(func(k keyField) error {
 		yes, itsOwn := out.inheritedKey(k)
@@ -265,14 +269,47 @@ func (c *ProjectConfig) rootSpelledFor(path string) string {
 // entryAuth is the auth block of the provider llm names, when both go to the
 // same address by what the entry itself says, and llm has no key of another.
 func (c *ProjectConfig) entryAuth() *llmpkg.AuthConfig {
-	name := strings.TrimSpace(c.LLM.Provider)
-	p, ok := c.Providers[name]
-	base := scopedBase(c.LLM.APIBase, c.LLM.Provider)
-	if !ok || p.Auth == nil || base == "" || scopedBase(p.APIBase, name) != base ||
+	p, ok := c.entryOfLLM()
+	if !ok || p.Auth == nil ||
 		(strings.TrimSpace(c.LLM.APIKey) != "" && c.LLM.APIKey != p.APIKey) {
 		return nil
 	}
 	return p.Auth
+}
+
+// entryOfLLM is the entry of the provider llm names, when both go to the same
+// address by what the entry itself says.
+func (c *ProjectConfig) entryOfLLM() (LLMConfig, bool) {
+	name := strings.TrimSpace(c.LLM.Provider)
+	p, ok := c.Providers[name]
+	base := scopedBase(c.LLM.APIBase, c.LLM.Provider)
+	return p, ok && base != "" && scopedBase(p.APIBase, name) == base
+}
+
+// nameAddresses spells an address that came out of a ${NAME} in one block as
+// that ${NAME} in the others too: it may have a credential in it.
+func (c *ProjectConfig) nameAddresses() {
+	names := map[string]string{}
+	for field, ref := range c.envRefs {
+		if strings.HasSuffix(field, ".api_base") && strings.TrimSpace(ref.resolved) != "" {
+			names[ref.resolved] = ref.literal
+		}
+	}
+	if len(names) == 0 {
+		return
+	}
+	spell := func(at *string) {
+		if name, ok := names[*at]; ok {
+			*at = name
+		}
+	}
+	spell(&c.LLM.APIBase)
+	spell(&c.Embed.APIBase)
+	c.Providers = maps.Clone(c.Providers)
+	for name, p := range c.Providers {
+		spell(&p.APIBase)
+		c.Providers[name] = p
+	}
 }
 
 // samePlace reports whether two paths name one config file.

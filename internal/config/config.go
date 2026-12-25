@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"maps"
 	"net"
 	neturl "net/url"
 	"os"
@@ -649,7 +650,9 @@ type ProjectConfig struct {
 	// fileText is the project's file as this config knows it, savedAt what
 	// SavedAt gives.
 	fileText []byte
-	savedAt  time.Time
+	// elsewhere are the texts of the other layers it was loaded over.
+	elsewhere map[string]string
+	savedAt   time.Time
 	// configDir is the folder of the file this config is loaded from or
 	// saved to: .orchestra.env is next to it.
 	configDir string
@@ -1119,6 +1122,11 @@ func loadLayers(path string, layers configLayers, next []byte, without string) (
 			cfg.LLM.Auth, cfg.LLM.TokenSource = auth, cfg.Providers[strings.TrimSpace(cfg.LLM.Provider)].TokenSource
 		}
 	}
+	if cfg.LLM.ExtraBody == nil {
+		if entry, ok := cfg.entryOfLLM(); ok {
+			cfg.LLM.ExtraBody = maps.Clone(entry.ExtraBody)
+		}
+	}
 
 	routing, err := LoadOrchestraRouting(filepath.Dir(path))
 	if err != nil {
@@ -1135,6 +1143,7 @@ func loadLayers(path string, layers configLayers, next []byte, without string) (
 		return nil, err
 	}
 	cfg.fileText = layers.projectData
+	cfg.elsewhere = elsewhereTexts(layers)
 	return &cfg, nil
 }
 
@@ -1274,6 +1283,9 @@ func save(path string, cfg *ProjectConfig, refuse func(existing, data []byte) er
 	data, err := planSave(path, existing, cfg)
 	if err == nil && refuse != nil {
 		err = refuse(existing, data)
+	}
+	if err == nil && layersErr == nil && !cfg.savesWhole(path, existing) {
+		err = copiedSecret(existing, data, joined(cfg.elsewhere, elsewhereTexts(before)), true)
 	}
 	if err != nil {
 		return err

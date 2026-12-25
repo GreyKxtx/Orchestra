@@ -61,8 +61,38 @@ func planSave(path string, existing []byte, cfg *ProjectConfig) ([]byte, error) 
 	if err != nil {
 		return nil, err
 	}
-	was := cfg.startOf(next)
-	data, err := putChange(path, existing, was, next, nil)
+	plan := savePlan{path: path, existing: existing, was: cfg.startOf(next), next: next, elsewhere: cfg.elsewhere}
+	// The project's file as the change found it: what it held is the project's
+	// own, everything else in was came from another layer.
+	if plan.own, err = decodeYAMLMap(cfg.fileText); err != nil {
+		return nil, err
+	}
+	data, err := plan.whole()
+	if err != nil {
+		return nil, err
+	}
+	if layers, err := readLayers(path); err == nil {
+		plan.elsewhere = joined(plan.elsewhere, elsewhereTexts(layers))
+	}
+	if err := copiedSecret(existing, data, plan.elsewhere, false); err != nil {
+		return nil, err
+	}
+	return data, nil
+}
+
+// savePlan is one change on its way into the project's file.
+type savePlan struct {
+	path      string
+	existing  []byte
+	was, next *saveForm
+	own       map[string]any
+	elsewhere map[string]string
+}
+
+// whole is the file with the change in it, and with what a key needs beside it.
+func (s savePlan) whole() ([]byte, error) {
+	path, existing, was, next := s.path, s.existing, s.was, s.next
+	data, err := s.putChange(nil)
 	if err != nil {
 		return nil, err
 	}
@@ -73,23 +103,73 @@ func planSave(path string, existing []byte, cfg *ProjectConfig) ([]byte, error) 
 	// A key goes to the provider and the address beside it, so the three are
 	// one unit. Where somebody changed another part of it meanwhile, all of it
 	// is written as it was confirmed.
-	apart, seen := unitsApart(path, existing, data, was, next, fields)
+	apart, unseen := unitsApart(path, existing, data, was, next, fields)
 	if len(apart) == 0 {
 		return data, nil
 	}
-	if data, err = putChange(path, existing, was, next, apart); err != nil || !seen {
-		return data, err
-	}
-	after, err := formOf(path, data)
-	if err != nil {
+	if data, err = s.putChange(apart); err != nil {
 		return nil, err
 	}
+	home := func(string) (bool, error) { return s.sameHomeUnseen(data, fields, unseen) }
+	if unseen == nil {
+		after, err := formOf(path, data)
+		if err != nil {
+			return nil, err
+		}
+		home = func(field string) (bool, error) { return after.homes[field] == next.homes[field], nil }
+	}
 	for _, field := range fields {
-		if next.writesKey(field) && after.homes[field] != next.homes[field] {
-			return nil, elsewhere(path, field)
+		if !next.writesKey(field) {
+			continue
+		}
+		if same, err := home(field); err != nil {
+			return nil, err
+		} else if !same {
+			return nil, s.elsewhereNow(field)
 		}
 	}
 	return data, nil
+}
+
+// sameHomeUnseen is the comparison of places for files that do not load, for
+// the reason why: by what each of them says of the block.
+func (s savePlan) sameHomeUnseen(data []byte, fields []string, why error) (bool, error) {
+	project, err := decodeYAMLMap(data)
+	if err != nil {
+		return false, err
+	}
+	local, err := readLocalOverlay(s.path)
+	if err != nil {
+		return false, err
+	}
+	global, err := readGlobalConfigMap()
+	if err != nil {
+		return false, err
+	}
+	for _, field := range fields {
+		if !s.next.writesKey(field) {
+			continue
+		}
+		for _, name := range []string{"provider", "api_base"} {
+			p := append(blockPath(strings.TrimSuffix(field, ".api_key")), name)
+			var now any = ""
+			for _, layer := range []map[string]any{local, project, global} {
+				if v, ok := getPath(layer, p); ok && v != nil {
+					now = v
+					break
+				}
+			}
+			want, _ := getPath(s.next.values, p)
+			if want == nil {
+				want = ""
+			}
+			if now != want && (name == "api_base" || now != "") {
+				return false, fmt.Errorf("config not saved: where the key of %s would go cannot be told until the files load: %w",
+					strings.TrimSuffix(field, ".api_key"), why)
+			}
+		}
+	}
+	return true, nil
 }
 
 // writesKey reports whether the field's key is in the project's file, itself
@@ -132,9 +212,9 @@ func formOf(path string, data []byte) (*saveForm, error) {
 
 // unitsApart are the settings to write as they were confirmed: those beside a
 // key of fields that data, the file with the change in it, says otherwise.
-// seen is false when the files do not load for a reason of their own: then it
-// is all of them beside a key that is written.
-func unitsApart(path string, existing, data []byte, was, next *saveForm, fields []string) (out [][]string, seen bool) {
+// unseen is why the files do not load, when they do not for a reason of their
+// own: then it is all of them beside a key that is written.
+func unitsApart(path string, existing, data []byte, was, next *saveForm, fields []string) (out [][]string, unseen error) {
 	after, err := formOf(path, data)
 	var before *saveForm // the file without the change
 	if err == nil {
@@ -164,23 +244,32 @@ func unitsApart(path string, existing, data []byte, was, next *saveForm, fields 
 			out = append(out, at("api_key"))
 		}
 	}
-	return out, err == nil
+	return out, err
 }
 
-// elsewhere refuses a key whose provider or address another file decides.
-func elsewhere(path, field string) error {
-	block := blockPath(strings.TrimSuffix(field, ".api_key"))
-	local, err := readLocalOverlay(path)
+// elsewhereNow refuses a key whose provider or address another file, or
+// another block, decides by now.
+func (s savePlan) elsewhereNow(field string) error {
+	block := strings.TrimSuffix(field, ".api_key")
+	of := block // the block its address is from
+	if v, _ := getPath(s.next.values, append(blockPath(block), "api_base")); v == nil || v == "" {
+		of = "llm"
+		if p, _ := getPath(s.next.values, []string{block, "provider"}); block == "embed" && p != nil && p != "" {
+			of = "providers." + fmt.Sprint(p)
+		}
+	}
+	local, err := readLocalOverlay(s.path)
 	if err != nil {
 		return err
 	}
-	where := "the config files now give it"
+	where := "the config files"
 	for _, name := range []string{"provider", "api_base"} {
-		if _, ok := getPath(local, append(slices.Clone(block), name)); ok {
-			where = LocalOverlayName + " now gives it"
+		if _, ok := getPath(local, append(blockPath(of), name)); ok {
+			where = LocalOverlayName
 		}
 	}
-	return fmt.Errorf("config not saved: the key is not for the provider and the address %s: check %s and save again", where, strings.Join(block, "."))
+	return fmt.Errorf("config not saved: the key of %s would go to another provider or address than it was typed for: check %s.api_base and %s.provider in %s and save again",
+		block, of, of, where)
 }
 
 // savesWhole reports whether a save at path has no change to write but all of
@@ -233,8 +322,11 @@ func saysNothing(text []byte) (bool, error) {
 }
 
 // putChange puts the difference of two forms into the file's text. What is at
-// the paths of confirmed is written as next has it, whatever the file says.
-func putChange(path string, existing []byte, was, next *saveForm, confirmed [][]string) ([]byte, error) {
+// the paths of confirmed is written as next has it, whatever the file says, if
+// it is the change's or was the project's own; what another layer holds is not
+// copied, and what the file has there by now goes.
+func (s savePlan) putChange(confirmed [][]string) ([]byte, error) {
+	path, existing, was, next := s.path, s.existing, s.was, s.next
 	disk, err := decodeYAMLMap(existing)
 	if err != nil {
 		return nil, err
@@ -253,12 +345,20 @@ func putChange(path string, existing []byte, was, next *saveForm, confirmed [][]
 		}
 	}
 	for _, p := range confirmed {
+		before, _ := getPath(was.values, p)
+		after, _ := getPath(next.values, p)
+		if own, there := getPath(s.own, p); sameYAML(before, after) && there {
+			setPath(want, p, cloneValue(own))
+		} else if sameYAML(before, after) {
+			deletePath(want, p)
+		}
 		if v, there := getPath(disk, p); there {
 			setPath(base, p, cloneValue(v))
 		} else {
 			deletePath(base, p)
 		}
 	}
+	s.leaveBorrowed(base, want)
 	// Settings an untrusted workspace's Load left out are the file's, except
 	// one the change took out (DropShellAllowed).
 	for _, p := range was.untrusted {
@@ -284,7 +384,10 @@ func putChange(path string, existing []byte, was, next *saveForm, confirmed [][]
 	if err != nil {
 		return nil, err
 	}
-	if name := ownedChange(base, want, local, want, nil); name != "" {
+	if name := ownedChange(base, want, local, want, nil); name == "llm.api_key" && was.provider() != next.provider() && was.provider() != "" {
+		return nil, fmt.Errorf("config not saved: %s in %s is the key of %s and would go to %s from now on: remove that line, or move it to providers.%s.api_key in the same file",
+			name, LocalOverlayName, was.provider(), next.provider(), was.provider())
+	} else if name != "" {
 		return nil, fmt.Errorf("config not saved: %s is set in %s, which wins over %s: change it there", name, LocalOverlayName, filepath.Base(path))
 	}
 	dropLeaves(base, local)
@@ -307,7 +410,64 @@ func putChange(path string, existing []byte, was, next *saveForm, confirmed [][]
 	if changes, err = overGlobalLists(changes, disk, global, want); err != nil {
 		return nil, err
 	}
+	for _, ch := range changes {
+		// An entry somebody took out of the file comes back whole; one that was
+		// never in it does not come at all.
+		if ch.entry == nil {
+			continue
+		}
+		_, there := lookupPath(disk, ch.path[:ch.at])
+		if _, own := lookupPath(s.own, ch.path[:ch.at]); !there && !own && !ch.del {
+			return nil, fmt.Errorf("config not saved: %s is not in %s: change it where it is", spellPath(ch.path[:ch.at]), filepath.Base(path))
+		}
+	}
 	return putChanges(path, existing, changes)
+}
+
+func (f *saveForm) provider() string {
+	name, _ := getPath(f.values, []string{"llm", "provider"})
+	s, _ := name.(string)
+	return strings.TrimSpace(s)
+}
+
+// leaveBorrowed takes out of want what the change copied of llm into a
+// provider's entry when that is another layer's: a switch notes the provider it
+// leaves (KeepLeftProvider), and a model chosen is noted in the entry of its
+// provider. An entry without its address would send its key elsewhere, so a
+// new one is left out whole. What the change gave llm itself, by choosing a
+// provider, is the person's choice and stays. A key typed for the entry
+// then has nowhere to go, and whole refuses the save.
+func (s savePlan) leaveBorrowed(base, want map[string]any) {
+	text := func(m map[string]any, p ...string) string {
+		v, _ := getPath(m, p)
+		t, _ := v.(string)
+		return t
+	}
+	borrowed := func(name string) bool {
+		v := text(s.was.values, "llm", name)
+		return v != "" && text(s.own, "llm", name) != v && s.elsewhere[strings.TrimSpace(v)] != ""
+	}
+	address := text(s.was.values, "llm", "api_base")
+	for _, name := range []string{s.was.provider(), s.next.provider()} {
+		entry := []string{"providers", name}
+		if _, there := getPath(want, entry); !there || name == "" || text(want, "providers", name, "api_base") != address {
+			continue
+		}
+		if name == s.next.provider() && text(s.next.values, "llm", "api_base") != address {
+			continue
+		}
+		byAddress, byName := borrowed("api_base"), name == s.was.provider() && borrowed("provider")
+		if _, had := getPath(base, entry); !had && (byAddress || byName) {
+			deletePath(want, entry)
+		} else if had && byAddress {
+			p := []string{"providers", name, "api_base"}
+			if old, had := getPath(base, p); had {
+				setPath(want, p, old)
+			} else {
+				deletePath(want, p)
+			}
+		}
+	}
 }
 
 func putChanges(path string, existing []byte, changes []yamlChange) ([]byte, error) {
