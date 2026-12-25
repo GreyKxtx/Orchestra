@@ -65,6 +65,7 @@ class Text {
     this.data = data;
     this.parentNode = null;
     this.childNodes = [];
+    unprinted(this, ["parentNode", "childNodes"]);
   }
   get textContent() {
     return this.data;
@@ -72,6 +73,15 @@ class Text {
   get outerHTML() {
     return encode(this.data);
   }
+}
+
+/**
+ * Keep these of a node out of what is printed of it. A check that fails on a
+ * node prints it, and through its links the whole page with every listener on
+ * it: tens of gigabytes. assert asks no node how it wants to be printed.
+ */
+function unprinted(node, names) {
+  for (const name of names) Object.defineProperty(node, name, { value: node[name], writable: true, configurable: true, enumerable: false });
 }
 
 export class Element {
@@ -117,6 +127,7 @@ export class Element {
         return on;
       },
     };
+    unprinted(this, ["ownerDocument", "parentNode", "childNodes", "listeners"]);
   }
 
   get className() {
