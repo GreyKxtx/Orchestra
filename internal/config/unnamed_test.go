@@ -177,3 +177,75 @@ func TestSave_TakingOutAProviderNamesTheFileThatHasIt(t *testing.T) {
 		t.Fatalf("err = %v\n%s", err, readFile(t, path))
 	}
 }
+
+// An unnamed llm with extra_body alone is tuning, for every provider. With a
+// secret in it, by the rule a save goes by, it is an endpoint's.
+func TestLoad_TuningWithoutANameIsForAllAndASecretIsNot(t *testing.T) {
+	for extra, reaches := range map[string]bool{
+		"{num_ctx: 20000, reasoning_effort: high}": true,
+		"{kw: {format: json_object}, stop: null}":  true,
+		"{num_ctx: 20000, tok: made-up-token}":     false,
+		"{kw: [{pin: ab12}]}":                      false,
+	} {
+		home := isolateHome(t)
+		writeGlobal(t, home, "llm: {extra_body: "+extra+"}\n")
+		path := writeProject(t, "project_root: .\nllm: {provider: gate, model: m, api_base: \"http://127.0.0.1:3/v1\"}\nproviders:\n  lab: {api_base: \"http://127.0.0.1:5/v1\"}\n")
+		cfg := mustLoad(t, path)
+		lab, _ := cfg.FindProvider("lab")
+		for _, l := range []LLMConfig{cfg.LLM, lab} {
+			if (len(l.ExtraBody) > 0) != reaches {
+				t.Errorf("%s: %s gets %v", extra, l.APIBase, l.ExtraBody)
+			}
+		}
+		// The project's own: there is no name to keep the secret under.
+		writeGlobal(t, home, "{}\n")
+		rewrite(t, path, "project_root: .\nllm: {extra_body: "+extra+"}\nproviders:\n  lab: {api_base: \"http://127.0.0.1:5/v1\"}\n")
+		if err := mustLoad(t, path).SwitchTo("lab"); (err == nil) != reaches {
+			t.Errorf("%s: left with %v", extra, err)
+		}
+	}
+}
+
+// The key of an unnamed llm is for its address. A project that names a provider
+// at that very address gets it, and at no other one.
+func TestLoad_TheKeyOfAnUnnamedLLMIsForItsVeryAddress(t *testing.T) {
+	t.Setenv("MADE_UP_GATE", "")
+	_ = os.Unsetenv("MADE_UP_GATE")
+	for _, tc := range []struct {
+		user, project string
+		same          bool
+	}{
+		{"http://gate.example:3/v1", "http://gate.example:3/v1", true},
+		{"http://gate.example:3/v1", "HTTP://Gate.Example:3/", true},
+		{"http://gate.example:3/team/v1", "http://gate.example:3/team", true},
+		{"http://gate.example:3/v1", "https://gate.example:3/v1", false},
+		{"http://gate.example:3/v1", "http://gate.example:33/v1", false},
+		{"http://gate.example:3/v1", "http://gate.example/v1", false},
+		{"http://gate.example:3/v1", "http://gate.example:3/v1/other", false},
+		{"http://gate.example:3/team/v1", "http://gate.example:3/v1", false},
+		{"http://gate.example:3/v1", "http://gate.example:3.other.example/v1", false},
+		{"http://gate.example:3/Team/v1", "http://gate.example:3/team/v1", false},
+		{"${MADE_UP_GATE}", "${MADE_UP_GATE}", false},
+		{"http://gate.example:3/${MADE_UP_GATE}", "http://gate.example:3/${MADE_UP_GATE}", false},
+	} {
+		home := isolateHome(t)
+		writeGlobal(t, home, "llm: {api_base: \""+tc.user+"\", model: gm, api_key: made-up-user}\n")
+		for block, project := range map[string]string{
+			"llm":   "llm: {provider: gate, model: m, api_base: \"" + tc.project + "\"}\n",
+			"entry": "llm: {provider: gate, model: m}\nproviders:\n  gate: {api_base: \"" + tc.project + "\"}\n",
+			"other": "llm: {provider: vllm, model: m}\nproviders:\n  gate: {api_base: \"" + tc.project + "\"}\n",
+		} {
+			cfg, err := Load(writeProject(t, "project_root: .\n"+project))
+			if err != nil {
+				if tc.same {
+					t.Errorf("%s: %v", tc.project, err)
+				}
+				continue
+			}
+			gate, _ := cfg.FindProvider("gate")
+			if (gate.APIKey == "made-up-user") != tc.same || block != "other" && (cfg.LLM.APIKey == "made-up-user") != tc.same {
+				t.Errorf("%s for %s in %s: llm has %q, gate %q", tc.project, tc.user, block, cfg.LLM.APIKey, gate.APIKey)
+			}
+		}
+	}
+}

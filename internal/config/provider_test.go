@@ -153,7 +153,7 @@ func TestTrust_AsksForASecretInExtraBodyAndNotForAPlainWord(t *testing.T) {
 		"{pin: ab12}":                              true,
 	} {
 		home := enforceTrust(t)
-		writeGlobal(t, home, "llm: {extra_body: "+extra+"}\n")
+		writeGlobal(t, home, "llm: {provider: gate, extra_body: "+extra+"}\n")
 		cfg := mustLoad(t, writeProject(t, "project_root: .\nllm: {provider: gate, model: m, api_base: \"https://other.example/v1\"}\n"))
 		tr := cfg.Trust()
 		if tr.Trusted == asks || asks != strings.Contains(strings.Join(tr.Ignored, "\n"), "llm.extra_body") {

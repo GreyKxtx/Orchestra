@@ -122,9 +122,10 @@ func mergeEndpoints(layers ...map[string]any) map[string]any {
 	return out
 }
 
-// saysBundle reports whether an llm block has an address or a credential.
+// saysBundle reports whether an llm block has an address or a credential. A
+// text in its extra_body that is no plain setting may be one (isPlain).
 func saysBundle(block map[string]any) bool {
-	return textOf(block, "api_base") != "" || textOf(block, "api_key") != "" || block["auth"] != nil
+	return len(marksIn(markTexts(block["extra_body"], credMark))) > 0 || textOf(block, "api_base") != "" || textOf(block, "api_key") != "" || block["auth"] != nil
 }
 
 // unnamedLLM is the file whose llm has an address or a credential that nobody
