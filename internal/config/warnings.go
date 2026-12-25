@@ -27,7 +27,7 @@ func (c *ProjectConfig) Warnings() []string {
 		}
 	}
 
-	return out
+	return append(out, c.unusedExtraBody()...)
 }
 
 // FprintWarnings writes Warnings() to w, one per line, prefixed for a log.

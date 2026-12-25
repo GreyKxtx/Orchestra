@@ -488,7 +488,7 @@ Response `result`:
 }
 ```
 
-`needs_key` is about the address in use: true for a provider's own cloud address, false at an address of one's own (a local server, a proxy), except providers that have no single address (azure, cloudflare) (v29+). `ready` means credentials are sufficient to call `/models`. `models_error` is set when probe fails.
+`needs_key` is about the address in use: true for a provider's own cloud address, false at an address of one's own (a local server, a proxy), except providers that have no single address (azure, cloudflare) (v29+). `ready` means credentials are sufficient to call `/models`. `models_error` is set when probe fails. `active_provider` — запись, которую выбрали: у провайдера с двумя записями (своей и под другим именем, с `provider:`) это та, чьи адрес и ключ действуют (v29+).
 
 ### `runtime.get_llm`
 
@@ -497,6 +497,8 @@ Returns active LLM connection settings. API key is never returned in full — on
 ### `runtime.configure_llm`
 
 Updates `api_base` / `api_key` / `model` / `provider` / temperature / max_tokens / `prompt_family` (hot-swap client). Empty `api_key` keeps the existing key; `max_tokens: 0` clears the limit. Default `persist: true` writes `.orchestra.yml`.
+
+Отказ сохранить («config not saved: …») ничего не меняет (v29+): ни `.orchestra.yml`, ни `.orchestra.env`, ни действующие настройки и клиент модели. Адрес, введённый для провайдера из `.orchestra.local.yml`, сохраняется вместе с его ключом: ключ уходит в `.orchestra.env`, в файле проекта — имя переменной.
 
 ### `runtime.get_system_prompt`
 
@@ -521,6 +523,8 @@ Returns configured MCP servers with runtime `status` (`running` | `disabled` | `
 ### `mcp.upsert` / `mcp.delete` / `mcp.set_disabled`
 
 Mutate `mcp.servers` in `.orchestra.yml` (default `persist: true`) and **hot-reload** the in-process MCP manager (`ReplaceMCP`) without killing chat sessions. Идущий ход пользуется этими серверами, поэтому во время хода вызов сразу отклоняется: `ExecFailed`, «a turn is running; change the MCP servers after it ends». Startup failures are non-fatal and surfaced as `warnings` / per-server `error`.
+
+В недоверенной рабочей области core не запускает серверы по просьбе клиента (v29+): `mcp.upsert` и `mcp.set_disabled`, после которых сервер работал бы, и `mcp.test` отвечают `ExecFailed` со словами «is not started: this workspace is not trusted» и с тем, как ей доверять; ничего не пишется, работающие серверы остаются. Сохранить выключенный сервер, выключить и удалить можно и без доверия. Серверы из `~/.orchestra/config.yml` работают и здесь, но `mcp.test` и для них ждёт доверия.
 
 Server fields: `name`, `command[]`, `env`, `disabled`, `call_timeout_s`, `allowed_tools`; у удалённого сервера вместо `command` — `url`, а с ним `bearer_token_env` (имя переменной с токеном, не сам токен), `headers` и `oauth: true` (нужен вход в браузере, его выполняет `orchestra mcp login <name>`) (v29+). `command` вместе с `url`, как и `bearer_token_env` вместе с `oauth`, отклоняются.
 

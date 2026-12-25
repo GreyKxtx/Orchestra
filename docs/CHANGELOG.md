@@ -39,8 +39,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   - **A login (`orchestra auth login`) is for the provider it was made for**, also where two providers use one OAuth client. The logins stored until now do not say whose they are: log in once more, the message names the command.
   - Choosing a provider no longer changes the `model` of its entry under `providers`, and a switch and back keeps the `provider` and the address the project's own file states. A choice that cannot be saved is not in effect either.
   - An address typed over the one `.orchestra.local.yml` has for the provider is saved. Leaving that provider is then refused with the name of the line, since the address could not be kept.
+    Its key goes with it, by way of `.orchestra.env`.
+  - A save that is refused leaves everything as it was: the files, the settings in effect and the connection to the model.
+  - An entry under another name for the same provider (`provider:` in it) is shown as the one in use, and you can go back from it to the provider itself.
+  - Saving with a long list of providers takes less than half the time.
+  - An `extra_body` that nobody gets, because a text in it may be a secret and the `llm` it is in names no provider, is said at the start with the file and the setting. A time like `24h` or `1h30m` is no secret.
+  - The question whether to trust a project does not ask about a key that would not be sent. **For projects trusted before:** where the project uses another provider than your own config, the question may come once more.
   - `key: null` in `extra_body` is sent as `null`. Taking out a key that another file sets is refused with the name of that file.
   - The trust question names `extra_body` when it is about a text in there, and a plain word such as `reasoning_effort: high` no longer causes one.
+- **No MCP server starts in a project you have not trusted**, whichever way it is asked for: added, turned on or tried. The answer says how to trust the project. A server can be saved turned off meanwhile.
 - **The shell switch is yours, not the project's.** The TUI keeps it in your own directory; `ui.allow_exec: true` in a repository needs trust. A project can no longer lift your `exec.deny` or your permission rules.
 - **After reading a web page or an issue, the agent asks a person.** Commands, pushes and pull requests then carry `kind: "taint"`, which auto mode does not answer, and the question shows the whole command.
 - **Nothing the model writes runs by itself.** File tools and final patches stay out of `.git`; looking at a repository's status or diff starts no program its config names, its filters included (your own, such as Git LFS, still run; changes inside a submodule are not looked for); `tsc` after a worker needs consent to run commands.

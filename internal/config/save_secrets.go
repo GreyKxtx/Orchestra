@@ -105,8 +105,11 @@ func secretText(path []string, v any) string {
 }
 
 // plainWord is what a text of extra_body says as a setting: a word or two of
-// letters, or a short number.
+// letters, or a short number. A length of time is one too (plainTime).
 var plainWord = regexp.MustCompile(`^([A-Za-z]+([_-][A-Za-z]+)*|[-+.\d]{1,6})$`)
+
+// plainTime is a length of time: 24h, 1h30m, 500ms.
+var plainTime = regexp.MustCompile(`^(\d{1,5}ms|(\d{1,5}d)?(\d{1,5}h)?(\d{1,5}m)?(\d{1,5}s)?)$`)
 
 // longestPlain keeps "json_object" a setting and a passphrase a secret.
 const longestPlain = 11
@@ -115,7 +118,7 @@ const longestPlain = 11
 // reasoning_effort: high, and can be no secret.
 func isPlain(text string) bool {
 	text = strings.TrimSpace(text)
-	return text == "" || len(text) <= longestPlain && plainWord.MatchString(text)
+	return text == "" || len(text) <= longestPlain && (plainWord.MatchString(text) || plainTime.MatchString(text))
 }
 
 // markTexts is v with every text in it that may be a secret replaced by mark.
@@ -201,9 +204,8 @@ func mapValues(m map[string]string) []string {
 const shortestSecret = 8
 
 // copiedSecret refuses a project's file with a secret in it that is another
-// layer's, in elsewhere, and was not in the file before. keys says whether API
-// keys count: before MoveKeysToEnvFile has seen them they do not.
-func copiedSecret(existing, data []byte, elsewhere map[string]string, keys bool) error {
+// layer's, in elsewhere, and was not in the file before.
+func copiedSecret(existing, data []byte, elsewhere map[string]string) error {
 	was, err := decodeYAMLMap(existing)
 	if err != nil {
 		return err
@@ -221,7 +223,7 @@ func copiedSecret(existing, data []byte, elsewhere map[string]string, keys bool)
 	eachSetting(now, nil, func(path []string, v any) {
 		text := secretText(path, v)
 		from := elsewhere[text]
-		if err != nil || from == "" || len(text) < shortestSecret || had[text] || !keys && path[len(path)-1] == "api_key" {
+		if err != nil || from == "" || len(text) < shortestSecret || had[text] {
 			return
 		}
 		// The only two a variable is read for (expandEnvRefs).
