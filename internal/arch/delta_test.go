@@ -1,0 +1,205 @@
+package arch
+
+import (
+	"encoding/json"
+	"reflect"
+	"testing"
+)
+
+func statuses(fs []Finding) []string {
+	var out []string
+	for _, f := range fs {
+		out = append(out, f.Status)
+	}
+	return out
+}
+
+func ids(fs []Finding) []string {
+	var out []string
+	for _, f := range fs {
+		out = append(out, f.ID)
+	}
+	return out
+}
+
+func expect(t *testing.T, what string, got, want []string) {
+	t.Helper()
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("%s: %v, want %v", what, got, want)
+	}
+}
+
+// The ids of what a person has accepted are kept in projects: another name for
+// the same finding would bring it back.
+func TestFindingID_IsWhatItWas(t *testing.T) {
+	g := graph(append(star("core", 14, 25), "a>b", "b>c", "c>a", "low>high")...)
+	g.Funcs = []Func{
+		{Name: "f", At: Place{"a/a.go", 1}, Lines: 200, Complexity: 40},
+		{Name: "f", At: Place{"a/a.go", 300}, Lines: 200, Complexity: 30},
+	}
+	expect(t, "ids", ids(Analyze(g, Rules{Layers: []string{"high", "low"}})), []string{
+		"cycle:7480420917b6", "layer_break:aae53095c0ce", "hub:7ed103b22046",
+		"heavy_func:fdde6bd1a076", "heavy_func:f62b767c6881",
+	})
+	if got := FindingID(KindHeavy, "a/a.go", "f", "2"); got != "heavy_func:f62b767c6881" {
+		t.Errorf("FindingID = %s", got)
+	}
+}
+
+func TestSubOfKind(t *testing.T) {
+	for kind, want := range map[string]string{
+		KindCycle: "arch.cycles", KindLayer: "arch.layers", KindHub: "arch.hubs", KindHeavy: "clean.heavy", "empty_test": "",
+	} {
+		if got := SubOfKind(kind); got != want {
+			t.Errorf("%s: %q, want %q", kind, got, want)
+		}
+	}
+}
+
+func TestCompareWithin_WhatDidNotRunIsNotGone(t *testing.T) {
+	was := Baseline{
+		Checks: map[string]int{"arch.cycles": 1, "clean.heavy": 1, "tests.empty": 2},
+		Findings: []Known{
+			{ID: "cycle:x", Kind: KindCycle, Units: []string{"a", "b"}},
+			{ID: "heavy:x", Kind: KindHeavy},
+			{ID: "empty_test:x", Kind: "empty_test", Sub: "tests.empty"},
+			{ID: "of_no_check", Kind: "of_no_check"},
+		},
+	}
+	ran := map[string]int{"arch.cycles": 1}
+	if gone := CompareWithin(nil, was, ran); len(gone) != 1 || gone[0].ID != "cycle:x" {
+		t.Errorf("gone = %+v, want the cycle alone", gone)
+	}
+	ran["clean.heavy"], ran["tests.empty"] = 1, 2
+	if gone := CompareWithin(nil, was, ran); len(gone) != 3 {
+		t.Errorf("gone = %+v, want the three that were checked", gone)
+	}
+}
+
+func TestCompareWithin_ANewCheckBringsNoNewProblems(t *testing.T) {
+	was := Baseline{
+		Checks: map[string]int{"clean.heavy": 1, "tests.empty": 1},
+		Findings: []Known{
+			{ID: "empty_test:ok", Kind: "empty_test", Sub: "tests.empty", Accepted: "a smoke test"},
+			{ID: "empty_test:yes", Kind: "empty_test", Sub: "tests.empty", Confirmed: true},
+		},
+	}
+	now := func() []Finding {
+		return []Finding{
+			{ID: "disabled_test:x", Kind: "disabled_test", Sub: "tests.disabled"},
+			{ID: "empty_test:x", Kind: "empty_test", Sub: "tests.empty"},
+			{ID: "empty_test:ok", Kind: "empty_test", Sub: "tests.empty"},
+			{ID: "empty_test:yes", Kind: "empty_test", Sub: "tests.empty"},
+			{ID: "heavy:x", Kind: KindHeavy},
+		}
+	}
+	// The baseline has never seen the first check.
+	fs := now()
+	CompareWithin(fs, was, map[string]int{"clean.heavy": 1, "tests.empty": 1, "tests.disabled": 1})
+	expect(t, "a new check", statuses(fs), []string{StatusKnown, StatusNew, StatusAccepted, StatusKnown, StatusNew})
+	if !fs[3].Confirmed || fs[1].Confirmed {
+		t.Errorf("confirmed: %+v", fs)
+	}
+	// Nor what the raised revision of the second one looks for. What a person
+	// said of a finding holds for as long as it is the same one.
+	fs = now()
+	CompareWithin(fs, was, map[string]int{"clean.heavy": 1, "tests.empty": 2, "tests.disabled": 1})
+	expect(t, "a raised revision", statuses(fs), []string{StatusKnown, StatusKnown, StatusAccepted, StatusKnown, StatusNew})
+}
+
+// A baseline as the versions before the catalogue wrote it.
+func TestCompareWithin_OldBaselineStillReads(t *testing.T) {
+	const file = `{
+  "findings": [
+    {
+      "id": "cycle:7480420917b6",
+      "kind": "cycle",
+      "subject": "a",
+      "units": ["a", "b", "c"]
+    },
+    {
+      "id": "heavy_func:fdde6bd1a076",
+      "kind": "heavy_func",
+      "subject": "f",
+      "accepted": "a table"
+    },
+    {
+      "id": "hub:7ed103b22046",
+      "kind": "hub",
+      "subject": "core"
+    }
+  ]
+}`
+	var was Baseline
+	if err := json.Unmarshal([]byte(file), &was); err != nil {
+		t.Fatal(err)
+	}
+	now := []Finding{
+		{ID: "cycle:smaller", Kind: KindCycle, Units: []string{"a", "b"}},
+		{ID: "heavy_func:fdde6bd1a076", Kind: KindHeavy, Sub: "clean.heavy"},
+		{ID: "layer_break:x", Kind: KindLayer, Sub: "arch.layers"},
+		{ID: "empty_test:x", Kind: "empty_test", Sub: "tests.empty"},
+	}
+	ran := map[string]int{"arch.cycles": 1, "arch.layers": 1, "arch.hubs": 1, "clean.heavy": 1, "tests.empty": 1}
+	gone := CompareWithin(now, was, ran)
+	expect(t, "statuses", statuses(now), []string{StatusKnown, StatusAccepted, StatusNew, StatusKnown})
+	if len(gone) != 1 || gone[0].Kind != KindHub {
+		t.Errorf("gone = %+v, want the hub", gone)
+	}
+}
+
+func TestBaselineOf_KeepsWhatAPersonSaidAndWhatWasChecked(t *testing.T) {
+	was := Baseline{Checks: map[string]int{"tests.empty": 3}, Findings: []Known{{ID: "x", Confirmed: true}, {ID: "y", Accepted: "so"}}}
+	b := BaselineOf([]Finding{{ID: "x", Kind: "empty_test", Sub: "tests.empty"}, {ID: "y"}}, was)
+	want := Baseline{Checks: was.Checks, Findings: []Known{
+		{ID: "x", Kind: "empty_test", Sub: "tests.empty", Confirmed: true}, {ID: "y", Accepted: "so"},
+	}}
+	if !reflect.DeepEqual(b, want) {
+		t.Errorf("%+v, want %+v", b, want)
+	}
+}
+
+func cycleOf(units ...string) Finding {
+	return Finding{ID: FindingID(KindCycle, units...), Kind: KindCycle, Units: units}
+}
+
+func TestDelta_ACycleThatGrewIsAddedAndNotGone(t *testing.T) {
+	small, other, grown := cycleOf("a", "b"), cycleOf("c", "d"), cycleOf("a", "b", "c", "d")
+	d := DeltaOf([]Finding{small, other}, []Finding{grown})
+	expect(t, "added", ids(d.Added), []string{grown.ID})
+	expect(t, "gone", ids(d.Gone), nil)
+}
+
+func TestDelta_ACycleThatShrankIsNeither(t *testing.T) {
+	big := cycleOf("a", "b", "c", "d")
+	for _, after := range [][]Finding{{cycleOf("a", "b")}, {cycleOf("a", "b"), cycleOf("c", "d")}} {
+		d := DeltaOf([]Finding{big}, after)
+		expect(t, "added", ids(d.Added), nil)
+		expect(t, "gone", ids(d.Gone), nil)
+	}
+	d := DeltaOf([]Finding{big}, nil)
+	expect(t, "gone altogether", ids(d.Gone), []string{big.ID})
+}
+
+func TestDelta_MovedLinesAreNoChange(t *testing.T) {
+	at := func(line int) []Finding {
+		return Analyze(Graph{Funcs: []Func{{Name: "f", At: Place{"a.go", line}, Lines: 200, Complexity: 40}}}, Rules{})
+	}
+	d := DeltaOf(at(10), at(90))
+	if len(at(10)) != 1 || len(d.Added)+len(d.Gone) != 0 {
+		t.Errorf("%+v", d)
+	}
+}
+
+func TestDelta_AcceptedAndByHandAreLeftOut(t *testing.T) {
+	plain := func(id string) Finding { return Finding{ID: id, Kind: "k"} }
+	accepted := func(id string) Finding { return Finding{ID: id, Kind: "k", Status: StatusAccepted} }
+	byHand := func(id string) Finding { return Finding{ID: id, Kind: "k", ByHand: true} }
+	d := DeltaOf(
+		[]Finding{plain("gone"), accepted("was accepted"), byHand("was by hand"), plain("accepted since"), accepted("taken back")},
+		[]Finding{plain("added"), accepted("came accepted"), byHand("came by hand"), accepted("accepted since"), plain("taken back")},
+	)
+	// To accept a finding does not mend it, and to take that back breaks nothing.
+	expect(t, "added", ids(d.Added), []string{"added"})
+	expect(t, "gone", ids(d.Gone), []string{"gone"})
+}

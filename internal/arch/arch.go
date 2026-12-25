@@ -74,6 +74,19 @@ const (
 	KindLayer = "layer_break"
 )
 
+// subOfKind is where the findings of this package stand in the catalogue of
+// checks. The reports and baselines of before it name the kind alone.
+var subOfKind = map[string]string{
+	KindCycle: "arch.cycles",
+	KindLayer: "arch.layers",
+	KindHub:   "arch.hubs",
+	KindHeavy: "clean.heavy",
+}
+
+// SubOfKind is the part of the catalogue a kind of this package belongs to, ""
+// for any other kind.
+func SubOfKind(kind string) string { return subOfKind[kind] }
+
 // Criteria of a project's state.
 const (
 	CriterionArch  = "arch"
@@ -148,8 +161,9 @@ func Analyze(g Graph, r Rules) []Finding {
 	return out
 }
 
-// findingID names a finding by what it is about.
-func findingID(kind string, about ...string) string {
+// FindingID names a finding by what it is about. What a person accepted is
+// kept under it: another way to make it would bring all of that back.
+func FindingID(kind string, about ...string) string {
 	sum := sha256.Sum256([]byte(kind + "\x00" + strings.Join(about, "\x00")))
 	return kind + ":" + hex.EncodeToString(sum[:6])
 }
@@ -184,7 +198,7 @@ func hubs(g Graph) []Finding {
 			continue
 		}
 		found = append(found, Finding{
-			ID: findingID(KindHub, u.ID), Criterion: CriterionArch, Kind: KindHub, Level: LevelHint,
+			ID: FindingID(KindHub, u.ID), Criterion: CriterionArch, Kind: KindHub, Level: LevelHint,
 			Subject: u.ID, Units: []string{u.ID}, In: i, Out: o,
 		})
 	}
@@ -226,7 +240,7 @@ func heavyFuncs(funcs []Func) []Finding {
 			about = append(about, fmt.Sprint(seen[key]))
 		}
 		found = append(found, Finding{
-			ID: findingID(KindHeavy, about...), Criterion: CriterionLogic, Kind: KindHeavy, Level: LevelHint,
+			ID: FindingID(KindHeavy, about...), Criterion: CriterionLogic, Kind: KindHeavy, Level: LevelHint,
 			Subject: f.Name, Places: []Place{f.At}, Lines: f.Lines, Complexity: f.Complexity,
 		})
 	}
@@ -260,7 +274,7 @@ func layerBreaks(g Graph, layers []string) []Finding {
 	for k, deps := range pairs {
 		sortDeps(deps)
 		f := Finding{
-			ID: findingID(KindLayer, k[0], k[1]), Criterion: CriterionArch, Kind: KindLayer, Level: LevelProblem,
+			ID: FindingID(KindLayer, k[0], k[1]), Criterion: CriterionArch, Kind: KindLayer, Level: LevelProblem,
 			Subject: k[0] + " → " + k[1], Units: k[:], Cut: deps,
 		}
 		for _, d := range deps {
