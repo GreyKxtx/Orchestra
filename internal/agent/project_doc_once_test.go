@@ -35,12 +35,16 @@ func (m *readingModel) Complete(_ context.Context, req llm.CompleteRequest) (*ll
 		}
 	}
 	m.last = b.String()
-	content := `{"type":"final","final":{"patches":[]}}`
+	answer := llm.Message{Role: llm.RoleAssistant, Content: `{"type":"final","final":{"patches":[]}}`}
 	if m.step < len(m.files) {
-		content = fmt.Sprintf(`{"type":"tool_call","tool":{"name":"read","input":{"path":%q}}}`, m.files[m.step])
+		// A call by name: only such a one is known for a read in a saved history.
+		answer.Content = ""
+		answer.ToolCalls = []llm.ToolCall{{Type: "function", Function: llm.ToolCallFunc{
+			Name: "read", Arguments: llm.ToolArguments(fmt.Sprintf(`{"path":%q}`, m.files[m.step])),
+		}}}
 	}
 	m.step++
-	return &llm.CompleteResponse{Message: llm.Message{Role: llm.RoleAssistant, Content: content}}, nil
+	return &llm.CompleteResponse{Message: answer}, nil
 }
 
 func docProject(t *testing.T, files map[string]string) *tools.Runner {
