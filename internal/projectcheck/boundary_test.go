@@ -199,10 +199,10 @@ func TestScore_PairBreakingLayerAndBoundaryCountsOnce(t *testing.T) {
 // code nobody checked: neither within it, nor mended.
 func TestRun_CodeUnderABoundaryThatIsNotRead(t *testing.T) {
 	p := newProject(t, map[string]string{
-		"web/a.ts": `import "../store/s"`, "web/b.ts": "export {}", "web/node_modules/x/i.js": "", "web/dist/o.js": "",
+		"web/a.ts": `import "../store/s"`, "web/b.ts": "export {}", "web/node_modules/x/i.js": "",
 		"store/s.ts": "export {}", "other/gen/g.ts": "export {}", "web/notes/n.txt": "x", ".gitignore": "gen/\nnotes/\n",
 	})
-	rules := arch.Rules{Deny: []arch.Boundary{{From: "web", To: "store"}, {From: "nowhere", To: "store"}}}
+	rules := arch.Rules{Deny: []arch.Boundary{{From: "web", To: "store"}}}
 	r := p.runWith(rules)
 	if c := r.of(t, arch.CriterionArch); c.Problems != 1 || c.Why != "" {
 		t.Fatalf("%+v", c)
@@ -237,13 +237,130 @@ func TestRun_CodeUnderABoundaryThatIsNotRead(t *testing.T) {
 	if m := category(t, r.Categories, CategoryArch); !m.Partial || m.Score == nil {
 		t.Errorf("%+v", m)
 	}
-	// Mended beside a file that is not read: that one is mended.
+	// Beside a file that is not read nobody can say that it is mended: it may
+	// have moved there. Once all is read, it is.
 	p.write("web/a.ts", "export {}")
-	if r = p.runWith(rules); len(r.Fixed) != 1 {
+	if r = p.runWith(rules); len(r.Fixed) != 0 {
 		t.Errorf("fixed %+v", r.Fixed)
 	}
+	p.write(".orchestraignore", "")
+	if r = p.runWith(rules); len(r.Fixed) != 1 || r.of(t, arch.CriterionArch).State != StateGood {
+		t.Errorf("fixed %+v, %+v", r.Fixed, r.Criteria)
+	}
 	// Without a boundary there nothing is said of it.
-	if c := p.runWith(arch.Rules{Deny: []arch.Boundary{{From: "other/x", To: "store"}}}).of(t, arch.CriterionArch); c.Why != "" {
+	p.write("web/x.ts", "")
+	p.write(".orchestraignore", "web/x.ts\n")
+	if c := p.runWith(arch.Rules{Deny: []arch.Boundary{{From: "store", To: "web/b.ts"}}}).of(t, arch.CriterionArch); c.Why != "" {
 		t.Errorf("%+v", c)
+	}
+}
+
+// A boundary holds only where both of its sides have code and all of that was
+// read. Each change here takes the crossing out of the graph's sight, and none
+// of them mends it.
+func TestRun_ABoundaryIsGoodOnlyWhenAllUnderItWasRead(t *testing.T) {
+	const uses = `import "../store/s"`
+	big := uses + "\n//" + strings.Repeat("x", 600<<10)
+	for name, c := range map[string]struct {
+		change func(p *project)
+		rules  []arch.Boundary // web and store, if none
+		why    []string
+	}{
+		"into build":        {func(p *project) { p.move("web/a.ts", "web/build/a.ts") }, nil, []string{`"web" → "store"`, `"web/build"`}},
+		"into target":       {func(p *project) { p.move("web/a.ts", "web/target/x/a.ts") }, nil, []string{`"web/target"`}},
+		"too large":         {func(p *project) { p.write("web/a.ts", big) }, nil, []string{`"web/a.ts"`, "512 KiB"}},
+		"ignored":           {func(p *project) { p.write(".gitignore", "a.ts") }, nil, []string{`"web/a.ts"`, "ignore file"}},
+		"another folder":    {func(p *project) { p.move("web", "ui") }, nil, []string{`"web" → "store"`, `there is no "web"`}},
+		"the other side":    {func(p *project) { p.move("store", "db"); p.write("web/a.ts", `import "../db/s"`) }, nil, []string{`there is no "store"`}},
+		"no code left":      {func(p *project) { p.move("web", "ui"); p.write("web/readme.md", "") }, nil, []string{`no code in "web"`}},
+		"another language":  {func(p *project) { p.write("web/a.ts", ""); p.write("web/A.java", ""); p.write("web/B.java", "") }, nil, []string{"2 java files", `"web/A.java"`}},
+		"an unknown one":    {func(p *project) { p.write("web/a.ts", ""); p.write("web/v.vue", "") }, nil, []string{"1 vue file", `"web/v.vue"`}},
+		"letter case":       {func(p *project) {}, []arch.Boundary{{From: "Web", To: "store"}}, []string{`there is no "Web"`, `"web"`, "case"}},
+		"a misspelled name": {func(p *project) {}, []arch.Boundary{{From: "web", To: "stroe"}}, []string{`"web" → "stroe"`, `there is no "stroe"`}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := newProject(t, map[string]string{"web/a.ts": uses, "web/b.ts": "", "store/s.ts": "export {}", "store/t.ts": ""})
+			rules := arch.Rules{Deny: []arch.Boundary{{From: "web", To: "store"}}}
+			if c := p.runWith(rules).of(t, arch.CriterionArch); c.Problems != 1 || c.Why != "" {
+				t.Fatalf("before: %+v", c)
+			}
+			if c.rules != nil {
+				rules.Deny = c.rules
+			}
+			c.change(p)
+			r := p.runWith(rules)
+			got := r.of(t, arch.CriterionArch)
+			if got.State != StateUnchecked {
+				t.Errorf("%+v", got)
+			}
+			for _, w := range c.why {
+				if !strings.Contains(got.Why, w) {
+					t.Errorf("no %s in %s", w, got.Why)
+				}
+			}
+			if m := category(t, r.Categories, CategoryArch); m.State != StateUnchecked || m.Score != nil {
+				t.Errorf("%+v", m)
+			}
+			if len(r.Fixed) != 0 {
+				t.Errorf("mended: %+v", r.Fixed)
+			}
+		})
+	}
+}
+
+// What came back is known still, not new, and is mended when it is.
+func TestRun_ACrossingOutOfSightStaysKnown(t *testing.T) {
+	p := newProject(t, map[string]string{"web/a.ts": `import "../store/s"`, "web/b.ts": "", "store/s.ts": "export {}"})
+	rules := arch.Rules{Deny: []arch.Boundary{{From: "web", To: "store"}}}
+	p.runWith(rules)
+	p.move("web", "ui")
+	p.runWith(rules)
+	p.move("ui", "web")
+	if r := p.runWith(rules); len(r.Findings) != 1 || r.Findings[0].Status != arch.StatusKnown {
+		t.Errorf("%+v", r.Findings)
+	}
+	p.write("web/a.ts", "")
+	if r := p.runWith(rules); len(r.Fixed) != 1 || r.of(t, arch.CriterionArch).State != StateGood {
+		t.Errorf("%+v", r.Criteria)
+	}
+	// Tests are held to no boundary, wherever they are.
+	p.write("web/build/x.test.ts", "")
+	p.write("web/tests/A.java", "")
+	if c := p.runWith(rules).of(t, arch.CriterionArch); c.State != StateGood {
+		t.Errorf("%+v", c)
+	}
+}
+
+func TestRun_ManyBoundariesAreNotToldAtLength(t *testing.T) {
+	p := newProject(t, map[string]string{"web/a.ts": "", "store/s.ts": ""})
+	var rules arch.Rules
+	for i := range 50 {
+		rules.Deny = append(rules.Deny, arch.Boundary{From: "web", To: "gone" + strings.Repeat("x", i)})
+	}
+	if c := p.runWith(rules).of(t, arch.CriterionArch); len(c.Why) > 600 || !strings.Contains(c.Why, "47 more") {
+		t.Errorf("%d: %s", len(c.Why), c.Why)
+	}
+}
+
+func TestRun_AGoFileIsNoSideOfABoundary(t *testing.T) {
+	p := newProject(t, map[string]string{"go.mod": "module m\n", "web/w.go": "package web\n\nimport _ \"m/store\"\n", "store/s.go": "package store\n"})
+	if c := p.runWith(arch.Rules{Deny: []arch.Boundary{{From: "web/w.go", To: "store"}}}).of(t, arch.CriterionArch); c.State != StateUnchecked || !strings.Contains(c.Why, "package") {
+		t.Errorf("%+v", c)
+	}
+	// Of one inside the other, the outer one has to have code of its own.
+	if c := p.runWith(arch.Rules{Deny: []arch.Boundary{{From: "store", To: "web"}}}).of(t, arch.CriterionArch); c.State != StateGood {
+		t.Errorf("%+v", c)
+	}
+}
+
+// move renames a file or a folder of the project.
+func (p *project) move(from, to string) {
+	p.t.Helper()
+	at := filepath.Join(p.root, filepath.FromSlash(to))
+	if err := os.MkdirAll(filepath.Dir(at), 0o755); err != nil {
+		p.t.Fatal(err)
+	}
+	if err := os.Rename(filepath.Join(p.root, filepath.FromSlash(from)), at); err != nil {
+		p.t.Fatal(err)
 	}
 }

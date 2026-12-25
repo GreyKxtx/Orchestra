@@ -67,7 +67,7 @@ type Report struct {
 	Size       Size       `json:"size,omitzero"`
 	Shape      *Shape     `json:"shape,omitempty"`
 
-	unseen []string // code under a boundary that the graph leaves out
+	unseen unseen // what of the boundaries was not checked
 }
 
 // Options say what to check.
@@ -75,6 +75,9 @@ type Options struct {
 	Graph *ckg.Orchestrator
 	Root  string
 	Rules arch.Rules
+	// Stale, if set, says why the rules are not for the code the graph has:
+	// they are checked, and what is found is all that can be said.
+	Stale string
 }
 
 // running lets one check at a time read and write the baseline: a person's and
@@ -98,7 +101,7 @@ func Run(ctx context.Context, o Options) (*Report, error) {
 	if err != nil {
 		return nil, err
 	}
-	if r.unseen, err = codeNotRead(ctx, o); err != nil {
+	if r.unseen, err = unseenOf(ctx, o, sources); err != nil {
 		return nil, err
 	}
 	r.Findings = arch.Analyze(g, o.Rules)
@@ -106,10 +109,10 @@ func Run(ctx context.Context, o Options) (*Report, error) {
 		base = arch.BaselineOf(r.Findings, base)
 	}
 	base, met := base.MeetBoundaries(r.Findings, o.Rules.Deny)
-	// What crossed a boundary in code that is not read now is there for all
+	// What crossed a boundary that was not checked whole is there for all
 	// anybody knows: it stays known and is not mended.
-	gone := slices.DeleteFunc(arch.Compare(r.Findings, base), r.outOfSight)
-	r.Fixed = mended(gone, g.Deps)
+	gone := slices.DeleteFunc(arch.Compare(r.Findings, base), r.unseen.mayHave)
+	r.Fixed = mended(gone, o.Rules.Deny)
 	r.Criteria = r.judge()
 	r.measure(sources, links)
 	if r.First || met || len(gone) > 0 {
@@ -123,21 +126,17 @@ func Run(ctx context.Context, o Options) (*Report, error) {
 	return r, nil
 }
 
-// mended is what is gone because the code changed. A link that is there still,
-// while the boundary it crossed was taken away, is not.
-func mended(gone []arch.Known, deps []arch.Dep) []arch.Known {
-	there := map[string]bool{}
-	for _, d := range deps {
-		if !d.Test {
-			there[arch.FindingID(arch.KindBoundary, d.From, d.To)] = true
-		}
-	}
-	return slices.DeleteFunc(slices.Clone(gone), func(k arch.Known) bool { return there[k.ID] })
+// mended is what is gone because the code changed. Of a boundary that was taken
+// away nobody looked whether its links are there still.
+func mended(gone []arch.Known, deny []arch.Boundary) []arch.Known {
+	return slices.DeleteFunc(slices.Clone(gone), func(k arch.Known) bool {
+		return k.Kind == arch.KindBoundary && !crosses(k, deny)
+	})
 }
 
 // measure fills in the marks, the size and the kind of the project.
 func (r *Report) measure(sources []source, links int) {
-	facts := seen{blind: r.blind() != "", unseen: len(r.unseen) > 0}
+	facts := seen{blind: r.blind() != "", unseen: r.unseen.any()}
 	lines, goLines := 0, 0 // of the project's own code
 	for _, s := range sources {
 		if !s.own() {
@@ -291,7 +290,7 @@ func (r *Report) judge() []Criterion {
 			}
 		}
 		if c.Name == arch.CriterionArch {
-			c.Why = strings.Join(slices.DeleteFunc([]string{r.blind(), r.notRead()}, func(s string) bool { return s == "" }), "; ")
+			c.Why = strings.Join(slices.DeleteFunc([]string{r.unseen.stale, r.blind(), r.unseen.text()}, func(s string) bool { return s == "" }), "; ")
 		}
 		switch {
 		case c.Problems > 0:
@@ -317,49 +316,6 @@ func (r *Report) blind() string {
 		parts = append(parts, "no language whose imports are read")
 	}
 	return strings.Join(parts, "; ")
-}
-
-// codeNotRead is the code under a boundary that an ignore file or exclude_dirs
-// keeps from the graph. Tests are held to no boundary.
-func codeNotRead(ctx context.Context, o Options) ([]string, error) {
-	var folders []string
-	for _, b := range o.Rules.Deny {
-		folders = append(folders, b.From, b.To)
-	}
-	left, err := o.Graph.LeftOut(ctx, folders)
-	if err != nil {
-		return nil, fmt.Errorf("look for code that is not read: %w", err)
-	}
-	return slices.DeleteFunc(left, isTestFile), nil
-}
-
-// notRead says what code under a boundary was not looked at, or "".
-func (r *Report) notRead() string {
-	const most = 3
-	if len(r.unseen) == 0 {
-		return ""
-	}
-	var names []string
-	for _, p := range r.unseen[:min(most, len(r.unseen))] {
-		names = append(names, fmt.Sprintf("%q", p))
-	}
-	if more := len(r.unseen) - most; more > 0 {
-		names = append(names, fmt.Sprintf("%d more", more))
-	}
-	return "code under a boundary was not read, an ignore file or exclude_dirs leaves it out: " + strings.Join(names, ", ")
-}
-
-// outOfSight reports a crossing that may be gone only because the file it was
-// in, or what that file used, is not read now.
-func (r *Report) outOfSight(k arch.Known) bool {
-	if k.Kind != arch.KindBoundary {
-		return false
-	}
-	_, to, _ := strings.Cut(k.Subject, " → ")
-	return slices.ContainsFunc(r.unseen, func(p string) bool {
-		in := func(file string) bool { return file == p || strings.HasPrefix(file, p+"/") }
-		return slices.ContainsFunc(append(slices.Clone(k.Files), k.File), in) || in(to) || path.Dir(p) == to
-	})
 }
 
 func sorted[V any](m map[string]V) []string {

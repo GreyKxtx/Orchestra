@@ -178,6 +178,9 @@ func (r *ignoreRules) matches(rel string, isDir bool, files []ignoreFile) bool {
 	return isDir && outputDirs[pathpkg.Base(rel)]
 }
 
+// never reports a name no scan enters, whatever the settings say.
+func (r *ignoreRules) never(name string) bool { return excludes.New(nil).Match(name) }
+
 func parentDir(rel string) string {
 	if i := strings.LastIndexByte(rel, '/'); i >= 0 {
 		return rel[:i]

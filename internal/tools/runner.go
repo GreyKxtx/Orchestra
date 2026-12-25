@@ -44,6 +44,8 @@ type Runner struct {
 	// architecture is what project_check judges the structure by. The core puts
 	// new rules in while turns run (SetArchitecture); never nil.
 	architecture atomic.Pointer[arch.Rules]
+	// movedRoot: the settings name another project root than the runner has.
+	movedRoot atomic.Bool
 
 	mcpCaller MCPCaller
 

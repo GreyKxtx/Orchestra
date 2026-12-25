@@ -26,7 +26,7 @@ func (r *Runner) ProjectCheck(ctx context.Context, req ProjectCheckRequest) (*pr
 	}
 	var rep *projectcheck.Report
 	ok, err := r.WithGraph(func(g *ckg.Orchestrator) (err error) {
-		rep, err = projectcheck.Run(ctx, projectcheck.Options{Graph: g, Root: r.workspaceRoot, Rules: r.Architecture()})
+		rep, err = projectcheck.Run(ctx, r.CheckOptions(g))
 		return err
 	})
 	if err != nil {
@@ -49,3 +49,21 @@ func (r *Runner) SetArchitecture(rules arch.Rules) {
 
 // Architecture are the rules in effect now. They are not to be changed.
 func (r *Runner) Architecture() arch.Rules { return *r.architecture.Load() }
+
+// SetMovedRoot notes whether the settings name another project_root than the
+// one the runner was made for: it keeps its own.
+func (r *Runner) SetMovedRoot(moved bool) {
+	if r != nil {
+		r.movedRoot.Store(moved)
+	}
+}
+
+// CheckOptions are what the project is checked with, for a person and for the
+// model alike.
+func (r *Runner) CheckOptions(g *ckg.Orchestrator) projectcheck.Options {
+	o := projectcheck.Options{Graph: g, Root: r.workspaceRoot, Rules: r.Architecture()}
+	if r.movedRoot.Load() {
+		o.Stale = "project_root in the settings is another folder than at the start: restart Orchestra to check that one"
+	}
+	return o
+}

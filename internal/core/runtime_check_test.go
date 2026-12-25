@@ -233,6 +233,44 @@ func TestProjectCheck_OfAProjectInAFolder(t *testing.T) {
 	}
 }
 
+// The tools keep the folder they were started with. A boundary of another root
+// is then not one the check could hold.
+func TestProjectCheck_AnotherRootNeedsARestart(t *testing.T) {
+	c, _ := boundaryCore(t)
+	texts := func(root string) (person, model string) {
+		t.Helper()
+		body := "project_root: " + root + "\nllm:\n  api_base: http://127.0.0.1:1/v1\n  model: m\n"
+		if err := os.WriteFile(c.configPath, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		at := time.Now().Add(time.Duration(len(root)) * time.Minute)
+		if err := os.Chtimes(c.configPath, at, at); err != nil {
+			t.Fatal(err)
+		}
+		c.RefreshConfigIfChanged()
+		res, err := c.ProjectCheck(context.Background(), ProjectCheckParams{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, x := range res.Report.Criteria {
+			if x.Name == arch.CriterionArch {
+				person = x.State + " " + x.Why
+			}
+		}
+		raw, err := c.tools.Call(context.Background(), "project_check", json.RawMessage(`{"criterion":"arch"}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return person, string(raw)
+	}
+	if person, model := texts("./web"); !strings.HasPrefix(person, "unchecked ") || !strings.Contains(person, "restart") || !strings.Contains(model, "restart") {
+		t.Errorf("a person is told %q, the model %s", person, model)
+	}
+	if person, model := texts("."); person != "good " || strings.Contains(model, "restart") {
+		t.Errorf("back again: %q, %s", person, model)
+	}
+}
+
 func TestRunner_ArchitectureChangesWhileItIsRead(t *testing.T) {
 	c, _ := boundaryCore(t)
 	var wg sync.WaitGroup

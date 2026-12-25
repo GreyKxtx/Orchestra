@@ -38,7 +38,7 @@ func (c *Core) ProjectCheck(ctx context.Context, params ProjectCheckParams) (*Pr
 			res.Report, err = projectcheck.Last(root)
 			return err
 		}
-		res.Report, err = projectcheck.Run(ctx, projectcheck.Options{Graph: g, Root: root, Rules: c.tools.Architecture()})
+		res.Report, err = projectcheck.Run(ctx, c.tools.CheckOptions(g))
 		return err
 	})
 	if err != nil {
