@@ -95,6 +95,14 @@
 //   - What follows a command of the client in its line is left out, as after
 //     \t on \\ or \g. A function that a query with FROM or an INSERT calls is
 //     taken to change nothing, unless it is given a text.
+//   - "psql)" is taken for a name in a "case" where only such names stand before
+//     it on its line and the line above does not end in "|", "&" or "(".
+//   - A name that \gexec runs in one place of a script and \i in another is lost,
+//     and so is a client in a variable behind more than eight other commands.
+//   - A quote inside $( ) inside quotes ends the outer one, as in
+//     "$(psql -c "SELECT 1")", and -c or -e of another command that names a
+//     client counts as the client's: grep mysql -c. Such a script opens the
+//     database for no reason.
 //   - A file of SQL that a script runs is known by its name alone: one of the
 //     same name that the script makes elsewhere is taken for the project's.
 //   - A script that takes many times its length to read is given up, and counts

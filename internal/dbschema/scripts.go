@@ -14,15 +14,24 @@ var scripts = map[string]bool{".sh": true, ".bash": true, ".zsh": true, ".ksh": 
 
 var (
 	clients   = regexp.MustCompile(`(?i)^(?:psql|mysql|mariadb|sqlite3|sqlcmd|pg_restore|usql|pgcli|mysqlsh)(?:\.exe)?$`)
-	wrapped   = regexp.MustCompile("[\\\\`^]\r?\n")
 	makeVar   = regexp.MustCompile(`\$\((\w+)\)`)
 	commands  = regexp.MustCompile("[^\n;|&()`]+")
 	shellWord = regexp.MustCompile(`(?:"[^"\n]*"?|'[^'\n]*'?|[^\s"'])+`)
 	assigned  = regexp.MustCompile(`(?im)^[ \t]*(?:(?:export|local|readonly|set)[ \t]+)?\$?(\w+)[ \t]*[:?]?=[ \t]*([^\n;|&]+)`)
 	variable  = regexp.MustCompile(`^(?:\$\{?(\w+)\}?|%(\w+)%)$`)
 	sets      = regexp.MustCompile(`^\$?\w+=`)
+	inCase    = regexp.MustCompile(`^(?:.*(?:\bin|;;)[ \t]*)?(?:[ \t]*(?:[\w*.-]+|"[\w*.-]+"|'[\w*.-]+')[ \t]*\|)*[ \t]*$`)
 	ofCase    = regexp.MustCompile(`^[ \t]*(?:\|[ \t]*[\w*.-]+[ \t]*)*\)`)
 )
+
+// The sign at the end of a line that makes the next one a part of it, by the
+// ending of the file; in every other a shell reads the lines.
+var wrapped = map[string]*regexp.Regexp{
+	"":     regexp.MustCompile(`\\\r?\n`),
+	".ps1": regexp.MustCompile("`\r?\n"),
+	".bat": regexp.MustCompile(`\^\r?\n`),
+	".cmd": regexp.MustCompile(`\^\r?\n`),
+}
 
 // Words that stand before a command and are none.
 var beforeCommand = wordSet(`IF THEN DO ELSE ELIF WHILE UNTIL EXEC EVAL TIME NOHUP CALL EXPORT LOCAL READONLY BUILTIN`)
@@ -658,6 +667,19 @@ var keyOfTask = regexp.MustCompile(`(?m)^[ \t]*(?:-[ \t]+)?[\w.:-]+:[ \t]`)
 // pushes is a call of a tool that changes a database past its own files.
 var pushes = regexp.MustCompile(`\b(?:drizzle-kit(?:@[\w.-]+)?|prisma(?:@[\w.-]+)?(?:[ \t]+[^\n;|&"]*)?[ \t]db)[ \t]+(?:--?[^\n;|&"]*[ \t])?push\b`)
 
+// isNameOfCase reports whether what a ")" follows is a name in a "case" and no
+// command in brackets; before is the text up to it, and all is false when more
+// stands before that.
+func isNameOfCase(before string, all bool) bool {
+	n := strings.LastIndexByte(before, '\n') + 1
+	if n == 0 && !all || strings.Contains(before[n:], "(") || !inCase.MatchString(before[n:]) {
+		return false
+	}
+	// The line may go on with a command of the one above.
+	above := strings.TrimSpace(before[:n])
+	return above == "" || !strings.ContainsAny(above[len(above)-1:], "|&(")
+}
+
 // makersInScript looks for a client that is called and is told to change a
 // table, or something that cannot be read. One that is only opened is for a
 // person, and one that runs the project's own files of SQL does nothing that was
@@ -669,7 +691,11 @@ func makersInScript(file, src string, stopped func() bool) (out []maker, runs []
 	if strings.HasPrefix(strings.ToLower(path.Base(file)), "taskfile.") {
 		src = keyOfTask.ReplaceAllStringFunc(src, func(s string) string { return strings.Repeat(" ", len(s)) })
 	}
-	src = wrapped.ReplaceAllStringFunc(src, func(s string) string { return strings.Repeat(" ", len(s)) })
+	joins := wrapped[strings.ToLower(path.Ext(file))]
+	if joins == nil {
+		joins = wrapped[""]
+	}
+	src = joins.ReplaceAllStringFunc(src, func(s string) string { return strings.Repeat(" ", len(s)) })
 	src = makeVar.ReplaceAllString(src, "$${${1}}")
 	if m := pushes.FindStringIndex(src); m != nil {
 		out = append(out, maker{WhyOtherMaker, "", placesIn(file, lines, 0)(m[0], m[1])})
@@ -729,9 +755,7 @@ func makersInScript(file, src string, stopped func() bool) (out []maker, runs []
 		if !ok {
 			continue
 		}
-		near := max(0, from-longest)
-		line := near + strings.LastIndexByte(src[near:from], '\n') + 1
-		if !strings.Contains(src[line:from], "(") && ofCase.MatchString(src[to:min(len(src), to+256)]) {
+		if ofCase.MatchString(src[to:min(len(src), to+256)]) && isNameOfCase(src[max(0, from-longest):from], from <= longest) {
 			continue // case $1 in mysql)
 		}
 		quote, _ := outer(from)

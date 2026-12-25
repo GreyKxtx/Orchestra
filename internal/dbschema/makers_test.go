@@ -349,7 +349,7 @@ func TestMakersInScript(t *testing.T) {
 		// It is only opened, for a person.
 		"psql": "", "x:\n\t@psql $(DATABASE_URL)": "", "docker compose exec db psql -U postgres app": "", "sqlite3 app.db": "", "PGPASSWORD=x psql -h h": "",
 		"bash -c \"psql app\"": "", "until psql -c '\\q'; do sleep 1; done": "", "mysql -uroot -psecret app > /dev/null 2>&1": "", "psql app < /dev/null": "",
-		"psql \"${ARGS[@]}\"": "open", "psql {{.CLI_ARGS}}": "open", "psql -d app ^\r\n  -c \"ALTER TABLE a ADD b INT\"": "open",
+		"psql \"${ARGS[@]}\"": "open", "psql {{.CLI_ARGS}}": "open",
 		"psql \"$(" + strings.Repeat("x", 2000) + ")\" -c 'ALTER TABLE a ADD b INT'": "open",
 		"psql \"$@\"": "open", "psql() { command psql \"$URL\" $*; }": "open",
 
@@ -394,6 +394,51 @@ func TestMakersInScript(t *testing.T) {
 }
 
 // Whatever is put together, a script is read to its end.
+// A name in a "case" is followed by ")", and so is the last command in brackets.
+func TestMakersInScript_NamesOfACase(t *testing.T) {
+	for src, want := range map[string]bool{
+		"OUT=$(echo \"ALTER TABLE a\n  ADD y int;\" | psql)":               true,
+		"OUT=$(cat up.txt |\n  psql)":                                      true,
+		"OUT=$(cat up.txt \\\n  | psql)":                                   true,
+		"OUT=$(cat up.txt\r\n  | psql)":                                    true,
+		"(\n  cat up.txt | psql)":                                          true,
+		"( export A=" + strings.Repeat("x", 1100) + "; cat up.txt | psql)": true,
+
+		"case $1 in mysql) x;; esac":                         false,
+		"case $1 in\n  a|mysql) x;;\n  psql | b ) y;;\nesac": false,
+		"case $1 in\n  a) x;; mysql) y;; esac":               false,
+		"case $1 in\n  # one\n  \"mysql\"|'psql') y;;\nesac": false,
+	} {
+		if out, _ := makersInScript("a.sh", src, never); (len(out) > 0) != want {
+			t.Errorf("%q: %v", src, out)
+		}
+	}
+}
+
+// Every shell has a sign of its own that joins a line with the next.
+func TestMakersInScript_JoinedLines(t *testing.T) {
+	const told = "\n  -c 'ALTER TABLE a ADD b INT'"
+	for _, c := range []struct {
+		file, src string
+		open      bool
+	}{
+		{"a.sh", "A=`date`\npsql app < up.txt", true},
+		{"a.sh", "echo a^\npsql app < up.txt", true},
+		{"a.ps1", "echo a^\npsql app < up.txt", true},
+		{"a.bat", "cd C:\\x\\\r\npsql app < up.txt", true},
+		{"a.sh", "psql app \\" + told, true},
+		{"Makefile", "x:\n\tpsql app \\" + told, true},
+		{"a.ps1", "psql app `" + told, true},
+		{"a.CMD", "psql app ^\r" + told, true},
+		{"a.bat", "psql app ^" + told, true},
+		{"a.sh", "psql app" + told, false},
+	} {
+		if out, _ := makersInScript(c.file, c.src, never); (len(out) > 0) != c.open {
+			t.Errorf("%s %q: %v", c.file, c.src, out)
+		}
+	}
+}
+
 func TestMakersInScript_AnyText(t *testing.T) {
 	bits := []string{"psql", "mysql", "sqlite3", "$P", " -c", " -f", "\"", "'", "\\\"", "\\", "\n", "<<EOF", "EOF", "<<<", "<", "|", ">", "2>&1", "$(", ")", "(",
 		"a.sql", "m/*.sql", "ALTER TABLE a", "SELECT 1", ";", " ", "=", "P=psql", "for f in ", "; do", "\\gexec", "\\i ", "$f", "{{.X}}", "echo ", "cat ", "bash -c ",
