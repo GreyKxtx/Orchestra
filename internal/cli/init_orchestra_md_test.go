@@ -1,53 +1,117 @@
 package cli
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/orchestra/orchestra/internal/projectdoc"
 )
 
-func TestEnsureOrchestraMD_CreatesWithDetectedLanguages(t *testing.T) {
+func TestEnsureOrchestraMD_CreatesTheSixTopics(t *testing.T) {
 	dir := t.TempDir()
-	action, _, err := ensureOrchestraMD(dir, false, []string{"go", "typescript"})
-	if err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module example.com/x\n\ngo 1.26.0\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if action != "created" {
-		t.Fatalf("action = %q, want created", action)
+	action, _, err := ensureOrchestraMD(dir, false)
+	if err != nil || action != "created" {
+		t.Fatalf("%q, %v", action, err)
 	}
 	data, err := os.ReadFile(filepath.Join(dir, "ORCHESTRA.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	content := string(data)
-	if !strings.Contains(content, "Language / runtime: go, typescript") {
-		t.Errorf("missing detected languages:\n%s", content)
+	d := projectdoc.Parse(data)
+	if !d.Adopted() || d.Lang() != "en" || d.Rest() != "" {
+		t.Errorf("not a new document in English:\n%s", data)
 	}
-	// The rest of the template (navigation strategy, memory guidance) must
-	// survive the fill-in — this is not a from-scratch generation.
-	if !strings.Contains(content, "memory_write") {
-		t.Errorf("template must keep the Memory section:\n%s", content)
+	for _, topic := range projectdoc.Topics {
+		if !d.Has(topic.ID) {
+			t.Errorf("no %s", topic.ID)
+		}
+	}
+	if d.Text(projectdoc.TopicStack) != "- Go 1.26.0" || !strings.Contains(d.Text(projectdoc.TopicCommands), "`go test ./...`") {
+		t.Errorf("the build file was not read:\n%s", data)
+	}
+	// Its own file is there the next time, and nothing is said about it.
+	if action, found, err := ensureOrchestraMD(dir, false); err != nil || action != "exists" || found != "" {
+		t.Errorf("the second time: %q, %q, %v", action, found, err)
 	}
 }
 
-func TestEnsureOrchestraMD_NoLanguagesLeavesLineBlank(t *testing.T) {
-	dir := t.TempDir()
-	if _, _, err := ensureOrchestraMD(dir, false, nil); err != nil {
-		t.Fatal(err)
-	}
-	data, err := os.ReadFile(filepath.Join(dir, "ORCHESTRA.md"))
+// Whatever the project has for instructions comes out byte for byte, and beside
+// another agent's file no ORCHESTRA.md appears.
+func TestInitProject_InstructionsStayAsTheyAre(t *testing.T) {
+	template, err := os.ReadFile("../projectdoc/old/template-1.md")
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Windows checkouts of this repo carry CRLF (pre-existing, not something
-	// tests should be sensitive to) — normalize before checking line content.
-	content := strings.ReplaceAll(string(data), "\r\n", "\n")
-	if strings.Contains(content, "{{LANGUAGES}}") {
-		t.Errorf("placeholder leaked into output:\n%s", content)
+	for name, files := range map[string]map[string]string{
+		"CLAUDE.md":              {"CLAUDE.md": "# Theirs\r\n\r\nBe kind. \r\n"},
+		"AGENTS.md":              {"AGENTS.md": "agents, no line end"},
+		"cursor rules":           {".cursorrules": "rules\n"},
+		"personal rules only":    {"ORCHESTRA.local.md": "mine\n"},
+		"written by hand":        {"ORCHESTRA.md": "## Stack\n\nmine\n", "CLAUDE.md": "x"},
+		"blank":                  {"ORCHESTRA.md": "\n", "CLAUDE.md": "x"},
+		"the old template":       {"ORCHESTRA.md": string(template)},
+		"a document made before": {"ORCHESTRA.md": projectdoc.Marker + "\n\n## Что это\n\nПроект\n"},
+	} {
+		root := t.TempDir()
+		files["go.mod"] = "module example.com/x\n"
+		for f, text := range files {
+			if err := os.WriteFile(filepath.Join(root, f), []byte(text), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		// The second run takes the other branch: the config is there.
+		for range 2 {
+			if err := initProject(context.Background(), root, InitOptions{}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for f, text := range files {
+			if got, err := os.ReadFile(filepath.Join(root, f)); err != nil || string(got) != text {
+				t.Errorf("%s: %s is now %q, %v", name, f, got, err)
+			}
+		}
+		if _, had := files["ORCHESTRA.md"]; !had {
+			if _, err := os.Stat(filepath.Join(root, "ORCHESTRA.md")); err == nil {
+				t.Errorf("%s: ORCHESTRA.md was made beside it", name)
+			}
+		}
 	}
-	if !strings.Contains(content, "Language / runtime:\n") {
-		t.Errorf("empty detection must leave a blank field for the human to fill, got:\n%s", content)
+}
+
+func TestEnsureOrchestraMD_LeavesTheOldTemplate(t *testing.T) {
+	template, err := os.ReadFile("../projectdoc/old/template-2.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := strings.Replace(string(template), "{{LANGUAGES}}", " go, java", 1)
+	dir := t.TempDir()
+	path := filepath.Join(dir, "ORCHESTRA.md")
+	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, dryRun := range []bool{true, false} {
+		action, _, err := ensureOrchestraMD(dir, dryRun)
+		if err != nil || action != "old-template" {
+			t.Errorf("dryRun=%v: %q, %v", dryRun, action, err)
+		}
+	}
+	if got, err := os.ReadFile(path); err != nil || string(got) != text {
+		t.Errorf("the file changed: %v\n%s", err, got)
+	}
+	said := orchestraMDReport("old-template", "")
+	if !strings.Contains(said, "Document") || strings.Count(said, "\n") != 1 {
+		t.Errorf("one line that says where to replace it: %q", said)
+	}
+	for _, action := range []string{"exists", "created", "outside", "would-create"} {
+		if strings.Contains(orchestraMDReport(action, ""), "template") {
+			t.Errorf("%s speaks of the template", action)
+		}
 	}
 }
 
@@ -58,7 +122,7 @@ func TestEnsureOrchestraMD_DoesNotOverwriteExisting(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	action, foundFallback, err := ensureOrchestraMD(dir, false, []string{"go"})
+	action, foundFallback, err := ensureOrchestraMD(dir, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +144,7 @@ func TestEnsureOrchestraMD_SkipsWhenAgentsMDAlreadyHasContent(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	action, foundFallback, err := ensureOrchestraMD(dir, false, []string{"go"})
+	action, foundFallback, err := ensureOrchestraMD(dir, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,7 +160,7 @@ func TestEnsureOrchestraMD_SkipsWhenAgentsMDAlreadyHasContent(t *testing.T) {
 
 func TestEnsureOrchestraMD_DryRunDoesNotWrite(t *testing.T) {
 	dir := t.TempDir()
-	action, _, err := ensureOrchestraMD(dir, true, []string{"go"})
+	action, _, err := ensureOrchestraMD(dir, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -159,7 +223,7 @@ func TestEnsureOrchestraMD_DoesNotWriteThroughADanglingLink(t *testing.T) {
 		t.Skipf("cannot make a file symlink here: %v", err)
 	}
 	for _, dryRun := range []bool{true, false} {
-		if action, _, err := ensureOrchestraMD(root, dryRun, nil); err == nil {
+		if action, _, err := ensureOrchestraMD(root, dryRun); err == nil {
 			t.Errorf("dryRun=%v: %s", dryRun, action)
 		}
 	}
@@ -179,7 +243,7 @@ func TestEnsureOrchestraMD_SaysALinkOutOfTheProjectIsNotRead(t *testing.T) {
 		t.Skipf("cannot make a file symlink here: %v", err)
 	}
 	for _, dryRun := range []bool{true, false} {
-		if action, _, err := ensureOrchestraMD(root, dryRun, nil); err != nil || action != "outside" {
+		if action, _, err := ensureOrchestraMD(root, dryRun); err != nil || action != "outside" {
 			t.Errorf("dryRun=%v: %q, %v", dryRun, action, err)
 		}
 	}
