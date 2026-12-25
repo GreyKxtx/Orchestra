@@ -198,7 +198,7 @@
    * wait, and the host does not know which files. turnPaths: the files in
    * which nothing but the running turn's work waits; null when nobody said.
    */
-  const NO_PENDING = { ops: [], diff: [], sessionId: "", projectId: "", unlisted: false, turnPaths: null };
+  const NO_PENDING = { ops: [], diff: [], sessionId: "", projectId: "", unlisted: false, turnPaths: null, refused: [] };
   let pendingState = NO_PENDING;
   // The review bar opens as one line — files, +/− and the two buttons — and
   // shows its diffs only when asked: the full list took half the window.
@@ -226,8 +226,13 @@
   /** @type {Map<string, { id: string; name: string; state: string; attempt: number }>} */
   const workflowStages = new Map();
   let workflowActiveName = "";
-  /** @type {{ questions: any[]; index: number; answers: string[]; mode: string }} */
-  let questionState = { questions: [], index: 0, answers: [], mode: "" };
+  /**
+   * A workflow or a skill the person started by a command in the chat on
+   * screen: no turn, and Stop ends it all the same. Only a host that says so
+   * (commandRun) has one.
+   * @type {null | {name: string}}
+   */
+  let commandRun = null;
 
   const saved = host.getState() || {};
   let accessId =

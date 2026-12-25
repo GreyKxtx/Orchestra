@@ -136,6 +136,10 @@ test("the review list's keys are its own while it is open, and nobody else's", a
   assert.equal(settled(), 0, "the list is folded: its keys are not on screen either");
 
   b.elementById("pending-toggle-btn").click();
+  press(doc.body, "a");
+  await tick();
+  assert.equal(settled(), 0, "a key pressed as the list came up settled a file");
+  b.read();
   press(field, "x");
   press(field, "Enter");
   press(doc.body, "a", { ctrlKey: true });

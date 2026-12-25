@@ -43,7 +43,7 @@
 
     /** @param {string} projectId @param {any} ask */
     function asked(projectId, ask) {
-      const plan = ask.kind === "question" && ask.rendererMessage?.questions?.some?.((q) => q?.kind === "plan");
+      const plan = ask.kind === "question" && ask.rendererMessage?.kind === "plan";
       // One that names no chat is put to the one its project shows.
       add({ projectId, sessionId: ask.sessionId || projectState(projectId).sessionId, kind: plan ? "plan" : ask.kind, ask });
     }

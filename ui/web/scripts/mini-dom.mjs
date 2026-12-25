@@ -65,6 +65,7 @@ class Text {
     this.data = data;
     this.parentNode = null;
     this.childNodes = [];
+    unprinted(this, ["parentNode", "childNodes"]);
   }
   get textContent() {
     return this.data;
@@ -72,6 +73,15 @@ class Text {
   get outerHTML() {
     return encode(this.data);
   }
+}
+
+/**
+ * Keep these of a node out of what is printed of it. A check that fails on a
+ * node prints it, and through its links the whole page with every listener on
+ * it: tens of gigabytes. assert asks no node how it wants to be printed.
+ */
+function unprinted(node, names) {
+  for (const name of names) Object.defineProperty(node, name, { value: node[name], writable: true, configurable: true, enumerable: false });
 }
 
 export class Element {
@@ -117,6 +127,7 @@ export class Element {
         return on;
       },
     };
+    unprinted(this, ["ownerDocument", "parentNode", "childNodes", "listeners"]);
   }
 
   get className() {
@@ -333,11 +344,12 @@ export class Element {
     return null;
   }
 
-  addEventListener(type, fn) {
-    (this.listeners[type] ||= []).push(fn);
+  addEventListener(type, fn, opts) {
+    const into = opts === true || opts?.capture ? (this.capturing ||= {}) : this.listeners;
+    (into[type] ||= []).push(fn);
   }
   removeEventListener(type, fn) {
-    this.listeners[type] = (this.listeners[type] || []).filter((f) => f !== fn);
+    for (const from of [this.listeners, this.capturing || {}]) from[type] = (from[type] || []).filter((f) => f !== fn);
   }
   dispatchEvent(ev) {
     let stopped = false;
@@ -349,6 +361,10 @@ export class Element {
     // that takes the node off the page does not cut it short.
     const way = [];
     for (let n = this; n; n = n.parentNode) way.push(n);
+    for (const n of way.slice().reverse()) {
+      if (stopped) break;
+      for (const fn of n.capturing?.[ev.type] || []) if (!halted) fn({ ...event, currentTarget: n });
+    }
     for (const n of way) {
       if (stopped) break;
       for (const fn of (n.listeners && n.listeners[ev.type]) || []) fn({ ...event, currentTarget: n });

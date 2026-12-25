@@ -26,7 +26,7 @@ async function desk(opts = {}) {
       return id;
     },
     async question(session_id, kind) {
-      const params = { session_id, questions: [{ id: "a", question: "Which secret?", kind, options: [{ label: "One" }, { label: "Two" }] }] };
+      const params = { session_id, kind, questions: [{ id: "a", question: "Which secret?", options: [{ label: "One" }, { label: "Two" }] }] };
       t.b.deliverTo("A", { jsonrpc: "2.0", id: "q" + ++n, method: "question/ask", params });
       await settled();
     },

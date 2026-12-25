@@ -74,6 +74,8 @@ const order = [
   [webDir, "60-composer.js"],
   [webDir, "61-model-menu.js"],
   [webDir, "62-send-queue.js"],
+  [webDir, "63-stage-parts.js"],
+  [webDir, "63-stages.js"],
   [webDir, "63-composer-menus.js"],
   [webDir, "65-browser-panel.js"],
   // Before 70, which registers the map's tab as it loads: one remembered as
@@ -84,7 +86,6 @@ const order = [
   [webDir, "69-graph-check.js"],
   [webDir, "70-graph.js"],
   [webDir, "75-turn-rail.js"],
-  [webDir, "76-activity.js"],
   [webDir, "78-workspace.js"],
   [webDir, "79-git.js"],
   [webDir, "80-workspace-files.js"],

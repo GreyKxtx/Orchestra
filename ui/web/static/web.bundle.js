@@ -186,6 +186,8 @@
       "tool.name.question": "Question",
       "tool.name.skill_invoke": "Skill",
       "tool.name.plan_exit": "Finish plan",
+      "ask.agreed": "you agreed",
+      "ask.declined": "you declined",
       "tool.name.plan_enter": "Start plan",
       "tool.name.mode_switch": "Switch mode",
       "tool.name.runtime_query": "Runtime traces",
@@ -223,6 +225,7 @@
       "tool.name.browser.eval": "Run in page",
       "tool.name.browser.close": "Close browser",
       "tool.failed": "failed",
+      "tool.refused": "you refused",
       "tool.skipped": "skipped",
       "tool.cmd.code": "exit {n}",
       "tool.cmd.seconds": "{n} s",
@@ -243,8 +246,8 @@
       "diff.unfold": "Show {n} more",
       "diff.fold": "Collapse",
       "diff.open_file": "Open file (Shift+click: side-by-side diff)",
-      "diff.keep": "Keep",
-      "diff.drop": "Drop",
+      "diff.keep": "Apply",
+      "diff.drop": "Discard",
       "diff.keep_title": "Apply just this file (a)",
       "diff.drop_title": "Reject just this file (x)",
 
@@ -324,7 +327,6 @@
       "desk.clean": "Working tree clean",
       "desk.truncated": "Diff truncated",
       "desk.trace": "Open the log",
-      "desk.activity": "Activity",
       "chrome.all_sessions": "All sessions",
       "chrome.settings": "Settings",
       "chrome.sessions_aria": "Chat sessions",
@@ -564,6 +566,8 @@
       "feed.skipped.other": "{n} not run",
       "feed.latest": "To the latest",
       "tool.running": "running",
+      "tool.waits": "waits for your yes",
+      "tool.waits_answer": "waits for your answer",
       "think.label": "Think",
       "diff.no_changes": "No line changes detected",
       "diff.unavailable": "Diff preview unavailable",
@@ -685,6 +689,63 @@
       "session.messages_n": "messages: {n}",
       "session.delete": "Delete chat",
       "turn.failed": "turn failed",
+      "stage.aria": "What the chat is doing",
+      "stage.plan": "Plan",
+      "stage.work": "Work",
+      "stage.edits": "Edits",
+      "stage.allow_command": "Allow this command?",
+      "stage.what_runs": "What will run",
+      "stage.helper_asks": "A helper asks: {name}",
+      "stage.key_title": "Go to the question",
+      "stage.key_hint": "Alt+Q leads to it.",
+      "stage.more_wait": "{n} more waiting",
+      "stage.x_of_y": "{x} of {y}",
+      "stage.answer": "Answer",
+      "stage.own_answer": "Your own answer",
+      "stage.your_answer": "Your answer",
+      "stage.plan_ready": "The plan is ready.",
+      "stage.plan_note": "The agent starts changing files only after your word.",
+      "stage.mend": "Correct",
+      "stage.start": "Start",
+      "stage.plan_what": "What to change in the plan",
+      "stage.show_steps": "Show the tasks",
+      "stage.hide_steps": "Hide the tasks",
+      "stage.step.done": "done",
+      "stage.step.now": "now",
+      "stage.step.next": "ahead",
+      "stage.helpers.one": "{n} helper",
+      "stage.helpers.other": "{n} helpers",
+      "stage.seconds": "{n}s",
+      "stage.minutes": "{m}m {s}s",
+      "stage.say_work": "The agent is working.",
+      "stage.say_edits": "The edits wait for your decision.",
+      "stage.details": "Details",
+      "stage.continue": "Continue",
+      "stage.to_edits": "To the edits",
+      "stage.goes_on_from": "It goes on from the last finished step.",
+      "stage.try_again": "It could not go on just now. Try again.",
+      "stage.write_to_go_on": "Send a message to go on.",
+      "stage.wait_other": "Another chat is working. This one can go on after it.",
+      "stage.halt.interrupted": "The turn broke off: Orchestra was closed before it ended.",
+      "stage.halt.other": "The turn broke off.",
+      "stage.halt.no_resume": "This turn cannot be continued.",
+      "stage.halt.unreadable": "The model's answer could not be read, try after try.",
+      "stage.halt.key": "The provider did not accept the key.",
+      "stage.halt.balance": "The provider's account has run out of funds.",
+      "stage.halt.limit": "The provider asks to wait: too many requests.",
+      "stage.halt.window": "The conversation no longer fits the model's window.",
+      "stage.halt.timeout": "The model took too long to answer.",
+      "stage.halt.no_server": "There is no connection to the model's server.",
+      "stage.changed.one": "{n} file changed",
+      "stage.changed.other": "{n} files changed",
+      "stage.files": "Changed files",
+      "stage.discard_all": "Discard all the edits? They cannot be brought back.",
+      "stage.keep_edits": "Keep them",
+      "stage.apply_rest": "Apply the rest",
+      "stage.refused": "Not applied, changed on the disk since: {files}.",
+      "stage.others_wait": "The other edits still wait.",
+      "turn.resumed": "The turn goes on from where it stopped.",
+      "turn.broken_off": "The turn broke off",
       "turn.stopped": "Turn stopped.",
       "turn.writing": "Writing…",
 
@@ -881,6 +942,7 @@
       "web.no_description": "(no description)",
       "web.stages_n": "{n} stage(s)",
       "web.running_workflow": "Running workflow “{name}”…",
+      "web.run_goes_on": "“{name}” is still running. Wait for its end, or stop it.",
       "web.changes_applied": "Changes applied.",
       "web.changes_discarded": "Changes discarded.",
       "web.file_applied": "{path} applied.",
@@ -1743,6 +1805,8 @@
       "tool.name.question": "Вопрос",
       "tool.name.skill_invoke": "Навык",
       "tool.name.plan_exit": "Завершение плана",
+      "ask.agreed": "вы согласились",
+      "ask.declined": "вы отказались",
       "tool.name.plan_enter": "Начало плана",
       "tool.name.mode_switch": "Смена режима",
       "tool.name.runtime_query": "Трассы запуска",
@@ -1780,6 +1844,7 @@
       "tool.name.browser.eval": "Код на странице",
       "tool.name.browser.close": "Закрытие браузера",
       "tool.failed": "ошибка",
+      "tool.refused": "вы запретили",
       "tool.skipped": "пропущено",
       "tool.cmd.code": "код {n}",
       "tool.cmd.seconds": "{n} с",
@@ -1800,7 +1865,7 @@
       "diff.unfold": "Развернуть · ещё {n}",
       "diff.fold": "Свернуть",
       "diff.open_file": "Открыть файл (Shift+клик: дифф в две колонки)",
-      "diff.keep": "Принять",
+      "diff.keep": "Применить",
       "diff.drop": "Отклонить",
       "diff.keep_title": "Применить только этот файл (a)",
       "diff.drop_title": "Отклонить только этот файл (x)",
@@ -1881,7 +1946,6 @@
       "desk.clean": "Нет изменений",
       "desk.truncated": "Показана часть изменений",
       "desk.trace": "Открыть журнал",
-      "desk.activity": "Ход работы",
       "chrome.all_sessions": "Все чаты",
       "chrome.settings": "Настройки",
       "chrome.sessions_aria": "Чаты",
@@ -2145,6 +2209,8 @@
       "feed.skipped.other": "{n} не выполнены",
       "feed.latest": "К последнему",
       "tool.running": "выполняется",
+      "tool.waits": "ждёт разрешения",
+      "tool.waits_answer": "ждёт ответа",
       "think.label": "Мысли",
       "diff.no_changes": "Изменений в строках нет",
       "diff.unavailable": "Показать изменения не удалось",
@@ -2263,6 +2329,67 @@
       "session.messages_n": "сообщений: {n}",
       "session.delete": "Удалить чат",
       "turn.failed": "ход не удался",
+      "stage.aria": "Что происходит в чате",
+      "stage.plan": "План",
+      "stage.work": "Работа",
+      "stage.edits": "Правки",
+      "stage.allow_command": "Разрешить команду?",
+      "stage.what_runs": "Что будет выполнено",
+      "stage.helper_asks": "Спрашивает помощник: {name}",
+      "stage.key_title": "Перейти к вопросу",
+      "stage.key_hint": "Перейти к нему: Alt+Q.",
+      "stage.more_wait": "ещё ждут: {n}",
+      "stage.x_of_y": "{x} из {y}",
+      "stage.answer": "Ответить",
+      "stage.own_answer": "Свой ответ",
+      "stage.your_answer": "Ваш ответ",
+      "stage.plan_ready": "План готов.",
+      "stage.plan_note": "Агент начнёт менять файлы только после вашего слова.",
+      "stage.mend": "Поправить",
+      "stage.start": "Начать",
+      "stage.plan_what": "Что изменить в плане",
+      "stage.show_steps": "Показать дела",
+      "stage.hide_steps": "Скрыть дела",
+      "stage.step.done": "сделано",
+      "stage.step.now": "сейчас",
+      "stage.step.next": "впереди",
+      "stage.helpers.one": "{n} помощник",
+      "stage.helpers.few": "{n} помощника",
+      "stage.helpers.many": "{n} помощников",
+      "stage.helpers.other": "{n} помощника",
+      "stage.seconds": "{n} с",
+      "stage.minutes": "{m} мин {s} с",
+      "stage.say_work": "Агент работает.",
+      "stage.say_edits": "Правки ждут вашего решения.",
+      "stage.details": "Подробнее",
+      "stage.continue": "Продолжить",
+      "stage.to_edits": "К правкам",
+      "stage.goes_on_from": "Продолжит с последнего законченного шага.",
+      "stage.try_again": "Сейчас продолжить не вышло. Попробуйте ещё раз.",
+      "stage.write_to_go_on": "Чтобы идти дальше, отправьте сообщение.",
+      "stage.wait_other": "Сейчас работает другой чат. Этот можно продолжить после него.",
+      "stage.halt.interrupted": "Ход прервался: Orchestra закрылась раньше, чем он закончился.",
+      "stage.halt.other": "Ход прервался.",
+      "stage.halt.no_resume": "Этот ход продолжить нельзя.",
+      "stage.halt.unreadable": "Модель раз за разом возвращала ответ, который не разобрать.",
+      "stage.halt.key": "Провайдер не принял ключ.",
+      "stage.halt.balance": "На счёте у провайдера кончились средства.",
+      "stage.halt.limit": "Провайдер просит подождать: слишком много запросов.",
+      "stage.halt.window": "Разговор больше не помещается в окно модели.",
+      "stage.halt.timeout": "Модель слишком долго не отвечала.",
+      "stage.halt.no_server": "Нет связи с сервером модели.",
+      "stage.changed.one": "Изменён {n} файл",
+      "stage.changed.few": "Изменено {n} файла",
+      "stage.changed.many": "Изменено {n} файлов",
+      "stage.changed.other": "Изменено {n} файла",
+      "stage.files": "Изменённые файлы",
+      "stage.discard_all": "Отклонить все правки? Вернуть их будет нельзя.",
+      "stage.keep_edits": "Оставить",
+      "stage.apply_rest": "Применить остальные",
+      "stage.refused": "Не применено, файл изменился на диске: {files}.",
+      "stage.others_wait": "Остальные правки ждут.",
+      "turn.resumed": "Ход продолжается с того места, где остановился.",
+      "turn.broken_off": "Ход прервался",
       "turn.stopped": "Ход остановлен.",
       "turn.writing": "Пишу…",
 
@@ -2459,6 +2586,7 @@
       "web.no_description": "(без описания)",
       "web.stages_n": "этапов: {n}",
       "web.running_workflow": "Запускаю workflow «{name}»…",
+      "web.run_goes_on": "«{name}» ещё выполняется. Дождитесь конца или остановите.",
       "web.changes_applied": "Изменения применены.",
       "web.changes_discarded": "Изменения отклонены.",
       "web.file_applied": "{path} — применён.",
@@ -3693,6 +3821,9 @@
           const err = new Error(text);
           // @ts-ignore — kept for callers that branch on the code.
           err.rpcCode = msg.error.code;
+          // What the core's own error carries: {code, data} (protocol.Error).
+          // @ts-ignore
+          err.rpcData = msg.error.data || null;
           p.reject(err);
         } else {
           p.resolve(msg.result);
@@ -6413,7 +6544,7 @@
    * wait, and the host does not know which files. turnPaths: the files in
    * which nothing but the running turn's work waits; null when nobody said.
    */
-  const NO_PENDING = { ops: [], diff: [], sessionId: "", projectId: "", unlisted: false, turnPaths: null };
+  const NO_PENDING = { ops: [], diff: [], sessionId: "", projectId: "", unlisted: false, turnPaths: null, refused: [] };
   let pendingState = NO_PENDING;
   // The review bar opens as one line — files, +/− and the two buttons — and
   // shows its diffs only when asked: the full list took half the window.
@@ -6441,8 +6572,13 @@
   /** @type {Map<string, { id: string; name: string; state: string; attempt: number }>} */
   const workflowStages = new Map();
   let workflowActiveName = "";
-  /** @type {{ questions: any[]; index: number; answers: string[]; mode: string }} */
-  let questionState = { questions: [], index: 0, answers: [], mode: "" };
+  /**
+   * A workflow or a skill the person started by a command in the chat on
+   * screen: no turn, and Stop ends it all the same. Only a host that says so
+   * (commandRun) has one.
+   * @type {null | {name: string}}
+   */
+  let commandRun = null;
 
   const saved = host.getState() || {};
   let accessId =
@@ -6532,6 +6668,12 @@
   // A question or the list of edits opening under the log takes its height
   // from it, and covered the lines the question was about.
   if (messagesEl && typeof ResizeObserver === "function") new ResizeObserver(followLog).observe(messagesEl);
+
+  /** Whether keys pressed in `node` write a text. The terminal takes them in a textarea too. @param {any} node */
+  function isTextField(node) {
+    if (node?.tagName === "INPUT") return !/^(button|checkbox|color|file|image|radio|range|reset|submit)$/.test(node.type || "");
+    return node?.tagName === "TEXTAREA" || Boolean(node?.isContentEditable);
+  }
 
   function escapeAttr(value) {
     return String(value || "")
@@ -7822,6 +7964,7 @@
   }
 
   async function renderPendingReviewList() {
+    if (stageView) return stageView.draw();
     if (!pendingReviewListEl) return;
     bindPendingReviewListEvents();
     pendingReviewListEl.innerHTML = "";
@@ -8326,7 +8469,14 @@
     ["контекст переполнен", "notice.compaction"],
     ["MAX_STEPS", "notice.max_steps"],
     ["the turn was stopped", "turn.stopped"],
+    ["the turn was resumed", "turn.resumed"],
   ];
+
+  /** The core's housekeeping line in the reader's words; any other text as it is. @param {string} text */
+  function noticeWords(text) {
+    const known = NOTICE_LINES.find(([start]) => text.startsWith(start));
+    return known ? i18n(known[1], { detail: text }) : text;
+  }
 
   /**
    * One line about the turn itself, where it happened: live from the event,
@@ -8346,10 +8496,30 @@
     finalizeReasoningSummary();
     const known = NOTICE_LINES.find(([start]) => text.startsWith(start));
     const moved = /^mode: (\S+) → (\S+)$/.exec(text);
+    if (stageView && kind === "error" && !known) return drawBrokenOff(text);
     let line = text;
     if (known) line = i18n(known[1], { detail: text });
     else if (moved) line = i18n("mode.switched", { from: modeName(moved[1]), to: modeName(moved[2]) });
     appendMsg(known || kind === "info" || kind === "success" ? "system" : "error", line);
+  }
+
+  /**
+   * The turn broke off. Why is said over the message field (stageView), so here
+   * one quiet line marks the place; it opens to the core's own words, which a
+   * chat opened later has nowhere else.
+   * @param {string} text
+   */
+  function drawBrokenOff(text) {
+    const el = appendMsg("system", "");
+    if (!el) return;
+    const more = document.createElement("details");
+    more.className = "broken-off";
+    const line = document.createElement("summary");
+    line.textContent = i18n("turn.broken_off");
+    const why = document.createElement("p");
+    why.textContent = text;
+    more.append(line, why);
+    el.appendChild(more);
   }
 
   /** @param {string} id */
@@ -8492,6 +8662,7 @@
       row.classList.contains("tool-failed") ||
       row.classList.contains("tool-skipped") ||
       row.dataset.opened === "1" ||
+      isAskTool(row.dataset.tool) ||
       (s.live && s.last === row) ||
       Boolean(row.querySelector(".st-helper.st-alive, .st-helper.st-bad"));
     // What is in sight stays while the reader is up the log, or on it.
@@ -8909,6 +9080,8 @@
    * @param {KeyboardEvent} e
    */
   function isDiffReviewKey(e) {
+    // On the web page the list is the strip's, and out of sight behind a question.
+    if (stageView && !stageView.reviewing()) return false;
     if (!pendingExpanded || !pendingState.diff.length || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return false;
     const view = appViewEl?.dataset.view;
     if (viewHost ? !viewHost.chatKey(e.target) : view && view !== "chat") return false;
@@ -9023,84 +9196,173 @@
     applyDiffFold(block, diffWrap, lines, stats);
     followLog();
   }
-  function hideOverlay() {
+  /**
+   * What the agent asks the person now, or null. One question, whoever draws
+   * it: the card over the composer, or the web page's stage strip (stageView).
+   * @type {null | {askId: any, kind: "permission" | "question" | "plan", request?: any, asker?: any, questions: any[], index: number, answers: string[], since: number}}
+   */
+  let askState = null;
+
+  /**
+   * The web page's strip over the message field, which says in one place what
+   * the card, the line under the chat, the checklist and the bar of edits say
+   * here. draw: what it shows has changed; first: what takes the focus of a
+   * question; own: the field for the person's own words, when there is one;
+   * place: the element it stands in; reviewing: whether it lists the edits now.
+   * @type {null | {draw: () => void, first: () => any, own: () => any, place: any, reviewing: () => boolean}}
+   */
+  let stageView = null;
+
+  /** How long a question that has just come takes no answer: the press may be for the one before it. */
+  const ASK_HOLD_MS = 400;
+
+  /** When the message field's button last turned from Send into Stop or back. */
+  let sendFacedAt = 0;
+
+  /** Whether an answer given now is for the question on screen. */
+  function askHeard() {
+    return Boolean(askState) && Date.now() - askState.since >= ASK_HOLD_MS;
+  }
+
+  /** When the words of an answer came into the message field by themselves. */
+  let wordsCameAt = 0;
+
+  /**
+   * The question goes and the person had not answered it. The words they were
+   * writing go to the message field, unless a message waits there, and so do
+   * their keys: left where the question was, the next letter would answer the
+   * question that comes after it.
+   */
+  function giveWordsBack() {
+    if (!askState || !inputEl) return;
+    const field = stageView ? stageView.own() : overlayInput?.classList.contains("hidden") ? null : overlayInput;
+    if (!field) return;
+    const words = String(field.value || "").trim();
+    if (words && !inputEl.value.trim()) {
+      inputEl.value = words;
+      wordsCameAt = Date.now();
+      autoGrow();
+      updateBusyUi();
+    }
+    if (field === document.activeElement) {
+      wordsCameAt = Date.now();
+      inputEl.focus({ preventScroll: true });
+    }
+  }
+
+  /** @param {boolean} [answered] by the person, and not taken back or replaced */
+  function hideOverlay(answered) {
+    if (!answered) giveWordsBack();
     overlay?.classList.add("hidden");
     if (overlayOptions) overlayOptions.innerHTML = "";
     if (overlayActions) overlayActions.innerHTML = "";
     overlayInput?.classList.add("hidden");
-    questionState.mode = "";
+    askState = null;
+    sayWhatWaits();
+    stageView?.draw();
   }
 
   /** @param {any} request */
-  function showPermissionOverlay(request) {
+  function isLspAsk(request) {
+    return request.kind === "lsp.install" || request.tool === "lsp.install";
+  }
+
+  /**
+   * What a permission can be answered with. One of them is the main one: a yes
+   * for ever is not given by the way.
+   * @param {any} request
+   * @returns {{label: string, approved: boolean, always?: boolean, main?: boolean}[]}
+   */
+  function permissionChoices(request) {
+    if (isLspAsk(request)) {
+      return [
+        { label: i18n("perm.skip"), approved: false },
+        { label: i18n("perm.install_always"), approved: true, always: true },
+        { label: i18n("perm.install_once"), approved: true, main: true },
+      ];
+    }
+    // After untrusted text each call is asked about: a yes for ever is what
+    // that text would want. So is each risky one.
+    const each = request.kind === "taint" || request.kind === "risk";
+    return [
+      { label: i18n("perm.deny"), approved: false },
+      ...(each ? [] : [{ label: i18n("perm.allow_always"), approved: true, always: true }]),
+      { label: i18n("perm.allow_once"), approved: true, main: true },
+    ];
+  }
+
+  /** @param {{approved: boolean, always?: boolean}} choice */
+  function answerPermission(choice) {
+    if (!askHeard() || askState.kind !== "permission") return;
+    const askId = askState.askId;
+    hideOverlay(true);
+    host.postMessage({ type: "permissionReply", approved: choice.approved, always: Boolean(choice.always), askId });
+  }
+
+  /** The answer to the step on screen; the last one sends them all. @param {string} text */
+  function answerQuestion(text) {
+    if (!askHeard() || askState.kind === "permission") return;
+    askState.answers.push(text);
+    askState.index += 1;
+    askState.since = Date.now();
+    renderQuestionStep();
+  }
+
+  /** @param {any} request @param {any} [askId] */
+  function showPermissionOverlay(request, askId) {
     if (!overlay || !overlayTitle || !overlayBody || !overlayActions) return;
     hideOverlay(); // nothing of the prompt before it stays
-    const isLSP = request.kind === "lsp.install" || request.tool === "lsp.install";
+    askState = { askId, kind: "permission", request, questions: [], index: 0, answers: [], since: Date.now() };
+    const isLSP = isLspAsk(request);
     overlayTitle.textContent = isLSP
       ? i18n("perm.install_lsp")
       : i18n("perm.allow_tool", { tool: request.tool || i18n("perm.tool") });
-    const isTaint = request.kind === "taint";
-    const extra = isLSP ? i18n("perm.install_extra") : isTaint ? i18n("perm.taint_extra") : "";
+    const extra = isLSP ? i18n("perm.install_extra") : request.kind === "taint" ? i18n("perm.taint_extra") : "";
     overlayBody.textContent = [request.description, request.reason, extra]
       .filter(Boolean)
       .join("\n\n");
     overlayActions.innerHTML = "";
-    const buttons = isLSP
-      ? [
-          { label: i18n("perm.skip"), approved: false },
-          { label: i18n("perm.install_once"), approved: true },
-          { label: i18n("perm.install_always"), approved: true, always: true },
-        ]
-      : [
-          { label: i18n("perm.deny"), approved: false },
-          { label: i18n("perm.allow_once"), approved: true },
-          // After untrusted text each call is asked about: a yes for ever is what
-          // that text would want. So is each risky one.
-          ...(isTaint || request.kind === "risk" ? [] : [{ label: i18n("perm.allow_always"), approved: true, always: true }]),
-        ];
-    buttons.forEach((btn) => {
+    permissionChoices(request).forEach((choice) => {
       const el = document.createElement("button");
       el.type = "button";
-      el.className = "pill" + (btn.approved ? " primary" : "");
-      el.textContent = btn.label;
-      el.addEventListener("click", () => {
-        hideOverlay();
-        host.postMessage({
-          type: "permissionReply",
-          approved: btn.approved,
-          always: Boolean(btn.always),
-        });
-      });
+      el.className = "pill" + (choice.main ? " primary" : "");
+      el.textContent = choice.label;
+      el.addEventListener("click", () => answerPermission(choice));
       overlayActions.appendChild(el);
     });
     overlay.classList.remove("hidden");
+    sayWhatWaits();
+    stageView?.draw();
   }
 
-  /** @param {any[]} questions */
-  function showQuestionOverlay(questions) {
-    if (!questions.length) {
-      host.postMessage({ type: "questionReply", answers: [] });
-      return;
-    }
+  /**
+   * @param {any[]} questions @param {any} [askId]
+   * @param {string} [kind] "plan" for the plan's own question
+   * @param {{agent?: string, task_id?: string}} [asker] the subagent whose question it is
+   */
+  function showQuestionOverlay(questions, askId, kind, asker) {
     hideOverlay();
-    questionState = { questions, index: 0, answers: [], mode: "question" };
+    askState = { askId, kind: kind === "plan" ? "plan" : "question", asker, questions, index: 0, answers: [], since: Date.now() };
     renderQuestionStep();
+    sayWhatWaits();
   }
 
   function renderQuestionStep() {
-    const q = questionState.questions[questionState.index];
+    const q = askState?.questions[askState.index];
     if (!q || !overlay || !overlayTitle || !overlayBody || !overlayOptions || !overlayActions) {
-      host.postMessage({ type: "questionReply", answers: questionState.answers });
-      hideOverlay();
+      const { answers = [], askId } = askState || {};
+      hideOverlay(true);
+      host.postMessage({ type: "questionReply", answers, askId });
       return;
     }
     overlayTitle.textContent = i18n("question.step", {
-      n: questionState.index + 1,
-      total: questionState.questions.length,
+      n: askState.index + 1,
+      total: askState.questions.length,
     });
     overlayBody.textContent = q.question || "";
     overlayOptions.innerHTML = "";
     overlayActions.innerHTML = "";
+    overlayInput?.classList.add("hidden");
     if (q.options && q.options.length) {
       q.options.forEach((opt, i) => {
         const btn = document.createElement("button");
@@ -9115,11 +9377,7 @@
         const label = document.createElement("span");
         label.textContent = opt;
         btn.appendChild(label);
-        btn.addEventListener("click", () => {
-          questionState.answers.push(opt);
-          questionState.index += 1;
-          renderQuestionStep();
-        });
+        btn.addEventListener("click", () => answerQuestion(opt));
         overlayOptions.appendChild(btn);
       });
     } else {
@@ -9129,22 +9387,27 @@
       next.type = "button";
       next.className = "pill primary";
       next.textContent = i18n("question.next");
-      next.addEventListener("click", () => {
-        questionState.answers.push(overlayInput?.value || "");
-        questionState.index += 1;
-        overlayInput?.classList.add("hidden");
-        renderQuestionStep();
-      });
+      next.addEventListener("click", () => answerQuestion(overlayInput?.value || ""));
       overlayActions.appendChild(next);
     }
     overlay.classList.remove("hidden");
-    // The panel sits above the composer; take the focus so the keyboard
-    // answers it (a digit picks an option, Enter sends a typed answer).
-    if (q.options && q.options.length) {
-      /** @type {HTMLElement | null} */ (overlayOptions.querySelector("button"))?.focus({ preventScroll: true });
-    } else {
-      overlayInput?.focus({ preventScroll: true });
-    }
+    stageView?.draw();
+    // The question takes the focus so the keyboard answers it (a digit picks
+    // an option, Enter sends a typed answer), but never out of a text the
+    // person is writing: the next key would be the answer.
+    if (!isTextField(document.activeElement) || askPlace()?.contains(document.activeElement)) focusAsk();
+  }
+
+  /** Where the question stands. */
+  function askPlace() {
+    return stageView ? stageView.place : overlay;
+  }
+
+  /** Put the focus where the question is answered; for a permission, on the refusal. */
+  function focusAsk() {
+    const typed = overlayInput && !overlayInput.classList.contains("hidden") ? overlayInput : null;
+    const at = stageView ? stageView.first() : overlayOptions?.querySelector("button") || typed || overlayActions?.querySelector("button");
+    at?.focus({ preventScroll: true });
   }
 
   overlayInput?.addEventListener("keydown", (ev) => {
@@ -9154,20 +9417,35 @@
     }
   });
 
+  // A key that is held down answers one question, not every one that follows.
+  document.addEventListener(
+    "keydown",
+    (ev) => {
+      if (ev.repeat && askState && (ev.key === "Enter" || ev.key === " ") && askPlace()?.contains(ev.target)) ev.preventDefault();
+    },
+    true
+  );
+
   // 1…9 picks the numbered option of the question on screen, unless the key is
   // meant for a text field (the composer, the answer input) or for what stands
-  // beside the chat or over it.
+  // beside the chat or over it. Alt+Q leads to the question from anywhere,
+  // a text field included.
   document.addEventListener("keydown", (ev) => {
-    if (!overlay || overlay.classList.contains("hidden") || questionState.mode !== "question") return;
-    if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.isComposing) return;
-    const t = /** @type {HTMLElement | null} */ (ev.target);
-    if (t && (t.tagName === "TEXTAREA" || t.tagName === "INPUT" || t.isContentEditable)) return;
-    if (!/^[1-9]$/.test(ev.key)) return;
+    if (!askState || ev.ctrlKey || ev.metaKey || ev.isComposing || ev.repeat) return;
+    if (ev.altKey) {
+      if (ev.code === "KeyQ" && !ev.shiftKey) {
+        ev.preventDefault();
+        focusAsk();
+      }
+      return;
+    }
+    if (askState.kind === "permission" || !/^[1-9]$/.test(ev.key)) return;
+    if (isTextField(/** @type {any} */ (ev.target))) return;
     if (viewHost && !viewHost.chatKey(ev.target)) return;
-    const btn = overlayOptions?.querySelectorAll("button")[Number(ev.key) - 1];
-    if (btn) {
+    const opt = askState.questions[askState.index]?.options?.[Number(ev.key) - 1];
+    if (opt !== undefined) {
       ev.preventDefault();
-      /** @type {HTMLElement} */ (btn).click();
+      answerQuestion(opt);
     }
   });
   function runStatusLabel() {
@@ -9311,13 +9589,14 @@
     if (sendBtn) {
       // Stop only over an empty composer: with a draft the button sends it
       // into the running turn.
-      const stops = busy && !composerHasDraft();
+      const stops = composerStops();
+      if (stops !== sendBtn.classList.contains("is-busy")) sendFacedAt = Date.now();
       sendBtn.classList.toggle("is-busy", stops);
       sendBtn.setAttribute("aria-busy", busy ? "true" : "false");
       sendBtn.title = i18n(stops ? "composer.stop" : "composer.send");
       sendBtn.setAttribute("aria-label", sendBtn.title);
     }
-    setTypingIndicator(busy, label);
+    setTypingIndicator(busy && !stageView, label);
   }
 
   function setChromeHint(text, isError) {
@@ -9830,9 +10109,19 @@
    * description (the command itself when it has none, and in the tooltip).
    * @returns {{ name: string; detail: string; title: string }}
    */
+  /** The whole command as a line: a call may name the program and its arguments apart. @param {any} args */
+  function commandLine(args) {
+    const words = Array.isArray(args.args) ? args.args.map(String) : [];
+    return [String(args.command || ""), ...words.map((w) => (w && !/[\s"'\\]/.test(w) ? w : JSON.stringify(w)))].join(" ").trim();
+  }
+
   function toolRowParts(name, argsRaw, content) {
     const disp = toolDisplayName(name);
     const kind = toolKind(name);
+    if (isAskTool(name)) {
+      const detail = askedAndSaid(argsRaw, content);
+      if (detail) return { name: disp, detail, title: detail };
+    }
     // A search names what it looked for; the folder it looked in ("." more
     // often than not) goes to the tooltip.
     if (kind === "search" || kind === "glob") {
@@ -9847,7 +10136,7 @@
     }
     if (kind === "exec") {
       const args = parseToolArgs(argsRaw);
-      const cmd = String(args.command || "");
+      const cmd = commandLine(args);
       const desc = String(args.description || "");
       return { name: disp, detail: desc || cmd, title: cmd || desc };
     }
@@ -9855,6 +10144,34 @@
       return { name: disp, detail: content, title: "" };
     }
     return { name: disp, detail: "", title: "" };
+  }
+
+  /** The calls that put a question to the person: their rows keep the answer. */
+  function isAskTool(name) {
+    return ["question", "plan_exit", "mode_switch"].includes(String(name || "").toLowerCase());
+  }
+
+  /** The person said no to the call: its answer, not a failure of the tool. */
+  function refusedByPerson(content) {
+    return /^error: denied: [^\n]*\bdenied by (the user|interactive permission requester)/.test(String(content || ""));
+  }
+
+  /** "question — answer" of such a call; what is not known is left out. */
+  function askedAndSaid(argsRaw, content) {
+    let result = null;
+    try {
+      result = JSON.parse(content || "");
+    } catch {
+      /* no answer yet, or a refusal in plain words */
+    }
+    if (typeof result?.status === "string") {
+      const word = { switched: "ask.agreed", continue: "ask.declined", declined: "ask.declined" }[result.status];
+      return [word ? i18n(word) : "", String(result.user_answer || "")].filter(Boolean).join(": ");
+    }
+    const questions = parseToolArgs(argsRaw).questions;
+    const answers = Array.isArray(result?.answers) ? result.answers : [];
+    const pairs = Array.isArray(questions) ? questions.map((q, i) => [q?.question, answers[i]]) : answers.map((a) => [a]);
+    return pairs.map((pair) => pair.filter(Boolean).join(" — ")).filter(Boolean).join("; ");
   }
 
   /**
@@ -10208,7 +10525,7 @@
     // A call that did not work says so in a word; colour alone is not read by
     // everyone.
     if (sub) {
-      const word = running ? "running" : outcome === "failed" || outcome === "skipped" ? outcome : "";
+      const word = running ? (block === callThatWaits() ? wordOfWaiting() : "running") : refusedByPerson(content) ? "refused" : outcome === "failed" || outcome === "skipped" ? outcome : "";
       sub.textContent = word ? i18n(`tool.${word}`) : "";
     }
     if (statsEl && filePath && isMutatingToolBlock(block)) {
@@ -10216,6 +10533,35 @@
       if (diff) {
         statsEl.innerHTML = statsHtml(countDiffStats(diff.before, diff.after));
       }
+    }
+  }
+
+  /**
+   * The turn's own call that waits for the person: it does not run. The
+   * request does not name the call: of several it is the one whose words are
+   * asked about, else the first, as the calls of a step run in their order.
+   */
+  function callThatWaits() {
+    const permission = askState?.kind === "permission" ? askState.request : null;
+    const asker = permission || askState?.asker;
+    if (!askState || asker?.agent || asker?.task_id) return null;
+    const running = Array.from(toolBlocks.values()).filter((b) => b.classList?.contains("running"));
+    if (!permission) return running.find((b) => isAskTool(b.dataset.tool)) || null;
+    const name = toolDisplayName(permission.tool || "");
+    const plain = (text) => String(text || "").replace(/["'\\]/g, "");
+    const rows = running.filter((b) => b.querySelector(".tr-name")?.textContent === name);
+    return rows.find((b) => plain(b.querySelector(".tool-head")?.title) === plain(permission.description)) || rows[0] || null;
+  }
+
+  /** What the person is to give it. */
+  const wordOfWaiting = () => (askState?.kind === "permission" ? "waits" : "waits_answer");
+
+  /** A question came or went: the rows of the calls that have no answer say which. */
+  function sayWhatWaits() {
+    const waits = callThatWaits();
+    for (const block of toolBlocks.values()) {
+      const sub = block.classList?.contains("running") ? block.querySelector(".tool-sub") : null;
+      if (sub) sub.textContent = i18n(`tool.${block === waits ? wordOfWaiting() : "running"}`);
     }
   }
 
@@ -12437,7 +12783,7 @@
         // Its reason is in sight from the start; what the person chose holds.
         const chosen = block.dataset.opened ?? feedChoices.get("row|" + feedKey(block));
         // Refused too: the reason is what the person needs.
-        const open = chosen === undefined ? toolCallOutcome(msg.content, msg.toolName) !== "ok" : chosen === "1" || chosen === true;
+        const open = chosen === undefined ? toolCallOutcome(msg.content, msg.toolName) !== "ok" && !refusedByPerson(msg.content) : chosen === "1" || chosen === true;
         if (chosen !== undefined) block.dataset.opened = open ? "1" : "0";
         if (open) {
           body.classList.remove("hidden");
@@ -13792,11 +14138,20 @@
     return Boolean(inputEl?.value.trim()) || files.length > 0;
   }
 
+  /**
+   * Whether the field's button is Stop: while a turn or a command's run goes on
+   * over an empty composer. With something typed it sends, and the host hands
+   * the message to the running turn (or queues it for the next one) instead of
+   * the work being thrown away.
+   */
+  function composerStops() {
+    return (busy || Boolean(commandRun)) && !composerHasDraft();
+  }
+
   function send() {
-    // While a turn runs, an empty composer's button is Stop. With something
-    // typed it sends, and the host hands the message to the running turn (or
-    // queues it for the next one) instead of the work being thrown away.
-    if (busy && !composerHasDraft()) {
+    if (composerStops()) {
+      // Enter pressed twice sends once, and stops nothing.
+      if (Date.now() - sendFacedAt < ASK_HOLD_MS) return;
       host.postMessage({ type: "cancelTurn" });
       return;
     }
@@ -14092,7 +14447,18 @@
     showCostPopover(!costPopoverOpen);
   });
 
-  sendBtn?.addEventListener("click", send);
+  // One button is Send and Stop by turns, at one place. A press is for what it
+  // said when it went down, if it had said it long enough to be read: a turn
+  // that ends under the finger must not send the draft.
+  const sendFace = () => ({ stops: composerStops(), heard: Date.now() - sendFacedAt >= ASK_HOLD_MS });
+  /** @type {null | {stops: boolean, heard: boolean}} */
+  let sendPress = null;
+  sendBtn?.addEventListener("pointerdown", () => (sendPress = sendFace()));
+  sendBtn?.addEventListener("click", (ev) => {
+    const press = (ev.detail && sendPress) || sendFace();
+    sendPress = null;
+    if (press.heard && press.stops === composerStops()) send();
+  });
   inputEl?.addEventListener("keydown", (e) => {
     if (paletteMode && paletteItems.length && (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Tab")) {
       e.preventDefault();
@@ -14112,6 +14478,8 @@
         applyPaletteItem(paletteIndex);
         return;
       }
+      // The Enter was for the question that has just left (giveWordsBack).
+      if (Date.now() - wordsCameAt < ASK_HOLD_MS) return;
       send();
     }
     if (e.key === "Escape") {
@@ -14121,8 +14489,11 @@
   inputEl?.addEventListener("input", () => {
     autoGrow();
     onInputPalette();
-    // The button is Stop over an empty composer and Send over a draft.
-    if (busy) updateBusyUi();
+    // The button is Stop over an empty composer and Send over a draft. Who
+    // turned it by typing knows what it says.
+    const faced = sendFacedAt;
+    updateBusyUi();
+    if (sendFacedAt !== faced) sendFacedAt = 0;
   });
 
   modeBtn?.addEventListener("click", (e) => {
@@ -14642,6 +15013,7 @@
           projectId: String(msg.projectId || ""),
           unlisted: msg.unlisted === true,
           turnPaths: Array.isArray(payload.turnPaths) ? payload.turnPaths.map(String) : null,
+          refused: Array.isArray(payload.refused) ? payload.refused.map(String) : [],
         };
         diffReviewCursor = 0;
         renderPendingBar();
@@ -14704,11 +15076,11 @@
           break;
         }
         // Another chat's question is asked there; here only Auto answers it.
-        if (!msg.elsewhere) showPermissionOverlay(req);
+        if (!msg.elsewhere) showPermissionOverlay(req, msg.askId);
         break;
       }
       case "questionAsk":
-        showQuestionOverlay(Array.isArray(msg.questions) ? msg.questions : []);
+        showQuestionOverlay(Array.isArray(msg.questions) ? msg.questions : [], msg.askId, msg.kind, msg.asker);
         break;
       case "asksDropped":
         hideOverlay();
@@ -14772,7 +15144,7 @@
           } else if (m.role === "system") {
             // A line a client kept in the chat: what a command answered, why
             // something did not go. Only the second is a failure.
-            appendMsg(m.systemKind === "error" ? "error" : "system", m.text || "");
+            appendMsg(m.systemKind === "error" ? "error" : "system", noticeWords(m.text || ""));
           } else {
             drawSavedAnswer(m);
           }
@@ -15072,6 +15444,12 @@
         }
         break;
       }
+      case "commandRun":
+        // What it has shown of its stages comes after it, anew.
+        commandRun = msg.run || null;
+        setWorkflow("", false);
+        updateBusyUi();
+        break;
       case "healthStatus":
         setLspStatus(msg.lspStatus || "");
         break;
@@ -15392,7 +15770,8 @@
    * exactly one of these is "current"; the others are what a switch restores.
    * @type {Map<string, {sessionId: string, inFlightTurnId: any, turnSessionId: string, turnAccess: any, turnMode: string, workspaceRoot: string,
    *   trustSeq: number, ignoredSettings: string[], status: string, activeChildren: Set<string>, asks: any[], llm: any, pending: Map<string, {ops: any[], diff: any[], turnPaths?: string[]}>, pendingSeq: number,
-   *   ready: boolean, painting: any, untold: Map<string, any[]>, opening: any}>}
+   *   ready: boolean, painting: any, untold: Map<string, any[]>, opening: any, halts: Map<string, TurnHalt>,
+   *   resumable: {sessionId: string, turnId: string}, commandRun: {id: any, name: string, sessionId: string, stopped: boolean, stages: any[]} | null}>}
    */
   const perProject = new Map();
   let currentProjectId = "";
@@ -15433,6 +15812,13 @@
         painting: null,
         // What was to be said in a chat while another was open, by session; see tell.
         untold: new Map(),
+        // Why a chat's last turn did not get to its end, by session; see noteHalt.
+        halts: new Map(),
+        // The turn the core offers to go on with, as session.start named it.
+        resumable: { sessionId: "", turnId: "" },
+        // A workflow or a skill started by a command: it is no turn, and Stop
+        // needs its id.
+        commandRun: null,
         // The last session.start asked for, so an older answer is dropped.
         opening: null,
       };
@@ -15723,6 +16109,7 @@
     const wanted = st.sessionId;
     const started = await conn.send("session.start", wanted ? { session_id: wanted } : {});
     st.sessionId = started.session_id || "";
+    noteResumable(st, started);
     st.ready = true;
     composerMenus?.connected(projectId);
     noteConnReady(projectId);
@@ -15909,6 +16296,13 @@
       toRenderer(msg);
     }
     st.untold.delete(sessionId);
+    const commanded = commandRunsIn(projectId, sessionId);
+    if (view && !running && !commanded) {
+      const halt = haltOf(st, sessionId, view);
+      if (halt) st.halts.set(sessionId, halt);
+      else st.halts.delete(sessionId);
+    }
+    postHalt(projectId, sessionId);
     // The renderer's "turnInFlight" arm ignores the payload and always calls
     // setBusy(true) (ui/vscode/media/chat-src/07-events.js). Sending it with
     // inFlight:false would lock the composer into "Stop" on every switch to an
@@ -15920,6 +16314,7 @@
     if (!running) {
       toRenderer({ type: "turnComplete", ok: true });
     }
+    postCommandRun(projectId);
     // This chat's own queue; what was left from a turn that ended while another
     // was on screen goes out now.
     postSendQueue(projectId);
@@ -16096,9 +16491,113 @@
     }
   }
 
+  /**
+   * Why a chat's last turn did not get to its end.
+   * @typedef {{turnId: string, raw: string, interrupted: boolean, canResume: boolean, refused?: string}} TurnHalt
+   *   raw: the core's own words, "" when nobody was left to say them;
+   *   canResume: the core has a checkpoint to go on from;
+   *   refused: why it did not go on just now, though it can
+   */
+
+  /** What the core says of a turn it will never go on with. Any other refusal passes. */
+  const NEVER_RESUMES = /no checkpoint|nothing to resume|belongs to session/i;
+
+  /**
+   * What stands after the core refused to begin a turn at all.
+   * @param {TurnHalt | undefined} before why the chat's last turn stopped
+   * @param {string} resume the turn that was to go on, "" for a message
+   * @param {string} message @returns {TurnHalt | null}
+   */
+  function haltAfterRefusal(before, resume, message) {
+    if (resume && NEVER_RESUMES.test(message)) return { turnId: resume, raw: message, interrupted: false, canResume: false };
+    if (before && resume) return { ...before, refused: message };
+    return before || null; // the chat says why the message was refused
+  }
+
+  /** @param {string} projectId @param {string} sessionId @param {TurnHalt | null} halt */
+  function noteHalt(projectId, sessionId, halt) {
+    const st = projectState(projectId);
+    if (halt) st.halts.set(sessionId, halt);
+    else st.halts.delete(sessionId);
+    if (sessionOnScreen(projectId, sessionId)) postHalt(projectId, sessionId);
+  }
+
+  /** @param {string} projectId @param {string} sessionId */
+  function postHalt(projectId, sessionId) {
+    toRenderer({ type: "turnHalt", sessionId, halt: projectState(projectId).halts.get(sessionId) || null });
+  }
+
+  /** Whether a workflow or a skill goes on that was started in this chat. @param {string} projectId @param {string} sessionId */
+  function commandRunsIn(projectId, sessionId) {
+    const run = peekProjectState(projectId)?.commandRun;
+    return Boolean(run) && run.sessionId === sessionId;
+  }
+
+  /**
+   * Tell the chat on screen of the run started in it, with the stages it has
+   * been through; or that there is none.
+   * @param {string} projectId
+   */
+  function postCommandRun(projectId) {
+    const st = projectState(projectId);
+    if (!sessionOnScreen(projectId, st.sessionId)) return;
+    const run = commandRunsIn(projectId, st.sessionId) ? st.commandRun : null;
+    toRenderer({ type: "commandRun", run: run && { name: run.name } });
+    (run ? run.stages : []).forEach((m) => toRenderer(m));
+  }
+
+  /** @param {any} st @param {any} started a session.start answer */
+  function noteResumable(st, started) {
+    st.resumable = { sessionId: started.session_id || "", turnId: String(started.resumable_turn_id || "") };
+  }
+
+  /**
+   * How the chat's last turn ended, when it did not end by itself. What this
+   * page saw is the best word on it; otherwise the saved chat's. The core
+   * names the newest turn it can go on with, and that may be an older one than
+   * the last: then there is nothing to offer.
+   * @param {any} st @param {string} sessionId @param {any} view a session.get answer
+   * @returns {TurnHalt | null}
+   */
+  function haltOf(st, sessionId, view) {
+    if (view.external_turn || view.running_turn_id) return null;
+    const rows = (Array.isArray(view.ui_messages) ? view.ui_messages : []).filter((m) => m && m.turn_id);
+    const last = rows[rows.length - 1];
+    if (!last) return null;
+    const end = lastNotice(last);
+    // Another window may have gone on with the turn since, to its end.
+    const stands = (end && end.kind === "error") || last.role === "user";
+    const seen = st.halts.get(sessionId);
+    if (seen && seen.turnId === last.turn_id && stands) return seen;
+    const canResume = st.resumable.sessionId === sessionId && st.resumable.turnId === last.turn_id;
+    if (end && end.kind === "error") {
+      return { turnId: last.turn_id, raw: end.text, interrupted: false, canResume };
+    }
+    // The person stopped it: the core could go on with it, and nobody asked.
+    if (end && /^the turn was stopped/.test(end.text)) return null;
+    // Nothing under the message: its core died before the first answer.
+    return canResume || last.role === "user" ? { turnId: last.turn_id, raw: "", interrupted: true, canResume } : null;
+  }
+
+  /** The notice a saved row ends with, if it ends with one. @param {any} row */
+  function lastNotice(row) {
+    if (row.role === "system") return { kind: String(row.system_kind || ""), text: String(row.text || "") };
+    const segment = (row.segments || []).slice(-1)[0];
+    if (segment) return segment.kind === "notice" ? { kind: String(segment.notice_kind || ""), text: String(segment.text || "") } : null;
+    const notice = (row.notices || []).slice(-1)[0];
+    return notice ? { kind: String(notice.kind || ""), text: String(notice.text || "") } : null;
+  }
+
   /** @param {string} projectId @param {string} sessionId */
   function stopTurn(projectId, sessionId) {
-    if (!turnRunsIn(projectId, sessionId)) return;
+    if (!turnRunsIn(projectId, sessionId)) {
+      const run = peekProjectState(projectId)?.commandRun;
+      if (run && run.sessionId === sessionId) {
+        run.stopped = true;
+        connFor(projectId)?.notify("$/cancelRequest", { id: run.id });
+      }
+      return;
+    }
     const st = projectState(projectId);
     // What the person sent during the turn goes back into the composer
     // rather than out as a turn they just stopped (62-send-queue.js).
@@ -16245,16 +16744,20 @@
     // project it belongs to.
     const projectId = currentProjectId;
     const st = projectState(projectId);
+    // The turn to go on with, for "Continue": it has its message already.
+    const resume = String(msg.resume || "");
     if (!chatReady(projectId)) {
       refuseSend(projectId, msg);
       return;
     }
     // A turn is running: the message goes to it, or waits for the next one —
-    // never over it (62-send-queue.js).
+    // never over it (62-send-queue.js). Going on is no message and waits for
+    // nobody: the button is there again when the other turn is over.
     if (st.inFlightTurnId !== null) {
-      void sendWhileBusy(projectId, msg);
+      if (!resume) void sendWhileBusy(projectId, msg);
       return;
     }
+    const haltedBefore = st.halts.get(st.sessionId);
     st.stopRequested = false;
     // The session this turn belongs to: the person can open another one while
     // it runs.
@@ -16276,11 +16779,12 @@
       return a;
     });
     const echoId = "e" + ++echoSeq;
-    const record = beginTurnRecord(projectId, sessionId, { text: String(msg.text || ""), files }, echoId);
+    const record = beginTurnRecord(projectId, sessionId, resume ? null : { text: String(msg.text || ""), files }, echoId);
+    noteHalt(projectId, sessionId, null);
     // While the chat's history is still being read, the message would land
     // above it; paintSession draws it from the record instead.
     if (!st.painting) {
-      toRenderer({ type: "userEcho", echoId, text: msg.text || "", files: files.length ? files : undefined });
+      if (!resume) toRenderer({ type: "userEcho", echoId, text: msg.text || "", files: files.length ? files : undefined });
       toRenderer({ type: "turnStart" });
     }
     toRenderer({ type: "turnInFlight", inFlight: true });
@@ -16303,6 +16807,9 @@
     const turn = conn.sendCancellable("session.message", {
       session_id: sessionId,
       content: msg.text || "",
+      // The core goes on from the turn's checkpoint, in the turn's own mode;
+      // what it may do is said anew, below.
+      ...(resume ? { resume } : {}),
       // The composer has offered a mode pill since it was written — Build,
       // Plan, Explore, Ask, Debug, Architecture, Agent — and this call dropped
       // it, so every turn ran in the core's default mode. Picking "Plan" in the
@@ -16355,6 +16862,15 @@
       const message = reasonOf(err);
       // A stopped call answers with whatever the cancelled work said last.
       failed = !(st.stopRequested && saysCancelled(message));
+      if (failed && err && err.rpcCode !== undefined) {
+        // The core says whether it can go on; one before v29 does not, and has
+        // the turn once it has named it.
+        const began = { turnId: record.turnId, raw: message, interrupted: false, canResume: err.rpcData?.can_resume !== false };
+        noteHalt(projectId, sessionId, record.turnId ? began : haltAfterRefusal(haltedBefore, resume, message));
+      } else if (failed && haltedBefore) {
+        // The connection went before the turn was there again.
+        noteHalt(projectId, sessionId, haltedBefore);
+      }
       if (record.turnId && err && err.rpcCode !== undefined) {
         // The core has written why into the chat; this is the same line, live.
         showIn(projectId, sessionId, [
@@ -16430,6 +16946,7 @@
         return; // the person has asked for another chat since
       }
       st.sessionId = started.session_id || "";
+      noteResumable(st, started);
       st.ready = true;
       if (projectId === currentProjectId) {
         toRenderer({ type: "clearMessages" });
@@ -16539,13 +17056,15 @@
 
   /**
    * @param {string} projectId @param {string} sessionId
-   * @param {{ops: any[], diff: any[], turnPaths?: string[]} | null} payload null: nothing waits
+   * @param {{ops: any[], diff: any[], turnPaths?: string[], refused?: string[]} | null} payload
+   *   null: nothing waits; refused: the files whose edits could not be applied,
+   *   because they changed on the disk
    */
   function keepPending(projectId, sessionId, payload) {
     const st = projectState(projectId);
     st.pendingSeq++;
     if (payload) {
-      st.pending.set(sessionId, { ops: payload.ops, diff: payload.diff, turnPaths: payload.turnPaths });
+      st.pending.set(sessionId, { ops: payload.ops, diff: payload.diff, turnPaths: payload.turnPaths, refused: payload.refused });
     } else {
       st.pending.delete(sessionId);
     }
@@ -16563,7 +17082,7 @@
       type: "pendingOps",
       projectId,
       sessionId,
-      payload: { ops: held.ops, diff: held.diff, applied: false, turnPaths: held.turnPaths },
+      payload: { ops: held.ops, diff: held.diff, applied: false, turnPaths: held.turnPaths, refused: held.refused },
       ...(how || {}),
     });
   }
@@ -16601,12 +17120,13 @@
   }
 
   /**
-   * The session a notification belongs to. One that names none — a workflow's
-   * stages — is taken for the one on screen.
+   * The session a notification belongs to. One that names none is of the run a
+   * command started — a workflow's stages — and belongs to the chat that did.
    * @param {string} projectId @param {any} params
    */
   function sessionOfEvent(projectId, params) {
-    return String((params && params.session_id) || "") || projectState(projectId).sessionId;
+    const st = projectState(projectId);
+    return String((params && params.session_id) || "") || st.commandRun?.sessionId || st.sessionId;
   }
 
   /**
@@ -16636,6 +17156,7 @@
     const st = projectState(projectId);
     const before = st.status;
     const agentsBefore = st.activeChildren.size;
+    if (msg.method === "$/cancelRequest") return withdrawAsk(projectId, msg.params?.id);
     const sessionId = sessionOfEvent(projectId, msg.params);
 
     if (msg.method === "agent/event") {
@@ -16719,11 +17240,10 @@
     // host ever fed it (panel.ts, onWorkflow). In the browser a workflow ran
     // with nothing on screen to say which stage it was on.
     if (msg.method === "workflow/stage_start" || msg.method === "workflow/stage_done") {
-      show({
-        type: "workflowStage",
-        phase: msg.method === "workflow/stage_start" ? "start" : "done",
-        stage: msg.params || {},
-      });
+      const stage = { type: "workflowStage", phase: msg.method === "workflow/stage_start" ? "start" : "done", stage: msg.params || {} };
+      // Kept, so the chat it was started in shows them when it is opened again.
+      projectState(projectId).commandRun?.stages.push(stage);
+      show(stage);
       return;
     }
     if (msg.method !== "agent/event") {
@@ -16746,10 +17266,8 @@
     if (subagent) show(subagent);
 
     switch (ev.type) {
-      // The checklist bar above the composer. #todos-bar, #todos-chip and
-      // #todos-list are in index.src.html and the renderer draws them from a
-      // todosUpdate message — this host never produced one, so the markup sat
-      // there permanently empty while the agent kept a checklist nobody saw.
+      // The checklist: the renderer keeps it from a todosUpdate message, and the
+      // strip over the message field draws it (63-stages.js).
       case "todos_updated": {
         const message = todosMessage(ev);
         if (message) {
@@ -16815,13 +17333,17 @@
   // workflow or a skill run by a command — is shown wherever the person is.
 
   /**
-   * The ask on screen. The renderer's reply carries no project and no request
-   * id, so this is the only thing that can tell who a click belongs to:
-   * resolved against currentProjectId, a switch mid-prompt would answer
-   * another project's.
+   * The ask on screen: whose a reply is that names none.
    * @type {{projectId: string, ask: any} | null}
    */
   let displayedAsk = null;
+
+  /**
+   * Numbers the asks for the page. The core's own ids will not do: every core
+   * counts from one, so two projects ask under the same id, and so does a core
+   * that was started again.
+   */
+  let askSeq = 0;
 
   /** @param {any} st a project's state @param {any} ask */
   function belongsOnScreen(st, ask) {
@@ -16846,19 +17368,42 @@
       return;
     }
     const st = projectState(projectId);
-    const ask = st.asks.find((a) => belongsOnScreen(st, a)) || null;
-    if (displayedAsk ? displayedAsk.ask === ask : !ask) {
-      return;
+    const mine = st.asks.filter((a) => belongsOnScreen(st, a));
+    const ask = mine[0] || null;
+    if (displayedAsk ? displayedAsk.ask !== ask : ask) {
+      if (displayedAsk) {
+        toRenderer({ type: "asksDropped" });
+      }
+      displayedAsk = null;
+      if (ask) {
+        // Named first: under Auto the renderer can answer as soon as it is told.
+        displayedAsk = { projectId, ask };
+        toRenderer(ask.rendererMessage);
+      }
     }
-    if (displayedAsk) {
-      toRenderer({ type: "asksDropped" });
+    if (asksSaid !== mine.length) {
+      asksSaid = mine.length;
+      toRenderer({ type: "asksWaiting", count: mine.length });
     }
-    displayedAsk = null;
-    if (ask) {
-      // Named first: under Auto the renderer can answer as soon as it is told.
-      displayedAsk = { projectId, ask };
-      toRenderer(ask.rendererMessage);
-    }
+  }
+
+  /** How many questions the page was last told its chat has. */
+  let asksSaid = 0;
+
+  /**
+   * The core takes back a question of its own: what asked is gone, and an
+   * answer would go nowhere. The id is the core's, so it is this project's.
+   * @param {string} projectId @param {any} id
+   * @returns {boolean} whether it was still waiting
+   */
+  function withdrawAsk(projectId, id) {
+    const st = projectState(projectId);
+    const left = st.asks.filter((a) => String(a.id) !== String(id));
+    if (left.length === st.asks.length) return false;
+    st.asks = left;
+    st.status = askStatus(st);
+    showAsk(projectId);
+    return true;
   }
 
   /** What the rail says of a project, from what it waits for. @param {any} st */
@@ -16886,11 +17431,11 @@
   function handleServerRequest(projectId, msg) {
     const st = projectState(projectId);
     const params = msg.params || {};
-    const ask = { id: msg.id, kind: "", sessionId: String(params.session_id || ""), rendererMessage: null };
+    const ask = { id: msg.id, key: "ask-" + ++askSeq, kind: "", sessionId: String(params.session_id || ""), rendererMessage: null };
     switch (msg.method) {
       case "permission/request":
         ask.kind = "permission";
-        ask.rendererMessage = { type: "permissionRequest", request: params };
+        ask.rendererMessage = { type: "permissionRequest", request: params, askId: ask.key };
         // Auto is the person's answer whichever chat of the project they look
         // at; the renderer gives it only for the ask it is shown.
         if (projectId === currentProjectId && !belongsOnScreen(st, ask) && autoApprovesPermission(params)) {
@@ -16900,7 +17445,7 @@
         break;
       case "question/ask":
         ask.kind = "question";
-        ask.rendererMessage = { type: "questionAsk", questions: params.questions || [] };
+        ask.rendererMessage = { type: "questionAsk", questions: params.questions || [], kind: String(params.kind || ""), asker: { agent: params.agent, task_id: params.task_id }, askId: ask.key };
         break;
       case "browser/call": {
         // The turn's browser.* tools, acting on the browser view this window
@@ -16931,12 +17476,18 @@
   // fragment. It used to be a window "message" listener, which only the test
   // seam ever reached — in the page the renderer calls host.postMessage
   // directly, so an answered question never went back and the turn waited.
-  /** @param {any} p */
+  /**
+   * The answer goes to the question it names, whatever is on screen by the time
+   * it arrives; without a name, to the one on screen. A question that waits no
+   * longer takes none.
+   * @param {any} p
+   */
   function answerDisplayedAsk(p) {
-    if (!displayedAsk) {
-      return; // stale click; nothing is on screen to answer
+    const found = p.askId === undefined ? displayedAsk : askNamed(p.askId);
+    if (!found) {
+      return; // stale click; nothing waits for it
     }
-    const { projectId, ask } = displayedAsk;
+    const { projectId, ask } = found;
     const st = projectState(projectId);
     if (!st.asks.includes(ask)) {
       return; // its connection is gone; answering some other id would be worse
@@ -16952,6 +17503,15 @@
     st.status = askStatus(st);
     showAsk(projectId);
     renderProjects();
+  }
+
+  /** @param {string} key */
+  function askNamed(key) {
+    for (const [projectId, st] of perProject) {
+      const ask = st.asks.find((a) => a.key === key);
+      if (ask) return { projectId, ask };
+    }
+    return null;
   }
   // The projects module: the rail, one connection per open project, and the
   // switch between them.
@@ -17799,7 +18359,7 @@
    */
   function chatStatus(projectId, s) {
     if (sessionAsks(projectId, s.id)) return "waiting";
-    if (turnRunsIn(projectId, s.id)) return "running";
+    if (turnRunsIn(projectId, s.id) || commandRunsIn(projectId, s.id)) return "running";
     return s.status || "idle";
   }
 
@@ -18417,7 +18977,7 @@
   /** The state a folded project shows. @param {any[]} chats @param {any} st */
   function projectStatusOf(chats, st) {
     if (chats.some((c) => c.status === "waiting") || st?.asks.length) return "waiting";
-    if (chats.some((c) => c.status === "running") || st?.status === "working") return "running";
+    if (chats.some((c) => c.status === "running") || st?.status === "working" || st?.commandRun) return "running";
     return "";
   }
 
@@ -20566,12 +21126,6 @@
   /** What the chat's markup holds and lays over the whole window. */
   const OVER_ALL = ["diff-viewer", "image-preview"];
 
-  /** Whether keys pressed in `node` write a text. The terminal takes them in a textarea too. @param {any} node */
-  function isTextField(node) {
-    if (node?.tagName === "INPUT") return !/^(button|checkbox|color|file|image|radio|range|reset|submit)$/.test(node.type || "");
-    return node?.tagName === "TEXTAREA" || Boolean(node?.isContentEditable);
-  }
-
   /**
    * @param {{box: any, app: any, overlay: any, button: any, menu: () => boolean}} o
    *   overlay: the question the chat waits with; button: what brings the panel
@@ -20639,7 +21193,8 @@
       const ask = was && asks()
         ? overlay.querySelector("#overlay-options button, #overlay-input:not(.hidden), #overlay-actions button")
         : null;
-      for (const n of [ask, left, ...(asked ? [last, inputEl] : []), button.hidden ? null : button]) {
+      // The strip shows the question here, and the card the overlay draws is not seen.
+      for (const n of [ask && stageView?.first(), ask, left, ...(asked ? [last, inputEl] : []), button.hidden ? null : button]) {
         if (!n?.isConnected) continue;
         n.focus({ preventScroll: true });
         // What is hidden does not take it.
@@ -23013,6 +23568,7 @@
       toRenderer({ type: "systemNote", text: i18n("web.no_workspace") });
       return;
     }
+    if (runGoesOn(conn.projectId)) return;
     const say = chatNow();
     try {
       // name + arguments: what internal/core/skill.go reads, and what the
@@ -23036,16 +23592,35 @@
     }
   }
 
+  /** One such run at a time: Stop is for the one that goes on. Says so when there is one. @param {string} projectId */
+  function runGoesOn(projectId) {
+    const run = projectState(projectId).commandRun;
+    if (run) toRenderer({ type: "systemNote", text: i18n("web.run_goes_on", { name: run.name }) });
+    return Boolean(run);
+  }
+
   /**
    * A skill or a workflow run by a command. What it asks the person names no
    * chat, and goes with it.
    * @param {any} conn @param {string} method @param {any} params
    */
   async function sendRun(conn, method, params) {
+    const st = projectState(conn.projectId);
+    const call = conn.sendCancellable(method, params);
+    const run = { id: call.id, name: String(params.name || ""), sessionId: st.sessionId, stopped: false, stages: [] };
+    st.commandRun = run;
+    // The person goes on past what stopped the last turn.
+    noteHalt(conn.projectId, run.sessionId, null);
+    postCommandRun(conn.projectId);
+    renderProjects();
     try {
-      return (await conn.send(method, params)) || {};
+      return (await call.done) || {};
+    } catch (err) {
+      throw run.stopped && saysCancelled(reasonOf(err)) ? new Error(i18n("turn.stopped")) : err;
     } finally {
+      if (st.commandRun === run) st.commandRun = null;
       dropTurnAsk(conn.projectId, "");
+      postCommandRun(conn.projectId);
       renderProjects();
     }
   }
@@ -23102,6 +23677,7 @@
       toRenderer({ type: "systemNote", text: i18n("web.no_workspace") });
       return;
     }
+    if (runGoesOn(conn.projectId)) return;
     const say = chatNow();
     say({ type: "systemNote", text: i18n("web.running_workflow", { name }) });
     try {
@@ -23273,19 +23849,30 @@
     const quiet = msg.auto === true;
     const method = apply ? "session.apply_pending" : "session.discard_pending";
     const only = Array.isArray(msg.paths) ? msg.paths.filter((p) => String(p || "").trim()) : [];
-    const r = await composerRpc(
-      method,
+    const say = chatNow();
+    let r;
+    try {
       // backup asks the applier for .orchestra.bak. The same call in VS Code
       // asks for one; this host wrote without it, so a user whose files are
       // not in git had no way back from an applied change.
-      {
+      r = await liveConn(projectId).send(method, {
         session_id: sessionId,
         ...(apply ? { backup: true } : {}),
         ...(only.length ? { paths: only } : {}),
-      },
-      i18n(apply ? "web.do_apply" : "web.do_discard"),
-      projectId
-    );
+      });
+    } catch (err) {
+      const held = st.pending.get(sessionId);
+      const changed = err && err.rpcData && err.rpcData.data && err.rpcData.data.paths;
+      if (apply && held && Array.isArray(changed) && changed.length) {
+        // The files changed on the disk under the edits. Nothing was written
+        // and all of them still wait; the strip says which stand in the way.
+        keepPending(projectId, sessionId, { ...held, refused: changed.map(String) });
+        if (sessionOnScreen(projectId, sessionId)) postPending(projectId, sessionId, { restored: true });
+        return;
+      }
+      say({ type: "systemNote", text: actionFailed(i18n(apply ? "web.do_apply" : "web.do_discard"), err) });
+      return;
+    }
     if (!r) {
       return;
     }
@@ -23303,8 +23890,8 @@
       const kept = new Set(remaining.map((op) => normPendingPath(op && op.path)));
       const held = st.pending.get(sessionId) || { ops: [], diff: [] };
       const diff = held.diff.filter((d) => kept.has(normPendingPath(d.path)));
-      const turnPaths = held.turnPaths && held.turnPaths.filter((p) => kept.has(normPendingPath(p)));
-      keepPending(projectId, sessionId, { ops: remaining, diff, turnPaths });
+      const [turnPaths, refused] = [held.turnPaths, held.refused].map((list) => list && list.filter((p) => kept.has(normPendingPath(p))));
+      keepPending(projectId, sessionId, { ops: remaining, diff, turnPaths, refused });
       if (onScreen) {
         // restored: what is left was there before, for Auto too.
         postPending(projectId, sessionId, { restored: true });
@@ -24116,6 +24703,775 @@
     });
     return true;
   }
+  // ---- what the stage strip is made of -----------------------------------------
+  //
+  // The drawings of the strip over the message field (63-stages.js) and the hold
+  // its buttons keep. They remember nothing of the stage: what is asked, run and
+  // changed is the renderer's own state, and which stage is on is the strip's.
+
+  const stageParts = (() => {
+    const el = UI.el;
+
+    /** @param {string} cls @param {string} text @param {() => void} run */
+    function button(cls, text, run) {
+      const b = el("button", "sg-btn " + cls, text);
+      b.type = "button";
+      b.addEventListener("click", run);
+      return b;
+    }
+
+    /** @param {any} b @param {string} name @param {string} label */
+    function iconButton(b, name, label) {
+      if (b.dataset.icon !== name) {
+        b.dataset.icon = name;
+        b.innerHTML = orchIconMarkup(name, { size: "sm" });
+      }
+      put(b, "title", label);
+      if (b.getAttribute("aria-label") !== label) b.setAttribute("aria-label", label);
+    }
+
+    /** Written only when it is news, so nothing is read out or selected anew. */
+    function put(node, prop, value) {
+      if (node[prop] !== value) node[prop] = value;
+    }
+
+    /** @param {...any} buttons */
+    function acts(...buttons) {
+      const row = el("div", "sg-acts");
+      row.append(...buttons.filter(Boolean));
+      return row;
+    }
+
+    /** A field for the person's own words. @param {string} hint @param {(words: string) => void} send */
+    function ownWords(hint, send) {
+      const form = el("form", "sg-own");
+      const input = el("input", "sg-input");
+      input.type = "text";
+      input.placeholder = hint;
+      input.setAttribute("aria-label", hint);
+      const go = el("button", "sg-btn", i18n("stage.answer"));
+      go.type = "submit";
+      form.append(input, go);
+      form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        send(String(input.value || "").trim());
+      });
+      return form;
+    }
+
+    // ---- a question -------------------------------------------------------------
+
+    /** Who asks when it is not the chat's own agent. @param {any} request */
+    function askerOf(request) {
+      if (!request.agent && !request.task_id) return "";
+      const label = subagentByTask.get(request.task_id)?.label || "";
+      const role = subagentRoleName(request.agent || "agent");
+      return i18n("stage.helper_asks", { name: label ? role + " · " + clipText(label, 80) : role });
+    }
+
+    function permissionTitle(request) {
+      if (isLspAsk(request)) return i18n("perm.install_lsp");
+      if (/^(bash|exec|exec\.run)$/.test(request.tool || "")) return i18n("stage.allow_command");
+      return i18n("perm.allow_tool", { tool: request.tool ? toolDisplayName(request.tool) : i18n("perm.tool") });
+    }
+
+    function questionHead(title) {
+      const head = el("div", "sg-head");
+      head.append(el("p", "sg-q", title));
+      const count = el("span", "sg-count");
+      count.id = "sg-count";
+      const key = el("kbd", "sg-key", "Alt+Q");
+      key.title = i18n("stage.key_title");
+      head.append(count, key);
+      return head;
+    }
+
+    function drawPermission() {
+      const request = askState.request;
+      const box = document.createDocumentFragment();
+      box.append(questionHead(permissionTitle(request)));
+      const asker = askerOf(request);
+      if (asker) box.append(el("p", "sg-who", asker));
+      if (request.description) {
+        // Whole, and as text: it is what the yes is given to.
+        const pre = el("pre", "sg-cmd");
+        pre.tabIndex = 0;
+        pre.setAttribute("aria-label", i18n("stage.what_runs"));
+        pre.append(el("code", "", request.description));
+        box.append(pre);
+      }
+      const extra = isLspAsk(request) ? i18n("perm.install_extra") : request.kind === "taint" ? i18n("perm.taint_extra") : "";
+      for (const text of [request.reason, extra]) if (text) box.append(el("p", "sg-note", text));
+      box.append(
+        acts(...permissionChoices(request).map((c) => button(c.main ? "sg-main" : c.always ? "sg-quiet" : "", c.label, () => answerPermission(c))))
+      );
+      return box;
+    }
+
+    function drawQuestion() {
+      const q = askState.questions[askState.index];
+      const box = document.createDocumentFragment();
+      const asker = askerOf(askState.asker || {});
+      // The core writes the helper's department before the question, for clients
+      // that show the question alone.
+      box.append(questionHead(asker ? String(q.question || "").replace(/^\[[^\]]+\] /, "") : q.question || ""));
+      if (asker) box.append(el("p", "sg-who", asker));
+      const options = q.options || [];
+      if (options.length) {
+        const list = el("div", "sg-options");
+        options.forEach((opt, i) => {
+          const b = button("sg-option", "", () => answerQuestion(opt));
+          if (i < 9) b.append(el("span", "sg-digit", String(i + 1)));
+          b.append(el("span", "", opt));
+          list.append(b);
+        });
+        box.append(list);
+      }
+      // Nothing written answers nothing where there is something to pick.
+      box.append(ownWords(i18n(options.length ? "stage.own_answer" : "stage.your_answer"), (words) => (words || !options.length) && answerQuestion(words)));
+      return box;
+    }
+
+    /** The plan's text, when the agent wrote one where this chat can see it. */
+    function planText() {
+      const blocks = Array.from(toolBlocks.values()).filter((b) => /(^|[\\/])\.orchestra[\\/]plans[\\/][^\\/]+\.md$/.test(b.dataset?.filePath || ""));
+      return blocks.length ? String(blockDiff(blocks[blocks.length - 1])?.after || "") : "";
+    }
+
+    // ---- the work ---------------------------------------------------------------
+
+    /** @param {any[]} list @param {string} label */
+    function checklist(list, label) {
+      const ol = el("ol", "sg-list");
+      ol.setAttribute("aria-label", label);
+      ol.tabIndex = 0;
+      fillChecklist(ol, list);
+      return ol;
+    }
+
+    /** @param {any} ol @param {{id: string, content?: string, status: string}[]} list */
+    function fillChecklist(ol, list) {
+      UI.list(
+        ol,
+        list.map((t, i) => ({ ...t, key: (t.id || "") + "#" + i })),
+        (t) => t.key,
+        () => {
+          const li = el("li", "sg-step");
+          li.append(el("span", "sg-icon"), el("span", "sg-text"), el("span", "sg-said"));
+          return li;
+        },
+        (li, t) => {
+          if (li.dataset.status !== t.status) {
+            li.dataset.status = t.status;
+            li.children[0].innerHTML = orchIconMarkup(todoGlyph(t.status), { size: "sm" });
+          }
+          put(li.children[1], "textContent", t.content || t.id);
+          put(li.children[2], "textContent", i18n("stage.step." + (t.status === "done" ? "done" : t.status === "in_progress" ? "now" : "next")));
+        }
+      );
+    }
+
+    /** A workflow's stages as steps. */
+    const flowSteps = () =>
+      Array.from(workflowStages.values()).map((s) => ({ id: s.id, content: s.name, status: s.state === "running" || s.state === "redo" ? "in_progress" : s.state === "done" ? "done" : "pending" }));
+
+    // ---- the edits -------------------------------------------------------------------
+
+    const isRefused = (path) => (pendingState.refused || []).some((p) => samePath(p, path));
+
+    function statsInto(node, stats) {
+      const html = diffStatsHtml(stats);
+      if (node.dataset.html !== html) {
+        node.dataset.html = html;
+        node.innerHTML = html;
+      }
+    }
+
+    /** @param {string} path */
+    function fileRow(path) {
+      const li = el("li", "sg-file");
+      const name = el("button", "sg-name");
+      name.type = "button";
+      name.title = path + " — " + i18n("diff.open_file");
+      const cut = path.lastIndexOf("/") + 1;
+      name.append(el("span", "", path.slice(cut) || path), el("span", "sg-dim", path.slice(0, Math.max(0, cut - 1))));
+      name.addEventListener("click", (e) => {
+        const d = pendingState.diff.find((x) => x.path === path);
+        if (d) openDiffMessage(path, d.before || "", d.after || "", e.shiftKey);
+      });
+      const keep = button("sg-small", i18n("diff.keep"), () => applyPendingChanges([path]));
+      keep.title = i18n("diff.keep_title");
+      const drop = button("sg-small sg-quiet", i18n("diff.drop"), () => discardPendingChanges([path]));
+      drop.title = i18n("diff.drop_title");
+      for (const [b, word] of [[keep, "diff.keep"], [drop, "diff.drop"]]) b.setAttribute("aria-label", i18n(word) + " " + path);
+      li.append(name, el("span", "sg-stats"), acts(drop, keep));
+      return li;
+    }
+
+    return { button, iconButton, put, acts, ownWords, askerOf, permissionTitle, questionHead, drawPermission, drawQuestion, planText, checklist, fillChecklist, flowSteps, isRefused, statsInto, fileRow };
+  })();
+
+  // ---- what a press can hit ------------------------------------------------------
+  //
+  // The strip changes under the person's hand: the work ends and "Apply" comes
+  // up, the menu closes and "Allow always" stands where "Deny" was. A press is
+  // for what the person saw, so a button takes one only when it has stood at
+  // its place, with its words, for ASK_HOLD_MS. A finger's press is judged when
+  // it goes down, a key's when it presses.
+
+  /** @param {any} root the strip @returns {(places: boolean) => void} to be called when its buttons may have changed */
+  function holdPresses(root) {
+    /** What each button said, where, and since when. @type {WeakMap<any, {says: string, at: string, since: number}>} */
+    const stood = new WeakMap();
+    /** @type {{button: any, says: string, heard: boolean} | null} */
+    let down = null;
+
+    /** What runs now is said on a button that does the same whatever it says. */
+    const sayOf = (b) => (b.hidden ? "hidden" : b.classList.contains("sg-now") ? "" : b.textContent + "|" + (b.getAttribute("aria-label") || ""));
+
+    /** Where a button stands; the person's own scrolling moves nothing. */
+    function placeOf(b) {
+      const r = b.getBoundingClientRect();
+      let scrolled = 0;
+      for (let n = b.parentNode; n && n !== root; n = n.parentNode) scrolled += n.scrollTop || 0;
+      return [r.left, b.classList.contains("sg-now") ? r.left : r.right, r.top + scrolled].map(Math.round).join(" ");
+    }
+
+    /** Note what the buttons say, and where they stand when `places`: that costs a layout. */
+    function look(places) {
+      for (const b of root.querySelectorAll("button")) {
+        const was = stood.get(b);
+        const says = sayOf(b);
+        const at = places ? placeOf(b) : was?.at || "";
+        const same = was && was.says === says && (!was.at || was.at === at);
+        stood.set(b, { says, at, since: same ? was.since : Date.now() });
+      }
+    }
+
+    /** Whether a press now is for this button as it is. */
+    function stands(b) {
+      look(true);
+      return Date.now() - (stood.get(b)?.since ?? Infinity) >= ASK_HOLD_MS;
+    }
+
+    root.addEventListener("pointerdown", (e) => {
+      const b = e.target.closest?.("button");
+      down = b ? { button: b, says: sayOf(b), heard: stands(b) } : null;
+    }, true);
+    root.addEventListener("click", (e) => {
+      const b = e.target.closest?.("button");
+      const press = down;
+      down = null;
+      if (!b) return;
+      const heard = e.detail && press ? press.heard && press.button === b && press.says === sayOf(b) : stands(b);
+      if (heard) {
+        // The second half of a double click is not a second answer.
+        const was = stood.get(b);
+        if (was) was.since = Date.now();
+        return;
+      }
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }, true);
+    return look;
+  }
+  // ---- the strip over the message field ---------------------------------------
+  //
+  // What the chat is doing and what it wants of the person, in one place: the
+  // plan that waits for a word, the work and what runs now, a question, why the
+  // work stopped, the edits to settle. The renderer keeps the state and its own
+  // elements for the editor's panel; this page hides those (css/stages.css) and
+  // draws the strip from the same state, after every message that changes it.
+
+  /**
+   * The stage the strip stands at. What needs the person goes before what goes
+   * on by itself. "commit" has nothing to stand on yet and is never returned.
+   * @param {any} state {ask?: {kind: string}, error?: any, running?: boolean, edits?: number}
+   * @returns {"plan" | "work" | "ask" | "error" | "edits" | "commit" | null}
+   */
+  function stageOf(state) {
+    const s = state && typeof state === "object" ? state : {};
+    if (s.ask && typeof s.ask === "object") return s.ask.kind === "plan" ? "plan" : "ask";
+    if (s.error) return "error";
+    if (s.running === true) return "work";
+    if (Number(s.edits) > 0) return "edits";
+    return null;
+  }
+
+  /** Why a turn ended, by what the core said of it. The first that fits. */
+  const HALT_REASONS = [
+    [/no checkpoint|nothing to resume|belongs to session/i, "no_resume"],
+    // Before the connection: "unexpected EOF" is where the answer was cut.
+    [/invalid json format|repeatedly produced invalid output|tool call name is empty|LLM response is nil|cut off at the output token limit/i, "unreadable"],
+    [/unauthori[sz]ed|invalid.{0,12}api.?key|authentication|\b(401|403)\b/i, "key"],
+    [/insufficient|\bbalance\b|\bcredits?\b|\bquota\b|\b402\b/i, "balance"],
+    [/rate.?limit|too many requests|\b429\b/i, "limit"],
+    [/context (length|window)|maximum context|too many tokens/i, "window"],
+    [/deadline exceeded|timed? ?out/i, "timeout"],
+    [/connection (was )?(refused|reset|dropped)|connectex|dial tcp|no such host|https?:\/\/\S+: (unexpected )?EOF/i, "no_server"],
+  ];
+
+  /** @param {{raw: string, interrupted: boolean}} halt */
+  function haltReason(halt) {
+    if (halt.interrupted) return i18n("stage.halt.interrupted");
+    const known = HALT_REASONS.find(([re]) => re.test(halt.raw));
+    return i18n("stage.halt." + (known ? known[1] : "other"));
+  }
+
+  /** @param {any} wrap the message field's own box @param {any} field what the strip stands on */
+  function createStages(wrap, field) {
+    const el = UI.el;
+    const { button, iconButton, put, acts, ownWords, permissionTitle, questionHead, drawPermission, drawQuestion, planText, checklist, fillChecklist, flowSteps, isRefused, statsInto, fileRow } = stageParts;
+    const root = el("section", "sg");
+    root.id = "stages";
+    root.hidden = true;
+    root.tabIndex = -1;
+    const line = el("ol", "sg-line");
+    const body = el("div", "sg-body");
+    root.append(line, body);
+    // Outside what is hidden: a screen reader hears only what changes in a
+    // region that was there.
+    const said = el("p", "sg-said");
+    said.setAttribute("role", "status");
+    wrap.insertBefore(root, field);
+    wrap.insertBefore(said, field);
+    wrap.dataset.stages = "";
+    const look = holdPresses(root);
+    /** When the body was last drawn anew or the list of files changed: the list's keys wait too. */
+    let changedAt = 0;
+
+    /** Why the last turn of the chat on screen stopped. @type {any} */
+    let halt = null;
+    /** The person went on to the edits past the reason. */
+    let haltRead = false;
+    /** How many questions of this chat wait, the one on screen among them. */
+    let waiting = 0;
+    /** The checklist under the work is unfolded. */
+    let listOpen = false;
+    /** The person has said what is wrong with the plan, or is about to. */
+    let mending = false;
+    /** Discarding everything waits for a second word. */
+    let confirming = false;
+    /** When the workflow on screen began: the renderer's clock is a turn's. */
+    let flowSince = 0;
+
+    // ---- what is shown -------------------------------------------------------
+
+    const editCount = () => pendingState.diff.length || pendingState.ops.length || (pendingState.unlisted ? 1 : 0);
+    const steps = () => todos.map((t) => ({ ...t, status: normalizeTodoStatus(t.status) })).filter((t) => t.status !== "cancelled");
+
+    function stateNow() {
+      return {
+        ask: askState,
+        error: haltRead ? null : halt,
+        running: busy || Boolean(commandRun),
+        edits: editCount(),
+      };
+    }
+
+    // ---- the plan ----------------------------------------------------------------
+
+    function drawPlan() {
+      const [yes, no] = askState.questions[askState.index].options;
+      const box = document.createDocumentFragment();
+      box.append(questionHead(i18n("stage.plan_ready")));
+      const list = steps();
+      if (list.length) {
+        box.append(checklist(list, i18n("stage.plan")));
+      } else if (planText()) {
+        const text = el("div", "sg-plan md-body");
+        text.tabIndex = 0;
+        text.innerHTML = renderMarkdownToHtml(planText());
+        box.append(text);
+      }
+      if (mending) {
+        // A no in the core's own words comes first: "yes, but…" would be read
+        // as a yes, and a single word would be lost.
+        box.append(ownWords(i18n("stage.plan_what"), (words) => answerQuestion(words ? no + ". " + words : no)));
+        return box;
+      }
+      const foot = el("div", "sg-row");
+      foot.append(
+        el("span", "sg-dim", i18n("stage.plan_note")),
+        acts(
+          button("", i18n("stage.mend"), () => {
+            mending = true;
+            draw();
+            body.querySelector("input")?.focus({ preventScroll: true });
+          }),
+          button("sg-main", i18n("stage.start"), () => answerQuestion(yes))
+        )
+      );
+      box.append(foot);
+      return box;
+    }
+
+    // ---- the work ---------------------------------------------------------------
+
+    /** What runs now, in the words of its row in the chat. */
+    function nowText() {
+      if (workflowActiveName) {
+        const at = Array.from(workflowStages.values()).filter((s) => s.state === "running").pop();
+        return at ? workflowActiveName + ": " + at.name : workflowActiveName;
+      }
+      const row = Array.from(toolBlocks.values()).filter((b) => b.isConnected && b.classList?.contains("running")).pop();
+      const name = row?.querySelector(".tr-name")?.textContent;
+      if (name) return (name + " " + (row.querySelector(".tr-detail")?.textContent || "")).trim();
+      return (!busy && commandRun?.name) || busyStatusText || i18n("turn.working");
+    }
+
+    function clockText() {
+      const from = busySince || flowSince;
+      const sec = from ? Math.floor((Date.now() - from) / 1000) : 0;
+      if (sec < 1) return "";
+      return sec < 60 ? i18n("stage.seconds", { n: sec }) : i18n("stage.minutes", { m: Math.floor(sec / 60), s: String(sec % 60).padStart(2, "0") });
+    }
+
+    /** @type {any} the nodes of the work's row, while it is shown */
+    let work = null;
+
+    function drawWork() {
+      const row = el("div", "sg-row");
+      const sign = el("span", "sg-mark");
+      sign.innerHTML = mark("live");
+      const now = el("button", "sg-now");
+      now.type = "button";
+      now.title = i18n("desk.trace");
+      now.addEventListener("click", () => setView("trajectory"));
+      const meta = el("span", "sg-dim sg-meta");
+      const clock = el("span", "sg-dim sg-clock");
+      const fold = el("button", "sg-fold");
+      fold.type = "button";
+      fold.addEventListener("click", () => {
+        listOpen = !listOpen;
+        draw();
+      });
+      // Stop is the message field's own button: were it here too, the next stage
+      // would put "Apply" or "Allow" under a press meant for it.
+      row.append(sign, now, meta, clock, fold);
+      const list = checklist([], i18n("todos.aria"));
+      work = { now, meta, clock, fold, list };
+      const box = document.createDocumentFragment();
+      box.append(row, list);
+      return box;
+    }
+
+    function updateWork() {
+      const list = workflowActiveName ? flowSteps() : steps();
+      const helpers = Array.from(subagentByTask.values()).filter((n) => n.status === "running" || n.status === "waiting").length;
+      put(work.now, "textContent", nowText());
+      const meta = [helpers ? i18nCount("stage.helpers", helpers) : "", list.length ? i18n("stage.x_of_y", { x: list.filter((t) => t.status === "done").length, y: list.length }) : ""];
+      put(work.meta, "textContent", meta.filter(Boolean).join(" · "));
+      put(work.clock, "textContent", clockText());
+      work.fold.hidden = !list.length;
+      iconButton(work.fold, listOpen ? "chevron-up" : "chevron-down", i18n(listOpen ? "stage.hide_steps" : "stage.show_steps"));
+      work.fold.setAttribute("aria-expanded", String(listOpen));
+      work.list.hidden = !listOpen || !list.length;
+      if (!work.list.hidden) fillChecklist(work.list, list);
+    }
+
+    // ---- why it stopped ------------------------------------------------------------
+
+    function drawHalt() {
+      const box = document.createDocumentFragment();
+      box.append(el("p", "sg-q", haltReason(halt)));
+      const words = [halt.raw, halt.refused].filter(Boolean).join("\n");
+      if (words) {
+        const more = el("details", "sg-more");
+        const pre = el("pre", "sg-cmd");
+        pre.append(el("code", "", words));
+        more.append(el("summary", "", i18n("stage.details")), pre);
+        box.append(more);
+      }
+      // One turn at a time in a project: another chat's has to end first.
+      const elsewhere = runningTurns.some((t) => !t.here && t.projectId === currentProjectId);
+      const goes = halt.canResume && !elsewhere;
+      const foot = el("div", "sg-row");
+      const what = !halt.canResume ? "stage.write_to_go_on" : elsewhere ? "stage.wait_other" : halt.refused ? "stage.try_again" : "stage.goes_on_from";
+      foot.append(
+        el("span", "sg-dim", i18n(what)),
+        acts(
+          editCount()
+            ? button("", i18n("stage.to_edits"), () => {
+                haltRead = true;
+                draw();
+              })
+            : null,
+          goes
+            ? button("sg-main", i18n("stage.continue"), () =>
+                host.postMessage({ type: "send", text: "", mode: "", profile: "", files: [], resume: halt.turnId, ...accessFlags() })
+              )
+            : null
+        )
+      );
+      box.append(foot);
+      return box;
+    }
+
+    // ---- the edits -------------------------------------------------------------------
+
+    /** @type {any} the nodes of the edits, while they are shown */
+    let edits = null;
+
+    function drawEdits() {
+      const box = document.createDocumentFragment();
+      if (confirming) {
+        const row = el("div", "sg-row");
+        row.append(
+          el("span", "sg-q", i18n("stage.discard_all")),
+          acts(
+            button("", i18n("stage.keep_edits"), () => {
+              confirming = false;
+              draw();
+            }),
+            button("sg-danger", i18n("pending.discard_aria"), () => {
+              confirming = false;
+              discardPendingChanges();
+              draw();
+            })
+          )
+        );
+        box.append(row);
+        edits = null;
+        return box;
+      }
+      const row = el("div", "sg-row");
+      const label = el("button", "sg-now");
+      label.type = "button";
+      const fold = el("button", "sg-fold");
+      fold.type = "button";
+      const toggle = () => {
+        pendingExpanded = !pendingExpanded;
+        draw();
+      };
+      label.addEventListener("click", toggle);
+      fold.addEventListener("click", toggle);
+      const stats = el("span", "sg-stats");
+      const drop = button("", i18n("pending.discard_aria"), () => {
+        confirming = true;
+        draw();
+      });
+      const apply = button("sg-main", "", () => {
+        // What changed on the disk holds back all of them: the rest go without it.
+        const free = pendingState.diff.map((d) => String(d.path || "")).filter((p) => !isRefused(p));
+        applyPendingChanges(pendingState.refused?.length ? free : undefined);
+      });
+      row.append(label, stats, fold, acts(drop, apply));
+      const note = el("p", "sg-note sg-warn");
+      const list = el("ul", "sg-files");
+      list.setAttribute("aria-label", i18n("stage.files"));
+      box.append(row, note, list);
+      edits = { label, stats, fold, apply, note, list };
+      return box;
+    }
+
+    function updateEdits() {
+      const files = pendingState.diff.map((d) => ({ d, path: String(d.path || ""), stats: countDiffStats(d.before, d.after) }));
+      const n = files.length || pendingState.ops.length;
+      put(edits.label, "textContent", !n ? i18n("pending.unlisted") : i18nCount("stage.changed", n));
+      statsInto(edits.stats, files.reduce((sum, f) => ({ add: sum.add + (f.stats.add || 0), del: sum.del + (f.stats.del || 0) }), { add: 0, del: 0 }));
+      const open = pendingExpanded && files.length > 0;
+      edits.fold.hidden = !files.length;
+      iconButton(edits.fold, open ? "chevron-up" : "chevron-down", i18n(open ? "pending.collapse" : "pending.expand"));
+      edits.fold.setAttribute("aria-expanded", String(open));
+      const refused = files.filter((f) => isRefused(f.path));
+      edits.note.hidden = !refused.length;
+      const free = files.length - refused.length;
+      const note = [i18n("stage.refused", { files: refused.map((f) => f.path).join(", ") }), free ? i18n("stage.others_wait") : ""];
+      put(edits.note, "textContent", refused.length ? note.filter(Boolean).join(" ") : "");
+      edits.apply.hidden = refused.length > 0 && free === 0;
+      put(edits.apply, "textContent", i18n(refused.length ? "stage.apply_rest" : "pending.apply_aria"));
+      edits.list.hidden = !open;
+      if (!open) return;
+      UI.list(
+        edits.list,
+        files,
+        (f) => f.path,
+        (f) => fileRow(f.path),
+        (li, f) => {
+          const at = files.indexOf(f);
+          li.classList.toggle("is-at", at === diffReviewCursor);
+          li.dataset.refused = String(isRefused(f.path));
+          statsInto(li.querySelector(".sg-stats"), f.stats);
+        }
+      );
+      edits.list.querySelector(".is-at")?.scrollIntoView({ block: "nearest" });
+    }
+
+    // ---- the line of stages -------------------------------------------------------------
+
+    /** @param {string} stage */
+    function drawLine(stage) {
+      const planned = stage === "plan" || todos.length > 0;
+      const changed = editCount() > 0;
+      const all = [...(planned ? ["plan"] : []), "work", ...(planned || changed ? ["edits"] : [])];
+      const at = stage === "plan" || stage === "edits" ? stage : "work";
+      const tone = { ask: "ask", plan: "ask", error: "err", work: "run", edits: "ask" }[stage];
+      line.classList.toggle("sg-slim", all.length < 2);
+      UI.list(
+        line,
+        all,
+        (id) => id,
+        () => {
+          const li = el("li", "sg-seg");
+          li.append(el("i", "sg-bar"), el("span", "sg-label"));
+          return li;
+        },
+        (li, id) => {
+          const state = id === at ? tone : all.indexOf(id) < all.indexOf(at) ? "done" : "next";
+          put(li.children[1], "textContent", i18n("stage." + id));
+          li.dataset.state = state;
+          if (id === at) li.setAttribute("aria-current", "step");
+          else li.removeAttribute("aria-current");
+        }
+      );
+    }
+
+    // ---- all of it --------------------------------------------------------------------------
+
+    let shown = "";
+    /** @type {string | null} */
+    let stage = null;
+    let ticker = 0;
+    let watcher = 0;
+    let filesShown = "";
+
+    /** What the body holds: drawn anew only when this changes. */
+    function bodyKey() {
+      const lang = currentUiLang();
+      if (stage === "ask" || stage === "plan") return [lang, stage, askState.askId, askState.since, askState.index, mending].join("|");
+      if (stage === "error") return [lang, stage, halt.turnId, halt.raw, halt.refused, halt.canResume, editCount() > 0, runningTurns.length].join("|");
+      return [lang, stage, stage === "edits" && confirming].join("|");
+    }
+
+    /** Whether the plan's question has the two answers its buttons stand for. */
+    const isPlan = () => stage === "plan" && (askState.questions[askState.index]?.options || []).length === 2;
+
+    function drawBody() {
+      if (stage === "ask" && askState.kind === "permission") return drawPermission();
+      if (stage === "ask" || stage === "plan") return isPlan() ? drawPlan() : drawQuestion();
+      if (stage === "error") return drawHalt();
+      return stage === "work" ? drawWork() : drawEdits();
+    }
+
+    /** What a screen reader is told of a new stage. Not of what goes on inside it. */
+    function sayStage() {
+      if (!stage) return "";
+      if (stage === "plan") return i18n("stage.plan_ready") + " " + i18n("stage.key_hint");
+      if (stage === "ask") {
+        const what = askState.kind === "permission" ? permissionTitle(askState.request) : askState.questions[askState.index]?.question || "";
+        return what + " " + i18n("stage.key_hint");
+      }
+      if (stage === "error") return haltReason(halt);
+      return stage === "work" ? i18n("stage.say_work") : i18n("stage.say_edits");
+    }
+
+    /** @param {any} state see stageOf */
+    function render(state) {
+      stage = stageOf(state);
+      if (stage === "ask" && !askState.request && !askState.questions[askState.index]) return; // between the last answer and its sending
+      if (stage !== "edits") confirming = false;
+      const key = stage ? bodyKey() : "";
+      if (key !== shown) {
+        const held = root.contains(document.activeElement);
+        const wasStage = root.dataset.stage;
+        shown = key;
+        changedAt = Date.now();
+        work = edits = null;
+        body.replaceChildren(...(stage ? [drawBody()] : []));
+        root.hidden = !stage;
+        root.dataset.stage = stage || "";
+        root.setAttribute("aria-label", i18n("stage.aria"));
+        // The person's keys were here: they stay, or go to the message field.
+        if (held && !root.contains(document.activeElement)) {
+          const safe = stage === wasStage ? body.querySelector(stage === "edits" ? ".sg-acts button" : "button") : null;
+          (stage ? safe || root : inputEl)?.focus({ preventScroll: true });
+        }
+        put(said, "textContent", sayStage());
+      }
+      if (stage === "work" && !ticker) {
+        flowSince = Date.now();
+        ticker = setInterval(() => work && put(work.clock, "textContent", clockText()), 1000);
+        // Under Node a live interval keeps the process from ending.
+        ticker?.unref?.();
+      } else if (stage !== "work" && ticker) {
+        clearInterval(ticker);
+        ticker = 0;
+        flowSince = 0;
+      }
+      if (stage && !watcher) {
+        // Nothing tells of a move that changes no size: the menu slides away
+        // beside a wide window, the page beside the chat closes.
+        watcher = setInterval(() => look(true), 100);
+        watcher?.unref?.();
+      } else if (!stage && watcher) {
+        clearInterval(watcher);
+        watcher = 0;
+      }
+      if (!stage) return;
+      drawLine(stage);
+      if (work) updateWork();
+      if (edits) {
+        updateEdits();
+        const files = pendingState.diff.map((d) => d.path).join("\n");
+        if (files !== filesShown) changedAt = Date.now();
+        filesShown = files;
+      }
+      const count = body.querySelector("#sg-count");
+      if (count) {
+        const parts = askState.questions.length > 1 ? [i18n("stage.x_of_y", { x: askState.index + 1, y: askState.questions.length })] : [];
+        if (waiting > 1) parts.push(i18n("stage.more_wait", { n: waiting - 1 }));
+        put(count, "textContent", parts.join(" · "));
+      }
+      look(false);
+    }
+
+    function draw() {
+      render(stateNow());
+    }
+
+    /** What takes the focus of a question. For a permission, the refusal: a yes is not given by the way. */
+    function first() {
+      if (stage !== "ask" && stage !== "plan") return null;
+      return body.querySelector(".sg-options button") || body.querySelector(".sg-own input") || body.querySelector(".sg-acts button");
+    }
+
+    // What streams changes nothing here, and comes many times a second.
+    const STREAMS = new Set(["delta", "deltaSync", "reasoningDelta", "execChunk", "stepUsage", "trajectoryEvent", "trajectory", "highlightResult"]);
+
+    onRendererMessage((e) => {
+      const msg = e.data;
+      if (!msg || STREAMS.has(msg.type)) return;
+      if (msg.type === "turnHalt") {
+        halt = msg.halt || null;
+        haltRead = false;
+      } else if (msg.type === "asksWaiting") {
+        waiting = Number(msg.count) || 0;
+      } else if (msg.type === "clearMessages") {
+        halt = null;
+        listOpen = false;
+      } else if (msg.type === "permissionRequest" || msg.type === "questionAsk") {
+        mending = false;
+      }
+      draw();
+    });
+
+    const reviewing = () => stage === "edits" && !confirming && Date.now() - changedAt >= ASK_HOLD_MS;
+    const own = () => body.querySelector(".sg-own input");
+    stageView = { draw, first, own, place: root, reviewing };
+    return { render, draw };
+  }
+
+  const stages = (() => {
+    const wrap = document.getElementById("composer-wrap");
+    const field = document.getElementById("composer");
+    // A page that cannot be drawn into (the tests' stub) keeps the renderer's own.
+    if (!wrap?.prepend || !field) return { render() {}, draw() {} };
+    return createStages(wrap, field);
+  })();
+
+  // For the tests, as in 65-browser-panel.js.
+  globalThis.__orchStages = { stageOf, render: stages.render };
   // The message field's controls: what stands where in its bottom row, and the
   // menus they open. State and its setters belong to the shared renderer
   // (chat-src/06-composer.js): a menu reads them when it is drawn and keeps
@@ -29775,45 +31131,6 @@
       scheduleTurnRail();
     }
   });
-  // Mirror only the lifecycle of live calls. Restoring a transcript is silent.
-  function bindActivityStrip() {
-    const wrap = document.getElementById("composer-wrap");
-    if (!wrap?.prepend) return;
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "desk-activity";
-    button.hidden = true;
-    button.addEventListener("click", () => setView("trajectory"));
-    wrap.prepend(button);
-    let count = 0;
-    const active = new Map();
-    onRendererMessage(event => {
-      const msg = event.data;
-      if (!msg || msg.restored) return;
-      if (["clearMessages","turnStart","turnComplete","error","history"].includes(msg.type)) {
-        button.hidden = true;
-        count = 0;
-        active.clear();
-        return;
-      }
-      if (msg.type !== "toolBlock" || !["start","complete"].includes(msg.phase)) return;
-      const key = msg.toolCallId || msg.toolName;
-      if (msg.phase === "start") {
-        count++;
-        active.set(key, msg.toolName || "");
-      } else active.delete(key);
-      if (!count) return;
-      button.hidden = false;
-      button.title = i18n("desk.trace");
-      button.classList.toggle("is-live", !!active.size);
-      const label = document.createElement("span");
-      label.textContent = active.size ? toolDisplayName(Array.from(active.values()).pop()) : i18n("desk.activity");
-      const counter = document.createElement("b");
-      counter.textContent = Math.max(0, count - active.size) + " / " + count;
-      button.replaceChildren(label, counter, i18n("desk.trace") + " ↗");
-    });
-  }
-  bindActivityStrip();
   // The terminal belongs to the current browser session, never to the model.
   function workspaceControls(node, action) {
     const rail = document.getElementById("project-rail");
@@ -31051,7 +32368,7 @@
 
     /** @param {string} projectId @param {any} ask */
     function asked(projectId, ask) {
-      const plan = ask.kind === "question" && ask.rendererMessage?.questions?.some?.((q) => q?.kind === "plan");
+      const plan = ask.kind === "question" && ask.rendererMessage?.kind === "plan";
       // One that names no chat is put to the one its project shows.
       add({ projectId, sessionId: ask.sessionId || projectState(projectId).sessionId, kind: plan ? "plan" : ask.kind, ask });
     }
