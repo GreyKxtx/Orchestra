@@ -15,10 +15,11 @@ import (
 // resolved its names: a package is told by the imports, and by no local of the
 // function being called the same.
 type goCode struct {
-	f        *rules.File
-	set      *token.FileSet
-	file     *ast.File
-	packages map[string]string // the paths of the imports, by their names in the file
+	f         *rules.File
+	set       *token.FileSet
+	file      *ast.File
+	packages  map[string]string // the paths of the imports, by their names in the file
+	commented map[int]bool      // lines with a comment on them; made when first asked
 }
 
 // goFunc is a function declared at the top of a file with all that is in it,
@@ -216,6 +217,26 @@ func (g *goCode) walk(node ast.Node, visit func(n ast.Node, above []ast.Node) bo
 }
 
 func (g *goCode) line(at token.Pos) int { return g.set.Position(at).Line }
+
+// explained reports a comment on the lines of a statement or on the one
+// before it.
+func (g *goCode) explained(n ast.Node) bool {
+	if g.commented == nil {
+		g.commented = map[int]bool{}
+		for _, of := range g.file.Comments {
+			for _, c := range of.List {
+				if !strings.ContainsFunc(strings.Trim(c.Text, "/*"), unicode.IsLetter) {
+					continue
+				}
+				for l := g.line(c.Pos()); l <= g.line(c.End()); l++ {
+					g.commented[l] = true
+				}
+			}
+		}
+	}
+	first, last := g.line(n.Pos()), g.line(n.End())
+	return g.commented[first-1] || g.commented[first] || g.commented[last]
+}
 
 // goCodePath is a name and the fields after it as they are written, "s.mu",
 // and "" for anything else.

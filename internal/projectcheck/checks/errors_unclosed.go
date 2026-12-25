@@ -20,7 +20,13 @@ func init() {
 			if !ok || f.Test {
 				return nil
 			}
-			return unclosedHits(g)
+			hits := unclosedHits(g)
+			if len(hits) == 0 {
+				return nil
+			}
+			// One place is one finding: an error thrown away is errors.swallowed's.
+			taken := swallowedLines(g)
+			return slices.DeleteFunc(hits, func(h rules.Hit) bool { return taken[h.Line] })
 		},
 	})
 }

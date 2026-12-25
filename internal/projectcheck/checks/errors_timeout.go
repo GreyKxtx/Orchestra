@@ -72,8 +72,9 @@ func timeoutGoHits(f *rules.File) []rules.Hit {
 	if len(hits) == 0 {
 		return nil
 	}
-	// One place is one finding: what a call leaves open is errors.unclosed's.
-	taken := map[int]bool{}
+	// One place is one finding: an error thrown away is errors.swallowed's, and
+	// what a call leaves open errors.unclosed's.
+	taken := swallowedLines(g)
 	for _, h := range unclosedHits(g) {
 		taken[h.Line] = true
 	}
