@@ -504,3 +504,46 @@ func TestJudge_CostIsBounded(t *testing.T) {
 		t.Logf("%d findings in %v", len(found), took)
 	}
 }
+
+// A link that names no fields leads to the key, and that one is looked at once
+// for all of them.
+func TestJudge_KeyIsLookedAtOnceForAllLinks(t *testing.T) {
+	const n = 3000
+	to, from := Table{Name: "wide", Whole: true}, aTable("many", "a")
+	for i := range n {
+		name := fmt.Sprint("c", i)
+		to.Columns = append(to.Columns, Column{Name: name})
+		to.Key = append(to.Key, name)
+		from.Links = append(from.Links, Link{Columns: []string{"a"}, Table: "wide"})
+	}
+	db := aDatabase(SQLite, to, from)
+	j := newJudge(&db)
+	j.keys(&Part{})
+	j.indexes(&Part{})
+	if j.walked > n+1 {
+		t.Errorf("%d fields of keys were gone over, want no more than %d", j.walked, n+1)
+	}
+	if dead := slices.DeleteFunc(j.found, func(f Finding) bool { return f.Kind != KindDeadLink }); len(dead) != n {
+		t.Errorf("%d dead links, want %d", len(dead), n)
+	}
+}
+
+// A key without a name of its own is called by its fields in every finding
+// about it, so not by thousands of them.
+func TestJudge_NameOfAWideKeyIsShort(t *testing.T) {
+	a := Table{Name: "t", Whole: true}
+	for i := range 3000 {
+		name := fmt.Sprintf("c%04d", i)
+		a.Columns = append(a.Columns, Column{Name: name, NotNull: true})
+		a.Key = append(a.Key, name)
+	}
+	a.Indexes = []Index{{Name: "i", Columns: []string{"c0000"}}}
+	_, found := Judge([]Database{aDatabase(SQLite, a)})
+	i := slices.IndexFunc(found, func(f Finding) bool { return f.Kind == KindIndexRepeated })
+	if i < 0 {
+		t.Fatal("the index is not said to be repeated")
+	}
+	if other := found[i].Other; strings.Count(other, "c") != maxIndexed || !strings.HasSuffix(other, ", c0063, …)") {
+		t.Errorf("the key is called %.60q… (%d bytes)", other, len(other))
+	}
+}

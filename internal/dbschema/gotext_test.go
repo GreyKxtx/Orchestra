@@ -609,3 +609,38 @@ func FuzzReadGo(f *testing.F) {
 		}
 	})
 }
+
+// A method of the package that is called as those that run a query and puts
+// more to it: calls of that name do not show the whole query.
+func TestGoText_OwnMethodsThatPutMoreToAQuery(t *testing.T) {
+	const call = "\nfunc f(r repo) { r.Query(\"SELECT title FROM users\") }"
+	for _, c := range []struct {
+		name, src, want string
+	}{
+		{"joined", "func (r repo) Query(ctx context.Context, q string) { r.db.Exec(q + \" JOIN posts p\") }", "Query"},
+		{"joined through a variable", "func (r *repo) Query(q, more string) { s := q; s += more; r.db.Exec(s) }", "Query"},
+		{"joined by Sprintf", "func (r repo) Query(q string) { r.db.Exec(fmt.Sprintf(\"%s JOIN posts p\", q)) }", "Query"},
+		{"passed on as it is", "func (r repo) Query(q string, args ...any) { log(q); args = append([]any{1}, args...); r.db.Exec(q, args...) }", ""},
+		{"a number", "func (r repo) Get(id int) { r.db.Exec(\"SELECT 1\", id+1) }", ""},
+		{"no method", "func Query(q string) { db.Exec(q + \" JOIN posts p\") }", ""},
+		{"another name", "func (r repo) Find(q string) { r.db.Exec(q + \" JOIN posts p\") }", ""},
+		{"something else is joined", "func (r repo) Query(q string) { r.db.Exec(q); log(\"a\" + r.name) }", ""},
+	} {
+		f := readGoText(t, goSource(c.src+call), nil)
+		if got := strings.Join(f.Continues, " "); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+		at := slices.IndexFunc(f.Texts, func(x goText) bool { return strings.Contains(x.SQL, "title") })
+		if at < 0 || f.Texts[at].Whole != (c.want == "") {
+			t.Errorf("%s: the query given to it is said to be whole, or not, wrongly: %+v", c.name, f.Texts)
+		}
+	}
+	// The method may stand in another file of the package.
+	src := []byte(goSource("func f(r repo) { q := \"SELECT title FROM users\"; r.Query(q) }"))
+	for _, own := range []map[string]bool{nil, {"Query": true}} {
+		f, err := readGoOf("a.go", src, nil, own)
+		if err != nil || len(f.Texts) != 1 || f.Texts[0].Whole != (own == nil) {
+			t.Errorf("own %v: %+v, %v", own, f.Texts, err)
+		}
+	}
+}

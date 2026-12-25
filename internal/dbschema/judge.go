@@ -179,7 +179,7 @@ type judge struct {
 	tables  map[string]*judged // by folded name
 	schemas map[string]bool    // the ones the database is seen to have tables in
 	found   []Finding
-	walked  int // how many uses were gone over for the names of tables
+	walked  int // how many uses were gone over for the names of tables, and fields of keys
 }
 
 // judged is a table with what is asked of it often.
@@ -189,6 +189,7 @@ type judged struct {
 	unique  map[string]bool // sets of fields that are a key or unique, see setOf
 	served  map[string]bool // sets of fields some index finds rows by
 	first   map[string]bool // the first field of every such index
+	lost    bool            // the key has a field the table does not
 }
 
 func newJudge(db *Database) *judge {
@@ -258,7 +259,10 @@ func (j *judge) look(t *Table) *judged {
 		}
 	}
 	if len(t.Key) > 0 {
-		d.unique[setOf(j.folded(t.Key))] = true
+		key := j.folded(t.Key)
+		j.walked += len(key)
+		d.lost = slices.ContainsFunc(key, func(name string) bool { return d.columns[name] == nil })
+		d.unique[setOf(key)] = true
 		serve(t.Key, "", nil, false)
 	}
 	for _, x := range t.Indexes {
@@ -388,19 +392,18 @@ func (j *judge) isDead(l Link) bool {
 	if !to.Whole || to.Virtual {
 		return false
 	}
-	names := j.folded(l.To)
-	if len(names) == 0 {
-		names = j.folded(to.Key)
+	mayBeAny := j.db.Dialect == MySQL || j.db.Dialect == "" // it lets a link lead to fields that are not unique
+	if len(l.To) == 0 {
+		// To the key: it may be wide, and there may be many links to it.
+		return to.lost || !mayBeAny && len(to.Key) != len(l.Columns)
 	}
+	names := j.folded(l.To)
 	for _, name := range names {
 		if to.columns[name] == nil {
 			return true
 		}
 	}
-	if j.db.Dialect == MySQL || j.db.Dialect == "" {
-		return false // it lets a link lead to fields that are not unique
-	}
-	return len(names) != len(l.Columns) || !to.unique[setOf(names)]
+	return !mayBeAny && (len(names) != len(l.Columns) || !to.unique[setOf(names)])
 }
 
 func (j *judge) indexes(p *Part) {
@@ -501,7 +504,11 @@ func (j *judge) repeated(t *judged) {
 	longer, same := map[string]owner{}, map[string]owner{}
 	add := func(o owner, columns []string) {
 		if o.name == "" {
-			o.name = "(" + strings.Join(columns, ", ") + ")"
+			shown := columns
+			if len(shown) > maxIndexed { // every finding about it carries the name
+				shown = append(slices.Clone(shown[:maxIndexed]), "…")
+			}
+			o.name = "(" + strings.Join(shown, ", ") + ")"
 		}
 		names, key := j.folded(columns), ""
 		for n := 1; n <= min(len(names), maxIndexed) && names[n-1] != ""; n++ {

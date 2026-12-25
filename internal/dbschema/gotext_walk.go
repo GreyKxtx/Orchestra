@@ -10,18 +10,20 @@ import (
 
 // goReader goes through the declarations of one Go file.
 type goReader struct {
-	path     string
-	src      []byte
-	file     *gotoken.File
-	lines    []int
-	consts   map[string]string
-	out      goFile
-	packages map[string]string        // the imported ones, by the name they have here
-	numbers  map[string]*ast.BasicLit // the whole numbers among this file's constants
-	joined   map[string]bool          // see goFile.Joined
-	passed   map[string]bool          // see goFile.Passed
-	versions map[versionNumber]bool   // those that are in out
-	used     int                      // of maxConstUse
+	path      string
+	src       []byte
+	file      *gotoken.File
+	lines     []int
+	consts    map[string]string
+	out       goFile
+	packages  map[string]string        // the imported ones, by the name they have here
+	numbers   map[string]*ast.BasicLit // the whole numbers among this file's constants
+	joined    map[string]bool          // see goFile.Joined
+	passed    map[string]bool          // see goFile.Passed
+	versions  map[versionNumber]bool   // those that are in out
+	own       map[string]bool          // the methods that are no database calls, see goFile.Continues
+	continued map[string]bool          // those of this file
+	used      int                      // of maxConstUse
 
 	// Of the declaration being read.
 	fn     string
@@ -60,6 +62,9 @@ func (r *goReader) declaration(d ast.Decl) {
 			}
 		}
 		r.body(d, d.Name.Name)
+		if d.Recv != nil && runs[d.Name.Name] && r.continues(d.Type.Params) {
+			r.continued[d.Name.Name] = true
+		}
 	case *ast.GenDecl:
 		if d.Tok == gotoken.IMPORT {
 			return
@@ -79,6 +84,15 @@ func (r *goReader) declaration(d ast.Decl) {
 			}
 		}
 	}
+}
+
+// continues reports whether one of the texts the declaration that was just read
+// is given is put together with more there.
+func (r *goReader) continues(params *ast.FieldList) bool {
+	return slices.ContainsFunc(params.List, func(p *ast.Field) bool {
+		t, ok := p.Type.(*ast.Ident)
+		return ok && t.Name == "string" && slices.ContainsFunc(p.Names, func(n *ast.Ident) bool { return r.scope.joined[n.Name] })
+	})
 }
 
 func hasFunction(e ast.Expr) bool {
@@ -325,8 +339,8 @@ func (r *goReader) scopeOf(n ast.Node, name string) scope {
 }
 
 // The methods that run a query, or make it ready to be run. What type they are
-// of is not known: a method of the project's own that is called so and puts more
-// to the query is taken for one of these. A function of an imported package is
+// of is not known: a method of the project's own that is called so is taken for
+// one of these, but for those in goFile.Continues. A function of an imported package is
 // one only in the packages that are known to run queries.
 var runs = map[string]bool{
 	"Query": true, "QueryContext": true, "QueryRow": true, "QueryRowContext": true, "Exec": true, "ExecContext": true,
@@ -459,7 +473,7 @@ func (r *goReader) handOver(n *ast.CallExpr, f fate, give func(ast.Expr, fate)) 
 		for _, a := range n.Args[1:] {
 			give(a, f.also(goesTo(n.Args[0])))
 		}
-	case method && runs[name] && (pkg == "" || strings.Contains(pkg, "sqlx") || strings.Contains(pkg, "scany")):
+	case method && runs[name] && !r.own[name] && (pkg == "" || strings.Contains(pkg, "sqlx") || strings.Contains(pkg, "scany")):
 		if f.more {
 			all(fate{how: passed})
 		}

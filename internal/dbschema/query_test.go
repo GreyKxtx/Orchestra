@@ -372,7 +372,7 @@ func TestQuery_ResultsHaveNamesOfTheirOwn(t *testing.T) {
 		{"postgres ", "'1'::int", "int4"},
 		{"postgres ", "trim(status)", "btrim"},
 		{"postgres ", "(created).f", "f"},
-		{"postgres", "1 + 1", `"?column?"`},
+		{"postgres ", "1 + 1", `"?column?"`},
 		{"postgres ", "current_date", `"current_date"`},
 		{"postgres ", "(SELECT max(id) FROM orders)", "max"},
 		{"postgres ", "(SELECT id AS id2 FROM orders)", "id2"},
@@ -381,7 +381,11 @@ func TestQuery_ResultsHaveNamesOfTheirOwn(t *testing.T) {
 		{"sqlite mysql ", "count(*) AS 'total'", "total"},
 		{"sqlite mysql ", "count(*) \"total\"", "total"},
 	} {
-		for _, dialect := range strings.Split(c.dialects, " ") {
+		dialects := strings.Split(c.dialects, " ")
+		if !slices.Contains(dialects, "") {
+			t.Errorf("%s: the dialect that is not known is left out", c.item)
+		}
+		for _, dialect := range dialects {
 			sql := "SELECT status, " + c.item + " FROM orders GROUP BY status ORDER BY " + c.name + " DESC"
 			if _, missing, _ := asked(t, sql, dialect, orders); len(missing) > 0 {
 				t.Errorf("%s: %s: missing %q", dialect, sql, missing)
@@ -819,4 +823,78 @@ func FuzzQuery(f *testing.F) {
 			}
 		}
 	})
+}
+
+// wideTables is tables that look as ones WITHOUT ROWID do up to their very
+// last field.
+func wideTables(n, fields int) []Table {
+	columns := make([]Column, 0, fields)
+	for i := range fields - 1 {
+		columns = append(columns, Column{Name: fmt.Sprint("c", i), NotNull: true})
+	}
+	columns = append(columns, Column{Name: "id"})
+	tables := make([]Table, n)
+	for i := range tables {
+		tables[i] = Table{
+			Name: fmt.Sprint("t", i), Whole: true, Columns: columns, Key: []string{"id"},
+			Indexes: []Index{{Columns: []string{"id"}, Unique: true, Implicit: true}},
+		}
+	}
+	return tables
+}
+
+// The fields of the tables are gone over for the rowid once, and only when it
+// is asked for: not for every name, nor for every statement of a text.
+func TestQuery_RowidIsLookedIntoOnce(t *testing.T) {
+	const tables, fields = 60, 2000
+	schema := wideTables(tables, fields)
+	all := " FROM t0"
+	for i := 1; i < tables; i++ {
+		all += fmt.Sprint(", t", i)
+	}
+	const once = tables * (fields + 1)
+	for _, c := range []struct {
+		name, sql string
+		want      int
+	}{
+		{"names that are none", "SELECT 1" + strings.Repeat(", c1, nope, t1.nope", 300) + all, 0},
+		{"the field written to", "UPDATE t0 SET id = 1, c1 = 2", 0},
+		{"the rowid", "SELECT 1" + strings.Repeat(", t1.rowid, rowid", 300) + all, once},
+		{"many statements", strings.Repeat("SELECT t1.rowid"+all+"; ", 20), once},
+	} {
+		toks, _ := lexFor(SQLite, c.sql)
+		r := newQueryReader(schema, SQLite)
+		if r.read(toks); r.walked != c.want {
+			t.Errorf("%s: %d fields and indexes were gone over, want %d", c.name, r.walked, c.want)
+		}
+	}
+}
+
+// What a statement asks for is taken from the work there may be for it, and as
+// much of it whatever was asked before.
+func TestQuery_WorkIsCounted(t *testing.T) {
+	const tables, fields = 40, 500
+	r := newQueryReader(wideTables(tables, fields), SQLite)
+	work := func(sql string) int {
+		toks, _ := lexFor(SQLite, sql)
+		q := &query{r: r, toks: code(SQLite, toks)}
+		if !q.walk() {
+			t.Fatalf("%.80s was not read", sql)
+		}
+		q.resolve()
+		return q.work
+	}
+	join := "SELECT 1 FROM t0"
+	for i := 1; i < tables; i++ {
+		join += fmt.Sprint(" JOIN t", i)
+	}
+	first, again := work(join+" WHERE t1.rowid = 1"), work(join+" WHERE t1.rowid = 1")
+	if first < tables*fields || first != again {
+		t.Errorf("the rowid takes %d, and then %d, of at least %d", first, again, tables*fields)
+	}
+	// Every table that has the field is kept for every name in USING.
+	const names = 200
+	if got := work(join + " USING (id" + strings.Repeat(", id", names-1) + ")"); got < names*tables {
+		t.Errorf("USING takes %d, of at least %d", got, names*tables)
+	}
 }

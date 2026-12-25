@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/parser"
 	gotoken "go/token"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -61,6 +62,13 @@ type goFile struct {
 	// name may be continued there, so it is not Whole either; a statement that
 	// makes or changes a table is. Those of Joined are among them.
 	Passed []string
+	// Continues names the methods declared here that are called as the ones that
+	// run a query, see runs, and put their text together with more: a call of
+	// that name anywhere in the package may be one of theirs, so the text given
+	// to it is only a part. This goes by the name alone: a method Get that joins
+	// a path makes every Get of the package doubtful. Who reads a package gives those of all its files to
+	// readGoOf.
+	Continues []string
 }
 
 // columnList is a composite literal whose elements begin with {"table",
@@ -267,6 +275,12 @@ func chain(e ast.Expr) (operands, joints []ast.Expr) {
 // readGo reads a Go file. consts is the constants of its package, see
 // goConsts; nil takes those of the file itself.
 func readGo(path string, src []byte, consts map[string]string) (goFile, error) {
+	return readGoOf(path, src, consts, nil)
+}
+
+// readGoOf is readGo for a package that has methods of its own that put more
+// to a query, see goFile.Continues.
+func readGoOf(path string, src []byte, consts map[string]string, own map[string]bool) (goFile, error) {
 	fset := gotoken.NewFileSet()
 	f, err := parser.ParseFile(fset, path, src, parser.ParseComments|parser.SkipObjectResolution)
 	if err != nil {
@@ -279,7 +293,7 @@ func readGo(path string, src []byte, consts map[string]string) (goFile, error) {
 		path: path, src: src, file: fset.File(f.FileStart), consts: consts,
 		out:      goFile{Package: f.Name.Name},
 		packages: map[string]string{}, numbers: map[string]*ast.BasicLit{}, joined: map[string]bool{}, passed: map[string]bool{},
-		versions: map[versionNumber]bool{},
+		versions: map[versionNumber]bool{}, own: own, continued: map[string]bool{},
 	}
 	r.lines = r.file.Lines()
 	for _, imp := range f.Imports {
@@ -311,6 +325,15 @@ func readGo(path string, src []byte, consts map[string]string) (goFile, error) {
 	})
 	for _, d := range f.Decls {
 		r.declaration(d)
+	}
+	for name := range r.continued {
+		r.out.Continues = append(r.out.Continues, name)
+	}
+	slices.Sort(r.out.Continues)
+	if slices.ContainsFunc(r.out.Continues, func(name string) bool { return !own[name] }) {
+		// Only now it is known what the calls above were.
+		maps.Copy(r.continued, own)
+		return readGoOf(path, src, consts, r.continued)
 	}
 	for i := range r.out.Texts {
 		t := &r.out.Texts[i]

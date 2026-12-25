@@ -44,10 +44,12 @@ type queryReader struct {
 	tables  []Table
 	byName  map[string]int
 	columns []map[string]string // of every table, by folded name; nil until it is asked for
+	walked  int                 // how many fields and indexes were gone over for the rowid
+	lacks   map[int]bool        // what mayLackRowid said of a table
 }
 
 func newQueryReader(tables []Table, dialect string) *queryReader {
-	r := &queryReader{dialect: dialect, tables: tables, byName: make(map[string]int, len(tables)), columns: make([]map[string]string, len(tables))}
+	r := &queryReader{dialect: dialect, tables: tables, byName: make(map[string]int, len(tables)), columns: make([]map[string]string, len(tables)), lacks: map[int]bool{}}
 	for i := len(tables) - 1; i >= 0; i-- {
 		r.byName[r.fold(tables[i].Name)] = i
 	}
@@ -86,6 +88,7 @@ const (
 	maxQueryDepth  = 100     // of brackets
 	maxQueryTables = 64      // SQLite joins no more, MySQL fewer
 	maxQueryWork   = 5000000 // steps of looking names up
+	keptWork       = 50      // steps a use counts for that is kept once for every table
 )
 
 func (r *queryReader) read(toks []token) (uses, missing []Use, hand []Hand) {
@@ -183,6 +186,7 @@ func (r *queryReader) tableName(c *cursor) (alias string, table int, last token)
 // the first pass: what they mean is known when the last FROM has been seen.
 type query struct {
 	r      *queryReader
+	work   int // how many steps of looking names up were taken
 	toks   []token
 	scopes []queryScope
 	refs   []queryRef
@@ -1431,7 +1435,8 @@ type answers struct {
 	all     []int            // the tables of the statement
 	inScope []map[int]seenAt // the tables of every scope
 	owners  map[string][]int // the tables that have a field, by its folded name
-	work    int
+
+	rowAsked, rowDoubt bool // see rowSure
 }
 
 // seenAt is the first two sources of a scope that are one table.
@@ -1463,7 +1468,7 @@ func (q *query) resolve() (uses, missing []Use, hand []Hand, ok bool) {
 		return nil, nil, nil, false
 	}
 	for _, ref := range q.refs {
-		if a.answer(ref); a.work > maxQueryWork {
+		if a.answer(ref); q.work > maxQueryWork {
 			return nil, nil, nil, false
 		}
 	}
@@ -1488,8 +1493,8 @@ func (q *query) resolve() (uses, missing []Use, hand []Hand, ok bool) {
 // spend takes n steps of the work there may be, and is false when there are
 // not so many left.
 func (a *answers) spend(n int) bool {
-	a.work += n
-	return a.work <= maxQueryWork
+	a.q.work += n
+	return a.q.work <= maxQueryWork
 }
 
 func (a *answers) use(table int, column, how string, t token) {
@@ -1551,7 +1556,7 @@ func (a *answers) maybeText(t token) bool {
 func (a *answers) ownersOf(name string) []int {
 	owners, ok := a.owners[name]
 	if !ok {
-		a.work += len(a.all)
+		a.spend(len(a.all))
 		for _, table := range a.all {
 			if _, has := a.q.r.column(table, name); has {
 				owners = append(owners, table)
@@ -1571,22 +1576,47 @@ var rowNames = map[string]map[string]bool{
 
 // mayLackRowid reports whether a table of SQLite looks as one WITHOUT ROWID
 // does: it has an index for its key, and no field of the key can be empty. The
-// table itself does not say.
+// table itself does not say. All its fields are gone over, but only once.
 func (r *queryReader) mayLackRowid(table int) bool {
-	t := &r.tables[table]
-	if len(t.Key) == 0 || !slices.ContainsFunc(t.Indexes, func(x Index) bool { return x.Implicit && slices.Equal(x.Columns, t.Key) }) {
-		return false
+	lacks, known := r.lacks[table]
+	if known {
+		return lacks
 	}
-	return !slices.ContainsFunc(t.Columns, func(c Column) bool { return !c.NotNull && slices.Contains(t.Key, c.Name) })
+	t := &r.tables[table]
+	r.walked += len(t.Columns) + len(t.Indexes)
+	if len(t.Key) > 0 && slices.ContainsFunc(t.Indexes, func(x Index) bool { return x.Implicit && slices.Equal(x.Columns, t.Key) }) {
+		key := make(map[string]bool, len(t.Key))
+		for _, name := range t.Key {
+			key[name] = true
+		}
+		lacks = !slices.ContainsFunc(t.Columns, func(c Column) bool { return !c.NotNull && key[c.Name] })
+	}
+	r.lacks[table] = lacks
+	return lacks
 }
 
-// ofRow reports whether every row has the name; sure is false when that is so
-// in one of the dialects this may be, or when a table may be WITHOUT ROWID.
-func (a *answers) ofRow(name string) (is, sure bool) {
-	if a.q.r.dialect != "" {
-		return rowNames[a.q.r.dialect][name], a.q.r.dialect != SQLite || !slices.ContainsFunc(a.all, a.q.r.mayLackRowid)
+// ofRow reports whether every row has the name, in one of the dialects this
+// may be.
+func (a *answers) ofRow(name string) bool {
+	if dialect := a.q.r.dialect; dialect != "" {
+		return rowNames[dialect][name]
 	}
-	return rowNames[SQLite][name] || rowNames[Postgres][name] || rowNames[MySQL][name], false
+	return rowNames[SQLite][name] || rowNames[Postgres][name] || rowNames[MySQL][name]
+}
+
+// rowSure reports whether a name of ofRow is there for certain: not when the
+// dialect is not known, nor when a table may be WITHOUT ROWID. It is worked out
+// once for a statement, and costs it the same whether the tables were looked at
+// for another one or not.
+func (a *answers) rowSure() bool {
+	if !a.rowAsked {
+		a.rowAsked = true
+		a.rowDoubt = a.q.r.dialect == "" || a.q.r.dialect == SQLite && slices.ContainsFunc(a.all, func(table int) bool {
+			t := &a.q.r.tables[table]
+			return a.spend(1+len(t.Columns)+len(t.Indexes)) && a.q.r.mayLackRowid(table)
+		})
+	}
+	return !a.rowDoubt
 }
 
 // found is what looking for a field from a scope outwards has come to.
@@ -1600,7 +1630,7 @@ type found struct {
 }
 
 func (a *answers) nearest(ref queryRef, name string, owners []int) (f found) {
-	ofRow, _ := a.ofRow(name)
+	ofRow := a.ofRow(name)
 	for at := all(ref.scope); at.scope >= 0; {
 		sc := &a.q.scopes[at.scope]
 		if !a.spend(1 + len(owners)) {
@@ -1661,7 +1691,11 @@ func (a *answers) answer(ref queryRef) {
 	case usingRef:
 		sources := q.scopes[ref.scope].sources
 		found, before, joined := false, false, false
-		for _, table := range a.ownersOf(name) {
+		owners := a.ownersOf(name)
+		if !a.spend(keptWork * len(owners)) {
+			return
+		}
+		for _, table := range owners {
 			if at, ok := a.inScope[ref.scope][table]; ok && at.first < ref.sees {
 				column, _ := r.column(table, name)
 				a.use(table, column, ref.how, last)
@@ -1682,12 +1716,14 @@ func (a *answers) answer(ref queryRef) {
 		}
 		table := q.scopes[ref.scope].sources[0].table
 		column, ok := r.column(table, name)
-		ofRow, sure := a.ofRow(name)
 		switch {
 		case ok:
 			a.use(table, column, ref.how, last)
-		case ofRow && sure:
-		case ofRow, r.open(table), a.maybeText(last) && r.dialect != SQLite:
+		case a.ofRow(name):
+			if !a.rowSure() {
+				q.doubt(last)
+			}
+		case r.open(table), a.maybeText(last) && r.dialect != SQLite:
 			q.doubt(last)
 		default:
 			// What else the statement reads from does not matter to this one.
@@ -1713,8 +1749,8 @@ func (a *answers) of(table int, name, how string, t token) {
 	}
 	if column, ok := a.q.r.column(table, name); ok {
 		a.use(table, column, how, t)
-	} else if is, sure := a.ofRow(name); is {
-		if !sure {
+	} else if a.ofRow(name) {
+		if !a.rowSure() {
 			a.q.doubt(t)
 		}
 	} else {
@@ -1835,8 +1871,8 @@ func (a *answers) plain(ref queryRef, name string, last token) {
 			}
 			return
 		}
-		if is, sure := a.ofRow(name); is && f.sources > 0 {
-			if !sure || f.sources > 1 || q.open {
+		if a.ofRow(name) && f.sources > 0 {
+			if !a.rowSure() || f.sources > 1 || q.open {
 				q.doubt(last)
 			}
 			q.strange = q.strange || dialect == ""
@@ -1868,8 +1904,7 @@ func (a *answers) star(ref queryRef) {
 			q.doubt(ref.at)
 		}
 	default:
-		const weight = 50 // each is kept, and not only looked at
-		if !a.spend(weight * len(q.scopes[ref.scope].sources)) {
+		if !a.spend(keptWork * len(q.scopes[ref.scope].sources)) {
 			return
 		}
 		if len(q.scopes[ref.scope].twice) > 0 {
