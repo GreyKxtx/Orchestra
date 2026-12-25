@@ -273,7 +273,11 @@ export interface AgentEvent {
   depth?: number;
   agent?: string;
   parent_agent?: string;
-  /** WaitingFor and Reason say why a child_queued task waits. */
+  /**
+   * WaitingFor and Reason say why a child_queued task waits: WaitingFor names
+   * the tasks ahead of it, those it depends_on or whose files it overlaps, and
+   * is empty while it waits for a slot.
+   */
   waiting_for?: string[];
   reason?: string;
   /** Promote suggestions a child's task_result carried (child_done). */
@@ -805,13 +809,25 @@ export interface RuleSuggestionRespondResult {
 
 /**
  * MCPServerParams is the JSON shape for one MCP server (upsert / test).
- * Updating a server, mcp.upsert keeps what is not here (its URL, headers,
- * sampling and sign-in); a command takes the place of the URL. allowed_tools
- * left out keeps the server's list, and an empty one allows every tool.
+ * Updating a server, mcp.upsert keeps what is not sent: how it is reached
+ * (url, bearer_token_env, headers, oauth) and what it may ask for (sampling,
+ * elicitation). A command takes the place of the URL, and another URL starts
+ * without the old one's token, headers and sign-in. allowed_tools left out
+ * keeps the server's list, and an empty one allows every tool.
  */
 export interface MCPServerParams {
   name: string;
   command: string[];
+  /** URL is a remote server's address (Streamable HTTP), in place of Command. */
+  url?: string;
+  /** BearerTokenEnv names the variable that holds the token, never the token. */
+  bearer_token_env?: string;
+  headers?: Record<string, string>;
+  /**
+   * OAuth: the server wants a browser sign-in, which `orchestra mcp login`
+   * does. A client id and scopes set in the config stay.
+   */
+  oauth?: boolean;
   env?: Record<string, string>;
   disabled?: boolean;
   call_timeout_s?: number;
@@ -827,6 +843,12 @@ export interface MCPServerView {
   command: string[];
   /** a remote server's address, in place of command */
   url?: string;
+  /**
+   * BearerTokenEnv and OAuth say how a remote server lets Orchestra in; its
+   * headers, which can hold a key, are not in the list.
+   */
+  bearer_token_env?: string;
+  oauth?: boolean;
   env?: Record<string, string>;
   disabled: boolean;
   call_timeout_s?: number;
@@ -837,6 +859,8 @@ export interface MCPServerView {
   /** discovered tool names (for settings toggles) */
   tools?: string[];
   error?: string;
+  /** MissingEnv is that of mcp.test: a running server can still be without its key. */
+  missing_env?: string[];
 }
 
 /** MCPListResult is returned by mcp.list. */
@@ -900,6 +924,12 @@ export interface MCPTestResult {
   tools?: string[];
   error?: string;
   elapsed?: string;
+  /**
+   * MissingEnv names the variables the server's settings refer to that are
+   * empty or not set where the core runs. A server can start without its key
+   * and fail at the first call, so this is said when OK is true too.
+   */
+  missing_env?: string[];
 }
 
 /** MCPPromptArgView is one argument an MCP prompt accepts. */

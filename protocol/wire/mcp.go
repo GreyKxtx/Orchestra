@@ -7,12 +7,22 @@ import (
 // mcp.list, mcp.upsert, mcp.delete, mcp.set_disabled, mcp.test, mcp.prompts, mcp.prompt.get.
 
 // MCPServerParams is the JSON shape for one MCP server (upsert / test).
-// Updating a server, mcp.upsert keeps what is not here (its URL, headers,
-// sampling and sign-in); a command takes the place of the URL. allowed_tools
-// left out keeps the server's list, and an empty one allows every tool.
+// Updating a server, mcp.upsert keeps what is not sent: how it is reached
+// (url, bearer_token_env, headers, oauth) and what it may ask for (sampling,
+// elicitation). A command takes the place of the URL, and another URL starts
+// without the old one's token, headers and sign-in. allowed_tools left out
+// keeps the server's list, and an empty one allows every tool.
 type MCPServerParams struct {
-	Name         string            `json:"name"`
-	Command      []string          `json:"command"`
+	Name    string   `json:"name"`
+	Command []string `json:"command"`
+	// URL is a remote server's address (Streamable HTTP), in place of Command.
+	URL string `json:"url,omitempty"`
+	// BearerTokenEnv names the variable that holds the token, never the token.
+	BearerTokenEnv string            `json:"bearer_token_env,omitempty"`
+	Headers        map[string]string `json:"headers,omitempty"`
+	// OAuth: the server wants a browser sign-in, which `orchestra mcp login`
+	// does. A client id and scopes set in the config stay.
+	OAuth        bool              `json:"oauth,omitempty"`
 	Env          map[string]string `json:"env,omitempty"`
 	Disabled     bool              `json:"disabled,omitempty"`
 	CallTimeoutS int               `json:"call_timeout_s,omitempty"`
@@ -24,17 +34,23 @@ type MCPListParams struct{}
 
 // MCPServerView is one row in mcp.list.
 type MCPServerView struct {
-	Name         string            `json:"name"`
-	Command      []string          `json:"command"`
-	URL          string            `json:"url,omitempty"` // a remote server's address, in place of command
-	Env          map[string]string `json:"env,omitempty"`
-	Disabled     bool              `json:"disabled"`
-	CallTimeoutS int               `json:"call_timeout_s,omitempty"`
-	AllowedTools []string          `json:"allowed_tools,omitempty"`
-	Status       string            `json:"status"` // running | disabled | error | stopped
-	ToolCount    int               `json:"tool_count"`
-	Tools        []string          `json:"tools,omitempty"` // discovered tool names (for settings toggles)
-	Error        string            `json:"error,omitempty"`
+	Name    string   `json:"name"`
+	Command []string `json:"command"`
+	URL     string   `json:"url,omitempty"` // a remote server's address, in place of command
+	// BearerTokenEnv and OAuth say how a remote server lets Orchestra in; its
+	// headers, which can hold a key, are not in the list.
+	BearerTokenEnv string            `json:"bearer_token_env,omitempty"`
+	OAuth          bool              `json:"oauth,omitempty"`
+	Env            map[string]string `json:"env,omitempty"`
+	Disabled       bool              `json:"disabled"`
+	CallTimeoutS   int               `json:"call_timeout_s,omitempty"`
+	AllowedTools   []string          `json:"allowed_tools,omitempty"`
+	Status         string            `json:"status"` // running | disabled | error | stopped
+	ToolCount      int               `json:"tool_count"`
+	Tools          []string          `json:"tools,omitempty"` // discovered tool names (for settings toggles)
+	Error          string            `json:"error,omitempty"`
+	// MissingEnv is that of mcp.test: a running server can still be without its key.
+	MissingEnv []string `json:"missing_env,omitempty"`
 }
 
 // MCPListResult is returned by mcp.list.
@@ -95,6 +111,10 @@ type MCPTestResult struct {
 	Tools   []string `json:"tools,omitempty"`
 	Error   string   `json:"error,omitempty"`
 	Elapsed string   `json:"elapsed,omitempty"`
+	// MissingEnv names the variables the server's settings refer to that are
+	// empty or not set where the core runs. A server can start without its key
+	// and fail at the first call, so this is said when OK is true too.
+	MissingEnv []string `json:"missing_env,omitempty"`
 }
 
 // MCPPromptArgView is one argument an MCP prompt accepts.

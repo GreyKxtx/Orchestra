@@ -250,32 +250,32 @@ func (l configLayers) savedByUser(cfg *ProjectConfig) bool {
 // One thing is asked about all the same: in a workspace the user was never
 // asked to trust, a key just saved that would also go to an address the
 // repository brought. The user gave the key to one endpoint, not to that one.
-func (l configLayers) trustWithProject(data []byte) error {
-	brought := map[string]bool{}
-	if before, err := l.evaluateTrust(); err != nil {
-		return err
-	} else if before.trust.Hash == "" {
-		brought = l.addresses()
+// hash is what was recorded, when vouched.
+func (l configLayers) trustWithProject(data []byte) (hash string, vouched bool, err error) {
+	was := l
+	before, err := l.evaluateTrust()
+	if err != nil {
+		return "", false, err
 	}
 	m, err := parseLayer(filepath.Base(l.configPath), data)
 	if err != nil {
-		return err
+		return "", false, err
 	}
 	l.projectData, l.project = data, m
 	scope, err := l.scopeCredentials()
 	if err != nil {
-		return err
+		return "", false, err
 	}
-	for _, base := range scope.endpoints {
-		if brought[base] {
-			return nil
+	if before.trust.Hash == "" {
+		if asks, err := was.sendsToBrought(scope); asks || err != nil {
+			return "", false, err
 		}
 	}
-	hash, err := l.trustHash(scope)
+	hash, err = l.trustHash(scope)
 	if err != nil {
-		return err
+		return "", false, err
 	}
-	return recordTrust(l.configPath, hash)
+	return hash, true, recordTrust(l.configPath, hash)
 }
 
 // WorkspaceTrustStatus reports whether the project at configPath is trusted
@@ -364,7 +364,7 @@ func (l configLayers) evaluateTrust() (trustGate, error) {
 		g.trust.Ignored = append(g.trust.Ignored, ignoredNames(layer, l.global)...)
 	}
 	for block := range scope.endpoints {
-		g.trust.Ignored = append(g.trust.Ignored, ignoredKeyName(block))
+		g.trust.Ignored = append(g.trust.Ignored, ignoredName(block, scope.settings[block]))
 	}
 	if len(l.mcpJSON) > 0 {
 		g.trust.Ignored = append(g.trust.Ignored, MCPJSONName)
@@ -523,13 +523,13 @@ func ignoredNames(m, global map[string]any) []string {
 		out = append(out, "permissions.rules (allow)")
 	}
 	for block := range endpointKeys(m, global) {
-		out = append(out, ignoredKeyName(block))
+		out = append(out, ignoredName(block, "api_key"))
 	}
 	return out
 }
 
-func ignoredKeyName(block string) string {
-	return block + ".api_key (the project chose where it goes)"
+func ignoredName(block, setting string) string {
+	return block + "." + setting + " (the project chose where it goes)"
 }
 
 // endpointKeys maps each endpoint block the layer puts at risk

@@ -3265,10 +3265,12 @@ body {
 .subagents-head {
   flex: 0 0 auto;
   display: flex;
+  /* Beside a chat the pane is narrow: what does not fit takes a line of its own. */
+  flex-wrap: wrap;
   align-items: center;
-  gap: 18px;
+  gap: 8px 18px;
   min-height: 44px;
-  padding: 0 16px;
+  padding: 6px 16px;
   border-bottom: 1px solid var(--border);
   font-size: 12.5px;
   color: var(--muted-foreground);
@@ -3280,6 +3282,7 @@ body {
 }
 .sa-phases {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 2px;
   min-width: 0;
@@ -3334,8 +3337,13 @@ body {
 .sa-world.gliding {
   transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-.sa-head-gap {
-  flex: 1 1 auto;
+.sa-tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px 18px;
+  margin-left: auto;
 }
 .sa-seg {
   flex: 0 0 auto;
@@ -3923,14 +3931,15 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 26px;
-  padding: 0 10px 0 8px;
+  min-height: 26px;
+  padding: 3px 10px 3px 8px;
   border-radius: 8px;
   border: 1px solid color-mix(in srgb, var(--sa-role) 30%, var(--border));
   background: var(--surface);
   color: color-mix(in srgb, var(--sa-role) 75%, var(--fg));
   font: inherit;
   font-size: 12px;
+  text-align: left;
   cursor: pointer;
 }
 .sa-chip:hover {

@@ -1,15 +1,20 @@
 package config
 
 import (
+	"bytes"
+	"cmp"
 	"context"
 	"fmt"
 	"net"
 	neturl "net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/orchestra/orchestra/internal/execpolicy"
 	"github.com/orchestra/orchestra/internal/llmauth"
@@ -621,6 +626,9 @@ type ProjectConfig struct {
 	// ownEndpoint names the blocks ("embed", "providers.<name>") that take no
 	// credential configured for another address (credential_scope.go).
 	ownEndpoint map[string]bool
+	// extraHeld are the blocks an untrusted workspace has isolated or sends
+	// to an address of its own: they borrow no extra_body either.
+	extraHeld map[string]bool
 	// userPatchDir is set when apply.patch_dir is the user's own, from
 	// ~/.orchestra/config.yml.
 	userPatchDir bool
@@ -636,6 +644,28 @@ type ProjectConfig struct {
 	// localKeys the api_key fields .orchestra.local.yml sets (key_owner.go).
 	userKeys  []userKey
 	localKeys []string
+	// base is what the config was when the change now in it began: a save
+	// writes the difference (planSave). behind is an older one, from before a
+	// change that is in effect and not in the file; unsaved says the next save
+	// is to take it along (NotSaved).
+	base, behind *saveForm
+	unsaved      bool
+	// fileText is the project's file as this config knows it, savedAt what
+	// SavedAt gives.
+	fileText []byte
+	// elsewhere are the texts of the other layers it was loaded over.
+	elsewhere map[string]string
+	// layers are the files it was loaded over: a save asks what they give
+	// (save_view.go).
+	layers configLayers
+	// lentExtra and lentAuth are what llm has from the entry of its provider.
+	lentExtra map[string]any
+	lentAuth  *llmpkg.AuthConfig
+	// stand is the entry the provider in use has only because none says one.
+	stand LLMConfig
+	// unnamed is the file whose llm gives nothing for want of a name.
+	unnamed string
+	savedAt time.Time
 	// configDir is the folder of the file this config is loaded from or
 	// saved to: .orchestra.env is next to it.
 	configDir string
@@ -668,6 +698,7 @@ func (c *ProjectConfig) FindProvider(name string) (LLMConfig, bool) {
 	if c.Providers == nil {
 		return LLMConfig{}, false
 	}
+	name = c.EntryName(name)
 	cfg, ok := c.Providers[name]
 	if !ok {
 		return LLMConfig{}, false
@@ -675,11 +706,17 @@ func (c *ProjectConfig) FindProvider(name string) (LLMConfig, bool) {
 	// Inherit credentials from main llm: when the named slot left them blank.
 	sameAsMain := strings.EqualFold(strings.TrimSpace(name), strings.TrimSpace(c.LLM.Provider)) ||
 		strings.EqualFold(strings.TrimSpace(cfg.Provider), strings.TrimSpace(c.LLM.Provider))
+	// One without an address goes to its own default, never with a key that is
+	// for another place.
 	noBase := strings.TrimSpace(cfg.APIBase) == ""
+	if noBase && !sameAsMain {
+		cfg.APIBase = llmpkg.DefaultAddress(cfg.Provider, name)
+		noBase = cfg.APIBase == ""
+	}
 	noKey := strings.TrimSpace(cfg.APIKey) == ""
 	// Soft inherit: many TUI flows write key only under llm: while providers:
 	// hold api_base/model for orchestra roles on the same endpoint.
-	inherits := sameAsMain || noBase || NormalizeAPIBase(cfg.APIBase) == NormalizeAPIBase(c.LLM.APIBase)
+	inherits := sameAsMain || !noBase && NormalizeAPIBase(cfg.APIBase) == NormalizeAPIBase(c.LLM.APIBase)
 	inheritsBase := sameAsMain
 	if c.ownEndpoint["providers."+name] {
 		// Only as a pair: llm's key with llm's address.
@@ -693,7 +730,11 @@ func (c *ProjectConfig) FindProvider(name string) (LLMConfig, bool) {
 	// provider that has a credential of its own, a key or an auth block -- a
 	// token wins over a key, so that would authenticate against the wrong
 	// identity while looking like it worked.
-	if cfg.TokenSource == nil && cfg.Auth == nil && noKey && inherits {
+	// One llm itself has from the provider it names was given for one address
+	// and is not lent to another.
+	lent := c.LLM.Auth != nil && reflect.DeepEqual(c.LLM.Auth, c.entryAuth()) &&
+		!sameEndpoint(cfg.APIBase, c.LLM.APIBase) && !(noBase && inheritsBase)
+	if cfg.TokenSource == nil && cfg.Auth == nil && noKey && inherits && !lent {
 		cfg.TokenSource = c.LLM.TokenSource
 	}
 	if noBase && inheritsBase && strings.TrimSpace(c.LLM.APIBase) != "" {
@@ -717,8 +758,8 @@ func (c *ProjectConfig) FindProvider(name string) (LLMConfig, bool) {
 	if strings.TrimSpace(cfg.ToolChoice) == "" && strings.TrimSpace(c.LLM.ToolChoice) != "" {
 		cfg.ToolChoice = c.LLM.ToolChoice
 	}
-	if len(cfg.ExtraBody) == 0 && len(c.LLM.ExtraBody) > 0 {
-		cfg.ExtraBody = inheritedExtraBody(name, cfg, c.LLM.ExtraBody)
+	if own := c.ownExtraBody(); len(cfg.ExtraBody) == 0 && len(own) > 0 && !c.extraHeld["providers."+name] {
+		cfg.ExtraBody = inheritedExtraBody(name, cfg, own)
 	}
 	return cfg, true
 }
@@ -1030,6 +1071,10 @@ func loadLayers(path string, layers configLayers, next []byte, without string) (
 		return nil, err
 	}
 
+	if data, err = layers.endpointsInto(data, gate.trust.Trusted); err != nil {
+		return nil, err
+	}
+
 	var cfg ProjectConfig
 	if err := yaml.Unmarshal(data, &cfg); err != nil {
 		return nil, fmt.Errorf("failed to parse config file: %w", err)
@@ -1038,6 +1083,7 @@ func loadLayers(path string, layers configLayers, next []byte, without string) (
 		return nil, err
 	}
 
+	cfg.unnamed = layers.unnamedLLM()
 	cfg.applyDefaults()
 	cfg.dropInitPlaceholder()
 	cfg.resolveProjectRoot(path)
@@ -1051,17 +1097,18 @@ func loadLayers(path string, layers configLayers, next []byte, without string) (
 	if gate.trust.Enforced && (!gate.trust.Trusted || gate.trust.Hash == "") {
 		for _, block := range layers.broughtEndpoints() {
 			cfg.keepToOwnEndpoint(block)
+			if !gate.trust.Trusted {
+				cfg.holdExtraBody(block)
+			}
 		}
 	}
 
 	// Credentials named as ${VAR} resolve here, before Validate reads the
 	// endpoints and before llmauth attaches a token source to them.
 	cfg.configDir = filepath.Dir(path)
-	cfg.expandEnvRefs(cfg.configDir)
-	if err := cfg.noteUserKeys(layers); err != nil {
+	if err := cfg.settle(envLookup(cfg.configDir), func() error { return cfg.noteUserKeys(layers) }); err != nil {
 		return nil, err
 	}
-	cfg.takeKeysForAddress()
 
 	if gate.trust.Trusted && layers.mcpJSON != nil {
 		fromMCPJSON, err := parseMCPJSON(layers.mcpJSON)
@@ -1084,7 +1131,8 @@ func loadLayers(path string, layers configLayers, next []byte, without string) (
 	// keeps the sixth from being forgotten. LLMConfig travels by value and
 	// the function field copies with it, so every downstream resolution and
 	// every llm.NewClient call inherits it untouched.
-	if err := llmauth.Attach(context.Background(), "llm", &cfg.LLM); err != nil {
+	// A login is the provider's, whichever of its blocks it is asked from.
+	if err := llmauth.Attach(context.Background(), cmp.Or(strings.TrimSpace(cfg.LLM.Provider), "llm"), &cfg.LLM); err != nil {
 		return nil, err
 	}
 	for name, p := range cfg.Providers {
@@ -1093,6 +1141,10 @@ func loadLayers(path string, layers configLayers, next []byte, without string) (
 		}
 		cfg.Providers[name] = p // ranging over a map yields copies
 	}
+	// llm goes by the auth block and the extra_body of the provider it names,
+	// as it does by its key: a switch to that provider leaves no copy of them in
+	// the file. The login is the provider's too, stored under its name.
+	cfg.borrow()
 
 	routing, err := LoadOrchestraRouting(filepath.Dir(path))
 	if err != nil {
@@ -1105,6 +1157,11 @@ func loadLayers(path string, layers configLayers, next []byte, without string) (
 		cfg.Routing = routing
 	}
 
+	cfg.fileText, cfg.layers = layers.projectData, layers
+	cfg.elsewhere = elsewhereTexts(layers)
+	if cfg.base, err = cfg.form(path); err != nil {
+		return nil, err
+	}
 	return &cfg, nil
 }
 
@@ -1118,45 +1175,87 @@ func (c *ProjectConfig) Trust() WorkspaceTrust {
 }
 
 // CheckSave says why the file Save would write at path for cfg would not load;
-// nil when it would, and when the file as it is fails for the same reason: that
-// fault is not the save's. A reason that comes from another layer names it.
-// Nothing is written. A file Save could not write over at all is Save's to
-// report.
+// nil when it would, and when the fault was there without the change: it is not
+// the save's. A reason that comes from another layer names it. Nothing is
+// written.
 func CheckSave(path string, cfg *ProjectConfig) error {
 	existing, err := readSavable(path)
 	if err != nil {
-		return nil
+		return err
+	}
+	// Rendering may record on the config what it was asked to write.
+	cfg = cfg.Clone()
+	cfg.configDir = filepath.Dir(path)
+	data, err := planSave(path, existing, cfg)
+	if err != nil {
+		return err
 	}
 	layers, err := readLayers(path)
 	if err != nil {
 		return nil
 	}
-	// Rendering may record on the config what it was asked to write.
-	cfg = cfg.Clone()
-	cfg.configDir = filepath.Dir(path)
-	data, err := renderForSave(path, cfg)
-	if err != nil {
-		return err
-	}
-	if merged, ok := mergeChangesIntoFile(path, existing, data); ok {
-		data = merged
-	}
-	_, err = loadLayers(path, layers, data, "")
-	if err == nil {
+	after := loadFaults(path, layers, data, "")
+	if len(after) == 0 {
 		return nil
 	}
-	if _, before := loadLayers(path, layers, nil, ""); before != nil && sameReason(before, err) {
+	was := loadFaults(path, layers, nil, "")
+	if cfg.base != nil {
+		// The fault may be another file's, met once the change has mended the
+		// one before it: the unchanged settings would fail over it as well.
+		unchanged, err := yaml.Marshal(cfg.base.values)
+		if err != nil {
+			return err
+		}
+		was = append(was, loadFaults(path, layers, unchanged, "")...)
+	}
+	fault := firstNewFault(was, after)
+	if fault == nil {
 		return nil
 	}
 	for _, name := range layerNames {
-		if strings.Contains(err.Error(), name) {
+		if strings.Contains(fault.Error(), name) {
 			break
 		}
-		if _, without := loadLayers(path, layers, data, name); without == nil {
-			return fmt.Errorf("with %s: %w", name, err)
+		if firstNewFault(loadFaults(path, layers, data, name), []error{fault}) != nil {
+			return fmt.Errorf("with %s: %w", name, fault)
 		}
 	}
-	return err
+	return fault
+}
+
+// NewFault is the first fault now has that was did not, nil when a change
+// brought none.
+func NewFault(was, now *ProjectConfig) error {
+	return firstNewFault(was.faults(), now.faults())
+}
+
+func firstNewFault(was, now []error) error {
+	for _, err := range now {
+		if !slices.ContainsFunc(was, func(old error) bool { return sameReason(old, err) }) {
+			return err
+		}
+	}
+	return nil
+}
+
+// loadFaults is everything Load would refuse the layers for; see loadLayers
+// for next and without. One a layer cannot be read over is the only one seen.
+func loadFaults(path string, layers configLayers, next []byte, without string) []error {
+	layers.unchecked = true
+	cfg, err := loadLayers(path, layers, next, without)
+	if err != nil {
+		return []error{err}
+	}
+	var out []error
+	for _, err := range cfg.faults() {
+		out = append(out, fmt.Errorf("invalid config: %w", err))
+	}
+	if cfg.Routing != nil {
+		if err := cfg.Routing.Validate(cfg.Providers); err != nil {
+			out = append(out, err)
+		}
+	}
+	return out
 }
 
 // Save saves configuration to file.
@@ -1166,14 +1265,17 @@ func CheckSave(path string, cfg *ProjectConfig) error {
 // reader must never observe a half-written config — that would lose all
 // user settings at once.
 //
-// Keys defined in .orchestra.local.yml are masked back to their on-disk
-// values before writing: the in-memory cfg holds merged overlay values (e.g.
-// api_key), and persisting them here would leak local secrets into the
-// shared config.
+// Into a file that is there goes what was changed on cfg since it was loaded
+// (or since Edit) and nothing else: what somebody wrote into it meanwhile stays
+// theirs, byte for byte, and what other layers hold stays in them. A value
+// changed both there and here takes this save's: it is the later act.
 //
-// A file that is there and does not parse is left alone, and the save is an
-// error: somebody is in the middle of editing it.
-func Save(path string, cfg *ProjectConfig) error {
+// A file that does not parse is left alone, and the save is an error: somebody
+// is in the middle of editing it.
+func Save(path string, cfg *ProjectConfig) error { return save(path, cfg, nil) }
+
+// save is Save; refuse, if any, has the last word on what is to be written.
+func save(path string, cfg *ProjectConfig, refuse func(existing, data []byte) error) error {
 	// Ensure directory exists
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0755); err != nil {
@@ -1192,41 +1294,51 @@ func Save(path string, cfg *ProjectConfig) error {
 	}
 
 	before, layersErr := readLayers(path)
-	vouch := layersErr == nil && before.savedByUser(cfg)
+	// The layers are vouched for only as the change was made over them: bytes
+	// that came between the two reads are nobody's word.
+	vouch := layersErr == nil && bytes.Equal(before.projectData, existing) && before.savedByUser(cfg)
 
-	data, err := renderForSave(path, cfg)
+	data, err := planSave(path, existing, cfg)
+	if err == nil && refuse != nil {
+		err = refuse(existing, data)
+	}
+	if err == nil && layersErr == nil && !cfg.savesWhole(path, existing) {
+		err = copiedSecret(existing, data, joined(cfg.elsewhere, elsewhereTexts(before)), true)
+	}
 	if err != nil {
 		return err
-	}
-	// An existing file keeps what the user wrote — comments, key order, and the
-	// absence of every default Load filled in; only the values that changed
-	// are written into it.
-	if merged, ok := mergeChangesIntoFile(path, existing, data); ok {
-		data = merged
 	}
 
 	// fsutil's write retries the rename: on Windows it fails for a moment
 	// while an antivirus scan or a reader holds the file — the config written
 	// just before is the one most likely to be scanned — and a single attempt
 	// turned that into a failed save.
-	if err := fsutil.AtomicWriteFile(path, data, 0o600); err != nil {
-		return fmt.Errorf("failed to replace config file: %w", err)
+	if existing == nil || !bytes.Equal(data, existing) {
+		if err := fsutil.AtomicWriteFile(path, data, 0o600); err != nil {
+			return fmt.Errorf("failed to replace config file: %w", err)
+		}
+	}
+	whole := cfg.savesWhole(path, existing)
+	cfg.noteSaved(path, existing, data, whole)
+	if err := cfg.saved(path, whole); err != nil {
+		return err
 	}
 	if vouch {
-		if err := before.trustWithProject(data); err != nil {
+		hash, vouched, err := before.trustWithProject(data)
+		if err != nil {
 			return fmt.Errorf("config saved, but recording it as trusted failed: %w", err)
+		}
+		if vouched {
+			cfg.trust.Hash = hash // the next save starts from here
 		}
 	}
 	return nil
 }
 
-// renderForSave is the whole config as it may be written to path: marshalled,
-// with project_root in the file's own spelling and every key owned by another
-// file masked back.
+// renderForSave is the whole config as it may be written to path, where no
+// config of its own is known (planWhole): marshalled, with project_root in the
+// file's own spelling and every key owned by another file masked back.
 func renderForSave(path string, cfg *ProjectConfig) ([]byte, error) {
-	// Write project_root as the file spelled it when the root has not been
-	// changed since Load: the committed config says "." on purpose, and the
-	// absolute path Load resolved it to belongs to this machine alone.
 	out := *cfg
 	// A ${VAR} the config named is what goes back on disk, never the secret it
 	// resolved to at load: otherwise the first setting the UI saves commits the
@@ -1234,15 +1346,7 @@ func renderForSave(path string, cfg *ProjectConfig) ([]byte, error) {
 	out.restoreEnvRefs()
 	out.dropInheritedKeys()
 	out.dropKeptDenies()
-	if sp := cfg.projectRootSpelling; sp != "" {
-		dir := filepath.Dir(path)
-		if abs, aerr := filepath.Abs(dir); aerr == nil {
-			dir = abs
-		}
-		if sameRootPath(resolveRootSpelling(dir, sp), cfg.ProjectRoot) {
-			out.ProjectRoot = sp
-		}
-	}
+	out.ProjectRoot = cfg.rootSpelledFor(path)
 	data, err := yaml.Marshal(&out)
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshal config: %w", err)
@@ -1387,87 +1491,100 @@ func sameRootPath(a, b string) bool {
 }
 
 // Validate validates the configuration
-func (c *ProjectConfig) Validate() error {
+func (c *ProjectConfig) Validate() error { return firstFault(c.faults()) }
+
+func firstFault(faults []error) error {
+	if len(faults) == 0 {
+		return nil
+	}
+	return faults[0]
+}
+
+// faults is everything that is wrong with the configuration: a save that mends
+// one fault is not refused for another that was behind it.
+func (c *ProjectConfig) faults() []error {
+	var out []error
+	fail := func(format string, args ...any) { out = append(out, fmt.Errorf(format, args...)) }
 	if c.ProjectRoot == "" {
-		return fmt.Errorf("project_root is required")
+		fail("project_root is required")
 	}
 
 	// No model is a project whose model has not been picked yet, not a
 	// broken one: it loads, and a turn asks for the pick. A model with no
 	// endpoint to send it to is broken.
 	if c.LLM.Model != "" && c.LLM.APIBase == "" {
-		return fmt.Errorf("llm.api_base is required")
+		if p := strings.TrimSpace(c.LLM.Provider); c.unnamed != "" {
+			fail("llm.api_base is required: %s", c.nameFirst())
+		} else if p != "" {
+			fail("llm.api_base is required: no file has an address for the provider %q, and it has no default", p)
+		} else {
+			fail("llm.api_base is required")
+		}
 	}
 	if c.LLM.TimeoutS <= 0 {
-		return fmt.Errorf("llm.timeout_s must be > 0")
+		fail("llm.timeout_s must be > 0")
 	}
 
 	if c.ContextLimit <= 0 {
-		return fmt.Errorf("context_limit_kb must be greater than 0")
+		fail("context_limit_kb must be greater than 0")
 	}
 	if ep := strings.TrimSpace(c.Telemetry.OTLPEndpoint); ep != "" {
 		u, err := neturl.Parse(ep)
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-			return fmt.Errorf("telemetry.otlp_endpoint must be an http(s) URL, got %q", ep)
+			fail("telemetry.otlp_endpoint must be an http(s) URL, got %q", ep)
 		}
 	}
 
 	if c.Limits.ContextKB <= 0 {
-		return fmt.Errorf("limits.context_kb must be greater than 0")
+		fail("limits.context_kb must be greater than 0")
 	}
 	if c.Limits.MaxFiles < 0 {
-		return fmt.Errorf("limits.max_files must be >= 0")
+		fail("limits.max_files must be >= 0")
 	}
 	if c.Limits.MaxBytesPerFile < 0 {
-		return fmt.Errorf("limits.max_bytes_per_file must be >= 0")
+		fail("limits.max_bytes_per_file must be >= 0")
 	}
 
 	if c.Exec.TimeoutS <= 0 {
-		return fmt.Errorf("exec.timeout_s must be > 0")
+		fail("exec.timeout_s must be > 0")
 	}
 	if c.Exec.OutputLimitKB <= 0 {
-		return fmt.Errorf("exec.output_limit_kb must be > 0")
+		fail("exec.output_limit_kb must be > 0")
 	}
 
-	if err := c.validateAgents(); err != nil {
-		return err
-	}
-	if err := c.validateOrchestra(); err != nil {
-		return err
-	}
+	out = append(out, c.validateAgents()...)
+	out = append(out, c.validateOrchestra()...)
 	if err := c.validateAgency(); err != nil {
-		return err
+		out = append(out, err)
 	}
 	if err := c.validateAutoRouter(); err != nil {
-		return err
+		out = append(out, err)
 	}
 
-	if err := c.validateMCP(); err != nil {
-		return err
-	}
+	out = append(out, c.validateMCP()...)
 
 	if err := c.validateLSP(); err != nil {
-		return err
+		out = append(out, err)
 	}
 
 	switch strings.ToLower(strings.TrimSpace(c.Apply.Output)) {
 	case "", ApplyOutputDisk, ApplyOutputPatch:
 		// ok (empty normalised in applyDefaults)
 	default:
-		return fmt.Errorf("apply.output must be %q or %q, got %q", ApplyOutputDisk, ApplyOutputPatch, c.Apply.Output)
+		fail("apply.output must be %q or %q, got %q", ApplyOutputDisk, ApplyOutputPatch, c.Apply.Output)
 	}
 	switch strings.ToLower(strings.TrimSpace(c.Agent.Profile)) {
 	case "", "fast", "precision":
 		// ok
 	default:
-		return fmt.Errorf("agent.profile must be empty, \"fast\", or \"precision\", got %q", c.Agent.Profile)
+		fail("agent.profile must be empty, \"fast\", or \"precision\", got %q", c.Agent.Profile)
 	}
 
 	if err := c.validateMemory(); err != nil {
-		return err
+		out = append(out, err)
 	}
 
-	return nil
+	return out
 }
 
 // validateMCP enforces MCP server-name invariants used by routing.
@@ -1475,25 +1592,25 @@ func (c *ProjectConfig) Validate() error {
 // like `mcp:foo:bar:baz` which `parseMCPToolName` splits as server=foo
 // tool=bar:baz, then findClient("foo") returns nil and every call fails.
 // Duplicate names silently make the second server's tools unroutable.
-func (c *ProjectConfig) validateMCP() error {
+func (c *ProjectConfig) validateMCP() (out []error) {
 	seen := map[string]bool{}
 	for i, srv := range c.MCP.Servers {
 		name := strings.TrimSpace(srv.Name)
 		if name == "" {
-			return fmt.Errorf("mcp.servers[%d]: name is required", i)
+			out = append(out, fmt.Errorf("mcp.servers[%d]: name is required", i))
 		}
 		if strings.Contains(name, ":") {
-			return fmt.Errorf("mcp.servers[%d]: name %q must not contain ':' (tool routing splits on ':')", i, name)
+			out = append(out, fmt.Errorf("mcp.servers[%d]: name %q must not contain ':' (tool routing splits on ':')", i, name))
 		}
 		if seen[name] {
-			return fmt.Errorf("mcp.servers[%d]: duplicate name %q (each MCP server name must be unique within the project)", i, name)
+			out = append(out, fmt.Errorf("mcp.servers[%d]: duplicate name %q (each MCP server name must be unique within the project)", i, name))
 		}
 		seen[name] = true
 		if err := validateMCPTransport(i, name, srv); err != nil {
-			return err
+			out = append(out, err)
 		}
 	}
-	return nil
+	return out
 }
 
 // validateMCPTransport enforces exactly one transport per server and rejects
@@ -1557,7 +1674,7 @@ func (c *ProjectConfig) ValidateMCPOnly() error {
 	if c == nil {
 		return nil
 	}
-	return c.validateMCP()
+	return firstFault(c.validateMCP())
 }
 
 func (c *ProjectConfig) validateLSP() error {
@@ -1570,53 +1687,53 @@ func (c *ProjectConfig) validateLSP() error {
 	}
 }
 
-func (c *ProjectConfig) validateOrchestra() error {
+func (c *ProjectConfig) validateOrchestra() (out []error) {
 	o := c.Orchestra
 	if o.Planner.Provider != "" {
 		if _, ok := c.Providers[o.Planner.Provider]; !ok {
-			return fmt.Errorf("orchestra.planner.provider %q not defined in providers", o.Planner.Provider)
+			out = append(out, fmt.Errorf("orchestra.planner.provider %q not defined in providers", o.Planner.Provider))
 		}
 	}
 	seen := map[string]bool{}
 	for i, t := range o.Tiers {
 		name := strings.TrimSpace(t.Name)
 		if name == "" {
-			return fmt.Errorf("orchestra.tiers[%d]: name is required", i)
+			out = append(out, fmt.Errorf("orchestra.tiers[%d]: name is required", i))
 		}
 		key := strings.ToLower(name)
 		if seen[key] {
-			return fmt.Errorf("orchestra.tiers: duplicate name %q", name)
+			out = append(out, fmt.Errorf("orchestra.tiers: duplicate name %q", name))
 		}
 		seen[key] = true
 		if t.Provider != "" {
 			if _, ok := c.Providers[t.Provider]; !ok {
-				return fmt.Errorf("orchestra.tiers[%d] (%q): provider %q not defined in providers", i, name, t.Provider)
+				out = append(out, fmt.Errorf("orchestra.tiers[%d] (%q): provider %q not defined in providers", i, name, t.Provider))
 			}
 		}
 	}
 	if def := strings.TrimSpace(o.DefaultTier); def != "" && len(o.Tiers) > 0 {
 		if o.FindTier(def) == nil {
-			return fmt.Errorf("orchestra.default_tier %q not found in tiers", def)
+			out = append(out, fmt.Errorf("orchestra.default_tier %q not found in tiers", def))
 		}
 	}
 	switch o.ResolvedPhaseEnforcement() {
 	case "strict", "prompt_only":
 	default:
-		return fmt.Errorf("orchestra.phase_enforcement must be strict or prompt_only, got %q", o.PhaseEnforcement)
+		out = append(out, fmt.Errorf("orchestra.phase_enforcement must be strict or prompt_only, got %q", o.PhaseEnforcement))
 	}
 	for k, v := range o.Gates {
 		switch k {
 		case GateGitCommit, GateGitPush, GateContractFreeze:
 		default:
-			return fmt.Errorf("orchestra.gates: unknown gate %q (known: %s, %s, %s)", k, GateGitCommit, GateGitPush, GateContractFreeze)
+			out = append(out, fmt.Errorf("orchestra.gates: unknown gate %q (known: %s, %s, %s)", k, GateGitCommit, GateGitPush, GateContractFreeze))
 		}
 		switch strings.ToLower(strings.TrimSpace(v)) {
 		case "required", "off":
 		default:
-			return fmt.Errorf("orchestra.gates.%s must be required or off, got %q", k, v)
+			out = append(out, fmt.Errorf("orchestra.gates.%s must be required or off, got %q", k, v))
 		}
 	}
-	return nil
+	return out
 }
 
 func (c *ProjectConfig) validateAutoRouter() error {
@@ -1690,46 +1807,46 @@ func (c *ProjectConfig) ValidateAgentsOnly() error {
 	if c == nil {
 		return nil
 	}
-	return c.validateAgents()
+	return firstFault(c.validateAgents())
 }
 
 // validateAgents checks all AgentDefinition entries for correctness.
-func (c *ProjectConfig) validateAgents() error {
+func (c *ProjectConfig) validateAgents() (out []error) {
 	seen := make(map[string]bool, len(c.Agents))
 	for i, a := range c.Agents {
 		if a.Name == "" {
-			return fmt.Errorf("agents[%d]: name is required", i)
+			out = append(out, fmt.Errorf("agents[%d]: name is required", i))
 		}
 		if IsBuiltInMode(a.Name) {
-			return fmt.Errorf("agents[%d]: name %q collides with a built-in agent mode", i, a.Name)
+			out = append(out, fmt.Errorf("agents[%d]: name %q collides with a built-in agent mode", i, a.Name))
 		}
 		if seen[a.Name] {
-			return fmt.Errorf("agents[%d]: duplicate agent name %q", i, a.Name)
+			out = append(out, fmt.Errorf("agents[%d]: duplicate agent name %q", i, a.Name))
 		}
 		seen[a.Name] = true
 
 		// Tools == nil → inherit; len == 0 → programmer error (useless agent).
 		if a.Tools != nil && len(a.Tools) == 0 {
-			return fmt.Errorf("agents[%d] (%q): tools list is empty; omit the field to inherit the build toolset", i, a.Name)
+			out = append(out, fmt.Errorf("agents[%d] (%q): tools list is empty; omit the field to inherit the build toolset", i, a.Name))
 		}
 		for _, t := range a.Tools {
 			if !ValidAgentTool(t) {
-				return fmt.Errorf("agents[%d] (%q): unknown tool name %q", i, a.Name, t)
+				out = append(out, fmt.Errorf("agents[%d] (%q): unknown tool name %q", i, a.Name, t))
 			}
 		}
 
 		// Validate provider reference exists in providers: map.
 		if a.Provider != "" {
 			if _, ok := c.Providers[a.Provider]; !ok {
-				return fmt.Errorf("agent %q: provider %q not defined in providers", a.Name, a.Provider)
+				out = append(out, fmt.Errorf("agent %q: provider %q not defined in providers", a.Name, a.Provider))
 			}
 		}
 		if b := strings.TrimSpace(a.Base); b != "" && !IsSpawnableRole(b) {
-			return fmt.Errorf("agents[%d] (%q): base %q is not a role that can run as a subagent (explore, ask, debug, architecture, general, worker, verifier, product, documentation, scout)", i, a.Name, b)
+			out = append(out, fmt.Errorf("agents[%d] (%q): base %q is not a role that can run as a subagent (explore, ask, debug, architecture, general, worker, verifier, product, documentation, scout)", i, a.Name, b))
 		}
 		if a.MaxSteps < 0 {
-			return fmt.Errorf("agents[%d] (%q): max_steps must be >= 0", i, a.Name)
+			out = append(out, fmt.Errorf("agents[%d] (%q): max_steps must be >= 0", i, a.Name))
 		}
 	}
-	return nil
+	return out
 }

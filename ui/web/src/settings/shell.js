@@ -9,6 +9,8 @@
     catalog: null,
     /** What the page around says of the built-in browser (pages-browser.js). @type {any} */
     browser: null,
+    /** What it says of the application's own settings (pages-general.js and its kin). @type {any} */
+    app: null,
     /** What the parent knows: the project, the turn, the trust, what this core lacks. @type {any} */
     host: { project: true, missing: [], trust: null, turnRunning: false },
     workspace: { name: "", path: "" },
@@ -31,7 +33,7 @@
   };
 
   /** The names other parts of the app use for a page. */
-  const ST_ALIASES = { models: "providers", agent: "agents", tools: "mcp" };
+  const ST_ALIASES = { models: "providers", agent: "agents", tools: "plugins", mcp: "plugins", skills: "plugins" };
 
   /** @param {string} id */
   const stNode = (id) => document.getElementById(id);
@@ -39,7 +41,8 @@
   /**
    * Send what the core has to do, and say in `status` how it went.
    * @param {Record<string, unknown>} message
-   * @param {{status?: any, button?: any, done?: () => void, failed?: (error: string) => void, quiet?: boolean}=} o
+   * @param {{status?: any, button?: any, done?: () => void, failed?: (error: string) => void, quiet?: boolean, refused?: string}=} o
+   *   refused: the words for a failure, when "not saved" is not what happened.
    */
   function stSend(message, o = {}) {
     const rid = ++st.seq;
@@ -60,7 +63,7 @@
       if (o.status && !o.quiet) stSay(o.status, i18n(msg.turnRunning ? "st.saved_next_turn" : "st.saved"), "ok");
       if (o.done) o.done();
     } else {
-      if (o.status) stSay(o.status, i18n("st.not_saved", { detail: msg.error || "" }), "error");
+      if (o.status) stSay(o.status, i18n(o.refused || "st.not_saved", { detail: msg.error || "" }), "error");
       else stToast(String(msg.error || ""), "error");
       if (o.failed) o.failed(msg.error || "");
     }
@@ -114,6 +117,30 @@
   }
 
   // ---- pages --------------------------------------------------------------
+
+  /**
+   * A page about the application: built once the page around the frame has said
+   * how things stand (st.app).
+   * @param {any} page `rows` puts its rows into the page and returns what draws them anew
+   */
+  function stAppPage(page) {
+    return {
+      scope: "app",
+      ...page,
+      build(host) {
+        let update = null;
+        return () => {
+          if (!st.app) return;
+          if (!update) update = page.rows(host) || (() => {});
+          update();
+        };
+      },
+    };
+  }
+
+  /** One of the application's settings, kept as soon as it is changed. */
+  const stAppSetting = (card, key, o) =>
+    stSetting(card, { key: "app:" + key, scope: "app", save: (value) => ({ type: "app", act: "set", key, value }), ...o });
 
   /** A page this core has every method of. */
   const stShown = (page) => !(page.needs || []).some((m) => st.host.missing.includes(m));
@@ -200,7 +227,9 @@
     const tags = Array.from(page.box.querySelectorAll(".st-scope"));
     // The project may have been named since its rows were drawn.
     for (const t of tags) t.textContent = stScopeWord(t.getAttribute("data-scope"));
-    const found = new Set(tags.map((t) => t.getAttribute("data-scope")));
+    // Of a page in tabs the open one counts: the other's rows are not on screen.
+    const shown = page.part ? tags.filter((t) => page.part().contains(t)) : tags;
+    const found = new Set(shown.map((t) => t.getAttribute("data-scope")));
     const one = found.size === 1 ? [...found][0] : page.scope === "app" ? "app" : "";
     page.box.classList.toggle("st-one-scope", Boolean(one));
     const away = page.scope !== "app" && !st.host.project;
@@ -311,9 +340,11 @@
   /** @param {string} name a page's id, or an older name of it */
   function stNavigate(name) {
     const id = ST_ALIASES[name] || name;
-    if (!st.pages.some((p) => p.id === id)) return;
+    const page = st.pages.find((p) => p.id === id);
+    if (!page) return;
+    if (page.goTab) page.goTab(name);
     stSearch("");
-    if (st.pages.some((p) => p.id === id && p.scroll && stShown(p))) stOpen(id);
+    if (page.scroll && stShown(page)) stOpen(id);
     else st.wanted = id;
   }
 
@@ -431,6 +462,11 @@
         for (const f of st.fields.values()) if (f.settled && f.key.startsWith("browser:")) f.sent = f.settled = undefined;
         stRender();
         return;
+      case "appState":
+        st.app = msg.app;
+        for (const f of st.fields.values()) if (f.settled && f.key.startsWith("app:")) f.sent = f.settled = undefined;
+        stRender();
+        return;
       case "settled":
         stSettled(msg);
         return;
@@ -438,7 +474,8 @@
         stNotice(String(msg.message || ""));
         return;
       case "toast":
-        // A save says how it went in its own row.
+        // A save says how it went in its own row, and a server why it is down.
+        if (msg.key === "set.note.mcp_warnings") return;
         if (msg.kind === "info" || msg.kind === "error") stToast(msg.key ? i18n(msg.key, msg.params) : String(msg.message || ""), msg.kind);
         return;
       case "navigate":

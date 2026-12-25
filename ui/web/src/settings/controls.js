@@ -299,6 +299,63 @@
     return { ...r, field, input: control };
   }
 
+  /**
+   * One of a few values, as buttons in a row or, with `draw`, as lines of its
+   * own making. It has a value and tells of a change, so stBind takes it for a
+   * field. The arrows move along it and choose nothing.
+   * @param {[string, string][]} options value and name
+   * @param {{className?: string, item?: string, draw?: (button: any, value: string) => void,
+   *   may?: (value: string, choose: () => void) => boolean}=} o
+   *   may: false holds a choice back until `choose` is called
+   */
+  function stRadios(options, o = {}) {
+    const group = stEl("div", o.className || "st-seg");
+    group.setAttribute("role", "radiogroup");
+    let value = "";
+    const buttons = options.map(([v, name]) => {
+      const b = stEl("button", o.item || "st-seg-btn", o.draw ? "" : name);
+      b.type = "button";
+      b.setAttribute("role", "radio");
+      b.setAttribute("data-value", v);
+      if (o.draw) o.draw(b, v);
+      const choose = () => {
+        group.value = v;
+        group.dispatchEvent(new Event("change"));
+      };
+      b.addEventListener("click", () => {
+        if (v !== value && (!o.may || o.may(v, choose))) choose();
+      });
+      group.appendChild(b);
+      return b;
+    });
+    Object.defineProperty(group, "value", {
+      get: () => value,
+      set(v) {
+        value = String(v);
+        const on = buttons.find((b) => b.getAttribute("data-value") === value);
+        for (const b of buttons) {
+          b.setAttribute("aria-checked", b === on ? "true" : "false");
+          b.tabIndex = b === (on || buttons[0]) ? 0 : -1;
+        }
+      },
+    });
+    group.addEventListener("keydown", (ev) => {
+      const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[ev.key];
+      const at = buttons.indexOf(document.activeElement);
+      if (!step || at < 0) return;
+      ev.preventDefault();
+      buttons[(at + step + buttons.length) % buttons.length].focus();
+    });
+    group.value = "";
+    return group;
+  }
+
+  /** The button was off while its work ran and lost the focus: it gets it back, unless the person has moved on. */
+  function stRefocus(button) {
+    const at = document.activeElement;
+    if (!at || at === document.body) button.focus();
+  }
+
   /** A row of buttons under a form, with the line that says how it went. */
   function stActions(host) {
     const row = stEl("div", "st-actions");
@@ -344,4 +401,99 @@
     }, "danger");
     node.appendChild(button);
     return { node, button, back };
+  }
+
+  /** A button that is a drawing; `label` is its name for everyone else. */
+  function stIconButton(icon, label, onClick) {
+    const b = stButton("", onClick, "icon");
+    b.innerHTML = orchIconMarkup(icon, { size: "md" });
+    b.title = label;
+    b.setAttribute("aria-label", label);
+    return b;
+  }
+
+  /**
+   * Ask in a place of its own before doing something, and give the focus back.
+   * @param {any} slot an empty node, hidden until there is a question
+   * @param {any} question a node @param {string} label the yes
+   * @param {any} back what gets the focus after a no @param {() => void} onYes
+   * @param {string=} kind the yes button's
+   */
+  function stAsk(slot, question, label, back, onYes, kind = "primary") {
+    if (!slot.hidden) return;
+    let release = () => {};
+    const close = () => {
+      release();
+      slot.textContent = "";
+      slot.hidden = true;
+    };
+    const no = () => (close(), back.focus());
+    const yes = stButton(label, () => (no(), onYes()), kind);
+    yes.setAttribute("data-yes", "");
+    const cancel = stButton(i18n("start.cancel"), no);
+    const row = stEl("div", "st-ask-row");
+    row.append(cancel, yes);
+    slot.append(question, row);
+    slot.hidden = false;
+    release = stCloser(no, slot);
+    // On the way back: the key that asked the question can still be down.
+    cancel.focus();
+  }
+
+  /**
+   * A button that opens a list of actions under it.
+   * @param {any} button @param {() => [string, string, () => void, string?][]} items
+   *   data-act, label, what it does, "danger"; read each time it opens
+   * @returns {any} the node to put on the page
+   */
+  function stMenu(button, items) {
+    const node = stEl("span", "st-menu-at");
+    node.appendChild(button);
+    button.setAttribute("aria-haspopup", "menu");
+    button.setAttribute("aria-expanded", "false");
+    let menu = null;
+    let release = () => {};
+    const outside = (ev) => node.contains(ev.target) || close();
+    function close() {
+      if (!menu) return;
+      menu.remove();
+      menu = null;
+      release();
+      button.setAttribute("aria-expanded", "false");
+      document.removeEventListener("pointerdown", outside);
+    }
+    const back = () => (close(), button.focus());
+    button.addEventListener("click", () => {
+      if (menu) return back();
+      menu = stEl("div", "st-menu");
+      menu.setAttribute("role", "menu");
+      menu.setAttribute("aria-label", button.getAttribute("aria-label") || button.textContent);
+      for (const [act, label, run, kind] of items()) {
+        const b = stEl("button", "st-menu-item" + (kind ? " st-menu-" + kind : ""), label);
+        b.type = "button";
+        b.setAttribute("role", "menuitem");
+        b.setAttribute("tabindex", "-1");
+        b.setAttribute("data-act", act);
+        b.addEventListener("click", () => (back(), run()));
+        menu.appendChild(b);
+      }
+      menu.addEventListener("keydown", (ev) => {
+        const all = Array.from(menu.children);
+        const at = all.indexOf(document.activeElement);
+        // The key that opened the menu, still held, presses nothing in it.
+        if (ev.repeat && (ev.key === "Enter" || ev.key === " ")) return ev.preventDefault();
+        if (ev.key === "Tab") return close();
+        const to = { ArrowDown: (at + 1) % all.length, ArrowUp: (at - 1 + all.length) % all.length, Home: 0, End: all.length - 1 }[ev.key];
+        if (to === undefined) return;
+        ev.preventDefault();
+        all[to].focus();
+      });
+      node.appendChild(menu);
+      release = stCloser(back, menu);
+      button.setAttribute("aria-expanded", "true");
+      document.addEventListener("pointerdown", outside);
+      menu.children[0].focus();
+      if (menu.scrollIntoView) menu.scrollIntoView({ block: "nearest" });
+    });
+    return node;
   }

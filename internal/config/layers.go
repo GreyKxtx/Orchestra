@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -23,8 +24,11 @@ type configLayers struct {
 	unchecked bool
 }
 
+// usersFile is what the user's own config is called in a reason.
+const usersFile = "~/.orchestra/" + GlobalConfigName
+
 // layerNames is what each file layered on the project's is called in a reason.
-var layerNames = []string{LocalOverlayName, "~/.orchestra/" + GlobalConfigName, MCPJSONName}
+var layerNames = []string{LocalOverlayName, usersFile, MCPJSONName}
 
 // drop empties the layer of that name (layerNames), if it is one.
 func (l *configLayers) drop(name string) {
@@ -38,12 +42,12 @@ func (l *configLayers) drop(name string) {
 	}
 }
 
-// reasonLine is where in a file the parser met a fault: a save that adds a key
-// above it moves it, and it is the same fault.
-var reasonLine = regexp.MustCompile(`line \d+: `)
+// reasonPlace is where in a file or a list a fault was met: a save that adds a
+// key or an entry above it moves it, and it is the same fault.
+var reasonPlace = regexp.MustCompile(`line \d+: |\[\d+\]`)
 
 func sameReason(a, b error) bool {
-	return reasonLine.ReplaceAllString(a.Error(), "") == reasonLine.ReplaceAllString(b.Error(), "")
+	return reasonPlace.ReplaceAllString(a.Error(), "") == reasonPlace.ReplaceAllString(b.Error(), "")
 }
 
 // loadUnchecked is Load for what a save compares with: the file as it reads,
@@ -75,6 +79,22 @@ func readLayers(configPath string) (configLayers, error) {
 		return l, fmt.Errorf("read %s: %w", MCPJSONName, err)
 	}
 	return l, nil
+}
+
+// endpointsInto puts the model settings of the layers into data, the merged
+// config: they are not merged key by key alone (mergeEndpoints).
+func (l configLayers) endpointsInto(data []byte, trusted bool) ([]byte, error) {
+	merged, err := decodeYAMLMap(data)
+	if err != nil {
+		return nil, err
+	}
+	project, local := cloneMap(l.project), cloneMap(l.local)
+	if !trusted {
+		stripUntrusted(project)
+		stripUntrusted(local)
+	}
+	maps.Copy(merged, mergeEndpoints(l.global, project, local))
+	return yaml.Marshal(merged)
 }
 
 func readLayer(path string) ([]byte, map[string]any, error) {

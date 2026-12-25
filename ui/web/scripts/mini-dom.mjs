@@ -467,7 +467,9 @@ export function miniDocument(markup = "") {
       const into = opts === true || (opts && opts.capture) ? this.capturing : this.listeners;
       (into[type] ||= []).push(fn);
     },
-    removeEventListener() {},
+    removeEventListener(type, fn) {
+      for (const from of [this.listeners, this.capturing]) from[type] = (from[type] || []).filter((f) => f !== fn);
+    },
     getElementById(id) {
       if (!byId.has(id)) {
         const n = new Element(doc, "div");

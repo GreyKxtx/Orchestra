@@ -5,6 +5,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 )
@@ -60,14 +61,20 @@ func (c *ProjectConfig) entryBase(name string) string {
 
 // sameHolder reports whether a key stored for one provider and address and a
 // key for the other are one credential in turn: rotated, not joined.
+//
+// A provider is its name: two of them at one address have a key each. The
+// address decides only where one of the two has no name.
 func sameHolder(providerA, baseA, providerB, baseB string) bool {
 	a, b := strings.TrimSpace(providerA), strings.TrimSpace(providerB)
-	return (a != "" && strings.EqualFold(a, b)) || (baseA != "" && baseA == baseB)
+	if a != "" && b != "" {
+		return strings.EqualFold(a, b)
+	}
+	return baseA != "" && baseA == baseB
 }
 
 // userKey is a key spelled out in one of the user's own files, with the
-// address those files send it to.
-type userKey struct{ field, value, base string }
+// provider and the address those files send it to.
+type userKey struct{ field, value, provider, base string }
 
 // noteUserKeys records the keys the user's own files spell out. A ${VAR}
 // reference is no secret and is left to envRefs.
@@ -94,21 +101,13 @@ func (c *ProjectConfig) noteUserKeys(l configLayers) error {
 		if len(keys) == 0 {
 			continue
 		}
-		blocks := map[string]any{}
-		for _, layer := range owner.layers {
-			for _, k := range []string{"llm", "embed", "providers"} {
-				if v, ok := layer[k]; ok {
-					blocks = deepMergeMaps(blocks, map[string]any{k: cloneValue(v)})
-				}
-			}
-		}
-		own, err := markedConfig(blocks)
+		own, err := markedConfig(owner.layers...)
 		if err != nil {
 			return err
 		}
 		_ = own.eachKeyField(func(f keyField) error {
 			if key := keys[f.name]; key != "" && !strings.Contains(key, "${") {
-				c.userKeys = append(c.userKeys, userKey{f.name, key, f.base})
+				c.userKeys = append(c.userKeys, userKey{f.name, key, f.provider, f.base})
 			}
 			return nil
 		})
@@ -127,7 +126,7 @@ func (c *ProjectConfig) inheritedKey(f keyField) (yes, own bool) {
 		if u.field == f.name {
 			return true, true
 		}
-		if u.base != "" && u.base == f.base {
+		if u.base != "" && u.base == f.base && sameHolder(u.provider, u.base, f.provider, f.base) {
 			yes = true
 		}
 	}
@@ -163,13 +162,20 @@ func (c *ProjectConfig) takeKeysForAddress() {
 		}
 		found := map[string]bool{}
 		for _, u := range c.userKeys {
-			if u.base == f.base {
+			if u.base == f.base && sameHolder(u.provider, u.base, f.provider, f.base) {
 				found[u.value] = true
 			}
 		}
 		if f.name == "llm.api_key" {
 			for name, p := range c.Providers {
 				if strings.TrimSpace(p.APIKey) == "" || c.entryBase(name) != f.base {
+					continue
+				}
+				called := p.Provider
+				if strings.TrimSpace(called) == "" {
+					called = name
+				}
+				if !sameHolder(name, f.base, f.provider, f.base) && !sameHolder(called, f.base, f.provider, f.base) {
 					continue
 				}
 				if strings.EqualFold(name, strings.TrimSpace(f.provider)) {
@@ -228,14 +234,39 @@ func (c *ProjectConfig) envFileDir() string {
 // written there. A field already read from ${NAME} keeps that name while it
 // is the same provider's, and a key from the user's own files is not copied.
 func (c *ProjectConfig) MoveKeysToEnvFile() error {
+	return c.moveKeys(c == nil || c.base == nil)
+}
+
+// moveKeys is MoveKeysToEnvFile for a save that writes the whole config
+// (savesWhole) or only the change in it.
+func (c *ProjectConfig) moveKeys(whole bool) error {
 	if c == nil || c.envFileDir() == "" {
 		return nil
+	}
+	// By the same comparison as the save's: a key that has not changed itself
+	// is written too when it was found in another file until now.
+	// One the file does not get, for it only repeats llm's, is not stored.
+	stays := func(keyField) bool { return false }
+	if !whole {
+		next, err := c.form(c.base.path)
+		if err != nil {
+			return err
+		}
+		was := c.startOf(next)
+		stays = func(f keyField) bool {
+			before, _ := getPath(was.values, keyPath(f.name))
+			after, _ := getPath(next.values, keyPath(f.name))
+			return !next.writesKey(f.name) || was.keys[f.name] == *f.value && reflect.DeepEqual(before, after)
+		}
 	}
 	stored := maps.Clone(c.envRefs) // before this call adds to them
 	return c.eachKeyField(func(f keyField) error {
 		key := strings.TrimSpace(*f.value)
 		if key == "" || strings.Contains(key, "${") {
 			return nil
+		}
+		if stays(f) {
+			return nil // not this change's: it stays where the person has it
 		}
 		if ref, ok := c.envRefs[f.name]; ok && ref.resolved == *f.value {
 			return nil // untouched
@@ -279,6 +310,12 @@ func (c *ProjectConfig) storeKey(f keyField) (string, error) {
 	name := c.variableFor(f)
 	if err := UpsertEnvVar(c.envFileDir(), name, key); err != nil {
 		return "", err
+	}
+	for field, ref := range c.envRefs { // one variable has one value
+		if ref.literal == "${"+name+"}" {
+			ref.resolved = *f.value
+			c.envRefs[field] = ref
+		}
 	}
 	c.noteEnvRef(f, "${"+name+"}", *f.value)
 	return name, nil
@@ -340,42 +377,45 @@ func (c *ProjectConfig) variableFree(name string, f keyField) bool {
 	return free
 }
 
-// AnotherService reports whether next is neither the provider nor the address
-// of cur: the credentials cur holds are then not next's.
-func AnotherService(cur, next LLMConfig) bool {
-	return !strings.EqualFold(strings.TrimSpace(cur.Provider), strings.TrimSpace(next.Provider)) &&
-		scopedBase(cur.APIBase, cur.Provider) != scopedBase(next.APIBase, next.Provider)
-}
-
-// KeepLeftProvider gives the provider llm is about to leave an entry of its
-// own, if it has a key and no entry: choosing it again would ask for the key
-// once more.
-func (c *ProjectConfig) KeepLeftProvider() {
-	left := c.LLM
-	name := strings.TrimSpace(left.Provider)
-	if _, ok := c.Providers[name]; ok || name == "" || strings.TrimSpace(left.APIKey) == "" {
-		return
-	}
-	if c.Providers == nil {
-		c.Providers = map[string]LLMConfig{}
-	}
-	c.Providers[name] = LLMConfig{Provider: name, APIBase: left.APIBase, APIKey: left.APIKey, Model: left.Model}
-}
-
 // SaveKeysOut is Save with the API keys moved to .orchestra.env first
 // (MoveKeysToEnvFile): what every settings screen uses.
 func SaveKeysOut(path string, cfg *ProjectConfig) error {
 	// Before a key goes anywhere: Save would refuse too late. Under the lock,
 	// for a file another save is replacing cannot be read for a moment.
 	unlock := acquireFileLock(path)
-	_, err := readSavable(path)
+	existing, err := readSavable(path)
+	if err == nil {
+		_, err = planSave(path, existing, cfg.Clone())
+	}
 	unlock()
 	if err != nil {
 		return err
 	}
 	cfg.configDir = filepath.Dir(path)
-	if err := cfg.MoveKeysToEnvFile(); err != nil {
+	if err := cfg.moveKeys(cfg.savesWhole(path, existing)); err != nil {
 		return fmt.Errorf("store the API key in %s: %w", EnvFileName, err)
 	}
-	return Save(path, cfg)
+	return save(path, cfg, noNewLiteralKey)
+}
+
+// noNewLiteralKey refuses a file with an API key spelled out in it that was not
+// there before. MoveKeysToEnvFile leaves none; this is what holds it to that.
+func noNewLiteralKey(existing, data []byte) error {
+	was, err := decodeYAMLMap(existing)
+	if err != nil {
+		return err
+	}
+	now, err := decodeYAMLMap(data)
+	if err != nil {
+		return err
+	}
+	for _, pat := range endpointBlocks {
+		for _, p := range expandPath(now, pat) {
+			key, _ := blockMap(now, p)["api_key"].(string)
+			if old, _ := blockMap(was, p)["api_key"].(string); strings.TrimSpace(key) != "" && key != old && !strings.Contains(key, "${") {
+				return fmt.Errorf("config not saved: %s.api_key would be spelled out in it", strings.Join(p, "."))
+			}
+		}
+	}
+	return nil
 }

@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"os"
 	"slices"
 	"strings"
 	"time"
@@ -66,14 +67,17 @@ func (c *Core) mcpViews() []MCPServerView {
 	out := make([]MCPServerView, 0, len(c.cfg.MCP.Servers))
 	for _, srv := range c.cfg.MCP.Servers {
 		v := MCPServerView{
-			Name:         srv.Name,
-			Command:      append([]string(nil), srv.Command...),
-			URL:          srv.URL,
-			Env:          cloneStringMap(srv.Env),
-			Disabled:     srv.Disabled,
-			CallTimeoutS: srv.CallTimeoutS,
-			AllowedTools: append([]string(nil), srv.AllowedTools...),
-			Status:       "stopped",
+			Name:           srv.Name,
+			Command:        append([]string(nil), srv.Command...),
+			URL:            srv.URL,
+			BearerTokenEnv: srv.BearerTokenEnv,
+			OAuth:          srv.OAuth != nil,
+			Env:            cloneStringMap(srv.Env),
+			Disabled:       srv.Disabled,
+			CallTimeoutS:   srv.CallTimeoutS,
+			AllowedTools:   append([]string(nil), srv.AllowedTools...),
+			MissingEnv:     missingEnv(srv),
+			Status:         "stopped",
 		}
 		if srv.Disabled {
 			v.Status = "disabled"
@@ -110,27 +114,51 @@ func cloneStringMap(in map[string]string) map[string]string {
 }
 
 func serverFromParams(p MCPServerParams) config.MCPServerConfig {
-	return config.MCPServerConfig{
-		Name:         strings.TrimSpace(p.Name),
-		Command:      append([]string(nil), p.Command...),
-		Env:          cloneStringMap(p.Env),
-		Disabled:     p.Disabled,
-		CallTimeoutS: p.CallTimeoutS,
-		AllowedTools: slices.Clone(p.AllowedTools), // nil when not sent, see updatedServer
+	srv := config.MCPServerConfig{
+		Name:           strings.TrimSpace(p.Name),
+		Command:        append([]string(nil), p.Command...),
+		URL:            strings.TrimSpace(p.URL),
+		BearerTokenEnv: strings.TrimSpace(p.BearerTokenEnv),
+		Headers:        cloneStringMap(p.Headers),
+		Env:            cloneStringMap(p.Env),
+		Disabled:       p.Disabled,
+		CallTimeoutS:   p.CallTimeoutS,
+		AllowedTools:   slices.Clone(p.AllowedTools), // nil when not sent, see updatedServer
 	}
+	if p.OAuth {
+		srv.OAuth = &config.MCPServerOAuthConfig{}
+	}
+	return srv
 }
 
-// updatedServer is old with what the params say. They have no word for how a
-// remote server is reached and what a server may ask of the user; that stays,
-// and a command takes the place of an address. An allow-list that is not sent
-// stays too: only an empty one allows every tool.
+// updatedServer is old with what the params say. They have no word for what a
+// server may ask of the user, and may leave out how a remote one is reached;
+// that stays. A command takes the place of an address, and another address
+// that of the old one with what opened it: a token is for the host it was
+// given to. An allow-list that is not sent stays too: only an empty one
+// allows every tool.
 func updatedServer(old, params config.MCPServerConfig) config.MCPServerConfig {
 	if params.AllowedTools == nil {
 		params.AllowedTools = old.AllowedTools
 	}
-	if len(params.Command) > 0 {
+	if len(params.Command) > 0 || (params.URL != "" && params.URL != old.URL) {
 		params.AllowSampling, params.AllowElicitation = old.AllowSampling, old.AllowElicitation
 		return params
+	}
+	switch {
+	case params.BearerTokenEnv != "" && params.OAuth != nil:
+		// Both were asked for: the config's own check says why not.
+		old.BearerTokenEnv, old.OAuth = params.BearerTokenEnv, params.OAuth
+	case params.BearerTokenEnv != "":
+		old.BearerTokenEnv, old.OAuth = params.BearerTokenEnv, nil
+	case params.OAuth != nil:
+		old.BearerTokenEnv = ""
+		if old.OAuth == nil {
+			old.OAuth = params.OAuth
+		}
+	}
+	if len(params.Headers) > 0 {
+		old.Headers = params.Headers
 	}
 	old.Env, old.Disabled = params.Env, params.Disabled
 	old.CallTimeoutS, old.AllowedTools = params.CallTimeoutS, params.AllowedTools
@@ -155,7 +183,10 @@ func (c *Core) changeMCP(ctx context.Context, persist *bool, edit func(cfg *conf
 		return false, nil, err
 	}
 	defer release()
-	e := c.newConfigEdit()
+	e, err := c.newConfigEdit()
+	if err != nil {
+		return false, nil, err
+	}
 	if err := edit(e.cfg); err != nil {
 		return false, nil, err
 	}
@@ -197,8 +228,8 @@ func (c *Core) MCPUpsert(ctx context.Context, params MCPUpsertParams) (*MCPUpser
 	persisted, warnings, err := c.changeMCP(ctx, params.Persist, func(cfg *config.ProjectConfig) error {
 		servers := cfg.MCP.Servers
 		at := slices.IndexFunc(servers, func(s config.MCPServerConfig) bool { return s.Name == srv.Name })
-		if len(srv.Command) == 0 && (at < 0 || servers[at].URL == "") {
-			return protocol.NewError(protocol.InvalidParams, "server.command is required", nil)
+		if len(srv.Command) == 0 && srv.URL == "" && (at < 0 || servers[at].URL == "") {
+			return protocol.NewError(protocol.InvalidParams, "server.command or server.url is required", nil)
 		}
 		if at < 0 {
 			cfg.MCP.Servers = append(servers, srv)
@@ -305,23 +336,48 @@ func (c *Core) MCPTest(ctx context.Context, params MCPTestParams) (*MCPTestResul
 		return &MCPTestResult{OK: false, Name: srv.Name, Error: "command is empty"}, nil
 	}
 
+	missing := missingEnv(srv)
 	start := time.Now()
 	client, err := mcp.Connect(ctx, srv, c.workspaceRoot)
 	if err != nil {
 		return &MCPTestResult{
-			OK:      false,
-			Name:    srv.Name,
-			Error:   err.Error(),
-			Elapsed: time.Since(start).Round(time.Millisecond).String(),
+			OK:         false,
+			Name:       srv.Name,
+			Error:      err.Error(),
+			Elapsed:    time.Since(start).Round(time.Millisecond).String(),
+			MissingEnv: missing,
 		}, nil
 	}
 	defer func() { _ = client.Close() }()
 	return &MCPTestResult{
-		OK:      true,
-		Name:    srv.Name,
-		Tools:   client.AllToolNames(),
-		Elapsed: time.Since(start).Round(time.Millisecond).String(),
+		OK:         true,
+		Name:       srv.Name,
+		Tools:      client.AllToolNames(),
+		Elapsed:    time.Since(start).Round(time.Millisecond).String(),
+		MissingEnv: missing,
 	}, nil
+}
+
+// missingEnv names the variables srv refers to that are empty or not set here,
+// sorted.
+func missingEnv(srv config.MCPServerConfig) []string {
+	var names []string
+	look := func(name string) string {
+		if strings.TrimSpace(os.Getenv(name)) == "" && !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+		return ""
+	}
+	if srv.BearerTokenEnv != "" {
+		look(srv.BearerTokenEnv)
+	}
+	if srv.URL == "" { // only a program is given env
+		for _, value := range srv.Env {
+			os.Expand(value, look)
+		}
+	}
+	slices.Sort(names)
+	return names
 }
 
 // The wire types of this file live in protocol/wire (ARCH-4); the aliases

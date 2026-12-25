@@ -21,6 +21,9 @@ func TestApplyDetectedLocalServer_TakesTheEndpointNotAModel(t *testing.T) {
 	if cfg.LLM.APIBase != "http://localhost:11434/v1" {
 		t.Errorf("api_base = %q, want the detected server", cfg.LLM.APIBase)
 	}
+	if cfg.LLM.Provider != "ollama" {
+		t.Errorf("provider = %q: an endpoint without a name is nobody's", cfg.LLM.Provider)
+	}
 	if cfg.LLM.Model != "" {
 		t.Errorf("model = %q, want none: the user picks it", cfg.LLM.Model)
 	}

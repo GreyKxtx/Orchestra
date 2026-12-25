@@ -97,22 +97,30 @@ func cloneValue(v any) any {
 	return v
 }
 
+// readLocalOverlay is what the overlay next to configPath sets, nil without one.
+func readLocalOverlay(configPath string) (map[string]any, error) {
+	data, err := os.ReadFile(localOverlayPath(configPath))
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("read %s: %w", LocalOverlayName, err)
+	}
+	var over map[string]any
+	if err := yaml.Unmarshal(data, &over); err != nil {
+		return nil, fmt.Errorf("failed to parse %s: %w", LocalOverlayName, err)
+	}
+	return over, nil
+}
+
 // maskLocalOverlay prepares config bytes for writing to configPath: every
 // leaf key defined in the overlay is restored to its current on-disk value in
 // the main file (or removed when the main file never had it). Returns data
 // unchanged when no overlay exists.
 func maskLocalOverlay(configPath string, data []byte) ([]byte, error) {
-	overData, err := os.ReadFile(localOverlayPath(configPath))
+	over, err := readLocalOverlay(configPath)
 	if err != nil {
-		if os.IsNotExist(err) {
-			return data, nil
-		}
-		return nil, fmt.Errorf("read %s: %w", LocalOverlayName, err)
-	}
-
-	var over map[string]any
-	if err := yaml.Unmarshal(overData, &over); err != nil {
-		return nil, fmt.Errorf("failed to parse %s: %w", LocalOverlayName, err)
+		return nil, err
 	}
 	if len(over) == 0 {
 		return data, nil

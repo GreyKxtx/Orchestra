@@ -61,7 +61,7 @@ Every task's requirements implicitly include this section.
     Build Tools 14.44 and WebView2 152 are installed.
 11. **Per-task verification by exit code.** Go:
     ```bash
-    cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra" && go build ./... && go vet ./... && go test -count=1 -timeout 300s ./internal/cli/... && echo GREEN || echo RED
+    cd "C:/path/to/Orchestra" && go build ./... && go vet ./... && go test -count=1 -timeout 300s ./internal/cli/... && echo GREEN || echo RED
     ```
     Rust (from `ui/desktop/src-tauri`):
     ```bash
@@ -246,7 +246,7 @@ func TestServeWeb_SavesTheOpenListToTheGivenStore(t *testing.T) {
 - [x] **Step 2: Run to verify it fails**
 
 ```bash
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-desktop-shell" && go test ./internal/cli/ -run TestServeWeb -v 2>&1 | head
+cd "C:/path/to/Orchestra/.worktrees/feat-desktop-shell" && go test ./internal/cli/ -run TestServeWeb -v 2>&1 | head
 ```
 
 Expected: FAIL to build — `undefined: serveWeb`, `undefined: webRunConfig`, `undefined: webIO`.
@@ -471,7 +471,7 @@ freshly picked folder works without a separate orchestra init.`,
 - [x] **Step 4: Run the tests**
 
 ```bash
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-desktop-shell" && go build ./... && go vet ./internal/cli/ && go test -count=1 ./internal/cli/ -run "TestServeWeb|TestRestoreProjects|TestWriteWebDiscovery|TestCleanupStaleDiscovery|TestWebAssets" -v 2>&1 | grep -E "^(--- |ok|FAIL)"
+cd "C:/path/to/Orchestra/.worktrees/feat-desktop-shell" && go build ./... && go vet ./internal/cli/ && go test -count=1 ./internal/cli/ -run "TestServeWeb|TestRestoreProjects|TestWriteWebDiscovery|TestCleanupStaleDiscovery|TestWebAssets" -v 2>&1 | grep -E "^(--- |ok|FAIL)"
 ```
 
 Expected: PASS, all of them.
@@ -491,8 +491,8 @@ safety lives in `initProject`. Restore.
 - [x] **Step 6: Verify and commit**
 
 ```bash
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-desktop-shell" && go build ./... && go vet ./... && go test -count=1 -timeout 300s ./internal/cli/... && echo GREEN || echo RED
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-desktop-shell" && git add internal/cli/web.go internal/cli/web_serve_test.go && git commit -m "feat(cli): serveWeb behind a config struct; orchestra web --init"
+cd "C:/path/to/Orchestra/.worktrees/feat-desktop-shell" && go build ./... && go vet ./... && go test -count=1 -timeout 300s ./internal/cli/... && echo GREEN || echo RED
+cd "C:/path/to/Orchestra/.worktrees/feat-desktop-shell" && git add internal/cli/web.go internal/cli/web_serve_test.go && git commit -m "feat(cli): serveWeb behind a config struct; orchestra web --init"
 ```
 
 ---
@@ -752,7 +752,7 @@ func TestWebAnnounce_StdoutIsExactlyOneLine(t *testing.T) {
 - [x] **Step 3: Run to verify they fail**
 
 ```bash
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-desktop-shell" && go test -count=1 ./internal/cli/ -run "TestServeWeb_Announce|TestServeWeb_StdinEOF|TestServeWeb_WithoutAnnounce|TestWebAnnounce" -v 2>&1 | grep -E "^(--- |ok|FAIL)|_test.go:[0-9]+:"
+cd "C:/path/to/Orchestra/.worktrees/feat-desktop-shell" && go test -count=1 ./internal/cli/ -run "TestServeWeb_Announce|TestServeWeb_StdinEOF|TestServeWeb_WithoutAnnounce|TestWebAnnounce" -v 2>&1 | grep -E "^(--- |ok|FAIL)|_test.go:[0-9]+:"
 ```
 
 Expected: `TestServeWeb_AnnounceLineIsTheDiscoveryObject` and
@@ -836,7 +836,7 @@ placed before `writeWebDiscovery(workspace, disc)` (it keeps a non-zero
 - [x] **Step 5: Run the tests**
 
 ```bash
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-desktop-shell" && go build ./... && go vet ./internal/cli/ && go test -count=1 ./internal/cli/ -run "TestServeWeb|TestWebAnnounce" -v 2>&1 | grep -E "^(--- |ok|FAIL)|_test.go:[0-9]+:"
+cd "C:/path/to/Orchestra/.worktrees/feat-desktop-shell" && go build ./... && go vet ./internal/cli/ && go test -count=1 ./internal/cli/ -run "TestServeWeb|TestWebAnnounce" -v 2>&1 | grep -E "^(--- |ok|FAIL)|_test.go:[0-9]+:"
 ```
 
 Expected: all PASS.
@@ -857,8 +857,8 @@ expected FAIL "stdin was read without --announce". Restore.
 - [x] **Step 7: Verify and commit**
 
 ```bash
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-desktop-shell" && go build ./... && go vet ./... && go test -count=1 -timeout 300s ./internal/cli/... && echo GREEN || echo RED
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-desktop-shell" && git add internal/cli/web.go internal/cli/web_serve_test.go internal/cli/web_announce_test.go && git commit -m "feat(cli): orchestra web --announce — one JSON line on stdout, stdin EOF shuts down"
+cd "C:/path/to/Orchestra/.worktrees/feat-desktop-shell" && go build ./... && go vet ./... && go test -count=1 -timeout 300s ./internal/cli/... && echo GREEN || echo RED
+cd "C:/path/to/Orchestra/.worktrees/feat-desktop-shell" && git add internal/cli/web.go internal/cli/web_serve_test.go internal/cli/web_announce_test.go && git commit -m "feat(cli): orchestra web --announce — one JSON line on stdout, stdin EOF shuts down"
 ```
 
 ---
@@ -990,7 +990,7 @@ Windows (the `.ico` becomes the exe icon). Generate them from the existing logo
 with the Tauri CLI once, via npx (no repo dependency):
 
 ```bash
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-desktop-shell/ui/desktop/src-tauri" && npx --yes @tauri-apps/cli@^2 icon ../../web/static/logo.png -o icons 2>&1 | tail -3 && ls icons | head
+cd "C:/path/to/Orchestra/.worktrees/feat-desktop-shell/ui/desktop/src-tauri" && npx --yes @tauri-apps/cli@^2 icon ../../web/static/logo.png -o icons 2>&1 | tail -3 && ls icons | head
 ```
 
 Expected: `icons/32x32.png`, `128x128.png`, `128x128@2x.png`, `icon.icns`,
@@ -1235,7 +1235,7 @@ mod tests {
 - [x] **Step 3: Run to verify they fail**
 
 ```bash
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-desktop-shell/ui/desktop/src-tauri" && export PATH="$HOME/.cargo/bin:$PATH" && cargo test 2>&1 | grep -E "^test |panicked|not yet implemented|test result" | head -20
+cd "C:/path/to/Orchestra/.worktrees/feat-desktop-shell/ui/desktop/src-tauri" && export PATH="$HOME/.cargo/bin:$PATH" && cargo test 2>&1 | grep -E "^test |panicked|not yet implemented|test result" | head -20
 ```
 
 Expected: the first `cargo test` compiles the Tauri dependency tree (several
@@ -1327,7 +1327,7 @@ pub fn sidecar_candidates(exe_dir: Option<&Path>) -> Vec<PathBuf> {
 - [x] **Step 5: Run the tests**
 
 ```bash
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-desktop-shell/ui/desktop/src-tauri" && export PATH="$HOME/.cargo/bin:$PATH" && cargo test 2>&1 | grep -E "^test |test result"
+cd "C:/path/to/Orchestra/.worktrees/feat-desktop-shell/ui/desktop/src-tauri" && export PATH="$HOME/.cargo/bin:$PATH" && cargo test 2>&1 | grep -E "^test |test result"
 ```
 
 Expected: 10 tests, `test result: ok`.
@@ -1344,8 +1344,8 @@ Remove the `.filter(|p| is_dir(p))` on the pick result. Run
 - [x] **Step 7: Verify and commit**
 
 ```bash
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-desktop-shell/ui/desktop/src-tauri" && export PATH="$HOME/.cargo/bin:$PATH" && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test && cargo build && echo GREEN || echo RED
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-desktop-shell" && git add ui/desktop/src-tauri && git commit -m "feat(desktop): Tauri scaffold and the shell's pure decisions (boot.rs)"
+cd "C:/path/to/Orchestra/.worktrees/feat-desktop-shell/ui/desktop/src-tauri" && export PATH="$HOME/.cargo/bin:$PATH" && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test && cargo build && echo GREEN || echo RED
+cd "C:/path/to/Orchestra/.worktrees/feat-desktop-shell" && git add ui/desktop/src-tauri && git commit -m "feat(desktop): Tauri scaffold and the shell's pure decisions (boot.rs)"
 ```
 
 `boot` is a public module of the library crate, so clippy raises no
@@ -1628,7 +1628,7 @@ fn main() {
 ```
 
 ```bash
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-desktop-shell/ui/desktop/src-tauri" && export PATH="$HOME/.cargo/bin:$PATH" && cargo test 2>&1 | grep -E "^test |panicked|not yet implemented|test result" | head -20
+cd "C:/path/to/Orchestra/.worktrees/feat-desktop-shell/ui/desktop/src-tauri" && export PATH="$HOME/.cargo/bin:$PATH" && cargo test 2>&1 | grep -E "^test |panicked|not yet implemented|test result" | head -20
 ```
 
 Expected: the `Tail` unit tests and the four process tests panic with `not yet
@@ -1762,7 +1762,7 @@ impl Sidecar {
 - [x] **Step 4: Run the tests**
 
 ```bash
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-desktop-shell/ui/desktop/src-tauri" && export PATH="$HOME/.cargo/bin:$PATH" && cargo test 2>&1 | grep -E "^test |test result"
+cd "C:/path/to/Orchestra/.worktrees/feat-desktop-shell/ui/desktop/src-tauri" && export PATH="$HOME/.cargo/bin:$PATH" && cargo test 2>&1 | grep -E "^test |test result"
 ```
 
 Expected: all boot, `Tail` and process tests pass (`cargo test` builds the bin
@@ -1783,8 +1783,8 @@ expected FAIL "stderr tail was not captured". Restore.
 - [x] **Step 6: Verify and commit**
 
 ```bash
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-desktop-shell/ui/desktop/src-tauri" && export PATH="$HOME/.cargo/bin:$PATH" && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test && cargo build && echo GREEN || echo RED
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-desktop-shell" && git add ui/desktop/src-tauri && git commit -m "feat(desktop): sidecar start with PATH fallback, announce timeout, stderr tail, graceful stop"
+cd "C:/path/to/Orchestra/.worktrees/feat-desktop-shell/ui/desktop/src-tauri" && export PATH="$HOME/.cargo/bin:$PATH" && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test && cargo build && echo GREEN || echo RED
+cd "C:/path/to/Orchestra/.worktrees/feat-desktop-shell" && git add ui/desktop/src-tauri && git commit -m "feat(desktop): sidecar start with PATH fallback, announce timeout, stderr tail, graceful stop"
 ```
 
 ---
@@ -1952,7 +1952,7 @@ installed `tauri-plugin-dialog`, use `f.as_path().map(Path::to_path_buf)`
 - [x] **Step 2: Build, lint, test**
 
 ```bash
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-desktop-shell/ui/desktop/src-tauri" && export PATH="$HOME/.cargo/bin:$PATH" && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test 2>&1 | grep -E "test result|error" && cargo build && echo GREEN || echo RED
+cd "C:/path/to/Orchestra/.worktrees/feat-desktop-shell/ui/desktop/src-tauri" && export PATH="$HOME/.cargo/bin:$PATH" && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test 2>&1 | grep -E "test result|error" && cargo build && echo GREEN || echo RED
 ```
 
 Expected: GREEN.
@@ -1963,7 +1963,7 @@ Build the Go binary from the worktree (it has `--init`/`--announce`) and put it
 on `PATH` for the run — this exercises the development fallback:
 
 ```bash
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-desktop-shell" && S="C:/Users/KORSUN~1/AppData/Local/Temp/claude/c--Users-KorsunAndrii-Desktop-Project-Orchestra/6f5ca275-8033-4683-b237-1c4420a6f084/scratchpad" && mkdir -p "$S/bin" "$S/proj-b" && go build -o "$S/bin/orchestra.exe" ./cmd/orchestra && export PATH="$S/bin:$HOME/.cargo/bin:$PATH" && cd ui/desktop/src-tauri && USERPROFILE="$S/home" cargo run -- "$S/proj-b" 2> "$S/desktop.log" & sleep 25; tasklist | grep -iE "orchestra" ; cat "$S/desktop.log" | head -20; cat "$S/home/.orchestra/desktop.json"
+cd "C:/path/to/Orchestra/.worktrees/feat-desktop-shell" && S="/path/to/scratchpad" && mkdir -p "$S/bin" "$S/proj-b" && go build -o "$S/bin/orchestra.exe" ./cmd/orchestra && export PATH="$S/bin:$HOME/.cargo/bin:$PATH" && cd ui/desktop/src-tauri && USERPROFILE="$S/home" cargo run -- "$S/proj-b" 2> "$S/desktop.log" & sleep 25; tasklist | grep -iE "orchestra" ; cat "$S/desktop.log" | head -20; cat "$S/home/.orchestra/desktop.json"
 ```
 
 Expected: a window titled "Orchestra" showing the chat; the log has
@@ -1985,7 +1985,7 @@ cancel it; the app must exit 0 without a window.
 - [x] **Step 4: Commit**
 
 ```bash
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-desktop-shell" && git add ui/desktop/src-tauri && git commit -m "feat(desktop): the shell — pick or remember a project, start the core, open the window, stop cleanly"
+cd "C:/path/to/Orchestra/.worktrees/feat-desktop-shell" && git add ui/desktop/src-tauri && git commit -m "feat(desktop): the shell — pick or remember a project, start the core, open the window, stop cleanly"
 ```
 
 ---
@@ -2064,7 +2064,7 @@ if (fs.existsSync(targetDir)) {
 - [x] **Step 2: Run it and prove the shell prefers the bundled core**
 
 ```bash
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-desktop-shell" && export PATH="$HOME/.cargo/bin:$PATH" && node ui/desktop/scripts/build-sidecar.mjs && ls ui/desktop/src-tauri/binaries ui/desktop/src-tauri/target/debug | grep -i orchestra
+cd "C:/path/to/Orchestra/.worktrees/feat-desktop-shell" && export PATH="$HOME/.cargo/bin:$PATH" && node ui/desktop/scripts/build-sidecar.mjs && ls ui/desktop/src-tauri/binaries ui/desktop/src-tauri/target/debug | grep -i orchestra
 ```
 
 Expected: `orchestra-x86_64-pc-windows-msvc.exe` in `binaries/` and
@@ -2072,7 +2072,7 @@ Expected: `orchestra-x86_64-pc-windows-msvc.exe` in `binaries/` and
 of any `orchestra`** and confirm the fallback note does NOT appear:
 
 ```bash
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-desktop-shell/ui/desktop/src-tauri" && S="C:/Users/KORSUN~1/AppData/Local/Temp/claude/c--Users-KorsunAndrii-Desktop-Project-Orchestra/6f5ca275-8033-4683-b237-1c4420a6f084/scratchpad" && export PATH="$HOME/.cargo/bin:/usr/bin:/c/Windows/System32" && (which orchestra || echo "orchestra not on PATH — good") && USERPROFILE="$S/home" ./target/debug/orchestra-desktop.exe "$S/proj-b" 2> "$S/desktop2.log" & sleep 20; grep -c "using orchestra" "$S/desktop2.log" || echo "0 fallback notes — the bundled core was used"
+cd "C:/path/to/Orchestra/.worktrees/feat-desktop-shell/ui/desktop/src-tauri" && S="/path/to/scratchpad" && export PATH="$HOME/.cargo/bin:/usr/bin:/c/Windows/System32" && (which orchestra || echo "orchestra not on PATH — good") && USERPROFILE="$S/home" ./target/debug/orchestra-desktop.exe "$S/proj-b" 2> "$S/desktop2.log" & sleep 20; grep -c "using orchestra" "$S/desktop2.log" || echo "0 fallback notes — the bundled core was used"
 ```
 
 Close the window by hand. Expected: the window opened, `0 fallback notes`.
@@ -2080,7 +2080,7 @@ Close the window by hand. Expected: the window opened, `0 fallback notes`.
 - [x] **Step 3: Commit**
 
 ```bash
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-desktop-shell" && git add ui/desktop/scripts/build-sidecar.mjs && git commit -m "build(desktop): build-sidecar.mjs — the Go core next to the shell, named for the bundler"
+cd "C:/path/to/Orchestra/.worktrees/feat-desktop-shell" && git add ui/desktop/scripts/build-sidecar.mjs && git commit -m "build(desktop): build-sidecar.mjs — the Go core next to the shell, named for the bundler"
 ```
 
 ---
@@ -2138,7 +2138,7 @@ Append after the `vscode-extension` job:
 - [x] **Step 2: Validate the YAML locally**
 
 ```bash
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-desktop-shell" && python -c "import yaml,sys; d=yaml.safe_load(open('.github/workflows/ci.yml')); print(sorted(d['jobs'].keys()))" 2>/dev/null || node -e "console.log('no pyyaml; eyeball indentation')"; grep -nE "^  desktop:|working-directory: ui/desktop|cargo (fmt|clippy|test|build)" .github/workflows/ci.yml
+cd "C:/path/to/Orchestra/.worktrees/feat-desktop-shell" && python -c "import yaml,sys; d=yaml.safe_load(open('.github/workflows/ci.yml')); print(sorted(d['jobs'].keys()))" 2>/dev/null || node -e "console.log('no pyyaml; eyeball indentation')"; grep -nE "^  desktop:|working-directory: ui/desktop|cargo (fmt|clippy|test|build)" .github/workflows/ci.yml
 ```
 
 Expected: `desktop` listed among the jobs (or, without pyyaml, the four cargo
@@ -2147,7 +2147,7 @@ steps present under the job). The job itself runs on the first push.
 - [x] **Step 3: Commit**
 
 ```bash
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-desktop-shell" && git add .github/workflows/ci.yml && git commit -m "ci: desktop job — fmt, clippy, test, build on windows and ubuntu"
+cd "C:/path/to/Orchestra/.worktrees/feat-desktop-shell" && git add .github/workflows/ci.yml && git commit -m "ci: desktop job — fmt, clippy, test, build on windows and ubuntu"
 ```
 
 ---
@@ -2271,8 +2271,8 @@ file's tone:
 Every path named in the new prose must exist:
 
 ```bash
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-desktop-shell" && ls ui/desktop/scripts/build-sidecar.mjs ui/desktop/src-tauri/src/boot.rs ui/desktop/src-tauri/src/sidecar.rs docs/superpowers/specs/2026-09-09-desktop-shell-design.md && grep -n "desktop:" .github/workflows/ci.yml && echo refs-ok
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-desktop-shell" && git add ui/desktop/README.md docs/PROTOCOL.md README.md README.ru.md && git commit -m "docs: desktop shell — how it starts the core, --announce/--init, build and run"
+cd "C:/path/to/Orchestra/.worktrees/feat-desktop-shell" && ls ui/desktop/scripts/build-sidecar.mjs ui/desktop/src-tauri/src/boot.rs ui/desktop/src-tauri/src/sidecar.rs docs/superpowers/specs/2026-09-09-desktop-shell-design.md && grep -n "desktop:" .github/workflows/ci.yml && echo refs-ok
+cd "C:/path/to/Orchestra/.worktrees/feat-desktop-shell" && git add ui/desktop/README.md docs/PROTOCOL.md README.md README.ru.md && git commit -m "docs: desktop shell — how it starts the core, --announce/--init, build and run"
 ```
 
 ---
@@ -2282,7 +2282,7 @@ cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-desktop-shel
 - [x] **Step 1: Everything, once**
 
 ```bash
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-desktop-shell" && go build ./... && go vet ./... && go test -count=1 -timeout 300s ./... > /tmp/t-final.log 2>&1 && (cd ui/desktop/src-tauri && export PATH="$HOME/.cargo/bin:$PATH" && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test > /tmp/t-rust.log 2>&1) && node ui/web/scripts/check-web.mjs && node ui/web/scripts/adapter-test.mjs > /tmp/t-web.log 2>&1 && echo GREEN || echo RED
+cd "C:/path/to/Orchestra/.worktrees/feat-desktop-shell" && go build ./... && go vet ./... && go test -count=1 -timeout 300s ./... > /tmp/t-final.log 2>&1 && (cd ui/desktop/src-tauri && export PATH="$HOME/.cargo/bin:$PATH" && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test > /tmp/t-rust.log 2>&1) && node ui/web/scripts/check-web.mjs && node ui/web/scripts/adapter-test.mjs > /tmp/t-web.log 2>&1 && echo GREEN || echo RED
 ```
 
 Expected: GREEN. `internal/core` has a known flake under full-suite load — if
@@ -2291,7 +2291,7 @@ it is the only failure, re-run that test alone and confirm it passes.
 - [x] **Step 2: Tick every checkbox in this plan and commit it**
 
 ```bash
-cd "C:/Users/KorsunAndrii/Desktop/Project/Orchestra/.worktrees/feat-desktop-shell" && sed -i 's/^- \[ \] \*\*Step/- [x] **Step/' docs/superpowers/plans/2026-09-09-desktop-shell.md && git add docs/superpowers/plans/2026-09-09-desktop-shell.md && git commit -m "docs: desktop shell plan — all tasks done"
+cd "C:/path/to/Orchestra/.worktrees/feat-desktop-shell" && sed -i 's/^- \[ \] \*\*Step/- [x] **Step/' docs/superpowers/plans/2026-09-09-desktop-shell.md && git add docs/superpowers/plans/2026-09-09-desktop-shell.md && git commit -m "docs: desktop shell plan — all tasks done"
 ```
 
 Then request code review before merging (as part A did — the reviewer gets the

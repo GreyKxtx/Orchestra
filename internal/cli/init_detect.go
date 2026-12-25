@@ -26,7 +26,7 @@ func applyDetectedLocalServer(cfg *config.ProjectConfig, srv llm.LocalServer, ok
 	if !ok || cfg == nil || srv.APIBase == "" || len(srv.Models) == 0 {
 		return ""
 	}
-	cfg.LLM.APIBase = srv.APIBase
+	cfg.LLM.Provider, cfg.LLM.APIBase = llm.ProviderAt(srv.APIBase), srv.APIBase
 
 	ids := make([]string, 0, maxReportedModels)
 	for _, m := range srv.Models {

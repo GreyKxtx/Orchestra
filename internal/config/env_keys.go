@@ -42,8 +42,7 @@ type envRef struct {
 // expandEnvRefs resolves ${NAME} in every credential field. An unset variable
 // expands to nothing rather than staying as "${NAME}": that string would go
 // out as the bearer token and come back as an opaque 401.
-func (c *ProjectConfig) expandEnvRefs(dir string) {
-	lookup := envLookup(dir)
+func (c *ProjectConfig) expandEnvRefs(lookup func(string) string) {
 	expand := func(key, in string) string {
 		if !strings.Contains(in, "${") {
 			return in
@@ -67,6 +66,7 @@ func (c *ProjectConfig) expandEnvRefs(dir string) {
 		p.APIBase = expand("providers."+name+".api_base", p.APIBase)
 		c.Providers[name] = p
 	}
+	c.completeAddress() // whose key a variable holds depends on where it goes
 	_ = c.eachKeyField(func(f keyField) error {
 		if ref, ok := c.envRefs[f.name]; ok {
 			c.noteEnvRef(f, ref.literal, ref.resolved)

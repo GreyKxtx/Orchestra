@@ -138,17 +138,17 @@ function subagentMessage(ev) {
     type: /** @type {const} */ ("childLifecycle"),
     taskId: ev.task_id || "",
     parentToolCallId: ev.parent_tool_call_id,
+    parentTaskId: ev.parent_task_id,
+    depth: ev.depth,
+    subagentType: ev.subagent_type,
   };
   switch (ev.type) {
     case "child_queued":
-      return { ...about, phase: "queued", waitingFor: ev.waiting_for, reason: ev.reason };
+      return { ...about, phase: "queued", agent: ev.agent, content: ev.content, waitingFor: ev.waiting_for, reason: ev.reason };
     case "child_started":
       return {
         ...about,
         phase: "started",
-        parentTaskId: ev.parent_task_id,
-        depth: ev.depth,
-        subagentType: ev.subagent_type,
         tier: ev.tier,
         model: ev.model,
         agent: ev.agent,
@@ -159,9 +159,6 @@ function subagentMessage(ev) {
       return {
         ...about,
         phase: "done",
-        parentTaskId: ev.parent_task_id,
-        depth: ev.depth,
-        subagentType: ev.subagent_type,
         status: ev.status,
         error: ev.error,
         result: ev.content,

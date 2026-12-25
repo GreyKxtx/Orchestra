@@ -247,7 +247,11 @@ func (c *Core) editConfig(ctx context.Context) (e *configEdit, err error) {
 		<-c.cfgWriter
 		return nil, err
 	}
-	e = c.newConfigEdit()
+	if e, err = c.newConfigEdit(); err != nil {
+		release()
+		<-c.cfgWriter
+		return nil, err
+	}
 	e.close = func() {
 		release()
 		<-c.cfgWriter
@@ -258,25 +262,30 @@ func (c *Core) editConfig(ctx context.Context) (e *configEdit, err error) {
 
 // newConfigEdit is a change on the clone alone; the caller holds what keeps
 // the other writers out — editConfig, or runMu exclusively.
-func (c *Core) newConfigEdit() *configEdit {
+func (c *Core) newConfigEdit() (*configEdit, error) {
 	was := c.pinned()
 	e := &configEdit{c: c, was: was, close: func() {}}
 	base := was.cfg
-	// Saving writes the whole config: on top of one that another program has
-	// rewritten since, it would put the old values back. A running turn is
-	// what keeps the reload from having happened already.
+	// What another program wrote since is taken up with the change. A running
+	// turn is what keeps the reload from having happened already, or a mistake
+	// in the file: then the change begins from what is in effect, and the save
+	// writes the change alone.
 	if st, serr := os.Stat(c.configFilePath()); serr == nil && !st.ModTime().Equal(c.knownConfigMTime()) {
 		if fresh, lerr := config.Load(c.configFilePath()); lerr == nil {
 			base, e.rebased, e.reread = fresh, true, st.ModTime()
 		}
 	}
-	e.base, e.cfg = base, base.Clone()
-	return e
+	next, err := base.Edit(c.configFilePath())
+	if err != nil {
+		return nil, err
+	}
+	e.base, e.cfg = base, next
+	return e, nil
 }
 
 func (e *configEdit) done() { e.close() }
 
-// save writes the clone to .orchestra.yml. Before publish: it records on the
+// save writes what the change made to .orchestra.yml. Before publish: it records on the
 // clone where each key went, and a published config is not written to.
 func (e *configEdit) save() (bool, error) {
 	path := e.c.configFilePath()
@@ -286,7 +295,10 @@ func (e *configEdit) save() (bool, error) {
 	if err := saveConfigKeysOut(path, e.cfg); err != nil {
 		return false, err
 	}
-	e.c.noteConfigMTime()
+	// A file with something in it the core has not read stays to be reloaded.
+	if at, ok := e.cfg.SavedAt(); ok {
+		e.c.setConfigMTime(at)
+	}
 	e.reread = time.Time{}
 	return true, nil
 }
@@ -298,15 +310,16 @@ func (e *configEdit) check(persist bool) error {
 	path := e.c.configFilePath()
 	if persist && strings.TrimSpace(path) != "" {
 		if err := config.CheckSave(path, e.cfg); err != nil {
-			return fmt.Errorf("not saved, the config would not load: %w", err)
+			if strings.HasPrefix(err.Error(), "config not saved") {
+				return err
+			}
+			return fmt.Errorf("not saved: %w", err)
 		}
 	}
 	// Asked of the change itself too: an older fault in the files is met first
 	// and would hide a new one.
-	if err := e.cfg.Validate(); err != nil {
-		if was := e.base.Validate(); was == nil || was.Error() != err.Error() {
-			return fmt.Errorf("not taken, the config would not be valid: %w", err)
-		}
+	if err := config.NewFault(e.base, e.cfg); err != nil {
+		return fmt.Errorf("not taken, the config would not be valid: %w", err)
 	}
 	return nil
 }
@@ -322,6 +335,14 @@ func (e *configEdit) commit(persist bool) (persisted bool, err error) {
 	if persist {
 		persisted, err = e.save()
 	}
+	if err != nil && !strings.EqualFold(strings.TrimSpace(e.was.cfg.LLM.Provider), strings.TrimSpace(e.cfg.LLM.Provider)) {
+		// Another provider that the files do not name would be gone with the
+		// next start, and its key with it.
+		return false, err
+	}
+	if !persisted {
+		e.cfg.NotSaved(err != nil)
+	}
 	e.publish()
 	return persisted, err
 }
@@ -336,6 +357,9 @@ func (e *configEdit) saveOrDrop(persist bool) (persisted bool, err error) {
 		if persisted, err = e.save(); err != nil {
 			return false, err
 		}
+	}
+	if !persisted {
+		e.cfg.NotSaved(false)
 	}
 	e.publish()
 	return persisted, nil

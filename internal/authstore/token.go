@@ -24,6 +24,9 @@ var ErrNoToken = errors.New("authstore: no token stored")
 // rebuild an oauth2.Config for a silent refresh (TokenURL, ClientID,
 // ClientSecret) without re-running discovery on every process start.
 type Token struct {
+	// Provider is the one the login was made for (LLM providers). Several may
+	// share a client, so the client does not tell whose it is.
+	Provider     string    `json:"provider,omitempty"`
 	TokenURL     string    `json:"token_url"`
 	ClientID     string    `json:"client_id"`
 	ClientSecret string    `json:"client_secret,omitempty"`

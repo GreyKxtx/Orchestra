@@ -40,16 +40,17 @@
     Object.assign(prev, fields);
     subagentByTask.set(taskId, prev);
     let idx = subagents.findIndex((s) => s.taskId === taskId);
-    if (idx < 0 && prev.parentToolCallId) {
+    if (idx < 0 && prev.parentToolCallId && !prev.parentTaskId) {
       // Upgrade the generic tool-call row (created on task/task_spawn start)
-      // in place instead of appending a duplicate.
+      // in place instead of appending a duplicate. Only the turn's own calls
+      // have such rows: a Lead's call may have the same id.
       idx = subagents.findIndex((s) => !s.taskId && s.id === prev.parentToolCallId);
       // One that has not started is known by what its call asked for.
       const call = subagents[idx];
       if (call && prev.label === taskId) Object.assign(prev, { type: call.type, label: call.label, goal: call.goal });
     }
     const row = {
-      id: prev.parentToolCallId || taskId,
+      id: (!prev.parentTaskId && prev.parentToolCallId) || taskId,
       taskId,
       type: prev.type,
       label: prev.label,
@@ -76,6 +77,10 @@
     if (idx >= 0) subagents[idx] = row;
     else subagents.push(row);
     feedHelper(row);
+    // Those that wait for it name it, and they may have been heard of first.
+    for (const n of subagentByTask.values()) {
+      if (n.status === "waiting" && n.waitingFor?.includes(taskId)) feedHelper(n);
+    }
     renderSubagents();
   }
 
@@ -125,24 +130,34 @@
     return host;
   }
 
+  /**
+   * Where a subagent stands: the call and the subagent that started it, the
+   * turn, its role. Only what the event says: a later one may say less.
+   */
+  function subagentPlace(msg) {
+    const turn = msg.turnId || subagentByTask.get(msg.taskId)?.turn || (msg.quiet ? "" : feedTurn);
+    const place = { parentToolCallId: msg.parentToolCallId, turn, parentTaskId: msg.parentTaskId, depth: msg.depth, type: msg.subagentType };
+    return Object.fromEntries(Object.entries(place).filter(([, v]) => v));
+  }
+
+  /** What a subagent was asked for, whole and in a few words. */
+  function subagentAsked(msg) {
+    const goal = humanizeTaskLabel(msg.content || "");
+    return { goal, label: goal.length > 48 ? goal.slice(0, 45) + "…" : goal || msg.taskId };
+  }
+
   function handleChildLifecycle(msg) {
     const taskId = msg.taskId || "";
     if (!taskId) return;
     if (msg.phase === "started") {
-      const label = humanizeTaskLabel(msg.content || "");
       upsertSubagentTask(taskId, {
-        parentToolCallId: msg.parentToolCallId,
-        turn: msg.turnId || (msg.quiet ? "" : feedTurn),
-        parentTaskId: msg.parentTaskId || "",
-        depth: Number(msg.depth) || 0,
-        type: msg.subagentType || "agent",
+        ...subagentPlace(msg),
+        ...subagentAsked(msg),
         tier: msg.tier || "",
         model: msg.model || "",
         agent: msg.agent || "",
         waitingFor: [],
         waitReason: "",
-        label: label.length > 48 ? label.slice(0, 45) + "…" : label || taskId,
-        goal: label,
         startedAt: msg.at || Date.now(),
         endedAt: 0,
         status: "running",
@@ -151,29 +166,26 @@
       // A chat rebuilt from its log already has its blocks; no panel of its own.
       if (!msg.quiet) ensureSubagentToolsHost(taskId, msg.parentToolCallId);
     } else if (msg.phase === "queued") {
-      // Held back until the tasks whose files it overlaps are through.
-      const patch = {
+      // Held back: by a task it builds on or whose files it overlaps, or for
+      // want of a slot.
+      upsertSubagentTask(taskId, {
+        ...subagentPlace(msg),
+        ...(msg.content ? subagentAsked(msg) : {}),
+        ...(msg.agent ? { agent: msg.agent } : {}),
         status: "waiting",
         waitingFor: Array.isArray(msg.waitingFor) ? msg.waitingFor.map(String) : [],
         waitReason: String(msg.reason || ""),
-      };
-      if (msg.parentToolCallId) patch.parentToolCallId = msg.parentToolCallId;
-      upsertSubagentTask(taskId, patch);
+      });
     } else if (msg.phase === "done") {
       // "incomplete" was stopped with work left. What is not known to have
       // ended well did not: "timeout", "cancelled" and whatever comes later.
       // The person's stop is neither, and its reason is known: only the text
       // tells it, since an older core called it a timeout.
       const ended = msg.status === "done" || msg.status === "incomplete";
-      const halted = !ended && /(^|: )context canceled$/.test(String(msg.error || ""));
+      // Under the reason stands what the subagent had done by then.
+      const halted = !ended && /^([^\n]*: )?context canceled(\n|$)/.test(String(msg.error || ""));
       const st = halted ? "stopped" : ended ? msg.status : "error";
-      const patch = { status: st, endedAt: msg.at || Date.now(), waitingFor: [], waitReason: "" };
-      // Held back until its end, it was not told of before.
-      const known = subagentByTask.get(taskId);
-      if (!known?.parentToolCallId && msg.parentToolCallId) {
-        patch.parentToolCallId = msg.parentToolCallId;
-        patch.turn = known?.turn || msg.turnId || (msg.quiet ? "" : feedTurn);
-      }
+      const patch = { ...subagentPlace(msg), status: st, endedAt: msg.at || Date.now(), waitingFor: [], waitReason: "" };
       if (msg.result) patch.result = String(msg.result);
       if (st !== "done" && !halted) {
         patch.error = String(msg.error || (st === "error" && msg.status !== "error" && msg.status) || "");
@@ -675,6 +687,18 @@
     return [...(messagesEl?.querySelectorAll(".st-helper") || [])].find((h) => h.dataset.taskId === taskId) || null;
   }
 
+  /** A subagent as another one names it: its role and what it was asked for. */
+  function subagentNamed(id) {
+    const node = subagentByTask.get(id);
+    return [subagentRoleName(node?.type || "agent"), !node || node.label === id ? "" : node.label].filter(Boolean).join(" · ");
+  }
+
+  /** Whom one that is held back still waits for: the first, and how many more. */
+  function subagentsAhead(node) {
+    const ids = (node.waitingFor || []).filter((id) => subagentByTask.has(id) && !subagentByTask.get(id).endedAt);
+    return ids.length ? subagentNamed(ids[0]) + (ids.length > 1 ? " +" + (ids.length - 1) : "") : "";
+  }
+
   /** A subagent is told of beside the call that started it, by its task. */
   function feedHelper(node) {
     let line = feedLine(node.taskId);
@@ -704,7 +728,8 @@
     };
     say("st-who", subagentRoleName(node.type || "agent"));
     say("st-what", node.label || node.taskId);
-    say("st-state", i18n("subagents.status." + status));
+    const ahead = status === "waiting" ? subagentsAhead(node) : "";
+    say("st-state", ahead ? i18n("subagents.waits_for", { who: ahead }) : i18n("subagents.status." + status));
     line.classList.toggle("st-alive", status === "running" || status === "waiting");
     line.classList.toggle("st-bad", status === "error" || status === "incomplete");
     feedKeep(block);

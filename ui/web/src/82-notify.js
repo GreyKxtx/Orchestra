@@ -17,7 +17,12 @@
   // Only the chat's name and what is wanted: a command, a file or an answer may be
   // read by whoever stands beside the screen.
   //
-  // Settings, both on unless "0": notify.ask, notify.done.
+  //   notices.system()                           what the system does of it, for the settings page
+  //   notices.setSystem(on)                      asks the browser, if it has to be asked
+  //
+  // Settings, both on unless "0": notify.ask, notify.done. notify.system is "off"
+  // when the person wants none outside the window; "no" and "yes" are what the
+  // browser answered.
 
   // The search takes every press of the window while it is open: a card that comes
   // meanwhile stands there once it is closed.
@@ -37,6 +42,8 @@
     let waiting = 0;
     /** What came while the search was open. @type {Notice[]} */
     let held = [];
+    /** What is over and found no room beside three cards that wait. @type {Notice[]} */
+    let behind = [];
     /** @type {{events: Notice[], node: any, close: () => void, wait: () => void}[]} */
     let cards = [];
 
@@ -128,6 +135,15 @@
       const events = pick(held, looks());
       held = [];
       if (events.length) addCard(events, say(events));
+      showBehind();
+    }
+
+    /** There may be room again for what is over. */
+    function showBehind() {
+      if (!behind.length || cards.length >= MOST || search.isOpen()) return;
+      const events = pick(behind, looks());
+      behind = [];
+      if (events.length) addCard(events, say(events));
     }
 
     const URGENT = ["permission", "question", "plan", "edits", "failed", "done"];
@@ -170,10 +186,13 @@
     function addCard(events, words) {
       const same = (e) => events.some((n) => n.projectId === e.projectId && n.sessionId === e.sessionId);
       for (const old of cards.slice()) if (old.events.every(same)) old.close();
+      // The chat has something newer to say.
+      behind = behind.filter((e) => !same(e));
       while (cards.length >= MOST) {
         const finished = cards.find((c) => c.events.every(isOver));
-        // One that waits for the person stays, whatever else has ended since.
-        if (!finished && events.every(isOver)) return;
+        // One that waits for the person stays, whatever else has ended since:
+        // that is told as soon as one of them has gone.
+        if (!finished && events.every(isOver)) return void behind.push(...events);
         (finished || cards[0]).close();
       }
 
@@ -199,10 +218,12 @@
           if (!cards.includes(card)) return;
           cards = cards.filter((c) => c !== card);
           // The keys go on in the chat and not nowhere.
-          const held = node.contains?.(document.activeElement);
+          const hadFocus = node.contains?.(document.activeElement);
           node.remove();
-          if (held) document.getElementById("input")?.focus();
+          if (hadFocus) document.getElementById("input")?.focus();
           sink();
+          // Later: a card closed to make room for another leaves none.
+          queueMicrotask(showBehind);
         },
         /** It goes by itself, once somebody has had the time to see it. */
         wait() {
@@ -231,6 +252,7 @@
     /** The person came to the chat, or somebody answered. */
     function changed() {
       const front = looks();
+      behind = behind.filter((e) => stands(e) && !(front && shown(e)));
       for (const card of cards.slice()) {
         if (card.events.every((e) => !stands(e) || (front && shown(e)))) card.close();
       }
@@ -245,6 +267,7 @@
 
     /** @param {Notice[]} events @param {{what: string, who: string}} words */
     async function outside(events, words) {
+      if (prefs.get("notify.system", "") === "off") return;
       const plugin = window.__TAURI__?.notification?.sendNotification;
       try {
         // Its page may send and may not ask: the desktop has no question to put.
@@ -273,7 +296,7 @@
      * the port is a new one at every start.
      */
     function askLater() {
-      if (willAsk || prefs.get("notify.system", "") === "no") return;
+      if (willAsk || ["no", "off"].includes(prefs.get("notify.system", ""))) return;
       willAsk = true;
       const ask = async () => {
         if (!willAsk) return;
@@ -287,7 +310,32 @@
       document.addEventListener("click", () => void ask(), { once: true, capture: true });
     }
 
-    return { asked, ended, changed, reachable };
+    /** "app" shows notices without a question, "browser" asks the person first, "none" has none. */
+    function place() {
+      if (window.__TAURI__) return window.__TAURI__.notification?.sendNotification ? "app" : "none";
+      return typeof window.Notification === "function" ? "browser" : "none";
+    }
+
+    function system() {
+      const where = place();
+      const may = where === "browser" ? window.Notification.permission : where === "app" ? "granted" : "";
+      return { where, on: may === "granted" && prefs.get("notify.system", "") !== "off", refused: may === "denied" };
+    }
+
+    /** Called for a press of the person: the browser asks at no other time. @param {boolean} on */
+    async function setSystem(on) {
+      const where = place();
+      if (where === "none") throw new Error(i18n("ntf.none"));
+      willAsk = false;
+      if (on && where === "browser" && window.Notification.permission !== "granted") {
+        const said = await Promise.resolve(window.Notification.requestPermission()).catch(() => "default");
+        if (said === "denied") throw new Error(i18n("ntf.refused"));
+        if (said !== "granted") throw new Error(i18n("ntf.unanswered"));
+      }
+      await prefs.save("notify.system", on ? "yes" : "off");
+    }
+
+    return { asked, ended, changed, reachable, system, setSystem };
   }
 
   const notices = createNotices();
