@@ -7,7 +7,7 @@ type Summary struct {
 	Models []ModelUse // by provider, then model
 	Total  Entry
 	// Since is the start of the period, or the first record if that is later:
-	// before it nothing was counted.
+	// nothing older is on record.
 	Since time.Time
 }
 

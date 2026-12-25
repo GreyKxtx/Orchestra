@@ -22,7 +22,7 @@ var usageCmd = &cobra.Command{
 	Use:   "usage",
 	Short: "Show token usage and cost summary from .orchestra/usage.jsonl",
 	Long: `Reads .orchestra/usage.jsonl (written by every apply / session.message run)
-and prints aggregate totals plus a per-model breakdown.
+and the file rotated before it, usage.jsonl.1, and prints aggregate totals plus a per-model breakdown.
 
 By default aggregates every recorded run. Use --last N to limit to the most
 recent N records. --json emits the parsed records and aggregate as JSON.`,

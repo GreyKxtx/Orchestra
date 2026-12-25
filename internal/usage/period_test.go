@@ -1,6 +1,9 @@
 package usage
 
 import (
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -83,4 +86,51 @@ func TestSummarize_UndatedRecordIsInNoPeriod(t *testing.T) {
 			t.Errorf("from %v: %+v", from, got)
 		}
 	}
+}
+
+func TestLoad_ReadsTheRotatedFileToo(t *testing.T) {
+	root := t.TempDir()
+	write := func(name string, records ...Record) {
+		t.Helper()
+		path := filepath.Join(root, ".orchestra", name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		var data []byte
+		for _, r := range records {
+			line, err := json.Marshal(r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			data = append(append(data, line...), '\n')
+		}
+		if err := os.WriteFile(path, data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	load := func(want ...string) []Record {
+		t.Helper()
+		got, err := Load(root)
+		if err != nil || len(got) != len(want) {
+			t.Fatalf("got %+v, %v, want %v", got, err, want)
+		}
+		for i, r := range got {
+			if r.RunID != want[i] {
+				t.Errorf("%d: got %s, want %s", i, r.RunID, want[i])
+			}
+		}
+		return got
+	}
+	const first, second, third = "2026-09-03T00:00:00Z", "2026-09-10T00:00:00Z", "2026-09-20T00:00:00Z"
+	write("usage.jsonl.1", run(first, spent("a", 1, 1)), run(second, spent("a", 2, 1)))
+	load(first, second) // right after a rotation there is no other file
+	write("usage.jsonl", run(third, spent("a", 4, 1)))
+	s := Summarize(load(first, second, third), september)
+	if s.Total.TotalTokens != 7 || s.Since.Format(time.RFC3339) != first {
+		t.Errorf("got %+v", s)
+	}
+	if err := os.Remove(filepath.Join(root, ".orchestra", "usage.jsonl.1")); err != nil {
+		t.Fatal(err)
+	}
+	load(third)
 }

@@ -20,11 +20,24 @@ type Record struct {
 	Totals     Entry   `json:"totals"`
 }
 
-// Load parses every line of <projectRoot>/.orchestra/usage.jsonl. Returns an
-// empty slice when the file does not exist. Malformed lines are skipped with
-// no error so partial files (e.g. crashed run) stay readable.
+// Load parses every line of <projectRoot>/.orchestra/usage.jsonl and of
+// usage.jsonl.1 before it, the file the Tracker rotated away. Returns an empty
+// slice when neither exists. Malformed lines are skipped with no error so
+// partial files (e.g. crashed run) stay readable.
 func Load(projectRoot string) ([]Record, error) {
 	path := filepath.Join(projectRoot, ".orchestra", "usage.jsonl")
+	older, err := loadFile(path + ".1")
+	if err != nil {
+		return nil, err
+	}
+	newer, err := loadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	return append(older, newer...), nil
+}
+
+func loadFile(path string) ([]Record, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		if os.IsNotExist(err) {
