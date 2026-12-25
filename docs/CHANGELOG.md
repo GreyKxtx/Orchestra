@@ -13,6 +13,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **One set of rules for text from outside.** Web pages, MCP results and errors, and notes and results of agents that read them go through `internal/defuse` before the model sees them. The mark around them stays whole when a long result is shortened. Files of the project reach the model as they are.
 - **MCP tools need plain names**: letters, digits and `_ - . / :`, up to 128. A tool with another name is left out, and stderr says so.
 
+### Changed — secrets in logs (2026-12)
+
+- **Logs and telemetry recognise more kinds of secrets**: private keys, JSON web tokens, passwords in addresses, Basic headers, and the key forms of the known providers of models, clouds, code hosting, payments and messages.
+- **What is written stays readable.** A line of JSON is still JSON after it, and commit hashes and request ids stay.
+
 ### Added — access levels (2026-12)
 
 - **A turn can be given an access level**: `session.message` takes `access`. `ask` keeps edits waiting and asks about every command; `auto` acts at once and asks about risky commands and the web; `full` asks only before something leaves the machine. No level lifts a deny rule or the question after untrusted text.
