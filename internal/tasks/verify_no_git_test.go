@@ -11,7 +11,8 @@ import (
 
 // go asks git about the repository to stamp a program it builds, and git reads
 // the project's own .git/config for that. A verification builds to see whether
-// the code compiles, so it starts no git.
+// the code compiles, so it starts no git, nor does the
+// language server it asks. Our own question about the filters is not one of those.
 func TestAWorkersVerificationStartsNoGit(t *testing.T) {
 	root := stagedModule(t).WorkspaceRoot()
 	for rel, text := range map[string]string{
@@ -29,22 +30,20 @@ func TestAWorkersVerificationStartsNoGit(t *testing.T) {
 	}
 	stub := t.TempDir()
 	called := filepath.Join(stub, "called")
-	name, script := "git", "#!/bin/sh\necho \"$@\" >> '"+called+"'\n"
+	name, script := "git", "#!/bin/sh\ncase \"$*\" in *filter*) exit 1;; esac\necho \"$@\" >> '"+called+"'\n"
 	if runtime.GOOS == "windows" {
-		name, script = "git.cmd", "@echo %* >> \""+called+"\"\r\n"
+		name, script = "git.cmd", "@echo %* | findstr filter >nul && exit /b 1\r\n@echo %* >> \""+called+"\"\r\n"
 	}
 	if err := os.WriteFile(filepath.Join(stub, name), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", stub+string(os.PathListSeparator)+os.Getenv("PATH"))
 
-	off := false
 	for where, opts := range map[string]tools.RunnerOptions{
 		"the project":              {},
 		"a preview without a copy": {DryRun: true, BlockExecInDryRun: true},
 		"a preview's copy":         {DryRun: true, BlockExecInDryRun: true, ShadowExec: true},
 	} {
-		opts.LSP.Enabled = &off // a language server runs go by itself
 		r, err := tools.NewRunner(root, opts)
 		if err != nil {
 			t.Fatal(err)

@@ -88,6 +88,11 @@ const noLazyFetch = "GIT_NO_LAZY_FETCH=1"
 // with SafeArgs in it and the repository's filters off. Settings the user
 // passes the same way stay.
 func SafeEnv(ctx context.Context, dir string) ([]string, error) {
+	return SafeEnvOver(ctx, dir, os.Environ())
+}
+
+// SafeEnvOver is SafeEnv over an environment of the caller's.
+func SafeEnvOver(ctx context.Context, dir string, env []string) ([]string, error) {
 	off, err := repositoryFilters(ctx, dir)
 	if err != nil && !errors.Is(err, exec.ErrNotFound) {
 		return nil, err
@@ -96,7 +101,7 @@ func SafeEnv(ctx context.Context, dir string) ([]string, error) {
 		{"core.fsmonitor", "false"},
 		{"safe.bareRepository", "explicit"},
 	}, off...)
-	return append(withConfig(os.Environ(), settings), noLazyFetch), nil
+	return append(withConfig(env, settings), noLazyFetch), nil
 }
 
 type setting struct{ key, value string }
@@ -107,7 +112,12 @@ func withConfig(env []string, settings []setting) []string {
 	if len(settings) == 0 {
 		return env
 	}
-	n, _ := strconv.Atoi(os.Getenv("GIT_CONFIG_COUNT"))
+	n := 0
+	for _, kv := range env {
+		if count, ok := strings.CutPrefix(kv, "GIT_CONFIG_COUNT="); ok {
+			n, _ = strconv.Atoi(count) // the last one counts
+		}
+	}
 	for i, s := range settings {
 		env = append(env,
 			fmt.Sprintf("GIT_CONFIG_KEY_%d=%s", n+i, s.key),
