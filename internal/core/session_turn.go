@@ -373,10 +373,16 @@ func (t *sessionTurn) fillEmptyCheckpoint() error {
 		return nil
 	}
 	start, asked := t.recorded.TurnStart, promptpkg.UserQueryBlock(t.query)
-	if start != len(t.history) && (start != len(t.history)-1 || t.history[start].Content != asked) {
+	var note []llm.Message
+	if n := len(t.history); start == n-2 && strings.HasPrefix(t.history[start+1].Content, pendingNoteOpen) {
+		// The turn was told of the edits that waited when it began (prepare).
+		note = t.history[start+1:]
+	}
+	if end := start + len(note); end != len(t.history) && (end != len(t.history)-1 || t.history[start].Content != asked) {
 		return protocol.NewError(protocol.InvalidParams, fmt.Sprintf("resume %q: its checkpoint has no conversation and the chat has changed since; there is nothing to resume", t.id), nil)
 	}
 	t.resumed.History = append(append([]llm.Message(nil), t.history[:start]...), llm.Message{Role: llm.RoleUser, Content: asked})
+	t.resumed.History = append(t.resumed.History, note...)
 	if source := taintOfOlder(t.resumed); source != "" {
 		t.recorded.Tainted = source
 	}
