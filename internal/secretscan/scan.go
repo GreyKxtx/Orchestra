@@ -6,6 +6,12 @@
 // the value has a known form or is a long random string, it does not see
 //   - a value handed to a call: Setenv("API_TOKEN", "v");
 //   - a second literal behind a fallback: token || "v" || "w" is hidden up to "v";
+//   - a literal behind a name and one more operand, when no name of a secret is
+//     given the result: return env.API_TOKEN || opts.t || "v";
+//   - the same behind a call with a default of its own: return get("API_TOKEN", "") or "v";
+//   - the same behind a name in braces: return $ENV{API_TOKEN} || "v";
+//   - a literal given only where there is none yet: token ??= "v", token ||= "v";
+//   - what a block returns: ENV.fetch("API_TOKEN") { "v" };
 //   - a value compared with: password == "v";
 //   - the text of an XML element: <password>v</password>;
 //   - a name and its value in fields of their own: {"name": "API_TOKEN", "value": "v"};
@@ -312,7 +318,9 @@ func (l language) fallback(after, before string) []int {
 
 // isCondition says whether the name at the end of a line is a part of a
 // condition: !token, a === token, if (token. The argument of a call is not,
-// wherever the call stands, and neither is what follows the condition.
+// wherever the call stands, and neither is what follows the condition. A
+// default in parentheses that something is compared with is a value as well:
+// key === (token || "literal").
 func isCondition(before string) bool {
 	if reNegated.MatchString(before[max(0, len(before)-96):]) { // near by: it is asked for every name
 		return true
@@ -325,11 +333,12 @@ func isCondition(before string) bool {
 	if reStatement.MatchString(head) {
 		return false
 	}
-	var calls []bool // of the parentheses that are open: does a call open them
+	var calls []bool // of the parentheses that are open: do they hold a value
 	for i := range len(head) {
 		switch head[i] {
 		case '(':
-			calls = append(calls, i > 0 && (isLetter(head[i-1]) || isDigit(head[i-1]) || strings.IndexByte("_>", head[i-1]) >= 0))
+			call := i > 0 && (isLetter(head[i-1]) || isDigit(head[i-1]) || strings.IndexByte("_>", head[i-1]) >= 0)
+			calls = append(calls, call || reCompares.MatchString(head[max(0, i-16):i]))
 		case ')':
 			if len(calls) > 0 {
 				calls = calls[:len(calls)-1]
@@ -395,17 +404,18 @@ var (
 	// What a line has before a name whose value goes to something.
 	reGiven = regexp.MustCompile("(?:(?:^|[^=!<>])=|:)[ \\t]*[\\w.$?(\\[\"'`| ]*$")
 	// What code has before a name that it only asks about.
-	reNegated = regexp.MustCompile("(?:!|[=!~<>]=|(?:^|[^=\\-])[<>][ \\t]|\\b(?:not|is|in|eq|ne)[ \\t])[ \\t]*\\(*(?:[\\w.$?@\\[\\]:\\-]|->|\\(\\))*(?:[\\[(][\"'`])?[\\w.\\-]*$")
-	reIf      = regexp.MustCompile(`^[ \t]*(?:\}[ \t]*)?(?:else[ \t]+)?(?:if|elif|elsif|elseif|unless|while|until)\b`)
+	reNegated  = regexp.MustCompile("(?:(?:!|(?:^|[^s \\t]|[^i]s)[ \\t]*\\bnot[ \\t])[ \\t]*\\(*|(?:[=!~<>]=|(?:^|[^=\\-])[<>][ \\t]|\\b(?:is[ \\t]+not|is|in|eq|ne)[ \\t])[ \\t]*)(?:[\\w.$?@\\[\\]:\\-]|->|\\(\\))*(?:[\\[(][\"'`])?[\\w.\\-]*$")
+	reCompares = regexp.MustCompile(`(?:[=!~<>]=|[<>]|\b(?:is[ \t]+not|is|in|eq|ne))[ \t]*$`)
+	reIf       = regexp.MustCompile(`^[ \t]*(?:\}[ \t]*)?(?:else[ \t]+)?(?:if|elif|elsif|elseif|unless|while|until)\b`)
 	// Behind these the condition is over.
 	reStatement = regexp.MustCompile(`\b(?:return|throw|yield|then|do)\b|[{;]|[^=!<>~]=(?:[^=~>]|$)`)
 	reAfterIf   = regexp.MustCompile(`^[ \t]*[\w$@]`)
 	reAndOr     = regexp.MustCompile(`^[ \t]*(?:and|or|is|in|not|eq|ne)\b`)
 	// getenv("name
 	reGetter   = regexp.MustCompile("\\([\"'`][\\w.\\-]*$")
-	reCompared = regexp.MustCompile(`^[ \t]*(?:\r?\n[ \t]*)?(?:[=!~]=|=~|<|>|(?:not[ \t]+)?in\b|!in\b|is\b|eq\b|ne\b)`)
+	reCompared = regexp.MustCompile(`^[ \t]*(?:[=!~]=|=~|<|>|(?:not[ \t]+)?in\b|!in\b|is\b|eq\b|ne\b)`)
 	// A name in quotes that begins a line or follows a bracket or a comma.
-	rePairName = regexp.MustCompile(`(?:^[ \t>]*|[{,][ \t]*)"[\w.\-]+$`)
+	rePairName = regexp.MustCompile(`(?:^[ \t>]*|[{,][ \t]*)["'][\w.\-]+$`)
 	rePlus     = regexp.MustCompile("^[ \\t]*\\+[ \\t]*(?:\\r?\\n[ \\t]*)?[\"'`]")
 
 	reAssign    = regexp.MustCompile(`^["']?[ \t]*(?:=>|:=|\?=|[:=])[ \t]*`)
