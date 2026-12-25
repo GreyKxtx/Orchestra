@@ -61,3 +61,63 @@ func TestRead_ChoosesTheFileMemoryReads(t *testing.T) {
 		}
 	}
 }
+
+// Texts a person does not write on purpose and an editor or an import makes.
+func TestRead_OddTextsAreJudgedAsMemoryDoes(t *testing.T) {
+	const bom = "\ufeff"
+	texts := map[string]string{
+		"an indented line":        "    # indented",
+		"a tab":                   "\n\n\t# indented\n",
+		"a small indent":          "  # Title\n",
+		"a mark after a line":     "\n" + bom + "# Title",
+		"two marks":               bom + bom + "# Title",
+		"two marks and no text":   bom + bom,
+		"a mark in a line":        "# Title\n" + bom + "\n",
+		"a space and a mark":      " " + bom + "## About\n",
+		"imports a title":         "@import title.md",
+		"imports bare topics":     "# Mine\n@import bare.md",
+		"imports an adopted one":  "@import adopted.md",
+		"imports text":            "@import text.md",
+		"imports nothing there":   "@import missing.md",
+		"imports a title in ours": projectdoc.Marker + "\n## About\n\n@import title.md\n",
+	}
+	for name, text := range texts {
+		for _, fallback := range []string{"", "# Claude", "RULES", "@import title.md", "    # indented"} {
+			for _, file := range []string{"ORCHESTRA.md", "AGENTS.md"} {
+				root := t.TempDir()
+				for n, s := range map[string]string{file: text, "CLAUDE.md": fallback,
+					"title.md": "# Only a title", "bare.md": "## About\n\n## Stack\n", "adopted.md": projectdoc.Marker + "\n## About\n", "text.md": "Text."} {
+					if err := os.WriteFile(filepath.Join(root, n), []byte(s), 0o644); err != nil {
+						t.Fatal(err)
+					}
+				}
+				st, err := projectdoc.Open(root).Read()
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, read := memory.FindProjectInstructions(root); st.File != read {
+					t.Errorf("%s in %s beside %q: the store says %q, memory reads %q", name, file, fallback, st.File, read)
+				}
+			}
+		}
+	}
+}
+
+// An indented line is code, and a file that imports only headings says no more
+// than they do.
+func TestRead_IndentAndImport(t *testing.T) {
+	for text, want := range map[string]string{"    # indented": "ORCHESTRA.md", "@import docs.md": "CLAUDE.md"} {
+		root := t.TempDir()
+		for n, s := range map[string]string{"ORCHESTRA.md": text, "docs.md": "# Only a title", "CLAUDE.md": "RULES"} {
+			if err := os.WriteFile(filepath.Join(root, n), []byte(s), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if st, err := projectdoc.Open(root).Read(); err != nil || st.File != want {
+			t.Errorf("%q: %q, %v", text, st.File, err)
+		}
+		if _, read := memory.FindProjectInstructions(root); read != want {
+			t.Errorf("%q: memory reads %q", text, read)
+		}
+	}
+}

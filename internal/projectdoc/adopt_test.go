@@ -254,7 +254,7 @@ func FuzzAdoptText(f *testing.F) {
 		f.Add([]byte(s))
 	}
 	f.Fuzz(func(t *testing.T, data []byte) {
-		d, err := adoptText(source{FileName, data}, "en")
+		d, err := adoptText(source{name: FileName, data: data}, "en")
 		if err != nil {
 			if openFence(string(data)).mark == "" {
 				t.Fatalf("%q is refused: %v", data, err)

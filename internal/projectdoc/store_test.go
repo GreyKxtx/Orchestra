@@ -443,6 +443,11 @@ func TestRead_HeadingsAloneHideNothing(t *testing.T) {
 
 	s, st := openProject(t, map[string]string{FileName: Marker + "\n" + own, "CLAUDE.md": rules})
 	var asks *ReplacesError
+	imports, before := openProject(t, map[string]string{FileName: Marker + "\n@import docs.md\n\n## About\n", "docs.md": "# Title", "CLAUDE.md": rules})
+	if _, err := imports.SetTopic(TopicAbout, "A tool.", Write{Hash: before.Hash}); !errors.As(err, &asks) {
+		t.Errorf("the first text beside an import of headings takes the place of CLAUDE.md unasked: %v", err)
+	}
+	asks = nil
 	if _, err := s.SetTopic(TopicAbout, "A tool.", Write{Hash: st.Hash}); !errors.As(err, &asks) || asks.File != "CLAUDE.md" {
 		t.Errorf("the first text takes the place of CLAUDE.md unasked: %v", err)
 	}

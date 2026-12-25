@@ -39,6 +39,12 @@ func TestModal_LessonRuleRender(t *testing.T) {
 			t.Fatalf("lesson_rule modal missing %q:\n%s", want, out)
 		}
 	}
+	// Only the core knows the file, and a long question keeps it: it is the end.
+	long := NewPermissionModal("", strings.Repeat("ошибка ", 60)+"— добавить правило в CLAUDE.md?", "lesson_rule")
+	long.SetSize(80)
+	if out := long.Render(); !strings.Contains(out, "CLAUDE.md") || strings.Contains(out, "ORCHESTRA.md") {
+		t.Errorf("the question is about another file:\n%s", out)
+	}
 	if strings.Contains(out, "Language server") || strings.Contains(out, "Разрешение shell") {
 		t.Fatal("lesson_rule modal must not fall through to the shell/LSP titles")
 	}

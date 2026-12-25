@@ -10,6 +10,8 @@ import (
 
 	"github.com/orchestra/orchestra/internal/agent/working"
 	"github.com/orchestra/orchestra/internal/lessons"
+	"github.com/orchestra/orchestra/internal/memory"
+	"github.com/orchestra/orchestra/internal/projectdoc"
 	"github.com/orchestra/orchestra/internal/tools"
 )
 
@@ -253,5 +255,54 @@ func TestRecordTurnLesson_NeedsASession(t *testing.T) {
 	// One-shot `apply` runs have no session and no continuity to learn into.
 	if got := readEngineeringLessons(t, root); got != "" {
 		t.Fatalf("sessionless run must not write lessons, got: %s", got)
+	}
+}
+
+// The person says yes to one file: the question names the one the rule goes
+// into, in the language they write in.
+func TestRecordTurnLesson_TheQuestionNamesTheRulesFile(t *testing.T) {
+	for name, tc := range map[string]struct {
+		files   map[string]string
+		russian bool
+		want    string
+	}{
+		"none yet":            {nil, false, "ORCHESTRA.md"},
+		"headings beside one": {map[string]string{"ORCHESTRA.md": "# P\n\n## Code rules\n", "CLAUDE.md": "RULES"}, false, "CLAUDE.md"},
+		"another agent's":     {map[string]string{"AGENTS.md": "RULES"}, true, "AGENTS.md"},
+		"only the local one":  {map[string]string{"ORCHESTRA.local.md": "MINE"}, true, "ORCHESTRA.local.md"},
+		"the project's own":   {map[string]string{"ORCHESTRA.md": "RULES", "CLAUDE.md": "THEIRS"}, true, "ORCHESTRA.md"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a, root := newLessonAgent(t, ModeBuild)
+			a.userSpeaksRussian = tc.russian
+			for n, text := range tc.files {
+				if err := os.WriteFile(filepath.Join(root, n), []byte(text), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var res *Result
+			for range lessons.RuleSuggestThreshold {
+				a.working = working.New("wire the weather panel into the sidebar")
+				a.working.ObserveTool("edit", json.RawMessage(`{"path":"src/App.jsx"}`), nil, errors.New("StaleContent: search block not found"))
+				res = &Result{}
+				a.recordTurnLesson(res)
+			}
+			if res.RuleSuggestion == nil {
+				t.Fatal("no suggestion")
+			}
+			ask := "add a rule to " + tc.want + "?"
+			if tc.russian {
+				ask = "добавить правило в " + tc.want + "?"
+			}
+			if !strings.HasSuffix(res.RuleSuggestion.Text, ask) {
+				t.Errorf("asks %q", res.RuleSuggestion.Text)
+			}
+			if err := projectdoc.Open(root).AddRule(res.RuleSuggestion.RuleLine, memory.InstructionsFile(root)); err != nil {
+				t.Fatal(err)
+			}
+			if data, err := os.ReadFile(filepath.Join(root, tc.want)); err != nil || !strings.Contains(string(data), "src/App.jsx") {
+				t.Errorf("the rule is not in %s: %q, %v", tc.want, data, err)
+			}
+		})
 	}
 }

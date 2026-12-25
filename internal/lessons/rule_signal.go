@@ -10,7 +10,7 @@ import (
 )
 
 // RuleSuggestThreshold is how many times the same anti-pattern must repeat
-// on the same file before a human-facing "add a rule to ORCHESTRA.md?"
+// on the same file before a human-facing "add a rule?"
 // suggestion fires.
 //
 // This is deliberately separate from PromoteSuggestThreshold (signals.go):
@@ -82,13 +82,17 @@ func ClearRuleSignal(projectRoot, dept, key string) {
 }
 
 // FormatRuleSuggestion is the human-facing chat prompt offering to turn a
-// repeated anti-pattern into a project instruction.
-func FormatRuleSuggestion(file string, count int, verify string) string {
-	return fmt.Sprintf("%d× повторилась одна и та же ошибка на %s: %q — добавить правило в ORCHESTRA.md?",
-		count, file, clipLine(verify, 120))
+// repeated anti-pattern into a project instruction. rulesFile is where the rule
+// goes (projectdoc.Store.RuleFile).
+func FormatRuleSuggestion(file string, count int, verify, rulesFile string, russian bool) string {
+	format := "%d× the same error on %s: %q — add a rule to %s?"
+	if russian {
+		format = "%d× повторилась одна и та же ошибка на %s: %q — добавить правило в %s?"
+	}
+	return fmt.Sprintf(format, count, file, clipLine(verify, 120), rulesFile)
 }
 
-// FormatRuleLine is the actual line appended to ORCHESTRA.md when the human
+// FormatRuleLine is the actual line appended to the rules when the human
 // accepts.
 func FormatRuleLine(file, verify string) string {
 	return fmt.Sprintf("Перед правкой %s — прочитать файл целиком (повторяющаяся ошибка: %s)",

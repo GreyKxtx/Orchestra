@@ -113,6 +113,7 @@ func (s *Store) readOwn() (data []byte, exists bool, err error) {
 type source struct {
 	name string
 	data []byte
+	says Says
 }
 
 // fallbacks are the other instruction files the model may read: those that have
@@ -123,19 +124,18 @@ func (s *Store) fallbacks() []source {
 	var out, silent []source
 	for _, name := range fallbackNames {
 		data, err := fsutil.ReadInWorkspace(s.root, s.path(name))
-		if err != nil || isBlank(data) {
+		if err != nil {
 			continue
 		}
 		if st, err := os.Stat(s.path(name)); err == nil && own != nil && os.SameFile(own, st) {
 			continue
 		}
-		if doc := Parse(data); doc.Silent() {
-			if !doc.Empty() {
-				silent = append(silent, source{name, data})
-			}
-			continue
+		switch says := Judge(data, s.root, s.root); says {
+		case SaysText:
+			out = append(out, source{name, data, says})
+		case SaysHeadings:
+			silent = append(silent, source{name, data, says})
 		}
-		out = append(out, source{name, data})
 	}
 	if len(out) == 0 {
 		return silent
@@ -153,17 +153,18 @@ func (s *Store) Read() (State, error) {
 	if err != nil {
 		return State{}, err
 	}
-	return stateOf(own, exists, s.fallbacks()), nil
+	return s.stateOf(own, exists, s.fallbacks()), nil
 }
 
-func stateOf(own []byte, exists bool, others []source) State {
+func (s *Store) stateOf(own []byte, exists bool, others []source) State {
 	st := State{Kind: KindNone, Doc: Parse(own)}
 	if exists {
 		st.Hash = fsutil.ComputeSHA256(own)
 	}
 	read := func() {
 		// Headings of its own are read only where no other file says more.
-		if !st.Doc.Silent() || !st.Doc.Empty() && (len(others) == 0 || Parse(others[0].data).Silent()) {
+		says := Judge(own, s.root, s.root)
+		if says == SaysText || says == SaysHeadings && (len(others) == 0 || others[0].says == SaysHeadings) {
 			st.File = FileName
 		} else if len(others) > 0 {
 			st.File, st.Replaces = others[0].name, others[0].name
@@ -343,7 +344,7 @@ func (s *Store) change(id TopicID, w Write, edit func(old string) string) (State
 		return State{}, ErrBreaksTopics
 	}
 	others := s.fallbacks()
-	if file := stateOf(own, true, others).Replaces; file != "" && w.Replaces != file && stateOf(after.Bytes(), true, others).File == FileName {
+	if file := s.stateOf(own, true, others).Replaces; file != "" && w.Replaces != file && s.stateOf(after.Bytes(), true, others).File == FileName {
 		return State{}, &ReplacesError{File: file}
 	}
 	if err := s.writeFile(FileName, own, after.Bytes()); err != nil {

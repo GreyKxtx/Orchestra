@@ -31,6 +31,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **It is sent once.** The first file an agent read used to bring the document a second time. An agent without memory gets it with that first read, also when its task names a file with `@`: then it used to get neither the document nor the rules of the folder.
 - **An `ORCHESTRA.md` with empty topics hides nothing.** The `CLAUDE.md` beside it is read as before. The same goes for any instruction file of headings only.
 - **A long run keeps its instructions.** When the history was cut or summarised, a worker lost the project document, and every agent the rules of the folders it had read in, without a word. They come back, once.
+- **The question about a rule names the file the rule goes into**, in the language you write in. It said `ORCHESTRA.md` also where the rule went into `CLAUDE.md`.
 - **The Lead knows what it was not given**: one line names the other topics that have text and how to read them.
 - **Your own rules** (`~/.orchestra/ORCHESTRA.md`, `ORCHESTRA.local.md`) share the part they had; each is promised half. A long `ORCHESTRA.local.md` is cut sooner than before. They follow the document now, and yours say that the project's come first where they differ.
 

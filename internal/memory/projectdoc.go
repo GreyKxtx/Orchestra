@@ -34,7 +34,7 @@ func (s *Store) ProjectDoc(o ProjectDocOptions) (text, file string) {
 	doc := projectdoc.Parse([]byte(raw))
 	opts := projectdoc.PromptOptions{
 		File:   file,
-		Expand: func(text string) string { return expandImports(text, s.workspaceRoot, s.workspaceRoot) },
+		Expand: func(text string) string { return projectdoc.ExpandImports(text, s.workspaceRoot, s.workspaceRoot) },
 	}
 	if o.Lead {
 		opts.Topics = []projectdoc.TopicID{projectdoc.TopicAbout, projectdoc.TopicCommands}
@@ -97,6 +97,14 @@ func (s *Store) FolderInstructions(dir string) (text, file string) {
 	return truncateHead(text, s.cfg.LazyBytes()), file
 }
 
+// InstructionsFile is the name of the file FindProjectInstructions reads, "" for
+// none: ORCHESTRA.local.md on its own among them, which the document's store
+// does not know.
+func InstructionsFile(root string) string {
+	_, name := FindProjectInstructions(root)
+	return name
+}
+
 // teamFile is the first file of the fallback chain in dir that has something
 // to say, and its name. Headings alone say nothing: `orchestra init` or a
 // person may have made them beside a CLAUDE.md that works. Where no file says
@@ -109,28 +117,13 @@ func teamFile(dir, root string) (raw, name string) {
 		if err != nil {
 			continue
 		}
-		raw := trimInstructions(string(data))
-		if raw == "" {
-			continue
+		says := projectdoc.Judge(data, dir, root)
+		if says == projectdoc.SaysText {
+			return projectdoc.Instructions(string(data)), n
 		}
-		doc := projectdoc.Parse([]byte(expandImports(raw, dir, root)))
-		if !doc.Silent() {
-			return raw, n
-		}
-		if first == "" && !doc.Empty() {
-			first, firstName = raw, n
+		if first == "" && says == projectdoc.SaysHeadings {
+			first, firstName = projectdoc.Instructions(string(data)), n
 		}
 	}
 	return first, firstName
-}
-
-// trimInstructions is an instruction file without the blank lines around it
-// and, in a document Orchestra made, without its marker and the headings that
-// have nothing under them: those are for the window, not for a model.
-func trimInstructions(text string) string {
-	text = strings.TrimSpace(strings.TrimPrefix(text, "\ufeff"))
-	if doc := projectdoc.Parse([]byte(text)); doc.Adopted() {
-		return doc.ForPrompt(projectdoc.PromptOptions{Whole: true})
-	}
-	return text
 }

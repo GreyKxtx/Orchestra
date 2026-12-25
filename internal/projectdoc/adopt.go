@@ -76,14 +76,14 @@ func (s *Store) Adopt(r AdoptRequest) (State, error) {
 func (s *Store) planAdopt(own []byte, exists bool, r AdoptRequest, checkHash bool) (Document, AdoptPreview, error) {
 	fail := func(err error) (Document, AdoptPreview, error) { return Document{}, AdoptPreview{}, err }
 	others := s.fallbacks()
-	st := stateOf(own, exists, others)
+	st := s.stateOf(own, exists, others)
 	ownHash := ""
 	if exists {
 		ownHash = fsutil.ComputeSHA256(own)
 	}
 	hasText := st.Kind == KindHandwritten || st.Kind == KindAdopted && !st.Doc.Empty()
 
-	from, hash := source{r.From, own}, ownHash
+	from, hash := source{name: r.From, data: own}, ownHash
 	switch {
 	case r.From == "" || r.From == FileName:
 		if checkHash && r.Hash != hash || r.From == FileName && !exists {
@@ -126,7 +126,7 @@ func (s *Store) planAdopt(own []byte, exists bool, r AdoptRequest, checkHash boo
 		d = New(s.root, r.Lang)
 	}
 	p := AdoptPreview{Hash: hash, Before: string(from.data), After: string(d.Bytes())}
-	if st.File != "" && st.File != FileName && stateOf(d.Bytes(), true, others).File == FileName {
+	if st.File != "" && st.File != FileName && s.stateOf(d.Bytes(), true, others).File == FileName {
 		p.Shadows = []string{st.File}
 	}
 	for _, piece := range d.restPieces() {

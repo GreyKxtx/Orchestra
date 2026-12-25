@@ -1,4 +1,4 @@
-package memory
+package projectdoc
 
 import (
 	"errors"
@@ -20,7 +20,7 @@ var importMacro = regexp.MustCompile(`(^|[\s])@import\s+(\S+)`)
 // the cap surfaces rather than one Orchestra should silently keep unwinding.
 const maxImportDepth = 3
 
-// expandImports replaces every "@import <path>" in content with the target
+// ExpandImports replaces every "@import <path>" in content with the target
 // file's own trimmed content, resolved relative to dir (the directory of
 // the file content came from). A nested @import inside an imported file
 // resolves relative to THAT file's own directory, so moving a doc subtree
@@ -36,13 +36,13 @@ const maxImportDepth = 3
 // rather than discarding the whole file's content: one broken doc link should
 // not take project instructions down with it. The note goes to the model, so
 // it names no path of this computer.
-func expandImports(content, dir, root string) string {
-	return expandImportsWithin(content, dir, root, "the project")
+func ExpandImports(content, dir, root string) string {
+	return ExpandImportsWithin(content, dir, root, "the project")
 }
 
-// expandImportsWithin is expandImports for a root that the note about a path
+// ExpandImportsWithin is ExpandImports for a root that the note about a path
 // outside it calls boundary.
-func expandImportsWithin(content, dir, root, boundary string) string {
+func ExpandImportsWithin(content, dir, root, boundary string) string {
 	// Both absolute, or a relative root would refuse every import.
 	absRoot, errRoot := filepath.Abs(root)
 	absDir, errDir := filepath.Abs(dir)
@@ -76,7 +76,7 @@ func expandImportsDepth(content, dir, root, boundary string, depth int, stack []
 		if err != nil {
 			return match + " (import error: cannot read the file)"
 		}
-		expanded := expandImportsDepth(trimInstructions(string(data)), filepath.Dir(abs), root, boundary, depth+1, append(stack, abs))
+		expanded := expandImportsDepth(Instructions(string(data)), filepath.Dir(abs), root, boundary, depth+1, append(stack, abs))
 		return prefix + expanded
 	})
 }

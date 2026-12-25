@@ -39,6 +39,29 @@ func (s *Store) AddRule(line, other string) error {
 // ruleAttempts is how often a rule is tried on a file that keeps changing.
 const ruleAttempts = 5
 
+// RuleFile is the file AddRule would write to now, for the question put to the
+// person.
+func (s *Store) RuleFile(other string) (string, error) {
+	st, err := s.Read()
+	if err != nil {
+		return "", err
+	}
+	return st.ruleFile(other), nil
+}
+
+func (st State) ruleFile(other string) string {
+	switch {
+	case st.Kind == KindAdopted && st.Replaces == "":
+		return FileName
+	case st.File != "":
+		return st.File
+	case other != "":
+		return other
+	default:
+		return FileName
+	}
+}
+
 func (s *Store) addRule(line, other string) error {
 	st, err := s.Read()
 	if err != nil {
@@ -48,13 +71,7 @@ func (s *Store) addRule(line, other string) error {
 		_, err := s.addLine(TopicRules, line, Write{Hash: st.Hash})
 		return err
 	}
-	name := st.File
-	if name == "" {
-		name = other
-	}
-	if name == "" {
-		name = FileName
-	}
+	name := st.ruleFile(other)
 	// Before the read: a link out of the project reads as no file.
 	if err := fsutil.CheckWriteInWorkspace(s.root, s.path(name)); err != nil {
 		return err

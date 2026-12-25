@@ -53,10 +53,7 @@ func (c *Core) RuleSuggestionRespond(params RuleSuggestionRespondParams) (*RuleS
 // appendProjectInstructionsLine adds line as a new bullet to whichever file
 // backs the orchestra layer, creating ORCHESTRA.md if none exists yet.
 func appendProjectInstructionsLine(root, line string) error {
-	// Memory knows one file more than the document's store: ORCHESTRA.local.md
-	// on its own.
-	_, name := memory.FindProjectInstructions(root)
-	return projectdoc.Open(root).AddRule(line, name)
+	return projectdoc.Open(root).AddRule(line, memory.InstructionsFile(root))
 }
 
 // ruleError says what the person can do about a rule that was not written.

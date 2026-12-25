@@ -79,10 +79,12 @@ func TestRuleSignal_IndependentFromDeptLevelSignal(t *testing.T) {
 }
 
 func TestFormatRuleSuggestion_NamesFileCountAndVerify(t *testing.T) {
-	text := FormatRuleSuggestion("src/App.jsx", 3, "StaleContent: search block not found")
-	for _, want := range []string{"src/App.jsx", "3", "StaleContent"} {
-		if !contains(text, want) {
-			t.Errorf("suggestion text %q missing %q", text, want)
+	for _, russian := range []bool{true, false} {
+		text := FormatRuleSuggestion("src/App.jsx", 3, "StaleContent: search block not found", "CLAUDE.md", russian)
+		for _, want := range []string{"src/App.jsx", "3", "StaleContent", "CLAUDE.md"} {
+			if !contains(text, want) {
+				t.Errorf("suggestion text %q missing %q", text, want)
+			}
 		}
 	}
 }

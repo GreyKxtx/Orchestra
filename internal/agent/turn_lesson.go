@@ -4,6 +4,8 @@ import (
 	"strings"
 
 	"github.com/orchestra/orchestra/internal/lessons"
+	"github.com/orchestra/orchestra/internal/memory"
+	"github.com/orchestra/orchestra/internal/projectdoc"
 )
 
 // maxLessonVerifyBytes keeps one lesson's error summary from crowding out the
@@ -76,13 +78,17 @@ func (a *Agent) recordTurnLesson(result *Result) {
 	if count < lessons.RuleSuggestThreshold {
 		return
 	}
+	rulesFile, err := projectdoc.Open(root).RuleFile(memory.InstructionsFile(root))
+	if err != nil {
+		return // a file that cannot be read gets no rule either
+	}
 	result.RuleSuggestion = &RuleSuggestion{
 		Dept:     dept,
 		File:     file,
 		Count:    count,
 		Verify:   verify,
 		RuleLine: lessons.FormatRuleLine(file, verify),
-		Text:     lessons.FormatRuleSuggestion(file, count, verify),
+		Text:     lessons.FormatRuleSuggestion(file, count, verify, rulesFile, a.userSpeaksRussian),
 	}
 }
 

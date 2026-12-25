@@ -118,7 +118,8 @@ func (m *Modal) Render() string {
 			Foreground(t.Primary()).
 			Bold(true).
 			Render("💡 Правило из повторяющейся ошибки")
-		body := fmt.Sprintf("%s\n\n%s\n\n[y] добавить в ORCHESTRA.md   [n] пропустить", title, desc)
+		// The question names the file at its end, so it is shown whole.
+		body := fmt.Sprintf("%s\n\n%s\n\n[y] добавить   [n] пропустить", title, m.Description)
 		return border.Render(body)
 	}
 

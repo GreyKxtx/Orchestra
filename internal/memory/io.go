@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/orchestra/orchestra/internal/lessons"
+	"github.com/orchestra/orchestra/internal/projectdoc"
 	"github.com/orchestra/orchestra/patch/fsutil"
 )
 
@@ -45,7 +46,7 @@ const localOrchestraFile = "ORCHESTRA.local.md"
 // only if they resolve inside it.
 func readOrchestraFile(dir, root string) (content, name string) {
 	if raw, n := teamFile(dir, root); raw != "" {
-		return appendLocalOrchestra(dir, root, expandImports(raw, dir, root)), n
+		return appendLocalOrchestra(dir, root, projectdoc.ExpandImports(raw, dir, root)), n
 	}
 	// No team file at all — a personal ORCHESTRA.local.md still counts as
 	// project instructions instead of being silently dropped on a repo that
@@ -63,11 +64,11 @@ func readLocalOrchestra(dir, root string) string {
 	if err != nil {
 		return ""
 	}
-	raw := trimInstructions(string(data))
+	raw := projectdoc.Instructions(string(data))
 	if raw == "" {
 		return ""
 	}
-	return expandImports(raw, dir, root)
+	return projectdoc.ExpandImports(raw, dir, root)
 }
 
 // appendLocalOrchestra layers ORCHESTRA.local.md onto raw, when present.
@@ -114,13 +115,13 @@ func (s *Store) readLayerRaw(layer string) string {
 		if err != nil {
 			return ""
 		}
-		raw := trimInstructions(string(data))
+		raw := projectdoc.Instructions(string(data))
 		if raw == "" {
 			return ""
 		}
 		// @import lines resolve against the file's own directory, the same way
 		// they do for a project's ORCHESTRA.md, and stay in that directory.
-		return expandImportsWithin(raw, dir, dir, "~/.orchestra")
+		return projectdoc.ExpandImportsWithin(raw, dir, dir, "~/.orchestra")
 	case layerGlobal:
 		if !s.cfg.GlobalEnabled {
 			return ""
