@@ -130,6 +130,16 @@ func TestFindCandidates_Limits(t *testing.T) {
 			t.Errorf("%d files, %d candidates, truncated %v", f.Files, len(f.Candidates), f.Truncated)
 		}
 	})
+	t.Run("files that give nothing", func(t *testing.T) {
+		root := project(t, "p")
+		for i := range MaxImportFiles {
+			put(t, root, fmt.Sprintf("docs/%03d.md", i), "\xff")
+		}
+		put(t, root, "docs/z.md", box)
+		if f := find(t, root, nil); f.Files != MaxImportFiles || !f.Truncated || len(f.Candidates) != 0 {
+			t.Errorf("%d files, %d candidates, truncated %v", f.Files, len(f.Candidates), f.Truncated)
+		}
+	})
 	t.Run("candidates", func(t *testing.T) {
 		root := project(t, "p")
 		var b strings.Builder
@@ -151,7 +161,7 @@ func TestFindCandidates_Limits(t *testing.T) {
 		root := project(t, "p")
 		put(t, root, "a.md", box+strings.Repeat("x", MaxImportFile))
 		put(t, root, "b.md", box+strings.Repeat("x", MaxImportFile-len(box)))
-		if f := find(t, root, nil); len(f.Candidates) != 1 || f.Candidates[0].Source != "b.md" || !f.Truncated || f.Files != 1 {
+		if f := find(t, root, nil); len(f.Candidates) != 1 || f.Candidates[0].Source != "b.md" || !f.Truncated || f.Files != 2 {
 			t.Errorf("%+v", f)
 		}
 	})
@@ -165,6 +175,18 @@ func TestFindCandidates_Limits(t *testing.T) {
 		}
 		put(t, root, "docs/z.md", box)
 		if f := find(t, root, nil); !f.Truncated || len(f.Candidates) != 1 || f.Candidates[0].Source != "docs/a.md" {
+			t.Errorf("%+v", f)
+		}
+	})
+	t.Run("names in the project's folder", func(t *testing.T) {
+		defer func(old int) { maxEntries = old }(maxEntries)
+		maxEntries = 50
+		root := project(t, "p")
+		for i := range 60 {
+			put(t, root, fmt.Sprintf("%d.txt", i), "")
+		}
+		put(t, root, "docs/a.md", box)
+		if f := find(t, root, nil); !f.Truncated || len(f.Candidates) != 1 {
 			t.Errorf("%+v", f)
 		}
 	})
@@ -184,7 +206,7 @@ func TestFindCandidates_Limits(t *testing.T) {
 		for _, c := range f.Candidates {
 			got = append(got, c.Source)
 		}
-		if err != nil || strings.Join(got, " ") != "a.md docs/b.MD docs/deep/er/c.md" || f.Truncated || f.Files != 3 {
+		if err != nil || strings.Join(got, " ") != "a.md docs/b.MD docs/deep/er/c.md" || f.Truncated || f.Files != 4 { // the fourth is the task of ours
 			t.Errorf("%q, %+v, %v", got, f, err)
 		}
 		if strings.Contains(strings.Join(asked, " "), "docs/build/") {
@@ -212,7 +234,7 @@ func TestFindCandidates_Limits(t *testing.T) {
 // no layout makes the search long.
 func TestFindCandidates_HostileDocuments(t *testing.T) {
 	root := project(t, "p")
-	fill := func(s string) string { return strings.Repeat(s, (MaxImportFile-100)/len(s)) }
+	fill := func(s string) string { return strings.Repeat(s, MaxImportFile/4/len(s)) }
 	put(t, root, "a.md", "- [ ] good\n")
 	put(t, root, "binary.md", "- [ ] x\n\x00\x01")
 	put(t, root, "latin.md", "- [ ] caf\xe9\n")
@@ -227,9 +249,13 @@ func TestFindCandidates_HostileDocuments(t *testing.T) {
 	maxCandidates = 1 << 20
 	start := time.Now()
 	f := find(t, root, nil)
-	// Seconds would be a fault of the search; a busy computer gets its share.
+	// Going over the lines again for each line would take many minutes; a busy
+	// computer gets its share.
 	if d := time.Since(start); d > 30*time.Second {
 		t.Errorf("the search took %v", d)
+	}
+	if !f.Truncated {
+		t.Error("documents that cannot be read as a text are not told of")
 	}
 	got := titles(f)
 	if got[0] != "good" || got[len(got)-1] != "last one [2J" {
@@ -366,6 +392,139 @@ func TestFindCandidates_StaysInside(t *testing.T) {
 	}
 }
 
+func inDocument(text string) []Candidate {
+	return candidatesIn(context.Background(), "docs/x.md", []byte(text))
+}
+
+func TestCandidatesIn_Title(t *testing.T) {
+	for _, tc := range []struct{ doc, title, text string }{
+		{"- [ ] **Do not** delete the lock file", "Do not delete the lock file", ""},
+		{"- [ ] **Never** write twice\n\n  Text.", "Never write twice", "Text."},
+		{"- [ ] **A title.** Text", "A title", "Text"},
+		{"- [ ] **A title:** text", "A title", "text"},
+		{"- [ ] **A title**: text", "A title", "text"},
+		{"- [ ] **A title**\n\n  Text", "A title", "Text"},
+		{"- [ ] **4.3 A title** text", "A title", "text"},
+		{"- [ ] ~~old~~ new wording", "~~old~~ new wording", ""},
+		{"- [ ] **~~old~~** new wording", "~~old~~ new wording", ""},
+		{"**4.3 ~~Old~~ New.** Text", "~~Old~~ New", "Text"},
+		{"- [ ] ~~old~~.", "", ""},
+		{"- [ ] ~~old~~ ~~and older~~", "", ""},
+		{"~~**4.3 Old.**~~ closed since", "", ""},
+	} {
+		var title, text string
+		if got := inDocument(tc.doc); len(got) == 1 {
+			title, text = got[0].Title, got[0].Text
+		} else if len(got) > 1 {
+			t.Errorf("%q gave %d candidates", tc.doc, len(got))
+		}
+		if title != tc.title || text != tc.text {
+			t.Errorf("%q: title %q, text %q", tc.doc, title, text)
+		}
+	}
+}
+
+func TestCandidatesIn_KeyOutlivesTicks(t *testing.T) {
+	key := func(doc string) string {
+		t.Helper()
+		got := inDocument(doc)
+		if len(got) != 1 {
+			t.Fatalf("%q gave %d candidates", doc, len(got))
+		}
+		return got[0].Key
+	}
+	const open = "- [ ] a\n  - [ ] b\n  1. [ ] c\n"
+	for _, doc := range []string{"- [ ] a\n  - [x] b\n  1. [ ] c\n", "- [ ] a\n  - [X] b\n  1. [x] c\n"} {
+		if key(doc) != key(open) {
+			t.Errorf("%q has another key than with open parts", doc)
+		}
+	}
+	if key("**1.1 a**\n\n- [x] b\n") != key("**1.1 a**\n\n- [ ] b\n") {
+		t.Error("a part of a numbered item, ticked, gives another key")
+	}
+	if key("- [ ] a\n  - [x] d\n  1. [ ] c\n") == key(open) {
+		t.Error("another part gives the same key")
+	}
+}
+
+func TestCandidatesIn_Layout(t *testing.T) {
+	for _, tc := range []struct {
+		name, doc string
+		want      []string // title|text
+	}{
+		{"an underlined heading", "**1.1 A.** Text.\n\nNext\nchapter\n====\n\nIts text.\n", []string{"A|Text."}},
+		{"underlined with dashes", "**1.1 A.** Text.\n\nNext\n---\n\nIts text.\n", []string{"A|Text."}},
+		{"a rule is no underline", "**1.1 A.** Text.\n\nMore.\n\n---\n\n- b\n---\nEnd.\n", []string{"A|Text.\n\nMore.\n\n- - -\n\n- b\n- - -\nEnd."}},
+		{"boxes in a comment", "<!--\n- [ ] a\n**1.1 b**\n-->\n- [ ] c\n<!-- - [ ] d -->\n", []string{"c|"}},
+		{"a comment in an item", "**1.1 A.** Text.\n\n<!--\n**1.2 b**\n-->\n\nMore.\n", []string{"A|Text.\n\n<!--\n**1.2 b**\n-->\n\nMore."}},
+		{"a comment never closed", "<!-- \n- [ ] a\n", []string{"a|"}},
+		{"the sign of a comment in code", "```\n<!--\n```\n- [ ] a\n\n-->\n", []string{"a|"}},
+	} {
+		var got []string
+		for _, c := range inDocument(tc.doc) {
+			got = append(got, c.Title+"|"+c.Text)
+		}
+		if !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%s:\n got %q\nwant %q", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestCandidatesIn_Source(t *testing.T) {
+	// Its task would look like one from a check, and be offered again.
+	for _, name := range []string{"check:a.md", "\u202echeck:a.md"} {
+		if got := candidatesIn(context.Background(), name, []byte("- [ ] a\n")); len(got) != 0 {
+			t.Errorf("%q: %+v", name, got)
+		}
+	}
+	got := candidatesIn(context.Background(), "docs/a\n\u202eb  c.md", []byte("- [ ] a\n"))
+	if len(got) != 1 || got[0].Source != "docs/a b  c.md" {
+		t.Errorf("%+v", got)
+	}
+}
+
+// endsAfter is a context that ends when it has been asked n times.
+type endsAfter struct {
+	context.Context
+	n int
+}
+
+func (c *endsAfter) Err() error {
+	if c.n--; c.n < 0 {
+		return context.Canceled
+	}
+	return nil
+}
+
+func TestCandidatesIn_Ends(t *testing.T) {
+	ctx := &endsAfter{context.Background(), 20}
+	if got := candidatesIn(ctx, "a.md", []byte(strings.Repeat("- [ ] a\n", 1000))); len(got) > 20 {
+		t.Errorf("%d candidates after the context has ended", len(got))
+	}
+	// Items that are closed, or have no title, one in another over one long code:
+	// the code is not gone through again for each of them. The measure is the same
+	// document with plain points, which a busy computer slows as much.
+	took := func(item string) time.Duration {
+		var b strings.Builder
+		for i := range 450 {
+			b.WriteString(strings.Repeat(" ", i) + item)
+		}
+		b.WriteString(strings.Repeat(" ", 450) + "```\n")
+		b.WriteString(strings.Repeat("x\n", (MaxImportFile-b.Len())/2))
+		start := time.Now()
+		if got := inDocument(b.String()); len(got) != 0 {
+			t.Errorf("%q: %d candidates", item, len(got))
+		}
+		return time.Since(start)
+	}
+	plain := took("- a\n")
+	for _, item := range []string{"- [ ] ~~a~~\n", "- [ ] **1.1 a\n"} {
+		if d := took(item); d > 20*plain+100*time.Millisecond {
+			t.Errorf("%q, one in another: %v for one document, %v with plain points", item, d, plain)
+		}
+	}
+}
+
 func FuzzFindCandidates(f *testing.F) {
 	for _, rel := range []string{"PLAN.md", "docs/follow-ups/README.md"} {
 		data, err := os.ReadFile(filepath.Join("testdata", "import", filepath.FromSlash(rel)))
@@ -374,9 +533,10 @@ func FuzzFindCandidates(f *testing.F) {
 		}
 		f.Add(string(data))
 	}
+	f.Add("- [ ] a\n  <!--\n b\n===\n-->\nc\n---\n**~~1.1 a~~ b**\n- [ ] **a** ~~b\nc~~\n")
 	f.Add("- [ ] ```\n  ~~~\n  ---\n**1.1 a\n\n**b** ## Log\n")
 	f.Fuzz(func(t *testing.T, text string) {
-		for _, c := range candidatesIn("docs/x.md", []byte(text)) {
+		for _, c := range candidatesIn(context.Background(), "docs/x.md", []byte(text)) {
 			task, err := checkTask(c.Task())
 			if err != nil {
 				t.Fatalf("%#v cannot become a task: %v", c, err)

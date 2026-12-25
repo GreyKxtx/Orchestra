@@ -1,6 +1,7 @@
 package backlog
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -13,6 +14,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/orchestra/orchestra/patch/fsutil"
@@ -24,7 +26,7 @@ import (
 type Candidate struct {
 	Key         string // of the document's path and the item's text, 16 signs: the same wherever the item moves in it
 	Title, Text string
-	Source      string   // docs/follow-ups/README.md
+	Source      string   // docs/follow-ups/README.md, without what a line cannot show
 	Line        int      // from one
 	Mark        string   // the item's number in the document, 4.3, if it has one
 	Paths       []string // of the paths it names in backquotes, those the project has
@@ -40,9 +42,9 @@ func (c Candidate) Task() Task {
 // Found is what a search gave.
 type Found struct {
 	Candidates []Candidate // by document, then by line
-	Files      int         // documents read
+	Files      int         // documents opened
 	// Truncated: there may be more. A limit was met, or a document or a folder
-	// is too large or could not be read.
+	// is too large or could not be read as a text.
 	Truncated bool
 }
 
@@ -55,7 +57,7 @@ const (
 
 var (
 	maxCandidates = MaxCandidates // a variable for the tests, as the next one
-	maxEntries    = 20000         // names looked at under docs
+	maxEntries    = 20000         // names looked at in root, and as many under docs
 )
 
 // FindCandidates looks for open work in the *.md files of root and of its docs
@@ -67,9 +69,8 @@ var (
 // is among them: only its caller knows where it is. A task's file is left out by
 // what is in it as well. taken is Store.Imported.
 //
-// Links are not followed. A document that is no text (binary, or in another
-// encoding than UTF-8) is passed over in silence, one that cannot be read or is
-// too large with Truncated; neither ends the search.
+// Links are not followed. A document that cannot be read, is too large or is not
+// text in UTF-8 is passed over with Truncated, and does not end the search.
 func FindCandidates(ctx context.Context, root string, skip func(rel string) bool, taken map[string]bool) (Found, error) {
 	if root == "" {
 		return Found{}, errors.New("the search for tasks was not given a project")
@@ -82,9 +83,16 @@ func FindCandidates(ctx context.Context, root string, skip func(rel string) bool
 		skip = func(string) bool { return false }
 	}
 	s := search{ctx: ctx, root: root, skip: skip, taken: taken, left: maxEntries, exists: map[string]bool{}}
-	top, err := os.ReadDir(root)
+	top, whole, err := readNames(root, maxEntries)
 	if err != nil {
 		return Found{}, err
+	}
+	if !whole {
+		s.found.Truncated = true
+		// It may be among the names that were not read.
+		if st, err := os.Lstat(filepath.Join(root, "docs")); err == nil && !slices.ContainsFunc(top, func(e fs.DirEntry) bool { return strings.EqualFold(e.Name(), "docs") }) {
+			top = append(top, fs.FileInfoToDirEntry(st))
+		}
 	}
 	for _, e := range top {
 		if isDocument(e) && !s.document(e.Name()) {
@@ -147,14 +155,27 @@ func (s *search) names(rel string) (entries []fs.DirEntry, whole bool) {
 	if err != nil {
 		return nil, false
 	}
-	f, err := os.Open(abs)
+	entries, whole, err = readNames(abs, s.left)
+	return entries, whole && err == nil
+}
+
+// readNames gives up to limit names of a folder, in order.
+func readNames(dir string, limit int) (entries []fs.DirEntry, whole bool, err error) {
+	f, err := os.Open(dir)
 	if err != nil {
-		return nil, false
+		return nil, false, err
 	}
 	defer func() { _ = f.Close() }()
-	entries, err = f.ReadDir(s.left + 1)
+	entries, err = f.ReadDir(limit + 1)
+	if errors.Is(err, io.EOF) {
+		err = nil
+	}
+	whole = len(entries) <= limit
+	if !whole {
+		entries = entries[:limit]
+	}
 	slices.SortFunc(entries, func(a, b fs.DirEntry) int { return strings.Compare(a.Name(), b.Name()) })
-	return entries, (err == nil || errors.Is(err, io.EOF)) && len(entries) <= s.left
+	return entries, whole, err
 }
 
 func (s *search) document(rel string) bool {
@@ -168,12 +189,10 @@ func (s *search) document(rel string) bool {
 		s.found.Truncated = true
 		return false
 	}
+	s.found.Files++
 	data, err := readInside(s.root, filepath.Join(s.root, filepath.FromSlash(rel)), MaxImportFile)
-	if err != nil || len(data) > MaxImportFile {
+	if err != nil || len(data) > MaxImportFile || !utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0 {
 		s.found.Truncated = true
-		return true
-	}
-	if !utf8.Valid(data) || strings.ContainsRune(string(data), 0) {
 		return true
 	}
 	if name := path.Base(rel); IsTaskFileName(name) {
@@ -181,9 +200,8 @@ func (s *search) document(rel string) bool {
 			return true // a task of ours
 		}
 	}
-	s.found.Files++
 	seen := map[string]bool{}
-	for _, c := range candidatesIn(rel, data) {
+	for _, c := range candidatesIn(s.ctx, rel, data) {
 		if s.ctx.Err() != nil {
 			return false
 		}
@@ -248,17 +266,71 @@ var (
 	// A number in bold, struck out or not; the group is a list's mark before it.
 	numberedRe = regexp.MustCompile(`^ {0,3}([-*+][ \t]+)?(?:~~)?\*\*(?:~~)?(?:\d{1,3}(?:\.\d{1,3})+[.)]?|\d{1,3}[.)])[ \t]+\S`)
 	numberRe   = regexp.MustCompile(`^(?:(\d{1,3}(?:\.\d{1,3})+)[.)]?|(\d{1,3})[.)])\s+`)
+
+	strikeRe    = regexp.MustCompile(`(?s)~~.+?~~`)
+	tickedRe    = regexp.MustCompile(`^([ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+)\[[xX]\]([ \t]|$)`)
+	underlineRe = regexp.MustCompile(`^ {0,3}(?:=+|-+)[ \t]*$`)
 )
+
+// draft is a document in which work is looked for.
+type draft struct {
+	*document
+	comment []bool // lines of an HTML comment
+	chapter []bool // the first line of a heading that is underlined
+}
+
+func newDraft(data []byte) *draft {
+	d := &draft{document: &document{lines: splitLines(strings.TrimPrefix(string(data), utf8BOM))}}
+	d.fenced, _ = fencedLines(d.lines)
+	d.comment = make([]bool, len(d.lines))
+	d.chapter = make([]bool, len(d.lines))
+	open := -1 // where a comment began; one that is never closed hides nothing
+	for i, l := range d.lines {
+		text := strings.TrimSpace(l.text)
+		if open < 0 && !d.fenced[i] && strings.HasPrefix(text, "<!--") {
+			open = i
+			text = text[len("<!--"):]
+		}
+		if open >= 0 && strings.Contains(text, "-->") {
+			for ; open <= i; open++ {
+				d.comment[open] = true
+			}
+			open = -1
+		}
+	}
+	begin := -1  // the first line of the paragraph here
+	free := true // not in a list's item or a quote, which go on till an empty line
+	for i, l := range d.lines {
+		switch {
+		case l.blank() || d.fenced[i] || d.comment[i] || headingRe.MatchString(l.text):
+			begin, free = -1, true
+		case begin >= 0 && underlineRe.MatchString(l.text):
+			d.chapter[begin] = true
+			begin = -1
+		case isMarkdownRule(l.text):
+			begin, free = -1, true
+		case listRe.MatchString(l.text) || strings.HasPrefix(strings.TrimSpace(l.text), ">"):
+			begin, free = -1, false
+		case begin < 0 && free && indentOf(l.text) == 0:
+			begin = i
+		}
+	}
+	return d
+}
 
 // candidatesIn finds the open items of one document. Line by line and once:
 // what belongs to an item is not looked through for others, so that a part of a
-// piece of work does not stand beside it as another one.
-func candidatesIn(source string, data []byte) []Candidate {
-	d := &document{lines: splitLines(strings.TrimPrefix(string(data), utf8BOM))}
-	d.fenced, _ = fencedLines(d.lines)
+// piece of work does not stand beside it as another one. When ctx ends, what was
+// found so far is given.
+func candidatesIn(ctx context.Context, source string, data []byte) []Candidate {
+	shown := oneLine(source)
+	if strings.HasPrefix(shown, "check:") {
+		return nil // its tasks would be taken for those of a check (importKey)
+	}
+	d := newDraft(data)
 	var out []Candidate
 	inList := false
-	for i := 0; i < len(d.lines); {
+	for i := 0; i < len(d.lines) && ctx.Err() == nil; {
 		text := d.lines[i].text
 		at := i
 		i++
@@ -267,29 +339,35 @@ func candidatesIn(source string, data []byte) []Candidate {
 			inList = inList && (width > 0 || !d.fenced[at])
 			continue
 		}
+		if d.comment[at] {
+			continue
+		}
 		inList = listRe.MatchString(text) && (inList || width < 4) || inList && width > 0
-		var end int
+		end := d.hanging
 		var first string
 		if m := numberedRe.FindStringSubmatchIndex(text); m != nil {
 			if m[2] >= 0 {
-				end = d.hanging(at)
 				first = strings.TrimLeft(text[m[3]:], " \t")
 			} else {
-				end = d.toNextNumber(at)
+				end = d.toNextNumber
 				first = strings.TrimLeft(text, " ")
 			}
 		} else if m := openBoxRe.FindStringSubmatch(text); m != nil && (width < 4 || inList) {
-			end = d.hanging(at)
 			first = m[2]
 		} else {
 			continue
 		}
-		// Below an item that is closed there may be open ones, as below a ticked
-		// one: only what is taken into a candidate is not looked through.
-		if c, ok := d.candidate(source, first, at, end); ok {
-			out = append(out, c)
-			i = end
+		// Before the end is looked for, which may be far: below an item that is
+		// closed there may be open ones, and all of it is gone through again.
+		c := Candidate{Source: shown, Line: at + 1}
+		n := d.paragraph(at)
+		var after string
+		if c.Title, c.Mark, after = titleOf(d.join(first, at, at+n)); c.Title == "" {
+			continue
 		}
+		i = end(at)
+		d.fill(&c, source, first, after, at, n, i)
+		out = append(out, c)
 	}
 	return out
 }
@@ -311,7 +389,7 @@ func indentOf(text string) int {
 
 // hanging is the end of a list's item: the lines set in deeper than it, and
 // those its text goes on in.
-func (d *document) hanging(at int) int {
+func (d *draft) hanging(at int) int {
 	width := indentOf(d.lines[at].text)
 	end := at + 1
 	for i := at + 1; i < len(d.lines); i++ {
@@ -321,7 +399,7 @@ func (d *document) hanging(at int) int {
 			}
 			continue
 		}
-		inside := indentOf(d.lines[i].text) > width || d.goesOn(i) && !numberedRe.MatchString(d.lines[i].text)
+		inside := indentOf(d.lines[i].text) > width || d.goesOn(i) && !d.comment[i] && !numberedRe.MatchString(d.lines[i].text)
 		// Code keeps its own setting; it is where its fence is.
 		if d.fenced[i] && d.fenced[i-1] {
 			inside = end == i
@@ -336,18 +414,97 @@ func (d *document) hanging(at int) int {
 
 // toNextNumber is the end of an item that is a paragraph with a number: the next
 // such one, or a heading.
-func (d *document) toNextNumber(at int) int {
+func (d *draft) toNextNumber(at int) int {
 	end := at + 1
-	for end < len(d.lines) && (d.fenced[end] || !headingRe.MatchString(d.lines[end].text) && !numberedRe.MatchString(d.lines[end].text)) {
+	for end < len(d.lines) && (d.fenced[end] || d.comment[end] ||
+		!d.chapter[end] && !headingRe.MatchString(d.lines[end].text) && !numberedRe.MatchString(d.lines[end].text)) {
 		end++
 	}
 	return end
 }
 
-// candidate makes one of the lines [at, end), of which first is the text of the
-// first without the signs of a list.
-func (d *document) candidate(source, first string, at, end int) (Candidate, bool) {
-	for end > at+1 && !d.fenced[end-1] && (d.lines[end-1].blank() || isMarkdownRule(d.lines[end-1].text)) {
+// paragraph is how many lines the first paragraph of an item has.
+func (d *draft) paragraph(at int) int {
+	n := 1
+	for i := at + 1; i < len(d.lines) && d.goesOn(i) && !d.comment[i]; i++ {
+		if text := d.lines[i].text; numberedRe.MatchString(text) || headingRe.MatchString(strings.TrimLeft(text, " \t")) {
+			break
+		}
+		n++
+	}
+	return n
+}
+
+// join is the lines [at, end) with first in place of the first one.
+func (d *draft) join(first string, at, end int) string {
+	lines := []string{strings.TrimSpace(first)}
+	for _, l := range d.lines[at+1 : end] {
+		lines = append(lines, strings.TrimSpace(l.text))
+	}
+	return strings.Join(lines, "\n")
+}
+
+// struck: something is struck out, and no word is left beside it.
+func struck(s string) bool {
+	left := strikeRe.ReplaceAllString(s, "")
+	return left != s && !strings.ContainsFunc(left, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) })
+}
+
+// titleOf takes the title from the first paragraph of an item: the bold it
+// begins with, if that is a title and not a word that is stressed, or all of it.
+// after is what the title leaves. Work that is closed has no title: it is struck
+// out, or its title with a number is, whatever is noted after that.
+func titleOf(para string) (title, mark, after string) {
+	if struck(para) {
+		return "", "", ""
+	}
+	bold, rest := "", ""
+	if inner, ok := strings.CutPrefix(para, "**"); ok {
+		if bold, rest, ok = strings.Cut(inner, "**"); !ok {
+			bold = ""
+		}
+	}
+	if m := numberRe.FindStringSubmatchIndex(bold); m != nil {
+		mark = numberRe.ReplaceAllString(bold[:m[1]], "$1$2")
+		bold = bold[m[1]:]
+		if struck(bold) {
+			return "", "", ""
+		}
+	} else if numberedRe.MatchString(para) {
+		return "", "", "" // the number is struck out, or the bold is never closed
+	}
+	bold = strings.TrimSpace(bold)
+	ends := strings.HasPrefix(rest, ".") || strings.HasPrefix(rest, ":")
+	switch {
+	case bold == "" && mark != "":
+		return "", "", ""
+	case bold == "":
+		title = para
+	case mark != "" || strings.TrimSpace(rest) == "" || !struck(bold) && (ends || strings.HasSuffix(bold, ".") || strings.HasSuffix(bold, ":")):
+		title = bold
+		if !strings.HasSuffix(title, "..") {
+			title = strings.TrimRight(title, ".,:;") // the sentence went on after the bold
+		}
+		if ends && !strings.HasPrefix(rest, "..") {
+			rest = rest[1:]
+		}
+		after = strings.TrimSpace(rest)
+	default:
+		title = bold + rest
+	}
+	title = oneLine(title)
+	if short := shorten(title, MaxTitle); short != title {
+		after = title + "\n\n" + after
+		title = short
+	}
+	return title, mark, after
+}
+
+// fill gives a candidate its key and its text. The item is the lines [at, end),
+// of which the first n are the paragraph the title was taken from; first is the
+// first of them without the signs of a list, and after what the title has left.
+func (d *draft) fill(c *Candidate, source, first, after string, at, n, end int) {
+	for end > at+n && !d.fenced[end-1] && (d.lines[end-1].blank() || isMarkdownRule(d.lines[end-1].text)) {
 		end--
 	}
 	lines := []string{strings.TrimRight(first, " \t")}
@@ -363,50 +520,15 @@ func (d *document) candidate(source, first string, at, end int) (Candidate, bool
 		}
 		lines = append(lines, text[cut:])
 	}
+	c.Text = asDescription(after + "\n" + strings.Join(lines[n:], "\n"))
+	// The work is the same one when a part of it is ticked.
+	for i := range lines {
+		if !d.fenced[at+i] {
+			lines[i] = tickedRe.ReplaceAllString(lines[i], "$1[ ]$2")
+		}
+	}
 	sum := sha256.Sum256([]byte(source + "\n" + strings.Join(lines, "\n")))
-	c := Candidate{Source: source, Line: at + 1, Key: hex.EncodeToString(sum[:])[:16]}
-
-	// The first paragraph, of which the title is taken.
-	n := 1
-	for n < len(lines) && lines[n] != "" && !d.fenced[at+n] && !listRe.MatchString(lines[n]) && !headingRe.MatchString(lines[n]) {
-		n++
-	}
-	para, rest := strings.Join(lines[:n], "\n"), lines[n:]
-	if strings.HasPrefix(strings.TrimLeft(para, "*_ "), "~~") {
-		return c, false
-	}
-	title, after, bold := "", "", false
-	if inner, ok := strings.CutPrefix(para, "**"); ok {
-		title, after, bold = strings.Cut(inner, "**")
-	}
-	if bold {
-		if m := numberRe.FindStringSubmatchIndex(title); m != nil {
-			c.Mark = numberRe.ReplaceAllString(title[:m[1]], "$1$2")
-			title = title[m[1]:]
-		}
-		if strings.HasPrefix(strings.TrimSpace(title), "~~") {
-			return c, false
-		}
-		title = strings.TrimSpace(title)
-		if !strings.HasSuffix(title, "..") {
-			title = strings.TrimRight(title, ".,:;") // the sentence went on after the bold
-		}
-	} else {
-		if numberedRe.MatchString(para) {
-			return c, false // bold that is never closed: no title
-		}
-		title = para
-	}
-	c.Title = oneLine(title)
-	if short := shorten(c.Title, MaxTitle); short != c.Title {
-		after = c.Title + "\n\n" + strings.TrimSpace(after)
-		c.Title = short
-	}
-	if c.Title == "" {
-		return c, false
-	}
-	c.Text = asDescription(strings.TrimLeft(after, " \t\n") + "\n" + strings.Join(rest, "\n"))
-	return c, true
+	c.Key = hex.EncodeToString(sum[:])[:16]
 }
 
 // shorten cuts at a word where there is one not far back.
