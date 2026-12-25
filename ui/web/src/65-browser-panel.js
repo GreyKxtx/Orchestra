@@ -624,6 +624,7 @@
       if (!agent) browserUrlEl?.focus?.();
       return;
     }
+    const open = browserPageAddress;
     showBrowserAddress(address, !agent);
     if (await browserInvoke("browser_open", { url: address, rect: browserPlace(), focus: !agent })) {
       browserOpened = true;
@@ -632,6 +633,9 @@
       placeBrowser();
       browserStatus("");
       void rememberBrowserUrl(address);
+    } else if (browserPageAddress === address) {
+      // Nothing opened: the page is still the one that was there.
+      browserPageAddress = open;
     }
   }
 

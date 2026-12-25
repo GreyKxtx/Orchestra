@@ -18730,7 +18730,7 @@
     /** The terminal comes, or what was there before it. */
     function toggleTerminal() {
       const front = current();
-      caughtUp();
+      const wasWide = caughtUp();
       if (front !== "terminal") {
         const there = { on: want.on, id: want.id };
         openTab("terminal");
@@ -18743,6 +18743,8 @@
         return;
       }
       if (early) early.folded = true;
+      // Put away as it was seen: beside the chat, so it stays away there.
+      if (wasWide) wideOn = false;
       wish({ on: false, id, args: undefined, restored: false, agent: false, jump: false });
       remember();
     }
@@ -22186,6 +22188,7 @@
       if (!agent) browserUrlEl?.focus?.();
       return;
     }
+    const open = browserPageAddress;
     showBrowserAddress(address, !agent);
     if (await browserInvoke("browser_open", { url: address, rect: browserPlace(), focus: !agent })) {
       browserOpened = true;
@@ -22194,6 +22197,9 @@
       placeBrowser();
       browserStatus("");
       void rememberBrowserUrl(address);
+    } else if (browserPageAddress === address) {
+      // Nothing opened: the page is still the one that was there.
+      browserPageAddress = open;
     }
   }
 

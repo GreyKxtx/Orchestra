@@ -714,7 +714,7 @@
     /** The terminal comes, or what was there before it. */
     function toggleTerminal() {
       const front = current();
-      caughtUp();
+      const wasWide = caughtUp();
       if (front !== "terminal") {
         const there = { on: want.on, id: want.id };
         openTab("terminal");
@@ -727,6 +727,8 @@
         return;
       }
       if (early) early.folded = true;
+      // Put away as it was seen: beside the chat, so it stays away there.
+      if (wasWide) wideOn = false;
       wish({ on: false, id, args: undefined, restored: false, agent: false, jump: false });
       remember();
     }

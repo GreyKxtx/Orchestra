@@ -746,9 +746,12 @@ async function driven(innerWidth, opts = {}) {
   const said = [];
   /** What the page listens for from the desktop. */
   const heard = {};
+  /** Addresses the view will not open. */
+  const refused = new Set();
   const tauri = {
     core: { invoke: async (command, args) => {
       said.push([command, args]);
+      if (command === "browser_open" && refused.has(args.url)) throw new Error("no such page");
       return command === "browser_cdp" ? JSON.stringify({ result: { value: true } }) : null;
     } },
     event: { listen: async (name, fn) => void (heard[name] = fn) },
@@ -776,6 +779,7 @@ async function driven(innerWidth, opts = {}) {
     ...s,
     said,
     heard,
+    refused,
     tab,
     op,
     /** The turn ends. */
@@ -1403,4 +1407,43 @@ test("a panel opened as the window widens is open", async () => {
 test("the terminal's head says whose rights its shell has", async () => {
   const s = await live();
   assert.match(side(s.b).querySelector(".desk-bar").textContent, /with your rights/);
+});
+
+test("the terminal put away by its key as the window narrows stays away", async () => {
+  const s = await live();
+  s.b.resizedUntold(1100);
+  s.key({ code: "Backquote", key: "`", ctrlKey: true });
+  await settled();
+  s.b.resizeWindow();
+  await settled();
+  assert.equal(s.panel.current(), "");
+  s.b.resizeWindow(1440);
+  await settled();
+  assert.equal(s.panel.current(), "", "it came back by itself");
+});
+
+test("a tab closed as the window narrows is gone, and closed once", async () => {
+  const s = await shell();
+  let closed = 0;
+  s.add("three", { onClose: () => void closed++ });
+  s.panel.open("three");
+  await settled();
+  s.b.resizedUntold(1100);
+  s.panel.close("three");
+  await settled();
+  s.b.resizeWindow();
+  await settled();
+  assert.ok(!s.names().includes("three"));
+  assert.equal(closed, 1);
+});
+
+test("an address that would not open is not put back as the page", async () => {
+  const s = await browsing();
+  await settled();
+  s.refused.add("https://nowhere.example");
+  s.url.value = "https://nowhere.example";
+  s.url.dispatchEvent({ type: "keydown", key: "Enter" });
+  await settled();
+  s.url.dispatchEvent({ type: "blur" });
+  assert.equal(s.url.value, "https://example.com", "the bar names a page that is not open");
 });
