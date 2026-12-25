@@ -1,0 +1,165 @@
+package ckg
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// What the graph is not sure of is listed apart, and what was not looked for is
+// named: an empty answer means that nobody is there.
+func TestImpact_SaysWhatItIsNotSureOf(t *testing.T) {
+	files := map[string]string{
+		"go.mod":       "module ex.com/m\n",
+		"k/k.go":       "package k\n\nimport _ \"embed\"\n\n//go:embed a.txt\nvar text string\n\ntype T struct{ Size int }\n\nfunc (T) Save() {}\n\nfunc (T) alone() {}\n\nfunc (T) Lone() {}\n\nfunc H() {}\n\nfunc F() int { return 1 }\n\nfunc Nobody() {}\n\nfunc local() {}\n",
+		"k/same.go":    "package k\n\nvar all = []func(){local}\n",
+		"save/s.go":    "package save\n\nimport \"ex.com/m/k\"\n\nfunc S(t *k.T) { t.Save() }\n",
+		"save/run.go":  "package save\n\nfunc Run() { S(nil) }\n",
+		"deep/d.go":    "package deep\n\nimport \"ex.com/m/k\"\n\ntype box struct{ t k.T }\n\nfunc D(b box) { b.t.Save() }\n",
+		"far/f.go":     "package far\n\ntype saver interface{ Save() }\n\nfunc Far(s saver) { s.Save() }\n",
+		"value/v.go":   "package value\n\nimport \"ex.com/m/k\"\n\nvar all = []func(){k.H}\n",
+		"level/l.go":   "package level\n\nimport \"ex.com/m/k\"\n\nvar n = k.F()\n",
+		"none/n.go":    "package none\n\nimport \"ex.com/m/k\"\n\n// Nobody and Lone are not used here.\nvar s = \"Nobody\" + k.Name\n",
+		"web/k.ts":     "export function twice() {}\nexport class Box { open() {} }\nexport interface Shape { a: number }\nexport function quiet() {}\n",
+		"web/other.ts": "export function twice() {}\n",
+		"web/index.ts": "export * from './k'\n",
+		"web/use.ts":   "import { twice, Shape } from './index'\nexport function u(b) { twice(); b.open() }\n",
+		"web/D.tsx":    "export default function Draw() { return 1 }\n",
+		"web/page.tsx": "import Any from './D'\nexport function page() { return <Any/> }\n",
+		"web/r.ts":     "export function plain() {}\n",
+		"web/re.ts":    "export { plain as fancy } from './r'\n",
+		"web/reuse.ts": "import { fancy } from './re'\nfancy()\n",
+		"web/g.js":     "var limit = 1\nfunction draw() {}\n",
+		"web/g.html":   "<script src=g.js></script><p>x</p>\n",
+		"top.py":       "from lib import start\nstart()\n",
+		"lib.py":       "def start(): pass\ndef idle(): pass\n",
+		"A.java":       "class A { void m() {} }\n",
+		"data.json":    "{}\n", "tsconfig.json": "{}\n", "a.txt": "x\n",
+	}
+	root, _, orch := indexTree(t, files)
+	for _, c := range []struct {
+		name, file, from, to string
+		files, possible, not []string
+	}{
+		{"nobody", "k/k.go", "Nobody() {}", "Nobody() { println() }", nil, nil, nil},
+		{"nobody, of a method", "k/k.go", "Lone() {}", "Lone() { println() }", nil, nil, nil},
+		{"nobody, in TypeScript", "web/k.ts", "quiet() {}", "quiet() { return 1 }", nil, nil, nil},
+		{"nobody, in Python", "lib.py", "idle(): pass", "idle(): return 1", nil, nil, nil},
+		{"a method through a variable, a field and an interface", "k/k.go", "Save() {}", "Save() { println() }", nil, []string{"1 calls deep/d.go: D", "1 calls save/s.go: S"}, []string{NotFollowedCallsByName}},
+		{"a method with another signature", "k/k.go", "Lone() {}", "Lone(n int) {}", nil, nil, []string{NotFollowedInterfaces}},
+		{"a method that goes", "k/k.go", "func (T) Lone() {}\n", "", nil, nil, []string{NotFollowedInterfaces}},
+		{"a function taken for a value", "k/k.go", "H() {}", "H() { println() }", nil, []string{"1 imports value/v.go"}, nil},
+		{"in its own package", "k/k.go", "local() {}", "local() { println() }", nil, []string{"1 package k/same.go"}, nil},
+		{"a function called outside any other", "k/k.go", "return 1", "return 2", nil, []string{"1 imports level/l.go"}, nil},
+		{"the same in Python", "lib.py", "start(): pass", "start(): return 1", nil, []string{"1 imports top.py"}, nil},
+		{"a function there are two of, through a file that passes it on", "web/k.ts", "twice() {}", "twice() { return 1 }", nil, []string{"1 calls web/use.ts: u"}, nil},
+		{"a method through a variable in TypeScript", "web/k.ts", "open() {}", "open() { return 1 }", nil, []string{"1 calls web/use.ts: u"}, nil},
+		{"a type through a file that passes it on", "web/k.ts", "a: number", "a: string", []string{"1 imports web/index.ts"}, []string{"2 imports web/use.ts"}, nil},
+		{"what a file is imported for without a name", "web/D.tsx", "return 1", "return 2", nil, []string{"1 imports web/page.tsx"}, nil},
+		{"a function passed on under another name", "web/r.ts", "plain() {}", "plain() { return 1 }", nil, []string{"1 imports web/re.ts"}, []string{NotFollowedRenamedExport}},
+		{"a script a page loads", "web/g.js", "limit = 1", "limit = 2", []string{"1 imports web/g.html"}, nil, nil},
+		{"a language without linked imports", "A.java", "m() {}", "m() { return; }", nil, nil, []string{NotFollowedLanguage}},
+		{"data", "data.json", "{}", "[]", nil, nil, []string{NotFollowedDataFile}},
+		{"settings", "tsconfig.json", "{}", "[]", nil, nil, []string{NotFollowedModuleFile}},
+		{"the module", "go.mod", "ex.com/m", "ex.com/n", nil, nil, []string{NotFollowedModuleFile}},
+		{"an embedded file's name", "k/k.go", "embed a.txt", "embed b.txt", nil, nil, []string{NotFollowedGoEmbed}},
+		{"a caller, who may be a value himself", "save/s.go", "S(t *k.T) { t", "S(t *k.T) { println(); t", []string{"1 calls save/run.go: Run"}, nil, []string{NotFollowedCallersAsValues}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if !strings.Contains(files[c.file], c.from) {
+				t.Fatal("no such text")
+			}
+			got := impactOf(t, root, orch, ImpactOptions{}, map[string]string{c.file: strings.Replace(files[c.file], c.from, c.to, 1)})
+			if len(got.Changed) == 0 && c.name != "an embedded file's name" {
+				t.Error("nothing changed")
+			}
+			possible := said(&Impact{Files: got.Possible})
+			for what, pair := range map[string][2][]string{"files": {said(got), c.files}, "possible": {possible, c.possible}, "not followed": {got.NotFollowed, c.not}} {
+				if !slices.Equal(pair[0], pair[1]) {
+					t.Errorf("%s:\n got %q\nwant %q", what, pair[0], pair[1])
+				}
+			}
+		})
+	}
+}
+
+// The files of a Go package see its constants, types and fields without an
+// import, and nobody imports a main at all.
+func TestImpact_ANameOfThePackageReachesItsOtherFiles(t *testing.T) {
+	files := map[string]string{
+		"go.mod":          "module ex.com/m\n",
+		"main.go":         "package main\n\nconst Port = 1\n\nconst (\n\tA = iota\n\tB\n)\n\nvar x, y = 1, 2\n\ntype Conf struct {\n\tHost string\n\tName string\n}\n\ntype ID int\n\ntype alias = ID\n\nfunc main() {}\n",
+		"serve.go":        "package main\n\nfunc serve() int { return Port }\n",
+		"field.go":        "package main\n\nfunc field() string { return load().Host }\n",
+		"literal.go":      "package main\n\nvar z = with{Host: \"\"}\n",
+		"text.go":         "package main\n\n// Port, B, Host.\nvar s = \"Port\"\n\nfunc host() { Host := 1; _ = Host; o.Port() }\n\ntype other struct{ Host int }\n",
+		"b.go":            "package main\n\nvar b = B\n",
+		"y.go":            "package main\n\nfunc fy() { println(y) }\n",
+		"id.go":           "package main\n\nfunc id(i ID) {}\n",
+		"alias.go":        "package main\n\nvar al alias\n",
+		"main_test.go":    "package main\n\nconst want = 1\n\nvar _ = Port\n",
+		"more_test.go":    "package main\n\nvar _ = want\n",
+		"cmd/two/main.go": "package main\n\nvar p = Port\n",
+	}
+	root, _, orch := indexTree(t, files)
+	for _, c := range []struct {
+		name, file, from, to string
+		want                 []string
+	}{
+		{"a constant", "main.go", "Port = 1", "Port = 2", []string{"1 package main_test.go: Port", "1 package serve.go: Port"}},
+		{"one of a list that counts", "main.go", "A = iota", "A = iota + 1", []string{"1 package b.go: B"}},
+		{"one of two variables", "main.go", "x, y = 1, 2", "x = 1", []string{"1 package y.go: y"}},
+		{"a field", "main.go", "Host string", "Host []byte", []string{"1 package field.go: Host", "1 package literal.go: Host"}},
+		{"another field", "main.go", "Name string", "Name []byte", []string{}},
+		{"a type", "main.go", "ID int", "ID string", []string{"1 package id.go: ID"}},
+		{"another name for a type", "main.go", "alias = ID", "alias = Conf", []string{"1 package alias.go: alias"}},
+		{"a constant of the tests", "main_test.go", "want = 1", "want = 2", []string{"1 package more_test.go: want"}},
+		{"a function nobody calls", "main.go", "main() {}", "main() { println() }", []string{}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			got := impactOf(t, root, orch, ImpactOptions{}, map[string]string{c.file: strings.Replace(files[c.file], c.from, c.to, 1)})
+			if f := said(got); !slices.Equal(f, c.want) {
+				t.Errorf("files:\n got %q\nwant %q", f, c.want)
+			}
+			if len(got.Changed) != 1 || len(got.Possible) != 0 || len(got.NotFollowed) != 0 {
+				t.Errorf("changed %q, possible %+v, not followed %q", changedNames(got), got.Possible, got.NotFollowed)
+			}
+		})
+	}
+	t.Run("a constant that moves to another file", func(t *testing.T) {
+		got := impactOf(t, root, orch, ImpactOptions{}, map[string]string{
+			"main.go": strings.Replace(files["main.go"], "const Port = 1\n", "", 1), "port.go": "package main\n\nconst Port = 1\n",
+		})
+		if f := said(got); len(f) != 0 {
+			t.Errorf("files: %q", f)
+		}
+	})
+	t.Run("more files than are looked at", func(t *testing.T) {
+		got := impactOf(t, root, orch, ImpactOptions{MaxFiles: 1}, map[string]string{"main.go": strings.Replace(files["main.go"], "Port = 1", "Port = 2", 1)})
+		if len(got.Files) != 1 || !got.Stopped {
+			t.Errorf("%d files, stopped %v", len(got.Files), got.Stopped)
+		}
+	})
+}
+
+// A file caught half-written has symbols that only seem to be gone.
+func TestImpact_SaysAFileWasReadInPart(t *testing.T) {
+	files := map[string]string{"go.mod": "module ex.com/m\n", "p/p.go": "package p\n\nfunc F() {}\n\nfunc H() {}\n"}
+	root, _, orch := indexTree(t, files)
+	got := impactOf(t, root, orch, ImpactOptions{}, map[string]string{"p/p.go": strings.Replace(files["p/p.go"], "F() {}", "F( {", 1)})
+	if !slices.Contains(got.NotFollowed, NotFollowedReadInPart) {
+		t.Errorf("not followed: %q, changed %q", got.NotFollowed, changedNames(got))
+	}
+}
+
+// Names are looked for in so many files and no more, and then it says so.
+func TestImpact_SaysWhenItLookedInTooFewFiles(t *testing.T) {
+	files := map[string]string{"go.mod": "module ex.com/m\n", "a.go": "package p\n\nconst K = 1\n", "b.go": "package p\n\nvar b = K\n"}
+	root, _, orch := indexTree(t, files)
+	orch.scanner.readFile = func(string) ([]byte, error) { return nil, context.DeadlineExceeded }
+	got := impactOf(t, root, orch, ImpactOptions{}, map[string]string{"a.go": "package p\n\nconst K = 2\n"})
+	if !slices.Equal(got.NotFollowed, []string{NotFollowedSearchCut}) {
+		t.Errorf("not followed: %q", got.NotFollowed)
+	}
+}

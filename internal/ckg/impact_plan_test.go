@@ -10,7 +10,19 @@ import (
 // thousand symbols on a level, a scan of the edges for it is what it must not be.
 func TestImpactQuery_UsesTheEdgeIndexes(t *testing.T) {
 	_, s, _ := newIndexedTree(t)
-	rows, err := s.db.QueryContext(context.Background(), "EXPLAIN QUERY PLAN "+impactCallersQuery, `["example.com/app.Alpha"]`)
+	all := planOf(t, s, impactCallersQuery, `["example.com/app.Alpha"]`)
+	if !strings.Contains(all, "SEARCH e USING INDEX idx_edges_target_rel") || !strings.Contains(all, "SEARCH e USING INDEX idx_edges_target_id") {
+		t.Errorf("not by the edges' indexes:\n%s", all)
+	}
+	if all = planOf(t, s, impactByNameQuery, `["Alpha"]`); !strings.Contains(all, "SEARCH e USING INDEX idx_edges_target_rel") {
+		t.Errorf("not by the edges' indexes:\n%s", all)
+	}
+}
+
+// planOf is how SQLite goes about a query, which must not scan a table.
+func planOf(t *testing.T, s *Store, query, names string) string {
+	t.Helper()
+	rows, err := s.db.QueryContext(context.Background(), "EXPLAIN QUERY PLAN "+query, names)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -25,9 +37,6 @@ func TestImpactQuery_UsesTheEdgeIndexes(t *testing.T) {
 		plan = append(plan, detail)
 	}
 	all := strings.Join(plan, "\n")
-	if !strings.Contains(all, "SEARCH e USING INDEX idx_edges_target_rel") || !strings.Contains(all, "SEARCH e USING INDEX idx_edges_target_id") {
-		t.Errorf("not by the edges' indexes:\n%s", all)
-	}
 	for _, step := range plan {
 		for _, table := range []string{"e", "n", "f", "t"} {
 			if step == "SCAN "+table || strings.HasPrefix(step, "SCAN "+table+" ") {
@@ -35,4 +44,5 @@ func TestImpactQuery_UsesTheEdgeIndexes(t *testing.T) {
 			}
 		}
 	}
+	return all
 }

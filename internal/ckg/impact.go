@@ -45,17 +45,27 @@ type ImpactSymbol struct {
 type ImpactFile struct {
 	Path    string
 	Depth   int
-	Via     string   // "calls" | "imports"
-	Symbols []string // the callers in it, the nearest first, up to five
+	Via     string   // "calls" | "imports" | "package": it is of the Go package, and has a name declared there
+	Symbols []string // the callers in it, or the package's names, the nearest first, up to five
 }
 
-// Impact is what an edit may touch. It is what the graph can follow: a call
-// through an interface or a variable is not in it.
+// Impact is what an edit may touch, as far as the graph and the text of the
+// files say. Nothing in Files, Possible and NotFollowed means that it was
+// looked for and nobody was found; what is reached by reflection, or by a name
+// put together as it runs, is in none of them.
 type Impact struct {
 	Changed []ImpactSymbol
 	Files   []ImpactFile // without the changed ones; by depth, then by path
-	Stopped bool         // a limit was reached: there is more
-	Blind   []string     // languages of changed files whose users the graph does not know
+	// Possible are the files, none of them in Files, that have the name of what
+	// changed where nothing says for sure that it is that one: a call through a
+	// variable, a function taken for a value, an import through another file.
+	// Who uses these in turn was not looked for.
+	Possible []ImpactFile
+	Stopped  bool     // a limit was reached: there is more
+	Blind    []string // languages of changed files whose users the graph does not know
+	// NotFollowed names, sorted, the ways to a user that were not looked at: the
+	// NotFollowed… codes.
+	NotFollowed []string
 }
 
 const (
@@ -98,18 +108,31 @@ func (o *Orchestrator) Impact(ctx context.Context, changes []FileChange, opts Im
 	if o.store.db == nil {
 		return nil, errStoreClosed
 	}
-	w := &impactWalk{o: o, opts: opts.normalized(), diff: d, files: map[string]*ImpactFile{}}
+	w := &impactWalk{o: o, opts: opts.normalized(), diff: d, files: map[string]*ImpactFile{}, possible: map[string]*ImpactFile{},
+		texts: map[string][]byte{}, through: map[string]map[string]int{}}
 	if err := w.run(ctx); err != nil {
 		return nil, fmt.Errorf("impact: %w", err)
 	}
-	out := &Impact{Changed: d.changed, Stopped: w.stopped, Blind: slices.Sorted(maps.Keys(d.blind))}
-	for _, f := range w.files {
-		out.Files = append(out.Files, *f)
+	if len(d.blind) > 0 {
+		d.notFollowed[NotFollowedLanguage] = true
 	}
-	slices.SortFunc(out.Files, func(a, b ImpactFile) int {
+	for file := range w.files {
+		delete(w.possible, file)
+	}
+	return &Impact{
+		Changed: d.changed, Files: byDepth(w.files), Possible: byDepth(w.possible), Stopped: w.stopped,
+		Blind: slices.Sorted(maps.Keys(d.blind)), NotFollowed: slices.Sorted(maps.Keys(d.notFollowed)),
+	}, nil
+}
+
+func byDepth(files map[string]*ImpactFile) (out []ImpactFile) {
+	for _, f := range files {
+		out = append(out, *f)
+	}
+	slices.SortFunc(out, func(a, b ImpactFile) int {
 		return cmp.Or(cmp.Compare(a.Depth, b.Depth), cmp.Compare(a.Path, b.Path))
 	})
-	return out, nil
+	return out
 }
 
 // ---- the walk ----
@@ -121,6 +144,15 @@ type impactWalk struct {
 	files   map[string]*ImpactFile
 	symbols int
 	stopped bool
+
+	// What else to say of files (impact_names.go).
+	possible  map[string]*ImpactFile
+	packages  map[string]string          // of every file; nil until readFiles
+	goNames   []string                   // the Go packages' full names
+	importsGo map[string]map[string]bool // directory → the files that import the package in it
+	imports   map[string][]string        // file → the files that import it, but for Go
+	through   map[string]map[string]int
+	texts     map[string][]byte
 }
 
 // impactCallersQuery finds who calls the symbols whose FQNs it is given as a
@@ -143,11 +175,11 @@ type impactCaller struct{ fqn, name, file string }
 
 func (w *impactWalk) run(ctx context.Context) error {
 	seen := map[string]bool{}
-	var frontier []string
+	var frontier []impactCaller
 	for _, s := range w.diff.changed {
 		if s.FQN != "" && !seen[s.FQN] {
 			seen[s.FQN] = true
-			frontier = append(frontier, s.FQN)
+			frontier = append(frontier, impactCaller{s.FQN, s.Name, s.File})
 		}
 	}
 	for depth := 1; ; depth++ {
@@ -159,7 +191,10 @@ func (w *impactWalk) run(ctx context.Context) error {
 			w.stopped = w.stopped || len(callers) > 0
 			return nil
 		}
-		frontier = frontier[:0]
+		if err := w.calledByName(ctx, frontier, depth); err != nil {
+			return err
+		}
+		frontier = nil
 		for _, c := range callers {
 			if w.symbols == w.opts.MaxSymbols || !w.reach(c.file, depth, "calls", c.name) {
 				w.stopped = true
@@ -167,10 +202,14 @@ func (w *impactWalk) run(ctx context.Context) error {
 			}
 			w.symbols++
 			seen[c.fqn] = true
-			frontier = append(frontier, c.fqn)
+			frontier = append(frontier, c)
+			w.diff.notFollowed[NotFollowedCallersAsValues] = true
 		}
 		if depth == 1 {
 			if err := w.importers(ctx); err != nil {
+				return err
+			}
+			if err := w.search(ctx); err != nil {
 				return err
 			}
 		}
@@ -180,11 +219,15 @@ func (w *impactWalk) run(ctx context.Context) error {
 	}
 }
 
-func (w *impactWalk) callers(ctx context.Context, of []string, seen map[string]bool) ([]impactCaller, error) {
+func (w *impactWalk) callers(ctx context.Context, of []impactCaller, seen map[string]bool) ([]impactCaller, error) {
 	if len(of) == 0 {
 		return nil, ctx.Err()
 	}
-	list, err := json.Marshal(of)
+	names := make([]string, len(of))
+	for i, s := range of {
+		names[i] = s.fqn
+	}
+	list, err := json.Marshal(names)
 	if err != nil {
 		return nil, err
 	}
@@ -211,15 +254,39 @@ func (w *impactWalk) importers(ctx context.Context) error {
 	if len(w.diff.imported) == 0 {
 		return nil
 	}
-	links, err := w.o.importLinks(ctx)
-	if err != nil {
+	if err := w.readFiles(ctx); err != nil {
 		return err
 	}
-	for _, l := range links { // by path
-		if l.State != ImportLinked || !w.diff.imported[importedAs{l.Language == "go", l.Target}] {
+	direct, further := map[string]bool{}, map[string]int{}
+	for what := range w.diff.imported {
+		if what.goDir {
+			maps.Copy(direct, w.importsGo[what.path])
 			continue
 		}
-		if !w.reach(l.File, 1, "imports", "") {
+		// Pages: what they link is no import of the script's or the sheet's own.
+		pages, err := pagesWith(ctx, w.o.store.q(ctx), what.path)
+		if err != nil {
+			return err
+		}
+		for _, p := range pages {
+			direct[p] = true
+		}
+		for f, depth := range w.importersOf(what.path) {
+			if depth == 1 {
+				direct[f] = true
+			} else if had := further[f]; had == 0 || depth < had {
+				further[f] = depth
+			}
+		}
+	}
+	for _, f := range slices.Sorted(maps.Keys(direct)) {
+		if !w.reach(f, 1, "imports", "") {
+			w.stopped = true
+			return nil
+		}
+	}
+	for _, f := range slices.Sorted(maps.Keys(further)) {
+		if !w.mayReach(f, further[f], "imports", "") {
 			w.stopped = true
 			return nil
 		}
@@ -230,16 +297,25 @@ func (w *impactWalk) importers(ctx context.Context) error {
 // reach notes a file, and is false when there is no room for it. The first to
 // reach a file is the nearest: the walk goes by depth, calls before imports.
 func (w *impactWalk) reach(file string, depth int, via, symbol string) bool {
+	return w.reachIn(w.files, file, depth, via, symbol)
+}
+
+// mayReach is reach for a file that only may be reached.
+func (w *impactWalk) mayReach(file string, depth int, via, symbol string) bool {
+	return w.files[file] != nil || w.reachIn(w.possible, file, depth, via, symbol)
+}
+
+func (w *impactWalk) reachIn(files map[string]*ImpactFile, file string, depth int, via, symbol string) bool {
 	if w.diff.paths[file] {
 		return true
 	}
-	f := w.files[file]
+	f := files[file]
 	if f == nil {
-		if len(w.files) == w.opts.MaxFiles {
+		if len(files) == w.opts.MaxFiles {
 			return false
 		}
 		f = &ImpactFile{Path: file, Depth: depth, Via: via}
-		w.files[file] = f
+		files[file] = f
 	}
 	if symbol != "" && len(f.Symbols) < maxImpactNames && !slices.Contains(f.Symbols, symbol) {
 		f.Symbols = append(f.Symbols, symbol)
@@ -261,21 +337,32 @@ type impactDiff struct {
 	changed  []ImpactSymbol
 	imported map[importedAs]bool // what changed there reaches its importers
 	blind    map[string]bool
+	// declared are the names a Go file's changes declare, but for functions, and
+	// whether each is a field; callables the functions of a file, and whether
+	// each is a method.
+	declared, callables map[string]map[string]bool
+	notFollowed         map[string]bool
 }
 
 // fileSyntax is a version of a file taken apart: its symbols, and the
 // statements outside them.
 type fileSyntax struct {
-	symbols []symbolText
-	outside []outsideText
+	symbols  []symbolText
+	outside  []outsideText
+	declared map[string]string // outside symbols, in Go: declaredNames
+	embeds   string            // the go:embed lines
+	broken   bool              // there are errors in it
 }
 
 type symbolText struct {
 	fqn, name, file string
 	line            int
 	callable        bool
+	method          bool
 	text            string
-	matched         bool // the other version has the same
+	head            string            // a function without its body
+	fields          map[string]string // of a type, in Go: declaredNames
+	matched         bool              // the other version has the same
 }
 
 type outsideText struct {
@@ -284,7 +371,13 @@ type outsideText struct {
 }
 
 func (o *Orchestrator) diffChanges(ctx context.Context, changes []FileChange) (*impactDiff, error) {
-	d := &impactDiff{paths: map[string]bool{}, imported: map[importedAs]bool{}, blind: map[string]bool{}}
+	d := &impactDiff{paths: map[string]bool{}, imported: map[importedAs]bool{}, blind: map[string]bool{},
+		declared: map[string]map[string]bool{}, callables: map[string]map[string]bool{}, notFollowed: map[string]bool{}}
+	// By name in their package: a constant that moved to another file of it is
+	// what it was.
+	type declaration struct{ dir, name string }
+	declaredBefore, declaredAfter := map[declaration]string{}, map[declaration]string{}
+	declaredIn := map[declaration]string{}
 	// By FQN over all the files: a function that moved to another file of its
 	// Go package is where its callers call it.
 	var before []*symbolText
@@ -310,6 +403,19 @@ func (o *Orchestrator) diffChanges(ctx context.Context, changes []FileChange) (*
 			d.unparsed(c)
 			continue
 		}
+		if was.broken || is.broken {
+			d.notFollowed[NotFollowedReadInPart] = true
+		}
+		if was.embeds != is.embeds {
+			d.notFollowed[NotFollowedGoEmbed] = true
+		}
+		for name, text := range was.declared {
+			at := declaration{path.Dir(c.Path), name}
+			declaredBefore[at], declaredIn[at] = text, c.Path
+		}
+		for name, text := range is.declared {
+			declaredAfter[declaration{path.Dir(c.Path), name}] = text
+		}
 		for i := range was.symbols {
 			before = append(before, &was.symbols[i])
 		}
@@ -329,6 +435,11 @@ func (o *Orchestrator) diffChanges(ctx context.Context, changes []FileChange) (*
 			d.reachImporters(c.Path)
 		}
 	}
+	for at, text := range declaredBefore {
+		if declaredAfter[at] != text {
+			note(d.declared, declaredIn[at], at.name, false)
+		}
+	}
 	for _, b := range before {
 		for _, a := range after[b.fqn] {
 			if !a.matched && a.text == b.text {
@@ -342,20 +453,38 @@ func (o *Orchestrator) diffChanges(ctx context.Context, changes []FileChange) (*
 		if b.matched {
 			continue
 		}
-		if !b.callable {
+		if b.callable {
+			note(d.callables, b.file, lastDotSegment(b.name), b.method)
+			if !LinksImports(LanguageFromExt(path.Ext(b.file))) {
+				d.notFollowed[NotFollowedLanguage] = true
+			}
+		} else {
 			d.reachImporters(b.file)
+			if isGo(b.file) {
+				note(d.declared, b.file, b.name, false)
+			}
 		}
 		if said[b.fqn] {
 			continue
 		}
 		said[b.fqn] = true
 		s := ImpactSymbol{FQN: b.fqn, Name: b.name, File: b.file, Line: b.line, Change: impactRemoved}
+		var now *symbolText
 		for _, a := range after[b.fqn] {
 			if s.Change == impactRemoved || !a.matched {
 				s.File, s.Line, s.Change = a.file, a.line, impactChanged
 			}
 			if !a.matched {
+				now = a
 				break
+			}
+		}
+		if b.method && (now == nil && s.Change == impactRemoved || now != nil && now.head != b.head) {
+			d.notFollowed[NotFollowedInterfaces] = true
+		}
+		for name, text := range b.fields {
+			if now == nil || now.fields[name] != text {
+				note(d.declared, b.file, name, true)
 			}
 		}
 		d.changed = append(d.changed, s)
@@ -364,6 +493,13 @@ func (o *Orchestrator) diffChanges(ctx context.Context, changes []FileChange) (*
 		return cmp.Or(cmp.Compare(a.File, b.File), cmp.Compare(a.Line, b.Line), cmp.Compare(a.FQN, b.FQN))
 	})
 	return d, nil
+}
+
+func note(in map[string]map[string]bool, file, name string, is bool) {
+	if in[file] == nil {
+		in[file] = map[string]bool{}
+	}
+	in[file][name] = is
 }
 
 func isGo(file string) bool { return strings.EqualFold(path.Ext(file), ".go") }
@@ -402,7 +538,8 @@ func (d *impactDiff) unparsed(c FileChange) {
 	if isWebExt(ext) {
 		lang = LanguageFromExt(ext)
 	}
-	if lang == "" || len(c.Before) == 0 || slices.Equal(strings.Fields(string(c.Before)), strings.Fields(string(c.After))) {
+	module := isModuleFile(c.Path)
+	if len(c.Before) == 0 && !module || slices.Equal(strings.Fields(string(c.Before)), strings.Fields(string(c.After))) {
 		return
 	}
 	change := impactChanged
@@ -410,7 +547,15 @@ func (d *impactDiff) unparsed(c FileChange) {
 		change = impactRemoved
 	}
 	d.changed = append(d.changed, ImpactSymbol{File: c.Path, Change: change})
-	d.blind[lang] = true
+	d.imported[importedAs{false, c.Path}] = true // of a page and its stylesheet the graph knows
+	switch {
+	case module:
+		d.notFollowed[NotFollowedModuleFile] = true
+	case lang != "":
+		d.blind[lang] = true
+	default:
+		d.notFollowed[NotFollowedDataFile] = true
+	}
 }
 
 // diffOutside compares the text outside symbols, statement by statement, and
@@ -460,7 +605,14 @@ func (o *Orchestrator) syntaxOf(ctx context.Context, rel string, src []byte) (*f
 		}
 	}
 	t.find(tree.RootNode())
-	out := &fileSyntax{}
+	out := &fileSyntax{declared: map[string]string{}, broken: tree.RootNode().HasError()}
+	if isGo(rel) {
+		for line := range strings.Lines(string(src)) {
+			if strings.HasPrefix(line, "//go:embed ") {
+				out.embeds += line
+			}
+		}
+	}
 	wrapped := map[span]*sitter.Node{}
 	for s, n := range t.at {
 		if n != nil {
@@ -473,7 +625,7 @@ func (o *Orchestrator) syntaxOf(ctx context.Context, rel string, src []byte) (*f
 		if node == nil {
 			continue
 		}
-		s := symbolText{fqn: n.FQN, name: n.ShortName, file: rel, line: n.LineStart, callable: n.Kind == "func" || n.Kind == "method"}
+		s := symbolText{fqn: n.FQN, name: n.ShortName, file: rel, line: n.LineStart, callable: n.Kind == "func" || n.Kind == "method", method: n.Kind == "method" || n.Kind == "func" && strings.Contains(n.ShortName, ".")}
 		// What is in a function is a part of what it does; what a type holds has
 		// a name of its own.
 		w := syntaxWriter{src: src, top: node}
@@ -482,11 +634,35 @@ func (o *Orchestrator) syntaxOf(ctx context.Context, rel string, src []byte) (*f
 		}
 		w.write(node, "", false)
 		s.text = w.String()
+		if s.method {
+			if body := t.at[span{n.start, n.end}].ChildByFieldName("body"); body != nil {
+				h := syntaxWriter{src: src, top: node, skip: map[span]bool{spanOf(body): true}}
+				h.write(node, "", false)
+				s.head = h.String()
+			}
+		}
+		if !s.callable && isGo(rel) {
+			s.fields = declaredNames(node, src)
+			delete(s.fields, s.name)
+		}
 		out.symbols = append(out.symbols, s)
 	}
 	root := tree.RootNode()
 	for i := range int(root.ChildCount()) {
 		stmt := root.Child(i)
+		if isGo(rel) {
+			switch stmt.Type() {
+			case "const_declaration", "var_declaration":
+				maps.Copy(out.declared, declaredNames(stmt, src))
+			case "type_declaration":
+				for i := range int(stmt.NamedChildCount()) {
+					spec := stmt.NamedChild(i)
+					if _, symbol := t.at[spanOf(spec)]; !symbol && !t.whole[spanOf(stmt)] {
+						maps.Copy(out.declared, declaredNames(spec, src))
+					}
+				}
+			}
+		}
 		w := syntaxWriter{src: src, skip: t.whole, outside: true}
 		w.write(stmt, "", false)
 		// The brackets that are left around symbols say nothing.
