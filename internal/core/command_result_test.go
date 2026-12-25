@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/orchestra/orchestra/internal/cmdresult"
 	"github.com/orchestra/orchestra/internal/sessionfile"
 	"github.com/orchestra/orchestra/protocol/wire"
 )
@@ -29,7 +30,8 @@ func TestPrintCommandHelper(t *testing.T) {
 }
 
 // The result of a command, the agent's own or a helper's, reaches the client,
-// the chat and the turn's log as a result that can be read.
+// the chat and the turn's log as a result that can be read; the chat keeps
+// less of it.
 func TestSessionTurn_ACommandsResultIsReadable(t *testing.T) {
 	t.Setenv(printCommandEnv, "1")
 	args, err := json.Marshal(map[string]any{"command": os.Args[0], "args": []string{"-test.run=^TestPrintCommandHelper$"}})
@@ -52,7 +54,7 @@ func TestSessionTurn_ACommandsResultIsReadable(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	readable := func(where, result string) {
+	readable := func(where, result string, limit int) {
 		t.Helper()
 		var got struct {
 			ExitCode  int    `json:"exit_code"`
@@ -67,6 +69,10 @@ func TestSessionTurn_ACommandsResultIsReadable(t *testing.T) {
 			!strings.Contains(got.Stdout, "the end of the output") || !strings.Contains(got.Stdout, "bytes left out") {
 			t.Fatalf("%s: exit %d, truncated %v, stderr %q", where, got.ExitCode, got.Truncated, got.Stderr)
 		}
+		// Cut to limit, and no further than the next one down.
+		if n := len(got.Stdout) + len(got.Stderr); n > limit || n < limit-64 {
+			t.Fatalf("%s: %d bytes of output, limit %d", where, n, limit)
+		}
 	}
 	said := map[string]wire.AgentEvent{}
 	for _, ev := range sent.list() {
@@ -74,8 +80,8 @@ func TestSessionTurn_ACommandsResultIsReadable(t *testing.T) {
 			said[ev.ToolCallID] = ev
 		}
 	}
-	readable("own event", said["own"].Content)
-	readable("helper's event", said["helpers"].Content)
+	readable("own event", said["own"].Content, cmdresult.EventLimit)
+	readable("helper's event", said["helpers"].Content, cmdresult.EventLimit)
 	if said["helpers"].Scope != "child" {
 		t.Errorf("the helper's event has scope %q", said["helpers"].Scope)
 	}
@@ -90,7 +96,7 @@ func TestSessionTurn_ACommandsResultIsReadable(t *testing.T) {
 	for _, tb := range rows {
 		if tb.ID == "own" {
 			found = true
-			readable("session.get", tb.Result)
+			readable("session.get", tb.Result, cmdresult.StoredLimit)
 		}
 	}
 	if !found {
@@ -107,7 +113,7 @@ func TestSessionTurn_ACommandsResultIsReadable(t *testing.T) {
 		if json.Unmarshal(ev.Data, &data) == nil && data.Type == wire.EventToolCallCompleted &&
 			(data.ToolCallID == "own" || data.ToolCallID == "helpers") {
 			logged++
-			readable("session.trajectory", data.Content)
+			readable("session.trajectory", data.Content, cmdresult.EventLimit)
 		}
 	}
 	if logged != 2 {

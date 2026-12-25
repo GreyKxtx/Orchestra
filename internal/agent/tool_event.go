@@ -10,6 +10,7 @@ import (
 
 	"github.com/orchestra/orchestra/internal/agent/format"
 	"github.com/orchestra/orchestra/internal/attachments"
+	"github.com/orchestra/orchestra/internal/cmdresult"
 	"github.com/orchestra/orchestra/internal/permission"
 	"github.com/orchestra/orchestra/internal/tools"
 	"github.com/orchestra/orchestra/llm"
@@ -192,8 +193,8 @@ func toolCallCompletedStreamEvent(name, toolCallID string, out []byte, callErr e
 		return ev
 	}
 	ev.Content = toolCompletedPreview(string(out))
-	if isCommandTool(name) {
-		if result, ok := commandPreview(out); ok {
+	if cmdresult.IsCommand(name) {
+		if result, ok := cmdresult.Cut(out, cmdresult.EventLimit); ok {
 			ev.Content = result
 		}
 	}
@@ -204,7 +205,7 @@ func toolCallCompletedStreamEvent(name, toolCallID string, out []byte, callErr e
 }
 
 // toolCompletedPreview is the start of a result, cut between two letters. A
-// command's result goes whole or cut in the middle instead (commandPreview).
+// command's result goes whole or cut in the middle instead (internal/cmdresult).
 func toolCompletedPreview(s string) string {
 	if len(s) <= toolCompletedPreviewMax {
 		return s

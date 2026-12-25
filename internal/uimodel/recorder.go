@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/orchestra/orchestra/internal/cmdresult"
 	"github.com/orchestra/orchestra/protocol/wire"
 )
 
@@ -402,7 +403,7 @@ func (r *TurnRecorder) callCompleted(at time.Time, ev wire.AgentEvent) {
 		tb.ID = ev.ToolCallID
 	}
 	tb.Status = CallStatus(ev.Content)
-	tb.Result = ev.Content
+	tb.Result = keptResult(tb.Name, ev.Content)
 	tb.Diagnostics = nil
 	for _, d := range ev.Diagnostics {
 		tb.Diagnostics = append(tb.Diagnostics, ToolDiagnostic(d))
@@ -412,6 +413,17 @@ func (r *TurnRecorder) callCompleted(at time.Time, ev wire.AgentEvent) {
 		tb.Attachments = append(tb.Attachments, ToolAttachment(a))
 	}
 	endCall(tb, at)
+}
+
+// keptResult is what a row keeps of a call's result: of a command's output
+// less than the event carries, since the chat holds every one of them.
+func keptResult(name, content string) string {
+	if cmdresult.IsCommand(name) {
+		if kept, ok := cmdresult.Cut([]byte(content), cmdresult.StoredLimit); ok {
+			return kept
+		}
+	}
+	return content
 }
 
 func callName(ev wire.AgentEvent) string {

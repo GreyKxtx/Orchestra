@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"github.com/orchestra/orchestra/internal/cmdresult"
 )
 
 type commandResult struct {
@@ -84,13 +86,13 @@ func TestCommandResult_IsCutToBothEnds(t *testing.T) {
 			if got.ExitCode != 2 || got.DurationMS != 4200 || !got.Truncated {
 				t.Fatalf("exit %d, %d ms, truncated %v", got.ExitCode, got.DurationMS, got.Truncated)
 			}
-			if n := len(got.Stdout) + len(got.Stderr); n > commandPreviewMax {
+			if n := len(got.Stdout) + len(got.Stderr); n > cmdresult.EventLimit {
 				t.Fatalf("%d bytes of output", n)
 			}
-			if len(got.Stderr) > commandPreviewMax/2 {
+			if len(got.Stderr) > cmdresult.EventLimit/2 {
 				t.Fatalf("stderr took %d bytes", len(got.Stderr))
 			}
-			if len(tc.stderr) <= commandPreviewMax/2 {
+			if len(tc.stderr) <= cmdresult.EventLimit/2 {
 				if got.Stderr != tc.stderr {
 					t.Fatalf("stderr = %q", got.Stderr)
 				}
@@ -99,7 +101,7 @@ func TestCommandResult_IsCutToBothEnds(t *testing.T) {
 			}
 			if tc.stdout != "" {
 				checkCut(t, "stdout", tc.stdout, got.Stdout)
-				if len(got.Stdout) < commandPreviewMax-len(got.Stderr)-64 {
+				if len(got.Stdout) < cmdresult.EventLimit-len(got.Stderr)-64 {
 					t.Fatalf("stdout got only %d bytes", len(got.Stdout))
 				}
 			}
