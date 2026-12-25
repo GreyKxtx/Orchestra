@@ -127,7 +127,7 @@ func serverFromParams(p MCPServerParams) config.MCPServerConfig {
 		CallTimeoutS:   p.CallTimeoutS,
 		AllowedTools:   slices.Clone(p.AllowedTools), // nil when not sent, see updatedServer
 	}
-	if p.OAuth {
+	if p.OAuth != nil && *p.OAuth {
 		srv.OAuth = &config.MCPServerOAuthConfig{}
 	}
 	return srv
@@ -276,6 +276,9 @@ func (c *Core) MCPUpsert(ctx context.Context, params MCPUpsertParams) (*MCPUpser
 			cfg.MCP.Servers = append(servers, srv)
 		} else {
 			servers[at] = updatedServer(servers[at], srv)
+			if said := params.Server.OAuth; said != nil && !*said {
+				servers[at].OAuth = nil
+			}
 		}
 		if err := cfg.ValidateMCPOnly(); err != nil {
 			return protocol.NewError(protocol.InvalidParams, err.Error(), nil)

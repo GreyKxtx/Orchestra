@@ -33,7 +33,8 @@
 
   /**
    * How a server is doing: the word for it, and what is wrong. The answer of a
-   * check stands until the core's own word of the server changes.
+   * check stands until the core's own word of the server changes; one that came
+   * before the first word (status null) does not stand against a bad one.
    * `brief` is the word where there is room for one.
    * @returns {{word: string, brief?: string, state: string, error?: string, missing?: string[]}}
    */
@@ -41,7 +42,7 @@
     if (stPlug.checking.has(s.name)) return { word: i18n("st.plug.checking"), state: "" };
     if (s.disabled) return { word: i18n("st.plug.off"), state: "" };
     let a = stPlug.answers.get(s.name);
-    if (a && a.status === undefined) a.status = s.status;
+    if (a && a.status === null && !(a.ok && ["error", "stopped"].includes(s.status))) a.status = s.status;
     if (a && a.status !== s.status) {
       stPlug.answers.delete(s.name);
       a = undefined;
@@ -148,8 +149,8 @@
   /** What the check found. @param {any} r */
   function stCheckAnswered(r) {
     if (!stPlug.checking.delete(r.name)) return; // a form's own check, or another project's
-    stPlug.answers.set(r.name, { ...r });
     const s = stServer(r.name);
+    stPlug.answers.set(r.name, { ...r, status: s ? s.status : null });
     if (r.ok && s) stRevive(s);
     stPlug.update();
   }

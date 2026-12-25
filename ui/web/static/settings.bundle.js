@@ -1818,6 +1818,7 @@
       "st.plug.oauth": "Sign-in in the browser",
       "st.plug.oauth_hint": "For a server at an address that lets you in through your account. Once it is saved, the command to sign in is shown.",
       "st.plug.oauth_far": "Turn on if the server lets you in through your account. It takes the place of a token; once it is saved, the command to sign in is shown.",
+      "st.plug.oauth_on": "Turn off if the server no longer wants a sign-in. What you signed in with stays on this computer.",
       "st.plug.renamed": "A second server will be saved under this name; {name} stays as it is.",
       "st.plug.renamed_far": "Headers written for it in .orchestra.yml are not taken along.",
       "st.plug.group.popular": "Popular",
@@ -3871,6 +3872,7 @@
       "st.plug.oauth": "Вход в браузере",
       "st.plug.oauth_hint": "Для сервера по адресу, который впускает через вашу учётную запись. После сохранения появится команда для входа.",
       "st.plug.oauth_far": "Включите, если сервер впускает через вашу учётную запись. Вход заменит токен, а после сохранения появится команда для входа.",
+      "st.plug.oauth_on": "Выключите, если серверу вход больше не нужен. Сохранённый вход останется на этом компьютере.",
       "st.plug.renamed": "Под этим именем сохранится второй сервер, а {name} останется как есть.",
       "st.plug.renamed_far": "Заголовки, заданные для него в .orchestra.yml, не перенесутся.",
       "st.plug.group.popular": "Популярное",
@@ -7407,7 +7409,6 @@
       url: stSetting(body, { key: "mcpUrl:" + id, name: i18n("set.mcp.address"), hint: i18n("st.plug.own_url"), type: "text", placeholder: "https://…/mcp", read: () => "" }),
       bearer: stSetting(body, { key: "mcpBearer:" + id, name: i18n("st.plug.bearer"), hint: i18n("st.plug.var_hint"), type: "text", placeholder: i18n("st.plug.var_ph"), read: () => "" }),
     };
-    // Nothing takes a sign-in back but another address, so a server that has one shows no switch.
     const signIn = name && !url ? null : stSetting(body, { key: "mcpOauth:" + id, name: i18n("st.plug.oauth"),
       hint: i18n(name ? "st.plug.oauth_far" : "st.plug.oauth_hint"), type: "switch", read: () => Boolean(now().oauth) });
     const env = stSetting(body, { key: "mcpEnv:" + id, name: i18n("st.mcp.env"), hint: i18n("st.mcp.env_hint"), wide: true,
@@ -7486,8 +7487,9 @@
     /** Where a remote one is; a command takes the place of an address. */
     const address = () => {
       if (command.input.value.trim()) return {};
-      // How it is opened goes too: under a new name the core has none of it.
-      const oauth = Boolean(signIn && signIn.input.checked) || undefined;
+      // How it is opened goes too: under a new name the core has none of it. A
+      // sign-in that is taken back is said, one that never was is not.
+      const oauth = signIn && signIn.input.checked ? true : now().oauth ? false : undefined;
       if (!far) return { url: now().url, bearer_token_env: (!oauth && now().bearer_token_env) || undefined, oauth };
       return { url: far.url.input.value.trim() || undefined, bearer_token_env: far.bearer.input.value.trim() || undefined, oauth };
     };
@@ -7556,7 +7558,7 @@
     return {
       status: actions.status,
       show() {
-        if (signIn) signIn.row.hidden = Boolean(now().oauth);
+        if (signIn && name) signIn.hint.textContent = i18n(now().oauth ? "st.plug.oauth_on" : "st.plug.oauth_far");
         sayRenamed();
         showTools();
       },
@@ -7885,7 +7887,8 @@
 
   /**
    * How a server is doing: the word for it, and what is wrong. The answer of a
-   * check stands until the core's own word of the server changes.
+   * check stands until the core's own word of the server changes; one that came
+   * before the first word (status null) does not stand against a bad one.
    * `brief` is the word where there is room for one.
    * @returns {{word: string, brief?: string, state: string, error?: string, missing?: string[]}}
    */
@@ -7893,7 +7896,7 @@
     if (stPlug.checking.has(s.name)) return { word: i18n("st.plug.checking"), state: "" };
     if (s.disabled) return { word: i18n("st.plug.off"), state: "" };
     let a = stPlug.answers.get(s.name);
-    if (a && a.status === undefined) a.status = s.status;
+    if (a && a.status === null && !(a.ok && ["error", "stopped"].includes(s.status))) a.status = s.status;
     if (a && a.status !== s.status) {
       stPlug.answers.delete(s.name);
       a = undefined;
@@ -8000,8 +8003,8 @@
   /** What the check found. @param {any} r */
   function stCheckAnswered(r) {
     if (!stPlug.checking.delete(r.name)) return; // a form's own check, or another project's
-    stPlug.answers.set(r.name, { ...r });
     const s = stServer(r.name);
+    stPlug.answers.set(r.name, { ...r, status: s ? s.status : null });
     if (r.ok && s) stRevive(s);
     stPlug.update();
   }

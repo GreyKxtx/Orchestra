@@ -596,6 +596,9 @@ test("a server from the page reaches the core with its address, and a check come
   await s.answer();
   const signIn = params("mcp.upsert").server;
   assert.deepEqual([signIn.oauth, "bearer_token_env" in signIn], [true, false]);
+  s.b.postFromFrame("settings-frame", { type: "upsertMCP", rid: 4, name: "far", command: "", oauth: false, ...far });
+  await s.answer();
+  assert.equal(params("mcp.upsert").server.oauth, false, "a sign-in that is taken back is said");
   s.b.postFromFrame("settings-frame", { type: "testMCP", rid: 3, name: "far" });
   await s.answer();
   assert.deepEqual(params("mcp.test"), { name: "far" });

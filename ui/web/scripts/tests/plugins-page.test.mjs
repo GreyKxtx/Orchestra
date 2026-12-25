@@ -145,6 +145,33 @@ test("an added server shows the result of its start", () => {
   assert.equal(keyless.all(".st-toast").length, 0);
 });
 
+test("a check that answers before the state does not stand against it", () => {
+  const down = { ...FILES, status: "error", tools: [], tool_count: 0, error: "context deadline exceeded" };
+  const early = (server) => {
+    const w = onPage();
+    w.press('[data-install="files"]');
+    w.press("[data-yes]");
+    w.settle("upsertMCP");
+    w.send({ type: "mcpTestResult", result: { name: "files", ok: true, tools: ["x", "y", "z"], missingEnv: ["HUB_TOKEN"], elapsed: "1s" } });
+    w.send(state({ mcp: { servers: [GH, server] } }));
+    return w;
+  };
+  // The check ran a copy: the one a chat uses is what the state speaks of.
+  const w = early(down);
+  for (const row of ["server:files", "catalog:files"]) {
+    assert.match(w.row(row).textContent, /Does not start/, row);
+    assert.doesNotMatch(w.row(row).textContent, /Works/, row);
+  }
+  assert.equal(w.last("setMCPDisabled"), undefined, "a state that comes in saves nothing");
+  // Asked again, it is started again.
+  w.menu("files");
+  w.press('[role="menu"] [data-act="testMCP"]');
+  w.send({ type: "mcpTestResult", result: { name: "files", ok: true, tools: ["x"], elapsed: "1s" } });
+  assert.equal(w.last("setMCPDisabled").disabled, false);
+  // One that runs keeps what the check found.
+  assert.match(early(FILES).row("server:files").textContent, /Works.*HUB_TOKEN is not set/);
+});
+
 test("a server that does not start stays, with the reason", () => {
   const broken = { ...FILES, status: "error", tools: [], tool_count: 0, error: "x" };
   const says = (error, more) => {
@@ -551,8 +578,20 @@ test("an own server that wants a sign-in in the browser is saved with one", () =
   old.row("server:far").querySelector('[data-act="upsertMCP"]').click();
   assert.deepEqual([old.last("upsertMCP").oauth, old.last("upsertMCP").bearer_token_env], [true, undefined]);
   old.settle("upsertMCP");
+  // And back: the switch says what is saved, and takes it back.
   old.send(state({ mcp: { servers: [{ ...far, bearer_token_env: undefined, oauth: true }] } }));
-  assert.equal(old.row("mcpOauth:far").hidden, true, "the core has no way back, so there is no switch for one");
+  assert.equal(old.row("mcpOauth:far").hidden, false);
+  assert.equal(old.field("mcpOauth:far").checked, true);
+  assert.match(old.row("mcpOauth:far").textContent, /Turn off/);
+  old.change(old.field("mcpOauth:far"), false);
+  old.row("server:far").querySelector('[data-act="upsertMCP"]').click();
+  assert.deepEqual([old.last("upsertMCP").oauth, old.last("upsertMCP").url], [false, far.url]);
+  old.settle("upsertMCP");
+  old.send(state({ mcp: { servers: [{ ...far, bearer_token_env: undefined }] } }));
+  assert.equal(old.field("mcpOauth:far").checked, false);
+  // Nothing is said of a sign-in nobody touched.
+  old.row("server:far").querySelector('[data-act="upsertMCP"]').click();
+  assert.equal(old.last("upsertMCP").oauth, undefined);
   // One that is started by a command has no sign-in.
   const here = onPage();
   here.open("server:gh");

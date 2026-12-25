@@ -348,7 +348,7 @@ const SETTINGS_ACTIONS = {
         // How a remote server is reached; left out, the core keeps what it has.
         url: textIn(msg.url),
         bearer_token_env: textIn(msg.bearer_token_env),
-        oauth: msg.oauth ? true : undefined,
+        oauth: typeof msg.oauth === "boolean" ? msg.oauth : undefined,
         env: envIn(msg.env),
         disabled: Boolean(msg.disabled),
         call_timeout_s: countIn(msg.call_timeout_s),

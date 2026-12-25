@@ -21,8 +21,9 @@ type MCPServerParams struct {
 	BearerTokenEnv string            `json:"bearer_token_env,omitempty"`
 	Headers        map[string]string `json:"headers,omitempty"`
 	// OAuth: the server wants a browser sign-in, which `orchestra mcp login`
-	// does. A client id and scopes set in the config stay.
-	OAuth        bool              `json:"oauth,omitempty"`
+	// does. A client id and scopes set in the config stay; false takes the
+	// sign-in back, with them.
+	OAuth        *bool             `json:"oauth,omitempty"`
 	Env          map[string]string `json:"env,omitempty"`
 	Disabled     bool              `json:"disabled,omitempty"`
 	CallTimeoutS int               `json:"call_timeout_s,omitempty"`

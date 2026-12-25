@@ -1129,7 +1129,7 @@
           "type": "string"
         },
         "oauth": {
-          "description": "OAuth: the server wants a browser sign-in, which `orchestra mcp login`\ndoes. A client id and scopes set in the config stay.",
+          "description": "OAuth: the server wants a browser sign-in, which `orchestra mcp login`\ndoes. A client id and scopes set in the config stay; false takes the\nsign-in back, with them.",
           "type": "boolean"
         },
         "url": {

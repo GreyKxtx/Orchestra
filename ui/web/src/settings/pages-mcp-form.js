@@ -201,7 +201,6 @@
       url: stSetting(body, { key: "mcpUrl:" + id, name: i18n("set.mcp.address"), hint: i18n("st.plug.own_url"), type: "text", placeholder: "https://…/mcp", read: () => "" }),
       bearer: stSetting(body, { key: "mcpBearer:" + id, name: i18n("st.plug.bearer"), hint: i18n("st.plug.var_hint"), type: "text", placeholder: i18n("st.plug.var_ph"), read: () => "" }),
     };
-    // Nothing takes a sign-in back but another address, so a server that has one shows no switch.
     const signIn = name && !url ? null : stSetting(body, { key: "mcpOauth:" + id, name: i18n("st.plug.oauth"),
       hint: i18n(name ? "st.plug.oauth_far" : "st.plug.oauth_hint"), type: "switch", read: () => Boolean(now().oauth) });
     const env = stSetting(body, { key: "mcpEnv:" + id, name: i18n("st.mcp.env"), hint: i18n("st.mcp.env_hint"), wide: true,
@@ -280,8 +279,9 @@
     /** Where a remote one is; a command takes the place of an address. */
     const address = () => {
       if (command.input.value.trim()) return {};
-      // How it is opened goes too: under a new name the core has none of it.
-      const oauth = Boolean(signIn && signIn.input.checked) || undefined;
+      // How it is opened goes too: under a new name the core has none of it. A
+      // sign-in that is taken back is said, one that never was is not.
+      const oauth = signIn && signIn.input.checked ? true : now().oauth ? false : undefined;
       if (!far) return { url: now().url, bearer_token_env: (!oauth && now().bearer_token_env) || undefined, oauth };
       return { url: far.url.input.value.trim() || undefined, bearer_token_env: far.bearer.input.value.trim() || undefined, oauth };
     };
@@ -350,7 +350,7 @@
     return {
       status: actions.status,
       show() {
-        if (signIn) signIn.row.hidden = Boolean(now().oauth);
+        if (signIn && name) signIn.hint.textContent = i18n(now().oauth ? "st.plug.oauth_on" : "st.plug.oauth_far");
         sayRenamed();
         showTools();
       },

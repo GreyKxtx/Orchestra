@@ -825,7 +825,8 @@ export interface MCPServerParams {
   headers?: Record<string, string>;
   /**
    * OAuth: the server wants a browser sign-in, which `orchestra mcp login`
-   * does. A client id and scopes set in the config stay.
+   * does. A client id and scopes set in the config stay; false takes the
+   * sign-in back, with them.
    */
   oauth?: boolean;
   env?: Record<string, string>;
