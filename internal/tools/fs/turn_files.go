@@ -41,8 +41,8 @@ type TurnFile struct {
 	Existed       bool // before the turn
 	Exists        bool // after it
 	// Known: both texts are here. They are not for a file that is large or
-	// binary, that lies in an excluded folder or is a link, and for one whose
-	// former text is gone: nobody can be blamed for what is in it.
+	// binary or is a link, and for one whose former text is gone: nobody can be
+	// blamed for what is in it.
 	Known bool
 }
 
@@ -112,13 +112,8 @@ func (f *turnFile) same() bool {
 	return f.before.exists == f.after.exists && f.before.hash == f.after.hash && (!f.before.exists || f.before.hash != "")
 }
 
-// cost is the bytes f holds; a file that is back as it was holds one text.
-func (f *turnFile) cost() int64 {
-	if f.same() {
-		return int64(len(f.before.text))
-	}
-	return int64(len(f.before.text) + len(f.after.text))
-}
+// cost is the bytes f holds.
+func (f *turnFile) cost() int64 { return int64(len(f.before.text) + len(f.after.text)) }
 
 // RecordFiles makes o a turn's overlay that notes what the turn changes, from
 // now on. excludeDirs are the folders that are no part of the project's text.
@@ -219,15 +214,14 @@ func (t *turnFiles) begin(key, path string, before fileState) {
 	if !t.on || t.byKey[key] != nil {
 		return
 	}
-	if t.isExcluded(parentKey(key)) || t.bytes+int64(len(before.text)) > turnFilesMaxBytes {
-		if before.exists {
-			before.drop()
-		}
+	if before.exists && t.bytes+int64(len(before.text)) > turnFilesMaxBytes {
+		before.drop()
 	}
 	if t.byKey == nil {
 		t.byKey = map[string]*turnFile{}
 	}
 	f := &turnFile{path: path, before: before, after: before}
+	f.after.drop()
 	t.byKey[key] = f
 	t.bytes += f.cost()
 }
@@ -242,7 +236,9 @@ func (t *turnFiles) leave(key string, after fileState, landed bool) {
 	}
 	t.bytes -= f.cost()
 	f.after = after
-	if after.exists && (t.isExcluded(parentKey(key)) || t.bytes+f.cost() > turnFilesMaxBytes) {
+	// A text that is not told of is not kept: of a file that is back as it was,
+	// or whose former text is not known.
+	if after.exists && (f.same() || !f.before.held || t.bytes+f.cost() > turnFilesMaxBytes) {
 		f.after.drop()
 	}
 	f.landed = f.landed || landed
@@ -288,11 +284,7 @@ func (o *Overlay) stateLocked(key, path string) fileState {
 	if _, gone := o.removed[key]; gone {
 		return noFile
 	}
-	room := o.files.room()
-	if o.files.isExcluded(parentKey(key)) {
-		room = -1 // that it is there is all that is asked
-	}
-	return diskState(filepath.Join(o.root, filepath.FromSlash(path)), room)
+	return diskState(filepath.Join(o.root, filepath.FromSlash(path)), o.files.room())
 }
 
 // changingDisk is called before relSrc is deleted from the disk, or renamed to

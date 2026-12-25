@@ -123,7 +123,10 @@ func TestTurnFiles_TheCountOfBytesHolds(t *testing.T) {
 	wantFiles(t, o, `d/b.txt: "disk b\n" > -`, `e/b.txt: - > "disk b\n"`)
 	var held int64
 	for _, f := range o.files.byKey {
-		held += f.cost()
+		held += int64(len(f.before.text) + len(f.after.text))
+		if f.same() && f.after.text != "" {
+			t.Errorf("%s is back as it was and is held twice", f.path)
+		}
 	}
 	if held != o.files.bytes {
 		t.Errorf("%d bytes are held, %d are counted", held, o.files.bytes)
@@ -191,13 +194,13 @@ func TestTurnFiles_ExcludedFolders(t *testing.T) {
 	wantFiles(t, o, `web/a.js: "source\n" > -`)
 	// One the turn wrote itself is named.
 	stage(t, o, "dist/mine.js", "x\n")
-	wantFiles(t, o, "dist/mine.js: - > ?", `web/a.js: "source\n" > -`)
+	wantFiles(t, o, `dist/mine.js: - > "x\n"`, `web/a.js: "source\n" > -`)
 	// A folder that comes out of an excluded one is new to the project.
 	writeFileAt(t, o.root, "dist/lib/l.js", "lib\n")
 	if _, err := c.Rename(ctx, FSRenameRequest{Path: "dist/lib", NewPath: "lib"}); err != nil {
 		t.Fatal(err)
 	}
-	wantFiles(t, o, "dist/lib/l.js: ? > -", "dist/mine.js: - > ?", `lib/l.js: - > "lib\n"`, `web/a.js: "source\n" > -`)
+	wantFiles(t, o, `dist/lib/l.js: "lib\n" > -`, `dist/mine.js: - > "x\n"`, `lib/l.js: - > "lib\n"`, `web/a.js: "source\n" > -`)
 }
 
 func writeFileAt(t *testing.T, root, rel, text string) {

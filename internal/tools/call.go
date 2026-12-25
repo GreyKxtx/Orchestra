@@ -8,6 +8,12 @@ import (
 	"strings"
 )
 
+// mcpReadOnly is the optional half of MCPCaller: whether a tool's server says it
+// changes nothing. Without it every tool of a server may change files.
+type mcpReadOnly interface {
+	ReadOnly(prefixedName string) bool
+}
+
 // Call executes a tool by name with a JSON input object, returning JSON
 // output. Wraps callImpl with a deferred recover so a panicking tool body
 // (or panicking MCP transport) is converted to an error instead of taking
