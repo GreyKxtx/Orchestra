@@ -198,6 +198,37 @@ test("the map turns to the agent's page by itself, and not once the person has t
   await m.finish(recorded(LOG));
 });
 
+test("inside a folder the way back stays while the agent works in the folders around it", async () => {
+  const m = await openTurn();
+  await m.ask();
+  m.node("internal/tools").click();
+  await m.live({ type: "tool_call_ready", ...call("a", "read", target("read", "internal/core/core.go")) });
+  assert.equal(m.rings(), 1, "it is drawn beside the folder");
+  assert.ok(m.back(), "a button that comes and goes with every step cannot be pressed");
+  await m.live({ type: "tool_call_completed", ...call("a", "read", {}) }, { type: "tool_call_ready", ...call("b", "read", target("read", "internal/tools/read.go")) });
+  assert.ok(!m.back(), "it has come into the folder");
+  await m.finish(recorded(LOG));
+});
+
+test("of several agents one is in the folder: the way back to the others stays", async () => {
+  const m = await openTurn();
+  await m.ask();
+  m.node("internal/tools").click();
+  await m.live(
+    { type: "child_started", ...child("k1", { subagent_type: "explore" }) },
+    { type: "tool_call_ready", ...call("a", "read", target("read", "internal/core/core.go")) },
+  );
+  // Later by the clock: this one is the last to have begun.
+  await wait(20);
+  await m.live({ type: "tool_call_ready", ...child("k1", call("b", "read", target("read", "internal/tools/read.go"))) });
+  const there = Boolean(m.back());
+  m.back()?.click();
+  assert.ok(there, "whoever has begun last");
+  assert.equal(m.crumbs().length, 1);
+  assert.equal(m.rings(), 2);
+  await m.finish(recorded(LOG));
+});
+
 test("a map that was moved stays until the button is pressed, another turn or not", async () => {
   const m = await openTurn(wide());
   const first = pageMark(m);
@@ -301,6 +332,7 @@ test("each reason why there is less to see has its own words", async () => {
   const say = async (id, log) => {
     await m.open(id, log);
     m.turnTab().click();
+    if (!log.events.length) assert.equal(m.words(), "", "nothing is known of how it ended");
     return m.notes();
   };
   const old = LOG.map(({ time_ms, ...e }) => e);
@@ -351,6 +383,8 @@ test("a chat opened in the middle of a turn shows how it began", async () => {
   assert.match(m.panel().textContent, /Read1core\.go/);
   assert.match(m.panel().textContent, /Edited1client\.go/);
   await m.live({ type: "done" });
+  assert.doesNotMatch(m.words(), /over/, "one answer of the model is over, not the turn");
+  await m.live({ type: "step_done", content: "final" });
   assert.match(m.words(), /over/);
 });
 

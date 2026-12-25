@@ -29,7 +29,8 @@
   function turnAsked(argsRaw) {
     const args = parseToolArgs(argsRaw) || {};
     const said = [args.command, args.cmd, args.pattern, args.query].find((x) => typeof x === "string" && x.trim()) || "";
-    return clipText(said.replace(/\s+/g, " ").trim(), TURN_WORDS);
+    const more = said === args.command && Array.isArray(args.args) ? args.args.filter((x) => typeof x === "string") : [];
+    return clipText([said, ...more].join(" ").replace(/\s+/g, " ").trim(), TURN_WORDS);
   }
 
   /** What a tool does, when the core does not say where it worked. */
@@ -151,13 +152,14 @@
         id = String(d.turn_id || d.data?.turn_id || id);
         continue;
       }
-      if (type === "turn/end" || ((type === "done" || type === "error") && !scope)) {
+      if (type === "turn/end") {
         ended = true;
-        if (type === "turn/end" && timed && d.duration_ms > 0) t = duration = Math.max(d.duration_ms, ...steps.slice(-1).map((s) => s.t + s.d));
-        closeAll();
-        for (const s of [...thinking.keys()]) rest(s);
+        if (timed && d.duration_ms > 0) t = duration = Math.max(d.duration_ms, ...steps.slice(-1).map((s) => s.t + s.d));
         continue;
       }
+      // "done" and "error" end one answer of the model; a turn has many, and a
+      // broken one is asked for again. Its last step says that it is the last.
+      if (!scope) ended = type === "step_done" && d.content === "final";
       if (type === "message_delta" || type === "reasoning_delta") {
         agentOf(scope);
         if (thinking.has(scope)) continue;
@@ -208,7 +210,11 @@
         }
       }
     }
-    if (ended) for (const a of agents.values()) a.to ??= duration;
+    if (ended) {
+      closeAll();
+      for (const s of [...thinking.keys()]) rest(s);
+      for (const a of agents.values()) a.to ??= duration;
+    }
     // What has not ended lasts so far.
     for (const s of steps) if (s.open) s.d = duration - s.t;
     for (const w of thinking.values()) w.d = duration - w.t;

@@ -187,7 +187,7 @@
     // ---- the moment that is shown ------------------------------------------------------------
 
     /** The turn is on the map while it goes on, and while its tab is open. */
-    const shown = () => has() && (running() || o.under().tab() === "turn") && Boolean(o.state().data);
+    const shown = () => has() && (running() || (o.under().tab() === "turn" && source().length > 0)) && Boolean(o.state().data);
 
     function moment() {
       const tl = timeline();
@@ -229,6 +229,18 @@
         else if (s.action === "read" && s.ok !== false) seen.add(s.path);
       }
       return { edited, seen: [...seen].filter((p) => !edited.has(p)) };
+    }
+
+    /**
+     * The one to be led to from where the person has taken the map. A folder drawn
+     * beside the open one is not in sight, and any agent will do: else the button
+     * would come and go with every step.
+     */
+    function outOfSight(who) {
+      const { at } = o.state();
+      const live = who.filter((x) => !x.over);
+      const here = (path) => (!at || at === "." || MapModel.within(path, at)) && o.view().sees(path);
+      return leading((live.length ? live : who).filter((x) => x.places.length && !here(x.places[0])));
     }
 
     let marked = false;
@@ -283,8 +295,9 @@
         head = null;
         halt();
       }
+      const { who } = moment();
+      const lead = (o.state().held && outOfSight(who)) || leading(who);
       o.state().held = false;
-      const lead = leading(moment().who);
       if (lead) o.turnTo(lead.places[0]);
       o.view().home();
       draw();
@@ -310,7 +323,7 @@
         }
       }
       const lead = leading(who);
-      const away = Boolean(lead) && !o.view().sees(lead.places[0]);
+      const away = o.state().held ? Boolean(outOfSight(who)) : Boolean(lead) && !o.view().sees(lead.places[0]);
       const back = head !== null && running();
       const text = parts.map((p) => [p.who && p.who + ":", p.text, p.what, p.lost && "(" + i18n("mt.not_on_map") + ")"].filter(Boolean).join(" ")).join(" · ");
       UI.draw(line, [

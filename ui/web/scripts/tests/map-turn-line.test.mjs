@@ -61,6 +61,34 @@ test("a turn with two helpers: each step stands by who made it, though their cal
   assert.deepEqual(tl.waits, [{ t: 100, d: 500, agent: "" }]);
 });
 
+// In the order the core writes it: the model's answer is over before its call is made.
+test("the end of one answer of the model is not the end of the turn, and does not break its calls", () => {
+  const events = [
+    at(0, "turn/start", { turn_id: "t1" }),
+    ev(900, "tool_call_start", call("c1", "read")),
+    ev(1600, "done"),
+    ev(1601, "step_usage"),
+    ev(1602, "tool_call_ready", call("c1", "read", target("read", "src/a.go"))),
+    ev(1700, "tool_call_completed", call("c1", "read", { content: "text", ...target("read", "src/a.go") })),
+    ev(1701, "step_done", { content: "tool_call" }),
+    // A stream that broke off is asked for again.
+    ev(2000, "error", { content: "stream" }),
+    ev(2500, "tool_call_start", call("c2", "edit")),
+    ev(2600, "done"),
+  ];
+  const tl = line(events);
+  assert.equal(tl.ended, false);
+  assert.deepEqual(tl.steps.map((s) => [s.t, s.d, s.path, s.ok ?? null, s.open]), [[900, 800, "src/a.go", true, false], [2500, 100, "", null, true]]);
+  const trace = turnTrace();
+  for (const e of events) trace.add(e, e.time_ms);
+  assert.equal(line(trace.events).ended, false);
+  trace.end(T0 + 3000);
+  assert.equal(line(trace.events).ended, true);
+  const last = [...events, ev(2700, "tool_call_completed", call("c2", "edit")), ev(2800, "step_done", { content: "final" })];
+  assert.equal(line(last).ended, true, "a page that has not begun the turn hears no other end");
+  assert.equal(line([...last, ev(2900, "message_delta")]).ended, false);
+});
+
 test("a turn without times: the steps stand in their order, and it says so", () => {
   const tl = line(helpers().map(({ time_ms, ...e }) => e));
   assert.equal(tl.timed, false);
@@ -133,6 +161,17 @@ test("a helper's end does not end the turn; a command that exits with a code has
   ]);
   assert.equal(tl.ended, false);
   assert.equal(tl.steps[0].ok, false);
+});
+
+test("a command is said with its arguments, by the log and by the trace alike", () => {
+  const events = [
+    ev(0, "tool_call_start", call("c1", "bash")),
+    ev(10, "tool_call_delta", call("c1", "bash", { args_delta: '{"command":"go","args":["vet","./..."]}' })),
+    ev(20, "tool_call_ready", call("c1", "bash", target("run"))),
+  ];
+  const trace = turnTrace();
+  for (const e of events) trace.add(e, e.time_ms);
+  assert.deepEqual([line(events).steps[0].what, line(trace.events).steps[0].what], ["go vet ./...", "go vet ./..."]);
 });
 
 test("an old record without targets says that it names no places", () => {

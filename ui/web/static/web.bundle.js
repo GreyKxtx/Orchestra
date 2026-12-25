@@ -28776,7 +28776,8 @@
   function turnAsked(argsRaw) {
     const args = parseToolArgs(argsRaw) || {};
     const said = [args.command, args.cmd, args.pattern, args.query].find((x) => typeof x === "string" && x.trim()) || "";
-    return clipText(said.replace(/\s+/g, " ").trim(), TURN_WORDS);
+    const more = said === args.command && Array.isArray(args.args) ? args.args.filter((x) => typeof x === "string") : [];
+    return clipText([said, ...more].join(" ").replace(/\s+/g, " ").trim(), TURN_WORDS);
   }
 
   /** What a tool does, when the core does not say where it worked. */
@@ -28898,13 +28899,14 @@
         id = String(d.turn_id || d.data?.turn_id || id);
         continue;
       }
-      if (type === "turn/end" || ((type === "done" || type === "error") && !scope)) {
+      if (type === "turn/end") {
         ended = true;
-        if (type === "turn/end" && timed && d.duration_ms > 0) t = duration = Math.max(d.duration_ms, ...steps.slice(-1).map((s) => s.t + s.d));
-        closeAll();
-        for (const s of [...thinking.keys()]) rest(s);
+        if (timed && d.duration_ms > 0) t = duration = Math.max(d.duration_ms, ...steps.slice(-1).map((s) => s.t + s.d));
         continue;
       }
+      // "done" and "error" end one answer of the model; a turn has many, and a
+      // broken one is asked for again. Its last step says that it is the last.
+      if (!scope) ended = type === "step_done" && d.content === "final";
       if (type === "message_delta" || type === "reasoning_delta") {
         agentOf(scope);
         if (thinking.has(scope)) continue;
@@ -28955,7 +28957,11 @@
         }
       }
     }
-    if (ended) for (const a of agents.values()) a.to ??= duration;
+    if (ended) {
+      closeAll();
+      for (const s of [...thinking.keys()]) rest(s);
+      for (const a of agents.values()) a.to ??= duration;
+    }
     // What has not ended lasts so far.
     for (const s of steps) if (s.open) s.d = duration - s.t;
     for (const w of thinking.values()) w.d = duration - w.t;
@@ -29281,7 +29287,7 @@
     // ---- the moment that is shown ------------------------------------------------------------
 
     /** The turn is on the map while it goes on, and while its tab is open. */
-    const shown = () => has() && (running() || o.under().tab() === "turn") && Boolean(o.state().data);
+    const shown = () => has() && (running() || (o.under().tab() === "turn" && source().length > 0)) && Boolean(o.state().data);
 
     function moment() {
       const tl = timeline();
@@ -29323,6 +29329,18 @@
         else if (s.action === "read" && s.ok !== false) seen.add(s.path);
       }
       return { edited, seen: [...seen].filter((p) => !edited.has(p)) };
+    }
+
+    /**
+     * The one to be led to from where the person has taken the map. A folder drawn
+     * beside the open one is not in sight, and any agent will do: else the button
+     * would come and go with every step.
+     */
+    function outOfSight(who) {
+      const { at } = o.state();
+      const live = who.filter((x) => !x.over);
+      const here = (path) => (!at || at === "." || MapModel.within(path, at)) && o.view().sees(path);
+      return leading((live.length ? live : who).filter((x) => x.places.length && !here(x.places[0])));
     }
 
     let marked = false;
@@ -29377,8 +29395,9 @@
         head = null;
         halt();
       }
+      const { who } = moment();
+      const lead = (o.state().held && outOfSight(who)) || leading(who);
       o.state().held = false;
-      const lead = leading(moment().who);
       if (lead) o.turnTo(lead.places[0]);
       o.view().home();
       draw();
@@ -29404,7 +29423,7 @@
         }
       }
       const lead = leading(who);
-      const away = Boolean(lead) && !o.view().sees(lead.places[0]);
+      const away = o.state().held ? Boolean(outOfSight(who)) : Boolean(lead) && !o.view().sees(lead.places[0]);
       const back = head !== null && running();
       const text = parts.map((p) => [p.who && p.who + ":", p.text, p.what, p.lost && "(" + i18n("mt.not_on_map") + ")"].filter(Boolean).join(" ")).join(" · ");
       UI.draw(line, [
