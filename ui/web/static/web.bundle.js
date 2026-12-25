@@ -24316,158 +24316,14 @@
     });
     return true;
   }
-  // ---- the strip over the message field ---------------------------------------
+  // ---- what the stage strip is made of -----------------------------------------
   //
-  // What the chat is doing and what it wants of the person, in one place: the
-  // plan that waits for a word, the work and what runs now, a question, why the
-  // work stopped, the edits to settle. The renderer keeps the state and its own
-  // elements for the editor's panel; this page hides those (css/stages.css) and
-  // draws the strip from the same state, after every message that changes it.
+  // The drawings of the strip over the message field (63-stages.js) and the hold
+  // its buttons keep. They remember nothing of the stage: what is asked, run and
+  // changed is the renderer's own state, and which stage is on is the strip's.
 
-  /**
-   * The stage the strip stands at. What needs the person goes before what goes
-   * on by itself. "commit" has nothing to stand on yet and is never returned.
-   * @param {any} state {ask?: {kind: string}, error?: any, running?: boolean, edits?: number}
-   * @returns {"plan" | "work" | "ask" | "error" | "edits" | "commit" | null}
-   */
-  function stageOf(state) {
-    const s = state && typeof state === "object" ? state : {};
-    if (s.ask && typeof s.ask === "object") return s.ask.kind === "plan" ? "plan" : "ask";
-    if (s.error) return "error";
-    if (s.running === true) return "work";
-    if (Number(s.edits) > 0) return "edits";
-    return null;
-  }
-
-  /** Why a turn ended, by what the core said of it. The first that fits. */
-  const HALT_REASONS = [
-    [/no checkpoint|nothing to resume|belongs to session/i, "no_resume"],
-    // Before the connection: "unexpected EOF" is where the answer was cut.
-    [/invalid json format|repeatedly produced invalid output|tool call name is empty|LLM response is nil|cut off at the output token limit/i, "unreadable"],
-    [/unauthori[sz]ed|invalid.{0,12}api.?key|authentication|\b(401|403)\b/i, "key"],
-    [/insufficient|\bbalance\b|\bcredits?\b|\bquota\b|\b402\b/i, "balance"],
-    [/rate.?limit|too many requests|\b429\b/i, "limit"],
-    [/context (length|window)|maximum context|too many tokens/i, "window"],
-    [/deadline exceeded|timed? ?out/i, "timeout"],
-    [/connection (was )?(refused|reset|dropped)|connectex|dial tcp|no such host|https?:\/\/\S+: (unexpected )?EOF/i, "no_server"],
-  ];
-
-  /** @param {{raw: string, interrupted: boolean}} halt */
-  function haltReason(halt) {
-    if (halt.interrupted) return i18n("stage.halt.interrupted");
-    const known = HALT_REASONS.find(([re]) => re.test(halt.raw));
-    return i18n("stage.halt." + (known ? known[1] : "other"));
-  }
-
-  /** @param {any} wrap the message field's own box @param {any} field what the strip stands on */
-  function createStages(wrap, field) {
+  const stageParts = (() => {
     const el = UI.el;
-    const root = el("section", "sg");
-    root.id = "stages";
-    root.hidden = true;
-    root.tabIndex = -1;
-    const line = el("ol", "sg-line");
-    const body = el("div", "sg-body");
-    root.append(line, body);
-    // Outside what is hidden: a screen reader hears only what changes in a
-    // region that was there.
-    const said = el("p", "sg-said");
-    said.setAttribute("role", "status");
-    wrap.insertBefore(root, field);
-    wrap.insertBefore(said, field);
-    wrap.dataset.stages = "";
-
-    // ---- what a press can hit --------------------------------------------------
-    //
-    // The strip changes under the person's hand: the work ends and "Apply" comes
-    // up, the menu closes and "Allow always" stands where "Deny" was. A press is
-    // for what the person saw, so a button takes one only when it has stood at
-    // its place, with its words, for ASK_HOLD_MS. A finger's press is judged when
-    // it goes down, a key's when it presses.
-
-    /** What each button said, where, and since when. @type {WeakMap<any, {says: string, at: string, since: number}>} */
-    const stood = new WeakMap();
-    /** @type {{button: any, says: string, heard: boolean} | null} */
-    let down = null;
-    /** When the body was last drawn anew or the list of files changed: the list's keys wait too. */
-    let changedAt = 0;
-
-    /** What runs now is said on a button that does the same whatever it says. */
-    const sayOf = (b) => (b.hidden ? "hidden" : b.classList.contains("sg-now") ? "" : b.textContent + "|" + (b.getAttribute("aria-label") || ""));
-
-    /** Where a button stands; the person's own scrolling moves nothing. */
-    function placeOf(b) {
-      const r = b.getBoundingClientRect();
-      let scrolled = 0;
-      for (let n = b.parentNode; n && n !== root; n = n.parentNode) scrolled += n.scrollTop || 0;
-      return [r.left, b.classList.contains("sg-now") ? r.left : r.right, r.top + scrolled].map(Math.round).join(" ");
-    }
-
-    /** Note what the buttons say, and where they stand when `places`: that costs a layout. */
-    function look(places) {
-      for (const b of root.querySelectorAll("button")) {
-        const was = stood.get(b);
-        const says = sayOf(b);
-        const at = places ? placeOf(b) : was?.at || "";
-        const same = was && was.says === says && (!was.at || was.at === at);
-        stood.set(b, { says, at, since: same ? was.since : Date.now() });
-      }
-    }
-
-    /** Whether a press now is for this button as it is. */
-    function stands(b) {
-      look(true);
-      return Date.now() - (stood.get(b)?.since ?? Infinity) >= ASK_HOLD_MS;
-    }
-
-    root.addEventListener("pointerdown", (e) => {
-      const b = e.target.closest?.("button");
-      down = b ? { button: b, says: sayOf(b), heard: stands(b) } : null;
-    }, true);
-    root.addEventListener("click", (e) => {
-      const b = e.target.closest?.("button");
-      const press = down;
-      down = null;
-      if (!b) return;
-      const heard = e.detail && press ? press.heard && press.button === b && press.says === sayOf(b) : stands(b);
-      if (heard) {
-        // The second half of a double click is not a second answer.
-        const was = stood.get(b);
-        if (was) was.since = Date.now();
-        return;
-      }
-      e.preventDefault();
-      e.stopImmediatePropagation();
-    }, true);
-
-    /** Why the last turn of the chat on screen stopped. @type {any} */
-    let halt = null;
-    /** The person went on to the edits past the reason. */
-    let haltRead = false;
-    /** How many questions of this chat wait, the one on screen among them. */
-    let waiting = 0;
-    /** The checklist under the work is unfolded. */
-    let listOpen = false;
-    /** The person has said what is wrong with the plan, or is about to. */
-    let mending = false;
-    /** Discarding everything waits for a second word. */
-    let confirming = false;
-    /** When the workflow on screen began: the renderer's clock is a turn's. */
-    let flowSince = 0;
-
-    // ---- what is shown -------------------------------------------------------
-
-    const editCount = () => pendingState.diff.length || pendingState.ops.length || (pendingState.unlisted ? 1 : 0);
-    const steps = () => todos.map((t) => ({ ...t, status: normalizeTodoStatus(t.status) })).filter((t) => t.status !== "cancelled");
-
-    function stateNow() {
-      return {
-        ask: askState,
-        error: haltRead ? null : halt,
-        running: busy || Boolean(commandRun),
-        edits: editCount(),
-      };
-    }
 
     /** @param {string} cls @param {string} text @param {() => void} run */
     function button(cls, text, run) {
@@ -24595,41 +24451,6 @@
       return blocks.length ? String(blockDiff(blocks[blocks.length - 1])?.after || "") : "";
     }
 
-    function drawPlan() {
-      const [yes, no] = askState.questions[askState.index].options;
-      const box = document.createDocumentFragment();
-      box.append(questionHead(i18n("stage.plan_ready")));
-      const list = steps();
-      if (list.length) {
-        box.append(checklist(list, i18n("stage.plan")));
-      } else if (planText()) {
-        const text = el("div", "sg-plan md-body");
-        text.tabIndex = 0;
-        text.innerHTML = renderMarkdownToHtml(planText());
-        box.append(text);
-      }
-      if (mending) {
-        // A no in the core's own words comes first: "yes, but…" would be read
-        // as a yes, and a single word would be lost.
-        box.append(ownWords(i18n("stage.plan_what"), (words) => answerQuestion(words ? no + ". " + words : no)));
-        return box;
-      }
-      const foot = el("div", "sg-row");
-      foot.append(
-        el("span", "sg-dim", i18n("stage.plan_note")),
-        acts(
-          button("", i18n("stage.mend"), () => {
-            mending = true;
-            draw();
-            body.querySelector("input")?.focus({ preventScroll: true });
-          }),
-          button("sg-main", i18n("stage.start"), () => answerQuestion(yes))
-        )
-      );
-      box.append(foot);
-      return box;
-    }
-
     // ---- the work ---------------------------------------------------------------
 
     /** @param {any[]} list @param {string} label */
@@ -24666,6 +24487,239 @@
     /** A workflow's stages as steps. */
     const flowSteps = () =>
       Array.from(workflowStages.values()).map((s) => ({ id: s.id, content: s.name, status: s.state === "running" || s.state === "redo" ? "in_progress" : s.state === "done" ? "done" : "pending" }));
+
+    // ---- the edits -------------------------------------------------------------------
+
+    const isRefused = (path) => (pendingState.refused || []).some((p) => samePath(p, path));
+
+    function statsInto(node, stats) {
+      const html = diffStatsHtml(stats);
+      if (node.dataset.html !== html) {
+        node.dataset.html = html;
+        node.innerHTML = html;
+      }
+    }
+
+    /** @param {string} path */
+    function fileRow(path) {
+      const li = el("li", "sg-file");
+      const name = el("button", "sg-name");
+      name.type = "button";
+      name.title = path + " — " + i18n("diff.open_file");
+      const cut = path.lastIndexOf("/") + 1;
+      name.append(el("span", "", path.slice(cut) || path), el("span", "sg-dim", path.slice(0, Math.max(0, cut - 1))));
+      name.addEventListener("click", (e) => {
+        const d = pendingState.diff.find((x) => x.path === path);
+        if (d) openDiffMessage(path, d.before || "", d.after || "", e.shiftKey);
+      });
+      const keep = button("sg-small", i18n("diff.keep"), () => applyPendingChanges([path]));
+      keep.title = i18n("diff.keep_title");
+      const drop = button("sg-small sg-quiet", i18n("diff.drop"), () => discardPendingChanges([path]));
+      drop.title = i18n("diff.drop_title");
+      for (const [b, word] of [[keep, "diff.keep"], [drop, "diff.drop"]]) b.setAttribute("aria-label", i18n(word) + " " + path);
+      li.append(name, el("span", "sg-stats"), acts(drop, keep));
+      return li;
+    }
+
+    return { button, iconButton, put, acts, ownWords, askerOf, permissionTitle, questionHead, drawPermission, drawQuestion, planText, checklist, fillChecklist, flowSteps, isRefused, statsInto, fileRow };
+  })();
+
+  // ---- what a press can hit ------------------------------------------------------
+  //
+  // The strip changes under the person's hand: the work ends and "Apply" comes
+  // up, the menu closes and "Allow always" stands where "Deny" was. A press is
+  // for what the person saw, so a button takes one only when it has stood at
+  // its place, with its words, for ASK_HOLD_MS. A finger's press is judged when
+  // it goes down, a key's when it presses.
+
+  /** @param {any} root the strip @returns {(places: boolean) => void} to be called when its buttons may have changed */
+  function holdPresses(root) {
+    /** What each button said, where, and since when. @type {WeakMap<any, {says: string, at: string, since: number}>} */
+    const stood = new WeakMap();
+    /** @type {{button: any, says: string, heard: boolean} | null} */
+    let down = null;
+
+    /** What runs now is said on a button that does the same whatever it says. */
+    const sayOf = (b) => (b.hidden ? "hidden" : b.classList.contains("sg-now") ? "" : b.textContent + "|" + (b.getAttribute("aria-label") || ""));
+
+    /** Where a button stands; the person's own scrolling moves nothing. */
+    function placeOf(b) {
+      const r = b.getBoundingClientRect();
+      let scrolled = 0;
+      for (let n = b.parentNode; n && n !== root; n = n.parentNode) scrolled += n.scrollTop || 0;
+      return [r.left, b.classList.contains("sg-now") ? r.left : r.right, r.top + scrolled].map(Math.round).join(" ");
+    }
+
+    /** Note what the buttons say, and where they stand when `places`: that costs a layout. */
+    function look(places) {
+      for (const b of root.querySelectorAll("button")) {
+        const was = stood.get(b);
+        const says = sayOf(b);
+        const at = places ? placeOf(b) : was?.at || "";
+        const same = was && was.says === says && (!was.at || was.at === at);
+        stood.set(b, { says, at, since: same ? was.since : Date.now() });
+      }
+    }
+
+    /** Whether a press now is for this button as it is. */
+    function stands(b) {
+      look(true);
+      return Date.now() - (stood.get(b)?.since ?? Infinity) >= ASK_HOLD_MS;
+    }
+
+    root.addEventListener("pointerdown", (e) => {
+      const b = e.target.closest?.("button");
+      down = b ? { button: b, says: sayOf(b), heard: stands(b) } : null;
+    }, true);
+    root.addEventListener("click", (e) => {
+      const b = e.target.closest?.("button");
+      const press = down;
+      down = null;
+      if (!b) return;
+      const heard = e.detail && press ? press.heard && press.button === b && press.says === sayOf(b) : stands(b);
+      if (heard) {
+        // The second half of a double click is not a second answer.
+        const was = stood.get(b);
+        if (was) was.since = Date.now();
+        return;
+      }
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }, true);
+    return look;
+  }
+  // ---- the strip over the message field ---------------------------------------
+  //
+  // What the chat is doing and what it wants of the person, in one place: the
+  // plan that waits for a word, the work and what runs now, a question, why the
+  // work stopped, the edits to settle. The renderer keeps the state and its own
+  // elements for the editor's panel; this page hides those (css/stages.css) and
+  // draws the strip from the same state, after every message that changes it.
+
+  /**
+   * The stage the strip stands at. What needs the person goes before what goes
+   * on by itself. "commit" has nothing to stand on yet and is never returned.
+   * @param {any} state {ask?: {kind: string}, error?: any, running?: boolean, edits?: number}
+   * @returns {"plan" | "work" | "ask" | "error" | "edits" | "commit" | null}
+   */
+  function stageOf(state) {
+    const s = state && typeof state === "object" ? state : {};
+    if (s.ask && typeof s.ask === "object") return s.ask.kind === "plan" ? "plan" : "ask";
+    if (s.error) return "error";
+    if (s.running === true) return "work";
+    if (Number(s.edits) > 0) return "edits";
+    return null;
+  }
+
+  /** Why a turn ended, by what the core said of it. The first that fits. */
+  const HALT_REASONS = [
+    [/no checkpoint|nothing to resume|belongs to session/i, "no_resume"],
+    // Before the connection: "unexpected EOF" is where the answer was cut.
+    [/invalid json format|repeatedly produced invalid output|tool call name is empty|LLM response is nil|cut off at the output token limit/i, "unreadable"],
+    [/unauthori[sz]ed|invalid.{0,12}api.?key|authentication|\b(401|403)\b/i, "key"],
+    [/insufficient|\bbalance\b|\bcredits?\b|\bquota\b|\b402\b/i, "balance"],
+    [/rate.?limit|too many requests|\b429\b/i, "limit"],
+    [/context (length|window)|maximum context|too many tokens/i, "window"],
+    [/deadline exceeded|timed? ?out/i, "timeout"],
+    [/connection (was )?(refused|reset|dropped)|connectex|dial tcp|no such host|https?:\/\/\S+: (unexpected )?EOF/i, "no_server"],
+  ];
+
+  /** @param {{raw: string, interrupted: boolean}} halt */
+  function haltReason(halt) {
+    if (halt.interrupted) return i18n("stage.halt.interrupted");
+    const known = HALT_REASONS.find(([re]) => re.test(halt.raw));
+    return i18n("stage.halt." + (known ? known[1] : "other"));
+  }
+
+  /** @param {any} wrap the message field's own box @param {any} field what the strip stands on */
+  function createStages(wrap, field) {
+    const el = UI.el;
+    const { button, iconButton, put, acts, ownWords, permissionTitle, questionHead, drawPermission, drawQuestion, planText, checklist, fillChecklist, flowSteps, isRefused, statsInto, fileRow } = stageParts;
+    const root = el("section", "sg");
+    root.id = "stages";
+    root.hidden = true;
+    root.tabIndex = -1;
+    const line = el("ol", "sg-line");
+    const body = el("div", "sg-body");
+    root.append(line, body);
+    // Outside what is hidden: a screen reader hears only what changes in a
+    // region that was there.
+    const said = el("p", "sg-said");
+    said.setAttribute("role", "status");
+    wrap.insertBefore(root, field);
+    wrap.insertBefore(said, field);
+    wrap.dataset.stages = "";
+    const look = holdPresses(root);
+    /** When the body was last drawn anew or the list of files changed: the list's keys wait too. */
+    let changedAt = 0;
+
+    /** Why the last turn of the chat on screen stopped. @type {any} */
+    let halt = null;
+    /** The person went on to the edits past the reason. */
+    let haltRead = false;
+    /** How many questions of this chat wait, the one on screen among them. */
+    let waiting = 0;
+    /** The checklist under the work is unfolded. */
+    let listOpen = false;
+    /** The person has said what is wrong with the plan, or is about to. */
+    let mending = false;
+    /** Discarding everything waits for a second word. */
+    let confirming = false;
+    /** When the workflow on screen began: the renderer's clock is a turn's. */
+    let flowSince = 0;
+
+    // ---- what is shown -------------------------------------------------------
+
+    const editCount = () => pendingState.diff.length || pendingState.ops.length || (pendingState.unlisted ? 1 : 0);
+    const steps = () => todos.map((t) => ({ ...t, status: normalizeTodoStatus(t.status) })).filter((t) => t.status !== "cancelled");
+
+    function stateNow() {
+      return {
+        ask: askState,
+        error: haltRead ? null : halt,
+        running: busy || Boolean(commandRun),
+        edits: editCount(),
+      };
+    }
+
+    // ---- the plan ----------------------------------------------------------------
+
+    function drawPlan() {
+      const [yes, no] = askState.questions[askState.index].options;
+      const box = document.createDocumentFragment();
+      box.append(questionHead(i18n("stage.plan_ready")));
+      const list = steps();
+      if (list.length) {
+        box.append(checklist(list, i18n("stage.plan")));
+      } else if (planText()) {
+        const text = el("div", "sg-plan md-body");
+        text.tabIndex = 0;
+        text.innerHTML = renderMarkdownToHtml(planText());
+        box.append(text);
+      }
+      if (mending) {
+        // A no in the core's own words comes first: "yes, but…" would be read
+        // as a yes, and a single word would be lost.
+        box.append(ownWords(i18n("stage.plan_what"), (words) => answerQuestion(words ? no + ". " + words : no)));
+        return box;
+      }
+      const foot = el("div", "sg-row");
+      foot.append(
+        el("span", "sg-dim", i18n("stage.plan_note")),
+        acts(
+          button("", i18n("stage.mend"), () => {
+            mending = true;
+            draw();
+            body.querySelector("input")?.focus({ preventScroll: true });
+          }),
+          button("sg-main", i18n("stage.start"), () => answerQuestion(yes))
+        )
+      );
+      box.append(foot);
+      return box;
+    }
+
+    // ---- the work ---------------------------------------------------------------
 
     /** What runs now, in the words of its row in the chat. */
     function nowText() {
@@ -24769,8 +24823,6 @@
 
     // ---- the edits -------------------------------------------------------------------
 
-    const isRefused = (path) => (pendingState.refused || []).some((p) => samePath(p, path));
-
     /** @type {any} the nodes of the edits, while they are shown */
     let edits = null;
 
@@ -24826,14 +24878,6 @@
       return box;
     }
 
-    function statsInto(node, stats) {
-      const html = diffStatsHtml(stats);
-      if (node.dataset.html !== html) {
-        node.dataset.html = html;
-        node.innerHTML = html;
-      }
-    }
-
     function updateEdits() {
       const files = pendingState.diff.map((d) => ({ d, path: String(d.path || ""), stats: countDiffStats(d.before, d.after) }));
       const n = files.length || pendingState.ops.length;
@@ -24865,27 +24909,6 @@
         }
       );
       edits.list.querySelector(".is-at")?.scrollIntoView({ block: "nearest" });
-    }
-
-    /** @param {string} path */
-    function fileRow(path) {
-      const li = el("li", "sg-file");
-      const name = el("button", "sg-name");
-      name.type = "button";
-      name.title = path + " — " + i18n("diff.open_file");
-      const cut = path.lastIndexOf("/") + 1;
-      name.append(el("span", "", path.slice(cut) || path), el("span", "sg-dim", path.slice(0, Math.max(0, cut - 1))));
-      name.addEventListener("click", (e) => {
-        const d = pendingState.diff.find((x) => x.path === path);
-        if (d) openDiffMessage(path, d.before || "", d.after || "", e.shiftKey);
-      });
-      const keep = button("sg-small", i18n("diff.keep"), () => applyPendingChanges([path]));
-      keep.title = i18n("diff.keep_title");
-      const drop = button("sg-small sg-quiet", i18n("diff.drop"), () => discardPendingChanges([path]));
-      drop.title = i18n("diff.drop_title");
-      for (const [b, word] of [[keep, "diff.keep"], [drop, "diff.drop"]]) b.setAttribute("aria-label", i18n(word) + " " + path);
-      li.append(name, el("span", "sg-stats"), acts(drop, keep));
-      return li;
     }
 
     // ---- the line of stages -------------------------------------------------------------
