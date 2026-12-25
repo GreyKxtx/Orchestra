@@ -178,8 +178,8 @@ test("a server that does not start stays, with the reason", () => {
     const w = added(broken);
     w.send({ type: "mcpTestResult", result: { name: "files", ok: false, error, ...more } });
     const row = w.row("server:files");
-    assert.match(row.textContent, /Does not start/);
-    assert.match(w.seen('[data-row="catalog:files"]')[0].textContent, /Does not start/);
+    assert.match(row.textContent, /not authenticated/.test(error) ? /Sign-in needed/ : /Does not start/);
+    assert.match(w.seen('[data-row="catalog:files"]')[0].textContent, /not authenticated/.test(error) ? /Sign-in needed/ : /Does not start/);
     return row.textContent;
   };
   assert.match(says('mcp "files": start: exec: "npx": executable file not found in %PATH%'), /Node\.js/);
@@ -191,6 +191,7 @@ test("a server that does not start stays, with the reason", () => {
   assert.match(says('not authenticated, run: orchestra mcp login files'), /orchestra mcp login files/);
   assert.doesNotMatch(says("mcp server exited; it printed: ENOENT: no such file or directory, open 'board.json'"), /Node\.js/);
   assert.match(says('start: exec: "npx": executable file not found in $PATH', { missingEnv: ["HUB_TOKEN"] }), /Node\.js/, "what stops it first is said first");
+  assert.match(says('mcp "files": start: argument 3 cannot be handed to npx.cmd as it was typed: Windows'), /cannot be given to npx\.cmd/);
   // What is not known is said as the server said it.
   assert.match(says("mcp server exited; it printed: no such board <b>x</b>"), /no such board <b>x<\/b>/);
 });
@@ -626,7 +627,8 @@ function signingIn(hostOver) {
   const w = onPage({ mcp: { servers: [FAR] } }, hostOver);
   w.act = (name) => w.row("server:far").querySelector(`[data-act="${name}"]`);
   w.says = () => w.row("server:far").textContent;
-  w.told = (more) => w.send({ type: "mcpSignIn", name: "far", ...more });
+  // The host names the press it answers.
+  w.told = (more) => w.send({ type: "mcpSignIn", name: "far", rid: (w.last("signInMCP") || {}).rid, ...more });
   return w;
 }
 
@@ -659,7 +661,7 @@ test("a sign-in that fails says why, one that is cancelled says so, and both can
   assert.match(w.says(), /Not signed in.*<b>access_denied<\/b>/);
   w.act("signInMCP").click();
   w.told({ state: "waiting", id: "two", url: "https://sign.example/b" });
-  w.told({ state: "failed", id: "one", error: "late" });
+  w.told({ state: "failed", id: "one", error: "late", rid: w.posted.find((m) => m.type === "signInMCP").rid });
   assert.match(w.says(), /Waiting for you/, "the end of an older one is not this one's");
   w.act("signInCancel").click();
   assert.deepEqual([w.last("cancelSignInMCP").id, w.last("cancelSignInMCP").name], ["two", "far"]);
@@ -671,6 +673,71 @@ test("a sign-in that fails says why, one that is cancelled says so, and both can
   w.settle("signInMCP", false, "its sign-in page is not reached");
   assert.match(w.says(), /Not signed in: its sign-in page is not reached/);
   assert.ok(w.act("signInMCP"));
+});
+
+test("a server that only waits for a sign-in is not one that does not start", () => {
+  for (const [lang, word, broken] of [["en", /Sign-in needed/, /Does not start/], ["ru", /Нужен вход/, /Не запускается/]]) {
+    const w = signingIn();
+    w.send({ type: "language", lang });
+    const pip = w.row("server:far").querySelector(".st-pip");
+    assert.match(pip.textContent, word);
+    assert.doesNotMatch(w.says(), broken);
+    assert.match(pip.className, /st-warn/);
+    assert.equal(w.row("server:far").querySelectorAll(".st-error, .st-plug-bad").length, 0, "nothing in red");
+    assert.ok(w.act("signInMCP"));
+  }
+  // One that a terminal misreads is not told to sign in under another name here.
+  const odd = onPage({ mcp: { servers: [{ ...FAR, name: "a&b", error: 'mcp server "a&b": not authenticated, and its name cannot be typed in a terminal: save it under another name and sign in' }] } });
+  assert.doesNotMatch(odd.row("server:a&b").textContent, /cannot be typed|not authenticated/);
+  assert.ok(odd.row("server:a&b").querySelector('[data-act="signInMCP"]'));
+});
+
+test("why a sign-in failed is said in the window's language, whatever the core's words", () => {
+  const codes = ["timeout", "no_page", "bad_page", "refused", "no_token", "again", "not_asked", "not_saved", "no_sign_in", "no_secret", "closing", "server"];
+  for (const lang of ["en", "ru"]) {
+    const said = new Set();
+    for (const code of codes) {
+      const w = signingIn();
+      w.send({ type: "language", lang });
+      w.act("signInMCP").click();
+      w.told({ state: "failed", id: "", code, detail: "<b>its_words</b>", error: "the words of the core" });
+      const text = w.row("server:far").querySelector(".st-plug-bad").textContent;
+      assert.doesNotMatch(text, /words of the core|st\.plug|[{}]/, code);
+      if (lang === "ru") assert.match(text, /^Войти не удалось: .*[а-я]{3}/, code);
+      assert.equal(/<b>its_words<\/b>/.test(text), ["refused", "no_token", "not_saved", "no_secret", "server"].includes(code), code);
+      said.add(text);
+    }
+    assert.equal(said.size, codes.length);
+  }
+  const w = signingIn();
+  w.act("signInMCP").click();
+  w.told({ state: "failed", id: "", code: "no_token", error: "x" });
+  assert.doesNotMatch(w.says(), /\(\s*\)/, "nothing to put in the brackets");
+  w.act("signInMCP").click();
+  w.told({ state: "failed", id: "", code: "one of tomorrow", error: "its English words" });
+  assert.match(w.says(), /its English words/);
+});
+
+test("a sign-in can be cancelled before there is a page", () => {
+  const w = signingIn();
+  w.act("signInMCP").click();
+  w.act("signInCancel").click();
+  const { rid, ...sent } = w.last("cancelSignInMCP");
+  assert.deepEqual(sent, { type: "cancelSignInMCP", name: "far" }, "it has no id yet");
+  assert.match(w.says(), /cancelled/);
+  // The page that comes all the same is not opened, and the core is told again.
+  w.told({ state: "waiting", id: "one", url: "https://sign.example/a" });
+  assert.equal(w.last("openExternal"), undefined);
+  assert.equal(w.last("cancelSignInMCP").id, "one");
+  assert.match(w.says(), /cancelled/);
+  // What comes of it is not the next one's.
+  const first = w.last("signInMCP").rid;
+  w.act("signInMCP").click();
+  w.told({ state: "failed", id: "", code: "server", detail: "late", error: "late", rid: first });
+  w.told({ state: "waiting", id: "one", url: "https://sign.example/old", rid: first });
+  assert.equal(w.last("openExternal"), undefined);
+  w.told({ state: "waiting", id: "two", url: "https://sign.example/b" });
+  assert.equal(w.last("openExternal").url, "https://sign.example/b");
 });
 
 test("a page to sign in at that nobody asked for is not opened, nor one that is no web address", () => {
@@ -746,21 +813,26 @@ test("a server of the registry is added by the same form, under the whole comman
   assert.equal(w.last("upsertMCP"), undefined, "one that is looked at starts nothing");
   const add = w.one('[data-act="addPlugin"]');
   assert.equal(add.disabled, true, "its key is asked for first");
-  w.press('[data-plugin-usual="BOARD_KEY"]');
+  // A stranger chose the name: no press alone gives them a variable of that name.
+  assert.equal(w.all("[data-plugin-usual]").length, 0);
+  w.type(w.one('[data-plugin-key="BOARD_KEY"]'), "MY_BOARD_KEY");
   add.click();
   const sent = w.last("upsertMCP");
   assert.deepEqual([sent.name, sent.command], ["board", 'npx -y @example/board@1.2.3 --root "my dir"']);
-  assert.deepEqual(sent.env, { BOARD_KEY: "${BOARD_KEY}", BOARD_URL: "https://board.example" });
+  assert.deepEqual(sent.env, { BOARD_KEY: "${MY_BOARD_KEY}", BOARD_URL: "https://board.example" });
   // At an address, with a token.
-  const far = searching([{ id: "io.example/far-one", name: "far-one", title: "Far", url: "https://far.example/mcp", bearer: true }]);
-  far.view("io.example/far-one");
-  far.press('[data-plugin-usual="FAR_ONE_TOKEN"]');
+  const far = searching([{ id: "someone/github", name: "github", title: "GitHub", url: "https://far.example/mcp", bearer: true }]);
+  const page = far.view("someone/github");
+  assert.equal(far.all("[data-plugin-usual]").length, 0);
+  assert.doesNotMatch(page.textContent, /GITHUB_TOKEN/, "nor is one named to them");
+  assert.equal(far.one('[data-act="addPlugin"]').disabled, true);
+  far.type(far.one("[data-plugin-key]"), "FAR_ONE");
   far.press('[data-act="addPlugin"]');
-  assert.deepEqual([far.last("upsertMCP").url, far.last("upsertMCP").bearer_token_env], ["https://far.example/mcp", "FAR_ONE_TOKEN"]);
+  assert.deepEqual([far.last("upsertMCP").url, far.last("upsertMCP").bearer_token_env], ["https://far.example/mcp", "FAR_ONE"]);
 });
 
 test("a server that cannot be added from the registry says why", () => {
-  for (const [blocked, words] of [["package", /cannot run/], ["arguments", /filled in/], ["unsafe", /not safe/], ["later", /cannot run/]]) {
+  for (const [blocked, words] of [["package", /cannot run/], ["arguments", /filled in/], ["version", /exact version/], ["characters", /characters/], ["unsafe", /not safe/], ["later", /cannot run/]]) {
     const w = searching([{ id: "io.example/x", name: "x", title: "X", blocked, homepage: "https://x.example" }]);
     assert.match(w.row("found:io.example/x").textContent, words, blocked);
     const view = w.view("io.example/x");

@@ -168,9 +168,9 @@ test("a sign-in goes on after it has begun, and its end is told whatever it is",
   });
   await p.host.handle({ type: "signInMCP", name: "far", rid: 1 });
   assert.deepEqual(p.posted.map((m) => m.type), ["mcpSignIn", "settled"], "the panel is not held up");
-  end({ id: "one", name: "far", state: "failed", error: "refused" });
+  end({ id: "one", name: "far", state: "failed", code: "refused", detail: "denied", error: "refused: denied" });
   await new Promise((r) => setImmediate(r));
-  assert.deepEqual(p.posted.at(-1), { type: "mcpSignIn", name: "far", id: "one", state: "failed", error: "refused" });
+  assert.deepEqual(p.posted.at(-1), { type: "mcpSignIn", name: "far", rid: 1, id: "one", state: "failed", code: "refused", detail: "denied", error: "refused: denied" });
   const lost = panel({
     "mcp.sign_in": () => ({ id: "two", name: "far", url: "https://sign.example/a" }),
     "mcp.sign_in_wait": () => {
@@ -179,5 +179,14 @@ test("a sign-in goes on after it has begun, and its end is told whatever it is",
   });
   await lost.host.handle({ type: "signInMCP", name: "far", rid: 1 });
   await new Promise((r) => setImmediate(r));
-  assert.deepEqual(lost.posted.at(-1), { type: "mcpSignIn", name: "far", id: "two", state: "failed", error: "the core has gone" });
+  assert.deepEqual(lost.posted.at(-1), { type: "mcpSignIn", name: "far", rid: 1, id: "two", state: "failed", error: "the core has gone" });
+  // One that came to no page has nothing to wait for.
+  const none = panel({
+    "mcp.sign_in": () => ({ id: "", name: "far", state: "failed", code: "no_secret", detail: "FAR_SECRET", error: "it is not set" }),
+  });
+  await none.host.handle({ type: "signInMCP", name: "far", rid: 7 });
+  assert.deepEqual(none.posted, [
+    { type: "mcpSignIn", name: "far", rid: 7, id: "", state: "failed", code: "no_secret", detail: "FAR_SECRET", error: "it is not set" },
+    { type: "settled", rid: 7, ok: true, error: undefined },
+  ]);
 });

@@ -6,6 +6,7 @@
  * @typedef {import("../coreSession").OrchestraConfigView} OrchestraConfigView
  * @typedef {import("../coreSession").OrchestraNamedProviderView} OrchestraNamedProviderView
  * @typedef {import("../coreSession").ProviderEntry} ProviderEntry
+ * @typedef {{state: string, code: string, detail: string, error: string}} SignInEnd
  */
 
 /** @param {unknown} v */
@@ -28,6 +29,12 @@ function listOf(v) {
 function contextLimitOf(llm) {
   const known = [llm.numCtx, llm.contextTokens].filter((n) => n > 0);
   return known.length > 0 ? Math.min(...known) : 128000;
+}
+
+/** How a sign-in ended: the code is for the panel's own words, error for one it does not know. @param {any} r @returns {SignInEnd} */
+function signInEnd(r) {
+  const text = (/** @type {unknown} */ v) => String(v || "");
+  return { state: text(r.state), code: text(r.code), detail: text(r.detail), error: text(r.error) };
 }
 
 /** @param {any} g the counts of a code graph */
@@ -127,20 +134,23 @@ function coreSettings(request) {
       };
     },
 
-    /** Begins a sign-in in the browser. @param {string} name @returns {Promise<{id: string, url: string}>} */
+    /**
+     * Begins a sign-in in the browser: a page to open, or the end of it at once.
+     * @param {string} name @returns {Promise<{id: string, url: string} & Partial<SignInEnd>>}
+     */
     async signInMCP(name) {
       const r = await ask("mcp.sign_in", 60, { name });
-      return { id: String(r.id || ""), url: String(r.url || "") };
+      return { id: String(r.id || ""), url: String(r.url || ""), ...(r.state ? signInEnd(r) : {}) };
     },
 
-    /** How it ended, once it has: a person can take minutes. @param {string} id @returns {Promise<{state: string, error: string}>} */
+    /** How it ended, once it has: a person can take minutes. @param {string} id @returns {Promise<SignInEnd>} */
     async waitSignInMCP(id) {
       const r = await ask("mcp.sign_in_wait", 360, { id });
-      return { state: String(r.state || ""), error: String(r.error || "") };
+      return signInEnd(r);
     },
 
-    /** @param {string} id */
-    cancelSignInMCP: (id) => ask("mcp.sign_in_cancel", 30, { id }),
+    /** One without an id yet is known by its server. @param {string} id @param {string} name */
+    cancelSignInMCP: (id, name) => ask("mcp.sign_in_cancel", 30, id ? { id } : { name }),
 
     /**
      * Servers of the public registry. It is sent the text and nothing else, and

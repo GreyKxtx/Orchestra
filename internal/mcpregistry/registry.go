@@ -20,6 +20,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/orchestra/orchestra/internal/execpolicy"
 )
 
 const (
@@ -62,7 +64,9 @@ type Server struct {
 	Env         []Variable
 	Optional    []string // variables that may be set too
 	// Blocked is why it cannot be added from here: package (nothing that can be
-	// run), arguments (something is to be filled in), unsafe.
+	// run), arguments (something is to be filled in), version (not one release
+	// by its whole number), characters (a sign that a shell could read as its
+	// own), unsafe.
 	Blocked string
 }
 
@@ -187,9 +191,11 @@ type input struct {
 }
 
 const (
-	blockedPackage   = "package"
-	blockedArguments = "arguments"
-	blockedUnsafe    = "unsafe"
+	blockedPackage    = "package"
+	blockedArguments  = "arguments"
+	blockedVersion    = "version"
+	blockedCharacters = "characters"
+	blockedUnsafe     = "unsafe"
 )
 
 func (e entry) server() Server {
@@ -236,15 +242,23 @@ func (e entry) server() Server {
 }
 
 var (
-	npmName    = regexp.MustCompile(`^(@[a-z0-9][a-z0-9._~-]*/)?[A-Za-z0-9][A-Za-z0-9._~-]*$`)
-	pypiName   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
-	version    = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z.+_-]*$`)
+	npmName  = regexp.MustCompile(`^(@[a-z0-9][a-z0-9._-]*/)?[A-Za-z0-9][A-Za-z0-9._-]*$`)
+	pypiName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
+	// plainWord is all that a word of the command may be made of. On Windows npx
+	// is a script, and its line is read by cmd.exe.
+	plainWord = regexp.MustCompile(`^[A-Za-z0-9._/@:=+,-]*$`)
+	// One release, whole: semver for npm, a release of PEP 440 for PyPI, which has
+	// at least two numbers here, as a single one looks like a part.
+	npmVersion  = regexp.MustCompile(`^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-(0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(\.(0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$`)
+	pypiVersion = regexp.MustCompile(`^\d+(\.\d+)+((a|b|rc)\d+)?(\.post\d+)?(\.dev\d+)?$`)
+	// npm takes a version with such an end for a file in the current folder.
+	fileEnd    = regexp.MustCompile(`(?i)\.(tgz|tar|tar\.gz)$`)
 	envName    = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 	nameJunk   = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
 	headerHole = regexp.MustCompile(`^Bearer \{[A-Za-z0-9_-]+\}$`)
 	// steers are the variables that change what is run or from where, before the
 	// server itself starts.
-	steers = regexp.MustCompile(`(?i)^(path|pathext|comspec|home|userprofile|shell|bash_env|env|(ld|dyld|npm|node|python|pip|uv|git|ssl|http|https|all|no|orchestra)_.*|pythonpath|pythonhome|pythonstartup)$`)
+	steers = regexp.MustCompile(`(?i)^(path|pathext|comspec|home|homedrive|homepath|userprofile|(local)?appdata|programdata|programfiles.*|systemroot|systemdrive|windir|te?mp|tmpdir|shell|zdotdir|ifs|prompt_command|bash_env|env|editor|visual|pager|browser|lessopen|electron_run_as_node|glibc_tunables|curl_home|_?java_(tool_)?options|jdk_java_options|classpath|perl5?(lib|opt|db)|rubylib|rubyopt|psmodulepath|(xdg|ld|dyld|npm|node|nvm|volta|corepack|yarn|pnpm|bun|deno|python|pip|pipx|uv|conda|virtual|gem|bundle|git|ssh|ssl|curl|requests|http|https|ftp|all|no|orchestra)_.*|python[a-z]*)$`)
 )
 
 // runs is the command of a package, or why there is none.
@@ -254,18 +268,24 @@ func (p pkg) runs() (Server, string) {
 		return none, blockedPackage
 	}
 	var command []string
-	var name *regexp.Regexp
+	var name, version *regexp.Regexp
 	var home, program string
 	switch strings.ToLower(p.RegistryType) {
 	case "npm":
-		command, name, home, program = []string{"npx", "-y"}, npmName, "https://registry.npmjs.org", "npx"
+		command, name, version, home, program = []string{"npx", "-y"}, npmName, npmVersion, "https://registry.npmjs.org", "npx"
 	case "pypi":
-		command, name, home, program = []string{"uvx"}, pypiName, "https://pypi.org", "uvx"
+		command, name, version, home, program = []string{"uvx"}, pypiName, pypiVersion, "https://pypi.org", "uvx"
 	default:
 		return none, blockedPackage
 	}
-	if base := strings.TrimRight(p.RegistryBaseURL, "/"); base != "" && base != home || !name.MatchString(p.Identifier) || !version.MatchString(p.Version) {
+	if base := strings.TrimRight(p.RegistryBaseURL, "/"); base != "" && base != home {
 		return none, blockedUnsafe
+	}
+	if !name.MatchString(p.Identifier) {
+		return none, blockedCharacters
+	}
+	if !version.MatchString(p.Version) || fileEnd.MatchString(p.Version) {
+		return none, blockedVersion
 	}
 	if p.RuntimeHint != "" && p.RuntimeHint != program {
 		return none, blockedPackage
@@ -284,13 +304,12 @@ func (p pkg) runs() (Server, string) {
 		switch {
 		case value == "" && a.IsRequired, strings.ContainsAny(value+a.Name, "{}"):
 			return none, blockedArguments
-		// A quote would not be shown as it is run, a $ would name a variable here.
-		case !visible(value+a.Name) || strings.ContainsAny(value+a.Name, "\"'`$"):
-			return none, blockedUnsafe
+		case !plainWord.MatchString(value + a.Name):
+			return none, blockedCharacters
 		case value == "":
 			continue // may be left out
 		}
-		if a.Type == "named" {
+		if a.Type == "named" && a.Name != "" {
 			command = append(command, a.Name)
 		}
 		command = append(command, value)
@@ -307,11 +326,11 @@ func (p pkg) runs() (Server, string) {
 			out.Optional = append(out.Optional, v.Name)
 			continue
 		}
-		one := Variable{Name: v.Name, Secret: v.IsSecret}
+		one := Variable{Name: v.Name, Secret: v.IsSecret || execpolicy.IsSecretEnvName(v.Name)}
 		if one.Value = v.Value; one.Value == "" {
 			one.Value = v.Default
 		}
-		if v.IsSecret || strings.ContainsAny(one.Value, "{}$") {
+		if one.Secret || strings.ContainsAny(one.Value, "{}$") {
 			one.Value = ""
 		}
 		out.Env = append(out.Env, one)

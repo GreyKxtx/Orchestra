@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -37,12 +38,15 @@ type signIns struct {
 	mu     sync.Mutex
 	of     map[string]*signIn
 	closed bool
-	ended  sync.WaitGroup
 }
 
-func (s *signIns) byID(id string) *signIn {
+// find is the one with the id; without an id, the last one to the server.
+func (s *signIns) find(id, server string) *signIn {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if id == "" {
+		return s.of[server]
+	}
 	for _, one := range s.of {
 		if one.id == id {
 			return one
@@ -51,7 +55,7 @@ func (s *signIns) byID(id string) *signIn {
 	return nil
 }
 
-// close ends them all; none can start after it.
+// close ends them all, without waiting; none can start after it.
 func (s *signIns) close() {
 	s.mu.Lock()
 	s.closed = true
@@ -59,12 +63,11 @@ func (s *signIns) close() {
 		one.cancel()
 	}
 	s.mu.Unlock()
-	s.ended.Wait()
 }
 
 // MCPSignIn starts the sign-in to a configured server and answers with the page
-// to open. The core opens no browser: the client does, for the person who
-// pressed. MCPSignInWait says how it ended.
+// to open, or with why there is none. The core opens no browser: the client does,
+// for the person who pressed. MCPSignInWait says how it ended.
 func (c *Core) MCPSignIn(ctx context.Context, params MCPSignInParams) (*MCPSignInResult, error) {
 	c = c.pinned()
 	if c == nil || c.cfg == nil {
@@ -83,13 +86,17 @@ func (c *Core) MCPSignIn(ctx context.Context, params MCPSignInParams) (*MCPSignI
 	if err := c.mayStart([]config.MCPServerConfig{srv}, false); err != nil {
 		return nil, err
 	}
+	none := func(id string, why error) (*MCPSignInResult, error) {
+		end := endOfSignIn(id, name, why)
+		return &MCPSignInResult{ID: id, Name: name, State: end.State, Code: end.Code, Detail: end.Detail, Error: end.Error}, nil
+	}
 	login, err := mcp.SignInConfig(srv)
 	if err != nil {
-		return nil, protocol.NewError(protocol.InvalidParams, err.Error(), nil)
+		return none("", err)
 	}
 	one, err := c.signIns.start(login, c.working())
 	if err != nil {
-		return nil, protocol.NewError(protocol.ExecFailed, err.Error(), nil)
+		return none("", err)
 	}
 	late := time.NewTimer(signInPage)
 	defer late.Stop()
@@ -97,13 +104,10 @@ func (c *Core) MCPSignIn(ctx context.Context, params MCPSignInParams) (*MCPSignI
 	case page := <-one.page:
 		return &MCPSignInResult{ID: one.id, Name: name, URL: page}, nil
 	case <-one.done:
-		if one.err == nil {
-			one.err = errors.New("it ended without a page to sign in at")
-		}
-		return nil, protocol.NewError(protocol.ExecFailed, one.reason(), nil)
+		return none(one.id, one.err)
 	case <-late.C:
 		one.cancel()
-		return nil, protocol.NewError(protocol.ExecFailed, "the server did not say in time where to sign in", nil)
+		return none(one.id, mcpauth.Failed("no_page", "the server did not say in time where to sign in", ""))
 	case <-ctx.Done():
 		one.cancel()
 		return nil, ctx.Err()
@@ -117,7 +121,7 @@ func (s *signIns) start(login mcpauth.LoginConfig, over func()) (*signIn, error)
 	defer s.mu.Unlock()
 	if s.closed {
 		over()
-		return nil, errors.New("the core is closing")
+		return nil, mcpauth.Failed("closing", "the core is closing", "")
 	}
 	if s.of == nil {
 		s.of = map[string]*signIn{}
@@ -132,9 +136,7 @@ func (s *signIns) start(login mcpauth.LoginConfig, over func()) (*signIn, error)
 		one.page <- page
 		return nil
 	}
-	s.ended.Add(1)
 	go func() {
-		defer s.ended.Done()
 		defer over()
 		defer cancel()
 		one.err = mcpauth.Login(ctx, login)
@@ -143,28 +145,29 @@ func (s *signIns) start(login mcpauth.LoginConfig, over func()) (*signIn, error)
 	return one, nil
 }
 
-// reason is why it failed; call it after the end.
-func (one *signIn) reason() string {
-	if errors.Is(one.err, context.DeadlineExceeded) {
-		return "nobody signed in for " + signInWait.String()
-	}
-	return one.err.Error()
-}
-
-func (one *signIn) result() *MCPSignInWaitResult {
-	out := &MCPSignInWaitResult{ID: one.id, Name: one.server, State: "signed_in"}
+// endOfSignIn is how one ended, by the error of its login.
+func endOfSignIn(id, server string, err error) *MCPSignInWaitResult {
+	out := &MCPSignInWaitResult{ID: id, Name: server, State: "signed_in"}
 	switch {
-	case one.err == nil:
-	case errors.Is(one.err, context.Canceled):
+	case err == nil:
+		return out
+	case errors.Is(err, context.Canceled):
 		out.State = "cancelled"
-	default:
-		out.State, out.Error = "failed", one.reason()
+		return out
+	case errors.Is(err, context.DeadlineExceeded):
+		err = mcpauth.Failed("timeout", fmt.Sprintf("nobody signed in for %s", signInWait), "")
+	}
+	out.State, out.Code, out.Error = "failed", mcpauth.FailedServer, err.Error()
+	if why := (*mcpauth.LoginError)(nil); errors.As(err, &why) {
+		out.Code, out.Detail = why.Code, why.Detail
+	} else {
+		out.Detail = out.Error
 	}
 	return out
 }
 
-func (c *Core) signInOf(id string) (*signIn, error) {
-	if one := c.signIns.byID(strings.TrimSpace(id)); one != nil {
+func (c *Core) signInOf(id, server string) (*signIn, error) {
+	if one := c.signIns.find(strings.TrimSpace(id), strings.TrimSpace(server)); one != nil {
 		return one, nil
 	}
 	return nil, protocol.NewError(protocol.InvalidParams, "no such sign-in", nil)
@@ -173,21 +176,22 @@ func (c *Core) signInOf(id string) (*signIn, error) {
 // MCPSignInWait answers when the sign-in has ended, at once if it has. The one
 // who waits may go: the sign-in goes on.
 func (c *Core) MCPSignInWait(ctx context.Context, params MCPSignInWaitParams) (*MCPSignInWaitResult, error) {
-	one, err := c.signInOf(params.ID)
+	one, err := c.signInOf(params.ID, "")
 	if err != nil {
 		return nil, err
 	}
 	select {
 	case <-one.done:
-		return one.result(), nil
+		return endOfSignIn(one.id, one.server, one.err), nil
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
 }
 
-// MCPSignInCancel ends a sign-in; one that has ended stays as it did.
+// MCPSignInCancel ends a sign-in; one that has ended stays as it did. Before
+// there is an id to name it by, its server does.
 func (c *Core) MCPSignInCancel(ctx context.Context, params MCPSignInCancelParams) (*MCPSignInWaitResult, error) {
-	one, err := c.signInOf(params.ID)
+	one, err := c.signInOf(params.ID, params.Name)
 	if err != nil {
 		return nil, err
 	}

@@ -943,12 +943,19 @@ export interface MCPSignInParams {
 
 /**
  * MCPSignInResult is a sign-in that has begun. The client opens URL in the
- * browser, for the person who asked; mcp.sign_in_wait says how it ended.
+ * browser, for the person who asked; mcp.sign_in_wait says how it ended. One
+ * that did not get as far as a page has no URL, and State and the rest as in
+ * MCPSignInWaitResult.
  */
 export interface MCPSignInResult {
   id: string;
   name: string;
-  url: string;
+  url?: string;
+  /** failed | cancelled */
+  state?: string;
+  code?: string;
+  detail?: string;
+  error?: string;
 }
 
 /** MCPSignInWaitParams names a sign-in by the id mcp.sign_in gave. */
@@ -956,9 +963,13 @@ export interface MCPSignInWaitParams {
   id: string;
 }
 
-/** MCPSignInCancelParams names a sign-in by the id mcp.sign_in gave. */
+/**
+ * MCPSignInCancelParams names a sign-in by the id mcp.sign_in gave, or by its
+ * server while there is no answer yet.
+ */
 export interface MCPSignInCancelParams {
-  id: string;
+  id?: string;
+  name?: string;
 }
 
 /** MCPSignInWaitResult is how a sign-in ended. The token is never in it. */
@@ -967,7 +978,18 @@ export interface MCPSignInWaitResult {
   name: string;
   /** signed_in | failed | cancelled */
   state: string;
-  /** why it failed */
+  /**
+   * Code is why it failed: timeout (nobody signed in), no_page (the server did
+   * not say in time where to), bad_page (it gave no web address), refused (by
+   * the sign-in page), no_token (from the sign-in server), again (it asks once
+   * more), not_asked (it works without a sign-in), not_saved, no_sign_in (the
+   * config has none for it), no_secret (the variable in detail is not set),
+   * closing (the core), server (anything else it said).
+   */
+  code?: string;
+  /** what is not in the code: a server's words, a name */
+  detail?: string;
+  /** the whole of it in English */
   error?: string;
 }
 
@@ -1014,7 +1036,8 @@ export interface MCPRegistryServer {
   optional?: string[];
   /**
    * Blocked is why it cannot be added from here: package (nothing Orchestra
-   * can run), arguments (something is to be filled in), unsafe.
+   * can run), arguments (something is to be filled in), version (not one release
+   * by its whole number), characters (signs a shell could read), unsafe.
    */
   blocked?: string;
 }

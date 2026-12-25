@@ -270,9 +270,16 @@
     }
     called.input.addEventListener("input", sayRenamed);
 
+    // One with both quotes in a word cannot be typed: untouched, it goes back as it was.
+    const words = () => {
+      const was = now().command || [];
+      const typed = command.input.value;
+      return typed === stCommandLine(was) && was.some((w) => w.includes('"') && w.includes("'")) ? was : typed;
+    };
+    const unclear = () => (typeof words() === "string" && stUnclearCommand(command.input.value) ? i18n("st.mcp.command_quotes") : "");
     const payload = () => ({
       name: called.input.value.trim(),
-      command: command.input.value,
+      command: words(),
       env: stEnvNamed(JSON.parse(env.input.value)),
       call_timeout_s: Number((stServer(name) || {}).call_timeout_s) || 0,
     });
@@ -292,7 +299,8 @@
         const reason = stBadServerName(p.name);
         if (reason) return reason;
       }
-      if (!p.command.trim() && !at.url) return i18n("st.plug.own_missing");
+      if (!command.input.value.trim() && !at.url) return i18n("st.plug.own_missing");
+      if (unclear()) return unclear();
       if (!far || !at.bearer_token_env) return "";
       return at.oauth ? i18n("st.plug.own_both") : stBadVariable(at.bearer_token_env);
     }
@@ -303,7 +311,8 @@
       if ((!p.name && !p.command) || env.input.stRepeated()) return;
       if (!stTrusted()) return stSay(actions.status, i18n("st.plug.untrusted"), "error");
       // Only a saved server is asked at its address, and by its name.
-      if (far && !p.command.trim()) return stSay(actions.status, i18n("st.plug.own_save_first"), "error");
+      if (far && !command.input.value.trim()) return stSay(actions.status, i18n("st.plug.own_save_first"), "error");
+      if (unclear()) return stSay(actions.status, unclear(), "error");
       asked = p.name || "test"; // as SettingsHost names it
       found = null;
       showTools();
@@ -360,6 +369,7 @@
         if (r.ok && Array.isArray(r.tools)) found = r.tools.slice();
         sig = "";
         showTools();
+        if (!r.ok && stNeedsSignIn(stServer(name) || {}, String(r.error || ""))) return stSay(actions.status, i18n("st.plug.why.login"));
         stSay(
           actions.status,
           r.ok

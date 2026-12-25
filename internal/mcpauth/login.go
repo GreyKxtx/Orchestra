@@ -59,11 +59,12 @@ type codeReceiver struct {
 	server  *http.Server
 	got     chan redirect // one place: the first answer counts
 
-	mu     sync.Mutex
-	state  string // of the page that was opened, "" before
-	opened bool
-	failed error
-	secret []string // the texts no reason may hold
+	mu      sync.Mutex
+	state   string // of the page that was opened, "" before
+	opened  bool
+	failed  error
+	unsaved error    // the token was given and not stored
+	secret  []string // the texts no reason may hold
 }
 
 // redirect is what the sign-in page answered.
@@ -96,7 +97,7 @@ func (r *codeReceiver) answer(w http.ResponseWriter, req *http.Request) {
 	}
 	got, page := redirect{res: &auth.AuthorizationResult{Code: code, State: q.Get("state"), Iss: q.Get("iss")}}, "Orchestra has the answer. You can close this window."
 	if refused != "" {
-		got = redirect{err: fmt.Errorf("the sign-in page refused: %s", plainText(strings.TrimSpace(refused+" "+q.Get("error_description")), 200))}
+		got = redirect{err: Failed(FailedRefused, "the sign-in page refused", plainText(strings.TrimSpace(refused+" "+q.Get("error_description")), 200))}
 		page = "You are not signed in. You can close this window."
 	}
 	select {
@@ -111,7 +112,7 @@ func (r *codeReceiver) answer(w http.ResponseWriter, req *http.Request) {
 func (r *codeReceiver) open(authURL string) error {
 	u, err := url.Parse(authURL)
 	if err != nil || u.Scheme != "https" && u.Scheme != "http" || u.Host == "" {
-		return errors.New("the server gives no web address to sign in at")
+		return Failed(FailedBadPage, "the server gives no web address to sign in at", "")
 	}
 	r.mu.Lock()
 	r.state = u.Query().Get("state")
@@ -135,7 +136,7 @@ func (r *codeReceiver) getAuthorizationCode(ctx context.Context, args *auth.Auth
 	r.mu.Unlock()
 	if again {
 		if failed == nil {
-			failed = errors.New("the server asks to sign in again")
+			failed = Failed(FailedAgain, "the server asks to sign in again", "")
 		}
 		return nil, failed
 	}
@@ -173,14 +174,38 @@ func (r *codeReceiver) keepSecret(texts ...string) {
 	r.secret = append(r.secret, texts...)
 }
 
-// loginError is why a sign-in failed, without what was exchanged in it.
-type loginError struct {
-	text string
-	err  error
+// Why a sign-in failed, for a client that says it in its own words.
+const (
+	FailedRefused  = "refused"    // the sign-in page answered with a refusal
+	FailedNoToken  = "no_token"   // the sign-in server gave no token
+	FailedBadPage  = "bad_page"   // the server gave no web address to sign in at
+	FailedAgain    = "again"      // it asks to sign in once more
+	FailedNotAsked = "not_asked"  // it works without a sign-in
+	FailedNotSaved = "not_saved"  // the token could not be stored
+	FailedServer   = "server"     // anything else that the server said
+	FailedNoSignIn = "no_sign_in" // the config has none for this server
+	FailedNoSecret = "no_secret"  // the variable with the client secret is not set
+)
+
+// LoginError is why a sign-in failed, without what was exchanged in it. Detail
+// is what is not the program's own words: an answer of the server.
+type LoginError struct {
+	Code, Detail string
+	text         string
+	err          error
 }
 
-func (e *loginError) Error() string { return e.text }
-func (e *loginError) Unwrap() error { return e.err }
+func (e *LoginError) Error() string { return e.text }
+func (e *LoginError) Unwrap() error { return e.err }
+
+// Failed is a sign-in that failed with a reason of our own; what is in detail
+// is added to the text.
+func Failed(code, text, detail string) *LoginError {
+	if detail != "" {
+		text += ": " + detail
+	}
+	return &LoginError{Code: code, Detail: detail, text: text}
+}
 
 // reGiven finds what a sign-in server gives, in an answer that is quoted.
 var reGiven = regexp.MustCompile(`(?i)("(?:[a-z_]*token|client_secret|code|code_verifier)"\s*:\s*)"[^"]*("|$)`)
@@ -189,19 +214,30 @@ var reGiven = regexp.MustCompile(`(?i)("(?:[a-z_]*token|client_secret|code|code_
 func (r *codeReceiver) reason(err error) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	text := err.Error()
+	why := &LoginError{Code: FailedServer, Detail: err.Error(), text: err.Error()}
 	if r.failed != nil {
-		text = r.failed.Error()
-	}
-	var refused *oauth2.RetrieveError
-	if errors.As(err, &refused) {
-		text = "the sign-in server gave no token"
-		if refused.ErrorCode != "" {
-			text += ": " + refused.ErrorCode
-		} else if refused.Response != nil {
-			text += ": " + refused.Response.Status
+		why.Detail, why.text = r.failed.Error(), r.failed.Error()
+		if known := (*LoginError)(nil); errors.As(r.failed, &known) {
+			why.Code, why.Detail = known.Code, known.Detail
 		}
 	}
+	var refused *oauth2.RetrieveError
+	switch {
+	case r.unsaved != nil:
+		why = Failed(FailedNotSaved, "save token", r.unsaved.Error())
+	case errors.As(err, &refused):
+		said := refused.ErrorCode
+		if said == "" && refused.Response != nil {
+			said = refused.Response.Status
+		}
+		why = Failed(FailedNoToken, "the sign-in server gave no token", said)
+	}
+	why.Detail, why.text, why.err = r.clean(why.Detail), r.clean(why.text), err
+	return why
+}
+
+// clean is a text without the secrets of this sign-in, on one line.
+func (r *codeReceiver) clean(text string) string {
 	text = reGiven.ReplaceAllString(text, `$1"***"`)
 	for _, s := range r.secret {
 		if len(s) >= 4 {
@@ -209,7 +245,7 @@ func (r *codeReceiver) reason(err error) error {
 			text = strings.ReplaceAll(text, url.QueryEscape(s), "***")
 		}
 	}
-	return &loginError{plainText(text, 600), err}
+	return plainText(text, 600)
 }
 
 // plainText is a foreign text on one line, without characters that are not
@@ -254,6 +290,11 @@ func Login(ctx context.Context, cfg LoginConfig) error {
 	}
 	redirectURL := fmt.Sprintf("http://%s/", ln.Addr().String())
 
+	// Every request of the sign-in ends with it.
+	life := NewLife(ctx)
+	defer life.End()
+	web := &http.Client{Transport: life.Over(http.DefaultTransport)}
+
 	receiver := newCodeReceiver(openURL)
 	receiver.keepSecret(cfg.ClientSecret)
 	go func() { _ = receiver.server.Serve(ln) }()
@@ -264,6 +305,7 @@ func Login(ctx context.Context, cfg LoginConfig) error {
 		RedirectURL:              redirectURL,
 		AuthorizationCodeFetcher: receiver.getAuthorizationCode,
 		RequestRefreshToken:      true,
+		Client:                   web,
 		NewTokenSource: func(tsCtx context.Context, oc *oauth2.Config, tok *oauth2.Token) (oauth2.TokenSource, error) {
 			receiver.keepSecret(tok.AccessToken, tok.RefreshToken, oc.ClientSecret)
 			stored := Token{
@@ -277,6 +319,9 @@ func Login(ctx context.Context, cfg LoginConfig) error {
 				Expiry:       tok.Expiry,
 			}
 			if err := SaveToken(cfg.ServerName, stored); err != nil {
+				receiver.mu.Lock()
+				receiver.unsaved = err
+				receiver.mu.Unlock()
 				return nil, fmt.Errorf("save token: %w", err)
 			}
 			signedIn = true
@@ -313,6 +358,7 @@ func Login(ctx context.Context, cfg LoginConfig) error {
 	session, err := client.Connect(ctx, &mcpsdk.StreamableClientTransport{
 		Endpoint:     cfg.ServerURL,
 		OAuthHandler: authHandler,
+		HTTPClient:   web,
 	}, nil)
 	if err != nil && ctx.Err() != nil { // the library does not always say so
 		return fmt.Errorf("mcp server %q: sign-in: %w", cfg.ServerName, ctx.Err())
@@ -320,9 +366,9 @@ func Login(ctx context.Context, cfg LoginConfig) error {
 	if err != nil {
 		return fmt.Errorf("mcp server %q: %w", cfg.ServerName, receiver.reason(err))
 	}
-	_ = session.Close()
+	_ = life.Close(session)
 	if !signedIn {
-		return fmt.Errorf("mcp server %q did not ask for a sign-in: it works without one", cfg.ServerName)
+		return Failed(FailedNotAsked, fmt.Sprintf("mcp server %q did not ask for a sign-in: it works without one", cfg.ServerName), "")
 	}
 	return nil
 }

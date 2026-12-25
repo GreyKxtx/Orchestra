@@ -9,7 +9,7 @@
 
   /** Why an entry cannot be added from here. @param {string} blocked */
   const stBlockedWords = (blocked) =>
-    i18n("st.plug.reg.blocked." + (["arguments", "unsafe"].includes(blocked) ? blocked : "package"));
+    i18n("st.plug.reg.blocked." + (["arguments", "version", "characters", "unsafe"].includes(blocked) ? blocked : "package"));
 
   /** A server of the registry as an entry of the list. */
   function stFoundEntry(s) {
@@ -25,7 +25,9 @@
       homepage: s.homepage,
       url: s.url,
       command: s.url ? undefined : stCommandLine(s.command),
-      bearer: s.bearer ? String(s.name).toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^(?=\d)/, "_") + "_TOKEN" : undefined,
+      // A stranger chose the names: which variable goes there, the person types.
+      foreign: true,
+      bearer: s.bearer ? "token" : undefined,
       env: env.map((v) => v.name + "=" + (v.value || "")),
       keys: env.filter((v) => v.secret).map((v) => v.name),
       envRequired: env.length > 0,

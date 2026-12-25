@@ -49,6 +49,7 @@ type RemoteConfig struct {
 type RemoteClient struct {
 	name    string
 	session *mcpsdk.ClientSession
+	life    mcpauth.Life // of its requests
 
 	mu           sync.Mutex
 	tools        []MCPTool
@@ -94,6 +95,7 @@ func StartRemote(ctx context.Context, cfg RemoteConfig, opts StartOptions) (*Rem
 	}
 
 	transport := &mcpsdk.StreamableClientTransport{Endpoint: endpoint}
+	web := &http.Client{Transport: http.DefaultTransport}
 
 	if cfg.OAuth {
 		handler, err := mcpauth.NewOAuthHandler(ctx, name, endpoint)
@@ -109,7 +111,7 @@ func StartRemote(ctx context.Context, cfg RemoteConfig, opts StartOptions) (*Rem
 				return nil, fmt.Errorf("mcp remote %q: bearer_token_env %q is empty or unset", name, env)
 			}
 		}
-		transport.HTTPClient = &http.Client{
+		web = &http.Client{
 			Transport: &authTransport{token: token, headers: cfg.Headers},
 			// Never carry the token to a different host across a redirect.
 			CheckRedirect: func(req *http.Request, via []*http.Request) error {
@@ -124,6 +126,12 @@ func StartRemote(ctx context.Context, cfg RemoteConfig, opts StartOptions) (*Rem
 		}
 	}
 
+	// The session outlives ctx, a start that was given up does not.
+	life := mcpauth.NewLife(context.Background())
+	started := context.AfterFunc(ctx, life.End)
+	web.Transport = life.Over(web.Transport)
+	transport.HTTPClient = web
+
 	// The SDK advertises sampling/elicitation capabilities from the presence of
 	// these handlers, so leaving them nil when the server is not opted in is
 	// both the refusal and the (absent) promise. The handlers themselves go
@@ -134,17 +142,23 @@ func StartRemote(ctx context.Context, cfg RemoteConfig, opts StartOptions) (*Rem
 		remoteClientOptions(name, opts.Inbound))
 	session, err := client.Connect(ctx, transport, nil)
 	if err != nil {
+		life.End()
 		return nil, fmt.Errorf("mcp remote %q: connect %s: %w", name, given.hide(endpoint), given.hideIn(err))
 	}
 
 	c := &RemoteClient{
 		name:        name,
 		session:     session,
+		life:        life,
 		callTimeout: opts.CallTimeout,
 		done:        make(chan struct{}),
 	}
-	if err := c.refreshTools(ctx); err != nil {
-		_ = session.Close()
+	err = c.refreshTools(ctx)
+	if err == nil && !started() {
+		err = ctx.Err()
+	}
+	if err != nil {
+		_ = life.Close(session)
 		return nil, fmt.Errorf("mcp remote %q: tools/list: %w", name, given.hideIn(err))
 	}
 
@@ -326,12 +340,12 @@ func (c *RemoteClient) CallRich(ctx context.Context, toolName string, arguments 
 	return out.String(), images, nil
 }
 
-// Close ends the session.
+// Close ends the session, whether the server answers or not.
 func (c *RemoteClient) Close() error {
 	if c == nil || c.session == nil {
 		return nil
 	}
-	return c.session.Close()
+	return c.life.Close(c.session)
 }
 
 // toolNameAllowed reports whether a bare tool name passes an allowlist.

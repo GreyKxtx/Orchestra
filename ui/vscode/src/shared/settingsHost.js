@@ -57,7 +57,8 @@ function namesIn(v) {
 
 /** @param {unknown} v a command line @returns {string[]} */
 function commandIn(v) {
-  return Array.from(String(v ?? "").matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g), (m) => m[1] ?? m[2] ?? m[3]).filter(Boolean);
+  if (Array.isArray(v)) return v.map(String); // words already
+  return Array.from(String(v ?? "").matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g), (m) => m[1] ?? m[2] ?? m[3]);
 }
 
 /** @param {unknown} v NAME=value lines @returns {Record<string, string> | undefined} */
@@ -390,9 +391,14 @@ const SETTINGS_ACTIONS = {
   // sign-in ended follows in a message of its own.
   async signInMCP(host, msg, core) {
     const name = String(msg.name || "").trim();
-    const { id, url } = await core.signInMCP(name);
+    const { id, url, ...ended } = await core.signInMCP(name);
+    // The press is named: the panel may have cancelled it, and pressed again.
     /** @param {Record<string, unknown>} how */
-    const tell = (how) => host.page.post({ type: "mcpSignIn", name, id, ...how });
+    const tell = (how) => host.page.post({ type: "mcpSignIn", name, rid: msg.rid, id, ...how });
+    if (ended.state) {
+      tell(ended);
+      return false;
+    }
     tell({ state: "waiting", url });
     core
       .waitSignInMCP(id)
@@ -402,7 +408,7 @@ const SETTINGS_ACTIONS = {
   },
 
   async cancelSignInMCP(_host, msg, core) {
-    await core.cancelSignInMCP(String(msg.id || ""));
+    await core.cancelSignInMCP(String(msg.id || ""), String(msg.name || "").trim());
     return false;
   },
 

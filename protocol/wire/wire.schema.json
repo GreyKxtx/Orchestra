@@ -1096,7 +1096,7 @@
           "type": "boolean"
         },
         "blocked": {
-          "description": "Blocked is why it cannot be added from here: package (nothing Orchestra\ncan run), arguments (something is to be filled in), unsafe.",
+          "description": "Blocked is why it cannot be added from here: package (nothing Orchestra\ncan run), arguments (something is to be filled in), version (not one release\nby its whole number), characters (signs a shell could read), unsafe.",
           "type": "string"
         },
         "command": {
@@ -1379,15 +1379,15 @@
       "type": "object"
     },
     "MCPSignInCancelParams": {
-      "description": "MCPSignInCancelParams names a sign-in by the id mcp.sign_in gave.",
+      "description": "MCPSignInCancelParams names a sign-in by the id mcp.sign_in gave, or by its\nserver while there is no answer yet.",
       "properties": {
         "id": {
           "type": "string"
+        },
+        "name": {
+          "type": "string"
         }
       },
-      "required": [
-        "id"
-      ],
       "type": "object"
     },
     "MCPSignInParams": {
@@ -1403,12 +1403,25 @@
       "type": "object"
     },
     "MCPSignInResult": {
-      "description": "MCPSignInResult is a sign-in that has begun. The client opens URL in the\nbrowser, for the person who asked; mcp.sign_in_wait says how it ended.",
+      "description": "MCPSignInResult is a sign-in that has begun. The client opens URL in the\nbrowser, for the person who asked; mcp.sign_in_wait says how it ended. One\nthat did not get as far as a page has no URL, and State and the rest as in\nMCPSignInWaitResult.",
       "properties": {
+        "code": {
+          "type": "string"
+        },
+        "detail": {
+          "type": "string"
+        },
+        "error": {
+          "type": "string"
+        },
         "id": {
           "type": "string"
         },
         "name": {
+          "type": "string"
+        },
+        "state": {
+          "description": "failed | cancelled",
           "type": "string"
         },
         "url": {
@@ -1417,8 +1430,7 @@
       },
       "required": [
         "id",
-        "name",
-        "url"
+        "name"
       ],
       "type": "object"
     },
@@ -1437,8 +1449,16 @@
     "MCPSignInWaitResult": {
       "description": "MCPSignInWaitResult is how a sign-in ended. The token is never in it.",
       "properties": {
+        "code": {
+          "description": "Code is why it failed: timeout (nobody signed in), no_page (the server did\nnot say in time where to), bad_page (it gave no web address), refused (by\nthe sign-in page), no_token (from the sign-in server), again (it asks once\nmore), not_asked (it works without a sign-in), not_saved, no_sign_in (the\nconfig has none for it), no_secret (the variable in detail is not set),\nclosing (the core), server (anything else it said).",
+          "type": "string"
+        },
+        "detail": {
+          "description": "what is not in the code: a server's words, a name",
+          "type": "string"
+        },
         "error": {
-          "description": "why it failed",
+          "description": "the whole of it in English",
           "type": "string"
         },
         "id": {

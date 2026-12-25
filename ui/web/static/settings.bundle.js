@@ -1790,6 +1790,7 @@
       "st.mcp.env_add": "Add a variable",
       "st.mcp.env_lines": "{n} lines",
       "st.mcp.env_twice": "{name} is given twice. Keep one of them.",
+      "st.mcp.command_quotes": "The quotes in the command are not clear. Put the whole argument in quotes: \"--root=my dir\".",
       "st.mcp.env_hint": "Values are written to .orchestra.yml as typed. For a key write ${NAME}: it is then taken from this computer’s environment variable NAME.",
       "st.mcp.env_bare": "The value of {name} will be written to .orchestra.yml as it is typed, for anyone who reads the file. Keep a key in an environment variable and write ${NAME} here.",
       "st.mcp.env_remove": "Remove",
@@ -1841,6 +1842,7 @@
       "st.plug.works_n": "Works, {n} tools",
       "st.plug.off": "Off",
       "st.plug.broken": "Does not start",
+      "st.plug.need_login": "Sign-in needed",
       "st.plug.actions": "Actions: {name}",
       "st.plug.edit": "Edit",
       "st.plug.to_server": "Show in the list",
@@ -1877,6 +1879,7 @@
       "st.plug.copy_failed": "Could not copy",
       "st.plug.why.missing": "The variable {name} is not set. Set it and restart Orchestra.",
       "st.plug.why.login": "Sign in first: this server lets you in through your account.",
+      "st.plug.why.typed": "On Windows one of its arguments cannot be given to {name} as it is typed: it has a % or a sign beside a quote. Change the command.",
       "st.plug.why.node": "Node.js is not found. Install it from nodejs.org and restart Orchestra.",
       "st.plug.why.uv": "uv is not found. Install it from docs.astral.sh/uv and restart Orchestra.",
       "st.plug.why.program": "The program {name} is not found. Install it or correct the command.",
@@ -1894,7 +1897,18 @@
       "st.plug.login.cancel": "Cancel",
       "st.plug.login.failed": "Not signed in: {detail}",
       "st.plug.login.cancelled": "The sign-in was cancelled.",
-      "st.plug.login.bad_page": "the server gave no web address to sign in at",
+      "st.plug.login.why.timeout": "nobody signed in within five minutes",
+      "st.plug.login.why.no_page": "the server did not say in time where to sign in",
+      "st.plug.login.why.bad_page": "the server gave no web address to sign in at",
+      "st.plug.login.why.refused": "the sign-in page refused ({detail})",
+      "st.plug.login.why.no_token": "the sign-in server gave no token ({detail})",
+      "st.plug.login.why.again": "the server asks to sign in once more",
+      "st.plug.login.why.not_asked": "the server does not ask for it: it works without a sign-in",
+      "st.plug.login.why.not_saved": "the sign-in could not be stored ({detail})",
+      "st.plug.login.why.no_sign_in": "no sign-in in the browser is set up for this server",
+      "st.plug.login.why.no_secret": "a variable is not set where Orchestra runs ({detail})",
+      "st.plug.login.why.closing": "Orchestra is closing",
+      "st.plug.login.why.server": "the server could not be reached or refused ({detail})",
       "st.plug.login.or": "Or run this in the project’s folder and press Check:",
       "st.plug.reg.title": "Public registry",
       "st.plug.reg.name": "Name of a server",
@@ -1913,6 +1927,8 @@
       "st.plug.reg.optional": "It can also be given these variables: {names}. They are set in its form once it is added.",
       "st.plug.reg.blocked.package": "Orchestra cannot run it: it is neither an npm or PyPI package nor a server at an address.",
       "st.plug.reg.blocked.arguments": "It cannot be added from here: something in its command or address has to be filled in. See its page and add it as your own server.",
+      "st.plug.reg.blocked.version": "It is not added from here: it does not name one exact version, so something else could run tomorrow.",
+      "st.plug.reg.blocked.characters": "It is not added from here: its command has characters that a command line could read in its own way.",
       "st.plug.reg.blocked.unsafe": "It is not added from here: what it asks to run is not safe to take as it is.",
 
       // One search over everything, the keys, and what a chat out of sight says.
@@ -3870,6 +3886,7 @@
       "st.mcp.env_add": "Добавить переменную",
       "st.mcp.env_lines": "строк: {n}",
       "st.mcp.env_twice": "{name} указана дважды. Оставьте одну.",
+      "st.mcp.command_quotes": "Кавычки в команде расставлены неоднозначно. Возьмите аргумент в кавычки целиком: \"--root=my dir\".",
       "st.mcp.env_hint": "Значения записываются в .orchestra.yml как есть. Для ключа напишите ${NAME}: он будет взят из переменной окружения NAME на этом компьютере.",
       "st.mcp.env_bare": "Значение {name} попадёт в .orchestra.yml как есть, и его увидит любой, кто откроет файл. Храните ключ в переменной окружения, а здесь напишите ${NAME}.",
       "st.mcp.env_remove": "Убрать",
@@ -3921,6 +3938,7 @@
       "st.plug.works_n": "Работает, инструментов: {n}",
       "st.plug.off": "Выключен",
       "st.plug.broken": "Не запускается",
+      "st.plug.need_login": "Нужен вход",
       "st.plug.actions": "Действия: {name}",
       "st.plug.edit": "Изменить",
       "st.plug.to_server": "Показать в списке",
@@ -3957,6 +3975,7 @@
       "st.plug.copy_failed": "Не удалось скопировать",
       "st.plug.why.missing": "Переменная {name} не задана. Задайте её и перезапустите Orchestra.",
       "st.plug.why.login": "Сначала войдите: сервер впускает через вашу учётную запись.",
+      "st.plug.why.typed": "В Windows один из аргументов нельзя передать {name} так, как он написан: в нём есть % или знак рядом с кавычкой. Измените команду.",
       "st.plug.why.node": "Node.js не найден. Установите его с nodejs.org и перезапустите Orchestra.",
       "st.plug.why.uv": "uv не найден. Установите его с docs.astral.sh/uv и перезапустите Orchestra.",
       "st.plug.why.program": "Программа {name} не найдена. Установите её или исправьте команду.",
@@ -3974,7 +3993,18 @@
       "st.plug.login.cancel": "Отменить",
       "st.plug.login.failed": "Войти не удалось: {detail}",
       "st.plug.login.cancelled": "Вход отменён.",
-      "st.plug.login.bad_page": "сервер не дал веб-адреса для входа",
+      "st.plug.login.why.timeout": "за пять минут никто не вошёл",
+      "st.plug.login.why.no_page": "сервер не сказал вовремя, где входить",
+      "st.plug.login.why.bad_page": "сервер не дал веб-адреса для входа",
+      "st.plug.login.why.refused": "страница входа отказала ({detail})",
+      "st.plug.login.why.no_token": "сервер входа не выдал токен ({detail})",
+      "st.plug.login.why.again": "сервер просит войти ещё раз",
+      "st.plug.login.why.not_asked": "сервер об этом не просит: он работает без входа",
+      "st.plug.login.why.not_saved": "вход не удалось сохранить ({detail})",
+      "st.plug.login.why.no_sign_in": "для этого сервера вход в браузере не настроен",
+      "st.plug.login.why.no_secret": "не задана переменная там, где работает Orchestra ({detail})",
+      "st.plug.login.why.closing": "Orchestra закрывается",
+      "st.plug.login.why.server": "сервер недоступен или отказал ({detail})",
       "st.plug.login.or": "Или выполните в папке проекта эту команду и нажмите «Проверить»:",
       "st.plug.reg.title": "Общий каталог",
       "st.plug.reg.name": "Имя сервера",
@@ -3993,6 +4023,8 @@
       "st.plug.reg.optional": "Ему можно задать ещё переменные: {names}. Они задаются в его форме после добавления.",
       "st.plug.reg.blocked.package": "Orchestra не может его запустить: это не пакет npm или PyPI и не сервер по адресу.",
       "st.plug.reg.blocked.arguments": "Отсюда его не добавить: в его команде или адресе нужно что-то заполнить. Посмотрите его сайт и добавьте как свой сервер.",
+      "st.plug.reg.blocked.version": "Отсюда он не добавляется: у него не указана одна точная версия, и завтра могло бы запуститься другое.",
+      "st.plug.reg.blocked.characters": "Отсюда он не добавляется: в его команде есть знаки, которые командная строка может понять по-своему.",
       "st.plug.reg.blocked.unsafe": "Отсюда он не добавляется: то, что он просит запустить, небезопасно брать как есть.",
 
       // Один поиск по всему, сочетания и что говорит чат, которого не видно.
@@ -7069,8 +7101,8 @@
     }
     const keys = e.keys || [];
     const variable = (name, kind) =>
-      field(i18n("st.plug.var", { name }), i18n("st.plug.var_hint"), {
-        attr: "data-plugin-key", name, kind, usual: name, mono: true, placeholder: i18n("st.plug.var_ph"), bad: stBadVariable,
+      field(kind === "bearer" && e.foreign ? i18n("st.plug.bearer") : i18n("st.plug.var", { name }), i18n("st.plug.var_hint"), {
+        attr: "data-plugin-key", name, kind, usual: e.foreign ? "" : name, mono: true, placeholder: i18n("st.plug.var_ph"), bad: stBadVariable,
       });
     if (e.bearer) variable(e.bearer, "bearer");
     for (const line of e.env || []) {
@@ -7530,9 +7562,16 @@
     }
     called.input.addEventListener("input", sayRenamed);
 
+    // One with both quotes in a word cannot be typed: untouched, it goes back as it was.
+    const words = () => {
+      const was = now().command || [];
+      const typed = command.input.value;
+      return typed === stCommandLine(was) && was.some((w) => w.includes('"') && w.includes("'")) ? was : typed;
+    };
+    const unclear = () => (typeof words() === "string" && stUnclearCommand(command.input.value) ? i18n("st.mcp.command_quotes") : "");
     const payload = () => ({
       name: called.input.value.trim(),
-      command: command.input.value,
+      command: words(),
       env: stEnvNamed(JSON.parse(env.input.value)),
       call_timeout_s: Number((stServer(name) || {}).call_timeout_s) || 0,
     });
@@ -7552,7 +7591,8 @@
         const reason = stBadServerName(p.name);
         if (reason) return reason;
       }
-      if (!p.command.trim() && !at.url) return i18n("st.plug.own_missing");
+      if (!command.input.value.trim() && !at.url) return i18n("st.plug.own_missing");
+      if (unclear()) return unclear();
       if (!far || !at.bearer_token_env) return "";
       return at.oauth ? i18n("st.plug.own_both") : stBadVariable(at.bearer_token_env);
     }
@@ -7563,7 +7603,8 @@
       if ((!p.name && !p.command) || env.input.stRepeated()) return;
       if (!stTrusted()) return stSay(actions.status, i18n("st.plug.untrusted"), "error");
       // Only a saved server is asked at its address, and by its name.
-      if (far && !p.command.trim()) return stSay(actions.status, i18n("st.plug.own_save_first"), "error");
+      if (far && !command.input.value.trim()) return stSay(actions.status, i18n("st.plug.own_save_first"), "error");
+      if (unclear()) return stSay(actions.status, unclear(), "error");
       asked = p.name || "test"; // as SettingsHost names it
       found = null;
       showTools();
@@ -7620,6 +7661,7 @@
         if (r.ok && Array.isArray(r.tools)) found = r.tools.slice();
         sig = "";
         showTools();
+        if (!r.ok && stNeedsSignIn(stServer(name) || {}, String(r.error || ""))) return stSay(actions.status, i18n("st.plug.why.login"));
         stSay(
           actions.status,
           r.ok
@@ -7927,7 +7969,7 @@
 
   /** Why an entry cannot be added from here. @param {string} blocked */
   const stBlockedWords = (blocked) =>
-    i18n("st.plug.reg.blocked." + (["arguments", "unsafe"].includes(blocked) ? blocked : "package"));
+    i18n("st.plug.reg.blocked." + (["arguments", "version", "characters", "unsafe"].includes(blocked) ? blocked : "package"));
 
   /** A server of the registry as an entry of the list. */
   function stFoundEntry(s) {
@@ -7943,7 +7985,9 @@
       homepage: s.homepage,
       url: s.url,
       command: s.url ? undefined : stCommandLine(s.command),
-      bearer: s.bearer ? String(s.name).toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^(?=\d)/, "_") + "_TOKEN" : undefined,
+      // A stranger chose the names: which variable goes there, the person types.
+      foreign: true,
+      bearer: s.bearer ? "token" : undefined,
       env: env.map((v) => v.name + "=" + (v.value || "")),
       keys: env.filter((v) => v.secret).map((v) => v.name),
       envRequired: env.length > 0,
@@ -8066,36 +8110,56 @@
 
   /** @param {string} name */
   function stSignIn(name) {
+    const one = { state: "starting", rid: 0, id: "", error: "" };
     const failed = (error) => {
-      stPlug.signIns.set(name, { state: "failed", error });
+      if (one.state !== "starting" || stPlug.signIns.get(name) !== one) return; // cancelled, or another took its place
+      Object.assign(one, { state: "failed", error });
       stPlug.update();
     };
+    stPlug.signIns.set(name, one);
     if (!stTrusted()) return failed(i18n("st.plug.untrusted"));
-    stPlug.signIns.set(name, { state: "starting" });
     // A refusal is said at the server: this status is on no page.
-    stSend({ type: "signInMCP", name }, { status: stEl("div"), quiet: true, failed });
+    one.rid = stSend({ type: "signInMCP", name }, { status: stEl("div"), quiet: true, failed });
     stPlug.update();
   }
+
+  /** End it; before there is a page the core knows it by the server alone. */
+  function stCancelSignIn(name, at) {
+    const quietly = { status: stEl("div"), quiet: true };
+    if (at.id) return stSend({ type: "cancelSignInMCP", name, id: at.id }, quietly);
+    at.state = "cancelled";
+    stSend({ type: "cancelSignInMCP", name }, quietly);
+    stPlug.update();
+  }
+
+  /** The reasons the core has a code for; one with words of the server has them in brackets. */
+  const ST_SIGN_IN_WHY = ["timeout", "no_page", "bad_page", "refused", "no_token", "again", "not_asked", "not_saved", "no_sign_in", "no_secret", "closing", "server"];
+  const stSignInWhy = (msg) =>
+    ST_SIGN_IN_WHY.includes(msg.code) ? i18n("st.plug.login.why." + msg.code, { detail: msg.detail || "" }).replace(/ \(\)$/, "") : String(msg.error || "");
 
   const stOpenSignIn = (at) => vscode.postMessage({ type: "openExternal", url: at.url });
 
   /** What the core says of a sign-in. @param {any} msg */
   function stSignInTold(msg) {
     const at = stPlug.signIns.get(msg.name);
-    if (!at) return; // another project's
+    if (!at || at.rid !== msg.rid) return; // another project's, or an older one
     if (msg.state === "waiting") {
+      at.id = msg.id;
+      if (at.state === "cancelled") return void stCancelSignIn(msg.name, at); // the page came all the same
       if (at.state !== "starting") return;
       const web = /^https?:\/\//i.test(String(msg.url));
-      const now = web ? { state: "waiting", id: msg.id, url: msg.url } : { state: "failed", error: i18n("st.plug.login.bad_page") };
-      stPlug.signIns.set(msg.name, now);
-      if (web) stOpenSignIn(now);
-    } else {
-      if (at.id !== msg.id) return; // an older one
-      if (msg.state === "signed_in") {
-        stPlug.signIns.delete(msg.name);
-        return stCheckServer(msg.name); // started again when it answers, see stRevive
+      if (web) {
+        Object.assign(at, { state: "waiting", url: msg.url });
+        stOpenSignIn(at);
+      } else {
+        Object.assign(at, { state: "failed", code: "bad_page" });
+        stSend({ type: "cancelSignInMCP", name: msg.name, id: msg.id }, { status: stEl("div"), quiet: true });
       }
-      stPlug.signIns.set(msg.name, { state: msg.state === "cancelled" ? "cancelled" : "failed", error: msg.error });
+    } else if (msg.state === "signed_in") {
+      stPlug.signIns.delete(msg.name);
+      return stCheckServer(msg.name); // started again when it answers, see stRevive
+    } else if (at.state !== "failed") {
+      Object.assign(at, { state: msg.state === "cancelled" ? "cancelled" : "failed", code: msg.code, detail: msg.detail, error: msg.error });
     }
     stPlug.update();
   }
@@ -8112,16 +8176,15 @@
     const words = {
       starting: () => i18n("st.plug.login.start"),
       waiting: () => i18n("st.plug.login.wait"),
-      failed: () => i18n("st.plug.login.failed", { detail: at.error || i18n("set.mcp.unknown") }),
+      failed: () => i18n("st.plug.login.failed", { detail: stSignInWhy(at) || i18n("set.mcp.unknown") }),
       cancelled: () => i18n("st.plug.login.cancelled"),
     }[at.state];
     const said = stEl("p", at.state === "failed" ? "st-plug-bad" : "", words ? words() : "");
     said.setAttribute("role", "status");
     said.setAttribute("tabindex", "-1");
-    if (at.state === "waiting") {
-      act("signInAgain", "st.plug.login.again", () => stOpenSignIn(at));
-      act("signInCancel", "st.plug.login.cancel", () => stSend({ type: "cancelSignInMCP", name, id: at.id }, { quiet: true }), "quiet");
-    } else if (at.state !== "starting") act("signInMCP", "st.plug.login.go", () => stSignIn(name), "primary");
+    if (at.state === "waiting") act("signInAgain", "st.plug.login.again", () => stOpenSignIn(at));
+    if (at.state === "waiting" || at.state === "starting") act("signInCancel", "st.plug.login.cancel", () => stCancelSignIn(name, at), "quiet");
+    else act("signInMCP", "st.plug.login.go", () => stSignIn(name), "primary");
     if (words) host.appendChild(said);
     if (row.children.length) host.appendChild(row);
     const command = stLoginCommand(name);
@@ -8164,16 +8227,27 @@
   const stServers = () => (st.state && st.state.mcp && st.state.mcp.servers) || [];
   const stServer = (name) => stServers().find((s) => String(s.name || "").toLowerCase() === String(name || "").toLowerCase());
 
-  /** The command as it is typed: a word with a space in it is in quotes. */
+  /** The command as it is typed: a word with a space or a quote in it is in quotes. */
   const stCommandLine = (command) =>
-    (command || []).map((w) => (/\s|^$/.test(w) ? (w.includes('"') ? `'${w}'` : `"${w}"`) : w)).join(" ");
+    (command || []).map((w) => (/[\s"']|^$/.test(w) ? (w.includes('"') ? `'${w}'` : `"${w}"`) : w)).join(" ");
+
+  /**
+   * Whether a typed command would come apart where nobody meant it to: a quote
+   * that opens inside a word or is not closed, or a word that goes on after one.
+   * (An apostrophe alone, as in a name, is a letter.)
+   */
+  function stUnclearCommand(text) {
+    const words = Array.from(text.matchAll(/("[^"]*"|'[^']*')(\S?)|(\S+)/g));
+    const odd = (mark) => words.filter((m) => m[3] && m[3].split(mark).length % 2 === 0);
+    return words.some((m) => m[2] || /^'/.test(m[3] || "")) || odd('"').length > 0 || odd("'").length > 1;
+  }
 
   /**
    * How a server is doing: the word for it, and what is wrong. The answer of a
    * check stands until the core's own word of the server changes; one that came
    * before the first word (status null) does not stand against a bad one.
    * `brief` is the word where there is room for one.
-   * @returns {{word: string, brief?: string, state: string, error?: string, missing?: string[]}}
+   * @returns {{word: string, brief?: string, state: string, login?: boolean, error?: string, missing?: string[]}}
    */
   function stServerSays(s) {
     if (stPlug.checking.has(s.name)) return { word: i18n("st.plug.checking"), state: "" };
@@ -8184,7 +8258,11 @@
       stPlug.answers.delete(s.name);
       a = undefined;
     }
-    const broken = (error, missing) => ({ word: i18n("st.plug.broken"), state: "error", error: String(error || ""), missing });
+    // One that only waits for the person is not broken.
+    const broken = (error, missing) => {
+      const login = stNeedsSignIn(s, String(error || ""));
+      return { word: i18n(login ? "st.plug.need_login" : "st.plug.broken"), state: login ? "warn" : "error", login, error: String(error || ""), missing };
+    };
     if (a && !a.ok) return broken(a.error, a.missingEnv);
     if (!a && s.status === "error") return broken(s.error, s.missing_env);
     if (!a && s.status === "stopped") return { word: i18n("set.mcp.stopped"), state: "warn" };
@@ -8193,9 +8271,13 @@
     return { word: i18n(n === 1 ? "st.plug.works_one" : "st.plug.works_n", { n }), brief: i18n(missing.length ? "st.plug.unset" : "st.plug.works"), state: missing.length ? "warn" : "ok", missing };
   }
 
+  const stNeedsSignIn = (s, error) => /not authenticated|orchestra mcp login/i.test(error) || Boolean(s.oauth && /\b401\b|unauthori[sz]ed/i.test(error));
+
   /** Why a server did not start, in words with what to do. */
   function stWhyBroken(s, error, missing) {
-    if (/not authenticated|orchestra mcp login/i.test(error) || (s.oauth && /\b401\b|unauthori[sz]ed/i.test(error))) return i18n("st.plug.why.login");
+    if (stNeedsSignIn(s, error)) return i18n("st.plug.why.login");
+    const typed = error.match(/cannot be handed to (\S+) as it was typed/);
+    if (typed) return i18n("st.plug.why.typed", { name: typed[1] });
     // Of the start alone: a program that ran can miss a file of its own.
     if (/executable file not found|cannot find the (file|path)|no such file or directory/i.test(error.split("it printed:")[0])) {
       const program = (error.match(/exec: "([^"]+)"/) || [])[1] || (s.command || [])[0] || "";
@@ -8243,7 +8325,7 @@
 
   /** What is wrong with a server, under its name; nothing when nothing is. */
   function stTrouble(host, s, says) {
-    const wrong = Boolean(says && (says.state === "error" || (says.missing || []).length));
+    const wrong = Boolean(says && (says.state === "error" || says.login || (says.missing || []).length));
     const sig = wrong ? JSON.stringify([s.name, says.error, says.missing, stPlug.signIns.get(s.name)]) : "";
     host.hidden = !wrong;
     if (host.getAttribute("data-sig") === sig) return;
@@ -8253,10 +8335,10 @@
     if (!wrong) return;
     const why = stWhyBroken(s, says.error || "", says.missing);
     host.appendChild(stEl("p", "", why));
-    if (why === i18n("st.plug.why.login")) stSignInPart(host, s.name, held);
+    if (says.login) stSignInPart(host, s.name, held);
     // What it said itself: the words above are a guess from it. The core's own
     // word that nobody has signed in yet is no more than they say.
-    if (says.error && !/not authenticated, run:/.test(says.error)) host.appendChild(stEl("p", "st-plug-raw", says.error));
+    if (says.error && !/not authenticated, (run:|and its name)/.test(says.error)) host.appendChild(stEl("p", "st-plug-raw", says.error));
   }
 
   /** Start a saved server for a moment and see what comes of it. */

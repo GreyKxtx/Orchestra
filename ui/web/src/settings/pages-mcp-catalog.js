@@ -221,8 +221,8 @@
     }
     const keys = e.keys || [];
     const variable = (name, kind) =>
-      field(i18n("st.plug.var", { name }), i18n("st.plug.var_hint"), {
-        attr: "data-plugin-key", name, kind, usual: name, mono: true, placeholder: i18n("st.plug.var_ph"), bad: stBadVariable,
+      field(kind === "bearer" && e.foreign ? i18n("st.plug.bearer") : i18n("st.plug.var", { name }), i18n("st.plug.var_hint"), {
+        attr: "data-plugin-key", name, kind, usual: e.foreign ? "" : name, mono: true, placeholder: i18n("st.plug.var_ph"), bad: stBadVariable,
       });
     if (e.bearer) variable(e.bearer, "bearer");
     for (const line of e.env || []) {

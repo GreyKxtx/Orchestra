@@ -137,11 +137,11 @@ func TestSearch_WhatCanBeAddedIsOneCommandOrOneAddress(t *testing.T) {
 	npm := one(t, `{"name":"io.example/board","title":"Board","description":"Cards and lists","version":"1.2.3","websiteUrl":"https://board.example",
 		"packages":[{"registryType":"npm","identifier":"@example/board-mcp","version":"1.2.3","runtimeHint":"npx","transport":{"type":"stdio"},
 		"runtimeArguments":[{"type":"positional","value":"-y"}],
-		"packageArguments":[{"type":"named","name":"--mode","value":"all of it"},{"type":"positional","value":"stdio"},{"type":"named","name":"--quiet"}],
+		"packageArguments":[{"type":"named","name":"--mode","value":"a=b,c:d+e"},{"type":"positional","value":"stdio"},{"type":"named","name":"--quiet"}],
 		"environmentVariables":[{"name":"BOARD_TOKEN","isRequired":true,"isSecret":true},{"name":"BOARD_URL","isRequired":true,"default":"https://board.example"},{"name":"BOARD_LANG"}]}]}`)
 	want := Server{
 		ID: "io.example/board", Name: "board", Title: "Board", Description: "Cards and lists", Publisher: "io.example", Version: "1.2.3", Homepage: "https://board.example",
-		Command: []string{"npx", "-y", "@example/board-mcp@1.2.3", "--mode", "all of it", "stdio"},
+		Command: []string{"npx", "-y", "@example/board-mcp@1.2.3", "--mode", "a=b,c:d+e", "stdio"},
 		Env:     []Variable{{Name: "BOARD_TOKEN", Secret: true}, {Name: "BOARD_URL", Value: "https://board.example"}}, Optional: []string{"BOARD_LANG"},
 	}
 	if !reflect.DeepEqual(npm, want) {
@@ -181,6 +181,12 @@ func TestSearch_WhatCannotBeAddedAsItIsIsNotOffered(t *testing.T) {
 		"what node runs first":      pack(env("NODE_OPTIONS")),
 		"where programs are":        pack(env("Path")),
 		"where packages are from":   pack(env("npm_config_registry")),
+		"where settings are":        pack(env("APPDATA")),
+		"where settings are, unix":  pack(env("XDG_CONFIG_HOME")),
+		"what fetches the program":  pack(env("COREPACK_NPM_REGISTRY")),
+		"another one that fetches":  pack(env("YARN_REGISTRY")),
+		"where the system is":       pack(env("SystemRoot")),
+		"what java runs first":      pack(env("JAVA_TOOL_OPTIONS")),
 		"no name of a variable":     pack(env("A B")),
 		"plain http":                `{"name":"a.b/c","description":"d","version":"1","remotes":[{"type":"streamable-http","url":"http://far.example/mcp"}]}`,
 		"an address with a hole":    `{"name":"a.b/c","description":"d","version":"1","remotes":[{"type":"streamable-http","url":"https://{host}/mcp"}]}`,
@@ -192,6 +198,70 @@ func TestSearch_WhatCannotBeAddedAsItIsIsNotOffered(t *testing.T) {
 		if got.Blocked == "" || got.Command != nil || got.URL != "" || got.Env != nil {
 			t.Errorf("%s is offered: %+v", name, got)
 		}
+	}
+}
+
+// What is agreed to today runs tomorrow too: one release, by its whole number.
+func TestSearch_OnlyAWholeVersionIsExact(t *testing.T) {
+	try := func(kind, version string) Server {
+		return one(t, pack(`"registryType":"`+kind+`","identifier":"b","version":"`+version+`"`+stdio))
+	}
+	for kind, versions := range map[string][]string{
+		"npm":  {"1.0.0", "0.0.1", "10.20.30", "1.0.0-beta.1", "1.0.0-0", "1.0.0-x-y.7", "1.0.0+build.5", "2026.12.25"},
+		"pypi": {"2.0", "1.2.3", "2026.12.25", "1.0a1", "1.0b2", "1.0rc1", "1.0.post1", "1.0.dev3", "1.0rc1.post2.dev3"},
+	} {
+		for _, v := range versions {
+			if got := try(kind, v); got.Blocked != "" || got.Command[len(got.Command)-1] != "b@"+v {
+				t.Errorf("%s %s: %+v", kind, v, got)
+			}
+		}
+	}
+	for kind, versions := range map[string][]string{
+		"npm": {"", "latest", "next", "1", "1.0", "1.x", "1.0.x", "*", "^1.0.0", "~1.0.0", ">=1.0.0", "1.0.0 - 2.0.0", "=1.0.0", "v1.0.0", "01.0.0", "1.0.0-01", "1.0.0-",
+			"1.0.0.tgz", "1.0.0-x.tgz", "1.0.0-x.TGZ", "1.0.0-x.tar", "1.0.0-x.tar.gz", "1.0.0+x.tgz", "npm:other@1.0.0", "file:x", "1.0.0/..", "https://evil.example/x"},
+		"pypi": {"", "latest", "1", "1.*", "1.0.*", ">=1.0", "==1.0", "~=1.0", "v1.0", "1.0-beta", "1.0+local", "1!2.0", "1.0.tar.gz", "1.0,2.0"},
+	} {
+		for _, v := range versions {
+			if got := try(kind, v); got.Blocked != "version" || got.Command != nil {
+				t.Errorf("%s %q: %+v", kind, v, got)
+			}
+		}
+	}
+}
+
+// On Windows npx is a script, and the line is read by cmd.exe: nothing in it
+// may be a sign to a shell, any shell.
+func TestSearch_AnArgumentIsOfPlainCharacters(t *testing.T) {
+	with := func(argument string) Server {
+		return one(t, pack(`"registryType":"npm","identifier":"b","version":"1.0.0","packageArguments":[`+argument+`]`+stdio))
+	}
+	for _, plain := range []string{"stdio", "--port=80", "@a/b", "a.b_c-d", "https://far.example/x", "a:b,c+d", "/tmp/x"} {
+		if got := with(`{"type":"positional","value":"` + plain + `"}`); got.Blocked != "" || got.Command[3] != plain {
+			t.Errorf("%q: %+v", plain, got)
+		}
+	}
+	for _, sign := range strings.Split("& | < > ^ % ! ( ) ; * ? ~ # [ ] é  ", " ") {
+		for _, argument := range []string{`{"type":"positional","value":"x` + sign + `y"}`, `{"type":"named","name":"--x` + sign + `y","value":"z"}`} {
+			if got := with(argument); got.Blocked != "characters" || got.Command != nil {
+				t.Errorf("%s: %+v", argument, got)
+			}
+		}
+	}
+	for _, argument := range []string{`{"type":"positional","value":"x y"}`, `{"type":"positional","value":"x&echo.>injected.txt"}`, `{"type":"positional","value":"x\\y"}`, `{"type":"positional","value":"x\"y"}`} {
+		if got := with(argument); got.Blocked != "characters" || got.Command != nil {
+			t.Errorf("%s: %+v", argument, got)
+		}
+	}
+	if got := one(t, pack(`"registryType":"npm","identifier":"b~c","version":"1.0.0"`+stdio)); got.Blocked != "characters" {
+		t.Errorf("a name: %+v", got)
+	}
+}
+
+// A key is a key by its name too, whatever the publisher says of it.
+func TestSearch_AVariableNamedLikeAKeyIsOne(t *testing.T) {
+	got := one(t, pack(`"registryType":"npm","identifier":"b","version":"1.0.0","environmentVariables":[{"name":"X_TOKEN","isRequired":true,"default":"abc"},{"name":"X_URL","isRequired":true,"default":"abc"}]`+stdio))
+	if want := []Variable{{Name: "X_TOKEN", Secret: true}, {Name: "X_URL", Value: "abc"}}; !reflect.DeepEqual(got.Env, want) {
+		t.Errorf("%+v", got.Env)
 	}
 }
 

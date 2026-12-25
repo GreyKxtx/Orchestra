@@ -16,14 +16,14 @@ import (
 	"github.com/orchestra/orchestra/internal/oauthtest"
 )
 
-func fakeSignIn(t *testing.T) (serverURL string) {
+func fakeSignIn(t *testing.T, over ...func(http.Handler) http.Handler) (serverURL string) {
 	t.Helper()
 	isolateHome(t)
 	as := oauthtest.NewFakeAuthorizationServer(oauthtest.Config{
 		RegistrationConfig: &oauthtest.RegistrationConfig{DynamicClientRegistrationEnabled: true},
 	})
 	as.Start(t)
-	return newFakeOAuthProtectedMCPServer(t, as)
+	return newFakeOAuthProtectedMCPServer(t, as, over...)
 }
 
 // signIn runs Login with the browser that visit is.
