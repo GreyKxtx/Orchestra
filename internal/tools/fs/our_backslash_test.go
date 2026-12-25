@@ -47,7 +47,8 @@ func TestSearchWithOurBackslash_TheErrorSaysSo(t *testing.T) {
 				return err
 			},
 			"final.patches": func(c *Client) error {
-				return c.Overlay.ApplyPatchesToStaged(context.Background(), c, []patches.Patch{{Type: patches.TypeFileSearchReplace, Path: "a.html", Search: row.search, Replace: "new"}})
+				_, err := c.Overlay.ApplyPatchesToStaged(context.Background(), c, []patches.Patch{{Type: patches.TypeFileSearchReplace, Path: "a.html", Search: row.search, Replace: "new"}})
+				return err
 			},
 		}
 		for way, edit := range ways {

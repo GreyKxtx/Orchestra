@@ -14,9 +14,9 @@ const (
 	// ReadLimit is what the reading of one tree gets, beside the time of its
 	// parse. The tree keeps its place while it is read.
 	ReadLimit = 10 * time.Second
-	// maxKept is how much, in bytes, may be kept of one tree. Names are put
+	// maxKept is how much, in bytes, may be kept of one file. Names are put
 	// together from the names around them, so it may be far more than the text.
-	maxKept = 256 << 20
+	maxKept = 32 << 20
 	// clockEvery is after how many steps the clock and the context are looked at.
 	clockEvery = 256
 )
@@ -29,13 +29,41 @@ type Reader struct {
 	until time.Time
 	limit time.Duration
 	steps int
-	kept  int
+	kept  *int
 	err   error
 }
 
-// Read is a Reader whose time, limit, starts now.
+// Read is a Reader whose time, limit, starts now. What is kept counts together
+// with that of the others under a ctx of OneFile.
 func Read(ctx context.Context, limit time.Duration) *Reader {
-	return &Reader{ctx: ctx, until: time.Now().Add(limit), limit: limit}
+	return &Reader{ctx: ctx, until: time.Now().Add(limit), limit: limit, kept: keptOf(ctx)}
+}
+
+type keptKey struct{}
+
+// OneFile has all that is kept under the returned context count as of one
+// file: a page has several trees, and relations beside them. It is for one
+// goroutine.
+func OneFile(ctx context.Context) context.Context {
+	return context.WithValue(ctx, keptKey{}, new(int))
+}
+
+func keptOf(ctx context.Context) *int {
+	if kept, _ := ctx.Value(keptKey{}).(*int); kept != nil {
+		return kept
+	}
+	return new(int)
+}
+
+// Keep counts n bytes kept under a ctx of OneFile; an error says that it is
+// too much.
+func Keep(ctx context.Context, n int) error { return keep(keptOf(ctx), n) }
+
+func keep(kept *int, n int) error {
+	if *kept += n; *kept > maxKept {
+		return readError{fmt.Errorf("%w: more than %d MB of names and relations", ErrTooComplex, maxKept>>20)}
+	}
+	return nil
 }
 
 // readError is a refusal that came with the reading of a tree: the text could
@@ -79,9 +107,8 @@ func (r *Reader) Step(n int) bool {
 
 // Keep counts n bytes kept of the tree; false says that the reading is over.
 func (r *Reader) Keep(n int) bool {
-	r.kept += n
-	if r.err == nil && r.kept > maxKept {
-		r.err = readError{fmt.Errorf("%w: more than %d MB of names and relations", ErrTooComplex, maxKept>>20)}
+	if err := keep(r.kept, n); err != nil && r.err == nil {
+		r.err = err
 	}
 	return r.err == nil
 }

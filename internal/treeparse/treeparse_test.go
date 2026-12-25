@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"math/rand"
-	"os"
-	"os/exec"
 	"strconv"
 	"strings"
 	"testing"
@@ -31,6 +29,7 @@ import (
 	"github.com/smacker/go-tree-sitter/typescript/tsx"
 	"github.com/smacker/go-tree-sitter/typescript/typescript"
 
+	"github.com/orchestra/orchestra/internal/ownprocess"
 	"github.com/orchestra/orchestra/internal/treeparse/sitter"
 )
 
@@ -42,23 +41,10 @@ var languages = map[string]*sitter.Language{
 	"swift": sitter.Grammar(swift.GetLanguage()), "tsx": sitter.Grammar(tsx.GetLanguage()), "ts": sitter.Grammar(typescript.GetLanguage()),
 }
 
-// inOwnProcess runs the calling test in a process of its own, with a bound on
-// its memory and its time. It reports true in the parent.
+// inOwnProcess is ownprocess.Run with a bound for one parse.
 func inOwnProcess(t *testing.T) bool {
 	t.Helper()
-	const mark = "TREEPARSE_TEST_CHILD"
-	if os.Getenv(mark) == t.Name() {
-		if err := limitMemory(2 << 30); err != nil {
-			t.Fatal(err)
-		}
-		return false
-	}
-	cmd := exec.Command(os.Args[0], "-test.run=^"+t.Name()+"$", "-test.timeout=5m")
-	cmd.Env = append(os.Environ(), mark+"="+t.Name())
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("the process ended with %v:\n%.1500s", err, out)
-	}
-	return true
+	return ownprocess.Run(t, 2<<30)
 }
 
 // nested is n times open, inner, n times end.

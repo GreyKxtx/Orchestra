@@ -2,6 +2,8 @@ package ckg
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"path/filepath"
 	"strings"
 
@@ -22,6 +24,7 @@ type sheetRules struct {
 	// read the rules of the others, by path and content.
 	unread map[string]bool
 	read   map[string][]cssRule
+	kept   int // about what read takes
 }
 
 type sheetRulesKey struct{}
@@ -45,10 +48,49 @@ func sheetsFirst(path string) int {
 func sheetKey(sheet string, src []byte) string { return sheet + " " + hashBytes(src) }
 
 // noteSheet keeps the rules read from a stylesheet for the pages that link it.
+// There is room for some: a sheet that is not among them is read again.
 func noteSheet(ctx context.Context, sheet string, src []byte, rules []cssRule) {
-	if r, _ := ctx.Value(sheetRulesKey{}).(*sheetRules); r != nil {
-		r.read[sheetKey(sheet, src)] = rules
+	r, _ := ctx.Value(sheetRulesKey{}).(*sheetRules)
+	if r == nil {
+		return
 	}
+	size := rulesSize(rules)
+	if r.kept+size > maxSheets {
+		r.forget()
+	}
+	r.read[sheetKey(sheet, src)] = rules
+	r.kept += size
+}
+
+// maxSheets is about how much, in bytes, is kept of the stylesheets read.
+const maxSheets = 32 << 20
+
+func (r *sheetRules) forget() { r.read, r.kept = map[string][]cssRule{}, 0 }
+
+func rulesSize(rules []cssRule) int {
+	n := 0
+	for _, r := range rules {
+		n += r.size()
+	}
+	return n
+}
+
+// addRules adds the rules of a stylesheet to those a page is linked by.
+func addRules(ctx context.Context, rules, more []cssRule) ([]cssRule, error) {
+	if err := treeparse.Keep(ctx, rulesSize(more)); err != nil {
+		return nil, err
+	}
+	return append(rules, more...), nil
+}
+
+// withSheets is err as one that says nothing for good of the page's own text
+// when that was read together with the stylesheets it links: with others the
+// same text may do.
+func withSheets(err error, linked bool) error {
+	if linked && errors.Is(err, treeparse.ErrTooComplex) {
+		return fmt.Errorf("with the stylesheets it links: %v", err)
+	}
+	return err
 }
 
 // allUnread reports that there are sheets and none of them was read.
@@ -64,6 +106,7 @@ func (r *sheetRules) allUnread(sheets []string) bool {
 // linkedRules are the rules of a stylesheet that a page links: those of its
 // text or, when the parser refuses that, the ones the graph has.
 func linkedRules(ctx context.Context, sheet string, src []byte) []cssRule {
+	ctx = treeparse.OneFile(ctx) // what is kept of the stylesheet is not the page's
 	r, _ := ctx.Value(sheetRulesKey{}).(*sheetRules)
 	if r == nil {
 		key := refusalKey(".css", src)

@@ -127,10 +127,11 @@ func jsxAttrKind(n, parent *sitter.Node, src []byte) string {
 
 // links returns the elements and relations of the component's styling. It
 // parses the stylesheets, so the component's own tree is closed by now.
-func (s jsxStyles) links(ctx context.Context, fileFQN string) ([]Node, []Edge) {
+func (s jsxStyles) links(ctx context.Context, fileFQN string) (_ []Node, _ []Edge, err error) {
 	if len(s.sheets) == 0 {
-		return nil, nil
+		return nil, nil, nil
 	}
+	defer func() { err = withSheets(err, true) }()
 	var edges []Edge
 	var rules []cssRule
 	for _, sheet := range s.sheets {
@@ -140,7 +141,9 @@ func (s jsxStyles) links(ctx context.Context, fileFQN string) ([]Node, []Edge) {
 			continue
 		}
 		if data, err := os.ReadFile(real); err == nil {
-			rules = append(rules, linkedRules(ctx, sheet.rel, data)...)
+			if rules, err = addRules(ctx, rules, linkedRules(ctx, sheet.rel, data)); err != nil {
+				return nil, nil, err
+			}
 		}
 	}
 
@@ -167,11 +170,17 @@ func (s jsxStyles) links(ctx context.Context, fileFQN string) ([]Node, []Edge) {
 		seen[n.key] = true
 		fqn := fileFQN + "::" + n.key
 		nodes = append(nodes, Node{FQN: fqn, ShortName: n.key, Kind: "element", LineStart: n.line, LineEnd: n.line})
+		if err := keepNames(ctx, fqn, n.key); err != nil {
+			return nil, nil, err
+		}
 		for _, rule := range targets {
 			edges = append(edges, Edge{SourceFQN: fqn, TargetFQN: rule, Relation: "styled_by"})
+			if err := keepNames(ctx, rule); err != nil {
+				return nil, nil, err
+			}
 		}
 	}
-	return nodes, dedupeEdges(edges)
+	return nodes, dedupeEdges(edges), nil
 }
 
 // jsxStrings returns the names a string literal in an attribute's value spells

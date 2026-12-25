@@ -41,7 +41,7 @@ func TestAcceptanceChecks_RunInThePreviewsShadow(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = tr.Close() })
 	ctx := context.Background()
-	if err := tr.ApplyPatchesToStaged(ctx, []patches.Patch{{Type: patches.TypeFileSearchReplace, Path: "a.txt", Search: "disk", Replace: "staged"}}); err != nil {
+	if _, err := tr.ApplyPatchesToStaged(ctx, []patches.Patch{{Type: patches.TypeFileSearchReplace, Path: "a.txt", Search: "disk", Replace: "staged"}}); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("ORCHESTRA_VERIFY_HELPER_FILE", "a.txt")

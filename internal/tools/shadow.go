@@ -536,7 +536,7 @@ func (s *shadowWorkspace) untouched(path string, prev fileStamp) bool {
 func (s *shadowWorkspace) collect(ctx context.Context, overlay *toolsfs.Overlay, client *toolsfs.Client) (staged []string, note string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	var skipped, deleted, output []string
+	var skipped, deleted, output, unchecked []string
 	seen := make(map[string]bool, len(s.shadow))
 	// Read from the shadow: the turn may have staged a .gitignore, and the
 	// command may have written one.
@@ -603,9 +603,13 @@ func (s *shadowWorkspace) collect(ctx context.Context, overlay *toolsfs.Overlay,
 		if s.staged[rel] {
 			read = s.shadow[rel].hash
 		}
-		if err := overlay.StageFromCommand(ctx, client, rel, string(data), read); err != nil {
+		why, err := overlay.StageFromCommand(ctx, client, rel, string(data), read)
+		if err != nil {
 			skipped = append(skipped, rel)
 			return nil
+		}
+		if why != nil {
+			unchecked = append(unchecked, why.Error())
 		}
 		s.shadow[rel] = fileStamp{size: info.Size(), modTime: info.ModTime(), hash: hash}
 		s.staged[rel] = true
@@ -639,6 +643,9 @@ func (s *shadowWorkspace) collect(ctx context.Context, overlay *toolsfs.Overlay,
 	var parts []string
 	if len(staged) > 0 {
 		parts = append(parts, "the command's changes to "+strings.Join(staged, ", ")+" are staged with this turn's edits")
+	}
+	if len(unchecked) > 0 {
+		parts = append(parts, "syntax not checked: "+someOf(unchecked))
 	}
 	if len(skipped) > 0 {
 		parts = append(parts, "not staged (binary or over 1 MiB): "+someOf(skipped))

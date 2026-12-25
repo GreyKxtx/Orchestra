@@ -212,13 +212,14 @@ func (o *Orchestrator) OverlayContext(ctx context.Context, files []StagedFile, r
 // files parsed, their paths' rows in the graph set aside, their edges resolved
 // against the graph as the views now show it. Rows get negative ids so they
 // never collide with the graph's. The files the parser refused go to
-// scope.unread.
+// scope.unread, and so do those there is no room for (maxPortion).
 func (o *Orchestrator) buildOverlay(ctx context.Context, scope *overlayScope, files []StagedFile, modules map[string]string) error {
 	conn := scope.conn
 	if _, err := conn.ExecContext(ctx, overlayDDL); err != nil {
 		return err
 	}
 	var parsed []parsedFile
+	kept := 0
 	pctx := withSheetRules(ctx, o.store.newSheetRules(true))
 	for _, f := range files {
 		rel := f.Path
@@ -226,6 +227,13 @@ func (o *Orchestrator) buildOverlay(ctx context.Context, scope *overlayScope, fi
 		if err != nil {
 			scope.unread[rel] = err
 			continue
+		}
+		// The edges need every file's nodes, so all are kept until the end.
+		if size := p.size(); kept+size > maxPortion {
+			scope.unread[rel] = fmt.Errorf("the edited files together have more than %d MB of names and relations", maxPortion>>20)
+			continue
+		} else {
+			kept += size
 		}
 		if _, err := conn.ExecContext(ctx, `INSERT OR IGNORE INTO temp.ov_replaced_files SELECT id FROM main.files WHERE path = ?`, rel); err != nil {
 			return err

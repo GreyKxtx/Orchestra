@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -59,6 +60,8 @@ type Store struct {
 	// parse, with the reason (unread.go).
 	unreadMu sync.Mutex
 	unread   map[string]error
+	// partial says that a pass is between two portions, or ended there.
+	partial bool
 }
 
 // SetChangeFeed gives the scanner a source of changed paths (a Watcher);
@@ -127,6 +130,9 @@ type RefreshStats struct {
 	// Walked says the pass walked the tree. It is false when the store's
 	// change feed named the changes (Watcher) and nothing else was looked at.
 	Walked bool
+	// Completed says the pass finished one that had ended half way: more may
+	// have changed since the last whole pass than Parsed and Deleted count.
+	Completed bool
 }
 
 // LastRefresh is what the last UpdateGraph pass did.
@@ -221,6 +227,7 @@ func NewStore(dbPath string) (*Store, error) {
 		_ = db.Close()
 		return nil, err
 	}
+	s.partial = s.unfinished(context.Background())
 	return s, nil
 }
 
@@ -393,12 +400,44 @@ func (s *Store) migrate() error {
 	return s.ensureParserVersion()
 }
 
+// unfinished reports a pass that ended before it linked what it had saved,
+// maybe in another process: linkCalls marks every file as its last act. The
+// caller holds the graph's lock.
+func (s *Store) unfinished(ctx context.Context) bool {
+	if s.db == nil {
+		return false
+	}
+	var is bool
+	err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM files WHERE linked = 0)`).Scan(&is)
+	return err == nil && is
+}
+
+// reopenPages has the pages that are parsed again for a stylesheet's sake
+// (linking) parsed by the next pass if this one ends before it comes to them:
+// once the stylesheet is saved, nothing else tells that they are not up to
+// date.
+func (s *Store) reopenPages(ctx context.Context, sheet string, linking map[string][]string) error {
+	if sheetsFirst(sheet) != 0 {
+		return nil
+	}
+	for page, sheets := range linking {
+		if !slices.Contains(sheets, sheet) {
+			continue
+		}
+		if _, err := s.db.ExecContext(ctx, `UPDATE files SET hash = '', mtime_ns = 0, linked = 0 WHERE path = ?`, page); err != nil {
+			return fmt.Errorf("reopen %s: %w", page, err)
+		}
+	}
+	return nil
+}
+
 // ParserVersion is the version of what the parsers find in a file. Bump it
 // when a parser starts to see something new in files it already read (pages
 // and stylesheets, React classNames): the schema is the same, but a graph made
 // by the older parser lacks what the new one would add, and an unchanged file
-// is otherwise never parsed again.
-const ParserVersion = 4
+// is otherwise never parsed again. Where two lines of work each bumped it, the
+// merge takes the higher one plus one.
+const ParserVersion = 5
 
 // ensureParserVersion clears every file's stamp once when the graph was made
 // by another parser version, so the next pass hashes and parses each file

@@ -106,7 +106,7 @@ func TestGitDirIsNotWrittenByFileTools(t *testing.T) {
 				}
 			}
 			patch := patches.Patch{Type: patches.TypeFileWriteAtomic, Path: p, Content: "x", Conditions: &patches.WriteAtomicConditions{MustNotExist: true}}
-			if err := r.ApplyPatchesToStaged(context.Background(), []patches.Patch{patch}); err == nil {
+			if _, err := r.ApplyPatchesToStaged(context.Background(), []patches.Patch{patch}); err == nil {
 				t.Errorf("dryRun=%v: a final patch for %s was staged", dryRun, p)
 			}
 			for _, op := range []ops.AnyOp{
@@ -179,7 +179,7 @@ func TestFinalPatchesMeetThePathRules(t *testing.T) {
 		{Type: patches.TypeFileWriteAtomic, Path: ".orchestra.local.yml", Content: "x", Conditions: &patches.WriteAtomicConditions{MustNotExist: true}},
 		{Type: patches.TypeFileSearchReplace, Path: "../outside.txt", Search: "private", Replace: "public"},
 	} {
-		if err := r.ApplyPatchesToStaged(context.Background(), []patches.Patch{p}); err == nil {
+		if _, err := r.ApplyPatchesToStaged(context.Background(), []patches.Patch{p}); err == nil {
 			t.Errorf("%s was staged", p.Path)
 		}
 	}
@@ -193,7 +193,7 @@ func TestFinalPatchesMeetThePathRules(t *testing.T) {
 		t.Errorf(".orchestra.env = %q", got)
 	}
 	// One file has one staged version, however its path is spelled.
-	if err := r.ApplyPatchesToStaged(context.Background(), []patches.Patch{{Type: patches.TypeFileSearchReplace, Path: "./payload", Search: "echo hi", Replace: "echo ho"}}); err != nil {
+	if _, err := r.ApplyPatchesToStaged(context.Background(), []patches.Patch{{Type: patches.TypeFileSearchReplace, Path: "./payload", Search: "echo hi", Replace: "echo ho"}}); err != nil {
 		t.Fatal(err)
 	}
 	if got, ok := r.EffectiveContent("payload"); !ok || !strings.Contains(got, "echo ho") {

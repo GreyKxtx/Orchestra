@@ -70,6 +70,9 @@ type ScanResult struct {
 	// Walked says the pass walked the tree; false when the store's change
 	// feed named the changes and nothing else was looked at.
 	Walked bool
+	// Unfinished says that the pass before ended half way: this one looked at
+	// the whole tree and has its calls to link, whatever changed.
+	Unfinished bool
 	// Ack tells the change feed the pass landed what the snapshot named. The
 	// orchestrator calls it once the graph is written, never on a failed
 	// pass. Nil without a feed.
@@ -80,7 +83,8 @@ type ScanResult struct {
 // store (a Watcher) it looks only at the paths the feed names, unless the
 // feed owes a walk; without one it walks the workspace. A file whose mtime
 // and size match its stored stamp is taken as unchanged without being read;
-// every pass used to hash every file (DATA-3).
+// every pass used to hash every file (DATA-3). After a pass that ended half way
+// it walks too: the feed does not name the files that one had yet to parse.
 //
 // It reads the store without locking it: the orchestrator holds the graph
 // lock it needs around the call (the read lock for a refresh, the write
@@ -89,14 +93,19 @@ func (s *Scanner) ScanChanges(ctx context.Context) (*ScanResult, error) {
 	// A scanner may outlive an edit to an ignore file or a go.mod.
 	s.ignores.reset()
 	s.modules.reset()
+	unfinished := s.store.unfinished(ctx)
 	feed := s.store.ChangeFeed()
 	if feed == nil {
-		return s.walkAll(ctx)
+		res, err := s.walkAll(ctx)
+		if err == nil {
+			res.Unfinished = unfinished
+		}
+		return res, err
 	}
 	paths, full, gen := feed.Snapshot()
 	var res *ScanResult
 	var err error
-	if full {
+	if full || unfinished {
 		res, err = s.walkAll(ctx)
 	} else {
 		res, err = s.scanPaths(ctx, paths)
@@ -104,6 +113,7 @@ func (s *Scanner) ScanChanges(ctx context.Context) (*ScanResult, error) {
 	if err != nil {
 		return nil, err
 	}
+	res.Unfinished = unfinished
 	res.Ack = func() {
 		feed.Ack(gen)
 		feed.Retry(res.Unread)

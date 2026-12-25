@@ -1058,36 +1058,6 @@ func (qc *QueryCursor) NextMatch() (*QueryMatch, bool) {
 	return qm, true
 }
 
-func (qc *QueryCursor) NextCapture() (*QueryMatch, uint32, bool) {
-	var (
-		cqm          C.TSQueryMatch
-		cqc          []C.TSQueryCapture
-		captureIndex C.uint32_t
-	)
-
-	if ok := C.ts_query_cursor_next_capture(qc.c, &cqm, &captureIndex); !bool(ok) {
-		return nil, 0, false
-	}
-
-	qm := &QueryMatch{
-		ID:           uint32(cqm.id),
-		PatternIndex: uint16(cqm.pattern_index),
-	}
-
-	count := int(cqm.capture_count)
-	slice := (*reflect.SliceHeader)((unsafe.Pointer(&cqc)))
-	slice.Cap = count
-	slice.Len = count
-	slice.Data = uintptr(unsafe.Pointer(cqm.captures))
-	for _, c := range cqc {
-		idx := uint32(c.index)
-		node := qc.t.cachedNode(c.node)
-		qm.Captures = append(qm.Captures, QueryCapture{idx, node})
-	}
-
-	return qm, uint32(captureIndex), true
-}
-
 // Copied From: https://github.com/klothoplatform/go-tree-sitter/commit/e351b20167b26d515627a4a1a884528ede5fef79
 
 func splitPredicates(steps []QueryPredicateStep) [][]QueryPredicateStep {

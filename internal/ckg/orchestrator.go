@@ -19,6 +19,9 @@ type Orchestrator struct {
 	// afterScan, when set, runs between the scan and the writes of a pass:
 	// how a test makes the writes fail after the scan succeeded.
 	afterScan func()
+	// afterPortion, when set, runs once a portion of a pass is saved, for the last
+	// one before the calls are linked: how a test ends a pass half way.
+	afterPortion func()
 }
 
 // NewOrchestrator creates a new Orchestrator.
@@ -104,7 +107,7 @@ func (o *Orchestrator) afterPass(err error) {
 		o.store.noteDamage(err)
 		return
 	}
-	if st := o.store.LastRefresh(); st.Parsed > 0 || st.Deleted > 0 {
+	if st := o.store.LastRefresh(); st.Parsed > 0 || st.Deleted > 0 || st.Completed {
 		o.store.fireRefresh(st)
 	}
 }
@@ -163,10 +166,35 @@ type parsedFile struct {
 	imports []Import
 }
 
+// size is about what the file's rows take, in memory and in the graph.
+func (f parsedFile) size() int {
+	n := nodeSize
+	for _, x := range f.nodes {
+		n += nodeSize + len(x.FQN) + len(x.ShortName)
+	}
+	for _, x := range f.edges {
+		n += nodeSize + len(x.TargetFQN)
+	}
+	for _, x := range f.imports {
+		n += nodeSize + len(x.Raw) + len(x.Name)
+	}
+	return n
+}
+
+// maxPortion is about how much, in bytes, of what it has parsed a pass keeps
+// before it saves that. A variable for tests.
+var maxPortion = 64 << 20
+
 // updateGraph is one pass, over what changed or, with only, over those paths
 // and no others. Called with refreshMu held; with locked, the
 // caller holds indexMu for the whole pass (the warmup does, so index.status
 // never reads a half-built graph), otherwise it is taken for the writes only.
+//
+// The files are saved in portions, so what a pass keeps has a bound; calls are
+// linked and the changes acknowledged once, after the last. A pass that ends
+// before that leaves files that are not linked, which the next pass, in this
+// process or another, takes for the sign to go over the whole tree and finish
+// (Store.unfinished); until then the whole tree counts as unread.
 func (o *Orchestrator) updateGraph(ctx context.Context, locked bool, only ...string) error {
 	start := time.Now()
 	var st RefreshStats
@@ -176,7 +204,7 @@ func (o *Orchestrator) updateGraph(ctx context.Context, locked bool, only ...str
 	}
 	var changes *ScanResult
 	var err error
-	if len(only) > 0 {
+	if len(only) > 0 && !o.store.unfinished(ctx) {
 		changes, err = o.scanner.ScanFiles(ctx, only)
 	} else {
 		changes, err = o.scanner.ScanChanges(ctx)
@@ -205,8 +233,78 @@ func (o *Orchestrator) updateGraph(ctx context.Context, locked bool, only ...str
 	st.Seen = len(changes.Stamps)
 	st.Hashed = changes.Hashed
 	st.Walked = changes.Walked
+	st.Completed = changes.Unfinished
 
 	var parsed []parsedFile
+	var saved []string
+	kept := 0
+	wrote := false
+	// write saves what is parsed, and with last ends the pass.
+	write := func(last bool) error {
+		lockedAt := time.Now()
+		if !locked {
+			o.store.indexMu.Lock()
+			defer o.store.indexMu.Unlock()
+		}
+		if o.store.db == nil {
+			return errStoreClosed
+		}
+		done := false
+		defer func() {
+			st.Locked += time.Since(lockedAt)
+			// Before the lock is released: no reader takes the part for all.
+			if !done {
+				o.store.setUnfinished()
+				return
+			}
+			st.Elapsed = time.Since(start)
+			o.store.setLastRefresh(st)
+		}()
+		if !wrote {
+			wrote = true
+			for _, relPath := range changes.ToDelete {
+				if err := o.store.reopenPages(ctx, relPath, linking); err != nil {
+					return err
+				}
+				if err := o.store.deleteFile(ctx, relPath); err != nil {
+					return err
+				}
+				st.Deleted++
+			}
+		}
+		for _, f := range parsed {
+			if err := o.store.reopenPages(ctx, f.rel, linking); err != nil {
+				return err
+			}
+			if err := o.store.saveFile(ctx, f); err != nil {
+				return err
+			}
+			saved = append(saved, f.rel)
+			st.Parsed++
+		}
+		parsed, kept = nil, 0
+		if o.afterPortion != nil {
+			o.afterPortion()
+		}
+		if !last {
+			return nil
+		}
+		if err := o.store.restampFiles(ctx, changes.Restamp); err != nil {
+			return err
+		}
+		// Once everything is saved, so that a call to a name finds every symbol
+		// that has it.
+		var err error
+		if st.Candidates, st.Relinked, err = o.store.linkCalls(ctx); err != nil {
+			return err
+		}
+		o.store.noteUnread(changes, saved)
+		done = true
+		if st.Deleted > 0 || st.Parsed > 0 {
+			o.store.shrinkIfSparse(ctx)
+		}
+		return nil
+	}
 	// Stylesheets first: a page's links are to the rules read in this pass.
 	slices.SortStableFunc(changes.ToParse, func(a, b string) int { return sheetsFirst(a) - sheetsFirst(b) })
 	sheets := o.store.newSheetRules(locked)
@@ -234,9 +332,15 @@ func (o *Orchestrator) updateGraph(ctx context.Context, locked bool, only ...str
 		}
 		f.stamp = stamp
 		parsed = append(parsed, f)
+		if kept += f.size(); kept+sheets.kept > maxPortion {
+			if err := write(false); err != nil {
+				return err
+			}
+			sheets.forget()
+		}
 	}
 
-	if len(parsed) == 0 && len(changes.ToDelete) == 0 && len(changes.Restamp) == 0 {
+	if !wrote && !changes.Unfinished && len(parsed) == 0 && len(changes.ToDelete) == 0 && len(changes.Restamp) == 0 {
 		o.store.noteUnread(changes, nil)
 		st.Elapsed = time.Since(start)
 		o.store.setLastRefresh(st)
@@ -244,50 +348,12 @@ func (o *Orchestrator) updateGraph(ctx context.Context, locked bool, only ...str
 		return nil
 	}
 
-	lockedAt := time.Now()
-	if !locked {
-		o.store.indexMu.Lock()
-		defer o.store.indexMu.Unlock()
-	}
-	if o.store.db == nil {
-		return errStoreClosed
-	}
-	defer func() {
-		st.Locked = time.Since(lockedAt)
-		st.Elapsed = time.Since(start)
-		o.store.setLastRefresh(st)
-	}()
-
-	for _, relPath := range changes.ToDelete {
-		if err := o.store.deleteFile(ctx, relPath); err != nil {
-			return err
-		}
-		st.Deleted++
-	}
-
-	for _, f := range parsed {
-		if err := o.store.saveFile(ctx, f); err != nil {
-			return err
-		}
-		st.Parsed++
-	}
-	if err := o.store.restampFiles(ctx, changes.Restamp); err != nil {
+	if err := write(true); err != nil {
 		return err
 	}
-
-	// Once everything is saved, so that a call to a name finds every symbol
-	// that has it.
-	st.Candidates, st.Relinked, err = o.store.linkCalls(ctx)
-	if err != nil {
-		return err
-	}
-	o.store.noteUnread(changes, parsed)
 	// The feed hears of the pass only now that the graph holds it: a pass
 	// that failed above leaves its changes for the next one.
 	changes.ack()
-	if st.Deleted > 0 || st.Parsed > 0 {
-		o.store.shrinkIfSparse(ctx)
-	}
 	return nil
 }
 

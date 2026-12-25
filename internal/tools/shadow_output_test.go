@@ -202,3 +202,38 @@ func TestShadow_AFailureIsNotRemembered(t *testing.T) {
 		t.Errorf("the workspace fits now, and is still refused: %v", err)
 	}
 }
+
+// A command may write a file whose syntax cannot be checked, like write may,
+// and its note says so. So it does when the turn has ended by then.
+func TestShadow_SaysThatTheSyntaxWasNotChecked(t *testing.T) {
+	deep := strings.Repeat("{a:", 5_000) + "1" + strings.Repeat("}", 5_000) + "\n"
+	over, cancel := context.WithCancel(context.Background())
+	cancel()
+	for name, tc := range map[string]struct {
+		ctx  context.Context
+		want string
+	}{
+		"in the turn":    {context.Background(), "syntax not checked: deep.ts: treeparse:"},
+		"after the turn": {over, "syntax not checked: deep.ts: context canceled, ok.ts: context canceled"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r, _ := newShadowRunner(t)
+			overlay := r.overlayAt(context.Background())
+			sh, err := r.shadowFor(overlay)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := sh.sync(overlay); err != nil {
+				t.Fatal(err)
+			}
+			writeUnder(t, sh.Root(), map[string]string{"deep.ts": deep, "ok.ts": "let a = 1\n", "a.txt": "b\n"})
+			staged, note := sh.collect(tc.ctx, overlay, r.fsTools)
+			if len(staged) != 3 || !strings.Contains(note, tc.want) || strings.Contains(note, "a.txt:") {
+				t.Errorf("staged %v: %s", staged, note)
+			}
+			if name == "in the turn" && strings.Contains(note, "ok.ts:") {
+				t.Errorf("a file that was checked: %s", note)
+			}
+		})
+	}
+}

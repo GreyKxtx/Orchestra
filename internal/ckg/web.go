@@ -31,7 +31,8 @@ import (
 //
 // FQNs: "<rel>::#id", "<rel>::.class", "<rel>::<tag>" for elements,
 // "<rel>::css <selector>" for rules ("~2", "~3" … for a selector repeated in
-// one file), and the file's path for the file itself.
+// one file; a long selector by its start and a hash, selectorName), and the
+// file's path for the file itself.
 
 // isWebExt reports the web files the graph parses itself.
 func isWebExt(ext string) bool {
@@ -68,6 +69,28 @@ type cssRule struct {
 	targets []cssCompound
 }
 
+// size is about what the rule takes in memory.
+func (r cssRule) size() int {
+	n := len(r.fqn) + 2*len(r.selector) + nodeSize
+	for _, t := range r.targets {
+		n += nodeSize/2 + 16*len(t.classes)
+	}
+	return n
+}
+
+// longestName is how much of a name, in bytes, relations repeat: each keeps
+// the full name of its target.
+const longestName = 1024
+
+// selectorName is a selector as the FQN of its rule has it. One that names
+// very many elements would be written out again for each of them.
+func selectorName(selector string) string {
+	if len(selector) <= longestName {
+		return selector
+	}
+	return strings.ToValidUTF8(selector[:longestName/4], "") + "… " + hashBytes([]byte(selector))[:16]
+}
+
 // cssCompound is the last compound of a selector, reduced to what names an
 // element: ".panel button:hover" styles <button>; "a.btn#go" an id and a class.
 type cssCompound struct {
@@ -101,17 +124,19 @@ func cssRules(ctx context.Context, rel string, src []byte, lineOffset int) ([]cs
 				return false
 			}
 			seen[text]++
-			fqn := rel + "::css " + text
+			fqn := rel + "::css " + selectorName(text)
 			if k := seen[text]; k > 1 {
 				fqn += "~" + strconv.Itoa(k)
 			}
-			out = append(out, cssRule{
+			rule := cssRule{
 				fqn:       fqn,
 				selector:  text,
 				lineStart: int(n.StartPoint().Row) + 1 + lineOffset,
 				lineEnd:   int(n.EndPoint().Row) + 1 + lineOffset,
 				targets:   selectorTargets(text),
-			})
+			}
+			read.Keep(rule.size())
+			out = append(out, rule)
 			return false
 		}
 		return true
@@ -337,7 +362,9 @@ var domLookups = map[string]string{
 }
 
 // parseHTMLSource parses a page.
-func parseHTMLSource(ctx context.Context, rootDir, filePath string, src []byte) ([]Node, []Edge, string, error) {
+func parseHTMLSource(ctx context.Context, rootDir, filePath string, src []byte) (_ []Node, _ []Edge, _ string, err error) {
+	linked := false
+	defer func() { err = withSheets(err, linked) }()
 	tree, err := treeparse.Parse(ctx, sitter.Grammar(html.GetLanguage()), src)
 	if err != nil {
 		return nil, nil, "", err
@@ -364,6 +391,9 @@ func parseHTMLSource(ctx context.Context, rootDir, filePath string, src []byte) 
 	for _, s := range page.scriptSrcs {
 		if r, _ := localRef(rootDir, filePath, s); r != "" {
 			edges = append(edges, Edge{SourceFQN: rel, TargetFQN: r, Relation: "imports"})
+			if err := keepNames(ctx, r); err != nil {
+				return nil, nil, "", err
+			}
 		}
 	}
 
@@ -393,7 +423,10 @@ func parseHTMLSource(ctx context.Context, rootDir, filePath string, src []byte) 
 			continue
 		}
 		if data, err := os.ReadFile(real); err == nil {
-			rules = append(rules, linkedRules(ctx, r, data)...)
+			linked = true
+			if rules, err = addRules(ctx, rules, linkedRules(ctx, r, data)); err != nil {
+				return nil, nil, "", err
+			}
 		}
 	}
 
@@ -407,23 +440,30 @@ func parseHTMLSource(ctx context.Context, rootDir, filePath string, src []byte) 
 		}
 	}
 	elemNode := map[string]int{} // fqn → index into nodes
-	addElem := func(name string, e htmlElement) {
+	addElem := func(name string, e htmlElement) error {
 		fqn := rel + "::" + name
 		if _, ok := elemNode[fqn]; ok {
-			return // a class or a tag is one symbol, where it is first used
+			return nil // a class or a tag is one symbol, where it is first used
 		}
 		elemNode[fqn] = len(nodes)
 		nodes = append(nodes, Node{FQN: fqn, ShortName: name, Kind: "element", LineStart: e.lineStart, LineEnd: e.lineEnd})
+		return keepNames(ctx, fqn, name)
 	}
 	for _, e := range page.elements {
+		var names []string
 		if e.id != "" {
-			addElem("#"+e.id, e)
+			names = append(names, "#"+e.id)
 		}
 		for _, c := range e.classes {
-			addElem("."+c, e)
+			names = append(names, "."+c)
 		}
 		if styledTags[e.tag] {
-			addElem("<"+e.tag+">", e)
+			names = append(names, "<"+e.tag+">")
+		}
+		for _, name := range names {
+			if err := addElem(name, e); err != nil {
+				return nil, nil, "", err
+			}
 		}
 	}
 
@@ -443,6 +483,9 @@ func parseHTMLSource(ctx context.Context, rootDir, filePath string, src []byte) 
 			for _, n := range names {
 				if _, ok := elemNode[rel+"::"+n]; ok {
 					edges = append(edges, Edge{SourceFQN: rel + "::" + n, TargetFQN: r.fqn, Relation: "styled_by"})
+					if err := keepNames(ctx, r.fqn); err != nil {
+						return nil, nil, "", err
+					}
 				}
 			}
 		}
@@ -590,7 +633,10 @@ func parsePageScript(ctx context.Context, rootDir, filePath, rel string, src []b
 		return nil, nil, err
 	}
 	tree.Close() // before the stylesheets are parsed
-	styleNodes, styleEdges := styles.links(ctx, filePkgFQN(fc, ""))
+	styleNodes, styleEdges, err := styles.links(ctx, filePkgFQN(fc, ""))
+	if err != nil {
+		return nil, nil, err
+	}
 	nodes, edges = append(nodes, styleNodes...), append(edges, styleEdges...)
 
 	for i := range nodes {

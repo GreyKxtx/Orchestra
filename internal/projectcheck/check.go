@@ -6,6 +6,7 @@ package projectcheck
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"fmt"
 	"path"
@@ -311,7 +312,7 @@ func notRead(unread map[string]error) []string {
 		ext := path.Ext(p)
 		judged := ext == "" || ckg.LinksImports(ckg.LanguageFromExt(ext)) || ckg.MeasuresComplexity(p) // no extension: a folder
 		if judged && !isTestFile(p) && !isGenerated(p, nil) {
-			out = append(out, p)
+			out = append(out, cmp.Or(p, ".")) // "" is the whole tree
 		}
 	}
 	return out

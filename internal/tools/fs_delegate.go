@@ -255,10 +255,12 @@ func (r *Runner) StagedFileContent(ctx context.Context) map[string]string {
 	return r.overlayAt(ctx).StagedFileContent()
 }
 
-func (r *Runner) ApplyPatchesToStaged(ctx context.Context, patchList []patches.Patch) error {
+// ApplyPatchesToStaged stages the patches of a final; unchecked has a line for
+// each file whose syntax could not be checked.
+func (r *Runner) ApplyPatchesToStaged(ctx context.Context, patchList []patches.Patch) (unchecked []string, err error) {
 	o := r.overlayAt(ctx)
 	if o == nil {
-		return fmt.Errorf("fs overlay unavailable")
+		return nil, fmt.Errorf("fs overlay unavailable")
 	}
 	return o.ApplyPatchesToStaged(ctx, r.fsTools, patchList)
 }

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"path"
 	"sort"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 )
@@ -95,6 +96,8 @@ type symbolRef struct {
 	path, lang string
 }
 
+func (r symbolRef) size() int { return len(r.fqn) + len(r.path) + nodeSize }
+
 // linker finds the symbol a call names by its bare name, which is all the
 // parser has for a call to another file (Go's are named in full, except a
 // call through a variable). It remembers what it looked up: one linker is for
@@ -102,14 +105,20 @@ type symbolRef struct {
 type linker struct {
 	byName, byPackage, byFile *sql.Stmt
 	found                     map[lookup][]symbolRef
+	kept                      int // about what found takes
 }
+
+// maxFound is about how much, in bytes, a linker remembers, and how much the
+// symbols of one name may take: with more of them no one is meant.
+const maxFound = 16 << 20
 
 // lookup is a name and where it is looked for: a package, a file, or
 // anywhere.
 type lookup struct{ pkg, file, name string }
 
 func newLinker(ctx context.Context, q queryer) (*linker, error) {
-	const sel = `SELECT id, fqn, (SELECT path FROM files WHERE id = nodes.file_id), (SELECT language FROM files WHERE id = nodes.file_id)
+	// Of an FQN too long to be linked to (resolve), only the start.
+	sel := `SELECT id, substr(fqn, 1, ` + strconv.Itoa(longestName+1) + `), (SELECT path FROM files WHERE id = nodes.file_id), (SELECT language FROM files WHERE id = nodes.file_id)
 		FROM nodes WHERE kind NOT IN ('package', 'element', 'style') AND `
 	// A method's short name is "Type.method". Not LIKE: it is blind to case,
 	// and an underscore in the name would match any letter.
@@ -146,8 +155,18 @@ func (l *linker) close() {
 // family are looked at, the nearest first: the file's own, its package's,
 // what it imports, and then the only one of that name. A method is looked for
 // no further than the package — the file, where that is the package: beyond
-// it, a name says too little about whose it is.
+// it, a name says too little about whose it is. A symbol of a very long FQN is
+// not linked to: each call would write it out.
 func (l *linker) resolve(ctx context.Context, name string, site callSite) (*symbolRef, error) {
+	r, err := l.meant(ctx, name, site)
+	if err != nil || r == nil || len(r.fqn) > longestName {
+		return nil, err
+	}
+	return r, nil
+}
+
+// meant is resolve for an FQN of any length.
+func (l *linker) meant(ctx context.Context, name string, site callSite) (*symbolRef, error) {
 	place := lookup{pkg: site.pkg, name: name}
 	if site.pkg == "" {
 		place.file = site.path
@@ -232,6 +251,13 @@ func (l *linker) look(ctx context.Context, what lookup) ([]symbolRef, error) {
 	if err != nil {
 		return nil, fmt.Errorf("symbols named %s: %w", what.name, err)
 	}
+	size := len(what.pkg) + len(what.file) + len(what.name) + nodeSize
+	for _, r := range refs {
+		size += r.size()
+	}
+	if l.kept += size; l.kept > maxFound {
+		l.found, l.kept = map[lookup][]symbolRef{}, size
+	}
 	l.found[what] = refs
 	return refs, nil
 }
@@ -242,10 +268,14 @@ func scanSymbols(rows *sql.Rows, err error) ([]symbolRef, error) {
 	}
 	defer rows.Close()
 	var out []symbolRef
+	size := 0
 	for rows.Next() {
 		var r symbolRef
 		if err := rows.Scan(&r.id, &r.fqn, &r.path, &r.lang); err != nil {
 			return nil, err
+		}
+		if size += r.size(); size > maxFound {
+			return nil, nil
 		}
 		out = append(out, r)
 	}

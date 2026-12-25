@@ -3,12 +3,15 @@ package fs
 import (
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
 
+	"github.com/orchestra/orchestra/internal/ckg"
 	"github.com/orchestra/orchestra/patch/fsutil"
 	"github.com/orchestra/orchestra/patch/ops"
 	"github.com/orchestra/orchestra/patch/patches"
@@ -462,8 +465,18 @@ func (o *Overlay) StagedFileContent() map[string]string {
 	return out
 }
 
-// ApplyPatchesToStaged applies external patches to the overlay.
-func (o *Overlay) ApplyPatchesToStaged(ctx context.Context, c *Client, patchList []patches.Patch) error {
+// ApplyPatchesToStaged applies external patches to the overlay. unchecked has a
+// line for each file whose syntax could not be checked, with the reason.
+func (o *Overlay) ApplyPatchesToStaged(ctx context.Context, c *Client, patchList []patches.Patch) (unchecked []string, err error) {
+	why := map[string]error{} // by path, of its last version
+	err = o.applyPatchesToStaged(ctx, c, patchList, why)
+	for _, rel := range slices.Sorted(maps.Keys(why)) {
+		unchecked = append(unchecked, fmt.Sprintf("syntax not checked: %v", why[rel]))
+	}
+	return unchecked, err
+}
+
+func (o *Overlay) applyPatchesToStaged(ctx context.Context, c *Client, patchList []patches.Patch, unchecked map[string]error) error {
 	if o == nil {
 		return fmt.Errorf("overlay is nil")
 	}
@@ -542,8 +555,13 @@ func (o *Overlay) ApplyPatchesToStaged(ctx context.Context, c *Client, patchList
 
 		newHash := fsutil.ComputeSHA256(newContent)
 		foreign := p.Type != patches.TypeFileWriteAtomic && o.foreignStaged(relSlash)
-		if _, err := o.stageVersion(ctx, c, relSlash, string(newContent), newHash, foreign); err != nil {
+		why, err := o.stageVersion(ctx, c, relSlash, string(newContent), newHash, foreign)
+		if err != nil {
 			return err
+		}
+		delete(unchecked, relSlash)
+		if why != nil {
+			unchecked[relSlash] = why
 		}
 	}
 	return nil
@@ -696,20 +714,26 @@ func (o *Overlay) RestoreStaged(files []StagedSnapshot) {
 // workspace, as write would: the staged hash is the content's. A command that
 // touched another agent's file (a formatter) does not make it this agent's
 // draft. read is the hash of the version the command found, "" for none: the
-// change was made to that one, whatever the file has become since. When ctx has
-// ended the content is staged unchecked: the command did its work.
-func (o *Overlay) StageFromCommand(ctx context.Context, c *Client, relSlash, content, read string) error {
+// change was made to that one, whatever the file has become since. unchecked
+// says why the syntax could not be checked. When ctx has ended it is not, and
+// the content is staged all the same: the command did its work.
+func (o *Overlay) StageFromCommand(ctx context.Context, c *Client, relSlash, content, read string) (unchecked, err error) {
 	if o == nil {
-		return fmt.Errorf("overlay is nil")
+		return nil, fmt.Errorf("overlay is nil")
 	}
 	if _, _, err := resolveForWrite(o.root, relSlash); err != nil {
-		return err
+		return nil, err
 	}
 	if o.ASTGate {
-		if _, err := syntaxFault(ctx, o.Spelling(relSlash), content); err != nil && ctx.Err() == nil {
-			return err
+		if unchecked, err = syntaxFault(ctx, o.Spelling(relSlash), content); err != nil {
+			if ctx.Err() == nil {
+				return nil, err
+			}
+			if content != "" && ckg.SitterLanguageFor(strings.ToLower(filepath.Ext(relSlash))) != nil {
+				unchecked = fmt.Errorf("%s: %w", relSlash, ctx.Err())
+			}
 		}
 	}
 	o.stageChange(c, relSlash, content, fsutil.ComputeSHA256([]byte(content)), o.foreignStaged(relSlash), &read)
-	return nil
+	return unchecked, nil
 }

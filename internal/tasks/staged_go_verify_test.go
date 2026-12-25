@@ -46,7 +46,7 @@ func stagedModule(t *testing.T) *tools.Runner {
 
 func stage(t *testing.T, tr *tools.Runner, path, search, replace string) {
 	t.Helper()
-	if err := tr.ApplyPatchesToStaged(context.Background(), []patches.Patch{{Type: patches.TypeFileSearchReplace, Path: path, Search: search, Replace: replace}}); err != nil {
+	if _, err := tr.ApplyPatchesToStaged(context.Background(), []patches.Patch{{Type: patches.TypeFileSearchReplace, Path: path, Search: search, Replace: replace}}); err != nil {
 		t.Fatalf("stage %s: %v", path, err)
 	}
 }
@@ -132,11 +132,11 @@ func TestVerifyStagedGo_EachTaskBuildsItsOwnLayer(t *testing.T) {
 	sibling := tools.WithLayer(t.Context(), tr.ForkLayer(t.Context()))
 	worker := tools.WithLayer(t.Context(), tr.ForkLayer(t.Context()))
 	stage(t, tr, "api/api.go", "// Total calls lib.", "// Total calls lib and returns the sum.")
-	if err := tr.ApplyPatchesToStaged(sibling, []patches.Patch{{Type: patches.TypeFileSearchReplace, Path: "lib/lib.go",
+	if _, err := tr.ApplyPatchesToStaged(sibling, []patches.Patch{{Type: patches.TypeFileSearchReplace, Path: "lib/lib.go",
 		Search: "func Sum(a, b int) int { return a + b }", Replace: "func Sum(a int) int { return a }"}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := tr.ApplyPatchesToStaged(worker, []patches.Patch{{Type: patches.TypeFileSearchReplace, Path: "api/api.go",
+	if _, err := tr.ApplyPatchesToStaged(worker, []patches.Patch{{Type: patches.TypeFileSearchReplace, Path: "api/api.go",
 		Search: "func Total() int { return lib.Sum(1, 2) }", Replace: "func Total() int { return lib.Sum(2, 1) }"}}); err != nil {
 		t.Fatal(err)
 	}

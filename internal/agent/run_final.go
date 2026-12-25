@@ -174,10 +174,20 @@ func (a *Agent) handleFinalStep(
 		return finalStepOutcome{Retry: true}, nil
 	}
 
+	unchecked := func() {}
 	if len(finalPatches) > 0 {
 		a.logf("final received patches=%d -> applying to staging overlay", len(finalPatches))
 		start := time.Now()
-		if err := a.tools.ApplyPatchesToStaged(ctx, finalPatches); err != nil {
+		notes, err := a.tools.ApplyPatchesToStaged(ctx, finalPatches)
+		if len(notes) > 0 {
+			a.noteUnchecked(steps, notes)
+			// After what the model said: it is for the turns to come.
+			unchecked = func() {
+				*history = append(*history, llm.Message{Role: llm.RoleUser, Content: "Note on final.patches: " + strings.Join(notes, "; ") + "."})
+			}
+		}
+		if err != nil {
+			unchecked()
 			resolveMS := time.Since(start).Milliseconds()
 			a.logf("staged-apply status=error duration_ms=%d err=%v", resolveMS, err)
 			*history = append(*history, llm.Message{
@@ -210,6 +220,7 @@ func (a *Agent) handleFinalStep(
 		if llmResp != nil {
 			*history = append(*history, llmResp.Message)
 		}
+		unchecked()
 		emitStepDone("final")
 		return finalStepOutcome{Result: &Result{
 			Steps:      steps,
@@ -265,6 +276,7 @@ func (a *Agent) handleFinalStep(
 	if llmResp != nil {
 		*history = append(*history, llmResp.Message)
 	}
+	unchecked()
 	if a.opts.OnEvent != nil && resp != nil {
 		a.emitPendingOpsEvent(steps, stagedOps, resp.Diffs, a.opts.Apply)
 	}
@@ -278,6 +290,17 @@ func (a *Agent) handleFinalStep(
 		Todos:         a.todos,
 		StopReason:    a.computeStopReason(false),
 	}}, nil
+}
+
+// noteUnchecked tells the user of the files of a final whose syntax could not
+// be checked, as write and edit tell the model.
+func (a *Agent) noteUnchecked(steps int, notes []string) {
+	for _, note := range notes {
+		a.logf("final: %s", note)
+		if a.opts.OnEvent != nil {
+			a.opts.OnEvent(AgentEvent{Step: steps, Stream: llm.StreamEvent{Kind: llm.StreamEventRecoverableError, Content: note}})
+		}
+	}
 }
 
 func (a *Agent) computeStopReason(maxSteps bool) string {

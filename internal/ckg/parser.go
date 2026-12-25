@@ -173,7 +173,7 @@ var readLimit = treeparse.ReadLimit
 // parseSource is ParseSource with everything the graph keeps of a file: all of
 // it, or an error.
 func parseSource(ctx context.Context, modulePath, rootDir, filePath string, src []byte) (parsedFile, error) {
-	f, err := parseText(ctx, modulePath, rootDir, filePath, src)
+	f, err := parseText(treeparse.OneFile(ctx), modulePath, rootDir, filePath, src)
 	if err == nil {
 		err = ctx.Err() // what a file links to is left out when it cannot be read
 	}
@@ -228,7 +228,10 @@ func parseText(ctx context.Context, modulePath, rootDir, filePath string, src []
 			return f, err
 		}
 		tree.Close() // before the stylesheets are parsed
-		nodes, edges := styles.links(ctx, filePkgFQN(fc, ""))
+		nodes, edges, err := styles.links(ctx, filePkgFQN(fc, ""))
+		if err != nil {
+			return f, err
+		}
 		f.nodes, f.edges = append(f.nodes, nodes...), append(f.edges, edges...)
 	}
 	return f, err
@@ -550,6 +553,16 @@ func (fc *fileCtx) newNode(fqn, shortName, kind string, def *sitter.Node) Node {
 
 // nodeSize is about what a node or an edge takes beside its names.
 const nodeSize = 128
+
+// keepNames is newNode's and addEdge's count for those with no tree at hand:
+// of a node or an edge, with the names written for it.
+func keepNames(ctx context.Context, names ...string) error {
+	n := nodeSize
+	for _, name := range names {
+		n += len(name)
+	}
+	return treeparse.Keep(ctx, n)
+}
 
 func (fc *fileCtx) addEdge(edges []Edge, e Edge) []Edge {
 	fc.read.Keep(len(e.TargetFQN) + nodeSize)

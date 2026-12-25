@@ -147,7 +147,7 @@ func TestFinalWriteAtomic_FollowsTheProjectsLineEndings(t *testing.T) {
 	turn := r.NewTurn(tools.TurnOptions{DryRun: true})
 	defer turn.Close()
 	ctx := tools.WithTurn(context.Background(), turn)
-	err := r.ApplyPatchesToStaged(ctx, []patches.Patch{{
+	_, err := r.ApplyPatchesToStaged(ctx, []patches.Patch{{
 		Type: patches.TypeFileWriteAtomic, Path: "app.js", Content: "let a = 1;\nlet b = 2;\n",
 		Conditions: &patches.WriteAtomicConditions{MustNotExist: true},
 	}})

@@ -1,4 +1,4 @@
-package treeparse
+package ownprocess
 
 import (
 	"unsafe"

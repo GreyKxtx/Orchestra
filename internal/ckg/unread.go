@@ -2,29 +2,42 @@ package ckg
 
 import (
 	"context"
+	"errors"
 	"maps"
 )
+
+// errUnfinished is why the whole tree counts as unread after a pass that ended
+// before it had saved and linked everything.
+var errUnfinished = errors.New("the graph has only a part of the last changes; the next pass completes it")
 
 // A file that is there and could not be read or parsed keeps what the graph
 // had of it. Whoever answers from the graph says so (UnreadFiles) and does not
 // quote the file by the graph's lines (Unread).
 
 // noteUnread takes a pass's word for the paths it went by, and for the files
-// it parsed; what it knew of others stays.
-func (s *Store) noteUnread(res *ScanResult, parsed []parsedFile) {
+// it parsed; what it knew of others stays. The pass is a whole one.
+func (s *Store) noteUnread(res *ScanResult, parsed []string) {
 	s.unreadMu.Lock()
 	defer s.unreadMu.Unlock()
+	s.partial = false
 	next := map[string]error{}
 	for path, err := range s.unread {
 		if !anyAtOrUnder(path, res.looked) {
 			next[path] = err
 		}
 	}
-	for _, f := range parsed {
-		delete(next, f.rel)
+	for _, path := range parsed {
+		delete(next, path)
 	}
 	maps.Copy(next, res.why)
 	s.unread = next
+}
+
+// setUnfinished says that the graph has a part of a pass.
+func (s *Store) setUnfinished() {
+	s.unreadMu.Lock()
+	s.partial = true
+	s.unreadMu.Unlock()
 }
 
 func anyAtOrUnder(path string, dirs []string) bool {
@@ -49,6 +62,9 @@ func (s *Store) Unread(rel string) error {
 			return err
 		}
 	}
+	if s.partial {
+		return errUnfinished
+	}
 	return nil
 }
 
@@ -62,6 +78,12 @@ func (s *Store) UnreadFiles(ctx context.Context) map[string]error {
 	}
 	s.unreadMu.Lock()
 	out := maps.Clone(s.unread)
+	if s.partial {
+		if out == nil {
+			out = map[string]error{}
+		}
+		out[""] = errUnfinished
+	}
 	s.unreadMu.Unlock()
 	if sc, ok := ctx.Value(overlayKey{}).(*overlayScope); ok && sc != nil {
 		maps.DeleteFunc(out, func(path string, _ error) bool { return sc.parsed[path] || sc.unread[path] != nil })

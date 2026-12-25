@@ -139,7 +139,7 @@ func TestStaging_ApplyPatchesToStaged_SearchReplace(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err := r.ApplyPatchesToStaged(context.Background(), []patches.Patch{{
+	_, err := r.ApplyPatchesToStaged(context.Background(), []patches.Patch{{
 		Type:    patches.TypeFileSearchReplace,
 		Path:    "src.go",
 		Search:  "hello",
@@ -165,7 +165,7 @@ func TestStaging_ApplyPatchesToStaged_SearchReplace(t *testing.T) {
 func TestStaging_ApplyPatchesToStaged_WriteAtomic(t *testing.T) {
 	r := newDryRunRunner(t)
 
-	err := r.ApplyPatchesToStaged(context.Background(), []patches.Patch{{
+	_, err := r.ApplyPatchesToStaged(context.Background(), []patches.Patch{{
 		Type:    patches.TypeFileWriteAtomic,
 		Path:    "newfile.txt",
 		Content: "brand new content",
@@ -194,7 +194,7 @@ func TestStaging_ApplyPatchesToStaged_StaleFileHash(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err := r.ApplyPatchesToStaged(context.Background(), []patches.Patch{{
+	_, err := r.ApplyPatchesToStaged(context.Background(), []patches.Patch{{
 		Type:     patches.TypeFileSearchReplace,
 		Path:     "file.txt",
 		Search:   "actual",

@@ -1,6 +1,6 @@
 //go:build !windows
 
-package treeparse
+package ownprocess
 
 import (
 	"fmt"

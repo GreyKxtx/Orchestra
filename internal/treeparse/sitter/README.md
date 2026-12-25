@@ -31,7 +31,7 @@ one.
 | `stack.c`, `stack_node_release` | the nodes to let go of are a list through the nodes (`next_released`) in place of a recursion |
 | `stack.c`, `stack_node_add_link`, `ts_stack_merge` | the recursion is bounded by `MAX_MERGE_DEPTH` and `MAX_MERGE_STEPS`; past one, `too_complex` is set |
 | `stack.c`, `stack.h` | `ts_stack_too_complex`, `ts_stack_work`; `ts_stack_clear` sets both back |
-| `query.c`, `bindings.go` | `ts_query_cursor_set_pause` and `ts_query_cursor_take_pause`: `ts_query_cursor__advance` stops after a number of steps and goes on with the next call, so `NextMatch` can be ended (`SetPause`) |
+| `query.c`, `bindings.go` | `ts_query_cursor_set_pause` and `ts_query_cursor_take_pause`: `ts_query_cursor__advance` stops after a number of steps and goes on with the next call, so `NextMatch` can be ended (`SetPause`); `NextCapture`, which would not know of a pause, is left out |
 | `bindings.go`, `FilterPredicates` | a pattern of a query is compiled once |
 | `lexer.h` | `debug_buffer` has room to spare |
 | `lexer.h`, `lexer.c` | the characters read are counted, each time they are (`reads`) |
