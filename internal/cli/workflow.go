@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/orchestra/orchestra/internal/agent"
 	"github.com/orchestra/orchestra/internal/app"
 	"github.com/orchestra/orchestra/internal/config"
 	"github.com/orchestra/orchestra/internal/hooks"
@@ -230,6 +231,7 @@ func runWorkflowRun(cmd *cobra.Command, args []string) error {
 		if err != nil {
 			return fmt.Errorf("workflow %q: apply: %w", w.Name, err)
 		}
+		agent.RunOwedHooks(ctx, runner, stages.HooksRunner, resp)
 		if resp != nil {
 			fmt.Fprintf(os.Stderr, "[workflow:%s] changed files: %s\n", w.Name, strings.Join(resp.ChangedFiles, ", "))
 		}

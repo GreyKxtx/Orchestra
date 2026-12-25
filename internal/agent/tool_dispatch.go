@@ -217,8 +217,11 @@ func (a *Agent) runRunnerTool(ctx context.Context, cb *guard.CircuitBreaker, his
 		// The event leaves the time out; the log says how long the call was open.
 		dur = time.Since(started).Milliseconds()
 	}
+	var landed *landedEdit
 	if err == nil {
 		a.afterDiskMove(moved)
+		// Before the call is reported: the hook may change what it did.
+		out, landed = a.landEdit(callCtx, name, tc.Input, out)
 	}
 	if err != nil {
 		a.observeWorkingTool(name, tc.Input, out, err)
@@ -244,7 +247,7 @@ func (a *Agent) runRunnerTool(ctx context.Context, cb *guard.CircuitBreaker, his
 		return serialToolOutcome{}, nil
 	}
 
-	a.afterRunnerSuccess(ctx, callCtx, cb, history, tc, name, toolCallID, steps, out, dur, hookRewrite)
+	a.afterRunnerSuccess(ctx, callCtx, cb, history, tc, name, toolCallID, steps, out, dur, hookRewrite, landed)
 	return serialToolOutcome{}, nil
 }
 
@@ -289,20 +292,12 @@ func (a *Agent) repeatRefusal(cb *guard.CircuitBreaker, history *[]llm.Message, 
 }
 
 // afterRunnerSuccess records a successful Runner call and does what it sets
-// off: PostTool hooks, the history entry, staging and LSP feedback for a write
-// or edit, images for the multimodal model, and the repeat bookkeeping.
-func (a *Agent) afterRunnerSuccess(ctx, callCtx context.Context, cb *guard.CircuitBreaker, history *[]llm.Message, tc ToolCall, name, toolCallID string, steps int, out []byte, dur int64, hookRewrite string) {
-	if a.opts.HooksRunner != nil {
-		ran := func() {}
-		switch name {
-		case "write", "edit", "ast_rename":
-			ran = a.tools.HookOver(callCtx, guard.ExtractWriteOrEditPath(tc.Input))
-		}
-		_ = agentformat.SafeRunErr("PostTool hook "+name, func() error {
-			a.opts.HooksRunner.RunPostTool(callCtx, name, out)
-			return nil
-		})
-		ran()
+// off: PostTool hooks (an edit that was committed had its own in landEdit), the
+// history entry, staging and LSP feedback for a write or edit, images for the
+// multimodal model, and the repeat bookkeeping.
+func (a *Agent) afterRunnerSuccess(ctx, callCtx context.Context, cb *guard.CircuitBreaker, history *[]llm.Message, tc ToolCall, name, toolCallID string, steps int, out []byte, dur int64, hookRewrite string, landed *landedEdit) {
+	if a.opts.HooksRunner != nil && !landed.settlesHook() {
+		runPostToolHook(callCtx, a.tools, a.opts.HooksRunner, name, writtenPath(name, tc.Input, out), out)
 	}
 	a.logf("tool_call name=%s status=ok duration_ms=%d output_bytes=%d", name, dur, len(out))
 	if a.opts.AgentLogger != nil {
@@ -319,6 +314,7 @@ func (a *Agent) afterRunnerSuccess(ctx, callCtx context.Context, cb *guard.Circu
 	// a write that was refused or failed changed nothing, and a turn whose
 	// only mutating call errored must not look like a turn that did work.
 	a.countMutatingTool(name)
+	a.reportLanded(steps, landed)
 
 	if name == "write" || name == "edit" {
 		toolPath := guard.ExtractWriteOrEditPath(tc.Input)
@@ -327,7 +323,6 @@ func (a *Agent) afterRunnerSuccess(ctx, callCtx context.Context, cb *guard.Circu
 		// same change as a final patch is a legitimate recovery, and must not
 		// be mistaken for a restatement of a change that already landed.
 		a.recordMutatedPath(toolPath)
-		a.commitStagedAfterMutatingTool(ctx, steps, toolPath)
 		a.previewStagedAfterMutatingTool(ctx, steps)
 		a.maybeHintStagedReady(history, toolPath)
 		a.afterContractArtifactWrite(ctx, toolPath)

@@ -105,6 +105,9 @@ func (r *applyRun) runPipeline(ctx context.Context, out *applyOutcome) error {
 	if out.applyResp, removed, err = runner.ApplyStaged(ctx, r.dryRun, r.backup); err != nil {
 		return fmt.Errorf("pipeline apply: %w", err)
 	}
+	if !r.dryRun {
+		agent.RunOwedHooks(ctx, runner, stages.HooksRunner, out.applyResp)
+	}
 	if len(removed) > 0 {
 		fmt.Fprintf(os.Stderr, "[pipeline] deleted: %s\n", strings.Join(removed, ", "))
 	}

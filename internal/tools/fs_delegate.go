@@ -358,6 +358,28 @@ func (r *Runner) HookOver(ctx context.Context, path string) (ran func()) {
 	return r.fsClient().HookOver(ctx, path)
 }
 
+// OweHook puts the post_tool hook of the tool that staged path off until the
+// edit is on the disk (fs.Client.OweHook).
+func (r *Runner) OweHook(ctx context.Context, path, tool string) bool {
+	return r.fsClient().OweHook(ctx, path, tool)
+}
+
+// TakeOwedHooks is what fs.Client.TakeOwedHooks says.
+func (r *Runner) TakeOwedHooks(ctx context.Context) []fs.OwedHook {
+	return r.fsClient().TakeOwedHooks(ctx)
+}
+
+// AfterHook is what a post_tool hook left of path (fs.Client.AfterHook).
+func (r *Runner) AfterHook(path, written string) (fs.HookedText, bool) {
+	return r.fsClient().AfterHook(path, written)
+}
+
+// AnswerAfterHook is what an edit of path says of that text
+// (fs.Client.AnswerAfterHook).
+func (r *Runner) AnswerAfterHook(ctx context.Context, path, before string, left fs.HookedText) *FSEditResponse {
+	return r.fsClient().AnswerAfterHook(ctx, path, before, left)
+}
+
 func (r *Runner) CommitStagedPath(ctx context.Context, path string, backup bool) (*FSApplyOpsResponse, error) {
 	return r.fsClient().CommitStagedPath(ctx, path, backup)
 }

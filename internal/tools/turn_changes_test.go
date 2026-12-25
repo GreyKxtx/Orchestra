@@ -557,6 +557,104 @@ func TestTurnChanges_AHookOverTheWrittenFile(t *testing.T) {
 	b.want(`a.txt: "disk\n" > "formatted\n"`)
 }
 
+// A hook can also delete the file or put the former text back, and two calls can
+// have their hooks over one file at once: the first to end is the turn's, the
+// other's work cannot be told from somebody else's.
+func TestTurnChanges_WhatAHookCanDoToTheFile(t *testing.T) {
+	disk := map[string]string{"a.txt": "disk\n"}
+	b := newTurnBench(t, applies, disk)
+	b.write("a.txt", "turn\n")
+	ran := b.r.HookOver(b.ctx, "a.txt")
+	if err := os.Remove(filepath.Join(b.root, "a.txt")); err != nil {
+		t.Fatal(err)
+	}
+	ran()
+	b.want(`a.txt: "disk\n" > -`)
+	b.write("a.txt", "again\n")
+	b.want(`a.txt: "disk\n" > "again\n"`)
+
+	ran = b.r.HookOver(b.ctx, "a.txt")
+	b.onDisk("a.txt", "disk\n")
+	ran()
+	b.want()
+
+	b.write("a.txt", "turn\n")
+	first, second := b.r.HookOver(b.ctx, "a.txt"), b.r.HookOver(b.ctx, "a.txt")
+	b.onDisk("a.txt", "one\n")
+	first()
+	b.want(`a.txt: "disk\n" > "one\n"`)
+	b.onDisk("a.txt", "two\n")
+	second()
+	b.want(`a.txt: "disk\n" > "one\n"`)
+	b.write("a.txt", "last\n")
+	b.want("a.txt: ? > ?")
+}
+
+// A task's edit owes its post_tool hook until it is on the disk. The debt goes
+// with the edit: up when the layer commits, along when the file moves, away when
+// the edit is dropped. Where nothing will be written the hook is due at once.
+func TestOwedHooks_GoWithTheEdit(t *testing.T) {
+	owed := func(b *turnBench) string {
+		var out []string
+		for _, h := range b.r.TakeOwedHooks(b.ctx) {
+			out = append(out, h.Tool+":"+h.Path)
+		}
+		return strings.Join(out, " ")
+	}
+	for name, tc := range map[string]struct {
+		turn TurnOptions
+		want string
+	}{"applies": {applies, "edit:b.txt write:d/c.txt"}, "at its end": {atTheEnd, "edit:b.txt write:d/c.txt"}, "preview": {previews, ""}} {
+		t.Run(name, func(t *testing.T) {
+			b := newTurnBench(t, tc.turn, map[string]string{"a.txt": "a\n", "b.txt": "b\n"})
+			outer := b.r.ForkLayer(b.ctx)
+			outerCtx := WithLayer(b.ctx, outer)
+			inner := b.r.ForkLayer(outerCtx)
+			innerCtx := WithLayer(outerCtx, inner)
+			stage := func(ctx context.Context, tool, path string) {
+				b.writeIn(ctx, path, tool+" "+path+"\n")
+				if got := b.r.OweHook(ctx, path, tool); got != (tc.want != "") {
+					t.Errorf("OweHook = %v", got)
+				}
+			}
+			stage(innerCtx, "write", "b.txt")
+			stage(innerCtx, "edit", "b.txt")
+			stage(innerCtx, "write", "c.txt")
+			stage(innerCtx, "write", "gone.txt")
+			if _, err := b.r.FSRename(innerCtx, FSRenameRequest{Path: "c.txt", NewPath: "d/c.txt"}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := b.r.FSDelete(innerCtx, FSDeleteRequest{Path: "gone.txt"}); err != nil {
+				t.Fatal(err)
+			}
+			for _, layer := range []*fs.Overlay{inner, outer} {
+				if _, err := layer.Commit(); err != nil {
+					t.Fatal(err)
+				}
+			}
+			dropped := b.r.ForkLayer(b.ctx)
+			stage(WithLayer(b.ctx, dropped), "write", "a.txt")
+			dropped.Discard()
+
+			// A core that takes the turn up from its checkpoint owes them too.
+			again := b.r.NewTurn(tc.turn)
+			defer again.Close()
+			again.RestoreStaged(b.turn.StagedSnapshot())
+			resumed := *b
+			resumed.ctx = WithTurn(context.Background(), again)
+			if got := owed(&resumed); got != tc.want {
+				t.Errorf("after a resume owed %q, want %q", got, tc.want)
+			}
+			if got := owed(b); got != tc.want {
+				t.Errorf("owed %q, want %q", got, tc.want)
+			}
+			if got := owed(b); got != "" {
+				t.Errorf("owed again: %q", got)
+			}
+		})
+	}
+}
+
 // What a preview's command wrote in the shadow is the turn's edit, against the
 // version the command found. What stays in the shadow is none.
 func TestTurnChanges_ACommandsEditsFromTheShadow(t *testing.T) {

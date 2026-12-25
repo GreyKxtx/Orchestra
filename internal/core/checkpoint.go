@@ -265,7 +265,7 @@ func (k *turnCheckpoint) saveLocked() {
 func stagedToCheckpoint(in []fs.StagedSnapshot) []checkpoint.StagedFile {
 	out := make([]checkpoint.StagedFile, 0, len(in))
 	for _, f := range in {
-		out = append(out, checkpoint.StagedFile{Path: f.Path, Content: f.Content, DiskHash: f.DiskHash, IsNew: f.IsNew, Carried: f.Carried, Waited: f.Waited, Rewritten: f.Rewritten})
+		out = append(out, checkpoint.StagedFile{Path: f.Path, Content: f.Content, DiskHash: f.DiskHash, IsNew: f.IsNew, Carried: f.Carried, Waited: f.Waited, Rewritten: f.Rewritten, Owes: f.Owes})
 	}
 	return out
 }
@@ -273,7 +273,7 @@ func stagedToCheckpoint(in []fs.StagedSnapshot) []checkpoint.StagedFile {
 func stagedFromCheckpoint(in []checkpoint.StagedFile) []fs.StagedSnapshot {
 	out := make([]fs.StagedSnapshot, 0, len(in))
 	for _, f := range in {
-		out = append(out, fs.StagedSnapshot{Path: f.Path, Content: f.Content, DiskHash: f.DiskHash, IsNew: f.IsNew, Carried: f.Carried, Waited: f.Waited, Rewritten: f.Rewritten})
+		out = append(out, fs.StagedSnapshot{Path: f.Path, Content: f.Content, DiskHash: f.DiskHash, IsNew: f.IsNew, Carried: f.Carried, Waited: f.Waited, Rewritten: f.Rewritten, Owes: f.Owes})
 	}
 	return out
 }

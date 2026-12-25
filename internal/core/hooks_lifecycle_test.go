@@ -25,6 +25,23 @@ func TestCoreHookHelperProcess(t *testing.T) {
 	switch mode {
 	case "capture":
 		_ = os.WriteFile(os.Getenv("ORCH_CORE_HOOK_OUT"), stdin, 0o644)
+	case "format":
+		var res struct {
+			Path string `json:"path"`
+		}
+		_ = json.Unmarshal([]byte(os.Getenv("ORCH_TOOL_INPUT")), &res)
+		path := filepath.Join(os.Getenv("ORCH_WORKSPACE_ROOT"), filepath.FromSlash(res.Path))
+		text, err := os.ReadFile(path)
+		if err != nil {
+			text = []byte("no file\n")
+		}
+		if log, err := os.OpenFile(os.Getenv("ORCH_CORE_HOOK_OUT"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644); err == nil {
+			_, _ = log.WriteString(os.Getenv("ORCH_TOOL_NAME") + ":" + string(text))
+			_ = log.Close()
+		}
+		if err == nil {
+			_ = os.WriteFile(path, []byte(strings.ReplaceAll(string(text), "  ", " ")), 0o644)
+		}
 	case "slow":
 		time.Sleep(3 * time.Second)
 	case "context":

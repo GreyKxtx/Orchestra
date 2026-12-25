@@ -332,7 +332,11 @@ func (o *Overlay) stageMoved(from, to, content string) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	o.stageFileLocked(to, content, fsutil.ComputeSHA256([]byte(content)), foreign, nil)
-	o.staged[o.key(to)].mode = mode
+	moved := o.staged[o.key(to)]
+	moved.mode = mode
+	if sf, ok := o.staged[o.key(from)]; ok {
+		moved.owes = sf.owes
+	}
 }
 
 // ApplyStaged writes what the agent behind ctx staged, once, and then deletes

@@ -27,7 +27,7 @@ import (
 //   - the worker edits into the shared staging overlay and the work is never
 //     flushed. Children are built with agent.Options that never set Apply —
 //     `Apply` does not appear anywhere in this package — so
-//     commitStagedAfterMutatingTool returns at its first line for every child
+//     landEdit commits nothing for a child's
 //     write, and the edit lives only in the overlay until a parent flushes it.
 //
 // This drives the real TaskRunner with a scripted child, so the answer is not
@@ -142,7 +142,7 @@ func TestWorker_AnEditByAChildReachesTheWorkspace(t *testing.T) {
 
 	// Children are built with agent.Options that never set Apply — the word
 	// does not appear anywhere in this package — so
-	// commitStagedAfterMutatingTool returns at its first line for every child
+	// landEdit commits nothing for a child's
 	// write and the edit stays in the overlay the child shares with its
 	// parent. That is the design: the parent flushes, on its final or on
 	// finalizeOnMaxSteps. So the work landing in the overlay IS the child
