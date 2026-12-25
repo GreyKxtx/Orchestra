@@ -132,6 +132,11 @@ func ApplyAnyOps(root string, in []ops.AnyOp, opts ApplyOptions) (*ApplyResult, 
 	if opts.DryRun {
 		return result, nil
 	}
+	if opts.Check != nil {
+		if err := b.check(opts.Check); err != nil {
+			return nil, err
+		}
+	}
 	if err := b.revalidate(); err != nil {
 		return nil, err
 	}
@@ -402,6 +407,21 @@ func (b *applyBatch) preview() *ApplyResult {
 		}
 	}
 	return result
+}
+
+// check asks fn about every file a write would change. It gives the whole
+// texts, where the preview's are capped.
+func (b *applyBatch) check(fn func(path, before, after string) error) error {
+	for _, rel := range b.paths {
+		fp := b.plans[rel]
+		if !planWrites(fp.exists, fp.before, fp.after) {
+			continue
+		}
+		if err := fn(rel, string(fp.before), string(fp.after)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // revalidate re-reads every file about to be written and refuses the batch

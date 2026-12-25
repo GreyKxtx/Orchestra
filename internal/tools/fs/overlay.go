@@ -174,16 +174,31 @@ func (o *Overlay) foreignStaged(relSlash string) bool {
 	return staged
 }
 
-func (o *Overlay) stageFile(c *Client, relSlash, content, hash string) error {
-	return o.stageVersion(c, relSlash, content, hash, false)
+func (o *Overlay) stageFile(ctx context.Context, c *Client, relSlash, content, hash string) error {
+	return o.stageVersion(ctx, c, relSlash, content, hash, false)
 }
 
-func (o *Overlay) stageVersion(c *Client, relSlash, content, hash string, foreign bool) error {
+func (o *Overlay) stageVersion(ctx context.Context, c *Client, relSlash, content, hash string, foreign bool) error {
+	if err := o.checkResult(ctx, c, relSlash, content); err != nil {
+		return err
+	}
 	return o.stageChange(c, relSlash, content, hash, foreign, nil)
 }
 
+// checkResult asks the client's CheckResult about content in place of what
+// this overlay's agent sees at relSlash.
+func (o *Overlay) checkResult(ctx context.Context, c *Client, relSlash, content string) error {
+	if o == nil || c == nil || c.Hooks.CheckResult == nil {
+		return nil
+	}
+	relSlash = o.Spelling(relSlash)
+	before, _ := o.currentContent(c, relSlash)
+	return c.checkResult(ctx, relSlash, before, content)
+}
+
 // stageChange stages content as a change to the version from names by its hash,
-// "" for no file; nil is the version of this moment.
+// "" for no file; nil is the version of this moment. The caller has asked
+// checkResult about it.
 func (o *Overlay) stageChange(c *Client, relSlash, content, hash string, foreign bool, from *string) error {
 	if o == nil {
 		return nil
@@ -462,7 +477,7 @@ func (o *Overlay) StagedFileContent() map[string]string {
 }
 
 // ApplyPatchesToStaged applies external patches to the overlay.
-func (o *Overlay) ApplyPatchesToStaged(c *Client, patchList []patches.Patch) error {
+func (o *Overlay) ApplyPatchesToStaged(ctx context.Context, c *Client, patchList []patches.Patch) error {
 	if o == nil {
 		return fmt.Errorf("overlay is nil")
 	}
@@ -537,7 +552,7 @@ func (o *Overlay) ApplyPatchesToStaged(c *Client, patchList []patches.Patch) err
 
 		newHash := fsutil.ComputeSHA256(newContent)
 		foreign := p.Type != patches.TypeFileWriteAtomic && o.foreignStaged(relSlash)
-		if err := o.stageVersion(c, relSlash, string(newContent), newHash, foreign); err != nil {
+		if err := o.stageVersion(ctx, c, relSlash, string(newContent), newHash, foreign); err != nil {
 			return err
 		}
 	}
@@ -691,13 +706,24 @@ func (o *Overlay) RestoreStaged(files []StagedSnapshot) {
 // workspace, as write would: the staged hash is the content's. A command that
 // touched another agent's file (a formatter) does not make it this agent's
 // draft. read is the hash of the version the command found, "" for none: the
-// change was made to that one, whatever the file has become since.
-func (o *Overlay) StageFromCommand(c *Client, relSlash, content, read string) error {
+// change was made to that one, whatever the file has become since. A result the
+// client's CheckResult refuses is a *RefusedResult.
+func (o *Overlay) StageFromCommand(ctx context.Context, c *Client, relSlash, content, read string) error {
 	if o == nil {
 		return fmt.Errorf("overlay is nil")
 	}
 	if _, _, err := resolveForWrite(o.root, relSlash); err != nil {
 		return err
 	}
+	if err := o.checkResult(ctx, c, relSlash, content); err != nil {
+		return &RefusedResult{Err: err}
+	}
 	return o.stageChange(c, relSlash, content, fsutil.ComputeSHA256([]byte(content)), o.foreignStaged(relSlash), &read)
 }
+
+// RefusedResult is what CheckResult said of a file a command wrote.
+type RefusedResult struct{ Err error }
+
+func (e *RefusedResult) Error() string { return e.Err.Error() }
+
+func (e *RefusedResult) Unwrap() error { return e.Err }

@@ -14,8 +14,10 @@ import (
 	"time"
 
 	"github.com/orchestra/orchestra/internal/gitignore"
+	"github.com/orchestra/orchestra/internal/plan"
 	toolsfs "github.com/orchestra/orchestra/internal/tools/fs"
 	"github.com/orchestra/orchestra/patch/fsutil"
+	"github.com/orchestra/orchestra/protocol"
 )
 
 // shadowWorkspace is where a preview turn runs its commands: a copy of the
@@ -41,6 +43,10 @@ type shadowWorkspace struct {
 	root     string
 	src      string
 	excludes map[string]bool
+	// records are the project's protected records as they are now, and owned
+	// says of a path whether it is one. Set by shadowFor.
+	records func() plan.Records
+	owned   func(rel string) bool
 
 	mu sync.Mutex
 	// shadow is what the shadow holds for each path, as this side wrote it;
@@ -102,6 +108,8 @@ var shadowAlwaysSkipped = map[string]bool{".git": true, ".orchestra": true}
 func newShadowWorkspace(src string, excludeDirs []string) (*shadowWorkspace, error) {
 	s := &shadowWorkspace{
 		src:      src,
+		records:  plan.BuiltinRecords,
+		owned:    func(rel string) bool { _, ok := plan.BuiltinRecords().Owns(rel); return ok },
 		excludes: make(map[string]bool, len(excludeDirs)),
 		shadow:   make(map[string]fileStamp),
 		disk:     make(map[string]fileStamp),
@@ -533,10 +541,16 @@ func (s *shadowWorkspace) untouched(path string, prev fileStamp) bool {
 // larger than shadowMaxStagedBytes (a build output) stays in the shadow, and a file the
 // command deleted stays in the workspace. A file the turn itself staged is the
 // turn's, ignored or not.
-func (s *shadowWorkspace) collect(overlay *toolsfs.Overlay, client *toolsfs.Client) (staged []string, note string) {
+//
+// A record only its own tool changes, and a file whose new text a check
+// refuses, is not staged and does not stay: the next command finds the real one.
+func (s *shadowWorkspace) collect(ctx context.Context, overlay *toolsfs.Overlay, client *toolsfs.Client) (staged []string, note string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	var skipped, deleted, output []string
+	var skipped, deleted, output, protected, refused, reasons []string
+	records := s.records()
+	// Directories that are entered for the records in them and nothing else.
+	forRecords := map[string]bool{}
 	seen := make(map[string]bool, len(s.shadow))
 	// Read from the shadow: the turn may have staged a .gitignore, and the
 	// command may have written one.
@@ -557,8 +571,11 @@ func (s *shadowWorkspace) collect(overlay *toolsfs.Overlay, client *toolsfs.Clie
 			return nil
 		}
 		if d.IsDir() {
-			if s.skipDir(rel, d.Name()) && !s.holdsOurs(rel) {
-				return filepath.SkipDir
+			if forRecords[parentOf(rel)] || s.skipDir(rel, d.Name()) && !s.holdsOurs(rel) {
+				if _, ok := records.HoldsOwned(rel); !ok {
+					return filepath.SkipDir
+				}
+				forRecords[rel] = true
 			}
 			return nil
 		}
@@ -571,6 +588,19 @@ func (s *shadowWorkspace) collect(overlay *toolsfs.Overlay, client *toolsfs.Clie
 		}
 		seen[rel] = true
 		if prev, ok := s.shadow[rel]; ok && prev.size == info.Size() && prev.modTime.Equal(info.ModTime()) && s.untouched(path, prev) {
+			return nil
+		}
+		if s.owned(rel) {
+			if prev, ok := s.shadow[rel]; ok {
+				if data, err := os.ReadFile(path); err == nil && fsutil.ComputeSHA256(data) == prev.hash {
+					s.shadow[rel] = fileStamp{size: info.Size(), modTime: info.ModTime(), hash: prev.hash}
+					return nil
+				}
+			}
+			protected = append(protected, rel)
+			return nil
+		}
+		if forRecords[parentOf(rel)] {
 			return nil
 		}
 		if !s.staged[rel] && (s.excluded(rel) || ignores.Ignored(rel, false)) {
@@ -603,7 +633,13 @@ func (s *shadowWorkspace) collect(overlay *toolsfs.Overlay, client *toolsfs.Clie
 		if s.staged[rel] {
 			read = s.shadow[rel].hash
 		}
-		if err := overlay.StageFromCommand(client, rel, string(data), read); err != nil {
+		if err := overlay.StageFromCommand(ctx, client, rel, string(data), read); err != nil {
+			var no *toolsfs.RefusedResult
+			if errors.As(err, &no) {
+				refused = append(refused, rel)
+				reasons = append(reasons, refusalText(rel, no.Err))
+				return nil
+			}
 			skipped = append(skipped, rel)
 			return nil
 		}
@@ -612,6 +648,9 @@ func (s *shadowWorkspace) collect(overlay *toolsfs.Overlay, client *toolsfs.Clie
 		staged = append(staged, rel)
 		return nil
 	})
+	for _, rel := range append(append([]string(nil), protected...), refused...) {
+		s.remove(rel)
+	}
 	for rel := range s.shadow {
 		if !seen[rel] {
 			if s.staged[rel] || !s.excluded(rel) && !ignores.Ignored(rel, false) {
@@ -643,6 +682,12 @@ func (s *shadowWorkspace) collect(overlay *toolsfs.Overlay, client *toolsfs.Clie
 	if len(skipped) > 0 {
 		parts = append(parts, "not staged (binary or over 1 MiB): "+someOf(skipped))
 	}
+	if len(protected) > 0 {
+		parts = append(parts, "not staged, changed only by its own tool: "+someOf(protected))
+	}
+	if len(reasons) > 0 {
+		parts = append(parts, "not staged: "+strings.Join(reasons, "; "))
+	}
 	if len(output) > 0 {
 		parts = append(parts, "left in the preview, as build output (.gitignore or exclude_dirs names them): "+someOf(output)+" (write one with the write tool if the turn is meant to change it)")
 	}
@@ -653,6 +698,19 @@ func (s *shadowWorkspace) collect(overlay *toolsfs.Overlay, client *toolsfs.Clie
 		parts = append(parts, "commands here cannot see "+someOf(missing)+": an excluded directory too large to copy or that could not be linked, or a staged file in a linked one")
 	}
 	return staged, strings.Join(parts, "; ")
+}
+
+// refusalText is why a check refused rel, for a note: named once, and without
+// the code of the error.
+func refusalText(rel string, err error) string {
+	msg := err.Error()
+	if pe, ok := protocol.AsError(err); ok {
+		msg = pe.Message
+	}
+	if strings.HasPrefix(msg, rel) {
+		return msg
+	}
+	return rel + ": " + msg
 }
 
 // someOf lists paths for a note, a few by name and the rest by their number:
@@ -693,6 +751,7 @@ func (r *Runner) shadowFor(overlay *toolsfs.Overlay) (*shadowWorkspace, error) {
 	if r.shadows == nil {
 		r.shadows = make(map[*toolsfs.Overlay]*shadowWorkspace)
 	}
+	sh.records, sh.owned = r.Records, r.ownedRecord
 	r.shadows[overlay] = sh
 	return sh, nil
 }

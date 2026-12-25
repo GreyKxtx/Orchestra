@@ -59,7 +59,7 @@ func (c *Client) Edit(ctx context.Context, req FSEditRequest) (*FSEditResponse, 
 		newHash := fsutil.ComputeSHA256(newContent)
 		// An edit shows the agent the lines around it, not the file: another
 		// agent's file is still another's after it.
-		if err := c.Overlay.stageVersion(c, relSlash, string(newContent), newHash, c.Overlay.foreignStaged(relSlash)); err != nil {
+		if err := c.Overlay.stageVersion(ctx, c, relSlash, string(newContent), newHash, c.Overlay.foreignStaged(relSlash)); err != nil {
 			return nil, err
 		}
 		var diags []ToolDiagnostic
@@ -108,6 +108,7 @@ func (c *Client) Edit(ctx context.Context, req FSEditRequest) (*FSEditResponse, 
 		DryRun:       false,
 		Backup:       req.Backup,
 		BackupSuffix: ".orchestra.bak",
+		Check:        c.applyCheck(ctx),
 	})
 	if err != nil {
 		return nil, err

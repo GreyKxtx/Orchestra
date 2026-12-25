@@ -160,7 +160,7 @@ func (a *Agent) finalPatchRefusal(path string) error {
 	if !a.offersTool("write") && !a.offersTool("edit") {
 		return fmt.Errorf("%s mode does not change files; report what should change in your answer instead of returning patches", a.modeLabel())
 	}
-	if err := a.runtimeOwnedRefusal(path, plan.IsRuntimeOwnedPath); err != nil {
+	if err := a.runtimeOwnedRefusal(path, a.tools.Records().Owns); err != nil {
 		return err
 	}
 	spec := a.modeSpec()

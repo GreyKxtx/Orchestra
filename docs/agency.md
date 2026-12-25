@@ -261,8 +261,9 @@ Lead возвращает в `task_result` JSON с `batch_workorders[]`. Ран�
   под теми же id, а задачи прерванного Lead'а он запустит сам.
 - **Записи рантайма** (`state.md`, `depts/*.md`, `decisions.md`,
   `contract/EPOCH.yaml`, `agency/**`) меняются только своими инструментами.
-  `write`, `edit`, удаление, переименование и `final.patches` на них
-  отклоняются в любом режиме (`plan.IsRuntimeOwnedPath`).
+  `write`, `edit`, `ast_rename`, удаление, переименование и `final.patches` на
+  них отклоняются в любом режиме (`plan.BuiltinRecords`; что ещё в этом списке
+  и где его граница — `docs/security.md`).
 
 Чего пока нет:
 

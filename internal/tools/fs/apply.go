@@ -12,8 +12,6 @@ func (c *Client) ApplyOps(ctx context.Context, req FSApplyOpsRequest) (*FSApplyO
 	if c == nil {
 		return nil, protocol.NewError(protocol.ExecFailed, "client is nil", nil)
 	}
-	_ = ctx
-
 	for _, op := range req.Ops {
 		if _, _, err := resolveForWrite(c.Root, opPath(op)); err != nil {
 			return nil, err
@@ -23,6 +21,7 @@ func (c *Client) ApplyOps(ctx context.Context, req FSApplyOpsRequest) (*FSApplyO
 		DryRun:       req.DryRun,
 		Backup:       req.Backup,
 		BackupSuffix: ".orchestra.bak",
+		Check:        c.applyCheck(ctx),
 	})
 	if err != nil {
 		return nil, err

@@ -3,6 +3,7 @@ package plan
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -156,6 +157,21 @@ func (r Records) HoldsOwned(path string) (Record, bool) {
 		}
 	}
 	return Record{}, false
+}
+
+// ValueFiles are the files with an owned value that are path or lie under it.
+func (r Records) ValueFiles(path string) []string {
+	p := fsutil.CanonicalPath(path)
+	var out []string
+	for _, v := range r.vals {
+		if p != "." && v.file != p && !strings.HasPrefix(v.file, p+"/") {
+			continue
+		}
+		if !slices.Contains(out, v.File) {
+			out = append(out, v.File)
+		}
+	}
+	return out
 }
 
 // ChangedValue reports the owned value of the file at path that before and

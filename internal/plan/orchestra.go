@@ -27,20 +27,6 @@ func IsOrchestraLeadWritablePath(path, assignedPlan string) bool {
 	return ok
 }
 
-// IsRuntimeOwnedPath reports one of the records every project has
-// (BuiltinRecords).
-func IsRuntimeOwnedPath(path string) bool {
-	_, ok := BuiltinRecords().Owns(path)
-	return ok
-}
-
-// HoldsRuntimeOwnedPath reports a path that is one of those records or a
-// directory above one: deleting or renaming it takes the records with it.
-func HoldsRuntimeOwnedPath(path string) bool {
-	_, ok := BuiltinRecords().HoldsOwned(path)
-	return ok
-}
-
 // Dept Lead (architecture subagent) L2 surface (spec §6.1): per-dept
 // playbooks and epic specs. conventions.md (L1) stays with the Docs Lead.
 const (
