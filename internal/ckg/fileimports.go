@@ -198,10 +198,10 @@ func (o *Orchestrator) newPlacer(ctx context.Context, also func(*Store) error) (
 	}
 	r := &placer{
 		importResolver: importResolver{root: o.root, files: map[string]bool{}, dirs: map[string]bool{},
-			goPackages: map[string]string{}, goModules: map[string]bool{}, tsconfigs: map[string]*tsconfig{}},
+			goPackages: map[string][]string{}, goModules: map[string]bool{}, tsconfigs: map[string]*tsconfig{}},
 		ignores:    o.scanner.ignores,
 		mods:       o.scanner.modules,
-		moduleDirs: map[string]string{},
+		moduleDirs: map[string][]string{},
 	}
 	if err := r.readFiles(ctx, s); err != nil {
 		return nil, unavailable(err)
@@ -209,8 +209,8 @@ func (o *Orchestrator) newPlacer(ctx context.Context, also func(*Store) error) (
 	if err := builtWhole(ctx, s, len(r.files)); err != nil {
 		return nil, unavailable(err)
 	}
-	if err := r.readModules(ctx, s); err != nil {
-		return nil, unavailable(err)
+	for _, home := range r.goHomes {
+		r.addModule(home.module, home.at)
 	}
 	if also != nil {
 		if err := also(s); err != nil {
@@ -262,9 +262,7 @@ func (r *placer) addFile(rel string) {
 		return
 	}
 	r.addModule(module, dir)
-	if name := r.goPackageOf(path.Dir(rel)); name != "" {
-		r.goPackages[name] = path.Dir(rel)
-	}
+	r.nameGoPackage(path.Dir(rel))
 }
 
 // takeSettings takes the settings files among the texts. Those of Go stand for

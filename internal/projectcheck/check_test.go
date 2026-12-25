@@ -198,3 +198,32 @@ func TestRun_ABrokenBaselineIsLeftAlone(t *testing.T) {
 		t.Fatalf("%q", got)
 	}
 }
+
+// A module of a common name, as each example of a repository may have: what
+// several could be is no dependency, and what a file imports of its own module
+// is not another's.
+func TestRun_TwoModulesOfOneName(t *testing.T) {
+	p := newProject(t, map[string]string{
+		"ex1/go.mod": "module app\n", "ex1/a/a.go": "package a\n\nimport _ \"app/b\"\n", "ex1/b/b.go": "package b\n",
+		"ex2/go.mod": "module app\n", "ex2/a/a.go": "package a\n", "ex2/b/b.go": "package b\n\nimport _ \"app/a\"\n",
+		"go.mod": "module all\n", "c/c.go": "package c\n\nimport _ \"app/a\"\n",
+	})
+	if err := p.o.UpdateGraph(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	r := &Report{Coverage: arch.Coverage{}, Unread: map[string]int{}}
+	g, _, _, err := r.gather(context.Background(), Options{Graph: p.o, Root: p.root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var deps []string
+	for _, d := range g.Deps {
+		deps = append(deps, d.From+" "+d.To)
+	}
+	if got := strings.Join(deps, ", "); got != "ex1/a ex1/b, ex2/b ex2/a" {
+		t.Errorf("%s", got)
+	}
+	if c := r.Coverage["go"]; c.Linked != 2 || c.Unresolved != 1 {
+		t.Errorf("%+v", c)
+	}
+}

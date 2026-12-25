@@ -730,6 +730,47 @@ func TestFileImports_ModuleNamedLikeTheStandardLibrary(t *testing.T) {
 		"p.go:4 container/a linked a", "p.go:5 container/fresh unresolved fresh", "p.go:6 net/http external")
 }
 
+// Every example of a repository may call its module "app": what a file imports
+// of its own module is in that one, and what several could be is in none.
+func TestImportLinks_TwoModulesOfOneName(t *testing.T) {
+	const own = "package main\n\nimport (\n\t\"app/db\"\n\t\"app/new\"\n\t\"app/only\"\n)\n"
+	files := map[string]string{
+		"ex1/go.mod": "module app\n", "ex1/n.go": own, "ex1/db/d.go": "package db\n",
+		"ex2/go.mod": "module app\n", "ex2/n.go": own, "ex2/db/d.go": "package db\n", "ex2/new/n.go": "package fresh\n", "ex2/only/o.go": "package only\n",
+		"other/go.mod": "module other\n", "other/o.go": own,
+	}
+	root, _, orch := indexTree(t, files)
+	links, err := orch.ImportLinks(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantLinks(t, links,
+		"ex1/n.go:4 app/db linked ex1/db", "ex1/n.go:5 app/new unresolved", "ex1/n.go:6 app/only unresolved",
+		"ex2/n.go:4 app/db linked ex2/db", "ex2/n.go:5 app/new linked ex2/new", "ex2/n.go:6 app/only linked ex2/only",
+		"other/o.go:4 app/db undecided", "other/o.go:5 app/new linked ex2/new", "other/o.go:6 app/only linked ex2/only")
+
+	want := []string{"ex1/n.go:4 app/db linked ex1/db", "ex1/n.go:5 app/new unresolved ex1/new", "ex1/n.go:6 app/only unresolved ex1/only"}
+	unit, err := orch.UnitImports(context.Background(), "ex1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantLinks(t, unit, want...)
+	wantLinks(t, fileImports(t, orch, staged("ex1/n.go", own)), want...)
+	const text = "package main\n\nimport (\n\t\"app/db\"\n\t\"app/gone\"\n)\n"
+	wantLinks(t, fileImports(t, orch, staged("other/n.go", text)), "other/n.go:4 app/db undecided", "other/n.go:5 app/gone undecided")
+
+	// The texts may give the second one its name, take it, or say which is meant.
+	wantLinks(t, fileImports(t, orch, staged("ex2/go.mod", "module two\n"), staged("other/n.go", text), staged("ex2/m.go", text)), "ex2/go.mod:0  unsupported",
+		"other/n.go:4 app/db linked ex1/db", "other/n.go:5 app/gone unresolved ex1/gone", "ex2/m.go:4 app/db linked ex1/db", "ex2/m.go:5 app/gone unresolved ex1/gone")
+	wantLinks(t, fileImports(t, orch, staged("ex3/go.mod", "module app\n"), staged("ex3/db/d.go", "package db\n"), staged("ex3/n.go", text)), "ex3/go.mod:0  unsupported",
+		"ex3/n.go:4 app/db linked ex3/db", "ex3/n.go:5 app/gone unresolved ex3/gone")
+	wantLinks(t, fileImports(t, orch, staged("other/go.mod", "module other\n\nrequire app v0.0.0\n\nreplace app => ../ex1\n"), staged("other/n.go", text)), "other/go.mod:0  unsupported",
+		"other/n.go:4 app/db linked ex1/db", "other/n.go:5 app/gone unresolved ex1/gone")
+	if _, err := os.Stat(filepath.Join(root, "ex3")); err == nil {
+		t.Error("written")
+	}
+}
+
 func TestFileImports_AliasWithSeveralFolders(t *testing.T) {
 	_, _, orch := indexTree(t, map[string]string{
 		"tsconfig.json":   `{"compilerOptions": {"paths": {"@/*": ["./gen/*", "./src/*"], "one/*": ["./src/*", "src/*"]}}}`,

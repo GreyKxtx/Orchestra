@@ -18,11 +18,11 @@ type placer struct {
 	importResolver
 	ignores    *ignoreRules
 	mods       *goModules
-	moduleDirs map[string]string // Go module path → directory
-	walked     bool              // for go.mod files
-	goTexts    map[string][]byte // the go.mod and go.work files among the texts
-	modules    map[string]string // the modules of those go.mod files, by directory as goModules has it
-	brokenMods []string          // those that do not even tell their module
+	moduleDirs map[string][]string // Go module path → directories
+	walked     bool                // for go.mod files
+	goTexts    map[string][]byte   // the go.mod and go.work files among the texts
+	modules    map[string]string   // the modules of those go.mod files, by directory as goModules has it
+	brokenMods []string            // those that do not even tell their module
 	goViews    map[goViewKey]*goView
 	goDirs     map[string]bool   // directories with a Go file
 	pyDirs     map[string]bool   // directories with a Python file below them

@@ -2,7 +2,7 @@ package ckg
 
 import (
 	"context"
-	"fmt"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -220,30 +220,10 @@ type goViewKey struct {
 }
 
 func (r *placer) addModule(module, dir string) {
-	r.goModules[module], r.moduleDirs[module] = true, path.Join(".", dir)
-}
-
-// readModules finds the directory of each Go module from one file of it: the
-// package's name is the module's and the way from it to the file's directory.
-func (r *placer) readModules(ctx context.Context, s *Store) error {
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT module_path, package_fqn, MIN(path) FROM files
-		WHERE language = 'go' AND module_path <> '' AND package_fqn <> '' GROUP BY module_path`)
-	if err != nil {
-		return fmt.Errorf("modules: %w", err)
+	r.goModules[module] = true
+	if dir = path.Join(".", dir); !slices.Contains(r.moduleDirs[module], dir) {
+		r.moduleDirs[module] = append(r.moduleDirs[module], dir)
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var module, pkg, file string
-		if err := rows.Scan(&module, &pkg, &file); err != nil {
-			return fmt.Errorf("modules: %w", err)
-		}
-		below := strings.TrimPrefix(strings.TrimPrefix(pkg, module), "/")
-		if dir, ok := strings.CutSuffix("/"+parentDir(file), "/"+below); ok || below == "" {
-			r.addModule(module, strings.TrimPrefix(dir, "/"))
-		}
-	}
-	return rows.Err()
 }
 
 // takeGoTexts takes the go.mod and go.work files among the texts. The packages
@@ -264,8 +244,11 @@ func (r *placer) takeGoTexts(texts []StagedFile) {
 		if s.module == "" && !ok {
 			r.brokenMods = append(r.brokenMods, f.Path)
 		}
-		for module, at := range r.moduleDirs {
-			if at == dir && module != s.module {
+		for module, dirs := range r.moduleDirs {
+			if module == s.module || !slices.Contains(dirs, dir) {
+				continue
+			}
+			if r.moduleDirs[module] = without(dirs, dir); len(dirs) == 1 {
 				delete(r.moduleDirs, module)
 				delete(r.goModules, module)
 			}
@@ -277,20 +260,34 @@ func (r *placer) takeGoTexts(texts []StagedFile) {
 	if len(r.modules) == 0 {
 		return
 	}
-	renamed := map[string]string{}
-	for pkg, dir := range r.goPackages {
-		for at := range r.modules {
-			if atOrUnder(path.Join(dir, "x"), at) {
-				delete(r.goPackages, pkg)
-				if name := r.goPackageOf(dir); name != "" {
-					renamed[name] = dir
+	var renamed []string
+	for pkg, dirs := range r.goPackages {
+		for _, dir := range dirs {
+			for at := range r.modules {
+				if atOrUnder(path.Join(dir, "x"), at) {
+					renamed = append(renamed, dir)
+					r.goPackages[pkg] = without(r.goPackages[pkg], dir)
+					break
 				}
-				break
 			}
 		}
 	}
-	for pkg, dir := range renamed {
-		r.goPackages[pkg] = dir
+	for _, dir := range renamed {
+		r.nameGoPackage(dir)
+	}
+}
+
+func without(dirs []string, dir string) []string {
+	return slices.DeleteFunc(slices.Clone(dirs), func(d string) bool { return d == dir })
+}
+
+// nameGoPackage gives the package in dir the name and the module it has now.
+func (r *placer) nameGoPackage(dir string) {
+	delete(r.goHomes, dir)
+	if name := r.goPackageOf(dir); name != "" {
+		r.addGoPackage(name, dir)
+		module, at := r.moduleOf(dir)
+		r.goHomes[dir] = goHome{module, at}
 	}
 }
 
@@ -380,7 +377,7 @@ func (r *placer) placeGo(ctx context.Context, l *ImportLink) error {
 	case view.broken != "" && !own:
 		pendingOn(view.broken)
 		return nil
-	case l.State == ImportLinked || r.placeInModule(l):
+	case l.State == ImportLinked || l.State == ImportUndecided || r.placeInModule(l, view):
 		return nil
 	}
 	// What go.mod requires and nothing here stands for is fetched. For the
@@ -393,7 +390,7 @@ func (r *placer) placeGo(ctx context.Context, l *ImportLink) error {
 	if err := r.walkModules(ctx); err != nil {
 		return err
 	}
-	if !r.placeInModule(l) && len(r.brokenMods) > 0 {
+	if !r.placeInModule(l, view) && len(r.brokenMods) > 0 {
 		pendingOn(r.brokenMods[0])
 	}
 	return nil
@@ -411,12 +408,23 @@ func (r *placer) hasGo(dir string) bool {
 	return r.goDirs[dir]
 }
 
-func (r *placer) placeInModule(l *ImportLink) bool {
+// placeInModule is about a package that is not there: it belongs in the file's
+// own module if that has the name, else in the one module that does.
+func (r *placer) placeInModule(l *ImportLink, view *goView) bool {
 	for m := l.Raw; m != "." && m != "/"; m = path.Dir(m) {
-		if dir, ok := r.moduleDirs[m]; ok {
-			meant(l, ImportUnresolved, path.Join(dir, strings.TrimPrefix(l.Raw, m)))
-			return true
+		dirs := r.moduleDirs[m]
+		if m == view.own {
+			dirs = []string{view.ownDir}
 		}
+		switch len(dirs) {
+		case 0:
+			continue
+		case 1:
+			meant(l, ImportUnresolved, path.Join(dirs[0], strings.TrimPrefix(l.Raw, m)))
+		default:
+			l.State, l.Target = ImportUndecided, ""
+		}
+		return true
 	}
 	return false
 }
@@ -439,6 +447,7 @@ func (r *placer) walkModules(ctx context.Context) error {
 	if r.walked {
 		return nil
 	}
+	known := maps.Clone(r.goModules)
 	for queue := []string{""}; len(queue) > 0; queue = queue[1:] {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -464,7 +473,7 @@ func (r *placer) walkModules(ctx context.Context) error {
 				continue
 			}
 			if text, there := r.goText(rel, true); there {
-				if s, _ := parseGoSettings(text); s.module != "" && !r.goModules[s.module] {
+				if s, _ := parseGoSettings(text); s.module != "" && !known[s.module] {
 					r.addModule(s.module, dir)
 				}
 			}

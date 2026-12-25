@@ -168,9 +168,7 @@ func (r *Report) gather(ctx context.Context, o Options) (arch.Graph, []source, i
 		switch l.State {
 		case ckg.ImportExternal:
 			c.External++
-		case ckg.ImportUnresolved:
-			c.Unresolved++
-		default:
+		case ckg.ImportLinked:
 			c.Linked++
 			if l.File != l.Target {
 				linked[[2]string{l.File, l.Target}] = true
@@ -184,6 +182,8 @@ func (r *Report) gather(ctx context.Context, o Options) (arch.Graph, []source, i
 				From: from, To: l.Target, At: arch.Place{File: l.File, Line: l.Line},
 				TypeOnly: l.TypeOnly, Lazy: l.Lazy, Test: isTestFile(l.File),
 			})
+		default: // meant for the project, and nobody can say for what in it
+			c.Unresolved++
 		}
 		r.Coverage[l.Language] = c
 	}
