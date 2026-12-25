@@ -5,6 +5,9 @@ import "strings"
 // Anthropic rejects a thinking budget below 1024 tokens.
 const minThinkingBudget = 1024
 
+// ReasoningEfforts are the effort levels there are, from the least to the most.
+var ReasoningEfforts = []string{"minimal", "low", "medium", "high", "xhigh", "max"}
+
 // effortBudgets maps an effort level to a thinking budget, for the providers
 // that take a number instead of a word. The steps are deliberately coarse:
 // this is a dial, not a tuning parameter.
@@ -13,6 +16,7 @@ var effortBudgets = map[string]int{
 	"low":     2048,
 	"medium":  8192,
 	"high":    16384,
+	"xhigh":   24576,
 	"max":     32768,
 }
 
@@ -183,14 +187,46 @@ func claudeVersion(model string) (major, minor int, ok bool) {
 	return 0, 0, false
 }
 
+// anthropicBudget is the thinking budget and the max_tokens of a request to a
+// model that takes {type:"enabled"}. The budget has to be 1024 at least and
+// below max_tokens, and max_tokens no more than the model can put out: 32000 for
+// Opus 4 and 4.1, 64000 for the 4.5 models. So max_tokens grows to leave room for
+// the answer, and where the model does not allow that the budget is cut.
+func anthropicBudget(r *ReasoningConfig, model string, maxTokens int) (budget, max int) {
+	budget, max = r.budget(), maxTokens
+	if budget <= 0 {
+		return 0, max
+	}
+	if max <= budget {
+		max += budget
+	}
+	if mi, ok := LookupModelInfo(model); ok && mi.MaxOutput > 0 && max > mi.MaxOutput {
+		max = mi.MaxOutput
+		if most := max - min(maxTokens, max/2); budget > most {
+			budget = most
+		}
+	}
+	if budget < minThinkingBudget {
+		return 0, maxTokens
+	}
+	return budget, max
+}
+
 // anthropicEffort maps the configured effort onto Anthropic's levels (low,
-// medium, high, xhigh, max). A budget alone picks the nearest level.
-func anthropicEffort(r *ReasoningConfig) string {
+// medium, high, xhigh, max). A budget alone picks the nearest level. xhigh came
+// with 4.7: 4.6 and Mythos Preview have max and no xhigh.
+func anthropicEffort(r *ReasoningConfig, model string) string {
 	switch e := r.effort(); e {
 	case "":
 		return effortFor(r.budget())
 	case "minimal":
 		return "low"
+	case "xhigh":
+		major, minor, ok := claudeVersion(model)
+		if major == 4 && minor == 6 || !ok && strings.Contains(strings.ToLower(model), "mythos-preview") {
+			return "high"
+		}
+		return e
 	default:
 		return e
 	}

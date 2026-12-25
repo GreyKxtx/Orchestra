@@ -56,6 +56,21 @@ func (f *FallbackClient) ActiveProvider() string {
 	return f.primaryName
 }
 
+// FallbackInUse reports whether the stack c has gone over to its fallback, with
+// the names of the two providers.
+func FallbackInUse(c Client) (from, to string, moved bool) {
+	walkStack(c, func(l Client) bool {
+		f, ok := l.(*FallbackClient)
+		if ok {
+			f.mu.Lock()
+			from, to, moved = f.primaryName, f.secondaryName, f.switched
+			f.mu.Unlock()
+		}
+		return ok
+	})
+	return from, to, moved
+}
+
 // active returns the client to try first, and whether a failover is still
 // available.
 func (f *FallbackClient) active() (Client, bool) {

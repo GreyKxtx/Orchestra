@@ -1,9 +1,11 @@
 package llm
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"testing"
+	"time"
 )
 
 func TestSetAuthHeader_PrefersTokenSourceOverAPIKey(t *testing.T) {
@@ -13,7 +15,7 @@ func TestSetAuthHeader_PrefersTokenSourceOverAPIKey(t *testing.T) {
 		TokenSource: func() (string, error) { return "fresh-bearer", nil },
 	})
 	h := http.Header{}
-	if err := c.setAuthHeader(h); err != nil {
+	if err := c.setAuthHeader(context.Background(), h); err != nil {
 		t.Fatalf("setAuthHeader: %v", err)
 	}
 	if got := h.Get("Authorization"); got != "Bearer fresh-bearer" {
@@ -24,7 +26,7 @@ func TestSetAuthHeader_PrefersTokenSourceOverAPIKey(t *testing.T) {
 func TestSetAuthHeader_FallsBackToAPIKeyWithoutTokenSource(t *testing.T) {
 	c := NewOpenAIClient(LLMConfig{APIBase: "https://api.example.com/v1", APIKey: "static-key"})
 	h := http.Header{}
-	if err := c.setAuthHeader(h); err != nil {
+	if err := c.setAuthHeader(context.Background(), h); err != nil {
 		t.Fatalf("setAuthHeader: %v", err)
 	}
 	if got := h.Get("Authorization"); got != "Bearer static-key" {
@@ -40,7 +42,7 @@ func TestSetAuthHeader_SurfacesTokenSourceFailure(t *testing.T) {
 		TokenSource: func() (string, error) { return "", boom },
 	})
 	h := http.Header{}
-	err := c.setAuthHeader(h)
+	err := c.setAuthHeader(context.Background(), h)
 	if err == nil {
 		t.Fatal("expected the token source's error to surface")
 	}
@@ -65,7 +67,7 @@ func TestSetAuthHeader_AzureUsesAPIKeyHeaderWithTokenSource(t *testing.T) {
 		TokenSource: func() (string, error) { return "fresh-bearer", nil },
 	})
 	h := http.Header{}
-	if err := c.setAuthHeader(h); err != nil {
+	if err := c.setAuthHeader(context.Background(), h); err != nil {
 		t.Fatalf("setAuthHeader: %v", err)
 	}
 	if got := h.Get("api-key"); got != "fresh-bearer" {
@@ -85,7 +87,7 @@ func TestAnthropicClient_UsesTokenSourceForAPIKeyHeader(t *testing.T) {
 	if c.tokenSource == nil {
 		t.Fatal("constructor must carry TokenSource onto the client")
 	}
-	got, err := resolveBearer(c.tokenSource, c.apiKey)
+	got, err := resolveBearer(context.Background(), c.tokenSource, c.apiKey)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,5 +108,26 @@ func TestDiscoverAndApplyLimits_CarriesTheTokenSource(t *testing.T) {
 	_, _ = c.DiscoverAndApplyLimits(t.Context())
 	if !called {
 		t.Fatal("DiscoverAndApplyLimits must pass the client's token source through")
+	}
+}
+
+// A token command may run for minutes; a turn that was stopped does not wait.
+func TestResolveBearer_TheWaitForATokenEndsWithTheCall(t *testing.T) {
+	never := make(chan struct{})
+	defer close(never)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	done := make(chan error, 1)
+	go func() {
+		_, err := resolveBearer(ctx, func() (string, error) { <-never; return "late", nil }, "static")
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("err = %v, want the cancel", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the call went on waiting for the token")
 	}
 }

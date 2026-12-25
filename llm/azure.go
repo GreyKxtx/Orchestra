@@ -1,6 +1,7 @@
 package llm
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -60,15 +61,28 @@ func (c *OpenAIClient) azureChatCompletionsURL() (string, error) {
 // static key, and its failure is never masked by falling back to that key --
 // the user replaced it on purpose, and sending it anyway would put a
 // credential they believe is retired back on the wire.
-func resolveBearer(tokenSource func() (string, error), apiKey string) (string, error) {
-	if tokenSource != nil {
-		tok, err := tokenSource()
-		if err != nil {
-			return "", err
-		}
-		return strings.TrimSpace(tok), nil
+//
+// A token source may run a command for minutes and knows no context, so the wait
+// for it ends with ctx; what it brings is kept by the source for the next call.
+func resolveBearer(ctx context.Context, tokenSource func() (string, error), apiKey string) (string, error) {
+	if tokenSource == nil {
+		return apiKey, nil
 	}
-	return apiKey, nil
+	type answer struct {
+		tok string
+		err error
+	}
+	got := make(chan answer, 1)
+	go func() {
+		tok, err := tokenSource()
+		got <- answer{strings.TrimSpace(tok), err}
+	}()
+	select {
+	case <-ctx.Done():
+		return "", ctx.Err()
+	case a := <-got:
+		return a.tok, a.err
+	}
 }
 
 // setAuthHeader applies the endpoint's authentication scheme. Azure OpenAI
@@ -78,8 +92,8 @@ func resolveBearer(tokenSource func() (string, error), apiKey string) (string, e
 // It returns an error when a configured token source cannot produce a
 // credential, so a failed refresh surfaces as a request error rather than an
 // unauthenticated call the server answers with a confusing 401.
-func (c *OpenAIClient) setAuthHeader(h http.Header) error {
-	cred, err := resolveBearer(c.tokenSource, c.apiKey)
+func (c *OpenAIClient) setAuthHeader(ctx context.Context, h http.Header) error {
+	cred, err := resolveBearer(ctx, c.tokenSource, c.apiKey)
 	if err != nil {
 		return fmt.Errorf("resolve credential for %s: %w", c.baseURL, err)
 	}

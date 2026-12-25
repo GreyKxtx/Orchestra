@@ -307,7 +307,7 @@ func (r *Runner) modelOf(s *skills.Skill) (childModel, error) {
 		m.provider, m.name = c.ProviderLabel, c.ModelLabel
 	case c.FixedClient:
 		if c.Cfg != nil && s.Provider != "" {
-			if p, ok := c.Cfg.FindProvider(s.Provider); ok {
+			if p, ok := c.Cfg.Project().FindProvider(s.Provider); ok {
 				m.endpoint = p
 			}
 		}

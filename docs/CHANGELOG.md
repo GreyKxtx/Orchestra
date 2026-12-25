@@ -27,7 +27,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Two chats work at once on two models.** The context window, the compaction and the subagents of each go by its own.
 - **A provider that is gone is named.** The message is refused with the reason; no other provider is asked instead.
 - **The list of models says what is known of each**: a name, the price, images, tools, reasoning, and whether it runs locally. What is not known is left out.
-- **A switch to the fallback provider is said in the chat's events** (`provider_switched`), once.
+- **A switch to the fallback provider is said in the chat's events** (`provider_switched`), once in every chat it concerns. Choosing the provider again asks it again.
+- **A project's file cannot quietly move a provider you chose for a chat.** If it gives the name another address than your own settings do, the message is refused until you trust the project or choose another provider. Run `orchestra trust` once in a project whose providers you wrote into its file by hand.
+- **The effort `xhigh` works with Claude models up to 4.6**, and the thinking budget stays within what the model can put out.
 
 ### Added — the state of a project (2026-12)
 

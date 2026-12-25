@@ -23,6 +23,8 @@ machine — MCP servers, hooks, lsp.servers, exec.confirm/allow, web.confirm,
 permission allow rules, auth token commands, and an api_base that would receive
 your key — take effect only once you trust the workspace. A clone of someone
 else's repository brings its config along; nothing in it runs until you say so.
+A provider chosen for a chat is asked at an address the project gives it only
+then, too, with a key or without.
 
 orchestra trust            record the current settings as trusted
 orchestra trust --status   show what is ignored until then

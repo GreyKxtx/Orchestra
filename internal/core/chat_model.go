@@ -27,18 +27,14 @@ import (
 // by the function runtime.set_model takes it by, with the same rules for which
 // key goes to which address.
 
-// reasoningEfforts are the words a chat may choose; what a provider makes of
-// one is the client's.
-var reasoningEfforts = []string{"minimal", "low", "medium", "high", "xhigh", "max"}
-
 const (
 	// chatLimitsTimeout bounds the ask for the window of a chat's model, which
 	// its turn waits for: the window decides how the turn is cut.
 	chatLimitsTimeout = 4 * time.Second
 	// chatLimitsAgain is when a server that did not answer is asked again.
 	chatLimitsAgain = time.Minute
-	// maxChatModels bounds the clients that are kept. A chat whose client is
-	// gone gets a new one.
+	// maxChatModels bounds the clients that are kept. The one that was used
+	// longest ago goes; a chat whose client is gone gets a new one.
 	maxChatModels = 32
 )
 
@@ -48,6 +44,46 @@ const (
 type chatModels struct {
 	mu   sync.Mutex
 	made map[sessionfile.ModelChoice]*chatModel
+	used map[sessionfile.ModelChoice]uint64 // when: a count of the uses
+	uses uint64
+}
+
+// get is what was made for the choice, nil for nothing.
+func (s *chatModels) get(choice sessionfile.ModelChoice) *chatModel {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	m := s.made[choice]
+	if m != nil {
+		s.uses++
+		s.used[choice] = s.uses
+	}
+	return m
+}
+
+// put keeps m for the choice in the place of was. When another turn was first,
+// with the same config, what it made is returned: one client for both.
+func (s *chatModels) put(choice sessionfile.ModelChoice, was, m *chatModel) *chatModel {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if now := s.made[choice]; now != was && now != nil && now.project == m.project {
+		return now
+	}
+	if s.made == nil {
+		s.made, s.used = map[sessionfile.ModelChoice]*chatModel{}, map[sessionfile.ModelChoice]uint64{}
+	}
+	if _, there := s.made[choice]; !there && len(s.made) >= maxChatModels {
+		oldest := choice
+		for c := range s.made {
+			if oldest == choice || s.used[c] < s.used[oldest] {
+				oldest = c
+			}
+		}
+		delete(s.made, oldest)
+		delete(s.used, oldest)
+	}
+	s.uses++
+	s.made[choice], s.used[choice] = m, s.uses
+	return m
 }
 
 // chatModel is one choice made up. It is not changed once it is kept.
@@ -66,8 +102,8 @@ type chatModel struct {
 func (c *Core) chosenModel(has sessionfile.ModelChoice, p SessionMessageParams) (sessionfile.ModelChoice, error) {
 	if p.ReasoningEffort != nil {
 		effort := strings.ToLower(strings.TrimSpace(*p.ReasoningEffort))
-		if effort != "" && !slices.Contains(reasoningEfforts, effort) {
-			return has, protocol.NewError(protocol.InvalidParams, fmt.Sprintf("unknown reasoning_effort %q (want %s)", effort, strings.Join(reasoningEfforts, "|")), nil)
+		if effort != "" && !slices.Contains(llm.ReasoningEfforts, effort) {
+			return has, protocol.NewError(protocol.InvalidParams, fmt.Sprintf("unknown reasoning_effort %q (want %s)", effort, strings.Join(llm.ReasoningEfforts, "|")), nil)
 		}
 		has.ReasoningEffort = effort
 	}
@@ -92,7 +128,7 @@ func (c *Core) chosenModel(has sessionfile.ModelChoice, p SessionMessageParams) 
 	if provider == "" {
 		// By its name: a model of this provider says nothing to the one the
 		// project may move to.
-		provider = providerInUse(project)
+		provider = project.EntryInUse()
 	}
 	if provider != "" {
 		provider = project.EntryName(provider)
@@ -118,22 +154,6 @@ func (c *Core) chosenModel(has sessionfile.ModelChoice, p SessionMessageParams) 
 	return out, nil
 }
 
-// providerInUse is the name the project's provider can be found by when it is
-// no longer the one in use. An entry of the same name may be for another
-// address; then it is the entry that has llm's.
-func providerInUse(cfg *config.ProjectConfig) string {
-	name := strings.TrimSpace(cfg.LLM.Provider)
-	if name == "" || !cfg.EntryElsewhere(cfg.EntryName(name)) {
-		return name
-	}
-	for _, n := range slices.Sorted(maps.Keys(cfg.Providers)) {
-		if normaliseAPIBase(cfg.Providers[n].APIBase) == normaliseAPIBase(cfg.LLM.APIBase) {
-			return n
-		}
-	}
-	return name
-}
-
 // providerUnavailable refuses a turn whose provider cannot be had. It names the
 // provider; another one is never taken instead.
 func providerUnavailable(name, why string) error {
@@ -141,17 +161,43 @@ func providerUnavailable(name, why string) error {
 		map[string]any{"reason": "provider_unavailable", "provider": name})
 }
 
-// forChat is c with the model a chat chose; c, a pinned core, when it chose
-// none.
-func (c *Core) forChat(ctx context.Context, choice sessionfile.ModelChoice) (*Core, error) {
+// needsTrust is providerUnavailable where trusting the workspace is a way on.
+func needsTrust(name, why string) error {
+	return protocol.NewError(protocol.InvalidParams, fmt.Sprintf("the provider %q chosen for this chat is not available: %s. Nothing was sent. Trust this project (`orchestra trust` or its settings) or choose another provider", name, why),
+		map[string]any{"reason": "provider_unavailable", "provider": name, "needs_trust": true})
+}
+
+// chatView is c with the config of a chat that made the choice and the
+// project's client: what a turn is read by before it is the session's. A choice
+// that cannot be had is refused here; nobody is asked for anything.
+func (c *Core) chatView(choice sessionfile.ModelChoice) (*Core, error) {
 	if choice == (sessionfile.ModelChoice{}) {
 		return c, nil
 	}
-	c.chats.mu.Lock()
-	was := c.chats.made[choice]
-	c.chats.mu.Unlock()
+	cfg, _, err := c.chatConfig(choice)
+	if err != nil {
+		return nil, err
+	}
+	view := *c
+	view.cfg = cfg
+	return &view, nil
+}
+
+// forChat is c with the model a chat chose; c, a pinned core, when it chose
+// none. named says that the person has just named it: a client that has gone over
+// to its fallback is then left for a new one, which asks the provider again.
+// The ask for the model's window ends with ctx.
+func (c *Core) forChat(ctx context.Context, choice sessionfile.ModelChoice, named bool) (*Core, error) {
+	if choice == (sessionfile.ModelChoice{}) {
+		return c, nil
+	}
+	was := c.chats.get(choice)
 	due := was != nil && !was.askAgain.IsZero() && time.Now().After(was.askAgain)
-	if was != nil && was.project == c.cfg && !due {
+	moved := false
+	if was != nil && named {
+		_, _, moved = llm.FallbackInUse(was.client)
+	}
+	if was != nil && was.project == c.cfg && !due && !moved {
 		return c.on(was), nil
 	}
 
@@ -164,6 +210,9 @@ func (c *Core) forChat(ctx context.Context, choice sessionfile.ModelChoice) (*Co
 		// A setting that has nothing to do with it was changed: the client
 		// stays, and with it the fallback it may have moved to.
 		m.client, m.limits, m.askAgain = was.client, was.limits, was.askAgain
+		if moved {
+			m.client = nil
+		}
 	}
 	if own && (m.client == nil || due) {
 		lim, answered := c.chatLimits(ctx, cfg.LLM)
@@ -172,6 +221,9 @@ func (c *Core) forChat(ctx context.Context, choice sessionfile.ModelChoice) (*Co
 		}
 		if m.askAgain = (time.Time{}); !answered {
 			m.askAgain = time.Now().Add(chatLimitsAgain)
+			if m.limits != (llm.ModelLimits{}) {
+				lim = m.limits // what it said when it answered
+			}
 		}
 		if lim != m.limits {
 			m.client, m.limits = nil, lim
@@ -185,16 +237,7 @@ func (c *Core) forChat(ctx context.Context, choice sessionfile.ModelChoice) (*Co
 		m.client = llm.BuildClient(cfg.LLM, chatRegistry(cfg), c.newLLMLogger())
 	}
 
-	c.chats.mu.Lock()
-	defer c.chats.mu.Unlock()
-	if now := c.chats.made[choice]; now != was && now != nil && now.project == m.project {
-		return c.on(now), nil // another turn was first; one client for both
-	}
-	if c.chats.made == nil || len(c.chats.made) >= maxChatModels {
-		c.chats.made = map[sessionfile.ModelChoice]*chatModel{}
-	}
-	c.chats.made[choice] = m
-	return c.on(m), nil
+	return c.on(c.chats.put(choice, was, m)), nil
 }
 
 // on is the view of c with m in the place of the project's llm:.
@@ -259,7 +302,7 @@ func (c *Core) chatConfig(choice sessionfile.ModelChoice) (cfg *config.ProjectCo
 		cfg.LLM.Reasoning = &llm.ReasoningConfig{Effort: choice.ReasoningEffort}
 	}
 	if choice.Provider != "" {
-		if err := mayBeAsked(cfg, choice.Provider); err != nil {
+		if err := mayBeAsked(cfg, choice.Provider, !other); err != nil {
 			return nil, false, err
 		}
 	}
@@ -276,17 +319,23 @@ func takeTraits(l *config.LLMConfig, entry config.LLMConfig) {
 	}
 }
 
-// mayBeAsked refuses a provider that would be asked without the credential it
-// needs, and one whose settings the project states and nobody has trusted.
-func mayBeAsked(cfg *config.ProjectConfig, name string) error {
+// mayBeAsked refuses a provider that would be asked at an address the project
+// gave its name and nobody has trusted, one whose settings are not in effect for
+// want of trust, and one that would be asked without the credential it needs.
+// inUse: it is the provider of the project's llm:. It runs no token command: the
+// first request does, and the turn can be cancelled then.
+func mayBeAsked(cfg *config.ProjectConfig, name string, inUse bool) error {
 	l := cfg.LLM
+	if !cfg.ChatMayAsk(name, l.APIBase, inUse) {
+		return needsTrust(name, "this project's file gives it an address that your own settings do not, and nobody has trusted that")
+	}
 	if strings.TrimSpace(l.APIKey) != "" || l.Auth != nil {
 		return nil
 	}
 	if trust := cfg.Trust(); trust.Enforced && !trust.Trusted {
 		prefix := "providers." + strings.ToLower(cfg.EntryName(name)) + "."
 		if slices.ContainsFunc(trust.Ignored, func(s string) bool { return strings.HasPrefix(strings.ToLower(s), prefix) }) {
-			return providerUnavailable(name, "this workspace is not trusted, and its settings for the provider are not in effect")
+			return needsTrust(name, "this workspace is not trusted, and its settings for the provider are not in effect")
 		}
 	}
 	if l.TokenSource != nil {
@@ -295,8 +344,10 @@ func mayBeAsked(cfg *config.ProjectConfig, name string) error {
 		}
 		return nil
 	}
-	if cat, ok := llm.FindCatalogProvider(name); ok && llm.KeyRequired(cat, l.APIBase) {
-		return providerUnavailable(name, "it has no API key")
+	for _, n := range []string{name, l.Provider} { // an entry may have a name of its own
+		if cat, ok := llm.FindCatalogProvider(n); ok && llm.KeyRequired(cat, l.APIBase) {
+			return providerUnavailable(name, "it has no API key")
+		}
 	}
 	return nil
 }

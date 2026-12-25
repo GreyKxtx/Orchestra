@@ -31,7 +31,7 @@ func DiscoverModelLimits(ctx context.Context, cfg LLMConfig) (ModelLimits, error
 		defer cancel()
 	}
 
-	cred, err := resolveBearer(cfg.TokenSource, cfg.APIKey)
+	cred, err := resolveBearer(ctx, cfg.TokenSource, cfg.APIKey)
 	if err != nil {
 		return ModelLimits{}, fmt.Errorf("resolve credential for %s: %w", base, err)
 	}

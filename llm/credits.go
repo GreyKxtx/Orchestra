@@ -39,7 +39,7 @@ func FetchCredits(ctx context.Context, cfg LLMConfig) (*Credits, error) {
 	if !SupportsCredits(cfg) {
 		return nil, fmt.Errorf("provider does not expose a credits API")
 	}
-	key, err := resolveBearer(cfg.TokenSource, cfg.APIKey)
+	key, err := resolveBearer(ctx, cfg.TokenSource, cfg.APIKey)
 	if err != nil {
 		return nil, err
 	}

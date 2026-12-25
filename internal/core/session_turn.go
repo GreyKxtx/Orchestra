@@ -262,7 +262,7 @@ func (t *sessionTurn) resolve(ctx context.Context) error {
 		access = t.recorded.resumedLevel(access)
 	}
 	t.access = access
-	if err := t.chooseModel(ctx); err != nil {
+	if err := t.chooseModel(); err != nil {
 		return err
 	}
 	c = t.c
@@ -284,10 +284,11 @@ func (t *sessionTurn) resolve(ctx context.Context) error {
 	return err
 }
 
-// chooseModel puts the chat's model into c. It comes before the message is read:
-// whether images go along is the model's to say. The session is not this turn's
-// yet, so open looks at what it has again.
-func (t *sessionTurn) chooseModel(ctx context.Context) error {
+// chooseModel puts the config of the chat's model into c. It comes before the
+// message is read: whether images go along is the model's to say. The session is
+// not this turn's yet, so open looks at what it has again, and nothing that
+// takes time is done here: session.cancel would not end it (begin).
+func (t *sessionTurn) chooseModel() error {
 	var has sessionfile.ModelChoice
 	if sess, err := t.c.sessions.GetOrLoad(t.c.workspaceRoot, t.params.SessionID); err == nil { // claim reports it
 		sess.Lock()
@@ -298,7 +299,7 @@ func (t *sessionTurn) chooseModel(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	t.c, err = t.c.forChat(ctx, choice)
+	t.c, err = t.c.chatView(choice)
 	return err
 }
 
@@ -489,7 +490,8 @@ func (t *sessionTurn) begin() (leave func(), err error) {
 	if err != nil {
 		return nil, err
 	}
-	c, err := t.c.pinned().forChat(t.ctx, t.choice)
+	named := func(s *string) bool { return s != nil && strings.TrimSpace(*s) != "" }
+	c, err := t.c.pinned().forChat(t.ctx, t.choice, named(t.params.Provider) || named(t.params.Model))
 	if err != nil {
 		leave()
 		return nil, err

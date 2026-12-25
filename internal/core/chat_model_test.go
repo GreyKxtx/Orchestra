@@ -385,8 +385,15 @@ func TestChatModel_AStrangersProjectGetsNoKey(t *testing.T) {
 	if got := mine.chats(); modelsOf(got) != "mo" || got[0].key != "made-up-other" {
 		t.Fatalf("got %+v", got)
 	}
-	// The stranger's own server is asked as an agent of the project would ask
-	// it: without a key of the user's.
+	// The stranger's own server is asked once the project is trusted, and even
+	// then without a key of the user's.
+	refused(t, c, id, msg{provider: word("shop")}, `"shop"`, "trust")
+	if n := len(theirs.chats()); n != 0 {
+		t.Fatalf("%d requests went to it", n)
+	}
+	if _, err := c.WorkspaceTrust(context.Background(), WorkspaceTrustParams{}); err != nil {
+		t.Fatal(err)
+	}
 	msg{provider: word("shop")}.must(t, c, id)
 	theirs.mu.Lock()
 	defer theirs.mu.Unlock()

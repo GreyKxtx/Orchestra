@@ -37,6 +37,7 @@ type Session struct {
 	marks      sessionfile.Marks // title, pinned, archived
 	model      string
 	choice     sessionfile.ModelChoice // the chat's own model
+	switched   map[string]string       // the fallback that answered in the last turn, by the provider it stands in for
 	uiMessages []sessionfile.UIMessage
 	// turnRows is the running turn's part of uiMessages, while it is recorded:
 	// what the turn has said when that changed since the last call. Whatever
@@ -334,6 +335,14 @@ func (s *Session) ModelChoice() sessionfile.ModelChoice { return s.choice }
 
 // SetModelChoice replaces it. Must be called with lock held.
 func (s *Session) SetModelChoice(c sessionfile.ModelChoice) { s.choice = c }
+
+// Switched is the provider that answered in the chat's last turn in the place of
+// from, "" when from did. The chat was told of it. Must be called with lock held.
+func (s *Session) Switched(from string) string { return s.switched[from] }
+
+// SetSwitched replaces them all, at the end of a turn. Must be called with lock
+// held.
+func (s *Session) SetSwitched(by map[string]string) { s.switched = by }
 
 // UIMessages returns a copy of the UI chat projection, a running turn's answer
 // so far included. Must be called with lock held.

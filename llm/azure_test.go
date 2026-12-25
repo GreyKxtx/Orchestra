@@ -1,6 +1,7 @@
 package llm
 
 import (
+	"context"
 	"net/http"
 	"testing"
 )
@@ -60,7 +61,7 @@ func TestAzure_UsesApiKeyHeaderNotBearer(t *testing.T) {
 		Provider: "azure", APIBase: "https://r.openai.azure.com", Model: "gpt-4o", APIKey: "secret",
 	})
 	h := http.Header{}
-	if err := c.setAuthHeader(h); err != nil {
+	if err := c.setAuthHeader(context.Background(), h); err != nil {
 		t.Fatalf("setAuthHeader: %v", err)
 	}
 	if got := h.Get("api-key"); got != "secret" {
@@ -74,7 +75,7 @@ func TestAzure_UsesApiKeyHeaderNotBearer(t *testing.T) {
 func TestNonAzure_KeepsBearerAuth(t *testing.T) {
 	c := NewOpenAIClient(LLMConfig{APIBase: "https://api.openai.com/v1", Model: "gpt-4o", APIKey: "secret"})
 	h := http.Header{}
-	if err := c.setAuthHeader(h); err != nil {
+	if err := c.setAuthHeader(context.Background(), h); err != nil {
 		t.Fatalf("setAuthHeader: %v", err)
 	}
 	if got := h.Get("Authorization"); got != "Bearer secret" {

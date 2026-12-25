@@ -164,6 +164,7 @@ func (l *agentLaunch) Close() {
 	// collecting, workers relayed from a Lead's batch — stop with the turn
 	// instead of editing the workspace after it has been reported done.
 	l.closeTasks()
+	l.prep.keepSwitches()
 	// The run's agents are gone with it; what they were given (a directory's
 	// ORCHESTRA.md) is forgotten so the memo does not carry every run the
 	// core ever served.
@@ -290,7 +291,7 @@ type turnPrep struct {
 	childCfg                  tasks.ChildAgentConfig
 	taskRunner                *tasks.TaskRunner
 
-	// switches are the moves to a fallback the client has heard of.
+	// switches are the fallbacks the turn ran on.
 	switches sync.Map
 }
 
@@ -302,12 +303,49 @@ func (p *turnPrep) watchSwitch(ctx context.Context) context.Context {
 	if p == nil || p.spec.OnEvent == nil {
 		return ctx
 	}
-	return llm.WithSwitchObserver(ctx, func(from, to, _ string) {
-		moved := wire.ProviderSwitched{From: from, To: to, Reason: wire.SwitchUnreachable}
-		if _, said := p.switches.LoadOrStore(moved, true); !said {
-			p.spec.OnEvent(wire.NotifyAgentEvent, p.env.stamp(wire.AgentEvent{Type: wire.EventProviderSwitched, Data: moved}, nil))
+	return llm.WithSwitchObserver(ctx, func(from, to, _ string) { p.saySwitched(from, to) })
+}
+
+// saySwitched tells the turn's client that to answers in the place of from, once
+// in a turn, and not when the chat's last turn ran like that already.
+func (p *turnPrep) saySwitched(from, to string) {
+	moved := wire.ProviderSwitched{From: from, To: to, Reason: wire.SwitchUnreachable}
+	if _, seen := p.switches.LoadOrStore(moved, true); seen {
+		return
+	}
+	if s := p.spec.Session; s != nil {
+		s.Lock()
+		told := s.Switched(from) == to
+		s.Unlock()
+		if told {
+			return
 		}
+	}
+	p.spec.OnEvent(wire.NotifyAgentEvent, p.env.stamp(wire.AgentEvent{Type: wire.EventProviderSwitched, Data: moved}, nil))
+}
+
+// beginsMoved is for a turn whose client has gone over to its fallback already:
+// another chat's call met the outage, and nothing will move in this turn.
+func (p *turnPrep) beginsMoved(client llm.Client) {
+	if from, to, moved := llm.FallbackInUse(client); moved && p.spec.OnEvent != nil {
+		p.saySwitched(from, to)
+	}
+}
+
+// keepSwitches leaves to the chat's next turn what this one ran on.
+func (p *turnPrep) keepSwitches() {
+	if p == nil || p.spec.Session == nil || p.spec.OnEvent == nil {
+		return
+	}
+	by := map[string]string{}
+	p.switches.Range(func(k, _ any) bool {
+		moved := k.(wire.ProviderSwitched)
+		by[moved.From] = moved.To
+		return true
 	})
+	p.spec.Session.Lock()
+	p.spec.Session.SetSwitched(by)
+	p.spec.Session.Unlock()
 }
 
 func (c *Core) prepareAgentLaunch(ctx context.Context, spec agentLaunchSpec) (launch *agentLaunch, retErr error) {
@@ -601,6 +639,7 @@ func (c *Core) resolveTurnAgent(p *turnPrep) error {
 	if turnClient != nil && llm.HasNoModel(turnClient) {
 		return protocol.NewError(protocol.InvalidLLMOutput, llm.ErrNoModel.Error(), map[string]any{"reason": "no_model"})
 	}
+	p.beginsMoved(turnClient)
 	return nil
 }
 

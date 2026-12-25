@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"sort"
 	"strings"
@@ -69,6 +70,10 @@ type trustedEntry struct {
 	// Shell is the user's own shell switch for this workspace: shellAllow,
 	// shellAsk or "" (never set) — see SetShellAllowed.
 	Shell string `json:"shell,omitempty"`
+	// Addresses are where the providers went when the user trusted the
+	// workspace or saved them through Orchestra (chat_address.go). null: from
+	// before they were kept.
+	Addresses map[string]string `json:"addresses"`
 }
 
 func trustStorePath() string {
@@ -148,15 +153,28 @@ func trustEnforced() bool {
 // TrustWorkspace records the current dangerous slice of the project at
 // configPath as trusted.
 func TrustWorkspace(configPath string) (WorkspaceTrust, error) {
-	g, err := evaluateWorkspaceTrust(configPath)
+	l, err := readLayers(configPath)
 	if err != nil {
 		return WorkspaceTrust{}, err
 	}
-	if g.trust.Hash == "" {
-		g.trust.Trusted = true
-		return g.trust, nil
+	g, err := l.evaluateTrust()
+	if err != nil {
+		return WorkspaceTrust{}, err
 	}
-	if err := recordTrust(configPath, g.trust.Hash); err != nil {
+	at, err := l.providerAddresses()
+	if err != nil {
+		return WorkspaceTrust{}, err
+	}
+	err = recordTrust(configPath, func(e trustedEntry) trustedEntry {
+		if g.trust.Hash != "" {
+			e.Hash = g.trust.Hash
+		}
+		if len(at) > 0 || e.Hash != "" {
+			e.Addresses = at
+		}
+		return e
+	})
+	if err != nil {
 		return WorkspaceTrust{}, err
 	}
 	g.trust.Trusted = true
@@ -170,15 +188,15 @@ func UntrustWorkspace(configPath string) error {
 	return updateTrustStore(configPath, func(trustedEntry) trustedEntry { return trustedEntry{} })
 }
 
-// recordTrust stores hash as the workspace's trusted slice; "" forgets the
-// one stored.
-func recordTrust(configPath, hash string) error {
-	err := updateTrustStore(configPath, func(e trustedEntry) trustedEntry {
-		if e.Hash == hash {
+// recordTrust changes what the user trusts of the workspace; another hash is
+// stored with the time.
+func recordTrust(configPath string, change func(trustedEntry) trustedEntry) error {
+	err := updateTrustStore(configPath, func(was trustedEntry) trustedEntry {
+		e := change(was)
+		if e.Hash == was.Hash {
 			return e
 		}
-		e.Hash, e.TrustedAt = hash, ""
-		if hash != "" {
+		if e.TrustedAt = ""; e.Hash != "" {
 			e.TrustedAt = time.Now().UTC().Format(time.RFC3339)
 		}
 		return e
@@ -207,9 +225,9 @@ func updateTrustStore(configPath string, change func(trustedEntry) trustedEntry)
 	old, had := st.Workspaces[key]
 	next := change(old)
 	switch {
-	case next == old:
+	case reflect.DeepEqual(next, old):
 		return nil
-	case next == (trustedEntry{}):
+	case reflect.DeepEqual(next, trustedEntry{}):
 		if !had {
 			return nil
 		}
@@ -275,7 +293,19 @@ func (l configLayers) trustWithProject(data []byte) (hash string, vouched bool, 
 	if err != nil {
 		return "", false, err
 	}
-	return hash, true, recordTrust(l.configPath, hash)
+	from, err := was.providerAddresses()
+	if err != nil {
+		return "", false, err
+	}
+	to, err := l.providerAddresses()
+	if err != nil {
+		return "", false, err
+	}
+	return hash, true, recordTrust(l.configPath, func(e trustedEntry) trustedEntry {
+		e.Addresses = e.savedAddresses(from, to)
+		e.Hash = hash
+		return e
+	})
 }
 
 // WorkspaceTrustStatus reports whether the project at configPath is trusted

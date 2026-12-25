@@ -150,3 +150,21 @@ func TestFallback_NotifiesOnce(t *testing.T) {
 		t.Errorf("switches = %v, want one vllm→openrouter", switches)
 	}
 }
+
+// Whoever hands out a client finds the move under the layers around it.
+func TestFallbackInUse_LooksUnderTheOtherLayers(t *testing.T) {
+	fb := NewFallbackClient(&scriptedClient{err: unreachable()}, "vllm", &scriptedClient{label: "secondary"}, "openrouter")
+	stack := NewRouterClient(fb, &scriptedClient{}, 0)
+	if _, _, moved := FallbackInUse(stack); moved {
+		t.Fatal("moved before the primary was asked")
+	}
+	if _, err := fb.Complete(context.Background(), CompleteRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	if from, to, moved := FallbackInUse(stack); !moved || from != "vllm" || to != "openrouter" {
+		t.Fatalf("moved %v, %s → %s; want vllm → openrouter", moved, from, to)
+	}
+	if _, _, moved := FallbackInUse(&scriptedClient{}); moved {
+		t.Fatal("a client without a fallback moved")
+	}
+}

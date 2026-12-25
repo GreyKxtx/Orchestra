@@ -524,7 +524,7 @@ Writes or clears `.orchestra/system.txt` (`content` / `clear`). Optional `prompt
 
 ### `workspace.trust`
 
-`{revoke?: bool}`. Записывает текущий «опасный срез» конфигурации рабочей области как доверенный (или, с `revoke: true`, забывает её) в `~/.orchestra/trusted-workspaces.json`, перечитывает конфиг и перезапускает MCP-серверы без перезапуска core. Ответ — тот же, что у `workspace.trust_status`, плюс `warnings[]` запуска MCP. Пока идёт ход, отвечает ошибкой: доверие меняется между ходами. Любое последующее изменение среза (pull, правка агента) снова требует доверия. CLI: `orchestra trust [--status|--revoke]`.
+`{revoke?: bool}`. Записывает текущий «опасный срез» конфигурации рабочей области и адреса её провайдеров (см. `needs_trust` в `session.message`) как доверенные (или, с `revoke: true`, забывает её) в `~/.orchestra/trusted-workspaces.json`, перечитывает конфиг и перезапускает MCP-серверы без перезапуска core. Ответ — тот же, что у `workspace.trust_status`, плюс `warnings[]` запуска MCP. Пока идёт ход, отвечает ошибкой: доверие меняется между ходами. Любое последующее изменение среза (pull, правка агента) снова требует доверия. CLI: `orchestra trust [--status|--revoke]`.
 
 ### `mcp.list`
 
@@ -909,10 +909,14 @@ Response `result`: `{ "session_id": "...", "saved": true }`
 
   Ключ для провайдера берётся по тем же правилам, что и для модели проекта (`runtime.set_model`), в том числе в рабочей области, которой не доверяют. Отказ — `InvalidParams` до начала хода: чат, его сообщения и прежний выбор не меняются, другой провайдер вместо названного не берётся. `data.reason`:
 
-  - `provider_unavailable` (с `provider`) — провайдера больше нет в конфиге, у него нет адреса или ключа, или его настройки не действуют без доверия к рабочей области; сообщение называет провайдера и причину. Чат продолжает работать с другим `provider` или с `provider: ""`;
+  - `provider_unavailable` (с `provider`) — провайдера больше нет в конфиге, у него нет адреса или ключа, или его настройки не действуют без доверия к рабочей области; сообщение называет провайдера и причину. Чат продолжает работать с другим `provider` или с `provider: ""`. С `needs_trust: true` отказ снимает и доверие к проекту (`workspace.trust`): файл проекта даёт этому имени адрес, которого нет в настройках пользователя, а без доверия провайдера чата спрашивают только по адресу из них (или из каталога). Ничего при этом не отправлено. Так бывает и там, где `workspace.trust_status` отвечает `trusted: true`: доверять до сих пор было нечему. Адрес, который пользователь сохранил через Orchestra, доверия не просит, а собственный `llm:` проекта действует, как раньше;
   - `no_model` (с `provider`) — у провайдера нет своей модели, а `model` не прислан.
 
   Незнакомый `reasoning_effort` — тоже `InvalidParams`. При `resume` действует присланный выбор, а без него — запомненный чатом.
+
+  Окно модели чата core узнаёт у провайдера уже внутри хода (до 4 с при первом обращении): `session.cancel` обрывает и это ожидание, а второе сообщение занятому чату отклоняется сразу.
+
+  Непустой `provider` или `model` в сообщении — ещё и просьба обратиться к провайдеру заново: если его клиент уже перешёл на `fallback_provider`, создаётся новый. Без них чат остаётся на запасном, пока живёт клиент. Поэтому клиенту лучше присылать их, когда человек выбрал модель, а не с каждым сообщением.
 - `allow_browser` (bool, optional; v19+) — как у `agent.run`
 - `max_steps` (int, optional)
 - `max_invalid_retries` (int, optional)
@@ -1511,7 +1515,7 @@ The params are `wire.AgentEvent` (protocol/wire/events.go; `AgentEvent` in the g
 | `error` | LLM-stream-level error (different from `recoverable_error`) | `content`, `error` |
 | `todos_updated` | The model rewrote its checklist (`todowrite`) | `content` = JSON `[]wire.TodoItem` |
 | `mode_route` | A `mode: "agent"` turn was routed to its effective mode (`from` = `agent`), or the user approved switching the turn to another mode — `mode_switch`, `plan_exit`, or a call refused for the mode's sake — and it goes on in `to` (`from` = the mode it left) | `data` = `{from, to, reason, confidence}` |
-| `provider_switched` | A model's provider could not be reached, and `fallback_provider` answers in its place for as long as the core keeps that client (v29). Said once per switch, in the turn whose call met it; chats on the same model share the switch | `data` = `{from, to, reason}`: the two providers' names, and `unreachable`. What the provider said is in `llm_log.jsonl` |
+| `provider_switched` | A model's provider could not be reached, and `fallback_provider` answers in its place for as long as the core keeps that client (v29). Chats on the same model share the switch: a chat is told in the turn whose call met it, or at the start of its next turn when another chat's call did — and not again until its own turn has been answered without the fallback | `data` = `{from, to, reason}`: the two providers' names, and `unreachable`. What the provider said is in `llm_log.jsonl` |
 | `child_started`, `child_queued`, `child_done`, `agent_message`, `workorders_relayed`, `integration_verify` | The task runtime: see `agent.run` above | child scope fields |
 | `user_message` | A message the user sent during the turn (`session.interject`) reached the model (v26) | `content` (the text), `data` = `{id}` — the id `session.interject` answered |
 
