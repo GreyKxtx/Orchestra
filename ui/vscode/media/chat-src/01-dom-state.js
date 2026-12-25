@@ -263,7 +263,7 @@
   let fieldHost = null;
 
   const saved = host.getState() || {};
-  /** The level last chosen: a new chat starts with it. */
+  /** The level last chosen: in the web window a new chat may start with it (67-chat-access.js). */
   let accessLast = ACCESS_MODES.some((m) => m.id === saved.accessId) ? saved.accessId : "ask";
   // Before there were three levels "auto" was full access. It is the middle one
   // now, which asks more, and the person is told so once (noteAccessRenamed).
@@ -273,7 +273,7 @@
   /** The levels of this panel's chats; the web window keeps its own (fieldHost). @type {Map<string, string>} */
   const chatLevels = new Map(Array.isArray(saved.chatAccess) ? saved.chatAccess : []);
   /** The level of the chat on screen. */
-  let accessId = accessLast;
+  let accessId = accessRest;
   /** Whether the core knows the three levels; one before protocol 29 has no middle one. */
   let coreLevels = true;
   /**
@@ -325,6 +325,8 @@
   let chatOwn = { model: false, provider: "", reasoning: "" };
   let fastOn = false;
   let currentModel = "";
+  /** Why the chat's model cannot be named, "" when it can or none is chosen. */
+  let modelUnread = "";
   /** Accumulated session spend in USD (provider-reported). */
   let sessionCostUSD = 0;
   /**

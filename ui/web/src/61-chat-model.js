@@ -4,7 +4,8 @@
   // session.get. What the person picks here is sent once, with the next
   // message: a named provider also asks the core to try it anew. Until the core
   // has begun a turn with it, the pick stays and goes with the message after a
-  // refused one. A chat that chose nothing follows the project's model.
+  // refused one. A chat that chose nothing follows the project's model; until the
+  // core has said which of the two it is, neither is named.
 
   function createChatModel() {
     /** What the core holds for a chat. @type {Map<string, {provider?: string, model?: string, effort?: string}>} */
@@ -13,14 +14,26 @@
     const picks = new Map();
     /** The pick a message under way carries. @type {Map<string, any>} */
     const flying = new Map();
+    /** The chats whose own choice, or that they have none, is known. @type {Set<string>} */
+    const known = new Set();
+    /** The chats the core could not tell of when it was asked. @type {Set<string>} */
+    const failed = new Set();
     /** Chats a provider was replaced in, and which: their model can be picked again to try it anew. @type {Map<string, string>} */
     const replaced = new Map();
 
     const hasOwn = (projectId) => (peekProjectState(projectId)?.protocol || 29) >= 29;
     const hereKey = () => chatKey(currentProjectId, peekProjectState(currentProjectId)?.sessionId || "");
 
-    /** What a chat's next turn runs on; null until the project's own model is known. */
+    /** Why the model of a chat cannot be named, "" when nothing stands in the way. @returns {"" | "reading" | "failed"} */
+    function unread(projectId, sessionId) {
+      const key = chatKey(projectId, sessionId);
+      if (!sessionId || !hasOwn(projectId) || known.has(key) || picks.get(key)?.model !== undefined) return "";
+      return failed.has(key) ? "failed" : "reading";
+    }
+
+    /** What a chat's next turn runs on; null until that is known. */
     function of(projectId, sessionId) {
+      if (unread(projectId, sessionId)) return null;
       const st = peekProjectState(projectId);
       const key = chatKey(projectId, sessionId);
       const chosen = { ...held.get(key), ...picks.get(key) };
@@ -46,6 +59,8 @@
     /** What the core said of a chat it was asked for. @param {any} choice session.get's model_choice */
     function saved(projectId, sessionId, choice) {
       const key = chatKey(projectId, sessionId);
+      known.add(key);
+      failed.delete(key);
       if (!choice) held.delete(key);
       else {
         held.set(key, { provider: String(choice.provider || ""), model: String(choice.model || ""), effort: String(choice.reasoning_effort || "") });
@@ -74,6 +89,7 @@
       flying.delete(key);
       if (!p || !begun) return;
       held.set(key, { ...held.get(key), ...p });
+      if (p.model !== undefined) known.add(key);
       // What was picked since goes with the next message.
       if (picks.get(key) === p) picks.delete(key);
     }
@@ -112,13 +128,17 @@
     /** A chat is gone, or with no `sessionId` a project and all of its chats. */
     function forget(projectId, sessionId) {
       const gone = chatKey(projectId, sessionId || "");
-      for (const map of [held, picks, flying, replaced]) {
+      for (const map of [held, picks, flying, replaced, known, failed]) {
         for (const key of [...map.keys()]) if (sessionId ? key === gone : key.startsWith(gone)) map.delete(key);
       }
     }
 
     return {
-      of, here, pick, picked, saved, take, settle, waits, born, branch, forget, hasOwn,
+      of, here, unread, pick, picked, saved, take, settle, waits, born, branch, forget, hasOwn,
+      /** The core could not say what the chat has. */
+      notRead(projectId, sessionId) {
+        if (!known.has(chatKey(projectId, sessionId))) failed.add(chatKey(projectId, sessionId));
+      },
       /** The core works with another provider than the chat's. */
       noteReplaced(projectId, sessionId, from) {
         const key = chatKey(projectId, sessionId);

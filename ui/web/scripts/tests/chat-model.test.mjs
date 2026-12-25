@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { loadBundle, handshake, openChat, settled, byClass, agentEvent, turnStarted, WIRE_MAX } from "./harness.mjs";
+import { loadBundle, handshake, openChat, dispatch, pendingEvent, settled, byClass, agentEvent, turnStarted, WIRE_MAX } from "./harness.mjs";
 
 const server = (key, name, base, more = {}) => ({
   key, name, category: "Cloud", api_base: base, active: false, ready: true, configured: true, api_key_set: true, needs_key: true, ...more,
@@ -249,14 +249,84 @@ test("a message already in the chat is gone on with after the trust, not sent tw
   assert.equal(again.params.content, "");
 });
 
-test("a trust the core refuses is said, and the message stays", async () => {
+/** What is read without opening anything. */
+const seen = (node) => (node.hidden ? "" : node.tagName === "DETAILS" && !node.open ? node.querySelector("summary").textContent : node.children?.length ? [...node.children].map(seen).join(" ") : node.textContent);
+
+test("a trust the core refuses is said where it is seen, and the message stays", async () => {
   const b = await page();
   await reply(b, await send(b, "keep me"), null, refusal("untrusted", { reason: "provider_unavailable", provider: "x", needs_trust: true }));
   await press(b, /Trust the project and send/);
   await reply(b, open(b, "workspace.trust")[0], null, { code: -32000, message: "a turn is running" });
-  assert.match(strip(b).textContent, /a turn is running/);
+  assert.match(seen(strip(b)), /The project is not trusted yet: a turn is running/);
   assert.ok(act(b, /Trust the project and send/));
   assert.equal(open(b, "session.message").length, 0);
+  // A reason nobody has words for is led to.
+  await press(b, /Trust the project and send/);
+  await reply(b, open(b, "workspace.trust")[0], null, { code: -32000, message: "disk is full" });
+  assert.match(seen(strip(b)), /did not take the trust/);
+  assert.match(strip(b).textContent, /disk is full/);
+});
+
+test("the edits that wait are reached past a refusal", async () => {
+  const b = await page();
+  b.deliver(pendingEvent("s-1", "a.js"));
+  await settled();
+  await reply(b, await send(b, "keep me"), null, refusal("untrusted", { reason: "provider_unavailable", provider: "x", needs_trust: true }));
+  await press(b, /^To the edits$|^To edits$/);
+  assert.equal(strip(b).dataset.stage, "edits");
+});
+
+test("a refused message comes back into the field after a reload, once", async () => {
+  const b = await page();
+  await reply(b, await send(b, "keep me"), null, refusal("no key", { reason: "provider_unavailable", provider: "x" }));
+  const state = b.windowState();
+  const again = await page({ state });
+  await openChat(again, "s-2");
+  assert.equal(again.elementById("input").value, "");
+  await openChat(again, "s-1");
+  assert.equal(again.elementById("input").value, "keep me");
+  again.elementById("input").value = "";
+  await openChat(again, "s-2");
+  await openChat(again, "s-1");
+  assert.equal(again.elementById("input").value, "");
+});
+
+/** A click on a chat whose core has not told of it yet. */
+async function opening(b, id) {
+  dispatch(b, { type: "openSession", sessionId: id });
+  await settled();
+  await reply(b, open(b, "session.start").pop(), { session_id: id, restored: true });
+  return open(b, "session.get", (p) => p.session_id === id).pop();
+}
+
+test("until a chat's own model is known the button names none, also when a message goes out first", async () => {
+  const b = await page();
+  const get = await opening(b, "s-2");
+  assert.equal(pill(b), "Loading…");
+  assert.equal(b.elementById("model-pill").classList.contains("no-model"), false);
+  const turn = await send(b, "at once");
+  assert.equal(turn.params.session_id, "s-2");
+  assert.equal(pill(b), "Loading…", "the project's model stands for the chat's");
+  await reply(b, get, { session_id: "s-2", ui_messages: [], model_choice: { provider: "openrouter", model: "opus" } });
+  assert.equal(pill(b), "opus");
+  await reply(b, turn, {});
+  assert.equal(pill(b), "opus");
+  // One that has none of its own shows the project's once that is known.
+  await reply(b, await opening(b, "s-3"), { session_id: "s-3", ui_messages: [] });
+  assert.equal(pill(b), "qwen");
+});
+
+test("a chat that could not be read says so instead of the project's model, and is asked again", async () => {
+  const b = await page();
+  const get = await opening(b, "s-2");
+  await reply(b, get, null, { code: -32603, message: "disk" });
+  assert.equal(pill(b), "Model not known");
+  await new Promise((r) => setTimeout(r, 2200));
+  const again = open(b, "session.get", (p) => p.session_id === "s-2").pop();
+  assert.ok(again, "it was not asked again");
+  await reply(b, again, { session_id: "s-2", ui_messages: [{ role: "user", text: "old words" }], model_choice: { provider: "openrouter", model: "opus" } });
+  assert.equal(pill(b), "opus");
+  assert.match(feed(b), /old words/);
 });
 
 test("compacting that needs the trust offers it and is done after", async () => {
@@ -289,6 +359,19 @@ test("the feed says that a provider was changed, each time, before the turn is n
   // Picking the model in use asks its provider again.
   await pick(b, "qwen");
   assert.deepEqual(choice(await send(b)), { ...NOTHING, provider: "lmstudio", model: "qwen" });
+});
+
+test("in a chat read again a switch is a line where it happened, and offers nothing", async () => {
+  const b = await page();
+  const said = (from, to, reason) => ({ kind: "notice", notice_kind: "info", text: `provider: ${from} → ${to} (${reason})` });
+  await openChat(b, "s-2", {
+    ui_messages: [
+      { role: "user", text: "go", turn_id: "t" },
+      { role: "assistant", turn_id: "t", text: "first\n\nlast", segments: [{ kind: "text", text: "first" }, said("fast", "openrouter", "untrusted"), said("openrouter", "spare", "unreachable"), { kind: "text", text: "last" }] },
+    ],
+  });
+  assert.match(feed(b), /first[^]*fast was not asked[^]*spare answers instead[^]*last/);
+  assert.equal(b.elementById("messages").querySelectorAll(".notice-act").length, 0);
 });
 
 test("a helper nobody trusts is told of in plain words with the offer to trust", async () => {

@@ -37,7 +37,7 @@
       case "header":
         if (typeof msg.levels === "boolean") setCoreLevels(msg.levels);
         setActiveSession(msg.sessionId || activeSessionId);
-        if (msg.fresh === true) showChatLevel(true);
+        if (msg.newAccess) showChatLevel(msg.newAccess);
         if (typeof msg.ownModel === "boolean") {
           chatOwn = { model: msg.ownModel, provider: msg.provider || "", reasoning: msg.reasoning || "" };
           initEffortMenu();
@@ -46,7 +46,7 @@
         updateActiveTabTitle(msg.title || i18n("chrome.new_chat"));
         // A header that names no model at all (a new chat) keeps the chip;
         // one that names an empty model means none is chosen.
-        setModelLabel(msg.model || "", Object.prototype.hasOwnProperty.call(msg, "model"));
+        setModelLabel(msg.model || "", Object.prototype.hasOwnProperty.call(msg, "model"), msg.unread);
         if (modelLabelEl && msg.provider) {
           modelLabelEl.title = `${msg.provider} · ${msg.model || ""}`;
         }

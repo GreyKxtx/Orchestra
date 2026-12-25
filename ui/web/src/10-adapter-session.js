@@ -212,6 +212,12 @@
     const st = projectState(projectId);
     const now = chatModel.of(projectId, st.sessionId);
     if (!now) {
+      const unread = chatModel.unread(projectId, st.sessionId);
+      // The chat may have a model of its own: the project's is not named in its place.
+      if (unread) {
+        toRenderer({ type: "header", sessionId: st.sessionId, title: sessionTitleFor(projectId, st.sessionId), model: "", unread });
+        toRenderer({ type: "contextInfo", info: { contextLimit: 1, limitKnown: false } });
+      }
       return;
     }
     const own = now.own && !now.same;
@@ -409,6 +415,8 @@
     composerMenus?.connected(projectId);
     noteConnReady(projectId);
     const reopened = Boolean(wanted) && st.sessionId === wanted;
+    // A new chat has nothing of its own to be read.
+    if (!reopened) chatModel.saved(projectId, st.sessionId, null);
     // Not awaited: the pill and the gauge fill in from the core's answer
     // when it comes, and the transcript does not wait for them.
     void pushLLMInfo(projectId);
@@ -424,12 +432,9 @@
       void pushSettingsState();
     }
     if (projectId === currentProjectId) {
-      toRenderer({
-        type: "header",
-        model: st.model,
-        provider: st.provider,
-        sessionId: st.sessionId,
-      });
+      // A chat that was there before may have a model of its own.
+      const named = chatModel.unread(projectId, st.sessionId) ? {} : { model: st.model, provider: st.provider };
+      toRenderer({ type: "header", ...named, sessionId: st.sessionId });
       toRenderer({ type: "ready" });
       if (unopened) toRenderer({ type: "systemNote", text: i18n("conn.last_unopened", { detail: unopened }) });
       if (reopened) {
@@ -544,6 +549,7 @@
     const paint = {};
     st.painting = paint;
     postTurnAccess();
+    if (!o.view) postLLMInfo(projectId);
     const pendingSeq = st.pendingSeq;
     let view = o.view || null;
     let failure = "";
@@ -571,6 +577,8 @@
       } else {
         toRenderer({ type: "error", message: failure });
       }
+      chatModel.notRead(projectId, sessionId);
+      readAgain(projectId, sessionId, 2000);
     }
     if (view) {
       if (o.clear) {
@@ -599,8 +607,9 @@
       }
     }
     postSessionHeader(projectId, view || undefined);
-    // While a turn runs, the core may not have written down what it began with.
-    if (view && !running) chatModel.saved(projectId, sessionId, view.model_choice);
+    // What a running turn was begun with may not be in it yet: that is still a
+    // pick here, and goes before what is saved.
+    if (view) chatModel.saved(projectId, sessionId, view.model_choice);
     else postLLMInfo(projectId);
     if (st.pending.has(sessionId)) {
       postPending(projectId, sessionId, { restored: true });
@@ -619,6 +628,12 @@
       else st.halts.delete(sessionId);
     }
     postHalt(projectId, sessionId);
+    const lost = unsent.get(chatKey(projectId, sessionId));
+    if (lost && !st.halts.get(sessionId)?.offer?.msg) {
+      // The page was loaded anew since: only the words are left of it.
+      keepUnsent(chatKey(projectId, sessionId));
+      toRenderer({ type: "restoreDraft", ...lost });
+    }
     // The renderer's "turnInFlight" arm ignores the payload and always calls
     // setBusy(true) (ui/vscode/media/chat-src/07-events.js). Sending it with
     // inFlight:false would lock the composer into "Stop" on every switch to an
@@ -639,6 +654,31 @@
       drainSendQueue(projectId, false);
     }
     return Boolean(view);
+  }
+
+  /**
+   * A chat that could not be read is asked for again while it is on screen, more
+   * and more seldom. It is drawn in one go from the answer: what a turn in it
+   * says meanwhile is drawn as it comes.
+   * @param {string} projectId @param {string} sessionId @param {number} wait
+   */
+  function readAgain(projectId, sessionId, wait) {
+    const st = projectState(projectId);
+    clearTimeout(st.readTimer);
+    st.readTimer = setTimeout(async () => {
+      const wanted = () => peekProjectState(projectId) === st && sessionOnScreen(projectId, sessionId);
+      if (!wanted()) return; // opened again, it is read again
+      let view = null;
+      try {
+        view = (await liveConn(projectId).send("session.get", { session_id: sessionId })) || {};
+      } catch {
+        // Not yet.
+      }
+      if (!wanted()) return;
+      if (view) await paintSession(projectId, { clear: true, view });
+      else readAgain(projectId, sessionId, Math.min(wait * 2, 30000));
+    }, wait);
+    st.readTimer?.unref?.();
   }
 
   /**
@@ -839,7 +879,23 @@
     const st = projectState(projectId);
     if (halt) st.halts.set(sessionId, halt);
     else st.halts.delete(sessionId);
+    keepUnsent(chatKey(projectId, sessionId), halt?.offer?.msg);
     if (sessionOnScreen(projectId, sessionId)) postHalt(projectId, sessionId);
+  }
+
+  /**
+   * The messages the core refused, by chat: they are in no chat's history, and a
+   * reload would lose them. Without the previews of their pictures.
+   * @type {Map<string, {text: string, files: any[]}>}
+   */
+  const unsent = new Map(Array.isArray(host.getState()?.unsent) ? host.getState().unsent : []);
+
+  /** @param {string} key @param {any} [msg] none: it is on its way again, or back in the field */
+  function keepUnsent(key, msg) {
+    if (!msg && !unsent.has(key)) return;
+    unsent.delete(key);
+    if (msg) unsent.set(key, { text: String(msg.text || ""), files: (msg.files || []).map(({ name, path, ext, kind }) => ({ name, path, ext, kind })) });
+    host.setState({ ...(host.getState() || {}), unsent: [...unsent].slice(-20) });
   }
 
   /** @param {string} projectId @param {string} sessionId */

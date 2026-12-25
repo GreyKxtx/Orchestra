@@ -185,15 +185,18 @@
    * The composer's model chip. A host that says which model the project has
    * (explicit) may say none: the model is then not chosen, and the chip says
    * so instead of keeping the last one or showing a placeholder.
-   * @param {string} id @param {boolean} [explicit]
+   * A chat's own that is not read yet, or could not be, is not "none chosen":
+   * the chip says which, and a message can be sent.
+   * @param {string} id @param {boolean} [explicit] @param {"reading" | "failed"} [unread]
    */
-  function setModelLabel(id, explicit) {
+  function setModelLabel(id, explicit, unread) {
+    if (explicit) modelUnread = unread || "";
     currentModel = explicit ? String(id || "") : id || currentModel;
     if (modelLabelEl) {
-      modelLabelEl.textContent = currentModel ? shortModel(currentModel) : i18n("model.not_selected");
-      modelLabelEl.title = currentModel || i18n("model.pick_hint");
+      modelLabelEl.textContent = currentModel ? shortModel(currentModel) : i18n(modelUnread ? "model." + modelUnread : "model.not_selected");
+      modelLabelEl.title = currentModel || i18n(modelUnread ? "model." + modelUnread + "_hint" : "model.pick_hint");
     }
-    if (modelPill && modelPill.classList) modelPill.classList.toggle("no-model", !currentModel);
+    if (modelPill && modelPill.classList) modelPill.classList.toggle("no-model", !currentModel && !modelUnread);
     composerMenus?.redraw();
   }
 
@@ -242,14 +245,19 @@
     return chatLevels.get(sessionId) || accessRest;
   }
 
-  /** The chat on screen is another: the button names its level. @param {boolean} [fresh] it is a new one */
-  function showChatLevel(fresh) {
+  /** The chat on screen is another: the button names its level. @param {string} [starts] the level it has as a new one */
+  function showChatLevel(starts) {
     if (fieldHost) return;
-    if (fresh && !chatLevels.has(activeSessionId)) keepChatLevel(accessLast);
+    if (starts && !chatLevels.has(activeSessionId)) keepChatLevel(starts);
     const level = chatLevelOf(activeSessionId);
     if (level === accessId) return;
     accessId = level;
     syncAccessUi();
+  }
+
+  /** To the host, about the chat on screen: another may be opening by the time it hears. @param {any} msg */
+  function postFromChat(msg) {
+    host.postMessage({ sessionId: activeSessionId, ...msg });
   }
 
   /** @param {string} level */

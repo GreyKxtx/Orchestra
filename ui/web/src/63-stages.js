@@ -210,6 +210,8 @@
         box.append(more);
       }
       if (halt.offer) {
+        // Over the buttons, not under "Details": the press had no other answer.
+        if (halt.refused) box.append(el("p", "sg-note sg-warn", i18n(/a turn is running/.test(halt.refused) ? "refuse.trust_busy" : "refuse.trust_failed")));
         box.append(offerRow(halt.offer));
         return box;
       }
@@ -221,12 +223,7 @@
       foot.append(
         el("span", "sg-dim", i18n(what)),
         acts(
-          editCount()
-            ? button("", i18n("stage.to_edits"), () => {
-                haltRead = true;
-                draw();
-              })
-            : null,
+          toEdits(),
           goes
             ? button("sg-main", i18n("stage.continue"), () =>
                 host.postMessage({ type: "send", text: "", mode: "", profile: "", files: [], resume: halt.turnId, ...accessFlags() })
@@ -236,6 +233,15 @@
       );
       box.append(foot);
       return box;
+    }
+
+    /** The edits that wait are reached past the reason. */
+    function toEdits() {
+      if (!editCount()) return null;
+      return button("", i18n("stage.to_edits"), () => {
+        haltRead = true;
+        draw();
+      });
     }
 
     /** What can be done about the provider: trust the project, pick a model, send again. */
@@ -249,14 +255,14 @@
         const more = peekProjectState(currentProjectId)?.ignoredSettings || [];
         const yes = button("sg-main", i18n(offer.busy ? "refuse.trusting" : "refuse.trust_and_" + goOn), () => void haltTrust());
         yes.disabled = offer.busy === true;
-        foot.append(el("span", "sg-dim", more.length ? i18n("refuse.trust_more", { keys: more.join(", ") }) : i18n("refuse.trust_all")), acts(back, yes));
+        foot.append(el("span", "sg-dim", more.length ? i18n("refuse.trust_more", { keys: more.join(", ") }) : i18n("refuse.trust_all")), acts(toEdits(), back, yes));
         return foot;
       }
       const choose = button(ready ? "" : "sg-main", i18n("refuse.choose"), (e) => {
         e?.stopPropagation?.();
         modelPill?.click();
       });
-      foot.append(el("span", "sg-dim", ""), acts(back, choose, ready ? again : null));
+      foot.append(el("span", "sg-dim", ""), acts(toEdits(), back, choose, ready ? again : null));
       return foot;
     }
 
@@ -456,7 +462,7 @@
         root.setAttribute("aria-label", i18n("stage.aria"));
         // The person's keys were here: they stay, or go to the message field.
         if (held && !root.contains(document.activeElement)) {
-          const safe = stage === wasStage ? body.querySelector(stage === "edits" ? ".sg-acts button" : "button") : null;
+          const safe = stage === wasStage ? body.querySelector(".cm-message") || body.querySelector(stage === "edits" ? ".sg-acts button" : "button") : null;
           (stage ? safe || root : inputEl)?.focus({ preventScroll: true });
         }
         put(said, "textContent", sayStage());

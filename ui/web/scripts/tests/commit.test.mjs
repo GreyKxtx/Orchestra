@@ -202,41 +202,143 @@ test("files committed elsewhere meanwhile are looked for again", async () => {
   assert.equal(stage(b), null);
 });
 
+/** The commit is made on a branch, and Git says where the repository stands after it. */
+async function committed(b, branch, head) {
+  await press(b, /^Commit$/);
+  await reply(b, tool(b, "git.commit"), { output: `checks: ok\n[${branch} 1a2b3c4] Sort the list\n 1 file changed\n`, hash: "1a2b3c4" });
+  await everyStatus(b, { output: `## ${head}\n` });
+}
+
 test("push is always asked", async () => {
   for (const level of ["ask", "auto", "full"]) {
-    const b = await page({ state: { accessId: level, accessLevels: 3, bornAccess: [["\ns-1", level]] } });
+    const b = await page({ state: { accessId: level, accessLevels: 3 } });
+    await reply(b, open(b, "workspace.trust_status")[0], { trusted: true, enforced: true });
     await turn(b, wrote(true, "a.js"));
-    await everyStatus(b, { output: "## topic\n M a.js\n" });
-    await press(b, /^Commit$/);
-    await reply(b, tool(b, "git.commit"), { output: "", hash: "1" });
+    assert.equal(b.sent.filter((m) => m.method === "session.message").pop().params.access, level);
+    await everyStatus(b, { output: "## topic...origin/topic\n M a.js\n" });
+    await committed(b, "topic", "topic...origin/topic [ahead 1]");
     await press(b, /^Push/);
     assert.equal(tool(b, "git.push"), undefined, `it went out at ${level} without a word`);
     assert.match(strip(b).textContent, /Send topic to origin\?/);
     await press(b, /^Not now$/);
     assert.equal(tool(b, "git.push"), undefined);
     await press(b, /^Push/);
-    await press(b, /^Send$/);
+    const go = async () => {
+      await press(b, /^Send$/);
+      assert.equal(tool(b, "git.push"), undefined, "Git was not asked where the repository stands");
+      await everyStatus(b, { output: "## topic...origin/topic [ahead 1]\n" });
+    };
+    await go();
     // What was named is what is sent.
-    assert.deepEqual(tool(b, "git.push").params.input, { remote: "origin", branch: "topic", set_upstream: true });
+    assert.deepEqual(tool(b, "git.push").params.input, { remote: "origin", branch: "topic" });
     await reply(b, tool(b, "git.push"), null, failed("git push failed", { exit: 1, stderr: "rejected: fetch first" }));
     assert.match(strip(b).textContent, /rejected: fetch first/);
-    await press(b, /^Send$/);
+    await go();
     await reply(b, tool(b, "git.push"), { output: "" });
     assert.match(feed(b), /Sent: topic to origin/);
     assert.equal(stage(b), null);
   }
 });
 
-test("a branch that is followed goes to the remote it follows", async () => {
-  const b = await page();
-  await turn(b, wrote(true, "a.js"));
-  await everyStatus(b, { output: "## main...team/main [ahead 1]\n M a.js\n" });
-  await press(b, /^Commit$/);
-  await reply(b, tool(b, "git.commit"), { output: "", hash: "1" });
+test("a push names the branch the commit was made on, not the one it was offered on", async () => {
+  const b = await offered();
+  assert.match(strip(b).textContent, /1 file of this chat · main/);
+  // "Make a branch": the turn writes no file.
+  await turn(b);
+  if (tool(b, "git.status")) await everyStatus(b, { output: "## feature...team/feature\n M src/a.js\n" });
+  assert.match(strip(b).textContent, /1 file of this chat · feature/);
+  await committed(b, "feature", "feature...team/feature [ahead 1]");
+  assert.match(strip(b).textContent, /Committed to feature/);
   await press(b, /^Push/);
-  assert.match(strip(b).textContent, /Send main to team\?/);
+  assert.match(strip(b).textContent, /Send feature to team\?/);
   await press(b, /^Send$/);
-  assert.deepEqual(tool(b, "git.push").params.input, { remote: "team", branch: "main" });
+  await everyStatus(b, { output: "## feature...team/feature [ahead 1]\n" });
+  assert.deepEqual(tool(b, "git.push").params.input, { remote: "team", branch: "feature" });
+});
+
+test("the branch is the one of the commit's answer, also when nobody saw it change", async () => {
+  const b = await offered();
+  await committed(b, "feature", "feature...origin/feature");
+  assert.match(strip(b).textContent, /Committed to feature/);
+  // The first commit of a repository says more of itself.
+  const first = await offered();
+  await committed(first, "main (root-commit)", "main...origin/main");
+  assert.match(strip(first).textContent, /Committed to main/);
+  // On no branch, or when two lines could be Git's, nobody is sent anywhere.
+  const none = await offered();
+  await committed(none, "detached HEAD", "HEAD (no branch)");
+  assert.match(strip(none).textContent, /Committed/);
+  assert.doesNotMatch(strip(none).textContent, /HEAD/);
+  assert.equal(act(none, /^Push/), undefined);
+});
+
+test("a push is offered only while the repository stands on the branch", async () => {
+  const b = await offered();
+  await committed(b, "main", "feature...origin/feature");
+  assert.equal(act(b, /^Push/), undefined);
+  assert.match(strip(b).textContent, /no longer on main/);
+  // A turn that ends may have gone back to it.
+  await turn(b);
+  await everyStatus(b, { output: "## main...origin/main [ahead 1]\n" });
+  await press(b, /^Push/);
+  // It left in a terminal meanwhile.
+  await press(b, /^Send$/);
+  await everyStatus(b, { output: "## feature...origin/feature\n" });
+  assert.equal(tool(b, "git.push"), undefined);
+  assert.equal(act(b, /^(Send|Push…)$/), undefined);
+  assert.match(strip(b).textContent, /no longer on main/);
+});
+
+test("without a server known to Git no push is offered, and it is said why", async () => {
+  const b = await offered();
+  await committed(b, "main", "main");
+  assert.equal(act(b, /^Push/), undefined, "a server was guessed");
+  assert.match(strip(b).textContent, /follows no branch on a server/);
+  // One that follows a branch of this repository has none either.
+  const local = await offered();
+  await committed(local, "topic", "topic...main");
+  assert.equal(act(local, /^Push/), undefined);
+});
+
+test("what a turn writes while the commit runs is offered after it", async () => {
+  const b = await offered();
+  await press(b, /^Commit$/);
+  const req = tool(b, "git.commit");
+  // A turn writes the same file again before Git is done.
+  b.read();
+  b.elementById("input").value = "more";
+  b.elementById("send").click();
+  await settled();
+  const running = open(b, "session.message").pop();
+  b.deliver(agentEvent("s-1", turnStarted("s-1", 0)));
+  b.deliver(agentEvent("s-1", wrote(true, "src/a.js")));
+  await settled();
+  await reply(b, req, { output: "[main 1a2b3c4] Sort the list", hash: "1a2b3c4" });
+  await reply(b, running, {});
+  await listed(b);
+  await status(b, " M src/a.js");
+  await press(b, /^Done$/);
+  await status(b, " M src/a.js");
+  assert.equal(stage(b), "commit");
+  assert.match(strip(b).textContent, /1 file of this chat · main/);
+});
+
+test("a commit that was not made leaves its files to be offered", async () => {
+  const b = await offered();
+  await press(b, /^Commit$/);
+  await reply(b, tool(b, "git.commit"), null, failed("git commit failed", { exit: 1, stderr: "lint" }));
+  await press(b, /^Later$/);
+  await turn(b, wrote(true, "src/c.js"));
+  await status(b, " M src/a.js", " M src/c.js");
+  assert.match(strip(b).textContent, /2 files of this chat/);
+});
+
+test("after a hook refused, the keys are at the message again", async () => {
+  const b = await offered();
+  act(b, /^Commit$/).focus();
+  await press(b, /^Commit$/);
+  await reply(b, tool(b, "git.commit"), null, failed("git commit failed", { exit: 1, stderr: "lint" }));
+  assert.equal(b.document.activeElement === field(b), true);
 });
 
 test("the agent's own push names where it goes when the call names nothing", async () => {

@@ -7,7 +7,9 @@
   //
   // The commit has gone nowhere until it is sent, and that is asked every time,
   // by name, at every level of access: the core does not ask about a call the
-  // window makes itself.
+  // window makes itself. The branch is the one Git says the commit was made on,
+  // the server the one that branch follows; the core names no others, so without
+  // one nothing is offered to be sent.
 
   function createCommits() {
     const el = UI.el;
@@ -17,8 +19,10 @@
     /**
      * The stage of each chat.
      * step: "message", "running", "sent", "ask" (whether to push) or "pushing";
-     * add: the names Git is given, both of a renamed file.
-     * @type {Map<string, {step: string, count: number, add: string[], branch: string, remote: string, follows: boolean, message: string,
+     * add: the names Git is given, both of a renamed file;
+     * branch: where the commit would be made, then where it was, "" for none;
+     * at: once it is made, where the repository stands and what that follows.
+     * @type {Map<string, {step: string, count: number, add: string[], branch: string, message: string, at?: {branch: string, remote: string},
      *   why?: string, text?: string, id?: any, stopped?: boolean}>}
      */
     const stages = new Map();
@@ -69,20 +73,44 @@
       if (done?.path) wrote(projectId, sessionId, [done.path, done.new_path]);
     }
 
-    /** Offer what this chat has written and Git sees as changed. */
+    const STATUS = { all_untracked: true };
+    /** What Git says of the project's files, and the server the branch follows. @param {any} answer git.status's */
+    function read(answer) {
+      const said = String(answer?.output || "");
+      const git = parseGitStatus(said);
+      const follows = /^## (?:(?:No commits yet|Initial commit) on )?\S+?\.\.\.(\S+)/.exec(said)?.[1] || "";
+      // The name of a server may have a slash in it too.
+      const same = follows.endsWith("/" + git.branch);
+      const remote = same ? follows.slice(0, -git.branch.length - 1) : follows.includes("/") ? follows.split("/")[0] : "";
+      return { ...git, remote };
+    }
+    const look = (projectId) => call(projectId, "git.status", STATUS).done.then(read, () => null);
+
+    const sendable = (c) => Boolean(c.branch && c.at?.branch === c.branch && c.at.remote);
+    /** Where the repository stands since the commit: what can be sent depends on it. */
+    function stands(c, at) {
+      c.at = at || undefined;
+      if (!sendable(c)) c.step = "sent";
+    }
+    async function lookAgain(projectId, sessionId, c) {
+      const at = await look(projectId);
+      if (!["sent", "ask"].includes(c.step)) return;
+      stands(c, at);
+      redraw(projectId, sessionId);
+    }
+
+    /** Offer what this chat has written and Git sees as changed; what is offered already is looked at anew. */
     async function offer(projectId, sessionId) {
       const key = chatKey(projectId, sessionId);
       const files = written.get(key);
       const st = peekProjectState(projectId);
-      if (!files?.size || !st || (st.protocol || 0) < 29 || stages.has(key) || turnRunsIn(projectId, sessionId)) return;
-      let said;
-      try {
-        said = String((await call(projectId, "git.status", { all_untracked: true }).done)?.output || "");
-      } catch {
-        return; // no repository, or Git is not there: there is nothing to offer
-      }
-      if (stages.has(key) || turnRunsIn(projectId, sessionId) || written.get(key) !== files) return;
-      const git = parseGitStatus(said);
+      const before = stages.get(key);
+      if (!st || (st.protocol || 0) < 29 || turnRunsIn(projectId, sessionId)) return;
+      if (["sent", "ask"].includes(before?.step || "")) return void lookAgain(projectId, sessionId, before);
+      if (!files?.size || (before && before.step !== "message")) return;
+      const git = await look(projectId);
+      // No repository, or Git is not there: there is nothing to offer.
+      if (!git || stages.get(key) !== before || (before && before.step !== "message") || turnRunsIn(projectId, sessionId) || written.get(key) !== files) return;
       const mine = git.rows.filter((r) => files.has(r.path) || (r.from && files.has(r.from)));
       if (!git.partial) {
         // Committed or taken back elsewhere: a later change of it is not this chat's.
@@ -90,18 +118,18 @@
         for (const p of [...files]) if (!still.has(p)) files.delete(p);
         remember();
       }
-      if (!mine.length) return;
-      const follows = /^## \S+?\.\.\.([^/\s]+)\/\S+/.exec(said);
+      if (!mine.length) {
+        if (stages.delete(key)) redraw(projectId, sessionId);
+        return;
+      }
       const row = (sessionsByProject.get(projectId) || []).find((s) => s && s.id === sessionId);
-      stages.set(key, {
-        step: "message",
+      const now = {
         count: new Set(mine.map((r) => r.path)).size,
         add: [...new Set(mine.flatMap((r) => [r.path, r.from]).filter(Boolean))],
         branch: git.branch,
-        remote: follows ? follows[1] : "origin",
-        follows: Boolean(follows),
-        message: drafts.get(key) ?? String(row?.title || "").trim(),
-      });
+      };
+      if (before) Object.assign(before, now);
+      else stages.set(key, { step: "message", ...now, message: drafts.get(key) ?? String(row?.title || "").trim() });
       drafts.delete(key);
       redraw(projectId, sessionId);
     }
@@ -142,28 +170,47 @@
       }
     }
 
+    /**
+     * What Git says it has made: "[main 1a2b3c4] …", among the words of the
+     * hooks. The core's own `hash` is wrong for a first commit, so it only
+     * picks between two lines that look alike.
+     * @returns {{branch: string, hash: string}} the branch is "" on none, or when it is not certain
+     */
+    function madeIn(r) {
+      const all = [...String(r.output || "").matchAll(/^\[(.+?)(?: \(root-commit\))? ([0-9a-f]{4,64})\] /gm)].map(([, branch, hash]) => ({ branch, hash }));
+      const named = all.filter((m) => m.hash === r.hash);
+      const [first, ...rest] = named.length ? named : all;
+      if (!first) return { branch: "", hash: /^[0-9a-f]{4,64}$/.test(r.hash || "") ? r.hash : "" };
+      const sure = rest.every((m) => m.branch === first.branch) && !/\s/.test(first.branch);
+      return { branch: sure ? first.branch : "", hash: first.hash };
+    }
+
     async function commit() {
       const c = here();
       const message = c?.message.trim();
       if (c?.step !== "message" || !message) return;
       const projectId = currentProjectId;
       const sessionId = projectState(projectId).sessionId;
+      // What a turn writes from here on is not in this commit.
+      const files = written.get(chatKey(projectId, sessionId));
+      for (const p of c.add) files?.delete(p);
       const r = await run(projectId, sessionId, c, "running", "git.commit", { message, add: c.add, only: true }, "message", "commit.failed");
       if (!r) {
+        for (const p of c.add) files?.add(p);
         // Committed or taken back elsewhere since it was offered.
         if (/no changes to commit/.test(c.text || "")) {
           drafts.set(chatKey(projectId, sessionId), c.message);
           leave(projectId, sessionId);
-        }
+        } else void offer(projectId, sessionId); // a turn may have written more meanwhile
         return;
       }
-      const files = written.get(chatKey(projectId, sessionId));
-      for (const p of c.add) files?.delete(p);
       remember();
-      c.step = "sent";
+      const made = madeIn(r);
+      Object.assign(c, { step: "sent", branch: made.branch });
       toRenderer({ type: "committed", projectId });
-      tell(projectId, sessionId, { type: "systemNote", text: i18n("commit.note", { message: message.split("\n")[0] }) + (r.hash ? " · " + String(r.hash).slice(0, 8) : "") });
+      tell(projectId, sessionId, { type: "systemNote", text: i18n("commit.note", { message: message.split("\n")[0] }) + (made.hash ? " · " + made.hash.slice(0, 8) : "") });
       redraw(projectId, sessionId);
+      if (made.branch) await lookAgain(projectId, sessionId, c);
     }
 
     async function push() {
@@ -171,10 +218,18 @@
       if (c?.step !== "ask") return;
       const projectId = currentProjectId;
       const sessionId = projectState(projectId).sessionId;
-      const input = { remote: c.remote, branch: c.branch, ...(c.follows ? {} : { set_upstream: true }) };
-      const r = await run(projectId, sessionId, c, "pushing", "git.push", input, "ask", "commit.push_failed");
+      const { branch } = c;
+      const remote = c.at?.remote || "";
+      // The repository may have left the branch since, in a terminal.
+      const said = await run(projectId, sessionId, c, "pushing", "git.status", STATUS, "ask", "commit.push_failed");
+      if (!said) return;
+      c.step = "ask";
+      stands(c, read(said));
+      // Another server than the one the person said yes to is asked about anew.
+      if (c.step !== "ask" || c.at?.remote !== remote) return redraw(projectId, sessionId);
+      const r = await run(projectId, sessionId, c, "pushing", "git.push", { remote, branch }, "ask", "commit.push_failed");
       if (!r) return;
-      tell(projectId, sessionId, { type: "systemNote", text: i18n("commit.pushed", { branch: c.branch, remote: c.remote }) });
+      tell(projectId, sessionId, { type: "systemNote", text: i18n("commit.pushed", { branch, remote }) });
       leave(projectId, sessionId);
     }
 
@@ -213,7 +268,7 @@
     /** What the stage shows now: drawn anew only when this changes. */
     function key() {
       const c = here();
-      return c ? [c.step, c.count, c.branch, c.remote, c.why, c.text, c.stopped].join("|") : "";
+      return c ? [c.step, c.count, c.branch, c.at?.branch, c.at?.remote, c.why, c.text, c.stopped].join("|") : "";
     }
 
     function draw() {
@@ -271,13 +326,13 @@
           done,
           acts(
             button("", i18n("commit.close"), () => leave(currentProjectId, projectState(currentProjectId).sessionId)),
-            // Without a branch there is no name to send it under.
-            c.branch ? button("sg-main", i18n("commit.push"), () => goTo("ask")) : null
+            sendable(c) ? button("sg-main", i18n("commit.push"), () => goTo("ask")) : null
           )
         );
+        if (c.branch && c.at && !sendable(c)) box.append(el("p", "sg-note", i18n(c.at.branch === c.branch ? "commit.no_server" : "commit.left", { branch: c.branch })));
       } else {
         row(
-          el("span", "sg-q", i18n("commit.push_ask", { branch: c.branch, remote: c.remote })),
+          el("span", "sg-q", i18n("commit.push_ask", { branch: c.branch, remote: c.at?.remote || "" })),
           acts(button("", i18n("commit.not_now"), () => goTo("sent")), button("sg-main", i18n("commit.send"), () => void push()))
         );
       }
@@ -289,7 +344,7 @@
       const c = here();
       if (!c) return "";
       if (c.why) return c.why;
-      if (c.step === "ask") return i18n("commit.push_ask", { branch: c.branch, remote: c.remote });
+      if (c.step === "ask") return i18n("commit.push_ask", { branch: c.branch, remote: c.at?.remote || "" });
       return i18n({ message: "commit.say", running: "commit.running", pushing: "commit.pushing" }[c.step] || "commit.done");
     }
 
