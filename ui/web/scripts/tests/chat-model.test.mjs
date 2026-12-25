@@ -296,7 +296,9 @@ test("a helper nobody trusts is told of in plain words with the offer to trust",
   await send(b);
   b.deliver(switched("fast", "openrouter", "untrusted"));
   await settled();
-  assert.match(feed(b), /names a helper on fast/);
+  // The core sends the same when a silent helper has such a fallback: nobody did its work then.
+  assert.match(feed(b), /fast was not asked/);
+  assert.doesNotMatch(feed(b), /openrouter/);
   assert.doesNotMatch(feed(b), /does not answer/);
   b.elementById("messages").querySelectorAll("button").find((n) => /Trust the project/.test(n.textContent)).click();
   await settled();

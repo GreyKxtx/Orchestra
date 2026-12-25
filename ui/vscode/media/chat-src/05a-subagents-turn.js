@@ -362,12 +362,12 @@
 
   /**
    * Another provider answers than the one that was asked: its server is silent,
-   * or a helper was named only by a project nobody has trusted.
+   * or one that only a project nobody has trusted names was not asked.
    * @param {string} from @param {string} to @param {string} reason
    */
   function drawProviderSwitch(from, to, reason) {
     if (reason !== "untrusted") return void appendMsg("system", i18n("notice.provider_silent", { from, to }));
-    const el = appendMsg("system", i18n("notice.provider_untrusted", { from, to }));
+    const el = appendMsg("system", i18n("notice.provider_untrusted", { from }));
     if (!el) return;
     const trust = document.createElement("button");
     trust.type = "button";
