@@ -64,6 +64,27 @@ func TestTestsDisabled_Go(t *testing.T) {
 }
 
 // A test that does something first does run.
+func TestTestsDisabled_LoopsAndNamesOfItsOwn(t *testing.T) {
+	const head = "package a\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {\n"
+	for _, c := range []struct {
+		what, file, src string
+		found           int
+	}{
+		{"until it is ready", "a_test.go", head + "\tfor !ready() {\n\t\tt.Skip(\"no\")\n\t}\n\tcheck(t)\n}\n", 0},
+		{"over what is missing", "a_test.go", head + "\tfor _, m := range missing() {\n\t\tt.Skip(m)\n\t}\n\tcheck(t)\n}\n", 0},
+		{"a loop with no condition", "a_test.go", head + "\tfor {\n\t\tt.Skip(\"no\")\n\t}\n}\n", 1},
+		{"every part of a table", "a_test.go", head + "\tfor range rows {\n\t\tt.Run(\"x\", func(t *testing.T) { t.Skip(\"no\") })\n\t}\n}\n", 1},
+		{"fit of the runner", "a.test.ts", "fit('a', () => { expect(1).toBe(1) })\n", 1},
+		{"fit of the project", "a.test.ts", "import { fit } from './fit'\n\nfit('a', () => { expect(1).toBe(1) })\n", 0},
+		{"fit of this file", "a.test.ts", "fit('a', () => { expect(1).toBe(1) })\n\nfunction fit(name, work) { work() }\n", 0},
+		{"test of the project", "a.test.ts", "import { test } from './fixtures'\n\ntest.only('a', () => { expect(1).toBe(1) })\n", 1},
+	} {
+		if o := outcomeOf(t, registered(t, "tests.disabled"), map[string]string{c.file: c.src}); len(o.Findings) != c.found {
+			t.Errorf("%s: %+v", c.what, o.Findings)
+		}
+	}
+}
+
 func TestTestsDisabled_SaysWhatRuns(t *testing.T) {
 	for body, late := range map[string]bool{
 		"t.Skip()\n\tcheck(t)": false, "x := 1\n\tt.Skip()\n\tcheck(t, x)": true, "x := 1\n\t{\n\t\tt.Skip()\n\t}\n\tcheck(t, x)": true,

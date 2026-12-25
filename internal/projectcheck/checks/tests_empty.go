@@ -12,8 +12,8 @@ import (
 
 func init() {
 	rules.Register(rules.Check{
-		Sub: "tests.empty", Rev: 1, On: true,
-		Trial: "On the first projects in Go, TypeScript and JavaScript most of what it found was wrong: tests there for a crash, a race or a hang, and programs started by other tests. It leaves those alone since. " +
+		Sub: "tests.empty", Rev: 1,
+		Trial: "Off: outside of one project 1 of 7 findings was right. On the first projects in Go, TypeScript and JavaScript most of what it found was wrong: tests there for a crash, a race or a hang, and programs started by other tests. It leaves those alone since. " +
 			"Of 5 looked at only after that, 4 had findings: 50, all looked at, 44 right. 43 of them, all right, are of one project, 35 being one placeholder copied into its packages; without it 1 of 7 was right. " +
 			"The wrong ones were tests for a crash or a hang and one in a folder that is never built; for all but one of these it was changed again, and no project was new to it after that.",
 		Langs: append([]string{"go"}, rules.Scripts...),
