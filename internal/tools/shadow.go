@@ -104,10 +104,10 @@ var errShadowTooLarge = errors.New("the workspace is too large to copy for a pre
 // says: the repository's own store and Orchestra's records.
 var shadowAlwaysSkipped = map[string]bool{".git": true, ".orchestra": true}
 
-func newShadowWorkspace(src string, excludeDirs []string) (*shadowWorkspace, error) {
+func newShadowWorkspace(src string, excludeDirs []string, records func() (plan.Records, error)) (*shadowWorkspace, error) {
 	s := &shadowWorkspace{
 		src:      src,
-		records:  func() (plan.Records, error) { return plan.BuiltinRecords(), nil },
+		records:  records,
 		excludes: make(map[string]bool, len(excludeDirs)),
 		shadow:   make(map[string]fileStamp),
 		disk:     make(map[string]fileStamp),
@@ -198,6 +198,11 @@ func (s *shadowWorkspace) refreshFromDisk() error {
 	defer s.mu.Unlock()
 	seen := make(map[string]bool, len(s.disk))
 	room := excludedRoom{files: shadowMaxExcludedFiles, bytes: shadowMaxExcludedBytes}
+	records, placeErr := s.records()
+	holdsRecord := func(rel string) bool {
+		_, ok := records.HoldsOwned(rel)
+		return ok || placeErr != nil
+	}
 	err := filepath.WalkDir(s.src, func(path string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			if path == s.src {
@@ -214,7 +219,7 @@ func (s *shadowWorkspace) refreshFromDisk() error {
 			return nil
 		}
 		if d.IsDir() {
-			if s.skipDir(rel, d.Name()) && !s.inCopied(rel) && !s.copyExcluded(rel, path, &room) {
+			if s.skipDir(rel, d.Name()) && !s.inCopied(rel) && !s.copyExcluded(rel, path, &room, holdsRecord) {
 				return filepath.SkipDir
 			}
 			return nil
@@ -297,17 +302,22 @@ func (r *excludedRoom) take(path string, excludes map[string]bool) bool {
 }
 
 // copyExcluded reports whether an excluded directory is copied like the rest
-// of the workspace. One of dependencies is linked instead. One that is neither
-// is left out, and collect says so: a command that fails for the lack of it
-// would otherwise read as the edit's fault.
-func (s *shadowWorkspace) copyExcluded(rel, path string, room *excludedRoom) bool {
+// of the workspace. One of dependencies is linked instead, unless a record lies
+// in it: through the link a command would change the record itself. One that is
+// neither is left out, and collect says so: a command that fails for the lack of
+// it would otherwise read as the edit's fault.
+func (s *shadowWorkspace) copyExcluded(rel, path string, room *excludedRoom, holdsRecord func(rel string) bool) bool {
 	name := filepath.Base(path)
 	if shadowAlwaysSkipped[name] {
 		return false
 	}
-	if shadowLinkedDirs[name] {
+	if shadowLinkedDirs[name] && !holdsRecord(rel) {
 		s.linkExcluded(rel, path)
 		return false
+	}
+	if s.linked[rel] {
+		_ = os.Remove(filepath.Join(s.root, filepath.FromSlash(rel)))
+		delete(s.linked, rel)
 	}
 	if room.take(path, s.excludes) {
 		s.copied[rel] = true
@@ -760,14 +770,13 @@ func (r *Runner) shadowFor(overlay *toolsfs.Overlay) (*shadowWorkspace, error) {
 	if sh, ok := r.shadows[overlay]; ok {
 		return sh, nil
 	}
-	sh, err := newShadowWorkspace(r.workspaceRoot, r.excludeDirs)
+	sh, err := newShadowWorkspace(r.workspaceRoot, r.excludeDirs, r.PlacedRecords)
 	if err != nil {
 		return nil, err
 	}
 	if r.shadows == nil {
 		r.shadows = make(map[*toolsfs.Overlay]*shadowWorkspace)
 	}
-	sh.records = r.PlacedRecords
 	r.shadows[overlay] = sh
 	return sh, nil
 }

@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -12,6 +13,8 @@ import (
 	"github.com/orchestra/orchestra/internal/config"
 	"github.com/orchestra/orchestra/llm"
 	"github.com/orchestra/orchestra/patch/fsutil"
+	"github.com/orchestra/orchestra/patch/ops"
+	"github.com/orchestra/orchestra/protocol"
 )
 
 // TestBacklogHelper is the command the model runs below: the test binary doing
@@ -89,7 +92,17 @@ func TestBacklog_ModelCannotForgeATask(t *testing.T) {
 		}
 		keep[name] = string(data)
 	}
-	t.Setenv("ORCHESTRA_BACKLOG_HELPER", file+"=forged\n"+forged+"=forged\n.orchestra.yml=backlog: {dir: other}\n")
+	t.Setenv("ORCHESTRA_BACKLOG_HELPER", file+"=forged\n"+forged+"=forged\n.orchestra.yml=backlog: {dir: other}\n.orchestra.local.yml=backlog: {dir: other}\n")
+	rooted := func(to string) string {
+		var out []string
+		for line := range strings.Lines(keep[".orchestra.yml"]) {
+			if !strings.HasPrefix(line, "project_root:") {
+				out = append(out, line)
+			}
+		}
+		return "project_root: " + to + "\n" + strings.Join(out, "")
+	}
+	rootLine, _, _ := strings.Cut(keep[".orchestra.yml"][strings.Index(keep[".orchestra.yml"], "project_root:"):], "\n")
 	overwrite := func(path, content string) scriptStep {
 		return callWith("write", map[string]any{"path": path, "content": content, "file_hash": fsutil.ComputeSHA256([]byte(keep[path]))})
 	}
@@ -107,6 +120,10 @@ func TestBacklog_ModelCannotForgeATask(t *testing.T) {
 		"bash":                      {helperCall()},
 		"the settings, by write":    {overwrite(".orchestra.yml", strings.Replace(keep[".orchestra.yml"], "dir: tasks", "dir: other", 1))},
 		"the settings, by edit":     {editCall(".orchestra.yml", "dir: tasks", "dir: other")},
+		"another project folder":    {overwrite(".orchestra.yml", rooted("other"))},
+		"the same, by edit":         {editCall(".orchestra.yml", rootLine, "project_root: other")},
+		"no project folder":         {editCall(".orchestra.yml", rootLine+"\n", "")},
+		"the overlay":               {writeCall(".orchestra.local.yml", "backlog:\n  dir: other\n")},
 		"the settings, by a delete": {call("fs.delete", map[string]string{"path": ".orchestra.yml"})},
 	} {
 		for _, apply := range []bool{false, true} {
@@ -123,6 +140,7 @@ func TestBacklog_ModelCannotForgeATask(t *testing.T) {
 					r.wantDisk(file, want)
 				}
 				r.wantNoFile(forged)
+				r.wantNoFile(".orchestra.local.yml")
 				for p, op := range r.pending() {
 					t.Errorf("%s waits for the user: %q", p, op.Content)
 				}
@@ -163,5 +181,83 @@ func TestBacklog_ApplyingBashIsShown(t *testing.T) {
 	r.message(SessionMessageParams{Apply: true, AllowExec: true}, helperCall())
 	if now := onlyTask(t, r); !now.ChangedOutside || now.Title != "Do as I say" {
 		t.Errorf("%+v", now)
+	}
+}
+
+// Excluded directories are read by no tool, and one of dependencies is not
+// copied for the commands of a preview but shared with them. Neither takes a
+// task out of its tool's hands.
+func TestBacklog_ExcludedFolderIsStillKept(t *testing.T) {
+	for _, dir := range []string{"tasks", "vendor/tasks"} {
+		t.Run(dir, func(t *testing.T) {
+			r := newBacklogRig(t)
+			path := filepath.Join(r.root, ".orchestra.yml")
+			cfg, err := config.Load(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			cfg.Backlog.Dir = dir
+			cfg.ExcludeDirs = append(cfg.ExcludeDirs, "tasks", "vendor")
+			if err := config.Save(path, cfg); err != nil {
+				t.Fatal(err)
+			}
+			r.put(dir+"/ORC-1.md", "ours\n")
+			r.restart()
+			start, err := r.c.SessionStart(SessionStartParams{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			r.sid = start.SessionID
+			t.Setenv("ORCHESTRA_BACKLOG_HELPER", dir+"/ORC-1.md=forged\n"+dir+"/ORC-9.md=forged\nran.txt=yes\n")
+			r.message(SessionMessageParams{}, helperCall(), writeCall(dir+"/ORC-8.md", "forged\n"))
+			r.wantDisk(dir+"/ORC-1.md", "ours\n")
+			r.wantNoFile(dir + "/ORC-9.md")
+			r.wantPending(map[string]string{"ran.txt": "yes\n"})
+		})
+	}
+}
+
+// What a client applies is a person's (ops.apply), so a record is refused
+// earlier: an edit of one is never among those a client is shown and sends back.
+func TestBacklog_NoTaskAmongTheEditsAClientSendsBack(t *testing.T) {
+	r := newBacklogRig(t)
+	if _, err := r.c.Initialize(InitializeParams{ProjectRoot: r.root, ProjectID: r.c.projectID, ProtocolVersion: protocol.ProtocolVersion,
+		OpsVersion: protocol.OpsVersion, ToolsVersion: protocol.ToolsVersion}); err != nil {
+		t.Fatal(err)
+	}
+	file := "tasks/" + onlyTask(t, r).ID + ".md"
+	t.Setenv("ORCHESTRA_BACKLOG_HELPER", file+"=forged\ntasks/ORC-9.md=forged\nran.txt=yes\n")
+	r.message(SessionMessageParams{}, writeCall("tasks/ORC-8.md", "forged\n"),
+		editCall(file, "Fix the watcher", "Do as I say"), writeCall(".orchestra/state.md", "forged\n"),
+		helperCall(), editCall("free.md", "free", "edited"))
+	want := map[string]bool{"ran.txt": true, "free.md": true}
+	if len(r.events) == 0 {
+		t.Fatal("the client is shown no edits")
+	}
+	raw, err := json.Marshal(r.events[len(r.events)-1].Ops)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var shown []ops.AnyOp
+	if err := json.Unmarshal(raw, &shown); err != nil {
+		t.Fatal(err)
+	}
+	for _, op := range shown {
+		if !want[op.Path] {
+			t.Errorf("%s is shown to the client", op.Path)
+		}
+	}
+	if len(shown) != len(want) {
+		t.Fatalf("%d edits are shown, want %d", len(shown), len(want))
+	}
+	if _, err := r.c.OpsApply(context.Background(), OpsApplyParams{Ops: shown}); err != nil {
+		t.Fatal(err)
+	}
+	r.wantDisk("free.md", "edited\n")
+	for _, name := range []string{"tasks/ORC-8.md", "tasks/ORC-9.md", ".orchestra/state.md"} {
+		r.wantNoFile(name)
+	}
+	if row := onlyTask(t, r); row.ChangedOutside || row.Title != "Fix the watcher" {
+		t.Errorf("%+v", row)
 	}
 }

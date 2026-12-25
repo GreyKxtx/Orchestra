@@ -23,7 +23,7 @@ import (
 // file is.
 type recordSource func(root string, cfg *config.ProjectConfig) ([]plan.Record, []plan.OwnedValue)
 
-var recordSources = []recordSource{backlogRecords}
+var recordSources = []recordSource{backlogRecords, rootRecords}
 
 const settingsFile = ".orchestra.yml"
 
@@ -68,6 +68,13 @@ func (c *Core) refreshRecords() {
 	c.recordsMu.Lock()
 	defer c.recordsMu.Unlock()
 	c.tools.SetRecords(ProjectRecords(c.tools.WorkspaceRoot(), c.configFilePath(), c.cfg))
+}
+
+// rootRecords protects what says which folder the project is: every record is
+// found from there.
+func rootRecords(string, *config.ProjectConfig) ([]plan.Record, []plan.OwnedValue) {
+	return nil, []plan.OwnedValue{{File: settingsFile, Key: []string{"project_root"},
+		Route: "the user says which folder the project is, by editing the file by hand"}}
 }
 
 // backlogRecords protects the files with a task's name in the chosen folder,
