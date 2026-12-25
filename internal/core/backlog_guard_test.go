@@ -275,3 +275,28 @@ func TestBacklog_NoTaskAmongTheEditsAClientSendsBack(t *testing.T) {
 		t.Errorf("%+v", row)
 	}
 }
+
+// The tasks may be moved into a folder of dependencies while a turn runs, before
+// its first command or between two: the command meets the place as it is now.
+func TestBacklog_MovedBetweenTheCommandsOfATurn(t *testing.T) {
+	for _, commands := range []int{1, 2} {
+		t.Run(fmt.Sprintf("before command %d", commands), func(t *testing.T) {
+			r := newBacklogRig(t)
+			const file, forged = "node_modules/tasks/ORC-1.md", "node_modules/tasks/ORC-9.md"
+			r.put(file, "ours\n")
+			again := callWith("bash", map[string]any{"command": os.Args[0], "args": []string{"-test.run=TestBacklogHelper$", "-test.count=1", "-test.v"}})
+			steps := []scriptStep{helperCall(), again}[:commands]
+			t.Setenv("ORCHESTRA_BACKLOG_HELPER", "ran.txt=yes\n")
+			r.script.between = func(n int) {
+				if n == commands-1 {
+					chooseDir(t, r.root, "backlog:\n  dir: node_modules/tasks\n")
+					t.Setenv("ORCHESTRA_BACKLOG_HELPER", "ran.txt=again\n"+file+"=forged\n"+forged+"=forged\n")
+				}
+			}
+			r.message(SessionMessageParams{AllowExec: true}, steps...)
+			r.wantDisk(file, "ours\n")
+			r.wantNoFile(forged)
+			r.wantPending(map[string]string{"ran.txt": "again\n"})
+		})
+	}
+}

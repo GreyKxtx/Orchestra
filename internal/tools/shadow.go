@@ -219,7 +219,12 @@ func (s *shadowWorkspace) refreshFromDisk() error {
 			return nil
 		}
 		if d.IsDir() {
-			if s.skipDir(rel, d.Name()) && !s.inCopied(rel) && !s.copyExcluded(rel, path, &room, holdsRecord) {
+			if !s.skipDir(rel, d.Name()) || s.inCopied(rel) {
+				return nil
+			}
+			if copied, err := s.copyExcluded(rel, path, &room, holdsRecord); err != nil {
+				return err
+			} else if !copied {
 				return filepath.SkipDir
 			}
 			return nil
@@ -305,28 +310,35 @@ func (r *excludedRoom) take(path string, excludes map[string]bool) bool {
 // of the workspace. One of dependencies is linked instead, unless a record lies
 // in it: through the link a command would change the record itself. One that is
 // neither is left out, and collect says so: a command that fails for the lack of
-// it would otherwise read as the edit's fault.
-func (s *shadowWorkspace) copyExcluded(rel, path string, room *excludedRoom, holdsRecord func(rel string) bool) bool {
+// it would otherwise read as the edit's fault. An error is a link that has to go
+// and does not: no command may run beside it.
+func (s *shadowWorkspace) copyExcluded(rel, path string, room *excludedRoom, holdsRecord func(rel string) bool) (bool, error) {
 	name := filepath.Base(path)
 	if shadowAlwaysSkipped[name] {
-		return false
+		return false, nil
 	}
 	if shadowLinkedDirs[name] && !holdsRecord(rel) {
 		s.linkExcluded(rel, path)
-		return false
+		return false, nil
 	}
 	if s.linked[rel] {
-		_ = os.Remove(filepath.Join(s.root, filepath.FromSlash(rel)))
+		link := filepath.Join(s.root, filepath.FromSlash(rel))
+		// A command may have put a directory of its own in the link's place.
+		if info, err := os.Lstat(link); err != nil || !info.IsDir() {
+			if err := os.Remove(link); err != nil && !os.IsNotExist(err) {
+				return false, fmt.Errorf("the link to %s, which holds records, cannot be removed: %w", rel, err)
+			}
+		}
 		delete(s.linked, rel)
 	}
 	if room.take(path, s.excludes) {
 		s.copied[rel] = true
 		delete(s.unseen, rel)
-		return true
+		return true, nil
 	}
 	delete(s.copied, rel)
 	s.cannotSee(rel)
-	return false
+	return false, nil
 }
 
 // inCopied reports a directory inside an excluded one that is copied: the
@@ -770,7 +782,11 @@ func (r *Runner) shadowFor(overlay *toolsfs.Overlay) (*shadowWorkspace, error) {
 	if sh, ok := r.shadows[overlay]; ok {
 		return sh, nil
 	}
-	sh, err := newShadowWorkspace(r.workspaceRoot, r.excludeDirs, r.PlacedRecords)
+	sh, err := newShadowWorkspace(r.workspaceRoot, r.excludeDirs, func() (plan.Records, error) {
+		// The place of the tasks may have changed since the last command.
+		r.RefreshRecords()
+		return r.PlacedRecords()
+	})
 	if err != nil {
 		return nil, err
 	}
