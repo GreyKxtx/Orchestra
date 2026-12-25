@@ -93,7 +93,8 @@ func TestGo_AFailedBuildIsNeverAnEmptyList(t *testing.T) {
 		{"no package", "package nosuch is not in std (/go/src/nosuch)\n", []Diagnostic{{Message: "package nosuch is not in std (/go/src/nosuch)"}}},
 		{"the end of the tests is not of the heading", "# p\na.go:1:2: undefined: x\nFAIL\tp [build failed]\nok  \tq\t0.1s\nFAIL\n",
 			[]Diagnostic{{File: "a.go", Line: 1, Col: 2, Package: "p", Message: "undefined: x"}}},
-		{"unknown words", "\x1b[31mkilled\x1b[0m\n", []Diagnostic{{Message: "the command failed (exit code 1):\nkilled"}}},
+		{"unknown words", "\x1b[31mkilled\x1b[0m\n", []Diagnostic{{Message: "killed"}}},
+		{"unknown words beside known ones", "a.go:1:2: undefined: x\ncollect2: ld returned 1\n", []Diagnostic{{File: "a.go", Line: 1, Col: 2, Message: "undefined: x"}, {Message: "collect2: ld returned 1"}}},
 		{"no word", "", []Diagnostic{{Message: "the command failed (exit code 1) and said nothing"}}},
 	} {
 		same(t, tc.name, Go(tc.out, "", 1), tc.want)
@@ -218,5 +219,28 @@ func TestClean_WhatIsNotSeenIsTakenOut(t *testing.T) {
 	// A joiner is part of a word in some scripts.
 	if got := clean("می\u200cخواهم"); got != "می\u200cخواهم" {
 		t.Errorf("clean = %q", got)
+	}
+}
+
+// Without what is not seen the name is another file's.
+func TestDiagnostics_ANameWithUnseenLettersIsNoFile(t *testing.T) {
+	same(t, "go", Go("a\u200b.go:1:2: undefined: x\n\x1b[31mb.go\x1b[0m:1:2: undefined: y\n", "", 1),
+		[]Diagnostic{{Message: "undefined: x"}, {File: "b.go", Line: 1, Col: 2, Message: "undefined: y"}})
+	same(t, "tsc", TSC("a\u202e.ts(1,2): error TS1: x\n", "", 1), []Diagnostic{{Message: "TS1: x"}})
+	const pkg = "example.com/shop/a"
+	run := goTest(t, ev("run", pkg, "TestA", "")+ev("output", pkg, "TestA", "    a\u200b_test.go:9: wrong\n")+ev("fail", pkg, "TestA", "")+ev("fail", pkg, "", ""), moduleRoot(t))
+	if f := run.Failures[0]; f.File != "" || f.Line != 0 {
+		t.Errorf("failure = %+v", f)
+	}
+}
+
+func TestGoTest_ASecondRunThatHangsIsTold(t *testing.T) {
+	run := goTest(t, ev("run", "p", "TestA", "")+ev("fail", "p", "TestA", "")+ev("run", "p", "TestA", "")+ev("fail", "p", "", ""), "")
+	if run.Failed != 1 || unfinished(run) != "TestA" || !run.Truncated {
+		t.Errorf("run = %+v", run)
+	}
+	run = goTest(t, ev("run", "p", "TestA", "")+ev("fail", "p", "TestA", "")+ev("run", "p", "TestA", "")+ev("pass", "p", "TestA", "")+ev("fail", "p", "", ""), "")
+	if run.Failed != 1 || len(run.Unfinished) != 0 || run.Truncated {
+		t.Errorf("both ended: %+v", run)
 	}
 }

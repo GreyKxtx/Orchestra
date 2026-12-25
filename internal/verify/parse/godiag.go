@@ -35,15 +35,15 @@ type Diagnostic struct {
 // build may have warnings in it. A command that failed never gives an empty
 // one; when nothing it wrote is understood, the end of it is given as it is.
 func Go(out, root string, exit int) []Diagnostic {
-	d := goDiagnostics{diagnostics: diagnostics{of: newGoProject(root)}, failed: exit != 0}
+	d := goDiagnostics{diagnostics: diagnostics{of: newGoProject(root)}, failed: exit != 0, all: true}
 	eachLine(out, d.line)
 	return d.whole(out, exit)
 }
 
-// eachLine gives fn the lines of out as they are to be read.
-func eachLine(out string, fn func(string)) {
+// eachLine gives fn the lines of out as they are to be read, and as they came.
+func eachLine(out string, fn func(line, raw string)) {
 	for line := range strings.Lines(out) {
-		fn(plainLine(line))
+		fn(plainLine(line), line)
 	}
 }
 
@@ -61,6 +61,7 @@ type diagnostics struct {
 	from  string
 	froms []string // of each of the list
 	open  bool     // the next indented line goes on with the last of the list
+	raw   string   // the line that is read, as it came
 }
 
 type said struct {
@@ -81,7 +82,11 @@ func (d *diagnostics) add(file, line, col, pkg, message string) {
 	}
 	d.seen[key] = true
 	got := Diagnostic{Package: pkg, Message: message}
-	if got.File = d.of.rel(file); got.File != "" {
+	// A name that lost letters nobody sees is the name of another file.
+	if strings.Contains(d.raw, file) {
+		got.File = d.of.rel(file)
+	}
+	if got.File != "" {
 		got.Line, _ = strconv.Atoi(line)
 		got.Col, _ = strconv.Atoi(col)
 	}
@@ -124,7 +129,10 @@ type goDiagnostics struct {
 	// failed: words of no known form are kept too, where they are of a build.
 	// In a good one they are a linker's warnings.
 	failed bool
-	under  bool // the lines are of the heading above them
+	// all: so are the words of no build. What go test writes beside its
+	// stream is anybody's, what go build writes is not.
+	all   bool
+	under bool // the lines are of the heading above them
 }
 
 var (
@@ -136,7 +144,9 @@ var (
 	goWords = regexp.MustCompile(`^(?:found packages \S+ \(|(?:\S+: )?no (?:non-test )?Go files in |package \S+ is not in |pattern .+: |stat .+: |directory .+ (?:outside|does not contain) |main module .+ does not contain |build constraints exclude all Go files|cannot find |named files must |malformed import path )`)
 )
 
-func (d *goDiagnostics) line(s string) {
+func (d *goDiagnostics) line(s, raw string) {
+	d.raw = raw
+	defer func() { d.raw = "" }()
 	if s == "" {
 		d.open, d.under = false, false
 		return
@@ -174,7 +184,7 @@ func (d *goDiagnostics) line(s string) {
 	case !d.failed || s == "too many errors" || strings.HasPrefix(s, "go: "):
 	case d.under:
 		d.add("", "", "", d.pkg, s)
-	case goWords.MatchString(s):
+	case d.all, goWords.MatchString(s):
 		d.add("", "", "", "", s)
 	}
 }

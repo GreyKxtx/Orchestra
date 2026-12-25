@@ -13,7 +13,8 @@ var (
 // that failed never gives an empty list.
 func TSC(out, root string, exit int) []Diagnostic {
 	d := diagnostics{of: newProject(root)}
-	eachLine(out, func(s string) {
+	eachLine(out, func(s, raw string) {
+		d.raw = raw
 		if s == "" {
 			d.open = false
 			return
@@ -31,5 +32,6 @@ func TSC(out, root string, exit int) []Diagnostic {
 			d.add("", "", "", "", m[1])
 		}
 	})
+	d.raw = ""
 	return d.whole(out, exit)
 }
