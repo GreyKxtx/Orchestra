@@ -735,7 +735,7 @@ func areWords(all []dictionary, known bool) bool {
 	}
 	if known {
 		// Without a text it may still be one whose words are not to be read here.
-		return clear && (len(in) == 0 || !table)
+		return (clear || texts > 0 && others == 0) && (len(in) == 0 || !table)
 	}
 	if !clear || table || texts == 0 || others > 0 {
 		return false

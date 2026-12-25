@@ -447,10 +447,12 @@ func (s *sheets) close(f frame) {
 	if color == "" && ground == "" && !f.rule.images {
 		return
 	}
+	s.work += len(color) + len(ground)
+	colors := max(hash(color+"\x00"+ground), 1)
 	for _, sel := range f.rule.selectors {
 		s.work++
 		s.theme(sel.theme, f.rule.file)
-		what := max(hash(color+"\x00"+ground), 1)
+		what := colors
 		key := f.rule.key(sel.theme, sel.rest)
 		if had, ok := s.set[key]; ok && had != what {
 			what = 0

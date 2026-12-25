@@ -20,9 +20,12 @@ func TestDictionaries_WhatIsNone(t *testing.T) {
 		{"little in common", "a.ts", "const x = { en: { a: 'a', b: 'b', c: 'c' }, de: { a: 'a', d: 'd', e: 'e' } }", ""},
 		{"columns in a part that is translated", "a.tsx", "import { useTranslation } from 'react-i18next'\nconst cols = { sm: { a: '6' }, lg: { a: '4', b: '1' } }", ""},
 
+		{"columns among the words", "src/i18n/index.ts", "const cols = { sm: { span: 6 }, lg: { span: 4, offset: 1 } }", ""},
+
 		{"texts that are alike", "a.ts", "const x = { en: { a: 'a', b: 'b', c: 'c', d: 'd' }, de: { a: 'a', b: `b`, c: () => 'c' } }", "a.ts:1 missing_key d"},
 		{"one of three has little", "a.ts", "const x = { en: { a: 'a', b: 'b', c: 'c' }, de: { a: 'a', b: 'b', c: 'c' }, fr: { a: 'a' } }", "a.ts:1 missing_key b\na.ts:1 missing_key c"},
 		{"a known place", "src/i18n/index.ts", "export const x = { en: { a: 'a', b: 'b' }, de: { a: 'a' } }", "src/i18n/index.ts:1 missing_key b"},
+		{"a known place, of languages that are words too", "src/i18n/index.ts", "export const x = { it: { a: 'a', b: 'b' }, hr: { a: 'a' } }", "src/i18n/index.ts:1 missing_key b"},
 		{"a known name", "src/translations.js", "module.exports = { en: { a: 'a', b: 'b' }, de: { a: 'a' } }", "src/translations.js:1 missing_key b"},
 		{"a known library", "src/setup.ts", "import i18n from 'i18next'\ni18n.init({ resources: { en: { translation: { a: 'a', b: 'b' } }, sm: { translation: { a: 'a' } } } })", "src/setup.ts:2 missing_key translation.b"},
 	} {
@@ -77,6 +80,9 @@ func TestStyles_WorkOfOneRule(t *testing.T) {
 	for name, shape := range map[string]func(n int) string{
 		"selectors and variables": func(n int) string {
 			return strings.Repeat(".a, ", n) + ".b { " + strings.Repeat("--a: 1; ", n) + "}"
+		},
+		"selectors and a long value": func(n int) string {
+			return strings.Repeat(".a,", n) + ".b{color:" + strings.Repeat("a", n) + "}"
 		},
 		"themes and variables": func(n int) string {
 			var b strings.Builder
