@@ -99,6 +99,12 @@ If you do not wish to do so, delete this exception statement from your version.
 
 // long is a license of the length of the real one: its first and last words,
 // and in between the names of others, as they all have.
+// inside puts a sentence into the middle of a license.
+func inside(text, more string) string {
+	half := len(text)/2 + strings.IndexByte(text[len(text)/2:], ' ')
+	return text[:half] + " " + more + text[half:]
+}
+
 func long(first, last string, size int) string {
 	between := " and so on, or the GNU Affero General Public License, the GNU Lesser General Public License, a special exception"
 	return "      " + first + "\n" + strings.Repeat(between, (size-len(first)-len(last))/len(between)) + "\n" + last + "\n"
@@ -168,6 +174,12 @@ func TestLicenses_Texts(t *testing.T) {
 		"MIT for some":        {map[string]string{"LICENSE": strings.Replace(mit, "deal\nin the Software without", "deal\nnon-commercially in the Software without", 1)}, License{File: "LICENSE", Unknown: "?"}},
 		"a title alone":       {map[string]string{"LICENSE": "Apache License Version 2.0"}, License{File: "LICENSE", Unknown: "?"}},
 		"half of it":          {map[string]string{"LICENSE": gpl[:len(gpl)/2]}, License{File: "LICENSE", Unknown: "?"}},
+		"MIT for schools":     {map[string]string{"LICENSE": strings.Replace(mit, "without restriction", "for schools", 1)}, License{File: "LICENSE", Unknown: "?"}},
+		"MIT without selling": {map[string]string{"LICENSE": strings.Replace(mit, "sublicense, and/or sell", "and/or sublicense", 1)}, License{File: "LICENSE", Unknown: "?"}},
+		"Apache for money":    {map[string]string{"LICENSE": inside(apache, "Any commercial use of the Work is forbidden without a paid agreement.")}, License{File: "LICENSE", Unknown: "?"}},
+		"GPL without arms":    {map[string]string{"LICENSE": inside(gpl2, "The Program must not be part of a weapon.")}, License{File: "LICENSE", Unknown: "?"}},
+		"GPL with its own":    {map[string]string{"LICENSE": inside(gpl2, "(This alternative is allowed only for noncommercial distribution.) These actions are\nprohibited by law if you do not accept this License.")}, License{ID: "GPL-2.0", File: "LICENSE", Copyleft: true}},
+		"MPL with its own":    {map[string]string{"LICENSE": inside(mpl, "Except to the extent prohibited by statute or regulation, such")}, License{ID: "MPL-2.0", File: "LICENSE"}},
 		"MIT names GPL":       {map[string]string{"LICENSE": mit + "Parts are under the GNU General Public License."}, License{File: "LICENSE", Unknown: "?"}},
 		"MIT beside GPL":      {map[string]string{"LICENSE": mit + gpl}, License{File: "LICENSE", Unknown: "?"}},
 		"a clause added":      {map[string]string{"LICENSE": "\"Commons Clause\" License Condition v1.0\n" + mit}, License{File: "LICENSE", Unknown: "?"}},

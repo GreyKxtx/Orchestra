@@ -7,7 +7,8 @@ import (
 	"unicode"
 )
 
-// A license is told from its whole text, first words to last, or from the
+// A license is told by its first words, its last ones and the length between
+// them, if nothing in it forbids what the known text does not, or from the
 // notice its authors give for it. What stands around it in the file must have
 // nothing to say: a title, who has the copyright, an address. A file that says
 // more may take back what the text gives or mean only a part, and is unknown.
@@ -49,6 +50,20 @@ var bodies = []body{
 	{first: "redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met", last: []string{"possibility of such damage"}, least: 1100, most: 1900, variant: variantOfBSD},
 }
 
+// forbidding are words of conditions no known license has, once its own are
+// taken out. A license with a sentence put in or changed is looked for by
+// them only: what stands between its first and last words is not compared.
+var (
+	forbidding = regexp.MustCompile(`non-?commercial|commercial (?:use|purpose|entit|product|gain|service|customer|licen)|for[- ]profit|` +
+		`paid (?:agreement|licen|subscription|plan)|military|nuclear|weapon|forbidden|prohibited|non-production|production use|` +
+		`evaluation (?:purpose|only)|not permitted|(?:may|must|shall|can) ?not (?:sell|host|be sold)`)
+	itsOwn = regexp.MustCompile(`occasionally and noncommercially|only for noncommercial distribution|commercial or non-commercial|` +
+		`these actions are prohibited by law|facilitate the commercial use of the program|in a commercial product offering|` +
+		`including without limitation commercial purposes|to the extent prohibited by statute`)
+)
+
+const allOfMIT = "without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies"
+
 // added are words the short licenses do not have.
 var added = regexp.MustCompile(`commercial|military|nuclear|consent|unless|except|\bonly\b|allowed|prohibit`)
 
@@ -56,7 +71,7 @@ func variantOfMIT(text string) string {
 	switch {
 	case strings.Contains(text, "used for good, not evil"):
 		return "JSON"
-	case added.MatchString(text):
+	case added.MatchString(text) || !strings.Contains(text, allOfMIT):
 		return ""
 	case strings.Contains(text, "the above copyright notice and this permission notice"):
 		return "MIT"
@@ -200,7 +215,9 @@ func recognise(data []byte) License {
 				break
 			}
 			id := b.id
-			if b.variant != nil {
+			if forbidding.MatchString(itsOwn.ReplaceAllString(text[start:end], " ")) {
+				id = ""
+			} else if b.variant != nil {
 				id = b.variant(text[start:end])
 			}
 			if id == "" {
