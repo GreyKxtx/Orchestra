@@ -122,7 +122,6 @@ func TestSearchKey_OnlyItsOwnVariableBeforeTrust(t *testing.T) {
 				t.Fatalf("another variable is read before trust, trust %+v", cfg.Trust())
 			}
 			// What waits for trust is not lost with a save, nor changed by one.
-			before := readFile(t, path)
 			cfg.Web.Search.MaxResults = 7
 			if err := SaveKeysOut(path, cfg); err != nil {
 				t.Fatal(err)
@@ -131,7 +130,7 @@ func TestSearchKey_OnlyItsOwnVariableBeforeTrust(t *testing.T) {
 				t.Fatal("a save lost the line")
 			}
 			if !tc.local {
-				before = readFile(t, path)
+				before := readFile(t, path)
 				cfg = mustLoad(t, path)
 				cfg.Web.Search.Provider = "brave"
 				if err := SaveKeysOut(path, cfg); err == nil || readFile(t, path) != before {
