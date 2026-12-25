@@ -284,7 +284,7 @@ func TestRedactSecrets_AnyJSON(t *testing.T) {
 // The time grows with the text, not with its square, whatever a text repeats.
 func TestRedactSecrets_RepeatedBeginningsTakeNoLongTime(t *testing.T) {
 	begins := []string{"eyJ", "SG.", "AKIA", "0Q~", "Q~", "a://b:", "bearer ", "Basic ", "API_TOKEN=", `API_TOKEN="`, `"api_key":"`, `"api_key":`, "?key=", `?key=\`, `A_TOKEN=\u0026`, `A_TOKEN=\n`, `\n`, `["` + "-----BEGIN " + "PRIVATE KEY-----" + `","`, `","` + made(madeWord, 64, 9), "[", `["`, `{"a":`, "\"", "[\"\\\"",
-		"-----BEGIN " + "PRIVATE KEY-----", "-----END " + "PRIVATE KEY-----", "-----BEGIN " + "PRIVATE KEY-----\n" + made(madeWord, 64, 1) + "\n", made(madeWord, 64, 1) + "\n", "MIIEvQ" + "IBADAN", "{}\n", "[]\n x\n",
+		"-----BEGIN " + "PRIVATE KEY-----", "-----END " + "PRIVATE KEY-----", "-----BEGIN " + "PRIVATE KEY-----\n" + made(madeWord, 64, 1) + "\n", made(madeWord, 64, 1) + "\n", "MIIEvQ" + "IBADAN", "{}\n", "1: " + made(madeWord, 64, 1) + "\n", "a" + made(madeWord, 63, 1) + ":", "a: \"" + made(madeWord, 64, 1) + "\",", "1: -----BEGIN CERTIFICATE-----\n1: " + made(madeWord, 64, 1) + "\n", "[]\n x\n",
 		"1: -----BEGIN " + "PRIVATE KEY-----\n", "\"1: -----BEGIN " + "PRIVATE KEY-----\\n", "1: -----BEGIN " + "PRIVATE KEY-----\n2: " + made(madeWord, 64, 1) + "\n", "1: -----BEGIN " + "PRIVATE KEY-----\n" + "}\n}\n"}
 	for _, f := range keyForms {
 		begins = append(begins, f.prefixes[0]) // the others are read the same way
@@ -463,6 +463,9 @@ func TestRedactSecrets_CutKeyWithBeginningsOfLines(t *testing.T) {
 			}
 			return fmt.Sprintf("a.pem-%d-%s\n", n+1, line)
 		},
+		"hex id": func(n int, line string) string {
+			return fmt.Sprintf("{\"id\":\"%s\",\"msg\":\"%s\"}\n", made(madeHex, 16, uint32(900+n)), line)
+		},
 		"log": func(n int, line string) string {
 			return fmt.Sprintf("2026-01-02T10:11:%02d.5Z INFO read %s\n", n, line)
 		},
@@ -501,6 +504,247 @@ func TestRedactSecrets_CutKeyWithBeginningsOfLines(t *testing.T) {
 	} {
 		if got := RedactSecrets(c.in); got != c.want {
 			t.Errorf("%q\nbecame %q\nand not %q", c.in, got, c.want)
+		}
+	}
+}
+
+// The tail of a log has the last lines of a key and not the first. They are
+// told by their width and by what stands before each of them.
+func TestRedactSecrets_LinesOfAKeyWithoutItsBeginning(t *testing.T) {
+	name := "PRIVATE" + " KEY-----"
+	body := func(width int) (lines []string) {
+		for i := range 12 {
+			lines = append(lines, made(madeWord+"+/", width, uint32(1200+i)))
+		}
+		return append(lines, made(madeWord, 26, 1300)+"==")
+	}
+	left := func(text string, lines []string) (n int) {
+		for _, line := range lines {
+			if strings.Contains(strings.ReplaceAll(text, "\\", ""), line[4:20]) {
+				n++
+			}
+		}
+		return n
+	}
+	kinds := map[string]func(n int, line string) string{
+		"number": func(n int, line string) string { return fmt.Sprintf("%6d\t%s\n", n+96, line) },
+		"log": func(n int, line string) string {
+			return fmt.Sprintf("2026-01-02T10:11:%02d.5Z INFO read %s\n", n, line)
+		},
+		"hex id": func(n int, line string) string {
+			return fmt.Sprintf("{\"id\":\"%s\",\"msg\":\"%s\"}\n", made(madeHex, 16, uint32(900+n)), strings.ReplaceAll(line, "/", `\/`))
+		},
+		"search": func(n int, line string) string { return fmt.Sprintf("keys/a.pem:%d:%s\n", n+1, line) },
+	}
+	for kind, write := range kinds {
+		for _, width := range []int{64, 70} {
+			key := body(width)
+			for _, last := range []string{"", "-----END " + name} {
+				for from := range 10 {
+					var b strings.Builder
+					for n, line := range append(key[from:len(key):len(key)], last) {
+						if line != "" {
+							b.WriteString(write(n, line))
+						}
+					}
+					in, _ := json.Marshal(map[string]string{"tail": b.String()})
+					for _, text := range []string{b.String(), string(in), "started\n" + b.String() + "stopped\n"} {
+						if n := left(RedactSecrets(text), key); n > 0 {
+							t.Errorf("%s, %d wide, from line %d, end %q: %d lines are left in %.200q", kind, width, from, last, n, RedactSecrets(text))
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+// How many lines are read for the tail of a key grows with the text, also when
+// a beginning inside a line fits all the lines behind it. What is counted is
+// the lines, since a busy machine makes any time look long.
+func TestTailLines_ReadsALineFewTimes(t *testing.T) {
+	line := func(i int) string { return made(madeWord+"+/", 64, uint32(1800+i)) }
+	name := func(i int) string { return strings.Repeat(string(rune('a'+i%26)), 3) + string(rune('a'+i/26%26)) }
+	for what, write := range map[string]func(i int) string{
+		"a quote in a bracket":  func(i int) string { return "1 (" + name(i) + " '1 " + line(i) + "\n" },
+		"a quote behind a name": func(i int) string { return "1 A" + name(i) + ": '1 " + line(i) + "\n" },
+		"a token in every second line": func(i int) string {
+			if i%2 == 1 {
+				return "[" + name(i) + "] GET /a\n"
+			}
+			return "[" + name(i) + "] token " + line(i) + "\n"
+		},
+	} {
+		for _, n := range []int{100, 800} {
+			var b strings.Builder
+			for i := range n {
+				b.WriteString(write(i))
+			}
+			if _, read := tailLines(nil, b.String()); read > 16*n { // a line can have some beginnings
+				t.Errorf("%s: %d lines are read %d times", what, n, read)
+			}
+		}
+	}
+}
+
+// Programs colour what they write to a terminal. The codes stay in the text.
+func TestRedactSecrets_ColouredLinesOfAKey(t *testing.T) {
+	for how, esc := range map[string]string{"raw": "\x1b", "json": `\u001b`, "go": `\x1b`, "octal": `\033`} {
+		var in, want strings.Builder
+		for i := range 6 {
+			line := made(madeWord+"+/", 64, uint32(1900+i))
+			write := func(b *strings.Builder, first, second string) {
+				fmt.Fprintf(b, "%[1]s[%[2]dmweb-1  | %[1]s[0m%[3]s%[1]s[1;31m%[4]s%[1]s[0m\n", esc, 31+i, first, second)
+			}
+			if i%2 == 0 {
+				write(&in, line, "")
+				write(&want, "***", "")
+			} else { // as a search shows what it found
+				write(&in, line[:20], line[20:])
+				write(&want, "***", "***")
+			}
+		}
+		if got := RedactSecrets("start\n" + in.String()); got != "start\n"+want.String() {
+			t.Errorf("%s: became %q", how, got)
+		}
+	}
+}
+
+// A colour code can be all that parts a key line from the word beside it.
+func TestRedactSecrets_WordsGluedToAKeyByAColour(t *testing.T) {
+	for _, esc := range []string{"\x1b", `\u001b`} {
+		for _, around := range [][2]string{
+			{"12 ", "ESC[0mok"},
+			{"ESC[32mINFOESC[0m", ""},
+			{"ESC[90m10:11:05ESC[0m", ""},
+			{"ESC[32m12 INFOESC(BESC[m", "ESC(BESC[m"},
+		} {
+			for _, n := range []int{2, 3, 12} {
+				var in, want strings.Builder
+				before, behind := strings.ReplaceAll(around[0], "ESC", esc), strings.ReplaceAll(around[1], "ESC", esc)
+				for i := range n {
+					in.WriteString(before + made(madeWord+"+/", 64, uint32(2100+i)) + behind + "\n")
+					want.WriteString(before + "***" + behind + "\n")
+				}
+				if got := RedactSecrets(in.String()); got != want.String() {
+					t.Errorf("%d lines became %q", n, got)
+				}
+			}
+		}
+	}
+}
+
+// One line between the lines of a key can be empty, or hidden already.
+func TestRedactSecrets_LinesOfAKeyWithOthersBetween(t *testing.T) {
+	for _, other := range []string{"", "***"} {
+		var in, want strings.Builder
+		for i := range 6 {
+			fmt.Fprintf(&in, "%d\t%s\n%d\t%s\n", 2*i, made(madeWord+"+/", 64, uint32(2000+i)), 2*i+1, other)
+			fmt.Fprintf(&want, "%d\t***\n%d\t%s\n", 2*i, 2*i+1, other)
+		}
+		if got := RedactSecrets(in.String()); got != want.String() {
+			t.Errorf("%q between: became %q", other, got)
+		}
+	}
+}
+
+// Paths can be exactly as wide as the lines of a key.
+func TestRedactSecrets_PathsAsWideAsAKey(t *testing.T) {
+	pad := func(start string, width, i int) string {
+		end := fmt.Sprintf("/run%d", 100+i)
+		return start + strings.Repeat("d", width-len(start)-len(end)) + end
+	}
+	for _, width := range []int{64, 70} {
+		for _, start := range []string{"/Users/Bob/Projects/MyApp/src/", "/Users/Bob/3f9Kq2ZxT7/results/", "github/Bob/MyTool/pkg/"} {
+			for _, slash := range []string{"/", `\/`} {
+				var b strings.Builder
+				for i := range 4 {
+					fmt.Fprintf(&b, "%d open %s: no such file\n", i, strings.ReplaceAll(pad(start, width, i), "/", slash))
+				}
+				if got := RedactSecrets(b.String()); got != b.String() {
+					t.Errorf("%s, %d wide: became %q", start, width, got)
+				}
+			}
+		}
+	}
+	// The same line of a key two times is no path, whatever slashes it has.
+	line := made(madeWord, 12, 7) + "/" + made(madeWord, 14, 8) + "/" + made(madeWord, 15, 9) + "/" + made(madeWord, 20, 10)
+	if got := RedactSecrets("1 " + line + "\n2 " + line + "\n"); strings.Contains(got, line) {
+		t.Errorf("a line of a key is left: %q", got)
+	}
+}
+
+// The lines of a certificate stay when a private key follows them.
+func TestRedactSecrets_ACertificateBeforeAKey(t *testing.T) {
+	var b strings.Builder
+	n := 0
+	write := func(line string) { n++; fmt.Fprintf(&b, "%6d\t%s\n", n, line) }
+	pem := func(name string, seed int) {
+		write("-----BEGIN " + name + "-----")
+		for i := range 8 {
+			write(made(madeWord+"+/", 64, uint32(seed+i)))
+		}
+		write(made(madeWord+"+/", 20, uint32(seed+8)))
+		write("-----END " + name + "-----")
+	}
+	pem("CERTIFICATE", 1600)
+	certificate := b.String()
+	pem("PRIVATE"+" KEY", 1700)
+	if got := RedactSecrets(b.String()); !strings.HasPrefix(got, certificate) || strings.Contains(got, made(madeWord+"+/", 64, 1703)) {
+		t.Errorf("became %q", got)
+	}
+}
+
+// What is as wide or as random as the lines of a key, and no secret.
+func TestRedactSecrets_LinesThatAreNoKey(t *testing.T) {
+	wide := func(n int, seed int) string { return made(madeWord+"+/", n, uint32(seed)) }
+	list := func(n int, line func(i int) string) string {
+		var b strings.Builder
+		for i := range n {
+			b.WriteString(line(i))
+		}
+		return b.String()
+	}
+	png := "iVBORw0KGgo" + "AAAANSUhEUgAA"
+	numbered := func(text string) string {
+		var b strings.Builder
+		for n, line := range strings.SplitAfter(strings.TrimSuffix(text, "\n"), "\n") {
+			fmt.Fprintf(&b, "%6d\t%s", n+1, line)
+		}
+		return b.String()
+	}
+	certificate := "-----BEGIN CERTIFICATE-----\n" + list(8, func(i int) string { return wide(64, 1400+i) + "\n" }) + wide(20, 1410) + "\n-----END CERTIFICATE-----\n"
+	for name, text := range map[string]string{
+		"sha256sum":    list(6, func(i int) string { return made(madeHex, 64, uint32(1500+i)) + "  a.tar.gz\n" }),
+		"sha256 named": list(6, func(i int) string { return fmt.Sprintf("file%d %s\n", i, made(madeHex, 64, uint32(1500+i))) }),
+		"sha384":       list(6, func(i int) string { return fmt.Sprintf("file%d.js sha384-%s\n", i, wide(64, 1500+i)) }),
+		"go.sum":       list(6, func(i int) string { return fmt.Sprintf("example.com/a v1.%d.0 h1:%s=\n", i, wide(43, 1500+i)) }),
+		"package lock": list(6, func(i int) string { return fmt.Sprintf("      \"integrity\": \"sha512-%s==\",\n", wide(86, 1500+i)) }),
+		"yarn.lock": list(6, func(i int) string {
+			return fmt.Sprintf("a@^1.%d:\n  version \"1.%d\"\n  integrity sha384-%s\n", i, i, wide(64, 1500+i))
+		}),
+		"picture":     "data:image/png;base64," + png + wide(900, 1) + "\n",
+		"wrapped":     "x = \"\"\"\n" + png + wide(40, 2) + "\n" + list(9, func(i int) string { return wide(64, 1500+i) + "\n" }) + "\"\"\"\n",
+		"in a mail":   list(9, func(i int) string { return wide(76, 1500+i) + "\n" }),
+		"source map":  "//# sourceMappingURL=data:application/json;base64," + wide(2000, 3) + "\n{\"mappings\":\"AAAA;" + strings.Repeat("AACA,SAAS;", 90) + "\"}\n",
+		"certificate": certificate,
+		// Lines that are not random divide the others.
+		"long certificate": "-----BEGIN CERTIFICATE-----\n" + list(40, func(i int) string {
+			if i%10 == 9 {
+				return strings.Repeat("A", 64) + "\n"
+			}
+			return wide(64, 1420+i) + "\n"
+		}) + "-----END CERTIFICATE-----\n",
+		"paths": list(6, func(i int) string {
+			return fmt.Sprintf("open %s/%s\n", made(madeHex, 20, uint32(i)), made(madeHex, 43, uint32(i)))
+		}),
+		"a single line": "id 7 " + wide(64, 5) + "\nid 8 done\n",
+	} {
+		in, _ := json.Marshal(map[string]string{"content": numbered(text)})
+		for how, shown := range map[string]string{"": text, "numbered": numbered(text), "in a string": string(in)} {
+			if got := RedactSecrets(shown); got != shown {
+				t.Errorf("%s %s became %.200q", name, how, got)
+			}
 		}
 	}
 }

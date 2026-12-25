@@ -57,7 +57,7 @@ func cycles(g Graph) []Finding {
 	for _, members := range n.knots() {
 		sub := n.within(members)
 		f := Finding{Criterion: CriterionArch, Kind: KindCycle, Level: LevelProblem, Units: sub.names}
-		f.ID = findingID(KindCycle, sub.names...)
+		f.ID = FindingID(KindCycle, sub.names...)
 		for _, i := range sub.shortestCircle() {
 			f.Circle = append(f.Circle, sub.names[i])
 		}
