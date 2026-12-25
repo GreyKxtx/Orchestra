@@ -10,6 +10,7 @@ import (
 
 // Only what is a dictionary for sure is compared.
 func TestDictionaries_WhatIsNone(t *testing.T) {
+	const countries = "{ de: { capital: 'Berlin', phone: '49', tld: 'de' }, fr: { capital: 'Paris', phone: '33', tld: 'fr', sea: 'yes' } }"
 	for _, c := range []struct{ name, path, src, want string }{
 		{"columns", "a.tsx", "const cols = { sm: { span: 6 }, lg: { span: 4, offset: 1 } }", ""},
 		{"columns with texts", "a.tsx", "const cols = { sm: { a: 'x', b: 'y', c: 'z' }, lg: { a: 'x', b: 'y', c: 'z', d: 'w' } }", ""},
@@ -22,8 +23,14 @@ func TestDictionaries_WhatIsNone(t *testing.T) {
 
 		{"columns among the words", "src/i18n/index.ts", "const cols = { sm: { span: 6 }, lg: { span: 4, offset: 1 } }", ""},
 
-		{"texts that are alike", "a.ts", "const x = { en: { a: 'a', b: 'b', c: 'c', d: 'd' }, de: { a: 'a', b: `b`, c: () => 'c' } }", "a.ts:1 missing_key d"},
-		{"one of three has little", "a.ts", "const x = { en: { a: 'a', b: 'b', c: 'c' }, de: { a: 'a', b: 'b', c: 'c' }, fr: { a: 'a' } }", "a.ts:1 missing_key b\na.ts:1 missing_key c"},
+		{"texts that are alike", "a.ts", "const x = { en: { a: 'a', b: 'b', c: 'c', d: 'd' }, de: { a: 'a', b: `b`, c: () => 'c' } }", "a.ts:1 maybe_missing_key d"},
+		{"one of three has little", "a.ts", "const x = { en: { a: 'a', b: 'b', c: 'c' }, de: { a: 'a', b: 'b', c: 'c' }, fr: { a: 'a' } }", "a.ts:1 maybe_missing_key b\na.ts:1 maybe_missing_key c"},
+		{"a table by country", "src/geo.ts", "export const x = " + countries, ""},
+		{"with a language that is no country", "src/geo.ts", "export const x = { en: { capital: 'London', phone: '44', tld: 'uk' }, fr: { capital: 'Paris', phone: '33', tld: 'fr', sea: 'yes' } }", "src/geo.ts:1 maybe_missing_key sea"},
+		{"countries of the island", "src/geo.ts", "export const x = { uk: { a: 'a', b: 'b', c: 'c' }, fr: { a: 'a', b: 'b', c: 'c', d: 'd' } }", ""},
+		{"a language with its country", "src/geo.ts", "export const x = { 'de-DE': { a: 'a', b: 'b', c: 'c' }, 'fr-FR': { a: 'a', b: 'b', c: 'c', d: 'd' } }", "src/geo.ts:1 maybe_missing_key d"},
+		{"a table by country in a known place", "src/i18n/geo.ts", "export const x = " + countries, "src/i18n/geo.ts:1 missing_key sea"},
+		{"and in a library's resources", "src/a.ts", "import i18n from 'i18next'\ni18n.init({ resources: " + countries + " })", "src/a.ts:2 missing_key sea"},
 		{"a known place", "src/i18n/index.ts", "export const x = { en: { a: 'a', b: 'b' }, de: { a: 'a' } }", "src/i18n/index.ts:1 missing_key b"},
 		{"a known place, of languages that are words too", "src/i18n/index.ts", "export const x = { it: { a: 'a', b: 'b' }, hr: { a: 'a' } }", "src/i18n/index.ts:1 missing_key b"},
 		{"a known name", "src/translations.js", "module.exports = { en: { a: 'a', b: 'b' }, de: { a: 'a' } }", "src/translations.js:1 missing_key b"},
@@ -33,7 +40,7 @@ func TestDictionaries_WhatIsNone(t *testing.T) {
 		if got := brief(Dictionaries(t.Context(), files)); got != c.want {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
 		}
-		if got := HasWords(t.Context(), files); got != (c.want != "") {
+		if got := HasWords(t.Context(), files); got != strings.Contains(c.want, " "+MissingKey) {
 			t.Errorf("%s: has words: %v", c.name, got)
 		}
 	}
@@ -190,5 +197,25 @@ func TestDictionaries_ManyInOneFile(t *testing.T) {
 	}
 	if len(all) != 8000 || size > 100*len(all) {
 		t.Errorf("%d dictionaries whose groups have names of %d characters", len(all), size)
+	}
+}
+
+// What stands before a page for the program that makes it is no text of it.
+func TestMarkup_FrontMatter(t *testing.T) {
+	const page = "\n<p>Save the file</p>\n"
+	for _, c := range []struct{ name, src, want string }{
+		{"of a page", "---\ntitle: Main page of it\nlayout: x\n---" + page, "a.html:5 untranslated Save the file"},
+		{"with other line ends", "\ufeff---\r\ntitle: Main page of it\r\n--- \r\n<p>Save the file</p>", "a.html:4 untranslated Save the file"},
+		{"with tags in it", "---\n# a note\n\ntext: a <b> of it's\n---" + page, "a.html:6 untranslated Save the file"},
+		{"with nothing in it", "---\n---" + page, "a.html:3 untranslated Save the file"},
+		{"and no more", "---\ntitle: Main page of it\n---", ""},
+		{"not closed", "---\ntitle: x\n" + page, "a.html:4 untranslated Save the file"},
+		{"not closed by a longer line", "---\ntitle: x\n----" + page, "a.html:4 untranslated Save the file"},
+		{"a line drawn above and below", "---\n<p>Close the file</p>\n---" + page, "a.html:2 untranslated Close the file\na.html:4 untranslated Save the file"},
+		{"not at the top", "<p>a</p>\n---\ntitle: it is a text\n---\n", "a.html:2 untranslated --- title: it is a text ---"},
+	} {
+		if got := brief(Markup(t.Context(), "a.html", []byte(c.src), true)); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
 	}
 }

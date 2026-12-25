@@ -20,7 +20,7 @@ func TestDictionaries_MissingKey(t *testing.T) {
 		{"yaml with the language on top", []string{"config/locales/en.yml", "en:\n  a: A\n  b: B\n", "config/locales/ru.yml", "ru:\n  a: A\n"}, "config/locales/en.yml:3 missing_key b"},
 		{"the language in the name", []string{"messages.en.json", `{"a": "A"}`, "messages.fr.json", `{"b": "B"}`}, "messages.en.json:1 missing_key a\nmessages.fr.json:1 missing_key b"},
 		{"scripts", []string{"i18n/en.ts", "export default {\n  a: 'A',\n  'b.c': `B`,\n} as const\n", "i18n/ru.ts", "const ru = { a: 'A' }\nexport default ru\n"}, "i18n/en.ts:3 missing_key b.c"},
-		{"all in one", []string{"src/words.ts", "const WORDS: Record<Lang, Words> = {\n  en: { a: 'A', b: ['x'], c: 'C', d: 'D' },\n  ru: { a: 'A', c: 'C', d: 'D' },\n};\n"}, "src/words.ts:2 missing_key b"},
+		{"all in one", []string{"src/words.ts", "const WORDS: Record<Lang, Words> = {\n  en: { a: 'A', b: ['x'], c: 'C', d: 'D' },\n  ru: { a: 'A', c: 'C', d: 'D' },\n};\n"}, "src/words.ts:2 maybe_missing_key b"},
 
 		{"alike", []string{"locales/en.json", `{"a": "A"}`, "locales/de.json", `{"a": ""}`}, ""},
 		{"forms of a number", []string{"locales/en.json", `{"a_one": "A", "a_other": "B"}`, "locales/ru.json", `{"a_one": "A", "a_few": "B", "a_many": "C"}`}, ""},
@@ -68,7 +68,7 @@ func TestDictionaries_BrokenIsNotEmpty(t *testing.T) {
 }
 
 func TestHasWords(t *testing.T) {
-	for path, want := range map[string]bool{"locales/en.json": true, "src/i18n/ru.ts": true, "messages.en.json": true, "data/en.json": false, "a/words.ts": true} {
+	for path, want := range map[string]bool{"locales/en.json": true, "src/i18n/ru.ts": true, "messages.en.json": true, "data/en.json": false, "a/words.ts": false, "a/translations.ts": true} {
 		src := "{}"
 		if strings.HasSuffix(path, "ts") {
 			src = "export const X = { en: { a: 'A', b: 'B', c: 'C' }, ru: { a: 'A', b: 'B', c: 'C' } }"

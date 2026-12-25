@@ -180,7 +180,7 @@ func TestMarkup_ParserCanBeReplaced(t *testing.T) {
 func TestMarkup_WorkGrowsWithTheFile(t *testing.T) {
 	for name, one := range map[string]string{
 		"open tags": "<div>", "closed tags": "</div>", "both": "<a></b>", "templates": "{{", "programs": "<%", "notes": "<!--", "attributes": "<a b=",
-		"quotes": "<a b=\"", "scripts": "<script>", "labels": "<label><input id=a></label>", "clicks": "<div onclick=a>", "implied": "<li><p>", "signs": "<", "tags in tags": "<a {{",
+		"quotes": "<a b=\"", "scripts": "<script>", "labels": "<label><input id=a></label>", "clicks": "<div onclick=a>", "implied": "<li><p>", "signs": "<", "settings": "---\na: b\n--\n", "tags in tags": "<a {{",
 	} {
 		t.Run(name, func(t *testing.T) {
 			start := time.Now()

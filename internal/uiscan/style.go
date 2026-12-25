@@ -45,6 +45,9 @@ const (
 	// MissingKey: Subject is the key. Facts: "in" and "missing", languages. With
 	// "what" = "file" it is no key but a file that a language has not at all.
 	MissingKey = "missing_key"
+	// MaybeMissingKey says the same of an object that only looks like a
+	// dictionary: a suspicion, for it may be any table by language.
+	MaybeMissingKey = "maybe_missing_key"
 	// Unread is no finding: this file, or a part of it, was not looked at.
 	// Facts: "why". Whoever gets one cannot say that the rest is clean.
 	Unread = "unread"

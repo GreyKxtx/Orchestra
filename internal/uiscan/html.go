@@ -3,6 +3,7 @@ package uiscan
 import (
 	"html"
 	"path"
+	"regexp"
 	"strings"
 )
 
@@ -84,6 +85,7 @@ type htmlReader struct {
 // or less.
 func readHTML(src string) (*page, int) {
 	r := &htmlReader{src: src, line: 1, tags: map[string]int{}, gone: map[string]bool{}}
+	r.skip(r.frontMatter())
 	for r.at < len(r.src) {
 		r.work++
 		if !r.next() {
@@ -95,6 +97,43 @@ func readHTML(src string) (*page, int) {
 		r.page.elements[i].open = true
 	}
 	return &r.page, r.work
+}
+
+var (
+	aLineDrawn = regexp.MustCompile(`^---[ \t]*\r?$`)
+	aSetting   = regexp.MustCompile(`^["'\w][^<>]*:(?:\s|$)`)
+)
+
+// frontMatter is where the settings end that a page may have before it, between
+// two lines "---"; 0 when there are none. Something else than settings between
+// two such lines, and what has no second one, is a part of the page.
+func (r *htmlReader) frontMatter() int {
+	at, settings := 0, false
+	for first := true; at < len(r.src); first = false {
+		line, _, more := strings.Cut(r.src[at:], "\n")
+		at = min(at+len(line)+1, len(r.src))
+		r.work += 1 + len(line)/16
+		if first {
+			line = strings.TrimPrefix(line, "\ufeff")
+		}
+		text := strings.TrimSpace(line)
+		switch drawn := aLineDrawn.MatchString(line); {
+		case first && !drawn:
+			return 0
+		case first:
+		case drawn:
+			return at
+		case settings || text == "" || text[0] == '#':
+		case !aSetting.MatchString(line):
+			return 0
+		default:
+			settings = true
+		}
+		if !more {
+			return 0
+		}
+	}
+	return 0
 }
 
 // find looks for a sign from here on.

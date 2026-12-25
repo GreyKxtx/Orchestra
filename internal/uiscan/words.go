@@ -30,6 +30,7 @@ type dictionary struct {
 	size       int            // of all keys
 	// What an object in a script has under its keys.
 	texts, others int
+	maybe         bool // it only looks like a dictionary
 }
 
 // Dictionaries finds keys that one language of a dictionary has and another
@@ -37,8 +38,9 @@ type dictionary struct {
 // .yaml, .js and .ts files that are named after a language and lie in a folder
 // like "locales" or "i18n", and objects in scripts whose keys are languages. As
 // many short words are the code of a language too, such an object counts only
-// when it is in a place or given to a library for translations, or has texts
-// under mostly the same keys. A language of one country ("en-GB") takes what
+// when it is in a place or given to a library for translations. Elsewhere one
+// with texts under mostly the same keys is a suspicion, unless its keys may all
+// be countries. A language of one country ("en-GB") takes what
 // it has not from its language, when that is there. When ctx ends, what is left
 // is a Spot of the kind Unread.
 func Dictionaries(ctx context.Context, files map[string][]byte) []Spot {
@@ -70,13 +72,14 @@ func Dictionaries(ctx context.Context, files map[string][]byte) []Spot {
 }
 
 // HasWords reports that a project has a dictionary, which is what Markup asks.
+// What only looks like one does not count.
 // Once ctx has ended the answer says nothing.
 func HasWords(ctx context.Context, files map[string][]byte) bool {
 	for _, file := range slices.Sorted(maps.Keys(files)) {
 		if ctx.Err() != nil {
 			return false
 		}
-		if _, _, ok := langOf(file); ok || slices.ContainsFunc(read(ctx, file, files[file]), func(d dictionary) bool { return d.lang != "" }) {
+		if _, _, ok := langOf(file); ok || slices.ContainsFunc(read(ctx, file, files[file]), func(d dictionary) bool { return d.lang != "" && !d.maybe }) {
 			return true
 		}
 	}
@@ -159,7 +162,11 @@ func compare(all []dictionary) ([]Spot, int) {
 		missing := absent(langs, p.in)
 		work += len(p.in) + len(missing)
 		if len(missing) > 0 {
-			spots = append(spots, Spot{Kind: MissingKey, File: p.d.file, Subject: short(key), Line: p.d.words[key],
+			kind := MissingKey
+			if p.d.maybe {
+				kind = MaybeMissingKey
+			}
+			spots = append(spots, Spot{Kind: kind, File: p.d.file, Subject: short(key), Line: p.d.words[key],
 				Facts: map[string]string{"in": some(p.in), "missing": some(missing)}})
 		}
 	}
@@ -226,6 +233,10 @@ var (
 // otherWords are codes of languages that stand for something else as often:
 // sizes, tags, and words of English.
 var otherWords = setOf("sm lg hr br li tr th tt ml mr mt ms my id no is as to so it or os an am be he hi se st")
+
+// alsoCountries are codes of languages that are the code of a country, or used
+// as one, too: a table by country has the look of a dictionary.
+var alsoCountries = setOf("ae af am ar as az ba be bg bh bi bm bn bo br bs ca ch co cr cu cv cy de dz ee es et eu fi fj fo fr ga gd gl gn gu hr ht hu id ie io is it kg ki km kn kr kw ky la lb li lt lu lv mg mh mk ml mn mr ms mt my na ne ng nl no nr om pa pl ps pt ro ru rw sa sc sd se sg si sk sl sm sn so sr ss st sv tg th tk tl tn to tr tt tw ug uk uz ve vi za")
 
 // aboutLanguages are what a table of the languages has, which is no dictionary.
 var aboutLanguages = setOf("dir direction rtl ltr font fontfamily flag icon emoji name nativename native label title code iso iso2 iso3 locale lang language country region currency dateformat timeformat datelocale")
@@ -681,8 +692,12 @@ func catalogue(ctx context.Context, file string, src []byte) (out []dictionary) 
 			}
 			found = append(found, d)
 		})
-		if !areWords(found, inPlace || hasLibrary && forWords.MatchString(name)) {
+		known := inPlace || hasLibrary && forWords.MatchString(name)
+		if !areWords(found, known) {
 			return true
+		}
+		for i := range found {
+			found[i].maybe = !known
 		}
 		out = append(out, found...)
 		return false
@@ -719,10 +734,11 @@ func onlyLanguages(n *sitter.Node, src []byte) bool {
 func areWords(all []dictionary, known bool) bool {
 	in := map[string]map[string]bool{} // the key → its languages
 	langs := map[string]bool{}
-	clear, table, texts, others := false, true, 0, 0
+	clear, table, countries, texts, others := false, true, true, 0, 0
 	for _, d := range all {
 		langs[d.lang] = true
 		clear = clear || !otherWords[d.lang]
+		countries = countries && alsoCountries[d.lang]
 		texts += d.texts
 		others += d.others
 		for key := range d.words {
@@ -737,7 +753,7 @@ func areWords(all []dictionary, known bool) bool {
 		// Without a text it may still be one whose words are not to be read here.
 		return (clear || texts > 0 && others == 0) && (len(in) == 0 || !table)
 	}
-	if !clear || table || texts == 0 || others > 0 {
+	if !clear || table || countries || texts == 0 || others > 0 {
 		return false
 	}
 	common := 0
