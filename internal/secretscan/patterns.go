@@ -74,7 +74,7 @@ var keys = []key{
 	form("google", "AIza", `[\w\-]{20,}`),
 	guessedForm("groq", "gsk_", `[A-Za-z0-9]{40,}`),
 	guessedForm("xai", "xai-", `[\w\-]{40,}`),
-	mixedForm("huggingface", "hf_", `[A-Za-z0-9]{30,}`),
+	mixedForm("huggingface", "hf_", `[A-Za-z0-9]{30,}[\w\-]*`),
 	mixedForm("huggingface", "api_org_", `[A-Za-z0-9]{30,}`),
 	mixedForm("replicate", "r8_", `[A-Za-z0-9]{30,}`),
 	mixedForm("perplexity", "pplx-", `[A-Za-z0-9]{40,}`),
@@ -112,7 +112,7 @@ var keys = []key{
 	mixedForm("bitbucket", "ATBB", `[A-Za-z0-9]{24,}`),
 	form("bitbucket", "ATCTT3", `[\w\-=]{40,}`),
 	form("atlassian", "ATATT3", `[\w\-=]{40,}`),
-	mixedForm("npm", "npm_", `[A-Za-z0-9]{30,}`),
+	mixedForm("npm", "npm_", `[A-Za-z0-9]{30,}[\w\-]*`),
 	form("pypi", "pypi-AgE", `[\w\-]{40,}`),
 	form("gems", "rubygems_", `[a-f0-9]{32,}`),
 	mixedForm("docker", "dckr_pat_", `[\w\-]{16,}`),
@@ -155,6 +155,7 @@ var keys = []key{
 	afterName("bearer", "Bearer ", `[\w.~+/\-]{16,}=*`),
 	afterName("bearer", "bearer ", `[\w.~+/\-]{16,}=*`),
 	afterName("bearer", "Basic ", `[\w.~+/\-]{16,}=*`),
+	{kind: "bearer", prefix: "basic ", rest: regexp.MustCompile(`^[\w.~+/\-]{16,}=*`), must: hasRandomTail, named: true},
 }
 
 // awsID is an id of an AWS credential. Four letters begin a word or a string
@@ -188,6 +189,13 @@ func appendPrefixed(found []span, text string) []span {
 			}
 			// What is no key as a whole has none inside: go on behind it.
 			i += len(rest)
+			if rest == "" && k.kind == "jwt" {
+				// No token begins in the same part: it would have as few
+				// parts behind it.
+				for i < len(text) && (isWordByte(text[i]) || text[i] == '-') {
+					i++
+				}
+			}
 			if rest != "" && k.must(rest) {
 				found = append(found, span{start: from, end: i, kind: k.kind, known: k.known && (k.sure == nil || k.sure(rest)), example: saysExample(rest)})
 			}
@@ -300,30 +308,40 @@ func saysExample(value string) bool {
 	return strings.Contains(upper, "EXAMPLE") || strings.Contains(upper, "XXXXXX") || isExample(value)
 }
 
+// keyGap is what a program or a tool puts between the lines of a key.
+const keyGap = "(?:\\\\+[rnt]|[\\s\"'`+,;|>#*])"
+
 var (
 	reKeyBegin = regexp.MustCompile(`-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----`)
 	reKeyEnd   = regexp.MustCompile(`-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----`)
 	reKeyBody  = regexp.MustCompile(`[A-Za-z0-9+/=]{40}`)
 	// The lines of a key can be joined by spaces; words are shorter.
-	reKeyLine  = regexp.MustCompile(`^(?:(?:[A-Za-z0-9+/]{40,} +)*[A-Za-z0-9+/=]*|[A-Z][A-Za-z\-]+: .*)$`)
+	reKeyLine   = regexp.MustCompile(`^(?:(?:[A-Za-z0-9+/]{40,} +)*[A-Za-z0-9+/=]*|[A-Z][A-Za-z\-]+: .*)$`)
+	reKeyHeader = regexp.MustCompile(`(?:Proc-Type|DEK-Info|Version|Comment|Hash|Charset|MessageID): [^\r\n\\"]*`)
+	reKeyWord   = regexp.MustCompile(`\\+[rnt]|[A-Za-z0-9+/=]+`)
+	// The lines before the last one of a key, up to the end of the text.
+	reKeyTail  = regexp.MustCompile(`(?:^|\\+[rnt]|[^\\A-Za-z0-9+/=])((?:[A-Za-z0-9+/=]{16,}` + keyGap + `+)*[A-Za-z0-9+/=]{16,}(?:` + keyGap + `+[A-Za-z0-9+/=]{1,15}){0,2}` + keyGap + `*)$`)
 	reKeyBreak = regexp.MustCompile(`\\r\\n|\\n|\r?\n`)
 )
 
 // appendPrivateKeys adds the private keys written out as PEM, whole: on lines
 // of their own, on one line with \n between, or put together from strings.
+// The mark goes over whatever is between, so of JSON that has a key in several
+// strings a caller gets no JSON back.
 func appendPrivateKeys(found []span, text string) []span {
 	for i := 0; ; {
 		m := reKeyBegin.FindStringIndex(text[i:])
 		if m == nil {
-			return found
+			return appendKeyEnds(found, text, i, len(text))
 		}
 		start, body := i+m[0], i+m[1]
+		found = appendKeyEnds(found, text, i, start)
 		rest := text[body:min(len(text), body+maxValue)]
 		if next := reKeyBegin.FindStringIndex(rest); next != nil {
 			rest = rest[:next[0]]
 		}
 		end := reKeyEnd.FindStringIndex(rest)
-		if end != nil && reKeyBody.MatchString(rest[:end[0]]) {
+		if end != nil && isKeyBody(rest[:end[0]]) {
 			i = body + end[1]
 		} else {
 			// A piece of a file can stop before the key does.
@@ -333,6 +351,53 @@ func appendPrivateKeys(found []span, text string) []span {
 			found = append(found, span{start: start, end: i, kind: "private_key", known: true})
 		}
 	}
+}
+
+// appendKeyEnds adds the private keys in text[from:to] whose beginning is cut
+// off: the lines before the last one say that they are of a key.
+func appendKeyEnds(found []span, text string, from, to int) []span {
+	last := from // behind the end of the key before
+	for _, end := range reKeyEnd.FindAllStringIndex(text[from:to], -1) {
+		stop := from + end[0]
+		start := max(last, stop-maxValue)
+		last = from + end[1]
+		if m := reKeyTail.FindStringSubmatchIndex(text[start:stop]); m != nil && isBase64(text[start+m[2]:stop]) {
+			found = append(found, span{start: start + m[2], end: last, kind: "private_key", known: true})
+		}
+	}
+	return found
+}
+
+// isKeyBody says whether what stands between the first and the last line of a
+// key is one, and not a text about these lines.
+func isKeyBody(body string) bool {
+	if !reKeyBody.MatchString(body) {
+		return false
+	}
+	var long strings.Builder
+	var words, short, size int // letters in short words, and in the last two
+	for _, word := range reKeyWord.FindAllString(reKeyHeader.ReplaceAllString(body, " "), -1) {
+		switch {
+		case word[0] == '\\':
+		case len(word) < 16:
+			words += len(word)
+			short, size = size, len(word)
+		default:
+			long.WriteString(word)
+			short, size = 0, 0
+		}
+	}
+	words -= short + size
+	// Numbers of lines or times can stand before the lines of a key. A hash
+	// among words is a hash.
+	return words == 0 || isBase64(long.String()) && words <= long.Len()
+}
+
+// isBase64 says whether s has small letters, capitals and digits, as base64
+// of some length does and a hash does not.
+func isBase64(s string) bool {
+	c := count(s)
+	return c.small > 0 && c.capital > 0 && c.digit > 0
 }
 
 // unfinishedKey is how much of rest still reads as the lines of a key.

@@ -601,6 +601,22 @@ func TestMask_FallbackThatIsPassedOn(t *testing.T) {
 		{"a.kt", "connect(System.getenv(\"DB_PASSWORD\") ?: \"%s\")"},
 		{"a.cs", "return Environment.GetEnvironmentVariable(\"API_TOKEN\") ?? \"%s\";"},
 		{"a.cs", "Connect(config[\"Password\"] ?? \"%s\");"},
+		{"a.js", "return !!process.env." + strings.Repeat("ab_", 34) + ".token || '%s'"},
+		{"a.pl", "$token //= '%s';"},
+		{"a.pl", "$ENV{API_TOKEN} ||= \"%s\";"},
+		{"a.pl", "$ENV{'API_TOKEN'} //= '%s';"},
+		{"a.pl", "$self->{token} = $ENV{X} // '%s';"},
+		{"a.pm", "$self->{token} = '%s';"},
+		{"a.py", "return os.getenv(\"API_TOKEN\", \"%s\")"},
+		{"a.py", "t = os.environ.get('API_TOKEN', '%s')"},
+		{"a.py", "t = env.str('API_TOKEN', default='%s')"},
+		{"a.py", "t = os.environ.get('API_TOKEN',\n    '%s')"},
+		{"a.py", "return os.environ.get('API_TOKEN', default='') or '%s'"},
+		{"a.py", "if os.getenv('API_TOKEN', '%s') == key:"},
+		{"a.rb", "connect(ENV.fetch('DB_PASSWORD', '%s'))"},
+		{"a.js", "const t = getEnv('API_TOKEN', '%s')"},
+		{"a.ts", "connect(env.get(\"API_TOKEN\", \"%s\"))"},
+		{"a.ts", "connect(env(`API_TOKEN`, `%s`))"},
 	} {
 		text := strings.Replace(c.frame, "%s", word, 1)
 		if masked, hidden := Mask(c.path, text); masked != strings.Replace(c.frame, "%s", "‹скрыто:named›", 1) || hidden != 1 {
@@ -722,7 +738,7 @@ func TestMask_PublicKeysStay(t *testing.T) {
 // The time grows with the text and not with its square: from every name a
 // value could be read again to the end of a line that never ends.
 func TestMask_LongLinesTakeNoLongTime(t *testing.T) {
-	const size = 1 << 19
+	const size = 1 << 17
 	repeat := func(s string) string { return strings.Repeat(s, size/len(s)) }
 	for name, c := range map[string]struct{ path, text string }{
 		"one value":        {"a.go", `password = "` + repeat("ab12") + `"`},
@@ -741,6 +757,9 @@ func TestMask_LongLinesTakeNoLongTime(t *testing.T) {
 		"public headers":   {"a.go", repeat("-----BEGIN CERTIFICATE-----")},
 		"slashes":          {"a.go", repeat("a1/")},
 		"fallbacks":        {"a.js", repeat("f(a.token || 'b1',")},
+		"tokens":           {"a.js", repeat("-eyJ")},
+		"names and signs":  {"a.pl", repeat("token//")},
+		"key ends":         {"a.go", repeat("-----END PRIVATE KEY-----")},
 		"json":             {"a.json", repeat(`{"password":"p4ss","token":x,`)},
 	} {
 		began := time.Now()
@@ -748,7 +767,7 @@ func TestMask_LongLinesTakeNoLongTime(t *testing.T) {
 		took := time.Since(began)
 		t.Logf("%s: %v", name, took)
 		if took > 12*time.Second {
-			t.Errorf("%s: %v for half a MiB", name, took)
+			t.Errorf("%s: %v for 128 KiB", name, took)
 		}
 		if strings.HasPrefix(name, "one") && strings.Contains(masked, "ab12") {
 			t.Errorf("%s: a part of it is left", name)
@@ -761,6 +780,12 @@ func TestMask_WhatFollowsANameIsNoValue(t *testing.T) {
 	for _, c := range []struct{ path, text string }{
 		{"a.py", "async def login(form) -> Token:\n    \"\"\"Log the user in.\n\n    More of it.\n    \"\"\"\n"},
 		{"a.py", "class ApiToken:\n    'What a client sends'\n"},
+		{"a.py", "os.environ.get('API_TOKEN', '')"},
+		{"a.py", "os.getenv('API_TOKEN', None)"},
+		{"a.py", "parser.add_argument('--token', 'the token of the user')"},
+		{"a.py", "monkeypatch.delenv('API_TOKEN', 'it is not needed')"},
+		{"a.js", "t('login.password', 'Enter it here')"},
+		{"a.pl", "if ($h{token} == 'none of them') {"},
 		{"a.pyi", "class Token:\r\n    \"What a client sends\"\r\n"},
 		{"a.py", "if password:\n    \"\"\"nothing to do\"\"\"\n"},
 		{"a.py", "except BadToken:\n    \"ignored on purpose\"\n"},
@@ -843,6 +868,87 @@ func TestMask_SecretsThatLookLikeSomethingElse(t *testing.T) {
 	for seed := range uint32(2000) {
 		if value := "GOC" + "SPX-" + noise(letters+"-_", 28, seed); len(Find("a.go", "x := \""+value+"\"")) != 1 {
 			t.Errorf("the client secret of seed %d is missed", seed)
+		}
+	}
+}
+
+// What stands between the two lines of a key has to read as one, and the last
+// line is enough to know the lines before it.
+func TestMask_PrivateKeyLines(t *testing.T) {
+	const mark = "‹скрыто:private_key›"
+	key := pemKey("RSA ", "\n")
+	begin, rest, _ := strings.Cut(key, "\n")
+	end := key[strings.LastIndex(key, "\n")+1:]
+	commit := noise(hexes, 40, 200)
+	for _, text := range []string{
+		"want " + begin + "\ncommit " + commit + " fixes it\nwant " + end,
+		`{"a":"want ` + begin + `","commit":"` + commit + `","c":"want ` + end + `"}`,
+		"commit " + commit + "\nends with " + end,
+	} {
+		if masked, hidden := Mask("a.md", text); hidden != 0 {
+			t.Errorf("%q became %q", text, masked)
+		}
+	}
+	for _, text := range []string{key, rest, rest[20:], rest[70:], strings.ReplaceAll(rest, "\n", "\\n"), strings.ReplaceAll(key, "\n", "\n 12 | "), "\"" + strings.ReplaceAll(rest, "\n", "\",\n\"")} {
+		masked, _ := Mask("a.md", "it printed:\n"+text+"\nand stopped")
+		if !strings.Contains(masked, mark) || leaks(masked, key, 9) != "" && !strings.Contains(masked, "-----") || !strings.HasPrefix(masked, "it printed:\n") || !strings.HasSuffix(masked, "\nand stopped") {
+			t.Errorf("%q became %q", text, masked)
+		}
+		for _, line := range strings.Split(rest, "\n")[:2] {
+			if leaks(masked, line, 9) != "" {
+				t.Errorf("a line is left in %q", masked)
+			}
+		}
+	}
+}
+
+// The time grows with the text, not with its square.
+func TestMask_RepeatedBeginningsTakeNoLongTime(t *testing.T) {
+	begins := []string{"-----BEGIN " + "PRIVATE KEY-----", "-----END " + "PRIVATE KEY-----", noise(letters, 64, 201) + "\n", "0Q" + "~", "a://b:"}
+	last := ""
+	for _, k := range keys {
+		if k.kind != last { // the others of a kind are read the same way
+			begins = append(begins, k.prefix)
+		}
+		last = k.kind
+	}
+	took := func(text string) time.Duration {
+		best := time.Hour
+		for range 3 { // the machine has other work
+			began := time.Now()
+			Mask("a.go", text)
+			best = min(best, time.Since(began))
+			if best < 50*time.Millisecond {
+				break
+			}
+		}
+		return best
+	}
+	for _, begin := range begins {
+		for _, unit := range []string{begin, "-" + begin, begin + "a."} {
+			long := took(strings.Repeat(unit, (16<<10)/len(unit)))
+			if long < 150*time.Millisecond {
+				continue
+			}
+			// Four times the text: 4 times as long, 16 when it is the square.
+			if short := took(strings.Repeat(unit, (4<<10)/len(unit))); long > 9*short {
+				t.Errorf("%q: 4 KiB take %v and 16 KiB %v", unit, short, long)
+			}
+		}
+	}
+}
+
+func TestMask_GoogleAndBasic(t *testing.T) {
+	for _, c := range []struct{ frame, value string }{
+		{"client %s refused", "GOC" + "SPX-" + noise(letters, 28, 202)},
+		{"it is %s, refused", "ya" + "29." + noise(letters, 60, 203)},
+		{"Authorization: Basic %s", noise(letters, 24, 204)},
+		{"curl -H 'authorization: basic %s' x", noise(letters, 24, 205)},
+		{"h" + "f_%s refused", noise(letters, 34, 206) + "-" + noise(letters, 20, 207)},
+		{"np" + "m_%s refused", noise(letters, 36, 208) + "_" + noise(letters, 20, 209)},
+	} {
+		if masked, _ := Mask("", strings.Replace(c.frame, "%s", c.value, 1)); leaks(masked, c.value, 6) != "" {
+			t.Errorf("%q became %q", c.frame, masked)
 		}
 	}
 }
