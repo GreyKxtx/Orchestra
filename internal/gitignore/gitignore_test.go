@@ -76,3 +76,30 @@ func TestTree_NoFilesIgnoreNothing(t *testing.T) {
 		t.Error("a tree without .gitignore ignores something")
 	}
 }
+
+// The rules may be asked of a tree whose ignore files are not on the disk yet.
+func TestOpenOver_TakesTheFileItIsGiven(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "sub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, rel := range []string{".gitignore", "sub/.gitignore"} {
+		if err := os.WriteFile(filepath.Join(root, rel), []byte("*.old\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tree := OpenOver(root, func(rel string) ([]byte, bool) {
+		switch rel {
+		case ".gitignore":
+			return []byte("*.new\n"), true
+		case "sub/.gitignore":
+			return nil, true // deleted
+		}
+		return nil, false
+	})
+	for path, want := range map[string]bool{"a.new": true, "a.old": false, "sub/b.new": true, "sub/b.old": false} {
+		if got := tree.Ignored(path, false); got != want {
+			t.Errorf("%s: ignored = %v, want %v", path, got, want)
+		}
+	}
+}

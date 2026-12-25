@@ -22,6 +22,7 @@ import (
 // goroutine's.
 type Tree struct {
 	root string
+	over func(rel string) (data []byte, ok bool)
 	fold bool
 	dirs map[string]*directory
 }
@@ -49,6 +50,15 @@ func Open(root string) *Tree {
 	}
 }
 
+// OpenOver is Open with some of the ignore files not as the disk has them:
+// where over knows the file at rel, its data stands in place of the one there,
+// and no data is a file that is gone.
+func OpenOver(root string, over func(rel string) (data []byte, ok bool)) *Tree {
+	t := Open(root)
+	t.over = over
+	return t
+}
+
 // Ignored reports whether rel, a slash-separated path under the root and a
 // directory when isDir, is ignored — by itself or with a directory above it.
 func (t *Tree) Ignored(rel string, isDir bool) bool {
@@ -66,12 +76,23 @@ func (t *Tree) Ignored(rel string, isDir bool) bool {
 func (t *Tree) governing(rel string) *directory {
 	d := t.standing(rel)
 	if !d.ignored && !d.read {
-		if rules := ReadFile(filepath.Join(t.root, filepath.FromSlash(rel), ".gitignore")); len(rules) > 0 {
+		if rules := t.rulesIn(rel); len(rules) > 0 {
 			d.files = append([]ruleFile{{dir: rel, rules: rules}}, d.files...)
 		}
 		d.read = true
 	}
 	return d
+}
+
+// rulesIn is what the ignore file of the directory rel says.
+func (t *Tree) rulesIn(rel string) []Rule {
+	name := pathpkg.Join(rel, ".gitignore")
+	if t.over != nil {
+		if data, ok := t.over(name); ok {
+			return parse(data)
+		}
+	}
+	return ReadFile(filepath.Join(t.root, filepath.FromSlash(name)))
 }
 
 // standing is whether a directory is ignored, worked out from the ones above
@@ -137,6 +158,10 @@ func ReadFile(path string) []Rule {
 	if err != nil {
 		return nil
 	}
+	return parse(data)
+}
+
+func parse(data []byte) []Rule {
 	var rules []Rule
 	for _, line := range strings.Split(strings.TrimPrefix(string(data), "\ufeff"), "\n") {
 		if rule, ok := parseLine(line); ok {
