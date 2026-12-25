@@ -79,6 +79,7 @@ func (c *Client) Edit(ctx context.Context, req FSEditRequest) (*FSEditResponse, 
 			ChangedRegion:      region,
 			Diagnostics:        diags,
 			DiagnosticsPending: pending,
+			Boundaries:         c.Boundaries(),
 		}, nil
 	}
 
@@ -100,10 +101,10 @@ func (c *Client) Edit(ctx context.Context, req FSEditRequest) (*FSEditResponse, 
 	}
 
 	// An edit's result is only known once the ops are resolved against the
-	// file, so the syntax gate runs on a dry pass first: the applier hands
-	// back the content each file would end up with, and a broken one is
-	// refused before anything is written.
-	if err := c.gateEditResult(opsList); err != nil {
+	// file, so the gates run on a dry pass first: the applier hands back
+	// the content each file would end up with, and a broken or forbidden one
+	// is refused before anything is written.
+	if err := c.gateEditResult(relSlash, opsList); err != nil {
 		return nil, err
 	}
 
@@ -140,5 +141,6 @@ func (c *Client) Edit(ctx context.Context, req FSEditRequest) (*FSEditResponse, 
 		ChangedRegion:      region,
 		Diagnostics:        diags,
 		DiagnosticsPending: pending,
+		Boundaries:         c.Boundaries(),
 	}, nil
 }

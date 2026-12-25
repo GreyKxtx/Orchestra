@@ -288,6 +288,26 @@ var otherCode = map[string]bool{
 	".nim": true, ".erl": true, ".ml": true, ".mli": true, ".cr": true, ".sol": true, ".ipynb": true, ".pyw": true, ".coffee": true, ".proto": true,
 }
 
+// CodeFile reports whether the name is one of a file of code, and whether the
+// graph links the imports of such a file.
+func CodeFile(file string) (code, links bool) {
+	lang, links := codeLanguage(file)
+	return lang != "", links
+}
+
+// LeftOut is the outermost directory above the file that the graph does not
+// enter, by the built-in rules, by exclude and by the ignore files on the disk,
+// or "". It needs no graph.
+func LeftOut(root string, exclude []string, file string) string {
+	rules := newIgnoreRules(root, exclude)
+	for i, c := range file {
+		if c == '/' && rules.ignored(file[:i], true) {
+			return file[:i]
+		}
+	}
+	return ""
+}
+
 // codeLanguage names the language of a file of code, "" for any other file, and
 // says whether the graph links the imports of such a file.
 func codeLanguage(file string) (lang string, links bool) {

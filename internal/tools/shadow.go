@@ -603,7 +603,13 @@ func (s *shadowWorkspace) untouched(path string, prev fileStamp) bool {
 func (s *shadowWorkspace) collect(overlay *toolsfs.Overlay, client *toolsfs.Client) (staged []string, note string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	var skipped, deleted, output []string
+	client = client.At(context.Background())
+	var skipped, deleted, output, crossing []string
+	type change struct {
+		rel, content, read string
+		stamp              fileStamp
+	}
+	var changes []change
 	seen := make(map[string]bool, len(s.shadow))
 	// Read from the shadow: the turn may have staged a .gitignore, and the
 	// command may have written one.
@@ -670,15 +676,39 @@ func (s *shadowWorkspace) collect(overlay *toolsfs.Overlay, client *toolsfs.Clie
 		if s.staged[rel] {
 			read = s.shadow[rel].hash
 		}
-		if err := overlay.StageFromCommand(client, rel, string(data), read); err != nil {
-			skipped = append(skipped, rel)
-			return nil
-		}
-		s.shadow[rel] = fileStamp{size: info.Size(), modTime: info.ModTime(), hash: hash}
-		s.staged[rel] = true
-		staged = append(staged, rel)
+		changes = append(changes, change{rel, string(data), read, fileStamp{size: info.Size(), modTime: info.ModTime(), hash: hash}})
 		return nil
 	})
+	// All of them are one change: where an import leads may be told by another
+	// file of the same command, and by the settings before anything else.
+	slices.SortStableFunc(changes, func(a, b change) int {
+		switch x, y := isSettings(a.rel), isSettings(b.rel); {
+		case x == y:
+			return 0
+		case x:
+			return -1
+		}
+		return 1
+	})
+	for _, c := range changes {
+		client.AlsoWrites(c.rel)
+	}
+	for _, c := range changes {
+		err := overlay.StageFromCommand(client, c.rel, c.content, c.read)
+		var boundary *BoundaryError
+		if errors.As(err, &boundary) {
+			s.putBack(overlay, c.rel)
+			crossing = append(crossing, boundary.what())
+			continue
+		}
+		if err != nil {
+			skipped = append(skipped, c.rel)
+			continue
+		}
+		s.shadow[c.rel] = c.stamp
+		s.staged[c.rel] = true
+		staged = append(staged, c.rel)
+	}
 	for rel := range s.shadow {
 		if !seen[rel] {
 			if s.staged[rel] || !s.excluded(rel) && !ignores.Ignored(rel, false) {
@@ -707,6 +737,12 @@ func (s *shadowWorkspace) collect(overlay *toolsfs.Overlay, client *toolsfs.Clie
 	if len(staged) > 0 {
 		parts = append(parts, "the command's changes to "+strings.Join(staged, ", ")+" are staged with this turn's edits")
 	}
+	if len(crossing) > 0 {
+		parts = append(parts, "not staged, and put back here as it was, because it crosses a boundary: "+someOf(crossing)+". "+boundaryWayOut)
+	}
+	if said := client.Boundaries(); said != "" {
+		parts = append(parts, said)
+	}
 	if len(skipped) > 0 {
 		parts = append(parts, "not staged (binary or over 1 MiB): "+someOf(skipped))
 	}
@@ -720,6 +756,25 @@ func (s *shadowWorkspace) collect(overlay *toolsfs.Overlay, client *toolsfs.Clie
 		parts = append(parts, "commands here cannot see "+someOf(missing)+": an excluded directory too large to copy or that could not be linked, or a staged file in a linked one")
 	}
 	return staged, strings.Join(parts, "; ")
+}
+
+// putBack undoes what a command did to a file whose change was refused: it is
+// again what the turn sees, or not there.
+func (s *shadowWorkspace) putBack(overlay *toolsfs.Overlay, rel string) {
+	content, ok := overlay.CurrentContent(rel)
+	if !ok {
+		s.remove(rel)
+		return
+	}
+	src, err := os.Stat(filepath.Join(s.src, filepath.FromSlash(rel)))
+	perm := os.FileMode(0)
+	if err == nil {
+		perm = src.Mode().Perm()
+	}
+	stamp, werr := s.write(rel, []byte(content), perm)
+	if werr == nil && err == nil && !s.staged[rel] {
+		s.disk[rel] = fileStamp{size: src.Size(), modTime: src.ModTime(), hash: stamp.hash}
+	}
 }
 
 // someOf lists paths for a note, a few by name and the rest by their number:

@@ -207,6 +207,9 @@ func (o *Overlay) stageChange(c *Client, relSlash, content, hash string, foreign
 			return err
 		}
 	}
+	if err := c.gateChange(o, "", relSlash, content); err != nil {
+		return err
+	}
 	o.mu.Lock()
 	o.stageFileLocked(relSlash, content, hash, foreign, from)
 	o.mu.Unlock()
@@ -478,6 +481,11 @@ func (o *Overlay) StagedFileContent() map[string]string {
 func (o *Overlay) ApplyPatchesToStaged(c *Client, patchList []patches.Patch) error {
 	if o == nil {
 		return fmt.Errorf("overlay is nil")
+	}
+	for _, p := range patchList {
+		if _, relSlash, err := resolveForWrite(o.root, p.Path); err == nil {
+			c.AlsoWrites(relSlash)
+		}
 	}
 	for _, p := range patchList {
 		if strings.TrimSpace(p.Path) == "" {

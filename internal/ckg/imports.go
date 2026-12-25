@@ -3,6 +3,7 @@ package ckg
 import (
 	"bytes"
 	"cmp"
+	"context"
 	"slices"
 	"sort"
 	"strings"
@@ -57,6 +58,24 @@ func importLineQueriesFor(ext string) []string {
 		return []string{jsImportQuery, jsExportFromQuery, jsImportCallQuery, jsRequireCallsQuery, jsFunctionQuery, tsImportRequireQuery, tsExportImportQuery}
 	}
 	return nil
+}
+
+// readImports is parseSource for the imports alone: it takes a fraction of the
+// time.
+func readImports(ctx context.Context, file string, src []byte) ([]Import, error) {
+	ext := grammarExt(file)
+	lang := sitterLanguageFor(ext)
+	if lang == nil {
+		return nil, nil
+	}
+	parser := sitter.NewParser()
+	parser.SetLanguage(lang)
+	tree, err := parser.ParseCtx(ctx, nil, src)
+	if err != nil {
+		return nil, err
+	}
+	defer tree.Close()
+	return importsOf(&fileCtx{ext: ext, filePath: file, src: src, lang: lang}, tree.RootNode()), nil
 }
 
 // importsOf finds what a file imports, in the order of its lines, in the

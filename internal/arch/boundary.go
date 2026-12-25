@@ -41,6 +41,9 @@ func (b Boundary) Reason() string {
 	return string(said)
 }
 
+// Binds reports whether a unit is on the From side.
+func (b Boundary) Binds(unit string) bool { return layerOf(unit, []string{b.From, b.To}) == 0 }
+
 // Crossed is the boundary that a use of to by from crosses. Each is judged by
 // itself, so one for an inner folder lifts none of its parent's; of several
 // crossed the one with the longest paths is named.

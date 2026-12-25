@@ -2,8 +2,11 @@ package fs
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 
 	"github.com/orchestra/orchestra/internal/ckg"
 	"github.com/orchestra/orchestra/patch/applier"
@@ -21,6 +24,41 @@ type Hooks struct {
 	SymbolLineRange      func(ctx context.Context, relPath, symbol string) (start, end int, ok bool)
 	SymbolFQNAtLine      func(ctx context.Context, relPath string, line int) string
 	OnDidClose           func(ctx context.Context, relSlash string)
+	// GateChange judges a file about to be written. o is the overlay it goes to,
+	// nil for the disk; was is its old path when it moves, else "". The note is
+	// for the model: what could not be judged. See OperationOf for ctx.
+	GateChange func(ctx context.Context, o *Overlay, was, relSlash, content string) (note string, err error)
+	// GatesChange tells by the names alone whether GateChange has something to
+	// judge there, for a caller that would have to find out the content first.
+	// Two empty names ask whether it ever has.
+	GatesChange func(was, relSlash string) bool
+}
+
+// Operation is the whole of what one call of a tool changes, as far as that is
+// known before its first file is judged.
+type Operation struct {
+	Present, Gone []string
+	// Unanswered is for the gate: why it could judge nothing in this call, so
+	// that it need not wait again for every file.
+	Unanswered string
+}
+
+type operationKey struct{}
+
+// OperationOf is the call that GateChange is asked in; never nil.
+func OperationOf(ctx context.Context) *Operation {
+	if op, ok := ctx.Value(operationKey{}).(*Operation); ok {
+		return op
+	}
+	return &Operation{}
+}
+
+// call is what a client made for one call of a tool (at) carries: stageChange
+// has no context of its own.
+type call struct {
+	ctx   context.Context
+	op    *Operation
+	notes []string
 }
 
 // Client executes filesystem tools inside a workspace root.
@@ -29,6 +67,8 @@ type Client struct {
 	ExcludeDirs []string
 	Overlay     *Overlay
 	Hooks       Hooks
+
+	call *call
 }
 
 // NewClient returns a filesystem tool client. overlay may be nil (no staging).
@@ -102,8 +142,12 @@ func (c *Client) gateSyntax(relSlash, content string) error {
 
 // gateEditResult runs the ops through the applier without writing anything and
 // checks the content each file would be left with.
-func (c *Client) gateEditResult(opsList []ops.AnyOp) error {
-	if c == nil || c.Overlay == nil || !c.Overlay.ASTGate || len(opsList) == 0 {
+func (c *Client) gateEditResult(relSlash string, opsList []ops.AnyOp) error {
+	if c == nil || len(opsList) == 0 {
+		return nil
+	}
+	syntax := c.Overlay != nil && c.Overlay.ASTGate
+	if !syntax && !c.gatesChange("", relSlash) {
 		return nil
 	}
 	preview, err := applier.ApplyAnyOps(c.Root, opsList, applier.ApplyOptions{DryRun: true})
@@ -113,11 +157,82 @@ func (c *Client) gateEditResult(opsList []ops.AnyOp) error {
 		return nil
 	}
 	for _, d := range preview.Diffs {
-		if err := ckg.ValidateSyntax(d.Path, []byte(d.After)); err != nil {
+		if syntax {
+			if err := ckg.ValidateSyntax(d.Path, []byte(d.After)); err != nil {
+				return err
+			}
+		}
+		if err := c.gateChange(nil, "", d.Path, d.After); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func (c *Client) gatesChange(was, relSlash string) bool {
+	return c != nil && c.Hooks.GateChange != nil && (c.Hooks.GatesChange == nil || c.Hooks.GatesChange(was, relSlash))
+}
+
+// gateChange asks whether the file may be written and keeps the note.
+func (c *Client) gateChange(o *Overlay, was, relSlash, content string) error {
+	if !c.gatesChange(was, relSlash) {
+		return nil
+	}
+	ctx := context.Background()
+	if c.call != nil {
+		ctx = c.call.ctx
+	}
+	note, err := c.Hooks.GateChange(ctx, o, was, relSlash, content)
+	if err == nil && note != "" && c.call != nil && !slices.Contains(c.call.notes, note) {
+		c.call.notes = append(c.call.notes, note)
+	}
+	return err
+}
+
+// gateMove judges every file of a tree that is about to move, before the first
+// one does.
+func (c *Client) gateMove(o *Overlay, files []string, relSrc, relDst string) error {
+	if !c.gatesChange("", "") {
+		return nil
+	}
+	if c.call != nil {
+		c.call.op.Gone = files
+		for _, rel := range files {
+			c.call.op.Present = append(c.call.op.Present, movedTo(rel, relSrc, relDst))
+		}
+	}
+	for _, rel := range files {
+		to := movedTo(rel, relSrc, relDst)
+		if !c.gatesChange(rel, to) {
+			continue
+		}
+		// What cannot be read is judged as empty: the place counts too.
+		content, _ := c.currentText(rel)
+		if err := c.gateChange(o, rel, to, content); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// AlsoWrites tells the gate of another file this call is going to write.
+func (c *Client) AlsoWrites(relSlash string) {
+	if c != nil && c.call != nil {
+		c.call.op.Present = append(c.call.op.Present, relSlash)
+	}
+}
+
+// Boundaries is what could not be judged of this call's changes, in a line.
+func (c *Client) Boundaries() string {
+	if c == nil || c.call == nil {
+		return ""
+	}
+	const most = 5
+	notes := c.call.notes
+	if n := len(notes) - most; n > 0 {
+		notes = append(slices.Clone(notes[:most]), fmt.Sprintf("and %d more files", n))
+	}
+	return strings.Join(notes, "; ")
 }
 
 func (c *Client) extraDiagnostics(content string) []ToolDiagnostic {

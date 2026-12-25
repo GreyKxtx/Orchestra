@@ -70,6 +70,14 @@ const importsRetry = 2 * time.Millisecond
 // ErrImportsUnavailable; what it finds is only as fresh as the last refresh.
 // Not to be called under a context of OverlayContext.
 func (o *Orchestrator) FileImports(ctx context.Context, files []StagedFile) ([]ImportLink, error) {
+	return o.FileImportsAmong(ctx, files, nil)
+}
+
+// FileImportsAmong is FileImports for a few files of a tree that differs from
+// the graph's in others too. The others are there, or Gone, and nothing is said
+// of their imports: only of a settings file does the Content matter. A path
+// that leads out of the project is passed over among them.
+func (o *Orchestrator) FileImportsAmong(ctx context.Context, files, others []StagedFile) ([]ImportLink, error) {
 	if o == nil || o.store == nil {
 		return nil, unavailable(errStoreClosed)
 	}
@@ -88,8 +96,19 @@ func (o *Orchestrator) FileImports(ctx context.Context, files []StagedFile) ([]I
 	if err != nil {
 		return nil, err
 	}
-	r.takeSettings(texts)
-	for _, f := range texts {
+	around := make([]StagedFile, 0, len(others)+len(texts))
+	for _, f := range others {
+		if !filepath.IsLocal(filepath.FromSlash(f.Path)) {
+			continue
+		}
+		if f.Path = path.Clean(filepath.ToSlash(f.Path)); f.Gone {
+			f.Content = nil
+		}
+		around = append(around, f)
+	}
+	around = append(around, texts...)
+	r.takeSettings(around)
+	for _, f := range around {
 		if f.Gone {
 			delete(r.files, f.Path)
 		} else {
@@ -106,11 +125,11 @@ func (o *Orchestrator) FileImports(ctx context.Context, files []StagedFile) ([]I
 			out = append(out, ImportLink{File: f.Path, Language: lang, State: ImportUnsupported})
 			continue
 		}
-		p, err := o.parseSource(ctx, f.Path, f.Content, r.modules)
+		imports, err := readImports(ctx, f.Path, f.Content)
 		if ctx.Err() != nil {
 			return nil, unavailable(ctx.Err())
 		}
-		for _, i := range p.imports {
+		for _, i := range imports {
 			l := ImportLink{Import: i, File: f.Path, Language: lang}
 			if ok, err := r.place(ctx, &l); err != nil {
 				return nil, unavailable(err)

@@ -289,13 +289,15 @@ func (c *Client) moveStaged(ctx context.Context, absSrc, relSrc, relDst string) 
 		return protocol.NewError(protocol.ExecFailed, "rename failed: "+relSrc+" cannot be moved in a run that writes at its end: "+why,
 			map[string]any{"path": relSrc})
 	}
-	depth := strings.Count(relSrc, "/") + 1
+	if err := c.gateMove(c.Overlay, t.files, relSrc, relDst); err != nil {
+		return err
+	}
 	for _, rel := range t.files {
 		content, ok := c.Overlay.currentContent(c, rel)
 		if !ok {
 			return protocol.NewError(protocol.ExecFailed, "rename failed: "+rel+" cannot be read", map[string]any{"path": rel})
 		}
-		to := path.Join(append([]string{relDst}, strings.Split(rel, "/")[depth:]...)...)
+		to := movedTo(rel, relSrc, relDst)
 		c.Overlay.stageMoved(rel, to, content)
 		c.Overlay.remove(rel)
 		if c.Hooks.OnDidClose != nil {
@@ -307,6 +309,12 @@ func (c *Client) moveStaged(ctx context.Context, absSrc, relSrc, relDst string) 
 	}
 	c.Overlay.removeDirs(t.dirs)
 	return nil
+}
+
+// movedTo is where a file at or under relSrc is once that is relDst.
+func movedTo(rel, relSrc, relDst string) string {
+	depth := strings.Count(relSrc, "/") + 1
+	return path.Join(append([]string{relDst}, strings.Split(rel, "/")[depth:]...)...)
 }
 
 // stageMoved stages content, what from holds, as the file to. A file the agent

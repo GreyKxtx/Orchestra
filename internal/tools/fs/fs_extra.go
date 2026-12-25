@@ -143,7 +143,7 @@ func (c *Client) Rename(ctx context.Context, req FSRenameRequest) (*FSRenameResp
 		if err := c.moveStaged(ctx, absSrc, relSrc, relDst); err != nil {
 			return nil, err
 		}
-		resp := &FSRenameResponse{Path: relSrc, NewPath: relDst}
+		resp := &FSRenameResponse{Path: relSrc, NewPath: relDst, Boundaries: c.Boundaries()}
 		if onDisk {
 			resp.Pending = relSrc + " is " + relDst + " for this run, and will be moved on disk with the run's other changes, " +
 				"when all of it is done."
@@ -157,6 +157,20 @@ func (c *Client) Rename(ctx context.Context, req FSRenameRequest) (*FSRenameResp
 			Pending: relSrc + " was NOT renamed: this run only previews changes. " +
 				"It is still at its old name; nothing further will move it in this run.",
 		}, nil
+	}
+
+	if c.gatesChange("", "") {
+		t, err := c.treeAt(absSrc, relSrc)
+		if err != nil {
+			return nil, protocol.NewError(protocol.ExecFailed, fmt.Sprintf("rename failed: %s", err), map[string]any{"path": relSrc})
+		}
+		var o *Overlay // what is staged of these files moves with them
+		if c.isDryRun() {
+			o = c.Overlay
+		}
+		if err := c.gateMove(o, t.files, relSrc, relDst); err != nil {
+			return nil, err
+		}
 	}
 
 	if mkErr := os.MkdirAll(filepath.Dir(absDst), 0o755); mkErr != nil {
@@ -175,5 +189,5 @@ func (c *Client) Rename(ctx context.Context, req FSRenameRequest) (*FSRenameResp
 		c.Hooks.OnDidClose(ctx, relSrc)
 	}
 
-	return &FSRenameResponse{Path: relSrc, NewPath: relDst}, nil
+	return &FSRenameResponse{Path: relSrc, NewPath: relDst, Boundaries: c.Boundaries()}, nil
 }

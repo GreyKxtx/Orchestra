@@ -174,16 +174,19 @@ func (a *Agent) handleFinalStep(
 		return finalStepOutcome{Retry: true}, nil
 	}
 
+	unchecked := "" // of the patches, against the project's boundaries
 	if len(finalPatches) > 0 {
 		a.logf("final received patches=%d -> applying to staging overlay", len(finalPatches))
 		start := time.Now()
-		if err := a.tools.ApplyPatchesToStaged(a.staging(), finalPatches); err != nil {
+		var err error
+		if unchecked, err = a.tools.StagePatches(a.staging(), finalPatches); err != nil {
 			resolveMS := time.Since(start).Milliseconds()
 			a.logf("staged-apply status=error duration_ms=%d err=%v", resolveMS, err)
-			*history = append(*history, llm.Message{
-				Role:    llm.RoleUser,
-				Content: agentformat.ResolveErrorCompact(err),
-			})
+			said := agentformat.ResolveErrorCompact(err)
+			if boundary := (*tools.BoundaryError)(nil); errors.As(err, &boundary) {
+				said = "final.patches " + boundary.Error() // to read the file again would not help
+			}
+			*history = append(*history, llm.Message{Role: llm.RoleUser, Content: said})
 			if cbErr := cb.RecordResolveFailure(err); cbErr != nil {
 				return finalStepOutcome{}, cbErr
 			}
@@ -264,6 +267,14 @@ func (a *Agent) handleFinalStep(
 
 	if llmResp != nil {
 		*history = append(*history, llmResp.Message)
+	}
+	if unchecked != "" {
+		// There is no other answer to a final: the client has it in the
+		// result, the model in the turns after this one.
+		*history = append(*history, llm.Message{Role: llm.RoleUser, Content: "[orchestra] final.patches: " + unchecked})
+		if resp != nil {
+			resp.Boundaries = unchecked
+		}
 	}
 	if a.opts.OnEvent != nil && resp != nil {
 		a.emitPendingOpsEvent(steps, stagedOps, resp.Diffs, a.opts.Apply)

@@ -61,5 +61,6 @@ func (c *Client) ASTRename(ctx context.Context, req ASTRenameRequest) (*ASTRenam
 	}
 	resp.Wrote = true
 	resp.NewHash = writeResp.FileHash
+	resp.Boundaries = writeResp.Boundaries
 	return resp, nil
 }
