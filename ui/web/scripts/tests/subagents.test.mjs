@@ -149,6 +149,29 @@ test("a subagent call with no child of its own ends as its result says", async (
   assert.match(head(), /3 done · 2 unfinished · 3 failed/, "the summary counts them wrong: " + head());
 });
 
+// One held back (a dependency, a slot) is first heard of when it ends. Its call
+// was drawn as done, and beside it stood a second one, named by its id.
+test("a subagent stopped before it started is its call's own, live and from the log", async () => {
+  const done = { task_id: "task_9", parent_tool_call_id: "c1", status: "cancelled", error: "context canceled" };
+  for (const live of [true, false]) {
+    const b = loadBundle({ search: "?project=A" });
+    await tick();
+    b.post({ type: "toolBlock", phase: "start", toolCallId: "c1", toolName: "task_spawn" });
+    b.post({ type: "toolBlock", phase: "update", toolCallId: "c1", toolName: "task_spawn", argsDelta: JSON.stringify({ subagent_type: "explore", goal: "look around" }) });
+    b.post({ type: "toolBlock", phase: "complete", toolCallId: "c1", toolName: "task_spawn", content: JSON.stringify({ status: "spawned", task_id: "task_9" }) });
+    if (live) b.post({ type: "childLifecycle", phase: "done", taskId: "task_9", parentToolCallId: "c1", status: done.status, error: done.error });
+    else b.post({ type: "trajectory", recorded: true, events: [{ seq: 1, ts_ms: 1000, type: "agent/event", data: { type: "child_done", ...done } }] });
+    await tick();
+    b.elementById("view-subagents-btn").click();
+    assert.match(b.elementById("subagents-head").innerHTML, />1 stopped</, "live: " + live + " " + b.elementById("subagents-head").innerHTML);
+    assert.doesNotMatch(b.elementById("subagents-head").innerHTML, /done/);
+    const said = (el) => (el.childNodes || []).map((c) => (c.innerHTML || "") + said(c)).join("");
+    const tree = said(b.elementById("subagents-tree"));
+    assert.match(tree, /look around/);
+    assert.doesNotMatch(tree, /task_9/, "it is named by its id");
+  }
+});
+
 test("a subagent's own calls fill its card: what it is doing and its files", async () => {
   const b = loadBundle({ search: "?project=A" });
   await tick();

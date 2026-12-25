@@ -1761,7 +1761,8 @@
   function saRebuildFromLog(events) {
     if (!Array.isArray(events)) return;
     const agentEvents = events.filter((e) => e && e.type === "agent/event" && e.data && typeof e.data.type === "string");
-    if (!agentEvents.some((e) => e.data.type === "child_started")) return;
+    // One that was held back until its end has no start.
+    if (!agentEvents.some((e) => e.data.type === "child_started" || e.data.type === "child_done")) return;
     saUsage.clear();
     saMessages.length = 0;
     subagentByTask.forEach((n) => Object.assign(n, { steps: [], files: [], toolCount: 0, now: "" }));
@@ -1808,7 +1809,7 @@
             handleChildLifecycle({ phase: "queued", quiet: true, at, taskId: d.task_id, waitingFor: d.waiting_for, reason: d.reason });
             break;
           case "child_done":
-            handleChildLifecycle({ phase: "done", quiet: true, at, taskId: d.task_id, status: d.status, error: d.error, result: d.content });
+            handleChildLifecycle({ phase: "done", quiet: true, at, taskId: d.task_id, parentToolCallId: d.parent_tool_call_id, turnId: d.turn_id, status: d.status, error: d.error, result: d.content });
             break;
           case "step_usage":
             if (child && d.data && typeof d.data === "object") noteChildUsage(d.task_id, d.data);

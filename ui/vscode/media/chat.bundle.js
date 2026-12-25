@@ -5653,6 +5653,9 @@
       // Upgrade the generic tool-call row (created on task/task_spawn start)
       // in place instead of appending a duplicate.
       idx = subagents.findIndex((s) => !s.taskId && s.id === prev.parentToolCallId);
+      // One that has not started is known by what its call asked for.
+      const call = subagents[idx];
+      if (call && prev.label === taskId) Object.assign(prev, { type: call.type, label: call.label, goal: call.goal });
     }
     const row = {
       id: prev.parentToolCallId || taskId,
@@ -5774,6 +5777,12 @@
       const halted = !ended && /(^|: )context canceled$/.test(String(msg.error || ""));
       const st = halted ? "stopped" : ended ? msg.status : "error";
       const patch = { status: st, endedAt: msg.at || Date.now(), waitingFor: [], waitReason: "" };
+      // Held back until its end, it was not told of before.
+      const known = subagentByTask.get(taskId);
+      if (!known?.parentToolCallId && msg.parentToolCallId) {
+        patch.parentToolCallId = msg.parentToolCallId;
+        patch.turn = known?.turn || msg.turnId || (msg.quiet ? "" : feedTurn);
+      }
       if (msg.result) patch.result = String(msg.result);
       if (st !== "done" && !halted) {
         patch.error = String(msg.error || (st === "error" && msg.status !== "error" && msg.status) || "");
@@ -9221,7 +9230,8 @@
   function saRebuildFromLog(events) {
     if (!Array.isArray(events)) return;
     const agentEvents = events.filter((e) => e && e.type === "agent/event" && e.data && typeof e.data.type === "string");
-    if (!agentEvents.some((e) => e.data.type === "child_started")) return;
+    // One that was held back until its end has no start.
+    if (!agentEvents.some((e) => e.data.type === "child_started" || e.data.type === "child_done")) return;
     saUsage.clear();
     saMessages.length = 0;
     subagentByTask.forEach((n) => Object.assign(n, { steps: [], files: [], toolCount: 0, now: "" }));
@@ -9268,7 +9278,7 @@
             handleChildLifecycle({ phase: "queued", quiet: true, at, taskId: d.task_id, waitingFor: d.waiting_for, reason: d.reason });
             break;
           case "child_done":
-            handleChildLifecycle({ phase: "done", quiet: true, at, taskId: d.task_id, status: d.status, error: d.error, result: d.content });
+            handleChildLifecycle({ phase: "done", quiet: true, at, taskId: d.task_id, parentToolCallId: d.parent_tool_call_id, turnId: d.turn_id, status: d.status, error: d.error, result: d.content });
             break;
           case "step_usage":
             if (child && d.data && typeof d.data === "object") noteChildUsage(d.task_id, d.data);
