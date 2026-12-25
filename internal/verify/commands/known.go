@@ -14,9 +14,14 @@ import (
 // is a promise that no other program of the project runs in its place or before
 // it. It is no promise on what the program does then: that is up to the
 // project's code, to what is installed, and to the tool's own settings
-// (pytest.ini, .golangci.yml, .mocharc, "jest" in package.json), which are not
-// looked at; Besides says so to the person. A file or a folder named in an
-// option has no row here.
+// (pytest.ini, .mocharc, "jest" in package.json), which are not looked at;
+// Besides says so to the person. A file or a folder named in an option has no
+// row here.
+//
+// golangci-lint has none either. It starts "go list -export", which asks git for
+// the state of the repository, and git starts the programs the project's own
+// .git/config names; no word of the line keeps it from that. Its row comes back
+// when whoever runs it gives it the environment the package comment names.
 
 // form is one way to call a program.
 type form struct {
@@ -94,8 +99,7 @@ var (
 			{flags: set("--progress", "--color"), takes: values{"--mode": modes}}},
 		"pytest": {{flags: set("-q", "--quiet", "-v", "-vv", "--verbose", "-x", "--exitfirst", "-s", "--lf", "--ff", "-ra"),
 			takes: values{"-k": aName, "-m": aName, "--maxfail": number, "--durations": number, "--tb": traces}}},
-		"ruff":          {{sub: "check", flags: set("--fix", "--diff", "--quiet", "-q")}, {sub: "format", flags: set("--check", "--diff", "--quiet", "-q")}},
-		"golangci-lint": {{sub: "run", flags: set("--fix", "-v"), takes: values{"--timeout": duration}}},
+		"ruff": {{sub: "check", flags: set("--fix", "--diff", "--quiet", "-q")}, {sub: "format", flags: set("--check", "--diff", "--quiet", "-q")}},
 	}
 )
 
@@ -271,7 +275,7 @@ func noEffect(words []string) bool {
 		return has("--noEmit")
 	case "jest", "vitest", "mocha", "pytest":
 		return true
-	case "eslint", "golangci-lint":
+	case "eslint":
 		return !has("--fix")
 	case "ruff":
 		return !has("--fix") && (words[1] == "check" || has("--check", "--diff"))

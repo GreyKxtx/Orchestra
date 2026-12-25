@@ -469,13 +469,14 @@ func TestCommand_AFileThatChoosesTheVersionOfATool(t *testing.T) {
 	}
 }
 
-// golangci-lint starts go, which hands over to the version it is told.
+// golangci-lint starts go, which hands over to the version it is told. It is
+// not known: that go asks git too, and is not told otherwise.
 func TestKey_ALinterHasTheToolchainOfGo(t *testing.T) {
 	root := project(t, files{"go.mod": goMod})
 	before := one(t, root, "golangci-lint run")
 	write(t, root, "go.mod", goMod+"toolchain go1.99.0\n")
 	after := one(t, root, "golangci-lint run")
-	if before.Unsure() || after.Unsure() || Key([]Command{before}) == Key([]Command{after}) {
+	if !before.Unsure() || !slices.Contains(reasons(before.Doubts), string(UnknownProgram)) || Key([]Command{before}) == Key([]Command{after}) {
 		t.Errorf("%+v, %+v", before, after)
 	}
 }
@@ -571,7 +572,7 @@ func TestWithDoc_AListedCheckInTheRowForProductionStays(t *testing.T) {
 	fs := files{"go.mod": goMod, "web/x": "", "tsconfig.json": "{}", "node_modules/typescript/bin/tsc": ""}
 	for tests, prod := range map[string]string{
 		"go test ./...": "go test ./... && ./ship.sh", "go vet ./...": "go vet ./...\n./ship.sh", "go test   ./...": "CI=1 go test ./... && go test ./... && ./ship.sh", goBuild: goBuild + " && ./ship.sh",
-		"tsc --noEmit": "tsc --noEmit && ./ship.sh", "cd web && go test ./...": "cd web && go test ./... && ./ship.sh", "pytest -q": "pytest -q | tee log", "eslint": "eslint", "ruff format --check": "ruff format --check && ./ship.sh",
+		"tsc --noEmit": "tsc --noEmit && ./ship.sh", "cd web && go test ./...": "cd web && go test ./... && ./ship.sh", "pytest -q": "pytest -q | tee log", "eslint": "eslint", "ruff check": "ruff check && ./ship.sh", "ruff format --check": "ruff format --check && ./ship.sh",
 	} {
 		got := allWithDoc(t, project(t, fs), map[string]string{"prod": prod, "test": tests})
 		if !slices.ContainsFunc(got.Commands, func(c Command) bool { return c.Line == tests }) {

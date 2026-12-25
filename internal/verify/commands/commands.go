@@ -9,9 +9,8 @@
 //
 // Consent covers the words and the files they name, not the project's code: a
 // test runs what the project holds, installed packages too, and a tool follows
-// its own settings, which are not looked at here (pytest.ini, .golangci.yml,
-// "jest" in package.json). Whoever asks says so; Besides has it command by
-// command.
+// its own settings, which are not looked at here (pytest.ini, "jest" in
+// package.json). Whoever asks says so; Besides has it command by command.
 //
 // Whoever runs a command sets NoDefaultCurrentDirectoryInExePath=1 in its
 // environment: without it Windows looks for a program in the project's folder
@@ -19,7 +18,9 @@
 // may come after the list was made. It also gives git the safe settings of
 // internal/git (SafeEnv), without the secrets that environment may have: go and
 // other tools ask git for the state of the project, and git starts what the
-// project's own .git/config names.
+// project's own .git/config names. With that and GOFLAGS=-buildvcs=false in the
+// environment golangci-lint, which starts go itself, could be Known; until it is
+// given both, it is not.
 package commands
 
 import (

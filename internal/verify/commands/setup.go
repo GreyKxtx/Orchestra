@@ -172,7 +172,7 @@ var versionFiles = []struct {
 	{miseRe, nil, tomlVersions},
 	{regexp.MustCompile(`^\.prototools$`), nil, tomlVersions},
 	{regexp.MustCompile(`^\.(nvmrc|node-version|n-node-version)$`), ofNode, regexp.MustCompile(`^(v?[0-9][\w.+-]*|lts/[\w*-]+|node|stable|latest|lts|#.*)$`)},
-	{regexp.MustCompile(`^\.go-version$`), set("go", "golangci-lint"), aVersion},
+	{regexp.MustCompile(`^\.go-version$`), set("go"), aVersion},
 	{regexp.MustCompile(`^\.python-version$`), set("pytest", "ruff"), aVersion},
 }
 
