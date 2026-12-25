@@ -409,6 +409,8 @@ func TestWithDoc_ALongRowForProductionLeavesTheChecks(t *testing.T) {
 	same(t, "alone", told(withDoc(t, project(t, fs), map[string]string{"prod": "cd . && npm run-script build"})), []string{"test: npm run test"})
 }
 
+// Before the bounds the first took over a minute; the race detector makes them ten times
+// slower than they are.
 func TestDetect_ALongScriptIsBounded(t *testing.T) {
 	for name, body := range map[string]string{
 		"go": strings.Repeat("go vet&&", 25_000) + "true", "a tool": strings.Repeat("yarn jest&&", 20_000) + "true", "all packages": strings.Repeat("npm run a -w b&&", 14_000) + "true",
@@ -423,7 +425,7 @@ func TestDetect_ALongScriptIsBounded(t *testing.T) {
 		root := project(t, fs)
 		begun := time.Now()
 		got := list(Detect(context.Background(), root))(t)
-		if took := time.Since(begun); took > 20*time.Second {
+		if took := time.Since(begun); took > time.Minute {
 			t.Errorf("%s: it took %v", name, took)
 		}
 		if !slices.ContainsFunc(got.Commands, func(c Command) bool { return c.Kind == Test && c.Program != "go" }) && !slices.ContainsFunc(got.LeftOut, func(l LeftOut) bool { return l.Kind == Test && l.Reason == OverLimit }) {
