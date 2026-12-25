@@ -1109,6 +1109,35 @@
       return; // the project was closed under the click
     }
     const sessionId = String(msg.sessionId || "") || st.sessionId;
+    const key = projectId + "\0" + sessionId;
+    const now = settles.get(key) || { waits: 0, error: "" };
+    // The buttons are off while an answer is awaited; a key pressed meanwhile
+    // is no answer either. What Auto accepts is not a press and is not lost.
+    if (now.waits && msg.auto !== true) return;
+    settles.set(key, now);
+    const tellPage = () => sessionOnScreen(projectId, sessionId) && toRenderer({ type: "pendingSettling" });
+    now.waits++;
+    now.error = "";
+    tellPage();
+    try {
+      now.error = (await askToSettle(apply, msg, projectId, sessionId, st)) || "";
+    } finally {
+      now.waits--;
+      tellPage();
+    }
+  }
+
+  /** Answers the core still owes, and its last refusal, by chat. @type {Map<string, {waits: number, error: string}>} */
+  const settles = new Map();
+
+  /** The same for the chat on screen: whoever offers the two answers is off while `waits`. */
+  function settleNow() {
+    const sessionId = peekProjectState(currentProjectId)?.sessionId;
+    return settles.get(currentProjectId + "\0" + sessionId) || { waits: 0, error: "" };
+  }
+
+  /** @returns {Promise<string | void>} why the core refused, when it did */
+  async function askToSettle(apply, msg, projectId, sessionId, st) {
     const quiet = msg.auto === true;
     const method = apply ? "session.apply_pending" : "session.discard_pending";
     const only = Array.isArray(msg.paths) ? msg.paths.filter((p) => String(p || "").trim()) : [];
@@ -1133,8 +1162,9 @@
         if (sessionOnScreen(projectId, sessionId)) postPending(projectId, sessionId, { restored: true });
         return;
       }
-      say({ type: "systemNote", text: actionFailed(i18n(apply ? "web.do_apply" : "web.do_discard"), err) });
-      return;
+      const text = actionFailed(i18n(apply ? "web.do_apply" : "web.do_discard"), err);
+      say({ type: "systemNote", text });
+      return text;
     }
     if (!r) {
       return;
@@ -1145,7 +1175,8 @@
     }
     const remaining = Array.isArray(r.remaining_ops) ? r.remaining_ops : [];
     const onScreen = sessionOnScreen(projectId, sessionId);
-    if (only.length && remaining.length) {
+    if (remaining.length) {
+      // What remains is what the core says, whatever was asked for.
       // The core answers with ops only. The diffs for the files still pending
       // are the ones this page kept, so carry them over filtered down —
       // otherwise the review list would empty out after the first per-file

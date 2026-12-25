@@ -295,7 +295,6 @@
       "studio.monitor": "Terminal",
       "studio.fileSearch": "Search files",
       "studio.tabs": "Open tabs",
-      "desk.git": "Git changes",
       "desk.quality": "Project quality",
       "desk.restart": "Restart shell",
       "desk.rights": "with your rights",
@@ -324,7 +323,6 @@
       "desk.working": "Working tree",
       "desk.staged": "Staged",
       "desk.untracked": "Untracked",
-      "desk.clean": "Working tree clean",
       "desk.truncated": "Diff truncated",
       "desk.trace": "Open the log",
       "chrome.all_sessions": "All sessions",
@@ -841,13 +839,80 @@
       "files.empty": "No files found",
       "files.more": "Showing the first 25,000 files",
       "files.next": "Show more",
-      "files.partial": "Preview limited to 256 KiB",
-      "files.binary": "Only text files can be previewed",
+      "files.partial": "Only the first 256 KiB are shown",
+      "files.binary": "This is a binary file: there is no text in it to show",
       "files.attach": "Attach to chat",
       "files.reload": "Refresh",
       "files.home": "What shall we work on?",
       "files.graph": "Explore graph",
       "files.wait": "Loading…",
+      // Changes and Files in the panel (web)
+      "cg.waiting": "Waiting for your decision",
+      "cg.not_on_disk.one": "{n} file, not on the disk yet",
+      "cg.not_on_disk.other": "{n} files, not on the disk yet",
+      "cg.on_disk": "Already on the disk",
+      "cg.files.one": "{n} file",
+      "cg.files.other": "{n} files",
+      "cg.badge.one": "{n} file waits for your decision",
+      "cg.badge.other": "{n} files wait for your decision",
+      "cg.said_add.one": "{n} line added",
+      "cg.said_add.other": "{n} lines added",
+      "cg.said_del.one": "{n} line removed",
+      "cg.said_del.other": "{n} lines removed",
+      "cg.kind.changed": "changed",
+      "cg.kind.new": "new",
+      "cg.kind.deleted": "deleted",
+      "cg.kind.renamed": "renamed",
+      "cg.kind.copied": "copied",
+      "cg.kind.type": "type changed",
+      "cg.kind.conflict": "conflict",
+      "cg.kind.folder": "new folder",
+      "cg.kind.refused": "changed on the disk",
+      "cg.was": "Was {path}",
+      "cg.branch": "Branch {name}",
+      "cg.no_branch": "No branch",
+      "cg.open_all": "Unfold all",
+      "cg.fold_all": "Fold all",
+      "cg.open_file": "Open the whole file",
+      "cg.diff_of": "Changes in {file}",
+      "cg.fold.one": "{n} unchanged line",
+      "cg.fold.other": "{n} unchanged lines",
+      "cg.fold_tail": "The rest of the file, unchanged",
+      "cg.more_lines.one": "Show more, {n} line left",
+      "cg.more_lines.other": "Show more, {n} lines left",
+      "cg.show_lines.one": "Show {n} line",
+      "cg.show_lines.other": "Show {n} lines",
+      "cg.show_diff": "Show the changes",
+      "cg.more_rows": "Show more, {n} left",
+      "cg.no_newline": "no line break at the end",
+      "cg.line_ends": "Only the line endings differ.",
+      "cg.binary": "A binary file: it has no lines to compare.",
+      "cg.cut": "The file is long: only the changes in its beginning are shown.",
+      "cg.cut_same": "The file is long, and there are no changes in the beginning of it that could be compared.",
+      "cg.mode": "File permissions: were {from}, now {to}.",
+      "cg.mode_only": "Only the file's permissions change.",
+      "cg.empty_file": "The file is empty.",
+      "cg.emptied": "The file will be left empty.",
+      "cg.only_name": "Only the name has changed.",
+      "cg.same_lines": "Git marks the file as changed, but its lines are the same.",
+      "cg.fold_gone": "The file has changed since. Refresh the list to unfold these lines.",
+      "cg.fold_long": "The file is too long to unfold the unchanged lines here.",
+      "cg.no_git": "This project is not in Git, so what has been written to the disk is not listed here.",
+      "cg.clean": "Everything on the disk is committed.",
+      "cg.partial": "Too many files: only the first of them are shown.",
+      "cg.none": "No changes",
+      "cg.none_more": "When the agent changes files, they appear here.",
+      "cg.tree": "File tree",
+      "cg.waits": "waits",
+      "cg.waits_said": "an edit waits for your decision",
+      "cg.which": "Which text to show",
+      "cg.with_edit": "With the edit",
+      "cg.disk": "On the disk",
+      "cg.shown_edit": "Shown with the edit that waits for your decision",
+      "cg.shown_disk": "Shown as it is on the disk, without the edit",
+      "cg.shown_disk_only": "An edit of this file waits for your decision. Shown as it is on the disk",
+      "cg.shown_new": "The file is not on the disk yet: this is the edit that waits for your decision",
+      "cg.unreadable": "The file could not be read.",
       "rail.workspaces_aria": "Workspaces",
       "rail.no_sessions": "No sessions yet",
       "rail.no_match": "No chat mentions “{q}”",
@@ -1875,7 +1940,6 @@
       "studio.monitor": "Терминал",
       "studio.fileSearch": "Поиск по файлам",
       "studio.tabs": "Открытые вкладки",
-      "desk.git": "Изменения Git",
       "desk.quality": "Качество проекта",
       "desk.restart": "Перезапустить оболочку",
       "desk.rights": "с вашими правами",
@@ -1904,7 +1968,6 @@
       "desk.working": "Рабочая папка",
       "desk.staged": "В индексе",
       "desk.untracked": "Новые файлы",
-      "desk.clean": "Нет изменений",
       "desk.truncated": "Показана часть изменений",
       "desk.trace": "Открыть журнал",
       "chrome.all_sessions": "Все чаты",
@@ -2447,12 +2510,95 @@
       "files.more": "Показаны первые 25 000 файлов",
       "files.next": "Показать ещё",
       "files.partial": "Показаны первые 256 КиБ",
-      "files.binary": "Просмотр доступен только для текстовых файлов",
+      "files.binary": "Это двоичный файл: текста, который можно показать, в нём нет",
       "files.attach": "Прикрепить к чату",
       "files.reload": "Обновить",
       "files.home": "Над чем поработаем?",
       "files.graph": "Посмотреть граф",
       "files.wait": "Загрузка…",
+      // Changes and Files in the panel (web)
+      "cg.waiting": "Ждут решения",
+      "cg.not_on_disk.one": "{n} файл, на диске этого ещё нет",
+      "cg.not_on_disk.few": "{n} файла, на диске этого ещё нет",
+      "cg.not_on_disk.many": "{n} файлов, на диске этого ещё нет",
+      "cg.not_on_disk.other": "{n} файла, на диске этого ещё нет",
+      "cg.on_disk": "Уже на диске",
+      "cg.files.one": "{n} файл",
+      "cg.files.few": "{n} файла",
+      "cg.files.many": "{n} файлов",
+      "cg.files.other": "{n} файла",
+      "cg.badge.one": "{n} файл ждёт решения",
+      "cg.badge.few": "{n} файла ждут решения",
+      "cg.badge.many": "{n} файлов ждут решения",
+      "cg.badge.other": "{n} файла ждут решения",
+      "cg.said_add.one": "добавлена {n} строка",
+      "cg.said_add.few": "добавлено {n} строки",
+      "cg.said_add.many": "добавлено {n} строк",
+      "cg.said_add.other": "добавлено {n} строки",
+      "cg.said_del.one": "удалена {n} строка",
+      "cg.said_del.few": "удалено {n} строки",
+      "cg.said_del.many": "удалено {n} строк",
+      "cg.said_del.other": "удалено {n} строки",
+      "cg.kind.changed": "изменён",
+      "cg.kind.new": "новый",
+      "cg.kind.deleted": "удалён",
+      "cg.kind.renamed": "переименован",
+      "cg.kind.copied": "скопирован",
+      "cg.kind.type": "сменился тип",
+      "cg.kind.conflict": "конфликт",
+      "cg.kind.folder": "новая папка",
+      "cg.kind.refused": "изменился на диске",
+      "cg.was": "Раньше: {path}",
+      "cg.branch": "Ветка {name}",
+      "cg.no_branch": "Без ветки",
+      "cg.open_all": "Развернуть все",
+      "cg.fold_all": "Свернуть все",
+      "cg.open_file": "Открыть файл целиком",
+      "cg.diff_of": "Изменения в {file}",
+      "cg.fold.one": "{n} строка без изменений",
+      "cg.fold.few": "{n} строки без изменений",
+      "cg.fold.many": "{n} строк без изменений",
+      "cg.fold.other": "{n} строки без изменений",
+      "cg.fold_tail": "Дальше до конца файла без изменений",
+      "cg.more_lines.one": "Показать ещё, осталась {n} строка",
+      "cg.more_lines.few": "Показать ещё, осталось {n} строки",
+      "cg.more_lines.many": "Показать ещё, осталось {n} строк",
+      "cg.more_lines.other": "Показать ещё, осталось {n} строки",
+      "cg.show_lines.one": "Показать {n} строку",
+      "cg.show_lines.few": "Показать {n} строки",
+      "cg.show_lines.many": "Показать {n} строк",
+      "cg.show_lines.other": "Показать {n} строки",
+      "cg.show_diff": "Показать изменения",
+      "cg.more_rows": "Показать ещё, осталось: {n}",
+      "cg.no_newline": "нет перевода строки в конце",
+      "cg.line_ends": "Отличаются только концы строк.",
+      "cg.binary": "Двоичный файл: сравнить по строкам нельзя.",
+      "cg.cut": "Файл длинный: показаны только правки в его начале.",
+      "cg.cut_same": "Файл длинный, а в той его части, которую можно сравнить, правок нет.",
+      "cg.mode": "Права на файл: были {from}, стали {to}.",
+      "cg.mode_only": "Меняются только права на файл.",
+      "cg.empty_file": "Файл пустой.",
+      "cg.emptied": "Файл станет пустым.",
+      "cg.only_name": "Изменилось только имя.",
+      "cg.same_lines": "Git отмечает файл как изменённый, но строки в нём те же.",
+      "cg.fold_gone": "Файл с тех пор изменился. Обновите список, чтобы развернуть эти строки.",
+      "cg.fold_long": "Файл слишком длинный, строки без изменений здесь не развернуть.",
+      "cg.no_git": "Проект не в Git, поэтому записанное на диск здесь не перечислено.",
+      "cg.clean": "На диске всё закоммичено.",
+      "cg.partial": "Файлов слишком много, показаны только первые.",
+      "cg.none": "Изменений нет",
+      "cg.none_more": "Когда агент изменит файлы, они появятся здесь.",
+      "cg.tree": "Дерево файлов",
+      "cg.waits": "ждёт",
+      "cg.waits_said": "правка ждёт решения",
+      "cg.which": "Какой текст показать",
+      "cg.with_edit": "С правкой",
+      "cg.disk": "На диске",
+      "cg.shown_edit": "Показано с правкой, которая ждёт решения",
+      "cg.shown_disk": "Показано то, что на диске, без правки",
+      "cg.shown_disk_only": "Правка этого файла ждёт решения. Показано то, что на диске",
+      "cg.shown_new": "Файла на диске ещё нет: это правка, которая ждёт решения",
+      "cg.unreadable": "Прочитать файл не удалось.",
       "rail.workspaces_aria": "Проекты",
       "rail.no_sessions": "Чатов пока нет",
       "rail.no_match": "Ни в одном чате нет «{q}»",
@@ -8015,35 +8161,153 @@
     });
   }
 
-  /** Myers-style line alignment for side-by-side diff panes. */
+  /** How many pairs of lines one difference may compare: its time and its memory. */
+  const DIFF_CELLS = 4e6;
+
+  /**
+   * Line alignment of the two sides of a difference. What the sides begin and
+   * end with alike is set aside; the rest is compared line by line while that
+   * is affordable. Over the bound it is cut at the lines that stand once on
+   * both sides, and what is left between two such lines is shown as replaced.
+   */
   function alignDiffLines(before, after) {
-    const [a, b] = diffSides(before, after);
-    const n = a.length;
-    const m = b.length;
-    const dp = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
-    for (let i = n - 1; i >= 0; i--) {
-      for (let j = m - 1; j >= 0; j--) {
-        dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
-      }
-    }
+    const [olds, news] = diffSides(before, after);
+    // Numbers in place of the lines: they are compared millions of times.
+    const numbers = new Map();
+    const [a, b] = [olds, news].map((lines) => lines.map((line) => numbers.get(line) ?? (numbers.set(line, numbers.size), numbers.size - 1)));
     const rows = [];
-    let i = 0;
-    let j = 0;
-    while (i < n || j < m) {
-      if (i < n && j < m && a[i] === b[j]) {
-        rows.push({ type: "same", left: a[i], right: b[j], leftNum: i + 1, rightNum: j + 1 });
-        i++;
-        j++;
-      } else if (i < n && (j >= m || dp[i + 1][j] >= dp[i][j + 1])) {
-        // On a tie the old line goes first: a replaced line reads − then +.
-        rows.push({ type: "del", left: a[i], leftNum: i + 1 });
-        i++;
-      } else if (j < m) {
-        rows.push({ type: "add", right: b[j], rightNum: j + 1 });
-        j++;
+    const same = (i, j) => rows.push({ type: "same", left: olds[i], right: news[j], leftNum: i + 1, rightNum: j + 1 });
+    const del = (i) => rows.push({ type: "del", left: olds[i], leftNum: i + 1 });
+    const add = (j) => rows.push({ type: "add", right: news[j], rightNum: j + 1 });
+    let cells = DIFF_CELLS;
+
+    function compare(i, n, j, m) {
+      const width = m - j + 1;
+      const best = new Uint32Array((n - i + 1) * width);
+      for (let x = n - i - 1; x >= 0; x--) {
+        for (let y = m - j - 1; y >= 0; y--) {
+          const at = x * width + y;
+          const down = best[at + width];
+          const right = best[at + 1];
+          best[at] = a[i + x] === b[j + y] ? best[at + width + 1] + 1 : down > right ? down : right;
+        }
+      }
+      let at = 0;
+      while (i < n || j < m) {
+        if (i < n && j < m && a[i] === b[j]) {
+          same(i++, j++);
+          at += width + 1;
+        } else if (i < n && (j >= m || best[at + width] >= best[at + 1])) {
+          // On a tie the old line goes first: a replaced line reads − then +.
+          del(i++);
+          at += width;
+        } else {
+          add(j++);
+          at++;
+        }
       }
     }
+
+    function range(i, n, j, m, depth) {
+      while (i < n && j < m && a[i] === b[j]) same(i++, j++);
+      let tail = 0;
+      while (i < n - tail && j < m - tail && a[n - tail - 1] === b[m - tail - 1]) tail++;
+      const [end, stop] = [n - tail, m - tail];
+      const size = (end - i) * (stop - j);
+      if (size <= cells) {
+        cells -= size;
+        compare(i, end, j, stop);
+      } else {
+        for (const [x, y] of depth < 8 ? sharedLines(a, i, end, b, j, stop) : []) {
+          range(i, x, j, y, depth + 1);
+          same(x, y);
+          [i, j] = [x + 1, y + 1];
+        }
+        while (i < end) del(i++);
+        while (j < stop) add(j++);
+      }
+      for (let k = 0; k < tail; k++) same(end + k, stop + k);
+    }
+
+    range(0, a.length, 0, b.length, 0);
     return rows;
+  }
+
+  /**
+   * The lines that stand exactly once in both ranges, as many of them as keep
+   * their order. @returns {[number, number][]} their places
+   */
+  function sharedLines(a, i, n, b, j, m) {
+    const seen = new Map();
+    for (let x = i; x < n; x++) seen.set(a[x], { x, y: -1, once: !seen.has(a[x]) });
+    for (let y = j; y < m; y++) {
+      const s = seen.get(b[y]);
+      if (!s) continue;
+      if (s.y >= 0) s.once = false;
+      s.y = y;
+    }
+    // The longest run of them that goes down on both sides.
+    const tops = [];
+    for (const s of seen.values()) {
+      if (!s.once || s.y < 0) continue;
+      let low = 0;
+      let high = tops.length;
+      while (low < high) {
+        const mid = (low + high) >> 1;
+        if (tops[mid].y < s.y) low = mid + 1;
+        else high = mid;
+      }
+      s.before = tops[low - 1];
+      tops[low] = s;
+    }
+    const out = [];
+    for (let s = tops[tops.length - 1]; s; s = s.before) out.push([s.x, s.y]);
+    return /** @type {[number, number][]} */ (out.reverse());
+  }
+
+  /** Longer lines are not compared by words. */
+  const WORD_LINE = 400;
+
+  /**
+   * What differs inside a line that was replaced: the places in the old line
+   * and in the new one. Null when the lines are too long to compare, or have
+   * too little in common for the marks to say anything.
+   * @returns {{left: [number, number][], right: [number, number][]} | null}
+   */
+  function diffWords(left, right) {
+    if (left.length > WORD_LINE || right.length > WORD_LINE) return null;
+    const cut = (s) => s.match(/[\p{L}\p{N}_]+|\s+|[^\p{L}\p{N}_\s]/gu) || [];
+    const [a, b] = [cut(left), cut(right)];
+    const width = b.length + 1;
+    const best = new Uint16Array((a.length + 1) * width);
+    for (let i = a.length - 1; i >= 0; i--) {
+      for (let j = b.length - 1; j >= 0; j--) {
+        const at = i * width + j;
+        best[at] = a[i] === b[j] ? best[at + width + 1] + 1 : Math.max(best[at + width], best[at + 1]);
+      }
+    }
+    const out = { left: [], right: [] };
+    const mark = (list, from, word) => {
+      const last = list[list.length - 1];
+      if (last && last[1] === from) last[1] += word.length;
+      else list.push([from, from + word.length]);
+    };
+    let [i, j, l, r, shared] = [0, 0, 0, 0, 0];
+    while (i < a.length || j < b.length) {
+      if (i < a.length && j < b.length && a[i] === b[j]) {
+        shared += a[i].trim().length;
+        l += a[i++].length;
+        r += b[j++].length;
+      } else if (i < a.length && (j >= b.length || best[(i + 1) * width + j] >= best[i * width + j + 1])) {
+        mark(out.left, l, a[i]);
+        l += a[i++].length;
+      } else {
+        mark(out.right, r, b[j]);
+        r += b[j++].length;
+      }
+    }
+    const weight = (s) => s.replace(/\s+/g, "").length;
+    return shared * 3 >= Math.max(weight(left), weight(right)) ? out : null;
   }
 
   async function renderDiffPanes(before, after, lang) {
@@ -23760,6 +24024,35 @@
       return; // the project was closed under the click
     }
     const sessionId = String(msg.sessionId || "") || st.sessionId;
+    const key = projectId + "\0" + sessionId;
+    const now = settles.get(key) || { waits: 0, error: "" };
+    // The buttons are off while an answer is awaited; a key pressed meanwhile
+    // is no answer either. What Auto accepts is not a press and is not lost.
+    if (now.waits && msg.auto !== true) return;
+    settles.set(key, now);
+    const tellPage = () => sessionOnScreen(projectId, sessionId) && toRenderer({ type: "pendingSettling" });
+    now.waits++;
+    now.error = "";
+    tellPage();
+    try {
+      now.error = (await askToSettle(apply, msg, projectId, sessionId, st)) || "";
+    } finally {
+      now.waits--;
+      tellPage();
+    }
+  }
+
+  /** Answers the core still owes, and its last refusal, by chat. @type {Map<string, {waits: number, error: string}>} */
+  const settles = new Map();
+
+  /** The same for the chat on screen: whoever offers the two answers is off while `waits`. */
+  function settleNow() {
+    const sessionId = peekProjectState(currentProjectId)?.sessionId;
+    return settles.get(currentProjectId + "\0" + sessionId) || { waits: 0, error: "" };
+  }
+
+  /** @returns {Promise<string | void>} why the core refused, when it did */
+  async function askToSettle(apply, msg, projectId, sessionId, st) {
     const quiet = msg.auto === true;
     const method = apply ? "session.apply_pending" : "session.discard_pending";
     const only = Array.isArray(msg.paths) ? msg.paths.filter((p) => String(p || "").trim()) : [];
@@ -23784,8 +24077,9 @@
         if (sessionOnScreen(projectId, sessionId)) postPending(projectId, sessionId, { restored: true });
         return;
       }
-      say({ type: "systemNote", text: actionFailed(i18n(apply ? "web.do_apply" : "web.do_discard"), err) });
-      return;
+      const text = actionFailed(i18n(apply ? "web.do_apply" : "web.do_discard"), err);
+      say({ type: "systemNote", text });
+      return text;
     }
     if (!r) {
       return;
@@ -23796,7 +24090,8 @@
     }
     const remaining = Array.isArray(r.remaining_ops) ? r.remaining_ops : [];
     const onScreen = sessionOnScreen(projectId, sessionId);
-    if (only.length && remaining.length) {
+    if (remaining.length) {
+      // What remains is what the core says, whatever was asked for.
       // The core answers with ops only. The diffs for the files still pending
       // are the ones this page kept, so carry them over filtered down —
       // otherwise the review list would empty out after the first per-file
@@ -24794,7 +25089,7 @@
     const isRefused = (path) => (pendingState.refused || []).some((p) => samePath(p, path));
 
     function statsInto(node, stats) {
-      const html = diffStatsHtml(stats);
+      const html = stats ? diffStatsHtml(stats) : "";
       if (node.dataset.html !== html) {
         node.dataset.html = html;
         node.innerHTML = html;
@@ -25180,10 +25475,13 @@
     }
 
     function updateEdits() {
-      const files = pendingState.diff.map((d) => ({ d, path: String(d.path || ""), stats: countDiffStats(d.before, d.after) }));
+      const told = new Map(waitingEdits().files.map((f) => [f.path, f]));
+      const files = pendingState.diff.map((d) => ({ d, path: String(d.path || ""), stats: editCounts(told.get(normPendingPath(d.path)) || editTexts(d)) }));
       const n = files.length || pendingState.ops.length;
       put(edits.label, "textContent", !n ? i18n("pending.unlisted") : i18nCount("stage.changed", n));
-      statsInto(edits.stats, files.reduce((sum, f) => ({ add: sum.add + (f.stats.add || 0), del: sum.del + (f.stats.del || 0) }), { add: 0, del: 0 }));
+      // The sum of what is not known for one of them would not be true.
+      const known = files.every((f) => f.stats);
+      statsInto(edits.stats, known ? files.reduce((sum, f) => ({ add: sum.add + f.stats.add, del: sum.del + f.stats.del }), { add: 0, del: 0 }) : null);
       const open = pendingExpanded && files.length > 0;
       edits.fold.hidden = !files.length;
       iconButton(edits.fold, open ? "chevron-up" : "chevron-down", i18n(open ? "pending.collapse" : "pending.expand"));
@@ -25196,7 +25494,12 @@
       edits.apply.hidden = refused.length > 0 && free === 0;
       put(edits.apply, "textContent", i18n(refused.length ? "stage.apply_rest" : "pending.apply_aria"));
       edits.list.hidden = !open;
-      if (!open) return;
+      if (open) updateFiles(files);
+      const off = String(settleNow().waits > 0);
+      for (const b of body.querySelectorAll(".sg-acts button")) if ((b.getAttribute("aria-disabled") || "false") !== off) b.setAttribute("aria-disabled", off);
+    }
+
+    function updateFiles(files) {
       UI.list(
         edits.list,
         files,
@@ -31028,6 +31331,468 @@
       scheduleTurnRail();
     }
   });
+  // ---- files as a tree: what Changes and Files both draw with ------------------
+  //
+  // A tree is told as a list of files and drawn as rows one under another, each
+  // knowing its depth, so a list read again keeps the rows that stay: the focus,
+  // the scrolling and what is open under them.
+  //
+  // By keyboard it is one stop: the arrows go from row to row, Left and Right
+  // close and open, Enter presses, and Tab goes on to the buttons of the row
+  // one is at.
+
+  /**
+   * A name or a line as it is to be read. What turns the direction of the text
+   * around, or shows nothing at all, is named instead of done: "gpj.exe" must
+   * not read as "exe.jpg".
+   * @param {string} text
+   */
+  function shownText(text) {
+    return String(text).replace(/[\u0000-\u0008\u000a-\u001f\u007f-\u009f\u061c\u200b\u200e\u200f\u2028-\u202e\u2060\u2066-\u2069\ufeff]/g, (c) => "⟨" + c.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0") + "⟩");
+  }
+
+  /**
+   * Files put into their folders.
+   * @template {{path: string}} T
+   * @param {T[]} items @param {boolean} [join] a folder that holds one folder and nothing else is one row with it
+   */
+  function filesByFolder(items, join = false) {
+    const folder = (path, name) => ({ path, name, dirs: new Map(), files: /** @type {{name: string, item: T}[]} */ ([]), all: /** @type {T[]} */ ([]) });
+    const root = folder("", "");
+    for (const item of items) {
+      const parts = item.path.split("/").filter(Boolean);
+      const name = parts.pop() || item.path;
+      let at = root;
+      at.all.push(item);
+      for (const part of parts) {
+        const path = at.path ? at.path + "/" + part : part;
+        if (!at.dirs.has(part)) at.dirs.set(part, folder(path, part));
+        at = at.dirs.get(part);
+        at.all.push(item);
+      }
+      at.files.push({ name, item });
+    }
+    const byName = (a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+    const settle = (f) => {
+      f.dirs = [...f.dirs.values()].map((d) => {
+        while (join && !d.files.length && d.dirs.size === 1) {
+          const [only] = d.dirs.values();
+          only.name = d.name + "/" + only.name;
+          d = only;
+        }
+        return settle(d);
+      }).sort(byName);
+      f.files.sort(byName);
+      return f;
+    };
+    return settle(root);
+  }
+
+  /**
+   * @param {any} host an empty element: the tree itself
+   * @param {{
+   *   label: () => string,
+   *   file: (item: any, name: string) => {key?: string, said: string, kids: any[], cls?: string, open?: boolean, body?: any[], chosen?: boolean},
+   *   folder: (dir: any) => {said: string, kids: any[]},
+   *   isOpen: (path: string) => boolean,
+   *   fold: (path: string, open: boolean) => void,
+   *   press: (item: any) => void,
+   *   lost?: () => void,
+   * }} o
+   *   file, folder: what stands in a row, as UI.draw takes it; said: the whole
+   *   row in words; body: what stands under it while it is open. fold and press
+   *   change the state and draw again. lost: the row the keys were on is gone,
+   *   and no other took its place.
+   */
+  function createPathTree(host, o) {
+    /** So many rows of one folder at first. */
+    const ROWS = 200;
+    /** Folders shown past that, and how far. @type {Map<string, number>} */
+    const more = new Map();
+    /** @type {{key: string, kind: string, path: string, level: number, open?: boolean, item?: any}[]} */
+    let rows = [];
+    /** The row Tab comes to. */
+    let current = "";
+    /** @type {any} what is drawn */
+    let last = null;
+    host.setAttribute("role", "tree");
+
+    const itemOf = (key) => Array.from(host.children).find((n) => n.dataset.key === key) || null;
+
+    /** @param {any} spec @param {any} row @param {number} at @param {number} of */
+    function line(spec, row, at, of) {
+      rows.push(row);
+      return {
+        key: row.key,
+        cls: "pt-item" + (spec.cls ? " " + spec.cls : ""),
+        attrs: {
+          role: "treeitem", "data-key": row.key, "data-path": row.path, "aria-label": spec.said, "aria-level": row.level, "aria-posinset": at, "aria-setsize": of,
+          "aria-expanded": row.open === undefined ? null : String(row.open), "aria-current": spec.chosen ? "true" : null,
+        },
+        kids: [
+          { cls: "pt-row", key: "row", vars: { "--d": row.level - 1 }, attrs: { title: shownText(row.path) }, on: (ev) => ev.target.closest?.("button") || act(row), kids: spec.kids },
+          row.open && spec.body && { cls: "pt-body", key: "body", kids: spec.body },
+        ],
+      };
+    }
+
+    function act(row) {
+      current = row.key;
+      if (row.kind === "folder") o.fold(row.path, !row.open);
+      else if (row.kind === "more") {
+        more.set(row.path, (more.get(row.path) || ROWS) + ROWS);
+        o.fold(row.path, true);
+      } else o.press(row.item);
+    }
+
+    /** @param {any} dir @param {number} level @param {any[]} out */
+    function folderRows(dir, level, out) {
+      const all = dir.dirs.length + dir.files.length;
+      const shown = Math.min(all, more.get(dir.path) || ROWS);
+      const of = shown < all ? shown + 1 : all;
+      dir.dirs.slice(0, shown).forEach((d, i) => {
+        const open = o.isOpen(d.path);
+        const spec = o.folder(d);
+        out.push(line({ ...spec, cls: "pt-folder", kids: [{ tag: "span", cls: "pt-chev", key: "chev", icon: "chevron-right" }, ...spec.kids] }, { key: "d " + d.path, kind: "folder", path: d.path, level, open }, i + 1, of));
+        if (open) folderRows(d, level + 1, out);
+      });
+      dir.files.slice(0, Math.max(0, shown - dir.dirs.length)).forEach(({ name, item }, i) => {
+        const spec = o.file(item, name);
+        out.push(line(spec, { key: "f " + (spec.key || item.path), kind: "file", path: item.path, level, open: spec.open, item }, dir.dirs.length + i + 1, of));
+      });
+      if (shown < all) {
+        const said = i18n("cg.more_rows", { n: all - shown });
+        out.push(line({ said, cls: "pt-more", kids: [{ tag: "span", text: said }] }, { key: "m " + dir.path, kind: "more", path: dir.path, level }, of, of));
+      }
+      return out;
+    }
+
+    /** Which row the keys come to, and that alone. */
+    function stops() {
+      for (const n of host.children) {
+        const on = n.dataset.key === current;
+        const tab = on ? "0" : "-1";
+        if (n.getAttribute("tabindex") !== tab) n.setAttribute("tabindex", tab);
+        for (const b of n.querySelectorAll(".pt-row button")) if (b.getAttribute("tabindex") !== tab) b.setAttribute("tabindex", tab);
+      }
+    }
+
+    /** @param {any} dir what filesByFolder gives */
+    function draw(dir) {
+      const was = rows;
+      const held = host.contains(document.activeElement);
+      host.setAttribute("aria-label", o.label());
+      rows = [];
+      last = dir;
+      UI.draw(host, folderRows(dir, 1, []));
+      if (!rows.some((r) => r.key === current)) {
+        // The row is gone: the one that stands where it stood.
+        const at = was.findIndex((r) => r.key === current);
+        const there = new Set(rows.map((r) => r.key));
+        const near = at < 0 ? null : was.slice(at).find((r) => there.has(r.key)) || was.slice(0, at).reverse().find((r) => there.has(r.key));
+        current = (near || rows[0])?.key || "";
+      }
+      stops();
+      if (held && !host.contains(document.activeElement)) {
+        const next = itemOf(current);
+        next ? next.focus({ preventScroll: true }) : o.lost?.();
+      }
+    }
+
+    /** @param {any} row */
+    function go(row) {
+      if (!row) return;
+      current = row.key;
+      stops();
+      const n = itemOf(row.key);
+      n?.focus({ preventScroll: true });
+      n?.firstElementChild?.scrollIntoView?.({ block: "nearest" });
+    }
+
+    host.addEventListener("focusin", (e) => {
+      const n = e.target.closest?.(".pt-item");
+      if (!n || n.dataset.key === current) return;
+      current = n.dataset.key;
+      stops();
+    });
+    host.addEventListener("keydown", (e) => {
+      // The buttons of a row and the text under it have keys of their own.
+      if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.target.parentNode !== host) return;
+      const at = rows.findIndex((r) => r.key === e.target.dataset.key);
+      const row = rows[at];
+      if (!row) return;
+      const does = {
+        ArrowDown: () => go(rows[at + 1]),
+        ArrowUp: () => go(rows[at - 1]),
+        Home: () => go(rows[0]),
+        End: () => go(rows[rows.length - 1]),
+        Enter: () => act(row),
+        " ": () => act(row),
+        ArrowRight() {
+          if (row.open === false) act(row);
+          else if (row.open && row.kind === "folder") go(rows[at + 1]);
+          else if (row.open) e.target.querySelector('.pt-body [tabindex="0"]')?.focus();
+        },
+        ArrowLeft() {
+          if (row.open) act(row);
+          else go(rows.slice(0, at).reverse().find((r) => r.level < row.level));
+        },
+      }[e.key];
+      if (!does) return;
+      e.preventDefault();
+      does();
+    });
+
+    return {
+      draw,
+      /** The keys come into the tree. */
+      focus: () => go(rows.find((r) => r.key === current) || rows[0]),
+      /** @param {string} path the row of a file comes into sight, and Tab comes to it */
+      reveal(path) {
+        const find = () => rows.find((r) => r.kind === "file" && r.path === path);
+        const folder = path.split("/").slice(0, -1).join("/");
+        if (!find() && rows.some((r) => r.kind === "more" && r.path === folder)) {
+          const dir = folder ? folder.split("/").reduce((d, part) => d?.dirs.find((x) => x.name === part), last) : last;
+          const at = dir ? dir.dirs.length + dir.files.findIndex((x) => x.item.path === path) + 1 : 0;
+          more.set(folder, Math.ceil(at / ROWS) * ROWS);
+          draw(last);
+        }
+        const row = find();
+        if (!row) return;
+        current = row.key;
+        stops();
+        itemOf(row.key)?.firstElementChild?.scrollIntoView?.({ block: "nearest" });
+      },
+      /** Another project: nothing of this one's is remembered. */
+      forget() {
+        more.clear();
+        current = "";
+      },
+      first: () => rows.find((r) => r.kind === "file")?.item,
+    };
+  }
+  // ---- a difference: its lines, what is folded in it, what is said of it --------
+  //
+  // One view for both kinds there are: an edit that waits, of which both texts
+  // are known, and a patch from Git, which holds the changed places alone. Both
+  // become a model: blocks of rows with folds between them. What the person did
+  // to a difference (a fold opened, more lines asked for) is kept apart from
+  // it, so a list read again changes neither.
+
+  /** @typedef {{type: string, left?: string, right?: string, leftNum?: number, rightNum?: number, other?: any, words?: any, bare?: boolean}} DiffRow */
+
+  const DiffView = (() => {
+    /** Unchanged lines left at either side of a change. */
+    const AROUND = 3;
+    /** Folding fewer lines than this saves nothing. */
+    const FOLD = 4;
+    /** So many lines of a difference at first, and with each press. */
+    const LINES = 400;
+    const STEP = 200;
+    const CHUNK = 100;
+    /** So many replaced lines of one difference are compared by words. */
+    const PAIRS = 500;
+
+    let models = 0;
+
+    /**
+     * Which line took the place of which: the n-th removed of a run is told
+     * against the n-th added after it.
+     * @param {DiffRow[]} rows
+     */
+    function pair(rows) {
+      let pairs = 0;
+      for (let i = 0; i < rows.length; ) {
+        if (rows[i].type !== "del") {
+          i++;
+          continue;
+        }
+        let add = i;
+        while (rows[add]?.type === "del") add++;
+        let end = add;
+        while (rows[end]?.type === "add") end++;
+        for (let k = 0; i + k < add && add + k < end && pairs < PAIRS; k++, pairs++) {
+          rows[i + k].other = rows[add + k];
+          rows[add + k].other = rows[i + k];
+        }
+        i = end;
+      }
+      return rows;
+    }
+
+    /** Whether the sides differ in how their lines end and in nothing else. @param {DiffRow[]} rows */
+    function onlyLineEnds(rows) {
+      const text = (r) => (r.type === "del" ? r.left : r.right).replace(/\r$/, "");
+      const changed = rows.filter((r) => r.type !== "same");
+      return changed.length > 0 && changed.every((r) => r.other && text(r) === text(r.other));
+    }
+
+    /**
+     * The difference of two texts.
+     * @param {string} before @param {string} after
+     * @param {boolean} [cut] of one of them there is the beginning alone: the
+     *   other is cut at the same length, and what differs up to the very end
+     *   may be the cut and not a change
+     */
+    function ofTexts(before, after, cut) {
+      if (cut) {
+        const least = Math.min(before.length, after.length);
+        [before, after] = [before, after].map((t) => t.slice(0, t.lastIndexOf("\n", least) + 1));
+      }
+      const rows = pair(alignDiffLines(before, after));
+      if (cut && rows.some((r) => r.type === "same")) while (rows[rows.length - 1].type !== "same") rows.pop();
+      const blocks = [];
+      let from = 0;
+      const fold = (a, b) => {
+        if (b - a < FOLD) return;
+        if (a > from) blocks.push({ rows: rows.slice(from, a) });
+        blocks.push({ fold: "f" + a, count: b - a, rows: rows.slice(a, b) });
+        from = b;
+      };
+      for (let i = 0; i < rows.length; ) {
+        if (rows[i].type !== "same") {
+          i++;
+          continue;
+        }
+        let end = i;
+        while (rows[end]?.type === "same") end++;
+        fold(i ? i + AROUND : 0, end < rows.length ? end - AROUND : end);
+        i = end;
+      }
+      if (from < rows.length) blocks.push({ rows: rows.slice(from) });
+      const changed = rows.some((r) => r.type !== "same");
+      return { id: ++models, blocks: changed ? blocks : [], changed, lineEnds: onlyLineEnds(rows) };
+    }
+
+    /**
+     * The difference as Git tells it. What stands between its hunks is not in
+     * it: those folds have no rows, only the line of the new text they start at.
+     * @param {any} section one file of parseGitDiff
+     */
+    function ofPatch(section) {
+      const blocks = [];
+      let next = 1;
+      for (const h of section.hunks) {
+        if (h.newStart > next) blocks.push({ fold: "g" + next, count: h.newStart - next, at: next, shift: h.oldStart - h.newStart });
+        pair(h.rows);
+        blocks.push({ rows: h.rows });
+        next = h.newStart + h.newCount;
+      }
+      const lastHunk = section.hunks[section.hunks.length - 1];
+      // Fewer unchanged lines than Git shows around a change: the file ended.
+      const tail = lastHunk && lastHunk.rows.slice(-AROUND);
+      if (lastHunk && section.kind !== "add" && section.kind !== "del" && tail.length === AROUND && tail.every((r) => r.type === "same")) {
+        blocks.push({ fold: "g" + next, count: 0, at: next, shift: lastHunk.oldStart + lastHunk.oldCount - next, tail: true });
+      }
+      const rows = section.hunks.flatMap((h) => h.rows);
+      return { id: ++models, blocks, changed: rows.length > 0, lineEnds: onlyLineEnds(rows) };
+    }
+
+    /** What the person did to one difference. */
+    const fresh = () => ({ folds: /** @type {Map<string, number>} */ (new Map()), limit: LINES, asked: false });
+
+    /** Text with its changed places marked. @param {any} code @param {string} text @param {[number, number][]} marks */
+    function write(code, text, marks) {
+      let end = 0;
+      for (const [from, to] of marks) {
+        if (from > end) code.append(shownText(text.slice(end, from)));
+        code.append(UI.el("span", "cg-word", shownText(text.slice(from, to))));
+        end = to;
+      }
+      if (end < text.length || !marks.length) code.append(shownText(text.slice(end)));
+    }
+
+    /** @param {DiffRow} row */
+    function rowNode(row) {
+      const node = UI.el("div", "cg-line cg-is-" + row.type);
+      let words = null;
+      if (row.other) {
+        if (row.words === undefined) {
+          const [del, add] = row.type === "del" ? [row, row.other] : [row.other, row];
+          del.words = add.words = diffWords(del.left.replace(/\r$/, ""), add.right.replace(/\r$/, ""));
+        }
+        words = row.words;
+      }
+      const text = String((row.type === "del" ? row.left : row.right) ?? "").replace(/\r$/, "");
+      const code = UI.el("span", "cg-code");
+      write(code, text, words ? words[row.type === "del" ? "left" : "right"] : []);
+      node.append(
+        UI.el("i", "", row.leftNum ? String(row.leftNum) : ""),
+        UI.el("i", "", row.type !== "del" && row.rightNum ? String(row.rightNum) : ""),
+        UI.el("b", "", row.type === "add" ? "+" : row.type === "del" ? "−" : ""),
+        code
+      );
+      if (row.bare) code.append(UI.el("em", "cg-bare", i18n("cg.no_newline")));
+      return node;
+    }
+
+    /** The rows of a fold, when they are there to be shown. */
+    function foldRows(block, lines) {
+      if (block.rows) return block.rows;
+      if (!lines) return null;
+      const to = block.tail ? lines.length : Math.min(lines.length, block.at - 1 + block.count);
+      return lines.slice(block.at - 1, to).map((text, i) => ({ type: "same", left: text, right: text, leftNum: block.at + i + block.shift, rightNum: block.at + i }));
+    }
+
+    /**
+     * What to draw, for UI.draw.
+     * @param {any} model
+     * @param {{folds: Map<string, number>, limit: number, asked: boolean}} st
+     * @param {{redraw: () => void, room?: {left: number}, lines?: string[] | null, open?: ((go: () => void) => void) | null, name: string}} o
+     *   room: lines the whole list may still draw by itself; lines: the new text,
+     *   for the folds of a patch; open: gets that text, then calls back. Without
+     *   either a fold of a patch only says how much it hides.
+     */
+    function specs(model, st, o) {
+      const limit = st.asked || !o.room ? st.limit : Math.min(st.limit, Math.max(0, o.room.left));
+      const out = [];
+      let shown = 0;
+      let total = 0;
+      const lines = (key, rows) => {
+        total += rows.length;
+        const fit = Math.min(rows.length, limit - shown);
+        for (let at = 0; at < fit; at += CHUNK) {
+          const to = Math.min(fit, at + CHUNK);
+          out.push({
+            cls: "cg-lines", key: key + ":" + at, of: model.id + ":" + to + ":" + currentUiLang(),
+            fill: (node) => node.replaceChildren(...rows.slice(at, to).map(rowNode)),
+          });
+        }
+        shown += Math.max(0, fit);
+      };
+      model.blocks.forEach((block, n) => {
+        if (!block.fold) return lines("b" + n, block.rows);
+        const opened = st.folds.get(block.fold) || 0;
+        const rows = opened ? foldRows(block, o.lines) : null;
+        if (rows) lines(block.fold, rows.slice(0, opened));
+        const left = rows ? rows.length - opened : block.count;
+        if (left <= 0 && !(block.tail && !rows)) return;
+        // Past what is drawn, a fold has no place yet.
+        if (shown >= limit) return;
+        const text = block.tail && !rows ? i18n("cg.fold_tail") : i18nCount("cg.fold", left);
+        const more = () => {
+          st.folds.set(block.fold, opened + STEP);
+          st.limit += STEP;
+          st.asked = true;
+          o.redraw();
+        };
+        const can = block.rows || o.lines || o.open;
+        out.push({
+          tag: can ? "button" : "div", cls: "cg-fold", key: "fold " + block.fold, attrs: { "data-fold": block.fold },
+          kids: [{ tag: "span", cls: "cg-i", icon: "updown" }, { tag: "span", text }],
+          on: can ? () => (block.rows || o.lines ? more() : o.open(more)) : undefined,
+        });
+      });
+      if (o.room) o.room.left -= shown;
+      const rest = total - shown;
+      return [
+        shown > 0 && { cls: "cg-scroll", key: "code", attrs: { tabindex: "0", role: "region", "aria-label": o.name }, kids: [{ cls: "cg-diff", key: "in", kids: out }] },
+        rest > 0 && { tag: "button", cls: "cg-link cg-rest", key: "rest", text: i18nCount(shown ? "cg.more_lines" : "cg.show_lines", rest), on: () => ((st.asked = true), (st.limit = Math.max(LINES, shown + LINES)), o.redraw()) },
+      ];
+    }
+
+    return { ofTexts, ofPatch, fresh, specs, LINES };
+  })();
   // The terminal belongs to the current browser session, never to the model.
   function workspaceControls(node, action) {
     const rail = document.getElementById("project-rail");
@@ -31268,84 +32033,793 @@
   globalThis.__orchTerminalDocument = terminalDocument;
   globalThis.__orchTerminalColours = terminalTheme;
   globalThis.__orchTerminalStyles = stylesAsRules;
-  // Decode Git's core.quotePath syntax, including octal UTF-8 sequences.
-  function gitWorkspacePath(raw) {
-    if (!raw.startsWith('"')) return raw;
-    try {
-      return JSON.parse(raw.replace(/(?:\\[0-7]{3})+/g, octets =>
-        decodeURIComponent(octets.replace(/\\([0-7]{3})/g, (_, n) => "%" + parseInt(n, 8).toString(16).padStart(2, "0")))));
-    } catch { return raw; }
-  }
+  // ---- the Changes tab: what waits for a decision, and what Git sees on the disk --
+  //
+  // Two lists that are never mixed. The upper one is the chat's own edits, held
+  // by the core and not on the disk yet; it is the same state, and the same two
+  // answers, as the stage "Edits" over the message field. The lower one is what
+  // Git says of the disk. A file in both is in both.
 
-  async function renderWorkspaceGit(host, conn, current, node, action, preview) {
-    const body = node("div", "desk-changes", i18n("files.wait"));
-    // Read again, the list that is there stays until the new one is.
-    const old = host.querySelector(".desk-changes");
-    if (!old) host.append(body);
-    const tool = (name, input) => conn.send("tool.call", { name, input });
+  // ---- reading what Git says -------------------------------------------------------
+
+  /**
+   * A name as Git writes it where it has to be quoted: a C string whose bytes
+   * are UTF-8.
+   * @param {string} raw @param {number} at where the opening quote is
+   * @returns {{text: string, end: number}} end: past the closing quote
+   */
+  function gitQuoted(raw, at) {
+    const SIGNS = { a: 7, b: 8, t: 9, n: 10, v: 11, f: 12, r: 13 };
+    const hex = (n) => "%" + n.toString(16).padStart(2, "0");
+    let bytes = "";
+    let i = at + 1;
+    for (; i < raw.length && raw[i] !== '"'; i++) {
+      if (raw[i] !== "\\") {
+        const c = String.fromCodePoint(raw.codePointAt(i));
+        bytes += c.length > 1 || c > "\u007f" ? encodeURIComponent(c) : hex(c.charCodeAt(0));
+        i += c.length - 1;
+        continue;
+      }
+      const octal = /^[0-7]{3}/.exec(raw.slice(i + 1, i + 4));
+      bytes += hex(octal ? parseInt(octal[0], 8) : SIGNS[raw[i + 1]] ?? raw.charCodeAt(i + 1));
+      i += octal ? 3 : 1;
+    }
     try {
-      const status = await tool("git.status", {all_untracked: true});
-      if (!current()) return;
-      old?.replaceWith(body);
-      const rows = status.output.split(/\r?\n/).filter(s => s && !s.startsWith("## "));
-      const branch = node("div", "desk-branch", status.branch || "Git");
-      branch.append(node("small", "", String(rows.length)));
-      body.replaceChildren(branch);
-      if (status.clean) body.append(node("p", "wf-note", i18n("desk.clean")));
-      const groups = [[], [], []];
-      for (const line of rows) {
-        const file = gitWorkspacePath(/[RC]/.test(line.slice(0,2)) ? line.slice(3).split(" -> ").pop() : line.slice(3));
-        if (line.startsWith("??")) groups[2].push({file, kind: "+"});
-        else {
-          if (line[1] !== " ") groups[0].push({file, kind: line[1]});
-          if (line[0] !== " ") groups[1].push({file, kind: line[0]});
-        }
-      }
-      for (const [index, group] of groups.entries()) {
-        if (!group.length) continue;
-        const title = ["desk.working", "desk.staged", "desk.untracked"][index];
-        body.append(node("h4", "", i18n(title) + " · " + group.length));
-        for (const {file, kind} of group) {
-          const detail = node("div", "desk-patch");
-          detail.hidden = true;
-          const button = action(index === 2 ? "read" : "chevron-right", file, async () => {
-            if (index === 2) return file.endsWith("/") ? null : preview(file);
-            detail.hidden = !detail.hidden;
-            button.setAttribute("aria-expanded", String(!detail.hidden));
-            if (detail.hidden || detail.childElementCount) return;
-            detail.textContent = i18n("files.wait");
-            try {
-              const diff = await tool("git.diff", {path: file, staged: index === 1});
-              if (!current()) return;
-              const lines = diff.output.split(/\r?\n/);
-              detail.replaceChildren();
-              const code = node("pre", "desk-lines");
-              let added = 0, removed = 0, hunk = false;
-              for (const text of lines) {
-                if (text.startsWith("@@")) hunk = true;
-                const type = hunk && text.startsWith("+") ? "add" : hunk && text.startsWith("-") ? "del" : "";
-                if (type === "add") added++;
-                if (type === "del") removed++;
-                code.append(node("div", type || (text.startsWith("@@") ? "hunk" : ""), text));
-              }
-              const info = node("div", "desk-stats");
-              info.append(node("span", "add", "+" + added), node("span", "del", "−" + removed));
-              if (kind !== "D") info.append(action("read", i18n("files.open"), () => preview(file), true));
-              detail.append(info, code);
-              if (diff.truncated) detail.append(node("p", "wf-note", i18n("desk.truncated")));
-            } catch (err) { detail.textContent = reasonOf(err); }
-          }, true);
-          if (index !== 2) button.setAttribute("aria-expanded", "false");
-          button.append(node("b", "desk-kind", kind));
-          body.append(button, detail);
-        }
-      }
-    } catch (err) {
-      if (!current()) return;
-      old?.replaceWith(body);
-      body.textContent = reasonOf(err);
+      return { text: decodeURIComponent(bytes), end: i + 1 };
+    } catch {
+      // Not UTF-8: as Git wrote it.
+      return { text: raw.slice(at + 1, i), end: i + 1 };
     }
   }
+
+  /**
+   * git status --short --branch, told apart.
+   * @param {string} output
+   * @returns {{branch: string, partial: boolean, rows: {group: "work" | "staged" | "new", kind: string, path: string, from: string, index: string, disk: string}[]}}
+   */
+  function parseGitStatus(output) {
+    const lines = output.split("\n").map((l) => l.replace(/\r$/, ""));
+    // The core cuts a long answer where it happens to be, and says so in it.
+    const partial = lines[lines.length - 1] === "[output truncated]";
+    if (partial) lines.splice(-2);
+    let branch = "";
+    const rows = [];
+    for (const line of lines) {
+      if (line.startsWith("## ")) {
+        const said = line.slice(3).replace(/^(No commits yet|Initial commit) on /, "");
+        branch = /^HEAD \(/.test(said) ? "" : said.split("...")[0].replace(/ \[.*\]$/, "");
+        continue;
+      }
+      if (line.length < 4 || line.startsWith("!!")) continue;
+      const [x, y] = line;
+      let from = "";
+      let rest = line.slice(3);
+      const name = () => {
+        if (rest[0] === '"') {
+          const q = gitQuoted(rest, 0);
+          rest = rest.slice(q.end);
+          return q.text;
+        }
+        // A name with a space in it is always quoted, so the arrow is Git's.
+        const end = /[RC]/.test(x + y) ? rest.indexOf(" -> ") : -1;
+        const text = end < 0 ? rest : rest.slice(0, end);
+        rest = rest.slice(text.length);
+        return text;
+      };
+      let path = name();
+      if (rest.startsWith(" -> ")) {
+        rest = rest.slice(4);
+        from = path;
+        path = name();
+      }
+      const row = (group, kind) => rows.push({ group, kind, path, from: /[RC]/.test(kind) ? from : "", index: x, disk: y });
+      if (x === "?") row("new", "?");
+      else if (x === "U" || y === "U" || (x === y && /[AD]/.test(x))) row("work", "U");
+      else {
+        if (y !== " ") row("work", y);
+        if (x !== " ") row("staged", x);
+      }
+    }
+    return { branch, partial, rows };
+  }
+
+  /**
+   * A patch by its files. Lines are taken by the counts in the hunk's head: a
+   * removed line may look like the head of a file.
+   * @param {string} output @param {boolean} [cut] the core left its end out
+   */
+  function parseGitDiff(output, cut = false) {
+    const lines = output.split("\n");
+    if (cut && lines[lines.length - 1] === "[output truncated]") lines.pop();
+    const sections = [];
+    /** @type {any} */
+    let s = null;
+    const named = (raw) => {
+      const text = raw[0] === '"' ? gitQuoted(raw, 0).text : raw.replace(/\t$/, "");
+      return text === "/dev/null" ? "" : text.replace(/^[a-z]\//, "");
+    };
+    let start = 0;
+    const close = (end) => {
+      if (s) s.text = lines.slice(start, end).join("\n");
+    };
+    for (let i = 0; i < lines.length; ) {
+      const line = lines[i];
+      const head = /^diff --(git|cc|combined) (.*)$/.exec(line);
+      if (head) {
+        close(i);
+        start = i;
+        s = { path: "", from: "", kind: "", binary: false, modes: null, hunks: [], add: 0, del: 0, text: "" };
+        // Both names are the same here unless told apart below, and only one
+        // of the two ways to read "a/x b/x" gives the same name twice.
+        const names = head[2];
+        if (head[1] !== "git") s.path = names[0] === '"' ? gitQuoted(names, 0).text : names;
+        else if (names[0] === '"') s.path = named(names);
+        else s.path = named(names.slice((names.length + 1) / 2));
+        sections.push(s);
+        i++;
+        continue;
+      }
+      if (!s) {
+        i++;
+        continue;
+      }
+      const hunk = /^(@@+) (.*?) @@+/.exec(line);
+      if (hunk) {
+        const ranges = hunk[2].split(" ").map((r) => r.slice(1).split(",").map(Number));
+        const [newStart, newCount = 1] = ranges.pop();
+        const [oldStart, oldCount = 1] = ranges[0];
+        const sides = ranges.length;
+        const left = ranges.map(([, n = 1]) => n);
+        let right = newCount;
+        // A side that is empty starts at 0, before its first line.
+        const h = { oldStart: oldCount ? oldStart : oldStart + 1, oldCount, newStart: newCount ? newStart : newStart + 1, newCount, rows: [] };
+        s.hunks.push(h);
+        let [l, r] = [h.oldStart, h.newStart];
+        for (i++; i < lines.length && (right > 0 || left.some((n) => n > 0) || lines[i][0] === "\\"); i++) {
+          const text = lines[i];
+          if (text[0] === "\\") {
+            const last = h.rows[h.rows.length - 1];
+            if (last) last.bare = true;
+            continue;
+          }
+          const signs = text.slice(0, sides);
+          const body = text.slice(sides);
+          const gone = signs.includes("-");
+          for (let k = 0; k < sides; k++) if (gone ? signs[k] === "-" : signs[k] !== "+") left[k]--;
+          if (gone) {
+            s.del++;
+            h.rows.push({ type: "del", left: body, leftNum: sides === 1 ? l++ : 0 });
+            continue;
+          }
+          right--;
+          if (signs.includes("+")) {
+            s.add++;
+            h.rows.push({ type: "add", right: body, rightNum: r++ });
+          } else h.rows.push({ type: "same", left: body, right: body, leftNum: sides === 1 ? l++ : 0, rightNum: r++ });
+        }
+        continue;
+      }
+      const [, key, value] = /^(new file mode|deleted file mode|old mode|new mode|rename from|rename to|copy from|copy to|---|\+\+\+) (.*)$/.exec(line) || [];
+      const plain = value && (value[0] === '"' ? gitQuoted(value, 0).text : value);
+      if (key === "new file mode") s.kind = "add";
+      else if (key === "deleted file mode") s.kind = "del";
+      else if (key === "old mode") s.modes = [value, ""];
+      else if (key === "new mode" && s.modes) s.modes[1] = value;
+      else if (key === "rename from" || key === "copy from") [s.kind, s.from] = [key.startsWith("r") ? "rename" : "copy", plain];
+      else if (key === "rename to" || key === "copy to") s.path = plain;
+      else if ((key === "---" || key === "+++") && named(value)) s.path = named(value);
+      else if (/^Binary files .* differ$|^GIT binary patch$/.test(line)) s.binary = true;
+      i++;
+    }
+    close(lines.length);
+    // Of the last file only a part is here.
+    if (cut && s) s.cut = true;
+    return sections;
+  }
+
+  /**
+   * The files of a whole patch by the names git status gives them. A patch is
+   * told from the root of the repository and the status from the project, which
+   * may be a folder in it. Null when the two do not fit together.
+   * @param {any[]} sections @param {string[]} paths
+   */
+  function gitByPath(sections, paths) {
+    const own = new Set(paths.filter((p) => !p.startsWith("../")));
+    const fits = (prefix) => {
+      const inside = sections.filter((s) => s.path.startsWith(prefix));
+      return inside.length > 0 && inside.every((s) => own.has(s.path.slice(prefix.length)));
+    };
+    const whole = own.size === paths.length && sections.every((s) => own.has(s.path));
+    let prefix = whole ? "" : null;
+    for (const s of prefix === null ? sections : []) {
+      for (const p of own) {
+        if (s.path.endsWith("/" + p) && fits(s.path.slice(0, -p.length))) prefix = s.path.slice(0, -p.length);
+      }
+      if (prefix !== null) break;
+    }
+    if (prefix === null) return null;
+    const by = new Map(sections.map((s) => [s.path, s]));
+    const out = new Map();
+    for (const p of paths) {
+      const up = p.match(/^(\.\.\/)*/)[0].length / 3;
+      const base = prefix.split("/").slice(0, -1);
+      const full = up ? [...base.slice(0, base.length - up), p.slice(up * 3)].join("/") : prefix + p;
+      if (by.has(full)) out.set(p, by.get(full));
+    }
+    return out;
+  }
+
+  /** Whether Git refused because there is no repository here. @param {any} err */
+  function noRepository(err) {
+    // The core has no code of its own for it; Git's words stand in the error's data.
+    const data = err?.rpcData?.data;
+    return data?.exit === 128 && /^fatal: not a git repository\b/m.test(String(data.stderr || ""));
+  }
+
+  // ---- the edits that wait ------------------------------------------------------------
+
+  /** What the core writes in place of a binary text, and after the first 64 KiB of a long one. */
+  const BINARY_TEXT = "<binary file omitted from diff preview>";
+  const CUT_TEXT = "\n...(truncated; full file written to disk)";
+
+  /**
+   * Both texts of an edit. The new one stands whole in its operation; of the
+   * old one there may be the beginning alone.
+   * @param {any} d an entry of the core's diff @param {any} [op] its operation
+   */
+  function editTexts(d, op) {
+    let [before, after] = [String(d.before || ""), String(d.after || "")];
+    if ([before, after].some((t) => t === BINARY_TEXT || t.includes("\0"))) return { before: "", after: "", binary: true, cut: false, afterCut: false };
+    if (op?.op === "file.write_atomic" && typeof op.content === "string") after = op.content;
+    const whole = (t) => (t.endsWith(CUT_TEXT) ? t.slice(0, t.lastIndexOf("\n", t.length - CUT_TEXT.length - 1) + 1) : t);
+    const [b, a] = [whole(before), whole(after)];
+    return { before: b, after: a, binary: false, cut: b !== before || a !== after, afterCut: a !== after };
+  }
+
+  /** Lines added and removed by an edit, or null where that is not known. */
+  function editCounts(f) {
+    return f.binary || f.cut ? null : countDiffStats(f.before, f.after);
+  }
+
+  /**
+   * The edits of the chat on screen that wait for a decision: what the strip
+   * over the message field shows, by file. Between two chats there are none.
+   * @returns {{files: {path: string, raw: string, before: string, after: string, told: boolean, binary: boolean, cut: boolean, afterCut: boolean, folder: boolean, isNew: boolean, modeOnly: boolean, refused: boolean}[], unlisted: boolean}}
+   */
+  function waitingEdits() {
+    const p = pendingState;
+    const chat = peekProjectState(currentProjectId)?.sessionId;
+    if ((p.projectId && p.projectId !== currentProjectId) || (p.sessionId && p.sessionId !== chat)) return { files: [], unlisted: false };
+    const files = new Map();
+    const refused = new Set((p.refused || []).map(normPendingPath));
+    const entry = (raw, told) => ({ path: normPendingPath(raw), raw: String(raw), before: "", after: "", told, binary: false, cut: false, afterCut: false, folder: false, isNew: false, modeOnly: false, refused: refused.has(normPendingPath(raw)) });
+    const ops = new Map(p.ops.map((op) => [normPendingPath(op?.path), op]));
+    for (const d of p.diff) files.set(normPendingPath(d.path), { ...entry(d.path, true), ...editTexts(d, ops.get(normPendingPath(d.path))) });
+    for (const op of p.ops) {
+      const path = normPendingPath(op?.path);
+      if (!path) continue;
+      const folder = op.op === "file.mkdir_all";
+      // A folder is only named where no file in it says as much.
+      if (folder && [...files.keys()].some((f) => f === path || f.startsWith(path + "/"))) continue;
+      const f = files.get(path) || { ...entry(op.path, false), folder };
+      if (op.conditions?.must_not_exist) f.isNew = true;
+      if (!f.told && op.op === "file.write_atomic" && f.isNew) Object.assign(f, { told: true, ...editTexts({}, op) });
+      if (f.told && f.before === f.after && f.before && op.mode) f.modeOnly = true;
+      files.set(path, f);
+    }
+    return { files: [...files.values()], unlisted: p.unlisted === true };
+  }
+
+  // ---- the tab ----------------------------------------------------------------------------
+
+  function createChanges() {
+    /** So many lines the tab draws by itself; past them a difference waits to be asked for. */
+    const ROOM = 3000;
+    /** So many patches are read at a time. */
+    const READS = 4;
+    const GROUPS = { work: "desk.working", staged: "desk.staged", new: "desk.untracked" };
+    const KINDS = { "?": "new", A: "new", D: "deleted", R: "renamed", C: "copied", T: "type", U: "conflict" };
+
+    // ---- what is known, and what the person did to it ------------------------------------
+
+    /** Goes up when the project changes: what was asked before is not heard. */
+    let era = 0;
+    /** Goes up with every list from Git: a patch of an earlier one is read again. */
+    let gen = 0;
+    /** @type {any} */
+    let git = { state: "wait", rows: [], branch: "", partial: false, why: "" };
+    let stale = true;
+    let loading = false;
+    let again = false;
+    /** The whole patch of a group, by file. @type {Record<string, Promise<Map<string, any> | null>>} */
+    let whole = {};
+    /** @type {Map<string, {add: number, del: number}>} */
+    const counts = new Map();
+    /** @type {Map<string, any>} */
+    const patches = new Map();
+    const reading = new Set();
+    /** The text on the disk, for the folds of a patch. @type {Map<string, any>} */
+    const texts = new Map();
+    /** Differences of the waiting edits. @type {Map<string, any>} */
+    const models = new Map();
+    /** Folders the person closed, files they opened, what they did inside. */
+    const closed = new Set();
+    const opened = new Set();
+    /** @type {Map<string, any>} */
+    const views = new Map();
+    /** The waiting files as they were last drawn, and since when: see settle. */
+    let shown = [];
+    let changedAt = 0;
+    let visible = false;
+
+    function reset() {
+      era++;
+      git = { state: "wait", rows: [], branch: "", partial: false, why: "" };
+      stale = true;
+      loading = again = false;
+      whole = {};
+      shown = [];
+      for (const kept of [counts, patches, reading, texts, models, closed, opened, views]) kept.clear();
+      for (const t of trees()) t.tree.forget();
+    }
+
+    // ---- the page of it --------------------------------------------------------------------
+
+    const root = UI.el("div", "cg");
+    const bar = UI.el("div", "cg-bar");
+    const body = UI.el("div", "cg-body");
+    root.append(bar, body);
+    const reload = UI.el("button", "cg-icon");
+    reload.type = "button";
+    reload.innerHTML = orchIconMarkup("reload", { size: "md" });
+    reload.addEventListener("click", () => load());
+
+    function section(name) {
+      const box = UI.el("section", "cg-section");
+      const head = UI.el("h2", "cg-title");
+      const notes = UI.el("div", "cg-notes");
+      box.append(head, notes);
+      body.append(box);
+      return { box, head, notes, name };
+    }
+    const waits = section("wait");
+    const disk = section("disk");
+    const none = UI.el("div", "cg-none");
+    body.append(none);
+
+    /** @param {any} into @param {string} group @param {() => string} label @param {(item: any, name: string) => any} file */
+    function tree(into, group, label, file) {
+      const head = group === "wait" ? null : UI.el("h3", "cg-group");
+      const host = UI.el("div", "pt cg-tree");
+      into.append(...[head, host].filter(Boolean));
+      const key = (path) => group + " " + path;
+      return {
+        group, head, host,
+        tree: createPathTree(host, {
+          label, file,
+          folder: (dir) => ({ said: shownText(dir.name) + ", " + i18nCount("cg.files", dir.all.length), kids: [{ tag: "span", cls: "pt-name", text: shownText(dir.name) }, ...sums(dir.all.map((x) => countOf(group, x)))] }),
+          isOpen: (path) => !closed.has(key(path)),
+          fold: (path, open) => (open ? closed.delete(key(path)) : closed.add(key(path)), draw()),
+          press: (item) => toggle(keyOf(group, item)),
+          lost: () => reload.focus({ preventScroll: true }),
+        }),
+      };
+    }
+    const waitTree = tree(waits.box, "wait", () => i18n("cg.waiting"), waitRow);
+    const diskTrees = ["work", "staged", "new"].map((g) => tree(disk.box, g, () => i18n("cg.on_disk") + ": " + i18n(GROUPS[g]), diskRow));
+    function trees() {
+      return [waitTree, ...diskTrees];
+    }
+
+    const keyOf = (group, item) => group + " " + item.path;
+
+    function toggle(key) {
+      if (opened.has(key)) opened.delete(key);
+      else opened.add(key);
+      draw();
+    }
+
+    /** What the person did to a difference; kept while its file is in the list. */
+    function viewOf(key) {
+      if (!views.has(key)) views.set(key, DiffView.fresh());
+      return views.get(key);
+    }
+
+    // ---- numbers ------------------------------------------------------------------------------
+
+    function countOf(group, item) {
+      if (group !== "wait") return counts.get(keyOf(group, item));
+      return item.told ? modelOf(item).counts : undefined;
+    }
+
+    /** Lines added and removed. Of a file nothing is known of, nothing is said. */
+    function sums(list) {
+      const known = list.filter(Boolean);
+      if (!known.length || known.length < list.length) return [];
+      const [add, del] = ["add", "del"].map((k) => known.reduce((n, c) => n + c[k], 0));
+      return [
+        add > 0 && { tag: "span", cls: "cg-add", key: "add", text: "+" + add },
+        del > 0 && { tag: "span", cls: "cg-del", key: "del", text: "−" + del },
+      ].filter(Boolean);
+    }
+    const saidCounts = (c) => (c ? [c.add && i18nCount("cg.said_add", c.add), c.del && i18nCount("cg.said_del", c.del)] : []);
+
+    /** A waiting file's difference; the same texts give the same one. */
+    function modelOf(f) {
+      let m = models.get(f.path);
+      if (!m || m.before !== f.before || m.after !== f.after) {
+        m = { before: f.before, after: f.after, counts: editCounts(f), diff: null };
+        models.set(f.path, m);
+      }
+      return m;
+    }
+
+    // ---- the waiting edits -----------------------------------------------------------------------
+
+    let room = { left: 0 };
+
+    /** @param {any} f @param {string} name */
+    function waitRow(f, name) {
+      const key = keyOf("wait", f);
+      const word = i18n(f.folder ? "cg.kind.folder" : f.refused ? "cg.kind.refused" : f.isNew ? "cg.kind.new" : "cg.kind.changed");
+      const off = settleNow().waits > 0;
+      const answer = (label, apply, cls) => ({
+        tag: "button", cls: "cg-btn " + cls, key: cls, text: i18n(label), on: () => settle(apply, f),
+        attrs: { "aria-label": i18n(label) + " " + shownText(f.path), "aria-disabled": off ? "true" : null },
+      });
+      const c = countOf("wait", f);
+      return {
+        said: [shownText(name), word, ...saidCounts(c)].filter(Boolean).join(", "),
+        open: f.folder ? undefined : opened.has(key),
+        kids: [
+          chevron(!f.folder), { tag: "span", cls: "pt-name", text: shownText(name) },
+          (f.isNew || f.refused || f.folder) && { tag: "span", cls: "cg-kind" + (f.refused ? " cg-warn" : ""), key: "kind", text: word },
+          { tag: "span", cls: "cg-gap" }, ...sums([c]), answer("diff.drop", false, "cg-drop"), answer("diff.keep", true, "cg-keep"),
+        ],
+        body: opened.has(key) ? waitBody(f, key) : [],
+      };
+    }
+    const chevron = (on) => ({ tag: "span", cls: "pt-chev", key: "chev", ...(on ? { icon: "chevron-right" } : {}) });
+    const note = (key, text, warn) => ({ tag: "p", cls: "cg-note" + (warn ? " cg-warn" : ""), key, text });
+    const openWhole = (path) => ({ tag: "button", cls: "cg-link", key: "open", text: i18n("cg.open_file"), on: () => workspaceFiles.preview(path) });
+
+    function waitBody(f, key) {
+      const out = [];
+      if (!f.told) return [note("untold", i18n("diff.unavailable")), openWhole(f.path)];
+      if (f.binary) out.push(note("binary", i18n("cg.binary")));
+      else if (f.modeOnly) out.push(note("mode", i18n("cg.mode_only")));
+      else if (!f.before && !f.after) out.push(note("empty", i18n("cg.empty_file")));
+      else if (f.before === f.after) out.push(note("same", i18n("diff.no_changes")));
+      else {
+        if (!f.after) out.push(note("emptied", i18n("cg.emptied")));
+        const m = modelOf(f);
+        const st = viewOf(key);
+        if (!m.diff && !st.asked && room.left <= 0) out.push(ask(st, m.counts));
+        else {
+          m.diff ||= DiffView.ofTexts(f.before, f.after, f.cut);
+          if (f.cut) out.push(note("cut", i18n(m.diff.changed ? "cg.cut" : "cg.cut_same")));
+          if (m.diff.lineEnds) out.push(note("ends", i18n("cg.line_ends")));
+          out.push(...DiffView.specs(m.diff, st, { redraw: draw, room, name: i18n("cg.diff_of", { file: shownText(f.path) }) }));
+        }
+      }
+      return [...out, openWhole(f.path)];
+    }
+
+    /** A difference there was no room for: read and drawn when asked for. */
+    const ask = (st, c) => ({
+      tag: "button", cls: "cg-link cg-rest", key: "rest", text: c ? i18nCount("cg.show_lines", c.add + c.del) : i18n("cg.show_diff"),
+      on: () => ((st.asked = true), draw()),
+    });
+
+    /**
+     * The person's answer for one file: the same one the strip gives. A press
+     * is for the row that was seen: just after the list has changed under the
+     * pointer it is not taken.
+     */
+    function settle(apply, f) {
+      if (settleNow().waits || Date.now() - changedAt < ASK_HOLD_MS) return;
+      if (apply) applyPendingChanges([f.raw]);
+      else discardPendingChanges([f.raw]);
+    }
+
+    // ---- what is on the disk ---------------------------------------------------------------------
+
+    /** @param {any} row @param {string} name */
+    function diskRow(row, name) {
+      const key = keyOf(row.group, row);
+      const kind = KINDS[row.kind];
+      const word = i18n("cg.kind." + (kind || "changed"));
+      const folder = row.path.endsWith("/");
+      const c = counts.get(key);
+      return {
+        said: [shownText(name), word, row.from && i18n("cg.was", { path: shownText(row.from) }), ...saidCounts(c)].filter(Boolean).join(", "),
+        open: folder ? undefined : opened.has(key),
+        kids: [
+          chevron(!folder), { tag: "span", cls: "pt-name", text: shownText(name) + (folder ? "/" : "") },
+          kind && { tag: "span", cls: "cg-kind" + (kind === "conflict" ? " cg-warn" : ""), key: "kind", text: word },
+          { tag: "span", cls: "cg-gap" }, ...sums([c]),
+        ],
+        body: opened.has(key) ? diskBody(row, key) : [],
+      };
+    }
+
+    function diskBody(row, key) {
+      const st = viewOf(key);
+      const foot = row.kind === "D" || row.path.startsWith("../") ? null : openWhole(row.path);
+      if (!st.asked && room.left <= 0) return [ask(st, counts.get(key)), foot];
+      const got = patchOf(row, key);
+      if (!got) return [note("wait", i18n("files.wait"))];
+      const out = [];
+      if (row.from) out.push(note("from", i18n("cg.was", { path: shownText(row.from) })));
+      if (got.why) out.push(note("why", got.why, true));
+      if (got.binary) out.push(note("binary", i18n("cg.binary")));
+      if (got.modes) out.push(note("mode", i18n("cg.mode", { from: got.modes[0], to: got.modes[1] })));
+      if (got.empty) out.push(note("empty", i18n("cg.empty_file")));
+      if (got.same) out.push(note("same", i18n(row.from ? "cg.only_name" : "cg.same_lines")));
+      if (got.model) {
+        if (got.model.lineEnds) out.push(note("ends", i18n("cg.line_ends")));
+        const text = texts.get(key);
+        const known = text?.model === got.model.id ? text : null;
+        // A fold opened before the file changed again: its lines are read anew.
+        if (!known && st.folds.size && foldable(row)) readText(row, key, got);
+        if (known?.why) out.push(note("folds", i18n(known.why)));
+        const open = foldable(row) && !known?.why ? (go) => readText(row, key, got, go) : null;
+        out.push(...DiffView.specs(got.model, st, { redraw: draw, room, lines: known?.lines, open, name: i18n("cg.diff_of", { file: shownText(row.path) }) }));
+      }
+      if (got.cut) out.push(note("cut", i18n(row.group === "new" ? "files.partial" : "desk.truncated")));
+      return [...out, foot];
+    }
+
+    /**
+     * Whether the lines between the hunks can be had: they are read from the
+     * disk, which holds them only where the new side of the patch is the disk's.
+     */
+    const foldable = (row) => row.kind !== "D" && row.kind !== "U" && !row.path.startsWith("../") && (row.group === "work" || row.disk === " ");
+
+    /** @param {any} row @param {string} key @param {any} got @param {() => void} [go] */
+    async function readText(row, key, got, go) {
+      if (texts.get(key)?.loading === got.model.id) return;
+      const mine = era;
+      const entry = { model: 0, loading: got.model.id, lines: null, why: "" };
+      texts.set(key, entry);
+      try {
+        const r = await workspaceFiles.read(composerConn(), row.path);
+        const agrees = got.hunks.every((h) => h.rows.every((x) => x.type === "del" || r.lines[x.rightNum - 1] === x.right.replace(/\r$/, "")));
+        if (r.partial) entry.why = "cg.fold_long";
+        else if (r.binary || !agrees) entry.why = "cg.fold_gone";
+        else entry.lines = r.lines;
+      } catch (err) {
+        entry.why = "cg.fold_gone";
+      }
+      if (mine !== era || texts.get(key) !== entry) return;
+      entry.model = got.model.id;
+      if (entry.lines && go) go();
+      else draw();
+    }
+
+    /** What is known of a file's patch; asked for when that is old. */
+    function patchOf(row, key) {
+      const got = patches.get(key);
+      if (got?.gen === gen || reading.has(key) || reading.size >= READS) return got;
+      reading.add(key);
+      const [mine, at] = [era, gen];
+      readPatch(row).catch((err) => ({ why: reasonOf(err) })).then((/** @type {any} */ now) => {
+        if (mine !== era) return;
+        reading.delete(key);
+        const was = patches.get(key);
+        // Nothing new in it: the difference on screen stays the one it is.
+        if (was?.model && was.text === now.text) now.model = was.model;
+        patches.set(key, { ...now, gen: at });
+        if (now.counts) counts.set(key, now.counts);
+        draw();
+      });
+      return got;
+    }
+
+    async function readPatch(row) {
+      const conn = composerConn();
+      if (row.group === "new") {
+        const r = await workspaceFiles.read(conn, row.path);
+        if (r.binary) return { binary: true };
+        if (!r.size) return { empty: true };
+        const text = r.lines.join("\n") + "\n";
+        return { text, model: DiffView.ofTexts("", text), cut: r.partial, counts: r.partial ? null : { add: r.lines.length, del: 0 } };
+      }
+      const known = (await whole[row.group])?.get(row.path);
+      let s = known && !known.cut ? known : null;
+      if (!s) {
+        const d = await conn.send("tool.call", { name: "git.diff", input: { path: row.path, staged: row.group === "staged" } });
+        s = parseGitDiff(d.output, d.truncated)[0];
+        if (!s) return { same: true };
+      }
+      return {
+        text: s.text, hunks: s.hunks, binary: s.binary, modes: s.modes?.[1] ? s.modes : null, cut: s.cut,
+        empty: !s.binary && !s.hunks.length && (s.kind === "add" || s.kind === "del"),
+        same: !s.binary && !s.hunks.length && !s.modes && s.kind !== "add" && s.kind !== "del",
+        model: s.hunks.length ? DiffView.ofPatch(s) : null, counts: s.cut || s.binary ? null : { add: s.add, del: s.del },
+      };
+    }
+
+    // ---- asking Git ---------------------------------------------------------------------------------
+
+    async function load() {
+      const conn = composerConn();
+      // A core that is still starting says "ready" when there is someone to ask.
+      if (!conn?.isOpen()) return;
+      stale = false;
+      if (loading) {
+        again = true;
+        return;
+      }
+      loading = true;
+      const mine = era;
+      const tool = (name, input) => conn.send("tool.call", { name, input });
+      /** @type {any} */
+      let next;
+      try {
+        const s = await tool("git.status", { all_untracked: true });
+        next = { ...parseGitStatus(String(s.output || "")), state: "ok", why: "" };
+      } catch (err) {
+        // What was read before still stands beside the reason.
+        next = noRepository(err) ? { state: "none", rows: [], branch: "" } : { ...git, state: "error", why: reasonOf(err) };
+      }
+      if (mine !== era) return;
+      loading = false;
+      git = next;
+      if (git.state === "ok") {
+        gen++;
+        whole = {};
+        for (const [group, staged] of /** @type {[string, boolean][]} */ ([["work", false], ["staged", true]])) {
+          const paths = git.rows.filter((r) => r.group === group).map((r) => r.path);
+          if (paths.length) whole[group] = readWhole(group, paths, tool("git.diff", staged ? { staged } : {}), gen);
+        }
+        const there = new Set(git.rows.map((r) => keyOf(r.group, r)));
+        for (const kept of [counts, patches, texts]) for (const key of [...kept.keys()]) if (!there.has(key)) kept.delete(key);
+        for (const key of [...opened, ...views.keys()]) if (!key.startsWith("wait ") && !there.has(key)) (opened.delete(key), views.delete(key));
+      }
+      draw();
+      if (again) {
+        again = false;
+        void load();
+      }
+    }
+
+    /** One patch for all the files of a group: their numbers, and what is shown of those that are opened. */
+    async function readWhole(group, paths, asked, at) {
+      const mine = era;
+      let by = null;
+      try {
+        const d = await asked;
+        by = gitByPath(parseGitDiff(String(d.output || ""), d.truncated), paths);
+      } catch {
+        // Without it each file is asked for when it is opened.
+      }
+      if (mine === era && at === gen) {
+        for (const p of paths) {
+          const s = by?.get(p);
+          const key = group + " " + p;
+          if (s && !s.binary && !s.cut) counts.set(key, { add: s.add, del: s.del });
+          else if (by) counts.delete(key);
+        }
+        draw();
+      }
+      return by;
+    }
+
+    // ---- all of it --------------------------------------------------------------------------------------
+
+    /** Every file that can be opened, by its key. */
+    const allKeys = (files) => [...files.filter((f) => !f.folder).map((f) => keyOf("wait", f)), ...git.rows.filter((r) => !r.path.endsWith("/")).map((r) => keyOf(r.group, r))];
+
+    function drawBar(files) {
+      const keys = allKeys(files);
+      const every = keys.length > 0 && keys.every((k) => opened.has(k));
+      reload.title = i18n("files.reload");
+      reload.setAttribute("aria-label", reload.title);
+      const branch = git.state === "ok" || git.branch ? git.branch || i18n("cg.no_branch") : "";
+      if (reload.parentNode !== bar) bar.append(UI.el("div", "cg-bar-in"), reload);
+      UI.draw(bar.firstElementChild, [
+        { tag: "span", cls: "cg-i", key: "i", icon: branch ? "git" : "diff" },
+        { tag: "span", cls: "cg-branch", key: "b", text: branch ? i18n("cg.branch", { name: shownText(branch) }) : i18n("panel.changes"), attrs: { title: shownText(branch) || null } },
+        { tag: "span", cls: "cg-gap" },
+        keys.length > 0 && {
+          tag: "button", cls: "cg-link", key: "all", text: i18n(every ? "cg.fold_all" : "cg.open_all"),
+          on: () => {
+            for (const k of keys) every ? opened.delete(k) : opened.add(k);
+            draw();
+          },
+        },
+      ]);
+    }
+
+    const title = (text, small) => [{ tag: "span", text }, small && { tag: "small", text: small }];
+
+    function draw() {
+      if (!visible) return;
+      const { files, unlisted } = waitingEdits();
+      const settled = settleNow();
+      room = { left: ROOM };
+      if (files.length !== shown.length || files.some((f, i) => f.path !== shown[i].path || f.before !== shown[i].before || f.after !== shown[i].after)) changedAt = Date.now();
+      shown = files;
+      const paths = new Set(files.map((f) => f.path));
+      for (const p of [...models.keys()]) if (!paths.has(p)) models.delete(p);
+      for (const k of [...opened, ...views.keys()]) if (k.startsWith("wait ") && !paths.has(k.slice(5))) (opened.delete(k), views.delete(k));
+      drawBar(files);
+
+      waits.box.hidden = !files.length && !unlisted;
+      UI.draw(waits.head, title(i18n("cg.waiting"), files.length ? i18nCount("cg.not_on_disk", files.length) : ""));
+      const refused = files.filter((f) => f.refused).map((f) => shownText(f.path));
+      UI.draw(waits.notes, [
+        unlisted && !files.length && note("unlisted", i18n("pending.unlisted")),
+        refused.length > 0 && note("refused", i18n("stage.refused", { files: refused.join(", ") }), true),
+        settled.error && !waits.box.hidden && note("error", settled.error, true),
+      ].map((n) => n && { ...n, attrs: { role: "status" } }));
+      waitTree.tree.draw(filesByFolder(files, true));
+
+      const empty = waits.box.hidden && git.state === "ok" && !git.rows.length;
+      disk.box.hidden = empty;
+      UI.draw(disk.head, title(i18n("cg.on_disk"), git.rows.length ? i18nCount("cg.files", new Set(git.rows.map((r) => r.path)).size) : ""));
+      UI.draw(disk.notes, [
+        git.state === "wait" && note("wait", i18n("files.wait")),
+        git.state === "none" && note("none", i18n("cg.no_git")),
+        git.state === "error" && note("error", git.why, true),
+        git.state === "ok" && !git.rows.length && note("clean", i18n("cg.clean")),
+        git.partial && note("partial", i18n("cg.partial")),
+      ]);
+      for (const t of diskTrees) {
+        const rows = git.rows.filter((r) => r.group === t.group);
+        t.head.hidden = t.host.hidden = !rows.length;
+        UI.draw(t.head, title(i18n(GROUPS[t.group]), String(rows.length)));
+        t.tree.draw(filesByFolder(rows, true));
+      }
+      none.hidden = !empty;
+      UI.draw(none, empty ? [{ tag: "h2", text: i18n("cg.none") }, { tag: "p", text: i18n("cg.none_more") }] : []);
+    }
+
+    /** What is told of the edits, and what may have changed the files. */
+    const EDITS = new Set(["pendingOps", "pendingCleared", "pendingSettling", "clearMessages", "history", "sessionInfo", "uiLang"]);
+    const DISK = new Set(["ready", "turnComplete", "filesApplied", "appliedOps"]);
+
+    onRendererMessage((e) => {
+      const type = e.data?.type;
+      if (DISK.has(type) && (type !== "filesApplied" || e.data.projectId === currentProjectId)) {
+        stale = true;
+        if (visible) void load();
+      }
+      if (!EDITS.has(type)) return;
+      // New edits: the refusal was about the ones before them.
+      if (type === "pendingOps" && !e.data.restored) settleNow().error = "";
+      panel.refresh("changes");
+      draw();
+    });
+
+    panel.register({
+      id: "changes",
+      icon: "diff",
+      titleKey: "panel.changes",
+      fixed: true,
+      mount: (host) => host.append(root),
+      onShow() {
+        visible = true;
+        draw();
+        if (stale) void load();
+      },
+      onHide() {
+        visible = false;
+      },
+      badge() {
+        const n = waitingEdits().files.length;
+        return n ? { text: String(n), label: i18nCount("cg.badge", n) } : null;
+      },
+    });
+
+    return { reset };
+  }
+
+  const changesTab = document.getElementById("composer-wrap")?.prepend ? createChanges() : { reset() {} };
+
+  // For the tests, as in 65-browser-panel.js.
+  globalThis.__orchChanges = { gitQuoted, parseGitStatus, parseGitDiff, gitByPath, shownText };
   // A read-only companion to the chat. Both requests go through the active
   // project's tool permissions, just like the composer's @ picker.
   const workspaceFiles = (() => {
@@ -31370,38 +32844,96 @@
     }
 
     const view = node("div", "wf-panel");
-    const review = node("div", "wf-panel");
+    const bar = node("div", "wf-head");
+    const strip = node("div", "wf-tabs");
+    const two = node("div", "wf-two");
+    const side = node("div", "wf-side");
+    const main = node("div", "wf-main");
     const welcome = node("div", "wf-welcome");
     composer.prepend(welcome);
-    const tabs = new Map();
     const desk = workspaceControls(node, action);
+    /** The files that are open, and how far each was scrolled. @type {Map<string, number>} */
+    const tabs = new Map();
 
-    let project, language, request = 0, files = null, folder = "", query = "", path = "";
-    /** Whether the view holds what it should; if not, it is drawn when shown. */
-    let drawn = false;
-    /** The same for the changes: what was read may not be so any more. */
-    let read = false, reading = 0;
+    let project, language, visible = false;
+    /** The file in front, or "": then the tree has the tab to itself. */
+    let path = "", query = "", treeOn = true;
+    /** What the disk holds, as last told; null before the first answer. @type {string[] | null} */
+    let files = null;
+    let onDisk = new Set();
+    /** Files known to be there since: opened, or written from an edit. @type {Set<string>} */
+    const met = new Set();
+    /** The list is old, a request for it is out, and why the last one failed. */
+    let stale = true, listing = 0, failed = "";
+    /** Goes up with every page that is asked for; an older answer is not shown. */
+    let request = 0;
+    /** The page in front: see showPage. @type {any} */
+    let page = null;
+    const openDirs = new Set();
+    /** Files whose waiting edit the person looks past, at the text on the disk. */
+    const asDisk = new Set();
+    /** @type {Map<string, any>} the edits that wait, by file */
+    let waiting = new Map();
+
     const search = node("input", "wf-search");
     search.type = "search";
-    const list = node("div", "wf-list");
     search.oninput = () => {
       query = search.value.trim().toLowerCase();
-      if (files) renderList();
+      drawTree();
     };
     search.onkeydown = e => {
-      if (e.key === "Enter") list.querySelector("button")?.click();
+      if (e.key === "Enter") {
+        const first = tree.first();
+        if (query && first) preview(first.path);
+      }
       if (e.key === "ArrowDown") {
         e.preventDefault();
-        list.querySelector("button")?.focus();
+        tree.focus();
       }
     };
+    const notes = node("div", "wf-notes");
+    const list = node("div", "pt wf-list");
+    side.append(search, notes, list);
+    two.append(side, main);
+    view.append(bar, strip, two);
+
+    const tree = createPathTree(list, {
+      label: () => i18n("files.title"),
+      file(item, name) {
+        const waits = waiting.has(item.path);
+        const at = query && item.path.includes("/") ? item.path.slice(0, -name.length - 1) : "";
+        return {
+          said: [shownText(name), at && shownText(at), waits && i18n("cg.waits_said")].filter(Boolean).join(", "),
+          chosen: item.path === path,
+          kids: [
+            { tag: "span", cls: "pt-name", text: shownText(name) },
+            at && { tag: "small", cls: "pt-at", text: shownText(at) },
+            waits && { tag: "span", cls: "wf-waits", key: "waits", text: i18n("cg.waits") },
+          ],
+        };
+      },
+      folder(dir) {
+        const n = dir.all.filter((x) => waiting.has(x.path)).length;
+        return {
+          said: [shownText(dir.name), n && i18nCount("cg.badge", n)].filter(Boolean).join(", "),
+          kids: [
+            { tag: "span", cls: "pt-name", text: shownText(dir.name) },
+            n > 0 && { tag: "span", cls: "wf-waits", key: "waits", text: String(n), attrs: { title: i18nCount("cg.badge", n) } },
+          ],
+        };
+      },
+      isOpen: (dir) => openDirs.has(dir),
+      fold: (dir, open) => (open ? openDirs.add(dir) : openDirs.delete(dir), drawTree()),
+      press: (item) => preview(item.path),
+      lost: () => search.focus({ preventScroll: true }),
+    });
 
     function sync() {
       desk.context();
       if (project !== currentProjectId) {
         project = currentProjectId;
-        tabs.clear();
         desk.reset();
+        changesTab.reset();
         clear();
       }
       if (language === currentUiLang()) return;
@@ -31412,169 +32944,184 @@
       const logo = node("div", "studio-mark");
       logo.innerHTML = mark("idle");
       welcome.replaceChildren(logo,node("h2", "", i18n("files.home")));
-      drawn = read = false;
-      review.replaceChildren();
-      redraw();
+      draw();
     }
 
     /** The project changed: nothing of the last one stays, answers to come included. */
     function clear() {
       request++;
-      reading++;
-      drawn = read = false;
-      view.replaceChildren();
-      review.replaceChildren();
-      list.replaceChildren();
-      files = null;
-      search.value = folder = path = query = "";
+      listing++;
+      files = page = null;
+      onDisk = new Set();
+      waiting = new Map();
+      stale = treeOn = true;
+      search.value = path = query = failed = "";
+      for (const kept of [tabs, met, openDirs, asDisk]) kept.clear();
+      tree.forget();
+      draw();
     }
 
-    /** A patch that is open is being read: the list waits until it is folded. */
-    const reviewing = () => Boolean(review.querySelector('[aria-expanded="true"]'));
-
-    /** Draw what is in front and no longer holds. */
+    /** Show what is known, and ask for what is old. */
     function redraw() {
-      // A core that is still starting says "ready" when there is someone to ask.
-      if (!composerConn()?.isOpen()) return;
-      if (panel.current() === "files" && !drawn) path ? preview(path) : browse(folder, false, false);
-      if (panel.current() === "changes" && !read && !reviewing()) changes();
+      draw();
+      if (!visible || !composerConn()?.isOpen()) return;
+      if (stale) void readList();
+      if (path && (!page || page.stale)) void showPage(path);
     }
 
-    panel.register({
-      id: "changes",
-      icon: "diff",
-      titleKey: "panel.changes",
-      fixed: true,
-      mount: (host) => host.append(review),
-      onShow: redraw,
-    });
     panel.register({
       id: "files",
       icon: "folder",
       titleKey: "files.title",
       mount: (host) => host.append(view),
       /** @param {{file?: string, line?: number, find?: boolean}} [args] a file to read, or the search to type in */
-      onShow(args) {
-        if (args?.file) preview(args.file, args.line);
-        else if (args?.find) browse();
-        else redraw();
+      onShow(args, how) {
+        visible = true;
+        if (args?.file) preview(args.file, args.line, !how?.agent);
+        else {
+          redraw();
+          if (args?.find) find();
+        }
+      },
+      onHide() {
+        visible = false;
       },
     });
 
-    // The connection came up, or the agent has just written: what was read of
-    // the changes may be old.
+    const EDITS = new Set(["pendingOps", "pendingCleared", "clearMessages", "history", "sessionInfo"]);
+    const DISK = new Set(["ready", "turnComplete", "filesApplied", "appliedOps"]);
     onRendererMessage((e) => {
       const type = e.data?.type;
-      if (type !== "ready" && type !== "turnComplete" && type !== "pendingCleared") return;
-      read = false;
-      redraw();
-    });
-    review.addEventListener("click", redraw);
-
-    function header(title, back, reload) {
-      drawn = true;
-      const bar = node("div", "wf-head");
-      if (back) bar.append(action("arrow-left", i18n("files.title"), back));
-      const location = path ? path.split("/").slice(0,-1).join("  /  ") : "";
-      const name = node("strong", "", path ? location || workspaceRootNow().split(/[\\/]/).pop() || i18n("files.title") : title);
-      name.title = title;
-      bar.append(name, action("reload", i18n("files.reload"), reload));
-      view.replaceChildren(bar);
-      if (tabs.size) {
-        const strip = node("div", "wf-tabs");
-        strip.setAttribute("aria-label", i18n("studio.tabs"));
-        strip.addEventListener("wheel", e => {
-          if (e.deltaY && strip.scrollWidth > strip.clientWidth) {
-            strip.scrollLeft += e.deltaY;
-            e.preventDefault();
-          }
-        }, {passive:false});
-        for (const file of tabs.keys()) {
-          const tab = node("div", "wf-tab");
-          const pick = action("read", file.split("/").pop(), () => preview(file), true);
-          pick.title = file;
-          tab.dataset.ext = file.split(".").pop().toLowerCase();
-          tab.addEventListener("auxclick", e => {
-            if (e.button === 1) tab.lastElementChild.click();
-          });
-          pick.setAttribute("aria-pressed", String(file === path));
-          tab.append(pick, action("close", i18n("desk.closeTab") + " " + file, () => {
-            tabs.delete(file);
-            if (file === path) {
-              const last = Array.from(tabs.keys()).pop();
-              last ? preview(last) : browse(folder);
-            } else {
-              tab.remove();
-              if (!tabs.size) strip.remove();
-            }
-          }));
-          strip.append(tab);
-        }
-        strip.append(action("plus", i18n("files.open"), () => browse()));
-        view.append(strip);
-        const active = strip.querySelector('[aria-pressed="true"]');
-        active?.scrollIntoView({ block: "nearest", inline: "nearest" });
+      if (DISK.has(type) && (type !== "filesApplied" || e.data.projectId === currentProjectId)) {
+        // An edit that has just been written is a file now, and its mark goes
+        // before the list is read again.
+        if (type === "filesApplied") for (const f of waiting.keys()) met.add(f);
+        stale = true;
+        if (page) page.stale = true;
+        redraw();
+      } else if (EDITS.has(type)) {
+        draw();
+        // The edit was all there was of it: the disk may know more by now.
+        if (page?.state === "none" && !waiting.has(path)) page.stale = true;
+        redraw();
       }
-      return ++request;
-    }
+    });
 
-    function changes() {
+    // ---- the list ------------------------------------------------------------------
+
+    async function readList() {
       const conn = composerConn();
       if (!conn) return;
-      read = true;
-      const id = ++reading;
-      if (!review.childElementCount) {
-        const bar = node("div", "wf-head");
-        bar.append(node("strong", "", i18n("desk.git")), action("reload", i18n("files.reload"), changes));
-        review.append(bar);
+      stale = false;
+      const id = ++listing;
+      try {
+        const r = await conn.send("tool.call", { name: "glob", input: { pattern: "**/*", limit: 25000 } });
+        if (id !== listing) return;
+        files = (r.files || []).map((f) => f.path.replace(/\\/g, "/")).sort();
+        onDisk = new Set(files);
+        failed = "";
+        met.clear();
+        // A file that is open is there, though the list may leave it out.
+        if (page?.lines && !page.edit) met.add(path);
+      } catch (err) {
+        if (id !== listing) return;
+        failed = reasonOf(err);
       }
-      renderWorkspaceGit(review, conn, () => reading === id, node, action, open);
+      draw();
     }
 
-    function renderList() {
-      const prefix = folder ? folder + "/" : "";
-      const dirs = new Set(), rows = [];
-      for (const file of files) {
-        if (query) {
-          if (file.toLowerCase().includes(query)) rows.push(file);
-        } else if (file.startsWith(prefix)) {
-          const rest = file.slice(prefix.length);
-          if (rest.includes("/")) dirs.add(rest.split("/")[0]);
-          else rows.push(file);
+    function drawTree() {
+      const all = new Set(files || []);
+      for (const f of waiting.values()) if (!f.folder) all.add(f.path);
+      for (const f of met) all.add(f);
+      const items = Array.from(all, (p) => ({ path: p }));
+      const found = query ? items.filter((x) => x.path.toLowerCase().includes(query)).sort((a, b) => (a.path < b.path ? -1 : 1)) : items;
+      UI.draw(notes, [
+        !files && !failed && { tag: "p", cls: "wf-note", key: "wait", text: i18n("files.wait") },
+        failed && { tag: "p", cls: "wf-note", key: "failed", text: failed },
+        files?.length >= 25000 && { tag: "p", cls: "wf-note", key: "more", text: i18n("files.more") },
+        files && !found.length && { tag: "p", cls: "wf-note", key: "empty", text: i18n("files.empty") },
+      ]);
+      // What was looked for is a list, and the tree is as it was when the search is emptied.
+      tree.draw(query ? { path: "", name: "", dirs: [], files: found.map((item) => ({ name: item.path.split("/").pop(), item })), all: found } : filesByFolder(items));
+    }
+
+    // ---- the page --------------------------------------------------------------------
+
+    function draw() {
+      waiting = new Map(waitingEdits().files.map((f) => [f.path, f]));
+      if (!visible) return;
+      drawHead();
+      side.hidden = Boolean(path) && !treeOn;
+      main.hidden = !path;
+      two.dataset.both = String(Boolean(path) && treeOn);
+      drawTree();
+      if (page && page.path === path) drawPage();
+    }
+
+    function drawHead() {
+      const cut = path.lastIndexOf("/") + 1;
+      const root = workspaceRootNow().split(/[\\/]/).pop() || i18n("files.title");
+      const icon = (name, key, label, on, attrs) => ({ tag: "button", cls: "cg-icon", key, attrs: { title: label, "aria-label": label, ...attrs }, on, kids: [{ tag: "span", cls: "cg-i", icon: name }] });
+      UI.draw(bar, [
+        path ? icon("folder", "tree", i18n("cg.tree"), () => ((treeOn = !treeOn), draw()), { "aria-pressed": String(treeOn) }) : { tag: "span", cls: "cg-i", key: "i", icon: "folder" },
+        {
+          tag: "strong", cls: "wf-path", attrs: { title: path ? shownText(path) : workspaceRootNow() },
+          kids: path ? [{ tag: "span", cls: "wf-dir", key: "dir", text: shownText(path.slice(0, cut)) }, { tag: "span", cls: "wf-base", key: "base", text: shownText(path.slice(cut)) }] : [{ tag: "span", cls: "wf-base", key: "base", text: root }],
+        },
+        icon("reload", "reload", i18n("files.reload"), () => {
+          stale = true;
+          if (page) page.stale = true;
+          redraw();
+        }),
+      ]);
+      strip.hidden = !tabs.size;
+      strip.setAttribute("aria-label", i18n("studio.tabs"));
+      UI.draw(strip, [
+        ...Array.from(tabs.keys(), (file) => ({
+          cls: "wf-tab", key: "t " + file, attrs: { "data-path": file },
+          kids: [
+            { tag: "button", cls: "wf-pick", key: "pick", attrs: { title: shownText(file), "aria-pressed": String(file === path) }, text: shownText(file.split("/").pop()), on: () => preview(file) },
+            icon("close", "x", i18n("desk.closeTab") + " " + shownText(file), () => closeTab(file)),
+          ],
+        })),
+        tabs.size > 0 && icon("plus", "plus", i18n("files.open"), find),
+      ]);
+    }
+    strip.addEventListener("wheel", e => {
+      if (e.deltaY && strip.scrollWidth > strip.clientWidth) {
+        strip.scrollLeft += e.deltaY;
+        e.preventDefault();
+      }
+    }, {passive:false});
+    strip.addEventListener("auxclick", e => {
+      const file = e.target.closest?.(".wf-tab")?.dataset.path;
+      if (e.button === 1 && file) closeTab(file);
+    });
+
+    function closeTab(file) {
+      const held = strip.contains(document.activeElement);
+      tabs.delete(file);
+      asDisk.delete(file);
+      if (file === path) {
+        const last = Array.from(tabs.keys()).pop();
+        if (last) preview(last, 0, false);
+        else {
+          request++;
+          path = "";
+          page = null;
+          draw();
         }
-      }
-      list.replaceChildren();
-      for (const dir of dirs) {
-        const b = action("folder", dir, () => browse(prefix + dir), true);
-        b.append(node("span", "wf-arrow", "›"));
-        list.append(b);
-      }
-      let shown = 0;
-      function more() {
-        for (const file of rows.slice(shown, shown + 200)) {
-          addFile(file);
-          shown++;
-        }
-        if (shown < rows.length) {
-          const next = action("chevron-down", i18n("files.next"), () => {
-            next.remove();
-            more();
-          }, true);
-          list.append(next);
-        }
-      }
-      function addFile(file) {
-        const name = file.split("/").pop();
-        const b = action("read", name, () => preview(file), true);
-        b.title = file;
-        b.dataset.ext = name.split(".").pop().toLowerCase();
-        if (query && file.includes("/")) b.append(node("small", "", file.slice(0, -name.length - 1)));
-        list.append(b);
-      }
-      more();
-      if (!list.childElementCount) list.append(node("p", "wf-note", i18n("files.empty")));
-      if (files.length >= 25000) list.prepend(node("p", "wf-note", i18n("files.more")));
-      list.scrollTop = 0;
+      } else draw();
+      if (held && !strip.contains(document.activeElement)) (strip.querySelector('[aria-pressed="true"]') || search).focus({ preventScroll: true });
+    }
+
+    /** The search, and the tree under it, to be typed in. */
+    function find() {
+      treeOn = true;
+      draw();
+      search.focus({ preventScroll: true });
+      search.select();
     }
 
     /** Read a file in the Files tab. */
@@ -31582,35 +33129,27 @@
       panel.open("files", { file, line });
     }
 
-    async function browse(dir = "", refresh = false, focus = true) {
-      const conn = composerConn();
-      if (!conn) return;
-      path = "";
-      if (dir !== folder) search.value = query = "";
-      folder = dir;
-      const back = dir ? () => browse(dir.split("/").slice(0, -1).join("/")) : null;
-      const id = header(dir || i18n("files.title"), back, () => browse(dir, true));
-      view.append(search, list);
-      if (focus) {
-        search.focus({ preventScroll: true });
-        search.select();
-      }
-      if (refresh) files = null;
-      if (!files) {
-        list.textContent = i18n("files.wait");
-        try {
-          const result = await conn.send("tool.call", { name: "glob", input: { pattern: "**/*", limit: 25000 } });
-          if (id !== request) return;
-          files = (result.files || []).map(f => f.path.replace(/\\/g, "/")).sort();
-        } catch (err) {
-          if (id === request) list.textContent = reasonOf(err);
-          return;
-        }
-      }
-      renderList();
+    /** @param {string} file @param {number} [lineNumber] @param {boolean} [focus] the keys may go to the text */
+    function preview(file, lineNumber = 0, focus = true) {
+      const root = workspaceRootNow();
+      file = file.replace(/\\/g, "/");
+      if (pathInsideWorkspace(root, file)) file = file.slice(root.replace(/[\\/]+$/, "").length + 1);
+      if (page?.path !== file) page = null;
+      path = file;
+      if (!tabs.has(path)) tabs.set(path, 0);
+      const parts = path.split("/").slice(0, -1);
+      parts.forEach((_, i) => openDirs.add(parts.slice(0, i + 1).join("/")));
+      // One who walks the tree goes on walking it.
+      focus = focus && !side.contains(document.activeElement);
+      draw();
+      if (stale && composerConn()?.isOpen()) void readList();
+      void showPage(path, lineNumber, focus);
+      strip.querySelector('[aria-pressed="true"]')?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+      if (!query) tree.reveal(path);
     }
 
     function sourceLine(line, lang) {
+      line = shownText(line);
       const row = node("div", "");
       if (line.length > 1500 || !["go","js","jsx","ts","tsx","py","rust"].includes(lang)) {
         row.textContent = line;
@@ -31639,51 +33178,122 @@
       return { binary, lines, partial: Boolean(r.truncated), size: r.size };
     }
 
-    async function preview(file, lineNumber = 0) {
+    /** So many lines are drawn at first, and with each press. */
+    const LINES = 2000;
+
+    /**
+     * Read the page of a file and show it. The one that is there stays until
+     * the new one has come, and the same text is not drawn twice.
+     * @param {string} file @param {number} [lineNumber] @param {boolean} [focus]
+     */
+    async function showPage(file, lineNumber = 0, focus = false) {
       const conn = composerConn();
+      const id = ++request;
+      const was = page;
+      page = was || { path: file, state: "wait" };
+      page.stale = false;
+      page.reading = true;
+      if (lineNumber) page.at = lineNumber;
+      page.focus = focus;
+      const next = { path: file, state: "text", lines: null, why: "", size: 0, partial: false };
+      drawPage();
       if (!conn) return;
-      const root = workspaceRootNow();
-      path = file.replace(/\\/g, "/");
-      if (pathInsideWorkspace(root, path)) path = path.slice(root.replace(/[\\/]+$/, "").length + 1);
-      if (!tabs.has(path)) tabs.set(path, 0);
-      const selected = path;
-      const id = header(path, () => browse(folder), () => preview(path));
-      const status = node("p", "wf-note", i18n("files.wait"));
-      status.setAttribute("role", "status");
-      view.append(status);
-      try {
-        const r = await readText(conn, path);
-        if (id !== request) return;
-        if (r.binary) {
-          status.textContent = i18n("files.binary");
-          return;
+      // A file that waits to be made has nothing on the disk to ask for.
+      if (waiting.get(file)?.isNew && !onDisk.has(file)) next.state = "none";
+      else {
+        try {
+          const r = await readText(conn, file);
+          if (r.binary) next.state = "binary";
+          else Object.assign(next, { lines: r.lines, size: r.size, partial: r.partial });
+        } catch (err) {
+          Object.assign(next, { state: "error", why: reasonOf(err) });
         }
-        const code = node("pre", "wf-code");
-        code.tabIndex = 0;
-        const { lines } = r;
-        const lang = langFromPath(path);
-        for (const line of lines) code.append(sourceLine(line, lang));
-        const foot = node("div", "wf-foot");
-        foot.append(node("small", "", r.partial ? i18n("files.partial") :
-          lang.toUpperCase() + "   ·   " + lines.length + " " + i18n("studio.lines") + "   ·   " + Math.ceil(r.size / 1024) + " KiB"),
-          action("attach", i18n("files.attach"), () => {
-            toRenderer({ type: "filesPicked", files: [attachmentRefFromPath(path)] });
-            panel.showChat();
-            document.getElementById("input").focus();
-          }, true));
-        status.replaceWith(code, foot);
-        code.focus();
-        const target = lineNumber && code.children[lineNumber - 1];
-        if (target) {
-          target.classList.add("wf-target");
-          target.scrollIntoView({ block: "center" });
-        } else code.scrollTop = tabs.get(selected) || 0;
-        code.onscroll = () => {
-          if (id === request) tabs.set(selected, code.scrollTop);
-        };
-      } catch (err) {
-        if (id === request) status.textContent = reasonOf(err);
+        if (id !== request || file !== path) return;
       }
+      page = Object.assign(next, { at: page.at, upto: page.upto || LINES, focus: page.focus });
+      if (page.lines && files && !onDisk.has(file) && !met.has(file)) {
+        met.add(file);
+        drawTree();
+        if (!query) tree.reveal(path);
+      }
+      drawPage();
+    }
+
+    function drawPage() {
+      const f = waiting.get(path);
+      const edited = f?.told && !f.binary ? f : null;
+      const disk = page.state !== "none";
+      // The text the agent goes on from, unless the person asked for the other.
+      const edit = edited && (!disk || !asDisk.has(path));
+      page.edit = Boolean(edit);
+      const lang = langFromPath(path);
+      const lines = edit ? edited.after.replace(/\r?\n$/, "").split(/\r?\n/) : page.lines;
+      const side = (word, on) => ({
+        tag: "button", cls: "wf-seg", key: word, text: i18n(word), attrs: { "aria-pressed": String(on === Boolean(edit)) },
+        on: () => (on ? asDisk.delete(path) : asDisk.add(path), drawPage()),
+      });
+      if (page.at) page.upto = Math.max(page.upto || LINES, page.at + 200);
+      const upto = Math.min(lines?.length || 0, page.upto || LINES);
+      const empty = lines && (edit ? !edited.after : !page.size);
+      UI.draw(main, [
+        f && !f.folder && {
+          cls: "wf-which", key: "which", kids: [
+            { tag: "span", cls: "wf-which-say", key: "say", attrs: { role: "status" }, text: i18n(edit ? (disk ? "cg.shown_edit" : "cg.shown_new") : edited ? "cg.shown_disk" : "cg.shown_disk_only") },
+            edited && disk && { cls: "wf-segs", key: "segs", attrs: { role: "group", "aria-label": i18n("cg.which") }, kids: [side("cg.with_edit", true), side("cg.disk", false)] },
+          ],
+        },
+        !lines && {
+          tag: "p", cls: "wf-note", key: "note", attrs: { role: "status" },
+          text: page.state === "binary" ? i18n("files.binary") : page.state === "error" ? i18n("cg.unreadable") + " " + page.why : i18n(page.state === "none" ? "diff.unavailable" : "files.wait"),
+        },
+        empty && { tag: "p", cls: "wf-note", key: "empty", text: i18n("cg.empty_file") },
+        lines && !empty && {
+          tag: "pre", cls: "wf-code", key: edit ? "code edit " + path : "code " + path, attrs: { tabindex: "0", "aria-label": shownText(path) },
+          of: [upto, lang, lines.length, lines.join("\n")].join("\0"),
+          fill: (code) => fillCode(code, lines.slice(0, upto), lang),
+        },
+        lines && upto < lines.length && { tag: "button", cls: "cg-link wf-rest", key: "rest", text: i18nCount("cg.more_lines", lines.length - upto), on: () => ((page.upto = upto + LINES), drawPage()) },
+        lines && {
+          cls: "wf-foot", key: "foot", kids: [
+            { tag: "small", key: "facts", text: (edit ? edited.afterCut : page.partial) ? i18n(edit ? "cg.cut" : "files.partial") : lang.toUpperCase() + "   ·   " + (empty ? 0 : lines.length) + " " + i18n("studio.lines") + (edit ? "" : "   ·   " + Math.ceil(page.size / 1024) + " KiB") },
+            { tag: "button", cls: "cg-btn", key: "attach", text: i18n("files.attach"), on: attach },
+          ],
+        },
+      ]);
+      const code = main.querySelector(".wf-code");
+      if (!code) return;
+      if (page.focus) {
+        page.focus = false;
+        code.focus({ preventScroll: true });
+      }
+      if (page.at) {
+        const target = code.children[page.at - 1];
+        // The text may come anew: the line is found in that one too.
+        if (!page.reading) page.at = 0;
+        code.querySelector(".wf-target")?.classList.remove("wf-target");
+        target?.classList.add("wf-target");
+        target?.scrollIntoView({ block: "center" });
+      }
+    }
+
+    /** @param {any} code @param {string[]} lines @param {string} lang */
+    function fillCode(code, lines, lang) {
+      const file = path;
+      const top = code.childElementCount ? code.scrollTop : tabs.get(file) || 0;
+      code.replaceChildren(...lines.map((line) => sourceLine(line, lang)));
+      // It has no height to scroll in before it stands on the page.
+      queueMicrotask(() => {
+        if (!code.querySelector(".wf-target")) code.scrollTop = top;
+      });
+      code.onscroll = () => {
+        if (tabs.has(file)) tabs.set(file, code.scrollTop);
+      };
+    }
+
+    function attach() {
+      toRenderer({ type: "filesPicked", files: [attachmentRefFromPath(path)] });
+      panel.showChat();
+      document.getElementById("input").focus();
     }
 
     document.addEventListener("keydown", e => {

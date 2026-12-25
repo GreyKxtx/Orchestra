@@ -289,10 +289,13 @@
     }
 
     function updateEdits() {
-      const files = pendingState.diff.map((d) => ({ d, path: String(d.path || ""), stats: countDiffStats(d.before, d.after) }));
+      const told = new Map(waitingEdits().files.map((f) => [f.path, f]));
+      const files = pendingState.diff.map((d) => ({ d, path: String(d.path || ""), stats: editCounts(told.get(normPendingPath(d.path)) || editTexts(d)) }));
       const n = files.length || pendingState.ops.length;
       put(edits.label, "textContent", !n ? i18n("pending.unlisted") : i18nCount("stage.changed", n));
-      statsInto(edits.stats, files.reduce((sum, f) => ({ add: sum.add + (f.stats.add || 0), del: sum.del + (f.stats.del || 0) }), { add: 0, del: 0 }));
+      // The sum of what is not known for one of them would not be true.
+      const known = files.every((f) => f.stats);
+      statsInto(edits.stats, known ? files.reduce((sum, f) => ({ add: sum.add + f.stats.add, del: sum.del + f.stats.del }), { add: 0, del: 0 }) : null);
       const open = pendingExpanded && files.length > 0;
       edits.fold.hidden = !files.length;
       iconButton(edits.fold, open ? "chevron-up" : "chevron-down", i18n(open ? "pending.collapse" : "pending.expand"));
@@ -305,7 +308,12 @@
       edits.apply.hidden = refused.length > 0 && free === 0;
       put(edits.apply, "textContent", i18n(refused.length ? "stage.apply_rest" : "pending.apply_aria"));
       edits.list.hidden = !open;
-      if (!open) return;
+      if (open) updateFiles(files);
+      const off = String(settleNow().waits > 0);
+      for (const b of body.querySelectorAll(".sg-acts button")) if ((b.getAttribute("aria-disabled") || "false") !== off) b.setAttribute("aria-disabled", off);
+    }
+
+    function updateFiles(files) {
       UI.list(
         edits.list,
         files,

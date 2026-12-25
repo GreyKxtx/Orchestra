@@ -295,7 +295,6 @@
       "studio.monitor": "Terminal",
       "studio.fileSearch": "Search files",
       "studio.tabs": "Open tabs",
-      "desk.git": "Git changes",
       "desk.quality": "Project quality",
       "desk.restart": "Restart shell",
       "desk.rights": "with your rights",
@@ -324,7 +323,6 @@
       "desk.working": "Working tree",
       "desk.staged": "Staged",
       "desk.untracked": "Untracked",
-      "desk.clean": "Working tree clean",
       "desk.truncated": "Diff truncated",
       "desk.trace": "Open the log",
       "chrome.all_sessions": "All sessions",
@@ -841,13 +839,80 @@
       "files.empty": "No files found",
       "files.more": "Showing the first 25,000 files",
       "files.next": "Show more",
-      "files.partial": "Preview limited to 256 KiB",
-      "files.binary": "Only text files can be previewed",
+      "files.partial": "Only the first 256 KiB are shown",
+      "files.binary": "This is a binary file: there is no text in it to show",
       "files.attach": "Attach to chat",
       "files.reload": "Refresh",
       "files.home": "What shall we work on?",
       "files.graph": "Explore graph",
       "files.wait": "Loading…",
+      // Changes and Files in the panel (web)
+      "cg.waiting": "Waiting for your decision",
+      "cg.not_on_disk.one": "{n} file, not on the disk yet",
+      "cg.not_on_disk.other": "{n} files, not on the disk yet",
+      "cg.on_disk": "Already on the disk",
+      "cg.files.one": "{n} file",
+      "cg.files.other": "{n} files",
+      "cg.badge.one": "{n} file waits for your decision",
+      "cg.badge.other": "{n} files wait for your decision",
+      "cg.said_add.one": "{n} line added",
+      "cg.said_add.other": "{n} lines added",
+      "cg.said_del.one": "{n} line removed",
+      "cg.said_del.other": "{n} lines removed",
+      "cg.kind.changed": "changed",
+      "cg.kind.new": "new",
+      "cg.kind.deleted": "deleted",
+      "cg.kind.renamed": "renamed",
+      "cg.kind.copied": "copied",
+      "cg.kind.type": "type changed",
+      "cg.kind.conflict": "conflict",
+      "cg.kind.folder": "new folder",
+      "cg.kind.refused": "changed on the disk",
+      "cg.was": "Was {path}",
+      "cg.branch": "Branch {name}",
+      "cg.no_branch": "No branch",
+      "cg.open_all": "Unfold all",
+      "cg.fold_all": "Fold all",
+      "cg.open_file": "Open the whole file",
+      "cg.diff_of": "Changes in {file}",
+      "cg.fold.one": "{n} unchanged line",
+      "cg.fold.other": "{n} unchanged lines",
+      "cg.fold_tail": "The rest of the file, unchanged",
+      "cg.more_lines.one": "Show more, {n} line left",
+      "cg.more_lines.other": "Show more, {n} lines left",
+      "cg.show_lines.one": "Show {n} line",
+      "cg.show_lines.other": "Show {n} lines",
+      "cg.show_diff": "Show the changes",
+      "cg.more_rows": "Show more, {n} left",
+      "cg.no_newline": "no line break at the end",
+      "cg.line_ends": "Only the line endings differ.",
+      "cg.binary": "A binary file: it has no lines to compare.",
+      "cg.cut": "The file is long: only the changes in its beginning are shown.",
+      "cg.cut_same": "The file is long, and there are no changes in the beginning of it that could be compared.",
+      "cg.mode": "File permissions: were {from}, now {to}.",
+      "cg.mode_only": "Only the file's permissions change.",
+      "cg.empty_file": "The file is empty.",
+      "cg.emptied": "The file will be left empty.",
+      "cg.only_name": "Only the name has changed.",
+      "cg.same_lines": "Git marks the file as changed, but its lines are the same.",
+      "cg.fold_gone": "The file has changed since. Refresh the list to unfold these lines.",
+      "cg.fold_long": "The file is too long to unfold the unchanged lines here.",
+      "cg.no_git": "This project is not in Git, so what has been written to the disk is not listed here.",
+      "cg.clean": "Everything on the disk is committed.",
+      "cg.partial": "Too many files: only the first of them are shown.",
+      "cg.none": "No changes",
+      "cg.none_more": "When the agent changes files, they appear here.",
+      "cg.tree": "File tree",
+      "cg.waits": "waits",
+      "cg.waits_said": "an edit waits for your decision",
+      "cg.which": "Which text to show",
+      "cg.with_edit": "With the edit",
+      "cg.disk": "On the disk",
+      "cg.shown_edit": "Shown with the edit that waits for your decision",
+      "cg.shown_disk": "Shown as it is on the disk, without the edit",
+      "cg.shown_disk_only": "An edit of this file waits for your decision. Shown as it is on the disk",
+      "cg.shown_new": "The file is not on the disk yet: this is the edit that waits for your decision",
+      "cg.unreadable": "The file could not be read.",
       "rail.workspaces_aria": "Workspaces",
       "rail.no_sessions": "No sessions yet",
       "rail.no_match": "No chat mentions “{q}”",
@@ -1875,7 +1940,6 @@
       "studio.monitor": "Терминал",
       "studio.fileSearch": "Поиск по файлам",
       "studio.tabs": "Открытые вкладки",
-      "desk.git": "Изменения Git",
       "desk.quality": "Качество проекта",
       "desk.restart": "Перезапустить оболочку",
       "desk.rights": "с вашими правами",
@@ -1904,7 +1968,6 @@
       "desk.working": "Рабочая папка",
       "desk.staged": "В индексе",
       "desk.untracked": "Новые файлы",
-      "desk.clean": "Нет изменений",
       "desk.truncated": "Показана часть изменений",
       "desk.trace": "Открыть журнал",
       "chrome.all_sessions": "Все чаты",
@@ -2447,12 +2510,95 @@
       "files.more": "Показаны первые 25 000 файлов",
       "files.next": "Показать ещё",
       "files.partial": "Показаны первые 256 КиБ",
-      "files.binary": "Просмотр доступен только для текстовых файлов",
+      "files.binary": "Это двоичный файл: текста, который можно показать, в нём нет",
       "files.attach": "Прикрепить к чату",
       "files.reload": "Обновить",
       "files.home": "Над чем поработаем?",
       "files.graph": "Посмотреть граф",
       "files.wait": "Загрузка…",
+      // Changes and Files in the panel (web)
+      "cg.waiting": "Ждут решения",
+      "cg.not_on_disk.one": "{n} файл, на диске этого ещё нет",
+      "cg.not_on_disk.few": "{n} файла, на диске этого ещё нет",
+      "cg.not_on_disk.many": "{n} файлов, на диске этого ещё нет",
+      "cg.not_on_disk.other": "{n} файла, на диске этого ещё нет",
+      "cg.on_disk": "Уже на диске",
+      "cg.files.one": "{n} файл",
+      "cg.files.few": "{n} файла",
+      "cg.files.many": "{n} файлов",
+      "cg.files.other": "{n} файла",
+      "cg.badge.one": "{n} файл ждёт решения",
+      "cg.badge.few": "{n} файла ждут решения",
+      "cg.badge.many": "{n} файлов ждут решения",
+      "cg.badge.other": "{n} файла ждут решения",
+      "cg.said_add.one": "добавлена {n} строка",
+      "cg.said_add.few": "добавлено {n} строки",
+      "cg.said_add.many": "добавлено {n} строк",
+      "cg.said_add.other": "добавлено {n} строки",
+      "cg.said_del.one": "удалена {n} строка",
+      "cg.said_del.few": "удалено {n} строки",
+      "cg.said_del.many": "удалено {n} строк",
+      "cg.said_del.other": "удалено {n} строки",
+      "cg.kind.changed": "изменён",
+      "cg.kind.new": "новый",
+      "cg.kind.deleted": "удалён",
+      "cg.kind.renamed": "переименован",
+      "cg.kind.copied": "скопирован",
+      "cg.kind.type": "сменился тип",
+      "cg.kind.conflict": "конфликт",
+      "cg.kind.folder": "новая папка",
+      "cg.kind.refused": "изменился на диске",
+      "cg.was": "Раньше: {path}",
+      "cg.branch": "Ветка {name}",
+      "cg.no_branch": "Без ветки",
+      "cg.open_all": "Развернуть все",
+      "cg.fold_all": "Свернуть все",
+      "cg.open_file": "Открыть файл целиком",
+      "cg.diff_of": "Изменения в {file}",
+      "cg.fold.one": "{n} строка без изменений",
+      "cg.fold.few": "{n} строки без изменений",
+      "cg.fold.many": "{n} строк без изменений",
+      "cg.fold.other": "{n} строки без изменений",
+      "cg.fold_tail": "Дальше до конца файла без изменений",
+      "cg.more_lines.one": "Показать ещё, осталась {n} строка",
+      "cg.more_lines.few": "Показать ещё, осталось {n} строки",
+      "cg.more_lines.many": "Показать ещё, осталось {n} строк",
+      "cg.more_lines.other": "Показать ещё, осталось {n} строки",
+      "cg.show_lines.one": "Показать {n} строку",
+      "cg.show_lines.few": "Показать {n} строки",
+      "cg.show_lines.many": "Показать {n} строк",
+      "cg.show_lines.other": "Показать {n} строки",
+      "cg.show_diff": "Показать изменения",
+      "cg.more_rows": "Показать ещё, осталось: {n}",
+      "cg.no_newline": "нет перевода строки в конце",
+      "cg.line_ends": "Отличаются только концы строк.",
+      "cg.binary": "Двоичный файл: сравнить по строкам нельзя.",
+      "cg.cut": "Файл длинный: показаны только правки в его начале.",
+      "cg.cut_same": "Файл длинный, а в той его части, которую можно сравнить, правок нет.",
+      "cg.mode": "Права на файл: были {from}, стали {to}.",
+      "cg.mode_only": "Меняются только права на файл.",
+      "cg.empty_file": "Файл пустой.",
+      "cg.emptied": "Файл станет пустым.",
+      "cg.only_name": "Изменилось только имя.",
+      "cg.same_lines": "Git отмечает файл как изменённый, но строки в нём те же.",
+      "cg.fold_gone": "Файл с тех пор изменился. Обновите список, чтобы развернуть эти строки.",
+      "cg.fold_long": "Файл слишком длинный, строки без изменений здесь не развернуть.",
+      "cg.no_git": "Проект не в Git, поэтому записанное на диск здесь не перечислено.",
+      "cg.clean": "На диске всё закоммичено.",
+      "cg.partial": "Файлов слишком много, показаны только первые.",
+      "cg.none": "Изменений нет",
+      "cg.none_more": "Когда агент изменит файлы, они появятся здесь.",
+      "cg.tree": "Дерево файлов",
+      "cg.waits": "ждёт",
+      "cg.waits_said": "правка ждёт решения",
+      "cg.which": "Какой текст показать",
+      "cg.with_edit": "С правкой",
+      "cg.disk": "На диске",
+      "cg.shown_edit": "Показано с правкой, которая ждёт решения",
+      "cg.shown_disk": "Показано то, что на диске, без правки",
+      "cg.shown_disk_only": "Правка этого файла ждёт решения. Показано то, что на диске",
+      "cg.shown_new": "Файла на диске ещё нет: это правка, которая ждёт решения",
+      "cg.unreadable": "Прочитать файл не удалось.",
       "rail.workspaces_aria": "Проекты",
       "rail.no_sessions": "Чатов пока нет",
       "rail.no_match": "Ни в одном чате нет «{q}»",
@@ -5393,35 +5539,153 @@
     });
   }
 
-  /** Myers-style line alignment for side-by-side diff panes. */
+  /** How many pairs of lines one difference may compare: its time and its memory. */
+  const DIFF_CELLS = 4e6;
+
+  /**
+   * Line alignment of the two sides of a difference. What the sides begin and
+   * end with alike is set aside; the rest is compared line by line while that
+   * is affordable. Over the bound it is cut at the lines that stand once on
+   * both sides, and what is left between two such lines is shown as replaced.
+   */
   function alignDiffLines(before, after) {
-    const [a, b] = diffSides(before, after);
-    const n = a.length;
-    const m = b.length;
-    const dp = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
-    for (let i = n - 1; i >= 0; i--) {
-      for (let j = m - 1; j >= 0; j--) {
-        dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
-      }
-    }
+    const [olds, news] = diffSides(before, after);
+    // Numbers in place of the lines: they are compared millions of times.
+    const numbers = new Map();
+    const [a, b] = [olds, news].map((lines) => lines.map((line) => numbers.get(line) ?? (numbers.set(line, numbers.size), numbers.size - 1)));
     const rows = [];
-    let i = 0;
-    let j = 0;
-    while (i < n || j < m) {
-      if (i < n && j < m && a[i] === b[j]) {
-        rows.push({ type: "same", left: a[i], right: b[j], leftNum: i + 1, rightNum: j + 1 });
-        i++;
-        j++;
-      } else if (i < n && (j >= m || dp[i + 1][j] >= dp[i][j + 1])) {
-        // On a tie the old line goes first: a replaced line reads − then +.
-        rows.push({ type: "del", left: a[i], leftNum: i + 1 });
-        i++;
-      } else if (j < m) {
-        rows.push({ type: "add", right: b[j], rightNum: j + 1 });
-        j++;
+    const same = (i, j) => rows.push({ type: "same", left: olds[i], right: news[j], leftNum: i + 1, rightNum: j + 1 });
+    const del = (i) => rows.push({ type: "del", left: olds[i], leftNum: i + 1 });
+    const add = (j) => rows.push({ type: "add", right: news[j], rightNum: j + 1 });
+    let cells = DIFF_CELLS;
+
+    function compare(i, n, j, m) {
+      const width = m - j + 1;
+      const best = new Uint32Array((n - i + 1) * width);
+      for (let x = n - i - 1; x >= 0; x--) {
+        for (let y = m - j - 1; y >= 0; y--) {
+          const at = x * width + y;
+          const down = best[at + width];
+          const right = best[at + 1];
+          best[at] = a[i + x] === b[j + y] ? best[at + width + 1] + 1 : down > right ? down : right;
+        }
+      }
+      let at = 0;
+      while (i < n || j < m) {
+        if (i < n && j < m && a[i] === b[j]) {
+          same(i++, j++);
+          at += width + 1;
+        } else if (i < n && (j >= m || best[at + width] >= best[at + 1])) {
+          // On a tie the old line goes first: a replaced line reads − then +.
+          del(i++);
+          at += width;
+        } else {
+          add(j++);
+          at++;
+        }
       }
     }
+
+    function range(i, n, j, m, depth) {
+      while (i < n && j < m && a[i] === b[j]) same(i++, j++);
+      let tail = 0;
+      while (i < n - tail && j < m - tail && a[n - tail - 1] === b[m - tail - 1]) tail++;
+      const [end, stop] = [n - tail, m - tail];
+      const size = (end - i) * (stop - j);
+      if (size <= cells) {
+        cells -= size;
+        compare(i, end, j, stop);
+      } else {
+        for (const [x, y] of depth < 8 ? sharedLines(a, i, end, b, j, stop) : []) {
+          range(i, x, j, y, depth + 1);
+          same(x, y);
+          [i, j] = [x + 1, y + 1];
+        }
+        while (i < end) del(i++);
+        while (j < stop) add(j++);
+      }
+      for (let k = 0; k < tail; k++) same(end + k, stop + k);
+    }
+
+    range(0, a.length, 0, b.length, 0);
     return rows;
+  }
+
+  /**
+   * The lines that stand exactly once in both ranges, as many of them as keep
+   * their order. @returns {[number, number][]} their places
+   */
+  function sharedLines(a, i, n, b, j, m) {
+    const seen = new Map();
+    for (let x = i; x < n; x++) seen.set(a[x], { x, y: -1, once: !seen.has(a[x]) });
+    for (let y = j; y < m; y++) {
+      const s = seen.get(b[y]);
+      if (!s) continue;
+      if (s.y >= 0) s.once = false;
+      s.y = y;
+    }
+    // The longest run of them that goes down on both sides.
+    const tops = [];
+    for (const s of seen.values()) {
+      if (!s.once || s.y < 0) continue;
+      let low = 0;
+      let high = tops.length;
+      while (low < high) {
+        const mid = (low + high) >> 1;
+        if (tops[mid].y < s.y) low = mid + 1;
+        else high = mid;
+      }
+      s.before = tops[low - 1];
+      tops[low] = s;
+    }
+    const out = [];
+    for (let s = tops[tops.length - 1]; s; s = s.before) out.push([s.x, s.y]);
+    return /** @type {[number, number][]} */ (out.reverse());
+  }
+
+  /** Longer lines are not compared by words. */
+  const WORD_LINE = 400;
+
+  /**
+   * What differs inside a line that was replaced: the places in the old line
+   * and in the new one. Null when the lines are too long to compare, or have
+   * too little in common for the marks to say anything.
+   * @returns {{left: [number, number][], right: [number, number][]} | null}
+   */
+  function diffWords(left, right) {
+    if (left.length > WORD_LINE || right.length > WORD_LINE) return null;
+    const cut = (s) => s.match(/[\p{L}\p{N}_]+|\s+|[^\p{L}\p{N}_\s]/gu) || [];
+    const [a, b] = [cut(left), cut(right)];
+    const width = b.length + 1;
+    const best = new Uint16Array((a.length + 1) * width);
+    for (let i = a.length - 1; i >= 0; i--) {
+      for (let j = b.length - 1; j >= 0; j--) {
+        const at = i * width + j;
+        best[at] = a[i] === b[j] ? best[at + width + 1] + 1 : Math.max(best[at + width], best[at + 1]);
+      }
+    }
+    const out = { left: [], right: [] };
+    const mark = (list, from, word) => {
+      const last = list[list.length - 1];
+      if (last && last[1] === from) last[1] += word.length;
+      else list.push([from, from + word.length]);
+    };
+    let [i, j, l, r, shared] = [0, 0, 0, 0, 0];
+    while (i < a.length || j < b.length) {
+      if (i < a.length && j < b.length && a[i] === b[j]) {
+        shared += a[i].trim().length;
+        l += a[i++].length;
+        r += b[j++].length;
+      } else if (i < a.length && (j >= b.length || best[(i + 1) * width + j] >= best[i * width + j + 1])) {
+        mark(out.left, l, a[i]);
+        l += a[i++].length;
+      } else {
+        mark(out.right, r, b[j]);
+        r += b[j++].length;
+      }
+    }
+    const weight = (s) => s.replace(/\s+/g, "").length;
+    return shared * 3 >= Math.max(weight(left), weight(right)) ? out : null;
   }
 
   async function renderDiffPanes(before, after, lang) {

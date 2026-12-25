@@ -109,6 +109,8 @@
 .sg-quiet { border-color: transparent; color: var(--muted-foreground); }
 .sg-quiet:hover { color: var(--foreground); }
 .sg-danger { border-color: var(--destructive); color: var(--destructive); }
+/* An answer is awaited: the next one is not taken yet. */
+.sg-btn[aria-disabled="true"], .sg-btn[aria-disabled="true"]:hover { border-color: var(--border); background: transparent; color: var(--muted-foreground); cursor: default; }
 .sg-small { min-height: 24px; padding: 0 var(--sp-2); font-size: var(--fs-sm); }
 .sg :is(button, input, summary, pre, ol, .sg-plan):focus-visible { outline: 2px solid var(--ring); outline-offset: -1px; }
 
