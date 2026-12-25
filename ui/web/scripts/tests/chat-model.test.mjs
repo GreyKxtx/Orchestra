@@ -152,6 +152,8 @@ test("how much the model holds is not said while another provider answers in its
   await send(b);
   await begun(b);
   const label = () => b.elementById("context-btn").textContent;
+  let ring = "";
+  b.elementById("context-ring-fill").style.setProperty = (name, value) => name === "--ctx-pct" && (ring = value);
   const measured = (window) => b.deliver(agentEvent("s-1", { type: "step_usage", data: { prompt_tokens: 10000, context_tokens: window } }));
   // A helper's provider is not the chat's.
   b.deliver(switched("fast", "lmstudio", "unreachable"));
@@ -165,6 +167,7 @@ test("how much the model holds is not said while another provider answers in its
   measured(200000);
   await settled();
   assert.doesNotMatch(label(), /%/);
+  assert.equal(ring, "0", "the ring is filled by a window nobody named");
   // Picked again, it is asked again, and its own window counts.
   await pick(b, "opus");
   assert.match(label(), /5%/);

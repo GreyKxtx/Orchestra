@@ -366,6 +366,7 @@
       const differs = Boolean(own && now?.own && !now.same);
       forProject.hidden = !differs || !now.model;
       follow.hidden = !(own && now?.own);
+      foot.classList.toggle("has-own", !follow.hidden);
       say(forProject, i18n("mp.for_project"));
       say(follow, i18n("mp.follow_project"));
       say(providers, i18n("mp.providers"));

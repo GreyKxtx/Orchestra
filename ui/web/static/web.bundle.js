@@ -13523,15 +13523,16 @@
     const limit = ctxState.limit || 128000;
     const pct = limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 0;
     if (contextRingFill) {
-      contextRingFill.style.setProperty("--ctx-pct", String(pct));
+      contextRingFill.style.setProperty("--ctx-pct", String(ctxState.limitKnown ? pct : 0));
     }
     if (ctxPct) {
       ctxPct.textContent = used > 0 && ctxState.limitKnown ? i18n("ctx.pct_full", { n: pct }) : "—";
     }
     if (ctxSummary) {
       const est = ctxState.estimated ? "~" : "";
-      ctxSummary.textContent =
-        used > 0
+      ctxSummary.textContent = !ctxState.limitKnown
+        ? used > 0 ? est + formatTok(used) : ""
+        : used > 0
           ? i18n("ctx.used_of", { used: est + formatTok(used), limit: formatTok(limit) })
           : i18n("ctx.up_to", { limit: formatTok(limit) });
     }
@@ -26462,6 +26463,7 @@
       const differs = Boolean(own && now?.own && !now.same);
       forProject.hidden = !differs || !now.model;
       follow.hidden = !(own && now?.own);
+      foot.classList.toggle("has-own", !follow.hidden);
       say(forProject, i18n("mp.for_project"));
       say(follow, i18n("mp.follow_project"));
       say(providers, i18n("mp.providers"));
