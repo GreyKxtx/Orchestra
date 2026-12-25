@@ -414,7 +414,7 @@ func (c *Client) listTools(ctx context.Context) ([]MCPTool, error) {
 	if err := json.Unmarshal(raw, &result); err != nil {
 		return nil, fmt.Errorf("parse tools/list: %w", err)
 	}
-	return result.Tools, nil
+	return plainlyNamed(c.name, result.Tools), nil
 }
 
 func (c *Client) call(ctx context.Context, method string, params any) (json.RawMessage, error) {

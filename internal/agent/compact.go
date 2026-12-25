@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	agentformat "github.com/orchestra/orchestra/internal/agent/format"
 	agenthistory "github.com/orchestra/orchestra/internal/agent/history"
 	promptpkg "github.com/orchestra/orchestra/internal/prompt"
 	"github.com/orchestra/orchestra/llm"
@@ -265,7 +266,7 @@ func (a *Agent) buildCompactionCorpus(hist []llm.Message) string {
 		if m.Content != "" {
 			e.WriteString(role)
 			e.WriteString(": ")
-			e.WriteString(clipChars(m.Content, compactEntryMaxChars))
+			e.WriteString(agentformat.CloseMark(clipChars(m.Content, compactEntryMaxChars)))
 			e.WriteString("\n")
 		}
 		for _, tc := range m.ToolCalls {
