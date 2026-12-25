@@ -302,7 +302,7 @@ func (l configLayers) trustWithProject(data []byte) (hash string, vouched bool, 
 		return "", false, err
 	}
 	return hash, true, recordTrust(l.configPath, func(e trustedEntry) trustedEntry {
-		e.Addresses = e.savedAddresses(from, to)
+		e.Addresses = e.savedAddresses(before.trust.Hash, from, to)
 		e.Hash = hash
 		return e
 	})

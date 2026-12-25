@@ -37,7 +37,6 @@ type Session struct {
 	marks      sessionfile.Marks // title, pinned, archived
 	model      string
 	choice     sessionfile.ModelChoice // the chat's own model
-	switched   map[string]string       // the fallback that answered in the last turn, by the provider it stands in for
 	uiMessages []sessionfile.UIMessage
 	// turnRows is the running turn's part of uiMessages, while it is recorded:
 	// what the turn has said when that changed since the last call. Whatever
@@ -63,6 +62,10 @@ type Session struct {
 
 	// asking counts the questions to the person that the session's turn waits on.
 	asking atomic.Int32
+
+	// switched are the fallbacks that answered in the last turn, by the provider
+	// each stands in for. Not under mu: a turn that ends does not wait for it.
+	switched atomic.Pointer[map[string]string]
 
 	// turn is the session's own turn state — its staging overlay and flags
 	// — made on first use by Turn. Every session used to stage into the
@@ -337,12 +340,17 @@ func (s *Session) ModelChoice() sessionfile.ModelChoice { return s.choice }
 func (s *Session) SetModelChoice(c sessionfile.ModelChoice) { s.choice = c }
 
 // Switched is the provider that answered in the chat's last turn in the place of
-// from, "" when from did. The chat was told of it. Must be called with lock held.
-func (s *Session) Switched(from string) string { return s.switched[from] }
+// from, "" when from did. The chat was told of it.
+func (s *Session) Switched(from string) string {
+	if by := s.switched.Load(); by != nil {
+		return (*by)[from]
+	}
+	return ""
+}
 
-// SetSwitched replaces them all, at the end of a turn. Must be called with lock
-// held.
-func (s *Session) SetSwitched(by map[string]string) { s.switched = by }
+// SetSwitched replaces them all, at the end of a turn. by is the session's from
+// then on.
+func (s *Session) SetSwitched(by map[string]string) { s.switched.Store(&by) }
 
 // UIMessages returns a copy of the UI chat projection, a running turn's answer
 // so far included. Must be called with lock held.

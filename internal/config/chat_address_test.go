@@ -135,3 +135,53 @@ func TestChatMayAsk_TheCheckIsOff(t *testing.T) {
 		t.Fatal("the check is off")
 	}
 }
+
+// The hash of settings the project no longer has says nothing about the
+// addresses it has now.
+func TestChatMayAsk_AStaleRecordVouchesForNothing(t *testing.T) {
+	path := movedLab(t, "")
+	old := trustStore{Version: 1, Workspaces: map[string]trustedEntry{workspaceKey(path): {Hash: "of-hooks-that-are-gone", TrustedAt: "2026-01-01T00:00:00Z"}}}
+	if err := writeTrustStore(old); err != nil {
+		t.Fatal(err)
+	}
+	if mayAsk(t, path, "lab") {
+		t.Fatal("trusted by a stale record")
+	}
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.LLM.Model = "another"
+	if err := Save(path, cfg); err != nil {
+		t.Fatal(err)
+	}
+	if mayAsk(t, path, "lab") {
+		t.Fatal("a save of another setting vouched for the project's address")
+	}
+}
+
+// An entry without an address of its own goes where a chat that switches to it
+// is sent, and that is what the trust covers.
+func TestChatMayAsk_AnEntryWithoutAnAddress(t *testing.T) {
+	path := movedLab(t, "  twin: {provider: vllm, model: m}\n")
+	at := func() (string, *ProjectConfig) {
+		cfg, err := Load(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		chat := cfg.ForChat(false)
+		if err := chat.SwitchTo("twin"); err != nil {
+			t.Fatal(err)
+		}
+		return chat.LLM.APIBase, chat
+	}
+	if base, chat := at(); chat.ChatMayAsk("twin", base, false) {
+		t.Fatal("nobody has trusted the project")
+	}
+	if _, err := TrustWorkspace(path); err != nil {
+		t.Fatal(err)
+	}
+	if base, chat := at(); !chat.ChatMayAsk("twin", base, false) {
+		t.Fatalf("the project is trusted, and %s is refused", base)
+	}
+}

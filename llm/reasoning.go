@@ -191,20 +191,26 @@ func claudeVersion(model string) (major, minor int, ok bool) {
 // model that takes {type:"enabled"}. The budget has to be 1024 at least and
 // below max_tokens, and max_tokens no more than the model can put out: 32000 for
 // Opus 4 and 4.1, 64000 for the 4.5 models. So max_tokens grows to leave room for
-// the answer, and where the model does not allow that the budget is cut.
+// the answer, and where the model does not allow that the budget is cut. One the
+// person gave as a number stays as long as it fits.
 func anthropicBudget(r *ReasoningConfig, model string, maxTokens int) (budget, max int) {
 	budget, max = r.budget(), maxTokens
 	if budget <= 0 {
 		return 0, max
 	}
+	most := 0
+	if mi, ok := LookupModelInfo(model); ok && mi.MaxOutput > 0 {
+		most = mi.MaxOutput
+		max = min(max, most)
+		if r.BudgetTokens <= 0 || budget >= max {
+			budget = min(budget, most-min(max, most/2))
+		}
+	}
 	if max <= budget {
 		max += budget
 	}
-	if mi, ok := LookupModelInfo(model); ok && mi.MaxOutput > 0 && max > mi.MaxOutput {
-		max = mi.MaxOutput
-		if most := max - min(maxTokens, max/2); budget > most {
-			budget = most
-		}
+	if most > 0 {
+		max = min(max, most)
 	}
 	if budget < minThinkingBudget {
 		return 0, maxTokens

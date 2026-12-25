@@ -339,6 +339,8 @@ func mayBeAsked(cfg *config.ProjectConfig, name string, inUse bool) error {
 		}
 	}
 	if l.TokenSource != nil {
+		// Without an auth block it is no sign-in: the config put it there to say
+		// why there is no key, and it does so at once.
 		if _, err := l.TokenSource(); err != nil {
 			return providerUnavailable(name, err.Error())
 		}

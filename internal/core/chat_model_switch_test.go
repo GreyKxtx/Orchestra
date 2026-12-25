@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -183,12 +184,37 @@ func TestHelperSlowToken(t *testing.T) {
 }
 
 func TestChatModel_CancelEndsTheWaitForAToken(t *testing.T) {
-	a := newProvider(t, nil)
-	c, _ := servedCore(t, "", fmt.Sprintf("llm: {provider: vllm, api_base: %q, model: ma}\nproviders:\n  signed: {api_base: %q, model: ms, auth: {token_command: [%q, \"-test.run=^TestHelperSlowToken$\"]}}\n", a.base(), a.base(), os.Args[0]), true)
+	auth := fmt.Sprintf("auth: {token_command: [%q, \"-test.run=^TestHelperSlowToken$\"]}", os.Args[0])
+	t.Run("of its own", func(t *testing.T) {
+		cancelSlowToken(t, "signed", "llm: {provider: vllm, api_base: %[1]q, model: ma}\nproviders:\n  signed: {api_base: %[1]q, model: ms, "+auth+"}\n")
+	})
+	// The entry says nothing of a sign-in and has llm's: the same provider at the
+	// same address.
+	t.Run("lent by llm", func(t *testing.T) {
+		cancelSlowToken(t, "signed", "llm: {provider: vllm, api_base: %[1]q, model: ma, "+auth+"}\nproviders:\n  signed: {provider: vllm, api_base: %[1]q, model: ms}\n")
+	})
+	t.Run("of the project's llm", func(t *testing.T) {
+		cancelSlowToken(t, "vllm", "llm: {provider: vllm, api_base: %q, model: ma, "+auth+"}\n")
+	})
+}
+
+func cancelSlowToken(t *testing.T, provider, more string) {
+	// Before the core starts: it asks the project's own model for its window, and
+	// that runs the command too.
 	dir := t.TempDir()
 	t.Setenv("ORCHESTRA_TEST_SLOW_TOKEN", dir)
 	t.Cleanup(func() { _ = os.WriteFile(filepath.Join(dir, "over"), nil, 0o600) })
-	cancelled(t, c, startSession(t, c), msg{provider: word("signed")}, func() {
+	a := newProvider(t, nil)
+	c, _ := servedCore(t, "", fmt.Sprintf(more, a.base()), true)
+	begun, once := make(chan struct{}), sync.Once{}
+	pick := msg{provider: word(provider), model: word("another"), on: func(string, any) { once.Do(func() { close(begun) }) }}
+	cancelled(t, c, startSession(t, c), pick, func() {
+		select {
+		case <-begun:
+		case <-time.After(5 * time.Second):
+			t.Error("the turn waits for the token before it is the session's")
+			return
+		}
 		for end := time.Now().Add(20 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
 			if _, err := os.Stat(filepath.Join(dir, "started")); err == nil {
 				return

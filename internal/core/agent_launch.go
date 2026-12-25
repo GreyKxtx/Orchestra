@@ -313,13 +313,8 @@ func (p *turnPrep) saySwitched(from, to string) {
 	if _, seen := p.switches.LoadOrStore(moved, true); seen {
 		return
 	}
-	if s := p.spec.Session; s != nil {
-		s.Lock()
-		told := s.Switched(from) == to
-		s.Unlock()
-		if told {
-			return
-		}
+	if s := p.spec.Session; s != nil && s.Switched(from) == to {
+		return
 	}
 	p.spec.OnEvent(wire.NotifyAgentEvent, p.env.stamp(wire.AgentEvent{Type: wire.EventProviderSwitched, Data: moved}, nil))
 }
@@ -343,9 +338,7 @@ func (p *turnPrep) keepSwitches() {
 		by[moved.From] = moved.To
 		return true
 	})
-	p.spec.Session.Lock()
 	p.spec.Session.SetSwitched(by)
-	p.spec.Session.Unlock()
 }
 
 func (c *Core) prepareAgentLaunch(ctx context.Context, spec agentLaunchSpec) (launch *agentLaunch, retErr error) {

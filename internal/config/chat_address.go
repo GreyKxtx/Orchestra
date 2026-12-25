@@ -7,6 +7,8 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+
+	llmpkg "github.com/orchestra/orchestra/llm"
 )
 
 // Where a chat's own provider may be asked.
@@ -35,8 +37,7 @@ func (c *ProjectConfig) ChatMayAsk(name, base string, inUse bool) bool {
 	if err != nil {
 		return false
 	}
-	theirs, err := own.ResolveProvider(name)
-	if err == nil && scopedBase(theirs.APIBase, name) == base {
+	if own.switchAddress(name) == base {
 		return true
 	}
 	if _, has := own.FindProvider(name); inUse && !has {
@@ -70,18 +71,36 @@ func (l configLayers) providerAddresses() (map[string]string, error) {
 	}
 	out := map[string]string{}
 	for name := range c.Providers {
-		if p, err := c.ResolveProvider(name); err == nil {
-			out[strings.ToLower(name)] = scopedBase(p.APIBase, name)
+		if at := c.switchAddress(name); at != "" {
+			out[strings.ToLower(name)] = at
 		}
 	}
 	return out, nil
 }
 
+// switchAddress is where the named provider is asked once it is the one in use
+// (SwitchTo): an entry without an address goes to its provider's default, not to
+// llm's. "" when there is none.
+func (c *ProjectConfig) switchAddress(name string) string {
+	entry, there := c.Providers[c.EntryName(name)]
+	if there && strings.TrimSpace(entry.APIBase) == "" && !strings.EqualFold(name, strings.TrimSpace(c.LLM.Provider)) {
+		if at := llmpkg.DefaultAddress(entry.Provider, name); at != "" {
+			return scopedBase(at, name)
+		}
+	}
+	p, err := c.ResolveProvider(name)
+	if err != nil {
+		return ""
+	}
+	return scopedBase(p.APIBase, name)
+}
+
 // savedAddresses is what the user vouches for once a save of theirs has moved
 // the providers from from to to: what the save changed, and what they had
 // vouched for that is still so. An address that was only there is nobody's word.
-func (e trustedEntry) savedAddresses(from, to map[string]string) map[string]string {
-	old := e.Addresses == nil && e.Hash != "" // trusted as a whole, before addresses were kept
+// hash is the slice's before the save.
+func (e trustedEntry) savedAddresses(hash string, from, to map[string]string) map[string]string {
+	old := e.Addresses == nil && hash != "" && e.Hash == hash // trusted as a whole, before addresses were kept
 	out := map[string]string{}
 	for name, at := range to {
 		if old || from[name] != at || e.Addresses[name] == at {
