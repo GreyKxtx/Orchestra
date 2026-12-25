@@ -126,7 +126,7 @@ func evaluateMechanicalCheck(env checkEnv, c Check) (string, bool) {
 		if pattern == "" {
 			pattern = "./..."
 		}
-		if out, err := runGo(env.root, "build", pattern); err != nil {
+		if out, err := runGo(env.root, "build", "-buildvcs=false", pattern); err != nil {
 			return fmt.Sprintf("go_build: %s (%v)", firstToolchainError(out), err), true
 		}
 		return "", true
@@ -136,7 +136,7 @@ func evaluateMechanicalCheck(env checkEnv, c Check) (string, bool) {
 		if pattern == "" {
 			pattern = "./..."
 		}
-		if out, err := runGo(env.root, "test", pattern); err != nil {
+		if out, err := runGo(env.root, "test", "-buildvcs=false", pattern); err != nil {
 			return fmt.Sprintf("go_test: %s (%v)", firstToolchainError(out), err), true
 		}
 		return "", true
