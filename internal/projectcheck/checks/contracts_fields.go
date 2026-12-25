@@ -2,6 +2,7 @@ package checks
 
 import (
 	"go/ast"
+	"maps"
 	"path"
 	"reflect"
 	"regexp"
@@ -20,9 +21,9 @@ import (
 var contractsFieldsLangs = []string{"go", "typescript", "tsx"}
 
 func init() {
-	rules.Register(rules.Check{Sub: "contracts.fields", Rev: 1, Langs: contractsFieldsLangs,
+	rules.Register(rules.Check{Sub: "contracts.fields", Rev: 1, Langs: contractsFieldsLangs, Generated: true,
 		// Off: that is too few projects.
-		Trial: "Of 16 projects in Go, TypeScript and JavaScript one has types of data on both sides: 4 fields were found and none of them was wrong, all of one type the client keeps an old copy of.",
+		Trial: "Of 16 projects in Go, TypeScript and JavaScript one has types of data on both sides, and of 2 it could not tell: a field was found and a type with several of its name was for a person to look at, and both were right: types the client keeps an old copy of.",
 		Join: &rules.Join{
 			Collect: contractsFieldsCollect, Done: contractsFieldsDone,
 			// Another type of the name would make it one for a person.
@@ -35,6 +36,13 @@ func init() {
 // contractsFieldsAlike is how many fields two types of one name need in common
 // to be the two sides of one thing.
 const contractsFieldsAlike = 3
+
+const (
+	contractsFieldsMost      = 1000 // fields of a type; one with more is open
+	contractsFieldsMostPairs = 64   // types of one name on the two sides, each with each, that are compared
+	contractsFieldsMostTries = 4096 // and that are looked at for one pair that is alike
+	contractsFieldsMostSaid  = 16   // places of a finding
+)
 
 type contractsField struct {
 	Name string
@@ -52,6 +60,7 @@ type contractsStruct struct {
 	Of         []contractsPart // the types it is made of besides
 	Open       bool            // it has more than can be seen
 	Tagged     bool
+	Generated  bool
 }
 
 type contractsStructs struct {
@@ -68,6 +77,9 @@ func contractsFieldsCollect(f *rules.File) any {
 		contractsFieldsGo(f, &got)
 	} else {
 		contractsFieldsScript(f, &got)
+	}
+	for i := range got.Types {
+		got.Types[i].Generated = f.Generated
 	}
 	if len(got.Types)+len(got.Writes) == 0 {
 		return nil
@@ -270,14 +282,20 @@ func contractsFieldsKey(name string) string {
 
 // contractsFieldsAll knows every type by its name.
 type contractsFieldsAll struct {
+	stop  func()
 	types map[string][]*contractsStruct
 	own   map[string]bool // folder and name of the types that write themselves
 }
 
 // whole puts the fields of what a type is made of to its own.
 func (a contractsFieldsAll) whole(s *contractsStruct, had map[*contractsStruct]bool) (fields []contractsField, open bool) {
+	a.stop()
 	had[s] = true
 	fields, open = slices.Clone(s.Fields), s.Open || a.own[path.Dir(s.File)+" "+s.Name]
+	names := make(map[string]bool, len(fields))
+	for _, f := range fields {
+		names[f.Name] = true
+	}
 	for _, p := range s.Of {
 		of := a.made(p, s)
 		if of == nil {
@@ -290,10 +308,14 @@ func (a contractsFieldsAll) whole(s *contractsStruct, had map[*contractsStruct]b
 		more, unsure := a.whole(of, had)
 		open = open || unsure
 		for _, m := range more {
-			if !slices.ContainsFunc(fields, func(f contractsField) bool { return f.Name == m.Name }) {
+			if !names[m.Name] {
+				names[m.Name] = true
 				fields = append(fields, m)
 			}
 		}
+	}
+	if len(fields) > contractsFieldsMost {
+		return fields[:contractsFieldsMost], true
 	}
 	return fields, open
 }
@@ -322,40 +344,36 @@ func (a contractsFieldsAll) made(p contractsPart, in *contractsStruct) *contract
 	return near[0]
 }
 
-// contractsFieldsSide is a type with all of its fields.
+// contractsFieldsSide is a type with all of its fields, by their names and by
+// how those are spelt.
 type contractsFieldsSide struct {
 	*contractsStruct
-	all  []contractsField
-	open bool
+	all         []contractsField
+	open        bool
+	name, spelt map[string]contractsField
 }
 
-func (s contractsFieldsSide) field(name string) (contractsField, bool) {
-	for _, f := range s.all {
-		if f.Name == name {
-			return f, true
+func (a contractsFieldsAll) side(s *contractsStruct) contractsFieldsSide {
+	side := contractsFieldsSide{contractsStruct: s, name: map[string]contractsField{}, spelt: map[string]contractsField{}}
+	side.all, side.open = a.whole(s, map[*contractsStruct]bool{})
+	for _, f := range side.all {
+		side.name[f.Name] = f
+		if _, had := side.spelt[contractsFieldsSpelling(f.Name)]; !had {
+			side.spelt[contractsFieldsSpelling(f.Name)] = f
 		}
 	}
-	return contractsField{}, false
-}
-
-// spelt finds the field that differs from name in how it is spelt alone.
-func (s contractsFieldsSide) spelt(name string) (contractsField, bool) {
-	for _, f := range s.all {
-		if contractsFieldsSpelling(f.Name) == contractsFieldsSpelling(name) {
-			return f, true
-		}
-	}
-	return contractsField{}, false
+	return side
 }
 
 func contractsFieldsSpelling(name string) string {
 	return strings.ToLower(strings.NewReplacer("_", "", "-", "").Replace(name))
 }
 
-func contractsFieldsDone(_ *rules.Project, got []rules.Got) rules.Outcome {
-	a := contractsFieldsAll{types: map[string][]*contractsStruct{}, own: map[string]bool{}}
-	var servers, clients []contractsFieldsSide
+func contractsFieldsDone(p *rules.Project, got []rules.Got) rules.Outcome {
+	a := contractsFieldsAll{stop: p.Checkpoint, types: map[string][]*contractsStruct{}, own: map[string]bool{}}
+	servers, clients := map[string][]*contractsStruct{}, map[string][]*contractsStruct{}
 	for _, g := range got {
+		p.Checkpoint()
 		facts := g.Fact.(contractsStructs)
 		for _, w := range facts.Writes {
 			a.own[path.Dir(g.Path)+" "+w] = true
@@ -363,82 +381,116 @@ func contractsFieldsDone(_ *rules.Project, got []rules.Got) rules.Outcome {
 		for i := range facts.Types {
 			t := &facts.Types[i]
 			a.types[t.Name] = append(a.types[t.Name], t)
-			switch {
+			switch key := contractsFieldsKey(t.Name); {
 			case t.Script:
-				clients = append(clients, contractsFieldsSide{contractsStruct: t})
+				clients[key] = append(clients[key], t)
 			case t.Tagged:
-				servers = append(servers, contractsFieldsSide{contractsStruct: t})
+				servers[key] = append(servers[key], t)
 			}
 		}
 	}
 	if len(servers) == 0 || len(clients) == 0 {
 		return rules.Outcome{State: rules.StateNotApplicable, Why: "there are no types of data on both sides"}
 	}
-	byKey := map[string][]contractsFieldsSide{}
-	for _, s := range servers {
-		s.all, s.open = a.whole(s.contractsStruct, map[*contractsStruct]bool{})
-		key := contractsFieldsKey(s.Name)
-		byKey[key] = append(byKey[key], s)
-	}
-	type pair struct{ server, client contractsFieldsSide }
-	pairs := map[string][]pair{}
-	var keys []string
-	for _, c := range clients {
-		key := contractsFieldsKey(c.Name)
-		if len(byKey[key]) == 0 {
-			continue
-		}
-		c.all, c.open = a.whole(c.contractsStruct, map[*contractsStruct]bool{})
-		for _, s := range byKey[key] {
-			if contractsFieldsCommon(s, c) < contractsFieldsAlike {
-				continue
-			}
-			if pairs[key] == nil {
-				keys = append(keys, key)
-			}
-			pairs[key] = append(pairs[key], pair{s, c})
-		}
-	}
-	slices.Sort(keys)
 	o := rules.Outcome{State: rules.StateDone}
-	for _, key := range keys {
-		if of := pairs[key]; len(of) == 1 {
-			o.Findings = append(o.Findings, contractsFieldsDiffer(of[0].server, of[0].client)...)
+	left := 0
+	for _, key := range slices.Sorted(maps.Keys(clients)) {
+		if len(servers[key]) == 0 {
 			continue
 		}
-		// Each needs one it agrees with.
-		agrees := map[*contractsStruct]bool{}
-		for _, p := range pairs[key] {
-			ok := len(contractsFieldsDiffer(p.server, p.client)) == 0
-			agrees[p.server.contractsStruct] = agrees[p.server.contractsStruct] || ok
-			agrees[p.client.contractsStruct] = agrees[p.client.contractsStruct] || ok
+		found, sure := a.compare(servers[key], clients[key])
+		o.Findings = append(o.Findings, found...)
+		if !sure {
+			left++
 		}
-		first := pairs[key][0]
-		var places []arch.Place
-		alone := false
-		for _, p := range pairs[key] {
-			for _, t := range []*contractsStruct{p.client.contractsStruct, p.server.contractsStruct} {
-				alone = alone || !agrees[t]
-				if at := (arch.Place{File: t.File, Line: t.Line}); !slices.Contains(places, at) {
-					places = append(places, at)
-				}
-			}
-		}
-		if alone {
-			f := rules.FindingOf("contracts.fields", first.client.File, 1, rules.Hit{
-				Kind: "field_mismatch", Line: first.client.Line, Subject: first.client.Name, ByHand: true,
-				Note: "there are several types of this name, and not each of them has one on the other side with the same fields",
-			})
-			f.Places = places
-			o.Findings = append(o.Findings, f)
-		}
+	}
+	if left == 1 {
+		o.Partial = "the types of 1 name are too many to compare"
+	} else if left > 1 {
+		o.Partial = "the types of " + strconv.Itoa(left) + " names are too many to compare"
 	}
 	return o
 }
 
+type contractsFieldsPair struct{ server, client contractsFieldsSide }
+
+// compare holds the types of one name on the two sides against each other. It
+// is not sure when there are too many to tell whether any two are alike.
+func (a contractsFieldsAll) compare(servers, clients []*contractsStruct) (out []arch.Finding, sure bool) {
+	most := len(servers)*len(clients) > contractsFieldsMostPairs
+	sides := map[*contractsStruct]contractsFieldsSide{}
+	side := func(t *contractsStruct) contractsFieldsSide {
+		s, ok := sides[t]
+		if !ok {
+			s = a.side(t)
+			sides[t] = s
+		}
+		return s
+	}
+	var pairs []contractsFieldsPair
+	tries := 0
+	for _, c := range clients {
+		for _, s := range servers {
+			a.stop()
+			if s.Generated && c.Generated {
+				continue // one tool wrote both
+			}
+			if tries++; tries > contractsFieldsMostTries {
+				return nil, false
+			}
+			p := contractsFieldsPair{side(s), side(c)}
+			if contractsFieldsCommon(p.server, p.client) < contractsFieldsAlike {
+				continue
+			}
+			if pairs = append(pairs, p); most {
+				return []arch.Finding{contractsFieldsSeveral(c, slices.Concat(clients[:min(len(clients), contractsFieldsMostSaid/2)], servers[:min(len(servers), contractsFieldsMostSaid/2)]))}, true
+			}
+		}
+	}
+	switch len(pairs) {
+	case 0:
+		return nil, true
+	case 1:
+		return contractsFieldsDiffer(pairs[0].server, pairs[0].client), true
+	}
+	// Each needs one it agrees with.
+	agrees := map[*contractsStruct]bool{}
+	var types []*contractsStruct
+	for _, p := range pairs {
+		a.stop()
+		ok := len(contractsFieldsDiffer(p.server, p.client)) == 0
+		for _, t := range []*contractsStruct{p.client.contractsStruct, p.server.contractsStruct} {
+			if _, had := agrees[t]; !had {
+				types = append(types, t)
+			}
+			agrees[t] = agrees[t] || ok
+		}
+	}
+	if !slices.ContainsFunc(types, func(t *contractsStruct) bool { return !agrees[t] }) {
+		return nil, true
+	}
+	return []arch.Finding{contractsFieldsSeveral(pairs[0].client.contractsStruct, types[:min(len(types), contractsFieldsMostSaid)])}, true
+}
+
+// contractsFieldsSeveral is for a person: nobody else knows which of the types
+// of a name is meant.
+func contractsFieldsSeveral(first *contractsStruct, types []*contractsStruct) arch.Finding {
+	f := rules.FindingOf("contracts.fields", first.File, 1, rules.Hit{
+		Kind: "field_mismatch", Line: first.Line, Subject: contractsCut(first.Name), ByHand: true,
+		Note: "there are several types of this name, and not each of them is seen to have one on the other side with the same fields",
+	})
+	f.Places = nil
+	for _, t := range types {
+		if at := (arch.Place{File: t.File, Line: t.Line}); !slices.Contains(f.Places, at) {
+			f.Places = append(f.Places, at)
+		}
+	}
+	return f
+}
+
 func contractsFieldsCommon(a, b contractsFieldsSide) (n int) {
-	for _, f := range a.all {
-		if _, ok := b.field(f.Name); ok {
+	for name := range a.name {
+		if _, ok := b.name[name]; ok {
 			n++
 		}
 	}
@@ -446,11 +498,11 @@ func contractsFieldsCommon(a, b contractsFieldsSide) (n int) {
 }
 
 // contractsFieldsDiffer finds the fields one side has and the other does not.
-// One that may be left out says nothing, unless the other side has it spelt in
-// another way.
+// That the struct leaves one out when it is empty is no excuse: the type has
+// to say that it may be missing.
 func contractsFieldsDiffer(server, client contractsFieldsSide) (out []arch.Finding) {
 	say := func(of contractsFieldsSide, f contractsField, other contractsFieldsSide, note string) {
-		found := rules.FindingOf("contracts.fields", f.File, 1, rules.Hit{Kind: "field_mismatch", Line: f.Line, Subject: of.Name + "." + f.Name, Note: note})
+		found := rules.FindingOf("contracts.fields", f.File, 1, rules.Hit{Kind: "field_mismatch", Line: f.Line, Subject: contractsCut(of.Name + "." + f.Name), Note: note})
 		for _, t := range []*contractsStruct{other.contractsStruct, of.contractsStruct} {
 			if t.File != f.File || t == other.contractsStruct {
 				found.Places = append(found.Places, arch.Place{File: t.File, Line: t.Line})
@@ -459,12 +511,15 @@ func contractsFieldsDiffer(server, client contractsFieldsSide) (out []arch.Findi
 		out = append(out, found)
 	}
 	for _, f := range client.all {
-		if _, ok := server.field(f.Name); ok {
+		if s, ok := server.name[f.Name]; ok {
+			if s.May && !f.May {
+				say(client, f, server, "the struct leaves it out when it is empty, and the type does not say so")
+			}
 			continue
 		}
-		if s, ok := server.spelt(f.Name); ok {
-			if _, both := client.field(s.Name); !both {
-				say(client, f, server, "the struct writes "+strconv.Quote(s.Name))
+		if s, ok := server.spelt[contractsFieldsSpelling(f.Name)]; ok {
+			if _, both := client.name[s.Name]; !both {
+				say(client, f, server, "the struct writes "+strconv.Quote(contractsCut(s.Name)))
 			}
 			continue
 		}
@@ -473,10 +528,10 @@ func contractsFieldsDiffer(server, client contractsFieldsSide) (out []arch.Findi
 		}
 	}
 	for _, f := range server.all {
-		if _, ok := client.field(f.Name); ok || f.May || client.open {
+		if _, ok := client.name[f.Name]; ok || client.open {
 			continue
 		}
-		if _, ok := client.spelt(f.Name); !ok {
+		if _, ok := client.spelt[contractsFieldsSpelling(f.Name)]; !ok {
 			say(server, f, client, "the type on the other side does not have it")
 		}
 	}

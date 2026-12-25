@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/token"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -17,7 +18,26 @@ var (
 	contractsGoRouter = map[string]bool{"Get": true, "Post": true, "Put": true, "Patch": true, "Delete": true, "Head": true, "Options": true,
 		"GET": true, "POST": true, "PUT": true, "PATCH": true, "DELETE": true, "HEAD": true, "OPTIONS": true, "Any": true}
 	contractsGoHandler = map[string]bool{"HandleFunc": true, "Handle": true, "Register": true, "RegisterMethod": true, "RegisterHandler": true, "On": true, "OnRequest": true, "OnNotification": true}
-	contractsGoSender  = map[string]bool{"call": true, "request": true, "send": true, "notify": true, "invoke": true, "sendrequest": true, "sendnotification": true}
+	contractsGoServer  = regexp.MustCompile(`(?i)^(?:r|e|g|m|v\d+|app|api|srv|\w*(?:router|mux|engine|group|routes|server|echo|fiber)|with|group)$`)
+	contractsGoMessage = map[string]bool{"Register": true, "RegisterMethod": true, "RegisterHandler": true, "OnRequest": true, "OnNotification": true}
+	// contractsGoFirst takes the method of HTTP before the address.
+	contractsGoFirst   = map[string]bool{"Handle": true, "HandleFunc": true, "Handler": true, "HandlerFunc": true, "Add": true, "Method": true, "MethodFunc": true, "HandlePath": true, "Match": true}
+	contractsGoMethods = regexp.MustCompile(`^[A-Z]+(?:, ?[A-Z]+)*$`)
+	// contractsGoLog is what only writes a path down.
+	contractsGoLog = regexp.MustCompile(`(?i)^(?:log|logger|slog|zap|zerolog|l|lg|span|trace|tracer|metrics?|fmt|t)$`)
+	// contractsGoWraps are the packages that put something around a router and
+	// give it no route.
+	contractsGoWraps  = regexp.MustCompile(`(?i)middleware|cors|handlers|log|recover|gzip|compress|secure|session|csrf|nosurf|limit|trace|otel|sentry|h2c|alice|http3|autotls|graceful|lambda|requestid`)
+	contractsGoTypes  = regexp.MustCompile(`^(?:I?Router|ServeMux|Mux|Engine|Echo|App|RouterGroup|IRoutes|IRouter|Group)$`)
+	contractsGoMakes  = regexp.MustCompile(`^(?:New(?:Router|ServeMux|Mux|WithConfig)?|Default|Group|Subrouter|DefaultServeMux)$`)
+	contractsGoRoutes = regexp.MustCompile(`(?i)^(?:\w*(?:router|mux|engine))$`)
+	// contractsGoOther are frameworks whose routes are not read, and the
+	// packages that give the default mux routes by being imported.
+	contractsGoOther = regexp.MustCompile(`(?i)(?:beego|revel|goa\.design|go-zero|go-kratos|fasthttp|/iris|gobuffalo|/huma|gqlgen|connectrpc|twirp|go-restful|ogen-go|go-swagger|gorilla/rpc)|^(?:net/http/pprof|expvar)$`)
+	// contractsGoKnown are the routers that are read: in a file with one, a
+	// router may have any name.
+	contractsGoKnown  = regexp.MustCompile(`go-chi/chi|gin-gonic/gin|labstack/echo|gofiber/fiber|gorilla/mux|julienschmidt/httprouter`)
+	contractsGoSender = map[string]bool{"call": true, "request": true, "send": true, "notify": true, "invoke": true, "sendrequest": true, "sendnotification": true}
 )
 
 type contractsGo struct {
@@ -26,7 +46,8 @@ type contractsGo struct {
 	facts   *contractsFacts
 	imports map[string]string
 	symbol  string
-	used    map[ast.Node]bool // texts that are part of a known use
+	routes  bool              // a router that is read is imported
+	used    map[ast.Node]bool // texts that are part of a known use, and paths of requests that were
 }
 
 func contractsReadGo(f *rules.File, facts *contractsFacts) {
@@ -41,11 +62,14 @@ func contractsReadGo(f *rules.File, facts *contractsFacts) {
 		if i.Name != nil {
 			called = i.Name.Name
 		}
-		g.imports[called] = of
+		g.imports[called] = strings.Clone(of)
+		facts.Open = facts.Open || contractsGoOther.MatchString(of)
+		g.routes = g.routes || contractsGoKnown.MatchString(of)
 	}
 	for _, d := range file.Decls {
 		if fn, ok := d.(*ast.FuncDecl); ok {
 			g.symbol = fn.Name.Name
+			g.hands(fn.Type, fn.Body, map[string]bool{})
 		} else {
 			g.symbol = ""
 		}
@@ -63,6 +87,15 @@ func (g *contractsGo) visit(n ast.Node) bool {
 		}
 	case *ast.CallExpr:
 		g.call(n)
+	case *ast.KeyValueExpr:
+		if key, ok := n.Key.(*ast.Ident); ok {
+			switch key.Name {
+			case "Addr":
+				g.facts.Listens = append(g.facts.Listens, g.name(n.Value))
+			case "Handler":
+				g.answers(n.Value)
+			}
+		}
 	case *ast.CompositeLit:
 		if _, ok := n.Type.(*ast.MapType); ok || n.Type == nil {
 			for _, e := range n.Elts {
@@ -72,6 +105,11 @@ func (g *contractsGo) visit(n ast.Node) bool {
 			}
 		}
 	case *ast.SwitchStmt:
+		if n.Tag != nil && contractsGoPath(n.Tag) {
+			g.used[n.Tag] = !slices.ContainsFunc(n.Body.List, func(c ast.Stmt) bool {
+				return slices.ContainsFunc(c.(*ast.CaseClause).List, func(e ast.Expr) bool { return !g.isKnown(e) })
+			})
+		}
 		if n.Tag != nil && contractsGoTag.MatchString(contractsGoLast(n.Tag)) {
 			for _, c := range n.Body.List {
 				for _, name := range c.(*ast.CaseClause).List {
@@ -80,6 +118,10 @@ func (g *contractsGo) visit(n ast.Node) bool {
 			}
 		}
 	case *ast.BinaryExpr:
+		if n.Op == token.EQL || n.Op == token.NEQ {
+			g.compared(n.X, n.Y)
+			g.compared(n.Y, n.X)
+		}
 		if n.Op == token.EQL && contractsGoTag.MatchString(contractsGoLast(n.X)) {
 			g.use(contractsHandles, n.Y)
 		}
@@ -92,6 +134,9 @@ func (g *contractsGo) visit(n ast.Node) bool {
 			g.named(n)
 		}
 	case *ast.SelectorExpr:
+		if n.Sel.Name == "ReverseProxy" || contractsGoPath(n) && !g.used[n] {
+			g.facts.Open = true // by hand, in a way of its own
+		}
 		// A constant of another package handed on is a name in use, too.
 		if x, ok := n.X.(*ast.Ident); ok && !g.used[n] && g.imports[x.Name] != "" && ast.IsExported(n.Sel.Name) {
 			g.facts.Named = append(g.facts.Named, g.name(n))
@@ -153,6 +198,9 @@ func (g *contractsGo) call(n *ast.CallExpr) {
 	if strings.Contains(what, "ReverseProxy") {
 		g.facts.Open = true
 	}
+	g.path(what, on, n)
+	last := len(args) > 0 && contractsGoHandles(args[len(args)-1])
+	serves := contractsGoServer.MatchString(on)
 	switch {
 	case on == "http" && (what == "Get" || what == "Post" || what == "Head" || what == "PostForm") && len(args) > 0:
 		g.use(contractsFetches, args[0])
@@ -162,14 +210,45 @@ func (g *contractsGo) call(n *ast.CallExpr) {
 		g.use(contractsFetches, args[2])
 	case contractsGoRouter[what] && contractsGoClient.MatchString(on) && len(args) > 0:
 		g.use(contractsAsks, args[0])
-	case contractsGoRouter[what] && len(args) > 1 && contractsGoHandles(args[len(args)-1]):
-		g.use(contractsRoutes, args[0])
-	case contractsGoHandler[what] && len(args) > 1 && contractsGoHandles(args[len(args)-1]):
-		g.use(contractsHandles, args[0])
+	case contractsGoFirst[what] && len(args) > 2 && last && (g.isMethod(args[0]) || serves && what != "Add" && !g.isPath(args[0])):
+		g.route(args[1], true)
+	case contractsGoRouter[what] && len(args) > 1 && last:
+		_, function := args[len(args)-1].(*ast.FuncLit)
+		g.route(args[0], serves || function || what == strings.ToUpper(what) || g.routes && contractsGoLast(args[0]) != "ctx")
+	case contractsGoHandler[what] && len(args) > 1 && last:
 		_, variable := args[0].(*ast.Ident) // Handle(ctx, …) and the like
-		g.facts.Uses[len(g.facts.Uses)-1].Opens = what == "HandleFunc" || what == "Handle" && !variable
-	case (what == "Route" || what == "Group" || what == "Mount" || what == "PathPrefix") && len(args) > 0:
+		g.use(contractsHandles, args[0])
+		g.facts.Uses[len(g.facts.Uses)-1].Opens = what == "HandleFunc" || what == "Handle" && (serves || !variable)
+		g.facts.Uses[len(g.facts.Uses)-1].OpensMessages = contractsGoMessage[what]
+	case what == "Path" && len(args) == 1 && g.isPath(args[0]):
+		g.route(args[0], true)
+	case what == "Subrouter":
+		if f, ok := n.Fun.(*ast.SelectorExpr); ok {
+			g.used[f.X] = true // a prefix, and routes below it that are read
+		}
+	case what == "PathPrefix":
+		g.facts.Open = g.facts.Open || !g.used[n]
+	case (what == "Route" || what == "Group") && len(args) > 0:
 		g.spend(args[0])
+		for _, a := range args[1:] {
+			g.given(a)
+		}
+	case what == "Mount" && len(args) > 0:
+		g.spend(args[0])
+		g.given(args[len(args)-1])
+	case what == "Use" && serves:
+		for _, a := range args {
+			g.wrapped(a)
+		}
+	case (what == "NotFound" || what == "NoRoute" || what == "NotFoundHandler") && serves && last:
+		g.facts.Rest = true
+	case (what == "ListenAndServe" || what == "ListenAndServeTLS" || what == "Run" || what == "Start" || what == "StartTLS") && len(args) > 0:
+		g.facts.Listens = append(g.facts.Listens, g.name(args[0]))
+		if len(args) > 1 {
+			g.answers(args[len(args)-1])
+		}
+	case what == "Listen" && len(args) > 0:
+		g.facts.Listens = append(g.facts.Listens, g.name(args[min(1, len(args)-1)]))
 	case contractsGoSender[strings.ToLower(what)]:
 		// The context comes first, and then the name.
 		for _, a := range args[:min(2, len(args))] {
@@ -178,7 +257,14 @@ func (g *contractsGo) call(n *ast.CallExpr) {
 				return
 			}
 		}
+	case serves && slices.ContainsFunc(args, g.isPath):
+		g.facts.Open = true // Static("/assets", …) and what else there is
 	}
+}
+
+func (g *contractsGo) route(name ast.Expr, opens bool) {
+	g.use(contractsRoutes, name)
+	g.facts.Uses[len(g.facts.Uses)-1].Opens = opens
 }
 
 // contractsGoHandles reports what may be a handler: a function, or what a call

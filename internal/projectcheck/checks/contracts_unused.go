@@ -14,7 +14,7 @@ import (
 func init() {
 	rules.Register(rules.Check{Sub: "contracts.unused", Rev: 1, Langs: contractsLangs, Generated: true,
 		// Off: that is too few projects.
-		Trial: "Of 16 projects in Go, TypeScript and JavaScript 2 are known to have both sides, and of 5 it could not tell: nothing was found. With eight messages and a route renamed on a server and the documents taken away, 9 were found and 1 of them was wrong.",
+		Trial: "Of 16 projects in Go, TypeScript and JavaScript 2 are known to have both sides, and of 5 it could not tell: nothing was found. With six messages and a route renamed on a server all 7 were found and none was wrong. With eight, and the documents taken away, 1 of 9 was wrong: an address a client learns from a document of the server, as with a sign-in that has its addresses discovered.",
 		Join: &rules.Join{
 			Collect: contractsCollect, Done: contractsUnusedDone,
 			CouldHold: func(f arch.Finding, u rules.Unseen) bool {
@@ -44,7 +44,7 @@ func contractsUnusedMayCall(file string) bool {
 // contractsUnusedDone finds what a server has and nothing in the project
 // names.
 func contractsUnusedDone(p *rules.Project, got []rules.Got) rules.Outcome {
-	a := contractsOf(got)
+	a := contractsOf(p, got)
 	if !a.both() {
 		return contractsOneSided
 	}
@@ -57,6 +57,7 @@ func contractsUnusedDone(p *rules.Project, got []rules.Got) rules.Outcome {
 	var left []idle
 	if a.addresses() {
 		for _, r := range a.routes {
+			p.Checkpoint()
 			switch {
 			case !contractsSaysSome(r.Path), slices.ContainsFunc(r.Path, func(s string) bool { return contractsUnusedKnown[s] }),
 				slices.ContainsFunc(a.calls, func(c contractsSpot) bool { return !c.Foreign && contractsMeets(c.Path, r.Path) }),
@@ -69,8 +70,18 @@ func contractsUnusedDone(p *rules.Project, got []rules.Got) rules.Outcome {
 	}
 	if a.messages() {
 		own := a.own()
+		sent := map[string]bool{}
+		var partly []string
+		for _, s := range a.sent {
+			if s.Whole {
+				sent[s.Text] = true
+			} else {
+				partly = append(partly, s.Text)
+			}
+		}
 		for _, m := range a.handled {
-			if !own[contractsNamespace(m.Text)] || a.words[m.Text] || contractsAny(a.namedPartly, m.Text) || slices.ContainsFunc(a.sent, func(c contractsSpot) bool { return contractsGlob(c.Text, m.Text) }) {
+			p.Checkpoint()
+			if !own[contractsNamespace(m.Text)] || a.words[m.Text] || contractsAny(a.namedPartly, m.Text) || sent[m.Text] || contractsAny(partly, m.Text) {
 				continue
 			}
 			left = append(left, idle{m, m.Text, "unused_message", nil, regexp.MustCompile(`(?:^|[^\w.])` + regexp.QuoteMeta(m.Text) + `(?:[^\w]|$)`)})
@@ -92,7 +103,7 @@ func contractsUnusedDone(p *rules.Project, got []rules.Got) rules.Outcome {
 			continue
 		}
 		if src, ok := p.Read(f.Path); ok {
-			left = slices.DeleteFunc(left, func(i idle) bool { return bytes.Contains(src, i.word) && i.text.Match(src) })
+			left = slices.DeleteFunc(left, func(i idle) bool { p.Checkpoint(); return bytes.Contains(src, i.word) && i.text.Match(src) })
 		}
 	}
 	spots := make([]contractsSpot, len(left))
@@ -100,9 +111,9 @@ func contractsUnusedDone(p *rules.Project, got []rules.Got) rules.Outcome {
 		spots[i] = left[i].contractsSpot
 		spots[i].Text = left[i].kind + " " + left[i].subject
 	}
-	return rules.Outcome{State: rules.StateDone, Findings: contractsFindings("contracts.unused", spots, func(s contractsSpot) (rules.Hit, bool) {
+	return rules.Outcome{State: rules.StateDone, Findings: contractsFindings(p, "contracts.unused", spots, func(s contractsSpot) (rules.Hit, bool) {
 		kind, subject, _ := strings.Cut(s.Text, " ")
-		return rules.Hit{Kind: kind, Subject: subject, Note: contractsUnusedNote}, true
+		return rules.Hit{Kind: kind, Subject: contractsShown(subject), Note: contractsUnusedNote}, true
 	})}
 }
 

@@ -53,11 +53,11 @@ const contractsClient = "fetch('/a'); fetch(`/b/${id}`);\n"
 func TestContracts_ABuiltAddressIsByHand(t *testing.T) {
 	for name, c := range map[string]struct{ client, want string }{
 		"the control":           {"fetch('/nope');", "/nope"},
-		"a base in a variable":  {"fetch(base + '/nope');", "?…/nope"},
-		"a base in a template":  {"fetch(`${base}/nope`);", "?…/nope"},
-		"another server":        {"fetch('https://api.example.com/nope');", "?https://api.example.com/nope"},
-		"a variable":            {"fetch(url);", "?…"},
-		"a constant of another": {"const HOST = 'https://api.example.com';\nfetch(HOST + '/nope');", "?https://api.example.com/nope"},
+		"a base in a variable":  {"fetch(base + '/nope');", "?/nope"},
+		"a base in a template":  {"fetch(`${base}/nope`);", "?/nope"},
+		"another server":        {"fetch('https://api.example.com/nope');", "?/nope"},
+		"a variable":            {"fetch(url);", ""},
+		"a constant of another": {"const HOST = 'https://api.example.com';\nfetch(HOST + '/nope');", "?/nope"},
 		"a client of its own":   {"api.get('/nope');", "?/nope"},
 		"parts that do match":   {"fetch(base + '/a'); fetch(`${base}/b/7`);", ""},
 	} {
@@ -178,8 +178,8 @@ func TestContracts_NamesOfMessages(t *testing.T) {
 		"in the tables": {"s.go": "package s\n\nfunc init() { srv.Register(\"chat.open\", open); srv.Handle(\"chat.idle\", idle) }\n"},
 	} {
 		server["c.ts"] = client
-		// Nobody here speaks of textDocument: another program answers it.
-		if got := contractsSaid(t, "contracts.missing", server); got != "?textDocument/hover chat.gone" {
+		// textDocument is a language server's: that is counted, and no finding.
+		if got := contractsSaid(t, "contracts.missing", server); got != "chat.gone" {
 			t.Errorf("%s: missing %q", name, got)
 		}
 		if got := contractsSaid(t, "contracts.unused", server); got != "~chat.idle" {
@@ -195,7 +195,7 @@ func TestContracts_AMessageToWhomOneListensIsAnothers(t *testing.T) {
 		"s.go": "package s\n\nfunc on(m M) {\n\tswitch m.Method {\n\tcase \"chat.open\", \"textDocument/publishDiagnostics\":\n\t}\n}\n",
 		"c.ts": "conn.send('chat.open'); conn.send('chat.gone'); lsp.request('textDocument/hover');\n",
 	})
-	if got != "?textDocument/hover chat.gone" {
+	if got != "chat.gone" {
 		t.Errorf("%q", got)
 	}
 }

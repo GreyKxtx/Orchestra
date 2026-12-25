@@ -3,5 +3,6 @@ export interface User {
   name: string;
   email: string;
   age?: number;
+  note?: string;
   draft?: boolean;
 }
