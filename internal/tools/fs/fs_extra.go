@@ -38,7 +38,7 @@ func (c *Client) Delete(ctx context.Context, req FSDeleteRequest) (*FSDeleteResp
 			if err := c.deleteStaged(ctx, abs, relSlash, req.Recursive); err != nil {
 				return nil, err
 			}
-			return &FSDeleteResponse{Path: relSlash}, nil
+			return &FSDeleteResponse{Path: relSlash, Boundaries: c.Boundaries()}, nil
 		}
 		return nil, protocol.NewError(protocol.InvalidLLMOutput, "path does not exist",
 			map[string]any{"path": relSlash})
@@ -52,6 +52,7 @@ func (c *Client) Delete(ctx context.Context, req FSDeleteRequest) (*FSDeleteResp
 			Path: relSlash,
 			Pending: relSlash + " is deleted for this run, and will be removed from the disk with the run's other changes, " +
 				"when all of it is done.",
+			Boundaries: c.Boundaries(),
 		}, nil
 	}
 	if c.isDryRun() && !c.Overlay.CommitsToDisk() {
@@ -62,6 +63,10 @@ func (c *Client) Delete(ctx context.Context, req FSDeleteRequest) (*FSDeleteResp
 		}, nil
 	}
 
+	var going tree
+	if c.gatesChange("", "") {
+		going, _ = c.treeAt(abs, relSlash) // what cannot be listed cannot be removed either
+	}
 	var removeErr error
 	if req.Recursive {
 		removeErr = os.RemoveAll(abs)
@@ -74,12 +79,14 @@ func (c *Client) Delete(ctx context.Context, req FSDeleteRequest) (*FSDeleteResp
 			map[string]any{"path": relSlash, "recursive": req.Recursive})
 	}
 	c.Overlay.dropDeleted(relSlash)
+	c.Overlay.forgetOrigins(relSlash)
+	c.gateRemoval(going.files)
 
 	if c.Hooks.OnDidClose != nil {
 		c.Hooks.OnDidClose(ctx, relSlash)
 	}
 
-	return &FSDeleteResponse{Path: relSlash}, nil
+	return &FSDeleteResponse{Path: relSlash, Boundaries: c.Boundaries()}, nil
 }
 
 // repositoryIn returns the first .git at or under abs, relative to root, or
@@ -184,6 +191,8 @@ func (c *Client) Rename(ctx context.Context, req FSRenameRequest) (*FSRenameResp
 			map[string]any{"path": relSrc, "new_path": relDst})
 	}
 	c.Overlay.moveRenamed(relSrc, relDst)
+	c.Overlay.forgetOrigins(relSrc)
+	c.moveDone(true)
 
 	if c.Hooks.OnDidClose != nil {
 		c.Hooks.OnDidClose(ctx, relSrc)

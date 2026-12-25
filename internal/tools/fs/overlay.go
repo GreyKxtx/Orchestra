@@ -56,6 +56,9 @@ type Overlay struct {
 	// deleted (removed.go).
 	removed     map[string]removal
 	removedDirs []string
+	// origins holds, by PathKey, what moved files had at their old place
+	// (origin.go).
+	origins map[string]origin
 
 	ended atomic.Bool
 }
@@ -648,6 +651,11 @@ func (o *Overlay) ClearStaged() {
 func (o *Overlay) clearLocked() {
 	o.staged = make(map[string]*stagedFile)
 	o.removed, o.removedDirs = nil, nil
+	for key, from := range o.origins {
+		if !from.onDisk {
+			delete(o.origins, key)
+		}
+	}
 }
 
 // HasStagedChanges reports whether any files are staged.

@@ -159,6 +159,7 @@ func (o *Overlay) remove(relSlash string) {
 // when something below still has the file. The caller has set the layer's base.
 func (o *Overlay) removeLocked(key string, r removal) {
 	delete(o.staged, key)
+	delete(o.origins, key)
 	below := r.onDisk
 	if !below && o.parent != nil {
 		_, _, below = o.parent.stagedContent(r.path)
@@ -258,6 +259,7 @@ func (c *Client) deleteStaged(ctx context.Context, abs, relSlash string, recursi
 		return protocol.NewError(protocol.ExecFailed, "delete failed: "+relSlash+" is a directory that is not empty — pass recursive to delete what is in it",
 			map[string]any{"path": relSlash, "recursive": recursive})
 	}
+	c.gateRemoval(t.files)
 	for _, rel := range t.files {
 		c.Overlay.remove(rel)
 		if c.Hooks.OnDidClose != nil {
@@ -316,6 +318,7 @@ func (c *Client) moveStaged(ctx context.Context, absSrc, relSrc, relDst string) 
 		}
 	}
 	c.Overlay.removeDirs(t.dirs)
+	c.moveDone(false)
 	return nil
 }
 

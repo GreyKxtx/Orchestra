@@ -158,6 +158,12 @@ func (o *Overlay) Commit() ([]string, error) {
 		paths = append(paths, r.path)
 	}
 	parent.removedDirs = append(parent.removedDirs, o.removedDirs...)
+	for key, from := range o.origins {
+		if parent.origins == nil {
+			parent.origins = map[string]origin{}
+		}
+		parent.origins[key] = from
+	}
 	sort.Strings(paths)
 	o.clearLocked()
 	o.state = layerMerged

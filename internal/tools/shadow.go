@@ -645,7 +645,7 @@ func (s *shadowWorkspace) collect(ctx context.Context, overlay *toolsfs.Overlay,
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	client = client.At(ctx)
-	var skipped, deleted, output, crossing, protected, refused, reasons []string
+	var skipped, deleted, output, crossing, ways, protected, refused, reasons []string
 	type change struct {
 		rel, content, read string
 		stamp              fileStamp
@@ -772,8 +772,14 @@ func (s *shadowWorkspace) collect(ctx context.Context, overlay *toolsfs.Overlay,
 		err := overlay.StageFromCommand(ctx, client, c.rel, c.content, c.read)
 		var boundary *BoundaryError
 		if errors.As(err, &boundary) {
+			_, there := s.disk[c.rel]
 			s.putBack(overlay, c.rel)
 			crossing = append(crossing, boundary.what())
+			for _, way := range []string{boundary.wayOut(), movedByCommand} {
+				if (way != movedByCommand || !there && boundary.Hidden == nil) && !slices.Contains(ways, way) {
+					ways = append(ways, way)
+				}
+			}
 			continue
 		}
 		var no *toolsfs.RefusedResult
@@ -825,7 +831,7 @@ func (s *shadowWorkspace) collect(ctx context.Context, overlay *toolsfs.Overlay,
 		parts = append(parts, "the command's changes to "+strings.Join(staged, ", ")+" are staged with this turn's edits")
 	}
 	if len(crossing) > 0 {
-		parts = append(parts, "not staged, and put back here as it was, because it crosses a boundary: "+someOf(crossing)+". "+boundaryWayOut)
+		parts = append(parts, "not staged, and put back here as it was, because it crosses a boundary: "+someOf(crossing)+". "+strings.Join(ways, " "))
 	}
 	if said := client.Boundaries(); said != "" {
 		parts = append(parts, said)
@@ -869,6 +875,9 @@ func (s *shadowWorkspace) putBack(overlay *toolsfs.Overlay, rel string) {
 		s.disk[rel] = fileStamp{size: src.Size(), modTime: src.ModTime(), hash: stamp.hash}
 	}
 }
+
+// movedByCommand is said of a refused file that is new here.
+const movedByCommand = "A file that a command moved is a new one here: move it with fs.rename, which keeps what it imported before."
 
 // refusalText is why a check refused rel, for a note: named once, and without
 // the code of the error.

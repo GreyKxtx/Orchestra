@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/orchestra/orchestra/internal/ckg"
 	"github.com/orchestra/orchestra/patch/applier"
@@ -32,6 +33,11 @@ type Hooks struct {
 	// judge there, for a caller that would have to find out the content first.
 	// Two empty names ask whether it ever has.
 	GatesChange func(was, relSlash string) bool
+	// OriginsOf is what the imports of files that are about to move lead to
+	// now, one for each. o is the overlay the move is made in, nil for the disk.
+	OriginsOf func(ctx context.Context, o *Overlay, files []string) []Origin
+	// GateRemoval says of files that were deleted what it means for others.
+	GateRemoval func(files []string) (note string)
 	// CheckResult looks at the text a file is about to have, before it is
 	// written or staged. An error refuses the change.
 	CheckResult func(ctx context.Context, relSlash, before, after string) error
@@ -50,6 +56,12 @@ type Operation struct {
 	// Unanswered is for the gate: why it could judge nothing in this call, so
 	// that it need not wait again for every file.
 	Unanswered string
+	// Origin is what the file being judged had before it was moved.
+	Origin Origin
+	// Spent is the time the gate took in this call, and Late are the files it
+	// left out because that was too much.
+	Spent time.Duration
+	Late  []string
 }
 
 type operationKey struct{}
@@ -68,6 +80,8 @@ type call struct {
 	ctx   context.Context
 	op    *Operation
 	notes []string
+	// moving is what the files of a move had before it, by their new names.
+	moving map[string]Origin
 }
 
 // Client executes filesystem tools inside a workspace root.
@@ -192,12 +206,35 @@ func (c *Client) gateChange(o *Overlay, was, relSlash, content string) error {
 	ctx := context.Background()
 	if c.call != nil {
 		ctx = c.call.ctx
+		c.call.op.Origin = c.originOf(relSlash)
 	}
 	note, err := c.Hooks.GateChange(ctx, o, was, relSlash, content)
-	if err == nil && note != "" && c.call != nil && !slices.Contains(c.call.notes, note) {
-		c.call.notes = append(c.call.notes, note)
+	if err == nil {
+		c.note(note)
 	}
 	return err
+}
+
+func (c *Client) note(note string) {
+	if note != "" && c.call != nil && !slices.Contains(c.call.notes, note) {
+		c.call.notes = append(c.call.notes, note)
+	}
+}
+
+// gateRemoval notes what files that were deleted settled for others.
+func (c *Client) gateRemoval(files []string) {
+	if len(files) > 0 && c.Hooks.GateRemoval != nil && c.gatesChange("", "") {
+		c.note(c.Hooks.GateRemoval(files))
+	}
+}
+
+// moveDone keeps where the files of this call's move came from, once they have
+// moved.
+func (c *Client) moveDone(onDisk bool) {
+	if c.call != nil {
+		c.Overlay.moved(c.call.moving, onDisk)
+		c.call.moving = nil
+	}
 }
 
 // gateMove judges every file of a tree that is about to move, before the first
@@ -207,10 +244,20 @@ func (c *Client) gateMove(o *Overlay, files []string, relSrc, relDst string) err
 		return nil
 	}
 	if c.call != nil {
-		c.call.op.Gone = files
-		for _, rel := range files {
-			c.call.op.Present = append(c.call.op.Present, movedTo(rel, relSrc, relDst))
+		var had []Origin
+		if c.Hooks.OriginsOf != nil {
+			had = c.Hooks.OriginsOf(c.call.ctx, o, files)
 		}
+		moving := make(map[string]Origin, len(files))
+		for i, rel := range files {
+			to, was := movedTo(rel, relSrc, relDst), c.Overlay.origin(rel)
+			if i < len(had) {
+				was = was.and(had[i])
+			}
+			moving[to] = was
+			c.call.op.Present = append(c.call.op.Present, to)
+		}
+		c.call.op.Gone, c.call.moving = files, moving
 	}
 	for _, rel := range files {
 		to := movedTo(rel, relSrc, relDst)
@@ -242,9 +289,12 @@ func (c *Client) Boundaries() string {
 		return ""
 	}
 	const most = 5
-	notes := c.call.notes
+	notes := slices.Clone(c.call.notes)
 	if n := len(notes) - most; n > 0 {
-		notes = append(slices.Clone(notes[:most]), fmt.Sprintf("and %d more files", n))
+		notes = append(notes[:most], fmt.Sprintf("and %d more files", n))
+	}
+	if late := c.call.op.Late; len(late) > 0 {
+		notes = append(notes, fmt.Sprintf("boundaries not checked in %d files, %s the first: the others of this call took all the time there is for one", len(late), late[0]))
 	}
 	return strings.Join(notes, "; ")
 }

@@ -36,6 +36,10 @@ import (
 // gateWait is how long a change may wait for the graph.
 var gateWait = 2 * time.Second
 
+// gateCallWait is how long all the files of one call may take together: a move
+// or a command may have thousands. What is left passes with one note.
+var gateCallWait = 15 * time.Second
+
 // gateProbe is how long the graph has to show that it was not the one to be
 // late.
 const gateProbe = time.Second
@@ -45,6 +49,9 @@ const gateProbe = time.Second
 type BoundaryError struct {
 	Crossings []arch.Crossing
 	Hidden    *HiddenCode
+	// Guessed: the text does not parse, and what only looks like an import may
+	// have been taken for one.
+	Guessed bool
 }
 
 // HiddenCode is code under a boundary that no check would read.
@@ -58,7 +65,19 @@ type HiddenCode struct {
 const boundaryWayOut = "Go through a folder that may be used from there, or propose to the person to lift the boundary: only they can, so do not work around it."
 
 func (e *BoundaryError) Error() string {
-	return "refused: " + e.what() + ". The change was not made. " + boundaryWayOut
+	return "refused: " + e.what() + ". The change was not made. " + e.wayOut()
+}
+
+func (e *BoundaryError) wayOut() string {
+	switch {
+	case e.Hidden != nil && e.Hidden.Folder == "":
+		return "Split the file into smaller ones."
+	case e.Hidden != nil:
+		return "Put it into a folder the checks read."
+	case e.Guessed:
+		return "The text does not parse, so a line that only looks like an import may have been taken for one: then mend the syntax first. " + boundaryWayOut
+	}
+	return boundaryWayOut
 }
 
 // what is the refusal in a line.
@@ -97,7 +116,7 @@ func (r *Runner) gatesChange(was, rel string) bool {
 	if len(deny) == 0 {
 		return false
 	}
-	if rel == "" {
+	if rel == "" || leadsImports(rel) || leadsImports(was) {
 		return true
 	}
 	if code, _ := ckg.CodeFile(rel); !code || rules.IsTestFile(rel) {
@@ -134,6 +153,9 @@ func (r *Runner) gateChange(ctx context.Context, o *fs.Overlay, was, rel, conten
 	if was != "" {
 		was = r.realName(was)
 	}
+	if note := r.gateRemoval([]string{rel, was}); note != "" {
+		return note, nil
+	}
 	unchecked := func(why string) string { return "boundaries not checked in " + rel + ": " + why }
 	if stale := r.CheckOptions(nil).Stale; stale != "" {
 		return unchecked(stale), nil
@@ -142,27 +164,55 @@ func (r *Runner) gateChange(ctx context.Context, o *fs.Overlay, was, rel, conten
 		return "", &BoundaryError{Hidden: h}
 	}
 	unit := unitOf(rel)
-	if _, links := ckg.CodeFile(rel); !links || !slices.ContainsFunc(deny, func(b arch.Boundary) bool { return b.Binds(unit) }) {
+	if !bound(deny, unit) {
 		return "", nil
+	}
+	if _, links := ckg.CodeFile(rel); !links {
+		return unchecked("the imports of such files are not read"), nil
 	}
 	op := fs.OperationOf(ctx)
 	if op.Unanswered != "" {
 		return unchecked(op.Unanswered), nil
 	}
-	// A call that was stopped leaves what its command wrote, and that is judged
-	// all the same.
-	ctx = context.WithoutCancel(ctx)
+	if op.Spent >= gateCallWait {
+		op.Late = append(op.Late, rel)
+		return "", nil
+	}
+	var found []arch.Crossing
+	var why []string
+	guessed := false
+	unanswered := r.askGraph(ctx, op, rel, func(ctx context.Context, g *ckg.Orchestrator) (err error) {
+		j := judge{r: r, g: g, deny: deny, rel: rel, origin: op.Origin, others: r.othersIn(o, op, was, rel)}
+		found, guessed, why, err = j.crossings(ctx, content)
+		return err
+	})
+	switch {
+	case unanswered != "":
+		return unchecked(unanswered), nil
+	case len(found) > 0:
+		return "", &BoundaryError{Crossings: found, Guessed: guessed}
+	case len(why) == 0:
+		return "", nil
+	}
+	return unchecked(strings.Join(why, ", ")), nil
+}
+
+// askGraph asks the graph about the file rel of a call, for as long as the gate
+// waits, and says why there is no answer, if there is none.
+func (r *Runner) askGraph(ctx context.Context, op *fs.Operation, rel string, ask func(context.Context, *ckg.Orchestrator) error) (unanswered string) {
 	if r.onGateGraph != nil {
 		r.onGateGraph(rel)
 	}
+	began := time.Now()
+	defer func() { op.Spent += time.Since(began) }()
+	// A call that was stopped leaves what its command wrote, and that is judged
+	// all the same.
+	ctx = context.WithoutCancel(ctx)
 	timed, cancel := context.WithTimeout(ctx, gateWait)
 	defer cancel()
 	slow := false
-	var found []arch.Crossing
-	var why []string
-	ok, err := r.WithGraph(func(g *ckg.Orchestrator) (err error) {
-		j := judge{r: r, g: g, deny: deny, was: was, rel: rel, others: r.othersIn(o, op, was, rel)}
-		found, why, err = j.crossings(timed, content)
+	ok, err := r.WithGraph(func(g *ckg.Orchestrator) error {
+		err := ask(timed, g)
 		if err != nil && timed.Err() != nil {
 			// One text that takes long says nothing about the next file's.
 			probe, cancel := context.WithTimeout(ctx, gateProbe)
@@ -175,20 +225,87 @@ func (r *Runner) gateChange(ctx context.Context, o *fs.Overlay, was, rel, conten
 	switch {
 	case !ok && err == nil:
 		op.Unanswered = "the project has no code graph"
+		return op.Unanswered
 	case slow:
-		return unchecked(fmt.Sprintf("its imports could not be told in %v", gateWait)), nil
+		return fmt.Sprintf("its imports could not be told in %v", gateWait)
 	case errors.Is(err, ckg.ErrImportsUnavailable):
 		op.Unanswered = "the code graph is not ready"
+		return op.Unanswered
 	case err != nil:
-		return unchecked("its imports cannot be told"), nil
-	case len(found) > 0:
-		return "", &BoundaryError{Crossings: found}
-	case len(why) == 0:
-		return "", nil
-	default:
-		return unchecked(strings.Join(why, ", ")), nil
+		return "its imports cannot be told"
 	}
-	return unchecked(op.Unanswered), nil
+	return ""
+}
+
+func bound(deny []arch.Boundary, unit string) bool {
+	return slices.ContainsFunc(deny, func(b arch.Boundary) bool { return b.Binds(unit) })
+}
+
+// leadsImports reports a file that settles where imports lead. Those of
+// installed packages settle it for the packages.
+func leadsImports(rel string) bool {
+	base := strings.ToLower(path.Base(rel))
+	switch {
+	case slices.Contains(strings.Split(rel, "/"), "node_modules"):
+		return false
+	case base == "go.mod" || base == "go.work" || base == "package.json":
+		return true
+	}
+	return path.Ext(base) == ".json" && (strings.HasPrefix(base, "tsconfig") || strings.HasPrefix(base, "jsconfig"))
+}
+
+// gateRemoval is fs.Hooks.GateRemoval, and what is said of a change of the same
+// files: an import written before may lead across a boundary now. Which ones
+// would is not worked out here.
+func (r *Runner) gateRemoval(files []string) string {
+	var said []string
+	for _, rel := range files {
+		if leadsImports(rel) && !slices.Contains(said, rel) {
+			said = append(said, rel)
+		}
+	}
+	if len(said) == 0 {
+		return ""
+	}
+	return "imports that depend on " + someOf(said) + " were not checked again against the boundaries: run project_check once the change is written"
+}
+
+// originsOf is fs.Hooks.OriginsOf: the crossings files have on the disk before
+// they move. Within a boundary they are old ones at any place.
+func (r *Runner) originsOf(ctx context.Context, o *fs.Overlay, files []string) []fs.Origin {
+	deny := r.Architecture().Deny
+	op := fs.OperationOf(ctx)
+	out := make([]fs.Origin, len(files))
+	units := map[string]fs.Origin{} // a Go package has many files and is asked once
+	for i, rel := range files {
+		if !r.gatesChange("", rel) || leadsImports(rel) {
+			continue
+		}
+		rel = r.realName(rel)
+		unit := unitOf(rel)
+		if _, links := ckg.CodeFile(rel); !links || !bound(deny, unit) {
+			continue
+		}
+		if had, asked := units[unit]; asked {
+			out[i] = had
+			continue
+		}
+		if op.Unanswered != "" || op.Spent >= gateCallWait || r.CheckOptions(nil).Stale != "" {
+			out[i].Unknown = true
+			continue
+		}
+		var had []arch.Dep
+		out[i].Unknown = "" != r.askGraph(ctx, op, rel, func(ctx context.Context, g *ckg.Orchestrator) (err error) {
+			j := judge{r: r, g: g, deny: deny, rel: rel, others: r.othersIn(o, &fs.Operation{}, "", rel)}
+			had, err = j.onDisk(ctx, rel)
+			return err
+		})
+		for _, c := range arch.NewCrossings(nil, had, deny) {
+			out[i].Uses = append(out[i].Uses, [2]string{c.Dep.From, c.Dep.To})
+		}
+		units[unit] = out[i]
+	}
+	return out
 }
 
 // realName is how the project spells the file a path leads to: links are
@@ -313,44 +430,42 @@ func isSettings(p string) bool {
 
 // judge compares one file's imports before and after a change.
 type judge struct {
-	r        *Runner
-	g        *ckg.Orchestrator
-	deny     []arch.Boundary
-	was, rel string
-	others   []ckg.StagedFile
+	r      *Runner
+	g      *ckg.Orchestrator
+	deny   []arch.Boundary
+	rel    string
+	origin fs.Origin
+	others []ckg.StagedFile
 }
 
-// crossings are the new ones, and why there may be more.
-func (j judge) crossings(ctx context.Context, content string) (found []arch.Crossing, why []string, err error) {
+// crossings are the new ones, whether one of them may be a guess, and why there
+// may be more.
+func (j judge) crossings(ctx context.Context, content string) (found []arch.Crossing, guessed bool, why []string, err error) {
 	links, err := j.imports(ctx, j.rel, content)
 	if err != nil {
-		return nil, nil, err
+		return nil, false, nil, err
 	}
 	after := projectcheck.DepsOf(links)
 	if found = arch.NewCrossings(nil, after, j.deny); len(found) == 0 {
-		return nil, j.unsure(links), nil
+		return nil, false, j.unsure(links), nil
 	}
 	// Few changes come this far.
 	before, err := j.onDisk(ctx, j.rel)
 	if err != nil {
-		return nil, nil, err
+		return nil, false, nil, err
 	}
-	if found = arch.NewCrossings(before, after, j.deny); len(found) == 0 || j.was == "" {
-		return found, j.unsure(links), nil
-	}
-	// A file that moves takes along what it did at its old place, if that was
-	// forbidden there by the same boundary.
-	old, err := j.onDisk(ctx, j.was)
-	if err != nil {
-		return nil, nil, err
-	}
-	unit := unitOf(j.was)
-	found = slices.DeleteFunc(found, func(c arch.Crossing) bool {
-		return c.Boundary.Binds(unit) && slices.ContainsFunc(old, func(d arch.Dep) bool {
-			return !d.Test && d.From == unit && d.To == c.Dep.To
+	// A file that moved took along what it did at its old place, if the same
+	// boundary forbade it there.
+	found = slices.DeleteFunc(arch.NewCrossings(before, after, j.deny), func(c arch.Crossing) bool {
+		return slices.ContainsFunc(j.origin.Uses, func(had [2]string) bool {
+			return had[1] == c.Dep.To && c.Boundary.Binds(had[0])
 		})
 	})
-	return found, j.unsure(links), nil
+	why = j.unsure(links)
+	if len(found) > 0 && j.origin.Unknown {
+		return nil, false, append([]string{fmt.Sprintf("nobody can say whether it used %s before it was moved", found[0].Dep.To)}, why...), nil
+	}
+	return found, slices.ContainsFunc(links, func(l ckg.ImportLink) bool { return l.State == ckg.ImportUnknown }), why, nil
 }
 
 // imports are the text's own as the file rel, in the tree of the change.

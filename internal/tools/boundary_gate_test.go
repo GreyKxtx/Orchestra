@@ -306,8 +306,11 @@ func TestGate_NewPackageInTheSameTurn(t *testing.T) {
 func TestGate_StagedGoMod(t *testing.T) {
 	g := newGated(t, gateFiles(), staging, gateDeny)
 	ctx := context.Background()
-	g.passes(ctx, "go.mod", "module example.com/other\n\ngo 1.22\n")
-	_, err := g.put(ctx, "app/clean/c.go", "package clean\n\nimport _ \"example.com/other/store\"\n")
+	_, err := g.put(ctx, "go.mod", "module example.com/other\n\ngo 1.22\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = g.put(ctx, "app/clean/c.go", "package clean\n\nimport _ \"example.com/other/store\"\n")
 	g.refuses(err)
 	g.passes(ctx, "app/a.go", "package app\n\nfunc B() {}\n")
 }
@@ -487,7 +490,9 @@ func TestGate_WhatNobodyCanTell(t *testing.T) {
 	if err != nil || !strings.Contains(note, "only running the code tells") || !strings.Contains(note, "line 3") {
 		t.Errorf("a loader under another name: note %q, err %v", note, err)
 	}
-	g.passes(ctx, "tsconfig.json", `{"compilerOptions":{"baseUrl":".","paths":{"@/*":["secret/*"]}}}`)
+	if _, err = g.put(ctx, "tsconfig.json", `{"compilerOptions":{"baseUrl":".","paths":{"@/*":["secret/*"]}}}`); err != nil {
+		t.Fatal(err)
+	}
 	note, err = g.put(ctx, "ui/a.ts", "import { k } from '@/k';\n")
 	if err != nil || !strings.Contains(note, "tsconfig.json") {
 		t.Errorf("settings changed in this turn: note %q, err %v", note, err)

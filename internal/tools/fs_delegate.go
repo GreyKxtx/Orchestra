@@ -58,6 +58,8 @@ func (r *Runner) wireFSHooks() {
 		},
 		GateChange:  r.gateChange,
 		GatesChange: r.gatesChange,
+		OriginsOf:   r.originsOf,
+		GateRemoval: r.gateRemoval,
 	}
 }
 
