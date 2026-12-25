@@ -112,3 +112,16 @@ test("no result is shown with entities or taken as markup", async () => {
     assert.doesNotMatch(pre.textContent, /&#\d+;|&quot;/, name);
   }
 });
+
+test("a cut after the last of what was printed is not said to have lost any", async () => {
+  const { b, log } = await page();
+  const long = ran(0, "out\n", "err\n");
+  const id = call(b, "bash", cut(long, long.indexOf('"duration_ms"') + 4));
+  assert.deepEqual(shown(log, id), { note: "exit 0", text: "err\nout" });
+});
+
+test("a command that printed nothing has no count of lines above it", async () => {
+  const { b, log } = await page();
+  const id = call(b, "bash", ran(0));
+  assert.equal(row(log, id).querySelector(".tool-body-meta").textContent, "");
+});

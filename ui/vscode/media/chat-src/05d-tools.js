@@ -283,6 +283,8 @@
     let s = String(raw || "").trim();
     const cut = s.endsWith(CUT_MARK);
     let r = null;
+    // Cut after what was printed, only the figures behind it are lost.
+    let lost = cut;
     if (!cut) {
       try {
         r = JSON.parse(s);
@@ -304,15 +306,16 @@
       };
       const out = read(head[0].length);
       const next = '","stderr":"';
-      const err = s.startsWith(next, out.end) ? read(out.end + next.length).value : "";
-      r = { exit_code: Number(head[1]), stdout: out.value, stderr: err };
+      const err = s.startsWith(next, out.end) ? read(out.end + next.length) : null;
+      lost = !err || s[err.end] !== '"';
+      r = { exit_code: Number(head[1]), stdout: out.value, stderr: err ? err.value : "" };
     }
     if (!r || typeof r.exit_code !== "number" || typeof r.stdout !== "string" || typeof r.stderr !== "string") return null;
     const text = [r.stderr, r.stdout]
       .map((part) => part.replace(/\r\n/g, "\n").replace(/\n+$/, ""))
       .filter(Boolean)
       .join("\n");
-    return { code: r.exit_code, ms: r.duration_ms, cut: cut || r.truncated === true, text };
+    return { code: r.exit_code, ms: r.duration_ms, cut: lost || r.truncated === true, text };
   }
 
   /** The quiet line above a command's output. */
@@ -412,7 +415,7 @@
     }
     pre.classList.toggle("is-json", view.kind === "json");
 
-    if (metaEl) metaEl.textContent = toolBodyMeta(lines.length, run ? run.text.length : full.length);
+    if (metaEl) metaEl.textContent = run && !run.text ? "" : toolBodyMeta(lines.length, run ? run.text.length : full.length);
     if (fmtBtn) {
       // Offered only when there is a second way to read the same bytes.
       fmtBtn.hidden = !(formatted.kind === "json" || formatted.unwrapped || (command && commandResult(full)));
