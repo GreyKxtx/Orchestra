@@ -235,7 +235,7 @@ func (t *Turn) ExecRefused() bool {
 	if t == nil || t.r == nil {
 		return false
 	}
-	return t.previewBlocksCommands() && !t.r.shadowExec
+	return t.previewBlocksCommands() && !t.r.Settings().ShadowExec
 }
 
 // CommandsInShadow reports whether this turn's commands run in a shadow of
@@ -244,7 +244,7 @@ func (t *Turn) CommandsInShadow() bool {
 	if t == nil || t.r == nil {
 		return false
 	}
-	return t.previewBlocksCommands() && t.r.shadowExec
+	return t.previewBlocksCommands() && t.r.Settings().ShadowExec
 }
 
 func (t *Turn) previewBlocksCommands() bool {
@@ -404,11 +404,12 @@ func (t *Turn) RestoreStaged(files []fs.StagedSnapshot) {
 		return
 	}
 	t.overlay.RestoreStaged(files)
-	if t.r == nil || t.r.lspManager == nil || t.r.lspManager.IsEmpty() {
+	servers := t.r.languageServers()
+	if servers.IsEmpty() {
 		return
 	}
 	for _, f := range files {
-		_ = t.r.lspManager.SyncStaged(context.Background(), f.Path, f.Content)
+		_ = servers.SyncStaged(context.Background(), f.Path, f.Content)
 	}
 }
 
@@ -426,12 +427,13 @@ func (t *Turn) ClearStaged() {
 }
 
 func (t *Turn) closeDocuments(paths []string) {
-	if len(paths) == 0 || t.r == nil || t.r.lspManager == nil || t.r.lspManager.IsEmpty() {
+	servers := t.r.languageServers()
+	if len(paths) == 0 || servers.IsEmpty() {
 		return
 	}
 	ctx := context.Background()
 	for _, p := range paths {
-		t.r.lspManager.DidClose(ctx, p)
+		servers.DidClose(ctx, p)
 	}
 }
 

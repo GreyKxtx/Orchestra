@@ -34,13 +34,15 @@ type Runner struct {
 	workspaceRoot string
 	excludeDirs   []string
 
-	// Defaults for exec.run safety contract.
-	execTimeout     time.Duration
-	execOutputLimit int // bytes, combined stdout+stderr
-	// execEnvPassthrough names secret-looking variables a command still gets
-	// (exec.env_passthrough); every other one is removed from its environment.
-	execEnvPassthrough []string
-	archLayers         []string
+	// What Reconfigure changes; read through the methods of
+	// runner_settings.go only. partsMu guards what is below it.
+	liveSettings   atomic.Pointer[RunnerSettings]
+	partsMu        sync.RWMutex
+	partsClosed    bool
+	lspManager     *lsp.Manager
+	lspAutoInstall string
+	browserClient  *browser.Client
+	browserCommand []string // set once, by NewRunner
 
 	mcpCaller MCPCaller
 
@@ -78,26 +80,12 @@ type Runner struct {
 	turns   map[*Turn]struct{}
 	astGate bool
 
-	// Web fetch settings.
-	webFetchTimeout    time.Duration
-	webMaxContentBytes int
-
-	// Web search settings.
-	webSearchCfg            config.WebSearchConfig
 	embedCfg                config.EmbedConfig
 	webSearchTavilyEndpoint string // override for tests; empty → real Tavily URL
 	webSearchBraveEndpoint  string // override for tests; empty → real Brave URL
 
-	lspManager     *lsp.Manager
-	lspAutoInstall string
-	lspConsent     lspConsentMemory
+	lspConsent lspConsentMemory
 
-	browserClient    *browser.Client
-	allowBrowserEval bool
-
-	// shadowExec runs a preview turn's commands in a shadow of the workspace
-	// with the turn's staged edits (shadowFor) instead of refusing them.
-	shadowExec bool
 	// shadows is one shadow workspace per overlay that ran a command or a
 	// verification in a preview: a turn's, or a task layer's — parallel
 	// workers must not run in one another's copy.
@@ -200,15 +188,6 @@ func NewRunner(workspaceRoot string, opts RunnerOptions) (*Runner, error) {
 		exclude = []string{".git", "node_modules", "dist", "build", ".orchestra"}
 	}
 
-	timeout := opts.ExecTimeout
-	if timeout <= 0 {
-		timeout = 30 * time.Second
-	}
-	limit := opts.ExecOutputLimit
-	if limit <= 0 {
-		limit = 100 * 1024
-	}
-
 	orchDir := filepath.Join(rootAbs, ".orchestra")
 	if err := os.MkdirAll(orchDir, 0755); err != nil {
 		return nil, fmt.Errorf("mkdir .orchestra: %w", err)
@@ -237,59 +216,15 @@ func NewRunner(workspaceRoot string, opts RunnerOptions) (*Runner, error) {
 		}
 	}
 
-	webTimeout := opts.WebFetchTimeout
-	if webTimeout <= 0 {
-		webTimeout = 30 * time.Second
-	}
-	webMaxBytes := opts.WebMaxContentBytes
-	if webMaxBytes <= 0 {
-		webMaxBytes = 512 * 1024
-	}
-
-	var lspMgr *lsp.Manager
-	lspCfg := mergeLSPConfig(rootAbs, opts.LSP)
-	if len(lspCfg.Servers) > 0 {
-		mgr, lspErrs := lsp.NewManager(rootAbs, lspCfg)
-		for _, e := range lspErrs {
-			fmt.Fprintf(os.Stderr, "orchestra: lsp startup warning: %v\n", e)
-		}
-		lspMgr = mgr
-	}
-
-	var browserCli *browser.Client
-	if opts.AllowBrowser {
-		browserCli = browser.New(browser.Config{
-			Headless:       opts.Browser.Headless,
-			TimeoutMS:      opts.Browser.TimeoutMS,
-			ViewportWidth:  opts.Browser.ViewportWidth,
-			ViewportHeight: opts.Browser.ViewportHeight,
-			AllowEval:      opts.Browser.AllowEval,
-			WorkDir:        rootAbs,
-			CmdOverride:    opts.BrowserCommand,
-		})
-	}
-
 	r := &Runner{
 		workspaceRoot:           rootAbs,
 		excludeDirs:             exclude,
-		execTimeout:             timeout,
-		execOutputLimit:         limit,
-		execEnvPassthrough:      opts.ExecEnvPassthrough,
-		archLayers:              opts.ArchLayers,
 		ckgStore:                store,
 		ckgProvider:             provider,
 		ckgErr:                  ckgErr,
 		ckgWatcher:              watcher,
-		webFetchTimeout:         webTimeout,
-		webMaxContentBytes:      webMaxBytes,
-		webSearchCfg:            opts.WebSearch,
 		embedCfg:                opts.Embed,
-		lspManager:              lspMgr,
-		lspAutoInstall:          lspCfg.EffectiveAutoInstall(),
-		browserClient:           browserCli,
-		allowBrowserEval:        opts.Browser.AllowEval,
 		blockExecInDryRun:       opts.BlockExecInDryRun,
-		shadowExec:              opts.ShadowExec,
 		forceDiagnosticsForTest: opts.ForceDiagnosticsForTest,
 		forceDiagnosticsHook:    opts.ForceDiagnosticsHook,
 		astGate:                 !opts.DisableASTGate,
@@ -297,9 +232,7 @@ func NewRunner(workspaceRoot string, opts RunnerOptions) (*Runner, error) {
 	}
 	r.initFSClient(rootAbs, exclude, opts.DryRun, !opts.DisableASTGate)
 	r.turn = newTurn(r, r.fsTools.Overlay, TurnOptions{DryRun: opts.DryRun, Memory: memory.DefaultConfig()})
-	if lspMgr != nil {
-		lspMgr.SetContentProvider(r)
-	}
+	r.startSettings(opts)
 	return r, nil
 }
 
@@ -389,18 +322,20 @@ func (r *Runner) WorkspaceRoot() string { return r.workspaceRoot }
 
 // LSPStatus returns off | idle | installing | active for status UI.
 func (r *Runner) LSPStatus() string {
-	if r == nil || r.lspManager == nil {
+	servers := r.languageServers()
+	if servers == nil {
 		return "off"
 	}
-	return r.lspManager.RuntimeStatus()
+	return servers.RuntimeStatus()
 }
 
 // LSPInstallProgress returns current ensure progress for health/UI, or nil.
 func (r *Runner) LSPInstallProgress() *lsp.InstallProgress {
-	if r == nil || r.lspManager == nil {
+	servers := r.languageServers()
+	if servers == nil {
 		return nil
 	}
-	return r.lspManager.GetInstallProgress()
+	return servers.GetInstallProgress()
 }
 
 // WarmupLSP detects project languages and ensures missing automated servers.
@@ -410,10 +345,10 @@ func (r *Runner) WarmupLSP(ctx context.Context) {
 	if r == nil {
 		return
 	}
-	if r.lspManager == nil || r.lspManager.IsEmpty() {
+	if r.languageServers().IsEmpty() {
 		return
 	}
-	policy := provision.EnsurePolicy(r.lspAutoInstall)
+	policy := provision.EnsurePolicy(r.autoInstallPolicy())
 	if policy == "" {
 		policy = "ask"
 	}
@@ -452,9 +387,11 @@ func (r *Runner) WarmupLSP(ctx context.Context) {
 	if len(skipped) > 0 {
 		fmt.Fprintf(os.Stderr, "orchestra: lsp skipped: %s\n", strings.Join(skipped, ", "))
 	}
-	if r.lspManager != nil {
-		r.lspManager.WarmupStart(ctx)
-		fmt.Fprintf(os.Stderr, "orchestra: lsp status after warmup: %s\n", r.lspManager.RuntimeStatus())
+	// Asked for again: an answer about the install can take long, and the
+	// servers may be others by now.
+	if servers := r.languageServers(); servers != nil {
+		servers.WarmupStart(ctx)
+		fmt.Fprintf(os.Stderr, "orchestra: lsp status after warmup: %s\n", servers.RuntimeStatus())
 	}
 }
 
@@ -566,20 +503,13 @@ func (r *Runner) embedChangedInBackground(ctx context.Context) {
 // BrowserEnabled reports whether the Runner can serve browser.* tools. The
 // client behind it starts its server only on the first browser call.
 func (r *Runner) BrowserEnabled() bool {
-	return r != nil && r.browserClient != nil
+	return r.browserTools() != nil
 }
 
 func (r *Runner) Close() error {
 	r.closeBg()
 	r.closeShadows()
-	if r.browserClient != nil {
-		_ = r.browserClient.Close()
-		r.browserClient = nil
-	}
-	// lspManager is immutable after construction: background warmups and
-	// delegates read it without a lock, so Close makes the manager inert
-	// rather than nil-ing the field (lsp.Manager.Close is idempotent).
-	r.lspManager.Close()
+	r.closeParts()
 	// An embedding pass started by a refresh must finish before the store
 	// closes under it.
 	r.embedMu.Lock()

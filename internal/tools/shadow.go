@@ -732,7 +732,7 @@ func (r *Runner) commandsInShadow(ctx context.Context, t *Turn) bool {
 	if t.CommandsInShadow() {
 		return true
 	}
-	return r != nil && r.shadowExec && t.DryRun() && InLayer(ctx)
+	return r != nil && r.Settings().ShadowExec && t.DryRun() && InLayer(ctx)
 }
 
 // VerificationRoot is where the runtime verifies the edits of the agent
@@ -746,7 +746,7 @@ func (r *Runner) VerificationRoot(ctx context.Context) (root string, inShadow bo
 		return "", false, errors.New("runner is nil")
 	}
 	t := r.TurnAt(ctx)
-	if !t.DryRun() || !r.shadowExec {
+	if !t.DryRun() || !r.Settings().ShadowExec {
 		return r.workspaceRoot, false, nil
 	}
 	overlay := r.overlayAt(ctx)

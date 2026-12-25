@@ -22,7 +22,8 @@ func (r *Runner) ExecRun(ctx context.Context, req ExecRunRequest) (*ExecRunRespo
 	if t := r.TurnAt(ctx); r.commandsInShadow(ctx, t) {
 		return r.execInShadow(ctx, t, req)
 	}
-	return exec.Run(ctx, r.workspaceRoot, r.execTimeout, r.execOutputLimit, req)
+	s := r.Settings()
+	return exec.Run(ctx, r.workspaceRoot, s.ExecTimeout, s.ExecOutputLimit, req)
 }
 
 // execInShadow runs a preview turn's command in its shadow workspace: the
@@ -33,7 +34,8 @@ func (r *Runner) execInShadow(ctx context.Context, t *Turn, req ExecRunRequest) 
 	if err != nil {
 		return nil, err
 	}
-	resp, err := exec.Run(ctx, sh.Root(), r.execTimeout, r.execOutputLimit, req)
+	s := r.Settings()
+	resp, err := exec.Run(ctx, sh.Root(), s.ExecTimeout, s.ExecOutputLimit, req)
 	if _, note := sh.collect(r.overlayAt(ctx), r.fsTools); note != "" && resp != nil {
 		if resp.Stderr != "" && !strings.HasSuffix(resp.Stderr, "\n") {
 			resp.Stderr += "\n"
@@ -64,7 +66,7 @@ func (r *Runner) shadowReady(ctx context.Context, t *Turn, command string) (*sha
 // on what it did: the core's own without secrets, except the ones
 // exec.env_passthrough names.
 func (r *Runner) CommandEnv() []string {
-	return execpolicy.ScrubEnv(os.Environ(), r.execEnvPassthrough)
+	return execpolicy.ScrubEnv(os.Environ(), r.Settings().ExecEnvPassthrough)
 }
 
 // execBlockedInDryRun is the one "no side effects in a dry-run preview" check

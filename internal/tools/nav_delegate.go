@@ -6,7 +6,6 @@ import (
 
 	"github.com/orchestra/orchestra/internal/ckg"
 	"github.com/orchestra/orchestra/internal/config"
-	"github.com/orchestra/orchestra/internal/lsp"
 	"github.com/orchestra/orchestra/internal/tools/nav"
 )
 
@@ -24,7 +23,7 @@ func (r *Runner) navClient() *nav.Client {
 		r.excludeDirs,
 		r.embedCfg,
 		r.snapshotCKG,
-		func() *lsp.Manager { return r.lspManager },
+		r.languageServers,
 	).WithStaged(r.stagedFilesAt)
 }
 

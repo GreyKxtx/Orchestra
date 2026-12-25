@@ -47,14 +47,15 @@ type (
 )
 
 func (r *Runner) webConfig() web.Config {
+	s := r.Settings()
 	return web.Config{
-		FetchTimeout:     r.webFetchTimeout,
-		MaxContentBytes:  r.webMaxContentBytes,
-		Search:           r.webSearchCfg,
+		FetchTimeout:     s.WebFetchTimeout,
+		MaxContentBytes:  s.WebMaxContentBytes,
+		Search:           s.WebSearch,
 		TavilyEndpoint:   r.webSearchTavilyEndpoint,
 		BraveEndpoint:    r.webSearchBraveEndpoint,
-		Browser:          r.browserClient,
-		AllowBrowserEval: r.allowBrowserEval,
+		Browser:          r.browserTools(),
+		AllowBrowserEval: s.Browser.AllowEval,
 	}
 }
 
@@ -110,7 +111,7 @@ func (r *Runner) lspClient() *toolslsp.Client {
 	if r == nil {
 		return nil
 	}
-	return toolslsp.NewClient(r.workspaceRoot, r.lspManager)
+	return toolslsp.NewClient(r.workspaceRoot, r.languageServers())
 }
 
 func (r *Runner) LSPDefinition(ctx context.Context, req LSPDefinitionRequest) (*LSPDefinitionResponse, error) {

@@ -29,18 +29,19 @@ func (r *Runner) wireFSHooks() {
 	}
 	r.fsTools.Hooks = fs.Hooks{
 		OnStageSync: func(relSlash, content string) {
-			if r.lspManager != nil && !r.lspManager.IsEmpty() {
-				if err := r.lspManager.SyncStaged(context.Background(), relSlash, content); err != nil {
+			if servers := r.languageServers(); !servers.IsEmpty() {
+				if err := servers.SyncStaged(context.Background(), relSlash, content); err != nil {
 					fmt.Fprintf(os.Stderr, "tools: staging LSP sync %s: %v\n", relSlash, err)
 				}
 			}
 		},
 		Diagnose: func(ctx context.Context, relSlash, content string) ([]lsp.ToolDiagnostic, bool) {
-			if r.lspManager == nil || r.lspManager.IsEmpty() {
+			servers := r.languageServers()
+			if servers.IsEmpty() {
 				return nil, false
 			}
-			diags := r.lspManager.SyncAndDiagnose(ctx, relSlash, content)
-			return diags, r.lspManager.EnsurePendingFor(relSlash)
+			diags := servers.SyncAndDiagnose(ctx, relSlash, content)
+			return diags, servers.EnsurePendingFor(relSlash)
 		},
 		ExtraDiagnostics: func(content string) []lsp.ToolDiagnostic {
 			return r.extraTestDiagnostics(content)
@@ -50,8 +51,8 @@ func (r *Runner) wireFSHooks() {
 		SymbolLineRange:      r.symbolLineRangeHook,
 		SymbolFQNAtLine:      r.symbolFQNAtLineHook,
 		OnDidClose: func(ctx context.Context, relSlash string) {
-			if r.lspManager != nil {
-				r.lspManager.DidClose(ctx, relSlash)
+			if servers := r.languageServers(); servers != nil {
+				servers.DidClose(ctx, relSlash)
 			}
 		},
 	}
@@ -297,17 +298,18 @@ func LayerContext(ctx context.Context) context.Context {
 func (r *Runner) DropLayer(ownerCtx context.Context, layer *fs.Overlay) {
 	r.closeShadowOf(layer)
 	paths := layer.Discard()
-	if len(paths) == 0 || r.lspManager == nil || r.lspManager.IsEmpty() {
+	servers := r.languageServers()
+	if len(paths) == 0 || servers.IsEmpty() {
 		return
 	}
 	owner := r.overlayAt(ownerCtx)
 	ctx := context.Background()
 	for _, p := range paths {
 		if content, ok := owner.CurrentContent(p); ok {
-			_ = r.lspManager.SyncStaged(ctx, p, content)
+			_ = servers.SyncStaged(ctx, p, content)
 			continue
 		}
-		r.lspManager.DidClose(ctx, p)
+		servers.DidClose(ctx, p)
 	}
 }
 

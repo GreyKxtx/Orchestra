@@ -26,7 +26,7 @@ func (r *Runner) ProjectCheck(ctx context.Context, req ProjectCheckRequest) (*pr
 	}
 	var rep *projectcheck.Report
 	ok, err := r.WithGraph(func(g *ckg.Orchestrator) (err error) {
-		rep, err = projectcheck.Run(ctx, projectcheck.Options{Graph: g, Root: r.workspaceRoot, Rules: arch.Rules{Layers: r.archLayers}})
+		rep, err = projectcheck.Run(ctx, projectcheck.Options{Graph: g, Root: r.workspaceRoot, Rules: arch.Rules{Layers: r.Settings().ArchLayers}})
 		return err
 	})
 	if err != nil {
