@@ -54,7 +54,10 @@ func (c *Client) Edit(ctx context.Context, req FSEditRequest) (*FSEditResponse, 
 		}
 		newContent, err := c.applyEditSearchReplace(ctx, relSlash, currentContent, req.Search, req.Replace, req.TargetSymbol)
 		if err != nil {
-			return nil, err
+			return nil, hintOurBackslash(err, relSlash, req.Search, func(search string) bool {
+				_, err := c.applyEditSearchReplace(ctx, relSlash, currentContent, search, req.Replace, req.TargetSymbol)
+				return err == nil
+			})
 		}
 		newHash := fsutil.ComputeSHA256(newContent)
 		// An edit shows the agent the lines around it, not the file: another
@@ -89,7 +92,11 @@ func (c *Client) Edit(ctx context.Context, req FSEditRequest) (*FSEditResponse, 
 
 	opsList, err := resolver.ResolveExternalPatches(c.Root, []patches.Patch{patch})
 	if err != nil {
-		return nil, err
+		return nil, hintOurBackslash(err, relSlash, req.Search, func(search string) bool {
+			patch.Search = search
+			_, err := resolver.ResolveExternalPatches(c.Root, []patches.Patch{patch})
+			return err == nil
+		})
 	}
 
 	// An edit's result is only known once the ops are resolved against the
