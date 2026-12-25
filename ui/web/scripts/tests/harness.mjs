@@ -16,6 +16,9 @@ import { miniDocument } from "../mini-dom.mjs";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const root = path.join(__dirname, "..", "..");
 
+/** The page as it is served: what is open and what is hidden when it loads. */
+const pageMarkup = fs.readFileSync(path.join(root, "index.src.html"), "utf8");
+
 // The protocol range this page speaks, read from the generated fragment the
 // bundle carries (protocol/wire is the source; go generate keeps it current).
 const wireSrc = fs.readFileSync(path.join(root, "src", "01-wire.generated.js"), "utf8");
@@ -59,6 +62,9 @@ export function loadBundle(opts = {}) {
     }
     send(data) {
       sent.push({ url: this.url, ...JSON.parse(data) });
+    }
+    close() {
+      this.closed = true;
     }
     emit(type, ev) {
       if (type === "open") this.readyState = 1;
@@ -266,6 +272,7 @@ export function loadBundle(opts = {}) {
       querySelectorAll: () => [],
     },
     navigator: { clipboard: { writeText: async () => {} }, userAgent: "node" },
+    URL,
     URLSearchParams,
     TextEncoder,
     crypto: { randomUUID: () => "test-uuid" },
@@ -284,7 +291,7 @@ export function loadBundle(opts = {}) {
     RegExp,
   };
   if (opts.dom) {
-    sandbox.document = miniDocument();
+    sandbox.document = miniDocument(pageMarkup);
     sandbox.MutationObserver = sandbox.document.MutationObserver;
     sandbox.ResizeObserver = sandbox.document.ResizeObserver;
   }
@@ -295,6 +302,8 @@ export function loadBundle(opts = {}) {
   // Present before the bundle runs, as in the shell: the browser panel only
   // builds itself at load.
   if (opts.tauri) sandbox.__TAURI__ = opts.tauri;
+  // Anything else the window has in a browser: its size, a terminal library.
+  Object.assign(sandbox, opts.window);
   // What theme-boot.js leaves for the bundle.
   if (opts.lang) sandbox.__ORCH_LANG = opts.lang;
   sandbox.window = sandbox;
@@ -370,8 +379,15 @@ export function loadBundle(opts = {}) {
     sent,
     inbound,
     body: sandbox.document.body,
+    /** The window has its new width and has not told of it yet. */
+    resizedUntold: (innerWidth) => {
+      sandbox.innerWidth = innerWidth;
+    },
     /** The window changes its size. */
-    resizeWindow: () => resizeHandlers.forEach((fn) => fn({})),
+    resizeWindow: (innerWidth) => {
+      if (innerWidth) sandbox.innerWidth = innerWidth;
+      resizeHandlers.forEach((fn) => fn({}));
+    },
     fetchCalls,
     setFetchResponder: (fn) => {
       fetchResponder = fn;
@@ -408,7 +424,7 @@ export function loadBundle(opts = {}) {
      * channel — every other message there belongs to the renderer.
      */
     postFromFrame: (frameId, msg) => {
-      const frame = elementsById.get(frameId);
+      const frame = opts.dom ? sandbox.document.getElementById(frameId) : elementsById.get(frameId);
       assert.ok(frame && frame.contentWindow, `frame ${frameId} has no contentWindow`);
       const cloned = JSON.parse(JSON.stringify(msg));
       for (const fn of handlers.slice()) {

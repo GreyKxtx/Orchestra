@@ -274,7 +274,7 @@
       move: () => app.move(),
       /**
        * One project's settings, read from the server when first asked for.
-       * @param {string} id @returns {{ready: Promise<any>, get: (key: string, fallback: string) => string, set: (key: string, value: string) => void}}
+       * @param {string} id @returns {{ready: Promise<any>, read: () => Promise<boolean>, get: (key: string, fallback: string) => string, set: (key: string, value: string) => void}}
        */
       project(id) {
         let scope = projects.get(id);

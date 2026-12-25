@@ -1,27 +1,19 @@
   // The terminal belongs to the current browser session, never to the model.
-  function workspaceControls(node, action, chrome, changes, closePanel) {
+  function workspaceControls(node, action) {
     const rail = document.getElementById("project-rail");
     const nav = node("div", "desk-nav");
     const sample = action("play", i18n("studio.demo"), openAgentReplay, true);
     document.querySelector(".start-brand")?.append(sample);
-    const shortcuts = node("div", "desk-shortcuts");
     const dock = node("section", "desk-terminal");
-    dock.hidden = true;
     const bar = node("div", "desk-bar");
     const hostEl = node("div", "desk-console");
-    dock.append(bar, hostEl);
-    document.getElementById("app").append(dock);
+    // Stands where the shell will be while there is none.
+    const start = node("div", "desk-start");
+    dock.append(bar, start, hostEl);
     rail.prepend(nav);
-    chrome.append(shortcuts);
-    const options = composerOptions(node, action);
     const shellPath = node("span", "desk-shell-path");
     const tool = node("div", "desk-shell-label");
-    const quality = action("activity", "", () => {
-      closePanel();
-      showGraphView();
-      if (!graphCheckOpen) toggleGraphCheck();
-      else if (!graphCheckReport()) void runGraphCheck();
-    });
+    const quality = action("activity", "", () => panel.open("map", { check: true }));
     quality.classList.add("desk-quality");
     const details = node("div", "trust-panel");
     details.popover = "auto";
@@ -35,7 +27,6 @@
     });
     trust.classList.add("desk-trust");
     trust.popoverTargetElement = details;
-    const git = action("git", "", changes);
     function context() {
       const project = known.find(p => p.id === currentProjectId);
       shellPath.textContent = project?.name || "";
@@ -47,7 +38,9 @@
       quality.title = i18n("desk.quality") + " · " + shellPath.textContent;
       quality.setAttribute("aria-label", quality.title);
     }
-    let socket, terminal, observer, terminalButton;
+    let socket, terminal, observer;
+    /** Fit the live terminal to its box, and tell its program. */
+    let size = () => {};
 
     function reset() {
       details.hidePopover?.();
@@ -55,11 +48,11 @@
       socket?.close();
       terminal?.dispose();
       socket = terminal = observer = null;
+      size = () => {};
       hostEl.replaceChildren();
-      dock.hidden = true;
-      dock.classList.remove("desk-tall");
-      options.close();
-      terminalButton?.setAttribute("aria-expanded", "false");
+      delete dock.dataset.state;
+      start.hidden = false;
+      UI.closeIn(document.getElementById("composer"));
     }
 
     // The terminal paints on its own canvas, so it is handed the colours and
@@ -75,6 +68,7 @@
     window.matchMedia?.("(prefers-color-scheme: dark)").addEventListener?.("change", recolour);
 
     function startTerminal() {
+      start.hidden = true;
       const term = new window.Terminal({
         cursorBlink: true, fontFamily: "monospace",
         fontSize: 14, lineHeight: 1.32, scrollback: 4000,
@@ -86,11 +80,13 @@
       const fit = new window.FitAddon.FitAddon();
       term.loadAddon(fit);
       term.open(hostEl);
+      stylesAsRules(term);
       // The terminal measures one letter to lay out its cells, so the face is
-      // named only once it is there to be measured.
-      document.fonts?.load?.('14px "Geist Mono"').then(() => {
-        if (terminal !== term) return;
-        term.options.fontFamily = getComputedStyle(document.documentElement).getPropertyValue("--mono").trim();
+      // named only once it is there to be measured, and only on screen: out of
+      // sight a letter has no size. The sample asks for the Cyrillic too.
+      let face = "";
+      document.fonts?.load?.('14px "Geist Mono"', "mж").then(() => {
+        face = getComputedStyle(document.documentElement).getPropertyValue("--mono").trim();
         size();
       }).catch(() => {});
       const url = new URL(socketURL(currentProjectId));
@@ -98,12 +94,14 @@
       const ws = new WebSocket(url.href);
       socket = ws;
       ws.binaryType = "arraybuffer";
-      const size = () => {
-        if (dock.hidden || terminal !== term) return;
+      size = () => {
+        // Out of sight it has no size to be fitted to.
+        if (panel.current() !== "terminal" || terminal !== term) return;
+        if (face) term.options.fontFamily = face;
         fit.fit();
         if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ cols: term.cols, rows: term.rows }));
       };
-      observer = new ResizeObserver(size);
+      observer = new ResizeObserver(() => size());
       observer.observe(hostEl);
       let connected = false;
       ws.onopen = () => { connected = true; size(); if (terminal === term) dock.dataset.state = "live"; };
@@ -119,49 +117,50 @@
       term.onData(text => {
         if (ws.readyState === WebSocket.OPEN) ws.send(new TextEncoder().encode(text));
       });
-      term.attachCustomKeyEventHandler(e => !(e.ctrlKey && e.code === "Backquote"));
+      // The window's own keys go on to the page (44-panel.js says which and why).
+      term.attachCustomKeyEventHandler(e => !panel.hotkey(e));
     }
 
-    function toggleTerminal() {
+    function useTerminal() {
       if (!currentProjectId) return;
-      dock.hidden = !dock.hidden;
-      terminalButton.setAttribute("aria-expanded", String(!dock.hidden));
-      if (dock.hidden) return;
       if (!terminal) startTerminal();
       terminal.focus();
     }
 
+    panel.register({
+      id: "terminal",
+      icon: "terminal",
+      titleKey: "panel.terminal",
+      mount: (host) => host.append(dock),
+      // A shell is a program on the person's computer: a tab that was only
+      // remembered shows where to start it.
+      // A live one is fitted again: the panel, the window or the face may have
+      // changed while it was out of sight.
+      onShow: (_, { restored }) => { if (!restored) useTerminal(); size(); },
+      onClose: reset,
+    });
+
     function translate() {
       const btn = (icon, key, run) => action(icon, i18n(key), run, true);
-      options.translate();
       sample.title = i18n("studio.demo");
       sample.setAttribute("aria-label",sample.title);
       sample.querySelector("span").textContent = sample.title;
       const projects = node("div", "desk-caption", i18n("rail.workspaces_aria"));
       projects.append(action("plus", i18n("rail.add_workspace"), () => addProject()));
       nav.replaceChildren(
-        btn("compose", "chrome.new_chat", () => { setView("chat"); void newSessionIn(currentProjectId); }),
+        btn("compose", "chrome.new_chat", () => { panel.showChat(); void newSessionIn(currentProjectId); }),
         btn("play", "studio.demo", openAgentReplay),
         projects
       );
-      terminalButton = action("terminal", i18n("desk.terminal"), toggleTerminal);
-      terminalButton.setAttribute("aria-expanded", String(!dock.hidden));
-      git.title = i18n("desk.git");
-      git.setAttribute("aria-label", git.title);
-      shortcuts.replaceChildren(git, terminalButton);
+      start.replaceChildren(node("p", "", i18n("desk.start_note")), btn("play", "desk.start", useTerminal));
       tool.innerHTML = orchIconMarkup("terminal", {size:"md"});
       tool.append(node("strong","", /Win/.test(navigator.platform) ? "PowerShell" : i18n("studio.monitor")), shellPath);
-      bar.replaceChildren(tool,
-        action("expand", i18n("studio.fit"), () => dock.classList.toggle("desk-tall")),
-        action("reload", i18n("desk.restart"), () => { reset(); toggleTerminal(); }),
-        action("minus", i18n("desk.hide"), toggleTerminal),
-        action("close", i18n("desk.stop"), reset));
+      bar.replaceChildren(tool, node("span", "desk-shell-rights", i18n("desk.rights")), action("reload", i18n("desk.restart"), () => { reset(); useTerminal(); }));
       const gear = document.getElementById("rail-settings-btn");
       if (gear) gear.dataset.caption = i18n("chrome.settings");
       for (const [tab,key] of [[document.getElementById("view-chat-btn"),"chrome.view_chat"],
         [document.getElementById("view-subagents-btn"),"chrome.subagents"],
-        [document.getElementById("view-trajectory-btn"),"chrome.view_trajectory"],
-        [graphBtn,"graph.title"],[browserBtn,"browser.title"]]) {
+        [document.getElementById("view-trajectory-btn"),"chrome.view_trajectory"]]) {
         if (!tab) continue;
         tab.title = i18n(key);
         tab.setAttribute("aria-label",tab.title);
@@ -170,35 +169,43 @@
       if (children && !children.querySelector("svg")) children.insertAdjacentHTML?.("afterbegin", orchIconMarkup("task", {size:"md"}));
     }
 
-    document.addEventListener("keydown", e => {
-      if (e.defaultPrevented || !currentProjectId || document.getElementById("app").hidden) return;
-      if (e.ctrlKey && e.code === "Backquote" && !e.repeat) {
-        e.preventDefault();
-        toggleTerminal();
-      }
-    });
-    return { reset, translate, context, git, quality, trust };
+    return { reset, translate, context, quality, trust };
   }
 
   /**
-   * The sixteen colours a program names, readable on the terminal's ground in
-   * either theme. xterm.js could mend any colour itself, but it writes the
-   * mended one into a style attribute, which the page's policy drops.
+   * The colours the terminal is given: sixteen of its own, by the names
+   * xterm.js takes them under (tokens.css). Where one of them would not read on
+   * another, css/panel.css says so; xterm.js could mend them itself, but it
+   * writes the mended one into a style attribute, which the page's policy drops.
    * @param {(role: string) => string} read
    */
   function terminalTheme(read) {
-    const named = { red: "--destructive", green: "--success", yellow: "--warning", blue: "--syn-key",
-      magenta: "--syn-kw", cyan: "--syn-cyan", white: "--foreground", black: "--term-black" };
+    const named = {
+      black: "--term-black", red: "--term-red", green: "--term-green", yellow: "--term-yellow",
+      blue: "--term-blue", magenta: "--term-magenta", cyan: "--term-cyan", white: "--term-white",
+      brightBlack: "--term-bright-black", brightRed: "--term-bright-red", brightGreen: "--term-bright-green",
+      brightYellow: "--term-bright-yellow", brightBlue: "--term-bright-blue",
+      brightMagenta: "--term-bright-magenta", brightCyan: "--term-bright-cyan", brightWhite: "--term-bright-white",
+    };
     /** @type {Record<string, string>} */
     const theme = { background: read("--card"), foreground: read("--foreground"), cursor: read("--foreground"),
-      cursorAccent: read("--card"), selectionBackground: read("--input") };
-    for (const [name, role] of Object.entries(named)) {
-      theme[name] = theme["bright" + name[0].toUpperCase() + name.slice(1)] = read(role);
-    }
-    // Black is a dark colour, for labels printed on the others; bright black is
-    // the grey that quiet text is written in.
-    theme.brightBlack = read("--muted-foreground");
+      cursorAccent: read("--card"), selectionBackground: read("--input"), selectionForeground: read("--foreground") };
+    for (const [name, role] of Object.entries(named)) theme[name] = read(role);
     return theme;
+  }
+
+  /**
+   * xterm.js writes a colour of a cell's own (24 bits, a selection) as a style
+   * attribute, which the policy refuses with a message and drops; the same text
+   * set through the style object is allowed. It makes its cells with the page's
+   * document and not the one it is given, so the one place that writes them is
+   * replaced. The names are xterm's own, held by a test against static/xterm.js.
+   * @param {any} term an opened terminal
+   */
+  function stylesAsRules(term) {
+    const cells = term._core?._renderService?._renderer?.value?._rowFactory;
+    if (cells) cells._addStyle = (el, style) => { el.style.cssText += style + ";"; };
+    else console.warn("orchestra: xterm.js writes its cells' styles elsewhere now; colours of their own are lost");
   }
 
   /**
@@ -235,3 +242,4 @@
   // For the tests, as in 65-browser-panel.js.
   globalThis.__orchTerminalDocument = terminalDocument;
   globalThis.__orchTerminalColours = terminalTheme;
+  globalThis.__orchTerminalStyles = stylesAsRules;

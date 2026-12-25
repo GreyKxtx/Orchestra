@@ -950,14 +950,14 @@
       { passive: false }
     );
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && saView.selected) saSelect("");
+      // With a tab of its own the tree may be out of sight, its selection kept.
+      if (e.key === "Escape" && saView.selected && (!viewHost || viewHost.shown("subagents"))) saSelect("");
     });
     // A running agent's clock ticks while the tab is open; nothing runs
     // while it is not, or once every agent has finished.
     if (!saView.ticker) {
       saView.ticker = setInterval(() => {
-        const app = document.getElementById("app");
-        if (app && app.dataset && app.dataset.view === "subagents" && subagents.some(saBusy)) renderSubagents();
+        if (viewUp("subagents") && subagents.some(saBusy)) renderSubagents();
       }, 1000);
       if (saView.ticker && typeof saView.ticker.unref === "function") saView.ticker.unref();
     }
@@ -1726,8 +1726,8 @@
     viewSubagentsBtn.classList.toggle("hidden", n === 0);
     viewSubagentsBtn.classList.toggle("has-running", running);
     if (subagentsCountEl) subagentsCountEl.textContent = n ? String(n) : "";
-    const app = document.getElementById("app");
-    if (!n && app && app.dataset && app.dataset.view === "subagents") setView("chat");
+    if (viewHost) viewHost.agents(n, running);
+    else if (!n && viewUp("subagents")) setView("chat");
   }
 
   /** "2 running · 5 done · 1 unfinished · 1 failed", the parts there are. */
@@ -1882,43 +1882,57 @@
     system: "#8b8b8b", // grey
     tools: "#a78bfa", // purple
     project_doc: "#34d399", // green
+    memory: "#2dd4bf", // teal
     rules: "#34d399", // an older core's project_doc and memory
     skills: "#fbbf24", // orange
+    agents: "#f97316", // deep orange
+    files: "#818cf8", // indigo
+    commands: "#c4b5a0", // sand
+    web: "#22d3ee", // cyan
+    summary: "#fda4af", // light pink
     messages: "#f472b6", // pink
     conversation: "#f472b6", // an older core's whole history
     completion: "#60a5fa", // blue
     reserved: "#4a4a4a", // dark grey
   };
 
+  /** The parts the catalogue names; any other keeps the core's own label. */
+  const CTX_PARTS = ["system", "tools", "project_doc", "memory", "rules", "skills", "agents", "files", "commands", "web",
+    "summary", "messages", "conversation"];
+
   /**
-   * Rows for the context popover. Uses the agent's per-category breakdown when
-   * available; the messages row (an older core's conversation) absorbs the
-   * difference between the real prompt total and the other categories so the
-   * numbers always add up.
+   * What the prompt is made of, adding up to its size exactly. The core counts
+   * the parts by their bytes and the provider counts tokens, so once there is a
+   * measurement the parts are shares of it.
+   * @returns {{ key: string, label: string, tokens: number }[]}
    */
-  function contextRowsData() {
+  function contextParts() {
     const used = ctxState.prompt;
-    const bd = Array.isArray(ctxState.breakdown) ? ctxState.breakdown : [];
-    const rows = [];
-    if (bd.length > 0) {
-      let fixedSum = 0;
-      let talk = null;
-      bd.forEach((c) => {
-        if (c.key === "messages" || c.key === "conversation") {
-          talk = c;
-        } else {
-          fixedSum += c.tokens;
-          rows.push({ key: c.key, label: c.label || c.key, tokens: c.tokens });
-        }
-      });
-      let tokens = talk ? talk.tokens : 0;
-      if (used > 0) {
-        tokens = Math.max(tokens, used - fixedSum);
-      }
-      rows.push({ key: "messages", label: i18n("ctx.row.conversation"), tokens: Math.max(0, tokens) });
-    } else if (used > 0) {
-      rows.push({ key: "conversation", label: i18n("ctx.row.prompt"), tokens: used });
+    const parts = (Array.isArray(ctxState.breakdown) ? ctxState.breakdown : []).filter((c) => c.tokens > 0);
+    if (used <= 0) return [];
+    if (!parts.length) return [{ key: "whole", label: i18n("ctx.row.prompt"), tokens: used }];
+    const sum = parts.reduce((n, c) => n + c.tokens, 0);
+    let seen = 0;
+    let given = 0;
+    // One row for one name: a part nobody knows and "other" are the same to a reader.
+    /** @type {Map<string, { key: string, label: string, tokens: number }>} */
+    const rows = new Map();
+    for (const c of parts) {
+      seen += c.tokens;
+      const upTo = Math.round((seen / sum) * used);
+      const tokens = upTo - given;
+      given = upTo;
+      const label = CTX_PARTS.includes(c.key) ? i18n("ctx.part." + c.key) : c.label || i18n("ctx.part.other");
+      const row = rows.get(c.key + label);
+      if (row) row.tokens += tokens;
+      else rows.set(c.key + label, { key: c.key, label, tokens });
     }
+    return [...rows.values()];
+  }
+
+  /** Rows for the context popover: the prompt's parts and the last answer. */
+  function contextRowsData() {
+    const rows = contextParts();
     if (ctxState.completion > 0) {
       rows.push({ key: "completion", label: i18n("ctx.row.completion"), tokens: ctxState.completion });
     }
@@ -1933,12 +1947,14 @@
       contextRingFill.style.setProperty("--ctx-pct", String(pct));
     }
     if (ctxPct) {
-      ctxPct.textContent = used > 0 ? `${pct}% full` : "—";
+      ctxPct.textContent = used > 0 && ctxState.limitKnown ? i18n("ctx.pct_full", { n: pct }) : "—";
     }
     if (ctxSummary) {
       const est = ctxState.estimated ? "~" : "";
       ctxSummary.textContent =
-        used > 0 ? `${est}${formatTok(used)} / ${formatTok(limit)} tokens` : `Up to ${formatTok(limit)} tokens`;
+        used > 0
+          ? i18n("ctx.used_of", { used: est + formatTok(used), limit: formatTok(limit) })
+          : i18n("ctx.up_to", { limit: formatTok(limit) });
     }
     const rows = contextRowsData();
     if (ctxBar) {
@@ -1969,17 +1985,23 @@
         if (item.tokens <= 0 && item.key !== "reserved") return;
         const row = document.createElement("div");
         row.className = "ctx-row";
-        row.innerHTML = `<span class="ctx-swatch"></span><span class="ctx-row-label">${item.label}</span><span class="ctx-row-val">${formatTok(item.tokens)}</span>`;
+        const cell = (cls, text) => {
+          const span = document.createElement("span");
+          span.className = cls;
+          span.textContent = text;
+          row.appendChild(span);
+          return span;
+        };
         // The colour goes on through the CSSOM, never a style attribute in the
         // markup: both hosts serve this page under a CSP without
         // 'unsafe-inline', which drops one and left every swatch unpainted.
-        const swatch = row.querySelector(".ctx-swatch");
-        if (swatch) {
-          swatch.style.background = CTX_COLORS[item.key] || "#888888";
-        }
+        cell("ctx-swatch", "").style.background = CTX_COLORS[item.key] || "#888888";
+        cell("ctx-row-label", item.label);
+        cell("ctx-row-val", formatTok(item.tokens));
         ctxRows.appendChild(row);
       });
     }
+    composerMenus?.redraw();
   }
 
   function showContextPopover(show) {

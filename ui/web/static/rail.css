@@ -6,14 +6,14 @@
    leak that comment forbids.
 
    The parts themselves live in css/, one file each, and index.src.html links
-   them after this one: menu, start, map, panel, talk, composer. Where two of
+   them after this one: shell, menu, start, map, panel, talk, composer. Where two of
    them say the same thing about one element, the later link wins, so the order
    is part of the styles. */
 :root {
   /* The sidebar's width, dragged by the handle on its edge and remembered in
-     localStorage. A custom property so the handle can set one number and the
-     column, the media query below and the collapsed state all follow it. */
-  --rail-w: 312px;
+     the client's own settings (src/42-projects-chrome.js). A custom property, so
+     the handle sets one number and the column follows it. */
+  --rail-w: 282px; /* RAIL_OWN in 42-projects-chrome.js */
   /* The strip of workspace tiles down the sidebar's left edge, and the tile
      itself. The strip is wider than the tile by the room a label under it
      needs: seven or eight characters of a folder name at 10.5px. */
@@ -48,27 +48,19 @@ body {
 
 /* ---- the header, on the web ------------------------------------------- */
 /* Everything that names or switches a chat has its home in the sidebar now:
-   the brand, the open project's name, the session tabs, the two session
-   buttons and the gear. The markup stays (chat-src looks these ids up and
-   the renderer keeps painting the tabs, exactly as it does for the VS Code
-   panel) but the page must not show two of each. What the header keeps is
-   the view switch — Chat, Trajectory, Graph — and the status hint: the one
-   thing the sidebar cannot say is which view of the open chat is on screen.
-   The tabs and the "project / chat" breadcrumb were the last to go; the
-   owner's read was that with chats switched in the sidebar they said the
-   same thing twice. */
+   the brand, the open project's name, the two session buttons and the gear.
+   The markup stays (chat-src looks these ids up), but the page must not show
+   two of each. The header keeps the open chats, until the menu lists them as
+   its own, and the status hint. */
 
 #session-new-btn,
 #session-history-btn,
 #settings-btn,
 #top-accent,
-#chrome-brand,
-#session-tabs {
+#chrome-brand {
   display: none;
 }
 
-/* With the tabs gone the view switch is the header's first thing: it starts
-   where the transcript's content starts, and the hint goes to the far end. */
 #chrome-inner {
   padding-left: 10px;
 }
@@ -149,14 +141,6 @@ body {
   background: transparent;
 }
 
-/* ---- large screens ----------------------------------------------------- */
-/* The type is sized for a wide window already; only the column widens. */
-@media (min-width: 1500px) {
-  :root {
-    --rail-w: 340px;
-  }
-}
-
 /* ---- the open workspace, named in the chat's header --------------------- */
 /* Written beside the logo by paintChromeProject. Small caps rather than a
    title: it is a label saying where you are, not a heading. */
@@ -190,22 +174,10 @@ body {
   display: none;
 }
 
-/* While dragging, the pointer owns the window: without this every pass over
-   the transcript selects text and the cursor flickers between the two panes. */
-body[data-rail-drag="true"] {
-  cursor: col-resize;
-  user-select: none;
-}
-
 /* It carries display:flex, so hiding it needs a rule and not just the
    attribute; the sidebar's own is in css/menu.css. */
 #app[hidden] {
   display: none;
-}
-
-#app[data-loading="true"] .view-switch {
-  opacity: 0.5;
-  pointer-events: none;
 }
 
 /* The button the menu, the header and the panels share. */
@@ -216,8 +188,7 @@ body[data-rail-drag="true"] {
 }
 .wf-action svg { flex: none; }
 .wf-action kbd { font: inherit; color: var(--muted-foreground); font-size: 11px; }
-.wf-action:hover, .wf-toggle[aria-expanded=true] { background: var(--surface-2); color: var(--fg); }
-.wf-toggle { margin: 0 12px 0 auto; }
+.wf-action:hover { background: var(--surface-2); color: var(--fg); }
 /* What the UI kit shows (src/04-ui-kit.js). Over the settings dialog and the
    lightbox: either may be what it was opened from. */
 .ui-popup {
@@ -269,27 +240,11 @@ body[data-rail-drag="true"] {
   cursor: pointer;
 }
 .ui-toast-action:focus-visible { outline: 1px solid var(--fg-dim); outline-offset: 3px; border-radius: 4px; }
-@media (max-width: 760px) {
-  .wf-toggle span { display: none; }
-  .wf-toggle { margin-right: 2px; }
-}
 
-/* The desktop layout: icon tabs in the header, a narrower sidebar. */
-:root { --rail-w: 268px; --desk-tint: var(--accent); }
-.desk-shortcuts .wf-action[aria-expanded=true] { background: var(--desk-tint); }
+/* The desktop layout. */
+:root { --desk-tint: var(--accent); }
 #chrome-inner { gap: 6px; }
-.desk-shortcuts { margin-right: 9px; display:flex; gap: 2px; }
-.wf-toggle { margin: 0; }
-#app .view-segment { border: 0; border-radius: 8px; height: 31px; padding: 0 11px; color: var(--fg-dim); font-size: 13px; }
-#app .view-segment[aria-selected=true] { color:var(--fg); background:var(--desk-tint); box-shadow:none; }
-#app .view-switch { gap: 2px; align-items: center; }
 #app #chrome-strip { border-bottom-color: var(--border-soft); }
-@media (max-width:760px) {
-  #app .view-segment { padding:0 6px; font-size:12px; }
-  .desk-shortcuts .wf-action,.wf-toggle { padding:5px; }
-  #chrome-inner { gap:1px; }
-}
-
 /* Movements more than one part uses. */
 @keyframes desk-arrive { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
 @keyframes desk-slide { from { opacity:.25; transform:translateX(9px); } to { opacity:1; transform:none; } }
@@ -298,26 +253,12 @@ body[data-rail-drag="true"] {
 @keyframes desk-diff { from { opacity:.2; transform:translateX(-5px); } to { opacity:1; transform:none; } }
 @keyframes desk-settle { 0% { color:var(--success); transform:scale(.85); } 44% { color:var(--success); transform:scale(1.12); } 100% { transform:none; } }
 @media (prefers-reduced-motion:no-preference) {
-  .wf-action, .view-segment { transition:background-color .14s,color .14s; }
+  .wf-action { transition:background-color .14s,color .14s; }
 }
 
-:root { --rail-w:282px; }
-#app .view-segment, #app .wf-toggle, .desk-shortcuts .wf-action { height:34px; width:36px; padding:0; justify-content:center; border-radius:10px; font-size:0; gap:0; }
-#app .view-segment svg, #app .wf-toggle svg, .desk-shortcuts svg { display:block; width:18px; height:18px; }
-#app .view-segment > span:not(.view-count) { display:none; }
-#app .view-segment:hover { background:var(--surface); }
-#app .view-segment[aria-selected=true],#app #chrome-inner button[aria-expanded=true] { background:var(--surface-2); color:var(--fg); }
 #app #chrome-inner { min-height:54px; }
-#view-subagents-btn { position:relative; }
-#view-subagents-btn .view-count { position:absolute; top:-2px; right:-3px; font-size:10px; }
-#app .desk-shortcuts { margin-right:13px; }
 #app .chrome-actions { min-width:0; flex-shrink:1; }
 #app .chrome-hint { text-overflow:ellipsis; overflow:hidden; white-space:nowrap; }
-@media(max-width:880px) {
-  #app #chrome-inner { padding:0 5px; }
-  #app .view-segment,#app .wf-toggle,.desk-shortcuts .wf-action { width:30px; }
-  #app .desk-shortcuts { margin-right:0; }
-}
 @keyframes studio-zoom { from { opacity:0; transform:translateY(8px) scale(.98); } }
 @keyframes studio-open { from { opacity:.15; transform:translateX(8px); } }
 @media(prefers-reduced-motion:no-preference) {

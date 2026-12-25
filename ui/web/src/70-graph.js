@@ -1,6 +1,6 @@
   // ---- the Graph view -------------------------------------------------------
   //
-  // A third segment beside Chat and Trajectory: the shape of the project, read
+  // A tab of the panel beside the chat: the shape of the project, read
   // from the code knowledge graph the core keeps (.orchestra/ckg.db, over
   // index.graph). The workspace sits in the middle with the files that answer
   // to no folder; every ring outwards is one more level of nesting, and a
@@ -10,12 +10,7 @@
   // selected, its neighbours and — for a file — its functions with the first
   // lines of each, read back with index.outline.
   //
-  // Built at runtime, like the project label in the header: everything inside
-  // #app is byte-identical with the VS Code webview's markup, and the editor
-  // has its own graph viewer. The shared switch (05f-trajectory.js) knows two
-  // views and stamps data-view on #app; this segment stamps "graph" the same
-  // way and follows the attribute back, so either side's click leaves exactly
-  // one segment selected.
+  // Built at runtime and web-only: the editor has its own graph viewer.
 
   const GRAPH_LEVEL = "file";
   /** Past this many drawn nodes the picture folds a level of nesting away. */
@@ -26,13 +21,6 @@
   const GRAPH_RING_MIN = 110;
   const GRAPH_RING_MAX = 460;
 
-  const graphApp = document.getElementById("app");
-  const graphSwitchEl = document.getElementById("view-switch");
-  const graphTrajectoryBtn = document.getElementById("view-trajectory-btn");
-  const graphChatBtn = document.getElementById("view-chat-btn");
-  const graphTrajectoryPane = document.getElementById("trajectory");
-
-  /** @type {any} */ let graphBtn = null;
   /** @type {any} */ let graphPane = null;
   /** @type {any} */ let graphStage = null;
   /** @type {any} */ let graphCanvas = null;
@@ -61,11 +49,8 @@
   let graphOpenSymbol = -1;
 
   function graphViewActive() {
-    return Boolean(graphApp && graphApp.dataset && graphApp.dataset.view === "graph");
+    return panel.current() === "map";
   }
-
-  /* The Graph segment's icon, at the size the other two segments use. */
-  const GRAPH_ICON = orchIconMarkup("graph", { size: "md" });
 
   /** One colour per language, so a ring of files says what it is made of. */
   const GRAPH_LANG_COLORS = {
@@ -113,34 +98,9 @@
   }
 
   function ensureGraphView() {
-    if (graphBtn || !graphApp || !graphSwitchEl || !graphSwitchEl.appendChild) {
-      return;
-    }
-    graphBtn = document.createElement("button");
-    graphBtn.type = "button";
-    graphBtn.className = "view-segment";
-    graphBtn.setAttribute("role", "tab");
-    graphBtn.setAttribute("aria-selected", "false");
-    // A fixed string, none of it from data.
-    graphBtn.innerHTML = GRAPH_ICON + escapeHtml(i18n("graph.title"));
-    graphBtn.addEventListener("click", () => showGraphView());
-    graphBtn.addEventListener("keydown", (e) => {
-      if (e.key === "ArrowLeft" && graphTrajectoryBtn && graphTrajectoryBtn.click) {
-        e.preventDefault();
-        graphTrajectoryBtn.click();
-        if (graphTrajectoryBtn.focus) graphTrajectoryBtn.focus();
-      }
-    });
-    if (graphTrajectoryBtn && graphTrajectoryBtn.parentNode === graphSwitchEl && graphSwitchEl.insertBefore) {
-      graphSwitchEl.insertBefore(graphBtn, graphTrajectoryBtn.nextSibling);
-    } else {
-      graphSwitchEl.appendChild(graphBtn);
-    }
-
+    if (graphPane) return;
     graphPane = document.createElement("div");
     graphPane.className = "graph-pane";
-    graphPane.setAttribute("role", "tabpanel");
-    graphPane.setAttribute("aria-label", i18n("graph.pane_aria"));
 
     const toolbar = document.createElement("div");
     toolbar.className = "graph-toolbar";
@@ -196,23 +156,13 @@
     body.append(graphStage, graphSideEl);
     graphPane.append(toolbar, body);
 
-    if (graphTrajectoryPane && graphTrajectoryPane.parentNode === graphApp && graphApp.insertBefore) {
-      graphApp.insertBefore(graphPane, graphTrajectoryPane.nextSibling);
-    } else {
-      graphApp.appendChild(graphPane);
-    }
     bindGraphCanvas();
     syncGraphControls();
     renderGraphSide();
 
-    if (typeof MutationObserver === "function" && graphApp.dataset) {
-      new MutationObserver(() => syncGraphSegment()).observe(graphApp, {
-        attributes: true,
-        attributeFilter: ["data-view"],
-      });
-    }
     if (typeof ResizeObserver === "function") {
-      new ResizeObserver(() => scheduleGraphDraw()).observe(graphPane);
+      // The stage, not the pane: the side beside it takes width of its own.
+      new ResizeObserver(() => scheduleGraphDraw()).observe(graphStage);
     }
   }
 
@@ -238,31 +188,6 @@
     return b;
   }
 
-  function showGraphView() {
-    ensureGraphView();
-    if (!graphApp || !graphApp.dataset) {
-      return;
-    }
-    graphApp.dataset.view = "graph";
-    syncGraphSegment();
-    void loadGraph(false);
-  }
-
-  /** One selected segment, whichever side stamped the view. */
-  function syncGraphSegment() {
-    const active = graphViewActive();
-    if (graphBtn && graphBtn.setAttribute) {
-      graphBtn.setAttribute("aria-selected", active ? "true" : "false");
-    }
-    if (active) {
-      for (const b of [graphChatBtn, graphTrajectoryBtn, document.getElementById("view-subagents-btn")]) {
-        if (b && b.setAttribute) b.setAttribute("aria-selected", "false");
-      }
-      void loadGraph(false);
-      scheduleGraphDraw();
-    }
-  }
-
   /** @param {number} by */
   function stepGraphDepth(by) {
     if (!graphTree) return;
@@ -276,18 +201,12 @@
 
   /**
    * Relabel what was built once, when the language changes. The view's chrome
-   * is created on first open and never rebuilt, so without this the segment
-   * and its tool buttons keep whichever language was in force back then.
+   * is created on first open and never rebuilt, so without this its
+   * tool buttons keep whichever language was in force back then.
    */
   function relabelGraphChrome() {
-    if (!graphBtn) {
-      return;
-    }
-    graphBtn.innerHTML = GRAPH_ICON + escapeHtml(i18n("graph.title"));
-    if (graphPane) {
-      graphPane.setAttribute("aria-label", i18n("graph.pane_aria"));
-      applyStaticI18n(graphPane);
-    }
+    if (!graphPane) return;
+    applyStaticI18n(graphPane);
     // After applyStaticI18n, which would otherwise undo the state-dependent
     // titles the two toggles carry.
     syncGraphControls();
@@ -697,6 +616,7 @@
       tx: keep ? keep.tx : 0,
       ty: keep ? keep.ty : 0,
       fitPending: !keep,
+      moved: keep ? keep.moved : false, // by the person: a new size leaves it there
     };
     graphHover = null;
     syncGraphControls();
@@ -720,6 +640,7 @@
     s.scale = Math.max(0.04, Math.min(2.5, Math.min((width - 32) / span, (height - 32) / span)));
     s.tx = width / 2;
     s.ty = height / 2;
+    s.moved = false;
   }
 
   function scheduleGraphDraw() {
@@ -740,6 +661,7 @@
     if (graphCanvas.width !== Math.floor(width * dpr) || graphCanvas.height !== Math.floor(height * dpr)) {
       graphCanvas.width = Math.floor(width * dpr);
       graphCanvas.height = Math.floor(height * dpr);
+      if (graphLayout && !graphLayout.moved) graphLayout.fitPending = true;
     }
     const ctx = graphCanvas.getContext("2d");
     if (!ctx) return;
@@ -988,6 +910,7 @@
         if (graphDrag.moved > 3) {
           graphLayout.tx += dx;
           graphLayout.ty += dy;
+          graphLayout.moved = true;
           graphCanvas.classList.add("dragging");
           showGraphCard(null);
           scheduleGraphDraw();
@@ -1030,6 +953,7 @@
         graphLayout.ty = p.sy - p.y * next;
         graphLayout.scale = next;
         graphLayout.fitPending = false;
+        graphLayout.moved = true;
         scheduleGraphDraw();
       },
       { passive: false }
@@ -1374,4 +1298,23 @@
     });
   }
 
-  ensureGraphView();
+  // The map as a tab of the panel (44-panel.js).
+  panel.register({
+    id: "map",
+    icon: "graph",
+    titleKey: "panel.map",
+    fixed: true,
+    mount(host) {
+      ensureGraphView();
+      host.append(graphPane);
+    },
+    /** @param {{check?: boolean}} [args] check: the project's state beside the map */
+    onShow(args) {
+      if (args?.check) {
+        if (!graphCheckOpen) toggleGraphCheck();
+        else if (!graphCheckReport()) void runGraphCheck();
+      }
+      void loadGraph(false);
+      scheduleGraphDraw();
+    },
+  });

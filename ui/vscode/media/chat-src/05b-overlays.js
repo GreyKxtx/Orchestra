@@ -130,13 +130,15 @@
   });
 
   // 1…9 picks the numbered option of the question on screen, unless the key is
-  // meant for a text field (the composer, the answer input).
+  // meant for a text field (the composer, the answer input) or for what stands
+  // beside the chat or over it.
   document.addEventListener("keydown", (ev) => {
     if (!overlay || overlay.classList.contains("hidden") || questionState.mode !== "question") return;
     if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.isComposing) return;
     const t = /** @type {HTMLElement | null} */ (ev.target);
     if (t && (t.tagName === "TEXTAREA" || t.tagName === "INPUT" || t.isContentEditable)) return;
     if (!/^[1-9]$/.test(ev.key)) return;
+    if (viewHost && !viewHost.chatKey(ev.target)) return;
     const btn = overlayOptions?.querySelectorAll("button")[Number(ev.key) - 1];
     if (btn) {
       ev.preventDefault();

@@ -208,6 +208,19 @@ export interface QueuedSendPreview {
   fileCount?: number;
 }
 
+/** What a running turn was sent with, and keeps to its end. */
+export interface TurnAccess {
+  sessionId: string;
+  projectId?: string;
+  title: string;
+  /** Its chat is the one on screen. */
+  here: boolean;
+  allowExec: boolean;
+  allowBrowser: boolean;
+  allowBrowserDrive: boolean;
+  allowBrowserEval: boolean;
+}
+
 /** Extension → Webview */
 export type HostToWebview =
   | { type: "status"; status: ConnectionStatus; detail?: string }
@@ -383,6 +396,8 @@ export type HostToWebview =
   | { type: "asksDropped" }
   | { type: "error"; message: string }
   | { type: "turnStart" }
+  /** The turns running now, in whichever chat: said when one starts or ends, and when another chat is opened. */
+  | { type: "turnAccess"; turns: TurnAccess[] }
   | { type: "turnComplete"; ok: boolean; queuedNext?: boolean }
   | { type: "queueUpdate"; items: QueuedSendPreview[] }
   | {
@@ -407,10 +422,19 @@ export type WebviewToHost =
       allowBrowserEval?: boolean;
       files?: ChatFileRef[];
     }
+  /** The access menu was changed: queued messages go out with no more than this. */
+  | {
+      type: "accessChanged";
+      allowExec: boolean;
+      allowBrowser: boolean;
+      allowBrowserDrive: boolean;
+      allowBrowserEval: boolean;
+    }
   | { type: "attach" }
   | { type: "listSessions" }
   | { type: "newSession" }
-  | { type: "openSession"; sessionId: string }
+  /** projectId: the browser client's, whose window holds several projects. */
+  | { type: "openSession"; sessionId: string; projectId?: string }
   | { type: "closeSession"; sessionId: string }
   | { type: "deleteSession"; sessionId: string }
   | { type: "listModels" }
@@ -437,7 +461,8 @@ export type WebviewToHost =
   | { type: "compactSession"; query?: string }
   | { type: "slashCommand"; cmd: string; arg?: string }
   | { type: "cancelQueuedSend"; id: string }
-  | { type: "cancelTurn" }
+  /** The open chat's turn, or the one named. */
+  | { type: "cancelTurn"; sessionId?: string; projectId?: string }
   | { type: "openFile"; path: string; focus?: boolean }
   | { type: "previewAttachment"; path: string; name?: string; kind?: string; focus?: boolean }
   | { type: "attachBytes"; name: string; mime?: string; dataBase64: string }

@@ -155,8 +155,8 @@ test("step usage and the agent's own estimate reach the context gauge; a worker'
   assert.equal(est.usage.source, "estimate");
   assert.deepEqual(
     est.usage.breakdown.map((r) => r.key),
-    ["system", "tools", "conversation"],
-    "a breakdown row without a key is dropped"
+    ["system", "tools", "conversation", "other"],
+    "a breakdown row without a key counts as other: dropped, the parts would not add up"
   );
   assert.equal(est.scope, undefined);
 
@@ -392,26 +392,25 @@ test("the context popover draws the parts by their names, one it does not know t
       { key: "messages", label: "Messages", tokens: 200 },
     ],
   });
-  // The messages take what the prompt holds beyond the parts.
+  // The parts are shares of the prompt: they add up to its 900.
   assert.deepEqual(rows.slice(0, -1), [
-    ["System prompt", "100"],
-    ["Project instructions", "50"],
-    ["Files", "300"],
-    ["Something new", "40"],
-    ["no_label", "10"],
-    ["Conversation", "400"],
+    ["Agent instructions", "129"],
+    ["Project instructions", "64"],
+    ["Files read", "386"],
+    ["Something new", "51"],
+    ["Other", "13"],
+    ["Messages and answers", "257"],
   ]);
   assert.equal(rows.length, 7, "the reserved row and nothing else: " + JSON.stringify(rows));
 });
 
-test("before anything is said the conversation row has the name it keeps", async () => {
+test("before anything is said there is no row for the conversation", async () => {
   const rows = await contextRows({
     prompt_tokens: 900,
     breakdown: [{ key: "files", label: "Files", tokens: 300 }],
   });
   assert.deepEqual(rows.slice(0, -1), [
-    ["Files", "300"],
-    ["Conversation", "600"],
+    ["Files read", "900"],
   ]);
 });
 
@@ -424,7 +423,7 @@ test("the context popover still draws the one conversation row of an older core"
     ],
   });
   assert.deepEqual(rows.slice(0, -1), [
-    ["Memory & rules", "100"],
-    ["Conversation", "800"],
+    ["Memory and rules", "300"],
+    ["Conversation", "600"],
   ]);
 });

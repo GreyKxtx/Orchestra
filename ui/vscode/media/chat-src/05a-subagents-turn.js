@@ -320,7 +320,7 @@
 
   /** @param {string} id */
   function modeName(id) {
-    return (MODES.find((m) => m.id === id) || { label: id }).label;
+    return MODES.some((m) => m.id === id) ? i18n("mode.name." + id) : id;
   }
 
   /** @returns {HTMLElement | null} */
@@ -564,7 +564,7 @@
   function isDiffReviewKey(e) {
     if (!pendingExpanded || !pendingState.diff.length || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return false;
     const view = appViewEl?.dataset.view;
-    if (view && view !== "chat") return false;
+    if (viewHost ? !viewHost.chatKey(e.target) : view && view !== "chat") return false;
     const on = (/** @type {string} */ what) => Boolean(/** @type {Element} */ (e.target)?.closest?.(what));
     return !on("input, textarea, select, [contenteditable]") && (e.key !== "Enter" || !on("button, a, [role=\"button\"]"));
   }

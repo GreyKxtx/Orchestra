@@ -76,12 +76,14 @@
           void addProject();
         } else if (add.dataset.railAction === "new-session") {
           void newSessionIn(add.dataset.projectId || "");
+          if (railAlone()) panel.showChat();
         }
         return;
       }
       const row = ev.target && ev.target.closest ? ev.target.closest(".rail-session") : null;
       if (row) {
         void openSessionRow(row.dataset.projectId || "", row.dataset.sessionId || "");
+        if (railAlone()) panel.showChat();
         return;
       }
       const chip = ev.target && ev.target.closest ? ev.target.closest(".project-chip") : null;
@@ -92,9 +94,7 @@
       if (projectId === currentProjectId) {
         // Already on screen. The one useful thing the click can do is bring
         // the chats back if the sidebar was folded to the strip.
-        if (railCollapsed()) {
-          chooseRail(0, false);
-        }
+        showRail(true);
         return;
       }
       void switchProject(projectId);
@@ -201,179 +201,104 @@
 
   // ---- the sidebar's width ------------------------------------------------
   //
-  // Dragging its edge sets the width; clicking the edge folds the pane away
-  // and back — the strip of tiles stays either way (css/menu.css draws the folded
-  // state at the strip's width). Both are remembered, because a width you
-  // have to set again on every launch is not a width you have set.
+  // Its edge is dragged and its button folds it: the strip of projects stays
+  // (css/menu.css draws the folded state at the strip's width). Both are
+  // remembered, because a width you have to set again on every launch is not a
+  // width you have set. In a window with room for one thing at a time the whole
+  // of it goes away, and comes over the chat when asked for.
 
-  /** Narrower than this and, past the 74px strip, a chat title has nowhere to go. */
-  const RAIL_MIN = 236;
-  /** Wider than this and the sidebar is competing with the transcript. */
-  const RAIL_MAX = 520;
-  /** Dragged below this, the sidebar folds rather than becoming unusable. */
-  const RAIL_FOLD_AT = 150;
+  const RAIL_MIN = 208;
+  const RAIL_MAX = 420;
+  /** --rail-w in rail.css: the width nobody has chosen. */
+  const RAIL_OWN = 282;
 
   const railColumn = document.getElementById("project-rail");
   const railResizer = document.getElementById("rail-resizer");
+  const railFold = document.getElementById("rail-fold");
+
+  /** What the chat and the panel leave of the window (44-panel.js). */
+  let railMost = RAIL_MAX;
 
   /** @param {number} px */
   function clampRailWidth(px) {
     return Math.max(RAIL_MIN, Math.min(RAIL_MAX, Math.round(px)));
   }
 
-  /** @returns {{width: number, collapsed: boolean}} */
-  function savedRail() {
+  /** The width the person has set, or the sidebar's own. */
+  function railWidth() {
     const width = parseInt(prefs.get("railWidth", ""), 10);
-    const collapsed = prefs.get("railCollapsed", "0") === "1";
-    return { width: isFinite(width) && width > 0 ? clampRailWidth(width) : 0, collapsed };
+    return isFinite(width) && width > 0 ? clampRailWidth(width) : RAIL_OWN;
   }
 
   /**
    * Draw the sidebar. Saving it is chooseRail's, for the same reason as the
    * theme's.
-   * @param {number} width 0 keeps whatever width is set — pass one only when
-   *   changing it, so folding and unfolding never lose the dragged size.
    * @param {boolean} collapsed
    */
-  function applyRail(width, collapsed) {
-    const root = document.documentElement;
-    if (width && root && root.style && root.style.setProperty) {
-      root.style.setProperty("--rail-w", width + "px");
+  function applyRail(collapsed) {
+    document.documentElement?.style?.setProperty("--rail-w", railWidth() + "px");
+    for (const el of [railColumn, railResizer]) {
+      if (el) el.dataset.collapsed = collapsed ? "true" : "false";
     }
-    if (railColumn) {
-      railColumn.dataset.collapsed = collapsed ? "true" : "false";
-    }
-    if (railResizer) {
-      railResizer.dataset.collapsed = collapsed ? "true" : "false";
-      if (railResizer.setAttribute) {
-        railResizer.setAttribute("aria-label", i18n(collapsed ? "rail.show" : "rail.width"));
-      }
-    }
-  }
-
-  /** @param {number} width @param {boolean} collapsed */
-  function chooseRail(width, collapsed) {
-    applyRail(width, collapsed);
-    if (width) {
-      prefs.set("railWidth", String(width));
-    }
-    prefs.set("railCollapsed", collapsed ? "1" : "0");
   }
 
   function railCollapsed() {
     return Boolean(railColumn && railColumn.dataset && railColumn.dataset.collapsed === "true");
   }
 
-  /** The width the sidebar has right now, dragged or default. */
-  function railWidthNow() {
-    if (railColumn && railColumn.getBoundingClientRect) {
-      const w = railColumn.getBoundingClientRect().width;
-      if (w > 1) {
-        return clampRailWidth(w);
-      }
+  /** Room for one thing at a time (panelFit). */
+  const railAlone = () => document.documentElement?.dataset?.fit === "single";
+
+  /** Whether the sidebar is there with its chats, and not only its strip. */
+  function railShown() {
+    return railAlone() ? railColumn?.dataset.over === "true" : !railCollapsed();
+  }
+
+  /** @param {boolean} on */
+  function showRail(on) {
+    if (on === railShown()) return;
+    const held = document.activeElement;
+    const unfold = document.querySelector(".sh-menu");
+    if (railAlone()) {
+      if (on) panel.toggle(false);
+      panel.menuMoves(() => (railColumn.dataset.over = String(on)));
+    } else {
+      panel.menuMoves(() => applyRail(!on));
+      prefs.set("railCollapsed", on ? "0" : "1");
     }
-    return savedRail().width || 312;
+    // The button that was pressed is the one that is gone now.
+    if (held && (held === unfold || held === railFold)) (on ? railFold : unfold)?.focus();
   }
 
-  {
-    const start = savedRail();
-    applyRail(start.width, start.collapsed);
+  /** The panel takes the window: a sidebar lying over it goes. */
+  function putMenuAway() {
+    if (railColumn) railColumn.dataset.over = "false";
   }
 
-  if (railResizer && railResizer.addEventListener && railColumn) {
-    let dragging = false;
-    let moved = false;
-    let originLeft = 0;
-    let startX = 0;
+  applyRail(prefs.get("railCollapsed", "0") === "1");
+  railFold?.addEventListener?.("click", () => showRail(false));
 
-    const endDrag = () => {
-      if (!dragging) {
-        return;
-      }
-      dragging = false;
-      railResizer.dataset.dragging = "false";
-      if (document.body && document.body.dataset) {
-        document.body.dataset.railDrag = "false";
-      }
-      // A press that never moved is a click, and a click folds. Doing this on
-      // pointerup rather than on "click" keeps the two gestures from both
-      // firing off one press.
-      if (!moved) {
-        chooseRail(0, !railCollapsed());
-      }
-    };
+  /** @param {number} px 0 for the sidebar's own width */
+  function setRailWidth(px) {
+    prefs.set("railWidth", px ? String(clampRailWidth(px)) : "");
+    applyRail(railCollapsed());
+    panel.layout();
+  }
 
-    railResizer.addEventListener("pointerdown", (ev) => {
-      if (ev.button !== undefined && ev.button !== 0) {
-        return;
-      }
-      dragging = true;
-      moved = false;
-      const box = railColumn.getBoundingClientRect ? railColumn.getBoundingClientRect() : null;
-      originLeft = box ? box.left : 0;
-      startX = ev.clientX;
-      railResizer.dataset.dragging = "true";
-      if (document.body && document.body.dataset) {
-        document.body.dataset.railDrag = "true";
-      }
-      if (railResizer.setPointerCapture && ev.pointerId !== undefined) {
-        // Capture, or the drag dies the moment the pointer crosses into the
-        // transcript — which is where every useful drag goes.
-        try {
-          railResizer.setPointerCapture(ev.pointerId);
-        } catch (e) {
-          // Not fatal: the listeners below still fire while the button is down.
-        }
-      }
-      if (ev.preventDefault) {
-        ev.preventDefault();
-      }
-    });
+  const railEdge = railResizer?.setAttribute
+    ? UI.grip(railResizer, {
+        side: 1,
+        get: () => Math.min(railWidth(), railMost),
+        range: () => ({ min: RAIL_MIN, max: railMost }),
+        set: setRailWidth,
+        reset: () => setRailWidth(0),
+      })
+    : null;
 
-    railResizer.addEventListener("pointermove", (ev) => {
-      if (!dragging) {
-        return;
-      }
-      const want = ev.clientX - originLeft;
-      // Measured against where the press landed, not against the current
-      // width: folded, the pointer starts a whole sidebar away from the width
-      // it would set, and any jitter would then read as a drag and swallow
-      // the click that was meant to unfold it.
-      if (Math.abs(ev.clientX - startX) > 3) {
-        moved = true;
-      }
-      if (!moved) {
-        return;
-      }
-      if (want < RAIL_FOLD_AT) {
-        // Dragged shut. The width is left alone, so letting go and clicking
-        // the edge again brings back the size that was there before.
-        chooseRail(0, true);
-        return;
-      }
-      chooseRail(clampRailWidth(want), false);
-    });
-
-    railResizer.addEventListener("pointerup", endDrag);
-    railResizer.addEventListener("pointercancel", endDrag);
-
-    // The same two gestures from the keyboard, since the handle is focusable.
-    railResizer.addEventListener("keydown", (ev) => {
-      const key = ev.key;
-      if (key === "Enter" || key === " " || key === "Spacebar") {
-        chooseRail(0, !railCollapsed());
-      } else if (key === "ArrowLeft") {
-        const next = railWidthNow() - 24;
-        chooseRail(next < RAIL_FOLD_AT ? 0 : clampRailWidth(next), next < RAIL_FOLD_AT);
-      } else if (key === "ArrowRight") {
-        chooseRail(clampRailWidth(railWidthNow() + 24), false);
-      } else {
-        return;
-      }
-      if (ev.preventDefault) {
-        ev.preventDefault();
-      }
-    });
+  /** @param {number} most */
+  function limitRail(most) {
+    railMost = Math.min(RAIL_MAX, most);
+    railEdge?.refresh();
   }
 
   const railSettingsBtn = document.getElementById("rail-settings-btn");

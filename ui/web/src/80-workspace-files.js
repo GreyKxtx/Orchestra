@@ -1,9 +1,8 @@
   // A read-only companion to the chat. Both requests go through the active
   // project's tool permissions, just like the composer's @ picker.
   const workspaceFiles = (() => {
-    const chrome = document.getElementById("chrome-inner");
     const composer = document.getElementById("composer-wrap");
-    if (!chrome?.append || !composer?.prepend) return { sync() {}, preview() {} };
+    if (!composer?.prepend) return { sync() {}, preview() {} };
 
     function node(tag, cls, text) {
       const el = document.createElement(tag);
@@ -22,22 +21,18 @@
       return b;
     }
 
-    const panel = node("aside", "wf-panel");
-    panel.hidden = true;
-    panel.id = "workspace-files";
-    document.body.append(panel);
-    const toggle = node("button", "wf-action wf-toggle");
-    toggle.type = "button";
-    toggle.setAttribute("aria-controls", panel.id);
-    toggle.addEventListener("click", () => panel.hidden || gitOpen ? browse() : close());
-    chrome.append(toggle);
+    const view = node("div", "wf-panel");
+    const review = node("div", "wf-panel");
     const welcome = node("div", "wf-welcome");
     composer.prepend(welcome);
     const tabs = new Map();
-    let gitOpen = false;
-    const desk = workspaceControls(node, action, chrome, () => gitOpen ? close() : changes(), close);
+    const desk = workspaceControls(node, action);
 
     let project, language, request = 0, files = null, folder = "", query = "", path = "";
+    /** Whether the view holds what it should; if not, it is drawn when shown. */
+    let drawn = false;
+    /** The same for the changes: what was read may not be so any more. */
+    let read = false, reading = 0;
     const search = node("input", "wf-search");
     search.type = "search";
     const list = node("div", "wf-list");
@@ -64,66 +59,85 @@
         if (graphCheckOpen && graphViewActive()) renderGraphSide();
         tabs.clear();
         desk.reset();
-        close();
+        clear();
       }
       if (language === currentUiLang()) return;
       language = currentUiLang();
       desk.translate();
-      panel.setAttribute("aria-label", i18n("files.title"));
-      toggle.title = i18n("files.open") + " (Ctrl+P)";
-      toggle.innerHTML = orchIconMarkup("folder", { size: "md" });
-      toggle.setAttribute("aria-label",i18n("files.title"));
       search.placeholder = i18n("files.search");
       search.setAttribute("aria-label", search.placeholder);
       const logo = node("div", "studio-mark");
       logo.innerHTML = mark("idle");
       welcome.replaceChildren(logo,node("h2", "", i18n("files.home")));
-      if (!panel.hidden) gitOpen ? changes() : path ? preview(path) : browse(folder);
+      drawn = read = false;
+      review.replaceChildren();
+      redraw();
     }
 
-    function close() {
-      gitOpen = false;
-      desk.git.setAttribute("aria-expanded", "false");
+    /** The project changed: nothing of the last one stays, answers to come included. */
+    function clear() {
       request++;
-      if (panel.contains(document.activeElement)) toggle.focus();
-      panel.hidden = true;
-      panel.classList.remove("wf-wide");
-      panel.replaceChildren();
+      reading++;
+      drawn = read = false;
+      view.replaceChildren();
+      review.replaceChildren();
       list.replaceChildren();
-      toggle.setAttribute("aria-expanded", "false");
       files = null;
       search.value = folder = path = query = "";
     }
 
+    /** A patch that is open is being read: the list waits until it is folded. */
+    const reviewing = () => Boolean(review.querySelector('[aria-expanded="true"]'));
+
+    /** Draw what is in front and no longer holds. */
+    function redraw() {
+      // A core that is still starting says "ready" when there is someone to ask.
+      if (!composerConn()?.isOpen()) return;
+      if (panel.current() === "files" && !drawn) path ? preview(path) : browse(folder, false, false);
+      if (panel.current() === "changes" && !read && !reviewing()) changes();
+    }
+
+    panel.register({
+      id: "changes",
+      icon: "diff",
+      titleKey: "panel.changes",
+      fixed: true,
+      mount: (host) => host.append(review),
+      onShow: redraw,
+    });
+    panel.register({
+      id: "files",
+      icon: "folder",
+      titleKey: "files.title",
+      mount: (host) => host.append(view),
+      /** @param {{file?: string, line?: number, find?: boolean}} [args] a file to read, or the search to type in */
+      onShow(args) {
+        if (args?.file) preview(args.file, args.line);
+        else if (args?.find) browse();
+        else redraw();
+      },
+    });
+
+    // The connection came up, or the agent has just written: what was read of
+    // the changes may be old.
+    window.addEventListener("message", (e) => {
+      const type = e.data?.type;
+      if (type !== "ready" && type !== "turnComplete" && type !== "pendingCleared") return;
+      read = false;
+      redraw();
+    });
+    review.addEventListener("click", redraw);
+
     function header(title, back, reload) {
-      if (document.getElementById("app").dataset.view === "browser") setView("chat");
-      desk.git.setAttribute("aria-expanded", "false");
-      gitOpen = false;
-      panel.hidden = false;
-      toggle.setAttribute("aria-expanded", "true");
+      drawn = true;
       const bar = node("div", "wf-head");
-      if (!path) panel.classList.remove("wf-wide");
       if (back) bar.append(action("arrow-left", i18n("files.title"), back));
       const location = path ? path.split("/").slice(0,-1).join("  /  ") : "";
       const name = node("strong", "", path ? location || workspaceRootNow().split(/[\\/]/).pop() || i18n("files.title") : title);
       name.title = title;
-      bar.append(name);
-      if (path) {
-        const expand = () => {
-          const wide = panel.classList.contains("wf-wide");
-          return action(wide ? "collapse" : "expand", i18n(wide ? "files.shrink" : "files.expand"), e => {
-            panel.classList.toggle("wf-wide");
-            const next = expand();
-            e.currentTarget.replaceWith(next);
-            next.focus();
-          });
-        };
-        bar.append(expand());
-      }
-      bar.append(action("reload", i18n("files.reload"), reload),
-        action("close", i18n("files.close"), close));
-      panel.replaceChildren(bar);
-      if (tabs.size && title !== i18n("desk.git")) {
+      bar.append(name, action("reload", i18n("files.reload"), reload));
+      view.replaceChildren(bar);
+      if (tabs.size) {
         const strip = node("div", "wf-tabs");
         strip.setAttribute("aria-label", i18n("studio.tabs"));
         strip.addEventListener("wheel", e => {
@@ -154,7 +168,7 @@
           strip.append(tab);
         }
         strip.append(action("plus", i18n("files.open"), () => browse()));
-        panel.append(strip);
+        view.append(strip);
         const active = strip.querySelector('[aria-pressed="true"]');
         active?.scrollIntoView({ block: "nearest", inline: "nearest" });
       }
@@ -164,12 +178,14 @@
     function changes() {
       const conn = composerConn();
       if (!conn) return;
-      path = "";
-      const id = header(i18n("desk.git"), null, changes);
-      gitOpen = true;
-      desk.git.setAttribute("aria-expanded", "true");
-      toggle.setAttribute("aria-expanded", "false");
-      renderWorkspaceGit(panel, conn, () => request === id, node, action, preview);
+      read = true;
+      const id = ++reading;
+      if (!review.childElementCount) {
+        const bar = node("div", "wf-head");
+        bar.append(node("strong", "", i18n("desk.git")), action("reload", i18n("files.reload"), changes));
+        review.append(bar);
+      }
+      renderWorkspaceGit(review, conn, () => reading === id, node, action, open);
     }
 
     function renderList() {
@@ -218,7 +234,12 @@
       list.scrollTop = 0;
     }
 
-    async function browse(dir = "", refresh = false) {
+    /** Read a file in the Files tab. */
+    function open(file, line = 0) {
+      panel.open("files", { file, line });
+    }
+
+    async function browse(dir = "", refresh = false, focus = true) {
       const conn = composerConn();
       if (!conn) return;
       path = "";
@@ -226,9 +247,11 @@
       folder = dir;
       const back = dir ? () => browse(dir.split("/").slice(0, -1).join("/")) : null;
       const id = header(dir || i18n("files.title"), back, () => browse(dir, true));
-      panel.append(search, list);
-      search.focus();
-      search.select();
+      view.append(search, list);
+      if (focus) {
+        search.focus({ preventScroll: true });
+        search.select();
+      }
       if (refresh) files = null;
       if (!files) {
         list.textContent = i18n("files.wait");
@@ -274,7 +297,7 @@
       const id = header(path, () => browse(folder), () => preview(path));
       const status = node("p", "wf-note", i18n("files.wait"));
       status.setAttribute("role", "status");
-      panel.append(status);
+      view.append(status);
       try {
         const r = await conn.send("tool.call", { name: "read", input: { path, max_bytes: 262144 } });
         if (id !== request) return;
@@ -294,7 +317,7 @@
           lang.toUpperCase() + "   ·   " + lines.length + " " + i18n("studio.lines") + "   ·   " + Math.ceil(r.size / 1024) + " KiB"),
           action("attach", i18n("files.attach"), () => {
             toRenderer({ type: "filesPicked", files: [attachmentRefFromPath(path)] });
-            if (window.innerWidth < 1100) close();
+            panel.showChat();
             document.getElementById("input").focus();
           }, true));
         status.replaceWith(code, foot);
@@ -313,15 +336,12 @@
     }
 
     document.addEventListener("keydown", e => {
-      if (e.defaultPrevented || !currentProjectId || e.target?.closest?.(".desk-terminal")) return;
+      if (e.defaultPrevented || !currentProjectId || e.target?.closest?.(".desk-console")) return;
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.code === "KeyP" || e.key.toLowerCase() === "p")) {
         if (document.getElementById("app").hidden) return;
         e.preventDefault();
-        browse();
-      } else if (e.key === "Escape" && !panel.hidden && (panel.contains(e.target) || e.target === toggle)) {
-        e.preventDefault();
-        close();
+        panel.open("files", { find: true });
       }
     });
-    return { sync, preview, quality: desk.quality, trust: desk.trust, hide: close };
+    return { sync, preview: open, quality: desk.quality, trust: desk.trust };
   })();
