@@ -439,14 +439,14 @@ func TestFileImports_SettingsAmongTheTexts(t *testing.T) {
 		alias    string
 		ui       string
 	}{
-		"changed":            {"web/src/n.ts", staged("web/tsconfig.json", changed), "settings_pending", "settings_pending"},
+		"changed":            {"web/src/n.ts", staged("web/tsconfig.json", changed), "settings_pending SET", "settings_pending SET"},
 		"the same":           {"web/src/n.ts", staged("web/tsconfig.json", old), "linked web/src/k.ts", "linked lib/ui/index.ts"},
-		"nearer":             {"web/src/n.ts", staged("web/src/jsconfig.json", "{}"), "settings_pending", "settings_pending"},
+		"nearer":             {"web/src/n.ts", staged("web/src/jsconfig.json", "{}"), "settings_pending SET", "settings_pending SET"},
 		"of another folder":  {"web/src/n.ts", staged("app/tsconfig.json", changed), "linked web/src/k.ts", "linked lib/ui/index.ts"},
 		"a nearer one rules": {"web/other/n.ts", staged("web/tsconfig.json", changed), "unresolved", "linked lib/ui/index.ts"},
-		"extended":           {"app/n.ts", staged("config/base.json", changed), "settings_pending", "settings_pending"},
-		"a package":          {"web/src/n.ts", staged("lib/ui/package.json", `{"name": "@ex/ui", "main": "x.ts"}`), "linked web/src/k.ts", "settings_pending"},
-		"a renamed package":  {"web/src/n.ts", staged("lib/ui/package.json", `{"name": "@ex/other"}`), "linked web/src/k.ts", "settings_pending"},
+		"extended":           {"app/n.ts", staged("config/base.json", changed), "settings_pending SET", "settings_pending SET"},
+		"a package":          {"web/src/n.ts", staged("lib/ui/package.json", `{"name": "@ex/ui", "main": "x.ts"}`), "linked web/src/k.ts", "settings_pending SET"},
+		"a renamed package":  {"web/src/n.ts", staged("lib/ui/package.json", `{"name": "@ex/other"}`), "linked web/src/k.ts", "settings_pending SET"},
 		"a data file":        {"web/src/n.ts", staged("web/src/data.json", "{}"), "linked web/src/k.ts", "linked lib/ui/index.ts"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -456,11 +456,11 @@ func TestFileImports_SettingsAmongTheTexts(t *testing.T) {
 			}
 			wantLinks(t, fileImports(t, orch, c.settings, staged(c.file, text)),
 				c.settings.Path+":0  unsupported",
-				c.file+":1 @/k "+c.alias, c.file+":2 ./k "+beside, c.file+":3 @ex/ui "+c.ui, c.file+":4 node:fs external")
+				c.file+":1 @/k "+strings.ReplaceAll(c.alias, "SET", c.settings.Path), c.file+":2 ./k "+beside, c.file+":3 @ex/ui "+strings.ReplaceAll(c.ui, "SET", c.settings.Path), c.file+":4 node:fs external")
 		})
 	}
 	wantLinks(t, fileImports(t, orch, staged("web/package.json", `{"imports": {"#x": "./src/k.ts"}}`), staged("web/src/n.ts", "import '#x'\nimport '@/k'\n")),
-		"web/package.json:0  unsupported", "web/src/n.ts:1 #x settings_pending", "web/src/n.ts:2 @/k linked web/src/k.ts")
+		"web/package.json:0  unsupported", "web/src/n.ts:1 #x settings_pending web/package.json", "web/src/n.ts:2 @/k linked web/src/k.ts")
 }
 
 // A graph of which only a part was written answers as little as none.
@@ -576,7 +576,7 @@ func TestFileImportsTimingOnThisRepository(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, l := range links {
-			if l.State == ImportUnknown || l.State == ImportUndecided {
+			if l.State == ImportUnknown || l.State == ImportUndecided || l.State == ImportSettingsPending {
 				t.Logf("%s:%d %q %s %s", l.File, l.Line, l.Raw, l.State, l.Target)
 			}
 		}
@@ -634,4 +634,120 @@ func TestFileImports_AFirstPassThatWasCut(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantLinks(t, got, "p/p.go:3 ex.com/m/a linked a")
+}
+
+// What go.mod and go.work say is what they say among the texts.
+func TestFileImports_GoSettingsAmongTheTexts(t *testing.T) {
+	const (
+		mod     = "module ex.com/m\n\nrequire ex.com/lib v1.0.0\n"
+		toOld   = mod + "\nreplace ex.com/lib => ./old\n"
+		toNew   = mod + "\nreplace (\n\tex.com/lib v1.0.0 => ./secret // ours\n)\n"
+		lib     = "module ex.com/lib\n"
+		useOld  = "go 1.26\n\nuse (\n\t.\n\t./old\n)\n"
+		useNew  = "go 1.26\n\nuse ./secret\n"
+		broken  = "module ex.com/m\n\n<<<<<<< HEAD\nrequire ex.com/lib v1.0.0\n"
+		imports = "package p\n\nimport (\n\t\"ex.com/lib/x\"\n\t\"ex.com/m/a\"\n\t\"net/http\"\n)\n"
+	)
+	for name, c := range map[string]struct {
+		disk map[string]string
+		text []StagedFile
+		want string
+	}{
+		"replace changed":          {map[string]string{"go.mod": toOld}, []StagedFile{staged("go.mod", toNew)}, "unresolved secret/x"},
+		"replace dropped":          {map[string]string{"go.mod": toOld}, []StagedFile{staged("go.mod", mod)}, "external"},
+		"replace to a fork":        {map[string]string{"go.mod": toOld}, []StagedFile{staged("go.mod", mod+"replace ex.com/lib => ex.com/fork v1.0.0\n")}, "external"},
+		"replaced outside":         {map[string]string{"go.mod": toOld}, []StagedFile{staged("go.mod", mod+"replace ex.com/lib => ../lib\n")}, "external"},
+		"use added":                {map[string]string{"go.mod": mod}, []StagedFile{staged("go.work", useOld)}, "unresolved old/x"},
+		"use changed":              {map[string]string{"go.mod": mod, "go.work": useOld}, []StagedFile{staged("go.work", useNew)}, "unresolved secret/x"},
+		"go.work emptied":          {map[string]string{"go.mod": mod, "go.work": useOld}, []StagedFile{staged("go.work", "")}, "external"},
+		"dropped and not required": {map[string]string{"go.mod": toOld}, []StagedFile{staged("go.mod", "module ex.com/m\n")}, "unresolved"},
+		"module of the folder":     {map[string]string{"go.mod": "module ex.com/m\n", "go.work": useNew, "secret/go.mod": "module ex.com/other\n"}, []StagedFile{staged("secret/go.mod", lib)}, "unresolved secret/x"},
+		"broken":                   {map[string]string{"go.mod": toOld}, []StagedFile{staged("go.mod", broken)}, "settings_pending go.mod"},
+		"broken go.work":           {map[string]string{"go.mod": toOld}, []StagedFile{staged("go.work", "use (\n\t./old\n")}, "settings_pending go.work"},
+		"broken on the disk":       {map[string]string{"go.mod": mod, "go.work": "use ./old ./secret\n"}, nil, "settings_pending go.work"},
+	} {
+		for _, code := range []bool{false, true} { // whether the folders have the package
+			files := map[string]string{"a/a.go": "package a\n", "old/go.mod": lib, "secret/go.mod": lib}
+			for f, text := range c.disk {
+				files[f] = text
+			}
+			want := c.want
+			if code {
+				files["old/x/x.go"], files["secret/x/x.go"] = "package x\n", "package x\n"
+				if strings.HasPrefix(want, "unresolved ") {
+					want = "linked" + strings.TrimPrefix(want, "unresolved")
+				}
+			}
+			t.Run(fmt.Sprintf("%s, code %v", name, code), func(t *testing.T) {
+				_, _, orch := indexTree(t, files)
+				got := fileImports(t, orch, append(slices.Clone(c.text), staged("p/p.go", imports))...)
+				got = slices.DeleteFunc(got, func(l ImportLink) bool { return l.State == ImportUnsupported })
+				wantLinks(t, got, "p/p.go:4 ex.com/lib/x "+want, "p/p.go:5 ex.com/m/a linked a", "p/p.go:6 net/http external")
+			})
+		}
+	}
+}
+
+// A module that is renamed or gone among the texts takes its packages' names
+// with it.
+func TestFileImports_ModuleRenamedAmongTheTexts(t *testing.T) {
+	files := map[string]string{"go.mod": "module ex.com/m\n", "lib/go.mod": "module ex.com/lib\n", "lib/x/x.go": "package x\n"}
+	text := staged("p.go", "package m\n\nimport (\n\t\"ex.com/lib/x\"\n\t\"ex.com/new/x\"\n\t\"ex.com/m/lib/x\"\n)\n")
+	_, _, orch := indexTree(t, files)
+	wantLinks(t, fileImports(t, orch, staged("lib/go.mod", "module ex.com/new\n"), text), "lib/go.mod:0  unsupported",
+		"p.go:4 ex.com/lib/x external", "p.go:5 ex.com/new/x linked lib/x", "p.go:6 ex.com/m/lib/x unresolved lib/x")
+	wantLinks(t, fileImports(t, orch, staged("lib/go.mod", ""), text), "lib/go.mod:0  unsupported",
+		"p.go:4 ex.com/lib/x external", "p.go:5 ex.com/new/x external", "p.go:6 ex.com/m/lib/x linked lib/x")
+	wantLinks(t, fileImports(t, orch, staged("lib/go.mod", "modul ex.com/lib\n"), text), "lib/go.mod:0  unsupported",
+		"p.go:4 ex.com/lib/x settings_pending lib/go.mod", "p.go:5 ex.com/new/x settings_pending lib/go.mod", "p.go:6 ex.com/m/lib/x settings_pending lib/go.mod")
+}
+
+func TestFileImports_ModuleNamedLikeTheStandardLibrary(t *testing.T) {
+	_, _, orch := indexTree(t, map[string]string{"go.mod": "module container\n", "a/a.go": "package a\n"})
+	wantLinks(t, fileImports(t, orch, staged("p.go", "package c\n\nimport (\n\t\"container/a\"\n\t\"container/fresh\"\n\t\"net/http\"\n)\n")),
+		"p.go:4 container/a linked a", "p.go:5 container/fresh unresolved fresh", "p.go:6 net/http external")
+}
+
+func TestFileImports_AliasWithSeveralFolders(t *testing.T) {
+	_, _, orch := indexTree(t, map[string]string{
+		"tsconfig.json":   `{"compilerOptions": {"paths": {"@/*": ["./gen/*", "./src/*"], "one/*": ["./src/*", "src/*"]}}}`,
+		"src/secret/k.ts": "export const k = 1\n",
+		"gen/g.ts":        "export const g = 1\n",
+	})
+	wantLinks(t, fileImports(t, orch, staged("n.ts", "import '@/secret/k'\nimport '@/g'\nimport '@/secret/fresh'\nimport 'one/fresh'\n")),
+		"n.ts:1 @/secret/k linked src/secret/k.ts", "n.ts:2 @/g linked gen/g.ts",
+		"n.ts:3 @/secret/fresh undecided", "n.ts:4 one/fresh unresolved src/fresh")
+}
+
+func TestFileImports_BrokenTsconfigOnTheDisk(t *testing.T) {
+	_, _, orch := indexTree(t, map[string]string{
+		"web/tsconfig.json":   `{"compilerOptions": {"baseUrl": "./src",, }`,
+		"web/src/secret/k.ts": "export const k = 1\n",
+		"app/tsconfig.json":   `{"extends": "../config/base.json"}`,
+		"config/base.json":    `{"compilerOptions": {"paths": ["wrong"]}}`,
+		"app/a.ts":            "import 'x'\n",
+		"empty/tsconfig.json": "// nothing\n",
+		"empty/e.ts":          "export const e = 1\n",
+	})
+	const text = "import 'secret/k'\nimport './k'\nimport 'node:fs'\n"
+	wantLinks(t, fileImports(t, orch, staged("web/src/n.ts", text), staged("app/n.ts", text), staged("empty/n.ts", text)),
+		"web/src/n.ts:1 secret/k settings_pending web/tsconfig.json", "web/src/n.ts:2 ./k unresolved web/src/k", "web/src/n.ts:3 node:fs external",
+		"app/n.ts:1 secret/k settings_pending config/base.json", "app/n.ts:2 ./k unresolved app/k", "app/n.ts:3 node:fs external",
+		"empty/n.ts:1 secret/k external", "empty/n.ts:2 ./k unresolved empty/k", "empty/n.ts:3 node:fs external")
+	got, err := orch.UnitImports(context.Background(), "app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantLinks(t, got, "app/a.ts:1 x settings_pending config/base.json")
+}
+
+// go.work is read by FileImports alone.
+func TestFileImports_GoWorkLinkedFromOutside(t *testing.T) {
+	outside := t.TempDir()
+	writeTree(t, outside, map[string]string{"go.work": "use ./lib\n"})
+	root, _, orch := indexTree(t, map[string]string{"go.mod": "module ex.com/m\n\nrequire ex.com/lib v1.0.0\n", "a.go": "package m\n", "lib/go.mod": "module ex.com/lib\n"})
+	if err := os.Symlink(filepath.Join(outside, "go.work"), filepath.Join(root, "go.work")); err != nil {
+		t.Skipf("no links here: %v", err)
+	}
+	wantLinks(t, fileImports(t, orch, staged("p.go", "package m\n\nimport \"ex.com/lib/x\"\n")), "p.go:3 ex.com/lib/x external")
 }

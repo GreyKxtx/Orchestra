@@ -28,12 +28,14 @@ const (
 	// language. No Raw, no Line, no Target.
 	ImportUnsupported ImportState = "unsupported"
 	// ImportUndecided is an import that may be somebody else's library or a
-	// module of this project that is not there yet. Target is where that one
-	// would be.
+	// module of this project that is not there yet, and then Target is where that
+	// one would be; or one that has several places here, and then there is no
+	// Target.
 	ImportUndecided ImportState = "undecided"
-	// ImportSettingsPending is an import that a tsconfig.json, jsconfig.json or
-	// package.json may lead somewhere, while the texts have another version of
-	// that file than the disk. No Target.
+	// ImportSettingsPending is an import that a settings file may lead somewhere,
+	// while that file is broken, or is a tsconfig.json, jsconfig.json or
+	// package.json of which the texts have another version than the disk. Target
+	// is that settings file, not a place the import leads to.
 	ImportSettingsPending ImportState = "settings_pending"
 )
 
@@ -48,9 +50,10 @@ const importsRetry = 2 * time.Millisecond
 
 // FileImports parses the given texts and resolves their imports against the
 // graph's files and the texts themselves, which stand for the files of their
-// paths. From the disk it reads settings only (go.mod, tsconfig.json,
-// package.json), and it writes nothing. A go.mod among the texts counts; for
-// the other settings see ImportSettingsPending.
+// paths. From the disk it reads settings only (go.mod, go.work, tsconfig.json,
+// package.json), and it writes nothing. A go.mod or go.work among the texts
+// stands for the disk's, an empty one for one that is gone; for the other
+// settings see ImportSettingsPending.
 //
 // The links come in the order of the texts, a file's ImportUnknown after its
 // others. A text without a link has no imports.
@@ -81,9 +84,9 @@ func (o *Orchestrator) FileImports(ctx context.Context, files []StagedFile) ([]I
 	if err != nil {
 		return nil, err
 	}
-	modules := r.takeSettings(texts)
+	r.takeSettings(texts)
 	for _, f := range texts {
-		o.addFile(r, f.Path, modules)
+		r.addFile(f.Path)
 	}
 	var out []ImportLink
 	for _, f := range texts {
@@ -92,7 +95,7 @@ func (o *Orchestrator) FileImports(ctx context.Context, files []StagedFile) ([]I
 			out = append(out, ImportLink{File: f.Path, Language: lang, State: ImportUnsupported})
 			continue
 		}
-		p, err := o.parseSource(ctx, f.Path, f.Content, modules)
+		p, err := o.parseSource(ctx, f.Path, f.Content, r.modules)
 		if ctx.Err() != nil {
 			return nil, unavailable(ctx.Err())
 		}
@@ -197,6 +200,7 @@ func (o *Orchestrator) newPlacer(ctx context.Context, also func(*Store) error) (
 		importResolver: importResolver{root: o.root, files: map[string]bool{}, dirs: map[string]bool{},
 			goPackages: map[string]string{}, goModules: map[string]bool{}, tsconfigs: map[string]*tsconfig{}},
 		ignores:    o.scanner.ignores,
+		mods:       o.scanner.modules,
 		moduleDirs: map[string]string{},
 	}
 	if err := r.readFiles(ctx, s); err != nil {
@@ -241,7 +245,7 @@ func builtWhole(ctx context.Context, s *Store, files int) error {
 }
 
 // addFile makes a text one of the files imports may lead to.
-func (o *Orchestrator) addFile(r *placer, rel string, modules map[string]string) {
+func (r *placer) addFile(rel string) {
 	lang := LanguageFromExt(path.Ext(rel))
 	if !LinksImports(lang) {
 		return
@@ -253,39 +257,32 @@ func (o *Orchestrator) addFile(r *placer, rel string, modules map[string]string)
 	if lang != "go" {
 		return
 	}
-	module, dir := o.scanner.modules.of(parentDir(rel), modules)
+	module, dir := r.moduleOf(path.Dir(rel))
 	if module == "" {
 		return
 	}
 	r.addModule(module, dir)
-	root := filepath.Join(o.root, filepath.FromSlash(dir))
-	r.goPackages[GoPackageFQN(module, root, filepath.Join(o.root, filepath.FromSlash(rel)))] = path.Dir(rel)
+	if name := r.goPackageOf(path.Dir(rel)); name != "" {
+		r.goPackages[name] = path.Dir(rel)
+	}
 }
 
-// takeSettings takes the settings files among the texts: the modules of the
-// go.mod files, by directory, are returned and known from now on; the others
-// are only noted, if the disk has something else.
-func (r *placer) takeSettings(texts []StagedFile) (modules map[string]string) {
-	modules = map[string]string{}
+// takeSettings takes the settings files among the texts. Those of Go stand for
+// the disk's; the others are only noted, if the disk has something else.
+func (r *placer) takeSettings(texts []StagedFile) {
+	r.takeGoTexts(texts)
 	for _, f := range texts {
-		switch base := path.Base(f.Path); {
-		case base == "go.mod":
-			r.newModules = true
-			if module, err := parseModuleDirective(bytes.NewReader(f.Content)); err == nil && module != "" {
-				modules[parentDir(f.Path)] = module
-				r.addModule(module, parentDir(f.Path))
+		if !strings.EqualFold(path.Ext(f.Path), ".json") {
+			continue
+		}
+		text := bytes.TrimPrefix(f.Content, []byte("\xef\xbb\xbf"))
+		if had, ok := r.read(f.Path); !ok || !bytes.Equal(had, text) {
+			if r.pending == nil {
+				r.pending = map[string][]byte{}
 			}
-		case strings.EqualFold(path.Ext(base), ".json"):
-			text := bytes.TrimPrefix(f.Content, []byte("\xef\xbb\xbf"))
-			if had, ok := r.read(f.Path); !ok || !bytes.Equal(had, text) {
-				if r.pending == nil {
-					r.pending = map[string][]byte{}
-				}
-				r.pending[f.Path] = text
-			}
+			r.pending[f.Path] = text
 		}
 	}
-	return modules
 }
 
 // ---- a folder's files ----

@@ -5,8 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
-	"os"
+	"maps"
 	"path"
 	"path/filepath"
 	"slices"
@@ -18,12 +17,17 @@ import (
 type placer struct {
 	importResolver
 	ignores    *ignoreRules
-	moduleDirs map[string]string          // Go module path → directory
-	walked     bool                       // for go.mod files
-	newModules bool                       // a go.mod is among the texts
-	required   map[string]map[string]bool // see requiredBy, by the file's directory
-	pyDirs     map[string]bool            // directories with a Python file below them
-	pending    map[string][]byte          // settings among the texts, unlike the disk's
+	mods       *goModules
+	moduleDirs map[string]string // Go module path → directory
+	walked     bool              // for go.mod files
+	goTexts    map[string][]byte // the go.mod and go.work files among the texts
+	modules    map[string]string // the modules of those go.mod files, by directory as goModules has it
+	brokenMods []string          // those that do not even tell their module
+	goViews    map[goViewKey]*goView
+	goDirs     map[string]bool   // directories with a Go file
+	pyDirs     map[string]bool   // directories with a Python file below them
+	pending    map[string][]byte // other settings among the texts, unlike the disk's
+	tsTrouble  map[string]string // see tsconfigTrouble, by directory
 }
 
 // place is resolve that also gives an import that leads to nothing the place it
@@ -53,8 +57,8 @@ func (r *placer) place(ctx context.Context, l *ImportLink) (bool, error) {
 			l.State = ImportExternal
 			return true, nil
 		}
-		if r.settingsPending(l.File, raw) {
-			l.State = ImportSettingsPending
+		if file := r.settingsPending(l.File, raw); file != "" {
+			l.State, l.Target = ImportSettingsPending, file
 			return true, nil
 		}
 		if err := r.loadPackages(ctx); err != nil {
@@ -76,176 +80,6 @@ func meant(l *ImportLink, state ImportState, at string) {
 		return
 	}
 	l.State, l.Target = state, at
-}
-
-// ---- Go ----
-
-func (r *placer) addModule(module, dir string) {
-	r.goModules[module], r.moduleDirs[module] = true, path.Join(".", dir)
-}
-
-// readModules finds the directory of each Go module from one file of it: the
-// package's name is the module's and the way from it to the file's directory.
-func (r *placer) readModules(ctx context.Context, s *Store) error {
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT module_path, package_fqn, MIN(path) FROM files
-		WHERE language = 'go' AND module_path <> '' AND package_fqn <> '' GROUP BY module_path`)
-	if err != nil {
-		return fmt.Errorf("modules: %w", err)
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var module, pkg, file string
-		if err := rows.Scan(&module, &pkg, &file); err != nil {
-			return fmt.Errorf("modules: %w", err)
-		}
-		below := strings.TrimPrefix(strings.TrimPrefix(pkg, module), "/")
-		if dir, ok := strings.CutSuffix("/"+parentDir(file), "/"+below); ok || below == "" {
-			r.addModule(module, strings.TrimPrefix(dir, "/"))
-		}
-	}
-	return rows.Err()
-}
-
-func (r *placer) placeGo(ctx context.Context, l *ImportLink) error {
-	if first, _, _ := strings.Cut(l.Raw, "/"); l.State == ImportLinked || goStandard[first] {
-		return nil
-	}
-	required := r.requiredBy(l.File)
-	if r.placeInModule(l) {
-		return nil
-	}
-	// What go.mod requires and nothing here stands for is fetched. For the
-	// rest, a module without a Go file is told by its go.mod alone.
-	for m := l.Raw; m != "." && m != "/" && !r.newModules; m = path.Dir(m) {
-		if required[m] {
-			return nil
-		}
-	}
-	if err := r.walkModules(ctx); err != nil {
-		return err
-	}
-	r.placeInModule(l)
-	return nil
-}
-
-func (r *placer) placeInModule(l *ImportLink) bool {
-	for m := l.Raw; m != "." && m != "/"; m = path.Dir(m) {
-		if dir, ok := r.moduleDirs[m]; ok {
-			meant(l, ImportUnresolved, path.Join(dir, strings.TrimPrefix(l.Raw, m)))
-			return true
-		}
-	}
-	return false
-}
-
-// requiredBy are the modules the file's go.mod requires. The folders that it
-// or a go.work of the project puts in the place of a module are entered among
-// the project's modules.
-func (r *placer) requiredBy(file string) map[string]bool {
-	dir := path.Dir(file)
-	if known, ok := r.required[dir]; ok {
-		return known
-	}
-	required := map[string]bool{}
-	hasMod := false
-	for d := dir; ; d = path.Dir(d) {
-		for _, name := range []string{"go.mod", "go.work"} {
-			data, ok := r.read(path.Join(d, name))
-			if !ok || name == "go.mod" && hasMod {
-				continue
-			}
-			hasMod = hasMod || name == "go.mod"
-			for line := range strings.Lines(string(data)) {
-				r.goModLine(d, line, required)
-			}
-		}
-		if d == "." {
-			break
-		}
-	}
-	if r.required == nil {
-		r.required = map[string]map[string]bool{}
-	}
-	r.required[dir] = required
-	return required
-}
-
-// goModLine takes one line of a go.mod or go.work in dir, inside a block or not.
-func (r *placer) goModLine(dir, line string, required map[string]bool) {
-	line, _, _ = strings.Cut(line, "//")
-	words := strings.Fields(line)
-	if len(words) > 1 && (words[0] == "require" || words[0] == "replace" || words[0] == "use") {
-		words = words[1:]
-	}
-	for i := range words {
-		words[i] = strings.Trim(words[i], "\"`")
-	}
-	here := func(w string) bool { return w == "." || strings.HasPrefix(w, "./") || strings.HasPrefix(w, "../") }
-	switch arrow := slices.Index(words, "=>"); {
-	case arrow > 0 && arrow+1 < len(words):
-		if to := path.Join(dir, words[arrow+1]); here(words[arrow+1]) && filepath.IsLocal(filepath.FromSlash(to)) {
-			r.addModule(words[0], to)
-		}
-	case len(words) == 1 && here(words[0]):
-		if data, ok := r.read(path.Join(dir, words[0], "go.mod")); ok {
-			if module, err := parseModuleDirective(bytes.NewReader(data)); err == nil && module != "" {
-				r.addModule(module, path.Join(dir, words[0]))
-			}
-		}
-	case len(words) == 2 && strings.HasPrefix(words[1], "v"):
-		required[words[0]] = true
-	}
-}
-
-// goStandard are the first parts of the standard library's names; "C" is cgo.
-// One that is missing here costs a walk and nothing else.
-var goStandard = func() map[string]bool {
-	m := map[string]bool{}
-	for _, name := range strings.Fields(`C archive bufio bytes cmp compress container context crypto database debug embed
-		encoding errors expvar flag fmt go hash html image index io iter log maps math mime net os path plugin reflect
-		regexp runtime slices sort strconv strings structs sync syscall testing text time unicode unique unsafe weak`) {
-		m[name] = true
-	}
-	return m
-}()
-
-// walkModules looks for the project's go.mod files, once, where the graph looks
-// for code.
-func (r *placer) walkModules(ctx context.Context) error {
-	if r.walked {
-		return nil
-	}
-	for queue := []string{""}; len(queue) > 0; queue = queue[1:] {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		dir := queue[0]
-		entries, err := os.ReadDir(filepath.Join(r.root, filepath.FromSlash(dir)))
-		if err != nil {
-			if dir == "" {
-				return err
-			}
-			continue
-		}
-		r.ignores.listed(dir, entries)
-		for _, e := range entries {
-			rel := path.Join(dir, e.Name())
-			if e.IsDir() {
-				if !r.ignores.ignored(rel, true) {
-					queue = append(queue, rel)
-				}
-			} else if e.Name() == "go.mod" && e.Type().IsRegular() {
-				if data, ok := r.read(rel); ok {
-					if module, err := parseModuleDirective(bytes.NewReader(data)); err == nil && module != "" && !r.goModules[module] {
-						r.addModule(module, dir)
-					}
-				}
-			}
-		}
-	}
-	r.walked = true
-	return nil
 }
 
 // ---- Python ----
@@ -328,8 +162,15 @@ func (r *placer) placeScript(l *ImportLink, raw string) {
 	cfg := r.tsconfigFor(path.Dir(l.File))
 	if l.State == ImportUnresolved {
 		if cfg != nil {
-			if at := cfg.match(raw); len(at) > 0 {
+			at := cfg.match(raw)
+			slices.Sort(at)
+			switch at = slices.Compact(at); len(at) {
+			case 0:
+			case 1:
 				meant(l, ImportUnresolved, at[0])
+				return
+			default:
+				l.State = ImportUndecided // which of them, nobody has said yet
 				return
 			}
 		}
@@ -403,53 +244,64 @@ func (r *placer) loadPackages(ctx context.Context) error {
 	return nil
 }
 
-// settingsPending says that where a name leads depends on settings the texts
-// have another version of than the disk.
-func (r *placer) settingsPending(file, raw string) bool {
-	if len(r.pending) == 0 {
-		return false
-	}
+// settingsPending is the settings file that keeps from telling where a name
+// leads: the texts have another version of it than the disk, or it is broken.
+// "" when there is none.
+func (r *placer) settingsPending(file, raw string) string {
 	has := func(p string) bool { _, ok := r.pending[p]; return ok }
-	there := func(p string) bool { _, ok := r.read(p); return ok }
-	if strings.HasPrefix(raw, "#") {
+	if strings.HasPrefix(raw, "#") && len(r.pending) > 0 {
 		for d := path.Dir(file); ; d = path.Dir(d) {
 			p := path.Join(d, "package.json")
 			if has(p) {
-				return true
+				return p
 			}
-			if d == "." || there(p) {
+			if _, there := r.read(p); d == "." || there {
 				break
 			}
 		}
 	}
 	name, _ := packageName(raw)
-	for p, text := range r.pending {
+	for _, p := range slices.Sorted(maps.Keys(r.pending)) {
 		if name == "" || path.Base(p) != "package.json" {
 			continue
 		}
-		now, err := nameOfPackage(text)
+		now, err := nameOfPackage(r.pending[p])
 		if err != nil || now == name {
-			return true
+			return p
 		}
 		if old, ok := r.read(p); ok {
 			if had, _ := nameOfPackage(old); had == name {
-				return true
+				return p
 			}
 		}
 	}
-	// The nearest of these rules, as in tsconfigFor.
-	for d := path.Dir(file); ; d = path.Dir(d) {
+	dir := path.Dir(file)
+	trouble, known := r.tsTrouble[dir]
+	if !known {
+		trouble = r.nearestTrouble(dir)
+		if r.tsTrouble == nil {
+			r.tsTrouble = map[string]string{}
+		}
+		r.tsTrouble[dir] = trouble
+	}
+	return trouble
+}
+
+// nearestTrouble is tsconfigTrouble of the settings that rule in dir, which are
+// the nearest, as in tsconfigFor.
+func (r *placer) nearestTrouble(dir string) string {
+	for d := dir; ; d = path.Dir(d) {
 		for _, name := range []string{"tsconfig.json", "jsconfig.json"} {
 			p := path.Join(d, name)
-			if has(p) {
-				return true
+			if _, ok := r.pending[p]; ok {
+				return p
 			}
-			if there(p) {
-				return r.extendsPending(p, 0)
+			if _, there := r.read(p); there {
+				return r.tsconfigTrouble(p, 0)
 			}
 		}
 		if d == "." {
-			return false
+			return ""
 		}
 	}
 }
@@ -465,18 +317,33 @@ func nameOfPackage(text []byte) (string, error) {
 	return doc.Name, err
 }
 
-// extendsPending says that a tsconfig builds on one of the pending files. It
-// follows "extends" as readTsconfig does.
-func (r *placer) extendsPending(file string, depth int) bool {
+// tsconfigTrouble is this file or one it builds on that is pending or that
+// readTsconfig cannot read; "" when all is well. It follows "extends" as
+// readTsconfig does.
+func (r *placer) tsconfigTrouble(file string, depth int) string {
+	if _, ok := r.pending[file]; ok {
+		return file
+	}
 	data, ok := r.read(file)
-	if !ok || depth >= 8 {
-		return false
+	if !ok {
+		return ""
+	}
+	data = plainJSON(data)
+	if len(bytes.TrimSpace(data)) == 0 {
+		return "" // it says nothing, and that is allowed
 	}
 	var doc struct {
-		Extends any `json:"extends"`
+		Extends         any `json:"extends"`
+		CompilerOptions struct {
+			BaseURL *string             `json:"baseUrl"`
+			Paths   map[string][]string `json:"paths"`
+		} `json:"compilerOptions"`
 	}
-	if json.Unmarshal(plainJSON(data), &doc) != nil {
-		return false
+	if json.Unmarshal(data, &doc) != nil {
+		return file
+	}
+	if depth >= 8 {
+		return ""
 	}
 	for _, e := range stringsIn(doc.Extends, nil) {
 		if !strings.HasPrefix(e, ".") {
@@ -486,9 +353,9 @@ func (r *placer) extendsPending(file string, depth int) bool {
 		if path.Ext(from) != ".json" {
 			from += ".json"
 		}
-		if _, ok := r.pending[from]; ok || r.extendsPending(from, depth+1) {
-			return true
+		if trouble := r.tsconfigTrouble(from, depth+1); trouble != "" {
+			return trouble
 		}
 	}
-	return false
+	return ""
 }
