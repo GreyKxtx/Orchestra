@@ -251,6 +251,7 @@
       "conn.reconnecting": "Reconnecting…",
       "conn.reconnecting_n": "Reconnecting… ({n})",
       "conn.lost": "lost the connection to the core — reload the page to try again",
+      "conn.last_unopened": "The last chat could not be opened, so this is a new one: {detail}",
       "conn.reopen_failed": "Reconnected, but this chat could not be read back: {detail}",
 
       "notice.turn_interrupted":
@@ -2014,6 +2015,7 @@
       "conn.reconnecting": "Переподключаюсь…",
       "conn.reconnecting_n": "Переподключаюсь… ({n})",
       "conn.lost": "связь с ядром потеряна — перезагрузите страницу, чтобы попробовать снова",
+      "conn.last_unopened": "Последний чат открыть не удалось, это новый: {detail}",
       "conn.reopen_failed": "Переподключился, но этот чат не удалось прочитать: {detail}",
 
       "notice.turn_interrupted":

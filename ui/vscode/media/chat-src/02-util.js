@@ -212,20 +212,25 @@
     return ACCESS_MODES.find((m) => m.id === accessId) || fieldHost?.mode(accessId) || ACCESS_MODES[0];
   }
 
+  /** A turn runs commands without asking, and its own chat no longer does. @param {any} t */
+  function holdsExec(t) {
+    return t.allowExec === true && (fieldHost ? fieldHost.accessOf(t) : accessId) !== "auto";
+  }
+
   /** The running turns that may still do what the menu no longer allows. */
   function heldTurns() {
-    const now = accessFlags();
-    return runningTurns.filter((t) => Object.keys(now).some((flag) => t[flag] === true && !now[flag]));
+    const { allowExec, ...browser } = accessFlags();
+    return runningTurns.filter((t) => holdsExec(t) || Object.keys(browser).some((flag) => t[flag] === true && !browser[flag]));
   }
 
   /** The turn in this chat is one of them, and runs commands without asking. */
   function accessHeldByTurn() {
-    return accessId !== "auto" && heldTurns().some((t) => t.here && t.allowExec);
+    return runningTurns.some((t) => t.here && holdsExec(t));
   }
 
   /** What such a turn still has, in words. @param {any} t */
   function heldText(t) {
-    const what = t.allowExec && accessId !== "auto" ? "access.held" : "access.held.browser";
+    const what = holdsExec(t) ? "access.held" : "access.held.browser";
     return t.here ? i18n(what) : i18n(what + ".chat", { chat: t.title });
   }
 
@@ -321,6 +326,8 @@
   let heldMarkup = "";
 
   function syncAccessUi() {
+    // First: a pick changes what the other chats have, and so what is held.
+    const kept = fieldHost ? fieldHost.keptAccess(accessId) : accessId;
     const m = currentAccess();
     const turns = heldTurns();
     const held = accessHeldByTurn();
@@ -361,7 +368,6 @@
       // Read aloud also where a narrow row leaves only the icon.
       accessBtn.setAttribute("aria-label", `${i18n("access.section")}: ${[held ? "" : i18n(m.labelKey), ...said].filter(Boolean).join(". ")}`);
     }
-    const kept = fieldHost ? fieldHost.keptAccess(accessId) : accessId;
     host.setState({ ...(host.getState() || {}), accessId: kept, browserOn, browserDrive: browserDriveOn, browserEval: browserEvalOn });
     composerMenus?.redraw();
   }

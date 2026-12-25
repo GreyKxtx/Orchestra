@@ -255,6 +255,7 @@
       "conn.reconnecting": "Reconnecting…",
       "conn.reconnecting_n": "Reconnecting… ({n})",
       "conn.lost": "lost the connection to the core — reload the page to try again",
+      "conn.last_unopened": "The last chat could not be opened, so this is a new one: {detail}",
       "conn.reopen_failed": "Reconnected, but this chat could not be read back: {detail}",
 
       "notice.turn_interrupted":
@@ -2018,6 +2019,7 @@
       "conn.reconnecting": "Переподключаюсь…",
       "conn.reconnecting_n": "Переподключаюсь… ({n})",
       "conn.lost": "связь с ядром потеряна — перезагрузите страницу, чтобы попробовать снова",
+      "conn.last_unopened": "Последний чат открыть не удалось, это новый: {detail}",
       "conn.reopen_failed": "Переподключился, но этот чат не удалось прочитать: {detail}",
 
       "notice.turn_interrupted":
@@ -6901,7 +6903,7 @@
    * A host that has more to say of the message field than the editor does: a
    * chat with a level of its own (67-new-chat-access.js), the key that sends
    * (68-app-settings.js). Null in the editor.
-   * @type {null | {mode: (id: string) => AccessOpt | undefined, keptAccess: (id: string) => string, sendTitle: () => string}}
+   * @type {null | {mode: (id: string) => AccessOpt | undefined, keptAccess: (id: string) => string, accessOf: (turn: any) => string, sendTitle: () => string}}
    */
   let fieldHost = null;
 
@@ -7186,20 +7188,25 @@
     return ACCESS_MODES.find((m) => m.id === accessId) || fieldHost?.mode(accessId) || ACCESS_MODES[0];
   }
 
+  /** A turn runs commands without asking, and its own chat no longer does. @param {any} t */
+  function holdsExec(t) {
+    return t.allowExec === true && (fieldHost ? fieldHost.accessOf(t) : accessId) !== "auto";
+  }
+
   /** The running turns that may still do what the menu no longer allows. */
   function heldTurns() {
-    const now = accessFlags();
-    return runningTurns.filter((t) => Object.keys(now).some((flag) => t[flag] === true && !now[flag]));
+    const { allowExec, ...browser } = accessFlags();
+    return runningTurns.filter((t) => holdsExec(t) || Object.keys(browser).some((flag) => t[flag] === true && !browser[flag]));
   }
 
   /** The turn in this chat is one of them, and runs commands without asking. */
   function accessHeldByTurn() {
-    return accessId !== "auto" && heldTurns().some((t) => t.here && t.allowExec);
+    return runningTurns.some((t) => t.here && holdsExec(t));
   }
 
   /** What such a turn still has, in words. @param {any} t */
   function heldText(t) {
-    const what = t.allowExec && accessId !== "auto" ? "access.held" : "access.held.browser";
+    const what = holdsExec(t) ? "access.held" : "access.held.browser";
     return t.here ? i18n(what) : i18n(what + ".chat", { chat: t.title });
   }
 
@@ -7295,6 +7302,8 @@
   let heldMarkup = "";
 
   function syncAccessUi() {
+    // First: a pick changes what the other chats have, and so what is held.
+    const kept = fieldHost ? fieldHost.keptAccess(accessId) : accessId;
     const m = currentAccess();
     const turns = heldTurns();
     const held = accessHeldByTurn();
@@ -7335,7 +7344,6 @@
       // Read aloud also where a narrow row leaves only the icon.
       accessBtn.setAttribute("aria-label", `${i18n("access.section")}: ${[held ? "" : i18n(m.labelKey), ...said].filter(Boolean).join(". ")}`);
     }
-    const kept = fieldHost ? fieldHost.keptAccess(accessId) : accessId;
     host.setState({ ...(host.getState() || {}), accessId: kept, browserOn, browserDrive: browserDriveOn, browserEval: browserEvalOn });
     composerMenus?.redraw();
   }
@@ -16458,9 +16466,19 @@
     // for: reopen it instead of silently starting an empty one beside it. The
     // core loads it from disk, so the history survives even a core that was
     // restarted under us.
-    if (!st.sessionId) st.sessionId = await chatToOpen(projectId, conn);
-    const wanted = st.sessionId;
-    const started = await conn.send("session.start", wanted ? { session_id: wanted } : {});
+    const asked = Boolean(st.sessionId);
+    if (!asked) st.sessionId = await chatToOpen(projectId, conn);
+    let wanted = st.sessionId;
+    let unopened = "";
+    const start = () => conn.send("session.start", wanted ? { session_id: wanted } : {});
+    const started = await start().catch((err) => {
+      if (asked || !wanted) throw err;
+      // Nobody asked for this chat by name: it must not keep the project closed.
+      unopened = String((err && err.message) || err);
+      if (st.sessionId === wanted) st.sessionId = "";
+      wanted = st.sessionId;
+      return start();
+    });
     st.sessionId = started.session_id || "";
     noteResumable(st, started);
     st.ready = true;
@@ -16492,6 +16510,7 @@
         sessionId: st.sessionId,
       });
       toRenderer({ type: "ready" });
+      if (unopened) toRenderer({ type: "systemNote", text: i18n("conn.last_unopened", { detail: unopened }) });
       if (reopened) {
         // Repaint from the core rather than trust what is on screen. The
         // turn that was streaming died with the socket, so the last bubble
@@ -28679,15 +28698,18 @@
       return own;
     }
 
+    /** What a running turn's own chat has now. @param {any} turn */
+    const accessOf = (turn) => menuOf(turn.projectId, turn.sessionId);
+
     /** @param {string} id */
     const mode = (id) =>
       id === MIDDLE ? { id, labelKey: "dfl.auto", hintKey: "dfl.auto_hint", icon: "access-auto" } : undefined;
 
-    return { of, menuOf, show, born, trustKnown, take, branch, keptAccess, mode };
+    return { of, menuOf, show, born, trustKnown, take, branch, keptAccess, accessOf, mode };
   }
 
   const newChatAccess = createNewChatAccess(accessId);
-  fieldHost = { mode: newChatAccess.mode, keptAccess: newChatAccess.keptAccess, sendTitle: () => "" };
+  fieldHost = { mode: newChatAccess.mode, keptAccess: newChatAccess.keptAccess, accessOf: newChatAccess.accessOf, sendTitle: () => "" };
   // What the settings window's pages about the application itself stand on
   // (settings/pages-general.js, -notices, -shortcuts, -access, -archive): the
   // choices are this window's, kept with the rest of them (05-prefs.js), and the

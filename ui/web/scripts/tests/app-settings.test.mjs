@@ -85,7 +85,9 @@ async function desk(opts = {}) {
       for (const req of b.sent.filter((m) => m.id !== undefined && m.method && !done.has(m))) {
         if (d.deaf.has(req.method)) continue;
         done.add(req);
-        const fail = d.broken[req.method];
+        const spoilt = opts.spoilt && req.method === "session.start" && req.params.session_id === opts.spoilt;
+        if (spoilt) d.starts.push(opts.spoilt);
+        const fail = spoilt ? "the file is spoilt" : d.broken[req.method];
         const result = fail ? null : reply(req);
         if (result === undefined) continue;
         b.deliverTo(projectOf(req.url), { jsonrpc: "2.0", id: req.id, ...(fail ? { error: { code: -32000, message: fail } } : { result }) });
@@ -351,6 +353,24 @@ test("an older core is sent the older words", async () => {
   assert.deepEqual([sent.access, sent.allow_exec], [undefined, false]);
 });
 
+test("a turn at its own chat's level is not held by what another chat has", async () => {
+  const held = (d) => d.b.elementById("access-btn").dataset.held;
+  const wide = await desk({ prefs: { "access.new": "full" } });
+  await wide.message();
+  await wide.openChat("s-old");
+  assert.deepEqual([wide.label(), held(wide)], ["Ask", ""], "it goes on as it began");
+  // A pick is for every chat: now it has more than its chat does.
+  await wide.pickAccess("auto");
+  await wide.pickAccess("ask");
+  assert.equal(held(wide), "mark");
+
+  const narrow = await desk({ state: { accessId: "auto", fullAccessOk: true } });
+  await narrow.say({ act: "access", level: "ask" });
+  await narrow.message();
+  await narrow.newChat();
+  assert.deepEqual([narrow.label(), held(narrow)], ["Ask", ""]);
+});
+
 // ---- what opens with a project ------------------------------------------------------
 
 test("a project opens with a new chat, or with the last one it has", async () => {
@@ -364,6 +384,11 @@ test("a project opens with a new chat, or with the last one it has", async () =>
   assert.equal(d.sent("session.get").length, 1, "its history was not read");
   await d.newChat();
   assert.deepEqual(d.starts, ["s-2", "new"]);
+  // One that will not open does not keep the project closed.
+  const spoilt = await desk({ chats: chats(), prefs: { "start.chat": "last" }, spoilt: "s-2" });
+  assert.deepEqual(spoilt.starts, ["s-2", "new"]);
+  assert.ok(spoilt.b.elementById("messages").descendants().some((n) => /last chat could not be opened.*the file is spoilt/.test(n.textContent)), "nothing says why");
+  assert.equal((await spoilt.message()).session_id, "n-A1");
   // With nothing to go back to, and with a list that cannot be read.
   assert.deepEqual((await desk({ chats: { A: [], B: [] }, prefs: { "start.chat": "last" } })).starts, ["new"]);
   // A new chat asked for in a project that is not open yet is a new one.

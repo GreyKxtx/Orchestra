@@ -69,22 +69,20 @@
       go.setAttribute("data-act", "toGeneral");
       cards[0].children[0].querySelector(".st-row-control").prepend(go);
 
-      const rows = st.app.keys.map(({ id, name, group }) => {
-        const r = stRow(cards[ST_KEY_GROUPS.indexOf(group)], { key: "key:" + id, name, scope: "app" });
+      const rows = st.app.keys.map(({ id, group, name: first }) => {
+        const r = stRow(cards[ST_KEY_GROUPS.indexOf(group)], { key: "key:" + id, name: first, scope: "app" });
         const button = stButton("", undefined, "keys");
-        const act = (icon, kind, label, msg) => {
+        const act = (icon, kind) => {
           const b = stButton("", () => {
-            send({ act: msg, id }, { button: b, status: r.status, quiet: true, done: () => (said(""), button.focus()), failed: (why) => (said(why), stRefocus(b)) });
+            send({ act: kind, id }, { button: b, status: r.status, quiet: true, done: () => (said(""), button.focus()), failed: (why) => (said(why), stRefocus(b)) });
           }, "quiet");
           b.innerHTML = orchIconMarkup(icon, { size: "sm" });
-          b.title = i18n(label, { name });
-          b.setAttribute("aria-label", b.title);
           b.setAttribute("data-act", kind);
           return b;
         };
         const said = (why) => stSay(r.status, why, "error");
-        const clear = act("close", "clearKey", "kbd.clear", "clearKey");
-        const usual = act("reload", "resetKey", "kbd.reset", "resetKey");
+        const clear = act("close", "clearKey");
+        const usual = act("reload", "resetKey");
         const taking = stCatch(button, (press, answered) => {
           send({ act: "press", id, press }, {
             status: r.status, quiet: true,
@@ -97,6 +95,13 @@
         return () => {
           const row = st.app.keys.find((k) => k.id === id);
           const keys = row.keys || i18n("kbd.unset");
+          // After a change of language the names come later than the page is built.
+          const { name } = row;
+          r.name.textContent = name;
+          for (const [b, label] of [[clear, "kbd.clear"], [usual, "kbd.reset"]]) {
+            b.title = i18n(label, { name });
+            b.setAttribute("aria-label", b.title);
+          }
           button.textContent = taking.on() ? i18n("kbd.press") : keys;
           button.setAttribute("aria-label", taking.on() ? i18n("kbd.press") : i18n("kbd.change", { name, keys }));
           button.classList.toggle("st-unset", !row.keys && !taking.on());

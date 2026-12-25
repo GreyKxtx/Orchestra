@@ -1569,6 +1569,17 @@ test("a clash of shortcuts is named where it is set", () => {
   assert.equal(w.status("key:map"), "");
 });
 
+test("the shortcuts are named in the language that was chosen", () => {
+  const w = appWindow("shortcuts");
+  // The pages are built anew before the page around has said the new names.
+  w.send({ type: "language", lang: "ru" });
+  w.send(appState({ keys: appState().app.keys.map((k) => (k.id === "map" ? { ...k, name: "Карта", keys: "Ctrl M", own: true } : k)) }));
+  const row = w.row("key:map");
+  assert.equal(row.querySelector(".st-row-name").textContent, "Карта");
+  for (const b of row.querySelectorAll("button")) assert.match(b.getAttribute("aria-label"), /Карта/);
+  for (const act of ["clearKey", "resetKey"]) assert.match(row.querySelector(`[data-act="${act}"]`).title, /Карта/);
+});
+
 test("Escape and leaving the button end the wait for keys, and the window stays", () => {
   const w = appWindow("shortcuts");
   for (const end of [() => pressIn(w, { key: "Escape", code: "Escape" }), () => (pressIn(w, { key: "Tab", code: "Tab" }), w.fire(keysAt(w, "panel"), "blur")), () => w.fire(keysAt(w, "panel"), "blur"), () => keysAt(w, "panel").click()]) {
@@ -1652,6 +1663,9 @@ test("a refusal of the browser stands on the page for as long as it is so", () =
   const later = loadWindow();
   later.send(refused);
   assert.match(later.status("app:system"), /refuses/, "it is said only to the one who has just pressed");
+  // Allowed since in the browser's own settings.
+  later.send(appState({ notices: { ask: true, done: true, system: { where: "browser", on: true, refused: false } } }));
+  assert.equal(later.status("app:system"), "", "the refusal outlived itself");
   // Where there is none, there is no switch either.
   const none = appWindow("notices", { notices: { ask: true, done: true, system: { where: "none", on: false, refused: false } } });
   assert.ok(!none.row("app:system").querySelector("input"));

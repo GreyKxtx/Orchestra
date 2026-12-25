@@ -371,9 +371,19 @@
     // for: reopen it instead of silently starting an empty one beside it. The
     // core loads it from disk, so the history survives even a core that was
     // restarted under us.
-    if (!st.sessionId) st.sessionId = await chatToOpen(projectId, conn);
-    const wanted = st.sessionId;
-    const started = await conn.send("session.start", wanted ? { session_id: wanted } : {});
+    const asked = Boolean(st.sessionId);
+    if (!asked) st.sessionId = await chatToOpen(projectId, conn);
+    let wanted = st.sessionId;
+    let unopened = "";
+    const start = () => conn.send("session.start", wanted ? { session_id: wanted } : {});
+    const started = await start().catch((err) => {
+      if (asked || !wanted) throw err;
+      // Nobody asked for this chat by name: it must not keep the project closed.
+      unopened = String((err && err.message) || err);
+      if (st.sessionId === wanted) st.sessionId = "";
+      wanted = st.sessionId;
+      return start();
+    });
     st.sessionId = started.session_id || "";
     noteResumable(st, started);
     st.ready = true;
@@ -405,6 +415,7 @@
         sessionId: st.sessionId,
       });
       toRenderer({ type: "ready" });
+      if (unopened) toRenderer({ type: "systemNote", text: i18n("conn.last_unopened", { detail: unopened }) });
       if (reopened) {
         // Repaint from the core rather than trust what is on screen. The
         // turn that was streaming died with the socket, so the last bubble

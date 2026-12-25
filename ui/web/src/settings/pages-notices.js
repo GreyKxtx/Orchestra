@@ -22,9 +22,13 @@
       const system = stAppSetting(out, "system", {
         name: i18n("ntf.system"), hint: i18n("ntf.system_" + where), type: "switch", read: () => st.app.notices.system.on,
       });
+      let said = false;
       return () => {
         // For as long as it is so, and not only after the press that met it.
-        if (st.app.notices.system.refused) stSay(system.status, i18n("ntf.refused"), "error");
+        const { refused } = st.app.notices.system;
+        if (refused) stSay(system.status, i18n("ntf.refused"), "error");
+        else if (said) stSay(system.status, "");
+        said = refused;
       };
     },
   });

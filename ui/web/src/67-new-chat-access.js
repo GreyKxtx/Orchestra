@@ -97,12 +97,15 @@
       return own;
     }
 
+    /** What a running turn's own chat has now. @param {any} turn */
+    const accessOf = (turn) => menuOf(turn.projectId, turn.sessionId);
+
     /** @param {string} id */
     const mode = (id) =>
       id === MIDDLE ? { id, labelKey: "dfl.auto", hintKey: "dfl.auto_hint", icon: "access-auto" } : undefined;
 
-    return { of, menuOf, show, born, trustKnown, take, branch, keptAccess, mode };
+    return { of, menuOf, show, born, trustKnown, take, branch, keptAccess, accessOf, mode };
   }
 
   const newChatAccess = createNewChatAccess(accessId);
-  fieldHost = { mode: newChatAccess.mode, keptAccess: newChatAccess.keptAccess, sendTitle: () => "" };
+  fieldHost = { mode: newChatAccess.mode, keptAccess: newChatAccess.keptAccess, accessOf: newChatAccess.accessOf, sendTitle: () => "" };
