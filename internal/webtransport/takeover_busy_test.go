@@ -21,6 +21,12 @@ import (
 // A turn lives on its connection: a background holder that runs one keeps the
 // project, whoever asks for it.
 func TestWS_ABusyBackgroundHolderKeepsTheProject(t *testing.T) {
+	for _, method := range []string{"session.message", "agent.run"} {
+		t.Run(method, func(t *testing.T) { testBusyHolderKeepsTheProject(t, method) })
+	}
+}
+
+func testBusyHolderKeepsTheProject(t *testing.T, method string) {
 	root := t.TempDir()
 	cfg := config.DefaultConfig(root)
 	off := false
@@ -101,7 +107,11 @@ func TestWS_ABusyBackgroundHolderKeepsTheProject(t *testing.T) {
 		sid, _ = m["result"].(map[string]any)["session_id"].(string)
 		return true
 	})
-	call(3, "session.message", map[string]any{"session_id": sid, "content": "tell me", "mode": "ask"}, func(m map[string]any) bool {
+	params := map[string]any{"session_id": sid, "content": "tell me", "mode": "ask"}
+	if method == "agent.run" {
+		params = map[string]any{"query": "tell me", "mode": "ask"}
+	}
+	call(3, method, params, func(m map[string]any) bool {
 		params, _ := m["params"].(map[string]any)
 		return params["type"] == "message_delta"
 	})

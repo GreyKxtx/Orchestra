@@ -62,6 +62,7 @@ func (c *Core) SkillInvoke(ctx context.Context, params SkillInvokeParams) (*Skil
 	if c == nil {
 		return nil, protocol.NewError(protocol.ExecFailed, "core is nil", nil)
 	}
+	defer c.working()()
 	if strings.TrimSpace(params.Name) == "" {
 		return nil, protocol.NewError(protocol.InvalidParams, "skill name is empty", nil)
 	}

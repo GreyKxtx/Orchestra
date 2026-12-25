@@ -22,6 +22,7 @@ func (c *Core) AgentRun(ctx context.Context, params AgentRunParams) (*AgentRunRe
 	if c == nil {
 		return nil, protocol.NewError(protocol.ExecFailed, "core is nil", nil)
 	}
+	defer c.working()()
 	r := &agentRun{c: c.pinned(), params: params}
 	if err := r.resolve(); err != nil {
 		return nil, err

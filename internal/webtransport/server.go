@@ -159,7 +159,10 @@ func Serve(ctx context.Context, opts Options) (baseURL string, stop func() error
 		busyMu.Lock()
 		background, ws := live[key] == lc && lc.background, lc.ws
 		busyMu.Unlock()
-		if !background {
+		// Asked again right before the close: a turn may have begun, or the
+		// holder's window may have come to show the project, since the first
+		// look.
+		if !background || c.Busy() {
 			return false
 		}
 		if ws != nil {

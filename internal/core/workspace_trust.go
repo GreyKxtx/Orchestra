@@ -39,6 +39,7 @@ func (c *Core) WorkspaceTrust(ctx context.Context, p WorkspaceTrustParams) (*Wor
 	if c == nil {
 		return nil, protocol.NewError(protocol.ExecFailed, "core is nil", nil)
 	}
+	defer c.working()()
 	path := c.configFilePath()
 	if !c.runMu.TryLock() {
 		return nil, protocol.NewError(protocol.ExecFailed, "a turn is running; change workspace trust after it ends", nil)
