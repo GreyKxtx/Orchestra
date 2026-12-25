@@ -311,16 +311,19 @@ html[data-fit="wide"] body:has(.sh-work[data-panel="true"]) .nt-notes {
   outline-offset: -1px;
 }
 
+/* Two counts can take two lines: the dot is the first one's. */
 .nt-what {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: var(--sp-1-5);
+  text-wrap: balance;
   font-size: var(--fs-sm);
 }
 
 .nt-what::before {
   content: "";
   flex: none;
+  translate: 0 -1px;
   width: 6px;
   height: 6px;
   border-radius: 50%;

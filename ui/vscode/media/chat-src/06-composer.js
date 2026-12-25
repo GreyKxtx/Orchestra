@@ -78,10 +78,11 @@
     host.setState({ ...(host.getState() || {}), modeId });
   }
 
-  /** @param {string} id */
+  /** The person picked a level, the one that is there already or another. @param {string} id */
   function chooseAccess(id) {
     if (!ACCESS_MODES.some((m) => m.id === id)) return;
     accessId = id;
+    fieldHost?.picked(id);
     syncAccessUi();
     // What waits to be sent goes out with no more than this.
     host.postMessage({ type: "accessChanged", ...accessFlags() });

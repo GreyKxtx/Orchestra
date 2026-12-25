@@ -260,6 +260,7 @@
       "conn.reconnecting": "Reconnecting…",
       "conn.reconnecting_n": "Reconnecting… ({n})",
       "conn.lost": "lost the connection to the core — reload the page to try again",
+      "conn.last_unopened": "The last chat could not be opened, so this is a new one: {detail}",
       "conn.reopen_failed": "Reconnected, but this chat could not be read back: {detail}",
 
       "notice.turn_interrupted":
@@ -770,7 +771,7 @@
       "stage.what_runs": "What will run",
       "stage.helper_asks": "A helper asks: {name}",
       "stage.key_title": "Go to the question",
-      "stage.key_hint": "Alt+Q leads to it.",
+      "stage.key_hint": "{keys} leads to it.",
       "stage.more_wait": "{n} more waiting",
       "stage.x_of_y": "{x} of {y}",
       "stage.answer": "Answer",
@@ -1929,6 +1930,83 @@
       "nt.many": "Chats that are done: {n}",
       "nt.many_failed": "Chats that were cut short: {n}",
       "nt.close": "Dismiss",
+
+      // The settings of the application itself: general, notices, shortcuts, where a
+      // new chat starts, the archive.
+      "sr.question": "Go to the question",
+      "gen.title": "General",
+      "gen.start": "When a project opens",
+      "gen.start_hint": "Which chat is shown first. A chat opened by its link or picked in the menu is shown all the same.",
+      "gen.start.new": "New chat",
+      "gen.start.last": "Last chat",
+      "gen.field": "Message field",
+      "gen.send": "Key that sends a message",
+      "gen.send_hint": "{keys} starts a new line.",
+      "gen.not_kept": "the app could not keep the setting, the previous one still holds.",
+      "gen.refused": "this cannot be done here.",
+      "ntf.title": "Notices",
+      "ntf.when": "When to tell",
+      "ntf.when_hint": "Only of a chat you are not looking at.",
+      "ntf.ask": "Your answer is needed",
+      "ntf.ask_hint": "A permission, a question, a plan or finished edits.",
+      "ntf.done": "The turn is over",
+      "ntf.done_hint": "Finished, or cut short by an error.",
+      "ntf.out": "Outside the window",
+      "ntf.system": "System notices",
+      "ntf.system_app": "While another window is in front.",
+      "ntf.system_browser": "While another window is in front. The browser will ask for your permission.",
+      "ntf.none": "Notices cannot be shown outside the window here.",
+      "ntf.refused": "The browser refuses notices for this address. Open the site settings beside the address, allow notifications, then turn this on again.",
+      "ntf.unanswered": "the browser got no answer. Turn it on again to be asked once more.",
+      "kbd.title": "Shortcuts",
+      "kbd.hint": "Press a shortcut to change it, then press the new keys. Esc leaves it as it was.",
+      "kbd.group.chat": "Chat",
+      "kbd.group.project": "Project",
+      "kbd.group.window": "Window",
+      "kbd.send": "Send the message",
+      "kbd.line": "New line in the message",
+      "kbd.in_general": "Change in General",
+      "kbd.press": "Press the keys",
+      "kbd.unset": "Not set",
+      "kbd.change": "{name}: {keys}. Change",
+      "kbd.clear": "Remove the shortcut: {name}",
+      "kbd.reset": "Usual shortcut: {name}",
+      "kbd.reset_all": "Restore all",
+      "kbd.reset_all_hint": "The shortcuts as they were before you changed them.",
+      "kbd.reset_all_sure": "Drop your own shortcuts?",
+      "dfl.title": "Default access",
+      "dfl.level": "What the agent does without you in a new chat",
+      "dfl.menu": "As in the access menu",
+      "dfl.menu_hint": "The level last chosen under the message field.",
+      "dfl.auto": "Almost everything itself",
+      "dfl.auto_hint": "Runs commands and saves edits to disk. Asks before a command that deletes, overwrites, installs, uses the network or sends anything out.",
+      "dfl.full_hint": "Runs commands and saves edits to disk without asking. Asks only before sending something out, such as a push to a server.",
+      "dfl.full_sure": "Start every new chat with full access? The agent will delete and overwrite files, install programs and use the network without asking you first.",
+      "dfl.about": "What it applies to",
+      "dfl.new_only": "Only chats started from now on. A chat that already exists, open or closed, stays as it is.",
+      "dfl.in_chat": "The level can be changed under the message field. That choice covers every chat of the window; the next new chat starts from this setting again.",
+      "dfl.trust": "In a folder you have not trusted, a new chat always starts with “Ask”.",
+      "dfl.trust_now": "The folder of “{name}” is not trusted, so its new chats start with “Ask”.",
+      "dfl.restart": "Once the window is closed its chats go back to “Ask”.",
+      "arc.title": "Archived chats",
+      "arc.find": "Find in the archive",
+      "arc.hint": "Put away from the menu and kept in their projects.",
+      "arc.none": "The archive is empty. A chat gets here from its menu: “Archive”.",
+      "arc.reading": "Reading the chats…",
+      "arc.failed": "The chats could not be read: {reason}",
+      "arc.missing": "the project’s folder is not there.",
+      "arc.partial": "Not all chats have been read.",
+      "arc.retry": "Try again",
+      "arc.rest": "Read the rest",
+      "arc.open": "Open to read: {title}",
+      "arc.back": "Return",
+      "arc.back_of": "Return to the project: {title}",
+      "arc.opening": "Working…",
+      "arc.returned": "“{title}” is back in “{project}”.",
+      "arc.delete_of": "Delete for good: {title}",
+      "arc.sure": "Delete for good? This cannot be undone.",
+      "arc.sure_working": "Its work will be stopped and the chat deleted for good. Delete?",
+      "arc.deleted": "“{title}” is deleted.",
     },
     ru: {
       "mode.group.core": "Основные",
@@ -2166,6 +2244,7 @@
       "conn.reconnecting": "Переподключаюсь…",
       "conn.reconnecting_n": "Переподключаюсь… ({n})",
       "conn.lost": "связь с ядром потеряна — перезагрузите страницу, чтобы попробовать снова",
+      "conn.last_unopened": "Последний чат открыть не удалось, это новый: {detail}",
       "conn.reopen_failed": "Переподключился, но этот чат не удалось прочитать: {detail}",
 
       "notice.turn_interrupted":
@@ -2699,7 +2778,7 @@
       "stage.what_runs": "Что будет выполнено",
       "stage.helper_asks": "Спрашивает помощник: {name}",
       "stage.key_title": "Перейти к вопросу",
-      "stage.key_hint": "Перейти к нему: Alt+Q.",
+      "stage.key_hint": "Перейти к нему: {keys}.",
       "stage.more_wait": "ещё ждут: {n}",
       "stage.x_of_y": "{x} из {y}",
       "stage.answer": "Ответить",
@@ -3899,6 +3978,81 @@
       "nt.many": "Ход закончен в чатах: {n}",
       "nt.many_failed": "Ход прервался в чатах: {n}",
       "nt.close": "Закрыть",
+
+      "sr.question": "Перейти к вопросу",
+      "gen.title": "Общие",
+      "gen.start": "При открытии проекта",
+      "gen.start_hint": "Какой чат показать первым. Чат, открытый по ссылке или выбранный в меню, откроется в любом случае.",
+      "gen.start.new": "Новый чат",
+      "gen.start.last": "Последний чат",
+      "gen.field": "Поле ввода",
+      "gen.send": "Отправка сообщения",
+      "gen.send_hint": "Новая строка — {keys}.",
+      "gen.not_kept": "приложение не смогло записать настройку, действует прежняя.",
+      "gen.refused": "здесь это невозможно.",
+      "ntf.title": "Уведомления",
+      "ntf.when": "Когда сообщать",
+      "ntf.when_hint": "Только о чате, который сейчас не у вас на экране.",
+      "ntf.ask": "Нужен ваш ответ",
+      "ntf.ask_hint": "Разрешение, вопрос, план или готовые правки.",
+      "ntf.done": "Ход закончен",
+      "ntf.done_hint": "Завершился сам или прервался из-за ошибки.",
+      "ntf.out": "Вне окна",
+      "ntf.system": "Уведомления системы",
+      "ntf.system_app": "Когда впереди другое окно.",
+      "ntf.system_browser": "Когда впереди другое окно. Браузер спросит вашего разрешения.",
+      "ntf.none": "Здесь уведомления вне окна показать нельзя.",
+      "ntf.refused": "Браузер запрещает уведомления для этого адреса. Откройте настройки сайта рядом с адресом, разрешите уведомления и включите снова.",
+      "ntf.unanswered": "браузер не получил ответа. Включите ещё раз, и он снова спросит.",
+      "kbd.title": "Сочетания клавиш",
+      "kbd.hint": "Нажмите на сочетание, чтобы его сменить, затем нажмите новые клавиши. Esc оставит прежнее.",
+      "kbd.group.chat": "Чат",
+      "kbd.group.project": "Проект",
+      "kbd.group.window": "Окно",
+      "kbd.send": "Отправить сообщение",
+      "kbd.line": "Новая строка в сообщении",
+      "kbd.in_general": "Изменить в «Общих»",
+      "kbd.press": "Нажмите клавиши",
+      "kbd.unset": "Не задано",
+      "kbd.change": "{name}: {keys}. Изменить",
+      "kbd.clear": "Убрать сочетание: {name}",
+      "kbd.reset": "Вернуть исходное: {name}",
+      "kbd.reset_all": "Вернуть все исходные",
+      "kbd.reset_all_hint": "Сочетания, какими они были до ваших изменений.",
+      "kbd.reset_all_sure": "Убрать ваши сочетания?",
+      "dfl.title": "Доступ по умолчанию",
+      "dfl.level": "Что агент делает без вас в новом чате",
+      "dfl.menu": "Как в меню доступа",
+      "dfl.menu_hint": "Уровень, выбранный последним под полем ввода.",
+      "dfl.auto": "Почти всё сам",
+      "dfl.auto_hint": "Выполняет команды и сохраняет правки на диск. Спросит перед командой, которая удаляет, перезаписывает, устанавливает, ходит в сеть или отправляет что-то наружу.",
+      "dfl.full_hint": "Выполняет команды и сохраняет правки на диск, не спрашивая. Спросит только перед отправкой наружу, например перед git push.",
+      "dfl.full_sure": "Начинать каждый новый чат с полным доступом? Агент будет удалять и перезаписывать файлы, устанавливать программы и ходить в сеть, не спрашивая вас.",
+      "dfl.about": "На что это действует",
+      "dfl.new_only": "Только на чаты, начатые после выбора. Уже существующий чат, открытый или закрытый, не изменится.",
+      "dfl.in_chat": "Уровень можно сменить под полем ввода. Такой выбор действует на все чаты окна, а следующий новый чат снова начнётся с этой настройки.",
+      "dfl.trust": "В папке, которой вы не доверяете, новый чат всегда начинается с уровня «Спрашивать».",
+      "dfl.trust_now": "Папке проекта «{name}» вы не доверяете, поэтому новые чаты в нём начинаются с уровня «Спрашивать».",
+      "dfl.restart": "После закрытия окна его чаты возвращаются к уровню «Спрашивать».",
+      "arc.title": "Архив чатов",
+      "arc.find": "Найти в архиве",
+      "arc.hint": "Убраны из меню, но хранятся в своих проектах.",
+      "arc.none": "В архиве пусто. Чат попадает сюда из своего меню: «В архив».",
+      "arc.reading": "Читаем список чатов…",
+      "arc.failed": "Не удалось прочитать чаты: {reason}",
+      "arc.missing": "папки проекта нет на месте.",
+      "arc.partial": "Прочитаны не все чаты.",
+      "arc.retry": "Повторить",
+      "arc.rest": "Прочитать остальные",
+      "arc.open": "Открыть и прочитать: {title}",
+      "arc.back": "Вернуть",
+      "arc.back_of": "Вернуть в проект: {title}",
+      "arc.opening": "Выполняется…",
+      "arc.returned": "Чат «{title}» снова в проекте «{project}».",
+      "arc.delete_of": "Удалить навсегда: {title}",
+      "arc.sure": "Удалить навсегда? Вернуть будет нельзя.",
+      "arc.sure_working": "Работа в нём остановится, а чат исчезнет навсегда. Удалить?",
+      "arc.deleted": "Чат «{title}» удалён.",
     },
   };
 
@@ -4300,6 +4454,10 @@
       /** @type {Promise<boolean> | null} */
       let reading = null;
       let wroteWhileSending = false;
+      /** One save after another, in the order they were asked for. */
+      let saving = Promise.resolve();
+      /** Saved while an older value was on its way: that one is not sent again. */
+      const outdated = new Set();
       /** Told what each accepted PATCH carried. @type {((sent: any) => void)[]} */
       const accepted = [];
 
@@ -4365,6 +4523,8 @@
         wroteWhileSending = false;
         const again = await deliver(body);
         sending = null;
+        for (const k of outdated) delete again[k];
+        outdated.clear();
         if (noStore) return;
         const failed = Object.keys(again).length > 0;
         pending = Object.assign({}, again, pending);
@@ -4397,6 +4557,30 @@
           pending[key] = next;
           if (sending) wroteWhileSending = true;
           schedule();
+        },
+        /**
+         * Set, once the server has taken it. Refused or unanswered, everything
+         * is as it was and the promise is broken: for a setting whose page says
+         * how the save went. Without a server to keep it, this origin does.
+         * @param {string} key @param {string} value @returns {Promise<void>}
+         */
+        save(key, value) {
+          const next = String(value);
+          const run = async () => {
+            if (served && !noStore) {
+              const status = await patch({ [key]: next }, false).then((res) => (res.ok ? 200 : res.status), () => 0);
+              if (status === 503) noStore = true;
+              else if (status !== 200) throw Object.assign(new Error("ui-state: " + (status || "no answer")), { unkept: true });
+              delete pending[key];
+              if (sending && has(sending, key)) outdated.add(key);
+            }
+            keepLocal(prefix + key, next);
+            memory[key] = next;
+            touched.add(key);
+          };
+          const done = saving.then(run);
+          saving = done.catch(() => {});
+          return done;
         },
         /** The page is going: nothing unanswered may be left behind. */
         leave() {
@@ -4494,6 +4678,7 @@
     return {
       get: app.get,
       set: app.set,
+      save: app.save,
       read: () => app.read(),
       move: () => app.move(),
       /**
@@ -4937,6 +5122,63 @@
     return { ...r, field, input: control };
   }
 
+  /**
+   * One of a few values, as buttons in a row or, with `draw`, as lines of its
+   * own making. It has a value and tells of a change, so stBind takes it for a
+   * field. The arrows move along it and choose nothing.
+   * @param {[string, string][]} options value and name
+   * @param {{className?: string, item?: string, draw?: (button: any, value: string) => void,
+   *   may?: (value: string, choose: () => void) => boolean}=} o
+   *   may: false holds a choice back until `choose` is called
+   */
+  function stRadios(options, o = {}) {
+    const group = stEl("div", o.className || "st-seg");
+    group.setAttribute("role", "radiogroup");
+    let value = "";
+    const buttons = options.map(([v, name]) => {
+      const b = stEl("button", o.item || "st-seg-btn", o.draw ? "" : name);
+      b.type = "button";
+      b.setAttribute("role", "radio");
+      b.setAttribute("data-value", v);
+      if (o.draw) o.draw(b, v);
+      const choose = () => {
+        group.value = v;
+        group.dispatchEvent(new Event("change"));
+      };
+      b.addEventListener("click", () => {
+        if (v !== value && (!o.may || o.may(v, choose))) choose();
+      });
+      group.appendChild(b);
+      return b;
+    });
+    Object.defineProperty(group, "value", {
+      get: () => value,
+      set(v) {
+        value = String(v);
+        const on = buttons.find((b) => b.getAttribute("data-value") === value);
+        for (const b of buttons) {
+          b.setAttribute("aria-checked", b === on ? "true" : "false");
+          b.tabIndex = b === (on || buttons[0]) ? 0 : -1;
+        }
+      },
+    });
+    group.addEventListener("keydown", (ev) => {
+      const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[ev.key];
+      const at = buttons.indexOf(document.activeElement);
+      if (!step || at < 0) return;
+      ev.preventDefault();
+      buttons[(at + step + buttons.length) % buttons.length].focus();
+    });
+    group.value = "";
+    return group;
+  }
+
+  /** The button was off while its work ran and lost the focus: it gets it back, unless the person has moved on. */
+  function stRefocus(button) {
+    const at = document.activeElement;
+    if (!at || at === document.body) button.focus();
+  }
+
   /** A row of buttons under a form, with the line that says how it went. */
   function stActions(host) {
     const row = stEl("div", "st-actions");
@@ -5089,6 +5331,8 @@
     catalog: null,
     /** What the page around says of the built-in browser (pages-browser.js). @type {any} */
     browser: null,
+    /** What it says of the application's own settings (pages-general.js and its kin). @type {any} */
+    app: null,
     /** What the parent knows: the project, the turn, the trust, what this core lacks. @type {any} */
     host: { project: true, missing: [], trust: null, turnRunning: false },
     workspace: { name: "", path: "" },
@@ -5195,6 +5439,30 @@
   }
 
   // ---- pages --------------------------------------------------------------
+
+  /**
+   * A page about the application: built once the page around the frame has said
+   * how things stand (st.app).
+   * @param {any} page `rows` puts its rows into the page and returns what draws them anew
+   */
+  function stAppPage(page) {
+    return {
+      scope: "app",
+      ...page,
+      build(host) {
+        let update = null;
+        return () => {
+          if (!st.app) return;
+          if (!update) update = page.rows(host) || (() => {});
+          update();
+        };
+      },
+    };
+  }
+
+  /** One of the application's settings, kept as soon as it is changed. */
+  const stAppSetting = (card, key, o) =>
+    stSetting(card, { key: "app:" + key, scope: "app", save: (value) => ({ type: "app", act: "set", key, value }), ...o });
 
   /** A page this core has every method of. */
   const stShown = (page) => !(page.needs || []).some((m) => st.host.missing.includes(m));
@@ -5516,6 +5784,11 @@
         for (const f of st.fields.values()) if (f.settled && f.key.startsWith("browser:")) f.sent = f.settled = undefined;
         stRender();
         return;
+      case "appState":
+        st.app = msg.app;
+        for (const f of st.fields.values()) if (f.settled && f.key.startsWith("app:")) f.sent = f.settled = undefined;
+        stRender();
+        return;
       case "settled":
         stSettled(msg);
         return;
@@ -5618,6 +5891,80 @@
     document.documentElement.removeAttribute("data-untranslated");
     vscode.postMessage({ type: "ready" });
   }
+  // Agent › Default access: the level a new chat starts with. Which chats are
+  // new, and what an untrusted folder gets, is 67-new-chat-access.js.
+
+  const accessPage = stAppPage({
+    id: "access",
+    category: "agent",
+    title: "dfl.title",
+    icon: "shield",
+    rows(host) {
+      const card = stCard(host, "");
+      const LEVELS = {
+        "": ["sliders", "dfl.menu", "dfl.menu_hint"],
+        ask: ["access-ask", "access.ask.label", "access.ask.hint"],
+        auto: ["access-auto", "dfl.auto", "dfl.auto_hint"],
+        full: ["access-full", "access.auto.label", "dfl.full_hint"],
+      };
+      /** The question about full access, while it is open. */
+      let release = () => {};
+      let choose = () => {};
+      const level = stAppSetting(card, "access", {
+        name: i18n("dfl.level"), wide: true, read: () => st.app.access, save: (value) => ({ type: "app", act: "access", level: value }),
+        make: () =>
+          stRadios(Object.keys(LEVELS).map((v) => [v, ""]), {
+            className: "st-levels",
+            item: "st-level",
+            draw(button, v) {
+              const [icon, name, hint] = LEVELS[v];
+              const ico = stEl("span", "st-ico");
+              ico.innerHTML = orchIconMarkup(icon, { size: "sm" });
+              const text = stEl("span", "st-item-text");
+              text.append(stEl("span", "", i18n(name)), stEl("span", "st-level-hint", i18n(hint)));
+              button.append(ico, text, stEl("span", "st-level-mark"));
+            },
+            may(v, go) {
+              leave();
+              if (v !== "full") return true;
+              choose = go;
+              level.control.append(sure);
+              release = stCloser(() => (leave(), back()), sure);
+              // On the way back: the key that asked the question can still be down.
+              no.focus();
+              return false;
+            },
+          }),
+      });
+      const back = () => level.input.querySelector('[data-value="full"]').focus();
+      const leave = () => {
+        release();
+        release = () => {};
+        sure.remove();
+      };
+      const sure = stEl("div", "st-sure");
+      sure.setAttribute("role", "alertdialog");
+      const words = stEl("p", "", i18n("dfl.full_sure"));
+      words.id = "st-access-sure";
+      sure.setAttribute("aria-labelledby", words.id);
+      const yes = stButton(i18n("access.confirm.yes"), () => (leave(), back(), choose()), "danger");
+      yes.setAttribute("data-yes", "");
+      const no = stButton(i18n("access.confirm.no"), () => (leave(), back()));
+      no.setAttribute("data-no", "");
+      const actions = stEl("div", "st-sure-actions");
+      actions.append(no, yes);
+      sure.append(words, actions);
+
+      const about = stCard(host, i18n("dfl.about"), "st-notes");
+      for (const key of ["new_only", "in_chat"]) about.append(stEl("p", "", i18n("dfl." + key)));
+      const trust = stEl("p", "");
+      about.append(trust, stEl("p", "", i18n("dfl.restart")));
+      return () => {
+        const t = st.host.trust;
+        trust.textContent = t && t.enforced && !t.trusted ? i18n("dfl.trust_now", { name: st.workspace.name }) : i18n("dfl.trust");
+      };
+    },
+  });
   // Agent › Own agents: the project's subagents, their prompt and their tools.
 
   const ST_TOOL_GROUPS = [
@@ -5840,9 +6187,8 @@
         read: () => Boolean(llm().multimodal), save: save("multimodal") });
     },
   };
-  // Application › Appearance: this window's look and language, kept on this
-  // computer. The parent stores the choice and echoes it, so the chat and this
-  // frame agree.
+  // Application › Appearance: this window's look, kept on this computer. The
+  // parent stores the choice and echoes it, so the chat and this frame agree.
 
   /** Choices of which one is checked. */
   function stChoices(host, attr, label, values, name, onPick) {
@@ -5880,19 +6226,6 @@
           stSetScale(v);
           vscode.postMessage({ type: "setScale", scale: v });
         });
-      const lang = stRow(card, { key: "uiLanguage", name: i18n("set.lang.title"), hint: i18n("set.lang.hint"), scope: "app" });
-      const select = stEl("select", "st-input");
-      select.setAttribute("aria-labelledby", lang.name.id);
-      // A language names itself in its own language.
-      stOptions(select, [["", i18n("set.lang.auto")], ...UI_LANGUAGES.map((l) => [l.id, l.label])]);
-      select.value = typeof window.__ORCH_LANG === "string" ? window.__ORCH_LANG : "";
-      select.addEventListener("change", () => {
-        window.__ORCH_LANG = select.value;
-        vscode.postMessage({ type: "setLanguage", lang: select.value });
-        stLanguage();
-        stBuild();
-      });
-      lang.control.appendChild(select);
       return () => {
         theme.hint.textContent = i18n("set.appear." + stTheme + "_hint");
         // Built off the page, then marked: the rows are not there to be found before.
@@ -5905,6 +6238,122 @@
       };
     },
   };
+  // Project › Archived chats: of every project, open or not. What is done to a
+  // chat is done by the menu's own calls (68-app-settings.js); a project whose
+  // chats could not be read says so and is never an empty one.
+
+  const archivePage = stAppPage({
+    id: "archive",
+    category: "project",
+    title: "arc.title",
+    icon: "archive",
+    rows(host) {
+      const top = stRow(stCard(host, ""), { key: "app:archive", name: i18n("arc.find"), hint: i18n("arc.hint"), scope: "app" });
+      const find = stEl("input", "st-input");
+      find.type = "search";
+      find.setAttribute("aria-labelledby", top.name.id);
+      find.setAttribute("data-archive-search", "");
+      top.control.append(find);
+      const none = stEl("p", "st-why");
+      none.setAttribute("role", "status");
+      const list = stEl("div", "");
+      host.append(none, list);
+
+      /** The chat that is leaving with the focus in it: the one after it is next. */
+      let at = -1;
+      const buttons = () => Array.from(list.querySelectorAll('[data-act="unarchive"]'));
+
+      const make = (projectId) => (chat) => {
+        const line = stEl("div", "st-arc");
+        const send = (act, o) => stSend({ type: "app", act, project: projectId, chat: chat.id }, { quiet: true, ...o });
+        const status = stEl("div", "st-status");
+        status.setAttribute("role", "status");
+        status.hidden = true;
+        const open = stEl("button", "st-arc-open");
+        open.type = "button";
+        open.setAttribute("data-act", "read");
+        open.append(stEl("span", "st-row-name"), stEl("span", "st-meta"));
+        open.addEventListener("click", () => send("read", { status }));
+        /** Said at once, and over the row once it has gone. */
+        const act = (button, name, done) => {
+          at = buttons().indexOf(back);
+          send(name, {
+            status, button,
+            done: () => stSay(top.status, i18n(done, { title: line.stChat.title, project: line.stProject }), "ok"),
+            failed: (why) => {
+              at = -1;
+              stSay(status, why, "error");
+              stRefocus(button);
+            },
+          });
+          stSay(top.status, "");
+          stSay(status, i18n("arc.opening"), "busy");
+        };
+        const back = stButton(i18n("arc.back"), () => act(back, "unarchive", "arc.returned"));
+        back.setAttribute("data-act", "unarchive");
+        const drop = stConfirm(i18n("menu.delete"), () => i18n(line.stChat.working ? "arc.sure_working" : "arc.sure"), () => act(drop.button, "delete", "arc.deleted"));
+        drop.button.setAttribute("data-act", "delete");
+        const control = stEl("div", "st-row-control");
+        control.append(back, drop.node);
+        line.append(open, control, status);
+        line.stDraw = (title) => {
+          open.setAttribute("aria-label", i18n("arc.open", { title }));
+          back.setAttribute("aria-label", i18n("arc.back_of", { title }));
+          drop.button.setAttribute("aria-label", i18n("arc.delete_of", { title }));
+        };
+        return line;
+      };
+
+      const makeProject = (p) => {
+        const sect = stEl("section", "st-sect");
+        const note = stEl("div", "st-arc-note");
+        const again = stButton("", () => stSend({ type: "app", act: "relist", project: p.id }, { button: again, quiet: true }));
+        again.setAttribute("data-act", "relist");
+        note.append(stEl("span", ""), again);
+        sect.append(stEl("h2", "st-sect-title"), note, stEl("div", "st-card"));
+        return sect;
+      };
+
+      const draw = () => {
+        const q = find.value.trim().toLowerCase();
+        const all = st.app.archive;
+        const shown = all
+          .map((p) => ({ ...p, hits: p.chats.filter((c) => (c.title + " " + p.name).toLowerCase().includes(q)) }))
+          .filter((p) => p.hits.length || p.error || p.partial);
+        stKeyed(list, shown, (p) => p.id, makeProject, (sect, p) => {
+          const [title, note, card] = sect.children;
+          title.textContent = p.name;
+          note.hidden = !p.error && !p.partial;
+          note.children[0].textContent = p.error ? i18n("arc.failed", { reason: p.error }) : i18n("arc.partial");
+          note.children[1].textContent = i18n(p.error ? "arc.retry" : "arc.rest");
+          card.hidden = !p.hits.length;
+          stKeyed(card, p.hits, (c) => c.id, make(p.id), (line, c) => {
+            line.stChat = c;
+            line.stProject = p.name;
+            const [name, when] = line.children[0].children;
+            name.textContent = c.title;
+            when.textContent = c.when;
+            line.stDraw(c.title);
+          });
+        });
+        const busy = all.some((p) => p.busy);
+        const any = all.some((p) => p.chats.length);
+        // Empty only when every list has been read to its end.
+        const words = busy ? i18n("arc.reading") : any && q && !shown.some((p) => p.hits.length) ? i18n("st.search_none", { q: find.value.trim() }) : !any && !shown.length ? i18n("arc.none") : "";
+        if (none.textContent !== words) none.textContent = words;
+        none.hidden = !words;
+        find.disabled = !any;
+        const focus = document.activeElement;
+        if (at >= 0 && (!focus || focus === document.body || !focus.isConnected)) {
+          const next = buttons()[Math.min(at, buttons().length - 1)];
+          if (next && !next.disabled) next.focus();
+          at = -1;
+        }
+      };
+      find.addEventListener("input", draw);
+      return draw;
+    },
+  });
   // Application › Browser: the built-in browser of the desktop application. The
   // page around the frame keeps the settings and asks the shell
   // (66-browser-settings.js); `st.browser` is what it last said.
@@ -5991,12 +6440,6 @@
       drawHistory();
       drawFolder();
     };
-  }
-
-  /** The button was off while its work ran and lost the focus: it gets it back, unless the person has moved on. */
-  function stRefocus(button) {
-    const at = document.activeElement;
-    if (!at || at === document.body) button.focus();
   }
 
   /** What to clear and for how long back; one question, which names it. */
@@ -6162,6 +6605,41 @@
       }
     };
   }
+  // Application › General: the language, what a project opens with, the key that
+  // sends. The page around the frame keeps them (68-app-settings.js); `st.app`
+  // is what it last said. "general" is taken: to the rest of the application it
+  // means the settings wherever they were left.
+
+  const generalPage = stAppPage({
+    id: "common",
+    category: "application",
+    title: "gen.title",
+    icon: "gear",
+    rows(host) {
+      const main = stCard(host, "");
+      // A language names itself in its own language.
+      stSetting(main, {
+        key: "uiLanguage", name: i18n("set.lang.title"), hint: i18n("set.lang.hint"), scope: "app", type: "select",
+        options: [["", i18n("set.lang.auto")], ...UI_LANGUAGES.map((l) => [l.id, l.label])],
+        read: () => (typeof window.__ORCH_LANG === "string" ? window.__ORCH_LANG : ""),
+        // Kept, it comes back as the window's language, and the pages are built anew in it.
+        save: (lang) => ({ type: "setLanguage", lang }),
+      });
+      stAppSetting(main, "start", {
+        name: i18n("gen.start"), hint: i18n("gen.start_hint"), read: () => st.app.start,
+        make: () => stRadios([["new", i18n("gen.start.new")], ["last", i18n("gen.start.last")]]),
+      });
+
+      const field = stCard(host, i18n("gen.field"));
+      const send = stAppSetting(field, "send", {
+        name: i18n("gen.send"), hint: " ", read: () => st.app.send.value,
+        make: () => stRadios([["enter", "Enter"], ["ctrl", st.app.send.ctrl]]),
+      });
+      return () => {
+        send.hint.textContent = i18n("gen.send_hint", { keys: st.app.send.line });
+      };
+    },
+  });
   // Project › Index: the code graph and the embeddings, what goes into them.
 
   const ST_STATS = [
@@ -7620,6 +8098,40 @@
     };
     return item;
   }
+  // Application › Notices: what a chat out of sight tells of, and whether the
+  // system says it too while the window is not in front (82-notify.js).
+
+  const noticesPage = stAppPage({
+    id: "notices",
+    category: "application",
+    title: "ntf.title",
+    icon: "bell",
+    rows(host) {
+      const when = stCard(host, i18n("ntf.when"));
+      for (const key of ["ask", "done"]) {
+        stAppSetting(when, key, { name: i18n("ntf." + key), hint: i18n(`ntf.${key}_hint`), type: "switch", read: () => st.app.notices[key] });
+      }
+      when.after(stEl("p", "st-why", i18n("ntf.when_hint")));
+
+      const out = stCard(host, i18n("ntf.out"));
+      const { where } = st.app.notices.system;
+      if (where === "none") {
+        stRow(out, { key: "app:system", name: i18n("ntf.system"), hint: i18n("ntf.none"), scope: "app" });
+        return;
+      }
+      const system = stAppSetting(out, "system", {
+        name: i18n("ntf.system"), hint: i18n("ntf.system_" + where), type: "switch", read: () => st.app.notices.system.on,
+      });
+      let said = false;
+      return () => {
+        // For as long as it is so, and not only after the press that met it.
+        const { refused } = st.app.notices.system;
+        if (refused) stSay(system.status, i18n("ntf.refused"), "error");
+        else if (said) stSay(system.status, "");
+        said = refused;
+      };
+    },
+  });
   // Models › Providers: what the project talks to, its address and key, and
   // which of its models answers.
 
@@ -8162,6 +8674,132 @@
       };
     },
   };
+  // Application › Shortcuts: the table of 83-keys.js, by its groups. The keys are
+  // only read here: what they are, whether they may be had and whose they are
+  // already is the page around the frame's to say.
+
+  const ST_KEY_GROUPS = ["chat", "project", "window"];
+
+  /**
+   * A button that listens for keys once it is pressed. It goes on listening
+   * after keys that could not be had, so that others can be tried; Escape, a
+   * second press and leaving the button end it. What is pressed before the last
+   * keys have been answered is not heard: they may have been taken.
+   * @param {any} button @param {(press: any, answered: () => void) => void} send
+   */
+  function stCatch(button, send) {
+    let on = false;
+    let waits = false;
+    const listen = (ev) => {
+      if (!button.isConnected) return stop();
+      // The way on for the keyboard: it leaves the button, and that ends it.
+      if (ev.key === "Tab" && !ev.ctrlKey && !ev.altKey && !ev.metaKey) return;
+      // A modifier alone too: Alt would open the browser's menu.
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (ev.repeat || ev.isComposing || waits) return;
+      if (ev.key === "Escape") return stop();
+      if (["Control", "Shift", "Alt", "AltGraph", "Meta"].includes(ev.key)) return;
+      waits = true;
+      send({
+        key: ev.key, code: ev.code, ctrlKey: ev.ctrlKey, altKey: ev.altKey, shiftKey: ev.shiftKey, metaKey: ev.metaKey,
+        altGraph: Boolean(ev.getModifierState && ev.getModifierState("AltGraph")),
+      }, () => (waits = false));
+    };
+    const start = () => {
+      on = true;
+      button.setAttribute("aria-pressed", "true");
+      document.addEventListener("keydown", listen, true);
+      stRender();
+    };
+    const stop = () => {
+      if (!on) return;
+      on = false;
+      button.setAttribute("aria-pressed", "false");
+      document.removeEventListener("keydown", listen, true);
+      stRender();
+    };
+    button.addEventListener("click", () => (on ? stop() : start()));
+    button.addEventListener("blur", stop);
+    return { stop, on: () => on };
+  }
+
+  const shortcutsPage = stAppPage({
+    id: "shortcuts",
+    category: "application",
+    title: "kbd.title",
+    icon: "keys",
+    rows(host) {
+      host.append(stEl("p", "st-why", i18n("kbd.hint")));
+      const send = (msg, o) => stSend({ type: "app", ...msg }, o);
+
+      const cards = ST_KEY_GROUPS.map((group) => stCard(host, i18n("kbd.group." + group)));
+      // The message field's own two, chosen on another page and said here as well.
+      const field = ["send", "line"].map((key) => {
+        const r = stRow(cards[0], { key: "app:keys." + key, name: i18n("kbd." + key), scope: "app" });
+        const keys = stEl("kbd", "st-kbd");
+        r.control.append(keys);
+        return () => (keys.textContent = st.app.send[key]);
+      });
+      const go = stButton(i18n("kbd.in_general"), () => stOpen("common"), "quiet");
+      go.setAttribute("data-act", "toGeneral");
+      cards[0].children[0].querySelector(".st-row-control").prepend(go);
+
+      const rows = st.app.keys.map(({ id, group, name: first }) => {
+        const r = stRow(cards[ST_KEY_GROUPS.indexOf(group)], { key: "key:" + id, name: first, scope: "app" });
+        const button = stButton("", undefined, "keys");
+        const act = (icon, kind) => {
+          const b = stButton("", () => {
+            send({ act: kind, id }, { button: b, status: r.status, quiet: true, done: () => (said(""), button.focus()), failed: (why) => (said(why), stRefocus(b)) });
+          }, "quiet");
+          b.innerHTML = orchIconMarkup(icon, { size: "sm" });
+          b.setAttribute("data-act", kind);
+          return b;
+        };
+        const said = (why) => stSay(r.status, why, "error");
+        const clear = act("close", "clearKey");
+        const usual = act("reload", "resetKey");
+        const taking = stCatch(button, (press, answered) => {
+          send({ act: "press", id, press }, {
+            status: r.status, quiet: true,
+            done: () => (answered(), said(""), taking.stop()),
+            failed: (why) => (answered(), said(why)),
+          });
+          stSay(r.status, i18n("st.saving"), "busy");
+        });
+        r.control.append(usual, clear, button);
+        return () => {
+          const row = st.app.keys.find((k) => k.id === id);
+          const keys = row.keys || i18n("kbd.unset");
+          // After a change of language the names come later than the page is built.
+          const { name } = row;
+          r.name.textContent = name;
+          for (const [b, label] of [[clear, "kbd.clear"], [usual, "kbd.reset"]]) {
+            b.title = i18n(label, { name });
+            b.setAttribute("aria-label", b.title);
+          }
+          button.textContent = taking.on() ? i18n("kbd.press") : keys;
+          button.setAttribute("aria-label", taking.on() ? i18n("kbd.press") : i18n("kbd.change", { name, keys }));
+          button.classList.toggle("st-unset", !row.keys && !taking.on());
+          clear.hidden = !row.keys;
+          usual.hidden = !row.own;
+        };
+      });
+
+      const all = stCard(host, "");
+      const back = stRow(all, { key: "app:keys.all", name: i18n("kbd.reset_all"), hint: i18n("kbd.reset_all_hint"), scope: "app" });
+      const confirm = stConfirm(i18n("kbd.reset_all"), i18n("kbd.reset_all_sure"), () =>
+        send({ act: "resetKeys" }, { button: confirm.button, status: back.status, done: () => host.querySelector(".st-btn-keys").focus() }));
+      confirm.button.setAttribute("data-act", "resetKeys");
+      back.control.append(confirm.node);
+
+      return () => {
+        for (const draw of [...field, ...rows]) draw();
+        // Nothing to restore while all are the usual ones.
+        all.parentNode.hidden = !st.app.keys.some((k) => k.own);
+      };
+    },
+  });
   // Integrations › Plugins, the skills: the folders the core found. Nothing is
   // changed here.
 
@@ -8247,15 +8885,20 @@
   // The pages of the window, in the order the menu shows them; `category`
   // groups them. A new page is its file (pages-*.js) and one line here.
   stStart([
+    generalPage,
+    appearancePage,
+    noticesPage,
+    shortcutsPage,
+    browserPage,
     providersPage,
     rolesPage,
+    accessPage,
     answersPage,
     agentsPage,
     instructionsPage,
     pluginsPage,
     indexPage,
     trustPage,
-    appearancePage,
-    browserPage,
+    archivePage,
   ]);
 })();

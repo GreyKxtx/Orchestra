@@ -28,6 +28,11 @@ export function loadWindow() {
     navigator: { language: "en" },
     localStorage: { getItem: () => null, setItem() {} },
     location: { origin: "http://x" },
+    Event: class {
+      constructor(type) {
+        this.type = type;
+      }
+    },
     addEventListener: (type, f) => type === "message" && listeners.push(f),
     removeEventListener() {},
   };
@@ -116,10 +121,32 @@ export function state(over = {}) {
 /** A project that is trusted, on a core that has every method. */
 export const host = (over = {}) => ({ type: "host", host: { project: true, missing: [], trust: { trusted: true, enforced: true, ignored: [] }, turnRunning: false, ...over } });
 
+/** What the page around the frame says of the application itself (src/68-app-settings.js). */
+export const appState = (over = {}) => ({
+  type: "appState",
+  app: {
+    start: "new",
+    send: { value: "enter", ctrl: "Ctrl Enter", send: "Enter", line: "Shift Enter" },
+    notices: { ask: true, done: true, system: { where: "browser", on: false, refused: false } },
+    keys: [
+      { id: "question", name: "Go to the question", group: "chat", keys: "Alt Q", own: false },
+      { id: "map", name: "Map", group: "project", keys: "", own: false },
+      { id: "panel", name: "Side panel", group: "window", keys: "Ctrl J", own: false },
+    ],
+    access: "",
+    archive: [
+      { id: "A", name: "alpha", chats: [{ id: "a-1", title: "Put away", when: "1 Feb", working: false }, { id: "a-2", title: "At work", when: "2 Feb", working: true }], busy: false, error: "", partial: false },
+      { id: "B", name: "beta", chats: [], busy: false, error: "", partial: false },
+    ],
+    ...over,
+  },
+});
+
 export function filled(over = {}) {
   const w = loadWindow();
   w.send({ type: "workspace", name: "w", path: "/w" });
   w.send(state(over));
   w.send(host());
+  w.send(appState());
   return w;
 }

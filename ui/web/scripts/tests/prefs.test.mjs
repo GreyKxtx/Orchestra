@@ -577,3 +577,38 @@ test("the settings page's own bundle reads the same settings as the chat page", 
   assert.deepEqual(stamped, [["data-theme", "dark"]]);
   assert.equal(radios[2].attrs["aria-checked"], "true");
 });
+
+// ---- a setting whose page says how the save went ---------------------------------
+
+test("a saved setting holds once the server has it, and not at all when it was refused", async () => {
+  const m = make({ state: { a: "1" } });
+  const saving = m.prefs.save("a", "2");
+  assert.equal(m.prefs.get("a", ""), "1", "it held before it was kept");
+  await saving;
+  assert.equal(m.prefs.get("a", ""), "2");
+  assert.equal(m.server.scopes.app.a, "2");
+  for (const status of [400, 500]) {
+    m.server.status.PATCH = status;
+    await assert.rejects(m.prefs.save("a", "3"), (err) => err.unkept === true);
+    assert.equal(m.prefs.get("a", ""), "2");
+    assert.notEqual(m.storage.getItem("orchestra.a"), "3");
+  }
+  // With nowhere to keep it, or no server at all, this origin keeps it.
+  m.server.status.PATCH = 503;
+  await m.prefs.save("a", "4");
+  assert.equal(m.prefs.get("a", ""), "4");
+  const alone = make({});
+  await alone.prefs.save("a", "5");
+  assert.deepEqual([alone.prefs.get("a", ""), alone.server.calls.length], ["5", 0]);
+});
+
+test("a save is not undone by an older write that was still waiting", async () => {
+  const m = make({ state: {} });
+  m.prefs.set("a", "old");
+  await m.prefs.save("a", "new");
+  await m.advance(1000);
+  assert.equal(m.server.scopes.app.a, "new");
+  // Two saves go in the order they were asked for.
+  await Promise.all([m.prefs.save("a", "x"), m.prefs.save("a", "y")]);
+  assert.equal(m.server.scopes.app.a, "y");
+});

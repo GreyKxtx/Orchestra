@@ -284,11 +284,11 @@
    * never join them: the turn has read text someone else wrote, and the core
    * asks because the command may be that text's idea and not the person's. Nor
    * may "risk": it is what the turn's access level leaves to the person.
-   * @param {any} request
+   * @param {any} request @param {string=} level the asking chat's, when it is not the one on screen
    */
-  function autoApprovesPermission(request) {
+  function autoApprovesPermission(request, level = accessId) {
     const kind = request && request.kind;
-    return accessId === "auto" && (!kind || kind === "exec");
+    return level === "auto" && (!kind || kind === "exec");
   }
 
   function diffExtBadgeHtml(filePath) {
