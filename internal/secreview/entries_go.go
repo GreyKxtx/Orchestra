@@ -183,6 +183,7 @@ func (c *collector) goFile(file *File) (whole bool, err error) {
 			continue
 		}
 		known[p] = true
+		g.noteFramework(goFrameworks, file.Path, p)
 		g.database = g.database || reGoDB.MatchString(p)
 		name := importName(p)
 		if s.Name != nil {
@@ -1074,7 +1075,11 @@ func (g *goFile) call(n *ast.CallExpr) {
 	case name == "Accept" && len(args) == 0 && g.importsPackage("net"), name == "Upgrade" && len(args) >= 3,
 		name == "Accept" && strings.Contains(pkg, "websocket"):
 		g.reading("connection", n)
-	case full == "flag.Parse":
+	case strings.HasPrefix(name, "Start") && pkg == "github.com/aws/aws-lambda-go/lambda" && len(args) > 0:
+		g.pend(goEntry{kind: "message", name: literalName("lambda"), at: g.piece(n, ""), handler: g.handler(args[len(args)-1], 0), sure: true})
+	case (name == "Subscribe" || name == "QueueSubscribe") && len(args) >= 2:
+		g.pend(goEntry{kind: "message", name: g.text(args[0], 0), at: g.piece(n, ""), handler: g.handler(args[len(args)-1], 0), maybe: true})
+	case full == "flag.Parse", full == "github.com/spf13/pflag.Parse":
 		g.arguments(n)
 	case reServiceOf.MatchString(name) && len(args) == 2:
 		g.goCode.services = append(g.goCode.services, goService{ref: g.ref(args[1], 0), at: g.piece(n, "")})
@@ -1515,10 +1520,11 @@ func (c *collector) finishGo() error {
 		// A path that starts with / is no proof: a client has one too.
 		said, known := textOf(e.name, code.constant)
 		path := strings.Contains(said.raw, "/")
-		before, behind, beforeKnown := written{}, e.behind, true
+		behind, beforeKnown := e.behind, true
 		if e.kind == "http" && !e.serves {
 			under := e.goUnder
 			under.prefix = e.name
+			var before written
 			before, behind, beforeKnown = c.before(under, ties)
 			said, known = textOf(before, code.constant)
 		}
@@ -1688,13 +1694,21 @@ func (c *collector) finishServices(registered map[string]bool) {
 // list of routes, or one handed over by a name that could not be followed.
 func (c *collector) unregistered(registered map[string]bool) {
 	called := map[string]bool{}
-	for _, l := range c.index.facts.Calls {
-		if l.Linked && !l.ByName {
-			called[l.To] = true
+	for file, uses := range c.index.uses {
+		if c.index.files[file].Language != "go" {
+			continue
+		}
+		for _, u := range uses.list {
+			tick()
+			if u.called && u.kind == useMember {
+				called["."+u.name] = true
+			} else if u.called {
+				called[u.ref.base] = true
+			}
 		}
 	}
 	for _, s := range c.index.facts.Symbols {
-		if s.Language != "go" || !c.goCode.handlers[s.FQN] || registered[s.FQN] || called[s.FQN] {
+		if s.Language != "go" || !c.goCode.handlers[s.FQN] || registered[s.FQN] || called[s.FQN] || s.Kind == "method" && called["."+lastName(s.FQN)] {
 			continue
 		}
 		src := c.index.files[s.File]

@@ -1,6 +1,7 @@
 package secreview
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"strings"
@@ -102,10 +103,31 @@ type source struct {
 	spans  []ckg.SymbolSpan // its functions, from outer to inner
 	owner  []int32          // the innermost of them at each line, from 1; 0 for none
 	types  map[string]piece // declared in it, by name
+	typed  []typeAt         // where it names them, once somebody asked
 	masked []string         // its lines without secrets, once somebody asked
 
 	scanned bool // for secrets, whose places are in the next one
 	secrets []secretscan.Match
+}
+
+type typeAt struct {
+	line int
+	of   piece
+}
+
+// outermost are the pieces that lie in no other of them. What the others name
+// is named in these.
+func outermost(pieces []piece) (out []piece) {
+	pieces = slices.Clone(pieces)
+	slices.SortStableFunc(pieces, func(a, b piece) int {
+		return cmp.Or(strings.Compare(a.file, b.file), a.line-b.line, b.end-a.end)
+	})
+	for _, p := range pieces {
+		if tick(); len(out) == 0 || !out[len(out)-1].covers(p) {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // piece is a run of lines that is sent, or left out, as one.

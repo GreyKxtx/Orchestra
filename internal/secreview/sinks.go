@@ -60,7 +60,7 @@ func (g *goFile) sink(n *ast.CallExpr) {
 		}
 		return
 	}
-	if !reGoQuery.MatchString(sel.Sel.Name) {
+	if !reGoQuery.MatchString(sel.Sel.Name) || slices.Contains(requestTypes, strings.TrimPrefix(g.ref(sel.X, 0).base, "*")) {
 		return
 	}
 	db := g.database
@@ -237,6 +237,15 @@ var webSinks = []struct {
 	{"db", regexp.MustCompile(`\.(query|execute|raw|\$queryRawUnsafe|\$executeRawUnsafe|findOne|findMany|findUnique|updateMany|updateOne|deleteOne|deleteMany|insertOne|insertMany)$`)},
 	{"net", regexp.MustCompile(`^(fetch|axios|got|WebSocket|EventSource|XMLHttpRequest)$|^axios\.\w+$|^(http|https)\.(get|request)$|^net\.connect$`)},
 	{"auth", regexp.MustCompile(`^(jwt|jsonwebtoken|jose)\.\w+$|^bcrypt(js)?\.\w+$|\.(cookie|setCookie|timingSafeEqual)$|^timingSafeEqual$`)},
+}
+
+// evals are the functions made of a text.
+func (w *webFile) evals() {
+	for _, n := range w.news {
+		if w.word(n.ChildByFieldName("constructor")) == "Function" {
+			w.sinkOf("Function", n)
+		}
+	}
 }
 
 func (w *webFile) sinkOf(callee string, n *sitter.Node) {

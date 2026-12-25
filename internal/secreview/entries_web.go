@@ -102,6 +102,7 @@ type webCode struct {
 	switches []webSwitch
 	models   []webModel
 	members  map[string]bool // names that were given something that may be a function
+	global   bool            // something stands before all of an application
 	shared   map[string]bool // names assigned to and declared nowhere in the file
 }
 
@@ -119,7 +120,8 @@ type webFacts struct {
 	standard []string         // the default export, by its name
 	tops     map[string]webTop
 	routers  map[string]webRouter
-	module   bool // its names are its own
+	module   bool            // its names are its own
+	request  map[string]bool // functions whose first parameter is named as a request
 }
 
 type webText struct {
@@ -157,9 +159,11 @@ type webEntry struct {
 	// sure: the receiver is a router for certain. Else a function that takes a
 	// request says so, and any other function makes the place one to look at.
 	sure    bool
-	quiet   bool // not sure is not worth a look
-	message bool // its handler may choose by the name of a message
-	first   bool // the name is the first word
+	quiet   bool   // not sure is not worth a look
+	message bool   // its handler may choose by the name of a message
+	first   bool   // the name is the first word
+	found   bool   // it is an entry when its handler is found, and nothing else
+	class   *piece // the class the handler is a method of
 }
 
 type webMount struct {
@@ -197,24 +201,30 @@ type webModel struct {
 // webFile is one file while it is read.
 type webFile struct {
 	*collector
-	src      *source
-	tree     *sitter.Tree
-	text     []byte
-	facts    *webFacts
-	many     map[string]bool         // names declared more than once
-	decls    map[string]*sitter.Node // the values of the others
-	outside  map[string]bool         // declared outside of every function
-	calls    []*sitter.Node
-	news     []*sitter.Node
-	assigns  []*sitter.Node
-	choices  []*sitter.Node
-	strings  []*sitter.Node // with an address of a model's service
-	members  []*sitter.Node
-	exports  []*sitter.Node
-	requires []*sitter.Node  // const { a, b: c } = require("x")
-	library  map[string]bool // names imported from a library of models
-	first    *sitter.Node    // the import of one
-	users    map[string][]piece
+	src        *source
+	tree       *sitter.Tree
+	text       []byte
+	facts      *webFacts
+	many       map[string]bool         // names declared more than once
+	decls      map[string]*sitter.Node // the values of the others
+	outside    map[string]bool         // declared outside of every function
+	calls      []*sitter.Node
+	news       []*sitter.Node
+	assigns    []*sitter.Node
+	choices    []*sitter.Node
+	strings    []*sitter.Node // with an address of a model's service
+	members    []*sitter.Node
+	exports    []*sitter.Node
+	classes    []webClass
+	above      map[uint32][]*sitter.Node // the decorators of an exported class, by where it begins
+	directives []*sitter.Node            // "use server"
+	called     map[span]string           // calls that are the value of a name in an object
+	requires   []*sitter.Node            // const { a, b: c } = require("x")
+	library    map[string]bool           // names imported from a library of models
+	from       []string                  // the modules it imports
+	first      *sitter.Node              // the import of one
+	users      map[string][]piece
+	guards     bool // it names the guards of a whole application
 }
 
 // readWeb parses a file and collects what the rules look at. nil when it
@@ -224,12 +234,13 @@ func readWeb(ctx context.Context, f *File) (w *webFile, whole bool, err error) {
 	if ckg.LanguageFromExt(ext) != f.Language {
 		ext = map[string]string{"typescript": ".ts", "tsx": ".tsx", "javascript": ".js", "jsx": ".jsx"}[f.Language]
 	}
-	w = &webFile{text: []byte(f.Text), many: map[string]bool{}, decls: map[string]*sitter.Node{}, outside: map[string]bool{}, library: map[string]bool{}}
+	w = &webFile{text: []byte(f.Text), many: map[string]bool{}, decls: map[string]*sitter.Node{}, outside: map[string]bool{}, library: map[string]bool{},
+		above: map[uint32][]*sitter.Node{}, called: map[span]string{}}
 	if w.tree, err = parseTree(ctx, ext, w.text); err != nil || w.tree == nil {
 		return nil, false, err
 	}
 	root := w.tree.RootNode()
-	w.facts = &webFacts{texts: map[string]*webText{}, values: map[string]webHandler{}, made: map[string][]string{}, imports: map[string]webImport{}, places: map[string]piece{}, tops: map[string]webTop{}, routers: map[string]webRouter{}}
+	w.facts = &webFacts{texts: map[string]*webText{}, values: map[string]webHandler{}, made: map[string][]string{}, imports: map[string]webImport{}, places: map[string]piece{}, tops: map[string]webTop{}, routers: map[string]webRouter{}, request: map[string]bool{}}
 	params := map[string]bool{}
 	var depth []uint32 // where the functions we are in end
 	err = walk(ctx, root, func(n *sitter.Node) {
@@ -239,6 +250,9 @@ func readWeb(ctx context.Context, f *File) (w *webFile, whole bool, err error) {
 		switch n.Type() {
 		case "function_declaration", "function", "function_expression", "arrow_function", "method_definition", "generator_function_declaration", "generator_function":
 			depth = append(depth, n.EndByte())
+			if name := n.ChildByFieldName("name"); name != nil && n.Type() == "function_declaration" && w.takesRequest(n) {
+				w.facts.request[w.word(name)] = true
+			}
 			if p := n.ChildByFieldName("parameter"); p != nil {
 				params[w.word(p)] = true
 			}
@@ -276,7 +290,27 @@ func readWeb(ctx context.Context, f *File) (w *webFile, whole bool, err error) {
 		case "export_statement":
 			w.facts.module = true
 			w.exports = append(w.exports, n)
+			if d := n.ChildByFieldName("declaration"); d != nil {
+				for _, k := range kids(n) {
+					if k.Type() == "decorator" {
+						w.above[d.StartByte()] = append(w.above[d.StartByte()], k)
+					}
+				}
+			}
+		case "class_declaration", "abstract_class_declaration":
+			w.noteClass(n)
+		case "pair":
+			if v := n.ChildByFieldName("value"); v != nil && v.Type() == "call_expression" {
+				w.called[spanOf(v)] = w.key(n)
+			}
+		case "identifier":
+			if n.EndByte()-n.StartByte() == 9 && w.word(n) == "APP_GUARD" {
+				w.guards = true
+			}
 		case "string", "template_string":
+			if s := w.word(n); s == "'use server'" || s == "\"use server\"" {
+				w.directives = append(w.directives, n)
+			}
 			if reModelAddress.Match(w.text[n.StartByte():n.EndByte()]) {
 				w.strings = append(w.strings, n)
 			}
@@ -358,6 +392,7 @@ func (w *webFile) imported(local, name, from string, types bool) {
 	if local == "" || types {
 		return
 	}
+	w.from = append(w.from, from)
 	w.facts.imports[local] = webImport{name: name, from: from}
 	if reWebModelLibrary.MatchString(from) {
 		w.library[local] = true
@@ -478,7 +513,16 @@ func (c *collector) webFile(file *File) (whole bool, err error) {
 		m.file = c.moduleFile(file.Path, m.from)
 		w.facts.imports[local] = m
 	}
-	steps := []func(){w.declarations, w.madeRouters, w.routes, w.assignments, w.switches, w.routeFile, w.others, w.models}
+	for _, n := range w.calls {
+		if from := w.required(n); from != "" {
+			w.from = append(w.from, from)
+		}
+	}
+	for _, from := range w.from {
+		c.noteFramework(webFrameworks, file.Path, from)
+	}
+	c.web.global = c.web.global || w.guards
+	steps := []func(){w.declarations, w.madeRouters, w.evals, w.routes, w.assignments, w.switches, w.routeFile, w.byExport, w.decorated, w.others, w.models}
 	for _, step := range steps {
 		step()
 		if err := c.ctx.Err(); err != nil {
@@ -689,7 +733,7 @@ func (w *webFile) pathOf() string {
 	return w.src.Path
 }
 
-var reRequestParam = regexp.MustCompile(`^_?(req|request|res|reply|ctx|c|context)$`)
+var reRequestParam = regexp.MustCompile(`^_?(req|request|ctx|c|context)$`)
 
 // handler reads what is given as a handler.
 func (w *webFile) handler(n *sitter.Node, depth int) webHandler {
@@ -700,17 +744,7 @@ func (w *webFile) handler(n *sitter.Node, depth int) webHandler {
 	switch n.Type() {
 	case "arrow_function", "function", "function_expression", "generator_function":
 		p := w.piece(n, "")
-		h := webHandler{lit: &p}
-		one := n.ChildByFieldName("parameter")
-		if one == nil {
-			if k := kids(n.ChildByFieldName("parameters")); len(k) > 0 {
-				if one = k[0]; one.ChildByFieldName("pattern") != nil {
-					one = one.ChildByFieldName("pattern")
-				}
-			}
-		}
-		h.request = one != nil && reRequestParam.MatchString(w.word(one))
-		return h
+		return webHandler{lit: &p, request: w.takesRequest(n)}
 	case "call_expression":
 		f := n.ChildByFieldName("function")
 		if names := w.names(f); len(names) > 1 && names[len(names)-1] == "bind" {
@@ -749,6 +783,19 @@ func (w *webFile) handler(n *sitter.Node, depth int) webHandler {
 		return h
 	}
 	return webHandler{}
+}
+
+// takesRequest: the first parameter of a function has the name a request has.
+func (w *webFile) takesRequest(n *sitter.Node) bool {
+	one := n.ChildByFieldName("parameter")
+	if one == nil {
+		if k := kids(n.ChildByFieldName("parameters")); len(k) > 0 {
+			if one = k[0]; one.ChildByFieldName("pattern") != nil {
+				one = one.ChildByFieldName("pattern")
+			}
+		}
+	}
+	return one != nil && reRequestParam.MatchString(w.word(one))
 }
 
 // router is what tells one router from another. A name that is declared more
@@ -896,7 +943,7 @@ func (w *webFile) routes() {
 		}
 		args := kids(n.ChildByFieldName("arguments"))
 		callee := strings.Join(w.names(f), ".")
-		w.sinkOf(callee, n)
+		w.sinkOf(w.imports(callee), n)
 		name := w.word(f)
 		var on *sitter.Node
 		if f.Type() == "member_expression" {
@@ -932,6 +979,9 @@ func (w *webFile) routes() {
 			e.router, e.sure, e.given = w.router(on), w.isRouter(on), w.isGiven(on)
 			e.quiet = reClient.MatchString(strings.Join(w.names(on), "."))
 			w.pend(e)
+		case name == "createServer", name == "serve", name == "route" && args[0].Type() == "object", name == "on" && last >= 2 && w.word(args[0]) == strings.ToUpper(w.word(args[0])),
+			name == "query", name == "mutation", name == "subscription", strings.HasPrefix(name, "useGlobal"):
+			w.moreCalls(n, on, name, args, e)
 		case name == "use" && on != nil, name == "route" && on != nil && last == 1 && w.isRouter(on):
 			w.use(on, args, e)
 		case name == "addEventListener" && last >= 1:
@@ -977,7 +1027,24 @@ func (w *webFile) routes() {
 	}
 }
 
+// imports is a callee with the module of its name before it, for the parts of
+// Node that do harm: exec from child_process.
+func (w *webFile) imports(callee string) string {
+	if m, had := w.facts.imports[callee]; had && m.name != "*" && m.name != "default" {
+		switch from := strings.TrimPrefix(m.from, "node:"); from {
+		case "child_process", "vm", "net", "http", "https":
+			return from + "." + m.name
+		case "fs", "fs/promises", "fs-extra":
+			return "fs." + m.name
+		}
+	}
+	return callee
+}
+
 func (w *webFile) plain(n *sitter.Node) (string, bool) {
+	if n == nil {
+		return "", false
+	}
 	if n.Type() != "string" {
 		return "", false
 	}
@@ -1041,7 +1108,11 @@ func (w *webFile) assignments() {
 	}
 	for _, name := range slices.Sorted(maps.Keys(w.decls)) {
 		value := w.decls[name]
-		if value == nil || w.many[name] || !reWebTable.MatchString(name) || value.Type() != "object" {
+		if value == nil || w.many[name] || value.Type() != "object" {
+			continue
+		}
+		w.resolvers(name, value)
+		if !reWebTable.MatchString(name) {
 			continue
 		}
 		for _, k := range kids(value) {
@@ -1049,8 +1120,8 @@ func (w *webFile) assignments() {
 			case "pair":
 				v := k.ChildByFieldName("value")
 				h := w.handler(v, 0)
-				if h.lit == nil && h.path == nil {
-					continue
+				if h.lit == nil && h.path == nil || len(h.path) > 0 && isUpper(h.path[len(h.path)-1]) {
+					continue // a class, or a part of the page
 				}
 				e := webEntry{kind: "message", name: written{loose: true}, at: w.piece(k, ""), handler: h, quiet: true}
 				if key := w.key(k); key != "" {
@@ -1119,6 +1190,15 @@ func (w *webFile) routeFile() {
 			address += stem
 		}
 		w.exported(name("", address), w.tree.RootNode(), webHandler{path: w.facts.standard, written: strings.Join(w.facts.standard, ".")})
+	}
+	if strings.HasPrefix(folder, "/api/") && w.facts.standard != nil { // of a service that runs each file by itself
+		at := w.piece(w.tree.RootNode(), "")
+		at.end = at.line
+		address := strings.TrimPrefix(folder, "/api")
+		if stem != "index" {
+			address += stem
+		}
+		w.pend(webEntry{kind: "http", name: literalName(name("", address)), at: at, quiet: true, handler: webHandler{path: w.facts.standard, written: strings.Join(w.facts.standard, ".")}})
 	}
 	at, next := strings.Index(folder, "/app/"), stem == "route"
 	if stem == "+server" {
@@ -1386,7 +1466,8 @@ func (c *collector) scriptFunction(file, name string) (settled, bool) {
 	if len(body) == 0 {
 		return settled{}, false // no name that the graph has not
 	}
-	return settled{fn: fn, body: body}, true
+	f := c.web.files[file]
+	return settled{fn: fn, body: body, web: f != nil && f.request[name]}, true
 }
 
 // settleWeb is settle for the scripts.
@@ -1484,7 +1565,10 @@ func (c *collector) finishWeb() error {
 		}
 		file := e.at.file
 		s, ok := c.settleWeb(file, e.handler, 0)
-		if !e.sure && !(ok && (s.web || e.quiet && e.kind == "message")) {
+		if e.found && !ok {
+			continue
+		}
+		if !e.sure && !e.found && !(ok && (s.web || e.quiet && e.kind == "message")) {
 			// Something with a path is given a function: a client's callback, or
 			// a server of a kind not known here.
 			if name, known := textOf(e.name, code.constant); ok && !e.quiet && known && strings.HasPrefix(name.raw, "/") {
@@ -1566,7 +1650,12 @@ func (c *collector) finishWeb() error {
 		case e.at.covers(s.body[0]):
 			at := e.at
 			at.name = s.body[0].name
-			o.handler = []piece{at}
+			if o.handler = []piece{at}; e.class != nil {
+				o.through = append(o.through, *e.class)
+				if code.global {
+					o.missing = append(o.missing, "what stands before the whole application")
+				}
+			}
 		default:
 			o.through = append([]piece{registration}, o.through...)
 		}

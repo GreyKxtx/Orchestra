@@ -758,19 +758,6 @@ func TestTrial(t *testing.T) {
 	t.Logf("%d files, %v: %d entries %v, something of them not found %v, %d about prompts; sinks %v; unread %v; loose %d",
 		len(f.Files), time.Since(start), len(inv.Entries), kinds, unknown, prompt, sinks, inv.Unread, len(inv.Loose))
 	pk := packer(t, f, inv)
-	told := map[string]int{}
-	defer func() { // TEMPORARY
-		var ks []string
-		for k := range told {
-			ks = append(ks, k)
-		}
-		slices.SortFunc(ks, func(a, b string) int { return told[b] - told[a] })
-		var b strings.Builder
-		for _, k := range ks {
-			fmt.Fprintf(&b, "%d %s\n", told[k], k)
-		}
-		os.WriteFile(os.Getenv("ORCH_TRIAL_OUT"), []byte(b.String()), 0o644)
-	}()
 	for _, budget := range []int{2000, 10000, 24000} {
 		start, whole, tooLarge, unknown, deeper := time.Now(), 0, 0, 0, 0
 		for _, e := range inv.Entries {
@@ -786,9 +773,6 @@ func TestTrial(t *testing.T) {
 			}
 			if len(p.Unsure) > 0 {
 				unknown++
-			}
-			for _, u := range p.Unsure {
-				told[u]++
 			}
 			if len(p.Deeper) > 0 {
 				deeper++

@@ -5,6 +5,7 @@ import (
 	"context"
 	"regexp"
 	"slices"
+	"strings"
 )
 
 // What a piece of code leads to is found by its names. While Take has the tree
@@ -108,22 +109,15 @@ func (x *index) callsOf(ctx context.Context, p piece) (*callees, error) {
 		l.unsure("code too long to look into")
 		return l.c, nil
 	}
-	words := map[string]bool{}
-	for _, at := range reWord.FindAllStringIndex(text, -1) {
-		w := text[at[0]:at[1]]
-		if words[w] {
-			continue
-		}
-		words[w] = true
-		if t, ok := l.src.types[w]; ok && !t.covers(p) && !p.covers(t) {
-			l.c.types = append(l.c.types, t)
-		}
-		if uses == nil {
-			language := family(l.src.Language)
-			l.guess(w, nil, nameKey{w, language, false}, nameKey{w, language, true})
-		}
-	}
+	l.types()
 	if uses == nil {
+		words, language := map[string]bool{}, family(l.src.Language)
+		for _, at := range reWord.FindAllStringIndex(text, -1) {
+			if w := text[at[0]:at[1]]; !words[w] {
+				words[w] = true
+				l.guess(w, nil, nameKey{w, language, false}, nameKey{w, language, true})
+			}
+		}
 		l.unsure("names in " + x.path(p.file) + ", which is not read")
 	} else {
 		i, _ := slices.BinarySearchFunc(uses.at, p.line, func(u usedAt, line int) int { return cmp.Or(cmp.Compare(int(u.line), line), 1) })
@@ -141,6 +135,34 @@ func (x *index) callsOf(ctx context.Context, p piece) (*callees, error) {
 	}
 	x.called[p] = l.c
 	return l.c, nil
+}
+
+// types are the types of the file that the piece names. Where the file names
+// them is found once: pieces lie in each other.
+func (l *lookup) types() {
+	src := l.src
+	if src.typed == nil && len(src.types) > 0 {
+		line, last := 1, 0
+		for _, at := range reWord.FindAllStringIndex(src.Text, -1) {
+			tick()
+			if t, ok := src.types[src.Text[at[0]:at[1]]]; ok {
+				line += strings.Count(src.Text[last:at[0]], "\n")
+				last = at[0]
+				if n := len(src.typed); n == 0 || src.typed[n-1] != (typeAt{line, t}) {
+					src.typed = append(src.typed, typeAt{line, t})
+				}
+			}
+		}
+	}
+	i, _ := slices.BinarySearchFunc(src.typed, l.at.line, func(t typeAt, line int) int { return cmp.Or(cmp.Compare(t.line, line), 1) })
+	had := map[piece]bool{}
+	for ; i < len(src.typed) && src.typed[i].line <= l.at.end; i++ {
+		tick()
+		if t := src.typed[i].of; !had[t] && (t.end < l.at.line || l.at.end < t.line) {
+			had[t] = true
+			l.c.types = append(l.c.types, t)
+		}
+	}
 }
 
 // use looks a name up. What no rule knows is not known.

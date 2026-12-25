@@ -1,12 +1,3 @@
-// Package secreview finds where a project takes something from outside and puts
-// together the code behind each such entry, for a model to review. It gets
-// plain values and gives plain values: it reads no file, asks no network and
-// runs nothing.
-//
-// The project's text is data written by strangers. What goes on from here is
-// in Packet, with the secrets hidden and every name bounded. Inventory still
-// has the paths and the full names as the graph has them, since they are its
-// keys: whoever shows one hides what is in it first.
 package secreview
 
 import (
@@ -79,14 +70,19 @@ type Sink struct {
 
 // Inventory is the list of entries and what is known not to be on it.
 type Inventory struct {
+	// Entries may be empty: then none were found, which does not say that
+	// nothing comes in.
 	Entries []Entry
 	Sinks   []Sink
 	// Unread counts the files that were not looked at, or not whole, by
 	// language: there are no rules for it, or the file is too large or broken.
-	// "generated" counts those a program wrote.
+	// "generated" counts those a program wrote. It also has, by name, the
+	// libraries that take something in and beside which no entry was found
+	// ("bullmq"), and the decorators that have no rules here ("@Cron").
 	Unread map[string]int
 	// Loose are the places that register something under a name put together
-	// while the program runs, or that cannot be told from a registration.
+	// while the program runs, or that cannot be told from a registration, and
+	// those that can do harm and no entry is seen to lead to.
 	Loose []Place
 
 	index *index
@@ -114,7 +110,7 @@ func Take(ctx context.Context, f Facts) (*Inventory, error) {
 		return nil, err
 	}
 	inv := &Inventory{Unread: map[string]int{}, index: x, how: map[string]origin{}}
-	c := &collector{ctx: ctx, index: x, inv: inv, goCode: newGoCode(), web: newWebCode()}
+	c := &collector{ctx: ctx, index: x, inv: inv, goCode: newGoCode(), web: newWebCode(), frameworks: map[string][]string{}}
 	x.of = c
 	order := make([]*File, 0, len(f.Files))
 	for i := range f.Files {
@@ -166,7 +162,8 @@ func isWeb(language string) bool {
 // noCode are the languages in which nothing is done, and nothing can come in.
 // What is not here and has no rules is said to be unread.
 var noCode = []string{"css", "scss", "less", "json", "yaml", "yml", "toml", "xml", "svg", "md", "markdown", "txt", "text", "csv",
-	"sum", "mod", "work", "lock", "ini", "cfg", "conf", "env", "example", "gitignore", "gitattributes", "dockerignore", "editorconfig", "license"}
+	"sum", "mod", "work", "lock", "ini", "cfg", "conf", "env", "example", "gitignore", "gitattributes", "dockerignore", "editorconfig", "license",
+	"png", "jpg", "jpeg", "gif", "ico", "webp", "icns", "woff", "woff2", "ttf", "otf", "pdf", "vscodeignore", "npmrc"}
 
 // unreadKey is what a file counts as when it is not read, "" for one with no
 // code in it.
@@ -214,8 +211,10 @@ type collector struct {
 	folders  map[string]string // and the packages' folders by them
 
 	moduleNames map[string]bool
-	installed   map[string]bool  // the packages scripts have from elsewhere
-	models      map[bodyKey]bool // the functions that have an entry for a model
+	frameworks  map[string][]string // libraries that take something in, by the file that imports them
+	forms       int                 // names in Unread that strangers thought up
+	installed   map[string]bool     // the packages scripts have from elsewhere
+	models      map[bodyKey]bool    // the functions that have an entry for a model
 }
 
 // add keeps an entry whose name is known, and says whether there was room.
@@ -246,12 +245,12 @@ func (c *collector) finish() error {
 	}
 	c.sortEntries()
 	inv := c.inv
+	inv.Sinks = sortSinks(inv.Sinks)
+	if err := c.untold(); err != nil {
+		return err
+	}
 	slices.SortFunc(inv.Loose, comparePlaces)
 	inv.Loose = slices.Compact(inv.Loose)
-	slices.SortStableFunc(inv.Sinks, func(a, b Sink) int {
-		return cmp.Or(comparePlaces(a.At, b.At), strings.Compare(a.Kind, b.Kind))
-	})
-	inv.Sinks = slices.Compact(inv.Sinks)
 
 	c.index.markSinks(inv.Sinks)
 	times := map[string]int{}
@@ -309,7 +308,7 @@ func (c *collector) addHints() error {
 	for _, e := range c.entries {
 		starts = append(append(starts, e.handler...), e.through...)
 	}
-	steps, _, err := c.index.reach(c.ctx, starts, reached{sure: true, steps: maxSteps})
+	steps, _, err := c.index.reach(c.ctx, outermost(starts), reached{sure: true, steps: maxSteps})
 	if err != nil {
 		return err
 	}

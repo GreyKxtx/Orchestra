@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/orchestra/orchestra/internal/secretscan"
 )
@@ -193,4 +194,9 @@ func (x *index) fullName(fqn string) string {
 		return x.path(file) + "::" + shown(name)
 	}
 	return cleanPath(fqn)
+}
+
+func isUpper(s string) bool {
+	r, _ := utf8.DecodeRuneInString(s)
+	return unicode.IsUpper(r)
 }
