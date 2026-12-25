@@ -1,6 +1,9 @@
 // Package clones finds code that was copied: pieces of a project that are the
 // same but for their names and values. A file is read once and let go; what is
 // kept of it says how it is built, not what is written there.
+//
+// Do not run it over projects of others before the depth of a file is bounded
+// where files are parsed: brackets nested deep enough end the whole program.
 package clones
 
 import (
@@ -268,23 +271,27 @@ func (j *joining) extend(group []place) {
 		return true
 	}
 	from, to := int32(0), int32(window)
-	for to-from < room && same(to) {
+	for same(to) {
 		to++
 	}
-	for to-from < room && same(from-1) {
+	for same(from - 1) {
 		from--
 	}
 	j.seen[id] = first.at + to - window + 1
 
 	f := j.files[first.file]
-	for _, run := range f.runs(first.at+from, first.at+to) {
+	for _, run := range f.runs(first.at+from, first.at+to, room) {
 		j.add(group, run[0]-first.at, run[1]-first.at)
 	}
 }
 
 // runs are the longest rows of whole items between two words that are long
-// enough, none of which overlaps another.
-func (f *Facts) runs(from, to int32) [][2]int32 {
+// enough, none of which overlaps another. The same text goes on into the next
+// copy in the file, as far as what follows that one begins alike; only whole
+// items count, and a row longer than room, the way from one copy to the next,
+// ends before the item that goes over it. Of the ways to divide a text that
+// repeats itself the one that starts first is taken.
+func (f *Facts) runs(from, to, room int32) [][2]int32 {
 	if to-from < leastWords {
 		return nil
 	}
@@ -293,12 +300,12 @@ func (f *Facts) runs(from, to int32) [][2]int32 {
 	current := map[int32]int{} // the run each parent has now
 	for ; i < len(f.items) && f.items[i].start < to; i++ {
 		it := f.items[i]
-		if it.end > to {
+		if it.end > to || it.end-it.start > room {
 			continue
 		}
 		if at, ok := current[it.parent]; ok {
 			end := runs[at][1]
-			if end == it.start || end+1 == it.start && f.words[end] == wordComma {
+			if it.end-runs[at][0] <= room && (end == it.start || end+1 == it.start && f.words[end] == wordComma) {
 				runs[at][1] = it.end
 				continue
 			}

@@ -30,6 +30,8 @@ var (
 	wordComma = wordOf(",")
 	wordColon = wordOf(":")
 	wordArrow = wordOf("=>")
+	// wordOut ends a block of Python, which has no mark for it.
+	wordOut = wordOf("end of block")
 )
 
 func wordOf(text string) uint32 {
@@ -53,6 +55,7 @@ type kind struct {
 	what  what
 	word  uint32 // of a leaf
 	named bool   // a bracket is not
+	block bool   // it has no mark at its end
 }
 
 type what uint8
@@ -97,6 +100,7 @@ func grammarOf(language string) *grammar {
 		named := lang.SymbolType(s) == sitter.SymbolTypeRegular
 		k := kindOf(lang.SymbolName(s), named)
 		k.named = named
+		k.block = language == "python" && lang.SymbolName(s) == "block"
 		g.kinds = append(g.kinds, k)
 	}
 	grammars.Store(language, g)
@@ -193,6 +197,7 @@ type walker struct {
 type frame struct {
 	start, id int32
 	named     bool
+	block     bool
 	inText    bool // inside a text, where only code counts
 }
 
@@ -218,7 +223,7 @@ func (w *walker) walk(root *sitter.Node) {
 // enter takes a node in and says whether to look inside.
 func (w *walker) enter(n *sitter.Node) bool {
 	k := w.g.kind(n.Symbol())
-	fr := frame{start: int32(len(w.f.words)), id: w.next, named: k.named}
+	fr := frame{start: int32(len(w.f.words)), id: w.next, named: k.named, block: k.block}
 	w.next++
 	if len(w.open) > 0 {
 		fr.inText = w.open[len(w.open)-1].inText
@@ -261,7 +266,11 @@ func (w *walker) add(word uint32, line int32) {
 func (w *walker) leave() {
 	fr := w.open[len(w.open)-1]
 	w.open = w.open[:len(w.open)-1]
-	f, end := w.f, int32(len(w.f.words))
+	f := w.f
+	if fr.block && len(f.words) > int(fr.start) {
+		f.words = append(f.words, wordOut) // on the line of the last one
+	}
+	end := int32(len(f.words))
 	if !fr.named || fr.start == end || len(w.open) == 0 || !f.startsRow(fr.start) {
 		return
 	}
@@ -292,7 +301,12 @@ func (f *Facts) rowOf(word int32) int {
 // included, in the order they start, the outer before the inner.
 func (w *walker) finish() {
 	f, total := w.f, int32(len(w.f.words))
-	ends := func(at int32) bool { return at == total || f.words[at] == wordBreak || f.startsRow(at) }
+	ends := func(at int32) bool {
+		for at < total && f.words[at] == wordOut {
+			at++
+		}
+		return at == total || f.words[at] == wordBreak || f.startsRow(at)
+	}
 	kept := f.items[:0]
 	for _, it := range f.items {
 		if !ends(it.end) {

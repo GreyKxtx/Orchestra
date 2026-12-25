@@ -229,6 +229,60 @@ func TestClones_InsideOneFile(t *testing.T) {
 	}
 }
 
+// What stands below the copies is no part of them: they keep their lines and
+// their print, whatever is written there.
+func TestClones_WhatFollowsChangesNothing(t *testing.T) {
+	short := strings.Replace(goSum, "\t\tif seen[order.Name] {\n\t\t\tcontinue\n\t\t}\n", "", 1)
+	shorter := strings.Replace(short, " || order.Name == \"\"", "", 1)
+	for _, c := range []struct {
+		language, before, copy string
+		after                  []string
+	}{
+		{"go", "package p\n\n", goSum, []string{"func (s *S) c() {}\n", "func total() {}\n", "var x = 1\n"}},
+		{"go", "package p\n\n", short, []string{"func (s *S) c() {}\n", "func total(orders []Order) {}\n"}},
+		{"go", "package p\n\n", shorter, []string{"func (s *S) c() {}\n", "func total(orders []Order) {}\n"}},
+		{"typescript", "", tsLoad, []string{"export async function c() {}\n", "export async function load(url) { let last = 1 }\n"}},
+		{"python", "", pyRead, []string{"def c():\n    pass\n", "def read(path, limit):\n    rows = {}\n"}},
+	} {
+		n := strings.Count(c.copy, "\n")
+		file := func(path, src string) File {
+			return File{Path: path, Language: c.language, Src: []byte(c.before + src)}
+		}
+		want := one(t, file("a", c.copy), file("b", c.copy))
+		first := strings.Count(c.before, "\n") + 1
+		for copies := 2; copies <= 3; copies++ {
+			var pieces []Piece
+			for i := range copies {
+				start := first + i*(n+1)
+				pieces = append(pieces, Piece{"a", start, start + n - 1})
+			}
+			for _, after := range append(c.after, "") {
+				found, _ := find(t, file("a", strings.Repeat(c.copy+"\n", copies)+after))
+				if len(found) != 1 || !reflect.DeepEqual(found[0].Pieces, pieces) || found[0].Print != want.Print || found[0].Lines != want.Lines {
+					t.Errorf("%s, %d words, %d copies, then %q:\n got  %+v\n want %v %s", c.language, want.Words, copies, after, found, pieces, want.Print)
+				}
+			}
+		}
+	}
+}
+
+// Where a line stands in Python is part of what it says.
+func TestClones_PythonIndentation(t *testing.T) {
+	body := strings.Repeat("        total += a.size * b\n        if total > c:\n            total = d(total, c)\n", 1) +
+		"        while total < e(a, b):\n            total -= f[a.name]\n        g(a.name, total, c)\n" +
+		"        h.append({'x': a.x + 1, 'y': a.y - 1})\n        k = [m for m in h if m['x'] > b]\n        n(k, h, total)\n        o = p(k) or q(h) or total\n"
+	in := "def f(z, b, c):\n    total = 0\n    for a in z:\n" + body + "        r(o)\n        s(o)\n    return total\n"
+	out := strings.Replace(in, "        s(o)\n", "    s(o)\n", 1)
+	a, b := File{Path: "a.py", Language: "python", Src: []byte(in)}, File{Path: "b.py", Language: "python", Src: []byte(out)}
+	whole := one(t, a, File{Path: "c.py", Language: "python", Src: []byte(in)})
+	if whole.Pieces[0].Line != 1 || whole.Pieces[0].EndLine != strings.Count(in, "\n") {
+		t.Fatalf("the same text: %+v", whole)
+	}
+	if found, _ := find(t, a, b); len(found) != 0 && found[0].Print == whole.Print {
+		t.Errorf("a statement in the loop and after it: %+v", found)
+	}
+}
+
 func TestClones_OverlappingWindowsMerge(t *testing.T) {
 	inner := goSum[strings.Index(goSum, "\tsum, seen"):strings.LastIndex(goSum, "}")]
 	long := various(7)
