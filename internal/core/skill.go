@@ -7,6 +7,7 @@ import (
 
 	"github.com/orchestra/orchestra/internal/hooks"
 	"github.com/orchestra/orchestra/internal/memory"
+	"github.com/orchestra/orchestra/internal/permission"
 	"github.com/orchestra/orchestra/internal/skillrun"
 	"github.com/orchestra/orchestra/internal/skills"
 	"github.com/orchestra/orchestra/internal/tools"
@@ -49,6 +50,10 @@ type SkillInvokeParams struct {
 	AllowExec    bool   `json:"allow_exec,omitempty"`
 	AllowWeb     bool   `json:"allow_web,omitempty"`
 	AllowBrowser bool   `json:"allow_browser,omitempty"`
+	// Access is the level the skill runs at, as in session.message; it takes
+	// the place of allow_exec and allow_web. Its edits stay a preview at any
+	// level. (ProtocolVersion 29.)
+	Access string `json:"access,omitempty"`
 
 	// OnEvent receives streaming events from the child agent. Set
 	// programmatically by the RPC handler.
@@ -64,6 +69,10 @@ func (c *Core) SkillInvoke(ctx context.Context, params SkillInvokeParams) (*Skil
 	}
 	if strings.TrimSpace(params.Name) == "" {
 		return nil, protocol.NewError(protocol.InvalidParams, "skill name is empty", nil)
+	}
+	access, err := permission.ParseAccess(params.Access)
+	if err != nil {
+		return nil, protocol.NewError(protocol.InvalidParams, err.Error(), nil)
 	}
 	leave, err := c.enterTurn(ctx)
 	if err != nil {
@@ -102,6 +111,7 @@ func (c *Core) SkillInvoke(ctx context.Context, params SkillInvokeParams) (*Skil
 		AllowExec:           params.AllowExec,
 		AllowWeb:            params.AllowWeb,
 		AllowBrowser:        params.AllowBrowser,
+		Access:              access,
 		PermissionRequester: params.PermissionRequester,
 		OnEvent:             params.OnEvent,
 		Usage:               spent,
@@ -130,6 +140,9 @@ func (c *Core) SkillInvoke(ctx context.Context, params SkillInvokeParams) (*Skil
 // — skill.invoke, workflow.run — says about its run.
 type skillRunnerOptions struct {
 	AllowExec, AllowWeb, AllowBrowser bool
+	// Access, when set, decides in place of AllowExec, AllowWeb and the
+	// config's standing consent.
+	Access permission.Access
 
 	PermissionRequester PermissionRequester
 	OnEvent             func(method string, params any)
@@ -150,6 +163,10 @@ func (c *Core) skillRunner(ss []*skills.Skill, refs map[string]string, o skillRu
 	if c.cfg.Exec.Confirm != nil && !*c.cfg.Exec.Confirm {
 		allowExec = true
 	}
+	allowWeb := o.AllowWeb
+	if o.Access != "" {
+		allowExec, allowWeb = o.Access.Acts(), !o.Access.AsksWeb()
+	}
 	compaction, compactionTokens := c.compactionClientWithContext(logger)
 	cfg := skillrun.Config{
 		Cfg:                     c.cfg,
@@ -163,8 +180,9 @@ func (c *Core) skillRunner(ss []*skills.Skill, refs map[string]string, o skillRu
 		CompactionClient:        compaction,
 		CompactionContextTokens: compactionTokens,
 		AllowExec:               allowExec,
-		AllowWeb:                o.AllowWeb,
+		AllowWeb:                allowWeb,
 		AllowBrowser:            o.AllowBrowser,
+		Access:                  o.Access,
 		UsageTracker:            o.Usage,
 		PermissionRequester:     convertPermissionRequester(o.PermissionRequester),
 		Events:                  childEventsFor(o.OnEvent, EventEnvelope{TurnID: NewTurnID()}),

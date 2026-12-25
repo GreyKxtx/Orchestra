@@ -25,7 +25,8 @@
   - `question/ask`: `kind: "plan"` у вопроса `plan_exit`.
   - `tool.call` с `git.commit` принимает `only: true` — в коммит идут только файлы из `add` (см. `tool.call`).
   - `context_estimate`: в `breakdown` вместо `rules` — `project_doc` и `memory`, вместо `conversation` — `files`, `commands`, `web`, `summary` и `messages`. Часть с незнакомым `key` клиент показывает по её `label`.
-  - `session.message` принимает `access` — уровень доступа хода: `ask` | `auto` | `full`. То, что уровень оставляет человеку, приходит в `permission/request` с `kind: "risk"`. Без `access` всё как раньше, и такого вопроса не бывает.
+  - `session.message` принимает `access` — уровень доступа хода: `ask` | `auto` | `full`. То, что уровень оставляет человеку, приходит в `permission/request` с `kind: "risk"`. Без `access` всё как раньше, и такого вопроса не бывает. Уровень действует и на подагентов, скиллы и проверки хода, а `resume` продолжает ход на более строгом из двух уровней — записанном и присланном; без присланного ход с уровнем идёт на `ask`. `apply` и `patch_path` присылает сам запрос с `resume`. Тот же `access` принимают `skill.invoke` и `workflow.run`. `permission/request` называет подагента, который спрашивает: `agent` и `task_id`.
+  - `$/cancelRequest` приходит и от core: на запрос, который он задал клиенту (`permission/request`, `question/ask`, `browser/call`), ответа больше не ждут, и вопрос можно убрать с экрана.
   - `agent/event`: новый тип `tool_call_ready`; поле `target` у него и у `tool_call_completed`; у `tool_call_completed` ещё `exit_code`, `duration_ms`, `attachments`. `exec/output_chunk` называет свой вызов (`tool_call_id`). `session.trajectory` принимает `turn_id`. `attachments.get` отдаёт картинку из `.orchestra/attachments`; снимки браузера теперь сохраняются туда.
 - **v28** (2026-12-22): состояние проекта. `project.check` проверяет проект по графу кода и отвечает итогом по критериям и одним списком находок; `project.accept` помечает находку как задуманную. Модель в проверке не участвует. Клиенту v27 ничего менять не нужно.
 - **v27** (2026-12-22): ответ хода записывает core. До этого в `ui_messages` он клал только сообщение пользователя, а ответ собирал и присылал обратно через `session.ui_sync` тот клиент, который его показывал; закрытое окно или обрыв связи — и ответа в чате нет. Теперь строки ответа появляются в сессии по мере хода, а `session.ui_sync` сливает собственные строки клиента и разговор не меняет, так что клиент v25/v26, присылающий весь чат, ничего не теряет и не удваивает. Новое: событие `turn_started` (`{turn_id, ui_message_index}`), поле `turn_id` у строк `ui_messages`, `running_turn_id` в `session.get`, `turn_paths` в `pending_ops` и `session.get.pending` (какие из ждущих правок сделал сам ход), `session_id` / `turn_id` в `permission/request` и `question/ask`. Всё это — дополнительные поля; клиент, который их не знает, работает как раньше.
@@ -350,6 +351,9 @@ The reference TUI client wires this automatically: cancelling the Go ctx
 passed to `Client.Call` fires `$/cancelRequest` on the wire as the call
 returns `ctx.Err()`. Custom clients should follow the same pattern.
 
+The core sends the same notification about its own requests, see
+[Server-initiated requests](#server-initiated-requests).
+
 Dispatch is asynchronous on the server side specifically so a cancel
 notification arriving mid-call is read and processed without waiting for
 the long-running handler to return. Response order is therefore not
@@ -635,7 +639,7 @@ Response `result` (`wire.InitializeResult`):
   "tools_version": 18,
   "capabilities": {
     "methods": ["$/cancelRequest", "agent.run", "agents.delete", "..."],
-    "notifications": ["agent/event", "exec/output_chunk", "workflow/stage_done", "workflow/stage_start"],
+    "notifications": ["$/cancelRequest", "agent/event", "exec/output_chunk", "workflow/stage_done", "workflow/stage_start"],
     "requests": ["browser/call", "permission/request", "question/ask"]
   },
   "health": {"...": "как core.health"}
@@ -659,7 +663,7 @@ Response `result` (`wire.InitializeResult`):
 - `patch_path` (string, optional) — путь для `.patch` при `apply_output=patch` (иначе `apply.patch_dir` / `.orchestra/patches/orchestra-<ts>.patch`).
 - `profile` (string, optional) — adaptive preset `fast` | `precision` (см. `docs/architecture/tui-pipeline.md` §9).
 - `attachments` (array, optional) — файлы/изображения для multimodal хода. Элемент: `{ "path": "...", "kind": "image"|"file", "mime": "...", "name": "..." }`. `kind=image` требует `llm.multimodal: true` и vision-модель.
-- `resume` (string, optional; v23+) — продолжить ход, который не завершился, с его checkpoint'а: `run_id` или `"last"` (последний ход, который можно продолжить). Checkpoint пишется атомарно после каждого шага агента верхнего уровня и при каждом изменении графа задач. В нём история агента, staged-правки хода с версией диска, от которой они сделаны, и граф задач. При resume ход работает со своими `query`, `mode`, `profile`, `apply`, `apply_output` и лимитами из checkpoint'а, а согласие (`allow_exec`, `allow_web`, `allow_browser`) берётся только из этого запроса: checkpoint — файл в проекте. Staged-правки возвращаются. Завершённые задачи сохраняют результат и повторно не запускаются. Прерванные задачи стартуют заново под теми же id, если их запустил агент верхнего уровня и этот id есть в его истории или если их спавнер завершился. Прерванные задачи прерванного спавнера не перезапускаются: спавнер запустит их сам. Агент получает `<resume_notice>` со списком того, что вернулось. Ход, который уже завершился, продолжить нельзя (`InvalidParams`). `session.message` продолжает ходы сессии так же (`resume`, v25+); `agent.run` не продолжает ход сессии, а сессия — прогон `agent.run`.
+- `resume` (string, optional; v23+) — продолжить ход, который не завершился, с его checkpoint'а: `run_id` или `"last"` (последний ход, который можно продолжить). Checkpoint пишется атомарно после каждого шага агента верхнего уровня и при каждом изменении графа задач. В нём история агента, staged-правки хода с версией диска, от которой они сделаны, и граф задач. При resume ход работает со своими `query`, `mode`, `profile`, `apply_output` и лимитами из checkpoint'а. Разрешить что-либо запись не может, потому что checkpoint — файл в проекте: согласие (`allow_exec`, `allow_web`, `allow_browser`) и `patch_path` берутся только из этого запроса, правки пишутся на диск, только если `apply` есть и в записи, и в запросе (в записи остаётся тот, с которым ход начали), а `backup` действует, если он есть хотя бы в одном из них. Staged-правки возвращаются. Завершённые задачи сохраняют результат и повторно не запускаются. Прерванные задачи стартуют заново под теми же id, если их запустил агент верхнего уровня и этот id есть в его истории или если их спавнер завершился. Прерванные задачи прерванного спавнера не перезапускаются: спавнер запустит их сам. Агент получает `<resume_notice>` со списком того, что вернулось. Ход, который уже завершился, продолжить нельзя (`InvalidParams`). `session.message` продолжает ходы сессии так же (`resume`, v25+); `agent.run` не продолжает ход сессии, а сессия — прогон `agent.run`.
 
 > **Skills:** CLI также принимает `--skill <name>`, который загружает file-based agent definition из `<project>/.orchestra/skills/<name>.md`. Скилл резолвится в синтетический `AgentDefinition` и идёт через тот же путь `--mode`, поэтому JSON-RPC surface не меняется — это CLI-side loader поверх существующего `AgentOptions`. См. `docs/skills.md`.
 
@@ -843,13 +847,17 @@ Response `result`: `{ "session_id": "...", "saved": true }`
   | `auto` | сразу | сразу | о командах, которые удаляют, перезаписывают, устанавливают, ходят в сеть или отправляют наружу; о `webfetch`, `websearch` и чтении `gh.*` |
   | `full` | сразу | сразу | о командах, которые отправляют наружу, о `git.push` и `gh.pr.create` |
 
-  Уровень ничего не ослабляет: правила `deny`, вопросы `taint` и MCP, `orchestra.gates` и доверие к рабочей области действуют на каждом. Если спросить некого, вызов отклоняется. При `resume` ход, записанный как предпросмотр, остаётся предпросмотром (`ask`). Подробнее — в `docs/security.md`.
+  Уровень ничего не ослабляет: правила `deny`, вопросы `taint` и MCP, `orchestra.gates` и доверие к рабочей области действуют на каждом. Если спросить некого, вызов отклоняется.
+
+  Уровень общий для всего, что ход запускает: подагентов любой глубины, скиллов и команд `acceptance_checks`. Они спрашивают того же клиента, а вопрос называет спросившего (`agent`, `task_id`). `git.push` и `gh.pr.create` подагенты и скиллы не получают ни на одном уровне. То, что запустил агент, прочитавший чужой текст, спрашивает о командах с `kind: "taint"`, как он сам.
+
+  Уровень записан в checkpoint'е хода. При `resume` действует более строгий из записанного и присланного (`ask` строже `auto`, `auto` строже `full`); незнакомое записанное значение — `ask`. Если `access` не прислан, ход с записанным уровнем идёт на `ask`: checkpoint — файл в проекте и сам ничего не разрешает. Что прочитано из чужого текста, записано там же; если checkpoint более старого ядра этого не говорит, ход смотрит на разметку в своей истории (`docs/security.md`). Ход, записанный без уровня, идёт на присланном, а без присланного — на старых полях. Ход, записанный как предпросмотр, на любом уровне остаётся предпросмотром (`ask`). Ход, который прочитал чужой текст, на уровне продолжает спрашивать с `kind: "taint"`, как и его перезапущенные задачи; запись об этом, которую не удалось прочитать, значит, что текст был. Подробнее — в `docs/security.md`.
 - `allow_browser` (bool, optional; v19+) — как у `agent.run`
 - `max_steps` (int, optional)
 - `max_invalid_retries` (int, optional)
 - `max_prompt_bytes` (int, optional)
 - `apply_output` / `patch_path` / `profile` — как у `agent.run`
-- `resume` (string, optional; v25+) — продолжить ход этой сессии, который не завершился, с его checkpoint'а: `turn_id` (из ответа `session.message` или `resumable_turn_id` в `session.start`) или `"last"`. Ход — тот, что записан в checkpoint'е: его сообщение, `mode`, `profile`, `apply`, `apply_output` и лимиты; `content` может быть пустым. Согласие (`allow_exec`, `allow_browser`) — только из этого запроса. Возвращаются staged-правки и граф задач (как у `agent.run`), агент получает `<resume_notice>`; в чат сессии добавляется системное сообщение о продолжении, а вопрос пользователя — только если крах случился до того, как snapshot сессии его записал. Ход другой сессии или прогон `agent.run` — `InvalidParams`; завершённый ход продолжить нельзя.
+- `resume` (string, optional; v25+) — продолжить ход этой сессии, который не завершился, с его checkpoint'а: `turn_id` (из ответа `session.message` или `resumable_turn_id` в `session.start`) или `"last"`. Ход — тот, что записан в checkpoint'е: его сообщение, `mode`, `profile`, `apply_output` и лимиты; `content` может быть пустым. Запись может только сдержать ход: согласие (`allow_exec`, `allow_browser`) и `patch_path` берутся из этого запроса, правки пишутся на диск, только если `apply` есть и в записи, и в запросе, а `backup` действует, если он есть хотя бы в одном из них. Уровень доступа — см. `access`. Возвращаются staged-правки и граф задач (как у `agent.run`), агент получает `<resume_notice>`; в чат сессии добавляется системное сообщение о продолжении, а вопрос пользователя — только если крах случился до того, как snapshot сессии его записал. Ход другой сессии или прогон `agent.run` — `InvalidParams`; завершённый ход продолжить нельзя.
 
 Response `result`:
 
@@ -1289,6 +1297,7 @@ program. A file of the same name takes the built-in's place.
 - `arguments` (string, required) — user task; passed to every stage as the initial `$ARGUMENTS`.
 - `apply` (bool, optional, default false) — when true, what the stages staged is written to disk once, with backups, after the last stage; a workflow that fails writes nothing. Otherwise nothing is written. While the workflow runs its stages stage either way: a stage's command runs in a shadow of the workspace that carries the staged edits (see "Commands in a preview").
 - `allow_exec` / `allow_web` / `allow_browser` (bool, optional) — per-call policy that filters the tool list each stage may invoke.
+- `access` (string, optional; v29+) — `ask` | `auto` | `full`, as in `session.message`: the level every stage runs at. It decides in place of `apply`, `allow_exec` and `allow_web`, which are then not read, and over `exec.confirm: false` and `web.confirm: false`: at `ask` nothing is written, at `auto` and `full` what the stages staged is written after the last one. What it leaves to the person arrives as `permission/request` with `agent: "stage:<skill>"`. Any other value is `InvalidParams`; empty or absent, the flags decide as before.
 
 Each stage runs as a child of the call, on a layer of its own that commits into the workflow's turn when the stage succeeds and is dropped when it fails. Beside `workflow/stage_start` / `workflow/stage_done`, the client receives the child's `agent/event` stream: `child_started` (`subagent_type: "stage:<skill>"`), its step events scoped to the child, and `child_done`.
 
@@ -1353,6 +1362,7 @@ full workflow. The client sees the skill as a child: `child_started`
 
 `output` — ответ ребёнка: его `task_result`, иначе его заключительные слова (final-конверт разворачивается до `summary`).
 - `allow_exec` / `allow_web` / `allow_browser` (bool, optional)
+- `access` (string, optional; v29+) — `ask` | `auto` | `full`, as in `session.message`. It decides in place of `allow_exec` and `allow_web`, and over `exec.confirm: false` and `web.confirm: false`. The skill's edits stay a preview at every level. What the level leaves to the person arrives as `permission/request` with `agent: "skill:<name>"`. Any other value is `InvalidParams`; empty or absent, the flags decide as before.
 
 Errors: `NotFound` (-32012), `InvalidParams` (-32602).
 
@@ -1454,6 +1464,19 @@ Emitted after the stage's child agent has produced output and the runner has dec
 
 Requests where the server initiates and the client must respond. Use JSON-RPC `id` fields to correlate. Server uses `srv-N`-prefixed IDs to avoid collision with client-initiated requests.
 
+When the core stops waiting for an answer — the turn or the subagent that asked
+was stopped or ran out of time — it sends the notification `$/cancelRequest`
+(v29):
+
+```json
+{"jsonrpc": "2.0", "method": "$/cancelRequest", "params": {"id": "srv-7"}}
+```
+
+`params.id` (string) is the `id` of the `permission/request`, `question/ask` or
+`browser/call`. The client takes the question off the screen and does not have to
+answer; an answer sent anyway is ignored. A request that was answered is not
+cancelled. A client that does not know the notification can ignore it.
+
 ### `permission/request`
 
 Asks the user (via TUI/IDE) for interactive consent before running a sensitive tool.
@@ -1466,11 +1489,13 @@ Params:
 
 `session_id` and `turn_id` (v27) say whose turn asks, on `question/ask` too: a client that shows several chats shows the prompt in that one. They are absent when no turn of a session asks — `agent.run` has no `session_id`, an MCP server asking on its own has neither.
 
+`agent` and `task_id` (v29) name the subagent, skill or workflow stage that asks, in a turn with an access level: `agent` is its department, role, custom agent, `skill:<name>` or `stage:<skill>`, `task_id` the one of its `child_started`. `reason` begins with the same (`asked by the subagent general (task_1_2): …`), so a client that does not know the fields shows it too; `description` stays the call alone. Both are absent when the turn's own agent asks.
+
 Optional `kind` names the consent flow so a client can render it differently: absent/`"exec"` (shell), `"taint"`, `"risk"`, `"lsp.install"`, `"lesson_rule"`, `"mcp.tool"`, and the two MCP kinds below. A `permissions.rules` entry that asks about another tool sends that tool's name.
 
-**A tainted turn (`kind: "taint"`).** Once a turn has read text a third party wrote (web, an MCP answer, a PR, or a subagent that read one), every `bash`, `git.push` and `gh.pr.create` call is asked about under this kind, whatever the static consent, the client's mode or an earlier answer. `description` is the call and the source, `reason` says why it is asked. **Only the person may answer it**: a client's auto mode, "always" list or shell switch must not, and `always: true` has no effect. An `allow` rule in `permissions.rules` that matches the call is the user's answer given in advance.
+**A tainted turn (`kind: "taint"`).** Once a turn has read text a third party wrote (web, an MCP answer, a PR, or a subagent that read one), every `bash`, `git.push` and `gh.pr.create` call is asked about under this kind, whatever the static consent, the client's mode or an earlier answer. `description` is the call and the source, `reason` says why it is asked. **Only the person may answer it**: a client's auto mode, "always" list or shell switch must not, and `always: true` has no effect. An `allow` rule in `permissions.rules` that matches the call is the user's answer given in advance. In a turn with `access` the same holds for the commands of everything the tainted agent starts (tasks, `send_message` recipients, relayed WorkOrders, skills, later workflow stages) and for their `acceptance_checks`; at `ask` a rule does not answer.
 
-**What the access level leaves to the person (`kind: "risk"`).** A turn started with `access` asks under this kind about a command that deletes, overwrites, installs, uses the network or sends data outside, about `git.push` and `gh.pr.create`, and about `webfetch`, `websearch` and the `gh.*` queries, as its level says. `description` is the call, `reason` says what was seen in it and never repeats an argument. As with `"taint"`, **only the person may answer it**, for one call: no auto mode, "always" list or shell switch, and `always: true` has no effect. An `allow` rule does not answer it either; the yes to an `ask` rule does. A tainted turn asks once, under `"taint"`. With no client to ask, the call is refused. An ordinary command at `access: "ask"` keeps the ordinary kind.
+**What the access level leaves to the person (`kind: "risk"`).** A turn started with `access` asks under this kind about a command that deletes, overwrites, installs, uses the network or sends data outside, about `git.push` and `gh.pr.create`, and about `webfetch`, `websearch` and the `gh.*` queries, as its level says. `description` is the call, `reason` says what was seen in it and never repeats an argument. As with `"taint"`, **only the person may answer it**, for one call: no auto mode, "always" list or shell switch, and `always: true` has no effect. An `allow` rule does not answer it either; the yes to an `ask` rule does. A tainted turn asks once, under `"taint"`. With no client to ask, the call is refused. An ordinary command at `access: "ask"` keeps the ordinary kind. A command from a WorkOrder's `acceptance_checks` is asked about the same way, with a `reason` that says it is an acceptance check; without a yes, or when a `deny` rule matches it, it is reported as not run (`skip` and `not_approved` in the worker's verification), neither passed nor failed.
 
 **MCP tool calls.** An MCP server tool runs for real, outside the staging overlay, so in a turn that does not apply changes too. Unless its server marks it `annotations.readOnlyHint: true`, the agent sends `permission/request` before **each** call, with `tool` set to `mcp:<server>:<tool>`, `kind: "mcp.tool"`, and `description` holding the call's arguments (clipped). A matching `permissions.rules` entry decides instead (`allow` runs it unasked, `deny` refuses, `ask` asks). With no client to ask, the call is refused. Modes that only read (`ask`, `plan`, `explore`, `architecture`, `verifier`, `product`, `documentation`) are offered only the read-only MCP tools, and refuse a call to any other without asking.
 

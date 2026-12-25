@@ -137,22 +137,3 @@ func TestPatchDirIsCheckedBeforeTheTurn(t *testing.T) {
 		t.Fatalf("err = %v, want a refusal that names apply.patch_dir", err)
 	}
 }
-
-// A checkpoint is a file in the project: the patch path in it is not the
-// caller's word, unlike the one in the request.
-func TestResumedPatchPathStaysInTheProject(t *testing.T) {
-	c := &Core{workspaceRoot: t.TempDir()}
-	outside := filepath.Join(t.TempDir(), "x.patch")
-	if got, err := c.resumedPatchPath("", outside); err == nil {
-		t.Errorf("a checkpoint's path outside the project was taken: %q", got)
-	}
-	if got, err := c.resumedPatchPath(outside, "in.patch"); err != nil || got != outside {
-		t.Errorf("the request's own path: %q %v", got, err)
-	}
-	if got, err := c.resumedPatchPath("", "out/in.patch"); err != nil || got != "out/in.patch" {
-		t.Errorf("a path inside the project: %q %v", got, err)
-	}
-	if got, err := c.resumedPatchPath("", ""); err != nil || got != "" {
-		t.Errorf("no path: %q %v", got, err)
-	}
-}

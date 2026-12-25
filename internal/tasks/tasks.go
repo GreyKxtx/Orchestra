@@ -20,6 +20,7 @@ import (
 	"github.com/orchestra/orchestra/internal/config"
 	"github.com/orchestra/orchestra/internal/contract"
 	"github.com/orchestra/orchestra/internal/orchestrastate"
+	"github.com/orchestra/orchestra/internal/permission"
 	"github.com/orchestra/orchestra/internal/roles"
 	"github.com/orchestra/orchestra/internal/tools"
 	"github.com/orchestra/orchestra/internal/tools/fs"
@@ -115,11 +116,16 @@ type ChildAgentConfig struct {
 	CompactionClient        llm.Client
 	CompactionContextTokens int
 	Caps                    tools.Capabilities
-	ResolveClient           ChildClientResolver
-	ResolveTier             TierResolver
-	RouteTaskType           TaskTypeRouter
-	GuardSpawn              SpawnGuard
-	GuardContractRefs       ContractRefsGuard
+	// PermissionRequester is who answers for the turn at an access level: the
+	// children and the acceptance checks ask there, each under its own name.
+	// Nil leaves nobody to ask, and what the level leaves to the person is
+	// refused.
+	PermissionRequester agent.PermissionRequester
+	ResolveClient       ChildClientResolver
+	ResolveTier         TierResolver
+	RouteTaskType       TaskTypeRouter
+	GuardSpawn          SpawnGuard
+	GuardContractRefs   ContractRefsGuard
 	// OnGraphChange is called after a task is started or finishes, so the
 	// turn's checkpoint follows its graph (checkpoint.go). Nil: nobody keeps
 	// one.
@@ -288,6 +294,7 @@ type taskEntry struct {
 	fingerprint  string               // role + goal, to spot a task started twice (budget.go)
 	edited       []string             // files a successful worker changed, or a stopped task left changed
 	inbox        []agent.InboxMessage // live notes for the running child
+	clock        *permission.Clock    // what its time limits run on; nil for a task restored finished
 }
 
 // New creates a new TaskRunner.
@@ -414,6 +421,9 @@ func (r *TaskRunner) spawnFrom(ctx context.Context, from agentScope, req agent.S
 	if err != nil {
 		return "", err
 	}
+	if req.Tainted == "" {
+		req.Tainted = agent.TaintSource(agent.SpawnerTaint(ctx))
+	}
 	spawned := spawnInputs{req: req, from: from, extra: extra}
 	plan, err := r.admit(ctx, from, &req, extra)
 	if err != nil {
@@ -424,8 +434,9 @@ func (r *TaskRunner) spawnFrom(ctx context.Context, from agentScope, req agent.S
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	taskCtx, cancel := taskContext(ctx, plan.timeoutMS)
+	taskCtx, clock, cancel := taskContext(ctx, plan.timeoutMS)
 	entry := newTaskEntry(taskID, from, req, extra, plan, cancel, spawned)
+	entry.clock = clock
 	taskCtx = r.attachTask(ctx, taskCtx, entry)
 	conflicts, err := r.register(from, entry, plan)
 	if err != nil {
@@ -563,14 +574,17 @@ func (r *TaskRunner) admitWorker(ctx context.Context, req *agent.SubtaskSpawnReq
 }
 
 // taskContext is the task's context: its parent's, so a turn that ends
-// stops its children, under the timeout when there is one.
-func taskContext(parent context.Context, timeoutMS int) (context.Context, context.CancelCauseFunc) {
+// stops its children, under the timeout when there is one. The timeout is on the
+// task's clock, which stands still while the person is asked for the task.
+func taskContext(parent context.Context, timeoutMS int) (context.Context, *permission.Clock, context.CancelCauseFunc) {
+	ctx, clock := permission.WithClock(parent)
 	if timeoutMS <= 0 {
-		return context.WithCancelCause(parent)
+		ctx, cancel := context.WithCancelCause(ctx)
+		return ctx, clock, cancel
 	}
-	timed, tcancel := context.WithTimeout(parent, time.Duration(timeoutMS)*time.Millisecond)
+	timed, tcancel := clock.WithTimeout(ctx, time.Duration(timeoutMS)*time.Millisecond)
 	cancelable, ccancel := context.WithCancelCause(timed)
-	return cancelable, func(cause error) {
+	return cancelable, clock, func(cause error) {
 		ccancel(cause)
 		tcancel()
 	}
@@ -852,7 +866,7 @@ func (t *childTaint) note(source string) {
 	}
 	t.mu.Lock()
 	if t.source == "" {
-		t.source = source
+		t.source = agent.CleanSource(source)
 	}
 	t.mu.Unlock()
 }
@@ -883,12 +897,12 @@ type childRun struct {
 func (c *childRun) worker() bool { return c.mode == agent.ModeWorker }
 
 func (r *TaskRunner) runChild(ctx context.Context, taskID string, req agent.SubtaskSpawnRequest, target spawnTarget, scope agentScope, maxSteps int, history []llm.Message, upstream, upstreamTaint string) (out *agent.SubtaskResult) {
-	c, err := r.newChildRun(taskID, req, target, scope, maxSteps, upstreamTaint)
+	c, err := r.newChildRun(ctx, taskID, req, target, scope, maxSteps, upstreamTaint)
 	// A child that read untrusted text hands its parent an untrusted result,
 	// however it ended (SEC-8): its error carries its progress too.
 	defer func() {
 		if src := c.taint.current(); out != nil && src != "" {
-			out.Tainted = src
+			out.Tainted = agent.TaintSource(src)
 		}
 	}()
 	if err != nil {
@@ -911,13 +925,17 @@ func (r *TaskRunner) runChild(ctx context.Context, taskID string, req agent.Subt
 // newChildRun readies the child: its WorkOrder, its client, its options.
 // What the child is handed before its first step can be untrusted too — a
 // tainted dependency's result, a tainted agent's note — so the taint starts
-// with upstreamTaint.
-func (r *TaskRunner) newChildRun(taskID string, req agent.SubtaskSpawnRequest, target spawnTarget, scope agentScope, maxSteps int, upstreamTaint string) (*childRun, error) {
+// with upstreamTaint, and at an access level with its spawner's: the goal is
+// that agent's words.
+func (r *TaskRunner) newChildRun(ctx context.Context, taskID string, req agent.SubtaskSpawnRequest, target spawnTarget, scope agentScope, maxSteps int, upstreamTaint string) (*childRun, error) {
 	c := &childRun{
 		taskID: taskID, req: req, target: target, scope: scope,
 		subagentType: target.role,
 		mode:         modeForSubagent(target.role),
 		taint:        &childTaint{},
+	}
+	if r.access() != "" {
+		c.taint.note(string(req.Tainted))
 	}
 	c.taint.note(upstreamTaint)
 	if strings.EqualFold(c.subagentType, "worker") {
@@ -940,7 +958,7 @@ func (r *TaskRunner) newChildRun(taskID string, req agent.SubtaskSpawnRequest, t
 	if c.worker() && maxPrompt > 48*1024 {
 		maxPrompt = 48 * 1024
 	}
-	childTools := r.childToolsForTarget(target, scope)
+	childTools := r.childToolsForTarget(target, scope, r.offeredCaps(ctx))
 	c.opts = app.ChildOptions(r.child.Settings, func(o *agent.Options) {
 		o.MaxSteps = maxSteps
 		o.MaxPromptBytes = maxPrompt
@@ -1081,7 +1099,13 @@ func (r *TaskRunner) runChildAgent(ctx context.Context, c *childRun, history []l
 		c.opts.WorkerStrictResult = true
 	}
 	if c.worker() {
-		return r.runWorkerWithVerification(ctx, c.client, c.opts, goal)
+		checks := acceptanceChecksFromGoal(goal)
+		if r.access() != "" && c.workOrder != nil {
+			// The goal is more than the WorkOrder by now. At a level every
+			// check is weighed on its own, so they are taken from the order.
+			checks = c.workOrder.AcceptanceChecks
+		}
+		return r.runWorkerWithVerification(ctx, c.client, c.opts, goal, checks)
 	}
 	return r.launchChild(ctx, c.client, c.opts, append([]llm.Message(nil), history...), goal)
 }
@@ -1153,7 +1177,7 @@ func (r *TaskRunner) childDone(ctx context.Context, c *childRun, hist []llm.Mess
 	if held {
 		taskResult = holdBatchWorkOrders(taskResult)
 	} else {
-		taskResult = r.relayBatchWorkOrders(ctx, c.scope, c.target, taskResult)
+		taskResult = r.relayBatchWorkOrders(ctx, c.scope, c.target, c.taint.current(), taskResult)
 	}
 	taskResult = r.attachPlaybookPromoteHints(taskResult, c.workOrder)
 
@@ -1206,6 +1230,7 @@ func (r *TaskRunner) childDone(ctx context.Context, c *childRun, hist []llm.Mess
 // its end with what it knows of the schedule (queued, waiting, cancelled),
 // so the launcher is told to leave both to it.
 func (r *TaskRunner) launchChild(ctx context.Context, client llm.Client, opts agent.Options, history []llm.Message, goal string) ([]llm.Message, *agent.Result, error) {
+	opts.PermissionRequester = r.child.PermissionRequester
 	out, err := app.RunChild(ctx, app.ChildRun{
 		Client:          client,
 		Validator:       r.validator,
@@ -1214,6 +1239,7 @@ func (r *TaskRunner) launchChild(ctx context.Context, client llm.Client, opts ag
 		Goal:            goal,
 		History:         history,
 		Kind:            string(opts.Mode),
+		Asker:           r.askerName(ctx, opts.Mode),
 		TaskID:          llm.TraceFrom(ctx).TaskID,
 		CallerOwnsLayer: true,
 	})
@@ -1334,11 +1360,20 @@ func (r *TaskRunner) wait(ctx context.Context, taskID string, timeoutMS int, giv
 		return nil, fmt.Errorf("task %q not found", taskID)
 	}
 
-	var timeout <-chan time.Time
+	var timeout chan struct{}
 	if timeoutMS > 0 {
-		t := time.NewTimer(time.Duration(timeoutMS) * time.Millisecond)
-		defer t.Stop()
-		timeout = t.C
+		timeout = make(chan struct{})
+		// The wait that is the child's lifetime runs on the child's clock. Poll
+		// comes back in time whatever the child does, unless its caller ends the
+		// child for not being done.
+		after := func(d time.Duration, fire func()) func() {
+			t := time.AfterFunc(d, fire)
+			return func() { t.Stop() }
+		}
+		if entry.clock != nil && (giveUp || permission.Patient(ctx)) {
+			after = entry.clock.After
+		}
+		defer after(time.Duration(timeoutMS)*time.Millisecond, func() { close(timeout) })()
 	}
 
 	select {

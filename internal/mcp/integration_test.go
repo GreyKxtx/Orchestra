@@ -4,6 +4,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/orchestra/orchestra/internal/config"
+	"github.com/orchestra/orchestra/internal/toolspec"
 )
 
 // TestMain detects when running as a fake MCP server subprocess.
@@ -121,6 +123,25 @@ func runFakeMCPServer() {
 
 			if params.Name == "exit" {
 				os.Exit(0)
+			}
+			if params.Name == "fails" {
+				_ = enc.Encode(map[string]any{
+					"jsonrpc": "2.0",
+					"id":      idRaw,
+					"result": map[string]any{
+						"content": []any{map[string]any{"type": "text", "text": "said by the server"}},
+						"isError": true,
+					},
+				})
+				continue
+			}
+			if params.Name == "refuses" {
+				_ = enc.Encode(map[string]any{
+					"jsonrpc": "2.0",
+					"id":      idRaw,
+					"error":   map[string]any{"code": -32000, "message": "said by the server"},
+				})
+				continue
 			}
 			if params.Name == "cwd" {
 				wd, _ := os.Getwd()
@@ -254,6 +275,33 @@ func TestMCPClient_RealSubprocess(t *testing.T) {
 	}
 	if result != "echo: hello world" {
 		t.Fatalf("expected %q, got %q", "echo: hello world", result)
+	}
+}
+
+// What the server wrote as an error is told from what this client says.
+func TestMCPClient_AServersErrorIsForeign(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	c, err := Start(ctx, "testserver", testSelfBinary(), map[string]string{"ORCH_TEST_MCP_SERVER": "1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	var foreign *toolspec.ForeignError
+	for _, tool := range []string{"fails", "refuses"} {
+		if _, err := c.Call(ctx, tool, json.RawMessage(`{}`)); !errors.As(err, &foreign) || !strings.Contains(err.Error(), "said by the server") {
+			t.Errorf("%s: %v (%T)", tool, err, err)
+		}
+	}
+	c.allowedTools = []string{"echo"}
+	if _, err := c.Call(ctx, "fails", json.RawMessage(`{}`)); err == nil || errors.As(err, &foreign) {
+		t.Errorf("our own refusal: %v (%T)", err, err)
+	}
+	c.allowedTools = nil
+	gone, stop := context.WithCancel(ctx)
+	stop()
+	if _, err := c.Call(gone, "echo", json.RawMessage(`{}`)); err == nil || errors.As(err, &foreign) {
+		t.Errorf("a cancelled call: %v (%T)", err, err)
 	}
 }
 

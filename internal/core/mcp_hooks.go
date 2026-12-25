@@ -37,9 +37,11 @@ type mcpHost struct {
 	// Trusting a server with the model is not trusting it with the user's
 	// attention, so the two are separate keys.
 	always map[string]bool
-	// asked counts the questions each server has put to the person, open
-	// those not yet answered (mcp_waits.go).
-	asked, open map[string]int
+	// What goes on with each server (mcp_waits.go): how many questions it has
+	// put to the person, those not yet answered, and the calls it is at work on.
+	asked map[string]int
+	open  map[string]map[*mcpPrompt]struct{}
+	calls map[string]map[*mcpInFlight]struct{}
 	// model returns the client to sample with and its label for the reply.
 	model func() (llm.Client, string)
 }
@@ -130,7 +132,7 @@ func (h *mcpHost) consent(ctx context.Context, req mcp.ConsentRequest) bool {
 	if requester == nil {
 		return false
 	}
-	answered := h.prompting(req.Server)
+	ctx, answered := h.prompting(ctx, req.Server)
 	resp, err := requester.RequestPermission(ctx, permission.Request{
 		// The tool name is what every client shows first. "mcp:linear" says
 		// who is asking; the kind says for what.
@@ -208,7 +210,7 @@ func (h *mcpHost) elicit(ctx context.Context, req mcp.ElicitationRequest) (mcp.E
 	if asker == nil {
 		return mcp.ElicitationResult{Action: "decline"}, nil
 	}
-	answered := h.prompting(req.Server)
+	ctx, answered := h.prompting(ctx, req.Server)
 	answers, err := asker.Ask(ctx, elicitationQuestions(req.Message, fields))
 	answered()
 	if err != nil {

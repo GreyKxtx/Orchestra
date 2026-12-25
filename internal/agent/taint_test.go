@@ -3,11 +3,14 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/orchestra/orchestra/internal/config"
 	"github.com/orchestra/orchestra/internal/tools"
+	"github.com/orchestra/orchestra/internal/toolspec"
 	"github.com/orchestra/orchestra/llm"
 	"github.com/orchestra/orchestra/protocol/schema"
 )
@@ -118,6 +121,50 @@ func TestTaint_NoLastingMemoryFromATaintedTurn(t *testing.T) {
 		)
 		if strings.Contains(got["m1"], "untrusted text") != refused {
 			t.Errorf("memory_write %s in a tainted turn: refused=%v, got %s", input, refused, got["m1"])
+		}
+	}
+}
+
+// failingMCP answers with an error.
+type failingMCP struct{ err error }
+
+func (f failingMCP) Call(context.Context, string, json.RawMessage) (json.RawMessage, error) {
+	return nil, f.err
+}
+
+// An error in the server's words is the server's text as its results are, alone
+// or in a parallel batch. An error of our own is not.
+func TestTaint_AServersErrorIsItsText(t *testing.T) {
+	said := fmt.Errorf("restart failed: %w", &toolspec.ForeignError{Err: errors.New(injection)})
+	for name, row := range map[string]struct {
+		err     error
+		foreign bool
+	}{"the server's": {said, true}, "ours": {errors.New("mcp server not found"), false}} {
+		for _, calls := range [][]llm.ToolCall{
+			{toolCall("r1", mcpRead, `{}`), toolCall("b1", "bash", echo)},
+			{toolCall("r1", mcpRead, `{}`), toolCall("r2", mcpRead, `{"n":1}`)},
+		} {
+			client := &callsLLM{calls: calls, results: map[string]string{}}
+			extra := mcpDefs()
+			for i := range extra {
+				extra[i].ParallelSafe = true
+			}
+			ag, tr := newTestAgent(t, client, Options{Mode: ModeBuild, AllowExec: true, ExtraTools: extra})
+			tr.SetMCPCaller(failingMCP{row.err})
+			if _, _, err := ag.Run(context.Background(), nil, "read"); err != nil {
+				t.Fatal(err)
+			}
+			got := client.results["r1"]
+			marked := strings.HasPrefix(got, "<untrusted source=\""+mcpRead+"\">\n{") && strings.Count(got, "</untrusted>") == 1
+			if marked != row.foreign || !strings.Contains(got, `"status":"error"`) {
+				t.Errorf("%s error: %s", name, got)
+			}
+			if (ag.taintSource() != "") != row.foreign {
+				t.Errorf("%s error: the turn is tainted by %q", name, ag.taintSource())
+			}
+			if b := client.results["b1"]; b != "" && strings.Contains(b, "untrusted text") != row.foreign {
+				t.Errorf("%s error, then bash: %s", name, b)
+			}
 		}
 	}
 }

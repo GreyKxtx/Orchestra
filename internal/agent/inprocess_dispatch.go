@@ -126,7 +126,8 @@ func (a *Agent) runInProcessTool(ctx context.Context, cb *guard.CircuitBreaker, 
 		a.opts.AgentLogger.LogToolCall(c.name, len(c.input), string(c.input))
 	}
 	start := time.Now()
-	res := t.run(a, ctx, c)
+	handoff := &taintHandoff{source: a.taintSource()}
+	res := t.run(a, context.WithValue(ctx, taintHandoffKey{}, handoff), c)
 	content := res.reply
 	switch {
 	case res.early != nil:
@@ -156,11 +157,11 @@ func (a *Agent) runInProcessTool(ctx context.Context, cb *guard.CircuitBreaker, 
 	}
 	a.observeWorkingTool(c.name, c.input, res.out, res.err)
 	// A child's result is untrusted when the child read untrusted text.
-	if source := untrustedSource(c.name, res.out); source != "" {
-		a.markTainted(source)
-		content = spotlight(source, content)
+	source := untrustedSource(c.name, res.out)
+	if read := handoff.reported(); source == "" && read != "" {
+		source = childSource("", read)
 	}
-	*history = append(*history, llm.Message{Role: llm.RoleTool, ToolCallID: c.id, Content: content})
+	*history = append(*history, llm.Message{Role: llm.RoleTool, ToolCallID: c.id, Content: a.takeIn(source, content)})
 	if res.err != nil {
 		if cbErr := cb.RecordToolErrorDetail(c.name, res.err); cbErr != nil {
 			return serialToolOutcome{}, cbErr

@@ -1237,6 +1237,10 @@
     "PermissionRequest": {
       "description": "PermissionRequest is the params of permission/request. Kind is \"\" or\n\"exec\" for a shell command, \"lsp.install\" for a language server, \"taint\"\nfor a call that acts for the user in a turn that has read untrusted text:\nthe person answers that one, never an auto mode or a remembered \"always\".\n\"risk\" is the same for what the turn's access level leaves to the person: a\ncommand that changes a lot or sends something out, and the web; Reason says\nwhat was seen in it.",
       "properties": {
+        "agent": {
+          "description": "Agent and TaskID name the subagent, skill or stage that asks, TaskID as\nits child_started event does. Reason says it too. Absent when the turn's\nown agent asks. (ProtocolVersion 29.)",
+          "type": "string"
+        },
         "description": {
           "type": "string"
         },
@@ -1248,6 +1252,9 @@
         },
         "session_id": {
           "description": "SessionID and TurnID say whose question it is: the chat a client shows it\nin. Absent when no turn of a session asks — an agent.run, an MCP server\non its own — and from a core before ProtocolVersion 27.",
+          "type": "string"
+        },
+        "task_id": {
           "type": "string"
         },
         "tool": {
@@ -3034,6 +3041,7 @@
     ],
     "min_protocol_version": 25,
     "notifications": [
+      "$/cancelRequest",
       "agent/event",
       "exec/output_chunk",
       "workflow/stage_done",

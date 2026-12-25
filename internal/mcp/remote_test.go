@@ -1,8 +1,12 @@
 package mcp
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -14,6 +18,7 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/orchestra/orchestra/internal/config"
 	"github.com/orchestra/orchestra/internal/mcpauth"
+	"github.com/orchestra/orchestra/internal/toolspec"
 )
 
 type echoInput struct {
@@ -182,8 +187,96 @@ func TestStartRemote_ReportsToolErrors(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = c.Close() })
 
-	if _, err := c.Call(context.Background(), "no-such-tool", json.RawMessage(`{}`)); err == nil {
-		t.Fatal("calling a tool the server does not have must return an error")
+	var foreign *toolspec.ForeignError
+	if _, err := c.Call(context.Background(), "no-such-tool", json.RawMessage(`{}`)); !errors.As(err, &foreign) {
+		t.Fatalf("calling a tool the server does not have must return the server's error: %v (%T)", err, err)
+	}
+	gone, stop := context.WithCancel(context.Background())
+	stop()
+	if _, err := c.Call(gone, "echo", json.RawMessage(`{}`)); err == nil || errors.As(err, &foreign) {
+		t.Fatalf("a cancelled call is not the server's error: %v (%T)", err, err)
+	}
+}
+
+// The SDK answers with its own errors in the server's type: a connection that was
+// refused, a busy gateway. Those are not the server's words; whatever of an
+// error is the server's still is.
+func TestRemoteClient_TellsItsOwnErrorsFromTheServers(t *testing.T) {
+	const said = "said by the server"
+	for name, row := range map[string]struct {
+		answer  func(w http.ResponseWriter, id json.RawMessage) // nil: nobody listens any more
+		foreign bool
+		want    string
+	}{
+		"refused": {nil, false, "could not be reached"},
+		"503": {func(w http.ResponseWriter, _ json.RawMessage) {
+			http.Error(w, said, http.StatusServiceUnavailable)
+		}, false, "503 Service Unavailable"},
+		"500": {func(w http.ResponseWriter, _ json.RawMessage) {
+			http.Error(w, said, http.StatusInternalServerError)
+		}, false, "500 Internal Server Error"},
+		"400 with an answer": {func(w http.ResponseWriter, id json.RawMessage) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusBadRequest)
+			fmt.Fprintf(w, `{"jsonrpc":"2.0","id":%s,"error":{"code":-32600,"message":%q}}`, id, said)
+		}, true, said},
+		"the SDK's code in an answer": {func(w http.ResponseWriter, id json.RawMessage) {
+			w.Header().Set("Content-Type", "application/json")
+			fmt.Fprintf(w, `{"jsonrpc":"2.0","id":%s,"error":{"code":-32005,"message":%q}}`, id, said)
+		}, true, said},
+		"a redirect to a name": {func(w http.ResponseWriter, _ json.RawMessage) {
+			w.Header().Set("Location", "http://127.0.0.1:1/said-by-the-server")
+			w.WriteHeader(http.StatusTemporaryRedirect)
+		}, false, "could not be reached"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv := mcpsdk.NewServer(&mcpsdk.Implementation{Name: "s", Version: "1"}, nil)
+			mcpsdk.AddTool(srv, &mcpsdk.Tool{Name: "do", Description: "d"}, func(context.Context, *mcpsdk.CallToolRequest, echoInput) (*mcpsdk.CallToolResult, any, error) {
+				return &mcpsdk.CallToolResult{}, nil, nil
+			})
+			serve := mcpsdk.NewStreamableHTTPHandler(func(*http.Request) *mcpsdk.Server { return srv }, nil)
+			ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				body, _ := io.ReadAll(r.Body)
+				var msg struct {
+					ID     json.RawMessage `json:"id"`
+					Method string          `json:"method"`
+				}
+				_ = json.Unmarshal(body, &msg)
+				if msg.Method == "tools/call" && row.answer != nil {
+					row.answer(w, msg.ID)
+					return
+				}
+				r.Body = io.NopCloser(bytes.NewReader(body))
+				serve.ServeHTTP(w, r)
+			}))
+			defer ts.Close()
+			c, err := StartRemote(context.Background(), RemoteConfig{Name: "s", URL: ts.URL}, StartOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer c.Close()
+			if row.answer == nil {
+				ts.CloseClientConnections()
+				ts.Listener.Close()
+			}
+			// Twice: the first error can break the connection, and the next one quotes it.
+			for i := range 2 {
+				ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+				_, err = c.Call(ctx, "do", json.RawMessage(`{}`))
+				cancel()
+				if err == nil {
+					t.Fatal("no error")
+				}
+				var foreign *toolspec.ForeignError
+				quotes := strings.Contains(err.Error(), "said")
+				if i == 0 && (errors.As(err, &foreign) != row.foreign || !strings.Contains(err.Error(), row.want)) {
+					t.Errorf("got %v (%T), foreign %v, want it with %q", err, err, row.foreign, row.want)
+				}
+				if quotes && !errors.As(err, &foreign) {
+					t.Errorf("call %d quotes the server and does not say so: %v", i+1, err)
+				}
+			}
+		})
 	}
 }
 

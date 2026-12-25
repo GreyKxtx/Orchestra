@@ -11,6 +11,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Added — access levels (2026-12)
 
 - **A turn can be given an access level**: `session.message` takes `access`. `ask` keeps edits waiting and asks about every command; `auto` acts at once and asks about risky commands and the web; `full` asks only before something leaves the machine. No level lifts a deny rule or the question after untrusted text.
+- **`orchestra apply --resume` takes `--apply` and the patch path from the command.** Give `--apply` again for a run that had it; without it the edits stay a preview. The same holds for `resume` in `agent.run` and `session.message`.
+- **Your time is not the subagent's.** While its question waits for your answer, a subagent's time limit stands still.
+- **A question nobody waits for is taken back.** The core sends `$/cancelRequest` with the id of its request when the turn or the subagent that asked has ended.
 - **An `ask` rule asks once.** After your yes to it, the same call is not asked about again as a command or a web request.
 
 ### Added — the state of a project (2026-12)

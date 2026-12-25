@@ -62,6 +62,12 @@ func (q *askQueue) enter(ctx context.Context) error {
 	q.once.Do(func() { q.turn = make(chan struct{}, 1) })
 	select {
 	case q.turn <- struct{}{}:
+		// Both may be ready at once: the one before it left as this turn was
+		// stopped. A stopped turn puts up no dialog.
+		if err := ctx.Err(); err != nil {
+			q.leave()
+			return err
+		}
 		return nil
 	case <-ctx.Done():
 		return ctx.Err()

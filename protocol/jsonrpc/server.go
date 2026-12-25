@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -134,7 +135,10 @@ func (s *Server) Serve(ctx context.Context) error {
 			if s.deliver(probe.ID, reply) {
 				continue
 			}
-			// Stale or unknown response — fall through to parsePayload (will produce an error, which is fine).
+			if s.asked(probe.ID) && (len(probe.Result) > 0 || probe.Error != nil) {
+				continue // nobody waits for it any more (Request)
+			}
+			// Any other is no message of the protocol: parsePayload says so.
 		}
 
 		req, perr := parsePayload(msg)
@@ -222,6 +226,17 @@ func (s *Server) deliver(id json.RawMessage, r clientReply) bool {
 	return ok
 }
 
+// asked reports whether id is one of this server's own requests, answered or
+// not.
+func (s *Server) asked(id json.RawMessage) bool {
+	text, ok := strings.CutPrefix(string(id), `"srv-`)
+	text, closed := strings.CutSuffix(text, `"`)
+	n, err := strconv.ParseInt(text, 10, 64)
+	s.pMu.Lock()
+	defer s.pMu.Unlock()
+	return ok && closed && err == nil && strconv.FormatInt(n, 10) == text && n >= 1 && n <= int64(s.nextID)
+}
+
 // refuseTooLarge answers a message that was over the limit and was read past:
 // a request with its own id, a reply to the server's own request as that
 // request's error, and what cannot be told apart with id null.
@@ -229,6 +244,9 @@ func (s *Server) refuseTooLarge(e *TooLargeError) {
 	id, method := e.addressee()
 	if method == "" && len(id) > 0 && s.deliver(id, clientReply{err: fmt.Errorf("jsonrpc: reply %w", e)}) {
 		return
+	}
+	if method == "" && s.asked(id) {
+		return // a late reply, as in Serve
 	}
 	if len(id) == 0 {
 		if method != "" {
@@ -290,7 +308,8 @@ func (s *Server) Notify(method string, params any) error {
 }
 
 // Request sends a server-initiated JSON-RPC request and waits for the client's response.
-// Safe to call concurrently with Serve.
+// Safe to call concurrently with Serve. When ctx ends first, the client is told
+// with $/cancelRequest, as a client tells the server.
 func (s *Server) Request(ctx context.Context, method string, params any, result any) error {
 	if s == nil {
 		return fmt.Errorf("jsonrpc: server is nil")
@@ -332,7 +351,15 @@ func (s *Server) Request(ctx context.Context, method string, params any, result 
 
 	select {
 	case <-ctx.Done():
-		removePending()
+		s.pMu.Lock()
+		_, open := s.pending[id]
+		delete(s.pending, id)
+		s.pMu.Unlock()
+		if open {
+			// The client may be showing it to the person: say that nobody waits
+			// for the answer. Best effort, as Client.Call's.
+			_ = s.Notify("$/cancelRequest", map[string]any{"id": id})
+		}
 		return ctx.Err()
 	case r := <-ch:
 		if r.err != nil {

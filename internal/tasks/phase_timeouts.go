@@ -9,6 +9,7 @@ import (
 
 	"github.com/orchestra/orchestra/internal/decisions"
 	"github.com/orchestra/orchestra/internal/orchestrastate"
+	"github.com/orchestra/orchestra/internal/permission"
 	"github.com/orchestra/orchestra/internal/tools"
 )
 
@@ -103,10 +104,12 @@ func (r *TaskRunner) trackBlockedEscalation(ctx context.Context, taskResult stri
 	reason := blockedReasonOf(taskResult)
 	q := fmt.Sprintf("Pipeline blocked for %ds (reason: %s). How should we proceed?",
 		int(now.Sub(since).Seconds()), reason)
+	answered := permission.Asking(ctx)
 	answers, aerr := r.child.QuestionAsker.Ask(ctx, []tools.QuestionItem{{
 		Question: q,
 		Options:  []string{"keep waiting", "switch to phase: maintenance", "grant a waiver", "replan the task"},
 	}})
+	answered()
 	if aerr != nil || len(answers) == 0 {
 		return taskResult
 	}

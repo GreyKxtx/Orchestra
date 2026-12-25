@@ -10,19 +10,23 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/orchestra/orchestra/internal/agent"
 	"github.com/orchestra/orchestra/internal/checkpoint"
+	"github.com/orchestra/orchestra/internal/permission"
 	"github.com/orchestra/orchestra/internal/tasks"
 	"github.com/orchestra/orchestra/internal/tools"
 	"github.com/orchestra/orchestra/internal/tools/fs"
 	"github.com/orchestra/orchestra/llm"
-	"github.com/orchestra/orchestra/patch/fsutil"
 	"github.com/orchestra/orchestra/protocol"
 )
 
-// resumableParams is what an agent.run checkpoint records of its request:
-// what the run is, not what it may do. Consent — exec, web, browser — comes
-// from the request that resumes it: a checkpoint lives in the project, and a
-// project must not be able to hand a run the user's consent.
+// resumableParams is what a checkpoint records of its request: what the run is,
+// not what it may do. A checkpoint lives in the project, and a project must not
+// be able to hand a run the user's consent: what is recorded can hold the
+// resumed turn back and never lets it do more than the request that resumes it.
+// Exec, web and browser come from that request alone. Edits are written when
+// both say so (Apply), and the level is the stricter one (resumedLevel). The
+// limits are the recorded ones: they bound the work and consent to nothing.
 type resumableParams struct {
 	Query             string `json:"query"`
 	Mode              string `json:"mode,omitempty"`
@@ -30,7 +34,6 @@ type resumableParams struct {
 	Apply             bool   `json:"apply,omitempty"`
 	Backup            bool   `json:"backup,omitempty"`
 	ApplyOutput       string `json:"apply_output,omitempty"`
-	PatchPath         string `json:"patch_path,omitempty"`
 	MaxSteps          int    `json:"max_steps,omitempty"`
 	MaxInvalidRetries int    `json:"max_invalid_retries,omitempty"`
 	MaxPromptBytes    int    `json:"max_prompt_bytes,omitempty"`
@@ -38,11 +41,64 @@ type resumableParams struct {
 	// SessionID names the session whose turn this is; empty for agent.run.
 	// A session resumes its own turns, and agent.run resumes its own runs.
 	SessionID string `json:"session_id,omitempty"`
+	// Access is the level the session's turn ran at, empty when it had none.
+	Access recordedLevel `json:"access,omitempty"`
+	// Tainted is the first untrusted source the turn read (agent/taint.go).
+	// Always written: a checkpoint without it is an older core's (taintOfOlder).
+	Tainted agent.TaintSource `json:"tainted"`
 	// TurnStart is where the turn began in the session's history, and UIText
 	// the user's message as the session's chat shows it: put back on resume
 	// when the crash came before a snapshot took them.
 	TurnStart int    `json:"turn_start,omitempty"`
 	UIText    string `json:"ui_text,omitempty"`
+}
+
+// recordedLevel is an access level read back from a checkpoint. What it does not
+// know is the strictest level, not an error: the turn can still go on, and
+// a word nobody knows is no consent.
+type recordedLevel permission.Access
+
+func (l *recordedLevel) UnmarshalJSON(raw []byte) error {
+	if string(raw) == "null" {
+		return nil
+	}
+	var word string
+	if err := json.Unmarshal(raw, &word); err != nil {
+		*l = recordedLevel(permission.AccessAsk)
+		return nil
+	}
+	access, err := permission.ParseAccess(word)
+	if err != nil {
+		access = permission.AccessAsk
+	}
+	*l = recordedLevel(access)
+	return nil
+}
+
+// taintOfOlder is what a turn had read by the marks in its history, when its
+// checkpoint is of a core that did not record it. "" when nothing is marked, or
+// when the checkpoint says it itself.
+func taintOfOlder(cp *checkpoint.Checkpoint) agent.TaintSource {
+	var p struct {
+		Tainted json.RawMessage `json:"tainted"`
+	}
+	if json.Unmarshal(cp.Params, &p) != nil || len(p.Tainted) > 0 {
+		return ""
+	}
+	return agent.MarkedSource(cp.History)
+}
+
+// resumedLevel is the level a turn goes on at: the stricter of the one it ran at
+// and the one the resume sends. A turn that ran at a level goes on at ask when
+// the resume sends none: the record alone would be the project's word for it.
+// Without either it has none. What began as a preview stays one: no level applies
+// edits the person was to look at first.
+func (p resumableParams) resumedLevel(sent permission.Access) permission.Access {
+	level := permission.Stricter(sent, permission.Access(p.Access))
+	if level != "" && (sent == "" || !p.Apply) {
+		return permission.AccessAsk
+	}
+	return level
 }
 
 // sessionOf is the session a checkpoint's turn belongs to; "" for a run.
@@ -61,34 +117,15 @@ func (p resumableParams) applyTo(req AgentRunParams) AgentRunParams {
 	req.Query = p.Query
 	req.Mode = p.Mode
 	req.Profile = p.Profile
-	req.Apply = p.Apply
-	req.Backup = p.Backup
+	req.Apply = req.Apply && p.Apply
+	req.Backup = req.Backup || p.Backup
 	req.ApplyOutput = p.ApplyOutput
-	req.PatchPath = p.PatchPath
 	req.MaxSteps = p.MaxSteps
 	req.MaxInvalidRetries = p.MaxInvalidRetries
 	req.MaxPromptBytes = p.MaxPromptBytes
 	req.Attachments = nil
 	req.UserImages = nil
 	return req
-}
-
-// resumedPatchPath is where a resumed run exports its patch: the path the
-// request names, else the recorded one. A path outside the project is the
-// caller's to choose, and a checkpoint is a file in the project, so the
-// recorded one has to be inside.
-func (c *Core) resumedPatchPath(requested, recorded string) (string, error) {
-	if strings.TrimSpace(requested) != "" {
-		return requested, nil
-	}
-	if strings.TrimSpace(recorded) == "" {
-		return "", nil
-	}
-	if _, _, err := fsutil.ResolveInWorkspace(c.workspaceRoot, recorded); err != nil {
-		return "", protocol.NewError(protocol.InvalidParams,
-			fmt.Sprintf("the checkpoint exports its patch to %s, outside the project; name the path again (patch_path) to resume", recorded), nil)
-	}
-	return recorded, nil
 }
 
 // turnCheckpoint keeps an agent.run's checkpoint current: after each step of
@@ -138,11 +175,21 @@ func (k *turnCheckpoint) setMode(mode string) {
 	if strings.TrimSpace(mode) == "" {
 		return
 	}
+	k.editParams(func(p *resumableParams) { p.Mode = mode })
+}
+
+// readUntrusted records what the turn read (agent.Options.OnTaint). It is in the
+// file no later than the history that has the text.
+func (k *turnCheckpoint) readUntrusted(source string) {
+	k.editParams(func(p *resumableParams) { p.Tainted = agent.TaintSource(source) })
+}
+
+func (k *turnCheckpoint) editParams(edit func(*resumableParams)) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	var p resumableParams
 	if json.Unmarshal(k.cp.Params, &p) == nil {
-		p.Mode = mode
+		edit(&p)
 		if raw, err := json.Marshal(p); err == nil {
 			k.cp.Params = raw
 		}
@@ -274,7 +321,28 @@ func restoreRun(ctx context.Context, cp *checkpoint.Checkpoint, turn *tools.Turn
 func resumeHistory(ctx context.Context, cp *checkpoint.Checkpoint, staged int, runner *tasks.TaskRunner) []llm.Message {
 	var records []tasks.TaskRecord
 	if len(cp.Tasks) > 0 {
-		_ = json.Unmarshal(cp.Tasks, &records)
+		if json.Unmarshal(cp.Tasks, &records) != nil {
+			// What could be read is there, and which field could not is not
+			// said: it may be the one that says what the task had read.
+			for i := range records {
+				rec := &records[i]
+				if rec.Request.Tainted == "" {
+					rec.Request.Tainted = agent.UnreadableTaint
+				}
+				if rec.Result != nil && rec.Result.Tainted == "" {
+					rec.Result.Tainted = agent.UnreadableTaint
+				}
+			}
+		}
+	}
+	// Neither did that core record what a task was started with, nor whether
+	// the turn had read by then.
+	if source := taintOfOlder(cp); source != "" {
+		for i := range records {
+			if records[i].Request.Tainted == "" {
+				records[i].Request.Tainted = source
+			}
+		}
 	}
 	historyJSON, _ := json.Marshal(cp.History)
 	// A whole id, not a prefix of a longer one: task_1_8 is not task_1_83.

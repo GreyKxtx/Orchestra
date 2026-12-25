@@ -2959,6 +2959,7 @@
       "workspace.trust_status",
     ]),
     NOTIFICATIONS: Object.freeze([
+      "$/cancelRequest",
       "agent/event",
       "exec/output_chunk",
       "workflow/stage_done",

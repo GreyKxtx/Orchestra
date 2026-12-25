@@ -487,7 +487,7 @@ func TestPending_AResumedTurnRespectsWhatTheUserSettled(t *testing.T) {
 			t.Fatal("the turn did not fail, the test proves nothing")
 		}
 		r.restart()
-		r.message(SessionMessageParams{Resume: "last"}, writeCall("c.txt", "from c\n"))
+		r.message(SessionMessageParams{Resume: "last", Apply: true}, writeCall("c.txt", "from c\n"))
 		r.wantDisk("b.txt", "from b\n")
 		r.wantDisk("c.txt", "from c\n")
 		r.wantNoFile("a.txt")

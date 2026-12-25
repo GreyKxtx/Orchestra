@@ -115,7 +115,7 @@ func (r *TaskRunner) judgePartialWork(ctx context.Context, c *childRun, hist []l
 		if r.resolvedWorkerVerifyEnabled() {
 			report := VerifyWorkerOutcome(ctx, r.toolRunner, work.files, r.resolvedWorkerVerifyOptions())
 			if report.Passed {
-				checks := r.runAcceptanceChecksAt(ctx, acceptanceChecksFromGoal(c.req.Goal))
+				checks := r.runAcceptanceChecksUnless(ctx, acceptanceChecksFromGoal(c.req.Goal), map[string]string{}, c.taint.current())
 				report.Checks = append(report.Checks, checks...)
 				_, report.Passed = acceptanceOutcome(checks)
 			}
