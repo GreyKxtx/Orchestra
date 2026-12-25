@@ -168,3 +168,51 @@ func TestFallbackInUse_LooksUnderTheOtherLayers(t *testing.T) {
 		t.Fatal("a client without a fallback moved")
 	}
 }
+
+// windowed is a scriptedClient whose model has a window.
+type windowed struct {
+	scriptedClient
+	window int
+}
+
+func (w *windowed) ContextTokens() int { return w.window }
+
+func TestFallback_TheWindowIsTheAnsweringModels(t *testing.T) {
+	for name, tc := range map[string]struct{ own, standby int }{
+		"smaller": {200000, 8192}, "larger": {8192, 200000}, "unknown": {200000, 0}, "own unknown": {0, 8192},
+	} {
+		primary := &windowed{scriptedClient{label: "primary"}, tc.own}
+		c := NewFallbackClient(primary, "vllm", &windowed{scriptedClient{label: "secondary"}, tc.standby}, "spare")
+		if got := ContextTokensOf(c); got != tc.own {
+			t.Errorf("%s: %d while the provider answers, want %d", name, got, tc.own)
+		}
+		primary.err = unreachable()
+		if _, err := c.Complete(context.Background(), CompleteRequest{}); err != nil {
+			t.Fatal(err)
+		}
+		if got := ContextTokensOf(c); got != tc.standby {
+			t.Errorf("%s: %d once the fallback answers, want %d", name, got, tc.standby)
+		}
+	}
+}
+
+// The outage is in the text of the standby's failure, but it is not what kind of
+// failure that is: a prompt too long for the standby is compacted.
+func TestFallback_TheStandbysFailureIsItsOwn(t *testing.T) {
+	outage := errors.New("failed to send request: dial tcp 127.0.0.1:1: connection refused")
+	tooLong := errors.New("request failed (status 400): This model's maximum context length is 8192 tokens. However, your prompt contains at least 9000 input tokens")
+	for name, tc := range map[string]struct {
+		standby               error
+		unreachable, overflow bool
+	}{
+		"too long":       {tooLong, false, true},
+		"no credits":     {errors.New("401 no credits"), false, false},
+		"silent as well": {unreachable(), true, false},
+	} {
+		c := NewFallbackClient(&scriptedClient{err: outage}, "vllm", &scriptedClient{err: tc.standby}, "spare")
+		_, err := c.Complete(context.Background(), CompleteRequest{})
+		if IsUnreachableError(err) != tc.unreachable || IsContextOverflowError(err) != tc.overflow {
+			t.Errorf("%s: unreachable %v, overflow %v: %v", name, IsUnreachableError(err), IsContextOverflowError(err), err)
+		}
+	}
+}

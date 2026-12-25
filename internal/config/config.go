@@ -765,8 +765,14 @@ func (c *ProjectConfig) FindProvider(name string) (LLMConfig, bool) {
 	// Claude or GPT entry left at 4096 and 0.7 by inheritance cut long answers
 	// short and sent a temperature its reasoning models refuse.
 	hosted := llmpkg.IsHostedEndpoint(cfg.Provider, cfg.APIBase)
-	if cfg.MaxTokens <= 0 && c.LLM.MaxTokens > 0 && !hosted {
-		cfg.MaxTokens = c.LLM.MaxTokens
+	own := LLMConfig{MaxTokens: c.LLM.MaxTokens, ExtraBody: c.ownExtraBody()}
+	if c.limited != nil {
+		// What the server said of llm's model is not true of another one.
+		own.ExtraBody = maps.Clone(own.ExtraBody)
+		c.limited.restore(&own)
+	}
+	if cfg.MaxTokens <= 0 && own.MaxTokens > 0 && !hosted {
+		cfg.MaxTokens = own.MaxTokens
 	}
 	if cfg.Temperature == 0 && c.LLM.Temperature != 0 && !hosted {
 		cfg.Temperature = c.LLM.Temperature
@@ -777,8 +783,8 @@ func (c *ProjectConfig) FindProvider(name string) (LLMConfig, bool) {
 	if strings.TrimSpace(cfg.ToolChoice) == "" && strings.TrimSpace(c.LLM.ToolChoice) != "" {
 		cfg.ToolChoice = c.LLM.ToolChoice
 	}
-	if own := c.ownExtraBody(); len(cfg.ExtraBody) == 0 && len(own) > 0 && !c.extraHeld["providers."+name] {
-		cfg.ExtraBody = inheritedExtraBody(name, cfg, own)
+	if len(cfg.ExtraBody) == 0 && len(own.ExtraBody) > 0 && !c.extraHeld["providers."+name] {
+		cfg.ExtraBody = inheritedExtraBody(name, cfg, own.ExtraBody)
 	}
 	return cfg, true
 }
@@ -917,14 +923,7 @@ func (c *ProjectConfig) EffectiveMaxPromptBytes() int {
 	if c == nil {
 		return 0
 	}
-	kb := c.Limits.ContextKB
-	if kb <= 0 && c.ContextLimit > 0 {
-		kb = c.ContextLimit
-	}
-	if kb <= 0 {
-		kb = 128
-	}
-	bytes := kb * 1024
+	bytes := c.PromptBytesWithoutWindow()
 	bpt := c.Agent.ResolvedBytesPerContextToken()
 	if bpt <= 0 {
 		bpt = bytesPerContextToken
@@ -946,6 +945,22 @@ func (c *ProjectConfig) EffectiveMaxPromptBytes() int {
 		}
 	}
 	return bytes
+}
+
+// PromptBytesWithoutWindow is the agent's history budget for a model whose
+// window nobody knows: limits.context_kb.
+func (c *ProjectConfig) PromptBytesWithoutWindow() int {
+	if c == nil {
+		return 0
+	}
+	kb := c.Limits.ContextKB
+	if kb <= 0 && c.ContextLimit > 0 {
+		kb = c.ContextLimit
+	}
+	if kb <= 0 {
+		kb = 128
+	}
+	return kb * 1024
 }
 
 // EffectiveCompactThresholdPct resolves the compaction trigger percent,

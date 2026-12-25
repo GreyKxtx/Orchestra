@@ -181,6 +181,7 @@ type modelAnswer struct {
 
 func (a *Agent) newTurnLoop(ctx context.Context, userQuery string) *turnLoop {
 	l := &turnLoop{a: a, ctx: ctx, userQuery: userQuery}
+	a.followSwitch()
 	a.syncModelContextFromClient()
 	l.cb = guard.NewCircuitBreaker(a.opts.MaxDeniedToolRepeats, a.opts.MaxToolErrorRepeats, a.opts.MaxFinalFailures, a.opts.MaxInvalidRetries)
 	// syncModelContextFromClient ran just above, so this is the window the

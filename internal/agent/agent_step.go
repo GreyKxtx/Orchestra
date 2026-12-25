@@ -212,6 +212,11 @@ func (a *Agent) nextStep(ctx context.Context, userQuery string, history []llm.Me
 		} else {
 			resp, err = a.llm.Complete(stepCtx, llmReq)
 		}
+		if a.followSwitch() && err == nil {
+			// The client counts what it was told before the step against the
+			// window of a model that no longer answers.
+			a.emitPromptContextEstimate(stepNum, history)
+		}
 		// Snapshot before cancel(): after Cancel, a WithTimeout context that has
 		// not yet expired reports context.Canceled, hiding a real deadline miss.
 		stepDeadlineExceeded := stepCtx.Err() == context.DeadlineExceeded
