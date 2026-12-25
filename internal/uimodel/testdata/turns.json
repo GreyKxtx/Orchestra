@@ -258,7 +258,8 @@
       "session_id": "s1",
       "turn_id": "t1",
       "tool_call_id": "c1",
-      "tool_call_name": "read"
+      "tool_call_name": "read",
+      "duration_ms": 100
      }
     },
     {
@@ -272,7 +273,8 @@
       "session_id": "s1",
       "turn_id": "t1",
       "tool_call_id": "c2",
-      "tool_call_name": "edit"
+      "tool_call_name": "edit",
+      "duration_ms": 150
      }
     },
     {
@@ -364,7 +366,8 @@
         "source": "gopls",
         "message": "undefined: y"
        }
-      ]
+      ],
+      "duration_ms": 40
      }
     },
     {
@@ -444,7 +447,7 @@
        "args_raw": "{\"path\":\"b.go\",\"search\":\"x\",\"replace\":\"y\"}",
        "status": "failed",
        "result": "error: b.go: no match",
-       "duration_ms": 197
+       "duration_ms": 150
       },
       {
        "id": "c3",
@@ -486,7 +489,7 @@
          "args_raw": "{\"path\":\"b.go\",\"search\":\"x\",\"replace\":\"y\"}",
          "status": "failed",
          "result": "error: b.go: no match",
-         "duration_ms": 197
+         "duration_ms": 150
         }
        ]
       },
@@ -572,7 +575,8 @@
       "session_id": "s1",
       "turn_id": "t1",
       "tool_call_id": "c1",
-      "tool_call_name": "read"
+      "tool_call_name": "read",
+      "duration_ms": 1
      }
     },
     {
@@ -921,7 +925,8 @@
       "session_id": "s1",
       "turn_id": "t1",
       "tool_call_id": "c2",
-      "tool_call_name": "write"
+      "tool_call_name": "write",
+      "duration_ms": 10
      }
     },
     {
@@ -975,8 +980,7 @@
        "name": "write",
        "args_raw": "{\"path\":\"a",
        "status": "skipped",
-       "result": "skipped: the call was not run",
-       "duration_ms": 2
+       "result": "skipped: the call was not run"
       },
       {
        "id": "c2",
@@ -996,8 +1000,7 @@
          "name": "write",
          "args_raw": "{\"path\":\"a",
          "status": "skipped",
-         "result": "skipped: the call was not run",
-         "duration_ms": 2
+         "result": "skipped: the call was not run"
         }
        ]
       },
@@ -1111,7 +1114,8 @@
       "session_id": "s1",
       "turn_id": "t1",
       "tool_call_id": "c1",
-      "tool_call_name": "bash"
+      "tool_call_name": "bash",
+      "duration_ms": 20
      }
     },
     {
@@ -1148,8 +1152,7 @@
        "id": "c2",
        "name": "read",
        "status": "skipped",
-       "result": "skipped: denied by the user",
-       "duration_ms": 20
+       "result": "skipped: denied by the user"
       }
      ],
      "segments": [
@@ -1167,8 +1170,7 @@
          "id": "c2",
          "name": "read",
          "status": "skipped",
-         "result": "skipped: denied by the user",
-         "duration_ms": 20
+         "result": "skipped: denied by the user"
         }
        ]
       }
@@ -1220,7 +1222,8 @@
       "session_id": "s1",
       "turn_id": "t1",
       "tool_call_id": "c1",
-      "tool_call_name": "read"
+      "tool_call_name": "read",
+      "duration_ms": 10
      }
     },
     {
@@ -1449,8 +1452,7 @@
        "name": "bash",
        "args_raw": "{\"command\":\"go test ./...\"}",
        "status": "failed",
-       "result": "ok pkg/a\n[interrupted]",
-       "duration_ms": 1010
+       "result": "ok pkg/a\n[interrupted]"
       }
      ],
      "segments": [
@@ -1466,8 +1468,7 @@
          "name": "bash",
          "args_raw": "{\"command\":\"go test ./...\"}",
          "status": "failed",
-         "result": "ok pkg/a\n[interrupted]",
-         "duration_ms": 1010
+         "result": "ok pkg/a\n[interrupted]"
         }
        ]
       },
@@ -1518,7 +1519,8 @@
       "session_id": "s1",
       "turn_id": "t1",
       "tool_call_id": "c1",
-      "tool_call_name": "ls"
+      "tool_call_name": "ls",
+      "duration_ms": 10
      }
     },
     {
@@ -1558,7 +1560,8 @@
       "session_id": "s1",
       "turn_id": "t1",
       "tool_call_id": "c2",
-      "tool_call_name": "read"
+      "tool_call_name": "read",
+      "duration_ms": 10
      }
     },
     {
@@ -1791,7 +1794,8 @@
       "session_id": "s1",
       "turn_id": "t1",
       "tool_call_id": "c1",
-      "tool_call_name": "task_spawn"
+      "tool_call_name": "task_spawn",
+      "duration_ms": 10
      }
     },
     {
@@ -1925,7 +1929,8 @@
       "session_id": "s1",
       "turn_id": "t1",
       "tool_call_id": "c1",
-      "tool_call_name": "todowrite"
+      "tool_call_name": "todowrite",
+      "duration_ms": 2
      }
     },
     {
@@ -2138,7 +2143,8 @@
       "session_id": "s1",
       "turn_id": "t1",
       "tool_call_id": "call_1_7_1",
-      "tool_call_name": "read"
+      "tool_call_name": "read",
+      "duration_ms": 8
      }
     },
     {
@@ -2152,7 +2158,8 @@
       "session_id": "s1",
       "turn_id": "t1",
       "tool_call_id": "call_1_7_0",
-      "tool_call_name": "ls"
+      "tool_call_name": "ls",
+      "duration_ms": 11
      }
     },
     {
@@ -2355,7 +2362,8 @@
       "session_id": "s1",
       "turn_id": "t1",
       "tool_call_id": "c2",
-      "tool_call_name": "write"
+      "tool_call_name": "write",
+      "duration_ms": 9
      }
     },
     {
@@ -2408,8 +2416,7 @@
        "id": "c1",
        "name": "plan_exit",
        "status": "completed",
-       "result": "approved",
-       "duration_ms": 9
+       "result": "approved"
       },
       {
        "id": "c2",
@@ -2431,8 +2438,7 @@
          "id": "c1",
          "name": "plan_exit",
          "status": "completed",
-         "result": "approved",
-         "duration_ms": 9
+         "result": "approved"
         }
        ]
       },

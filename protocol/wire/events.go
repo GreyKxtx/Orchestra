@@ -3,6 +3,7 @@ package wire
 import (
 	"encoding/json"
 	"errors"
+	"strings"
 )
 
 // AgentEvent.Type values. The stream kinds come from the LLM stream
@@ -95,7 +96,8 @@ type AgentEvent struct {
 	// Tool calls: tool_call_start carries the name and id; tool_call_delta
 	// the next piece of the arguments; tool_call_completed the result in
 	// Content (its first 256 bytes; a command's whole JSON result, its stdout
-	// and stderr up to 16 KiB) and the diagnostics an edit produced. ToolCallIndex tells
+	// and stderr up to 16 KiB; ResultInterrupted when the turn was stopped
+	// under it) and the diagnostics an edit produced. ToolCallIndex tells
 	// parallel calls of one step apart when a model sends no ids.
 	ToolCallID    string           `json:"tool_call_id,omitempty"`
 	ToolCallName  string           `json:"tool_call_name,omitempty"`
@@ -184,6 +186,21 @@ type ToolDiagnostic struct {
 	Severity  string `json:"severity"`
 	Source    string `json:"source,omitempty"`
 	Message   string `json:"message"`
+}
+
+// ResultInterrupted is the Content of a tool_call_completed whose call did not
+// get to its end because the turn was stopped: neither a success nor a failure
+// ("error: …"). After what a command had printed it stands on a line of its
+// own in brackets. A chat keeps the same for a call its turn ended without.
+const ResultInterrupted = "interrupted"
+
+// Interrupted is the result of a call that was cut short after it had printed
+// that much.
+func Interrupted(printed string) string {
+	if printed = strings.TrimRight(printed, "\n"); printed == "" {
+		return ResultInterrupted
+	}
+	return printed + "\n[" + ResultInterrupted + "]"
 }
 
 // ToolTarget.Action values.

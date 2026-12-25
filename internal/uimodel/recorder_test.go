@@ -159,13 +159,38 @@ func TestTurnRecorder_RowsWhileTheTurnRuns(t *testing.T) {
 	if len(before) != 1 || !before[0].Streaming || before[0].ToolBlocks[0].Status != uimodel.ToolBlockRunning || before[0].ToolBlocks[0].Result != "half" {
 		t.Fatalf("running row = %+v", before)
 	}
-	r.Event(at.Add(time.Second), wire.AgentEvent{Type: wire.EventToolCallCompleted, Step: 1, ToolCallID: "c1", ToolCallName: "bash", Content: "whole"})
+	r.Event(at.Add(time.Second), wire.AgentEvent{Type: wire.EventToolCallCompleted, Step: 1, ToolCallID: "c1", ToolCallName: "bash", Content: "whole", DurationMS: new(int64(400))})
 	if before[0].Segments[0].Tools[0].Status != uimodel.ToolBlockRunning {
 		t.Fatal("rows handed out earlier changed under their reader")
 	}
 	after := r.Rows()
-	if tb := after[0].ToolBlocks[0]; tb.Result != "whole" || tb.Duration != time.Second {
-		t.Fatalf("finished call = %+v", tb)
+	if tb := after[0].ToolBlocks[0]; tb.Result != "whole" || tb.Duration != 400*time.Millisecond {
+		t.Fatalf("finished call = %+v, want the tool's own time", tb)
+	}
+}
+
+// The wait for the person is not the call's time: without the core's figure
+// there is none to tell.
+func TestTurnRecorder_NoTimeOfItsOwn(t *testing.T) {
+	at := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	r := uimodel.NewTurnRecorder("t1", at)
+	for _, id := range []string{"answered", "stopped"} {
+		r.Event(at, wire.AgentEvent{Type: wire.EventToolCallStart, Step: 1, ToolCallID: id, ToolCallName: "question"})
+	}
+	r.Event(at.Add(21*time.Second), wire.AgentEvent{Type: wire.EventToolCallCompleted, Step: 1, ToolCallID: "answered", ToolCallName: "question", Content: "{}"})
+	r.Finish(at.Add(30*time.Second), errors.New("context canceled"), true)
+	for _, tb := range r.Rows()[0].ToolBlocks {
+		if tb.Duration != 0 {
+			t.Errorf("%s took %v", tb.ID, tb.Duration)
+		}
+	}
+}
+
+func TestCallStatus_InterruptedIsNotCompleted(t *testing.T) {
+	for _, result := range []string{"interrupted", "ok pkg/a\n[interrupted]"} {
+		if got := uimodel.CallStatus(result); got != uimodel.ToolBlockFailed {
+			t.Errorf("%q: %s", result, got)
+		}
 	}
 }
 

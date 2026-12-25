@@ -70,6 +70,7 @@ type Event struct {
 	Questions                 []QuestionItemPayload     // only set when Kind == EventQuestionAsked
 	Stage                     *WorkflowStagePayload     // only set when Kind == EventWorkflowStageStart / EventWorkflowStageDone
 	Diagnostics               []ToolDiagnosticPayload   // LSP diagnostics on write/edit tool_call_completed
+	DurationMS                *int64                    // the tool's own time, on tool_call_completed
 	Usage                     *UsageTurnPayload         // token/cost totals for completed turn
 	Todos                     []TodoItem                // model checklist after turn / todowrite
 	Memory                    *MemoryNotePayload        // only set when Kind == EventTurnMemory
@@ -95,7 +96,7 @@ func (ev Event) AgentEvent() wire.AgentEvent {
 	out := wire.AgentEvent{
 		Type: string(ev.Kind), Step: ev.Step, SessionID: ev.SessionID, TurnID: ev.TurnID,
 		Content: ev.Content, ToolCallID: ev.ToolCallID, ToolCallName: ev.ToolCallName, ArgsDelta: ev.ArgsDelta,
-		Diagnostics: ev.Diagnostics, Scope: ev.Scope, TaskID: ev.TaskID,
+		Diagnostics: ev.Diagnostics, DurationMS: ev.DurationMS, Scope: ev.Scope, TaskID: ev.TaskID,
 	}
 	switch {
 	case ev.Usage != nil:
