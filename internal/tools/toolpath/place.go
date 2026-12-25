@@ -106,6 +106,11 @@ func follow(known map[string]string, dir, to string, links *int) (string, error)
 	}
 	if runtime.GOOS == "windows" {
 		if !filepath.IsAbs(to) {
+			// One that begins at the root of a drive it does not name means
+			// the drive the link is on.
+			if to != "" && os.IsPathSeparator(to[0]) {
+				at = filepath.VolumeName(at) + string(os.PathSeparator)
+			}
 			to = filepath.Join(at, to)
 		}
 		return destination(known, filepath.Clean(to), links)
