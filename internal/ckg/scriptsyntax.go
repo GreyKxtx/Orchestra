@@ -39,13 +39,14 @@ func parseTree(ctx context.Context, ext string, src []byte) (*sitter.Tree, error
 const (
 	jsGap    = `(?:\s|/\*(?:[^*]|\*+[^*/])*\*+/|//[^\n]*\n)*`
 	jsString = `(?:"[^"\n]*"|'[^'\n]*')`
+	jsPair   = `(?:[\w$]+|` + jsString + `)` + jsGap + `:` + jsGap + jsString + jsGap
 )
 
 var (
 	// The attributes of an import or a re-export: with { type: "json" }, and
 	// assert, as they were called first.
 	importAttributes = regexp.MustCompile(`\b(?:from|import)` + jsGap + jsString + jsGap +
-		`((?:with|assert)` + jsGap + `\{(?:` + jsGap + `(?:[\w$]+|` + jsString + `)` + jsGap + `:` + jsGap + jsString + jsGap + `,?)*` + jsGap + `\})`)
+		`((?:with|assert)` + jsGap + `\{` + jsGap + `(?:` + jsPair + `(?:,` + jsGap + jsPair + `)*(?:,` + jsGap + `)?)?\})`)
 	// export import k = require("x") is read as an import once export is gone.
 	exportedRequire = regexp.MustCompile(`\b(export)` + jsGap + `\bimport\b` + jsGap + `(?:type\s` + jsGap + `)?[\p{L}\p{N}_$]+` + jsGap + `=` + jsGap + `require` + jsGap + `\(`)
 )

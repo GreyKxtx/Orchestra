@@ -164,6 +164,29 @@ func TestImpact_ThroughAnExportedImport(t *testing.T) {
 	}
 }
 
+// An import nobody can tell the target of may be one of the changed file.
+func TestImpact_ImportsWithoutATarget(t *testing.T) {
+	for _, c := range []struct {
+		user, changed string
+		not           []string
+	}{
+		{"import x from './t' foo bar\n", "t.ts", []string{NotFollowedUntoldImport}},
+		{"const x = require(process.argv[2])\n", "t.ts", []string{NotFollowedUntoldImport}},
+		{"export const x = 1\n", "t.ts", nil},
+		{"import x from './t' foo bar\n", "p.py", nil},
+	} {
+		root, _, orch := indexTree(t, map[string]string{"t.ts": "export const limit = 1\n", "p.py": "limit = 1\n", "user.ts": c.user})
+		got := impactOf(t, root, orch, ImpactOptions{}, map[string]string{c.changed: map[string]string{"t.ts": "export const limit = 2\n", "p.py": "limit = 2\n"}[c.changed]})
+		if !slices.Equal(got.NotFollowed, c.not) {
+			t.Errorf("%q, %s changed: not followed %q, want %q", c.user, c.changed, got.NotFollowed, c.not)
+		}
+	}
+	root, _, orch := indexTree(t, map[string]string{"t.ts": "export const limit = 1\nimport(limit)\n"})
+	if got := impactOf(t, root, orch, ImpactOptions{}, map[string]string{"t.ts": "export const limit = 2\nimport(limit)\n"}); len(got.NotFollowed) != 0 {
+		t.Errorf("its own import: %q", got.NotFollowed)
+	}
+}
+
 func TestModuleFiles_AreInTheGraph(t *testing.T) {
 	_, _, orch := indexTree(t, map[string]string{
 		"a.mjs": "import { b } from './b.cjs'\nexport function run() { b() }\n",

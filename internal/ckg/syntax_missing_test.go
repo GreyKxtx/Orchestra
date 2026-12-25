@@ -69,6 +69,7 @@ func TestValidateSyntax_FormsOlderGrammarsLack(t *testing.T) {
 	}
 	for file, src := range map[string]string{
 		"a.js": "export import k = require('./x')\n", "a.ts": "export import = require('./x')\n", "b.ts": "export * from './x' with { type: }\n", "c.ts": "import a from './x' where { a: 'b' }\n",
+		"d.ts": "import a from './x' with { !! }\n", "e.ts": "import a from './x' with { a: 'b' c: 'd' }\n", "f.ts": "export * from './x' with { , }\n", "g.ts": "export import k = require(\n",
 	} {
 		if err := ValidateSyntax(file, []byte(src)); err == nil {
 			t.Errorf("%s went through", src)
@@ -90,6 +91,9 @@ func TestValidateEdit_OnlyWhatTheEditBroke(t *testing.T) {
 		"a sound file is broken":     {"a.go", "package a\n", "package a\n\nfunc A() {\n", 3},
 		"a new file is broken":       {"a.go", "", "package a\n\nfunc A() {\n", 3},
 		"broken from top to bottom":  {"a.js", "}}} (((\nlet a = 1\n", "}}} (((\nlet a = 2\n", 0},
+		"mended, and made elsewhere": {"a.go", before, strings.NewReplacer(":= :=", ":=", "B() {}", "B() { y := := 2 }").Replace(before), 7},
+		"mended, and made above":     {"a.go", before, strings.NewReplacer(":= :=", ":=", "package a\n", "package a\n\nfunc C() { y := := 2 }\n").Replace(before), 3},
+		"its line is edited":         {"a.go", before, strings.Replace(before, ":= 1", ":= 2", 1), 0},
 		"and then another error too": {"a.js", "}}} (((\nlet a = 1\n", "}}} (((\nlet a = 1\n}}} [[[\n", 3},
 	} {
 		err := ValidateEdit(c.file, []byte(c.before), []byte(c.after))

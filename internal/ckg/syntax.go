@@ -22,8 +22,9 @@ func ValidateSyntax(relPath string, content []byte) error {
 
 // ValidateEdit is ValidateSyntax for a file that was there: only an error it
 // did not have before refuses it. An error is told from another by its token
-// and the text of its line. On a line that was edited too, one of the same token
-// that is not there any more is taken for the same.
+// and the text of its line. Where its line was edited, one of the same token that
+// is gone from the same place is taken for the same: between the same two lines
+// that the edit left alone.
 func ValidateEdit(relPath string, before, content []byte) error {
 	ext := grammarExt(relPath)
 	lines := map[string]int{}
@@ -31,20 +32,30 @@ func ValidateEdit(relPath string, before, content []byte) error {
 	if len(problems) == 0 {
 		return nil
 	}
-	had, gone := map[syntaxKey]int{}, map[string]int{}
-	for _, p := range syntaxProblems(ext, before, lines) {
+	had, gone := map[syntaxKey]int{}, map[syntaxPlace]int{}
+	was, is := unchangedAbove(before, content)
+	beforeProblems := syntaxProblems(ext, before, lines)
+	for _, p := range beforeProblems {
 		had[p.key]++
-		gone[p.key.token]++
 	}
 	problems = slices.DeleteFunc(problems, func(p syntaxProblem) bool {
 		if had[p.key] == 0 {
 			return false
 		}
 		had[p.key]--
-		gone[p.key.token]--
 		return true
 	})
-	at := slices.IndexFunc(problems, func(p syntaxProblem) bool { gone[p.key.token]--; return gone[p.key.token] < 0 })
+	for _, p := range beforeProblems { // what is left in had is gone
+		if had[p.key] > 0 {
+			had[p.key]--
+			gone[syntaxPlace{p.key.token, was[p.line-1]}]++
+		}
+	}
+	at := slices.IndexFunc(problems, func(p syntaxProblem) bool {
+		place := syntaxPlace{p.key.token, is[p.line-1]}
+		gone[place]--
+		return gone[place] < 0
+	})
 	if at < 0 {
 		return nil
 	}
@@ -68,6 +79,43 @@ type syntaxProblem struct {
 type syntaxKey struct {
 	token string
 	text  int // the number of its line's text
+}
+
+// syntaxPlace is a token below a line that both versions have.
+type syntaxPlace struct {
+	token string
+	above int
+}
+
+// unchangedAbove gives each line of the two versions the number of the nearest
+// line, itself or above it, whose text each of them has exactly once. 0: none.
+func unchangedAbove(before, after []byte) (was, is []int) {
+	type seen struct{ before, after, id int }
+	texts := map[string]*seen{}
+	split := func(src []byte, count func(*seen)) []*seen {
+		var out []*seen
+		for _, line := range bytes.Split(src, []byte("\n")) {
+			text := string(bytes.TrimSpace(line))
+			if texts[text] == nil {
+				texts[text] = &seen{id: len(texts) + 1}
+			}
+			count(texts[text])
+			out = append(out, texts[text])
+		}
+		return out
+	}
+	b, a := split(before, func(s *seen) { s.before++ }), split(after, func(s *seen) { s.after++ })
+	above := func(lines []*seen) []int {
+		out, last := make([]int, len(lines)), 0
+		for i, l := range lines {
+			if l.before == 1 && l.after == 1 {
+				last = l.id
+			}
+			out[i] = last
+		}
+		return out
+	}
+	return above(b), above(a)
 }
 
 // syntaxProblems lists what tree-sitter could not parse: each missing token,
