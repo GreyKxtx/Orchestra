@@ -52,7 +52,7 @@ func renderBlockTool(tb state.ToolBlock, width int, spinFrame int) string {
 		titleText = toolIcon(tb.Name) + " " + preview
 	}
 
-	body := blockToolBody(tb)
+	body := blockToolBody(tb, max(width-2*2-1-2, 10))
 
 	const (
 		padH   = 2
@@ -101,7 +101,7 @@ func maxLineWidth(s string) int {
 // blockToolBody builds the inner content of a BlockTool — per-tool layout.
 // exec.run: `$ <command>` + output. fs.write/edit: new content. otherwise: result.
 // When the tool (or group) is Expanded, show more lines before truncating.
-func blockToolBody(tb state.ToolBlock) string {
+func blockToolBody(tb state.ToolBlock, width int) string {
 	maxLines := 20
 	if tb.Expanded {
 		maxLines = 200
@@ -119,7 +119,11 @@ func blockToolBody(tb state.ToolBlock) string {
 			if b.Len() > 0 {
 				b.WriteString("\n")
 			}
-			b.WriteString(truncateLines(out, maxLines))
+			if text, ok := commandText(out, width); ok {
+				b.WriteString(text)
+			} else {
+				b.WriteString(truncateLines(out, maxLines))
+			}
 		}
 		if b.Len() == 0 {
 			return "(running…)"

@@ -94,7 +94,8 @@ type AgentEvent struct {
 
 	// Tool calls: tool_call_start carries the name and id; tool_call_delta
 	// the next piece of the arguments; tool_call_completed the result in
-	// Content and the diagnostics an edit produced. ToolCallIndex tells
+	// Content (its first 256 bytes; a command's whole JSON result, its stdout
+	// and stderr up to 16 KiB) and the diagnostics an edit produced. ToolCallIndex tells
 	// parallel calls of one step apart when a model sends no ids.
 	ToolCallID    string           `json:"tool_call_id,omitempty"`
 	ToolCallName  string           `json:"tool_call_name,omitempty"`

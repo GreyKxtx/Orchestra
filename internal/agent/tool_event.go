@@ -192,13 +192,19 @@ func toolCallCompletedStreamEvent(name, toolCallID string, out []byte, callErr e
 		return ev
 	}
 	ev.Content = toolCompletedPreview(string(out))
+	if isCommandTool(name) {
+		if result, ok := commandPreview(out); ok {
+			ev.Content = result
+		}
+	}
 	if name == "write" || name == "edit" {
 		ev.Diagnostics = format.ExtractDiagnosticsJSON(out)
 	}
 	return ev
 }
 
-// toolCompletedPreview is the start of a result, cut between two letters.
+// toolCompletedPreview is the start of a result, cut between two letters. A
+// command's result goes whole or cut in the middle instead (commandPreview).
 func toolCompletedPreview(s string) string {
 	if len(s) <= toolCompletedPreviewMax {
 		return s
