@@ -33,6 +33,15 @@ func (in *inspection) shadowed(dir, program string) {
 
 func inside(rel string) bool { return rel != ".." && !strings.HasPrefix(rel, "../") }
 
+// look counts one more name that is looked for, and reports whether it may be.
+func (t *tree) look() bool {
+	if t.looks >= maxLooks || t.ctx.Err() != nil {
+		return false
+	}
+	t.looks++
+	return true
+}
+
 // folder is where a name leads.
 type folder struct {
 	ok     bool
@@ -49,7 +58,7 @@ func (t *tree) folder(dir, name string) folder {
 	if f, ok := t.dirs[to]; ok {
 		return f
 	}
-	if t.looks++; t.looks > maxLooks || t.ctx.Err() != nil {
+	if !t.look() {
 		return folder{}
 	}
 	f := folder{rel: to}
@@ -86,7 +95,7 @@ var codeEnds = set(".sh", ".bash", ".zsh", ".js", ".mjs", ".cjs", ".ts", ".mts",
 // "=" or in a variable set for it, and gives the folders it names.
 func (in *inspection) named(dir string, words []word, prog int) (folders []string) {
 	for i, w := range words {
-		if in.refused || in.t.looks > maxLooks || in.t.ctx.Err() != nil {
+		if in.refused || in.t.looks >= maxLooks || in.t.ctx.Err() != nil {
 			in.doubt(OverLimit, "names of files")
 			return folders
 		}
@@ -107,8 +116,11 @@ func (in *inspection) named(dir string, words []word, prog int) (folders []strin
 			pieces = append(pieces, strings.FieldsFunc(w.text, func(r rune) bool { return r == '=' || r == ',' })...)
 		}
 		for _, piece := range pieces {
-			// -f./x.mk, --file and the like: the path is what follows.
+			// -f./x.mk, --file, @args and the like: the path is what follows.
 			names := []string{piece}
+			if i != prog && strings.HasPrefix(piece, "@") {
+				names = append(names, piece[1:])
+			}
 			if strings.HasPrefix(piece, "-") {
 				names = append(names, strings.TrimLeft(piece, "-"), afterFlag(piece))
 			}
@@ -133,7 +145,7 @@ func afterFlag(s string) string {
 // file takes down one file, if the name leads to one. program: it is what
 // runs, so that one that is not there matters.
 func (in *inspection) file(dir, name string, program bool) fileState {
-	name = strings.TrimPrefix(strings.ReplaceAll(name, `\`, "/"), "@")
+	name = strings.ReplaceAll(name, `\`, "/")
 	if name == "" || len(name) > 300 || strings.ContainsAny(name, "*?$%<>|\"'`\n\t") || strings.Contains(name, "...") || strings.HasSuffix(name, "/") || isNull(name) {
 		return missing
 	}
@@ -226,7 +238,7 @@ func (in *inspection) sum(rel string) (File, fileState) {
 
 func (t *tree) sum(rel string) (File, fileState) {
 	f := File{Path: rel, Unread: true}
-	if t.looks++; t.looks > maxLooks || t.ctx.Err() != nil {
+	if !t.look() {
 		return f, tooMuch
 	}
 	abs, _, err := fsutil.ResolveInWorkspace(t.root, rel)

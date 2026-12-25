@@ -60,8 +60,9 @@ type Command struct {
 	Parser  string   `json:"parser,omitempty"` // go_test_json | go_diag | tsc | ""
 	Source  string   `json:"source"`           // detected | doc
 	// Script is what a package manager will run for it, in order: the script
-	// with its pre- and post- ones, and the scripts they run in turn.
-	// It is as it may be shown.
+	// with its pre- and post- ones, and the scripts they run in turn. It is as
+	// it may be shown. A script that is called in a way not known here is left
+	// out, and Doubts and Hidden say so.
 	Script []string `json:"script,omitempty"`
 	// Files are what it names or its manager is set up by. Their content is in
 	// the key and is not shown.
@@ -69,14 +70,14 @@ type Command struct {
 	// Hidden: it runs something whose words stand neither in Line nor in
 	// Script — a Makefile, a script file, another program's tasks.
 	Hidden bool `json:"hidden,omitempty"`
-	// Known: every part of it has a form that is read wholly here, and every
-	// file of the project it leads to is in the key. False for whatever was
-	// not made by this package.
+	// Known: every word of it and of the scripts behind it has a rule here, out
+	// of a short list of programs (known.go), and every file of the project it
+	// leads to is in the key. False for whatever was not made by this package.
 	Known bool `json:"known,omitempty"`
 	// Doubts say why it is not Known, the first few of them.
 	Doubts []Note `json:"doubts,omitempty"`
 
-	raw string // a print of the scripts as they are, where Script shows them
+	raw string // a print of the scripts as they are, and of the ones Script cannot tell
 }
 
 // List is what checks a project, and what does not though it might be thought

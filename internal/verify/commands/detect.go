@@ -21,7 +21,7 @@ const (
 	// commands it was about are not Known.
 	maxLooks = 10_000
 	maxBytes = 64 << 20
-	// maxWork is how many names of scripts are compared for one call.
+	// maxWork is how many commands are read and names compared for one call.
 	maxWork = 2_000_000
 )
 
@@ -42,10 +42,13 @@ type tree struct {
 	pins     map[string]goLines
 	there    map[string]bool // by path, of the installed packages
 	names    map[string]bool // of all scripts
+	envs     map[string][]string
+	texts    map[string]string // of the files that set a manager up
 
 	// notRun are the lines the document names for work, a demo or production,
-	// and notCalled the scripts and targets they call.
-	notRun    []string
+	// and the steps of them; false: only as a command by itself, not as a step
+	// of another. notCalled are the scripts, targets and files they call.
+	notRun    map[string]bool
 	notCalled map[string]bool
 }
 
@@ -60,8 +63,8 @@ func readTree(ctx context.Context, root string) (*tree, error) {
 	} else if !st.IsDir() {
 		return nil, fmt.Errorf("the project's folder: %s is a file", root)
 	}
-	t := &tree{ctx: ctx, root: root, packages: map[string]found{}, sums: map[string]summed{}, dirs: map[string]folder{}, pins: map[string]goLines{}, there: map[string]bool{}, notCalled: map[string]bool{}}
-	seen := 0
+	t := &tree{ctx: ctx, root: root, packages: map[string]found{}, sums: map[string]summed{}, dirs: map[string]folder{}, pins: map[string]goLines{}, there: map[string]bool{}, envs: map[string][]string{}, texts: map[string]string{}, notRun: map[string]bool{}, notCalled: map[string]bool{}}
+	seen, deeper := 0, false
 	var walk func(dir string, depth int)
 	walk = func(dir string, depth int) {
 		if ctx.Err() != nil || seen > maxFolders {
@@ -85,6 +88,7 @@ func readTree(ctx context.Context, root string) (*tree, error) {
 			if slices.ContainsFunc(entries, func(e os.DirEntry) bool { return e.Name() == "go.mod" || e.Name() == "package.json" }) {
 				t.leave(dir, Note{OverLimit, fmt.Sprintf("%d folders deep", maxDepth)})
 			}
+			deeper = deeper || slices.ContainsFunc(entries, func(e os.DirEntry) bool { return e.IsDir() && !skipped(e.Name()) })
 			return
 		}
 		t.folders = append(t.folders, dir)
@@ -96,6 +100,9 @@ func readTree(ctx context.Context, root string) (*tree, error) {
 		}
 	}
 	walk(".", 0)
+	if deeper {
+		t.leave("", Note{OverLimit, "deeper folders were not looked at"})
+	}
 	return t, ctx.Err()
 }
 
@@ -155,8 +162,8 @@ func (t *tree) readPackage(dir string) found {
 
 // Detect finds the commands of a project's Go modules and JavaScript packages.
 // Folders that begin with "." or "_", node_modules, vendor and testdata are
-// not looked into, nor is a folder behind a link. A project without any gives an empty list. When ctx ends,
-// so does the reading, with its error.
+// not looked into, nor is a folder behind a link. A project without any gives
+// an empty list. When ctx ends, so does the reading, with its error.
 func Detect(ctx context.Context, root string) (List, error) {
 	t, err := readTree(ctx, root)
 	if err != nil {
@@ -276,8 +283,7 @@ func (t *tree) fromAbove(dir, script string) Reason {
 // isThere reports a file of node_modules.
 func (t *tree) isThere(rel string) bool {
 	is, ok := t.there[rel]
-	if !ok && t.looks < maxLooks {
-		t.looks++
+	if !ok && t.look() {
 		st, err := os.Stat(filepath.Join(t.root, filepath.FromSlash(rel)))
 		is = err == nil && st.Mode().IsRegular()
 		t.there[rel] = is

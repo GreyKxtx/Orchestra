@@ -263,6 +263,7 @@ func TestWithDoc_NeverRunsDevOrProd(t *testing.T) {
 
 // Whatever it is called and however it gets there.
 func TestCommands_WhatServesOrShipsIsNoCheck(t *testing.T) {
+	root := project(t, files{"sub/package.json": pkg("ship", "npm run release", "release", "./up")})
 	for _, body := range []string{
 		"npm run deploy", "npm run-script deploy", "npm -s run deploy", "npm run a", "npm run a:b", "npm start", "npm run dev", "npm run test:watch",
 		"cross-env A=1 npm run deploy", "A=1 B='x y' npm run deploy", `sh -c "npm run deploy"`, "(npm run deploy)", "x || npm run deploy", "x;npm run deploy", "x&npm run deploy",
@@ -273,9 +274,8 @@ func TestCommands_WhatServesOrShipsIsNoCheck(t *testing.T) {
 		"vite", "vite dev", "vite preview", "next start", "nodemon x.js", "webpack serve", "jest --watch", "jest --watchAll", "tsc -w",
 		"npm publish", "vercel --prod", "firebase deploy", "wrangler publish", "git push", "docker push x", "semantic-release", "kubectl apply -f x", "make deploy", "make run",
 	} {
-		fs := files{"package.json": pkg("test", body, "a", "npm run deploy", "a:b", "yarn a", "x", "true", "deploy", "./up", "dev", "vite", "start", "node .", "test:watch", "jest"),
-			"sub/package.json": pkg("ship", "npm run release", "release", "./up")}
-		if got := detect(t, project(t, fs)); len(got) != 0 {
+		write(t, root, "package.json", pkg("test", body, "a", "npm run deploy", "a:b", "yarn a", "x", "true", "deploy", "./up", "dev", "vite", "start", "node .", "test:watch", "jest"))
+		if got := detect(t, root); len(got) != 0 {
 			t.Errorf("%s: %v", body, told(got))
 		}
 	}
@@ -354,15 +354,15 @@ func TestKey_ChangesWithTheScriptBody(t *testing.T) {
 	manifest := func(test, pre, other string) string {
 		return pkg("test", test, "pretest", pre, "posttest", "true", "other", other, "preother", "npm run test", "unrelated", "x")
 	}
-	root := project(t, files{"package.json": manifest("npm run other -- --x", "echo pre", "vitest run")})
+	root := project(t, files{"package.json": manifest("npm run other", "echo pre", "vitest run")})
 	first := detect(t, root)
 	same(t, "commands", told(first), []string{"test: npm run test"})
 	// In the order they run; a circle ends.
-	same(t, "script", first[0].Script, []string{"echo pre", "npm run other -- --x", "npm run test", "vitest run", "true"})
+	same(t, "script", first[0].Script, []string{"echo pre", "npm run other", "npm run test", "vitest run", "true"})
 	for name, text := range map[string]string{
 		"the body":        manifest("npm run other -- --y", "echo pre", "vitest run"),
-		"pretest":         manifest("npm run other -- --x", "echo pre2", "vitest run"),
-		"a script inside": manifest("npm run other -- --x", "echo pre", "vitest"),
+		"pretest":         manifest("npm run other", "echo pre2", "vitest run"),
+		"a script inside": manifest("npm run other", "echo pre", "vitest"),
 	} {
 		write(t, root, "package.json", text)
 		got := detect(t, root)
@@ -370,7 +370,7 @@ func TestKey_ChangesWithTheScriptBody(t *testing.T) {
 			t.Errorf("%s: the key is the same", name)
 		}
 	}
-	write(t, root, "package.json", strings.Replace(manifest("npm run other -- --x", "echo pre", "vitest run"), `"x"`, `"y"`, 1))
+	write(t, root, "package.json", strings.Replace(manifest("npm run other", "echo pre", "vitest run"), `"x"`, `"y"`, 1))
 	if Key(detect(t, root)) != Key(first) {
 		t.Error("a script nobody calls asks again")
 	}
@@ -385,6 +385,9 @@ func TestKey_ChangesWithTheFilesBehindTheWords(t *testing.T) {
 		{"make test", "", "Makefile", true},
 		{"make -C tools test", "", "tools/Makefile", true},
 		{"make -f build/x.mk test", "", "build/x.mk", true},
+		{"make -C tools -f x.mk test", "", "tools/x.mk", true},
+		{"just web/test", "", "web/justfile", true},
+		{"jest @conf/args.txt", "", "conf/args.txt", false},
 		{"./scripts/test.sh", "", "scripts/test.sh", true},
 		{"cd scripts && ./test.sh", "", "scripts/test.sh", true},
 		{`bash "scripts/my test.sh" fast`, "", "scripts/my test.sh", true},
@@ -419,9 +422,16 @@ func TestKey_ChangesWithTheFilesBehindTheWords(t *testing.T) {
 			fs[tc.file] = "one\n"
 		}
 		switch tc.file {
+		case ".yarnrc.yml":
+			fs["yarn.lock"] = ""
+		case "pnpm-workspace.yaml":
+			fs["pnpm-lock.yaml"] = ""
+		case "bunfig.toml":
+			fs["bun.lock"] = ""
 		case "tools/shell.sh":
 			fs[".npmrc"] = "# ours\nscript-shell=./tools/shell.sh\n"
 		case ".yarn/releases/yarn-4.cjs":
+			fs["yarn.lock"] = ""
 			fs[".yarnrc.yml"] = "yarnPath: \".yarn/releases/yarn-4.cjs\"\n"
 		}
 		root := project(t, fs)
@@ -495,7 +505,7 @@ func TestWithDoc_AFileThatIsNotThereIsSaid(t *testing.T) {
 	}
 	write(t, root, "later.sh", "x")
 	now := withDoc(t, root, map[string]string{"test": "./later.sh"})
-	if now[0].Unsure() || Key(now) == Key([]Command{c}) {
+	if slices.ContainsFunc(now[0].Files, func(f File) bool { return f.Unread }) || Key(now) == Key([]Command{c}) {
 		t.Errorf("%+v", now)
 	}
 }

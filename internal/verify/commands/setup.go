@@ -3,8 +3,10 @@ package commands
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/orchestra/orchestra/internal/projectdoc"
@@ -15,20 +17,31 @@ import (
 
 // setupFiles say how a package manager runs a script: in which shell, with
 // which options and variables, and with what program in its own place. Each
-// with the managers that read it.
+// with the managers that read it, and the lines that change nothing of that: any
+// other is a doubt. Without such lines the file itself is one.
 var setupFiles = []struct {
 	name string
 	of   map[string]bool
+	calm *regexp.Regexp
 }{
-	{".npmrc", set("npm", "pnpm", "bun", "yarn")}, {".yarnrc", set("yarn")}, {".yarnrc.yml", set("yarn")}, {".pnp.cjs", nil}, {".pnp.loader.mjs", nil},
-	{"pnpm-workspace.yaml", set("pnpm")}, {"bunfig.toml", set("bun")}, {".env", set("bun")}, {".env.local", set("bun")}, {".env.test", set("bun")},
+	{".npmrc", set("npm", "pnpm", "bun", "yarn"), regexp.MustCompile(`^((registry|save-exact|save-prefix|engine-strict|legacy-peer-deps|strict-peer-dependencies|auto-install-peers|fund|audit|loglevel|package-lock|node-linker|@[\w.-]+:registry|//[\w.:/-]+:_authToken)\s*=.*|[#;].*)$`)},
+	{".yarnrc", set("yarn"), regexp.MustCompile(`^((registry|save-prefix|network-timeout|disable-self-update-check|lastUpdateCheck) +[^ ]+|#.*)$`)},
+	{".yarnrc.yml", set("yarn"), regexp.MustCompile(`^((nodeLinker|enableTelemetry|enableGlobalCache|compressionLevel|npmRegistryServer): +["\w][^ ]*|#.*)$`)},
+	{"pnpm-workspace.yaml", set("pnpm"), regexp.MustCompile(`^(packages:|- +["']?[\w@!./*-]+["']?|#.*)$`)},
+	{"bunfig.toml", set("bun"), regexp.MustCompile(`^#.*$`)},
+	{".pnp.cjs", set("yarn"), nil}, {".pnp.loader.mjs", set("yarn"), nil},
+	// Read in the place of a package.json, or beside it: not here.
+	{"package.yaml", set("pnpm"), nil}, {"package.json5", set("pnpm"), nil},
 }
 
-// calmSetup are the settings that do not change what runs. yarnPath does, and
-// the file it names is taken down.
-var calmSetup = set("registry", "save-exact", "save-prefix", "engine-strict", "legacy-peer-deps", "strict-peer-dependencies", "auto-install-peers",
-	"fund", "audit", "loglevel", "package-lock", "packages", "nodelinker", "node-linker", "enabletelemetry", "yarnpath")
+var (
+	// calmEnv are the lines of a .env that change nothing of what runs.
+	calmEnv = regexp.MustCompile(`^((NODE_ENV|CI|FORCE_COLOR|NO_COLOR|TZ|LANG|LC_ALL) *= *[\w./:-]*|#.*)$`)
+	// calmPin is a released version of a manager; it may also be an address.
+	calmPin = regexp.MustCompile(`^(npm|pnpm|yarn|bun)@[0-9][\w.-]*(\+sha[0-9]+\.[0-9a-f]+)?$`)
+)
 
+// managerSetup takes down what sets a manager up, from a folder up to the root.
 func (in *inspection) managerSetup(manager, dir string) {
 	if manager == "yarnpkg" {
 		manager = "yarn"
@@ -39,17 +52,27 @@ func (in *inspection) managerSetup(manager, dir string) {
 		}
 		in.setUp[manager+"\x00"+dir] = true
 		for _, s := range setupFiles {
-			file := path.Join(dir, s.name)
-			if in.addIfThere(file) && s.of != nil {
-				in.setting(dir, file, s.of[manager])
+			if s.of[manager] {
+				in.setting(dir, path.Join(dir, s.name), s.calm)
 			}
 		}
+		for _, name := range in.t.envFiles(manager, dir) {
+			in.setting(dir, path.Join(dir, name), calmEnv)
+		}
+		file := path.Join(dir, "package.json")
 		p := in.t.readPackage(dir)
+		if p.state != aFile && p.state != missing {
+			in.doubt(Setup, file)
+		}
 		if p.ManagerPin != "" {
-			in.pin(path.Join(dir, "package.json")+"#packageManager", p.ManagerPin)
+			in.pin(file+"#packageManager", p.ManagerPin)
+			if !calmPin.MatchString(p.ManagerPin) {
+				in.doubt(Setup, file+": packageManager")
+			}
 		}
 		if p.ManagerSetup != "" {
-			in.pin(path.Join(dir, "package.json")+"#setup", p.ManagerSetup)
+			in.pin(file+"#setup", p.ManagerSetup)
+			in.doubt(Setup, file)
 		}
 		if dir == "." {
 			return
@@ -57,42 +80,76 @@ func (in *inspection) managerSetup(manager, dir string) {
 	}
 }
 
+// envFiles are the files of variables a manager loads by itself: which of them
+// is a matter of a variable, so all are.
+func (t *tree) envFiles(manager, dir string) []string {
+	switch manager {
+	case "yarn":
+		return []string{".env.yarn"}
+	case "bun":
+	default:
+		return nil
+	}
+	found, ok := t.envs[dir]
+	if !ok && t.look() {
+		entries, _ := os.ReadDir(filepath.Join(t.root, filepath.FromSlash(dir)))
+		for _, e := range entries {
+			if strings.HasPrefix(e.Name(), ".env") {
+				found = append(found, e.Name())
+			}
+		}
+		t.envs[dir] = found
+	}
+	return found
+}
+
 // setting reads one of the files: script-shell=./x.sh, yarnPath: x.cjs,
 // preload = ["./x.ts"].
-func (in *inspection) setting(dir, file string, counts bool) {
-	state := in.t.takes(file)
-	if state != aFile {
+func (in *inspection) setting(dir, file string, calm *regexp.Regexp) {
+	if !in.addIfThere(file) {
+		return
+	}
+	if calm == nil {
 		in.doubt(Setup, file)
 		return
 	}
-	data, err := fsutil.ReadInWorkspace(in.t.root, filepath.Join(in.t.root, filepath.FromSlash(file)))
-	if err != nil || len(data) > maxText {
-		in.doubt(Setup, file)
-		return
+	text, ok := in.t.texts[file]
+	if !ok {
+		if in.t.takes(file) == aFile {
+			data, err := fsutil.ReadInWorkspace(in.t.root, filepath.Join(in.t.root, filepath.FromSlash(file)))
+			if err == nil && len(data) <= maxText {
+				text = string(data)
+			} else {
+				text = "?"
+			}
+		} else {
+			text = "?" // no line of any of them
+		}
+		in.t.texts[file] = text
 	}
-	for line := range strings.Lines(string(data)) {
-		line = strings.TrimSpace(line)
-		if line == "" || strings.IndexByte("#;", line[0]) >= 0 {
+	for line := range strings.FieldsFuncSeq(text, func(r rune) bool { return r == '\n' || r == '\r' }) {
+		if line = strings.TrimSpace(line); line == "" {
 			continue
 		}
-		for _, w := range strings.FieldsFunc(line, func(r rune) bool { return strings.ContainsRune(" \t=,\"'[]{}", r) }) {
-			in.file(dir, w, false)
+		if !in.works(1) {
+			return
 		}
-		key := line
-		if i := strings.IndexAny(line, "=:"); i > 0 && line[0] != '@' && !strings.HasPrefix(line, "//") {
-			key = line[:i]
-		}
-		if key = strings.ToLower(strings.TrimSpace(key)); counts && !calmSetup[key] && !strings.HasPrefix(key, "- ") && key[0] != '@' && !strings.HasPrefix(key, "//") {
-			in.doubt(Setup, file+": "+head(key))
+		if !calm.MatchString(line) || !looksAsItIs(strings.ReplaceAll(line, "\t", " ")) {
+			in.doubt(Setup, strings.TrimSuffix(file+": "+settingName(line), ": "))
+			for _, w := range strings.FieldsFunc(line, func(r rune) bool { return strings.ContainsRune(" \t=,\"'[]{}", r) }) {
+				in.file(dir, w, false)
+			}
 		}
 	}
 }
 
-func head(s string) string {
-	if r := []rune(s); len(r) > 80 {
-		return string(r[:80]) + "…"
+// settingName is what a line sets, and never the value: it may be a secret, and
+// so may a line that is no setting.
+func settingName(line string) string {
+	if i := strings.IndexAny(line, "= \t"); i > 0 && i <= 40 {
+		return strings.TrimSuffix(line[:i], ":")
 	}
-	return s
+	return ""
 }
 
 // pin takes down a line of a build file that chooses the program itself.

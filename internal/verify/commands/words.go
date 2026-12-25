@@ -189,8 +189,20 @@ func plainWords(line string) string {
 	return strings.Join(out, " ; ")
 }
 
-// plainRe is a word that means itself to every shell.
-var plainRe = regexp.MustCompile(`^[\p{L}\p{N}_./:@+=,-]+$`)
+// plainWord is a word that means itself to every shell.
+const plainWord = `[\p{L}\p{N}_./:@+=,-]+`
+
+var (
+	plainRe = regexp.MustCompile(`^` + plainWord + `$`)
+	// blankRe is a run of blanks that may move what follows out of sight.
+	blankRe = regexp.MustCompile(`[ \t\n]{3,}`)
+)
+
+// rightToLeft reports a letter of the scripts that turn the order of what
+// stands around them: by the blocks Unicode keeps for them.
+func rightToLeft(r rune) bool {
+	return r >= 0x0590 && r <= 0x08ff || r >= 0xfb1d && r <= 0xfdff || r >= 0xfe70 && r <= 0xfeff || r >= 0x10800 && r <= 0x10fff || r >= 0x1e800 && r <= 0x1efff
+}
 
 // unseen reports a letter that a person does not see, or takes for a space.
 func unseen(r rune) bool {
@@ -202,16 +214,26 @@ func unseen(r rune) bool {
 // and no line ends, which would make two names of it.
 func looksAsItIs(s string) bool { return utf8.ValidString(s) && !strings.ContainsFunc(s, unseen) }
 
-// shown is a text with what is not seen in it written out. Line ends and tabs
-// stay.
+// shown is a text with what is not seen in it, or moves the rest about,
+// written out: letters, and long runs of blanks with their count. Other line
+// ends and tabs stay.
 func shown(s string) string {
-	if looksAsItIs(s) {
+	s = blankRe.ReplaceAllStringFunc(s, func(run string) string {
+		var b strings.Builder
+		for run != "" {
+			rest := strings.TrimLeft(run, run[:1])
+			fmt.Fprintf(&b, `\u%04x{%d}`, run[0], len(run)-len(rest))
+			run = rest
+		}
+		return b.String()
+	})
+	if looksAsItIs(s) && !strings.ContainsFunc(s, rightToLeft) {
 		return s
 	}
 	var b strings.Builder
 	for _, r := range s {
 		switch {
-		case r == '\n' || r == '\t' || !unseen(r):
+		case r == '\n' || r == '\t' || !unseen(r) && !rightToLeft(r):
 			b.WriteRune(r)
 		case r > 0xffff:
 			fmt.Fprintf(&b, `\U%08x`, r)

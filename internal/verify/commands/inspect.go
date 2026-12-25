@@ -25,23 +25,25 @@ const (
 // Two questions are answered apart. Whether it may be on the list: what serves
 // or ships, loads, or leads nowhere is refused, and for that everything that
 // can be a command is read as one. And whether it is Known: only where each
-// part has a form that is read wholly. Whoever adds a form to the second makes
-// a promise that nothing else of the project decides what runs.
+// part has a rule in known.go. A part without one is followed all the same, but
+// nothing of that is shown: it may be another script that runs.
 type inspection struct {
-	t      *tree
-	c      *Command
-	bodies map[string]bool // the scripts that stand in Script
-	called map[string]bool // the scripts followed, with what is given to them
-	files  map[string]bool
-	setUp  map[string]bool
-	text   int
-	nested int
-	quiet  int  // what is followed now may not be what runs: it is not shown
-	every  bool // every package.json is taken down
+	t       *tree
+	c       *Command
+	bodies  map[string]bool // the scripts in the key; Script shows the ones that are sure
+	called  map[string]bool // the scripts followed, with what is given to them
+	files   map[string]bool
+	setUp   map[string]bool
+	text    int
+	nested  int
+	matched int  // the commands that have their rule
+	quiet   int  // what is followed now may not be what runs: it is not shown, and there is a doubt
+	every   bool // every package.json is taken down
 	// collect: this is a line that is not to be run, and only the scripts and
-	// targets it calls itself are wanted.
+	// targets it calls itself are wanted, by its steps.
 	collect bool
-	calls   []string
+	calls   []call
+	steps   []step
 
 	refused bool
 	why     Note
@@ -59,44 +61,10 @@ func (t *tree) inspection(c *Command) *inspection {
 	return &inspection{t: t, c: c, bodies: map[string]bool{}, called: map[string]bool{}, files: map[string]bool{}, setUp: map[string]bool{}}
 }
 
-// never takes down a row the document has for work, a demo or production. One
-// of several commands may well test and build before it ships: what is called
-// as a check there stays one.
-func (t *tree) never(row []string) {
-	steps := 0
-	calls := make([][]string, len(row))
-	for i, line := range row {
-		in := t.inspection(&Command{})
-		in.collect = true
-		in.line(place{dir: "."}, line)
-		calls[i] = in.calls
-		parts, _ := split(line)
-		for _, p := range parts {
-			if len(p.words) > 0 && p.words[0].text != "cd" {
-				steps++
-			}
-		}
-		steps += max(0, len(in.calls)-1) // make test ship
-	}
-	for i, line := range row {
-		checks := 0
-		for _, id := range calls[i] {
-			if steps > 1 && isCheckName(id[strings.LastIndex(id, "\x00")+1:]) {
-				checks++
-				continue
-			}
-			t.notCalled[id] = true
-		}
-		if checks == 0 || checks < len(calls[i]) {
-			t.notRun = append(t.notRun, plainWords(line))
-		}
-	}
-}
-
 // inspect fills in what stands behind a command's words and reports whether it
 // may be on the list.
 func (t *tree) inspect(c *Command) (Note, bool) {
-	c.Script, c.Files, c.Doubts, c.Hidden, c.Known, c.raw = nil, nil, nil, false, true, ""
+	c.Script, c.Files, c.Doubts, c.Hidden, c.Known, c.raw = nil, nil, nil, false, false, ""
 	in := t.inspection(c)
 	at := place{dir: "."}
 	if c.Dir != "" {
@@ -105,7 +73,7 @@ func (t *tree) inspect(c *Command) (Note, bool) {
 	switch {
 	case !looksAsItIs(c.Dir):
 		in.refuse(Unseen, c.Dir)
-	case slices.Contains(t.notRun, plainWords(c.Text())):
+	case t.namedOff(c):
 		in.refuse(NotACheck, "")
 	case c.Line != "":
 		in.line(at, c.Line)
@@ -119,6 +87,10 @@ func (t *tree) inspect(c *Command) (Note, bool) {
 	if t.ctx.Err() != nil {
 		in.doubt(OverLimit, "")
 	}
+	if shown(c.Dir) != c.Dir {
+		in.doubt(Unseen, c.Dir)
+	}
+	c.Known = !in.refused && in.matched > 0 && len(c.Doubts) == 0
 	slices.SortFunc(c.Files, func(a, b File) int { return strings.Compare(a.Path, b.Path) })
 	return in.why, !in.refused
 }
@@ -132,7 +104,6 @@ func (in *inspection) refuse(why Reason, detail string) {
 
 // doubt: the command is not Known.
 func (in *inspection) doubt(why Reason, detail string) {
-	in.c.Known = false
 	switch why {
 	case UnknownOption, Variable, Setup:
 	default:
@@ -160,13 +131,15 @@ func (in *inspection) line(at place, text string) {
 	}
 	in.nested++
 	defer func() { in.nested-- }()
-	if !in.collect && slices.Contains(in.t.notRun, plainWords(text)) {
+	if !in.collect && in.t.notRun[plainWords(text)] {
 		in.refuse(NotACheck, text)
 		return
 	}
-	parts, odd := split(text)
-	if odd != "" {
-		in.doubt(ShellForm, strings.Trim(odd, "\r"))
+	parts, _ := split(text)
+	if odd, ok := notPlain(text); !ok {
+		in.quiet++
+		defer func() { in.quiet-- }()
+		in.doubt(ShellForm, odd)
 	}
 	var outside []place // of the brackets that are open
 	for _, p := range parts {
@@ -180,8 +153,6 @@ func (in *inspection) line(at place, text string) {
 			if n := len(outside); n > 0 {
 				at, outside = outside[n-1], outside[:n-1]
 			}
-		case !in.collect && slices.Contains(in.t.notRun, joined(p.words)):
-			in.refuse(NotACheck, joined(p.words))
 		default:
 			at = in.command(at.after(p.before), p)
 		}
@@ -202,9 +173,6 @@ var (
 // npmVar is what npm puts into a script's environment from package.json.
 const npmVar = "npm_package_"
 
-// calmVars change nothing of what runs, whatever is in them.
-var calmVars = set("NODE_ENV", "CI", "FORCE_COLOR", "NO_COLOR", "TZ", "LANG", "LC_ALL", "CGO_ENABLED")
-
 // wrappers run the command that stands after them.
 var wrappers = set("cross-env", "cross-env-shell", "env", "dotenv", "dotenvx", "env-cmd", "time", "timeout", "nice", "nohup",
 	"exec", "command", "eval", "xargs", "sudo", "winpty", "call", "start", "if", "then", "else", "elif", "while", "until", "do", "!", "{")
@@ -215,17 +183,43 @@ func (in *inspection) command(at place, p part) place {
 	for _, target := range p.targets {
 		in.file(at.dir, target, false)
 	}
-	if at.lost {
-		in.doubt(UnknownFolder, "")
+	if len(words) == 0 || !in.works(1) {
+		return at
+	}
+	plain := make([]string, len(words))
+	for i, w := range words {
+		plain[i] = w.text
 	}
 	prog := in.programOf(at.dir, words)
+	if why, ok := in.listed(at, plain); ok {
+		in.matched++
+	} else {
+		hidden := in.c.Hidden
+		in.doubt(why.Reason, why.Detail)
+		if why.Reason == UnknownProgram && sayers[words[0].text] {
+			in.c.Hidden = hidden
+		}
+		in.quiet++
+		defer func() { in.quiet-- }()
+	}
+	if prog >= 0 {
+		if in.collect {
+			from, own := len(in.calls), in.nested
+			defer func() {
+				if own == 1 && words[prog].text != "cd" {
+					in.steps = append(in.steps, step{strings.Join(plain, " "), strings.Join(plain[prog:], " "), in.calls[from:]})
+				}
+			}()
+		} else if in.t.notRun[strings.Join(plain, " ")] || in.t.notRun[strings.Join(plain[prog:], " ")] {
+			in.refuse(NotACheck, strings.Join(plain, " "))
+			return at
+		}
+	}
 	if prog > 0 {
 		// What some of the wrappers run stands after a "--". Where it is not
 		// theirs but the program's, it does no harm to look.
 		if end := slices.IndexFunc(words, func(w word) bool { return w.text == "--" }); end > prog && slices.ContainsFunc(words[:prog], func(w word) bool { return wrappers[programName(w.text)] && w.text != "cross-env" }) {
-			in.quiet++
 			in.command(at, part{words: words[end+1:]})
-			in.quiet--
 		}
 	}
 	for i, w := range words {
@@ -252,11 +246,9 @@ func (in *inspection) command(at place, p part) place {
 	case "cd", "chdir":
 		return in.changeFolder(at, p, prog, args)
 	case "pushd", "popd":
-		in.doubt(UnknownFolder, program)
 		return place{dir: at.dir, lost: true}
 	}
 	if strings.ContainsAny(program, "$%") {
-		in.doubt(UnknownProgram, program)
 		if !strings.Contains(program, npmVar) {
 			in.add(File{Path: program, Unread: true})
 		}
@@ -272,7 +264,7 @@ func (in *inspection) programOf(dir string, words []word) int {
 	i := 0
 	for {
 		for ; i < len(words) && assignRe.MatchString(words[i].text); i++ {
-			if name, _, _ := strings.Cut(words[i].text, "="); !calmVars[name] {
+			if name, _, _ := strings.Cut(words[i].text, "="); !in.collect {
 				in.doubt(Variable, name)
 			}
 		}
@@ -283,16 +275,11 @@ func (in *inspection) programOf(dir string, words []word) int {
 		if !wrappers[name] {
 			return i
 		}
-		if name != "cross-env" || words[i].text != name {
-			in.doubt(UnknownProgram, name)
-		}
 		in.shadowed(dir, words[i].text)
 		i++
 		for ; i < len(words) && words[i].text != "--" && (strings.HasPrefix(words[i].text, "-") || numberRe.MatchString(words[i].text)); i++ {
-			in.doubt(UnknownOption, name+" "+words[i].text)
 		}
 		if i < len(words) && words[i].text == "--" {
-			in.doubt(UnknownOption, name+" --")
 			i++
 		}
 	}
@@ -343,7 +330,6 @@ func (in *inspection) quoted(at place, words []word, i, prog int) {
 	case said(words, i, prog):
 		// Only said.
 	default:
-		in.doubt(UnknownProgram, w.text)
 		in.line(at, w.text)
 	}
 }
@@ -354,13 +340,9 @@ func (in *inspection) changeFolder(at place, p part, prog int, args []string) pl
 	sure := prog == 0 && len(args) == 1 && (p.before == "" || p.before == "&&" || p.before == ";") && (p.after == "" || p.after == "&&" || p.after == ";")
 	if sure && !at.lost {
 		if to := in.t.folder(at.dir, args[0]); to.ok {
-			if to.linked {
-				in.doubt(UnknownFolder, args[0])
-			}
 			return place{dir: to.rel, chained: at.chained || p.before == "&&"}
 		}
 	}
-	in.doubt(UnknownFolder, strings.Join(args, " "))
 	return place{dir: at.dir, lost: true}
 }
 

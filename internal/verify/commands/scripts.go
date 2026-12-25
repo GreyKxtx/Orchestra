@@ -97,15 +97,13 @@ func (in *inspection) script(at place, manager, name string, extra []string, eve
 			return
 		}
 		in.called[again] = true
-		in.quiet++
-		defer func() { in.quiet-- }()
 		any := false
 		for _, dir := range in.t.folders {
 			if in.refused || in.t.ctx.Err() != nil {
 				return
 			}
 			if p := in.t.readPackage(dir); p.state == aFile {
-				if !in.works(len(p.Scripts), name) {
+				if !in.compares(len(p.Scripts), name) {
 					return
 				}
 				for _, n := range matching(p.Package, name) {
@@ -134,7 +132,7 @@ func (in *inspection) script(at place, manager, name string, extra []string, eve
 	}
 	names := []string{name}
 	if pattern {
-		if !in.works(len(p.Scripts), name) {
+		if !in.compares(len(p.Scripts), name) {
 			return
 		}
 		names = matching(p.Package, name)
@@ -150,16 +148,23 @@ func (in *inspection) script(at place, manager, name string, extra []string, eve
 	}
 }
 
-// works counts how many names a pattern is held against, and one for a plain
-// name; past the bound the command is not followed further.
-func (in *inspection) works(names int, pattern string) bool {
+// compares counts how many names a pattern is held against, and one for a plain
+// name.
+func (in *inspection) compares(names int, pattern string) bool {
 	if !strings.ContainsAny(pattern, "*/") {
 		names = 1
 	}
-	if in.t.work += names; in.t.work > maxWork {
+	return in.works(names)
+}
+
+// works counts what is done for one call; past the bound the command is not
+// followed further.
+func (in *inspection) works(n int) bool {
+	if in.t.work+n > maxWork {
 		in.refuse(OverLimit, "names of scripts")
 		return false
 	}
+	in.t.work += n
 	return true
 }
 
@@ -177,16 +182,11 @@ func (in *inspection) ownPrefix(from, to string) bool {
 // call follows one script of the package in dir.
 func (in *inspection) call(dir, manager, name string, extra []string) {
 	id := dir + "\x00" + name
-	if in.collect {
-		// With words of its own it is another command: a test run that watches
-		// does not take the tests off the list.
-		if len(extra) == 0 {
-			in.calls = append(in.calls, id)
-		}
+	if in.off(name, len(extra) > 0, id) || servesOrShips(name) {
+		in.refuse(NotACheck, name)
 		return
 	}
-	if in.t.notCalled[id] || servesOrShips(name) {
-		in.refuse(NotACheck, name)
+	if in.collect {
 		return
 	}
 	with := id + "\x00" + strings.Join(extra, "\x00")
@@ -204,13 +204,17 @@ func (in *inspection) body(dir, name string, extra []string) {
 	if strings.TrimSpace(text) == "" || in.refused {
 		return
 	}
-	if id := dir + "\x00" + name; in.quiet == 0 && !in.bodies[id] {
-		if len(in.c.Script) >= maxScripts {
+	if id := dir + "\x00" + name; !in.bodies[id] {
+		if len(in.bodies) >= maxScripts {
 			in.refuse(OverLimit, fmt.Sprintf("%d scripts", maxScripts))
 			return
 		}
 		in.bodies[id] = true
-		in.c.Script = append(in.c.Script, shown(text))
+		if in.quiet > 0 {
+			in.c.Hidden = true
+		} else {
+			in.c.Script = append(in.c.Script, shown(text))
+		}
 		sum := sha256.Sum256([]byte(in.c.raw + text))
 		in.c.raw = hex.EncodeToString(sum[:])
 	}
@@ -219,7 +223,6 @@ func (in *inspection) body(dir, name string, extra []string) {
 		if plainRe.MatchString(e) {
 			text += " " + e
 		} else {
-			in.doubt(UnknownOption, e)
 			text += " '" + e + "'"
 		}
 	}
