@@ -191,7 +191,7 @@ func (l configLayers) scopeCredentials() (credentialScope, error) {
 	s := credentialScope{endpoints: map[string]string{}, settings: map[string]string{}, isolated: map[string]isolation{}, goes: map[string]string{}}
 	covered := map[string]bool{}                                 // addresses the slice names already
 	for _, layer := range []map[string]any{l.project, l.local} { // local wins, as when merging
-		for block, key := range endpointKeys(layer, l.global) {
+		for block, key := range endpointKeys(layer, l.keysInUse()) {
 			// The key may be one layer's and the address another's: what goes
 			// there is that of the address, if one of the two sets it.
 			own, extra, theirs := l.addressedKey(block)

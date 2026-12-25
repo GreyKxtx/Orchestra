@@ -109,7 +109,9 @@ func (s *secrets) addInside(value string) {
 			if _, password, ok := strings.Cut(authority[:at], ":"); ok && password != "" {
 				s.addValue(password)
 				// Of any length where it stands as a password.
-				s.values = append(s.values, ":"+password+"@")
+				if password = asText(password); password != "" {
+					s.values = append(s.values, ":"+password+"@")
+				}
 			}
 		}
 	}
@@ -125,10 +127,18 @@ func (s *secrets) addValue(value string) {
 		forms = append(forms, strings.Trim(string(quoted), `"`))
 	}
 	for _, form := range forms {
-		if len(form) >= shortestSecret {
+		// Before its length is looked at: of bytes that are no text nothing is
+		// left, and nothing is found everywhere.
+		if form = asText(form); len(form) >= shortestSecret {
 			s.values = append(s.values, form)
 		}
 	}
+}
+
+// asText is s without the bytes that are no text, and without the marks they
+// become on their way through JSON.
+func asText(s string) string {
+	return strings.ReplaceAll(strings.ToValidUTF8(s, ""), "\ufffd", "")
 }
 
 var rePercent = regexp.MustCompile(`%[0-9A-Fa-f]{2}`)
@@ -157,7 +167,7 @@ func (s *secrets) hide(text string) string {
 		}
 	})
 	if s.re != nil {
-		text = s.re.ReplaceAllString(text, hidden)
+		text = s.re.ReplaceAllString(asText(text), hidden)
 	}
 	return llm.RedactSecrets(text)
 }
@@ -167,7 +177,7 @@ func (s *secrets) hide(text string) string {
 // do not agree on which are.
 func percentForms(value string) string {
 	var b strings.Builder
-	for _, r := range strings.ToValidUTF8(value, "") {
+	for _, r := range value {
 		if r >= '0' && r <= '9' || r >= 'A' && r <= 'Z' || r >= 'a' && r <= 'z' {
 			b.WriteRune(r)
 			continue

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sync"
 
 	"gopkg.in/yaml.v3"
 )
@@ -22,6 +23,21 @@ type configLayers struct {
 	mcpJSON                []byte
 	// unchecked reads the settings without asking whether they are valid.
 	unchecked bool
+	// asked reads them for a question alone: nothing will be saved from them.
+	asked bool
+	// folder is workspaceKey of configPath, worked out once.
+	folder func() string
+}
+
+// filesNow are the files a save is made over, read once for all it asks of them.
+type filesNow struct {
+	layers configLayers
+	err    error // why they do not read
+}
+
+func readFiles(path string) filesNow {
+	l, err := readLayers(path)
+	return filesNow{l, err}
 }
 
 // usersFile is what the user's own config is called in a reason.
@@ -63,7 +79,7 @@ func loadUnchecked(path string) (*ProjectConfig, error) {
 
 // readLayers reads the files Load layers. One that does not exist is empty.
 func readLayers(configPath string) (configLayers, error) {
-	l := configLayers{configPath: configPath}
+	l := configLayers{configPath: configPath, folder: sync.OnceValue(func() string { return workspaceKey(configPath) })}
 	var err error
 	if l.projectData, l.project, err = readLayer(configPath); err != nil {
 		return l, err

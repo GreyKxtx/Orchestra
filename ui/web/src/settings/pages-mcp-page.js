@@ -14,6 +14,8 @@
         for (const item of Array.from(pluginsPage.installed.children)) item.stAnswer(r);
         if (pluginsPage.own) pluginsPage.own.answer(r);
       },
+      mcpSignIn: (msg) => stSignInTold(msg),
+      mcpSearchResult: (msg) => stFoundInRegistry(msg),
     },
     /** What the head speaks for: the tab that is open. */
     part: () => pluginsPage.panels[stPlug.tab],
@@ -25,6 +27,8 @@
         stPlug.whole.clear();
         stPlug.checking.clear();
         stPlug.answers.clear();
+        stPlug.signIns.clear();
+        Object.assign(stReg, { seq: stReg.seq + 1, query: "", busy: false, result: null, error: "" });
       }
       pluginsPage.own = null;
 
@@ -45,6 +49,10 @@
         ["fromList", i18n("st.plug.from_list"), () => {
           show("plugins");
           search.focus();
+        }],
+        ["fromRegistry", i18n("st.plug.reg.title"), () => {
+          show("plugins");
+          registry.focus();
         }],
         ["ownServer", i18n("st.plug.own"), () => {
           show("plugins");
@@ -111,6 +119,7 @@
       const groups = stPluginGroups(list, openEntry, clear);
       const nothing = stEl("p", "st-why");
       list.appendChild(nothing);
+      const registry = stRegistryPart(list, openEntry);
       const skills = skillsTab.build(panels.skills, clear);
 
       // ---- one entry, or a server of one's own, in the place of the list ----
@@ -191,6 +200,8 @@
       });
 
       stPlug.update = () => {
+        // The page is built before the project is named.
+        stPlug.path = stPlug.path || st.workspace.path;
         const hasSkills = stShown(skillsTab);
         if (!hasSkills && st.state) stPlug.tab = "plugins";
         tabs.hidden = !hasSkills;
@@ -219,6 +230,7 @@
         const found = Array.from(installed.children).filter((n) => !n.hidden).length;
         installed.parentNode.hidden = !found;
         const shown = found + groups.update(words);
+        registry.update(query);
         nothing.hidden = shown > 0;
         nothing.textContent = shown ? "" : words.length ? i18n("st.search_none", { q: query }) : i18n("st.plug.no_list");
         skills(hasSkills ? (st.state && st.state.skills) || [] : [], words, query);

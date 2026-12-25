@@ -65,7 +65,7 @@ func (p *persistingTokenSource) Token() (*oauth2.Token, error) {
 	// Another process may have refreshed while this one waited for the
 	// lock, or long before: its token is the live one, and the refresh
 	// token this process holds is spent.
-	if disk, err := Load(p.namespace, p.name); err == nil && disk.AccessToken != "" &&
+	if disk, err := Load(p.namespace, p.name); err == nil && disk.AccessToken != "" && disk.Server == p.last.Server &&
 		disk.AccessToken != p.last.AccessToken && (disk.Expiry.IsZero() || time.Until(disk.Expiry) > expiryDelta) {
 		p.last = disk
 		p.base = p.newBase(disk)
@@ -88,16 +88,8 @@ func (p *persistingTokenSource) Token() (*oauth2.Token, error) {
 		// later refresh into an authentication failure.
 		refreshToken = p.last.RefreshToken
 	}
-	next := Token{
-		Provider:     p.last.Provider,
-		TokenURL:     p.last.TokenURL,
-		ClientID:     p.last.ClientID,
-		ClientSecret: p.last.ClientSecret,
-		AccessToken:  t.AccessToken,
-		TokenType:    t.TokenType,
-		RefreshToken: refreshToken,
-		Expiry:       t.Expiry,
-	}
+	next := p.last // whose it is and where from
+	next.AccessToken, next.TokenType, next.RefreshToken, next.Expiry = t.AccessToken, t.TokenType, refreshToken, t.Expiry
 	if err := Save(p.namespace, p.name, next); err != nil {
 		return nil, fmt.Errorf("authstore: persist refreshed token for %q: %w", p.name, err)
 	}
