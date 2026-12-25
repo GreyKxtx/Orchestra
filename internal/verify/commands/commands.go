@@ -61,6 +61,7 @@ type Command struct {
 	Source  string   `json:"source"`           // detected | doc
 	// Script is what a package manager will run for it, in order: the script
 	// with its pre- and post- ones, and the scripts they run in turn.
+	// It is as it may be shown.
 	Script []string `json:"script,omitempty"`
 	// Files are what it names or its manager is set up by. Their content is in
 	// the key and is not shown.
@@ -68,7 +69,66 @@ type Command struct {
 	// Hidden: it runs something whose words stand neither in Line nor in
 	// Script — a Makefile, a script file, another program's tasks.
 	Hidden bool `json:"hidden,omitempty"`
+	// Known: every part of it has a form that is read wholly here, and every
+	// file of the project it leads to is in the key. False for whatever was
+	// not made by this package.
+	Known bool `json:"known,omitempty"`
+	// Doubts say why it is not Known, the first few of them.
+	Doubts []Note `json:"doubts,omitempty"`
+
+	raw string // a print of the scripts as they are, where Script shows them
 }
+
+// List is what checks a project, and what does not though it might be thought
+// to.
+type List struct {
+	Commands []Command `json:"commands"`
+	LeftOut  []LeftOut `json:"left_out,omitempty"`
+}
+
+// LeftOut is something that is not on the list. Text and Detail are as they
+// may be shown.
+type LeftOut struct {
+	Kind Kind   `json:"kind,omitempty"` // empty: whatever the folder has
+	Dir  string `json:"dir,omitempty"`
+	Text string `json:"text,omitempty"` // the command, where there is one
+	Note
+}
+
+// Note is a reason, and what it is about.
+type Note struct {
+	Reason Reason `json:"reason"`
+	Detail string `json:"detail,omitempty"`
+}
+
+// Reason is why a command is not on the list, or is not Known.
+type Reason string
+
+// Why something is left out.
+const (
+	NotACheck  Reason = "not_a_check"       // it serves or ships, or the document names it for that
+	Loads      Reason = "loads"             // it loads something from the network or installs
+	NotFound   Reason = "not_found"         // the script or the program it calls cannot be found
+	Unreadable Reason = "unreadable"        // a folder or a build file cannot be read
+	Unseen     Reason = "unseen_characters" // a name or a path in it is not what it looks like
+	OverLimit  Reason = "over_limit"        // there is more than is taken or read
+	Outside    Reason = "outside_workspace" // the workspace above does not name the folder
+	FromTop    Reason = "run_from_top"      // the top of its workspace has the same script
+	NoCommand  Reason = "no_command"        // the document's row names no command
+	NotClear   Reason = "not_clear"         // the document's options cannot be read, so not kept either
+)
+
+// Why a command is not Known; OverLimit is one too.
+const (
+	ShellForm      Reason = "shell_form"
+	UnknownProgram Reason = "unknown_program"
+	UnknownOption  Reason = "unknown_option"
+	UnknownFolder  Reason = "unknown_folder"
+	AnyPackage     Reason = "any_package" // it runs in packages nobody here can name
+	Variable       Reason = "variable"
+	Setup          Reason = "manager_setup"
+	UnreadFile     Reason = "unread_file"
+)
 
 // File is one file behind a command.
 type File struct {
@@ -79,17 +139,19 @@ type File struct {
 	Unread bool `json:"unread,omitempty"`
 }
 
-// Unsure reports that the key does not cover all that the command names:
-// consent to it holds for one run, not for the next one with the same key.
+// Unsure reports that the key may not cover all that the command runs: consent
+// to it holds for one run, not for the next one with the same key. That is the
+// rule, and a Known command the exception.
 func (c Command) Unsure() bool {
-	return slices.ContainsFunc(c.Files, func(f File) bool { return f.Unread })
+	return !c.Known || slices.ContainsFunc(c.Files, func(f File) bool { return f.Unread })
 }
 
-// Text is the command in one line, as a person is shown it. The folder is not
+// Text is the command in one line, as a person is shown it: what is not seen
+// is written out, as \u200b. Line and Args are as they run. The folder is not
 // in it.
 func (c Command) Text() string {
 	if c.Line != "" {
-		return c.Line
+		return shown(c.Line)
 	}
 	words := []string{c.Program}
 	for _, a := range c.Args {
@@ -98,7 +160,7 @@ func (c Command) Text() string {
 		}
 		words = append(words, a)
 	}
-	return strings.Join(words, " ")
+	return shown(strings.Join(words, " "))
 }
 
 // WithCoverFile is the command with the file its cover profile goes to. The
@@ -125,9 +187,9 @@ func Key(list []Command) string {
 			fmt.Fprintf(h, "%d:%s", len(s), s)
 		}
 	}
-	put("v1", strconv.Itoa(len(list)))
+	put("v2", strconv.Itoa(len(list)))
 	for _, c := range list {
-		put(string(c.Kind), c.Line, c.Program, c.Dir, strconv.FormatBool(c.Hidden))
+		put(string(c.Kind), c.Line, c.Program, c.Dir, c.raw, strconv.FormatBool(c.Hidden), strconv.FormatBool(c.Known))
 		put(c.Args...)
 		put(c.Script...)
 		put(strconv.Itoa(len(c.Files)))
@@ -138,10 +200,32 @@ func Key(list []Command) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
-// inOrder sorts by kind and keeps the order within one.
-func inOrder(list []Command) []Command {
-	slices.SortStableFunc(list, func(a, b Command) int {
+// inOrder sorts by kind, keeps the order within one, and cuts the list to
+// maxCommands. The tests are never cut: a list without them reads as checked.
+func (l List) inOrder() List {
+	slices.SortStableFunc(l.Commands, func(a, b Command) int {
 		return slices.Index(kinds, a.Kind) - slices.Index(kinds, b.Kind)
 	})
-	return list
+	room := maxCommands
+	for _, c := range l.Commands {
+		if c.Kind == Test {
+			room--
+		}
+	}
+	kept := []Command{}
+	for _, c := range l.Commands {
+		if c.Kind != Test {
+			if room--; room < 0 {
+				l.LeftOut = append(l.LeftOut, c.leftOut(Note{OverLimit, fmt.Sprintf("%d commands", maxCommands)}))
+				continue
+			}
+		}
+		kept = append(kept, c)
+	}
+	l.Commands = kept
+	return l
+}
+
+func (c Command) leftOut(why Note) LeftOut {
+	return LeftOut{Kind: c.Kind, Dir: shown(c.Dir), Text: c.Text(), Note: why}
 }

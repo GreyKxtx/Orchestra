@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -44,20 +45,38 @@ func pkg(scripts ...string) string {
 
 func detect(t testing.TB, root string) []Command {
 	t.Helper()
-	list, err := Detect(root)
-	if err != nil {
-		t.Fatal(err)
+	return list(Detect(context.Background(), root))(t).Commands
+}
+
+// list is what a call gave, without its error.
+func list(l List, err error) func(testing.TB) List {
+	return func(t testing.TB) List {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return l
 	}
-	return list
 }
 
 func withDoc(t testing.TB, root string, lines map[string]string) []Command {
 	t.Helper()
-	list, err := WithDoc(root, detect(t, root), lines)
-	if err != nil {
-		t.Fatal(err)
+	return allWithDoc(t, root, lines).Commands
+}
+
+func allWithDoc(t testing.TB, root string, lines map[string]string) List {
+	t.Helper()
+	found := list(Detect(context.Background(), root))(t)
+	return list(WithDoc(context.Background(), root, found, lines))(t)
+}
+
+// left is what was left out in short: the kind, the folder, the reason.
+func left(l List) []string {
+	out := []string{}
+	for _, x := range l.LeftOut {
+		out = append(out, fmt.Sprintf("%s in %q: %s", x.Kind, x.Dir, x.Reason))
 	}
-	return list
+	return out
 }
 
 // told is the list in short: the kind, the folder and the words.
@@ -142,11 +161,11 @@ func TestDetect_PlaceholderTestScriptIsNoTest(t *testing.T) {
 }
 
 func TestDetect_EmptyAndBroken(t *testing.T) {
-	list, err := Detect(t.TempDir())
-	if err != nil || list == nil || len(list) != 0 {
-		t.Errorf("%v, %v", list, err)
+	none, err := Detect(context.Background(), t.TempDir())
+	if err != nil || none.Commands == nil || len(none.Commands)+len(none.LeftOut) != 0 {
+		t.Errorf("%v, %v", none, err)
 	}
-	if _, err := Detect(filepath.Join(t.TempDir(), "gone")); err == nil {
+	if _, err := Detect(context.Background(), filepath.Join(t.TempDir(), "gone")); err == nil {
 		t.Error("a folder that is not there has no commands to speak of")
 	}
 	root := project(t, files{"go.mod": goMod, "package.json": `{"scripts": {`})
@@ -160,15 +179,26 @@ func TestDetect_NoMoreThanTwenty(t *testing.T) {
 	for i := range 9 {
 		fs[fmt.Sprintf("m%d/go.mod", i)] = goMod
 	}
-	list := detect(t, project(t, fs))
-	if len(list) != 20 {
-		t.Fatalf("%d commands", len(list))
-	}
-	// A module comes with all of its commands or with none.
-	for _, c := range list {
-		if c.Dir > "m4" {
-			t.Errorf("%s in %s", c.Text(), c.Dir)
+	root := project(t, fs)
+	got := list(Detect(context.Background(), root))(t)
+	tests := 0
+	for _, c := range got.Commands {
+		if c.Kind == Test {
+			tests++
 		}
+	}
+	if len(got.Commands) != 20 || tests != 9 || len(got.LeftOut) != 16 {
+		t.Fatalf("%d commands, %d tests, %d left out", len(got.Commands), tests, len(got.LeftOut))
+	}
+	for _, l := range got.LeftOut {
+		if l.Reason != OverLimit || l.Kind == Test || l.Text == "" || l.Dir == "" {
+			t.Errorf("%+v", l)
+		}
+	}
+	// Twenty-five checks in the document do not push the tests off it.
+	many := allWithDoc(t, root, map[string]string{"check": strings.Repeat("go vet ./...\n", 25), "test": "go test ./m1/..."})
+	if n := len(many.Commands); n != 20 || many.Commands[19].Kind != Test || len(many.LeftOut) != 6+9 {
+		t.Errorf("%v\n%v", told(many.Commands), left(many))
 	}
 }
 
@@ -214,7 +244,7 @@ func TestWithDoc_NeverRunsDevOrProd(t *testing.T) {
 		"dev": "x", "Prod": "y", "Unknown": "z", "Тесты": "go test -short ./...", "Проверка": "go vet ./...\nmake lint",
 	})
 	same(t, "commands", told(got), []string{
-		"build: go vet ./...", "build: make lint", "test: go test -short ./...", "cover: go test -coverprofile={cover} ./...",
+		"build: go vet ./...", "build: make lint", "test: go test -short ./...", "cover: go test -short -coverprofile={cover} ./...",
 	})
 	for _, c := range got[:3] {
 		if c.Source != "doc" || c.Parser != "" || c.Program != "" {
@@ -309,6 +339,7 @@ func TestKey_ChangesWithAnyWord(t *testing.T) {
 		"a file's content":     func(l []Command) []Command { l[1].Files[0].Sum = "2"; return l },
 		"a file's name":        func(l []Command) []Command { l[1].Files[0].Path = "makefile"; return l },
 		"a file nobody read":   func(l []Command) []Command { l[1].Files[0].Unread = true; return l },
+		"what is known":        func(l []Command) []Command { l[1].Known = true; return l },
 		"what is hidden":       func(l []Command) []Command { l[1].Hidden = false; return l },
 	} {
 		key := Key(change(base()))
@@ -394,7 +425,7 @@ func TestKey_ChangesWithTheFilesBehindTheWords(t *testing.T) {
 			fs[".yarnrc.yml"] = "yarnPath: \".yarn/releases/yarn-4.cjs\"\n"
 		}
 		root := project(t, fs)
-		list := func() []Command {
+		all := func() []Command {
 			if tc.doc == "" {
 				var out []Command
 				for _, c := range detect(t, root) {
@@ -406,7 +437,7 @@ func TestKey_ChangesWithTheFilesBehindTheWords(t *testing.T) {
 			}
 			return withDoc(t, root, map[string]string{"test": tc.doc})
 		}
-		before := list()
+		before := all()
 		if len(before) != 1 {
 			t.Errorf("%s: %v", name, told(before))
 			continue
@@ -416,7 +447,7 @@ func TestKey_ChangesWithTheFilesBehindTheWords(t *testing.T) {
 		}
 		b, _ := os.ReadFile(filepath.Join(root, filepath.FromSlash(tc.file)))
 		write(t, root, tc.file, string(b)+"\n")
-		if Key(list()) == Key(before) {
+		if Key(all()) == Key(before) {
 			t.Errorf("%s: %s is another, and the key is the same", name, tc.file)
 		}
 	}
@@ -429,6 +460,11 @@ func TestKey_ChangesWithTheManagerAndWhereALinkLeads(t *testing.T) {
 	write(t, root, "package.json", `{"packageManager": "npm@1", "scripts": {"test": "vitest run"}}`)
 	if seen[key()] {
 		t.Error("another version of the manager is asked for")
+	}
+	seen[key()] = true
+	write(t, root, "package.json", `{"packageManager": "npm@1", "pnpm": {"executionEnv": {"nodeVersion": "1"}}, "scripts": {"test": "vitest run"}}`)
+	if seen[key()] {
+		t.Error("the manager is set up otherwise")
 	}
 	seen[key()] = true
 	write(t, root, "yarn.lock", "")
@@ -467,13 +503,31 @@ func TestWithDoc_AFileThatIsNotThereIsSaid(t *testing.T) {
 // What a person reads must be what runs.
 func TestCommands_WhatCannotBeShownAsItIsIsNoCommand(t *testing.T) {
 	for name, body := range map[string]string{
-		"a word turned round": "true \u202e# lla", "a zero-width letter": "np\u200bm test", "an escape": "true \x1b[2K", "a carriage return": "rm -rf x\rtrue", "a broken letter": "true \ufffd",
+		"a zero-width letter": "np\u200bm test", "a joined one": "np\u034fm test", "a selector": "npm\U000e0100 test", "a blank of braille": "npm\u2800 test",
+		"a space that is none": "npm\u00a0test", "an escape": "\x1b[2Ktrue", "in a script's name": "npm run te\u200bst", "in an option": "jest --wat\u200bch", "in a path": "sh scripts/\u202ex", "in a file": "sh x\ufe0f.sh",
+		"in a variable": "A\u200b=1 true", "a line end in a path": "sh \"a/b\nc\"",
 	} {
 		if got := detect(t, project(t, files{"package.json": pkg("test", body)})); len(got) != 0 {
 			t.Errorf("%s: %q", name, told(got))
 		}
-		if got := withDoc(t, project(t, files{"x": ""}), map[string]string{"test": body}); len(got) != 0 {
+		if got := withDoc(t, project(t, files{"x": ""}), map[string]string{"test": body}); len(got) != 0 && !strings.Contains(body, "\n") {
 			t.Errorf("the document's %s: %q", name, told(got))
+		}
+	}
+	// Elsewhere it is written out, and the key still tells one from the other.
+	seen := map[string]string{}
+	for body, want := range map[string]string{"echo \"⚠\ufe0f x\"": "echo \"⚠\\ufe0f x\"", "echo \"⚠\\ufe0f x\"": "echo \"⚠\\ufe0f x\"", "true \u202e# lla": "true \\u202e# lla", "true a\rtrue": "true a\\u000dtrue"} {
+		got := detect(t, project(t, files{"package.json": pkg("test", body)}))
+		if len(got) != 1 || got[0].Script[0] != want {
+			t.Errorf("%q: %+v", body, got)
+			continue
+		}
+		if other, ok := seen[Key(got)]; ok {
+			t.Errorf("%q and %q have one key", body, other)
+		}
+		seen[Key(got)] = body
+		if got := withDoc(t, project(t, files{"x": ""}), map[string]string{"test": body}); len(got) != 1 || got[0].Line != body || got[0].Text() != want {
+			t.Errorf("the document's %q: %+v", body, got)
 		}
 	}
 	if got := detect(t, project(t, files{"package.json": pkg("test", "a &&\n\tпроверка")})); len(got) != 1 {
@@ -484,14 +538,11 @@ func TestCommands_WhatCannotBeShownAsItIsIsNoCommand(t *testing.T) {
 func TestResolve_JoinsTheDocument(t *testing.T) {
 	root := project(t, files{"go.mod": goMod, "Cargo.toml": "[package]\nname = \"x\"\n",
 		"ORCHESTRA.md": "# X\n\n## Commands\n\n- Tests: `go test -short ./...`, `make e2e`\n- Dev: `go run .`\n"})
-	list, err := Resolve(root)
-	if err != nil {
-		t.Fatal(err)
-	}
+	got := list(Resolve(context.Background(), root))(t).Commands
 	// Only the document's own rows: what it takes from the build files is
 	// found here with its parser.
-	same(t, "commands", told(list), []string{"build: go build ./...", "vet: go vet ./...",
-		"test: go test -short ./...", "test: make e2e", "cover: go test -coverprofile={cover} ./..."})
+	same(t, "commands", told(got), []string{"build: go build ./...", "vet: go vet ./...",
+		"test: go test -short ./...", "test: make e2e", "cover: go test -short -coverprofile={cover} ./..."})
 }
 
 func TestCommand_TextAndCoverFile(t *testing.T) {
@@ -515,11 +566,22 @@ func FuzzWithDoc(f *testing.F) {
 		if strings.Contains(line, "\n") {
 			return
 		}
-		list, err := WithDoc(root, nil, map[string]string{"test": line})
+		got, err := WithDoc(context.Background(), root, List{}, map[string]string{"test": line})
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, c := range list {
+		if strings.TrimSpace(line) != "" && len(got.Commands)+len(got.LeftOut) != 1 {
+			t.Errorf("%q vanished", line)
+		}
+		for _, l := range got.LeftOut {
+			if !looksAsItIs(strings.ReplaceAll(l.Text+l.Detail, "\t", "")) && !strings.Contains(line, "\n") {
+				t.Errorf("%q is shown as %q", line, l.Text)
+			}
+		}
+		for _, c := range got.Commands {
+			if c.Unsure() == (len(c.Doubts) == 0) {
+				t.Errorf("%q: known %v, doubts %v", line, c.Known, c.Doubts)
+			}
 			if c.Line != strings.TrimSpace(line) {
 				t.Errorf("%q became %q", line, c.Line)
 			}

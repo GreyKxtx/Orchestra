@@ -9,7 +9,8 @@ import (
 
 // What is known here of programs keeps a command that serves, ships or loads
 // off the list; it is no guard against one that hides it. What runs is what a
-// person has read and allowed, and the rules on commands.
+// person has read and allowed, and the rules on commands. What is Known is
+// decided by the forms at the end alone.
 
 func set(names ...string) map[string]bool {
 	m := make(map[string]bool, len(names))
@@ -84,13 +85,25 @@ var (
 )
 
 // program reads a program's arguments. bases are the folders they name.
-func (in *inspection) program(dir, name string, args, bases []string) {
+func (in *inspection) program(at place, program string, args, bases []string) {
 	if in.refused {
 		return
 	}
+	name := programName(program)
+	switch name {
+	case "npm", "pnpm", "yarn", "yarnpkg", "bun":
+		if program != name {
+			in.doubt(UnknownProgram, program)
+		}
+		in.manager(at, name, args, false)
+		return
+	case "npx", "bunx", "pnpx":
+		in.tool(at, args)
+		return
+	}
 	for _, a := range args {
-		if manager, script, ok := strings.Cut(a, ":"); ok && managers[manager] && !managers[name] { // concurrently "npm:test"
-			in.script(dir, script, false)
+		if manager, script, ok := strings.Cut(a, ":"); ok && managers[manager] { // concurrently "npm:test"
+			in.script(at, manager, script, nil, false, true)
 		}
 	}
 	plain := withoutFlags(args)
@@ -98,73 +111,107 @@ func (in *inspection) program(dir, name string, args, bases []string) {
 	if len(plain) > 0 {
 		word = strings.ToLower(plain[0])
 	}
-
-	switch name {
-	case "npm", "pnpm", "yarn", "yarnpkg", "bun":
-		in.manager(dir, name, args, false)
-		return
-	case "npx", "bunx", "pnpx":
-		in.tool(dir, args)
-		return
-	}
 	if words, ok := loaders[name]; ok && (words[0] == "" || slices.Contains(words, word)) {
-		in.refused = true
+		in.refuse(Loads, name+" "+word)
 		return
 	}
 	switch {
 	case sayers[name]:
+		if name != "echo" || program != name {
+			in.doubt(UnknownProgram, name)
+		}
 		return
 	case servers[name], bareServes[name] && word == "", frameworks[name] && serveWords[word], word == "deploy", word == "publish", word == "release":
-		in.refused = true
+		in.refuse(NotACheck, name+" "+word)
 		return
 	case slices.ContainsFunc(args, func(a string) bool {
 		return a == "--watch" || a == "--watchAll" || a == "--watch=true" || a == "--watchAll=true" || a == "-w" && watchers[name]
 	}):
-		in.refused = true
+		in.refuse(NotACheck, name+" --watch")
 		return
 	}
 
 	switch {
 	case name == "go":
 		if word == "get" || (word == "run" || word == "install") && slices.ContainsFunc(plain, func(a string) bool { return strings.Contains(a, "@") }) {
-			in.refused = true
+			in.refuse(Loads, "go "+word)
+			return
 		}
-		in.c.Hidden = in.c.Hidden || word == "run" || word == "generate" || word == "tool"
+		in.goPins(at)
 	case interpreters[name]:
 		in.c.Hidden = true
 		if i := slices.Index(args, "-m"); i >= 0 && i+1 < len(args) { // python -m pip install
-			in.program(dir, args[i+1], args[i+2:], bases)
+			in.program(at, args[i+1], args[i+2:], bases)
 		}
 		if i := slices.Index(args, "--run"); i >= 0 && i+1 < len(args) {
-			in.script(dir, args[i+1], false)
+			in.script(at, "npm", args[i+1], nil, false, false)
 		}
 		if name == "deno" && slices.ContainsFunc(args, func(a string) bool { return strings.Contains(a, "://") }) {
-			in.refused = true
+			in.refuse(Loads, "deno")
 		}
 	case listRunners[name]:
 		for _, a := range plain {
 			if !strings.Contains(a, "://") && !numberRe.MatchString(a) {
-				in.script(dir, strings.Fields(a + " x")[0], false)
+				in.script(at, "npm", strings.Fields(a + " x")[0], nil, false, true)
 			}
 		}
 	case everywhereRunners[name]:
-		for _, a := range plain {
-			if a != "run" && a != "run-many" && a != "affected" {
-				in.script(dir, a, true)
-			}
-		}
-		in.everyPackage()
+		in.everywhere(at, plain)
 	}
 	if files, ok := runners[name]; ok {
-		in.c.Hidden = true
-		if name != "docker" && name != "podman" && slices.ContainsFunc(plain, func(a string) bool { return servesOrShips(a) || a == "run" && name != "cargo" }) {
-			in.refused = true
+		in.runner(at, name, files, plain, bases)
+	}
+	if name == "wireit" { // its commands stand beside the scripts
+		in.addIfThere(path.Join(in.nearest(at.dir), "package.json"))
+	}
+	if !in.refused {
+		in.knows(at, program, args)
+	}
+}
+
+// everywhere is for a program that runs scripts in the packages it chooses.
+// The words it is given may be scripts or not; the ones that are, are followed.
+func (in *inspection) everywhere(at place, words []string) {
+	in.everyPackage()
+	has := map[string]bool{}
+	for _, dir := range in.t.folders {
+		if p := in.t.readPackage(dir); p.state == aFile {
+			for n := range p.Scripts {
+				has[n] = true
+			}
+		}
+	}
+	seen := map[string]bool{}
+	for _, w := range words {
+		if seen[w] || in.refused || in.t.ctx.Err() != nil {
+			continue
+		}
+		seen[w] = true
+		if servesOrShips(w) {
+			in.refuse(NotACheck, w)
+		} else if has[w] {
+			in.script(at, "npm", w, nil, true, false)
+		}
+	}
+}
+
+func (in *inspection) runner(at place, name string, files, plain, bases []string) {
+	in.c.Hidden = true
+	for _, target := range plain {
+		id := name + "\x00" + at.dir + "\x00" + target
+		if in.collect {
+			in.t.notCalled[id] = true
+			continue
+		}
+		bad := servesOrShips(target) || target == "run" && name != "cargo"
+		if in.t.notCalled[id] || bad && name != "docker" && name != "podman" {
+			in.refuse(NotACheck, name+" "+target)
 			return
 		}
-		for _, base := range append([]string{dir}, bases...) {
-			for _, f := range files {
-				in.addIfThere(path.Join(base, f))
-			}
+	}
+	for _, base := range append([]string{at.dir}, bases...) {
+		for _, f := range files {
+			in.addIfThere(path.Join(base, f))
 		}
 	}
 }
@@ -174,26 +221,31 @@ func withoutFlags(args []string) []string {
 }
 
 // tool is npx and its like: one that is not installed is loaded, and so is one
-// asked for by version.
-func (in *inspection) tool(dir string, args []string) {
+// asked for by version. Where it finds the program is not followed.
+func (in *inspection) tool(at place, args []string) {
 	for len(args) > 0 && strings.HasPrefix(args[0], "-") {
 		switch flag, _, _ := strings.Cut(args[0], "="); flag {
 		case "-p", "--package", "-c", "--call":
-			in.refused = true
+			in.refuse(Loads, "npx "+flag)
 			return
 		}
 		args = args[1:]
 	}
 	if len(args) == 0 {
+		in.refuse(NotFound, "npx")
 		return
 	}
+	in.doubt(UnknownProgram, "npx "+args[0])
 	name := args[0]
-	if strings.LastIndex(name, "@") > 0 || strings.ContainsAny(name, "$%") ||
-		in.t.installed(dir, ".bin/"+name) == "" && in.t.installed(dir, ".bin/"+name+".cmd") == "" {
-		in.refused = true
+	if strings.LastIndex(name, "@") > 0 || strings.ContainsAny(name, "$%") || !in.hasTool(at, name) {
+		in.refuse(Loads, "npx "+name)
 		return
 	}
-	in.program(dir, programName(name), args[1:], nil)
+	in.program(at, programName(name), args[1:], nil)
+}
+
+func (in *inspection) hasTool(at place, name string) bool {
+	return in.t.installed(at.dir, ".bin/"+name) != "" || in.t.installed(at.dir, ".bin/"+name+".cmd") != ""
 }
 
 var (
@@ -206,17 +258,25 @@ var (
 )
 
 // manager reads the arguments of a package manager.
-func (in *inspection) manager(dir, name string, args []string, everywhere bool) {
-	in.managerSetup(in.packageDir(dir))
-	var rest []string
+func (in *inspection) manager(at place, name string, args []string, everywhere bool) {
+	npm := name == "npm"
+	var rest, extra []string
+	guess := false // an option that is not known stood before the script: its value may be any word
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		if a == "--" {
-			rest = append(rest, args[i:]...)
+			extra = append(extra, args[i+1:]...)
+			if !npm {
+				in.doubt(UnknownOption, name+" --")
+			}
 			break
 		}
 		if !strings.HasPrefix(a, "-") {
 			rest = append(rest, a)
+			if !npm && !guess && (len(rest) == 2 || !runWords[a]) {
+				extra = args[i+1:] // all of it is the script's
+				break
+			}
 			continue
 		}
 		flag, value, given := strings.Cut(a, "=")
@@ -228,6 +288,9 @@ func (in *inspection) manager(dir, name string, args []string, everywhere bool) 
 			return value
 		}
 		switch flag {
+		case "-s", "--silent":
+		case "--loglevel":
+			takes()
 		case "-w", "--workspace", "--filter", "-F":
 			if !(flag == "-w" && name == "pnpm") {
 				takes()
@@ -236,63 +299,326 @@ func (in *inspection) manager(dir, name string, args []string, everywhere bool) 
 		case "-r", "--recursive", "--workspaces", "-ws", "-W", "--workspace-root", "--include-workspace-root":
 			everywhere = true
 		case "--prefix", "--dir", "-C", "--cwd":
-			if to, ok := in.folder(dir, takes()); ok {
-				dir = to
-				in.managerSetup(in.packageDir(dir))
-			} else {
-				everywhere = true
+			to := in.t.folder(at.dir, takes())
+			switch {
+			case !to.ok:
+				in.doubt(UnknownFolder, value)
+				at.lost = true
+			case flag == "--prefix" && in.t.readPackage(to.rel).state == missing:
+				in.refuse(NotFound, to.rel+"/package.json") // npm looks no further up
+				return
+			default:
+				if to.linked {
+					in.doubt(UnknownFolder, value)
+				}
+				at.dir = to.rel
 			}
+		default:
+			in.doubt(UnknownOption, name+" "+flag)
+			named := len(rest) > 1 || len(rest) == 1 && !runWords[rest[0]]
+			guess = guess || !given && !named
 		}
 	}
-	scripts := in.t.packages[in.packageDir(dir)].Scripts
-	known := func(w string) bool {
-		return runWords[w] || execWords[w] || loadWords[w] || ownScripts[w] != "" || w == "workspace" || w == "workspaces" || w == "--"
-	}
-	if len(rest) > 0 && !known(rest[0]) && scripts[rest[0]] == "" {
-		// npm --loglevel silent run test: the first word is a flag's value.
-		if i := slices.IndexFunc(rest, func(w string) bool { return runWords[w] }); i > 0 {
-			rest = rest[i:]
-		}
+	if guess {
+		in.guessed(at, name, append(rest, extra...))
+		return
 	}
 	if len(rest) == 0 {
-		if name == "yarn" || name == "yarnpkg" {
-			in.refused = true // it installs
+		if npm {
+			in.refuse(NotFound, name)
+		} else {
+			in.refuse(Loads, name) // yarn alone installs
 		}
 		return
 	}
-	first, after := rest[0], rest[1:]
-	if len(after) > 0 && after[0] == "--" {
-		after = after[1:]
-	}
+	first, after := rest[0], append(slices.Clone(rest[1:]), extra...)
 	next := ""
 	if len(after) > 0 {
 		next = after[0]
 	}
-	yarnLike := name != "npm"
 	switch {
 	case runWords[first]:
-		in.script(dir, next, everywhere)
+		if len(rest) < 2 {
+			next = ""
+		} else {
+			after = after[1:]
+		}
+		in.runScript(at, name, next, after, everywhere)
 	case execWords[first]:
-		in.tool(dir, after)
+		in.tool(at, after)
 	case first == "workspace" && len(after) > 1:
 		in.everyPackage()
-		in.manager(dir, name, after[1:], true)
+		in.manager(at, name, after[1:], true)
 	case first == "workspaces":
 		in.everyPackage()
 		if i := slices.IndexFunc(after, func(w string) bool { return runWords[w] }); i >= 0 {
-			in.manager(dir, name, after[i:], true)
+			in.manager(at, name, after[i:], true)
 		} else {
-			in.refused = true
+			in.refuse(NotFound, name+" workspaces")
 		}
 	case loadWords[first]:
-		in.refused = true
+		in.refuse(Loads, name+" "+first)
 	case name == "bun" && (first == "test" || first == "build"):
-		// Its own, whatever the scripts are called.
+		in.doubt(UnknownProgram, "bun "+first) // its own, whatever the scripts are called
+		in.managerSetup(name, at.dir)
 	case ownScripts[first] != "":
-		in.script(dir, ownScripts[first], everywhere)
-	case yarnLike && (scripts[first] != "" || everywhere || servesOrShips(first)):
-		in.script(dir, first, everywhere)
-	case yarnLike:
-		in.program(dir, programName(first), after, nil) // a tool of node_modules
+		in.script(at, name, ownScripts[first], after, everywhere, false)
+	case npm:
+		in.refuse(NotFound, name+" "+first)
+	default:
+		// A script or a program by its name alone; a word of the manager's own
+		// goes before both, and there are more of them than are known here.
+		in.doubt(UnknownOption, name+" "+first)
+		in.runScript(at, name, first, after, everywhere)
 	}
+}
+
+// runScript is "run": of a script, and where there is none, for some managers
+// of a program of the installed packages.
+func (in *inspection) runScript(at place, manager, name string, extra []string, everywhere bool) {
+	pattern := manager == "pnpm" && strings.HasPrefix(name, "/")
+	if pattern {
+		in.doubt(AnyPackage, name)
+		in.quiet++
+		defer func() { in.quiet-- }()
+	}
+	if manager != "npm" && !everywhere && !at.lost && !pattern && name != "" && !servesOrShips(name) {
+		p := in.t.readPackage(in.nearest(at.dir))
+		if strings.TrimSpace(p.Scripts[name]) == "" && in.hasTool(at, name) {
+			in.doubt(UnknownProgram, manager+" "+name)
+			in.managerSetup(manager, at.dir)
+			in.program(at, programName(name), extra, nil)
+			return
+		}
+	}
+	in.script(at, manager, name, extra, everywhere, pattern)
+}
+
+// guessed is for a manager whose words cannot be told from the values of its
+// options: whatever may be a script is followed, and none is shown.
+func (in *inspection) guessed(at place, manager string, words []string) {
+	in.quiet++
+	defer func() { in.quiet-- }()
+	in.c.Hidden = true
+	in.managerSetup(manager, in.nearest(at.dir))
+	scripts := in.t.readPackage(in.nearest(at.dir)).Scripts
+	any := at.lost
+	for i, w := range words {
+		if runWords[w] {
+			continue
+		}
+		if own := ownScripts[w]; own != "" {
+			w = own
+		}
+		switch {
+		case servesOrShips(w):
+			in.refuse(NotACheck, w)
+			return
+		case i < 2 && loadWords[w]:
+			in.refuse(Loads, manager+" "+w)
+			return
+		case strings.TrimSpace(scripts[w]) != "":
+			any = true
+			in.script(at, manager, w, nil, false, false)
+		}
+	}
+	if !any {
+		in.refuse(NotFound, strings.Join(words, " "))
+	}
+}
+
+// form is a program whose options are known.
+type form struct {
+	words map[string]bool // the first word must be one of them; nil: any
+	flags map[string]bool // options without a value, or with one after a "="
+	takes map[string]bool // options with a value
+	paths map[string]bool // options with a file or a folder of the project
+}
+
+var (
+	jestForm = form{
+		flags: set("--ci", "--coverage", "--runInBand", "-i", "--silent", "--verbose", "--bail", "-b", "--passWithNoTests", "--no-cache", "--forceExit", "--detectOpenHandles", "--colors"),
+		takes: set("--maxWorkers", "--testTimeout", "--testNamePattern", "-t", "--testPathPattern"), paths: set("--config", "-c", "--rootDir"),
+	}
+	tscForm = form{
+		flags: set("--noEmit", "--strict", "--skipLibCheck", "--pretty", "--incremental", "-b", "--build", "--force", "-f", "--verbose", "--emitDeclarationOnly", "--declaration"),
+		paths: set("-p", "--project"),
+	}
+	forms = map[string]form{
+		"tsc": tscForm, "vue-tsc": tscForm, "jest": jestForm,
+		"vitest": {words: set("run", "related", ""), flags: set("--run", "--coverage", "--silent", "--passWithNoTests", "--no-color"),
+			takes: set("--bail", "--testTimeout", "-t", "--testNamePattern"), paths: set("--config", "-c", "--root", "-r")},
+		"mocha":    {flags: set("--exit", "--bail", "-b", "--recursive", "--colors"), takes: set("--timeout", "-t", "--grep", "-g"), paths: set("--config")},
+		"eslint":   {flags: set("--quiet", "--cache", "--fix", "--color", "--no-color"), takes: set("--max-warnings", "--ext"), paths: set("--config", "-c", "--ignore-path")},
+		"prettier": {flags: set("--check", "-c", "--write", "-w", "--list-different", "-l"), paths: set("--config", "--ignore-path")},
+		"vite":     {words: set("build"), flags: set("--sourcemap", "--minify", "--emptyOutDir", "--ssr"), takes: set("--mode", "-m"), paths: set("--config", "-c")},
+		"webpack":  {words: set("build", ""), flags: set("--progress", "--color"), takes: set("--mode"), paths: set("--config", "-c")},
+		"pytest": {flags: set("-q", "--quiet", "-v", "-vv", "--verbose", "-x", "--exitfirst", "-s", "--lf", "--ff", "--tb", "-ra"),
+			takes: set("-k", "-m", "--maxfail", "--durations"), paths: set("--rootdir")},
+		"ruff":          {words: set("check", "format"), flags: set("--check", "--fix", "--diff", "--quiet", "-q"), paths: set("--config")},
+		"golangci-lint": {words: set("run"), flags: set("--fix", "-v"), takes: set("--timeout"), paths: set("--config", "-c")},
+		"gofmt":         {flags: set("-l", "-d", "-s", "-w", "-e")},
+		"make":          {flags: set("-s", "-k", "-B", "--silent", "--always-make"), takes: set("-j"), paths: set("-C", "-f")},
+		"just":          {},
+		"true":          {}, "false": {}, "exit": {}, ":": {},
+	}
+	goBuildForm = form{flags: set("-v", "-x", "-race", "-trimpath", "-a", "-n"), takes: set("-p", "-tags")}
+	goVetForm   = form{flags: set("-v", "-json"), takes: set("-tags", "-p")}
+	goTestForm  = form{
+		flags: set("-v", "-race", "-short", "-json", "-cover", "-failfast", "-benchmem", "-trimpath"),
+		takes: set("-count", "-run", "-skip", "-bench", "-benchtime", "-timeout", "-p", "-parallel", "-cpu", "-shuffle", "-tags", "-coverprofile", "-covermode", "-coverpkg"),
+	}
+)
+
+// knows leaves the command Known only if the program, its options and what it
+// is given have a form that is read wholly.
+func (in *inspection) knows(at place, program string, args []string) {
+	name := programName(program)
+	if strings.ContainsAny(program, `/\`) {
+		rel, ok := in.t.rel(at.dir, program)
+		switch {
+		case ok && ofPackages(rel):
+			// An installed program by its path is the program of its name.
+		case ok && runners[name] == nil && in.file(at.dir, program, true) == aFile:
+			return // the file is in the key, and its arguments are its own
+		default:
+			in.doubt(UnknownProgram, program)
+			return
+		}
+	} else if program != name {
+		in.doubt(UnknownProgram, program)
+		return
+	}
+	switch name {
+	case "node", "nodejs", "python", "python3", "py":
+		if len(args) == 0 || strings.HasPrefix(args[0], "-") || !in.runsFile(at, args[0]) {
+			in.doubt(UnknownProgram, name+" "+strings.Join(args[:min(len(args), 1)], ""))
+		}
+		return
+	case "sh", "bash", "zsh", "dash":
+		if len(args) == 2 && args[0] == "-c" {
+			return // the text is read as a line of its own
+		}
+		for len(args) > 0 && (args[0] == "-e" || args[0] == "-x" || args[0] == "-u" || args[0] == "-eu" || args[0] == "-ex" || args[0] == "-eux") {
+			args = args[1:]
+		}
+		if len(args) == 0 || !in.runsFile(at, args[0]) {
+			in.doubt(UnknownProgram, name+" "+strings.Join(args[:min(len(args), 1)], ""))
+		}
+		return
+	case "go":
+		f, ok := map[string]form{"build": goBuildForm, "vet": goVetForm, "test": goTestForm}[strings.Join(args[:min(len(args), 1)], "")]
+		if !ok {
+			in.doubt(UnknownProgram, "go "+strings.Join(args[:min(len(args), 1)], ""))
+			return
+		}
+		in.fits(at, f, name, args[1:])
+		return
+	}
+	f, ok := forms[name]
+	if !ok {
+		in.doubt(UnknownProgram, name)
+		return
+	}
+	in.fits(at, f, name, args)
+	if name == "make" || name == "just" {
+		if !slices.ContainsFunc(in.c.Files, func(f File) bool {
+			return !f.Unread && (slices.Contains(runners[name], path.Base(f.Path)) || slices.Contains(args, "-f"))
+		}) {
+			in.doubt(UnreadFile, runners[name][0])
+		}
+		if slices.ContainsFunc(args, assignRe.MatchString) {
+			in.doubt(Variable, name)
+		}
+	}
+}
+
+// runsFile reports the file an interpreter is given, named in full: node finds
+// t.js for "t" and index.js for a folder, and that is not followed.
+func (in *inspection) runsFile(at place, name string) bool {
+	if !plainRe.MatchString(name) && strings.ContainsAny(name, "*?$%`") {
+		return false
+	}
+	is := in.file(at.dir, name, true)
+	return is == aFile || is == installed
+}
+
+func (in *inspection) fits(at place, f form, name string, args []string) {
+	first := true
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if !plainRe.MatchString(a) && a != coverArg {
+			in.doubt(UnknownOption, name+" "+a)
+			continue
+		}
+		if !strings.HasPrefix(a, "-") {
+			if first && f.words != nil && !f.words[a] {
+				in.doubt(UnknownOption, name+" "+a)
+			}
+			first = false
+			continue
+		}
+		flag, value, given := strings.Cut(a, "=")
+		switch {
+		case f.flags[flag]:
+		case f.takes[flag], f.paths[flag]:
+			if !given {
+				if i++; i < len(args) {
+					value = args[i]
+				}
+			}
+			if value != coverFile && !plainRe.MatchString(value) || f.paths[flag] && !in.leads(at, value) {
+				in.doubt(UnknownOption, name+" "+flag+" "+value)
+			}
+		default:
+			in.doubt(UnknownOption, name+" "+flag)
+		}
+	}
+	if first && f.words != nil && !f.words[""] {
+		in.doubt(UnknownOption, name)
+	}
+}
+
+const coverArg = "-coverprofile=" + coverFile
+
+// leads reports a file that is in the key, or a folder.
+func (in *inspection) leads(at place, name string) bool {
+	if in.t.folder(at.dir, name).ok {
+		return true
+	}
+	is := in.file(at.dir, name, false)
+	return is == aFile || is == installed
+}
+
+// goTestFlags are the options of a go test that a cover run takes over: all
+// but where the profile goes and how the output is written. false when one of
+// them is not known.
+func goTestFlags(args []string) ([]string, bool) {
+	var flags []string
+	for i := 0; i < len(args); i++ {
+		flag, _, given := strings.Cut(args[i], "=")
+		switch {
+		case !strings.HasPrefix(args[i], "-"):
+			continue
+		case goTestForm.flags[flag]:
+			if flag != "-json" && flag != "-cover" {
+				flags = append(flags, args[i])
+			}
+		case goTestForm.takes[flag]:
+			with := args[i : i+1]
+			if !given {
+				if i+1 >= len(args) {
+					return nil, false
+				}
+				with = args[i : i+2]
+				i++
+			}
+			if flag != "-coverprofile" {
+				flags = append(flags, with...)
+			}
+		default:
+			return nil, false
+		}
+	}
+	return flags, true
 }

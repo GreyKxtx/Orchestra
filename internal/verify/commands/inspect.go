@@ -4,13 +4,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"os"
 	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/orchestra/orchestra/internal/projectdoc"
@@ -21,164 +21,309 @@ const (
 	maxNamedFile = 16 << 20
 	maxFiles     = 64
 	maxScripts   = 64
-	// maxRead is how much text of commands is read for one: scripts that call
+	maxDoubts    = 10
+	// maxText is how much text of commands is read for one: scripts that call
 	// each other may repeat it.
-	maxRead   = 256 << 10
+	maxText   = 256 << 10
 	maxNested = 8
 )
 
 // inspection follows one command into the scripts and the files behind it.
+//
+// Two questions are answered apart. Whether it may be on the list: what serves
+// or ships, loads, or leads nowhere is refused, and for that everything that
+// can be a command is read as one. And whether it is Known: only where each
+// part has a form that is read wholly. Whoever adds a form to the second makes
+// a promise that nothing else of the project decides what runs.
 type inspection struct {
-	t       *tree
-	c       *Command
-	scripts map[string]bool // seen, by folder and name, called and read: a circle ends
-	files   map[string]bool
-	read    int
-	nested  int
-	// refused: it serves, ships, loads something from the network, or cannot
-	// be followed to the end.
+	t      *tree
+	c      *Command
+	bodies map[string]bool // the scripts that stand in Script
+	called map[string]bool // the scripts followed, with what is given to them
+	files  map[string]bool
+	setUp  map[string]bool
+	text   int
+	nested int
+	quiet  int  // what is followed now may not be what runs: it is not shown
+	every  bool // every package.json is taken down
+	// collect: this is a line that is not to be run, and only the scripts and
+	// targets it calls itself are wanted.
+	collect bool
+
 	refused bool
+	why     Note
+}
+
+// place is where a command runs. lost: nobody here can tell, and dir is only
+// where it was before.
+type place struct {
+	dir  string
+	lost bool
+}
+
+func (t *tree) inspection(c *Command) *inspection {
+	return &inspection{t: t, c: c, bodies: map[string]bool{}, called: map[string]bool{}, files: map[string]bool{}, setUp: map[string]bool{}}
+}
+
+// never takes down a line the document has for work, a demo or production.
+func (t *tree) never(line string) {
+	t.notRun = append(t.notRun, plainWords(line))
+	in := t.inspection(&Command{})
+	in.collect = true
+	in.line(place{dir: "."}, line)
 }
 
 // inspect fills in what stands behind a command's words and reports whether it
 // may be on the list.
-func (t *tree) inspect(c *Command) bool {
-	c.Script, c.Files, c.Hidden = nil, nil, false
-	in := &inspection{t: t, c: c, scripts: map[string]bool{}, files: map[string]bool{}}
-	dir := "."
+func (t *tree) inspect(c *Command) (Note, bool) {
+	c.Script, c.Files, c.Doubts, c.Hidden, c.Known, c.raw = nil, nil, nil, false, true, ""
+	in := t.inspection(c)
+	at := place{dir: "."}
 	if c.Dir != "" {
-		dir = path.Clean(filepath.ToSlash(c.Dir))
+		at.dir = path.Clean(filepath.ToSlash(c.Dir))
 	}
-	if !shownAsIs(c.Dir) {
-		return false
-	}
-	if slices.Contains(t.notRun, plainWords(c.Text())) {
-		return false
-	}
-	if c.Line != "" {
-		in.line(dir, c.Line)
-	} else {
+	switch {
+	case !looksAsItIs(c.Dir):
+		in.refuse(Unseen, c.Dir)
+	case slices.Contains(t.notRun, plainWords(c.Text())):
+		in.refuse(NotACheck, "")
+	case c.Line != "":
+		in.line(at, c.Line)
+	default:
 		words := []word{{text: c.Program}}
 		for _, a := range c.Args {
 			words = append(words, word{text: a})
 		}
-		in.command(dir, words)
+		in.command(at, part{words: words})
+	}
+	if t.ctx.Err() != nil {
+		in.doubt(OverLimit, "")
 	}
 	slices.SortFunc(c.Files, func(a, b File) int { return strings.Compare(a.Path, b.Path) })
-	return !in.refused
+	return in.why, !in.refused
 }
 
-// shownAsIs reports a text that a person sees as it is: no control characters
-// but line ends and tabs, no letters that are not seen or turn the others
-// round, none that did not come through whole.
-func shownAsIs(s string) bool {
-	return utf8.ValidString(s) && !strings.ContainsFunc(s, func(r rune) bool {
-		switch r {
-		case '\n', '\t':
-			return false
-		case utf8.RuneError, 0x2028, 0x2029, 0x115f, 0x1160, 0x3164, 0xffa0:
-			return true
-		}
-		return unicode.In(r, unicode.Cc, unicode.Cf)
-	})
+func (in *inspection) refuse(why Reason, detail string) {
+	if in.refused || in.collect {
+		return
+	}
+	in.refused, in.why = true, Note{why, shown(detail)}
+}
+
+// doubt: the command is not Known.
+func (in *inspection) doubt(why Reason, detail string) {
+	in.c.Known = false
+	switch why {
+	case UnknownOption, Variable, Setup:
+	default:
+		in.c.Hidden = true
+	}
+	note := Note{why, shown(detail)}
+	if len(in.c.Doubts) < maxDoubts && !slices.Contains(in.c.Doubts, note) {
+		in.c.Doubts = append(in.c.Doubts, note)
+	}
 }
 
 // line reads what a shell would run.
-func (in *inspection) line(dir, text string) {
-	in.read += len(text)
-	if in.refused || in.read > maxRead || in.nested > maxNested || !shownAsIs(text) {
-		in.refused = true
+func (in *inspection) line(at place, text string) {
+	if in.refused {
+		return
+	}
+	in.text += len(text)
+	switch {
+	case !utf8.ValidString(text):
+		in.refuse(Unseen, "")
+		return
+	case in.text > maxText || in.nested >= maxNested:
+		in.refuse(OverLimit, "scripts that call scripts")
 		return
 	}
 	in.nested++
 	defer func() { in.nested-- }()
-	if slices.Contains(in.t.notRun, plainWords(text)) {
-		in.refused = true
+	if !in.collect && slices.Contains(in.t.notRun, plainWords(text)) {
+		in.refuse(NotACheck, text)
 		return
 	}
-	for _, words := range split(text) {
-		if slices.Contains(in.t.notRun, joined(words)) {
-			in.refused = true
+	parts, odd := split(text)
+	if odd != "" {
+		in.doubt(ShellForm, strings.Trim(odd, "\r"))
+	}
+	var outside []place // of the brackets that are open
+	for _, p := range parts {
+		switch {
+		case in.refused || in.t.ctx.Err() != nil:
 			return
+		case p.bracket == '(':
+			outside = append(outside, at)
+		case p.bracket == ')':
+			if n := len(outside); n > 0 {
+				at, outside = outside[n-1], outside[:n-1]
+			}
+		case !in.collect && slices.Contains(in.t.notRun, joined(p.words)):
+			in.refuse(NotACheck, joined(p.words))
+		default:
+			at = in.command(at, p)
 		}
-		dir = in.command(dir, words)
 	}
 }
 
 var (
 	assignRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
 	numberRe = regexp.MustCompile(`^[0-9.]+[smh]?$`)
-	// npmVarRe is what npm puts into a script's environment from package.json.
-	npmVarRe = regexp.MustCompile(`npm_package_`)
 )
+
+// npmVar is what npm puts into a script's environment from package.json.
+const npmVar = "npm_package_"
+
+// calmVars change nothing of what runs, whatever is in them.
+var calmVars = set("NODE_ENV", "CI", "FORCE_COLOR", "NO_COLOR", "TZ", "LANG", "LC_ALL", "CGO_ENABLED")
 
 // wrappers run the command that stands after them.
 var wrappers = set("cross-env", "cross-env-shell", "env", "dotenv", "dotenvx", "env-cmd", "time", "timeout", "nice", "nohup",
 	"exec", "command", "eval", "xargs", "sudo", "winpty", "call", "start", "if", "then", "else", "elif", "while", "until", "do", "!", "{")
 
-// command reads one command and gives the folder the next one runs in.
-func (in *inspection) command(dir string, words []word) string {
-	for _, w := range words {
-		if w.quoted && strings.ContainsAny(w.text, " \t\n;&|(`") {
-			in.line(dir, w.text) // sh -c "…", concurrently "…" "…"
-		}
-		if npmVarRe.MatchString(w.text) {
-			in.manifest(dir)
-			in.c.Hidden = true
-		}
+// command reads one command and gives the place the next one runs in.
+func (in *inspection) command(at place, p part) place {
+	words := p.words
+	for _, target := range p.targets {
+		in.file(at.dir, target, false)
 	}
-	bases := in.named(dir, words)
-
-	rest := words
-	for {
-		for len(rest) > 0 && assignRe.MatchString(rest[0].text) {
-			rest = rest[1:]
-		}
-		if len(rest) == 0 {
-			return dir
-		}
-		if !wrappers[programName(rest[0].text)] {
-			break
-		}
-		rest = rest[1:]
-		if i := slices.IndexFunc(rest, func(w word) bool { return w.text == "--" }); i >= 0 {
-			rest = rest[i+1:]
-		}
-		for len(rest) > 0 && (strings.HasPrefix(rest[0].text, "-") || numberRe.MatchString(rest[0].text)) {
-			rest = rest[1:]
-		}
+	if at.lost {
+		in.doubt(UnknownFolder, "")
 	}
-	args := make([]string, 0, len(rest)-1)
-	for _, w := range rest[1:] {
+	prog := in.programOf(words)
+	for i, w := range words {
+		if !in.legible(at.dir, w, i == prog) || strings.Contains(w.text, "\n") && strings.Contains(w.text, "/") && !said(words, i, prog) {
+			in.refuse(Unseen, w.text)
+			return at
+		}
+		if strings.Contains(w.text, npmVar) {
+			in.addIfThere(path.Join(in.nearest(at.dir), "package.json"))
+			in.doubt(Variable, npmVar)
+		}
+		in.quoted(at, words, i, prog)
+	}
+	bases := in.named(at.dir, words, prog)
+	if prog < 0 || in.refused {
+		return at
+	}
+	args := make([]string, 0, len(words))
+	for _, w := range words[prog+1:] {
 		args = append(args, w.text)
 	}
-	program := rest[0].text
-	if program == "cd" || program == "pushd" {
-		for _, a := range args {
-			if to, ok := in.folder(dir, a); ok {
-				return to
+	program := words[prog].text
+	switch program {
+	case "cd", "chdir":
+		return in.changeFolder(at, p, prog, args)
+	case "pushd", "popd":
+		in.doubt(UnknownFolder, program)
+		return place{at.dir, true}
+	}
+	if strings.ContainsAny(program, "$%") {
+		in.doubt(UnknownProgram, program)
+		if !strings.Contains(program, npmVar) {
+			in.add(File{Path: program, Unread: true})
+		}
+	}
+	in.shadowed(at.dir, program)
+	in.program(at, program, args, bases)
+	return at
+}
+
+// programOf is where the program stands among the words, after the variables
+// set for it and the programs that only run another; -1 for none.
+func (in *inspection) programOf(words []word) int {
+	i := 0
+	for {
+		for ; i < len(words) && assignRe.MatchString(words[i].text); i++ {
+			if name, _, _ := strings.Cut(words[i].text, "="); !calmVars[name] {
+				in.doubt(Variable, name)
 			}
 		}
-		if len(args) > 0 { // what follows runs in a folder nobody knows
-			in.everyPackage()
+		if i >= len(words) {
+			return -1
 		}
-		return dir
+		name := programName(words[i].text)
+		if !wrappers[name] {
+			return i
+		}
+		if name != "cross-env" || words[i].text != name {
+			in.doubt(UnknownProgram, name)
+		}
+		i++
+		if end := slices.IndexFunc(words[i:], func(w word) bool { return w.text == "--" }); end >= 0 {
+			i += end + 1
+		}
+		for ; i < len(words) && (strings.HasPrefix(words[i].text, "-") || numberRe.MatchString(words[i].text)); i++ {
+			in.doubt(UnknownOption, name+" "+words[i].text)
+		}
 	}
-	if strings.ContainsAny(program, "$%") && !npmVarRe.MatchString(program) {
-		in.c.Hidden = true
-		in.add(File{Path: program, Unread: true})
+}
+
+// legible reports a word that may be shown to a person. A name that is not what
+// it looks like may not: of a program, an option, a variable, a path. Of any
+// other text what is not seen is written out.
+func (in *inspection) legible(dir string, w word, program bool) bool {
+	if looksAsItIs(w.text) {
+		return true
 	}
-	if !strings.ContainsAny(program, "/\\$%*?") {
-		// cmd.exe, which npm gives its scripts to on Windows, looks in the
-		// folder before anywhere else.
-		for _, end := range []string{".com", ".exe", ".bat", ".cmd"} {
-			if in.addIfThere(path.Join(dir, program+end)) {
-				in.c.Hidden = true
+	if program || strings.HasPrefix(w.text, "-") || assignRe.MatchString(w.text) {
+		return false
+	}
+	if isText(w) {
+		return true // read as commands of its own, word by word
+	}
+	if strings.ContainsAny(w.text, `/\`) || codeEnds[strings.ToLower(path.Ext(w.text))] {
+		return false
+	}
+	_, is := in.sum(path.Join(dir, w.text))
+	return is == missing
+}
+
+// isText reports a word that may be a command line itself.
+func isText(w word) bool { return w.quote != 0 && strings.ContainsAny(w.text, " \t\n;&|(`") }
+
+var shells = set("sh", "bash", "zsh", "dash")
+
+// ofShell: the word is the text of sh -c "…".
+func ofShell(words []word, i, prog int) bool {
+	return prog >= 0 && i == prog+2 && i == len(words)-1 && words[i-1].text == "-c" && shells[words[prog].text]
+}
+
+// said: the word is text for sure and no path.
+func said(words []word, i, prog int) bool {
+	return ofShell(words, i, prog) || prog >= 0 && i > prog && words[prog].text == "echo" && words[i].quote == '"' && !strings.ContainsAny(words[i].text, "`$")
+}
+
+// quoted reads a quoted word as a command line: sh -c "…", concurrently "…".
+func (in *inspection) quoted(at place, words []word, i, prog int) {
+	w := words[i]
+	switch {
+	case ofShell(words, i, prog):
+		in.line(at, w.text)
+	case !isText(w):
+	case said(words, i, prog):
+		// Only said.
+	default:
+		in.doubt(UnknownProgram, w.text)
+		in.line(at, w.text)
+	}
+}
+
+// changeFolder is cd. Where what follows runs is known when it surely went to a
+// folder of the project.
+func (in *inspection) changeFolder(at place, p part, prog int, args []string) place {
+	sure := prog == 0 && len(args) == 1 && (p.before == "" || p.before == "&&" || p.before == ";") && (p.after == "" || p.after == "&&" || p.after == ";")
+	if sure && !at.lost {
+		if to := in.t.folder(at.dir, args[0]); to.ok {
+			if to.linked {
+				in.doubt(UnknownFolder, args[0])
 			}
+			return place{dir: to.rel}
 		}
 	}
-	in.program(dir, programName(program), args, bases)
-	return dir
+	in.doubt(UnknownFolder, strings.Join(args, " "))
+	return place{at.dir, true}
 }
 
 // programName is a program without its folder and the ending Windows gives it.
@@ -190,18 +335,67 @@ func programName(p string) string {
 	return p
 }
 
-func (in *inspection) folder(dir, name string) (string, bool) {
+// shadowed looks for a file that cmd.exe, which npm gives its scripts to on
+// Windows, would run in place of the program: it looks in the folder before
+// anywhere else, and adds the endings itself.
+func (in *inspection) shadowed(dir, program string) {
+	program = strings.ReplaceAll(program, `\`, "/")
+	if strings.ContainsAny(program, "$%*?:") || path.IsAbs(program) || !inside(path.Join(dir, program)) {
+		return
+	}
+	for _, end := range []string{".com", ".exe", ".bat", ".cmd", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh", ".msc"} {
+		if in.addIfThere(path.Join(dir, program+end)) {
+			in.doubt(UnknownProgram, program+end)
+		}
+	}
+}
+
+func inside(rel string) bool { return rel != ".." && !strings.HasPrefix(rel, "../") }
+
+// folder is where a name leads.
+type folder struct {
+	ok     bool
+	rel    string // from the root, by where the links lead
+	linked bool
+}
+
+func (t *tree) folder(dir, name string) folder {
 	name = strings.ReplaceAll(name, `\`, "/")
 	to := path.Join(dir, name)
-	if name == "" || path.IsAbs(name) || filepath.IsAbs(name) || to == ".." || strings.HasPrefix(to, "../") {
-		return "", false
+	if name == "" || path.IsAbs(name) || filepath.IsAbs(name) || len(name) > 300 || strings.ContainsAny(name, "*?$%<>|\"'`\n:") || strings.HasPrefix(name, "~") || !inside(to) {
+		return folder{}
 	}
-	abs, _, err := fsutil.ResolveInWorkspace(in.t.root, to)
+	if f, ok := t.dirs[to]; ok {
+		return f
+	}
+	if t.looks++; t.looks > maxLooks || t.ctx.Err() != nil {
+		return folder{}
+	}
+	f := folder{rel: to}
+	if abs, _, err := fsutil.ResolveInWorkspace(t.root, to); err == nil {
+		if st, err := os.Stat(abs); err == nil && st.IsDir() {
+			f.ok = true
+			if real, ok := t.realPath(abs); ok && real != to {
+				f.rel, f.linked = real, !strings.EqualFold(real, to)
+			}
+		}
+	}
+	t.dirs[to] = f
+	return f
+}
+
+// realPath is where a path of the project leads, from the root.
+func (t *tree) realPath(abs string) (string, bool) {
+	real, err := fsutil.RealPath(abs)
 	if err != nil {
 		return "", false
 	}
-	st, err := os.Stat(abs)
-	return to, err == nil && st.IsDir()
+	top, err := fsutil.RealPath(t.root)
+	if err != nil {
+		return "", false
+	}
+	rel, err := filepath.Rel(top, real)
+	return filepath.ToSlash(rel), err == nil && filepath.IsLocal(rel)
 }
 
 // codeEnds are the endings of files that are programs.
@@ -209,38 +403,39 @@ var codeEnds = set(".sh", ".bash", ".zsh", ".js", ".mjs", ".cjs", ".ts", ".mts",
 
 // named takes down the files a command names, whether as an argument, after an
 // "=" or in a variable set for it, and gives the folders it names.
-func (in *inspection) named(dir string, words []word) (folders []string) {
-	first := true // nothing but variables has stood before
-	for _, w := range words {
-		if in.refused {
+func (in *inspection) named(dir string, words []word, prog int) (folders []string) {
+	for i, w := range words {
+		if in.refused || in.t.looks > maxLooks || in.t.ctx.Err() != nil {
+			in.doubt(OverLimit, "names of files")
 			return folders
 		}
-		program := first && !assignRe.MatchString(w.text)
-		first = first && !program
 		if strings.Contains(w.text, "://") {
+			continue
+		}
+		if paths, ok := strings.CutPrefix(w.text, "PATH="); ok {
+			// The programs are looked for in a folder of the project.
+			for _, p := range strings.FieldsFunc(paths, func(r rune) bool { return r == ':' || r == ';' }) {
+				if to := in.t.folder(dir, p); to.ok {
+					in.add(File{Path: to.rel, Unread: true})
+				}
+			}
 			continue
 		}
 		pieces := []string{w.text}
 		if strings.ContainsAny(w.text, "=,") {
 			pieces = append(pieces, strings.FieldsFunc(w.text, func(r rune) bool { return r == '=' || r == ',' })...)
 		}
-		if paths, ok := strings.CutPrefix(w.text, "PATH="); ok {
-			// The programs are looked for in a folder of the project.
-			for _, p := range strings.FieldsFunc(paths, func(r rune) bool { return r == ':' || r == ';' }) {
-				if to, ok := in.folder(dir, p); ok {
-					in.c.Hidden = true
-					in.add(File{Path: to, Unread: true})
-				}
-			}
-			continue
-		}
 		for _, piece := range pieces {
 			// -f./x.mk, --file and the like: the path is what follows.
-			for _, p := range []string{piece, strings.TrimLeft(piece, "-"), afterFlag(piece)} {
-				if to, ok := in.folder(dir, p); ok && to != dir && !slices.Contains(folders, to) {
-					folders = append(folders, to)
+			names := []string{piece}
+			if strings.HasPrefix(piece, "-") {
+				names = append(names, strings.TrimLeft(piece, "-"), afterFlag(piece))
+			}
+			for _, p := range names {
+				if to := in.t.folder(dir, p); to.ok && to.rel != dir && !slices.Contains(folders, to.rel) {
+					folders = append(folders, to.rel)
 				}
-				in.file(dir, p, program)
+				in.file(dir, p, i == prog)
 			}
 		}
 	}
@@ -256,29 +451,33 @@ func afterFlag(s string) string {
 
 // file takes down one file, if the name leads to one. program: it is what
 // runs, so that one that is not there matters.
-func (in *inspection) file(dir, name string, program bool) {
+func (in *inspection) file(dir, name string, program bool) fileState {
 	name = strings.TrimPrefix(strings.ReplaceAll(name, `\`, "/"), "@")
-	if name == "" || len(name) > 300 || strings.ContainsAny(name, "*?$%<>|\"'`\n\t") || strings.Contains(name, "...") || strings.HasSuffix(name, "/") {
-		return
+	if name == "" || len(name) > 300 || strings.ContainsAny(name, "*?$%<>|\"'`\n\t") || strings.Contains(name, "...") || strings.HasSuffix(name, "/") || isNull(name) {
+		return missing
 	}
 	code := codeEnds[strings.ToLower(path.Ext(name))]
 	runs := code || program && strings.Contains(name, "/")
-	rel := path.Join(dir, name)
-	outside := rel == ".." || strings.HasPrefix(rel, "../")
-	if path.IsAbs(name) || filepath.IsAbs(name) || len(name) > 1 && name[1] == ':' {
-		outside = true
-		if r, err := filepath.Rel(in.t.root, filepath.FromSlash(name)); err == nil && filepath.IsLocal(r) {
-			rel, outside = filepath.ToSlash(r), false
-		}
-	}
-	if outside {
-		if code {
+	rel, ok := in.t.rel(dir, name)
+	if !ok {
+		if runs {
 			in.c.Hidden = true
 			in.add(File{Path: name, Unread: true})
 		}
-		return
+		return unreadable
 	}
-	switch f, is := in.sum(rel); is {
+	if ofPackages(rel) {
+		// What is installed is not in the key, and whoever asks says so.
+		if st, err := os.Stat(filepath.Join(in.t.root, filepath.FromSlash(rel))); err == nil && st.Mode().IsRegular() {
+			return installed
+		}
+		if runs {
+			in.add(File{Path: rel, Unread: true})
+		}
+		return missing
+	}
+	f, is := in.sum(rel)
+	switch is {
 	case aFile:
 		in.c.Hidden = in.c.Hidden || runs
 		in.add(f)
@@ -291,7 +490,21 @@ func (in *inspection) file(dir, name string, program bool) {
 			in.add(File{Path: rel, Unread: true})
 		}
 	}
+	return is
 }
+
+// rel is a name a command in dir uses, from the root; false when it leads out.
+func (t *tree) rel(dir, name string) (string, bool) {
+	if path.IsAbs(name) || filepath.IsAbs(name) || len(name) > 1 && name[1] == ':' {
+		r, err := filepath.Rel(t.root, filepath.FromSlash(name))
+		return filepath.ToSlash(r), err == nil && filepath.IsLocal(r)
+	}
+	rel := path.Join(dir, name)
+	return rel, inside(rel)
+}
+
+// ofPackages reports a path into the installed packages.
+func ofPackages(rel string) bool { return slices.Contains(strings.Split(rel, "/"), "node_modules") }
 
 type fileState int
 
@@ -300,13 +513,42 @@ const (
 	aFile
 	aFolder
 	unreadable
+	installed // in node_modules
+	tooMuch   // enough was read for one call
 )
+
+func (s fileState) why() Reason {
+	if s == tooMuch {
+		return OverLimit
+	}
+	return Unreadable
+}
+
+type summed struct {
+	File
+	state fileState
+}
 
 // sum is the print of a file of the project: its content and, for a link, the
 // file it leads to.
 func (in *inspection) sum(rel string) (File, fileState) {
+	got, ok := in.t.sums[rel]
+	if !ok {
+		got.File, got.state = in.t.sum(rel)
+		in.t.sums[rel] = got
+	}
+	if got.state == tooMuch {
+		in.doubt(OverLimit, "files read")
+	}
+	return got.File, got.state
+}
+
+func (t *tree) sum(rel string) (File, fileState) {
 	f := File{Path: rel, Unread: true}
-	abs, _, err := fsutil.ResolveInWorkspace(in.t.root, rel)
+	if t.looks++; t.looks > maxLooks || t.ctx.Err() != nil {
+		return f, tooMuch
+	}
+	abs, _, err := fsutil.ResolveInWorkspace(t.root, rel)
 	if errors.Is(err, fsutil.ErrOutsideWorkspace) {
 		return f, unreadable
 	}
@@ -323,18 +565,22 @@ func (in *inspection) sum(rel string) (File, fileState) {
 		return f, aFolder
 	case !st.Mode().IsRegular() || st.Size() > maxNamedFile:
 		return f, unreadable
+	case t.bytes+st.Size() > maxBytes:
+		return f, tooMuch
 	}
-	data, err := fsutil.ReadInWorkspace(in.t.root, abs)
+	t.bytes += st.Size()
+	data, err := fsutil.ReadInWorkspace(t.root, abs)
 	if err != nil {
 		return f, unreadable
 	}
 	h := sha256.New()
 	h.Write(data)
-	if real, err := fsutil.RealPath(abs); err == nil {
-		if top, err := fsutil.RealPath(in.t.root); err == nil {
-			if to, err := filepath.Rel(top, real); err == nil && filepath.ToSlash(to) != rel {
-				h.Write([]byte("\x00" + filepath.ToSlash(to)))
-			}
+	if real, ok := t.realPath(abs); ok && real != rel {
+		if strings.EqualFold(real, rel) {
+			// A system that does not tell Makefile from makefile: one file.
+			f.Path = real
+		} else {
+			h.Write([]byte("\x00" + real))
 		}
 	}
 	f.Sum, f.Unread = hex.EncodeToString(h.Sum(nil)), false
@@ -342,11 +588,18 @@ func (in *inspection) sum(rel string) (File, fileState) {
 }
 
 func (in *inspection) add(f File) {
+	if f.Unread {
+		in.doubt(UnreadFile, f.Path)
+	}
 	if in.files[f.Path] {
 		return
 	}
-	if len(in.files) >= maxFiles || !shownAsIs(f.Path) {
-		in.refused = true
+	if len(in.files) >= maxFiles {
+		in.doubt(OverLimit, fmt.Sprintf("%d files", maxFiles))
+		return
+	}
+	if !looksAsItIs(f.Path) {
+		in.refuse(Unseen, f.Path)
 		return
 	}
 	in.files[f.Path] = true
@@ -363,54 +616,73 @@ func (in *inspection) addIfThere(rel string) bool {
 	return true
 }
 
-// packageDir is the folder of the package.json that counts in a folder.
-func (in *inspection) packageDir(dir string) string {
+// nearest is the folder of the package.json that counts in a folder, "." when
+// there is none.
+func (in *inspection) nearest(dir string) string {
 	for ; dir != "."; dir = path.Dir(dir) {
-		if _, ok := in.t.packages[dir]; ok {
+		if in.t.readPackage(dir).state != missing {
 			return dir
 		}
 	}
 	return "."
 }
 
-func (in *inspection) manifest(dir string) {
-	in.addIfThere(path.Join(in.packageDir(dir), "package.json"))
-}
-
 // everyPackage is for what may run in any package of the project: nobody here
 // can tell which.
 func (in *inspection) everyPackage() {
-	in.c.Hidden = true
+	in.doubt(AnyPackage, "")
+	if in.every {
+		return
+	}
+	in.every = true
 	for _, dir := range in.t.folders {
-		if _, ok := in.t.packages[dir]; ok {
+		if len(in.files) >= maxFiles || in.t.ctx.Err() != nil {
+			in.doubt(OverLimit, fmt.Sprintf("%d files", maxFiles))
+			return
+		}
+		if in.t.readPackage(dir).state == aFile {
 			in.addIfThere(path.Join(dir, "package.json"))
 		}
 	}
 }
 
-// managerFiles say how a package manager runs a script: in which shell, with
-// which options and variables, and with what program in its own place.
-var managerFiles = []string{".npmrc", ".yarnrc", ".yarnrc.yml", ".pnp.cjs", ".pnp.loader.mjs", "pnpm-workspace.yaml", "bunfig.toml", ".env", ".env.local", ".env.test"}
+// setupFiles say how a package manager runs a script: in which shell, with
+// which options and variables, and with what program in its own place. Each
+// with the managers that read it.
+var setupFiles = []struct {
+	name string
+	of   map[string]bool
+}{
+	{".npmrc", set("npm", "pnpm", "bun", "yarn")}, {".yarnrc", set("yarn")}, {".yarnrc.yml", set("yarn")}, {".pnp.cjs", nil}, {".pnp.loader.mjs", nil},
+	{"pnpm-workspace.yaml", set("pnpm")}, {"bunfig.toml", set("bun")}, {".env", set("bun")}, {".env.local", set("bun")}, {".env.test", set("bun")},
+}
 
-func (in *inspection) managerSetup(dir string) {
+// calmSetup are the settings that do not change what runs. yarnPath does, and
+// the file it names is taken down.
+var calmSetup = set("registry", "save-exact", "save-prefix", "engine-strict", "legacy-peer-deps", "strict-peer-dependencies", "auto-install-peers",
+	"fund", "audit", "loglevel", "package-lock", "packages", "nodelinker", "node-linker", "enabletelemetry", "yarnpath")
+
+func (in *inspection) managerSetup(manager, dir string) {
+	if manager == "yarnpkg" {
+		manager = "yarn"
+	}
 	for ; ; dir = path.Dir(dir) {
-		for _, name := range managerFiles {
-			file := path.Join(dir, name)
-			if in.files[file] || !in.addIfThere(file) || strings.HasPrefix(name, ".pnp") {
-				continue
-			}
-			// script-shell=./x.sh, yarnPath: x.cjs, preload = ["./x.ts"]
-			data, err := fsutil.ReadInWorkspace(in.t.root, filepath.Join(in.t.root, filepath.FromSlash(file)))
-			if err != nil || len(data) > maxRead {
-				continue
-			}
-			for _, w := range strings.FieldsFunc(string(data), func(r rune) bool { return strings.ContainsRune(" \t\r\n=,\"'[]{}", r) }) {
-				in.file(dir, w, false)
+		if in.setUp[manager+"\x00"+dir] {
+			return // and the folders above it
+		}
+		in.setUp[manager+"\x00"+dir] = true
+		for _, s := range setupFiles {
+			file := path.Join(dir, s.name)
+			if in.addIfThere(file) && s.of != nil {
+				in.setting(dir, file, s.of[manager])
 			}
 		}
-		if pin := in.t.packages[dir].ManagerPin; pin != "" {
-			sum := sha256.Sum256([]byte(pin))
-			in.add(File{Path: path.Join(dir, "package.json") + "#packageManager", Sum: hex.EncodeToString(sum[:])})
+		p := in.t.readPackage(dir)
+		if p.ManagerPin != "" {
+			in.pin(path.Join(dir, "package.json")+"#packageManager", p.ManagerPin)
+		}
+		if p.ManagerSetup != "" {
+			in.pin(path.Join(dir, "package.json")+"#setup", p.ManagerSetup)
 		}
 		if dir == "." {
 			return
@@ -418,71 +690,95 @@ func (in *inspection) managerSetup(dir string) {
 	}
 }
 
-// script follows a script of a package, or of every package that has it.
-func (in *inspection) script(dir, name string, everywhere bool) {
-	if name == "" {
+// setting reads one of the files: script-shell=./x.sh, yarnPath: x.cjs,
+// preload = ["./x.ts"].
+func (in *inspection) setting(dir, file string, counts bool) {
+	state := in.t.takes(file)
+	if state != aFile {
+		in.doubt(Setup, file)
 		return
 	}
-	if servesOrShips(name) || strings.ContainsAny(name, "$%`") {
-		in.refused = true
+	data, err := fsutil.ReadInWorkspace(in.t.root, filepath.Join(in.t.root, filepath.FromSlash(file)))
+	if err != nil || len(data) > maxText {
+		in.doubt(Setup, file)
 		return
 	}
-	dirs := []string{in.packageDir(dir)}
-	if everywhere {
-		in.everyPackage()
-		dirs = nil
-		for _, d := range in.t.folders {
-			if _, ok := in.t.packages[d]; ok {
-				dirs = append(dirs, d)
-			}
+	for line := range strings.Lines(string(data)) {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.IndexByte("#;", line[0]) >= 0 {
+			continue
 		}
-	}
-	for _, d := range dirs {
-		in.managerSetup(d)
-		p := in.t.packages[d]
-		for _, n := range matching(p, name) {
-			if servesOrShips(n) {
-				in.refused = true
-				return
-			}
-			called := d + "\x00\x00" + n
-			if in.scripts[called] {
-				continue
-			}
-			in.scripts[called] = true
-			for _, step := range []string{"pre" + n, n, "post" + n} {
-				in.body(d, step, p)
-			}
+		for _, w := range strings.FieldsFunc(line, func(r rune) bool { return strings.ContainsRune(" \t=,\"'[]{}", r) }) {
+			in.file(dir, w, false)
+		}
+		key := line
+		if i := strings.IndexAny(line, "=:"); i > 0 && line[0] != '@' && !strings.HasPrefix(line, "//") {
+			key = line[:i]
+		}
+		if key = strings.ToLower(strings.TrimSpace(key)); counts && !calmSetup[key] && !strings.HasPrefix(key, "- ") && key[0] != '@' && !strings.HasPrefix(key, "//") {
+			in.doubt(Setup, file+": "+head(key))
 		}
 	}
 }
 
-func (in *inspection) body(dir, name string, p projectdoc.Package) {
-	text := p.Scripts[name]
-	id := dir + "\x00" + name
-	if strings.TrimSpace(text) == "" || in.scripts[id] || in.refused {
-		return
+func head(s string) string {
+	if r := []rune(s); len(r) > 80 {
+		return string(r[:80]) + "…"
 	}
-	if len(in.c.Script) >= maxScripts {
-		in.refused = true
-		return
-	}
-	in.scripts[id] = true
-	in.c.Script = append(in.c.Script, text)
-	in.line(dir, text)
+	return s
 }
 
-// matching are the scripts a name stands for: itself, or with a "*" all that
-// are called so, by name.
-func matching(p projectdoc.Package, name string) []string {
-	if !strings.Contains(name, "*") {
-		return []string{name}
+// pin takes down a line of a build file that chooses the program itself.
+func (in *inspection) pin(name, value string) {
+	sum := sha256.Sum256([]byte(value))
+	in.add(File{Path: name, Sum: hex.EncodeToString(sum[:])})
+}
+
+// goPins takes down the toolchain the go command is told to use: the one that
+// is installed loads it and hands over.
+func (in *inspection) goPins(at place) {
+	module := false
+	for _, name := range []string{"go.mod", "go.work"} {
+		for dir := at.dir; ; dir = path.Dir(dir) {
+			file := path.Join(dir, name)
+			if is := in.t.takes(file); is != missing {
+				lines, ok := projectdoc.ReadGoLines(in.t.root, file)
+				if is != aFile || !ok {
+					in.doubt(UnreadFile, file)
+				} else {
+					in.pin(file+"#go", strings.Join(lines, "\n"))
+				}
+				module = true
+				break
+			}
+			if dir == "." {
+				break
+			}
+		}
 	}
-	parts := strings.Split(name, "*")
-	for i := range parts {
-		parts[i] = regexp.QuoteMeta(parts[i])
+	if !module {
+		in.doubt(UnknownFolder, "no go.mod")
 	}
-	re, err := regexp.Compile("^" + strings.Join(parts, ".*") + "$")
+}
+
+// matching are the scripts of a package a pattern stands for, by name: a "*"
+// for anything, or, as pnpm has it, an expression between slashes.
+func matching(p projectdoc.Package, pattern string) []string {
+	expr := ""
+	if inner, ok := strings.CutPrefix(pattern, "/"); ok && strings.Contains(inner, "/") {
+		expr = inner[:strings.LastIndex(inner, "/")]
+	} else if strings.Contains(pattern, "*") {
+		parts := strings.Split(pattern, "*")
+		for i := range parts {
+			parts[i] = regexp.QuoteMeta(parts[i])
+		}
+		expr = "^" + strings.Join(parts, ".*") + "$"
+	} else if strings.TrimSpace(p.Scripts[pattern]) != "" {
+		return []string{pattern}
+	} else {
+		return nil
+	}
+	re, err := regexp.Compile(expr)
 	if err != nil {
 		return nil
 	}
@@ -494,4 +790,131 @@ func matching(p projectdoc.Package, name string) []string {
 	}
 	slices.Sort(out)
 	return out
+}
+
+// script follows a script by its name. everywhere: in whatever packages have
+// it, and then none is shown, as nobody here knows which one runs. pattern: the
+// name may stand for several.
+func (in *inspection) script(at place, manager, name string, extra []string, everywhere, pattern bool) {
+	switch {
+	case !looksAsItIs(name):
+		in.refuse(Unseen, name)
+	case servesOrShips(name):
+		in.refuse(NotACheck, name)
+	case name == "" || strings.ContainsAny(name, "$%`"):
+		in.refuse(NotFound, name)
+	}
+	if in.refused {
+		return
+	}
+	if everywhere || at.lost {
+		in.everyPackage()
+		in.quiet++
+		defer func() { in.quiet-- }()
+		any := false
+		for _, dir := range in.t.folders {
+			if in.refused || in.t.ctx.Err() != nil {
+				return
+			}
+			if p := in.t.readPackage(dir); p.state == aFile {
+				for _, n := range matching(p.Package, name) {
+					any = true
+					in.call(dir, manager, n, extra)
+				}
+			}
+		}
+		if !any {
+			in.refuse(NotFound, name)
+		}
+		return
+	}
+	dir := in.nearest(at.dir)
+	p := in.t.readPackage(dir)
+	switch {
+	case p.state == missing:
+		in.refuse(NotFound, name)
+		return
+	case p.state != aFile:
+		in.refuse(p.state.why(), path.Join(dir, "package.json"))
+		return
+	case manager == "npm" && dir != at.dir && in.ownPrefix(at.dir, dir):
+		in.refuse(NotFound, name)
+		return
+	}
+	names := []string{name}
+	if pattern {
+		names = matching(p.Package, name)
+	} else if strings.TrimSpace(p.Scripts[name]) == "" {
+		names = nil
+	}
+	if len(names) == 0 {
+		in.refuse(NotFound, name)
+	}
+	in.managerSetup(manager, dir)
+	for _, n := range names {
+		in.call(dir, manager, n, extra)
+	}
+}
+
+// ownPrefix: npm also stops at a folder with node_modules in it, and finds no
+// package.json there.
+func (in *inspection) ownPrefix(from, to string) bool {
+	for ; from != to && from != "."; from = path.Dir(from) {
+		if in.t.folder(from, "node_modules").ok {
+			return true
+		}
+	}
+	return false
+}
+
+// call follows one script of the package in dir.
+func (in *inspection) call(dir, manager, name string, extra []string) {
+	id := dir + "\x00" + name
+	if in.collect {
+		// With words of its own it is another command: a test run that watches
+		// does not take the tests off the list.
+		if len(extra) == 0 {
+			in.t.notCalled[id] = true
+		}
+		return
+	}
+	if in.t.notCalled[id] || servesOrShips(name) {
+		in.refuse(NotACheck, name)
+		return
+	}
+	with := id + "\x00" + strings.Join(extra, "\x00")
+	if in.called[with] {
+		return
+	}
+	in.called[with] = true
+	in.body(dir, "pre"+name, nil)
+	in.body(dir, name, extra)
+	in.body(dir, "post"+name, nil)
+}
+
+func (in *inspection) body(dir, name string, extra []string) {
+	text := in.t.readPackage(dir).Scripts[name]
+	if strings.TrimSpace(text) == "" || in.refused {
+		return
+	}
+	if id := dir + "\x00" + name; in.quiet == 0 && !in.bodies[id] {
+		if len(in.c.Script) >= maxScripts {
+			in.refuse(OverLimit, fmt.Sprintf("%d scripts", maxScripts))
+			return
+		}
+		in.bodies[id] = true
+		in.c.Script = append(in.c.Script, shown(text))
+		sum := sha256.Sum256([]byte(in.c.raw + text))
+		in.c.raw = hex.EncodeToString(sum[:])
+	}
+	// The manager puts what it was given at the end of the script.
+	for _, e := range extra {
+		if plainRe.MatchString(e) {
+			text += " " + e
+		} else {
+			in.doubt(UnknownOption, e)
+			text += " '" + e + "'"
+		}
+	}
+	in.line(place{dir: dir}, text)
 }
