@@ -2,6 +2,7 @@ package dbschema
 
 import (
 	"cmp"
+	"maps"
 	"slices"
 	"strings"
 )
@@ -442,13 +443,22 @@ func (j *judge) indexes(p *Part) {
 	for _, q := range j.db.Queries {
 		// The tables whose rows this query finds by an index as it is. What else
 		// it asks of the rows found, as deleted_at IS NULL, needs none.
-		found := map[string]bool{}
+		found, joined := map[string]bool{}, map[string]bool{}
 		for _, u := range q.Uses {
-			if u.How == HowLookup {
-				if t := j.tables[j.fold(u.Table)]; t != nil && t.first[j.fold(u.Column)] {
-					found[j.fold(u.Table)] = true
+			if u.How != HowLookup && u.How != "join" {
+				continue
+			}
+			if name := j.fold(u.Table); j.tables[name] != nil && j.tables[name].first[j.fold(u.Column)] {
+				if u.How == HowLookup {
+					found[name] = true
+				} else {
+					joined[name] = true
 				}
 			}
+		}
+		// From the rows that are found, those joined to them are found the same way.
+		if len(found) > 0 {
+			maps.Copy(found, joined)
 		}
 		for _, u := range q.Uses {
 			if u.How != "filter" && u.How != HowLookup || u.Column == "" || u.Column == "*" || found[j.fold(u.Table)] {

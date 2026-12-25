@@ -172,6 +172,10 @@ func TestJudge_EveryKindFiresAndIsSilent(t *testing.T) {
 					asks("f", "filter id", "filter a"), asks("g", "filter id", "lookup a"), asks("h", "lookup a"))},
 				{"beside a lookup without an index", queried(aDatabase(SQLite, aTable("t", "id", "a", "b").but(withIndex(Index{Columns: []string{"id", "b"}}))),
 					asks("f", "lookup b", "filter a"), asks("g", "lookup b", "filter a"), asks("h", "filter a"))},
+				{"joined to rows that are not found", queried(aDatabase(SQLite, aTable("t", "id", "a"), aTable("u", "id", "b")),
+					asks("f", "join id", "filter a", "lookup u.b"), asks("g", "join id", "filter a", "filter u.id"), asks("h", "join id", "filter a"))},
+				{"joined without an index", queried(aDatabase(SQLite, aTable("t", "id", "a", "b"), aTable("u", "id")),
+					asks("f", "join b", "filter a", "lookup u.id"), asks("g", "join b", "filter a", "lookup u.id"), asks("h", "join b", "filter a", "lookup u.id"))},
 				{"GIN", queried(aDatabase(Postgres, aTable("t", "id", "a").but(withIndex(Index{Columns: []string{"a"}, Method: "gin"}))), three...)},
 			},
 			silent: []example{
@@ -180,6 +184,8 @@ func TestJudge_EveryKindFiresAndIsSilent(t *testing.T) {
 					asks("f", "lookup id", "filter a"), asks("g", "filter a", "lookup id"), asks("h", "lookup id", "lookup a"), asks("i", "filter a"))},
 				{"beside the first field of an index", queried(aDatabase(SQLite, aTable("t", "id", "a", "b", "c").but(withIndex(Index{Columns: []string{"b", "c"}}))),
 					asks("f", "lookup b", "filter a"), asks("g", "lookup b", "filter a"), asks("h", "lookup b", "filter a"))},
+				{"joined by an index to rows that are found", queried(aDatabase(SQLite, aTable("t", "id", "a"), aTable("u", "id", "t_id")),
+					asks("f", "join id", "filter a", "lookup u.id"), asks("g", "lookup u.id", "join u.t_id", "join id", "filter a"), asks("h", "join id", "lookup u.id", "filter a"))},
 				{"no function", queried(aDatabase(SQLite, aTable("t", "id", "a")), filtered("x/a.sql", ""), filtered("y/a.sql", ""), filtered("z/a.sql", ""))},
 				{"an index", queried(repeated(long), three...)},
 				{"the key", queried(aDatabase(SQLite, aTable("t", "a")), three...)},
@@ -555,5 +561,36 @@ func TestJudge_NameOfAWideKeyIsShort(t *testing.T) {
 	}
 	if other := found[i].Other; strings.Count(other, "c") != maxIndexed || !strings.HasSuffix(other, ", c0063, …)") {
 		t.Errorf("the key is called %.60q… (%d bytes)", other, len(other))
+	}
+}
+
+// A kind that was wrong more often than right is taken out of enabled. Nothing
+// else is said in its place, and it hides nothing from the others.
+func TestJudge_DisabledKindIsNotReported(t *testing.T) {
+	all := enabled
+	t.Cleanup(func() { enabled = all })
+
+	bad := aTable("t", "id", "a").but(linkTo("u")).but(func(t *Table) { t.Key = nil })
+	db := aDatabase(SQLite, bad, aTable("u", "id"))
+	db.Queries = []Query{filtered("x/a.go", "f"), filtered("x/a.go", "g"), filtered("x/b.go", "h")}
+
+	for _, c := range []struct{ off, want string }{
+		{"", "no_key link_no_index"}, // one index is missing, and is asked for once
+		{KindNoKey, "link_no_index"},
+		{KindLinkNoIndex, "no_key filter_no_index"},
+		{KindFilterNoIndex, "no_key link_no_index"},
+	} {
+		enabled = slices.DeleteFunc(slices.Clone(all), func(kind string) bool { return kind == c.off })
+		parts, found := Judge([]Database{db})
+		var kinds []string
+		for _, f := range found {
+			kinds = append(kinds, f.Kind)
+		}
+		if got := strings.Join(kinds, " "); got != c.want {
+			t.Errorf("without %q: %s, want %s", c.off, got, c.want)
+		}
+		if len(parts) != 4 || !parts[0].Checked || !parts[1].Checked {
+			t.Errorf("without %q: the parts are %+v", c.off, parts)
+		}
 	}
 }
