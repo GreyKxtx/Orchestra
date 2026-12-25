@@ -259,6 +259,17 @@ export function loadBundle(opts = {}) {
         return e;
       },
       createElement: () => el(),
+      // Only the map draws with these, and it asks a picture what it contains.
+      // The other nodes have no contains(): the page takes that for a document
+      // too light for the composer and the panel.
+      createElementNS: () => {
+        const node = el();
+        node.contains = (n) => {
+          for (let at = n; at; at = at.parentNode) if (at === node) return true;
+          return false;
+        };
+        return node;
+      },
       createTextNode: () => el(),
       createDocumentFragment: () => {
         const f = el();
