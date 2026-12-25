@@ -52,17 +52,13 @@ func renderBlockTool(tb state.ToolBlock, width int, spinFrame int) string {
 		titleText = toolIcon(tb.Name) + " " + preview
 	}
 
-	body := blockToolBody(tb, max(width-2*2-1-2, 10))
-
 	const (
 		padH   = 2
 		barCol = 1
 		indent = 2
 	)
-	maxInner := width - 2*padH - barCol - indent
-	if maxInner < 10 {
-		maxInner = 10
-	}
+	maxInner := max(width-2*padH-barCol-indent, 10)
+	body := blockToolBody(tb, maxInner)
 	naturalW := maxLineWidth(titleText)
 	if w := maxLineWidth(body); w > naturalW {
 		naturalW = w
@@ -119,7 +115,7 @@ func blockToolBody(tb state.ToolBlock, width int) string {
 			if b.Len() > 0 {
 				b.WriteString("\n")
 			}
-			if text, ok := commandText(out, width); ok {
+			if text, ok := commandText(out, width, maxLines); ok {
 				b.WriteString(text)
 			} else {
 				b.WriteString(truncateLines(out, maxLines))

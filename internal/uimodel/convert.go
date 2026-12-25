@@ -302,7 +302,7 @@ func interruptCalls(calls []sessionfile.UIToolBlock) (out []sessionfile.UIToolBl
 		if out[i].Status != string(ToolBlockRunning) {
 			continue
 		}
-		tb := ToolBlock{Result: out[i].Result}
+		tb := ToolBlock{Name: out[i].Name, Result: out[i].Result}
 		InterruptCall(&tb)
 		out[i].Status, out[i].Result = string(tb.Status), tb.Result
 		ok = true

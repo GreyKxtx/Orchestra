@@ -56,6 +56,10 @@ func Cut(out []byte, limit int) (string, bool) {
 	return string(cut), true
 }
 
+// CutText cuts one stream of a command's output to limit bytes, as Cut does a
+// result's: for output that did not end in a result.
+func CutText(s string, limit int) string { return cutMiddle(s, limit) }
+
 // cutMiddle is s in at most limit bytes: its start, a line that counts what is
 // left out, and its end, which gets three quarters of the room. s may have been
 // cut already, to a larger limit: its own line goes with the middle, and the

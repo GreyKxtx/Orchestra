@@ -57,3 +57,46 @@ func TestRecorder_KeepsLessOfACommandsOutput(t *testing.T) {
 		t.Fatalf("%d copies of the two results", seen)
 	}
 }
+
+// What a command had printed when its turn ended without it is kept as any
+// command's output is: 4 KiB of it, its two ends.
+func TestRecorder_AnInterruptedCommandKeepsLittle(t *testing.T) {
+	r := NewTurnRecorder("t", time.Now())
+	r.Event(time.Now(), wire.AgentEvent{Type: wire.EventToolCallStart, ToolCallID: "c", ToolCallName: "exec", Step: 1})
+	r.Event(time.Now(), wire.AgentEvent{Type: wire.EventToolCallStart, ToolCallID: "r", ToolCallName: "read", Step: 1})
+	// With no id the output is the step's command's, an exec's too.
+	r.ExecOutput(time.Now(), wire.ExecOutputChunk{Step: 1, Chunk: "first line\n" + strings.Repeat("o", 20_000) + "\nlast line"})
+	check := func(where, got string) {
+		t.Helper()
+		if len(got) > cmdresult.StoredLimit+len("\n["+InterruptedResult+"]") || !strings.HasPrefix(got, "first line") ||
+			!strings.Contains(got, "bytes left out") || !strings.HasSuffix(got, "last line\n["+InterruptedResult+"]") {
+			t.Errorf("%s: %d bytes, %.40q … %q", where, len(got), got, got[max(0, len(got)-40):])
+		}
+	}
+	saved := ToSessionfile(r.Rows()) // a mid-turn snapshot, its calls running
+	r.Finish(time.Now(), nil, true)
+	for _, m := range ToSessionfile(r.Rows()) {
+		for _, tb := range m.ToolBlocks {
+			if tb.ID == "c" {
+				check("flat", tb.Result)
+			}
+		}
+		for _, seg := range m.Segments {
+			for _, tb := range seg.Tools {
+				if tb.ID == "c" {
+					check("segment", tb.Result)
+				}
+			}
+		}
+	}
+	// The same when the core that ran it died and the snapshot is read back.
+	row, ok := InterruptCalls(saved[0])
+	if !ok {
+		t.Fatal("no running call in the snapshot")
+	}
+	for _, tb := range row.ToolBlocks {
+		if tb.ID == "c" {
+			check("read back", tb.Result)
+		}
+	}
+}

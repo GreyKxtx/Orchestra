@@ -9,22 +9,19 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// commandRows is the least a command's box gives to what the command said.
-const commandRows = 5
-
 // commandText is a command's result as lines of text for a box width cells
-// wide: its code when it failed, and the end of what it printed, the error
-// last. False when result is no command's result, or a running command's
-// output so far.
+// wide, at most maxLines of them: its code when it failed, whether output was
+// left out, and the end of what it printed, the error last. False when result
+// is no command's result, or a running command's output so far.
 //
-// The result is up to 16 KiB of JSON on one line; printed as it is, it wraps
-// to hundreds of rows. The box takes no more of them than the 256 bytes of it
-// that used to arrive, and no line wraps.
-func commandText(result string, width int) (string, bool) {
+// The result is JSON on one line; printed as it is, it wraps to hundreds of
+// rows. No line here wraps.
+func commandText(result string, width, maxLines int) (string, bool) {
 	var res struct {
-		ExitCode *int    `json:"exit_code"`
-		Stdout   *string `json:"stdout"`
-		Stderr   *string `json:"stderr"`
+		ExitCode  *int    `json:"exit_code"`
+		Stdout    *string `json:"stdout"`
+		Stderr    *string `json:"stderr"`
+		Truncated bool    `json:"truncated"`
 	}
 	if json.Unmarshal([]byte(result), &res) != nil || res.ExitCode == nil || res.Stdout == nil || res.Stderr == nil {
 		return "", false
@@ -42,7 +39,10 @@ func commandText(result string, width int) (string, bool) {
 	if *res.ExitCode != 0 {
 		head = append(head, fmt.Sprintf("exit %d", *res.ExitCode))
 	}
-	room := max(commandRows, (270+width-1)/width) - len(head)
+	if res.Truncated {
+		head = append(head, ansi.Truncate("output truncated: part of it is left out", width, "…"))
+	}
+	room := maxLines - len(head)
 	if len(lines) > room {
 		earlier := len(lines) - (room - 1)
 		head = append(head, ansi.Truncate(fmt.Sprintf("… %d earlier lines", earlier), width, "…"))
