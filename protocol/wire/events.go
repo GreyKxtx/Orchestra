@@ -48,7 +48,8 @@ const (
 	// has its place in the chat (Data: TurnStarted). (ProtocolVersion 27.)
 	EventTurnStarted = "turn_started"
 	// EventProviderSwitched says that a model's provider could not be reached and
-	// the fallback_provider answers in its place from now on (Data:
+	// the fallback_provider answers in its place from now on, or that the chat's
+	// own model works in the place of a helper nobody has trusted (Data:
 	// ProviderSwitched). Once per switch. (ProtocolVersion 29.)
 	EventProviderSwitched = "provider_switched"
 )
@@ -319,9 +320,15 @@ type ModeRoute struct {
 	Confidence float64 `json:"confidence,omitempty"`
 }
 
-// SwitchUnreachable is ProviderSwitched.Reason for a provider that could not be
-// reached: the only one there is.
-const SwitchUnreachable = "unreachable"
+// ProviderSwitched.Reason.
+const (
+	// SwitchUnreachable: the provider could not be reached.
+	SwitchUnreachable = "unreachable"
+	// SwitchUntrusted: only the project names the provider, or its address, and
+	// nobody has trusted the project. Said once in a chat, of the first such
+	// helper.
+	SwitchUntrusted = "untrusted"
+)
 
 // ProviderSwitched is the Data of a provider_switched event: the providers'
 // names, and a word for why. What the provider said is in the core's log.

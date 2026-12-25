@@ -633,6 +633,9 @@ type ProjectConfig struct {
 	// files say of the limits a model's own have replaced (chat.go).
 	project *ProjectConfig
 	limited *statedLimits
+	// own is set in the config of a chat whose model the person chose
+	// (chat_helpers.go).
+	own *chatOwn
 	// userPatchDir is set when apply.patch_dir is the user's own, from
 	// ~/.orchestra/config.yml.
 	userPatchDir bool

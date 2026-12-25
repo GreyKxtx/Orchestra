@@ -102,6 +102,15 @@ func (p *provider) chats() []asked {
 	return out
 }
 
+// peek is chats, which leaves them for the next call.
+func (p *provider) peek() []asked {
+	got := p.chats()
+	p.mu.Lock()
+	p.got = append(got, p.got...)
+	p.mu.Unlock()
+	return got
+}
+
 func modelsOf(got []asked) string {
 	var out []string
 	for _, a := range got {
@@ -117,6 +126,7 @@ const quiet = "project_root: .\nlsp: {enabled: false, auto_install: \"false\"}\n
 // servedCore opens a project with real clients. more is the rest of its file.
 func servedCore(t *testing.T, global, more string, trusted bool) (*Core, string) {
 	t.Helper()
+	loopbackOnly(t)
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
@@ -513,6 +523,7 @@ func TestProviderSwitched_SaidOnce(t *testing.T) {
 			t.Fatalf("%s: said %+v", name, got[0])
 		}
 		// The chat stays there, and it is not news any more.
+		s.provider = nil
 		s.must(t, c, id)
 		// Nor after a setting that has nothing to do with it.
 		if err := addScribe(c); err != nil {

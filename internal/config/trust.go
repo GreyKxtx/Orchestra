@@ -71,9 +71,15 @@ type trustedEntry struct {
 	// shellAsk or "" (never set) — see SetShellAllowed.
 	Shell string `json:"shell,omitempty"`
 	// Addresses are where the providers went when the user trusted the
-	// workspace or saved them through Orchestra (chat_address.go). null: from
-	// before they were kept.
+	// workspace or saved them through Orchestra (chat_address.go). An entry from
+	// before they were kept vouches for none.
 	Addresses map[string]string `json:"addresses"`
+	// Names are the helpers they vouched for in the same way, as
+	// "setting=provider" (chat_helpers.go).
+	Names []string `json:"names,omitempty"`
+	// Whole: they trusted the workspace itself, not only what they saved, and
+	// so what is named in it outside its config.
+	Whole bool `json:"whole,omitempty"`
 }
 
 func trustStorePath() string {
@@ -165,13 +171,12 @@ func TrustWorkspace(configPath string) (WorkspaceTrust, error) {
 	if err != nil {
 		return WorkspaceTrust{}, err
 	}
+	routing, err := LoadOrchestraRouting(filepath.Dir(configPath))
+	if err != nil {
+		return WorkspaceTrust{}, err
+	}
 	err = recordTrust(configPath, func(e trustedEntry) trustedEntry {
-		if g.trust.Hash != "" {
-			e.Hash = g.trust.Hash
-		}
-		if len(at) > 0 || e.Hash != "" {
-			e.Addresses = at
-		}
+		e.Hash, e.Addresses, e.Names, e.Whole = g.trust.Hash, at, l.helperNames(routing), true
 		return e
 	})
 	if err != nil {
@@ -301,8 +306,20 @@ func (l configLayers) trustWithProject(data []byte) (hash string, vouched bool, 
 	if err != nil {
 		return "", false, err
 	}
+	routing, err := LoadOrchestraRouting(filepath.Dir(l.configPath))
+	if err != nil {
+		return "", false, err
+	}
 	return hash, true, recordTrust(l.configPath, func(e trustedEntry) trustedEntry {
-		e.Addresses = e.savedAddresses(before.trust.Hash, from, to)
+		if e.Hash != before.trust.Hash { // about settings that are gone
+			e = trustedEntry{Hash: e.Hash, TrustedAt: e.TrustedAt, Shell: e.Shell}
+		}
+		e.Addresses = e.savedAddresses(from, to)
+		if len(e.Addresses) == 0 && hash == "" {
+			e.Addresses = nil // nothing is recorded, so there is no entry
+		}
+		// The routing file is not what is saved here: it names what it did.
+		e.Names = e.savedNames(was.helperNames(routing), l.helperNames(routing))
 		e.Hash = hash
 		return e
 	})

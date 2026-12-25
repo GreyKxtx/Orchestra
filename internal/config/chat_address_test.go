@@ -84,8 +84,8 @@ func TestChatMayAsk_WhatWasTrustedAndWhatWasSaved(t *testing.T) {
 	}
 }
 
-// An entry of the store from before addresses were kept trusts the project as a
-// whole, and a save makes a record of it.
+// An entry of the store from before addresses were kept says nothing of where
+// the project's providers are: that is asked once.
 func TestChatMayAsk_TrustedBeforeAddressesWereKept(t *testing.T) {
 	path := movedLab(t, "hooks: {enabled: true}\n")
 	st, err := WorkspaceTrustStatus(path)
@@ -96,8 +96,8 @@ func TestChatMayAsk_TrustedBeforeAddressesWereKept(t *testing.T) {
 	if err := writeTrustStore(old); err != nil {
 		t.Fatal(err)
 	}
-	if !mayAsk(t, path, "lab") {
-		t.Fatal("a project that was trusted asks again")
+	if mayAsk(t, path, "lab") {
+		t.Fatal("the record knows no address, and one was taken for trusted")
 	}
 	cfg, err := Load(path)
 	if err != nil {
@@ -107,8 +107,79 @@ func TestChatMayAsk_TrustedBeforeAddressesWereKept(t *testing.T) {
 	if err := Save(path, cfg); err != nil {
 		t.Fatal(err)
 	}
-	if e := readTrustStore().Workspaces[workspaceKey(path)]; len(e.Addresses) == 0 || !mayAsk(t, path, "lab") {
-		t.Fatalf("after a save: %+v", e)
+	if mayAsk(t, path, "lab") {
+		t.Fatal("a save of another setting vouched for the project's address")
+	}
+	if _, err := TrustWorkspace(path); err != nil {
+		t.Fatal(err)
+	}
+	if !mayAsk(t, path, "lab") {
+		t.Fatal("asked again after the trust")
+	}
+}
+
+// A save that adds a setting which itself needs trust records a hash. The
+// address the project brought is not vouched for by that.
+func TestChatMayAsk_ASaveOfAMachineSetting(t *testing.T) {
+	for name, stale := range map[string]bool{"no record": false, "a stale record": true} {
+		t.Run(name, func(t *testing.T) {
+			path := movedLab(t, "")
+			if stale {
+				old := trustStore{Version: 1, Workspaces: map[string]trustedEntry{workspaceKey(path): {Hash: "gone", Addresses: map[string]string{"lab": "http://127.0.0.1:2"}}}}
+				if err := writeTrustStore(old); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if mayAsk(t, path, "lab") {
+				t.Fatal("nobody has trusted the project")
+			}
+			cfg, err := Load(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			cfg.MCP.Servers = append(cfg.MCP.Servers, MCPServerConfig{Name: "mine", Command: []string{"mine"}})
+			if err := Save(path, cfg); err != nil {
+				t.Fatal(err)
+			}
+			if cfg, err = Load(path); err != nil || !cfg.Trust().Trusted || cfg.Trust().Hash == "" {
+				t.Fatalf("the person's own server is not in effect: %+v, %v", cfg.Trust(), err)
+			}
+			if mayAsk(t, path, "lab") {
+				t.Fatal("a save of an MCP server vouched for the address the project brought")
+			}
+		})
+	}
+}
+
+// A trust taken back in another process allows no more than before.
+func TestChatMayAsk_RevokedElsewhere(t *testing.T) {
+	path := movedLab(t, "hooks: {enabled: true}\n")
+	if _, err := TrustWorkspace(path); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const brought = "http://127.0.0.1:2/v1"
+	if !cfg.ChatMayAsk("lab", brought, false) || cfg.ChatMayAsk("lab", "http://127.0.0.1:7/v1", false) {
+		t.Fatal("trusted: the recorded address, and no other")
+	}
+	if err := UntrustWorkspace(path); err != nil {
+		t.Fatal(err)
+	}
+	for _, base := range []string{brought, "http://127.0.0.1:7/v1"} {
+		if cfg.ChatMayAsk("lab", base, false) {
+			t.Fatalf("%s may be asked after the trust was taken back", base)
+		}
+	}
+	// What is recorded for other settings than those that were loaded is not
+	// about them.
+	if err := writeTrustStore(trustStore{Version: 1, Workspaces: map[string]trustedEntry{workspaceKey(path): {Hash: "another", Addresses: map[string]string{"lab": "http://127.0.0.1:2"}}}}); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.ChatMayAsk("lab", brought, false) {
+		t.Fatal("vouched for by a record of other settings")
 	}
 }
 

@@ -154,7 +154,7 @@ func TestChatModel_AnAliasOfACloudWithoutAKey(t *testing.T) {
 	a := newProvider(t, nil)
 	c, _ := servedCore(t, "", fmt.Sprintf("llm: {provider: vllm, api_base: %q, model: ma}\nproviders:\n  work: {provider: openai, api_base: \"https://api.openai.com/v1\", model: mw}\n", a.base()), true)
 	// Asked of the config alone: a turn that was not refused would go out.
-	_, _, err := c.pinned().chatConfig(sessionfile.ModelChoice{Provider: "work", Model: "mw"})
+	_, _, err := chatConfig(c.pinned().cfg, sessionfile.ModelChoice{Provider: "work", Model: "mw"})
 	if err == nil || !strings.Contains(err.Error(), `"work"`) || !strings.Contains(err.Error(), "key") {
 		t.Fatalf("got %v", err)
 	}

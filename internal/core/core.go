@@ -46,6 +46,8 @@ type Core struct {
 	configPath        string
 	llmClient         llm.Client
 	llmClientInjected bool // true when LLMClient was set via Options (test/DI mode)
+	// held hears of the helpers a chat's turn does without; nil outside one.
+	held *heldHelpers
 
 	validator *schema.Validator
 	tools     *tools.Runner

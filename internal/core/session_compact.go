@@ -90,7 +90,10 @@ func (c *Core) compactHistory(ctx context.Context, goal string, hist []llm.Messa
 		// Cancelled as the answer came: what the user asked for last wins.
 		err = ctx.Err()
 	}
-	if err != nil {
+	if err = heldFallback(err); err != nil {
+		if _, ok := protocol.AsError(err); ok {
+			return nil, err
+		}
 		return nil, protocol.NewError(protocol.ExecFailed, err.Error(), nil)
 	}
 	return compacted, nil

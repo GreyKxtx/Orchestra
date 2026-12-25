@@ -96,6 +96,9 @@ type ModelChoice struct {
 	// OwnAddress: the config had an address of its own for the provider. Should
 	// that go, the built-in address of the same name is another server.
 	OwnAddress bool `json:"own_address,omitempty"`
+	// Address stands for the address the choice was made for
+	// (config.AddressMark).
+	Address string `json:"address,omitempty"`
 }
 
 // Meta is list-picker metadata without loading full history/ui_messages.

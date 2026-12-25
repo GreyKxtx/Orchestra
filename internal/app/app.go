@@ -15,15 +15,12 @@
 package app
 
 import (
-	"fmt"
-	"strings"
 	"time"
 
 	"github.com/orchestra/orchestra/internal/agent"
 	"github.com/orchestra/orchestra/internal/config"
 	"github.com/orchestra/orchestra/internal/permission"
 	promptpkg "github.com/orchestra/orchestra/internal/prompt"
-	"github.com/orchestra/orchestra/llm"
 )
 
 // Settings is what an agent run takes from .orchestra.yml, resolved once.
@@ -177,47 +174,4 @@ func ChildOptions(s *Settings, set func(*agent.Options)) agent.Options {
 		o.PromptFamily = promptpkg.ResolvePromptFamily("", o.ModelLabel)
 	}
 	return o
-}
-
-// ClientFor builds the client for a provider and/or model named in config —
-// an agents: entry, a skill, a tier, the compaction or routing model. An empty
-// provider means the main endpoint; an empty model, the provider's own.
-//
-// Every such client carries the standby and router its config asks for
-// (llm.BuildClient), and is the project's: in the config of a chat with a model
-// of its own (config.ForChat) a name still means what it means in the files.
-// Five call sites used to build them with llm.NewClient,
-// each wrapping a different subset, so choosing a model for a skill or a
-// custom agent silently dropped the fallback the project configured.
-func ClientFor(cfg *config.ProjectConfig, provider, model string, logger *llm.Logger) (llm.Client, llm.LLMConfig, error) {
-	if cfg == nil {
-		return nil, llm.LLMConfig{}, fmt.Errorf("no project config")
-	}
-	provider = strings.TrimSpace(provider)
-	model = strings.TrimSpace(model)
-	if provider != "" || model != "" {
-		cfg = cfg.Project()
-	}
-	llmCfg := cfg.LLM
-	if provider != "" {
-		if _, ok := cfg.FindProvider(provider); !ok {
-			return nil, llm.LLMConfig{}, fmt.Errorf("provider %q not found in providers: section", provider)
-		}
-		p, err := cfg.ResolveProvider(provider)
-		if err != nil {
-			return nil, llm.LLMConfig{}, err
-		}
-		// Fail fast with an actionable message instead of letting the request
-		// bounce off the gateway as an opaque 401 ("User not found").
-		if cat, catOK := llm.FindCatalogProvider(provider); catOK && llm.KeyRequired(cat, p.APIBase) && strings.TrimSpace(p.APIKey) == "" {
-			return nil, llm.LLMConfig{}, fmt.Errorf(
-				"provider %q has no api_key configured — add it in Settings → Providers (or providers.%s.api_key in .orchestra.yml)",
-				provider, provider)
-		}
-		llmCfg = p
-	}
-	if model != "" {
-		llmCfg.Model = model
-	}
-	return llm.BuildClient(llmCfg, cfg.LLMRegistry(), logger), llmCfg, nil
 }

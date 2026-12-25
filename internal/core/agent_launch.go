@@ -327,6 +327,16 @@ func (p *turnPrep) beginsMoved(client llm.Client) {
 	}
 }
 
+// sayHeld tells the turn's client, once in a chat, that the chat's own model
+// works in the place of the named helper, which nobody has trusted.
+func (p *turnPrep) sayHeld(name, own string) {
+	if p.spec.OnEvent == nil || p.spec.Session != nil && !p.spec.Session.FirstHeld() {
+		return
+	}
+	p.spec.OnEvent(wire.NotifyAgentEvent, p.env.stamp(wire.AgentEvent{Type: wire.EventProviderSwitched,
+		Data: wire.ProviderSwitched{From: name, To: own, Reason: wire.SwitchUntrusted}}, nil))
+}
+
 // keepSwitches leaves to the chat's next turn what this one ran on.
 func (p *turnPrep) keepSwitches() {
 	if p == nil || p.spec.Session == nil || p.spec.OnEvent == nil {
@@ -390,6 +400,7 @@ func (c *Core) prepareAgentLaunch(ctx context.Context, spec agentLaunchSpec) (la
 		}
 	}()
 	p.onEvent, p.flushEvents = turnEventSink(p.spec, p.env)
+	c.held.listen(p.sayHeld)
 	c.routeTurn(p.watchSwitch(ctx), p)
 	if err := c.resolveTurnAgent(p); err != nil {
 		return nil, err
@@ -887,7 +898,7 @@ func (c *Core) compactionClientWithContext(logger *llm.Logger) (llm.Client, int)
 		return nil, 0
 	}
 	client, _, _, err := c.resolveNamedClient(provider, "", logger)
-	if err != nil || client == nil {
+	if err != nil || client == nil || client == c.llmClient { // held: the main one does it
 		return nil, 0
 	}
 	ctxTok := 0
@@ -937,14 +948,16 @@ func (c *Core) resolveNamedClient(provider, model string, logger *llm.Logger) (l
 	// resolved by name — compaction, auto-routing, every model switch from the
 	// UI — carries the same standby and router, or choosing a model silently
 	// drops what the config asked for.
-	client, used, err := app.ClientFor(c.cfg, provider, model, logger)
-	if err != nil {
+	m, err := app.ModelFor(c.cfg, c.llmClient, app.Named{Provider: provider, Model: model}, logger)
+	switch {
+	case err != nil:
 		return nil, "", "", err
+	case m.Held:
+		provider = providerLabelOf(c.cfg)
+	case provider == "":
+		provider = providerLabelOf(c.cfg.Project()) // as ModelFor has it
 	}
-	if provider == "" {
-		provider = providerLabelOf(c.cfg.Project()) // as ClientFor has it
-	}
-	return client, provider, used.Model, nil
+	return m.Client, provider, m.LLM.Model, nil
 }
 
 // tierEscalationSettings converts config → tasks settings (spec §5.5).

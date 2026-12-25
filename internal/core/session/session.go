@@ -66,6 +66,8 @@ type Session struct {
 	// switched are the fallbacks that answered in the last turn, by the provider
 	// each stands in for. Not under mu: a turn that ends does not wait for it.
 	switched atomic.Pointer[map[string]string]
+	// heldTold: the chat was told that a helper is not asked for want of trust.
+	heldTold atomic.Bool
 
 	// turn is the session's own turn state — its staging overlay and flags
 	// — made on first use by Turn. Every session used to stage into the
@@ -351,6 +353,10 @@ func (s *Session) Switched(from string) string {
 // SetSwitched replaces them all, at the end of a turn. by is the session's from
 // then on.
 func (s *Session) SetSwitched(by map[string]string) { s.switched.Store(&by) }
+
+// FirstHeld reports, once, that the chat is to be told that a helper is not
+// asked for want of trust.
+func (s *Session) FirstHeld() bool { return s.heldTold.CompareAndSwap(false, true) }
 
 // UIMessages returns a copy of the UI chat projection, a running turn's answer
 // so far included. Must be called with lock held.

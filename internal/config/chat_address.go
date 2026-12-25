@@ -29,26 +29,57 @@ func (c *ProjectConfig) ChatMayAsk(name, base string, inUse bool) bool {
 	if !c.loaded || !c.trust.Enforced {
 		return true
 	}
-	name = strings.TrimSpace(name)
-	base = scopedBase(base, name)
-	// The variables of the user's file are the user's environment's: the
-	// project's .orchestra.env has no say in them.
-	own, err := endpointConfig(os.Getenv, c.layers.global)
+	if c.vouched(name, base, inUse) {
+		return true
+	}
+	own, err := c.ownEndpoints()
 	if err != nil {
 		return false
 	}
-	if own.switchAddress(name) == base {
-		return true
-	}
-	if _, has := own.FindProvider(name); inUse && !has {
-		return true
-	}
-	e := readTrustStore().Workspaces[workspaceKey(c.layers.configPath)]
-	if e.Addresses == nil && c.trust.Trusted && c.trust.Hash != "" {
-		return true // trusted before addresses were kept
-	}
-	return e.Addresses[strings.ToLower(name)] == base
+	_, has := own.FindProvider(strings.TrimSpace(name))
+	return inUse && !has
 }
+
+// ownEndpoints are the model settings of the user's file alone. Its variables
+// are the user's environment's: the project's .orchestra.env has no say in them.
+func (c *ProjectConfig) ownEndpoints() (*ProjectConfig, error) {
+	return endpointConfig(os.Getenv, c.layers.global)
+}
+
+// vouched reports whether base is where the person has the named provider, or an
+// address they have vouched for. inUse: it is the one of the project's llm:,
+// whose address may be another than that of the entry of the same name.
+func (c *ProjectConfig) vouched(name, base string, inUse bool) bool {
+	name = strings.TrimSpace(name)
+	if base = scopedBase(base, name); base == "" {
+		return false
+	}
+	own, err := c.ownEndpoints()
+	if err != nil {
+		return false
+	}
+	if name != "" && own.switchAddress(name) == base ||
+		inUse && strings.EqualFold(name, strings.TrimSpace(own.LLM.Provider)) && scopedBase(own.LLM.APIBase, name) == base {
+		return true
+	}
+	rec := c.vouchedRecord()
+	return name != "" && rec.Addresses[strings.ToLower(name)] == base || inUse && rec.Addresses[llmsAddress] == base
+}
+
+// vouchedRecord is what the person has vouched for in this workspace, empty when
+// the record is about other settings than c was loaded with: a pull has changed
+// them, or the trust was taken back in another process.
+func (c *ProjectConfig) vouchedRecord() trustedEntry {
+	e := readTrustStore().Workspaces[workspaceKey(c.layers.configPath)]
+	if e.Hash != c.trust.Hash {
+		return trustedEntry{}
+	}
+	return e
+}
+
+// llmsAddress is the name under which trustedEntry.Addresses has the address of
+// llm: itself.
+const llmsAddress = ""
 
 // endpointConfig are the model settings of the layers, lowest first, with their
 // variables resolved.
@@ -63,7 +94,7 @@ func endpointConfig(lookup func(string) string, layers ...map[string]any) (*Proj
 }
 
 // providerAddresses is where each provider the layers name would be asked, by
-// its name in lower case.
+// its name in lower case, and llm: (llmsAddress).
 func (l configLayers) providerAddresses() (map[string]string, error) {
 	c, err := endpointConfig(envLookup(filepath.Dir(l.configPath)), l.global, l.project, l.local)
 	if err != nil {
@@ -74,6 +105,9 @@ func (l configLayers) providerAddresses() (map[string]string, error) {
 		if at := c.switchAddress(name); at != "" {
 			out[strings.ToLower(name)] = at
 		}
+	}
+	if at := scopedBase(c.LLM.APIBase, c.LLM.Provider); at != "" {
+		out[llmsAddress] = at
 	}
 	return out, nil
 }
@@ -97,18 +131,23 @@ func (c *ProjectConfig) switchAddress(name string) string {
 
 // savedAddresses is what the user vouches for once a save of theirs has moved
 // the providers from from to to: what the save changed, and what they had
-// vouched for that is still so. An address that was only there is nobody's word.
-// hash is the slice's before the save.
-func (e trustedEntry) savedAddresses(hash string, from, to map[string]string) map[string]string {
-	old := e.Addresses == nil && hash != "" && e.Hash == hash // trusted as a whole, before addresses were kept
+// vouched for that is still so. An address that was only there is nobody's word,
+// also when llm: is sent to it by choosing its provider.
+func (e trustedEntry) savedAddresses(from, to map[string]string) map[string]string {
 	out := map[string]string{}
 	for name, at := range to {
-		if old || from[name] != at || e.Addresses[name] == at {
+		if name != llmsAddress && from[name] != at || e.Addresses[name] == at {
 			out[name] = at
 		}
 	}
-	if len(out) == 0 && e.Addresses == nil {
-		return nil
+	if at := to[llmsAddress]; at != "" && from[llmsAddress] != at {
+		brought := false
+		for name, was := range from {
+			brought = brought || was == at && out[name] != at
+		}
+		if !brought {
+			out[llmsAddress] = at
+		}
 	}
 	return out
 }

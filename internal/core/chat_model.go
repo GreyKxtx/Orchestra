@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"reflect"
@@ -10,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/orchestra/orchestra/internal/app"
 	"github.com/orchestra/orchestra/internal/config"
 	"github.com/orchestra/orchestra/internal/sessionfile"
 	"github.com/orchestra/orchestra/llm"
@@ -23,9 +25,10 @@ import (
 // and whose client is that model's, so the window, the compaction, the
 // subagents, the fallback and the prices follow it without knowing of it. What
 // the config names beside llm: — an agent's model, a tier's, the fast one —
-// stays the project's (config.ForChat). The provider is taken from the config
-// by the function runtime.set_model takes it by, with the same rules for which
-// key goes to which address.
+// stays the project's (config.ForChat), and works for the chat when the person
+// has vouched for it (app.ModelFor); else the chat's own model does. The
+// provider is taken from the config by the function runtime.set_model takes it
+// by, with the same rules for which key goes to which address.
 
 const (
 	// chatLimitsTimeout bounds the ask for the window of a chat's model, which
@@ -93,6 +96,7 @@ type chatModel struct {
 	cfg      *config.ProjectConfig
 	client   llm.Client
 	limits   llm.ModelLimits
+	label    string    // the provider, as the person knows it
 	askAgain time.Time // zero: the server has answered
 }
 
@@ -151,6 +155,12 @@ func (c *Core) chosenModel(has sessionfile.ModelChoice, p SessionMessageParams) 
 	if cat, ok := llm.FindCatalogProvider(provider); ok && cat.DefaultAPIBase != "" {
 		out.OwnAddress = normaliseAPIBase(at.APIBase) != normaliseAPIBase(cat.DefaultAPIBase)
 	}
+	// The address the choice is made for is the one it would be asked at now.
+	cfg, _, err := chatConfig(project, out)
+	if err != nil {
+		return has, err
+	}
+	out.Address = config.AddressMark(provider, cfg.LLM.APIBase)
 	return out, nil
 }
 
@@ -167,6 +177,53 @@ func needsTrust(name, why string) error {
 		map[string]any{"reason": "provider_unavailable", "provider": name, "needs_trust": true})
 }
 
+// heldFallback is err, or the refusal of a turn whose provider could not be
+// reached and whose fallback may not have the chat's text.
+func heldFallback(err error) error {
+	var held *app.HeldFallbackError
+	if !errors.As(err, &held) {
+		return err
+	}
+	return protocol.NewError(protocol.InvalidParams, fmt.Sprintf("the provider %q cannot be reached. This project's file names or addresses its fallback %q, and nobody has trusted that, so nothing was sent there. Trust this project (`orchestra trust` or its settings) or choose another provider", held.Provider, held.Fallback),
+		map[string]any{"reason": "provider_unavailable", "provider": held.Provider, "fallback": held.Fallback, "needs_trust": true})
+}
+
+// heldHelpers passes on which helper a chat's view did without. The view is made
+// before the turn has somebody to tell.
+type heldHelpers struct {
+	mu   sync.Mutex
+	own  string // the chat's provider, which works in its place
+	name string // the first one
+	tell func(name, own string)
+}
+
+func (h *heldHelpers) note(name string) {
+	h.mu.Lock()
+	first := h.name == ""
+	if first {
+		h.name = name
+	}
+	tell := h.tell
+	h.mu.Unlock()
+	if first && tell != nil {
+		tell(name, h.own)
+	}
+}
+
+// listen has tell told, of what was noted before too.
+func (h *heldHelpers) listen(tell func(name, own string)) {
+	if h == nil {
+		return
+	}
+	h.mu.Lock()
+	h.tell = tell
+	name := h.name
+	h.mu.Unlock()
+	if name != "" {
+		tell(name, h.own)
+	}
+}
+
 // chatView is c with the config of a chat that made the choice and the
 // project's client: what a turn is read by before it is the session's. A choice
 // that cannot be had is refused here; nobody is asked for anything.
@@ -174,7 +231,7 @@ func (c *Core) chatView(choice sessionfile.ModelChoice) (*Core, error) {
 	if choice == (sessionfile.ModelChoice{}) {
 		return c, nil
 	}
-	cfg, _, err := c.chatConfig(choice)
+	cfg, _, err := chatConfig(c.cfg, choice)
 	if err != nil {
 		return nil, err
 	}
@@ -197,16 +254,20 @@ func (c *Core) forChat(ctx context.Context, choice sessionfile.ModelChoice, name
 	if was != nil && named {
 		_, _, moved = llm.FallbackInUse(was.client)
 	}
-	if was != nil && was.project == c.cfg && !due && !moved {
-		return c.on(was), nil
-	}
-
-	cfg, own, err := c.chatConfig(choice)
+	// Every time: what is trusted may have been changed by another process.
+	cfg, own, err := chatConfig(c.cfg, choice)
 	if err != nil {
 		return nil, err
 	}
-	m := &chatModel{project: c.cfg, cfg: cfg, from: settingsOf(cfg)}
-	if was != nil && reflect.DeepEqual(was.from, m.from) {
+	m := &chatModel{project: c.cfg, cfg: cfg, from: settingsOf(cfg), label: choice.Provider}
+	if m.label == "" {
+		m.label = providerLabelOf(cfg)
+	}
+	same := was != nil && reflect.DeepEqual(was.from, m.from)
+	if same && was.project == c.cfg && !due && !moved {
+		return c.on(was), nil
+	}
+	if same {
 		// A setting that has nothing to do with it was changed: the client
 		// stays, and with it the fallback it may have moved to.
 		m.client, m.limits, m.askAgain = was.client, was.limits, was.askAgain
@@ -234,7 +295,7 @@ func (c *Core) forChat(ctx context.Context, choice sessionfile.ModelChoice, name
 	case c.llmClientInjected:
 		m.client = c.llmClient
 	case m.client == nil:
-		m.client = llm.BuildClient(cfg.LLM, chatRegistry(cfg), c.newLLMLogger())
+		m.client = app.BuildClient(cfg, m.label, c.newLLMLogger())
 	}
 
 	return c.on(c.chats.put(choice, was, m)), nil
@@ -243,7 +304,11 @@ func (c *Core) forChat(ctx context.Context, choice sessionfile.ModelChoice, name
 // on is the view of c with m in the place of the project's llm:.
 func (c *Core) on(m *chatModel) *Core {
 	view := *c
-	view.cfg, view.llmClient = m.cfg, m.client
+	view.held = &heldHelpers{own: m.label}
+	view.cfg, view.llmClient = m.cfg.Listening(view.held.note), m.client
+	if m.from.held.Fast != "" {
+		view.held.note(m.from.held.Fast)
+	}
 	return &view
 }
 
@@ -267,8 +332,7 @@ func (c *Core) chatLimits(ctx context.Context, l config.LLMConfig) (lim llm.Mode
 // chatConfig is the project's config with the chosen model in llm:. own is
 // false when the choice is only an effort, or names what the project has: the
 // model's window is then the one the project found.
-func (c *Core) chatConfig(choice sessionfile.ModelChoice) (cfg *config.ProjectConfig, own bool, err error) {
-	project := c.cfg
+func chatConfig(project *config.ProjectConfig, choice sessionfile.ModelChoice) (cfg *config.ProjectConfig, own bool, err error) {
 	other := choice.Provider != "" && !strings.EqualFold(choice.Provider, strings.TrimSpace(project.LLM.Provider))
 	own = other || choice.Model != "" && choice.Model != strings.TrimSpace(project.LLM.Model)
 	cfg = project.ForChat(!own)
@@ -306,7 +370,25 @@ func (c *Core) chatConfig(choice sessionfile.ModelChoice) (cfg *config.ProjectCo
 			return nil, false, err
 		}
 	}
+	if choice.Provider == "" && choice.Model == "" {
+		return cfg, own, nil
+	}
+	if cfg.MovedByProject(choice.Provider, choice.Address, cfg.LLM.APIBase, !other) {
+		return nil, false, addressChanged(choice.Provider)
+	}
+	cfg.ChosenByPerson(choice.Provider)
 	return cfg, own, nil
+}
+
+// addressChanged refuses a provider that the project's file has moved since the
+// chat chose it.
+func addressChanged(name string) error {
+	called := fmt.Sprintf("the provider %q", name)
+	if name == "" {
+		called = "the project's provider"
+	}
+	return protocol.NewError(protocol.InvalidParams, called+" chosen for this chat has another address now: this project's file was changed since you chose it. Nothing was sent. Choose the provider again to accept the new address, or choose another one",
+		map[string]any{"reason": "provider_unavailable", "provider": name, "address_changed": true})
 }
 
 // takeTraits puts into l what the provider's own entry says of how its model is
@@ -354,29 +436,18 @@ func mayBeAsked(cfg *config.ProjectConfig, name string, inUse bool) error {
 	return nil
 }
 
-// chatRegistry is where the client of a chat looks up its fallback and its fast
-// model: what those have of llm: they have of the project's, not of the chat's.
-func chatRegistry(cfg *config.ProjectConfig) llm.ProviderRegistry {
-	project, named := cfg.Project(), make(map[string]llm.LLMConfig, len(cfg.Providers))
-	for name := range cfg.Providers {
-		p, ok := project.FindProvider(name)
-		if !ok { // the provider the chat has left, which llm: alone had
-			p, _ = cfg.FindProvider(name)
-		}
-		named[name] = p
-	}
-	return llm.NewProviderRegistry(cfg.LLM, named)
-}
-
 // chatSettings is what a chat's client is made of, to be compared.
 type chatSettings struct {
-	llm       config.LLMConfig
+	llm       config.LLMConfig // without what is held
+	held      app.Held
 	providers map[string]config.LLMConfig
 	tokens    []string // whose credential is a token source: functions cannot be compared
 }
 
 func settingsOf(cfg *config.ProjectConfig) chatSettings {
-	s := chatSettings{llm: cfg.Clone().LLM, providers: chatRegistry(cfg).Named}
+	reg := app.Registry(cfg)
+	s := chatSettings{providers: reg.Named}
+	s.llm, s.held = app.WithoutHeld(cfg, reg, cfg.Clone().LLM)
 	if s.llm.TokenSource != nil {
 		s.llm.TokenSource, s.tokens = nil, []string{""}
 	}

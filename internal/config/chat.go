@@ -19,7 +19,7 @@ import (
 // one. It is neither published nor saved.
 func (c *ProjectConfig) ForChat(sameModel bool) *ProjectConfig {
 	out := c.Clone()
-	out.project = c.Project()
+	out.project, out.own = c.Project(), nil
 	if sameModel {
 		return out
 	}

@@ -490,11 +490,16 @@ func (t *sessionTurn) begin() (leave func(), err error) {
 	if err != nil {
 		return nil, err
 	}
-	named := func(s *string) bool { return s != nil && strings.TrimSpace(*s) != "" }
-	c, err := t.c.pinned().forChat(t.ctx, t.choice, named(t.params.Provider) || named(t.params.Model))
+	said := func(s *string) bool { return s != nil && strings.TrimSpace(*s) != "" }
+	named := said(t.params.Provider) || said(t.params.Model)
+	c, err := t.c.pinned().forChat(t.ctx, t.choice, named)
 	if err != nil {
 		leave()
 		return nil, err
+	}
+	if named {
+		// They ask for this provider now, so that another one answers is news.
+		t.sess.SetSwitched(nil)
 	}
 	t.c = c
 	t.turn = t.sess.Turn(t.c.tools)
@@ -694,6 +699,7 @@ func (t *sessionTurn) run() error {
 	// A mode switch the user approved continues as another agent run the user
 	// did not ask for by name; a message sent during it goes as the next turn.
 	t.out, t.res, t.runErr, err = t.c.runLaunched(ctx, t.launch, t.ck, t.params.OnEvent, t.history, t.query, func() { t.sess.EndInterjections() })
+	t.runErr = heldFallback(t.runErr)
 	return err
 }
 
