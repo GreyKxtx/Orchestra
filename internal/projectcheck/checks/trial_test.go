@@ -40,6 +40,9 @@ func TestTrial(t *testing.T) {
 		o := runOn(t, c, p)
 		t.Logf("%s, revision %d, %s: %s, %d findings, %d of %d, %v; not looked at: %q, %d files; why: %q",
 			c.Sub, c.Rev, time.Since(start).Round(time.Millisecond), o.State, len(o.Findings), o.Have, o.Of, o.Counts, o.Partial, len(o.Unseen), o.Why)
+		if len(o.Unseen) > 0 {
+			t.Logf("  not looked at: %q", o.Unseen[:min(len(o.Unseen), 10)])
+		}
 		for _, f := range sample(o.Findings) {
 			at := arch.Place{}
 			if len(f.Places) > 0 {
