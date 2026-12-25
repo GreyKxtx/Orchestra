@@ -140,6 +140,19 @@ func TestBaseline_RuleSeenFirstMakesItsFindingsKnown(t *testing.T) {
 	expect(t, "it came back", got, []string{StatusKnown, StatusKnown, StatusKnown})
 }
 
+// A narrower boundary drawn over one that was met does not make old what came
+// in between.
+func TestBaseline_AnOverlappingBoundaryHidesNothingNew(t *testing.T) {
+	outer, inner := Boundary{From: "web", To: "store"}, Boundary{From: "web/admin", To: "store"}
+	_, b := check(graph("web/a>store/b"), Baseline{}, outer)
+	g := graph("web/a>store/b", "web/admin/x>store/b")
+	for _, deny := range [][]Boundary{{outer}, {outer, inner}, {inner, outer}, {outer}} {
+		var got []string
+		got, b = check(g, b, deny...)
+		expect(t, "statuses", got, []string{StatusKnown, StatusNew})
+	}
+}
+
 func TestBaseline_MeetKeepsWhatWasAccepted(t *testing.T) {
 	deny := Boundary{From: "web", To: "store"}
 	fs := Analyze(graph("web/a>store/b"), Rules{Deny: []Boundary{deny}})

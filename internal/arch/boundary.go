@@ -103,7 +103,7 @@ func NewCrossings(before, after []Dep, deny []Boundary) []Crossing {
 	return out
 }
 
-// MeetBoundaries makes known what crosses a boundary the baseline has not met:
+// MeetBoundaries makes known what crosses only boundaries the baseline has not met:
 // it was there before the rule was. The boundaries are then those of deny, so
 // one that was taken away is met again when it comes back. now are the
 // findings of a check that looked at all of the boundaries. The second result
@@ -118,9 +118,14 @@ func (b Baseline) MeetBoundaries(now []Finding, deny []Boundary) (Baseline, bool
 	if slices.Equal(all, b.Boundaries) {
 		return b, false
 	}
+	// What crosses one that was met too was found then, or came after.
+	met := slices.DeleteFunc(slices.Clone(deny), func(d Boundary) bool { return !slices.Contains(b.Boundaries, d.ID()) })
 	b.Findings = slices.Clone(b.Findings)
 	for _, f := range now {
-		if f.Boundary == nil || slices.Contains(b.Boundaries, f.Boundary.ID()) ||
+		if f.Kind != KindBoundary {
+			continue
+		}
+		if _, crossed := Crossed(f.Units[0], f.Units[1], met); crossed ||
 			slices.ContainsFunc(b.Findings, func(k Known) bool { return k.ID == f.ID }) {
 			continue
 		}
