@@ -91,13 +91,13 @@ type callSite struct {
 // symbolRef is a symbol a call may mean.
 type symbolRef struct {
 	id         int64
-	fqn        string
+	fqn, short string
 	path, lang string
 }
 
 // linker finds the symbol a call names by its bare name, which is all the
 // parser has for a call to another file (Go's are named in full, except a
-// call through a variable). It remembers what it looked up: one linker is for
+// call on something, x.Name()). It remembers what it looked up: one linker is for
 // one pass, during which the nodes do not change.
 type linker struct {
 	byName, byPackage, byFile *sql.Stmt
@@ -109,7 +109,7 @@ type linker struct {
 type lookup struct{ pkg, file, name string }
 
 func newLinker(ctx context.Context, q queryer) (*linker, error) {
-	const sel = `SELECT id, fqn, (SELECT path FROM files WHERE id = nodes.file_id), (SELECT language FROM files WHERE id = nodes.file_id)
+	const sel = `SELECT id, fqn, short_name, (SELECT path FROM files WHERE id = nodes.file_id), (SELECT language FROM files WHERE id = nodes.file_id)
 		FROM nodes WHERE kind NOT IN ('package', 'element', 'style') AND `
 	// A method's short name is "Type.method". Not LIKE: it is blind to case,
 	// and an underscore in the name would match any letter.
@@ -158,9 +158,13 @@ func (l *linker) resolve(ctx context.Context, name string, site callSite) (*symb
 	}
 	inPackage := ofFamily(refs, site.lang)
 	if site.lang == "go" {
-		// A call through a variable: a method of a type the parser does not
-		// know. Every command is a package main; the directory tells them apart.
-		return only(inPackage, func(r symbolRef) bool { return parentDir(r.path) == parentDir(site.path) }), nil
+		// A call on something: a method of a type the parser does not know. A
+		// function is called by its full name, which is the bare one only where
+		// its package has none. Every command is a package main; the directory
+		// tells them apart.
+		return only(inPackage, func(r symbolRef) bool {
+			return (strings.Contains(r.short, ".") || r.fqn == name) && parentDir(r.path) == parentDir(site.path)
+		}), nil
 	}
 	if refs, err = l.look(ctx, lookup{name: name}); err != nil {
 		return nil, err
@@ -244,7 +248,7 @@ func scanSymbols(rows *sql.Rows, err error) ([]symbolRef, error) {
 	var out []symbolRef
 	for rows.Next() {
 		var r symbolRef
-		if err := rows.Scan(&r.id, &r.fqn, &r.path, &r.lang); err != nil {
+		if err := rows.Scan(&r.id, &r.fqn, &r.short, &r.path, &r.lang); err != nil {
 			return nil, err
 		}
 		out = append(out, r)
@@ -337,6 +341,12 @@ func webModule(p string) string {
 		return pathStem(p)
 	}
 	return p
+}
+
+// isExternal reports an edge to outside the project, when it has no target. A
+// bare name in Go is a method's, never a builtin's: x.close().
+func isExternal(e Edge, lang, modulePath string) bool {
+	return e.IsExternal || (lang != "go" || qualified(e.TargetFQN)) && isExternalTarget(e.TargetFQN, modulePath)
 }
 
 func isExternalTarget(fqn, modulePath string) bool {

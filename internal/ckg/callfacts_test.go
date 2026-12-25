@@ -69,6 +69,104 @@ func TestCallLinks_GoAndTypeScript(t *testing.T) {
 	}
 }
 
+// What is called on a field, a result, an index or a variable may be a method
+// of any type: it is never to the function of its name beside it, to the
+// package's own method only by name, and what is not found has no package.
+func TestCallLinks_AGoCallOnSomethingIsNotSure(t *testing.T) {
+	_, _, orch := indexTree(t, map[string]string{
+		"go.mod":     "module ex.com/m\n",
+		"a/close.go": "package a\n\nimport \"io\"\n\ntype C struct{ in io.Closer }\n\nfunc (c *C) clear() { c.in.Close() }\n\nfunc (c *C) Close() {}\n\nfunc viaVar(x io.Closer) { x.Close() }\n\nfunc plain(Close func()) { Close() }\n",
+		"b/b.go": `package b
+
+import (
+	"net/http"
+
+	"ex.com/m/k"
+	"github.com/x/y"
+)
+
+type T struct{}
+
+func (T) Save()  {}
+func (T) flush() {}
+func (T) errs()  {}
+
+type box struct {
+	T
+	t T
+}
+
+func Load() {}
+
+func field(b box)            { b.t.Load(); b.t.Save(); b.T.Save() }
+func result()                { k.New().Load(); mk().Save(); http.DefaultClient.Do(nil) }
+func index(l []T)            { l[0].Load(); l[0].Save() }
+func paren(p *T)             { (*p).Load(); (*p).Save() }
+func embedded(b box)         { b.Save(); b.Load() }
+func variable(l any)         { l.Load(); l.Gone() }
+func own()                   { Load() }
+func both(b box)             { Load(); b.t.Load() }
+func expression(t T)         { T.Save(t) }
+func small(b box)            { b.t.flush(); b.t.close() }
+func hidden(errs k.L, f func()) { errs.Add(); f() }
+func outside()               { y.Far(); http.Get("") }
+`,
+		"b/c.go": "package b\n\nfunc (box) close() {}\n\nfunc mk() T { return T{} }\n",
+		"k/k.go": "package k\n\ntype L struct{}\n\nfunc New() L { return L{} }\n",
+	})
+	var got []string
+	for _, l := range callLinks(t, context.Background(), orch) {
+		if strings.Contains(l, " calls ") {
+			got = append(got, strings.NewReplacer("ex.com/m/", "", " (a/close.go)", "", " (b/b.go)", "").Replace(l))
+		}
+	}
+	want := []string{
+		"a.C.clear calls a.C.Close, linked, by name",
+		"a.viaVar calls a.C.Close, linked, by name",
+		"a.plain calls Close",
+		"b.field calls Load",
+		"b.field calls b.T.Save, linked, by name",
+		"b.result calls Do",
+		"b.result calls Load",
+		"b.result calls b.T.Save, linked, by name",
+		"b.result calls b.mk (b/c.go), linked",
+		"b.result calls k.New (k/k.go), linked",
+		"b.index calls Load",
+		"b.index calls b.T.Save, linked, by name",
+		"b.paren calls Load",
+		"b.paren calls b.T.Save, linked, by name",
+		"b.embedded calls Load",
+		"b.embedded calls b.T.Save, linked, by name",
+		"b.variable calls Gone",
+		"b.variable calls Load",
+		"b.own calls b.Load, linked",
+		"b.both calls Load",
+		"b.both calls b.Load, linked",
+		"b.expression calls b.T.Save, linked, by name",
+		"b.small calls b.T.flush, linked, by name",
+		"b.small calls b.box.close (b/c.go), linked, by name",
+		"b.hidden calls Add",
+		"b.hidden calls f",
+		"b.outside calls github.com/x/y.Far",
+		"b.outside calls net/http.Get, external",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// Without a module the files at the root have no package name, and a plain
+// call there is a bare name too: it still finds its function.
+func TestCallLinks_GoWithoutAModule(t *testing.T) {
+	_, _, orch := indexTree(t, map[string]string{
+		"a.go": "package main\n\nfunc main() { help() }\n",
+		"b.go": "package main\n\nfunc help() {}\n",
+	})
+	if got := callLinks(t, context.Background(), orch); !slices.Equal(got, []string{"main (a.go) calls help (b.go), linked, by name"}) {
+		t.Errorf("%q", got)
+	}
+}
+
 func TestSymbolSpans_OfTheProject(t *testing.T) {
 	_, _, orch := indexTree(t, callFactsTree)
 	spans, err := orch.SymbolSpans(context.Background())

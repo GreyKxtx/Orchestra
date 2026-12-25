@@ -200,14 +200,14 @@ func TestImpact_ACallTiedToAnotherOfTheName(t *testing.T) {
 		files, possible, not []string
 	}{
 		{"through a variable", "k/k.go", "Save() {}", "Save() { println() }", nil, []string{"1 calls variable/v.go: V"}, nil},
-		{"through a field", "k/k.go", "Load() {}", "Load() { println() }", nil, []string{"1 calls field/f.go"}, nil},
+		{"through a field", "k/k.go", "Load() {}", "Load() { println() }", nil, []string{"1 calls field/f.go: F"}, nil},
 		{"where nothing says whose it is", "k/k.go", "Far() {}", "Far() { println() }", nil, nil, []string{NotFollowedCallsByName}},
 		{"through a field declared in another file", "k/k.go", "Held() {}", "Held() { println() }", nil, nil, []string{NotFollowedCallsByName}},
 		{"nobody: they call a function of their own", "k/k.go", "Own() {}", "Own() { println() }", nil, nil, nil},
 		{"a function and a method of one name", "k/k.go", "Twin() {}\n\nfunc Twin() {}", "Twin() { println() }\n\nfunc Twin() { println() }", nil,
 			[]string{"1 calls twin/m/m.go: M", "1 imports twin/v.go"}, nil},
 		{"a method that calls what changed", "up/base/b.go", "Base() {}", "Base() { println() }", []string{"1 calls up/q/q.go: Q.Upper"},
-			[]string{"2 calls up/r/r.go: R", "2 calls up/s/s.go"}, []string{NotFollowedCallersAsValues}},
+			[]string{"2 calls up/r/r.go: R", "2 calls up/s/s.go: S"}, []string{NotFollowedCallersAsValues}},
 		{"in TypeScript", "web/c.ts", "m() {}", "m() { return 1 }", nil, []string{"1 calls web/u.ts: u"}, nil},
 		{"in TypeScript, a function through the module", "web/c.ts", "run() {}", "run() { return 1 }", nil, []string{"1 calls web/all.ts: a"}, []string{NotFollowedCallsByName}},
 		{"in Python", "c.py", "pass", "return 1", nil, []string{"1 calls u.py: u"}, nil},

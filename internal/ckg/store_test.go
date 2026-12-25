@@ -114,9 +114,9 @@ func TestSaveFileNodesResolvesUniqueShortNameCallTarget(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
 
-	// First index target symbol B.
+	// First index target symbol B: a function is called by its full name.
 	nodesB := []Node{
-		{FQN: "ex/foo.B", ShortName: "B", Kind: "func", LineStart: 1, LineEnd: 3},
+		{FQN: "ex/foo.T.B", ShortName: "T.B", Kind: "method", LineStart: 1, LineEnd: 3},
 	}
 	if err := s.SaveFileNodes(ctx, "b.go", "h1", "go", "ex", "foo", nodesB, nil); err != nil {
 		t.Fatalf("save B: %v", err)
@@ -142,8 +142,8 @@ func TestSaveFileNodesResolvesUniqueShortNameCallTarget(t *testing.T) {
 	if targetID == nil {
 		t.Fatal("expected target_id resolved for unique short_name, got NULL")
 	}
-	if targetFQN != "ex/foo.B" {
-		t.Fatalf("target_fqn = %q, want ex/foo.B", targetFQN)
+	if targetFQN != "ex/foo.T.B" {
+		t.Fatalf("target_fqn = %q, want ex/foo.T.B", targetFQN)
 	}
 }
 

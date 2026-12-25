@@ -464,7 +464,7 @@ func (b *overlayBuild) addFile(ctx context.Context, p parsedFile) error {
 			continue
 		}
 		if _, err := b.conn.ExecContext(ctx, `INSERT OR IGNORE INTO temp.ov_file_imports (file_id, target_fqn, is_external) VALUES (?, ?, ?)`,
-			id, e.TargetFQN, e.IsExternal || isExternalTarget(e.TargetFQN, p.module)); err != nil {
+			id, e.TargetFQN, isExternal(e, p.lang, p.module)); err != nil {
 			return err
 		}
 	}
@@ -700,7 +700,7 @@ func (b *overlayBuild) addEdges(ctx context.Context, l *linker) error {
 				}
 			}
 			ext := 0
-			if targetID == nil && (e.IsExternal || isExternalTarget(targetFQN, p.module)) {
+			if targetID == nil && isExternal(e, p.lang, p.module) {
 				ext = 1
 			}
 			if _, err := add.ExecContext(ctx, sourceID, targetID, targetFQN, e.Relation, ext, calledAs); err != nil {

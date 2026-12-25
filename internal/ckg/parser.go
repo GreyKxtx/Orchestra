@@ -257,18 +257,22 @@ func parseGoFile(_ context.Context, fc *fileCtx, root *sitter.Node) ([]Node, []E
 	for _, q := range callQueriesFor(".go") {
 		fc.each(root, q, func(captured map[string]*sitter.Node) {
 			calledName := captured["called_name"].Content(fc.src)
-			operand := ""
-			if o := captured["operand"]; o != nil && o.Type() == "identifier" {
-				operand = o.Content(fc.src)
-			}
-			if operand == "" && goBuiltins[calledName] {
+			on := captured["operand"]
+			if on == nil && goBuiltins[calledName] {
 				return
 			}
 			sourceFQN := findEnclosingFQN(nodes, captured["call"])
 			if sourceFQN == "" {
 				return
 			}
-			tgt, ext := qualifyGoRef(calledName, operand, importMap, pkgFQN, local, fc.modulePath)
+			// What is called on a field, a result or an index, x.y.Name(), is a
+			// method of a type not known here, as on a variable: its bare name.
+			tgt, ext := calledName, false
+			if on == nil {
+				tgt, ext = qualifyGoRef(calledName, "", importMap, pkgFQN, local, fc.modulePath)
+			} else if on.Type() == "identifier" {
+				tgt, ext = qualifyGoRef(calledName, on.Content(fc.src), importMap, pkgFQN, local, fc.modulePath)
+			}
 			edges = append(edges, Edge{SourceFQN: sourceFQN, TargetFQN: tgt, Relation: "calls", IsExternal: ext})
 		})
 	}
@@ -801,15 +805,11 @@ func defaultImportAlias(importPath string) string {
 	return base
 }
 
-func localNameIndex(nodes []Node) map[string]string {
-	out := make(map[string]string, len(nodes))
+func localNameIndex(nodes []Node) map[string]Node {
+	out := make(map[string]Node, len(nodes))
 	for _, n := range nodes {
-		if n.Kind == "package" || n.ShortName == "" {
-			continue
-		}
-		out[n.ShortName] = n.FQN
-		if i := strings.LastIndex(n.ShortName, "."); i >= 0 {
-			out[n.ShortName[i+1:]] = n.FQN
+		if n.Kind != "package" && n.ShortName != "" {
+			out[n.ShortName] = n
 		}
 	}
 	return out
@@ -826,10 +826,10 @@ func isGoExternalImport(importPath, modulePath string) bool {
 // qualifyGoRef maps a call/type identifier (+ optional selector operand) to a
 // best-effort FQN. Unresolved method-on-variable calls stay as the short name
 // for phase-2 unique linking.
-func qualifyGoRef(name, operand string, imports map[string]string, pkgFQN string, local map[string]string, modulePath string) (string, bool) {
+func qualifyGoRef(name, operand string, imports map[string]string, pkgFQN string, local map[string]Node, modulePath string) (string, bool) {
 	if operand == "" {
-		if fqn, ok := local[name]; ok {
-			return fqn, false
+		if n, ok := local[name]; ok {
+			return n.FQN, false
 		}
 		if goBuiltins[name] {
 			return name, true
@@ -843,16 +843,16 @@ func qualifyGoRef(name, operand string, imports map[string]string, pkgFQN string
 		fqn := path + "." + name
 		return fqn, isGoExternalImport(path, modulePath)
 	}
-	if fqn, ok := local[operand+"."+name]; ok {
-		return fqn, false
+	if n, ok := local[operand+"."+name]; ok {
+		return n.FQN, false
 	}
-	if typeFQN, ok := local[operand]; ok {
-		return typeFQN + "." + name, false
+	if n, ok := local[operand]; ok && n.Kind != "func" {
+		return n.FQN + "." + name, false
 	}
 	return name, false
 }
 
-func scanGoInstantiates(fc *fileCtx, root *sitter.Node, nodes []Node, imports map[string]string, pkgFQN string, local map[string]string) []Edge {
+func scanGoInstantiates(fc *fileCtx, root *sitter.Node, nodes []Node, imports map[string]string, pkgFQN string, local map[string]Node) []Edge {
 	var edges []Edge
 	for _, q := range goInstantiateQueries {
 		fc.each(root, q, func(captured map[string]*sitter.Node) {

@@ -69,26 +69,19 @@ func isModuleFile(rel string) bool {
 // ---- calls that have only a name ----
 
 // impactByNameQuery finds the calls to the names it is given, as a JSON list,
-// that no symbol was found for, and those tied to a symbol of that name: the
-// only one on the caller's side, by called_as, or, for a call through a field,
-// the function of the caller's own Go package. Those come with their target.
+// that no symbol was found for, and those tied to the only symbol of that name
+// on the caller's side, which come with it.
 const impactByNameQuery = `
 	WITH want(name) AS (SELECT value FROM json_each(?1))
 	SELECT c.name, c.target, n.short_name, f.path, f.language, COALESCE(f.package, '')
 	FROM (
-		SELECT w.name, e.source_id, '' AS target, 'open' AS how, e.is_external FROM want w CROSS JOIN edges e ON e.target_fqn = w.name
+		SELECT w.name, e.source_id, '' AS target, e.is_external FROM want w CROSS JOIN edges e ON e.target_fqn = w.name
 		 WHERE e.target_id IS NULL AND e.relation IN ('calls', 'instantiates')
 		UNION ALL
-		SELECT w.name, e.source_id, e.target_fqn, 'tied', 0 FROM want w CROSS JOIN edges e ON e.called_as = w.name
+		SELECT w.name, e.source_id, e.target_fqn, 0 FROM want w CROSS JOIN edges e ON e.called_as = w.name
 		 WHERE e.target_id IS NOT NULL AND e.relation IN ('calls', 'instantiates')
-		UNION ALL
-		SELECT w.name, e.source_id, e.target_fqn, 'package', 0 FROM want w CROSS JOIN edges e ON e.target_fqn = w.name
-		 WHERE e.target_id IS NOT NULL AND e.called_as IS NULL AND e.relation = 'calls'
 	) c CROSS JOIN nodes n ON n.id = c.source_id CROSS JOIN files f ON f.id = n.file_id
-	WHERE CASE c.how
-		WHEN 'open' THEN c.is_external = 0 OR f.language <> 'go'
-		WHEN 'package' THEN f.language = 'go' AND f.package_fqn <> '' AND substr(c.name, 1, length(f.package_fqn) + 1) = f.package_fqn || '.'
-		ELSE 1 END
+	WHERE c.is_external = 0 OR f.language <> 'go'
 	ORDER BY f.path, n.line_start, n.fqn, c.target`
 
 // namedCall is a call that has the name of a symbol asked for, and nothing says
@@ -160,16 +153,7 @@ func (w *impactWalk) namedCalls(ctx context.Context, level []impactCaller, seen 
 	if len(byName) == 0 {
 		return nil, ctx.Err()
 	}
-	names := map[string]string{} // as a call has it → the bare one
-	for name, symbols := range byName {
-		names[name] = name
-		if slices.ContainsFunc(symbols, func(s impactCaller) bool { return isGo(s.file) }) {
-			for _, pkg := range w.goNames {
-				names[pkg+"."+name] = name // how a call through a field, x.y.Name(), is written down
-			}
-		}
-	}
-	list, err := json.Marshal(slices.Sorted(maps.Keys(names)))
+	list, err := json.Marshal(slices.Sorted(maps.Keys(byName)))
 	if err != nil {
 		return nil, err
 	}
@@ -181,17 +165,14 @@ func (w *impactWalk) namedCalls(ctx context.Context, level []impactCaller, seen 
 	var calls []namedCall
 	for rows.Next() {
 		var c namedCall
-		var as, target string
-		if err := rows.Scan(&as, &target, &c.caller, &c.file, &c.lang, &c.pkg); err != nil {
+		var target string
+		if err := rows.Scan(&c.name, &target, &c.caller, &c.file, &c.lang, &c.pkg); err != nil {
 			return nil, err
 		}
 		if w.diff.paths[c.file] || seen[target] {
 			continue
 		}
-		c.name, c.tied = names[as], target != ""
-		if c.tied && as != c.name {
-			c.caller = "" // it may be the one that calls the function
-		}
+		c.tied = target != ""
 		calls = append(calls, c)
 	}
 	return calls, rows.Err()
@@ -254,23 +235,18 @@ func (w *impactWalk) readFiles(ctx context.Context) error {
 		}
 	}
 	w.packages = map[string]string{}
-	goNames := map[string]bool{}
-	rows, err := w.o.store.q(ctx).QueryContext(ctx, `SELECT path, language, COALESCE(package, ''), COALESCE(package_fqn, '') FROM files`)
+	rows, err := w.o.store.q(ctx).QueryContext(ctx, `SELECT path, COALESCE(package, '') FROM files`)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var file, lang, pkg, fqn string
-		if err := rows.Scan(&file, &lang, &pkg, &fqn); err != nil {
+		var file, pkg string
+		if err := rows.Scan(&file, &pkg); err != nil {
 			return err
 		}
 		w.packages[file] = pkg
-		if lang == "go" {
-			goNames[fqn] = true
-		}
 	}
-	w.goNames = slices.Sorted(maps.Keys(goNames))
 	return rows.Err()
 }
 

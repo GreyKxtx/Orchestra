@@ -15,18 +15,24 @@ type SymbolSpan struct {
 // project. What is called outside any symbol, as a file is loaded, is none.
 type CallLink struct {
 	From, FromFile string // the symbol that calls
-	// To is the target's full name when it is Linked, and else what is known of
-	// it: a name with its package, or only the bare one.
+	// To is the target's full name when it is Linked. Else it is the name with
+	// the package, where the caller's text says which one it is, and the bare
+	// name where it does not: a call on a variable, a field or a result, and all
+	// that is not Linked in the languages other than Go, imported or not.
 	To       string
 	ToFile   string // "" when it is not Linked
 	Relation string // "calls" | "instantiates"
-	External bool   // it is outside the project
-	Linked   bool   // it is a symbol of the project
-	// ByName: it is Linked because its bare name fits one symbol alone on the
-	// caller's side. All calls in the languages other than Go are such, and in Go
-	// those of a method. A plain call of a function is right; a call on a
-	// variable may be to another of the name, and the graph does not say which
-	// of the two it is: a target that is a method is a guess.
+	// External: it is of Go's standard library. A call to another module is not
+	// marked, and in the other languages the mark says nothing.
+	External bool
+	Linked   bool // it is a symbol of the project
+	// ByName: it is Linked by its name, and may be to another symbol of that
+	// name. In Go these are all the links to a method, whose type is not worked
+	// out, and one that is not ByName names its function or type in full. In the
+	// other languages all links are such but for a call that names its module
+	// (Elixir's Mod.name): a plain call is mostly right, one on something is a
+	// guess, and only the target's kind (SymbolSpans) tells: a method is called
+	// on something.
 	ByName bool
 }
 
@@ -41,15 +47,24 @@ func (o *Orchestrator) SymbolSpans(ctx context.Context) ([]SymbolSpan, error) {
 		})
 }
 
+// calledName is what a call's target is known by. The parser gives a plain Go
+// call the name its own package would have for it. When there is none, it is a
+// variable or a type's promoted method, and the package says nothing: the bare
+// name is what is after the last dot.
+const calledName = `CASE WHEN sf.language = 'go' AND e.target_id IS NULL AND substr(e.target_fqn, 1, length(sf.package_fqn) + 1) = sf.package_fqn || '.'
+	THEN substr(e.target_fqn, length(rtrim(e.target_fqn, replace(e.target_fqn, '.', ''))) + 1) ELSE e.target_fqn END`
+
 // CallLinks lists the calls the graph has, by the caller's file and line. A
-// caller that calls a target many times has one.
+// caller that calls a target many times has one, without the lines of the calls.
 func (o *Orchestrator) CallLinks(ctx context.Context) ([]CallLink, error) {
 	return callFacts(ctx, o.store, "call links", `
-		SELECT s.fqn, sf.path, e.target_fqn, COALESCE(tf.path, ''), e.relation, e.is_external, t.id IS NOT NULL, t.id IS NOT NULL AND e.called_as IS NOT NULL
+		SELECT s.fqn, sf.path, `+calledName+` AS called, COALESCE(tf.path, ''), e.relation, e.is_external, t.id IS NOT NULL,
+			t.id IS NOT NULL AND (e.called_as IS NOT NULL OR sf.language = 'go' AND t.kind = 'method')
 		FROM edges e JOIN nodes s ON s.id = e.source_id JOIN files sf ON sf.id = s.file_id
 		LEFT JOIN nodes t ON t.id = e.target_id LEFT JOIN files tf ON tf.id = t.file_id
 		WHERE e.relation IN ('calls', 'instantiates')
-		ORDER BY sf.path, s.line_start, s.fqn, e.target_fqn, e.relation`,
+		GROUP BY s.id, called, e.relation, t.id
+		ORDER BY sf.path, s.line_start, s.fqn, called, e.relation, tf.path`,
 		func(c *CallLink) []any {
 			return []any{&c.From, &c.FromFile, &c.To, &c.ToFile, &c.Relation, &c.External, &c.Linked, &c.ByName}
 		})

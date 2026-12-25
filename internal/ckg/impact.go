@@ -152,7 +152,6 @@ type impactWalk struct {
 	possible  map[string]*ImpactFile
 	packages  map[string]string          // of every file
 	pages     map[string][]string        // script or stylesheet → the pages that load it
-	goNames   []string                   // the Go packages' full names
 	importsGo map[string]map[string]bool // directory → the files that import the package in it
 	imports   map[string][]string        // file → the files that import it, but for Go
 	through   map[string]map[string]int

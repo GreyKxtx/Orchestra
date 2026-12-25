@@ -396,7 +396,7 @@ func (s *Store) migrate() error {
 // and stylesheets, React classNames): the schema is the same, but a graph made
 // by the older parser lacks what the new one would add, and an unchanged file
 // is otherwise never parsed again.
-const ParserVersion = 4
+const ParserVersion = 5
 
 // ensureParserVersion clears every file's stamp once when the graph was made
 // by another parser version, so the next pass hashes and parses each file
@@ -857,7 +857,7 @@ func (s *Store) saveFile(ctx context.Context, f parsedFile) error {
 			}
 			if f.ofPackage(e) {
 				// The package's edge, not this file's alone: step 5.
-				external := e.IsExternal || isExternalTarget(e.TargetFQN, modulePath)
+				external := isExternal(e, f.lang, modulePath)
 				if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO file_imports (file_id, target_fqn, is_external) VALUES (?, ?, ?)`,
 					fileID, e.TargetFQN, external); err != nil {
 					return fmt.Errorf("insert import %s→%s: %w", e.SourceFQN, e.TargetFQN, err)
@@ -869,7 +869,7 @@ func (s *Store) saveFile(ctx context.Context, f parsedFile) error {
 				return err
 			}
 			ext := 0
-			if targetID == nil && (e.IsExternal || isExternalTarget(e.TargetFQN, modulePath)) {
+			if targetID == nil && isExternal(e, f.lang, modulePath) {
 				ext = 1
 			}
 			if _, err := ins.ExecContext(ctx, sourceID, targetID, e.TargetFQN, e.Relation, ext); err != nil {
