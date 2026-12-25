@@ -69,6 +69,7 @@
 
   /** @param {string} projectId */
   function forgetProjectState(projectId) {
+    if (perProject.has(projectId)) forgetAsks(projectId, () => true);
     perProject.delete(projectId);
     forgetTurnRecords(projectId);
   }

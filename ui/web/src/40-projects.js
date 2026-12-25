@@ -459,7 +459,7 @@
         st.activeChildren.clear();
         st.turnSessionId = "";
         postTurnAccess();
-        st.asks = [];
+        forgetAsks(id, () => true);
         showAsk(id);
         forgetTurnRecords(id);
         st.status = "idle";

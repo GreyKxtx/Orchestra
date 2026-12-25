@@ -59,7 +59,7 @@ function withoutNodes(value) {
     const into = Array.isArray(v) ? [] : {};
     copies.set(v, into);
     Object.setPrototypeOf(into, Object.getPrototypeOf(v));
-    for (const key of Object.keys(v)) Object.defineProperty(into, key, { value: copy(v[key]), writable: true, enumerable: true, configurable: true });
+    for (const key of Reflect.ownKeys(v)) if (Object.prototype.propertyIsEnumerable.call(v, key)) Object.defineProperty(into, key, { value: copy(v[key]), writable: true, enumerable: true, configurable: true });
     if (Array.isArray(v)) into.length = v.length;
     return into;
   };

@@ -107,7 +107,7 @@
         text.innerHTML = renderMarkdownToHtml(planText());
         box.append(text);
       }
-      if (mending) {
+      if (mending || askState.begun) {
         // A no in the core's own words comes first: "yes, but…" would be read
         // as a yes, and a single word would be lost.
         box.append(ownWords(i18n("stage.plan_what"), (words) => answerQuestion(words ? no + ". " + words : no)));
@@ -456,6 +456,7 @@
     /** What takes the focus of a question. For a permission, the refusal: a yes is not given by the way. */
     function first() {
       if (stage !== "ask" && stage !== "plan") return null;
+      if (askState.begun) return body.querySelector(".sg-own input");
       return body.querySelector(".sg-options button") || body.querySelector(".sg-own input") || body.querySelector(".sg-acts button");
     }
 

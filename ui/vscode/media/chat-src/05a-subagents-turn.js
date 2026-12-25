@@ -285,6 +285,15 @@
     resetTurnState();
   }
 
+  /** A line about the turn is due under what stands now; the same answer goes on below it. */
+  function endAnswerPart() {
+    commitPreToolText();
+    finalizeReasoningSummary();
+    settleToolTrace();
+    if (assistantTurnInner && !assistantTurnInner.firstElementChild) assistantTurn?.remove();
+    assistantTurn = assistantTurnInner = toolTraceEl = null;
+  }
+
   // Housekeeping the core tells of in words of its own: news, not a failure.
   // The rest of a turn's notices are what went wrong, in the core's words.
   const NOTICE_LINES = [
@@ -316,11 +325,7 @@
     }
     turnNotices.add(text);
     // It happened after what stands above it, and the answer goes on below.
-    commitPreToolText();
-    finalizeReasoningSummary();
-    settleToolTrace();
-    if (assistantTurnInner && !assistantTurnInner.firstElementChild) assistantTurn?.remove();
-    assistantTurn = assistantTurnInner = toolTraceEl = null;
+    endAnswerPart();
     const known = NOTICE_LINES.find(([start]) => text.startsWith(start));
     const moved = /^mode: (\S+) → (\S+)$/.exec(text);
     if (stageView && kind === "error" && !known) return drawBrokenOff(text);

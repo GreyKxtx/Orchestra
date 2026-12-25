@@ -1092,6 +1092,9 @@
     return String(p || "").trim().replace(/\\/g, "/").replace(/^\.\//, "");
   }
 
+  /** What is being settled now: a second press for the same waits for the first one's answer. */
+  const settling = new Set();
+
   /**
    * Settle edits waiting for review. The renderer sends back whose edits its
    * bar was showing: by the time the click arrives here the person can be in
@@ -1113,6 +1116,9 @@
     const method = apply ? "session.apply_pending" : "session.discard_pending";
     const only = Array.isArray(msg.paths) ? msg.paths.filter((p) => String(p || "").trim()) : [];
     const say = chatNow();
+    const key = JSON.stringify([projectId, sessionId, method, only]);
+    if (settling.has(key)) return;
+    settling.add(key);
     let r;
     try {
       // backup asks the applier for .orchestra.bak. The same call in VS Code
@@ -1135,6 +1141,8 @@
       }
       say({ type: "systemNote", text: actionFailed(i18n(apply ? "web.do_apply" : "web.do_discard"), err) });
       return;
+    } finally {
+      settling.delete(key);
     }
     if (!r) {
       return;

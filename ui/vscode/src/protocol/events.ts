@@ -396,9 +396,12 @@ export type HostToWebview =
       askId?: number | string;
       elsewhere?: boolean;
     }
-  | { type: "questionAsk"; questions: QuestionItemPayload[]; askId?: number | string }
-  /** Nobody waits for the answer any more: the turn that asked was stopped. */
-  | { type: "asksDropped" }
+  | { type: "questionAsk"; questions: QuestionItemPayload[]; askId?: number | string; sessionId?: string }
+  /**
+   * The question leaves the screen: its chat was left, and it still waits. With
+   * askIds nobody waits for these any more, on the screen or not.
+   */
+  | { type: "asksDropped"; askIds?: Array<number | string> }
   | { type: "error"; message: string }
   | { type: "turnStart" }
   /** The turns running now, in whichever chat: said when one starts or ends, and when another chat is opened. */

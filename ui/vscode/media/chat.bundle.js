@@ -228,6 +228,7 @@
       "tool.refused": "you refused",
       "tool.skipped": "skipped",
       "tool.stopped": "stopped",
+      "question.words_kept": "The question was withdrawn. The answer you had begun is in the message field.",
       "tool.body.stopped": "Stopped before it gave a result",
       "time.ms": "{n}ms",
       "todos.none": "the list is empty",
@@ -1819,6 +1820,7 @@
       "tool.refused": "вы запретили",
       "tool.skipped": "пропущено",
       "tool.stopped": "остановлено",
+      "question.words_kept": "Вопрос снят. Ваш начатый ответ — в поле сообщения.",
       "tool.body.stopped": "Вызов остановлен, результата нет",
       "time.ms": "{n} мс",
       "todos.none": "список пуст",
@@ -5810,6 +5812,15 @@
     resetTurnState();
   }
 
+  /** A line about the turn is due under what stands now; the same answer goes on below it. */
+  function endAnswerPart() {
+    commitPreToolText();
+    finalizeReasoningSummary();
+    settleToolTrace();
+    if (assistantTurnInner && !assistantTurnInner.firstElementChild) assistantTurn?.remove();
+    assistantTurn = assistantTurnInner = toolTraceEl = null;
+  }
+
   // Housekeeping the core tells of in words of its own: news, not a failure.
   // The rest of a turn's notices are what went wrong, in the core's words.
   const NOTICE_LINES = [
@@ -5841,11 +5852,7 @@
     }
     turnNotices.add(text);
     // It happened after what stands above it, and the answer goes on below.
-    commitPreToolText();
-    finalizeReasoningSummary();
-    settleToolTrace();
-    if (assistantTurnInner && !assistantTurnInner.firstElementChild) assistantTurn?.remove();
-    assistantTurn = assistantTurnInner = toolTraceEl = null;
+    endAnswerPart();
     const known = NOTICE_LINES.find(([start]) => text.startsWith(start));
     const moved = /^mode: (\S+) → (\S+)$/.exec(text);
     if (stageView && kind === "error" && !known) return drawBrokenOff(text);
@@ -6553,9 +6560,20 @@
   /**
    * What the agent asks the person now, or null. One question, whoever draws
    * it: the card over the composer, or the web page's stage strip (stageView).
-   * @type {null | {askId: any, kind: "permission" | "question" | "plan", request?: any, asker?: any, questions: any[], index: number, answers: string[], since: number}}
+   * @type {null | {askId: any, kind: "permission" | "question" | "plan", request?: any, asker?: any, questions: any[], index: number, answers: string[], since: number, chat: string, words: string, begun: boolean}}
+   *   chat: whose question it is; words: what the person has begun to write in
+   *   answer to this step; begun: the question came back with such words.
    */
   let askState = null;
+
+  /**
+   * Answers begun and not given, by the question's id: its chat was left, and
+   * they stand in the question again when it does. asked: the questions, as
+   * another core may give the same id to others. gone: the question was
+   * withdrawn meanwhile, and the words are for the chat's message field.
+   * @type {Map<any, {chat: string, asked: string, index: number, answers: string[], words: string, gone: boolean}>}
+   */
+  const begunAnswers = new Map();
 
   /**
    * The web page's strip over the message field, which says in one place what
@@ -6583,30 +6601,72 @@
 
   /**
    * The question goes and the person had not answered it. The words they were
-   * writing go to the message field, unless a message waits there, and so do
-   * their keys: left where the question was, the next letter would answer the
-   * question that comes after it.
+   * writing wait for it, or, when nobody waits for the answer, go to the
+   * message field. The person's keys go there either way: left where the
+   * question was, the next letter would answer the question that comes after it.
+   * @param {boolean} gone nobody waits for the answer any more
    */
-  function giveWordsBack() {
+  function leaveQuestion(gone) {
     if (!askState || !inputEl) return;
+    const { askId, chat, questions, index, answers } = askState;
     const field = stageView ? stageView.own() : overlayInput?.classList.contains("hidden") ? null : overlayInput;
-    if (!field) return;
-    const words = String(field.value || "").trim();
-    if (words && !inputEl.value.trim()) {
-      inputEl.value = words;
-      wordsCameAt = Date.now();
-      autoGrow();
-      updateBusyUi();
-    }
-    if (field === document.activeElement) {
+    const words = String(field?.value || "").trim();
+    if (gone) wordsToMessage(words, false);
+    else if (words || index) begunAnswers.set(askId, { chat, asked: JSON.stringify(questions), index, answers: [...answers], words, gone: false });
+    if (field && field === document.activeElement) {
       wordsCameAt = Date.now();
       inputEl.focus({ preventScroll: true });
     }
   }
 
-  /** @param {boolean} [answered] by the person, and not taken back or replaced */
-  function hideOverlay(answered) {
-    if (!answered) giveWordsBack();
+  /**
+   * The words of an answer nobody waits for go to the message field, under what
+   * is written there already. A line says so when the person may not see it
+   * happen: the field had words of its own, or they were in another chat.
+   * @param {string} words @param {boolean} late
+   */
+  function wordsToMessage(words, late) {
+    if (!words || !inputEl) return;
+    const draft = inputEl.value.trimEnd();
+    inputEl.value = draft ? draft + "\n\n" + words : words;
+    wordsCameAt = Date.now();
+    autoGrow();
+    updateBusyUi();
+    if (!draft && !late) return;
+    endAnswerPart();
+    appendMsg("system", i18n("question.words_kept"));
+  }
+
+  /**
+   * The host takes the question off the screen: its chat was left, or, with
+   * ids, these questions, on the screen or not, wait for no answer any more.
+   * @param {any[]} [ids]
+   */
+  function dropAsks(ids) {
+    if (!Array.isArray(ids)) return hideOverlay();
+    if (askState && ids.includes(askState.askId)) hideOverlay(false, true);
+    for (const id of ids) {
+      const begun = begunAnswers.get(id);
+      if (begun) begun.gone = true;
+    }
+    giveBegunWords();
+  }
+
+  /** The chat on screen gets the words of its questions that were withdrawn while it was not. */
+  function giveBegunWords() {
+    for (const [id, begun] of begunAnswers) {
+      if (!begun.gone || begun.chat !== activeSessionId) continue;
+      begunAnswers.delete(id);
+      wordsToMessage(begun.words, true);
+    }
+  }
+
+  /**
+   * @param {boolean} [answered] by the person, and not taken back or replaced
+   * @param {boolean} [gone] nobody waits for the answer any more
+   */
+  function hideOverlay(answered, gone) {
+    if (!answered) leaveQuestion(Boolean(gone));
     overlay?.classList.add("hidden");
     if (overlayOptions) overlayOptions.innerHTML = "";
     if (overlayActions) overlayActions.innerHTML = "";
@@ -6658,6 +6718,8 @@
     if (!askHeard() || askState.kind === "permission") return;
     askState.answers.push(text);
     askState.index += 1;
+    askState.words = "";
+    askState.begun = false;
     askState.since = Date.now();
     renderQuestionStep();
   }
@@ -6666,7 +6728,7 @@
   function showPermissionOverlay(request, askId) {
     if (!overlay || !overlayTitle || !overlayBody || !overlayActions) return;
     hideOverlay(); // nothing of the prompt before it stays
-    askState = { askId, kind: "permission", request, questions: [], index: 0, answers: [], since: Date.now() };
+    askState = { askId, kind: "permission", request, questions: [], index: 0, answers: [], since: Date.now(), chat: activeSessionId, words: "", begun: false };
     const isLSP = isLspAsk(request);
     overlayTitle.textContent = isLSP
       ? i18n("perm.install_lsp")
@@ -6693,10 +6755,17 @@
    * @param {any[]} questions @param {any} [askId]
    * @param {string} [kind] "plan" for the plan's own question
    * @param {{agent?: string, task_id?: string}} [asker] the subagent whose question it is
+   * @param {string} [chat] whose turn asks
    */
-  function showQuestionOverlay(questions, askId, kind, asker) {
+  function showQuestionOverlay(questions, askId, kind, asker, chat) {
     hideOverlay();
-    askState = { askId, kind: kind === "plan" ? "plan" : "question", asker, questions, index: 0, answers: [], since: Date.now() };
+    const kept = begunAnswers.get(askId);
+    begunAnswers.delete(askId);
+    const { index, answers, words } = kept && kept.asked === JSON.stringify(questions) ? kept : { index: 0, answers: [], words: "" };
+    askState = {
+      askId, kind: kind === "plan" ? "plan" : "question", asker, questions, index, answers, since: Date.now(),
+      chat: chat || activeSessionId, words, begun: Boolean(words),
+    };
     renderQuestionStep();
     sayWhatWaits();
   }
@@ -6736,7 +6805,7 @@
       });
     } else {
       overlayInput?.classList.remove("hidden");
-      if (overlayInput) overlayInput.value = "";
+      if (overlayInput) overlayInput.value = askState.words;
       const next = document.createElement("button");
       next.type = "button";
       next.className = "pill primary";
@@ -12477,10 +12546,10 @@
         break;
       }
       case "questionAsk":
-        showQuestionOverlay(Array.isArray(msg.questions) ? msg.questions : [], msg.askId, msg.kind, msg.asker);
+        showQuestionOverlay(Array.isArray(msg.questions) ? msg.questions : [], msg.askId, msg.kind, msg.asker, msg.sessionId);
         break;
       case "asksDropped":
-        hideOverlay();
+        dropAsks(msg.askIds);
         break;
       case "clearMessages":
         resetTrajectory();
@@ -12588,6 +12657,7 @@
           list.forEach(renderOne);
         }
         void syncToolDiffPreviews();
+        giveBegunWords();
         break;
       }
       case "queueUpdate":
