@@ -102,6 +102,14 @@ func TestFindProjectInstructions_AnEmptyDocumentShadowsNothing(t *testing.T) {
 		"an import of it":      {map[string]string{"ORCHESTRA.md": bareTopics("en"), "AGENTS.md": "@import ORCHESTRA.md", ".cursorrules": "CURSOR RULES"}, "CURSOR RULES", ".cursorrules"},
 		"only the local file":  {map[string]string{"ORCHESTRA.md": bareTopics("en"), "ORCHESTRA.local.md": "MY RULES"}, "MY RULES", "ORCHESTRA.local.md"},
 		"nothing else":         {map[string]string{"ORCHESTRA.md": bareTopics("en")}, "", ""},
+		"bare topics unmarked": {map[string]string{"ORCHESTRA.md": "## About\n\n## Code rules\n", "CLAUDE.md": "CLAUDE RULES"}, "CLAUDE RULES", "CLAUDE.md"},
+		"any bare headings":    {map[string]string{"ORCHESTRA.md": "# My project\n\n## About\n\n### Notes\n", "CLAUDE.md": "CLAUDE RULES"}, "CLAUDE RULES", "CLAUDE.md"},
+		"a bare fallback":      {map[string]string{"AGENTS.md": "# Agents\n", "CLAUDE.md": "CLAUDE RULES"}, "CLAUDE RULES", "CLAUDE.md"},
+		"marked, own headings": {map[string]string{"ORCHESTRA.md": projectdoc.Marker + "\n# My project\n\n## About\n", "CLAUDE.md": "CLAUDE RULES"}, "CLAUDE RULES", "CLAUDE.md"},
+		"headings everywhere":  {map[string]string{"AGENTS.md": "# Use tabs", "CLAUDE.md": "# Claude"}, "# Use tabs", "AGENTS.md"},
+		"bare topics alone":    {map[string]string{"ORCHESTRA.md": "## About\n\n## Code rules\n"}, "", ""},
+		"a rule as a heading":  {map[string]string{".cursorrules": "# Use tabs"}, "# Use tabs", ".cursorrules"},
+		"code is no heading":   {map[string]string{"ORCHESTRA.md": "```\n# make all\n```", "CLAUDE.md": "CLAUDE RULES"}, "```\n# make all\n```", "ORCHESTRA.md"},
 		"one with text":        {map[string]string{"ORCHESTRA.md": projectdoc.Marker + "\n\n## Stack\n\n## Code rules\n\nTABS\n", "CLAUDE.md": "CLAUDE RULES"}, "## Code rules\nTABS", "ORCHESTRA.md"},
 		"a person's file":      {map[string]string{"ORCHESTRA.md": "RULES", "CLAUDE.md": "CLAUDE RULES"}, "RULES", "ORCHESTRA.md"},
 	} {
@@ -166,10 +174,16 @@ func TestProjectDoc_MarkerAndBareHeadingsReachNoRequest(t *testing.T) {
 
 func TestInject_NotesDoNotTakeTheFreedShare(t *testing.T) {
 	setHome(t, t.TempDir())
+	// Many small entries: one that does not fit is shown as a line whatever
+	// the budget is.
+	var notes strings.Builder
+	for i := range 100 {
+		fmt.Fprintf(&notes, "\n---\n*2026-01-01T00:00:00Z*\n\nfact %d %s\n", i, strings.Repeat("n", 170))
+	}
 	inject := func(files map[string]string) Injected {
 		root := t.TempDir()
 		writeFile(t, filepath.Join(root, ".orchestra", "memory", "sessions", "s1.md"), strings.Repeat("s", 20000))
-		writeFile(t, filepath.Join(root, ".orchestra", "memory", "agent.md"), "\n---\n*2026-01-01T00:00:00Z*\n\n"+strings.Repeat("note ", 4000))
+		writeFile(t, filepath.Join(root, ".orchestra", "memory", "agent.md"), notes.String())
 		for name, text := range files {
 			writeFile(t, filepath.Join(root, name), text)
 		}
@@ -179,8 +193,8 @@ func TestInject_NotesDoNotTakeTheFreedShare(t *testing.T) {
 	if with.Block != without.Block {
 		t.Errorf("the notes change with the document: %d and %d bytes", len(with.Block), len(without.Block))
 	}
-	// 25% of the session and 40% of the notes, as before.
-	if with.TotalBytes > 8192*65/100+20 {
+	// 25% of the session and 40% of the notes, as before, with their heads.
+	if with.TotalBytes > 8192*65/100+150 || with.TotalBytes < 8192*55/100 {
 		t.Errorf("the notes take %d bytes of 8192", with.TotalBytes)
 	}
 }
@@ -264,6 +278,38 @@ func TestInject_TheHintStaysWhereThereAreNotes(t *testing.T) {
 			in := NewStore(root, "", cfg).Inject(0)
 			if strings.Contains(in.Block, "<memory_hint>") != tc.hint {
 				t.Errorf("the block: %q", in.Block)
+			}
+		})
+	}
+}
+
+// The Lead writes the work orders: it has to know what it was not given.
+func TestProjectDoc_LeadIsToldWhatIsLeftOut(t *testing.T) {
+	setHome(t, t.TempDir())
+	long := strings.Repeat(" слово", 400)
+	for name, tc := range map[string]struct{ text, line string }{
+		"some topics": {projectdoc.Marker + "\n\n## About\n\nA\n\n## Stack\n\n## Code rules\n\nR\n\n## Decisions\n\nD\n", "Not shown here: Code rules, Decisions."},
+		"in Russian":  {"## Команды\nC\n\n## Правила кода\nR\n", "Not shown here: Правила кода."},
+		"other text":  {"# Project\nhello\n\n## About\nA\n", "Not shown here: the text outside the topics."},
+		"a title":     {"# My project\n\n## About\nA\n\n## Stack\n### Later\n\n## Commands\nC\n", ""},
+		"all there":   {"## About\nA\n\n## Commands\nC\n", ""},
+		"all full":    {sixTopics("ru", func(projectdoc.TopicID) string { return "START" + long }), "Not shown here: Стек, Архитектура, Правила кода, Решения."},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			writeFile(t, filepath.Join(root, "ORCHESTRA.md"), tc.text)
+			text, _ := NewStore(root, "", DefaultConfig()).ProjectDoc(ProjectDocOptions{Lead: true})
+			_, line, found := strings.Cut(text, "\n\nNot shown here:")
+			if found != (tc.line != "") || found && "Not shown here:"+line != tc.line+` Read it with memory_read{"layer":"orchestra"}.` {
+				t.Errorf("got:\n%s", text)
+			}
+			// Two headings and two marks stand on top of the limit.
+			if n := utf8.RuneCountInString(text); n > 400*3+60 {
+				t.Errorf("%d letters", n)
+			}
+			whole, _ := NewStore(root, "", DefaultConfig()).ProjectDoc(ProjectDocOptions{})
+			if strings.Contains(whole, "Not shown") {
+				t.Error("the others are told too")
 			}
 		})
 	}

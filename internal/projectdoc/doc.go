@@ -107,6 +107,22 @@ func (d Document) Empty() bool {
 	return !slices.ContainsFunc(d.parts, func(p part) bool { return bodyText(p.body) != "" })
 }
 
+// Silent reports that the file says nothing to a model: it has headings at
+// most. It may still have headings of its own, so it is not always Empty.
+func (d Document) Silent() bool {
+	var f fence
+	for _, p := range d.parts {
+		for _, raw := range splitLines(bodyText(p.body)) {
+			line := lineText(raw)
+			code := f.step(line)
+			if level, _ := heading(line); code || level == 0 && strings.TrimSpace(line) != "" {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 // With is the document with the topic's text replaced. A topic the file does
 // not have gets its heading, in its place and in the document's language. No
 // other byte changes, but a blank line may be added before a new heading.

@@ -78,7 +78,7 @@ type State struct {
 	Kind     Kind
 	File     string   // the file the model reads; "": none
 	Hash     string   // of ORCHESTRA.md if there is one, else of File; "": neither
-	Replaces string   // the document is empty and this file is read; the first text ends that
+	Replaces string   // the document says nothing and this file is read; the first text ends that
 	Doc      Document // ORCHESTRA.md, or File when there is none
 	Shadowed []string // instruction files with text that the model does not see
 }
@@ -115,11 +115,12 @@ type source struct {
 	data []byte
 }
 
-// fallbacks are the other instruction files that have text. One that is
-// ORCHESTRA.md under another name (a link) is not another file.
+// fallbacks are the other instruction files the model may read: those that have
+// text, or, when none has, those with headings other than the bare topics.
+// One that is ORCHESTRA.md under another name (a link) is not another file.
 func (s *Store) fallbacks() []source {
 	own, _ := os.Stat(s.path(FileName))
-	var out []source
+	var out, silent []source
 	for _, name := range fallbackNames {
 		data, err := fsutil.ReadInWorkspace(s.root, s.path(name))
 		if err != nil || isBlank(data) {
@@ -128,7 +129,16 @@ func (s *Store) fallbacks() []source {
 		if st, err := os.Stat(s.path(name)); err == nil && own != nil && os.SameFile(own, st) {
 			continue
 		}
+		if doc := Parse(data); doc.Silent() {
+			if !doc.Empty() {
+				silent = append(silent, source{name, data})
+			}
+			continue
+		}
 		out = append(out, source{name, data})
+	}
+	if len(out) == 0 {
+		return silent
 	}
 	return out
 }
@@ -151,15 +161,19 @@ func stateOf(own []byte, exists bool, others []source) State {
 	if exists {
 		st.Hash = fsutil.ComputeSHA256(own)
 	}
-	switch {
-	case st.Doc.Adopted():
-		st.Kind = KindAdopted
-		if !st.Doc.Empty() {
+	read := func() {
+		// Headings of its own are read only where no other file says more.
+		if !st.Doc.Silent() || !st.Doc.Empty() && (len(others) == 0 || Parse(others[0].data).Silent()) {
 			st.File = FileName
 		} else if len(others) > 0 {
 			st.File, st.Replaces = others[0].name, others[0].name
 			others = others[1:]
 		}
+	}
+	switch {
+	case st.Doc.Adopted():
+		st.Kind = KindAdopted
+		read()
 	case isBlank(own):
 		if len(others) == 0 {
 			break
@@ -172,7 +186,8 @@ func stateOf(own []byte, exists bool, others []source) State {
 	case isOldTemplate(own):
 		st.Kind, st.File = KindTemplate, FileName
 	default:
-		st.Kind, st.File = KindHandwritten, FileName
+		st.Kind = KindHandwritten
+		read()
 	}
 	for _, o := range others {
 		st.Shadowed = append(st.Shadowed, o.name)
@@ -327,8 +342,9 @@ func (s *Store) change(id TopicID, w Write, edit func(old string) string) (State
 	if openFence(text).mark != "" || !after.Has(id) || after.Text(id) != text || !sameButTopic(before, after, id) {
 		return State{}, ErrBreaksTopics
 	}
-	if others := s.fallbacks(); before.Empty() && !after.Empty() && len(others) > 0 && w.Replaces != others[0].name {
-		return State{}, &ReplacesError{File: others[0].name}
+	others := s.fallbacks()
+	if file := stateOf(own, true, others).Replaces; file != "" && w.Replaces != file && stateOf(after.Bytes(), true, others).File == FileName {
+		return State{}, &ReplacesError{File: file}
 	}
 	if err := s.writeFile(FileName, own, after.Bytes()); err != nil {
 		return State{}, err

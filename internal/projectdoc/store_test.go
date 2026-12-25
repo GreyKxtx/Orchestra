@@ -401,6 +401,7 @@ func TestAddRule_GoesWhereTheModelReads(t *testing.T) {
 		"another agent's":          {map[string]string{"CLAUDE.md": "a\r\n"}, "", "CLAUDE.md", "a\r\n\r\n- one two\r\n"},
 		"by hand":                  {map[string]string{FileName: "a\n", "CLAUDE.md": "b"}, "", FileName, "a\n\n- one two\n"},
 		"an empty document":        {map[string]string{FileName: doc}, "", FileName, strings.Replace(doc, "## Code rules\n", "## Code rules\n\n- one two\n", 1)},
+		"headings by hand beside":  {map[string]string{FileName: "# P\n\n## Code rules\n", "CLAUDE.md": "b"}, "CLAUDE.md", "CLAUDE.md", "b\n- one two\n"},
 		"an empty document beside": {map[string]string{FileName: doc, "CLAUDE.md": "b"}, FileName, "CLAUDE.md", "b\n- one two\n"},
 	} {
 		s := Open(project(t, tc.files))
@@ -417,5 +418,32 @@ func TestAddRule_GoesWhereTheModelReads(t *testing.T) {
 	s := Open(t.TempDir())
 	if err := s.AddRule("x", "../x.md"); err == nil {
 		t.Error("written outside the project")
+	}
+}
+
+// The state names the file the model reads: headings alone hide no other.
+func TestRead_HeadingsAloneHideNothing(t *testing.T) {
+	const own, rules = "# My project\n\n## About\n", "RULES"
+	for name, tc := range map[string]struct {
+		files          map[string]string
+		file, replaces string
+		shadowed       []string
+	}{
+		"handwritten":     {map[string]string{FileName: own, "CLAUDE.md": rules}, "CLAUDE.md", "CLAUDE.md", nil},
+		"adopted":         {map[string]string{FileName: Marker + "\n" + own, "CLAUDE.md": rules}, "CLAUDE.md", "CLAUDE.md", nil},
+		"another's":       {map[string]string{"AGENTS.md": "# Agents", "CLAUDE.md": rules}, "CLAUDE.md", "CLAUDE.md", nil},
+		"nobody has text": {map[string]string{FileName: own, "CLAUDE.md": "# Claude"}, FileName, "", []string{"CLAUDE.md"}},
+		"bare fallback":   {map[string]string{FileName: "## About\n", "CLAUDE.md": "## Stack\n"}, "", "", nil},
+		"bare topics":     {map[string]string{FileName: "## About\n"}, "", "", nil},
+	} {
+		if _, st := openProject(t, tc.files); st.File != tc.file || st.Replaces != tc.replaces || !slices.Equal(st.Shadowed, tc.shadowed) {
+			t.Errorf("%s: %+v", name, st)
+		}
+	}
+
+	s, st := openProject(t, map[string]string{FileName: Marker + "\n" + own, "CLAUDE.md": rules})
+	var asks *ReplacesError
+	if _, err := s.SetTopic(TopicAbout, "A tool.", Write{Hash: st.Hash}); !errors.As(err, &asks) || asks.File != "CLAUDE.md" {
+		t.Errorf("the first text takes the place of CLAUDE.md unasked: %v", err)
 	}
 }

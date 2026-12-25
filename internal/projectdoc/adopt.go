@@ -126,7 +126,7 @@ func (s *Store) planAdopt(own []byte, exists bool, r AdoptRequest, checkHash boo
 		d = New(s.root, r.Lang)
 	}
 	p := AdoptPreview{Hash: hash, Before: string(from.data), After: string(d.Bytes())}
-	if st.File != "" && st.File != FileName && !d.Empty() {
+	if st.File != "" && st.File != FileName && stateOf(d.Bytes(), true, others).File == FileName {
 		p.Shadows = []string{st.File}
 	}
 	for _, piece := range d.restPieces() {

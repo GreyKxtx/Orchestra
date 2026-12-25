@@ -2,6 +2,7 @@ package memory
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/orchestra/orchestra/internal/projectdoc"
@@ -13,8 +14,8 @@ type ProjectDocOptions struct {
 	Lead bool // hands the work out: what the project is and its commands are enough
 }
 
-// leadDocTokens is the Lead's part of the document, "About" and "Commands"
-// whole.
+// leadDocTokens is the Lead's part of the document: "About", "Commands" and
+// the line that says what else there is.
 const leadDocTokens = 400
 
 // ProjectDoc is the project document as an agent is given it, and the file it
@@ -33,17 +34,42 @@ func (s *Store) ProjectDoc(o ProjectDocOptions) (text, file string) {
 		Expand: func(text string) string { return expandImports(text, s.workspaceRoot, s.workspaceRoot) },
 	}
 	if o.Lead {
-		opts.MaxTokens = leadDocTokens
 		opts.Topics = []projectdoc.TopicID{projectdoc.TopicAbout, projectdoc.TopicCommands}
+		note := leftOut(doc, opts.Topics)
+		opts.MaxTokens = leadDocTokens - projectdoc.Tokens(note)
 		if text = doc.ForPrompt(opts); text != "" {
+			if note != "" {
+				text += "\n\n" + note
+			}
 			return text, file
 		}
-		opts.Topics = nil // neither is there: the start of the file
+		// Neither is there: the start of the file, whose cuts name it.
+		opts.Topics, opts.MaxTokens = nil, leadDocTokens
 	}
 	if text = doc.ForPrompt(opts); text == "" {
 		return "", ""
 	}
 	return text, file
+}
+
+// leftOut tells an agent given only some topics what else the document has and
+// how to read it; empty when that is nothing.
+func leftOut(doc projectdoc.Document, given []projectdoc.TopicID) string {
+	// Headings alone are nothing to read.
+	says := func(text string) bool { return !projectdoc.Parse([]byte(text)).Silent() }
+	var names []string
+	for _, t := range projectdoc.Topics {
+		if !slices.Contains(given, t.ID) && says(doc.Text(t.ID)) {
+			names = append(names, t.Title(doc.Lang()))
+		}
+	}
+	if says(doc.Rest()) {
+		names = append(names, "the text outside the topics")
+	}
+	if len(names) == 0 {
+		return ""
+	}
+	return "Not shown here: " + strings.Join(names, ", ") + `. Read it with memory_read{"layer":"orchestra"}.`
 }
 
 // LocalInstructions is the project's ORCHESTRA.local.md, cut to the size of a
@@ -69,20 +95,30 @@ func (s *Store) FolderInstructions(dir string) (text, file string) {
 }
 
 // teamFile is the first file of the fallback chain in dir that has something
-// to say, and its name. An empty document of ours says nothing: `orchestra
-// init` or a person may have made it beside a CLAUDE.md that works.
+// to say, and its name. Headings alone say nothing: `orchestra init` or a
+// person may have made them beside a CLAUDE.md that works. Where no file says
+// more, the first with headings other than the bare topics is read: a rule may
+// be written as one.
 func teamFile(dir, root string) (raw, name string) {
+	var first, firstName string
 	for _, n := range orchestraFallbackNames {
 		data, err := fsutil.ReadInWorkspace(root, filepath.Join(dir, n))
 		if err != nil {
 			continue
 		}
 		raw := trimInstructions(string(data))
-		if raw != "" && strings.TrimSpace(expandImports(raw, dir, root)) != "" {
+		if raw == "" {
+			continue
+		}
+		doc := projectdoc.Parse([]byte(expandImports(raw, dir, root)))
+		if !doc.Silent() {
 			return raw, n
 		}
+		if first == "" && !doc.Empty() {
+			first, firstName = raw, n
+		}
 	}
-	return "", ""
+	return first, firstName
 }
 
 // trimInstructions is an instruction file without the blank lines around it
