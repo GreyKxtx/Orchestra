@@ -281,6 +281,8 @@
         break;
       case "history": {
         const list = Array.isArray(msg.messages) ? msg.messages : [];
+        // What is drawn below is this chat's, though its header may follow.
+        if (msg.sessionId) setActiveSession(msg.sessionId);
         const renderOne = (m) => {
           if (m.role === "user") {
             appendMsg("user", m.text || "", {

@@ -225,7 +225,7 @@ export type HostToWebview =
     }
   | { type: "sessionList"; sessions: SessionListItem[] }
   | { type: "sessionTabs"; activeId: string; tabs: SessionListItem[] }
-  | { type: "history"; messages: ChatHistoryMessage[] }
+  | { type: "history"; sessionId?: string; messages: ChatHistoryMessage[] }
   /** Replace the Trajectory view from the session's log. recorded:false means the
    * session predates the log — a different answer from an empty log. error set
    * means the fetch failed; the view says so instead of claiming either.

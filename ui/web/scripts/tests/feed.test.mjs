@@ -645,3 +645,28 @@ test("our tools are named in the reader's language; others keep their names", as
   b.post({ type: "uiLang", lang: "en" });
   assert.deepEqual(labels(log), ["Read", "Search", "Command", "Edit", "Write", "Git log", "mcp:docs:query", "my_tool"]);
 });
+
+test("history names its chat, so the choices hold though the header comes after it", async () => {
+  const { b, log } = await page();
+  b.post({ type: "header", sessionId: "A", title: "A" });
+  turn(b, "t1", ["read", "read"]);
+  headOf(groups(log)[0]).click();
+  b.post({ type: "header", sessionId: "B", title: "B" });
+  b.post({ type: "clearMessages" });
+  // As the web host paints a chat: its messages first, its header after them.
+  b.post({ type: "history", sessionId: "A", messages: [savedTurn("t1", ["read", "read"])] });
+  b.post({ type: "header", sessionId: "A", title: "A" });
+  assert.deepEqual(expanded(log), ["true"]);
+});
+
+test("within one turn a later call that starts nobody does not take the helper of an earlier one", async () => {
+  const { b, log } = await page();
+  const tools = [["task_spawn", '{"goal":"g"}'], ["ls", '{"path":"."}'], ["webfetch", "{}"]]
+    .map(([name, argsRaw]) => ({ id: "call_0", name, argsRaw, status: "completed", result: "{}" }));
+  b.post({ type: "history", messages: [{ role: "assistant", turnId: "t1", segments: [{ kind: "tools", tools }] }] });
+  b.post({ type: "trajectory", recorded: true, events: [
+    { type: "agent/event", time_ms: 1, data: { type: "child_started", turn_id: "t1", task_id: "k1", parent_tool_call_id: "call_0", subagent_type: "explore", content: "look" } },
+  ] });
+  const under = [...log.querySelectorAll(".st-helper")].map((h) => h.closest(".tool-block").dataset.tool);
+  assert.deepEqual(under, ["task_spawn"]);
+});

@@ -608,7 +608,8 @@
     if (!node.turn) return toolBlocks.get(scoped) || null;
     const rows = feedRows.get(JSON.stringify([node.turn, scoped])) || [];
     // A later step may reuse the id for a call that starts nobody.
-    return [...rows].reverse().find((row) => !["read", "changed", "deleted", "run", "search"].includes(stepOf(row.dataset.tool, "").kind)) || null;
+    const starts = ["task", "task_spawn", "task.spawn", "skill_invoke", "task_wait", "task.wait"];
+    return [...rows].reverse().find((row) => starts.includes(row.dataset.tool)) || null;
   }
 
   /** The line of a subagent already drawn, by its task. */
