@@ -19,7 +19,9 @@ type queuedFunc func(behind []*taskEntry, reason string)
 
 // notifyChildQueued announces that e is held before it starts. It places and
 // names the task as child_started will: until then nobody has heard of it, and
-// a task that is stopped while it waits never gets a child_started.
+// a task that is stopped while it waits never gets a child_started. Its parent
+// here is the task that spawned it, for a relayed worker its Lead; who collects
+// it (parentTaskID) is another matter.
 func (r *TaskRunner) notifyChildQueued(e *taskEntry, req agent.SubtaskSpawnRequest, subagentType string, behind []*taskEntry, reason string) {
 	if r.child.NotifyAgentEvent == nil {
 		return
@@ -32,7 +34,7 @@ func (r *TaskRunner) notifyChildQueued(e *taskEntry, req agent.SubtaskSpawnReque
 		Type:             wire.EventChildQueued,
 		TaskID:           e.id,
 		ParentToolCallID: req.ParentToolCallID,
-		ParentTaskID:     e.parentTaskID,
+		ParentTaskID:     e.spawner,
 		SubagentType:     subagentType,
 		Agent:            e.address,
 		Depth:            e.depth,
@@ -43,8 +45,8 @@ func (r *TaskRunner) notifyChildQueued(e *taskEntry, req agent.SubtaskSpawnReque
 }
 
 // notifyChildDone announces the end of e. Like child_started it names the
-// task's parent and depth, so the delegation tree can be rebuilt from the
-// event log alone.
+// task that spawned it and its depth, so the delegation tree can be rebuilt
+// from the event log alone.
 func (r *TaskRunner) notifyChildDone(e *taskEntry, parentToolCallID, subagentType string, result *agent.SubtaskResult) {
 	if r == nil || r.child.NotifyAgentEvent == nil || e == nil {
 		return
@@ -56,7 +58,7 @@ func (r *TaskRunner) notifyChildDone(e *taskEntry, parentToolCallID, subagentTyp
 		Type:             wire.EventChildDone,
 		TaskID:           e.id,
 		ParentToolCallID: parentToolCallID,
-		ParentTaskID:     e.parentTaskID,
+		ParentTaskID:     e.spawner,
 		SubagentType:     subagentType,
 		Status:           result.Status,
 		Depth:            e.depth,
