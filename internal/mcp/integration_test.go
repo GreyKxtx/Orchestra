@@ -18,6 +18,10 @@ import (
 // TestMain detects when running as a fake MCP server subprocess.
 // When ORCH_TEST_MCP_SERVER=1, serves the MCP protocol on stdin/stdout.
 func TestMain(m *testing.M) {
+	if said := os.Getenv("ORCH_TEST_MCP_SAYS"); said != "" {
+		fmt.Fprint(os.Stderr, said)
+		os.Exit(1)
+	}
 	if os.Getenv("ORCH_TEST_MCP_SERVER") == "1" {
 		runFakeMCPServer()
 		os.Exit(0)
@@ -239,6 +243,21 @@ func fakeServerSamples(dec *json.Decoder, enc *json.Encoder) (string, string) {
 // -test.run=^$ ensures no tests match; TestMain intercepts via env var.
 func testSelfBinary() []string {
 	return []string{os.Args[0], "-test.run=^$"}
+}
+
+// "exited" alone leaves the person with nothing to act on: what the program
+// printed before it is the reason — no such package, no network, no key.
+func TestStart_SaysWhatTheServerPrintedBeforeItExited(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	said := strings.Repeat("noise ", 400) + "\nnpm error code ENOTFOUND\n"
+	_, err := Start(ctx, "broken", testSelfBinary(), map[string]string{"ORCH_TEST_MCP_SAYS": said})
+	if err == nil || !strings.Contains(err.Error(), "npm error code ENOTFOUND") {
+		t.Fatalf("err = %v", err)
+	}
+	if len(err.Error()) > 1000 {
+		t.Fatalf("the whole log is in the error: %d bytes", len(err.Error()))
+	}
 }
 
 func TestMCPClient_RealSubprocess(t *testing.T) {
