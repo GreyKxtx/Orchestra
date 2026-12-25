@@ -101,6 +101,9 @@ func TestMCPTest_SaysWhichVariablesAreNotSet(t *testing.T) {
 	if !reflect.DeepEqual(res.Servers[0].Env, env) || !reflect.DeepEqual(saved().MCP.Servers[0].Env, env) {
 		t.Fatalf("the reference was replaced: %v, saved %v", res.Servers[0].Env, saved().MCP.Servers[0].Env)
 	}
+	if got := res.Servers[0].MissingEnv; !reflect.DeepEqual(got, []string{"ORCH_TEST_UNSET"}) {
+		t.Fatalf("the list says missing = %v", got)
+	}
 	raw, err := os.ReadFile(filepath.Join(saved().ProjectRoot, ".orchestra.yml"))
 	if err != nil {
 		t.Fatal(err)

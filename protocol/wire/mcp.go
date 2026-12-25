@@ -49,6 +49,8 @@ type MCPServerView struct {
 	ToolCount      int               `json:"tool_count"`
 	Tools          []string          `json:"tools,omitempty"` // discovered tool names (for settings toggles)
 	Error          string            `json:"error,omitempty"`
+	// MissingEnv is that of mcp.test: a running server can still be without its key.
+	MissingEnv []string `json:"missing_env,omitempty"`
 }
 
 // MCPListResult is returned by mcp.list.

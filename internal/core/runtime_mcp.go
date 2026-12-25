@@ -76,6 +76,7 @@ func (c *Core) mcpViews() []MCPServerView {
 			Disabled:       srv.Disabled,
 			CallTimeoutS:   srv.CallTimeoutS,
 			AllowedTools:   append([]string(nil), srv.AllowedTools...),
+			MissingEnv:     missingEnv(srv),
 			Status:         "stopped",
 		}
 		if srv.Disabled {

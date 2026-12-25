@@ -854,6 +854,8 @@ export interface MCPServerView {
   /** discovered tool names (for settings toggles) */
   tools?: string[];
   error?: string;
+  /** MissingEnv is that of mcp.test: a running server can still be without its key. */
+  missing_env?: string[];
 }
 
 /** MCPListResult is returned by mcp.list. */
