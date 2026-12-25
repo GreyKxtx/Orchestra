@@ -356,14 +356,20 @@ func TestProviders_WhatIsInEffectIsTheLastChoice(t *testing.T) {
 	// An address typed for a provider, then another one, then back.
 	away := []int{step("configure_llm lab at"), step("set_model vllm"), step("set_model lab")}
 	setups := oracleSetups()
-	for n, name := range slices.Sorted(maps.Keys(setups)) {
+	names := slices.Sorted(maps.Keys(setups))
+	// Those that came later take a share beside the others', which stay as they were.
+	slices.SortStableFunc(names, func(a, b string) int {
+		return strings.Compare(fmt.Sprint(strings.HasPrefix(a, "in use")), fmt.Sprint(strings.HasPrefix(b, "in use")))
+	})
+	shares := len(names) - 2
+	for n, name := range names {
 		setup := setups[name]
 		t.Run(name, func(t *testing.T) {
 			runs := runs
 			if os.Getenv("ORCHESTRA_TEST_ALL_SEQUENCES") == "" {
 				// Each setup takes its share, so that together they have all.
 				var some [][]int
-				for i := n; i < len(runs); i += len(setups) {
+				for i := n % shares; i < len(runs); i += shares {
 					some = append(some, runs[i])
 				}
 				runs = some
