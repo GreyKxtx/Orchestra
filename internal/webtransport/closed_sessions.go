@@ -33,7 +33,8 @@ func projectSessions(opts Options) http.HandlerFunc {
 				writeJSONStatus(w, http.StatusInternalServerError, map[string]any{"error": "list_failed", "detail": err.Error()})
 				return
 			}
-			writeJSONStatus(w, http.StatusOK, map[string]any{"sessions": list.Sessions, "partial": false})
+			// busy: a window refused a socket cannot read why from the dial.
+			writeJSONStatus(w, http.StatusOK, map[string]any{"sessions": list.Sessions, "partial": false, "busy": c.Busy()})
 			return
 		}
 		// Listed but with no core: still opening, or it failed to open.

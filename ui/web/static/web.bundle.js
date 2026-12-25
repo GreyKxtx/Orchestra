@@ -15835,6 +15835,23 @@
     return ensureConn(projectId).ready;
   }
 
+  /**
+   * A refused dial tells the page nothing, so the server is asked whether the
+   * project is at work: a long call shows on no chat's row.
+   * @param {string} projectId
+   */
+  async function sayNotAnswering(projectId) {
+    let busy = hasBusyChat(projectId);
+    try {
+      const body = await api("/api/projects/" + encodeURIComponent(projectId) + "/sessions", { method: "GET" });
+      busy = busy || body.busy === true;
+    } catch (e) {
+      // The server is not answering either.
+    }
+    if (projectId !== currentProjectId || conns.has(projectId)) return;
+    toRenderer({ type: "status", status: "error", detail: i18n(busy ? "conn.busy_elsewhere" : "conn.lost") });
+  }
+
   /** @param {string} projectId */
   function scheduleReconnect(projectId) {
     const attempt = reconnectAttempts.get(projectId) || 0;
@@ -15843,11 +15860,7 @@
       // than leaving a spinner that never resolves.
       reconnectAttempts.delete(projectId);
       if (projectId === currentProjectId) {
-        toRenderer({
-          type: "status",
-          status: "error",
-          detail: i18n(hasBusyChat(projectId) ? "conn.busy_elsewhere" : "conn.lost"),
-        });
+        void sayNotAnswering(projectId);
       } else {
         heldElsewhere.add(projectId);
         renderProjects();
@@ -16152,6 +16165,8 @@
       return;
     }
     const st = projectState(id);
+    // One whose handshake failed opens no chat: it is dialled anew.
+    if (connFor(id)?.failed && !st.initialized) closeConnOnPurpose(id);
     const opening = connFor(id)?.starting;
     if (!st.ready && !opening) {
       // No chat open there yet: the handshake opens one, and it is to be a
@@ -16173,6 +16188,8 @@
     }
     if (opening) {
       await opening.catch(() => {});
+      // The person has gone to another project while it opened.
+      if (id !== currentProjectId) return;
     }
     await startSession(undefined);
   }
@@ -18337,6 +18354,16 @@
       currentProjectId = "";
       await switchProject(projectId);
       return;
+    } else if (!st.ready) {
+      // Between sockets, or its first chat would not open.
+      const opening = connFor(projectId)?.starting;
+      if (!opening) {
+        st.sessionId = sessionId;
+        await connectCurrent(projectId);
+        return;
+      }
+      await opening.catch(() => {});
+      if (projectId !== currentProjectId) return;
     }
     if (projectState(projectId).sessionId === sessionId) {
       return;
@@ -19229,7 +19256,7 @@
    * of an agent is not here: it stands in a view, which has holdsEscape().
    */
   const PASSING_OPEN = [
-    ".ui-popup", ".menu.open", ".project-menu:not([hidden])", ".browser-menu:not([hidden])", "#cost-popover:not(.hidden)",
+    ".ui-popup", ".menu.open", ".browser-menu:not([hidden])", "#cost-popover:not(.hidden)",
     "#context-popover:not(.hidden)", "#palette-menu:not(.hidden)",
   ].join(", ");
   const PASSING = PASSING_OPEN + ", [popover]:popover-open";

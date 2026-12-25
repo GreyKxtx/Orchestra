@@ -140,6 +140,8 @@ func (c *Core) SessionMessage(ctx context.Context, params SessionMessageParams) 
 	if c == nil {
 		return nil, protocol.NewError(protocol.ExecFailed, "core is nil", nil)
 	}
+	// The chat is marked as working only later: a prompt hook can take long.
+	defer c.working()()
 	t := &sessionTurn{c: c.pinned(), params: params}
 	if err := t.resolve(ctx); err != nil {
 		return nil, err

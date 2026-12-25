@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -72,5 +73,46 @@ func TestBusy_CountsTheLongCallsOfAConnection(t *testing.T) {
 				t.Fatal("not counted")
 			}
 		})
+	}
+}
+
+// A message is under way while its user_prompt_submit hook runs, before the
+// chat is marked as working.
+func TestBusy_CountsAMessageInItsPromptHook(t *testing.T) {
+	root := t.TempDir()
+	cfg := config.DefaultConfig(root)
+	off := false
+	cfg.LSP.Enabled = &off
+	if err := config.Save(filepath.Join(root, ".orchestra.yml"), cfg); err != nil {
+		t.Fatal(err)
+	}
+	c, err := New(root, Options{LLMClient: idleLLM{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = c.Close() })
+	started, err := c.SessionStart(SessionStartParams{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Set on the published config: a project's hooks need a trusted workspace.
+	t.Setenv("ORCH_CORE_HOOK_MODE", "slow")
+	edit := c.newConfigEdit()
+	edit.cfg.Hooks = config.HooksConfig{Enabled: true, TimeoutMS: 20000,
+		UserPromptSubmit: config.HookList{{Command: []string{os.Args[0], "-test.run=TestCoreHookHelperProcess"}}}}
+	edit.publish()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_, _ = c.SessionMessage(t.Context(), SessionMessageParams{SessionID: started.SessionID, Content: "x"})
+	}()
+	busy := false
+	for deadline := time.Now().Add(2 * time.Second); !busy && time.Now().Before(deadline); {
+		busy = c.Busy()
+		time.Sleep(time.Millisecond)
+	}
+	<-done
+	if !busy {
+		t.Fatal("not counted")
 	}
 }

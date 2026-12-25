@@ -239,15 +239,15 @@
   background: var(--fg);
 }
 
-/* In the list but not open: the square is there to click, quietly. Only the
-   square dims — the label stays readable, or the strip's whole point (telling
-   the tiles apart without hovering) goes for every project but the open one. */
-.project-chip[data-state="closed"] .project-tile {
-  opacity: 0.55;
+/* In the list but not open: an outline in place of the square's ground. The
+   letter is not seen through, so it reads as measured. */
+.project-chip[data-state="closed"]:not([data-active="true"]) .project-tile {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--border);
 }
 
-.project-chip[data-state="closed"]:hover .project-tile {
-  opacity: 0.85;
+.project-chip[data-state="closed"]:not([data-active="true"]):hover .project-tile {
+  background: var(--surface-2);
 }
 
 .project-chip:focus-visible {

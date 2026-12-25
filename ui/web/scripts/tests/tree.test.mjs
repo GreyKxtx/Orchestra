@@ -1169,3 +1169,101 @@ test("Space on the header renames, as on any button", async () => {
   head.dispatchEvent({ type: "keydown", key: " " });
   assert.ok(head.querySelector(".mn-rename"));
 });
+
+test("a new chat asked during the handshake is not started in another project", async () => {
+  const t = await page({ ready: true, closed: busyB });
+  await settled();
+  await handshakeBackground(t.b, "B");
+  dispatch(t.b, { type: "switchProject", projectId: "B" });
+  await settled();
+  const inA = startsOf(t.b, "A").length;
+  dispatch(t.b, { type: "newSession" });
+  dispatch(t.b, { type: "switchProject", projectId: "A" });
+  await settled();
+  const req = startsOf(t.b, "B")[0];
+  t.b.deliverTo("B", { jsonrpc: "2.0", id: req.id, result: { session_id: "b-old" } });
+  await settled();
+  assert.equal(startsOf(t.b, "A").length, inA, "A was given a chat nobody asked for");
+  assert.equal(startsOf(t.b, "B").length, 1);
+});
+
+test("a new chat after a failed handshake dials again", async () => {
+  const t = await page({ ready: true, closed: busyB });
+  await settled();
+  dispatch(t.b, { type: "switchProject", projectId: "B" });
+  await settled();
+  socketsOf(t, "B")[0].emit("open", {});
+  await settled();
+  await fail(t, "B", "core.health");
+  dispatch(t.b, { type: "newSession" });
+  await settled();
+  const fresh = socketsOf(t, "B")[1];
+  assert.ok(fresh, "nothing was dialled");
+  fresh.emit("open", {});
+  await settled();
+  for (const [method, result] of [
+    ["core.health", { workspace_root: "/B", project_id: "B", protocol_version: 25 }],
+    ["initialize", {}],
+  ]) {
+    const req = t.sentAll(method).filter((m) => m.url.includes("project=B")).pop();
+    fresh.emit("message", { data: JSON.stringify({ jsonrpc: "2.0", id: req.id, result }) });
+    await settled();
+  }
+  assert.deepEqual(startsOf(t.b, "B").map((m) => m.params.session_id), [undefined]);
+});
+
+test("another chat chosen during a reconnect is the one opened", async () => {
+  const t = await page();
+  socketsOf(t, "A")[0].emit("close", { code: 1006 });
+  await settled();
+  const before = t.b.inbound.length;
+  const starts = startsOf(t.b, "A").length;
+  t.chat("s-old").click();
+  await settled();
+  assert.deepEqual(errorsSince(t, before), []);
+  const fresh = socketsOf(t, "A")[1];
+  assert.ok(fresh, "no socket");
+  fresh.emit("open", {});
+  await settled();
+  for (const [method, result] of [
+    ["core.health", { workspace_root: "/A", project_id: "A", protocol_version: 25 }],
+    ["initialize", {}],
+  ]) {
+    const req = t.sentAll(method).pop();
+    fresh.emit("message", { data: JSON.stringify({ jsonrpc: "2.0", id: req.id, result }) });
+    await settled();
+  }
+  assert.deepEqual(startsOf(t.b, "A").slice(starts).map((m) => m.params.session_id), ["s-old"]);
+});
+
+test("another chat chosen after a failed first start is opened whole", async () => {
+  const t = await page({ ready: true, closed: busyB });
+  await settled();
+  await handshakeBackground(t.b, "B");
+  dispatch(t.b, { type: "switchProject", projectId: "B" });
+  await settled();
+  await fail(t, "B", "session.start");
+  const before = t.b.inbound.length;
+  t.chat("b-1").click();
+  await settled();
+  const req = startsOf(t.b, "B")[1];
+  assert.equal(req?.params.session_id, "b-1");
+  t.b.deliverTo("B", { jsonrpc: "2.0", id: req.id, result: { session_id: "b-1" } });
+  await settled();
+  const heard = t.b.inbound.slice(before).map((m) => m.type);
+  assert.ok(heard.includes("ready") && heard.includes("header"), heard.join(" "));
+});
+
+test("a window shut out by another's long work says that it works", async () => {
+  const t = await page();
+  t.server.mine = { sessions: [], partial: false, busy: true };
+  const before = t.b.inbound.length;
+  socketsOf(t, "A")[0].emit("close", { code: 1006 });
+  for (let i = 1; i < 12; i++) {
+    await t.time.advance(10000);
+    socketsOf(t, "A")[i]?.emit("close", { code: 1006 });
+    await settled();
+  }
+  const said = t.b.inbound.slice(before).filter((m) => m.type === "status").pop();
+  assert.match(said.detail, /another window is working/);
+});

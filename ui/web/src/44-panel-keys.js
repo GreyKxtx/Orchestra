@@ -6,7 +6,7 @@
    * of an agent is not here: it stands in a view, which has holdsEscape().
    */
   const PASSING_OPEN = [
-    ".ui-popup", ".menu.open", ".project-menu:not([hidden])", ".browser-menu:not([hidden])", "#cost-popover:not(.hidden)",
+    ".ui-popup", ".menu.open", ".browser-menu:not([hidden])", "#cost-popover:not(.hidden)",
     "#context-popover:not(.hidden)", "#palette-menu:not(.hidden)",
   ].join(", ");
   const PASSING = PASSING_OPEN + ", [popover]:popover-open";

@@ -52,6 +52,8 @@ export const PAIRS = [
   ...["background", "card", "popover"].map((g) => ["ring", g, 3]),
   // The message field in focus: its border says so in place of an outline.
   ["ring", "input", 3],
+  // The letter on the folded menu's square of the project on screen.
+  ["background", "foreground", 4.5],
 ];
 
 /** The rules of a sheet, those inside @media too: { selectors, body }. */
@@ -120,8 +122,6 @@ export const FADED = {
   '.start-card[data-busy="true"] .start-recent-item': WAITS,
   ".orch-model-row.dimmed": "cannot be chosen: the list is full",
   ".sa-node.dim": "steps back while another agent is chosen, whole again after",
-  '.project-chip[data-state="closed"] .project-tile': "a letter in a square; the name beside it is whole",
-  '.project-chip[data-state="closed"]:hover .project-tile': "a letter in a square; the name beside it is whole",
 };
 
 /** The selectors a sheet makes see-through, frames of a movement left out. */

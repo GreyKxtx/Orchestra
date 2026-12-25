@@ -332,9 +332,10 @@ test("a session.list that resolves after switching away does not paint the aband
   answerOn(b, "B", "session.get", { ui_messages: [] });
   await tick();
 
-  const listReq = b.sent.find(
-    (m) => m.method === "session.list" && String(m.url).includes("project=B")
-  );
+  // The last one: the visit that opened B asked for a list too.
+  const listReq = b.sent
+    .filter((m) => m.method === "session.list" && String(m.url).includes("project=B"))
+    .pop();
   assert.ok(listReq, "activateProject never asked B for its session list");
 
   // Back to A before B's session.list comes back.

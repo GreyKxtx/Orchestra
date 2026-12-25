@@ -763,6 +763,16 @@
       currentProjectId = "";
       await switchProject(projectId);
       return;
+    } else if (!st.ready) {
+      // Between sockets, or its first chat would not open.
+      const opening = connFor(projectId)?.starting;
+      if (!opening) {
+        st.sessionId = sessionId;
+        await connectCurrent(projectId);
+        return;
+      }
+      await opening.catch(() => {});
+      if (projectId !== currentProjectId) return;
     }
     if (projectState(projectId).sessionId === sessionId) {
       return;

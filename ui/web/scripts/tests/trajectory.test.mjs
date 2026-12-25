@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import path from "node:path";
 import test from "node:test";
-import { loadBundle, dispatch, tick, handshakeFor, openBackground, answerOn } from "./harness.mjs";
+import { loadBundle, dispatch, tick, handshakeFor, openBackground, handshakeBackground, settled, answerOn } from "./harness.mjs";
 
 test("trajectory recorded:false says the session predates the log, in words, in place", async () => {
   const b = loadBundle({ search: "?project=A" });
@@ -377,17 +377,22 @@ test("a background project's connection does not fetch its trajectory", async ()
   // at its traffic after switching into it, so a spurious fetch would have
   // gone unnoticed. This is the negative assertion that was missing.
   const b = loadBundle({ search: "?project=A" });
-  b.setFetchResponder(() => ({
-    projects: [
-      { id: "A", path: "/a", name: "a", state: "ready", error: "", opened_at: 1 },
-      { id: "B", path: "/b", name: "b", state: "ready", error: "", opened_at: 2 },
-    ],
-  }));
+  // A project with a chat at work is connected without being shown.
+  b.setFetchResponder((url) =>
+    url === "/api/projects/B/sessions"
+      ? { sessions: [{ id: "b-1", title: "t", status: "running", updated_at: new Date().toISOString() }], partial: false }
+      : {
+          projects: [
+            { id: "A", path: "/a", name: "a", state: "ready", error: "", opened_at: 1 },
+            { id: "B", path: "/b", name: "b", state: "ready", error: "", opened_at: 2 },
+          ],
+        }
+  );
   await tick();
 
   await handshakeFor(b, "A");
-  await openBackground(b, "B");
-  await tick();
+  await settled();
+  await handshakeBackground(b, "B");
 
   const strays = b.sent.filter(
     (m) => m.method === "session.trajectory" && String(m.url).includes("project=B")

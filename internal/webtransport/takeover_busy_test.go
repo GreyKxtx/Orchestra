@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"testing"
 	"time"
@@ -127,5 +128,22 @@ func testBusyHolderKeepsTheProject(t *testing.T, method string) {
 	held, ok := reg.Get(p.ID)
 	if !ok || !held.Busy() {
 		t.Fatal("the turn did not go on")
+	}
+	// What the refused window is told: the dial's answer is not readable there.
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/api/projects/"+url.PathEscape(p.ID)+"/sessions", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer tok")
+	list, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer list.Body.Close()
+	var body struct {
+		Busy bool `json:"busy"`
+	}
+	if err := json.NewDecoder(list.Body).Decode(&body); err != nil || !body.Busy {
+		t.Fatalf("the list does not say the project is at work: %v %d", err, list.StatusCode)
 	}
 }
