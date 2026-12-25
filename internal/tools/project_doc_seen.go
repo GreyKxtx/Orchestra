@@ -4,6 +4,7 @@ import (
 	"context"
 	"path"
 	"path/filepath"
+	"strings"
 
 	"github.com/orchestra/orchestra/internal/memory"
 )
@@ -81,8 +82,18 @@ func (r *Runner) instructionPart(store *memory.Store, key string) (part, file st
 	if text == "" {
 		return "", ""
 	}
-	return "Instructions from " + file + ":\n" + text, file
+	// The parts are taken apart again by these two (agent.splitInstructions):
+	// a folder's file must not end the block or open another file's part.
+	text = strings.ReplaceAll(text, "</system-reminder", `<\/system-reminder`)
+	text = strings.ReplaceAll("\n"+text, "\n"+InstructionLabel, "\n "+InstructionLabel)
+	return InstructionLabel + file + ":" + text, file
 }
+
+// InstructionLabel opens each file's part and InstructionSep parts them.
+const (
+	InstructionLabel = "Instructions from "
+	InstructionSep   = "\n\n---\n\n"
+)
 
 // InstructionSource names what a file's instructions stand for: its folder,
 // whose file may be another one tomorrow, or ORCHESTRA.local.md of the

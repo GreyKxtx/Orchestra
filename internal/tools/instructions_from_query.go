@@ -103,5 +103,5 @@ func (r *Runner) InstructionsForQuery(ctx context.Context, query string) string 
 			parts = append(parts, text)
 		}
 	}
-	return strings.Join(parts, "\n\n---\n\n")
+	return strings.Join(parts, InstructionSep)
 }

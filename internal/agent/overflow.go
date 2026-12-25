@@ -125,6 +125,9 @@ func (a *Agent) overflowTargetBytes() int {
 			target = b
 		}
 	}
+	if a.runCtx != nil {
+		target -= a.leadReserve(a.runCtx) // it comes on top of the history
+	}
 	if target < 4*1024 {
 		target = 4 * 1024
 	}

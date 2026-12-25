@@ -595,7 +595,7 @@ func (r *Runner) discoverInstructions(ctx context.Context, dir string) string {
 		dir = parent
 	}
 
-	return strings.Join(parts, "\n\n---\n\n")
+	return strings.Join(parts, InstructionSep)
 }
 
 // --- exec.run types moved to internal/tools/exec; see aliases.go ---

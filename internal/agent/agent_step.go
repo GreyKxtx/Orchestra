@@ -130,7 +130,7 @@ func (a *Agent) nextStep(ctx context.Context, userQuery string, history []llm.Me
 		}
 	}
 	beforeTruncate := len(messages)
-	messages = a.fitInstructions(ctx, messages, budget, func(messages []llm.Message) []llm.Message {
+	messages, inLead := a.fitInstructions(ctx, messages, budget, nil, func(messages []llm.Message) []llm.Message {
 		messages = agenthistory.TruncateMessages(messages, budget)
 		// Truncation keeps the leading message and drops the middle of history,
 		// which on a long turn is where the query sits. The leading message takes
@@ -283,7 +283,7 @@ func (a *Agent) nextStep(ctx context.Context, userQuery string, history []llm.Me
 			messages = append(messages, errorMsg)
 			// Truncate again if needed
 			if a.opts.MaxPromptBytes > 0 {
-				messages = a.fitInstructions(ctx, messages, a.opts.MaxPromptBytes, func(messages []llm.Message) []llm.Message {
+				messages, inLead = a.fitInstructions(ctx, messages, a.opts.MaxPromptBytes, inLead, func(messages []llm.Message) []llm.Message {
 					return agenthistory.TruncateMessages(messages, a.opts.MaxPromptBytes)
 				})
 			}

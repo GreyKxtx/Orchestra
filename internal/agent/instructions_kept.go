@@ -3,13 +3,14 @@ package agent
 import (
 	"context"
 	"encoding/json"
-	"regexp"
 	"slices"
 	"strings"
 
+	"github.com/orchestra/orchestra/internal/agent/digest"
 	agenthistory "github.com/orchestra/orchestra/internal/agent/history"
 	"github.com/orchestra/orchestra/internal/memory"
 	"github.com/orchestra/orchestra/internal/tools"
+	"github.com/orchestra/orchestra/internal/tools/fs"
 	"github.com/orchestra/orchestra/llm"
 )
 
@@ -27,68 +28,97 @@ type keptInstructions struct {
 	tooBig map[string]bool   // left out of a request, and said so
 }
 
-// A read's answer is JSON, where a line end is \n and < may be \u003c; the
-// leading message has the text as it is.
-const (
-	lineEndRe   = `(?:\n|\\n)`
-	jsonContent = `"content":"`
-	tagRe       = `system-reminder(?:>|\\u003e)`
-)
-
-var (
-	// Anchored to where the text is put: a file or a command's output that
-	// quotes the label is no instruction.
-	reminderRe = regexp.MustCompile(`(?s)((?:` + jsonContent + `|^|\n)(?:<|\\u003c)` + tagRe + lineEndRe + `)(Instructions from .*?)(` +
-		lineEndRe + `(?:<|\\u003c)/` + tagRe + `(?:` + lineEndRe + `{2})?)`)
-	partRe = regexp.MustCompile(`(?:^|` + lineEndRe + `{2}---` + lineEndRe + `{2})Instructions from ([^\n]+?):` + lineEndRe)
-)
-
 // instructionPart is one file's text in a message.
 type instructionPart struct {
 	file string
-	text string // from its label on, as the message has it
+	text string // from its label on
 }
 
 func (p instructionPart) source() string { return tools.InstructionSource(p.file) }
 
-// splitInstructions takes the parts out of a joined text.
+// splitInstructions takes apart the parts joined by tools.InstructionSep. No part can
+// hold another's label (tools.instructionPart).
 func splitInstructions(text string) []instructionPart {
-	at := partRe.FindAllStringSubmatchIndex(text, -1)
-	parts := make([]instructionPart, len(at))
-	for i, m := range at {
-		end := len(text)
-		if i+1 < len(at) {
-			end = at[i+1][0]
+	var parts []instructionPart
+	for text != "" {
+		part, rest, _ := strings.Cut(text, tools.InstructionSep+tools.InstructionLabel)
+		if rest != "" {
+			rest = tools.InstructionLabel + rest
 		}
-		start := m[0] + strings.Index(text[m[0]:], "Instructions from ")
-		parts[i] = instructionPart{file: text[m[2]:m[3]], text: text[start:end]}
+		text = rest
+		label, _, ok := strings.Cut(part, ":\n")
+		if file, labelled := strings.CutPrefix(label, tools.InstructionLabel); ok && labelled {
+			parts = append(parts, instructionPart{file: file, text: part})
+		}
 	}
 	return parts
 }
 
-// instructionsOf are the parts a message carries. Text from outside may look
-// like them and is not.
-func instructionsOf(msg llm.Message) []instructionPart {
-	m := reminderIn(msg)
-	if m == nil {
-		return nil
-	}
-	return splitInstructions(messageText(msg)[m[4]:m[5]])
+// readAnswer is an answer of the read tool that opens with instructions.
+type readAnswer struct {
+	before, after string // what stands around the answer's JSON
+	answer        fs.FSReadResponse
+	parts         []instructionPart
+	content       string // the file's own
 }
 
-func reminderIn(msg llm.Message) []int {
-	if msg.Role != llm.RoleTool && msg.Role != llm.RoleUser {
-		return nil
+// text is the message with these parts in place of the ones it had.
+func (r readAnswer) text(parts []string) (string, bool) {
+	r.answer.Content = r.content
+	if len(parts) > 0 {
+		r.answer.Content = fs.WithReminder(strings.Join(parts, tools.InstructionSep), r.content)
 	}
-	text := messageText(msg)
-	if !strings.Contains(text, "Instructions from ") || strings.HasPrefix(text, untrustedMark) {
-		return nil
+	data, err := json.Marshal(r.answer)
+	return r.before + string(data) + r.after, err == nil
+}
+
+// readAnswers finds, by index, the messages the runtime put instructions into.
+// It is the call that tells, and the place in its answer: the text of a
+// person, of a goal or of another tool may look the same and is theirs.
+func readAnswers(messages []llm.Message) map[int]readAnswer {
+	found := map[int]readAnswer{}
+	reads := map[string]bool{}
+	for i, msg := range messages {
+		if msg.Role == llm.RoleAssistant {
+			reads = map[string]bool{}
+			for _, call := range msg.ToolCalls {
+				if digest.NormalizeToolName(call.Function.Name) == "read" {
+					reads[call.ID] = true
+				}
+			}
+			continue
+		}
+		if msg.Role != llm.RoleTool || !reads[msg.ToolCallID] || !strings.Contains(msg.Content, tools.InstructionLabel) {
+			continue
+		}
+		if r, ok := parseReadAnswer(msg.Content); ok {
+			found[i] = r
+		}
 	}
-	m := reminderRe.FindStringSubmatchIndex(text)
-	if m != nil && strings.HasPrefix(text[m[2]:m[3]], jsonContent) != (msg.Role == llm.RoleTool) {
-		return nil
+	return found
+}
+
+// parseReadAnswer reads the answer's JSON. A hook's note may stand before it,
+// with JSON of its own.
+func parseReadAnswer(text string) (readAnswer, bool) {
+	const open = `{"path":`
+	for at := strings.Index(text, open); at >= 0; {
+		r := readAnswer{before: text[:at]}
+		dec := json.NewDecoder(strings.NewReader(text[at:]))
+		if dec.Decode(&r.answer) == nil && r.answer.FileHash != "" {
+			r.after = text[at+int(dec.InputOffset()):]
+			var reminder string
+			reminder, r.content = fs.CutReminder(r.answer.Content)
+			r.parts = splitInstructions(reminder)
+			return r, len(r.parts) > 0
+		}
+		next := strings.Index(text[at+1:], open)
+		if next < 0 {
+			break
+		}
+		at += 1 + next
 	}
-	return m
+	return readAnswer{}, false
 }
 
 // messageText is the text a leading message with images has in its first part.
@@ -112,38 +142,31 @@ func withText(msg llm.Message, text string) llm.Message {
 // withoutRepeats leaves the newest copy of each part, and none of those in
 // have. It changes no message of the caller's.
 func withoutRepeats(messages []llm.Message, have map[string]bool) []llm.Message {
+	return withoutRepeatsFrom(messages, 0, have)
+}
+
+// withoutRepeatsFrom is withoutRepeats for the messages from start on.
+func withoutRepeatsFrom(messages []llm.Message, start int, have map[string]bool) []llm.Message {
+	answers := readAnswers(messages)
+	if len(answers) == 0 {
+		return messages
+	}
 	have = cloneSet(have)
-	out := messages
-	for i := len(messages) - 1; i > 0; i-- {
-		parts := instructionsOf(messages[i])
-		if len(parts) == 0 {
-			continue
-		}
+	out := slices.Clone(messages)
+	for i := len(messages) - 1; i >= start; i-- {
 		var keep []string
-		for _, p := range parts {
+		for _, p := range answers[i].parts {
 			if !have[p.source()] {
 				have[p.source()] = true
 				keep = append(keep, p.text)
 			}
 		}
-		if len(keep) == len(parts) {
+		if len(keep) == len(answers[i].parts) {
 			continue
 		}
-		text, m := messageText(messages[i]), reminderIn(messages[i])
-		block := ""
-		if len(keep) > 0 {
-			sep := "\n\n---\n\n"
-			if messages[i].Role == llm.RoleTool {
-				sep = `\n\n---\n\n`
-			}
-			block = text[m[2]:m[3]] + strings.Join(keep, sep) + text[m[6]:m[7]]
-		} else if messages[i].Role == llm.RoleTool {
-			block = jsonContent
+		if text, ok := answers[i].text(keep); ok {
+			out[i].Content = text
 		}
-		if &out[0] == &messages[0] {
-			out = slices.Clone(messages)
-		}
-		out[i] = withText(messages[i], text[:m[0]]+block+text[m[1]:])
 	}
 	return out
 }
@@ -158,9 +181,10 @@ func cloneSet(set map[string]bool) map[string]bool {
 
 // fitInstructions cuts a request to budget bytes (0: no limit) and sees to the
 // instructions in it: each is there once, the document also when the cut took
-// the read that brought it.
-func (a *Agent) fitInstructions(ctx context.Context, messages []llm.Message, budget int, cut func([]llm.Message) []llm.Message) []llm.Message {
-	system := map[string]bool{}
+// the read that brought it. A request made longer comes here again: inLead is
+// what the first pass returned, the sources it put into the leading message.
+func (a *Agent) fitInstructions(ctx context.Context, messages []llm.Message, budget int, inLead map[string]bool, cut func([]llm.Message) []llm.Message) ([]llm.Message, map[string]bool) {
+	system := cloneSet(inLead)
 	if a.carriesMemory() {
 		if a.injectedMemory().ProjectDoc != "" {
 			system[tools.InstructionSource("ORCHESTRA.md")] = true
@@ -185,7 +209,7 @@ func (a *Agent) fitInstructions(ctx context.Context, messages []llm.Message, bud
 
 	given := a.tools.GivenInstructions(ctx)
 	if len(given) == 0 {
-		return out
+		return out, inLead
 	}
 	present := presentIn(out, system)
 	var lead []string
@@ -202,10 +226,10 @@ func (a *Agent) fitInstructions(ctx context.Context, messages []llm.Message, bud
 	if len(lead) > 0 {
 		// The history's copy may fit again in a later request: not beside this one.
 		with := slices.Clone(withoutRepeats(messages, leadHas))
-		with[1] = withText(with[1], messageText(with[1])+"\n\n<system-reminder>\n"+strings.Join(lead, "\n\n---\n\n")+"\n</system-reminder>\n")
+		with[1] = withText(with[1], messageText(with[1])+"\n\n"+fs.WithReminder(strings.Join(lead, tools.InstructionSep), ""))
 		if with = cut(with); (budget <= 0 || historyBytes(with) <= budget) && (keepsNewest(with, messages) || !keepsNewest(out, messages)) {
-			out = with
-			present = presentIn(out, system)
+			out, inLead = with, leadHas
+			present = presentIn(out, leadHas)
 		} else {
 			for _, file := range files {
 				a.instructionsTooBig(file)
@@ -224,7 +248,7 @@ func (a *Agent) fitInstructions(ctx context.Context, messages []llm.Message, bud
 			a.tools.ForgetInstructions(ctx, file)
 		}
 	}
-	return out
+	return out, inLead
 }
 
 // withoutNewest is the request without the instructions in the answers to the
@@ -238,10 +262,7 @@ func withoutNewest(messages []llm.Message) ([]llm.Message, map[string]bool) {
 	if len(from) == 0 {
 		return messages, nil
 	}
-	// From one message before them: withoutRepeats spares the first.
-	bare := slices.Clone(messages)
-	copy(bare[start:], withoutRepeats(messages[start-1:], from)[1:])
-	return bare, from
+	return withoutRepeatsFrom(messages, start, from), from
 }
 
 // isRootSource: the project document or ORCHESTRA.local.md.
@@ -251,8 +272,8 @@ func isRootSource(source string) bool {
 
 func presentIn(messages []llm.Message, system map[string]bool) map[string]bool {
 	present := cloneSet(system)
-	for _, msg := range messages {
-		for _, p := range instructionsOf(msg) {
+	for _, r := range readAnswers(messages) {
+		for _, p := range r.parts {
 			present[p.source()] = true
 		}
 	}
@@ -297,6 +318,18 @@ func (a *Agent) leadPart(ctx context.Context, file string) string {
 	return part
 }
 
+// leadReserve is the room in bytes the document takes in the leading message
+// once a cut has taken the read that brought it.
+func (a *Agent) leadReserve(ctx context.Context) int {
+	size := 0
+	for _, file := range a.tools.GivenInstructions(ctx) {
+		if isRootSource(tools.InstructionSource(file)) {
+			size += agenthistory.EstimateMessageSize(llm.Message{Content: fs.WithReminder(a.leadPart(ctx, file), "")})
+		}
+	}
+	return size
+}
+
 // instructionsTooBig says once in the log what the model goes without.
 func (a *Agent) instructionsTooBig(file string) {
 	source := tools.InstructionSource(file)
@@ -316,15 +349,13 @@ func (a *Agent) instructionsTooBig(file string) {
 // was given: another process may have written it. A text that is no longer
 // what the file says does not count.
 func (a *Agent) adoptInstructions(ctx context.Context, history []llm.Message) {
+	for _, r := range readAnswers(history) {
+		for _, p := range r.parts {
+			a.tools.AdoptInstructions(ctx, p.file, p.text)
+		}
+	}
 	cut := false
 	for _, msg := range history {
-		for _, p := range instructionsOf(msg) {
-			text := p.text
-			if msg.Role == llm.RoleTool && json.Unmarshal([]byte(`"`+p.text+`"`), &text) != nil {
-				continue
-			}
-			a.tools.AdoptInstructions(ctx, p.file, text)
-		}
 		cut = cut || msg.Role == llm.RoleUser &&
 			(strings.HasPrefix(msg.Content, checkpointHeader) || strings.HasPrefix(msg.Content, agenthistory.GapMarkerPrefix))
 	}
