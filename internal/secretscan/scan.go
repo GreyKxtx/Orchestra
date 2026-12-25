@@ -34,6 +34,7 @@ type Match struct {
 	Line, EndLine int    // from 1
 	Known         bool   // the form itself says it is a key, not only a name beside it
 	Example       bool   // a stand-in such as your-key-here
+	Random        bool   // it has 16 characters or more that no word is made of: nobody thought it up
 }
 
 // Find is the secrets of text in the order they stand. The path only says how
@@ -57,6 +58,7 @@ func Find(path, text string) []Match {
 			EndLine: sort.SearchInts(ends, s.end-1) + 1,
 			Known:   s.known,
 			Example: s.example,
+			Random:  hasRandomTail(text[s.start:s.end]),
 		}
 	}
 	return matches

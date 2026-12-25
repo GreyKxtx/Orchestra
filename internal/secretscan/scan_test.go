@@ -952,3 +952,22 @@ func TestMask_GoogleAndBasic(t *testing.T) {
 		}
 	}
 }
+
+func TestFind_TellsRandomValuesFromWords(t *testing.T) {
+	const small, digits = "abcdefghijklmnopqrstuvwxyz", "0123456789"
+	for value, want := range map[string]bool{
+		noise(small+strings.ToUpper(small)+digits, 32, 71): true,
+		noise("0123456789abcdef", 40, 72):                  true,
+		"postgres":                                         false,
+		"correct-horse-battery-staple":                     false,
+		"minio-client-secret-2024":                         false,
+		noise(small+digits, 10, 73):                        false, // too short to tell
+	} {
+		for _, text := range []string{"password: " + value, "db: postgres://app:" + value + "@db/app"} {
+			got := Find("a.yml", text)
+			if len(got) != 1 || got[0].Random != want {
+				t.Errorf("%d found with %d characters, want random: %v; %+v", len(got), len(value), want, got)
+			}
+		}
+	}
+}
