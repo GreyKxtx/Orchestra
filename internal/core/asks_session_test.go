@@ -6,8 +6,31 @@ import (
 	"sync"
 	"testing"
 
+	toolsession "github.com/orchestra/orchestra/internal/tools/session"
 	"github.com/orchestra/orchestra/protocol/wire"
 )
+
+// A subagent's question names it, as its permission does.
+func TestQuestionAskNamesTheSubagent(t *testing.T) {
+	var sent wire.QuestionAsk
+	a := &rpcQuestionAsker{requestFn: func(_ context.Context, _ string, params, _ any) error {
+		sent = params.(wire.QuestionAsk)
+		return nil
+	}}
+	item := []toolsession.QuestionItem{{Question: "which?"}}
+	for _, want := range []wire.QuestionAsk{{}, {Agent: "backend", TaskID: "task_1_2"}} {
+		ctx := context.Background()
+		if want.Agent != "" {
+			ctx = toolsession.AskingAs(ctx, want.Agent, want.TaskID)
+		}
+		if _, err := a.Ask(ctx, item); err != nil {
+			t.Fatal(err)
+		}
+		if sent.Agent != want.Agent || sent.TaskID != want.TaskID {
+			t.Errorf("asked as %q %q, want %q %q", sent.Agent, sent.TaskID, want.Agent, want.TaskID)
+		}
+	}
+}
 
 // A connection serves many chats at once: what a turn asks the person says
 // whose turn it is, or the client can only show it in the chat on screen.

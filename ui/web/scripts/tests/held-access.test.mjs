@@ -48,6 +48,7 @@ const page = async (opts) => {
   return b;
 };
 const type = async (b, text) => {
+  b.read();
   b.elementById("input").value = text;
   b.elementById("send").click();
   await settled();

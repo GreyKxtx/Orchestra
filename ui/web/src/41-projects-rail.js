@@ -375,7 +375,7 @@
   /** The state a folded project shows. @param {any[]} chats @param {any} st */
   function projectStatusOf(chats, st) {
     if (chats.some((c) => c.status === "waiting") || st?.asks.length) return "waiting";
-    if (chats.some((c) => c.status === "running") || st?.status === "working") return "running";
+    if (chats.some((c) => c.status === "running") || st?.status === "working" || st?.commandRun) return "running";
     return "";
   }
 

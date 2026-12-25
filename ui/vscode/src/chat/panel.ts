@@ -1205,7 +1205,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
           return;
         }
         case "questionReply": {
-          const ask = this.answered("questionAsk");
+          const ask = this.answered("questionAsk", msg.askId);
           if (ask) {
             this.session.resolveQuestion(
               ask.id,
@@ -2467,8 +2467,8 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
   }
 
   /**
-   * The question a reply answers: the one on screen, or the one Auto answered
-   * unseen. A stale click answers nothing.
+   * The question a reply answers: the one it names — on screen, or answered by
+   * Auto unseen — or else the one on screen. A stale click answers nothing.
    */
   private answered(type: Ask["msg"]["type"], id?: number | string): Ask | undefined {
     const ask = id === undefined ? this.shownAsk : this.asks.find((a) => a.id === id);

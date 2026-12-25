@@ -422,7 +422,9 @@ test("the error that ended a turn is not said twice", async () => {
       { role: "assistant", turn_id: "t-s-1", segments: [{ kind: "notice", notice_kind: "error", text: "the provider refused" }] },
     ],
   });
-  assert.deepEqual(b.elementById("messages").querySelectorAll(".msg.error").map((n) => n.textContent), ["the provider refused"]);
+  // Once in the feed, as the quiet line that opens to it (stages.test.mjs).
+  assert.deepEqual(b.elementById("messages").querySelectorAll(".broken-off p").map((n) => n.textContent), ["the provider refused"]);
+  assert.equal(b.elementById("messages").querySelectorAll(".msg.error").length, 0);
 });
 
 // A screen reader said nothing of the conversation: not the answer, not the

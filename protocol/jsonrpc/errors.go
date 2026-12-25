@@ -1,6 +1,9 @@
 package jsonrpc
 
-import "fmt"
+import (
+	"fmt"
+	"maps"
+)
 
 // RPCError is an error that carries a JSON-RPC error object payload.
 // It is used for standard JSON-RPC errors like -32601 (Method not found).
@@ -28,6 +31,19 @@ func (e *RPCError) Error() string {
 	default:
 		return fmt.Sprintf("jsonrpc error %d", e.Code)
 	}
+}
+
+// WithData is err as it goes out on the wire, with one more field in its data.
+func WithData(err error, key string, value any) error {
+	out := toRPCError(err)
+	data := map[string]any{}
+	if had, ok := out.Data.(map[string]any); ok {
+		maps.Copy(data, had)
+	} else if out.Data != nil {
+		data["data"] = out.Data
+	}
+	data[key] = value
+	return &RPCError{Code: out.Code, Message: out.Message, Data: data}
 }
 
 func rpcErrorDetail(data any) string {

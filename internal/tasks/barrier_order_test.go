@@ -11,6 +11,7 @@ import (
 	"github.com/orchestra/orchestra/internal/agent"
 	"github.com/orchestra/orchestra/internal/orchestrastate"
 	"github.com/orchestra/orchestra/internal/tools"
+	toolsession "github.com/orchestra/orchestra/internal/tools/session"
 	"github.com/orchestra/orchestra/llm"
 )
 
@@ -21,7 +22,7 @@ type orderAsker struct {
 	log *[]string
 }
 
-func (a orderAsker) Ask(_ context.Context, qs []tools.QuestionItem) ([]string, error) {
+func (a orderAsker) Ask(ctx context.Context, qs []tools.QuestionItem) ([]string, error) {
 	// The user takes a moment; a worker started before the question would
 	// be in the log first.
 	time.Sleep(50 * time.Millisecond)
@@ -29,7 +30,8 @@ func (a orderAsker) Ask(_ context.Context, qs []tools.QuestionItem) ([]string, e
 	defer a.mu.Unlock()
 	out := make([]string, len(qs))
 	for i, q := range qs {
-		*a.log = append(*a.log, "ASK "+q.Question)
+		who, task := toolsession.AskerFrom(ctx)
+		*a.log = append(*a.log, "ASK "+q.Question+" "+who+" "+task)
 		out[i] = "answer"
 	}
 	return out, nil
@@ -84,6 +86,10 @@ func TestBarrier_RunsBeforeTheRelay(t *testing.T) {
 	defer mu.Unlock()
 	if len(*log) < 2 || !strings.HasPrefix((*log)[0], "ASK ") {
 		t.Fatalf("the user is asked before any worker runs: %v", *log)
+	}
+	// The question names the Lead whose it is, as its child_started does.
+	if want := "backend " + res.TaskID; !strings.HasSuffix((*log)[0], want) {
+		t.Fatalf("%q does not say who asks, want %q", (*log)[0], want)
 	}
 }
 

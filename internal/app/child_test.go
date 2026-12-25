@@ -9,6 +9,7 @@ import (
 
 	"github.com/orchestra/orchestra/internal/agent"
 	"github.com/orchestra/orchestra/internal/tools"
+	toolsession "github.com/orchestra/orchestra/internal/tools/session"
 	"github.com/orchestra/orchestra/llm"
 	"github.com/orchestra/orchestra/protocol/schema"
 	"github.com/orchestra/orchestra/protocol/wire"
@@ -304,5 +305,25 @@ func TestClosingText(t *testing.T) {
 	}
 	if got := ClosingText(nil); got != "" {
 		t.Errorf("ClosingText(nil) = %q", got)
+	}
+}
+
+// What a child asks the person, itself or through the runtime, names it.
+func TestRunChild_ItsQuestionsNameIt(t *testing.T) {
+	tr, v := newChildRunner(t)
+	for _, tc := range []struct{ asker, want string }{{"backend@api", "backend@api"}, {"", "skill:writer"}} {
+		var name, task string
+		client := &childScript{steps: []func(context.Context, llm.CompleteRequest) (*llm.CompleteResponse, error){
+			func(ctx context.Context, _ llm.CompleteRequest) (*llm.CompleteResponse, error) {
+				name, task = toolsession.AskerFrom(ctx)
+				return final("done"), nil
+			},
+		}}
+		if _, err := RunChild(context.Background(), ChildRun{Client: client, Validator: v, Tools: tr, Options: writerOptions(t), Goal: "ask", Kind: "skill:writer", Asker: tc.asker, TaskID: "task_1"}); err != nil {
+			t.Fatal(err)
+		}
+		if name != tc.want || task != "task_1" {
+			t.Errorf("asked by %q %q, want %q task_1", name, task, tc.want)
+		}
 	}
 }

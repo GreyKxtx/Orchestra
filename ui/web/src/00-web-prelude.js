@@ -188,6 +188,9 @@
           const err = new Error(text);
           // @ts-ignore — kept for callers that branch on the code.
           err.rpcCode = msg.error.code;
+          // What the core's own error carries: {code, data} (protocol.Error).
+          // @ts-ignore
+          err.rpcData = msg.error.data || null;
           p.reject(err);
         } else {
           p.resolve(msg.result);

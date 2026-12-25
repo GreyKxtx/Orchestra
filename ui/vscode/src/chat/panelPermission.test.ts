@@ -151,3 +151,20 @@ test("a turn that ends takes what it asked down with it, and no other chat's que
   await h.click({ type: "questionReply", answers: ["yes"] });
   assert.deepEqual(await theirs, { answers: ["yes"] });
 });
+
+test("a question the core takes back leaves the screen and gets no reply", async () => {
+  const h = new ChatHost("a");
+  let answered = false;
+  void h.ask("permission/request", { tool: "bash" }).then(() => (answered = true));
+  const next = h.ask("question/ask", { questions: [{ question: "Which?" }] });
+  const stale = h.only("permissionRequest").pop()?.askId;
+  h.notify("$/cancelRequest", { id: String(stale) });
+  await h.settle();
+  assert.equal(h.only("asksDropped").length, 1);
+  const shown = h.only("questionAsk").pop();
+  assert.ok(shown, "the next question did not come up");
+  await h.click({ type: "permissionReply", approved: true, askId: stale });
+  assert.equal(answered, false);
+  await h.click({ type: "questionReply", answers: ["B"], askId: shown?.askId });
+  assert.deepEqual(await next, { answers: ["B"] });
+});

@@ -5,6 +5,7 @@ import (
 	"sync"
 
 	"github.com/orchestra/orchestra/internal/tools"
+	toolsession "github.com/orchestra/orchestra/internal/tools/session"
 	"github.com/orchestra/orchestra/protocol/wire"
 )
 
@@ -38,6 +39,7 @@ func (r *rpcQuestionAsker) Ask(ctx context.Context, questions []tools.QuestionIt
 	}
 	env := askedBy(ctx)
 	req := wire.QuestionAsk{SessionID: env.SessionID, TurnID: env.TurnID}
+	req.Agent, req.TaskID = toolsession.AskerFrom(ctx)
 	for _, q := range questions {
 		req.Questions = append(req.Questions, wire.QuestionItem{Question: q.Question, Options: q.Options})
 		if q.Kind != "" {

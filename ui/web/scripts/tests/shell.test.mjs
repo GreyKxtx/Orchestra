@@ -722,6 +722,7 @@ test("the review list's keys are not pressed from beside the chat, nor under wha
     ops: [{ op: "file.write_atomic", path: "a.go" }], diff: [{ path: "a.go", before: "", after: "a" }], applied: false } } });
   await tick();
   b.elementById("pending-toggle-btn").click();
+  b.read();
   const count = () => b.sent.filter((m) => /session\.(apply|discard)_pending/.test(m.method)).length;
   panel.open("one");
   const menuButton = b.elementById("project-rail").appendChild(doc.createElement("button"));
@@ -945,6 +946,8 @@ test("a digit answers the question only from the chat, and only when it is seen"
     b.deliver({ jsonrpc: "2.0", id: "ask-" + ++n, method: "question/ask", params: { questions: [{ question: "Which?", options: ["A", "B"] }] } });
     await tick();
     assert.ok(!b.elementById("overlay").classList.contains("hidden"));
+    // A question that has just come takes no answer yet.
+    await new Promise((r) => setTimeout(r, 450));
   };
   const answered = () => b.sent.some((m) => m.id === "ask-" + n && m.result);
   await ask();
