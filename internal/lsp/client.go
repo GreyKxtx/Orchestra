@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -106,6 +107,12 @@ func newClient(name string, proc *subproc.Group, r io.Reader, w io.WriteCloser) 
 func Start(ctx context.Context, name string, command []string, env map[string]string, rootURI string, initOptions any, initTimeout time.Duration) (*Client, error) {
 	if len(command) == 0 {
 		return nil, fmt.Errorf("lsp: empty command for server %q", name)
+	}
+	if provision.RunsGit(name, command) {
+		var left []string
+		if command, left = provision.WithoutSharedDaemon(command); len(left) > 0 {
+			fmt.Fprintf(os.Stderr, "lsp: %q is started without %s: a shared daemon it starts would end with it, under other editors\n", name, strings.Join(left, " "))
+		}
 	}
 	cmd := exec.Command(command[0], command[1:]...) //nolint:gosec
 	// H3 in audit ledger: the parent's environment first, the user's own
@@ -407,7 +414,7 @@ func (c *Client) closeIOAndWait() error {
 		_ = c.w.Close()
 	})
 	if c.proc != nil {
-		c.proc.Close(2 * time.Second)
+		_ = c.proc.Close(2 * time.Second)
 	}
 	// M21 in audit ledger: wait for readLoop to fully exit so any in-flight
 	// request that's racing on its own ctx sees the drained "server died"
@@ -444,6 +451,9 @@ func (c *Client) readLoop() {
 			}
 			return true
 		})
+		// A server that is gone, or no longer talks, may have left programs in the
+		// project's folder: they end now, not at the next request or Close.
+		go func() { _ = c.closeIOAndWait() }()
 	}()
 
 	for {

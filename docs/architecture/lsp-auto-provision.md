@@ -204,6 +204,8 @@ lsp:
     # rust — optional / detect
 ```
 
+Сервер работает, пока открыт проект, и закрывается со всем, что запустил. Поэтому общий демон gopls мы не запускаем: `-remote=auto` (и `-remote=auto;имя`, вместе с `-remote.*`) из `command` убирается, об этом пишется в stderr. Адрес уже запущенного демона (`-remote=localhost:37374`, `-remote=unix;путь`) остаётся.
+
 `orchestra init`:
 - Пишет **активный** (не commented-only) блок go + ts + py.
 - Detect workspace markers (`go.mod`, `package.json`, `pyproject.toml`, `Cargo.toml`) → можно сузить список (фаза B).

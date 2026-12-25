@@ -41,15 +41,12 @@ func TestHelperServer(t *testing.T) {
 		answer := map[string]any{"jsonrpc": "2.0", "id": msg.ID, "result": map[string]any{}}
 		switch msg.Method {
 		case "initialize":
-			helper := exec.Command(os.Args[0], "-test.run=^TestHelperServer$")
-			helper.Env = append(os.Environ(), "LSP_TEST_SERVER=helper")
-			helper.Dir = dir
-			if err := helper.Start(); err != nil {
-				os.Exit(9)
+			if how == "silent" {
+				startLSPHelper(dir)
+				time.Sleep(time.Minute)
+				os.Exit(0)
 			}
-			if err := os.WriteFile(os.Getenv("LSP_TEST_PID"), []byte(strconv.Itoa(helper.Process.Pid)), 0o600); err != nil {
-				os.Exit(9)
-			}
+			startLSPHelper(dir)
 			if how == "refuses" {
 				delete(answer, "result")
 				answer["error"] = map[string]any{"code": -32603, "message": "no"}
@@ -62,6 +59,10 @@ func TestHelperServer(t *testing.T) {
 				time.Sleep(time.Minute)
 				os.Exit(0)
 			}
+		case "shutdown":
+			if how == "slow" { // never answers, and goes when its input ends
+				continue
+			}
 		case "exit":
 			os.Exit(0)
 		}
@@ -69,6 +70,18 @@ func TestHelperServer(t *testing.T) {
 			b, _ := json.Marshal(answer)
 			_ = lsp.WriteMessage(os.Stdout, b)
 		}
+	}
+}
+
+func startLSPHelper(dir string) {
+	helper := exec.Command(os.Args[0], "-test.run=^TestHelperServer$")
+	helper.Env = append(os.Environ(), "LSP_TEST_SERVER=helper")
+	helper.Dir = dir
+	if err := helper.Start(); err != nil {
+		os.Exit(9)
+	}
+	if err := os.WriteFile(os.Getenv("LSP_TEST_PID"), []byte(strconv.Itoa(helper.Process.Pid)), 0o600); err != nil {
+		os.Exit(9)
 	}
 }
 
@@ -106,6 +119,11 @@ func TestManager_CloseLeavesNoProgramOfAServerInTheFolder(t *testing.T) {
 			for until := time.Now().Add(20 * time.Second); how == "crashes" && m.RuntimeStatus() == "active"; time.Sleep(5 * time.Millisecond) {
 				if time.Now().After(until) {
 					t.Fatal("the server is not seen to be gone")
+				}
+			}
+			if how == "crashes" { // what it left goes then, not at the next request
+				if !gone(pid) {
+					t.Error("the program is still there after the crash")
 				}
 			}
 
@@ -160,4 +178,84 @@ func TestClient_CloseEndsAServerThatDoesNotRead(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Error("the write still waits")
 	}
+}
+
+func gone(pid int) bool {
+	for until := time.Now().Add(20 * time.Second); subproc.Alive(pid); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(until) {
+			return false
+		}
+	}
+	return true
+}
+
+func fakeServer(how, language, dir, pidFile string) lsp.LSPServerConfig {
+	return lsp.LSPServerConfig{
+		Language:   language,
+		Command:    []string{os.Args[0], "-test.run=^TestHelperServer$"},
+		Extensions: []string{"." + language},
+		Env:        map[string]string{"LSP_TEST_SERVER": how, "LSP_TEST_DIR": dir, "LSP_TEST_PID": pidFile},
+	}
+}
+
+// A server that does not answer keeps its start waiting for half a minute. The
+// status is told meanwhile, and Close ends the start and the server.
+func TestManager_AServerThatIsStartingIsNotWaitedFor(t *testing.T) {
+	dir, pidFile := t.TempDir(), filepath.Join(t.TempDir(), "pid")
+	m, _ := lsp.NewManager(dir, lsp.LSPConfig{Servers: []lsp.LSPServerConfig{fakeServer("silent", "fake", dir, pidFile)}})
+	m.SetLazyStartForTest(false)
+	go m.WarmupStart(context.Background())
+	pid := 0
+	for until := time.Now().Add(20 * time.Second); pid == 0; time.Sleep(10 * time.Millisecond) {
+		raw, _ := os.ReadFile(pidFile)
+		pid, _ = strconv.Atoi(string(raw))
+		if time.Now().After(until) {
+			t.Fatal("the server was not started")
+		}
+	}
+
+	at := time.Now()
+	if status := m.RuntimeStatus(); status != "idle" {
+		t.Errorf("status %q", status)
+	}
+	if took := time.Since(at); took > 2*time.Second {
+		t.Errorf("the status took %v", took)
+	}
+	at = time.Now()
+	m.Close()
+	if took := time.Since(at); took > 6*time.Second {
+		t.Errorf("Close took %v", took)
+	}
+	if subproc.Alive(pid) {
+		t.Error("a program the server started is still running")
+	}
+}
+
+// Each of these takes three seconds: it does not answer the farewell.
+func TestManager_ServersAreClosedSideBySide(t *testing.T) {
+	dir, eager := t.TempDir(), false
+	cfg := lsp.LSPConfig{LazyStart: &eager}
+	for _, language := range []string{"a", "b", "c", "d"} {
+		cfg.Servers = append(cfg.Servers, fakeServer("slow", language, dir, filepath.Join(t.TempDir(), "pid")))
+	}
+	m, errs := lsp.NewManager(dir, cfg)
+	if len(errs) > 0 {
+		t.Fatal(errs)
+	}
+	at := time.Now()
+	m.Close()
+	if took := time.Since(at); took > 9*time.Second {
+		t.Errorf("Close took %v", took)
+	}
+}
+
+// The test binary knows no -remote and would not start with it.
+func TestStart_AGoServerGetsNoSharedDaemon(t *testing.T) {
+	dir := t.TempDir()
+	s := fakeServer("exits", "go", dir, filepath.Join(t.TempDir(), "pid"))
+	c, err := lsp.Start(context.Background(), "go", append(s.Command, "-remote=auto", "-remote.debug", ":0"), s.Env, lsp.PathToURI(dir), nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = c.Close()
 }
