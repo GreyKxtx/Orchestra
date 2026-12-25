@@ -49,6 +49,9 @@ type contractsField struct {
 	File string
 	Line int
 	May  bool // it may be left out
+	// Held is the type a field of Go holds by value and leaves out when it is
+	// empty: when that is a struct, it is never left out after all.
+	Held contractsPart
 }
 
 // contractsStruct is a type of one of the sides.
@@ -95,7 +98,7 @@ func contractsFieldsGo(f *rules.File, got *contractsStructs) {
 	imports := map[string]string{}
 	for _, i := range file.Imports {
 		of, _ := strconv.Unquote(i.Path.Value)
-		called := of[strings.LastIndex(of, "/")+1:]
+		called := contractsGoCalled(of)
 		if i.Name != nil {
 			called = i.Name.Name
 		}
@@ -142,7 +145,19 @@ func contractsFieldsOfGo(s *contractsStruct, field *ast.Field, line int, imports
 	}
 	add := func(name string) {
 		may := slices.ContainsFunc(strings.Split(options, ","), func(o string) bool { return o == "omitempty" || o == "omitzero" })
-		s.Fields = append(s.Fields, contractsField{Name: strings.Clone(name), File: s.File, Line: line, May: may})
+		f := contractsField{Name: strings.Clone(name), File: s.File, Line: line, May: may}
+		if may && !slices.Contains(strings.Split(options, ","), "omitzero") {
+			switch of := field.Type.(type) {
+			case *ast.StructType:
+				f.May = false
+			case *ast.ArrayType:
+				f.May = of.Len == nil
+			case *ast.Ident, *ast.SelectorExpr:
+				f.Held = contractsFieldsMade(of, imports)
+				f.May = f.Held != contractsPart{Pkg: "time", Ref: "Time"}
+			}
+		}
+		s.Fields = append(s.Fields, f)
 	}
 	switch field.Type.(type) {
 	case *ast.FuncType, *ast.ChanType:
@@ -295,6 +310,11 @@ func (a contractsFieldsAll) whole(s *contractsStruct, had map[*contractsStruct]b
 	names := make(map[string]bool, len(fields))
 	for _, f := range fields {
 		names[f.Name] = true
+	}
+	for i, f := range fields {
+		if f.Held.Ref != "" && a.made(f.Held, s) != nil {
+			fields[i].May = false
+		}
 	}
 	for _, p := range s.Of {
 		of := a.made(p, s)

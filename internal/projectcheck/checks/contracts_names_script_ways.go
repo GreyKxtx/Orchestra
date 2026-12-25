@@ -2,56 +2,176 @@ package checks
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 
 	sitter "github.com/smacker/go-tree-sitter"
 )
 
-// The ways a route comes into a server written in a script, other than a
-// method of a router called with an address. Those that are not read say so in
-// Open: a call with no route is then for a person.
+// How it is shown that a script has no way to answer an address but the routes
+// that were read, that a call goes where it seems to, and that a channel has
+// no end that is not seen. What is not shown says so in the facts.
 
 var (
-	contractsScriptMakes = regexp.MustCompile(`^(?:\w*Router|express|Hono|[fF]astify|Koa|polka|createApp|createServer)$`)
-	// contractsScriptWraps are the usual libraries a server puts before its
-	// routes, that answer nothing themselves, and contractsScriptParts what a
-	// framework itself has of the kind.
-	contractsScriptWraps = regexp.MustCompile(`^(?:(?:@koa/|@fastify/|koa-|hono/|fastify-|express-)?(?:cors|helmet|morgan|logger|compress|compression|cookie|cookies|cookie-parser|cookie-session|body|body-parser|bodyparser|formbody|multipart|session|rate-limit|ratelimit|slow-down|csrf|csrf-protection|csurf|hpp|multer|response-time|timeout|connect-timeout|errorhandler|error-handler|etag|jwt|sensible|secure-headers|request-id|validator|async-errors)|passport(?:-.*)?|pino-http|express-pino-logger|connect-flash|method-override|serve-favicon)$`)
-	contractsScriptFrame = regexp.MustCompile(`^(?:express|koa|@koa/router|koa-router|hono|fastify|find-my-way|connect|polka)$`)
-	contractsScriptParts = regexp.MustCompile(`^(?:json|urlencoded|raw|text|routes|allowedMethods|Router)$`)
-	// contractsScriptOther are frameworks whose routes are not read.
-	contractsScriptOther = regexp.MustCompile(`^(?:@nestjs/|routing-controllers|tsoa|@hapi/|hapi$|sails|@adonisjs/|@loopback/|@trpc/server|@feathersjs/|graphql-yoga|apollo-server|@apollo/server|next-connect|itty-router|elysia|h3$|nitropack|nitro$|@remix-run/|astro$|express-ws|express-openapi|swagger-express|restify|@tsed/|@marblejs/|moleculer)`)
-	// contractsScriptPlain are given a server and add nothing to its routes.
-	contractsScriptPlain  = regexp.MustCompile(`^(?:node:)?(?:https?2?|cluster|util|events)$|supertest|serverless|ngrok|socket\.io|^ws$`)
-	contractsScriptKnown  = regexp.MustCompile(`^(?:use|listen|on|once|param|set|engine|close|enable|disable|render|redirect|emit|off|addHook|decorate|ready|inject|locals|push|replace|back|forward|prefetch|reload)$`)
-	contractsScriptTakes  = regexp.MustCompile(`^(?:async\s+)?(?:function\s*\w*\s*)?\(?\s*(?:_?req\b|request\b|ctx\b|c\b|_\b|\w+(?:\s*:\s*[\w.<>]+)?\s*,)`)
-	contractsScriptPlace  = regexp.MustCompile(`(?i)(?:location|history|window|router|navigation)$`)
-	contractsScriptPages  = regexp.MustCompile(`\b(?:document|window|localStorage)\.`)
-	contractsScriptServes = regexp.MustCompile(`\b(?:req|request|ctx)\b|createServer|\bserve\(|\b(?:Next)?Request\b`)
-	// contractsScriptSaid is a message that is handed on, and no handler.
-	contractsScriptSaid  = regexp.MustCompile(`^(?:msg|message|params|payload|data|event|notification)$`)
-	contractsScriptAsked = regexp.MustCompile(`^(?:req|request|ctx)$`)
-	contractsScriptRoute = regexp.MustCompile(`^(?:Controller|RestController|JsonController|Route|Get|Post|Put|Patch|Delete|All|Head|Options|Sse|RequestMapping)$`)
-	contractsScriptEvent = regexp.MustCompile(`^(?:MessagePattern|EventPattern|SubscribeMessage|OnMessage|GrpcMethod)$`)
+	contractsScriptMakes = regexp.MustCompile(`^(?:\w*Router|express|Hono|[fF]astify|Koa)$`)
+	contractsScriptFrame = regexp.MustCompile(`^(?:express|koa|@koa/router|koa-router|hono|fastify)$`)
+	// contractsScriptWraps are the libraries a server puts before its routes
+	// that answer nothing themselves, and contractsScriptParts what a framework
+	// itself has of the kind.
+	contractsScriptWraps = regexp.MustCompile(`^(?:cors|helmet|morgan|compression|cookie-parser|cookie-session|body-parser|express-session|express-rate-limit|csurf|hpp|passport|multer|response-time|connect-timeout|errorhandler|pino-http|@koa/cors|koa-(?:bodyparser|logger|helmet|compress|session)|@fastify/.*|hono/.*)$`)
+	contractsScriptParts = regexp.MustCompile(`^(?:json|urlencoded|raw|text)$`)
+	// contractsScriptEmits are the channels that never leave a program.
+	contractsScriptEmits = map[string]string{"events": "EventEmitter", "node:events": "EventEmitter", "eventemitter3": "EventEmitter", "mitt": "mitt"}
+	contractsScriptWire  = map[string]bool{"on": true, "once": true, "addListener": true, "off": true, "removeListener": true, "emit": true}
+	contractsScriptPlain = map[string]bool{"string": true, "template_string": true, "number": true, "true": true, "false": true, "null": true, "undefined": true, "object": true, "regex": true, "unary_expression": true}
+	// contractsScriptHarmless are the methods of a router, of a page's as well,
+	// that give it no route.
+	contractsScriptHarmless = map[string]bool{"set": true, "enable": true, "disable": true, "engine": true, "param": true, "close": true, "ready": true, "on": true, "once": true, "off": true, "setErrorHandler": true, "onError": true, "decorate": true, "decorateRequest": true, "decorateReply": true,
+		"push": true, "replace": true, "back": true, "navigate": true, "navigateByUrl": true, "prefetch": true}
 
-	contractsScriptGives  = regexp.MustCompile(`^export\s+(?:default\s+)?(?:async\s+)?(?:function|const|let)\s+(?:loader|action|onRequest\w*|GET|POST|PUT|PATCH|DELETE|ALL|handler)\b`)
-	contractsScriptPage   = regexp.MustCompile(`(?:^|/)\+page\.server\.[jt]s$`)
-	contractsScriptPlaces = regexp.MustCompile(`(?:^|/)server/(?:api|routes|middleware)/|(?:^|/)netlify/(?:edge-)?functions/|^api/`)
+	// The functions and files a framework or a cloud serves by their names.
+	contractsScriptGives  = regexp.MustCompile(`^export\s+(?:default\s+)?(?:async\s+)?(?:function\*?|const|let)\s+(?:loader|action|onRequest\w*|GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|ALL|handler)\b`)
+	contractsScriptPlaces = regexp.MustCompile(`(?:^|/)server/(?:api|routes|middleware)/|(?:^|/)functions/|^api/|(?:^|/)middleware\.[jt]s$|(?:^|/)\+page\.server\.[jt]s$`)
+	contractsScriptKeys   = map[string]bool{"rewrites": true, "routes": true, "handler": true, "fetch": true}
 )
 
-// imported notes where the names of an import, or of a require, come from.
-func (r *contractsScriptReader) imported(names *sitter.Node, from string) {
-	r.frame = r.frame || contractsScriptFrame.MatchString(from)
-	if contractsScriptOther.MatchString(from) {
-		r.facts.Open = true
+// contractsScriptName is what a name is in the file.
+type contractsScriptName struct {
+	made     int    // how often it is made
+	constant bool   // as a constant, the last time
+	top      bool   // of the file, and of no function
+	from     string // or imported from this module
+	whole    bool   // as all of it, or by another name than it has there
+	there    string // the name it has there, "" for all of it
+}
+
+// names notes what every name of the file is made as. A constant is known by
+// its name only when nothing nearer can have it.
+func (r *contractsScriptReader) names(n *sitter.Node) bool {
+	switch n.Type() {
+	case "type_annotation", "interface_declaration", "type_alias_declaration":
+		return false
+	case "import_statement":
+		module := strings.Trim(r.text(n.ChildByFieldName("source")), "`\"'")
+		r.library(module)
+		r.f.Walk(n, func(c *sitter.Node) bool {
+			switch c.Type() {
+			case "import_specifier":
+				name, as := c.ChildByFieldName("name"), c.ChildByFieldName("alias")
+				if as == nil {
+					as = name
+				}
+				r.bind(as, contractsScriptName{from: module, whole: r.text(as) != r.text(name), there: r.text(name)})
+				return false
+			case "namespace_import":
+				r.takes(module)
+				r.binds(c)
+				return false
+			case "identifier":
+				r.bind(c, contractsScriptName{from: module, whole: true, there: "default"})
+			}
+			return true
+		})
+		return false
+	case "variable_declarator":
+		r.variable(n)
+	case "function_declaration", "generator_function_declaration", "class_declaration", "enum_declaration":
+		r.bind(n.ChildByFieldName("name"), contractsScriptName{top: r.isTop(n)})
+	case "formal_parameters":
+		r.binds(n)
+	case "arrow_function", "catch_clause":
+		r.binds(n.ChildByFieldName("parameter"))
+	case "for_in_statement":
+		r.binds(n.ChildByFieldName("left"))
+	case "assignment_expression", "augmented_assignment_expression":
+		// What is set again says nothing for certain, and neither does its owner.
+		left := n.ChildByFieldName("left")
+		if r.last(left) == "fetch" {
+			r.facts.Rebased = true
+		}
+		if left != nil && left.Type() == "identifier" {
+			r.bind(left, contractsScriptName{})
+		}
+		r.set[r.text(left)] = true
 	}
-	r.f.Walk(names, func(n *sitter.Node) bool {
-		switch n.Type() {
+	return true
+}
+
+// variable is one, or several made of the parts of a thing.
+func (r *contractsScriptReader) variable(n *sitter.Node) {
+	name, value := n.ChildByFieldName("name"), n.ChildByFieldName("value")
+	if name == nil {
+		return
+	}
+	up := n.Parent()
+	constant := up != nil && strings.HasPrefix(string(r.f.Src[up.StartByte():min(up.EndByte(), up.StartByte()+6)]), "const")
+	if module := r.required(value); module != "" && constant {
+		if name.Type() == "identifier" {
+			r.bind(name, contractsScriptName{from: module, whole: true, there: "default"})
+			r.takes(module)
+			return
+		}
+		for _, p := range r.parts(name) {
+			if p.Type() == "shorthand_property_identifier_pattern" {
+				r.bind(p, contractsScriptName{from: module, there: r.text(p)})
+			} else {
+				r.binds(p)
+				r.takes(module)
+			}
+		}
+		return
+	}
+	if name.Type() != "identifier" {
+		r.binds(name)
+		return
+	}
+	r.bind(name, contractsScriptName{constant: constant, top: up != nil && r.isTop(up)})
+}
+
+func (r *contractsScriptReader) isTop(n *sitter.Node) bool {
+	up := n.Parent()
+	return up == nil || up.Type() == "program" || up.Type() == "export_statement"
+}
+
+func (r *contractsScriptReader) bind(name *sitter.Node, as contractsScriptName) {
+	if name == nil {
+		return
+	}
+	called := r.text(name)
+	as.made = r.called[called].made + 1
+	r.called[called] = as
+	if called == "fetch" && as.top {
+		r.facts.Rebased = true // for the scripts of the page beside it as well
+	}
+}
+
+// binds are all the names in a list of parameters or in the parts of a thing.
+func (r *contractsScriptReader) binds(n *sitter.Node) {
+	if n == nil {
+		return
+	}
+	r.f.Walk(n, func(c *sitter.Node) bool {
+		switch c.Type() {
+		case "type_annotation":
+			return false
 		case "identifier", "shorthand_property_identifier_pattern":
-			r.from[r.text(n)] = from
+			r.bind(c, contractsScriptName{})
 		}
 		return true
 	})
+}
+
+// library is a module of somebody else, that may serve by itself.
+func (r *contractsScriptReader) library(module string) {
+	if !contractsScriptOwn(module) && !contractsScriptLibs.MatchString(module) {
+		r.facts.Open = true
+	}
+}
+
+func (r *contractsScriptReader) takes(module string) {
+	if contractsScriptOwn(module) {
+		r.facts.Takes = append(r.facts.Takes, module)
+	}
 }
 
 // contractsScriptOwn reports a module that is a file of the project.
@@ -71,36 +191,59 @@ func (r *contractsScriptReader) required(n *sitter.Node) string {
 	return strings.Trim(r.text(args[0]), "`\"'")
 }
 
-// source says where what an expression gives comes from: the module at its
-// root, "" for the project's own.
+// known is what a name is in the file, when it is one thing alone.
+func (r *contractsScriptReader) known(name string) (is contractsScriptName, ok bool) {
+	is = r.called[name]
+	return is, is.made == 1
+}
+
+// ref is a name of a constant or of a channel: a.b by what a is.
+func (r *contractsScriptReader) ref(text string) contractsPart {
+	root, _, dotted := strings.Cut(text, ".")
+	is := r.called[root]
+	switch {
+	case r.set[text] || r.set[root], is.made > 1:
+		return contractsPart{}
+	case is.made == 0:
+		return contractsPart{Ref: text}
+	case is.from != "":
+		if is.whole && !dotted {
+			return contractsPart{}
+		}
+		if is.whole {
+			return contractsPart{Ref: text}
+		}
+		return contractsPart{Ref: text, From: is.from}
+	case !is.constant:
+		return contractsPart{}
+	}
+	return contractsPart{Ref: text, Here: true}
+}
+
+// source is the module at the root of an expression, "" when there is none.
 func (r *contractsScriptReader) source(n *sitter.Node) string {
 	for n != nil {
 		r.f.Checkpoint()
 		switch n.Type() {
 		case "call_expression":
 			if module := r.required(n); module != "" {
-				if contractsScriptOwn(module) {
-					return ""
-				}
 				return module
 			}
 			n = n.ChildByFieldName("function")
 		case "new_expression":
 			n = n.ChildByFieldName("constructor")
-		case "member_expression", "subscript_expression":
+		case "member_expression":
 			n = n.ChildByFieldName("object")
 		case "await_expression", "parenthesized_expression", "as_expression", "non_null_expression":
-			in := r.parts(n)
-			if len(in) == 0 {
-				return ""
-			}
-			n = in[0]
+			n = r.first(n)
 		case "identifier":
-			module := r.from[r.text(n)]
-			if contractsScriptOwn(module) {
-				return ""
+			if is, ok := r.known(r.text(n)); ok {
+				if is.from == "" {
+					return r.made[r.text(n)]
+				}
+				return is.from
 			}
-			return module
+			return ""
 		default:
 			return ""
 		}
@@ -108,72 +251,103 @@ func (r *contractsScriptReader) source(n *sitter.Node) string {
 	return ""
 }
 
-// declared follows a variable: a router, or a thing of a library.
-func (r *contractsScriptReader) declared(n *sitter.Node) {
+func (r *contractsScriptReader) first(n *sitter.Node) *sitter.Node {
+	if in := r.parts(n); len(in) > 0 {
+		return in[0]
+	}
+	return nil
+}
+
+// makes follows a constant to what it is made of: a router, a channel, or a
+// thing of a library.
+func (r *contractsScriptReader) makes(n *sitter.Node) bool {
+	if n.Type() != "variable_declarator" {
+		return true
+	}
 	name, value := n.ChildByFieldName("name"), n.ChildByFieldName("value")
-	if name == nil || value == nil {
-		return
+	if name == nil || value == nil || name.Type() != "identifier" {
+		return true
 	}
-	if module := r.required(value); module != "" {
-		r.imported(name, module)
-		return
-	}
-	if on := r.last(value); name.Type() == "object_pattern" && !contractsScriptPlace.MatchString(on) {
-		for _, p := range r.parts(name) {
-			what := p
-			if p.Type() == "pair_pattern" {
-				what = p.ChildByFieldName("key")
-			}
-			switch r.text(what) {
-			case "pathname":
-				r.facts.Open = r.facts.Open || !r.isPage && !strings.HasPrefix(r.text(value), "use")
-			case "url", "path", "originalUrl":
-				r.facts.Open = r.facts.Open || contractsScriptAsked.MatchString(on)
-			}
-		}
-	}
-	if name.Type() != "identifier" {
-		return
-	}
-	made := value
-	for made.Type() == "await_expression" {
-		in := r.parts(made)
-		if len(in) == 0 {
-			return
-		}
-		made = in[0]
+	for value != nil && value.Type() == "await_expression" {
+		value = r.first(value)
 	}
 	what := ""
-	switch made.Type() {
-	case "call_expression":
-		what = r.last(made.ChildByFieldName("function"))
-	case "new_expression":
-		what = r.last(made.ChildByFieldName("constructor"))
+	switch {
+	case value == nil:
+		return true
+	case value.Type() == "call_expression":
+		what = r.last(value.ChildByFieldName("function"))
+	case value.Type() == "new_expression":
+		what = r.last(value.ChildByFieldName("constructor"))
 	default:
-		return
+		return true
 	}
 	if what == "basePath" {
 		what = "Hono"
-		for _, a := range r.parts(made.ChildByFieldName("arguments")) {
+		for _, a := range r.parts(value.ChildByFieldName("arguments")) {
 			r.below(a)
 		}
 	}
-	if contractsScriptMakes.MatchString(what) {
-		r.routers[r.text(name)] = true
-	} else if from := r.source(made); from != "" {
-		r.from[r.text(name)] = from
+	called, from := r.text(name), r.source(value)
+	is, once := r.known(called)
+	switch {
+	case contractsScriptMakes.MatchString(what):
+		r.routers[called] = true
+		if contractsScriptFrame.MatchString(from) {
+			r.made[called] = from
+			r.framed[called] = once && is.constant
+		}
+	case contractsScriptEmits[from] == what && what != "":
+		if once && is.constant {
+			r.facts.Makes = append(r.facts.Makes, contractsMade{Name: called, Local: !is.top})
+			r.wires[called] = true
+		}
+	case from != "":
+		r.made[called] = from
 	}
+	return true
 }
 
 func (r *contractsScriptReader) serves(on string) bool {
 	return on != "" && (r.routers[on] || contractsScriptServer.MatchString(on))
 }
 
-// isOwn reports a handler or a router whose code is here, or one of those that
-// answer nothing.
-func (r *contractsScriptReader) isOwn(n *sitter.Node, wraps bool) bool {
-	from := r.source(n)
-	return r.isFunction(n) || from == "" || wraps && (contractsScriptWraps.MatchString(from) || contractsScriptFrame.MatchString(from) && contractsScriptParts.MatchString(r.last(n)))
+// mounted is what answers all, or all below an address: a router of this file,
+// one of a file that has to make one, or nobody can tell what.
+func (r *contractsScriptReader) mounted(n *sitter.Node, wraps bool) {
+	from, name := r.source(n), r.text(n)
+	is, once := r.known(name)
+	switch {
+	case n.Type() == "object":
+	case n.Type() == "identifier" && r.framed[name]:
+	case n.Type() == "call_expression" && wraps && slices.Contains([]string{"routes", "allowedMethods"}, r.last(n)) && r.isRouter(n.ChildByFieldName("function")):
+	case n.Type() == "identifier" && once && is.there != "" && contractsScriptOwn(from):
+		r.facts.Mounts = append(r.facts.Mounts, contractsPart{Ref: is.there, From: from})
+	case r.required(n) != "" && contractsScriptOwn(from):
+		r.facts.Mounts = append(r.facts.Mounts, contractsPart{Ref: "default", From: from})
+	case wraps && (contractsScriptWraps.MatchString(from) || contractsScriptFrame.MatchString(from) && contractsScriptParts.MatchString(r.last(n))):
+	default:
+		r.facts.Open = true
+	}
+}
+
+// isRouter reports a method of a router of this file.
+func (r *contractsScriptReader) isRouter(fn *sitter.Node) bool {
+	return fn != nil && fn.Type() == "member_expression" && r.framed[r.text(fn.ChildByFieldName("object"))]
+}
+
+// mount reads use, register and route: something is put before the routes, or
+// below an address.
+func (r *contractsScriptReader) mount(args []*sitter.Node) {
+	rest, path := args, false
+	switch args[0].Type() {
+	case "string", "template_string":
+		r.below(args[0])
+		rest, path = args[1:], true
+	}
+	for _, a := range rest {
+		r.mounted(a, !path)
+	}
 }
 
 // below notes the address a router is put below.
@@ -182,135 +356,139 @@ func (r *contractsScriptReader) below(name *sitter.Node) {
 	r.facts.Below = append(r.facts.Below, r.name(name))
 }
 
-// serverCall reads a call on a server or its router that is no route. It is
-// false for one that is not on a server, or that it does not know.
-func (r *contractsScriptReader) serverCall(what string, args []*sitter.Node) {
-	first := args[0].Type()
-	path := first == "string" || first == "template_string" || first == "regex" || first == "array"
-	switch {
-	case what == "use" || what == "register" || what == "route":
-		if first == "identifier" && len(args) > 1 && what != "register" {
-			path = r.source(args[0]) == "" && !r.routers[r.text(args[0])] && what == "route"
+// unread is a call nothing is known of: with an address and what may be a
+// handler it is a route in a way of its own, and so it is with what may be an
+// address when a router is told.
+func (r *contractsScriptReader) unread(args []*sitter.Node, router bool) {
+	address, handler := false, false
+	for _, a := range args {
+		switch t := a.Type(); {
+		case t == "string", t == "template_string":
+			address = address || strings.HasPrefix(strings.Trim(r.text(a), "`\"'"), "/")
+		case t == "regex", t == "array" && !address:
+			address = true
+		default:
+			handler = handler || r.handles(a)
 		}
-		rest := args
-		if path {
-			r.below(args[0])
-			rest = args[1:]
-		}
-		for _, a := range rest {
-			switch {
-			case a.Type() == "object":
-			case !path && r.last(a) == "static":
-				r.facts.Rest = true // a file of any name
-			case path && r.isFunction(a), !r.isOwn(a, !path):
-				r.facts.Open = true
-			}
-		}
-	case what == "prefix" || what == "basePath":
-		r.below(args[0])
-	case what == "mount":
-		r.facts.Open = true
-	case what == "listen":
-		r.facts.Listens = append(r.facts.Listens, contractsName{{Lit: r.text(args[0])}})
-		if first == "identifier" {
-			r.facts.Listens[len(r.facts.Listens)-1] = r.name(args[0])
-		}
-	case contractsScriptKnown.MatchString(what):
-	case first == "string" && strings.HasPrefix(strings.Trim(r.text(args[0]), `"'`), "/"):
-		r.facts.Open = true
 	}
+	r.facts.Open = r.facts.Open || address && handler || router && (address || handler)
 }
 
-// ways looks at a node for a way in that is no call on a router.
+// handles reports what may be a handler: all that is no plain value.
+func (r *contractsScriptReader) handles(n *sitter.Node) bool {
+	return !contractsScriptPlain[n.Type()]
+}
+
+// tells reports a call that may give a router a route in a way that is not
+// read.
+func (r *contractsScriptReader) tells(on, what string) bool {
+	return !contractsScriptHarmless[what] && r.serves(on) && (r.made[on] == "" || contractsScriptFrame.MatchString(r.made[on]))
+}
+
+// ways looks at a node for what serves by its place or by its name.
 func (r *contractsScriptReader) ways(n *sitter.Node) {
 	switch n.Type() {
-	case "variable_declarator":
-		r.declared(n)
 	case "decorator":
-		for _, in := range r.parts(n) {
-			name := r.last(in)
-			r.facts.Open = r.facts.Open || contractsScriptRoute.MatchString(name)
-			r.facts.OpenMessages = r.facts.OpenMessages || contractsScriptEvent.MatchString(name)
+		r.facts.Open = true
+	case "assignment_expression": // module.exports = router
+		if value := n.ChildByFieldName("right"); r.text(n.ChildByFieldName("left")) == "module.exports" && value != nil {
+			r.gives(value, "default")
+			if value.Type() == "object" {
+				for _, p := range r.parts(value) {
+					r.gives(p, r.text(p))
+				}
+			}
 		}
 	case "export_statement":
+		if from := n.ChildByFieldName("source"); from != nil {
+			module := strings.Trim(r.text(from), "`\"'")
+			r.library(module)
+			r.takes(module)
+		}
+		r.exports(n)
 		text := r.f.Src[n.StartByte():min(n.EndByte(), n.StartByte()+120)]
-		if !r.isRoute && (contractsScriptGives.Match(text) || contractsScriptPlaces.MatchString(r.f.Path) && strings.HasPrefix(string(text), "export default") || contractsScriptPage.MatchString(r.f.Path)) {
-			r.byFile = true
+		if !r.isRoute && (contractsScriptGives.Match(text) || contractsScriptPlaces.MatchString(r.f.Path)) {
+			r.facts.Open = true
 		}
 	case "pair":
-		if key := strings.Trim(r.text(n.ChildByFieldName("key")), `"'`); key == "rewrites" {
-			r.facts.Open = true
-		} else if v := n.ChildByFieldName("value"); key == "prefix" && v != nil {
-			r.below(v)
-		} else if (key == "proxy" || key == "routes") && v != nil && (v.Type() == "object" || v.Type() == "array") {
-			r.facts.Open = true
+		key, value := strings.Trim(r.text(n.ChildByFieldName("key")), `"'`), n.ChildByFieldName("value")
+		if key == "prefix" && value != nil {
+			r.below(value)
 		}
-	case "method_definition":
-		r.facts.Open = r.facts.Open || r.text(n.ChildByFieldName("name")) == "rewrites"
-	case "function_declaration":
-		r.facts.Open = r.facts.Open || r.text(n.ChildByFieldName("name")) == "rewrites"
-	case "binary_expression":
-		switch r.text(n.ChildByFieldName("operator")) {
-		case "==", "===", "!=", "!==":
-			left, right := n.ChildByFieldName("left"), n.ChildByFieldName("right")
-			if right != nil && right.Type() == "string" || left != nil && left.Type() == "string" {
-				r.knowPath(left)
-				r.knowPath(right)
-			}
-		}
+		r.facts.Open = r.facts.Open || contractsScriptKeys[key]
+	case "method_definition", "function_declaration":
+		r.facts.Open = r.facts.Open || contractsScriptKeys[r.text(n.ChildByFieldName("name"))]
 	case "new_expression":
-		if r.text(n.ChildByFieldName("constructor")) == "URL" {
-			for _, a := range r.parts(n.ChildByFieldName("arguments")) {
-				r.knowPath(a) // what is taken out of it shows by its own name
-			}
+		if name := r.last(n.ChildByFieldName("constructor")); strings.HasSuffix(name, "Server") || name == "URLPattern" {
+			r.facts.Open = true
 		}
-	case "call_expression":
-		r.pathCall(n)
-	case "member_expression":
-		if r.isPath(n) && !r.paths[n.StartByte()] {
-			r.facts.Open = true // by hand, in a way of its own
-		}
+	case "identifier":
+		r.slips(n)
 	}
 }
 
-func (r *contractsScriptReader) knowPath(n *sitter.Node) {
-	if n != nil && r.isPath(n) {
-		r.paths[n.StartByte()] = true
-	}
-}
-
-// isPath reports the path of a request.
-func (r *contractsScriptReader) isPath(n *sitter.Node) bool {
-	if n.Type() != "member_expression" || n.EndByte()-n.StartByte() > 80 {
-		return false
-	}
-	on := r.last(n.ChildByFieldName("object"))
-	switch r.text(n.ChildByFieldName("property")) {
-	case "pathname":
-		return !r.isPage && !contractsScriptPlace.MatchString(on)
-	case "url", "path", "originalUrl":
-		return contractsScriptAsked.MatchString(on)
-	}
-	return false
-}
-
-// pathCall is a call that is given the path of a request, or is a method of it.
-func (r *contractsScriptReader) pathCall(n *sitter.Node) {
-	fn, args := n.ChildByFieldName("function"), r.parts(n.ChildByFieldName("arguments"))
-	if fn == nil || fn.Type() != "member_expression" {
+// exports notes the routers other files can have from this one, by the name
+// they have there.
+func (r *contractsScriptReader) exports(n *sitter.Node) {
+	if n.ChildByFieldName("source") != nil {
 		return
 	}
-	on, what := fn.ChildByFieldName("object"), r.text(fn.ChildByFieldName("property"))
-	if on != nil && what == "startsWith" && len(args) == 1 && args[0].Type() == "string" {
-		if r.isPath(on) {
-			// All that starts so.
-			r.facts.Named = append(r.facts.Named, append(r.name(args[0]), contractsPart{Lit: "/"}))
+	r.gives(n.ChildByFieldName("value"), "default")
+	for _, in := range r.parts(n) {
+		switch in.Type() {
+		case "lexical_declaration":
+			for _, d := range r.parts(in) {
+				name := d.ChildByFieldName("name")
+				r.gives(name, r.text(name))
+			}
+		case "export_clause":
+			for _, s := range r.parts(in) {
+				name, as := s.ChildByFieldName("name"), s.ChildByFieldName("alias")
+				if as == nil {
+					as = name
+				}
+				r.gives(name, r.text(as))
+			}
 		}
-		r.knowPath(on)
 	}
-	if name := r.last(on); name == "console" || name == "log" || name == "logger" {
-		for _, a := range args {
-			r.knowPath(a)
+}
+
+func (r *contractsScriptReader) gives(what *sitter.Node, as string) {
+	if t := r.text(what); r.framed[t] && r.called[t].top {
+		r.facts.Routers = append(r.facts.Routers, as)
+	}
+}
+
+// slips notes a channel that is used in another way than to send and to
+// handle: then somebody else may do it, too.
+func (r *contractsScriptReader) slips(n *sitter.Node) {
+	name := r.text(n)
+	is, once := r.known(name)
+	if !r.wires[name] && (!once || is.from == "" || !contractsScriptOwn(is.from)) {
+		return
+	}
+	up := n.Parent()
+	if up != nil {
+		switch up.Type() {
+		case "member_expression":
+			call := up.Parent()
+			what := r.text(up.ChildByFieldName("property"))
+			if call != nil && call.Type() == "call_expression" && contractsScriptWire[what] && call.ChildByFieldName("function").Equal(up) &&
+				(!contractsScriptHandler.MatchString(what) || len(r.parts(call.ChildByFieldName("arguments"))) > 1) {
+				return
+			}
+		case "variable_declarator":
+			if at := up.ChildByFieldName("name"); at != nil && at.Equal(n) {
+				return
+			}
+		case "export_specifier":
+			if up.ChildByFieldName("alias") == nil {
+				return
+			}
 		}
+	}
+	slip := contractsPart{Ref: name, From: is.from, Here: is.from == ""}
+	if !slices.Contains(r.facts.Slips, slip) {
+		r.facts.Slips = append(r.facts.Slips, slip)
 	}
 }

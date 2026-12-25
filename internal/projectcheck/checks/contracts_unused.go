@@ -14,7 +14,7 @@ import (
 func init() {
 	rules.Register(rules.Check{Sub: "contracts.unused", Rev: 1, Langs: contractsLangs, Generated: true,
 		// Off: that is too few projects.
-		Trial: "Of 16 projects in Go, TypeScript and JavaScript 2 are known to have both sides, and of 5 it could not tell: nothing was found. With six messages and a route renamed on a server all 7 were found and none was wrong. With eight, and the documents taken away, 1 of 9 was wrong: an address a client learns from a document of the server, as with a sign-in that has its addresses discovered.",
+		Trial: "Of 16 projects in Go, TypeScript and JavaScript 2 are known to have both sides, and of 5 it could not tell: nothing was found. With six messages and a route renamed on a server all 7 were found and none was wrong. An earlier version, with the documents taken away, was wrong with 1 of 9: an address a client learns from a document of the server, as with a sign-in that has its addresses discovered.",
 		Join: &rules.Join{
 			Collect: contractsCollect, Done: contractsUnusedDone,
 			CouldHold: func(f arch.Finding, u rules.Unseen) bool {

@@ -3,133 +3,118 @@ package checks
 import (
 	"go/ast"
 	"go/token"
-	"maps"
 	"slices"
 	"strconv"
 	"strings"
 )
 
-// The ways a route comes into a server written in Go, other than a method of a
-// router called with an address. Those that are not read say so in Open or in
-// Hands: a call with no route is then for a person.
+// How it is shown that a file of Go has no way to answer an address but the
+// routes that were read. What is not shown says so in Open.
 
-// given is a router, or what makes one, that gets all below an address. Of the
-// project's own the routes are read where they are.
-func (g *contractsGo) given(e ast.Expr) {
+// names counts what a name is made as in the file. A constant is known by its
+// name only when nothing nearer can have it.
+func (g *contractsGo) names(n ast.Node) bool {
+	bind := func(name *ast.Ident, router bool) {
+		g.bound[name.Name]++
+		if router {
+			g.routers[name.Name]++
+		}
+	}
+	switch n := n.(type) {
+	case *ast.FuncDecl:
+		if n.Recv != nil {
+			for _, f := range n.Recv.List {
+				for _, name := range f.Names {
+					bind(name, false)
+				}
+			}
+		}
+	case *ast.FuncType:
+		for _, of := range []*ast.FieldList{n.Params, n.Results} {
+			if of == nil {
+				continue
+			}
+			for _, f := range of.List {
+				for _, name := range f.Names {
+					bind(name, g.isRouterType(f.Type))
+					if g.isRequest(f.Type) {
+						g.others[name.Name]++
+					}
+				}
+			}
+		}
+	case *ast.AssignStmt:
+		for i, to := range n.Lhs {
+			if name, ok := to.(*ast.Ident); ok {
+				bind(name, len(n.Lhs) == len(n.Rhs) && g.isRouter(n.Rhs[i]))
+			}
+		}
+	case *ast.RangeStmt:
+		for _, to := range []ast.Expr{n.Key, n.Value} {
+			if name, ok := to.(*ast.Ident); ok {
+				bind(name, false)
+			}
+		}
+	case *ast.GenDecl:
+		for _, s := range n.Specs {
+			spec, ok := s.(*ast.ValueSpec)
+			if !ok {
+				continue
+			}
+			for i, name := range spec.Names {
+				if n.Tok == token.CONST {
+					g.consts[name.Name]++
+				} else {
+					bind(name, spec.Type != nil && g.isRouterType(spec.Type) || len(spec.Values) == len(spec.Names) && g.isRouter(spec.Values[i]))
+				}
+			}
+		}
+	}
+	return true
+}
+
+// isRequest reports the type of a request or of its answer.
+func (g *contractsGo) isRequest(e ast.Expr) bool {
+	if star, ok := e.(*ast.StarExpr); ok {
+		e = star.X
+	}
+	s, ok := e.(*ast.SelectorExpr)
+	return ok && g.isPackage(s.X) && g.imports[contractsGoLast(s.X)] == "net/http" && (s.Sel.Name == "Request" || s.Sel.Name == "ResponseWriter")
+}
+
+func (g *contractsGo) isRouterType(e ast.Expr) bool {
+	if star, ok := e.(*ast.StarExpr); ok {
+		e = star.X
+	}
+	s, ok := e.(*ast.SelectorExpr)
+	return ok && g.isPackage(s.X) && contractsGoKnown.MatchString(g.imports[contractsGoLast(s.X)]) && contractsGoTypes.MatchString(s.Sel.Name)
+}
+
+// isRouter reports a router that is read: one a known library makes, or that
+// bears the name of one.
+func (g *contractsGo) isRouter(e ast.Expr) bool {
 	switch e := e.(type) {
-	case *ast.FuncLit:
-		return
 	case *ast.Ident:
-		if contractsGoServer.MatchString(e.Name) {
-			return
-		}
-	case *ast.CallExpr:
-		if _, ok := e.Fun.(*ast.Ident); ok {
-			return // a function of this package
-		}
-		if f, ok := e.Fun.(*ast.SelectorExpr); ok && g.isPackage(f.X) {
-			g.facts.Hands = append(g.facts.Hands, g.imports[f.X.(*ast.Ident).Name])
-			return
-		}
+		return g.routers[e.Name] > 0 && g.routers[e.Name] == g.bound[e.Name]
 	case *ast.SelectorExpr:
 		if g.isPackage(e.X) {
-			g.facts.Hands = append(g.facts.Hands, g.imports[e.X.(*ast.Ident).Name])
-			return
+			return g.imports[contractsGoLast(e.X)] == "net/http" && e.Sel.Name == "DefaultServeMux"
 		}
+		return contractsGoMuxes.MatchString(e.Sel.Name)
+	case *ast.CallExpr:
+		s, ok := e.Fun.(*ast.SelectorExpr)
+		return ok && g.isPackage(s.X) && contractsGoKnown.MatchString(g.imports[contractsGoLast(s.X)]) && contractsGoMakes.MatchString(s.Sel.Name)
 	}
-	g.facts.Open = true
+	return false
 }
 
-// wrapped is something every request goes through. A library's may answer
-// some by itself.
-func (g *contractsGo) wrapped(e ast.Expr) {
-	g.f.Inspect(e, func(n ast.Node) bool {
-		switch n := n.(type) {
-		case *ast.FuncLit:
-			return false
-		case *ast.BasicLit:
-			g.facts.Open = g.facts.Open || g.isPath(n)
-		case *ast.SelectorExpr:
-			if g.isPackage(n.X) && !contractsGoHarmless(g.imports[n.X.(*ast.Ident).Name], n.Sel.Name) {
-				g.facts.Hands = append(g.facts.Hands, g.imports[n.X.(*ast.Ident).Name])
-			}
-		}
-		return true
-	})
-}
-
-// answers is all of a server: its routes are read where they are, but for one
-// a library made.
-func (g *contractsGo) answers(e ast.Expr) {
-	made, ok := e.(*ast.CallExpr)
-	if !ok {
-		return
+// answers is what answers for a whole server, or for all below an address: a
+// router, or nobody can tell what. Without one a server has the default mux.
+func (g *contractsGo) answers(e ast.Expr, server bool) {
+	name, ok := e.(*ast.Ident)
+	if !(ok && server && name.Name == "nil") && !g.isRouter(e) {
+		g.facts.Open = true
 	}
-	f, ok := made.Fun.(*ast.SelectorExpr)
-	if !ok || !g.isPackage(f.X) {
-		return
-	}
-	of := g.imports[f.X.(*ast.Ident).Name]
-	if !contractsGoStandard(of) && !contractsGoHarmless(of, f.Sel.Name) {
-		g.facts.Hands = append(g.facts.Hands, of)
-	}
-	for _, a := range made.Args {
-		g.answers(a)
-	}
-}
-
-// hands notes the packages a router is handed to: they may give it routes. A
-// name is a router's by its type or by what made it, in the function it is in:
-// r is the router here and the request there.
-func (g *contractsGo) hands(of *ast.FuncType, body *ast.BlockStmt, routers map[string]bool) {
-	if body == nil {
-		return
-	}
-	routers = maps.Clone(routers)
-	for _, p := range of.Params.List {
-		kind := p.Type
-		if star, ok := kind.(*ast.StarExpr); ok {
-			kind = star.X
-		}
-		is := contractsGoTypes.MatchString(contractsGoLast(kind))
-		for _, name := range p.Names {
-			routers[name.Name] = is
-		}
-	}
-	g.f.Inspect(body, func(n ast.Node) bool {
-		switch n := n.(type) {
-		case *ast.FuncLit:
-			g.hands(n.Type, n.Body, routers)
-			return false
-		case *ast.AssignStmt:
-			for i, to := range n.Lhs {
-				name, ok := to.(*ast.Ident)
-				if !ok || len(n.Rhs) != len(n.Lhs) {
-					continue
-				}
-				if made, ok := n.Rhs[i].(*ast.CallExpr); ok && contractsGoMakes.MatchString(contractsGoLast(made.Fun)) {
-					routers[name.Name] = contractsGoServer.MatchString(name.Name)
-				}
-			}
-		case *ast.CallExpr:
-			f, ok := n.Fun.(*ast.SelectorExpr)
-			if !ok || !g.isPackage(f.X) {
-				return true
-			}
-			pkg := g.imports[f.X.(*ast.Ident).Name]
-			if contractsGoStandard(pkg) || contractsGoHarmless(pkg, f.Sel.Name) {
-				return true
-			}
-			for _, a := range n.Args {
-				name, isName := a.(*ast.Ident)
-				field, isField := a.(*ast.SelectorExpr)
-				if isName && routers[name.Name] || isField && !g.isPackage(field.X) && contractsGoRoutes.MatchString(field.Sel.Name) {
-					g.facts.Hands = append(g.facts.Hands, pkg)
-				}
-			}
-		}
-		return true
-	})
 }
 
 // below notes the address a router is put below.
@@ -143,38 +128,97 @@ func (g *contractsGo) server(n *ast.CompositeLit) {
 	for _, e := range n.Elts {
 		kv, ok := e.(*ast.KeyValueExpr)
 		if !ok {
+			g.facts.Open = true
 			continue
 		}
 		switch contractsGoLast(kv.Key) {
 		case "Addr":
+			if s, ok := n.Type.(*ast.SelectorExpr); !ok || !g.isPackage(s.X) || g.imports[contractsGoLast(s.X)] != "net/http" {
+				continue // of another kind
+			}
 			g.facts.Listens = append(g.facts.Listens, g.name(kv.Value))
 		case "Handler":
-			g.answers(kv.Value)
+			g.answers(kv.Value, true)
 		}
 	}
 }
 
-// contractsGoHarmless reports what a library puts around a router that gives
-// it no route.
-func contractsGoHarmless(pkg, name string) bool {
-	return (contractsGoWraps.MatchString(pkg) || contractsGoKnown.MatchString(pkg)) && !contractsGoGives.MatchString(name)
+// asked is a word of something. The address of a request may be looked at by
+// hand, unless it is asked for what is no path.
+func (g *contractsGo) asked(n *ast.SelectorExpr) {
+	if g.isPackage(n.X) {
+		g.facts.Open = g.facts.Open || contractsGoGives.MatchString(n.Sel.Name) ||
+			contractsGoMiddles.MatchString(g.imports[contractsGoLast(n.X)]) && !contractsGoMiddle.MatchString(n.Sel.Name)
+		return
+	}
+	switch n.Sel.Name {
+	case "Query", "RawQuery", "Host", "Scheme":
+		g.used[n.X] = true
+	case "URL", "RequestURI":
+		g.facts.Open = g.facts.Open || !g.used[n]
+	}
 }
 
-// contractsGoStandard reports a package of the standard library that gives a
-// router nothing.
-func contractsGoStandard(pkg string) bool {
-	return pkg == "net/http" || pkg == "fmt" || pkg == "log" || pkg == "context" || pkg == "errors" || pkg == "reflect"
+// unread is a call nothing is known of. With an address and what may be a
+// handler it is a route in a way of its own, and so it is with what may be an
+// address when a router is told. The standard library has none but in
+// net/http.
+func (g *contractsGo) unread(n *ast.CallExpr, args []ast.Expr) {
+	if f, ok := n.Fun.(*ast.SelectorExpr); ok {
+		if g.isPackage(f.X) {
+			of := g.imports[contractsGoLast(f.X)]
+			if first, _, _ := strings.Cut(of, "/"); !strings.Contains(first, ".") && of != "net/http" {
+				return
+			}
+		} else if contractsGoGives.MatchString(f.Sel.Name) || !contractsGoHarmless[f.Sel.Name] && g.mayRoute(f.X) &&
+			slices.ContainsFunc(args, func(e ast.Expr) bool { return g.isPath(e) || contractsGoHandles(e) && !contractsGoContext(e) }) {
+			g.facts.Open = true
+			return
+		}
+	}
+	g.facts.Open = g.facts.Open || g.pairs(args)
+}
+
+// mayRoute reports what may be a router: one that is read, or a thing that is
+// called like one and is not seen to be something else.
+func (g *contractsGo) mayRoute(e ast.Expr) bool {
+	if name, ok := e.(*ast.Ident); ok && g.others[name.Name] > 0 && g.others[name.Name] == g.bound[name.Name] {
+		return false
+	}
+	return g.isRouter(e) || contractsGoServer.MatchString(contractsGoLast(e))
+}
+
+// table is a list of things. One that has an address and a handler is a route
+// somebody makes out of it.
+func (g *contractsGo) table(n *ast.CompositeLit) {
+	of := make([]ast.Expr, 0, len(n.Elts))
+	for _, e := range n.Elts {
+		if kv, ok := e.(*ast.KeyValueExpr); ok {
+			e = kv.Value
+		}
+		of = append(of, e)
+	}
+	g.facts.Open = g.facts.Open || g.pairs(of)
+}
+
+// pairs reports an address with what may be a handler beside it.
+func (g *contractsGo) pairs(of []ast.Expr) bool {
+	return slices.ContainsFunc(of, g.isPath) && slices.ContainsFunc(of, func(e ast.Expr) bool { return contractsGoHandles(e) && !contractsGoContext(e) })
 }
 
 func (g *contractsGo) isPackage(e ast.Expr) bool {
 	x, ok := e.(*ast.Ident)
-	return ok && g.imports[x.Name] != ""
+	return ok && g.imports[x.Name] != "" && g.bound[x.Name] == 0
 }
 
-// isPath reports a text that starts like an address.
+// isPath reports a text that starts like an address, or like a method and one.
 func (g *contractsGo) isPath(e ast.Expr) bool {
 	lit, ok := e.(*ast.BasicLit)
-	return ok && lit.Kind == token.STRING && len(lit.Value) > 2 && lit.Value[1] == '/'
+	if !ok || lit.Kind != token.STRING {
+		return false
+	}
+	text, err := strconv.Unquote(lit.Value)
+	return err == nil && strings.HasPrefix(contractsVerb.ReplaceAllString(text, ""), "/")
 }
 
 // isMethod reports a method of HTTP, or a list of them.
@@ -191,43 +235,12 @@ func (g *contractsGo) isMethod(e ast.Expr) bool {
 	return false
 }
 
-// contractsGoPath reports the path of a request.
-func contractsGoPath(e ast.Expr) bool {
-	s, ok := e.(*ast.SelectorExpr)
-	if !ok {
-		return false
+// contractsGoContext reports a context: what it is given to is asked for
+// something, and is told no route.
+func contractsGoContext(e ast.Expr) bool {
+	switch contractsGoLast(e) {
+	case "ctx", "Context", "Background", "TODO":
+		return true
 	}
-	x, ok := s.X.(*ast.SelectorExpr)
-	return s.Sel.Name == "RequestURI" || ok && s.Sel.Name == "Path" && x.Sel.Name == "URL"
-}
-
-// isKnown reports a text one can read, or the name of a constant.
-func (g *contractsGo) isKnown(e ast.Expr) bool {
-	name := g.name(e)
-	return len(name) > 0 && !slices.Contains(name, contractsPart{})
-}
-
-// compared notes the path of a request that is held against a known one: the
-// text it is held against stands as a name.
-func (g *contractsGo) compared(path, with ast.Expr) {
-	if contractsGoPath(path) && g.isKnown(with) {
-		g.used[path] = true
-	}
-}
-
-// path is a call that is given the path of a request.
-func (g *contractsGo) path(what, on string, n *ast.CallExpr) {
-	for i, a := range n.Args {
-		if !contractsGoPath(a) {
-			continue
-		}
-		switch {
-		case contractsGoLog.MatchString(on):
-			g.used[a] = true
-		case on == "strings" && (what == "HasPrefix" || what == "TrimPrefix" || what == "CutPrefix") && i == 0 && len(n.Args) == 2 && g.isKnown(n.Args[1]):
-			g.used[a] = true
-			// All that starts so.
-			g.facts.Named = append(g.facts.Named, append(slices.Clip(g.name(n.Args[1])), contractsPart{Lit: "/"}))
-		}
-	}
+	return false
 }

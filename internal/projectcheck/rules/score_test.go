@@ -271,3 +271,11 @@ func TestScore_NothingCountedInPartIsNotNothingThere(t *testing.T) {
 		t.Errorf("filled %v", *m.Fill)
 	}
 }
+
+// What cannot be read by its nature is said beside the mark, and costs nothing.
+func TestScore_ANoteCostsNothing(t *testing.T) {
+	c := Score([]Result{lineOf("contracts.missing", Outcome{Note: "3 addresses are known only while the program runs"})}, 100).Categories[0]
+	if said(c.Score) != "10" || c.Partial || c.Capped != "" || len(c.Subs) != 1 || c.Subs[0].Note != "3 addresses are known only while the program runs" {
+		t.Errorf("%+v", c)
+	}
+}

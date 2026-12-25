@@ -74,7 +74,7 @@ func TestContracts_MissingIsAFactOnlyOfAServerSeenWhole(t *testing.T) {
 		"nothing of the client's":    {"", "", "?/nope"},
 		"routes out of a table":      {"func more(mux *http.ServeMux, all []route) {\n\tfor _, r := range all {\n\t\tmux.HandleFunc(r.path, r.h)\n\t}\n}\n", contractsClient, "?/nope"},
 		"a proxy to another":         {"func more(mux *http.ServeMux, u *url.URL) {\n\tmux.Handle(\"/\", httputil.NewSingleHostReverseProxy(u))\n}\n", contractsClient, "?/nope"},
-		"a handler of all the rest":  {"func more(mux *http.ServeMux, h http.HandlerFunc) {\n\tmux.HandleFunc(\"/\", h)\n}\n", contractsClient, "~/nope"},
+		"a handler of all the rest":  {"func more(mux *http.ServeMux, h http.HandlerFunc) {\n\tmux.HandleFunc(\"/\", h)\n}\n", contractsClient, "?/nope"},
 		"a name that stands by":      {"var paths = []string{\"/nope\"}\n", contractsClient, "?/nope"},
 		"a folder with all below it": {"func more(mux *http.ServeMux, h http.Handler) {\n\tmux.Handle(\"/nope/\", h)\n}\n", contractsClient + "fetch('/nope/x/y');", ""},
 	} {
@@ -85,12 +85,12 @@ func TestContracts_MissingIsAFactOnlyOfAServerSeenWhole(t *testing.T) {
 	// A server in a language nobody reads here.
 	const open = "func more(mux *http.ServeMux, p string, h http.HandlerFunc) {\n\tmux.HandleFunc(p, h)\n}\n"
 	for name, c := range map[string]struct{ server, file, body, want string }{
-		"in Python":            {"", "old.py", "@app.get(\"/nope\")\ndef f(): pass\n", "?/nope chat.gone"},
-		"by the last word":     {"", "old.py", "path(\"nope/\", f)\n", "?/nope chat.gone"},
-		"in Rust":              {"", "old.rs", "fn f() { on(\"chat.gone\"); }\n", "/nope ?chat.gone"},
-		"of no such word":      {"", "old.py", "x = \"nopes\"\n", "/nope chat.gone"},
-		"a test":               {"", "old_test.py", "x = \"/nope\"\n", "/nope chat.gone"},
-		"routes in a variable": {open, "x.ts", "export {};\n", "?/nope chat.gone"},
+		"in Python":            {"", "old.py", "@app.get(\"/nope\")\ndef f(): pass\n", "?/nope ?chat.gone"},
+		"by the last word":     {"", "old.py", "path(\"nope/\", f)\n", "?/nope ?chat.gone"},
+		"in Rust":              {"", "old.rs", "fn f() { on(\"chat.gone\"); }\n", "?/nope ?chat.gone"},
+		"of no such word":      {"", "old.py", "x = \"nopes\"\n", "?/nope ?chat.gone"},
+		"a test":               {"", "old_test.py", "x = \"/nope\"\n", "/nope ?chat.gone"},
+		"routes in a variable": {open, "x.ts", "export {};\n", "?/nope ?chat.gone"},
 	} {
 		got := contractsSaid(t, "contracts.missing", map[string]string{"s.go": contractsServer + c.server + "\nvar all = map[string]H{\"chat.open\": open}\n",
 			"c.ts": contractsClient + "fetch('/nope'); conn.send('chat.open'); conn.send('chat.gone');", c.file: c.body})
@@ -179,7 +179,7 @@ func TestContracts_NamesOfMessages(t *testing.T) {
 	} {
 		server["c.ts"] = client
 		// textDocument is a language server's: that is counted, and no finding.
-		if got := contractsSaid(t, "contracts.missing", server); got != "chat.gone" {
+		if got := contractsSaid(t, "contracts.missing", server); got != "?chat.gone" {
 			t.Errorf("%s: missing %q", name, got)
 		}
 		if got := contractsSaid(t, "contracts.unused", server); got != "~chat.idle" {
@@ -195,7 +195,7 @@ func TestContracts_AMessageToWhomOneListensIsAnothers(t *testing.T) {
 		"s.go": "package s\n\nfunc on(m M) {\n\tswitch m.Method {\n\tcase \"chat.open\", \"textDocument/publishDiagnostics\":\n\t}\n}\n",
 		"c.ts": "conn.send('chat.open'); conn.send('chat.gone'); lsp.request('textDocument/hover');\n",
 	})
-	if got != "chat.gone" {
+	if got != "?chat.gone" {
 		t.Errorf("%q", got)
 	}
 }
@@ -318,11 +318,11 @@ func TestContracts_AHandlerOfManyNames(t *testing.T) {
 	const table = "package s\n\nvar all = map[string]H{\"chat.open\": open}\n\n"
 	const client = "conn.send('chat.open'); conn.send('chat.gone');"
 	for name, c := range map[string]struct{ server, client, missing, unused string }{
-		"the control":               {"", client, "chat.gone", ""},
+		"the control":               {"", client, "?chat.gone", ""},
 		"a name put together":       {"func f() { srv.Register(\"chat.\"+name, h) }\n", client, "?chat.gone", ""},
-		"another's name":            {"func f() { srv.Register(\"talk.\"+name, h) }\n", client, "chat.gone", ""},
+		"another's name":            {"func f() { srv.Register(\"talk.\"+name, h) }\n", client, "?chat.gone", ""},
 		"by its start":              {"func f(m M) bool { return strings.HasPrefix(m.Method, \"chat.\") }\n", client, "?chat.gone", ""},
-		"a file's end for a name":   {"var more = map[string]H{\"chat.csv\": h}\n", client + "conn.send('chat.csv');", "chat.gone", ""},
+		"a file's end for a name":   {"var more = map[string]H{\"chat.csv\": h}\n", client + "conn.send('chat.csv');", "?chat.gone", ""},
 		"a file nobody handles":     {"", "conn.send('chat.open'); conn.send('chat.csv');", "", ""},
 		"another separator":         {"", "conn.send('chat.open'); lsp.request('chat/hover');", "?chat/hover", ""},
 		"sent, put together":        {"var more = map[string]H{\"chat.idle\": h}\n", "conn.send('chat.open'); mine('chat.' + what);", "", ""},

@@ -1,15 +1,13 @@
 package checks
 
 import (
-	"path"
 	"regexp"
 	"slices"
 	"strings"
-
-	"github.com/orchestra/orchestra/internal/projectcheck/rules"
 )
 
 var (
+	contractsWide = regexp.MustCompile(`[{:].*[({:].*(?:\.|\*|/)`)
 	contractsHost = regexp.MustCompile(`^(?:https?|wss?)://([^/?#]*)`)
 	contractsHere = regexp.MustCompile(`^(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(?::(.*))?$`)
 	contractsEnds = regexp.MustCompile(`(?:^|:)(\d{2,5})$`)
@@ -23,6 +21,7 @@ type contractsTarget struct {
 	Beside  bool // it has no slash before it: a known client has a base elsewhere
 	Local   bool // it names this computer
 	Port    string
+	Host    string // of a foreign one, without user and password
 }
 
 func contractsAddress(text string) (t contractsTarget) {
@@ -38,7 +37,7 @@ func contractsAddress(text string) (t contractsTarget) {
 				t.Port = "80"
 			}
 		case !strings.Contains(host, contractsHole):
-			t.Foreign = true
+			t.Foreign, t.Host = true, host
 		}
 	} else if !t.Whole {
 		at := strings.Index(text, "/")
@@ -86,11 +85,13 @@ func contractsRoute(segments []string) []string {
 	for _, s := range segments {
 		switch {
 		case s == "{$}":
+		case contractsWide.MatchString(s):
+			return append(out, "**") // its pattern takes more than one segment
 		case strings.HasPrefix(s, "*"), strings.HasSuffix(s, "...}"), strings.HasPrefix(s, "[..."), strings.HasPrefix(s, "[[..."),
 			strings.HasPrefix(s, ":") && strings.ContainsAny(s[len(s)-1:], "*?"):
 			return append(out, "**")
 		case strings.HasPrefix(s, ":"), strings.HasPrefix(s, "{") && strings.HasSuffix(s, "}"), strings.HasPrefix(s, "[") && strings.HasSuffix(s, "]"),
-			strings.Contains(s, contractsHole):
+			strings.ContainsAny(s, contractsHole+"{:("):
 			out = append(out, "{}")
 		default:
 			out = append(out, s)
@@ -172,47 +173,4 @@ func contractsGlob(text, name string) bool {
 	}
 	rest, ok := strings.CutPrefix(name, parts[0])
 	return ok && strings.HasSuffix(rest, parts[len(parts)-1])
-}
-
-// contractsLongest is the longest of the words of a path that are its own.
-func contractsLongest(segments []string) (word string) {
-	for _, s := range segments {
-		if s != "{}" && s != "**" && !strings.Contains(s, contractsHole) && len(s) > len(word) {
-			word = s
-		}
-	}
-	return word
-}
-
-// contractsHandsOut reports whether one of the packages is not the project's.
-func contractsHandsOut(p *rules.Project, packages map[string]bool) bool {
-	if len(packages) == 0 {
-		return false
-	}
-	modules, dirs := map[string]bool{}, map[string]bool{}
-	for _, f := range p.Files {
-		p.Checkpoint()
-		if f.Module != "" {
-			modules[f.Module] = true
-		} else if f.Language == "go" {
-			dirs[path.Dir(f.Path)] = true
-		}
-	}
-	for pkg := range packages {
-		p.Checkpoint()
-		own := false
-		// Its own by its module, or by a folder of the name when no module is
-		// known.
-		for at := pkg; at != "." && at != "/" && !own; at = path.Dir(at) {
-			own = modules[at]
-		}
-		for at := pkg; len(modules) == 0 && at != "" && !own; {
-			own = dirs[at]
-			_, at, _ = strings.Cut(at, "/")
-		}
-		if !own {
-			return true
-		}
-	}
-	return false
 }

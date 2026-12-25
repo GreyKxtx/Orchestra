@@ -107,6 +107,7 @@ type Outcome struct {
 	Findings []arch.Finding
 	Counts   map[string]int
 	Partial  string // what was not looked at; the category is then capped
+	Note     string // what cannot be read by its nature: said beside the mark, and costs nothing
 	// Unseen are the files that were not looked at, or not whole: they could
 	// not be read or parsed, are too large, or took too long. What was known of
 	// them is neither gone nor new. The run fills it in, with the files a check

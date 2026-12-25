@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 
 	sitter "github.com/smacker/go-tree-sitter"
@@ -16,7 +17,7 @@ var (
 	contractsScriptClient  = regexp.MustCompile(`(?i)(?:http|axios|api|client|\$|ky|got|superagent|request|fetch\w*)$`)
 	contractsScriptServer  = regexp.MustCompile(`(?i)(?:app|router?s?|server|fastify|middlewares)$`)
 	contractsScriptWrapper = regexp.MustCompile(`^(?:\w*[fF]etch\w*|api|http|\w+Api|request|useSWR)$`)
-	contractsScriptHandler = regexp.MustCompile(`^(?:on|handle|once|register|registerMethod|onRequest|onNotification|addHandler|setRequestHandler|addMethod)$`)
+	contractsScriptHandler = regexp.MustCompile(`^(?:on|addListener|handle|once|register|registerMethod|onRequest|onNotification|addHandler|setRequestHandler|addMethod)$`)
 	contractsScriptSender  = regexp.MustCompile(`^(?:send|request|call|notify|invoke|sendRequest|sendNotification)$`)
 	contractsScriptTag     = regexp.MustCompile(`(?i)^(?:\w*method|\w*type|kind|action|event|cmd|command|op|topic|channel|name)$`)
 	contractsNextApp       = regexp.MustCompile(`(?:^|/)app/(.*?)/?route\.[jt]sx?$`)
@@ -30,13 +31,13 @@ type contractsScriptReader struct {
 	facts *contractsFacts
 	used  map[uint32]bool // where the texts of known uses start
 
-	from    map[string]string // the module a name comes from
-	routers map[string]bool   // the names of routers made here
-	paths   map[uint32]bool   // where the paths of requests start that were understood
-	isPage  bool              // the file is a page's: an address in it is no request's
-	frame   bool              // a framework that is read is imported: a router may have any name
-	isRoute bool              // the file is a route by its place
-	byFile  bool              // it is one by a rule that is not read
+	called  map[string]contractsScriptName // what the names of the file are
+	set     map[string]bool                // what is set again, as it is written
+	made    map[string]string              // the library a constant is a thing of
+	routers map[string]bool                // the names of what looks like a router made here
+	framed  map[string]bool                // and of those a known library made
+	wires   map[string]bool                // and of channels
+	isRoute bool                           // the file is a route by its place
 }
 
 func contractsReadScript(f *rules.File, facts *contractsFacts) {
@@ -53,10 +54,11 @@ func contractsReadScript(f *rules.File, facts *contractsFacts) {
 	if err != nil {
 		return
 	}
-	r := &contractsScriptReader{f: f, facts: facts, used: map[uint32]bool{}, from: map[string]string{}, routers: map[string]bool{}, paths: map[uint32]bool{}, isRoute: isRoute,
-		isPage: contractsScriptPages.Match(f.Src) && !contractsScriptServes.Match(f.Src)}
+	r := &contractsScriptReader{f: f, facts: facts, used: map[uint32]bool{}, called: map[string]contractsScriptName{}, set: map[string]bool{},
+		made: map[string]string{}, routers: map[string]bool{}, framed: map[string]bool{}, wires: map[string]bool{}, isRoute: isRoute}
+	f.Walk(root, r.names)
+	f.Walk(root, r.makes)
 	f.Walk(root, r.visit)
-	facts.Open = facts.Open || r.byFile && len(r.routers) == 0
 }
 
 func (r *contractsScriptReader) text(n *sitter.Node) string {
@@ -86,9 +88,6 @@ func (r *contractsScriptReader) visit(n *sitter.Node) bool {
 	r.ways(n)
 	switch n.Type() {
 	case "import_statement":
-		if from := n.ChildByFieldName("source"); from != nil {
-			r.imported(n, strings.Trim(r.text(from), "`\"'"))
-		}
 		return false
 	case "type_annotation", "interface_declaration", "type_alias_declaration":
 		return false
@@ -107,9 +106,7 @@ func (r *contractsScriptReader) visit(n *sitter.Node) bool {
 		if args := r.parts(n.ChildByFieldName("arguments")); len(args) > 0 {
 			switch r.text(n.ChildByFieldName("constructor")) {
 			case "WebSocket", "EventSource":
-				r.use(contractsFetches, args[0])
-			case "WebSocketServer", "WebSocket.Server", "ws.Server", "URLPattern":
-				r.facts.Open = true
+				r.use(contractsAsks, args[0])
 			}
 		}
 	case "pair":
@@ -156,16 +153,24 @@ func (r *contractsScriptReader) constant(name string, value *sitter.Node, depth 
 			r.constant(name, args[0], depth)
 		}
 	case "object":
+		if slices.ContainsFunc(r.parts(value), func(p *sitter.Node) bool { return p.Type() == "spread_element" }) {
+			return // it has more, and may have the same again
+		}
 		for _, p := range r.parts(value) {
 			if p.Type() == "pair" {
 				r.constant(name+"."+strings.Trim(r.text(p.ChildByFieldName("key")), `"'`), p.ChildByFieldName("value"), depth+1)
 			}
 		}
 	case "string", "template_string", "binary_expression", "identifier", "member_expression":
+		root, _, _ := strings.Cut(name, ".")
+		is, once := r.known(root)
+		if !once || !is.constant || r.set[root] || r.set[name] {
+			return // nobody can tell which of that name is meant
+		}
 		if t := value.Type(); t != "identifier" && t != "member_expression" {
 			r.spend(value)
 		}
-		r.facts.Consts = append(r.facts.Consts, contractsConst{Name: name, Value: r.name(value), Line: int(value.StartPoint().Row) + 1})
+		r.facts.Consts = append(r.facts.Consts, contractsConst{Name: name, Value: r.name(value), Line: int(value.StartPoint().Row) + 1, Local: !is.top})
 	}
 }
 
@@ -204,82 +209,116 @@ func (r *contractsScriptReader) call(n *sitter.Node) {
 	if fn == nil || len(args) == 0 {
 		return
 	}
+	if module := r.required(n); module != "" {
+		r.library(module)
+	} else if t := r.text(fn); t == "require" || t == "import" && args[0].Type() != "string" {
+		r.facts.Open = true // nobody can tell what comes in
+	} else if t == "import" {
+		module := strings.Trim(r.text(args[0]), "`\"'")
+		r.library(module)
+		r.takes(module)
+	}
 	what, on := r.last(fn), ""
+	var object *sitter.Node
 	if fn.Type() == "member_expression" {
-		on = r.last(fn.ChildByFieldName("object"))
+		object = fn.ChildByFieldName("object")
+		on = r.last(object)
 	}
 	last := args[len(args)-1]
-	if strings.Contains(strings.ToLower(what), "proxy") {
-		r.facts.Open = true
-	}
+	first := strings.Trim(r.text(args[0]), "`\"'")
 	server := r.serves(on)
-	if fn.Type() == "subscript_expression" && r.serves(r.last(fn.ChildByFieldName("object"))) {
-		r.facts.Open = true // app[method](…)
-		return
-	}
-	if module := r.source(fn); module != "" && !contractsScriptPlain.MatchString(module) {
-		for _, a := range args {
-			if a.Type() == "identifier" && (r.routers[r.text(a)] || r.text(a) == "app") {
-				r.facts.Open = true // a library that is given the server
-			}
-		}
-	}
 	switch {
-	case what == "defineEventHandler" || what == "eventHandler" || what == "defineCachedEventHandler" || what == "rewrite" && on == "NextResponse":
-		r.facts.Open = true
-	case (what == "createServer" || what == "serve") && !r.isOwn(last, false):
-		r.facts.Open = true
 	case what == "fetch":
-		r.use(contractsFetches, args[0])
+		if r.isGlobal(fn, object) {
+			r.use(contractsFetches, args[0])
+		} else {
+			r.asks(args[0])
+		}
 	case on == "" && what == "axios", on == "axios" && contractsScriptVerb.MatchString(what):
-		r.use(contractsFetches, args[0])
-	case on == "" && contractsScriptWrapper.MatchString(what):
+		if is, ok := r.known("axios"); ok && is.from == "axios" {
+			r.use(contractsFetches, args[0])
+		} else {
+			r.asks(args[0])
+		}
+	case on == "" && contractsScriptWrapper.MatchString(what), what == "sendBeacon":
 		r.asks(args[0])
-	case what == "sendBeacon":
-		r.use(contractsFetches, args[0])
 	case what == "open" && len(args) > 1 && args[0].Type() == "string":
 		r.asks(args[1])
-	case what == "route" && on != "":
-		if last.Type() == "object" {
-			r.facts.Open = true
-			return
+	case what == "createServer" || what == "serve":
+		for _, a := range args {
+			r.mounted(a, false)
 		}
-		if len(args) > 1 {
-			r.serverCall(what, args)
-			return
-		}
+	case what == "defineEventHandler" || what == "eventHandler" || what == "defineCachedEventHandler":
+		r.facts.Open = true
+	case len(args) > 1 && on != "" && (first == "request" || first == "fetch"):
+		r.facts.Open = true // every request, by hand
+	case what == "route" && on != "" && len(args) == 1:
+		r.facts.Open = r.facts.Open || last.Type() == "object"
 		r.use(contractsRoutes, args[0])
-		r.opens()
+		r.facts.Uses[len(r.facts.Uses)-1].Opens = true
 	case contractsScriptVerb.MatchString(what) && on != "":
-		switch client := !server && contractsScriptClient.MatchString(on); {
-		case len(args) > 1 && !client && (r.isFunction(last) || server && last.Type() != "object" || r.frame && last.Type() == "identifier" && on != "_"):
-			r.use(contractsRoutes, args[0])
-			if text := r.text(args[0]); text == "''" || text == `""` {
-				r.facts.Uses[len(r.facts.Uses)-1].Name = contractsName{{Lit: "/"}} // the top of a router
-			}
-			if text := r.text(last); server || r.frame || contractsScriptTakes.MatchString(text[:min(len(text), 80)]) {
-				r.opens()
-			}
-		case client:
-			r.asks(args[0])
-			// The api of one file is a router and that of the next a client.
-			r.facts.Open = r.facts.Open || on == "api" && len(args) > 1 && r.isFunction(last)
+		r.verb(args, on, server, strings.ContainsAny(first, ":*"))
+	case what == "use" && on != "", what == "register" && args[0].Type() != "string", server && (what == "register" || what == "route"):
+		r.mount(args)
+	case server && (what == "prefix" || what == "basePath"):
+		r.below(args[0])
+	case what == "listen":
+		if last := r.name(args[0]); args[0].Type() == "number" {
+			r.facts.Listens = append(r.facts.Listens, contractsName{{Lit: r.text(args[0])}})
+		} else if args[0].Type() == "identifier" {
+			r.facts.Listens = append(r.facts.Listens, last)
 		}
-	case server && !contractsScriptHandler.MatchString(what), server && what == "register":
-		r.serverCall(what, args)
+	case what == "emit":
+		if object != nil && object.Type() == "identifier" {
+			r.use(contractsSends, args[0])
+			u := &r.facts.Uses[len(r.facts.Uses)-1]
+			u.Emit, u.On = true, r.ref(r.text(object))
+		}
 	case contractsScriptHandler.MatchString(what) && len(args) > 1:
 		r.use(contractsHandles, args[0])
-		r.facts.Uses[len(r.facts.Uses)-1].OpensMessages = what != "on" && what != "once" && !contractsScriptSaid.MatchString(r.last(last))
+		if object != nil && object.Type() == "identifier" {
+			r.facts.Uses[len(r.facts.Uses)-1].On = r.ref(r.text(object))
+		}
+		r.unread(args[1:], false)
 	case contractsScriptSender.MatchString(what):
 		if t := args[0].Type(); t == "string" || t == "template_string" || t == "member_expression" || t == "identifier" {
 			r.use(contractsSends, args[0])
 		}
+		r.unread(args, false)
+	case fn.Type() == "subscript_expression" && len(args) > 1:
+		r.facts.Open = true // app[method](…)
+	default:
+		r.unread(args, r.tells(on, what))
 	}
 }
 
-// opens: should nobody be able to tell the name just noted, there are routes
-// nobody can see.
-func (r *contractsScriptReader) opens() { r.facts.Uses[len(r.facts.Uses)-1].Opens = true }
+// isGlobal reports the fetch of the browser.
+func (r *contractsScriptReader) isGlobal(fn, object *sitter.Node) bool {
+	if object == nil {
+		return fn.Type() == "identifier" && r.called["fetch"].made == 0
+	}
+	on := r.text(object)
+	return (on == "window" || on == "globalThis" || on == "self") && r.called[on].made == 0
+}
+
+// verb is get, post and the like: a route when it has a handler, and otherwise
+// a call. When nobody can tell which, it is a call that may be a route.
+func (r *contractsScriptReader) verb(args []*sitter.Node, on string, server, pattern bool) {
+	last := args[len(args)-1]
+	switch {
+	case len(args) > 1 && (r.isFunction(last) || (server || pattern) && last.Type() != "object"):
+		r.use(contractsRoutes, args[0])
+		u := &r.facts.Uses[len(r.facts.Uses)-1]
+		u.Opens = true
+		if text := r.text(args[0]); text == "''" || text == `""` {
+			u.Name = contractsName{{Lit: "/"}} // the top of a router
+		}
+		return
+	case contractsScriptClient.MatchString(on):
+		r.asks(args[0])
+	}
+	r.facts.Open = r.facts.Open || len(args) > 1 && r.handles(last)
+}
 
 // asks is a call by what may be a client: only when the name says something.
 func (r *contractsScriptReader) asks(name *sitter.Node) {
@@ -384,7 +423,7 @@ func (r *contractsScriptReader) name(n *sitter.Node) contractsName {
 		}
 	case "identifier", "member_expression":
 		if text := r.text(n); !strings.ContainsAny(text, "()[]? \n") {
-			return contractsName{{Ref: text}}
+			return contractsName{r.ref(text)}
 		}
 	}
 	return contractsName{{}}

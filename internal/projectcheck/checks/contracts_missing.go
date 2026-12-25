@@ -14,62 +14,34 @@ import (
 func init() {
 	rules.Register(rules.Check{Sub: "contracts.missing", Rev: 1, Langs: contractsLangs, Generated: true,
 		// Off: that is too few projects.
-		Trial: "Of 16 projects in Go, TypeScript and JavaScript 2 are known to have both sides, and of 5 it could not tell: nothing was missing, 4 addresses were for a person to look at, all of other programs. With six messages renamed on a server it found all six; of 3 it was certain, and right. No address was one it could be certain of there: that server has routes with no constant name and takes the path of a request by hand. GET, POST and the other methods are not compared: a route of the address answers all of them.",
+		Trial: "Of 16 projects in Go, TypeScript and JavaScript 2 are known to have both sides, and of 5 it could not tell: nothing was missing, 4 addresses were for a person to look at, all of other programs. With six messages renamed on a server it found all six and was certain of none: they go over a wire, and only what is sent on a channel inside one program is shown to have no other end. No address was one it could be certain of there: that server has routes with no constant name and takes the path of a request by hand. So no fact was seen in a real project yet, right or wrong. GET, POST and the other methods are not compared: a route of the address answers all of them.",
 		Join:  &rules.Join{Collect: contractsCollect, Done: contractsMissingDone, CouldHold: contractsCouldHold}})
 }
 
 const (
-	contractsMissingParts     = "the address is put together while the program runs"
-	contractsMissingForeign   = "nothing here answers it: it is another program's, or missing"
-	contractsMissingUnsure    = "no such route is seen, and not all of the server is"
-	contractsMissingElsewhere = "no such route is seen; the project is not seen to listen at that port"
+	contractsMissingParts   = "the address is put together while the program runs"
+	contractsMissingForeign = "nothing here answers it: it is another program's, or missing"
+	contractsMissingUnsure  = "no such route is seen, and it is not shown that it would be"
+	contractsMissingUnheard = "nothing is seen to handle it, and it is not shown that it would be"
 )
 
-// contractsMissingBefore are the settings of what stands before a server and
-// may send an address elsewhere.
-var contractsMissingBefore = regexp.MustCompile(`(?i)(?:^|/)(?:vercel\.json|netlify\.toml|firebase\.json|staticwebapp\.config\.json|_redirects|_routes\.json|caddyfile|nginx[^/]*\.conf|[^/]*\.nginx|httpd\.conf|\.htaccess|traefik[^/]*\.ya?ml|haproxy\.cfg|[^/]*ingress[^/]*\.ya?ml|serverless\.ya?ml|wrangler\.(?:toml|jsonc?)|template\.ya?ml|(?:openapi|swagger)[^/]*\.(?:ya?ml|json))$`)
-
-var contractsMissingProxy = regexp.MustCompile(`"proxy"\s*:`)
-
-// contractsMissingServes is how a server looks in the languages that are not
-// read here.
-var contractsMissingServes = regexp.MustCompile(`(?i)@\w+\.(?:route|get|post|put|patch|delete|websocket)\(|@(?:Get|Post|Put|Patch|Delete|Request)Mapping|@Path\(|\bflask\b|\bfastapi\b|\bdjango\b|urlpatterns|\bstarlette\b|\baiohttp\b|\btornado\b|\bsinatra\b|\brails\b|\bRoute::|MapGet|MapPost|MapControllers|\bktor\b|\bactix|\baxum\b|\brocket\b|\bwarp::|http\.?server|\bplug\b|\bphoenix\b|\bvapor\b|\blaravel\b|\bsymfony\b`)
-
-// contractsMissingAside tells whether routes may come in by what is no code
-// that is read here.
-func contractsMissingAside(p *rules.Project) bool {
-	return slices.ContainsFunc(p.Files, func(f rules.FileInfo) bool {
-		p.Checkpoint()
-		switch {
-		case f.Test:
-			return false
-		case contractsMissingBefore.MatchString(f.Path):
-			return true
-		case path.Base(f.Path) == "package.json":
-			src, _ := p.Read(f.Path)
-			return contractsMissingProxy.Match(src)
-		}
-		return false
-	})
-}
-
-// contractsMissingOthers tells which of words are in the project's code of a
-// language that is not read here: that may be what answers. "" is in any. serves:
-// some of it is a server, and may have a route for anything.
-func contractsMissingOthers(p *rules.Project, words map[string]bool) (found map[string]bool, serves bool) {
+// contractsMissingOthers tells which of words are in the project's code that
+// is not read here: that may be what handles them.
+func contractsMissingOthers(p *rules.Project, words map[string]bool) map[string]bool {
 	is := map[string]*regexp.Regexp{}
 	for w := range words {
 		is[w] = regexp.MustCompile(`(?:^|\W)` + regexp.QuoteMeta(w) + `(?:\W|$)`)
 	}
-	found = map[string]bool{}
+	found := map[string]bool{}
 	for _, f := range p.Files {
 		p.Checkpoint()
-		if f.Test || !contractsMayServe(f.Language) || slices.Contains(contractsLangs, f.Language) {
+		if len(is) == 0 {
+			break
+		}
+		if f.Test || slices.Contains(contractsLangs, f.Language) || !contractsMayServe(f.Language) && !contractsMissingPages.MatchString(f.Path) {
 			continue
 		}
-		found[""] = true
 		src, _ := p.Read(f.Path)
-		serves = serves || contractsMissingServes.Match(src)
 		for w, re := range is {
 			p.Checkpoint()
 			if bytes.Contains(src, []byte(w)) && re.Match(src) {
@@ -78,17 +50,20 @@ func contractsMissingOthers(p *rules.Project, words map[string]bool) (found map[
 			}
 		}
 	}
-	return found, serves
+	return found
 }
+
+// contractsMissingPages are files with scripts in them that nobody parses.
+var contractsMissingPages = regexp.MustCompile(`(?i)\.(?:vue|svelte|astro|html?|mdx|ejs|hbs|pug|tmpl|gohtml)$`)
 
 // contractsMissingTheirs are the methods of the protocols of language servers and
 // of MCP: another program answers them, whatever is here.
 var contractsMissingTheirs = regexp.MustCompile(`^(?:textDocument|workspace|workspaceSymbol|window|client|telemetry|callHierarchy|typeHierarchy|completionItem|codeLens|codeAction|documentLink|inlayHint|notebookDocument|tools|prompts|resources|sampling|roots|elicitation|completion|logging|notifications)/|^\$/`)
 
 // contractsMissingDone finds what a client calls and the server does not have.
-// It is certain for a whole name at a server of the project, when every way a
-// route comes in there was read and the client is known to call it; the rest
-// is for a person. What nobody knows a word of is counted, and no finding.
+// It is certain when all that contracts_names_shown.go asks for was shown; all
+// else is for a person. What nobody knows a word of is counted, and no
+// finding.
 func contractsMissingDone(p *rules.Project, got []rules.Got) rules.Outcome {
 	a := contractsOf(p, got)
 	if !a.both() {
@@ -120,13 +95,11 @@ func contractsMissingDone(p *rules.Project, got []rules.Got) rules.Outcome {
 				// A file of the page, and no route.
 			default:
 				calls = append(calls, c)
-				words[contractsLongest(c.Path)] = true
-				if c.Whole && c.Form == contractsFetches && (!c.Local || a.ports[c.Port]) {
+				if a.isSure(c) {
 					not[key] = true
 				}
 			}
 		}
-		delete(words, "")
 	}
 	own := a.own()
 	sent := make([]contractsSpot, 0, len(a.sent))
@@ -138,15 +111,16 @@ func contractsMissingDone(p *rules.Project, got []rules.Got) rules.Outcome {
 				o.Counts["messages_of_others"]++
 			default:
 				sent = append(sent, s)
-				if s.Whole {
+				if s.Whole && s.Wire != nil {
 					words[s.Text] = true
 				}
 			}
 		}
 	}
-	others, serves := contractsMissingOthers(p, words)
+	others := contractsMissingOthers(p, words)
 	theirs := len(answered) > 0 && len(answered) >= len(not)
-	open := a.open || serves || contractsMissingAside(p)
+	open := a.open || len(not) == 0 || contractsSettingsOpen(p)
+	hosts := contractsMissingHosts(calls)
 	named := map[string]bool{}
 	isNamed := func(c contractsSpot) bool {
 		key := strings.Join(c.Path, "/")
@@ -161,16 +135,13 @@ func contractsMissingDone(p *rules.Project, got []rules.Got) rules.Outcome {
 		switch {
 		case c.Generated:
 			return h, false
-		case c.Foreign, c.Form == contractsAsks && c.Whole:
-			h.Note = contractsMissingForeign
+		case c.Foreign:
+			h.Note = contractsMissingForeign + " (" + strings.Join(hosts[c.File+" "+h.Subject], ", ") + ")"
 		case !c.Whole:
-		case c.Local && !a.ports[c.Port]:
-			h.Note = contractsMissingElsewhere
-		case open || !theirs || others[contractsLongest(c.Path)] || isNamed(c):
+		case open || !theirs || !a.isSure(c) || a.isInAnotherCase(c) || isNamed(c):
 			h.Note = contractsMissingUnsure
 		default:
-			certain := !a.rest
-			h.ByHand, h.Fact, h.Note = false, &certain, "no route answers it"
+			h.ByHand, h.Note = false, "no route answers it"
 		}
 		return h, true
 	})...)
@@ -178,10 +149,8 @@ func contractsMissingDone(p *rules.Project, got []rules.Got) rules.Outcome {
 		h := rules.Hit{Kind: "missing_message", Subject: contractsShown(c.Text), ByHand: true, Note: "the name is put together while the program runs"}
 		switch {
 		case !c.Whole:
-		case !own[contractsNamespace(c.Text)]:
-			h.Note = contractsMissingForeign
-		case a.openMessages || a.words[c.Text] || others[c.Text] || contractsAny(a.handledPartly, c.Text) || contractsAny(a.namedPartly, c.Text):
-			h.Note = "no handler of it is seen, and it is named elsewhere or not all is seen"
+		case c.Loose || c.Wire == nil || c.Wire.open || !c.Wire.heard || a.words[c.Text] || others[c.Text] || contractsAny(a.namedPartly, c.Text):
+			h.Note = contractsMissingUnheard
 		default:
 			h.ByHand, h.Note = false, "nothing handles it"
 		}
@@ -200,6 +169,19 @@ func contractsMissingDone(p *rules.Project, got []rules.Got) rules.Outcome {
 			unread = append(unread, fmt.Sprintf(of.more, n))
 		}
 	}
-	o.Partial = strings.Join(unread, "; ")
+	o.Note = strings.Join(unread, "; ")
 	return o
+}
+
+// contractsMissingHosts are the servers a file asks for a path: a person has
+// to know which program is meant.
+func contractsMissingHosts(calls []contractsSpot) map[string][]string {
+	hosts := map[string][]string{}
+	for _, c := range calls {
+		at, host := c.File+" "+contractsShownPath(c.Path), contractsShown(c.Host)
+		if c.Foreign && !slices.Contains(hosts[at], host) && len(hosts[at]) < contractsMostFrom {
+			hosts[at] = append(hosts[at], host)
+		}
+	}
+	return hosts
 }

@@ -42,7 +42,7 @@ type SubMark struct {
 	// Problems, Hints and New.
 	Problems, Hints, New, Accepted, ByHand int
 	Counts                                 map[string]int
-	Why, Partial                           string
+	Why, Partial, Note                     string
 }
 
 // CategoryMark is a category of the catalogue. Score is nil when no line of it
@@ -178,7 +178,7 @@ func (l limit) lower(most float64, by string) limit {
 func markOf(r Result, share float64) (s SubMark, certainlyGrave bool) {
 	o := r.Outcome
 	s = SubMark{Sub: r.Sub.ID, State: string(o.State), Kind: string(r.Sub.Kind), Slip: r.Sub.Slip, Needs: r.Sub.Needs.words(),
-		Counts: maps.Clone(o.Counts), Why: o.Why, Partial: o.Partial}
+		Counts: maps.Clone(o.Counts), Why: o.Why, Partial: o.Partial, Note: o.Note}
 	if o.State != StateDone {
 		return s, false
 	}

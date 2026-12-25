@@ -64,19 +64,19 @@ func TestContracts_ARouteNobodyReadsLeavesAddressesOpen(t *testing.T) {
 		"gin, another by nothing":        {goBody(`v := r.Group("/users"); v.GET("", h)`), gone, gone},
 		"express, the top":               {script("const u = express.Router(); u.get('/', show); app.use('/users', u);"), "/users", ""},
 		"express, a parameter below":     {script("const u = express.Router(); u.get('/:id', show); app.use('/users', u);"), "/users/7", ""},
-		"express, too far below":         {script("const u = express.Router(); u.get('/:id', show); app.use('/users', u);"), "/users/7/x", "/users/7/x"},
+		"express, too far below":         {script("import express from 'express'; const u = express.Router(); u.get('/:id', show); app.use('/users', u);"), "/users/7/x", "/users/7/x"},
 		"hono, the top":                  {script("const u = new Hono(); u.get('/', show); app.route('/users', u);"), "/users", ""},
 		"hono, with a base":              {script("const u = new Hono().basePath('/users'); u.get('/', show);"), "/users", ""},
 		"fastify, the top":               {map[string]string{"srv.js": "import users from './users.js';\nfastify.register(users, { prefix: '/users' });\n", "users.js": "export default async (server) => { server.get('/', show); };\n"}, "/users", ""},
 		"koa, the top":                   {script("const u = new Router({ prefix: '/users' }); u.get('/', show);"), "/users", ""},
 		"the top of what nobody can say": {goBody(`r.Route(cfg.Prefix, func(r R) { r.Get("/", h) })`), "/users", "?/users"},
-		// Read, and it is no route.
+		// Read, and it is no route; "?" where that is not shown.
 		"a group":                   {goBody(`v := r.Group("/v1"); v.GET("/things/:id", h)`), gone, gone},
-		"a router of one's own":     {goBody(`r.Mount("/v1", things())`), gone, gone},
-		"the usual middleware":      {script("app.use(express.json()); app.use(cors()); app.use(helmet());"), gone, gone},
-		"middleware of one's own":   {map[string]string{"srv.js": "import { check } from './check.js';\napp.use(check);\napp.use((req, res, next) => next());\n", "check.js": "export const check = (req, res, next) => next();\n"}, gone, gone},
-		"a map's get":               {script("const v = cache.get(key, () => load(key));"), gone, gone},
-		"the path in the log":       {goBody(`log.Printf("%s", req.URL.Path)`), gone, gone},
+		"a router of one's own":     {goBody(`r.Mount("/v1", things())`), gone, "?" + gone},
+		"the usual middleware":      {script("app.use(express.json()); app.use(cors()); app.use(helmet());"), gone, "?" + gone},
+		"middleware of one's own":   {map[string]string{"srv.js": "import { check } from './check.js';\napp.use(check);\napp.use((req, res, next) => next());\n", "check.js": "export const check = (req, res, next) => next();\n"}, gone, "?" + gone},
+		"a map's get":               {script("const v = cache.get(key, () => load(key));"), gone, "?" + gone},
+		"the path in the log":       {goBody(`log.Printf("%s", req.URL.Path)`), gone, "?" + gone},
 		"the path of a page":        {script("if (window.location.pathname.length > 1) open();"), gone, gone},
 		"an address in a page":      {script("const at = new URL(link.href); document.title = at.pathname.replace(/x$/, '');"), gone, gone},
 		"a server that makes pages": {script("http.createServer((req, res) => { const at = new URL(req.url); all[at.pathname](\"document.title\"); });"), gone, "?" + gone},
@@ -94,7 +94,7 @@ func TestContracts_ARouteNobodyReadsLeavesAddressesOpen(t *testing.T) {
 		"a library's, by its options":   {script("import { auth } from 'some-auth';\napp.use(auth({ session: store, logger }));"), "/login", "?/login"},
 		"a library's, by its name":      {script("import { loginRoutes } from 'some-auth';\napp.use(loginRoutes());"), "/login", "?/login"},
 		"the usual, imported":           {script("import express from 'express';\nimport cors from 'cors';\nimport rateLimit from 'express-rate-limit';\nconst limiter = rateLimit({});\napp.use(express.json()); app.use(cors()); app.use(limiter);"), gone, gone},
-		"files at the top":              {script("app.use(express.static('public'));"), gone, "~" + gone},
+		"files at the top":              {script("app.use(express.static('public'));"), gone, "?" + gone},
 		"a package called a blog":       {goWith("\t\"net/http\"\n\n\t\"example.org/blog\"", `blog.Register(mux)`), "/posts", "?/posts"},
 		"another one's handlers":        {goWith("\t\"net/http\"\n\n\t\"example.org/handlers\"", `handlers.Register(mux)`), "/posts", "?/posts"},
 		"another one's, all go through": {goWith("\t\"net/http\"\n\n\t\"example.org/login\"", `r.Use(login.New())`), "/posts", "?/posts"},
@@ -124,7 +124,7 @@ func TestContracts_ARouteNobodyReadsLeavesAddressesOpen(t *testing.T) {
 		"by hand, in a script":          {script("http.createServer((req, res) => { const f = all[req.url]; f(req, res); });"), gone, "?" + gone},
 		"by hand, in a worker":          {script("export default { async fetch(request) { const u = new URL(request.url); return all[u.pathname](\"document.title\"); } };"), gone, "?" + gone},
 		"a router by another name":      {script("import { Router } from 'express';\nexport default (r) => { r.get(cfg.path, show); };"), gone, "?" + gone},
-		"by hand, by its name":          {script("const { pathname } = new URL(req.url); all[pathname]();"), gone, "?" + gone},
+		"by hand, by its name":          {script("http.createServer((req, res) => { const { pathname } = new URL(req.url); all[pathname](); });"), gone, "?" + gone},
 		"chi, by a name of its own":     {goWith("\t\"net/http\"\n\n\t\"github.com/go-chi/chi/v5\"", `public.Get(cfg.Path, h)`), gone, "?" + gone},
 		"a server of a library":         {goWith("\t\"net/http\"\n\n\t\"example.org/lib\"", `http.ListenAndServe(":80", lib.New())`), gone, "?" + gone},
 		"and in its settings":           {goWith("\t\"net/http\"\n\n\t\"example.org/lib\"", `s := &http.Server{Handler: lib.New()}; s.ListenAndServe()`), gone, "?" + gone},
@@ -161,12 +161,12 @@ func TestContracts_ALocalAddressIsTheProjectsWhenItListensThere(t *testing.T) {
 	for name, c := range map[string]struct{ call, server, want string }{
 		"another program":          {"fetch('http://localhost:11434/nope');", "", "?/nope"},
 		"by a constant":            {"const HOST = 'http://127.0.0.1:11434';\nfetch(HOST + '/nope');", "", "?/nope"},
-		"the project's":            {"fetch('http://localhost:8080/nope');", "func run() { http.ListenAndServe(\":8080\", nil) }", "/nope"},
-		"by its address":           {"fetch('http://localhost:8080/nope');", "const addr = \"127.0.0.1:8080\"\n\nfunc run() { s := http.Server{Addr: addr}; s.ListenAndServe() }", "/nope"},
+		"the project's":            {"fetch('http://localhost:8080/nope');", contractsNet + "func run() { http.ListenAndServe(\":8080\", nil) }", "/nope"},
+		"by its address":           {"fetch('http://localhost:8080/nope');", contractsNet + "const addr = \"127.0.0.1:8080\"\n\nfunc run() { s := http.Server{Addr: addr}; s.ListenAndServe() }", "/nope"},
 		"the settings of a client": {"fetch('http://localhost:11434/nope');", "var c = Config{Addr: \"localhost:11434\"}", "?/nope"},
-		"a program it starts":      {"fetch('http://localhost:11434/nope');", "func run() { ollama.Start(\":11434\") }", "?/nope"},
-		"beside the project's":     {"fetch('http://localhost:11434/nope');", "func run() { http.ListenAndServe(\":8080\", nil) }", "?/nope"},
-		"a port nobody knows":      {"fetch(`http://localhost:${port}/nope`);", "func run() { http.ListenAndServe(\":8080\", nil) }", "?/nope"},
+		"a program it starts":      {"fetch('http://localhost:11434/nope');", contractsNet + "func run() { ollama.Start(\":11434\") }", "?/nope"},
+		"beside the project's":     {"fetch('http://localhost:11434/nope');", contractsNet + "func run() { http.ListenAndServe(\":8080\", nil) }", "?/nope"},
+		"a port nobody knows":      {"fetch(`http://localhost:${port}/nope`);", contractsNet + "func run() { http.ListenAndServe(\":8080\", nil) }", "?/nope"},
 		"and it answers":           {"fetch('http://localhost:11434/a');", "", ""},
 	} {
 		if got := contractsSaid(t, "contracts.missing", contractsWith(c.call, map[string]string{"more.go": c.server})); got != c.want {
@@ -242,12 +242,12 @@ func TestContracts_WhatIsNotKnownAtAllIsSaidOnce(t *testing.T) {
 	if len(o.Findings) != 0 || o.Counts["addresses_unread"] != 3 || o.Counts["messages_of_others"] != 3 {
 		t.Errorf("%+v", o)
 	}
-	if want := "3 addresses are known only while the program runs; 3 messages are of the language server protocol or MCP"; o.Partial != want {
-		t.Errorf("%q", o.Partial)
+	if want := "3 addresses are known only while the program runs; 3 messages are of the language server protocol or MCP"; o.Note != want {
+		t.Errorf("%q", o.Note)
 	}
 	// A project that has such a name itself is asked for the others of it.
 	files = contractsWith("conn.request('tools/list'); conn.request('tools/gone');", map[string]string{"t.go": "package s\n\nvar all = map[string]H{\"tools/list\": open}\n"})
-	if got := contractsSaid(t, "contracts.missing", files); got != "tools/gone" {
+	if got := contractsSaid(t, "contracts.missing", files); got != "?tools/gone" {
 		t.Errorf("an MCP server: %q", got)
 	}
 }
@@ -266,23 +266,6 @@ func TestContracts_AnAddressBesideTheBase(t *testing.T) {
 			if got := contractsSaid(t, sub, files); got != want[i] {
 				t.Errorf("%s: %s: %q, want %q", call, sub, got, want[i])
 			}
-		}
-	}
-}
-
-// Who handles messages nobody can name may handle any.
-func TestContracts_AHandlerOfAnyName(t *testing.T) {
-	const table = "package s\n\nvar all = map[string]H{\"chat.open\": open}\n\n"
-	for name, c := range map[string]struct{ file, body, want string }{
-		"registered by a variable": {"x.go", "package s\n\nfunc f() { srv.RegisterMethod(name, h) }\n", "?chat.gone"},
-		"in a script":              {"x.ts", "rpc.setRequestHandler(Schema, async () => {});\n", "?chat.gone"},
-		"a decorator":              {"x.ts", "class X {\n  @SubscribeMessage(EVENTS.gone)\n  on() {}\n}\n", "?chat.gone"},
-		"by a name":                {"x.ts", "conn.onRequest(Hover.type, hover);\n", "?chat.gone"},
-		"a message handed on":      {"x.ts", "if (h.onNotification) h.onNotification(project, msg);\n", "chat.gone"},
-		"an event of anything":     {"x.ts", "emitter.on(event, () => {});\n", "chat.gone"},
-	} {
-		if got := contractsSaid(t, "contracts.missing", map[string]string{"s.go": table, "c.ts": "conn.send('chat.open'); conn.send('chat.gone');\n", c.file: c.body}); got != c.want {
-			t.Errorf("%s: %q, want %q", name, got, c.want)
 		}
 	}
 }
