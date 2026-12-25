@@ -30,7 +30,8 @@ function onScreen(b) {
   return {
     send: send.getAttribute("class") + " | " + send.title,
     overlayHidden: b.elementById("overlay").classList.contains("hidden"),
-    transcript: b.elementById("messages").textContent,
+    // The running line counts seconds, which pass on their own.
+    transcript: b.elementById("messages").textContent.replace(/(Working…).*$/, "$1"),
   };
 }
 

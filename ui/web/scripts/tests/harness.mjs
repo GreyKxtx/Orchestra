@@ -316,6 +316,7 @@ export function loadBundle(opts = {}) {
     if (type === "focus") focusHandlers.push(fn);
   };
   sandbox.window.removeEventListener = () => {};
+  let pageWindow = null;
   sandbox.window.postMessage = (msg) => {
     // A real postMessage structurally clones its payload — the listener never
     // sees the sender's own object. The vm sandbox otherwise hands back the
@@ -329,7 +330,7 @@ export function loadBundle(opts = {}) {
     for (const fn of handlers.slice()) {
       try {
         // A window's message to itself names itself as the source.
-        fn({ data: cloned, source: sandbox, origin: sandbox.location?.origin });
+        fn({ data: cloned, source: pageWindow, origin: sandbox.location?.origin });
       } catch (e) {
         // A renderer fragment tripping over the stub DOM must not mask what the
         // adapter did; the adapter's own listeners are registered first.
@@ -376,6 +377,8 @@ export function loadBundle(opts = {}) {
   };
 
   vm.createContext(sandbox);
+  // `window` as the page's own code sees it: not the object handed in here.
+  pageWindow = vm.runInContext("window", sandbox);
   vm.runInContext(src, sandbox, { filename: "web.bundle.js" });
 
   return {
