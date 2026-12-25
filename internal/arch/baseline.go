@@ -1,5 +1,7 @@
 package arch
 
+import "maps"
+
 // Statuses of a finding against the baseline.
 const (
 	StatusNew      = "new"
@@ -15,7 +17,10 @@ type Known struct {
 	Units    []string `json:"units,omitempty"` // of a cycle, to tell a smaller one from a new one
 	Accepted string   `json:"accepted,omitempty"`
 
-	Sub       string `json:"sub,omitempty"`
+	Sub string `json:"sub,omitempty"`
+	// File is where it was, by its first place. A baseline of before there was
+	// one has none.
+	File      string `json:"file,omitempty"`
 	Confirmed bool   `json:"confirmed,omitempty"`
 }
 
@@ -34,9 +39,10 @@ func BaselineOf(findings []Finding, was Baseline) Baseline {
 	for _, k := range was.Findings {
 		had[k.ID] = k
 	}
-	b := Baseline{Findings: make([]Known, 0, len(findings)), Checks: was.Checks}
+	b := Baseline{Findings: make([]Known, 0, len(findings)), Checks: maps.Clone(was.Checks)}
 	for _, f := range findings {
 		k := Known{ID: f.ID, Kind: f.Kind, Subject: f.Subject, Sub: f.Sub, Accepted: had[f.ID].Accepted, Confirmed: had[f.ID].Confirmed}
+		k.File = f.file()
 		if f.Kind == KindCycle {
 			k.Units = f.Units
 		}
@@ -79,17 +85,25 @@ func Compare(now []Finding, was Baseline) (gone []Known) {
 	return gone
 }
 
-// CompareWithin is Compare for a run in which not every check took part: ran
-// are the parts of the catalogue that were checked, each with the revision of
-// its check. What did not run found nothing and mended nothing, so its known
-// findings are not gone. What the baseline was never checked for, or by
-// another revision, is not new: it was there and nobody had looked.
-func CompareWithin(now []Finding, was Baseline, ran map[string]int) (gone []Known) {
-	for _, k := range Compare(now, was) {
-		if _, ok := ran[subOf(k.Sub, k.Kind)]; ok {
-			gone = append(gone, k)
-		}
-	}
+// Ran is what a run looked at, by the parts of the catalogue.
+type Ran struct {
+	Revs   map[string]int      // what was checked, with the revision of its check
+	Unseen map[string][]string // the files a check that got through did not look at
+}
+
+// Compared is what a baseline has and a run did not find.
+type Compared struct {
+	Gone      []Known // the project no longer has it
+	Rechecked []Known // the check looks for other things than it did: it may be there still
+}
+
+// CompareWithin is Compare for a run that did not look at everything. What a
+// check that did not run, or did not see the file, says nothing of is in
+// neither list of the result: it stays as it was. What the baseline was never
+// checked for, or by another revision, is not new: it was there and nobody had
+// looked. Nor is what turns up in a file that was seen in part.
+func CompareWithin(now []Finding, was Baseline, ran Ran) (c Compared) {
+	missed := Compare(now, was)
 	checked := was.Checks
 	if len(checked) == 0 {
 		checked = map[string]int{}
@@ -97,13 +111,42 @@ func CompareWithin(now []Finding, was Baseline, ran map[string]int) (gone []Know
 			checked[sub] = 1
 		}
 	}
+	same := func(sub string) bool {
+		rev, ok := checked[sub]
+		return ok && rev == ran.Revs[sub]
+	}
+	unseen := map[[2]string]bool{}
+	for sub, files := range ran.Unseen {
+		for _, f := range files {
+			unseen[[2]string{sub, f}] = true
+		}
+	}
+	for _, k := range missed {
+		sub := subOf(k.Sub, k.Kind)
+		_, checkedNow := ran.Revs[sub]
+		switch {
+		case !checkedNow || k.File != "" && unseen[[2]string{sub, k.File}]:
+		case same(sub):
+			c.Gone = append(c.Gone, k)
+		default:
+			c.Rechecked = append(c.Rechecked, k)
+		}
+	}
 	for i := range now {
 		sub := subOf(now[i].Sub, now[i].Kind)
-		if rev, ok := checked[sub]; now[i].Status == StatusNew && (!ok || rev != ran[sub]) {
+		if now[i].Status == StatusNew && (!same(sub) || unseen[[2]string{sub, now[i].file()}]) {
 			now[i].Status = StatusKnown
 		}
 	}
-	return gone
+	return c
+}
+
+// file is where the finding is, "" for one that is in no file.
+func (f Finding) file() string {
+	if len(f.Places) == 0 {
+		return ""
+	}
+	return f.Places[0].File
 }
 
 func subOf(sub, kind string) string {

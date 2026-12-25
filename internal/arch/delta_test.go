@@ -22,6 +22,14 @@ func ids(fs []Finding) []string {
 	return out
 }
 
+func knownIDs(ks []Known) []string {
+	var out []string
+	for _, k := range ks {
+		out = append(out, k.ID)
+	}
+	return out
+}
+
 func expect(t *testing.T, what string, got, want []string) {
 	t.Helper()
 	if !reflect.DeepEqual(got, want) {
@@ -67,11 +75,11 @@ func TestCompareWithin_WhatDidNotRunIsNotGone(t *testing.T) {
 		},
 	}
 	ran := map[string]int{"arch.cycles": 1}
-	if gone := CompareWithin(nil, was, ran); len(gone) != 1 || gone[0].ID != "cycle:x" {
+	if gone := CompareWithin(nil, was, Ran{Revs: ran}).Gone; len(gone) != 1 || gone[0].ID != "cycle:x" {
 		t.Errorf("gone = %+v, want the cycle alone", gone)
 	}
 	ran["clean.heavy"], ran["tests.empty"] = 1, 2
-	if gone := CompareWithin(nil, was, ran); len(gone) != 3 {
+	if gone := CompareWithin(nil, was, Ran{Revs: ran}).Gone; len(gone) != 3 {
 		t.Errorf("gone = %+v, want the three that were checked", gone)
 	}
 }
@@ -95,7 +103,7 @@ func TestCompareWithin_ANewCheckBringsNoNewProblems(t *testing.T) {
 	}
 	// The baseline has never seen the first check.
 	fs := now()
-	CompareWithin(fs, was, map[string]int{"clean.heavy": 1, "tests.empty": 1, "tests.disabled": 1})
+	CompareWithin(fs, was, Ran{Revs: map[string]int{"clean.heavy": 1, "tests.empty": 1, "tests.disabled": 1}})
 	expect(t, "a new check", statuses(fs), []string{StatusKnown, StatusNew, StatusAccepted, StatusKnown, StatusNew})
 	if !fs[3].Confirmed || fs[1].Confirmed {
 		t.Errorf("confirmed: %+v", fs)
@@ -103,7 +111,7 @@ func TestCompareWithin_ANewCheckBringsNoNewProblems(t *testing.T) {
 	// Nor what the raised revision of the second one looks for. What a person
 	// said of a finding holds for as long as it is the same one.
 	fs = now()
-	CompareWithin(fs, was, map[string]int{"clean.heavy": 1, "tests.empty": 2, "tests.disabled": 1})
+	CompareWithin(fs, was, Ran{Revs: map[string]int{"clean.heavy": 1, "tests.empty": 2, "tests.disabled": 1}})
 	expect(t, "a raised revision", statuses(fs), []string{StatusKnown, StatusKnown, StatusAccepted, StatusKnown, StatusNew})
 }
 
@@ -141,10 +149,56 @@ func TestCompareWithin_OldBaselineStillReads(t *testing.T) {
 		{ID: "empty_test:x", Kind: "empty_test", Sub: "tests.empty"},
 	}
 	ran := map[string]int{"arch.cycles": 1, "arch.layers": 1, "arch.hubs": 1, "clean.heavy": 1, "tests.empty": 1}
-	gone := CompareWithin(now, was, ran)
+	gone := CompareWithin(now, was, Ran{Revs: ran}).Gone
 	expect(t, "statuses", statuses(now), []string{StatusKnown, StatusAccepted, StatusNew, StatusKnown})
 	if len(gone) != 1 || gone[0].Kind != KindHub {
 		t.Errorf("gone = %+v, want the hub", gone)
+	}
+}
+
+// A file nobody looked at has neither lost its findings nor got new ones.
+func TestCompareWithin_AFileNotLookedAtStaysAsItWas(t *testing.T) {
+	was := Baseline{Checks: map[string]int{"tests.empty": 1, "tests.disabled": 1}, Findings: []Known{
+		{ID: "unseen", Kind: "empty_test", Sub: "tests.empty", File: "b.go"},
+		{ID: "seen by its check", Kind: "disabled_test", Sub: "tests.disabled", File: "b.go"},
+		{ID: "deleted", Kind: "empty_test", Sub: "tests.empty", File: "gone.go"},
+		{ID: "of an old baseline", Kind: "empty_test", Sub: "tests.empty"},
+	}}
+	now := []Finding{
+		{ID: "x", Kind: "empty_test", Sub: "tests.empty", Places: []Place{{File: "b.go"}}},
+		{ID: "y", Kind: "empty_test", Sub: "tests.empty", Places: []Place{{File: "a.go"}}},
+	}
+	c := CompareWithin(now, was, Ran{Revs: was.Checks, Unseen: map[string][]string{"tests.empty": {"b.go"}}})
+	expect(t, "gone", knownIDs(c.Gone), []string{"seen by its check", "deleted", "of an old baseline"})
+	expect(t, "statuses", statuses(now), []string{StatusKnown, StatusNew})
+}
+
+// What another revision of a check does not find is not mended.
+func TestCompareWithin_WhatARaisedCheckDropsIsNotGone(t *testing.T) {
+	was := Baseline{Checks: map[string]int{"tests.empty": 1, "tests.disabled": 1}, Findings: []Known{
+		{ID: "of the raised one", Kind: "empty_test", Sub: "tests.empty", File: "a.go"},
+		{ID: "in a file it did not see", Kind: "empty_test", Sub: "tests.empty", File: "b.go"},
+		{ID: "of the other", Kind: "disabled_test", Sub: "tests.disabled", File: "a.go"},
+	}}
+	c := CompareWithin(nil, was, Ran{Revs: map[string]int{"tests.empty": 2, "tests.disabled": 1}, Unseen: map[string][]string{"tests.empty": {"b.go"}}})
+	expect(t, "gone", knownIDs(c.Gone), []string{"of the other"})
+	expect(t, "rechecked", knownIDs(c.Rechecked), []string{"of the raised one"})
+	// The four of the first stage were checked by revision 1.
+	old := Baseline{Findings: []Known{{ID: "h", Kind: KindHeavy}, {ID: "u", Kind: KindHub}}}
+	c = CompareWithin(nil, old, Ran{Revs: map[string]int{"clean.heavy": 1, "arch.hubs": 2}})
+	expect(t, "gone of an old baseline", knownIDs(c.Gone), []string{"h"})
+	expect(t, "rechecked of an old baseline", knownIDs(c.Rechecked), []string{"u"})
+}
+
+func TestBaselineOf_RemembersTheFileAndSharesNothing(t *testing.T) {
+	was := Baseline{Checks: map[string]int{"tests.empty": 1}}
+	b := BaselineOf([]Finding{{ID: "x", Places: []Place{{File: "a.go", Line: 3}, {File: "b.go"}}}}, was)
+	if b.Findings[0].File != "a.go" {
+		t.Errorf("file %q", b.Findings[0].File)
+	}
+	b.Checks["tests.empty"] = 2
+	if was.Checks["tests.empty"] != 1 {
+		t.Error("a change of the new baseline changed the old one")
 	}
 }
 
