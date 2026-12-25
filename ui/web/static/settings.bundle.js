@@ -1558,7 +1558,6 @@
       "st.page.roles": "Roles",
       "st.page.answers": "Model answers",
       "st.page.instructions": "Instructions",
-      "st.page.mcp": "MCP servers",
       "st.page.index": "Index",
       "st.page.trust": "Trust",
       "st.prov.connected": "Connected",
@@ -1586,7 +1585,6 @@
       "st.tools.session": "Session",
       "st.tools.tasks": "Tasks and plan",
       "st.tools.other": "Other",
-      "st.mcp.catalog": "Catalogue",
       "st.mcp.check": "Check",
       "st.mcp.env": "Variables",
       "st.mcp.env_name": "Variable name",
@@ -1605,6 +1603,80 @@
       "st.trust.grant": "Trust this folder",
       "st.trust.revoke": "Revoke trust",
       "st.trust.revoke_sure": "Stop applying the folder’s own settings?",
+      "st.page.plugins": "Plugins",
+      "st.plug.search": "Search plugins",
+      "st.plug.search_skills": "Search skills",
+      "st.plug.add": "Add",
+      "st.plug.from_list": "From the list",
+      "st.plug.own": "Your own server",
+      "st.plug.own_hint": "Any MCP server: a command that starts it here, or an address where it answers.",
+      "st.plug.own_url": "Instead of a command, for a server that runs elsewhere.",
+      "st.plug.own_missing": "Give a command or an address.",
+      "st.plug.own_save_first": "A server at an address is checked once it is saved.",
+      "st.plug.bearer": "Variable with the token",
+      "st.plug.group.popular": "Popular",
+      "st.plug.group.dev": "Development",
+      "st.plug.group.data": "Databases",
+      "st.plug.group.web": "Browser and web",
+      "st.plug.group.docs": "Documents and notes",
+      "st.plug.group.design": "Design",
+      "st.plug.group.watch": "Monitoring",
+      "st.plug.no_list": "The list of plugins could not be read. Reload the window.",
+      "st.plug.add_named": "Add {name}",
+      "st.plug.add_this": "Add to the project",
+      "st.plug.adding": "Adding…",
+      "st.plug.not_added": "Not added: {detail}",
+      "st.plug.checking": "Checking…",
+      "st.plug.works": "Works",
+      "st.plug.no_tools": "The tools are shown once the server has been checked.",
+      "st.plug.works_one": "Works, 1 tool",
+      "st.plug.works_n": "Works, {n} tools",
+      "st.plug.off": "Off",
+      "st.plug.broken": "Does not start",
+      "st.plug.actions": "Actions: {name}",
+      "st.plug.edit": "Edit",
+      "st.plug.to_server": "Show in the list",
+      "st.plug.back": "All plugins",
+      "st.plug.by": "Published by {name}",
+      "st.plug.home": "Home page: {host}",
+      "st.plug.can": "What it can do",
+      "st.plug.how": "How it works",
+      "st.plug.will_run": "Will run on this computer:",
+      "st.plug.talks_to": "Will connect to the address:",
+      "st.plug.local_hint": "It runs with your rights, each time the project is opened.",
+      "st.plug.remote_hint": "Nothing is started here. What the model passes to its tools goes to this address.",
+      "st.plug.needs_node": "Needs Node.js. The first start downloads the package.",
+      "st.plug.needs_uv": "Needs uv. The first start downloads the package.",
+      "st.plug.asked": "At any access level of the chat you are asked about each call of its tools. Those the server marks as read-only, or your own rules allow, run without a question.",
+      "st.plug.var": "Variable with {name}",
+      "st.plug.var_ph": "NAME_OF_VARIABLE",
+      "st.plug.var_usual": "Use {name}",
+      "st.plug.var_hint": "The key itself stays in an environment variable of this computer; only the variable’s name is written to .orchestra.yml. Set the variable before Orchestra starts.",
+      "st.plug.var_missing": "Name the variable that holds the key.",
+      "st.plug.var_key": "This looks like the key itself. Give the name of the variable that holds it: capital letters, digits and _.",
+      "st.plug.setting_hint": "Written to .orchestra.yml as it is typed.",
+      "st.plug.setting_missing": "Fill this in.",
+      "st.plug.sign_in": "It needs a sign-in in the browser. After adding, run this in the project’s folder, then press Check:",
+      "st.plug.name_missing": "Give the server a name.",
+      "st.plug.name_colon": "A name cannot have a colon.",
+      "st.plug.name_taken": "The name {name} is taken by another server of this project.",
+      "st.plug.taken_hint": "Another server of this project is called {name}; it stays as it is.",
+      "st.plug.untrusted": "This folder is not trusted: its servers do not run, and none can be added.",
+      "st.plug.go_trust": "Open Trust",
+      "st.plug.copy": "Copy",
+      "st.plug.copied": "Copied",
+      "st.plug.copy_failed": "Could not copy",
+      "st.plug.why.missing": "The variable {name} is not set. Set it and restart Orchestra.",
+      "st.plug.why.login": "Sign in first: run this in the project’s folder, then press Check.",
+      "st.plug.why.node": "Node.js is not found. Install it from nodejs.org and restart Orchestra.",
+      "st.plug.why.uv": "uv is not found. Install it from docs.astral.sh/uv and restart Orchestra.",
+      "st.plug.why.program": "The program {name} is not found. Install it or correct the command.",
+      "st.plug.why.key": "The key was not accepted. Check the variable’s value and the key’s rights, then restart Orchestra.",
+      "st.plug.why.network": "There is no answer from the network. Check the connection and press Check.",
+      "st.plug.why.local": "Nothing answers at {url}. Start the program that serves it and press Check.",
+      "st.plug.why.slow": "It did not start in time. The first start may still be downloading the package: wait a little and press Check.",
+      "st.plug.why.silent": "The server did not answer in time. Press Check to try again.",
+      "st.plug.why.other": "The server did not start. This is what it said:",
     },
     ru: {
       "mode.group.core": "Основные",
@@ -3184,7 +3256,6 @@
       "st.page.roles": "Роли",
       "st.page.answers": "Ответы модели",
       "st.page.instructions": "Инструкции",
-      "st.page.mcp": "MCP-серверы",
       "st.page.index": "Индекс",
       "st.page.trust": "Доверие",
       "st.prov.connected": "Подключены",
@@ -3212,7 +3283,6 @@
       "st.tools.session": "Сессия",
       "st.tools.tasks": "Задачи и план",
       "st.tools.other": "Прочее",
-      "st.mcp.catalog": "Каталог",
       "st.mcp.check": "Проверить",
       "st.mcp.env": "Переменные",
       "st.mcp.env_name": "Имя переменной",
@@ -3231,6 +3301,80 @@
       "st.trust.grant": "Доверять этой папке",
       "st.trust.revoke": "Отозвать доверие",
       "st.trust.revoke_sure": "Перестать применять настройки самой папки?",
+      "st.page.plugins": "Плагины",
+      "st.plug.search": "Искать плагины",
+      "st.plug.search_skills": "Искать навыки",
+      "st.plug.add": "Добавить",
+      "st.plug.from_list": "Из списка",
+      "st.plug.own": "Свой сервер",
+      "st.plug.own_hint": "Любой MCP-сервер: команда, которая запускает его здесь, или адрес, по которому он отвечает.",
+      "st.plug.own_url": "Вместо команды, если сервер работает в другом месте.",
+      "st.plug.own_missing": "Укажите команду или адрес.",
+      "st.plug.own_save_first": "Сервер по адресу проверяется после сохранения.",
+      "st.plug.bearer": "Переменная с токеном",
+      "st.plug.group.popular": "Популярное",
+      "st.plug.group.dev": "Разработка",
+      "st.plug.group.data": "Базы данных",
+      "st.plug.group.web": "Браузер и сеть",
+      "st.plug.group.docs": "Документы и заметки",
+      "st.plug.group.design": "Дизайн",
+      "st.plug.group.watch": "Наблюдение",
+      "st.plug.no_list": "Не удалось прочитать список плагинов. Перезагрузите окно.",
+      "st.plug.add_named": "Добавить {name}",
+      "st.plug.add_this": "Добавить в проект",
+      "st.plug.adding": "Добавляю…",
+      "st.plug.not_added": "Не добавлено: {detail}",
+      "st.plug.checking": "Проверяю…",
+      "st.plug.works": "Работает",
+      "st.plug.no_tools": "Инструменты появятся после проверки сервера.",
+      "st.plug.works_one": "Работает, 1 инструмент",
+      "st.plug.works_n": "Работает, инструментов: {n}",
+      "st.plug.off": "Выключен",
+      "st.plug.broken": "Не запускается",
+      "st.plug.actions": "Действия: {name}",
+      "st.plug.edit": "Изменить",
+      "st.plug.to_server": "Показать в списке",
+      "st.plug.back": "Все плагины",
+      "st.plug.by": "Издатель: {name}",
+      "st.plug.home": "Сайт: {host}",
+      "st.plug.can": "Что умеет",
+      "st.plug.how": "Как работает",
+      "st.plug.will_run": "Запустится на этом компьютере:",
+      "st.plug.talks_to": "Подключится по адресу:",
+      "st.plug.local_hint": "Работает с вашими правами и запускается при каждом открытии проекта.",
+      "st.plug.remote_hint": "Здесь ничего не запускается. То, что модель передаёт инструментам, уходит на этот адрес.",
+      "st.plug.needs_node": "Нужен Node.js. При первом запуске скачивается пакет.",
+      "st.plug.needs_uv": "Нужен uv. При первом запуске скачивается пакет.",
+      "st.plug.asked": "При любом уровне доступа чата о каждом вызове его инструментов вас спросят. Без вопроса работают те, что сервер отметил как только читающие или что разрешены вашими правилами.",
+      "st.plug.var": "Переменная, где лежит {name}",
+      "st.plug.var_ph": "ИМЯ_ПЕРЕМЕННОЙ",
+      "st.plug.var_usual": "Взять {name}",
+      "st.plug.var_hint": "Сам ключ остаётся в переменной окружения на этом компьютере, в .orchestra.yml пишется только её имя. Задайте переменную до запуска Orchestra.",
+      "st.plug.var_missing": "Назовите переменную, в которой лежит ключ.",
+      "st.plug.var_key": "Похоже на сам ключ. Укажите имя переменной, в которой он лежит: заглавные латинские буквы, цифры и _.",
+      "st.plug.setting_hint": "Записывается в .orchestra.yml как есть.",
+      "st.plug.setting_missing": "Заполните это поле.",
+      "st.plug.sign_in": "Нужен вход в браузере. После добавления выполните в папке проекта эту команду и нажмите «Проверить»:",
+      "st.plug.name_missing": "Дайте серверу имя.",
+      "st.plug.name_colon": "В имени не может быть двоеточия.",
+      "st.plug.name_taken": "Имя {name} уже занято другим сервером проекта.",
+      "st.plug.taken_hint": "В проекте уже есть другой сервер с именем {name}, он останется как есть.",
+      "st.plug.untrusted": "Эта папка не доверенная: её серверы не запускаются, и добавить новый нельзя.",
+      "st.plug.go_trust": "Открыть «Доверие»",
+      "st.plug.copy": "Копировать",
+      "st.plug.copied": "Скопировано",
+      "st.plug.copy_failed": "Не удалось скопировать",
+      "st.plug.why.missing": "Переменная {name} не задана. Задайте её и перезапустите Orchestra.",
+      "st.plug.why.login": "Сначала войдите: выполните это в папке проекта, затем нажмите «Проверить».",
+      "st.plug.why.node": "Node.js не найден. Установите его с nodejs.org и перезапустите Orchestra.",
+      "st.plug.why.uv": "uv не найден. Установите его с docs.astral.sh/uv и перезапустите Orchestra.",
+      "st.plug.why.program": "Программа {name} не найдена. Установите её или исправьте команду.",
+      "st.plug.why.key": "Ключ не принят. Проверьте значение переменной и права ключа, затем перезапустите Orchestra.",
+      "st.plug.why.network": "Нет ответа из сети. Проверьте подключение и нажмите «Проверить».",
+      "st.plug.why.local": "По адресу {url} никто не отвечает. Запустите программу, которая его обслуживает, и нажмите «Проверить».",
+      "st.plug.why.slow": "Не успел запуститься. При первом запуске пакет мог ещё скачиваться: подождите немного и нажмите «Проверить».",
+      "st.plug.why.silent": "Сервер не ответил вовремя. Нажмите «Проверить», чтобы попробовать снова.",
+      "st.plug.why.other": "Сервер не запустился. Вот что он сообщил:",
     },
   };
 
@@ -4308,6 +4452,101 @@
     node.appendChild(button);
     return { node, button };
   }
+
+  /** A button that is a drawing; `label` is its name for everyone else. */
+  function stIconButton(icon, label, onClick) {
+    const b = stButton("", onClick, "icon");
+    b.innerHTML = orchIconMarkup(icon, { size: "md" });
+    b.title = label;
+    b.setAttribute("aria-label", label);
+    return b;
+  }
+
+  /**
+   * Ask in a place of its own before doing something, and give the focus back.
+   * @param {any} slot an empty node, hidden until there is a question
+   * @param {any} question a node @param {string} label the yes
+   * @param {any} back what gets the focus after a no @param {() => void} onYes
+   * @param {string=} kind the yes button's
+   */
+  function stAsk(slot, question, label, back, onYes, kind = "primary") {
+    if (!slot.hidden) return;
+    let release = () => {};
+    const close = () => {
+      release();
+      slot.textContent = "";
+      slot.hidden = true;
+    };
+    const no = () => (close(), back.focus());
+    const yes = stButton(label, () => (no(), onYes()), kind);
+    yes.setAttribute("data-yes", "");
+    const cancel = stButton(i18n("start.cancel"), no);
+    const row = stEl("div", "st-ask-row");
+    row.append(cancel, yes);
+    slot.append(question, row);
+    slot.hidden = false;
+    release = stCloser(no, slot);
+    // On the way back: the key that asked the question can still be down.
+    cancel.focus();
+  }
+
+  /**
+   * A button that opens a list of actions under it.
+   * @param {any} button @param {() => [string, string, () => void, string?][]} items
+   *   data-act, label, what it does, "danger"; read each time it opens
+   * @returns {any} the node to put on the page
+   */
+  function stMenu(button, items) {
+    const node = stEl("span", "st-menu-at");
+    node.appendChild(button);
+    button.setAttribute("aria-haspopup", "menu");
+    button.setAttribute("aria-expanded", "false");
+    let menu = null;
+    let release = () => {};
+    const outside = (ev) => node.contains(ev.target) || close();
+    function close() {
+      if (!menu) return;
+      menu.remove();
+      menu = null;
+      release();
+      button.setAttribute("aria-expanded", "false");
+      document.removeEventListener("pointerdown", outside);
+    }
+    const back = () => (close(), button.focus());
+    button.addEventListener("click", () => {
+      if (menu) return back();
+      menu = stEl("div", "st-menu");
+      menu.setAttribute("role", "menu");
+      menu.setAttribute("aria-label", button.getAttribute("aria-label") || button.textContent);
+      for (const [act, label, run, kind] of items()) {
+        const b = stEl("button", "st-menu-item" + (kind ? " st-menu-" + kind : ""), label);
+        b.type = "button";
+        b.setAttribute("role", "menuitem");
+        b.setAttribute("tabindex", "-1");
+        b.setAttribute("data-act", act);
+        b.addEventListener("click", () => (back(), run()));
+        menu.appendChild(b);
+      }
+      menu.addEventListener("keydown", (ev) => {
+        const all = Array.from(menu.children);
+        const at = all.indexOf(document.activeElement);
+        // The key that opened the menu, still held, presses nothing in it.
+        if (ev.repeat && (ev.key === "Enter" || ev.key === " ")) return ev.preventDefault();
+        if (ev.key === "Tab") return close();
+        const to = { ArrowDown: (at + 1) % all.length, ArrowUp: (at - 1 + all.length) % all.length, Home: 0, End: all.length - 1 }[ev.key];
+        if (to === undefined) return;
+        ev.preventDefault();
+        all[to].focus();
+      });
+      node.appendChild(menu);
+      release = stCloser(back, menu);
+      button.setAttribute("aria-expanded", "true");
+      document.addEventListener("pointerdown", outside);
+      menu.children[0].focus();
+      if (menu.scrollIntoView) menu.scrollIntoView({ block: "nearest" });
+    });
+    return node;
+  }
   // The settings window: the state the pages read, the save and its answer, the
   // categories, the search, Escape, and which page is open and where it was
   // scrolled. What the pages are is list.js; a page is one file (pages-*.js).
@@ -4339,7 +4578,7 @@
   };
 
   /** The names other parts of the app use for a page. */
-  const ST_ALIASES = { models: "providers", agent: "agents", tools: "mcp" };
+  const ST_ALIASES = { models: "providers", agent: "agents", tools: "plugins", mcp: "plugins", skills: "plugins" };
 
   /** @param {string} id */
   const stNode = (id) => document.getElementById(id);
@@ -4347,7 +4586,8 @@
   /**
    * Send what the core has to do, and say in `status` how it went.
    * @param {Record<string, unknown>} message
-   * @param {{status?: any, button?: any, done?: () => void, failed?: () => void, quiet?: boolean}=} o
+   * @param {{status?: any, button?: any, done?: () => void, failed?: () => void, quiet?: boolean, refused?: string}=} o
+   *   refused: the words for a failure, when "not saved" is not what happened.
    */
   function stSend(message, o = {}) {
     const rid = ++st.seq;
@@ -4368,7 +4608,7 @@
       if (o.status && !o.quiet) stSay(o.status, i18n(msg.turnRunning ? "st.saved_next_turn" : "st.saved"), "ok");
       if (o.done) o.done();
     } else {
-      if (o.status) stSay(o.status, i18n("st.not_saved", { detail: msg.error || "" }), "error");
+      if (o.status) stSay(o.status, i18n(o.refused || "st.not_saved", { detail: msg.error || "" }), "error");
       else stToast(String(msg.error || ""), "error");
       if (o.failed) o.failed();
     }
@@ -4508,7 +4748,9 @@
     const tags = Array.from(page.box.querySelectorAll(".st-scope"));
     // The project may have been named since its rows were drawn.
     for (const t of tags) t.textContent = stScopeWord(t.getAttribute("data-scope"));
-    const found = new Set(tags.map((t) => t.getAttribute("data-scope")));
+    // Of a page in tabs the open one counts: the other's rows are not on screen.
+    const shown = page.part ? tags.filter((t) => page.part().contains(t)) : tags;
+    const found = new Set(shown.map((t) => t.getAttribute("data-scope")));
     const one = found.size === 1 ? [...found][0] : page.scope === "app" ? "app" : "";
     page.box.classList.toggle("st-one-scope", Boolean(one));
     const away = page.scope !== "app" && !st.host.project;
@@ -4619,9 +4861,11 @@
   /** @param {string} name a page's id, or an older name of it */
   function stNavigate(name) {
     const id = ST_ALIASES[name] || name;
-    if (!st.pages.some((p) => p.id === id)) return;
+    const page = st.pages.find((p) => p.id === id);
+    if (!page) return;
+    if (page.goTab) page.goTab(name);
     stSearch("");
-    if (st.pages.some((p) => p.id === id && p.scroll && stShown(p))) stOpen(id);
+    if (page.scroll && stShown(page)) stOpen(id);
     else st.wanted = id;
   }
 
@@ -4742,7 +4986,8 @@
         stNotice(String(msg.message || ""));
         return;
       case "toast":
-        // A save says how it went in its own row.
+        // A save says how it went in its own row, and a server why it is down.
+        if (msg.key === "set.note.mcp_warnings") return;
         if (msg.kind === "info" || msg.kind === "error") stToast(msg.key ? i18n(msg.key, msg.params) : String(msg.message || ""), msg.kind);
         return;
       case "navigate":
@@ -5263,131 +5508,711 @@
       actions.row.append(clear, save);
     },
   };
-  // Integrations › MCP servers, the catalogue: what comes with Orchestra, to
-  // add to the project. The registry on the network cannot be reached from
-  // this page, so the search is over the list it has.
+  // Integrations › Plugins, what can be added: the list that comes with the
+  // program, in groups, and the page of one entry. A card only shows; the one
+  // way to a start is stAddServer, and it is pressed under the words that say
+  // what will run.
 
-  const ST_MCP_CATS = ["All", "Installable", "Featured", "Remote"];
+  const ST_PLUGIN_GROUPS = ["popular", "dev", "data", "web", "docs", "design", "watch"];
+  /** How many cards a group shows until its head is pressed. */
+  const ST_GROUP_SHOWS = 6;
 
-  function stInCategory(cat, e) {
-    if (cat === "All") return true;
-    if (cat === "Installable") return e.installable !== false && Boolean(e.command);
-    if (cat === "Featured") return e.source === "local" || (e.tags || []).includes("featured");
-    return e.installable === false || (e.tags || []).includes("remote") || e.category === "Remote";
+  const stCatalogue = () => ((st.state && st.state.mcpCatalog && st.state.mcpCatalog.entries) || []).filter((e) => e.name || e.id);
+  const stEntryId = (e) => String(e.id || e.name);
+  const stEntryName = (e) => String(e.name || e.id);
+  const stEntryTitle = (e) => String(e.title || e.name || e.id);
+
+  /** What an entry says in the window's language: a text or a list of them. */
+  function stInLanguage(said) {
+    if (!said || typeof said !== "object" || Array.isArray(said)) return said;
+    return said[currentUiLang()] || said.en;
+  }
+  const stEntryLine = (e) => String(stInLanguage(e.descriptions) || e.description || "");
+
+  /** The words an entry is found by: in every language it has, whatever the window speaks. */
+  function stEntryWords(e) {
+    const texts = (v) => (v && typeof v === "object" ? Object.values(v).map(texts).join(" ") : String(v || ""));
+    return texts([e.name, e.title, e.id, e.publisher, e.description, e.descriptions, e.can]).toLowerCase();
   }
 
-  /** @param {any} installed the card of the project's servers, where a form opens */
-  function stMcpCatalog(host, installed) {
-    const card = stCard(host, i18n("st.mcp.catalog"));
-    const sect = card.parentNode;
-    const bar = stEl("div", "st-catalog-bar");
-    const search = stEl("input", "st-input");
-    search.type = "search";
-    search.id = "st-mcp-search";
-    search.placeholder = i18n("set.mcp.search_ph");
-    search.setAttribute("aria-label", i18n("set.mcp.search_ph"));
-    const cats = stEl("div", "st-seg");
-    let cat = "All";
-    const entries = () => (st.state && st.state.mcpCatalog && st.state.mcpCatalog.entries) || [];
-    for (const c of ST_MCP_CATS) {
-      const b = stEl("button", "st-seg-btn", i18n("set.mcp.cat." + c.toLowerCase()));
-      b.type = "button";
-      b.setAttribute("data-cat", c);
-      b.setAttribute("aria-pressed", c === cat ? "true" : "false");
-      b.addEventListener("click", () => {
-        cat = c;
-        for (const x of Array.from(cats.children)) x.setAttribute("aria-pressed", x === b ? "true" : "false");
-        update();
-      });
-      cats.appendChild(b);
-    }
-    bar.append(search, cats);
-    sect.insertBefore(bar, card);
-    sect.insertBefore(stEl("p", "st-row-hint", i18n("set.note.registry_local")), card);
-    const status = stEl("div", "st-status");
-    status.setAttribute("role", "status");
-    status.hidden = true;
-    sect.appendChild(status);
-    search.addEventListener("input", () => update());
+  /**
+   * What a command runs, without its version and its arguments: the package for
+   * npx and uv, the whole line for anything else.
+   */
+  function stRunsWhat(command) {
+    const words = Array.isArray(command) ? command : String(command || "").trim().split(/\s+/);
+    const program = String(words[0] || "").replace(/^.*[\\/]/, "").replace(/\.(exe|cmd)$/i, "").toLowerCase();
+    if (!["npx", "uvx", "uv"].includes(program)) return words.join(" ");
+    const from = words.findIndex((w) => /^--(from|with)$/.test(w));
+    const at = from > 0 ? words[from + 1] : words.slice(1).find((w) => w !== "run" && !w.startsWith("-"));
+    return (program === "npx" ? "npm:" : "py:") + String(at || "").replace(/(.)@[^/]*$/, "$1");
+  }
+  const stSameAddress = (a, b) => String(a || "").replace(/\/+$/, "") === String(b || "").replace(/\/+$/, "");
 
-    /** A new server's form, filled from an entry that needs variables first. */
-    function fill(e) {
-      const root = (st.state && st.state.workspaceRoot) || ".";
-      st.drafts.set("mcpName:+new", e.name || e.id || "");
-      st.drafts.set("mcpCommand:+new", String(e.command || "").replace(/\$\{workspaceRoot\}/g, root));
-      st.drafts.set("mcpEnv:+new", stEnvText((e.env || []).join("\n")));
-    }
+  /** Whether a server of the project is this entry: by what it runs, not by its name. */
+  function stIsEntry(s, e) {
+    if (e.url) return Boolean(s.url) && stSameAddress(s.url, e.url);
+    return Boolean((s.command || []).length && e.command) && stRunsWhat(s.command) === stRunsWhat(e.command);
+  }
+  const stServerOf = (e) => stServers().find((s) => stIsEntry(s, e));
+  const stEntryOf = (s) => stCatalogue().find((e) => stIsEntry(s, e));
 
-    function install(e) {
-      const name = e.name || e.id;
-      fill(e);
-      if (e.envRequired) {
-        const item = installed.children[installed.children.length - 1];
-        item.stOpen();
-        for (const k of ["mcpName:+new", "mcpCommand:+new", "mcpEnv:+new"]) st.fields.get(k).refresh();
-        stSay(status, i18n("set.mcp.fill_env", { name: e.title || name }), "");
-        st.fields.get("mcpEnv:+new").control.focus();
-        return;
+  /** A name no server of the project has yet. */
+  function stFreeName(name) {
+    if (!stServer(name)) return name;
+    let n = 2;
+    while (stServer(name + "-" + n)) n++;
+    return name + "-" + n;
+  }
+
+  /** Why a server cannot be added under a name, or "". */
+  function stBadServerName(name) {
+    if (!name) return i18n("st.plug.name_missing");
+    if (name.includes(":")) return i18n("st.plug.name_colon");
+    return stServer(name) ? i18n("st.plug.name_taken", { name }) : "";
+  }
+
+  /**
+   * Why a text is not the name of an environment variable, or "". A key pasted
+   * in its place would be written into the project's file for anyone to read.
+   */
+  function stBadVariable(text) {
+    if (!text) return i18n("st.plug.var_missing");
+    const long = text.length >= 16 && /\d/.test(text) && !text.includes("_");
+    if (/^[A-Z][A-Z0-9_]*$/.test(text) && !long) return "";
+    return i18n("st.plug.var_key");
+  }
+
+  /** The drawing of an entry in one colour, or the first letter of its name. */
+  function stPluginIcon(mark, title) {
+    const tile = stEl("span", "st-plug-ico");
+    tile.setAttribute("aria-hidden", "true");
+    const [kind, name] = String(mark || "").split(":");
+    if (kind === "mark" && Object.hasOwn(ST_PLUGIN_MARKS, name)) {
+      tile.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="${ST_PLUGIN_MARKS[name]}"/></svg>`;
+    } else if (kind === "icon" && /^[a-z-]+$/.test(name || "")) {
+      tile.innerHTML = orchIconMarkup(name, { size: 18 });
+    }
+    if (!tile.children.length) tile.textContent = (String(title || "").match(/[\p{L}\p{N}]/u) || ["·"])[0].toUpperCase();
+    return tile;
+  }
+
+  /** What an entry has to be told before it can be added. */
+  const stAsksFirst = (e) => Boolean(e.envRequired || e.bearer || e.oauth || (e.env || []).length);
+
+  /**
+   * Save a server and ask it at once whether it starts.
+   * @param {Record<string, unknown>} server @param {{status: any, button?: any, done?: () => void, failed?: () => void}} o
+   */
+  function stAddServer(server, o) {
+    if (!stTrusted()) return stSay(o.status, i18n("st.plug.untrusted"), "error");
+    stSay(o.status, i18n("st.plug.adding"), "busy");
+    stSend(
+      { type: "upsertMCP", allowed_tools: "", call_timeout_s: 0, disabled: false, ...server },
+      {
+        status: o.status,
+        button: o.button,
+        quiet: true,
+        refused: "st.plug.not_added",
+        done: () => {
+          stSay(o.status, "");
+          if (o.done) o.done();
+          stCheckServer(String(server.name));
+        },
+        failed: o.failed,
       }
-      const command = st.drafts.get("mcpCommand:+new");
-      const env = stEnvNamed(JSON.parse(st.drafts.get("mcpEnv:+new") || "{}"));
-      stForgetServer("+new");
-      stSend(
-        { type: "upsertMCP", name, command, env, allowed_tools: "", call_timeout_s: 0, disabled: false },
-        { status }
-      );
+    );
+  }
+
+  /** What an entry is saved as. @param {Record<string, string>} env @param {string=} bearer */
+  const stEntryServer = (e, name, env, bearer) =>
+    e.url
+      ? { name, url: e.url, bearer_token_env: bearer || undefined, oauth: e.oauth || undefined, env }
+      : { name, command: String(e.command || ""), env };
+
+  /** What will run here, or whom it talks to: the same words in place and on the entry's page. */
+  function stWhatRuns(e) {
+    const node = stEl("div", "st-runs");
+    node.append(stEl("span", "", i18n(e.url ? "st.plug.talks_to" : "st.plug.will_run")), stEl("code", "st-runs-line", e.url || e.command));
+    return node;
+  }
+
+  /** The page of one entry. @returns {{node: any, update: () => void, focus: () => void}} */
+  function stEntryView(e) {
+    const node = stEl("div", "st-plug-view");
+    const head = stEl("div", "st-plug-top");
+    const names = stEl("div", "st-plug-names");
+    const title = stEl("h2", "", stEntryTitle(e));
+    title.setAttribute("tabindex", "-1");
+    names.append(title, stEl("p", "st-row-hint", stEntryLine(e)));
+    head.append(stPluginIcon(e.mark, stEntryTitle(e)), names);
+    node.appendChild(head);
+
+    const by = stEl("div", "st-plug-by");
+    if (e.publisher) by.appendChild(stEl("span", "", i18n("st.plug.by", { name: e.publisher })));
+    if (/^https?:\/\//i.test(String(e.homepage || ""))) {
+      const home = stButton(i18n("st.plug.home", { host: e.homepage.split("/")[2] }), () => vscode.postMessage({ type: "openExternal", url: e.homepage }), "quiet");
+      home.title = e.homepage;
+      home.setAttribute("data-act", "openExternal");
+      by.appendChild(home);
     }
+    node.appendChild(by);
+
+    /** A titled part of the page. */
+    const part = (label) => {
+      const box = stEl("section", "st-plug-part");
+      box.appendChild(stEl("h3", "", label));
+      node.appendChild(box);
+      return box;
+    };
+    const can = stInLanguage(e.can);
+    if (Array.isArray(can) && can.length) {
+      const list = stEl("ul", "st-plug-can");
+      for (const line of can) list.appendChild(stEl("li", "", String(line)));
+      part(i18n("st.plug.can")).appendChild(list);
+    }
+
+    const runs = part(i18n("st.plug.how"));
+    runs.appendChild(stWhatRuns(e));
+    const program = String(e.command || "").split(/\s+/)[0];
+    const hints = [
+      i18n(e.url ? "st.plug.remote_hint" : "st.plug.local_hint"),
+      program === "npx" ? i18n("st.plug.needs_node") : /^uvx?$/.test(program) ? i18n("st.plug.needs_uv") : "",
+      i18n("st.plug.asked"),
+      String(stInLanguage(e.note) || ""),
+    ];
+    for (const hint of hints.filter(Boolean)) runs.appendChild(stEl("p", "st-row-hint", hint));
+
+    // ---- what it has to be told ----
+    const form = stEl("div", "st-plug-form");
+    node.appendChild(form);
+    const fields = [];
+    function field(label, hint, o) {
+      const box = stEl("label", "st-plug-field");
+      const input = stEl("input", "st-input" + (o.mono ? " st-mono" : ""));
+      input.type = "text";
+      input.autocomplete = "off";
+      input.spellcheck = false;
+      input.placeholder = o.placeholder || "";
+      input.value = o.value || "";
+      input.setAttribute(o.attr, o.name);
+      const why = stEl("span", "st-plug-bad");
+      why.setAttribute("role", "status");
+      const line = stEl("span", "st-plug-line");
+      line.appendChild(input);
+      box.append(stEl("span", "", label), line, stEl("span", "st-row-hint", hint), why);
+      form.appendChild(box);
+      const f = {
+        name: o.name,
+        kind: o.kind,
+        input,
+        box,
+        bad: () => o.bad(input.value.trim()),
+        value: () => input.value.trim(),
+        /** An empty field says nothing: the button that waits is enough. */
+        show: () => (why.textContent = input.value.trim() ? f.bad() : ""),
+      };
+      input.addEventListener("input", () => update());
+      if (o.usual) {
+        const usual = stButton(i18n("st.plug.var_usual", { name: o.usual }), () => {
+          input.value = o.usual;
+          update();
+          input.focus();
+        }, "quiet");
+        usual.setAttribute("data-plugin-usual", o.usual);
+        line.appendChild(usual);
+      }
+      fields.push(f);
+      return f;
+    }
+    const keys = e.keys || [];
+    const variable = (name, kind) =>
+      field(i18n("st.plug.var", { name }), i18n("st.plug.var_hint"), {
+        attr: "data-plugin-key", name, kind, usual: name, mono: true, placeholder: i18n("st.plug.var_ph"), bad: stBadVariable,
+      });
+    if (e.bearer) variable(e.bearer, "bearer");
+    for (const line of e.env || []) {
+      const [name, ...rest] = String(line).split("=");
+      if (keys.includes(name)) variable(name, "key");
+      else {
+        field(name, i18n("st.plug.setting_hint"), {
+          attr: "data-plugin-setting", name, kind: "setting", value: rest.join("="), mono: true,
+          bad: (v) => (v ? "" : i18n("st.plug.setting_missing")),
+        });
+      }
+    }
+    const taken = Boolean(stServer(stEntryName(e)) && !stServerOf(e));
+    const called = field(i18n("set.mcp.name"), taken ? i18n("st.plug.taken_hint", { name: stEntryName(e) }) : "", {
+      attr: "data-plugin-name", name: "", kind: "name", value: stFreeName(stEntryName(e)), bad: stBadServerName,
+    });
+    called.box.hidden = !taken;
+
+    const login = stEl("div", "st-plug-login");
+    if (e.oauth) {
+      form.appendChild(stEl("p", "st-row-hint", i18n("st.plug.sign_in")));
+      form.appendChild(login);
+    }
+
+    const actions = stActions(node);
+    const add = stButton(i18n("st.plug.add_this"), () => {
+      if (!ready() || sending) return;
+      const env = {};
+      for (const f of fields) {
+        if (f.kind === "key") env[f.name] = "${" + f.value() + "}";
+        if (f.kind === "setting") env[f.name] = f.value();
+      }
+      const bearer = fields.find((f) => f.kind === "bearer");
+      sending = true;
+      stAddServer(stEntryServer(e, called.value(), env, bearer && bearer.value()), {
+        status: actions.status,
+        failed: () => {
+          sending = false;
+          update();
+        },
+      });
+      update();
+      title.focus(); // the button is about to go
+    }, "primary");
+    add.setAttribute("data-act", "addPlugin");
+    let sending = false;
+    const ready = () => stTrusted() && !stServerOf(e) && fields.every((f) => !f.bad());
+
+    // ---- once it is there ----
+    const have = stEl("div", "st-plug-have");
+    const pip = stEl("span", "st-pip");
+    const why = stEl("div", "st-plug-why");
+    const check = stButton(i18n("st.mcp.check"), () => stCheckServer((stServerOf(e) || {}).name), "");
+    check.setAttribute("data-act", "checkPlugin");
+    const show = stButton(i18n("st.plug.to_server"), () => stGoServer((stServerOf(e) || {}).name), "quiet");
+    have.append(pip, check, show);
+    actions.row.append(have, add);
+    node.insertBefore(why, actions.row);
 
     function update() {
-      const q = String(search.value || "").trim().toLowerCase();
-      const shown = entries().filter(
-        (e) => stInCategory(cat, e) && (!q || [e.name, e.title, e.id, e.description].join(" ").toLowerCase().includes(q))
-      );
-      card.hidden = !shown.length;
-      stKeyed(
-        card,
-        shown,
-        (e) => e.id || e.name,
-        (e) => {
-          const item = stEl("div", "st-row");
-          item.setAttribute("data-row", "catalog:" + (e.id || e.name));
-          const text = stEl("div", "st-row-text");
-          const head = stEl("div", "st-row-head");
-          head.append(stEl("span", "st-row-name", e.title || e.name || e.id), stScope());
-          text.append(head, stEl("div", "st-row-hint", e.description || ""));
-          const control = stEl("div", "st-row-control");
-          item.append(text, control);
-          if (e.installable === false || !e.command) {
-            const b = stEl("span", "st-meta", i18n("set.mcp.remote_only"));
-            b.title = i18n("set.mcp.remote_only_title");
-            control.appendChild(b);
-          } else {
-            const b = stButton(i18n(e.envRequired ? "set.mcp.install_env" : "set.mcp.install"), () => install(e));
-            b.setAttribute("data-install", e.id || e.name);
-            control.appendChild(b);
-          }
-          if (e.homepage) {
-            const docs = stButton(i18n("set.mcp.docs"), () => vscode.postMessage({ type: "openExternal", url: e.homepage }), "quiet");
-            docs.setAttribute("data-act", "openExternal");
-            control.appendChild(docs);
-          }
-          return item;
-        },
-        (item, e) => {
-          // The server's own row says what it does now.
-          const have = stServer(e.name || e.id);
-          const b = item.querySelector("[data-install]");
-          if (b) {
-            b.disabled = Boolean(have);
-            b.textContent = have ? i18n("set.mcp.installed") : i18n(e.envRequired ? "set.mcp.install_env" : "set.mcp.install");
-          }
-        }
-      );
+      const s = stServerOf(e);
+      const says = s ? stServerSays(s) : null;
+      form.hidden = Boolean(s);
+      have.hidden = !s;
+      add.hidden = Boolean(s);
+      if (says) stPip(pip, says.word, says.state);
+      stTrouble(why, s, says);
+      check.disabled = !stTrusted() || Boolean(s && s.disabled);
+      add.disabled = sending || !ready();
+      for (const f of fields) f.show();
+      if (e.oauth) stCommandToCopy(login, "orchestra mcp login " + (called.value() || stEntryName(e)));
     }
-    return { update };
+    update();
+    return { node, update, focus: () => title.focus() };
   }
-  // Integrations › MCP servers: the project's servers, and the form of one.
-  // The catalogue under them is pages-mcp-catalog.js.
+
+  /** The groups of cards. @returns {{update: (words: string[]) => number}} how many are shown */
+  function stPluginGroups(host, openEntry, clearSearch) {
+    const box = stEl("div", "st-groups");
+    host.appendChild(box);
+
+    function card(e) {
+      const id = stEntryId(e);
+      const node = stEl("div", "st-plug");
+      node.setAttribute("data-row", "catalog:" + id);
+      node.stOpen = clearSearch;
+      const open = stEl("button", "st-plug-open");
+      open.type = "button";
+      open.setAttribute("data-open-plugin", id);
+      const text = stEl("span", "st-plug-text");
+      text.append(stEl("span", "st-row-name", stEntryTitle(e)), stEl("span", "st-row-hint", stEntryLine(e)));
+      open.append(stPluginIcon(e.mark, stEntryTitle(e)), text);
+      open.addEventListener("click", () => openEntry(node.stEntry, open));
+      const pip = stEl("span", "st-pip");
+      const status = stEl("div", "st-status");
+      status.setAttribute("role", "status");
+      status.hidden = true;
+      const ask = stEl("div", "st-ask");
+      ask.hidden = true;
+      const plus = stIconButton("plus", i18n("st.plug.add_named", { name: stEntryTitle(e) }), () => {
+        const it = node.stEntry;
+        if (stAsksFirst(it) || stServer(stEntryName(it)) || !stTrusted()) return openEntry(it, open);
+        stSay(status, "");
+        stAsk(ask, stWhatRuns(it), i18n("st.plug.add"), plus, () => {
+          stAddServer(stEntryServer(it, stEntryName(it), {}), { status, button: plus });
+          open.focus(); // the + is about to go
+        });
+      });
+      plus.setAttribute("data-install", id);
+      const side = stEl("span", "st-plug-side");
+      side.append(stScope(), pip, plus);
+      node.append(open, side, ask, status);
+      node.stRefresh = () => {
+        const s = stServerOf(node.stEntry);
+        plus.hidden = Boolean(s);
+        if (s) {
+          const says = stServerSays(s);
+          stPip(pip, says.brief || says.word, says.state);
+        } else stPip(pip, "", "");
+      };
+      return node;
+    }
+
+    function group(id) {
+      const sect = stEl("section", "st-sect");
+      sect.stOpen = clearSearch;
+      const title = stEl("h2", "st-sect-title");
+      const cards = stEl("div", "st-plugs");
+      const more = stEl("div", "st-plugs");
+      more.id = "st-more-" + id;
+      sect.append(title, cards, more);
+      const word = i18n("st.plug.group." + id);
+      let head = null;
+      const whole = () => stPlug.whole.has(id);
+      more.stOpen = () => {
+        stPlug.whole.add(id);
+        stPlug.update();
+      };
+      sect.stFill = (entries, searched) => {
+        // A head with nothing more to show is a title, not a button.
+        const long = entries.length > ST_GROUP_SHOWS;
+        if (Boolean(head) !== long || !title.childNodes.length) {
+          title.textContent = "";
+          head = null;
+          if (long) {
+            head = stEl("button", "st-group-head", word);
+            head.type = "button";
+            head.setAttribute("data-group", id);
+            head.setAttribute("aria-controls", more.id);
+            const chev = stEl("span", "st-ico st-chev");
+            chev.innerHTML = orchIconMarkup("chevron-right", { size: "sm" });
+            head.appendChild(chev);
+            head.addEventListener("click", () => {
+              if (!stPlug.whole.delete(id)) stPlug.whole.add(id);
+              stPlug.update();
+            });
+            title.appendChild(head);
+          } else title.textContent = word;
+        }
+        const put = (host, list) =>
+          stKeyed(host, list, stEntryId, card, (node, e) => {
+            node.stEntry = e;
+            node.hidden = !searched(e);
+            node.stRefresh();
+          });
+        put(cards, entries.slice(0, ST_GROUP_SHOWS));
+        put(more, entries.slice(ST_GROUP_SHOWS));
+      };
+      sect.stShow = (searching) => {
+        const found = [...cards.children, ...more.children].filter((n) => !n.hidden).length;
+        more.hidden = !(searching || whole()) || !more.children.length;
+        if (head) head.setAttribute("aria-expanded", more.hidden ? "false" : "true");
+        sect.hidden = !found;
+        return found;
+      };
+      return sect;
+    }
+
+    return {
+      update(words) {
+        const entries = stCatalogue();
+        const groupOf = (e) => (ST_PLUGIN_GROUPS.includes(e.group) ? e.group : ST_PLUGIN_GROUPS[0]);
+        const texts = new Map(entries.map((e) => [e, words.length ? stEntryWords(e) : ""]));
+        let found = 0;
+        stKeyed(box, ST_PLUGIN_GROUPS, (id) => id, group, (node, id) => {
+          node.stFill(entries.filter((e) => groupOf(e) === id), (e) => words.every((w) => texts.get(e).includes(w)));
+          found += node.stShow(words.length > 0);
+        });
+        return found;
+      },
+    };
+  }
+  // The marks of the catalogue's publishers, on a 24×24 grid in one colour.
+  //
+  // From Simple Icons 16.41.0 (https://simpleicons.org), which gives its
+  // drawings away under CC0 1.0. The marks themselves stay their owners'
+  // trademarks and stand here only for the owners' own servers. Left out: a
+  // mark with a licence of its own (Git) or not in the set; its card has a
+  // letter instead.
+  const ST_PLUGIN_MARKS = {
+    atlassian: "M7.12 11.084a.683.683 0 00-1.16.126L.075 22.974a.703.703 0 00.63 1.018h8.19a.678.678 0 00.63-.39c1.767-3.65.696-9.203-2.406-12.52zM11.434.386a15.515 15.515 0 00-.906 15.317l3.95 7.9a.703.703 0 00.628.388h8.19a.703.703 0 00.63-1.017L12.63.38a.664.664 0 00-1.196.006z",
+    brave: "M15.68 0l2.096 2.38s1.84-.512 2.709.358c.868.87 1.584 1.638 1.584 1.638l-.562 1.381.715 2.047s-2.104 7.98-2.35 8.955c-.486 1.919-.818 2.66-2.198 3.633-1.38.972-3.884 2.66-4.293 2.916-.409.256-.92.692-1.38.692-.46 0-.97-.436-1.38-.692a185.796 185.796 0 01-4.293-2.916c-1.38-.973-1.712-1.714-2.197-3.633-.247-.975-2.351-8.955-2.351-8.955l.715-2.047-.562-1.381s.716-.768 1.585-1.638c.868-.87 2.708-.358 2.708-.358L8.321 0h7.36zm-3.679 14.936c-.14 0-1.038.317-1.758.69-.72.373-1.242.637-1.409.742-.167.104-.065.301.087.409.152.107 2.194 1.69 2.393 1.866.198.175.489.464.687.464.198 0 .49-.29.688-.464.198-.175 2.24-1.759 2.392-1.866.152-.108.254-.305.087-.41-.167-.104-.689-.368-1.41-.741-.72-.373-1.617-.69-1.757-.69zm0-11.278s-.409.001-1.022.206-1.278.46-1.584.46c-.307 0-2.581-.434-2.581-.434S4.119 7.152 4.119 7.849c0 .697.339.881.68 1.243l2.02 2.149c.192.203.59.511.356 1.066-.235.555-.58 1.26-.196 1.977.384.716 1.042 1.194 1.464 1.115.421-.08 1.412-.598 1.776-.834.364-.237 1.518-1.19 1.518-1.554 0-.365-1.193-1.02-1.413-1.168-.22-.15-1.226-.725-1.247-.95-.02-.227-.012-.293.284-.851.297-.559.831-1.304.742-1.8-.089-.495-.95-.753-1.565-.986-.615-.232-1.799-.671-1.947-.74-.148-.068-.11-.133.339-.175.448-.043 1.719-.212 2.292-.052.573.16 1.552.403 1.632.532.079.13.149.134.067.579-.081.445-.5 2.581-.541 2.96-.04.38-.12.63.288.724.409.094 1.097.256 1.333.256s.924-.162 1.333-.256c.408-.093.329-.344.288-.723-.04-.38-.46-2.516-.541-2.961-.082-.445-.012-.45.067-.579.08-.129 1.059-.372 1.632-.532.573-.16 1.845.009 2.292.052.449.042.487.107.339.175-.148.069-1.332.508-1.947.74-.615.233-1.476.49-1.565.986-.09.496.445 1.241.742 1.8.297.558.304.624.284.85-.02.226-1.026.802-1.247.95-.22.15-1.413.804-1.413 1.169 0 .364 1.154 1.317 1.518 1.554.364.236 1.355.755 1.776.834.422.079 1.08-.4 1.464-1.115.384-.716.039-1.422-.195-1.977-.235-.555.163-.863.355-1.066l2.02-2.149c.341-.362.68-.546.68-1.243 0-.697-2.695-3.96-2.695-3.96s-2.274.436-2.58.436c-.307 0-.972-.256-1.585-.461-.613-.205-1.022-.206-1.022-.206z",
+    clickhouse: "M21.333 10H24v4h-2.667ZM16 1.335h2.667v21.33H16Zm-5.333 0h2.666v21.33h-2.666ZM0 22.665V1.335h2.667v21.33zm5.333-21.33H8v21.33H5.333Z",
+    cloudflare: "M16.5088 16.8447c.1475-.5068.0908-.9707-.1553-1.3154-.2246-.3164-.6045-.499-1.0615-.5205l-8.6592-.1123a.1559.1559 0 0 1-.1333-.0713c-.0283-.042-.0351-.0986-.021-.1553.0278-.084.1123-.1484.2036-.1562l8.7359-.1123c1.0351-.0489 2.1601-.8868 2.5537-1.9136l.499-1.3013c.0215-.0561.0293-.1128.0147-.168-.5625-2.5463-2.835-4.4453-5.5499-4.4453-2.5039 0-4.6284 1.6177-5.3876 3.8614-.4927-.3658-1.1187-.5625-1.794-.499-1.2026.119-2.1665 1.083-2.2861 2.2856-.0283.31-.0069.6128.0635.894C1.5683 13.171 0 14.7754 0 16.752c0 .1748.0142.3515.0352.5273.0141.083.0844.1475.1689.1475h15.9814c.0909 0 .1758-.0645.2032-.1553l.12-.4268zm2.7568-5.5634c-.0771 0-.1611 0-.2383.0112-.0566 0-.1054.0415-.127.0976l-.3378 1.1744c-.1475.5068-.0918.9707.1543 1.3164.2256.3164.6055.498 1.0625.5195l1.8437.1133c.0557 0 .1055.0263.1329.0703.0283.043.0351.1074.0214.1562-.0283.084-.1132.1485-.204.1553l-1.921.1123c-1.041.0488-2.1582.8867-2.5527 1.914l-.1406.3585c-.0283.0713.0215.1416.0986.1416h6.5977c.0771 0 .1474-.0489.169-.126.1122-.4082.1757-.837.1757-1.2803 0-2.6025-2.125-4.727-4.7344-4.727",
+    figma: "M15.852 8.981h-4.588V0h4.588c2.476 0 4.49 2.014 4.49 4.49s-2.014 4.491-4.49 4.491zM12.735 7.51h3.117c1.665 0 3.019-1.355 3.019-3.019s-1.355-3.019-3.019-3.019h-3.117V7.51zm0 1.471H8.148c-2.476 0-4.49-2.014-4.49-4.49S5.672 0 8.148 0h4.588v8.981zm-4.587-7.51c-1.665 0-3.019 1.355-3.019 3.019s1.354 3.02 3.019 3.02h3.117V1.471H8.148zm4.587 15.019H8.148c-2.476 0-4.49-2.014-4.49-4.49s2.014-4.49 4.49-4.49h4.588v8.98zM8.148 8.981c-1.665 0-3.019 1.355-3.019 3.019s1.355 3.019 3.019 3.019h3.117V8.981H8.148zM8.172 24c-2.489 0-4.515-2.014-4.515-4.49s2.014-4.49 4.49-4.49h4.588v4.441c0 2.503-2.047 4.539-4.563 4.539zm-.024-7.51a3.023 3.023 0 0 0-3.019 3.019c0 1.665 1.365 3.019 3.044 3.019 1.705 0 3.093-1.376 3.093-3.068v-2.97H8.148zm7.704 0h-.098c-2.476 0-4.49-2.014-4.49-4.49s2.014-4.49 4.49-4.49h.098c2.476 0 4.49 2.014 4.49 4.49s-2.014 4.49-4.49 4.49zm-.097-7.509c-1.665 0-3.019 1.355-3.019 3.019s1.355 3.019 3.019 3.019h.098c1.665 0 3.019-1.355 3.019-3.019s-1.355-3.019-3.019-3.019h-.098z",
+    github: "M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12",
+    gitlab: "m23.6004 9.5927-.0337-.0862L20.3.9814a.851.851 0 0 0-.3362-.405.8748.8748 0 0 0-.9997.0539.8748.8748 0 0 0-.29.4399l-2.2055 6.748H7.5375l-2.2057-6.748a.8573.8573 0 0 0-.29-.4412.8748.8748 0 0 0-.9997-.0537.8585.8585 0 0 0-.3362.4049L.4332 9.5015l-.0325.0862a6.0657 6.0657 0 0 0 2.0119 7.0105l.0113.0087.03.0213 4.976 3.7264 2.462 1.8633 1.4995 1.1321a1.0085 1.0085 0 0 0 1.2197 0l1.4995-1.1321 2.4619-1.8633 5.006-3.7489.0125-.01a6.0682 6.0682 0 0 0 2.0094-7.003z",
+    googlechrome: "M12 0C8.21 0 4.831 1.757 2.632 4.501l3.953 6.848A5.454 5.454 0 0 1 12 6.545h10.691A12 12 0 0 0 12 0zM1.931 5.47A11.943 11.943 0 0 0 0 12c0 6.012 4.42 10.991 10.189 11.864l3.953-6.847a5.45 5.45 0 0 1-6.865-2.29zm13.342 2.166a5.446 5.446 0 0 1 1.45 7.09l.002.001h-.002l-5.344 9.257c.206.01.413.016.621.016 6.627 0 12-5.373 12-12 0-1.54-.29-3.011-.818-4.364zM12 16.364a4.364 4.364 0 1 1 0-8.728 4.364 4.364 0 0 1 0 8.728Z",
+    grafana: "M23.02 10.59a8.578 8.578 0 0 0-.862-3.034 8.911 8.911 0 0 0-1.789-2.445c.337-1.342-.413-2.505-.413-2.505-1.292-.08-2.113.4-2.416.62-.052-.02-.102-.044-.154-.064-.22-.089-.446-.172-.677-.247-.231-.073-.47-.14-.711-.197a9.867 9.867 0 0 0-.875-.161C14.557.753 12.94 0 12.94 0c-1.804 1.145-2.147 2.744-2.147 2.744l-.018.093c-.098.029-.2.057-.298.088-.138.042-.275.094-.413.143-.138.055-.275.107-.41.166a8.869 8.869 0 0 0-1.557.87l-.063-.029c-2.497-.955-4.716.195-4.716.195-.203 2.658.996 4.33 1.235 4.636a11.608 11.608 0 0 0-.607 2.635C1.636 12.677.953 15.014.953 15.014c1.926 2.214 4.171 2.351 4.171 2.351.003-.002.006-.002.006-.005.285.509.615.994.986 1.446.156.19.32.371.488.548-.704 2.009.099 3.68.099 3.68 2.144.08 3.553-.937 3.849-1.173a9.784 9.784 0 0 0 3.164.501h.08l.055-.003.107-.002.103-.005.003.002c1.01 1.44 2.788 1.646 2.788 1.646 1.264-1.332 1.337-2.653 1.337-2.94v-.058c0-.02-.003-.039-.003-.06.265-.187.52-.387.758-.6a7.875 7.875 0 0 0 1.415-1.7c1.43.083 2.437-.885 2.437-.885-.236-1.49-1.085-2.216-1.264-2.354l-.018-.013-.016-.013a.217.217 0 0 1-.031-.02c.008-.092.016-.18.02-.27.011-.162.016-.323.016-.48v-.253l-.005-.098-.008-.135a1.891 1.891 0 0 0-.01-.13c-.003-.042-.008-.083-.013-.125l-.016-.124-.018-.122a6.215 6.215 0 0 0-2.032-3.73 6.015 6.015 0 0 0-3.222-1.46 6.292 6.292 0 0 0-.85-.048l-.107.002h-.063l-.044.003-.104.008a4.777 4.777 0 0 0-3.335 1.695c-.332.4-.592.84-.768 1.297a4.594 4.594 0 0 0-.312 1.817l.003.091c.005.055.007.11.013.164a3.615 3.615 0 0 0 .698 1.82 3.53 3.53 0 0 0 1.827 1.282c.33.098.66.14.971.137.039 0 .078 0 .114-.002l.063-.003c.02 0 .041-.003.062-.003.034-.002.065-.007.099-.01.007 0 .018-.003.028-.003l.031-.005.06-.008a1.18 1.18 0 0 0 .112-.02c.036-.008.072-.013.109-.024a2.634 2.634 0 0 0 .914-.415c.028-.02.056-.041.085-.065a.248.248 0 0 0 .039-.35.244.244 0 0 0-.309-.06l-.078.042c-.09.044-.184.083-.283.116a2.476 2.476 0 0 1-.475.096c-.028.003-.054.006-.083.006l-.083.002c-.026 0-.054 0-.08-.002l-.102-.006h-.012l-.024.006c-.016-.003-.031-.003-.044-.006-.031-.002-.06-.007-.091-.01a2.59 2.59 0 0 1-.724-.213 2.557 2.557 0 0 1-.667-.438 2.52 2.52 0 0 1-.805-1.475 2.306 2.306 0 0 1-.029-.444l.006-.122v-.023l.002-.031c.003-.021.003-.04.005-.06a3.163 3.163 0 0 1 1.352-2.29 3.12 3.12 0 0 1 .937-.43 2.946 2.946 0 0 1 .776-.101h.06l.07.002.045.003h.026l.07.005a4.041 4.041 0 0 1 1.635.49 3.94 3.94 0 0 1 1.602 1.662 3.77 3.77 0 0 1 .397 1.414l.005.076.003.075c.002.026.002.05.002.075 0 .024.003.052 0 .07v.065l-.002.073-.008.174a6.195 6.195 0 0 1-.08.639 5.1 5.1 0 0 1-.267.927 5.31 5.31 0 0 1-.624 1.13 5.052 5.052 0 0 1-3.237 2.014 4.82 4.82 0 0 1-.649.066l-.039.003h-.287a6.607 6.607 0 0 1-1.716-.265 6.776 6.776 0 0 1-3.4-2.274 6.75 6.75 0 0 1-.746-1.15 6.616 6.616 0 0 1-.714-2.596l-.005-.083-.002-.02v-.056l-.003-.073v-.096l-.003-.104v-.07l.003-.163c.008-.22.026-.45.054-.678a8.707 8.707 0 0 1 .28-1.355c.128-.444.286-.872.473-1.277a7.04 7.04 0 0 1 1.456-2.1 5.925 5.925 0 0 1 .953-.763c.169-.111.343-.213.524-.306.089-.05.182-.091.273-.135.047-.02.093-.042.138-.062a7.177 7.177 0 0 1 .714-.267l.145-.045c.049-.015.098-.026.148-.041.098-.029.197-.052.296-.076.049-.013.1-.02.15-.033l.15-.032.151-.028.076-.013.075-.01.153-.024c.057-.01.114-.013.171-.023l.169-.021c.036-.003.073-.008.106-.01l.073-.008.036-.003.042-.002c.057-.003.114-.008.171-.01l.086-.006h.023l.037-.003.145-.007a7.999 7.999 0 0 1 1.708.125 7.917 7.917 0 0 1 2.048.68 8.253 8.253 0 0 1 1.672 1.09l.09.077.089.078c.06.052.114.107.171.159.057.052.112.106.166.16.052.055.107.107.159.164a8.671 8.671 0 0 1 1.41 1.978c.012.026.028.052.04.078l.04.078.075.156c.023.051.05.1.07.153l.065.15a8.848 8.848 0 0 1 .45 1.34.19.19 0 0 0 .201.142.186.186 0 0 0 .172-.184c.01-.246.002-.532-.024-.856z",
+    linear: "M2.886 4.18A11.982 11.982 0 0 1 11.99 0C18.624 0 24 5.376 24 12.009c0 3.64-1.62 6.903-4.18 9.105L2.887 4.18ZM1.817 5.626l16.556 16.556c-.524.33-1.075.62-1.65.866L.951 7.277c.247-.575.537-1.126.866-1.65ZM.322 9.163l14.515 14.515c-.71.172-1.443.282-2.195.322L0 11.358a12 12 0 0 1 .322-2.195Zm-.17 4.862 9.823 9.824a12.02 12.02 0 0 1-9.824-9.824Z",
+    miro: "M17.392 0H13.9L17 4.808 10.444 0H6.949l3.102 6.3L3.494 0H0l3.05 8.131L0 24h3.494L10.05 6.985 6.949 24h3.494L17 5.494 13.899 24h3.493L24 3.672 17.392 0z",
+    mongodb: "M17.193 9.555c-1.264-5.58-4.252-7.414-4.573-8.115-.28-.394-.53-.954-.735-1.44-.036.495-.055.685-.523 1.184-.723.566-4.438 3.682-4.74 10.02-.282 5.912 4.27 9.435 4.888 9.884l.07.05A73.49 73.49 0 0111.91 24h.481c.114-1.032.284-2.056.51-3.07.417-.296.604-.463.85-.693a11.342 11.342 0 003.639-8.464c.01-.814-.103-1.662-.197-2.218zm-5.336 8.195s0-8.291.275-8.29c.213 0 .49 10.695.49 10.695-.381-.045-.765-1.76-.765-2.405z",
+    neon: "M24 0V24l-9.365-8.045V24H0V0ZM2.942 21.087h8.751V9.563l9.365 8.204V2.919L2.942 2.914Z",
+    nextdotjs: "M18.665 21.978C16.758 23.255 14.465 24 12 24 5.377 24 0 18.623 0 12S5.377 0 12 0s12 5.377 12 12c0 3.583-1.574 6.801-4.067 9.001L9.219 7.2H7.2v9.596h1.615V9.251l9.85 12.727Zm-3.332-8.533 1.6 2.061V7.2h-1.6v6.245Z",
+    notion: "M4.459 4.208c.746.606 1.026.56 2.428.466l13.215-.793c.28 0 .047-.28-.046-.326L17.86 1.968c-.42-.326-.981-.7-2.055-.607L3.01 2.295c-.466.046-.56.28-.374.466zm.793 3.08v13.904c0 .747.373 1.027 1.214.98l14.523-.84c.841-.046.935-.56.935-1.167V6.354c0-.606-.233-.933-.748-.887l-15.177.887c-.56.047-.747.327-.747.933zm14.337.745c.093.42 0 .84-.42.888l-.7.14v10.264c-.608.327-1.168.514-1.635.514-.748 0-.935-.234-1.495-.933l-4.577-7.186v6.952L12.21 19s0 .84-1.168.84l-3.222.186c-.093-.186 0-.653.327-.746l.84-.233V9.854L7.822 9.76c-.094-.42.14-1.026.793-1.073l3.456-.233 4.764 7.279v-6.44l-1.215-.139c-.093-.514.28-.887.747-.933zM1.936 1.035l13.31-.98c1.634-.14 2.055-.047 3.082.7l4.249 2.986c.7.513.934.653.934 1.213v16.378c0 1.026-.373 1.634-1.68 1.726l-15.458.934c-.98.047-1.448-.093-1.962-.747l-3.129-4.06c-.56-.747-.793-1.306-.793-1.96V2.667c0-.839.374-1.54 1.447-1.632z",
+    perplexity: "M22.3977 7.0896h-2.3106V.0676l-7.5094 6.3542V.1577h-1.1554v6.1966L4.4904 0v7.0896H1.6023v10.3976h2.8882V24l6.932-6.3591v6.2005h1.1554v-6.0469l6.9318 6.1807v-6.4879h2.8882V7.0896zm-3.4657-4.531v4.531h-5.355l5.355-4.531zm-13.2862.0676 4.8691 4.4634H5.6458V2.6262zM2.7576 16.332V8.245h7.8476l-6.1149 6.1147v1.9723H2.7576zm2.8882 5.0404v-3.8852h.0001v-2.6488l5.7763-5.7764v7.0111l-5.7764 5.2993zm12.7086.0248-5.7766-5.1509V9.0618l5.7766 5.7766v6.5588zm2.8882-5.0652h-1.733v-1.9723L13.3948 8.245h7.8478v8.087z",
+    playwright: "M23.996 7.462c-.056.837-.257 2.135-.716 3.85-.995 3.715-4.27 10.874-10.42 9.227-6.15-1.65-5.407-9.487-4.412-13.201.46-1.716.934-2.94 1.305-3.694.42-.853.846-.289 1.815.523.684.573 2.41 1.791 5.011 2.488 2.601.697 4.706.506 5.583.352 1.245-.219 1.897-.494 1.834.455Zm-9.807 3.863s-.127-1.819-1.773-2.286c-1.644-.467-2.613 1.04-2.613 1.04Zm4.058 4.539-7.769-2.172s.446 2.306 3.338 3.153c2.862.836 4.43-.98 4.43-.981Zm2.701-2.51s-.13-1.818-1.773-2.286c-1.644-.469-2.612 1.038-2.612 1.038ZM8.57 18.23c-4.749 1.279-7.261-4.224-8.021-7.08C.197 9.831.044 8.832.003 8.188c-.047-.73.455-.52 1.415-.354.677.118 2.3.261 4.308-.28a11.28 11.28 0 0 0 2.41-.956c-.058.197-.114.4-.17.61-.433 1.618-.827 4.055-.632 6.426-1.976.732-2.267 2.423-2.267 2.423l2.524-.715c.227 1.002.6 1.987 1.15 2.838a5.914 5.914 0 0 1-.171.049Zm-4.188-6.298c1.265-.333 1.363-1.631 1.363-1.631l-3.374.888s.745 1.076 2.01.743Z",
+    posthog: "M9.854 14.5 5 9.647.854 5.5A.5.5 0 0 0 0 5.854V8.44a.5.5 0 0 0 .146.353L5 13.647l.147.146L9.854 18.5l.146.147v-.049c.065.03.134.049.207.049h2.586a.5.5 0 0 0 .353-.854L9.854 14.5zm0-5-4-4a.487.487 0 0 0-.409-.144.515.515 0 0 0-.356.21.493.493 0 0 0-.089.288V8.44a.5.5 0 0 0 .147.353l9 9a.5.5 0 0 0 .853-.354v-2.585a.5.5 0 0 0-.146-.354l-5-5zm1-4a.5.5 0 0 0-.854.354V8.44a.5.5 0 0 0 .147.353l4 4a.5.5 0 0 0 .853-.354V9.854a.5.5 0 0 0-.146-.354l-4-4zm12.647 11.515a3.863 3.863 0 0 1-2.232-1.1l-4.708-4.707a.5.5 0 0 0-.854.354v6.585a.5.5 0 0 0 .5.5H23.5a.5.5 0 0 0 .5-.5v-.6c0-.276-.225-.497-.499-.532zm-5.394.032a.8.8 0 1 1 0-1.6.8.8 0 0 1 0 1.6zM.854 15.5a.5.5 0 0 0-.854.354v2.293a.5.5 0 0 0 .5.5h2.293c.222 0 .39-.135.462-.309a.493.493 0 0 0-.109-.545L.854 15.501zM5 14.647.854 10.5a.5.5 0 0 0-.854.353v2.586a.5.5 0 0 0 .146.353L4.854 18.5l.146.147h2.793a.5.5 0 0 0 .353-.854L5 14.647z",
+    redis: "M22.71 13.145c-1.66 2.092-3.452 4.483-7.038 4.483-3.203 0-4.397-2.825-4.48-5.12.701 1.484 2.073 2.685 4.214 2.63 4.117-.133 6.94-3.852 6.94-7.239 0-4.05-3.022-6.972-8.268-6.972-3.752 0-8.4 1.428-11.455 3.685C2.59 6.937 3.885 9.958 4.35 9.626c2.648-1.904 4.748-3.13 6.784-3.744C8.12 9.244.886 17.05 0 18.425c.1 1.261 1.66 4.648 2.424 4.648.232 0 .431-.133.664-.365a100.49 100.49 0 0 0 5.54-6.765c.222 3.104 1.748 6.898 6.014 6.898 3.819 0 7.604-2.756 9.33-8.965.2-.764-.73-1.361-1.261-.73zm-4.349-5.013c0 1.959-1.926 2.922-3.685 2.922-.941 0-1.664-.247-2.235-.568 1.051-1.592 2.092-3.225 3.21-4.973 1.972.334 2.71 1.43 2.71 2.619z",
+    sentry: "M13.91 2.505c-.873-1.448-2.972-1.448-3.844 0L6.904 7.92a15.478 15.478 0 0 1 8.53 12.811h-2.221A13.301 13.301 0 0 0 5.784 9.814l-2.926 5.06a7.65 7.65 0 0 1 4.435 5.848H2.194a.365.365 0 0 1-.298-.534l1.413-2.402a5.16 5.16 0 0 0-1.614-.913L.296 19.275a2.182 2.182 0 0 0 .812 2.999 2.24 2.24 0 0 0 1.086.288h6.983a9.322 9.322 0 0 0-3.845-8.318l1.11-1.922a11.47 11.47 0 0 1 4.95 10.24h5.915a17.242 17.242 0 0 0-7.885-15.28l2.244-3.845a.37.37 0 0 1 .504-.13c.255.14 9.75 16.708 9.928 16.9a.365.365 0 0 1-.327.543h-2.287c.029.612.029 1.223 0 1.831h2.297a2.206 2.206 0 0 0 1.922-3.31z",
+    shadcnui: "M22.219 11.784 11.784 22.219c-.407.407-.407 1.068 0 1.476.407.407 1.068.407 1.476 0L23.695 13.26c.407-.408.407-1.069 0-1.476-.408-.407-1.069-.407-1.476 0ZM20.132.305.305 20.132c-.407.407-.407 1.068 0 1.476.408.407 1.069.407 1.476 0L21.608 1.781c.407-.407.407-1.068 0-1.476-.408-.407-1.069-.407-1.476 0Z",
+    supabase: "M11.9 1.036c-.015-.986-1.26-1.41-1.874-.637L.764 12.05C-.33 13.427.65 15.455 2.409 15.455h9.579l.113 7.51c.014.985 1.259 1.408 1.873.636l9.262-11.653c1.093-1.375.113-3.403-1.645-3.403h-9.642z",
+    todoist: "M21 0H3C1.35 0 0 1.35 0 3v3.858s3.854 2.24 4.098 2.38c.31.18.694.177 1.004 0 .26-.147 8.02-4.608 8.136-4.675.279-.161.58-.107.748-.01.164.097.606.348.84.48.232.134.221.502.013.622l-9.712 5.59c-.346.2-.69.204-1.048.002C3.478 10.907.998 9.463 0 8.882v2.02l4.098 2.38c.31.18.694.177 1.004 0 .26-.147 8.02-4.609 8.136-4.676.279-.16.58-.106.748-.008.164.096.606.347.84.48.232.133.221.5.013.62-.208.121-9.288 5.346-9.712 5.59-.346.2-.69.205-1.048.002C3.478 14.951.998 13.506 0 12.926v2.02l4.098 2.38c.31.18.694.177 1.004 0 .26-.147 8.02-4.609 8.136-4.676.279-.16.58-.106.748-.009.164.097.606.348.84.48.232.133.221.502.013.622l-9.712 5.59c-.346.199-.69.204-1.048.001C3.478 18.994.998 17.55 0 16.97V21c0 1.65 1.35 3 3 3h18c1.65 0 3-1.35 3-3V3c0-1.65-1.35-3-3-3z",
+    webflow: "m24 4.515-7.658 14.97H9.149l3.205-6.204h-.144C9.566 16.713 5.621 18.973 0 19.485v-6.118s3.596-.213 5.71-2.435H0V4.515h6.417v5.278l.144-.001 2.622-5.277h4.854v5.244h.144l2.72-5.244H24Z",
+  };
+  // Integrations › Plugins: the page that holds the project's servers, the list
+  // to add from and, on a tab of its own, the skills.
+
+  const pluginsPage = {
+    id: "plugins",
+    category: "integrations",
+    title: "st.page.plugins",
+    icon: "mcp",
+    needs: ["mcp.list"],
+    on: {
+      mcpTestResult: (msg) => {
+        const r = msg.result || {};
+        stCheckAnswered(r);
+        for (const item of Array.from(pluginsPage.installed.children)) item.stAnswer(r);
+        if (pluginsPage.own) pluginsPage.own.answer(r);
+      },
+    },
+    /** What the head speaks for: the tab that is open. */
+    part: () => pluginsPage.panels[stPlug.tab],
+    /** @param {string} name the page's name or an older one: each had its tab */
+    goTab: (name) => pluginsPage.show && pluginsPage.show(name === "skills" ? "skills" : "plugins"),
+    build(host) {
+      if (stPlug.path !== st.workspace.path) {
+        stPlug.path = st.workspace.path;
+        stPlug.whole.clear();
+        stPlug.checking.clear();
+        stPlug.answers.clear();
+      }
+      pluginsPage.own = null;
+
+      // ---- the head ----
+      const find = stEl("span", "st-search-box");
+      const lens = stEl("span", "st-ico");
+      lens.innerHTML = orchIconMarkup("search", { size: "sm" });
+      const search = stEl("input", "st-input");
+      search.type = "search";
+      search.id = "st-mcp-search";
+      search.autocomplete = "off";
+      find.append(lens, search);
+      const addButton = stButton(i18n("st.plug.add"), undefined, "primary");
+      addButton.setAttribute("data-act", "addMenu");
+      addButton.classList.add("st-btn-menu");
+      addButton.insertAdjacentHTML("beforeend", orchIconMarkup("chevron-down", { size: "sm" }));
+      const add = stMenu(addButton, () => [
+        ["fromList", i18n("st.plug.from_list"), () => {
+          show("plugins");
+          search.focus();
+        }],
+        ["ownServer", i18n("st.plug.own"), () => {
+          show("plugins");
+          openOwn();
+        }],
+      ]);
+      pluginsPage.head.classList.add("st-plug-head");
+      pluginsPage.head.append(find, add);
+      pluginsPage.tools.push(search, addButton);
+
+      // ---- the tabs ----
+      const tabs = stEl("div", "st-tabs");
+      tabs.setAttribute("role", "tablist");
+      tabs.setAttribute("aria-label", i18n("st.page.plugins"));
+      host.appendChild(tabs);
+      const panels = {};
+      const buttons = {};
+      for (const [id, label] of [["plugins", "st.page.plugins"], ["skills", "set.skills.title"]]) {
+        const b = stEl("button", "st-tab", i18n(label));
+        b.type = "button";
+        b.id = "st-tab-" + id;
+        b.setAttribute("role", "tab");
+        b.setAttribute("data-tab", id);
+        b.setAttribute("aria-controls", "st-panel-" + id);
+        b.addEventListener("click", () => show(id));
+        tabs.appendChild(b);
+        const panel = stEl("div", "st-panel");
+        panel.id = "st-panel-" + id;
+        panel.setAttribute("role", "tabpanel");
+        panel.setAttribute("aria-labelledby", b.id);
+        panel.stOpen = () => show(id);
+        host.appendChild(panel);
+        panels[id] = panel;
+        buttons[id] = b;
+      }
+      pluginsPage.panels = panels;
+      tabs.addEventListener("keydown", (ev) => {
+        if (ev.key !== "ArrowLeft" && ev.key !== "ArrowRight") return;
+        const other = stPlug.tab === "plugins" ? "skills" : "plugins";
+        if (buttons[other].hidden) return;
+        ev.preventDefault();
+        show(other);
+        buttons[other].focus();
+      });
+
+      // ---- the plugins ----
+      const trust = stEl("div", "st-plug-trust");
+      trust.setAttribute("role", "note");
+      const goTrust = stButton(i18n("st.plug.go_trust"), () => stNavigate("trust"));
+      goTrust.setAttribute("data-act", "goTrust");
+      trust.append(stEl("span", "", i18n("st.plug.untrusted")), goTrust);
+      const list = stEl("div", "st-plug-list");
+      const view = stEl("div", "st-plug-page");
+      view.hidden = true;
+      view.setAttribute("data-plugin-view", "");
+      panels.plugins.append(trust, list, view);
+      const installed = stCard(list, i18n("set.mcp.tab_installed"));
+      pluginsPage.installed = installed;
+      const clear = () => {
+        search.value = "";
+        stPlug.update();
+      };
+      installed.parentNode.stOpen = clear;
+      const groups = stPluginGroups(list, openEntry, clear);
+      const nothing = stEl("p", "st-why");
+      list.appendChild(nothing);
+      const skills = skillsTab.build(panels.skills, clear);
+
+      // ---- one entry, or a server of one's own, in the place of the list ----
+      let opened = null;
+      let closeView = () => {};
+      list.stOpen = () => closeView();
+      function openView(made, from) {
+        closeView();
+        const scroll = pluginsPage.scroll;
+        const at = scroll ? scroll.scrollTop : 0;
+        const back = stButton("", () => closeView(true), "quiet");
+        back.classList.add("st-back");
+        back.innerHTML = orchIconMarkup("arrow-left", { size: "sm" });
+        back.appendChild(stEl("span", "", i18n("st.plug.back")));
+        back.setAttribute("data-act", "pluginBack");
+        view.append(back, made.node);
+        view.hidden = false;
+        list.hidden = true;
+        opened = made;
+        const release = stCloser(() => closeView(true), view);
+        closeView = (focus) => {
+          release();
+          closeView = () => {};
+          opened = null;
+          if (made.gone) made.gone();
+          view.textContent = "";
+          view.hidden = true;
+          list.hidden = false;
+          stSections();
+          if (scroll) scroll.scrollTop = at;
+          if (focus && from) from.focus();
+        };
+        if (scroll) scroll.scrollTop = 0;
+        stSections();
+        made.focus();
+      }
+      function openEntry(entry, from) {
+        openView(stEntryView(entry), from);
+      }
+      function openOwn() {
+        const node = stEl("div", "st-plug-view");
+        node.setAttribute("data-row", "server:+new");
+        const title = stEl("h2", "st-row-name", i18n("st.plug.own"));
+        node.append(title, stEl("p", "st-row-hint", i18n("st.plug.own_hint")));
+        const card = stEl("div", "st-card st-own");
+        node.appendChild(card);
+        const form = stServerForm(card, "", () => closeView(true));
+        pluginsPage.own = form;
+        openView(
+          {
+            node,
+            update: form.show,
+            focus: () => st.fields.get("mcpName:+new").control.focus(),
+            gone: () => {
+              pluginsPage.own = null;
+              for (const k of ST_SERVER_FIELDS) st.fields.delete(k + "+new");
+            },
+          },
+          addButton
+        );
+        form.show();
+      }
+
+      function show(id) {
+        closeView();
+        stPlug.tab = id;
+        stPlug.update();
+      }
+      pluginsPage.show = show;
+      /** The form of a server, wherever the page is. */
+      pluginsPage.goServer = (name) => {
+        const item = Array.from(installed.children).find((n) => n.getAttribute("data-key") === "server:" + name);
+        if (item) stGoTo("plugins", item);
+      };
+      search.addEventListener("input", () => {
+        closeView();
+        stPlug.update();
+      });
+
+      stPlug.update = () => {
+        const hasSkills = stShown(skillsTab);
+        if (!hasSkills && st.state) stPlug.tab = "plugins";
+        tabs.hidden = !hasSkills;
+        buttons.skills.hidden = !hasSkills;
+        for (const id of Object.keys(panels)) {
+          const on = id === stPlug.tab;
+          panels[id].hidden = !on;
+          buttons[id].setAttribute("aria-selected", on ? "true" : "false");
+          buttons[id].setAttribute("tabindex", on ? "0" : "-1");
+        }
+        const asks = i18n(stPlug.tab === "skills" ? "st.plug.search_skills" : "st.plug.search");
+        search.placeholder = asks;
+        search.setAttribute("aria-label", asks);
+        const query = search.value.trim();
+        const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+
+        const t = st.host.trust;
+        trust.hidden = !t || stTrusted();
+        const servers = stServers();
+        stKeyed(installed, servers.map((s) => s.name), (n) => "server:" + n, stServerItem, (node, name) => {
+          node.stRefresh();
+          const e = stEntryOf(stServer(name));
+          const text = [name, node.textContent, e ? stEntryWords(e) : ""].join(" ").toLowerCase();
+          node.hidden = !words.every((w) => text.includes(w));
+        });
+        const found = Array.from(installed.children).filter((n) => !n.hidden).length;
+        installed.parentNode.hidden = !found;
+        const shown = found + groups.update(words);
+        nothing.hidden = shown > 0;
+        nothing.textContent = shown ? "" : words.length ? i18n("st.search_none", { q: query }) : i18n("st.plug.no_list");
+        skills(hasSkills ? (st.state && st.state.skills) || [] : [], words, query);
+        if (opened) opened.update();
+        stScopeOf(pluginsPage);
+        stSections();
+      };
+      return () => stPlug.update();
+    },
+  };
+
+  /** @param {string} name */
+  const stGoServer = (name) => name && pluginsPage.goServer(name);
+  // Integrations › Plugins, what is there: the project's servers, how each of
+  // them is doing, and the form of one. What can be added is
+  // pages-mcp-catalog.js, the page around both pages-mcp-page.js.
+
+  /** What the page remembers of itself, of one project. */
+  const stPlug = {
+    path: "",
+    tab: "plugins",
+    /** The groups shown whole. */
+    whole: new Set(),
+    /** The servers asked whether they start, and what they answered. */
+    checking: new Set(),
+    answers: new Map(),
+    update: () => {},
+  };
+
+  /**
+   * Whether this project's servers may run at all. Until the core has said, no;
+   * a core that knows no trust asks for none.
+   */
+  function stTrusted() {
+    const t = st.host.trust;
+    if (!t) return st.host.missing.includes("workspace.trust_status");
+    return !t.enforced || Boolean(t.trusted);
+  }
 
   const stServers = () => (st.state && st.state.mcp && st.state.mcp.servers) || [];
   const stServer = (name) => stServers().find((s) => String(s.name || "").toLowerCase() === String(name || "").toLowerCase());
@@ -5553,27 +6378,139 @@
     });
   }
 
-  function stMcpStatus(s) {
-    if (s.disabled) return [i18n("set.mcp.off"), ""];
-    if (s.status === "error") return [i18n("set.mcp.error"), "error"];
-    const n = Number(s.tool_count) || 0;
-    if (s.status === "running" || n > 0) return [i18n(n === 1 ? "set.mcp.tool_one" : "set.mcp.tool_n", { n }), "ok"];
-    if (s.status === "stopped") return [i18n("set.mcp.stopped"), "warn"];
-    return [s.status || i18n("set.mcp.installed"), ""];
+  /**
+   * How a server is doing: the word for it, and what is wrong. The answer of a
+   * check stands until the core's own word of the server changes.
+   * `brief` is the word where there is room for one.
+   * @returns {{word: string, brief?: string, state: string, error?: string, missing?: string[]}}
+   */
+  function stServerSays(s) {
+    if (stPlug.checking.has(s.name)) return { word: i18n("st.plug.checking"), state: "" };
+    if (s.disabled) return { word: i18n("st.plug.off"), state: "" };
+    let a = stPlug.answers.get(s.name);
+    if (a && a.status === undefined) a.status = s.status;
+    if (a && a.status !== s.status) {
+      stPlug.answers.delete(s.name);
+      a = undefined;
+    }
+    const broken = (error, missing) => ({ word: i18n("st.plug.broken"), state: "error", error: String(error || ""), missing });
+    if (a && !a.ok) return broken(a.error, a.missingEnv);
+    if (!a && s.status === "error") return broken(s.error);
+    if (!a && s.status === "stopped") return { word: i18n("set.mcp.stopped"), state: "warn" };
+    const n = s.status === "running" ? Number(s.tool_count) || 0 : ((a && a.tools) || []).length;
+    const missing = (a && a.missingEnv) || [];
+    return { word: i18n(n === 1 ? "st.plug.works_one" : "st.plug.works_n", { n }), brief: i18n("st.plug.works"), state: missing.length ? "warn" : "ok", missing };
+  }
+
+  /** Why a server did not start, in words with what to do. */
+  function stWhyBroken(s, error, missing) {
+    if (/not authenticated|orchestra mcp login/i.test(error) || (s.oauth && /\b401\b|unauthori[sz]ed/i.test(error))) return i18n("st.plug.why.login");
+    // Of the start alone: a program that ran can miss a file of its own.
+    if (/executable file not found|cannot find the (file|path)|no such file or directory/i.test(error.split("it printed:")[0])) {
+      const program = (error.match(/exec: "([^"]+)"/) || [])[1] || (s.command || [])[0] || "";
+      if (/^(npx|npm|node)\b/i.test(program)) return i18n("st.plug.why.node");
+      if (/^uvx?\b/i.test(program)) return i18n("st.plug.why.uv");
+      if (program) return i18n("st.plug.why.program", { name: program });
+    }
+    if (missing && missing.length) return i18n("st.plug.why.missing", { name: missing.join(", ") });
+    if (/\b(401|403)\b|unauthori[sz]ed|forbidden|(invalid|bad|wrong) (api[ _-]?)?(key|token|credentials)/i.test(error)) return i18n("st.plug.why.key");
+    if (/ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ETIMEDOUT|getaddrinfo|no such host|connection refused|network is unreachable|dns error|error sending request/i.test(error)) {
+      if (/^https?:\/\/(127\.0\.0\.1|localhost)\b/.test(s.url || "")) return i18n("st.plug.why.local", { url: s.url });
+      return i18n("st.plug.why.network");
+    }
+    if (/deadline exceeded|timed? ?out/i.test(error)) return i18n(s.url ? "st.plug.why.silent" : "st.plug.why.slow");
+    return i18n("st.plug.why.other");
+  }
+
+  /** A command to run by hand, copied by a press. */
+  function stCommandToCopy(host, command) {
+    if (host.getAttribute("data-command") === command) return;
+    host.setAttribute("data-command", command);
+    host.textContent = "";
+    const copy = stButton(i18n("st.plug.copy"), () =>
+      navigator.clipboard.writeText(command).then(
+        () => (copy.textContent = i18n("st.plug.copied")),
+        () => stToast(i18n("st.plug.copy_failed"), "error")
+      )
+    );
+    copy.setAttribute("data-copy", "");
+    host.append(stEl("code", "", command), copy);
+  }
+
+  /** What is wrong with a server, under its name; nothing when nothing is. */
+  function stTrouble(host, s, says) {
+    const wrong = Boolean(says && (says.state === "error" || (says.missing || []).length));
+    const sig = wrong ? JSON.stringify([s.name, says.error, says.missing]) : "";
+    host.hidden = !wrong;
+    if (host.getAttribute("data-sig") === sig) return;
+    host.setAttribute("data-sig", sig);
+    host.textContent = "";
+    if (!wrong) return;
+    const why = stWhyBroken(s, says.error || "", says.missing);
+    host.appendChild(stEl("p", "", why));
+    if (why === i18n("st.plug.why.login")) {
+      const login = stEl("div", "st-plug-login");
+      stCommandToCopy(login, "orchestra mcp login " + s.name);
+      host.appendChild(login);
+    }
+    // What it said itself: the words above are a guess from it.
+    if (says.error) host.appendChild(stEl("p", "st-plug-raw", says.error));
+  }
+
+  /** Start a saved server for a moment and see what comes of it. */
+  function stCheckServer(name) {
+    if (!name || !stTrusted()) return;
+    stPlug.checking.add(name);
+    stPlug.answers.delete(name);
+    const over = () => {
+      stPlug.checking.delete(name);
+      stPlug.update();
+    };
+    stSend({ type: "testMCP", name }, { quiet: true, failed: over });
+    stPlug.update();
+  }
+
+  /** What the check found. @param {any} r */
+  function stCheckAnswered(r) {
+    if (!stPlug.checking.delete(r.name)) return; // a form's own check, or another project's
+    stPlug.answers.set(r.name, { ...r });
+    stPlug.update();
+  }
+
+  /**
+   * A server the core could not start and that answers now is started again: a
+   * package that was still downloading, a sign-in made meanwhile.
+   */
+  function stRevive(s) {
+    const a = stPlug.answers.get(s.name);
+    if (!a || !a.ok || a.revived || s.disabled || !["error", "stopped"].includes(s.status) || !stTrusted()) return;
+    a.revived = true;
+    const over = () => {
+      stPlug.answers.delete(s.name);
+      stPlug.update();
+    };
+    stSend({ type: "setMCPDisabled", name: s.name, disabled: false }, { done: over, failed: over });
   }
 
   /**
    * One server, or the form of a new one (name ""): the source, and a switch
    * per tool it offers.
+   * @param {(name: string) => void=} onAdded told of a new server that is saved
    */
-  function stServerForm(body, name) {
+  function stServerForm(body, name, onAdded) {
     const id = name || "+new";
     const now = () => stServer(name) || { name: "", command: [], env: {}, allowed_tools: [] };
     stSetting(body, { key: "mcpName:" + id, name: i18n("set.mcp.name"), type: "text", placeholder: "filesystem", read: () => now().name });
     const url = now().url;
     if (url) stRow(body, { key: "mcpUrl:" + id, name: i18n("set.mcp.address"), hint: url });
+    if (now().bearer_token_env) stRow(body, { key: "mcpBearer:" + id, name: i18n("st.plug.bearer"), hint: now().bearer_token_env });
     const command = stSetting(body, { key: "mcpCommand:" + id, name: i18n("set.mcp.command"), type: "text",
       placeholder: "npx -y @modelcontextprotocol/server-filesystem .", read: () => stCommandLine(now().command) });
+    // A server of one's own is a command here or an address elsewhere.
+    const far = name ? null : {
+      url: stSetting(body, { key: "mcpUrl:" + id, name: i18n("set.mcp.address"), hint: i18n("st.plug.own_url"), type: "text", placeholder: "https://…/mcp", read: () => "" }),
+      bearer: stSetting(body, { key: "mcpBearer:" + id, name: i18n("st.plug.bearer"), hint: i18n("st.plug.var_hint"), type: "text", placeholder: i18n("st.plug.var_ph"), read: () => "" }),
+    };
     const env = stSetting(body, { key: "mcpEnv:" + id, name: i18n("st.mcp.env"), wide: true,
       make: () => stEnvEditor(() => st.drafts.set("mcpEnv:" + id, env.input.value)), read: () => stEnvText(now().env) });
 
@@ -5611,7 +6548,7 @@
       list.textContent = "";
       note.textContent = names.length
         ? i18n(names.length === 1 ? "set.mcp.tool_one" : "set.mcp.tool_n", { n: names.length })
-        : i18n(s.disabled ? "set.mcp.turn_on" : "set.mcp.no_tools");
+        : i18n(s.disabled ? "set.mcp.turn_on" : "st.plug.no_tools");
       for (const tool of names) {
         const row = stEl("div", "st-tool");
         const sw = stSwitch(tool);
@@ -5639,11 +6576,30 @@
       env: stEnvNamed(JSON.parse(env.input.value)),
       call_timeout_s: Number((stServer(name) || {}).call_timeout_s) || 0,
     });
+    /** Where a remote one is; a command takes the place of an address. */
+    const address = () => {
+      if (command.input.value.trim()) return {};
+      if (!far) return { url: now().url };
+      return { url: far.url.input.value.trim() || undefined, bearer_token_env: far.bearer.input.value.trim() || undefined };
+    };
+    /** Why this form cannot be saved, or "". */
+    function bad(p, at) {
+      if (!stTrusted()) return i18n("st.plug.untrusted");
+      if (p.name !== name) {
+        const reason = stBadServerName(p.name);
+        if (reason) return reason;
+      }
+      if (!p.command.trim() && !at.url) return i18n("st.plug.own_missing");
+      return at.bearer_token_env ? stBadVariable(at.bearer_token_env) : "";
+    }
 
     const actions = stActions(body);
     const check = stButton(i18n("st.mcp.check"), () => {
       const p = payload();
       if ((!p.name && !p.command) || env.input.stRepeated()) return;
+      if (!stTrusted()) return stSay(actions.status, i18n("st.plug.untrusted"), "error");
+      // Only a saved server is asked at its address, and by its name.
+      if (far && !p.command.trim()) return stSay(actions.status, i18n("st.plug.own_save_first"), "error");
       asked = p.name || "test"; // as SettingsHost names it
       found = null;
       showTools();
@@ -5654,11 +6610,27 @@
       const allowed = allowedTools();
       if (!allowed) return stSay(actions.status, i18n("set.mcp.none_allowed"), "error");
       if (env.input.stRepeated()) return;
+      const p = payload();
+      const at = address();
+      const reason = bad(p, at);
+      if (reason) return stSay(actions.status, reason, "error");
       const s = stServer(name);
+      const isNew = p.name !== name;
       const unsent = stSent(list);
+      const saved = stDrafts(...ST_SERVER_FIELDS.map((k) => k + id));
       stSend(
-        { type: "upsertMCP", ...payload(), allowed_tools: allowed, disabled: Boolean(s && s.disabled) },
-        { button: save, status: actions.status, done: stDrafts("mcpName:" + id, "mcpCommand:" + id, "mcpEnv:" + id), failed: unsent }
+        { type: "upsertMCP", ...p, ...at, allowed_tools: allowed, disabled: Boolean(s && s.disabled) },
+        {
+          button: save,
+          status: actions.status,
+          done: () => {
+            saved();
+            stPlug.answers.delete(p.name);
+            if (isNew && onAdded) onAdded(p.name);
+            if (isNew && !(s && s.disabled)) stCheckServer(p.name);
+          },
+          failed: unsent,
+        }
       );
     }, "primary");
     save.setAttribute("data-act", "upsertMCP");
@@ -5691,65 +6663,69 @@
       /** Ask a server that is on what it offers, when nothing says yet. */
       probe() {
         const s = stServer(name);
-        if (s && !s.disabled && !(s.tools || []).length && (s.url || (s.command || []).length)) check.click();
+        if (stTrusted() && s && !s.disabled && !(s.tools || []).length && (s.url || (s.command || []).length)) check.click();
       },
     };
   }
 
-  function stForgetServer(id) {
-    for (const k of ["mcpName:", "mcpCommand:", "mcpEnv:"]) st.drafts.delete(k + id);
-    for (const k of ["mcpName:", "mcpCommand:", "mcpEnv:"]) {
-      const f = st.fields.get(k + id);
-      if (f) f.refresh();
-    }
-  }
+  const ST_SERVER_FIELDS = ["mcpName:", "mcpCommand:", "mcpEnv:", "mcpUrl:", "mcpBearer:"];
 
+  /** A server of the project: how it is doing, what can be done with it, its form. */
   function stServerItem(name) {
     const item = stEl("div", "st-item");
-    item.setAttribute("data-row", "server:" + (name || "+new"));
+    item.setAttribute("data-row", "server:" + name);
     const bar = stEl("div", "st-item-bar");
     const head = stEl("button", "st-item-head");
     head.type = "button";
     head.setAttribute("aria-expanded", "false");
     head.setAttribute("data-open", "server:" + name);
+    const icon = stEl("span", "st-ico");
     const text = stEl("span", "st-item-text");
-    text.append(stEl("span", "st-row-name", name || i18n("set.mcp.add_custom").replace(/^\+\s*/, "")), stEl("span", "st-row-hint"));
+    const title = stEl("span", "st-row-name", name);
+    const line = stEl("span", "st-row-hint");
+    text.append(title, line);
     const pip = stEl("span", "st-pip");
-    const chev = stEl("span", "st-ico st-chev");
-    chev.innerHTML = orchIconMarkup(name ? "chevron-down" : "plus", { size: "sm" });
-    head.append(text, stScope(), pip, chev);
-    bar.appendChild(head);
-    let toggle = null;
-    let toggling = 0; // its own saves on the way
+    head.append(icon, text, stScope(), pip);
     const status = stEl("div", "st-status");
     status.hidden = true;
     status.setAttribute("role", "status");
-    if (name) {
-      toggle = stSwitch(i18n("set.mcp.enable_title") + ": " + name);
-      toggle.box.setAttribute("data-server", name);
-      toggle.box.addEventListener("change", () => {
-        const on = toggle.box.checked;
-        toggling++;
-        stSend({ type: "setMCPDisabled", name, disabled: !on }, {
-          status,
-          done: () => toggling--,
-          failed: () => {
-            toggling--;
-            toggle.box.checked = !on;
-          },
-        });
-      });
-      bar.appendChild(toggle.wrap);
-    }
+    const why = stEl("div", "st-plug-why");
+    const ask = stEl("div", "st-ask");
+    ask.hidden = true;
     const body = stEl("div", "st-item-body");
     body.hidden = true;
-    item.append(bar, status, body);
+
+    const dots = stIconButton("dots", i18n("st.plug.actions", { name }));
+    dots.setAttribute("data-menu", "server:" + name);
+    function turn(on) {
+      if (on && !stTrusted()) return stSay(status, i18n("st.plug.untrusted"), "error");
+      const forget = () => {
+        stPlug.answers.delete(name);
+        stSay(status, "");
+      };
+      stSend({ type: "setMCPDisabled", name, disabled: !on }, { status, done: forget });
+    }
+    const menu = stMenu(dots, () => {
+      const off = Boolean((stServer(name) || {}).disabled);
+      return [
+        ["setMCPDisabled", i18n(off ? "set.mcp.enable" : "set.mcp.disable"), () => turn(off)],
+        ...(off ? [] : [["testMCP", i18n("st.mcp.check"), () => (stTrusted() ? stCheckServer(name) : stSay(status, i18n("st.plug.untrusted"), "error"))]]),
+        ["editMCP", i18n("st.plug.edit"), () => item.stOpen()],
+        ["deleteMCP", i18n("set.mcp.remove"), () =>
+          stAsk(ask, stEl("span", "", i18n("st.confirm_delete", { name })), i18n("set.mcp.remove"), dots, () =>
+            stSend({ type: "deleteMCP", name }, { status }), "danger"), "danger"],
+      ];
+    });
+    bar.append(head, menu);
+    item.append(bar, status, why, ask, body);
+
     let form = null;
     const close = () => {
       body.hidden = true;
       head.setAttribute("aria-expanded", "false");
     };
     const open = () => {
+      item.hidden = false;
       if (!body.hidden) return;
       const first = !form;
       if (first) form = stServerForm(body, name);
@@ -5762,42 +6738,28 @@
     head.addEventListener("click", () => (body.hidden ? open() : close()));
     item.stOpen = open;
     item.stAnswer = (r) => form && form.answer(r);
+    let drawn = null;
     item.stRefresh = () => {
       const s = stServer(name);
-      text.children[1].textContent = s ? s.url || stCommandLine(s.command) : "";
-      stPip(pip, ...(s ? stMcpStatus(s) : ["", ""]));
-      pip.title = (s && s.error) || "";
-      if (toggle && s && !toggling) toggle.box.checked = !s.disabled;
+      if (!s) return;
+      stRevive(s);
+      const e = stEntryOf(s);
+      const sig = e ? stEntryId(e) : "";
+      if (drawn !== sig) {
+        drawn = sig;
+        icon.textContent = "";
+        icon.appendChild(stPluginIcon(e && e.mark, name));
+      }
+      // Its own name when it has one: two of a kind are told apart by it.
+      title.textContent = e && stEntryName(e) === s.name ? stEntryTitle(e) : s.name;
+      line.textContent = (e && stEntryLine(e)) || s.url || stCommandLine(s.command);
+      const says = stServerSays(s);
+      stPip(pip, says.word, says.state);
+      stTrouble(why, s, says);
       if (form) form.show();
     };
     return item;
   }
-
-  const mcpPage = {
-    id: "mcp",
-    category: "integrations",
-    title: "st.page.mcp",
-    icon: "mcp",
-    needs: ["mcp.list"],
-    on: {
-      mcpTestResult: (msg) => {
-        for (const item of Array.from(mcpPage.installed.children)) item.stAnswer(msg.result || {});
-      },
-    },
-    build(host) {
-      const installed = stCard(host, i18n("set.mcp.tab_installed"));
-      mcpPage.installed = installed;
-      const empty = stEl("p", "st-why", i18n("set.mcp.none_installed"));
-      host.insertBefore(empty, installed.parentNode);
-      const catalog = stMcpCatalog(host, installed);
-      return () => {
-        const names = stServers().map((s) => s.name);
-        empty.hidden = names.length > 0;
-        stKeyed(installed, [...names, ""], (n) => "server:" + n, stServerItem, (node) => node.stRefresh());
-        catalog.update();
-      };
-    },
-  };
   // Models › Providers: what the project talks to, its address and key, and
   // which of its models answers.
 
@@ -6340,25 +7302,22 @@
       };
     },
   };
-  // Integrations › Skills: the folders the core found. Nothing is changed here.
+  // Integrations › Plugins, the skills: the folders the core found. Nothing is
+  // changed here.
 
-  const skillsPage = {
-    id: "skills",
-    category: "integrations",
-    title: "set.skills.title",
-    icon: "skill",
+  const skillsTab = {
     needs: ["skill.list"],
-    build(host) {
+    /** @param {any} host @param {() => void} clearSearch shows what a search has hidden */
+    build(host, clearSearch) {
       const sub = stEl("p", "st-why");
       sub.innerHTML = i18n("set.skills.sub");
       host.appendChild(sub);
       const card = stCard(host, "");
-      const empty = stEl("p", "st-why", i18n("set.skills.none"));
+      card.parentNode.stOpen = clearSearch;
+      const empty = stEl("p", "st-why");
       host.appendChild(empty);
-      return () => {
-        const list = (st.state && st.state.skills) || [];
-        empty.hidden = list.length > 0;
-        card.parentNode.hidden = !list.length;
+      /** @param {any[]} list @param {string[]} words @param {string} query */
+      return (list, words, query) => {
         stKeyed(
           card,
           list,
@@ -6367,9 +7326,19 @@
             // A skill from the person's own folder or an installed pack goes
             // with every project; the tag says which.
             const own = s.origin === "user" || String(s.origin || "").startsWith("pack:");
-            return stRow(card, { key: "skill:" + s.name, name: s.name, hint: s.description, scope: own ? "app" : "project" }).row;
+            const row = stRow(card, { key: "skill:" + s.name, name: s.name, hint: s.description, scope: own ? "app" : "project" }).row;
+            row.stOpen = clearSearch;
+            return row;
+          },
+          (row, s) => {
+            const text = [s.name, s.description].join(" ").toLowerCase();
+            row.hidden = !words.every((w) => text.includes(w));
           }
         );
+        const shown = Array.from(card.children).some((n) => !n.hidden);
+        card.parentNode.hidden = !shown;
+        empty.hidden = shown;
+        empty.textContent = shown ? "" : list.length ? i18n("st.search_none", { q: query }) : i18n("set.skills.none");
       };
     },
   };
@@ -6423,8 +7392,7 @@
     answersPage,
     agentsPage,
     instructionsPage,
-    mcpPage,
-    skillsPage,
+    pluginsPage,
     indexPage,
     trustPage,
     appearancePage,

@@ -594,8 +594,8 @@ textarea.st-input {
   align-items: center;
 }
 
-.st-item-bar > .st-switch {
-  margin-right: var(--sp-4);
+.st-item-bar > .st-menu-at {
+  margin-right: var(--sp-3);
 }
 
 .st-item-head {
@@ -761,7 +761,7 @@ textarea.st-input {
   text-align: left;
 }
 
-/* ---- the index, trust, the catalogue ------------------------------------ */
+/* ---- the index, trust ------------------------------------ */
 
 .st-stats {
   display: grid;
@@ -783,22 +783,6 @@ textarea.st-input {
 .st-ignored {
   margin: 0;
   padding: var(--sp-2) var(--sp-4) var(--sp-2) var(--sp-7);
-}
-
-.st-catalog-bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-2);
-  margin-bottom: var(--sp-2);
-}
-
-.st-catalog-bar > .st-input {
-  flex: 1;
-  min-width: 180px;
-}
-
-.st-sect > .st-row-hint {
-  margin-bottom: var(--sp-2);
 }
 
 /* ---- search, toasts ----------------------------------------------------- */
@@ -842,6 +826,387 @@ textarea.st-input {
   background: var(--popover);
   box-shadow: var(--shadow-popover);
   overflow-wrap: anywhere;
+}
+
+/* ---- a button that is a drawing, a menu, a question in place ------------ */
+
+.st-btn-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  padding: 0;
+  border-color: transparent;
+  background: none;
+  color: var(--muted-foreground);
+}
+
+.st-btn-icon:hover:not(:disabled) {
+  color: var(--foreground);
+}
+
+.st-btn-menu {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.st-menu-at {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+
+.st-menu {
+  position: absolute;
+  top: calc(100% + var(--sp-1));
+  right: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  min-width: 180px;
+  padding: var(--sp-1);
+  border: 1px solid var(--border-hover);
+  border-radius: var(--radius-md);
+  background: var(--popover);
+  box-shadow: var(--shadow-popover);
+}
+
+.st-menu-item {
+  min-height: 30px;
+  padding: var(--sp-1) var(--sp-3);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.st-menu-item:hover,
+.st-menu-item:focus-visible {
+  background: var(--accent);
+}
+
+.st-menu-item:focus-visible {
+  outline-offset: -2px;
+}
+
+.st-menu-danger {
+  color: var(--destructive);
+}
+
+.st-ask {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-4) var(--sp-3);
+}
+
+.st-ask-row {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--sp-2);
+}
+
+/* ---- plugins ------------------------------------------------------------ */
+
+.st-plug-head {
+  flex-wrap: wrap;
+}
+
+.st-plug-head > .st-search-box {
+  flex: 0 1 200px;
+  min-width: 140px;
+}
+
+.st-tabs {
+  display: flex;
+  gap: var(--sp-1);
+  margin-top: var(--sp-3);
+}
+
+.st-tab {
+  min-height: 30px;
+  padding: 0 var(--sp-3);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--muted-foreground);
+}
+
+.st-tab:hover {
+  color: var(--foreground);
+}
+
+.st-tab[aria-selected="true"] {
+  background: var(--secondary);
+  color: var(--secondary-foreground);
+}
+
+.st-plug-trust {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2) var(--sp-4);
+  margin-top: var(--sp-4);
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--warning-muted);
+}
+
+.st-plugs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: var(--sp-4);
+  /* The icons stand under the heading, the ground of a card goes past them. */
+  margin: 0 calc(-1 * var(--sp-2));
+}
+
+.st-plug {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: start;
+  align-items: start;
+  border-radius: var(--radius-md);
+}
+
+/* The ground of the whole card, and only when the card itself is pointed at. */
+.st-plug:has(> .st-plug-open:hover) {
+  background: var(--accent);
+}
+
+.st-plug-open {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-3);
+  min-width: 0;
+  min-height: 52px;
+  padding: var(--sp-2);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  text-align: left;
+}
+
+.st-plug-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.st-plug-text > .st-row-hint {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.st-plug-side {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: 52px;
+  padding: 0 var(--sp-2);
+}
+
+.st-plug > .st-ask {
+  grid-column: 1 / -1;
+  padding: var(--sp-1) var(--sp-2) var(--sp-3);
+}
+
+.st-plug > .st-status {
+  padding: 0 var(--sp-2) var(--sp-2);
+}
+
+.st-plug-ico {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--card);
+  font-weight: 600;
+}
+
+.st-group-head {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+}
+
+.st-group-head:hover {
+  color: var(--foreground);
+}
+
+.st-group-head > .st-chev svg {
+  transition: transform var(--t-base);
+}
+
+.st-group-head[aria-expanded="true"] > .st-chev svg {
+  transform: rotate(90deg);
+}
+
+/* What will run, or whom it talks to. */
+.st-runs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  font-size: var(--fs-sm);
+}
+
+.st-runs-line,
+.st-plug-login > code {
+  padding: var(--sp-1-5) var(--sp-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+
+/* Why a server does not start, under its row and on its entry's page. */
+.st-plug-why {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+
+.st-plug-why > p {
+  margin: 0;
+}
+
+.st-plug-raw {
+  color: var(--muted-foreground);
+  font-family: var(--mono);
+}
+
+.st-item > .st-plug-why {
+  padding: 0 var(--sp-4) var(--sp-3) 64px;
+}
+
+.st-plug-login {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+/* The page of one entry. */
+.st-back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1-5);
+  margin-top: var(--sp-4);
+  margin-left: calc(-1 * var(--sp-2));
+  padding: var(--sp-1) var(--sp-2);
+}
+
+.st-plug-view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  margin-top: var(--sp-3);
+}
+
+.st-plug-top {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.st-plug-names {
+  min-width: 0;
+}
+
+.st-plug-view h2 {
+  margin: 0;
+  font-size: var(--fs-base);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.st-plug-view h2:focus {
+  outline: none;
+}
+
+.st-plug-view h3 {
+  margin: 0 0 var(--sp-2);
+  font-size: var(--fs-body);
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+
+.st-plug-by {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1);
+  font-size: var(--fs-sm);
+  color: var(--muted-foreground);
+}
+
+.st-plug-can {
+  margin: 0;
+  padding-left: var(--sp-5);
+}
+
+.st-plug-part > .st-row-hint {
+  margin-top: var(--sp-2);
+}
+
+.st-plug-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.st-plug-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.st-plug-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.st-plug-line > .st-input {
+  flex: 0 1 320px;
+}
+
+.st-plug-bad {
+  font-size: var(--fs-sm);
+  color: var(--destructive);
+}
+
+.st-plug-bad:empty {
+  display: none;
+}
+
+.st-plug-have {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.st-plug-view > .st-actions {
+  padding: 0;
 }
 
 /* ---- narrow ------------------------------------------------------------- */
@@ -905,8 +1270,13 @@ textarea.st-input {
     padding-top: var(--sp-4);
   }
 
-  .st-row {
+  .st-row,
+  .st-plugs {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .st-item > .st-plug-why {
+    padding-left: var(--sp-4);
   }
 
   .st-row-control {

@@ -1,5 +1,28 @@
-  // Integrations › MCP servers: the project's servers, and the form of one.
-  // The catalogue under them is pages-mcp-catalog.js.
+  // Integrations › Plugins, what is there: the project's servers, how each of
+  // them is doing, and the form of one. What can be added is
+  // pages-mcp-catalog.js, the page around both pages-mcp-page.js.
+
+  /** What the page remembers of itself, of one project. */
+  const stPlug = {
+    path: "",
+    tab: "plugins",
+    /** The groups shown whole. */
+    whole: new Set(),
+    /** The servers asked whether they start, and what they answered. */
+    checking: new Set(),
+    answers: new Map(),
+    update: () => {},
+  };
+
+  /**
+   * Whether this project's servers may run at all. Until the core has said, no;
+   * a core that knows no trust asks for none.
+   */
+  function stTrusted() {
+    const t = st.host.trust;
+    if (!t) return st.host.missing.includes("workspace.trust_status");
+    return !t.enforced || Boolean(t.trusted);
+  }
 
   const stServers = () => (st.state && st.state.mcp && st.state.mcp.servers) || [];
   const stServer = (name) => stServers().find((s) => String(s.name || "").toLowerCase() === String(name || "").toLowerCase());
@@ -165,27 +188,139 @@
     });
   }
 
-  function stMcpStatus(s) {
-    if (s.disabled) return [i18n("set.mcp.off"), ""];
-    if (s.status === "error") return [i18n("set.mcp.error"), "error"];
-    const n = Number(s.tool_count) || 0;
-    if (s.status === "running" || n > 0) return [i18n(n === 1 ? "set.mcp.tool_one" : "set.mcp.tool_n", { n }), "ok"];
-    if (s.status === "stopped") return [i18n("set.mcp.stopped"), "warn"];
-    return [s.status || i18n("set.mcp.installed"), ""];
+  /**
+   * How a server is doing: the word for it, and what is wrong. The answer of a
+   * check stands until the core's own word of the server changes.
+   * `brief` is the word where there is room for one.
+   * @returns {{word: string, brief?: string, state: string, error?: string, missing?: string[]}}
+   */
+  function stServerSays(s) {
+    if (stPlug.checking.has(s.name)) return { word: i18n("st.plug.checking"), state: "" };
+    if (s.disabled) return { word: i18n("st.plug.off"), state: "" };
+    let a = stPlug.answers.get(s.name);
+    if (a && a.status === undefined) a.status = s.status;
+    if (a && a.status !== s.status) {
+      stPlug.answers.delete(s.name);
+      a = undefined;
+    }
+    const broken = (error, missing) => ({ word: i18n("st.plug.broken"), state: "error", error: String(error || ""), missing });
+    if (a && !a.ok) return broken(a.error, a.missingEnv);
+    if (!a && s.status === "error") return broken(s.error);
+    if (!a && s.status === "stopped") return { word: i18n("set.mcp.stopped"), state: "warn" };
+    const n = s.status === "running" ? Number(s.tool_count) || 0 : ((a && a.tools) || []).length;
+    const missing = (a && a.missingEnv) || [];
+    return { word: i18n(n === 1 ? "st.plug.works_one" : "st.plug.works_n", { n }), brief: i18n("st.plug.works"), state: missing.length ? "warn" : "ok", missing };
+  }
+
+  /** Why a server did not start, in words with what to do. */
+  function stWhyBroken(s, error, missing) {
+    if (/not authenticated|orchestra mcp login/i.test(error) || (s.oauth && /\b401\b|unauthori[sz]ed/i.test(error))) return i18n("st.plug.why.login");
+    // Of the start alone: a program that ran can miss a file of its own.
+    if (/executable file not found|cannot find the (file|path)|no such file or directory/i.test(error.split("it printed:")[0])) {
+      const program = (error.match(/exec: "([^"]+)"/) || [])[1] || (s.command || [])[0] || "";
+      if (/^(npx|npm|node)\b/i.test(program)) return i18n("st.plug.why.node");
+      if (/^uvx?\b/i.test(program)) return i18n("st.plug.why.uv");
+      if (program) return i18n("st.plug.why.program", { name: program });
+    }
+    if (missing && missing.length) return i18n("st.plug.why.missing", { name: missing.join(", ") });
+    if (/\b(401|403)\b|unauthori[sz]ed|forbidden|(invalid|bad|wrong) (api[ _-]?)?(key|token|credentials)/i.test(error)) return i18n("st.plug.why.key");
+    if (/ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ETIMEDOUT|getaddrinfo|no such host|connection refused|network is unreachable|dns error|error sending request/i.test(error)) {
+      if (/^https?:\/\/(127\.0\.0\.1|localhost)\b/.test(s.url || "")) return i18n("st.plug.why.local", { url: s.url });
+      return i18n("st.plug.why.network");
+    }
+    if (/deadline exceeded|timed? ?out/i.test(error)) return i18n(s.url ? "st.plug.why.silent" : "st.plug.why.slow");
+    return i18n("st.plug.why.other");
+  }
+
+  /** A command to run by hand, copied by a press. */
+  function stCommandToCopy(host, command) {
+    if (host.getAttribute("data-command") === command) return;
+    host.setAttribute("data-command", command);
+    host.textContent = "";
+    const copy = stButton(i18n("st.plug.copy"), () =>
+      navigator.clipboard.writeText(command).then(
+        () => (copy.textContent = i18n("st.plug.copied")),
+        () => stToast(i18n("st.plug.copy_failed"), "error")
+      )
+    );
+    copy.setAttribute("data-copy", "");
+    host.append(stEl("code", "", command), copy);
+  }
+
+  /** What is wrong with a server, under its name; nothing when nothing is. */
+  function stTrouble(host, s, says) {
+    const wrong = Boolean(says && (says.state === "error" || (says.missing || []).length));
+    const sig = wrong ? JSON.stringify([s.name, says.error, says.missing]) : "";
+    host.hidden = !wrong;
+    if (host.getAttribute("data-sig") === sig) return;
+    host.setAttribute("data-sig", sig);
+    host.textContent = "";
+    if (!wrong) return;
+    const why = stWhyBroken(s, says.error || "", says.missing);
+    host.appendChild(stEl("p", "", why));
+    if (why === i18n("st.plug.why.login")) {
+      const login = stEl("div", "st-plug-login");
+      stCommandToCopy(login, "orchestra mcp login " + s.name);
+      host.appendChild(login);
+    }
+    // What it said itself: the words above are a guess from it.
+    if (says.error) host.appendChild(stEl("p", "st-plug-raw", says.error));
+  }
+
+  /** Start a saved server for a moment and see what comes of it. */
+  function stCheckServer(name) {
+    if (!name || !stTrusted()) return;
+    stPlug.checking.add(name);
+    stPlug.answers.delete(name);
+    const over = () => {
+      stPlug.checking.delete(name);
+      stPlug.update();
+    };
+    stSend({ type: "testMCP", name }, { quiet: true, failed: over });
+    stPlug.update();
+  }
+
+  /** What the check found. @param {any} r */
+  function stCheckAnswered(r) {
+    if (!stPlug.checking.delete(r.name)) return; // a form's own check, or another project's
+    stPlug.answers.set(r.name, { ...r });
+    stPlug.update();
+  }
+
+  /**
+   * A server the core could not start and that answers now is started again: a
+   * package that was still downloading, a sign-in made meanwhile.
+   */
+  function stRevive(s) {
+    const a = stPlug.answers.get(s.name);
+    if (!a || !a.ok || a.revived || s.disabled || !["error", "stopped"].includes(s.status) || !stTrusted()) return;
+    a.revived = true;
+    const over = () => {
+      stPlug.answers.delete(s.name);
+      stPlug.update();
+    };
+    stSend({ type: "setMCPDisabled", name: s.name, disabled: false }, { done: over, failed: over });
   }
 
   /**
    * One server, or the form of a new one (name ""): the source, and a switch
    * per tool it offers.
+   * @param {(name: string) => void=} onAdded told of a new server that is saved
    */
-  function stServerForm(body, name) {
+  function stServerForm(body, name, onAdded) {
     const id = name || "+new";
     const now = () => stServer(name) || { name: "", command: [], env: {}, allowed_tools: [] };
     stSetting(body, { key: "mcpName:" + id, name: i18n("set.mcp.name"), type: "text", placeholder: "filesystem", read: () => now().name });
     const url = now().url;
     if (url) stRow(body, { key: "mcpUrl:" + id, name: i18n("set.mcp.address"), hint: url });
+    if (now().bearer_token_env) stRow(body, { key: "mcpBearer:" + id, name: i18n("st.plug.bearer"), hint: now().bearer_token_env });
     const command = stSetting(body, { key: "mcpCommand:" + id, name: i18n("set.mcp.command"), type: "text",
       placeholder: "npx -y @modelcontextprotocol/server-filesystem .", read: () => stCommandLine(now().command) });
+    // A server of one's own is a command here or an address elsewhere.
+    const far = name ? null : {
+      url: stSetting(body, { key: "mcpUrl:" + id, name: i18n("set.mcp.address"), hint: i18n("st.plug.own_url"), type: "text", placeholder: "https://…/mcp", read: () => "" }),
+      bearer: stSetting(body, { key: "mcpBearer:" + id, name: i18n("st.plug.bearer"), hint: i18n("st.plug.var_hint"), type: "text", placeholder: i18n("st.plug.var_ph"), read: () => "" }),
+    };
     const env = stSetting(body, { key: "mcpEnv:" + id, name: i18n("st.mcp.env"), wide: true,
       make: () => stEnvEditor(() => st.drafts.set("mcpEnv:" + id, env.input.value)), read: () => stEnvText(now().env) });
 
@@ -223,7 +358,7 @@
       list.textContent = "";
       note.textContent = names.length
         ? i18n(names.length === 1 ? "set.mcp.tool_one" : "set.mcp.tool_n", { n: names.length })
-        : i18n(s.disabled ? "set.mcp.turn_on" : "set.mcp.no_tools");
+        : i18n(s.disabled ? "set.mcp.turn_on" : "st.plug.no_tools");
       for (const tool of names) {
         const row = stEl("div", "st-tool");
         const sw = stSwitch(tool);
@@ -251,11 +386,30 @@
       env: stEnvNamed(JSON.parse(env.input.value)),
       call_timeout_s: Number((stServer(name) || {}).call_timeout_s) || 0,
     });
+    /** Where a remote one is; a command takes the place of an address. */
+    const address = () => {
+      if (command.input.value.trim()) return {};
+      if (!far) return { url: now().url };
+      return { url: far.url.input.value.trim() || undefined, bearer_token_env: far.bearer.input.value.trim() || undefined };
+    };
+    /** Why this form cannot be saved, or "". */
+    function bad(p, at) {
+      if (!stTrusted()) return i18n("st.plug.untrusted");
+      if (p.name !== name) {
+        const reason = stBadServerName(p.name);
+        if (reason) return reason;
+      }
+      if (!p.command.trim() && !at.url) return i18n("st.plug.own_missing");
+      return at.bearer_token_env ? stBadVariable(at.bearer_token_env) : "";
+    }
 
     const actions = stActions(body);
     const check = stButton(i18n("st.mcp.check"), () => {
       const p = payload();
       if ((!p.name && !p.command) || env.input.stRepeated()) return;
+      if (!stTrusted()) return stSay(actions.status, i18n("st.plug.untrusted"), "error");
+      // Only a saved server is asked at its address, and by its name.
+      if (far && !p.command.trim()) return stSay(actions.status, i18n("st.plug.own_save_first"), "error");
       asked = p.name || "test"; // as SettingsHost names it
       found = null;
       showTools();
@@ -266,11 +420,27 @@
       const allowed = allowedTools();
       if (!allowed) return stSay(actions.status, i18n("set.mcp.none_allowed"), "error");
       if (env.input.stRepeated()) return;
+      const p = payload();
+      const at = address();
+      const reason = bad(p, at);
+      if (reason) return stSay(actions.status, reason, "error");
       const s = stServer(name);
+      const isNew = p.name !== name;
       const unsent = stSent(list);
+      const saved = stDrafts(...ST_SERVER_FIELDS.map((k) => k + id));
       stSend(
-        { type: "upsertMCP", ...payload(), allowed_tools: allowed, disabled: Boolean(s && s.disabled) },
-        { button: save, status: actions.status, done: stDrafts("mcpName:" + id, "mcpCommand:" + id, "mcpEnv:" + id), failed: unsent }
+        { type: "upsertMCP", ...p, ...at, allowed_tools: allowed, disabled: Boolean(s && s.disabled) },
+        {
+          button: save,
+          status: actions.status,
+          done: () => {
+            saved();
+            stPlug.answers.delete(p.name);
+            if (isNew && onAdded) onAdded(p.name);
+            if (isNew && !(s && s.disabled)) stCheckServer(p.name);
+          },
+          failed: unsent,
+        }
       );
     }, "primary");
     save.setAttribute("data-act", "upsertMCP");
@@ -303,65 +473,69 @@
       /** Ask a server that is on what it offers, when nothing says yet. */
       probe() {
         const s = stServer(name);
-        if (s && !s.disabled && !(s.tools || []).length && (s.url || (s.command || []).length)) check.click();
+        if (stTrusted() && s && !s.disabled && !(s.tools || []).length && (s.url || (s.command || []).length)) check.click();
       },
     };
   }
 
-  function stForgetServer(id) {
-    for (const k of ["mcpName:", "mcpCommand:", "mcpEnv:"]) st.drafts.delete(k + id);
-    for (const k of ["mcpName:", "mcpCommand:", "mcpEnv:"]) {
-      const f = st.fields.get(k + id);
-      if (f) f.refresh();
-    }
-  }
+  const ST_SERVER_FIELDS = ["mcpName:", "mcpCommand:", "mcpEnv:", "mcpUrl:", "mcpBearer:"];
 
+  /** A server of the project: how it is doing, what can be done with it, its form. */
   function stServerItem(name) {
     const item = stEl("div", "st-item");
-    item.setAttribute("data-row", "server:" + (name || "+new"));
+    item.setAttribute("data-row", "server:" + name);
     const bar = stEl("div", "st-item-bar");
     const head = stEl("button", "st-item-head");
     head.type = "button";
     head.setAttribute("aria-expanded", "false");
     head.setAttribute("data-open", "server:" + name);
+    const icon = stEl("span", "st-ico");
     const text = stEl("span", "st-item-text");
-    text.append(stEl("span", "st-row-name", name || i18n("set.mcp.add_custom").replace(/^\+\s*/, "")), stEl("span", "st-row-hint"));
+    const title = stEl("span", "st-row-name", name);
+    const line = stEl("span", "st-row-hint");
+    text.append(title, line);
     const pip = stEl("span", "st-pip");
-    const chev = stEl("span", "st-ico st-chev");
-    chev.innerHTML = orchIconMarkup(name ? "chevron-down" : "plus", { size: "sm" });
-    head.append(text, stScope(), pip, chev);
-    bar.appendChild(head);
-    let toggle = null;
-    let toggling = 0; // its own saves on the way
+    head.append(icon, text, stScope(), pip);
     const status = stEl("div", "st-status");
     status.hidden = true;
     status.setAttribute("role", "status");
-    if (name) {
-      toggle = stSwitch(i18n("set.mcp.enable_title") + ": " + name);
-      toggle.box.setAttribute("data-server", name);
-      toggle.box.addEventListener("change", () => {
-        const on = toggle.box.checked;
-        toggling++;
-        stSend({ type: "setMCPDisabled", name, disabled: !on }, {
-          status,
-          done: () => toggling--,
-          failed: () => {
-            toggling--;
-            toggle.box.checked = !on;
-          },
-        });
-      });
-      bar.appendChild(toggle.wrap);
-    }
+    const why = stEl("div", "st-plug-why");
+    const ask = stEl("div", "st-ask");
+    ask.hidden = true;
     const body = stEl("div", "st-item-body");
     body.hidden = true;
-    item.append(bar, status, body);
+
+    const dots = stIconButton("dots", i18n("st.plug.actions", { name }));
+    dots.setAttribute("data-menu", "server:" + name);
+    function turn(on) {
+      if (on && !stTrusted()) return stSay(status, i18n("st.plug.untrusted"), "error");
+      const forget = () => {
+        stPlug.answers.delete(name);
+        stSay(status, "");
+      };
+      stSend({ type: "setMCPDisabled", name, disabled: !on }, { status, done: forget });
+    }
+    const menu = stMenu(dots, () => {
+      const off = Boolean((stServer(name) || {}).disabled);
+      return [
+        ["setMCPDisabled", i18n(off ? "set.mcp.enable" : "set.mcp.disable"), () => turn(off)],
+        ...(off ? [] : [["testMCP", i18n("st.mcp.check"), () => (stTrusted() ? stCheckServer(name) : stSay(status, i18n("st.plug.untrusted"), "error"))]]),
+        ["editMCP", i18n("st.plug.edit"), () => item.stOpen()],
+        ["deleteMCP", i18n("set.mcp.remove"), () =>
+          stAsk(ask, stEl("span", "", i18n("st.confirm_delete", { name })), i18n("set.mcp.remove"), dots, () =>
+            stSend({ type: "deleteMCP", name }, { status }), "danger"), "danger"],
+      ];
+    });
+    bar.append(head, menu);
+    item.append(bar, status, why, ask, body);
+
     let form = null;
     const close = () => {
       body.hidden = true;
       head.setAttribute("aria-expanded", "false");
     };
     const open = () => {
+      item.hidden = false;
       if (!body.hidden) return;
       const first = !form;
       if (first) form = stServerForm(body, name);
@@ -374,39 +548,25 @@
     head.addEventListener("click", () => (body.hidden ? open() : close()));
     item.stOpen = open;
     item.stAnswer = (r) => form && form.answer(r);
+    let drawn = null;
     item.stRefresh = () => {
       const s = stServer(name);
-      text.children[1].textContent = s ? s.url || stCommandLine(s.command) : "";
-      stPip(pip, ...(s ? stMcpStatus(s) : ["", ""]));
-      pip.title = (s && s.error) || "";
-      if (toggle && s && !toggling) toggle.box.checked = !s.disabled;
+      if (!s) return;
+      stRevive(s);
+      const e = stEntryOf(s);
+      const sig = e ? stEntryId(e) : "";
+      if (drawn !== sig) {
+        drawn = sig;
+        icon.textContent = "";
+        icon.appendChild(stPluginIcon(e && e.mark, name));
+      }
+      // Its own name when it has one: two of a kind are told apart by it.
+      title.textContent = e && stEntryName(e) === s.name ? stEntryTitle(e) : s.name;
+      line.textContent = (e && stEntryLine(e)) || s.url || stCommandLine(s.command);
+      const says = stServerSays(s);
+      stPip(pip, says.word, says.state);
+      stTrouble(why, s, says);
       if (form) form.show();
     };
     return item;
   }
-
-  const mcpPage = {
-    id: "mcp",
-    category: "integrations",
-    title: "st.page.mcp",
-    icon: "mcp",
-    needs: ["mcp.list"],
-    on: {
-      mcpTestResult: (msg) => {
-        for (const item of Array.from(mcpPage.installed.children)) item.stAnswer(msg.result || {});
-      },
-    },
-    build(host) {
-      const installed = stCard(host, i18n("set.mcp.tab_installed"));
-      mcpPage.installed = installed;
-      const empty = stEl("p", "st-why", i18n("set.mcp.none_installed"));
-      host.insertBefore(empty, installed.parentNode);
-      const catalog = stMcpCatalog(host, installed);
-      return () => {
-        const names = stServers().map((s) => s.name);
-        empty.hidden = names.length > 0;
-        stKeyed(installed, [...names, ""], (n) => "server:" + n, stServerItem, (node) => node.stRefresh());
-        catalog.update();
-      };
-    },
-  };

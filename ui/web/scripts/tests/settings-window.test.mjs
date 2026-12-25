@@ -10,118 +10,10 @@ import path from "node:path";
 import test from "node:test";
 import vm from "node:vm";
 import { miniDocument } from "../mini-dom.mjs";
+import { PROVIDERS, filled, host, loadWindow, state } from "./settings-page.mjs";
 import { loadBundle, dispatch, tick, handshake, handshakeFor, plain, attachSettingsFrame, answerLast, settled, byClass, root, repoRoot } from "./harness.mjs";
 
 const read = (...p) => fs.readFileSync(path.join(...p), "utf8");
-
-// ---- the page on its own ----------------------------------------------------
-
-/** The window's page: what it is told, what it asks for, what it shows. */
-function loadWindow() {
-  const document = miniDocument();
-  const html = read(root, "static", "settings.html");
-  document.parseInto(document.body, html.slice(html.indexOf("<body>") + 6, html.indexOf('<script src="settings.bundle.js">')));
-  const made = document.getElementById;
-  document.getElementById = (id) => document.body.descendants().find((n) => n.id === id) || made.call(document, id);
-  document.querySelectorAll = (s) => document.body.querySelectorAll(s);
-  const listeners = [];
-  const posted = [];
-  const page = {
-    document,
-    console,
-    setTimeout,
-    clearTimeout,
-    navigator: { language: "en" },
-    localStorage: { getItem: () => null, setItem() {} },
-    location: { origin: "http://x" },
-    addEventListener: (type, f) => type === "message" && listeners.push(f),
-    removeEventListener() {},
-  };
-  page.window = page;
-  page.parent = { postMessage: (m) => posted.push(plain(m)) };
-  vm.createContext(page);
-  vm.runInContext(read(root, "static", "settings.bundle.js"), page);
-
-  const all = (s) => document.body.querySelectorAll(s);
-  const one = (s) => {
-    const n = document.body.querySelector(s);
-    assert.ok(n, "nothing on the page matches " + s);
-    return n;
-  };
-  const send = (msg, from = {}) => listeners.forEach((f) => f({ data: plain(msg), source: page.parent, origin: "http://x", ...from }));
-  const fire = (node, type, more) => node.dispatchEvent({ type, ...more });
-  const row = (key) => one(`[data-row="${key}"]`);
-  const w = {
-    page,
-    document,
-    posted,
-    send,
-    all,
-    one,
-    row,
-    fire,
-    /** The control of a row. */
-    field: (key) => row(key).querySelector("input, textarea, select"),
-    type(node, value) {
-      node.value = value;
-      fire(node, "input");
-    },
-    change(node, value) {
-      if (node.getAttribute("type") === "checkbox" || node.type === "checkbox") node.checked = value;
-      else node.value = value;
-      fire(node, "input");
-      fire(node, "change");
-    },
-    open: (key) => one(`[data-open="${key}"]`).click(),
-    /** The last message of a type the page posted. */
-    last: (type) => [...posted].reverse().find((m) => m.type === type),
-    settle: (type, ok = true, error, more) => send({ type: "settled", rid: w.last(type).rid, ok, error, ...more }),
-    status: (key) => row(key).querySelector(".st-status").textContent,
-    shownPage: () => all("[data-page]").find((p) => !p.hidden)?.getAttribute("data-page"),
-    pages: () => all("[data-go]").map((b) => b.getAttribute("data-go")),
-    escape: () => fire(document.body, "keydown", { key: "Escape" }),
-    search(q) {
-      w.type(one("#st-search"), q);
-      return all(".st-result").map((r) => r.querySelector(".st-row-name").textContent);
-    },
-  };
-  return w;
-}
-
-const PROVIDERS = [
-  { key: "p", name: "Local One", category: "Local", active: true, ready: true, configured: true, current_model: "old", api_base: "http://one", models: [{ id: "old" }, { id: "new", context_tokens: 128000 }, { id: "nomic-embed" }] },
-  { key: "q", name: "Cloud Two", category: "Cloud", needs_key: true, models: [] },
-];
-
-const role = (key) => ({ key, label: key, provider: "", model: "old", models: ["old"] });
-
-/** Everything SettingsHost sends, with something in every list. */
-function state(over = {}) {
-  return {
-    type: "state",
-    llm: { temperature: 0.2, maxTokens: 0, timeoutS: 60, promptFamily: "local", multimodal: false },
-    prompt: { content: "be brief" },
-    agents: { agents: [{ name: "reviewer", system_prompt: "review", tools: ["read"] }], availableTools: ["read", "write", "grep"] },
-    mcp: { servers: [{ name: "gh", command: ["npx", "gh"], allowed_tools: ["read_*"], status: "running", tools: ["read_issue", "close_issue"], tool_count: 2 }] },
-    index: { excludeDirs: [".git", "node_modules"], contextLimitKB: 64, limits: { max_files: 100 }, embed: { batch_size: 16, semantic_auto_explore: true }, graph: { available: true, files: 3 } },
-    skills: [{ name: "debugger", description: "finds the cause", origin: "user" }],
-    providerCatalog: { providers: PROVIDERS, activeProvider: "p", activeModel: "old" },
-    orchestra: { roles: ["planner", "focused", "embed"].map(role), defaultTier: "focused", maxWorkerRetries: 3, maxWorkerVerifyRetries: 1, workerVerifyEnabled: true, workerLLMVerifyEnabled: false, mainProvider: "p" },
-    workspaceRoot: "/w",
-    mcpCatalog: { entries: [{ id: "files", name: "files", title: "Files", description: "read files", command: "npx files ${workspaceRoot}", homepage: "http://docs", source: "local" }, { id: "hub", name: "hub", command: "npx hub", env: ["TOKEN="], envRequired: true }] },
-    ...over,
-  };
-}
-
-const host = (over = {}) => ({ type: "host", host: { project: true, missing: [], trust: { trusted: false, enforced: true, ignored: ["mcp.servers"] }, turnRunning: false, ...over } });
-
-function filled() {
-  const w = loadWindow();
-  w.send({ type: "workspace", name: "w", path: "/w" });
-  w.send(state());
-  w.send(host());
-  return w;
-}
 
 // ---- every setting of the old page ------------------------------------------
 
@@ -152,7 +44,7 @@ const FIELD_AT = {
   agentName: (w) => (w.open("agent:reviewer"), w.field("agentName:reviewer")),
   agentPrompt: (w) => w.field("agentPrompt:reviewer"),
   mcpCatalogSearch: (w) => w.one("#st-mcp-search"),
-  mcpEnabled: (w) => w.one('[data-server="gh"]'),
+  mcpEnabled: (w) => (w.one('[data-menu="server:gh"]').click(), w.one('[role="menu"] [data-act="setMCPDisabled"]')),
   mcpName: (w) => (w.open("server:gh"), w.field("mcpName:gh")),
   mcpCommand: (w) => w.field("mcpCommand:gh"),
   // With no variable yet, the row is its "add" button.
@@ -193,13 +85,13 @@ const SENDS = {
   },
   upsertMCP: (w) => (w.open("server:gh"), w.row("server:gh").querySelector('[data-act="upsertMCP"]').click()),
   testMCP: (w) => (w.open("server:gh"), w.row("server:gh").querySelector('[data-act="testMCP"]').click()),
-  setMCPDisabled: (w) => w.change(w.one('[data-server="gh"]'), false),
+  setMCPDisabled: (w) => (w.one('[data-menu="server:gh"]').click(), w.one('[role="menu"] [data-act="setMCPDisabled"]').click()),
   deleteMCP: (w) => {
     w.open("server:gh");
     w.one('[data-act="deleteMCP"]').click();
     w.one("[data-yes]").click();
   },
-  openExternal: (w) => w.one('[data-act="openExternal"]').click(),
+  openExternal: (w) => (w.one('[data-open-plugin="files"]').click(), w.one('[data-act="openExternal"]').click()),
 };
 
 const SENDS_NOT_HERE = {
@@ -431,12 +323,15 @@ test("one server's switch waits for its own answer only", () => {
   const w = filled();
   const servers = [{ name: "gh", command: ["npx"], status: "running" }, { name: "docs", command: ["npx"], status: "running" }];
   w.send(state({ mcp: { servers } }));
-  const box = (name) => w.one(`[data-server="${name}"]`);
-  w.change(box("gh"), false);
+  const says = (name) => w.row("server:" + name).querySelector(".st-pip").textContent;
+  w.one('[data-menu="server:gh"]').click();
+  w.one('[role="menu"] [data-act="setMCPDisabled"]').click();
+  assert.equal(w.last("setMCPDisabled").disabled, true);
   // Something else is pending; docs still follows the core.
   w.send(state({ mcp: { servers: [servers[0], { ...servers[1], disabled: true }] } }));
-  assert.equal(box("docs").checked, false);
-  assert.equal(box("gh").checked, false, "the one being saved is left alone");
+  assert.equal(says("docs"), "Off");
+  assert.match(w.status("server:gh"), /Saving/, "the one being saved is left alone");
+  assert.equal(w.status("server:docs"), "");
 });
 
 test("opening a provider changes nothing, and a model goes with its own provider", () => {
@@ -500,24 +395,18 @@ test("the tools of one server are not drawn in another's form", () => {
   assert.deepEqual(tools("gh"), ["read_issue"]);
 });
 
-test("a server from the catalogue that needs a variable waits for it", () => {
-  const w = filled();
-  w.posted.length = 0;
-  w.one('[data-install="hub"]').click();
-  assert.equal(w.last("upsertMCP"), undefined);
-  assert.equal(w.field("mcpName:+new").value, "hub");
-  assert.equal(w.row("mcpEnv:+new").querySelector("[data-env-name]").value, "TOKEN");
-  w.one('[data-install="files"]').click();
-  assert.equal(w.last("upsertMCP").command, "npx files /w");
-});
-
 // ---- what is shown ------------------------------------------------------------
 
 test("a page without a method in this core is not shown", () => {
   const w = filled();
-  assert.ok(w.pages().includes("skills"));
+  assert.ok(w.pages().includes("agents"));
+  w.send(host({ missing: ["agents.list"] }));
+  assert.ok(!w.pages().includes("agents"), w.pages().join(", "));
+  // The skills are a tab of the plugins: the rest of that page stays.
+  assert.equal(w.one('[data-tab="skills"]').hidden, false);
   w.send(host({ missing: ["skill.list"] }));
-  assert.ok(!w.pages().includes("skills"), w.pages().join(", "));
+  assert.equal(w.one('[data-tab="skills"]').hidden, true);
+  assert.ok(w.pages().includes("plugins"));
   assert.deepEqual(w.search("debugger"), []);
 });
 
@@ -541,6 +430,7 @@ test("every row says what it belongs to", () => {
 
 test("trust is granted and revoked only by its buttons", () => {
   const w = filled();
+  w.send(host({ trust: { trusted: false, enforced: true, ignored: ["mcp.servers"] } }));
   w.send({ type: "navigate", section: "trust" });
   assert.equal(w.shownPage(), "trust");
   assert.match(w.one('[data-page="trust"]').textContent, /not trusted.*mcp\.servers/);
@@ -631,7 +521,7 @@ test("what was typed for one project is not there for another", () => {
 
 test("an older name of a page still opens it", () => {
   const w = filled();
-  for (const [name, page] of [["tools", "mcp"], ["agent", "agents"], ["models", "providers"], ["index", "index"]]) {
+  for (const [name, page] of [["tools", "plugins"], ["mcp", "plugins"], ["skills", "plugins"], ["agent", "agents"], ["models", "providers"], ["index", "index"]]) {
     w.send({ type: "navigate", section: name });
     assert.equal(w.shownPage(), page, name);
   }
@@ -1046,13 +936,14 @@ test("removing a variable leaves the focus where a held key presses nothing", ()
 
 test("a skill of the person's own is not said to belong to the project", () => {
   const w = filled();
+  w.send({ type: "navigate", section: "skills" });
   const skills = [{ name: "mine", origin: "user" }, { name: "theirs", origin: "project" }, { name: "packed", origin: "pack:x" }];
   w.send(state({ skills }));
   const tag = (name) => w.row("skill:" + name).querySelector(".st-scope").getAttribute("data-scope");
   assert.deepEqual(["mine", "theirs", "packed"].map(tag), ["app", "project", "app"]);
-  assert.equal(headScope(w, "skills"), "");
+  assert.equal(headScope(w, "plugins"), "");
   w.send(state({ skills: [skills[0]] }));
-  assert.equal(headScope(w, "skills"), "All projects");
+  assert.equal(headScope(w, "plugins"), "All projects");
   assert.doesNotMatch(w.row("skill:mine").textContent, /\buser\b/);
 });
 

@@ -19,6 +19,21 @@ export type McpCatalogEntry = {
   /** false for remote-only servers — Orchestra currently supports stdio only. */
   installable: boolean;
   source: "registry" | "local";
+  /** The rest is the bundled catalogue's alone, for the web client's plugins page. */
+  group?: string;
+  publisher?: string;
+  descriptions?: { en: string; ru: string };
+  can?: { en: string[]; ru: string[] };
+  note?: { en: string; ru: string };
+  /** "mark:<name>", "icon:<name>" or "letter". */
+  mark?: string;
+  /** The address of a remote server, which has no command. */
+  url?: string;
+  /** The variable the server's token is usually kept in. */
+  bearer?: string;
+  oauth?: boolean;
+  /** Which of `env` are secrets. */
+  keys?: string[];
 };
 
 export type McpCatalogPayload = {

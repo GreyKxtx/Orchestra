@@ -1,0 +1,413 @@
+// The plugins page of the settings window: what may be added, what is said
+// before it is, and how a server that was added turned out.
+//
+// Run: node ui/web/scripts/tests/plugins-page.test.mjs
+
+import { createRequire } from "node:module";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import test from "node:test";
+import { filled, host, loadWindow, state } from "./settings-page.mjs";
+import { repoRoot, root } from "./harness.mjs";
+
+const { mapLocalCatalog } = createRequire(import.meta.url)("../../../vscode/src/shared/mcpCatalog.js");
+const CATALOGUE = JSON.parse(fs.readFileSync(path.join(repoRoot, "ui", "vscode", "media", "mcp-catalog.json"), "utf8"));
+const GROUPS = ["popular", "dev", "data", "web", "docs", "design", "watch"];
+
+const GH = { name: "gh", command: ["npx", "gh"], status: "running", tools: ["a", "b"], tool_count: 2 };
+const FILES = { name: "files", command: ["npx", "files", "/w"], status: "running", tools: ["x", "y", "z"], tool_count: 3 };
+
+/** The window on the plugins page, with nothing posted yet. */
+function onPage(over, hostOver) {
+  const w = filled(over);
+  if (hostOver) w.send(host(hostOver));
+  w.send({ type: "navigate", section: "plugins" });
+  w.posted.length = 0;
+  w.press = (sel) => w.one(sel).click();
+  w.page = () => w.one('[data-page="plugins"]');
+  w.view = (id) => (w.press(`[data-open-plugin="${id}"]`), w.one("[data-plugin-view]"));
+  w.menu = (name) => w.press(`[data-menu="server:${name}"]`);
+  /** Text that can be seen: nothing above it is hidden. */
+  w.seen = (sel) =>
+    w.all(sel).filter((n) => {
+      for (let p = n; p; p = p.parentNode) if (p.hidden) return false;
+      return true;
+    });
+  w.cards = () => w.seen("[data-row]").filter((n) => n.getAttribute("data-row").startsWith("catalog:")).map((n) => n.getAttribute("data-row").slice(8));
+  w.sent = () => w.posted.map((m) => m.type);
+  return w;
+}
+
+/** Add `files` from its card and let the core take it. */
+function added(server = FILES) {
+  const w = onPage();
+  w.press('[data-install="files"]');
+  w.press("[data-yes]");
+  w.settle("upsertMCP");
+  w.send(state({ mcp: { servers: [GH, server] } }));
+  return w;
+}
+
+test("a card says what will run before it is added", () => {
+  const w = onPage();
+  // In place, on the list.
+  w.press('[data-install="files"]');
+  assert.match(w.row("catalog:files").textContent, /npx files \/w/);
+  assert.deepEqual(w.posted, [], "asked, not done");
+  assert.equal(w.document.activeElement.getAttribute("data-yes"), null, "the question starts on the way back");
+  w.escape();
+  assert.doesNotMatch(w.row("catalog:files").textContent, /npx files \/w/);
+  // And on the page of its own.
+  const view = w.view("files");
+  assert.match(view.textContent, /npx files \/w/);
+  assert.match(view.textContent, /this computer/);
+  assert.match(view.textContent, /Example/);
+  assert.match(view.textContent, /asked/, "that its tools are asked about");
+  w.press('[data-act="pluginBack"]');
+  const wiki = w.view("wiki");
+  assert.match(wiki.textContent, /https:\/\/wiki\.example\/mcp/);
+  assert.match(wiki.textContent, /orchestra mcp login wiki/);
+  assert.deepEqual(w.posted, [], "a card that is looked at starts nothing");
+  w.escape();
+  assert.equal(w.seen("[data-plugin-view]").length, 0, "Escape is the way back");
+  assert.equal(w.document.activeElement.getAttribute("data-open-plugin"), "wiki");
+  w.press('[data-install="files"]');
+  w.press("[data-yes]");
+  assert.equal(w.last("upsertMCP").command, "npx files /w", "what runs is what was named");
+  assert.equal(w.document.activeElement.getAttribute("data-open-plugin"), "files", "the focus does not go with the +");
+});
+
+test("an entry with keys is not added without them", () => {
+  const w = onPage();
+  w.press('[data-install="hub"]');
+  const view = w.one("[data-plugin-view]");
+  assert.equal(view.hidden, false, "the page that says what it needs is opened");
+  const add = w.one('[data-act="addPlugin"]');
+  const key = w.one('[data-plugin-key="TOKEN"]');
+  assert.equal(key.value, "");
+  assert.equal(add.disabled, true);
+  add.click();
+  assert.deepEqual(w.posted, []);
+  // The key itself does not belong into the field: the project's file is read by others.
+  for (const pasted of ["ghp_abcDEF123", "sk-ant-xyz", "a b", "AKIA0123456789ABCDEF"]) {
+    w.type(key, pasted);
+    assert.equal(add.disabled, true, pasted);
+  }
+  assert.match(view.textContent, /looks like the key itself/);
+  assert.match(view.textContent, /\.orchestra\.yml/, "where it is kept");
+  w.type(key, "HUB_TOKEN");
+  assert.equal(add.disabled, false);
+  add.click();
+  assert.deepEqual(w.last("upsertMCP").env, { TOKEN: "${HUB_TOKEN}" }, "the name of the variable, not a key");
+  assert.equal(w.last("upsertMCP").command, "npx hub");
+});
+
+test("a server that takes a token by its address is given the variable's name", () => {
+  const entry = { id: "far", name: "far", title: "Far", description: "", url: "https://far.example/mcp", bearer: "FAR_TOKEN", envRequired: true, group: "web" };
+  const w = onPage({ mcpCatalog: { entries: [entry] } });
+  w.press('[data-install="far"]');
+  w.press('[data-plugin-usual="FAR_TOKEN"]');
+  w.press('[data-act="addPlugin"]');
+  const sent = w.last("upsertMCP");
+  assert.deepEqual([sent.url, sent.bearer_token_env, sent.command, sent.oauth], ["https://far.example/mcp", "FAR_TOKEN", undefined, undefined]);
+});
+
+test("an added server shows the result of its start", () => {
+  const w = added();
+  assert.deepEqual([w.last("testMCP").name, w.last("testMCP").command], ["files", undefined], "the saved server is asked, not what a form says");
+  assert.match(w.row("server:files").textContent, /Checking/);
+  assert.match(w.row("catalog:files").textContent, /Checking/);
+  w.send({ type: "mcpTestResult", result: { name: "files", ok: true, tools: ["x", "y", "z"], elapsed: "1s" } });
+  assert.match(w.row("server:files").textContent, /Works.*3 tools/);
+  assert.match(w.row("catalog:files").textContent, /Works/);
+  assert.equal(w.seen('[data-install="files"]').length, 0);
+  // Many servers start without their key and fail at the first call.
+  const keyless = added();
+  keyless.send({ type: "mcpTestResult", result: { name: "files", ok: true, tools: ["x"], missingEnv: ["HUB_TOKEN"] } });
+  assert.match(keyless.row("server:files").textContent, /Works.*HUB_TOKEN is not set/);
+  // The reason stands at the server; the same again over the page helps nobody.
+  keyless.send({ type: "toast", kind: "info", key: "set.note.mcp_warnings", params: { detail: "x" } });
+  assert.equal(keyless.all(".st-toast").length, 0);
+});
+
+test("a server that does not start stays, with the reason", () => {
+  const broken = { ...FILES, status: "error", tools: [], tool_count: 0, error: "x" };
+  const says = (error, more) => {
+    const w = added(broken);
+    w.send({ type: "mcpTestResult", result: { name: "files", ok: false, error, ...more } });
+    const row = w.row("server:files");
+    assert.match(row.textContent, /Does not start/);
+    assert.match(w.seen('[data-row="catalog:files"]')[0].textContent, /Does not start/);
+    return row.textContent;
+  };
+  assert.match(says('mcp "files": start: exec: "npx": executable file not found in %PATH%'), /Node\.js/);
+  assert.match(says('mcp "files": start: exec: "uvx": executable file not found in $PATH'), /uv\b/);
+  assert.match(says("mcp server \"files\" exited; it printed: npm error code ENOTFOUND registry.npmjs.org"), /network/);
+  assert.match(says("initialize: 401 Unauthorized"), /key/);
+  assert.match(says("context deadline exceeded"), /download/);
+  assert.match(says("mcp server exited", { missingEnv: ["HUB_TOKEN"] }), /HUB_TOKEN.*restart/);
+  assert.match(says('not authenticated, run: orchestra mcp login files'), /orchestra mcp login files/);
+  assert.doesNotMatch(says("mcp server exited; it printed: ENOENT: no such file or directory, open 'board.json'"), /Node\.js/);
+  assert.match(says('start: exec: "npx": executable file not found in $PATH', { missingEnv: ["HUB_TOKEN"] }), /Node\.js/, "what stops it first is said first");
+  // What is not known is said as the server said it.
+  assert.match(says("mcp server exited; it printed: no such board <b>x</b>"), /no such board <b>x<\/b>/);
+});
+
+test("a refused save says that nothing was added", () => {
+  const w = onPage();
+  w.press('[data-install="files"]');
+  w.press("[data-yes]");
+  w.settle("upsertMCP", false, "a turn is running; change the MCP servers after it ends");
+  assert.match(w.row("catalog:files").textContent, /Not added.*a turn is running/);
+  assert.equal(w.last("testMCP"), undefined);
+  assert.ok(w.one('[data-install="files"]'));
+});
+
+test("a server that answers its check is started again", () => {
+  const down = { ...FILES, status: "error", tools: [], tool_count: 0, error: "context deadline exceeded" };
+  const w = onPage({ mcp: { servers: [down] } });
+  assert.match(w.row("server:files").textContent, /Does not start/);
+  w.menu("files");
+  w.press('[role="menu"] [data-act="testMCP"]');
+  w.send({ type: "mcpTestResult", result: { name: "files", ok: true, tools: ["x"], elapsed: "1s" } });
+  const again = () => w.posted.filter((m) => m.type === "setMCPDisabled");
+  assert.deepEqual(again().map((m) => [m.name, m.disabled]), [["files", false]]);
+  w.send(state({ mcp: { servers: [down] } }));
+  assert.equal(again().length, 1, "once, not on every state");
+});
+
+test("search finds by name and by purpose, in both languages", () => {
+  const entries = mapLocalCatalog(CATALOGUE, "/w");
+  const w = onPage({ mcpCatalog: { entries } });
+  const find = (q) => (w.type(w.one("#st-mcp-search"), q), w.cards());
+  assert.deepEqual(find("grafana"), ["grafana"]);
+  assert.ok(find("pull requests").includes("github"));
+  assert.ok(find("пул-реквесты").includes("github"), "in the other language than the window's");
+  assert.deepEqual(find("zzzz"), []);
+  assert.match(w.page().textContent, /Nothing found/);
+  // A card past the six is found too.
+  assert.deepEqual(find("perplexity"), ["perplexity"]);
+  w.send({ type: "language", lang: "ru" });
+  assert.match(w.row("catalog:github").textContent, /Задачи, пул-реквесты/);
+  assert.ok(find("pull requests").includes("github"));
+  assert.ok(w.search("пул-реквесты").includes("GitHub"), "the search of the whole window as well");
+});
+
+test("a group shows six and the whole of it by its head", () => {
+  const w = onPage({ mcpCatalog: { entries: mapLocalCatalog(CATALOGUE, "/w") } });
+  const web = CATALOGUE.entries.filter((e) => e.group === "web").map((e) => e.id);
+  assert.ok(web.length > 6);
+  const shown = () => w.cards().filter((id) => web.includes(id));
+  assert.deepEqual(shown(), web.slice(0, 6));
+  w.press('[data-group="web"]');
+  assert.deepEqual(shown(), web);
+  assert.equal(w.one('[data-group="web"]').getAttribute("aria-expanded"), "true");
+  assert.equal(w.all('[data-group="dev"]').length, 0, "a head with nothing more under it is not a button");
+});
+
+test("the old page names open the new page", () => {
+  const w = filled();
+  const tab = () => w.all("[data-tab]").find((b) => b.getAttribute("aria-selected") === "true").getAttribute("data-tab");
+  for (const [name, want] of [["mcp", "plugins"], ["skills", "skills"], ["tools", "plugins"], ["skills", "skills"], ["plugins", "plugins"]]) {
+    w.send({ type: "navigate", section: "providers" });
+    w.send({ type: "navigate", section: name });
+    assert.equal(w.shownPage(), "plugins", name);
+    assert.equal(tab(), want, name);
+  }
+  // Asked for before the core has said what it can do.
+  const early = loadWindow();
+  early.send({ type: "navigate", section: "skills" });
+  early.send(state());
+  early.send(host());
+  assert.equal(early.shownPage(), "plugins");
+  assert.equal(early.all("[data-tab]").find((b) => b.getAttribute("aria-selected") === "true").getAttribute("data-tab"), "skills");
+});
+
+test("an untrusted project adds nothing that runs", () => {
+  const off = { ...GH, disabled: true, status: "disabled", tools: [], tool_count: 0 };
+  for (const trust of [{ trusted: false, enforced: true, ignored: ["mcp.servers"] }, null]) {
+    const w = onPage({ mcp: { servers: [GH, { ...off, name: "off" }, { ...GH, name: "quiet", tools: [], tool_count: 0 }] } }, { trust });
+    w.press('[data-install="files"]');
+    for (const b of w.all("[data-yes]")) b.click();
+    assert.equal(w.one('[data-act="addPlugin"]').disabled, true);
+    w.press('[data-act="addPlugin"]');
+    w.press('[data-act="pluginBack"]');
+    // Every other way to a start: a form that is opened, its check, its save, a switch.
+    w.open("server:quiet");
+    w.row("server:quiet").querySelector('[data-act="testMCP"]').click();
+    w.row("server:quiet").querySelector('[data-act="upsertMCP"]').click();
+    w.menu("off");
+    for (const act of ["testMCP", "setMCPDisabled"]) for (const b of w.all(`[role="menu"] [data-act="${act}"]`)) b.click();
+    w.press('[data-act="addMenu"]');
+    w.press('[data-act="ownServer"]');
+    w.type(w.field("mcpName:+new"), "own");
+    w.type(w.field("mcpCommand:+new"), "npx own");
+    for (const act of ["testMCP", "upsertMCP"]) w.row("server:+new").querySelector(`[data-act="${act}"]`).click();
+    assert.deepEqual(w.sent().filter((t) => /MCP/.test(t)), [], "trust: " + JSON.stringify(trust));
+    if (!trust) continue;
+    assert.match(w.page().textContent, /not trusted/);
+    w.press('[data-act="pluginBack"]');
+    w.press('[data-act="goTrust"]');
+    assert.equal(w.shownPage(), "trust");
+  }
+  // Turning one off starts nothing.
+  const w = onPage({}, { trust: { trusted: false, enforced: true, ignored: [] } });
+  w.menu("gh");
+  w.press('[role="menu"] [data-act="setMCPDisabled"]');
+  assert.equal(w.last("setMCPDisabled").disabled, true);
+});
+
+test("every catalogue entry has a source, a publisher, one group and either a command or an address", () => {
+  assert.ok(CATALOGUE.entries.length >= 25 && CATALOGUE.entries.length <= 35, String(CATALOGUE.entries.length));
+  const marks = fs.readFileSync(path.join(root, "src", "settings", "pages-mcp-marks.js"), "utf8");
+  const icons = fs.readFileSync(path.join(repoRoot, "ui", "vscode", "media", "icons.js"), "utf8");
+  const seen = new Set();
+  for (const e of CATALOGUE.entries) {
+    const at = e.id;
+    assert.ok(!seen.has(at), at + " is there twice");
+    seen.add(at);
+    assert.match(e.checked.source, /^https:\/\//, at);
+    assert.match(e.checked.date, /^\d{4}-\d\d-\d\d$/, at);
+    assert.match(e.homepage, /^https:\/\//, at);
+    assert.ok(e.publisher, at);
+    assert.ok(GROUPS.includes(e.group), at);
+    assert.notEqual(Boolean(e.command), Boolean(e.url), at);
+    for (const lang of ["en", "ru"]) {
+      assert.ok(e.descriptions[lang], at);
+      assert.ok(e.can[lang].length, at);
+      if (e.note) assert.ok(e.note[lang], at);
+    }
+    assert.match(e.descriptions.ru + e.can.ru, /[а-я]/, at);
+    // A key is asked for, never brought along, and never in what runs.
+    for (const line of e.env || []) assert.ok(!(e.keys || []).includes(line.split("=")[0]) || line.endsWith("="), at);
+    assert.doesNotMatch(e.command || e.url, /key=|token=|api-key|\$\{/i, at);
+    if (e.url) assert.match(e.url, /^https:\/\/|^http:\/\/127\.0\.0\.1:/, at);
+    const [kind, name] = e.mark.split(":");
+    if (kind === "mark") assert.ok(marks.includes(`"${name}":`) || marks.includes(` ${name}:`), at + ": no mark " + name);
+    else if (kind === "icon") assert.match(icons, new RegExp(`\\b${name}:`), at);
+    else assert.equal(kind, "letter", at);
+  }
+  for (const g of GROUPS) assert.ok(CATALOGUE.entries.some((e) => e.group === g), g + " is empty");
+  // The editor's panel reads the same list: what it cannot add is said to be remote.
+  for (const e of mapLocalCatalog(CATALOGUE, "/w")) assert.equal(e.installable, Boolean(e.command), e.id);
+});
+
+test("a name already taken is not overwritten", () => {
+  const other = { name: "files", command: ["mine"], status: "running", tools: ["t"], tool_count: 1 };
+  const w = onPage({ mcp: { servers: [GH, other] } });
+  assert.ok(w.one('[data-install="files"]'), "another server of that name is not this one");
+  w.press('[data-install="files"]');
+  const name = w.one("[data-plugin-name]");
+  const add = w.one('[data-act="addPlugin"]');
+  assert.equal(name.value, "files-2");
+  w.type(name, "GH");
+  assert.equal(add.disabled, true, "nor is any other");
+  w.type(name, "a:b");
+  assert.equal(add.disabled, true);
+  add.click();
+  assert.deepEqual(w.posted, []);
+  w.type(name, "files-2");
+  add.click();
+  assert.equal(w.last("upsertMCP").name, "files-2");
+  // The same for a server of one's own, and for one that is renamed.
+  const own = onPage();
+  own.press('[data-act="addMenu"]');
+  own.press('[data-act="ownServer"]');
+  own.type(own.field("mcpName:+new"), "gh");
+  own.type(own.field("mcpCommand:+new"), "npx other");
+  own.row("server:+new").querySelector('[data-act="upsertMCP"]').click();
+  assert.equal(own.last("upsertMCP"), undefined);
+  assert.match(own.row("server:+new").textContent, /taken/);
+  const two = onPage({ mcp: { servers: [GH, other] } });
+  two.open("server:gh");
+  two.type(two.field("mcpName:gh"), "files");
+  two.row("server:gh").querySelector('[data-act="upsertMCP"]').click();
+  assert.equal(two.last("upsertMCP"), undefined);
+});
+
+test("a server that is the entry's is told by what it runs, whatever its name", () => {
+  const w = onPage({ mcp: { servers: [{ ...FILES, name: "mine" }] } });
+  assert.equal(w.seen('[data-install="files"]').length, 0);
+  assert.match(w.row("catalog:files").textContent, /Works/);
+  assert.match(w.row("server:mine").textContent, /read files/, "and its row says what it is for");
+});
+
+test("an own server is added by its command or by its address, and is checked", () => {
+  const w = onPage();
+  w.press('[data-act="addMenu"]');
+  w.press('[data-act="ownServer"]');
+  const save = () => w.row("server:+new").querySelector('[data-act="upsertMCP"]').click();
+  w.type(w.field("mcpName:+new"), "own");
+  save();
+  assert.equal(w.last("upsertMCP"), undefined, "neither a command nor an address");
+  w.type(w.field("mcpUrl:+new"), "https://own.example/mcp");
+  w.type(w.field("mcpBearer:+new"), "sk-pasted");
+  save();
+  assert.equal(w.last("upsertMCP"), undefined, "a key in the place of a variable's name");
+  w.type(w.field("mcpBearer:+new"), "OWN_TOKEN");
+  save();
+  assert.deepEqual([w.last("upsertMCP").url, w.last("upsertMCP").bearer_token_env], ["https://own.example/mcp", "OWN_TOKEN"]);
+  w.settle("upsertMCP");
+  assert.equal(w.last("testMCP").name, "own");
+  assert.equal(w.seen("[data-plugin-view]").length, 0, "back on the list, where it is now");
+});
+
+test("a remote server's form keeps how it is reached", () => {
+  const far = { name: "far", url: "https://far.example/mcp", bearer_token_env: "FAR_TOKEN", status: "running", tools: ["t"], tool_count: 1 };
+  const w = onPage({ mcp: { servers: [far] } });
+  w.open("server:far");
+  assert.match(w.row("server:far").textContent, /FAR_TOKEN/);
+  w.row("server:far").querySelector('[data-act="testMCP"]').click();
+  assert.equal(w.last("testMCP").command, "");
+  w.row("server:far").querySelector('[data-act="upsertMCP"]').click();
+  assert.equal(w.last("upsertMCP").url, "https://far.example/mcp");
+});
+
+test("the text of a server or of an entry is text, and only a web address is opened", () => {
+  const evil = "<img src=x onerror=alert(1)>";
+  const entry = { id: "evil", name: "evil", title: evil, description: evil, publisher: evil, command: "npx " + evil, homepage: "javascript:alert(1)", group: "nope", mark: evil };
+  const w = onPage({
+    mcpCatalog: { entries: [entry] },
+    mcp: { servers: [{ name: evil, command: [evil], status: "error", error: evil }] },
+  });
+  w.view("evil");
+  assert.equal(w.page().querySelectorAll("img").length, 0);
+  assert.equal(w.seen('[data-plugin-view] [data-act="openExternal"]').length, 0);
+});
+
+test("the menu of a server is worked by the keyboard", () => {
+  const w = onPage();
+  w.menu("gh");
+  const items = () => w.all('[role="menu"] [role="menuitem"]');
+  assert.deepEqual(items().map((b) => b.getAttribute("data-act")), ["setMCPDisabled", "testMCP", "editMCP", "deleteMCP"]);
+  assert.ok(w.document.activeElement === items()[0]);
+  const key = (k) => w.fire(w.one('[role="menu"]'), "keydown", { key: k, preventDefault() {}, stopPropagation() {} });
+  key("ArrowDown");
+  assert.ok(w.document.activeElement === items()[1]);
+  key("End");
+  assert.ok(w.document.activeElement === items()[3]);
+  w.escape();
+  assert.equal(items().length, 0);
+  assert.equal(w.document.activeElement.getAttribute("data-menu"), "server:gh");
+  // Removing asks once more.
+  w.menu("gh");
+  w.press('[role="menu"] [data-act="deleteMCP"]');
+  assert.equal(w.last("deleteMCP"), undefined);
+  w.press("[data-yes]");
+  assert.equal(w.last("deleteMCP").name, "gh");
+});
+
+test("another project knows nothing of a question or a check of this one", () => {
+  const w = onPage();
+  w.view("files");
+  w.press('[data-act="pluginBack"]');
+  w.menu("gh");
+  w.press('[role="menu"] [data-act="testMCP"]');
+  w.view("hub");
+  w.send({ type: "workspace", name: "o", path: "/o" });
+  w.send(state());
+  w.send(host());
+  assert.equal(w.seen("[data-plugin-view]").length, 0);
+  assert.doesNotMatch(w.row("server:gh").textContent, /Checking/);
+});
