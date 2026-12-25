@@ -61,6 +61,8 @@ func (p *project) databases() (dbs []Database, queries []*sqlFile, err error) {
 	for _, s := range steps {
 		s.owner = l.add(s.db)
 	}
+	l.joined = l.histories(folders, steps)
+	p.evidence.joined = l.joined
 	dumps = slices.DeleteFunc(dumps, isUsed)
 	l.takeIn(dumps)
 	made := slices.DeleteFunc(slices.Clone(inGo), isUsed)
@@ -74,13 +76,20 @@ func (p *project) databases() (dbs []Database, queries []*sqlFile, err error) {
 		}
 	}
 	for _, s := range slices.Concat(steps, dumps, made) {
-		l.place(s.left, s.owner)
+		l.place(s)
 		l.anyOf(s)
-		p.evidence.others = append(p.evidence.others, s.left.tables()...)
-		if s.copy {
-			for i := range s.db.Tables {
-				p.evidence.others = append(p.evidence.others, &s.db.Tables[i])
+		if !s.copy {
+			p.evidence.describe(s.owner, s.left.tables()...)
+			continue
+		}
+		p.evidence.describe(-1, s.left.tables()...)
+		for i := range s.db.Tables {
+			// Of a table its database has a copy speaks for that one alone.
+			t, of := &s.db.Tables[i], -1
+			if !s.alike && slices.ContainsFunc(l.find(t.Name), func(at tableAt) bool { return at.db == s.owner }) {
+				of = s.owner
 			}
+			p.evidence.describe(of, t)
 		}
 	}
 	for i := range folders {
@@ -100,13 +109,13 @@ func (p *project) databases() (dbs []Database, queries []*sqlFile, err error) {
 				return s
 			})
 			for i := range back.db.Tables {
-				p.evidence.others = append(p.evidence.others, &back.db.Tables[i])
+				p.evidence.describe(-1, &back.db.Tables[i])
 			}
-			p.evidence.others = append(p.evidence.others, back.left.tables()...)
+			p.evidence.describe(-1, back.left.tables()...)
 		}
 	}
 	for _, pkg := range p.packages {
-		p.evidence.others = append(p.evidence.others, pkg.backs...)
+		p.evidence.describe(-1, pkg.backs...)
 	}
 	for _, f := range queries {
 		if f.changes && !p.stopped() {
@@ -119,8 +128,8 @@ func (p *project) databases() (dbs []Database, queries []*sqlFile, err error) {
 			if f.drops {
 				change.left = l.clears(change.left)
 			}
-			l.place(change.left, -1)
-			p.evidence.others = append(p.evidence.others, change.left.tables()...)
+			l.place(change)
+			p.evidence.describe(-1, change.left.tables()...)
 			l.anyOf(change)
 		}
 	}

@@ -211,6 +211,7 @@ type source struct {
 	// owner is the database it became, or is a copy of; -1 for none.
 	owner int
 	copy  bool
+	alike bool // it may as well be a copy of another one
 }
 
 // tableAt is a table of a database.
@@ -228,6 +229,8 @@ type lookup struct {
 	last    map[string]map[string][]tableAt // by the last part of the name, made when it is asked for
 	indexes map[string][]tableAt            // so is this
 	schemas map[string][]tableAt
+	// joined is which of the first databases, the histories, are one.
+	joined *histories
 }
 
 func (p *project) newLookup() *lookup {
@@ -375,7 +378,9 @@ func (l *lookup) takeIn(sources []*source) {
 		for of := range l.dbs {
 			n, together := shared[of], sharedFolders(s.db.ID, l.dbs[of].ID)
 			if n > 0 && 2*n >= tables && (n > most || n == most && together > near) {
-				s.owner, most, near = of, n, together
+				s.owner, most, near, s.alike = of, n, together, false
+			} else if n > 0 && n == most && together == near {
+				s.alike = true
 			}
 		}
 		if s.copy = s.owner >= 0; !s.copy {
@@ -438,14 +443,22 @@ func (l *lookup) anyOf(s *source) {
 }
 
 // place says of the tables a source changes and does not make that they are
-// changed there; when that runs is not known.
-func (l *lookup) place(left elsewhere, owner int) {
+// changed there; when that runs is not known. A history changes only its own
+// database, see histories.
+func (l *lookup) place(s *source) {
+	left, owner := s.left, s.owner
+	near := func(found []tableAt) []tableAt {
+		if s.copy || !slices.ContainsFunc(found, func(at tableAt) bool { return l.joined.apart(owner, at.db) }) {
+			return found
+		}
+		return slices.DeleteFunc(slices.Clone(found), func(at tableAt) bool { return l.joined.apart(owner, at.db) })
+	}
 	for i := range left.changed {
 		c := &left.changed[i]
 		if l.p.err != nil {
 			return
 		}
-		found := l.findAny(c.Name)
+		found := near(l.findAny(c.Name))
 		for _, at := range found {
 			if hasMore(l.dbs[at.db].Dialect, &c.Table, at.table) {
 				at.table.partialAt(WhyUnplaced, &c.At)
@@ -466,7 +479,7 @@ func (l *lookup) place(left elsewhere, owner int) {
 		if l.p.err != nil {
 			return
 		}
-		found := l.findDropped(*g)
+		found := near(l.findDropped(*g))
 		for _, at := range found {
 			if left.cleared[at.db] {
 				continue
@@ -474,7 +487,7 @@ func (l *lookup) place(left elsewhere, owner int) {
 			at.table.partialAt(WhyUnplaced, &g.at)
 		}
 		if g.to != "" { // and nobody knows what comes in its place
-			for _, at := range l.findAny(g.to) {
+			for _, at := range near(l.findAny(g.to)) {
 				at.table.partialAt(WhyUnplaced, &g.at)
 			}
 		}

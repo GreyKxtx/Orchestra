@@ -37,6 +37,12 @@
 // schema that makes them, a dump or the strings of a package, when one is
 // nearest and no other folder goes on from it as well: the two are one database.
 //
+// Two folders of migrations are two databases, as each service of a repository
+// may have a table users. What one of them says of a table counts for the other
+// only with a sign that they are one: it changes, drops or links to a table that
+// it never makes and the other makes, or Flyway goes through both. See
+// histories.
+//
 // A table is whole only when every change to it that was seen was run in a known
 // order. One that stands anywhere else, or in what may be a way back by its name
 // and has no step beside it of its number and name, makes the table partial, and
@@ -152,6 +158,9 @@
 //     makes the table do not drop it: as a rule they clear the way for it.
 //   - What a project's migrations no longer make is taken for lost, although it
 //     may be the dump beside them that is old.
+//   - One database whose migrations lie in two folders without such a sign is
+//     taken for two. A text that is not run, or that may change any table, still
+//     speaks of the databases of all the services.
 //   - Of two databases with the same tables, as one schema for two servers, no
 //     query says which it is for: all of them are to be looked at.
 //   - Of the types of a project's own only an enum of PostgreSQL is taken for a

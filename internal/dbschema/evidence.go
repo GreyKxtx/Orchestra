@@ -479,8 +479,22 @@ type evidence struct {
 	silent         map[int]unread // by database
 	// others is what is described and is in no database: what copies say, what
 	// is not placed, what undoes something by its name alone.
-	others []*Table
-	named  map[string][]*Table // others, and the tables of all databases, by the last part of the name
+	others []described
+	named  map[string][]described // others, and the tables of all databases, by the last part of the name
+	joined *histories
+}
+
+// described is a table as some place has it. of is the history it speaks of, -1
+// where that is not known.
+type described struct {
+	*Table
+	of int
+}
+
+func (e *evidence) describe(of int, tables ...*Table) {
+	for _, t := range tables {
+		e.others = append(e.others, described{t, of})
+	}
 }
 
 func newEvidence() *evidence {
@@ -557,15 +571,16 @@ func lastName(name string) string {
 
 // described gives the other tables of the name of a table, whatever schema
 // they are in.
-func (e *evidence) described(name string) []*Table {
+func (e *evidence) described(name string) []described {
 	if e.named == nil {
-		e.named = map[string][]*Table{}
+		e.named = map[string][]described{}
 		for _, t := range e.others {
 			e.named[lastName(t.Name)] = append(e.named[lastName(t.Name)], t)
 		}
 		for i := range e.dbs {
+			of := e.joined.of(&e.dbs[i])
 			for k := range e.dbs[i].Tables {
-				t := &e.dbs[i].Tables[k]
+				t := described{&e.dbs[i].Tables[k], of}
 				e.named[lastName(t.Name)] = append(e.named[lastName(t.Name)], t)
 			}
 		}
@@ -590,10 +605,14 @@ func (e *evidence) about(db int, t *Table, words map[string]*Place, lacks []stri
 	if at != nil {
 		return &unread{WhyUnplaced, at}
 	}
+	of := e.joined.of(&e.dbs[db])
 	for _, other := range e.described(t.Name) {
+		if e.joined.apart(of, other.of) {
+			continue
+		}
 		// What is done to it elsewhere was told to every table of its name.
 		unknown := !other.Whole && other.Why != WhyUnplaced && other.Why != WhyDump
-		if other != t && (unknown || has(other)) {
+		if other.Table != t && (unknown || has(other.Table)) {
 			if at = other.WhyAt; at == nil {
 				at = &other.At
 			}
