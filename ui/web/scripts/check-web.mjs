@@ -17,7 +17,7 @@ import path from "path";
 import { fileURLToPath } from "url";
 import { catalogueKeys, markupKeys } from "../../vscode/scripts/i18n-keys.mjs";
 import { sharedDir, sharedSource } from "../../vscode/scripts/shared-source.mjs";
-import { PAIRS, contrast, themeBlocks, cssRules, fadedSelectors, FADED } from "./contrast.mjs";
+import { PAIRS, contrast, themeBlocks, cssRules, fadedSelectors, FADED, terminalProblems, termSelection } from "./contrast.mjs";
 import { iconNames, iconCallSites, strayIconSvgs } from "../../vscode/scripts/icon-names.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -544,38 +544,21 @@ const drawn = [
   else console.log("ok   the chosen row of a menu has a bar of its own");
 }
 
-// 14. The terminal's black and white are also its ground and its text, so
-// what a program prints in them takes its colour from what it stands on.
+// 14. The terminal has colours of its own and a program prints any of them on
+// any other. What has to read is measured as the page draws it, its own rules
+// on top of the theme (contrast.mjs).
 {
   const panel = cssRules(drawn.find((sheet) => sheet.name.endsWith("panel.css")).css);
   const { dark, light } = themeBlocks(path.join(repo, "ui", "vscode", "media", "tokens.css"));
-  const plain = ':not([class*="xterm-fg-"])';
-  const bare = ':not([class*="xterm-bg-"])';
-  // [cell, the ground it stands on, the least contrast allowed]
-  const cells = [
-    [".xterm-fg-0" + bare, "--card", 4.5],
-    [".xterm-fg-257" + bare, "--input", 3], // inverted text, selected
-    ...[7, 15, 257].flatMap((g) => [".xterm-fg-0", plain].map((f) => [`.xterm-bg-${g}${f}`, "--foreground", 3])),
-    ...[".xterm-fg-7", ".xterm-fg-15", ".xterm-fg-257", plain].map((f) => [".xterm-bg-0" + f, "--term-black", 3]),
-  ];
+  const selection = termSelection(fs.readFileSync(path.join(root, "src", "78-workspace.js"), "utf8"));
   let clean = true;
-  for (const [cell, ground, least] of cells) {
-    const rule = panel.find((r) => r.selectors.includes(".desk-console .xterm-rows " + cell));
-    const front = rule && (rule.body.match(/(?:^|[;\s])color\s*:\s*var\((--[\w-]+)\)/) || [])[1];
-    if (!front) {
+  for (const [theme, colours] of Object.entries({ dark, light })) {
+    for (const [fg, bg, got] of terminalProblems(panel, colours, selection)) {
       clean = false;
-      fail(`panel.css gives ${cell} no colour of its own`);
-      continue;
-    }
-    for (const [theme, colours] of Object.entries({ dark, light })) {
-      const got = contrast(colours[front], colours[ground]);
-      if (got < least) {
-        clean = false;
-        fail(`terminal, ${theme}: ${cell} is ${got.toFixed(2)}:1, at least ${least}:1 is needed`);
-      }
+      fail(`terminal, ${theme}: ${fg} on ${bg} is ${got}:1, at least 4.5:1 is needed`);
     }
   }
-  if (clean) console.log("ok   black and white in the terminal read on its ground and on each other");
+  if (clean) console.log("ok   the terminal's colours read on its ground and what is printed on them reads on them");
 }
 
 if (failures > 0) {

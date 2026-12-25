@@ -34,10 +34,33 @@
 .browser-stage {
   flex: 1 1 auto;
   min-height: 0;
+  overflow: hidden;
   background: var(--bg);
   /* While a menu is open over it, the page leaves its picture here. */
   background-size: 100% 100%;
   background-repeat: no-repeat;
+}
+
+/* Before there is a page. */
+.browser-empty {
+  margin: 16px;
+  padding: 32px 16px;
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+  text-align: center;
+}
+
+.browser-empty strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.browser-empty p {
+  max-width: 380px;
+  margin: 6px auto 0;
+  color: var(--muted-foreground);
+  font-size: 13px;
 }
 
 .browser-url {
@@ -69,23 +92,19 @@
   background: var(--fg);
 }
 
-/* The ⋯ menu: the panel's own settings, where a browser keeps them. */
-.browser-menu-wrap {
-  position: relative;
-  flex: 0 0 auto;
-}
-
+/* The toolbar's menus, placed by the UI kit (rail.css, .ui-popup), and the
+   list under the address. */
 .browser-menu {
-  position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
-  z-index: 40;
   min-width: 260px;
   padding: 6px;
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--surface);
   box-shadow: var(--menu-shadow);
+}
+
+.browser-links {
+  max-width: min(420px, 90vw);
 }
 
 .browser-menu-item {
@@ -143,7 +162,7 @@
 }
 
 .browser-menu-select {
-  max-width: 150px;
+  max-width: 190px;
   padding: 3px 6px;
   border: 1px solid var(--border);
   border-radius: 6px;
@@ -163,6 +182,8 @@
 }
 
 .browser-suggest {
+  position: absolute;
+  z-index: 40;
   top: calc(100% + 4px);
   left: 0;
   right: 0;
@@ -195,14 +216,6 @@
   white-space: nowrap;
   font-size: 12px;
   color: var(--muted-foreground);
-}
-
-/* The saved links open under their own button, on the left of the bar. */
-.browser-menu-left {
-  left: 0;
-  right: auto;
-  max-height: 60vh;
-  overflow: auto;
 }
 
 .browser-link-row {
@@ -330,27 +343,38 @@
 .desk-terminal { flex:1 1 auto; min-height:0; min-width:0; display:flex; flex-direction:column; background:var(--card); color:var(--fg); }
 .desk-bar { display:flex; align-items:center; padding:3px 12px; border-bottom:1px solid var(--border); }
 .desk-bar strong { font-size:12px; font-weight:500; margin-right:auto; }
-.desk-console { flex:1; min-height:0; padding:8px 0 5px 14px; overflow:hidden; }
-.desk-console .xterm { height:100%; }
+.desk-console { flex:1; min-height:0; overflow:hidden; }
+/* The room round the text is the terminal's own: FitAddon counts the box's
+   padding as room for rows and takes off only this one. */
+.desk-console .xterm { box-sizing:border-box; height:100%; padding:12px 0 5px 14px; }
 .desk-console .xterm-viewport { scrollbar-width:thin; }
-/* The terminal's black is its ground in the dark theme and its white is its
-   text in both, so these cells take their colour from what they stand on.
-   xterm.js names a cell's colours in its classes: 0 is black, 7 and 15 are
-   white, 257 is the ground and the text changed over; a selected cell has no
-   xterm-bg-. The .xterm-rows outweighs xterm.js's rule for dim text and leaves
-   the cursor its own. */
-.desk-console .xterm-rows .xterm-fg-0:not([class*="xterm-bg-"]),
-.desk-console .xterm-rows .xterm-fg-257:not([class*="xterm-bg-"]) { color:var(--term-black-text); }
-.desk-console .xterm-rows .xterm-bg-7.xterm-fg-0,
-.desk-console .xterm-rows .xterm-bg-7:not([class*="xterm-fg-"]),
-.desk-console .xterm-rows .xterm-bg-15.xterm-fg-0,
-.desk-console .xterm-rows .xterm-bg-15:not([class*="xterm-fg-"]),
-.desk-console .xterm-rows .xterm-bg-257.xterm-fg-0,
-.desk-console .xterm-rows .xterm-bg-257:not([class*="xterm-fg-"]) { color:var(--card); }
-.desk-console .xterm-rows .xterm-bg-0.xterm-fg-7,
-.desk-console .xterm-rows .xterm-bg-0.xterm-fg-15,
-.desk-console .xterm-rows .xterm-bg-0.xterm-fg-257,
-.desk-console .xterm-rows .xterm-bg-0:not([class*="xterm-fg-"]) { color:var(--term-on-black); }
+/* A program names its colours as ink and as ground, so any of them may be
+   printed on any other. Where the theme's own would not read, the text takes a
+   colour from what it stands on (--term-*-text and --term-on-* in tokens.css).
+   xterm.js names a cell's colours in its classes: 0-15 are the sixteen, 257 is
+   the ground and the text changed over. A colour of its own (24 bits, a
+   selection) is set on the cell instead and has no class. The .xterm-rows
+   outweighs xterm.js's rule for dim text and leaves the cursor its own.
+   On the terminal's own ground, black is that ground in the dark theme and
+   white in the light one. */
+.desk-console .xterm-rows :is(.xterm-fg-0, .xterm-fg-257):not([class*="xterm-bg-"]):where(:not([style*="background"])) { color:var(--term-black-text); }
+.desk-console .xterm-rows .xterm-fg-7:not([class*="xterm-bg-"]):where(:not([style*="background"])) { color:var(--term-white-text); }
+.desk-console .xterm-rows .xterm-fg-15:not([class*="xterm-bg-"]):where(:not([style*="background"])) { color:var(--term-bright-white-text); }
+/* On black. */
+.desk-console .xterm-rows .xterm-bg-0:not([class*="xterm-fg-"]),
+.desk-console .xterm-rows .xterm-bg-0:is(.xterm-fg-7, .xterm-fg-15, .xterm-fg-257) { color:var(--term-on-black); }
+/* Plain text and white on a colour. */
+.desk-console .xterm-rows :is(.xterm-bg-1, .xterm-bg-2, .xterm-bg-3, .xterm-bg-4, .xterm-bg-5, .xterm-bg-6, .xterm-bg-8, .xterm-bg-9, .xterm-bg-10, .xterm-bg-11, .xterm-bg-12, .xterm-bg-13, .xterm-bg-14):not([class*="xterm-fg-"]),
+.desk-console .xterm-rows :is(.xterm-bg-1, .xterm-bg-2, .xterm-bg-3, .xterm-bg-4, .xterm-bg-5, .xterm-bg-6, .xterm-bg-8, .xterm-bg-9, .xterm-bg-10, .xterm-bg-11, .xterm-bg-12, .xterm-bg-13, .xterm-bg-14):is(.xterm-fg-7, .xterm-fg-15) { color:var(--term-on-colour); }
+/* Plain text and black on white. */
+.desk-console .xterm-rows :is(.xterm-bg-7, .xterm-bg-15):not([class*="xterm-fg-"]),
+.desk-console .xterm-rows :is(.xterm-bg-7, .xterm-bg-15):is(.xterm-fg-0, .xterm-fg-257),
+/* The two whites on each other. */
+.desk-console .xterm-rows .xterm-bg-7.xterm-fg-15,
+.desk-console .xterm-rows .xterm-bg-15.xterm-fg-7 { color:var(--term-on-white); }
+/* On the two changed over. */
+.desk-console .xterm-rows .xterm-bg-257:not([class*="xterm-fg-"]),
+.desk-console .xterm-rows .xterm-bg-257:is(.xterm-fg-0, .xterm-fg-7, .xterm-fg-15) { color:var(--card); }
 @media (prefers-reduced-motion:no-preference) {
   .wf-code { animation:desk-slide .19s ease-out; }
   .desk-patch:not([hidden]) { animation:desk-arrive .22s cubic-bezier(.2,.75,.3,1); }
@@ -379,9 +403,9 @@
 .desk-shell-label { margin-right:auto; display:flex; align-items:center; gap:9px; min-width:0; }
 .desk-shell-label strong { font-size:13px; font-weight:550; }
 .desk-shell-path { overflow:hidden; text-overflow:ellipsis; color:var(--fg-dim); font-size:13px; white-space:nowrap; }
+.desk-shell-rights { color:var(--fg-dim); font-size:12px; white-space:nowrap; margin-right:8px; }
 .desk-shell-path::before { content:"/"; margin-right:10px; color:var(--fg-dim); }
 .desk-terminal[data-state=live] .desk-shell-label svg { color:var(--success); }
-.desk-console { padding-top:12px; }
 @media(prefers-reduced-motion:no-preference) {
   .wf-tab, .wf-list button:nth-child(-n+12) { animation:studio-open .2s both; }
   .wf-list button:nth-child(n+4):nth-child(-n+12) { animation-delay:25ms; }

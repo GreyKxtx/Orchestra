@@ -151,6 +151,7 @@ export class Element {
   }
   setAttribute(k, v) {
     this.attrs.set(k, String(v));
+    this.ownerDocument.retold(this, k);
   }
   getAttribute(k) {
     return this.attrs.has(k) ? this.attrs.get(k) : null;
@@ -396,11 +397,16 @@ export function miniDocument(markup = "") {
     // The page's own markup is not here, so what it is asked for by id stands
     // for a node of the page.
     isRoot: (node) => node === doc.body || node === doc.documentElement || byId.get(node.id) === node,
-    /** Who watches for nodes that come and go: childList only. */
+    /** Who watches for nodes that come and go, and for attributes that are set. */
     observers: new Map(),
-    mutated(parent) {
+    retold(node, name) {
+      this.mutated(node, name);
+    },
+    mutated(parent, attribute) {
       for (const [observer, seen] of this.observers) {
-        if (observer.queued || !seen.some((s) => s.target === parent || (s.subtree && s.target.contains(parent)))) continue;
+        const watched = (s) => (attribute ? s.filter?.includes(attribute) : s.childList) &&
+          (s.target === parent || (s.subtree && s.target.contains(parent)));
+        if (observer.queued || !seen.some(watched)) continue;
         // After the code that did it has run, as in a browser: a node that was
         // taken out and put back is back by then.
         observer.queued = true;
@@ -470,7 +476,8 @@ export function miniDocument(markup = "") {
       this.fn = fn;
     }
     observe(target, opts = {}) {
-      if (opts.childList) doc.observers.set(this, [...(doc.observers.get(this) || []), { target, subtree: opts.subtree }]);
+      const { childList, subtree, attributeFilter: filter } = opts;
+      if (childList || filter) doc.observers.set(this, [...(doc.observers.get(this) || []), { target, subtree, childList, filter }]);
     }
     disconnect() {
       doc.observers.delete(this);

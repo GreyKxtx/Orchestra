@@ -60,6 +60,16 @@ test("a saved link goes to the front, once, and the list stays bounded", () => {
   assert.equal(many[0].url, "https://x.example/69");
 });
 
+// What the line says of an address that is not kept fits one that is too long
+// and one that carries its own content alike.
+test("an address that cannot be kept says so in words for either reason", async () => {
+  const fs = await import("node:fs");
+  const words = fs.readFileSync(new URL("../../../vscode/media/i18n.js", import.meta.url), "utf8");
+  const said = [...words.matchAll(/"browser\.link_unkept": "([^"]*)"/g)].map((m) => m[1]);
+  assert.equal(said.length, 2);
+  for (const text of said) assert.doesNotMatch(text, /long|длинн/i);
+});
+
 // The bar offers what was saved on purpose before where the user merely
 // went, and an empty bar offers the most recent of both.
 test("the address bar offers saved links first, then history", () => {
