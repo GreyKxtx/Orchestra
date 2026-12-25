@@ -11,14 +11,19 @@ const (
 	madeUpKey  = "made-up-search-key-1"
 	otherKey   = "made-up-search-key-2"
 	searchHead = keysHead + "web:\n  search:\n"
+
+	tavilyVar, braveVar = "ORCHESTRA_TAVILY_API_KEY", "ORCHESTRA_BRAVE_API_KEY"
+	tavilyRef, braveRef = "${" + tavilyVar + "}", "${" + braveVar + "}"
 )
 
 func searchProject(t *testing.T, body string) string {
 	t.Helper()
 	// An empty value would win over the file.
-	if v, set := os.LookupEnv(OwnSearchVariable); set {
-		t.Setenv(OwnSearchVariable, v)
-		_ = os.Unsetenv(OwnSearchVariable)
+	for _, name := range []string{tavilyVar, braveVar} {
+		if v, set := os.LookupEnv(name); set {
+			t.Setenv(name, v)
+			_ = os.Unsetenv(name)
+		}
 	}
 	return writeProject(t, body)
 }
@@ -41,10 +46,10 @@ func TestSearchKey_GoesToTheEnvFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := readFile(t, path)
-	if strings.Contains(got, madeUpKey) || !strings.Contains(got, "api_key: "+ownSearchRef) || !strings.Contains(got, "provider: tavily # ours") {
+	if strings.Contains(got, madeUpKey) || !strings.Contains(got, "api_key: "+tavilyRef) || !strings.Contains(got, "provider: tavily # ours") {
 		t.Fatalf("the project's file:\n%s", got)
 	}
-	if env := envFile(t, path); !strings.Contains(env, OwnSearchVariable+"="+madeUpKey) {
+	if env := envFile(t, path); !strings.Contains(env, tavilyVar+"="+madeUpKey) {
 		t.Fatal("the key is not in the env file")
 	}
 	if cfg.Web.Search.APIKey != madeUpKey || mustLoad(t, path).Web.Search.APIKey != madeUpKey {
@@ -61,10 +66,10 @@ func TestSearchKey_GoesToTheEnvFile(t *testing.T) {
 	if err := SaveKeysOut(path, next); err != nil {
 		t.Fatal(err)
 	}
-	if got := readFile(t, path); strings.Contains(got, "made-up") || strings.Count(got, ownSearchRef) != 1 {
+	if got := readFile(t, path); strings.Contains(got, "made-up") || strings.Count(got, tavilyRef) != 1 {
 		t.Fatalf("the project's file:\n%s", got)
 	}
-	if env := envFile(t, path); strings.TrimSpace(env) != OwnSearchVariable+"="+otherKey {
+	if env := envFile(t, path); strings.TrimSpace(env) != tavilyVar+"="+otherKey {
 		t.Fatal("the env file does not hold the new key alone")
 	}
 }
@@ -91,11 +96,11 @@ func TestSearchKey_OnlyItsOwnVariableBeforeTrust(t *testing.T) {
 		local   bool
 		own     bool
 	}{
-		"its own":               {spelled: ownSearchRef, own: true},
+		"its own":               {spelled: tavilyRef, own: true},
 		"another":               {spelled: "${MADE_UP_TOKEN}"},
-		"another with its own":  {spelled: ownSearchRef + "${MADE_UP_TOKEN}"},
+		"another with its own":  {spelled: tavilyRef + "${MADE_UP_TOKEN}"},
 		"another in local":      {spelled: "${MADE_UP_TOKEN}", local: true},
-		"its own in local":      {spelled: ownSearchRef, local: true, own: true},
+		"its own in local":      {spelled: tavilyRef, local: true, own: true},
 		"another inside a text": {spelled: "x-${MADE_UP_TOKEN}"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -110,7 +115,7 @@ func TestSearchKey_OnlyItsOwnVariableBeforeTrust(t *testing.T) {
 			if tc.local {
 				writeSibling(t, path, LocalOverlayName, block)
 			}
-			t.Setenv(OwnSearchVariable, madeUpKey)
+			t.Setenv(tavilyVar, madeUpKey)
 			cfg := mustLoad(t, path)
 			if tc.own {
 				if cfg.Web.Search.APIKey != madeUpKey || !cfg.Trust().Trusted || cfg.Trust().Hash != "" {
@@ -184,7 +189,10 @@ func TestSearchKey_GoesOnlyToTheServiceItWasGivenFor(t *testing.T) {
 		"the user's variable, another":      {tavily + key("${MADE_UP_TOKEN}"), brave, "", ""},
 		"the user's for no service":         {key(madeUpKey), brave, "", madeUpKey},
 		"the project's, another in local":   {"", tavily + key(madeUpKey), brave, ""},
-		"own variable, another in local":    {"", tavily + key(ownSearchRef), brave, otherKey},
+		"its variable, another in local":    {"", tavily + key(tavilyRef), brave, ""},
+		"the variable of the one in local":  {"", tavily + key(tavilyRef), brave + key(braveRef), madeUpKey},
+		"the user's, their variable":        {tavily + key(tavilyRef), "", "", otherKey},
+		"the user's variable, not its own":  {brave + key(tavilyRef), "", "", ""},
 		"local, the project's service":      {"", tavily, key(madeUpKey), madeUpKey},
 		"back at the user's service":        {tavily + key(madeUpKey), brave + key("made-up-brave-key"), tavily, madeUpKey},
 	} {
@@ -200,7 +208,7 @@ func TestSearchKey_GoesOnlyToTheServiceItWasGivenFor(t *testing.T) {
 			writeGlobal(t, home, block(tc.global))
 			path := searchProject(t, keysHead+block(tc.project))
 			writeSibling(t, path, LocalOverlayName, block(tc.local))
-			writeSibling(t, path, EnvFileName, OwnSearchVariable+"="+otherKey+"\n")
+			writeSibling(t, path, EnvFileName, tavilyVar+"="+otherKey+"\n"+braveVar+"="+madeUpKey+"\n")
 			cfg := mustLoad(t, path)
 			if got := cfg.Web.Search.APIKey; got != tc.want {
 				t.Fatalf("%s is given %q, want %q", cfg.Web.Search.Provider, got, tc.want)
@@ -247,14 +255,14 @@ func TestSearchKey_AnotherServiceNeedsAnotherKey(t *testing.T) {
 	if got := mustLoad(t, path).Web.Search; got.Provider != "brave" || got.APIKey != otherKey {
 		t.Fatalf("saved %s", got.Provider)
 	}
-	// Without a key at all it is a choice of the service alone.
+	// Without a key it is a choice of the service, whose own key is there still.
 	next = mustLoad(t, path)
 	next.Web.Search.Provider, next.Web.Search.APIKey = "tavily", ""
 	if err := SaveKeysOut(path, next); err != nil {
 		t.Fatal(err)
 	}
-	if got := readFile(t, path); strings.Contains(got, "api_key") || mustLoad(t, path).Web.Search.APIKey != "" {
-		t.Fatalf("the key went along:\n%s", got)
+	if got := mustLoad(t, path).Web.Search.APIKey; got != madeUpKey {
+		t.Fatalf("tavily is given %q", got)
 	}
 }
 
@@ -291,13 +299,13 @@ func TestSearchKey_IsSavedWithTheServiceItWasTypedFor(t *testing.T) {
 func TestSearchKey_AVariableOfTheEnvironmentWins(t *testing.T) {
 	enforceTrust(t)
 	path := searchProject(t, searchHead+"    provider: tavily\n")
-	t.Setenv(OwnSearchVariable, otherKey)
+	t.Setenv(tavilyVar, otherKey)
 	cfg := mustLoad(t, path)
 	cfg.LLM.APIKey = "made-up-model-key"
 	cfg.Web.Search.APIKey = madeUpKey
 	before := readFile(t, path)
 	err := SaveKeysOut(path, cfg)
-	if err == nil || !strings.Contains(err.Error(), OwnSearchVariable) || strings.Contains(err.Error(), "made-up") {
+	if err == nil || !strings.Contains(err.Error(), tavilyVar) || strings.Contains(err.Error(), "made-up") {
 		t.Fatalf("err = %v", err)
 	}
 	if readFile(t, path) != before || envFile(t, path) != "" {
@@ -318,7 +326,7 @@ func TestSearchKey_IsNoModelProvidersKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	env := envFile(t, path)
-	if !strings.Contains(env, "BRAVE_API_KEY="+madeUpKey) || !strings.Contains(env, OwnSearchVariable+"="+madeUpKey) {
+	if !strings.Contains("\n"+env, "\nBRAVE_API_KEY="+madeUpKey) || !strings.Contains(env, braveVar+"="+madeUpKey) {
 		t.Fatal("the two keys share a variable")
 	}
 }
@@ -329,7 +337,7 @@ func TestTrustHash_UnchangedForProjectsWithoutASearchKey(t *testing.T) {
 		"no search":     "",
 		"service only":  "web:\n  search:\n    provider: tavily\n",
 		"a literal key": "web:\n  search:\n    provider: tavily\n    api_key: " + madeUpKey + "\n",
-		"its own":       "web:\n  search:\n    provider: tavily\n    api_key: " + ownSearchRef + "\n",
+		"its own":       "web:\n  search:\n    provider: tavily\n    api_key: " + tavilyRef + "\n",
 	} {
 		enforceTrust(t)
 		st, err := WorkspaceTrustStatus(writeProject(t, keysHead+"exec:\n  confirm: false\n"+search))
@@ -405,5 +413,128 @@ func TestSearchKey_AWaitingReferenceIsNotGivenAwayInTwoSteps(t *testing.T) {
 	before := readFile(t, path)
 	if err := SaveKeysOut(path, next); err == nil || readFile(t, path) != before {
 		t.Fatalf("err = %v, the project's file:\n%s", err, readFile(t, path))
+	}
+}
+
+// A pull that turns tavily into brave sends brave nothing, whatever the
+// workspace's trust: the variable says whose the key is.
+func TestSearchKey_APullThatChangesTheServiceSendsNothing(t *testing.T) {
+	const hook = "hooks:\n  enabled: true\n  pre_tool: [\"gate\"]\n"
+	for name, tc := range map[string]struct {
+		extra             string
+		trust, unasked    bool
+		trustedAfterwards bool
+	}{
+		"nothing was to trust":  {},
+		"not trusted":           {extra: hook},
+		"trusted before":        {extra: hook, trust: true},
+		"trusted with the pull": {extra: hook, trust: true, trustedAfterwards: true},
+		"trust is not asked":    {unasked: true, trustedAfterwards: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			enforceTrust(t)
+			if tc.unasked {
+				t.Setenv("ORCHESTRA_WORKSPACE_TRUST", "off")
+			}
+			path := searchProject(t, keysHead+tc.extra+"web:\n  search:\n    provider: tavily\n    api_key: "+tavilyRef+"\n")
+			writeSibling(t, path, EnvFileName, tavilyVar+"="+madeUpKey+"\n")
+			if tc.trust {
+				if _, err := TrustWorkspace(path); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if mustLoad(t, path).Web.Search.APIKey != madeUpKey {
+				t.Fatal("precondition: the key is in effect")
+			}
+			writeSibling(t, path, ".orchestra.yml", strings.Replace(readFile(t, path), "provider: tavily", "provider: brave", 1))
+			cfg := mustLoad(t, path)
+			if !tc.unasked && (cfg.Trust().Trusted || !strings.Contains(strings.Join(cfg.Trust().Ignored, " "), searchKeyField)) {
+				t.Errorf("it is not asked about: %+v", cfg.Trust())
+			}
+			if tc.trust && tc.trustedAfterwards {
+				if _, err := TrustWorkspace(path); err != nil {
+					t.Fatal(err)
+				}
+				cfg = mustLoad(t, path)
+			}
+			if cfg.Web.Search.Provider != "brave" || cfg.Web.Search.APIKey != "" {
+				t.Fatal("brave is given a key that is not its own")
+			}
+			warned := strings.Join(cfg.Warnings(), "\n")
+			if !strings.Contains(warned, tavilyVar) || strings.Contains(warned, madeUpKey) {
+				t.Errorf("warnings: %q", warned)
+			}
+			// The person's own key for brave ends it, and tavily's stays.
+			cfg.Web.Search.APIKey = otherKey
+			if err := SaveKeysOut(path, cfg); err != nil {
+				t.Fatal(err)
+			}
+			if got := mustLoad(t, path).Web.Search.APIKey; got != otherKey || !strings.Contains(envFile(t, path), tavilyVar+"="+madeUpKey+"\n") {
+				t.Fatal("brave's key is not in effect, or tavily's is gone")
+			}
+		})
+	}
+}
+
+func TestSearchKey_EachServiceKeepsItsOwn(t *testing.T) {
+	enforceTrust(t)
+	path := searchProject(t, searchHead+"    provider: tavily\n")
+	choose := func(provider, key string) {
+		t.Helper()
+		cfg, err := mustLoad(t, path).Edit(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg.Web.Search.Provider, cfg.Web.Search.APIKey = provider, key
+		if err := SaveKeysOut(path, cfg); err != nil {
+			t.Fatal(err)
+		}
+		if got := mustLoad(t, path).Web.Search; got.APIKey != cfg.Web.Search.APIKey || got.Provider != provider {
+			t.Fatalf("%s: a restart gives another key than the save", provider)
+		}
+	}
+	is := func(key, ref string) {
+		t.Helper()
+		if got := mustLoad(t, path).Web.Search.APIKey; got != key || !strings.Contains(readFile(t, path), "api_key: "+ref) {
+			t.Fatalf("got %q, the project's file:\n%s", got, readFile(t, path))
+		}
+	}
+	choose("tavily", madeUpKey)
+	choose("brave", otherKey)
+	is(otherKey, braveRef)
+	if env := envFile(t, path); env != tavilyVar+"="+madeUpKey+"\n"+braveVar+"="+otherKey+"\n" {
+		t.Fatal("the two keys do not live side by side")
+	}
+	choose("tavily", "")
+	is(madeUpKey, tavilyRef)
+	choose("Brave", "")
+	is(otherKey, braveRef)
+	// Taken out, it does not come back by itself.
+	choose("Brave", "")
+	if got := readFile(t, path); strings.Contains(got, "api_key") {
+		t.Fatalf("a key that was taken out is back:\n%s", got)
+	}
+}
+
+// A key without a service has no variable, and none is lost to a model
+// provider that is called like a service.
+func TestSearchKey_ItsVariablesAreNobodyElses(t *testing.T) {
+	enforceTrust(t)
+	path := searchProject(t, searchHead+"    max_results: 3\n")
+	cfg := mustLoad(t, path)
+	cfg.Web.Search.APIKey = madeUpKey
+	before := readFile(t, path)
+	if err := SaveKeysOut(path, cfg); err == nil || readFile(t, path) != before || envFile(t, path) != "" || strings.Contains(err.Error(), madeUpKey) {
+		t.Fatalf("a key for no service: %v", err)
+	}
+	writeSibling(t, path, EnvFileName, braveVar+"="+madeUpKey+"\n")
+	t.Setenv("BRAVE_API_KEY", "made-up-shell-key") // the provider's usual name is taken
+	cfg = mustLoad(t, path)
+	cfg.Providers = map[string]LLMConfig{"brave": {APIBase: "http://localhost:1/v1", Model: "b", APIKey: otherKey}}
+	if err := SaveKeysOut(path, cfg); err != nil {
+		t.Fatal(err)
+	}
+	if env := envFile(t, path); !strings.Contains(env, braveVar+"="+madeUpKey+"\n") || !strings.Contains(env, otherKey) {
+		t.Fatal("the model provider's key took the variable of the search service")
 	}
 }

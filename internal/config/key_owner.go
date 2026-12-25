@@ -387,6 +387,10 @@ func (c *ProjectConfig) variableFree(name string, f keyField) bool {
 	if v, set := os.LookupEnv(name); set && v != strings.TrimSpace(*f.value) {
 		return false
 	}
+	// A search service's variable may hold its key while another one is in use.
+	if f.name != searchKeyField && searchVariableOf(name) != "" {
+		return false
+	}
 	free := true
 	_ = c.eachKeyField(func(other keyField) error {
 		if other.name != f.name && EnvRefName(c.envRefs[other.name].literal) == name && *other.value != *f.value {
@@ -405,6 +409,7 @@ func SaveKeysOut(path string, cfg *ProjectConfig) error {
 	unlock := acquireFileLock(path)
 	existing, err := readSavable(path)
 	if err == nil {
+		cfg.takeStoredSearchKey()
 		_, err = planSave(path, existing, cfg.Clone())
 	}
 	unlock()

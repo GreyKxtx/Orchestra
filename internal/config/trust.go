@@ -366,6 +366,9 @@ func (l configLayers) evaluateTrust() (trustGate, error) {
 	for _, layer := range []map[string]any{l.project, l.local} {
 		g.trust.Ignored = append(g.trust.Ignored, ignoredNames(layer, l.global)...)
 	}
+	if len(l.searchSlice()) > 0 {
+		g.trust.Ignored = append(g.trust.Ignored, searchKeyField+" (it reads a variable that is not its service's)")
+	}
 	for block := range scope.endpoints {
 		g.trust.Ignored = append(g.trust.Ignored, ignoredName(block, scope.settings[block]))
 	}
@@ -527,9 +530,6 @@ func ignoredNames(m, global map[string]any) []string {
 	}
 	for block := range endpointKeys(m, global) {
 		out = append(out, ignoredName(block, "api_key"))
-	}
-	if foreignSearchRef(m) != "" {
-		out = append(out, searchKeyField+" (it reads another variable than "+OwnSearchVariable+")")
 	}
 	return out
 }

@@ -619,6 +619,9 @@ type ProjectConfig struct {
 	// mcpJSONNames are the servers Load found in .mcp.json: that file's, so
 	// Save leaves them out even if the file has changed since.
 	mcpJSONNames map[string]bool
+	// searchLeftOut is the variable of another search service that the search
+	// key was read from (keepSearchKey).
+	searchLeftOut string
 	// addedDenies are the exec.deny entries Load took from the layers the
 	// project's list would have replaced (keepDenies); not the project's, so
 	// Save leaves them out.
