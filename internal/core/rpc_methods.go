@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/orchestra/orchestra/internal/tools/web"
+	"github.com/orchestra/orchestra/protocol/jsonrpc"
 	"github.com/orchestra/orchestra/protocol/wire"
 )
 
@@ -101,7 +102,13 @@ var rpcMethods = map[string]rpcMethod{
 			p.PermissionRequester = &rpcPermissionRequester{requestFn: h.requester}
 			p.QuestionAsker = h.questionAskerForRun()
 		}
-		return h.core.SessionMessage(h.panelCtx(ctx, p.BrowserPanel, p.AllowBrowserDrive, p.AllowBrowserEval), p)
+		var canResume *bool // nil: no turn began
+		p.OnFailure = func(can bool) { canResume = &can }
+		res, err := h.core.SessionMessage(h.panelCtx(ctx, p.BrowserPanel, p.AllowBrowserDrive, p.AllowBrowserEval), p)
+		if err != nil && canResume != nil {
+			return nil, jsonrpc.WithData(err, "can_resume", *canResume)
+		}
+		return res, err
 	}),
 	wire.MethodSessionHistory: serve(func(_ context.Context, h *RPCHandler, p SessionHistoryParams) (any, error) {
 		return h.core.SessionHistory(p)

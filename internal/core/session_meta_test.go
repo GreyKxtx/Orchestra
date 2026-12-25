@@ -176,8 +176,9 @@ func TestSessionList_SaysWhatEachChatIsDoing(t *testing.T) {
 	}
 }
 
-// The core dies while the model thinks about its first answer: no step, so no
-// checkpoint. The event log has the turn's beginning.
+// The core dies while the model thinks about its first answer, and the turn's
+// checkpoint could not be written, or an older core wrote none. The event log
+// has the turn's beginning.
 func TestSessionList_InterruptedBeforeTheFirstStep(t *testing.T) {
 	h := newHold()
 	c, root := recordCore(t, &scriptedLLM{steps: []step{{text: "hm", hold: h}}})
@@ -187,8 +188,8 @@ func TestSessionList_InterruptedBeforeTheFirstStep(t *testing.T) {
 	crashed := killed(t, root)
 	stop()
 	<-done
-	if entries, _ := os.ReadDir(checkpoint.Dir(crashed)); len(entries) != 0 {
-		t.Fatalf("setup: the turn has a checkpoint already: %v", entries)
+	if err := os.RemoveAll(checkpoint.Dir(crashed)); err != nil {
+		t.Fatal(err)
 	}
 	next, _ := setupInitializedCore(t, crashed, &scriptedLLM{})
 	if got := listed(t, next, sid).Status; got != wire.SessionInterrupted {

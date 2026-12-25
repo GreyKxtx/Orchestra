@@ -24,6 +24,7 @@ import (
 	"github.com/orchestra/orchestra/internal/roles"
 	"github.com/orchestra/orchestra/internal/tools"
 	"github.com/orchestra/orchestra/internal/tools/fs"
+	toolsession "github.com/orchestra/orchestra/internal/tools/session"
 	"github.com/orchestra/orchestra/llm"
 	"github.com/orchestra/orchestra/protocol/schema"
 	"github.com/orchestra/orchestra/protocol/wire"
@@ -1168,7 +1169,7 @@ func (r *TaskRunner) childDone(ctx context.Context, c *childRun, hist []llm.Mess
 	// the runtime, append answers to decisions.md, attach them to the result.
 	// It runs before the relay below: workers used to start on the Lead's
 	// WorkOrders while its blocking questions were still open (ORC-9).
-	taskResult, held := r.relayOpenQuestions(ctx, taskResult)
+	taskResult, held := r.relayOpenQuestions(toolsession.AskingAs(ctx, c.scope.address, c.taskID), taskResult)
 
 	// A Dept Lead that returns batch_workorders[] hands them to the runtime
 	// (spec §3.7, §5.6): the workers are spawned, run and verified here, and

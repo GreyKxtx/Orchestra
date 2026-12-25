@@ -22,7 +22,8 @@
   - `project.check`: в отчёте появились `categories` (восемь оценок из 10), `total`, `checked`, `size` и `shape`. `criteria` и остальные поля прежние.
   - `session.set_meta` меняет название чата, закрепляет его и убирает в архив, в том числе во время хода. Закреплённые и архивные чаты `retention.*` не удаляет.
   - `session.list`: у чата появились `pinned`, `archived`, `status` (`idle` | `running` | `waiting` | `interrupted`) и `has_pending`.
-  - `question/ask`: `kind: "plan"` у вопроса `plan_exit`.
+  - `question/ask`: `kind: "plan"` у вопроса `plan_exit`; `agent` и `task_id` называют подагента, чей это вопрос.
+  - Ошибка `session.message` говорит, можно ли продолжить ход: `data.can_resume`. Checkpoint хода пишется до первого ответа модели, так что продолжить можно и ход, прерванный на первом шаге.
   - `tool.call` с `git.commit` принимает `only: true` — в коммит идут только файлы из `add` (см. `tool.call`).
   - `context_estimate`: в `breakdown` вместо `rules` — `project_doc` и `memory`, вместо `conversation` — `files`, `commands`, `web`, `summary` и `messages`. Часть с незнакомым `key` клиент показывает по её `label`.
   - `session.message` принимает `access` — уровень доступа хода: `ask` | `auto` | `full`. То, что уровень оставляет человеку, приходит в `permission/request` с `kind: "risk"`. Без `access` всё как раньше, и такого вопроса не бывает. Уровень действует и на подагентов, скиллы и проверки хода, а `resume` продолжает ход на более строгом из двух уровней — записанном и присланном; без присланного ход с уровнем идёт на `ask`. `apply` и `patch_path` присылает сам запрос с `resume`. Тот же `access` принимают `skill.invoke` и `workflow.run`. `permission/request` называет подагента, который спрашивает: `agent` и `task_id`.
@@ -880,7 +881,9 @@ Response `result`: `{ "session_id": "...", "saved": true }`
 - `max_invalid_retries` (int, optional)
 - `max_prompt_bytes` (int, optional)
 - `apply_output` / `patch_path` / `profile` — как у `agent.run`
-- `resume` (string, optional; v25+) — продолжить ход этой сессии, который не завершился, с его checkpoint'а: `turn_id` (из ответа `session.message` или `resumable_turn_id` в `session.start`) или `"last"`. Ход — тот, что записан в checkpoint'е: его сообщение, `mode`, `profile`, `apply_output` и лимиты; `content` может быть пустым. Запись может только сдержать ход: согласие (`allow_exec`, `allow_browser`) и `patch_path` берутся из этого запроса, правки пишутся на диск, только если `apply` есть и в записи, и в запросе, а `backup` действует, если он есть хотя бы в одном из них. Уровень доступа — см. `access`. Возвращаются staged-правки и граф задач (как у `agent.run`), агент получает `<resume_notice>`; в чат сессии добавляется системное сообщение о продолжении, а вопрос пользователя — только если крах случился до того, как snapshot сессии его записал. Ход другой сессии или прогон `agent.run` — `InvalidParams`; завершённый ход продолжить нельзя.
+- `resume` (string, optional; v25+) — продолжить ход этой сессии, который не завершился, с его checkpoint'а: `turn_id` (из ответа `session.message` или `resumable_turn_id` в `session.start`) или `"last"`. Ход — тот, что записан в checkpoint'е: его сообщение, `mode`, `profile`, `apply_output` и лимиты; `content` может быть пустым. Запись может только сдержать ход: согласие (`allow_exec`, `allow_browser`) и `patch_path` берутся из этого запроса, правки пишутся на диск, только если `apply` есть и в записи, и в запросе, а `backup` действует, если он есть хотя бы в одном из них. Уровень доступа — см. `access`. Возвращаются staged-правки и граф задач (как у `agent.run`), агент получает `<resume_notice>`; в чат сессии добавляется системное сообщение о продолжении, а вопрос пользователя — только если крах случился до того, как snapshot сессии его записал. Ход другой сессии или прогон `agent.run` — `InvalidParams`; завершённый ход продолжить нельзя. Если в checkpoint'е нет разговора (его писал более старый core, а ход не закончил ни одного шага), он берётся из истории сессии до начала хода; если чат с тех пор ушёл дальше — `InvalidParams`, и история не меняется.
+
+Ошибка хода, который начался (`turn_started` уже был), несёт `data.can_resume` (bool; v29+): есть ли checkpoint, с которого `resume` пойдёт дальше. У отказа до начала хода (сессия занята, нечего продолжать) поля нет; у core до v29 его нет никогда.
 
 Response `result`:
 
@@ -1581,6 +1584,8 @@ Params:
 ```
 
 `kind` (v29) is `"plan"` when the question is `plan_exit`'s — whether to carry out the plan the turn has written — and is absent from every other question.
+
+`agent` and `task_id` (v29) name the subagent whose question it is, as on `permission/request`: a department's open question that the runtime puts to the person. The text of such a question begins with the department in brackets (`[backend] …`), for a client that does not know the fields. Both are absent when the turn's own agent asks.
 
 Expected response (`result`):
 

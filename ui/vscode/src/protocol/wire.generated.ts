@@ -531,6 +531,13 @@ export interface QuestionAsk {
   /** SessionID and TurnID, as on PermissionRequest. */
   session_id?: string;
   turn_id?: string;
+  /**
+   * Agent and TaskID, as on PermissionRequest: the subagent whose question it
+   * is. The question itself may begin with its department in brackets, for a
+   * client that does not know the fields. (ProtocolVersion 29.)
+   */
+  agent?: string;
+  task_id?: string;
 }
 
 /** QuestionItem is one question for the person. */

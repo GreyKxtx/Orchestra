@@ -17,6 +17,7 @@ import (
 	"github.com/orchestra/orchestra/internal/permission"
 	"github.com/orchestra/orchestra/internal/tools"
 	"github.com/orchestra/orchestra/internal/tools/fs"
+	toolsession "github.com/orchestra/orchestra/internal/tools/session"
 	"github.com/orchestra/orchestra/llm"
 	"github.com/orchestra/orchestra/protocol/schema"
 	"github.com/orchestra/orchestra/protocol/wire"
@@ -149,6 +150,7 @@ func RunChild(ctx context.Context, r ChildRun) (out *ChildOutcome, err error) {
 	// A worker on Haiku is measured against Haiku's window, not the main
 	// model's num_ctx.
 	FitWindow(&r.Options, r.Client)
+	ctx = toolsession.AskingAs(ctx, cmp.Or(r.Asker, r.Kind), r.TaskID)
 	if r.Options.Access != "" {
 		r.Options.PermissionRequester = permission.AskingAs(r.Options.PermissionRequester, cmp.Or(r.Asker, r.Kind), r.TaskID)
 	}
