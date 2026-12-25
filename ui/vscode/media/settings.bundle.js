@@ -1172,6 +1172,74 @@
       "set.appear.scale_sub":
         "How large everything is drawn. The automatic setting reads the window's width, which cannot know your monitor's physical size — set it yourself if the guess is wrong for your screen.",
       "set.appear.auto": "Automatic",
+      // The web client's settings window.
+      "st.search": "Search settings",
+      "st.search_none": "Nothing found for “{q}”",
+      "st.scope.all": "All projects",
+      "st.scope.project": "Project",
+      "st.saving": "Saving…",
+      "st.saved": "Saved",
+      "st.saved_next_turn": "Saved — takes effect from the next turn",
+      "st.not_saved": "Not saved: {detail}",
+      "st.no_project": "Open a project to change its settings.",
+      "st.waiting": "Reading the project’s settings…",
+      "st.unchecked": "not checked",
+      "st.confirm_delete": "Delete “{name}”?",
+      "st.group.models": "Models",
+      "st.group.agent": "Agent",
+      "st.group.integrations": "Integrations",
+      "st.group.project": "Project",
+      "st.group.application": "Application",
+      "st.page.roles": "Roles",
+      "st.page.answers": "Model answers",
+      "st.page.instructions": "Instructions",
+      "st.page.mcp": "MCP servers",
+      "st.page.index": "Index",
+      "st.page.trust": "Trust",
+      "st.prov.connected": "Connected",
+      "st.prov.available": "Can be connected",
+      "st.prov.test": "Check connection",
+      "st.prov.checking": "Checking…",
+      "st.prov.check_ok": "Answers, models: {n}",
+      "st.prov.check_failed": "Does not answer: {detail}",
+      "st.prov.not_saved_yet": "The address is not saved yet — press Save.",
+      "st.number.missing": "Not saved: enter a number",
+      "st.number.whole": "Not saved: a whole number from {min}",
+      "st.number.any": "Not saved: a number from {min}",
+      "st.prov.key_saved": "A key is saved — type to replace it",
+      "st.prov.key_saved_hint": "A key is saved. It is not shown.",
+      "st.roles.title": "Roles",
+      "st.roles.to_all": "Use for all roles",
+      "st.tools.fs": "Files",
+      "st.tools.search": "Search and navigation",
+      "st.tools.exec": "Commands",
+      "st.tools.web": "Web",
+      "st.tools.browser": "Browser",
+      "st.tools.lsp": "Language servers",
+      "st.tools.git": "Git",
+      "st.tools.github": "GitHub",
+      "st.tools.session": "Session",
+      "st.tools.tasks": "Tasks and plan",
+      "st.tools.other": "Other",
+      "st.mcp.catalog": "Catalogue",
+      "st.mcp.check": "Check",
+      "st.mcp.env": "Variables",
+      "st.mcp.env_name": "Variable name",
+      "st.mcp.env_value": "Variable value",
+      "st.mcp.env_add": "Add a variable",
+      "st.mcp.env_lines": "{n} lines",
+      "st.mcp.env_twice": "{name} is given twice. Keep one of them.",
+      "st.mcp.env_remove": "Remove",
+      "st.index.graph": "Code graph",
+      "st.index.no_embed_model": "No embedding model selected — pick one on the Roles page, then press Run embed.",
+      "st.trust.name": "Trust in this folder",
+      "st.trust.hint": "Servers the project starts, its hooks, consent settings and an address that would receive your key apply only in a trusted folder.",
+      "st.trust.yes": "trusted",
+      "st.trust.no": "not trusted",
+      "st.trust.not_enforced": "not required",
+      "st.trust.grant": "Trust this folder",
+      "st.trust.revoke": "Revoke trust",
+      "st.trust.revoke_sure": "Stop applying the folder’s own settings?",
     },
     ru: {
       "mode.group.core": "Основные",
@@ -2321,6 +2389,74 @@
       "set.appear.scale_sub":
         "Насколько крупно всё нарисовано. Автоматический режим смотрит на ширину окна и не знает физический размер монитора — если он угадал неверно, задайте масштаб сами.",
       "set.appear.auto": "Автоматически",
+      // The web client's settings window.
+      "st.search": "Найти настройку",
+      "st.search_none": "По запросу «{q}» ничего не найдено",
+      "st.scope.all": "Для всех проектов",
+      "st.scope.project": "Проект",
+      "st.saving": "Сохраняю…",
+      "st.saved": "Сохранено",
+      "st.saved_next_turn": "Сохранено — вступит в силу со следующего хода",
+      "st.not_saved": "Не сохранено: {detail}",
+      "st.no_project": "Откройте проект, чтобы менять его настройки.",
+      "st.waiting": "Читаю настройки проекта…",
+      "st.unchecked": "не проверено",
+      "st.confirm_delete": "Удалить «{name}»?",
+      "st.group.models": "Модели",
+      "st.group.agent": "Агент",
+      "st.group.integrations": "Интеграции",
+      "st.group.project": "Проект",
+      "st.group.application": "Приложение",
+      "st.page.roles": "Роли",
+      "st.page.answers": "Ответы модели",
+      "st.page.instructions": "Инструкции",
+      "st.page.mcp": "MCP-серверы",
+      "st.page.index": "Индекс",
+      "st.page.trust": "Доверие",
+      "st.prov.connected": "Подключены",
+      "st.prov.available": "Можно подключить",
+      "st.prov.test": "Проверить связь",
+      "st.prov.checking": "Проверяю…",
+      "st.prov.check_ok": "Отвечает, моделей: {n}",
+      "st.prov.check_failed": "Не отвечает: {detail}",
+      "st.prov.not_saved_yet": "Адрес ещё не сохранён — нажмите «Сохранить».",
+      "st.number.missing": "Не сохранено: введите число",
+      "st.number.whole": "Не сохранено: целое число от {min}",
+      "st.number.any": "Не сохранено: число от {min}",
+      "st.prov.key_saved": "Ключ сохранён — введите новый, чтобы заменить",
+      "st.prov.key_saved_hint": "Ключ сохранён. Он не показывается.",
+      "st.roles.title": "Роли",
+      "st.roles.to_all": "Назначить всем ролям",
+      "st.tools.fs": "Файлы",
+      "st.tools.search": "Поиск и переходы",
+      "st.tools.exec": "Команды",
+      "st.tools.web": "Веб",
+      "st.tools.browser": "Браузер",
+      "st.tools.lsp": "Языковые серверы",
+      "st.tools.git": "Git",
+      "st.tools.github": "GitHub",
+      "st.tools.session": "Сессия",
+      "st.tools.tasks": "Задачи и план",
+      "st.tools.other": "Прочее",
+      "st.mcp.catalog": "Каталог",
+      "st.mcp.check": "Проверить",
+      "st.mcp.env": "Переменные",
+      "st.mcp.env_name": "Имя переменной",
+      "st.mcp.env_value": "Значение переменной",
+      "st.mcp.env_add": "Добавить переменную",
+      "st.mcp.env_lines": "строк: {n}",
+      "st.mcp.env_twice": "{name} указана дважды. Оставьте одну.",
+      "st.mcp.env_remove": "Убрать",
+      "st.index.graph": "Граф кода",
+      "st.index.no_embed_model": "Модель эмбеддингов не выбрана — выберите её на странице «Роли» и запустите построение.",
+      "st.trust.name": "Доверие к этой папке",
+      "st.trust.hint": "Серверы, которые запускает проект, его хуки, настройки согласия и адрес, получающий ваш ключ, действуют только в доверенной папке.",
+      "st.trust.yes": "доверяете",
+      "st.trust.no": "не доверяете",
+      "st.trust.not_enforced": "не требуется",
+      "st.trust.grant": "Доверять этой папке",
+      "st.trust.revoke": "Отозвать доверие",
+      "st.trust.revoke_sure": "Перестать применять настройки самой папки?",
     },
   };
 
@@ -4414,6 +4550,49 @@
     return String(cmd || "").replace(/\$\{workspaceRoot\}/g, root);
   }
 
+  // A server's variables are NAME=value lines. A value a line cannot hold as it
+  // is — several lines, outer spaces — is written as a JSON string.
+  /** @type {{text: string, env: Record<string, string>} | null} what the form was filled with */
+  let mcpEnvShown = null;
+
+  /** The text a JSON string stands for, or null. @param {string} written */
+  function quotedEnvValue(written) {
+    if (!written.startsWith('"')) return null;
+    try {
+      const value = JSON.parse(written);
+      return typeof value === "string" ? value : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** @param {string} value @returns {boolean} */
+  function envValueNeedsQuotes(value) {
+    if (/[\r\n]/.test(value) || value !== value.trim()) return true;
+    const read = quotedEnvValue(value);
+    return read !== null && envValueNeedsQuotes(read); // or it would be read as one
+  }
+
+  /**
+   * The variables the form holds. Text nobody touched is what it was filled
+   * with, byte for byte; typed text is read as the host reads lines, and only a
+   * value that had to be quoted is unquoted, so X="y" keeps its quotes.
+   * @param {string} text
+   */
+  function mcpEnvFrom(text) {
+    if (mcpEnvShown && mcpEnvShown.text === text) return mcpEnvShown.env;
+    /** @type {Record<string, string>} */
+    const env = {};
+    for (const line of text.split(/\r?\n/)) {
+      const eq = line.indexOf("=");
+      if (eq <= 0 || line.trim().startsWith("#")) continue;
+      const written = line.slice(eq + 1).trim();
+      const read = quotedEnvValue(written);
+      env[line.slice(0, eq).trim()] = read !== null && envValueNeedsQuotes(read) ? read : written;
+    }
+    return env;
+  }
+
   /** @param {any} entry */
   function catalogEntryToForm(entry) {
     const envLines = Array.isArray(entry.env) ? entry.env.slice() : [];
@@ -4459,14 +4638,20 @@
     if (input("mcpCommand")) {
       input("mcpCommand").value = Array.isArray(s.command) ? commandLine(s.command) : s.command || "";
     }
-    if (area("mcpEnv")) {
+    const envArea = area("mcpEnv");
+    mcpEnvShown = null;
+    if (envArea) {
       if (typeof s.env === "string") {
-        area("mcpEnv").value = s.env;
+        envArea.value = s.env;
       } else {
         const env = s.env || {};
-        area("mcpEnv").value = Object.keys(env)
-          .map((k) => `${k}=${env[k]}`)
+        envArea.value = Object.keys(env)
+          .map((k) => {
+            const value = String(env[k]);
+            return `${k}=${envValueNeedsQuotes(value) ? JSON.stringify(value) : value}`;
+          })
           .join("\n");
+        mcpEnvShown = { text: envArea.value, env };
       }
     }
     const enabled = /** @type {HTMLInputElement | null} */ (el("mcpEnabled"));
@@ -4861,7 +5046,7 @@
       type: "upsertMCP",
       name: form.name,
       command: form.command,
-      env: form.env,
+      env: mcpEnvFrom(form.env),
       allowed_tools: "",
       call_timeout_s: 0,
       disabled: false,
@@ -4983,7 +5168,7 @@
     return {
       name,
       command: input("mcpCommand")?.value || "",
-      env: area("mcpEnv")?.value || "",
+      env: mcpEnvFrom(area("mcpEnv")?.value || ""),
       allowed_tools: collectAllowedTools(),
       call_timeout_s: Number(existing?.call_timeout_s) || 0,
       disabled: enabled ? !enabled.checked : false,

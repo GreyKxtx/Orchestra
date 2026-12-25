@@ -62,6 +62,11 @@ function commandIn(v) {
 
 /** @param {unknown} v NAME=value lines @returns {Record<string, string> | undefined} */
 function envIn(v) {
+  // An object is the variables as they are: nothing is trimmed or split.
+  if (v && typeof v === "object") {
+    const entries = Object.entries(v).filter(([name]) => name.trim());
+    return entries.length > 0 ? Object.fromEntries(entries.map(([name, value]) => [name, String(value)])) : undefined;
+  }
   /** @type {Record<string, string>} */
   const env = {};
   for (const line of String(v ?? "").split(/\r?\n/)) {
@@ -187,19 +192,27 @@ class SettingsHost {
 
   /**
    * Does what the panel asks and answers it. false: the message is not one of
-   * the settings', the window has to know it.
+   * the settings', the window has to know it. A message with a `rid` also gets
+   * a "settled" one back that says whether it was done, so the panel can show it
+   * where it was asked; a failure is then told there and nowhere else.
    * @param {SettingsMessage} msg @returns {Promise<boolean>}
    */
   async handle(msg) {
     const does = SETTINGS_ACTIONS[String(msg.type)];
     if (!does) return false;
+    /** @param {string=} error */
+    const settle = (error) => {
+      if (msg.rid !== undefined) this.page.post({ type: "settled", rid: msg.rid, ok: error === undefined, error });
+    };
     try {
       const note = await does(this, msg, this.coreOf());
+      settle();
       if (note === false) return true;
       if (note) this.note(note);
       await this.push();
     } catch (err) {
-      this.fail(err);
+      if (msg.rid === undefined) this.fail(err);
+      else settle(String(/** @type {any} */ (err)?.message || err));
       this.page.post({ type: "indexBusy", busy: false });
       this.page.post({ type: "modelsBusy", busy: false });
     }

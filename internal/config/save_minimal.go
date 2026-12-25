@@ -55,7 +55,7 @@ func mergeChangesIntoFile(path string, existing, next []byte) ([]byte, bool) {
 		len(doc.Content) != 1 || doc.Content[0].Kind != yaml.MappingNode {
 		return nil, false
 	}
-	baseCfg, err := Load(path)
+	baseCfg, err := loadUnchecked(path)
 	if err != nil {
 		return nil, false
 	}

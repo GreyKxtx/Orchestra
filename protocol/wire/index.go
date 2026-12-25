@@ -1,6 +1,6 @@
 package wire
 
-// index.status, index.configure, index.rebuild, index.embed, index.graph, index.outline. The results that carry config or CKG types stay in internal/core.
+// index.status, index.configure, index.rebuild, index.embed, index.graph, index.outline. The results that carry CKG types stay in internal/core.
 
 // IndexStatusParams is empty (reserved).
 type IndexStatusParams struct{}
@@ -21,6 +21,47 @@ type CKGView struct {
 	Packages          int            `json:"packages"`
 	Tests             int            `json:"tests"`
 	Langs             map[string]int `json:"langs,omitempty"`
+}
+
+// IndexLimits is the .orchestra.yml limits block.
+type IndexLimits struct {
+	ContextKB       int   `json:"context_kb"`
+	MaxFiles        int   `json:"max_files"`
+	MaxBytesPerFile int64 `json:"max_bytes_per_file"`
+}
+
+// IndexEmbed is the embeddings' settings as they resolve, without the key.
+type IndexEmbed struct {
+	Provider   string `json:"provider,omitempty"`
+	APIBase    string `json:"api_base,omitempty"`
+	Model      string `json:"model,omitempty"`
+	Dimensions int    `json:"dimensions,omitempty"`
+	BatchSize  int    `json:"batch_size,omitempty"`
+	TimeoutS   int    `json:"timeout_s,omitempty"`
+	// AutoIndex and SemanticAutoExplore are absent when the config does not say.
+	AutoIndex               *bool `json:"auto_index,omitempty"`
+	SemanticAutoExplore     *bool `json:"semantic_auto_explore,omitempty"`
+	SemanticAutoExploreTopK int   `json:"semantic_auto_explore_top_k,omitempty"`
+}
+
+// IndexStatusResult exposes CKG graph stats and index-related config.
+type IndexStatusResult struct {
+	ProjectRoot    string      `json:"project_root"`
+	ExcludeDirs    []string    `json:"exclude_dirs"`
+	ContextLimitKB int         `json:"context_limit_kb"`
+	Limits         IndexLimits `json:"limits"`
+	Embed          IndexEmbed  `json:"embed"`
+	Graph          CKGView     `json:"graph"`
+	GraphUIPort    int         `json:"graph_ui_port"`
+}
+
+// IndexConfigureResult mirrors saved index settings.
+type IndexConfigureResult struct {
+	ExcludeDirs    []string    `json:"exclude_dirs"`
+	ContextLimitKB int         `json:"context_limit_kb"`
+	Limits         IndexLimits `json:"limits"`
+	Embed          IndexEmbed  `json:"embed"`
+	Persisted      bool        `json:"persisted"`
 }
 
 // IndexConfigureParams updates scope + embed settings in .orchestra.yml.

@@ -97,6 +97,13 @@ const (
 	//      skill.invoke and workflow.run take access too.
 	//      $/cancelRequest comes from the core too: nobody waits any more for
 	//      the answer to a request it made.
+	//      index.status and index.configure answer limits and
+	//      embed under the config's own names (they arrived under Go's), and
+	//      runtime.configure_orchestra reads default_tier without tier rows and
+	//      keeps the embeddings' endpoint while their model stays.
+	//      runtime.get_orchestra names the configured tiers, and a settings
+	//      change that would itself leave the config invalid is refused with
+	//      the reason.
 	ProtocolVersion = 29
 
 	// MinProtocolVersion is the oldest protocol version this core still

@@ -1,718 +1,965 @@
-/* The settings panel, dressed as part of this app.
-   ==================================================================
+/* The settings window of the web client: static/settings.html, built from
+   src/settings/ by scripts/bundle-settings-web.mjs, which copies this file
+   beside it. Colours, type and measures are tokens.css's, by their names. */
 
-   Web-only. media/settings.css is shared with the VS Code panel, which lives
-   inside the editor's chrome and keeps its own look; this sheet is loaded
-   after it, only by static/settings.html, and turns that panel into the same
-   product the chat page is:
-
-     · navigation on the LEFT, as a column, because that is where navigation
-       lives in this app now — the header shrank to a title bar for exactly
-       this reason, and a settings screen with a floating pill bar on top
-       would put it back;
-     · one filled control per screen (Save), everything else outlined or
-       plain, which is the rule the sidebar already follows;
-     · flat rows and hairlines instead of glass, blur and radial glow.
-
-   It restyles; it never renames. Every selector here already exists in
-   settings.css or in the markup both hosts share, so no JS and no id changes
-   ride along — the panel is the same panel.
-
-   Edit this file. bundle-settings-web.mjs copies it to static/ verbatim. */
-
-:root {
-  /* The reading column inside the content pane. Narrower than the dialog so
-     a line of prose measures like one in the transcript. */
-  --content-max: 780px;
+* {
+  box-sizing: border-box;
 }
 
-/* ---- the frame --------------------------------------------------------- */
-/* The panel is an iframe inside a dialog that already draws the card, the
-   border and the shadow: this document paints its two panes and nothing
-   else, and scrolls inside itself rather than growing the frame. */
+[hidden] {
+  display: none !important;
+}
 
 html,
 body {
   height: 100%;
-  overflow: hidden;
-  background: transparent;
-  scrollbar-gutter: auto;
-}
-
-#layout {
-  flex-direction: row;
-  height: 100%;
-  min-height: 0;
-  background: var(--bg);
-}
-
-/* ---- the navigation column --------------------------------------------- */
-
-#nav {
-  position: static;
-  z-index: auto;
-  flex: 0 0 228px;
-  width: 228px;
   margin: 0;
-  display: flex;
-  border: 0;
-  border-right: 1px solid var(--border);
-  border-radius: 0;
-  background: var(--bg);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  box-shadow: none;
   overflow: hidden;
-}
-
-/* The radial glow behind the old floating bar. */
-.header-accent {
-  display: none;
-}
-
-.nav-shell {
-  width: 100%;
-  min-height: 0;
-  margin: 0;
-  padding: 14px 10px 12px;
-  flex-direction: column;
-  align-items: stretch;
-  justify-content: flex-start;
-  gap: 0;
-}
-
-/* Which workspace these settings belong to. It heads the column because
-   everything below it is written to that workspace's own .orchestra.yml, and
-   this host can have a dozen of them open. */
-.nav-workspace {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  flex: 0 0 auto;
-  min-width: 0;
-  padding: 2px 10px 14px;
-}
-
-.nav-workspace-label {
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--muted-2);
-}
-
-.nav-workspace-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 13.5px;
-  font-weight: 600;
-  color: var(--fg);
-}
-
-.nav-items {
-  flex: 1 1 auto;
-  min-height: 0;
-  flex-direction: column;
-  align-items: stretch;
-  justify-content: flex-start;
-  gap: 1px;
-  padding: 0;
-  overflow-x: hidden;
-  overflow-y: auto;
-}
-
-/* A row in a list, the shape the sidebar's sessions already have — not a
-   tab. The active one is marked the same way too: a wash of the accent and
-   a rule down its leading edge, which reads without colour vision. */
-.nav-item {
-  width: 100%;
-  justify-content: flex-start;
-  gap: 10px;
-  padding: 9px 10px;
-  border: 0;
-  border-radius: 7px;
-  font-size: 13.5px;
-  line-height: 1.35;
-  white-space: nowrap;
-}
-
-.nav-ico,
-.nav-ico svg {
-  width: 15px;
-  height: 15px;
-}
-
-.nav-item:hover {
-  color: var(--fg);
-  background: var(--surface);
-}
-
-.nav-item.active {
-  color: var(--fg);
-  font-weight: 600;
-  border-color: transparent;
-  background: var(--accent);
-}
-
-.nav-item:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: -2px;
-}
-
-/* Back to the chat: the quiet action at the foot of the column, the same
-   place and the same weight as "Add workspace" in the sidebar. */
-.nav-top {
-  position: static;
-  top: auto;
-  right: auto;
-  transform: none;
-  margin-top: auto;
-  padding-top: 10px;
-  border-top: 1px solid var(--border-soft);
-}
-
-.back {
-  width: 100%;
-  justify-content: flex-start;
-  gap: 8px;
-  padding: 8px 10px;
-  border: 0;
-  border-radius: 7px;
-  background: transparent;
-  color: var(--muted-foreground);
-  font-size: 13px;
-}
-
-.back:hover {
-  background: var(--surface);
-  color: var(--fg);
-}
-
-/* ---- the content pane -------------------------------------------------- */
-
-#main {
-  flex: 1 1 auto;
-  min-width: 0;
-  min-height: 0;
-  width: auto;
-  margin: 0;
-  padding: 0;
-  overflow-y: auto;
-  overflow-x: hidden;
-}
-
-.panel {
-  width: min(100%, var(--content-max));
-  margin: 0 auto;
-  padding: 26px 28px 44px;
-}
-
-h1 {
-  margin: 0 0 5px;
-  font-size: 19px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-
-/* Section headings are the small-caps label the sidebar uses over a group of
-   rows — the same device, so a section here reads like a section there. */
-h2,
-.agent-tools-title,
-.mcp-cfg-section h3 {
-  margin: 0 0 10px;
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--muted-2);
-}
-
-.sub {
-  margin: 0 0 16px;
-  font-size: 13px;
-  line-height: 1.55;
-  color: var(--muted-foreground);
-}
-
-.hint {
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--muted-2);
-}
-
-.section-divider {
-  margin: 26px 0 20px;
-  background: var(--border-soft);
-}
-
-label {
-  gap: 7px;
-  font-size: 12.5px;
-  color: var(--muted-foreground);
-}
-
-code {
-  background: var(--surface-2);
-  border-radius: 4px;
-}
-
-/* ---- controls ---------------------------------------------------------- */
-
-input,
-textarea,
-select {
-  padding: 8px 10px;
-  border-radius: 8px;
-  background: var(--field-bg);
-  border: 1px solid var(--border);
-  font-size: 13px;
-  transition: border-color 0.12s ease, box-shadow 0.12s ease;
-}
-
-/* The composer's focus ring, to the pixel: this is the app's one "you are
-   typing here" signal and it should not differ between its two screens. */
-input:focus,
-textarea:focus,
-select:focus,
-.orch-prov:focus,
-.prov-dropdown-btn:focus-visible,
-.search-input:focus {
-  outline: none;
-  border-color: var(--focus);
-}
-
-select {
-  background-color: var(--field-bg);
-}
-
-textarea {
-  font-size: 12.5px;
-  line-height: 1.55;
-}
-
-/* Buttons, in one hierarchy: Save is filled and there is one of it per
-   screen; everything else is an outline; destructive keeps its colour. */
-button {
-  padding: 7px 13px;
-  border-radius: 7px;
-  border: 1px solid var(--border-strong);
-  background: transparent;
-  color: var(--fg-dim);
-  font-size: 13px;
-  font-weight: 500;
-}
-
-button:hover {
-  background: var(--hover);
-  border-color: var(--border-strong);
-  color: var(--fg);
-}
-
-button.secondary {
-  border-color: var(--border);
-  background: transparent;
-  color: var(--muted-foreground);
-}
-
-button.secondary:hover {
-  background: var(--hover);
-  color: var(--fg);
-}
-
-button.primary {
-  border-color: transparent;
-  background: var(--primary);
-  color: var(--primary-foreground);
-  font-weight: 600;
-}
-
-button.primary:hover {
-  background: var(--primary);
-  color: var(--primary-foreground);
-  border-color: transparent;
-  opacity: 0.9;
-}
-
-button:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 1px;
-}
-
-button:disabled {
-  opacity: 0.45;
-  cursor: default;
-  filter: none;
-}
-
-footer,
-.inline-footer {
-  gap: 8px;
-  margin-top: 18px;
-  padding-top: 16px;
-  border-top: 1px solid var(--border-soft);
-}
-
-/* ---- rows, cards and lists --------------------------------------------- */
-/* One shape for everything that is a row of something: a hairline box on the
-   page's own ground, filled only on hover. The old sheet gave each family a
-   slightly different fill, radius and border, which is most of why five
-   sections looked like five products. */
-
-.list-item,
-.mcp-installed-row,
-.orch-row,
-.mcp-cfg-card,
-.list-item.static,
-.stat {
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  background: transparent;
-}
-
-.list-item:hover,
-.mcp-installed-row:hover,
-.mcp-cfg-card:hover {
-  background: var(--hover);
-}
-
-.list-item.selected,
-.mcp-installed-row.active {
-  border-color: var(--border-hover);
-  background: var(--accent);
-}
-
-.list {
-  gap: 5px;
-}
-
-/* The registry is a list of sixteen entries, so it is drawn as one list with
-   hairlines between the rows — sixteen separate bordered cards is the shape
-   that made this screen read as a different product. */
-.mcp-catalog {
-  gap: 0;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  overflow: hidden;
-}
-
-.mcp-card {
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  padding: 13px 14px;
-}
-
-.mcp-card + .mcp-card {
-  border-top: 1px solid var(--border-soft);
-}
-
-.mcp-card:hover {
-  background: var(--hover);
-}
-
-.mcp-card.installed {
-  background: var(--accent);
-}
-
-/* Browse / Installed is a view switch, and this app has one of those in the
-   header: same raised segment group, sized to its labels. */
-.mcp-tabs {
-  display: inline-flex;
-  gap: 3px;
-  padding: 3px;
-  border: 1px solid var(--border-soft);
-  border-radius: 9px;
-  background: var(--surface);
-}
-
-.mcp-tab {
-  padding: 6px 12px;
-  border: 0;
-  border-radius: 7px;
-  background: transparent;
-  color: var(--muted-foreground);
-  font-size: 13px;
-  font-weight: 500;
-}
-
-.mcp-tab:hover {
-  color: var(--fg);
-  background: transparent;
-}
-
-.mcp-tab.active {
-  color: var(--fg);
-  font-weight: 600;
-  background: var(--surface-2);
-}
-
-.mcp-cat {
-  border-radius: 7px;
-  border-color: var(--border);
-  background: transparent;
-  font-size: 12.5px;
-}
-
-.mcp-cat.active {
-  border-color: var(--border-hover);
-  background: var(--accent);
-  color: var(--fg);
-}
-
-/* Status words stay pills — they are labels, not controls. */
-.badge {
-  border-radius: 999px;
-}
-
-/* The index tiles: numbers on the page, not eight little cards. */
-.stat {
-  background: var(--surface);
-  border-color: var(--border-soft);
-}
-
-.stat-val {
-  font-variant-numeric: tabular-nums;
-}
-
-/* ---- menus and the panel's own dialogs --------------------------------- */
-
-.prov-dropdown-menu,
-.agent-tools-list {
-  border-radius: 9px;
-  border-color: var(--border);
-}
-
-.prov-dropdown-menu {
-  background: var(--menu);
-  box-shadow: var(--menu-shadow);
-}
-
-.prov-dropdown-item.selected,
-.orch-model-row.selected,
-.pick-item.selected {
-  background: var(--accent);
-}
-
-.orch-modal,
-.mcp-modal {
-  background: var(--scrim);
-}
-
-/* The model picker and the MCP editor are dialogs inside a dialog; giving
-   them the outer one's card keeps one idea of what a dialog is. */
-.orch-modal-card,
-.mcp-modal-card {
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  background: var(--bg);
-  box-shadow: var(--modal-shadow);
-}
-
-.orch-modal-head,
-.mcp-cfg-head {
-  border-bottom: 1px solid var(--border-soft);
-}
-
-/* ---- the switch -------------------------------------------------------- */
-
-.mcp-switch input:checked + .mcp-switch-ui {
-  background: var(--primary);
-  border-color: transparent;
-}
-
-.mcp-switch input:checked + .mcp-switch-ui::after {
-  background: var(--primary-foreground);
-}
-
-/* ---- collapsible blocks ------------------------------------------------ */
-
-.adv {
-  border-radius: 9px;
-  border-color: var(--border);
-  background: transparent;
-}
-
-.adv summary {
-  font-size: 13px;
-  color: var(--muted-foreground);
-}
-
-.adv summary:hover {
-  color: var(--fg);
-}
-
-/* ---- host-specific rows ------------------------------------------------ */
-
-/* Binary path and project root are VS Code settings — where to find the
-   executable, and which folder to open. `orchestra web` answered both before
-   this page loaded, so 50-settings.js sends them empty and the rows are
-   hidden rather than inviting edits that would go nowhere. The line about
-   restarting the core goes with them. */
-#sec-general > label:has(#binaryPath),
-#sec-general > label:has(#projectRoot),
-#sec-general > label:has(#projectRoot) + .hint {
-  display: none;
-}
-
-/* ---- Appearance -------------------------------------------------------- */
-/* Web-only: the theme is this page's to choose. The VS Code panel follows the
-   editor and has no such section. */
-
-.theme-choices {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  max-width: 440px;
-}
-
-.theme-choice {
-  display: grid;
-  grid-template-columns: 18px minmax(0, 1fr);
-  align-items: baseline;
-  gap: 2px 8px;
-  padding: 10px 12px;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--fg);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-/* A check in the gutter, so the current choice reads without colour. */
-.theme-choice::before {
-  content: "";
-  grid-row: 1;
-  grid-column: 1;
-  color: var(--fg);
-}
-
-.theme-choice:hover {
-  background: var(--hover);
-}
-
-.theme-choice[aria-checked="true"] {
-  border-color: transparent;
-  background: var(--accent);
-}
-
-.theme-choice[aria-checked="true"]::before {
-  content: "✓";
-}
-
-.theme-choice:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: -2px;
-}
-
-.theme-choice-name {
-  grid-row: 1;
-  grid-column: 2;
-  font-size: 13.5px;
-  font-weight: 500;
-}
-
-.theme-choice-hint {
-  grid-row: 2;
-  grid-column: 2;
-  font-size: 12px;
-  color: var(--muted-foreground);
-}
-
-/* Scale is a row of short labels, so it reads as one control rather than
-   seven — the same segment group the view switch and Browse/Installed use. */
-.scale-choices {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 3px;
-  padding: 3px;
-  border: 1px solid var(--border-soft);
-  border-radius: 9px;
-  background: var(--surface);
-}
-
-.scale-choice {
-  padding: 6px 12px;
-  border: 0;
-  border-radius: 7px;
-  background: transparent;
-  color: var(--muted-foreground);
-  font-size: 13px;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-}
-
-.scale-choice:hover {
-  background: var(--hover);
-  color: var(--fg);
-}
-
-.scale-choice[aria-checked="true"] {
-  color: var(--fg);
-  font-weight: 600;
-  background: var(--surface-2);
-}
-
-/* ---- narrow ------------------------------------------------------------ */
-/* Below this the two panes stop paying for themselves: the column goes back
-   to a row across the top, scrolling sideways if it must. */
-
-@media (max-width: 760px) {
-  #layout {
-    flex-direction: column;
-  }
-
-  #nav {
-    flex: 0 0 auto;
-    width: 100%;
-    border-right: 0;
-    border-bottom: 1px solid var(--border);
-  }
-
-  .nav-shell {
-    /* The dialog's own close button lies over the corner. */
-    padding: 8px 56px 8px 10px;
-    flex-direction: row;
-    align-items: center;
-  }
-
-  .nav-items {
-    flex: 1 1 auto;
-    flex-direction: row;
-    gap: 2px;
-    overflow-x: auto;
-    overflow-y: hidden;
-  }
-
-  .nav-item {
-    width: auto;
-    padding: 7px 10px;
-    font-size: 13px;
-  }
-
-  .nav-item.active {
-    box-shadow: none;
-    background: var(--surface-2);
-  }
-
-  .nav-top {
-    margin-top: 0;
-    padding-top: 0;
-    border-top: 0;
-  }
-
-  .back {
-    width: auto;
-  }
-
-  .panel {
-    padding: 20px 18px 36px;
-  }
+  background: var(--background);
+  color: var(--foreground);
+  font: var(--fs-body) / 1.45 var(--sans);
 }
 
 /* Held by theme-boot.js until the page speaks the chosen language. */
 html[data-untranslated] body {
   visibility: hidden;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: default;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+code {
+  font-family: var(--mono);
+}
+
+/* ---- the two columns --------------------------------------------------- */
+
+#st-layout {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+}
+
+#st-side {
+  display: flex;
+  flex: 0 0 260px;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-height: 0;
+  padding: var(--sp-3) var(--sp-2);
+  border-right: 1px solid var(--border);
+}
+
+.st-ws {
+  display: flex;
+  flex-direction: column;
+  padding: 0 var(--sp-2);
+  min-width: 0;
+}
+
+.st-ws-label {
+  font-size: var(--fs-micro);
+  color: var(--muted-foreground);
+}
+
+.st-ws-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-base);
+  font-weight: 600;
+}
+
+.st-nav {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.st-group {
+  margin-bottom: var(--sp-3);
+}
+
+.st-cap {
+  padding: var(--sp-1) var(--sp-2);
+  font-size: var(--fs-micro);
+  color: var(--muted-foreground);
+}
+
+.st-group-pages {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.st-nav-entry {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+}
+
+.st-nav-item {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  min-height: 30px;
+  padding: var(--sp-1) var(--sp-2);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--muted-foreground);
+  text-align: left;
+}
+
+/* Inside: the list scrolls, and would cut a ring drawn around the button. */
+.st-nav-item:focus-visible {
+  outline-offset: -2px;
+}
+
+.st-nav-item:hover {
+  background: var(--accent);
+  color: var(--foreground);
+}
+
+.st-nav-item[aria-current="page"] {
+  background: var(--accent);
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+.st-ico {
+  display: inline-flex;
+  flex: none;
+}
+
+.st-search-box {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+.st-search-box > .st-ico {
+  position: absolute;
+  top: 50%;
+  left: var(--sp-2);
+  translate: 0 -50%;
+  color: var(--muted-foreground);
+  pointer-events: none;
+}
+
+.st-search-box > .st-input {
+  padding-left: var(--sp-7);
+}
+
+/* The sections of the open page. */
+.st-sects {
+  display: flex;
+  flex-direction: column;
+  margin-left: var(--sp-4);
+  border-left: 1px solid var(--border);
+  padding-left: var(--sp-2);
+}
+
+.st-sects > .st-nav-item {
+  min-height: 26px;
+  font-size: var(--fs-sm);
+}
+
+#st-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+#st-pages {
+  flex: 1;
+  min-height: 0;
+}
+
+#st-pages > .st-scroll {
+  height: 100%;
+}
+
+.st-scroll {
+  overflow-y: auto;
+}
+
+#st-results {
+  flex: 1;
+  min-height: 0;
+}
+
+/* Room on both sides for the close button the parent lays over the corner. */
+.st-page {
+  width: min(760px, 100% - 112px);
+  margin: 0 auto;
+  padding: var(--sp-7) 0 80px;
+}
+
+.st-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+
+.st-head h1 {
+  margin: 0;
+  font-size: var(--fs-head);
+}
+
+.st-head-scope {
+  margin-left: auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-sm);
+  color: var(--muted-foreground);
+}
+
+/* The head has said what every row under it belongs to. */
+.st-one-scope .st-scope {
+  display: none;
+}
+
+.st-pip.st-plain::before {
+  display: none;
+}
+
+.st-fields {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.st-why {
+  margin: var(--sp-3) 0 0;
+  color: var(--muted-foreground);
+}
+
+.st-notice {
+  padding: var(--sp-2) 64px var(--sp-2) var(--sp-4);
+  border-bottom: 1px solid var(--border);
+  background: var(--warning-muted);
+}
+
+/* ---- sections, cards, rows --------------------------------------------- */
+
+.st-sect {
+  margin-top: var(--sp-5);
+}
+
+.st-sect-title {
+  margin: 0 0 var(--sp-2);
+  font-size: var(--fs-body);
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+
+.st-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--card);
+}
+
+.st-card > * + *,
+.st-card .st-contents + .st-contents {
+  border-top: 1px solid var(--border);
+}
+
+.st-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-4);
+  min-height: 52px;
+  padding: var(--sp-2) var(--sp-4);
+}
+
+.st-row-wide {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.st-row-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-2);
+}
+
+.st-row-name {
+  overflow-wrap: anywhere;
+}
+
+.st-row-hint {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--muted-foreground);
+  overflow-wrap: anywhere;
+}
+
+.st-scope,
+.st-tier {
+  flex: none;
+  padding: 0 var(--sp-1-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-micro);
+  color: var(--muted-foreground);
+}
+
+.st-tier {
+  font-family: var(--mono);
+}
+
+.st-row-control {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.st-row-wide > .st-row-control {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.st-status {
+  grid-column: 1 / -1;
+  font-size: var(--fs-sm);
+  color: var(--muted-foreground);
+  overflow-wrap: anywhere;
+}
+
+.st-status.st-ok {
+  color: var(--success);
+}
+
+.st-status.st-error {
+  color: var(--destructive);
+}
+
+.st-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-4);
+}
+
+.st-page > .st-fields > .st-actions {
+  padding: var(--sp-2) 0 0;
+}
+
+.st-actions:empty {
+  display: none;
+}
+
+.st-card .st-actions + .st-status,
+.st-item-body > .st-status {
+  padding: 0 var(--sp-4) var(--sp-2);
+  border-top: 0;
+}
+
+.st-contents {
+  display: block;
+}
+
+/* The line of a switch in an item head, lined up with the head. */
+.st-item > .st-status {
+  padding: 0 var(--sp-4) var(--sp-2);
+}
+
+/* ---- controls ---------------------------------------------------------- */
+
+.st-input {
+  min-width: 0;
+  height: 30px;
+  padding: 0 var(--sp-2);
+  border: 1px solid var(--input);
+  border-radius: var(--radius-md);
+  background: var(--card);
+}
+
+select.st-input {
+  background: var(--card);
+}
+
+.st-row-control > .st-input {
+  width: 240px;
+  max-width: 100%;
+}
+
+input[type="number"].st-input {
+  width: 120px;
+}
+
+textarea.st-input {
+  height: auto;
+  width: 100%;
+  padding: var(--sp-2);
+  font-family: var(--mono);
+  resize: vertical;
+}
+
+.st-row-wide > .st-row-control > .st-input {
+  width: 100%;
+}
+
+.st-btn {
+  min-height: 28px;
+  padding: var(--sp-1) var(--sp-3);
+  border: 1px solid var(--input);
+  border-radius: var(--radius-md);
+  background: var(--card);
+  overflow-wrap: anywhere;
+}
+
+.st-btn:hover:not(:disabled) {
+  background: var(--accent);
+}
+
+/* Told by its colour and ground, not by fading: the word stays readable. */
+.st-btn:disabled {
+  border-color: var(--border);
+  background: none;
+  color: var(--muted-foreground);
+}
+
+.st-btn-primary {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.st-btn-primary:hover:not(:disabled) {
+  background: var(--primary);
+}
+
+.st-btn-danger {
+  color: var(--destructive);
+}
+
+.st-btn-quiet {
+  border-color: transparent;
+  background: none;
+  color: var(--muted-foreground);
+}
+
+.st-confirm {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.st-switch {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  width: 32px;
+  height: 18px;
+}
+
+.st-switch input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.st-switch-ui {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: var(--border-hover);
+  pointer-events: none;
+  transition: background var(--t-base);
+}
+
+.st-switch-ui::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--background);
+  transition: transform var(--t-base);
+}
+
+.st-switch input:checked + .st-switch-ui {
+  background: var(--primary);
+}
+
+.st-switch input:checked + .st-switch-ui::after {
+  transform: translateX(14px);
+}
+
+.st-switch input:focus-visible + .st-switch-ui {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.st-seg {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--input);
+  border-radius: var(--radius-md);
+}
+
+.st-row-wide .st-seg {
+  justify-content: flex-start;
+}
+
+.st-seg-btn {
+  min-height: 24px;
+  padding: 0 var(--sp-3);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--muted-foreground);
+}
+
+.st-seg-btn[aria-pressed="true"],
+.st-seg-btn[aria-checked="true"] {
+  background: var(--secondary);
+  color: var(--secondary-foreground);
+}
+
+.st-pip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--sp-1-5);
+  font-size: var(--fs-sm);
+  color: var(--muted-foreground);
+}
+
+.st-pip::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: currentColor;
+}
+
+.st-pip.st-ok {
+  color: var(--success);
+}
+
+.st-pip.st-warn {
+  color: var(--warning);
+}
+
+.st-pip.st-error {
+  color: var(--destructive);
+}
+
+/* ---- items that open: providers, agents, servers ------------------------ */
+
+.st-item-bar {
+  display: flex;
+  align-items: center;
+}
+
+.st-item-bar > .st-switch {
+  margin-right: var(--sp-4);
+}
+
+.st-item-head {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--sp-3);
+  width: 100%;
+  min-width: 0;
+  min-height: 52px;
+  padding: var(--sp-2) var(--sp-4);
+  border: 0;
+  background: none;
+  text-align: left;
+}
+
+.st-item-head:hover {
+  background: var(--accent);
+}
+
+.st-item-head[aria-expanded="true"] .st-chev svg {
+  transform: rotate(180deg);
+}
+
+.st-item-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.st-item-text > .st-row-hint {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.st-item-body {
+  border-top: 1px solid var(--border);
+}
+
+.st-item-body > .st-row + .st-row {
+  border-top: 1px solid var(--border);
+}
+
+.st-logo {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+}
+
+/* One tone: a mark takes the colour of the text. */
+.st-logo > svg {
+  width: 18px;
+  height: 18px;
+}
+
+.st-logo > * {
+  width: 20px;
+  height: 20px;
+}
+
+/* Logos drawn in black alone are turned for a dark ground. */
+.prov-logo-img.is-mono {
+  filter: invert(var(--logo-invert));
+}
+
+/* ---- lists to pick from ------------------------------------------------- */
+
+.st-picks {
+  display: flex;
+  flex-direction: column;
+  max-height: 260px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.st-picks:empty {
+  display: none;
+}
+
+.st-pick {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: 30px;
+  padding: var(--sp-1) var(--sp-3);
+  border: 0;
+  background: none;
+  text-align: left;
+}
+
+.st-pick:hover:not(:disabled) {
+  background: var(--accent);
+}
+
+.st-pick[aria-pressed="true"] {
+  background: var(--secondary);
+}
+
+/* Not to be had while the list is full: a quieter colour, still readable. */
+.st-pick:disabled {
+  color: var(--muted-foreground);
+}
+
+.st-pick > .st-mono {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.st-mono {
+  font-family: var(--mono);
+  font-size: var(--fs-sm);
+}
+
+.st-meta {
+  flex: none;
+  font-size: var(--fs-micro);
+  color: var(--muted-foreground);
+}
+
+.st-slot {
+  width: 1.2em;
+  font-weight: 600;
+}
+
+.st-picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.st-picker > .st-actions {
+  padding: 0;
+}
+
+.st-tool-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.st-tool,
+.st-tool-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  min-height: 28px;
+}
+
+.st-tool {
+  padding-left: var(--sp-4);
+}
+
+.st-tool-head > .st-btn {
+  flex: 1;
+  text-align: left;
+}
+
+/* ---- the index, trust, the catalogue ------------------------------------ */
+
+.st-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: var(--sp-3);
+  padding: var(--sp-2) 0;
+}
+
+.st-stat {
+  display: flex;
+  flex-direction: column;
+}
+
+.st-stat-val {
+  font-size: var(--fs-metric);
+  font-variant-numeric: tabular-nums;
+}
+
+.st-ignored {
+  margin: 0;
+  padding: var(--sp-2) var(--sp-4) var(--sp-2) var(--sp-7);
+}
+
+.st-catalog-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-2);
+}
+
+.st-catalog-bar > .st-input {
+  flex: 1;
+  min-width: 180px;
+}
+
+.st-sect > .st-row-hint {
+  margin-bottom: var(--sp-2);
+}
+
+/* ---- search, toasts ----------------------------------------------------- */
+
+.st-result {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: var(--sp-2) var(--sp-4);
+  border: 0;
+  background: none;
+  text-align: left;
+}
+
+.st-result:hover {
+  background: var(--accent);
+}
+
+.st-found {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.st-toasts {
+  position: fixed;
+  right: var(--sp-4);
+  bottom: var(--sp-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  max-width: min(420px, 100% - 32px);
+}
+
+.st-toast {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--border-hover);
+  border-radius: var(--radius-md);
+  background: var(--popover);
+  box-shadow: var(--shadow-popover);
+  overflow-wrap: anywhere;
+}
+
+/* ---- narrow ------------------------------------------------------------- */
+
+@media (max-width: 760px) {
+  #st-layout {
+    flex-direction: column;
+  }
+
+  /* The corner is the close button's. */
+  #st-side {
+    flex: none;
+    gap: var(--sp-2);
+    padding-right: 56px;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .st-ws {
+    flex-direction: row;
+    align-items: baseline;
+    gap: var(--sp-2);
+  }
+
+  .st-nav {
+    display: flex;
+    flex: none;
+    gap: var(--sp-1);
+    overflow-x: auto;
+    overflow-y: hidden;
+    /* The line goes on past the window: the bar says so. */
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-hover) transparent;
+    padding-bottom: var(--sp-1);
+  }
+
+  .st-group {
+    display: flex;
+    margin: 0;
+  }
+
+  .st-cap {
+    display: none;
+  }
+
+  .st-group-pages {
+    flex-direction: row;
+  }
+
+  .st-sects {
+    display: none;
+  }
+
+  .st-nav-item {
+    width: auto;
+    white-space: nowrap;
+  }
+
+  .st-page {
+    width: calc(100% - 32px);
+    padding-top: var(--sp-4);
+  }
+
+  .st-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .st-row-control {
+    justify-content: flex-start;
+  }
+
+  .st-row-control > .st-input {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}
+
+/* A server's variables: name, covered value, and what can be done with them. */
+.st-env,
+.st-env-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.st-env-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+.st-env-cover {
+  align-self: center;
+  flex: 1;
+  min-width: 0;
+  color: var(--muted-foreground);
+}
+
+.st-env-row > textarea.st-input {
+  resize: vertical;
+}
+
+.st-env-row > .st-input {
+  flex: 1;
+  min-width: 140px;
+}
+
+.st-env-why {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--destructive);
+}
+
+.st-env > .st-btn {
+  align-self: flex-start;
 }

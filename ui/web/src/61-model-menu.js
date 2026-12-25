@@ -349,8 +349,7 @@
     /** @param {string} [provider] the one to open at */
     function openProviders(provider) {
       close();
-      showRailSettings(true, "models");
-      if (provider) leadSettingsTo(provider);
+      showRailSettings(true, "models", provider);
     }
 
     /** @param {string} key */
@@ -461,29 +460,6 @@
   function putText(el, text) {
     if (el.textContent !== text) el.textContent = text;
   }
-
-  /** The settings page has said it is there. */
-  let settingsHear = false;
-  let settingsLead = "";
-
-  /**
-   * Lead the settings to one provider. A page that does not know it stays at
-   * the section, which showRailSettings has asked for.
-   * @param {string} provider its key
-   */
-  function leadSettingsTo(provider) {
-    settingsLead = provider;
-    if (!settingsHear) return;
-    postToSettings({ type: "navigate", section: "models", provider: settingsLead });
-    settingsLead = "";
-  }
-
-  window.addEventListener?.("message", (event) => {
-    if (!event.source || event.source !== settingsFrame?.contentWindow || event.origin !== window.location.origin) return;
-    if (event.data?.type !== "ready") return;
-    settingsHear = true;
-    if (settingsLead) leadSettingsTo(settingsLead);
-  });
 
   /**
    * A provider's logo, or its first letter where the client has none.

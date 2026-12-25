@@ -158,6 +158,10 @@ func (c *Core) changeMCP(ctx context.Context, persist *bool, edit func(cfg *conf
 	if err := edit(e.cfg); err != nil {
 		return false, nil, err
 	}
+	// Before the servers restart on it: a refused change leaves them as they are.
+	if err := e.check(persistDefaultTrue(persist)); err != nil {
+		return false, nil, protocol.NewError(protocol.ExecFailed, err.Error(), nil)
+	}
 	warnings = c.ReplaceMCP(ctx, e.cfg.MCP)
 	persisted, err = e.commit(persistDefaultTrue(persist))
 	if err != nil {

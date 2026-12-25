@@ -202,26 +202,21 @@ if (fs.existsSync(bundle)) {
       console.log("ok   static/settings.html and its bundle parse and are current");
     }
 
-    // Its markup comes from ui/vscode/media/settings-body.html, which the VS
-    // Code panel reads too — so a missing id here means the shared file and the
-    // fragments have drifted, in both hosts at once.
+    // The window's own markup is src/settings/page.html; an id its script
+    // looks up and neither that nor the script itself makes is a null there.
     const html = fs.readFileSync(page, "utf8");
     const present = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]));
     const wanted = new Set();
-    const injected = new Set();
-    const dir = path.join(repo, "ui", "vscode", "media", "settings-src");
+    const made = new Set();
+    const dir = path.join(root, "src", "settings");
     for (const name of fs.readdirSync(dir).filter((n) => n.endsWith(".js"))) {
       const s = fs.readFileSync(path.join(dir, name), "utf8");
-      for (const m of s.matchAll(/getElementById\(\s*"([^"]+)"\s*\)/g)) wanted.add(m[1]);
-      for (const m of s.matchAll(/\bel\(\s*"([^"]+)"\s*\)/g)) wanted.add(m[1]);
-      for (const m of s.matchAll(/\b(?:input|area)\(\s*"([^"]+)"\s*\)/g)) wanted.add(m[1]);
-      for (const m of s.matchAll(/\bid=\\?["']([^"'\\]+)\\?["']/g)) injected.add(m[1]);
+      for (const m of s.matchAll(/\b(?:stNode|getElementById)\(\s*"([^"]+)"\s*\)/g)) wanted.add(m[1]);
+      for (const m of s.matchAll(/\.id = "([^"]+)"/g)) made.add(m[1]);
     }
-    const missing = [...wanted].filter((id) => !present.has(id) && !injected.has(id)).sort();
+    const missing = [...wanted].filter((id) => !present.has(id) && !made.has(id)).sort();
     if (missing.length > 0) {
-      fail(
-        `settings.html is missing ${missing.length} element id(s) the panel looks up: ${missing.join(", ")}`
-      );
+      fail(`settings.html is missing ${missing.length} element id(s) the window looks up: ${missing.join(", ")}`);
     } else {
       console.log(`ok   settings.html carries all ${wanted.size} looked-up ids`);
     }
@@ -233,8 +228,8 @@ if (fs.existsSync(bundle)) {
 // Same reason as in ui/vscode/scripts/check-webview.mjs: a mistyped key is not
 // an error, it is a screen that reads "start.clone" where it should say
 // "Clone". Last, because it reads the pages the checks above have just
-// regenerated — including the Appearance section bundle-settings-web.mjs
-// injects, which exists in no source file.
+// regenerated — the settings page, which bundle-settings-web.mjs
+// makes from src/settings/page.html.
 {
   const known = catalogueKeys(path.join(repo, "ui", "vscode", "media"));
   if (known.size === 0) {
@@ -277,7 +272,12 @@ if (fs.existsSync(bundle)) {
     .readdirSync(path.join(root, "src"))
     .filter((n) => n.endsWith(".js"))
     .map((n) => path.join(root, "src", n))
-    .concat([path.join(root, "src", "settings", "frame.js")].filter((f) => fs.existsSync(f)));
+    .concat(
+      fs
+        .readdirSync(path.join(root, "src", "settings"))
+        .filter((n) => n.endsWith(".js"))
+        .map((n) => path.join(root, "src", "settings", n))
+    );
   let used = 0;
   const unknown = [];
   for (const file of srcFiles) {

@@ -524,6 +524,49 @@
     return String(cmd || "").replace(/\$\{workspaceRoot\}/g, root);
   }
 
+  // A server's variables are NAME=value lines. A value a line cannot hold as it
+  // is — several lines, outer spaces — is written as a JSON string.
+  /** @type {{text: string, env: Record<string, string>} | null} what the form was filled with */
+  let mcpEnvShown = null;
+
+  /** The text a JSON string stands for, or null. @param {string} written */
+  function quotedEnvValue(written) {
+    if (!written.startsWith('"')) return null;
+    try {
+      const value = JSON.parse(written);
+      return typeof value === "string" ? value : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** @param {string} value @returns {boolean} */
+  function envValueNeedsQuotes(value) {
+    if (/[\r\n]/.test(value) || value !== value.trim()) return true;
+    const read = quotedEnvValue(value);
+    return read !== null && envValueNeedsQuotes(read); // or it would be read as one
+  }
+
+  /**
+   * The variables the form holds. Text nobody touched is what it was filled
+   * with, byte for byte; typed text is read as the host reads lines, and only a
+   * value that had to be quoted is unquoted, so X="y" keeps its quotes.
+   * @param {string} text
+   */
+  function mcpEnvFrom(text) {
+    if (mcpEnvShown && mcpEnvShown.text === text) return mcpEnvShown.env;
+    /** @type {Record<string, string>} */
+    const env = {};
+    for (const line of text.split(/\r?\n/)) {
+      const eq = line.indexOf("=");
+      if (eq <= 0 || line.trim().startsWith("#")) continue;
+      const written = line.slice(eq + 1).trim();
+      const read = quotedEnvValue(written);
+      env[line.slice(0, eq).trim()] = read !== null && envValueNeedsQuotes(read) ? read : written;
+    }
+    return env;
+  }
+
   /** @param {any} entry */
   function catalogEntryToForm(entry) {
     const envLines = Array.isArray(entry.env) ? entry.env.slice() : [];
@@ -569,14 +612,20 @@
     if (input("mcpCommand")) {
       input("mcpCommand").value = Array.isArray(s.command) ? commandLine(s.command) : s.command || "";
     }
-    if (area("mcpEnv")) {
+    const envArea = area("mcpEnv");
+    mcpEnvShown = null;
+    if (envArea) {
       if (typeof s.env === "string") {
-        area("mcpEnv").value = s.env;
+        envArea.value = s.env;
       } else {
         const env = s.env || {};
-        area("mcpEnv").value = Object.keys(env)
-          .map((k) => `${k}=${env[k]}`)
+        envArea.value = Object.keys(env)
+          .map((k) => {
+            const value = String(env[k]);
+            return `${k}=${envValueNeedsQuotes(value) ? JSON.stringify(value) : value}`;
+          })
           .join("\n");
+        mcpEnvShown = { text: envArea.value, env };
       }
     }
     const enabled = /** @type {HTMLInputElement | null} */ (el("mcpEnabled"));
@@ -971,7 +1020,7 @@
       type: "upsertMCP",
       name: form.name,
       command: form.command,
-      env: form.env,
+      env: mcpEnvFrom(form.env),
       allowed_tools: "",
       call_timeout_s: 0,
       disabled: false,
@@ -1093,7 +1142,7 @@
     return {
       name,
       command: input("mcpCommand")?.value || "",
-      env: area("mcpEnv")?.value || "",
+      env: mcpEnvFrom(area("mcpEnv")?.value || ""),
       allowed_tools: collectAllowedTools(),
       call_timeout_s: Number(existing?.call_timeout_s) || 0,
       disabled: enabled ? !enabled.checked : false,

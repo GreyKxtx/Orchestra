@@ -1,0 +1,21 @@
+<!-- The settings window's own frame. bundle-settings-web.mjs puts it into
+     static/settings.html; shell.js fills it. -->
+<div id="st-layout">
+  <nav id="st-side">
+    <div class="st-ws">
+      <span class="st-ws-label" data-i18n="set.workspace">Workspace</span>
+      <span id="st-ws-name" class="st-ws-name">—</span>
+    </div>
+    <div class="st-search-box">
+    <span id="st-search-ico" class="st-ico" aria-hidden="true"></span>
+    <input id="st-search" type="search" class="st-input" autocomplete="off" spellcheck="false" data-i18n-placeholder="st.search" placeholder="Search settings" data-i18n-aria-label="st.search" aria-label="Search settings" />
+    </div>
+    <div id="st-nav" class="st-nav"></div>
+  </nav>
+  <main id="st-main">
+    <div id="st-notice" class="st-notice" role="status" hidden></div>
+    <div id="st-results" class="st-scroll" hidden></div>
+    <div id="st-pages"></div>
+  </main>
+</div>
+<div id="st-toasts" class="st-toasts" role="status" aria-live="polite"></div>

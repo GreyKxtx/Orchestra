@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"reflect"
 	"strings"
@@ -208,7 +209,9 @@ type configEdit struct {
 	c *Core
 	// cfg is the clone; client, when the change needs another one, is what
 	// publish puts beside it.
-	cfg    *config.ProjectConfig
+	cfg *config.ProjectConfig
+	// base is what cfg is a copy of.
+	base   *config.ProjectConfig
 	client llm.Client
 	// rebased: the clone is of a config another program wrote while turns kept
 	// RefreshConfigIfChanged from taking it. reread is that file's time, until
@@ -260,7 +263,7 @@ func (c *Core) newConfigEdit() *configEdit {
 			base, e.rebased, e.reread = fresh, true, st.ModTime()
 		}
 	}
-	e.cfg = base.Clone()
+	e.base, e.cfg = base, base.Clone()
 	return e
 }
 
@@ -281,11 +284,34 @@ func (e *configEdit) save() (bool, error) {
 	return true, nil
 }
 
+// check refuses a change that brings a fault: one the config file could not be
+// read back with, when the change is to be kept, or a value that is wrong in
+// itself. A fault that was there before the change is no reason.
+func (e *configEdit) check(persist bool) error {
+	path := e.c.configFilePath()
+	if persist && strings.TrimSpace(path) != "" {
+		if err := config.CheckSave(path, e.cfg); err != nil {
+			return fmt.Errorf("not saved, the config would not load: %w", err)
+		}
+	}
+	// Asked of the change itself too: an older fault in the files is met first
+	// and would hide a new one.
+	if err := e.cfg.Validate(); err != nil {
+		if was := e.base.Validate(); was == nil || was.Error() != err.Error() {
+			return fmt.Errorf("not taken, the config would not be valid: %w", err)
+		}
+	}
+	return nil
+}
+
 // commit saves the clone, when the caller wants it kept, and publishes it. A
-// save that failed is reported with the change in effect: in a folder that
-// cannot be written the model can still be switched for as long as the core
-// runs.
+// change that check refuses is neither. A save that failed is reported with
+// the change in effect: in a folder that cannot be written the model can still
+// be switched for as long as the core runs.
 func (e *configEdit) commit(persist bool) (persisted bool, err error) {
+	if err := e.check(persist); err != nil {
+		return false, err
+	}
 	if persist {
 		persisted, err = e.save()
 	}
@@ -296,6 +322,9 @@ func (e *configEdit) commit(persist bool) (persisted bool, err error) {
 // saveOrDrop is commit for a list the user edits: one that could not be saved
 // is not in effect either, so the panel's error and its list agree.
 func (e *configEdit) saveOrDrop(persist bool) (persisted bool, err error) {
+	if err := e.check(persist); err != nil {
+		return false, err
+	}
 	if persist {
 		if persisted, err = e.save(); err != nil {
 			return false, err

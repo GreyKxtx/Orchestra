@@ -131,6 +131,8 @@ export interface OrchestraNamedProviderView {
 export interface OrchestraConfigView {
   roles: OrchestraRoleView[];
   defaultTier: string;
+  /** The worker tiers the config has; empty when it has none. */
+  tiers: string[];
   maxWorkerRetries: number;
   workerVerifyEnabled: boolean;
   maxWorkerVerifyRetries: number;

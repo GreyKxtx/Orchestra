@@ -563,6 +563,71 @@
       },
       "type": "object"
     },
+    "IndexConfigureResult": {
+      "description": "IndexConfigureResult mirrors saved index settings.",
+      "properties": {
+        "context_limit_kb": {
+          "type": "integer"
+        },
+        "embed": {
+          "$ref": "#/$defs/IndexEmbed"
+        },
+        "exclude_dirs": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "limits": {
+          "$ref": "#/$defs/IndexLimits"
+        },
+        "persisted": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "exclude_dirs",
+        "context_limit_kb",
+        "limits",
+        "embed",
+        "persisted"
+      ],
+      "type": "object"
+    },
+    "IndexEmbed": {
+      "description": "IndexEmbed is the embeddings' settings as they resolve, without the key.",
+      "properties": {
+        "api_base": {
+          "type": "string"
+        },
+        "auto_index": {
+          "description": "AutoIndex and SemanticAutoExplore are absent when the config does not say.",
+          "type": "boolean"
+        },
+        "batch_size": {
+          "type": "integer"
+        },
+        "dimensions": {
+          "type": "integer"
+        },
+        "model": {
+          "type": "string"
+        },
+        "provider": {
+          "type": "string"
+        },
+        "semantic_auto_explore": {
+          "type": "boolean"
+        },
+        "semantic_auto_explore_top_k": {
+          "type": "integer"
+        },
+        "timeout_s": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
     "IndexEmbedParams": {
       "description": "IndexEmbedParams runs vector indexing for CKG nodes.",
       "properties": {
@@ -612,6 +677,26 @@
       },
       "type": "object"
     },
+    "IndexLimits": {
+      "description": "IndexLimits is the .orchestra.yml limits block.",
+      "properties": {
+        "context_kb": {
+          "type": "integer"
+        },
+        "max_bytes_per_file": {
+          "type": "integer"
+        },
+        "max_files": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "context_kb",
+        "max_files",
+        "max_bytes_per_file"
+      ],
+      "type": "object"
+    },
     "IndexOutlineParams": {
       "description": "IndexOutlineParams asks for one file's symbols, by workspace-relative path\nwith forward slashes — the id of a file node in index.graph.",
       "properties": {
@@ -648,6 +733,45 @@
     "IndexStatusParams": {
       "description": "IndexStatusParams is empty (reserved).",
       "properties": {},
+      "type": "object"
+    },
+    "IndexStatusResult": {
+      "description": "IndexStatusResult exposes CKG graph stats and index-related config.",
+      "properties": {
+        "context_limit_kb": {
+          "type": "integer"
+        },
+        "embed": {
+          "$ref": "#/$defs/IndexEmbed"
+        },
+        "exclude_dirs": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "graph": {
+          "$ref": "#/$defs/CKGView"
+        },
+        "graph_ui_port": {
+          "type": "integer"
+        },
+        "limits": {
+          "$ref": "#/$defs/IndexLimits"
+        },
+        "project_root": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "project_root",
+        "exclude_dirs",
+        "context_limit_kb",
+        "limits",
+        "embed",
+        "graph",
+        "graph_ui_port"
+      ],
       "type": "object"
     },
     "InitializeParams": {
@@ -1696,6 +1820,13 @@
         "roles": {
           "items": {
             "$ref": "#/$defs/RuntimeOrchestraRole"
+          },
+          "type": "array"
+        },
+        "tiers": {
+          "description": "Tiers are the worker tiers the config has, empty when it has none.",
+          "items": {
+            "type": "string"
           },
           "type": "array"
         },
@@ -3091,6 +3222,9 @@
       "index.configure": {
         "params": {
           "$ref": "#/$defs/IndexConfigureParams"
+        },
+        "result": {
+          "$ref": "#/$defs/IndexConfigureResult"
         }
       },
       "index.embed": {
@@ -3122,6 +3256,9 @@
       "index.status": {
         "params": {
           "$ref": "#/$defs/IndexStatusParams"
+        },
+        "result": {
+          "$ref": "#/$defs/IndexStatusResult"
         }
       },
       "initialize": {
