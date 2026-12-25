@@ -1,6 +1,7 @@
 package parse
 
 import (
+	"fmt"
 	"path"
 	"regexp"
 	"strconv"
@@ -27,11 +28,16 @@ type Diagnostic struct {
 }
 
 // Go reads the output of go build and go vet. root is the folder the command
-// ran in: the go command names files from there.
-func Go(out, root string) []Diagnostic {
-	d := goDiagnostics{diagnostics: diagnostics{of: newGoProject(root)}}
+// ran in: the go command names files from there. exit is its exit code, not 0
+// also when it was stopped.
+//
+// Whether the command failed is for the code to say, not for the list: a good
+// build may have warnings in it. A command that failed never gives an empty
+// one; when nothing it wrote is understood, the end of it is given as it is.
+func Go(out, root string, exit int) []Diagnostic {
+	d := goDiagnostics{diagnostics: diagnostics{of: newGoProject(root)}, failed: exit != 0}
 	eachLine(out, d.line)
-	return d.list
+	return d.whole(out, exit)
 }
 
 // eachLine gives fn the lines of out as they are to be read.
@@ -84,6 +90,21 @@ func (d *diagnostics) add(file, line, col, pkg, message string) {
 	d.open = true
 }
 
+// whole is the list, never empty for a command that failed.
+func (d *diagnostics) whole(out string, exit int) []Diagnostic {
+	if exit != 0 && len(d.list) == 0 {
+		message := fmt.Sprintf("the command failed (exit code %d)", exit)
+		if words := strings.TrimSpace(clean(tail(out, maxMessage/2))); words != "" {
+			// What is not UTF-8 grows when it is cleaned.
+			message += ":\n" + tail(words, maxMessage/2)
+		} else {
+			message += " and said nothing"
+		}
+		d.add("", "", "", "", message)
+	}
+	return d.list
+}
+
 func (d *diagnostics) goOn(line string) {
 	if !d.open {
 		return
@@ -100,6 +121,10 @@ func (d *diagnostics) goOn(line string) {
 type goDiagnostics struct {
 	diagnostics
 	pkg string
+	// failed: words of no known form are kept too, where they are of a build.
+	// In a good one they are a linker's warnings.
+	failed bool
+	under  bool // the lines are of the heading above them
 }
 
 var (
@@ -107,11 +132,13 @@ var (
 	// on another.
 	goAt    = regexp.MustCompile(`^(?:(?:vet|vet\.exe|go): )?(.+?\.(?:go|s|S|c|h|cc|cpp|cxx|hpp|m|swig)|.*?go\.(?:mod|work|sum)):(\d{1,9})(?::(\d{1,9}))?: (.*)$`)
 	goCycle = regexp.MustCompile(`^package (\S+)$`)
+	// goWords is what the go command says of what it was asked to build.
+	goWords = regexp.MustCompile(`^(?:found packages \S+ \(|(?:\S+: )?no (?:non-test )?Go files in |package \S+ is not in |pattern .+: |stat .+: |directory .+ (?:outside|does not contain) |main module .+ does not contain |build constraints exclude all Go files|cannot find |named files must |malformed import path )`)
 )
 
 func (d *goDiagnostics) line(s string) {
 	if s == "" {
-		d.open = false
+		d.open, d.under = false, false
 		return
 	}
 	if s[0] == ' ' || s[0] == '\t' {
@@ -120,7 +147,7 @@ func (d *goDiagnostics) line(s string) {
 	}
 	d.open = false
 	if pkg, ok := strings.CutPrefix(s, "# "); ok {
-		d.pkg = packageName(pkg)
+		d.pkg, d.under = packageName(pkg), true
 		return
 	}
 	if m := goAt.FindStringSubmatch(s); m != nil {
@@ -139,7 +166,27 @@ func (d *goDiagnostics) line(s string) {
 		default:
 			d.add("", "", "", "", word)
 		}
+		return
 	}
+	switch {
+	case ofGoTest(s):
+		d.under = false
+	case !d.failed || s == "too many errors" || strings.HasPrefix(s, "go: "):
+	case d.under:
+		d.add("", "", "", d.pkg, s)
+	case goWords.MatchString(s):
+		d.add("", "", "", "", s)
+	}
+}
+
+// ofGoTest: the line is go test's word on a package, without -json.
+func ofGoTest(s string) bool {
+	for _, begin := range []string{"FAIL\t", "ok  \t", "?   \t", "exit status "} {
+		if strings.HasPrefix(s, begin) {
+			return true
+		}
+	}
+	return s == "FAIL"
 }
 
 // packageOf is the package a file's diagnostic is of: the one of the heading,

@@ -9,8 +9,9 @@ var (
 )
 
 // TSC reads the output of tsc, plain and pretty. root is the folder it ran
-// in.
-func TSC(out, root string) []Diagnostic {
+// in, exit its exit code: as with Go, the code says whether it failed, and one
+// that failed never gives an empty list.
+func TSC(out, root string, exit int) []Diagnostic {
 	d := diagnostics{of: newProject(root)}
 	eachLine(out, func(s string) {
 		if s == "" {
@@ -30,5 +31,5 @@ func TSC(out, root string) []Diagnostic {
 			d.add("", "", "", "", m[1])
 		}
 	})
-	return d.list
+	return d.whole(out, exit)
 }

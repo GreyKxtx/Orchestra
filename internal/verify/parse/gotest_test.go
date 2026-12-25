@@ -13,9 +13,14 @@ import (
 	"unicode/utf8"
 )
 
+// goTest reads out as of a command that failed when out says so.
 func goTest(t *testing.T, out, root string) TestRun {
 	t.Helper()
-	run, err := GoTest(strings.NewReader(out), root)
+	code := 0
+	if strings.Contains(out, `"Action":"fail"`) || strings.Contains(out, `"Action":"build-fail"`) || strings.HasPrefix(out, "go: ") {
+		code = 1
+	}
+	run, err := GoTest(strings.NewReader(out), root, exited(code))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +141,8 @@ func TestGoTest_WhatATestSaysOfOthers(t *testing.T) {
 
 // A short message must not hold on to the long output it was cut from.
 func TestGoTest_AMessageLetsItsOutputGo(t *testing.T) {
-	filler := strings.Repeat("filler\n", 100_000)
+	// The filler is a word of the build too, so each has two diagnostics.
+	filler := strings.Repeat("filler\n", 30_000)
 	in, out := io.Pipe()
 	go func() {
 		enc := json.NewEncoder(out)
@@ -152,13 +158,13 @@ func TestGoTest_AMessageLetsItsOutputGo(t *testing.T) {
 	var before, after runtime.MemStats
 	runtime.GC()
 	runtime.ReadMemStats(&before)
-	run, err := GoTest(in, "")
+	run, err := GoTest(in, "", exited(1))
 	if err != nil {
 		t.Fatal(err)
 	}
 	runtime.GC()
 	runtime.ReadMemStats(&after)
-	if kept := int64(after.HeapAlloc) - int64(before.HeapAlloc); kept > 4<<20 || len(run.NotBuilt) != 40 || run.Failed != 40 {
+	if kept := int64(after.HeapAlloc) - int64(before.HeapAlloc); kept > 4<<20 || len(run.NotBuilt) != 80 || run.Failed != 40 {
 		t.Errorf("%d diagnostics and %d failures keep %d bytes", len(run.NotBuilt), run.Failed, kept)
 	}
 	runtime.KeepAlive(run)
@@ -213,7 +219,7 @@ func TestGoTest_CutOutputSaysSo(t *testing.T) {
 
 	// What was read before the reader failed is kept.
 	broken := errors.New("the pipe is gone")
-	run, err := GoTest(io.MultiReader(strings.NewReader(whole[:next]), iotest.ErrReader(broken)), "")
+	run, err := GoTest(io.MultiReader(strings.NewReader(whole[:next]), iotest.ErrReader(broken)), "", exited(1))
 	if !errors.Is(err, broken) || !run.Truncated || run.Failed != 1 {
 		t.Errorf("run = %+v, err = %v", run, err)
 	}
@@ -293,7 +299,7 @@ func TestGoTest_HostileStreamsAreBounded(t *testing.T) {
 		var before, after runtime.MemStats
 		runtime.GC()
 		runtime.ReadMemStats(&before)
-		run, err := GoTest(tc.in, "")
+		run, err := GoTest(tc.in, "", exited(1))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -365,7 +371,7 @@ func FuzzGoTest(f *testing.F) {
 	f.Add([]byte(sample(f, "go_test_text.jsonl")))
 	f.Add([]byte(ev("run", "p", "TestA", "") + ev("output", "p", "TestA", "panic: \x1b]x\n\t/work/a/x.go:3 +0x1\n") + ev("fail", "p", "", "")))
 	f.Fuzz(func(t *testing.T, out []byte) {
-		run, err := GoTest(bytes.NewReader(out), "/work/a")
+		run, err := GoTest(bytes.NewReader(out), "/work/a", exited(1))
 		if err != nil {
 			t.Fatal(err)
 		}

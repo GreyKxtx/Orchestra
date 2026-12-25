@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"path"
 	"regexp"
 	"slices"
@@ -16,7 +17,8 @@ import (
 const (
 	// maxTestOutput is what is kept of a failed test's output, its end.
 	maxTestOutput = 2 << 10
-	// maxFailures is the most failures that are named; all are counted.
+	// maxFailures is the most failures that are named, and the most tests that
+	// did not end; all failures are counted.
 	maxFailures = 500
 	// maxHeld is what is remembered at one time of the packages that have not
 	// ended yet: names and output.
@@ -44,8 +46,15 @@ type TestRun struct {
 	Passed, Failed, Skipped, Packages int
 	Failures                          []TestFailure
 	NotBuilt                          []Diagnostic
-	// Truncated: this is not the whole of it. The output was cut, or there
-	// was more than is kept.
+	// Unfinished is the tests that began and never ended, 500 at most. They are
+	// in none of the numbers. One of them may have ended its package; where the
+	// output points to one, that one is in Failures. That is a reading of what
+	// the tests wrote, not a word of the go command. A benchmark is not here:
+	// it has no end in a good run either.
+	Unfinished []TestFailure
+	// Truncated: this is not the whole of it. The output was cut or tells
+	// nothing, there was more than is kept, a test never ended, or the command
+	// failed and nothing here says why. Look here before the numbers.
 	Truncated bool
 }
 
@@ -53,14 +62,24 @@ type TestRun struct {
 // ran in; the module's name is read from its go.mod, as a test's output names
 // a file without its folder. When r fails, what was read until then is given
 // with the error.
-func GoTest(r io.Reader, root string) (TestRun, error) {
+//
+// exit gives the exit code of the command, not 0 also when it was stopped. It
+// is called once, after r has ended or failed. When it waits for the command
+// and r may stop before the command does, by an error or a limit, it has to
+// stop the command first: one that writes to a full pipe never ends.
+//
+// A run is good only when the code is 0 and Truncated is not set. When the
+// command failed and neither Failures nor NotBuilt says why, give its standard
+// error to Go with the same code: a broken go.mod is told only there.
+func GoTest(r io.Reader, root string, exit func() int) (TestRun, error) {
 	p := newTestParser(root)
 	err := readLines(r, p.line)
+	code := exit()
 	if err != nil {
 		p.run.Truncated = true
 		err = fmt.Errorf("read the output of the tests: %w", err)
 	}
-	return p.end(), err
+	return p.end(code != 0), err
 }
 
 func newTestParser(root string) *testParser {
@@ -69,7 +88,7 @@ func newTestParser(root string) *testParser {
 		packages: map[string]*testPackage{},
 		broken:   map[string]bool{},
 	}
-	p.built.of = p.of
+	p.built.of, p.built.failed = p.of, true
 	return p
 }
 
@@ -105,9 +124,8 @@ type testPackage struct {
 	order int
 	held  int
 	tests map[string]*test
-	own   test // what the package wrote outside its tests
-	// unbuilt: the go command said so in words.
-	unbuilt bool
+	last  *test // the one that wrote last
+	own   test  // what the package wrote outside its tests
 	// uncounted: a test failed that there was no room to remember.
 	uncounted bool
 	// unheld: there was no room for the package. It lives for one event and
@@ -122,6 +140,7 @@ type test struct {
 	paused bool
 	out    []byte
 	crash  string // the first line of a panic
+	stack  bool   // and a stack stands under it
 	file   string
 	line   int
 	// framed: the place is of the panic's stack, which knows better than a
@@ -167,9 +186,16 @@ func (p *testParser) line(line []byte, long bool) {
 	case "build-fail":
 		p.breaks(p.name(e.ImportPath))
 	case "start", "run", "pause", "cont", "output", "pass", "fail", "skip":
-		if e.Package != "" {
-			p.event(e)
+		if p.built.from == "" {
+			p.built.under = false
 		}
+		if e.Package == "" {
+			p.run.Truncated = true
+			return
+		}
+		p.event(e)
+	case "":
+		p.run.Truncated = true
 	}
 }
 
@@ -215,9 +241,6 @@ func (p *testParser) event(e testEvent) {
 	if e.Test == "" {
 		switch e.Action {
 		case "output":
-			if rest, ok := strings.CutPrefix(strings.TrimSpace(e.Output), "FAIL\t"+name+" "); ok {
-				pk.unbuilt = pk.unbuilt || rest == "[build failed]" || rest == "[setup failed]"
-			}
 			p.write(pk, &pk.own, e.Output)
 		case "pass", "fail", "skip":
 			p.ended(pk, e)
@@ -245,7 +268,9 @@ func (p *testParser) event(e testEvent) {
 	case "cont":
 		t.paused = false
 	case "output":
-		p.write(pk, t, e.Output)
+		if p.write(pk, t, e.Output) {
+			pk.last = t
+		}
 	case "pass":
 		p.finish(pk, t, passed)
 	case "skip":
@@ -284,12 +309,13 @@ var (
 	frameLine = regexp.MustCompile(`^\t(.+\.go):(\d{1,9})(?: \+0x[0-9a-f]+)?$`)
 )
 
-// write keeps the end of what a test wrote, and where it says it failed.
-func (p *testParser) write(pk *testPackage, t *test, out string) {
+// write keeps the end of what a test wrote, and where it says it failed. It
+// says whether these are the test's own words.
+func (p *testParser) write(pk *testPackage, t *test, out string) bool {
 	if strings.HasPrefix(out, "=== ") {
 		switch word, _, _ := strings.Cut(out[4:], " "); word {
 		case "RUN", "PAUSE", "CONT", "NAME":
-			return // the framework's own, not the test's
+			return false // the framework's own, not the test's
 		}
 	}
 	for line := range strings.Lines(out) {
@@ -307,14 +333,18 @@ func (p *testParser) write(pk *testPackage, t *test, out string) {
 	if p.hold(pk, len(out)) {
 		t.out = append(t.out, out...)
 	}
+	return true
 }
 
 func (p *testParser) place(pk *testPackage, t *test, line string) {
-	stack := t.crash != ""
-	if !stack && (strings.HasPrefix(line, "panic: ") || strings.HasPrefix(line, "fatal error: ")) {
+	// The last one: a test may print a panic it caught, and end by another.
+	if strings.HasPrefix(line, "panic: ") || strings.HasPrefix(line, "fatal error: ") {
 		t.crash = strings.Clone(strings.TrimSpace(clean(head(line, 256))))
+		t.stack, t.framed = false, false
 		return
 	}
+	stack := t.crash != ""
+	t.stack = t.stack || stack && strings.HasPrefix(line, "goroutine ")
 	if t.framed || !strings.Contains(line, ".go:") {
 		return
 	}
@@ -349,12 +379,23 @@ func (p *testParser) place(pk *testPackage, t *test, line string) {
 	}
 }
 
+// saysUnbuilt: go test before Go 1.24 says only in words that a package does
+// not build. A test's program can print them too, so they are believed when
+// they are all there is of a package that failed.
+func (pk *testPackage) saysUnbuilt() bool {
+	if len(pk.tests) > 0 {
+		return false
+	}
+	why, ok := strings.CutPrefix(strings.TrimSpace(string(pk.own.out)), "FAIL\t"+pk.name+" ")
+	return ok && (why == "[build failed]" || why == "[setup failed]")
+}
+
 // ended counts a package that has ended.
 func (p *testParser) ended(pk *testPackage, e testEvent) {
 	p.run.Packages++
 	p.held -= pk.held
 	delete(p.packages, pk.name)
-	if e.FailedBuild != "" || pk.unbuilt {
+	if e.FailedBuild != "" || e.Action == "fail" && pk.saysUnbuilt() {
 		if e.FailedBuild != "" {
 			p.breaks(p.name(e.FailedBuild))
 		}
@@ -370,34 +411,19 @@ func (p *testParser) ended(pk *testPackage, e testEvent) {
 	}
 }
 
-// count counts the tests of a package and says how many failed. In a package
-// that failed, a test that never ended may be the one that ended it all.
+// count counts the tests of a package and says how many failed.
 func (p *testParser) count(pk *testPackage, blame bool) int {
 	tests := make([]*test, 0, len(pk.tests))
 	for _, t := range pk.tests {
 		tests = append(tests, t)
 	}
-	if blame {
-		underTheirParents(tests, func(t *test, above []*test) {
-			for i := len(above) - 1; i >= 0 && t.state == running && !above[i].childRunning; i-- {
-				above[i].childRunning = true
-			}
-		})
-		var suspects []*test
-		crashed := false
-		for _, t := range tests {
-			if t.state != running {
-				continue
-			}
-			if t.crash != "" {
-				t.state, crashed = failed, true
-			} else if !t.paused && !t.childRunning {
-				suspects = append(suspects, t)
-			}
+	underTheirParents(tests, func(t *test, above []*test) {
+		for i := len(above) - 1; i >= 0 && t.state == running && !above[i].childRunning; i-- {
+			above[i].childRunning = true
 		}
-		if !crashed && len(suspects) == 1 {
-			suspects[0].state = failed
-		}
+	})
+	if t := pk.culprit(tests); blame && t != nil {
+		t.state = failed
 	}
 	underTheirParents(tests, func(t *test, above []*test) {
 		if len(above) > 0 {
@@ -418,10 +444,38 @@ func (p *testParser) count(pk *testPackage, blame bool) int {
 			p.run.Passed++
 		case t.state == skipped && !t.hasChild:
 			p.run.Skipped++
+		case t.state == running && !t.childRunning && !t.benchmark():
+			p.run.Truncated = true
+			if len(p.run.Unfinished) < maxFailures {
+				p.run.Unfinished = append(p.run.Unfinished, t.told(pk))
+			}
 		}
 	}
 	return n
 }
+
+// culprit is the test that ended a package that failed, among those that did
+// not end; nil when the output does not say. A panic is the last thing a
+// program writes, with its stack: a test may also print one that it caught.
+// Time runs out for all at once, so that panic is of no test in particular.
+func (pk *testPackage) culprit(tests []*test) *test {
+	if t := pk.last; t != nil && t.state == running && t.stack && !strings.HasPrefix(t.crash, "panic: test timed out") {
+		return t
+	}
+	var only *test
+	for _, t := range tests {
+		if t.state != running || t.paused || t.childRunning || t.benchmark() {
+			continue
+		}
+		if only != nil {
+			return nil
+		}
+		only = t
+	}
+	return only
+}
+
+func (t *test) benchmark() bool { return strings.HasPrefix(t.name, "Benchmark") }
 
 // underTheirParents visits the tests, each with those it is a subtest of,
 // the outermost first. Sorted with the slash before every other character, a
@@ -460,9 +514,11 @@ func (p *testParser) fail(pk *testPackage, t *test) {
 		p.run.Truncated = true
 		return
 	}
-	p.run.Failures = append(p.run.Failures, TestFailure{
-		Package: pk.name, Test: t.name, File: t.file, Line: t.line, Output: t.output(),
-	})
+	p.run.Failures = append(p.run.Failures, t.told(pk))
+}
+
+func (t *test) told(pk *testPackage) TestFailure {
+	return TestFailure{Package: pk.name, Test: t.name, File: t.file, Line: t.line, Output: t.output()}
 }
 
 func (t *test) output() string {
@@ -480,7 +536,7 @@ func (t *test) output() string {
 
 // end closes the run: a package that has not ended was cut off, and its tests
 // that did end count.
-func (p *testParser) end() TestRun {
+func (p *testParser) end(bad bool) TestRun {
 	open := make([]*testPackage, 0, len(p.packages))
 	for _, pk := range p.packages {
 		open = append(open, pk)
@@ -492,25 +548,45 @@ func (p *testParser) end() TestRun {
 	}
 
 	// Plain text does not say whose build it is of; it is of a broken one when
-	// there is one, and when nothing ran at all.
-	p.broken[""] = len(p.notBuilt) > 0 || p.run.Packages == 0
+	// there is one, and when the command failed and no test did.
+	plain := len(p.notBuilt) > 0 || bad && p.run.Failed == 0
 	told := map[string]bool{}
 	once := map[Diagnostic]bool{} // a package and its test build say the same
 	for i, d := range p.built.list {
-		if p.broken[p.built.froms[i]] && !once[d] {
+		from := p.built.froms[i]
+		if from == "" && !plain || from != "" && !p.broken[from] {
+			continue
+		}
+		told[d.Package], told[packageName(from)] = true, true
+		if !once[d] {
 			once[d] = true
-			told[d.Package] = true
 			p.run.NotBuilt = append(p.run.NotBuilt, d)
 		}
 	}
+	tell := func(pkg string) {
+		if !told[pkg] {
+			told[pkg] = true
+			p.run.NotBuilt = append(p.run.NotBuilt, Diagnostic{Package: pkg, Message: "the package does not build"})
+		}
+	}
+	for _, build := range slices.Sorted(maps.Keys(p.broken)) {
+		tell(packageName(build))
+	}
 	for _, u := range p.notBuilt {
-		if !told[u.pkg] && !told[u.because] {
-			told[u.pkg] = true
-			p.run.NotBuilt = append(p.run.NotBuilt, Diagnostic{Package: u.pkg, Message: "the package does not build"})
+		if u.because == "" || !told[u.because] {
+			tell(u.pkg)
 		}
 	}
 	if len(p.built.list) >= MaxDiagnostics || len(p.run.NotBuilt) > MaxDiagnostics {
 		p.run.NotBuilt = p.run.NotBuilt[:min(len(p.run.NotBuilt), MaxDiagnostics)]
+		p.run.Truncated = true
+	}
+	// The command failed, and no test and no build says why: what stands in
+	// NotBuilt then is only what the go command said beside the packages.
+	if bad && p.run.Failed == 0 && p.run.Packages > 0 && len(p.notBuilt) == 0 && len(p.broken) == 0 {
+		p.run.Truncated = true
+	}
+	if len(p.run.NotBuilt) == 0 && p.run.Packages == 0 {
 		p.run.Truncated = true
 	}
 	return p.run
