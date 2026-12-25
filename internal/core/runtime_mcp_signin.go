@@ -30,6 +30,15 @@ type signIn struct {
 	page       chan string   // the address to open, once
 	done       chan struct{} // closed at the end, when err says how
 	err        error
+	once       sync.Once
+}
+
+// end says how it ended; what is said after that changes nothing.
+func (one *signIn) end(err error) {
+	one.once.Do(func() {
+		one.err = err
+		close(one.done)
+	})
 }
 
 // signIns are those under way, one for a server, and how the last one of each
@@ -106,8 +115,9 @@ func (c *Core) MCPSignIn(ctx context.Context, params MCPSignInParams) (*MCPSignI
 	case <-one.done:
 		return none(one.id, one.err)
 	case <-late.C:
+		one.end(mcpauth.Failed(mcpauth.FailedNoPage, "the server did not say in time where to sign in", ""))
 		one.cancel()
-		return none(one.id, mcpauth.Failed("no_page", "the server did not say in time where to sign in", ""))
+		return none(one.id, one.err)
 	case <-ctx.Done():
 		one.cancel()
 		return nil, ctx.Err()
@@ -121,7 +131,7 @@ func (s *signIns) start(login mcpauth.LoginConfig, over func()) (*signIn, error)
 	defer s.mu.Unlock()
 	if s.closed {
 		over()
-		return nil, mcpauth.Failed("closing", "the core is closing", "")
+		return nil, mcpauth.Failed(mcpauth.FailedClosing, "the core is closing", "")
 	}
 	if s.of == nil {
 		s.of = map[string]*signIn{}
@@ -139,8 +149,7 @@ func (s *signIns) start(login mcpauth.LoginConfig, over func()) (*signIn, error)
 	go func() {
 		defer over()
 		defer cancel()
-		one.err = mcpauth.Login(ctx, login)
-		close(one.done)
+		one.end(mcpauth.Login(ctx, login))
 	}()
 	return one, nil
 }
@@ -155,7 +164,7 @@ func endOfSignIn(id, server string, err error) *MCPSignInWaitResult {
 		out.State = "cancelled"
 		return out
 	case errors.Is(err, context.DeadlineExceeded):
-		err = mcpauth.Failed("timeout", fmt.Sprintf("nobody signed in for %s", signInWait), "")
+		err = mcpauth.Failed(mcpauth.FailedTimeout, fmt.Sprintf("nobody signed in for %s", signInWait), "")
 	}
 	out.State, out.Code, out.Error = "failed", mcpauth.FailedServer, err.Error()
 	if why := (*mcpauth.LoginError)(nil); errors.As(err, &why) {

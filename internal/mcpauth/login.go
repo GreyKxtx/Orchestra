@@ -185,6 +185,9 @@ const (
 	FailedServer   = "server"     // anything else that the server said
 	FailedNoSignIn = "no_sign_in" // the config has none for this server
 	FailedNoSecret = "no_secret"  // the variable with the client secret is not set
+	FailedTimeout  = "timeout"    // nobody signed in
+	FailedNoPage   = "no_page"    // the server did not say in time where to sign in
+	FailedClosing  = "closing"    // the core is closing
 )
 
 // LoginError is why a sign-in failed, without what was exchanged in it. Detail

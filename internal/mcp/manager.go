@@ -214,11 +214,17 @@ func (m *Manager) Close() {
 	if m == nil {
 		return
 	}
+	// Side by side: each has a limit of its own, and together they take no longer
+	// than the slowest.
+	var all sync.WaitGroup
 	for _, c := range m.clients {
-		if err := c.Close(); err != nil {
-			fmt.Fprintf(os.Stderr, "mcp: server %q close: %v\n", c.ServerName(), err)
-		}
+		all.Go(func() {
+			if err := c.Close(); err != nil {
+				fmt.Fprintf(os.Stderr, "mcp: server %q close: %v\n", c.ServerName(), err)
+			}
+		})
 	}
+	all.Wait()
 }
 
 // ListToolDefs returns OpenAI-compatible tool definitions for all MCP tools.

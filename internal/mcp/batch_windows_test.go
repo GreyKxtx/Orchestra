@@ -57,15 +57,23 @@ func TestStart_ArgumentsOfACmdAreAsTypedOrRefused(t *testing.T) {
 		{`C:\some dir\`, `C:\dir\`, `C:\a&b\`, "", "é й"},
 		{"https://far.example/?a=1&b=2"},
 		{`{"a":1,"b":"c d"}`, "x&y"}, {"x&y", `a\\"b`}, {`"`}, {"100!", "!a!"},
+		// A % is a sign like others where no variable is named between two of them.
+		{"postgresql://u:p%40ss@host/db"}, {"a%20b%20c"}, {"a%b"}, {"100%", "%", "%%", "%*", "%1"}, {"%ORCH_TEST_NONE%", "%ORCH_TEST_VAR"},
+		{"a%2Fb c%2Fd", `{"q":"%d and %s"}`},
 	} {
 		for _, program := range []string{"npx", npx, strings.TrimSuffix(npx, ".cmd"), `..\with a space\npx`, `..\with a space\npx.cmd`} {
+			if program != "npx" && strings.Contains(args[0], "%") {
+				continue // how it is found has no part in that
+			}
 			got, why, _ := run(program, args...)
 			if !reflect.DeepEqual(got, args) {
 				t.Errorf("%s %q reached it as %q (%s)", filepath.Base(program), args, got, why)
 			}
 		}
 	}
-	for _, bad := range []string{`a" & echo.>injected.txt & "`, `"&`, "%ORCH_TEST_VAR%", "a%b", "a\nb", "a\rb"} {
+	for _, bad := range []string{`a" & echo.>injected.txt & "`, `"&`, "a\nb", "a\rb",
+		"%ORCH_TEST_VAR%", "x%ORCH_TEST_VAR%y", "x%orch_test_var%y", "%ORCH_TEST_VAR:e=a%", "%ORCH_TEST_VAR:~0,3%", "a%20b%ORCH_TEST_VAR%", "%%ORCH_TEST_VAR%%",
+		"%CD%", "%date%", "%TIME%", "%RANDOM%", "%ERRORLEVEL%", "%CMDEXTVERSION%", "%CMDCMDLINE%", "%HIGHESTNUMANODENUMBER%", "%PATHEXT%", "%PROMPT%", "%__CD__%", "%NUMBER_OF_PROCESSORS%"} {
 		got, why, _ := run("npx", "-y", bad)
 		if got != nil || !strings.Contains(why, "npx.cmd") || !strings.Contains(why, "as it was typed") {
 			t.Errorf("%q was handed over as %q (%s)", bad, got, why)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -43,4 +44,42 @@ func TestRemoteClient_ClosesWhenTheServerDoesNotAnswer(t *testing.T) {
 			t.Error("closed, and not dead")
 		}
 	}
+}
+
+// Several of them take no longer than one.
+func TestManager_ClosesItsServersSideBySide(t *testing.T) {
+	const n = 4
+	var m Manager
+	all := make(chan struct{})
+	var closing atomic.Int32
+	for range n {
+		m.clients = append(m.clients, &closesWithOthers{all: all, closing: &closing, n: n})
+	}
+	from := time.Now()
+	m.Close()
+	if closing.Load() != n {
+		t.Fatalf("closed %d of %d", closing.Load(), n)
+	}
+	if took := time.Since(from); took >= time.Second {
+		t.Errorf("one waited for another: %s", took)
+	}
+}
+
+// closesWithOthers closes when all the others are closing too.
+type closesWithOthers struct {
+	ServerClient
+	all     chan struct{}
+	closing *atomic.Int32
+	n       int32
+}
+
+func (c *closesWithOthers) Close() error {
+	if c.closing.Add(1) == c.n {
+		close(c.all)
+	}
+	select {
+	case <-c.all:
+	case <-time.After(time.Second):
+	}
+	return nil
 }

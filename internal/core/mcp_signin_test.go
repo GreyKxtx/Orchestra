@@ -289,6 +289,15 @@ func TestMCPSignIn_AServerThatIsSilentIsGivenUp(t *testing.T) {
 	if err != nil || got.State != "failed" || got.Code != "no_page" || !strings.Contains(got.Error, "did not say in time") {
 		t.Fatalf("%+v %v", got, err)
 	}
+	for range 2 { // whoever asks again hears the same
+		end, err := c.MCPSignInWait(context.Background(), MCPSignInWaitParams{ID: got.ID})
+		if err != nil || end.State != got.State || end.Code != got.Code || end.Error != got.Error {
+			t.Fatalf("%+v %v, and the start said %+v", end, err, got)
+		}
+		if end, err = c.MCPSignInCancel(context.Background(), MCPSignInCancelParams{ID: got.ID}); err != nil || end.Code != got.Code {
+			t.Fatalf("%+v %v", end, err)
+		}
+	}
 	// The person need not wait for that either.
 	signInPage = time.Minute
 	answer := make(chan *MCPSignInResult, 1)

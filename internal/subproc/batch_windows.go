@@ -37,11 +37,9 @@ func KeepArguments(cmd *exec.Cmd) error {
 		return err
 	}
 	file := filepath.Base(at)
-	if strings.Contains(at, "%") {
-		return fmt.Errorf("%s cannot be started: its folder has a %% in its name", file)
-	}
 	line := `"` + at + `"`
-	quoted := false // as cmd.exe sees it: it knows no \"
+	ends := []int{len(line)} // of the file, then of each argument
+	quoted := false          // as cmd.exe sees it: it knows no \"
 	for i, arg := range cmd.Args[1:] {
 		word := batchWord(arg)
 		line += " " + word
@@ -49,10 +47,18 @@ func KeepArguments(cmd *exec.Cmd) error {
 			switch {
 			case c == '"':
 				quoted = !quoted
-			case c < ' ', c == '%', !quoted && strings.ContainsRune("&|<>^()", c):
-				return fmt.Errorf("argument %d cannot be handed to %s as it was typed: Windows takes a %% and some signs beside a quote for its own there", i+1, file)
+			case c < ' ', !quoted && strings.ContainsRune("&|<>^()", c):
+				return fmt.Errorf("argument %d cannot be handed to %s as it was typed: Windows takes some signs beside a quote, and a line break, for its own there", i+1, file)
 			}
 		}
+		ends = append(ends, len(line))
+	}
+	if from := expands(line, cmd.Environ()); from >= 0 {
+		n, _ := slices.BinarySearch(ends, from+1)
+		if n == 0 {
+			return fmt.Errorf("%s cannot be started: its folder has the name of a variable between two %% signs", file)
+		}
+		return fmt.Errorf("argument %d cannot be handed to %s as it was typed: Windows puts a variable in the place of its name between two %% signs there", n, file)
 	}
 	if cmd.SysProcAttr == nil {
 		cmd.SysProcAttr = &syscall.SysProcAttr{}
@@ -60,6 +66,35 @@ func KeepArguments(cmd *exec.Cmd) error {
 	cmd.Path = filepath.Join(system, "cmd.exe")
 	cmd.SysProcAttr.CmdLine = `cmd.exe /e:ON /v:OFF /d /s /c "` + line + `"`
 	return nil
+}
+
+// ofCmd are the variables that cmd.exe knows without being given them.
+var ofCmd = []string{
+	"CD", "DATE", "TIME", "RANDOM", "ERRORLEVEL", "CMDEXTVERSION", "CMDCMDLINE", "HIGHESTNUMANODENUMBER",
+	"COMSPEC", "PATHEXT", "PROMPT", "PATH", "NUMBER_OF_PROCESSORS", "FIRMWARE_TYPE", "__CD__", "__APPDIR__",
+}
+
+// expands is where on the line the first % stands that cmd.exe would replace, or
+// -1: a name up to the next % (or a : before it, as in %NAME:~0,3%) is that of a
+// variable. A pair may begin in one argument and end in another; where there is
+// no such variable, the second % may begin the next pair.
+func expands(line string, env []string) int {
+	for from := strings.IndexByte(line, '%'); from >= 0; {
+		length := strings.IndexByte(line[from+1:], '%')
+		if length < 0 {
+			break
+		}
+		name, _, _ := strings.Cut(line[from+1:from+1+length], ":")
+		is := func(v string) bool { return strings.EqualFold(v, name) }
+		if strings.HasPrefix(name, "=") || slices.ContainsFunc(ofCmd, is) || name != "" && slices.ContainsFunc(env, func(v string) bool {
+			v, _, _ = strings.Cut(v, "=")
+			return is(v)
+		}) {
+			return from
+		}
+		from += 1 + length
+	}
+	return -1
 }
 
 // batchWord is an argument in quotes unless it is a plain word, written as a
