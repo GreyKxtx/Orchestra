@@ -279,6 +279,24 @@
   }
 
   /**
+   * Where a push of the agent goes. A call that names neither has them from the
+   * tool: origin, and the branch the project is on.
+   * @param {{tool?: string, description?: string}} request
+   */
+  function pushTarget(request) {
+    if (!/^git[._]push$/.test(request.tool || "")) return "";
+    const text = String(request.description || "");
+    let input;
+    try {
+      input = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1) || "{}");
+    } catch {
+      return ""; // the call as it stands is all there is to show
+    }
+    const branch = String(input.branch || "") || i18n("commit.current_branch");
+    return i18n(input.force === true ? "commit.goes_to_force" : "commit.goes_to", { remote: String(input.remote || "") || "origin", branch });
+  }
+
+  /**
    * Whether a question is answered for the person. A core that knows the levels
    * asks only what the turn's level leaves to the person, so there it never is.
    * An older one asks about every command: under full access that consent is

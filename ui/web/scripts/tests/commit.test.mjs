@@ -1,0 +1,243 @@
+// The commit stage of the strip over the message field: the files of this chat,
+// a message to edit, hooks that take their time or refuse, and the push that is
+// asked about every time (src/63-commit.js).
+//
+// Run: node ui/web/scripts/tests/commit.test.mjs
+
+import assert from "node:assert/strict";
+import test from "node:test";
+import { loadBundle, handshake, openChat, settled, agentEvent, turnStarted, WIRE_MAX } from "./harness.mjs";
+
+const open = (b, method, by = () => true) => b.sent.filter((m) => m.method === method && m.id !== undefined && !m.answered && by(m.params || {}));
+const reply = async (b, req, result, error) => {
+  assert.ok(req, "nothing to answer");
+  req.answered = true;
+  b.deliver({ jsonrpc: "2.0", id: req.id, ...(error ? { error } : { result }) });
+  await settled();
+};
+const tool = (b, name) => open(b, "tool.call", (p) => p.name === name)[0];
+const failed = (message, data) => ({ code: -32603, message, data: { code: "ExecFailed", data } });
+
+const listed = async (b) => {
+  while (open(b, "session.list")[0]) await reply(b, open(b, "session.list")[0], b.chats);
+};
+async function page({ protocol = WIRE_MAX, title = "Sort the list", ...opts } = {}) {
+  const b = await handshake(loadBundle({ dom: true, ...opts }), protocol);
+  await reply(b, open(b, "runtime.get_llm")[0], { model: "qwen", provider: "lmstudio", num_ctx: 20000 });
+  b.chats = { sessions: [{ id: "s-1", title, updated_at: "2026-01-02T00:00:00Z" }, { id: "s-2", title: "Other", updated_at: "2026-01-01T00:00:00Z" }] };
+  await listed(b);
+  return b;
+}
+const strip = (b) => b.elementById("composer-wrap").querySelector("#stages");
+const stage = (b) => (strip(b).hidden ? null : strip(b).dataset.stage);
+const act = (b, re) => strip(b).querySelectorAll("button").find((n) => re.test(n.textContent) && !n.hidden);
+const press = async (b, re) => {
+  const el = act(b, re);
+  assert.ok(el, `no button ${re} in: ${strip(b).textContent}`);
+  b.read();
+  el.click();
+  await settled();
+};
+const field = (b) => strip(b).querySelector("input");
+const feed = (b) => b.elementById("messages").textContent;
+const edit = (path) => ({ path, before: "a\n", after: "b\n" });
+/** A turn of the open chat; `events` happen in it. */
+async function turn(b, ...events) {
+  b.read();
+  b.elementById("input").value = "go";
+  b.elementById("send").click();
+  await settled();
+  const req = open(b, "session.message").pop();
+  const s = req.params.session_id;
+  b.deliver(agentEvent(s, turnStarted(s, 0)));
+  for (const ev of events) b.deliver(agentEvent(s, ev));
+  await settled();
+  await reply(b, req, {});
+  await listed(b);
+}
+const wrote = (applied, ...paths) => ({
+  type: "pending_ops", data: { applied, ops: paths.map((path) => ({ op: "file.write_atomic", path })), diff: paths.map(edit), turn_paths: paths },
+});
+/** The page of changes asks for the same. */
+const everyStatus = async (b, result, error) => {
+  assert.ok(tool(b, "git.status"), "Git was not asked");
+  while (tool(b, "git.status")) await reply(b, tool(b, "git.status"), result, error);
+};
+const status = (b, ...lines) => everyStatus(b, { output: ["## main...origin/main", ...lines, ""].join("\n") });
+/** The stage with a message to edit, over one file. */
+async function offered(opts) {
+  const b = await page(opts);
+  await turn(b, wrote(true, "src/a.js"));
+  await status(b, " M src/a.js");
+  assert.equal(stage(b), "commit");
+  return b;
+}
+const input = (b) => tool(b, "git.commit")?.params.input;
+
+test("commit takes the files of this chat only", async () => {
+  const b = await page();
+  await turn(b, wrote(true, "src/a.js", "new dir/b.js", "same.js"),
+    { type: "tool_call_completed", tool_call_id: "1", tool_call_name: "fs.rename", content: '{"path":"old.js","new_path":"now.js"}' },
+    { type: "tool_call_completed", tool_call_id: "2", tool_call_name: "fs.delete", scope: "child", task_id: "t", content: '{"path":"gone.js"}' },
+    { type: "tool_call_completed", tool_call_id: "3", tool_call_name: "fs.delete", content: "error: no such file kept.js" });
+  await status(b, "M  src/a.js", '?? "new dir/b.js"', "R  old.js -> now.js", " D gone.js", " M other.js", " M somebody.js", " D kept.js");
+  assert.match(strip(b).textContent, /4 files of this chat · main/);
+  await openChat(b, "s-2");
+  await turn(b, wrote(true, "other.js"));
+  await status(b, " M src/a.js", " M other.js");
+  assert.match(strip(b).textContent, /1 file of this chat · main/);
+  await openChat(b, "s-1");
+  assert.match(strip(b).textContent, /4 files of this chat · main/);
+  await press(b, /^Commit$/);
+  const { add, only, message } = input(b);
+  assert.deepEqual([...add].sort(), ["gone.js", "new dir/b.js", "now.js", "old.js", "src/a.js"]);
+  assert.equal(only, true);
+  assert.equal(message, "Sort the list");
+});
+
+test("commit is offered after the edits are applied, with a message to edit", async () => {
+  const b = await page();
+  await turn(b, wrote(false, "src/a.js", "src/b.js"));
+  assert.equal(stage(b), "edits");
+  await press(b, /^Apply$/);
+  await reply(b, open(b, "session.apply_pending")[0], { applied: true, remaining_ops: [] });
+  await status(b, " M src/a.js", " M src/b.js");
+  assert.equal(stage(b), "commit");
+  assert.equal(field(b).value, "Sort the list");
+  assert.match(field(b).getAttribute("aria-label"), /Commit message/);
+  field(b).value = "Sort by name";
+  field(b).dispatchEvent({ type: "input" });
+  // The words stay while the strip is drawn again.
+  b.post({ type: "asksWaiting", count: 0 });
+  assert.equal(field(b).value, "Sort by name");
+  await press(b, /^Commit$/);
+  assert.equal(input(b).message, "Sort by name");
+  await reply(b, tool(b, "git.commit"), { output: "[main 1a2b3c4] Sort by name", hash: "1a2b3c4" });
+  assert.match(feed(b), /Commit: Sort by name/);
+  assert.match(strip(b).textContent, /Committed to main/);
+  await press(b, /^Done$/);
+  assert.equal(stage(b), null);
+});
+
+test("nothing is offered without a repository, without changes, or by an older core", async () => {
+  const b = await page();
+  await turn(b, wrote(true, "a.js"));
+  await everyStatus(b, null, failed("git status", { exit: 128, stderr: "fatal: not a git repository (or any of the parent directories): .git" }));
+  assert.equal(stage(b), null);
+  await turn(b, wrote(true, "a.js"));
+  await status(b, " M other.js");
+  assert.equal(stage(b), null);
+  // It would put somebody else's staged files into the commit.
+  const old = await page({ protocol: 28 });
+  await turn(old, wrote(true, "a.js"));
+  if (tool(old, "git.status")) await status(old, " M a.js");
+  assert.equal(stage(old), null);
+});
+
+test("Later puts it away until the chat changes something again", async () => {
+  const b = await offered();
+  await press(b, /^Later$/);
+  assert.equal(stage(b), null);
+  await openChat(b, "s-2");
+  await openChat(b, "s-1");
+  assert.equal(stage(b), null);
+  await turn(b, wrote(true, "src/c.js"));
+  await status(b, " M src/a.js", " M src/c.js");
+  assert.match(strip(b).textContent, /2 files of this chat/);
+});
+
+test("a commit that runs says so and can be stopped", async () => {
+  const b = await offered();
+  await press(b, /^Commit$/);
+  const req = tool(b, "git.commit");
+  assert.match(strip(b).textContent, /Committing/);
+  assert.equal(act(b, /^Commit$/), undefined, "it could be made twice");
+  await press(b, /^Stop$/);
+  const stop = b.sent.filter((m) => m.method === "$/cancelRequest").pop();
+  assert.equal(stop.params.id, req.id);
+  await reply(b, req, null, failed("context canceled", {}));
+  assert.match(strip(b).textContent, /stopped/);
+  assert.equal(field(b).value, "Sort the list");
+});
+
+test("a failed hook shows its text and keeps the message", async () => {
+  const b = await offered();
+  field(b).value = "Mine";
+  field(b).dispatchEvent({ type: "input" });
+  await press(b, /^Commit$/);
+  await reply(b, tool(b, "git.commit"), null, failed("git commit failed", { exit: 1, stderr: "<b>lint</b>: a.js has 2 problems", stdout: "checking" }));
+  assert.equal(stage(b), "commit");
+  assert.match(strip(b).textContent, /The commit was not made/);
+  assert.match(strip(b).textContent, /<b>lint<\/b>: a\.js has 2 problems/);
+  assert.match(strip(b).textContent, /checking/);
+  assert.equal(field(b).value, "Mine");
+  await press(b, /^Commit$/);
+  assert.equal(input(b).message, "Mine");
+});
+
+test("a lock Git left is told in plain words with its place", async () => {
+  const b = await offered();
+  await press(b, /^Commit$/);
+  await reply(b, tool(b, "git.commit"), null, failed("git commit failed", { exit: 128, stderr: "fatal: Unable to create '/work/.git/index.lock': File exists.\n\nAnother git process seems to be running" }));
+  assert.match(strip(b).textContent, /Another Git is at work here, or one broke off\. If none runs, delete \/work\/\.git\/index\.lock/);
+});
+
+test("files committed elsewhere meanwhile are looked for again", async () => {
+  const b = await offered();
+  field(b).value = "Mine";
+  field(b).dispatchEvent({ type: "input" });
+  await press(b, /^Commit$/);
+  await reply(b, tool(b, "git.commit"), null, { code: -32602, message: "git commit: the chosen files have no changes to commit" });
+  assert.ok(tool(b, "git.status"));
+  await status(b, " M other.js");
+  assert.equal(stage(b), null);
+});
+
+test("push is always asked", async () => {
+  for (const level of ["ask", "auto", "full"]) {
+    const b = await page({ state: { accessId: level, accessLevels: 3, bornAccess: [["\ns-1", level]] } });
+    await turn(b, wrote(true, "a.js"));
+    await everyStatus(b, { output: "## topic\n M a.js\n" });
+    await press(b, /^Commit$/);
+    await reply(b, tool(b, "git.commit"), { output: "", hash: "1" });
+    await press(b, /^Push/);
+    assert.equal(tool(b, "git.push"), undefined, `it went out at ${level} without a word`);
+    assert.match(strip(b).textContent, /Send topic to origin\?/);
+    await press(b, /^Not now$/);
+    assert.equal(tool(b, "git.push"), undefined);
+    await press(b, /^Push/);
+    await press(b, /^Send$/);
+    // What was named is what is sent.
+    assert.deepEqual(tool(b, "git.push").params.input, { remote: "origin", branch: "topic", set_upstream: true });
+    await reply(b, tool(b, "git.push"), null, failed("git push failed", { exit: 1, stderr: "rejected: fetch first" }));
+    assert.match(strip(b).textContent, /rejected: fetch first/);
+    await press(b, /^Send$/);
+    await reply(b, tool(b, "git.push"), { output: "" });
+    assert.match(feed(b), /Sent: topic to origin/);
+    assert.equal(stage(b), null);
+  }
+});
+
+test("a branch that is followed goes to the remote it follows", async () => {
+  const b = await page();
+  await turn(b, wrote(true, "a.js"));
+  await everyStatus(b, { output: "## main...team/main [ahead 1]\n M a.js\n" });
+  await press(b, /^Commit$/);
+  await reply(b, tool(b, "git.commit"), { output: "", hash: "1" });
+  await press(b, /^Push/);
+  assert.match(strip(b).textContent, /Send main to team\?/);
+  await press(b, /^Send$/);
+  assert.deepEqual(tool(b, "git.push").params.input, { remote: "team", branch: "main" });
+});
+
+test("the agent's own push names where it goes when the call names nothing", async () => {
+  const b = await page();
+  b.read();
+  b.elementById("input").value = "go";
+  b.elementById("send").click();
+  await settled();
+  b.deliver({ jsonrpc: "2.0", id: "p", method: "permission/request", params: { tool: "git.push", kind: "risk", description: "{}", session_id: "s-1" } });
+  await settled();
+  assert.match(strip(b).textContent, /origin/);
+  assert.match(strip(b).textContent, /current branch/);
+});

@@ -1178,6 +1178,10 @@
       return;
     }
     if (apply && r.applied === true) {
+      const held = st.pending.get(sessionId) || { ops: [], diff: [] };
+      const left = new Set((Array.isArray(r.remaining_ops) ? r.remaining_ops : []).map((op) => normPendingPath(op && op.path)));
+      commits.wrote(projectId, sessionId, [...held.diff, ...held.ops].map((one) => normPendingPath(one?.path)).filter((p) => !left.has(p)));
+      if (!left.size) void Promise.resolve().then(() => commits.offer(projectId, sessionId));
       // Files on the disk changed, all of the edits or some: the map reads them again.
       toRenderer({ type: "filesApplied", projectId });
     }

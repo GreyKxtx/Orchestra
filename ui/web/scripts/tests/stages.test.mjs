@@ -24,6 +24,8 @@ test("stageOf: what the strip stands at", () => {
     ["an error", { error, edits: 3 }, "error"],
     ["a turn that broke off", { error: { raw: "", interrupted: true } }, "error"],
     ["edits wait", { edits: 1 }, "edits"],
+    ["edits go before the commit of the ones before them", { edits: 1, commit: { step: "message" } }, "edits"],
+    ["what was written can be committed", { commit: { step: "message" } }, "commit"],
     ["edits made while the work goes on", { running: true, edits: 1 }, "work"],
     ["nothing waits", { ask: null, error: null, running: false, edits: 0 }, null],
   ]) {

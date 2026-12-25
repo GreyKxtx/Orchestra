@@ -856,6 +856,35 @@
       "stage.halt.no_server": "There is no connection to the model's server.",
       "stage.changed.one": "{n} file changed",
       "stage.changed.other": "{n} files changed",
+      "stage.commit": "Commit",
+      "commit.message": "Commit message",
+      "commit.later": "Later",
+      "commit.do": "Commit",
+      "commit.running": "Committing…",
+      "commit.hooks": "The repository's checks may take a while.",
+      "commit.stop": "Stop",
+      "commit.stopping": "Stopping…",
+      "commit.stopped": "The commit was stopped.",
+      "commit.failed": "The commit was not made.",
+      "commit.locked": "Another Git is at work here, or one broke off. If none runs, delete {path} and try again.",
+      "commit.said": "What Git said",
+      "commit.done": "Committed",
+      "commit.done_in": "Committed to {branch}",
+      "commit.close": "Done",
+      "commit.push": "Push…",
+      "commit.push_ask": "Send {branch} to {remote}?",
+      "commit.not_now": "Not now",
+      "commit.send": "Send",
+      "commit.pushing": "Sending…",
+      "commit.push_failed": "The commit was not sent.",
+      "commit.note": "Commit: {message}",
+      "commit.pushed": "Sent: {branch} to {remote}",
+      "commit.say": "The edits are on the disk. They can be committed.",
+      "commit.goes_to": "Goes to {remote}, branch: {branch}",
+      "commit.goes_to_force": "Goes to {remote}, branch: {branch}, over what is there",
+      "commit.current_branch": "the current branch",
+      "commit.files.one": "{n} file of this chat",
+      "commit.files.other": "{n} files of this chat",
       "stage.files": "Changed files",
       "stage.discard_all": "Discard all the edits? They cannot be brought back.",
       "stage.keep_edits": "Keep them",
@@ -2907,6 +2936,37 @@
       "stage.changed.few": "Изменено {n} файла",
       "stage.changed.many": "Изменено {n} файлов",
       "stage.changed.other": "Изменено {n} файла",
+      "stage.commit": "Коммит",
+      "commit.message": "Сообщение коммита",
+      "commit.later": "Позже",
+      "commit.do": "Закоммитить",
+      "commit.running": "Делаю коммит…",
+      "commit.hooks": "Проверки репозитория могут занять время.",
+      "commit.stop": "Остановить",
+      "commit.stopping": "Останавливаю…",
+      "commit.stopped": "Остановлено.",
+      "commit.failed": "Коммит не сделан.",
+      "commit.locked": "Здесь работает другой Git, или он оборвался. Если ни один не запущен, удалите {path} и попробуйте снова.",
+      "commit.said": "Что ответил Git",
+      "commit.done": "Коммит сделан",
+      "commit.done_in": "Коммит сделан в {branch}",
+      "commit.close": "Готово",
+      "commit.push": "Отправить на сервер…",
+      "commit.push_ask": "Отправить ветку {branch} в {remote}?",
+      "commit.not_now": "Не сейчас",
+      "commit.send": "Отправить",
+      "commit.pushing": "Отправляю…",
+      "commit.push_failed": "Коммит не отправлен.",
+      "commit.note": "Коммит: {message}",
+      "commit.pushed": "Отправлено: {branch} в {remote}",
+      "commit.say": "Правки на диске. Их можно закоммитить.",
+      "commit.goes_to": "Уйдёт в {remote}, ветка: {branch}",
+      "commit.goes_to_force": "Уйдёт в {remote}, ветка: {branch}, поверх того, что там есть",
+      "commit.current_branch": "текущая ветка",
+      "commit.files.one": "{n} файл этого чата",
+      "commit.files.few": "{n} файла этого чата",
+      "commit.files.many": "{n} файлов этого чата",
+      "commit.files.other": "{n} файла этого чата",
       "stage.files": "Изменённые файлы",
       "stage.discard_all": "Отклонить все правки? Вернуть их будет нельзя.",
       "stage.keep_edits": "Оставить",
@@ -8929,6 +8989,24 @@
   }
 
   /**
+   * Where a push of the agent goes. A call that names neither has them from the
+   * tool: origin, and the branch the project is on.
+   * @param {{tool?: string, description?: string}} request
+   */
+  function pushTarget(request) {
+    if (!/^git[._]push$/.test(request.tool || "")) return "";
+    const text = String(request.description || "");
+    let input;
+    try {
+      input = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1) || "{}");
+    } catch {
+      return ""; // the call as it stands is all there is to show
+    }
+    const branch = String(input.branch || "") || i18n("commit.current_branch");
+    return i18n(input.force === true ? "commit.goes_to_force" : "commit.goes_to", { remote: String(input.remote || "") || "origin", branch });
+  }
+
+  /**
    * Whether a question is answered for the person. A core that knows the levels
    * asks only what the turn's level leaves to the person, so there it never is.
    * An older one asks about every command: under full access that consent is
@@ -10624,7 +10702,7 @@
       ? i18n("perm.install_lsp")
       : i18n("perm.allow_tool", { tool: request.tool || i18n("perm.tool") });
     const extra = isLSP ? i18n("perm.install_extra") : request.kind === "taint" ? i18n("perm.taint_extra") : "";
-    overlayBody.textContent = [request.description, request.reason, extra]
+    overlayBody.textContent = [request.description, pushTarget(request), request.reason, extra]
       .filter(Boolean)
       .join("\n\n");
     overlayActions.innerHTML = "";
@@ -17933,6 +18011,7 @@
       toRenderer({ type: "turnComplete", ok: true });
     }
     postCommandRun(projectId);
+    void commits.offer(projectId, sessionId);
     // This chat's own queue; what was left from a turn that ended while another
     // was on screen goes out now.
     postSendQueue(projectId);
@@ -18545,8 +18624,9 @@
       // to take its prompt down, and an answer to it would go nowhere.
       dropTurnAsk(projectId, sessionId);
       renderProjects();
-      // The chat moved to the top and may have been named by this turn.
-      void refreshSessionList(projectId);
+      // The chat moved to the top and may have been named by this turn: what it
+      // has written is offered for a commit under that name.
+      void refreshSessionList(projectId).then(() => commits.offer(projectId, sessionId));
       if (!failed) showIn(projectId, sessionId, record.interrupt());
       // Messages sent during the turn that it never took go out next.
       const queuedNext = drainSendQueue(projectId, st.stopRequested === true, sessionId);
@@ -18984,6 +19064,7 @@
           // core's own before/after, and dropping them left the tool blocks
           // rebuilding a diff from the call's arguments — where a `write` has
           // no "before", so a rewritten file drew as entirely new lines.
+          commits.wrote(projectId, sessionId, [...payload.diff, ...payload.ops].map((one) => one?.path));
           keepPending(projectId, sessionId, null);
           show({ type: "pendingCleared" });
           if (payload.diff.length > 0) {
@@ -19008,6 +19089,10 @@
         }
         break;
       }
+
+      case "tool_call_completed":
+        commits.heard(projectId, sessionId, ev);
+        break;
 
       case "provider_switched":
         if (ev.data?.reason !== "untrusted") chatModel.noteReplaced(projectId, sessionId);
@@ -20053,6 +20138,7 @@
       // Not before: a project that stays keeps what its chats may do.
       chatAccess.forget(projectId);
       chatModel.forget(projectId);
+      commits.forget(projectId);
     } catch (err) {
       toRenderer({
         type: "systemNote",
@@ -20268,6 +20354,7 @@
     forgetTurnRecords(projectId, sessionId);
     chatAccess.forget(projectId, sessionId);
     chatModel.forget(projectId, sessionId);
+    commits.forget(projectId, sessionId);
     noteSessionList(projectId, (sessionsByProject.get(projectId) || []).filter((r) => r.id !== sessionId));
     void refreshSessionList(projectId);
   }
@@ -25715,6 +25802,10 @@
       return;
     }
     if (apply && r.applied === true) {
+      const held = st.pending.get(sessionId) || { ops: [], diff: [] };
+      const left = new Set((Array.isArray(r.remaining_ops) ? r.remaining_ops : []).map((op) => normPendingPath(op && op.path)));
+      commits.wrote(projectId, sessionId, [...held.diff, ...held.ops].map((one) => normPendingPath(one?.path)).filter((p) => !left.has(p)));
+      if (!left.size) void Promise.resolve().then(() => commits.offer(projectId, sessionId));
       // Files on the disk changed, all of the edits or some: the map reads them again.
       toRenderer({ type: "filesApplied", projectId });
     }
@@ -26913,6 +27004,8 @@
         pre.append(el("code", "", request.description));
         box.append(pre);
       }
+      const push = pushTarget(request);
+      if (push) box.append(el("p", "sg-note", push));
       const extra = isLspAsk(request) ? i18n("perm.install_extra") : request.kind === "taint" ? i18n("perm.taint_extra") : "";
       for (const text of [request.reason, extra]) if (text) box.append(el("p", "sg-note", text));
       box.append(
@@ -27091,6 +27184,302 @@
     }, true);
     return look;
   }
+  // ---- the commit stage of the strip ----------------------------------------------
+  //
+  // After its edits are on the disk, a chat offers to commit them: the files this
+  // chat changed and no others, under a message the person can edit. The core
+  // commits only the files it is given (`only`, protocol 29); an older one would
+  // take whatever else is staged, so nothing is offered there.
+  //
+  // The commit has gone nowhere until it is sent, and that is asked every time,
+  // by name, at every level of access: the core does not ask about a call the
+  // window makes itself.
+
+  function createCommits() {
+    const el = UI.el;
+    const KEPT = 40;
+    /** What each chat has written and nobody has committed, newest chat last. @type {Map<string, Set<string>>} */
+    const written = new Map();
+    /**
+     * The stage of each chat.
+     * step: "message", "running", "sent", "ask" (whether to push) or "pushing";
+     * add: the names Git is given, both of a renamed file.
+     * @type {Map<string, {step: string, count: number, add: string[], branch: string, remote: string, follows: boolean, message: string,
+     *   why?: string, text?: string, id?: any, stopped?: boolean}>}
+     */
+    const stages = new Map();
+
+    const kept = host.getState()?.chatFiles;
+    if (Array.isArray(kept)) {
+      for (const one of kept) if (Array.isArray(one) && Array.isArray(one[1])) written.set(String(one[0]), new Set(one[1].map(String)));
+    }
+    function remember() {
+      const rows = [...written].filter(([, files]) => files.size).slice(-KEPT).map(([key, files]) => [key, [...files].slice(0, 500)]);
+      host.setState({ ...(host.getState() || {}), chatFiles: rows });
+    }
+
+    const redraw = (projectId, sessionId) => {
+      if (sessionOnScreen(projectId, sessionId)) toRenderer({ type: "commitStage" });
+    };
+    const call = (projectId, name, input) => liveConn(projectId).sendCancellable("tool.call", { name, input });
+
+    /** The chat's edits have reached the disk. @param {any[]} paths */
+    function wrote(projectId, sessionId, paths) {
+      const key = chatKey(projectId, sessionId);
+      const files = written.get(key) || new Set();
+      const names = paths.map(normPendingPath).filter(Boolean);
+      if (!names.length) return;
+      for (const p of names) files.add(p);
+      written.delete(key);
+      written.set(key, files);
+      remember();
+      // What was put away for later is news again.
+      if (["message", "later", "sent"].includes(stages.get(key)?.step || "")) {
+        const message = stages.get(key)?.step === "sent" ? "" : stages.get(key)?.message;
+        stages.delete(key);
+        if (message) drafts.set(key, message);
+      }
+    }
+    /** A message the person has edited, by chat, while the files under it change. @type {Map<string, string>} */
+    const drafts = new Map();
+
+    /** A file that went or was renamed is in no diff: its call says so when it worked. @param {any} ev */
+    function heard(projectId, sessionId, ev) {
+      if (!/^fs[._](delete|rename)$/.test(ev.tool_call_name || "")) return;
+      let done;
+      try {
+        done = JSON.parse(String(ev.content || ""));
+      } catch {
+        return; // it says why it did not work
+      }
+      if (done?.path) wrote(projectId, sessionId, [done.path, done.new_path]);
+    }
+
+    /** Offer what this chat has written and Git sees as changed. */
+    async function offer(projectId, sessionId) {
+      const key = chatKey(projectId, sessionId);
+      const files = written.get(key);
+      const st = peekProjectState(projectId);
+      if (!files?.size || !st || (st.protocol || 0) < 29 || stages.has(key) || turnRunsIn(projectId, sessionId)) return;
+      let said;
+      try {
+        said = String((await call(projectId, "git.status", { all_untracked: true }).done)?.output || "");
+      } catch {
+        return; // no repository, or Git is not there: there is nothing to offer
+      }
+      if (stages.has(key) || turnRunsIn(projectId, sessionId) || written.get(key) !== files) return;
+      const git = parseGitStatus(said);
+      const mine = git.rows.filter((r) => files.has(r.path) || (r.from && files.has(r.from)));
+      if (!git.partial) {
+        // Committed or taken back elsewhere: a later change of it is not this chat's.
+        const still = new Set(mine.flatMap((r) => [r.path, r.from]));
+        for (const p of [...files]) if (!still.has(p)) files.delete(p);
+        remember();
+      }
+      if (!mine.length) return;
+      const follows = /^## \S+?\.\.\.([^/\s]+)\/\S+/.exec(said);
+      const row = (sessionsByProject.get(projectId) || []).find((s) => s && s.id === sessionId);
+      stages.set(key, {
+        step: "message",
+        count: new Set(mine.map((r) => r.path)).size,
+        add: [...new Set(mine.flatMap((r) => [r.path, r.from]).filter(Boolean))],
+        branch: git.branch,
+        remote: follows ? follows[1] : "origin",
+        follows: Boolean(follows),
+        message: drafts.get(key) ?? String(row?.title || "").trim(),
+      });
+      drafts.delete(key);
+      redraw(projectId, sessionId);
+    }
+
+    const keyHere = () => chatKey(currentProjectId, peekProjectState(currentProjectId)?.sessionId || "");
+    function here() {
+      const c = stages.get(keyHere());
+      return c && c.step !== "later" ? c : null;
+    }
+
+    /** What went wrong, in plain words where they are known, and Git's own. @param {any} err */
+    function trouble(err, what) {
+      const data = err?.rpcData?.data || {};
+      const text = [data.stderr, data.stdout].map((t) => String(t || "").trim()).filter(Boolean).join("\n");
+      const lock = /Unable to create '([^']+\.lock)'/.exec(text);
+      return { why: lock ? i18n("commit.locked", { path: lock[1] }) : i18n(what), text: text || reasonOf(err) };
+    }
+
+    /**
+     * Run a call for a chat; the stage says it runs until the answer. A hook has
+     * minutes, and one that leaves a program behind answers seconds late.
+     * @param {any} c @param {string} step @param {string} name @param {any} input
+     * @returns {Promise<any>} null when it failed, or was stopped
+     */
+    async function run(projectId, sessionId, c, step, name, input, back, what) {
+      Object.assign(c, { step, why: "", text: "", stopped: false });
+      try {
+        const sent = call(projectId, name, input);
+        c.id = sent.id;
+        redraw(projectId, sessionId);
+        return (await sent.done) || {};
+      } catch (err) {
+        Object.assign(c, { step: back }, c.stopped ? { why: i18n("commit.stopped") } : trouble(err, what));
+        redraw(projectId, sessionId);
+        return null;
+      }
+    }
+
+    async function commit() {
+      const c = here();
+      const message = c?.message.trim();
+      if (c?.step !== "message" || !message) return;
+      const projectId = currentProjectId;
+      const sessionId = projectState(projectId).sessionId;
+      const r = await run(projectId, sessionId, c, "running", "git.commit", { message, add: c.add, only: true }, "message", "commit.failed");
+      if (!r) {
+        // Committed or taken back elsewhere since it was offered.
+        if (/no changes to commit/.test(c.text || "")) {
+          drafts.set(chatKey(projectId, sessionId), c.message);
+          leave(projectId, sessionId);
+        }
+        return;
+      }
+      const files = written.get(chatKey(projectId, sessionId));
+      for (const p of c.add) files?.delete(p);
+      remember();
+      c.step = "sent";
+      tell(projectId, sessionId, { type: "systemNote", text: i18n("commit.note", { message: message.split("\n")[0] }) + (r.hash ? " · " + String(r.hash).slice(0, 8) : "") });
+      redraw(projectId, sessionId);
+    }
+
+    async function push() {
+      const c = here();
+      if (c?.step !== "ask") return;
+      const projectId = currentProjectId;
+      const sessionId = projectState(projectId).sessionId;
+      const input = { remote: c.remote, branch: c.branch, ...(c.follows ? {} : { set_upstream: true }) };
+      const r = await run(projectId, sessionId, c, "pushing", "git.push", input, "ask", "commit.push_failed");
+      if (!r) return;
+      tell(projectId, sessionId, { type: "systemNote", text: i18n("commit.pushed", { branch: c.branch, remote: c.remote }) });
+      leave(projectId, sessionId);
+    }
+
+    function stop() {
+      const c = here();
+      if (!c || c.stopped) return;
+      c.stopped = true;
+      connFor(currentProjectId)?.notify("$/cancelRequest", { id: c.id });
+      redraw(currentProjectId, projectState(currentProjectId).sessionId);
+    }
+
+    /** The stage is over; what was written since may be offered. */
+    function leave(projectId, sessionId) {
+      stages.delete(chatKey(projectId, sessionId));
+      redraw(projectId, sessionId);
+      void offer(projectId, sessionId);
+    }
+
+    function forget(projectId, sessionId) {
+      const gone = chatKey(projectId, sessionId || "");
+      for (const map of [written, stages, drafts]) {
+        for (const key of [...map.keys()]) if (sessionId ? key === gone : key.startsWith(gone)) map.delete(key);
+      }
+      remember();
+    }
+
+    // ---- drawing ------------------------------------------------------------------
+
+    function goTo(step) {
+      const c = here();
+      if (!c) return;
+      Object.assign(c, { step, why: "", text: "" });
+      redraw(currentProjectId, projectState(currentProjectId).sessionId);
+    }
+
+    /** What the stage shows now: drawn anew only when this changes. */
+    function key() {
+      const c = here();
+      return c ? [c.step, c.count, c.branch, c.remote, c.why, c.text, c.stopped].join("|") : "";
+    }
+
+    function draw() {
+      const { button, acts } = stageParts;
+      const c = /** @type {any} */ (here());
+      const box = document.createDocumentFragment();
+      const row = (...parts) => {
+        const node = el("div", "sg-row");
+        node.append(...parts);
+        box.append(node);
+      };
+      if (c.why) box.append(el("p", "sg-q", c.why));
+      if (c.text) {
+        const pre = el("pre", "sg-cmd");
+        pre.tabIndex = 0;
+        pre.setAttribute("aria-label", i18n("commit.said"));
+        pre.append(el("code", "", c.text));
+        box.append(pre);
+      }
+      if (c.step === "running" || c.step === "pushing") {
+        const sign = el("span", "sg-mark");
+        sign.innerHTML = mark("live");
+        const halt = button("", i18n(c.stopped ? "commit.stopping" : "commit.stop"), stop);
+        halt.disabled = Boolean(c.stopped);
+        row(sign, el("span", "", i18n(c.step === "running" ? "commit.running" : "commit.pushing")), el("span", "sg-dim", c.step === "running" ? i18n("commit.hooks") : ""), acts(halt));
+      } else if (c.step === "message") {
+        const form = el("form", "cm-form");
+        const field = el("input", "sg-input cm-message");
+        field.type = "text";
+        field.placeholder = i18n("commit.message");
+        field.setAttribute("aria-label", field.placeholder);
+        field.value = c.message;
+        const go = button("sg-main", i18n("commit.do"), () => void commit());
+        const able = () => (go.disabled = !c.message.trim());
+        field.addEventListener("input", () => {
+          c.message = field.value;
+          able();
+        });
+        able();
+        form.append(field);
+        form.addEventListener("submit", (e) => {
+          e.preventDefault();
+          void commit();
+        });
+        box.append(form);
+        const where = i18nCount("commit.files", c.count) + (c.branch ? " · " + c.branch : "");
+        const about = el("span", "sg-dim", where);
+        about.title = c.add.join("\n");
+        row(about, acts(button("", i18n("commit.later"), () => goTo("later")), go));
+      } else if (c.step === "sent") {
+        const done = el("span", "cm-done");
+        done.innerHTML = orchIconMarkup("check", { size: "sm" });
+        done.append(el("span", "", c.branch ? i18n("commit.done_in", { branch: c.branch }) : i18n("commit.done")));
+        row(
+          done,
+          acts(
+            button("", i18n("commit.close"), () => leave(currentProjectId, projectState(currentProjectId).sessionId)),
+            // Without a branch there is no name to send it under.
+            c.branch ? button("sg-main", i18n("commit.push"), () => goTo("ask")) : null
+          )
+        );
+      } else {
+        row(
+          el("span", "sg-q", i18n("commit.push_ask", { branch: c.branch, remote: c.remote })),
+          acts(button("", i18n("commit.not_now"), () => goTo("sent")), button("sg-main", i18n("commit.send"), () => void push()))
+        );
+      }
+      return box;
+    }
+
+    /** What a screen reader is told of the step. */
+    function say() {
+      const c = here();
+      if (!c) return "";
+      if (c.why) return c.why;
+      if (c.step === "ask") return i18n("commit.push_ask", { branch: c.branch, remote: c.remote });
+      return i18n({ message: "commit.say", running: "commit.running", pushing: "commit.pushing" }[c.step] || "commit.done");
+    }
+
+    return { wrote, heard, offer, here, key, draw, say, forget };
+  }
+
+  const commits = createCommits();
   // ---- the strip over the message field ---------------------------------------
   //
   // What the chat is doing and what it wants of the person, in one place: the
@@ -27101,8 +27490,8 @@
 
   /**
    * The stage the strip stands at. What needs the person goes before what goes
-   * on by itself. "commit" has nothing to stand on yet and is never returned.
-   * @param {any} state {ask?: {kind: string}, error?: any, running?: boolean, edits?: number}
+   * on by itself.
+   * @param {any} state {ask?: {kind: string}, error?: any, running?: boolean, edits?: number, commit?: any}
    * @returns {"plan" | "work" | "ask" | "error" | "edits" | "commit" | null}
    */
   function stageOf(state) {
@@ -27111,6 +27500,7 @@
     if (s.error) return "error";
     if (s.running === true) return "work";
     if (Number(s.edits) > 0) return "edits";
+    if (s.commit && typeof s.commit === "object") return "commit";
     return null;
   }
 
@@ -27183,6 +27573,7 @@
         error: haltRead ? null : halt,
         running: busy || Boolean(commandRun),
         edits: editCount(),
+        commit: commits.here(),
       };
     }
 
@@ -27455,9 +27846,10 @@
     function drawLine(stage) {
       const planned = stage === "plan" || todos.length > 0;
       const changed = editCount() > 0;
-      const all = [...(planned ? ["plan"] : []), "work", ...(planned || changed ? ["edits"] : [])];
-      const at = stage === "plan" || stage === "edits" ? stage : "work";
-      const tone = { ask: "ask", plan: "ask", error: "err", work: "run", edits: "ask" }[stage];
+      const all = [...(planned ? ["plan"] : []), "work", ...(planned || changed ? ["edits"] : []), ...(stage === "commit" ? ["commit"] : [])];
+      const at = ["plan", "edits", "commit"].includes(stage) ? stage : "work";
+      const going = /ing$/.test(commits.here()?.step || "");
+      const tone = { ask: "ask", plan: "ask", error: "err", work: "run", edits: "ask", commit: going ? "run" : "ask" }[stage];
       line.classList.toggle("sg-slim", all.length < 2);
       UI.list(
         line,
@@ -27494,6 +27886,7 @@
       const lang = currentUiLang();
       if (stage === "ask" || stage === "plan") return [lang, stage, askState.askId, askState.since, askState.index, mending, shortcuts.say("question")].join("|");
       if (stage === "error") return [lang, stage, halt.turnId, halt.raw, halt.refused, halt.canResume, editCount() > 0, runningTurns.length, halt.offer && offerKey(halt.offer)].join("|");
+      if (stage === "commit") return [lang, stage, commits.key()].join("|");
       return [lang, stage, stage === "edits" && confirming].join("|");
     }
 
@@ -27504,6 +27897,7 @@
       if (stage === "ask" && askState.kind === "permission") return drawPermission();
       if (stage === "ask" || stage === "plan") return isPlan() ? drawPlan() : drawQuestion();
       if (stage === "error") return drawHalt();
+      if (stage === "commit") return commits.draw();
       return stage === "work" ? drawWork() : drawEdits();
     }
 
@@ -27522,6 +27916,7 @@
         return what + keyHint();
       }
       if (stage === "error") return haltReason(halt);
+      if (stage === "commit") return commits.say();
       return stage === "work" ? i18n("stage.say_work") : i18n("stage.say_edits");
     }
 

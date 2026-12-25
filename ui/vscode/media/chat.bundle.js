@@ -856,6 +856,35 @@
       "stage.halt.no_server": "There is no connection to the model's server.",
       "stage.changed.one": "{n} file changed",
       "stage.changed.other": "{n} files changed",
+      "stage.commit": "Commit",
+      "commit.message": "Commit message",
+      "commit.later": "Later",
+      "commit.do": "Commit",
+      "commit.running": "Committing…",
+      "commit.hooks": "The repository's checks may take a while.",
+      "commit.stop": "Stop",
+      "commit.stopping": "Stopping…",
+      "commit.stopped": "The commit was stopped.",
+      "commit.failed": "The commit was not made.",
+      "commit.locked": "Another Git is at work here, or one broke off. If none runs, delete {path} and try again.",
+      "commit.said": "What Git said",
+      "commit.done": "Committed",
+      "commit.done_in": "Committed to {branch}",
+      "commit.close": "Done",
+      "commit.push": "Push…",
+      "commit.push_ask": "Send {branch} to {remote}?",
+      "commit.not_now": "Not now",
+      "commit.send": "Send",
+      "commit.pushing": "Sending…",
+      "commit.push_failed": "The commit was not sent.",
+      "commit.note": "Commit: {message}",
+      "commit.pushed": "Sent: {branch} to {remote}",
+      "commit.say": "The edits are on the disk. They can be committed.",
+      "commit.goes_to": "Goes to {remote}, branch: {branch}",
+      "commit.goes_to_force": "Goes to {remote}, branch: {branch}, over what is there",
+      "commit.current_branch": "the current branch",
+      "commit.files.one": "{n} file of this chat",
+      "commit.files.other": "{n} files of this chat",
       "stage.files": "Changed files",
       "stage.discard_all": "Discard all the edits? They cannot be brought back.",
       "stage.keep_edits": "Keep them",
@@ -2907,6 +2936,37 @@
       "stage.changed.few": "Изменено {n} файла",
       "stage.changed.many": "Изменено {n} файлов",
       "stage.changed.other": "Изменено {n} файла",
+      "stage.commit": "Коммит",
+      "commit.message": "Сообщение коммита",
+      "commit.later": "Позже",
+      "commit.do": "Закоммитить",
+      "commit.running": "Делаю коммит…",
+      "commit.hooks": "Проверки репозитория могут занять время.",
+      "commit.stop": "Остановить",
+      "commit.stopping": "Останавливаю…",
+      "commit.stopped": "Остановлено.",
+      "commit.failed": "Коммит не сделан.",
+      "commit.locked": "Здесь работает другой Git, или он оборвался. Если ни один не запущен, удалите {path} и попробуйте снова.",
+      "commit.said": "Что ответил Git",
+      "commit.done": "Коммит сделан",
+      "commit.done_in": "Коммит сделан в {branch}",
+      "commit.close": "Готово",
+      "commit.push": "Отправить на сервер…",
+      "commit.push_ask": "Отправить ветку {branch} в {remote}?",
+      "commit.not_now": "Не сейчас",
+      "commit.send": "Отправить",
+      "commit.pushing": "Отправляю…",
+      "commit.push_failed": "Коммит не отправлен.",
+      "commit.note": "Коммит: {message}",
+      "commit.pushed": "Отправлено: {branch} в {remote}",
+      "commit.say": "Правки на диске. Их можно закоммитить.",
+      "commit.goes_to": "Уйдёт в {remote}, ветка: {branch}",
+      "commit.goes_to_force": "Уйдёт в {remote}, ветка: {branch}, поверх того, что там есть",
+      "commit.current_branch": "текущая ветка",
+      "commit.files.one": "{n} файл этого чата",
+      "commit.files.few": "{n} файла этого чата",
+      "commit.files.many": "{n} файлов этого чата",
+      "commit.files.other": "{n} файла этого чата",
       "stage.files": "Изменённые файлы",
       "stage.discard_all": "Отклонить все правки? Вернуть их будет нельзя.",
       "stage.keep_edits": "Оставить",
@@ -6211,6 +6271,24 @@
   }
 
   /**
+   * Where a push of the agent goes. A call that names neither has them from the
+   * tool: origin, and the branch the project is on.
+   * @param {{tool?: string, description?: string}} request
+   */
+  function pushTarget(request) {
+    if (!/^git[._]push$/.test(request.tool || "")) return "";
+    const text = String(request.description || "");
+    let input;
+    try {
+      input = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1) || "{}");
+    } catch {
+      return ""; // the call as it stands is all there is to show
+    }
+    const branch = String(input.branch || "") || i18n("commit.current_branch");
+    return i18n(input.force === true ? "commit.goes_to_force" : "commit.goes_to", { remote: String(input.remote || "") || "origin", branch });
+  }
+
+  /**
    * Whether a question is answered for the person. A core that knows the levels
    * asks only what the turn's level leaves to the person, so there it never is.
    * An older one asks about every command: under full access that consent is
@@ -7906,7 +7984,7 @@
       ? i18n("perm.install_lsp")
       : i18n("perm.allow_tool", { tool: request.tool || i18n("perm.tool") });
     const extra = isLSP ? i18n("perm.install_extra") : request.kind === "taint" ? i18n("perm.taint_extra") : "";
-    overlayBody.textContent = [request.description, request.reason, extra]
+    overlayBody.textContent = [request.description, pushTarget(request), request.reason, extra]
       .filter(Boolean)
       .join("\n\n");
     overlayActions.innerHTML = "";

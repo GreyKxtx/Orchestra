@@ -360,6 +360,7 @@
           // core's own before/after, and dropping them left the tool blocks
           // rebuilding a diff from the call's arguments — where a `write` has
           // no "before", so a rewritten file drew as entirely new lines.
+          commits.wrote(projectId, sessionId, [...payload.diff, ...payload.ops].map((one) => one?.path));
           keepPending(projectId, sessionId, null);
           show({ type: "pendingCleared" });
           if (payload.diff.length > 0) {
@@ -384,6 +385,10 @@
         }
         break;
       }
+
+      case "tool_call_completed":
+        commits.heard(projectId, sessionId, ev);
+        break;
 
       case "provider_switched":
         if (ev.data?.reason !== "untrusted") chatModel.noteReplaced(projectId, sessionId);

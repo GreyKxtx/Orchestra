@@ -815,6 +815,7 @@
       // Not before: a project that stays keeps what its chats may do.
       chatAccess.forget(projectId);
       chatModel.forget(projectId);
+      commits.forget(projectId);
     } catch (err) {
       toRenderer({
         type: "systemNote",

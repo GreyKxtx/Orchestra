@@ -177,3 +177,9 @@
 .notice-act { padding: 0; border: 0; border-radius: 2px; background: none; color: var(--foreground); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .notice-act:disabled { color: var(--muted-foreground); text-decoration: none; cursor: default; }
 .notice-act:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+
+/* ---- the commit ---------------------------------------------------------- */
+
+.cm-form { display: flex; padding: 0 var(--sp-2) var(--sp-1-5) 0; }
+.cm-done { display: inline-flex; align-items: center; gap: var(--sp-1); min-width: 0; overflow-wrap: anywhere; }
+.cm-done svg { flex: none; color: var(--success); }

@@ -76,6 +76,7 @@ const order = [
   [webDir, "61-model-menu.js"],
   [webDir, "62-send-queue.js"],
   [webDir, "63-stage-parts.js"],
+  [webDir, "63-commit.js"],
   [webDir, "63-stages.js"],
   [webDir, "63-composer-menus.js"],
   [webDir, "65-browser-panel.js"],

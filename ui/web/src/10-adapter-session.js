@@ -631,6 +631,7 @@
       toRenderer({ type: "turnComplete", ok: true });
     }
     postCommandRun(projectId);
+    void commits.offer(projectId, sessionId);
     // This chat's own queue; what was left from a turn that ended while another
     // was on screen goes out now.
     postSendQueue(projectId);
@@ -1243,8 +1244,9 @@
       // to take its prompt down, and an answer to it would go nowhere.
       dropTurnAsk(projectId, sessionId);
       renderProjects();
-      // The chat moved to the top and may have been named by this turn.
-      void refreshSessionList(projectId);
+      // The chat moved to the top and may have been named by this turn: what it
+      // has written is offered for a commit under that name.
+      void refreshSessionList(projectId).then(() => commits.offer(projectId, sessionId));
       if (!failed) showIn(projectId, sessionId, record.interrupt());
       // Messages sent during the turn that it never took go out next.
       const queuedNext = drainSendQueue(projectId, st.stopRequested === true, sessionId);

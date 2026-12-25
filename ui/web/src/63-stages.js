@@ -8,8 +8,8 @@
 
   /**
    * The stage the strip stands at. What needs the person goes before what goes
-   * on by itself. "commit" has nothing to stand on yet and is never returned.
-   * @param {any} state {ask?: {kind: string}, error?: any, running?: boolean, edits?: number}
+   * on by itself.
+   * @param {any} state {ask?: {kind: string}, error?: any, running?: boolean, edits?: number, commit?: any}
    * @returns {"plan" | "work" | "ask" | "error" | "edits" | "commit" | null}
    */
   function stageOf(state) {
@@ -18,6 +18,7 @@
     if (s.error) return "error";
     if (s.running === true) return "work";
     if (Number(s.edits) > 0) return "edits";
+    if (s.commit && typeof s.commit === "object") return "commit";
     return null;
   }
 
@@ -90,6 +91,7 @@
         error: haltRead ? null : halt,
         running: busy || Boolean(commandRun),
         edits: editCount(),
+        commit: commits.here(),
       };
     }
 
@@ -362,9 +364,10 @@
     function drawLine(stage) {
       const planned = stage === "plan" || todos.length > 0;
       const changed = editCount() > 0;
-      const all = [...(planned ? ["plan"] : []), "work", ...(planned || changed ? ["edits"] : [])];
-      const at = stage === "plan" || stage === "edits" ? stage : "work";
-      const tone = { ask: "ask", plan: "ask", error: "err", work: "run", edits: "ask" }[stage];
+      const all = [...(planned ? ["plan"] : []), "work", ...(planned || changed ? ["edits"] : []), ...(stage === "commit" ? ["commit"] : [])];
+      const at = ["plan", "edits", "commit"].includes(stage) ? stage : "work";
+      const going = /ing$/.test(commits.here()?.step || "");
+      const tone = { ask: "ask", plan: "ask", error: "err", work: "run", edits: "ask", commit: going ? "run" : "ask" }[stage];
       line.classList.toggle("sg-slim", all.length < 2);
       UI.list(
         line,
@@ -401,6 +404,7 @@
       const lang = currentUiLang();
       if (stage === "ask" || stage === "plan") return [lang, stage, askState.askId, askState.since, askState.index, mending, shortcuts.say("question")].join("|");
       if (stage === "error") return [lang, stage, halt.turnId, halt.raw, halt.refused, halt.canResume, editCount() > 0, runningTurns.length, halt.offer && offerKey(halt.offer)].join("|");
+      if (stage === "commit") return [lang, stage, commits.key()].join("|");
       return [lang, stage, stage === "edits" && confirming].join("|");
     }
 
@@ -411,6 +415,7 @@
       if (stage === "ask" && askState.kind === "permission") return drawPermission();
       if (stage === "ask" || stage === "plan") return isPlan() ? drawPlan() : drawQuestion();
       if (stage === "error") return drawHalt();
+      if (stage === "commit") return commits.draw();
       return stage === "work" ? drawWork() : drawEdits();
     }
 
@@ -429,6 +434,7 @@
         return what + keyHint();
       }
       if (stage === "error") return haltReason(halt);
+      if (stage === "commit") return commits.say();
       return stage === "work" ? i18n("stage.say_work") : i18n("stage.say_edits");
     }
 
