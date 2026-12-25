@@ -2,9 +2,11 @@ package tools
 
 import (
 	"context"
+	"github.com/orchestra/orchestra/internal/ckg"
 	"github.com/orchestra/orchestra/patch/fsutil"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -127,6 +129,15 @@ func TestExplore_SaysWhatAStagedModuleLeavesOut(t *testing.T) {
 		}
 		if strings.Contains(resp.Content, "go.mod is edited") != c.say {
 			t.Errorf("with %q:\n%s", c.mod, resp.Content)
+		}
+		for _, file := range []string{"a.go", "none.go"} {
+			outline, ok, err := r.CKGFileOutline(ctx, file)
+			if err != nil || !ok {
+				t.Fatal(ok, err)
+			}
+			if slices.Contains(outline.Gaps, ckg.GapStagedModule) != c.say {
+				t.Errorf("with %q the outline of %s leaves out %q", c.mod, file, outline.Gaps)
+			}
 		}
 	}
 }

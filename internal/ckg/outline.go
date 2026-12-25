@@ -51,13 +51,15 @@ type FileOutline struct {
 	Symbols   []OutlineSymbol `json:"symbols"`
 	// Hash is of the content the symbols' lines are lines of (ContentHash).
 	Hash string `json:"-"`
+	// Gaps is what the outline leaves out of a turn's staged files (OverlayGaps).
+	Gaps []string `json:"-"`
 }
 
 // BuildFileOutline reads one file's symbols out of the graph store, with how
 // many relations each one takes part in. Cheap by construction: three small
 // queries keyed on the file, never the whole graph.
 func BuildFileOutline(ctx context.Context, store *Store, filePath string) (*FileOutline, error) {
-	out := &FileOutline{Path: filePath, Symbols: []OutlineSymbol{}}
+	out := &FileOutline{Path: filePath, Symbols: []OutlineSymbol{}, Gaps: OverlayGaps(ctx)}
 	if store == nil {
 		return out, nil
 	}
