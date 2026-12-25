@@ -178,6 +178,7 @@
       feedResume = false;
       logFollows = true;
       followLog();
+      feedLatest();
     }, 0), true);
   }
 
@@ -193,6 +194,10 @@
 
   function feedLatest() {
     feedLatestEl.hidden = logFollows;
+    if (logFollows && feedLater.size) {
+      feedRelease();
+      followLog();
+    }
   }
 
   feedLatestEl.addEventListener("click", () => {
@@ -423,7 +428,7 @@
       }
       updateToolHead(block, msg.toolName, argsRaw, msg.content || "", false);
       block.dataset.args = argsRaw;
-      if (block.dataset.startedAt) feedFresh(block);
+      if (block.dataset.startedAt) feedFresh(block, "st-done");
       if (head && folds) head.classList.remove("open");
 
       if (body && msg.content && folds) {
@@ -436,7 +441,8 @@
         body.classList.add("hidden");
         // Its reason is in sight from the start; what the person chose holds.
         const chosen = block.dataset.opened ?? feedChoices.get("row|" + feedKey(block));
-        const open = chosen === undefined ? toolCallOutcome(msg.content) === "failed" : chosen === "1" || chosen === true;
+        // Refused too: the reason is what the person needs.
+        const open = chosen === undefined ? toolCallOutcome(msg.content) !== "ok" : chosen === "1" || chosen === true;
         if (chosen !== undefined) block.dataset.opened = open ? "1" : "0";
         if (open) {
           body.classList.remove("hidden");
@@ -480,17 +486,18 @@
     followLog();
   }
 
-  /** A row drawn now: it may arrive with a motion, once. */
-  function feedFresh(row) {
-    row.classList.add("st-new");
-    setTimeout(() => row.classList.remove("st-new"), 400);
+  /** A row drawn now, or just ended: it may move once. */
+  function feedFresh(row, how = "st-new") {
+    row.classList.add(how);
+    setTimeout(() => row.classList.remove(how), 400);
   }
 
   /** A new row takes its place in the feed, with the subagents already known to be its own. */
   function feedStart(block, msg) {
     if (msg.scope !== "child") feedAdd(block);
     for (const node of subagentByTask.values()) {
-      if (node.parentToolCallId === msg.toolCallId) feedHelper(node);
+      const task = msg.scope === "child" ? msg.taskId : "";
+      if (node.parentToolCallId === msg.toolCallId && (node.parentTaskId || "") === (task || "")) feedHelper(node);
     }
   }
 

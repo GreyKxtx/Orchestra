@@ -91,6 +91,15 @@
       return host;
     }
     if (!messagesEl) return undefined;
+    const above = node.parentTaskId ? feedLine(taskId) : null;
+    if (above) {
+      const host = document.createElement("div");
+      host.className = "subagent-tools";
+      host.dataset.taskId = taskId;
+      above.appendChild(host);
+      node.toolsEl = host;
+      return host;
+    }
     const panel = document.createElement("div");
     panel.className = "subagent-panel";
     panel.dataset.taskId = taskId;
@@ -412,7 +421,8 @@
       row.dataset.opened === "1" ||
       (s.live && s.last === row) ||
       Boolean(row.querySelector(".st-helper.st-alive, .st-helper.st-bad"));
-    if (!keep && row.classList.contains("st-keep") && feedHeld(row)) {
+    // What is in sight stays while the reader is up the log, or on it.
+    if (!keep && row.classList.contains("st-keep") && (!logFollows || feedHeld(row))) {
       feedLater.add(row);
       return;
     }
@@ -467,6 +477,14 @@
     const stood = head.getBoundingClientRect().top;
     s.choice = !group.classList.contains("st-open");
     feedShow(group, s.choice);
+    // Folding by hand folds what was waiting to.
+    if (!s.choice) {
+      for (const row of [...feedLater]) {
+        if (row.closest(".tool-trace") !== group) continue;
+        feedLater.delete(row);
+        row.classList.remove("st-keep");
+      }
+    }
     const first = group.querySelector(".tool-trace-list")?.firstElementChild;
     if (first) feedChoices.set("group|" + feedKey(first), s.choice);
     feedStay(head, stood);
@@ -558,15 +576,26 @@
   function feedCallBlock(node) {
     const id = node.parentToolCallId;
     if (!id) return null;
-    return (node.parentTaskId && toolBlocks.get(node.parentTaskId + ":" + id)) || toolBlocks.get(id) || null;
+    // A subagent's call is its own: the Lead's call of the same id is not it.
+    return toolBlocks.get(node.parentTaskId ? node.parentTaskId + ":" + id : id) || null;
+  }
+
+  /** The line of a subagent already drawn, by its task. */
+  function feedLine(taskId) {
+    return [...(messagesEl?.querySelectorAll(".st-helper") || [])].find((h) => h.dataset.taskId === taskId) || null;
   }
 
   /** A subagent is told of beside the call that started it, by its task. */
   function feedHelper(node) {
-    const block = feedCallBlock(node);
+    let line = feedLine(node.taskId);
+    // Beside the call that started it; when that call is not in the chat, as a
+    // subagent's are not in the web's, under the subagent that made it.
+    const call = feedCallBlock(node);
+    const above = !call && node.parentTaskId ? feedLine(node.parentTaskId) : null;
+    const block = line ? line.closest(".tool-block") : call || above?.closest(".tool-block");
     if (!block) return;
-    let line = [...block.querySelectorAll(".st-helper")].find((h) => h.dataset.taskId === node.taskId);
-    if (!line) {
+    const born = !line;
+    if (born) {
       line = document.createElement("div");
       line.className = "st-helper";
       line.dataset.taskId = node.taskId;
@@ -575,7 +604,8 @@
         span.className = cls;
         line.appendChild(span);
       }
-      block.insertBefore(line, block.querySelector(".subagent-tools"));
+      if (above) above.appendChild(line);
+      else block.insertBefore(line, block.querySelector(".subagent-tools"));
     }
     const status = node.status || "running";
     const say = (cls, text) => {
@@ -588,6 +618,12 @@
     line.classList.toggle("st-alive", status === "running" || status === "waiting");
     line.classList.toggle("st-bad", status === "error" || status === "incomplete");
     feedKeep(block);
+    // Those it started, told of before it was drawn.
+    if (born) {
+      for (const child of subagentByTask.values()) {
+        if (child.parentTaskId === node.taskId) feedHelper(child);
+      }
+    }
   }
 
   /**
@@ -881,7 +917,7 @@
       diffWrap.className = "tool-body tool-diff-body diff-preview-card";
       const head = document.createElement("div");
       head.className = "diff-preview-head";
-      head.innerHTML = diffExtBadgeHtml(filePath) + diffNameHtml(filePath) + diffStatsHtml(stats);
+      drawDiffHead(block, head, filePath, diffStatsHtml(stats));
       const lines = document.createElement("div");
       lines.className = "diff-preview-body";
       diffWrap.appendChild(head);
@@ -891,20 +927,10 @@
       } else {
         block.appendChild(diffWrap);
       }
-      head.querySelector(".diff-preview-name")?.addEventListener("click", (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        openDiffMessage(filePath, before, after, /** @type {MouseEvent} */ (e).shiftKey);
-      });
     } else {
       const head = diffWrap.querySelector(".diff-preview-head");
       if (head) {
-        head.innerHTML = diffExtBadgeHtml(filePath) + diffNameHtml(filePath) + diffStatsHtml(stats);
-        head.querySelector(".diff-preview-name")?.addEventListener("click", (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          openDiffMessage(filePath, before, after, /** @type {MouseEvent} */ (e).shiftKey);
-        });
+        drawDiffHead(block, head, filePath, diffStatsHtml(stats));
       }
     }
     const lines = diffWrap.querySelector(".diff-preview-body");

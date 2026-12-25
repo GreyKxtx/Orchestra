@@ -307,3 +307,74 @@ test("what is being pressed does not move from under the pointer, and the end is
   await new Promise((r) => setTimeout(r, 5));
   assert.equal(log.scrollTop, 1100);
 });
+
+test("a card of a quoted file stays the same card while the answer streams", async () => {
+  const { b, log } = await page();
+  b.post({ type: "delta", content: "```12:14:pkg/a.go\nfunc A() {}\n```\n\nAnd" });
+  await tick();
+  const card = log.querySelector(".code-ref-card");
+  assert.ok(card, "no card");
+  b.post({ type: "delta", content: " more words after it." });
+  await tick();
+  await tick();
+  assert.equal(log.querySelector(".code-ref-card"), card);
+});
+
+test("the name in an edit's card stays the same button while the edit streams in", async () => {
+  const { b, log } = await page();
+  const head = { type: "toolBlock", toolCallId: "e1", toolName: "edit" };
+  b.post({ ...head, phase: "start" });
+  b.post({ ...head, phase: "update", argsDelta: '{"path":"a.go","search":"x","replace":"y"}' });
+  await settled();
+  const name = log.querySelector(".diff-preview-name");
+  assert.ok(name, "no card");
+  b.post({ ...head, phase: "update", argsDelta: " " });
+  b.post({ ...head, phase: "complete", content: "{}" });
+  await settled();
+  assert.equal(log.querySelector(".diff-preview-name"), name);
+});
+
+test("a helper of a helper stands under its parent, live and from the log", async () => {
+  const { b, log } = await page();
+  const spawn = call(b, "task_spawn", { goal: "lead" });
+  const child = (extra) => b.post({ type: "childLifecycle", phase: "started", subagentType: "explore", content: "goal " + extra.taskId, ...extra });
+  const nested = () => {
+    const group = groups(log)[0];
+    const top = rows(group)[0].querySelector('.st-helper[data-task-id="t1"]');
+    assert.ok(top.querySelector('.st-helper[data-task-id="t2"]'), "not under its parent");
+    assert.equal(log.querySelector(".subagent-panel"), null, "a panel at the end of the chat");
+  };
+  child({ taskId: "t1", parentToolCallId: spawn });
+  child({ taskId: "t2", parentToolCallId: "inner-call", parentTaskId: "t1" });
+  nested();
+  b.post({ type: "clearMessages" });
+  child({ taskId: "t1", parentToolCallId: spawn, quiet: true });
+  child({ taskId: "t2", parentToolCallId: "inner-call", parentTaskId: "t1", quiet: true });
+  call(b, "task_spawn", { goal: "lead" }, "{}", { id: spawn });
+  nested();
+});
+
+test("steps do not fold away under a reader who has scrolled up", async () => {
+  const { b, log } = await page();
+  Object.assign(log, { scrollHeight: 1000, clientHeight: 200, scrollTop: 800 });
+  const scrollTo = (top) => {
+    log.scrollTop = top;
+    log.dispatchEvent({ type: "scroll" });
+  };
+  scrollTo(800);
+  b.post({ type: "turnStart" });
+  const first = read(b, "a.go");
+  scrollTo(400);
+  read(b, "b.go");
+  b.post({ type: "turnComplete", ok: true });
+  assert.equal(kept(groups(log)[0]).length, 2);
+  assert.equal(kept(groups(log)[0])[0], first);
+  scrollTo(800);
+  assert.deepEqual(kept(groups(log)[0]), [], "folded once they are back at the end");
+});
+
+test("a refused step shows why", async () => {
+  const { b, log } = await page();
+  call(b, "bash", { command: "rm" }, "skipped: denied by the user");
+  assert.equal(log.querySelector(".tool-body").classList.contains("hidden"), false);
+});

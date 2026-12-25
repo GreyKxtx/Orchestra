@@ -244,6 +244,7 @@
         assistantBubble = null;
         resetTurnState();
         logFollows = true;
+        feedLater.clear();
         feedLatest();
         toolBlocks.clear();
         echoedMessages.clear();

@@ -162,12 +162,16 @@
     });
   }
 
+  const cardSources = new WeakMap();
+
   async function enhanceCodeRefCards(root) {
     if (!root) {
       return;
     }
     const cards = root.querySelectorAll(".code-ref-card:not([data-enhanced])");
     for (const card of cards) {
+      // As it was written, to know it again when the answer is drawn anew.
+      cardSources.set(card, card.outerHTML);
       card.dataset.enhanced = "1";
       bindCodeRefCard(card);
       const path = card.dataset.path || "";
@@ -500,7 +504,7 @@
       else if (have.tagName !== node.tagName) from.insertBefore(node, have), from.removeChild(have);
       else if (!node.tagName) {
         if (have.textContent !== node.textContent) have.data = node.textContent;
-      } else if (have.outerHTML !== node.outerHTML) {
+      } else if (have.outerHTML !== node.outerHTML && cardSources.get(have) !== node.outerHTML) {
         const names = new Set([...have.getAttributeNames(), ...node.getAttributeNames()]);
         // One whose attributes differ, such as a card drawn further, is new.
         if ([...names].some((n) => have.getAttribute(n) !== node.getAttribute(n))) {

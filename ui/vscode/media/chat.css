@@ -846,6 +846,12 @@ body {
   display: none;
 }
 
+/* The numbers of an edit, at the far end of its card's head. */
+.diff-head-counts {
+  display: inline-flex;
+  margin-left: auto;
+}
+
 /* A subagent, under the call that started it. */
 .st-helper {
   display: flex;
@@ -909,18 +915,6 @@ body {
   display: none;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .st-chev,
-  .tool-chev,
-  .sa-world.gliding {
-    transition: none;
-  }
-  .typing-dot,
-  .tool-spinner,
-  .workflow-spin {
-    animation: none;
-  }
-}
 
 .tool-trace > .trace-summary:hover {
   color: var(--fg);
@@ -5748,3 +5742,18 @@ body {
 :root[data-scale="150"] { --ui-scale: 1.5; }
 :root[data-scale="175"] { --ui-scale: 1.75; }
 :root[data-scale="200"] { --ui-scale: 2; }
+
+@media (prefers-reduced-motion: reduce) {
+  .st-chev,
+  .tool-chev,
+  .sa-world.gliding {
+    transition: none;
+  }
+  .typing-dot,
+  .tool-spinner,
+  .workflow-spin,
+  .todo-glyph.spinning,
+  .todos-chip-glyph.spinning {
+    animation: none;
+  }
+}

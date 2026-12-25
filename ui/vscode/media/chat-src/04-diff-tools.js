@@ -118,6 +118,30 @@
     }
   }
 
+  /**
+   * The head of an edit's card: built for a file once, then only its numbers
+   * change, so the name is the same button however often the card is drawn.
+   * @param {string} counts markup for what stands after the name
+   */
+  function drawDiffHead(block, head, filePath, counts) {
+    if (head.dataset.path !== filePath) {
+      head.dataset.path = filePath;
+      delete head.dataset.counts;
+      head.innerHTML = diffExtBadgeHtml(filePath) + diffNameHtml(filePath) + `<span class="diff-head-counts"></span>`;
+      head.querySelector(".diff-preview-name")?.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const d = blockDiff(block);
+        openDiffMessage(filePath, d?.before || "", d?.after || "", /** @type {MouseEvent} */ (e).shiftKey);
+      });
+    }
+    const slot = head.querySelector(".diff-head-counts");
+    if (slot && head.dataset.counts !== counts) {
+      head.dataset.counts = counts;
+      slot.innerHTML = counts;
+    }
+  }
+
   function attachToolDiffShell(block, filePath) {
     if (!block || !filePath) return;
     if (block.querySelector(".tool-diff-body.diff-preview-card")) return;
@@ -128,21 +152,12 @@
     diffWrap.className = "tool-body tool-diff-body diff-preview-card";
     const head = document.createElement("div");
     head.className = "diff-preview-head";
-    head.innerHTML =
-      diffExtBadgeHtml(filePath) +
-      diffNameHtml(filePath) +
-      `<span class="tool-diff-pending">…</span>`;
+    drawDiffHead(block, head, filePath, `<span class="tool-diff-pending">…</span>`);
     const lines = document.createElement("div");
     lines.className = "diff-preview-body tool-diff-pending-body";
     lines.textContent = i18n("diff.loading");
     diffWrap.appendChild(head);
     diffWrap.appendChild(lines);
-    head.querySelector(".diff-preview-name")?.addEventListener("click", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      const d = blockDiff(block);
-      openDiffMessage(filePath, d?.before || "", d?.after || "", /** @type {MouseEvent} */ (e).shiftKey);
-    });
     if (body) {
       body.replaceWith(diffWrap);
     } else {
