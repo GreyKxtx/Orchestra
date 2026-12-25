@@ -293,6 +293,10 @@ pub fn browser_open(
     )
 }
 
+/// Held while the panel is built and put under the settings: another opening
+/// or a changed setting that came in between would find half a panel.
+static PANEL: Mutex<()> = Mutex::new(());
+
 /// `browser_open` with the profile's folder said.
 pub fn open_in(
     app: &AppHandle,
@@ -302,6 +306,7 @@ pub fn open_in(
     profile: &Path,
 ) -> Result<(), String> {
     let target = web_url(url)?;
+    let _one = PANEL.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(webview) = app.get_webview(LABEL) {
         webview.navigate(target).map_err(|e| e.to_string())?;
         let _ = webview.set_bounds(tauri::Rect {
@@ -400,6 +405,7 @@ pub fn browser_configure(
     ask: bool,
     gpc: bool,
 ) -> Result<Can, String> {
+    let _one = PANEL.lock().unwrap_or_else(|e| e.into_inner());
     let can = app.state::<PanelSettings>().set(&folder, ask, gpc);
     #[cfg(windows)]
     if let Some(webview) = app.get_webview(LABEL) {
@@ -738,19 +744,44 @@ pub fn browser_devtools(
         return webview.show().map_err(|e| e.to_string());
     }
 
+    let boot = devtools_boot(&theme, &palette);
+    dock_tools(&app, parsed, rect, boot, &panel_profile(&app))?;
+    *attached = target;
+    painted.clone_from(&palette);
+    themed.clone_from(&theme);
+    Ok(())
+}
+
+/// Builds the webview of the developer tools, with the profile's folder said.
+pub fn dock_tools(
+    app: &AppHandle,
+    url: Url,
+    rect: Rect,
+    boot: String,
+    profile: &Path,
+) -> Result<(), String> {
     let window = app
         .get_window(MAIN)
         .ok_or_else(|| "the main window is gone".to_string())?;
     // The same profile and the same arguments as the panel: one WebView2
     // environment, which is also what lets this page speak to that one.
-    let builder = profile_builder(DEVTOOLS, parsed, &panel_profile(&app))
-        .initialization_script(devtools_boot(&theme, &palette));
-    window
+    let builder = profile_builder(DEVTOOLS, url, profile).initialization_script(boot);
+    let webview = window
         .add_child(builder, rect.position(), rect.size())
         .map_err(|e| e.to_string())?;
-    *attached = target;
-    painted.clone_from(&palette);
-    themed.clone_from(&theme);
+    // What is saved from the tools goes where the panel's files go.
+    #[cfg(windows)]
+    {
+        let handle = app.clone();
+        if let Err(e) = on_engine(&webview, move |platform| {
+            panel_data::save_files(platform, handle)
+        }) {
+            let _ = webview.close();
+            return Err(e);
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = webview;
     Ok(())
 }
 

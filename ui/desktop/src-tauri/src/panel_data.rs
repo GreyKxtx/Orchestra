@@ -11,7 +11,7 @@ use std::sync::Mutex;
 use serde::Serialize;
 
 #[cfg(windows)]
-pub use engine::{attach, clear, signal_privacy};
+pub use engine::{attach, clear, save_files, signal_privacy};
 
 /// The settings of the page the panel obeys. They live in the page's own
 /// store and are told to the shell at every start.
@@ -157,7 +157,13 @@ fn target_in(folder: &Path, raw: &str, writing: &[PathBuf]) -> PathBuf {
     let name = safe_name(raw);
     let (stem, ext) = split_ext(&name);
     // symlink_metadata: a link to nowhere is there too, and would be followed.
-    let taken = |p: &PathBuf| std::fs::symlink_metadata(p).is_ok() || writing.contains(p);
+    // A name on its way has no file yet, and the file system sees one name in
+    // "A.pdf" and "a.pdf".
+    let same = |a: &Path, b: &Path| {
+        a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase()
+    };
+    let taken =
+        |p: &PathBuf| std::fs::symlink_metadata(p).is_ok() || writing.iter().any(|w| same(w, p));
     let mut path = folder.join(&name);
     let mut n = 1;
     while taken(&path) {
@@ -326,15 +332,24 @@ mod engine {
         };
         switch().map_err(|e| {
             SIGNAL.with_borrow_mut(|s| s.on = was);
-            format!("the panel cannot send Global Privacy Control: {e}")
+            no_signal(on, &e.to_string())
         })
     }
 
-    /// Puts a new panel under the settings. The engine's own list of
-    /// downloads stays: it shows the progress and opens a file only when the
-    /// person says so.
+    /// Puts a new panel under the settings.
     pub fn attach(platform: &PlatformWebview, app: AppHandle) -> Result<(), String> {
         let gpc = app.state::<PanelSettings>().gpc();
+        save_files(platform, app)?;
+        unsafe { platform.controller().CoreWebView2() }
+            .and_then(|core| watch_requests(&core))
+            .map_err(|e| e.to_string())?;
+        signal_privacy(platform, gpc)
+    }
+
+    /// What this webview saves goes where the settings say. The engine's own
+    /// list of downloads stays: it shows the progress and opens a file only
+    /// when the person says so.
+    pub fn save_files(platform: &PlatformWebview, app: AppHandle) -> Result<(), String> {
         let handler = DownloadStartingEventHandler::create(Box::new(move |_, args| {
             if let Some(args) = args {
                 starting(&app, &args)?;
@@ -344,11 +359,9 @@ mod engine {
         let settle = || unsafe {
             let core = platform.controller().CoreWebView2()?;
             core.cast::<ICoreWebView2_4>()?
-                .add_DownloadStarting(&handler, &mut Default::default())?;
-            watch_requests(&core)
+                .add_DownloadStarting(&handler, &mut Default::default())
         };
-        settle().map_err(|e| e.to_string())?;
-        signal_privacy(platform, gpc)
+        settle().map_err(|e: windows::core::Error| e.to_string())
     }
 
     /// Downloads waiting for the person to say where.
@@ -418,10 +431,12 @@ mod engine {
             args.DownloadOperation()?.add_StateChanged(
                 &StateChangedEventHandler::create(Box::new(move |operation, _| {
                     let mut now = COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS;
+                    let mut can_resume = Default::default();
                     if let Some(operation) = operation {
                         operation.State(&mut now)?;
+                        operation.CanResume(&mut can_resume)?;
                     }
-                    if now != COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS {
+                    if name_is_free(now, can_resume.as_bool()) {
                         let state = handle.state::<PanelSettings>();
                         state.with(|s| s.writing.retain(|p| *p != done));
                     }
@@ -446,6 +461,23 @@ mod engine {
             };
             let _ = deferral.Complete();
         }
+    }
+
+    /// Whether a download has let go of its name: one that was interrupted
+    /// goes on under it when the person resumes it.
+    fn name_is_free(now: COREWEBVIEW2_DOWNLOAD_STATE, can_resume: bool) -> bool {
+        now == COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED
+            || (now == COREWEBVIEW2_DOWNLOAD_STATE_INTERRUPTED && !can_resume)
+    }
+
+    /// Why the signal could not be turned on or off.
+    fn no_signal(on: bool, e: &str) -> String {
+        let help = if on {
+            " To open pages without it, turn off Global Privacy Control in Settings, Browser."
+        } else {
+            ""
+        };
+        format!("the browser's engine cannot switch Global Privacy Control ({e}).{help}")
     }
 
     fn mask(kinds: &[Kind]) -> COREWEBVIEW2_BROWSING_DATA_KINDS {
@@ -513,6 +545,27 @@ mod engine {
     #[cfg(test)]
     mod tests {
         use super::*;
+
+        #[test]
+        fn a_name_is_kept_while_its_download_can_go_on() {
+            let interrupted = COREWEBVIEW2_DOWNLOAD_STATE_INTERRUPTED;
+            assert!(!name_is_free(
+                COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS,
+                false
+            ));
+            assert!(!name_is_free(interrupted, true), "it can be resumed");
+            assert!(name_is_free(interrupted, false));
+            assert!(name_is_free(COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED, false));
+        }
+
+        #[test]
+        fn a_page_that_cannot_open_for_the_signal_names_the_setting() {
+            let said = no_signal(true, "no such interface");
+            assert!(said.contains("turn off Global Privacy Control"), "{said}");
+            assert!(said.contains("Settings") && said.contains("no such interface"));
+            let off = no_signal(false, "x");
+            assert!(!off.contains("turn off"), "it is being turned off: {off}");
+        }
 
         #[test]
         fn passwords_and_autofill_are_never_in_what_is_cleared() {
@@ -593,6 +646,12 @@ mod tests {
         // Two at once: the first has no file yet.
         let third = target_in(&dir.0, "a.tar.gz", &[second]);
         assert_eq!(third, dir.0.join("a.tar (2).gz"));
+        // The file system sees one name in both.
+        let running = dir.0.join("Отчёт.PDF");
+        assert_eq!(
+            target_in(&dir.0, "отчёт.pdf", &[running]),
+            dir.0.join("отчёт (1).pdf")
+        );
     }
 
     #[test]
