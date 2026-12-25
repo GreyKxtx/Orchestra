@@ -141,8 +141,44 @@ func (s *schemaState) applyAll(toks []token) {
 			s.partial(WhyUnknownStatement)
 		}
 		s.applyOne(toks[:n])
+		s.markCut(toks[:n])
 		toks = toks[n:]
 	}
+}
+
+// markCut says of every table with a name that was cut that it is not whole. It
+// is called after each statement, and looks for them only after one that could
+// have brought such a name.
+func (s *schemaState) markCut(stmt []token) {
+	c := &cursor{toks: stmt}
+	drops := c.see("DROP")
+	if !drops && !c.see("CREATE") && !c.see("ALTER") && !c.see("RENAME") {
+		return
+	}
+	long := func(t token) bool { return len(t.text) > maxNameLen && (isName(t) || t.kind == text) }
+	if !slices.ContainsFunc(s.path, wasCut) && !wasCut(s.db) && !slices.ContainsFunc(stmt, long) {
+		return
+	}
+	if drops {
+		s.partial(WhyTooLarge) // another name may begin like it
+	}
+	for i := range s.steps(len(s.tables)) {
+		t := &s.tables[i]
+		if t.Whole && s.hasCut(t) {
+			t.partial(WhyTooLarge)
+		}
+	}
+}
+
+// hasCut reports whether a name the table has was cut.
+func (s *schemaState) hasCut(t *Table) bool {
+	rules := s.rules[s.fold(t.Name)]
+	s.spend(len(t.Columns) + len(t.Indexes) + len(t.Links) + len(rules))
+	return wasCut(t.Name) ||
+		slices.ContainsFunc(t.Columns, func(c Column) bool { return wasCut(c.Name) }) ||
+		slices.ContainsFunc(t.Indexes, func(x Index) bool { return wasCut(x.Name) }) ||
+		slices.ContainsFunc(t.Links, func(l Link) bool { return wasCut(l.Table) || slices.ContainsFunc(l.To, wasCut) }) ||
+		slices.ContainsFunc(rules, func(r constraint) bool { return wasCut(r.name) })
 }
 
 // runsOn finds where a second statement about a table or an index begins

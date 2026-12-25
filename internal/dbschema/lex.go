@@ -530,10 +530,34 @@ func nameOf(dialect string, t token) string {
 	if t.kind == quoted || t.kind == text {
 		name = unquote(name)
 	}
+	short := shortName(name)
 	if t.kind == quoted && dialect == Postgres && !plainName(name) {
-		return `"` + strings.ReplaceAll(name, `"`, `""`) + `"`
+		return `"` + strings.ReplaceAll(short, `"`, `""`) + `"`
 	}
-	return name
+	return short
+}
+
+// maxNameLen is how long a name may be, in bytes: no server takes a longer one.
+// SQLite does, and there one could be the length of the file; it stands in the
+// model at every link and every use, and all that is done with it would cost as
+// much each time.
+const maxNameLen = 255
+
+// cutMark ends a name that was cut.
+const cutMark = "…"
+
+// shortName is the name, or the beginning of one that is too long. Names that
+// begin alike are then one name: the table that has it is not whole.
+func shortName(name string) string {
+	if len(name) <= maxNameLen {
+		return name
+	}
+	return cut(name, maxNameLen) + cutMark
+}
+
+// wasCut reports whether a name of the model is not all there.
+func wasCut(name string) bool {
+	return len(name) > maxNameLen && strings.Contains(name, cutMark)
 }
 
 // unquote takes the quotes off a name, whichever they are.

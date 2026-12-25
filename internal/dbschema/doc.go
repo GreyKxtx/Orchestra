@@ -20,5 +20,6 @@
 // name out of a token.
 //
 // A PostgreSQL name is compared by the 63 bytes the server keeps of it, and
-// shown as it is written.
+// shown as it is written. One of more than 255 bytes is cut, and its table is
+// not whole.
 package dbschema

@@ -55,10 +55,10 @@ type scope struct {
 func (r *goReader) declaration(d ast.Decl) {
 	switch d := d.(type) {
 	case *ast.FuncDecl:
-		r.fn = d.Name.Name
+		r.fn = shortName(d.Name.Name)
 		if d.Recv != nil && len(d.Recv.List) > 0 {
 			if t := typeName(d.Recv.List[0].Type); t != "" {
-				r.fn = t + "." + r.fn
+				r.fn = shortName(t) + "." + r.fn
 			}
 		}
 		r.body(d, d.Name.Name)
@@ -78,7 +78,7 @@ func (r *goReader) declaration(d ast.Decl) {
 				name := v.Names[min(i, len(v.Names)-1)].Name
 				// A function kept in a variable goes by its name; a text does not.
 				if r.fn = ""; hasFunction(value) {
-					r.fn = name
+					r.fn = shortName(name)
 				}
 				r.body(value, name)
 			}
@@ -891,6 +891,10 @@ func (r *goReader) list(n *ast.CompositeLit) {
 		}
 		if !plainTable(row.Table) || !plainTable(row.Column) || strings.Contains(row.Column, ".") || !definesColumn(row.Def) {
 			return
+		}
+		schema, table := cutSchema(row.Table)
+		if row.Table, row.Column = shortName(table), shortName(row.Column); schema != "" {
+			row.Table = shortName(schema) + "." + row.Table
 		}
 		rows = append(rows, row)
 	}
