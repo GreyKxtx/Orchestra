@@ -34,6 +34,7 @@
   - `runtime.configure_orchestra`: `default_tier` читается и без `tiers`; свои `embed.api_base` и `embed.api_key` остаются, пока провайдер и модель эмбеддингов те же; модель провайдера по умолчанию задают только изменённые строки ролей.
   - `runtime.get_orchestra`: поле `tiers` — имена уровней, описанных в конфиге.
   - `needs_key` (`runtime.list_providers`, `runtime.get_orchestra`) говорит об используемом адресе: по своему адресу провайдер подключён и без ключа.
+  - `mcp.upsert` и `mcp.test` принимают сервер по адресу: `url`, `bearer_token_env`, `headers`, `oauth`; `mcp.list` говорит `bearer_token_env` и `oauth`; `mcp.list` и `mcp.test` называют незаданные переменные (`missing_env`). То, что сервер напечатал при неудачном запуске, приходит в `error` без переданных ему значений.
   - Изменение настроек, которое само сделало бы конфиг незагружаемым или недопустимым, отклоняется с причиной и ничего не меняет; ошибка, бывшая в файлах до изменения, ему не мешает.
 - **v28** (2026-12-22): состояние проекта. `project.check` проверяет проект по графу кода и отвечает итогом по критериям и одним списком находок; `project.accept` помечает находку как задуманную. Модель в проверке не участвует. Клиенту v27 ничего менять не нужно.
 - **v27** (2026-12-22): ответ хода записывает core. До этого в `ui_messages` он клал только сообщение пользователя, а ответ собирал и присылал обратно через `session.ui_sync` тот клиент, который его показывал; закрытое окно или обрыв связи — и ответа в чате нет. Теперь строки ответа появляются в сессии по мере хода, а `session.ui_sync` сливает собственные строки клиента и разговор не меняет, так что клиент v25/v26, присылающий весь чат, ничего не теряет и не удваивает. Новое: событие `turn_started` (`{turn_id, ui_message_index}`), поле `turn_id` у строк `ui_messages`, `running_turn_id` в `session.get`, `turn_paths` в `pending_ops` и `session.get.pending` (какие из ждущих правок сделал сам ход), `session_id` / `turn_id` в `permission/request` и `question/ask`. Всё это — дополнительные поля; клиент, который их не знает, работает как раньше.
@@ -514,19 +515,19 @@ Writes or clears `.orchestra/system.txt` (`content` / `clear`). Optional `prompt
 
 ### `mcp.list`
 
-Returns configured MCP servers with runtime `status` (`running` | `disabled` | `error` | `stopped`), `tool_count`, and last error if any. У удалённого сервера вместо `command` — `url` (v27+).
+Returns configured MCP servers with runtime `status` (`running` | `disabled` | `error` | `stopped`), `tool_count`, and last error if any. У удалённого сервера вместо `command` — `url` (v27+). `missing_env` (v29+) — незаданные переменные, как у `mcp.test`: и работающий сервер может быть без ключа.
 
 ### `mcp.upsert` / `mcp.delete` / `mcp.set_disabled`
 
 Mutate `mcp.servers` in `.orchestra.yml` (default `persist: true`) and **hot-reload** the in-process MCP manager (`ReplaceMCP`) without killing chat sessions. Идущий ход пользуется этими серверами, поэтому во время хода вызов сразу отклоняется: `ExecFailed`, «a turn is running; change the MCP servers after it ends». Startup failures are non-fatal and surfaced as `warnings` / per-server `error`.
 
-Server fields: `name`, `command[]`, `env`, `disabled`, `call_timeout_s`, `allowed_tools`.
+Server fields: `name`, `command[]`, `env`, `disabled`, `call_timeout_s`, `allowed_tools`; у удалённого сервера вместо `command` — `url`, а с ним `bearer_token_env` (имя переменной с токеном, не сам токен), `headers` и `oauth: true` (нужен вход в браузере, его выполняет `orchestra mcp login <name>`) (v29+). `command` вместе с `url`, как и `bearer_token_env` вместе с `oauth`, отклоняются.
 
-`mcp.upsert` меняет у уже настроенного сервера только эти поля; остальное (`url`, `headers`, `bearer_token_env`, `oauth`, `allow_sampling`, `allow_elicitation`) остаётся как в конфиге. У удалённого сервера `command` не нужен; если его прислать, он заменит адрес. Без поля `allowed_tools` список разрешённых инструментов остаётся прежним; пустой список (`[]`) разрешает все. До этого отсутствие поля тоже означало «все».
+`mcp.upsert` меняет у уже настроенного сервера только присланное; `url`, `headers`, `bearer_token_env` и `oauth`, которых в запросе нет, а также `allow_sampling` и `allow_elicitation` остаются как в конфиге. Другой `url` заменяет адрес вместе с токеном, заголовками и входом: старый токен на новый адрес не уходит. `command`, присланный удалённому серверу, заменит адрес. Без поля `allowed_tools` список разрешённых инструментов остаётся прежним; пустой список (`[]`) разрешает все. До этого отсутствие поля тоже означало «все».
 
 ### `mcp.test`
 
-Temporary connect (or use named cfg entry) and list tool names; does not persist. По `name` проверяется и удалённый сервер (`url`) — с его заголовками, токеном или сохранённым входом OAuth. `tools` — все инструменты сервера, включая не входящие в `allowed_tools`. Запросы самого сервера (sampling, elicitation) при проверке не обслуживаются и не объявляются.
+Temporary connect (or use named cfg entry) and list tool names; does not persist. По `name` проверяется и удалённый сервер (`url`) — с его заголовками, токеном или сохранённым входом OAuth. `tools` — все инструменты сервера, включая не входящие в `allowed_tools`. Запросы самого сервера (sampling, elicitation) при проверке не обслуживаются и не объявляются. `missing_env` (v29+) — переменные, на которые ссылаются настройки сервера и которых нет там, где работает core; сервер может запуститься и без ключа, поэтому поле бывает и при `ok: true`. Если локальный сервер не запустился, в `error` попадает конец того, что он напечатал в stderr; переданные ему значения (переменные, токен, заголовки, пароль из адреса) от 6 байт длиной заменены на `***`.
 
 ### `mcp.prompts`
 

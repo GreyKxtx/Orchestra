@@ -345,3 +345,98 @@
     node.appendChild(button);
     return { node, button, back };
   }
+
+  /** A button that is a drawing; `label` is its name for everyone else. */
+  function stIconButton(icon, label, onClick) {
+    const b = stButton("", onClick, "icon");
+    b.innerHTML = orchIconMarkup(icon, { size: "md" });
+    b.title = label;
+    b.setAttribute("aria-label", label);
+    return b;
+  }
+
+  /**
+   * Ask in a place of its own before doing something, and give the focus back.
+   * @param {any} slot an empty node, hidden until there is a question
+   * @param {any} question a node @param {string} label the yes
+   * @param {any} back what gets the focus after a no @param {() => void} onYes
+   * @param {string=} kind the yes button's
+   */
+  function stAsk(slot, question, label, back, onYes, kind = "primary") {
+    if (!slot.hidden) return;
+    let release = () => {};
+    const close = () => {
+      release();
+      slot.textContent = "";
+      slot.hidden = true;
+    };
+    const no = () => (close(), back.focus());
+    const yes = stButton(label, () => (no(), onYes()), kind);
+    yes.setAttribute("data-yes", "");
+    const cancel = stButton(i18n("start.cancel"), no);
+    const row = stEl("div", "st-ask-row");
+    row.append(cancel, yes);
+    slot.append(question, row);
+    slot.hidden = false;
+    release = stCloser(no, slot);
+    // On the way back: the key that asked the question can still be down.
+    cancel.focus();
+  }
+
+  /**
+   * A button that opens a list of actions under it.
+   * @param {any} button @param {() => [string, string, () => void, string?][]} items
+   *   data-act, label, what it does, "danger"; read each time it opens
+   * @returns {any} the node to put on the page
+   */
+  function stMenu(button, items) {
+    const node = stEl("span", "st-menu-at");
+    node.appendChild(button);
+    button.setAttribute("aria-haspopup", "menu");
+    button.setAttribute("aria-expanded", "false");
+    let menu = null;
+    let release = () => {};
+    const outside = (ev) => node.contains(ev.target) || close();
+    function close() {
+      if (!menu) return;
+      menu.remove();
+      menu = null;
+      release();
+      button.setAttribute("aria-expanded", "false");
+      document.removeEventListener("pointerdown", outside);
+    }
+    const back = () => (close(), button.focus());
+    button.addEventListener("click", () => {
+      if (menu) return back();
+      menu = stEl("div", "st-menu");
+      menu.setAttribute("role", "menu");
+      menu.setAttribute("aria-label", button.getAttribute("aria-label") || button.textContent);
+      for (const [act, label, run, kind] of items()) {
+        const b = stEl("button", "st-menu-item" + (kind ? " st-menu-" + kind : ""), label);
+        b.type = "button";
+        b.setAttribute("role", "menuitem");
+        b.setAttribute("tabindex", "-1");
+        b.setAttribute("data-act", act);
+        b.addEventListener("click", () => (back(), run()));
+        menu.appendChild(b);
+      }
+      menu.addEventListener("keydown", (ev) => {
+        const all = Array.from(menu.children);
+        const at = all.indexOf(document.activeElement);
+        // The key that opened the menu, still held, presses nothing in it.
+        if (ev.repeat && (ev.key === "Enter" || ev.key === " ")) return ev.preventDefault();
+        if (ev.key === "Tab") return close();
+        const to = { ArrowDown: (at + 1) % all.length, ArrowUp: (at - 1 + all.length) % all.length, Home: 0, End: all.length - 1 }[ev.key];
+        if (to === undefined) return;
+        ev.preventDefault();
+        all[to].focus();
+      });
+      node.appendChild(menu);
+      release = stCloser(back, menu);
+      button.setAttribute("aria-expanded", "true");
+      document.addEventListener("pointerdown", outside);
+      menu.children[0].focus();
+      if (menu.scrollIntoView) menu.scrollIntoView({ block: "nearest" });
+    });
+    return node;
+  }

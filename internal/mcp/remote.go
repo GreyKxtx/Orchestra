@@ -129,11 +129,12 @@ func StartRemote(ctx context.Context, cfg RemoteConfig, opts StartOptions) (*Rem
 	// both the refusal and the (absent) promise. The handlers themselves go
 	// through the same newInboundHandler as stdio: one gate, one set of rules,
 	// whatever the transport.
+	given := remoteSecrets(cfg)
 	client := mcpsdk.NewClient(&mcpsdk.Implementation{Name: "orchestra", Version: "vnext"},
 		remoteClientOptions(name, opts.Inbound))
 	session, err := client.Connect(ctx, transport, nil)
 	if err != nil {
-		return nil, fmt.Errorf("mcp remote %q: connect %s: %w", name, endpoint, err)
+		return nil, fmt.Errorf("mcp remote %q: connect %s: %w", name, given.hide(endpoint), given.hideIn(err))
 	}
 
 	c := &RemoteClient{
@@ -144,7 +145,7 @@ func StartRemote(ctx context.Context, cfg RemoteConfig, opts StartOptions) (*Rem
 	}
 	if err := c.refreshTools(ctx); err != nil {
 		_ = session.Close()
-		return nil, fmt.Errorf("mcp remote %q: tools/list: %w", name, err)
+		return nil, fmt.Errorf("mcp remote %q: tools/list: %w", name, given.hideIn(err))
 	}
 
 	// Wait returns when the connection closes, from either side.

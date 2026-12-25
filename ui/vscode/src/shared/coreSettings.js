@@ -123,6 +123,7 @@ function coreSettings(request) {
         tools: listOf(r.tools),
         error: String(r.error || ""),
         elapsed: String(r.elapsed || ""),
+        missingEnv: listOf(r.missing_env),
       };
     },
 
