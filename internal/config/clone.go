@@ -29,6 +29,7 @@ func (c *ProjectConfig) Clone() *ProjectConfig {
 	out.Architecture.Layers = append([]string(nil), c.Architecture.Layers...)
 	out.Architecture.Deny = append([]BoundaryRule(nil), c.Architecture.Deny...)
 	out.envRefs = maps.Clone(c.envRefs)
+	out.ownEndpoint, out.extraHeld = maps.Clone(c.ownEndpoint), maps.Clone(c.extraHeld)
 	return &out
 }
 

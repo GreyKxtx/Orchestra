@@ -54,6 +54,9 @@ func (c *ProjectConfig) EndpointAt(name, base string) LLMConfig {
 	return out
 }
 
+// SameAddress reports whether the two spell one address.
+func SameAddress(a, b string) bool { return sameEndpoint(a, b) }
+
 // HasKey reports whether l has a key.
 func HasKey(l LLMConfig) bool { return strings.TrimSpace(l.APIKey) != "" }
 
@@ -66,6 +69,9 @@ func SetKey(l *LLMConfig, key string) {
 // lookups by name. An entry that signs in gets no key unless one was typed.
 func (c *ProjectConfig) MirrorLLM(name string, typed bool) LLMConfig {
 	pc := c.Providers[name]
+	if !typed && c.EntryElsewhere(name) {
+		return pc // it has a credential, or a place, that is not llm's
+	}
 	if pc.Provider == "" {
 		pc.Provider = name
 	}

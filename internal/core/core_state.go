@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"reflect"
 	"strings"
@@ -135,13 +136,6 @@ func (c *Core) pinned() *Core {
 	defer c.cfgMu.RUnlock()
 	view := *c.root
 	return &view
-}
-
-// setClient replaces the published client.
-func (c *Core) setClient(client llm.Client) {
-	c.cfgMu.Lock()
-	defer c.cfgMu.Unlock()
-	c.root.llmClient = client
 }
 
 const (
@@ -331,6 +325,9 @@ func (e *configEdit) check(persist bool) error {
 			return fmt.Errorf("not saved: %w", err)
 		}
 	}
+	if err := e.cfg.KeepCredentials(); err != nil {
+		return err
+	}
 	// Asked of the change itself too: an older fault in the files is met first
 	// and would hide a new one.
 	if err := config.NewFault(e.base, e.cfg); err != nil {
@@ -366,7 +363,9 @@ func (e *configEdit) commit(persist bool) (persisted bool, err error) {
 	if !persisted {
 		e.cfg.NotSaved(err != nil)
 	}
-	e.publish()
+	if perr := e.publish(); perr != nil {
+		return persisted, errors.Join(err, perr)
+	}
 	return persisted, err
 }
 
@@ -384,30 +383,51 @@ func (e *configEdit) saveOrDrop(persist bool) (persisted bool, err error) {
 	if !persisted {
 		e.cfg.NotSaved(false)
 	}
-	e.publish()
-	return persisted, nil
+	return persisted, e.publish()
 }
 
 // publish makes the clone the core's config.
-func (e *configEdit) publish() {
+func (e *configEdit) publish() error {
 	c := e.c
 	// Nothing reloads the file after this, so the model it names is taken here.
-	if e.client == nil && !c.llmClientInjected && e.rebased && !reflect.DeepEqual(e.was.cfg.LLM, e.cfg.LLM) {
-		e.client = llm.BuildClient(e.cfg.LLM, e.cfg.LLMRegistry(), c.newLLMLogger())
+	var read func()
+	if e.rebased {
+		read = func() { c.cfgFiles = e.reread }
 	}
-	c.putConfig(e.cfg, func() {
-		if e.client != nil {
-			c.root.llmClient = e.client
+	if err := c.publishConfig(e.cfg, e.client, e.client == nil && e.rebased, read); err != nil {
+		return err
+	}
+	if !reflect.DeepEqual(e.was.cfg.ExcludeDirs, e.cfg.ExcludeDirs) || !reflect.DeepEqual(e.was.cfg.ResolvedEmbed(), e.cfg.ResolvedEmbed()) {
+		c.indexStale.Store(true)
+	}
+	return nil
+}
+
+// publishConfig puts a config into effect, and it is the only thing that does
+// (TestOnlyPublishConfigPutsAConfigIntoEffect): the check a load makes of where
+// each credential goes is run on exactly what is published. One that would go
+// astray is an error, and what was in effect stays.
+//
+// client goes with it; without one, rebuild asks for the one the config names if
+// that is another than now. beside is what has to change in the same moment.
+func (c *Core) publishConfig(cfg *config.ProjectConfig, client llm.Client, rebuild bool, beside func()) error {
+	if err := cfg.KeepCredentials(); err != nil {
+		return err
+	}
+	if client == nil && rebuild && !c.llmClientInjected && !reflect.DeepEqual(c.pinned().cfg.LLM, cfg.LLM) {
+		client = llm.BuildClient(cfg.LLM, cfg.LLMRegistry(), c.newLLMLogger())
+	}
+	c.putConfig(cfg, func() {
+		if client != nil {
+			c.root.llmClient = client
 		}
-		if e.rebased {
-			c.cfgFiles = e.reread
+		if beside != nil {
+			beside()
 		}
 	})
 	c.publishSamplingTarget()
 	c.refreshRecords()
-	if !reflect.DeepEqual(e.was.cfg.ExcludeDirs, e.cfg.ExcludeDirs) || !reflect.DeepEqual(e.was.cfg.ResolvedEmbed(), e.cfg.ResolvedEmbed()) {
-		c.indexStale.Store(true)
-	}
+	return nil
 }
 
 // flushIndexRuntime hands the published exclude dirs and embedding settings

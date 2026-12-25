@@ -45,25 +45,25 @@ func TestConfigureLLM_AnAddressOverTheOverlaysProvider(t *testing.T) {
 		want           string // in effect, "" when it is refused
 		refusal        string
 	}{
-		"the one in use":           {inUse, overlay, RuntimeConfigureLLMParams{Provider: "lab", APIBase: there}, "lab " + there + " a made-up-lab map[]", ""},
-		"nobody named":             {inUse, overlay, RuntimeConfigureLLMParams{APIBase: there}, "lab " + there + " a made-up-lab map[]", ""},
-		"and a model":              {inUse, overlay, RuntimeConfigureLLMParams{Provider: "lab", APIBase: there, Model: "b"}, "lab " + there + " b made-up-lab map[]", ""},
+		"the one in use":           {inUse, overlay, RuntimeConfigureLLMParams{Provider: "lab", APIBase: there}, "", "type the key for that address"},
+		"nobody named":             {inUse, overlay, RuntimeConfigureLLMParams{APIBase: there}, "", "type the key for that address"},
+		"and a model":              {inUse, overlay, RuntimeConfigureLLMParams{Provider: "lab", APIBase: there, Model: "b"}, "", "type the key for that address"},
 		"and a key":                {inUse, overlay, RuntimeConfigureLLMParams{Provider: "lab", APIBase: there, APIKey: "made-up-typed"}, "lab " + there + " a made-up-typed map[]", ""},
-		"the project says it too":  {strings.Replace(inUse, "model: a", "model: a, api_base: \"http://127.0.0.1:5/v1\"", 1), overlay, RuntimeConfigureLLMParams{Provider: "lab", APIBase: there}, "lab " + there + " a made-up-lab map[]", ""},
-		"a variable":               {inUse, strings.Replace(overlay, "made-up-lab", "\"${LAB_K}\"", 1), RuntimeConfigureLLMParams{Provider: "lab", APIBase: there}, "lab " + there + " a made-up-env map[]", ""},
+		"the project says it too":  {strings.Replace(inUse, "model: a", "model: a, api_base: \"http://127.0.0.1:5/v1\"", 1), overlay, RuntimeConfigureLLMParams{Provider: "lab", APIBase: there, APIKey: "made-up-typed"}, "lab " + there + " a made-up-typed map[]", ""},
+		"a variable":               {inUse, strings.Replace(overlay, "made-up-lab", "\"${LAB_K}\"", 1), RuntimeConfigureLLMParams{Provider: "lab", APIBase: there}, "", "type the key for that address"},
 		"no key":                   {inUse, strings.Replace(overlay, ", api_key: made-up-lab", "", 1), RuntimeConfigureLLMParams{Provider: "lab", APIBase: there}, "lab " + there + " a  map[]", ""},
-		"chosen in the same step":  {other, overlay, RuntimeConfigureLLMParams{Provider: "lab", APIBase: there, Model: "b"}, "lab " + there + " b made-up-lab map[]", ""},
+		"chosen in the same step":  {other, overlay, RuntimeConfigureLLMParams{Provider: "lab", APIBase: there, Model: "b"}, "", "type the key for that address"},
 		"chosen, and a key":        {other, overlay, RuntimeConfigureLLMParams{Provider: "lab", APIBase: there, Model: "b", APIKey: "made-up-typed"}, "lab " + there + " b made-up-typed map[]", ""},
-		"kept for later":           {other, overlay, RuntimeConfigureLLMParams{Provider: "lab", APIBase: there}, "", "providers.lab.api_base"},
-		"with a secret of its own": {inUse, strings.Replace(overlay, "api_key", "extra_body: {pin: ab12}, api_key", 1), RuntimeConfigureLLMParams{Provider: "lab", APIBase: there}, "", "extra_body.pin"},
-		"chosen, with a secret":    {other, strings.Replace(overlay, "api_key", "extra_body: {pin: ab12}, api_key", 1), RuntimeConfigureLLMParams{Provider: "lab", APIBase: there, Model: "b"}, "", "extra_body.pin"},
+		"kept for later":           {other, overlay, RuntimeConfigureLLMParams{Provider: "lab", APIBase: there, APIKey: "made-up-typed"}, "", "providers.lab.api_"},
+		"with a secret of its own": {inUse, strings.Replace(overlay, "api_key", "extra_body: {pin: ab12}, api_key", 1), RuntimeConfigureLLMParams{Provider: "lab", APIBase: there, APIKey: "made-up-typed"}, "", "the extra_body of lab"},
+		"chosen, with a secret":    {other, strings.Replace(overlay, "api_key", "extra_body: {pin: ab12}, api_key", 1), RuntimeConfigureLLMParams{Provider: "lab", APIBase: there, Model: "b", APIKey: "made-up-typed"}, "", "the extra_body of lab"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			c, path := coreOver(t, "", map[string]string{".orchestra.yml": tc.project, config.LocalOverlayName: tc.local, config.EnvFileName: "LAB_K=made-up-env\nVLLM_API_KEY=made-up-vllm\n"})
 			before := everything(t, c, path)
 			err := configureLLM(tc.typed)(c)
 			if tc.want == "" {
-				if err == nil || !strings.Contains(err.Error(), tc.refusal) || !strings.Contains(err.Error(), config.LocalOverlayName) || strings.Contains(err.Error(), "made-up") {
+				if err == nil || !strings.Contains(err.Error(), tc.refusal) || strings.HasPrefix(tc.refusal, "providers.") && !strings.Contains(err.Error(), config.LocalOverlayName) || strings.Contains(err.Error(), "made-up") {
 					t.Errorf("err = %v", err)
 				}
 				if now := everything(t, c, path); now != before {

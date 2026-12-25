@@ -1,7 +1,7 @@
   function modelsPayload() {
     return {
       provider: selectedProviderKey || input("provider")?.value || "",
-      apiBase: input("apiBase")?.value || "",
+      apiBase: typedBase(),
       apiKey: typedKey(),
       model: selectedModelId || input("model")?.value || "",
       promptFamily: input("promptFamily")?.value || "",
@@ -35,6 +35,12 @@
 
   function credsTyped() {
     return (input("apiBase")?.value || "") !== credsShown.base || (input("apiKey")?.value || "") !== credsShown.key;
+  }
+
+  /** The address to send: the one shown is the core's, and may be the project's word and nobody's here. */
+  function typedBase() {
+    const base = input("apiBase")?.value || "";
+    return base === credsShown.base ? "" : base;
   }
 
   /** The key to send: the stored one is shown, and the core has it with its address. */
@@ -325,9 +331,15 @@
     vscode.postMessage({
       type: "refreshModels",
       provider: selectedProviderKey || "",
-      apiBase: input("apiBase")?.value || "",
+      apiBase: typedBase(),
       apiKey: typedKey(),
     });
+  });
+
+  // The stored key is for the address it was shown with: another one asks for its own.
+  input("apiBase")?.addEventListener("input", () => {
+    const key = input("apiKey");
+    if (key && key.value && key.value === credsShown.key) key.value = credsShown.key = "";
   });
 
   input("modelSearch")?.addEventListener("input", () => {

@@ -3,11 +3,9 @@ package core
 import (
 	"os"
 	"path/filepath"
-	"reflect"
 	"strings"
 
 	"github.com/orchestra/orchestra/internal/config"
-	"github.com/orchestra/orchestra/llm"
 )
 
 // configFiles is when each of the files the settings are read from was last
@@ -112,18 +110,9 @@ func (c *Core) RefreshConfigIfChanged() {
 		// the next RPC retries because the time still differs.
 		return
 	}
-	oldLLM := c.cfg.LLM
-	c.putConfig(fresh, func() { c.cfgFiles, c.trustMTime = now, trustedAt })
-
-	// Rebuild the LLM client when the active model/provider changed on disk.
-	// Through BuildClient, so the rebuilt client keeps the standby and the
-	// router: rebuilding it bare is how saving any setting used to switch
-	// llm.fallback_provider off for the rest of the process.
-	if !c.llmClientInjected && !reflect.DeepEqual(oldLLM, fresh.LLM) {
-		c.setClient(llm.BuildClient(fresh.LLM, fresh.LLMRegistry(), c.newLLMLogger()))
+	if err := c.publishConfig(fresh, nil, true, func() { c.cfgFiles, c.trustMTime = now, trustedAt }); err != nil {
+		return
 	}
-	c.publishSamplingTarget()
-	c.refreshRecords()
 	// Push refreshed exclude dirs + embed credentials into the tools runner.
 	c.applyEmbedRuntime()
 }

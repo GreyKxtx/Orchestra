@@ -2,11 +2,9 @@ package core
 
 import (
 	"context"
-	"reflect"
 
 	"github.com/orchestra/orchestra/internal/app"
 	"github.com/orchestra/orchestra/internal/config"
-	"github.com/orchestra/orchestra/llm"
 	"github.com/orchestra/orchestra/protocol"
 	"github.com/orchestra/orchestra/protocol/wire"
 )
@@ -61,14 +59,10 @@ func (c *Core) WorkspaceTrust(ctx context.Context, p WorkspaceTrustParams) (*Wor
 		return nil, protocol.NewError(protocol.ExecFailed, "reload config: "+err.Error(), nil)
 	}
 
-	oldLLM := c.pinned().cfg.LLM
-	c.putConfig(fresh, nil)
-	warnings := c.ReplaceMCP(ctx, fresh.MCP)
-	if !c.llmClientInjected && !reflect.DeepEqual(oldLLM, fresh.LLM) {
-		c.setClient(llm.BuildClient(fresh.LLM, fresh.LLMRegistry(), c.newLLMLogger()))
+	if err := c.publishConfig(fresh, nil, true, nil); err != nil {
+		return nil, protocol.NewError(protocol.ExecFailed, "reload config: "+err.Error(), nil)
 	}
-	c.publishSamplingTarget()
-	c.refreshRecords()
+	warnings := c.ReplaceMCP(ctx, fresh.MCP)
 	c.applyEmbedRuntime()
 	c.noteConfigFiles()
 	st, err := app.TrustStatus(path)

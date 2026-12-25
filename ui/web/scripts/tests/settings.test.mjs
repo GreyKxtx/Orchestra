@@ -378,7 +378,7 @@ test("the panel stops saying that models load when they could not be had", () =>
   assert.doesNotMatch(s.id("modelsStatus").textContent, /Loading/);
 });
 
-test("the panel sends a key only when it was typed, and keeps what is being typed", () => {
+test("the panel sends an address and a key only when they were typed, and keeps what is being typed", () => {
   const open = () => {
     const s = loadSettings();
     const provider = { ...s.llm([{ id: "old" }]).providers[0], api_key: "made-up-stored", api_key_set: true };
@@ -400,9 +400,10 @@ test("the panel sends a key only when it was typed, and keeps what is being type
   for (const button of ["saveModels", "refreshModels"]) {
     let s = open();
     assert.equal(s.id("apiKey").value, "made-up-stored", "the stored key is shown beside its own address");
-    assert.deepEqual(s.sent(button), ["http://x", ""], button + ": nothing was typed, and the core has the key");
+    assert.deepEqual(s.sent(button), ["", ""], button + ": nothing was typed, and the core has both");
 
     s.type("apiBase", "http://y");
+    assert.equal(s.id("apiKey").value, "", "the stored key is not for the typed address");
     assert.deepEqual(s.sent(button), ["http://y", ""], button + ": an address typed over the stored one");
     s.send({ type: "providerCatalog", catalog: s.catalog });
     assert.deepEqual(s.sent(button), ["http://y", ""], button + ": and the providers answered meanwhile");
@@ -412,11 +413,16 @@ test("the panel sends a key only when it was typed, and keeps what is being type
     assert.deepEqual(s.sent(button), ["http://y", "made-up-typed"], button + ": a key typed for the typed address");
 
     s = open();
+    s.type("apiBase", "http://y");
+    s.type("apiKey", "made-up-stored");
+    assert.deepEqual(s.sent(button), ["http://y", "made-up-stored"], button + ": the same key, typed again for it");
+
+    s = open();
     s.catalog.providers[0].api_key = "";
     s.state([]);
     s.type("apiKey", "made-up-typed");
     s.send({ type: "providerCatalog", catalog: s.catalog });
-    assert.deepEqual(s.sent(button), ["http://x", "made-up-typed"], button + ": the first key, and a late answer");
+    assert.deepEqual(s.sent(button), ["", "made-up-typed"], button + ": the first key, and a late answer");
 
     s = open();
     s.type("apiKey", "made-up-typed");

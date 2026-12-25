@@ -85,8 +85,8 @@ func (c *Core) applyDiscoveredModelLimits() {
 	}
 	defer e.done()
 	if strings.EqualFold(strings.TrimSpace(e.cfg.LLM.Model), strings.TrimSpace(lim.Model)) &&
-		e.cfg.ApplyLimits(*lim) {
+		e.cfg.ApplyLimits(*lim) && e.cfg.KeepCredentials() == nil {
 		e.client = llm.BuildClient(e.cfg.LLM, e.cfg.LLMRegistry(), c.newLLMLogger())
-		e.publish()
+		_ = e.publish() // checked just now
 	}
 }

@@ -189,7 +189,7 @@ func TestSwitch_ARefusedOneChangesNothing(t *testing.T) {
 		"in the overlay": {"", "llm: {model: m}\nproviders:\n  lab: {api_base: \"http://127.0.0.1:5/v1\"}\n",
 			"llm: {api_base: \"http://127.0.0.1:3/v1\", api_key: made-up-local}\n", setModel("lab", "x"), []string{config.LocalOverlayName, "provider:"}},
 		"the overlay signs in": {usersHost, "", "providers:\n  lab: {api_base: \"http://127.0.0.1:5/v1\", auth: {token_command: [made-up-command]}}\n",
-			configureLLM(RuntimeConfigureLLMParams{Provider: "lab", Model: "x", APIBase: "http://127.0.0.1:6/v1"}), []string{config.LocalOverlayName, "providers.lab.auth"}},
+			configureLLM(RuntimeConfigureLLMParams{Provider: "lab", Model: "x", APIBase: "http://127.0.0.1:6/v1"}), []string{"the sign-in of lab", "type a key for that address"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			files := map[string]string{".orchestra.yml": "project_root: .\n" + tc.project}

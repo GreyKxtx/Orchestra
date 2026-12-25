@@ -381,9 +381,9 @@ func (c *ProjectConfig) entriesOfLLM() []LLMConfig {
 }
 
 // entryAt is the address of an entry of the provider llm names: its own, else
-// llm's, unless the entry was isolated and has a credential for its default.
+// llm's, unless the entry has a credential that is for another place.
 func (c *ProjectConfig) entryAt(name string, p LLMConfig) string {
-	if strings.TrimSpace(p.APIBase) == "" && !(c.ownEndpoint["providers."+name] && (p.APIKey != "" || p.Auth != nil)) {
+	if strings.TrimSpace(p.APIBase) == "" && c.joinsLLM(name, p) {
 		return scopedBase(c.LLM.APIBase, c.LLM.Provider)
 	}
 	return scopedBase(p.APIBase, name)
@@ -450,12 +450,14 @@ func (c *ProjectConfig) lendable() (maxTokens int, extra map[string]any) {
 // different places, and nothing of llm is put into the entry: with its address
 // there, llm would get the credentials the entry has for the other.
 func (c *ProjectConfig) EntryElsewhere(name string) bool {
-	entry := c.Providers[name]
-	base := entry.APIBase
-	if strings.TrimSpace(base) == "" && c.ownEndpoint["providers."+name] && (entry.APIKey != "" || entry.Auth != nil) {
-		base = llmpkg.DefaultAddress(entry.Provider, name) // where it goes (FindProvider)
+	entry, there := c.Providers[name]
+	if !there || strings.TrimSpace(c.LLM.APIBase) == "" {
+		return false
 	}
-	return strings.TrimSpace(base) != "" && strings.TrimSpace(c.LLM.APIBase) != "" && !sameEndpoint(base, c.LLM.APIBase)
+	if strings.TrimSpace(entry.APIBase) == "" {
+		return !c.joinsLLM(name, entry)
+	}
+	return !sameEndpoint(entry.APIBase, c.LLM.APIBase)
 }
 
 // SwitchTo makes the named provider the one in use, with the whole of its own

@@ -482,6 +482,7 @@ func applySettingsResult(cfg *config.ProjectConfig, r view.SettingsDialogResult)
 	// existing key with an empty field from the settings dialog.
 	if k := strings.TrimSpace(r.APIKey); k != "" {
 		cfg.LLM.APIKey = k
+		cfg.KeyTyped("llm")
 	}
 	cfg.LLM.Model = r.Model.ID
 	cfg.LLM.Temperature = r.Temperature
@@ -903,6 +904,9 @@ func applyOrchestraResult(cfg *config.ProjectConfig, r view.OrchestraDialogResul
 			pc.Model = m
 		}
 		cfg.Providers[name] = pc
+		if strings.TrimSpace(n.APIKey) != "" {
+			cfg.KeyTyped("providers." + name)
+		}
 	}
 	tiers := make([]config.OrchestraTier, 0, 3)
 	for _, role := range r.Roles {
