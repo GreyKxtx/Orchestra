@@ -576,7 +576,20 @@ func (m *Manager) GetInstallProgress() *InstallProgress {
 	return &cp
 }
 
+// lockedSoon takes the entry's lock unless somebody keeps it: a start holds it
+// until the server has answered, every other holder for a moment.
+func (s *serverEntry) lockedSoon() bool {
+	for range 10 {
+		if s.mu.TryLock() {
+			return true
+		}
+		time.Sleep(time.Millisecond)
+	}
+	return false
+}
+
 // RuntimeStatus reports LSP readiness for UI: off | idle | installing | active.
+// It does not wait: a server that is starting is not active yet.
 func (m *Manager) RuntimeStatus() string {
 	if m.IsEmpty() {
 		return "off"
@@ -585,7 +598,9 @@ func (m *Manager) RuntimeStatus() string {
 		return "installing"
 	}
 	for _, s := range m.servers {
-		s.mu.Lock()
+		if !s.lockedSoon() {
+			continue
+		}
 		alive := s.client != nil && !s.client.IsDead()
 		s.mu.Unlock()
 		if alive {
