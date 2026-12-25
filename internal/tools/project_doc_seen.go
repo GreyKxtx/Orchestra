@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"path"
 	"path/filepath"
 
 	"github.com/orchestra/orchestra/internal/memory"
@@ -22,7 +23,7 @@ func (r *Runner) ForgetInstructionsGiven(ctx context.Context) {
 // its caller has it.
 func (r *Runner) ProjectDocGiven(ctx context.Context) {
 	if r != nil {
-		r.seenInstructionDirs.firstTime(instructionAgentKey(ctx), filepath.Clean(r.workspaceRoot))
+		r.seenInstructionDirs.label(instructionAgentKey(ctx), filepath.Clean(r.workspaceRoot), "")
 	}
 }
 
@@ -31,7 +32,7 @@ func (r *Runner) ProjectDocGiven(ctx context.Context) {
 // has a document.
 func (r *Runner) LocalInstructionsGiven(ctx context.Context) {
 	if r != nil {
-		r.seenInstructionDirs.firstTime(instructionAgentKey(ctx), r.localInstructionsKey())
+		r.seenInstructionDirs.label(instructionAgentKey(ctx), r.localInstructionsKey(), "")
 	}
 }
 
@@ -46,16 +47,103 @@ func (r *Runner) localInstructionsKey() string {
 func (r *Runner) rootInstructions(ctx context.Context) []string {
 	who, store := instructionAgentKey(ctx), r.memoryStoreAt(ctx)
 	var parts []string
-	add := func(text, file string) {
-		if text != "" {
-			parts = append(parts, "Instructions from "+file+":\n"+text)
+	add := func(key string) {
+		if !r.seenInstructionDirs.firstTime(who, key) {
+			return
+		}
+		if part, file := r.instructionPart(store, key); part != "" {
+			r.seenInstructionDirs.label(who, key, file)
+			parts = append(parts, part)
 		}
 	}
-	if r.seenInstructionDirs.firstTime(who, filepath.Clean(r.workspaceRoot)) {
-		add(store.ProjectDoc(memory.ProjectDocOptions{}))
-	}
-	if r.seenInstructionDirs.firstTime(who, r.localInstructionsKey()) {
-		add(store.LocalInstructions())
-	}
+	add(filepath.Clean(r.workspaceRoot))
+	add(r.localInstructionsKey())
 	return parts
+}
+
+// instructionPart is the text an agent is given for a key of the seen set,
+// under its label, and the file it is from, relative to the project.
+func (r *Runner) instructionPart(store *memory.Store, key string) (part, file string) {
+	root := filepath.Clean(r.workspaceRoot)
+	var text string
+	switch key {
+	case root:
+		text, file = store.ProjectDoc(memory.ProjectDocOptions{})
+	case r.localInstructionsKey():
+		text, file = store.LocalInstructions()
+	default:
+		// The folder's own file alone.
+		if text, file = store.FolderInstructions(key); text != "" {
+			rel, _ := filepath.Rel(root, filepath.Join(key, file))
+			file = filepath.ToSlash(rel)
+		}
+	}
+	if text == "" {
+		return "", ""
+	}
+	return "Instructions from " + file + ":\n" + text, file
+}
+
+// InstructionSource names what a file's instructions stand for: its folder,
+// whose file may be another one tomorrow, or ORCHESTRA.local.md of the
+// project's root, which stands beside the document.
+func InstructionSource(file string) string {
+	if file == memory.LocalInstructionsFile {
+		return file
+	}
+	return path.Dir(file)
+}
+
+func (r *Runner) instructionKey(file string) string {
+	if file == memory.LocalInstructionsFile {
+		return r.localInstructionsKey()
+	}
+	return filepath.Join(r.workspaceRoot, filepath.FromSlash(path.Dir(file)))
+}
+
+// GivenInstructions are the files whose text the agent of ctx was given in a
+// message, where a cut of its history may take it.
+func (r *Runner) GivenInstructions(ctx context.Context) []string {
+	if r == nil {
+		return nil
+	}
+	return r.seenInstructionDirs.files(instructionAgentKey(ctx))
+}
+
+// ForgetInstructions makes the next read below file's folder bring its
+// instructions again.
+func (r *Runner) ForgetInstructions(ctx context.Context, file string) {
+	if r != nil {
+		r.seenInstructionDirs.forget(instructionAgentKey(ctx), r.instructionKey(file))
+	}
+}
+
+// AdoptInstructions records a part found in the history an agent goes on with
+// as given, if it is what the file says now.
+func (r *Runner) AdoptInstructions(ctx context.Context, file, part string) {
+	if r == nil {
+		return
+	}
+	key := r.instructionKey(file)
+	if now, name := r.instructionPart(r.memoryStoreAt(ctx), key); now != "" && now == part {
+		r.seenInstructionDirs.label(instructionAgentKey(ctx), key, name)
+	}
+}
+
+// AdoptRootInstructions records the project document and ORCHESTRA.local.md
+// as given in a message, unless it is known how the agent has them.
+func (r *Runner) AdoptRootInstructions(ctx context.Context) {
+	if r != nil {
+		r.rootInstructions(ctx)
+	}
+}
+
+// InstructionPart is the text of file's instructions as it is now, under its
+// label.
+func (r *Runner) InstructionPart(ctx context.Context, file string) string {
+	if r == nil {
+		return ""
+	}
+	part, _ := r.instructionPart(r.memoryStoreAt(ctx), r.instructionKey(file))
+	return part
 }

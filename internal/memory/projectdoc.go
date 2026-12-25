@@ -9,6 +9,9 @@ import (
 	"github.com/orchestra/orchestra/patch/fsutil"
 )
 
+// LocalInstructionsFile is the person's own file beside the project document.
+const LocalInstructionsFile = localOrchestraFile
+
 // ProjectDocOptions says which agent the document is for.
 type ProjectDocOptions struct {
 	Lead bool // hands the work out: what the project is and its commands are enough

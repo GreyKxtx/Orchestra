@@ -50,6 +50,8 @@ func (a *Agent) run(ctx context.Context, history []llm.Message, userQuery string
 		// A task's next attempt and the check of its work are new agents under
 		// the same id: what the one before was given is in no history of theirs.
 		a.tools.ForgetInstructionsGiven(ctx)
+	} else {
+		a.adoptInstructions(ctx, history)
 	}
 	a.beginTurn(ctx, userQuery)
 	a.userSpeaksRussian = speaksRussian(userQuery, history)
@@ -162,6 +164,7 @@ func (a *Agent) beginTurn(ctx context.Context, userQuery string) {
 	// What the prompt opens with is recorded as given before that, or the walk
 	// up from the file would bring the project document a second time.
 	a.turnMemory = nil
+	a.kept = keptInstructions{}
 	if a.carriesMemory() {
 		if a.injectedMemory().ProjectDoc != "" {
 			a.tools.ProjectDocGiven(ctx)

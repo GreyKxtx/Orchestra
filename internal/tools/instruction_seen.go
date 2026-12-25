@@ -21,7 +21,7 @@ import (
 // memory stays bounded however long the core runs.
 type instructionSeen struct {
 	mu    sync.Mutex
-	sets  map[string]map[string]struct{}
+	sets  map[string]map[string]string // agent → key → the file whose text it was given, "" for none
 	order []string
 }
 
@@ -38,11 +38,11 @@ func (s *instructionSeen) firstTime(agent, dir string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.sets == nil {
-		s.sets = map[string]map[string]struct{}{}
+		s.sets = map[string]map[string]string{}
 	}
 	set := s.sets[agent]
 	if set == nil {
-		set = map[string]struct{}{}
+		set = map[string]string{}
 		s.sets[agent] = set
 		s.order = append(s.order, agent)
 		for len(s.order) > maxInstructionAgents {
@@ -53,8 +53,40 @@ func (s *instructionSeen) firstTime(agent, dir string) bool {
 	if _, seen := set[dir]; seen {
 		return false
 	}
-	set[dir] = struct{}{}
+	set[dir] = ""
 	return true
+}
+
+// label records the file whose text stands in a message of the agent, so that
+// a cut may take it (LostInstructions). "" is one its system prompt carries.
+func (s *instructionSeen) label(agent, key, file string) {
+	s.firstTime(agent, key)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if set := s.sets[agent]; set != nil {
+		set[key] = file
+	}
+}
+
+// files are the labels of the agent, sorted.
+func (s *instructionSeen) files(agent string) []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []string
+	for _, file := range s.sets[agent] {
+		if file != "" {
+			out = append(out, file)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// forget drops one entry of the agent.
+func (s *instructionSeen) forget(agent, key string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.sets[agent], key)
 }
 
 // forgetAgent drops the set of one agent.

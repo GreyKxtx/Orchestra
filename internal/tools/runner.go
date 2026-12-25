@@ -583,9 +583,9 @@ func (r *Runner) discoverInstructions(ctx context.Context, dir string) string {
 		}
 		if r.seenInstructionDirs.firstTime(who, dir) {
 			// The folder's own file alone: this loop comes to the ones above.
-			if text, file := r.memoryStoreAt(ctx).FolderInstructions(dir); text != "" {
-				rel, _ := filepath.Rel(root, filepath.Join(dir, file))
-				parts = append(parts, "Instructions from "+filepath.ToSlash(rel)+":\n"+text)
+			if part, file := r.instructionPart(r.memoryStoreAt(ctx), dir); part != "" {
+				r.seenInstructionDirs.label(who, dir, file)
+				parts = append(parts, part)
 			}
 		}
 		parent := filepath.Dir(dir)

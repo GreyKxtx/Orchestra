@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"slices"
 	"strings"
 	"time"
 
@@ -118,25 +119,31 @@ func (a *Agent) nextStep(ctx context.Context, userQuery string, history []llm.Me
 
 	// Truncate messages if needed to stay within budget (best-effort).
 	// The volatile tail is appended after truncation, so reserve its size here.
+	budget := 0
 	if a.opts.MaxPromptBytes > 0 {
-		budget := a.opts.MaxPromptBytes - len(volatileBlock)
+		budget = a.opts.MaxPromptBytes - len(volatileBlock)
 		if queryInHistory {
 			budget -= len(queryBlock) // room to put it back, below
 		}
 		if budget < a.opts.MaxPromptBytes/2 {
 			budget = a.opts.MaxPromptBytes / 2
 		}
-		beforeTruncate := len(messages)
+	}
+	beforeTruncate := len(messages)
+	messages = a.fitInstructions(ctx, messages, budget, func(messages []llm.Message) []llm.Message {
 		messages = agenthistory.TruncateMessages(messages, budget)
-		if a.opts.Debug && len(messages) != beforeTruncate {
-			a.logf("agent.nextStep messages truncated: %d -> %d (budget=%d)", beforeTruncate, len(messages), budget)
-		}
 		// Truncation keeps the leading message and drops the middle of history,
 		// which on a long turn is where the query sits. The leading message takes
 		// it back.
 		if queryInHistory && len(messages) >= 2 && !latestUserQueryIs(messages[2:], queryBlock) {
-			messages[1].Content = fullPrompt
+			lead := strings.TrimPrefix(messages[1].Content, userPrompt)
+			messages = slices.Clone(messages)
+			messages[1].Content = fullPrompt + lead
 		}
+		return messages
+	})
+	if a.opts.Debug && len(messages) != beforeTruncate {
+		a.logf("agent.nextStep messages truncated: %d -> %d (budget=%d)", beforeTruncate, len(messages), budget)
 	}
 	if volatileBlock != "" {
 		messages = append(messages, llm.Message{Role: llm.RoleUser, Content: volatileBlock})
@@ -276,7 +283,9 @@ func (a *Agent) nextStep(ctx context.Context, userQuery string, history []llm.Me
 			messages = append(messages, errorMsg)
 			// Truncate again if needed
 			if a.opts.MaxPromptBytes > 0 {
-				messages = agenthistory.TruncateMessages(messages, a.opts.MaxPromptBytes)
+				messages = a.fitInstructions(ctx, messages, a.opts.MaxPromptBytes, func(messages []llm.Message) []llm.Message {
+					return agenthistory.TruncateMessages(messages, a.opts.MaxPromptBytes)
+				})
 			}
 			if a.opts.OnEvent != nil {
 				msg := "schema invalid: " + lastInvalid.Message
