@@ -125,6 +125,7 @@ export const db = { save: other }
 			file: "b.js", old: "function paint(x) {}", change: "function paint(x) { x() }"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			p := packOf(t, factsOf(t, c.files), entryName(c.files), 10000)
 			names := partNames(p)
 			for _, want := range c.parts {
@@ -175,6 +176,7 @@ func TestPack_StrangersChangeNothing(t *testing.T) {
 		"go":     {golang, "api/a.go:13 T.Go", "z/z.go", "package z\n\ntype A struct{}\n\nfunc (A) Go() {}\n\ntype B struct{}\n\nfunc (B) Go() {}\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			was := packOf(t, factsOf(t, c.files), entryName(c.files), 4000)
 			c.files[c.file] = c.stranger
 			now := packOf(t, factsOf(t, c.files), entryName(c.files), 4000)
@@ -283,6 +285,7 @@ func items(c *gin.Context) {}
 		"returned to nobody": {"func routes() http.Handler {\n\tr := chi.NewRouter()\n\tr.Get(\"/x\", list)\n\treturn r\n}\n", "GET /x", nil, []string{unknown}},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			f := factsOf(t, map[string]string{"go.mod": "module ex.com/m\n", "a.go": head + c.text})
 			inv := take(t, f)
 			byName(t, inv, c.entry)
@@ -328,6 +331,7 @@ func TestPack_WhatStandsBeforeAScriptsRouter(t *testing.T) {
 		"hono":                            {map[string]string{"a.ts": "const app = new Hono().basePath('/api')\nconst sub = new Hono()\nsub.get('/x', (c) => {})\napp.route('/sub', sub)\n"}, "GET /api/sub/x", "", false},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			p := packOf(t, factsOf(t, c.files), c.entry, 8000)
 			has := slices.ContainsFunc(p.Parts, func(part Part) bool { return part.Name == "requireAdmin" || part.Name == "signedIn" })
 			if has != (c.before != "") || slices.Contains(p.Unsure, unknown) != c.unsure {

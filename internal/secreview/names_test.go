@@ -3,6 +3,7 @@ package secreview
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -151,6 +152,7 @@ func TestPack_PathsAreOneLineWithoutSecrets(t *testing.T) {
 		"nothing to clean": {"src/app/(shop)/[id]/route.go", "src/app/(shop)/[id]/route.go"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			text := "package a\n\nimport \"net/http\"\n\nfunc h(w http.ResponseWriter, r *http.Request) {}\n"
 			f := Facts{Files: []File{{Path: c.path, Language: "go", Text: text}},
 				Symbols: []ckg.SymbolSpan{{FQN: "a.h", Name: "h", Kind: "func", File: c.path, Language: "go", Line: 5, EndLine: 5}}}
@@ -193,5 +195,60 @@ func TestInventory_PathsStayApart(t *testing.T) {
 	pa, pb := inv.index.path(a), inv.index.path(b)
 	if pa == pb || inv.File(pa) != a || inv.File(pb) != b {
 		t.Errorf("%q and %q", pa, pb)
+	}
+}
+
+// A name is put together in many places: each form that has one gets a secret
+// that only its own name tells.
+func TestPack_NoSecretLeavesInAnyForm(t *testing.T) {
+	key, named := githubKey(), "tr0ub4dor"+"and3"
+	goHead := "package a\n\nimport \"net/http\"\n\nconst apiSecret = \"" + named + "\"\n\nfunc h(w http.ResponseWriter, r *http.Request) {}\n\n"
+	webHead := "const apiSecret = '" + named + "'\nfunction h(req, res) {}\n"
+	for name, c := range map[string]struct {
+		file, text string
+		entries    int
+	}{
+		"chi mount":     {"a.go", goHead + "func Main() {\n\tr := chi.NewRouter()\n\tr.Mount(\"/\"+apiSecret, sub())\n}\n\nfunc sub() http.Handler {\n\tr := chi.NewRouter()\n\tr.Get(\"/x\", h)\n\treturn r\n}\n", 1},
+		"gin group":     {"a.go", goHead + "func Main() {\n\tr := gin.New()\n\tapi := r.Group(\"/\"+apiSecret, guard_" + key + "())\n\tusers(api)\n}\n\nfunc users(g *gin.RouterGroup) { g.GET(\"/\"+apiSecret, h) }\n", 1},
+		"go subscriber": {"a.go", goHead + "func Main(nc *nats.Conn) { nc.Subscribe(\"in.\"+apiSecret, func(m *nats.Msg) { deep.er_" + key + "() }) }\n", 1},
+		"express mount": {"a.js", webHead + "const app = express()\nconst sub = express.Router()\nsub.get('/x', h)\napp.use('/' + apiSecret, sub)\n", 1},
+		"koa prefix":    {"a.js", webHead + "const Router = require('koa-router')\nconst r = new Router({ prefix: '/' + apiSecret })\nr.get('/x', h)\n", 1},
+		"hono":          {"a.ts", webHead + "const api = new Hono().basePath('/' + apiSecret)\napi.on('PUT', '/' + apiSecret, h)\n", 1},
+		"fastify":       {"a.js", webHead + "const app = fastify()\napp.route({ method: 'POST', url: `/${apiSecret}`, preHandler: x_" + key + ", handler: h })\n", 1},
+		"nest": {"a.ts", "import { Controller, Get } from '@nestjs/common'\nconst apiSecret = '" + named + "'\n@Controller('/' + apiSecret)\n@UseGuards(G_" + key + ")\nexport class A {\n  @Get(apiSecret)\n  @Own_" + key + "()\n  list() {}\n" +
+			"  @MessagePattern('in.' + apiSecret)\n  on() {}\n}\n", 2},
+		"procedures": {"a.ts", webHead + "export const r = router({\n  [apiSecret]: publicProcedure.query(() => {}),\n  p_" + key + ": publicProcedure.mutation(h),\n})\n", 1},
+		"resolvers":  {"a.ts", webHead + "const resolvers = {\n  Query: { q_" + key + ": () => {}, [apiSecret]: h },\n}\n", 1},
+		"actions":    {"a.ts", "'use server'\nexport async function save_" + key + "(x) { gone_" + key + "() }\n", 1},
+		"assigned":   {"a.js", webHead + "const app = express()\napp.get('/token=" + named + "', h)\n", 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := factsOf(t, map[string]string{"go.mod": "module ex.com/m\n", c.file: c.text})
+			inv := take(t, f)
+			if len(inv.Entries) < c.entries {
+				t.Fatalf("%d entries", len(inv.Entries))
+			}
+			pk := packer(t, f, inv)
+			told := fmt.Sprint(inv.Unread)
+			for _, budget := range []int{4000, 100, 1} {
+				for _, e := range inv.Entries {
+					p, err := pk.Pack(context.Background(), e, budget)
+					if err != nil {
+						t.Fatal(err)
+					}
+					raw, err := json.Marshal(p)
+					if err != nil {
+						t.Fatal(err)
+					}
+					told += string(raw) + e.ID + e.Name
+				}
+			}
+			for _, secret := range []string{key[4:], named} {
+				if at := strings.Index(told, secret); at >= 0 {
+					t.Errorf("a secret leaves: …%s…", strings.ToValidUTF8(told[max(0, at-60):at], ""))
+				}
+			}
+		})
 	}
 }

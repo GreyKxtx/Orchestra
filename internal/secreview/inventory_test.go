@@ -38,7 +38,7 @@ func factsOf(t testing.TB, files map[string]string) Facts {
 
 func graphFacts(t testing.TB, root string) (f Facts) {
 	t.Helper()
-	store, err := ckg.NewStore(filepath.Join(t.TempDir(), "ckg.db"))
+	store, err := ckg.NewStore(":memory:") // on disk it waits for the disk, many times a test
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -444,12 +444,12 @@ func TestTake_BuiltNamesAreLoose(t *testing.T) {
 	inv := take(t, factsOf(t, map[string]string{
 		"go.mod": "module ex.com/m\n",
 		"a.go":   "package m\n\nimport \"net/http\"\n\nfunc routes(prefix string) {\n\thttp.HandleFunc(prefix+\"/x\", h)\n}\n\nfunc h(w http.ResponseWriter, r *http.Request) {}\n",
-		"a.ts":   "const app = express()\nfunction routes(name) {\n  app.get(`/${name}`, (req, res) => {})\n}\ncloud.get('/y', function (data) {})\naxios.get('/z', callback)\nfunction callback() {}\n",
+		"a.ts":   "const app = express()\nfunction routes(name) {\n  app.get(`/${name}`, (req, res) => {})\n}\ncloud.get('/y', function (data) {})\naxios.get('/z', callback)\nfunction callback() {}\napp.on('GET', ['/a', '/b'], (c) => {})\n",
 	}))
 	if len(inv.Entries) != 0 {
 		t.Errorf("a name nobody knows is an entry: %v", entryLines(inv))
 	}
-	if want := []Place{{"a.go", 6, 6}, {"a.ts", 3, 3}, {"a.ts", 5, 5}}; !slices.Equal(inv.Loose, want) {
+	if want := []Place{{"a.go", 6, 6}, {"a.ts", 3, 3}, {"a.ts", 5, 5}, {"a.ts", 8, 8}}; !slices.Equal(inv.Loose, want) {
 		t.Errorf("loose %v, want %v", inv.Loose, want)
 	}
 }

@@ -979,7 +979,7 @@ func (w *webFile) routes() {
 			e.router, e.sure, e.given = w.router(on), w.isRouter(on), w.isGiven(on)
 			e.quiet = reClient.MatchString(strings.Join(w.names(on), "."))
 			w.pend(e)
-		case name == "createServer", name == "serve", name == "route" && args[0].Type() == "object", name == "on" && last >= 2 && w.word(args[0]) == strings.ToUpper(w.word(args[0])),
+		case name == "createServer", name == "serve", name == "route" && args[0].Type() == "object", name == "on" && last >= 2 && w.verbs(args[0]) != "",
 			name == "query", name == "mutation", name == "subscription", strings.HasPrefix(name, "useGlobal"):
 			w.moreCalls(n, on, name, args, e)
 		case name == "use" && on != nil, name == "route" && on != nil && last == 1 && w.isRouter(on):

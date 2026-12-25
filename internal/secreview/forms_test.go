@@ -36,8 +36,8 @@ func handle(x string) error { return nil }
 		"handlers by their export": {map[string]string{"a.ts": "export const handler = async (event) => {}\n", "b.ts": "export default {\n  fetch(req) {}\n}\n", "c.ts": "Bun.serve({ fetch: (req) => {} })\n",
 			"api/d.ts": "export default function run(req, res) {}\n", "api/client.ts": "export default function call(id) {}\n"},
 			[]string{"message handler | a.ts:1 | a.ts::handler", "http /d | api/d.ts:1 | api/d.ts::run", "http / | b.ts:2 | b.ts::fetch", "http / | c.ts:1 | "}},
-		"routes as values": {map[string]string{"a.ts": "const app = fastify()\napp.route({ method: 'POST', url: '/x', preHandler: check, handler: async (r) => {} })\nconst api = new Hono()\napi.on('PUT', '/y', (c) => {})\nfunction check(r) {}\n"},
-			[]string{"http POST /x | a.ts:2 | ", "http PUT /y | a.ts:4 | "}},
+		"routes as values": {map[string]string{"a.ts": "const app = fastify()\napp.route({ method: 'POST', url: '/x', preHandler: check, handler: async (r) => {} })\nconst api = new Hono()\napi.on('PUT', '/y', (c) => {})\napi.on(['GET', 'POST'], '/' + part, (c) => {})\napi.on('GET', ['/a', '/b'], (c) => {})\nbus.on('READY', one, two)\nconst part = 'z'\nfunction check(r) {}\n"},
+			[]string{"http POST /x | a.ts:2 | ", "http PUT /y | a.ts:4 | ", "http (several) /z | a.ts:5 | ", "message READY | a.ts:7 | "}},
 		"nest": {map[string]string{"a.ts": `import { Controller, Get, Post, UseGuards } from '@nestjs/common'
 import { AuthGuard } from './guard'
 @Controller('orders')
@@ -66,6 +66,7 @@ function pay(b) {}
 			[]string{"rpc list | a.ts:2 | ", "rpc drop | a.ts:3 | a.ts::drop", "rpc Query.orders | a.ts:7 | ", "rpc Query.me | a.ts:8 | a.ts::me"}},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			wantLines(t, entryLines(take(t, factsOf(t, c.files))), c.want)
 		})
 	}

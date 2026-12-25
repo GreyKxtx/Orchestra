@@ -293,12 +293,9 @@ func (w *webFile) moreCalls(n, on *sitter.Node, name string, args []*sitter.Node
 			w.pend(e)
 		}
 	case name == "on" && on != nil && last >= 2:
-		verb, ok := w.plain(args[0])
-		if address, plain := w.plain(args[1]); ok && plain && reVerb.MatchString(strings.ToUpper(verb)) && strings.HasPrefix(address, "/") {
-			e.kind, e.method, e.name, e.sure = "http", strings.ToUpper(verb), w.written(args[1], 0), true
-			e.router, e.given, e.behind = w.router(on), w.isGiven(on), w.handlers(args[2:last])
-			w.pend(e)
-		}
+		e.kind, e.method, e.name, e.sure = "http", w.verbs(args[0]), w.written(args[1], 0), true
+		e.router, e.given, e.behind = w.router(on), w.isGiven(on), w.handlers(args[2:last])
+		w.pend(e)
 	case (name == "query" || name == "mutation" || name == "subscription") && on != nil:
 		if key := w.called[spanOf(n)]; key != "" && reProcedure.MatchString(w.chained(on)) {
 			e.kind, e.name, e.sure = "rpc", literalName(key), true
@@ -307,6 +304,25 @@ func (w *webFile) moreCalls(n, on *sitter.Node, name string, args []*sitter.Node
 	case strings.HasPrefix(name, "useGlobal"):
 		w.web.global = true
 	}
+}
+
+// verbs is what a route given its verb as a word, or a list of them, is asked
+// with; "" when it is no verb.
+func (w *webFile) verbs(n *sitter.Node) string {
+	if verb, ok := w.plain(n); ok && reVerb.MatchString(verb) {
+		return verb
+	}
+	if n.Type() != "array" {
+		return ""
+	}
+	several := ""
+	for _, k := range kids(n) {
+		if verb, _ := w.plain(k); !reVerb.MatchString(verb) {
+			return ""
+		}
+		several = "(several)"
+	}
+	return several
 }
 
 // chained is the name a chain of calls begins with.

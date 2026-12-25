@@ -487,6 +487,10 @@ func FuzzTakeAndPack(f *testing.F) {
 	f.Add(goProject["rpc/rpc.go"], true, 1, 40)
 	f.Add("import { a } from './a'\nconst app = express()\napp.use('/a', a)\napp.get(`/${a}`, w(a), (req) => { a.b() })\nexport { GET } from './b'\n", false, 2, 4)
 	f.Add("onMessage(m => { switch (m.type) { case 'x': case y: a() } })\nx.onmessage = b.bind(this)\nmodule.exports = { a, b: c, [d]: e }\n", false, 1, 1)
+	f.Add("import { Controller, Get } from '@nestjs/common'\n@Controller('/a')\n@UseGuards(G)\nclass A {\n  @Get(':id')\n  @Own()\n  list(@Body() b) { return x.y(b) }\n}\n", false, 5, 8)
+	f.Add("export const r = router({ a: publicProcedure.input(z).query(({ ctx }) => {}), [b]: p.mutation(c) })\nconst resolvers = { Query: { q: () => {}, me() {} } }\n", false, 1, 2)
+	f.Add("const api = new Hono().basePath('/v')\nconst sub = express.Router({ prefix: '/p' })\napi.route('/s', sub)\napi.on(['GET'], '/x' + y, h)\napp.use('/m', guard, sub)\nsub.get('/y', h)\napp.route({ url: '/u', method: 'GET', handler: h })\n", false, 1, 3)
+	f.Add("package a\n\nfunc Main() {\n\tr := chi.NewRouter()\n\tr.Use(a, b())\n\tr.Mount(\"/s\", sub())\n\tusers(r.Group(\"/g\", c))\n}\n\nfunc sub() http.Handler { r := chi.NewRouter(); r.Get(\"/x\", h); return r }\n\nfunc users(r chi.Router) { r.With(d).Post(\"/y\", h) }\n", true, 3, 8)
 	f.Fuzz(func(t *testing.T, text string, isGo bool, line, end int) {
 		file := File{Path: "app/a/route.ts", Language: "typescript", Text: text}
 		if isGo {
