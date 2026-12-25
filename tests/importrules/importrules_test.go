@@ -216,6 +216,7 @@ func TestBacklogStaysALeaf(t *testing.T) {
 	root := repoRoot(t)
 	allowed := map[string]bool{
 		modulePath + "/internal/backlog":      true,
+		modulePath + "/internal/defuse":       true, // somebody's text beside ours
 		modulePath + "/internal/promptbudget": true, // what a text costs in a request
 		modulePath + "/llm":                   true, // promptbudget's: the request it counts
 		modulePath + "/llm/lmstudio":          true, // the same
@@ -231,6 +232,16 @@ func TestBacklogStaysALeaf(t *testing.T) {
 			if strings.HasPrefix(imp, modulePath+"/llm") {
 				t.Errorf("internal/backlog imports %s itself", imp)
 			}
+		}
+	}
+}
+
+// TestDefuseStaysALeaf: whatever puts somebody else's text into a request can use
+// it, from the agent's loop down to a leaf.
+func TestDefuseStaysALeaf(t *testing.T) {
+	for _, dep := range listDeps(t, repoRoot(t), "./internal/defuse") {
+		if strings.HasPrefix(dep, modulePath+"/") && dep != modulePath+"/internal/defuse" {
+			t.Errorf("internal/defuse links %s", dep)
 		}
 	}
 }
