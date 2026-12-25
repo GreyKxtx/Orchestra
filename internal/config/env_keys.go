@@ -57,6 +57,7 @@ func (c *ProjectConfig) expandEnvRefs(lookup func(string) string) {
 		return out
 	}
 
+	c.Web.Search.APIKey = expand(searchKeyField, c.Web.Search.APIKey)
 	c.LLM.APIKey = expand("llm.api_key", c.LLM.APIKey)
 	c.LLM.APIBase = expand("llm.api_base", c.LLM.APIBase)
 	c.Embed.APIKey = expand("embed.api_key", c.Embed.APIKey)
@@ -91,6 +92,7 @@ func (c *ProjectConfig) restoreEnvRefs() {
 		return ref.literal
 	}
 
+	c.Web.Search.APIKey = restore(searchKeyField, c.Web.Search.APIKey)
 	c.LLM.APIKey = restore("llm.api_key", c.LLM.APIKey)
 	c.LLM.APIBase = restore("llm.api_base", c.LLM.APIBase)
 	c.Embed.APIKey = restore("embed.api_key", c.Embed.APIKey)

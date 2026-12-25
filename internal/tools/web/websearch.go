@@ -12,13 +12,12 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/orchestra/orchestra/internal/config"
 	"github.com/orchestra/orchestra/protocol"
 )
 
 const (
-	tavilyDefaultEndpoint = "https://api.tavily.com/search"
-	braveDefaultEndpoint  = "https://api.search.brave.com/res/v1/web/search"
-	webSearchTimeout      = 20 * time.Second
+	webSearchTimeout = 20 * time.Second
 
 	// webSearchMaxResponseBytes bounds what is read from the provider, and it
 	// is read BEFORE the JSON is parsed. It used to be 64 KB, which is not a cap
@@ -130,7 +129,7 @@ func WebSearch(ctx context.Context, cfg Config, req WebSearchRequest) (*WebSearc
 func searchTavily(ctx context.Context, cfg Config, client *http.Client, query string, maxResults int) (*WebSearchResponse, error) {
 	endpoint := cfg.TavilyEndpoint
 	if endpoint == "" {
-		endpoint = tavilyDefaultEndpoint
+		endpoint = config.SearchAddress("tavily")
 	}
 	body, _ := json.Marshal(map[string]any{
 		"api_key":             cfg.Search.APIKey,
@@ -187,7 +186,7 @@ func searchTavily(ctx context.Context, cfg Config, client *http.Client, query st
 func searchBrave(ctx context.Context, cfg Config, client *http.Client, query string, maxResults int) (*WebSearchResponse, error) {
 	endpoint := cfg.BraveEndpoint
 	if endpoint == "" {
-		endpoint = braveDefaultEndpoint
+		endpoint = config.SearchAddress("brave")
 	}
 	u, err := url.Parse(endpoint)
 	if err != nil {

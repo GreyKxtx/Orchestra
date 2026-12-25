@@ -224,9 +224,9 @@ func copiedSecret(existing, data []byte, elsewhere map[string]string, keys bool)
 		if err != nil || from == "" || len(text) < shortestSecret || had[text] || !keys && path[len(path)-1] == "api_key" {
 			return
 		}
-		// The only two a variable is read for (expandEnvRefs).
+		// What a variable is read for (expandEnvRefs).
 		advice := "leave it out here, it is in effect from there"
-		if last := path[len(path)-1]; (last == "api_key" || last == "api_base") && path[0] != "web" {
+		if last := path[len(path)-1]; last == "api_key" || last == "api_base" {
 			advice = "write ${NAME} there and the value into " + EnvFileName
 		}
 		err = fmt.Errorf("config not saved: %s would take a copy of a secret in %s into the project's file: %s",

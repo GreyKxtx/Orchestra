@@ -28,9 +28,18 @@ type keyField struct {
 	newName string
 }
 
-// eachKeyField calls fn for llm, embed and the providers by name. fn may
-// change *value.
+// eachKeyField calls fn for the search key, llm, embed and the providers by
+// name. fn may change *value. The search key is first, for it is the one that
+// may be refused its variable (searchVariable), before another is stored.
 func (c *ProjectConfig) eachKeyField(fn func(keyField) error) error {
+	if err := fn(c.searchKey()); err != nil {
+		return err
+	}
+	return c.eachModelKey(fn)
+}
+
+// eachModelKey is eachKeyField for the keys of the model settings.
+func (c *ProjectConfig) eachModelKey(fn func(keyField) error) error {
 	if err := fn(keyField{"llm.api_key", c.LLM.Provider, scopedBase(c.LLM.APIBase, c.LLM.Provider), &c.LLM.APIKey, "ORCHESTRA_API_KEY"}); err != nil {
 		return err
 	}
@@ -84,6 +93,7 @@ func (c *ProjectConfig) noteUserKeys(l configLayers) error {
 		local  bool
 		layers []map[string]any
 	}{{l.global, false, []map[string]any{l.global}}, {l.local, true, []map[string]any{l.global, l.local}}} {
+		c.noteUserSearchKey(owner.m, owner.local, owner.layers)
 		keys := map[string]string{}
 		for _, pat := range endpointBlocks {
 			for _, p := range expandPath(owner.m, pat) {
@@ -105,7 +115,7 @@ func (c *ProjectConfig) noteUserKeys(l configLayers) error {
 		if err != nil {
 			return err
 		}
-		_ = own.eachKeyField(func(f keyField) error {
+		_ = own.eachModelKey(func(f keyField) error {
 			if key := keys[f.name]; key != "" && !strings.Contains(key, "${") {
 				c.userKeys = append(c.userKeys, userKey{f.name, key, f.provider, f.base})
 			}
@@ -200,6 +210,8 @@ func (c *ProjectConfig) takeKeysForAddress() {
 // auth block either, and nothing inherited.
 func (c *ProjectConfig) lacksCredential(f keyField) bool {
 	switch path := blockPath(strings.TrimSuffix(f.name, ".api_key")); {
+	case path[0] == "web":
+		return true // it knows no other
 	case len(path) == 2:
 		p, ok := c.FindProvider(path[1])
 		return ok && p.APIKey == "" && p.Auth == nil && c.LLM.Auth == nil
@@ -307,7 +319,15 @@ func (c *ProjectConfig) storeKey(f keyField) (string, error) {
 		return "", fmt.Errorf("%s is set in %s, which wins over the project's config: change it there, a key saved here would not be used",
 			f.name, filepath.Base(localOverlayPath(".orchestra.yml")))
 	}
-	name := c.variableFor(f)
+	name := ""
+	if f.name == searchKeyField {
+		var err error
+		if name, err = c.searchVariable(f); err != nil {
+			return "", err
+		}
+	} else {
+		name = c.variableFor(f)
+	}
 	if err := UpsertEnvVar(c.envFileDir(), name, key); err != nil {
 		return "", err
 	}
@@ -409,7 +429,7 @@ func noNewLiteralKey(existing, data []byte) error {
 	if err != nil {
 		return err
 	}
-	for _, pat := range endpointBlocks {
+	for _, pat := range append(slices.Clone(endpointBlocks), searchPath) {
 		for _, p := range expandPath(now, pat) {
 			key, _ := blockMap(now, p)["api_key"].(string)
 			if old, _ := blockMap(was, p)["api_key"].(string); strings.TrimSpace(key) != "" && key != old && !strings.Contains(key, "${") {

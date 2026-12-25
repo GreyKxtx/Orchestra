@@ -27,6 +27,12 @@ func (c *ProjectConfig) Warnings() []string {
 		}
 	}
 
+	for _, r := range c.Permissions.Rules {
+		if err := CheckRule(r); err != nil {
+			out = append(out, fmt.Sprintf("the rule for %q in permissions.rules does not work as written: %v.", r.Tool, err))
+		}
+	}
+
 	return out
 }
 

@@ -246,7 +246,7 @@ func (l configLayers) scopeCredentials() (credentialScope, error) {
 	}
 	slice := maps.Clone(covered)
 	home := map[string]string{} // where each block itself goes
-	_ = full.eachKeyField(func(f keyField) error {
+	_ = full.eachModelKey(func(f keyField) error {
 		block := strings.TrimSuffix(f.name, ".api_key")
 		home[block] = goesTo(full.providerOf(block), f.base)
 		return nil
@@ -304,7 +304,7 @@ func (l configLayers) sendsToBrought(scope credentialScope) (bool, error) {
 		return false, err
 	}
 	places := map[string]bool{}
-	_ = own.eachKeyField(func(f keyField) error {
+	_ = own.eachModelKey(func(f keyField) error {
 		places[goesTo(own.providerOf(strings.TrimSuffix(f.name, ".api_key")), f.base)] = true
 		return nil
 	})
@@ -368,8 +368,11 @@ func (l configLayers) broughtEndpoints() []string {
 	return out
 }
 
-// blockPath splits an endpoint block's name; a provider's may hold dots.
+// blockPath splits the name of a block with a key; a provider's may hold dots.
 func blockPath(block string) []string {
+	if block == searchBlock {
+		return slices.Clone(searchPath)
+	}
 	if name, ok := strings.CutPrefix(block, "providers."); ok {
 		return []string{"providers", name}
 	}

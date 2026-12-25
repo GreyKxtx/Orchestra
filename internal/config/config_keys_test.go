@@ -73,7 +73,7 @@ pricing.*.*: input_per_1m output_per_1m
 retention: patches session_max_age_days sessions
 ui: auto_apply theme
 web: fetch_timeout_s max_content_bytes
-web.search: api_key max_results provider
+web.search: max_results provider
 `
 
 // guardedKeys are dangerous in some values only, each with a check of its own.
@@ -82,6 +82,7 @@ var guardedKeys = map[string]string{
 	"llm.api_key":               "credential_scope.go, and ${VAR} is stripped",
 	"embed.api_base":            "credential_scope.go",
 	"embed.api_key":             "credential_scope.go, and ${VAR} is stripped",
+	"web.search.api_key":        "search_key.go: only its own variable is read, and only for its service",
 	"exec.deny":                 "keepDenies unites it with the user's",
 	"permissions.rules.action":  "allow is stripped, the user's rules stay",
 	"permissions.rules.pattern": "part of its rule",

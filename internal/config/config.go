@@ -1106,6 +1106,7 @@ func loadLayers(path string, layers configLayers, next []byte, without string) (
 	// Credentials named as ${VAR} resolve here, before Validate reads the
 	// endpoints and before llmauth attaches a token source to them.
 	cfg.configDir = filepath.Dir(path)
+	cfg.keepSearchKey(layers)
 	if err := cfg.settle(envLookup(cfg.configDir), func() error { return cfg.noteUserKeys(layers) }); err != nil {
 		return nil, err
 	}
@@ -1226,6 +1227,9 @@ func CheckSave(path string, cfg *ProjectConfig) error {
 // NewFault is the first fault now has that was did not, nil when a change
 // brought none.
 func NewFault(was, now *ProjectConfig) error {
+	if err := movedSearchKey(was.Web.Search, now.Web.Search); err != nil {
+		return err
+	}
 	return firstNewFault(was.faults(), now.faults())
 }
 

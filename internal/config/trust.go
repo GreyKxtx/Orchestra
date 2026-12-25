@@ -319,6 +319,9 @@ func (l configLayers) trustSlice(scope credentialScope) map[string]any {
 	if len(scope.endpoints) > 0 {
 		slice["endpoints"] = scope.endpoints
 	}
+	if s := l.searchSlice(); len(s) > 0 {
+		slice["search_key"] = s
+	}
 	if root := l.outsideRoot(); root != "" {
 		slice["project_root"] = root
 	}
@@ -525,6 +528,9 @@ func ignoredNames(m, global map[string]any) []string {
 	for block := range endpointKeys(m, global) {
 		out = append(out, ignoredName(block, "api_key"))
 	}
+	if foreignSearchRef(m) != "" {
+		out = append(out, searchKeyField+" (it reads another variable than "+OwnSearchVariable+")")
+	}
 	return out
 }
 
@@ -571,6 +577,11 @@ func stripUntrusted(m map[string]any) [][]string {
 				removed = append(removed, []string{"permissions", "rules"})
 			}
 		}
+	}
+	if foreignSearchRef(m) != "" {
+		p := keyPath(searchKeyField)
+		deletePath(m, p)
+		removed = append(removed, p)
 	}
 	for _, pat := range endpointBlocks {
 		for _, p := range expandPath(m, pat) {

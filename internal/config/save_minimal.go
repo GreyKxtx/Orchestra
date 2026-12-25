@@ -66,6 +66,9 @@ func planSave(path string, existing []byte, cfg *ProjectConfig) ([]byte, error) 
 	if next.unkept != nil && (was.unkept == nil || was.unkept.Error() != next.unkept.Error()) {
 		return nil, next.unkept
 	}
+	if err := movedSearchKey(was.search, next.search); err != nil {
+		return nil, fmt.Errorf("config not saved: %w", err)
+	}
 	plan := savePlan{path: path, existing: existing, was: was, next: next, elsewhere: cfg.elsewhere}
 	// The project's file as the change found it: what it held is the project's
 	// own, everything else in was came from another layer.
@@ -156,6 +159,12 @@ func (s savePlan) sameHomeUnseen(data []byte, fields []string, why error) (bool,
 		if !s.next.writesKey(field) {
 			continue
 		}
+		if field == searchKeyField {
+			if anotherSearch(s.next.search.Provider, searchProvider(global, project, local)) {
+				return false, nil
+			}
+			continue
+		}
 		block := blockPath(strings.TrimSuffix(field, ".api_key"))
 		for _, name := range []string{"provider", "api_base"} {
 			is, want := textOf(blockMap(now, block), name), textOf(blockMap(s.next.merged, block), name)
@@ -219,16 +228,20 @@ func unitsApart(path string, existing, data []byte, was, next *saveForm, fields 
 	for _, field := range fields {
 		block := blockPath(strings.TrimSuffix(field, ".api_key"))
 		at := func(name string) []string { return append(slices.Clone(block), name) }
+		beside := [][]string{at("provider"), at("api_base"), at("auth")}
+		if field == searchKeyField {
+			beside = beside[:1]
+		}
 		if err != nil {
 			if next.writesKey(field) {
-				out = append(out, at("provider"), at("api_base"), at("auth"), at("api_key"))
+				out = append(append(out, beside...), at("api_key"))
 			}
 			continue
 		}
 		auth, _ := getPath(after.values, at("auth"))
 		mine, _ := getPath(next.values, at("auth"))
 		if after.homes[field] != next.homes[field] || auth != nil && !sameYAML(auth, mine) {
-			out = append(out, at("provider"), at("api_base"), at("auth"))
+			out = append(out, beside...)
 		}
 		if home, had := was.homes[field]; !had || home == next.homes[field] {
 			continue
@@ -246,6 +259,9 @@ func unitsApart(path string, existing, data []byte, was, next *saveForm, fields 
 // elsewhereNow refuses a key whose provider or address another file, or
 // another block, decides by now.
 func (s savePlan) elsewhereNow(field string) error {
+	if field == searchKeyField {
+		return searchElsewhere(s.path)
+	}
 	block := strings.TrimSuffix(field, ".api_key")
 	of := block // the block its address is from
 	if v, _ := getPath(s.next.values, append(blockPath(block), "api_base")); v == nil || v == "" {
@@ -369,6 +385,9 @@ func (s savePlan) putChange(confirmed [][]string) ([]byte, error) {
 				return nil, fmt.Errorf("config not saved: %s of this workspace is not in effect until you trust it (orchestra trust), and would then be %s's: trust it or take the line out first", strings.Join(p, "."), next.provider)
 			}
 		}
+	}
+	if anotherSearch(was.search.Provider, next.search.Provider) && slices.ContainsFunc(next.untrusted, isSearchKeyPath) {
+		return nil, fmt.Errorf("config not saved: %s of this workspace is not in effect until you trust it (orchestra trust), and would then go to another service: trust it or take the line out first", searchKeyField)
 	}
 	// Settings an untrusted workspace's Load left out are the file's, except
 	// one the change took out (DropShellAllowed).

@@ -24,6 +24,7 @@ type saveForm struct {
 	keys map[string]string
 	// homes is the provider and the address each of them goes to.
 	homes     map[string]string
+	search    WebSearchConfig // with the key itself
 	untrusted [][]string
 	mcpJSON   map[string]bool
 	// provider is the one in use, whichever file names it.
@@ -125,7 +126,7 @@ func (f *saveForm) touchedBy(next *saveForm) (units, rest [][]yamlStep) {
 					units = append(units, provider(form.provider))
 				}
 			}
-		case path[0].key == "providers" && len(path) > 1:
+		case path[0].key == "providers" && len(path) > 1, len(path) > 1 && path[0].key == "web" && path[1].key == "search":
 			units = append(units, path[:2])
 		case at >= 0:
 			units = append(units, path[:at+1])
@@ -207,7 +208,7 @@ func (f *saveForm) with(paths [][]yamlStep, from *saveForm) *saveForm {
 func (c *ProjectConfig) form(path string) (*saveForm, error) {
 	out := *c
 	out.Providers = maps.Clone(c.Providers) // another turn may be reading them
-	f := &saveForm{path: path, keys: map[string]string{}, homes: map[string]string{}, untrusted: slices.Clone(c.untrustedLeaves), mcpJSON: c.mcpJSONNames, provider: strings.TrimSpace(c.LLM.Provider)}
+	f := &saveForm{path: path, keys: map[string]string{}, homes: map[string]string{}, untrusted: slices.Clone(c.untrustedLeaves), mcpJSON: c.mcpJSONNames, search: c.Web.Search, provider: strings.TrimSpace(c.LLM.Provider)}
 	out.ownEndpoint = nil // what a block borrows depends on trust, its place does not
 	_ = out.eachKeyField(func(k keyField) error {
 		f.keys[k.name] = *k.value
