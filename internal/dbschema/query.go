@@ -89,10 +89,12 @@ const (
 )
 
 func (r *queryReader) read(toks []token) (uses, missing []Use, hand []Hand) {
+	// What is put into a comment may end it.
+	commented := slices.ContainsFunc(toks, func(t token) bool { return t.kind == comment && hasHole(t.text) })
 	toks = code(r.dialect, toks)
 	for _, stmt := range split(toks) {
 		stmt = withoutExplain(stmt)
-		filled := false
+		filled := commented
 		for len(stmt) > 0 && stmt[0].text == hole { // something is put before it
 			stmt, filled = stmt[1:], true
 		}

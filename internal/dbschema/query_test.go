@@ -472,6 +472,7 @@ func TestQuery_WhatIsNotJudgedIsSaid(t *testing.T) {
 		{Postgres, "MERGE INTO users USING posts ON nope = 1 WHEN MATCHED THEN DELETE", "mention users, mention posts, " + HandUnjudged},
 		{Postgres, "SELECT XMLELEMENT(name x, nope) FROM users", HandUnjudged},
 		{SQLite, "SELECT nope FROM users WHERE " + hole, HandUnjudged},
+		{SQLite, "SELECT nope FROM users -- " + hole, HandUnjudged},
 		{SQLite, "SELECT id FROM users u " + hole, ""},
 		{SQLite, "SELECT users.id FROM users " + hole, ""},
 		{SQLite, "SELECT x.n, id FROM users a JOIN users b USING (id) ORDER BY n", HandUnjudged},
