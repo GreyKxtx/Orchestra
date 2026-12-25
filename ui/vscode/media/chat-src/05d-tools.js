@@ -159,6 +159,12 @@
    * description (the command itself when it has none, and in the tooltip).
    * @returns {{ name: string; detail: string; title: string }}
    */
+  /** The whole command as a line: a call may name the program and its arguments apart. @param {any} args */
+  function commandLine(args) {
+    const words = Array.isArray(args.args) ? args.args.map(String) : [];
+    return [String(args.command || ""), ...words.map((w) => (w && !/[\s"'\\]/.test(w) ? w : JSON.stringify(w)))].join(" ").trim();
+  }
+
   function toolRowParts(name, argsRaw, content) {
     const disp = toolDisplayName(name);
     const kind = toolKind(name);
@@ -180,7 +186,7 @@
     }
     if (kind === "exec") {
       const args = parseToolArgs(argsRaw);
-      const cmd = String(args.command || "");
+      const cmd = commandLine(args);
       const desc = String(args.description || "");
       return { name: disp, detail: desc || cmd, title: cmd || desc };
     }
@@ -569,7 +575,7 @@
     // A call that did not work says so in a word; colour alone is not read by
     // everyone.
     if (sub) {
-      const word = running ? "running" : refusedByPerson(content) ? "refused" : outcome === "failed" || outcome === "skipped" ? outcome : "";
+      const word = running ? (block === callThatWaits() ? "waits" : "running") : refusedByPerson(content) ? "refused" : outcome === "failed" || outcome === "skipped" ? outcome : "";
       sub.textContent = word ? i18n(`tool.${word}`) : "";
     }
     if (statsEl && filePath && isMutatingToolBlock(block)) {
@@ -577,6 +583,23 @@
       if (diff) {
         statsEl.innerHTML = statsHtml(countDiffStats(diff.before, diff.after));
       }
+    }
+  }
+
+  /** The turn's own call that waits for the person's yes: it does not run yet. */
+  function callThatWaits() {
+    const asked = askState?.kind === "permission" ? askState.request : null;
+    if (!asked || asked.agent || asked.task_id) return null;
+    const name = toolDisplayName(asked.tool || "");
+    return Array.from(toolBlocks.values()).filter((b) => b.classList?.contains("running") && b.querySelector(".tr-name")?.textContent === name).pop() || null;
+  }
+
+  /** A question came or went: the rows of the calls that have no answer say which. */
+  function sayWhatWaits() {
+    const waits = callThatWaits();
+    for (const block of toolBlocks.values()) {
+      const sub = block.classList?.contains("running") ? block.querySelector(".tool-sub") : null;
+      if (sub) sub.textContent = i18n(block === waits ? "tool.waits" : "tool.running");
     }
   }
 

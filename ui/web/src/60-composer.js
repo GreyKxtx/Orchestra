@@ -800,6 +800,7 @@
       toRenderer({ type: "systemNote", text: i18n("web.no_workspace") });
       return;
     }
+    if (runGoesOn(conn.projectId)) return;
     const say = chatNow();
     try {
       // name + arguments: what internal/core/skill.go reads, and what the
@@ -821,6 +822,13 @@
           : actionFailed(i18n("web.do_run_skill", { name }), err),
       });
     }
+  }
+
+  /** One such run at a time: Stop is for the one that goes on. Says so when there is one. @param {string} projectId */
+  function runGoesOn(projectId) {
+    const run = projectState(projectId).commandRun;
+    if (run) toRenderer({ type: "systemNote", text: i18n("web.run_goes_on", { name: run.name }) });
+    return Boolean(run);
   }
 
   /**
@@ -932,6 +940,7 @@
       toRenderer({ type: "systemNote", text: i18n("web.no_workspace") });
       return;
     }
+    if (runGoesOn(conn.projectId)) return;
     const say = chatNow();
     say({ type: "systemNote", text: i18n("web.running_workflow", { name }) });
     try {

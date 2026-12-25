@@ -313,10 +313,30 @@
     finalizeReasoningSummary();
     const known = NOTICE_LINES.find(([start]) => text.startsWith(start));
     const moved = /^mode: (\S+) → (\S+)$/.exec(text);
+    if (stageView && kind === "error" && !known) return drawBrokenOff(text);
     let line = text;
     if (known) line = i18n(known[1], { detail: text });
     else if (moved) line = i18n("mode.switched", { from: modeName(moved[1]), to: modeName(moved[2]) });
     appendMsg(known || kind === "info" || kind === "success" ? "system" : "error", line);
+  }
+
+  /**
+   * The turn broke off. Why is said over the message field (stageView), so here
+   * one quiet line marks the place; it opens to the core's own words, which a
+   * chat opened later has nowhere else.
+   * @param {string} text
+   */
+  function drawBrokenOff(text) {
+    const el = appendMsg("system", "");
+    if (!el) return;
+    const more = document.createElement("details");
+    more.className = "broken-off";
+    const line = document.createElement("summary");
+    line.textContent = i18n("turn.broken_off");
+    const why = document.createElement("p");
+    why.textContent = text;
+    more.append(line, why);
+    el.appendChild(more);
   }
 
   /** @param {string} id */

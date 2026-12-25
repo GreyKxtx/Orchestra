@@ -746,12 +746,12 @@
    * What stands after the core refused to begin a turn at all.
    * @param {TurnHalt | undefined} before why the chat's last turn stopped
    * @param {string} resume the turn that was to go on, "" for a message
-   * @param {string} message @returns {TurnHalt}
+   * @param {string} message @returns {TurnHalt | null}
    */
   function haltAfterRefusal(before, resume, message) {
     if (resume && NEVER_RESUMES.test(message)) return { turnId: resume, raw: message, interrupted: false, canResume: false };
     if (before && resume) return { ...before, refused: message };
-    return before || { turnId: "", raw: message, interrupted: false, canResume: false };
+    return before || null; // the chat says why the message was refused
   }
 
   /** @param {string} projectId @param {string} sessionId @param {TurnHalt | null} halt */
@@ -815,7 +815,8 @@
     }
     // The person stopped it: the core could go on with it, and nobody asked.
     if (end && /^the turn was stopped/.test(end.text)) return null;
-    return canResume ? { turnId: last.turn_id, raw: "", interrupted: true, canResume } : null;
+    // Nothing under the message: its core died before the first answer.
+    return canResume || last.role === "user" ? { turnId: last.turn_id, raw: "", interrupted: true, canResume } : null;
   }
 
   /** The notice a saved row ends with, if it ends with one. @param {any} row */
@@ -1102,8 +1103,9 @@
       // A stopped call answers with whatever the cancelled work said last.
       failed = !(st.stopRequested && saysCancelled(message));
       if (failed && err && err.rpcCode !== undefined) {
-        // The core has the turn once it has named it.
-        const began = { turnId: record.turnId, raw: message, interrupted: false, canResume: true };
+        // The core says whether it can go on; one before v29 does not, and has
+        // the turn once it has named it.
+        const began = { turnId: record.turnId, raw: message, interrupted: false, canResume: err.rpcData?.can_resume !== false };
         noteHalt(projectId, sessionId, record.turnId ? began : haltAfterRefusal(haltedBefore, resume, message));
       } else if (failed && haltedBefore) {
         // The connection went before the turn was there again.

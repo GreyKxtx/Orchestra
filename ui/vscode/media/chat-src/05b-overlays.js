@@ -1,7 +1,7 @@
   /**
    * What the agent asks the person now, or null. One question, whoever draws
    * it: the card over the composer, or the web page's stage strip (stageView).
-   * @type {null | {askId: any, kind: "permission" | "question" | "plan", request?: any, questions: any[], index: number, answers: string[], since: number}}
+   * @type {null | {askId: any, kind: "permission" | "question" | "plan", request?: any, asker?: any, questions: any[], index: number, answers: string[], since: number}}
    */
   let askState = null;
 
@@ -60,6 +60,7 @@
     if (overlayActions) overlayActions.innerHTML = "";
     overlayInput?.classList.add("hidden");
     askState = null;
+    sayWhatWaits();
     stageView?.draw();
   }
 
@@ -132,13 +133,18 @@
       overlayActions.appendChild(el);
     });
     overlay.classList.remove("hidden");
+    sayWhatWaits();
     stageView?.draw();
   }
 
-  /** @param {any[]} questions @param {any} [askId] @param {string} [kind] "plan" for the plan's own question */
-  function showQuestionOverlay(questions, askId, kind) {
+  /**
+   * @param {any[]} questions @param {any} [askId]
+   * @param {string} [kind] "plan" for the plan's own question
+   * @param {{agent?: string, task_id?: string}} [asker] the subagent whose question it is
+   */
+  function showQuestionOverlay(questions, askId, kind, asker) {
     hideOverlay();
-    askState = { askId, kind: kind === "plan" ? "plan" : "question", questions, index: 0, answers: [], since: Date.now() };
+    askState = { askId, kind: kind === "plan" ? "plan" : "question", asker, questions, index: 0, answers: [], since: Date.now() };
     renderQuestionStep();
   }
 

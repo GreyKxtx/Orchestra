@@ -173,6 +173,37 @@ test("a question takes a digit, a press or the person's own words, one question 
   assert.equal(c.stage(), "work");
 });
 
+test("a question says which helper asks it", async () => {
+  const c = await page();
+  await c.turn();
+  c.ask("q-1", { agent: "backend", task_id: "k1", ...question(["A"], "[backend] Which?") }, "question/ask");
+  await settled();
+  assert.match(c.root.querySelector(".sg-who").textContent, /helper asks/);
+  assert.equal(c.root.querySelector(".sg-q").textContent, "Which?", "its name is said twice");
+});
+
+test("a command that waits for a yes is not said to run", async () => {
+  const c = await page();
+  await c.turn();
+  const command = { command: "node", args: ["-e", "say('it works')", "--flag"] };
+  c.b.deliver(agentEvent("s-1", { type: "tool_call_start", tool_call_id: "t1", tool_call_name: "bash", step: 1 }));
+  c.b.deliver(agentEvent("s-1", { type: "tool_call_delta", tool_call_id: "t1", tool_call_index: 0, args_delta: JSON.stringify(command) }));
+  await settled();
+  const row = c.b.elementById("messages").querySelectorAll(".tool-block").pop();
+  const word = () => row.querySelector(".tool-sub").textContent;
+  assert.equal(word(), "running");
+  // The whole line, not the program alone.
+  assert.equal(row.querySelector(".tr-detail").textContent, 'node -e "say(\'it works\')" --flag');
+  assert.match(row.querySelector(".tool-head").title, /--flag$/);
+  c.ask("p-1", { tool: "bash", kind: "exec", description: "node …" });
+  await settled();
+  assert.equal(word(), "waits for your yes");
+  c.read();
+  c.press(c.button("Allow once"));
+  await settled();
+  assert.equal(word(), "running");
+});
+
 test("a question leaves the focus in the field the person types in", async () => {
   const c = await page();
   await c.turn();
@@ -574,6 +605,66 @@ test("Continue sends resume with the turn's id", async () => {
   assert.equal(c.button("Continue"), undefined);
 });
 
+test("Continue is offered when the core says the turn can go on", async () => {
+  for (const [data, offered] of [[{ can_resume: false }, false], [{ can_resume: true }, true], [undefined, true]]) {
+    const c = await page();
+    await c.fail(await c.turn(), "boom", data);
+    assert.equal(c.stage(), "error");
+    assert.equal(Boolean(c.button("Continue")), offered, JSON.stringify(data));
+  }
+});
+
+test("why a turn stopped, in words", async () => {
+  for (const [raw, want] of [
+    ["Invalid JSON format: unexpected EOF", /could not be read/],
+    ["model repeatedly produced invalid output", /could not be read/],
+    ["tool call name is empty", /could not be read/],
+    ['Post "http://10.0.0.1/v1/chat": EOF', /no connection/],
+    ["the file ends: EOF", /^The turn broke off\.$/],
+  ]) {
+    const c = await page();
+    await c.fail(await c.turn(), raw);
+    assert.match(c.root.querySelector(".sg-q").textContent, want, raw);
+  }
+});
+
+test("the reason is said over the field; the feed keeps a quiet line that opens to it", async () => {
+  const c = await page();
+  await c.fail(await c.turn(), "boom at 10.0.0.1");
+  const feed = c.b.elementById("messages");
+  assert.equal(feed.querySelectorAll(".msg.error").length, 0, "it is said twice, one box under the other");
+  const line = feed.querySelectorAll("details").pop();
+  assert.equal(line.querySelector("summary").textContent, "The turn broke off");
+  assert.match(line.textContent, /boom at 10\.0\.0\.1/);
+});
+
+test("a turn whose core died before its first answer says so in the chat", async () => {
+  const c = await page();
+  await openChat(c.b, "s-2", { ui_messages: [{ role: "user", text: "go", turn_id: "t9" }] });
+  assert.equal(c.stage(), "error");
+  assert.match(c.text(), /broke off/);
+  assert.equal(c.button("Continue"), undefined);
+});
+
+test("a second run while one goes on is refused in words", async () => {
+  const c = await page();
+  const start = async (arg) => {
+    dispatch(c.b, { type: "slashCommand", cmd: "/workflow", arg });
+    await tick();
+  };
+  await start("release");
+  const first = c.last("workflow.run");
+  await start("review");
+  dispatch(c.b, { type: "slashCommand", cmd: "/lint", arg: "" });
+  await tick();
+  assert.equal(c.sent("workflow.run") + c.sent("skill.invoke"), 1);
+  assert.equal(c.b.inbound.filter((m) => m.type === "systemNote" && /release.*still/.test(m.text)).length, 2);
+  c.read();
+  c.press(c.send);
+  await tick();
+  assert.equal(c.last("$/cancelRequest").params.id, first.id, "Stop lost the run it is for");
+});
+
 test("a refusal that passes leaves Continue where it was", async () => {
   const c = await page();
   await c.fail(await c.turn(), "boom");
@@ -704,6 +795,8 @@ test("the edits: counted, listed, settled one by one or together", async () => {
   c.read();
   c.root.querySelector(".sg-fold").click();
   assert.equal(c.all(".sg-file").length, 2);
+  // One word for one act, for a file as for all.
+  assert.deepEqual(c.all(".sg-file")[0].querySelectorAll(".sg-btn").map((n) => n.textContent), ["Discard", "Apply"]);
   // The keys of the list work as they did in the bar.
   c.doc.body.dispatchEvent({ type: "keydown", key: "ArrowDown" });
   assert.deepEqual(c.all(".sg-file").map((n) => n.classList.contains("is-at")), [false, true]);
@@ -745,6 +838,7 @@ test("a file that changed on the disk is named, and the rest still wait", async 
   await settled();
   assert.match(c.root.querySelector(".sg-warn").textContent, /a\.txt/, "what stands in the way is forgotten");
   assert.equal(c.button("Apply the rest"), undefined);
+  assert.doesNotMatch(c.root.querySelector(".sg-warn").textContent, /still wait/, "there are no others");
 });
 
 test("a new stage is announced once, and not each step of it", async () => {

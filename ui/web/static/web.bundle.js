@@ -246,8 +246,8 @@
       "diff.unfold": "Show {n} more",
       "diff.fold": "Collapse",
       "diff.open_file": "Open file (Shift+click: side-by-side diff)",
-      "diff.keep": "Keep",
-      "diff.drop": "Drop",
+      "diff.keep": "Apply",
+      "diff.drop": "Discard",
       "diff.keep_title": "Apply just this file (a)",
       "diff.drop_title": "Reject just this file (x)",
 
@@ -571,6 +571,7 @@
       "feed.skipped.other": "{n} not run",
       "feed.latest": "To the latest",
       "tool.running": "running",
+      "tool.waits": "waits for your yes",
       "think.label": "Think",
       "diff.no_changes": "No line changes detected",
       "diff.unavailable": "Diff preview unavailable",
@@ -732,6 +733,7 @@
       "stage.halt.interrupted": "The turn broke off: Orchestra was closed before it ended.",
       "stage.halt.other": "The turn broke off.",
       "stage.halt.no_resume": "This turn cannot be continued.",
+      "stage.halt.unreadable": "The model's answer could not be read, try after try.",
       "stage.halt.key": "The provider did not accept the key.",
       "stage.halt.balance": "The provider's account has run out of funds.",
       "stage.halt.limit": "The provider asks to wait: too many requests.",
@@ -744,8 +746,10 @@
       "stage.discard_all": "Discard all the edits? They cannot be brought back.",
       "stage.keep_edits": "Keep them",
       "stage.apply_rest": "Apply the rest",
-      "stage.refused": "Not applied, changed on the disk since: {files}. The other edits still wait.",
+      "stage.refused": "Not applied, changed on the disk since: {files}.",
+      "stage.others_wait": "The other edits still wait.",
       "turn.resumed": "The turn goes on from where it stopped.",
+      "turn.broken_off": "The turn broke off",
       "turn.stopped": "Turn stopped.",
       "turn.writing": "Writing…",
 
@@ -950,6 +954,7 @@
       "web.no_description": "(no description)",
       "web.stages_n": "{n} stage(s)",
       "web.running_workflow": "Running workflow “{name}”…",
+      "web.run_goes_on": "“{name}” is still running. Wait for its end, or stop it.",
       "web.changes_applied": "Changes applied.",
       "web.changes_discarded": "Changes discarded.",
       "web.file_applied": "{path} applied.",
@@ -1713,7 +1718,7 @@
       "diff.unfold": "Развернуть · ещё {n}",
       "diff.fold": "Свернуть",
       "diff.open_file": "Открыть файл (Shift+клик: дифф в две колонки)",
-      "diff.keep": "Принять",
+      "diff.keep": "Применить",
       "diff.drop": "Отклонить",
       "diff.keep_title": "Применить только этот файл (a)",
       "diff.drop_title": "Отклонить только этот файл (x)",
@@ -2062,6 +2067,7 @@
       "feed.skipped.other": "{n} не выполнены",
       "feed.latest": "К последнему",
       "tool.running": "выполняется",
+      "tool.waits": "ждёт разрешения",
       "think.label": "Мысли",
       "diff.no_changes": "Изменений в строках нет",
       "diff.unavailable": "Показать изменения не удалось",
@@ -2222,6 +2228,7 @@
       "stage.halt.interrupted": "Ход прервался: Orchestra закрылась раньше, чем он закончился.",
       "stage.halt.other": "Ход прервался.",
       "stage.halt.no_resume": "Этот ход продолжить нельзя.",
+      "stage.halt.unreadable": "Модель раз за разом возвращала ответ, который не разобрать.",
       "stage.halt.key": "Провайдер не принял ключ.",
       "stage.halt.balance": "На счёте у провайдера кончились средства.",
       "stage.halt.limit": "Провайдер просит подождать: слишком много запросов.",
@@ -2236,8 +2243,10 @@
       "stage.discard_all": "Отклонить все правки? Вернуть их будет нельзя.",
       "stage.keep_edits": "Оставить",
       "stage.apply_rest": "Применить остальные",
-      "stage.refused": "Не применено, файл изменился на диске: {files}. Остальные правки ждут.",
+      "stage.refused": "Не применено, файл изменился на диске: {files}.",
+      "stage.others_wait": "Остальные правки ждут.",
       "turn.resumed": "Ход продолжается с того места, где остановился.",
+      "turn.broken_off": "Ход прервался",
       "turn.stopped": "Ход остановлен.",
       "turn.writing": "Пишу…",
 
@@ -2442,6 +2451,7 @@
       "web.no_description": "(без описания)",
       "web.stages_n": "этапов: {n}",
       "web.running_workflow": "Запускаю workflow «{name}»…",
+      "web.run_goes_on": "«{name}» ещё выполняется. Дождитесь конца или остановите.",
       "web.changes_applied": "Изменения применены.",
       "web.changes_discarded": "Изменения отклонены.",
       "web.file_applied": "{path} — применён.",
@@ -8120,10 +8130,30 @@
     finalizeReasoningSummary();
     const known = NOTICE_LINES.find(([start]) => text.startsWith(start));
     const moved = /^mode: (\S+) → (\S+)$/.exec(text);
+    if (stageView && kind === "error" && !known) return drawBrokenOff(text);
     let line = text;
     if (known) line = i18n(known[1], { detail: text });
     else if (moved) line = i18n("mode.switched", { from: modeName(moved[1]), to: modeName(moved[2]) });
     appendMsg(known || kind === "info" || kind === "success" ? "system" : "error", line);
+  }
+
+  /**
+   * The turn broke off. Why is said over the message field (stageView), so here
+   * one quiet line marks the place; it opens to the core's own words, which a
+   * chat opened later has nowhere else.
+   * @param {string} text
+   */
+  function drawBrokenOff(text) {
+    const el = appendMsg("system", "");
+    if (!el) return;
+    const more = document.createElement("details");
+    more.className = "broken-off";
+    const line = document.createElement("summary");
+    line.textContent = i18n("turn.broken_off");
+    const why = document.createElement("p");
+    why.textContent = text;
+    more.append(line, why);
+    el.appendChild(more);
   }
 
   /** @param {string} id */
@@ -8803,7 +8833,7 @@
   /**
    * What the agent asks the person now, or null. One question, whoever draws
    * it: the card over the composer, or the web page's stage strip (stageView).
-   * @type {null | {askId: any, kind: "permission" | "question" | "plan", request?: any, questions: any[], index: number, answers: string[], since: number}}
+   * @type {null | {askId: any, kind: "permission" | "question" | "plan", request?: any, asker?: any, questions: any[], index: number, answers: string[], since: number}}
    */
   let askState = null;
 
@@ -8862,6 +8892,7 @@
     if (overlayActions) overlayActions.innerHTML = "";
     overlayInput?.classList.add("hidden");
     askState = null;
+    sayWhatWaits();
     stageView?.draw();
   }
 
@@ -8934,13 +8965,18 @@
       overlayActions.appendChild(el);
     });
     overlay.classList.remove("hidden");
+    sayWhatWaits();
     stageView?.draw();
   }
 
-  /** @param {any[]} questions @param {any} [askId] @param {string} [kind] "plan" for the plan's own question */
-  function showQuestionOverlay(questions, askId, kind) {
+  /**
+   * @param {any[]} questions @param {any} [askId]
+   * @param {string} [kind] "plan" for the plan's own question
+   * @param {{agent?: string, task_id?: string}} [asker] the subagent whose question it is
+   */
+  function showQuestionOverlay(questions, askId, kind, asker) {
     hideOverlay();
-    askState = { askId, kind: kind === "plan" ? "plan" : "question", questions, index: 0, answers: [], since: Date.now() };
+    askState = { askId, kind: kind === "plan" ? "plan" : "question", asker, questions, index: 0, answers: [], since: Date.now() };
     renderQuestionStep();
   }
 
@@ -9706,6 +9742,12 @@
    * description (the command itself when it has none, and in the tooltip).
    * @returns {{ name: string; detail: string; title: string }}
    */
+  /** The whole command as a line: a call may name the program and its arguments apart. @param {any} args */
+  function commandLine(args) {
+    const words = Array.isArray(args.args) ? args.args.map(String) : [];
+    return [String(args.command || ""), ...words.map((w) => (w && !/[\s"'\\]/.test(w) ? w : JSON.stringify(w)))].join(" ").trim();
+  }
+
   function toolRowParts(name, argsRaw, content) {
     const disp = toolDisplayName(name);
     const kind = toolKind(name);
@@ -9727,7 +9769,7 @@
     }
     if (kind === "exec") {
       const args = parseToolArgs(argsRaw);
-      const cmd = String(args.command || "");
+      const cmd = commandLine(args);
       const desc = String(args.description || "");
       return { name: disp, detail: desc || cmd, title: cmd || desc };
     }
@@ -10116,7 +10158,7 @@
     // A call that did not work says so in a word; colour alone is not read by
     // everyone.
     if (sub) {
-      const word = running ? "running" : refusedByPerson(content) ? "refused" : outcome === "failed" || outcome === "skipped" ? outcome : "";
+      const word = running ? (block === callThatWaits() ? "waits" : "running") : refusedByPerson(content) ? "refused" : outcome === "failed" || outcome === "skipped" ? outcome : "";
       sub.textContent = word ? i18n(`tool.${word}`) : "";
     }
     if (statsEl && filePath && isMutatingToolBlock(block)) {
@@ -10124,6 +10166,23 @@
       if (diff) {
         statsEl.innerHTML = statsHtml(countDiffStats(diff.before, diff.after));
       }
+    }
+  }
+
+  /** The turn's own call that waits for the person's yes: it does not run yet. */
+  function callThatWaits() {
+    const asked = askState?.kind === "permission" ? askState.request : null;
+    if (!asked || asked.agent || asked.task_id) return null;
+    const name = toolDisplayName(asked.tool || "");
+    return Array.from(toolBlocks.values()).filter((b) => b.classList?.contains("running") && b.querySelector(".tr-name")?.textContent === name).pop() || null;
+  }
+
+  /** A question came or went: the rows of the calls that have no answer say which. */
+  function sayWhatWaits() {
+    const waits = callThatWaits();
+    for (const block of toolBlocks.values()) {
+      const sub = block.classList?.contains("running") ? block.querySelector(".tool-sub") : null;
+      if (sub) sub.textContent = i18n(block === waits ? "tool.waits" : "tool.running");
     }
   }
 
@@ -14642,7 +14701,7 @@
         break;
       }
       case "questionAsk":
-        showQuestionOverlay(Array.isArray(msg.questions) ? msg.questions : [], msg.askId, msg.kind);
+        showQuestionOverlay(Array.isArray(msg.questions) ? msg.questions : [], msg.askId, msg.kind, msg.asker);
         break;
       case "asksDropped":
         hideOverlay();
@@ -16068,12 +16127,12 @@
    * What stands after the core refused to begin a turn at all.
    * @param {TurnHalt | undefined} before why the chat's last turn stopped
    * @param {string} resume the turn that was to go on, "" for a message
-   * @param {string} message @returns {TurnHalt}
+   * @param {string} message @returns {TurnHalt | null}
    */
   function haltAfterRefusal(before, resume, message) {
     if (resume && NEVER_RESUMES.test(message)) return { turnId: resume, raw: message, interrupted: false, canResume: false };
     if (before && resume) return { ...before, refused: message };
-    return before || { turnId: "", raw: message, interrupted: false, canResume: false };
+    return before || null; // the chat says why the message was refused
   }
 
   /** @param {string} projectId @param {string} sessionId @param {TurnHalt | null} halt */
@@ -16137,7 +16196,8 @@
     }
     // The person stopped it: the core could go on with it, and nobody asked.
     if (end && /^the turn was stopped/.test(end.text)) return null;
-    return canResume ? { turnId: last.turn_id, raw: "", interrupted: true, canResume } : null;
+    // Nothing under the message: its core died before the first answer.
+    return canResume || last.role === "user" ? { turnId: last.turn_id, raw: "", interrupted: true, canResume } : null;
   }
 
   /** The notice a saved row ends with, if it ends with one. @param {any} row */
@@ -16424,8 +16484,9 @@
       // A stopped call answers with whatever the cancelled work said last.
       failed = !(st.stopRequested && saysCancelled(message));
       if (failed && err && err.rpcCode !== undefined) {
-        // The core has the turn once it has named it.
-        const began = { turnId: record.turnId, raw: message, interrupted: false, canResume: true };
+        // The core says whether it can go on; one before v29 does not, and has
+        // the turn once it has named it.
+        const began = { turnId: record.turnId, raw: message, interrupted: false, canResume: err.rpcData?.can_resume !== false };
         noteHalt(projectId, sessionId, record.turnId ? began : haltAfterRefusal(haltedBefore, resume, message));
       } else if (failed && haltedBefore) {
         // The connection went before the turn was there again.
@@ -17008,7 +17069,7 @@
         break;
       case "question/ask":
         ask.kind = "question";
-        ask.rendererMessage = { type: "questionAsk", questions: params.questions || [], kind: String(params.kind || ""), askId: ask.key };
+        ask.rendererMessage = { type: "questionAsk", questions: params.questions || [], kind: String(params.kind || ""), asker: { agent: params.agent, task_id: params.task_id }, askId: ask.key };
         break;
       case "browser/call": {
         // The turn's browser.* tools, acting on the browser view this window
@@ -23089,6 +23150,7 @@
       toRenderer({ type: "systemNote", text: i18n("web.no_workspace") });
       return;
     }
+    if (runGoesOn(conn.projectId)) return;
     const say = chatNow();
     try {
       // name + arguments: what internal/core/skill.go reads, and what the
@@ -23110,6 +23172,13 @@
           : actionFailed(i18n("web.do_run_skill", { name }), err),
       });
     }
+  }
+
+  /** One such run at a time: Stop is for the one that goes on. Says so when there is one. @param {string} projectId */
+  function runGoesOn(projectId) {
+    const run = projectState(projectId).commandRun;
+    if (run) toRenderer({ type: "systemNote", text: i18n("web.run_goes_on", { name: run.name }) });
+    return Boolean(run);
   }
 
   /**
@@ -23221,6 +23290,7 @@
       toRenderer({ type: "systemNote", text: i18n("web.no_workspace") });
       return;
     }
+    if (runGoesOn(conn.projectId)) return;
     const say = chatNow();
     say({ type: "systemNote", text: i18n("web.running_workflow", { name }) });
     try {
@@ -24271,13 +24341,15 @@
 
   /** Why a turn ended, by what the core said of it. The first that fits. */
   const HALT_REASONS = [
-    [/no checkpoint|nothing to resume|belongs to session|resume "/i, "no_resume"],
+    [/no checkpoint|nothing to resume|belongs to session/i, "no_resume"],
+    // Before the connection: "unexpected EOF" is where the answer was cut.
+    [/invalid json format|repeatedly produced invalid output|tool call name is empty|LLM response is nil|cut off at the output token limit/i, "unreadable"],
     [/unauthori[sz]ed|invalid.{0,12}api.?key|authentication|\b(401|403)\b/i, "key"],
     [/insufficient|\bbalance\b|\bcredits?\b|\bquota\b|\b402\b/i, "balance"],
     [/rate.?limit|too many requests|\b429\b/i, "limit"],
     [/context (length|window)|maximum context|too many tokens/i, "window"],
     [/deadline exceeded|timed? ?out/i, "timeout"],
-    [/connection (was )?(refused|reset|dropped)|connectex|dial tcp|no such host|\bEOF\b/i, "no_server"],
+    [/connection (was )?(refused|reset|dropped)|connectex|dial tcp|no such host|https?:\/\/\S+: (unexpected )?EOF/i, "no_server"],
   ];
 
   /** @param {{raw: string, interrupted: boolean}} halt */
@@ -24496,7 +24568,11 @@
     function drawQuestion() {
       const q = askState.questions[askState.index];
       const box = document.createDocumentFragment();
-      box.append(questionHead(q.question || ""));
+      const asker = askerOf(askState.asker || {});
+      // The core writes the helper's department before the question, for clients
+      // that show the question alone.
+      box.append(questionHead(asker ? String(q.question || "").replace(/^\[[^\]]+\] /, "") : q.question || ""));
+      if (asker) box.append(el("p", "sg-who", asker));
       const options = q.options || [];
       if (options.length) {
         const list = el("div", "sg-options");
@@ -24769,8 +24845,9 @@
       edits.fold.setAttribute("aria-expanded", String(open));
       const refused = files.filter((f) => isRefused(f.path));
       edits.note.hidden = !refused.length;
-      put(edits.note, "textContent", refused.length ? i18n("stage.refused", { files: refused.map((f) => f.path).join(", ") }) : "");
       const free = files.length - refused.length;
+      const note = [i18n("stage.refused", { files: refused.map((f) => f.path).join(", ") }), free ? i18n("stage.others_wait") : ""];
+      put(edits.note, "textContent", refused.length ? note.filter(Boolean).join(" ") : "");
       edits.apply.hidden = refused.length > 0 && free === 0;
       put(edits.apply, "textContent", i18n(refused.length ? "stage.apply_rest" : "pending.apply_aria"));
       edits.list.hidden = !open;

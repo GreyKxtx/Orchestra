@@ -23,13 +23,15 @@
 
   /** Why a turn ended, by what the core said of it. The first that fits. */
   const HALT_REASONS = [
-    [/no checkpoint|nothing to resume|belongs to session|resume "/i, "no_resume"],
+    [/no checkpoint|nothing to resume|belongs to session/i, "no_resume"],
+    // Before the connection: "unexpected EOF" is where the answer was cut.
+    [/invalid json format|repeatedly produced invalid output|tool call name is empty|LLM response is nil|cut off at the output token limit/i, "unreadable"],
     [/unauthori[sz]ed|invalid.{0,12}api.?key|authentication|\b(401|403)\b/i, "key"],
     [/insufficient|\bbalance\b|\bcredits?\b|\bquota\b|\b402\b/i, "balance"],
     [/rate.?limit|too many requests|\b429\b/i, "limit"],
     [/context (length|window)|maximum context|too many tokens/i, "window"],
     [/deadline exceeded|timed? ?out/i, "timeout"],
-    [/connection (was )?(refused|reset|dropped)|connectex|dial tcp|no such host|\bEOF\b/i, "no_server"],
+    [/connection (was )?(refused|reset|dropped)|connectex|dial tcp|no such host|https?:\/\/\S+: (unexpected )?EOF/i, "no_server"],
   ];
 
   /** @param {{raw: string, interrupted: boolean}} halt */
@@ -248,7 +250,11 @@
     function drawQuestion() {
       const q = askState.questions[askState.index];
       const box = document.createDocumentFragment();
-      box.append(questionHead(q.question || ""));
+      const asker = askerOf(askState.asker || {});
+      // The core writes the helper's department before the question, for clients
+      // that show the question alone.
+      box.append(questionHead(asker ? String(q.question || "").replace(/^\[[^\]]+\] /, "") : q.question || ""));
+      if (asker) box.append(el("p", "sg-who", asker));
       const options = q.options || [];
       if (options.length) {
         const list = el("div", "sg-options");
@@ -521,8 +527,9 @@
       edits.fold.setAttribute("aria-expanded", String(open));
       const refused = files.filter((f) => isRefused(f.path));
       edits.note.hidden = !refused.length;
-      put(edits.note, "textContent", refused.length ? i18n("stage.refused", { files: refused.map((f) => f.path).join(", ") }) : "");
       const free = files.length - refused.length;
+      const note = [i18n("stage.refused", { files: refused.map((f) => f.path).join(", ") }), free ? i18n("stage.others_wait") : ""];
+      put(edits.note, "textContent", refused.length ? note.filter(Boolean).join(" ") : "");
       edits.apply.hidden = refused.length > 0 && free === 0;
       put(edits.apply, "textContent", i18n(refused.length ? "stage.apply_rest" : "pending.apply_aria"));
       edits.list.hidden = !open;

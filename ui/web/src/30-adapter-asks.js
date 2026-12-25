@@ -128,7 +128,7 @@
         break;
       case "question/ask":
         ask.kind = "question";
-        ask.rendererMessage = { type: "questionAsk", questions: params.questions || [], kind: String(params.kind || ""), askId: ask.key };
+        ask.rendererMessage = { type: "questionAsk", questions: params.questions || [], kind: String(params.kind || ""), asker: { agent: params.agent, task_id: params.task_id }, askId: ask.key };
         break;
       case "browser/call": {
         // The turn's browser.* tools, acting on the browser view this window
