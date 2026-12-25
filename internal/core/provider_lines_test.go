@@ -42,6 +42,40 @@ func TestSwitch_FromASignInToAKeyOfTheUsers(t *testing.T) {
 	}
 }
 
+// The user's file says how a provider signs in. A key typed for another one in
+// between does not hide that on the way back, and no copy of it is made.
+func TestSwitch_BackToASignInOfTheUsers(t *testing.T) {
+	for name, auth := range map[string]string{
+		"command": "auth: {token_command: [made-up-command]}",
+		"oauth":   "auth: {oauth: {auth_url: \"https://a.example/a\", token_url: \"https://a.example/t\", client_id: made-up-client}}",
+	} {
+		for _, other := range []string{"openai", "lab"} {
+			t.Run(name+" "+other, func(t *testing.T) {
+				c, path := coreOver(t, "providers:\n  gate: {api_base: \"https://gate.example/v1\", "+auth+"}\n  lab: {api_base: \"http://127.0.0.1:5/v1\"}\n",
+					map[string]string{".orchestra.yml": "project_root: .\nllm: {provider: gate, model: g}\n"})
+				if err := configureLLM(RuntimeConfigureLLMParams{Provider: other, Model: "x", APIKey: "made-up-typed"})(c); err != nil {
+					t.Fatal(err)
+				}
+				holds(t, c, path)
+				if err := setModel("gate", "g")(c); err != nil {
+					t.Fatal(err)
+				}
+				holds(t, c, path)
+				if l := c.pinned().cfg.LLM; l.APIBase != "https://gate.example/v1" || l.Auth == nil || l.APIKey != "" || strings.Contains(text(t, path), "auth") {
+					t.Fatalf("back: %s, auth %v\n%s", inEffect(c.pinned().cfg), l.Auth != nil, text(t, path))
+				}
+				if err := setModel(other, "x")(c); err != nil {
+					t.Fatal(err)
+				}
+				holds(t, c, path)
+				if l := c.pinned().cfg.LLM; l.APIKey != "made-up-typed" || l.Auth != nil {
+					t.Fatalf("the typed key is lost: %s", inEffect(c.pinned().cfg))
+				}
+			})
+		}
+	}
+}
+
 // What cannot be saved is not in effect either: the core stays with the
 // provider the files name.
 func TestSwitch_ARefusedOneChangesNothing(t *testing.T) {

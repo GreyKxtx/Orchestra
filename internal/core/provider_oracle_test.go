@@ -353,6 +353,9 @@ func TestProviders_WhatIsInEffectIsTheLastChoice(t *testing.T) {
 	}
 	// An address typed for a provider, then another one, then back.
 	away := []int{step("configure_llm lab at"), step("set_model vllm"), step("set_model lab")}
+	// A key typed for another one, then each of those that may sign in, and there again.
+	typedKey := step("configure_llm openai key")
+	back := []int{typedKey, step("set_model lab"), typedKey, step("set_model vllm"), step("set_model openai")}
 	setups := oracleSetups()
 	for n, name := range slices.Sorted(maps.Keys(setups)) {
 		setup := setups[name]
@@ -366,9 +369,9 @@ func TestProviders_WhatIsInEffectIsTheLastChoice(t *testing.T) {
 				}
 				runs = some
 			}
-			// That one in every setup, with a restart after each step and without.
+			// Those in every setup, with a restart after each step and without.
 			restarted := len(runs)
-			runs = append(slices.Clip(runs), away, away)
+			runs = append(slices.Clip(runs), away, back, away, back)
 			files := map[string]string{".orchestra.yml": setup.project, config.EnvFileName: "ORCHESTRA_API_KEY=made-up-env\n"}
 			var overlay map[string]bundle
 			if setup.local != "" {
@@ -406,7 +409,7 @@ func TestProviders_WhatIsInEffectIsTheLastChoice(t *testing.T) {
 				}
 				reload := i%3 == 0
 				if i >= restarted {
-					reload = i == restarted
+					reload = i < restarted+2
 				}
 				var did []string
 				bad := func(format string, args ...any) {

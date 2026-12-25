@@ -385,6 +385,13 @@ func (c *ProjectConfig) waysTo(at []string, view, want, got map[string]any) []fu
 	switch last := at[len(at)-1]; {
 	case last == "api_key":
 		say("") // its provider's own, if that has one
+	case last == "auth" && wanted:
+		// The key of the provider that was here before hides the sign-in the
+		// new one has elsewhere: without that key there is nothing to write.
+		key := append(slices.Clone(at[:len(at)-1]), "api_key")
+		if v, _ := getPath(want, key); isZero(v) {
+			out = append(out, func(m map[string]any) { deletePath(m, key) }, func(m map[string]any) { setPath(m, key, "") })
+		}
 	case last == "auth" && !wanted:
 		say(nil)
 	case !wanted && !slices.Contains(at, "extra_body"):
