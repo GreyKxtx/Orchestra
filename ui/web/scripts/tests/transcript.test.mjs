@@ -91,7 +91,7 @@ test("the page writes no answer into the session, however the turn ends", async 
 
 /**
  * What the chat shows, a tag to a line, without what differs between a turn
- * watched and a turn remembered: how long a call took, the names of blocks, the
+ * watched and a turn remembered: the names of blocks, the
  * clock under a running turn, and the subagent's own log, which is read from
  * the event log. "open" says how a head's body stands, and its class does too.
  */
@@ -99,7 +99,6 @@ function drawn(b) {
   return b
     .elementById("messages")
     .innerHTML.replace(/ data-(started-at|duration-ms|tool-id|step)="[^"]*"/g, "")
-    .replace(/(<span class="tool-dur">)[^<]*/g, "$1")
     .replace(/<div class="msg typing-indicator".*?<\/div>/g, "")
     .replace(/<div class="subagent-tools"[^>]*><\/div>/g, "")
     // A subagent's line beside its call is read from that log too; the arrival's

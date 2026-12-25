@@ -123,3 +123,12 @@ test("one of a permission's answers is the main one, and it is not the lasting o
     c.hear({ type: "asksDropped" });
   }
 });
+
+test("the clock under a running turn is in the page's language", () => {
+  const c = editorChat();
+  c.hear({ type: "uiLang", lang: "ru" });
+  c.hear({ type: "status", status: "running" });
+  c.pass(65000);
+  c.hear({ type: "toolBlock", phase: "start", toolCallId: "c1", toolName: "read" });
+  assert.equal(c.$("messages").querySelector(".typing-time").textContent, "1 мин 05 с");
+});

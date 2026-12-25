@@ -225,8 +225,14 @@
       "tool.failed": "failed",
       "tool.refused": "you refused",
       "tool.skipped": "skipped",
+      "tool.stopped": "stopped",
+      "tool.body.stopped": "Stopped before it gave a result",
+      "time.ms": "{n}ms",
+      "todos.none": "the list is empty",
+      "todos.count.one": "{n} to-do",
+      "todos.count.other": "{n} to-dos",
+      "todos.done": "{n} done",
       "tool.cmd.code": "exit {n}",
-      "tool.cmd.seconds": "{n} s",
       "tool.cmd.truncated": "output cut off",
       "tool.cmd.empty": "The command printed nothing",
       "tool.body.lines": "{n} lines",
@@ -417,6 +423,9 @@
       "subagents.status.done": "done",
       "subagents.status.error": "failed",
       "subagents.status.incomplete": "unfinished",
+      "subagents.status.stopped": "stopped",
+      "subagents.stopped.one": "{n} stopped",
+      "subagents.stopped.other": "{n} stopped",
       "subagents.lead_desc": "talks to you and hands out the work",
       "subagents.count.one": "{n} subagent",
       "subagents.count.other": "{n} subagents",
@@ -562,6 +571,8 @@
       "feed.failed.other": "{n} failed",
       "feed.skipped.one": "{n} not run",
       "feed.skipped.other": "{n} not run",
+      "feed.stopped.one": "{n} stopped",
+      "feed.stopped.other": "{n} stopped",
       "feed.latest": "To the latest",
       "tool.running": "running",
       "tool.waits": "waits for your yes",
@@ -1805,8 +1816,16 @@
       "tool.failed": "ошибка",
       "tool.refused": "вы запретили",
       "tool.skipped": "пропущено",
+      "tool.stopped": "остановлено",
+      "tool.body.stopped": "Вызов остановлен, результата нет",
+      "time.ms": "{n} мс",
+      "todos.none": "список пуст",
+      "todos.count.one": "{n} дело",
+      "todos.count.few": "{n} дела",
+      "todos.count.many": "{n} дел",
+      "todos.count.other": "{n} дела",
+      "todos.done": "сделано {n}",
       "tool.cmd.code": "код {n}",
-      "tool.cmd.seconds": "{n} с",
       "tool.cmd.truncated": "вывод обрезан",
       "tool.cmd.empty": "Команда ничего не вывела",
       "tool.body.lines": "строк: {n}",
@@ -1997,6 +2016,11 @@
       "subagents.status.done": "готово",
       "subagents.status.error": "ошибка",
       "subagents.status.incomplete": "не закончил",
+      "subagents.status.stopped": "остановлен",
+      "subagents.stopped.one": "{n} остановлен",
+      "subagents.stopped.few": "{n} остановлены",
+      "subagents.stopped.many": "{n} остановлены",
+      "subagents.stopped.other": "{n} остановлены",
       "subagents.lead_desc": "говорит с вами и раздаёт работу",
       "subagents.count.one": "{n} помощник",
       "subagents.count.few": "{n} помощника",
@@ -2166,6 +2190,10 @@
       "feed.skipped.few": "{n} не выполнены",
       "feed.skipped.many": "{n} не выполнены",
       "feed.skipped.other": "{n} не выполнены",
+      "feed.stopped.one": "{n} остановлена",
+      "feed.stopped.few": "{n} остановлены",
+      "feed.stopped.many": "{n} остановлены",
+      "feed.stopped.other": "{n} остановлены",
       "feed.latest": "К последнему",
       "tool.running": "выполняется",
       "tool.waits": "ждёт разрешения",
@@ -3325,6 +3353,8 @@
     if (!scope || typeof scope.querySelectorAll !== "function") {
       return;
     }
+    // A screen reader takes its voice from it, the browser its hyphens.
+    if (!root && document.documentElement) document.documentElement.lang = uiLang;
     const pairs = [
       ["data-i18n", null],
       ["data-i18n-html", "innerHTML"],
@@ -4710,7 +4740,6 @@
     const raw = typeof window !== "undefined" ? window.__ORCH_LANG : "";
     setUiLang(typeof raw === "string" ? raw : "");
     applyStaticI18n();
-    document.documentElement.lang = currentUiLang();
   }
 
   /** @param {any} msg */

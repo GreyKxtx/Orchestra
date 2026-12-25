@@ -470,6 +470,8 @@ export function loadBundle(opts = {}) {
     body: sandbox.document.body,
     /** The page's clock goes on by a second: what is on screen has been there long enough to be read. */
     read: () => (ahead += 1000),
+    passTime: (ms) => (ahead += ms),
+    document: sandbox.document,
     /** The window has its new width and has not told of it yet. */
     resizedUntold: (innerWidth) => {
       sandbox.innerWidth = innerWidth;

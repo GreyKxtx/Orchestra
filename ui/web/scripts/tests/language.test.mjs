@@ -173,3 +173,14 @@ test("a helper of the agent has one name in Russian", () => {
   const others = catalogue.split("\n").filter((l) => /(под|суб|саб)-?агент/i.test(l));
   assert.deepEqual(others, []);
 });
+
+test("the page names its language, from the start and when it changes", async () => {
+  const b = loadBundle({ dom: true, lang: "ru", window: { navigator: { language: "ru", userAgent: "node" } } });
+  const doc = b.document;
+  assert.equal(doc.documentElement.lang, "ru");
+  await handshake(b);
+  b.post({ type: "uiLang", lang: "ru" });
+  assert.equal(doc.documentElement.lang, "ru");
+  b.post({ type: "uiLang", lang: "en" });
+  assert.equal(doc.documentElement.lang, "en");
+});

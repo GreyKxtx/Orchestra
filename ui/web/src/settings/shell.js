@@ -400,7 +400,6 @@
     const raw = typeof window !== "undefined" ? window.__ORCH_LANG : "";
     setUiLang(typeof raw === "string" ? raw : "");
     applyStaticI18n();
-    document.documentElement.lang = currentUiLang();
   }
 
   /** @param {any} msg */

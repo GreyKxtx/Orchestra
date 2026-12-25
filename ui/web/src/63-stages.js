@@ -147,7 +147,7 @@
       const from = busySince || flowSince;
       const sec = from ? Math.floor((Date.now() - from) / 1000) : 0;
       if (sec < 1) return "";
-      return sec < 60 ? i18n("stage.seconds", { n: sec }) : i18n("stage.minutes", { m: Math.floor(sec / 60), s: String(sec % 60).padStart(2, "0") });
+      return formatSeconds(sec);
     }
 
     /** @type {any} the nodes of the work's row, while it is shown */
