@@ -538,3 +538,65 @@ func TestBlob_MendedBodyCountsOnce(t *testing.T) {
 		t.Fatalf("%+v, %+v", recs[1].Before, recs[2].Before)
 	}
 }
+
+// A chat may have a marker and no folder: its first line could not be written.
+func TestPrune_DropsMarkersOfChatsThatAreGone(t *testing.T) {
+	p := newProject(t, Limits{})
+	p.put(".orchestra/turns/gone", "a file in the folder's place")
+	p.put(".orchestra/turns/kept", "a file in the folder's place")
+	for _, chat := range []string{"gone", "kept"} {
+		if err := p.NoteOutside(chat, "t1", "command", "go test"); err == nil {
+			t.Fatal("it was written")
+		}
+	}
+	p.reopen(Limits{})
+	if err := p.Prune(map[string]bool{"kept": true}); err != nil {
+		t.Fatal(err)
+	}
+	left, err := os.ReadDir(p.abs(".orchestra/turns/gaps"))
+	if err != nil || len(left) != 1 || !strings.HasPrefix(left[0].Name(), "kept~") {
+		t.Fatalf("%v, %v", left, err)
+	}
+}
+
+// While the log cannot be read, what is told of a turn is remembered, and the
+// next process knows that something is missing.
+func TestNote_IsKeptWhileTheLogCannotBeRead(t *testing.T) {
+	for _, restart := range []bool{false, true} {
+		p := newProject(t, Limits{})
+		p.put("a", "A")
+		p.start("chat", "t1", "")
+		p.start("chat", "t2", "")
+		// The log is out of reach for a while.
+		log, aside := p.logPath("chat"), p.abs("log-aside")
+		if err := os.Rename(log, aside); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Mkdir(log, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := p.NoteVersion("chat", "a", hashOf("B"), Origin{Turn: "t1"}); err == nil {
+			t.Error("a version: nothing was said")
+		}
+		if err := p.NoteOutside("chat", "t2", "command", "go test"); err == nil {
+			t.Error("a command: nothing was said")
+		}
+		if err := os.Remove(log); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(aside, log); err != nil {
+			t.Fatal(err)
+		}
+		if restart {
+			p.reopen(Limits{})
+			if pl := p.plan("chat", "t2"); !pl.Known || !pl.Incomplete || pl.Why != "lost" {
+				t.Errorf("after a restart: %+v", pl)
+			}
+			continue
+		}
+		p.write("chat", "t2", "a", "B") // a version of turn 1, accepted in turn 2
+		if pl := p.plan("chat", "t2"); len(pl.Items) != 0 || len(pl.Outside) != 1 || pl.Incomplete {
+			t.Errorf("%+v", pl)
+		}
+	}
+}

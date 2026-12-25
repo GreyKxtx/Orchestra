@@ -52,10 +52,26 @@ func (s *Store) Prune(keep map[string]bool) error {
 		}
 		sess.bodies(used)
 	}
+	failed = errors.Join(failed, s.dropMarkers(names))
 	if failed != nil {
 		return failed
 	}
 	return s.dropBodies(used)
+}
+
+// dropMarkers deletes the markers of the chats names does not hold: one whose
+// first line could not be written has no folder.
+func (s *Store) dropMarkers(names map[string]bool) error {
+	entries, err := s.ownEntries(gapsDir, markerName)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if !names[markerName.FindStringSubmatch(e.Name())[1]] {
+			err = errors.Join(err, s.removeOwn(gapsDir, e.Name()))
+		}
+	}
+	return err
 }
 
 // dropDir deletes the log of a chat, and its folder when nothing else is there.

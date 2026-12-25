@@ -270,16 +270,22 @@ func TestPlan_JournalFailureIsInTheList(t *testing.T) {
 
 // Rights a person gave the file since are not taken back with its text.
 func TestPlan_ModeAPersonSetStays(t *testing.T) {
-	p := newProject(t, Limits{})
-	p.put("a", "A")
-	p.start("chat", "t1", "")
-	p.write("chat", "t1", "a", "B")
-	if err := os.Chmod(p.abs("a"), 0o444); err != nil {
-		t.Fatal(err)
-	}
-	it := p.plan("chat", "t1").Items[0]
-	if it.Verdict != VerdictRestore || it.Then.Mode != it.Now.Mode || it.Now.Mode&0o200 != 0 {
-		t.Fatalf("%+v", it)
+	st := func(mode uint32) State { return State{Hash: "x", Mode: mode} }
+	rec := func(before, after State) *record { return &record{Change: Change{Before: before, After: after}} }
+	for name, tc := range map[string]struct {
+		chain []*record
+		now   uint32
+		want  uint32
+	}{
+		"a turn's doing":     {[]*record{rec(st(0o755), st(0o644))}, 0o644, 0o755},
+		"after the turns":    {[]*record{rec(st(0o644), st(0o644))}, 0o600, 0o600},
+		"between two turns":  {[]*record{rec(st(0o755), st(0o644)), rec(st(0o600), st(0o600))}, 0o600, 0o600},
+		"deleted and made":   {[]*record{rec(st(0o755), State{Absent: true}), rec(State{Absent: true}, st(0o644))}, 0o644, 0o755},
+		"made with a script": {[]*record{rec(st(0o755), State{Absent: true})}, 0, 0o755},
+	} {
+		if got := modeToReturn(tc.chain, st(tc.now), tc.chain[0].Before); got != tc.want {
+			t.Errorf("%s: %o, want %o", name, got, tc.want)
+		}
 	}
 }
 

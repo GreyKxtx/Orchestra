@@ -313,9 +313,10 @@ func (s *Store) judge(sess *chatLog, id int64, ok bool) {
 }
 
 // settle judges the intents a core that is gone left open. One that is not
-// gone writes its own outcome later, and the last one counts; should it die
+// gone writes its own outcome later, and the last one counts. Should it die
 // after the write and before its outcome, a change judged as missed here stays
-// out of the lists.
+// out of the lists; and if a later turn changes the file again, a rewind past
+// both returns it to what the missed write left, not to what was before it.
 func (s *Store) settle(sess *chatLog) {
 	for _, r := range sess.records {
 		if r.outcome == open && r.first {
@@ -328,10 +329,7 @@ func (s *Store) settle(sess *chatLog) {
 // decided on at that moment, in whatever form the caller gives them.
 func (s *Store) TurnStarted(session, turn string, pending []byte) error {
 	defer s.enter(true)()
-	sess, err := s.load(session)
-	if err != nil {
-		return err
-	}
+	sess, _ := s.load(session) // what cannot be read cannot be written either: log says so
 	if err := s.putBlob(pending, false); err != nil {
 		return fmt.Errorf("record the start of a turn: %w", err)
 	}
@@ -339,17 +337,17 @@ func (s *Store) TurnStarted(session, turn string, pending []byte) error {
 }
 
 // NoteVersion tells who made a version of a file, on the disk or not yet. An
-// empty hash is the version in which the file is not there.
+// empty hash is the version in which the file is not there. On an error the
+// caller may go on: it is remembered here and written with the next line, and
+// should the process end before that, the lists say they may be short. The same
+// goes for NoteOutside.
 func (s *Store) NoteVersion(session, path, hash string, o Origin) error {
 	rel, _, err := s.resolve(path)
 	if err != nil {
 		return nil // not the journal's business
 	}
 	defer s.enter(true)()
-	sess, err := s.load(session)
-	if err != nil {
-		return err
-	}
+	sess, _ := s.load(session)
 	if was, ok := sess.notes[noteKey(rel, hash)]; ok && was == o {
 		return nil
 	}
@@ -372,10 +370,7 @@ func (s *Store) OriginOf(session, path, hash string) (Origin, bool) {
 // "command", "commit" or "sent", what one line without secrets.
 func (s *Store) NoteOutside(session, turn, kind, what string) error {
 	defer s.enter(true)()
-	sess, err := s.load(session)
-	if err != nil {
-		return err
-	}
+	sess, _ := s.load(session)
 	return s.log(sess, entry{Kind: kindOutside, Turn: turn, What: kind, Text: what}, false)
 }
 

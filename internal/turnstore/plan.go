@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -31,6 +32,7 @@ const (
 	reasonLost      = "lost"       // the kept bytes are gone or damaged
 	reasonOutside   = "outside"    // its folder is a link now
 	reasonWrite     = "write"      // the system refused
+	reasonReadOnly  = "read_only"  // made so since, and this system does not replace it
 )
 
 // Values of Plan.Why.
@@ -233,6 +235,9 @@ func (s *Store) item(chain []*record, gone map[string]bool, incomplete bool) Ite
 		// The rewind could not be undone.
 		return say(VerdictCannot, whySize)
 	}
+	if isReadOnly(it.Now, last.After, it.Then) {
+		return say(VerdictCannot, reasonReadOnly)
+	}
 	it.Then.Mode = modeToReturn(chain, it.Now, it.Then)
 	return say(VerdictRestore, "")
 }
@@ -251,6 +256,14 @@ func modeToReturn(chain []*record, now, then State) uint32 {
 		return now.Mode
 	}
 	return then.Mode
+}
+
+// isReadOnly reports a file that Windows refuses to replace, or that somebody
+// made read-only after it was left as from: there that says "do not touch".
+// Elsewhere the right to change a file is its folder's, and the tools replace a
+// read-only file like any other.
+func isReadOnly(now, from, to State) bool {
+	return runtime.GOOS == "windows" && now.Mode != 0 && now.Mode&0o200 == 0 && (from.Mode&0o200 != 0 || !to.Absent)
 }
 
 // hasBlob is the quick look: the body is there and has its size. Restore reads

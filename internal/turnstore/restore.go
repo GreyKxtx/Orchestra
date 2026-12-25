@@ -362,9 +362,10 @@ func (s *Store) pause(ctx context.Context, path string) error {
 }
 
 var (
-	errMoved   = errors.New("the folder leads elsewhere")
-	errThere   = errors.New("the file is what it should be")
-	errChanged = errors.New("the file changed")
+	errMoved    = errors.New("the folder leads elsewhere")
+	errThere    = errors.New("the file is what it should be")
+	errChanged  = errors.New("the file changed")
+	errReadOnly = errors.New("the file is read-only")
 )
 
 // readStill is readState with one more look after the reading: what was written
@@ -408,6 +409,8 @@ func (s *Store) replace(path string, from, to State) Item {
 			return errThere
 		case !same(it.Now, from):
 			return errChanged
+		case isReadOnly(it.Now, from, to):
+			return errReadOnly
 		}
 		return nil
 	}
@@ -436,6 +439,8 @@ func (s *Store) replace(path string, from, to State) Item {
 		it.Verdict, it.Reason = VerdictChanged, reasonSince
 	case errors.Is(err, errMoved):
 		it.Verdict, it.Reason = VerdictCannot, reasonOutside
+	case errors.Is(err, errReadOnly):
+		it.Verdict, it.Reason = VerdictCannot, reasonReadOnly
 	default:
 		it.Verdict, it.Reason = VerdictCannot, reasonWrite
 	}
