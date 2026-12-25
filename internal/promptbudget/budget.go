@@ -71,7 +71,7 @@ type Part struct {
 // filling in the test; its Of is as a rule Labelled.
 var Parts = []Part{
 	// Measured on 2026-12-25 in a build chat that is allowed everything, the
-	// widest: 2,534 and 9,425 tokens. Rounded up to a hundred, so that growth
+	// widest: 2,523 and 9,421 tokens. Rounded up to a hundred, so that growth
 	// is a decision.
 	{Name: "system", Ceiling: 2_600, Of: systemTokens},
 	{Name: "tools", Ceiling: 9_500, Of: toolTokens},

@@ -156,7 +156,7 @@ var chatCeilings = map[string]map[string]int{
 	"ask full+browser":     {"system": 1_100, "tools": 2_200},
 	"plan ask":             {"system": 1_000, "tools": 4_700},
 	"plan full+browser":    {"system": 1_000, "tools": 4_700},
-	"general ask":          {"system": 1_900, "tools": 7_000},
+	"general ask":          {"system": 1_800, "tools": 7_000},
 	"general full+browser": {"system": 2_300, "tools": 9_000},
 	"debug ask":            {"system": 1_600, "tools": 6_500},
 	"debug full+browser":   {"system": 2_100, "tools": 8_600},
