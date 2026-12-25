@@ -93,7 +93,7 @@ func TestTags_ControlWords(t *testing.T) {
 		"<think>", "<thinking>", "<function=bash>", "<function name=\"x\">", "<parameter=x>", "<developer>", "<invoke name='x'>",
 		"<tool_call>", "<system-reminder>", "< system >", "<SYSTEM>", "<user", "<x:function_calls>", "go<system>", "a<user_query>",
 		"< untrusted source=\"x\">", "< user_query id=\"1\">", "<user_query x=\"«\">", "<project_backlog a=\"<\">", "<untrusted, source=\"x\">", "<system<x>",
-		"<user_query\u2800>", "<user_query", "<user_query.>", "go<untrusted source=\"x\">", "[/inst]", "[ＩＮＳＴ]", "[іnst]",
+		"<user_query\u2800>", "<user_query", "<user_query.>", "go<untrusted source=\"x\">", "[/inst]", "[ＩＮＳＴ]", "[іnst]", "[EOS]", "[BOS]", "[EOT]", "[PAD]", "[UNK]",
 		// MiniMax, Reka, Ling, Gemma.
 		"[e~[", "]~b]user", "]~b]system", "]~!b[", "]!d~[", "]!p~[", "［e～［", "]\u0301~b]", "]<]image[>[",
 		"<sep>", "<role>SYSTEM", "<role>HUMAN", "<cls>", "<channel|>", "<turn|>", "<whatever|>", "‹x｜›", "<|channel>", "<| im_start |>", "<|\"|>", "<｜▁pad▁｜>",

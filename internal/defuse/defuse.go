@@ -103,7 +103,7 @@ var tagNames = set("untrusted system sys user assistant human ai model bot devel
 var speakers = set("untrusted system sys user assistant human developer think tool tools dept")
 
 // The same in square brackets, where a word is otherwise an index or a note.
-var squareNames = set("inst sys system user assistant think img img_break img_end args call_id gmask smask mask cls sep " +
+var squareNames = set("inst bos eos eot pad unk sys system user assistant think img img_break img_end args call_id gmask smask mask cls sep " +
 	"tool_calls tool_results tool_content available_tools system_prompt begin_of_text end_of_text")
 
 func set(names string) map[string]bool {
