@@ -1,6 +1,7 @@
 package projectdoc
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -72,6 +73,9 @@ func (s *Store) loadProposals() (proposals, error) {
 	}
 	if err == nil {
 		err = json.Unmarshal(data, &p)
+	}
+	if err == nil && string(bytes.TrimSpace(data)) == "null" {
+		err = errors.New("it holds nothing") // no error to json, and no list either
 	}
 	if err != nil {
 		return proposals{}, fmt.Errorf("read %s: %w", proposalsFile, err)

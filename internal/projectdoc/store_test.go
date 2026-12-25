@@ -375,3 +375,16 @@ func TestSetTopic_ALinkInsideTheProjectStaysALink(t *testing.T) {
 		t.Error("the file it leads to did not change")
 	}
 }
+
+func TestSetTopic_ALoneCarriageReturnIsALineEnd(t *testing.T) {
+	s, st := openProject(t, nil)
+	for text, want := range map[string]string{"a\r": "a", "a\rb\r\r\nc": "a\nb\n\nc"} {
+		var err error
+		if st, err = s.SetTopic(TopicAbout, text, Write{Hash: st.Hash}); err != nil || st.Doc.Text(TopicAbout) != want {
+			t.Fatalf("%q: %q, %v", text, st.Doc.Text(TopicAbout), err)
+		}
+	}
+	if err := setTopic(s, TopicAbout, "a\r## Stack", Write{Hash: st.Hash}); !errors.Is(err, ErrBreaksTopics) {
+		t.Errorf("a heading after it: %v", err)
+	}
+}

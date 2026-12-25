@@ -203,3 +203,26 @@ func TestParseTOML_AnUnclosedArrayEndsTheFile(t *testing.T) {
 		t.Errorf("got %d entries", len(got))
 	}
 }
+
+func TestDetect_AFileNameIsNoMoreThanAName(t *testing.T) {
+	root := project(t, map[string]string{
+		"requirements, go.mod.txt": "pytest\n", "requirements `x`.txt": "ruff\n",
+	})
+	if got, stack := DetectCommands(root), DetectStack(root, "en", 450); len(got) != 0 || stack != "" {
+		t.Errorf("%+v, %q", got, stack)
+	}
+}
+
+func TestDetect_OneOddFieldDoesNotHideThePackage(t *testing.T) {
+	for _, field := range []string{`"engines": ["node >= 0.8"]`, `"engines": {"node": 20}`, `"dependencies": {"odd": {"a": 1}, "react": "1"}`} {
+		root := project(t, map[string]string{"package.json": `{` + field + `, "scripts": {"dev": {"x": 1}, "start": "s", "test": "t"}}`})
+		want := Commands{{Kind: CommandDev, Lines: []string{"npm run start"}}, {Kind: CommandTest, Lines: []string{"npm run test"}}}
+		if got := DetectCommands(root); !sameCommands(got, want) {
+			t.Errorf("%s: %+v", field, got)
+		}
+		stack := DetectStack(root, "en", 450)
+		if !strings.HasPrefix(stack, "- JavaScript, npm") || strings.Contains(field, "react") != strings.Contains(stack, "react") {
+			t.Errorf("%s: %q", field, stack)
+		}
+	}
+}

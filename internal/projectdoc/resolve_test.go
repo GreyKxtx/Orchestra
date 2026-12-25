@@ -51,3 +51,19 @@ func TestResolveCommands_ADocumentThatCannotBeReadIsAnError(t *testing.T) {
 		t.Errorf("fell back to %+v", got)
 	}
 }
+
+func TestResolveCommands_LinesUnderARowBeatTheBuildFile(t *testing.T) {
+	for under, want := range map[string][]string{"- `make special`": {"make special"}, "ask me": nil} {
+		root := project(t, map[string]string{"go.mod": goMod, FileName: "## Commands\n\n- Tests:\n  " + under + "\n- Check:\n"})
+		got, err := ResolveCommands(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c, _ := got.Of(CommandTest); c.Source != SourceDocument || !slices.Equal(c.Lines, want) {
+			t.Errorf("%q: %+v", under, c)
+		}
+		if c, _ := got.Of(CommandCheck); c.Source != SourceManifest {
+			t.Errorf("a row with nothing under it is written: %+v", c)
+		}
+	}
+}

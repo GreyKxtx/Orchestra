@@ -2,13 +2,11 @@ package projectdoc
 
 import (
 	"bytes"
-	"encoding/json"
 	"go/parser"
 	"go/token"
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -152,8 +150,8 @@ func DetectStack(root, lang string, maxRunes int) string {
 			language = versioned("TypeScript", v)
 		}
 		node := ""
-		if v := p.Engines["node"]; versionRe.MatchString(v) {
-			node = "Node " + v
+		if versionRe.MatchString(p.node) {
+			node = "Node " + p.node
 		}
 		add("package.json", p.direct, language, node, p.manager)
 	}
@@ -312,68 +310,6 @@ func isProgram(root, dir string) bool {
 	return false
 }
 
-type packageJSON struct {
-	Scripts         map[string]string
-	Engines         map[string]string
-	Dependencies    json.RawMessage
-	DevDependencies json.RawMessage
-
-	manager  string
-	direct   []string          // the packages it names, in file order
-	versions map[string]string // of them
-}
-
-func readPackageJSON(root string) (packageJSON, bool) {
-	var p packageJSON
-	text, ok := readManifest(root, "package.json")
-	if !ok || json.Unmarshal([]byte(text), &p) != nil {
-		return p, false
-	}
-	p.versions = map[string]string{}
-	for _, raw := range []json.RawMessage{p.Dependencies, p.DevDependencies} {
-		versions := map[string]string{}
-		if json.Unmarshal(raw, &versions) != nil {
-			continue
-		}
-		// A map forgets the order of the file.
-		dec := json.NewDecoder(bytes.NewReader(raw))
-		for {
-			tok, err := dec.Token()
-			if err != nil {
-				break
-			}
-			name, isString := tok.(string)
-			if !isString {
-				continue
-			}
-			if _, err := dec.Token(); err != nil { // its version
-				break
-			}
-			if _, seen := p.versions[name]; !seen {
-				p.versions[name] = versions[name]
-				p.direct = append(p.direct, name)
-			}
-		}
-	}
-	p.manager = "npm"
-	for _, lock := range [][2]string{
-		{"pnpm-lock.yaml", "pnpm"}, {"yarn.lock", "yarn"}, {"bun.lock", "bun"}, {"bun.lockb", "bun"},
-	} {
-		if isFile(root, lock[0]) {
-			p.manager = lock[1]
-			break
-		}
-	}
-	return p, true
-}
-
-// has reports a script with something in it. What `npm init` writes for "test"
-// only fails.
-func (p packageJSON) has(script string) bool {
-	body := p.Scripts[script]
-	return strings.TrimSpace(body) != "" && !strings.Contains(body, "no test specified")
-}
-
 // makeTargets are the targets a Makefile has rules for.
 func makeTargets(text string) map[string]bool {
 	targets := map[string]bool{}
@@ -392,130 +328,10 @@ func makeTargets(text string) map[string]bool {
 	return targets
 }
 
-// tomlFile is as much of a TOML file as the build files need: its keys by
-// table, in order, with their values as written.
-type tomlFile []tomlEntry
-
-type tomlEntry struct{ table, key, value string }
-
-var tomlTableRe = regexp.MustCompile(`^\[+\s*([^\]]+?)\s*\]+\s*(?:#.*)?$`)
-
-// readTOML reads a file that has at least one of the tables, or any table when
-// none is named; one without them is not what its name says.
-func readTOML(root, name string, tables ...string) (tomlFile, bool) {
-	text, ok := readManifest(root, name)
-	if !ok {
-		return nil, false
-	}
-	t := parseTOML(text)
-	return t, slices.ContainsFunc(t, func(e tomlEntry) bool {
-		return e.key == "" && (len(tables) == 0 || slices.Contains(tables, e.table))
-	})
-}
-
-func parseTOML(text string) tomlFile {
-	var t tomlFile
-	table := ""
-	for text != "" {
-		line, rest, _ := strings.Cut(text, "\n")
-		at := text
-		text = rest
-		line = strings.TrimSpace(line)
-		if line == "" || line[0] == '#' {
-			continue
-		}
-		if m := tomlTableRe.FindStringSubmatch(line); m != nil {
-			table = m[1]
-			t = append(t, tomlEntry{table: table})
-			continue
-		}
-		key, value, ok := strings.Cut(line, "=")
-		if !ok {
-			continue
-		}
-		value = strings.TrimSpace(value)
-		if strings.HasPrefix(value, "[") {
-			at = at[strings.IndexByte(at, '['):]
-			items, end := tomlArray(at)
-			if end < 0 {
-				break // never closed: nothing after it can be told apart
-			}
-			_, text, _ = strings.Cut(at[end:], "\n")
-			value = strings.Join(items, "\n")
-		}
-		t = append(t, tomlEntry{table, strings.Trim(strings.TrimSpace(key), `"'`), value})
-	}
-	return t
-}
-
-// tomlArray reads the strings of the array s starts with and where it ends, -1
-// if it does not.
-func tomlArray(s string) (items []string, end int) {
-	depth := 0
-	for i := 0; i < len(s); i++ {
-		switch c := s[i]; c {
-		case '[':
-			depth++
-		case ']':
-			if depth--; depth == 0 {
-				return items, i
-			}
-		case '#':
-			end := strings.IndexByte(s[i:], '\n')
-			if end < 0 {
-				return items, -1
-			}
-			i += end
-		case '"', '\'':
-			end := strings.IndexByte(s[i+1:], c)
-			if end < 0 {
-				return items, -1
-			}
-			items = append(items, s[i+1:i+1+end])
-			i += end + 1
-		}
-	}
-	return items, -1
-}
-
-func (t tomlFile) value(table, key string) string {
-	for _, e := range t {
-		if e.table == table && e.key == key {
-			return e.value
-		}
-	}
-	return ""
-}
-
-// keys are the names a table gives, as `name = …` or as `[table.name]`.
-func (t tomlFile) keys(table string) []string {
-	var out []string
-	for _, e := range t {
-		switch name, sub := strings.CutPrefix(e.table, table+"."); {
-		case e.table == table && e.key != "":
-			out = append(out, e.key)
-		case sub && e.key == "":
-			out = append(out, strings.Trim(name, `"'`))
-		}
-	}
-	return out
-}
-
-// unquote is a TOML string without its quotes; "" for anything else.
-func unquote(v string) string {
-	if len(v) < 2 || v[0] != '"' && v[0] != '\'' {
-		return ""
-	}
-	s, _, ok := strings.Cut(v[1:], v[:1])
-	if !ok {
-		return ""
-	}
-	return s
-}
-
 type manifest struct{ name, text string }
 
-// pythonFiles are pyproject.toml and the requirements*.txt that are there.
+// pythonFiles are pyproject.toml and the requirements*.txt that are there. The
+// files' names get into Command.From and the document, so only names do.
 func pythonFiles(root string) []manifest {
 	var out []manifest
 	if _, ok := readTOML(root, "pyproject.toml"); ok {
@@ -524,7 +340,7 @@ func pythonFiles(root string) []manifest {
 	}
 	entries, _ := os.ReadDir(root)
 	for _, e := range entries {
-		if n := e.Name(); strings.HasPrefix(n, "requirements") && strings.HasSuffix(n, ".txt") {
+		if n := e.Name(); strings.HasPrefix(n, "requirements") && strings.HasSuffix(n, ".txt") && runNameRe.MatchString(n) {
 			if text, ok := readManifest(root, n); ok {
 				out = append(out, manifest{n, text})
 			}

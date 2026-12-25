@@ -177,7 +177,7 @@ func TestAccept_TopicInTheFileIsCheckedAgain(t *testing.T) {
 
 func TestProposals_BrokenFileIsAnError(t *testing.T) {
 	s, st := openProject(t, nil)
-	for _, text := range []string{"", "{", `{"declined": 1}`} {
+	for _, text := range []string{"", "{", "null", " null\n", `{"declined": 1}`} {
 		writeFile(t, s.root, proposalsFile, text)
 		_, listErr := s.Proposals()
 		_, _, proposeErr := s.Propose(Proposal{Topic: TopicRules, Line: "x"})

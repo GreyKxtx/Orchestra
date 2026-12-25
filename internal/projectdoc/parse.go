@@ -159,10 +159,12 @@ func bodyText(body string) string {
 	return cleanText(b.String())
 }
 
+var lineEnds = strings.NewReplacer("\r\n", "\n", "\r", "\n")
+
 // cleanText gives text "\n" line ends and drops the blank lines around it. The
-// indent of the first line stays: it may be code.
+// indent of the first line stays: it may be code. A lone "\r" is a line end too.
 func cleanText(text string) string {
-	lines := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
+	lines := strings.Split(lineEnds.Replace(text), "\n")
 	for len(lines) > 0 && strings.TrimSpace(lines[0]) == "" {
 		lines = lines[1:]
 	}

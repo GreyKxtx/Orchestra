@@ -11,7 +11,7 @@ import (
 type AdoptRequest struct {
 	From string // "": an empty document; else the name of a file State gave
 	Lang string // of the headings: "ru" or "en"
-	Hash string // of From; for From "", of ORCHESTRA.md ("" when there is none)
+	Hash string // of From; for From "", of ORCHESTRA.md ("" when there is none). A preview does not look at it
 }
 
 // AdoptPreview is what Adopt would do.
@@ -19,18 +19,27 @@ type AdoptPreview struct {
 	Before, After string   // From (for From "", ORCHESTRA.md) and the new ORCHESTRA.md
 	Shadows       []string // what the model reads now and would not any more
 	Moved         []string // headings that become other text, outside the topics
+	// Hash is of Before as it lies on the disk, "" when there is no such file:
+	// the one to adopt with, so that what is written is what was shown.
+	Hash string
 }
 
 // PreviewAdopt shows what Adopt would write and writes nothing.
 func (s *Store) PreviewAdopt(r AdoptRequest) (AdoptPreview, error) {
-	_, p, err := s.planAdopt(r)
+	for _, name := range []string{FileName, documentLock} {
+		if err := fsutil.CheckWriteInWorkspace(s.root, s.path(name)); err != nil {
+			return AdoptPreview{}, err
+		}
+	}
+	_, p, err := s.planAdopt(r, false)
 	return p, err
 }
 
 // Adopt writes the document.
 //
 //   - No document, or the old template: six headings, "Stack" and "Commands"
-//     from the build files.
+//     from the build files. Languages the template names and they do not
+//     stay, first in "Stack".
 //   - From "" while another agent's file is read: six empty headings, so that
 //     file is read on until a person writes the first text.
 //   - A file somebody wrote: all its text stays, known topics where they are;
@@ -45,7 +54,7 @@ func (s *Store) Adopt(r AdoptRequest) (State, error) {
 		return State{}, err
 	}
 	defer release()
-	d, _, err := s.planAdopt(r)
+	d, _, err := s.planAdopt(r, true)
 	if err != nil {
 		return State{}, err
 	}
@@ -55,7 +64,7 @@ func (s *Store) Adopt(r AdoptRequest) (State, error) {
 	return s.Read()
 }
 
-func (s *Store) planAdopt(r AdoptRequest) (Document, AdoptPreview, error) {
+func (s *Store) planAdopt(r AdoptRequest, checkHash bool) (Document, AdoptPreview, error) {
 	fail := func(err error) (Document, AdoptPreview, error) { return Document{}, AdoptPreview{}, err }
 	own, exists, err := s.readOwn()
 	if err != nil {
@@ -69,10 +78,10 @@ func (s *Store) planAdopt(r AdoptRequest) (Document, AdoptPreview, error) {
 	}
 	hasText := st.Kind == KindHandwritten || st.Kind == KindAdopted && !st.Doc.Empty()
 
-	from := source{r.From, own}
+	from, hash := source{r.From, own}, ownHash
 	switch {
 	case r.From == "" || r.From == FileName:
-		if r.Hash != ownHash || r.From == FileName && !exists {
+		if checkHash && r.Hash != hash || r.From == FileName && !exists {
 			return fail(ErrStale)
 		}
 		if r.From == "" && hasText {
@@ -87,9 +96,10 @@ func (s *Store) planAdopt(r AdoptRequest) (Document, AdoptPreview, error) {
 			return fail(ErrStale)
 		}
 		from = others[i]
-		// Beside an ORCHESTRA.md without text State.Hash is of that file, and
-		// it is the only one the caller can have.
-		if r.Hash != fsutil.ComputeSHA256(from.data) && (!exists || r.Hash != ownHash) {
+		// State.Hash may be of an ORCHESTRA.md without text and says nothing of
+		// this file; the preview's hash does.
+		hash = fsutil.ComputeSHA256(from.data)
+		if checkHash && r.Hash != hash {
 			return fail(ErrStale)
 		}
 	default:
@@ -104,10 +114,12 @@ func (s *Store) planAdopt(r AdoptRequest) (Document, AdoptPreview, error) {
 		}
 	case st.File != "" && st.File != FileName:
 		d = blank(r.Lang)
+	case st.Kind == KindTemplate:
+		d = newDocument(s.root, r.Lang, templateLanguages(own))
 	default:
 		d = New(s.root, r.Lang)
 	}
-	p := AdoptPreview{Before: string(from.data), After: string(d.Bytes())}
+	p := AdoptPreview{Hash: hash, Before: string(from.data), After: string(d.Bytes())}
 	if st.File != "" && st.File != FileName && !d.Empty() {
 		p.Shadows = []string{st.File}
 	}

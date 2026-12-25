@@ -44,9 +44,12 @@ const (
 type Command struct {
 	Kind   CommandKind
 	Lines  []string // the commands in order, each out of its own backticks; empty: nothing to run
-	Text   string   // the document's row after the colon, as written; empty for a build file's
+	Text   string   // the document's row after the colon, or the lines under it as one; empty for a build file's
 	Source CommandSource
-	From   string // the file it is from; several build files are listed with ", "
+	// From is the file it is from. Commands of one kind out of several build
+	// files name them all, as "go.mod, package.json": split it by ", " to open
+	// them. No name in it has a comma, a space or a line break.
+	From string
 }
 
 // Key is a print of the command's text (Kind and Lines) and of nothing else:
@@ -75,27 +78,105 @@ func (cs Commands) Of(kind CommandKind) (Command, bool) {
 var commandRowRe = regexp.MustCompile(`^\s*(?:(?:[-*+]|\d{1,9}[.)])\s+)?([^:]+):(.*)$`)
 
 // ParseCommands reads the body of the topic "Commands"; from is the file it
-// stands in. Of two rows of a kind the first counts, and a row with nothing
-// after its colon is not written yet.
+// stands in. Of two rows of a kind the first counts.
+//
+// A row with nothing after its colon has its commands on the deeper-indented
+// lines under it. Those lines make it written even if no command is in them:
+// a build file's would take its place otherwise. With none it is not written.
 func ParseCommands(text, from string) Commands {
-	var found Commands
-	var f fence
+	type row struct {
+		indent int
+		kind   CommandKind
+		at     int // in found, -1 until a line under the row is seen
+		taken  bool
+	}
+	var (
+		found        Commands
+		open         []row // rows the line may stand under, the deepest last
+		outer, under fence // code blocks of the text; of the lines under a row
+	)
 	for _, raw := range splitLines(text) {
 		line := lineText(raw)
-		if f.step(line) {
+		code := outer.step(line)
+		if strings.TrimSpace(line) == "" {
 			continue
 		}
-		m := commandRowRe.FindStringSubmatch(line)
-		if m == nil {
+		indent := indentOf(line)
+		for len(open) > 0 && indent <= open[len(open)-1].indent {
+			open, under = open[:len(open)-1], fence{}
+		}
+		inBlock, edge := false, false
+		if len(open) > 0 {
+			was := under.mark
+			inBlock = under.step(strings.TrimLeft(line, " \t"))
+			edge = inBlock && (was == "" || under.mark == "")
+		}
+		if !code && !inBlock {
+			if kind, value := commandRow(line); kind != "" {
+				_, dup := found.Of(kind)
+				r := row{indent: indent, kind: kind, at: -1, taken: dup || value != ""}
+				if value != "" && !dup {
+					found = append(found, Command{Kind: kind, Lines: codeSpans(value), Text: value, Source: SourceDocument, From: from})
+				}
+				open, under = append(open, r), fence{}
+				continue
+			}
+		}
+		if len(open) == 0 {
 			continue
 		}
-		kind, value := commandKind(strings.TrimSpace(m[1])), strings.TrimSpace(m[2])
-		if _, dup := found.Of(kind); kind == "" || value == "" || dup {
+		r := &open[len(open)-1]
+		if r.at < 0 && !r.taken {
+			// A row of the same kind may have been read since.
+			if _, r.taken = found.Of(r.kind); !r.taken {
+				r.at = len(found)
+				found = append(found, Command{Kind: r.kind, Source: SourceDocument, From: from})
+			}
+		}
+		if r.taken {
 			continue
 		}
-		found = append(found, Command{Kind: kind, Lines: codeSpans(value), Text: value, Source: SourceDocument, From: from})
+		c := &found[r.at]
+		if !edge {
+			c.Text = join(" ", c.Text, oneLine(line))
+		}
+		if !code && !inBlock {
+			c.Lines = append(c.Lines, codeSpans(line)...)
+		}
 	}
 	return found.sorted()
+}
+
+// commandRow reads a line as "name: value"; kind is "" for any other line. The
+// name may be bold or italic, with its colon or without.
+func commandRow(line string) (kind CommandKind, value string) {
+	m := commandRowRe.FindStringSubmatch(line)
+	if m == nil {
+		return "", ""
+	}
+	name, value := strings.TrimSpace(m[1]), strings.TrimSpace(m[2])
+	bare := strings.Trim(name, "*_")
+	if strings.HasSuffix(name, bare) && bare != name {
+		value = strings.TrimSpace(strings.TrimLeft(value, "*_")) // the marks close after the colon
+	}
+	return commandKind(strings.TrimSpace(bare)), value
+}
+
+// indentOf is the column a line's text starts at; a tab goes to the next
+// fourth.
+func indentOf(line string) int {
+	n := 0
+	for _, r := range line {
+		switch r {
+		case ' ':
+			n++
+		case '\t':
+			n += 4 - n%4
+		default:
+			return n
+		}
+	}
+	return n
 }
 
 func commandKind(name string) CommandKind {

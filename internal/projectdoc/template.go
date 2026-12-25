@@ -25,6 +25,16 @@ const (
 // there is a person's.
 var languagesRe = regexp.MustCompile(`^(?: [\w+#.-]+(?:, [\w+#.-]+)*)?$`)
 
+// templateLanguages are the names on the languages line of an old template.
+func templateLanguages(data []byte) []string {
+	for _, line := range templateLines(string(data)) {
+		if langs, ok := strings.CutPrefix(line, languagesLine); ok && langs != "" {
+			return strings.Split(strings.TrimSpace(langs), ", ")
+		}
+	}
+	return nil
+}
+
 func isOldTemplate(data []byte) bool {
 	got := templateLines(string(data))
 	for _, old := range []string{oldTemplate1, oldTemplate2} {

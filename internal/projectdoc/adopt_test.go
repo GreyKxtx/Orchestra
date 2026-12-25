@@ -2,6 +2,7 @@ package projectdoc
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -51,8 +52,16 @@ func TestAdopt_AnEmptyDocumentLeavesTheOtherFileRead(t *testing.T) {
 	if err != nil || st.File != "CLAUDE.md" || st.Replaces != "CLAUDE.md" || !st.Doc.Empty() {
 		t.Fatalf("%+v, %v", st, err)
 	}
-	// From here the only hash the window has is that of the empty document.
-	st, err = s.Adopt(AdoptRequest{From: "CLAUDE.md", Lang: "en", Hash: st.Hash})
+	r := AdoptRequest{From: "CLAUDE.md", Lang: "en", Hash: st.Hash}
+	if err := unchanged(t, s, func() error { _, err := s.Adopt(r); return err }); !errors.Is(err, ErrStale) {
+		t.Errorf("the hash of another file was taken: %v", err)
+	}
+	// The preview asks for no hash and gives the one to adopt with.
+	if p, err = s.PreviewAdopt(r); err != nil || p.Hash != hash("Theirs.") {
+		t.Fatalf("%+v, %v", p, err)
+	}
+	r.Hash = p.Hash
+	st, err = s.Adopt(r)
 	if err != nil || st.File != FileName || st.Doc.Rest() != "Theirs." {
 		t.Errorf("%+v, %v", st, err)
 	}
@@ -175,4 +184,95 @@ func TestAdopt_StaleSourceIsRefused(t *testing.T) {
 			t.Errorf("%+v: %v", r, err)
 		}
 	}
+}
+
+func TestAdopt_ASourceChangedSinceThePreviewIsRefused(t *testing.T) {
+	s, _ := openProject(t, map[string]string{"CLAUDE.md": "seen"})
+	r := AdoptRequest{From: "CLAUDE.md", Lang: "en"}
+	p, err := s.PreviewAdopt(r)
+	if err != nil || !strings.Contains(p.After, "seen") {
+		t.Fatalf("%+v, %v", p, err)
+	}
+	writeFile(t, s.root, "CLAUDE.md", "never seen")
+	st, err := s.Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, h := range []string{p.Hash, st.Hash, ""} {
+		r.Hash = h
+		if err := unchanged(t, s, func() error { _, err := s.Adopt(r); return err }); !errors.Is(err, ErrStale) {
+			t.Errorf("%q: %v", h, err)
+		}
+	}
+}
+
+func TestAdopt_KeepsTheTemplatesLanguages(t *testing.T) {
+	// 450 letters: "- " and 64 names of five with ", " between them.
+	var many []string
+	for i := range 100 {
+		many = append(many, fmt.Sprintf("l%04d", i))
+	}
+	for name, tc := range map[string]struct {
+		langs string
+		files map[string]string
+		want  string
+	}{
+		"no build file":               {"java, ruby", nil, "- java, ruby"},
+		"one is found":                {"go, typescript", map[string]string{"go.mod": goMod, "web/app.ts": "x"}, "- typescript\n- Go 1.26.0"},
+		"all are found":               {"go", map[string]string{"go.mod": goMod}, "- Go 1.26.0"},
+		"more than there is room for": {strings.Join(many, ", "), nil, "- " + strings.Join(many[:64], ", ")},
+	} {
+		text := strings.Replace(oldTemplate2, languagesField, " "+tc.langs, 1)
+		files := map[string]string{FileName: text}
+		for f, body := range tc.files {
+			files[f] = body
+		}
+		for _, from := range []string{"", FileName} {
+			st, err := Open(project(t, files)).Adopt(AdoptRequest{From: from, Lang: "en", Hash: hash(text)})
+			if err != nil || st.Doc.Text(TopicStack) != tc.want {
+				t.Errorf("%s: %q, %v", name, st.Doc.Text(TopicStack), err)
+			}
+		}
+	}
+}
+
+func TestPreviewAdopt_RefusesWhatAdoptCannotWrite(t *testing.T) {
+	s := Open(t.TempDir())
+	if err := os.Symlink(filepath.Join(t.TempDir(), "gone"), filepath.Join(s.root, FileName)); err != nil {
+		t.Skipf("cannot make a file symlink here: %v", err)
+	}
+	if _, err := s.PreviewAdopt(AdoptRequest{Lang: "en"}); err == nil {
+		t.Error("shows a document that cannot be written")
+	}
+}
+
+func FuzzAdoptText(f *testing.F) {
+	for _, data := range examples(f) {
+		f.Add(data)
+	}
+	for _, s := range []string{"0\r", "a\r\r\n## Stack\r", "x\r## About\n\ry", "- ```\r\n  x\r\n\r\n## Stack\r\nGo"} {
+		f.Add([]byte(s))
+	}
+	f.Fuzz(func(t *testing.T, data []byte) {
+		d, err := adoptText(source{FileName, data}, "en")
+		if err != nil {
+			if openFence(string(data)).mark == "" {
+				t.Fatalf("%q is refused: %v", data, err)
+			}
+			return
+		}
+		rest := string(d.Bytes())
+		for _, p := range Parse(data).parts {
+			i := strings.Index(rest, p.raw())
+			if i < 0 {
+				t.Fatalf("%q lost %q: %q", data, p.raw(), d.Bytes())
+			}
+			rest = rest[i+len(p.raw()):]
+		}
+		for _, topic := range Topics {
+			if !d.Has(topic.ID) {
+				t.Fatalf("%q: no %s", data, topic.ID)
+			}
+		}
+	})
 }

@@ -2,6 +2,7 @@ package projectdoc
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -90,5 +91,44 @@ func TestRenderCommands_ReadsBack(t *testing.T) {
 	}
 	if got, want := RenderCommands(cs[:1], "ru"), "- Разработка: `npm run dev`"; got != want {
 		t.Errorf("got %q", got)
+	}
+}
+
+func TestParseCommands_ReadsTheLinesUnderARow(t *testing.T) {
+	for text, want := range map[string]Commands{
+		"- Tests:\n  - `a`\n\n  - `b`, then `c`\n- Check: `d`": {
+			{Kind: CommandTest, Lines: []string{"a", "b", "c"}}, {Kind: CommandCheck, Lines: []string{"d"}}},
+		"Tests:\n\t`a`":              {{Kind: CommandTest, Lines: []string{"a"}}},
+		"- Tests:\n  see the README": {{Kind: CommandTest}},
+		"- Tests:\n  ```sh\n  echo `x`\n  Check: `y`\n  ```\n- Prod: `p`": {
+			{Kind: CommandTest}, {Kind: CommandProd, Lines: []string{"p"}}},
+		"- Tests:\n    ```sh\n    echo `x`\n    Check: `y`\n    ```": {{Kind: CommandTest}},
+		"- Tests:\n- Check:\n\n`x`":                                  nil,
+		"- Demo:\n  - Prod: `p`\n    or `q`":                         {{Kind: CommandProd, Lines: []string{"p"}}},
+		"- Demo:\n  - Prod: `p`\n  - `m`": {
+			{Kind: CommandDemo, Lines: []string{"m"}}, {Kind: CommandProd, Lines: []string{"p"}}},
+		"- Tests:\n- Tests: `a`\n- Tests:\n  - `b`": {{Kind: CommandTest, Lines: []string{"a"}}},
+	} {
+		got := ParseCommands(text, FileName)
+		if !sameCommands(got, want) {
+			t.Errorf("%q: %+v", text, got)
+		}
+		for _, c := range got {
+			if c.Text == "" || strings.Contains(c.Text, "\n") {
+				t.Errorf("%q: text is %q", text, c.Text)
+			}
+		}
+	}
+}
+
+func TestParseCommands_NamesMayBeBoldOrItalic(t *testing.T) {
+	for _, row := range []string{"- **Check:** `c`", "* __Check__: `c`", "*Check*: `c`", "- **_Check:_** `c`", "**Check:**\n  `c`"} {
+		cs := ParseCommands(row, FileName)
+		if c, _ := cs.Of(CommandCheck); !slices.Equal(c.Lines, []string{"c"}) || c.Text != "`c`" {
+			t.Errorf("%q: %+v", row, cs)
+		}
+	}
+	if cs := ParseCommands("- **Check:**", FileName); len(cs) != 0 {
+		t.Errorf("an empty row is written: %+v", cs)
 	}
 }
