@@ -27,54 +27,18 @@ func IsOrchestraLeadWritablePath(path, assignedPlan string) bool {
 	return ok
 }
 
-// runtimeOwnedFiles and runtimeOwnedDirs are the runtime's own records under
-// .orchestra/ (lower case, see IsRuntimeOwnedPath).
-var (
-	runtimeOwnedFiles = []string{OrchestraStateRelPath, ".orchestra/decisions.md", ".orchestra/decisions.archive.md", ".orchestra/contract/epoch.yaml"}
-	runtimeOwnedDirs  = []string{strings.TrimSuffix(OrchestraDeptsRelDir, "/"), ".orchestra/agency"}
-)
-
-// IsRuntimeOwnedPath reports the runtime's own records under .orchestra/:
-// state.md, the department scratchpads, the decision log, the contract epoch
-// and the agency's inboxes and threads. Each has a tool that keeps its rules
-// (update_working_state, the Question Barrier, contract_freeze, send_message,
-// agent_post); no mode changes them with write, edit, delete, rename or a
-// final patch. Every name a file system takes for the record is the record
-// (fsutil.CanonicalPath).
+// IsRuntimeOwnedPath reports one of the records every project has
+// (BuiltinRecords).
 func IsRuntimeOwnedPath(path string) bool {
-	p := fsutil.CanonicalPath(path)
-	for _, f := range runtimeOwnedFiles {
-		if p == f {
-			return true
-		}
-	}
-	for _, d := range runtimeOwnedDirs {
-		if p == d || strings.HasPrefix(p, d+"/") {
-			return true
-		}
-	}
-	return false
+	_, ok := BuiltinRecords().Owns(path)
+	return ok
 }
 
-// HoldsRuntimeOwnedPath reports a path that is one of the runtime's records or
-// a directory above one: deleting or renaming it takes the records with it.
+// HoldsRuntimeOwnedPath reports a path that is one of those records or a
+// directory above one: deleting or renaming it takes the records with it.
 func HoldsRuntimeOwnedPath(path string) bool {
-	if IsRuntimeOwnedPath(path) {
-		return true
-	}
-	p := fsutil.CanonicalPath(path)
-	if p == "" {
-		return false
-	}
-	if p == "." {
-		return true
-	}
-	for _, f := range append(append([]string(nil), runtimeOwnedFiles...), runtimeOwnedDirs...) {
-		if strings.HasPrefix(f, p+"/") {
-			return true
-		}
-	}
-	return false
+	_, ok := BuiltinRecords().HoldsOwned(path)
+	return ok
 }
 
 // Dept Lead (architecture subagent) L2 surface (spec §6.1): per-dept
