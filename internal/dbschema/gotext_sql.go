@@ -11,6 +11,31 @@ import (
 var sqlStarts = wordSet(`SELECT INSERT UPDATE DELETE REPLACE MERGE WITH VALUES CREATE ALTER DROP RENAME TRUNCATE
 	PRAGMA COMMENT DO BEGIN START SET EXPLAIN COPY ANALYZE GRANT REVOKE ATTACH`)
 
+// blank reports whether a text is white space and comments.
+func blank(s string) bool {
+	if strings.TrimSpace(s) == "" {
+		return true
+	}
+	if t := strings.TrimSpace(s); !strings.HasPrefix(t, "--") && !strings.HasPrefix(t, "/*") {
+		return false
+	}
+	toks, ok := lex(s)
+	return ok && !slices.ContainsFunc(toks, func(t token) bool { return t.kind != comment || executable(t) })
+}
+
+// asks reports whether the first statement is one that more can be put to: a
+// JOIN, a condition. One that makes or changes a table is what it is, wherever
+// its text goes.
+func asks(toks []token) bool {
+	for _, t := range toks {
+		if t.kind == comment || t.text == hole || t.text == ";" || t.is("EXPLAIN") {
+			continue
+		}
+		return t.is("SELECT") || t.is("WITH") || t.is("INSERT") || t.is("REPLACE") || t.is("UPDATE") || t.is("DELETE") || t.is("MERGE") || t.is("VALUES")
+	}
+	return false
+}
+
 // beginsSQL is the first look at a string: whether its first word begins a
 // statement. Comments before it are passed.
 func beginsSQL(s string) bool {
@@ -119,9 +144,36 @@ func likeSQL(toks []token, whole bool) bool {
 	return false
 }
 
+// inSentence reports whether the word at i goes on with another one, or begins
+// or ends what is said about a table. A field called so has signs or words of
+// the language on both sides.
+func inSentence(toks []token, i int) bool {
+	of := func(n int) (token, bool) {
+		if n < 0 || n >= len(toks) {
+			return token{}, false
+		}
+		return toks[n], true
+	}
+	before, some := of(i - 1)
+	after, more := of(i + 1)
+	if some && before.text == "." || more && after.text == "." {
+		return false
+	}
+	speaks := func(t token) bool {
+		return t.kind == word && !t.in(queryWords) && !t.in(betweenWords) && !hasHole(t.text)
+	}
+	return more && speaks(after) || some && i > 1 && speaks(before) || before.is("FROM") || before.is("INTO") || before.is("UPDATE") || before.is("TABLE") || before.is("JOIN")
+}
+
 func statementLikeSQL(toks []token, whole bool) bool {
+	for len(toks) > 0 && toks[0].text == hole {
+		toks = toks[1:] // "%s SELECT …"
+	}
+	if len(toks) == 0 {
+		return false
+	}
 	for i, t := range toks {
-		if t.in(english) && (i == 0 || toks[i-1].text != ".") && (i+1 == len(toks) || toks[i+1].text != ".") {
+		if t.in(english) && inSentence(toks, i) {
 			return false
 		}
 	}
@@ -330,6 +382,8 @@ func selectLikeSQL(c *cursor, loud, whole bool) bool {
 	for i := c.i; i < len(c.toks); i++ {
 		t := c.toks[i]
 		switch {
+		case t.text == hole:
+			run = 0 // whatever it is, no name in a row with those before it
 		case t.in(queryWords), t.in(betweenWords):
 			run = 0
 			if t.is("FROM") && depth == 0 && from < 0 {

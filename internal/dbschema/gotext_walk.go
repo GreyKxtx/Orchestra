@@ -19,6 +19,8 @@ type goReader struct {
 	packages map[string]string        // the imported ones, by the name they have here
 	numbers  map[string]*ast.BasicLit // the whole numbers among this file's constants
 	joined   map[string]bool          // see goFile.Joined
+	passed   map[string]bool          // see goFile.Passed
+	versions map[versionNumber]bool   // those that are in out
 	used     int                      // of maxConstUse
 
 	// Of the declaration being read.
@@ -44,6 +46,8 @@ type scope struct {
 	declared map[string]bool
 	consts   map[string]ast.Expr // declared here once, as a constant
 	joined   map[string]bool     // put together with other text
+	passed   map[string]bool     // given to what is not known, see fate
+	fates    map[ast.Expr]fate
 }
 
 func (r *goReader) declaration(d ast.Decl) {
@@ -111,7 +115,7 @@ func typeName(e ast.Expr) string {
 // package knows it by.
 func (r *goReader) body(n ast.Node, name string) {
 	r.names, r.marks = map[ast.Expr]string{}, map[ast.Expr]mark{}
-	r.scope = r.scopeOf(n)
+	r.scope = r.scopeOf(n, name)
 	r.number = versionReader{names: map[string]bool{}}
 	if e, ok := n.(ast.Expr); ok {
 		r.names[e] = name
@@ -131,30 +135,88 @@ func (r *goReader) body(n ast.Node, name string) {
 	}
 }
 
+// fate is what becomes of a value. The zero one is that it stays as it is: it
+// is run, shown, or compared with.
+type fate struct {
+	how fateKind
+	// names is the variables, fields and functions it is given to. One that is
+	// no variable of the declaration for certain has a "." before it.
+	names []string
+	// more is said of a call when another one goes on with what it gives back:
+	// db.Raw("…").Joins("…").
+	more bool
+}
+
+type fateKind int
+
+const (
+	kept   fateKind = iota
+	passed          // it goes where it is not followed: a pointer, a buffer, a function that is not known
+	joined          // it is put together with other text
+)
+
+const maxFateNames = 4
+
+// also is the fate with one more name.
+func (f fate) also(name string) fate {
+	switch {
+	case name == "" || name == "." || name == "_":
+	case len(f.names) == maxFateNames:
+		f.how = max(f.how, passed)
+	default:
+		f.names = append(f.names[:len(f.names):len(f.names)], name)
+	}
+	return f
+}
+
+func (f fate) nothing() bool { return f.how == kept && len(f.names) == 0 && !f.more }
+
 // scopeOf goes over a declaration once before it is read: what is put to a
-// text further down matters to the text above.
-func (r *goReader) scopeOf(n ast.Node) scope {
-	s := scope{declared: map[string]bool{}, consts: map[string]ast.Expr{}, joined: map[string]bool{}}
+// text further down matters to the text above. name is what the package knows
+// the declaration by.
+func (r *goReader) scopeOf(n ast.Node, name string) scope {
+	s := scope{
+		declared: map[string]bool{}, consts: map[string]ast.Expr{}, joined: map[string]bool{}, passed: map[string]bool{}, fates: map[ast.Expr]fate{},
+	}
+	r.scope = s
 	declare := func(e ast.Expr) {
 		if id, ok := e.(*ast.Ident); ok && id != nil {
 			delete(s.consts, id.Name)
 			s.declared[id.Name] = true
 		}
 	}
-	join := func(e ast.Expr) {
-		if name := givenName(e); name != "" {
-			s.joined[name] = true
+	mark := func(name string, how fateKind) {
+		if name != "" && how != kept {
+			if s.passed[name] = true; how == joined {
+				s.joined[name] = true
+			}
 		}
 	}
+	given := map[string][]string{} // by the name a value is given to, those it had before
+	lits, deepest := []bool{}, 1   // functions inside functions
+	if e, ok := n.(ast.Expr); ok {
+		s.fates[e] = fate{names: []string{"." + name}}
+	} else {
+		deepest = 0
+	}
+	depth := 0
 	ast.Inspect(n, func(n ast.Node) bool {
+		if n == nil {
+			if lits[len(lits)-1] {
+				depth--
+			}
+			lits = lits[:len(lits)-1]
+			return true
+		}
+		_, lit := n.(*ast.FuncLit)
+		if lits = append(lits, lit); lit {
+			depth++
+		}
 		switch n := n.(type) {
 		case *ast.AssignStmt:
-			for _, e := range n.Lhs {
-				if n.Tok == gotoken.DEFINE {
+			if n.Tok == gotoken.DEFINE {
+				for _, e := range n.Lhs {
 					declare(e)
-				} else if n.Tok == gotoken.ADD_ASSIGN {
-					join(e)
-					join(n.Rhs[0])
 				}
 			}
 		case *ast.RangeStmt:
@@ -179,28 +241,237 @@ func (r *goReader) scopeOf(n ast.Node) scope {
 					}
 				}
 			}
-		case *ast.BinaryExpr:
-			if n.Op == gotoken.ADD && !isLabel(n.X) {
-				join(n.X)
-				join(n.Y)
+		}
+		if ret, ok := n.(*ast.ReturnStmt); ok {
+			f := fate{names: []string{"." + name}}
+			if depth > deepest {
+				f = fate{how: passed}
 			}
-		case *ast.CallExpr:
-			// strings.ReplaceAll(q, "word", x) has a word for people nowhere.
-			pkg, _ := r.calls(n)
-			if r.builds(n) && !(pkg == "fmt" && slices.ContainsFunc(n.Args[:min(2, len(n.Args))], isLabel)) {
-				for _, a := range n.Args {
-					join(a)
+			for _, e := range ret.Results {
+				s.fates[e] = f
+			}
+		} else {
+			r.hand(n, s.fates)
+		}
+		e, ok := n.(ast.Expr)
+		if !ok {
+			return true
+		}
+		f := s.fates[e]
+		if f.nothing() {
+			return true
+		}
+		from := ""
+		switch e := e.(type) {
+		case *ast.Ident:
+			from = e.Name
+		case *ast.SelectorExpr:
+			if id, ok := e.X.(*ast.Ident); ok {
+				if r.packages[id.Name] != "" && !s.declared[id.Name] {
+					return true
+				}
+				if s.declared[id.Name] { // c.sql, of a c that is one of a list
+					mark(id.Name, f.how)
 				}
 			}
+			from = "." + e.Sel.Name
+		}
+		if from == "" || from == "nil" || from == "true" || from == "false" {
+			return true
+		}
+		mark(from, f.how)
+		for _, to := range f.names {
+			given[to] = append(given[to], from)
 		}
 		return true
 	})
-	for name := range s.joined {
+	// What is given on has the fate of what it was given to. That of a name
+	// from outside is not known here.
+	for to, froms := range given {
+		if !s.declared[to] {
+			for _, from := range froms {
+				if from != to {
+					mark(from, passed)
+				}
+			}
+		}
+	}
+	for _, names := range []map[string]bool{s.passed, s.joined} {
+		todo := make([]string, 0, len(names))
+		for name := range names {
+			todo = append(todo, name)
+		}
+		for len(todo) > 0 {
+			to := todo[len(todo)-1]
+			todo = todo[:len(todo)-1]
+			for _, from := range given[to] {
+				if !names[from] {
+					names[from] = true
+					todo = append(todo, from)
+				}
+			}
+		}
+	}
+	for name := range s.passed {
 		if !s.declared[name] {
-			r.joined[name] = true
+			outside := strings.TrimPrefix(name, ".")
+			r.passed[outside] = true
+			if s.joined[name] {
+				r.joined[outside] = true
+			}
 		}
 	}
 	return s
+}
+
+// The methods that run a query, or make it ready to be run.
+var runs = map[string]bool{
+	"Query": true, "QueryContext": true, "QueryRow": true, "QueryRowContext": true, "Exec": true, "ExecContext": true,
+	"Prepare": true, "PrepareContext": true, "Queryx": true, "QueryxContext": true, "QueryRowx": true, "QueryRowxContext": true,
+	"NamedExec": true, "NamedExecContext": true, "NamedQuery": true, "NamedQueryContext": true, "PrepareNamed": true, "PrepareNamedContext": true,
+	"Preparex": true, "PreparexContext": true, "MustExec": true, "MustExecContext": true, "Get": true, "GetContext": true,
+	"Select": true, "SelectContext": true, "Queue": true, "Raw": true,
+}
+
+// What can follow such a call and adds nothing to the query.
+var reads = map[string]bool{
+	"Scan": true, "ScanContext": true, "StructScan": true, "MapScan": true, "SliceScan": true, "ScanStruct": true, "Err": true, "Error": true,
+	"Close": true, "Rows": true, "Row": true, "Find": true, "First": true, "Last": true, "Take": true, "Exec": true, "Query": true, "QueryRow": true,
+	"RowsAffected": true, "LastInsertId": true, "All": true, "One": true, "Next": true, "ExecContext": true, "QueryContext": true, "QueryRowContext": true,
+}
+
+// Functions of strings and bytes that look at a text and give no text back.
+var looks = map[string]bool{
+	"Contains": true, "ContainsAny": true, "ContainsRune": true, "HasPrefix": true, "HasSuffix": true, "EqualFold": true, "Equal": true,
+	"Index": true, "IndexByte": true, "IndexAny": true, "LastIndex": true, "Count": true, "Compare": true,
+}
+
+// goesTo is givenName for a fate.
+func goesTo(e ast.Expr) string {
+	name := givenName(e)
+	for {
+		switch t := e.(type) {
+		case *ast.ParenExpr:
+			e = t.X
+			continue
+		case *ast.IndexExpr:
+			e = t.X
+			continue
+		case *ast.SelectorExpr:
+			return "." + name
+		}
+		return name
+	}
+}
+
+// hand writes down the fate of what stands directly in a node. The node's own
+// is written already.
+func (r *goReader) hand(n ast.Node, fates map[ast.Expr]fate) {
+	give := func(e ast.Expr, f fate) {
+		if e != nil && !f.nothing() {
+			fates[e] = f
+		}
+	}
+	switch n := n.(type) {
+	case *ast.AssignStmt:
+		for i, e := range n.Rhs {
+			switch {
+			case n.Tok == gotoken.ADD_ASSIGN:
+				give(e, fate{how: joined})
+				give(n.Lhs[0], fate{how: joined})
+			case len(n.Lhs) == len(n.Rhs):
+				give(e, fate{}.also(goesTo(n.Lhs[i])))
+			}
+		}
+	case *ast.ValueSpec:
+		for i, e := range n.Values {
+			if i < len(n.Names) {
+				give(e, fate{}.also(n.Names[i].Name))
+			}
+		}
+	case *ast.RangeStmt:
+		if n.Value != nil {
+			give(n.X, fate{}.also(goesTo(n.Value)))
+		}
+	case *ast.SendStmt:
+		give(n.Value, fate{how: passed})
+	case *ast.ParenExpr:
+		give(n.X, fates[n])
+	case *ast.IndexExpr:
+		give(n.X, fates[n])
+	case *ast.SliceExpr:
+		give(n.X, fate{how: passed})
+	case *ast.TypeAssertExpr:
+		give(n.X, fate{how: passed})
+	case *ast.UnaryExpr:
+		if n.Op == gotoken.AND {
+			if _, ok := n.X.(*ast.CompositeLit); ok {
+				give(n.X, fates[n])
+			} else {
+				give(n.X, fate{how: passed})
+			}
+		}
+	case *ast.CompositeLit:
+		for _, e := range n.Elts {
+			give(e, fates[n])
+		}
+	case *ast.KeyValueExpr:
+		give(n.Value, fates[n].also("."+givenName(n.Key)))
+	case *ast.BinaryExpr:
+		if n.Op == gotoken.ADD && !isLabel(n.X) {
+			give(n.X, fate{how: joined})
+			give(n.Y, fate{how: joined})
+		}
+	case *ast.SelectorExpr:
+		if _, ok := n.X.(*ast.CallExpr); ok && !reads[n.Sel.Name] {
+			give(n.X, fate{more: true})
+		}
+	case *ast.CallExpr:
+		r.handOver(n, fates[n], give)
+	}
+}
+
+// handOver is hand for the arguments of a call. f is the fate of what it gives
+// back.
+func (r *goReader) handOver(n *ast.CallExpr, f fate, give func(ast.Expr, fate)) {
+	pkg, name := r.calls(n)
+	all := func(f fate) {
+		for _, a := range n.Args {
+			give(a, f)
+		}
+	}
+	_, bytes := n.Fun.(*ast.ArrayType)
+	_, method := ast.Unparen(n.Fun).(*ast.SelectorExpr)
+	ofText := pkg == "strings" || pkg == "bytes"
+	switch {
+	case bytes, pkg == "" && !method && name == "string", ofText && (strings.HasPrefix(name, "Trim") || strings.HasPrefix(name, "To") || name == "Clone"),
+		method && name == "Rebind":
+		all(f)
+	case pkg == "" && !method && name == "append" && len(n.Args) > 0:
+		if conv, ok := ast.Unparen(n.Args[0]).(*ast.CallExpr); n.Ellipsis.IsValid() || ok && len(conv.Args) == 1 {
+			all(fate{how: joined})
+			return
+		}
+		all(f)
+		for _, a := range n.Args[1:] {
+			give(a, f.also(goesTo(n.Args[0])))
+		}
+	case method && runs[name]:
+		if f.more {
+			all(fate{how: passed})
+		}
+	case r.builds(n):
+		// strings.ReplaceAll(q, "word", x) has a word for people nowhere.
+		if pkg != "fmt" || !slices.ContainsFunc(n.Args[:min(2, len(n.Args))], isLabel) {
+			all(fate{how: joined})
+		}
+	case r.tells(n), ofText && looks[name], pkg == "" && !method && (name == "len" || name == "cap" || name == "make" || name == "new" || name == "delete"):
+	default:
+		all(fate{how: passed})
+		if _, ok := n.Fun.(*ast.FuncLit); !ok {
+			give(n.Fun, f) // list() + x: what the function gives is meant
+		}
+	}
 }
 
 // isLabel reports whether what is put after this text is only shown to a
@@ -219,11 +490,18 @@ func isLabel(e ast.Expr) bool {
 	return !slices.ContainsFunc(strings.Fields(strings.ToUpper(text)), func(w string) bool { return queryWords[w] || betweenWords[w] })
 }
 
-// givenName is the name a value is reached by: q, s.q, q() and s.q().
+// givenName is the name a value is reached by: q, s.q, q(), s.q() and q[0].
 func givenName(e ast.Expr) string {
 	e = ast.Unparen(e)
 	if call, ok := e.(*ast.CallExpr); ok {
 		e = ast.Unparen(call.Fun)
+	}
+	for {
+		at, ok := e.(*ast.IndexExpr)
+		if !ok {
+			break
+		}
+		e = ast.Unparen(at.X)
 	}
 	switch e := e.(type) {
 	case *ast.Ident:
@@ -318,7 +596,9 @@ func (r *goReader) node(n ast.Node, name string, stack []ast.Node) {
 			r.names[e] = name
 		}
 	case *ast.KeyValueExpr:
-		r.names[n.Value] = givenName(n.Key)
+		if r.names[n.Value] = givenName(n.Key); r.names[n.Value] == "" {
+			r.inherit(n.Value, n) // of a map: the name of the map
+		}
 	case *ast.CompositeLit:
 		for _, e := range n.Elts {
 			r.inherit(e, n)
@@ -354,7 +634,12 @@ func (r *goReader) call(n *ast.CallExpr) {
 	args := n.Args
 	switch _, format := r.sprintf(n); {
 	case format:
-		// Its text is read with the call, see expr.
+		// The text of the format is read with the call, see expr.
+		if !isLabel(args[0]) {
+			for _, a := range args[1:] {
+				r.marks[a] = built
+			}
+		}
 	case r.tells(n):
 		for _, a := range args {
 			r.marks[a] = prose
@@ -416,11 +701,15 @@ func (r *goReader) expr(e ast.Expr, stack []ast.Node) {
 			}
 		}
 	}
-	if !known || m == prose || !r.beginsSQL(operands) {
+	if !known || m == prose {
 		return
 	}
-	t, holes := r.make(operands)
-	t.Func, t.Whole = r.fn, m != built && len(holes) == 0
+	first, headless := r.beginsSQL(operands)
+	if first < 0 {
+		return
+	}
+	t, holes := r.make(operands[first:])
+	t.Func, t.Whole = r.fn, m != built && len(holes) == 0 && !headless
 	if name := r.names[e]; !r.scope.declared[name] {
 		t.Name = name
 	} else if r.scope.joined[name] {
@@ -438,6 +727,17 @@ func (r *goReader) expr(e ast.Expr, stack []ast.Node) {
 	if !likeSQL(toks, t.Whole) {
 		return
 	}
+	t.asks = asks(toks)
+	f := r.scope.fates[e]
+	lost := f.how == joined || t.asks && f.how == passed
+	for _, name := range f.names {
+		if r.scope.declared[name] {
+			lost = lost || r.scope.joined[name] || t.asks && r.scope.passed[name]
+		} else {
+			t.names = append(t.names, strings.TrimPrefix(name, "."))
+		}
+	}
+	t.Whole = t.Whole && !lost
 	r.out.Texts = append(r.out.Texts, t)
 	r.versionIn(t, toks, holes, stack)
 }
@@ -457,35 +757,48 @@ func (r *goReader) constant(id *ast.Ident) (string, bool) {
 }
 
 // beginsSQL looks at the first text of a chain alone: most strings of a
-// program are something else, and are not read further.
-func (r *goReader) beginsSQL(operands []ast.Expr) bool {
-	for _, o := range operands {
+// program are something else, and are not read further. first is the operand
+// that begins the statement, -1 for none; headless is true when one that is not
+// known stands before it, as a hint or a comment does.
+func (r *goReader) beginsSQL(operands []ast.Expr) (first int, headless bool) {
+	for i, o := range operands {
+		format := false
 		if call, ok := r.sprintf(o); ok {
-			format, _ := chain(call.Args[0])
-			o = format[0]
+			parts, _ := chain(call.Args[0])
+			o, format = parts[0], true
 		}
-		text := ""
+		text, known := "", false
 		switch o := o.(type) {
 		case *ast.BasicLit:
 			v, err := strconv.Unquote(o.Value)
 			if o.Kind != gotoken.STRING || err != nil {
-				return false
+				return -1, false
 			}
-			text = v
+			text, known = v, true
 		case *ast.Ident:
-			v, ok := r.constant(o)
-			if !ok {
-				return false
+			text, known = r.constant(o)
+		}
+		switch {
+		case !known:
+			headless = true
+			continue
+		case blank(text):
+			continue
+		}
+		if format {
+			if verb := verbInText.FindString(strings.TrimSpace(text)); verb != "" {
+				text = strings.TrimSpace(text)[len(verb):] // "%s SELECT …"
 			}
-			text = v
-		default:
-			return false
 		}
-		if strings.TrimSpace(text) != "" {
-			return beginsSQL(text)
+		if !beginsSQL(text) {
+			return -1, false
 		}
+		if headless {
+			return i, true
+		}
+		return 0, false
 	}
-	return false
+	return -1, false
 }
 
 // make puts the text of a chain together.
@@ -608,8 +921,8 @@ func (r *goReader) versionIn(t goText, toks []token, holes []textHole, stack []a
 			r.addVersion(versionNumber{Value: value, At: at})
 			continue
 		}
-		n := slices.IndexFunc(holes, func(h textHole) bool { return h.at == v.start })
-		if v.text == hole && n >= 0 && holes[n].expr != nil {
+		n, found := slices.BinarySearchFunc(holes, v.start, func(h textHole, at int) int { return h.at - at })
+		if v.text == hole && found && holes[n].expr != nil {
 			r.addVersion(r.versionOf(holes[n].expr))
 		} else {
 			r.addVersion(versionNumber{Value: -1, At: at})
@@ -618,7 +931,8 @@ func (r *goReader) versionIn(t goText, toks []token, holes []textHole, stack []a
 }
 
 func (r *goReader) addVersion(v versionNumber) {
-	if v.Value != 0 && !slices.Contains(r.out.Versions, v) {
+	if v.Value != 0 && !r.versions[v] {
+		r.versions[v] = true
 		r.out.Versions = append(r.out.Versions, v)
 	}
 }

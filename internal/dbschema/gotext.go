@@ -25,10 +25,12 @@ type goText struct {
 	Func  string // the function around it, "Type.Method" for a method, "" for none
 	// Name is what gives the text to the rest of the package: a constant, a
 	// variable, a field, a function that returns it. See goFile.Joined.
-	Name string
-	Line int
-	raw  bool
-	at   []int // offset in the file of every byte of SQL, and one past the last
+	Name  string
+	Line  int
+	raw   bool
+	at    []int    // offset in the file of every byte of SQL, and one past the last
+	names []string // where else it is given to: a map, a list
+	asks  bool     // more can be put to it and it stays a statement, see asks
 	// at alone does not tell the end of a literal from an escape, nor a byte of
 	// the file from one of a constant: those all stand where the constant is named.
 	parts []textPart
@@ -54,6 +56,11 @@ type goFile struct {
 	// declare in a function: a text of that Name in another file of the package
 	// is only a part of a query, although its own file cannot know.
 	Joined []string
+	// Passed names, in the same way, what this file gives to something that is
+	// not followed: a pointer, a function that is not known. A query of that
+	// name may be continued there, so it is not Whole either; a statement that
+	// makes or changes a table is. Those of Joined are among them.
+	Passed []string
 }
 
 // columnList is a composite literal whose elements begin with {"table",
@@ -271,7 +278,8 @@ func readGo(path string, src []byte, consts map[string]string) (goFile, error) {
 	r := &goReader{
 		path: path, src: src, file: fset.File(f.FileStart), consts: consts,
 		out:      goFile{Package: f.Name.Name},
-		packages: map[string]string{}, numbers: map[string]*ast.BasicLit{}, joined: map[string]bool{},
+		packages: map[string]string{}, numbers: map[string]*ast.BasicLit{}, joined: map[string]bool{}, passed: map[string]bool{},
+		versions: map[versionNumber]bool{},
 	}
 	r.lines = r.file.Lines()
 	for _, imp := range f.Imports {
@@ -305,14 +313,21 @@ func readGo(path string, src []byte, consts map[string]string) (goFile, error) {
 		r.declaration(d)
 	}
 	for i := range r.out.Texts {
-		if t := &r.out.Texts[i]; r.joined[t.Name] {
-			t.Whole = false
+		t := &r.out.Texts[i]
+		for _, name := range append(t.names, t.Name) {
+			if r.joined[name] || t.asks && r.passed[name] {
+				t.Whole = false
+			}
 		}
 	}
 	for name := range r.joined {
 		r.out.Joined = append(r.out.Joined, name)
 	}
 	slices.Sort(r.out.Joined)
+	for name := range r.passed {
+		r.out.Passed = append(r.out.Passed, name)
+	}
+	slices.Sort(r.out.Passed)
 	return r.out, nil
 }
 

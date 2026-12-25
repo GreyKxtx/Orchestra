@@ -178,30 +178,69 @@ func TestGoText_ConcatenationAndSprintf(t *testing.T) {
 		{"literals", `var q = "SELECT id " + "FROM users"`, "SELECT id FROM users", true},
 		{"constants", `var q = "SELECT id FROM " + table + where`, "SELECT id FROM users WHERE id = ?", true},
 		{"a constant first", `var q = selectAll + where`, "SELECT * FROM users WHERE id = ?", true},
-		{"a variable", `func f(x string) { run("SELECT id FROM " + x + " WHERE id = ?") }`, "SELECT id FROM … WHERE id = ?", false},
-		{"a part of a name", `func f(x string) { run("SELECT id FROM user_" + x) }`, "SELECT id FROM user_…", false},
-		{"Sprintf", `func f(x string) { run(fmt.Sprintf("SELECT id FROM %s WHERE a LIKE 'x%%' LIMIT %[2]d", x, 5)) }`,
+		{"a variable", `func f(x string) { db.Exec("SELECT id FROM " + x + " WHERE id = ?") }`, "SELECT id FROM … WHERE id = ?", false},
+		{"a part of a name", `func f(x string) { db.Exec("SELECT id FROM user_" + x) }`, "SELECT id FROM user_…", false},
+		{"Sprintf", `func f(x string) { db.Exec(fmt.Sprintf("SELECT id FROM %s WHERE a LIKE 'x%%' LIMIT %[2]d", x, 5)) }`,
 			"SELECT id FROM … WHERE a LIKE 'x%' LIMIT …", false},
-		{"Sprintf with nothing put in", `func f() { run(fmt.Sprintf("SELECT id FROM users")) }`, "SELECT id FROM users", true},
-		{"Sprintf in a chain", `func f(n int) { run("SELECT id FROM users " + fmt.Sprintf("LIMIT %d", n)) }`, "SELECT id FROM users LIMIT …", false},
+		{"Sprintf with nothing put in", `func f() { db.Exec(fmt.Sprintf("SELECT id FROM users")) }`, "SELECT id FROM users", true},
+		{"Sprintf in a chain", `func f(n int) { db.Exec("SELECT id FROM users " + fmt.Sprintf("LIMIT %d", n)) }`, "SELECT id FROM users LIMIT …", false},
 		{"a Builder", `func f() { var b strings.Builder; b.WriteString("SELECT id FROM users") }`, "SELECT id FROM users", false},
-		{"put to later", `func f(x bool) { q := "SELECT id FROM users"; if x { q += " JOIN a ON a.id = users.id" }; run(q) }`, "SELECT id FROM users", false},
-		{"put to in another call", `func f(x string) { q := "SELECT id FROM users"; run(q + x) }`, "SELECT id FROM users", false},
-		{"pieces for Join", `func f() { p := []string{"SELECT id FROM users"}; run(strings.Join(p, " ")) }`, "SELECT id FROM users", false},
-		{"only shown", `func f() { q := "SELECT id FROM users"; run(q); note("query: " + q); note(fmt.Sprintf("ran %s", q)) }`, "SELECT id FROM users", true},
-		{"a word of it replaced", `func f(x string) { q := "SELECT id FROM users ORDER BY order_col"; run(strings.ReplaceAll(q, "order_col", x)) }`, "SELECT id FROM users ORDER BY order_col", false},
-		{"put into brackets", `func f() { q := "SELECT 1 FROM posts WHERE user_id = u.email"; w := "EXISTS (" + q + ")"; run(w) }`, "SELECT 1 FROM posts WHERE user_id = u.email", false},
-		{"put into brackets by Sprintf", `func f() { q := "SELECT 1 FROM posts WHERE user_id = u.email"; run(fmt.Sprintf("EXISTS (%s)", q)) }`, "SELECT 1 FROM posts WHERE user_id = u.email", false},
-		{"compared with", `func f() { q := "SELECT 1 FROM posts WHERE user_id = u.email"; run("u.id = " + q) }`, "SELECT 1 FROM posts WHERE user_id = u.email", false},
+		{"put to later", `func f(x bool) { q := "SELECT id FROM users"; if x { q += " JOIN a ON a.id = users.id" }; db.Exec(q) }`, "SELECT id FROM users", false},
+		{"put to in another call", `func f(x string) { q := "SELECT id FROM users"; db.Exec(q + x) }`, "SELECT id FROM users", false},
+		{"pieces for Join", `func f() { p := []string{"SELECT id FROM users"}; db.Exec(strings.Join(p, " ")) }`, "SELECT id FROM users", false},
+		{"only shown", `func f() { q := "SELECT id FROM users"; db.Exec(q); note("query: " + q); note(fmt.Sprintf("ran %s", q)) }`, "SELECT id FROM users", true},
+		{"a word of it replaced", `func f(x string) { q := "SELECT id FROM users ORDER BY order_col"; db.Exec(strings.ReplaceAll(q, "order_col", x)) }`, "SELECT id FROM users ORDER BY order_col", false},
+		{"put into brackets", `func f() { q := "SELECT 1 FROM posts WHERE user_id = u.email"; w := "EXISTS (" + q + ")"; db.Exec(w) }`, "SELECT 1 FROM posts WHERE user_id = u.email", false},
+		{"put into brackets by Sprintf", `func f() { q := "SELECT 1 FROM posts WHERE user_id = u.email"; db.Exec(fmt.Sprintf("EXISTS (%s)", q)) }`, "SELECT 1 FROM posts WHERE user_id = u.email", false},
+		{"compared with", `func f() { q := "SELECT 1 FROM posts WHERE user_id = u.email"; db.Exec("u.id = " + q) }`, "SELECT 1 FROM posts WHERE user_id = u.email", false},
 		{"run where its error is told", `func f() { log.Fatal(db.Exec("ALTER TABLE users ADD COLUMN x int")) }`, "ALTER TABLE users ADD COLUMN x int", true},
 		{"a format kept apart", `const q = "SELECT id FROM %s WHERE d = strftime('%s', a) AND b % size = 0"`,
 			"SELECT id FROM … WHERE d = strftime('%s', a) AND b % size = 0", false},
 		{"a quoted name filled in", "const q = ~SELECT id FROM \"%s\" WHERE id = 1~", `SELECT id FROM "…" WHERE id = 1`, false},
 		{"a template", "const q = ~SELECT id FROM {{.Table}} WHERE id = {id}~", "SELECT id FROM … WHERE id = …", false},
-		{"a parameter with the name of a constant", `func f(table string) { run("SELECT id FROM " + table) }`, "SELECT id FROM …", false},
-		{"a constant of the function", `func f() { const table = "posts"; run("SELECT id FROM " + table) }`, "SELECT id FROM posts", true},
-		{"a constant of another package", `func f() { run("SELECT id FROM " + strings.Table) }`, "SELECT id FROM …", false},
-		{"bytes", `func f() { run([]byte("SELECT id FROM users")) }`, "SELECT id FROM users", true},
+		{"a parameter with the name of a constant", `func f(table string) { db.Exec("SELECT id FROM " + table) }`, "SELECT id FROM …", false},
+		{"a constant of the function", `func f() { const table = "posts"; db.Exec("SELECT id FROM " + table) }`, "SELECT id FROM posts", true},
+		{"a constant of another package", `func f() { db.Exec("SELECT id FROM " + strings.Table) }`, "SELECT id FROM …", false},
+		// Each of these is continued where the text itself does not show it.
+		{"an argument of a format", `func f(join string) { db.Exec(fmt.Sprintf("%s %s", "SELECT id FROM users", join)) }`, "SELECT id FROM users", false},
+		{"a parameter", `func f() { list("SELECT id FROM users") }
+func list(q string) { db.Exec(q + " JOIN a ON 1") }`, "SELECT id FROM users", false},
+		{"a parameter of many", `func f() { list("SELECT id FROM users", "JOIN a ON 1") }
+func list(q ...string) { db.Exec(strings.Join(q, " ")) }`, "SELECT id FROM users", false},
+		{"one of a map", `func f() { qs := map[string]string{"list": "SELECT id FROM users"}; db.Exec(qs["list"] + " JOIN a ON 1") }`, "SELECT id FROM users", false},
+		{"one of a map of the package", `var qs = map[string]string{"list": "SELECT id FROM users"}
+func f() { db.Exec(qs["list"] + " JOIN a ON 1") }`, "SELECT id FROM users", false},
+		{"one of a list", `func f() { qs := []string{"SELECT id FROM users"}; db.Exec(qs[0] + " JOIN a ON 1") }`, "SELECT id FROM users", false},
+		{"one of a list in turn", `func f() { for _, q := range []string{"SELECT id FROM users"} { db.Exec(q + " JOIN a ON 1") } }`, "SELECT id FROM users", false},
+		{"a field of one of a list", `func f() { cs := []c{{"x", "SELECT id FROM users"}}; for _, c := range cs { db.Exec(c.sql + " JOIN a ON 1") } }`, "SELECT id FROM users", false},
+		{"trimmed and put to", `func f() { q := "SELECT id FROM users"; q = strings.TrimSpace(q) + " JOIN a ON 1"; db.Exec(q) }`, "SELECT id FROM users", false},
+		{"copied and put to", `func f() { q := "SELECT id FROM users"; full := q; full += " JOIN a ON 1"; db.Exec(full) }`, "SELECT id FROM users", false},
+		{"a pointer to it", `func f() { q := "SELECT id FROM users"; add(&q); db.Exec(q) }`, "SELECT id FROM users", false},
+		{"a buffer", `func f() { b := bytes.NewBufferString("SELECT id FROM users"); b.WriteString(x); db.Exec(b.String()) }`, "SELECT id FROM users", false},
+		{"bytes put to", `func f() { db.Exec(string(append([]byte("SELECT id FROM users"), " JOIN a ON 1"...))) }`, "SELECT id FROM users", false},
+		{"a call that goes on", `func f() { db.Raw("SELECT id FROM users").Joins("JOIN a ON 1") }`, "SELECT id FROM users", false},
+		{"given back out of sight", `func f() string { q := "SELECT id FROM users"; return q }`, "SELECT id FROM users", false},
+		{"given to a field", `func f(s *store) { q := "SELECT id FROM users"; s.q = q }`, "SELECT id FROM users", false},
+		{"cut", `func f() { q := "SELECT id FROM users"; db.Exec(q[:9]) }`, "SELECT id FROM users", false},
+		{"sent away", `func f(c chan string) { c <- "SELECT id FROM users" }`, "SELECT id FROM users", false},
+		// And these are not.
+		{"copied and run", `func f() { q := "SELECT id FROM users"; full := strings.TrimSpace(q); db.Exec(full) }`, "SELECT id FROM users", true},
+		{"lists run in turn", `func f() { for _, q := range []string{"SELECT id FROM users"} { if len(q) > 0 { db.Exec(q) } } }`, "SELECT id FROM users", true},
+		{"run inside of another call", `func f() { check(t, db.Exec("SELECT id FROM users")); do(func() error { return db.Exec("SELECT") }) }`, "SELECT id FROM users", true},
+		{"run by a function inside", `func f() { do(func() error { return db.Exec("SELECT id FROM users") }) }`, "SELECT id FROM users", true},
+		{"scanned", `func f() { db.Raw("SELECT id FROM users").Scan(&x) }`, "SELECT id FROM users", true},
+		{"a table made elsewhere", `func f() { migrate(db, "CREATE TABLE users (id int)") }`, "CREATE TABLE users (id int)", true},
+		// What is put in at the end or in the middle does not hide the rest.
+		{"after another name", `func f(tail string) { db.Exec("SELECT u.id FROM users u " + tail) }`, "SELECT u.id FROM users u …", false},
+		{"after another name in a format", `func f(tail string) { db.Exec(fmt.Sprintf("SELECT u.id FROM users u %s", tail)) }`, "SELECT u.id FROM users u …", false},
+		{"after a join", `func f(tail string) { db.Exec("SELECT u.id FROM users u JOIN posts p " + tail) }`, "SELECT u.id FROM users u JOIN posts p …", false},
+		{"after another name in a constant", `const q = "SELECT u.id FROM users u %s"`, "SELECT u.id FROM users u …", false},
+		{"after another name in a template", `const q = "SELECT u.id FROM users u {{.Where}}"`, "SELECT u.id FROM users u …", false},
+		{"between", `func f(where string) { db.Exec("SELECT count(*) FROM users u " + where + " ORDER BY id") }`, "SELECT count(*) FROM users u … ORDER BY id", false},
+		{"before", `func f(hint string) { db.Exec(hint + "SELECT id FROM users") }`, "SELECT id FROM users", false},
+		{"before in a format", `func f(hint string) { db.Exec(fmt.Sprintf("%s SELECT id FROM users", hint)) }`, "… SELECT id FROM users", false},
+		{"a comment before", `func f() { db.Exec("/* x */" + "SELECT id FROM users") }`, "/* x */SELECT id FROM users", true},
+		{"bytes", `func f() { db.Exec([]byte("SELECT id FROM users")) }`, "SELECT id FROM users", true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			got := onlyText(t, goSource(c.body), consts)
@@ -218,7 +257,7 @@ func TestGoText_ConcatenationAndSprintf(t *testing.T) {
 // What stands behind a hole is still where it is.
 func TestGoText_PlacesAfterAHole(t *testing.T) {
 	src := goSource("const q = ~SELECT a FROM %s\r\nWHERE b = %d AND c = 1~\n" +
-		`func f(x string) { run(fmt.Sprintf("SELECT 100%%, b FROM %s WHERE c = " + x + " AND d = 1", x)) }`)
+		`func f(x string) { db.Exec(fmt.Sprintf("SELECT 100%%, b FROM %s WHERE c = " + x + " AND d = 1", x)) }`)
 	f := readGoText(t, src, nil)
 	if len(f.Texts) != 2 {
 		t.Fatalf("texts: %q", sqlOf(f))
@@ -256,11 +295,18 @@ func TestGoText_JoinedNamesReachTheOtherFiles(t *testing.T) {
 	if strings.Join(names, " ") != "base list one" {
 		t.Errorf("names %q", names)
 	}
-	b := readGoText(t, goSource("func f(s store, x string) { base := 1; run(base + 1); run(list() + x); s.one += x }"), nil)
+	b := readGoText(t, goSource("func f(s store, x string) { base := 1; db.Exec(base + 1); db.Exec(list() + x); s.one += x }"), nil)
+	if !slices.Equal(b.Joined, b.Passed) {
+		t.Errorf("passed %q", b.Passed)
+	}
+	c := readGoText(t, goSource("func f() { one := 1; show(one, base); other(s.list); db.Exec(q) }"), nil)
+	if len(c.Joined) > 0 || strings.Join(c.Passed, " ") != "base list" {
+		t.Errorf("joined %q, passed %q", c.Joined, c.Passed)
+	}
 	if strings.Join(b.Joined, " ") != "list one" {
 		t.Errorf("joined %q", b.Joined)
 	}
-	same := onlyText(t, goSource("const base = \"SELECT id FROM users\"\nfunc f(x string) { run(base + x) }"), map[string]string{})
+	same := onlyText(t, goSource("const base = \"SELECT id FROM users\"\nfunc f(x string) { db.Exec(base + x) }"), map[string]string{})
 	if same.Whole {
 		t.Error("a constant that is put together with something further down is said to be whole")
 	}
@@ -269,11 +315,11 @@ func TestGoText_JoinedNamesReachTheOtherFiles(t *testing.T) {
 func TestGoText_FunctionNames(t *testing.T) {
 	f := readGoText(t, goSource(`
 var text = "SELECT 1 FROM a"
-var command = func() { run("SELECT 2 FROM a") }
-func plain() { run("SELECT 3 FROM a") }
-func (s *Store) method() { run("SELECT 4 FROM a") }
-func (s Store) inside() { go func() { run("SELECT 5 FROM a") }() }
-func (s *List[K, V]) generic() { run("SELECT 6 FROM a") }
+var command = func() { db.Exec("SELECT 2 FROM a") }
+func plain() { db.Exec("SELECT 3 FROM a") }
+func (s *Store) method() { db.Exec("SELECT 4 FROM a") }
+func (s Store) inside() { go func() { db.Exec("SELECT 5 FROM a") }() }
+func (s *List[K, V]) generic() { db.Exec("SELECT 6 FROM a") }
 `), nil)
 	var got []string
 	for _, text := range f.Texts {
@@ -347,18 +393,18 @@ func TestGoText_Versions(t *testing.T) {
 		consts     map[string]string
 		want       string
 	}{
-		{"written as it is", `func f() { run("PRAGMA user_version = 7") }`, nil, `7 at "7"`},
-		{"among others", `func f() { run("PRAGMA foreign_keys = ON; PRAGMA user_version = 7; PRAGMA x") }`, nil, `7 at "7"`},
+		{"written as it is", `func f() { db.Exec("PRAGMA user_version = 7") }`, nil, `7 at "7"`},
+		{"among others", `func f() { db.Exec("PRAGMA foreign_keys = ON; PRAGMA user_version = 7; PRAGMA x") }`, nil, `7 at "7"`},
 		{"joined", `const v = 3
-func f() { run("PRAGMA user_version = " + strconv.Itoa(v)) }`, nil, `3 at "3"`},
-		{"in another file", `func f() { run(fmt.Sprintf("PRAGMA user_version = %d", v)) }`, map[string]string{"v": "4"}, `4 at "v" of v`},
-		{"not known", `func f(i int) { run(fmt.Sprintf("PRAGMA user_version = %d", i+1)) }`, nil, `-1 at "i+1"`},
+func f() { db.Exec("PRAGMA user_version = " + strconv.Itoa(v)) }`, nil, `3 at "3"`},
+		{"in another file", `func f() { db.Exec(fmt.Sprintf("PRAGMA user_version = %d", v)) }`, map[string]string{"v": "4"}, `4 at "v" of v`},
+		{"not known", `func f(i int) { db.Exec(fmt.Sprintf("PRAGMA user_version = %d", i+1)) }`, nil, `-1 at "i+1"`},
 		{"two", `func f() { var v int; q("PRAGMA user_version").Scan(&v); if v < 2 { }; if 3 > v { } }`, nil, `2 at "2", 3 at "3"`},
 		{"a switch", `func f() { var v int; q("PRAGMA user_version").Scan(&v); switch v { case 0: case 1: case 2: } }`, nil, `1 at "1", 2 at "2"`},
 		{"by a row", `func f() { row := q("PRAGMA user_version"); var v int; row.Scan(&v); if v != 6 { } }`, nil, `6 at "6"`},
 		{"by a function", `func f() { v, err := number("PRAGMA user_version"); if err != nil || v != 6 { } }`, nil, `6 at "6"`},
 		{"compared somewhere else", `func f() (v int) { q("PRAGMA user_version").Scan(&v); return v }`, nil, `-1 at "PRAGMA user_version"`},
-		{"another number", `func f(v int) { run("PRAGMA cache_size = 7"); if v < 3 { } }`, nil, ""},
+		{"another number", `func f(v int) { db.Exec("PRAGMA cache_size = 7"); if v < 3 { } }`, nil, ""},
 	} {
 		src := goSource(c.body)
 		var got []string
@@ -381,7 +427,7 @@ func TestGoText_ProseIsNotSQL(t *testing.T) {
 		"update the settings and set a name", "UPDATE requires a WHERE clause", "delete from the list what is old",
 		"DELETE FROM is not allowed here", "insert into the slot", "INSERT INTO failed: %w", "create table for the guests",
 		"CREATE TABLE failed", "drop table by table until done", "with love from us", "WITH", "alter table manners",
-		"replace all of it", "begin", "do it now", "set name to x", "PRAGMA of the day", "values matter (a lot)", "grant me access on this",
+		"replace all of it", "SELECT the", "select what you want from this", "delete from this", "SELECT must be written in the menu", "update your settings", "begin", "do it now", "set name to x", "PRAGMA of the day", "values matter (a lot)", "grant me access on this",
 	} {
 		if f := readGoText(t, goSource(fmt.Sprintf("var x = %q", s)), nil); len(f.Texts) != 0 {
 			t.Errorf("%q is read as SQL", s)
@@ -397,6 +443,7 @@ func TestGoText_SQLIsRecognised(t *testing.T) {
 	for _, s := range []string{
 		"SELECT 1", "select id from users", "Select * From users", "SELECT count(*) FROM a", "SELECT last_insert_rowid()", "SELECT EXISTS (SELECT 1 FROM a)",
 		"SELECT a AS b, CASE WHEN x THEN 1 ELSE 2 END c FROM a WHERE NOT x", "SELECT u.the FROM u", "SELECT a::double precision x FROM t",
+		"SELECT id AS your FROM users", "SELECT are, the FROM users WHERE this = 1 AND a = will", "SELECT a.the, u.you FROM a, u",
 		"-- name: GetUser :one\nSELECT * FROM users WHERE id = $1", "/* a */ select id from b",
 		"WITH a AS (SELECT 1) SELECT * FROM a", "with recursive a(n) as materialized (select 1) select * from a",
 		"INSERT INTO a VALUES (?)", "insert or ignore into a(b) select c from d", "INSERT INTO a DEFAULT VALUES", "REPLACE INTO a (b) VALUES (1)",
@@ -414,7 +461,7 @@ func TestGoText_SQLIsRecognised(t *testing.T) {
 }
 
 func TestGoText_BrokenFileIsAnError(t *testing.T) {
-	for _, src := range []string{"", "package p\nvar q = \"SELECT id FROM users", "package p\nfunc f() { run(`SELECT id FROM a`) ", "SELECT 1"} {
+	for _, src := range []string{"", "package p\nvar q = \"SELECT id FROM users", "package p\nfunc f() { db.Exec(`SELECT id FROM a`) ", "SELECT 1"} {
 		f, err := readGo("a.go", []byte(src), nil)
 		if err == nil {
 			t.Errorf("%q: no error", src)
@@ -486,6 +533,48 @@ func TestGoText_CostIsBounded(t *testing.T) {
 				t.Errorf("%d bytes became %d", len(src), total)
 			}
 		})
+	}
+}
+
+func TestGoText_CostGrowsEvenly(t *testing.T) {
+	nested := func(n int, open, in, end string) string {
+		n /= 4 // the parser goes no deeper
+		return "package p\nfunc f() {\nx := " + strings.Repeat(open, n) + in + strings.Repeat(end, n) + "\n}"
+	}
+	for name, source := range map[string]func(n int) string{
+		"versions": func(n int) string {
+			var b strings.Builder
+			for i := range n {
+				fmt.Fprintf(&b, "PRAGMA user_version = %d;\n", i+1)
+			}
+			return "package p\nvar q = `" + b.String() + "`"
+		},
+		"cases": func(n int) string {
+			var b strings.Builder
+			for i := range n {
+				fmt.Fprintf(&b, "case %d:\n", i+1)
+			}
+			return "package p\nfunc f() { var v int; db.QueryRow(\"PRAGMA user_version\").Scan(&v); switch v {\n" + b.String() + "} }"
+		},
+		"holes": func(n int) string {
+			return "package p\nimport \"fmt\"\nvar q = fmt.Sprintf(`" + strings.Repeat("PRAGMA user_version = %d;\n", n) + "`" + strings.Repeat(", v+1", n) + ")"
+		},
+		"copies": func(n int) string {
+			var b strings.Builder
+			for i := range n {
+				fmt.Fprintf(&b, "q%d := q%d\n", i+1, i)
+			}
+			return "package p\nfunc f() { q0 := \"SELECT 1 FROM a\"\n" + b.String() + fmt.Sprintf("db.Exec(q%d + x) }", n)
+		},
+		"lists in lists":     func(n int) string { return nested(n, "T{a: b, c: ", "\"SELECT 1 FROM a\"", "}") },
+		"what is given back": func(n int) string { return nested(n, "g(a, ", "b", ")") },
+		"appended":           func(n int) string { return nested(n, "append(a, ", "b", ")") },
+	} {
+		growsEvenly(t, name, func(n int) {
+			if _, err := readGo("a.go", []byte(source(n)), nil); err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+		}, 10000)
 	}
 }
 
