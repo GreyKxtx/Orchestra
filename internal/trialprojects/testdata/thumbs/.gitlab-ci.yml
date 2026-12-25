@@ -18,7 +18,7 @@ test:
   script:
     - pytest
 
-image:
+container:
   stage: build
   image: docker:27
   services: [docker:27-dind]
