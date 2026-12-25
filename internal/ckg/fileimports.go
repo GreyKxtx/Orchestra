@@ -34,8 +34,8 @@ const (
 	ImportUndecided ImportState = "undecided"
 	// ImportSettingsPending is an import that a settings file may lead somewhere,
 	// while that file is broken, or is a tsconfig.json, jsconfig.json or
-	// package.json of which the texts have another version than the disk. Target
-	// is that settings file, not a place the import leads to.
+	// package.json of which the texts have another version than the disk.
+	// Settings is that file. No Target.
 	ImportSettingsPending ImportState = "settings_pending"
 )
 

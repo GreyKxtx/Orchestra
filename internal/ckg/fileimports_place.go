@@ -58,7 +58,7 @@ func (r *placer) place(ctx context.Context, l *ImportLink) (bool, error) {
 			return true, nil
 		}
 		if file := r.settingsPending(l.File, raw); file != "" {
-			l.State, l.Target = ImportSettingsPending, file
+			l.State, l.Settings = ImportSettingsPending, file
 			return true, nil
 		}
 		if err := r.loadPackages(ctx); err != nil {
@@ -245,8 +245,8 @@ func (r *placer) loadPackages(ctx context.Context) error {
 }
 
 // settingsPending is the settings file that keeps from telling where a name
-// leads: the texts have another version of it than the disk, or it is broken.
-// "" when there is none.
+// leads: the texts have another version of it than the disk, or it is broken or
+// missing. "" when there is none.
 func (r *placer) settingsPending(file, raw string) string {
 	has := func(p string) bool { _, ok := r.pending[p]; return ok }
 	if strings.HasPrefix(raw, "#") && len(r.pending) > 0 {
@@ -317,8 +317,8 @@ func nameOfPackage(text []byte) (string, error) {
 	return doc.Name, err
 }
 
-// tsconfigTrouble is this file or one it builds on that is pending or that
-// readTsconfig cannot read; "" when all is well. It follows "extends" as
+// tsconfigTrouble is this file or one it builds on that is pending, missing or
+// that readTsconfig cannot read; "" when all is well. It follows "extends" as
 // readTsconfig does.
 func (r *placer) tsconfigTrouble(file string, depth int) string {
 	if _, ok := r.pending[file]; ok {
@@ -326,7 +326,7 @@ func (r *placer) tsconfigTrouble(file string, depth int) string {
 	}
 	data, ok := r.read(file)
 	if !ok {
-		return ""
+		return file
 	}
 	data = plainJSON(data)
 	if len(bytes.TrimSpace(data)) == 0 {
@@ -342,8 +342,8 @@ func (r *placer) tsconfigTrouble(file string, depth int) string {
 	if json.Unmarshal(data, &doc) != nil {
 		return file
 	}
-	if depth >= 8 {
-		return ""
+	if depth >= 8 || doc.CompilerOptions.BaseURL != nil && doc.CompilerOptions.Paths != nil {
+		return "" // what it builds on has no word in it
 	}
 	for _, e := range stringsIn(doc.Extends, nil) {
 		if !strings.HasPrefix(e, ".") {

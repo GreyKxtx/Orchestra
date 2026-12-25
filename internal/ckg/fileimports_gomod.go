@@ -13,9 +13,15 @@ import (
 // goSettings is what a go.mod or a go.work says about where modules are.
 type goSettings struct {
 	module   string
-	required []string
-	replaced map[string]string // module → what stands for it: a folder as written, or another module
-	uses     []string          // folders, as written
+	required map[string]string // module → version
+	replaced []goReplace
+	uses     []string // folders, as written
+}
+
+// goReplace is a replace line: of one version, or of all when version is "".
+type goReplace struct {
+	module, version string
+	to              string // a folder as written, or another module
 }
 
 // goVerbs are the lines a go.mod or go.work is made of, with the fewest and the
@@ -29,14 +35,11 @@ var goVerbs = map[string][2]int{
 // not belong there, and Go would not read it either; what was understood is
 // returned all the same.
 func parseGoSettings(text []byte) (goSettings, bool) {
-	s := goSettings{replaced: map[string]string{}}
+	s := goSettings{required: map[string]string{}}
 	ok, block := true, ""
 	for line := range strings.Lines(strings.TrimPrefix(string(text), "\ufeff")) {
-		line, _, _ = strings.Cut(line, "//")
-		if head, opens := strings.CutSuffix(strings.TrimSpace(line), "("); opens {
-			line = head + " ("
-		}
-		words := strings.Fields(line)
+		words, closed := goWords(line)
+		ok = ok && closed
 		if len(words) == 0 {
 			continue
 		}
@@ -57,14 +60,11 @@ func parseGoSettings(text []byte) (goSettings, bool) {
 			ok = false
 			continue
 		}
-		for i := range words {
-			words[i] = strings.Trim(words[i], "\"`")
-		}
 		switch verb {
 		case "module":
 			s.module = words[0]
 		case "require":
-			s.required = append(s.required, words[0])
+			s.required[words[0]] = words[1]
 		case "use":
 			s.uses = append(s.uses, words[0])
 		case "replace":
@@ -73,16 +73,52 @@ func parseGoSettings(text []byte) (goSettings, bool) {
 				ok = false
 				continue
 			}
-			s.replaced[words[0]] = words[arrow+1]
+			line := goReplace{module: words[0], to: words[arrow+1]}
+			if arrow == 2 {
+				line.version = words[1]
+			}
+			s.replaced = append(s.replaced, line)
 		}
 	}
 	return s, ok && block == ""
 }
 
+// goWords are the words of a line, without its comment. A quoted one may hold
+// spaces. False: a quote is not closed.
+func goWords(line string) (words []string, closed bool) {
+	for {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "//") {
+			return words, true
+		}
+		if quote := line[:1]; quote == "\"" || quote == "`" {
+			word, rest, ok := strings.Cut(line[1:], quote)
+			if !ok {
+				return words, false
+			}
+			words, line = append(words, word), rest
+			continue
+		}
+		end := strings.IndexAny(line, " \t\r\"`")
+		if end < 0 {
+			end = len(line)
+		}
+		if comment := strings.Index(line[:end], "//"); comment >= 0 {
+			end = comment
+		}
+		word := line[:end]
+		line = line[end:]
+		if head, opens := strings.CutSuffix(word, "("); opens && head != "" {
+			words, word = append(words, head), "("
+		}
+		words = append(words, word)
+	}
+}
+
 // goView is where modules are for the files of one folder.
 type goView struct {
-	own, ownDir string // the module they are part of
-	required    map[string]bool
+	own, ownDir string            // the module they are part of
+	required    map[string]string // module → version
 	// placed is the folder that go.mod or go.work puts in the place of a module;
 	// "" when that is somewhere outside the project.
 	placed map[string]string
@@ -103,15 +139,33 @@ func (r *placer) goViewOf(dir string, texts bool) *goView {
 	if v := r.goViews[key]; v != nil {
 		return v
 	}
-	v := &goView{required: map[string]bool{}, placed: map[string]string{}}
+	v := &goView{placed: map[string]string{}}
+	folder := func(at, to string) string {
+		to = filepath.ToSlash(to)
+		if to == "." || to == ".." || strings.HasPrefix(to, "./") || strings.HasPrefix(to, "../") {
+			if to = path.Join(at, to); filepath.IsLocal(filepath.FromSlash(to)) {
+				return to
+			}
+		}
+		return ""
+	}
 	place := func(at string, s goSettings) {
-		for module, to := range s.replaced {
-			to = filepath.ToSlash(to)
-			v.placed[module] = ""
-			if to == "." || to == ".." || strings.HasPrefix(to, "./") || strings.HasPrefix(to, "../") {
-				if to = path.Join(at, to); filepath.IsLocal(filepath.FromSlash(to)) {
-					v.placed[module] = to
-				}
+		for _, line := range s.replaced {
+			if line.version == "" {
+				v.placed[line.module] = folder(at, line.to)
+			}
+		}
+		// The line of the version that is used comes before one of all. That of
+		// another version says that the module itself is somebody else's.
+		for _, line := range s.replaced {
+			version, used := v.required[line.module]
+			if line.version == "" || !used {
+				continue
+			}
+			if line.version == version {
+				v.placed[line.module] = folder(at, line.to)
+			} else if _, known := v.placed[line.module]; !known {
+				v.placed[line.module] = ""
 			}
 		}
 	}
@@ -131,9 +185,7 @@ func (r *placer) goViewOf(dir string, texts bool) *goView {
 	}
 	if s, at, there := nearest("go.mod"); there {
 		v.own, v.ownDir = s.module, at
-		for _, module := range s.required {
-			v.required[module] = true
-		}
+		v.required = s.required
 		place(at, s)
 	}
 	// What go.work says comes before what go.mod says.
@@ -285,7 +337,7 @@ func (r *placer) brokenAbove(dir string) string {
 }
 
 func (r *placer) placeGo(ctx context.Context, l *ImportLink) error {
-	pendingOn := func(file string) { l.State, l.Target = ImportSettingsPending, file }
+	pendingOn := func(file string) { l.State, l.Target, l.Settings = ImportSettingsPending, "", file }
 	first, _, _ := strings.Cut(l.Raw, "/")
 	standard := l.State == ImportExternal && goStandard[first]
 	view := r.goViewOf(path.Dir(l.File), true)
@@ -315,7 +367,7 @@ func (r *placer) placeGo(ctx context.Context, l *ImportLink) error {
 			// The texts took away the folder that stood for it.
 			if _, was := r.goViewOf(path.Dir(l.File), false).placed[m]; was {
 				l.State, l.Target = ImportUnresolved, ""
-				if view.required[m] {
+				if view.required[m] != "" {
 					l.State = ImportExternal
 				}
 				return nil
@@ -334,7 +386,7 @@ func (r *placer) placeGo(ctx context.Context, l *ImportLink) error {
 	// What go.mod requires and nothing here stands for is fetched. For the
 	// rest, a module without a Go file is told by its go.mod alone.
 	for m := l.Raw; m != "." && m != "/"; m = path.Dir(m) {
-		if view.required[m] {
+		if view.required[m] != "" {
 			return nil
 		}
 	}

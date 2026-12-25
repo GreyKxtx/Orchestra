@@ -31,6 +31,8 @@ type ImportLink struct {
 	// Target is the file the import means, or in Go the package's directory
 	// ("." at the root). Set when State is ImportLinked.
 	Target string
+	// Settings is the file that keeps ImportSettingsPending from being told.
+	Settings string
 }
 
 // LinksImports reports a language whose imports ImportLinks has.
