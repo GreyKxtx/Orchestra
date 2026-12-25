@@ -35,7 +35,7 @@ func inside(rel string) bool { return rel != ".." && !strings.HasPrefix(rel, "..
 
 // look counts one more name that is looked for, and reports whether it may be.
 func (t *tree) look() bool {
-	if t.looks >= maxLooks || t.ctx.Err() != nil {
+	if t.looks >= t.maxLooks || t.ctx.Err() != nil {
 		return false
 	}
 	t.looks++
@@ -95,7 +95,7 @@ var codeEnds = set(".sh", ".bash", ".zsh", ".js", ".mjs", ".cjs", ".ts", ".mts",
 // "=" or in a variable set for it, and gives the folders it names.
 func (in *inspection) named(dir string, words []word, prog int) (folders []string) {
 	for i, w := range words {
-		if in.refused || in.t.looks >= maxLooks || in.t.ctx.Err() != nil {
+		if in.refused || in.t.looks >= in.t.maxLooks || in.t.ctx.Err() != nil {
 			in.doubt(OverLimit, "names of files")
 			return folders
 		}

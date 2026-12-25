@@ -296,6 +296,9 @@ func TestCommand_OneForeignWordInAnyPlaceIsUnsure(t *testing.T) {
 			}
 			for _, w := range others {
 				for at := 0; at <= len(words); at++ {
+					if at == 0 && !slices.Contains(foreign, w) {
+						continue // an option is no program
+					}
 					with := slices.Insert(slices.Clone(words), at, w)
 					// "-run gone ./..." is its value; every other word is a name of nothing.
 					if w == "gone" && at > 1 && forms[program][0].takes != nil && strings.HasPrefix(words[at-1], "-") {
@@ -311,7 +314,7 @@ func TestCommand_OneForeignWordInAnyPlaceIsUnsure(t *testing.T) {
 						if got := (Command{Kind: Test, Program: with[0], Args: with[1:]}); !unsure(got) && w != "gone" {
 							t.Errorf("%q is known", with)
 						}
-						if name, _, ok := strings.Cut(words[at], "="); ok {
+						if name, _, ok := strings.Cut(words[at], "="); ok && slices.Contains(foreign, w) {
 							with[at] = name + "=" + w
 							if got := (Command{Kind: Test, Program: with[0], Args: with[1:]}); !unsure(got) && w != "gone" {
 								t.Errorf("%q is known", with)
@@ -430,14 +433,18 @@ func TestCommands_WhatMovesTheTextIsWrittenOut(t *testing.T) {
 }
 
 // read is what Detect does, with the tree that counts it.
-func read(t *testing.T, root string) (List, *tree) {
+func read(t *testing.T, root string, looks int) (List, *tree) {
 	t.Helper()
 	tr, err := readTree(context.Background(), root)
 	if err != nil {
 		t.Fatal(err)
 	}
+	if tr.maxLooks != maxLooks {
+		t.Error("another bound than the one that is written")
+	}
+	tr.maxLooks = looks
 	got := tr.detect().inOrder()
-	if tr.looks > maxLooks || tr.bytes > maxBytes || tr.work > maxWork {
+	if tr.looks > looks || tr.bytes > maxBytes || tr.work > maxWork {
 		t.Errorf("%d names looked for, %d bytes read, %d steps", tr.looks, tr.bytes, tr.work)
 	}
 	return got, tr
@@ -453,12 +460,12 @@ func TestDetect_WorkIsBounded(t *testing.T) {
 		over  bool
 	}{
 		"one large file many times": {files{"package.json": pkg("test", "jest"+strings.Repeat(" b", 100_000)), "b": big}, 50, 16 << 20, false},
-		"many names":                {files{"package.json": pkg("test", "jest "+numbered(25_000))}, maxLooks, 1 << 20, true},
+		"many names":                {files{"package.json": pkg("test", "jest "+numbered(25_000))}, 500, 1 << 20, true},
 		"many large files":          {files{"package.json": pkg("test", "jest b1 b2 b3 b4 b5"), "b1": big, "b2": big, "b3": big, "b4": big, "b5": big}, 50, maxBytes, true},
 		"many tasks":                {manyPackages("turbo run" + strings.Repeat(" a", 100_000)), 300, 1 << 20, false},
 	} {
-		got, tr := read(t, project(t, tc.fs))
-		if tr.looks > tc.looks || tr.bytes > tc.bytes {
+		got, tr := read(t, project(t, tc.fs), 500)
+		if tr.looks > tc.looks || tc.looks == 500 && tr.looks < 500 || tr.bytes > tc.bytes {
 			t.Errorf("%s: %d names looked for, %d bytes read", name, tr.looks, tr.bytes)
 		}
 		if len(got.Commands) != 1 || !got.Commands[0].Unsure() || slices.Contains(reasons(got.Commands[0].Doubts), string(OverLimit)) != tc.over && name != "many tasks" {
@@ -679,7 +686,7 @@ func TestDetect_ALongScriptIsBounded(t *testing.T) {
 			scripts = append(scripts, "s"+strings.Repeat("x", i%50)+string(rune('a'+i%26))+string(rune('a'+i/26%26))+string(rune('a'+i/676)), "true")
 		}
 		write(t, root, "package.json", pkg(scripts...))
-		got, tr := read(t, root)
+		got, tr := read(t, root, maxLooks)
 		if tr.looks > 1000 || tr.bytes > 2<<20 {
 			t.Errorf("%s: %d names looked for, %d bytes read", name, tr.looks, tr.bytes)
 		}

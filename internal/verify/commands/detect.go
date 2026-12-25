@@ -33,8 +33,10 @@ type tree struct {
 	folders []string
 	leftOut []LeftOut
 	looks   int
-	bytes   int64
-	work    int
+	// maxLooks is the bound of that name; a test takes a smaller one.
+	maxLooks int
+	bytes    int64
+	work     int
 
 	packages map[string]found
 	sums     map[string]summed
@@ -63,7 +65,7 @@ func readTree(ctx context.Context, root string) (*tree, error) {
 	} else if !st.IsDir() {
 		return nil, fmt.Errorf("the project's folder: %s is a file", root)
 	}
-	t := &tree{ctx: ctx, root: root, packages: map[string]found{}, sums: map[string]summed{}, dirs: map[string]folder{}, pins: map[string]goLines{}, there: map[string]bool{}, envs: map[string][]string{}, texts: map[string]string{}, notRun: map[string]bool{}, notCalled: map[string]bool{}}
+	t := &tree{ctx: ctx, root: root, maxLooks: maxLooks, packages: map[string]found{}, sums: map[string]summed{}, dirs: map[string]folder{}, pins: map[string]goLines{}, there: map[string]bool{}, envs: map[string][]string{}, texts: map[string]string{}, notRun: map[string]bool{}, notCalled: map[string]bool{}}
 	seen, deeper := 0, false
 	var walk func(dir string, depth int)
 	walk = func(dir string, depth int) {
