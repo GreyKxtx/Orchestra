@@ -350,9 +350,9 @@ func (c *ProjectConfig) view() (map[string]any, error) {
 }
 
 // waiting tells of a credential that is not in effect whether that is for want
-// of trust: whether the project as it is, once trusted, sends this very one to
-// the address it has in values, as the same provider or an entry that stands
-// for it.
+// of trust: whether the project as it is, once trusted, gives this very one to
+// the entry, wherever that goes by now (an address typed for it takes along what
+// waits), or to another that stands for the same provider at the same address.
 func (c *ProjectConfig) waiting() func(at []string, values map[string]any) bool {
 	if c.trust.Trusted {
 		return func([]string, map[string]any) bool { return false }
@@ -361,13 +361,12 @@ func (c *ProjectConfig) waiting() func(at []string, values map[string]any) bool 
 	trusted.trust = WorkspaceTrust{Trusted: true}
 	file := c.fileBlocks()
 	type sent struct {
-		names []string
-		base  string
-		block map[string]any
+		entry, provider, base string
+		block                 map[string]any
 	}
-	place := func(name string, block map[string]any) sent {
-		called := cmp.Or(textOf(block, "provider"), name)
-		return sent{[]string{name, called}, scopedBase(textOf(block, "api_base"), called), block}
+	place := func(entry string, block map[string]any) sent {
+		provider := cmp.Or(textOf(block, "provider"), entry)
+		return sent{cmp.Or(entry, provider), provider, scopedBase(textOf(block, "api_base"), provider), block}
 	}
 	var all []sent
 	asked := false
@@ -382,7 +381,7 @@ func (c *ProjectConfig) waiting() func(at []string, values map[string]any) bool 
 			return
 		}
 		llm := blockMap(values, []string{"llm"})
-		all = append(all, place(textOf(llm, "provider"), llm))
+		all = append(all, place(got.ActiveEntry(), llm))
 		for name := range got.Providers {
 			all = append(all, place(name, blockMap(values, []string{"providers", name})))
 			if chosen, _, err := trusted.chosen(file, name); err == nil { // what llm would have
@@ -396,7 +395,7 @@ func (c *ProjectConfig) waiting() func(at []string, values map[string]any) bool 
 		if !asked {
 			ask()
 		}
-		block, field, name := blockMap(values, at[:1]), at[1:], ""
+		block, field, name := blockMap(values, at[:1]), at[1:], c.ActiveEntry()
 		if at[0] == "providers" {
 			block, field, name = blockMap(values, at[:2]), at[2:], at[1]
 		}
@@ -404,9 +403,8 @@ func (c *ProjectConfig) waiting() func(at []string, values map[string]any) bool 
 		credential, _ := getPath(block, field)
 		return slices.ContainsFunc(all, func(s sent) bool {
 			held, _ := getPath(s.block, field)
-			return s.base == to.base && sameYAML(held, credential) && slices.ContainsFunc(s.names, func(a string) bool {
-				return a != "" && slices.ContainsFunc(to.names, func(b string) bool { return strings.EqualFold(a, b) })
-			})
+			return sameYAML(held, credential) && (strings.EqualFold(s.entry, to.entry) ||
+				s.base == to.base && strings.EqualFold(s.provider, to.provider))
 		})
 	}
 }
