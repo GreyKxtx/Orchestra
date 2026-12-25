@@ -28,7 +28,11 @@
 
   /** @typedef {{ id: string; labelKey: string; hintKey: string; icon: string }} AccessOpt */
 
-  /** @type {AccessOpt[]} */
+  /**
+   * By the core's own names, the strictest first. What each does is decided in
+   * the core; here it is only chosen.
+   * @type {AccessOpt[]}
+   */
   const ACCESS_MODES = [
     {
       id: "ask",
@@ -40,6 +44,12 @@
       id: "auto",
       labelKey: "access.auto.label",
       hintKey: "access.auto.hint",
+      icon: "access-auto",
+    },
+    {
+      id: "full",
+      labelKey: "access.full.label",
+      hintKey: "access.full.hint",
       icon: "access-full",
     },
   ];
@@ -236,17 +246,26 @@
 
   /**
    * A host that has more to say of the message field than the editor does: a
-   * chat with a level of its own (67-new-chat-access.js), the key that sends
+   * chat with a level of its own (67-chat-access.js), the key that sends
    * (68-app-settings.js). Null in the editor.
-   * @type {null | {mode: (id: string) => AccessOpt | undefined, picked: (id: string) => void, windowAccess: () => string, accessOf: (turn: any) => string, sendTitle: () => string}}
+   * @type {null | {picked: (id: string) => void, windowAccess: () => string, accessOf: (turn: any) => string, sendTitle: () => string}}
    */
   let fieldHost = null;
 
   const saved = host.getState() || {};
-  let accessId =
-    typeof saved.accessId === "string" && ACCESS_MODES.some((m) => m.id === saved.accessId)
-      ? saved.accessId
-      : "ask";
+  /** The level last chosen: a new chat starts with it. */
+  let accessLast = ACCESS_MODES.some((m) => m.id === saved.accessId) ? saved.accessId : "ask";
+  // Before there were three levels "auto" was full access. It is the middle one
+  // now, which asks more, and the person is told so once (noteAccessRenamed).
+  let accessRenamed = saved.accessId === "auto" && saved.accessLevels !== 3;
+  /** The level of a chat nobody has chosen one for. A choice elsewhere never raises it. */
+  const accessRest = accessRenamed ? "auto" : saved.accessRest === "auto" ? "auto" : "ask";
+  /** The levels of this panel's chats; the web window keeps its own (fieldHost). @type {Map<string, string>} */
+  const chatLevels = new Map(Array.isArray(saved.chatAccess) ? saved.chatAccess : []);
+  /** The level of the chat on screen. */
+  let accessId = accessLast;
+  /** Whether the core knows the three levels; one before protocol 29 has no middle one. */
+  let coreLevels = true;
   /**
    * The turns running now, in any chat this host shows, with what each may do
    * to its end; see turnAccess in protocol/events.ts.

@@ -79,7 +79,7 @@ const order = [
   [webDir, "63-composer-menus.js"],
   [webDir, "65-browser-panel.js"],
   [webDir, "66-browser-settings.js"],
-  [webDir, "67-new-chat-access.js"],
+  [webDir, "67-chat-access.js"],
   [webDir, "68-app-settings.js"],
   // Before 70, which registers the map's tab as it loads: one remembered as
   // open is mounted at once.

@@ -52,16 +52,22 @@
       "mode.about.build": "Writes code straight away",
       "mode.about.explore": "Reads the project and changes nothing",
       "access.ask.label": "Ask",
-      "access.auto.label": "Full access",
+      "access.auto.label": "Almost everything itself",
+      "access.full.label": "Full access",
+      "access.renamed":
+        "“Full access” used to mean everything without questions. There are three levels now, and your choice has become “Almost everything itself”: it asks before deleting, installing, using the network and sending. “Full access” is in the access menu under the message field.",
       "access.menu_title": "What the agent does without you",
       "access.confirm.title": "Turn on full access?",
-      "access.confirm.body": "The agent will run commands and save edits to disk without asking, in every chat of this window.",
-      "access.confirm.taint": "Once a turn has read someone else's text (a web page, an issue, an outside tool's answer), it still asks before a command.",
+      "access.confirm.body": "The agent will run commands and save edits to disk without asking in this chat, delete and overwrite files, install programs and use the network. It still asks before sending something out.",
+      "access.confirm.taint": "It still asks before a command, too, once a turn has read someone else's text: a web page, an issue, an outside tool's answer.",
       "access.confirm.yes": "Turn on",
       "access.confirm.no": "Don't turn on",
-      "access.held": "This turn will finish with full access.",
-      "access.held.label": "Still full access",
-      "access.held.chat": "“{chat}” will finish with full access.",
+      "access.held.full": "This turn will finish with full access.",
+      "access.held.auto": "This turn will finish at “Almost everything itself”.",
+      "access.held.label.full": "Still full access",
+      "access.held.label.auto": "Still almost everything",
+      "access.held.full.chat": "“{chat}” will finish with full access.",
+      "access.held.auto.chat": "“{chat}” will finish at “Almost everything itself”.",
       "access.held.browser": "This turn will finish with the browser access it had.",
       "access.held.browser.chat": "“{chat}” will finish with the browser access it had.",
       "access.held.go": "Open chat",
@@ -128,9 +134,10 @@
       "mp.main": "Main model",
 
       "access.section": "Access",
-      "access.ask.hint": "Asks before a command; edits wait for your review",
-      "access.auto.hint": "Runs commands and saves edits to disk without asking",
-      "access.note": "Ask: edits wait for your review. Full access: edits are saved to disk at once.",
+      "access.ask.hint": "Asks before every command; edits wait for you",
+      "access.auto.hint": "Saves edits itself. Asks about deleting, installing, the network and sending",
+      "access.full.hint": "Asks only before sending something out and after reading someone else's text",
+      "access.note": "Ask: edits wait for your review. At the other levels they are saved to disk at once.",
       "access.tools.section": "Tools",
       "access.browser.label": "Browser",
       "access.browser.hint":
@@ -1985,13 +1992,10 @@
       "dfl.level": "What the agent does without you in a new chat",
       "dfl.menu": "As in the access menu",
       "dfl.menu_hint": "The level last chosen under the message field.",
-      "dfl.auto": "Almost everything itself",
-      "dfl.auto_hint": "Runs commands and saves edits to disk. Asks before a command that deletes, overwrites, installs, uses the network or sends anything out.",
-      "dfl.full_hint": "Runs commands and saves edits to disk without asking. Asks only before sending something out, such as a push to a server.",
       "dfl.full_sure": "Start every new chat with full access? The agent will delete and overwrite files, install programs and use the network without asking you first.",
       "dfl.about": "What it applies to",
       "dfl.new_only": "Only chats started from now on. A chat that already exists, open or closed, stays as it is.",
-      "dfl.in_chat": "The level can be changed under the message field. That choice covers every chat of the window; the next new chat starts from this setting again.",
+      "dfl.in_chat": "The level can be changed under the message field, for that chat only.",
       "dfl.trust": "In a folder you have not trusted, a new chat always starts with “Ask”.",
       "dfl.trust_now": "The folder of “{name}” is not trusted, so its new chats start with “Ask”.",
       "dfl.restart": "Once the window is closed its chats go back to “Ask”.",
@@ -2039,16 +2043,22 @@
       "mode.about.build": "Сразу пишет код",
       "mode.about.explore": "Изучает проект и ничего не меняет",
       "access.ask.label": "Спрашивать",
-      "access.auto.label": "Полный доступ",
+      "access.auto.label": "Почти всё сам",
+      "access.full.label": "Полный доступ",
+      "access.renamed":
+        "Раньше «Полный доступ» означал «всё без вопросов». Теперь уровней три, и ваш выбор стал уровнем «Почти всё сам»: агент спросит об удалении, установке, сети и отправке. «Полный доступ» есть в меню доступа под полем ввода.",
       "access.menu_title": "Что агент делает без вас",
       "access.confirm.title": "Включить полный доступ?",
-      "access.confirm.body": "Агент будет выполнять команды и сохранять правки на диск, не спрашивая, во всех чатах этого окна.",
-      "access.confirm.taint": "Если в ходе прочитан чужой текст (веб-страница, issue, ответ внешнего инструмента), перед командой он всё равно спросит.",
+      "access.confirm.body": "Агент будет выполнять команды и сохранять правки в этом чате, не спрашивая, в том числе удалять и перезаписывать файлы, устанавливать программы и ходить в сеть. Перед отправкой наружу он всё равно спросит.",
+      "access.confirm.taint": "Спросит и перед командой, если в этом ходе прочитан чужой текст: веб-страница, issue, ответ внешнего инструмента.",
       "access.confirm.yes": "Включить",
       "access.confirm.no": "Не включать",
-      "access.held": "Текущий ход закончится с полным доступом.",
-      "access.held.label": "Пока полный доступ",
-      "access.held.chat": "Чат «{chat}» закончит ход с полным доступом.",
+      "access.held.full": "Текущий ход закончится с полным доступом.",
+      "access.held.auto": "Текущий ход закончится на уровне «Почти всё сам».",
+      "access.held.label.full": "Пока полный доступ",
+      "access.held.label.auto": "Пока почти всё сам",
+      "access.held.full.chat": "Чат «{chat}» закончит ход с полным доступом.",
+      "access.held.auto.chat": "Чат «{chat}» закончит ход на уровне «Почти всё сам».",
       "access.held.browser": "Текущий ход закончится с прежним доступом к браузеру.",
       "access.held.browser.chat": "Чат «{chat}» закончит ход с прежним доступом к браузеру.",
       "access.held.go": "Открыть чат",
@@ -2115,9 +2125,10 @@
       "mp.main": "Основная модель",
 
       "access.section": "Доступ",
-      "access.ask.hint": "Спросит перед командой, правки подождут вашей проверки",
-      "access.auto.hint": "Выполняет команды и сохраняет правки на диск, не спрашивая",
-      "access.note": "«Спрашивать»: правки ждут вашей проверки. «Полный доступ»: правки сразу сохраняются на диск.",
+      "access.ask.hint": "Спросит перед каждой командой, правки ждут вас",
+      "access.auto.hint": "Правки сохраняет сам. Спросит об удалении, установке, сети и отправке",
+      "access.full.hint": "Спросит только перед отправкой наружу и после чтения чужого текста",
+      "access.note": "«Спрашивать»: правки ждут вашей проверки. На других уровнях они сразу сохраняются на диск.",
       "access.tools.section": "Инструменты",
       "access.browser.label": "Браузер",
       "access.browser.hint":
@@ -4036,13 +4047,10 @@
       "dfl.level": "Что агент делает без вас в новом чате",
       "dfl.menu": "Как в меню доступа",
       "dfl.menu_hint": "Уровень, выбранный последним под полем ввода.",
-      "dfl.auto": "Почти всё сам",
-      "dfl.auto_hint": "Выполняет команды и сохраняет правки на диск. Спросит перед командой, которая удаляет, перезаписывает, устанавливает, ходит в сеть или отправляет что-то наружу.",
-      "dfl.full_hint": "Выполняет команды и сохраняет правки на диск, не спрашивая. Спросит только перед отправкой наружу, например перед git push.",
       "dfl.full_sure": "Начинать каждый новый чат с полным доступом? Агент будет удалять и перезаписывать файлы, устанавливать программы и ходить в сеть, не спрашивая вас.",
       "dfl.about": "На что это действует",
       "dfl.new_only": "Только на чаты, начатые после выбора. Уже существующий чат, открытый или закрытый, не изменится.",
-      "dfl.in_chat": "Уровень можно сменить под полем ввода. Такой выбор действует на все чаты окна, а следующий новый чат снова начнётся с этой настройки.",
+      "dfl.in_chat": "Уровень можно сменить под полем ввода, и только для этого чата.",
       "dfl.trust": "В папке, которой вы не доверяете, новый чат всегда начинается с уровня «Спрашивать».",
       "dfl.trust_now": "Папке проекта «{name}» вы не доверяете, поэтому новые чаты в нём начинаются с уровня «Спрашивать».",
       "dfl.restart": "После закрытия окна его чаты возвращаются к уровню «Спрашивать».",
@@ -4509,7 +4517,11 @@
 
   /** @typedef {{ id: string; labelKey: string; hintKey: string; icon: string }} AccessOpt */
 
-  /** @type {AccessOpt[]} */
+  /**
+   * By the core's own names, the strictest first. What each does is decided in
+   * the core; here it is only chosen.
+   * @type {AccessOpt[]}
+   */
   const ACCESS_MODES = [
     {
       id: "ask",
@@ -4521,6 +4533,12 @@
       id: "auto",
       labelKey: "access.auto.label",
       hintKey: "access.auto.hint",
+      icon: "access-auto",
+    },
+    {
+      id: "full",
+      labelKey: "access.full.label",
+      hintKey: "access.full.hint",
       icon: "access-full",
     },
   ];
@@ -4717,17 +4735,26 @@
 
   /**
    * A host that has more to say of the message field than the editor does: a
-   * chat with a level of its own (67-new-chat-access.js), the key that sends
+   * chat with a level of its own (67-chat-access.js), the key that sends
    * (68-app-settings.js). Null in the editor.
-   * @type {null | {mode: (id: string) => AccessOpt | undefined, picked: (id: string) => void, windowAccess: () => string, accessOf: (turn: any) => string, sendTitle: () => string}}
+   * @type {null | {picked: (id: string) => void, windowAccess: () => string, accessOf: (turn: any) => string, sendTitle: () => string}}
    */
   let fieldHost = null;
 
   const saved = host.getState() || {};
-  let accessId =
-    typeof saved.accessId === "string" && ACCESS_MODES.some((m) => m.id === saved.accessId)
-      ? saved.accessId
-      : "ask";
+  /** The level last chosen: a new chat starts with it. */
+  let accessLast = ACCESS_MODES.some((m) => m.id === saved.accessId) ? saved.accessId : "ask";
+  // Before there were three levels "auto" was full access. It is the middle one
+  // now, which asks more, and the person is told so once (noteAccessRenamed).
+  let accessRenamed = saved.accessId === "auto" && saved.accessLevels !== 3;
+  /** The level of a chat nobody has chosen one for. A choice elsewhere never raises it. */
+  const accessRest = accessRenamed ? "auto" : saved.accessRest === "auto" ? "auto" : "ask";
+  /** The levels of this panel's chats; the web window keeps its own (fieldHost). @type {Map<string, string>} */
+  const chatLevels = new Map(Array.isArray(saved.chatAccess) ? saved.chatAccess : []);
+  /** The level of the chat on screen. */
+  let accessId = accessLast;
+  /** Whether the core knows the three levels; one before protocol 29 has no middle one. */
+  let coreLevels = true;
   /**
    * The turns running now, in any chat this host shows, with what each may do
    * to its end; see turnAccess in protocol/events.ts.
@@ -4880,7 +4907,11 @@
     if (id === activeSessionId) {
       return;
     }
+    // A level chosen before the core had given the chat its name.
+    if (!activeSessionId && chatLevels.has("")) chatLevels.set(id, chatLevels.get("") || "ask");
+    chatLevels.delete("");
     activeSessionId = id;
+    showChatLevel();
     sessionCostUSD = 0;
     turnCostAccum = 0;
     lastTurnUsage = null;
@@ -5000,36 +5031,99 @@
     return currentEffort().profile;
   }
 
-  function currentAccess() {
-    return ACCESS_MODES.find((m) => m.id === accessId) || fieldHost?.mode(accessId) || ACCESS_MODES[0];
+  /** The levels there are to choose from. */
+  function accessModes() {
+    return ACCESS_MODES.filter((m) => coreLevels || m.id !== "auto");
   }
 
-  /** A turn runs commands without asking, and its own chat no longer does. @param {any} t */
-  function holdsExec(t) {
-    return t.allowExec === true && (fieldHost ? fieldHost.accessOf(t) : accessId) !== "auto";
+  /** The level in force in the chat on screen: with an older core the middle one is Ask. */
+  function accessLevel() {
+    return accessModes().some((m) => m.id === accessId) ? accessId : "ask";
+  }
+
+  function currentAccess() {
+    const level = accessLevel();
+    return ACCESS_MODES.find((m) => m.id === level) || ACCESS_MODES[0];
+  }
+
+  /** @param {string} level */
+  function accessRank(level) {
+    return Math.max(0, ACCESS_MODES.findIndex((m) => m.id === level));
+  }
+
+  /** The stricter of two levels. @param {string} a @param {string} b */
+  function lowerAccess(a, b) {
+    return accessRank(a) <= accessRank(b) ? a : b;
+  }
+
+  /** The level of one of this panel's chats. @param {string} sessionId */
+  function chatLevelOf(sessionId) {
+    return chatLevels.get(sessionId) || accessRest;
+  }
+
+  /** The chat on screen is another: the button names its level. @param {boolean} [fresh] it is a new one */
+  function showChatLevel(fresh) {
+    if (fieldHost) return;
+    if (fresh && !chatLevels.has(activeSessionId)) keepChatLevel(accessLast);
+    const level = chatLevelOf(activeSessionId);
+    if (level === accessId) return;
+    accessId = level;
+    syncAccessUi();
+  }
+
+  /** @param {string} level */
+  function keepChatLevel(level) {
+    chatLevels.delete(activeSessionId);
+    chatLevels.set(activeSessionId, level);
+    // A chat not worked in for that long asks again.
+    for (const id of [...chatLevels.keys()].slice(0, -200)) chatLevels.delete(id);
+    host.setState({ ...(host.getState() || {}), chatAccess: [...chatLevels] });
+  }
+
+  /** What the core can do is known. @param {boolean} levels */
+  function setCoreLevels(levels) {
+    if (levels === coreLevels) return;
+    coreLevels = levels;
+    initAccessMenu();
+    syncAccessUi();
+  }
+
+  /**
+   * What was called full access asks more from now on. Said in the feed until
+   * the person sends something, and never again after that.
+   */
+  function noteAccessRenamed() {
+    messagesEl?.querySelector(".access-renamed")?.remove();
+    if (!accessRenamed || !coreLevels) return;
+    appendMsg("system", i18n("access.renamed"))?.classList.add("access-renamed");
+  }
+
+  /** A turn may do more than its own chat may now. @param {any} t */
+  function holdsLevel(t) {
+    return accessRank(t.access) > accessRank(fieldHost ? fieldHost.accessOf(t) : chatLevelOf(t.sessionId));
   }
 
   /** The running turns that may still do what the menu no longer allows. */
   function heldTurns() {
-    const { allowExec, ...browser } = accessFlags();
-    return runningTurns.filter((t) => holdsExec(t) || Object.keys(browser).some((flag) => t[flag] === true && !browser[flag]));
+    const { access, ...browser } = accessFlags();
+    return runningTurns.filter((t) => holdsLevel(t) || Object.keys(browser).some((flag) => t[flag] === true && !browser[flag]));
   }
 
-  /** The turn in this chat is one of them, and runs commands without asking. */
-  function accessHeldByTurn() {
-    return runningTurns.some((t) => t.here && holdsExec(t));
+  /** The turn in this chat, if it may do more than the chat may now. */
+  function turnHolding() {
+    return runningTurns.find((t) => t.here && holdsLevel(t));
   }
 
   /** What such a turn still has, in words. @param {any} t */
   function heldText(t) {
-    const what = holdsExec(t) ? "access.held" : "access.held.browser";
+    const what = holdsLevel(t) ? "access.held." + t.access : "access.held.browser";
     return t.here ? i18n(what) : i18n(what + ".chat", { chat: t.title });
   }
 
   /** What the access menu allows now, as a message carries it. */
   function accessFlags() {
     return {
-      allowExec: accessId === "auto",
+      access: accessLevel(),
       allowBrowser: browserOn,
       allowBrowserDrive: browserDriveOn,
       allowBrowserEval: browserEvalOn,
@@ -5049,7 +5143,7 @@
     held.id = "access-held";
     held.className = "access-held hidden";
     accessMenu.appendChild(held);
-    ACCESS_MODES.forEach((m) => {
+    accessModes().forEach((m) => {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "menu-item access-item";
@@ -5120,11 +5214,11 @@
   function syncAccessUi() {
     const m = currentAccess();
     const turns = heldTurns();
-    const held = accessHeldByTurn();
+    const held = turnHolding();
     // The control says what is in force, not what the next turn will have.
-    const drawn = held ? ACCESS_MODES.find((x) => x.id === "auto") || m : m;
+    const drawn = held ? ACCESS_MODES.find((x) => x.id === held.access) || m : m;
     if (accessLabel) {
-      accessLabel.textContent = i18n(held ? "access.held.label" : m.labelKey);
+      accessLabel.textContent = i18n(held ? "access.held.label." + held.access : m.labelKey);
     }
     drawHeldTurns(turns);
     const icon = document.getElementById("access-icon");
@@ -5139,7 +5233,7 @@
     }
     accessMenu?.querySelectorAll("[data-access]").forEach((el) => {
       const id = el.getAttribute("data-access");
-      el.classList.toggle("selected", id === accessId);
+      el.classList.toggle("selected", id === m.id);
     });
     for (const [id, on] of [
       ["browser-toggle", browserOn],
@@ -5158,8 +5252,8 @@
       // Read aloud also where a narrow row leaves only the icon.
       accessBtn.setAttribute("aria-label", `${i18n("access.section")}: ${[held ? "" : i18n(m.labelKey), ...said].filter(Boolean).join(". ")}`);
     }
-    const kept = fieldHost ? fieldHost.windowAccess() : accessId;
-    host.setState({ ...(host.getState() || {}), accessId: kept, browserOn, browserDrive: browserDriveOn, browserEval: browserEvalOn });
+    const kept = fieldHost ? fieldHost.windowAccess() : accessLast;
+    host.setState({ ...(host.getState() || {}), accessId: kept, accessLevels: 3, accessRest, browserOn, browserDrive: browserDriveOn, browserEval: browserEvalOn });
     composerMenus?.redraw();
   }
 
@@ -6027,32 +6121,34 @@
     btn.setAttribute("aria-expanded", String(pendingExpanded));
   }
 
-  // Access "Auto" is the person's word that the agent writes and runs without
-  // asking. A turn keeps the flags it was sent with, so switching to Auto in
-  // the middle of one changed nothing: the bar kept asking to accept every
-  // edit. Under Auto the bar settles what the running turn did — and only
-  // that: an edit left waiting from before is the person's to decide, as it is
-  // when the turn itself writes to disk.
+  // Above Ask the edits are not the person's to accept one by one. A turn keeps
+  // the level it was sent with, so raising it in the middle of one changed
+  // nothing: the bar kept asking to accept every edit. Raised, the bar settles
+  // what the running turn did — and only that: an edit left waiting from
+  // before is the person's to decide, as it is when the turn itself writes to
+  // disk.
   function maybeAutoApplyPending() {
-    if (accessId !== "auto" || !(pendingState.ops.length || pendingState.diff.length)) return;
+    if (accessLevel() === "ask" || !(pendingState.ops.length || pendingState.diff.length)) return;
     // null: a core before protocol 27, which does not say whose edits these are.
     const own = pendingState.turnPaths;
     if (own && !own.length) return;
-    // auto: no "changes applied" line per edit — under Auto that is every edit.
+    // auto: no "changes applied" line per edit: here that is every edit.
     host.postMessage({ type: "applyPending", auto: true, ...pendingOwner(), ...(own ? { paths: own } : {}) });
   }
 
   /**
-   * A command's consent under Auto is already given. Auto answers these kinds
-   * and no other, so a kind the core adds later is asked about. "taint" must
-   * never join them: the turn has read text someone else wrote, and the core
-   * asks because the command may be that text's idea and not the person's. Nor
-   * may "risk": it is what the turn's access level leaves to the person.
+   * Whether a question is answered for the person. A core that knows the levels
+   * asks only what the turn's level leaves to the person, so there it never is.
+   * An older one asks about every command: under full access that consent is
+   * given already, for these kinds and no other. "taint" must never join them:
+   * the turn has read text someone else wrote, and the core asks because the
+   * command may be that text's idea and not the person's. Nor may "risk".
    * @param {any} request @param {string=} level the asking chat's, when it is not the one on screen
+   * @param {boolean=} levels whether the asking core knows the levels
    */
-  function autoApprovesPermission(request, level = accessId) {
+  function autoApprovesPermission(request, level = accessLevel(), levels = coreLevels) {
     const kind = request && request.kind;
-    return level === "auto" && (!kind || kind === "exec");
+    return !levels && level === "full" && (!kind || kind === "exec");
   }
 
   function diffExtBadgeHtml(filePath) {
@@ -8201,7 +8297,7 @@
       }
       inputEl.value = trimmed;
       hidePalette();
-      host.postMessage({ type: "slashCommand", cmd: item.cmd });
+      host.postMessage({ type: "slashCommand", cmd: item.cmd, access: accessLevel() });
       return;
     }
     if (paletteMode === "mention") {
@@ -12415,14 +12511,18 @@
 
   /** The person picked a level, the one that is there already or another. @param {string} id */
   function chooseAccess(id) {
-    if (!ACCESS_MODES.some((m) => m.id === id)) return;
+    if (!accessModes().some((m) => m.id === id)) return;
     accessId = id;
-    fieldHost?.picked(id);
+    if (fieldHost) fieldHost.picked(id);
+    else {
+      accessLast = id;
+      keepChatLevel(id);
+    }
     syncAccessUi();
     // What waits to be sent goes out with no more than this.
     host.postMessage({ type: "accessChanged", ...accessFlags() });
     // Mid-turn, the turn's edits stop waiting. With no turn running they are
-    // what was left for review before Auto was on.
+    // what was left for review before.
     if (busy) maybeAutoApplyPending();
   }
 
@@ -12733,7 +12833,7 @@
       inputEl.value = "";
       hidePalette();
       autoGrow();
-      host.postMessage({ type: "slashCommand", cmd, arg });
+      host.postMessage({ type: "slashCommand", cmd, arg, access: accessLevel() });
       return;
     }
     if (!modelChosen()) {
@@ -12764,6 +12864,8 @@
     renderFiles();
     closeMenus();
     host.postMessage(payload);
+    // Told, and read: the feed goes on from here.
+    accessRenamed = false;
     if (busy) updateBusyUi();
   }
 
@@ -13440,6 +13542,7 @@
       case "ready":
         setChromeHint("", false);
         setBusy(false);
+        noteAccessRenamed();
         break;
       case "turnInFlight":
         // Webview was rebuilt (e.g. returning from Settings) while the agent
@@ -13448,7 +13551,9 @@
         setBusy(true);
         break;
       case "header":
+        if (typeof msg.levels === "boolean") setCoreLevels(msg.levels);
         setActiveSession(msg.sessionId || activeSessionId);
+        if (msg.fresh === true) showChatLevel(true);
         updateActiveTabTitle(msg.title || i18n("chrome.new_chat"));
         // A header that names no model at all (a new chat) keeps the chip;
         // one that names an empty model means none is chosen.
@@ -13584,7 +13689,7 @@
         renderPendingBar();
         void syncToolDiffPreviews();
         // A bar that comes back with its chat stages nothing new: what was left
-        // for review then is not Auto's to accept now.
+        // for review then is not accepted on its own now.
         if (msg.restored !== true) {
           maybeAutoApplyPending();
         }
@@ -13636,11 +13741,11 @@
       }
       case "permissionRequest": {
         const req = msg.request || {};
-        if (autoApprovesPermission(req)) {
+        if (autoApprovesPermission(req, msg.elsewhere ? chatLevelOf(msg.sessionId) : accessLevel())) {
           host.postMessage({ type: "permissionReply", approved: true, always: false, askId: msg.askId });
           break;
         }
-        // Another chat's question is asked there; here only Auto answers it.
+        // Another chat's question is asked there; here it is only answered for the person.
         if (!msg.elsewhere) showPermissionOverlay(req, msg.askId);
         break;
       }
@@ -13688,6 +13793,7 @@
         renderSubagents();
         renderTodos();
         setWorkflow("", false);
+        noteAccessRenamed();
         break;
       case "attachmentData":
         shotCame(msg);
@@ -13758,6 +13864,7 @@
         } else {
           list.forEach(renderOne);
         }
+        noteAccessRenamed();
         void syncToolDiffPreviews();
         giveBegunWords();
         break;

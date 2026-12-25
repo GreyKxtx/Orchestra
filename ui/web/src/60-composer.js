@@ -838,7 +838,9 @@
    */
   async function sendRun(conn, method, params) {
     const st = projectState(conn.projectId);
-    const call = conn.sendCancellable(method, params);
+    // It may do what the chat that starts it may. An older core has no word for that here.
+    const access = chatAccess.take(conn.projectId, st.sessionId);
+    const call = conn.sendCancellable(method, chatAccess.hasLevels(conn.projectId) ? { ...params, access } : params);
     const run = { id: call.id, name: String(params.name || ""), sessionId: st.sessionId, stopped: false, stages: [] };
     st.commandRun = run;
     // The person goes on past what stopped the last turn.
@@ -1055,7 +1057,7 @@
     if (!branchId) {
       return;
     }
-    newChatAccess.branch(projectId, from, branchId);
+    chatAccess.branch(projectId, from, branchId);
     await openSessionRow(projectId, branchId);
     toRenderer({
       type: "systemNote",

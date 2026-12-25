@@ -2555,7 +2555,7 @@ body {
   color: var(--send-fg);
 }
 
-.access-icon.access-auto {
+.access-icon.access-full {
   color: var(--warn-fg);
 }
 
@@ -2563,7 +2563,7 @@ body {
   opacity: 1;
 }
 
-#access-btn[data-access="auto"] {
+#access-btn[data-access="full"] {
   border-color: color-mix(in srgb, var(--warn-fg) 35%, transparent);
   color: var(--warn-fg);
 }

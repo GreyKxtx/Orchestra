@@ -9,6 +9,7 @@ import {
   pickExistingBinary,
 } from "./coreBinary";
 import type {
+  AccessLevel,
   AgentEventParams,
   ConnectionStatus,
   ExecChunkPayload,
@@ -171,6 +172,8 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
   private workspaceRoot: string | undefined;
   private sessionId: string | undefined;
   private coreInitialized = false;
+  /** The protocol version spoken with this core; 0 before the handshake. */
+  private protocol = 0;
   private status: ConnectionStatus = "idle";
   private ensurePromise: Promise<void> | undefined;
   /**
@@ -607,11 +610,17 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
     };
   }
 
+  /** Whether the core knows the levels of access, and with them a model of the chat's own. */
+  get hasLevels(): boolean {
+    return this.protocol === 0 || this.protocol >= 29;
+  }
+
   /** Runs one skill via skill.invoke. A generous timeout: a skill runs its
    * own multi-step agent loop, unlike the other RPCs in this file. */
   async invokeSkill(
     name: string,
-    args: string
+    args: string,
+    access: AccessLevel
   ): Promise<{ skill: string; output: string; marker?: string; steps: number }> {
     await this.ensure();
     if (!this.client) {
@@ -619,7 +628,7 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
     }
     const r = (await this.client.request(
       "skill.invoke",
-      { name, arguments: args },
+      { name, arguments: args, ...(this.hasLevels ? { access } : {}) },
       5 * 60_000
     )) as { skill?: string; output?: string; marker?: string; steps?: number };
     return {
@@ -638,10 +647,10 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
     options?: {
       /** The chat the message was typed in; the open one when left out. */
       sessionId?: string;
-      apply?: boolean;
+      /** The level the message was typed with; left out it asks. */
+      access?: AccessLevel;
       mode?: string;
       profile?: string;
-      allowExec?: boolean;
       allowBrowser?: boolean;
       allowBrowserDrive?: boolean;
       allowBrowserEval?: boolean;
@@ -681,13 +690,15 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
     );
     this.messageRequestId = undefined;
     this.messageStopped = false;
+    const access = options?.access ?? "ask";
     try {
       const params: Record<string, unknown> = {
         session_id: sessionId,
         content: text,
-        apply: options?.apply ?? false,
-        backup: options?.apply ?? false,
-        allow_exec: options?.allowExec ?? false,
+        backup: access !== "ask",
+        // With a level the core reads neither of the older words. A core before
+        // v29 has only those, and so no middle level.
+        ...(this.hasLevels ? { access } : { apply: access === "full", allow_exec: access === "full" }),
       };
       if (options?.allowBrowser) {
         params.allow_browser = true;
@@ -1090,6 +1101,7 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
       );
       this.output.appendLine(`[orchestra] initialize ok: ${JSON.stringify(initResult)}`);
       this.coreInitialized = true;
+      this.protocol = protocolVersion;
       if (protocolVersion < 27) {
         // It leaves the saving of answers to the client, and this one leaves it
         // to the core.

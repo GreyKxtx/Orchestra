@@ -17,6 +17,7 @@ import type {
   PendingOpsPayload,
   PermissionRequestPayload,
   QuestionItemPayload,
+  AccessLevel,
   TurnAccess,
   TurnUsagePayload,
   WebviewToHost,
@@ -36,8 +37,8 @@ import { applyUiLanguageFromSettings, t } from "../i18n";
 /** Matches core `attachments.MaxImageBytes` (20 MB). */
 const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
 
-/** What the access menu allows; every flag that is not true is off. */
-type Access = Pick<PendingSend, "allowExec" | "allowBrowser" | "allowBrowserDrive" | "allowBrowserEval">;
+/** What the browser switches allow; every flag that is not true is off. */
+type BrowserAccess = Pick<PendingSend, "allowBrowser" | "allowBrowserDrive" | "allowBrowserEval">;
 
 /** Must match webview `send` payload (+ stable id for queue cancel). */
 interface PendingSend {
@@ -47,11 +48,19 @@ interface PendingSend {
   text: string;
   mode?: string;
   profile?: string;
-  allowExec?: boolean;
+  /** The level it was typed with; none is `ask`. */
+  access?: AccessLevel;
   allowBrowser?: boolean;
   allowBrowserDrive?: boolean;
   allowBrowserEval?: boolean;
   files?: ChatFileRef[];
+}
+
+const LEVELS: AccessLevel[] = ["ask", "auto", "full"];
+
+/** The stricter of two levels; none is `ask`. */
+function lowerLevel(a: AccessLevel = "ask", b: AccessLevel = "ask"): AccessLevel {
+  return LEVELS.indexOf(a) <= LEVELS.indexOf(b) ? a : b;
 }
 
 /** A question of the core, and how the page is asked it. */
@@ -90,8 +99,10 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
   private turnStopped = false;
   /** FIFO of user sends while an agent turn is in flight. */
   private readonly sendQueue: PendingSend[] = [];
-  /** The access menu as it was last heard of; undefined before that. */
-  private access: Access | undefined;
+  /** The level of each chat, as the page last named it. */
+  private readonly levels = new Map<string, AccessLevel>();
+  /** The browser switches as they were last heard of; undefined before that. They are the panel's, not a chat's. */
+  private browserAccess: BrowserAccess | undefined;
   /** What the running turn was sent with; its chat is turnSessionId. */
   private turnAccess: Omit<TurnAccess, "sessionId" | "title" | "here"> | undefined;
   private sendInFlight = false;
@@ -655,6 +666,8 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
       model,
       provider: health.provider,
       sessionCost: view.costUSD,
+      levels: this.session.hasLevels,
+      fresh: view.uiMessages.length === 0 && this.turnSessionId !== id,
     });
     this.post({ type: "status", status: "ready" });
     this.postTurnAccess();
@@ -1118,17 +1131,17 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
           return;
         }
         case "accessChanged":
-          this.access = msg;
+          this.noteAccess(msg);
           return;
         case "send": {
-          this.access = msg;
+          this.noteAccess(msg);
           await this.handleSendRequest({
             id: crypto.randomUUID(),
             sessionId: this.openChat(),
             text: msg.text,
             mode: msg.mode,
             profile: msg.profile,
-            allowExec: msg.allowExec,
+            access: msg.access,
             allowBrowser: msg.allowBrowser,
             allowBrowserDrive: msg.allowBrowserDrive,
             allowBrowserEval: msg.allowBrowserEval,
@@ -1319,7 +1332,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
           return;
         }
         case "slashCommand": {
-          await this.handleSlashCommand(msg.cmd, msg.arg);
+          await this.handleSlashCommand(msg.cmd, msg.arg, msg.access);
           return;
         }
         case "openFile": {
@@ -1438,6 +1451,11 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
     await run;
   }
 
+  private noteAccess(msg: BrowserAccess & { access?: AccessLevel }): void {
+    this.browserAccess = msg;
+    this.levels.set(this.openChat(), msg.access ?? "ask");
+  }
+
   /** The access menu says what a turn keeps, also one in a chat that is not open. */
   private postTurnAccess(): void {
     const sessionId = this.turnSessionId;
@@ -1514,13 +1532,13 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
    */
   private nextQueued(): PendingSend | undefined {
     const item = this.sendQueue.shift();
-    const now = this.access;
+    const now = this.browserAccess;
     if (!item || !now) {
       return item;
     }
     return {
       ...item,
-      allowExec: item.allowExec === true && now.allowExec === true,
+      access: lowerLevel(item.access, this.levels.get(item.sessionId) ?? item.access),
       allowBrowser: item.allowBrowser === true && now.allowBrowser === true,
       allowBrowserDrive: item.allowBrowserDrive === true && now.allowBrowserDrive === true,
       allowBrowserEval: item.allowBrowserEval === true && now.allowBrowserEval === true,
@@ -1566,7 +1584,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
     this.turn = turn;
     this.flushText(false);
     this.turnAccess = {
-      allowExec: item.allowExec === true,
+      access: item.access ?? "ask",
       allowBrowser: item.allowBrowser === true,
       allowBrowserDrive: item.allowBrowserDrive === true,
       allowBrowserEval: item.allowBrowserEval === true,
@@ -1589,8 +1607,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
       }
       const turnResult = (await this.session.sendMessage(userText, {
         sessionId: sid,
-        apply: item.allowExec === true,
-        allowExec: item.allowExec === true,
+        access: item.access,
         allowBrowser: item.allowBrowser === true,
         allowBrowserDrive: item.allowBrowserDrive === true,
         allowBrowserEval: item.allowBrowserEval === true,
@@ -1920,7 +1937,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
     }
   }
 
-  private async handleSlashCommand(cmd: string, arg?: string): Promise<void> {
+  private async handleSlashCommand(cmd: string, arg?: string, access: AccessLevel = "ask"): Promise<void> {
     const name = (cmd || "").trim().toLowerCase();
     switch (name) {
       case "/clear":
@@ -1965,7 +1982,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
       default: {
         const skillName = matchSkillCommand(name, arg, this.lastSkillNames);
         if (skillName) {
-          await this.runSkillCommand(skillName, arg ?? "");
+          await this.runSkillCommand(skillName, arg ?? "", access);
           break;
         }
         this.post({ type: "systemNote", text: t("slash.unknown", { name }) });
@@ -1976,11 +1993,11 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
 
   /** Runs one skill via skill.invoke and reports the result the same way
    * the TUI's /skill command does — as a system note in the chat. */
-  private async runSkillCommand(name: string, args: string): Promise<void> {
+  private async runSkillCommand(name: string, args: string, access: AccessLevel): Promise<void> {
     // It can take minutes, and the person can be in another chat by then.
     const sid = this.openChat();
     try {
-      const result = await this.session.invokeSkill(name, args);
+      const result = await this.session.invokeSkill(name, args, access);
       const head = t("slash.skill_result", {
         name: result.skill,
         steps: result.steps,
@@ -2442,16 +2459,17 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
       return;
     }
     if (ask.msg.type === "permissionRequest") {
-      // Auto is the person's answer in whichever chat they look at, and only the
-      // page knows whether it is on. It gives that answer or none.
-      this.post({ ...ask.msg, elsewhere: true });
+      // An older core asks about every command. Full access is the person's
+      // answer to that, and only the page knows the chat's level: it gives that
+      // answer or none.
+      this.post({ ...ask.msg, elsewhere: true, sessionId: ask.sessionId });
     }
     void this.announceAsk(ask);
   }
 
   /** Another chat waits for the person: say so outside the chat they are in. */
   private async announceAsk(ask: Ask): Promise<void> {
-    await new Promise((r) => setTimeout(r, 300)); // for Auto to answer
+    await new Promise((r) => setTimeout(r, 300)); // for the page to answer
     if (!this.asks.includes(ask) || this.shownAsk === ask) {
       return;
     }
@@ -2483,7 +2501,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
 
   /**
    * The question a reply answers: the one it names — on screen, or answered by
-   * Auto unseen — or else the one on screen. A stale click answers nothing.
+   * the page unseen — or else the one on screen. A stale click answers nothing.
    */
   private answered(type: Ask["msg"]["type"], id?: number | string): Ask | undefined {
     const ask = id === undefined ? this.shownAsk : this.asks.find((a) => a.id === id);

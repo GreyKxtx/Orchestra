@@ -212,6 +212,14 @@ export interface QueuedSendPreview {
   fileCount?: number;
 }
 
+/**
+ * What the agent does without the person, by the core's own names: `ask` asks
+ * before every command and leaves the edits for review, `auto` asks about what
+ * deletes, installs, uses the network or sends, `full` only about sending. A
+ * core before protocol 29 has no `auto`.
+ */
+export type AccessLevel = "ask" | "auto" | "full";
+
 /** What a running turn was sent with, and keeps to its end. */
 export interface TurnAccess {
   sessionId: string;
@@ -219,7 +227,7 @@ export interface TurnAccess {
   title: string;
   /** Its chat is the one on screen. */
   here: boolean;
-  allowExec: boolean;
+  access: AccessLevel;
   allowBrowser: boolean;
   allowBrowserDrive: boolean;
   allowBrowserEval: boolean;
@@ -237,6 +245,10 @@ export type HostToWebview =
       provider?: string;
       /** Accumulated session spend in USD; resets the webview cost chip on session switch. */
       sessionCost?: number;
+      /** Whether the core knows the three levels of access; left out while nothing is known. */
+      levels?: boolean;
+      /** Nothing has been said in the chat yet: it starts with the level last chosen. */
+      fresh?: boolean;
     }
   | { type: "sessionList"; sessions: SessionListItem[] }
   | { type: "sessionTabs"; activeId: string; tabs: SessionListItem[] }
@@ -395,12 +407,13 @@ export type HostToWebview =
   // never raises the apply bar — it only lets the tool blocks draw the real
   // change instead of one rebuilt from the call's arguments.
   | { type: "appliedOps"; diff: PendingFileDiff[] }
-  /** elsewhere: another chat's, for Auto to answer; it is not to be shown. */
+  /** elsewhere: another chat's (sessionId), to be answered by its level or not at all; it is not to be shown. */
   | {
       type: "permissionRequest";
       request: PermissionRequestPayload;
       askId?: number | string;
       elsewhere?: boolean;
+      sessionId?: string;
     }
   | { type: "questionAsk"; questions: QuestionItemPayload[]; askId?: number | string; sessionId?: string }
   /**
@@ -429,7 +442,7 @@ export type WebviewToHost =
       text: string;
       mode?: string;
       profile?: string;
-      allowExec?: boolean;
+      access?: AccessLevel;
       allowBrowser?: boolean;
       /** With allowBrowser: click and type in the page, run scripts in it. */
       allowBrowserDrive?: boolean;
@@ -439,7 +452,7 @@ export type WebviewToHost =
   /** The access menu was changed: queued messages go out with no more than this. */
   | {
       type: "accessChanged";
-      allowExec: boolean;
+      access: AccessLevel;
       allowBrowser: boolean;
       allowBrowserDrive: boolean;
       allowBrowserEval: boolean;
@@ -473,7 +486,7 @@ export type WebviewToHost =
   // Branch a new chat from that checkpoint, leaving this one intact.
   | { type: "forkFromMessage"; uiIndex: number }
   | { type: "compactSession"; query?: string }
-  | { type: "slashCommand"; cmd: string; arg?: string }
+  | { type: "slashCommand"; cmd: string; arg?: string; access?: AccessLevel }
   | { type: "cancelQueuedSend"; id: string }
   /** The open chat's turn, or the one named. */
   | { type: "cancelTurn"; sessionId?: string; projectId?: string }

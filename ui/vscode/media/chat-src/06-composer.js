@@ -80,14 +80,18 @@
 
   /** The person picked a level, the one that is there already or another. @param {string} id */
   function chooseAccess(id) {
-    if (!ACCESS_MODES.some((m) => m.id === id)) return;
+    if (!accessModes().some((m) => m.id === id)) return;
     accessId = id;
-    fieldHost?.picked(id);
+    if (fieldHost) fieldHost.picked(id);
+    else {
+      accessLast = id;
+      keepChatLevel(id);
+    }
     syncAccessUi();
     // What waits to be sent goes out with no more than this.
     host.postMessage({ type: "accessChanged", ...accessFlags() });
     // Mid-turn, the turn's edits stop waiting. With no turn running they are
-    // what was left for review before Auto was on.
+    // what was left for review before.
     if (busy) maybeAutoApplyPending();
   }
 
@@ -398,7 +402,7 @@
       inputEl.value = "";
       hidePalette();
       autoGrow();
-      host.postMessage({ type: "slashCommand", cmd, arg });
+      host.postMessage({ type: "slashCommand", cmd, arg, access: accessLevel() });
       return;
     }
     if (!modelChosen()) {
@@ -429,6 +433,8 @@
     renderFiles();
     closeMenus();
     host.postMessage(payload);
+    // Told, and read: the feed goes on from here.
+    accessRenamed = false;
     if (busy) updateBusyUi();
   }
 

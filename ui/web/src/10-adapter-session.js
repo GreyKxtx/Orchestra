@@ -85,7 +85,7 @@
       st = (await conn.send("workspace.trust_status", {})) || {};
     } catch (err) {
       // What is not known widens nothing.
-      newChatAccess.trustKnown(projectId);
+      chatAccess.trustKnown(projectId);
       return;
     }
     if (peekProjectState(projectId) !== state || state.trustSeq !== seq) return;
@@ -93,7 +93,7 @@
       ? st.ignored.map(key => String(key).replace(/ \(the project chose where it goes\)$/, ""))
       : [];
     state.trusted = st.trusted === true || st.enforced === false;
-    newChatAccess.trustKnown(projectId);
+    chatAccess.trustKnown(projectId);
     if (projectId === currentProjectId) workspaceFiles.sync();
   }
 
@@ -388,9 +388,9 @@
     st.sessionId = started.session_id || "";
     noteResumable(st, started);
     st.ready = true;
-    if (!wanted) newChatAccess.born(projectId, st.sessionId);
+    if (!wanted) chatAccess.born(projectId, st.sessionId);
     if (!wanted && projectId === currentProjectId) browserSettings?.startChat();
-    newChatAccess.show();
+    chatAccess.show();
     composerMenus?.connected(projectId);
     noteConnReady(projectId);
     const reopened = Boolean(wanted) && st.sessionId === wanted;
@@ -634,7 +634,7 @@
     currentProjectId = projectId;
     // Before anything is drawn or read: which turn is this chat's has changed,
     // and what the chat may do, by which a question can be answered at once.
-    newChatAccess.show();
+    chatAccess.show();
     postTurnAccess();
     const st = projectState(projectId);
     const conn = connFor(projectId);
@@ -1103,7 +1103,8 @@
     // and sends synchronously, so the id handed back and the id in the wire
     // frame are provably the same value.
     const conn = connFor(projectId);
-    const access = newChatAccess.take(projectId, sessionId);
+    const own = chatAccess.take(projectId, sessionId);
+    const access = msg.access || own;
     // What this turn may do to our own browser, remembered on this side too:
     // the core checks it, and so does the window that owns the browser.
     browserAgentSet(projectId, {
@@ -1124,22 +1125,13 @@
       // chooses specifically to stop edits happening was the one that did not
       // stop them.
       mode: msg.mode || "",
-      // Access mode, as the menu describes it: "Ask" holds the turn's edits
-      // for Accept/Reject, "Auto" writes them straight to disk. This host used
-      // to write either way, so the Ask hint — "правки через Accept/Reject" —
-      // was simply untrue here, and the one control a careful person uses to
-      // keep an agent off their files did nothing. Same rule as the editor
-      // (panel.ts): allowExec is what the access menu sets, and it governs
-      // both the shell and the writes.
-      apply: Boolean(msg.allowExec),
+      // The level the message was typed with, on a turn that goes on as well:
+      // the core holds one that names none at Ask.
+      ...chatAccess.words(projectId, access),
       // Writing to disk without a backup is not a decision this host gets to
       // make quietly: the same call in VS Code asks for one, and .orchestra.bak
       // is the only way back for a user whose files are not in git.
       backup: true,
-      allow_exec: Boolean(msg.allowExec),
-      // A chat that began with a level of its own: the core goes by it alone.
-      // One before v29 has the two words above.
-      ...(access && st.protocol >= 29 ? { access } : {}),
       // The composer's browser switch (access menu): browser.* for this turn.
       // With a browser view of our own open, those tools act on it — the page
       // the person is looking at — instead of on one the core starts.
@@ -1261,10 +1253,10 @@
       st.sessionId = started.session_id || "";
       noteResumable(st, started);
       st.ready = true;
-      if (!sessionId) newChatAccess.born(projectId, st.sessionId);
+      if (!sessionId) chatAccess.born(projectId, st.sessionId);
       if (projectId === currentProjectId) {
         if (!sessionId) browserSettings.startChat();
-        newChatAccess.show();
+        chatAccess.show();
         toRenderer({ type: "clearMessages" });
         showAsk(projectId);
       }

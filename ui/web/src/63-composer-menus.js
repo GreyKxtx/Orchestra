@@ -240,7 +240,7 @@
                 run: () => {
                   host.setState({ ...(host.getState() || {}), fullAccessOk: true });
                   settle();
-                  chooseAccess("auto");
+                  chooseAccess("full");
                 },
               },
             ],
@@ -269,13 +269,11 @@
             return { key: `held:${t.here}:${t.projectId}:${t.sessionId}`, cls: "cp-held", text: heldText(t), buttons: t.here ? [stop] : [go, stop] };
           }),
           heading("access", i18n("access.menu_title")),
-          ...ACCESS_MODES.map((m) => ({
-            key: m.id, icon: m.icon, text: i18n(m.labelKey), about: i18n(m.hintKey), on: accessId === m.id, role: "menuitemradio",
+          ...accessModes().map((m) => ({
+            key: m.id, icon: m.icon, text: i18n(m.labelKey), about: i18n(m.hintKey), on: accessLevel() === m.id, role: "menuitemradio",
             run: () => {
-              // Asked once for a window: it holds for every chat in it, those
-              // that have less than the one on screen as well.
-              const widens = accessId !== "auto" || newChatAccess.widens();
-              if (m.id === "auto" && widens && !host.getState()?.fullAccessOk) {
+              // What it means is said once for a window.
+              if (m.id === "full" && accessLevel() !== "full" && !host.getState()?.fullAccessOk) {
                 asking = true;
                 draw();
                 walkButtons(node)[0].focus();
@@ -295,7 +293,7 @@
         ]);
       };
       show("access", accessBtn, node, draw);
-      walkButtons(node).find((b) => b.dataset.key === accessId)?.focus();
+      walkButtons(node).find((b) => b.dataset.key === accessLevel())?.focus();
     }
 
     // ---- roles, in Orchestra mode -----------------------------------------------

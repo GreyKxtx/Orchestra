@@ -589,7 +589,7 @@ export const tick = () => new Promise((r) => setTimeout(r, 0));
  * is one of the only two methods the core answers before initialize
  * (internal/core/rpc_handler.go:76), and it is where project_root comes from.
  */
-export async function handshake(b) {
+export async function handshake(b, protocol = WIRE_MAX) {
   // The id-less startup socket only opens after 40-projects.js's startup IIFE
   // resolves the project id via GET /api/projects (the C1 fix) — a real
   // microtask hop now, not a synchronous side effect of loadBundle().
@@ -598,7 +598,7 @@ export async function handshake(b) {
   answer(b, "core.health", {
     workspace_root: "/w",
     project_id: "p",
-    protocol_version: WIRE_MAX,
+    protocol_version: protocol,
     ops_version: 1,
     tools_version: 15,
   });
@@ -610,6 +610,14 @@ export async function handshake(b) {
   return b;
 }
 
+/** A started session at an access level, in a trusted folder; at `protocol`, an older core. */
+export async function atLevel(level, protocol = WIRE_MAX) {
+  const b = await handshake(loadBundle({ state: { accessLevels: 3, accessId: level } }), protocol);
+  answer(b, "workspace.trust_status", { trusted: true, enforced: true });
+  await settled();
+  return b;
+}
+
 /** Bring a bundle to a started session with the message logs cleared. */
 export async function ready(b) {
   await handshake(b);
@@ -618,7 +626,7 @@ export async function ready(b) {
   return b;
 }
 
-export const sendMsg = (text) => ({ type: "send", text, mode: "build", profile: "", allowExec: false, files: [] });
+export const sendMsg = (text) => ({ type: "send", text, mode: "build", profile: "", access: "ask", files: [] });
 
 export const lastQueue = (b) => b.inbound.filter((m) => m.type === "queueUpdate").pop();
 

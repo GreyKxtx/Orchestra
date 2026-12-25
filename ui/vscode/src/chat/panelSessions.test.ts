@@ -483,38 +483,78 @@ test("a subagent's checklist does not take the place of the turn's own", async (
 
 test("a queued message goes out with the lower of its own access and the present one", async () => {
   const h = new ChatHost("a");
+  const word = (full: boolean) => (full ? "full" : "ask");
   const say = (text: string, full: boolean) =>
-    h.click({ type: "send", text, allowExec: full, allowBrowser: full, allowBrowserDrive: full, allowBrowserEval: full });
+    h.click({ type: "send", text, access: word(full), allowBrowser: full, allowBrowserDrive: full, allowBrowserEval: full });
   const level = (full: boolean) =>
-    h.click({ type: "accessChanged", allowExec: full, allowBrowser: full, allowBrowserDrive: full, allowBrowserEval: full });
+    h.click({ type: "accessChanged", access: word(full), allowBrowser: full, allowBrowserDrive: full, allowBrowserEval: full });
   const next = async () => {
     h.last("session.message").resolve({});
     await h.settle();
-    const { content, apply, allow_exec, allow_browser_eval } = h.last("session.message").params;
-    return [content, apply, allow_exec, Boolean(allow_browser_eval)];
+    const { content, access, allow_browser_eval } = h.last("session.message").params;
+    return [content, access, Boolean(allow_browser_eval)];
   };
   await say("one", true);
-  assert.equal(h.last("session.message").params.allow_exec, true);
+  assert.equal(h.last("session.message").params.access, "full");
   await say("typed under full access", true);
   await level(false);
-  assert.deepEqual(await next(), ["typed under full access", false, false, false]);
+  assert.deepEqual(await next(), ["typed under full access", "ask", false]);
 
   await say("typed under Ask", false);
   await level(true);
-  assert.deepEqual(await next(), ["typed under Ask", false, false, false]);
+  assert.deepEqual(await next(), ["typed under Ask", "ask", false]);
 
   await say("full all along", true);
-  assert.deepEqual(await next(), ["full all along", true, true, true]);
+  assert.deepEqual(await next(), ["full all along", "full", true]);
+});
+
+test("VS Code sends the level too, and has no middle level with an older core", async () => {
+  const words = ({ access, apply, allow_exec }: Record<string, unknown>) => [access, apply, allow_exec];
+  for (const level of ["ask", "auto", "full"] as const) {
+    const h = new ChatHost("a");
+    await h.click({ type: "send", text: "go", access: level });
+    assert.deepEqual(words(h.last("session.message").params), [level, undefined, undefined], level);
+    assert.equal(h.last("session.message").params.backup, level !== "ask");
+
+    const old = new ChatHost("a", 28);
+    await old.click({ type: "send", text: "go", access: level });
+    const full = level === "full";
+    assert.deepEqual(words(old.last("session.message").params), [undefined, full, full], level + ", an older core");
+  }
+  // The page draws no middle level where it is told there is none.
+  for (const [protocol, levels] of [[29, true], [28, false]] as const) {
+    const h = new ChatHost("a", protocol);
+    await h.click({ type: "openSession", sessionId: "b" });
+    assert.equal(h.only("header").pop()?.levels, levels);
+  }
+  // A skill works at the level of the chat that starts it.
+  const h = new ChatHost("a");
+  Object.assign(h.panel, { lastSkillNames: ["deploy"] });
+  await h.click({ type: "slashCommand", cmd: "/deploy", arg: "now", access: "auto" });
+  assert.equal(h.last("skill.invoke").params.access, "auto");
+});
+
+test("a message waiting in one chat keeps its level when another chat's is lowered", async () => {
+  const h = new ChatHost("a");
+  h.views.b = { ui_messages: [] };
+  await h.click({ type: "send", text: "one", access: "full" });
+  await h.click({ type: "send", text: "two", access: "full" });
+  await h.click({ type: "openSession", sessionId: "b" });
+  await h.click({ type: "accessChanged", access: "ask", allowBrowser: false, allowBrowserDrive: false, allowBrowserEval: false });
+  h.last("session.message").resolve({});
+  await h.settle();
+  const { session_id, content, access } = h.last("session.message").params;
+  assert.deepEqual([session_id, content, access], ["a", "two", "full"]);
 });
 
 test("the page is told what running turns may do, and in which chat", async () => {
   const h = new ChatHost("a");
   h.views.b = { ui_messages: [] };
-  const turns = () => h.only("turnAccess").pop()?.turns.map((t) => [t.sessionId, t.here, t.allowExec, t.allowBrowserDrive]);
-  await h.click({ type: "send", text: "build it", allowExec: true, allowBrowser: true, allowBrowserDrive: false });
-  assert.deepEqual(turns(), [["a", true, true, false]]);
+  const turns = () => h.only("turnAccess").pop()?.turns.map((t) => [t.sessionId, t.here, t.access, t.allowBrowserDrive]);
+  await h.click({ type: "send", text: "build it", access: "full", allowBrowser: true, allowBrowserDrive: false });
+  assert.deepEqual(turns(), [["a", true, "full", false]]);
   await h.click({ type: "openSession", sessionId: "b" });
-  assert.deepEqual(turns(), [["a", false, true, false]], "the other chat does not know");
+  assert.deepEqual(turns(), [["a", false, "full", false]], "the other chat does not know");
   assert.ok(h.only("turnAccess").pop()?.turns[0].title);
 
   // Its Stop, pressed in the chat on screen, and its message.

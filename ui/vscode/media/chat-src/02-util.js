@@ -88,7 +88,11 @@
     if (id === activeSessionId) {
       return;
     }
+    // A level chosen before the core had given the chat its name.
+    if (!activeSessionId && chatLevels.has("")) chatLevels.set(id, chatLevels.get("") || "ask");
+    chatLevels.delete("");
     activeSessionId = id;
+    showChatLevel();
     sessionCostUSD = 0;
     turnCostAccum = 0;
     lastTurnUsage = null;
@@ -208,36 +212,99 @@
     return currentEffort().profile;
   }
 
-  function currentAccess() {
-    return ACCESS_MODES.find((m) => m.id === accessId) || fieldHost?.mode(accessId) || ACCESS_MODES[0];
+  /** The levels there are to choose from. */
+  function accessModes() {
+    return ACCESS_MODES.filter((m) => coreLevels || m.id !== "auto");
   }
 
-  /** A turn runs commands without asking, and its own chat no longer does. @param {any} t */
-  function holdsExec(t) {
-    return t.allowExec === true && (fieldHost ? fieldHost.accessOf(t) : accessId) !== "auto";
+  /** The level in force in the chat on screen: with an older core the middle one is Ask. */
+  function accessLevel() {
+    return accessModes().some((m) => m.id === accessId) ? accessId : "ask";
+  }
+
+  function currentAccess() {
+    const level = accessLevel();
+    return ACCESS_MODES.find((m) => m.id === level) || ACCESS_MODES[0];
+  }
+
+  /** @param {string} level */
+  function accessRank(level) {
+    return Math.max(0, ACCESS_MODES.findIndex((m) => m.id === level));
+  }
+
+  /** The stricter of two levels. @param {string} a @param {string} b */
+  function lowerAccess(a, b) {
+    return accessRank(a) <= accessRank(b) ? a : b;
+  }
+
+  /** The level of one of this panel's chats. @param {string} sessionId */
+  function chatLevelOf(sessionId) {
+    return chatLevels.get(sessionId) || accessRest;
+  }
+
+  /** The chat on screen is another: the button names its level. @param {boolean} [fresh] it is a new one */
+  function showChatLevel(fresh) {
+    if (fieldHost) return;
+    if (fresh && !chatLevels.has(activeSessionId)) keepChatLevel(accessLast);
+    const level = chatLevelOf(activeSessionId);
+    if (level === accessId) return;
+    accessId = level;
+    syncAccessUi();
+  }
+
+  /** @param {string} level */
+  function keepChatLevel(level) {
+    chatLevels.delete(activeSessionId);
+    chatLevels.set(activeSessionId, level);
+    // A chat not worked in for that long asks again.
+    for (const id of [...chatLevels.keys()].slice(0, -200)) chatLevels.delete(id);
+    host.setState({ ...(host.getState() || {}), chatAccess: [...chatLevels] });
+  }
+
+  /** What the core can do is known. @param {boolean} levels */
+  function setCoreLevels(levels) {
+    if (levels === coreLevels) return;
+    coreLevels = levels;
+    initAccessMenu();
+    syncAccessUi();
+  }
+
+  /**
+   * What was called full access asks more from now on. Said in the feed until
+   * the person sends something, and never again after that.
+   */
+  function noteAccessRenamed() {
+    messagesEl?.querySelector(".access-renamed")?.remove();
+    if (!accessRenamed || !coreLevels) return;
+    appendMsg("system", i18n("access.renamed"))?.classList.add("access-renamed");
+  }
+
+  /** A turn may do more than its own chat may now. @param {any} t */
+  function holdsLevel(t) {
+    return accessRank(t.access) > accessRank(fieldHost ? fieldHost.accessOf(t) : chatLevelOf(t.sessionId));
   }
 
   /** The running turns that may still do what the menu no longer allows. */
   function heldTurns() {
-    const { allowExec, ...browser } = accessFlags();
-    return runningTurns.filter((t) => holdsExec(t) || Object.keys(browser).some((flag) => t[flag] === true && !browser[flag]));
+    const { access, ...browser } = accessFlags();
+    return runningTurns.filter((t) => holdsLevel(t) || Object.keys(browser).some((flag) => t[flag] === true && !browser[flag]));
   }
 
-  /** The turn in this chat is one of them, and runs commands without asking. */
-  function accessHeldByTurn() {
-    return runningTurns.some((t) => t.here && holdsExec(t));
+  /** The turn in this chat, if it may do more than the chat may now. */
+  function turnHolding() {
+    return runningTurns.find((t) => t.here && holdsLevel(t));
   }
 
   /** What such a turn still has, in words. @param {any} t */
   function heldText(t) {
-    const what = holdsExec(t) ? "access.held" : "access.held.browser";
+    const what = holdsLevel(t) ? "access.held." + t.access : "access.held.browser";
     return t.here ? i18n(what) : i18n(what + ".chat", { chat: t.title });
   }
 
   /** What the access menu allows now, as a message carries it. */
   function accessFlags() {
     return {
-      allowExec: accessId === "auto",
+      access: accessLevel(),
       allowBrowser: browserOn,
       allowBrowserDrive: browserDriveOn,
       allowBrowserEval: browserEvalOn,
@@ -257,7 +324,7 @@
     held.id = "access-held";
     held.className = "access-held hidden";
     accessMenu.appendChild(held);
-    ACCESS_MODES.forEach((m) => {
+    accessModes().forEach((m) => {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "menu-item access-item";
@@ -328,11 +395,11 @@
   function syncAccessUi() {
     const m = currentAccess();
     const turns = heldTurns();
-    const held = accessHeldByTurn();
+    const held = turnHolding();
     // The control says what is in force, not what the next turn will have.
-    const drawn = held ? ACCESS_MODES.find((x) => x.id === "auto") || m : m;
+    const drawn = held ? ACCESS_MODES.find((x) => x.id === held.access) || m : m;
     if (accessLabel) {
-      accessLabel.textContent = i18n(held ? "access.held.label" : m.labelKey);
+      accessLabel.textContent = i18n(held ? "access.held.label." + held.access : m.labelKey);
     }
     drawHeldTurns(turns);
     const icon = document.getElementById("access-icon");
@@ -347,7 +414,7 @@
     }
     accessMenu?.querySelectorAll("[data-access]").forEach((el) => {
       const id = el.getAttribute("data-access");
-      el.classList.toggle("selected", id === accessId);
+      el.classList.toggle("selected", id === m.id);
     });
     for (const [id, on] of [
       ["browser-toggle", browserOn],
@@ -366,8 +433,8 @@
       // Read aloud also where a narrow row leaves only the icon.
       accessBtn.setAttribute("aria-label", `${i18n("access.section")}: ${[held ? "" : i18n(m.labelKey), ...said].filter(Boolean).join(". ")}`);
     }
-    const kept = fieldHost ? fieldHost.windowAccess() : accessId;
-    host.setState({ ...(host.getState() || {}), accessId: kept, browserOn, browserDrive: browserDriveOn, browserEval: browserEvalOn });
+    const kept = fieldHost ? fieldHost.windowAccess() : accessLast;
+    host.setState({ ...(host.getState() || {}), accessId: kept, accessLevels: 3, accessRest, browserOn, browserDrive: browserDriveOn, browserEval: browserEvalOn });
     composerMenus?.redraw();
   }
 

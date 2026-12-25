@@ -26,6 +26,7 @@
       case "ready":
         setChromeHint("", false);
         setBusy(false);
+        noteAccessRenamed();
         break;
       case "turnInFlight":
         // Webview was rebuilt (e.g. returning from Settings) while the agent
@@ -34,7 +35,9 @@
         setBusy(true);
         break;
       case "header":
+        if (typeof msg.levels === "boolean") setCoreLevels(msg.levels);
         setActiveSession(msg.sessionId || activeSessionId);
+        if (msg.fresh === true) showChatLevel(true);
         updateActiveTabTitle(msg.title || i18n("chrome.new_chat"));
         // A header that names no model at all (a new chat) keeps the chip;
         // one that names an empty model means none is chosen.
@@ -170,7 +173,7 @@
         renderPendingBar();
         void syncToolDiffPreviews();
         // A bar that comes back with its chat stages nothing new: what was left
-        // for review then is not Auto's to accept now.
+        // for review then is not accepted on its own now.
         if (msg.restored !== true) {
           maybeAutoApplyPending();
         }
@@ -222,11 +225,11 @@
       }
       case "permissionRequest": {
         const req = msg.request || {};
-        if (autoApprovesPermission(req)) {
+        if (autoApprovesPermission(req, msg.elsewhere ? chatLevelOf(msg.sessionId) : accessLevel())) {
           host.postMessage({ type: "permissionReply", approved: true, always: false, askId: msg.askId });
           break;
         }
-        // Another chat's question is asked there; here only Auto answers it.
+        // Another chat's question is asked there; here it is only answered for the person.
         if (!msg.elsewhere) showPermissionOverlay(req, msg.askId);
         break;
       }
@@ -274,6 +277,7 @@
         renderSubagents();
         renderTodos();
         setWorkflow("", false);
+        noteAccessRenamed();
         break;
       case "attachmentData":
         shotCame(msg);
@@ -344,6 +348,7 @@
         } else {
           list.forEach(renderOne);
         }
+        noteAccessRenamed();
         void syncToolDiffPreviews();
         giveBegunWords();
         break;

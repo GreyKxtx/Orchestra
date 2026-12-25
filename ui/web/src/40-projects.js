@@ -804,7 +804,6 @@
   /** Close a project and drop it from the list. @param {string} projectId */
   async function forgetProject(projectId) {
     keepDeleted(projectId);
-    newChatAccess.forget(projectId);
     sessionsByProject.delete(projectId);
     listStates.delete(projectId);
     closeConnOnPurpose(projectId);
@@ -813,6 +812,8 @@
       await api("/api/projects/" + encodeURIComponent(projectId) + "?forget=1", {
         method: "DELETE",
       });
+      // Not before: a project that stays keeps what its chats may do.
+      chatAccess.forget(projectId);
     } catch (err) {
       toRenderer({
         type: "systemNote",

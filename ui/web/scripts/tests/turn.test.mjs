@@ -29,7 +29,7 @@ test("a composer send becomes session.message", async () => {
     mode: "build",
     profile: "",
     apply: false,
-    allowExec: true,
+    access: "full",
     files: [],
   });
 
@@ -37,8 +37,7 @@ test("a composer send becomes session.message", async () => {
   assert.ok(msg, `no session.message; sent: ${b.sent.map((m) => m.method).join(", ")}`);
   assert.equal(msg.params.session_id, "s-1");
   assert.equal(msg.params.content, "hello");
-  assert.equal(msg.params.allow_exec, true);
-  assert.equal(msg.params.apply, true, "access mode Auto writes straight to disk");
+  assert.equal(msg.params.access, "full");
   assert.equal(msg.params.backup, true, "a host that writes straight to disk has to leave a .orchestra.bak");
   assert.equal(msg.params.allow_browser, undefined, "the browser is off unless the composer's switch is on");
 });
@@ -58,7 +57,7 @@ test("the turn's real cost reaches the renderer when the turn ends", async () =>
     mode: "build",
     profile: "",
     apply: false,
-    allowExec: true,
+    access: "full",
     files: [],
   });
   answer(b, "session.message", {
@@ -89,7 +88,7 @@ test("the composer's mode pill reaches session.message", async () => {
       mode,
       profile: "",
       apply: false,
-      allowExec: false,
+      access: "ask",
       files: [],
     });
     const msg = b.sent.find((m) => m.method === "session.message");
@@ -102,7 +101,7 @@ test("cancelTurn sends $/cancelRequest for the in-flight turn", async () => {
   const b = await handshake(loadBundle());
   b.sent.length = 0;
 
-  dispatch(b, { type: "send", text: "hi", mode: "build", profile: "", allowExec: false, files: [] });
+  dispatch(b, { type: "send", text: "hi", mode: "build", profile: "", access: "ask", files: [] });
   const turn = b.sent.find((m) => m.method === "session.message");
   assert.ok(turn, "no session.message went out");
   b.sent.length = 0;
@@ -254,7 +253,7 @@ test("message_delta accumulates and reaches the renderer as text", async () => {
 // ("...build-режим.Привет!") — on screen and in the saved session.
 test("the text of a refused final does not stay in the answer", async () => {
   const b = await ready(loadBundle({ dom: true }));
-  dispatch(b, { type: "send", text: "hi", mode: "build", profile: "", apply: false, allowExec: false });
+  dispatch(b, { type: "send", text: "hi", mode: "build", profile: "", apply: false, access: "ask" });
   await tick();
   const ev = (params) => b.deliver(agentEvent("s-1", params));
   ev(turnStarted("s-1", 0));

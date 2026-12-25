@@ -128,10 +128,10 @@
       case "permission/request":
         ask.kind = "permission";
         ask.rendererMessage = { type: "permissionRequest", request: params, askId: ask.key };
-        // Auto is the person's answer whichever chat of the project they look
-        // at, unless the chat that asks began with a level of its own; the
-        // renderer gives it only for the ask it is shown.
-        if (projectId === currentProjectId && !belongsOnScreen(st, ask) && autoApprovesPermission(params, newChatAccess.menuOf(projectId, ask.sessionId))) {
+        // An older core asks about every command, and the asking chat's level
+        // is the person's answer whichever chat they look at; the renderer
+        // gives it only for the ask it is shown.
+        if (projectId === currentProjectId && !belongsOnScreen(st, ask) && autoApprovesPermission(params, chatAccess.of(projectId, ask.sessionId), chatAccess.hasLevels(projectId))) {
           connFor(projectId).reply(msg.id, { approved: true, always: false });
           return;
         }

@@ -263,32 +263,34 @@
     btn.setAttribute("aria-expanded", String(pendingExpanded));
   }
 
-  // Access "Auto" is the person's word that the agent writes and runs without
-  // asking. A turn keeps the flags it was sent with, so switching to Auto in
-  // the middle of one changed nothing: the bar kept asking to accept every
-  // edit. Under Auto the bar settles what the running turn did — and only
-  // that: an edit left waiting from before is the person's to decide, as it is
-  // when the turn itself writes to disk.
+  // Above Ask the edits are not the person's to accept one by one. A turn keeps
+  // the level it was sent with, so raising it in the middle of one changed
+  // nothing: the bar kept asking to accept every edit. Raised, the bar settles
+  // what the running turn did — and only that: an edit left waiting from
+  // before is the person's to decide, as it is when the turn itself writes to
+  // disk.
   function maybeAutoApplyPending() {
-    if (accessId !== "auto" || !(pendingState.ops.length || pendingState.diff.length)) return;
+    if (accessLevel() === "ask" || !(pendingState.ops.length || pendingState.diff.length)) return;
     // null: a core before protocol 27, which does not say whose edits these are.
     const own = pendingState.turnPaths;
     if (own && !own.length) return;
-    // auto: no "changes applied" line per edit — under Auto that is every edit.
+    // auto: no "changes applied" line per edit: here that is every edit.
     host.postMessage({ type: "applyPending", auto: true, ...pendingOwner(), ...(own ? { paths: own } : {}) });
   }
 
   /**
-   * A command's consent under Auto is already given. Auto answers these kinds
-   * and no other, so a kind the core adds later is asked about. "taint" must
-   * never join them: the turn has read text someone else wrote, and the core
-   * asks because the command may be that text's idea and not the person's. Nor
-   * may "risk": it is what the turn's access level leaves to the person.
+   * Whether a question is answered for the person. A core that knows the levels
+   * asks only what the turn's level leaves to the person, so there it never is.
+   * An older one asks about every command: under full access that consent is
+   * given already, for these kinds and no other. "taint" must never join them:
+   * the turn has read text someone else wrote, and the core asks because the
+   * command may be that text's idea and not the person's. Nor may "risk".
    * @param {any} request @param {string=} level the asking chat's, when it is not the one on screen
+   * @param {boolean=} levels whether the asking core knows the levels
    */
-  function autoApprovesPermission(request, level = accessId) {
+  function autoApprovesPermission(request, level = accessLevel(), levels = coreLevels) {
     const kind = request && request.kind;
-    return level === "auto" && (!kind || kind === "exec");
+    return !levels && level === "full" && (!kind || kind === "exec");
   }
 
   function diffExtBadgeHtml(filePath) {

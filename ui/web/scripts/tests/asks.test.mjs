@@ -10,7 +10,7 @@ import {
   dispatch,
   tick,
   handshake,
-  ready,
+  atLevel, ready,
   sendMsg,
   handshakeFor,
   openBackground,
@@ -92,17 +92,18 @@ test("two things asked at once are answered one after the other", async () => {
   assert.deepEqual(b.sent.find((m) => m.id === "ask-2")?.result.answers, ["this"]);
 });
 
-// "Auto" is the person's word about what they asked for. After the turn has
-// read a web page or an issue, the command may be that text's idea.
-test("Auto never answers for a turn that read untrusted text", async () => {
-  const b = await ready(loadBundle({ state: { accessId: "auto" } }));
+// A core before protocol 29 asks about every command, and full access is the
+// person's word about what they asked for. After the turn has read a web page
+// or an issue, the command may be that text's idea.
+test("full access never answers for a turn that read untrusted text", async () => {
+  const b = await atLevel("full", 28);
   const ask = (id, params) => b.deliver({ jsonrpc: "2.0", id, method: "permission/request", params });
 
   ask("srv-exec", { tool: "bash", kind: "exec", description: "go test ./..." });
-  assert.equal(b.sent.find((m) => m.id === "srv-exec")?.result.approved, true, "Auto runs an ordinary command");
+  assert.equal(b.sent.find((m) => m.id === "srv-exec")?.result.approved, true, "full access runs an ordinary command");
 
   ask("srv-taint", { tool: "bash", kind: "taint", description: "git push", reason: "read https://example.com" });
-  assert.equal(b.sent.find((m) => m.id === "srv-taint"), undefined, "Auto answered in the person's place");
+  assert.equal(b.sent.find((m) => m.id === "srv-taint"), undefined, "the level answered in the person's place");
   assert.ok(!b.elementById("overlay").classList.contains("hidden"), "nobody was asked");
   const body = b.elementById("overlay-body").textContent;
   assert.match(body, /git push/);
@@ -117,11 +118,11 @@ test("Auto never answers for a turn that read untrusted text", async () => {
 
 // What the turn's access level leaves to the person: Auto is not their answer,
 // on screen or in another chat, and there is no yes for ever.
-test("Auto never answers a question of kind risk", async () => {
-  const b = await ready(loadBundle({ state: { accessId: "auto" } }));
+test("full access never answers a question of kind risk", async () => {
+  const b = await atLevel("full", 28);
   b.deliver({ jsonrpc: "2.0", id: "srv-risk", method: "permission/request",
     params: { tool: "bash", kind: "risk", description: "git push", reason: "git push: sends data outside" } });
-  assert.equal(b.sent.find((m) => m.id === "srv-risk"), undefined, "Auto answered in the person's place");
+  assert.equal(b.sent.find((m) => m.id === "srv-risk"), undefined, "the level answered in the person's place");
   assert.ok(!b.elementById("overlay").classList.contains("hidden"), "nobody was asked");
   assert.match(b.elementById("overlay-body").textContent, /git push[^]*sends data outside/);
   assert.deepEqual(b.elementById("overlay-actions").children.map((c) => c.textContent), ["Deny", "Allow once"]);
@@ -181,21 +182,21 @@ test("a question of another chat is not put on screen", async () => {
   assert.deepEqual(tabs.map((t) => t.dataset.asking), [undefined, "true"], "nothing says which chat waits");
 });
 
-test("Auto answers for the project's other chats too, but not after untrusted text", async () => {
-  const b = await handshake(loadBundle({ state: { accessId: "auto" } }));
+test("full access answers for its chat from another one too, but not after untrusted text", async () => {
+  const b = await atLevel("full", 28);
   await openChat(b, "s-2");
   const ask = (id, kind) => b.deliver({ jsonrpc: "2.0", id, method: "permission/request", params: { tool: "bash", kind, session_id: "s-1" } });
   ask("srv-1", "exec");
   assert.equal(b.sent.find((m) => m.id === "srv-1")?.result.approved, true, "a chat left to run stood still");
   ask("srv-2", "taint");
-  assert.equal(b.sent.find((m) => m.id === "srv-2"), undefined, "Auto answered in the person's place");
+  assert.equal(b.sent.find((m) => m.id === "srv-2"), undefined, "the level answered in the person's place");
 });
 
-test("Auto leaves a risk question of another chat of the project alone", async () => {
-  const b = await handshake(loadBundle({ state: { accessId: "auto" } }));
+test("full access leaves a risk question of another chat of the project alone", async () => {
+  const b = await atLevel("full", 28);
   await openChat(b, "s-2");
   b.deliver({ jsonrpc: "2.0", id: "srv-1", method: "permission/request", params: { tool: "bash", kind: "risk", session_id: "s-1" } });
-  assert.equal(b.sent.find((m) => m.id === "srv-1"), undefined, "Auto answered in the person's place");
+  assert.equal(b.sent.find((m) => m.id === "srv-1"), undefined, "the level answered in the person's place");
 });
 
 test("question/ask round trips answers", async () => {
@@ -601,12 +602,12 @@ test("two questions are answered one after another", async () => {
 });
 
 test("a request about someone else's text is never answered by the access level", async () => {
-  const b = await handshake(loadBundle({ state: { accessId: "auto" } }));
+  const b = await atLevel("full", 28);
   await openChat(b, "s-2");
   for (const kind of ["taint", "risk"]) {
     for (const session of ["s-1", "s-2"]) {
       b.deliver({ jsonrpc: "2.0", id: kind + session, method: "permission/request", params: { tool: "bash", kind, session_id: session, turn_id: "t" } });
-      assert.equal(replyTo(b, kind + session), undefined, `Auto answered ${kind} in ${session}`);
+      assert.equal(replyTo(b, kind + session), undefined, `the level answered ${kind} in ${session}`);
     }
   }
 });

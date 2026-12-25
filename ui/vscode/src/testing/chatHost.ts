@@ -42,7 +42,7 @@ export class ChatHost {
   private readonly session: CoreSession;
   private readonly held = new Set<string>();
 
-  constructor(sessionId: string) {
+  constructor(sessionId: string, protocol = 29) {
     const output = { append() {}, appendLine() {} } as unknown as vscode.OutputChannel;
     this.session = new CoreSession(output, "/ext");
     const client = {
@@ -57,6 +57,7 @@ export class ChatHost {
       client,
       sessionId,
       coreInitialized: true,
+      protocol,
       trustOffered: true,
       ensure: async () => {
         const session = this.session as unknown as { client?: unknown };

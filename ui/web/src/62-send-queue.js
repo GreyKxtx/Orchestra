@@ -13,23 +13,19 @@
 
   // ---- what a running turn may do ----
 
-  const ACCESS_FLAGS = ["allowExec", "allowBrowser", "allowBrowserDrive", "allowBrowserEval"];
+  const BROWSER_FLAGS = ["allowBrowser", "allowBrowserDrive", "allowBrowserEval"];
 
   /**
    * A turn keeps the access and the mode of the message it was sent with. The
-   * access menu changes both for what comes next, in every chat of the window,
-   * so it has to know what still runs under the old ones.
-   * @param {string} projectId @param {any} msg @param {string} level the chat's own, or ""
+   * access menu changes both for what comes next, so it has to know what still
+   * runs under the old ones.
+   * @param {string} projectId @param {any} msg @param {string} level what it was sent with
    */
   function noteTurnAccess(projectId, msg, level) {
     const st = projectState(projectId);
     st.turnMode = msg.mode || "";
-    st.turnLevel = level;
-    st.turnAccess = { ownBrowser: browserPanelAvailable() };
-    for (const flag of ACCESS_FLAGS) {
-      st.turnAccess[flag] = msg[flag] === true && (flag === "allowExec" || msg.allowBrowser === true);
-    }
-    if (level) st.turnAccess.allowExec = level === "full";
+    st.turnAccess = { access: level, ownBrowser: browserPanelAvailable() };
+    for (const flag of BROWSER_FLAGS) st.turnAccess[flag] = msg[flag] === true && msg.allowBrowser === true;
     postTurnAccess();
   }
 
@@ -44,10 +40,8 @@
       const chat = (sessionsByProject.get(projectId) || []).find((s) => s.id === st.turnSessionId);
       const project = projectId === currentProjectId ? "" : known.find((p) => p.id === projectId)?.name;
       const title = [(chat && chat.title) || i18n("chrome.new_chat"), project].filter(Boolean).join(" · ");
-      const turn = { projectId, sessionId: st.turnSessionId, title, here };
-      for (const flag of ACCESS_FLAGS) turn[flag] = st.turnAccess[flag];
-      // The middle level is the chat's own until the menu gives all of them another.
-      if (st.turnLevel === "auto" && !newChatAccess.of(projectId, st.turnSessionId)) turn.allowExec = true;
+      const turn = { projectId, sessionId: st.turnSessionId, title, here, access: st.turnAccess.access };
+      for (const flag of BROWSER_FLAGS) turn[flag] = st.turnAccess[flag];
       turns.push(turn);
     }
     const said = JSON.stringify(turns);
@@ -79,7 +73,8 @@
    * @param {any} st @param {any} msg
    */
   function turnSuits(st, msg) {
-    return st.turnMode === (msg.mode || "") && !ACCESS_FLAGS.some((flag) => st.turnAccess[flag] && msg[flag] !== true);
+    if (st.turnMode !== (msg.mode || "") || accessRank(st.turnAccess.access) > accessRank(msg.access)) return false;
+    return !BROWSER_FLAGS.some((flag) => st.turnAccess[flag] && msg[flag] !== true);
   }
 
   /** @param {string} projectId */
@@ -141,8 +136,7 @@
     postSendQueue(projectId);
     const here = turnRunsIn(projectId, item.sessionId);
     // session.interject carries text: a message with attachments waits too.
-    const same = st.turnLevel === newChatAccess.of(projectId, item.sessionId);
-    item.waits = !here || behind || !same || !turnSuits(st, msg) || item.files.length > 0 || !item.text.trim();
+    item.waits = !here || behind || !turnSuits(st, msg) || item.files.length > 0 || !item.text.trim();
     if (!here) {
       if (queuedOnScreen(projectId).length === 1) {
         toRenderer({ type: "systemNote", text: i18n("web.waits_for_other_chat") });
@@ -258,9 +252,8 @@
     // The lowest access of them all and of the present one: what was taken back
     // is not given by an old message, nor by the first of several.
     const now = accessFlags();
-    for (const flag of Object.keys(now)) {
-      next[flag] = now[flag] && items.every((it) => it.msg[flag] === true);
-    }
+    next.access = items.map((it) => it.msg.access || "ask").reduce(lowerAccess, now.access);
+    for (const flag of BROWSER_FLAGS) next[flag] = now[flag] && items.every((it) => it.msg[flag] === true);
     // Once the turn that has just ended is drawn to its end (sendTurn).
     void Promise.resolve().then(() => {
       const st = projectState(projectId);

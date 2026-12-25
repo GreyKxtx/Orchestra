@@ -90,7 +90,7 @@
 #composer :is(#mode-btn, #access-btn) :is(.chev) { display: none; }
 #composer :is(#mode-icon, #access-icon) { color: inherit; opacity: 1; }
 /* A level that acts without asking is told by its word and by the colour. */
-#composer #access-btn[data-access="auto"] { color: var(--warning); }
+#composer #access-btn[data-access="full"] { color: var(--warning); }
 /* The level is for the next message; a turn somewhere has more than it says. */
 #composer #access-btn[data-held="mark"] #access-icon { color: var(--warning); }
 #composer #model-pill { flex: 0 1 auto; min-width: 0; max-width: 260px; color: var(--foreground); }
@@ -110,7 +110,7 @@
    keeps its own. The long words of one still held go too: the colour and the
    menu say it, and the model keeps its name. */
 @container cp-row (max-width: 470px) {
-  #access-btn:is(:not([data-access="auto"]), [data-held="turn"]) #access-label, .cp-effort { display: none; }
+  #access-btn:is(:not([data-access="full"]), [data-held="turn"]) #access-label, .cp-effort { display: none; }
 }
 @container cp-row (max-width: 400px) {
   #mode-label, .cp-pct { display: none; }
