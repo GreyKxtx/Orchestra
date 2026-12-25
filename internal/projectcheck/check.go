@@ -5,7 +5,6 @@
 package projectcheck
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"path"
@@ -16,6 +15,7 @@ import (
 
 	"github.com/orchestra/orchestra/internal/arch"
 	"github.com/orchestra/orchestra/internal/ckg"
+	"github.com/orchestra/orchestra/internal/projectcheck/rules"
 )
 
 // Criteria beside those of package arch.
@@ -308,32 +308,6 @@ func isDoor(file string) bool {
 	return base == "__init__.py" || strings.TrimSuffix(base, path.Ext(base)) == "index"
 }
 
-// isTestFile reports a file that is there for the tests alone.
-func isTestFile(file string) bool {
-	base := strings.ToLower(path.Base(file))
-	stem := strings.TrimSuffix(base, path.Ext(base))
-	if strings.HasSuffix(base, "_test.go") || strings.HasSuffix(stem, ".test") || strings.HasSuffix(stem, ".spec") ||
-		strings.HasSuffix(base, ".py") && (strings.HasPrefix(base, "test_") || strings.HasSuffix(stem, "_test") || base == "conftest.py") {
-		return true
-	}
-	for _, dir := range strings.Split(strings.ToLower(path.Dir(file)), "/") {
-		switch dir {
-		case "test", "tests", "__tests__", "__mocks__", "testdata", "e2e":
-			return true
-		}
-	}
-	return false
-}
-
-// isGenerated reports a file no one writes by hand: by its name, or by what
-// its first lines say.
-func isGenerated(file string, data []byte) bool {
-	base := strings.ToLower(path.Base(file))
-	for _, mark := range []string{".min.", ".bundle.", ".generated.", ".gen.", ".pb."} {
-		if strings.Contains(base, mark) {
-			return true
-		}
-	}
-	head := data[:min(len(data), 2048)]
-	return bytes.Contains(head, []byte("DO NOT EDIT")) || bytes.Contains(head, []byte("@generated"))
-}
+// The check and the rules must agree on what is a test and what is generated.
+func isTestFile(file string) bool               { return rules.IsTestFile(file) }
+func isGenerated(file string, data []byte) bool { return rules.IsGenerated(file, data) }
