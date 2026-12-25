@@ -260,6 +260,13 @@ func TestRun_APanickingCheckIsFailedAndAlone(t *testing.T) {
 	}
 }
 
+// endless ties up what it found and never comes to an end by itself.
+func endless(p *Project, _ []Got) Outcome {
+	for {
+		p.Checkpoint()
+	}
+}
+
 func TestRun_ACheckThatTakesTooLongIsFailed(t *testing.T) {
 	p, _ := projectOf(map[string]string{"a.go": "package a\n", "b.go": "package b\n"})
 	calls := 0
@@ -269,6 +276,7 @@ func TestRun_ACheckThatTakesTooLongIsFailed(t *testing.T) {
 			return Outcome{}, ctx.Err()
 		}},
 		Check{Sub: "tests.empty", File: func(*File) []Hit { calls++; time.Sleep(20 * time.Millisecond); return nil }},
+		Check{Sub: "errors.swallowed", Join: &Join{Collect: func(*File) any { return nil }, Done: endless}},
 	)
 	list, err := r.run(context.Background(), p, limits{check: time.Millisecond, file: time.Millisecond, parse: time.Second, parseAll: time.Second})
 	if err != nil {
@@ -296,6 +304,12 @@ func TestRun_CancelledIsAnErrorAndNoReport(t *testing.T) {
 				cancel()
 				return Outcome{}, ctx.Err()
 			}}
+		},
+		"in the end of a Join": func(cancel func()) Check {
+			return Check{Sub: "errors.swallowed", Join: &Join{Collect: func(*File) any { return nil }, Done: func(p *Project, got []Got) Outcome {
+				cancel()
+				return endless(p, got)
+			}}}
 		},
 	} {
 		ctx, cancel := context.WithCancel(context.Background())

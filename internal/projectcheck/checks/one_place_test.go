@@ -17,7 +17,9 @@ func besideOwners(t *testing.T, c rules.Check, p *rules.Project) rules.Outcome {
 	if slices.ContainsFunc(placeOwners, func(o placeOwner) bool { return o.sub == c.Sub }) {
 		for _, o := range placeOwners {
 			if o.sub != c.Sub {
-				checks = append(checks, registered(t, o.sub))
+				if other := registered(t, o.sub); other.On {
+					checks = append(checks, other)
+				}
 			}
 		}
 	}
@@ -33,8 +35,9 @@ func besideOwners(t *testing.T, c rules.Check, p *rules.Project) rules.Outcome {
 	return got[0].Outcome
 }
 
-// lineIn are the findings of the four checks that share their places, each
-// with its line, in the order the places are given out.
+// lineIn are the findings of the checks that look at calls, each with its
+// line: first the one that shares its places with nobody, then the others in
+// the order the places are given out.
 func lineIn(t *testing.T, files map[string]string) []string {
 	t.Helper()
 	got := []string{}
@@ -48,9 +51,10 @@ func lineIn(t *testing.T, files map[string]string) []string {
 	return got
 }
 
-// A place is one check's: security first, then the error thrown away, then
-// what is left open, then what waits for ever.
-func TestOnePlaceIsOneFinding(t *testing.T) {
+// A fault is one check's: security first, then the error thrown away, then
+// what is left open, then what waits for ever. Two faults of one call, each
+// with its own repair, are both told.
+func TestOneFaultIsOneFinding(t *testing.T) {
 	for _, c := range []errorsCase{
 		{"an error thrown away and an answer left open", inGo("net/http", "func f(a string) {\n\tresp, _ := http.Get(a)\n\tuse(resp.StatusCode)\n}"), []string{"swallowed http.Get"}},
 		{"an answer left open and a wait", inGo("net/http", "func f(a string) {\n\tresp, err := http.Get(a)\n\tuse(resp.StatusCode, err)\n}"), []string{"unclosed http.Get resp"}},
@@ -64,8 +68,8 @@ func TestOnePlaceIsOneFinding(t *testing.T) {
 		{"something else called rows", map[string]string{"go.mod": "module example.com/a\n", "a.go": "package a\n\nimport \"example.com/a/index\"\n\nfunc f(x *index.Index) {\n\trows, _ := x.Query(\"a\")\n\tdefer rows.Close()\n\tfor rows.Next() {\n\t}\n}\n",
 			"index/index.go": "package index\n\ntype Index struct{}\n\nfunc (x *Index) Query(a string) (*Rows, bool) { return nil, false }\n"}, []string{}},
 		{"a field called so", inGo("database/sql example.com/index", "type S struct {\n\tx  *index.Index\n\tdb *sql.DB\n}\nfunc (s *S) f() {\n\trows, _ := s.x.Query(\"a\")\n\tfor rows.Next() {\n\t}\n}"), []string{}},
-		{"a command somebody else writes", inGo("net/http os/exec", "func f(w http.ResponseWriter, r *http.Request) {\n\tname := r.FormValue(\"a\")\n\tout, _ := exec.Command(\"sh\", \"-c\", \"ls \"+name).Output()\n\tw.Write(out)\n}"), []string{"security.tainted_path r.FormValue → exec.Command"}},
-		{"an address somebody else writes", inGo("net/http", "func f(w http.ResponseWriter, r *http.Request) {\n\ta := r.FormValue(\"a\")\n\tresp, err := http.Get(a)\n\tuse(resp.StatusCode, err)\n}"), []string{"security.tainted_path r.FormValue → http.Get"}},
+		{"a command somebody else writes", inGo("net/http os/exec", "func f(w http.ResponseWriter, r *http.Request) {\n\tname := r.FormValue(\"a\")\n\tout, _ := exec.Command(\"sh\", \"-c\", \"ls \"+name).Output()\n\tw.Write(out)\n}"), []string{"security.tainted_path r.FormValue → exec.Command", "swallowed exec.Command.Output"}},
+		{"an address somebody else writes", inGo("net/http", "func f(w http.ResponseWriter, r *http.Request) {\n\ta := r.FormValue(\"a\")\n\tresp, err := http.Get(a)\n\tuse(resp.StatusCode, err)\n}"), []string{"security.tainted_path r.FormValue → http.Get", "unclosed http.Get resp"}},
 		{"rows of a query that is not in sight", inGo("database/sql", "type DB struct{ *sql.DB }\nfunc f(db *DB) {\n\trows, _ := db.Query(\"a\")\n\tfor rows.Next() {\n\t}\n}"), []string{"swallowed db.Query"}},
 		{"an answer of the project's own client", inGo("net/http", "type C struct{}\nfunc (c *C) Do(r *http.Request) (*http.Response, error) { return nil, failed }\nfunc f(c *C) int {\n\treq, err := http.NewRequest(\"GET\", \"a\", nil)\n\tuse(err)\n\tresp, _ := c.Do(req)\n\treturn resp.StatusCode\n}"),
 			[]string{"swallowed c.Do"}},
@@ -165,7 +169,7 @@ func TestWhatParsesMakesNoCheckFall(t *testing.T) {
 	} {
 		files := inGo("net/http os os/exec", body+get)
 		files["z.go"] = "package a\n\nimport \"os\"\n\nfunc z() { v, _ := os.ReadFile(\"a\"); use(v) }\n"
-		for _, sub := range []string{"errors.swallowed", "errors.unclosed", "errors.no_timeout", "security.weak_protection"} {
+		for _, sub := range []string{"errors.swallowed", "errors.unclosed", "errors.no_timeout", "security.weak_protection", "security.tainted_path"} {
 			if o := outcomeOf(t, registered(t, sub), files); o.State != rules.StateDone {
 				t.Errorf("%s: %s: %s, %s", body, sub, o.State, o.Why)
 			}

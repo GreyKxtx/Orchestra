@@ -70,6 +70,10 @@ const (
 // taintedMost is how many places a finding names.
 const taintedMost = 6
 
+// taintedWork is how many ends one file may be tried with. No file of a person
+// comes near it.
+const taintedWork = 200_000
+
 // taintedFact is what a file tells of the ways of its values.
 type taintedFact struct {
 	decls   []string // the functions declared
@@ -83,7 +87,7 @@ type taintedFact struct {
 // it outlives the file.
 type taintedFrom struct {
 	kind   string
-	key    string // what it is written as in the function: two of one text are one
+	key    int    // of a taintedWalk, and of no use after it
 	name   string // the call or the field, for people
 	line   int
 	index  int  // which parameter, or which result
@@ -131,9 +135,6 @@ type taintedReach struct {
 type taintedFound struct {
 	hit    rules.Hit
 	places []arch.Place // all but the first
-	file   string       // of the place
-	line   int
-	at     int
 }
 
 func taintedCollect(f *rules.File) any {
@@ -148,11 +149,12 @@ func taintedCollect(f *rules.File) any {
 	return fact
 }
 
-func taintedDone(_ *rules.Project, got []rules.Got) rules.Outcome {
+func taintedDone(p *rules.Project, got []rules.Got) rules.Outcome {
 	o := rules.Outcome{State: rules.StateDone}
+	ways, cut := taintedWays(got, taintedWork, p.Checkpoint)
 	byFile := map[string][]taintedFound{}
 	var files []string
-	for _, found := range taintedWays(got) {
+	for _, found := range ways {
 		file := found.places[0].File
 		if byFile[file] == nil {
 			files = append(files, file)
@@ -174,169 +176,252 @@ func taintedDone(_ *rules.Project, got []rules.Got) rules.Outcome {
 		}
 		o.Findings = append(o.Findings, findings...)
 	}
-	for _, g := range got {
-		if g.Fact.(*taintedFact).cut {
-			o.Unseen = append(o.Unseen, g.Path)
-		}
-	}
-	if n := len(o.Unseen); n > 0 {
-		o.Partial = fmt.Sprintf("too long to follow every value in: %s", strings.Join(o.Unseen[:min(n, 5)], ", "))
+	o.Unseen = cut
+	if n := len(cut); n > 0 {
+		o.Partial = fmt.Sprintf("too long to follow every value in: %s", strings.Join(cut[:min(n, 5)], ", "))
 	}
 	return o
 }
 
-// taintedFaults are the places in one file other checks leave to this one:
-// those all of whose way is in the file. Their line is that of the place, and
-// not that of the source, which a finding names first.
-func taintedFaults(c *codeFile) []fault {
-	if c.g == nil {
-		return nil
-	}
-	var faults []fault
-	for _, found := range taintedWays([]rules.Got{{Path: c.f.Path, Fact: taintedLook(c.g)}}) {
-		found.hit.Line = found.line
-		faults = append(faults, fault{Hit: found.hit, at: []int{found.at}})
-	}
-	return faults
+// taintedEnd is a parameter or a result of a function, where what one file
+// tells of a value meets what another does.
+type taintedEnd struct {
+	dir, fn string
+	index   int
 }
 
-// taintedWays ties the ends up: a source and a place in one function, or in
-// two of a package of which one calls the other. A place is found once.
-func taintedWays(got []rules.Got) []taintedFound {
-	type name struct{ dir, fn string }
-	type end struct {
-		name
+// taintedAt is what a function does with a value, and the file it does it in.
+type taintedAt[T any] struct {
+	of   T
+	file string
+}
+
+// taintedTie ties the ends up.
+type taintedTie struct {
+	decls  map[taintedEnd][]string // the files a function is declared in, index 0
+	inside map[taintedEnd][]taintedAt[taintedReach]
+	gives  map[taintedEnd][]taintedAt[taintedPass]
+	giving map[taintedEnd][]string // the files gives are in
+	sure   map[taintedAsked]bool
+	had    map[taintedAt[int]]bool // the places found
+	out    []taintedFound
+}
+
+// taintedAsked is an end as a parameter, or as a result.
+type taintedAsked struct {
+	taintedEnd
+	result bool
+}
+
+// taintedLike is all of a value that says whether it does harm at the places
+// inside a function. A second one alike finds nothing the first did not.
+type taintedLike struct {
+	taintedEnd
+	kind    string
+	shape   taintedShape
+	request bool
+}
+
+// taintedWays are the ways from a source to a place in one function, or in
+// two of a package of which one calls the other. A place is found once. When
+// a file asks for more than most steps, the rest of it is left out and it is
+// among cut. step is called at each of them, and may not return.
+func taintedWays(got []rules.Got, most int, step func()) (out []taintedFound, cut []string) {
+	t := &taintedTie{
+		decls: map[taintedEnd][]string{}, inside: map[taintedEnd][]taintedAt[taintedReach]{},
+		gives: map[taintedEnd][]taintedAt[taintedPass]{}, giving: map[taintedEnd][]string{},
+		sure: map[taintedAsked]bool{}, had: map[taintedAt[int]]bool{},
+	}
+	type given struct {
+		end  taintedEnd
+		kind string
+		// of a parameter
 		index int
+		reads bool
+		shape taintedShape
 	}
-	type reach struct {
-		taintedReach
-		file string
-	}
-	type pass struct {
-		taintedPass
-		file string
-	}
-	decls := map[name][]string{} // the files a function is declared in
-	inside := map[end][]reach{}  // what a function does with what it is given
-	gives := map[end][]pass{}
+	alike := map[given]bool{}
 	for _, g := range got {
 		dir, fact := path.Dir(g.Path), g.Fact.(*taintedFact)
 		for _, fn := range fact.decls {
-			decls[name{dir, fn}] = append(decls[name{dir, fn}], g.Path)
+			step()
+			e := taintedEnd{dir: dir, fn: fn}
+			t.decls[e] = append(t.decls[e], g.Path)
 		}
 		for _, r := range fact.reaches {
+			step()
 			if r.from.kind == taintedParam {
-				e := end{name{dir, r.in}, r.from.index}
-				inside[e] = append(inside[e], reach{r, g.Path})
+				e := taintedEnd{dir, r.in, r.from.index}
+				t.inside[e] = append(t.inside[e], taintedAt[taintedReach]{r, g.Path})
 			}
 		}
 		for _, p := range fact.gives {
-			e := end{name{dir, p.fn}, p.index}
-			gives[e] = append(gives[e], pass{p, g.Path})
+			step()
+			e := taintedEnd{dir, p.fn, p.index}
+			if files := t.giving[e]; len(files) == 0 || files[len(files)-1] != g.Path {
+				t.giving[e] = append(files, g.Path)
+			}
+			like := given{end: e, kind: p.from.kind, shape: p.shape}
+			if p.from.kind == taintedParam {
+				like.index, like.reads = p.from.index, p.from.reads
+			}
+			if !alike[like] {
+				alike[like] = true
+				t.gives[e] = append(t.gives[e], taintedAt[taintedPass]{p, g.Path})
+			}
 		}
 	}
-	// agree reports whether every declaration of a function is among the files.
-	agree := func(of name, files []string) bool {
-		return len(decls[of]) > 0 && !slices.ContainsFunc(decls[of], func(f string) bool { return !slices.Contains(files, f) }) &&
-			len(decls[of]) <= 2
-	}
-	var out []taintedFound
-	type spot struct {
-		file string
-		at   int
-	}
-	had := map[spot]bool{}
-	add := func(r reach, from taintedFrom, shape taintedShape, start string, in string, way []arch.Place, called []string) {
-		p := taintedPlaces[r.place]
-		s := spot{r.file, r.at}
-		if had[s] || !slices.Contains(p.from, from.kind) || !taintedHolds(r.place, from.kind, shape) {
-			return
-		}
-		had[s] = true
-		note := fmt.Sprintf(p.note, taintedSays[from.kind])
-		if called != nil {
-			note += taintedCallNote
-		} else {
-			note += taintedNote
-		}
-		out = append(out, taintedFound{
-			hit: rules.Hit{
-				Kind: p.kind, Line: from.line, Symbol: in, Subject: from.name + " → " + r.call, Note: note, Grave: true,
-			},
-			places: taintedPlacesOf(arch.Place{File: start, Line: from.line}, way, arch.Place{File: r.file, Line: r.line}, called),
-			file:   r.file, line: r.line, at: r.at,
-		})
-	}
+	tried := map[taintedLike]bool{}
 	for _, g := range got {
 		dir, fact := path.Dir(g.Path), g.Fact.(*taintedFact)
+		left := most
+		more := func() bool {
+			step()
+			left--
+			return left >= 0
+		}
 		for _, r := range fact.reaches {
-			at := reach{r, g.Path}
+			if !more() {
+				break
+			}
+			at := taintedAt[taintedReach]{r, g.Path}
 			switch r.from.kind {
 			case taintedParam: // see passes
 			case taintedCall:
-				of := end{name{dir, r.from.callee}, r.from.index}
-				all := gives[of]
-				var files []string
-				for _, back := range all {
-					files = append(files, back.file)
-				}
-				if !agree(of.name, files) {
+				e := taintedEnd{dir, r.from.callee, r.from.index}
+				files := t.giving[e]
+				if !t.agree(taintedAsked{e, true}, files) {
 					continue
 				}
-				for _, back := range all {
-					from, start, in := back.from, back.file, back.in
-					shape := r.shape.in(back.shape)
-					way := taintedLines(back.file, back.steps, back.line)
-					switch {
-					case from.kind == taintedCall:
-						continue // two calls
-					case from.kind == taintedParam:
-						i := slices.IndexFunc(r.from.given, func(p taintedPass) bool { return p.index == from.index && p.request == from.reads })
-						if i < 0 {
-							continue
-						}
-						if given := r.from.given[i]; !from.reads {
-							way = append(taintedLines(g.Path, given.steps, given.line), way...)
-							from, start, in, shape = given.from, g.Path, r.in, shape.in(given.shape)
-						} else {
-							from.kind = given.from.kind
-						}
+				for _, back := range t.gives[e] {
+					if !more() || t.had[taintedAt[int]{r.at, g.Path}] {
+						break
 					}
-					way = append(way, taintedLines(g.Path, append([]int{r.from.line}, r.steps...), 0)...)
-					add(at, from, shape, start, in, way, files)
+					t.back(at, back, files)
 				}
 			default:
-				add(at, r.from, r.shape, g.Path, r.in, taintedLines(g.Path, r.steps, 0), nil)
+				t.add(at, r.from, r.shape, g.Path, r.in, nil, func() []arch.Place { return taintedLines(g.Path, r.steps, 0) })
 			}
 		}
 		for _, p := range fact.passes {
+			if !more() {
+				break
+			}
 			if p.from.kind == taintedParam || p.from.kind == taintedCall {
 				continue // two calls
 			}
-			of := end{name{dir, p.fn}, p.index}
-			var files []string
-			for _, r := range inside[of] {
-				files = append(files, r.file)
-			}
-			if !agree(of.name, files) {
+			e := taintedEnd{dir, p.fn, p.index}
+			like := taintedLike{e, p.from.kind, p.shape, p.request}
+			if tried[like] {
 				continue
 			}
-			for _, r := range inside[of] {
-				if r.from.reads != p.request {
-					continue
+			var files []string
+			for _, r := range t.inside[e] {
+				if len(files) == 0 || files[len(files)-1] != r.file {
+					files = append(files, r.file)
 				}
-				way := append(taintedLines(g.Path, p.steps, p.line), taintedLines(r.file, r.steps, 0)...)
-				if r.from.reads { // the source is in the function called
-					from := r.from
-					from.kind = p.from.kind
-					add(r, from, r.shape, r.file, r.in, append(taintedLines(g.Path, nil, p.line), taintedLines(r.file, r.steps, 0)...), files)
-					continue
-				}
-				add(r, p.from, r.shape.in(p.shape), g.Path, p.in, way, files)
 			}
+			if !t.agree(taintedAsked{e, false}, files) {
+				tried[like] = true
+				continue
+			}
+			for _, r := range t.inside[e] {
+				if !more() {
+					break
+				}
+				t.into(r, taintedAt[taintedPass]{p, g.Path}, files)
+			}
+			tried[like] = left >= 0
+		}
+		if left < 0 || fact.cut {
+			cut = append(cut, g.Path)
 		}
 	}
-	return out
+	return t.out, cut
+}
+
+// agree reports whether every declaration of a function is among the files,
+// and whether a finding can name them all.
+func (t *taintedTie) agree(e taintedAsked, files []string) bool {
+	sure, ok := t.sure[e]
+	if !ok {
+		decls := t.decls[taintedEnd{dir: e.dir, fn: e.fn}]
+		sure = len(decls) > 0 && len(decls) <= taintedMost-2 &&
+			!slices.ContainsFunc(decls, func(f string) bool { return !slices.Contains(files, f) })
+		t.sure[e] = sure
+	}
+	return sure
+}
+
+// back ties up a place and what the function called before it gives back.
+func (t *taintedTie) back(at taintedAt[taintedReach], back taintedAt[taintedPass], files []string) {
+	r, from, start, in := at.of, back.of.from, back.file, back.of.in
+	shape := r.shape.in(back.of.shape)
+	var given *taintedPass
+	switch from.kind {
+	case taintedCall:
+		return // two calls
+	case taintedParam:
+		i, ok := slices.BinarySearchFunc(r.from.given, from.index, func(p taintedPass, index int) int { return p.index - index })
+		if !ok || r.from.given[i].request != from.reads {
+			return
+		}
+		if from.reads {
+			from.kind = r.from.given[i].from.kind
+			break
+		}
+		given = &r.from.given[i]
+		from, start, in, shape = given.from, at.file, r.in, shape.in(given.shape)
+	}
+	t.add(at, from, shape, start, in, files, func() []arch.Place {
+		var way []arch.Place
+		if given != nil {
+			way = taintedLines(at.file, given.steps, given.line)
+		}
+		way = append(way, taintedLines(back.file, back.of.steps, back.of.line)...)
+		return append(way, taintedLines(at.file, append([]int{r.from.line}, r.steps...), 0)...)
+	})
+}
+
+// into ties up a place in a function and what that is given.
+func (t *taintedTie) into(at taintedAt[taintedReach], p taintedAt[taintedPass], files []string) {
+	r := at.of
+	if r.from.reads != p.of.request {
+		return
+	}
+	if r.from.reads { // the source is in the function called
+		from := r.from
+		from.kind = p.of.from.kind
+		t.add(at, from, r.shape, at.file, r.in, files, func() []arch.Place {
+			return append(taintedLines(p.file, nil, p.of.line), taintedLines(at.file, r.steps, 0)...)
+		})
+		return
+	}
+	t.add(at, p.of.from, r.shape.in(p.of.shape), p.file, p.of.in, files, func() []arch.Place {
+		return append(taintedLines(p.file, p.of.steps, p.of.line), taintedLines(at.file, r.steps, 0)...)
+	})
+}
+
+// add is a way found, unless the place has one. The way itself is only made
+// for one that is.
+func (t *taintedTie) add(at taintedAt[taintedReach], from taintedFrom, shape taintedShape, start, in string, called []string, way func() []arch.Place) {
+	r := at.of
+	p := taintedPlaces[r.place]
+	spot := taintedAt[int]{r.at, at.file}
+	if t.had[spot] || !slices.Contains(p.from, from.kind) || !taintedHolds(r.place, from.kind, shape) {
+		return
+	}
+	t.had[spot] = true
+	note := fmt.Sprintf(p.note, taintedSays[from.kind])
+	if called != nil {
+		note += taintedCallNote
+	} else {
+		note += taintedNote
+	}
+	t.out = append(t.out, taintedFound{
+		hit:    rules.Hit{Kind: p.kind, Line: from.line, Symbol: in, Subject: from.name + " → " + r.call, Note: note, Grave: true},
+		places: taintedPlacesOf(arch.Place{File: start, Line: from.line}, way(), arch.Place{File: at.file, Line: r.line}, called),
+	})
 }
 
 // taintedHolds reports whether a value put together so does harm at a place.

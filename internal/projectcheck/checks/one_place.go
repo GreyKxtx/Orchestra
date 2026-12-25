@@ -20,13 +20,15 @@ type placeOwner struct {
 	faults func(*codeFile) []fault
 }
 
-// placeOwners are the checks that may find fault with the same place, the one
-// that gets it first: a place is one finding. Where the first does not look —
-// it is off, needs all files and has one, or does not read the language — the
-// place is the next one's. Whoever adds a check that finds fault with calls
-// these look at adds it here, one of security.* before all of errors.*.
+// placeOwners are the checks that may find the same fault in a place, the one
+// that gets it first: two checks never tell of the same fault, one that one
+// repair ends. Two faults of one call with a repair each are two findings, so
+// security.tainted_path is not here: a body stays open whoever writes the
+// address. Where the first does not look — it is off, needs all files and has
+// one, or does not read the language — the place is the next one's. Whoever
+// adds a check that finds the same fault as one of these adds it here, one of
+// security.* before all of errors.*.
 var placeOwners = []placeOwner{
-	{"security.tainted_path", taintedFaults},
 	{"security.weak_protection", weakFaults},
 	{"errors.swallowed", swallowedFaults},
 	{"errors.unclosed", unclosedFaults},

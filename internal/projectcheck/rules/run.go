@@ -491,7 +491,11 @@ func judge(ctx context.Context, p *Project, c Check, j *job, limit time.Duration
 	switch {
 	case c.Join != nil:
 		could = c.Join.CouldHold
-		failed, _ = guarded(func() { o = c.Join.Done(p, j.got) })
+		p.ctx, p.until = ctx, time.Now().Add(limit)
+		var left bool
+		if failed, left = guarded(func() { o = c.Join.Done(p, j.got) }); left {
+			failed = tooLong(limit) // or cancelled, and then nobody reads it
+		}
 	case c.Project != nil:
 		within, cancel := context.WithTimeout(ctx, limit)
 		defer cancel()

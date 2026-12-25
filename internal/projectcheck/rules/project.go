@@ -2,11 +2,13 @@ package rules
 
 import (
 	"cmp"
+	"context"
 	"maps"
 	"path"
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/orchestra/orchestra/internal/ckg"
 )
@@ -33,7 +35,16 @@ type Project struct {
 	// those it would have been shown, of a Project check all, in whatever
 	// language. The run sets it for Done, Holds and a Project check.
 	Unseen []Unseen
+
+	// The time a Done has: see Checkpoint. None of it for a Project made by hand.
+	ctx   context.Context
+	until time.Time
 }
+
+// Checkpoint is File.Checkpoint for the loops of a Done: when the run is
+// cancelled, or the check has had its time, it does not return. The check has
+// then failed, for what it did not come to nobody knows.
+func (p *Project) Checkpoint() { checkpoint(p.ctx, p.until) }
 
 // without is the project for a check that did not see some files, and what
 // comes to be missed when the check reads for itself.

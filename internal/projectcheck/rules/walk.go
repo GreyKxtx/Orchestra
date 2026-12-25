@@ -1,6 +1,7 @@
 package rules
 
 import (
+	"context"
 	"go/ast"
 	"time"
 
@@ -16,8 +17,10 @@ type stopped struct{}
 // its time with this file, it does not return: the check is left, and the run
 // says the file was not looked at. It leaves by a panic: a check that recovers
 // from its own swallows this one too, and cannot be stopped.
-func (f *File) Checkpoint() {
-	if f.ctx != nil && f.ctx.Err() != nil || !f.until.IsZero() && time.Now().After(f.until) {
+func (f *File) Checkpoint() { checkpoint(f.ctx, f.until) }
+
+func checkpoint(ctx context.Context, until time.Time) {
+	if ctx != nil && ctx.Err() != nil || !until.IsZero() && time.Now().After(until) {
 		panic(stopped{})
 	}
 }

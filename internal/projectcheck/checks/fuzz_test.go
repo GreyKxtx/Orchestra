@@ -12,6 +12,8 @@ import (
 	"github.com/orchestra/orchestra/internal/projectcheck/rules"
 )
 
+var fuzzed = []string{"security.tainted_path", "security.weak_protection", "errors.swallowed", "errors.unclosed", "errors.no_timeout"}
+
 // FuzzChecksOfCode looks at files as they are while somebody types: a run of
 // tokens cut out of a file, or put a second time elsewhere. A check that falls
 // over one is lost for all of the project.
@@ -23,10 +25,10 @@ func FuzzChecksOfCode(f *testing.F) {
 			f.Add(src, script, i*7, i%5+1, i*11)
 		}
 	}
-	for _, o := range placeOwners {
-		files, err := filepath.Glob("testdata/" + o.sub + "/*/*/*.*")
+	for _, sub := range fuzzed {
+		files, err := filepath.Glob("testdata/" + sub + "/*/*/*.*")
 		if err != nil || len(files) == 0 {
-			f.Fatalf("no examples of %s: %v", o.sub, err)
+			f.Fatalf("no examples of %s: %v", sub, err)
 		}
 		for _, file := range files {
 			src, err := os.ReadFile(file)
@@ -56,9 +58,9 @@ func FuzzChecksOfCode(f *testing.F) {
 			Read:  func(of string) ([]byte, bool) { return []byte(src), of == name },
 		}
 		var checks []rules.Check
-		for _, o := range placeOwners {
-			c := registered(t, o.sub)
-			if o.sub == "errors.swallowed" {
+		for _, sub := range fuzzed {
+			c := registered(t, sub)
+			if sub == "errors.swallowed" {
 				c.Langs = swallowedLangs
 			}
 			checks = append(checks, c)
@@ -67,13 +69,13 @@ func FuzzChecksOfCode(f *testing.F) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for i, o := range placeOwners {
+		for i, sub := range fuzzed {
 			if r := results[i].Outcome; r.State == rules.StateFailed {
-				t.Errorf("%s: %s\n%s", o.sub, r.Why, src)
+				t.Errorf("%s: %s\n%s", sub, r.Why, src)
 			}
 			for _, found := range results[i].Outcome.Findings {
 				if l := found.Places[0].Line; l < 1 || l > strings.Count(src, "\n")+1 {
-					t.Errorf("%s: line %d is not there\n%s", o.sub, l, src)
+					t.Errorf("%s: line %d is not there\n%s", sub, l, src)
 				}
 			}
 		}
