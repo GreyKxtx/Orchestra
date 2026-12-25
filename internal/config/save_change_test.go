@@ -470,3 +470,50 @@ func TestLoad_AnUnknownWorkspaceDoesNotRedirectAnAuthBlock(t *testing.T) {
 		})
 	}
 }
+
+// The auth block llm has from the provider it names goes no further than that
+// provider's address.
+func TestLoad_ABorrowedAuthBlockStaysAtItsAddress(t *testing.T) {
+	const llm = "project_root: .\nllm: {provider: gate, model: g, api_base: \"https://gate.example/v1\"}\nembed: {api_base: \"https://embed.example/v1\", model: e}\nproviders:\n  other: {api_base: \"https://other.example/v1\"}\n  openai: {model: o}\n  second: {provider: gate, api_base: \"https://second.example/v1\"}\n  near: {api_base: \"https://gate.example/v1/\"}\n"
+	const gate = "  gate:\n    api_base: https://gate.example/v1\n    auth: {token_command: [made-up]}\n"
+	for name, trusted := range map[string]bool{"trusted": true, "untrusted": false} {
+		t.Run(name, func(t *testing.T) {
+			enforceTrust(t)
+			home := isolateHome(t)
+			writeGlobal(t, home, "providers:\n"+gate)
+			path := writeProject(t, llm)
+			if trusted {
+				if _, err := TrustWorkspace(path); err != nil {
+					t.Fatal(err)
+				}
+			}
+			cfg := mustLoad(t, path)
+			if cfg.LLM.TokenSource == nil {
+				t.Fatal("llm has no token")
+			}
+			for _, name := range []string{"other", "openai", "second"} {
+				if p, _ := cfg.FindProvider(name); p.Auth != nil || p.TokenSource != nil {
+					t.Errorf("%s (%s) gets the token of gate", name, p.APIBase)
+				}
+			}
+			if p, _ := cfg.FindProvider("near"); p.TokenSource == nil {
+				t.Error("the same address does not")
+			}
+			if e := cfg.ResolvedEmbed(); e.APIKey != "" {
+				t.Error("embed gets a key")
+			}
+		})
+	}
+}
+
+// A config that goes whole into another file takes no key along in the open.
+func TestSaveKeysOut_AnotherFileGetsReferences(t *testing.T) {
+	cfg := mustLoad(t, writeMinimalConfig(t, minimalConfig+"  api_key: made-up-key\n"))
+	path := filepath.Join(t.TempDir(), ".orchestra.yml")
+	if err := SaveKeysOut(path, cfg); err != nil {
+		t.Fatal(err)
+	}
+	if got := readFile(t, path); strings.Contains(got, "made-up-key") || !strings.Contains(got, "${ORCHESTRA_API_KEY}") {
+		t.Fatalf("got:\n%s", got)
+	}
+}

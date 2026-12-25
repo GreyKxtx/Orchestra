@@ -229,13 +229,19 @@ func (c *ProjectConfig) envFileDir() string {
 // written there. A field already read from ${NAME} keeps that name while it
 // is the same provider's, and a key from the user's own files is not copied.
 func (c *ProjectConfig) MoveKeysToEnvFile() error {
+	return c.moveKeys(c == nil || c.base == nil)
+}
+
+// moveKeys is MoveKeysToEnvFile for a save that writes the whole config
+// (savesWhole) or only the change in it.
+func (c *ProjectConfig) moveKeys(whole bool) error {
 	if c == nil || c.envFileDir() == "" {
 		return nil
 	}
 	// By the same comparison as the save's: a key that has not changed itself
 	// is written too when it was found in another file until now.
 	stays := func(keyField) bool { return false }
-	if c.base != nil {
+	if !whole {
 		next, err := c.form(c.base.path)
 		if err != nil {
 			return err
@@ -396,7 +402,7 @@ func SaveKeysOut(path string, cfg *ProjectConfig) error {
 		return err
 	}
 	cfg.configDir = filepath.Dir(path)
-	if err := cfg.MoveKeysToEnvFile(); err != nil {
+	if err := cfg.moveKeys(cfg.savesWhole(path, existing)); err != nil {
 		return fmt.Errorf("store the API key in %s: %w", EnvFileName, err)
 	}
 	return save(path, cfg, noNewLiteralKey)

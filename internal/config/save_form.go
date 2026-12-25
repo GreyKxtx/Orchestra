@@ -53,12 +53,14 @@ func (c *ProjectConfig) NotSaved(failed bool) {
 
 // saved makes c what the file stands for, so that the next save of the same
 // config does not make the first one's change again.
-func (c *ProjectConfig) saved(path string) error {
+func (c *ProjectConfig) saved(path string, whole bool) error {
 	form, err := c.form(path)
 	if err != nil {
 		return err
 	}
-	c.behind, c.unsaved = c.stillBehind(form), false
+	if c.behind, c.unsaved = c.stillBehind(form), false; whole {
+		c.behind = nil
+	}
 	c.base = form
 	return nil
 }

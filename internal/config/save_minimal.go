@@ -53,7 +53,7 @@ func planSave(path string, existing []byte, cfg *ProjectConfig) ([]byte, error) 
 	if err != nil {
 		return nil, err
 	}
-	if cfg.base == nil || !samePlace(cfg.base.path, path) || (existing == nil && !cfg.loaded) {
+	if cfg.savesWhole(path, existing) {
 		return planWhole(path, existing, blank, cfg)
 	}
 	next, err := cfg.form(path)
@@ -61,6 +61,12 @@ func planSave(path string, existing []byte, cfg *ProjectConfig) ([]byte, error) 
 		return nil, err
 	}
 	return putChange(path, existing, cfg.startOf(next), next)
+}
+
+// savesWhole reports whether a save at path has no change to write but all of
+// c: it did not come from that file, or there is none and never was.
+func (c *ProjectConfig) savesWhole(path string, existing []byte) bool {
+	return c.base == nil || !samePlace(c.base.path, path) || (existing == nil && !c.loaded)
 }
 
 // planWhole is planSave for a config that did not come from this file: one

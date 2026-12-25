@@ -8,6 +8,7 @@ import (
 	neturl "net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"slices"
 	"sort"
@@ -701,7 +702,11 @@ func (c *ProjectConfig) FindProvider(name string) (LLMConfig, bool) {
 	// provider that has a credential of its own, a key or an auth block -- a
 	// token wins over a key, so that would authenticate against the wrong
 	// identity while looking like it worked.
-	if cfg.TokenSource == nil && cfg.Auth == nil && noKey && inherits {
+	// One llm itself has from the provider it names was given for one address
+	// and is not lent to another.
+	lent := c.LLM.Auth != nil && reflect.DeepEqual(c.LLM.Auth, c.entryAuth()) &&
+		!sameEndpoint(cfg.APIBase, c.LLM.APIBase) && !(noBase && inheritsBase)
+	if cfg.TokenSource == nil && cfg.Auth == nil && noKey && inherits && !lent {
 		cfg.TokenSource = c.LLM.TokenSource
 	}
 	if noBase && inheritsBase && strings.TrimSpace(c.LLM.APIBase) != "" {
@@ -1277,7 +1282,7 @@ func save(path string, cfg *ProjectConfig, refuse func(existing, data []byte) er
 			return fmt.Errorf("failed to replace config file: %w", err)
 		}
 	}
-	if err := cfg.saved(path); err != nil {
+	if err := cfg.saved(path, cfg.savesWhole(path, existing)); err != nil {
 		return err
 	}
 	if vouch {
