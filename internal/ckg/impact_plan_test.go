@@ -14,7 +14,7 @@ func TestImpactQuery_UsesTheEdgeIndexes(t *testing.T) {
 	if !strings.Contains(all, "SEARCH e USING INDEX idx_edges_target_rel") || !strings.Contains(all, "SEARCH e USING INDEX idx_edges_target_id") {
 		t.Errorf("not by the edges' indexes:\n%s", all)
 	}
-	if all = planOf(t, s, impactByNameQuery, `["Alpha"]`); !strings.Contains(all, "SEARCH e USING INDEX idx_edges_target_rel") {
+	if all = planOf(t, s, impactByNameQuery, `["Alpha"]`); !strings.Contains(all, "SEARCH e USING INDEX idx_edges_target_rel") || !strings.Contains(all, "SEARCH e USING INDEX idx_edges_called_as") {
 		t.Errorf("not by the edges' indexes:\n%s", all)
 	}
 }

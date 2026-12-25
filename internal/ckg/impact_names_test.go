@@ -163,3 +163,63 @@ func TestImpact_SaysWhenItLookedInTooFewFiles(t *testing.T) {
 		t.Errorf("not followed: %q", got.NotFollowed)
 	}
 }
+
+// A call is tied to the only symbol of its name on the caller's side, and that
+// may be another than the one a variable or a field leads to.
+func TestImpact_ACallTiedToAnotherOfTheName(t *testing.T) {
+	files := map[string]string{
+		"go.mod":        "module ex.com/m\n",
+		"k/k.go":        "package k\n\ntype T struct{}\n\nfunc (T) Save() {}\n\nfunc (T) Load() {}\n\nfunc (T) Far() {}\n\nfunc (T) Held() {}\n\nfunc (T) Own() {}\n\nfunc (T) Twin() {}\n\nfunc Twin() {}\n",
+		"variable/v.go": "package variable\n\nimport \"ex.com/m/k\"\n\ntype mine struct{}\n\nfunc (mine) Save() {}\n\nfunc V(t k.T) { t.Save() }\n",
+		"field/f.go":    "package field\n\nimport \"ex.com/m/k\"\n\ntype box struct{ t k.T }\n\nfunc Load() {}\n\nfunc F(b box) { b.t.Load() }\n",
+		"far/f.go":      "package far\n\ntype mine struct{}\n\nfunc (mine) Far() {}\n\nfunc F(m mine) { m.Far() }\n",
+		"held/box.go":   "package held\n\nimport \"ex.com/m/k\"\n\ntype box struct{ t k.T }\n",
+		"held/use.go":   "package held\n\nfunc Held() {}\n\nfunc U(b box) { b.t.Held() }\n",
+		"own/o.go":      "package own\n\nimport \"ex.com/m/k\"\n\nfunc Own() {}\n\nfunc O(t k.T) { Own() }\n",
+		"own/far.go":    "package own\n\nfunc P() { Own() }\n",
+		"twin/v.go":     "package twin\n\nimport \"ex.com/m/k\"\n\nvar v = k.Twin\n",
+		"twin/m/m.go":   "package m\n\nimport \"ex.com/m/k\"\n\ntype mine struct{}\n\nfunc (mine) Twin() {}\n\nfunc M(t k.T) { t.Twin() }\n",
+		"up/base/b.go":  "package base\n\nfunc Base() {}\n",
+		"up/q/q.go":     "package q\n\nimport \"ex.com/m/up/base\"\n\ntype Q struct{}\n\nfunc (Q) Upper() { base.Base() }\n",
+		"up/r/r.go":     "package r\n\nimport \"ex.com/m/up/q\"\n\ntype mine struct{}\n\nfunc (mine) Upper() {}\n\nfunc R(v q.Q) { v.Upper() }\n",
+		"up/s/s.go":     "package s\n\nimport \"ex.com/m/up/q\"\n\ntype box struct{ v q.Q }\n\nfunc Upper() {}\n\nfunc S(b box) { b.v.Upper() }\n",
+		"web/c.ts":      "export class C { m() {} }\nexport function run() {}\n",
+		"web/u.ts":      "import { C } from './c'\nfunction m() {}\nexport function u(c: C) { c.m() }\n",
+		"web/own.ts":    "import { C } from './c'\nfunction m() {}\nexport function o(c: C) { m() }\n",
+		"web/all.ts":    "import * as all from './c'\nfunction run() {}\nexport function a() { all.run() }\n",
+		"web/main.ts":   "function run() {}\nexport function b(x) { run(); x.run() }\n",
+		"c.py":          "class C:\n    def go(self): pass\n",
+		"u.py":          "from c import C\ndef go(): pass\ndef u(c): c.go()\n",
+		"o.py":          "from c import C\ndef go(): pass\ndef o(c): go()\n",
+	}
+	root, _, orch := indexTree(t, files)
+	for _, c := range []struct {
+		name, file, from, to string
+		files, possible, not []string
+	}{
+		{"through a variable", "k/k.go", "Save() {}", "Save() { println() }", nil, []string{"1 calls variable/v.go: V"}, nil},
+		{"through a field", "k/k.go", "Load() {}", "Load() { println() }", nil, []string{"1 calls field/f.go"}, nil},
+		{"where nothing says whose it is", "k/k.go", "Far() {}", "Far() { println() }", nil, nil, []string{NotFollowedCallsByName}},
+		{"through a field declared in another file", "k/k.go", "Held() {}", "Held() { println() }", nil, nil, []string{NotFollowedCallsByName}},
+		{"nobody: they call a function of their own", "k/k.go", "Own() {}", "Own() { println() }", nil, nil, nil},
+		{"a function and a method of one name", "k/k.go", "Twin() {}\n\nfunc Twin() {}", "Twin() { println() }\n\nfunc Twin() { println() }", nil,
+			[]string{"1 calls twin/m/m.go: M", "1 imports twin/v.go"}, nil},
+		{"a method that calls what changed", "up/base/b.go", "Base() {}", "Base() { println() }", []string{"1 calls up/q/q.go: Q.Upper"},
+			[]string{"2 calls up/r/r.go: R", "2 calls up/s/s.go"}, []string{NotFollowedCallersAsValues}},
+		{"in TypeScript", "web/c.ts", "m() {}", "m() { return 1 }", nil, []string{"1 calls web/u.ts: u"}, nil},
+		{"in TypeScript, a function through the module", "web/c.ts", "run() {}", "run() { return 1 }", nil, []string{"1 calls web/all.ts: a"}, []string{NotFollowedCallsByName}},
+		{"in Python", "c.py", "pass", "return 1", nil, []string{"1 calls u.py: u"}, nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			got := impactOf(t, root, orch, ImpactOptions{}, map[string]string{c.file: strings.Replace(files[c.file], c.from, c.to, 1)})
+			if len(got.Changed) == 0 {
+				t.Error("nothing changed")
+			}
+			for what, pair := range map[string][2][]string{"files": {said(got), c.files}, "possible": {said(&Impact{Files: got.Possible}), c.possible}, "not followed": {got.NotFollowed, c.not}} {
+				if !slices.Equal(pair[0], pair[1]) {
+					t.Errorf("%s:\n got %q\nwant %q", what, pair[0], pair[1])
+				}
+			}
+		})
+	}
+}

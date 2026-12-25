@@ -58,7 +58,7 @@ type Impact struct {
 	Files   []ImpactFile // without the changed ones; by depth, then by path
 	// Possible are the files, none of them in Files, that have the name of what
 	// changed where nothing says for sure that it is that one: a call through a
-	// variable, a function taken for a value, an import through another file.
+	// variable, even one the graph ties to another symbol of the name, a function taken for a value, an import through another file.
 	// Who uses these in turn was not looked for.
 	Possible []ImpactFile
 	Stopped  bool     // a limit was reached: there is more
@@ -191,7 +191,7 @@ func (w *impactWalk) run(ctx context.Context) error {
 			w.stopped = w.stopped || len(callers) > 0
 			return nil
 		}
-		if err := w.calledByName(ctx, frontier, depth); err != nil {
+		if err := w.calledByName(ctx, frontier, seen, depth); err != nil {
 			return err
 		}
 		frontier = nil
@@ -339,7 +339,7 @@ type impactDiff struct {
 	blind    map[string]bool
 	// declared are the names a Go file's changes declare, but for functions, and
 	// whether each is a field; callables the functions of a file, and whether
-	// each is a method.
+	// each is a method, by name with the type.
 	declared, callables map[string]map[string]bool
 	notFollowed         map[string]bool
 }
@@ -454,7 +454,7 @@ func (o *Orchestrator) diffChanges(ctx context.Context, changes []FileChange) (*
 			continue
 		}
 		if b.callable {
-			note(d.callables, b.file, lastDotSegment(b.name), b.method)
+			note(d.callables, b.file, b.name, b.method)
 			if !LinksImports(LanguageFromExt(path.Ext(b.file))) {
 				d.notFollowed[NotFollowedLanguage] = true
 			}

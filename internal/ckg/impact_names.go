@@ -20,10 +20,12 @@ import (
 const (
 	// NotFollowedCallsByName: a call to a name that changed, in a file that
 	// has no import to say whose it is. It may go through an interface or a
-	// variable of the type, or be to another symbol altogether.
+	// variable of the type, or be to another symbol altogether, the one the
+	// graph ties it to among them.
 	NotFollowedCallsByName = "calls_by_name"
 	// NotFollowedCallersAsValues: a caller is listed, and who takes the caller
-	// for a value (a handler, a callback) was not looked for.
+	// for a value (a handler, a callback), or calls it outside any symbol, was
+	// not looked for.
 	NotFollowedCallersAsValues = "callers_as_values"
 	// NotFollowedInterfaces: a method went or has another signature, and its
 	// type may no longer be what some interface asks for.
@@ -67,18 +69,40 @@ func isModuleFile(rel string) bool {
 // ---- calls that have only a name ----
 
 // impactByNameQuery finds the calls to the names it is given, as a JSON list,
-// that no symbol was found for.
+// that no symbol was found for, and those tied to a symbol of that name: the
+// only one on the caller's side, by called_as, or, for a call through a field,
+// the function of the caller's own Go package. Those come with their target.
 const impactByNameQuery = `
 	WITH want(name) AS (SELECT value FROM json_each(?1))
-	SELECT w.name, n.short_name, f.path, f.language, COALESCE(f.package, '')
-	FROM want w CROSS JOIN edges e ON e.target_fqn = w.name CROSS JOIN nodes n ON n.id = e.source_id CROSS JOIN files f ON f.id = n.file_id
-	WHERE e.target_id IS NULL AND e.relation IN ('calls', 'instantiates') AND (e.is_external = 0 OR f.language <> 'go')
-	ORDER BY f.path, n.line_start, n.fqn`
+	SELECT c.name, c.target, n.short_name, f.path, f.language, COALESCE(f.package, '')
+	FROM (
+		SELECT w.name, e.source_id, '' AS target, 'open' AS how, e.is_external FROM want w CROSS JOIN edges e ON e.target_fqn = w.name
+		 WHERE e.target_id IS NULL AND e.relation IN ('calls', 'instantiates')
+		UNION ALL
+		SELECT w.name, e.source_id, e.target_fqn, 'tied', 0 FROM want w CROSS JOIN edges e ON e.called_as = w.name
+		 WHERE e.target_id IS NOT NULL AND e.relation IN ('calls', 'instantiates')
+		UNION ALL
+		SELECT w.name, e.source_id, e.target_fqn, 'package', 0 FROM want w CROSS JOIN edges e ON e.target_fqn = w.name
+		 WHERE e.target_id IS NOT NULL AND e.called_as IS NULL AND e.relation = 'calls'
+	) c CROSS JOIN nodes n ON n.id = c.source_id CROSS JOIN files f ON f.id = n.file_id
+	WHERE CASE c.how
+		WHEN 'open' THEN c.is_external = 0 OR f.language <> 'go'
+		WHEN 'package' THEN f.language = 'go' AND f.package_fqn <> '' AND substr(c.name, 1, length(f.package_fqn) + 1) = f.package_fqn || '.'
+		ELSE 1 END
+	ORDER BY f.path, n.line_start, n.fqn, c.target`
+
+// namedCall is a call that has the name of a symbol asked for, and nothing says
+// that it is to that one.
+type namedCall struct {
+	name, caller, file, lang, pkg string
+	tied                          bool // to another symbol
+}
 
 // calledByName notes who calls a name that is a symbol's of the level, where
 // the graph does not know that it is that one: as possible where the caller's
 // file is of the symbol's package or imports it, and as not followed elsewhere.
-func (w *impactWalk) calledByName(ctx context.Context, level []impactCaller, depth int) error {
+// Calls to what was seen are in the walk.
+func (w *impactWalk) calledByName(ctx context.Context, level []impactCaller, seen map[string]bool, depth int) error {
 	byName := map[string][]impactCaller{}
 	for _, s := range level {
 		// A Go function is called by its full name: a bare one is a method.
@@ -94,6 +118,40 @@ func (w *impactWalk) calledByName(ctx context.Context, level []impactCaller, dep
 	if err := w.readFiles(ctx); err != nil {
 		return err
 	}
+	calls, err := w.namedCalls(ctx, byName, seen)
+	if err != nil {
+		return err
+	}
+	for _, c := range calls {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		near, far := w.whose(byName[c.name], c)
+		if near && w.files[c.file] != nil || !near && (!far || w.diff.notFollowed[NotFollowedCallsByName]) {
+			continue
+		}
+		if c.tied && hasReceivers[c.lang] {
+			// A plain call is to the symbol it is tied to; one through a value
+			// may not be.
+			through, err := w.callsThrough(ctx, c.file, c.name)
+			if err != nil {
+				return err
+			}
+			if !through {
+				continue
+			}
+		}
+		if !near {
+			w.diff.notFollowed[NotFollowedCallsByName] = true
+		} else if !w.mayReach(c.file, depth, "calls", c.caller) {
+			w.stopped = true
+			return nil
+		}
+	}
+	return nil
+}
+
+func (w *impactWalk) namedCalls(ctx context.Context, byName map[string][]impactCaller, seen map[string]bool) ([]namedCall, error) {
 	names := map[string]string{} // as a call has it → the bare one
 	for name, symbols := range byName {
 		names[name] = name
@@ -105,61 +163,69 @@ func (w *impactWalk) calledByName(ctx context.Context, level []impactCaller, dep
 	}
 	list, err := json.Marshal(slices.Sorted(maps.Keys(names)))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	rows, err := w.o.store.q(ctx).QueryContext(ctx, impactByNameQuery, string(list))
 	if err != nil {
-		return err
+		return nil, err
 	}
-	type call struct{ name, caller, file, lang, pkg string }
-	var calls []call
+	defer rows.Close()
+	var calls []namedCall
 	for rows.Next() {
-		var c call
-		if err := rows.Scan(&c.name, &c.caller, &c.file, &c.lang, &c.pkg); err != nil {
-			rows.Close()
-			return err
+		var c namedCall
+		var as, target string
+		if err := rows.Scan(&as, &target, &c.caller, &c.file, &c.lang, &c.pkg); err != nil {
+			return nil, err
 		}
-		c.name = names[c.name]
-		if !w.diff.paths[c.file] {
-			calls = append(calls, c)
+		if w.diff.paths[c.file] || seen[target] {
+			continue
 		}
+		c.name, c.tied = names[as], target != ""
+		if c.tied && as != c.name {
+			c.caller = "" // it may be the one that calls the function
+		}
+		calls = append(calls, c)
 	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	for _, c := range calls {
-		near, far := false, false
-		for _, s := range byName[c.name] {
-			lang := LanguageFromExt(path.Ext(s.file))
-			if languageFamily(lang) != languageFamily(c.lang) {
+	return calls, rows.Err()
+}
+
+// whose says whether a call can be to one of the symbols of its name: near, its
+// file is of the symbol's package or imports it; far, nothing says so.
+func (w *impactWalk) whose(symbols []impactCaller, c namedCall) (near, far bool) {
+	for _, s := range symbols {
+		lang := LanguageFromExt(path.Ext(s.file))
+		if languageFamily(lang) != languageFamily(c.lang) {
+			continue
+		}
+		near = c.file == s.file || c.pkg != "" && c.pkg == w.packages[s.file] && (lang != "go" || path.Dir(c.file) == path.Dir(s.file))
+		if lang == "go" {
+			if !near && !exported(c.name) {
 				continue
 			}
-			near = c.file == s.file || c.pkg != "" && c.pkg == w.packages[s.file] && (lang != "go" || path.Dir(c.file) == path.Dir(s.file))
-			if lang == "go" {
-				if !near && !exported(c.name) {
-					continue
-				}
-				near = near || w.importsGo[path.Dir(s.file)][c.file]
-			} else if !near {
-				_, near = w.importersOf(s.file)[c.file]
-			}
-			if near {
-				break
-			}
-			far = true
+			near = near || w.importsGo[path.Dir(s.file)][c.file]
+		} else if !near {
+			_, near = w.importersOf(s.file)[c.file]
 		}
-		switch {
-		case near:
-			if !w.mayReach(c.file, depth, "calls", c.caller) {
-				w.stopped = true
-				return nil
-			}
-		case far:
-			w.diff.notFollowed[NotFollowedCallsByName] = true
+		if near {
+			return true, false
 		}
+		far = true
 	}
-	return nil
+	return false, far
+}
+
+// hasReceivers are the languages where a method is called on something: in the
+// others its bare name is enough.
+var hasReceivers = map[string]bool{"go": true, "typescript": true, "tsx": true, "javascript": true, "jsx": true, "python": true}
+
+// callsThrough reports whether a file calls a name on something: x.Name().
+func (w *impactWalk) callsThrough(ctx context.Context, file, name string) (bool, error) {
+	src := w.text(file)
+	if nextWord(src, name, 0) < 0 {
+		return false, nil
+	}
+	found, err := w.o.namesIn(ctx, file, src, []soughtName{{name: name, called: true}})
+	return len(found) > 0, err
 }
 
 func exported(name string) bool {
@@ -283,6 +349,7 @@ type soughtName struct {
 	name          string
 	plain, member bool // on its own; after a dot, or as a field
 	key           bool // on its own as the key of a literal alone: a field
+	called        bool // where it is called on something, and nowhere else
 	values        bool // not where a symbol calls it: the graph has these calls
 	anyName       bool // under whatever name the file gives it
 	possible      bool
@@ -291,7 +358,9 @@ type soughtName struct {
 
 // sought says in which files the names the changes declare are looked for. In
 // Go, those of the package see its constants, variables, types and fields
-// without an import. A function can be taken for a value anywhere it is seen.
+// without an import. A function can be taken for a value anywhere it is seen;
+// a method is also looked for where it is called, since the graph may have tied
+// that call to another of the name.
 func (w *impactWalk) sought(ctx context.Context) (map[string][]soughtName, error) {
 	out := map[string][]soughtName{}
 	if len(w.diff.declared) == 0 && len(w.diff.callables) == 0 {
@@ -321,25 +390,33 @@ func (w *impactWalk) sought(ctx context.Context) (map[string][]soughtName, error
 			}
 		}
 	}
-	for file, names := range w.diff.callables {
+	for file, symbols := range w.diff.callables {
+		type callable struct {
+			name   string
+			method bool
+		}
+		names := map[callable]bool{}
+		for name, method := range symbols {
+			names[callable{lastDotSegment(name), method}] = true
+		}
 		if !isGo(file) {
 			anyName := path.Ext(file) != ".py" && exportsUnnamed.Match(w.text(file))
 			for f := range w.importersOf(file) {
-				for name := range names {
-					out[f] = append(out[f], soughtName{name: name, plain: true, member: true, values: true, anyName: anyName, possible: true, via: "imports"})
+				for c := range names {
+					out[f] = append(out[f], soughtName{name: c.name, plain: true, member: true, values: !c.method, anyName: anyName, possible: true, via: "imports"})
 				}
 			}
 			continue
 		}
-		for name, method := range names {
+		for c := range names {
 			for _, f := range neighbours(file) {
-				out[f] = append(out[f], soughtName{name: name, plain: !method, member: method, values: true, possible: true, via: "package"})
+				out[f] = append(out[f], soughtName{name: c.name, plain: !c.method, member: c.method, values: !c.method, possible: true, via: "package"})
 			}
-			if !exported(name) {
+			if !exported(c.name) {
 				continue
 			}
 			for f := range w.importsGo[path.Dir(file)] {
-				out[f] = append(out[f], soughtName{name: name, plain: !method, member: true, values: true, possible: true, via: "imports"})
+				out[f] = append(out[f], soughtName{name: c.name, plain: !c.method, member: true, values: !c.method, possible: true, via: "imports"})
 			}
 		}
 	}
@@ -447,9 +524,15 @@ func (o *Orchestrator) namesIn(ctx context.Context, file string, src []byte, nam
 			if !strings.HasSuffix(kind, "identifier") && !strings.HasSuffix(kind, "identifier_pattern") || kind == "package_identifier" {
 				continue
 			}
+			if s.called {
+				has[i] = isMember(n) && isCallee(n)
+				continue
+			}
 			member := kind == "field_identifier" || kind == "property_identifier"
 			if member && s.member || !member && (s.plain || s.key && isKey(n)) {
-				has[i] = !namesDefinition(n) && !(s.values && isCallee(n) && inSymbol(n))
+				// A plain call is tied to the right symbol; one on something may
+				// not be.
+				has[i] = !namesDefinition(n) && !((s.values || !isMember(n)) && isCallee(n) && inSymbol(n))
 			}
 		}
 	}
@@ -512,20 +595,27 @@ func isKey(n *sitter.Node) bool {
 	return p != nil && p.Type() == "keyed_element" && spanOf(p.NamedChild(0)) == spanOf(n)
 }
 
-// isCallee reports the name of what a call calls.
-func isCallee(n *sitter.Node) bool {
+// isMember reports the name after the dot.
+func isMember(n *sitter.Node) bool {
 	p := n.Parent()
 	if p == nil {
 		return false
 	}
 	switch p.Type() {
 	case "selector_expression", "member_expression", "attribute":
-		if spanOf(p.NamedChild(int(p.NamedChildCount())-1)) != spanOf(n) {
-			return false
-		}
-		if n, p = p, p.Parent(); p == nil {
-			return false
-		}
+		return spanOf(p.NamedChild(int(p.NamedChildCount())-1)) == spanOf(n)
+	}
+	return false
+}
+
+// isCallee reports the name of what a call calls.
+func isCallee(n *sitter.Node) bool {
+	if isMember(n) {
+		n = n.Parent()
+	}
+	p := n.Parent()
+	if p == nil {
+		return false
 	}
 	switch p.Type() {
 	case "call_expression", "call", "new_expression":
