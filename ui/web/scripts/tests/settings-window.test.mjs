@@ -1086,6 +1086,9 @@ test("the default tier is picked among the tiers the config has", () => {
   w.send(orchestra({ tiers: ["complex", "focused"] }));
   assert.deepEqual(offered(), ["complex", "focused"]);
   assert.equal(w.field("orchDefaultTier").value, "focused");
+  // A name is a name in either case, as the config reads it.
+  w.send(orchestra({ tiers: ["Complex", "focused"], defaultTier: "complex" }));
+  assert.equal(w.field("orchDefaultTier").value, "Complex");
   // One the config does not have is not shown as if it were picked.
   w.send(orchestra({ tiers: ["complex"], defaultTier: "focused" }));
   assert.deepEqual(offered(), ["", "complex"]);

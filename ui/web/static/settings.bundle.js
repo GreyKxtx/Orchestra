@@ -5486,7 +5486,11 @@
         read: () => o().maxWorkerVerifyRetries ?? "", save: (v) => save("maxWorkerVerifyRetries")(Number(v)) });
       // Only a tier the config has can be its default: all four when it has none.
       const tiers = () => (o().tiers && o().tiers.length ? o().tiers : Object.keys(ST_WORKER_TIERS));
-      const picked = () => o().defaultTier || "focused";
+      // The config reads a tier's name in either case.
+      const picked = () => {
+        const set = String(o().defaultTier || "focused");
+        return tiers().find((name) => name.toLowerCase() === set.toLowerCase()) || set;
+      };
       const tier = stSetting(knobs, { key: "orchDefaultTier", name: i18n("set.orch.default_tier"), type: "select",
         read: () => (tiers().includes(picked()) ? picked() : ""), save: save("defaultTier") });
       const offer = () =>
