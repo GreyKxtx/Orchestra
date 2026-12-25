@@ -457,6 +457,8 @@ func TestCandidatesIn_Layout(t *testing.T) {
 		{"a rule is no underline", "**1.1 A.** Text.\n\nMore.\n\n---\n\n- b\n---\nEnd.\n", []string{"A|Text.\n\nMore.\n\n- - -\n\n- b\n- - -\nEnd."}},
 		{"boxes in a comment", "<!--\n- [ ] a\n**1.1 b**\n-->\n- [ ] c\n<!-- - [ ] d -->\n", []string{"c|"}},
 		{"a comment in an item", "**1.1 A.** Text.\n\n<!--\n**1.2 b**\n-->\n\nMore.\n", []string{"A|Text.\n\n<!--\n**1.2 b**\n-->\n\nMore."}},
+		{"an odd fence in a comment", "<!-- a\n```\n-->\n- [ ] x\n", []string{"x|"}},
+		{"a fence behind a comment", "<!--\n```\n-->\n```\n- [ ] a\n```\n- [ ] b\n", []string{"b|"}},
 		{"a comment never closed", "<!-- \n- [ ] a\n", []string{"a|"}},
 		{"the sign of a comment in code", "```\n<!--\n```\n- [ ] a\n\n-->\n", []string{"a|"}},
 	} {

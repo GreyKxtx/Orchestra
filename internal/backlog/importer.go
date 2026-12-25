@@ -281,22 +281,31 @@ type draft struct {
 
 func newDraft(data []byte) *draft {
 	d := &draft{document: &document{lines: splitLines(strings.TrimPrefix(string(data), utf8BOM))}}
-	d.fenced, _ = fencedLines(d.lines)
+	d.fenced = make([]bool, len(d.lines))
 	d.comment = make([]bool, len(d.lines))
 	d.chapter = make([]bool, len(d.lines))
-	open := -1 // where a comment began; one that is never closed hides nothing
+	// A fence in a comment opens nothing, nor does the sign of a comment in code. A
+	// comment that is never closed hides nothing.
+	closed := -1 // the last line that can end one
 	for i, l := range d.lines {
-		text := strings.TrimSpace(l.text)
-		if open < 0 && !d.fenced[i] && strings.HasPrefix(text, "<!--") {
-			open = i
-			text = text[len("<!--"):]
+		if strings.Contains(l.text, "-->") {
+			closed = i
 		}
-		if open >= 0 && strings.Contains(text, "-->") {
-			for ; open <= i; open++ {
-				d.comment[open] = true
+	}
+	comment, fence := false, ""
+	for i, l := range d.lines {
+		rest := l.text
+		if !comment {
+			if d.fenced[i], fence = fenced(l.text, fence); d.fenced[i] {
+				continue
 			}
-			open = -1
+			var begins bool
+			if rest, begins = strings.CutPrefix(strings.TrimSpace(l.text), "<!--"); !begins || i >= closed && !strings.Contains(rest, "-->") {
+				continue
+			}
 		}
+		d.comment[i] = true
+		comment = !strings.Contains(rest, "-->")
 	}
 	begin := -1  // the first line of the paragraph here
 	free := true // not in a list's item or a quote, which go on till an empty line
