@@ -1067,6 +1067,7 @@
       "mt.look.run": "runs a command",
       "mt.look.edit": "edits",
       "mt.look.bad": "failed",
+      "mt.on_map": "On the map:",
       "mt.edited": "Edited",
       "mt.reaches": "Folders that use what was edited",
       "mt.read": "Read",
@@ -1079,7 +1080,7 @@
       "mt.unreadable": "Lines of the record that could not be read: {n}. The rest is shown.",
       "mt.no_places": "This record is an old one and does not say where the agent worked, so nothing is marked on the map.",
       "mt.no_times": "This record has no times. The steps stand in their order, all of one length.",
-      "mt.only_said": "The agent only answered in this turn, it touched no files.",
+      "mt.only_said": "The agent touched no files in this turn.",
       "mt.broken_off": "The turn was broken off: its record has no end.",
       "mt.shortened": "Long waits are played faster than they were.",
       "mu.split": "Height of what is under the map",
@@ -2767,6 +2768,7 @@
       "mt.look.run": "запускает команду",
       "mt.look.edit": "правит",
       "mt.look.bad": "не вышло",
+      "mt.on_map": "На карте:",
       "mt.edited": "Правит",
       "mt.reaches": "Правка задевает папки",
       "mt.read": "Прочитал",
@@ -2779,7 +2781,7 @@
       "mt.unreadable": "Строк записи, которые не прочитались: {n}. Остальное показано.",
       "mt.no_places": "Запись старая: в ней не сказано, где работал агент, поэтому на карте ничего не отмечено.",
       "mt.no_times": "В этой записи нет времени. Шаги стоят по порядку, все одной длины.",
-      "mt.only_said": "В этом ходе агент только отвечал, файлов не трогал.",
+      "mt.only_said": "В этом ходе агент файлов не трогал.",
       "mt.broken_off": "Ход оборвался: в записи нет его конца.",
       "mt.shortened": "Долгие ожидания показаны быстрее, чем были.",
       "mu.split": "Высота того, что под картой",
@@ -4055,8 +4057,7 @@
   const highlightWaiters = new Map();
   let highlightSeq = 0;
   let diffViewerState = { path: "", before: "", after: "" };
-  /** @type {{ items: { name: string; path?: string; previewUri?: string }[]; index: number }} */
-  /** @type {{items: any[], index: number, from?: any}} from: where the focus goes back to */
+  /** @type {{ items: { name: string; path?: string; previewUri?: string }[]; index: number; from?: any }} from: where the focus goes back to */
   let imagePreviewState = { items: [], index: 0 };
 
   /** 20 MB — must match core `attachments.MaxImageBytes`. */
@@ -7594,6 +7595,12 @@
     return typeof path === "string" ? path.trim() : "";
   }
 
+  /** The whole command as a line: a call may name the program and its arguments apart. @param {any} args */
+  function commandLine(args) {
+    const words = Array.isArray(args.args) ? args.args.map(String) : [];
+    return [String(args.command || ""), ...words.map((w) => (w && !/[\s"'\\]/.test(w) ? w : JSON.stringify(w)))].join(" ").trim();
+  }
+
   /**
    * A row's words: the tool, then what it ran on — "Read · src/app.js",
    * "Glob · *", "Shell · List files in the working directory". The detail is
@@ -7601,12 +7608,6 @@
    * description (the command itself when it has none, and in the tooltip).
    * @returns {{ name: string; detail: string; title: string }}
    */
-  /** The whole command as a line: a call may name the program and its arguments apart. @param {any} args */
-  function commandLine(args) {
-    const words = Array.isArray(args.args) ? args.args.map(String) : [];
-    return [String(args.command || ""), ...words.map((w) => (w && !/[\s"'\\]/.test(w) ? w : JSON.stringify(w)))].join(" ").trim();
-  }
-
   function toolRowParts(name, argsRaw, content) {
     const disp = toolDisplayName(name);
     const kind = toolKind(name);
@@ -9666,14 +9667,11 @@
     if (imagePreviewCounter) {
       imagePreviewCounter.textContent = total > 1 ? `${idx + 1} / ${total}` : "";
     }
-    if (imagePreviewPrevBtn) {
-      imagePreviewPrevBtn.classList.toggle("hidden", total <= 1);
-    }
-    if (imagePreviewNextBtn) {
-      imagePreviewNextBtn.classList.toggle("hidden", total <= 1);
-    }
+    // By the attribute: no rule of the sheet hides a pill by a class.
+    if (imagePreviewPrevBtn) imagePreviewPrevBtn.hidden = total <= 1;
+    if (imagePreviewNextBtn) imagePreviewNextBtn.hidden = total <= 1;
     // A picture the runtime keeps is no file to open in an editor.
-    imagePreviewOpenBtn?.classList.toggle("hidden", !item.path);
+    if (imagePreviewOpenBtn) imagePreviewOpenBtn.hidden = !item.path;
     imagePreviewImg.src = item.previewUri || "";
     imagePreviewImg.alt = item.name || "Preview";
     imagePreview.classList.remove("hidden");
@@ -9699,7 +9697,7 @@
     if (e.key === "Escape") hideImagePreview();
     else if (e.key === "ArrowLeft" || e.key === "ArrowRight") shiftImagePreview(e.key === "ArrowLeft" ? -1 : 1);
     else if (e.key === "Tab") {
-      const buttons = Array.from(imagePreview.querySelectorAll("button")).filter((b) => !b.classList.contains("hidden"));
+      const buttons = Array.from(imagePreview.querySelectorAll("button")).filter((b) => !b.hidden);
       const at = buttons.indexOf(/** @type {any} */ (document.activeElement));
       buttons[(at + (e.shiftKey ? -1 : 1) + buttons.length) % buttons.length]?.focus();
     } else return;

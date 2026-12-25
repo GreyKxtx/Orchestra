@@ -809,6 +809,7 @@ body[data-grip-drag="y"] {
 
 /* One slider over all the lanes; what is seen of it is the needle. */
 .mt-over { position: absolute; inset: 0 var(--sp-4) 0 calc(var(--sp-4) + var(--mt-names)); }
+.mt-veil { position: absolute; top: 0; right: 0; bottom: 0; background: color-mix(in srgb, var(--background) 68%, transparent); pointer-events: none; }
 .mt-needle { position: absolute; top: 2px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--foreground); pointer-events: none; }
 .mt-needle::before { content: ""; position: absolute; top: 0; left: -4px; width: 10px; height: 10px; border-radius: 50%; background: var(--foreground); }
 .mt-slider { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; }
@@ -817,6 +818,12 @@ body[data-grip-drag="y"] {
 .mu .mt-legend { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); padding: var(--sp-3) var(--sp-4) var(--sp-1); color: var(--muted-foreground); font-size: var(--fs-sm); }
 .mt-legend > span { display: inline-flex; align-items: center; gap: var(--sp-1-5); }
 .mt-legend i { width: 12px; }
+.mt-legend + .mt-on-map { padding-top: 0; }
+.mt-legend .mt-dot { width: 10px; height: 10px; box-sizing: border-box; border: 1.5px solid var(--muted-foreground); border-radius: 50%; }
+.mt-on-seen { background: var(--muted-foreground); }
+.mt-legend .mt-on-read { border-color: var(--foreground); background: var(--foreground); }
+.mt-legend .mt-on-edit { border-color: var(--success); background: var(--success); }
+.mt-legend .mt-on-near { border-color: var(--warning); background: var(--warning-muted); }
 
 .mt-chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1-5); padding: var(--sp-1) var(--sp-4); }
 .mu .mt-chip { display: inline-flex; align-items: center; gap: var(--sp-1); max-width: 100%; height: 24px; box-sizing: border-box; padding: 0 var(--sp-2); border: 1px solid var(--border); border-radius: var(--radius-md); }

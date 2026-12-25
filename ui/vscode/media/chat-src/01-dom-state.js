@@ -218,8 +218,7 @@
   const highlightWaiters = new Map();
   let highlightSeq = 0;
   let diffViewerState = { path: "", before: "", after: "" };
-  /** @type {{ items: { name: string; path?: string; previewUri?: string }[]; index: number }} */
-  /** @type {{items: any[], index: number, from?: any}} from: where the focus goes back to */
+  /** @type {{ items: { name: string; path?: string; previewUri?: string }[]; index: number; from?: any }} from: where the focus goes back to */
   let imagePreviewState = { items: [], index: 0 };
 
   /** 20 MB — must match core `attachments.MaxImageBytes`. */

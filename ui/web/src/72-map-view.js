@@ -383,7 +383,11 @@
       if (dot) return dot;
       if (!layout.at) return standing(path);
       if (path === layout.at) return { ...layout.hub, x: 0, y: 0, hub: true };
-      return thingsFor(path)[0] || null;
+      const thing = thingsFor(path)[0];
+      if (thing) return thing;
+      // In the open folder, on another page of what it has.
+      const inside = layout.at === "." ? !path.includes("/") : MapModel.within(path, layout.at);
+      return inside ? { ...layout.hub, x: 0, y: 0, hub: true } : null;
     }
 
     /** What of the picture is on the screen. */
@@ -716,6 +720,13 @@
         if (!layout) return;
         settleMarks(names);
         drawMarks();
+      },
+      /** The marks of a turn that are to be seen now. */
+      turnMarks() {
+        if (!layout) return [];
+        const files = dotsNow();
+        const worn = new Set(stops.filter((s) => s.thing.kind).map((s) => kindsOf(s.thing).pop()));
+        return MAP_TURN_MARKS.filter((kind) => worn.has(kind) || (marks.get(kind)?.paths || []).some((p) => files.has(p)));
       },
       /** @param {CrewOne[]} list */
       crew(list) {

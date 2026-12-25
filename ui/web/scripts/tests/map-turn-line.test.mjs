@@ -163,6 +163,15 @@ test("a helper's end does not end the turn; a command that exits with a code has
   assert.equal(tl.steps[0].ok, false);
 });
 
+test("a trace knows its turn by the first of its events that names one, and never by a helper's", () => {
+  const trace = turnTrace();
+  trace.add(at(0, "agent/event", { type: "message_delta" }), T0);
+  trace.add(at(1, "agent/event", { type: "message_delta", turn_id: "other", ...child("k1") }), T0 + 1);
+  assert.equal(trace.id, "");
+  trace.add(ev(2, "tool_call_start", call("c1", "read")), T0 + 2);
+  assert.equal(trace.id, "t1");
+});
+
 test("a command is said as the feed says it: by its description, or whole", () => {
   const events = [
     ev(0, "tool_call_start", call("c1", "bash")),

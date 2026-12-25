@@ -929,12 +929,13 @@
         });
         return;
 
-      // A diff has a viewer of its own on this page: the renderer's
-      // side-by-side panel. Pointing the click there beats a note that the
-      // page has no editor — which a click on every changed file produced.
       case "readAttachment":
         void readAttachment(msg);
         return;
+
+      // A diff has a viewer of its own on this page: the renderer's
+      // side-by-side panel. Pointing the click there beats a note that the
+      // page has no editor — which a click on every changed file produced.
       case "openFile":
         if (msg.path) workspaceFiles.preview(msg.path);
         return;

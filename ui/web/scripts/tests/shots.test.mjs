@@ -3,9 +3,16 @@
 // Run: node ui/web/scripts/tests/shots.test.mjs
 
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import test from "node:test";
 import { loadBundle, ready, tick, settled, agentEvent, turnStarted, openChat, dispatch, sendMsg, answerLast } from "./harness.mjs";
 
+const CSS = fs.readFileSync(new URL("../../../vscode/media/chat.css", import.meta.url), "utf8");
+/** Whether a person sees it: a class hides only what the stylesheet has a rule for. */
+const seen = (n) => {
+  if (n.hidden) return !/^\[hidden\] \{\s*display: none !important/m.test(CSS);
+  return !(n.classList.contains("hidden") && ["#" + n.id, ...String(n.className).split(" ").map((c) => "." + c)].some((s) => CSS.includes(s + ".hidden {")));
+};
 const PNG = "iVBORw0KGgo=";
 const shot = (n) => ({ path: ".orchestra/attachments/shot-" + n + ".png", mime: "image/png" });
 const call = (n, more) => ({ tool_call_id: "c" + n, tool_call_name: "browser.screenshot", ...more });
@@ -35,6 +42,7 @@ const hands = (b) => ({
   large: () => b.elementById("image-preview"),
   shown: () => !b.elementById("image-preview").classList.contains("hidden"),
   picture: () => b.elementById("image-preview-img").src,
+  buttons: () => ["prev", "next", "open", "close"].filter((n) => seen(b.elementById("image-preview-" + n + "-btn"))),
   key: (key) => b.activeElement().dispatchEvent({ type: "keydown", key }),
 });
 
@@ -50,7 +58,9 @@ test("a screenshot of the agent's browser opens in the chat, a missing file says
   assert.ok(m.shown());
   assert.equal(m.picture(), "data:image/png;base64," + PNG);
   assert.equal(m.b.activeElement().id, "image-preview-close-btn");
-  assert.ok(m.b.elementById("image-preview-open-btn").classList.contains("hidden"), "a picture of the runtime is no file of the project's");
+  assert.deepEqual(m.buttons(), ["close"], "one picture, and no file of the project's");
+  m.key("Tab");
+  assert.equal(m.b.activeElement().id, "image-preview-close-btn");
   m.key("Escape");
   assert.ok(!m.shown());
   assert.ok(m.b.activeElement() === one, "the focus is back on the small one");
@@ -101,6 +111,7 @@ test("a reopened chat has its screenshots, and the large view goes from one to t
   await settled();
   m.shots()[0].click();
   assert.match(m.picture(), /AAAA$/);
+  assert.deepEqual(m.buttons(), ["prev", "next", "close"]);
   m.key("ArrowRight");
   assert.match(m.picture(), /BBBB$/);
   m.key("ArrowRight");

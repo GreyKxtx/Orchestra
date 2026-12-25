@@ -152,6 +152,12 @@
     return typeof path === "string" ? path.trim() : "";
   }
 
+  /** The whole command as a line: a call may name the program and its arguments apart. @param {any} args */
+  function commandLine(args) {
+    const words = Array.isArray(args.args) ? args.args.map(String) : [];
+    return [String(args.command || ""), ...words.map((w) => (w && !/[\s"'\\]/.test(w) ? w : JSON.stringify(w)))].join(" ").trim();
+  }
+
   /**
    * A row's words: the tool, then what it ran on — "Read · src/app.js",
    * "Glob · *", "Shell · List files in the working directory". The detail is
@@ -159,12 +165,6 @@
    * description (the command itself when it has none, and in the tooltip).
    * @returns {{ name: string; detail: string; title: string }}
    */
-  /** The whole command as a line: a call may name the program and its arguments apart. @param {any} args */
-  function commandLine(args) {
-    const words = Array.isArray(args.args) ? args.args.map(String) : [];
-    return [String(args.command || ""), ...words.map((w) => (w && !/[\s"'\\]/.test(w) ? w : JSON.stringify(w)))].join(" ").trim();
-  }
-
   function toolRowParts(name, argsRaw, content) {
     const disp = toolDisplayName(name);
     const kind = toolKind(name);
@@ -2224,14 +2224,11 @@
     if (imagePreviewCounter) {
       imagePreviewCounter.textContent = total > 1 ? `${idx + 1} / ${total}` : "";
     }
-    if (imagePreviewPrevBtn) {
-      imagePreviewPrevBtn.classList.toggle("hidden", total <= 1);
-    }
-    if (imagePreviewNextBtn) {
-      imagePreviewNextBtn.classList.toggle("hidden", total <= 1);
-    }
+    // By the attribute: no rule of the sheet hides a pill by a class.
+    if (imagePreviewPrevBtn) imagePreviewPrevBtn.hidden = total <= 1;
+    if (imagePreviewNextBtn) imagePreviewNextBtn.hidden = total <= 1;
     // A picture the runtime keeps is no file to open in an editor.
-    imagePreviewOpenBtn?.classList.toggle("hidden", !item.path);
+    if (imagePreviewOpenBtn) imagePreviewOpenBtn.hidden = !item.path;
     imagePreviewImg.src = item.previewUri || "";
     imagePreviewImg.alt = item.name || "Preview";
     imagePreview.classList.remove("hidden");
@@ -2257,7 +2254,7 @@
     if (e.key === "Escape") hideImagePreview();
     else if (e.key === "ArrowLeft" || e.key === "ArrowRight") shiftImagePreview(e.key === "ArrowLeft" ? -1 : 1);
     else if (e.key === "Tab") {
-      const buttons = Array.from(imagePreview.querySelectorAll("button")).filter((b) => !b.classList.contains("hidden"));
+      const buttons = Array.from(imagePreview.querySelectorAll("button")).filter((b) => !b.hidden);
       const at = buttons.indexOf(/** @type {any} */ (document.activeElement));
       buttons[(at + (e.shiftKey ? -1 : 1) + buttons.length) % buttons.length]?.focus();
     } else return;

@@ -1067,6 +1067,7 @@
       "mt.look.run": "runs a command",
       "mt.look.edit": "edits",
       "mt.look.bad": "failed",
+      "mt.on_map": "On the map:",
       "mt.edited": "Edited",
       "mt.reaches": "Folders that use what was edited",
       "mt.read": "Read",
@@ -1079,7 +1080,7 @@
       "mt.unreadable": "Lines of the record that could not be read: {n}. The rest is shown.",
       "mt.no_places": "This record is an old one and does not say where the agent worked, so nothing is marked on the map.",
       "mt.no_times": "This record has no times. The steps stand in their order, all of one length.",
-      "mt.only_said": "The agent only answered in this turn, it touched no files.",
+      "mt.only_said": "The agent touched no files in this turn.",
       "mt.broken_off": "The turn was broken off: its record has no end.",
       "mt.shortened": "Long waits are played faster than they were.",
       "mu.split": "Height of what is under the map",
@@ -2767,6 +2768,7 @@
       "mt.look.run": "запускает команду",
       "mt.look.edit": "правит",
       "mt.look.bad": "не вышло",
+      "mt.on_map": "На карте:",
       "mt.edited": "Правит",
       "mt.reaches": "Правка задевает папки",
       "mt.read": "Прочитал",
@@ -2779,7 +2781,7 @@
       "mt.unreadable": "Строк записи, которые не прочитались: {n}. Остальное показано.",
       "mt.no_places": "Запись старая: в ней не сказано, где работал агент, поэтому на карте ничего не отмечено.",
       "mt.no_times": "В этой записи нет времени. Шаги стоят по порядку, все одной длины.",
-      "mt.only_said": "В этом ходе агент только отвечал, файлов не трогал.",
+      "mt.only_said": "В этом ходе агент файлов не трогал.",
       "mt.broken_off": "Ход оборвался: в записи нет его конца.",
       "mt.shortened": "Долгие ожидания показаны быстрее, чем были.",
       "mu.split": "Высота того, что под картой",
@@ -6692,8 +6694,7 @@
   const highlightWaiters = new Map();
   let highlightSeq = 0;
   let diffViewerState = { path: "", before: "", after: "" };
-  /** @type {{ items: { name: string; path?: string; previewUri?: string }[]; index: number }} */
-  /** @type {{items: any[], index: number, from?: any}} from: where the focus goes back to */
+  /** @type {{ items: { name: string; path?: string; previewUri?: string }[]; index: number; from?: any }} from: where the focus goes back to */
   let imagePreviewState = { items: [], index: 0 };
 
   /** 20 MB — must match core `attachments.MaxImageBytes`. */
@@ -10231,6 +10232,12 @@
     return typeof path === "string" ? path.trim() : "";
   }
 
+  /** The whole command as a line: a call may name the program and its arguments apart. @param {any} args */
+  function commandLine(args) {
+    const words = Array.isArray(args.args) ? args.args.map(String) : [];
+    return [String(args.command || ""), ...words.map((w) => (w && !/[\s"'\\]/.test(w) ? w : JSON.stringify(w)))].join(" ").trim();
+  }
+
   /**
    * A row's words: the tool, then what it ran on — "Read · src/app.js",
    * "Glob · *", "Shell · List files in the working directory". The detail is
@@ -10238,12 +10245,6 @@
    * description (the command itself when it has none, and in the tooltip).
    * @returns {{ name: string; detail: string; title: string }}
    */
-  /** The whole command as a line: a call may name the program and its arguments apart. @param {any} args */
-  function commandLine(args) {
-    const words = Array.isArray(args.args) ? args.args.map(String) : [];
-    return [String(args.command || ""), ...words.map((w) => (w && !/[\s"'\\]/.test(w) ? w : JSON.stringify(w)))].join(" ").trim();
-  }
-
   function toolRowParts(name, argsRaw, content) {
     const disp = toolDisplayName(name);
     const kind = toolKind(name);
@@ -12303,14 +12304,11 @@
     if (imagePreviewCounter) {
       imagePreviewCounter.textContent = total > 1 ? `${idx + 1} / ${total}` : "";
     }
-    if (imagePreviewPrevBtn) {
-      imagePreviewPrevBtn.classList.toggle("hidden", total <= 1);
-    }
-    if (imagePreviewNextBtn) {
-      imagePreviewNextBtn.classList.toggle("hidden", total <= 1);
-    }
+    // By the attribute: no rule of the sheet hides a pill by a class.
+    if (imagePreviewPrevBtn) imagePreviewPrevBtn.hidden = total <= 1;
+    if (imagePreviewNextBtn) imagePreviewNextBtn.hidden = total <= 1;
     // A picture the runtime keeps is no file to open in an editor.
-    imagePreviewOpenBtn?.classList.toggle("hidden", !item.path);
+    if (imagePreviewOpenBtn) imagePreviewOpenBtn.hidden = !item.path;
     imagePreviewImg.src = item.previewUri || "";
     imagePreviewImg.alt = item.name || "Preview";
     imagePreview.classList.remove("hidden");
@@ -12336,7 +12334,7 @@
     if (e.key === "Escape") hideImagePreview();
     else if (e.key === "ArrowLeft" || e.key === "ArrowRight") shiftImagePreview(e.key === "ArrowLeft" ? -1 : 1);
     else if (e.key === "Tab") {
-      const buttons = Array.from(imagePreview.querySelectorAll("button")).filter((b) => !b.classList.contains("hidden"));
+      const buttons = Array.from(imagePreview.querySelectorAll("button")).filter((b) => !b.hidden);
       const at = buttons.indexOf(/** @type {any} */ (document.activeElement));
       buttons[(at + (e.shiftKey ? -1 : 1) + buttons.length) % buttons.length]?.focus();
     } else return;
@@ -16932,12 +16930,13 @@
         });
         return;
 
-      // A diff has a viewer of its own on this page: the renderer's
-      // side-by-side panel. Pointing the click there beats a note that the
-      // page has no editor — which a click on every changed file produced.
       case "readAttachment":
         void readAttachment(msg);
         return;
+
+      // A diff has a viewer of its own on this page: the renderer's
+      // side-by-side panel. Pointing the click there beats a note that the
+      // page has no editor — which a click on every changed file produced.
       case "openFile":
         if (msg.path) workspaceFiles.preview(msg.path);
         return;
@@ -29266,7 +29265,11 @@
       if (dot) return dot;
       if (!layout.at) return standing(path);
       if (path === layout.at) return { ...layout.hub, x: 0, y: 0, hub: true };
-      return thingsFor(path)[0] || null;
+      const thing = thingsFor(path)[0];
+      if (thing) return thing;
+      // In the open folder, on another page of what it has.
+      const inside = layout.at === "." ? !path.includes("/") : MapModel.within(path, layout.at);
+      return inside ? { ...layout.hub, x: 0, y: 0, hub: true } : null;
     }
 
     /** What of the picture is on the screen. */
@@ -29599,6 +29602,13 @@
         if (!layout) return;
         settleMarks(names);
         drawMarks();
+      },
+      /** The marks of a turn that are to be seen now. */
+      turnMarks() {
+        if (!layout) return [];
+        const files = dotsNow();
+        const worn = new Set(stops.filter((s) => s.thing.kind).map((s) => kindsOf(s.thing).pop()));
+        return MAP_TURN_MARKS.filter((kind) => worn.has(kind) || (marks.get(kind)?.paths || []).some((p) => files.has(p)));
       },
       /** @param {CrewOne[]} list */
       crew(list) {
@@ -30444,13 +30454,16 @@
     /** The arguments of the calls that are being made. @type {Map<string, string>} */
     const args = new Map();
     const put = (data, now) => events.push({ time_ms: now, type: "agent/event", data });
-    return {
+    const trace = {
       events,
+      /** Which turn it is, once an event of the turn's own has said. */
+      id: "",
       /** @param {{type: string, data: any}} e @param {number} now */
       add(e, now) {
         const d = e?.type === "agent/event" ? e.data : null;
         if (!d || !TURN_EVENTS.has(d.type)) return false;
         const scope = turnScope(d);
+        if (!scope) trace.id ||= String(d.turn_id || d.data?.turn_id || "");
         const who = { type: d.type, ...(d.scope ? { scope: d.scope } : {}), ...(d.task_id ? { task_id: d.task_id } : {}) };
         if (d.type === "message_delta" || d.type === "reasoning_delta") {
           if (writing.has(scope)) return false;
@@ -30487,6 +30500,23 @@
         events.push({ time_ms: now, type: "turn/end", data: {} });
       },
     };
+    return trace;
+  }
+
+  /** Which turn a log is of. @param {any[]} log */
+  const turnIdOf = (log) => String(log.find((e) => e?.data?.turn_id && !turnScope(e.data))?.data.turn_id || "");
+
+  /** Both have a name, and not the same. @param {any[]} log @param {{id: string}} trace */
+  const ofOtherTurn = (log, trace) => Boolean(trace.id && turnIdOf(log)) && turnIdOf(log) !== trace.id;
+
+  /**
+   * Whether a log says that the turn of a trace is over. A turn without a name is
+   * known by the calls both of them have.
+   * @param {any[]} log @param {{id: string, events: any[]}} trace
+   */
+  function logEnds(log, trace) {
+    if (!log.some((e) => e?.type === "turn/end") || ofOtherTurn(log, trace)) return false;
+    return Boolean(trace.id && turnIdOf(log)) || joinTrace(log, trace.events).length < log.length + trace.events.length;
   }
 
   /**
@@ -30597,7 +30627,11 @@
       if (!key || key !== turnChat()) return;
       const all = Array.isArray(m.events) ? m.events : [];
       const trace = turnTraces.get(key);
-      turnLog = { key, recorded: Boolean(m.recorded), events: all.slice(lastTurnAt(all)), unreadable: m.unreadable || 0, error: m.error || "", after: trace?.ended ? trace : null };
+      const events = all.slice(lastTurnAt(all));
+      // A turn this page has not begun ends unheard. One it has begun may have the
+      // name of a turn that stopped, whose end is in the log.
+      if (trace && !trace.ended && !trace.own && logEnds(events, trace)) trace.ended = true;
+      turnLog = { key, recorded: Boolean(m.recorded), events, unreadable: m.unreadable || 0, error: m.error || "", after: trace?.ended ? trace : null };
     } else if (m.type === "history") {
       turnSaidIn = (m.messages || []).some((x) => x.role === "assistant") ? turnKey(currentProjectId, m.sessionId) : "";
     } else if (m.type !== "clearMessages" && m.type !== "turnStart" && m.type !== "turnComplete") return;
@@ -30647,12 +30681,13 @@
     const staves = UI.el("div", "mt-staves");
     const lanes = UI.el("div", "mt-lanes");
     const over = UI.el("div", "mt-over");
+    const veil = UI.el("i", "mt-veil");
     const needle = UI.el("i", "mt-needle");
     const slider = UI.el("input", "mt-slider");
     slider.type = "range";
     slider.min = "0";
     slider.step = "1";
-    over.append(needle, slider);
+    over.append(veil, needle, slider);
     staves.append(lanes, over);
     const rest = UI.el("div", "mt-rest");
     root.append(notes, staves, rest);
@@ -30676,7 +30711,7 @@
       if (!trace) return log?.events || [];
       const whole = !trace.events.length || trace.events[0].data?.type === "turn_started";
       if (!trace.ended) {
-        if (whole || !log?.events.length || log.events.some((e) => e?.type === "turn/end")) return trace.events;
+        if (whole || !log?.events.length || log.events.some((e) => e?.type === "turn/end") || ofOtherTurn(log.events, trace)) return trace.events;
         // Joined again only when there is more of it.
         if (known?.log !== log || known.n !== trace.events.length) known = { log, n: trace.events.length, events: joinTrace(log.events, trace.events) };
         return known.events;
@@ -30975,7 +31010,8 @@
     function drawHead(tl) {
       const whole = lasts(tl) || 1;
       const t = head === null ? whole : Math.min(head, whole);
-      needle.style.setProperty("left", ((100 * t) / whole).toFixed(2) + "%");
+      for (const n of [veil, needle]) n.style.setProperty("left", ((100 * t) / whole).toFixed(2) + "%");
+      veil.hidden = head === null;
       slider.max = String(Math.ceil(whole));
       if (Math.abs(Number(slider.value) - t) >= 1) slider.value = String(Math.round(t));
       const text = (tl.timed ? i18n("mt.of", { t: clock(t), all: clock(whole) }) + ". " : "") + momentWords(tl);
@@ -30995,6 +31031,7 @@
     function drawRest(tl, kinds) {
       const t = head === null ? Infinity : head;
       const { edited, seen } = deeds(tl, t);
+      const drawnMarks = shown() ? o.view().turnMarks() : [];
       const chip = (path, icon) => {
         const there = onMap(path);
         const name = MapModel.lastOf(path) || path;
@@ -31012,6 +31049,12 @@
       };
       UI.draw(rest, [
         kinds.size > 0 && { tag: "p", cls: "mt-legend", kids: Object.keys(LOOKS).filter((k) => kinds.has(k)).map((k) => ({ tag: "span", key: k, kids: [{ tag: "i", cls: "mt-is-" + k, attrs: { "aria-hidden": "true" } }, { tag: "span", text: i18n("mt.look." + k) }] })) },
+        drawnMarks.length > 0 && {
+          tag: "p", cls: "mt-legend mt-on-map", key: "on map", kids: [
+            { tag: "span", key: "\0", text: i18n("mt.on_map") },
+            ...drawnMarks.map((k) => ({ tag: "span", key: k, kids: [{ tag: "i", cls: "mt-dot mt-on-" + k, attrs: { "aria-hidden": "true" } }, { tag: "span", text: i18n("map.mark." + k) }] })),
+          ],
+        },
         block("mt.edited", [...edited], "read"),
         block("mt.reaches", reached(edited), "folder"),
         block("mt.read", seen, "read"),
@@ -31116,17 +31159,22 @@
     function moved() {
       const { tl, who } = moment();
       const said = [head === null, playing, tl.steps.length, ...who.map((x) => [x.agent.id, x.step?.t, x.on, x.over].join())].join(" ");
-      if (o.under().tab() === "turn") {
-        if (said === told && tl === drawnOf) drawHead(tl);
-        else drawTab(tl === drawnOf);
-      }
-      if (said !== told || tl !== drawnOf) {
+      const same = said === told && tl === drawnOf;
+      if (!same) {
         drawMap();
         follow();
+      }
+      // After the map: the legend says what is on it.
+      if (o.under().tab() === "turn") {
+        if (same) drawHead(tl);
+        else drawTab(tl === drawnOf);
       }
       [told, drawnOf] = [said, tl];
       drawLine();
       o.hint();
+      clearTimeout(second);
+      // The clock goes on between the events.
+      if (running() && !playing) second = setTimeout(draw, 1000);
     }
     /** @type {any} */ let drawnOf = null;
 
@@ -31188,8 +31236,6 @@
       told = "";
       drawnOf = null;
       moved();
-      clearTimeout(second);
-      if (running() && !playing) second = setTimeout(draw, 1000);
     }
 
     return {
@@ -31211,6 +31257,7 @@
         if (!o.state().data) return;
         settle();
         drawMap();
+        if (o.under().tab() === "turn" && lookedAt && !rest.hidden) drawRest(timeline(), lookedAt);
         drawLine();
       },
       /** @param {any} host */

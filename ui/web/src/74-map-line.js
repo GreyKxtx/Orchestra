@@ -241,13 +241,16 @@
     /** The arguments of the calls that are being made. @type {Map<string, string>} */
     const args = new Map();
     const put = (data, now) => events.push({ time_ms: now, type: "agent/event", data });
-    return {
+    const trace = {
       events,
+      /** Which turn it is, once an event of the turn's own has said. */
+      id: "",
       /** @param {{type: string, data: any}} e @param {number} now */
       add(e, now) {
         const d = e?.type === "agent/event" ? e.data : null;
         if (!d || !TURN_EVENTS.has(d.type)) return false;
         const scope = turnScope(d);
+        if (!scope) trace.id ||= String(d.turn_id || d.data?.turn_id || "");
         const who = { type: d.type, ...(d.scope ? { scope: d.scope } : {}), ...(d.task_id ? { task_id: d.task_id } : {}) };
         if (d.type === "message_delta" || d.type === "reasoning_delta") {
           if (writing.has(scope)) return false;
@@ -284,6 +287,23 @@
         events.push({ time_ms: now, type: "turn/end", data: {} });
       },
     };
+    return trace;
+  }
+
+  /** Which turn a log is of. @param {any[]} log */
+  const turnIdOf = (log) => String(log.find((e) => e?.data?.turn_id && !turnScope(e.data))?.data.turn_id || "");
+
+  /** Both have a name, and not the same. @param {any[]} log @param {{id: string}} trace */
+  const ofOtherTurn = (log, trace) => Boolean(trace.id && turnIdOf(log)) && turnIdOf(log) !== trace.id;
+
+  /**
+   * Whether a log says that the turn of a trace is over. A turn without a name is
+   * known by the calls both of them have.
+   * @param {any[]} log @param {{id: string, events: any[]}} trace
+   */
+  function logEnds(log, trace) {
+    if (!log.some((e) => e?.type === "turn/end") || ofOtherTurn(log, trace)) return false;
+    return Boolean(trace.id && turnIdOf(log)) || joinTrace(log, trace.events).length < log.length + trace.events.length;
   }
 
   /**

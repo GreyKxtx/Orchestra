@@ -408,7 +408,7 @@ test("each reason why there is less to see has its own words", async () => {
   assert.match(said[3], /does not say where the agent worked/);
   assert.match(said[4], /no times/);
   assert.match(said[5], /broken off/);
-  assert.match(said[6], /only answered/);
+  assert.match(said[6], /touched no files in this turn/);
   assert.equal(new Set(said).size, 7);
   await m.open("s-9", null);
   await refuse(m.b, "session.trajectory", "disk");
@@ -443,6 +443,117 @@ test("a chat opened in the middle of a turn shows how it began", async () => {
   assert.doesNotMatch(m.words(), /over/, "one answer of the model is over, not the turn");
   await m.live({ type: "step_done", content: "final" });
   assert.match(m.words(), /over/);
+});
+
+/** The page is loaded in the middle of a turn, hears these, and the chat is opened again with this log. */
+async function reloaded(heard, log) {
+  const m = await openTurn();
+  await m.live(...heard);
+  assert.match(m.words(), /^Now/);
+  await m.open("s-2", recorded([]));
+  await m.open("s-1", recorded(log));
+  await drawn();
+  return m;
+}
+const editNow = [{ type: "tool_call_start", ...call("c", "edit") }, { type: "tool_call_ready", ...call("c", "edit", target("edit", "internal/tools/read.go")) }];
+
+test("a turn joined in the middle is over when the chat's log says so, however it ended", async () => {
+  const ways = {
+    stopped: [],
+    failed: [logged(6100, "error", { content: "the model is gone" })],
+    "ran into its steps": [logged(6100, "step_done", { content: "tool_call" })],
+  };
+  for (const [how, tail] of Object.entries(ways)) {
+    const m = await reloaded(editNow, [...LOG.slice(0, -1), ...tail, ended(8000)]);
+    assert.equal(m.words(), "", how);
+    assert.equal(m.pane.querySelectorAll(".mt-live").length, 0, how);
+    m.turnTab().click();
+    assert.match(m.words(), /over/, how);
+    assert.equal(m.time(), "8 s", how);
+    assert.match(m.panel().textContent, /Read1core\.go/, how + ": its beginning, which this page has not heard");
+  }
+});
+
+test("the log of an earlier turn does not end the one that runs", async () => {
+  const other = (list) => list.map((e) => ({ ...e, data: { ...e.data, turn_id: "t-old" } }));
+  for (const log of [other(LOG), other(LOG.slice(0, -1))]) {
+    const m = await reloaded(editNow, log);
+    assert.match(m.words(), /^Now edits/);
+    m.turnTab().click();
+    assert.doesNotMatch(m.panel().textContent, /core\.go/, "nothing of the earlier one is mixed in");
+    // A turn that runs has a clock that ticks, and the process would not end.
+    await m.live({ type: "step_done", content: "final" });
+    assert.doesNotMatch(m.words(), /^Now/);
+  }
+});
+
+test("events that name no turn are of the log's when it has the same calls", async () => {
+  const bare = (list) => list.map((e) => ({ ...e, turn_id: undefined }));
+  const m = await reloaded(bare([...editNow, { type: "tool_call_completed", ...call("c", "edit", target("edit", "internal/tools/read.go")) }]), LOG.flatMap((e) => (e.data.type === "tool_call_completed" && e.data.tool_call_id === "c" ? [logged(5500, "tool_call_ready", call("c", "edit", target("edit", "internal/tools/read.go"))), e] : [e])));
+  assert.equal(m.words(), "");
+  const n = await reloaded(bare(editNow), LOG.slice(0, 6).concat(ended(4500)));
+  assert.match(n.words(), /^Now edits/, "it has none of them");
+  await n.live({ type: "step_done", content: "final" });
+  assert.doesNotMatch(n.words(), /^Now/);
+});
+
+test("a file on another page of the open folder is marked on the folder", async () => {
+  const many = filesOf(Array.from({ length: 900 }, (_, i) => "big/f" + String(i).padStart(3, "0") + ".go"));
+  const m = await openTurn({ ...project(), nodes: [...project().nodes, ...many] });
+  await m.ask();
+  m.node("big").click();
+  const out = many.map((n) => n.id).find((id) => /^big\/f/.test(id) && !m.node(id) );
+  await m.live({ type: "tool_call_ready", ...call("a", "read", target("read", "big/f899.go")) });
+  assert.ok(out);
+  assert.equal(m.rings(), 1);
+  assert.ok(!m.back(), "the person is where the agent is");
+  await m.finish(recorded(LOG));
+});
+
+test("the clock of a running turn goes on after it was played", async () => {
+  const m = await openTurn();
+  await m.ask();
+  await m.live({ type: "tool_call_ready", ...call("a", "bash", target("run")) });
+  m.turnTab().click();
+  // Longer than a second to play: the clock would have ticked in the middle.
+  await wait(1500);
+  await m.live({ type: "tool_call_completed", ...call("a", "bash", target("run")) }, { type: "tool_call_ready", ...call("b", "bash", target("run")) });
+  m.play().click();
+  await wait(2600);
+  assert.equal(m.play().getAttribute("aria-label"), "Play the turn", "it has been played");
+  const then = m.time();
+  await wait(1300);
+  assert.notEqual(m.time(), then);
+  await m.finish(recorded(LOG));
+});
+
+test("what is still to come is dimmed while a moment is looked at", async () => {
+  const m = await openTurn();
+  await m.open("s-2", recorded(LOG));
+  m.turnTab().click();
+  const veil = () => m.panel().querySelector(".mt-veil");
+  assert.equal(veil().hidden, true);
+  m.drag(2000);
+  assert.equal(veil().hidden, false);
+  assert.equal(veil().style.getPropertyValue("left"), m.panel().querySelector(".mt-needle").style.getPropertyValue("left"));
+  m.drag(8000);
+  assert.equal(veil().hidden, true);
+});
+
+test("the legend says what the marks on the map are, those that are on show", async () => {
+  const m = await openTurn();
+  await m.open("s-2", recorded(LOG));
+  m.turnTab().click();
+  const said = () => m.panel().querySelector(".mt-on-map")?.textContent || "";
+  assert.match(said(), /affected by the edit/);
+  assert.match(said(), /edited/);
+  assert.doesNotMatch(said(), /being read/);
+  m.drag(1600);
+  assert.match(said(), /seen/);
+  assert.doesNotMatch(said(), /edit/, "not edited yet");
+  m.drag(8000);
+  m.node("llm").click();
+  assert.doesNotMatch(said(), /edited/, "nothing of it is in this picture");
 });
 
 test("names of files, agents and commands are text", async () => {

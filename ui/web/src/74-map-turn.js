@@ -39,7 +39,11 @@
       if (!key || key !== turnChat()) return;
       const all = Array.isArray(m.events) ? m.events : [];
       const trace = turnTraces.get(key);
-      turnLog = { key, recorded: Boolean(m.recorded), events: all.slice(lastTurnAt(all)), unreadable: m.unreadable || 0, error: m.error || "", after: trace?.ended ? trace : null };
+      const events = all.slice(lastTurnAt(all));
+      // A turn this page has not begun ends unheard. One it has begun may have the
+      // name of a turn that stopped, whose end is in the log.
+      if (trace && !trace.ended && !trace.own && logEnds(events, trace)) trace.ended = true;
+      turnLog = { key, recorded: Boolean(m.recorded), events, unreadable: m.unreadable || 0, error: m.error || "", after: trace?.ended ? trace : null };
     } else if (m.type === "history") {
       turnSaidIn = (m.messages || []).some((x) => x.role === "assistant") ? turnKey(currentProjectId, m.sessionId) : "";
     } else if (m.type !== "clearMessages" && m.type !== "turnStart" && m.type !== "turnComplete") return;
@@ -89,12 +93,13 @@
     const staves = UI.el("div", "mt-staves");
     const lanes = UI.el("div", "mt-lanes");
     const over = UI.el("div", "mt-over");
+    const veil = UI.el("i", "mt-veil");
     const needle = UI.el("i", "mt-needle");
     const slider = UI.el("input", "mt-slider");
     slider.type = "range";
     slider.min = "0";
     slider.step = "1";
-    over.append(needle, slider);
+    over.append(veil, needle, slider);
     staves.append(lanes, over);
     const rest = UI.el("div", "mt-rest");
     root.append(notes, staves, rest);
@@ -118,7 +123,7 @@
       if (!trace) return log?.events || [];
       const whole = !trace.events.length || trace.events[0].data?.type === "turn_started";
       if (!trace.ended) {
-        if (whole || !log?.events.length || log.events.some((e) => e?.type === "turn/end")) return trace.events;
+        if (whole || !log?.events.length || log.events.some((e) => e?.type === "turn/end") || ofOtherTurn(log.events, trace)) return trace.events;
         // Joined again only when there is more of it.
         if (known?.log !== log || known.n !== trace.events.length) known = { log, n: trace.events.length, events: joinTrace(log.events, trace.events) };
         return known.events;
@@ -417,7 +422,8 @@
     function drawHead(tl) {
       const whole = lasts(tl) || 1;
       const t = head === null ? whole : Math.min(head, whole);
-      needle.style.setProperty("left", ((100 * t) / whole).toFixed(2) + "%");
+      for (const n of [veil, needle]) n.style.setProperty("left", ((100 * t) / whole).toFixed(2) + "%");
+      veil.hidden = head === null;
       slider.max = String(Math.ceil(whole));
       if (Math.abs(Number(slider.value) - t) >= 1) slider.value = String(Math.round(t));
       const text = (tl.timed ? i18n("mt.of", { t: clock(t), all: clock(whole) }) + ". " : "") + momentWords(tl);
@@ -437,6 +443,7 @@
     function drawRest(tl, kinds) {
       const t = head === null ? Infinity : head;
       const { edited, seen } = deeds(tl, t);
+      const drawnMarks = shown() ? o.view().turnMarks() : [];
       const chip = (path, icon) => {
         const there = onMap(path);
         const name = MapModel.lastOf(path) || path;
@@ -454,6 +461,12 @@
       };
       UI.draw(rest, [
         kinds.size > 0 && { tag: "p", cls: "mt-legend", kids: Object.keys(LOOKS).filter((k) => kinds.has(k)).map((k) => ({ tag: "span", key: k, kids: [{ tag: "i", cls: "mt-is-" + k, attrs: { "aria-hidden": "true" } }, { tag: "span", text: i18n("mt.look." + k) }] })) },
+        drawnMarks.length > 0 && {
+          tag: "p", cls: "mt-legend mt-on-map", key: "on map", kids: [
+            { tag: "span", key: "\0", text: i18n("mt.on_map") },
+            ...drawnMarks.map((k) => ({ tag: "span", key: k, kids: [{ tag: "i", cls: "mt-dot mt-on-" + k, attrs: { "aria-hidden": "true" } }, { tag: "span", text: i18n("map.mark." + k) }] })),
+          ],
+        },
         block("mt.edited", [...edited], "read"),
         block("mt.reaches", reached(edited), "folder"),
         block("mt.read", seen, "read"),
@@ -558,17 +571,22 @@
     function moved() {
       const { tl, who } = moment();
       const said = [head === null, playing, tl.steps.length, ...who.map((x) => [x.agent.id, x.step?.t, x.on, x.over].join())].join(" ");
-      if (o.under().tab() === "turn") {
-        if (said === told && tl === drawnOf) drawHead(tl);
-        else drawTab(tl === drawnOf);
-      }
-      if (said !== told || tl !== drawnOf) {
+      const same = said === told && tl === drawnOf;
+      if (!same) {
         drawMap();
         follow();
+      }
+      // After the map: the legend says what is on it.
+      if (o.under().tab() === "turn") {
+        if (same) drawHead(tl);
+        else drawTab(tl === drawnOf);
       }
       [told, drawnOf] = [said, tl];
       drawLine();
       o.hint();
+      clearTimeout(second);
+      // The clock goes on between the events.
+      if (running() && !playing) second = setTimeout(draw, 1000);
     }
     /** @type {any} */ let drawnOf = null;
 
@@ -630,8 +648,6 @@
       told = "";
       drawnOf = null;
       moved();
-      clearTimeout(second);
-      if (running() && !playing) second = setTimeout(draw, 1000);
     }
 
     return {
@@ -653,6 +669,7 @@
         if (!o.state().data) return;
         settle();
         drawMap();
+        if (o.under().tab() === "turn" && lookedAt && !rest.hidden) drawRest(timeline(), lookedAt);
         drawLine();
       },
       /** @param {any} host */
