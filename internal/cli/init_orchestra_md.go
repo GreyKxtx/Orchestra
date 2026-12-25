@@ -16,7 +16,8 @@ import (
 // all yet. It never touches a file that is there: a person may have written
 // into it, and an ORCHESTRA.md beside AGENTS.md / CLAUDE.md / .cursorrules
 // would take the place of instructions that work. Returns the action taken
-// ("created", "would-create", "exists", "old-template" for the untouched file
+// ("created", "created-empty" when no build file named a stack or a command,
+// "would-create", "exists", "old-template" for the untouched file
 // an earlier init wrote, or "outside" for one that leads out of the project
 // and so is not read) and, for "exists" via a fallback, which file was found
 // (empty when ORCHESTRA.md itself is what exists). Never writes anything under
@@ -47,12 +48,15 @@ func ensureOrchestraMD(projectRoot string, dryRun bool) (action, foundFallback s
 		return "would-create", "", nil
 	}
 	// With no hash it is made only where there is still no ORCHESTRA.md.
-	_, err = doc.Adopt(projectdoc.AdoptRequest{Lang: "en"})
+	st, err := doc.Adopt(projectdoc.AdoptRequest{Lang: "en"})
 	if errors.Is(err, projectdoc.ErrStale) {
 		return "exists", "", nil
 	}
 	if err != nil {
 		return "", "", err
+	}
+	if st.Doc.Empty() {
+		return "created-empty", "", nil
 	}
 	return "created", "", nil
 }
@@ -63,6 +67,8 @@ func orchestraMDReport(action, foundFallback string) string {
 	switch action {
 	case "created":
 		return "Created ORCHESTRA.md with the stack and the commands found in the build files. Check them and write the other topics.\n"
+	case "created-empty":
+		return "Created ORCHESTRA.md with six empty topics: there are no build files yet to take the stack and the commands from. Write what the project is.\n"
 	case "would-create":
 		return "[dry-run] would create ORCHESTRA.md\n"
 	case "outside":

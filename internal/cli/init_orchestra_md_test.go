@@ -251,3 +251,30 @@ func TestEnsureOrchestraMD_SaysALinkOutOfTheProjectIsNotRead(t *testing.T) {
 		t.Errorf("the file outside was changed: %q", got)
 	}
 }
+
+// In a folder with no build file nothing was found, and init does not say so.
+func TestEnsureOrchestraMD_AnEmptyFolderIsNotSaidToHaveAStack(t *testing.T) {
+	for name, tc := range map[string]struct {
+		files     map[string]string
+		says, not string
+	}{
+		"empty": {nil, "no build files", "found in the build files"},
+		"go":    {map[string]string{"go.mod": "module example.com/x\n\ngo 1.22\n"}, "found in the build files", "no build files"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			for file, text := range tc.files {
+				if err := os.WriteFile(filepath.Join(root, file), []byte(text), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			action, found, err := ensureOrchestraMD(root, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if said := orchestraMDReport(action, found); !strings.Contains(said, "Created ORCHESTRA.md") || !strings.Contains(said, tc.says) || strings.Contains(said, tc.not) {
+				t.Errorf("said %q", said)
+			}
+		})
+	}
+}
