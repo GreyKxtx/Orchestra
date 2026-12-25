@@ -13,18 +13,21 @@ import (
 
 var (
 	contractsScriptMakes = regexp.MustCompile(`^(?:\w*Router|express|Hono|[fF]astify|Koa|polka|createApp|createServer)$`)
-	// contractsScriptWraps are the usual things a server puts before its
-	// routes, that answer nothing themselves.
-	contractsScriptWraps = regexp.MustCompile(`(?i)json|urlencoded|static|\braw\b|text|cors|helmet|morgan|log|compress|cookie|session|body|limit|passport|csrf|error|requestid|timing|etag|multer|allowedmethods`)
+	// contractsScriptWraps are the usual libraries a server puts before its
+	// routes, that answer nothing themselves, and contractsScriptParts what a
+	// framework itself has of the kind.
+	contractsScriptWraps = regexp.MustCompile(`^(?:(?:@koa/|@fastify/|koa-|hono/|fastify-|express-)?(?:cors|helmet|morgan|logger|compress|compression|cookie|cookies|cookie-parser|cookie-session|body|body-parser|bodyparser|formbody|multipart|session|rate-limit|ratelimit|slow-down|csrf|csrf-protection|csurf|hpp|multer|response-time|timeout|connect-timeout|errorhandler|error-handler|etag|jwt|sensible|secure-headers|request-id|validator|async-errors)|passport(?:-.*)?|pino-http|express-pino-logger|connect-flash|method-override|serve-favicon)$`)
+	contractsScriptFrame = regexp.MustCompile(`^(?:express|koa|@koa/router|koa-router|hono|fastify|find-my-way|connect|polka)$`)
+	contractsScriptParts = regexp.MustCompile(`^(?:json|urlencoded|raw|text|routes|allowedMethods|Router)$`)
 	// contractsScriptOther are frameworks whose routes are not read.
 	contractsScriptOther = regexp.MustCompile(`^(?:@nestjs/|routing-controllers|tsoa|@hapi/|hapi$|sails|@adonisjs/|@loopback/|@trpc/server|@feathersjs/|graphql-yoga|apollo-server|@apollo/server|next-connect|itty-router|elysia|h3$|nitropack|nitro$|@remix-run/|astro$|express-ws|express-openapi|swagger-express|restify|@tsed/|@marblejs/|moleculer)`)
 	// contractsScriptPlain are given a server and add nothing to its routes.
 	contractsScriptPlain  = regexp.MustCompile(`^(?:node:)?(?:https?2?|cluster|util|events)$|supertest|serverless|ngrok|socket\.io|^ws$`)
-	contractsScriptKnown  = regexp.MustCompile(`^(?:use|listen|on|once|param|set|engine|basePath|prefix|close|enable|disable|render|redirect|emit|off|addHook|decorate|ready|inject|locals|push|replace|back|forward|prefetch|reload)$`)
+	contractsScriptKnown  = regexp.MustCompile(`^(?:use|listen|on|once|param|set|engine|close|enable|disable|render|redirect|emit|off|addHook|decorate|ready|inject|locals|push|replace|back|forward|prefetch|reload)$`)
 	contractsScriptTakes  = regexp.MustCompile(`^(?:async\s+)?(?:function\s*\w*\s*)?\(?\s*(?:_?req\b|request\b|ctx\b|c\b|_\b|\w+(?:\s*:\s*[\w.<>]+)?\s*,)`)
 	contractsScriptPlace  = regexp.MustCompile(`(?i)(?:location|history|window|router|navigation)$`)
 	contractsScriptPages  = regexp.MustCompile(`\b(?:document|window|localStorage)\.`)
-	contractsScriptServes = regexp.MustCompile(`\breq\b|createServer|\bserve\(|\b(?:Next)?Request\b`)
+	contractsScriptServes = regexp.MustCompile(`\b(?:req|request|ctx)\b|createServer|\bserve\(|\b(?:Next)?Request\b`)
 	// contractsScriptSaid is a message that is handed on, and no handler.
 	contractsScriptSaid  = regexp.MustCompile(`^(?:msg|message|params|payload|data|event|notification)$`)
 	contractsScriptAsked = regexp.MustCompile(`^(?:req|request|ctx)$`)
@@ -38,6 +41,7 @@ var (
 
 // imported notes where the names of an import, or of a require, come from.
 func (r *contractsScriptReader) imported(names *sitter.Node, from string) {
+	r.frame = r.frame || contractsScriptFrame.MatchString(from)
 	if contractsScriptOther.MatchString(from) {
 		r.facts.Open = true
 	}
@@ -148,6 +152,12 @@ func (r *contractsScriptReader) declared(n *sitter.Node) {
 	default:
 		return
 	}
+	if what == "basePath" {
+		what = "Hono"
+		for _, a := range r.parts(made.ChildByFieldName("arguments")) {
+			r.below(a)
+		}
+	}
 	if contractsScriptMakes.MatchString(what) {
 		r.routers[r.text(name)] = true
 	} else if from := r.source(made); from != "" {
@@ -162,11 +172,14 @@ func (r *contractsScriptReader) serves(on string) bool {
 // isOwn reports a handler or a router whose code is here, or one of those that
 // answer nothing.
 func (r *contractsScriptReader) isOwn(n *sitter.Node, wraps bool) bool {
-	if r.isFunction(n) || r.source(n) == "" {
-		return true
-	}
-	text := r.text(n)
-	return wraps && contractsScriptWraps.MatchString(text[:min(len(text), 80)])
+	from := r.source(n)
+	return r.isFunction(n) || from == "" || wraps && (contractsScriptWraps.MatchString(from) || contractsScriptFrame.MatchString(from) && contractsScriptParts.MatchString(r.last(n)))
+}
+
+// below notes the address a router is put below.
+func (r *contractsScriptReader) below(name *sitter.Node) {
+	r.spend(name)
+	r.facts.Below = append(r.facts.Below, r.name(name))
 }
 
 // serverCall reads a call on a server or its router that is no route. It is
@@ -181,16 +194,20 @@ func (r *contractsScriptReader) serverCall(what string, args []*sitter.Node) {
 		}
 		rest := args
 		if path {
-			r.spend(args[0])
+			r.below(args[0])
 			rest = args[1:]
 		}
 		for _, a := range rest {
 			switch {
 			case a.Type() == "object":
+			case !path && r.last(a) == "static":
+				r.facts.Rest = true // a file of any name
 			case path && r.isFunction(a), !r.isOwn(a, !path):
 				r.facts.Open = true
 			}
 		}
+	case what == "prefix" || what == "basePath":
+		r.below(args[0])
 	case what == "mount":
 		r.facts.Open = true
 	case what == "listen":
@@ -223,7 +240,9 @@ func (r *contractsScriptReader) ways(n *sitter.Node) {
 	case "pair":
 		if key := strings.Trim(r.text(n.ChildByFieldName("key")), `"'`); key == "rewrites" {
 			r.facts.Open = true
-		} else if v := n.ChildByFieldName("value"); (key == "proxy" || key == "routes") && v != nil && (v.Type() == "object" || v.Type() == "array") {
+		} else if v := n.ChildByFieldName("value"); key == "prefix" && v != nil {
+			r.below(v)
+		} else if (key == "proxy" || key == "routes") && v != nil && (v.Type() == "object" || v.Type() == "array") {
 			r.facts.Open = true
 		}
 	case "method_definition":

@@ -50,7 +50,7 @@ func (g *contractsGo) wrapped(e ast.Expr) {
 		case *ast.BasicLit:
 			g.facts.Open = g.facts.Open || g.isPath(n)
 		case *ast.SelectorExpr:
-			if g.isPackage(n.X) && !contractsGoWraps.MatchString(g.imports[n.X.(*ast.Ident).Name]+"."+n.Sel.Name) {
+			if g.isPackage(n.X) && !contractsGoHarmless(g.imports[n.X.(*ast.Ident).Name], n.Sel.Name) {
 				g.facts.Hands = append(g.facts.Hands, g.imports[n.X.(*ast.Ident).Name])
 			}
 		}
@@ -70,7 +70,7 @@ func (g *contractsGo) answers(e ast.Expr) {
 		return
 	}
 	of := g.imports[f.X.(*ast.Ident).Name]
-	if !contractsGoStandard(of) && !contractsGoKnown.MatchString(of) && !contractsGoWraps.MatchString(of+"."+f.Sel.Name) {
+	if !contractsGoStandard(of) && !contractsGoHarmless(of, f.Sel.Name) {
 		g.facts.Hands = append(g.facts.Hands, of)
 	}
 	for _, a := range made.Args {
@@ -117,7 +117,7 @@ func (g *contractsGo) hands(of *ast.FuncType, body *ast.BlockStmt, routers map[s
 				return true
 			}
 			pkg := g.imports[f.X.(*ast.Ident).Name]
-			if first, _, _ := strings.Cut(pkg, "/"); !strings.Contains(first, ".") && contractsGoStandard(pkg) || contractsGoWraps.MatchString(pkg+"."+f.Sel.Name) {
+			if contractsGoStandard(pkg) || contractsGoHarmless(pkg, f.Sel.Name) {
 				return true
 			}
 			for _, a := range n.Args {
@@ -130,6 +130,34 @@ func (g *contractsGo) hands(of *ast.FuncType, body *ast.BlockStmt, routers map[s
 		}
 		return true
 	})
+}
+
+// below notes the address a router is put below.
+func (g *contractsGo) below(name ast.Expr) {
+	g.spend(name)
+	g.facts.Below = append(g.facts.Below, g.name(name))
+}
+
+// server reads the settings of one: where it listens and what answers.
+func (g *contractsGo) server(n *ast.CompositeLit) {
+	for _, e := range n.Elts {
+		kv, ok := e.(*ast.KeyValueExpr)
+		if !ok {
+			continue
+		}
+		switch contractsGoLast(kv.Key) {
+		case "Addr":
+			g.facts.Listens = append(g.facts.Listens, g.name(kv.Value))
+		case "Handler":
+			g.answers(kv.Value)
+		}
+	}
+}
+
+// contractsGoHarmless reports what a library puts around a router that gives
+// it no route.
+func contractsGoHarmless(pkg, name string) bool {
+	return (contractsGoWraps.MatchString(pkg) || contractsGoKnown.MatchString(pkg)) && !contractsGoGives.MatchString(name)
 }
 
 // contractsGoStandard reports a package of the standard library that gives a

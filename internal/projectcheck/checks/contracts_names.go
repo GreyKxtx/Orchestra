@@ -73,6 +73,7 @@ type contractsFacts struct {
 	// certain to have no route. OpenMessages is the same of messages.
 	Open, OpenMessages bool
 	Rest               bool            // something answers whatever has no route
+	Below              []contractsName // the addresses a router is put below
 	Hands              []string        // the Go packages a router is handed to
 	Listens            []contractsName // where a server of the project listens
 }
@@ -87,7 +88,7 @@ func contractsCollect(f *rules.File) any {
 	} else {
 		contractsReadGo(f, &facts)
 	}
-	if !facts.Open && !facts.OpenMessages && !facts.Rest && len(facts.Consts)+len(facts.Uses)+len(facts.Named)+len(facts.Hands)+len(facts.Listens) == 0 {
+	if !facts.Open && !facts.OpenMessages && !facts.Rest && len(facts.Consts)+len(facts.Uses)+len(facts.Named)+len(facts.Below)+len(facts.Hands)+len(facts.Listens) == 0 {
 		return nil
 	}
 	return facts
@@ -129,20 +130,38 @@ type contractsAll struct {
 	open, rest    bool            // some routes are not known; one handles all the rest
 	openMessages  bool            // some handlers of messages are not known
 	ports         map[string]bool // where the project listens
+	below         [][]string      // the addresses a router is put below
+	loose         int             // the most parameters a route is, that is nothing else: 0 for the top of a router, -1 when there is none
+	deep          bool            // a router is put below a parameter
 }
 
 func contractsOf(p *rules.Project, got []rules.Got) *contractsAll {
-	a := &contractsAll{project: p, handles: map[string]bool{}, words: map[string]bool{}, ports: map[string]bool{}}
+	a := &contractsAll{project: p, handles: map[string]bool{}, words: map[string]bool{}, ports: map[string]bool{}, loose: -1}
 	files := make([]contractsFacts, len(got))
 	for i, g := range got {
 		files[i] = g.Fact.(contractsFacts)
 	}
 	a.contractsConsts = contractsConstsOf(p, got, files)
+	hands, unsure := map[string]bool{}, false
 	routes, paths, partly := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	for i, g := range got {
 		p.Checkpoint()
 		facts := &files[i]
-		a.open = a.open || facts.Open || contractsHandsOut(p, facts.Hands)
+		a.open = a.open || facts.Open
+		for _, pkg := range facts.Hands {
+			hands[pkg] = true
+		}
+		for _, n := range facts.Below {
+			text, _ := a.resolve(n, g.Path, facts.Script)
+			switch path := contractsRoute(contractsSplit(contractsBare(text))); {
+			case strings.Contains(text, contractsHole):
+				unsure = true
+			case contractsSaysSome(path):
+				a.below = append(a.below, path)
+			case len(path) > 0:
+				a.deep = true
+			}
+		}
 		a.openMessages, a.rest = a.openMessages || facts.OpenMessages, a.rest || facts.Rest
 		for _, at := range facts.Listens {
 			text, _ := a.resolve(at, g.Path, facts.Script)
@@ -186,6 +205,8 @@ func contractsOf(p *rules.Project, got []rules.Got) *contractsAll {
 			}
 		}
 	}
+	// The top of a router that is put nobody knows where.
+	a.open = a.open || unsure && (a.loose >= 0 || a.deep) || contractsHandsOut(p, hands)
 	// The same route twice is one to look through.
 	kept := a.routes[:0]
 	for _, r := range a.routes {
@@ -256,9 +277,13 @@ func (a *contractsAll) addHandler(s contractsSpot, script bool) {
 	}
 	switch {
 	case len(s.Path) == 0:
+		a.loose = max(a.loose, 0)
 	case s.Path[0] == "**":
 		a.rest = true
 	default:
+		if !contractsSaysSome(s.Path) {
+			a.loose = max(a.loose, len(s.Path))
+		}
 		a.routes = append(a.routes, s)
 	}
 }
@@ -312,6 +337,15 @@ func (a *contractsAll) isAnswered(c contractsSpot) bool {
 	for i := range a.routes {
 		if contractsMeets(c.Path, a.routes[i].Path) {
 			return true
+		}
+	}
+	// The top of a router, and what is a parameter alone, are below an address
+	// that is written elsewhere.
+	for k := 0; k < len(c.Path) && a.loose >= 0 && (a.deep || k <= a.loose); k++ {
+		for _, at := range a.below {
+			if contractsMeets(c.Path[:len(c.Path)-k], at) {
+				return true
+			}
 		}
 	}
 	return false

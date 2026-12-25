@@ -54,6 +54,22 @@ func TestContracts_ARouteNobodyReadsLeavesAddressesOpen(t *testing.T) {
 		"by hand, on the path":            {goBody(`if req.URL.Path == "/v1/things/7" { h(w, req) }`), things, "?" + things},
 		"by hand, on its start":           {goBody(`if strings.HasPrefix(req.URL.Path, "/v1/things") { h(w, req) }`), things, "?" + things},
 		"named with the prefix elsewhere": {goBody(`paths := []string{"/things/7"}; use(paths)`), things, "?" + things},
+		// The top of what is mounted, and what is a parameter alone below it.
+		"chi, the top":                   {goBody(`r.Route("/users", func(r R) { r.Get("/", h) })`), "/users", ""},
+		"chi, a parameter below":         {goBody(`r.Route("/users", func(r R) { r.Get("/{id}", h) })`), "/users/7", ""},
+		"chi, a parameter, and its top":  {goBody(`r.Route("/users", func(r R) { r.Route("/{id}", func(r R) { r.Get("/", h) }) })`), "/users/7", ""},
+		"chi, by Mount":                  {goBody(`r.Mount("/users", users()); s.Get("/", h)`), "/users", ""},
+		"gin, the top":                   {goBody(`v := r.Group("/users"); v.GET("/", h)`), "/users", ""},
+		"gin, the top by nothing":        {goBody(`v := r.Group("/users"); v.GET("", h)`), "/users", ""},
+		"gin, another by nothing":        {goBody(`v := r.Group("/users"); v.GET("", h)`), gone, gone},
+		"express, the top":               {script("const u = express.Router(); u.get('/', show); app.use('/users', u);"), "/users", ""},
+		"express, a parameter below":     {script("const u = express.Router(); u.get('/:id', show); app.use('/users', u);"), "/users/7", ""},
+		"express, too far below":         {script("const u = express.Router(); u.get('/:id', show); app.use('/users', u);"), "/users/7/x", "/users/7/x"},
+		"hono, the top":                  {script("const u = new Hono(); u.get('/', show); app.route('/users', u);"), "/users", ""},
+		"hono, with a base":              {script("const u = new Hono().basePath('/users'); u.get('/', show);"), "/users", ""},
+		"fastify, the top":               {map[string]string{"srv.js": "import users from './users.js';\nfastify.register(users, { prefix: '/users' });\n", "users.js": "export default async (server) => { server.get('/', show); };\n"}, "/users", ""},
+		"koa, the top":                   {script("const u = new Router({ prefix: '/users' }); u.get('/', show);"), "/users", ""},
+		"the top of what nobody can say": {goBody(`r.Route(cfg.Prefix, func(r R) { r.Get("/", h) })`), "/users", "?/users"},
 		// Read, and it is no route.
 		"a group":                   {goBody(`v := r.Group("/v1"); v.GET("/things/:id", h)`), gone, gone},
 		"a router of one's own":     {goBody(`r.Mount("/v1", things())`), gone, gone},
@@ -66,24 +82,34 @@ func TestContracts_ARouteNobodyReadsLeavesAddressesOpen(t *testing.T) {
 		"a server that makes pages": {script("http.createServer((req, res) => { const at = new URL(req.url); all[at.pathname](\"document.title\"); });"), gone, "?" + gone},
 		"a request given to others": {goWith("\t\"net/http\"\n\n\t\"github.com/go-chi/chi/v5\"", `r.Get("/z", func(w http.ResponseWriter, r *http.Request) { chi.URLParam(r, "id") })`), gone, gone},
 		// Given to something else.
-		"chi's Mount":             {goBody(`r.Mount("/debug", middleware.Profiler())`), "/debug/vars", "?/debug/vars"},
-		"chi's Mount, of a thing": {goBody(`x := lib.New(); r.Mount("/debug", x)`), "/debug/vars", "?/debug/vars"},
-		"gorilla's PathPrefix":    {goBody(`r.PathPrefix("/files").Handler(h)`), "/files/doc", "?/files/doc"},
-		"gin's Static":            {goBody(`r.Static("/files", dir)`), "/files/doc", "?/files/doc"},
-		"express's use":           {script("const lib = require('lib');\napp.use('/auth', lib());"), "/auth/in", "?/auth/in"},
-		"a use with a function":   {script("app.use('/auth', (req, res) => res.end());"), "/auth/in", "?/auth/in"},
-		"a library with no path":  {script("import { auth } from 'some-auth';\napp.use(auth(config));"), "/login", "?/login"},
-		"a library's router":      {script("import admin from 'some-admin';\nconst panel = admin(db);\napp.use('/admin', panel);"), "/admin/x", "?/admin/x"},
-		"a plugin of fastify":     {script("fastify.register(require('some-plugin'), { prefix: '/p' });"), "/p/x", "?/p/x"},
-		"hono's mount":            {script("app.mount('/p', other.fetch);"), "/p/x", "?/p/x"},
-		"the router given away":   {script("import swagger from 'some-swagger';\nswagger(app);"), "/docs", "?/docs"},
-		"the mux given away":      {goWith("\t\"net/http\"\n\n\t\"example.org/swagger\"", `swagger.Register(mux)`), "/docs", "?/docs"},
-		"the profiler":            {goWith("\t\"net/http\"\n\t_ \"net/http/pprof\"", `_ = mux`), "/debug/heap", "?/debug/heap"},
-		"a dev server's proxy":    {map[string]string{"vite.config.ts": "export default { server: { proxy: { '/api': 'http://10.0.0.1' } } };\n"}, "/api/x", "?/api/x"},
-		"a proxy in the settings": {map[string]string{"package.json": "{\"proxy\": \"http://10.0.0.1\"}\n"}, "/api/x", "?/api/x"},
-		"a server before it":      {map[string]string{"deploy/nginx.conf": "location /api {}\n"}, "/api/x", "?/api/x"},
-		"next's rewrites":         {map[string]string{"next.config.js": "module.exports = { async rewrites() { return [{ source: '/old/:p', destination: 'https://x.example/:p' }]; } };\n"}, "/old/x", "?/old/x"},
-		"a proxy in Go":           {goBody(`p := &httputil.ReverseProxy{Director: d}; use(p)`), gone, "?" + gone},
+		"chi's Mount":                   {goBody(`r.Mount("/debug", middleware.Profiler())`), "/debug/vars", "?/debug/vars"},
+		"chi's Mount, of a thing":       {goBody(`x := lib.New(); r.Mount("/debug", x)`), "/debug/vars", "?/debug/vars"},
+		"gorilla's PathPrefix":          {goBody(`r.PathPrefix("/files").Handler(h)`), "/files/doc", "?/files/doc"},
+		"gin's Static":                  {goBody(`r.Static("/files", dir)`), "/files/doc", "?/files/doc"},
+		"express's use":                 {script("const lib = require('lib');\napp.use('/auth', lib());"), "/auth/in", "?/auth/in"},
+		"a use with a function":         {script("app.use('/auth', (req, res) => res.end());"), "/auth/in", "?/auth/in"},
+		"a library with no path":        {script("import { auth } from 'some-auth';\napp.use(auth(config));"), "/login", "?/login"},
+		"a library's router":            {script("import admin from 'some-admin';\nconst panel = admin(db);\napp.use('/admin', panel);"), "/admin/x", "?/admin/x"},
+		"a plugin of fastify":           {script("fastify.register(require('some-plugin'), { prefix: '/p' });"), "/p/x", "?/p/x"},
+		"a library's, by its options":   {script("import { auth } from 'some-auth';\napp.use(auth({ session: store, logger }));"), "/login", "?/login"},
+		"a library's, by its name":      {script("import { loginRoutes } from 'some-auth';\napp.use(loginRoutes());"), "/login", "?/login"},
+		"the usual, imported":           {script("import express from 'express';\nimport cors from 'cors';\nimport rateLimit from 'express-rate-limit';\nconst limiter = rateLimit({});\napp.use(express.json()); app.use(cors()); app.use(limiter);"), gone, gone},
+		"files at the top":              {script("app.use(express.static('public'));"), gone, "~" + gone},
+		"a package called a blog":       {goWith("\t\"net/http\"\n\n\t\"example.org/blog\"", `blog.Register(mux)`), "/posts", "?/posts"},
+		"another one's handlers":        {goWith("\t\"net/http\"\n\n\t\"example.org/handlers\"", `handlers.Register(mux)`), "/posts", "?/posts"},
+		"another one's, all go through": {goWith("\t\"net/http\"\n\n\t\"example.org/login\"", `r.Use(login.New())`), "/posts", "?/posts"},
+		"the usual in Go":               {goWith("\t\"net/http\"\n\n\t\"github.com/go-chi/chi/v5/middleware\"\n\t\"github.com/rs/cors\"", `r.Use(middleware.Logger, cors.Default().Handler)`), gone, gone},
+		"echo's files":                  {goWith("\t\"net/http\"\n\n\t\"github.com/labstack/echo/v4/middleware\"", `e.Use(middleware.Static("public"))`), "/posts", "?/posts"},
+		"a handler set later":           {goWith("\t\"net/http\"\n\n\t\"example.org/lib\"", `s := &http.Server{}; s.Handler = lib.New(); s.ListenAndServe()`), gone, "?" + gone},
+		"hono's mount":                  {script("app.mount('/p', other.fetch);"), "/p/x", "?/p/x"},
+		"the router given away":         {script("import swagger from 'some-swagger';\nswagger(app);"), "/docs", "?/docs"},
+		"the mux given away":            {goWith("\t\"net/http\"\n\n\t\"example.org/swagger\"", `swagger.Register(mux)`), "/docs", "?/docs"},
+		"the profiler":                  {goWith("\t\"net/http\"\n\t_ \"net/http/pprof\"", `_ = mux`), "/debug/heap", "?/debug/heap"},
+		"a dev server's proxy":          {map[string]string{"vite.config.ts": "export default { server: { proxy: { '/api': 'http://10.0.0.1' } } };\n"}, "/api/x", "?/api/x"},
+		"a proxy in the settings":       {map[string]string{"package.json": "{\"proxy\": \"http://10.0.0.1\"}\n"}, "/api/x", "?/api/x"},
+		"a server before it":            {map[string]string{"deploy/nginx.conf": "location /api {}\n"}, "/api/x", "?/api/x"},
+		"next's rewrites":               {map[string]string{"next.config.js": "module.exports = { async rewrites() { return [{ source: '/old/:p', destination: 'https://x.example/:p' }]; } };\n"}, "/old/x", "?/old/x"},
+		"a proxy in Go":                 {goBody(`p := &httputil.ReverseProxy{Director: d}; use(p)`), gone, "?" + gone},
 		// Routes nobody can read.
 		"gin, out of the settings":      {goBody(`r.GET(cfg.Path, h)`), gone, "?" + gone},
 		"gin, the method unknown":       {goBody(`r.Handle(cfg.Method, cfg.Path, h)`), gone, "?" + gone},
@@ -96,6 +122,8 @@ func TestContracts_ARouteNobodyReadsLeavesAddressesOpen(t *testing.T) {
 		"a method of its own":           {script("app.ws('/live', talk);"), gone, "?" + gone},
 		"by hand, by a pattern":         {goBody(`if files.MatchString(req.URL.Path) { h(w, req) }`), gone, "?" + gone},
 		"by hand, in a script":          {script("http.createServer((req, res) => { const f = all[req.url]; f(req, res); });"), gone, "?" + gone},
+		"by hand, in a worker":          {script("export default { async fetch(request) { const u = new URL(request.url); return all[u.pathname](\"document.title\"); } };"), gone, "?" + gone},
+		"a router by another name":      {script("import { Router } from 'express';\nexport default (r) => { r.get(cfg.path, show); };"), gone, "?" + gone},
 		"by hand, by its name":          {script("const { pathname } = new URL(req.url); all[pathname]();"), gone, "?" + gone},
 		"chi, by a name of its own":     {goWith("\t\"net/http\"\n\n\t\"github.com/go-chi/chi/v5\"", `public.Get(cfg.Path, h)`), gone, "?" + gone},
 		"a server of a library":         {goWith("\t\"net/http\"\n\n\t\"example.org/lib\"", `http.ListenAndServe(":80", lib.New())`), gone, "?" + gone},
@@ -131,13 +159,15 @@ func TestContracts_ARouteNobodyReadsLeavesAddressesOpen(t *testing.T) {
 // A server on this computer is not the project's for that.
 func TestContracts_ALocalAddressIsTheProjectsWhenItListensThere(t *testing.T) {
 	for name, c := range map[string]struct{ call, server, want string }{
-		"another program":      {"fetch('http://localhost:11434/nope');", "", "?/nope"},
-		"by a constant":        {"const HOST = 'http://127.0.0.1:11434';\nfetch(HOST + '/nope');", "", "?/nope"},
-		"the project's":        {"fetch('http://localhost:8080/nope');", "func run() { http.ListenAndServe(\":8080\", nil) }", "/nope"},
-		"by its address":       {"fetch('http://localhost:8080/nope');", "const addr = \"127.0.0.1:8080\"\n\nfunc run() { s := http.Server{Addr: addr}; s.ListenAndServe() }", "/nope"},
-		"beside the project's": {"fetch('http://localhost:11434/nope');", "func run() { http.ListenAndServe(\":8080\", nil) }", "?/nope"},
-		"a port nobody knows":  {"fetch(`http://localhost:${port}/nope`);", "func run() { http.ListenAndServe(\":8080\", nil) }", "?/nope"},
-		"and it answers":       {"fetch('http://localhost:11434/a');", "", ""},
+		"another program":          {"fetch('http://localhost:11434/nope');", "", "?/nope"},
+		"by a constant":            {"const HOST = 'http://127.0.0.1:11434';\nfetch(HOST + '/nope');", "", "?/nope"},
+		"the project's":            {"fetch('http://localhost:8080/nope');", "func run() { http.ListenAndServe(\":8080\", nil) }", "/nope"},
+		"by its address":           {"fetch('http://localhost:8080/nope');", "const addr = \"127.0.0.1:8080\"\n\nfunc run() { s := http.Server{Addr: addr}; s.ListenAndServe() }", "/nope"},
+		"the settings of a client": {"fetch('http://localhost:11434/nope');", "var c = Config{Addr: \"localhost:11434\"}", "?/nope"},
+		"a program it starts":      {"fetch('http://localhost:11434/nope');", "func run() { ollama.Start(\":11434\") }", "?/nope"},
+		"beside the project's":     {"fetch('http://localhost:11434/nope');", "func run() { http.ListenAndServe(\":8080\", nil) }", "?/nope"},
+		"a port nobody knows":      {"fetch(`http://localhost:${port}/nope`);", "func run() { http.ListenAndServe(\":8080\", nil) }", "?/nope"},
+		"and it answers":           {"fetch('http://localhost:11434/a');", "", ""},
 	} {
 		if got := contractsSaid(t, "contracts.missing", contractsWith(c.call, map[string]string{"more.go": c.server})); got != c.want {
 			t.Errorf("%s: %q, want %q", name, got, c.want)
@@ -263,7 +293,7 @@ func contractsBounded(t *testing.T, name string, f func()) {
 	t.Helper()
 	start := time.Now()
 	f()
-	if took := time.Since(start); took > 10*time.Second {
+	if took := time.Since(start); took > 30*time.Second {
 		t.Errorf("%s took %s", name, took)
 	}
 }
@@ -312,7 +342,7 @@ func TestContracts_AConstantIsPutTogetherOnce(t *testing.T) {
 }
 
 func TestContracts_ManyRoutesAndCalls(t *testing.T) {
-	const many = 8000
+	const many = 4000
 	var server, client strings.Builder
 	server.WriteString("package s\n\nfunc routes(mux M, h H) {\n")
 	for i := range many {

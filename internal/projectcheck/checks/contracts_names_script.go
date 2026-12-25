@@ -34,6 +34,7 @@ type contractsScriptReader struct {
 	routers map[string]bool   // the names of routers made here
 	paths   map[uint32]bool   // where the paths of requests start that were understood
 	isPage  bool              // the file is a page's: an address in it is no request's
+	frame   bool              // a framework that is read is imported: a router may have any name
 	isRoute bool              // the file is a route by its place
 	byFile  bool              // it is one by a rule that is not read
 }
@@ -251,9 +252,12 @@ func (r *contractsScriptReader) call(n *sitter.Node) {
 		r.opens()
 	case contractsScriptVerb.MatchString(what) && on != "":
 		switch client := !server && contractsScriptClient.MatchString(on); {
-		case len(args) > 1 && !client && (r.isFunction(last) || server && last.Type() != "object"):
+		case len(args) > 1 && !client && (r.isFunction(last) || server && last.Type() != "object" || r.frame && last.Type() == "identifier" && on != "_"):
 			r.use(contractsRoutes, args[0])
-			if text := r.text(last); server || contractsScriptTakes.MatchString(text[:min(len(text), 80)]) {
+			if text := r.text(args[0]); text == "''" || text == `""` {
+				r.facts.Uses[len(r.facts.Uses)-1].Name = contractsName{{Lit: "/"}} // the top of a router
+			}
+			if text := r.text(last); server || r.frame || contractsScriptTakes.MatchString(text[:min(len(text), 80)]) {
 				r.opens()
 			}
 		case client:

@@ -1,6 +1,7 @@
 package checks
 
 import (
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -183,19 +184,31 @@ func contractsLongest(segments []string) (word string) {
 	return word
 }
 
-// contractsHandsOut reports a package that is not the project's.
-func contractsHandsOut(p *rules.Project, packages []string) bool {
-	for _, pkg := range packages {
-		own, known := false, false
-		for _, f := range p.Files {
-			known = known || f.Module != ""
-			own = own || f.Module != "" && strings.HasPrefix(pkg+"/", f.Module+"/")
+// contractsHandsOut reports whether one of the packages is not the project's.
+func contractsHandsOut(p *rules.Project, packages map[string]bool) bool {
+	if len(packages) == 0 {
+		return false
+	}
+	modules, dirs := map[string]bool{}, map[string]bool{}
+	for _, f := range p.Files {
+		p.Checkpoint()
+		if f.Module != "" {
+			modules[f.Module] = true
+		} else if f.Language == "go" {
+			dirs[path.Dir(f.Path)] = true
 		}
-		if !own && !known {
-			own = slices.ContainsFunc(p.Files, func(f rules.FileInfo) bool {
-				at := strings.LastIndex(f.Path, "/")
-				return f.Language == "go" && at > 0 && strings.HasSuffix("/"+pkg, "/"+f.Path[:at])
-			})
+	}
+	for pkg := range packages {
+		p.Checkpoint()
+		own := false
+		// Its own by its module, or by a folder of the name when no module is
+		// known.
+		for at := pkg; at != "." && at != "/" && !own; at = path.Dir(at) {
+			own = modules[at]
+		}
+		for at := pkg; len(modules) == 0 && at != "" && !own; {
+			own = dirs[at]
+			_, at, _ = strings.Cut(at, "/")
 		}
 		if !own {
 			return true
