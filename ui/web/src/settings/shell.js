@@ -533,6 +533,8 @@
       case "indexActionResult":
       case "modelsBusy":
       case "mcpTestResult":
+      case "mcpSignIn":
+      case "mcpSearchResult":
         for (const page of st.pages) if (page.on && page.on[msg.type]) page.on[msg.type](msg);
         return;
     }

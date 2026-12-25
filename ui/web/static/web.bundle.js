@@ -1818,8 +1818,8 @@
       "st.plug.own_both": "Give a variable with the token or a sign-in in the browser, not both.",
       "st.plug.bearer": "Variable with the token",
       "st.plug.oauth": "Sign-in in the browser",
-      "st.plug.oauth_hint": "For a server at an address that lets you in through your account. Once it is saved, the command to sign in is shown.",
-      "st.plug.oauth_far": "Turn on if the server lets you in through your account. It takes the place of a token; once it is saved, the command to sign in is shown.",
+      "st.plug.oauth_hint": "For a server at an address that lets you in through your account. Once it is saved, you can sign in.",
+      "st.plug.oauth_far": "Turn on if the server lets you in through your account. It takes the place of a token; once it is saved, you can sign in.",
       "st.plug.oauth_on": "Turn off if the server no longer wants a sign-in. What you signed in with stays on this computer.",
       "st.plug.renamed": "A second server will be saved under this name; {name} stays as it is.",
       "st.plug.renamed_far": "Headers written for it in .orchestra.yml are not taken along.",
@@ -1867,19 +1867,18 @@
       "st.plug.var_form": "This is not the name of a variable: it has only Latin letters, digits and _, and does not begin with a digit.",
       "st.plug.setting_hint": "Written to .orchestra.yml as it is typed.",
       "st.plug.setting_missing": "Fill this in.",
-      "st.plug.sign_in": "It needs a sign-in in the browser. After adding, run this in the project’s folder, then press Check:",
+      "st.plug.sign_in": "It needs a sign-in in the browser: once it is added, a button for it appears here.",
       "st.plug.name_missing": "Give the server a name.",
       "st.plug.name_colon": "A name cannot have a colon.",
       "st.plug.name_taken": "The name {name} is taken by another server of this project.",
       "st.plug.taken_hint": "Another server of this project is called {name}; it stays as it is.",
       "st.plug.untrusted": "This folder is not trusted: its servers do not run, and none can be added.",
       "st.plug.go_trust": "Open Trust",
-      "st.plug.login_name": "This server needs a sign-in, which is a command, and a terminal would misread the name “{name}”. Save the server under another name: letters, digits, dots, dashes and spaces.",
       "st.plug.copy": "Copy",
       "st.plug.copied": "Copied",
       "st.plug.copy_failed": "Could not copy",
       "st.plug.why.missing": "The variable {name} is not set. Set it and restart Orchestra.",
-      "st.plug.why.login": "Sign in first: run this in the project’s folder, then press Check.",
+      "st.plug.why.login": "Sign in first: this server lets you in through your account.",
       "st.plug.why.node": "Node.js is not found. Install it from nodejs.org and restart Orchestra.",
       "st.plug.why.uv": "uv is not found. Install it from docs.astral.sh/uv and restart Orchestra.",
       "st.plug.why.program": "The program {name} is not found. Install it or correct the command.",
@@ -1890,6 +1889,33 @@
       "st.plug.why.slow": "It did not start in time. The first start may still be downloading the package: wait a little and press Check.",
       "st.plug.why.silent": "The server did not answer in time. Press Check to try again.",
       "st.plug.why.other": "The server did not start. This is what it said:",
+      "st.plug.login.go": "Sign in",
+      "st.plug.login.start": "Asking the server where to sign in…",
+      "st.plug.login.wait": "Waiting for you in the browser. Come back here once you have signed in.",
+      "st.plug.login.again": "Open the page again",
+      "st.plug.login.cancel": "Cancel",
+      "st.plug.login.failed": "Not signed in: {detail}",
+      "st.plug.login.cancelled": "The sign-in was cancelled.",
+      "st.plug.login.bad_page": "the server gave no web address to sign in at",
+      "st.plug.login.or": "Or run this in the project’s folder and press Check:",
+      "st.plug.reg.title": "Public registry",
+      "st.plug.reg.name": "Name of a server",
+      "st.plug.reg.hint": "Looks for this text in the names of servers at registry.modelcontextprotocol.io. Only the text is sent, and only when you press Search. Anybody can publish there.",
+      "st.plug.reg.go": "Search",
+      "st.plug.reg.busy": "Searching…",
+      "st.plug.reg.none": "The registry has nothing named “{q}”.",
+      "st.plug.reg.more": "These are not all: a longer name narrows them down.",
+      "st.plug.reg.failed": "The search did not work: {detail}",
+      "st.plug.reg.problem.offline": "The registry cannot be reached. Check the connection and search again.",
+      "st.plug.reg.problem.slow": "The registry did not answer in time. Try again a little later.",
+      "st.plug.reg.problem.refused": "The registry answered with an error. Try again later.",
+      "st.plug.reg.problem.unreadable": "The registry’s answer could not be read.",
+      "st.plug.reg.note": "From the public registry: {id} {version}. Anybody can publish there, and Orchestra has not checked it.",
+      "st.plug.reg.care": "Add it only if you know who made it.",
+      "st.plug.reg.optional": "It can also be given these variables: {names}. They are set in its form once it is added.",
+      "st.plug.reg.blocked.package": "Orchestra cannot run it: it is neither an npm or PyPI package nor a server at an address.",
+      "st.plug.reg.blocked.arguments": "It cannot be added from here: something in its command or address has to be filled in. See its page and add it as your own server.",
+      "st.plug.reg.blocked.unsafe": "It is not added from here: what it asks to run is not safe to take as it is.",
 
       // One search over everything, the keys, and what a chat out of sight says.
       "sr.everything": "Search everything",
@@ -3872,8 +3898,8 @@
       "st.plug.own_both": "Укажите переменную с токеном или вход в браузере, но не то и другое.",
       "st.plug.bearer": "Переменная с токеном",
       "st.plug.oauth": "Вход в браузере",
-      "st.plug.oauth_hint": "Для сервера по адресу, который впускает через вашу учётную запись. После сохранения появится команда для входа.",
-      "st.plug.oauth_far": "Включите, если сервер впускает через вашу учётную запись. Вход заменит токен, а после сохранения появится команда для входа.",
+      "st.plug.oauth_hint": "Для сервера по адресу, который впускает через вашу учётную запись. Войти можно будет после сохранения.",
+      "st.plug.oauth_far": "Включите, если сервер впускает через вашу учётную запись. Вход заменит токен, а войти можно будет после сохранения.",
       "st.plug.oauth_on": "Выключите, если серверу вход больше не нужен. Сохранённый вход останется на этом компьютере.",
       "st.plug.renamed": "Под этим именем сохранится второй сервер, а {name} останется как есть.",
       "st.plug.renamed_far": "Заголовки, заданные для него в .orchestra.yml, не перенесутся.",
@@ -3921,19 +3947,18 @@
       "st.plug.var_form": "Это не имя переменной: в нём бывают только латинские буквы, цифры и _, и начинается оно не с цифры.",
       "st.plug.setting_hint": "Записывается в .orchestra.yml как есть.",
       "st.plug.setting_missing": "Заполните это поле.",
-      "st.plug.sign_in": "Нужен вход в браузере. После добавления выполните в папке проекта эту команду и нажмите «Проверить»:",
+      "st.plug.sign_in": "Нужен вход в браузере: после добавления здесь появится кнопка для входа.",
       "st.plug.name_missing": "Дайте серверу имя.",
       "st.plug.name_colon": "В имени не может быть двоеточия.",
       "st.plug.name_taken": "Имя {name} уже занято другим сервером проекта.",
       "st.plug.taken_hint": "В проекте уже есть другой сервер с именем {name}, он останется как есть.",
       "st.plug.untrusted": "Эта папка не доверенная: её серверы не запускаются, и добавить новый нельзя.",
       "st.plug.go_trust": "Открыть «Доверие»",
-      "st.plug.login_name": "Серверу нужен вход, он выполняется командой, а имя «{name}» терминал поймёт неверно. Сохраните сервер под другим именем: буквы, цифры, точки, дефисы и пробелы.",
       "st.plug.copy": "Копировать",
       "st.plug.copied": "Скопировано",
       "st.plug.copy_failed": "Не удалось скопировать",
       "st.plug.why.missing": "Переменная {name} не задана. Задайте её и перезапустите Orchestra.",
-      "st.plug.why.login": "Сначала войдите: выполните это в папке проекта, затем нажмите «Проверить».",
+      "st.plug.why.login": "Сначала войдите: сервер впускает через вашу учётную запись.",
       "st.plug.why.node": "Node.js не найден. Установите его с nodejs.org и перезапустите Orchestra.",
       "st.plug.why.uv": "uv не найден. Установите его с docs.astral.sh/uv и перезапустите Orchestra.",
       "st.plug.why.program": "Программа {name} не найдена. Установите её или исправьте команду.",
@@ -3944,6 +3969,33 @@
       "st.plug.why.slow": "Не успел запуститься. При первом запуске пакет мог ещё скачиваться: подождите немного и нажмите «Проверить».",
       "st.plug.why.silent": "Сервер не ответил вовремя. Нажмите «Проверить», чтобы попробовать снова.",
       "st.plug.why.other": "Сервер не запустился. Вот что он сообщил:",
+      "st.plug.login.go": "Войти",
+      "st.plug.login.start": "Узнаю у сервера, где войти…",
+      "st.plug.login.wait": "Жду вас в браузере. Когда войдёте, вернитесь сюда.",
+      "st.plug.login.again": "Открыть страницу ещё раз",
+      "st.plug.login.cancel": "Отменить",
+      "st.plug.login.failed": "Войти не удалось: {detail}",
+      "st.plug.login.cancelled": "Вход отменён.",
+      "st.plug.login.bad_page": "сервер не дал веб-адреса для входа",
+      "st.plug.login.or": "Или выполните в папке проекта эту команду и нажмите «Проверить»:",
+      "st.plug.reg.title": "Общий каталог",
+      "st.plug.reg.name": "Имя сервера",
+      "st.plug.reg.hint": "Ищет этот текст в именах серверов на registry.modelcontextprotocol.io. Отправляется только текст и только по кнопке «Искать». Публиковать там может кто угодно.",
+      "st.plug.reg.go": "Искать",
+      "st.plug.reg.busy": "Ищу…",
+      "st.plug.reg.none": "В каталоге нет серверов с именем «{q}».",
+      "st.plug.reg.more": "Показаны не все: уточните имя.",
+      "st.plug.reg.failed": "Поиск не удался: {detail}",
+      "st.plug.reg.problem.offline": "Каталог недоступен. Проверьте подключение и повторите поиск.",
+      "st.plug.reg.problem.slow": "Каталог не ответил вовремя. Попробуйте чуть позже.",
+      "st.plug.reg.problem.refused": "Каталог ответил ошибкой. Попробуйте позже.",
+      "st.plug.reg.problem.unreadable": "Ответ каталога не удалось прочитать.",
+      "st.plug.reg.note": "Из общего каталога: {id} {version}. Публиковать там может кто угодно, Orchestra этот сервер не проверяла.",
+      "st.plug.reg.care": "Добавляйте, только если знаете, кто его сделал.",
+      "st.plug.reg.optional": "Ему можно задать ещё переменные: {names}. Они задаются в его форме после добавления.",
+      "st.plug.reg.blocked.package": "Orchestra не может его запустить: это не пакет npm или PyPI и не сервер по адресу.",
+      "st.plug.reg.blocked.arguments": "Отсюда его не добавить: в его команде или адресе нужно что-то заполнить. Посмотрите его сайт и добавьте как свой сервер.",
+      "st.plug.reg.blocked.unsafe": "Отсюда он не добавляется: то, что он просит запустить, небезопасно брать как есть.",
 
       // Один поиск по всему, сочетания и что говорит чат, которого не видно.
       "sr.everything": "Поиск по всему",
@@ -4696,7 +4748,11 @@
       "mcp.list",
       "mcp.prompt.get",
       "mcp.prompts",
+      "mcp.search",
       "mcp.set_disabled",
+      "mcp.sign_in",
+      "mcp.sign_in_cancel",
+      "mcp.sign_in_wait",
       "mcp.test",
       "mcp.upsert",
       "ops.apply",
@@ -6662,6 +6718,31 @@
         };
       },
 
+      /** Begins a sign-in in the browser. @param {string} name @returns {Promise<{id: string, url: string}>} */
+      async signInMCP(name) {
+        const r = await ask("mcp.sign_in", 60, { name });
+        return { id: String(r.id || ""), url: String(r.url || "") };
+      },
+
+      /** How it ended, once it has: a person can take minutes. @param {string} id @returns {Promise<{state: string, error: string}>} */
+      async waitSignInMCP(id) {
+        const r = await ask("mcp.sign_in_wait", 360, { id });
+        return { state: String(r.state || ""), error: String(r.error || "") };
+      },
+
+      /** @param {string} id */
+      cancelSignInMCP: (id) => ask("mcp.sign_in_cancel", 30, { id }),
+
+      /**
+       * Servers of the public registry. It is sent the text and nothing else, and
+       * only when a person asks: call it for nothing else.
+       * @param {string} query
+       */
+      async searchMCP(query) {
+        const r = await ask("mcp.search", 30, { query });
+        return { servers: listOf(r.servers), more: Boolean(r.more), problem: String(r.problem || "") };
+      },
+
       async listSkills() {
         return listOf((await ask("skill.list", 30)).skills).map((s) => ({
           name: String(s.name || ""),
@@ -7172,6 +7253,32 @@
         .catch((/** @type {any} */ err) => ({ ok: false, error: String(err?.message || err) }));
       // The form waits for an answer about the server it has asked for.
       host.page.post({ type: "mcpTestResult", result: { ...result, name: server.name } });
+      return false;
+    },
+
+    // The panel opens the page: it knows whether somebody pressed for it. How the
+    // sign-in ended follows in a message of its own.
+    async signInMCP(host, msg, core) {
+      const name = String(msg.name || "").trim();
+      const { id, url } = await core.signInMCP(name);
+      /** @param {Record<string, unknown>} how */
+      const tell = (how) => host.page.post({ type: "mcpSignIn", name, id, ...how });
+      tell({ state: "waiting", url });
+      core
+        .waitSignInMCP(id)
+        .catch((/** @type {any} */ err) => ({ state: "failed", error: String(err?.message || err) }))
+        .then(tell);
+      return false;
+    },
+
+    async cancelSignInMCP(_host, msg, core) {
+      await core.cancelSignInMCP(String(msg.id || ""));
+      return false;
+    },
+
+    async searchRegistry(host, msg, core) {
+      const result = await core.searchMCP(String(msg.query || "").trim());
+      host.page.post({ type: "mcpSearchResult", seq: msg.seq, result });
       return false;
     },
   };

@@ -385,6 +385,32 @@ const SETTINGS_ACTIONS = {
     host.page.post({ type: "mcpTestResult", result: { ...result, name: server.name } });
     return false;
   },
+
+  // The panel opens the page: it knows whether somebody pressed for it. How the
+  // sign-in ended follows in a message of its own.
+  async signInMCP(host, msg, core) {
+    const name = String(msg.name || "").trim();
+    const { id, url } = await core.signInMCP(name);
+    /** @param {Record<string, unknown>} how */
+    const tell = (how) => host.page.post({ type: "mcpSignIn", name, id, ...how });
+    tell({ state: "waiting", url });
+    core
+      .waitSignInMCP(id)
+      .catch((/** @type {any} */ err) => ({ state: "failed", error: String(err?.message || err) }))
+      .then(tell);
+    return false;
+  },
+
+  async cancelSignInMCP(_host, msg, core) {
+    await core.cancelSignInMCP(String(msg.id || ""));
+    return false;
+  },
+
+  async searchRegistry(host, msg, core) {
+    const result = await core.searchMCP(String(msg.query || "").trim());
+    host.page.post({ type: "mcpSearchResult", seq: msg.seq, result });
+    return false;
+  },
 };
 
 module.exports = { SettingsHost };

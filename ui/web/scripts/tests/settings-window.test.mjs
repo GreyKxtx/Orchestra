@@ -59,6 +59,8 @@ const FIELD_NOT_HERE = {
   provider: "a hidden field; the provider is picked from the list",
 };
 
+const needsSignIn = (w) => w.send(state({ mcp: { servers: [{ name: "far", url: "https://far.example/mcp", oauth: true, status: "error", error: "not authenticated" }] } }));
+
 /** What each message of the old page is done with on this one. */
 const SENDS = {
   ready: () => {},
@@ -91,12 +93,26 @@ const SENDS = {
     w.one('[data-act="deleteMCP"]').click();
     w.one("[data-yes]").click();
   },
+  signInMCP: (w) => {
+    needsSignIn(w);
+    w.one('[data-act="signInMCP"]').click();
+  },
+  cancelSignInMCP: (w) => {
+    needsSignIn(w);
+    w.one('[data-act="signInMCP"]').click();
+    w.send({ type: "mcpSignIn", name: "far", state: "waiting", id: "one", url: "https://sign.example/a" });
+    w.one('[data-act="signInCancel"]').click();
+  },
+  searchRegistry: (w) => {
+    w.type(w.one("[data-registry-query]"), "x");
+    w.one('[data-act="searchRegistry"]').click();
+  },
   openExternal: (w) => (w.one('[data-open-plugin="files"]').click(), w.one('[data-act="openExternal"]').click()),
 };
 
 const SENDS_NOT_HERE = {
   saveGeneral: "the editor's General tab; its roles are saved as saveOrchestra",
-  fetchMcpRegistry: "the registry cannot be reached from the page; the search is over the list it has",
+  fetchMcpRegistry: "it read the list again; the registry is asked by searchRegistry, for a text",
 };
 
 test("every setting of the old page is on the new one", () => {
@@ -603,6 +619,31 @@ test("a server from the page reaches the core with its address, and a check come
   await s.answer();
   assert.deepEqual(params("mcp.test"), { name: "far" });
   assert.deepEqual(s.posted.find((m) => m.type === "mcpTestResult").result.missingEnv, ["FAR_TOKEN"]);
+});
+
+test("a sign-in and a search from the page reach the core, and only the panel hears the answers", async () => {
+  const s = await inChat({
+    "mcp.sign_in": { id: "one", name: "far", url: "https://sign.example/a" },
+    "mcp.sign_in_wait": { id: "one", name: "far", state: "signed_in" },
+    "mcp.search": { servers: [{ id: "io.example/board", name: "board" }], more: true },
+  });
+  const params = (method) => plain(s.b.sent.filter((m) => m.method === method).at(-1).params);
+  s.b.postFromFrame("settings-frame", { type: "signInMCP", rid: 1, name: "far" });
+  await s.answer();
+  await s.answer();
+  assert.deepEqual([params("mcp.sign_in"), params("mcp.sign_in_wait")], [{ name: "far" }, { id: "one" }]);
+  assert.deepEqual(s.posted.filter((m) => m.type === "mcpSignIn").map((m) => [m.name, m.id, m.state, m.url]), [
+    ["far", "one", "waiting", "https://sign.example/a"],
+    ["far", "one", "signed_in", undefined],
+  ]);
+  s.b.postFromFrame("settings-frame", { type: "cancelSignInMCP", rid: 2, name: "far", id: "one" });
+  await s.answer();
+  assert.deepEqual(params("mcp.sign_in_cancel"), { id: "one" });
+  s.b.postFromFrame("settings-frame", { type: "searchRegistry", rid: 3, seq: 4, query: " board " });
+  await s.answer();
+  assert.deepEqual(params("mcp.search"), { query: "board" }, "the text and nothing else");
+  const found = s.posted.find((m) => m.type === "mcpSearchResult");
+  assert.deepEqual([found.seq, found.result.servers.length, found.result.more], [4, 1, true]);
 });
 
 test("trust from the settings page is the core's workspace.trust", async () => {

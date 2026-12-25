@@ -41,8 +41,8 @@ func howToSignIn(serverName string) string {
 // TokenSource replays a stored (and silently refreshed) token; Authorize
 // never runs the interactive browser flow — it returns an actionable error
 // instead. This is what stops an unattended `orchestra`/`orchestra core`
-// run from ever popping a browser mid-turn: the only place the interactive
-// flow runs is the explicit `orchestra mcp login` command (see login.go).
+// run from ever popping a browser mid-turn: the interactive flow runs only
+// where a person asks for it (Login: `orchestra mcp login`, mcp.sign_in).
 type oauthHandlerAdapter struct {
 	serverName  string
 	tokenSource oauth2.TokenSource
@@ -63,8 +63,8 @@ func (h *oauthHandlerAdapter) Authorize(context.Context, *http.Request, *http.Re
 // oauth:. It loads (and, if expired, silently refreshes) the stored token
 // eagerly, so a server with no stored token fails at connect time with an
 // actionable error instead of surfacing as an opaque 401 later.
-func NewOAuthHandler(ctx context.Context, serverName string) (auth.OAuthHandler, error) {
-	ts, err := TokenSourceFor(ctx, serverName)
+func NewOAuthHandler(ctx context.Context, serverName, serverURL string) (auth.OAuthHandler, error) {
+	ts, err := TokenSourceFor(ctx, serverName, serverURL)
 	if err != nil {
 		return nil, err
 	}

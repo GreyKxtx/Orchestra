@@ -11,6 +11,8 @@
     /** The servers asked whether they start, and what they answered. */
     checking: new Set(),
     answers: new Map(),
+    /** The sign-ins begun here, by server (pages-mcp-signin.js). */
+    signIns: new Map(),
     update: () => {},
   };
 
@@ -104,33 +106,22 @@
     return /^[\p{L}\p{N}_.][\p{L}\p{N}_. -]*$/u.test(name) ? `orchestra mcp login "${name}"` : "";
   }
 
-  /** The sign-in to a server, in `host`. @returns {boolean} whether there is a command to run */
-  function stLogin(host, name) {
-    const command = stLoginCommand(name);
-    if (command) stCommandToCopy(host, command);
-    else {
-      host.removeAttribute("data-command");
-      host.textContent = i18n("st.plug.login_name", { name });
-    }
-    return Boolean(command);
-  }
-
   /** What is wrong with a server, under its name; nothing when nothing is. */
   function stTrouble(host, s, says) {
     const wrong = Boolean(says && (says.state === "error" || (says.missing || []).length));
-    const sig = wrong ? JSON.stringify([s.name, says.error, says.missing]) : "";
+    const sig = wrong ? JSON.stringify([s.name, says.error, says.missing, stPlug.signIns.get(s.name)]) : "";
     host.hidden = !wrong;
     if (host.getAttribute("data-sig") === sig) return;
     host.setAttribute("data-sig", sig);
+    const held = host.contains(document.activeElement);
     host.textContent = "";
     if (!wrong) return;
     const why = stWhyBroken(s, says.error || "", says.missing);
-    const login = stEl("div", "st-plug-login");
-    const signIn = why === i18n("st.plug.why.login");
-    if (!signIn || stLogin(login, s.name)) host.appendChild(stEl("p", "", why));
-    if (signIn) host.appendChild(login);
-    // What it said itself: the words above are a guess from it.
-    if (says.error) host.appendChild(stEl("p", "st-plug-raw", says.error));
+    host.appendChild(stEl("p", "", why));
+    if (why === i18n("st.plug.why.login")) stSignInPart(host, s.name, held);
+    // What it said itself: the words above are a guess from it. The core's own
+    // word that nobody has signed in yet is no more than they say.
+    if (says.error && !/not authenticated, run:/.test(says.error)) host.appendChild(stEl("p", "st-plug-raw", says.error));
   }
 
   /** Start a saved server for a moment and see what comes of it. */

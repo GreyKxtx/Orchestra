@@ -7,7 +7,7 @@ package core
 // Counted beside the chats: session.message (its chat is marked as working only
 // after the prompt hooks), agent.run, workflow.run, skill.invoke, tool.call (a
 // command or a push can take minutes), index.rebuild, index.embed, the changes
-// to the MCP servers and workspace.trust (they start servers). session.compact
+// to the MCP servers, a sign-in to one that waits for the person, and workspace.trust (they start servers). session.compact
 // is the chats'. Not counted, as ending them loses only an
 // answer that can be asked for again: the reads (lists, the graph, the outline,
 // project.check, models, credits, MCP prompts, mcp.test) and the settings,

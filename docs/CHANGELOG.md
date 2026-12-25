@@ -48,6 +48,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   - `key: null` in `extra_body` is sent as `null`. Taking out a key that another file sets is refused with the name of that file.
   - The trust question names `extra_body` when it is about a text in there, and a plain word such as `reasoning_effort: high` no longer causes one.
 - **No MCP server starts in a project you have not trusted**, whichever way it is asked for: added, turned on or tried. The answer says how to trust the project. A server can be saved turned off meanwhile.
+- **Sign in to an MCP server from the window.** The plugins page has a Sign in button where a server waits for one: it opens the page in your browser, says how it went, and starts the server. `orchestra mcp login` does the same in a terminal. A sign-in can be turned off in the server's form.
+  - A stored sign-in belongs to the address it was made for and is sent to no other. **One stored earlier has no address: sign in once more.**
+- **Search the public MCP registry** from the plugins page. The registry is sent the text you typed, when you press Search, and nothing else. A server found there is added like one from the list: you see the whole command or the address first. What cannot be added from there says why.
+- **A server that is down is shown as down**, also when a check of it answered first.
 - **The shell switch is yours, not the project's.** The TUI keeps it in your own directory; `ui.allow_exec: true` in a repository needs trust. A project can no longer lift your `exec.deny` or your permission rules.
 - **After reading a web page or an issue, the agent asks a person.** Commands, pushes and pull requests then carry `kind: "taint"`, which auto mode does not answer, and the question shows the whole command.
 - **Nothing the model writes runs by itself.** File tools and final patches stay out of `.git`; looking at a repository's status or diff starts no program its config names, its filters included (your own, such as Git LFS, still run; changes inside a submodule are not looked for); `tsc` after a worker needs consent to run commands.

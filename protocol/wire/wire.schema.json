@@ -1088,6 +1088,122 @@
       ],
       "type": "object"
     },
+    "MCPRegistryServer": {
+      "description": "MCPRegistryServer is an entry of the registry with what adding it saves: one\ncommand, word by word, or one address.",
+      "properties": {
+        "bearer": {
+          "description": "the address wants a token",
+          "type": "boolean"
+        },
+        "blocked": {
+          "description": "Blocked is why it cannot be added from here: package (nothing Orchestra\ncan run), arguments (something is to be filled in), unsafe.",
+          "type": "string"
+        },
+        "command": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "description": {
+          "type": "string"
+        },
+        "env": {
+          "description": "has to be given",
+          "items": {
+            "$ref": "#/$defs/MCPRegistryVariable"
+          },
+          "type": "array"
+        },
+        "homepage": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "description": "a name for the config",
+          "type": "string"
+        },
+        "optional": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "publisher": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "title"
+      ],
+      "type": "object"
+    },
+    "MCPRegistryVariable": {
+      "description": "MCPRegistryVariable is a variable a server has to be given.",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "secret": {
+          "type": "boolean"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "MCPSearchParams": {
+      "description": "MCPSearchParams is a text to look for in the public registry of MCP servers.\nThe registry is sent that text and nothing else, and only when a person asks:\na client never searches by itself.",
+      "properties": {
+        "query": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "type": "object"
+    },
+    "MCPSearchResult": {
+      "description": "MCPSearchResult is what the registry has. Every text in it was written by\nwhoever published the server: it is shown as text, never as markup.",
+      "properties": {
+        "more": {
+          "description": "there are others: a longer text finds them",
+          "type": "boolean"
+        },
+        "problem": {
+          "description": "Problem is why there is no answer: offline | slow | refused | unreadable.",
+          "type": "string"
+        },
+        "servers": {
+          "items": {
+            "$ref": "#/$defs/MCPRegistryServer"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "servers"
+      ],
+      "type": "object"
+    },
     "MCPServerParams": {
       "description": "MCPServerParams is the JSON shape for one MCP server (upsert / test).\nUpdating a server, mcp.upsert keeps what is not sent: how it is reached\n(url, bearer_token_env, headers, oauth) and what it may ask for (sampling,\nelicitation). A command takes the place of the URL, and another URL starts\nwithout the old one's token, headers and sign-in. allowed_tools left out\nkeeps the server's list, and an empty one allows every tool.",
       "properties": {
@@ -1129,7 +1245,7 @@
           "type": "string"
         },
         "oauth": {
-          "description": "OAuth: the server wants a browser sign-in, which `orchestra mcp login`\ndoes. A client id and scopes set in the config stay; false takes the\nsign-in back, with them.",
+          "description": "OAuth: the server wants a browser sign-in (mcp.sign_in). A client id and\nscopes set in the config stay; false takes the sign-in back, with them.",
           "type": "boolean"
         },
         "url": {
@@ -1259,6 +1375,87 @@
       "required": [
         "servers",
         "persisted"
+      ],
+      "type": "object"
+    },
+    "MCPSignInCancelParams": {
+      "description": "MCPSignInCancelParams names a sign-in by the id mcp.sign_in gave.",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "MCPSignInParams": {
+      "description": "MCPSignInParams names a configured server with a browser sign-in (oauth).",
+      "properties": {
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "MCPSignInResult": {
+      "description": "MCPSignInResult is a sign-in that has begun. The client opens URL in the\nbrowser, for the person who asked; mcp.sign_in_wait says how it ended.",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "url"
+      ],
+      "type": "object"
+    },
+    "MCPSignInWaitParams": {
+      "description": "MCPSignInWaitParams names a sign-in by the id mcp.sign_in gave.",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "MCPSignInWaitResult": {
+      "description": "MCPSignInWaitResult is how a sign-in ended. The token is never in it.",
+      "properties": {
+        "error": {
+          "description": "why it failed",
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "state": {
+          "description": "signed_in | failed | cancelled",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "state"
       ],
       "type": "object"
     },
@@ -3243,7 +3440,11 @@
       "mcp.list",
       "mcp.prompt.get",
       "mcp.prompts",
+      "mcp.search",
       "mcp.set_disabled",
+      "mcp.sign_in",
+      "mcp.sign_in_cancel",
+      "mcp.sign_in_wait",
       "mcp.test",
       "mcp.upsert",
       "ops.apply",
@@ -3431,12 +3632,44 @@
           "$ref": "#/$defs/MCPPromptListResult"
         }
       },
+      "mcp.search": {
+        "params": {
+          "$ref": "#/$defs/MCPSearchParams"
+        },
+        "result": {
+          "$ref": "#/$defs/MCPSearchResult"
+        }
+      },
       "mcp.set_disabled": {
         "params": {
           "$ref": "#/$defs/MCPSetDisabledParams"
         },
         "result": {
           "$ref": "#/$defs/MCPSetDisabledResult"
+        }
+      },
+      "mcp.sign_in": {
+        "params": {
+          "$ref": "#/$defs/MCPSignInParams"
+        },
+        "result": {
+          "$ref": "#/$defs/MCPSignInResult"
+        }
+      },
+      "mcp.sign_in_cancel": {
+        "params": {
+          "$ref": "#/$defs/MCPSignInCancelParams"
+        },
+        "result": {
+          "$ref": "#/$defs/MCPSignInWaitResult"
+        }
+      },
+      "mcp.sign_in_wait": {
+        "params": {
+          "$ref": "#/$defs/MCPSignInWaitParams"
+        },
+        "result": {
+          "$ref": "#/$defs/MCPSignInWaitResult"
         }
       },
       "mcp.test": {

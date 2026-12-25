@@ -4,7 +4,7 @@ import (
 	"strings"
 )
 
-// mcp.list, mcp.upsert, mcp.delete, mcp.set_disabled, mcp.test, mcp.prompts, mcp.prompt.get.
+// mcp.list, mcp.upsert, mcp.delete, mcp.set_disabled, mcp.test, mcp.sign_in, mcp.sign_in_wait, mcp.sign_in_cancel, mcp.search, mcp.prompts, mcp.prompt.get.
 
 // MCPServerParams is the JSON shape for one MCP server (upsert / test).
 // Updating a server, mcp.upsert keeps what is not sent: how it is reached
@@ -20,9 +20,8 @@ type MCPServerParams struct {
 	// BearerTokenEnv names the variable that holds the token, never the token.
 	BearerTokenEnv string            `json:"bearer_token_env,omitempty"`
 	Headers        map[string]string `json:"headers,omitempty"`
-	// OAuth: the server wants a browser sign-in, which `orchestra mcp login`
-	// does. A client id and scopes set in the config stay; false takes the
-	// sign-in back, with them.
+	// OAuth: the server wants a browser sign-in (mcp.sign_in). A client id and
+	// scopes set in the config stay; false takes the sign-in back, with them.
 	OAuth        *bool             `json:"oauth,omitempty"`
 	Env          map[string]string `json:"env,omitempty"`
 	Disabled     bool              `json:"disabled,omitempty"`
@@ -116,6 +115,80 @@ type MCPTestResult struct {
 	// empty or not set where the core runs. A server can start without its key
 	// and fail at the first call, so this is said when OK is true too.
 	MissingEnv []string `json:"missing_env,omitempty"`
+}
+
+// MCPSignInParams names a configured server with a browser sign-in (oauth).
+type MCPSignInParams struct {
+	Name string `json:"name"`
+}
+
+// MCPSignInResult is a sign-in that has begun. The client opens URL in the
+// browser, for the person who asked; mcp.sign_in_wait says how it ended.
+type MCPSignInResult struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	URL  string `json:"url"`
+}
+
+// MCPSignInWaitParams names a sign-in by the id mcp.sign_in gave.
+type MCPSignInWaitParams struct {
+	ID string `json:"id"`
+}
+
+// MCPSignInCancelParams names a sign-in by the id mcp.sign_in gave.
+type MCPSignInCancelParams struct {
+	ID string `json:"id"`
+}
+
+// MCPSignInWaitResult is how a sign-in ended. The token is never in it.
+type MCPSignInWaitResult struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	State string `json:"state"`           // signed_in | failed | cancelled
+	Error string `json:"error,omitempty"` // why it failed
+}
+
+// MCPSearchParams is a text to look for in the public registry of MCP servers.
+// The registry is sent that text and nothing else, and only when a person asks:
+// a client never searches by itself.
+type MCPSearchParams struct {
+	Query string `json:"query"`
+}
+
+// MCPSearchResult is what the registry has. Every text in it was written by
+// whoever published the server: it is shown as text, never as markup.
+type MCPSearchResult struct {
+	Servers []MCPRegistryServer `json:"servers"`
+	More    bool                `json:"more,omitempty"` // there are others: a longer text finds them
+	// Problem is why there is no answer: offline | slow | refused | unreadable.
+	Problem string `json:"problem,omitempty"`
+}
+
+// MCPRegistryServer is an entry of the registry with what adding it saves: one
+// command, word by word, or one address.
+type MCPRegistryServer struct {
+	ID          string                `json:"id"`
+	Name        string                `json:"name"` // a name for the config
+	Title       string                `json:"title"`
+	Description string                `json:"description,omitempty"`
+	Publisher   string                `json:"publisher,omitempty"`
+	Version     string                `json:"version,omitempty"`
+	Homepage    string                `json:"homepage,omitempty"`
+	Command     []string              `json:"command,omitempty"`
+	URL         string                `json:"url,omitempty"`
+	Bearer      bool                  `json:"bearer,omitempty"` // the address wants a token
+	Env         []MCPRegistryVariable `json:"env,omitempty"`    // has to be given
+	Optional    []string              `json:"optional,omitempty"`
+	// Blocked is why it cannot be added from here: package (nothing Orchestra
+	// can run), arguments (something is to be filled in), unsafe.
+	Blocked string `json:"blocked,omitempty"`
+}
+
+// MCPRegistryVariable is a variable a server has to be given.
+type MCPRegistryVariable struct {
+	Name   string `json:"name"`
+	Value  string `json:"value,omitempty"`
+	Secret bool   `json:"secret,omitempty"`
 }
 
 // MCPPromptArgView is one argument an MCP prompt accepts.

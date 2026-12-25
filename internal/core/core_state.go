@@ -85,6 +85,8 @@ type coreState struct {
 	mcpManager   *mcp.Manager
 	mcpStartErrs map[string]string // last ReplaceMCP/New failures by server name
 
+	signIns signIns
+
 	// sampling is the (client, model) an MCP server samples with: a published
 	// snapshot, read by an MCP goroutine outside every lock above. Writers
 	// call publishSamplingTarget.

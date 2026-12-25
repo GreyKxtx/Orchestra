@@ -36,7 +36,11 @@ export const METHODS = [
   "mcp.list",
   "mcp.prompt.get",
   "mcp.prompts",
+  "mcp.search",
   "mcp.set_disabled",
+  "mcp.sign_in",
+  "mcp.sign_in_cancel",
+  "mcp.sign_in_wait",
   "mcp.test",
   "mcp.upsert",
   "ops.apply",
@@ -824,9 +828,8 @@ export interface MCPServerParams {
   bearer_token_env?: string;
   headers?: Record<string, string>;
   /**
-   * OAuth: the server wants a browser sign-in, which `orchestra mcp login`
-   * does. A client id and scopes set in the config stay; false takes the
-   * sign-in back, with them.
+   * OAuth: the server wants a browser sign-in (mcp.sign_in). A client id and
+   * scopes set in the config stay; false takes the sign-in back, with them.
    */
   oauth?: boolean;
   env?: Record<string, string>;
@@ -931,6 +934,96 @@ export interface MCPTestResult {
    * and fail at the first call, so this is said when OK is true too.
    */
   missing_env?: string[];
+}
+
+/** MCPSignInParams names a configured server with a browser sign-in (oauth). */
+export interface MCPSignInParams {
+  name: string;
+}
+
+/**
+ * MCPSignInResult is a sign-in that has begun. The client opens URL in the
+ * browser, for the person who asked; mcp.sign_in_wait says how it ended.
+ */
+export interface MCPSignInResult {
+  id: string;
+  name: string;
+  url: string;
+}
+
+/** MCPSignInWaitParams names a sign-in by the id mcp.sign_in gave. */
+export interface MCPSignInWaitParams {
+  id: string;
+}
+
+/** MCPSignInCancelParams names a sign-in by the id mcp.sign_in gave. */
+export interface MCPSignInCancelParams {
+  id: string;
+}
+
+/** MCPSignInWaitResult is how a sign-in ended. The token is never in it. */
+export interface MCPSignInWaitResult {
+  id: string;
+  name: string;
+  /** signed_in | failed | cancelled */
+  state: string;
+  /** why it failed */
+  error?: string;
+}
+
+/**
+ * MCPSearchParams is a text to look for in the public registry of MCP servers.
+ * The registry is sent that text and nothing else, and only when a person asks:
+ * a client never searches by itself.
+ */
+export interface MCPSearchParams {
+  query: string;
+}
+
+/**
+ * MCPSearchResult is what the registry has. Every text in it was written by
+ * whoever published the server: it is shown as text, never as markup.
+ */
+export interface MCPSearchResult {
+  servers: MCPRegistryServer[];
+  /** there are others: a longer text finds them */
+  more?: boolean;
+  /** Problem is why there is no answer: offline | slow | refused | unreadable. */
+  problem?: string;
+}
+
+/**
+ * MCPRegistryServer is an entry of the registry with what adding it saves: one
+ * command, word by word, or one address.
+ */
+export interface MCPRegistryServer {
+  id: string;
+  /** a name for the config */
+  name: string;
+  title: string;
+  description?: string;
+  publisher?: string;
+  version?: string;
+  homepage?: string;
+  command?: string[];
+  url?: string;
+  /** the address wants a token */
+  bearer?: boolean;
+  /** has to be given */
+  env?: MCPRegistryVariable[];
+  optional?: string[];
+  /**
+   * Blocked is why it cannot be added from here: package (nothing Orchestra
+   * can run), arguments (something is to be filled in), unsafe.
+   */
+  blocked?: string;
+}
+
+/** MCPRegistryVariable is a variable a server has to be given. */
+export interface MCPRegistryVariable {
+  name: string;
+  value?: string;
+  secret?: boolean;
 }
 
 /** MCPPromptArgView is one argument an MCP prompt accepts. */
@@ -1604,6 +1697,10 @@ export interface MethodSignatures {
   "mcp.delete": { params: MCPDeleteParams; result: MCPDeleteResult };
   "mcp.set_disabled": { params: MCPSetDisabledParams; result: MCPSetDisabledResult };
   "mcp.test": { params: MCPTestParams; result: MCPTestResult };
+  "mcp.sign_in": { params: MCPSignInParams; result: MCPSignInResult };
+  "mcp.sign_in_wait": { params: MCPSignInWaitParams; result: MCPSignInWaitResult };
+  "mcp.sign_in_cancel": { params: MCPSignInCancelParams; result: MCPSignInWaitResult };
+  "mcp.search": { params: MCPSearchParams; result: MCPSearchResult };
   "agents.list": { params: AgentsListParams; result: unknown };
   "agents.upsert": { params: unknown; result: unknown };
   "agents.delete": { params: AgentsDeleteParams; result: unknown };

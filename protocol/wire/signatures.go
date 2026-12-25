@@ -57,6 +57,10 @@ var signatures = []Signature{
 	{MethodMCPDelete, "MCPDeleteParams", "MCPDeleteResult"},
 	{MethodMCPSetDisabled, "MCPSetDisabledParams", "MCPSetDisabledResult"},
 	{MethodMCPTest, "MCPTestParams", "MCPTestResult"},
+	{MethodMCPSignIn, "MCPSignInParams", "MCPSignInResult"},
+	{MethodMCPSignInWait, "MCPSignInWaitParams", "MCPSignInWaitResult"},
+	{MethodMCPSignInCancel, "MCPSignInCancelParams", "MCPSignInWaitResult"},
+	{MethodMCPSearch, "MCPSearchParams", "MCPSearchResult"},
 
 	{MethodAgentsList, "AgentsListParams", ""},
 	{MethodAgentsUpsert, "", ""},

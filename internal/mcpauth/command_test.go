@@ -17,7 +17,7 @@ func TestSignInText_NamesACommandThatCanBeTyped(t *testing.T) {
 		`a" & calc`:  "another name",
 		"a\nb":       "another name",
 	} {
-		_, stored := NewOAuthHandler(context.Background(), name)
+		_, stored := NewOAuthHandler(context.Background(), name, "https://mcp.example.com/mcp")
 		asked := (&oauthHandlerAdapter{serverName: name}).Authorize(context.Background(), nil, nil)
 		for _, err := range []error{stored, asked} {
 			if err == nil || !strings.Contains(err.Error(), "not authenticated") || !strings.Contains(err.Error(), want) {

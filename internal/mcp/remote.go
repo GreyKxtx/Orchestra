@@ -96,7 +96,7 @@ func StartRemote(ctx context.Context, cfg RemoteConfig, opts StartOptions) (*Rem
 	transport := &mcpsdk.StreamableClientTransport{Endpoint: endpoint}
 
 	if cfg.OAuth {
-		handler, err := mcpauth.NewOAuthHandler(ctx, name)
+		handler, err := mcpauth.NewOAuthHandler(ctx, name, endpoint)
 		if err != nil {
 			return nil, fmt.Errorf("mcp remote %q: %w", name, err)
 		}

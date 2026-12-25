@@ -159,3 +159,25 @@ test("a prompt has to fit the window asked for and the model's own", () => {
   assert.equal(contextLimitOf({ numCtx: 20000, contextTokens: 0 }), 20000);
   assert.equal(contextLimitOf({ numCtx: 0, contextTokens: 0 }), 128000);
 });
+
+test("a sign-in goes on after it has begun, and its end is told whatever it is", async () => {
+  let end = (_: unknown) => {};
+  const p = panel({
+    "mcp.sign_in": () => ({ id: "one", name: "far", url: "https://sign.example/a" }),
+    "mcp.sign_in_wait": () => new Promise((r) => (end = r)),
+  });
+  await p.host.handle({ type: "signInMCP", name: "far", rid: 1 });
+  assert.deepEqual(p.posted.map((m) => m.type), ["mcpSignIn", "settled"], "the panel is not held up");
+  end({ id: "one", name: "far", state: "failed", error: "refused" });
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(p.posted.at(-1), { type: "mcpSignIn", name: "far", id: "one", state: "failed", error: "refused" });
+  const lost = panel({
+    "mcp.sign_in": () => ({ id: "two", name: "far", url: "https://sign.example/a" }),
+    "mcp.sign_in_wait": () => {
+      throw new Error("the core has gone");
+    },
+  });
+  await lost.host.handle({ type: "signInMCP", name: "far", rid: 1 });
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(lost.posted.at(-1), { type: "mcpSignIn", name: "far", id: "two", state: "failed", error: "the core has gone" });
+});

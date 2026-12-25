@@ -166,9 +166,10 @@
     }
 
     const runs = part(i18n("st.plug.how"));
-    runs.appendChild(stWhatRuns(e));
+    if (e.blocked) runs.appendChild(stEl("p", "st-row-hint", stBlockedWords(e.blocked)));
+    else runs.appendChild(stWhatRuns(e));
     const program = String(e.command || "").split(/\s+/)[0];
-    const hints = [
+    const hints = e.blocked ? [stInLanguage(e.note)] : [
       i18n(e.url ? "st.plug.remote_hint" : "st.plug.local_hint"),
       program === "npx" ? i18n("st.plug.needs_node") : /^uvx?$/.test(program) ? i18n("st.plug.needs_uv") : "",
       i18n("st.plug.asked"),
@@ -240,9 +241,7 @@
     });
     called.box.hidden = !taken;
 
-    const login = stEl("div", "st-plug-login");
-    const loginHint = stEl("p", "st-row-hint", i18n("st.plug.sign_in"));
-    if (e.oauth) form.append(loginHint, login);
+    if (e.oauth) form.appendChild(stEl("p", "st-row-hint", i18n("st.plug.sign_in")));
 
     const actions = stActions(node);
     const add = stButton(i18n("st.plug.add_this"), () => {
@@ -266,7 +265,7 @@
     }, "primary");
     add.setAttribute("data-act", "addPlugin");
     let sending = false;
-    const ready = () => stTrusted() && !stServerOf(e) && fields.every((f) => !f.bad());
+    const ready = () => !e.blocked && stTrusted() && !stServerOf(e) && fields.every((f) => !f.bad());
 
     // ---- once it is there ----
     const have = stEl("div", "st-plug-have");
@@ -282,15 +281,14 @@
     function update() {
       const s = stServerOf(e);
       const says = s ? stServerSays(s) : null;
-      form.hidden = Boolean(s);
+      form.hidden = Boolean(s) || Boolean(e.blocked);
       have.hidden = !s;
-      add.hidden = Boolean(s);
+      add.hidden = Boolean(s) || Boolean(e.blocked);
       if (says) stPip(pip, says.word, says.state);
       stTrouble(why, s, says);
       check.disabled = !stTrusted() || Boolean(s && s.disabled);
       add.disabled = sending || !ready();
       for (const f of fields) f.show();
-      if (e.oauth) loginHint.hidden = !stLogin(login, called.value() || stEntryName(e));
     }
     update();
     return { node, update, focus: () => title.focus() };

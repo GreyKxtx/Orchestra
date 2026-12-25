@@ -127,6 +127,31 @@ function coreSettings(request) {
       };
     },
 
+    /** Begins a sign-in in the browser. @param {string} name @returns {Promise<{id: string, url: string}>} */
+    async signInMCP(name) {
+      const r = await ask("mcp.sign_in", 60, { name });
+      return { id: String(r.id || ""), url: String(r.url || "") };
+    },
+
+    /** How it ended, once it has: a person can take minutes. @param {string} id @returns {Promise<{state: string, error: string}>} */
+    async waitSignInMCP(id) {
+      const r = await ask("mcp.sign_in_wait", 360, { id });
+      return { state: String(r.state || ""), error: String(r.error || "") };
+    },
+
+    /** @param {string} id */
+    cancelSignInMCP: (id) => ask("mcp.sign_in_cancel", 30, { id }),
+
+    /**
+     * Servers of the public registry. It is sent the text and nothing else, and
+     * only when a person asks: call it for nothing else.
+     * @param {string} query
+     */
+    async searchMCP(query) {
+      const r = await ask("mcp.search", 30, { query });
+      return { servers: listOf(r.servers), more: Boolean(r.more), problem: String(r.problem || "") };
+    },
+
     async listSkills() {
       return listOf((await ask("skill.list", 30)).skills).map((s) => ({
         name: String(s.name || ""),
