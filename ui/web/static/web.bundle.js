@@ -225,6 +225,7 @@
       "tool.name.browser.eval": "Run in page",
       "tool.name.browser.close": "Close browser",
       "tool.failed": "failed",
+      "tool.refused": "you refused",
       "tool.skipped": "skipped",
       "tool.body.lines": "{n} lines",
       "tool.body.copy": "Copy",
@@ -1655,6 +1656,7 @@
       "tool.name.browser.eval": "Код на странице",
       "tool.name.browser.close": "Закрытие браузера",
       "tool.failed": "ошибка",
+      "tool.refused": "вы запретили",
       "tool.skipped": "пропущено",
       "tool.body.lines": "строк: {n}",
       "tool.body.copy": "Копировать",
@@ -9628,6 +9630,11 @@
     return ["question", "plan_exit", "mode_switch"].includes(String(name || "").toLowerCase());
   }
 
+  /** The person said no to the call: its answer, not a failure of the tool. */
+  function refusedByPerson(content) {
+    return /^error: denied: [^\n]*\bdenied by (the user|interactive permission requester)/.test(String(content || ""));
+  }
+
   /** "question — answer" of such a call; what is not known is left out. */
   function askedAndSaid(argsRaw, content) {
     let result = null;
@@ -9916,7 +9923,7 @@
     // A call that did not work says so in a word; colour alone is not read by
     // everyone.
     if (sub) {
-      const word = running ? "running" : outcome === "failed" || outcome === "skipped" ? outcome : "";
+      const word = running ? "running" : refusedByPerson(content) ? "refused" : outcome === "failed" || outcome === "skipped" ? outcome : "";
       sub.textContent = word ? i18n(`tool.${word}`) : "";
     }
     if (statsEl && filePath && isMutatingToolBlock(block)) {
@@ -12145,7 +12152,7 @@
         // Its reason is in sight from the start; what the person chose holds.
         const chosen = block.dataset.opened ?? feedChoices.get("row|" + feedKey(block));
         // Refused too: the reason is what the person needs.
-        const open = chosen === undefined ? toolCallOutcome(msg.content, msg.toolName) !== "ok" : chosen === "1" || chosen === true;
+        const open = chosen === undefined ? toolCallOutcome(msg.content, msg.toolName) !== "ok" && !refusedByPerson(msg.content) : chosen === "1" || chosen === true;
         if (chosen !== undefined) block.dataset.opened = open ? "1" : "0";
         if (open) {
           body.classList.remove("hidden");
@@ -24036,6 +24043,22 @@
     wrap.insertBefore(root, field);
     wrap.insertBefore(said, field);
     wrap.dataset.stages = "";
+
+    // When the strip's buttons were last moved: the side panel opens, the window
+    // or the field changes its size. "Allow always" may come to stand where
+    // "Deny" was aimed at, so a press takes effect only on what stood still.
+    let movedAt = 0;
+    if (typeof ResizeObserver === "function") {
+      const moves = new ResizeObserver(() => (movedAt = Date.now()));
+      moves.observe(root);
+      moves.observe(field);
+    }
+    root.addEventListener("click", (e) => {
+      // A key presses the button it is on, wherever that is.
+      if ((stage !== "ask" && stage !== "plan") || !e.detail || Date.now() - movedAt >= ASK_HOLD_MS) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }, true);
 
     /** Why the last turn of the chat on screen stopped. @type {any} */
     let halt = null;

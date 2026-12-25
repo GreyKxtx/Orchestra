@@ -132,6 +132,7 @@
 .sg-stats { font-size: var(--fs-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .sg-stats:empty { display: none; }
 .sg-file { display: flex; align-items: center; gap: var(--sp-3); padding: 0 var(--sp-1); border-radius: var(--radius-sm); }
+.sg-file .sg-acts { flex: none; flex-wrap: nowrap; }
 .sg-file.is-at { background: var(--accent); }
 .sg-file[data-refused="true"] .sg-name > :first-child { color: var(--warning); }
 .sg-name { display: flex; flex: 0 1 auto; gap: var(--sp-2); min-width: 0; padding: var(--sp-0-5) 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }

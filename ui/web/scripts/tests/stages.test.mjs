@@ -188,6 +188,42 @@ test("a question leaves the focus in the field the person types in", async () =>
   assert.equal(c.doc.activeElement.textContent, "Deny");
 });
 
+test("a press on a button that has just moved answers nothing, a key does", async () => {
+  const watching = new Map();
+  const ResizeObserver = class {
+    constructor(fn) {
+      this.fn = fn;
+    }
+    observe(node) {
+      watching.set(node, this.fn);
+    }
+    unobserve() {}
+    disconnect() {}
+  };
+  const c = await page({ window: { ResizeObserver } });
+  const moved = () => watching.get(c.root)([]);
+  await c.turn();
+  c.ask("p-1", { tool: "bash", kind: "exec", description: "ls" });
+  await settled();
+  c.read();
+  moved(); // the panel closed: "Allow always" stands where "Deny" was
+  const press = (detail) => c.button("Allow always").dispatchEvent({ type: "click", detail });
+  press(1);
+  await tick();
+  assert.equal(c.reply("p-1"), null, "a yes was given to a press aimed at another button");
+  c.read();
+  press(1);
+  await tick();
+  assert.equal(c.reply("p-1").approved, true);
+  c.ask("p-2", { tool: "bash", kind: "exec", description: "ls" });
+  await settled();
+  c.read();
+  moved();
+  press(0);
+  await tick();
+  assert.equal(c.reply("p-2").approved, true, "Enter on a button in focus is not aimed by its place");
+});
+
 test("a question of another chat is not drawn over this one", async () => {
   const c = await page();
   await openChat(c.b, "s-2");
@@ -423,6 +459,12 @@ test("the answer stays in the feed, beside what was asked, and is not folded awa
     ["plan_exit", {}, { status: "continue", message: "Continue planning.", user_answer: "No, stay in Plan. tests first" }, /you declined: No, stay in Plan\. tests first/],
     ["plan_exit", {}, { status: "switched", mode: "build", message: "The plan was approved" }, /you agreed$/],
   ];
+  const refused = [
+    ["bash", "error: denied: exec.run denied by interactive permission requester", "you refused"],
+    ["mcp:x:y", "error: denied: mcp:x:y denied by the user", "you refused"],
+    ["bash", "error: denied: tool call denied by permission ruleset", "failed"],
+    ["bash", "error: exit status 1", "failed"],
+  ];
   const c = await page();
   const kept = (box, i) => {
     const row = box.querySelectorAll(".tool-block")[i];
@@ -438,10 +480,16 @@ test("the answer stays in the feed, beside what was asked, and is not folded awa
       { role: "user", text: "go", turn_id: "t9" },
       { role: "assistant", turn_id: "t9", segments: [
         ...rows.map(([name, args, result], i) => ({ kind: "tools", tools: [{ id: "t" + i, name, args_raw: JSON.stringify(args), result: JSON.stringify(result), status: "done" }] })),
+        { kind: "tools", tools: refused.map(([name, result], i) => ({ id: "r" + i, name, args_raw: '{"command":"ls"}', result, status: "error" })) },
         { kind: "text", text: "Done." },
       ] },
     ],
   });
   await settled();
   rows.forEach((_, i) => kept(c.b.elementById("messages"), i));
+  refused.forEach(([, , word], i) => {
+    const row = c.b.elementById("messages").querySelectorAll(".tool-block")[rows.length + i];
+    assert.match(row.querySelector(".tool-head").textContent, new RegExp(word));
+    assert.equal(row.querySelector(".tool-body").classList.contains("hidden"), word === "you refused");
+  });
 });

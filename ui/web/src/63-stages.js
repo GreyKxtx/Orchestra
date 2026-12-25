@@ -57,6 +57,22 @@
     wrap.insertBefore(said, field);
     wrap.dataset.stages = "";
 
+    // When the strip's buttons were last moved: the side panel opens, the window
+    // or the field changes its size. "Allow always" may come to stand where
+    // "Deny" was aimed at, so a press takes effect only on what stood still.
+    let movedAt = 0;
+    if (typeof ResizeObserver === "function") {
+      const moves = new ResizeObserver(() => (movedAt = Date.now()));
+      moves.observe(root);
+      moves.observe(field);
+    }
+    root.addEventListener("click", (e) => {
+      // A key presses the button it is on, wherever that is.
+      if ((stage !== "ask" && stage !== "plan") || !e.detail || Date.now() - movedAt >= ASK_HOLD_MS) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }, true);
+
     /** Why the last turn of the chat on screen stopped. @type {any} */
     let halt = null;
     /** The person went on to the edits past the reason. */

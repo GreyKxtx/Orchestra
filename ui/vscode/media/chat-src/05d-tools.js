@@ -195,6 +195,11 @@
     return ["question", "plan_exit", "mode_switch"].includes(String(name || "").toLowerCase());
   }
 
+  /** The person said no to the call: its answer, not a failure of the tool. */
+  function refusedByPerson(content) {
+    return /^error: denied: [^\n]*\bdenied by (the user|interactive permission requester)/.test(String(content || ""));
+  }
+
   /** "question — answer" of such a call; what is not known is left out. */
   function askedAndSaid(argsRaw, content) {
     let result = null;
@@ -483,7 +488,7 @@
     // A call that did not work says so in a word; colour alone is not read by
     // everyone.
     if (sub) {
-      const word = running ? "running" : outcome === "failed" || outcome === "skipped" ? outcome : "";
+      const word = running ? "running" : refusedByPerson(content) ? "refused" : outcome === "failed" || outcome === "skipped" ? outcome : "";
       sub.textContent = word ? i18n(`tool.${word}`) : "";
     }
     if (statsEl && filePath && isMutatingToolBlock(block)) {

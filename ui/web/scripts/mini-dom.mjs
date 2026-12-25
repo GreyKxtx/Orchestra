@@ -333,11 +333,12 @@ export class Element {
     return null;
   }
 
-  addEventListener(type, fn) {
-    (this.listeners[type] ||= []).push(fn);
+  addEventListener(type, fn, opts) {
+    const into = opts === true || opts?.capture ? (this.capturing ||= {}) : this.listeners;
+    (into[type] ||= []).push(fn);
   }
   removeEventListener(type, fn) {
-    this.listeners[type] = (this.listeners[type] || []).filter((f) => f !== fn);
+    for (const from of [this.listeners, this.capturing || {}]) from[type] = (from[type] || []).filter((f) => f !== fn);
   }
   dispatchEvent(ev) {
     let stopped = false;
@@ -349,6 +350,10 @@ export class Element {
     // that takes the node off the page does not cut it short.
     const way = [];
     for (let n = this; n; n = n.parentNode) way.push(n);
+    for (const n of way.slice().reverse()) {
+      if (stopped) break;
+      for (const fn of n.capturing?.[ev.type] || []) if (!halted) fn({ ...event, currentTarget: n });
+    }
     for (const n of way) {
       if (stopped) break;
       for (const fn of (n.listeners && n.listeners[ev.type]) || []) fn({ ...event, currentTarget: n });
