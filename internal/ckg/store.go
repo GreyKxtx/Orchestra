@@ -450,7 +450,7 @@ const tracesDDL = `
 // and stylesheets, React classNames): the schema is the same, but a graph made
 // by the older parser lacks what the new one would add, and an unchanged file
 // is otherwise never parsed again.
-const ParserVersion = 7
+const ParserVersion = 8
 
 // ensureParserVersion clears every file's stamp once when the graph was made
 // by another parser version, so the next pass hashes and parses each file

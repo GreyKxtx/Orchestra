@@ -67,6 +67,7 @@ type Impact struct {
 	// NotFollowed names, sorted, the ways to a user that were not looked at: the
 	// NotFollowed… codes.
 	NotFollowed []string
+	Untold      UntoldImports // with NotFollowedUntoldImport
 }
 
 const (
@@ -124,7 +125,7 @@ func (o *Orchestrator) Impact(ctx context.Context, changes []FileChange, opts Im
 	}
 	return &Impact{
 		Changed: d.changed, Files: byDepth(w.files), Possible: byDepth(w.possible), Stopped: w.stopped || w.cut,
-		Blind: slices.Sorted(maps.Keys(d.blind)), NotFollowed: slices.Sorted(maps.Keys(d.notFollowed)),
+		Blind: slices.Sorted(maps.Keys(d.blind)), NotFollowed: slices.Sorted(maps.Keys(d.notFollowed)), Untold: w.untold,
 	}, nil
 }
 
@@ -155,7 +156,7 @@ type impactWalk struct {
 	pages     map[string][]string        // script or stylesheet → the pages that load it
 	importsGo map[string]map[string]bool // directory → the files that import the package in it
 	imports   map[string][]string        // file → the files that import it, but for Go
-	untold    []string                   // the scripts with an import nobody can tell the target of
+	untold    UntoldImports
 	through   map[string]map[string]int
 	texts     map[string][]byte
 	asked     map[string]map[string]bool // file → the names that are looked for in it, by whomever

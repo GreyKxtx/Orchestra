@@ -3,6 +3,7 @@ package ckg
 import (
 	"context"
 	"fmt"
+	"path"
 	"slices"
 	"strings"
 	"testing"
@@ -42,6 +43,20 @@ func TestScriptImports_EveryForm(t *testing.T) {
 		for _, ext := range strings.Fields(c.exts) {
 			if got := importsIn(t, "a"+ext, c.src); !slices.Equal(got, []string{c.want}) {
 				t.Errorf("%s in %s: %q, want %q", c.src, ext, got, c.want)
+			}
+			// All the white space of the language, and the mark a file may begin
+			// with, change nothing of it.
+			for _, sign := range []string{"\ufeff", "\u00a0", "\u2028", "\u2029", "\u1680", "\u2003", "\u202f", "\u3000", "\v", "\f"} {
+				for what, src := range map[string]string{
+					"before it": sign + c.src, "after a statement": "f();" + sign + c.src, "in it": strings.ReplaceAll(c.src, " ", sign),
+				} {
+					if what == "in it" && (sign == "\u2028" || sign == "\u2029") && strings.Contains(src, "//") {
+						continue // they end the comment
+					}
+					if got := importsIn(t, "a"+ext, src); !slices.Equal(got, []string{c.want}) {
+						t.Errorf("%s in %s, %+q %s: %q, want %q", c.src, ext, sign, what, got, c.want)
+					}
+				}
 			}
 		}
 	}
@@ -167,19 +182,53 @@ func TestImpact_ThroughAnExportedImport(t *testing.T) {
 // An import nobody can tell the target of may be one of the changed file.
 func TestImpact_ImportsWithoutATarget(t *testing.T) {
 	for _, c := range []struct {
-		user, changed string
-		not           []string
+		user, src, changed string
+		untold             bool
 	}{
-		{"import x from './t' foo bar\n", "t.ts", []string{NotFollowedUntoldImport}},
-		{"const x = require(process.argv[2])\n", "t.ts", []string{NotFollowedUntoldImport}},
-		{"export const x = 1\n", "t.ts", nil},
-		{"import x from './t' foo bar\n", "p.py", nil},
+		{"web/u.ts", "import x from './t' foo bar", "web/t.ts", true},
+		{"web/u.ts", "import x from './t.js' foo bar", "web/t.ts", true},
+		{"web/u.ts", "import x from './v' foo bar", "web/t.ts", false},
+		{"u.mjs", "const x = require(process.argv[2])", "web/t.ts", true},
+		{"u.mjs", "const x = require(process.argv[2])", "web/s.css", true},
+		{"u.mjs", "run(require)", "web/t.ts", true},
+		{"u.ts", "export const x = 1", "web/t.ts", false},
+		{"u.mjs", "const x = require(process.argv[2])", "p.py", false},
+		{"u.mjs", "const x = require(process.argv[2])", "d.md", false},
+		{"u.mjs", "const x = require(process.argv[2])", "x.java", false},
+		{"tests/u.mjs", "const x = require(process.argv[2])", "web/t.ts", false},
+		{"web/u.test.ts", "const x = require(name)", "web/t.ts", false},
+		{"web/u.js", "import(`./locales/${l}.js`)", "web/t.ts", false},
+		{"web/u.js", "import(`./locales/${l}.js`)", "web/locales/de.ts", true},
+		{"web/u.js", "import(`./locales/${l}`)", "web/locales/de.ts", true},
+		{"web/u.js", "import(`../${l}/index`)", "lib/index.ts", true},
+		{"web/u.js", "import(`./${l}.css`)", "web/t.ts", false},
+		{"web/u.js", "import(`./${l}.css?inline`)", "web/s.css", true},
+		{"web/u.js", "require('./loc' + l + '.js')", "web/locales/de.ts", true},
+		{"web/u.js", "require('./loc' + l + '.json')", "web/locales/de.ts", false},
+		{"web/u.js", "require('./lib/' + l)", "web/t.ts", false},
+		{"web/u.js", "require(l ? './lib/' + l : m)", "web/t.ts", true},
+		{"web/u.js", "import.meta.glob('./lib/*.ts')", "web/t.ts", false},
+		{"web/u.js", "import.meta.glob('./*.ts')", "web/t.ts", true},
+		{"web/u.ts", "import.meta.glob<any>('./lib/*.ts')", "web/t.ts", false},
+		{"web/u.js", "require.context('./lib', true)", "web/t.ts", false},
+		{"web/u.js", "import a from 'pkg/a'; import(`pkg/${l}`)", "web/t.ts", false},
+		{"web/u.js", "import(`@/${l}`)", "web/t.ts", true},
+		{"web/u.js", "import(`https://x.y/${l}`)", "web/t.ts", false},
 	} {
-		root, _, orch := indexTree(t, map[string]string{"t.ts": "export const limit = 1\n", "p.py": "limit = 1\n", "user.ts": c.user})
-		got := impactOf(t, root, orch, ImpactOptions{}, map[string]string{c.changed: map[string]string{"t.ts": "export const limit = 2\n", "p.py": "limit = 2\n"}[c.changed]})
-		if !slices.Equal(got.NotFollowed, c.not) {
-			t.Errorf("%q, %s changed: not followed %q, want %q", c.user, c.changed, got.NotFollowed, c.not)
+		of := map[string][2]string{
+			".ts": {"export const limit = 1\n", "export const limit = 2\n"}, ".py": {"limit = 1\n", "limit = 2\n"}, ".md": {"# a\n", "# b\n"},
+			".css": {".a { top: 1px }\n", ".a { top: 2px }\n"}, ".java": {"class A { void m() {} }\n", "class A { void m() { return; } }\n"},
+		}[path.Ext(c.changed)]
+		root, _, orch := indexTree(t, map[string]string{c.changed: of[0], c.user: c.src + "\n"})
+		got := impactOf(t, root, orch, ImpactOptions{}, map[string]string{c.changed: of[1]})
+		if said := slices.Contains(got.NotFollowed, NotFollowedUntoldImport); said != c.untold || said != (got.Untold.Count == 1) || said != (got.Untold.File == c.user) {
+			t.Errorf("%s in %s, %s changed: %v, %+v, want %v", c.src, c.user, c.changed, got.NotFollowed, got.Untold, c.untold)
 		}
+	}
+	files := map[string]string{"t.ts": "export const limit = 1\n", "a.js": "\nrequire(name); require('./lib/' + x)\n", "b.js": "import(name)\n"}
+	r, _, o := indexTree(t, files)
+	if got := impactOf(t, r, o, ImpactOptions{}, map[string]string{"t.ts": "export const limit = 2\n"}); got.Untold != (UntoldImports{Count: 2, File: "a.js", Line: 2, Raw: "require(name)"}) {
+		t.Errorf("%+v", got.Untold)
 	}
 	root, _, orch := indexTree(t, map[string]string{"t.ts": "export const limit = 1\nimport(limit)\n"})
 	if got := impactOf(t, root, orch, ImpactOptions{}, map[string]string{"t.ts": "export const limit = 2\nimport(limit)\n"}); len(got.NotFollowed) != 0 {
@@ -208,14 +257,27 @@ func TestModuleFiles_AreInTheGraph(t *testing.T) {
 }
 
 // What imports cost grows with the file, not with its square.
+func turns(n int) string { // from the last to the first
+	var b strings.Builder
+	for i := n; i > 0; i-- {
+		fmt.Fprintf(&b, "var a%d = a%d\n", i, i-1)
+	}
+	return b.String()
+}
+
 func TestScriptImports_TimeGrowsWithTheFile(t *testing.T) {
 	for name, make := range map[string]func(n int) string{
 		"requires":        func(n int) string { return strings.Repeat("const a = require('./b')\n", n) },
 		"in one function": func(n int) string { return "function f() {\n" + strings.Repeat("require('./b')\n", n) + "}\n" },
 		"names":           func(n int) string { return "import {" + strings.Repeat("a, ", n) + "} from './b'\n" },
 		"comments":        func(n int) string { return "require(" + strings.Repeat("/**/", n) + "'./b')\n" },
-		"names given it":  func(n int) string { return strings.Repeat("a = require\n", n) + strings.Repeat("a('./b')\n", n) },
-		"nested":          func(n int) string { return strings.Repeat("require(", n/20) + "x" + strings.Repeat(")", n/20) + "\n" },
+		"names in turn":   func(n int) string { return "var a0 = require\n" + turns(n/8) + "a0('./b')\n" },
+		"either":          func(n int) string { return "x = " + strings.Repeat("require || ", n) + "1\n" },
+		"exports": func(n int) string {
+			return strings.Repeat("export { a }\n", n) + strings.Repeat("from\n", n) + "require('./b')\n"
+		},
+		"names given it": func(n int) string { return strings.Repeat("a = require\n", n) + strings.Repeat("a('./b')\n", n) },
+		"nested":         func(n int) string { return strings.Repeat("require(", n/20) + "x" + strings.Repeat(")", n/20) + "\n" },
 	} {
 		t.Run(name, func(t *testing.T) {
 			took := func(n int) time.Duration {

@@ -69,6 +69,7 @@ func TestValidateSyntax_FormsOlderGrammarsLack(t *testing.T) {
 	}
 	for file, src := range map[string]string{
 		"a.js": "export import k = require('./x')\n", "a.ts": "export import = require('./x')\n", "b.ts": "export * from './x' with { type: }\n", "c.ts": "import a from './x' where { a: 'b' }\n",
+		"h.tsx": "const a = <p>from 'x' with { a: 'b' }</p>\n", "h.js": "import b from './b' with { a: 'b' }\nconst a = <p>import 'x' with { a: 'b' }</p>\n",
 		"d.ts": "import a from './x' with { !! }\n", "e.ts": "import a from './x' with { a: 'b' c: 'd' }\n", "f.ts": "export * from './x' with { , }\n", "g.ts": "export import k = require(\n",
 	} {
 		if err := ValidateSyntax(file, []byte(src)); err == nil {

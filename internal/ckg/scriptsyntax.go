@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -23,21 +24,33 @@ func parseTree(ctx context.Context, ext string, src []byte) (*sitter.Tree, error
 	if err != nil || !isScript(ext) || !tree.RootNode().HasError() {
 		return tree, err
 	}
-	plain := withoutNewForms(ext, src)
-	if plain == nil {
+	forms := newForms(ext, src)
+	if len(forms) == 0 {
 		return tree, nil
 	}
-	again, err := parser.ParseCtx(ctx, nil, plain)
+	again, err := parser.ParseCtx(ctx, nil, blanked(src, forms))
 	if err != nil {
 		tree.Close()
 		return nil, err
+	}
+	// What stands in the text of a page is text, and may be what is wrong.
+	if code := notInPageText(again.RootNode(), forms); len(code) < len(forms) {
+		again.Close()
+		if len(code) == 0 {
+			return tree, nil
+		}
+		if again, err = parser.ParseCtx(ctx, nil, blanked(src, code)); err != nil {
+			tree.Close()
+			return nil, err
+		}
 	}
 	tree.Close()
 	return again, nil
 }
 
 const (
-	jsGap    = `(?:\s|/\*(?:[^*]|\*+[^*/])*\*+/|//[^\n]*\n)*`
+	jsSpace  = `[\s\v\p{Zs}\x{2028}\x{2029}\x{FEFF}]`
+	jsGap    = `(?:` + jsSpace + `|/\*(?:[^*]|\*+[^*/])*\*+/|//[^\n]*\n)*`
 	jsString = `(?:"[^"\n]*"|'[^'\n]*')`
 	jsPair   = `(?:[\w$]+|` + jsString + `)` + jsGap + `:` + jsGap + jsString + jsGap
 )
@@ -48,30 +61,67 @@ var (
 	importAttributes = regexp.MustCompile(`\b(?:from|import)` + jsGap + jsString + jsGap +
 		`((?:with|assert)` + jsGap + `\{` + jsGap + `(?:` + jsPair + `(?:,` + jsGap + jsPair + `)*(?:,` + jsGap + `)?)?\})`)
 	// export import k = require("x") is read as an import once export is gone.
-	exportedRequire = regexp.MustCompile(`\b(export)` + jsGap + `\bimport\b` + jsGap + `(?:type\s` + jsGap + `)?[\p{L}\p{N}_$]+` + jsGap + `=` + jsGap + `require` + jsGap + `\(`)
+	exportedRequire = regexp.MustCompile(`\b(export)` + jsGap + `\bimport\b` + jsGap + `(?:type` + jsSpace + jsGap + `)?[\p{L}\p{N}_$]+` + jsGap + `=` + jsGap + `require` + jsGap + `\(`)
 )
 
-// withoutNewForms blanks the two forms, or returns nil when there are none.
-// In a string or a comment blanks do no harm: nobody reads the text from here.
-func withoutNewForms(ext string, src []byte) []byte {
-	var out []byte
-	blank := func(re *regexp.Regexp) {
+// newForm is where one of the two forms begins, and what of it is blanked.
+type newForm struct{ at, from, to int }
+
+func newForms(ext string, src []byte) []newForm {
+	var out []newForm
+	forms := []*regexp.Regexp{importAttributes}
+	if ext == ".ts" || ext == ".tsx" {
+		forms = append(forms, exportedRequire)
+	}
+	for _, re := range forms {
 		for _, m := range re.FindAllSubmatchIndex(src, -1) {
-			if out == nil {
-				out = bytes.Clone(src)
-			}
-			for i := m[2]; i < m[3]; i++ {
-				if out[i] != '\n' {
-					out[i] = ' '
-				}
+			out = append(out, newForm{m[0], m[2], m[3]})
+		}
+	}
+	slices.SortFunc(out, func(a, b newForm) int { return a.at - b.at })
+	return out
+}
+
+// blanked is src with blanks for the forms. In a string or a comment they do no
+// harm: nobody reads the text from here.
+func blanked(src []byte, forms []newForm) []byte {
+	out := bytes.Clone(src)
+	for _, f := range forms {
+		for i := f.from; i < f.to; i++ {
+			if out[i] != '\n' {
+				out[i] = ' '
 			}
 		}
 	}
-	blank(importAttributes)
-	if ext == ".ts" || ext == ".tsx" {
-		blank(exportedRequire)
-	}
 	return out
+}
+
+// notInPageText are the forms, which are in order, that are not in JSX text.
+func notInPageText(root *sitter.Node, forms []newForm) []newForm {
+	at := sitter.NewTreeCursor(root)
+	defer at.Close()
+	var out []newForm
+	var walk func()
+	walk = func() {
+		n := at.CurrentNode()
+		text := n.Type() == "jsx_text"
+		if !text && at.GoToFirstChild() {
+			for more := true; more && len(forms) > 0; more = at.GoToNextSibling() {
+				if forms[0].at < int(at.CurrentNode().EndByte()) {
+					walk()
+				}
+			}
+			at.GoToParent()
+		}
+		for len(forms) > 0 && forms[0].at < int(n.EndByte()) {
+			if !text || forms[0].at < int(n.StartByte()) {
+				out = append(out, forms[0])
+			}
+			forms = forms[1:]
+		}
+	}
+	walk()
+	return append(out, forms...)
 }
 
 // unescapeJS is what the text between a string's quotes stands for. False: it
