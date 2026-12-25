@@ -8,7 +8,7 @@
   /**
    * Per-project session state. The renderer shows one project at a time, so
    * exactly one of these is "current"; the others are what a switch restores.
-   * @type {Map<string, {sessionId: string, inFlightTurnId: any, turnSessionId: string, workspaceRoot: string,
+   * @type {Map<string, {sessionId: string, inFlightTurnId: any, turnSessionId: string, turnAccess: any, turnMode: string, workspaceRoot: string,
    *   trustSeq: number, ignoredSettings: string[], status: string, activeChildren: Set<string>, asks: any[], llm: any, pending: Map<string, {ops: any[], diff: any[], turnPaths?: string[]}>, pendingSeq: number,
    *   ready: boolean, painting: any, untold: Map<string, any[]>, opening: any}>}
    */
@@ -25,6 +25,9 @@
         // The session the running turn belongs to. The person can open another
         // chat meanwhile, so it is not always sessionId, the one on screen.
         turnSessionId: "",
+        // What that turn may do, and the mode it runs in; see noteTurnAccess.
+        turnAccess: null,
+        turnMode: "",
         workspaceRoot: "",
         // The core has given this connection its session: a turn can be sent.
         ready: false,
@@ -290,6 +293,7 @@
       st.ready = true;
       // The core on this connection may not be the one that lacked a method.
       settingsMissing.delete(projectId);
+      composerMenus?.connected(projectId);
       const reopened = Boolean(wanted) && st.sessionId === wanted;
       // Not awaited: the pill and the gauge fill in from the core's answer
       // when it comes, and the transcript does not wait for them.
@@ -417,6 +421,7 @@
     const sessionId = st.sessionId;
     const paint = {};
     st.painting = paint;
+    postTurnAccess();
     const pendingSeq = st.pendingSeq;
     let view = o.view || null;
     let failure = "";
@@ -436,7 +441,7 @@
     }
     const running = turnRunsIn(projectId, sessionId);
     if (running) {
-      toRenderer({ type: "turnInFlight", inFlight: true, fullAccess: st.turnFullAccess === true });
+      toRenderer({ type: "turnInFlight", inFlight: true });
     }
     if (failure) {
       if (o.onError) {
@@ -511,6 +516,8 @@
     // An open menu is about the project that is leaving.
     composerMenus?.close();
     currentProjectId = projectId;
+    // Before anything is drawn or read: which turn is this chat's has changed.
+    postTurnAccess();
     const st = projectState(projectId);
     const conn = connFor(projectId);
     setActiveConn(conn);
@@ -641,6 +648,16 @@
     }
   }
 
+  /** @param {string} projectId @param {string} sessionId */
+  function stopTurn(projectId, sessionId) {
+    if (!turnRunsIn(projectId, sessionId)) return;
+    const st = projectState(projectId);
+    // What the person sent during the turn goes back into the composer
+    // rather than out as a turn they just stopped (62-send-queue.js).
+    st.stopRequested = true;
+    connFor(projectId)?.notify("$/cancelRequest", { id: st.inFlightTurnId });
+  }
+
   /** @param {any} msg */
   function dispatchToCore(msg) {
     switch (msg.type) {
@@ -657,13 +674,8 @@
 
       case "cancelTurn":
         // Stop is the button of the chat on screen: another chat's turn is
-        // stopped from that chat.
-        if (turnRunsIn(currentProjectId, current().sessionId)) {
-          // What the person sent during the turn goes back into the composer
-          // rather than out as a turn they just stopped (62-send-queue.js).
-          current().stopRequested = true;
-          wsNotify("$/cancelRequest", { id: current().inFlightTurnId });
-        }
+        // stopped from that chat, or by its name in the access menu.
+        stopTurn(msg.projectId || currentProjectId, msg.sessionId || current().sessionId);
         return;
 
       case "newSession":
@@ -671,7 +683,8 @@
         return;
 
       case "openSession":
-        void startSession(msg.sessionId);
+        if (msg.projectId) void openSessionRow(msg.projectId, msg.sessionId);
+        else void startSession(msg.sessionId);
         return;
 
       case "closeSession":
@@ -830,8 +843,7 @@
       toRenderer({ type: "userEcho", echoId, text: msg.text || "", files: files.length ? files : undefined });
       toRenderer({ type: "turnStart" });
     }
-    st.turnFullAccess = msg.allowExec === true;
-    toRenderer({ type: "turnInFlight", inFlight: true, fullAccess: st.turnFullAccess });
+    toRenderer({ type: "turnInFlight", inFlight: true });
     st.status = "working";
     renderProjects();
 
@@ -844,7 +856,7 @@
     const conn = connFor(projectId);
     // What this turn may do to our own browser, remembered on this side too:
     // the core checks it, and so does the window that owns the browser.
-    browserAgentSet({
+    browserAgentSet(projectId, {
       drive: msg.allowBrowser === true && msg.allowBrowserDrive === true,
       eval: msg.allowBrowser === true && msg.allowBrowserEval === true,
     });
@@ -888,6 +900,7 @@
     });
     st.inFlightTurnId = turn.id;
     st.turnSessionId = sessionId;
+    noteTurnAccess(projectId, msg);
     // Whether the person still looks at the chat this turn runs in. Another
     // project, or another chat of this one, must get neither its error bubble
     // nor its turnComplete.
@@ -923,6 +936,7 @@
       browserTurnOver(projectId);
       st.activeChildren.clear();
       st.turnSessionId = "";
+      postTurnAccess();
       // A turn stopped while it waited on the person ends with no step "done"
       // to take its prompt down, and an answer to it would go nowhere.
       dropTurnAsk(projectId, sessionId);

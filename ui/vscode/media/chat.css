@@ -2518,14 +2518,29 @@ body {
   white-space: normal;
 }
 
-.access-held:not(.hidden) {
+.access-held-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   color: var(--warning);
 }
-.access-held-stop {
+.access-held-row span {
+  flex: 1 1 120px;
+  overflow-wrap: anywhere;
+}
+/* The control says what the next message may do; something running has more. */
+#access-btn[data-held="mark"] .access-icon {
+  color: var(--warning);
+}
+@media (max-width: 500px) {
+  #access-btn[data-held="turn"] #access-label {
+    display: none;
+  }
+}
+.access-held-stop,
+.access-held-go {
   flex: none;
   padding: 2px 8px;
   border: 1px solid var(--border);

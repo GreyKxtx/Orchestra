@@ -17,6 +17,7 @@ import type {
   PendingOpsPayload,
   PermissionRequestPayload,
   QuestionItemPayload,
+  TurnAccess,
   TurnUsagePayload,
   WebviewToHost,
   WorkflowStagePayload,
@@ -91,8 +92,8 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
   private readonly sendQueue: PendingSend[] = [];
   /** The access menu as it was last heard of; undefined before that. */
   private access: Access | undefined;
-  /** The running turn was sent with full access, and keeps it to its end. */
-  private turnFullAccess = false;
+  /** What the running turn was sent with; its chat is turnSessionId. */
+  private turnAccess: Omit<TurnAccess, "sessionId" | "title" | "here"> | undefined;
   private sendInFlight = false;
   /** Poll timer while a detached background core finishes a turn on the active session. */
   private externalTurnTimer: NodeJS.Timeout | undefined;
@@ -652,6 +653,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
       sessionCost: view.costUSD,
     });
     this.post({ type: "status", status: "ready" });
+    this.postTurnAccess();
     const healthRaw = health.raw as { lsp_status?: string } | undefined;
     this.post({
       type: "healthStatus",
@@ -683,7 +685,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
     void this.refreshTrajectory(view.sessionId);
     this.post({ type: "stepUsage", usage: restoredUsage(view.uiMessages) });
     if (this.turnSessionId === id) {
-      this.post({ type: "turnInFlight", fullAccess: this.turnFullAccess });
+      this.post({ type: "turnInFlight" });
     }
     if (turn) {
       if (asked < 0) {
@@ -860,6 +862,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
     }
     this.tabs = { type: "sessionTabs", activeId, tabs };
     this.postTabs();
+    this.postTurnAccess(); // the turn may have named its chat
   }
 
   /** The tab strip, with a mark on the chats that wait for the person. */
@@ -1135,11 +1138,14 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
           return;
         }
         case "cancelTurn": {
-          const sid = this.openChat();
-          this.clearSendQueue(sid);
-          if (this.turnSessionId && this.turnSessionId !== sid) {
-            return; // another chat's turn is not this composer's to stop
+          const sid = msg.sessionId || this.openChat();
+          // Another chat's turn is stopped only by its name, and only while it
+          // runs. With none of ours running, the open chat's may still go on in
+          // the core.
+          if (this.turnSessionId !== sid && (this.turnSessionId || msg.sessionId)) {
+            return;
           }
+          this.returnQueued(sid);
           this.turnStopped = true;
           try {
             // The turn says that it was stopped as it ends (runSendTurn).
@@ -1378,6 +1384,20 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
     }
   }
 
+  /** What waited behind a stopped turn goes back into the field it was typed in. */
+  private returnQueued(sessionId: string): void {
+    const waiting = this.sendQueue.filter((q) => q.sessionId === sessionId);
+    if (waiting.length === 0) {
+      return;
+    }
+    this.clearSendQueue(sessionId);
+    this.tell(sessionId, {
+      type: "restoreDraft",
+      text: waiting.map((q) => q.text).filter(Boolean).join("\n\n"),
+      files: waiting.flatMap((q) => q.files ?? []),
+    });
+  }
+
   /** Drop what waits to be sent in one chat; the other chats' messages stay. */
   private clearSendQueue(sessionId: string): void {
     const kept = this.sendQueue.filter((q) => q.sessionId !== sessionId);
@@ -1401,6 +1421,17 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
     const run = this.turnRun;
     await this.session.cancelTurn(sessionId);
     await run;
+  }
+
+  /** The access menu says what a turn keeps, also one in a chat that is not open. */
+  private postTurnAccess(): void {
+    const sessionId = this.turnSessionId;
+    const turns: TurnAccess[] = [];
+    if (this.turnAccess && sessionId) {
+      const title = this.tabs?.tabs.find((s) => s.id === sessionId)?.title || "New chat";
+      turns.push({ sessionId, title, here: this.openChat() === sessionId, ...this.turnAccess });
+    }
+    this.post({ type: "turnAccess", turns });
   }
 
   private queuePreview(item: PendingSend): string {
@@ -1519,8 +1550,14 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
     const turn = new TurnRecord({ text: userText, files: echoFiles });
     this.turn = turn;
     this.flushText(false);
-    this.turnFullAccess = item.allowExec === true;
-    show({ type: "turnStart", fullAccess: this.turnFullAccess });
+    this.turnAccess = {
+      allowExec: item.allowExec === true,
+      allowBrowser: item.allowBrowser === true,
+      allowBrowserDrive: item.allowBrowserDrive === true,
+      allowBrowserEval: item.allowBrowserEval === true,
+    };
+    this.postTurnAccess();
+    show({ type: "turnStart" });
     show(turn.echo());
     show({ type: "status", status: "running" });
     let ok = true;
@@ -1587,6 +1624,8 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
     this.endedTurnId = turn.turnId;
     this.turn = undefined;
     this.turnSessionId = "";
+    this.turnAccess = undefined;
+    this.postTurnAccess();
     show({ type: "turnComplete", ok, queuedNext: this.sendQueue[0]?.sessionId === sid });
     if (this.session.getSessionId() === sid) {
       if (this.painting) {

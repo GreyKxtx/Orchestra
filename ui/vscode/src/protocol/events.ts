@@ -208,6 +208,19 @@ export interface QueuedSendPreview {
   fileCount?: number;
 }
 
+/** What a running turn was sent with, and keeps to its end. */
+export interface TurnAccess {
+  sessionId: string;
+  projectId?: string;
+  title: string;
+  /** Its chat is the one on screen. */
+  here: boolean;
+  allowExec: boolean;
+  allowBrowser: boolean;
+  allowBrowserDrive: boolean;
+  allowBrowserEval: boolean;
+}
+
 /** Extension → Webview */
 export type HostToWebview =
   | { type: "status"; status: ConnectionStatus; detail?: string }
@@ -337,7 +350,7 @@ export type HostToWebview =
       taskId?: string;
     }
   /** A turn is still running — re-arm the busy UI after a webview reload. */
-  | { type: "turnInFlight"; fullAccess?: boolean }
+  | { type: "turnInFlight" }
   | { type: "turnUsage"; usage: TurnUsagePayload; sessionCost?: number }
   | { type: "credits"; supported: boolean; provider?: string; balance?: number }
   | {
@@ -382,8 +395,9 @@ export type HostToWebview =
   /** Nobody waits for the answer any more: the turn that asked was stopped. */
   | { type: "asksDropped" }
   | { type: "error"; message: string }
-  /** fullAccess: what the turn was sent with, and keeps to its end. */
-  | { type: "turnStart"; fullAccess?: boolean }
+  | { type: "turnStart" }
+  /** The turns running now, in whichever chat: said when one starts or ends, and when another chat is opened. */
+  | { type: "turnAccess"; turns: TurnAccess[] }
   | { type: "turnComplete"; ok: boolean; queuedNext?: boolean }
   | { type: "queueUpdate"; items: QueuedSendPreview[] }
   | {
@@ -419,7 +433,8 @@ export type WebviewToHost =
   | { type: "attach" }
   | { type: "listSessions" }
   | { type: "newSession" }
-  | { type: "openSession"; sessionId: string }
+  /** projectId: the browser client's, whose window holds several projects. */
+  | { type: "openSession"; sessionId: string; projectId?: string }
   | { type: "closeSession"; sessionId: string }
   | { type: "deleteSession"; sessionId: string }
   | { type: "listModels" }
@@ -446,7 +461,8 @@ export type WebviewToHost =
   | { type: "compactSession"; query?: string }
   | { type: "slashCommand"; cmd: string; arg?: string }
   | { type: "cancelQueuedSend"; id: string }
-  | { type: "cancelTurn" }
+  /** The open chat's turn, or the one named. */
+  | { type: "cancelTurn"; sessionId?: string; projectId?: string }
   | { type: "openFile"; path: string; focus?: boolean }
   | { type: "previewAttachment"; path: string; name?: string; kind?: string; focus?: boolean }
   | { type: "attachBytes"; name: string; mime?: string; dataBase64: string }

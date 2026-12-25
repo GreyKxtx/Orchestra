@@ -30,7 +30,6 @@
       contextBtn.dataset.full = String(known && share >= 85);
       // Read aloud also where a narrow row leaves only the icon.
       modeBtn?.setAttribute("aria-label", `${i18n("mode.menu")}: ${i18n("mode.name." + modeId)}`);
-      accessBtn?.setAttribute("aria-label", `${i18n("access.section")}: ${i18n(accessHeldByTurn() ? "access.held" : currentAccess().labelKey)}`);
       contextBtn.setAttribute("aria-label", contextBtn.title);
       const llm = peekProjectState(currentProjectId)?.llm;
       const key = modeId === "orchestra" || !currentModel ? "" : (llm && llm.provider) || "";
@@ -257,12 +256,18 @@
         if (asking) return drawQuestion();
         node.setAttribute("role", "menu");
         fill(node, [
-          ...(accessHeldByTurn()
-            ? [{
-                key: "held", cls: "cp-held", text: i18n("access.held"),
-                buttons: [{ key: "stop", cls: "cp-btn", text: i18n("composer.stop"), run: () => host.postMessage({ type: "cancelTurn" }) }],
-              }]
-            : []),
+          ...heldTurns().map((t) => {
+            const at = { projectId: t.projectId, sessionId: t.sessionId };
+            const stop = { key: "stop", cls: "cp-btn", text: i18n("composer.stop"), run: () => host.postMessage({ type: "cancelTurn", ...at }) };
+            const go = {
+              key: "go", cls: "cp-btn", text: i18n("access.held.go"),
+              run: () => {
+                shown?.close();
+                host.postMessage({ type: "openSession", ...at });
+              },
+            };
+            return { key: `held:${t.here}:${t.projectId}:${t.sessionId}`, cls: "cp-held", text: heldText(t), buttons: t.here ? [stop] : [go, stop] };
+          }),
           heading("access", i18n("access.menu_title")),
           ...ACCESS_MODES.map((m) => ({
             key: m.id, icon: m.icon, text: i18n(m.labelKey), about: i18n(m.hintKey), on: accessId === m.id, role: "menuitemradio",
@@ -275,8 +280,8 @@
                 return;
               }
               chooseAccess(m.id);
-              // It stays to say what the running turn still has.
-              if (!accessHeldByTurn()) settle();
+              // It stays to say what a running turn still has.
+              if (!heldTurns().length) settle();
             },
           })),
           rule("browser"),
@@ -461,6 +466,10 @@
       close() {
         picker.close();
         shown?.close();
+      },
+      /** @param {string} projectId its connection is back */
+      connected(projectId) {
+        picker.reread(projectId);
       },
     };
     drawRow();
