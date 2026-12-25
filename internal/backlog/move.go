@@ -152,8 +152,8 @@ func SuggestDir(root string) string {
 // any moment they are all where the saved setting says. Foreign files stay.
 // A name that is taken in the new place is fs.ErrExist, before anything is
 // copied. An error of save leaves everything as it was, unless the setting names
-// the new place all the same: then the tasks stay there. After ErrLeftBehind
-// the move is made.
+// the new place all the same: then the move is made, and moved is not 0 beside
+// the error. After ErrLeftBehind the move is made too.
 //
 // save runs under the store's locks: it must not change tasks, and a List in it
 // waits its time out first. After it Options.Dir has to answer with the new
@@ -194,7 +194,8 @@ func (s *Store) Move(to string, save func() error) (moved int, err error) {
 		case err != nil:
 			return 0, fmt.Errorf("%w; the tasks are in both folders, because the setting cannot be read: %w", saveErr, err)
 		}
-		return copied, fmt.Errorf("%w, all of them, though the setting is saved: %w", ErrLeftBehind, saveErr)
+		saveErr = fmt.Errorf("the tasks have moved and the setting is saved, but saving it gave an error: %w", saveErr)
+		return copied, errors.Join(s.removeOld(from, files), saveErr)
 	}
 	if err != nil {
 		// Which folder is the one now cannot be told, so both keep the tasks.

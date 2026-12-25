@@ -790,13 +790,24 @@ func TestStore_Move(t *testing.T) {
 		root, dir, s, files := setup(t)
 		cause := errors.New("late")
 		n, err := s.Move("tasks", func() error { return errors.Join(dir.set("tasks")(), cause) })
-		if n != 3 || !errors.Is(err, ErrLeftBehind) || !errors.Is(err, cause) {
-			t.Errorf("Move = %d, %v, want ErrLeftBehind and the cause", n, err)
+		if n != 3 || errors.Is(err, ErrLeftBehind) || !errors.Is(err, cause) {
+			t.Errorf("Move = %d, %v, want the cause alone", n, err)
 		}
 		holds(t, root, "tasks", files)
-		holds(t, root, LocalDir, files)
+		holds(t, root, LocalDir, nil)
 		if got := len(list(t, s).Tasks); got != 3 {
 			t.Errorf("%d tasks where the setting says", got)
+		}
+	})
+	t.Run("an error, the setting saved, and a file written to meanwhile", func(t *testing.T) {
+		root, dir, s, _ := setup(t)
+		cause := errors.New("late")
+		n, err := s.Move("tasks", func() error {
+			put(t, root, LocalDir+"/ORC-1.md", "mine")
+			return errors.Join(dir.set("tasks")(), cause)
+		})
+		if n != 3 || !errors.Is(err, ErrLeftBehind) || !errors.Is(err, cause) || !strings.Contains(err.Error(), "ORC-1.md") {
+			t.Errorf("Move = %d, %v, want ErrLeftBehind with the file, and the cause", n, err)
 		}
 	})
 	t.Run("an error, and the setting cannot be read", func(t *testing.T) {
