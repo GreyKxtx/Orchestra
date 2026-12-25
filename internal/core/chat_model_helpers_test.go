@@ -531,3 +531,95 @@ func TestProviderSwitched_PickedAgain(t *testing.T) {
 		}
 	}
 }
+
+// The address a chat keeps is the last one that was asked with the person's
+// word for it, not the one of the first pick for ever.
+func TestChatModel_TheAddressItKeeps(t *testing.T) {
+	a, b := newProvider(t, nil), newProvider(t, nil)
+	project := func(p *provider) string {
+		return fmt.Sprintf("llm: {provider: vllm, api_base: %q, model: ma}\n", p.base())
+	}
+	start := func(t *testing.T) (c *Core, path, id string) {
+		t.Helper()
+		c, path = servedCore(t, "", project(a), false)
+		id = startSession(t, c)
+		msg{model: word("m2")}.must(t, c, id)
+		return c, path, id
+	}
+	toB := configureLLM(RuntimeConfigureLLMParams{APIBase: b.base(), Provider: "vllm", Model: "ma"})
+
+	t.Run("the project moves it back", func(t *testing.T) {
+		c, path, id := start(t)
+		if err := toB(c); err != nil {
+			t.Fatal(err)
+		}
+		msg{}.must(t, c, id)
+		_ = c.Close()
+		put(t, path, quiet+project(a))
+		c = reopen(t, filepath.Dir(path))
+		a.chats()
+		b.chats()
+		refused(t, c, id, msg{}, "address")
+		if got, other := a.chats(), b.chats(); len(got)+len(other) != 0 {
+			t.Fatalf("asked %+v %+v", got, other)
+		}
+	})
+	t.Run("another setting is pulled", func(t *testing.T) {
+		c, path, id := start(t)
+		if err := toB(c); err != nil {
+			t.Fatal(err)
+		}
+		msg{}.must(t, c, id)
+		_ = c.Close()
+		put(t, path, text(t, path)+"\nhooks: {enabled: true}\n")
+		c = reopen(t, filepath.Dir(path))
+		b.chats()
+		msg{}.must(t, c, id)
+		if got := modelsOf(b.chats()); got != "m2" {
+			t.Fatalf("asked for %q", got)
+		}
+	})
+	t.Run("a choice from before addresses were kept", func(t *testing.T) {
+		c, path, id := start(t)
+		sess, err := c.sessions.GetOrLoad(c.workspaceRoot, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sess.Lock()
+		choice := sess.ModelChoice()
+		choice.Address = ""
+		sess.SetModelChoice(choice)
+		sess.Unlock()
+		msg{}.must(t, c, id)
+		_ = c.Close()
+		put(t, path, quiet+project(b))
+		c = reopen(t, filepath.Dir(path))
+		a.chats()
+		b.chats()
+		refused(t, c, id, msg{}, "address")
+	})
+}
+
+// A turn refused for its fallback says, as every failed turn does, that it can
+// be resumed: its message is in the chat already.
+func TestChatFallback_TheRefusedTurnCanBeResumed(t *testing.T) {
+	theirs := newProvider(t, nil)
+	c, _ := servedCore(t, fmt.Sprintf("providers:\n  lab: {api_base: %q, model: mb}\n", down),
+		fmt.Sprintf("llm: {provider: vllm, api_base: %q, model: ma, fallback_provider: shop}\nproviders:\n  shop: {api_base: %q, model: ms}\n", theirs.base(), theirs.base()), false)
+	id := startSession(t, c)
+	resumable := false // data.can_resume, which the RPC layer adds to the rest
+	_, err := c.SessionMessage(context.Background(), SessionMessageParams{SessionID: id, Content: "hello", Mode: "build", Provider: word("lab"),
+		OnFailure: func(can bool) { resumable = can }})
+	wantsTrust(t, "refused", err, "lab", "shop")
+	if !resumable {
+		t.Fatal("it cannot be resumed")
+	}
+	trust(t, c)
+	theirs.chats()
+	if _, err := c.SessionMessage(context.Background(), SessionMessageParams{SessionID: id, Resume: "last"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := modelsOf(theirs.chats()); got != "ms" {
+		t.Fatalf("resumed on %q", got)
+	}
+}

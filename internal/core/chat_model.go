@@ -101,7 +101,7 @@ type chatModel struct {
 }
 
 // chosenModel is the choice a chat has after a message that says p: what is
-// absent stays. The provider and the model are one choice: either of them empty
+// absent stays, unless the provider may no longer be asked. The provider and the model are one choice: either of them empty
 // with nothing beside it takes both away. The effort is another.
 func (c *Core) chosenModel(has sessionfile.ModelChoice, p SessionMessageParams) (sessionfile.ModelChoice, error) {
 	if p.ReasoningEffort != nil {
@@ -112,6 +112,16 @@ func (c *Core) chosenModel(has sessionfile.ModelChoice, p SessionMessageParams) 
 		has.ReasoningEffort = effort
 	}
 	if p.Provider == nil && p.Model == nil {
+		if has.Provider == "" && has.Model == "" {
+			return has, nil
+		}
+		// The address goes on with the ones the person has given the provider
+		// since: from here on, only another change by the project is news.
+		cfg, _, err := chatConfig(c.cfg.Project(), has)
+		if err != nil {
+			return has, err
+		}
+		has.Address = config.AddressMark(has.Provider, cfg.LLM.APIBase)
 		return has, nil
 	}
 	var provider, model string
