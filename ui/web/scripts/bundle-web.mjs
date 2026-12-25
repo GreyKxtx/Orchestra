@@ -74,6 +74,9 @@ const order = [
   [webDir, "62-send-queue.js"],
   [webDir, "63-composer-menus.js"],
   [webDir, "65-browser-panel.js"],
+  // Before 70, which registers the map's tab as it loads: one remembered as
+  // open is mounted at once.
+  [webDir, "71-map-model.js"],
   [webDir, "69-graph-check.js"],
   [webDir, "70-graph.js"],
   [webDir, "75-turn-rail.js"],
