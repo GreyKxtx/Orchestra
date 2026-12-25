@@ -298,6 +298,8 @@ lsp:
     - language: zz
       extensions: [".zz"]
       command: ["orchestra-test-no-such-server"]
+      env: {ZZ_FLAGS: "-x"}
+      init_options: {deep: true}
 `
 	for name, text := range map[string]string{".orchestra.yml": cfg, "a.zz": "x"} {
 		if err := os.WriteFile(filepath.Join(root, name), []byte(text), 0o644); err != nil {
@@ -314,15 +316,24 @@ lsp:
 		_, err := c.tools.LSPDiagnostics(context.Background(), tools.LSPDiagnosticsRequest{Path: "a.zz"})
 		return err == nil || !strings.Contains(err.Error(), "configured")
 	}
-	if hasServer() {
+	// What a server is started with is as much the machine's as its command.
+	hasOptions := func() bool {
+		for _, s := range c.tools.Settings().LSP.Servers {
+			if len(s.Env) != 0 || len(s.InitOptions) != 0 {
+				return true
+			}
+		}
+		return false
+	}
+	if hasServer() || hasOptions() {
 		t.Fatal("an untrusted project brought its server")
 	}
 	for _, revoke := range []bool{false, true} {
 		if _, err := c.WorkspaceTrust(context.Background(), WorkspaceTrustParams{Revoke: revoke}); err != nil {
 			t.Fatal(err)
 		}
-		if hasServer() == revoke {
-			t.Errorf("revoke %v: the server is there: %v", revoke, hasServer())
+		if hasServer() == revoke || hasOptions() == revoke {
+			t.Errorf("revoke %v: the server is there: %v, its environment and options: %v", revoke, hasServer(), hasOptions())
 		}
 	}
 }

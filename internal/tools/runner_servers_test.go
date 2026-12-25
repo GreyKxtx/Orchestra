@@ -3,6 +3,7 @@ package tools
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 
@@ -80,5 +81,27 @@ func TestSetIndexRuntime_NoneAreTheDefaults(t *testing.T) {
 	r.SetIndexRuntime([]string{"only"}, config.EmbedConfig{})
 	if got := r.navClient().ExcludeDirs; len(got) != 1 || got[0] != "only" {
 		t.Errorf("got %q", got)
+	}
+}
+
+// What the person set for a server goes to its start, also in a project whose
+// languages bring servers of their own.
+func TestLanguageServers_KeepEnvAndInitOptions(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "go.mod"), []byte("module m\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	want := config.LSPServerConfig{
+		Language: "go", Extensions: []string{".go"}, Command: []string{"my-gopls"},
+		Env: map[string]string{"GOFLAGS": "-tags=x"}, InitOptions: map[string]any{"staticcheck": true},
+	}
+	got := mergeLSPConfig(root, config.LSPConfig{Servers: []config.LSPServerConfig{want}}).Servers
+	if len(got) != 1 || !reflect.DeepEqual(config.LSPServerConfig(got[0]), want) {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+	for _, s := range mergeLSPConfig(root, config.LSPConfig{}).Servers {
+		if len(s.Env) != 0 || len(s.InitOptions) != 0 {
+			t.Errorf("a server nobody configured has %+v", s)
+		}
 	}
 }

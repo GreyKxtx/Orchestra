@@ -174,13 +174,8 @@ func InspectConfigured(servers []ConfiguredServer) []ServerStatus {
 	return out
 }
 
-// ConfiguredServer is a minimal view of yaml lsp.servers[] (avoids config import).
-type ConfiguredServer struct {
-	Language   string
-	Extensions []string
-	Command    []string
-	Disabled   bool
-}
+// ConfiguredServer is one of yaml lsp.servers[] (avoids config import).
+type ConfiguredServer = ServerSpec
 
 func checkRuntime(e registry.Entry) (ok bool, msg string) {
 	switch e.ID {

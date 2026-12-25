@@ -174,21 +174,13 @@ func printLSPStatus(w io.Writer, cfg *config.ProjectConfig, doctor bool) error {
 	}
 
 	// Effective = yaml ∪ detect (same merge runtime uses).
-	cfgSpecs := make([]provision.ServerSpec, 0, len(configured))
-	for _, s := range configured {
-		cfgSpecs = append(cfgSpecs, provision.ServerSpec(s))
-	}
-	merged := provision.MergeServersForWorkspace(cfgSpecs, cwd)
+	merged := provision.MergeServersForWorkspace(configured, cwd)
 	fmt.Fprintln(w, "Effective (runtime merge):")
 	if len(merged) == 0 {
 		fmt.Fprintln(w, "  (none)")
 		fmt.Fprintln(w)
 	} else {
-		eff := make([]provision.ConfiguredServer, 0, len(merged))
-		for _, s := range merged {
-			eff = append(eff, provision.ConfiguredServer(s))
-		}
-		for _, st := range provision.InspectConfigured(eff) {
+		for _, st := range provision.InspectConfigured(merged) {
 			printServerStatus(w, st, doctor)
 		}
 	}

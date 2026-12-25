@@ -8,10 +8,12 @@ import (
 
 // ServerSpec is a config-shaped LSP server (mirrors lsp.LSPServerConfig without importing lsp).
 type ServerSpec struct {
-	Language   string
-	Extensions []string
-	Command    []string
-	Disabled   bool
+	Language    string
+	Extensions  []string
+	Command     []string
+	Env         map[string]string
+	Disabled    bool
+	InitOptions map[string]any
 }
 
 // SpecFromEntry builds a default server command from a registry recipe.

@@ -304,22 +304,12 @@ func mergeLSPConfig(workspaceRoot string, c config.LSPConfig) lsp.LSPConfig {
 	}
 	configured := make([]provision.ServerSpec, 0, len(base.Servers))
 	for _, s := range base.Servers {
-		configured = append(configured, provision.ServerSpec{
-			Language:   s.Language,
-			Extensions: s.Extensions,
-			Command:    s.Command,
-			Disabled:   s.Disabled,
-		})
+		configured = append(configured, provision.ServerSpec(s))
 	}
 	merged := provision.MergeServersForWorkspace(configured, workspaceRoot)
 	out := make([]lsp.LSPServerConfig, 0, len(merged))
 	for _, s := range merged {
-		out = append(out, lsp.LSPServerConfig{
-			Language:   s.Language,
-			Extensions: s.Extensions,
-			Command:    s.Command,
-			Disabled:   s.Disabled,
-		})
+		out = append(out, lsp.LSPServerConfig(s))
 	}
 	base.Servers = out
 	return base
