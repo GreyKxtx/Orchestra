@@ -222,6 +222,7 @@ func (s *Store) Restore(ctx context.Context, p Plan, digest string, conversation
 	if err != nil {
 		return Result{}, err
 	}
+	s.settleAside(sess)
 	fresh, seqs, err := s.plan(ctx, sess, p.Session, p.Turns)
 	if err != nil {
 		return Result{}, err
@@ -263,7 +264,7 @@ func (s *Store) Restore(ctx context.Context, p Plan, digest string, conversation
 
 	res := Result{ID: rw.ID, Skipped: skipped}
 	var paths []string
-	for _, it := range rw.Items {
+	for n, it := range rw.Items {
 		if it.Same {
 			paths = append(paths, it.Path)
 			continue
@@ -271,7 +272,7 @@ func (s *Store) Restore(ctx context.Context, p Plan, digest string, conversation
 		if err := s.pause(ctx, it.Path); err != nil {
 			return res, err
 		}
-		if out := s.replace(it.Path, it.Now, it.Then); out.Verdict == VerdictRestore {
+		if out := s.replace(sess, rw, n, false); out.Verdict == VerdictRestore {
 			res.Restored = append(res.Restored, it.Path)
 			paths = append(paths, it.Path)
 		} else {
@@ -361,13 +362,6 @@ func (s *Store) pause(ctx context.Context, path string) error {
 	return nil
 }
 
-var (
-	errMoved    = errors.New("the folder leads elsewhere")
-	errThere    = errors.New("the file is what it should be")
-	errChanged  = errors.New("the file changed")
-	errReadOnly = errors.New("the file is read-only")
-)
-
 // readStill is readState with one more look after the reading: what was written
 // while a large file was read and hashed is noticed too. false: the file is
 // being written right now.
@@ -386,65 +380,6 @@ func (s *Store) readStill(abs string) (State, bool) {
 	}
 	st, _ := s.readState(abs)
 	return st, false
-}
-
-// replace makes the file to, if it is from at this very moment: that is looked
-// at again before every attempt, and a file that stays busy is left as it is.
-// The verdict is VerdictRestore when the file holds to in the end.
-func (s *Store) replace(path string, from, to State) Item {
-	it := Item{Path: path, Then: to}
-	var abs string
-	check := func() error {
-		at, ok := s.sameFile(path)
-		if !ok || abs != "" && at != abs {
-			return errMoved
-		}
-		abs = at
-		var still bool
-		it.Now, still = s.readStill(abs)
-		switch {
-		case !still:
-			return errChanged
-		case same(it.Now, to):
-			return errThere
-		case !same(it.Now, from):
-			return errChanged
-		case isReadOnly(it.Now, from, to):
-			return errReadOnly
-		}
-		return nil
-	}
-	err := check() // before anything is written beside it
-	if err == nil && to.Absent {
-		err = fsutil.RemoveFileIf(abs, check)
-	} else if err == nil {
-		body, lost := s.readBlob(to.Hash)
-		if lost != nil {
-			it.Verdict, it.Reason = VerdictCannot, reasonLost
-			return it
-		}
-		mode := os.FileMode(to.Mode).Perm()
-		if !from.Absent && it.Now.Mode != from.Mode {
-			mode = os.FileMode(it.Now.Mode).Perm() // somebody's, since the list
-		}
-		if mode == 0 {
-			mode = 0o644
-		}
-		err = fsutil.AtomicWriteFileIf(abs, body, mode, check)
-	}
-	switch {
-	case err == nil, errors.Is(err, errThere):
-		it.Verdict = VerdictRestore
-	case errors.Is(err, errChanged):
-		it.Verdict, it.Reason = VerdictChanged, reasonSince
-	case errors.Is(err, errMoved):
-		it.Verdict, it.Reason = VerdictCannot, reasonOutside
-	case errors.Is(err, errReadOnly):
-		it.Verdict, it.Reason = VerdictCannot, reasonReadOnly
-	default:
-		it.Verdict, it.Reason = VerdictCannot, reasonWrite
-	}
-	return it
 }
 
 // Undo takes the chat's last rewind back, finished or not, and gives the
@@ -480,15 +415,16 @@ func (s *Store) Undo(ctx context.Context, session, id string) (Result, []byte, e
 	if err != nil {
 		return Result{}, nil, err
 	}
+	s.settleAside(sess)
 	res := Result{ID: id}
-	for _, it := range rw.Items {
+	for n, it := range rw.Items {
 		if it.Same || rw.done && !rw.paths[pathKey(it.Path)] {
 			continue // the rewind did not write it
 		}
 		if err := s.pause(ctx, it.Path); err != nil {
 			return res, nil, err
 		}
-		out := s.replace(it.Path, it.Then, it.Now)
+		out := s.replace(sess, rw, n, true)
 		switch {
 		case out.Verdict != VerdictRestore:
 			res.Skipped = append(res.Skipped, out)

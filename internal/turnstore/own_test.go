@@ -13,7 +13,7 @@ import (
 func TestStore_LinkInItsOwnPathIsRefused(t *testing.T) {
 	const theirs = "a line\na line without an end"
 	for _, inside := range []bool{false, true} {
-		for _, link := range []string{".orchestra", ".orchestra/turns", ".orchestra/turns/blobs", ".orchestra/turns/chat"} {
+		for _, link := range []string{".orchestra", ".orchestra/turns", ".orchestra/turns/blobs", ".orchestra/turns/aside", ".orchestra/turns/saved", ".orchestra/turns/chat"} {
 			name := "outside " + link
 			if inside {
 				name = "inside " + link

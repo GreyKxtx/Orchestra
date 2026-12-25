@@ -3,6 +3,7 @@ package turnstore
 import (
 	"context"
 	"os"
+	"os/exec"
 	"testing"
 	"time"
 
@@ -124,4 +125,84 @@ func TestRestore_ReadOnlyFileThatWasDeleted(t *testing.T) {
 		t.Fatalf("%+v, %v", back, err)
 	}
 	p.wantGone("a")
+}
+
+func access(t *testing.T, path string) string {
+	t.Helper()
+	sd, err := windows.GetNamedSecurityInfo(path, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sd.String()
+}
+
+// Access rights and attributes a file was given stay with it, and a file that
+// is made again has those its folder gives.
+func TestRestore_KeepsAccessRights(t *testing.T) {
+	p := newProject(t, Limits{})
+	p.put("dir/a", "A")
+	p.put("dir/deleted", "A")
+	icacls := func(rel string, args ...string) {
+		t.Helper()
+		if out, err := exec.Command("icacls", append([]string{p.abs(rel)}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("icacls: %v\n%s", err, out)
+		}
+	}
+	icacls("dir", "/grant", "*S-1-5-32-546:(OI)(CI)(R)") // the guests, inherited
+	icacls("dir/a", "/grant", "*S-1-5-32-545:(X)")       // this file alone
+	p.start("chat", "t1", "")
+	p.put("dir/plain", "")
+	folders := access(t, p.abs("dir/plain"))
+	// As a program that saves in place, so that the rights are still there.
+	p.write("chat", "t1", "dir/a", "B")
+	p.delete("chat", "t1", "dir/deleted")
+	name, err := windows.UTF16PtrFromString(p.abs("dir/a"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := windows.SetFileAttributes(name, windows.FILE_ATTRIBUTE_HIDDEN); err != nil {
+		t.Fatal(err)
+	}
+	own := access(t, p.abs("dir/a"))
+	if own == folders {
+		t.Fatal("the file has no rights of its own")
+	}
+	res := p.restore(p.plan("chat", "t1"), "")
+	if len(res.Restored) != 2 {
+		t.Fatalf("%+v", res)
+	}
+	p.want("dir/a", "A")
+	if got := access(t, p.abs("dir/a")); got != own {
+		t.Errorf("replaced: %s, had %s", got, own)
+	}
+	if got := access(t, p.abs("dir/deleted")); got != folders {
+		t.Errorf("made again: %s, the folder gives %s", got, folders)
+	}
+	// A file that is put back after a late save keeps them too, and so does one
+	// that takes nothing from its folder.
+	icacls("dir/a", "/inheritance:d")
+	own = access(t, p.abs("dir/a"))
+	looks := 0
+	p.at = func(moment, path string) {
+		if looks++; moment == atChecked && path == "dir/a" && looks == 2 {
+			f, err := os.OpenFile(p.abs(path), os.O_RDWR, 0) // a hidden file is not made anew
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := f.WriteAt([]byte("a person's"), 0); err != nil {
+				t.Fatal(err)
+			}
+			_ = f.Close()
+		}
+	}
+	if back, _, err := p.Undo(context.Background(), "chat", res.ID); err != nil || verdicts(back.Skipped) != "dir/a changed since" {
+		t.Fatalf("%+v, %v", back, err)
+	}
+	p.want("dir/a", "a person's")
+	if got := access(t, p.abs("dir/a")); got != own {
+		t.Errorf("put back: %s, had %s", got, own)
+	}
+	if attrs, err := windows.GetFileAttributes(name); err != nil || attrs&windows.FILE_ATTRIBUTE_HIDDEN == 0 {
+		t.Errorf("attributes %x, %v", attrs, err)
+	}
 }

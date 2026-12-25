@@ -25,6 +25,7 @@ const (
 
 // Reasons of VerdictChanged and VerdictCannot, beside the Why of a State.
 const (
+	reasonKept      = "kept"       // changed twice while it was returned; Saved has the first text
 	reasonSince     = "since"      // changed after the last turn that is cut
 	reasonBetween   = "between"    // changed between two turns that are cut
 	reasonOtherTurn = "other_turn" // a turn that stays wrote it after one that goes
@@ -50,6 +51,9 @@ type Item struct {
 	Verdict   Verdict
 	Reason    string
 	Now, Then State
+	// Saved is a file of the project, by its path, that holds a text of this one
+	// that could not go back to its place. It is never deleted by the store.
+	Saved string
 }
 
 // Outside is what a cut turn did that no journal takes back.
@@ -122,7 +126,11 @@ func (s *Store) plan(ctx context.Context, sess *chatLog, id string, cut []string
 			if err := ctx.Err(); err != nil {
 				return Plan{}, nil, err
 			}
-			p.Items = append(p.Items, s.item(chain, gone, p.Incomplete))
+			it := s.item(chain, gone, p.Incomplete)
+			if rw := sess.top(); rw != nil {
+				it = sess.withSaved(it, rw.ID)
+			}
+			p.Items = append(p.Items, it)
 			for _, r := range chain {
 				if gone[r.Owner.Turn] {
 					seqs[key] = append(seqs[key], r.Seq)

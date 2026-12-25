@@ -23,11 +23,16 @@ import (
 const (
 	blobsDir = "blobs"
 	gapsDir  = "gaps"
+	asideDir = "aside" // files on their way out of the project or into it
+	savedDir = "saved" // texts that could not go back; never deleted
 	logName  = "log.jsonl"
 
 	defaultFileLimit  = 8 << 20
 	defaultTotalLimit = 512 << 20
 )
+
+// ownDirs are the folders of the store that are not a chat's.
+var ownDirs = []string{blobsDir, gapsDir, asideDir, savedDir}
 
 // Source is the route a change took to the disk.
 type Source string
@@ -100,6 +105,11 @@ type Store struct {
 	beforeReplace func(path string) error
 	// afterRead is called between the two looks of readStill. For tests.
 	afterRead func()
+	// at is called at the moments of a replacement where the file may change
+	// under it or the core may stop. For tests.
+	at func(moment, path string)
+	// swap is fsutil.SwapFileIf. For tests.
+	swap func(prepared, path, aside string, check func() error) (string, error)
 }
 
 // errNoJournal: nothing was ever recorded in this project.
@@ -125,7 +135,7 @@ func Open(root string, lim Limits) (*Store, error) {
 	if lim.Total <= 0 {
 		lim.Total = defaultTotalLimit
 	}
-	s := &Store{root: abs, real: real, dir: filepath.Join(real, ".orchestra", "turns"), lim: lim, sessions: map[string]*chatLog{}}
+	s := &Store{root: abs, real: real, dir: filepath.Join(real, ".orchestra", "turns"), lim: lim, sessions: map[string]*chatLog{}, swap: fsutil.SwapFileIf}
 	defer s.enter(false)()
 	if s.locked != nil {
 		// No journal yet, or one that cannot be used: each call says so itself,
@@ -147,6 +157,7 @@ func Open(root string, lim Limits) (*Store, error) {
 		sess := newChatLog(name)
 		if s.refresh(sess) == nil {
 			s.settle(sess)
+			s.settleAside(sess)
 		}
 	}
 	return s, nil
@@ -190,8 +201,8 @@ func (s *Store) lockProject(write bool) (func(), error) {
 	if err := s.checkRoot(); err != nil {
 		return nil, err
 	}
-	// With a link in the place of either, no part of the journal is used.
-	for _, folder := range []string{blobsDir, gapsDir} {
+	// With a link in the place of one of them, no part of the journal is used.
+	for _, folder := range ownDirs {
 		if _, err := s.own(ownDir, folder); errors.Is(err, errLinked) {
 			return nil, err
 		}

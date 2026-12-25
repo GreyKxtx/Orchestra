@@ -470,9 +470,9 @@ func TestRecord_TwoSessionsAtOnce(t *testing.T) {
 
 func TestStore_SessionNamesStayInTheirFolder(t *testing.T) {
 	seen := map[string]string{}
-	for _, id := range []string{"", "blobs", "gaps", "..", "a/b", `a\b`, "nul", "Chat", "chat", "a.", strings.Repeat("x", 300)} {
+	for _, id := range []string{"", "blobs", "gaps", "aside", "saved", "..", "a/b", `a\b`, "nul", "Chat", "chat", "a.", strings.Repeat("x", 300)} {
 		name := dirName(id)
-		if name == "" || name == "blobs" || name == "gaps" || strings.ContainsAny(name, `/\.`) || len(name) > 100 {
+		if name == "" || name == "blobs" || name == "gaps" || name == "aside" || name == "saved" || strings.ContainsAny(name, `/\.`) || len(name) > 100 {
 			t.Errorf("%q is kept in %q", id, name)
 		}
 		if was, dup := seen[strings.ToLower(name)]; dup {

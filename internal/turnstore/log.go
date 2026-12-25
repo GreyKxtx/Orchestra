@@ -21,8 +21,9 @@ const (
 	kindOutcome = "outcome"
 	kindVersion = "version"
 	kindOutside = "outside"
-	kindLog     = "log" // the first line: Text tells this log from another in its place
-	kindGap     = "gap" // lines were lost before this one
+	kindLog     = "log"   // the first line: Text tells this log from another in its place
+	kindSaved   = "saved" // Text is where a text of Path is kept
+	kindGap     = "gap"   // lines were lost before this one
 )
 
 // outcome is what became of a change that was about to be made.
@@ -93,10 +94,11 @@ type chatLog struct {
 	notes     map[string]Origin
 	outside   []outside
 	rewinds   []*rewind
+	saved     map[string]string // by savedKey
 }
 
 func newChatLog(name string) *chatLog {
-	return &chatLog{name: name, intents: map[int64][]*record{}, starts: map[string]start{}, notes: map[string]Origin{}}
+	return &chatLog{name: name, intents: map[int64][]*record{}, starts: map[string]start{}, notes: map[string]Origin{}, saved: map[string]string{}}
 }
 
 // load is the chat's log as it is now. The session is never nil: what could
@@ -215,6 +217,8 @@ func (sess *chatLog) apply(e entry) {
 		}
 	case kindOutside:
 		sess.outside = append(sess.outside, outside{e.Turn, e.What, e.Text})
+	case kindSaved:
+		sess.saved[savedKey(e.RewindID, e.Path)] = e.Text
 	case kindGap:
 		sess.gapAt = sess.line
 	case kindRewind, kindRewound, kindUndone, kindClosed:
@@ -334,7 +338,7 @@ func (s *Store) sessionDirs() ([]string, error) {
 	}
 	var names []string
 	for _, e := range entries {
-		if e.IsDir() && e.Name() != blobsDir && e.Name() != gapsDir {
+		if e.IsDir() && !slices.Contains(ownDirs, e.Name()) {
 			names = append(names, e.Name())
 		}
 	}
@@ -346,7 +350,7 @@ var plainName = regexp.MustCompile(`^([a-z0-9_-]{1,80}|[0-9]{8}T[0-9]{6}-[0-9a-f
 // dirName is the folder of a chat: its id, or a hash of one that is no folder
 // name everywhere. The empty id is a chat too: changes made in none.
 func dirName(id string) string {
-	if plainName.MatchString(id) && id != blobsDir && id != gapsDir && filepath.IsLocal(id) {
+	if plainName.MatchString(id) && !slices.Contains(ownDirs, id) && filepath.IsLocal(id) {
 		return id
 	}
 	sum := sha256.Sum256([]byte(id))
