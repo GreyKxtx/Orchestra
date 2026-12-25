@@ -279,7 +279,8 @@ func TestWithoutRepeats(t *testing.T) {
 	before := slices.Clone(in)
 	around := func(m llm.Message) string { return `{"note":"a hook's"}` + "\n" + m.Content + "\nmore" }
 
-	out := withoutRepeats(in, nil)
+	var kept keptInstructions
+	out := kept.withoutRepeats(in, nil)
 	want := around(reply("a", "<system-reminder>\nInstructions from ORCHESTRA.md:\nDOC\n</system-reminder>\n\n1|x"))
 	if out[3].Content != want {
 		t.Errorf("got  %s\nwant %s", out[3].Content, want)
@@ -289,7 +290,7 @@ func TestWithoutRepeats(t *testing.T) {
 			t.Errorf("message %d is changed: %s", i, out[i].Content)
 		}
 	}
-	if out = withoutRepeats(in, map[string]bool{".": true, "e": true}); out[3].Content != around(reply("a", "1|x")) || out[4].Content != reply("b", "1|y").Content {
+	if out = kept.withoutRepeats(in, map[string]bool{".": true, "e": true}); out[3].Content != around(reply("a", "1|x")) || out[4].Content != reply("b", "1|y").Content {
 		t.Errorf("got %s and %s", out[3].Content, out[4].Content)
 	}
 	for i := range in {
@@ -464,21 +465,24 @@ func TestKeptInstructions_ABlockInAnAnswer(t *testing.T) {
 	wantTimes(t, m, map[string]int{keptDoc: 1, keptLocal: 1, keptFolder: 1, "NOTED-DOC": 1, "NOTED-FOLDER": 1})
 }
 
-// A call written in the text of an answer leaves no name in the history: what
-// its read brought is not taken for present, and the document is given again.
+// A call written in the text of an answer leaves no name in the history. The
+// agent knows its reads all the same: nothing is given twice, whole or cut.
 func TestKeptInstructions_ACallInText(t *testing.T) {
-	r, names := manyFiles(t, true)
-	o := worker
-	o.MaxPromptBytes = 40000
-	m := &longModel{files: names, asText: true}
-	m.run(t, runCtx("r1", "task_1"), r, o, nil, "do the work")
-	for i, req := range m.requests[1:] {
-		if n := strings.Count(req, keptDoc); n < 1 || n > 2 {
-			t.Errorf("request %d has the document %d times", i+2, n)
-		}
-	}
-	if !strings.Contains(m.last(), keptFolder) {
-		t.Error("the last request is without the folder's rules")
+	for _, limit := range []int{20 << 20, 40000} {
+		t.Run(fmt.Sprint(limit), func(t *testing.T) {
+			r, names := manyFiles(t, true)
+			names = append(names, "e/first.go", "e/last.go")
+			o := worker
+			o.MaxPromptBytes = limit
+			m := &longModel{files: names, asText: true}
+			m.run(t, runCtx("r1", "task_1"), r, o, nil, "do the work")
+			for i, req := range m.requests[1:] {
+				if !strings.Contains(req, keptDoc) {
+					t.Errorf("request %d is without the document", i+2)
+				}
+			}
+			wantTimes(t, m, map[string]int{keptDoc: 1, keptLocal: 1, keptFolder: 1})
+		})
 	}
 }
 

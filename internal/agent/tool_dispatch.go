@@ -303,10 +303,12 @@ func (a *Agent) afterRunnerSuccess(ctx, callCtx context.Context, cb *guard.Circu
 		a.opts.AgentLogger.LogToolResult(name, len(out), dur, "", string(out))
 	}
 	a.markExploreFirstSatisfied(name)
+	content := hookRewrite + a.prepareToolHistoryContent(name, tc.Input, out)
+	a.kept.noteRead(name, content)
 	*history = append(*history, llm.Message{
 		Role:       llm.RoleTool,
 		ToolCallID: toolCallID,
-		Content:    hookRewrite + a.prepareToolHistoryContent(name, tc.Input, out),
+		Content:    content,
 	})
 
 	// Counted here, on the success path, and not where the call is dispatched:

@@ -309,6 +309,9 @@ func (a *Agent) runParallelToolBatch(ctx context.Context, cb *guard.CircuitBreak
 
 	// 4) Stitch tool replies into history in original order.
 	for i, tc := range calls {
+		if !denied[i] && !errored[i] && dupOf[i] < 0 {
+			a.kept.noteRead(tc.Name, results[i])
+		}
 		history = append(history, llm.Message{
 			Role:       llm.RoleTool,
 			ToolCallID: tc.ID,

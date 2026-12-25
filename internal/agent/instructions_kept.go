@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"slices"
 	"strings"
@@ -26,6 +27,21 @@ import (
 type keptInstructions struct {
 	lead   map[string]string // the document's parts for the leading message, read once
 	tooBig map[string]bool   // left out of a request, and said so
+	// The read answers of this Run by the hash of their text, also as they
+	// are sent: a call written in the text of an answer has no name in the
+	// history. After a resume they are unknown and the text is given again.
+	answers map[[sha256.Size]byte]bool
+}
+
+// noteRead remembers a message that the read tool answered with.
+func (k *keptInstructions) noteRead(tool, message string) {
+	if tool != "read" || !strings.Contains(message, tools.InstructionLabel) {
+		return
+	}
+	if k.answers == nil {
+		k.answers = map[[sha256.Size]byte]bool{}
+	}
+	k.answers[sha256.Sum256([]byte(message))] = true
 }
 
 // instructionPart is one file's text in a message.
@@ -75,7 +91,7 @@ func (r readAnswer) text(parts []string) (string, bool) {
 // readAnswers finds, by index, the messages the runtime put instructions into.
 // It is the call that tells, and the place in its answer: the text of a
 // person, of a goal or of another tool may look the same and is theirs.
-func readAnswers(messages []llm.Message) map[int]readAnswer {
+func (k *keptInstructions) readAnswers(messages []llm.Message) map[int]readAnswer {
 	found := map[int]readAnswer{}
 	reads := map[string]bool{}
 	for i, msg := range messages {
@@ -88,7 +104,10 @@ func readAnswers(messages []llm.Message) map[int]readAnswer {
 			}
 			continue
 		}
-		if msg.Role != llm.RoleTool || !reads[msg.ToolCallID] || !strings.Contains(msg.Content, tools.InstructionLabel) {
+		if msg.Role != llm.RoleTool || !strings.Contains(msg.Content, tools.InstructionLabel) {
+			continue
+		}
+		if !reads[msg.ToolCallID] && !k.answers[sha256.Sum256([]byte(msg.Content))] {
 			continue
 		}
 		if r, ok := parseReadAnswer(msg.Content); ok {
@@ -141,13 +160,13 @@ func withText(msg llm.Message, text string) llm.Message {
 
 // withoutRepeats leaves the newest copy of each part, and none of those in
 // have. It changes no message of the caller's.
-func withoutRepeats(messages []llm.Message, have map[string]bool) []llm.Message {
-	return withoutRepeatsFrom(messages, 0, have)
+func (k *keptInstructions) withoutRepeats(messages []llm.Message, have map[string]bool) []llm.Message {
+	return k.withoutRepeatsFrom(messages, 0, have)
 }
 
 // withoutRepeatsFrom is withoutRepeats for the messages from start on.
-func withoutRepeatsFrom(messages []llm.Message, start int, have map[string]bool) []llm.Message {
-	answers := readAnswers(messages)
+func (k *keptInstructions) withoutRepeatsFrom(messages []llm.Message, start int, have map[string]bool) []llm.Message {
+	answers := k.readAnswers(messages)
 	if len(answers) == 0 {
 		return messages
 	}
@@ -166,6 +185,7 @@ func withoutRepeatsFrom(messages []llm.Message, start int, have map[string]bool)
 		}
 		if text, ok := answers[i].text(keep); ok {
 			out[i].Content = text
+			k.noteRead("read", text)
 		}
 	}
 	return out
@@ -194,13 +214,13 @@ func (a *Agent) fitInstructions(ctx context.Context, messages []llm.Message, bud
 	for _, p := range splitInstructions(a.queryInstructions) {
 		system[p.source()] = true
 	}
-	messages = withoutRepeats(messages, system)
+	messages = a.kept.withoutRepeats(messages, system)
 	out := cut(messages)
 	// The newest reads may not fit because of the instructions before them.
 	// They go without: a model that never sees its read asks for it again.
 	var stripped map[string]bool
 	if !keepsNewest(out, messages) {
-		if bare, from := withoutNewest(messages); len(from) > 0 {
+		if bare, from := a.kept.withoutNewest(messages); len(from) > 0 {
 			if cutBare := cut(bare); keepsNewest(cutBare, bare) {
 				messages, out, stripped = bare, cutBare, from
 			}
@@ -211,7 +231,7 @@ func (a *Agent) fitInstructions(ctx context.Context, messages []llm.Message, bud
 	if len(given) == 0 {
 		return out, inLead
 	}
-	present := presentIn(out, system)
+	present := a.kept.presentIn(out, system)
 	var lead []string
 	var files []string
 	leadHas := cloneSet(system)
@@ -225,11 +245,11 @@ func (a *Agent) fitInstructions(ctx context.Context, messages []llm.Message, bud
 	}
 	if len(lead) > 0 {
 		// The history's copy may fit again in a later request: not beside this one.
-		with := slices.Clone(withoutRepeats(messages, leadHas))
+		with := slices.Clone(a.kept.withoutRepeats(messages, leadHas))
 		with[1] = withText(with[1], messageText(with[1])+"\n\n"+fs.WithReminder(strings.Join(lead, tools.InstructionSep), ""))
 		if with = cut(with); (budget <= 0 || historyBytes(with) <= budget) && (keepsNewest(with, messages) || !keepsNewest(out, messages)) {
 			out, inLead = with, leadHas
-			present = presentIn(out, leadHas)
+			present = a.kept.presentIn(out, leadHas)
 		} else {
 			for _, file := range files {
 				a.instructionsTooBig(file)
@@ -253,16 +273,16 @@ func (a *Agent) fitInstructions(ctx context.Context, messages []llm.Message, bud
 
 // withoutNewest is the request without the instructions in the answers to the
 // newest calls, and what they were from.
-func withoutNewest(messages []llm.Message) ([]llm.Message, map[string]bool) {
+func (k *keptInstructions) withoutNewest(messages []llm.Message) ([]llm.Message, map[string]bool) {
 	start := len(messages) - 1
 	for start > 2 && messages[start].Role != llm.RoleAssistant {
 		start--
 	}
-	from := presentIn(messages[start:], nil)
+	from := k.presentIn(messages[start:], nil)
 	if len(from) == 0 {
 		return messages, nil
 	}
-	return withoutRepeatsFrom(messages, start, from), from
+	return k.withoutRepeatsFrom(messages, start, from), from
 }
 
 // isRootSource: the project document or ORCHESTRA.local.md.
@@ -270,9 +290,9 @@ func isRootSource(source string) bool {
 	return source == "." || source == memory.LocalInstructionsFile
 }
 
-func presentIn(messages []llm.Message, system map[string]bool) map[string]bool {
+func (k *keptInstructions) presentIn(messages []llm.Message, system map[string]bool) map[string]bool {
 	present := cloneSet(system)
-	for _, r := range readAnswers(messages) {
+	for _, r := range k.readAnswers(messages) {
 		for _, p := range r.parts {
 			present[p.source()] = true
 		}
@@ -349,7 +369,7 @@ func (a *Agent) instructionsTooBig(file string) {
 // was given: another process may have written it. A text that is no longer
 // what the file says does not count.
 func (a *Agent) adoptInstructions(ctx context.Context, history []llm.Message) {
-	for _, r := range readAnswers(history) {
+	for _, r := range a.kept.readAnswers(history) {
 		for _, p := range r.parts {
 			a.tools.AdoptInstructions(ctx, p.file, p.text)
 		}
