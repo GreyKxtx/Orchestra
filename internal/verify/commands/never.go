@@ -103,6 +103,21 @@ func (t *tree) namedOff(c *Command) bool {
 	return is
 }
 
+// restsOf is what else stands in the rows' lines beside the checks of a
+// command that stay.
+func (t *tree) restsOf(c Command) []string {
+	line := c.Line
+	if line == "" {
+		line = c.Text()
+	}
+	var rests []string
+	parts, _ := split(line)
+	for _, p := range parts {
+		rests = append(rests, t.rests[joined(p.words)]...)
+	}
+	return rests
+}
+
 // asWords is the command as a line of the document is compared with it.
 func (c *Command) asWords() string {
 	if c.Line != "" {

@@ -3,6 +3,7 @@ package commands
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -355,15 +356,16 @@ func TestCommand_NothingRunsInThePlaceOfAListedProgram(t *testing.T) {
 			}
 		}
 		is("nothing", fs(), false)
-		for _, name := range []string{program + ".py", program + ".zz", program, strings.ToUpper(program) + ".PyW", program + ".py/x"} {
+		for _, name := range []string{program + ".py", "node.bat", program + ".zz", program, strings.ToUpper(program) + ".PyW", program + ".py/x"} {
 			with := fs()
 			with[name] = ""
-			is(name, with, true)
+			// The tools of the packages are started by node.
+			is(name, with, name != "node.bat" || fromPackages[program] || program == "npm")
 		}
 	}
 	// A script finds the programs of the packages first, from its folder up.
 	base := files{"go.mod": goMod, "package.json": "{}", "node_modules/.bin/jest": "", "node_modules/.bin/jest.cmd": "", "node_modules/.bin/jest.ps1": "", "web/package.json": pkg("test", "jest", "build", "go vet")}
-	for name, unsure := range map[string]bool{"x": false, "web/node_modules/.bin/jest.py": true, "web/node_modules/.bin/x": false, "node_modules/.bin/jest.py": true, "web/jest.pyw": true, "jest.py": false} {
+	for name, unsure := range map[string]bool{"x": false, "web/node_modules/.bin/jest.py": true, "web/node_modules/.bin/x": false, "node_modules/.bin/jest.py": true, "web/jest.pyw": true, "jest.py": false, "web/node.bat": true, "node_modules/.bin/node": true, "web/node_modules/.bin/node.exe": true} {
 		fs := files{name: ""}
 		for k, v := range base {
 			fs[k] = v
@@ -508,7 +510,7 @@ func TestWithDoc_AListedCheckInTheRowForProductionStays(t *testing.T) {
 	fs := files{"go.mod": goMod, "web/x": "", "tsconfig.json": "{}", "node_modules/typescript/bin/tsc": ""}
 	for tests, prod := range map[string]string{
 		"go test ./...": "go test ./... && ./ship.sh", "go vet ./...": "go vet ./...\n./ship.sh", "go test   ./...": "CI=1 go test ./... && go test ./... && ./ship.sh", "go build -tags x ./...": "go build -tags x ./... && ./ship.sh",
-		"tsc --noEmit": "tsc --noEmit && ./ship.sh", "pytest -q": "pytest -q | tee log", "eslint": "eslint", "ruff format --check": "ruff format --check && ./ship.sh",
+		"tsc --noEmit": "tsc --noEmit && ./ship.sh", "cd web && go test ./...": "cd web && go test ./... && ./ship.sh", "pytest -q": "pytest -q | tee log", "eslint": "eslint", "ruff format --check": "ruff format --check && ./ship.sh",
 	} {
 		got := allWithDoc(t, project(t, fs), map[string]string{"prod": prod, "test": tests})
 		if !slices.ContainsFunc(got.Commands, func(c Command) bool { return c.Line == tests }) {
@@ -882,9 +884,14 @@ func TestWithDoc_ALongRowForProductionLeavesTheChecks(t *testing.T) {
 func TestDetect_ALongScriptIsBounded(t *testing.T) {
 	fs := manyPackages("")
 	fs["go.mod"], fs["node_modules/.bin/jest"], fs["node_modules/x.js"] = goMod, "", ""
+	for i := range 3000 {
+		fs[fmt.Sprintf("d/f%d.txt", i)] = ""
+	}
+	fs["d/package.json"] = pkg("many", strings.ReplaceAll(strings.TrimSpace(numbered(20_000)), " ", "&&"))
 	root := project(t, fs)
 	for name, body := range map[string]string{
-		"go": strings.Repeat("go vet&&", 25_000) + "true", "a tool": strings.Repeat("yarn jest&&", 20_000) + "true", "all packages": strings.Repeat("npm run a -w b&&", 14_000) + "true",
+		"many programs": "cd d&&npm run many",
+		"go":            strings.Repeat("go vet&&", 25_000) + "true", "a tool": strings.Repeat("yarn jest&&", 20_000) + "true", "all packages": strings.Repeat("npm run a -w b&&", 14_000) + "true",
 		"a pattern": strings.Repeat("run-s a*&&", 20_000) + "true", "turbo": strings.Repeat("turbo run a&&", 18_000) + "true", "an installed file": strings.Repeat("node node_modules/x.js&&", 10_000) + "true",
 	} {
 		scripts := []string{"test", body, "a", "true"}
@@ -893,7 +900,10 @@ func TestDetect_ALongScriptIsBounded(t *testing.T) {
 		}
 		write(t, root, "package.json", pkg(scripts...))
 		got, tr := read(t, root, maxLooks)
-		if tr.looks > 1000 || tr.bytes > 2<<20 {
+		if name != "a pattern" && tr.work > 100_000 {
+			t.Errorf("%s: %d steps", name, tr.work)
+		}
+		if tr.looks > 1000 && name != "many programs" || tr.bytes > 2<<20 {
 			t.Errorf("%s: %d names looked for, %d bytes read", name, tr.looks, tr.bytes)
 		}
 		t.Logf("%s: %d names, %d bytes, %d steps", name, tr.looks, tr.bytes, tr.work)

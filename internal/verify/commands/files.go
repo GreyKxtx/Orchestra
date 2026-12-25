@@ -65,51 +65,55 @@ func (in *inspection) shadowed(at place, program string) {
 // alike are the files and folders of a folder named as a program: as it is, or
 // with one ending.
 func (in *inspection) alike(dir, program string) []string {
-	key := dir + "\x00" + program
-	found, ok := in.t.alike[key]
-	if ok {
-		return found
-	}
-	entries, ok := in.t.list(dir)
+	names, ok := in.t.list(dir)
 	if !ok {
 		in.doubt(OverLimit, "names of files")
-		return nil
 	}
-	for _, name := range entries {
-		if len(name) < len(program) || !strings.EqualFold(name[:len(program)], program) {
-			continue
-		}
-		end := name[len(program):]
-		if end == "" || end[0] == '.' && !strings.Contains(end[1:], ".") && !ownNames[strings.ToLower(name)] {
-			found = append(found, name)
-		}
-	}
-	in.t.alike[key] = found
-	return found
+	return names.alike[strings.ToLower(program)]
+}
+
+// listing is what stands in a folder, read once.
+type listing struct {
+	names []string
+	// alike are the names by the program they may be taken for, in small
+	// letters: as they are, and without one ending.
+	alike map[string][]string
+	// choose are the ones that may choose the version of a tool.
+	choose []string
 }
 
 // list gives the names in a folder, none for one that is not there; false when
 // it cannot be read.
-func (t *tree) list(dir string) ([]string, bool) {
-	if names, ok := t.entries[dir]; ok {
-		return names, true
+func (t *tree) list(dir string) (listing, bool) {
+	if l, ok := t.entries[dir]; ok {
+		return l, true
 	}
 	if !t.look() {
-		return nil, false
+		return listing{}, false
 	}
 	abs := filepath.Join(t.root, filepath.FromSlash(dir))
 	entries, err := os.ReadDir(abs)
 	if err != nil {
 		if st, gone := os.Stat(abs); gone == nil && st.IsDir() || gone != nil && !os.IsNotExist(gone) {
-			return nil, false
+			return listing{}, false
 		}
 	}
-	names := make([]string, len(entries))
-	for i, e := range entries {
-		names[i] = e.Name()
+	t.work += len(entries)
+	l := listing{alike: map[string][]string{}}
+	for _, e := range entries {
+		name := e.Name()
+		lower := strings.ToLower(name)
+		l.names = append(l.names, name)
+		if choosesVersion(lower) {
+			l.choose = append(l.choose, name)
+		}
+		l.alike[lower] = append(l.alike[lower], name)
+		if program := strings.TrimSuffix(lower, path.Ext(lower)); program != lower && !ownNames[lower] {
+			l.alike[program] = append(l.alike[program], name)
+		}
 	}
-	t.entries[dir] = names
-	return names, true
+	t.entries[dir] = l
+	return l, true
 }
 
 func inside(rel string) bool { return rel != ".." && !strings.HasPrefix(rel, "../") }

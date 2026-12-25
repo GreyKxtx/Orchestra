@@ -105,8 +105,8 @@ func (t *tree) envFiles(manager, dir string) ([]string, bool) {
 	default:
 		return nil, true
 	}
-	names, ok := t.list(dir)
-	return slices.DeleteFunc(slices.Clone(names), func(n string) bool { return !strings.HasPrefix(n, ".env") }), ok
+	l, ok := t.list(dir)
+	return slices.DeleteFunc(slices.Clone(l.names), func(n string) bool { return !strings.HasPrefix(n, ".env") }), ok
 }
 
 // installWords are the scripts an install runs, of the package and of others of
@@ -184,19 +184,35 @@ var (
 	miseFolders = []string{".mise", ".config/mise", "mise"}
 )
 
+// choosesVersion reports a name, in small letters, that versions looks at.
+func choosesVersion(name string) bool {
+	if name == ".config" || slices.Contains(miseFolders, name) {
+		return true
+	}
+	for _, v := range versionFiles {
+		if v.name.MatchString(name) {
+			return true
+		}
+	}
+	return false
+}
+
 // versions takes down the files that choose the version of a program, from a
-// folder up to the root.
+// folder up to the root. Of a program that is not listed nobody asks.
 func (in *inspection) versions(dir, program string) {
+	if forms[program] == nil && askedForms[program] == nil && program != "node" {
+		return
+	}
 	for ; ; dir = path.Dir(dir) {
 		if in.setUp["version\x00"+program+"\x00"+dir] {
 			return // and the folders above it
 		}
 		in.setUp["version\x00"+program+"\x00"+dir] = true
-		names, ok := in.t.list(dir)
+		l, ok := in.t.list(dir)
 		if !ok {
 			in.doubt(OverLimit, "names of files")
 		}
-		for _, name := range names {
+		for _, name := range l.choose {
 			lower := strings.ToLower(name)
 			for _, v := range versionFiles {
 				if (v.of == nil || v.of[program]) && v.name.MatchString(lower) {
@@ -221,9 +237,9 @@ func (in *inspection) versions(dir, program string) {
 // miseFolder is a doubt when it holds settings. plain: its name may be of
 // anything, and only the one file makes it that.
 func (in *inspection) miseFolder(dir string, plain bool) {
-	names, ok := in.t.list(dir)
-	is := !ok || len(names) > 0 && !plain
-	for _, name := range names {
+	l, ok := in.t.list(dir)
+	is := !ok || len(l.names) > 0 && !plain
+	for _, name := range l.names {
 		if strings.HasSuffix(name, ".toml") && strings.HasPrefix(name, "config.") {
 			in.addIfThere(path.Join(dir, name))
 			is = true

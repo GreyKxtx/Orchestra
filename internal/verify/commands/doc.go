@@ -116,9 +116,8 @@ func (t *tree) withDoc(found List, lines map[string]string) (List, error) {
 	for _, c := range list {
 		if why, ok := t.inspect(&c); ok {
 			out.Commands = append(out.Commands, c)
-			for _, rest := range t.rests[c.asWords()] {
-				l := LeftOut{Text: shown(rest), Note: Note{Reason: NotACheck}}
-				if !slices.Contains(out.LeftOut, l) {
+			for _, rest := range t.restsOf(c) {
+				if l := (LeftOut{Text: shown(rest), Note: Note{Reason: NotACheck}}); !slices.Contains(out.LeftOut, l) {
 					out.LeftOut = append(out.LeftOut, l)
 				}
 			}

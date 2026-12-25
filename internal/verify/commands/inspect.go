@@ -284,6 +284,9 @@ func (in *inspection) command(at place, p part) place {
 		}
 	}
 	in.shadowed(at, program)
+	if fromPackages[program] || askedForms[program] != nil || program == "npm" {
+		in.shadowed(at, "node") // it starts them, and is looked for in the same places
+	}
 	in.versions(at.dir, program)
 	if in.isTypeCheck(at, plain) {
 		in.beside(ToolSettings, "tsc")
