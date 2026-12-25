@@ -7653,13 +7653,14 @@
    */
   function toolCallOutcome(result, name) {
     const s = String(result || "").trimStart();
+    // Before the exit code: what a stopped command had printed may hold one.
+    if (stoppedCall(s) !== null) return "stopped";
     // A command that ran answers normally whatever it exited with. The key is
     // looked for unescaped: what the command printed cannot hold it so.
     if (/^(bash|exec|exec\.run)$/i.test(name || "")) {
       const code = /(?<!\\)"exit_code"\s*:\s*(-?\d+)/.exec(s);
       if (code && Number(code[1]) !== 0) return "failed";
     }
-    if (stoppedCall(s) !== null) return "stopped";
     if (s.startsWith("skipped: ")) return "skipped";
     if (/^error[:\s]/i.test(s) || /^\{"(error"|ok":false)/i.test(s)) return "failed";
     return "ok";
@@ -7668,7 +7669,12 @@
   /**
    * What a stopped call had printed by then, or null when the call was not
    * stopped. "interrupted" is the core's word (wire.ResultInterrupted), under
-   * a command's output in brackets; an older one said "context canceled".
+   * a command's output in brackets.
+   *
+   * An older core said "error: context canceled" of every stopped call, and a
+   * chat keeps that. The core now says it only of a call that was cancelled
+   * within itself with nobody stopping it, which is a failure: here it reads
+   * as stopped too. That is rare, and the old chats are many.
    */
   function stoppedCall(result) {
     const s = String(result || "").trim();
@@ -9309,7 +9315,7 @@
     const { askId, chat, questions, index, answers } = askState;
     const field = stageView ? stageView.own() : overlayInput?.classList.contains("hidden") ? null : overlayInput;
     const words = String(field?.value || "").trim();
-    if (gone) wordsToMessage(words, false);
+    if (gone) wordsToMessage(answers, words, false);
     else if (words || index) begunAnswers.set(askId, { chat, asked: JSON.stringify(questions), index, answers: [...answers], words, gone: false });
     if (field && field === document.activeElement) {
       wordsCameAt = Date.now();
@@ -9318,19 +9324,22 @@
   }
 
   /**
-   * The words of an answer nobody waits for go to the message field, under what
-   * is written there already. A line says so when the person may not see it
-   * happen: the field had words of its own, or they were in another chat.
-   * @param {string} words @param {boolean} late
+   * An answer nobody waits for goes to the message field, under what is written
+   * there already: what was answered to the steps before, a line for each, and
+   * then the words begun. A line in the chat says so when the person may not
+   * see it happen: the field had words of its own, they were in another chat,
+   * or what comes back had left the screen steps ago.
+   * @param {string[]} answers @param {string} words @param {boolean} late
    */
-  function wordsToMessage(words, late) {
-    if (!words || !inputEl) return;
+  function wordsToMessage(answers, words, late) {
+    const given = [...answers, words].filter((a) => String(a || "").trim()).join("\n");
+    if (!given || !inputEl) return;
     const draft = inputEl.value.trimEnd();
-    inputEl.value = draft ? draft + "\n\n" + words : words;
+    inputEl.value = draft ? draft + "\n\n" + given : given;
     wordsCameAt = Date.now();
     autoGrow();
     updateBusyUi();
-    if (!draft && !late) return;
+    if (!draft && !late && !answers.length) return;
     endAnswerPart();
     appendMsg("system", i18n("question.words_kept"));
   }
@@ -9355,7 +9364,7 @@
     for (const [id, begun] of begunAnswers) {
       if (!begun.gone || begun.chat !== activeSessionId) continue;
       begunAnswers.delete(id);
-      wordsToMessage(begun.words, true);
+      wordsToMessage(begun.answers, begun.words, true);
     }
   }
 

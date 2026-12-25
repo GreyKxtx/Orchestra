@@ -56,6 +56,9 @@ test("how a call ended is read from its result", () => {
   assert.equal(callOutcome("building\n[interrupted]"), "stopped");
   assert.equal(callOutcome("error: context canceled"), "stopped");
   assert.equal(callOutcome("error: context deadline exceeded"), "failed");
+  // What a stopped command had printed is not its own exit code.
+  assert.equal(callOutcome('{"exit_code": 1}\n[interrupted]', "bash"), "stopped");
+  assert.equal(callOutcome('{"exit_code":1,"stdout":"","stderr":""}', "bash"), "failed");
   assert.equal(callOutcome('{"path":"a.go","bytes_written":3}'), "ok");
   assert.equal(callOutcome(""), "ok");
   // Output that merely starts with the word is not a failure.

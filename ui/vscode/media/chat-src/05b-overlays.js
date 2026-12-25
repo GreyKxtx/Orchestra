@@ -52,7 +52,7 @@
     const { askId, chat, questions, index, answers } = askState;
     const field = stageView ? stageView.own() : overlayInput?.classList.contains("hidden") ? null : overlayInput;
     const words = String(field?.value || "").trim();
-    if (gone) wordsToMessage(words, false);
+    if (gone) wordsToMessage(answers, words, false);
     else if (words || index) begunAnswers.set(askId, { chat, asked: JSON.stringify(questions), index, answers: [...answers], words, gone: false });
     if (field && field === document.activeElement) {
       wordsCameAt = Date.now();
@@ -61,19 +61,22 @@
   }
 
   /**
-   * The words of an answer nobody waits for go to the message field, under what
-   * is written there already. A line says so when the person may not see it
-   * happen: the field had words of its own, or they were in another chat.
-   * @param {string} words @param {boolean} late
+   * An answer nobody waits for goes to the message field, under what is written
+   * there already: what was answered to the steps before, a line for each, and
+   * then the words begun. A line in the chat says so when the person may not
+   * see it happen: the field had words of its own, they were in another chat,
+   * or what comes back had left the screen steps ago.
+   * @param {string[]} answers @param {string} words @param {boolean} late
    */
-  function wordsToMessage(words, late) {
-    if (!words || !inputEl) return;
+  function wordsToMessage(answers, words, late) {
+    const given = [...answers, words].filter((a) => String(a || "").trim()).join("\n");
+    if (!given || !inputEl) return;
     const draft = inputEl.value.trimEnd();
-    inputEl.value = draft ? draft + "\n\n" + words : words;
+    inputEl.value = draft ? draft + "\n\n" + given : given;
     wordsCameAt = Date.now();
     autoGrow();
     updateBusyUi();
-    if (!draft && !late) return;
+    if (!draft && !late && !answers.length) return;
     endAnswerPart();
     appendMsg("system", i18n("question.words_kept"));
   }
@@ -98,7 +101,7 @@
     for (const [id, begun] of begunAnswers) {
       if (!begun.gone || begun.chat !== activeSessionId) continue;
       begunAnswers.delete(id);
-      wordsToMessage(begun.words, true);
+      wordsToMessage(begun.answers, begun.words, true);
     }
   }
 

@@ -1016,6 +1016,40 @@ test("a question withdrawn while another chat is open gives its words back in it
   assert.equal(input.value, "neither", "given back twice");
 });
 
+test("the answers to the earlier steps of a withdrawn question are not lost", async () => {
+  const steps = { questions: [{ question: "Port?" }, { question: "Host?", options: ["local"] }, { question: "Why?" }] };
+  for (const [away, draft] of [[false, ""], [false, "draft"], [true, ""]]) {
+    const at = JSON.stringify([away, draft]);
+    const c = await page();
+    const input = c.b.elementById("input");
+    await c.turn();
+    c.ask("q-1", steps, "question/ask");
+    await settled();
+    const own = () => c.root.querySelector(".sg-own input");
+    c.read();
+    own().value = "8080, as before";
+    c.root.querySelector(".sg-own").dispatchEvent({ type: "submit" });
+    await tick();
+    c.read();
+    c.root.querySelector(".sg-option").click();
+    await tick();
+    assert.match(c.text(), /Why\?/, at);
+    if (!away) own().value = "because";
+    input.value = draft;
+    if (away) await openChat(c.b, "s-2");
+    c.b.deliver({ jsonrpc: "2.0", method: "$/cancelRequest", params: { id: "q-1" } });
+    await settled();
+    if (away) {
+      assert.equal(input.value, "", at);
+      await openChat(c.b, "s-1");
+    }
+    const given = "8080, as before\nlocal" + (away ? "" : "\nbecause");
+    assert.equal(input.value, draft ? draft + "\n\n" + given : given, at);
+    const said = c.b.elementById("messages").querySelectorAll(".msg.system").filter((n) => /message field/.test(n.textContent)).length;
+    assert.equal(said, 1, at + ": nothing says where they are");
+  }
+});
+
 test("a button that takes no press yet looks so, and can still be reached", async () => {
   const c = await page();
   await c.turn();
