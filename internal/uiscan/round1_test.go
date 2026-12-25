@@ -11,6 +11,7 @@ import (
 // Only what is a dictionary for sure is compared.
 func TestDictionaries_WhatIsNone(t *testing.T) {
 	const countries = "{ de: { capital: 'Berlin', phone: '49', tld: 'de' }, fr: { capital: 'Paris', phone: '33', tld: 'fr', sea: 'yes' } }"
+	const bubble = "const size = { sm: { icon: 'h-4', text: 'text-sm' }, lg: { icon: 'h-6', text: 'text-lg', gap: 'gap-2' } }"
 	for _, c := range []struct{ name, path, src, want string }{
 		{"columns", "a.tsx", "const cols = { sm: { span: 6 }, lg: { span: 4, offset: 1 } }", ""},
 		{"columns with texts", "a.tsx", "const cols = { sm: { a: 'x', b: 'y', c: 'z' }, lg: { a: 'x', b: 'y', c: 'z', d: 'w' } }", ""},
@@ -32,7 +33,18 @@ func TestDictionaries_WhatIsNone(t *testing.T) {
 		{"a table by country in a known place", "src/i18n/geo.ts", "export const x = " + countries, "src/i18n/geo.ts:1 missing_key sea"},
 		{"and in a library's resources", "src/a.ts", "import i18n from 'i18next'\ni18n.init({ resources: " + countries + " })", "src/a.ts:2 missing_key sea"},
 		{"a known place", "src/i18n/index.ts", "export const x = { en: { a: 'a', b: 'b' }, de: { a: 'a' } }", "src/i18n/index.ts:1 missing_key b"},
-		{"a known place, of languages that are words too", "src/i18n/index.ts", "export const x = { it: { a: 'a', b: 'b' }, hr: { a: 'a' } }", "src/i18n/index.ts:1 missing_key b"},
+		{"a known place, of languages that are words too", "src/i18n/index.ts", "export const x = { it: { a: 'a', b: 'b' }, hr: { a: 'a' } }", "src/i18n/index.ts:1 maybe_missing_key b"},
+		{"and with a plain one beside them", "src/i18n/index.ts", "export const x = { it: { a: 'a', b: 'b' }, hr: { a: 'a' }, de: { a: 'a', b: 'b' } }", "src/i18n/index.ts:1 missing_key b"},
+		{"of a library, all words too", "src/a.ts", "import i18n from 'i18next'\ni18n.init({ resources: { it: { a: 'a', b: 'b' }, hr: { a: 'a' } } })", "src/a.ts:2 missing_key b"},
+		{"a part of a chat", "src/components/messages/Bubble.tsx", bubble, ""},
+		{"a part by that name", "src/components/messages.tsx", bubble, ""},
+		{"tags of a chat", "messages/Md.tsx", "const x = { hr: { className: 'a' }, li: { className: 'a', role: 'b' } }", ""},
+		{"a part in a place for words", "src/i18n/Bubble.tsx", bubble, "src/i18n/Bubble.tsx:1 maybe_missing_key gap"},
+		{"sizes alone in a module", "src/messages/sizes.ts", "export " + bubble, "src/messages/sizes.ts:1 maybe_missing_key gap"},
+		{"words in a part of a chat", "src/messages/Bubble.tsx", "const x = { en: { a: 'a', b: 'b', c: 'c' }, de: { a: 'a', b: 'b', c: 'c', d: 'd' } }", "src/messages/Bubble.tsx:1 maybe_missing_key d"},
+		{"words beside code of a chat", "src/messages/send.ts", "const x = { en: { a: 'a', b: 'b', c: 'c' }, de: { a: 'a', b: 'b', c: 'c', d: 'd' } }\nexport function send() { return x }", "src/messages/send.ts:1 maybe_missing_key d"},
+		{"a module of messages", "src/messages/index.ts", "// all\nimport type { T } from './t'\nexport type K = 'a'\nconst x = { en: { a: 'a' }, de: { a: 'a', b: 'b' } } as const\nexport default x\n", "src/messages/index.ts:4 missing_key b"},
+		{"and by that name", "src/messages.js", "module.exports = { en: { a: 'a' }, de: { a: 'a', b: 'b' } }", "src/messages.js:1 missing_key b"},
 		{"a known name", "src/translations.js", "module.exports = { en: { a: 'a', b: 'b' }, de: { a: 'a' } }", "src/translations.js:1 missing_key b"},
 		{"a known library", "src/setup.ts", "import i18n from 'i18next'\ni18n.init({ resources: { en: { translation: { a: 'a', b: 'b' } }, sm: { translation: { a: 'a' } } } })", "src/setup.ts:2 missing_key translation.b"},
 	} {
@@ -216,6 +228,30 @@ func TestMarkup_FrontMatter(t *testing.T) {
 	} {
 		if got := brief(Markup(t.Context(), "a.html", []byte(c.src), true)); got != c.want {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+// In a folder "messages" a file may be called like a language and be none.
+func TestDictionaries_PartsOfAChat(t *testing.T) {
+	for _, c := range []struct {
+		path, src, want string
+		words           bool
+	}{
+		{"src/messages/li.tsx", "export const Li = () => <li/>", "", false},
+		{"src/messages/en.tsx", "export const En = () => <p/>", "", false},
+		{"src/messages.to.tsx", "export const To = () => <p/>", "", false},
+		{"src/messages/to.ts", "export function to() {}", "", false},
+		{"src/messages/it.ts", "export default { a: 'a' }", "", true},
+		{"src/messages/to.ts", "export default { a: ", "src/messages/to.ts:0 unread", true},
+		{"src/messages/en.ts", "export function en() {}", "src/messages/en.ts:0 unread", true},
+		{"src/messages/li.json", "{}", "", true},
+		{"src/i18n/en.tsx", "export default { a: 'a' }", "", true},
+		{"src/i18n/messages/en.tsx", "export default { a: 'a' }", "", true},
+	} {
+		files := filesOf(c.path, c.src)
+		if got := brief(Dictionaries(t.Context(), files)); got != c.want || HasWords(t.Context(), files) != c.words {
+			t.Errorf("%s: %q, want %q, has words: %v", c.path, got, c.want, !c.words)
 		}
 	}
 }

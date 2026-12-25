@@ -40,7 +40,9 @@ type dictionary struct {
 // many short words are the code of a language too, such an object counts only
 // when it is in a place or given to a library for translations. Elsewhere one
 // with texts under mostly the same keys is a suspicion, unless its keys may all
-// be countries. A language of one country ("en-GB") takes what
+// be countries; in a place one whose keys may all be sizes, tags or words of
+// English is. The name "messages" alone, which the parts of a chat have too,
+// makes a place of data and of modules with nothing but the object. A language of one country ("en-GB") takes what
 // it has not from its language, when that is there. When ctx ends, what is left
 // is a Spot of the kind Unread.
 func Dictionaries(ctx context.Context, files map[string][]byte) []Spot {
@@ -79,7 +81,7 @@ func HasWords(ctx context.Context, files map[string][]byte) bool {
 		if ctx.Err() != nil {
 			return false
 		}
-		if _, _, ok := langOf(file); ok || slices.ContainsFunc(read(ctx, file, files[file]), func(d dictionary) bool { return d.lang != "" && !d.maybe }) {
+		if _, _, ok := langOf(file); ok && !(isJS(file) && onlyMessages(file)) || slices.ContainsFunc(read(ctx, file, files[file]), func(d dictionary) bool { return d.lang != "" && !d.maybe }) {
 			return true
 		}
 	}
@@ -220,10 +222,11 @@ const codes = " aa ab ae af ak am an ar as av ay az ba be bg bh bi bm bn bo br b
 var (
 	aCode     = regexp.MustCompile(`^([a-z]{2,3})(?:[-_]([A-Za-z]{4}|[A-Z]{2}|[a-z]{2}|[0-9]{3}))?$`)
 	wordsDir  = regexp.MustCompile(`(?i)^_?(?:locales?|i18n|l10n|intl|nls|lang|langs|languages?|translations?|messages|strings)$`)
-	scriptDir = regexp.MustCompile(`(?i)^_?(?:locales?|i18n|l10n|intl|nls|translations?|messages)$`)
+	scriptDir = regexp.MustCompile(`(?i)^_?(?:locales?|i18n|l10n|intl|nls|translations?)$`)
+	messages  = regexp.MustCompile(`(?i)(?:^|[._-])messages(?:[._-]|$)`)
 	wordsName = regexp.MustCompile(`(?i)^(?:messages|strings|translations?|locale|lang|i18n)[._-](.+)$`)
 	inScript  = regexp.MustCompile(`["']?\b([a-z]{2}(?:[-_][A-Za-z]{2})?)["']?\s*:\s*\{`)
-	knownName = regexp.MustCompile(`(?i)(?:^|[._-])(?:i18n|l10n|locales?|translations?|messages)(?:[._-]|$)`)
+	knownName = regexp.MustCompile(`(?i)(?:^|[._-])(?:i18n|l10n|locales?|translations?)(?:[._-]|$)`)
 	library   = regexp.MustCompile(`(?:from|import|require\()\s*["'](?:@?[\w.-]+/)?(?:i18n[\w-]*|[\w-]*-i18n(?:ext)?|i18next[\w-]*|[\w-]*-i18next|react-intl|next-intl|polyglot|node-polyglot|rosetta|typesafe-i18n)["'/]`)
 	forWords  = regexp.MustCompile(`(?i)^(?:resources|messages|translations?|locales?|dictionar(?:y|ies)|phrases)$`)
 	aForm     = regexp.MustCompile(`^(.+)_(?:zero|one|two|few|many|other|plural)$`)
@@ -269,6 +272,20 @@ func isJS(file string) bool {
 	return false
 }
 
+// onlyMessages reports that nothing but the name "messages" says that a file is
+// for translations. The parts of a chat are called so too.
+func onlyMessages(file string) bool {
+	dirs := strings.Split(path.Dir(file), "/")
+	name := strings.TrimSuffix(path.Base(file), path.Ext(file))
+	return !knownName.MatchString(name) && !slices.ContainsFunc(dirs, scriptDir.MatchString) &&
+		(messages.MatchString(name) || slices.ContainsFunc(dirs, messagesDir))
+}
+
+func messagesDir(dir string) bool { return strings.EqualFold(strings.TrimPrefix(dir, "_"), "messages") }
+
+// isPart is a file with a part of the page in it.
+func isPart(file string) bool { return path.Ext(file) == ".tsx" || path.Ext(file) == ".jsx" }
+
 // langOf tells the language from the path, and the path without it.
 func langOf(file string) (lang, group string, ok bool) {
 	ext := path.Ext(file)
@@ -279,8 +296,11 @@ func langOf(file string) (lang, group string, ok bool) {
 	case ext != ".json" && ext != ".yml" && ext != ".yaml":
 		return "", "", false
 	}
+	if isPart(file) && onlyMessages(file) {
+		return "", "", false
+	}
 	dirs := strings.Split(path.Dir(file), "/")
-	marked := slices.ContainsFunc(dirs, marker.MatchString)
+	marked := slices.ContainsFunc(dirs, func(dir string) bool { return marker.MatchString(dir) || messagesDir(dir) })
 	name := strings.TrimSuffix(path.Base(file), ext)
 	if m := wordsName.FindStringSubmatch(name); m != nil && language(m[1]) != "" {
 		return language(m[1]), path.Join(path.Dir(file), name[:len(name)-len(m[1])]+"*"), true
@@ -327,6 +347,9 @@ func read(ctx context.Context, file string, src []byte) []dictionary {
 		}
 	default:
 		err = d.yaml(src)
+	}
+	if d.why == errNotWords.Error() && isJS(file) && otherWords[lang] && onlyMessages(file) {
+		return nil // "messages/to.ts", which has no words in it
 	}
 	if err != nil {
 		d.why = err.Error()
@@ -663,7 +686,8 @@ func catalogue(ctx context.Context, file string, src []byte) (out []dictionary) 
 	}
 	defer tree.Close()
 	inPlace := knownName.MatchString(strings.TrimSuffix(path.Base(file), path.Ext(file))) ||
-		slices.ContainsFunc(strings.Split(path.Dir(file), "/"), scriptDir.MatchString)
+		slices.ContainsFunc(strings.Split(path.Dir(file), "/"), scriptDir.MatchString) ||
+		onlyMessages(file) && !isPart(file) && onlyOneObject(tree.RootNode())
 	hasLibrary := library.Match(src)
 	var names []string // what the nodes around are the value of
 	walk(tree.RootNode(), func(n *sitter.Node) bool {
@@ -692,12 +716,12 @@ func catalogue(ctx context.Context, file string, src []byte) (out []dictionary) 
 			}
 			found = append(found, d)
 		})
-		known := inPlace || hasLibrary && forWords.MatchString(name)
-		if !areWords(found, known) {
+		is, sure := areWords(found, inPlace, hasLibrary && forWords.MatchString(name))
+		if !is {
 			return true
 		}
 		for i := range found {
-			found[i].maybe = !known
+			found[i].maybe = !sure
 		}
 		out = append(out, found...)
 		return false
@@ -729,9 +753,52 @@ func onlyLanguages(n *sitter.Node, src []byte) bool {
 	return len(langs) >= 2
 }
 
-// areWords judges what stands under languages. known says that the place is one
-// for translations.
-func areWords(all []dictionary, known bool) bool {
+// onlyOneObject reports that a module has one object and no code: beside it are
+// types, what is taken from elsewhere, and its name given out.
+func onlyOneObject(root *sitter.Node) bool {
+	objects, only := 0, true
+	value := func(n *sitter.Node) {
+		if n = plain(n); n != nil && n.Type() == "object" {
+			objects++
+		} else if n == nil || n.Type() != "identifier" {
+			only = false
+		}
+	}
+	declared := func(n *sitter.Node) {
+		switch n.Type() {
+		case "lexical_declaration", "variable_declaration":
+			children(n, func(v *sitter.Node) { value(v.ChildByFieldName("value")) })
+		case "type_alias_declaration", "interface_declaration":
+		default:
+			only = false
+		}
+	}
+	children(root, func(n *sitter.Node) {
+		switch n.Type() {
+		case "import_statement":
+		case "export_statement":
+			if of := n.ChildByFieldName("declaration"); of != nil {
+				declared(of)
+			} else if of := n.ChildByFieldName("value"); of != nil {
+				value(of)
+			}
+		case "expression_statement":
+			if a := n.NamedChild(0); a != nil && a.Type() == "assignment_expression" { // module.exports = {…}
+				value(a.ChildByFieldName("right"))
+			} else if a == nil || a.Type() != "string" { // "use strict"
+				only = false
+			}
+		default:
+			declared(n)
+		}
+	})
+	return only && objects == 1
+}
+
+// areWords judges what stands under languages: is it a dictionary, and is that
+// sure. place says that the file is one for translations, given that a library
+// for them gets it.
+func areWords(all []dictionary, place, given bool) (is, sure bool) {
 	in := map[string]map[string]bool{} // the key → its languages
 	langs := map[string]bool{}
 	clear, table, countries, texts, others := false, true, true, 0, 0
@@ -749,12 +816,15 @@ func areWords(all []dictionary, known bool) bool {
 			in[key][d.lang] = true
 		}
 	}
-	if known {
+	if place || given {
+		if table && len(in) > 0 {
+			return false, false
+		}
 		// Without a text it may still be one whose words are not to be read here.
-		return (clear || texts > 0 && others == 0) && (len(in) == 0 || !table)
+		return clear || texts > 0 && others == 0, clear || given
 	}
 	if !clear || table || countries || texts == 0 || others > 0 {
-		return false
+		return false, false
 	}
 	common := 0
 	for _, of := range in {
@@ -762,5 +832,5 @@ func areWords(all []dictionary, known bool) bool {
 			common++
 		}
 	}
-	return common >= 3 && 3*common >= 2*len(in)
+	return common >= 3 && 3*common >= 2*len(in), false
 }
