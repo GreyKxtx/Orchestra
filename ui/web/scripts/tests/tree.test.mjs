@@ -31,7 +31,9 @@ function clock() {
   };
 }
 
-const at = (days) => new Date(Date.now() - days * 86400000).toISOString();
+// One "now": rows of one age must tie, or their order turns on the millisecond.
+const loaded = Date.now();
+const at = (days) => new Date(loaded - days * 86400000).toISOString();
 const row = (id, title, extra) => ({
   id,
   title,
