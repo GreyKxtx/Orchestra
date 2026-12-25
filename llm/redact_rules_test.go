@@ -284,7 +284,7 @@ func TestRedactSecrets_AnyJSON(t *testing.T) {
 // The time grows with the text, not with its square, whatever a text repeats.
 func TestRedactSecrets_RepeatedBeginningsTakeNoLongTime(t *testing.T) {
 	begins := []string{"eyJ", "SG.", "AKIA", "0Q~", "Q~", "a://b:", "bearer ", "Basic ", "API_TOKEN=", `API_TOKEN="`, `"api_key":"`, `"api_key":`, "?key=", `?key=\`, `A_TOKEN=\u0026`, `A_TOKEN=\n`, `\n`, `["` + "-----BEGIN " + "PRIVATE KEY-----" + `","`, `","` + made(madeWord, 64, 9), "[", `["`, `{"a":`, "\"", "[\"\\\"",
-		"-----BEGIN " + "PRIVATE KEY-----", "-----END " + "PRIVATE KEY-----", "-----BEGIN " + "PRIVATE KEY-----\n" + made(madeWord, 64, 1) + "\n", made(madeWord, 64, 1) + "\n", "MIIEvQ" + "IBADAN", "{}\n", "[]\n x\n",
+		"-----BEGIN " + "PRIVATE KEY-----", "-----END " + "PRIVATE KEY-----", "-----BEGIN " + "PRIVATE KEY-----\n" + made(madeWord, 64, 1) + "\n", made(madeWord, 64, 1) + "\n", "MIIEvQ" + "IBADAN", "{}\n", "1: " + made(madeWord, 64, 1) + "\n", "a" + made(madeWord, 63, 1) + ":", "a: \"" + made(madeWord, 64, 1) + "\",", "1: -----BEGIN CERTIFICATE-----\n1: " + made(madeWord, 64, 1) + "\n", "[]\n x\n",
 		"1: -----BEGIN " + "PRIVATE KEY-----\n", "\"1: -----BEGIN " + "PRIVATE KEY-----\\n", "1: -----BEGIN " + "PRIVATE KEY-----\n2: " + made(madeWord, 64, 1) + "\n", "1: -----BEGIN " + "PRIVATE KEY-----\n" + "}\n}\n"}
 	for _, f := range keyForms {
 		begins = append(begins, f.prefixes[0]) // the others are read the same way
@@ -504,6 +504,132 @@ func TestRedactSecrets_CutKeyWithBeginningsOfLines(t *testing.T) {
 	} {
 		if got := RedactSecrets(c.in); got != c.want {
 			t.Errorf("%q\nbecame %q\nand not %q", c.in, got, c.want)
+		}
+	}
+}
+
+// The tail of a log has the last lines of a key and not the first. They are
+// told by their width and by what stands before each of them.
+func TestRedactSecrets_LinesOfAKeyWithoutItsBeginning(t *testing.T) {
+	name := "PRIVATE" + " KEY-----"
+	body := func(width int) (lines []string) {
+		for i := range 12 {
+			lines = append(lines, made(madeWord+"+/", width, uint32(1200+i)))
+		}
+		return append(lines, made(madeWord, 26, 1300)+"==")
+	}
+	left := func(text string, lines []string) (n int) {
+		for _, line := range lines {
+			if strings.Contains(strings.ReplaceAll(text, "\\", ""), line[4:20]) {
+				n++
+			}
+		}
+		return n
+	}
+	kinds := map[string]func(n int, line string) string{
+		"number": func(n int, line string) string { return fmt.Sprintf("%6d\t%s\n", n+96, line) },
+		"log": func(n int, line string) string {
+			return fmt.Sprintf("2026-01-02T10:11:%02d.5Z INFO read %s\n", n, line)
+		},
+		"hex id": func(n int, line string) string {
+			return fmt.Sprintf("{\"id\":\"%s\",\"msg\":\"%s\"}\n", made(madeHex, 16, uint32(900+n)), strings.ReplaceAll(line, "/", `\/`))
+		},
+		"search": func(n int, line string) string { return fmt.Sprintf("keys/a.pem:%d:%s\n", n+1, line) },
+	}
+	for kind, write := range kinds {
+		for _, width := range []int{64, 70} {
+			key := body(width)
+			for _, last := range []string{"", "-----END " + name} {
+				for from := range 10 {
+					var b strings.Builder
+					for n, line := range append(key[from:len(key):len(key)], last) {
+						if line != "" {
+							b.WriteString(write(n, line))
+						}
+					}
+					in, _ := json.Marshal(map[string]string{"tail": b.String()})
+					for _, text := range []string{b.String(), string(in), "started\n" + b.String() + "stopped\n"} {
+						if n := left(RedactSecrets(text), key); n > 0 {
+							t.Errorf("%s, %d wide, from line %d, end %q: %d lines are left in %.200q", kind, width, from, last, n, RedactSecrets(text))
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+// The lines of a certificate stay when a private key follows them.
+func TestRedactSecrets_ACertificateBeforeAKey(t *testing.T) {
+	var b strings.Builder
+	n := 0
+	write := func(line string) { n++; fmt.Fprintf(&b, "%6d\t%s\n", n, line) }
+	pem := func(name string, seed int) {
+		write("-----BEGIN " + name + "-----")
+		for i := range 8 {
+			write(made(madeWord+"+/", 64, uint32(seed+i)))
+		}
+		write(made(madeWord+"+/", 20, uint32(seed+8)))
+		write("-----END " + name + "-----")
+	}
+	pem("CERTIFICATE", 1600)
+	certificate := b.String()
+	pem("PRIVATE"+" KEY", 1700)
+	if got := RedactSecrets(b.String()); !strings.HasPrefix(got, certificate) || strings.Contains(got, made(madeWord+"+/", 64, 1703)) {
+		t.Errorf("became %q", got)
+	}
+}
+
+// What is as wide or as random as the lines of a key, and no secret.
+func TestRedactSecrets_LinesThatAreNoKey(t *testing.T) {
+	wide := func(n int, seed int) string { return made(madeWord+"+/", n, uint32(seed)) }
+	list := func(n int, line func(i int) string) string {
+		var b strings.Builder
+		for i := range n {
+			b.WriteString(line(i))
+		}
+		return b.String()
+	}
+	png := "iVBORw0KGgo" + "AAAANSUhEUgAA"
+	numbered := func(text string) string {
+		var b strings.Builder
+		for n, line := range strings.SplitAfter(strings.TrimSuffix(text, "\n"), "\n") {
+			fmt.Fprintf(&b, "%6d\t%s", n+1, line)
+		}
+		return b.String()
+	}
+	certificate := "-----BEGIN CERTIFICATE-----\n" + list(8, func(i int) string { return wide(64, 1400+i) + "\n" }) + wide(20, 1410) + "\n-----END CERTIFICATE-----\n"
+	for name, text := range map[string]string{
+		"sha256sum":    list(6, func(i int) string { return made(madeHex, 64, uint32(1500+i)) + "  a.tar.gz\n" }),
+		"sha256 named": list(6, func(i int) string { return fmt.Sprintf("file%d %s\n", i, made(madeHex, 64, uint32(1500+i))) }),
+		"sha384":       list(6, func(i int) string { return fmt.Sprintf("file%d.js sha384-%s\n", i, wide(64, 1500+i)) }),
+		"go.sum":       list(6, func(i int) string { return fmt.Sprintf("example.com/a v1.%d.0 h1:%s=\n", i, wide(43, 1500+i)) }),
+		"package lock": list(6, func(i int) string { return fmt.Sprintf("      \"integrity\": \"sha512-%s==\",\n", wide(86, 1500+i)) }),
+		"yarn.lock": list(6, func(i int) string {
+			return fmt.Sprintf("a@^1.%d:\n  version \"1.%d\"\n  integrity sha384-%s\n", i, i, wide(64, 1500+i))
+		}),
+		"picture":     "data:image/png;base64," + png + wide(900, 1) + "\n",
+		"wrapped":     "x = \"\"\"\n" + png + wide(40, 2) + "\n" + list(9, func(i int) string { return wide(64, 1500+i) + "\n" }) + "\"\"\"\n",
+		"in a mail":   list(9, func(i int) string { return wide(76, 1500+i) + "\n" }),
+		"source map":  "//# sourceMappingURL=data:application/json;base64," + wide(2000, 3) + "\n{\"mappings\":\"AAAA;" + strings.Repeat("AACA,SAAS;", 90) + "\"}\n",
+		"certificate": certificate,
+		// Lines that are not random divide the others.
+		"long certificate": "-----BEGIN CERTIFICATE-----\n" + list(40, func(i int) string {
+			if i%10 == 9 {
+				return strings.Repeat("A", 64) + "\n"
+			}
+			return wide(64, 1420+i) + "\n"
+		}) + "-----END CERTIFICATE-----\n",
+		"paths": list(6, func(i int) string {
+			return fmt.Sprintf("open %s/%s\n", made(madeHex, 20, uint32(i)), made(madeHex, 43, uint32(i)))
+		}),
+		"a single line": "id 7 " + wide(64, 5) + "\nid 8 done\n",
+	} {
+		in, _ := json.Marshal(map[string]string{"content": numbered(text)})
+		for how, shown := range map[string]string{"": text, "numbered": numbered(text), "in a string": string(in)} {
+			if got := RedactSecrets(shown); got != shown {
+				t.Errorf("%s %s became %.200q", name, how, got)
+			}
 		}
 	}
 }

@@ -118,6 +118,7 @@ func privateKeys(found []place, s string) []place {
 			}
 		}
 	}
+	found = tailLines(found, s)
 	for _, start := range pemStarts {
 		for i := 0; ; {
 			at := strings.Index(s[i:], start.text)
@@ -215,21 +216,150 @@ func prefixedLines(before, body string) []place {
 	if first == nil {
 		return nil
 	}
-	// The line can be the first one of a string: which of the places it can
-	// begin at is right shows in the next line.
+	for _, prefix := range prefixesIn(before) {
+		if lines := linesBehind(prefix, body, first[1]); len(lines) > 0 {
+			return lines
+		}
+	}
+	return nil
+}
+
+// prefixesIn are what may stand before a line of a key, when before is the
+// text up to it. The line can be the first one of a string: which of the places
+// it can begin at is right shows in the next line.
+func prefixesIn(before string) (prefixes []string) {
 	begins := []int{0}
 	for _, begin := range reLineBegin.FindAllStringIndex(before, -1) {
 		begins = append(begins, begin[1])
 	}
 	for _, begin := range begins[max(0, len(begins)-32):] {
-		if begin == len(before) {
-			break
-		}
-		if lines := linesBehind(before[begin:], body, first[1]); len(lines) > 0 {
-			return lines
+		if begin < len(before) {
+			prefixes = append(prefixes, before[begin:])
 		}
 	}
-	return nil
+	return prefixes
+}
+
+var (
+	// As wide as a line of a key, or more; which it is, isKeyWide says.
+	reWide = regexp.MustCompile(`(?:[A-Za-z0-9+]|\\*/){64,}`)
+	// What stands before a checksum in base64.
+	reSumName = regexp.MustCompile(`(?i)(?:sha-?[0-9]+|integrity|digest|checksum|hash|etag)[^A-Za-z0-9]*$`)
+	// How pictures, fonts and documents begin in base64, and the word before.
+	rePicture  = regexp.MustCompile(`base64,|(?:iVBORw0KGgo|/9j/|R0lGOD|UklGR|PHN2Zy|PD94bW|AAABAA|d09GM|T1RUTw|AAEAAAA|JVBERi0)`)
+	reBoundary = regexp.MustCompile(`-----(?:BEGIN ([A-Z0-9 ]{1,40})|END )`)
+	reOtherEnd = regexp.MustCompile(`^-----(BEGIN|END) [A-Z0-9 ]{0,40}-----`)
+)
+
+// maxOther is how far behind its first line the lines of a certificate are
+// still taken for its own.
+const maxOther = 16 << 10
+
+// isKeyWide says whether a line is as wide as those of a key: 64 characters in
+// PEM, 70 in the files of OpenSSH.
+func isKeyWide(line string) bool {
+	n := len(line) - strings.Count(line, `\`)
+	return (n == 64 || n == 70) && isRandom(line)
+}
+
+// tailLines adds the lines of a private key whose first line is not in the
+// text, as in the last lines of a log. Neighbouring lines that begin alike and
+// go on with base64 as wide as that of a key are taken for one: two of them, or
+// one with the last line of a key behind it. What stands before them must have
+// a letter or a digit; a list or an indented text can be any data. A certificate
+// that is named so, a checksum and a picture that begins there are none.
+func tailLines(found []place, s string) []place {
+	wide := reWide.FindAllStringIndex(s, -1)
+	for _, w := range wide {
+		if w[0] > 0 && s[w[0]-1] == '\\' && strings.IndexByte("rnt", s[w[0]]) >= 0 {
+			w[0]++ // the letter of an escape
+		}
+	}
+	past := 0 // what is looked at
+	// Where the last certificate or the like that has not ended begins.
+	read, other := 0, -maxOther
+	stop := -1 // where the next line of PEM is
+	for n, w := range wide {
+		if w[0] < past || !isKeyWide(s[w[0]:w[1]]) {
+			continue
+		}
+		behind := s[w[1]:min(len(s), w[1]+maxPEM)]
+		if n+1 < len(wide) {
+			// Without a line end before the next one there is none to follow.
+			behind = s[w[1]:min(len(s), wide[n+1][0])]
+		}
+		if !reLineEnd.MatchString(behind) {
+			continue
+		}
+		for m := reBoundary.FindStringSubmatchIndex(s[read:w[0]]); m != nil; m = reBoundary.FindStringSubmatchIndex(s[read:w[0]]) {
+			other = -maxOther
+			if m[2] >= 0 && !strings.Contains(s[read+m[2]:read+m[3]], "PRIVATE") {
+				other = read + m[0]
+			}
+			read += m[1]
+		}
+		read = max(read, w[0]-maxLineBegin)
+		if stop < w[1] {
+			stop = len(s)
+			if at := strings.Index(s[w[1]:], "-----"); at >= 0 {
+				stop = w[1] + at
+			}
+		}
+		before := s[max(0, w[0]-maxLineBegin):w[0]]
+		body := s[w[1]:min(len(s), w[1]+maxPEM)]
+		lines, end := prefixedTail(before, body, min(len(body), stop-w[1]))
+		if len(lines) > 0 {
+			past = w[1] + lines[len(lines)-1].to
+		}
+		full := 1
+		for full <= len(lines) && isKeyWide(s[w[1]+lines[full-1].from:w[1]+lines[full-1].to]) {
+			full++
+		}
+		private := strings.Contains(end, "PRIVATE")
+		if !private && (full < 2 || end != "" || w[0]-other < maxOther) || isOtherData(before, s[w[0]:w[1]]) {
+			continue
+		}
+		found = append(found, place{w[0], w[1]})
+		for _, line := range lines {
+			found = append(found, place{w[1] + line.from, w[1] + line.to})
+		}
+	}
+	return found
+}
+
+// prefixedTail is prefixedLines up to stop, where the next line of PEM is, and
+// that line when it is right behind the last of them.
+func prefixedTail(before, body string, stop int) (lines []place, end string) {
+	first := reLineEnd.FindStringIndex(body)
+	if first == nil || first[1] > stop {
+		return nil, ""
+	}
+	for _, prefix := range prefixesIn(before) {
+		if !strings.ContainsFunc(prefix, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }) {
+			continue
+		}
+		lines = linesBehind(prefix, body[:stop], first[1])
+		at := 0
+		if len(lines) > 0 {
+			at = lines[len(lines)-1].to
+		}
+		if next := reLineEnd.FindStringIndex(body[at:]); next != nil {
+			at += next[1]
+			if size := samePrefix(prefix, body[at:]); size >= 0 {
+				end = reOtherEnd.FindString(body[at+size:])
+			}
+		}
+		if len(lines) > 0 || end != "" {
+			return lines, end
+		}
+	}
+	return nil, ""
+}
+
+// isOtherData says whether wide lines are something else than a key by what
+// they begin with or what stands before them.
+func isOtherData(before, line string) bool {
+	return reSumName.MatchString(before) || rePicture.MatchString(before) || rePicture.MatchString(line[:16])
 }
 
 // linesBehind are the lines of a cut key in body from at on, up to the first
