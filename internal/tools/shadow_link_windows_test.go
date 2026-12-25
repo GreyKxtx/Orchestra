@@ -79,7 +79,7 @@ func TestShadow_CollectDoesNotEnterAJunction(t *testing.T) {
 	if err := makeJunction(elsewhere, filepath.Join(sh.Root(), "linked")); err != nil {
 		t.Fatal(err)
 	}
-	if staged, note := sh.collect(overlay, r.fsTools); len(staged) != 0 || note != "" {
+	if staged, note := sh.collect(context.Background(), overlay, r.fsTools); len(staged) != 0 || note != "" {
 		t.Errorf("staged %v, note %q", staged, note)
 	}
 }

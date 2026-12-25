@@ -410,17 +410,51 @@ func (r *applyRun) runFromPlan(ctx context.Context, out *applyOutcome) error {
 		return err
 	}
 	defer runner.Close()
+	keepRecords(runner, r.cfg)
 
-	resp, err := runner.FSApplyOps(ctx, tools.FSApplyOpsRequest{
-		Ops:    out.plan.Ops,
-		DryRun: r.dryRun,
-		Backup: r.backup,
-	})
+	// The plan's edits are a model's, as staged ones are.
+	resp, err := runner.FSApplyStagedOps(ctx, tools.FSApplyOpsRequest{Ops: out.plan.Ops, DryRun: true})
 	if err != nil {
+		return err
+	}
+	protected, err := runner.ProtectedEdits(ctx, out.plan.Ops, resp.Diffs)
+	if err != nil {
+		return err
+	}
+	if r.dryRun {
+		if len(protected) > 0 {
+			fmt.Fprintf(os.Stderr, "[orchestra] WARNING: with --apply this plan will be refused.\n%s\n", protectedInPlan(protected))
+		}
+		out.applyResp = resp
+		return nil
+	}
+	if len(protected) > 0 {
+		return fmt.Errorf("the plan was not applied.\n%s", protectedInPlan(protected))
+	}
+	if resp, err = runner.FSApplyStagedOps(ctx, tools.FSApplyOpsRequest{Ops: out.plan.Ops, Backup: r.backup}); err != nil {
 		return err
 	}
 	out.applyResp = resp
 	return nil
+}
+
+// protectedInPlan tells the person which files keep a saved plan from being
+// applied, and what to do.
+func protectedInPlan(files []tools.ProtectedEdit) string {
+	var b strings.Builder
+	b.WriteString("It changes what a plan may not change:\n")
+	for _, f := range files {
+		switch len(f.Settings) {
+		case 0:
+			fmt.Fprintf(&b, "  %s: one of Orchestra's own records\n", f.Path)
+		case 1:
+			fmt.Fprintf(&b, "  %s: the setting %s, which only you change\n", f.Path, f.Settings[0])
+		default:
+			fmt.Fprintf(&b, "  %s: the settings %s, which only you change\n", f.Path, strings.Join(f.Settings, ", "))
+		}
+	}
+	b.WriteString("Nothing in the project is changed. The plan may be older than this rule: make a new one, or take these files out of it.")
+	return b.String()
 }
 
 // runViaCore drives an `orchestra core` subprocess over stdio JSON-RPC.

@@ -32,12 +32,21 @@ type Hooks struct {
 	// judge there, for a caller that would have to find out the content first.
 	// Two empty names ask whether it ever has.
 	GatesChange func(was, relSlash string) bool
+	// CheckResult looks at the text a file is about to have, before it is
+	// written or staged. An error refuses the change.
+	CheckResult func(ctx context.Context, relSlash, before, after string) error
+	// CheckPlaces returns what looks at where the paths of one application of
+	// ops lead, asked under the applier's lock, right before anything is
+	// written. staged: the ops are edits that were staged.
+	CheckPlaces func(staged bool) func(relSlash string) error
 }
 
 // Operation is the whole of what one call of a tool changes, as far as that is
 // known before its first file is judged.
 type Operation struct {
 	Present, Gone []string
+	// Texts are what files are about to hold that are staged all at once.
+	Texts map[string]string
 	// Unanswered is for the gate: why it could judge nothing in this call, so
 	// that it need not wait again for every file.
 	Unanswered string
@@ -238,6 +247,27 @@ func (c *Client) Boundaries() string {
 		notes = append(slices.Clone(notes[:most]), fmt.Sprintf("and %d more files", n))
 	}
 	return strings.Join(notes, "; ")
+}
+
+// checkResult asks the CheckResult hook about a file.
+func (c *Client) checkResult(ctx context.Context, relSlash, before, after string) error {
+	if c == nil || c.Hooks.CheckResult == nil {
+		return nil
+	}
+	return c.Hooks.CheckResult(ctx, relSlash, before, after)
+}
+
+// checkPlaces is the CheckPlaces hook, or a check that lets everything pass.
+func (c *Client) checkPlaces(staged bool) func(relSlash string) error {
+	if c.Hooks.CheckPlaces == nil {
+		return func(string) error { return nil }
+	}
+	return c.Hooks.CheckPlaces(staged)
+}
+
+// applyCheck is checkResult for a write to disk (applier.ApplyOptions.Check).
+func (c *Client) applyCheck(ctx context.Context) func(path, before, after string) error {
+	return func(path, before, after string) error { return c.checkResult(ctx, path, before, after) }
 }
 
 func (c *Client) extraDiagnostics(content string) []ToolDiagnostic {

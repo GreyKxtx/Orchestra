@@ -49,6 +49,8 @@ func (r *Runner) wireFSHooks() {
 		DiscoverInstructions: r.discoverInstructions,
 		SymbolLineRange:      r.symbolLineRangeHook,
 		SymbolFQNAtLine:      r.symbolFQNAtLineHook,
+		CheckResult:          r.checkResult,
+		CheckPlaces:          r.checkPlaces,
 		OnDidClose: func(ctx context.Context, relSlash string) {
 			if r.lspManager != nil {
 				r.lspManager.DidClose(ctx, relSlash)
@@ -138,6 +140,12 @@ func (r *Runner) FSEdit(ctx context.Context, req FSEditRequest) (*FSEditResponse
 
 func (r *Runner) FSApplyOps(ctx context.Context, req FSApplyOpsRequest) (*FSApplyOpsResponse, error) {
 	return r.fsClient().ApplyOps(ctx, req)
+}
+
+// FSApplyStagedOps is FSApplyOps for edits that were staged: one that leads to a
+// record by now is refused, and nothing is written.
+func (r *Runner) FSApplyStagedOps(ctx context.Context, req FSApplyOpsRequest) (*FSApplyOpsResponse, error) {
+	return r.fsClient().ApplyStagedOps(ctx, req)
 }
 
 // PreviewOps is what writing staged files would change on the disk as it is now.
@@ -270,7 +278,7 @@ func (r *Runner) StagePatches(ctx context.Context, patchList []patches.Patch) (b
 		return "", fmt.Errorf("fs overlay unavailable")
 	}
 	c := r.fsTools.At(ctx)
-	err = o.ApplyPatchesToStaged(c, patchList)
+	err = o.ApplyPatchesToStaged(ctx, c, patchList)
 	return c.Boundaries(), err
 }
 

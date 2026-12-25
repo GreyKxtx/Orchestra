@@ -275,7 +275,7 @@ func (o *Overlay) removeDirs(dirs []string) {
 }
 
 // moveStaged renames in the overlay alone: every file is staged under its new
-// name and deleted under the old one.
+// name and deleted under the old one, once CheckResult let all of them through.
 func (c *Client) moveStaged(ctx context.Context, absSrc, relSrc, relDst string) error {
 	t, err := c.treeAt(absSrc, relSrc)
 	if err != nil {
@@ -289,22 +289,30 @@ func (c *Client) moveStaged(ctx context.Context, absSrc, relSrc, relDst string) 
 		return protocol.NewError(protocol.ExecFailed, "rename failed: "+relSrc+" cannot be moved in a run that writes at its end: "+why,
 			map[string]any{"path": relSrc})
 	}
-	if err := c.gateMove(c.Overlay, t.files, relSrc, relDst); err != nil {
-		return err
-	}
+	type move struct{ from, to, content string }
+	moves := make([]move, 0, len(t.files))
 	for _, rel := range t.files {
 		content, ok := c.Overlay.currentContent(c, rel)
 		if !ok {
 			return protocol.NewError(protocol.ExecFailed, "rename failed: "+rel+" cannot be read", map[string]any{"path": rel})
 		}
 		to := movedTo(rel, relSrc, relDst)
-		c.Overlay.stageMoved(rel, to, content)
-		c.Overlay.remove(rel)
+		if err := c.Overlay.checkResult(ctx, c, to, content); err != nil {
+			return err
+		}
+		moves = append(moves, move{rel, to, content})
+	}
+	if err := c.gateMove(c.Overlay, t.files, relSrc, relDst); err != nil {
+		return err
+	}
+	for _, m := range moves {
+		c.Overlay.stageMoved(m.from, m.to, m.content)
+		c.Overlay.remove(m.from)
 		if c.Hooks.OnDidClose != nil {
-			c.Hooks.OnDidClose(ctx, rel)
+			c.Hooks.OnDidClose(ctx, m.from)
 		}
 		if c.Hooks.OnStageSync != nil {
-			c.Hooks.OnStageSync(to, content)
+			c.Hooks.OnStageSync(m.to, m.content)
 		}
 	}
 	c.Overlay.removeDirs(t.dirs)
@@ -344,7 +352,11 @@ func (c *Client) ApplyStaged(ctx context.Context, dryRun, backup bool) (resp *FS
 	}
 	gone, dirs := c.Overlay.ownRemovals()
 	if !dryRun {
+		checkPlace := c.checkPlaces(true)
 		for _, r := range gone {
+			if err := checkPlace(r.path); err != nil {
+				return nil, nil, err
+			}
 			info, err := os.Lstat(filepath.Join(c.Root, filepath.FromSlash(r.path)))
 			if err == nil && (info.Size() != r.size || !info.ModTime().Equal(r.modTime)) {
 				return nil, nil, protocol.NewError(protocol.StaleContent, r.path+" changed on disk since this run deleted it; nothing was written",
@@ -353,7 +365,7 @@ func (c *Client) ApplyStaged(ctx context.Context, dryRun, backup bool) (resp *FS
 		}
 	}
 	if staged := c.Overlay.StagedOps(); len(staged) > 0 {
-		if resp, err = c.ApplyOps(ctx, FSApplyOpsRequest{Ops: staged, DryRun: dryRun, Backup: backup}); err != nil {
+		if resp, err = c.ApplyStagedOps(ctx, FSApplyOpsRequest{Ops: staged, DryRun: dryRun, Backup: backup}); err != nil {
 			return nil, nil, err
 		}
 	}

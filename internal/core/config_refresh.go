@@ -2,18 +2,37 @@ package core
 
 import (
 	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
-	"time"
 
 	"github.com/orchestra/orchestra/internal/config"
 	"github.com/orchestra/orchestra/llm"
 )
 
-// noteConfigMTime records the on-disk mtime of .orchestra.yml after this
-// process loaded or saved it, so RefreshConfigIfChanged can tell our own
-// writes apart from external ones (TUI in a terminal, CLI, manual edits).
-func (c *Core) noteConfigMTime() {
+// configFiles is when each of the files the settings are read from was last
+// changed; 0 is a file that is not there.
+type configFiles struct{ project, local, user int64 }
+
+func configFilesAt(path string) configFiles {
+	changed := func(path string) int64 {
+		st, err := os.Stat(path)
+		if err != nil {
+			return 0
+		}
+		return st.ModTime().UnixNano()
+	}
+	return configFiles{
+		project: changed(path),
+		local:   changed(filepath.Join(filepath.Dir(path), config.LocalOverlayName)),
+		user:    changed(config.GlobalConfigPath()),
+	}
+}
+
+// noteConfigFiles records how the files of the settings are after this process
+// loaded them, so RefreshConfigIfChanged can tell when another program (TUI in
+// a terminal, CLI, manual edits) changed one.
+func (c *Core) noteConfigFiles() {
 	if c == nil {
 		return
 	}
@@ -21,25 +40,20 @@ func (c *Core) noteConfigMTime() {
 	if strings.TrimSpace(path) == "" {
 		return
 	}
-	if st, err := os.Stat(path); err == nil {
-		c.setConfigMTime(st.ModTime())
-	}
-}
-
-func (c *Core) setConfigMTime(at time.Time) {
+	now := configFilesAt(path)
 	c.cfgMu.Lock()
-	c.cfgMTime = at
+	c.cfgFiles = now
 	c.cfgMu.Unlock()
 }
 
-func (c *Core) knownConfigMTime() time.Time {
+func (c *Core) knownConfigFiles() configFiles {
 	c.cfgMu.RLock()
 	defer c.cfgMu.RUnlock()
-	return c.cfgMTime
+	return c.cfgFiles
 }
 
-// RefreshConfigIfChanged reloads .orchestra.yml when another client modified
-// it while this core process is running. Every frontend of the same project
+// RefreshConfigIfChanged reloads the settings when another client modified one
+// of their files while this core process is running. Every frontend of the same project
 // (VS Code extension, TUI, CLI) then works against one shared config instead
 // of clobbering each other's changes with stale in-memory copies.
 //
@@ -53,13 +67,13 @@ func (c *Core) RefreshConfigIfChanged() {
 	if strings.TrimSpace(path) == "" {
 		return
 	}
-	st, err := os.Stat(path)
-	if err != nil {
+	now := configFilesAt(path)
+	if now.project == 0 || now == c.knownConfigFiles() {
 		return
 	}
-	if st.ModTime().Equal(c.knownConfigMTime()) {
-		return
-	}
+	// Not with the rest: a turn that is running has to know where the tasks
+	// are now, and its config stays what it started with.
+	c.refreshRecords()
 	if !c.runMu.TryLock() {
 		return // agent turn in flight; retried on the next RPC
 	}
@@ -68,11 +82,11 @@ func (c *Core) RefreshConfigIfChanged() {
 	fresh, err := config.Load(path)
 	if err != nil {
 		// Half-written file (concurrent save) — keep the current config;
-		// the next RPC retries because mtime still differs.
+		// the next RPC retries because the time still differs.
 		return
 	}
 	oldLLM := c.cfg.LLM
-	c.putConfig(fresh, func() { c.cfgMTime = st.ModTime() })
+	c.putConfig(fresh, func() { c.cfgFiles = now })
 
 	// Rebuild the LLM client when the active model/provider changed on disk.
 	// Through BuildClient, so the rebuilt client keeps the standby and the
@@ -82,6 +96,7 @@ func (c *Core) RefreshConfigIfChanged() {
 		c.setClient(llm.BuildClient(fresh.LLM, fresh.LLMRegistry(), c.newLLMLogger()))
 	}
 	c.publishSamplingTarget()
+	c.refreshRecords()
 	// Push refreshed exclude dirs + embed credentials into the tools runner.
 	c.applyEmbedRuntime()
 }

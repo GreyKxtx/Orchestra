@@ -175,7 +175,7 @@ func TestGate_EveryRouteIsChecked(t *testing.T) {
 		"command": func(ctx context.Context, g gated) error {
 			sh := g.shadow(ctx)
 			writeUnder(g.t, sh.Root(), map[string]string{"ui/a.ts": crossingTS})
-			if staged, note := sh.collect(g.overlayAt(ctx), g.fsTools.At(ctx)); len(staged) != 0 || !strings.Contains(note, "crosses a boundary") {
+			if staged, note := sh.collect(context.Background(), g.overlayAt(ctx), g.fsTools.At(ctx)); len(staged) != 0 || !strings.Contains(note, "crosses a boundary") {
 				return fmt.Errorf("staged %v, note %q", staged, note)
 			}
 			return &BoundaryError{}
@@ -419,7 +419,7 @@ func TestGate_OneSlowFileOfACommand(t *testing.T) {
 	ctx := context.Background()
 	sh := g.shadow(ctx)
 	writeUnder(t, sh.Root(), map[string]string{"ui/a.ts": crossingTS, "ui/z.ts": crossingTS})
-	staged, note := sh.collect(g.overlayAt(ctx), g.fsTools.At(ctx))
+	staged, note := sh.collect(context.Background(), g.overlayAt(ctx), g.fsTools.At(ctx))
 	if !reflect.DeepEqual(staged, []string{"ui/a.ts"}) || !strings.Contains(note, "not checked in ui/a.ts: its imports") || !strings.Contains(note, "ui/z.ts:1 would import") {
 		t.Errorf("staged %v, note %q", staged, note)
 	}
@@ -599,7 +599,7 @@ func TestShadow_RefusedFileIsPutBackAndNamed(t *testing.T) {
 	}
 	stopped, stop := context.WithCancel(ctx)
 	stop() // the user ended the turn while the command ran
-	staged, note := sh.collect(g.overlayAt(ctx), g.fsTools.At(stopped))
+	staged, note := sh.collect(context.Background(), g.overlayAt(ctx), g.fsTools.At(stopped))
 	if !reflect.DeepEqual(staged, []string{"ui/fine.ts"}) {
 		t.Errorf("staged %v, want only what crosses nothing", staged)
 	}
@@ -626,7 +626,7 @@ func TestShadow_RefusedFileIsPutBackAndNamed(t *testing.T) {
 		}
 	}
 	check("at once")
-	if _, note := sh.collect(g.overlayAt(ctx), g.fsTools.At(ctx)); strings.Contains(note, "boundary") || strings.Contains(note, "deleted") {
+	if _, note := sh.collect(context.Background(), g.overlayAt(ctx), g.fsTools.At(ctx)); strings.Contains(note, "boundary") || strings.Contains(note, "deleted") {
 		t.Errorf("told again: %q", note)
 	}
 	g.shadow(ctx)
@@ -650,7 +650,7 @@ func TestShadow_FilesOfOneCommandAreJudgedTogether(t *testing.T) {
 		"zz.py":             "z = 1\n",
 		"secret/fresh/x.py": "y = 1\n",
 	})
-	staged, note := sh.collect(g.overlayAt(ctx), g.fsTools.At(ctx))
+	staged, note := sh.collect(context.Background(), g.overlayAt(ctx), g.fsTools.At(ctx))
 	if !reflect.DeepEqual(staged, []string{"secret/fresh/x.py", "zz.py"}) || !strings.Contains(note, "ui/a.py:1") {
 		t.Errorf("staged %v, note %q", staged, note)
 	}

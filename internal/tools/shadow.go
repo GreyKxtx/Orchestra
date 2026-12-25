@@ -17,8 +17,10 @@ import (
 
 	"github.com/orchestra/orchestra/internal/execpolicy"
 	"github.com/orchestra/orchestra/internal/gitignore"
+	"github.com/orchestra/orchestra/internal/plan"
 	toolsfs "github.com/orchestra/orchestra/internal/tools/fs"
 	"github.com/orchestra/orchestra/patch/fsutil"
+	"github.com/orchestra/orchestra/protocol"
 )
 
 // shadowWorkspace is where a preview turn runs its commands: a copy of the
@@ -45,6 +47,9 @@ type shadowWorkspace struct {
 	src      string
 	given    string // src as the runner names it, which may be a link to it
 	excludes map[string]bool
+	// records are the project's protected records where they are now
+	// (Runner.PlacedRecords). Set by shadowFor.
+	records func() (plan.Records, error)
 
 	mu sync.Mutex
 	// shadow is what the shadow holds for each path, as this side wrote it;
@@ -104,7 +109,7 @@ const shadowMaxStagedBytes = 1 << 20
 
 var errShadowTooLarge = errors.New("the workspace is too large to copy for a preview")
 
-func newShadowWorkspace(ctx context.Context, src string, excludeDirs []string) (*shadowWorkspace, error) {
+func newShadowWorkspace(ctx context.Context, src string, excludeDirs []string, records func() (plan.Records, error)) (*shadowWorkspace, error) {
 	given := src
 	if info, err := os.Lstat(src); err == nil && !info.IsDir() {
 		// A walk does not enter a link, not even as its root.
@@ -115,6 +120,7 @@ func newShadowWorkspace(ctx context.Context, src string, excludeDirs []string) (
 	s := &shadowWorkspace{
 		src:      src,
 		given:    given,
+		records:  records,
 		excludes: make(map[string]bool, len(excludeDirs)),
 		shadow:   make(map[string]fileStamp),
 		disk:     make(map[string]fileStamp),
@@ -211,6 +217,11 @@ func (s *shadowWorkspace) refreshFromDisk(ctx context.Context) error {
 	seen := make(map[string]bool, len(s.disk))
 	var links []string // what is in the opened directories
 	room := excludedRoom{files: shadowMaxExcludedFiles, bytes: shadowMaxExcludedBytes}
+	records, placeErr := s.records()
+	holdsRecord := func(rel string) bool {
+		_, ok := records.HoldsOwned(rel)
+		return ok || placeErr != nil
+	}
 	err := filepath.WalkDir(s.src, func(path string, d fs.DirEntry, walkErr error) error {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -242,7 +253,7 @@ func (s *shadowWorkspace) refreshFromDisk(ctx context.Context) error {
 			if !s.skipDir(rel, d.Name()) || s.inCopied(rel) {
 				return nil
 			}
-			enter, err := s.copyExcluded(ctx, rel, path, &room)
+			enter, err := s.copyExcluded(ctx, rel, path, &room, holdsRecord)
 			if err != nil {
 				return err
 			}
@@ -350,16 +361,23 @@ func (r *excludedRoom) take(ctx context.Context, path string, excludes map[strin
 }
 
 // copyExcluded reports whether an excluded directory is copied like the rest
-// of the workspace. One of dependencies is linked instead. One that is neither
-// is left out, and collect says so: a command that fails for the lack of it
-// would otherwise read as the edit's fault.
-func (s *shadowWorkspace) copyExcluded(ctx context.Context, rel, path string, room *excludedRoom) (bool, error) {
+// of the workspace. One of dependencies is linked instead, unless a record lies
+// in it: through the link a command would change the record itself. One that is
+// neither is left out, and collect says so: a command that fails for the lack of
+// it would otherwise read as the edit's fault. An error is a link that has to go
+// and does not: no command may run beside it.
+func (s *shadowWorkspace) copyExcluded(ctx context.Context, rel, path string, room *excludedRoom, holdsRecord func(rel string) bool) (bool, error) {
 	name := filepath.Base(path)
 	if neverInShadow(name) {
 		return false, nil
 	}
 	if shadowLinkedDirs[name] {
-		return s.linkOrOpen(ctx, rel, path)
+		if !holdsRecord(rel) {
+			return s.linkOrOpen(ctx, rel, path)
+		}
+		if err := s.unlink(rel); err != nil {
+			return false, err
+		}
 	}
 	if room.take(ctx, path, s.excludes) {
 		s.copied[rel] = true
@@ -372,6 +390,26 @@ func (s *shadowWorkspace) copyExcluded(ctx context.Context, rel, path string, ro
 	delete(s.copied, rel)
 	s.cannotSee(rel)
 	return false, nil
+}
+
+// unlink takes away the links at and in the excluded directory rel, which is
+// going to be a copy.
+func (s *shadowWorkspace) unlink(rel string) error {
+	delete(s.opened, rel)
+	for at := range s.linked {
+		if at != rel && !strings.HasPrefix(at, rel+"/") {
+			continue
+		}
+		link := filepath.Join(s.root, filepath.FromSlash(at))
+		// A command may have put a directory of its own in the link's place.
+		if info, err := os.Lstat(link); err != nil || !info.IsDir() {
+			if err := os.Remove(link); err != nil && !os.IsNotExist(err) {
+				return fmt.Errorf("the link to %s, which holds records, cannot be removed: %w", at, err)
+			}
+		}
+		delete(s.linked, at)
+	}
+	return nil
 }
 
 // inCopied reports a directory inside an excluded one that is copied: the
@@ -600,16 +638,23 @@ func (s *shadowWorkspace) untouched(path string, prev fileStamp) bool {
 // larger than shadowMaxStagedBytes (a build output) stays in the shadow, and a file the
 // command deleted stays in the workspace. A file the turn itself staged is the
 // turn's, ignored or not.
-func (s *shadowWorkspace) collect(overlay *toolsfs.Overlay, client *toolsfs.Client) (staged []string, note string) {
+//
+// A record only its own tool changes, and a file whose new text a check
+// refuses, is not staged and does not stay: the next command finds the real one.
+func (s *shadowWorkspace) collect(ctx context.Context, overlay *toolsfs.Overlay, client *toolsfs.Client) (staged []string, note string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	client = client.At(context.Background())
-	var skipped, deleted, output, crossing []string
+	client = client.At(ctx)
+	var skipped, deleted, output, crossing, protected, refused, reasons []string
 	type change struct {
 		rel, content, read string
 		stamp              fileStamp
 	}
 	var changes []change
+	records, placeErr := s.records()
+	owned := func(rel string) bool { _, ok := records.Owns(rel); return ok }
+	// Directories that are entered for the records in them and nothing else.
+	forRecords := map[string]bool{}
 	seen := make(map[string]bool, len(s.shadow))
 	// Read from the shadow: the turn may have staged a .gitignore, and the
 	// command may have written one.
@@ -630,8 +675,11 @@ func (s *shadowWorkspace) collect(overlay *toolsfs.Overlay, client *toolsfs.Clie
 			return nil
 		}
 		if d.IsDir() {
-			if s.skipDir(rel, d.Name()) && !s.holdsOurs(rel) {
-				return filepath.SkipDir
+			if forRecords[parentOf(rel)] || s.skipDir(rel, d.Name()) && !s.holdsOurs(rel) {
+				if _, ok := records.HoldsOwned(rel); !ok {
+					return filepath.SkipDir
+				}
+				forRecords[rel] = true
 			}
 			return nil
 		}
@@ -644,6 +692,23 @@ func (s *shadowWorkspace) collect(overlay *toolsfs.Overlay, client *toolsfs.Clie
 		}
 		seen[rel] = true
 		if prev, ok := s.shadow[rel]; ok && prev.size == info.Size() && prev.modTime.Equal(info.ModTime()) && s.untouched(path, prev) {
+			return nil
+		}
+		if placeErr != nil {
+			refused = append(refused, rel)
+			return nil
+		}
+		if leadsTo(s.src, rel, owned) {
+			if prev, ok := s.shadow[rel]; ok {
+				if data, err := os.ReadFile(path); err == nil && fsutil.ComputeSHA256(data) == prev.hash {
+					s.shadow[rel] = fileStamp{size: info.Size(), modTime: info.ModTime(), hash: prev.hash}
+					return nil
+				}
+			}
+			protected = append(protected, rel)
+			return nil
+		}
+		if forRecords[parentOf(rel)] {
 			return nil
 		}
 		if !s.staged[rel] && (s.excluded(rel) || ignores.Ignored(rel, false)) {
@@ -665,7 +730,17 @@ func (s *shadowWorkspace) collect(overlay *toolsfs.Overlay, client *toolsfs.Clie
 			s.shadow[rel] = fileStamp{size: info.Size(), modTime: info.ModTime(), hash: hash}
 			return nil
 		}
-		if info.Size() > shadowMaxStagedBytes || looksBinary(data) {
+		large := info.Size() > shadowMaxStagedBytes || looksBinary(data)
+		if large && leadsTo(s.src, rel, records.HoldsValue) {
+			// The settings are judged before their size: a refused text does not
+			// stay for the next command.
+			if err := overlay.CheckFromCommand(ctx, client, rel, string(data)); err != nil {
+				refused = append(refused, rel)
+				reasons = append(reasons, refusalText(rel, err.Err))
+				return nil
+			}
+		}
+		if large {
 			skipped = append(skipped, rel)
 			s.shadow[rel] = fileStamp{size: info.Size(), modTime: info.ModTime(), hash: hash}
 			return nil
@@ -694,11 +769,17 @@ func (s *shadowWorkspace) collect(overlay *toolsfs.Overlay, client *toolsfs.Clie
 		client.AlsoWrites(c.rel)
 	}
 	for _, c := range changes {
-		err := overlay.StageFromCommand(client, c.rel, c.content, c.read)
+		err := overlay.StageFromCommand(ctx, client, c.rel, c.content, c.read)
 		var boundary *BoundaryError
 		if errors.As(err, &boundary) {
 			s.putBack(overlay, c.rel)
 			crossing = append(crossing, boundary.what())
+			continue
+		}
+		var no *toolsfs.RefusedResult
+		if errors.As(err, &no) {
+			refused = append(refused, c.rel)
+			reasons = append(reasons, refusalText(c.rel, no.Err))
 			continue
 		}
 		if err != nil {
@@ -708,6 +789,12 @@ func (s *shadowWorkspace) collect(overlay *toolsfs.Overlay, client *toolsfs.Clie
 		s.shadow[c.rel] = c.stamp
 		s.staged[c.rel] = true
 		staged = append(staged, c.rel)
+	}
+	if placeErr != nil && len(refused) > 0 {
+		reasons = append(reasons, someOf(refused)+": "+placeErr.Error())
+	}
+	for _, rel := range append(append([]string(nil), protected...), refused...) {
+		s.remove(rel)
 	}
 	for rel := range s.shadow {
 		if !seen[rel] {
@@ -746,6 +833,12 @@ func (s *shadowWorkspace) collect(overlay *toolsfs.Overlay, client *toolsfs.Clie
 	if len(skipped) > 0 {
 		parts = append(parts, "not staged (binary or over 1 MiB): "+someOf(skipped))
 	}
+	if len(protected) > 0 {
+		parts = append(parts, "not staged, changed only by its own tool: "+someOf(protected))
+	}
+	if len(reasons) > 0 {
+		parts = append(parts, "not staged: "+strings.Join(reasons, "; "))
+	}
 	if len(output) > 0 {
 		parts = append(parts, "left in the preview, as build output (.gitignore or exclude_dirs names them): "+someOf(output)+" (write one with the write tool if the turn is meant to change it)")
 	}
@@ -775,6 +868,19 @@ func (s *shadowWorkspace) putBack(overlay *toolsfs.Overlay, rel string) {
 	if werr == nil && err == nil && !s.staged[rel] {
 		s.disk[rel] = fileStamp{size: src.Size(), modTime: src.ModTime(), hash: stamp.hash}
 	}
+}
+
+// refusalText is why a check refused rel, for a note: named once, and without
+// the code of the error.
+func refusalText(rel string, err error) string {
+	msg := err.Error()
+	if pe, ok := protocol.AsError(err); ok {
+		msg = pe.Message
+	}
+	if strings.HasPrefix(msg, rel) {
+		return msg
+	}
+	return rel + ": " + msg
 }
 
 // someOf lists paths for a note, a few by name and the rest by their number:
@@ -812,6 +918,12 @@ func (r *Runner) shadowFor(ctx context.Context, overlay *toolsfs.Overlay) (*shad
 	return r.makeShadow(ctx, overlay)
 }
 
+func (r *Runner) shadowRecords() (plan.Records, error) {
+	// The place of the tasks may have changed since the last command.
+	r.RefreshRecords()
+	return r.PlacedRecords()
+}
+
 var errRunnerClosed = errors.New("the runner is closed")
 
 // makeShadow is shadowFor for who has entered shadowUse.
@@ -827,7 +939,7 @@ func (r *Runner) makeShadow(ctx context.Context, overlay *toolsfs.Overlay) (*sha
 	case overlay.Ended():
 		return nil, errors.New("the agent it was for is done")
 	}
-	sh, err := newShadowWorkspace(ctx, r.workspaceRoot, r.excludeDirs)
+	sh, err := newShadowWorkspace(ctx, r.workspaceRoot, r.excludeDirs, r.shadowRecords)
 	if err != nil {
 		return nil, err
 	}

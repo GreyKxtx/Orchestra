@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -131,5 +132,61 @@ func TestRefreshSkippedDuringTurn(t *testing.T) {
 	c.RefreshConfigIfChanged()
 	if c.cfg.LLM.Model != "new-model" {
 		t.Fatalf("model after unlock = %q, want new-model", c.cfg.LLM.Model)
+	}
+}
+
+// A project's settings are three files; a change in any of them is met by the
+// next request, one made while this core saves its own among them.
+func TestRefreshConfig_EveryFileOfTheSettings(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	for name, file := range map[string]func(root string) string{
+		"the project's overlay": func(root string) string { return filepath.Join(root, ".orchestra.local.yml") },
+		"the user's settings":   func(string) string { return config.GlobalConfigPath() },
+	} {
+		for _, saves := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, own save %v", name, saves), func(t *testing.T) {
+				r := newPendingRig(t, nil)
+				path := file(r.root)
+				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = os.Remove(path) })
+				var e *configEdit
+				if saves {
+					var err error
+					if e, err = r.c.editConfig(context.Background()); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if err := os.WriteFile(path, []byte("backlog:\n  dir: work\n"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				if saves {
+					e.cfg.Backlog.Prefix = "ABC"
+					if _, err := e.commit(true); err != nil {
+						t.Fatal(err)
+					}
+					e.done()
+				}
+				r.c.RefreshConfigIfChanged()
+				if got := r.c.pinned().cfg; got.Backlog.Dir != "work" || saves && got.Backlog.Prefix != "ABC" {
+					t.Errorf("%+v", got.Backlog)
+				}
+				before := r.c.pinned().cfg
+				r.c.RefreshConfigIfChanged()
+				if r.c.pinned().cfg != before {
+					t.Error("loaded again though nothing changed")
+				}
+				if err := os.Remove(path); err != nil {
+					t.Fatal(err)
+				}
+				r.c.RefreshConfigIfChanged()
+				if got := r.c.pinned().cfg.Backlog.Dir; got != "" {
+					t.Error("the file is gone and its setting is not")
+				}
+			})
+		}
 	}
 }

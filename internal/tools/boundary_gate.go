@@ -275,7 +275,10 @@ func (r *Runner) othersIn(o *fs.Overlay, op *fs.Operation, was, rel string) []ck
 	}
 	for i, p := range op.Present {
 		_, staged := files[p]
+		text, now := op.Texts[p]
 		switch _, links := ckg.CodeFile(p); {
+		case now && isSettings(p):
+			put(p, []byte(text), false)
 		case staged:
 		case links:
 			put(p, nil, false)

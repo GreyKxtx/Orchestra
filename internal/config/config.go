@@ -610,6 +610,8 @@ type ProjectConfig struct {
 	Telemetry TelemetryConfig `yaml:"telemetry,omitempty"`
 	// Architecture is what `orchestra check` holds the project to.
 	Architecture ArchitectureConfig `yaml:"architecture,omitempty"`
+	// Backlog is where the project's own tasks are kept.
+	Backlog BacklogConfig `yaml:"backlog,omitempty"`
 	// Routing is the parsed orchestra_routing.yaml (tier → provider/model
 	// bindings). Loaded from the config directory by Load; never marshalled
 	// back into .orchestra.yml.

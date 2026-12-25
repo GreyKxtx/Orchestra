@@ -53,7 +53,7 @@ func TestWrite_AnotherAgentsStagedFileIsNotADraft(t *testing.T) {
 	_, err = c.Write(context.Background(), FSWriteRequest{Path: "util.go", Content: "package a\n", MustNotExist: true})
 	wantCode(t, err, protocol.AlreadyExists)
 	// The same for a whole file in final.patches.
-	err = second.ApplyPatchesToStaged(c, []patches.Patch{{
+	err = second.ApplyPatchesToStaged(context.Background(), c, []patches.Patch{{
 		Type: patches.TypeFileWriteAtomic, Path: "util.go", Content: "package a\n\nfunc Two() {}\n",
 		Conditions: &patches.WriteAtomicConditions{MustNotExist: true},
 	}})

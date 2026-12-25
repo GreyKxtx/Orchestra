@@ -20,6 +20,7 @@ import (
 	"github.com/orchestra/orchestra/internal/lsp/provision"
 	"github.com/orchestra/orchestra/internal/memory"
 	"github.com/orchestra/orchestra/internal/permission"
+	"github.com/orchestra/orchestra/internal/plan"
 	"github.com/orchestra/orchestra/internal/tools/exec"
 	"github.com/orchestra/orchestra/internal/tools/fs"
 	"github.com/orchestra/orchestra/patch/fsutil"
@@ -115,6 +116,12 @@ type Runner struct {
 	blockExecInDryRun bool
 	fsTools           *fs.Client
 	onGateGraph       func(file string) // a test counts the boundary gate's questions to the graph
+
+	// records is what only its own tool changes (Records), and resultChecks
+	// what looks at a file before it is written (AddResultCheck).
+	records      atomic.Pointer[plan.Records]
+	recordsDue   func()
+	resultChecks []namedCheck
 
 	// forceDiagnosticsForTest is appended to every write/edit diagnostic response.
 	// Only used in tests — nil in production.
@@ -304,6 +311,7 @@ func NewRunner(workspaceRoot string, opts RunnerOptions) (*Runner, error) {
 		turns:                   map[*Turn]struct{}{},
 	}
 	r.SetArchitecture(opts.Architecture, false)
+	r.AddResultCheck(recordsCheck, r.checkOwnedValues)
 	r.initFSClient(rootAbs, exclude, opts.DryRun, !opts.DisableASTGate)
 	r.turn = newTurn(r, r.fsTools.Overlay, TurnOptions{DryRun: opts.DryRun, Memory: memory.DefaultConfig()})
 	if lspMgr != nil {
