@@ -3,10 +3,12 @@ package tools_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -157,10 +159,11 @@ func TestAPreviewLeavesTheRepositoryAlone(t *testing.T) {
 // What a turn that applies may do has not changed.
 func TestATurnThatAppliesChangesTheRepository(t *testing.T) {
 	stubGH(t)
-	for _, c := range repoChanges {
-		t.Run(c.name, func(t *testing.T) {
+	for i, c := range append(slices.Clone(repoChanges), repoChanges...) {
+		shadow := i < len(repoChanges)
+		t.Run(fmt.Sprintf("%s, a copy for commands %v", c.name, shadow), func(t *testing.T) {
 			f := newRepoFixture(t)
-			r := coreRunner(t, f.root, true)
+			r := coreRunner(t, f.root, shadow)
 			turn := r.NewTurn(tools.TurnOptions{DryRun: true, Apply: true})
 			defer turn.Close()
 			before := f.state(t)
@@ -177,13 +180,11 @@ func TestATurnThatAppliesChangesTheRepository(t *testing.T) {
 
 // Every other way to a commit that is no preview of the core.
 func TestWhoElseMayCommit(t *testing.T) {
-	blocked := tools.RunnerOptions{BlockExecInDryRun: true}
 	shadowed := tools.RunnerOptions{BlockExecInDryRun: true, ShadowExec: true}
 	for name, c := range map[string]struct {
 		opts tools.RunnerOptions
 		turn *tools.TurnOptions
 	}{
-		"a turn that applies, no copy":      {blocked, &tools.TurnOptions{DryRun: true, Apply: true}},
 		"a run that applies at its end":     {shadowed, &tools.TurnOptions{DryRun: true, Apply: true, AtEnd: true}},
 		"the client's own call, no turn":    {shadowed, nil},
 		"a preview at the terminal":         {tools.RunnerOptions{}, &tools.TurnOptions{DryRun: true}},
