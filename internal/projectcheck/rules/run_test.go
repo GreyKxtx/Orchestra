@@ -492,7 +492,7 @@ func TestFileFindings_AreThoseOfTheRun(t *testing.T) {
 func TestVersion_IsOfTheChecksThatAreOn(t *testing.T) {
 	a, b := Check{Sub: "tests.empty", Rev: 1, On: true}, Check{Sub: "tests.disabled", Rev: 1, On: true}
 	v := Version([]Check{a, b})
-	if !strings.HasPrefix(v, "1-") || len(v) != len("1-ab12cd") {
+	if !strings.HasPrefix(v, "2-") || len(v) != len("2-ab12cd") {
 		t.Errorf("version %q", v)
 	}
 	if other := Version([]Check{b, a}); other != v {

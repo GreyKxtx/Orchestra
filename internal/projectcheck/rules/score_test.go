@@ -31,6 +31,7 @@ func suspicion() arch.Finding {
 func grave(f arch.Finding) arch.Finding     { f.Grave = true; return f }
 func accepted(f arch.Finding) arch.Finding  { f.Status = arch.StatusAccepted; return f }
 func confirmed(f arch.Finding) arch.Finding { f.Confirmed = true; return f }
+func byHand(f arch.Finding) arch.Finding    { f.ByHand = true; return f }
 func many(n int, f arch.Finding) (out []arch.Finding) {
 	for range n {
 		out = append(out, f)
@@ -106,9 +107,78 @@ func TestScore_ASuspicionCapsOnlyWhenConfirmed(t *testing.T) {
 	expectMark(t, "a suspicion", marked(t, "security", lineOf("security.tainted_path", found(path))), "7 ")
 	expectMark(t, "confirmed", marked(t, "security", lineOf("security.tainted_path", found(confirmed(path)))), "4 security.tainted_path")
 	expectMark(t, "confirmed and accepted", marked(t, "security", lineOf("security.tainted_path", found(accepted(confirmed(path))))), "10 ")
-	byHand := confirmed(path)
-	byHand.ByHand = true
-	expectMark(t, "by hand", marked(t, "security", lineOf("security.tainted_path", found(byHand))), "10 ")
+	expectMark(t, "by hand", marked(t, "security", lineOf("security.tainted_path", found(byHand(confirmed(path))))), "4 security.tainted_path")
+}
+
+// What a person was asked and confirmed is a problem and a fact like any
+// other.
+func TestScore_ConfirmedByHandCounts(t *testing.T) {
+	f := confirmed(byHand(suspicion()))
+	m := Score([]Result{lineOf("contracts.fields", found(f, byHand(suspicion())))}, 100)
+	c := m.Categories[0]
+	if s := c.Subs[0]; said(c.Score) != "9" || c.State != MarkProblems || s.Problems != 1 || s.Hints != 0 || s.ByHand != 1 || c.Problems != 1 {
+		t.Errorf("%+v", c)
+	}
+	expectMark(t, "accepted since", marked(t, "contracts", lineOf("contracts.fields", found(accepted(f)))), "10 ")
+}
+
+// A line that found only what a person has to look at does not know yet how
+// good it is.
+func TestScore_OnlyByHandIsNoMark(t *testing.T) {
+	open := lineOf("contracts.fields", found(byHand(suspicion()), byHand(fact()), accepted(fact())))
+	m := Score([]Result{open}, 100)
+	c := m.Categories[0]
+	if c.Score != nil || c.State != MarkUnchecked || c.Checked != 0 || c.Of != 1 || c.Subs[0].Quality != nil || c.Subs[0].ByHand != 2 || c.Subs[0].Accepted != 1 || m.Total != nil || m.Quality != nil {
+		t.Errorf("%+v", m)
+	}
+	expectMark(t, "beside another line", marked(t, "contracts", open, lineOf("contracts.unused", found(suspicion()))), "9.7 ")
+	expectMark(t, "with one that is open", marked(t, "contracts", lineOf("contracts.fields", found(byHand(fact()), suspicion()))), "9.7 ")
+	expectMark(t, "all accepted", marked(t, "contracts", lineOf("contracts.fields", found(accepted(byHand(fact()))))), "10 ")
+	// What fills has its share all the same.
+	expectMark(t, "a share", marked(t, "tests", lineOf("tests.present", Outcome{Have: 1, Of: 2, Findings: []arch.Finding{byHand(suspicion())}})), "5 ")
+}
+
+// What a client calls and nothing is seen to answer is no part of any mark,
+// whatever a person says of it.
+func TestScore_MissingContractsMoveNoMark(t *testing.T) {
+	others := []Result{
+		lineOf("contracts.unused", found(suspicion(), suspicion())), lineOf("tests.disabled", found(fact())),
+		lineOf("tests.present", Outcome{Have: 1, Of: 2}),
+	}
+	// Without the lines themselves, which say what they found.
+	marks := func(results []Result) string {
+		m := Score(results, 100)
+		for i := range m.Categories {
+			m.Categories[i].Subs = nil
+		}
+		out := fmt.Sprint(said(m.Total), said(m.Fill), said(m.Quality), m.Checked, m.SubsChecked, m.SubsOf)
+		for _, c := range m.Categories {
+			score := said(c.Score)
+			c.Score = nil
+			out += fmt.Sprintf(" %s %+v", score, c)
+		}
+		return out
+	}
+	want := marks(others)
+	person := byHand(suspicion())
+	for name, o := range map[string]Outcome{
+		"an empty list":        {},
+		"a list":               found(person, person, person),
+		"a confirmed one":      found(confirmed(person), person),
+		"a grave one":          found(confirmed(grave(person))),
+		"one accepted":         found(accepted(person)),
+		"in part":              {Partial: "could not look at old.py", Findings: []arch.Finding{confirmed(person)}},
+		"not to the end":       {State: StateNotRun, Why: "it took too long"},
+		"nothing, with a note": {Note: "3 addresses are known only while the program runs"},
+	} {
+		if got := marks(append(append([]Result{}, others...), lineOf("contracts.missing", o))); got != want {
+			t.Errorf("%s:\n%s\nwithout it:\n%s", name, got, want)
+		}
+	}
+	// Alone in its category it gives that none.
+	if m := Score([]Result{lineOf("contracts.missing", found(person))}, 100); m.Total != nil || m.Quality != nil || m.SubsOf != 0 || m.Categories[0].Score != nil || m.Categories[0].Subs[0].ByHand != 1 {
+		t.Errorf("%+v", m)
+	}
 }
 
 func TestScore_SuspicionsTakeAtMostThree(t *testing.T) {
@@ -274,7 +344,7 @@ func TestScore_NothingCountedInPartIsNotNothingThere(t *testing.T) {
 
 // What cannot be read by its nature is said beside the mark, and costs nothing.
 func TestScore_ANoteCostsNothing(t *testing.T) {
-	c := Score([]Result{lineOf("contracts.missing", Outcome{Note: "3 addresses are known only while the program runs"})}, 100).Categories[0]
+	c := Score([]Result{lineOf("contracts.unused", Outcome{Note: "3 addresses are known only while the program runs"})}, 100).Categories[0]
 	if said(c.Score) != "10" || c.Partial || c.Capped != "" || len(c.Subs) != 1 || c.Subs[0].Note != "3 addresses are known only while the program runs" {
 		t.Errorf("%+v", c)
 	}

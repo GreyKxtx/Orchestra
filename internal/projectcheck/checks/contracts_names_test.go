@@ -20,6 +20,11 @@ func contractsSaid(t *testing.T, sub string, files map[string]string) string {
 	if o.State != rules.StateDone {
 		return string(o.State)
 	}
+	if sub == "contracts.missing" {
+		if err := contractsSums(o); err != nil {
+			t.Errorf("%v: %v", files, err)
+		}
+	}
 	var said []string
 	for _, f := range o.Findings {
 		mark := ""
@@ -55,10 +60,11 @@ func TestContracts_ABuiltAddressIsByHand(t *testing.T) {
 		"the control":           {"fetch('/nope');", "?/nope"},
 		"a base in a variable":  {"fetch(base + '/nope');", "?/nope"},
 		"a base in a template":  {"fetch(`${base}/nope`);", "?/nope"},
-		"another server":        {"fetch('https://api.example.com/nope');", "?/nope"},
+		"another server":        {"fetch('https://api.example.com/nope');", ""},
 		"a variable":            {"fetch(url);", ""},
-		"a constant of another": {"const HOST = 'https://api.example.com';\nfetch(HOST + '/nope');", "?/nope"},
+		"a constant of another": {"const HOST = 'https://api.example.com';\nfetch(HOST + '/nope');", ""},
 		"a client of its own":   {"api.get('/nope');", "?/nope"},
+		"jQuery, and what then": {"$.get('/nope', (d) => show(d));", "?/nope"},
 		"parts that do match":   {"fetch(base + '/a'); fetch(`${base}/b/7`);", ""},
 	} {
 		if got := contractsSaid(t, "contracts.missing", map[string]string{"s.go": contractsServer, "c.ts": contractsClient + c.client}); got != c.want {

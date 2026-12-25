@@ -68,7 +68,7 @@ func TestContracts_TheWaysOfRoutes(t *testing.T) {
 		// What a library answers is not read, and its address is listed.
 		"a library's":           {goBody(`x := lib.New(); r.Mount("/debug", x)`), "/debug/vars", "?/debug/vars"},
 		"another framework's":   {map[string]string{"x.controller.ts": "@Controller('cats')\nexport class Cats {\n  @Get(':id')\n  one() {}\n}\n"}, "/cats/7", "?/cats/7"},
-		"one behind a rewrite":  {map[string]string{"next.config.js": "module.exports = { async rewrites() { return [{ source: '/old/:p', destination: 'https://x.example/:p' }]; } };\n"}, "/old/x", ""},
+		"one behind a rewrite":  {map[string]string{"next.config.js": "module.exports = { async rewrites() { return [{ source: '/old/:p', destination: 'https://x.example/:p' }]; } };\n"}, "/old/x", "?/old/x"},
 		"one before the server": {map[string]string{"deploy/nginx.conf": "location /api {}\n"}, "/api/x", "?/api/x"},
 	} {
 		if got := contractsSaid(t, "contracts.missing", contractsWith("fetch('"+c.path+"');", c.more)); got != c.want {
@@ -82,12 +82,12 @@ func TestContracts_TheWaysOfRoutes(t *testing.T) {
 func TestContracts_ASubjectIsThePathAlone(t *testing.T) {
 	const secret = "sk-Aa1Bb2Cc3Dd4Ee5Ff6"
 	for name, c := range map[string]struct{ call, want string }{
-		"a key in the query":     {"const KEY = '" + secret + "';\nfetch(`https://api.example.com/v1/x?api_key=${KEY}`);", "?/v1/x"},
-		"a user and a password":  {"fetch('https://me:" + secret + "@example.com/y');", "?/y"},
+		"a key in the query":     {"const KEY = '" + secret + "';\nfetch(`${base}/v1/x?api_key=${KEY}`);", "?/v1/x"},
+		"a user and a password":  {"fetch('https://me:" + secret + "@localhost:1/y');", "?/y"},
 		"and at home":            {"fetch('http://me:" + secret + "@localhost:1/nope');", "?/nope"},
 		"a token":                {"fetch('/nope?token=" + secret + "#" + secret + "');", "?/nope"},
-		"a key in the path":      {"fetch('https://hooks.example.com/hook/" + secret + "');", "?/hook/…"},
-		"a key by its constant":  {"const BOT_TOKEN = 'plainwords';\nfetch('https://api.example.com/bot' + BOT_TOKEN + '/send');", "?/bot…/send"},
+		"a key in the path":      {"fetch('http://localhost:1/hook/" + secret + "');", "?/hook/…"},
+		"a key by its constant":  {"const BOT_TOKEN = 'plainwords';\nfetch('http://localhost:1/bot' + BOT_TOKEN + '/send');", "?/bot…/send"},
 		"a word with a number":   {"fetch('/oauth2callback/address2Line1');", "?/oauth2callback/address2Line1"},
 		"a long word":            {"fetch('/getAllTheTransactionsOfOneCustomerById');", "?/getAllTheTransactionsOfOneCustomerById"},
 		"a user, and no scheme":  {"fetch(base + '/nope?token=" + secret + "');", "?/nope"},
@@ -137,7 +137,7 @@ func TestContracts_WhatIsNotKnownAtAllIsSaidOnce(t *testing.T) {
 	if len(o.Findings) != 0 || o.Counts["addresses_unread"] != 3 || o.Counts["messages_of_others"] != 3 {
 		t.Errorf("%+v", o)
 	}
-	if want := "3 addresses are known only while the program runs; 3 messages are of the language server protocol or MCP"; o.Note != want {
+	if want := "3 addresses are known only while the program runs; 3 messages are named like those of the language server protocol or MCP"; o.Note != want {
 		t.Errorf("%q", o.Note)
 	}
 	// A project that has such a name itself is asked for the others of it.

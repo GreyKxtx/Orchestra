@@ -1,0 +1,248 @@
+package checks
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/orchestra/orchestra/internal/projectcheck/rules"
+)
+
+const contractsTable = "package s\n\nvar all = map[string]H{\"chat.open\": open}\n"
+
+// contractsSums reports an outcome in which a call that was read is neither
+// answered, nor listed, nor counted by a reason.
+func contractsSums(o rules.Outcome) error {
+	for _, of := range []string{"addresses", "messages"} {
+		sum := 0
+		for name, n := range o.Counts {
+			if strings.HasPrefix(name, of+"_") && name != of+"_read" {
+				sum += n
+			}
+		}
+		if sum != o.Counts[of+"_read"] {
+			return fmt.Errorf("of %d %s that were read %d are told: %v", o.Counts[of+"_read"], of, sum, o.Counts)
+		}
+	}
+	if listed := o.Counts["addresses_listed"] + o.Counts["messages_listed"]; listed < len(o.Findings) || listed > 0 && len(o.Findings) == 0 {
+		return fmt.Errorf("%d are listed, with %d findings", listed, len(o.Findings))
+	}
+	return nil
+}
+
+// A page names addresses for itself: its link is no route of a server. All
+// eight were hidden once.
+func TestContracts_ALinkOfThePageHidesNothing(t *testing.T) {
+	for name, body := range map[string]string{
+		"a link":                     "export const N = () => <Link to=\"/orders\" />;\n",
+		"a step":                     "nav.push('/orders');\n",
+		"a step of a router":         "const router = useRouter();\nrouter.push('/orders');\n",
+		"a table of pages":           "export const pages = [{ path: '/orders', element: P }];\n",
+		"a table of names":           "export const names = { orders: '/orders' };\n",
+		"a router of the page":       "const router = createBrowserRouter([{ path: '/orders', element: P }]);\n",
+		"a router of a page's own":   "import Router from 'vue-router';\nconst router = new Router({ routes: [{ path: '/orders', component: P }] });\n",
+		"a client with a call back":  "$.get('/a', (d) => d);\nnav.push('/orders');\n",
+		"a proxy before the server":  "export default { server: { proxy: { '/orders': 'http://localhost:80' } } };\n",
+		"a page and a page's server": "nav.push('/orders');\nexport const n = 1;\n",
+	} {
+		for _, call := range []string{"/api/orders", "/orders"} {
+			if got := contractsSaid(t, "contracts.missing", contractsWith("fetch('"+call+"');", map[string]string{"nav.tsx": body})); got != "?"+call {
+				t.Errorf("%s, %s: %q", name, call, got)
+			}
+		}
+	}
+	// What may serve hides it still, and that is counted.
+	for name, more := range map[string]map[string]string{
+		"in Go":               {"more.go": "var paths = []string{\"/orders\"}"},
+		"beside a route":      {"srv.js": "app.get('/x', (q, s) => s.end());\nadd('/orders');\n"},
+		"beside a router":     {"srv.js": "const app = express();\nadd('/orders');\n"},
+		"beside one of a kit": {"srv.js": "import { Router } from 'express';\nconst r = Router();\nadd('/orders');\n"},
+		"beside a server":     {"srv.js": "http.createServer(answer);\nadd('/orders');\n"},
+		"and in a page, too":  {"more.go": "var paths = []string{\"/orders\"}", "nav.tsx": "nav.push('/orders');\n"},
+	} {
+		o := outcomeOf(t, registered(t, "contracts.missing"), contractsWith("fetch('/orders');", more))
+		if len(o.Findings) != 0 || o.Counts["addresses_named"] != 1 || o.Note != "1 address is found in another file that may serve, in a way that is not read" {
+			t.Errorf("%s: %q, %+v", name, o.Note, o)
+		}
+	}
+}
+
+// Every call that was read is answered, listed or counted by the reason it is
+// left out for, and the note says the reasons.
+func TestContracts_EveryCallIsTold(t *testing.T) {
+	files := contractsWith(strings.Join([]string{
+		"fetch('/nope');",                        // listed
+		"fetch(url);",                            // known at run time
+		"fetch('/'); axios.get('things');",       // no path to compare
+		"fetch('/data.json');",                   // a file
+		"fetch('https://api.example.com/v1/x');", // a named server
+		"fetch('https://cdn.example.com');",      // and no path there
+		"fetch('/live');",                        // named by the server
+		"fetch('/old');",                         // in Python
+		"fetch('/page');",                        // in a page, whose link serves nothing: listed
+		"fetch('/files/a/b');",                   // below files
+		"conn.send('chat.open');",                // answered
+		"conn.send('chat.gone');",                // listed
+		"conn.send(what); conn.send('ready');",   // not known, a word
+		"lsp.request('textDocument/hover');",     // a protocol's
+		"conn.send('chat.old');",                 // in Python
+		"conn.send(`chat.${what}`);",             // may be chat.open: answered
+	}, "\n"), map[string]string{
+		"t.go":               contractsTable,
+		"more.go":            "var live = []string{\"/live\"}\n\nfunc more(r R) { r.Static(\"/files\", \"./public\") }",
+		"old.py":             "@app.get(\"/old\")\ndef f(): on(\"chat.old\")\n",
+		"x.html":             "<a href=\"/page\">x</a>\n",
+		"gen.ts":             "// Code generated by x. DO NOT EDIT.\nfetch('/made'); conn.send('chat.made');\n",
+		"shop.ts":            "import { test } from '@playwright/test';\nfetch('/cart/items');\n",
+		"admin/package.json": "{}\n",
+		"admin/orders.ts":    "fetch('/orders'); fetch('/orders/1');\n",
+	})
+	o := outcomeOf(t, registered(t, "contracts.missing"), files)
+	want := map[string]int{
+		"addresses_read": 17, "addresses_answered": 2, "addresses_listed": 2, "addresses_unread": 1, "addresses_top": 2, "addresses_files": 1, "addresses_hosts": 2,
+		"addresses_named": 1, "addresses_unparsed": 1, "addresses_below": 1, "addresses_generated": 1, "addresses_driven": 1, "addresses_elsewhere": 2,
+		"messages_read": 8, "messages_answered": 2, "messages_listed": 1, "messages_unread": 1, "messages_words": 1, "messages_of_others": 1, "messages_unparsed": 1, "messages_generated": 1,
+	}
+	for _, name := range slices.Sorted(func(yield func(string) bool) {
+		for n := range want {
+			if !yield(n) {
+				return
+			}
+		}
+	}) {
+		if o.Counts[name] != want[name] {
+			t.Errorf("%s: %d, want %d", name, o.Counts[name], want[name])
+		}
+	}
+	if len(o.Counts) != len(want) || len(o.Findings) != 3 {
+		t.Errorf("%v, %d findings", o.Counts, len(o.Findings))
+	}
+	if err := contractsSums(o); err != nil {
+		t.Error(err)
+	}
+	wantNote := strings.Join([]string{
+		"2 addresses are of servers with a name, and not compared: api.example.com, cdn.example.com",
+		"2 addresses are not compared: no call of admin/ has a route here, so its server may be another",
+		"1 address is not compared: a script that drives a browser, or an extension of one, asks for it, so the server may be that of the page",
+		"1 address is found in another file that may serve, in a way that is not read",
+		"1 address is found in a language that is not read",
+		"1 address is below files, a profiler or a proxy, and what is there is not read",
+		"1 address is of a file by its ending, and not compared",
+		"2 addresses are the top of a server, a single word or no path",
+		"1 address is known only while the program runs",
+		"1 address is in generated code",
+		"1 message is named like those of the language server protocol or MCP",
+		"1 message is found in a page or in a language that is not read",
+		"1 message is in generated code",
+		"1 call that may send a message is of a name known only while the program runs",
+		"1 call that may send a message is of a single word or a file",
+	}, "; ")
+	if o.Note != wantNote {
+		t.Errorf("the note:\n%s\nwant:\n%s", strings.ReplaceAll(o.Note, "; ", "\n"), strings.ReplaceAll(wantNote, "; ", "\n"))
+	}
+	// With one side alone of a kind, those of the other are told as well.
+	o = outcomeOf(t, registered(t, "contracts.missing"), contractsWith("conn.send('chat.gone');", nil))
+	if o.Note != "1 call that may send a message is not compared: no handler of one is seen" {
+		t.Errorf("%q", o.Note)
+	}
+	o = outcomeOf(t, registered(t, "contracts.missing"), map[string]string{"t.go": contractsTable, "c.ts": "conn.send('chat.open'); fetch('/x'); fetch('/y');\n"})
+	if o.Note != "2 addresses are not compared: no route is seen" {
+		t.Errorf("%q", o.Note)
+	}
+}
+
+// An application none of whose calls has a route here may have a server of
+// its own, or all of them may be broken: the note says what was seen.
+func TestContracts_AnApplicationWithoutARouteIsNamed(t *testing.T) {
+	more := map[string]string{"web/package.json": "{}\n", "web/a.ts": "fetch('/orders'); fetch('/orders/1'); fetch('/carts');\n",
+		"web/vite.config.ts": "export default { server: { proxy: { '/orders': 'http://localhost:80' } } };\n", "ops/ui/package.json": "{}\n", "ops/ui/a.ts": "fetch('/x');\n"}
+	o := outcomeOf(t, registered(t, "contracts.missing"), contractsWith("", more))
+	want := "1 address is not compared: no call of ops/ui/ has a route here, so its server may be another; " +
+		"3 addresses are not compared: no call of web/ has a route here, so its server may be another"
+	if len(o.Findings) != 0 || o.Note != want {
+		t.Errorf("%q, %d findings", o.Note, len(o.Findings))
+	}
+	many := map[string]string{}
+	for i := range 9 {
+		many[fmt.Sprintf("p%d/package.json", i)] = "{}\n"
+		many[fmt.Sprintf("p%d/a.ts", i)] = "fetch('/orders');\n"
+	}
+	o = outcomeOf(t, registered(t, "contracts.missing"), contractsWith("", many))
+	if strings.Count(o.Note, "no call of") != 6 || !strings.HasSuffix(o.Note, "4 addresses are not compared: no call of 4 more folders has a route here, so their servers may be others") || !strings.Contains(o.Note, "p4/") {
+		t.Errorf("%q", o.Note)
+	}
+}
+
+// A named server is somebody else's, unless something asked of it has a route
+// here.
+func TestContracts_AServerWithAName(t *testing.T) {
+	const secret = "sk-Aa1Bb2Cc3Dd4Ee5Ff6"
+	for name, c := range map[string]struct{ call, said, note string }{
+		"another's":              {"fetch('https://api.example.com/gone/x');", "", "1 address is of a server with a name, and not compared: api.example.com"},
+		"ours by another path":   {"fetch('https://api.example.com/a'); fetch('https://api.example.com/gone/x');", "?/gone/x", ""},
+		"ours, and all is there": {"fetch('https://api.example.com/a');", "", ""},
+		"ours beside another's":  {"fetch('https://api.example.com/a'); fetch('https://api.example.com/gone/x'); fetch('https://x.example.org/gone2/x');", "?/gone/x", "1 address is of a server with a name, and not compared: x.example.org"},
+		"a parameter is no sign": {"fetch('https://api.example.com/12'); fetch('https://api.example.com/gone/x');", "", "2 addresses are of servers with a name, and not compared: api.example.com"},
+		"no user and no key":     {"fetch('https://me:" + secret + "@api.example.com/v1/x?k=" + secret + "');", "", "1 address is of a server with a name, and not compared: api.example.com"},
+		"a few of many":          {"for (const x of y) { fetch('https://h1.example/x'); fetch('https://h2.example/x'); fetch('https://h3.example/x'); fetch('https://h4.example/x'); fetch('https://h5.example/x'); fetch('https://h6.example/x'); fetch('https://h7.example/x'); }", "", "7 addresses are of servers with a name, and not compared: h1.example, h2.example, h3.example, h4.example, h5.example and 2 more"},
+	} {
+		files := contractsWith(c.call, map[string]string{"more.go": "func more(mux *http.ServeMux, h H) { mux.HandleFunc(\"/{id}\", h) }"})
+		o := outcomeOf(t, registered(t, "contracts.missing"), files)
+		if got := contractsSaid(t, "contracts.missing", files); got != c.said || o.Note != c.note || strings.Contains(fmt.Sprintf("%+v", o), secret[6:]) {
+			t.Errorf("%s: %q, note %q", name, got, o.Note)
+		}
+	}
+	o := outcomeOf(t, registered(t, "contracts.missing"), contractsWith("fetch('https://api.example.com/a'); fetch('https://api.example.com/gone');", nil))
+	if len(o.Findings) != 1 || o.Findings[0].Note != "no route is seen that answers it, and another address of api.example.com has one" {
+		t.Errorf("%+v", o.Findings)
+	}
+}
+
+// A message nobody handles is one thing to look at, however many send it. Its
+// id holds no sender: what a person accepted stays so when one goes.
+func TestContracts_AMessageIsOneFinding(t *testing.T) {
+	find := func(files map[string]string) rules.Outcome {
+		files["t.go"], files["o.ts"] = contractsTable, "conn.send('chat.open');\n"
+		o := outcomeOf(t, registered(t, "contracts.missing"), files)
+		if len(o.Findings) != 1 {
+			t.Fatalf("%+v", o.Findings)
+		}
+		return o
+	}
+	two := find(map[string]string{"b.ts": "\nfunction go() { conn.send('chat.gone'); }\n", "a.ts": "conn.send('chat.gone');\nconn.send('chat.gone');\n"})
+	if f := two.Findings[0]; fmt.Sprint(f.Places) != "[{a.ts 1} {a.ts 2} {b.ts 2}]" || f.Note != "nothing is seen that handles it" || two.Counts["messages_listed"] != 3 {
+		t.Errorf("%+v, %v", f, two.Counts)
+	}
+	one := find(map[string]string{"z/moved.ts": "const f = () => conn.send('chat.gone');\n"})
+	if one.Findings[0].ID != two.Findings[0].ID {
+		t.Error("its id moves with who sends it")
+	}
+	many := map[string]string{}
+	for i := range 12 {
+		many[fmt.Sprintf("c%02d.ts", i)] = "conn.send('chat.gone');\n"
+	}
+	if f := find(many).Findings[0]; len(f.Places) != 8 || f.Note != "nothing is seen that handles it (8 of its 12 places are shown)" {
+		t.Errorf("%d places, %q", len(f.Places), f.Note)
+	}
+}
+
+// A handler of all that starts with a word does not say which: the message is
+// listed with that.
+func TestContracts_AHandlerByAStartIsSaid(t *testing.T) {
+	for name, more := range map[string]map[string]string{
+		"in Go":             {"p.go": "package s\n\nfunc on(m M) bool { return strings.HasPrefix(m.Method, \"job.\") }\n"},
+		"in a script":       {"p.ts": "export const on = (msg) => msg.type.startsWith('job.');\n"},
+		"in a registration": {"p.go": "package s\n\nfunc on() { srv.Register(\"job.\"+name, h) }\n"},
+	} {
+		more["t.go"], more["c.ts"] = contractsTable, "conn.send('chat.open');\nconn.send('job.7');\nconn.send('chat.gone');\nconn.send(`job.${id}`);\n"
+		notes := map[string]string{}
+		for _, f := range outcomeOf(t, registered(t, "contracts.missing"), more).Findings {
+			notes[f.Subject] = f.Note
+		}
+		const start = "no handler has the whole name, but one is seen for what starts with job."
+		if want := map[string]string{"job.7": start, "job.…": start, "chat.gone": "nothing is seen that handles it"}; fmt.Sprint(notes) != fmt.Sprint(want) {
+			t.Errorf("%s: %v", name, notes)
+		}
+	}
+}

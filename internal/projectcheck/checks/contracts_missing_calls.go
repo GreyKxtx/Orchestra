@@ -13,30 +13,56 @@ import (
 // The addresses that go on the list, and those that do not: a list too long to
 // read is worth nothing.
 
-// missingAddresses are the calls nothing answers. What is not on the list and
-// yet not answered is counted.
-func (a *contractsAll) missingAddresses(counts map[string]int) (left []contractsSpot) {
-	answers := map[string]bool{}
-	for _, c := range a.calls {
-		key := strings.Join(c.Path, "/")
-		if _, ok := answers[key]; !ok && len(c.Path) > 0 && !c.Foreign {
-			answers[key] = a.isAnswered(c)
-		}
+// missingAddresses are the calls nothing answers.
+func (a *contractsAll) missingAddresses(told *contractsTold) (left []contractsSpot) {
+	if len(a.routes) == 0 {
+		told.add("addresses_no_route", len(a.calls))
+		return nil
 	}
-	isAnswered := func(c contractsSpot) bool { return !c.Foreign && answers[strings.Join(c.Path, "/")] }
-	apps := contractsAppsOf(a, isAnswered)
+	answers := map[string]bool{}
+	hasRoute := func(c contractsSpot) bool {
+		key := strings.Join(c.Path, "/")
+		is, ok := answers[key]
+		if !ok && len(c.Path) > 0 {
+			is = a.isAnswered(c)
+			answers[key] = is
+		}
+		return is
+	}
+	ours := a.ourHosts()
+	isOther := func(c contractsSpot) bool { return c.Foreign && !ours[c.Host] }
+	apps := contractsAppsOf(a, func(c contractsSpot) bool { return !isOther(c) && hasRoute(c) })
 	for _, c := range a.calls {
+		if c.Generated {
+			told.add("addresses_generated", 1)
+			continue
+		}
+		if isOther(c) {
+			told.add("addresses_hosts", 1)
+			told.hosts = append(told.hosts, contractsShown(c.Host))
+			continue
+		}
+		dir, driven := apps.elsewhere(c)
 		switch {
-		case c.Generated:
-		case !c.Foreign && !c.Whole && !contractsSaysSome(c.Path), c.Whole && len(c.Path) > 0 && !contractsSaysSome(c.Path):
-			counts["addresses_unread"]++
-		case len(c.Path) == 0, c.Beside && len(c.Path) == 1:
-			// The top of a server, or a word that may be anything.
-		case isAnswered(c), c.Whole && path.Ext(c.Path[len(c.Path)-1]) != "":
-			// A route, or a file of the page.
-		case apps.isElsewhere(c):
-			counts["addresses_elsewhere"]++
-		case !c.Foreign && a.isNamed(c):
+		case len(c.Path) == 0 && (c.Whole || c.Foreign || !strings.Contains(c.Text, contractsHole)):
+			told.add("addresses_top", 1)
+		case !contractsSaysSome(c.Path):
+			told.add("addresses_unread", 1)
+		case hasRoute(c):
+			told.add("addresses_answered", 1)
+		case c.Beside && len(c.Path) == 1: // a word that may be anything
+			told.add("addresses_top", 1)
+		case a.isUnder(c):
+			told.add("addresses_below", 1)
+		case c.Whole && path.Ext(c.Path[len(c.Path)-1]) != "": // of the page
+			told.add("addresses_files", 1)
+		case driven:
+			told.add("addresses_driven", 1)
+		case dir != "":
+			told.add("addresses_elsewhere", 1)
+			told.folders[dir]++
+		case a.isNamed(c):
+			told.add("addresses_named", 1)
 		default:
 			left = append(left, c)
 		}
@@ -44,12 +70,29 @@ func (a *contractsAll) missingAddresses(counts map[string]int) (left []contracts
 	return left
 }
 
-// isNamed reports an address that stands in another file, in a use that is not
-// read: that may be its route.
+// ourHosts are the servers with a name that something is asked of that has a
+// route here: they are the project's own by all that is seen.
+func (a *contractsAll) ourHosts() map[string]bool {
+	ours := map[string]bool{}
+	for _, c := range a.calls {
+		if !c.Foreign || c.Generated || ours[c.Host] || !contractsSaysSome(c.Path) {
+			continue
+		}
+		a.project.Checkpoint()
+		if slices.ContainsFunc(a.routes, func(r contractsSpot) bool { return contractsSaysSome(r.Path) && contractsMeets(c.Path, r.Path) }) {
+			ours[c.Host] = true
+		}
+	}
+	return ours
+}
+
+// isNamed reports an address that stands in another file that may serve, in a
+// use that is not read: that may be its route. A page names an address for
+// itself.
 func (a *contractsAll) isNamed(c contractsSpot) bool {
 	a.project.Checkpoint()
 	return slices.ContainsFunc(a.named, func(n contractsNamed) bool {
-		return n.file != c.File && n.path[len(n.path)-1] != "**" && contractsSaysSome(n.path) && contractsMeets(c.Path, n.path)
+		return n.serves && n.file != c.File && n.path[len(n.path)-1] != "**" && contractsSaysSome(n.path) && contractsMeets(c.Path, n.path)
 	})
 }
 
@@ -100,18 +143,20 @@ func (s contractsApps) app(file string) (dir string) {
 	return dir
 }
 
-// isElsewhere reports a call of a page that is not from a server of the
-// project: one of an extension, of a browser that is driven, or of an
-// application none of whose calls has a route here.
-func (s contractsApps) isElsewhere(c contractsSpot) bool {
+// elsewhere reports a call of a page that may not be from a server of the
+// project: driven is one of an extension or of a browser that is driven, and
+// dir the application of one when none of its calls has a route here.
+func (s contractsApps) elsewhere(c contractsSpot) (dir string, driven bool) {
 	if !c.Script || c.Foreign || c.Local {
-		return false
+		return "", false
 	}
 	if c.Whole && (c.Drives || slices.ContainsFunc(s.extensions, func(dir string) bool { return dir == "." || strings.HasPrefix(c.File, dir+"/") })) {
-		return true
+		return "", true
 	}
-	app := s.app(c.File)
-	return app != "" && !s.ours[app]
+	if app := s.app(c.File); !s.ours[app] {
+		return app, false
+	}
+	return "", false
 }
 
 // contractsMissingIn reports a file in a language that is not read that has
@@ -120,7 +165,7 @@ func contractsMissingIn(s contractsSpot, f rules.FileInfo, src []byte) bool {
 	if s.Form == contractsSends {
 		return s.Whole && bytes.Contains(src, []byte(s.Text)) && regexp.MustCompile(`(?:^|[^\w])`+regexp.QuoteMeta(s.Text)+`(?:[^\w]|$)`).Match(src)
 	}
-	if s.Foreign || !contractsMayServe(f.Language) {
+	if !contractsMayServe(f.Language) { // a page names an address for itself
 		return false
 	}
 	segments := make([]string, len(s.Path))

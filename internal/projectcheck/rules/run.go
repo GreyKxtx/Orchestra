@@ -17,7 +17,7 @@ import (
 
 // formula is the version of how marks are made of results. Raise it when the
 // same results give another mark.
-const formula = 1
+const formula = 2
 
 // limits are how long things may take. The parsing of files is counted apart
 // from the checks. A check is not stopped from outside: File.Checkpoint, and
