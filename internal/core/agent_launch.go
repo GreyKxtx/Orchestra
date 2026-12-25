@@ -78,7 +78,8 @@ type agentLaunchSpec struct {
 	// Session is the session whose turn this is, nil for a run without one. It
 	// is told when the turn waits for the person.
 	Session *coresession.Session
-	// Resumed: the turn goes on from a checkpoint.
+	// Resumed: the turn goes on from one its core never finished, so a launch
+	// that is refused leaves it unfinished instead of writing its end.
 	Resumed bool
 
 	Attachments []MessageAttachment
@@ -124,8 +125,8 @@ type agentLaunch struct {
 	// rest of the turn from it again (switchTurnMode).
 	prep *turnPrep
 
-	// refusedResume: the turn was to go on from a checkpoint and its agent has
-	// not begun. It is as unfinished as before.
+	// refusedResume: the turn was to go on from one its core never finished and
+	// its agent has not begun. It is as unfinished as before.
 	refusedResume bool
 }
 

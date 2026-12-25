@@ -65,6 +65,8 @@ func UpdateMarks(workspaceRoot, id string, change func(*Marks)) (MarksUpdate, er
 	// the one it reads: without the lock that can undo a turn's last save.
 	release, err := Lock(workspaceRoot, id)
 	if err != nil {
+		// Not wrapped: callers take fs.ErrNotExist for a session that was never
+		// saved and write one, which a lock that failed must not look like.
 		return MarksUpdate{}, fmt.Errorf("sessionfile: %v", err)
 	}
 	defer release()

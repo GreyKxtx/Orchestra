@@ -525,7 +525,7 @@ func (t *sessionTurn) launchSpec() agentLaunchSpec {
 		PermissionRequester: p.PermissionRequester,
 		QuestionAsker:       p.QuestionAsker,
 		Session:             t.sess,
-		Resumed:             t.resumed != nil,
+		Resumed:             leftUnfinished(t.resumed),
 		Attachments:         p.Attachments,
 		UserImages:          t.images,
 		Multimodal:          len(t.images) > 0,
