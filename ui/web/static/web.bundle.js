@@ -224,6 +224,10 @@
       "tool.name.browser.close": "Close browser",
       "tool.failed": "failed",
       "tool.skipped": "skipped",
+      "tool.cmd.code": "exit {n}",
+      "tool.cmd.seconds": "{n} s",
+      "tool.cmd.truncated": "output cut off",
+      "tool.cmd.empty": "The command printed nothing",
       "tool.body.lines": "{n} lines",
       "tool.body.copy": "Copy",
       "tool.body.copied": "Copied",
@@ -1599,6 +1603,10 @@
       "tool.name.browser.close": "Закрытие браузера",
       "tool.failed": "ошибка",
       "tool.skipped": "пропущено",
+      "tool.cmd.code": "код {n}",
+      "tool.cmd.seconds": "{n} с",
+      "tool.cmd.truncated": "вывод обрезан",
+      "tool.cmd.empty": "Команда ничего не вывела",
       "tool.body.lines": "строк: {n}",
       "tool.body.copy": "Копировать",
       "tool.body.copied": "Скопировано",
@@ -8193,6 +8201,7 @@
   function feedReword() {
     for (const group of messagesEl?.querySelectorAll(".tool-trace") || []) feedSay(group);
     for (const row of messagesEl?.querySelectorAll(".tool-block") || []) {
+      if (row.querySelector(".tool-body-cmd")) renderToolBody(row);
       // The name has a node of its own once the row has said what it ran on.
       const label = row.querySelector(".tool-head .tr-name") || row.querySelector(".tool-head .tool-label");
       if (label && row.dataset.tool) label.textContent = toolDisplayName(row.dataset.tool);
@@ -9505,6 +9514,71 @@
     return { text: JSON.stringify(parsed, null, 2), kind: "json", unwrapped: false };
   }
 
+  const CUT_MARK = "...(truncated)";
+
+  /**
+   * A command's result (tools/exec.RunResponse) as what it printed, or null
+   * when it is not that. The core's event carries only the start of a long one,
+   * cut anywhere: what came of it is read.
+   * @returns {{ code: number, ms?: number, cut: boolean, text: string } | null}
+   */
+  function commandResult(raw) {
+    let s = String(raw || "").trim();
+    const cut = s.endsWith(CUT_MARK);
+    let r = null;
+    // Cut after what was printed, only the figures behind it are lost.
+    let lost = cut;
+    if (!cut) {
+      try {
+        r = JSON.parse(s);
+      } catch {
+        return null;
+      }
+    } else {
+      s = s.slice(0, -CUT_MARK.length);
+      const head = /^\{"exit_code":(-?\d+),"stdout":"/.exec(s);
+      if (!head) return null;
+      // A string from here to its quote, or to where it was cut.
+      const read = (from) => {
+        const body = /^(?:[^"\\]|\\u[0-9a-fA-F]{4}|\\[^u])*/.exec(s.slice(from))[0];
+        try {
+          return { value: JSON.parse('"' + body + '"'), end: from + body.length };
+        } catch {
+          return { value: "", end: s.length };
+        }
+      };
+      const out = read(head[0].length);
+      const next = '","stderr":"';
+      const err = s.startsWith(next, out.end) ? read(out.end + next.length) : null;
+      lost = !err || s[err.end] !== '"';
+      r = { exit_code: Number(head[1]), stdout: out.value, stderr: err ? err.value : "" };
+    }
+    if (!r || typeof r.exit_code !== "number" || typeof r.stdout !== "string" || typeof r.stderr !== "string") return null;
+    const text = [r.stderr, r.stdout]
+      .map((part) => part.replace(/\r\n/g, "\n").replace(/\n+$/, ""))
+      .filter(Boolean)
+      .join("\n");
+    return { code: r.exit_code, ms: r.duration_ms, cut: lost || r.truncated === true, text };
+  }
+
+  /** The quiet line above a command's output. */
+  function commandNote(run) {
+    const parts = [i18n("tool.cmd.code", { n: run.code })];
+    if (typeof run.ms === "number") {
+      const n = (run.ms / 1000).toLocaleString(uiLang, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+      parts.push(i18n("tool.cmd.seconds", { n }));
+    }
+    if (run.cut) parts.push(i18n("tool.cmd.truncated"));
+    return parts.join(" · ");
+  }
+
+  /** What the body shows of a command, unless asked for as it is. */
+  function commandShown(block) {
+    const name = String(block.dataset.tool || "").toLowerCase();
+    if (block.dataset.bodyFormat === "raw" || !["bash", "exec", "exec.run"].includes(name)) return null;
+    return commandResult(toolFullContent.get(block));
+  }
+
   /**
    * Colour a pretty-printed JSON document. A tokeniser rather than a
    * parser: it runs over text this renderer produced with
@@ -9512,19 +9586,19 @@
    * Everything is escaped before a span goes near it.
    */
   function highlightJson(text) {
-    return escapeHtml(text).replace(
-      /("(?:\\.|[^"\\])*")(\s*:)?|\b(true|false|null)\b|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/g,
-      (m, str, colon, lit, num) => {
-        if (str) {
-          return colon
-            ? `<span class="jkey">${str}</span>${colon}`
-            : `<span class="jstr">${str}</span>`;
-        }
-        if (lit) return `<span class="jlit">${lit}</span>`;
-        if (num) return `<span class="jnum">${num}</span>`;
-        return m;
-      }
-    );
+    // Read as it is and escaped piece by piece: a number looked for in escaped
+    // text is found inside "&#39;" too, and the entity came out as letters.
+    const token = /("(?:\\.|[^"\\])*")(\s*:)?|\b(true|false|null)\b|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/g;
+    const span = (cls, s) => `<span class="${cls}">${escapeHtml(s)}</span>`;
+    let out = "";
+    let last = 0;
+    for (let m; (m = token.exec(text)); last = token.lastIndex) {
+      const [, str, colon, lit, num] = m;
+      out += escapeHtml(text.slice(last, m.index));
+      if (str) out += span(colon ? "jkey" : "jstr", str) + (colon || "");
+      else out += lit ? span("jlit", lit) : span("jnum", num);
+    }
+    return out + escapeHtml(text.slice(last));
   }
 
   /** "12 lines · 3.4 KB", the label that tells you what you are not seeing. */
@@ -9552,8 +9626,23 @@
     const raw = block.dataset.bodyFormat === "raw";
     // Parsed once. A tool result can be a megabyte of JSON, and this runs
     // again on every fold, unfold and format flip.
-    const formatted = toolResultView(full);
-    const view = raw ? { text: full, kind: "text", unwrapped: false } : formatted;
+    const command = /^(bash|exec|exec\.run)$/i.test(block.dataset.tool || "");
+    const run = commandShown(block);
+    // While a command runs its body is what it prints, whatever that looks like.
+    const printing = command && block.classList.contains("running");
+    const formatted = printing ? { text: full, kind: "text", unwrapped: false } : toolResultView(full);
+    let view = raw ? { text: full, kind: "text", unwrapped: false } : formatted;
+    if (run) view = { text: run.text || (run.cut ? "" : i18n("tool.cmd.empty")), kind: "text", unwrapped: true };
+    let note = body.querySelector(".tool-body-cmd");
+    if (run && !note) {
+      note = document.createElement("div");
+      note.className = "tool-body-cmd";
+      body.insertBefore(note, pre);
+    }
+    if (note) {
+      note.hidden = !run;
+      if (run) note.textContent = commandNote(run);
+    }
     const lines = view.text.split("\n");
     const expanded = block.dataset.bodyExpanded === "1";
     const capped = lines.length > TOOL_BODY_MAX_LINES;
@@ -9569,10 +9658,10 @@
     }
     pre.classList.toggle("is-json", view.kind === "json");
 
-    if (metaEl) metaEl.textContent = toolBodyMeta(lines.length, full.length);
+    if (metaEl) metaEl.textContent = run && !run.text ? "" : toolBodyMeta(lines.length, run ? run.text.length : full.length);
     if (fmtBtn) {
       // Offered only when there is a second way to read the same bytes.
-      fmtBtn.hidden = !(formatted.kind === "json" || formatted.unwrapped);
+      fmtBtn.hidden = !(formatted.kind === "json" || formatted.unwrapped || (command && commandResult(full)));
       fmtBtn.textContent = raw ? i18n("tool.body.pretty") : i18n("tool.body.raw");
     }
     if (moreBtn) {
@@ -9600,10 +9689,11 @@
   /**
    * Copy the whole result — the original bytes, not the prettified view,
    * because what gets pasted into a shell or an issue has to be what the
-   * tool actually returned.
+   * tool actually returned. A command's is what it printed, as shown.
    */
   function copyToolBody(block, btn) {
-    const full = toolFullContent.get(block) || "";
+    const run = commandShown(block);
+    const full = run ? run.text : toolFullContent.get(block) || "";
     const done = (ok) => {
       if (!btn) return;
       btn.textContent = i18n(ok ? "tool.body.copied" : "tool.body.copy_failed");

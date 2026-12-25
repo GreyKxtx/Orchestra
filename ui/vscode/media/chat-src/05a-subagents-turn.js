@@ -589,6 +589,7 @@
   function feedReword() {
     for (const group of messagesEl?.querySelectorAll(".tool-trace") || []) feedSay(group);
     for (const row of messagesEl?.querySelectorAll(".tool-block") || []) {
+      if (row.querySelector(".tool-body-cmd")) renderToolBody(row);
       // The name has a node of its own once the row has said what it ran on.
       const label = row.querySelector(".tool-head .tr-name") || row.querySelector(".tool-head .tool-label");
       if (label && row.dataset.tool) label.textContent = toolDisplayName(row.dataset.tool);
