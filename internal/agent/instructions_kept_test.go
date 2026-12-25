@@ -282,3 +282,85 @@ func TestKeptInstructions_ARuleChangedMeanwhile(t *testing.T) {
 	m, _ := runLong(t, ctx, next, []string{"e/last.go"}, o, hist)
 	wantTimes(t, m, map[string]int{keptDoc: 1, keptFolder: 0, "NEW RULE": 1})
 }
+
+// Rules that did not fit beside one large read come with a smaller one.
+func TestKeptInstructions_ASmallReadAfterALargeOne(t *testing.T) {
+	r := docProject(t, map[string]string{
+		"e/ORCHESTRA.md": strings.Repeat("folder rule ", 50) + keptFolder,
+		"e/large.go":     "package e\n" + strings.Repeat("// some line of code\n", 180),
+		"e/small.go":     "package e\n",
+	})
+	var out bytes.Buffer
+	o := worker
+	o.MaxPromptBytes, o.Debug, o.Logger = 13000, true, log.New(&out, "", 0)
+	m, _ := runLong(t, runCtx("r1", "task_1"), r, []string{"e/large.go", "e/small.go"}, o, nil)
+	if !strings.Contains(m.requests[1], "some line of code") || strings.Contains(m.requests[1], keptFolder) {
+		t.Fatal("precondition: the large read fits without the rules only")
+	}
+	wantTimes(t, m, map[string]int{keptFolder: 1})
+	if n := strings.Count(out.String(), "too small for the instructions of e/ORCHESTRA.md:"); n != 1 {
+		t.Errorf("said %d times", n)
+	}
+}
+
+// overflowModel has a window smaller than the agent believes.
+type overflowModel struct {
+	longModel
+	window, refused int
+	again           int // refused right after a refusal
+	wasRefused      bool
+}
+
+func (m *overflowModel) Complete(ctx context.Context, req llm.CompleteRequest) (*llm.CompleteResponse, error) {
+	size := toolDefsBytes(req.Tools) + messagesBytes(req.Messages)
+	if len(req.Tools) > 0 && size > m.window*4 {
+		m.refused++
+		if m.wasRefused {
+			m.again++
+		}
+		m.wasRefused = true
+		return nil, fmt.Errorf("request failed (status 400): This model's maximum context length is %d tokens. "+
+			"However, you requested 0 output tokens and your prompt contains at least %d input tokens, for a total of at least %d tokens.", m.window, size/4, size/4)
+	}
+	if len(req.Tools) > 0 {
+		m.wasRefused = false
+	}
+	return m.longModel.Complete(ctx, req)
+}
+
+// The provider refuses a request, the history is cut below its window, and the
+// document that comes back does not push the retry over it again.
+func TestKeptInstructions_AWindowTheProviderKnows(t *testing.T) {
+	for _, window := range []int{12000, 15000, 18000} {
+		t.Run(fmt.Sprint(window), func(t *testing.T) {
+			v, err := schema.NewValidator()
+			if err != nil {
+				t.Fatal(err)
+			}
+			run := func(r *tools.Runner, names []string) (*overflowModel, error) {
+				m := &overflowModel{longModel: longModel{files: names}, window: window}
+				o := worker
+				o.MaxPromptBytes, o.MaxSteps, o.HistoryPruneKeepRecent = 20<<20, 30, 1
+				a, err := New(m, v, r, o)
+				if err != nil {
+					t.Fatal(err)
+				}
+				_, _, err = a.Run(runCtx("r1", "task_1"), nil, "do the work")
+				return m, err
+			}
+			r, names := manyFiles(t, true)
+			plain, plainErr := run(docProject(t, withoutRules(t, r, names)), names)
+			m, err := run(r, names)
+			if plainErr != nil || plain.refused == 0 {
+				t.Fatalf("precondition: a refused run that recovers: %v, %d", plainErr, plain.refused)
+			}
+			if m.again > 0 {
+				t.Errorf("%d retries are refused again", m.again)
+			}
+			if err != nil || m.step != len(names)+1 {
+				t.Fatalf("the run ends after %d steps: %v", m.step, err)
+			}
+			wantTimes(t, &m.longModel, map[string]int{keptDoc: 1, keptLocal: 1})
+		})
+	}
+}

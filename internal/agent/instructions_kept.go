@@ -24,7 +24,7 @@ import (
 // tools.InstructionSource.
 type keptInstructions struct {
 	lead   map[string]string // the document's parts for the leading message, read once
-	tooBig map[string]bool   // left out, and said so
+	tooBig map[string]bool   // left out of a request, and said so
 }
 
 // A read's answer is JSON, where a line end is \n and < may be \u003c; the
@@ -216,11 +216,11 @@ func (a *Agent) fitInstructions(ctx context.Context, messages []llm.Message, bud
 	for _, file := range given {
 		source := tools.InstructionSource(file)
 		switch {
-		case present[source] || isRootSource(source) || a.kept.tooBig[source]:
-		case stripped[source]:
-			// It stays given: the next read would only bring it to be cut again.
-			a.instructionsTooBig(file)
+		case present[source] || isRootSource(source):
 		default:
+			if stripped[source] {
+				a.instructionsTooBig(file) // beside this read; a smaller one may bring them
+			}
 			a.tools.ForgetInstructions(ctx, file)
 		}
 	}
@@ -259,8 +259,8 @@ func presentIn(messages []llm.Message, system map[string]bool) map[string]bool {
 	return present
 }
 
-// keepsNewest reports that a cut left the newest answer of a tool. What the model just
-// did is worth more to it than any instructions.
+// keepsNewest reports that a cut left the newest answer of a tool. What the
+// model just did is worth more to it than any instructions.
 func keepsNewest(out, all []llm.Message) bool {
 	if len(all) <= 2 {
 		return true
