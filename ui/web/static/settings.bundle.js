@@ -507,7 +507,7 @@
       "browser.zoom_in": "Zoom in",
       "browser.zoom_out": "Zoom out",
       "browser.engine": "Search with",
-      "browser.app": "Open links in",
+      "browser.app": "Outside browser",
       "browser.app_default": "The system's browser",
       "browser.clear_cookies": "Clear cookies",
       "browser.clear_cache": "Clear cache",
@@ -515,6 +515,72 @@
       "browser.cleared": "Cleared",
       "browser.picking": "Click an element in the browser panel. Escape cancels.",
       "browser.picked": "Picked {tag} from {url} — attached as {name}",
+
+      // The browser's settings page
+      "brs.title": "Browser",
+      "brs.not_started": "The browser did not take the settings, so clearing, downloads and Global Privacy Control are not shown: {detail}",
+      "brs.agent": "The agent may use the browser",
+      "brs.agent_hint": "A new chat, and a window that has just been opened, start with looking at pages of the built-in browser allowed. Acting on a page and running code are allowed apart, in the chat's access menu.",
+      "brs.main": "General",
+      "brs.open": "Where links open",
+      "brs.open_hint": "Links from chats and from settings",
+      "brs.local": "Where local addresses open",
+      "brs.local_hint": "localhost, 127.0.0.1 and ::1: sites that run on this computer",
+      "brs.place.panel": "Built-in browser",
+      "brs.place.system": "System browser",
+      "brs.place.gone": "{name} (not installed)",
+      "brs.engine": "Search engine",
+      "brs.engine_hint": "Looks up what is typed in the address bar and is not an address",
+      "brs.full": "Show the full address",
+      "brs.full_hint": "Off: the bar shows the site and the beginning of the path, and the whole address when you click it. http:// is always shown.",
+      "brs.gpc": "Global Privacy Control",
+      "brs.gpc_hint": "Asks sites not to sell or share your data. It is up to a site to comply. Works for pages opened after it is turned on; WebSocket connections and background scripts may go without it.",
+      "brs.data": "Data",
+      "brs.clear": "Browser data",
+      "brs.clear_hint": "What the built-in browser has kept on this computer. The application's settings and other browsers are not touched.",
+      "brs.clear.open": "Clear…",
+      "brs.clear.what": "What to clear",
+      "brs.clear.since": "For how long back",
+      "brs.clear.go": "Clear",
+      "brs.clear.sure": "Clear {what} ({since})?",
+      "brs.clear.signins": "You will be signed out of sites.",
+      "brs.clearing": "Clearing…",
+      "brs.cleared": "Cleared",
+      "brs.not_cleared": "Could not clear: {detail}",
+      "brs.kind.history": "Browsing history",
+      "brs.kind.history_hint": "The pages you opened, and the address bar's suggestions from them",
+      "brs.kind.site": "Cookies and site data",
+      "brs.kind.site_hint": "Your sign-ins on sites will be lost",
+      "brs.kind.cache": "Cached files",
+      "brs.kind.cache_hint": "Pages may load slower the first time",
+      "brs.kind.downloads": "List of downloads",
+      "brs.kind.downloads_hint": "The files themselves stay",
+      "brs.back.1": "Last hour",
+      "brs.back.24": "Last 24 hours",
+      "brs.back.168": "Last 7 days",
+      "brs.back.720": "Last 30 days",
+      "brs.back.0": "All time",
+      "brs.history": "Browsing history",
+      "brs.history_hint": "The last pages opened in the built-in browser",
+      "brs.history.show": "Show",
+      "brs.history.hide": "Hide",
+      "brs.history.find": "Search history",
+      "brs.history.none": "No pages yet",
+      "brs.history.forget": "Remove {url} from history",
+      "brs.history.clear": "Clear history",
+      "brs.history.sure": "Clear all of the history?",
+      "brs.downloads": "Downloads",
+      "brs.folder": "Download folder",
+      "brs.folder.system": "The system's downloads folder",
+      "brs.folder.change": "Change",
+      "brs.folder.reset": "Use the system's",
+      "brs.folder.bad": "This folder cannot be used, files go to the system's one. {detail}",
+      "brs.ask": "Ask where to save each file",
+      "brs.ask_hint": "Downloaded files are never opened by themselves",
+      "brs.away": "The built-in browser is a part of the Orchestra application. This page is open in an ordinary browser, so these are set up in the application:",
+      "brs.unread": "The history could not be read, so nothing was changed. Try again.",
+      "brs.refused": "This cannot be set here",
+
       "composer.send": "Send",
       "composer.orchestra_title": "Orchestra roles & tiers",
       "cost.aria": "Spend and balance",
@@ -2129,7 +2195,7 @@
       "browser.zoom_in": "Крупнее",
       "browser.zoom_out": "Мельче",
       "browser.engine": "Искать через",
-      "browser.app": "Открывать ссылки в",
+      "browser.app": "Внешний браузер",
       "browser.app_default": "Браузер системы",
       "browser.clear_cookies": "Очистить cookie",
       "browser.clear_cache": "Очистить кеш",
@@ -2137,6 +2203,72 @@
       "browser.cleared": "Очищено",
       "browser.picking": "Кликните элемент в панели браузера. Escape отменяет.",
       "browser.picked": "Взят {tag} со страницы {url} — вложен как {name}",
+
+      // The browser's settings page
+      "brs.title": "Браузер",
+      "brs.not_started": "Браузер не принял настройки, поэтому очистка, загрузки и Global Privacy Control не показаны: {detail}",
+      "brs.agent": "Агент может пользоваться браузером",
+      "brs.agent_hint": "В новом чате и в только что открытом окне агенту сразу разрешено смотреть страницы встроенного браузера. Действия на странице и выполнение кода разрешаются отдельно, в меню доступа чата.",
+      "brs.main": "Основные",
+      "brs.open": "Где открываются ссылки",
+      "brs.open_hint": "Ссылки из чатов и настроек",
+      "brs.local": "Где открываются локальные адреса",
+      "brs.local_hint": "localhost, 127.0.0.1 и ::1 — сайты, запущенные на этом компьютере",
+      "brs.place.panel": "Встроенный браузер",
+      "brs.place.system": "Браузер системы",
+      "brs.place.gone": "{name} (не установлен)",
+      "brs.engine": "Поисковая система",
+      "brs.engine_hint": "Ищет то, что введено в адресной строке и не похоже на адрес",
+      "brs.full": "Показывать полный адрес",
+      "brs.full_hint": "Если выключить, в строке видны сайт и начало пути, а весь адрес — по щелчку. http:// видно всегда.",
+      "brs.gpc": "Global Privacy Control",
+      "brs.gpc_hint": "Просит сайты не продавать и не передавать ваши данные. Выполнять просьбу или нет, решает сайт. Действует для страниц, открытых после включения; соединения WebSocket и фоновые скрипты могут идти без неё.",
+      "brs.data": "Данные",
+      "brs.clear": "Данные браузера",
+      "brs.clear_hint": "То, что встроенный браузер сохранил на этом компьютере. Настройки приложения и другие браузеры не затрагиваются.",
+      "brs.clear.open": "Очистить…",
+      "brs.clear.what": "Что очистить",
+      "brs.clear.since": "За какое время",
+      "brs.clear.go": "Очистить",
+      "brs.clear.sure": "Очистить: {what} ({since})?",
+      "brs.clear.signins": "Вы выйдете из аккаунтов на сайтах.",
+      "brs.clearing": "Очищаю…",
+      "brs.cleared": "Очищено",
+      "brs.not_cleared": "Не удалось очистить: {detail}",
+      "brs.kind.history": "История просмотра",
+      "brs.kind.history_hint": "Открытые страницы и подсказки из них в адресной строке",
+      "brs.kind.site": "Cookie и данные сайтов",
+      "brs.kind.site_hint": "Входы на сайтах будут потеряны",
+      "brs.kind.cache": "Файлы в кеше",
+      "brs.kind.cache_hint": "В первый раз страницы могут загружаться медленнее",
+      "brs.kind.downloads": "Список загрузок",
+      "brs.kind.downloads_hint": "Сами файлы останутся",
+      "brs.back.1": "За последний час",
+      "brs.back.24": "За последние 24 часа",
+      "brs.back.168": "За последние 7 дней",
+      "brs.back.720": "За последние 30 дней",
+      "brs.back.0": "За всё время",
+      "brs.history": "История просмотра",
+      "brs.history_hint": "Последние страницы, открытые во встроенном браузере",
+      "brs.history.show": "Показать",
+      "brs.history.hide": "Скрыть",
+      "brs.history.find": "Поиск в истории",
+      "brs.history.none": "Страниц пока нет",
+      "brs.history.forget": "Убрать {url} из истории",
+      "brs.history.clear": "Очистить историю",
+      "brs.history.sure": "Очистить всю историю?",
+      "brs.downloads": "Загрузки",
+      "brs.folder": "Папка для загрузок",
+      "brs.folder.system": "Системная папка загрузок",
+      "brs.folder.change": "Изменить",
+      "brs.folder.reset": "Вернуть системную",
+      "brs.folder.bad": "Эту папку использовать нельзя, файлы сохраняются в системную. {detail}",
+      "brs.ask": "Спрашивать, куда сохранить каждый файл",
+      "brs.ask_hint": "Скачанные файлы никогда не открываются сами",
+      "brs.away": "Встроенный браузер есть только в приложении Orchestra. Эта страница открыта в обычном браузере, поэтому следующее настраивается в приложении:",
+      "brs.unread": "Не удалось прочитать историю, поэтому ничего не изменено. Повторите попытку.",
+      "brs.refused": "Здесь это настроить нельзя",
+
       "composer.send": "Отправить",
       "composer.orchestra_title": "Роли и уровни Orchestra",
       "cost.aria": "Расходы и баланс",
@@ -4363,7 +4495,11 @@
     return true;
   }
 
-  /** A button that asks once more, in place, before it does what it says. */
+  /**
+   * A button that asks once more, in place, before it does what it says.
+   * `question` may be a function: asked when the button is pressed. `back` takes
+   * the question away unanswered.
+   */
   function stConfirm(label, question, onYes) {
     const node = stEl("span", "st-confirm");
     let release = () => {};
@@ -4380,13 +4516,13 @@
       }, "danger");
       yes.setAttribute("data-yes", "");
       const no = stButton(i18n("start.cancel"), () => (back(), button.focus()));
-      node.append(stEl("span", "", question), yes, no);
+      node.append(stEl("span", "", typeof question === "function" ? question() : question), yes, no);
       release = stCloser(() => (back(), button.focus()), node);
       // On the way back: the key that asked the question can still be down.
       no.focus();
     }, "danger");
     node.appendChild(button);
-    return { node, button };
+    return { node, button, back };
   }
   // The settings window: the state the pages read, the save and its answer, the
   // categories, the search, Escape, and which page is open and where it was
@@ -4397,6 +4533,8 @@
     state: null,
     /** @type {any} */
     catalog: null,
+    /** What the page around says of the built-in browser (pages-browser.js). @type {any} */
+    browser: null,
     /** What the parent knows: the project, the turn, the trust, what this core lacks. @type {any} */
     host: { project: true, missing: [], trust: null, turnRunning: false },
     workspace: { name: "", path: "" },
@@ -4427,7 +4565,7 @@
   /**
    * Send what the core has to do, and say in `status` how it went.
    * @param {Record<string, unknown>} message
-   * @param {{status?: any, button?: any, done?: () => void, failed?: () => void, quiet?: boolean}=} o
+   * @param {{status?: any, button?: any, done?: () => void, failed?: (error: string) => void, quiet?: boolean}=} o
    */
   function stSend(message, o = {}) {
     const rid = ++st.seq;
@@ -4450,7 +4588,7 @@
     } else {
       if (o.status) stSay(o.status, i18n("st.not_saved", { detail: msg.error || "" }), "error");
       else stToast(String(msg.error || ""), "error");
-      if (o.failed) o.failed();
+      if (o.failed) o.failed(msg.error || "");
     }
   }
 
@@ -4813,6 +4951,11 @@
         return;
       case "host":
         st.host = { ...st.host, ...msg.host };
+        stRender();
+        return;
+      case "browserState":
+        st.browser = msg.browser;
+        for (const f of st.fields.values()) if (f.settled && f.key.startsWith("browser:")) f.sent = f.settled = undefined;
         stRender();
         return;
       case "settled":
@@ -5203,6 +5346,263 @@
       };
     },
   };
+  // Application › Browser: the built-in browser of the desktop application. The
+  // page around the frame keeps the settings and asks the shell
+  // (66-browser-settings.js); `st.browser` is what it last said.
+
+  const ST_CLEAR = ["history", "site", "cache", "downloads"];
+  /** Hours back; 0 is all of it. */
+  const ST_BACK = [1, 24, 168, 720, 0];
+
+  /** @param {any} b st.browser @returns {string} what decides which rows there are */
+  const stBrowserShape = (b) => (b ? JSON.stringify([b.desktop, b.can, b.startError]) : "");
+
+  const browserPage = {
+    id: "browser",
+    category: "application",
+    title: "brs.title",
+    icon: "access-browser",
+    scope: "app",
+    build(host) {
+      let shape = null;
+      let update = () => {};
+      return () => {
+        const b = st.browser;
+        if (stBrowserShape(b) !== shape) {
+          shape = stBrowserShape(b);
+          host.textContent = "";
+          for (const key of [...st.fields.keys()]) if (key.startsWith("browser:")) st.fields.delete(key);
+          update = !b ? () => {} : b.desktop ? stBrowserRows(host, b.can || {}) : stBrowserAway(host);
+        }
+        update();
+      };
+    },
+  };
+
+  /** In a plain browser: what there is in the application, with nothing to press. */
+  function stBrowserAway(host) {
+    host.append(stEl("p", "st-why", i18n("brs.away")));
+    const list = stEl("ul", "st-br-away");
+    for (const key of ["agent", "open", "local", "engine", "full", "gpc", "clear", "history", "folder", "ask"]) {
+      list.append(stEl("li", "", i18n("brs." + key)));
+    }
+    host.append(list);
+    return () => {};
+  }
+
+  /** @param {any} host @param {any} can @returns {() => void} draws what may have changed */
+  function stBrowserRows(host, can) {
+    const send = (msg, o) => stSend({ type: "browser", ...msg }, o);
+    const set = (key) => (value) => ({ type: "browser", act: "set", key, value: typeof value === "boolean" ? (value ? "on" : "off") : value });
+    const row = (card, key, type, more) =>
+      stSetting(card, {
+        key: "browser:" + key, name: i18n("brs." + key), hint: i18n(`brs.${key}_hint`), scope: "app", type,
+        read: () => (type === "switch" ? st.browser[key] === "on" : st.browser[key]), save: set(key), ...more,
+      });
+
+    if (st.browser.startError) {
+      const why = stEl("p", "");
+      why.setAttribute("role", "alert");
+      stSay(why, i18n("brs.not_started", { detail: st.browser.startError }), "error");
+      host.append(why);
+    }
+
+    row(stCard(host, ""), "agent", "switch");
+
+    const main = stCard(host, i18n("brs.main"));
+    const places = [row(main, "open", "select"), row(main, "local", "select")];
+    row(main, "engine", "select", { options: st.browser.engines });
+    row(main, "full", "switch");
+    if (can.gpc) row(main, "gpc", "switch");
+
+    const data = stCard(host, i18n("brs.data"));
+    if (can.clear) stBrowserClear(data, send);
+    const drawHistory = stBrowserHistory(data, send);
+    const drawFolder = can.downloads ? stBrowserFolder(host, send, row) : () => {};
+
+    return () => {
+      const b = st.browser;
+      places.forEach((r, i) => {
+        const chosen = b[i ? "local" : "open"];
+        const options = [["panel", i18n("brs.place.panel")], ["system", i18n("brs.place.system")], ...b.installed.map((x) => [x.exe, x.name])];
+        // Chosen once and gone since: said, not shown as another one.
+        if (!options.some(([value]) => value === chosen)) options.push([chosen, i18n("brs.place.gone", { name: chosen }), true]);
+        stOptions(r.input, options);
+      });
+      drawHistory();
+      drawFolder();
+    };
+  }
+
+  /** The button was off while its work ran and lost the focus: it gets it back, unless the person has moved on. */
+  function stRefocus(button) {
+    const at = document.activeElement;
+    if (!at || at === document.body) button.focus();
+  }
+
+  /** What to clear and for how long back; one question, which names it. */
+  function stBrowserClear(card, send) {
+    const head = stRow(card, { key: "browser:clear", name: i18n("brs.clear"), hint: i18n("brs.clear_hint"), scope: "app" });
+    const form = stRow(card, { key: "browser:clear-what", name: i18n("brs.clear.what"), scope: "app", wide: true });
+    form.row.hidden = true;
+    form.row.stOpen = () => toggle(true);
+    const boxes = ST_CLEAR.map((kind) => {
+      const line = stEl("label", "st-br-kind");
+      const box = stEl("input");
+      box.type = "checkbox";
+      box.checked = kind !== "site";
+      box.setAttribute("data-kind", kind);
+      const text = stEl("span", "st-row-text");
+      text.append(stEl("span", "", i18n("brs.kind." + kind)), stEl("span", "st-row-hint", i18n(`brs.kind.${kind}_hint`)));
+      line.append(box, text);
+      form.control.append(line);
+      return box;
+    });
+    const back = stEl("select", "st-input");
+    back.setAttribute("data-hours", "");
+    back.setAttribute("aria-label", i18n("brs.clear.since"));
+    stOptions(back, ST_BACK.map((h) => [String(h), i18n("brs.back." + h)]));
+    const kinds = () => boxes.filter((b) => b.checked).map((b) => b.getAttribute("data-kind"));
+    const ask = () => {
+      const names = kinds().map((k) => i18n("brs.kind." + k).toLowerCase()).join(", ");
+      const what = i18n("brs.clear.sure", { what: names, since: i18n("brs.back." + back.value).toLowerCase() });
+      return kinds().includes("site") ? what + " " + i18n("brs.clear.signins") : what;
+    };
+    const confirm = stConfirm(i18n("brs.clear.go"), ask, () => {
+      send({ act: "clear", kinds: kinds(), hours: Number(back.value) }, {
+        status: form.status, button: confirm.button, quiet: true,
+        done: () => (stSay(form.status, i18n("brs.cleared"), "ok"), stRefocus(confirm.button)),
+        failed: (error) => (stSay(form.status, i18n("brs.not_cleared", { detail: error }), "error"), stRefocus(confirm.button)),
+      });
+      stSay(form.status, i18n("brs.clearing"), "busy");
+    });
+    confirm.button.setAttribute("data-act", "browserClearGo");
+    const actions = stEl("div", "st-actions st-br-go");
+    actions.append(back, confirm.node);
+    form.control.append(actions);
+    // The question was about the choice that was there.
+    for (const el of [...boxes, back]) {
+      el.addEventListener("change", () => {
+        confirm.back();
+        confirm.button.disabled = !kinds().length;
+      });
+    }
+    const open = stButton(i18n("brs.clear.open"), () => toggle(form.row.hidden));
+    open.setAttribute("data-act", "browserClear");
+    const toggle = (on) => {
+      form.row.hidden = !on;
+      open.setAttribute("aria-expanded", String(on));
+    };
+    toggle(false);
+    head.control.append(open);
+  }
+
+  /** Where the panel has been: found, opened, forgotten. */
+  function stBrowserHistory(card, send) {
+    const head = stRow(card, { key: "browser:history", name: i18n("brs.history"), hint: i18n("brs.history_hint"), scope: "app" });
+    const box = stEl("div", "st-br-history");
+    const find = stEl("input", "st-input");
+    find.type = "search";
+    find.placeholder = i18n("brs.history.find");
+    find.setAttribute("aria-label", i18n("brs.history.find"));
+    find.setAttribute("data-history-search", "");
+    const list = stEl("div", "st-picks");
+    const none = stEl("p", "st-row-hint");
+    const status = stEl("div", "st-status");
+    status.setAttribute("role", "status");
+    status.hidden = true;
+    /** The place in the list the focus was at when its row was forgotten. */
+    let at = -1;
+
+    const clear = stConfirm(i18n("brs.history.clear"), i18n("brs.history.sure"), () =>
+      send({ act: "clear", kinds: ["history"], hours: 0 }, {
+        status, button: clear.button, quiet: true,
+        done: () => stRefocus(clear.button),
+        failed: (error) => (stSay(status, i18n("brs.not_cleared", { detail: error }), "error"), stRefocus(clear.button)),
+      }));
+    clear.button.setAttribute("data-act", "browserHistoryClear");
+    const bar = stEl("div", "st-br-bar");
+    bar.append(find, clear.node);
+    box.append(bar, list, none, status);
+    card.append(box);
+
+    const make = (visit) => {
+      const line = stEl("div", "st-br-visit");
+      line.setAttribute("data-visit", visit.url);
+      const open = stEl("button", "st-pick");
+      open.type = "button";
+      open.setAttribute("data-open-visit", "");
+      open.append(stEl("span", "st-br-url"), stEl("span", "st-meta"));
+      open.addEventListener("click", () => send({ act: "open", url: visit.url }, { status, quiet: true }));
+      const drop = stButton("", () => {
+        at = Array.from(list.children).indexOf(line);
+        send({ act: "forget", url: visit.url }, { button: drop, status, quiet: true });
+      }, "quiet");
+      drop.innerHTML = orchIconMarkup("close", { size: "sm" });
+      drop.setAttribute("data-forget", "");
+      line.append(open, drop);
+      return line;
+    };
+    const draw = () => {
+      const all = st.browser.history;
+      const q = find.value.trim().toLowerCase();
+      const shown = all.filter((v) => (v.url + " " + v.title).toLowerCase().includes(q));
+      stKeyed(list, shown, (v) => v.url, make, (line, v) => {
+        const [url, when] = line.children[0].children;
+        url.textContent = v.url;
+        line.children[0].title = v.url;
+        when.textContent = v.at ? new Date(v.at).toLocaleString(currentUiLang(), { dateStyle: "short", timeStyle: "short" }) : "";
+        const name = i18n("brs.history.forget", { url: v.url });
+        line.children[1].title = name;
+        line.children[1].setAttribute("aria-label", name);
+      });
+      none.textContent = !all.length ? i18n("brs.history.none") : shown.length ? "" : i18n("st.search_none", { q: find.value.trim() });
+      none.hidden = !none.textContent;
+      bar.hidden = !all.length;
+      if (at >= 0 && !list.contains(document.activeElement)) {
+        const next = list.children[Math.min(at, list.children.length - 1)];
+        (next ? next.children[1] : show).focus();
+      }
+      at = -1;
+    };
+    find.addEventListener("input", draw);
+    const show = stButton(i18n("brs.history.show"), () => toggle(box.hidden));
+    show.setAttribute("data-act", "browserHistory");
+    const toggle = (on) => {
+      box.hidden = !on;
+      show.textContent = i18n(on ? "brs.history.hide" : "brs.history.show");
+      show.setAttribute("aria-expanded", String(on));
+    };
+    toggle(false);
+    head.control.append(show);
+    return draw;
+  }
+
+  /** The folder, and whether to ask every time. @returns {() => void} */
+  function stBrowserFolder(host, send, row) {
+    const card = stCard(host, i18n("brs.downloads"));
+    const folder = stRow(card, { key: "browser:folder", name: i18n("brs.folder"), hint: " ", scope: "app" });
+    const act = (label, name, msg) => {
+      const b = stButton(i18n(label), () => send(msg, { button: b, status: folder.status, quiet: true }));
+      b.setAttribute("data-act", name);
+      folder.control.append(b);
+      return b;
+    };
+    const reset = act("brs.folder.reset", "browserFolderReset", { act: "set", key: "folder", value: "" });
+    act("brs.folder.change", "browserFolder", { act: "folder" });
+    row(card, "ask", "switch");
+    let said = "";
+    return () => {
+      const { folder: path, folderError } = st.browser;
+      folder.hint.textContent = path || i18n("brs.folder.system");
+      reset.hidden = !path;
+      // Only when it changes: the line also says how the last choice went.
+      if (folderError !== said) {
+        said = folderError;
+        stSay(folder.status, said ? i18n("brs.folder.bad", { detail: said }) : "", "error");
+      }
+    };
+  }
   // Project › Index: the code graph and the embeddings, what goes into them.
 
   const ST_STATS = [
@@ -6508,5 +6908,6 @@
     indexPage,
     trustPage,
     appearancePage,
+    browserPage,
   ]);
 })();

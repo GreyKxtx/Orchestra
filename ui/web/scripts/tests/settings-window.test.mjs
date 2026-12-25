@@ -854,7 +854,7 @@ test("the reads that may be missing are the ones the pages say they need", () =>
 
 test("a link is opened by the desktop shell where there is one", async () => {
   const invoked = [];
-  const b = loadBundle({ tauri: { core: { invoke: async (name, args) => (name === "browser_installed" ? [] : invoked.push(plain([name, args]))) } } });
+  const b = loadBundle({ tauri: { core: { invoke: async (name, args) => (["browser_installed", "browser_configure"].includes(name) ? [] : invoked.push(plain([name, args]))) } } });
   await tick();
   const posted = attachSettingsFrame(b);
   b.postFromFrame("settings-frame", { type: "openExternal", url: "https://example.com/d" });
@@ -1344,4 +1344,153 @@ test("a Connect pressed again before the settings loaded is not lost", async () 
   await s.press();
   await s.ready();
   assert.deepEqual(s.told(), LED);
+});
+
+// ---- the browser ---------------------------------------------------------------
+
+const browserState = (over = {}) => ({
+  type: "browserState",
+  browser: {
+    desktop: true,
+    can: { downloads: true, clear: true, gpc: true },
+    agent: "off", open: "panel", local: "panel", engine: "google", full: "on", gpc: "off", ask: "off",
+    engines: [["google", "Google"], ["bing", "Bing"]],
+    installed: [{ name: "One", exe: "C:\\one.exe" }],
+    folder: "", folderError: "",
+    history: [{ url: "https://a.example/", title: "https://a.example/", at: 1000 }, { url: "https://b.example/docs", title: "https://b.example/docs" }],
+    ...over,
+  },
+});
+
+function browserWindow(over) {
+  const w = loadWindow();
+  w.send({ type: "host", host: { project: false } });
+  w.send(browserState(over));
+  w.one('[data-go="browser"]').click();
+  return w;
+}
+
+const browserRows = (w) => w.one('[data-page="browser"]').querySelectorAll("[data-row]").map((r) => r.getAttribute("data-row"));
+
+test("the browser's settings save as they change and show what the page around says", () => {
+  const w = browserWindow();
+  for (const [key, value, control] of [["agent", "on", true], ["open", "system", "system"], ["local", "C:\\one.exe", "C:\\one.exe"], ["engine", "bing", "bing"], ["full", "off", false], ["gpc", "on", true], ["ask", "on", true]]) {
+    w.change(w.field("browser:" + key), control);
+    const sent = w.last("browser");
+    assert.deepEqual(sent, { type: "browser", act: "set", key, value, rid: sent.rid });
+  }
+  w.settle("browser", false, "too old");
+  w.send(browserState());
+  assert.equal(w.field("browser:ask").checked, false);
+  assert.match(w.status("browser:ask"), /too old/);
+  // A browser that is no longer there is said to be so, not shown as another.
+  w.send(browserState({ open: "C:\\gone.exe" }));
+  assert.match(w.field("browser:open").querySelectorAll("option").at(-1).textContent, /gone\.exe.*not installed/i);
+});
+
+test("clearing names what will be lost and asks once", () => {
+  const w = browserWindow();
+  w.one('[data-act="browserClear"]').click();
+  const go = () => w.one('[data-act="browserClearGo"]');
+  for (const kind of ["history", "site", "cache", "downloads"]) w.change(w.one(`[data-kind="${kind}"]`), kind === "cache");
+  w.change(w.one("[data-hours]"), "24");
+  go().click();
+  const question = () => w.row("browser:clear-what").querySelector(".st-confirm span").textContent;
+  assert.match(question(), /cached files/i);
+  assert.match(question(), /24 hours/);
+  assert.doesNotMatch(question(), /sign/i, "a cache holds no sign-in");
+  assert.equal(w.last("browser"), undefined, "nothing goes before the answer");
+  // Another choice takes the question back: it was about something else.
+  w.change(w.one('[data-kind="site"]'), true);
+  assert.equal(w.all("[data-yes]").length, 0);
+  go().click();
+  assert.match(question(), /signed out/i);
+  w.one("[data-yes]").click();
+  assert.deepEqual(w.last("browser"), { type: "browser", act: "clear", kinds: ["site", "cache"], hours: 24, rid: w.last("browser").rid });
+  assert.equal(w.posted.filter((m) => m.type === "browser").length, 1);
+  assert.match(w.status("browser:clear-what"), /Clearing/);
+  w.settle("browser");
+  assert.match(w.status("browser:clear-what"), /Cleared/);
+  assert.ok(w.document.activeElement === go(), "the focus comes back from a button that was off meanwhile");
+  go().click();
+  w.one("[data-yes]").click();
+  w.settle("browser", false, "busy");
+  assert.match(w.status("browser:clear-what"), /Could not clear.*busy/);
+  // Nothing chosen, nothing to ask about.
+  for (const kind of ["site", "cache"]) w.change(w.one(`[data-kind="${kind}"]`), false);
+  assert.ok(go().disabled);
+});
+
+test("the history is searched, opened, and forgotten row by row", () => {
+  const w = browserWindow();
+  w.one('[data-act="browserHistory"]').click();
+  const urls = () => w.all("[data-visit]").map((r) => r.getAttribute("data-visit"));
+  assert.equal(urls().length, 2);
+  w.type(w.one("[data-history-search]"), "DOCS");
+  assert.deepEqual(urls(), ["https://b.example/docs"]);
+  w.one("[data-visit] [data-open-visit]").click();
+  assert.deepEqual(w.last("browser"), { type: "browser", act: "open", url: "https://b.example/docs", rid: w.last("browser").rid });
+  w.one("[data-visit] [data-forget]").click();
+  assert.equal(w.last("browser").act, "forget");
+  w.send(browserState({ history: [] }));
+  assert.deepEqual(urls(), []);
+  assert.match(w.one('[data-page="browser"]').textContent, /No pages/);
+});
+
+test("clearing the history asks once and gives the focus back, done or not", () => {
+  const w = browserWindow();
+  w.one('[data-act="browserHistory"]').click();
+  const go = () => w.one('[data-act="browserHistoryClear"]');
+  for (const ok of [true, false]) {
+    go().click();
+    w.one("[data-yes]").click();
+    const sent = w.last("browser");
+    assert.deepEqual(sent, { type: "browser", act: "clear", kinds: ["history"], hours: 0, rid: sent.rid });
+    assert.ok(go().disabled);
+    w.settle("browser", ok, "busy");
+    assert.ok(w.document.activeElement === go());
+  }
+  assert.match(w.one('[data-page="browser"]').textContent, /Could not clear.*busy/);
+});
+
+test("in a plain browser the page says what needs the application", () => {
+  const w = browserWindow({ desktop: false, can: null });
+  const page = w.one('[data-page="browser"]');
+  assert.deepEqual(browserRows(w), []);
+  assert.equal(page.querySelectorAll("input, select, .st-switch").length, 0, "no dead switch");
+  assert.match(page.textContent, /Orchestra application/);
+  assert.match(page.textContent, /Where links open/);
+  assert.ok(!w.search("links open").length, "nor does the search lead to one");
+});
+
+test("what this system's engine cannot do has no row", () => {
+  const w = browserWindow({ can: { downloads: false, clear: false, gpc: false }, installed: [] });
+  assert.deepEqual(browserRows(w), ["browser:agent", "browser:open", "browser:local", "browser:engine", "browser:full", "browser:history"]);
+  assert.equal(w.field("browser:open").querySelectorAll("option").length, 2);
+});
+
+test("rows that are missing for a failed start are said to be, with the reason", () => {
+  const w = browserWindow({ can: null, startError: "the panel did not answer" });
+  const page = () => w.one('[data-page="browser"]').textContent;
+  assert.match(page(), /downloads.*the panel did not answer/i);
+  w.send(browserState());
+  assert.doesNotMatch(page(), /did not answer/);
+  assert.ok(browserRows(w).includes("browser:folder"));
+  assert.doesNotMatch(browserWindow({ can: { downloads: false, clear: false, gpc: false } }).one('[data-page="browser"]').textContent, /did not/);
+});
+
+test("the hints say what the switch and the signal do not reach", () => {
+  const page = browserWindow().one('[data-page="browser"]').textContent;
+  assert.match(page, /new chat.*window that has just been opened/i);
+  assert.match(page, /WebSocket.*may go without it/);
+});
+
+test("a folder that is gone is said to be, and the system's one can be taken back", () => {
+  const w = browserWindow({ folder: "D:\\files", folderError: "D:\\files: there is no such folder" });
+  assert.match(w.row("browser:folder").textContent, /D:\\files/);
+  assert.match(w.status("browser:folder"), /cannot be used/);
+  w.one('[data-act="browserFolder"]').click();
+  assert.equal(w.last("browser").act, "folder");
+  w.one('[data-act="browserFolderReset"]').click();
+  assert.deepEqual(w.last("browser"), { type: "browser", act: "set", key: "folder", value: "", rid: w.last("browser").rid });
 });

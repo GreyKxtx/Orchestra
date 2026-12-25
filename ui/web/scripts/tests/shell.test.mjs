@@ -1209,7 +1209,7 @@ test("every button of the old browser bar is there", async () => {
   for (const c of controls) assert.match(named(c), /\p{L}{2}/u, "a control of the menu has no name: " + c.className);
   const names = controls.map(named).join(" | ");
   for (const word of [/Take screenshot/, /Capture area/, /Hard reload/, /Copy current URL/, /Open in a browser/, /Zoom out/, /Zoom in/, /100%/,
-    /Search with/, /Open links in/, /Clear cookies/, /Clear cache/, /Clear this site/]) assert.match(names, word);
+    /Search with/, /Outside browser/, /Clear cookies/, /Clear cache/, /Clear this site/]) assert.match(names, word);
 });
 
 test("the browser's own menus stay above the page", async () => {

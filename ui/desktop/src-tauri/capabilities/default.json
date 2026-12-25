@@ -2,6 +2,6 @@
   "$schema": "https://schema.tauri.app/config/2",
   "identifier": "default",
   "description": "Baseline window permissions. The served page's own grants are in core-page.json.",
-  "windows": ["main"],
+  "webviews": ["main"],
   "permissions": ["core:default"]
 }
