@@ -14676,7 +14676,9 @@
         return;
 
       case "newSession":
-        void startSession(undefined);
+        // With no chat open yet the handshake is the one to open it.
+        if (currentProjectId && !current().ready) void newSessionIn(currentProjectId);
+        else void startSession(undefined);
         return;
 
       case "openSession":
@@ -16927,7 +16929,7 @@
       chromeTitleEl.addEventListener("keydown", (ev) => {
         // Not the Enter that ends the name field inside.
         if (ev.target && ev.target !== chromeTitleEl) return;
-        if (ev.key === "F2" || ev.key === "Enter") {
+        if (ev.key === "F2" || ev.key === "Enter" || ev.key === " ") {
           ev.preventDefault?.();
           rename();
         }
@@ -21332,7 +21334,6 @@
     // The results are drawn in the menu, which may be folded or off screen.
     showRail(true);
     showSearchField(true);
-    searchEl.value = q;
     await showSessionSearch(q);
   }
 

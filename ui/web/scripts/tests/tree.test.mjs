@@ -1120,3 +1120,52 @@ test("Escape closes a project's menu first, and the next one leads back to the c
     assert.ok(!covering(), "the second Escape did not lead back at " + width);
   }
 });
+
+test("the composer's new chat waits for the reconnect", async () => {
+  const t = await page();
+  socketsOf(t, "A")[0].emit("close", { code: 1006 });
+  await settled();
+  const before = t.b.inbound.length;
+  const starts = startsOf(t.b, "A").length;
+  dispatch(t.b, { type: "newSession" });
+  await settled();
+  assert.deepEqual(errorsSince(t, before), []);
+  await t.time.advance(10000);
+  const fresh = socketsOf(t, "A")[1];
+  fresh.emit("open", {});
+  await settled();
+  for (const [method, result] of [
+    ["core.health", { workspace_root: "/A", project_id: "A", protocol_version: 25 }],
+    ["initialize", {}],
+  ]) {
+    const req = t.sentAll(method).pop();
+    fresh.emit("message", { data: JSON.stringify({ jsonrpc: "2.0", id: req.id, result }) });
+    await settled();
+  }
+  assert.deepEqual(startsOf(t.b, "A").slice(starts).map((m) => m.params.session_id), [undefined]);
+  assert.deepEqual(errorsSince(t, before), []);
+});
+
+test("a new chat after a failed one brings the composer up whole", async () => {
+  const t = await page({ ready: true, closed: busyB });
+  await settled();
+  await handshakeBackground(t.b, "B");
+  dispatch(t.b, { type: "switchProject", projectId: "B" });
+  await settled();
+  await fail(t, "B", "session.start");
+  const before = t.b.inbound.length;
+  dispatch(t.b, { type: "newSession" });
+  await settled();
+  const req = startsOf(t.b, "B")[1];
+  t.b.deliverTo("B", { jsonrpc: "2.0", id: req.id, result: { session_id: "b-new" } });
+  await settled();
+  const heard = t.b.inbound.slice(before).map((m) => m.type);
+  assert.ok(heard.includes("ready") && heard.includes("header"), heard.join(" "));
+});
+
+test("Space on the header renames, as on any button", async () => {
+  const t = await page();
+  const head = t.b.elementById("chrome-inner").querySelector(".mn-head");
+  head.dispatchEvent({ type: "keydown", key: " " });
+  assert.ok(head.querySelector(".mn-rename"));
+});

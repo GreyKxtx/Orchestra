@@ -264,7 +264,7 @@
       chromeTitleEl.addEventListener("keydown", (ev) => {
         // Not the Enter that ends the name field inside.
         if (ev.target && ev.target !== chromeTitleEl) return;
-        if (ev.key === "F2" || ev.key === "Enter") {
+        if (ev.key === "F2" || ev.key === "Enter" || ev.key === " ") {
           ev.preventDefault?.();
           rename();
         }

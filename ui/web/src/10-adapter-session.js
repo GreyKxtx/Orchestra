@@ -743,7 +743,9 @@
         return;
 
       case "newSession":
-        void startSession(undefined);
+        // With no chat open yet the handshake is the one to open it.
+        if (currentProjectId && !current().ready) void newSessionIn(currentProjectId);
+        else void startSession(undefined);
         return;
 
       case "openSession":

@@ -865,7 +865,6 @@
     // The results are drawn in the menu, which may be folded or off screen.
     showRail(true);
     showSearchField(true);
-    searchEl.value = q;
     await showSessionSearch(q);
   }
 
