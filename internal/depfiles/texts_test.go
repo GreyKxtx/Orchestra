@@ -97,14 +97,14 @@ If you do not wish to do so, delete this exception statement from your version.
 `
 )
 
-// long is a license of the length of the real one: its first and last words,
-// and in between the names of others, as they all have.
 // inside puts a sentence into the middle of a license.
 func inside(text, more string) string {
 	half := len(text)/2 + strings.IndexByte(text[len(text)/2:], ' ')
 	return text[:half] + " " + more + text[half:]
 }
 
+// long is a license of the length of the real one: its first and last words,
+// and in between the names of others, as they all have.
 func long(first, last string, size int) string {
 	between := " and so on, or the GNU Affero General Public License, the GNU Lesser General Public License, a special exception"
 	return "      " + first + "\n" + strings.Repeat(between, (size-len(first)-len(last))/len(between)) + "\n" + last + "\n"

@@ -161,8 +161,6 @@ func TestRead_BrokenIsNotNone(t *testing.T) {
 	}
 }
 
-// Each of these has its commits still, or may have: that is not a project
-// without a history.
 // Where branches are kept in one table, refs/heads is a file, and the branch
 // below it is not there in another way.
 func TestOpen_EmptyRepositoryWithATableOfBranches(t *testing.T) {
@@ -179,6 +177,8 @@ func TestOpen_EmptyRepositoryWithATableOfBranches(t *testing.T) {
 	}
 }
 
+// Each of these has its commits still, or may have: that is not a project
+// without a history.
 func TestOpen_NoneIsSaidOnlyWhenThereIsNone(t *testing.T) {
 	ask := func(t *testing.T, dir string) (error, error) {
 		t.Helper()
