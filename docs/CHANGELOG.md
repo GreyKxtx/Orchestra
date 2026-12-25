@@ -8,6 +8,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased] — vNext
 
+### Changed — secrets in logs (2026-12)
+
+- **Logs and telemetry recognise more kinds of secrets**: private keys, JSON web tokens, passwords in addresses, Basic headers, and the key forms of the known providers of models, clouds, code hosting, payments and messages.
+- **What is written stays readable.** A line of JSON is still JSON after it, and commit hashes and request ids stay.
+
 ### Added — access levels (2026-12)
 
 - **A turn can be given an access level**: `session.message` takes `access`. `ask` keeps edits waiting and asks about every command; `auto` acts at once and asks about risky commands and the web; `full` asks only before something leaves the machine. No level lifts a deny rule or the question after untrusted text.
