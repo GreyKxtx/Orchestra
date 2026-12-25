@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Greenhouse</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <header>
+      <h1>Greenhouse</h1>
+      <p id="connection" role="status">Connecting…</p>
+    </header>
+    <main>
+      <ul id="sensors"></ul>
+      <section aria-labelledby="chart-title">
+        <h2 id="chart-title">Choose a sensor</h2>
+        <svg id="chart" viewBox="0 0 600 200" role="img" aria-labelledby="chart-title"></svg>
+      </section>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
