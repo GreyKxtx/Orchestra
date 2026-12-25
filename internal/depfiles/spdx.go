@@ -194,6 +194,7 @@ var marks = []struct {
 var (
 	titled = regexp.MustCompile(`(gnu (affero |lesser |library )?general public license|mozilla public license|eclipse public license)` +
 		`(?: as published by the free software foundation)?[,;:]?(?: -)? (?:either )?\(?v(?:ersion |\.? ?)([0-9](?:\.[0-9])?)`)
+	gnu        = regexp.MustCompile(`gnu (affero |lesser |library )?general public license`)
 	restricted = []string{"commons clause", "business source license", "server side public license", "elastic license",
 		"attribution-noncommercial", "attribution-sharealike", "polyform"}
 	noise = regexp.MustCompile("[\\s*#>_=`\"“”‘’']+")
@@ -218,7 +219,11 @@ func recognise(data []byte) (ids []string, why string) {
 			ids = append(ids, m.id)
 		}
 	}
-	if m := titled.FindStringSubmatch(text); m != nil {
+	m := titled.FindStringSubmatch(text)
+	if m == nil && gnu.MatchString(text) {
+		return nil, "its text names a license of GNU, but not which"
+	}
+	if m != nil {
 		id := map[string]string{
 			"gnu general public license": "GPL-", "gnu affero general public license": "AGPL-",
 			"gnu lesser general public license": "LGPL-", "gnu library general public license": "LGPL-",

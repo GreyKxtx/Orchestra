@@ -38,7 +38,7 @@ func GoMod(path string, src []byte) ([]Dep, error) {
 	}
 	var deps, tools []Dep
 	var replaced []replacement
-	block, line := "", 0
+	block, line, module := "", 0, false
 	for text := range bytes.Lines(bytes.TrimPrefix(src, bom)) {
 		line++
 		words, comment, ok := modWords(string(text))
@@ -63,6 +63,8 @@ func GoMod(path string, src []byte) ([]Dep, error) {
 			}
 		}
 		switch verb {
+		case "module":
+			module = module || names(words, 1)
 		case "require":
 			if !names(words, 2) {
 				return nil, fmt.Errorf("%s:%d: a library and its version were expected", path, line)
@@ -85,6 +87,9 @@ func GoMod(path string, src []byte) ([]Dep, error) {
 	}
 	if block != "" {
 		return nil, fmt.Errorf("%s:%d: a bracket is not closed", path, line)
+	}
+	if line > 0 && !module && len(bytes.TrimSpace(src)) > 0 {
+		return nil, fmt.Errorf("%s: no module is named: this is not a go.mod", path)
 	}
 	byName := map[string][]replacement{}
 	for _, r := range replaced {

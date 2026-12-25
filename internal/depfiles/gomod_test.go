@@ -77,6 +77,8 @@ func TestGoMod_BrokenIsAnError(t *testing.T) {
 		"half a replace":      "module m\nreplace a.b/c =>\n",
 		"another file":        "{\"name\": \"x\"}\n",
 		"too large":           "module m\n" + strings.Repeat("// secret\n", mostManifest/10),
+		"prose":               "hello secret world\n",
+		"no module":           "require a.b/c v1.0.0\n",
 		"an end of nothing":   ")\n",
 	} {
 		deps, err := GoMod("go.mod", []byte(src))

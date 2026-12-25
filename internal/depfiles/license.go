@@ -43,7 +43,11 @@ const (
 	mostModules  = 16 << 20 // of vendor/modules.txt
 	mostEntries  = 5000     // of a library's folder
 	mostNameSize = 300
+	mostTexts    = 20 // license files of one library
 )
+
+// mostRead is what is read for all libraries together, in bytes.
+var mostRead int64 = 256 << 20
 
 // Licenses looks at the libraries that lie in the project, in vendor and
 // node_modules next to the file that asks for them or above it. A library that
@@ -55,7 +59,7 @@ func Licenses(ctx context.Context, root string, deps []Dep) (found []License, un
 	if err != nil {
 		return nil, nil, errors.New("the project's folder has no path")
 	}
-	l := looker{root: root, vendored: map[string]modules{}}
+	l := looker{ctx: ctx, root: root, vendored: map[string]modules{}, left: mostRead}
 	type key struct{ dir, name, version, kind string }
 	seen := map[key]bool{}
 	folders := map[[2]string]bool{}
@@ -73,6 +77,9 @@ func Licenses(ctx context.Context, root string, deps []Dep) (found []License, un
 		}
 		seen[k] = true
 		license, folder, why := l.look(file, d)
+		if l.left <= 0 { // the last one may have been cut short
+			license, folder, why = License{}, "", "there is too much to read in the libraries"
+		}
 		if why != "" {
 			d.Unseen = why
 			unseen = append(unseen, d)
@@ -84,6 +91,9 @@ func Licenses(ctx context.Context, root string, deps []Dep) (found []License, un
 			found = append(found, license)
 		}
 	}
+	if err := ctx.Err(); err != nil {
+		return nil, nil, err
+	}
 	slices.SortStableFunc(found, func(a, b License) int {
 		return cmp.Or(strings.Compare(a.Dep, b.Dep), strings.Compare(a.File, b.File))
 	})
@@ -94,8 +104,10 @@ func Licenses(ctx context.Context, root string, deps []Dep) (found []License, un
 }
 
 type looker struct {
+	ctx      context.Context // of the one call it is made for
 	root     string
 	vendored map[string]modules // by the folder of vendor
+	left     int64              // bytes that may still be read
 }
 
 const (
@@ -202,6 +214,10 @@ func (l *looker) vendor(from, name string) (License, string, string) {
 				license := l.texts(folder)
 				if listed.why != "" && license.ID == "" && license.Unknown == "" {
 					return License{}, "", listed.why
+				}
+				if license.ID == "" && license.Unknown == "" {
+					// go copies LICENSE, but not LICENCE or License.md.
+					license.Unknown = "it has no license file in vendor, where go copies only those of some names"
 				}
 				return license, folder, ""
 			}
@@ -338,15 +354,22 @@ func (l *looker) texts(folder string) License {
 	if err != nil && err != io.EOF || len(entries) > mostEntries {
 		return License{File: folder, Unknown: "its folder could not be listed whole"}
 	}
+	l.left -= int64(len(entries)) * 100
 	var files []string
 	for _, e := range entries {
 		if isLicenseFile(e.Name()) {
 			files = append(files, e.Name())
 		}
 	}
+	if len(files) > mostTexts {
+		return License{File: folder, Unknown: "it has too many license files"}
+	}
 	slices.Sort(files)
 	var all []License
 	for _, name := range files {
+		if l.ctx.Err() != nil {
+			return License{File: folder, Unknown: unreadable}
+		}
 		file := path.Join(folder, name)
 		data, why := l.file(file, mostText)
 		if why != "" {
@@ -449,6 +472,9 @@ func (l *looker) inside(rel string) (abs, why string) {
 
 // file reads a file of the project up to a size.
 func (l *looker) file(rel string, most int64) (data []byte, why string) {
+	if l.left <= 0 {
+		return nil, unreadable
+	}
 	abs, why := l.inside(rel)
 	if why != "" {
 		return nil, why
@@ -467,6 +493,7 @@ func (l *looker) file(rel string, most int64) (data []byte, why string) {
 	}
 	defer func() { _ = f.Close() }()
 	data, err = io.ReadAll(io.LimitReader(f, most+1))
+	l.left -= int64(len(data))
 	switch {
 	case err != nil:
 		return nil, unreadable

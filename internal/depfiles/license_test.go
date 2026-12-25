@@ -3,6 +3,7 @@ package depfiles
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -142,7 +143,8 @@ func TestLicenses_Texts(t *testing.T) {
 		"empty":            {map[string]string{"LICENSE": ""}, License{File: "LICENSE", Unknown: "?"}},
 		"too long":         {map[string]string{"LICENSE": mit + strings.Repeat("and more\n", 8000)}, License{File: "LICENSE", Unknown: "?"}},
 		"a folder of that": {map[string]string{"LICENSE/a.txt": mit}, License{File: "LICENSE", Unknown: "?"}},
-		"none":             {nil, License{}},
+		"MIT names GPL":    {map[string]string{"LICENSE": mit + "Parts are under the GNU General Public License."}, License{File: "LICENSE", Unknown: "?"}},
+		"none":             {nil, License{Unknown: "?"}}, // go mod vendor would have left out LICENCE
 	} {
 		tr := newTree(t, map[string]string{
 			"vendor/modules.txt":       "# a.b/c v1.0.0\n## explicit\na.b/c\n",
@@ -186,7 +188,8 @@ func TestLicenses_NoFolderIsUnseen(t *testing.T) {
 		gomod("a.b/gone"), gomod("a.b/listed"), gomod("a.b/used"), gomod("a.b/unlisted"),
 		Dep{Name: "a.b/used/cmd", Scope: "tool", File: "go.mod", Line: 2, Direct: true},
 		Dep{Name: "serde", File: "Cargo.toml", Line: 2})
-	want := []License{{Dep: "a.b/used"}, {Dep: "here", ID: "MIT", File: "node_modules/here/package.json"}}
+	want := []License{{Dep: "a.b/used", Unknown: "it has no license file in vendor, where go copies only those of some names"},
+		{Dep: "here", ID: "MIT", File: "node_modules/here/package.json"}}
 	if !reflect.DeepEqual(found, want) {
 		t.Errorf("found %+v", found)
 	}
@@ -313,6 +316,50 @@ func TestLicenses_NamesThatLeadElsewhere(t *testing.T) {
 	found, unseen := tr.licenses(append(deps, d)...)
 	if len(found) != 0 || len(unseen) != len(deps)+1 {
 		t.Errorf("found %+v, %d unseen of %d", found, len(unseen), len(deps)+1)
+	}
+}
+
+// None is said only of a library that was looked at whole.
+func TestLicenses_NoneIsNotUnknown(t *testing.T) {
+	tr := newTree(t, map[string]string{"node_modules/x/package.json": "{}", "node_modules/x/README.md": "MIT"})
+	found, unseen := tr.licenses(npm("x"))
+	if want := []License{{Dep: "x"}}; !reflect.DeepEqual(found, want) || len(unseen) != 0 {
+		t.Errorf("found %+v, unseen %+v", found, unseen)
+	}
+}
+
+// The project may be made to keep the reading busy: many texts in a folder,
+// and many names for it.
+func TestLicenses_TooMuchIsNotRead(t *testing.T) {
+	tr := newTree(t, map[string]string{"node_modules/x/package.json": "{}"})
+	for i := range mostTexts + 1 {
+		tr.put(fmt.Sprintf("node_modules/x/LICENSE-%d", i), mit)
+	}
+	if found, _ := tr.licenses(npm("x")); len(found) != 1 || found[0].Unknown == "" {
+		t.Errorf("many texts: %+v", found)
+	}
+
+	large := newTree(t, map[string]string{"real/package.json": `{"license": "MIT", "x": "` + strings.Repeat("x", mostPackage-100) + `"}`})
+	if err := os.MkdirAll(filepath.Join(large.root, "node_modules"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	old := mostRead
+	defer func() { mostRead = old }()
+	mostRead = 5 * mostPackage
+	var deps []Dep
+	for i := range 12 {
+		name := fmt.Sprintf("x%02d", i)
+		link(t, filepath.Join(large.root, "real"), filepath.Join(large.root, "node_modules", name))
+		deps = append(deps, npm(name))
+	}
+	found, unseen := large.licenses(deps...)
+	if len(found) == 0 || len(found) > 6 || len(found)+len(unseen) != len(deps) {
+		t.Fatalf("%d found, %d unseen", len(found), len(unseen))
+	}
+	for _, d := range unseen {
+		if !strings.Contains(d.Unseen, "too much") {
+			t.Errorf("%s: %s", d.Name, d.Unseen)
+		}
 	}
 }
 
