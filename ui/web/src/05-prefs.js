@@ -76,6 +76,10 @@
       /** @type {Promise<boolean> | null} */
       let reading = null;
       let wroteWhileSending = false;
+      /** One save after another, in the order they were asked for. */
+      let saving = Promise.resolve();
+      /** Saved while an older value was on its way: that one is not sent again. */
+      const outdated = new Set();
       /** Told what each accepted PATCH carried. @type {((sent: any) => void)[]} */
       const accepted = [];
 
@@ -141,6 +145,8 @@
         wroteWhileSending = false;
         const again = await deliver(body);
         sending = null;
+        for (const k of outdated) delete again[k];
+        outdated.clear();
         if (noStore) return;
         const failed = Object.keys(again).length > 0;
         pending = Object.assign({}, again, pending);
@@ -173,6 +179,30 @@
           pending[key] = next;
           if (sending) wroteWhileSending = true;
           schedule();
+        },
+        /**
+         * Set, once the server has taken it. Refused or unanswered, everything
+         * is as it was and the promise is broken: for a setting whose page says
+         * how the save went. Without a server to keep it, this origin does.
+         * @param {string} key @param {string} value @returns {Promise<void>}
+         */
+        save(key, value) {
+          const next = String(value);
+          const run = async () => {
+            if (served && !noStore) {
+              const status = await patch({ [key]: next }, false).then((res) => (res.ok ? 200 : res.status), () => 0);
+              if (status === 503) noStore = true;
+              else if (status !== 200) throw Object.assign(new Error("ui-state: " + (status || "no answer")), { unkept: true });
+              delete pending[key];
+              if (sending && has(sending, key)) outdated.add(key);
+            }
+            keepLocal(prefix + key, next);
+            memory[key] = next;
+            touched.add(key);
+          };
+          const done = saving.then(run);
+          saving = done.catch(() => {});
+          return done;
         },
         /** The page is going: nothing unanswered may be left behind. */
         leave() {
@@ -270,6 +300,7 @@
     return {
       get: app.get,
       set: app.set,
+      save: app.save,
       read: () => app.read(),
       move: () => app.move(),
       /**

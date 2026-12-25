@@ -1089,13 +1089,17 @@
       "type": "object"
     },
     "MCPServerParams": {
-      "description": "MCPServerParams is the JSON shape for one MCP server (upsert / test).\nUpdating a server, mcp.upsert keeps what is not here (its URL, headers,\nsampling and sign-in); a command takes the place of the URL. allowed_tools\nleft out keeps the server's list, and an empty one allows every tool.",
+      "description": "MCPServerParams is the JSON shape for one MCP server (upsert / test).\nUpdating a server, mcp.upsert keeps what is not sent: how it is reached\n(url, bearer_token_env, headers, oauth) and what it may ask for (sampling,\nelicitation). A command takes the place of the URL, and another URL starts\nwithout the old one's token, headers and sign-in. allowed_tools left out\nkeeps the server's list, and an empty one allows every tool.",
       "properties": {
         "allowed_tools": {
           "items": {
             "type": "string"
           },
           "type": "array"
+        },
+        "bearer_token_env": {
+          "description": "BearerTokenEnv names the variable that holds the token, never the token.",
+          "type": "string"
         },
         "call_timeout_s": {
           "type": "integer"
@@ -1115,7 +1119,21 @@
           },
           "type": "object"
         },
+        "headers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
         "name": {
+          "type": "string"
+        },
+        "oauth": {
+          "description": "OAuth: the server wants a browser sign-in, which `orchestra mcp login`\ndoes. A client id and scopes set in the config stay.",
+          "type": "boolean"
+        },
+        "url": {
+          "description": "URL is a remote server's address (Streamable HTTP), in place of Command.",
           "type": "string"
         }
       },
@@ -1133,6 +1151,10 @@
             "type": "string"
           },
           "type": "array"
+        },
+        "bearer_token_env": {
+          "description": "BearerTokenEnv and OAuth say how a remote server lets Orchestra in; its\nheaders, which can hold a key, are not in the list.",
+          "type": "string"
         },
         "call_timeout_s": {
           "type": "integer"
@@ -1155,8 +1177,18 @@
         "error": {
           "type": "string"
         },
+        "missing_env": {
+          "description": "MissingEnv is that of mcp.test: a running server can still be without its key.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "name": {
           "type": "string"
+        },
+        "oauth": {
+          "type": "boolean"
         },
         "status": {
           "description": "running | disabled | error | stopped",
@@ -1252,6 +1284,13 @@
         },
         "error": {
           "type": "string"
+        },
+        "missing_env": {
+          "description": "MissingEnv names the variables the server's settings refer to that are\nempty or not set where the core runs. A server can start without its key\nand fail at the first call, so this is said when OK is true too.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
         },
         "name": {
           "type": "string"

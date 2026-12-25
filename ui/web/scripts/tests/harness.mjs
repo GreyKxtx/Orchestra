@@ -544,6 +544,8 @@ export function loadBundle(opts = {}) {
     },
     /** A helper the bundle deliberately leaves on the global for a test. */
     globalFn: (name) => sandbox[name],
+    /** What this window remembers of itself between loads. */
+    windowState: () => JSON.parse(store.get("orchestra.web.state") || "{}"),
     /** Whatever last had focus() called on it — the rail must not lose it. */
     activeElement: () => sandbox.document.activeElement,
   };

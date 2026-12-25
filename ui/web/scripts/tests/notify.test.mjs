@@ -349,3 +349,49 @@ test("an ask that names no chat is put to the one its project shows", async () =
   assert.equal(d.cards().length, 1, "the project on screen told of its own");
   assert.match(d.words()[0], /beta/);
 });
+
+test("a turn that ended beside three waiting cards is told once one of them has gone", async () => {
+  const d = await desk({ ready: true, chats: three });
+  const names = () => d.words().map((w) => w.split(" / ")[1]);
+  for (const id of ["s-1", "s-2", "s-3"]) {
+    await d.ask(id);
+    await d.burst();
+  }
+  const ended = async (id) => {
+    dispatch(d.t.b, { type: "openSession", projectId: "A", sessionId: id });
+    await settled();
+  };
+  // Its turn runs in the chat that was left meanwhile.
+  dispatch(d.t.b, sendMsg("go"));
+  await settled();
+  const req = d.t.sentAll("session.message").pop();
+  await ended("s-4");
+  reply(d.t, "session.start", { session_id: "s-4", restored: true });
+  await settled();
+  d.t.b.deliverTo("A", { jsonrpc: "2.0", id: req.id, result: {} });
+  await settled();
+  await d.burst();
+  assert.deepEqual(names(), ["First", "Second", "Third"]);
+  d.cards()[0].querySelector(".nt-close").click();
+  await settled();
+  assert.deepEqual(names(), ["Second", "Third", "On screen"], "it was never told");
+});
+
+test("the system says nothing once its notices are switched off", async () => {
+  const d = await desk({ front: false, state: { "notify.system": "off" } });
+  await d.ask("s-old");
+  await d.burst();
+  assert.equal(d.cards().length, 1);
+  assert.deepEqual(d.out, []);
+  // In a browser that has given its permission, and one that was never asked.
+  for (const permission of ["granted", "default"]) {
+    const b = await desk({ front: false, shell: false, state: { "notify.system": "off" } });
+    const n = browserNotices(permission, "granted");
+    b.t.b.globalFn("window").Notification = n.N;
+    await b.ask("s-old");
+    await b.burst();
+    b.doc.body.click();
+    await settled();
+    assert.deepEqual([n.made.length, n.asked()], [0, 0], permission);
+  }
+});

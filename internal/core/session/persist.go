@@ -144,8 +144,8 @@ func sessionFromSnapshot(snap *sessionfile.Snapshot) *Session {
 }
 
 // ChangeMarks changes what the person says about the chat — its name, pinned,
-// archived — in its file and in memory. Unlike any other change it goes in
-// while a turn runs, here or in another process: the file keeps the
+// archived, its task — in its file and in memory. Unlike any other change it
+// goes in while a turn runs, here or in another process: the file keeps the
 // conversation that turn last saved, and the turn's next save keeps the marks.
 // The answer is the chat's row in a list. Must be called with lock held.
 func (s *Session) ChangeMarks(workspaceRoot string, change func(*sessionfile.Marks)) (sessionfile.Meta, error) {

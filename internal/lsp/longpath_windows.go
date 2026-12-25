@@ -8,8 +8,8 @@ import (
 
 // longWorkspacePath expands an 8.3 short path to its full form.
 //
-// Windows keeps a legacy short name for every path component — "KorsunAndrii"
-// is also "KORSUN~1" — and the two spellings name the same directory while
+// Windows keeps a legacy short name for every path component — "LongUserName"
+// is also "LONGUS~1" — and the two spellings name the same directory while
 // comparing unequal as strings. TEMP is commonly set to the short form, so
 // anything rooted under a temp directory arrives short.
 //

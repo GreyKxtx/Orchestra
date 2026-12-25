@@ -19,15 +19,17 @@
    * A turn keeps the access and the mode of the message it was sent with. The
    * access menu changes both for what comes next, in every chat of the window,
    * so it has to know what still runs under the old ones.
-   * @param {string} projectId @param {any} msg
+   * @param {string} projectId @param {any} msg @param {string} level the chat's own, or ""
    */
-  function noteTurnAccess(projectId, msg) {
+  function noteTurnAccess(projectId, msg, level) {
     const st = projectState(projectId);
     st.turnMode = msg.mode || "";
+    st.turnLevel = level;
     st.turnAccess = { ownBrowser: browserPanelAvailable() };
     for (const flag of ACCESS_FLAGS) {
       st.turnAccess[flag] = msg[flag] === true && (flag === "allowExec" || msg.allowBrowser === true);
     }
+    if (level) st.turnAccess.allowExec = level === "full";
     postTurnAccess();
   }
 
@@ -44,6 +46,8 @@
       const title = [(chat && chat.title) || i18n("chrome.new_chat"), project].filter(Boolean).join(" · ");
       const turn = { projectId, sessionId: st.turnSessionId, title, here };
       for (const flag of ACCESS_FLAGS) turn[flag] = st.turnAccess[flag];
+      // The middle level is the chat's own until the menu gives all of them another.
+      if (st.turnLevel === "auto" && !newChatAccess.of(projectId, st.turnSessionId)) turn.allowExec = true;
       turns.push(turn);
     }
     const said = JSON.stringify(turns);
@@ -137,7 +141,8 @@
     postSendQueue(projectId);
     const here = turnRunsIn(projectId, item.sessionId);
     // session.interject carries text: a message with attachments waits too.
-    item.waits = !here || behind || !turnSuits(st, msg) || item.files.length > 0 || !item.text.trim();
+    const same = st.turnLevel === newChatAccess.of(projectId, item.sessionId);
+    item.waits = !here || behind || !same || !turnSuits(st, msg) || item.files.length > 0 || !item.text.trim();
     if (!here) {
       if (queuedOnScreen(projectId).length === 1) {
         toRenderer({ type: "systemNote", text: i18n("web.waits_for_other_chat") });

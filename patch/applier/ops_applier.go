@@ -772,7 +772,7 @@ func evalDeepestExistingDir(dir string) (real string, ok bool, _ error) {
 
 // isWithinRoot checks if targetAbs is within rootAbs using realpath comparison.
 // On Windows, handles case-insensitive comparison, extended paths (\\?\ prefix),
-// and 8.3 short names (RealPath expands KORSUN~1 → KorsunAndrii).
+// and 8.3 short names (RealPath expands LONGUS~1 → LongUserName).
 func isWithinRoot(rootAbs, targetAbs string) bool {
 	// Expand junctions/symlinks/8.3 names when the path exists. Callers often
 	// pass a non-eval'd root (e.g. t.TempDir()) while the target side has

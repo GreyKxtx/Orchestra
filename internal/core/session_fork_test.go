@@ -200,3 +200,28 @@ func TestSessionStart_RefusesAPathAsID(t *testing.T) {
 		}
 	}
 }
+
+// The branch is made from the session in memory, field by field: one more try
+// at the same task.
+func TestSessionFork_KeepsTheTask(t *testing.T) {
+	root := t.TempDir()
+	c := setupSessionV2Core(t, root)
+	sid := seedForkableSession(t, c)
+	sess, err := c.sessions.GetOrLoad(root, sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess.Lock()
+	_, err = sess.ChangeMarks(root, func(m *sessionfile.Marks) { m.BacklogID = "ORC-12" })
+	sess.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := c.SessionFork(SessionForkParams{SessionID: sid, UIMessageIndex: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := onDisk(t, root, res.SessionID); got.BacklogID != "ORC-12" {
+		t.Errorf("the branch belongs to %q", got.BacklogID)
+	}
+}

@@ -105,6 +105,8 @@ func headOf(r io.Reader) (st Stamp, marks Marks) {
 			into = &marks.Pinned
 		case "archived":
 			into = &marks.Archived
+		case "backlog_id":
+			into = &marks.BacklogID
 		case "marks_revision":
 			into = &marks.Revision
 		case "history", "ui_messages":
