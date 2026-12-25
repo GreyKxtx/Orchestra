@@ -88,8 +88,10 @@ func listBrief(rows []Row, mine string, room room) string {
 		}
 	}
 	// A date that is none, or has not come yet, would hold the top of the list.
+	// Tomorrow has, where a colleague may be.
+	tomorrow := now().AddDate(0, 0, 1).Format("2006-01-02")
 	created := func(r Row) string {
-		if _, err := time.Parse("2006-01-02", r.Created); err != nil || r.Created > today() {
+		if _, err := time.Parse("2006-01-02", r.Created); err != nil || r.Created > tomorrow {
 			return ""
 		}
 		return r.Created

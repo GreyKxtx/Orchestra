@@ -402,12 +402,12 @@ func TestBlock_LongFieldsAreCheap(t *testing.T) {
 func TestListBrief_DatesNobodyCanHave(t *testing.T) {
 	defer func(old func() time.Time) { now = old }(now)
 	now = func() time.Time { return time.Date(2026, 12, 25, 12, 0, 0, 0, time.Local) }
-	rows := []Row{todo(1, "old"), todo(2, "today"), todo(13, "word"), todo(14, "far"), todo(15, "no such day"), todo(16, "none")}
-	for i, d := range []string{"2020-01-01", "2026-12-25", "zzz", "9999-12-31", "2026-12-45", ""} {
+	rows := []Row{todo(1, "old"), todo(2, "today"), todo(13, "word"), todo(14, "far"), todo(15, "no such day"), todo(16, "none"), todo(3, "tomorrow"), todo(17, "in two days")}
+	for i, d := range []string{"2020-01-01", "2026-12-25", "zzz", "9999-12-31", "2026-12-45", "", "2026-12-26", "2026-12-27"} {
 		rows[i].Created = d
 	}
 	got := strings.Split(ListBrief(rows, ""), "\n")
-	want := []string{"Backlog tasks to do:", "ORC-2 [todo] today", "ORC-1 [todo] old", "ORC-16 [todo] none", "ORC-15 [todo] no such day", "ORC-14 [todo] far", "ORC-13 [todo] word"}
+	want := []string{"Backlog tasks to do:", "ORC-3 [todo] tomorrow", "ORC-2 [todo] today", "ORC-1 [todo] old", "ORC-17 [todo] in two days", "ORC-16 [todo] none", "ORC-15 [todo] no such day", "ORC-14 [todo] far", "ORC-13 [todo] word"}
 	if !slices.Equal(got, want) {
 		t.Errorf("%q", got)
 	}
