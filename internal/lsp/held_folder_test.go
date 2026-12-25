@@ -2,6 +2,7 @@ package lsp_test
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -56,6 +57,10 @@ func TestHelperServer(t *testing.T) {
 		case "initialized":
 			if how == "crashes" {
 				os.Exit(1)
+			}
+			if how == "deaf" { // reads nothing more
+				time.Sleep(time.Minute)
+				os.Exit(0)
 			}
 		case "exit":
 			os.Exit(0)
@@ -116,5 +121,43 @@ func TestManager_CloseLeavesNoProgramOfAServerInTheFolder(t *testing.T) {
 				t.Error(err)
 			}
 		})
+	}
+}
+
+// A write to a server that reads nothing any more waits for as long as the
+// server is there. Close must not wait for the write.
+func TestClient_CloseEndsAServerThatDoesNotRead(t *testing.T) {
+	dir := t.TempDir()
+	pidFile := filepath.Join(t.TempDir(), "pid")
+	c, err := lsp.Start(context.Background(), "fake", []string{os.Args[0], "-test.run=^TestHelperServer$"},
+		map[string]string{"LSP_TEST_SERVER": "deaf", "LSP_TEST_DIR": dir, "LSP_TEST_PID": pidFile},
+		lsp.PathToURI(dir), nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	written := make(chan error, 1)
+	go func() {
+		written <- c.DidOpen(context.Background(), "file:///big.fake", "fake", strings.Repeat("x", 8<<20))
+	}()
+	select {
+	case err := <-written:
+		t.Fatalf("the write did not wait: %v", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+
+	closed := make(chan struct{})
+	go func() { _ = c.Close(); close(closed) }()
+	select {
+	case <-closed:
+	case <-time.After(15 * time.Second):
+		t.Fatal("Close waits for a server that does not read")
+	}
+	select {
+	case err := <-written:
+		if err == nil {
+			t.Error("the write went through")
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("the write still waits")
 	}
 }

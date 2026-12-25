@@ -375,8 +375,16 @@ func (c *Client) Close() error {
 	if !c.dead.Load() {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
-		_, _ = c.request(ctx, "shutdown", nil)
-		_ = c.notify(ctx, "exit", nil)
+		asked := make(chan struct{})
+		go func() {
+			defer close(asked)
+			_, _ = c.request(ctx, "shutdown", nil)
+			_ = c.notify(ctx, "exit", nil)
+		}()
+		select {
+		case <-asked:
+		case <-time.After(3500 * time.Millisecond): // it reads nothing: the write itself waits
+		}
 	}
 	return c.closeIOAndWait()
 }
@@ -389,10 +397,12 @@ func (c *Client) abortStartup() error {
 }
 
 func (c *Client) closeIOAndWait() error {
-	c.ioOnce.Do(func() {
+	// Not waited for: a write that the server does not read holds the lock until
+	// the server is ended below.
+	go c.ioOnce.Do(func() {
 		c.wMu.Lock()
+		defer c.wMu.Unlock()
 		_ = c.w.Close()
-		c.wMu.Unlock()
 	})
 	if c.proc != nil {
 		c.proc.Close(2 * time.Second)
