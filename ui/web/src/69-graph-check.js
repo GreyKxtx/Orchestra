@@ -20,7 +20,7 @@
     if (graphCheckBtn) graphCheckBtn.classList.toggle("on", graphCheckOpen);
     if (graphCheckOpen && !graphCheckReport()) void runGraphCheck();
     renderGraphSide();
-    scheduleGraphDraw();
+    markGraphFinding();
   }
 
   /** The report on screen; another project's is not it. */
@@ -54,7 +54,7 @@
     const report = graphCheckReport();
     if (!report || !(report.findings || []).some((f) => f.id === graphCheckPicked)) graphCheckPicked = "";
     renderGraphSide();
-    scheduleGraphDraw();
+    markGraphFinding();
   }
 
   /** @param {any} f @param {string} reason */
@@ -219,7 +219,7 @@
         qualityFilter = qualityFilter === c.name ? "" : c.name;
         graphCheckPicked = "";
         renderGraphSide();
-        scheduleGraphDraw();
+        markGraphFinding();
       };
       row.addEventListener("click", filter);
       row.addEventListener("keydown", e => {
@@ -246,8 +246,10 @@
     row.addEventListener("click", () => {
       graphCheckPicked = open ? "" : f.id;
       graphCheckAccepting = false;
+      // Seen on the whole map, whatever place was open.
+      if (graphCheckPicked) goToPlace("");
       renderGraphSide();
-      scheduleGraphDraw();
+      markGraphFinding();
     });
     parent.appendChild(row);
     if (!open) return;
@@ -276,41 +278,4 @@
     more.appendChild(why);
     graphCheckButton(more, "graph.check.accept_ok", () => void acceptGraphFinding(f, why.value.trim()));
     why.focus();
-  }
-
-  /**
-   * The picked finding on the picture: its units ringed, a circle drawn as the
-   * way round it. A unit folded away is shown by the folder that holds it.
-   * @param {any} ctx @param {any} s @param {number} inv
-   */
-  function drawGraphFinding(ctx, s, inv) {
-    const f = graphCheckPickedFinding();
-    if (!f) return;
-    const nodeOf = (id) => {
-      for (let at = id === "." ? "" : id; ; at = graphParentOf(at)) {
-        const node = s.byId.get(at);
-        if (node || !at) return node || null;
-      }
-    };
-    const ids = (f.units || []).length ? f.units : (f.places || []).map((p) => p.file);
-    ctx.save();
-    ctx.strokeStyle = graphCssVar("--error-fg", "#e8836b");
-    ctx.lineWidth = 2.4 * inv;
-    const way = (f.circle || []).map(nodeOf);
-    for (let i = 1; i < way.length; i++) {
-      const a = way[i - 1];
-      const b = way[i];
-      if (!a || !b || a === b) continue;
-      ctx.beginPath();
-      ctx.moveTo(a.x, a.y);
-      ctx.quadraticCurveTo(((a.x + b.x) / 2) * 0.35, ((a.y + b.y) / 2) * 0.35, b.x, b.y);
-      ctx.stroke();
-    }
-    for (const node of new Set(ids.map(nodeOf))) {
-      if (!node) continue;
-      ctx.beginPath();
-      ctx.arc(node.x, node.y, node.r + 5 * inv, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-    ctx.restore();
   }

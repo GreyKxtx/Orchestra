@@ -1126,6 +1126,10 @@
     if (!r) {
       return;
     }
+    if (apply && r.applied === true) {
+      // Files on the disk changed, all of the edits or some: the map reads them again.
+      toRenderer({ type: "filesApplied", projectId });
+    }
     const remaining = Array.isArray(r.remaining_ops) ? r.remaining_ops : [];
     const onScreen = sessionOnScreen(projectId, sessionId);
     if (only.length && remaining.length) {

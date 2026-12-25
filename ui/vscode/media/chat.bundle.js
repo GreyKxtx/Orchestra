@@ -227,6 +227,10 @@
       "tool.failed": "failed",
       "tool.refused": "you refused",
       "tool.skipped": "skipped",
+      "tool.cmd.code": "exit {n}",
+      "tool.cmd.seconds": "{n} s",
+      "tool.cmd.truncated": "output cut off",
+      "tool.cmd.empty": "The command printed nothing",
       "tool.body.lines": "{n} lines",
       "tool.body.copy": "Copy",
       "tool.body.copied": "Copied",
@@ -969,37 +973,72 @@
         "@file — mention files in composer",
       ].join("\n"),
 
+      "map.title": "Map of the project",
+      "map.at": "Map of the project: {name}",
+      "map.project": "Project",
+      "map.root": "Project root",
+      "map.where": "Where you are on the map",
+      "map.up": "One level up",
+      "map.fit": "Show the whole map",
+      "map.more": "{n} more",
+      "map.more_in": "Show others that use it, {n} more",
+      "map.more_out": "Show others it uses, {n} more",
+      "map.more_inside": "Show the rest of what is inside, {n} more",
+      "map.more_top": "Show the other top-level folders, {n} more",
+      "map.in": "Used by: {n}",
+      "map.in_none": "Used by: none found",
+      "map.out": "Uses: {n}",
+      "map.out_none": "Uses: none found",
+      "map.both": "use each other",
+      "map.both_n": "Use each other: {n}",
+      "map.counts": "{folders} folders · {files} files",
+      "map.press": "Press a circle to go inside",
+      "map.hidden": "not shown: {folders} folders, {files} files (go into a folder)",
+      "map.truncated": "There are more files than the core lists",
+      "map.stale": "Could not refresh, this is the last map: {detail}",
+      "map.refreshing": "refreshing",
+      "map.web_part": "links drawn: {n} of {of}, the strongest",
+      "map.lines_n": "lines: {n}",
+      "map.bytes_n": "bytes: {n}",
+      "map.links_n": "used by: {in} · uses: {out}",
+      "map.outside": "not in the code index",
+      "map.indexing": "Reading the project's code for the map. The first time this can take a minute; the map will appear by itself.",
+      "map.not_indexed": "The project's code has not been indexed yet. Press “Refresh” above to build the map.",
+      "map.empty": "There are no files in this project yet. Add some, or ask for them in the chat, and the map will appear.",
+      "map.unnamed": "unnamed",
+      "map.symbol_stale": "The file has changed since it was read, so this text cannot be shown. Press “Refresh” above.",
+      "map.symbol_no_text": "The core sent no text for this. Open the file to read it.",
+      "map.symbol_part": "The first {n} of {of} lines",
+      "map.kind.func": "function",
+      "map.kind.method": "method",
+      "map.kind.struct": "struct",
+      "map.kind.interface": "interface",
+      "map.kind.type": "type",
+      "map.kind.test": "test",
+      "map.kind.const": "constant",
+      "map.kind.var": "variable",
+      "map.kind.element": "element",
+      "map.kind.style": "style",
+      "map.mark.seen": "seen",
+      "map.mark.read": "being read",
+      "map.mark.near": "affected by the edit",
+      "map.mark.run": "a command runs here",
+      "map.mark.edit": "edited",
+      "map.mark.finding": "a problem is here",
       "graph.depth_less": "One level of nesting less",
       "graph.depth_more": "One level of nesting more",
       "graph.files": "Files",
       "graph.files_title": "Draw the files, not only the folders",
-      "graph.links": "Links",
-      "graph.links_title": "Draw the calls between files",
-      "graph.fit": "Fit",
-      "graph.fit_title": "Fit the whole graph in view",
       "graph.refresh": "Refresh",
       "graph.refresh_title": "Read the graph again",
-      "graph.levels": "levels {n}/{max}",
-      "graph.levels_title": "How many levels of nesting the rings go out to",
-      "graph.files_on_title": "Draw folders only, with the calls between them summed up",
-      "graph.files_off_title": "Draw every file, not only the folders",
-      "graph.links_on_title": "Leave out the calls between files, keeping the nesting",
-      "graph.links_off_title": "Draw the calls between files again",
-      "graph.stats_links": "{folders} folders · {files} files · {n} links",
-      "graph.stats_heaviest":
-        "{folders} folders · {files} files · the {drawn} heaviest of {total} links",
+      "graph.levels": "Levels {n} of {max}",
+      "graph.levels_title": "How many levels of folders are shown",
       "graph.reading": "Reading the project graph…",
-      "graph.read_failed": "Could not read the graph: {detail}",
-      "graph.workspace_root": "(workspace root)",
+      "graph.read_failed": "Could not read the map: {detail}. Press “Refresh” above to try again.",
       "graph.row.file": "file",
-      "graph.row.workspace": "workspace",
       "graph.row.folder": "folder",
-      "graph.row.folded_in": "folded in",
-      "graph.row.links": "links",
       "graph.row.out_in": "{out} out · {in} in",
-      "graph.symbols_n": "{n} symbols",
       "graph.files_n": "{n} files",
-      "graph.files_deeper": "{n} files deeper",
       "graph.check.title": "Project state",
       "graph.check.button_title": "Check the project: what is wrong with it, by criterion",
       "graph.check.busy": "Checking the project…",
@@ -1044,7 +1083,6 @@
       "graph.section.indexed": "What is indexed",
       "graph.section.file_types": "File types",
       "graph.section.most_connected": "Most connected",
-      "graph.section.selection": "Selection",
       "graph.section.file": "File",
       "graph.section.folder": "Folder",
       "graph.section.wired_to": "Wired to",
@@ -1067,11 +1105,9 @@
       "graph.ro.levels_n": "{n} levels",
       "graph.ro.missing": " (+{n} missing)",
       "graph.ro.type": "type",
-      "graph.ro.folded_away": "folded away",
       "graph.ro.links_out": "links out",
       "graph.ro.links_in": "links in",
       "graph.ro.lines": "lines",
-      "graph.select_hint": "Click a node to see what is inside it and what it is wired to.",
       "graph.reading_short": "Reading…",
       "graph.no_symbols": "No symbols indexed in this file.",
       "graph.not_indexed": "This file is not in the index.",
@@ -1658,6 +1694,10 @@
       "tool.failed": "ошибка",
       "tool.refused": "вы запретили",
       "tool.skipped": "пропущено",
+      "tool.cmd.code": "код {n}",
+      "tool.cmd.seconds": "{n} с",
+      "tool.cmd.truncated": "вывод обрезан",
+      "tool.cmd.empty": "Команда ничего не вывела",
       "tool.body.lines": "строк: {n}",
       "tool.body.copy": "Копировать",
       "tool.body.copied": "Скопировано",
@@ -2425,37 +2465,72 @@
         "@файл — упомянуть файлы в composer",
       ].join("\n"),
 
+      "map.title": "Карта проекта",
+      "map.at": "Карта проекта: {name}",
+      "map.project": "Проект",
+      "map.root": "Корень проекта",
+      "map.where": "Где вы на карте",
+      "map.up": "На уровень выше",
+      "map.fit": "Показать карту целиком",
+      "map.more": "Ещё {n}",
+      "map.more_in": "Показать остальных, кто это использует, ещё {n}",
+      "map.more_out": "Показать остальное, что здесь используется, ещё {n}",
+      "map.more_inside": "Показать остальное внутри, ещё {n}",
+      "map.more_top": "Показать другие папки верхнего уровня, ещё {n}",
+      "map.in": "Нужно этим: {n}",
+      "map.in_none": "Кому нужно: не найдено",
+      "map.out": "Использует: {n}",
+      "map.out_none": "Что использует: не найдено",
+      "map.both": "нужны друг другу",
+      "map.both_n": "Нужны друг другу: {n}",
+      "map.counts": "папок: {folders} · файлов: {files}",
+      "map.press": "Нажмите на круг, чтобы войти",
+      "map.hidden": "не видно: папок {folders}, файлов {files} (войдите в папку)",
+      "map.truncated": "Файлов больше, чем перечисляет ядро",
+      "map.stale": "Не удалось обновить, это прошлая карта: {detail}",
+      "map.refreshing": "обновляю",
+      "map.web_part": "связей на рисунке: {n} из {of}, самые сильные",
+      "map.lines_n": "строк: {n}",
+      "map.bytes_n": "байт: {n}",
+      "map.links_n": "нужно этим: {in} · использует: {out}",
+      "map.outside": "нет в индексе кода",
+      "map.indexing": "Читаю код проекта для карты. В первый раз это может занять минуту, карта появится сама.",
+      "map.not_indexed": "Код проекта ещё не проиндексирован. Нажмите «Обновить» вверху, чтобы построить карту.",
+      "map.empty": "В проекте пока нет файлов. Добавьте их или попросите в чате, и карта появится.",
+      "map.unnamed": "без имени",
+      "map.symbol_stale": "Файл изменился после чтения, поэтому текст показать нельзя. Нажмите «Обновить» вверху.",
+      "map.symbol_no_text": "Ядро не прислало этот текст. Откройте файл, чтобы прочитать его.",
+      "map.symbol_part": "Первые строки: {n} из {of}",
+      "map.kind.func": "функция",
+      "map.kind.method": "метод",
+      "map.kind.struct": "структура",
+      "map.kind.interface": "интерфейс",
+      "map.kind.type": "тип",
+      "map.kind.test": "тест",
+      "map.kind.const": "константа",
+      "map.kind.var": "переменная",
+      "map.kind.element": "элемент",
+      "map.kind.style": "стиль",
+      "map.mark.seen": "просмотрено",
+      "map.mark.read": "читается сейчас",
+      "map.mark.near": "задевает правка",
+      "map.mark.run": "здесь выполняется команда",
+      "map.mark.edit": "изменено",
+      "map.mark.finding": "здесь проблема",
       "graph.depth_less": "На уровень вложенности меньше",
       "graph.depth_more": "На уровень вложенности больше",
       "graph.files": "Файлы",
       "graph.files_title": "Рисовать файлы, а не только папки",
-      "graph.links": "Связи",
-      "graph.links_title": "Рисовать вызовы между файлами",
-      "graph.fit": "Вместить",
-      "graph.fit_title": "Вместить весь граф в окно",
       "graph.refresh": "Обновить",
       "graph.refresh_title": "Перечитать граф",
-      "graph.levels": "уровней {n}/{max}",
-      "graph.levels_title": "На сколько уровней вложенности расходятся кольца",
-      "graph.files_on_title": "Рисовать только папки, суммируя вызовы между ними",
-      "graph.files_off_title": "Рисовать каждый файл, а не только папки",
-      "graph.links_on_title": "Убрать вызовы между файлами, оставив вложенность",
-      "graph.links_off_title": "Снова рисовать вызовы между файлами",
-      "graph.stats_links": "папок {folders} · файлов {files} · связей {n}",
-      "graph.stats_heaviest":
-        "папок {folders} · файлов {files} · {drawn} самых тяжёлых связей из {total}",
+      "graph.levels": "Уровни {n} из {max}",
+      "graph.levels_title": "Сколько уровней папок показано",
       "graph.reading": "Читаю граф проекта…",
-      "graph.read_failed": "Не удалось прочитать граф: {detail}",
-      "graph.workspace_root": "(корень проекта)",
+      "graph.read_failed": "Не удалось прочитать карту: {detail}. Нажмите «Обновить» вверху, чтобы попробовать ещё раз.",
       "graph.row.file": "файл",
-      "graph.row.workspace": "проект",
       "graph.row.folder": "папка",
-      "graph.row.folded_in": "свёрнуто",
-      "graph.row.links": "связи",
       "graph.row.out_in": "{out} исх. · {in} вх.",
-      "graph.symbols_n": "символов: {n}",
       "graph.files_n": "файлов: {n}",
-      "graph.files_deeper": "файлов глубже: {n}",
       "graph.check.title": "Состояние проекта",
       "graph.check.button_title": "Проверить проект: что в нём не так, по критериям",
       "graph.check.busy": "Проверяю проект…",
@@ -2500,7 +2575,6 @@
       "graph.section.indexed": "Что проиндексировано",
       "graph.section.file_types": "Типы файлов",
       "graph.section.most_connected": "Больше всего связей",
-      "graph.section.selection": "Выбор",
       "graph.section.file": "Файл",
       "graph.section.folder": "Папка",
       "graph.section.wired_to": "С чем связан",
@@ -2523,11 +2597,9 @@
       "graph.ro.levels_n": "уровней: {n}",
       "graph.ro.missing": " (+{n} не хватает)",
       "graph.ro.type": "тип",
-      "graph.ro.folded_away": "свёрнуто",
       "graph.ro.links_out": "связей наружу",
       "graph.ro.links_in": "связей внутрь",
       "graph.ro.lines": "строк",
-      "graph.select_hint": "Нажмите на узел, чтобы увидеть, что внутри и с чем он связан.",
       "graph.reading_short": "Читаю…",
       "graph.no_symbols": "В этом файле нет проиндексированных символов.",
       "graph.not_indexed": "Этого файла нет в индексе.",
@@ -5758,6 +5830,7 @@
   function feedReword() {
     for (const group of messagesEl?.querySelectorAll(".tool-trace") || []) feedSay(group);
     for (const row of messagesEl?.querySelectorAll(".tool-block") || []) {
+      if (row.querySelector(".tool-body-cmd")) renderToolBody(row);
       // The name has a node of its own once the row has said what it ran on.
       const label = row.querySelector(".tool-head .tr-name") || row.querySelector(".tool-head .tool-label");
       if (label && row.dataset.tool) label.textContent = toolDisplayName(row.dataset.tool);
@@ -7171,6 +7244,71 @@
     return { text: JSON.stringify(parsed, null, 2), kind: "json", unwrapped: false };
   }
 
+  const CUT_MARK = "...(truncated)";
+
+  /**
+   * A command's result (tools/exec.RunResponse) as what it printed, or null
+   * when it is not that. The core's event carries only the start of a long one,
+   * cut anywhere: what came of it is read.
+   * @returns {{ code: number, ms?: number, cut: boolean, text: string } | null}
+   */
+  function commandResult(raw) {
+    let s = String(raw || "").trim();
+    const cut = s.endsWith(CUT_MARK);
+    let r = null;
+    // Cut after what was printed, only the figures behind it are lost.
+    let lost = cut;
+    if (!cut) {
+      try {
+        r = JSON.parse(s);
+      } catch {
+        return null;
+      }
+    } else {
+      s = s.slice(0, -CUT_MARK.length);
+      const head = /^\{"exit_code":(-?\d+),"stdout":"/.exec(s);
+      if (!head) return null;
+      // A string from here to its quote, or to where it was cut.
+      const read = (from) => {
+        const body = /^(?:[^"\\]|\\u[0-9a-fA-F]{4}|\\[^u])*/.exec(s.slice(from))[0];
+        try {
+          return { value: JSON.parse('"' + body + '"'), end: from + body.length };
+        } catch {
+          return { value: "", end: s.length };
+        }
+      };
+      const out = read(head[0].length);
+      const next = '","stderr":"';
+      const err = s.startsWith(next, out.end) ? read(out.end + next.length) : null;
+      lost = !err || s[err.end] !== '"';
+      r = { exit_code: Number(head[1]), stdout: out.value, stderr: err ? err.value : "" };
+    }
+    if (!r || typeof r.exit_code !== "number" || typeof r.stdout !== "string" || typeof r.stderr !== "string") return null;
+    const text = [r.stderr, r.stdout]
+      .map((part) => part.replace(/\r\n/g, "\n").replace(/\n+$/, ""))
+      .filter(Boolean)
+      .join("\n");
+    return { code: r.exit_code, ms: r.duration_ms, cut: lost || r.truncated === true, text };
+  }
+
+  /** The quiet line above a command's output. */
+  function commandNote(run) {
+    const parts = [i18n("tool.cmd.code", { n: run.code })];
+    if (typeof run.ms === "number") {
+      const n = (run.ms / 1000).toLocaleString(uiLang, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+      parts.push(i18n("tool.cmd.seconds", { n }));
+    }
+    if (run.cut) parts.push(i18n("tool.cmd.truncated"));
+    return parts.join(" · ");
+  }
+
+  /** What the body shows of a command, unless asked for as it is. */
+  function commandShown(block) {
+    const name = String(block.dataset.tool || "").toLowerCase();
+    if (block.dataset.bodyFormat === "raw" || !["bash", "exec", "exec.run"].includes(name)) return null;
+    return commandResult(toolFullContent.get(block));
+  }
+
   /**
    * Colour a pretty-printed JSON document. A tokeniser rather than a
    * parser: it runs over text this renderer produced with
@@ -7178,19 +7316,19 @@
    * Everything is escaped before a span goes near it.
    */
   function highlightJson(text) {
-    return escapeHtml(text).replace(
-      /("(?:\\.|[^"\\])*")(\s*:)?|\b(true|false|null)\b|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/g,
-      (m, str, colon, lit, num) => {
-        if (str) {
-          return colon
-            ? `<span class="jkey">${str}</span>${colon}`
-            : `<span class="jstr">${str}</span>`;
-        }
-        if (lit) return `<span class="jlit">${lit}</span>`;
-        if (num) return `<span class="jnum">${num}</span>`;
-        return m;
-      }
-    );
+    // Read as it is and escaped piece by piece: a number looked for in escaped
+    // text is found inside "&#39;" too, and the entity came out as letters.
+    const token = /("(?:\\.|[^"\\])*")(\s*:)?|\b(true|false|null)\b|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/g;
+    const span = (cls, s) => `<span class="${cls}">${escapeHtml(s)}</span>`;
+    let out = "";
+    let last = 0;
+    for (let m; (m = token.exec(text)); last = token.lastIndex) {
+      const [, str, colon, lit, num] = m;
+      out += escapeHtml(text.slice(last, m.index));
+      if (str) out += span(colon ? "jkey" : "jstr", str) + (colon || "");
+      else out += lit ? span("jlit", lit) : span("jnum", num);
+    }
+    return out + escapeHtml(text.slice(last));
   }
 
   /** "12 lines · 3.4 KB", the label that tells you what you are not seeing. */
@@ -7218,8 +7356,23 @@
     const raw = block.dataset.bodyFormat === "raw";
     // Parsed once. A tool result can be a megabyte of JSON, and this runs
     // again on every fold, unfold and format flip.
-    const formatted = toolResultView(full);
-    const view = raw ? { text: full, kind: "text", unwrapped: false } : formatted;
+    const command = /^(bash|exec|exec\.run)$/i.test(block.dataset.tool || "");
+    const run = commandShown(block);
+    // While a command runs its body is what it prints, whatever that looks like.
+    const printing = command && block.classList.contains("running");
+    const formatted = printing ? { text: full, kind: "text", unwrapped: false } : toolResultView(full);
+    let view = raw ? { text: full, kind: "text", unwrapped: false } : formatted;
+    if (run) view = { text: run.text || (run.cut ? "" : i18n("tool.cmd.empty")), kind: "text", unwrapped: true };
+    let note = body.querySelector(".tool-body-cmd");
+    if (run && !note) {
+      note = document.createElement("div");
+      note.className = "tool-body-cmd";
+      body.insertBefore(note, pre);
+    }
+    if (note) {
+      note.hidden = !run;
+      if (run) note.textContent = commandNote(run);
+    }
     const lines = view.text.split("\n");
     const expanded = block.dataset.bodyExpanded === "1";
     const capped = lines.length > TOOL_BODY_MAX_LINES;
@@ -7235,10 +7388,10 @@
     }
     pre.classList.toggle("is-json", view.kind === "json");
 
-    if (metaEl) metaEl.textContent = toolBodyMeta(lines.length, full.length);
+    if (metaEl) metaEl.textContent = run && !run.text ? "" : toolBodyMeta(lines.length, run ? run.text.length : full.length);
     if (fmtBtn) {
       // Offered only when there is a second way to read the same bytes.
-      fmtBtn.hidden = !(formatted.kind === "json" || formatted.unwrapped);
+      fmtBtn.hidden = !(formatted.kind === "json" || formatted.unwrapped || (command && commandResult(full)));
       fmtBtn.textContent = raw ? i18n("tool.body.pretty") : i18n("tool.body.raw");
     }
     if (moreBtn) {
@@ -7266,10 +7419,11 @@
   /**
    * Copy the whole result — the original bytes, not the prettified view,
    * because what gets pasted into a shell or an issue has to be what the
-   * tool actually returned.
+   * tool actually returned. A command's is what it printed, as shown.
    */
   function copyToolBody(block, btn) {
-    const full = toolFullContent.get(block) || "";
+    const run = commandShown(block);
+    const full = run ? run.text : toolFullContent.get(block) || "";
     const done = (ok) => {
       if (!btn) return;
       btn.textContent = i18n(ok ? "tool.body.copied" : "tool.body.copy_failed");

@@ -1,186 +1,81 @@
-  // ---- the Graph view -------------------------------------------------------
+  // ---- the map of the project ------------------------------------------------
   //
-  // A tab of the panel beside the chat: the shape of the project, read
-  // from the code knowledge graph the core keeps (.orchestra/ckg.db, over
-  // index.graph). The workspace sits in the middle with the files that answer
-  // to no folder; every ring outwards is one more level of nesting, and a
-  // curve across the rings says symbols in one file call or use symbols in the
-  // other — its width how many. Beside the picture a readout of what the index
-  // holds (files, folders, symbols, tests, languages) and, for whatever is
-  // selected, its neighbours and — for a file — its functions with the first
-  // lines of each, read back with index.outline.
+  // A tab of the panel: the shape of the project, read from the code graph the
+  // core keeps (index.graph). This file asks for it, keeps where the person is in
+  // it, and draws what is around the picture: the way back, the levels, what the
+  // index holds. Where things stand is 71-map-model.js, the picture 72-map-view.js.
   //
-  // Built at runtime and web-only: the editor has its own graph viewer.
-
-  const GRAPH_LEVEL = "file";
-  /** Past this many drawn nodes the picture folds a level of nesting away. */
-  const GRAPH_VISIBLE_CAP = 2600;
-  /** Only the heaviest relations are drawn; the rest are in the readout. */
-  const GRAPH_LINK_CAP = 600;
-  /** Rings never closer than this, nor further apart. */
-  const GRAPH_RING_MIN = 110;
-  const GRAPH_RING_MAX = 460;
+  // Asked for when the tab is shown, after a turn and after edits are settled:
+  // index.rebuild, which reads only what changed, then index.graph. One round at a
+  // time, and none for a map nobody sees; the place, the level and what is open
+  // outlive it.
+  //
+  // Web only: the editor has its own graph viewer.
 
   /** @type {any} */ let graphPane = null;
-  /** @type {any} */ let graphStage = null;
-  /** @type {any} */ let graphCanvas = null;
-  /** @type {any} */ let graphStatsEl = null;
-  /** @type {any} */ let graphHintEl = null;
-  /** @type {any} */ let graphCardEl = null;
   /** @type {any} */ let graphSideEl = null;
-  /** @type {any} */ let graphFilesBtn = null;
-  /** @type {any} */ let graphLinksBtn = null;
-  /** @type {any} */ let graphDepthOutEl = null;
+  /** @type {any} */ let mapView = null;
+  /** The parts around the picture. @type {any} */
+  let mapUi = null;
+  let mapShowFiles = true;
+  const MAP_NO_FILES = [];
+  /** An answer that takes longer than this waits for the index. */
+  const MAP_SLOW = 1200;
+  /** A refresh that takes longer than this says that it is under way. */
+  const MAP_BUSY = 250;
 
-  /** @type {{projectId: string, available: boolean, nodes: any[], links: any[], stats: any} | null} */
-  let graphData = null;
-  /** @type {any} */ let graphTree = null;
-  /** @type {any} */ let graphLayout = null;
-  let graphLoading = false;
-  let graphShowFiles = true;
-  let graphShowLinks = true;
-  let graphDepth = 3;
-  let graphDrawQueued = false;
-  /** @type {any} */ let graphHover = null;
-  /** @type {string} */ let graphSelectedId = "";
-  /** @type {any} */ let graphDrag = null;
-  /** @type {any} */ let graphOutline = null;
-  let graphOutlineSeq = 0;
-  let graphOpenSymbol = -1;
+  /**
+   * What is known of a project's map, and where the person is in it.
+   * @typedef {{data: any, at: string, level: number, page: any, note: "" | "reading" | "indexing" | "failed" | "done",
+   *   error: string, running: boolean, slow: boolean, again: boolean, outline: any, outlineSeq: number, symbol: number}} MapState
+   */
+  /** @type {Map<string, MapState>} */
+  const mapStates = new Map();
+  /** The project whose map is drawn. */
+  let mapDrawn = "";
+
+  /** @returns {MapState} */
+  function mapState(projectId = currentProjectId) {
+    let st = mapStates.get(projectId);
+    if (!st) {
+      st = {
+        data: null, at: "", level: 0, page: {}, note: "", error: "", running: false, slow: false, again: false,
+        outline: null, outlineSeq: 0, symbol: -1,
+      };
+      mapStates.set(projectId, st);
+    }
+    return st;
+  }
 
   function graphViewActive() {
     return panel.current() === "map";
   }
 
-  /** One colour per language, so a ring of files says what it is made of. */
-  const GRAPH_LANG_COLORS = {
-    go: "#7fd1e8",
-    ts: "#6aa6f5",
-    tsx: "#6aa6f5",
-    js: "#e6c368",
-    jsx: "#e6c368",
-    mjs: "#e6c368",
-    cjs: "#e6c368",
-    py: "#66c288",
-    rs: "#e09660",
-    java: "#e08484",
-    kt: "#c08ae8",
-    rb: "#e07a7a",
-    php: "#9a8ae0",
-    c: "#8fb6d8",
-    h: "#8fb6d8",
-    cc: "#8fb6d8",
-    cpp: "#8fb6d8",
-    hpp: "#8fb6d8",
-    cs: "#79c6a8",
-    css: "#6ad0b0",
-    scss: "#6ad0b0",
-    html: "#e0906a",
-    md: "#9a9aa4",
-    json: "#b294e0",
-    yml: "#b294e0",
-    yaml: "#b294e0",
-    toml: "#b294e0",
-    sql: "#d0a05a",
-    sh: "#86bf86",
-  };
-
-  /** @param {string} id */
-  function graphExtOf(id) {
-    const base = id.slice(id.lastIndexOf("/") + 1);
-    const dot = base.lastIndexOf(".");
-    return dot > 0 ? base.slice(dot + 1).toLowerCase() : "";
+  function graphProjectName() {
+    const entry = known.find((p) => p.id === currentProjectId);
+    // The folder's own name at most: the full path is nobody's business here.
+    return entry?.name || String(entry?.path || "").split(/[\\/]/).filter(Boolean).pop() || i18n("map.project");
   }
 
-  /** @param {string} id */
-  function graphColorFor(id) {
-    return GRAPH_LANG_COLORS[graphExtOf(id)] || "";
-  }
+  // ---- the parts around the picture ----------------------------------------------
 
-  function ensureGraphView() {
-    if (graphPane) return;
-    graphPane = document.createElement("div");
-    graphPane.className = "graph-pane";
-
-    const toolbar = document.createElement("div");
-    toolbar.className = "graph-toolbar";
-    graphStatsEl = document.createElement("span");
-    graphStatsEl.className = "graph-stats";
-
-    const depth = document.createElement("span");
-    depth.className = "graph-depth";
-    const less = graphToolButton("−", "", "graph.depth_less", () => stepGraphDepth(-1));
-    graphDepthOutEl = document.createElement("span");
-    graphDepthOutEl.className = "graph-depth-value";
-    const more = graphToolButton("+", "", "graph.depth_more", () => stepGraphDepth(1));
-    depth.append(less, graphDepthOutEl, more);
-
-    graphFilesBtn = graphToolButton("", "graph.files", "graph.files_title", () => {
-      graphShowFiles = !graphShowFiles;
-      layoutGraph(true);
-      renderGraphSide();
-      scheduleGraphDraw();
-    });
-    graphLinksBtn = graphToolButton("", "graph.links", "graph.links_title", () => {
-      graphShowLinks = !graphShowLinks;
-      syncGraphControls();
-      scheduleGraphDraw();
-    });
-    const fit = graphToolButton("", "graph.fit", "graph.fit_title", () => {
-      if (graphLayout) {
-        graphLayout.fitPending = true;
-        scheduleGraphDraw();
-      }
-    });
-    const refresh = graphToolButton("", "graph.refresh", "graph.refresh_title", () =>
-      void loadGraph(true)
-    );
-    graphCheckBtn = graphToolButton("", "graph.check.title", "graph.check.button_title", toggleGraphCheck);
-    toolbar.append(graphStatsEl, graphCheckBtn, depth, graphFilesBtn, graphLinksBtn, fit, refresh);
-
-    const body = document.createElement("div");
-    body.className = "graph-body";
-    graphStage = document.createElement("div");
-    graphStage.className = "graph-stage";
-    graphCanvas = document.createElement("canvas");
-    graphCanvas.className = "graph-canvas";
-    graphHintEl = document.createElement("div");
-    graphHintEl.className = "graph-hint";
-    graphHintEl.hidden = true;
-    graphCardEl = document.createElement("div");
-    graphCardEl.className = "graph-card";
-    graphCardEl.hidden = true;
-    graphStage.append(graphCanvas, graphHintEl, graphCardEl);
-    graphSideEl = document.createElement("aside");
-    graphSideEl.className = "graph-side";
-    body.append(graphStage, graphSideEl);
-    graphPane.append(toolbar, body);
-
-    bindGraphCanvas();
-    syncGraphControls();
-    renderGraphSide();
-
-    if (typeof ResizeObserver === "function") {
-      // The stage, not the pane: the side beside it takes width of its own.
-      new ResizeObserver(() => scheduleGraphDraw()).observe(graphStage);
-    }
-  }
-
-  /** @param {string} label @param {string} title @param {() => void} onClick */
   /**
-   * One toolbar button. It carries its catalogue keys as data-i18n attributes
-   * so a language change can repaint it with applyStaticI18n, the same way the
-   * markup in the page is repainted — the toolbar is built once, on first open.
-   * @param {string} label a literal glyph, or "" when labelKey supplies the text
-   * @param {string} labelKey @param {string} titleKey @param {() => void} onClick
+   * One button. Its catalogue keys are data-i18n attributes: the frame is built
+   * once and a change of the language repaints it with applyStaticI18n.
+   * @param {string} cls @param {string} icon "" for a button with words
+   * @param {string} key its words, or its name when it is an icon
+   * @param {string} titleKey @param {() => void} onClick
    */
-  function graphToolButton(label, labelKey, titleKey, onClick) {
-    const b = document.createElement("button");
+  function mapButton(cls, icon, key, titleKey, onClick) {
+    const b = UI.el("button", cls);
     b.type = "button";
-    b.className = "graph-tool";
-    b.textContent = labelKey ? i18n(labelKey) : label;
-    if (labelKey) {
-      b.setAttribute("data-i18n", labelKey);
+    if (icon) {
+      b.innerHTML = orchIconMarkup(icon, { size: 14 });
+      b.setAttribute("aria-label", i18n(key));
+      b.setAttribute("data-i18n-aria-label", key);
+    } else {
+      b.textContent = i18n(key);
+      b.setAttribute("data-i18n", key);
     }
     b.title = i18n(titleKey);
     b.setAttribute("data-i18n-title", titleKey);
@@ -188,812 +83,414 @@
     return b;
   }
 
-  /** @param {number} by */
-  function stepGraphDepth(by) {
-    if (!graphTree) return;
-    const next = Math.max(1, Math.min(graphTree.maxDepth, graphDepth + by));
-    if (next === graphDepth) return;
-    graphDepth = next;
-    layoutGraph(true);
-    renderGraphSide();
-    scheduleGraphDraw();
+  function ensureGraphView() {
+    if (graphPane) return;
+    // `graphPane` is set when all of it is there: a mount that fails half way
+    // leaves none, so a turn finds nothing to draw on and the next mount starts anew.
+    const pane = UI.el("div", "map-pane");
+
+    const bar = UI.el("div", "map-bar");
+    const back = mapButton("map-icon", "arrow-left", "map.up", "map.up", () => {
+      const from = mapState().at;
+      goToPlace(MapModel.above(from));
+      // The button goes with the last level, and the focus would go with it.
+      if (!mapState().at) mapView.focusFrom(from);
+    });
+    const crumbs = UI.el("nav", "map-crumbs");
+    const refresh = mapButton("map-icon", "reload", "graph.refresh", "graph.refresh_title", () => void refreshMap());
+    graphCheckBtn = mapButton("graph-tool", "", "graph.check.title", "graph.check.button_title", toggleGraphCheck);
+    bar.append(back, crumbs, graphCheckBtn, refresh);
+
+    const body = UI.el("div", "map-body");
+    const stage = UI.el("div", "map-stage");
+    const note = UI.el("div", "map-note");
+    note.setAttribute("role", "status");
+    const levels = UI.el("div", "map-levels");
+    levels.setAttribute("role", "group");
+    const less = mapButton("map-icon", "minus", "graph.depth_less", "graph.depth_less", () => stepMapLevel(-1));
+    const level = UI.el("span", "map-level");
+    const more = mapButton("map-icon", "plus", "graph.depth_more", "graph.depth_more", () => stepMapLevel(1));
+    const files = mapButton("map-toggle", "", "graph.files", "graph.files_title", () => {
+      mapShowFiles = !mapShowFiles;
+      drawMap();
+    });
+    levels.append(less, level, more, files);
+    mapView = createMapView(stage, { tell: tellThing, rootName: () => i18n("map.root"), corner: () => levels });
+    stage.append(levels, note);
+    const low = UI.el("div", "map-low");
+    const hint = UI.el("p", "map-hint");
+    const busy = UI.el("span", "map-busy");
+    const line = UI.el("div", "map-line");
+    line.append(hint, busy);
+    const stale = UI.el("p", "map-stale");
+    stale.setAttribute("role", "status");
+    graphSideEl = UI.el("aside", "graph-side");
+    low.append(line, stale, graphSideEl);
+    body.append(stage, low);
+    pane.append(bar, body);
+    mapUi = { back, crumbs, refresh, note, levels, less, level, more, files, hint, busy, stale, hot: null };
+
+    mapView.on("open", (id, thing) => {
+      if (thing?.kind === "symbol") openMapSymbol(thing.symbol);
+      else goToPlace(id);
+    });
+    mapView.on("more", (side) => {
+      const st = mapState();
+      st.page = { ...st.page, [side]: (st.page[side] || 0) + 1 };
+      drawMap();
+    });
+    mapView.on("hover", (thing) => {
+      mapUi.hot = thing;
+      drawMapHint();
+    });
+    document.addEventListener("keydown", (ev) => {
+      if (ev.key !== "Escape" || ev.defaultPrevented || ev.isComposing || !mapTakesEscape(ev.target)) return;
+      ev.preventDefault();
+      const from = mapState().at;
+      const held = graphPane.contains(document.activeElement);
+      goToPlace(MapModel.above(from));
+      if (held && !graphPane.contains(document.activeElement)) mapView.focusFrom(from);
+    });
+    graphPane = pane;
+    relabelGraphChrome();
   }
 
-  /**
-   * Relabel what was built once, when the language changes. The view's chrome
-   * is created on first open and never rebuilt, so without this its
-   * tool buttons keep whichever language was in force back then.
-   */
+  /** Escape goes one level up, unless something nearer to the person wants it. */
+  function mapTakesEscape(target) {
+    return (
+      graphViewActive() && mapState().at !== "" && !target?.value && !target?.closest?.(".desk-console") &&
+      !document.querySelector(PASSING + ", " + UI.MODAL)
+    );
+  }
+
+  /** @param {number} by */
+  function stepMapLevel(by) {
+    const st = mapState();
+    const drawn = mapUi.layout;
+    if (!drawn || drawn.at) return;
+    st.level = Math.max(1, Math.min(drawn.levels, drawn.level + by));
+    drawMap();
+  }
+
+  /** The frame is built once: say it again when the language changes. */
   function relabelGraphChrome() {
     if (!graphPane) return;
     applyStaticI18n(graphPane);
-    // After applyStaticI18n, which would otherwise undo the state-dependent
-    // titles the two toggles carry.
-    syncGraphControls();
+    mapUi.crumbs.setAttribute("aria-label", i18n("map.where"));
+    mapUi.levels.setAttribute("aria-label", i18n("graph.levels_title"));
+    mapView.relabel();
+    drawMap();
     renderGraphSide();
   }
 
-  function syncGraphControls() {
-    if (graphDepthOutEl) {
-      const max = graphTree ? graphTree.maxDepth : graphDepth;
-      graphDepthOutEl.textContent = i18n("graph.levels", { n: graphDepth, max });
-      graphDepthOutEl.title = i18n("graph.levels_title");
-    }
-    if (graphFilesBtn) {
-      graphFilesBtn.classList.toggle("on", graphShowFiles);
-      graphFilesBtn.title = i18n(
-        graphShowFiles ? "graph.files_on_title" : "graph.files_off_title"
-      );
-    }
-    if (graphLinksBtn) {
-      graphLinksBtn.classList.toggle("on", graphShowLinks);
-      graphLinksBtn.title = i18n(
-        graphShowLinks ? "graph.links_on_title" : "graph.links_off_title"
-      );
-    }
-    if (graphStatsEl && graphLayout) {
-      const folders = graphLayout.nodes.filter((n) => n.group === "folder").length;
-      const files = graphLayout.nodes.filter((n) => n.group === "file").length;
-      const drawn = graphLayout.relationsDrawn;
-      const total = graphLayout.relationsTotal;
-      graphStatsEl.textContent =
-        drawn < total
-          ? i18n("graph.stats_heaviest", { folders, files, drawn, total })
-          : i18n("graph.stats_links", { folders, files, n: drawn });
-    }
-  }
+  // ---- asking the core --------------------------------------------------------------
 
-  /** @param {string} text */
-  function setGraphHint(text) {
-    if (!graphHintEl) return;
-    graphHintEl.textContent = text;
-    graphHintEl.hidden = !text;
-  }
-
-  /** @param {boolean} force */
-  async function loadGraph(force) {
+  /**
+   * Bring the map up to date. Asked again while it runs, it goes round once more;
+   * a map that is out of sight is left alone, showing it asks anew.
+   */
+  async function refreshMap() {
+    if (!graphPane || !graphViewActive()) return;
     const projectId = currentProjectId;
-    const conn = projectId ? connFor(projectId) : null;
-    if (!conn || !conn.isOpen()) {
-      graphData = null;
-      graphTree = null;
-      graphLayout = null;
-      setGraphHint(i18n(pendingOpen() ? "web.opening" : "web.no_workspace"));
-      if (graphStatsEl) graphStatsEl.textContent = "";
-      renderGraphSide();
+    const st = mapState(projectId);
+    if (st.running) {
+      st.again = true;
       return;
     }
-    if (!force && graphData && graphData.projectId === projectId) {
-      return;
-    }
-    if (graphLoading) {
-      return;
-    }
-    graphLoading = true;
-    setGraphHint(i18n("graph.reading"));
+    const seen = () => projectId === currentProjectId && graphViewActive();
+    const conn = () => {
+      const c = projectId ? connFor(projectId) : null;
+      return c && c.isOpen() ? c : null;
+    };
+    if (!conn()) return drawMap();
+    st.running = true;
+    // A refresh that is over at once is not worth a word.
+    const long = setTimeout(() => {
+      st.slow = true;
+      if (seen()) drawMapBar();
+    }, MAP_BUSY);
     try {
-      const r = (await conn.send("index.graph", { level: GRAPH_LEVEL })) || {};
-      if (projectId !== currentProjectId) {
-        return; // the user has moved on
-      }
-      graphData = {
-        projectId,
-        available: Boolean(r.available),
-        nodes: Array.isArray(r.nodes) ? r.nodes : [],
-        links: Array.isArray(r.links) ? r.links : [],
-        stats: r.stats && typeof r.stats === "object" ? r.stats : {},
-      };
-      graphSelectedId = "";
-      graphOutline = null;
-      graphOpenSymbol = -1;
-      buildGraphTree();
-      layoutGraph(true);
-      if (!graphData.available || graphData.nodes.length === 0) {
-        setGraphHint("Nothing is indexed yet. Settings → Index & Graph → Rebuild graph, then Refresh here.");
-      } else {
-        setGraphHint("");
-      }
-      renderGraphSide();
-      scheduleGraphDraw();
-    } catch (err) {
-      if (projectId === currentProjectId) {
-        setGraphHint(
-          i18n("graph.read_failed", { detail: String((err && err.message) || err) })
-        );
-      }
+      do {
+        st.again = false;
+        // The first time there may be a graph from before: it is shown at once,
+        // and only without one does the person wait for the index.
+        if (!st.data) {
+          st.note = "reading";
+          drawMap();
+          // A core that is indexing by itself answers when it is through.
+          const slow = setTimeout(() => {
+            if (st.note === "reading") st.note = "indexing";
+            if (seen()) drawMapBar();
+          }, MAP_SLOW);
+          await readMap(st, conn(), projectId);
+          clearTimeout(slow);
+          if (!seen()) break;
+        }
+        st.note = "indexing";
+        mapEmpty(st) ? drawMap() : drawMapBar();
+        let failed = "";
+        try {
+          await conn()?.send("index.rebuild", {});
+        } catch (err) {
+          failed = reasonOf(err); // the graph from before is still worth reading
+        }
+        if (!seen()) break;
+        await readMap(st, conn(), projectId);
+        if (failed) [st.error, st.note] = [failed, "failed"];
+      } while (st.again && seen() && conn());
     } finally {
-      graphLoading = false;
-      if (projectId !== currentProjectId && graphViewActive()) {
-        void loadGraph(false); // asked for while this read ran, and turned away
-      }
+      clearTimeout(long);
+      st.running = st.slow = false;
+      if (st.note === "indexing" || st.note === "reading") st.note = "";
+      if (seen()) drawMap();
     }
   }
 
-  // A project switch or a new session clears the transcript; the graph is
-  // the project's, so it follows the same signal rather than activateProject.
-  // "ready" is the project's connection coming up: a graph opened before that
-  // had nothing to read and said so.
+  /** @param {MapState} st @param {any} conn @param {string} projectId */
+  async function readMap(st, conn, projectId) {
+    if (!conn) return;
+    try {
+      const r = (await conn.send("index.graph", { level: "file" })) || {};
+      const data = MapModel.fromGraph(r);
+      st.data = {
+        ...data,
+        available: Boolean(r.available),
+        stats: r.stats && typeof r.stats === "object" ? r.stats : {},
+        symbols: new Map(data.nodes.map((n) => [n.id, Number(n.meta?.symbols) || 0])),
+      };
+      st.error = "";
+      st.note = "done";
+      const at = MapModel.placeOf(data.nodes, st.at);
+      if (at !== st.at) enterPlace(st, at);
+    } catch (err) {
+      st.error = reasonOf(err);
+      st.note = "failed";
+    }
+    if (projectId !== currentProjectId || !graphViewActive()) return;
+    drawMap();
+    renderGraphSide();
+    if (isMapFile(st)) void loadGraphOutline(st.at);
+  }
+
+  const mapEmpty = (st) => !st.data || !st.data.nodes.length;
+  const isMapFile = (st) => Boolean(st.data && MapModel.treeOf(st.data.nodes).files.has(st.at));
+
+  // "ready" is the connection coming up: a map opened before that had nothing to
+  // read. A turn and accepted edits change files; dropped edits, and a chat that
+  // is opened, do not.
   onRendererMessage((ev) => {
-    if (ev.data && (ev.data.type === "clearMessages" || ev.data.type === "ready") && graphViewActive()) {
-      void loadGraph(false);
-      if (graphCheckOpen && !graphCheckReport() && currentProjectId && connFor(currentProjectId)?.isOpen()) {
-        void runGraphCheck();
-      }
+    const type = ev.data?.type;
+    if (!graphViewActive()) return;
+    if (type === "turnComplete" || (type === "filesApplied" && ev.data.projectId === currentProjectId)) void refreshMap();
+    if (type !== "clearMessages" && type !== "ready") return;
+    if (mapDrawn !== currentProjectId) showMap();
+    else if (mapEmpty(mapState())) void refreshMap();
+    if (graphCheckOpen && !graphCheckReport() && currentProjectId && connFor(currentProjectId)?.isOpen()) {
+      void runGraphCheck();
     }
   });
 
-  /* ---- the tree ------------------------------------------------------------- */
-
-  /** @param {any} n */
-  function graphSymbolCount(n) {
-    const m = n && n.meta ? n.meta : {};
-    return typeof m.symbols === "number" ? m.symbols : 0;
-  }
-
-  /** @param {string} id */
-  function graphParentOf(id) {
-    const i = id.lastIndexOf("/");
-    return i > 0 ? id.slice(0, i) : "";
-  }
-
-  function graphProjectName() {
-    const entry = typeof known !== "undefined" ? known.find((p) => p.id === currentProjectId) : null;
-    return (entry && (entry.name || entry.path)) || "workspace";
-  }
-
-  /**
-   * Folders and files as one tree, the workspace at its root. Every folder in
-   * a file's path exists even when the graph named only some of them, so a
-   * ring is a level of nesting and nothing hangs off nowhere.
-   */
-  function buildGraphTree() {
-    const root = {
-      id: "",
-      name: graphProjectName(),
-      group: "root",
-      depth: 0,
-      parent: null,
-      children: [],
-      symbols: 0,
-      files: 0,
-      subFiles: 0,
-      subSymbols: 0,
-      leaves: 0,
-      meta: {},
-    };
-    const byId = new Map([["", root]]);
-
-    const folder = (id) => {
-      const have = byId.get(id);
-      if (have) return have;
-      const parentId = graphParentOf(id);
-      const parent = folder(parentId);
-      const node = {
-        id,
-        name: id.slice(parentId ? parentId.length + 1 : 0) || id,
-        group: "folder",
-        depth: parent.depth + 1,
-        parent,
-        children: [],
-        symbols: 0,
-        files: 0,
-        subFiles: 0,
-        subSymbols: 0,
-        leaves: 0,
-        meta: {},
-      };
-      byId.set(id, node);
-      parent.children.push(node);
-      return node;
-    };
-
-    const nodes = graphData ? graphData.nodes : [];
-    for (const raw of nodes) {
-      if (raw.group === "folder" && raw.id) {
-        const f = folder(raw.id);
-        f.meta = raw.meta || {};
-        if (raw.name) f.name = raw.name;
-      }
-    }
-    for (const raw of nodes) {
-      if (raw.group !== "file" || !raw.id) continue;
-      const parent = folder(graphParentOf(raw.id));
-      const node = {
-        id: raw.id,
-        name: raw.name || raw.id.slice(raw.id.lastIndexOf("/") + 1),
-        group: "file",
-        depth: parent.depth + 1,
-        parent,
-        children: [],
-        symbols: graphSymbolCount(raw),
-        files: 0,
-        subFiles: 1,
-        subSymbols: 0,
-        leaves: 1,
-        meta: raw.meta || {},
-      };
-      byId.set(node.id, node);
-      parent.children.push(node);
-    }
-
-    // Roll the counts up and note how deep the tree runs.
-    let maxDepth = 1;
-    const roll = (n) => {
-      let files = n.group === "file" ? 1 : 0;
-      let symbols = n.symbols;
-      for (const c of n.children) {
-        roll(c);
-        files += c.subFiles;
-        symbols += c.subSymbols;
-      }
-      n.subFiles = files;
-      n.subSymbols = symbols;
-      if (n.depth > maxDepth) maxDepth = n.depth;
-      // Folders first, then files; each by name, so the picture is the same
-      // every time it is drawn.
-      n.children.sort((a, b) => {
-        if (a.group !== b.group) return a.group === "folder" ? -1 : 1;
-        return a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
-      });
-    };
-    roll(root);
-
-    graphTree = { root, byId, maxDepth };
-    graphDepth = autoGraphDepth();
-  }
-
-  /** @param {number} depth */
-  function countGraphVisible(depth) {
-    let n = 0;
-    const walk = (node) => {
-      if (node.depth > depth) return;
-      if (node.group === "file" && !graphShowFiles) return;
-      n++;
-      for (const c of node.children) walk(c);
-    };
-    walk(graphTree.root);
-    return n;
-  }
-
-  /** The most nesting that still draws a picture rather than a cloud. */
-  function autoGraphDepth() {
-    if (!graphTree) return 3;
-    let best = 1;
-    for (let d = 1; d <= graphTree.maxDepth; d++) {
-      if (countGraphVisible(d) > GRAPH_VISIBLE_CAP) break;
-      best = d;
-    }
-    return Math.max(1, Math.min(graphTree.maxDepth, best));
-  }
-
-  /* ---- the layout ----------------------------------------------------------- */
-
-  /**
-   * A radial tree: the workspace at the centre, one ring per level of nesting,
-   * every subtree its own wedge. Deterministic — no simulation to settle, so a
-   * thousand files draw as fast as ten and land in the same place twice.
-   * @param {boolean} refit
-   */
-  function layoutGraph(refit) {
-    if (!graphTree) {
-      graphLayout = null;
-      syncGraphControls();
-      return;
-    }
-    if (graphDepth > graphTree.maxDepth) graphDepth = graphTree.maxDepth;
-
-    const visible = [];
-    const byId = new Map();
-    const pick = (node) => {
-      if (node.group === "file" && !graphShowFiles) return null;
-      const shown = {
-        id: node.id,
-        name: node.name,
-        group: node.group,
-        depth: node.depth,
-        meta: node.meta,
-        symbols: node.group === "file" ? node.symbols : node.subSymbols,
-        files: node.subFiles,
-        folded: 0,
-        children: [],
-        leaves: 1,
-        angle: 0,
-        radius: 0,
-        x: 0,
-        y: 0,
-        r: 4,
-        outW: 0,
-        inW: 0,
-        neighbours: new Map(),
-      };
-      if (node.depth < graphDepth) {
-        for (const c of node.children) {
-          const kid = pick(c);
-          if (kid) shown.children.push(kid);
-        }
-      }
-      if (!shown.children.length && node.children.length) {
-        // The subtree stops here: say how much of it is folded away.
-        shown.folded = node.subFiles - (node.group === "file" ? 1 : 0);
-      }
-      shown.leaves = shown.children.length
-        ? shown.children.reduce((a, c) => a + c.leaves, 0)
-        : 1;
-      visible.push(shown);
-      byId.set(shown.id, shown);
-      return shown;
-    };
-    const root = pick(graphTree.root);
-
-    // Angles by leaf count, so a wide subtree gets a wide wedge; radius by
-    // depth, spread so the outermost ring has room for its leaves.
-    const leaves = Math.max(1, root.leaves);
-    const depthSpan = Math.max(1, graphDepth);
-    const ringGap = Math.max(
-      GRAPH_RING_MIN,
-      Math.min(GRAPH_RING_MAX, (leaves * 17) / (2 * Math.PI * depthSpan))
-    );
-    const place = (node, a0, a1) => {
-      node.angle = (a0 + a1) / 2;
-      node.span = a1 - a0;
-      node.radius = node.depth * ringGap;
-      node.x = Math.cos(node.angle) * node.radius;
-      node.y = Math.sin(node.angle) * node.radius;
-      node.r =
-        node.group === "file"
-          ? Math.min(12, 3.4 + Math.sqrt(node.symbols) * 0.7)
-          : node.group === "root"
-            ? 16
-            : Math.min(18, 5.5 + Math.sqrt(node.files + 1) * 1.7);
-      let a = a0;
-      for (const c of node.children) {
-        const span = ((a1 - a0) * c.leaves) / Math.max(1, node.leaves);
-        place(c, a, a + span);
-        a += span;
-      }
-    };
-    // A hair short of a full turn: the first and last wedge stay apart.
-    place(root, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * 0.997);
-
-    // Links: containment from the tree, relations from the graph, both folded
-    // onto whichever ancestor is actually drawn.
-    const links = [];
-    const index = new Map(visible.map((n, i) => [n.id, i]));
-    for (const n of visible) {
-      for (const c of n.children) {
-        links.push({ a: index.get(n.id), b: index.get(c.id), rel: "in_folder", w: 1 });
-      }
-    }
-    const visibleAncestor = (id) => {
-      let node = graphTree.byId.get(id);
-      while (node && !byId.has(node.id)) node = node.parent;
-      return node ? node.id : null;
-    };
-    const weights = new Map();
-    for (const l of graphData ? graphData.links : []) {
-      if (l.relation === "in_folder") continue;
-      const a = visibleAncestor(l.source);
-      const b = visibleAncestor(l.target);
-      if (a === null || b === null || a === b) continue;
-      const key = a + "\u0000" + b;
-      weights.set(key, (weights.get(key) || 0) + (Number(l.weight) || 1));
-    }
-    const relations = [];
-    for (const [key, w] of weights) {
-      const [a, b] = key.split("\u0000");
-      const ia = index.get(a);
-      const ib = index.get(b);
-      if (ia === undefined || ib === undefined) continue;
-      relations.push({ a: ia, b: ib, rel: "calls", w });
-      const na = visible[ia];
-      const nb = visible[ib];
-      na.outW += w;
-      nb.inW += w;
-      na.neighbours.set(b, (na.neighbours.get(b) || 0) + w);
-      nb.neighbours.set(a, (nb.neighbours.get(a) || 0) + w);
-    }
-    // Every relation counts towards a node's own numbers and its list of
-    // neighbours; only the heaviest are drawn, or the picture is a haze.
-    relations.sort((x, y) => y.w - x.w);
-    for (const e of relations.slice(0, GRAPH_LINK_CAP)) links.push(e);
-    const relationsDrawn = Math.min(relations.length, GRAPH_LINK_CAP);
-    const relationsTotal = relations.length;
-
-    const keep = graphLayout && !refit ? graphLayout : null;
-    graphLayout = {
-      nodes: visible,
-      links,
-      byId,
-      index,
-      relationsDrawn,
-      relationsTotal,
-      ringGap,
-      maxRadius: depthSpan * ringGap,
-      scale: keep ? keep.scale : 1,
-      tx: keep ? keep.tx : 0,
-      ty: keep ? keep.ty : 0,
-      fitPending: !keep,
-      moved: keep ? keep.moved : false, // by the person: a new size leaves it there
-    };
-    graphHover = null;
-    syncGraphControls();
-  }
-
-  function graphCssVar(name, fallback) {
-    try {
-      const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-      return v || fallback;
-    } catch (e) {
-      return fallback;
-    }
-  }
-
-  function fitGraphToView(width, height) {
-    const s = graphLayout;
-    if (!s || !s.nodes.length) return;
-    let reach = 1;
-    for (const n of s.nodes) reach = Math.max(reach, n.radius + n.r);
-    const span = reach * 2 + 60;
-    s.scale = Math.max(0.04, Math.min(2.5, Math.min((width - 32) / span, (height - 32) / span)));
-    s.tx = width / 2;
-    s.ty = height / 2;
-    s.moved = false;
-  }
-
-  function scheduleGraphDraw() {
-    if (graphDrawQueued) return;
-    graphDrawQueued = true;
-    requestAnimationFrame(() => {
-      graphDrawQueued = false;
-      drawGraph();
-    });
-  }
-
-  function drawGraph() {
-    if (!graphViewActive() || !graphCanvas || !graphCanvas.getContext) return;
-    const rect = graphCanvas.getBoundingClientRect();
-    const width = Math.max(1, Math.floor(rect.width));
-    const height = Math.max(1, Math.floor(rect.height));
-    const dpr = window.devicePixelRatio || 1;
-    if (graphCanvas.width !== Math.floor(width * dpr) || graphCanvas.height !== Math.floor(height * dpr)) {
-      graphCanvas.width = Math.floor(width * dpr);
-      graphCanvas.height = Math.floor(height * dpr);
-      if (graphLayout && !graphLayout.moved) graphLayout.fitPending = true;
-    }
-    const ctx = graphCanvas.getContext("2d");
-    if (!ctx) return;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, width, height);
-    const s = graphLayout;
-    if (!s) return;
-    if (s.fitPending) {
-      fitGraphToView(width, height);
-      s.fitPending = false;
-    }
-
-    const fg = graphCssVar("--fg", "#e6e6ea");
-    const muted = graphCssVar("--muted-foreground", "#86868d");
-    const accent = graphCssVar("--foreground", "#ededee");
-    const border = graphCssVar("--border", "#2b2b30");
-    const surface = graphCssVar("--surface", "#1f1f23");
-    const focus = graphSelectedId ? s.byId.get(graphSelectedId) : null;
-    const hot = graphHover || focus;
-
-    ctx.save();
-    ctx.translate(s.tx, s.ty);
-    ctx.scale(s.scale, s.scale);
-    const inv = 1 / s.scale;
-
-    // The rings themselves: one per level of nesting that has anything on it.
-    let deepest = 0;
-    for (const n of s.nodes) deepest = Math.max(deepest, n.depth);
-    ctx.strokeStyle = border;
-    ctx.globalAlpha = 0.55;
-    for (let d = 1; d <= deepest; d++) {
-      ctx.beginPath();
-      ctx.arc(0, 0, d * s.ringGap, 0, Math.PI * 2);
-      ctx.lineWidth = inv;
-      ctx.stroke();
-    }
-    ctx.globalAlpha = 1;
-
-    // Containment, drawn as the tree it is: out along the parent's ring to
-    // the child's angle, then outwards to the child.
-    ctx.lineCap = "round";
-    for (const e of s.links) {
-      if (e.rel !== "in_folder") continue;
-      const a = s.nodes[e.a];
-      const b = s.nodes[e.b];
-      const lit = hot === a || hot === b;
-      ctx.strokeStyle = lit ? muted : border;
-      ctx.globalAlpha = lit ? 1 : 0.8;
-      ctx.lineWidth = (lit ? 1.6 : 1) * inv;
-      ctx.beginPath();
-      ctx.moveTo(a.x, a.y);
-      ctx.quadraticCurveTo(Math.cos(b.angle) * a.radius, Math.sin(b.angle) * a.radius, b.x, b.y);
-      ctx.stroke();
-    }
-
-    // Relations, bowed towards the middle so a bundle of them reads as one
-    // stream rather than a net over the whole picture.
-    for (const e of s.links) {
-      if (e.rel === "in_folder") continue;
-      const a = s.nodes[e.a];
-      const b = s.nodes[e.b];
-      const lit = hot === a || hot === b;
-      if (!graphShowLinks && !lit) continue;
-      ctx.strokeStyle = lit ? fg : accent;
-      ctx.globalAlpha = lit ? 0.95 : hot ? 0.05 : 0.13;
-      ctx.lineWidth = Math.min(4, 0.7 + Math.log(e.w + 1) * 0.6) * inv;
-      ctx.beginPath();
-      ctx.moveTo(a.x, a.y);
-      ctx.quadraticCurveTo(((a.x + b.x) / 2) * 0.35, ((a.y + b.y) / 2) * 0.35, b.x, b.y);
-      ctx.stroke();
-    }
-    ctx.globalAlpha = 1;
-
-    for (const a of s.nodes) {
-      const lit = hot === a;
-      const near = hot && hot.neighbours && hot.neighbours.has(a.id);
-      ctx.beginPath();
-      ctx.arc(a.x, a.y, a.r, 0, Math.PI * 2);
-      if (a.group === "file") {
-        ctx.fillStyle = lit ? fg : graphColorFor(a.id) || accent;
-        ctx.globalAlpha = hot && !lit && !near ? 0.55 : 1;
-        ctx.fill();
-      } else {
-        ctx.fillStyle = surface;
-        ctx.fill();
-        ctx.lineWidth = (lit ? 2.4 : 1.5) * inv;
-        ctx.strokeStyle = lit ? fg : a.group === "root" ? accent : muted;
-        ctx.stroke();
-      }
-      ctx.globalAlpha = 1;
-      if (graphSelectedId && a.id === graphSelectedId) {
-        ctx.beginPath();
-        ctx.arc(a.x, a.y, a.r + 5 * inv, 0, Math.PI * 2);
-        ctx.strokeStyle = accent;
-        ctx.lineWidth = 2 * inv;
-        ctx.stroke();
-      }
-    }
-
-    drawGraphFinding(ctx, s, inv);
-
-    // Labels at screen size, turned to sit along their ring: folders whenever
-    // there are few enough to read, files when the view is close enough or the
-    // node is the one being looked at. The name is the point of the picture.
-    ctx.textBaseline = "middle";
-    for (const a of s.nodes) {
-      const lit = hot === a;
-      // A name is drawn when its own slice of the ring is wide enough on
-      // screen to hold one, which is what keeps a thousand files from
-      // writing over each other; the one being looked at always is.
-      const room = a.span * Math.max(a.radius, s.ringGap) * s.scale;
-      const named = hot && hot.neighbours && hot.neighbours.size <= 40 && hot.neighbours.has(a.id);
-      const show = a.group === "root" || lit || named || room > (a.group === "folder" ? 12 : 13);
-      if (!show) continue;
-      const size = (a.group === "root" ? 14 : a.group === "folder" ? 12 : 11) * inv;
-      ctx.font = size + 'px "Geist Variable", system-ui, sans-serif';
-      ctx.fillStyle = lit || a.group === "root" ? fg : muted;
-      ctx.globalAlpha = lit ? 1 : 0.9;
-      if (a.group === "root") {
-        ctx.textAlign = "center";
-        ctx.fillText(a.name, 0, -a.r - 10 * inv);
-        ctx.textAlign = "left";
-        continue;
-      }
-      // Along the ray, reading outwards; flipped on the left half so no name
-      // is upside down.
-      const flip = Math.cos(a.angle) < 0;
-      ctx.save();
-      ctx.translate(a.x, a.y);
-      ctx.rotate(a.angle + (flip ? Math.PI : 0));
-      ctx.textAlign = flip ? "right" : "left";
-      ctx.fillText(a.name, (flip ? -1 : 1) * (a.r + 5 * inv), 0);
-      ctx.restore();
-    }
-    ctx.globalAlpha = 1;
-    ctx.textAlign = "left";
-    ctx.restore();
-  }
-
-  /* ---- the pointer ---------------------------------------------------------- */
-
-  /** World coordinates of a pointer event on the canvas. */
-  function graphWorldPoint(ev) {
-    const rect = graphCanvas.getBoundingClientRect();
-    const sx = ev.clientX - rect.left;
-    const sy = ev.clientY - rect.top;
-    const s = graphLayout;
-    return { sx, sy, x: (sx - s.tx) / s.scale, y: (sy - s.ty) / s.scale };
-  }
-
-  function graphNodeAt(x, y) {
-    const s = graphLayout;
-    if (!s) return null;
-    let best = null;
-    let bestD = Infinity;
-    const slack = 5 / s.scale;
-    for (const a of s.nodes) {
-      const dx = a.x - x;
-      const dy = a.y - y;
-      const d = Math.sqrt(dx * dx + dy * dy);
-      if (d <= a.r + slack && d < bestD) {
-        best = a;
-        bestD = d;
-      }
-    }
-    return best;
-  }
-
-  function showGraphCard(node, sx, sy) {
-    if (!graphCardEl) return;
-    if (!node) {
-      graphCardEl.hidden = true;
-      return;
-    }
-    // textContent throughout: names and paths come off the disk.
-    graphCardEl.innerHTML = "";
-    const title = document.createElement("div");
-    title.className = "graph-card-title";
-    title.textContent = node.name;
-    const path = document.createElement("div");
-    path.className = "graph-card-path";
-    path.textContent = node.id || i18n("graph.workspace_root");
-    graphCardEl.append(title, path);
-    const rows = [];
-    if (node.group === "file") {
-      rows.push([
-        i18n("graph.row.file"),
-        node.symbols ? i18n("graph.symbols_n", { n: node.symbols }) : "",
-      ]);
-    } else {
-      rows.push([
-        i18n(node.group === "root" ? "graph.row.workspace" : "graph.row.folder"),
-        i18n("graph.files_n", { n: node.files }),
-      ]);
-      if (node.folded) {
-        rows.push([i18n("graph.row.folded_in"), i18n("graph.files_deeper", { n: node.folded })]);
-      }
-    }
-    if (node.outW || node.inW) {
-      rows.push([
-        i18n("graph.row.links"),
-        i18n("graph.row.out_in", { out: node.outW, in: node.inW }),
-      ]);
-    }
-    for (const [k, v] of rows) {
-      if (!v) continue;
-      const row = document.createElement("div");
-      row.className = "graph-card-row";
-      const key = document.createElement("span");
-      key.textContent = k;
-      const val = document.createElement("span");
-      val.textContent = v;
-      row.append(key, val);
-      graphCardEl.appendChild(row);
-    }
-    graphCardEl.hidden = false;
-    const stage = graphStage.getBoundingClientRect();
-    const canvasRect = graphCanvas.getBoundingClientRect();
-    let left = canvasRect.left - stage.left + sx + 14;
-    let top = canvasRect.top - stage.top + sy + 14;
-    const cw = graphCardEl.offsetWidth || 220;
-    const ch = graphCardEl.offsetHeight || 90;
-    if (left + cw > stage.width - 8) left = Math.max(8, left - cw - 28);
-    if (top + ch > stage.height - 8) top = Math.max(8, top - ch - 28);
-    graphCardEl.style.left = left + "px";
-    graphCardEl.style.top = top + "px";
-  }
-
-  function bindGraphCanvas() {
-    if (!graphCanvas || !graphCanvas.addEventListener) return;
-    graphCanvas.addEventListener("pointerdown", (ev) => {
-      if (!graphLayout) return;
-      const p = graphWorldPoint(ev);
-      graphDrag = { lastX: p.sx, lastY: p.sy, moved: 0, node: graphNodeAt(p.x, p.y) };
-      if (graphCanvas.setPointerCapture) graphCanvas.setPointerCapture(ev.pointerId);
-    });
-    graphCanvas.addEventListener("pointermove", (ev) => {
-      if (!graphLayout) return;
-      const p = graphWorldPoint(ev);
-      if (graphDrag) {
-        const dx = p.sx - graphDrag.lastX;
-        const dy = p.sy - graphDrag.lastY;
-        graphDrag.lastX = p.sx;
-        graphDrag.lastY = p.sy;
-        graphDrag.moved += Math.abs(dx) + Math.abs(dy);
-        if (graphDrag.moved > 3) {
-          graphLayout.tx += dx;
-          graphLayout.ty += dy;
-          graphLayout.moved = true;
-          graphCanvas.classList.add("dragging");
-          showGraphCard(null);
-          scheduleGraphDraw();
-        }
-        return;
-      }
-      const node = graphNodeAt(p.x, p.y);
-      if (node !== graphHover) {
-        graphHover = node;
-        scheduleGraphDraw();
-      }
-      showGraphCard(node, p.sx, p.sy);
-      graphCanvas.classList.toggle("over-node", Boolean(node));
-    });
-    const release = (ev) => {
-      const drag = graphDrag;
-      graphDrag = null;
-      graphCanvas.classList.remove("dragging");
-      if (drag && drag.moved <= 3 && ev.type === "pointerup") {
-        selectGraphNode(drag.node ? drag.node.id : "");
-      }
-    };
-    graphCanvas.addEventListener("pointerup", release);
-    graphCanvas.addEventListener("pointercancel", release);
-    graphCanvas.addEventListener("pointerleave", () => {
-      graphHover = null;
-      showGraphCard(null);
-      scheduleGraphDraw();
-    });
-    graphCanvas.addEventListener(
-      "wheel",
-      (ev) => {
-        if (!graphLayout) return;
-        ev.preventDefault();
-        const p = graphWorldPoint(ev);
-        const factor = Math.exp(-ev.deltaY * 0.0012);
-        const next = Math.max(0.03, Math.min(8, graphLayout.scale * factor));
-        // Zoom about the pointer: the world point under it stays put.
-        graphLayout.tx = p.sx - p.x * next;
-        graphLayout.ty = p.sy - p.y * next;
-        graphLayout.scale = next;
-        graphLayout.fitPending = false;
-        graphLayout.moved = true;
-        scheduleGraphDraw();
-      },
-      { passive: false }
-    );
-    graphCanvas.addEventListener("dblclick", () => {
-      if (graphLayout) {
-        graphLayout.fitPending = true;
-        scheduleGraphDraw();
-      }
-    });
-  }
-
-  /* ---- the readout ---------------------------------------------------------- */
-
-  /** @param {string} id */
-  function selectGraphNode(id) {
-    const node = graphLayout ? graphLayout.byId.get(id) : null;
-    graphSelectedId = node ? id : "";
-    graphOpenSymbol = -1;
-    graphOutline = null;
+  /** The map of the project on screen, as it was left, and then as it is now. */
+  function showMap() {
+    drawMap();
     renderGraphSide();
-    scheduleGraphDraw();
-    if (node && node.group === "file") {
-      void loadGraphOutline(node.id);
-    }
+    void refreshMap();
   }
+
+  // ---- where the person is --------------------------------------------------------------
+
+  /** @param {MapState} st @param {string} at */
+  function enterPlace(st, at) {
+    st.at = at;
+    // The page of the whole map is where the person comes back to.
+    st.page = st.page.top ? { top: st.page.top } : {};
+    st.symbol = -1;
+    st.outline = null;
+    st.outlineSeq++;
+  }
+
+  /** Go to a folder, a file, "." for the root's own files, "" for the whole map. */
+  function goToPlace(path) {
+    const st = mapState();
+    if (!st.data) return;
+    const at = MapModel.placeOf(st.data.nodes, path);
+    if (at === st.at) return;
+    enterPlace(st, at);
+    drawMap();
+    renderGraphSide();
+    if (graphSideEl) graphSideEl.scrollTop = 0;
+    if (isMapFile(st)) void loadGraphOutline(at);
+  }
+
+  function openMapSymbol(i) {
+    const st = mapState();
+    st.symbol = st.symbol === i ? -1 : i;
+    if (graphCheckOpen) toggleGraphCheck();
+    else renderGraphSide();
+    graphSideEl.querySelector(".graph-sym.open")?.scrollIntoView({ block: "nearest" });
+  }
+
+  // ---- drawing ---------------------------------------------------------------------------
+
+  function drawMap() {
+    if (!graphPane) return;
+    const st = mapState();
+    mapDrawn = currentProjectId;
+    let layout = MapModel.mapLayout(st.data?.nodes || MAP_NO_FILES, st.data?.folderLinks || null, {
+      at: st.at,
+      level: st.level,
+      page: st.page,
+      fileLinks: st.data?.fileLinks,
+      inside: st.outline?.path === st.at ? st.outline.result?.symbols || [] : [],
+    });
+    if (!mapShowFiles) layout = { ...layout, files: MAP_NO_FILES };
+    mapUi.layout = layout;
+    // First what stands around: the drawing fits into what is left.
+    graphPane.classList.toggle("map-empty", mapEmpty(st));
+    drawMapBar();
+    mapView.show(layout);
+    drawMapHint();
+    markGraphFinding();
+  }
+
+  function drawMapBar() {
+    const st = mapState();
+    const layout = mapUi.layout;
+    mapUi.back.hidden = !st.at;
+    mapUi.refresh.setAttribute("aria-busy", String(st.running));
+    const parts = st.at && st.at !== "." ? st.at.split("/") : [];
+    const crumbs = [{ id: "", text: graphProjectName(), title: "" }];
+    // A long way is folded in the middle: its end says where one is.
+    parts.forEach((text, i) => {
+      const id = parts.slice(0, i + 1).join("/");
+      const folded = parts.length > 3 && i < parts.length - 2;
+      if (!folded) crumbs.push({ id, text, title: id });
+      else if (i === parts.length - 3) crumbs.push({ id, text: "…", title: id });
+    });
+    if (st.at === ".") crumbs.push({ id: ".", text: i18n("map.root"), title: "" });
+    UI.list(mapUi.crumbs, crumbs, (c) => c.id, (c) => {
+      const b = UI.el("button", "map-crumb");
+      b.type = "button";
+      b.addEventListener("click", () => goToPlace(c.id));
+      return b;
+    }, (node, c) => {
+      node.textContent = c.text;
+      node.title = c.title;
+      if (c.id === st.at) node.setAttribute("aria-current", "location");
+      else node.removeAttribute("aria-current");
+    });
+    mapUi.levels.hidden = Boolean(st.at) || mapEmpty(st);
+    mapUi.level.textContent = i18n("graph.levels", { n: layout.level, max: layout.levels });
+    mapUi.less.disabled = layout.level < 2;
+    mapUi.more.disabled = layout.level >= layout.levels;
+    mapUi.files.setAttribute("aria-pressed", String(mapShowFiles));
+
+    let note = "";
+    if (!currentProjectId || !connFor(currentProjectId)?.isOpen()) note = i18n(pendingOpen() ? "web.opening" : "web.no_workspace");
+    else if (st.note === "failed") note = i18n("graph.read_failed", { detail: st.error });
+    else if (st.note === "reading") note = i18n("graph.reading");
+    else if (st.note === "indexing") note = i18n("map.indexing");
+    else if (st.data) note = i18n(st.data.available ? "map.empty" : "map.not_indexed");
+    if (!mapEmpty(st)) note = "";
+    if (mapUi.note.textContent !== note) mapUi.note.textContent = note;
+    mapUi.note.hidden = !note;
+
+    // The map from before is on the screen: say so wherever one is on it.
+    const stale = st.error && !mapEmpty(st) ? i18n("map.stale", { detail: st.error }) : "";
+    if (mapUi.stale.textContent !== stale) mapUi.stale.textContent = stale;
+    mapUi.stale.hidden = !stale;
+    mapUi.busy.textContent = st.slow ? i18n("map.refreshing") : "";
+  }
+
+  /** A thing of the map in numbers. @param {any} thing */
+  function mapFacts(thing) {
+    const { data } = mapState();
+    if (thing.kind === "symbol") return mapKind(thing.type);
+    const file = MapModel.treeOf(data.nodes).files.get(thing.id);
+    // First, for the line may be cut: it is what the colour of the link means.
+    const said = thing.both ? [i18n("map.both")] : [];
+    if (file) {
+      if (typeof file.lines === "number") said.push(i18n("map.lines_n", { n: file.lines }));
+      else if (typeof file.bytes === "number") said.push(i18n("map.bytes_n", { n: file.bytes }));
+      if (file.other) return said.concat(i18n("map.outside")).join(" · ");
+    } else {
+      said.push(i18n("graph.files_n", { n: mapFilesIn(thing.id) }));
+      if (!data.folderLinks) return said.join(" · ");
+    }
+    const l = MapModel.linksOf(data.nodes, data.folderLinks, data.fileLinks, thing.id);
+    said.push(i18n("map.links_n", { in: l.in.length, out: l.out.length }));
+    return said.join(" · ");
+  }
+
+  const mapFilesIn = (id) => {
+    const { dirs } = MapModel.treeOf(mapState().data.nodes);
+    return id === "." ? dirs.get("").files.length : dirs.get(id)?.n || 0;
+  };
+  const mapName = (thing) => (thing.kind === "symbol" ? thing.name || i18n("map.unnamed") : thing.id === "." ? i18n("map.root") : thing.id);
+
+  /** For a screen reader: the name, what it is, its marks. @param {any} thing @param {string[]} kinds */
+  function tellThing(thing, kinds) {
+    const what =
+      thing.kind === "symbol" ? mapKind(thing.type)
+      : thing.kind === "file" ? i18n("graph.row.file")
+      : i18n("graph.row.folder") + ", " + i18n("graph.files_n", { n: thing.n });
+    return [mapName(thing), what, ...(thing.both ? [i18n("map.both")] : []), ...kinds.map((k) => i18n("map.mark." + k))].join(", ");
+  }
+
+  /** The line under the picture: what is pointed at, or where one is. */
+  function drawMapHint() {
+    const st = mapState();
+    const { hot, hint, layout } = mapUi;
+    if (mapEmpty(st) || !layout) return hint.replaceChildren();
+    const thing = hot || (st.at ? { id: st.at } : null);
+    if (thing) {
+      hint.replaceChildren(UI.el("code", "", mapName(thing)), " · " + mapFacts(thing));
+      return;
+    }
+    const { counts, hidden } = layout;
+    const said = [i18n("map.counts", counts)];
+    if (hidden.folders || hidden.files) said.push(i18n("map.hidden", hidden));
+    if (layout.web.length < layout.links.length) said.push(i18n("map.web_part", { n: layout.web.length, of: layout.links.length }));
+    if (st.data.truncated) said.push(i18n("map.truncated"));
+    if (said.length === 1) said.push(i18n("map.press"));
+    hint.textContent = said.join(" · ");
+    hint.title = hint.textContent;
+  }
+
+  /** The finding picked in the project's state, on the picture. */
+  function markGraphFinding() {
+    if (!mapView) return;
+    const f = graphCheckPickedFinding();
+    const at = (id) => (id === "" ? "." : id);
+    const places = f ? ((f.units || []).length ? f.units : (f.places || []).map((p) => p.file)) : [];
+    const way = (f?.circle || []).map(at);
+    mapView.mark(way.length ? way : places.map(at), "finding", { way: way.length > 0 });
+  }
+
+  // ---- beside the picture ----------------------------------------------------------------
 
   /** @param {string} path */
   async function loadGraphOutline(path) {
     const projectId = currentProjectId;
     const conn = projectId ? connFor(projectId) : null;
     if (!conn || !conn.isOpen()) return;
-    const seq = ++graphOutlineSeq;
-    graphOutline = { path, loading: true, error: "", result: null };
-    renderGraphSide();
+    const st = mapState(projectId);
+    const seq = ++st.outlineSeq;
+    // Read again, the one that is there stays until the new one is.
+    if (st.outline?.path !== path) st.outline = { path, loading: true, error: "", result: null };
+    const open = st.outline.result?.symbols?.[st.symbol]?.fqn;
+    let next;
     try {
-      const r = await conn.send("index.outline", { path });
-      if (seq !== graphOutlineSeq || projectId !== currentProjectId) return;
-      graphOutline = { path, loading: false, error: "", result: r || {} };
+      next = { path, loading: false, error: "", result: (await conn.send("index.outline", { path })) || {} };
     } catch (err) {
-      if (seq !== graphOutlineSeq) return;
-      graphOutline = { path, loading: false, error: String((err && err.message) || err), result: null };
+      next = { path, loading: false, error: reasonOf(err), result: null };
     }
+    if (seq !== st.outlineSeq) return;
+    st.outline = next;
+    // What was open stays open, wherever it stands now.
+    if (open) st.symbol = (next.result?.symbols || []).findIndex((s) => s.fqn === open);
+    if (projectId !== currentProjectId || !graphViewActive()) return;
+    drawMap();
     renderGraphSide();
   }
 
@@ -1031,97 +528,73 @@
     return block;
   }
 
+  /** Drawn anew, the list stays where it was read, and the focus where it was. */
   function renderGraphSide() {
     if (!graphSideEl) return;
-    graphSideEl.innerHTML = "";
-    graphSideEl.classList.toggle("checking", graphCheckOpen);
-    if (graphCheckOpen) {
-      renderGraphCheck(graphSideEl);
-      return;
+    const top = graphSideEl.scrollTop;
+    const buttons = () => Array.from(graphSideEl.querySelectorAll("button"));
+    const at = buttons().indexOf(document.activeElement);
+    const text = at >= 0 ? document.activeElement.textContent : "";
+    graphSideEl.replaceChildren();
+    if (graphCheckOpen) renderGraphCheck(graphSideEl);
+    else if (mapState().data) mapState().at ? renderGraphSelection(graphSideEl) : renderGraphProject(graphSideEl);
+    graphSideEl.scrollTop = top;
+    const same = at >= 0 ? buttons()[at] : null;
+    if (same?.textContent === text) same.focus({ preventScroll: true });
+  }
+
+  /** What the index holds of the whole project. @param {any} parent */
+  function renderGraphProject(parent) {
+    const { data } = mapState();
+    const { stats } = data;
+    const tree = MapModel.treeOf(data.nodes);
+    const files = [...tree.files.values()].filter((f) => !f.other);
+    if (!tree.files.size) return;
+    // Folders with nothing of the index in them are on the map and not here.
+    const folders = new Set();
+    for (const f of files) for (let id = MapModel.parentOf(f.id); id && !folders.has(id); id = MapModel.parentOf(id)) folders.add(id);
+    const deep = [...folders].reduce((n, id) => Math.max(n, id.split("/").length), 0);
+    const index = graphSection(parent, i18n("graph.section.indexed"));
+    graphReadout(index, i18n("graph.ro.files"), stats.files || files.length);
+    graphReadout(index, i18n("graph.ro.folders"), folders.size);
+    graphReadout(index, i18n("graph.ro.symbols"), stats.nodes || 0);
+    graphReadout(index, i18n("graph.ro.functions"), stats.funcs || 0);
+    graphReadout(index, i18n("graph.ro.types"), stats.types || 0);
+    graphReadout(index, i18n("graph.ro.tests"), stats.tests || 0);
+    graphReadout(index, i18n("graph.ro.packages"), stats.packages || 0);
+    graphReadout(index, i18n("graph.ro.relations"), stats.edges || 0);
+    graphReadout(index, i18n("graph.ro.file_links"), data.fileLinks.length);
+    if (stats.embeddings) {
+      const missing = stats.missing_embeddings ? i18n("graph.ro.missing", { n: stats.missing_embeddings }) : "";
+      graphReadout(index, i18n("graph.ro.embeddings"), stats.embeddings + missing);
     }
-    const stats = (graphData && graphData.stats) || {};
-    const nodes = (graphData && graphData.nodes) || [];
+    graphReadout(index, i18n("graph.ro.nesting"), i18n("graph.ro.levels_n", { n: deep }));
 
-    const head = graphSection(graphSideEl, "Workspace");
-    graphEl(head, "graph-head-name", graphProjectName());
-    const entry = typeof known !== "undefined" ? known.find((p) => p.id === currentProjectId) : null;
-    if (entry && entry.path) graphEl(head, "graph-head-path", entry.path);
-    graphReadout(head, "index", graphData ? (graphData.available ? "ready" : "empty") : "—",
-      graphData && graphData.available ? "ok" : "");
-
-    // Whatever is selected goes straight under the workspace: it is what the
-    // person just clicked, and the counters are not going anywhere.
-    if (graphSelectedId) renderGraphSelection(graphSideEl);
-
-    if (graphData) {
-      const folders = nodes.filter((n) => n.group === "folder").length;
-      const files = nodes.filter((n) => n.group === "file").length;
-      const relations = (graphData.links || []).filter((l) => l.relation !== "in_folder").length;
-      const index = graphSection(graphSideEl, i18n("graph.section.indexed"));
-      graphReadout(index, i18n("graph.ro.files"), stats.files || files);
-      graphReadout(index, i18n("graph.ro.folders"), folders);
-      graphReadout(index, i18n("graph.ro.symbols"), stats.nodes || 0);
-      graphReadout(index, i18n("graph.ro.functions"), stats.funcs || 0);
-      graphReadout(index, i18n("graph.ro.types"), stats.types || 0);
-      graphReadout(index, i18n("graph.ro.tests"), stats.tests || 0);
-      graphReadout(index, i18n("graph.ro.packages"), stats.packages || 0);
-      graphReadout(index, i18n("graph.ro.relations"), stats.edges || 0);
-      graphReadout(index, i18n("graph.ro.file_links"), relations);
-      if (stats.embeddings) {
-        graphReadout(
-          index,
-          i18n("graph.ro.embeddings"),
-          stats.embeddings +
-            (stats.missing_embeddings
-              ? i18n("graph.ro.missing", { n: stats.missing_embeddings })
-              : "")
-        );
-      }
-      graphReadout(
-        index,
-        i18n("graph.ro.nesting"),
-        graphTree ? i18n("graph.ro.levels_n", { n: graphTree.maxDepth }) : "—"
-      );
-
-      // What the files are made of: the graph's own languages when it has
-      // them, the extensions of the file nodes otherwise.
-      const kinds = new Map();
-      const langs = stats.langs && typeof stats.langs === "object" ? stats.langs : null;
-      if (langs) {
-        for (const k of Object.keys(langs)) kinds.set(k, langs[k]);
-      } else {
-        for (const n of nodes) {
-          if (n.group !== "file") continue;
-          const ext = graphExtOf(n.id) || "other";
-          kinds.set(ext, (kinds.get(ext) || 0) + 1);
-        }
-      }
-      const sorted = [...kinds.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10);
-      if (sorted.length) {
-        const block = graphSection(graphSideEl, i18n("graph.section.file_types"));
-        for (const [name, count] of sorted) {
-          const row = graphReadout(block, name, count, "graph-ro-lang");
-          const dot = document.createElement("i");
-          dot.className = "graph-swatch";
-          dot.style.background = GRAPH_LANG_COLORS[String(name).toLowerCase()] || "var(--muted-foreground)";
-          row.insertBefore(dot, row.firstChild);
-        }
-      }
-
-      // The files everything else leans on: the picture's centre of gravity.
-      if (graphLayout) {
-        const hubs = graphLayout.nodes
-          .filter((n) => n.group === "file" && n.inW + n.outW > 0)
-          .sort((a, b) => b.inW + b.outW - (a.inW + a.outW))
-          .slice(0, 6);
-        if (hubs.length) {
-          const block = graphSection(graphSideEl, i18n("graph.section.most_connected"));
-          for (const h of hubs) graphNeighbourRow(block, h.id, h.inW + h.outW);
-        }
+    // The graph's own languages when it has them, the files' names otherwise.
+    const kinds = new Map(Object.entries(stats.langs && typeof stats.langs === "object" ? stats.langs : {}));
+    if (!kinds.size) {
+      for (const f of files) {
+        const ext = /[^.]\.([^.]+)$/.exec(f.name)?.[1].toLowerCase() || "—";
+        kinds.set(ext, (kinds.get(ext) || 0) + 1);
       }
     }
+    const sorted = [...kinds].sort((a, b) => b[1] - a[1]).slice(0, 10);
+    if (sorted.length) {
+      const block = graphSection(parent, i18n("graph.section.file_types"));
+      for (const [name, count] of sorted) graphReadout(block, name, count);
+    }
 
-    if (!graphSelectedId) renderGraphSelection(graphSideEl);
+    // The files everything else leans on.
+    const sums = new Map();
+    for (const l of data.fileLinks) {
+      if (l.source === l.target) continue;
+      for (const id of [l.source, l.target]) sums.set(id, (sums.get(id) || 0) + (Number(l.weight) || 1));
+    }
+    const hubs = [...sums].filter(([id]) => tree.files.has(id)).sort((a, b) => b[1] - a[1]).slice(0, 6);
+    if (hubs.length) {
+      const block = graphSection(parent, i18n("graph.section.most_connected"));
+      for (const [id, w] of hubs) graphNeighbourRow(block, id, w);
+    }
   }
 
   /** @param {any} parent @param {string} id @param {number} weight */
@@ -1131,34 +604,27 @@
     row.className = "graph-link-row";
     const name = document.createElement("span");
     name.className = "graph-link-name";
-    name.textContent = id.slice(id.lastIndexOf("/") + 1);
+    name.textContent = id === "." ? i18n("map.root") : MapModel.lastOf(id);
     const path = document.createElement("span");
     path.className = "graph-link-path";
-    path.textContent = id;
+    path.textContent = id === "." ? "" : id;
     const w = document.createElement("span");
     w.className = "graph-link-weight";
     w.textContent = String(weight);
     // Name and weight share the first row; the path runs under both.
     row.append(name, w, path);
-    row.title = id;
-    row.addEventListener("click", () => selectGraphNode(id));
+    row.title = path.textContent;
+    row.addEventListener("click", () => goToPlace(id));
     parent.appendChild(row);
     return row;
   }
 
-  const GRAPH_SYMBOL_LABELS = {
-    func: "fn",
-    method: "fn",
-    struct: "type",
-    interface: "iface",
-    type: "type",
-    test: "test",
-    const: "const",
-    var: "var",
-    // A page's components and the rules that style them (internal/ckg/web.go).
-    element: "el",
-    style: "css",
-  };
+  /** What a symbol is, in words. @param {string} kind */
+  function mapKind(kind) {
+    const k = String(kind || "").toLowerCase();
+    const known = ["func", "method", "struct", "interface", "type", "test", "const", "var", "element", "style"];
+    return known.includes(k) ? i18n("map.kind." + k) : k;
+  }
 
   /** What a symbol's web relation reads as, from the symbol's side. */
   const GRAPH_LINK_LABELS = {
@@ -1186,111 +652,84 @@
     row.append(name, what, path);
     row.title = path.textContent;
     // The other end's file: the graph's own nodes are files.
-    if (link.path) row.addEventListener("click", () => selectGraphNode(link.path));
+    if (link.path) row.addEventListener("click", () => goToPlace(link.path));
     parent.appendChild(row);
   }
 
   /** @param {any} parent */
   function renderGraphSelection(parent) {
-    const node = graphLayout && graphSelectedId ? graphLayout.byId.get(graphSelectedId) : null;
-    if (!node) {
-      const empty = graphSection(parent, i18n("graph.section.selection"));
-      graphEl(empty, "graph-empty", i18n("graph.select_hint"));
-      return;
+    const st = mapState();
+    const { data, at } = st;
+    const tree = MapModel.treeOf(data.nodes);
+    const file = tree.files.get(at);
+    const block = graphSection(parent, i18n(file ? "graph.section.file" : "graph.section.folder"));
+    graphEl(block, "graph-head-name", at === "." ? i18n("map.root") : MapModel.lastOf(at));
+    if (at !== ".") graphEl(block, "graph-head-path", at);
+    const symbols = file
+      ? data.symbols.get(at) || 0
+      : [...data.symbols].reduce((n, [id, k]) => n + (at === "." ? (id.includes("/") ? 0 : k) : MapModel.within(id, at) ? k : 0), 0);
+    if (file) {
+      if (typeof file.lines === "number") graphReadout(block, i18n("graph.ro.lines"), file.lines);
+      const ext = /[^.]\.([^.]+)$/.exec(file.name)?.[1];
+      if (ext) graphReadout(block, i18n("graph.ro.type"), ext.toLowerCase());
+    } else graphReadout(block, i18n("graph.ro.files"), mapFilesIn(at));
+    if (!file?.other) graphReadout(block, i18n("graph.ro.symbols"), symbols);
+    const l = MapModel.linksOf(data.nodes, data.folderLinks, data.fileLinks, at);
+    const sum = (list) => list.reduce((n, x) => n + x[1], 0);
+    if (file ? !file.other : data.folderLinks) {
+      graphReadout(block, i18n("graph.ro.links_out"), sum(l.out));
+      graphReadout(block, i18n("graph.ro.links_in"), sum(l.in));
     }
-    const block = graphSection(
-      parent,
-      i18n(node.group === "file" ? "graph.section.file" : "graph.section.folder")
-    );
-    graphEl(block, "graph-head-name", node.name);
-    graphEl(block, "graph-head-path", node.id || i18n("graph.workspace_root"));
-    if (node.group === "file") {
-      graphReadout(block, i18n("graph.ro.symbols"), node.symbols);
-      const ext = graphExtOf(node.id);
-      if (ext) graphReadout(block, i18n("graph.ro.type"), ext);
-    } else {
-      graphReadout(block, i18n("graph.ro.files"), node.files);
-      graphReadout(block, i18n("graph.ro.symbols"), node.symbols);
-      if (node.folded) {
-        graphReadout(block, i18n("graph.ro.folded_away"), i18n("graph.files_n", { n: node.folded }));
-      }
-    }
-    graphReadout(block, i18n("graph.ro.links_out"), node.outW);
-    graphReadout(block, i18n("graph.ro.links_in"), node.inW);
+    if (file) graphCheckButton(block, "files.open", () => workspaceFiles.preview(at));
 
-    // For a file the functions come first — that is what the person opened it
-    // for; its neighbours follow.
-    if (node.group === "file") renderGraphFunctions(parent, node);
-    const neighbours = [...node.neighbours.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10);
-    if (neighbours.length) {
+    // For a file what is inside comes first: that is what it was opened for.
+    if (file) renderGraphFunctions(parent);
+    const both = new Map(l.in);
+    for (const [id, w] of l.out) both.set(id, (both.get(id) || 0) + w);
+    const near = [...both].sort((a, b) => b[1] - a[1]).slice(0, 10);
+    if (near.length) {
       const nb = graphSection(parent, i18n("graph.section.wired_to"));
-      for (const [id, w] of neighbours) graphNeighbourRow(nb, id, w);
+      for (const [id, w] of near) graphNeighbourRow(nb, id, w);
     }
   }
 
-  /** @param {any} parent @param {any} node */
-  function renderGraphFunctions(parent, node) {
+  /** @param {any} parent */
+  function renderGraphFunctions(parent) {
+    const st = mapState();
     const fns = graphSection(parent, i18n("graph.section.inside"));
-    if (!graphOutline || graphOutline.path !== node.id) {
-      graphEl(fns, "graph-empty", i18n("graph.reading_short"));
-      return;
-    }
-    if (graphOutline.loading) {
-      graphEl(fns, "graph-empty", i18n("graph.reading_short"));
-      return;
-    }
-    if (graphOutline.error) {
-      graphEl(fns, "graph-empty", graphOutline.error);
-      return;
-    }
-    const res = graphOutline.result || {};
+    const say = (text) => graphEl(fns, "graph-empty", text);
+    if (!st.outline || st.outline.loading) return say(i18n("graph.reading_short"));
+    if (st.outline.error) return say(st.outline.error);
+    const res = st.outline.result || {};
     const symbols = Array.isArray(res.symbols) ? res.symbols : [];
-    if (res.lines) {
-      graphReadout(fns, i18n("graph.ro.lines"), res.lines);
-    }
-    if (!symbols.length) {
-      graphEl(
-        fns,
-        "graph-empty",
-        i18n(res.available ? "graph.no_symbols" : "graph.not_indexed")
-      );
-      return;
-    }
+    if (!symbols.length) return say(i18n(res.available ? "graph.no_symbols" : "graph.not_indexed"));
     symbols.forEach((sym, i) => {
-      const row = document.createElement("button");
+      const open = st.symbol === i;
+      const row = UI.el("button", "graph-sym" + (open ? " open" : ""));
       row.type = "button";
-      row.className = "graph-sym" + (graphOpenSymbol === i ? " open" : "");
-      const kind = document.createElement("span");
-      kind.className = "graph-sym-kind";
-      kind.textContent = GRAPH_SYMBOL_LABELS[String(sym.kind || "").toLowerCase()] || String(sym.kind || "sym");
-      const name = document.createElement("span");
-      name.className = "graph-sym-name";
-      name.textContent = sym.name || "(unnamed)";
-      const where = document.createElement("span");
-      where.className = "graph-sym-lines";
-      where.textContent = sym.line_start ? sym.line_start + "–" + sym.line_end : "";
-      row.append(kind, name, where);
-      const links = Array.isArray(sym.links) ? sym.links : [];
-      row.title = (sym.fqn || sym.name || "") + " · " + (sym.calls_out || 0) + " out · " + (sym.calls_in || 0) + " in";
+      row.setAttribute("aria-expanded", String(open));
+      row.append(
+        UI.el("span", "graph-sym-kind", mapKind(sym.kind)),
+        UI.el("span", "graph-sym-name", sym.name || i18n("map.unnamed")),
+        UI.el("span", "graph-sym-lines", sym.line_start ? sym.line_start + "–" + sym.line_end : "")
+      );
+      row.title = (sym.fqn || sym.name || "") + " · " + i18n("graph.row.out_in", { out: sym.calls_out || 0, in: sym.calls_in || 0 });
       row.addEventListener("click", () => {
-        graphOpenSymbol = graphOpenSymbol === i ? -1 : i;
+        st.symbol = open ? -1 : i;
         renderGraphSide();
       });
       fns.appendChild(row);
-      if (graphOpenSymbol === i) {
-        // Which rules style this element, which elements this rule styles,
-        // what this function reaches — before the source.
-        for (const l of links) graphSymbolLinkRow(fns, l);
-        const pre = document.createElement("pre");
-        pre.className = "graph-code";
-        // textContent: this is source off the disk, never markup.
-        pre.textContent = sym.preview || "(no source to show)";
-        fns.appendChild(pre);
-        if (sym.truncated) {
-          const shown = (sym.preview || "").split("\n").length;
-          const whole = Number(sym.line_end) - Number(sym.line_start) + 1;
-          graphEl(fns, "graph-code-note", "first " + shown + " of " + whole + " lines");
-        }
+      if (!open) return;
+      // Which rules style this element, which elements this rule styles, what
+      // this function reaches: before the source.
+      for (const l of Array.isArray(sym.links) ? sym.links : []) graphSymbolLinkRow(fns, l);
+      if (!sym.preview) return say(i18n(sym.stale ? "map.symbol_stale" : "map.symbol_no_text"));
+      const pre = UI.el("pre", "graph-code");
+      pre.textContent = sym.preview; // source off the disk, never markup
+      fns.appendChild(pre);
+      if (sym.truncated) {
+        const whole = Number(sym.line_end) - Number(sym.line_start) + 1;
+        graphEl(fns, "graph-code-note", i18n("map.symbol_part", { n: sym.preview.split("\n").length, of: whole }));
       }
     });
   }
@@ -1311,7 +750,7 @@
         if (!graphCheckOpen) toggleGraphCheck();
         else if (!graphCheckReport()) void runGraphCheck();
       }
-      void loadGraph(false);
-      scheduleGraphDraw();
+      showMap();
     },
+    holdsEscape: () => mapTakesEscape(document.activeElement),
   });
