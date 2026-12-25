@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/orchestra/orchestra/patch/fsutil"
 )
@@ -52,13 +53,16 @@ func (s *Store) moment(name, path string) {
 }
 
 // Names of the files of one replacement in asideDir. A core that finds one
-// knows from it which file of which rewind it belongs to.
+// knows from it which file of which rewind it belongs to. The random part makes
+// them the names of this one replacement: a file that had to stay there is not
+// in the way of the next. The two of one replacement share it; names without it
+// are of an earlier form.
 const (
 	partNew = "new" // what is to be put in the project
 	partOld = "old" // what was taken from it
 )
 
-var asideName = regexp.MustCompile(`^([^~]+)~(rw-[a-z2-7]{26})~([0-9]+)~([ru])~(new|old)$`)
+var asideName = regexp.MustCompile(`^([^~]+)~(rw-[a-z2-7]{26})~([0-9]+)~([ru])(?:~([a-z2-7]{26}))?~(new|old)$`)
 
 // replacing is one file on its way from one version to another.
 type replacing struct {
@@ -67,6 +71,7 @@ type replacing struct {
 	rewind   string // its id
 	n        int    // the file's place in rewind.Items
 	undo     bool
+	token    string // the random part of its names in asideDir
 	path     string
 	abs      string
 	from, to State
@@ -75,7 +80,7 @@ type replacing struct {
 
 func (s *Store) replacing(sess *chatLog, rw *rewind, n int, undo bool) *replacing {
 	it := rw.Items[n]
-	r := &replacing{s: s, sess: sess, rewind: rw.ID, n: n, undo: undo, path: it.Path, from: it.Now, to: it.Then}
+	r := &replacing{s: s, sess: sess, rewind: rw.ID, n: n, undo: undo, token: strings.ToLower(rand.Text()), path: it.Path, from: it.Now, to: it.Then}
 	if undo {
 		r.from, r.to = it.Then, it.Now
 	}
@@ -86,6 +91,9 @@ func (r *replacing) aside(part string) string {
 	way := "r"
 	if r.undo {
 		way = "u"
+	}
+	if r.token != "" {
+		way += "~" + r.token
 	}
 	return filepath.Join(r.s.dir, asideDir, fmt.Sprintf("%s~%s~%d~%s~%s", r.sess.name, r.rewind, r.n, way, part))
 }
@@ -156,7 +164,7 @@ func (r *replacing) takeAway(check func() error) error {
 		return err
 	}
 	old := r.aside(partOld)
-	err := fsutil.MoveFileIf(r.abs, old, check)
+	err := fsutil.TakeFileIf(r.abs, old, check)
 	if errors.Is(err, fsutil.ErrNoSwap) {
 		return fsutil.RemoveFileIf(r.abs, check)
 	}
@@ -191,6 +199,7 @@ func (r *replacing) put(check func() error, mode uint32) error {
 		prepare |= 0o200
 	}
 	tmp := r.beside()
+	_ = os.Remove(tmp) // of this same rewind, cut before
 	if err := fsutil.NewFile(tmp, body, prepare); err != nil {
 		return err
 	}
@@ -227,10 +236,15 @@ func (r *replacing) put(check func() error, mode uint32) error {
 		return err
 	}
 	s.moment(atDisplaced, r.path)
-	if readOnlyLater {
-		_ = os.Chmod(r.abs, perm)
+	if err := r.look(displaced); err != nil {
+		return err
 	}
-	return r.look(displaced)
+	if readOnlyLater {
+		if now, still := s.readStill(r.abs); still && same(now, r.to) {
+			_ = os.Chmod(r.abs, perm)
+		}
+	}
+	return nil
 }
 
 func always() error { return nil }
@@ -239,12 +253,30 @@ func always() error { return nil }
 // is no longer needed, any other is somebody's and goes back.
 func (r *replacing) look(displaced string) error {
 	now, still := r.s.readStill(displaced)
-	if still && (same(now, r.from) || same(now, r.to)) && r.s.hasBlob(now) {
+	if still && r.needless(now) {
 		// Not deleted, it is found and judged again at the next opening.
 		_ = os.Remove(displaced)
 		return nil
 	}
 	return r.giveBack(displaced)
+}
+
+// needless: one of the two versions of this rewind, and its bytes are in the
+// store or in the project. A person may have saved the very same: without the
+// bytes elsewhere it is not deleted.
+func (r *replacing) needless(now State) bool {
+	if !same(now, r.from) && !same(now, r.to) {
+		return false
+	}
+	if _, err := r.s.readBlob(now.Hash); err == nil {
+		return true
+	}
+	abs, ok := r.s.sameFile(r.path)
+	if !ok {
+		return false
+	}
+	there, still := r.s.readStill(abs)
+	return still && !there.Absent && same(there, now)
 }
 
 // giveBack puts a displaced file back where it was: errChanged. Should the
@@ -287,11 +319,13 @@ func (r *replacing) giveBack(displaced string) error {
 		}
 		got, _ := s.readState(next)
 		switch {
-		case same(got, there) && ours:
+		case same(got, there) && ours && r.needless(got):
 			_ = os.Remove(next)
 			return errChanged
 		case same(got, there):
-			return r.keepText(next) // an earlier text, and the later one is back
+			// An earlier text, or bytes that are nowhere else, and the later
+			// one is back.
+			return r.keepText(next)
 		}
 		// Saved between the look and the swap: that one is the latest.
 		displaced, there, ours = next, mine, false
@@ -308,34 +342,87 @@ func (r *replacing) keepText(file string) error {
 	if dir, err := s.ownFolder(savedDir, folder); err == nil {
 		if to := filepath.Join(dir, filepath.Base(r.abs)); os.Rename(file, to) == nil {
 			at = to
+		} else {
+			_ = os.Remove(dir)
 		}
 	}
 	if rel, err := filepath.Rel(s.real, at); err == nil {
 		at = filepath.ToSlash(rel)
 	}
 	r.saved = at
-	_ = s.log(r.sess, entry{Kind: kindSaved, RewindID: r.rewind, Path: r.path, Text: at}, true)
+	if !r.sess.keptAt(at) {
+		_ = s.log(r.sess, entry{Kind: kindSaved, RewindID: r.rewind, Path: r.path, Text: at, At: time.Now().UTC()}, true)
+	}
 	return errKept
 }
 
-func savedKey(rewind, path string) string { return rewind + "\x00" + pathKey(path) }
+// SavedText is a text of a file that could not go back to it, because the file
+// held a newer one.
+type SavedText struct {
+	Path string    // of the file
+	At   string    // where the text is, from the project's root
+	Time time.Time // when it was put there
+}
+
+type savedText struct {
+	SavedText
+	rewind string
+}
+
+// SavedTexts are all the texts kept in this chat that are still there, the
+// earliest first. Of one file there may be several.
+func (s *Store) SavedTexts(session string) ([]SavedText, error) {
+	defer s.enter(false)()
+	sess, err := s.load(session)
+	var out []SavedText
+	for _, one := range sess.saved {
+		// One that waited in asideDir and got its place in savedDir later was
+		// written down twice, and is only at the second.
+		if !filepath.IsLocal(filepath.FromSlash(one.At)) {
+			continue
+		}
+		if fi, err := os.Lstat(filepath.Join(s.real, filepath.FromSlash(one.At))); err == nil && !fi.IsDir() {
+			out = append(out, one.SavedText)
+		}
+	}
+	return out, err
+}
+
+// keptAt: the file at this place is a text that was kept.
+func (sess *chatLog) keptAt(at string) bool {
+	return slices.ContainsFunc(sess.saved, func(one savedText) bool { return one.At == at })
+}
 
 // withSaved adds to a file that was left alone where a text of it is kept, if
-// this rewind had to keep one.
+// this rewind had to keep one: the last of them.
 func (sess *chatLog) withSaved(it Item, rewind string) Item {
-	if at := sess.saved[savedKey(rewind, it.Path)]; at != "" && it.Verdict != VerdictRestore && it.Verdict != VerdictSame {
-		it.Verdict, it.Reason, it.Saved = VerdictChanged, reasonKept, at
+	if it.Verdict == VerdictRestore || it.Verdict == VerdictSame {
+		return it
+	}
+	for _, one := range slices.Backward(sess.saved) {
+		if one.rewind == rewind && pathKey(one.Path) == pathKey(it.Path) {
+			it.Verdict, it.Reason, it.Saved = VerdictChanged, reasonKept, one.At
+			break
+		}
 	}
 	return it
 }
 
 // settleAside ends the replacements of a chat that a core left in the middle:
 // what it had displaced goes back or is dropped, and what it had prepared is
-// deleted. What belongs to no known rewind is left where it is.
-func (s *Store) settleAside(sess *chatLog) {
+// deleted. What belongs to no known rewind is left where it is. waiting are the
+// rewinds a file of which is still in the store afterwards, as when another
+// program holds it.
+//
+// It is called before anything makes the leftovers harder to judge: before an
+// undo is closed, and before bodies or a journal are deleted.
+func (s *Store) settleAside(sess *chatLog) (waiting map[string]bool) {
+	if s.locked != nil {
+		return nil
+	}
 	for _, rw := range sess.rewinds {
-		if rw.closed || rw.undone {
-			continue
+		if rw.closed || rw.undone || rw.done && !rw.undoing {
+			continue // nothing was cut in it
 		}
 		for n := range rw.Items {
 			r := s.replacing(sess, rw, n, false)
@@ -347,59 +434,85 @@ func (s *Store) settleAside(sess *chatLog) {
 	}
 	dir, err := s.own(ownDir, asideDir)
 	if err != nil {
-		return
+		return nil
 	}
-	entries, err := os.ReadDir(dir)
+	entries, err := os.ReadDir(dir) // a link too: it was in the place of a file
 	if err != nil {
-		return
+		return nil
 	}
+	waiting = map[string]bool{}
 	done := map[string]bool{}
 	for _, e := range entries {
 		m := asideName.FindStringSubmatch(e.Name())
-		if m == nil || m[1] != sess.name || done[strings.Join(m[2:5], "~")] {
+		if m == nil || m[1] != sess.name {
 			continue
 		}
-		done[strings.Join(m[2:5], "~")] = true
-		i := slices.IndexFunc(sess.rewinds, func(rw *rewind) bool { return rw.ID == m[2] })
+		one := strings.Join(m[2:6], "~")
+		if done[one] {
+			continue
+		}
+		done[one] = true
+		i := sess.rewindAt(m[2])
 		n, err := strconv.Atoi(m[3])
 		if i < 0 || err != nil || n >= len(sess.rewinds[i].Items) {
 			continue
 		}
-		s.replacing(sess, sess.rewinds[i], n, m[4] == "u").settle()
+		rw := sess.rewinds[i]
+		r := s.replacing(sess, rw, n, m[4] == "u")
+		r.token = m[5]
+		if r.settle(rw.closed || rw.undone || rw.done && !r.undo) {
+			waiting[rw.ID] = true
+		}
 	}
+	return waiting
 }
 
-func (r *replacing) settle() {
+// settle judges what is left of one replacement. over: the rewind, or its undo,
+// was finished after it. Then the project has gone on, and nothing is put into
+// it, but for a file that a swap cut in half took away. waits: a file is still
+// there, and is not one that is kept there.
+func (r *replacing) settle(over bool) (waits bool) {
 	fresh, old := r.aside(partNew), r.aside(partOld)
 	there := func(file string) bool {
 		_, err := os.Lstat(file)
 		return err == nil
 	}
+	kept := func(file string) bool {
+		rel, err := filepath.Rel(r.s.real, file)
+		return err == nil && r.sess.keptAt(filepath.ToSlash(rel))
+	}
 	abs, ok := r.s.sameFile(r.path)
 	r.abs = abs
 	if !ok {
-		// Its folder leads elsewhere now. What is the store's own goes, the
-		// rest cannot go back.
+		// Its folder leads elsewhere now, and nothing can go back.
 		r.abs = filepath.Join(r.s.real, filepath.FromSlash(r.path))
 	}
 	for _, file := range []string{old, fresh} {
 		if !there(file) {
 			continue
 		}
-		now, _ := r.s.readState(file)
-		known := same(now, r.from) || same(now, r.to)
+		if kept(file) {
+			_ = r.keepText(file) // there may be room for it in savedDir now
+			continue
+		}
+		if ok && file == old && !r.to.Absent && there(fresh) && !there(r.abs) &&
+			fsutil.MoveFileIf(old, r.abs, always) == nil {
+			continue // the system had stopped between the two halves of a swap
+		}
+		now, still := r.s.readStill(file)
 		switch {
-		case !ok && !known:
-			_ = r.keepText(file)
-		case !ok:
-			_ = os.Remove(file)
-		case file == old && !r.to.Absent && there(fresh) && !there(r.abs):
-			// The system stopped between the two halves of a swap.
-			if fsutil.MoveFileIf(old, r.abs, always) != nil {
-				_ = r.look(old)
-			}
-		default:
+		case !still || now.Why == whyUnreadable:
+			// Somebody holds it: whose it is shows the next time.
+		case ok && !over:
 			_ = r.look(file)
+		case r.needless(now):
+			_ = os.Remove(file)
+		default:
+			_ = r.keepText(file)
 		}
 	}
+	for _, file := range []string{old, fresh} {
+		waits = waits || there(file) && !kept(file)
+	}
+	return waits
 }

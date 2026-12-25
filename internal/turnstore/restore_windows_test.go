@@ -206,3 +206,39 @@ func TestRestore_KeepsAccessRights(t *testing.T) {
 		t.Errorf("attributes %x, %v", attrs, err)
 	}
 }
+
+// The displaced file cannot be deleted for a moment: a scanner holds it. The
+// chat goes on, the journal is cleaned, the project is opened again.
+func TestOpen_FileThatWasHeldDoesNotComeBack(t *testing.T) {
+	for _, kind := range []string{"replaced", "made"} {
+		p, pl := late(t, kind)
+		var held *os.File
+		p.at = func(at, _ string) {
+			if at == atDisplaced {
+				held = openHeld(t, p.asideFiles()[0])
+			}
+		}
+		if res := p.restore(pl, "talk"); len(res.Restored) != 1 {
+			t.Fatalf("%+v", res)
+		}
+		p.at = nil
+		if err := p.CloseUndo("chat"); err != nil {
+			t.Fatal(err)
+		}
+		if err := p.Prune(map[string]bool{"chat": true}); err != nil {
+			t.Fatal(err)
+		}
+		_ = held.Close()
+		p.reopen(Limits{})
+		if kind == "made" {
+			p.wantGone("a")
+			p.clean()
+		} else {
+			p.want("a", "A")
+			p.clean("a")
+		}
+		if saved := p.savedTexts(); len(saved) != 0 {
+			t.Errorf("%s: saved %q", kind, saved)
+		}
+	}
+}

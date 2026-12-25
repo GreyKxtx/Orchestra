@@ -26,10 +26,16 @@ const (
 	ownFile
 )
 
-// own is the path of a folder or a file of the store. Everything the store
-// opens, writes or deletes for itself goes through here: no part of the path,
+// own is the path of a folder or a file of the store. The store asks for it
+// before it opens, writes or deletes something of its own: no part of the path,
 // from .orchestra down, may be a link or a junction, wherever it leads, and
 // what is there already must be of its kind. A part that is not there is fine.
+//
+// The files in asideDir and savedDir are the exception: only their folder is
+// asked for, once for each replacement or settling, and the names in it are
+// then used as they are. A link in the place of such a file is moved or deleted
+// itself, never what it leads to, and is not read; a folder that became a link
+// in the middle of one replacement would not be noticed.
 //
 // Each part is looked at each time. What is above .orchestra is the project's
 // real root, which checkRoot looks at once each time the store is taken.

@@ -58,6 +58,7 @@ type entry struct {
 	RewindID string      `json:"rewind_id,omitempty"`
 	Paths    []string    `json:"paths,omitempty"`
 	Result   *Result     `json:"result,omitempty"`
+	At       time.Time   `json:"at,omitzero"`
 }
 
 type record struct {
@@ -94,11 +95,11 @@ type chatLog struct {
 	notes     map[string]Origin
 	outside   []outside
 	rewinds   []*rewind
-	saved     map[string]string // by savedKey
+	saved     []savedText // in the order they were kept
 }
 
 func newChatLog(name string) *chatLog {
-	return &chatLog{name: name, intents: map[int64][]*record{}, starts: map[string]start{}, notes: map[string]Origin{}, saved: map[string]string{}}
+	return &chatLog{name: name, intents: map[int64][]*record{}, starts: map[string]start{}, notes: map[string]Origin{}}
 }
 
 // load is the chat's log as it is now. The session is never nil: what could
@@ -218,10 +219,10 @@ func (sess *chatLog) apply(e entry) {
 	case kindOutside:
 		sess.outside = append(sess.outside, outside{e.Turn, e.What, e.Text})
 	case kindSaved:
-		sess.saved[savedKey(e.RewindID, e.Path)] = e.Text
+		sess.saved = append(sess.saved, savedText{SavedText{Path: e.Path, At: e.Text, Time: e.At}, e.RewindID})
 	case kindGap:
 		sess.gapAt = sess.line
-	case kindRewind, kindRewound, kindUndone, kindClosed:
+	case kindRewind, kindRewound, kindUndoing, kindUndone, kindClosed:
 		sess.applyRewind(e)
 	}
 }

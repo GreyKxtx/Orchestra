@@ -31,6 +31,7 @@ type Result struct {
 const (
 	kindRewind  = "rewind"  // about to begin, with all it takes to finish or undo
 	kindRewound = "rewound" // finished; Paths are where the files are what they were
+	kindUndoing = "undoing" // its undo is about to begin
 	kindUndone  = "undone"  // Result is what the undo did
 	kindClosed  = "closed"  // the undo is over; Paths as in kindRewound
 )
@@ -45,6 +46,7 @@ type rewind struct {
 	Conversation string       `json:"conversation"`
 
 	done, undone, closed bool
+	undoing              bool            // begun, and not finished unless undone
 	paths                map[string]bool // by pathKey
 	result               Result          // of the undo
 }
@@ -88,6 +90,8 @@ func (sess *chatLog) applyRewind(e entry) {
 		for _, p := range e.Paths {
 			rw.paths[pathKey(p)] = true
 		}
+	case kindUndoing:
+		rw.undoing = true
 	case kindUndone:
 		sess.closeUndone()
 		rw.undone = true
@@ -416,6 +420,11 @@ func (s *Store) Undo(ctx context.Context, session, id string) (Result, []byte, e
 		return Result{}, nil, err
 	}
 	s.settleAside(sess)
+	if !rw.undoing {
+		if err := s.writeAndApply(sess, entry{Kind: kindUndoing, RewindID: id}); err != nil {
+			return Result{}, nil, err // nothing was touched
+		}
+	}
 	res := Result{ID: id}
 	for n, it := range rw.Items {
 		if it.Same || rw.done && !rw.paths[pathKey(it.Path)] {
@@ -474,6 +483,7 @@ func (s *Store) CloseUndo(session string) error {
 	if err != nil {
 		return err
 	}
+	s.settleAside(sess)
 	for _, rw := range sess.rewinds {
 		if !rw.closed {
 			err = errors.Join(err, s.log(sess, entry{Kind: kindClosed, RewindID: rw.ID, Paths: s.inPlace(rw)}, false))

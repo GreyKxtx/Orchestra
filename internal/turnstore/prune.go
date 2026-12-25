@@ -7,10 +7,21 @@ import (
 )
 
 // DropSession forgets a chat's journal. Its bodies go with the next Prune:
-// another chat may name them.
+// another chat may name them. A file of the project that waits in the store is
+// settled first; while it cannot be, the journal stays and the error says so.
 func (s *Store) DropSession(session string) error {
 	defer s.enter(false)()
-	name := dirName(session)
+	return s.forget(dirName(session))
+}
+
+func (s *Store) forget(name string) error {
+	sess := s.sessions[name]
+	if sess == nil {
+		sess = newChatLog(name)
+	}
+	if s.refresh(sess) == nil && len(s.settleAside(sess)) > 0 {
+		return fmt.Errorf("the journal %s is still needed: a file of a rewind is in use", name)
+	}
 	delete(s.sessions, name)
 	return s.dropDir(name)
 }
@@ -26,31 +37,45 @@ func (s *Store) Prune(keep map[string]bool) error {
 			names[dirName(id)] = true
 		}
 	}
-	for name := range s.sessions {
-		if !names[name] {
-			delete(s.sessions, name)
-		}
-	}
 	dirs, err := s.sessionDirs()
 	if err != nil {
 		return err
 	}
-	used := map[string]bool{}
-	for _, sess := range s.sessions {
-		sess.bodies(used)
-	}
 	var failed error
 	for _, name := range dirs {
 		if !names[name] {
-			failed = errors.Join(failed, s.dropDir(name))
+			failed = errors.Join(failed, s.forget(name))
+		}
+	}
+	used := map[string]bool{}
+	for name, sess := range s.sessions {
+		if !names[name] {
+			delete(s.sessions, name) // it has no folder, or could not be dropped
+			continue
+		}
+		sess.bodies(used, nil)
+	}
+	for _, name := range dirs {
+		if !names[name] {
 			continue
 		}
 		sess := newChatLog(name)
-		failed = errors.Join(failed, s.refresh(sess))
+		err := s.refresh(sess)
+		failed = errors.Join(failed, err)
+		var waiting map[string]bool
+		if err == nil {
+			// Through the one this process writes with, if there is one: it may
+			// have lines to write yet.
+			own := s.sessions[name]
+			if own == nil || s.refresh(own) != nil {
+				own = sess
+			}
+			waiting = s.settleAside(own)
+		}
 		if sess.damagedAt > 0 {
 			failed = errors.Join(failed, fmt.Errorf("the journal %s has a damaged line", name))
 		}
-		sess.bodies(used)
+		sess.bodies(used, waiting)
 	}
 	failed = errors.Join(failed, s.dropMarkers(names))
 	if failed != nil {
@@ -62,6 +87,12 @@ func (s *Store) Prune(keep map[string]bool) error {
 // dropMarkers deletes the markers of the chats names does not hold: one whose
 // first line could not be written has no folder.
 func (s *Store) dropMarkers(names map[string]bool) error {
+	if s.locked != nil {
+		if errors.Is(s.locked, errNoJournal) {
+			return nil
+		}
+		return s.locked
+	}
 	entries, err := s.ownEntries(gapsDir, markerName)
 	if err != nil {
 		return err
@@ -126,8 +157,9 @@ func (s *Store) dropBodies(used map[string]bool) error {
 	return failed
 }
 
-// bodies adds the bodies this chat names to used.
-func (sess *chatLog) bodies(used map[string]bool) {
+// bodies adds the bodies this chat names to used. A rewind that is over needs
+// its files' no more, unless a file of it is waiting to be judged by them.
+func (sess *chatLog) bodies(used, waiting map[string]bool) {
 	for _, r := range sess.records {
 		if r.Before.Kept {
 			used[r.Before.Hash] = true
@@ -137,15 +169,14 @@ func (sess *chatLog) bodies(used map[string]bool) {
 		used[st.pending] = true
 	}
 	for _, rw := range sess.rewinds {
-		if rw.closed {
-			continue
+		if !rw.closed {
+			used[rw.Conversation] = true
 		}
-		used[rw.Conversation] = true
-		if rw.undone {
-			continue // its files are back, only the conversation is asked for again
-		}
-		for _, it := range rw.Items {
-			used[it.Now.Hash], used[it.Then.Hash] = true, true
+		// Undone, only the conversation is asked for again.
+		if rw.live() || waiting[rw.ID] {
+			for _, it := range rw.Items {
+				used[it.Now.Hash], used[it.Then.Hash] = true, true
+			}
 		}
 	}
 }
