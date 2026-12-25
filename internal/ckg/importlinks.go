@@ -17,9 +17,11 @@ import (
 type ImportState string
 
 const (
-	ImportLinked     ImportState = "linked"
-	ImportExternal   ImportState = "external"   // somebody else's library
-	ImportUnresolved ImportState = "unresolved" // meant for this project, not found in it
+	ImportLinked   ImportState = "linked"
+	ImportExternal ImportState = "external" // somebody else's library
+	// ImportUnresolved is meant for this project and not found in it, or may be
+	// for anything: a script's require(name), by its text in Raw.
+	ImportUnresolved ImportState = "unresolved"
 )
 
 // ImportLink is an import with where it leads.
@@ -126,6 +128,10 @@ func (r *importResolver) resolve(l *ImportLink) bool {
 	case "python":
 		l.Target, l.State = r.pythonTarget(l.File, l.Raw, l.Name)
 	default:
+		if onlyRunningTells(l.Raw) {
+			l.State = ImportUnresolved
+			return true
+		}
 		if isAsset(l.Raw) {
 			return false
 		}

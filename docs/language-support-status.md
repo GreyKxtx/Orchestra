@@ -33,7 +33,7 @@ Two independent subsystems: **CKG** (code graph / parser) and **OTel Instrumenta
 - Complexity scoring (`countComplexity`) is available for all supported languages
 - Every query is compiled against its grammar in a test (`TestQueries_CompileAgainstTheirGrammars`), and `TestParseSource_Languages` holds what each language's parser must find
 - A call is linked only within its language family (JS/JSX/TS/TSX/HTML, C/C++, Java/Kotlin/Scala, every other language alone), the nearest symbol first; an ambiguous name stays unlinked
-- Not indexed: `.mjs`, `.cjs`, `.mts` and `.cts` files, files over 512 KB, and what `.gitignore` or `.orchestraignore` names. JS/TS imports are kept as written and do not point at a file yet
+- `.mjs` and `.cjs` are read as JavaScript. Not indexed: `.mts` and `.cts` files, files over 512 KB, and what `.gitignore` or `.orchestraignore` names. JS/TS imports are kept as written and do not point at a file yet
 
 ---
 

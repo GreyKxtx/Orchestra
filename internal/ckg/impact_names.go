@@ -281,7 +281,7 @@ func (w *impactWalk) importersOf(file string) map[string]int {
 }
 
 var (
-	reExports       = regexp.MustCompile(`(?m)^\s*export\s*(?:type\s*)?[*{]|\bmodule\.exports\b`)
+	reExports       = regexp.MustCompile(`(?m)^\s*export\s*(?:(?:type\s*)?[*{]|import\b)|\bmodule\.exports\b`)
 	renamesExports  = regexp.MustCompile(`(?m)^\s*export\s*(?:type\s*)?\{[^}]*\sas\s`)
 	exportsUnnamed  = regexp.MustCompile(`(?m)^\s*export\s+(?:default\b|=)|\bas\s+default\b|\bmodule\.exports\s*=`)
 	importsAllNames = regexp.MustCompile(`(?m)^\s*from\s+\S+\s+import\s+\*`)
@@ -581,7 +581,7 @@ func (w *impactWalk) ask(file, name string) {
 
 // usesIn parses a file and returns the different ways it has each of names.
 func (o *Orchestrator) usesIn(ctx context.Context, file string, src []byte, names []string) (map[string][]nameUse, error) {
-	ext := strings.ToLower(path.Ext(file))
+	ext := grammarExt(file)
 	lang := sitterLanguageFor(ext)
 	if lang == nil {
 		return nil, nil

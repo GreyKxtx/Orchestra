@@ -3,6 +3,7 @@ package ckg
 import (
 	"context"
 	"regexp"
+	"slices"
 	"strings"
 
 	sitter "github.com/smacker/go-tree-sitter"
@@ -22,8 +23,9 @@ import (
 // elements: a utility-class component (Tailwind) would otherwise add a symbol
 // per utility, none of them styled by anything the graph can see.
 
-// isJSXHost reports the files whose JSX may carry className.
-func isJSXHost(ext string) bool {
+// isScript reports TypeScript and JavaScript, by an extension of grammarExt.
+// The JSX of any of these files may carry className.
+func isScript(ext string) bool {
 	switch ext {
 	case ".jsx", ".tsx", ".js", ".ts":
 		return true
@@ -40,27 +42,20 @@ var (
 func jsxStyleLinks(ctx context.Context, fc *fileCtx, root *sitter.Node, fileFQN string) ([]Node, []Edge) {
 	var sheets []string
 	var rules []cssRule
-	walkTree(root, func(n *sitter.Node) {
-		if n.Type() != "import_statement" {
-			return
-		}
-		src := n.ChildByFieldName("source")
-		if src == nil {
-			return
-		}
-		spec := unquoteJS(src.Content(fc.src))
+	for _, i := range fc.imports {
+		spec := i.Raw
 		if !strings.HasSuffix(strings.ToLower(spec), ".css") || !strings.HasPrefix(spec, ".") && !strings.HasPrefix(spec, "/") {
-			return // a package's stylesheet is not the workspace's
+			continue // a package's stylesheet is not the workspace's
 		}
 		r, abs := localRef(fc.rootDir, fc.filePath, spec)
-		if r == "" {
-			return
+		if r == "" || slices.Contains(sheets, r) {
+			continue
 		}
 		sheets = append(sheets, r)
 		if data, err := readSheet(ctx, fc.rootDir, r, abs); err == nil {
 			rules = append(rules, cssRules(ctx, r, data, 0)...)
 		}
-	})
+	}
 	if len(sheets) == 0 {
 		return nil, nil
 	}

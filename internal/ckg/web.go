@@ -473,6 +473,7 @@ func parsePageScript(ctx context.Context, rootDir, filePath, rel string, src []b
 	// ext ".js" picks the JavaScript queries; filePath keeps the page's name
 	// in every FQN.
 	fc := &fileCtx{ext: ".js", rootDir: rootDir, filePath: filePath, src: src, lang: lang}
+	fc.imports = importsOf(fc, root)
 	all, edges, _, err := parseGenericFile(ctx, fc, root)
 	if err != nil {
 		return nil, nil

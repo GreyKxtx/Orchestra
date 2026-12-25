@@ -24,6 +24,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **What was not looked at is not called good.** Build, tests, duplicates, security and fragile places say "not checked" for now.
 - **The model sees the same list** through the `project_check` tool.
 - **The code graph follows imports in TypeScript, JavaScript and Python**, not in Go alone.
+- **More ways to import are seen in TypeScript and JavaScript**: ``import(`./x`)``, a comment inside `import(…)` or `require(…)`, `import x = require("./x")`, and `.mjs` and `.cjs` files. `require(name)` and the like, whose target only running the code tells, count as imports that lead nowhere known. The graph reads every file once more.
 
 ### Fixed — workspace trust, API keys and what a command may do (2026-12)
 

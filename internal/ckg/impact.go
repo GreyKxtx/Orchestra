@@ -666,7 +666,7 @@ var codeNotParsed = map[string]string{
 	".ps1": "powershell", ".sql": "sql", ".proto": "protobuf", ".graphql": "graphql", ".gql": "graphql", ".zig": "zig",
 	".m": "objective-c", ".mm": "objective-c", ".r": "r", ".jl": "julia", ".hs": "haskell", ".clj": "clojure", ".erl": "erlang",
 	".fs": "fsharp", ".vb": "vb", ".pl": "perl", ".scss": "scss", ".sass": "sass", ".less": "less",
-	".mts": "typescript", ".cts": "typescript", ".mjs": "javascript", ".cjs": "javascript",
+	".mts": "typescript", ".cts": "typescript",
 }
 
 // unparsed takes a change to a file whose uses cannot be followed.
@@ -715,7 +715,7 @@ func diffOutside(was, is []outsideText) (line int, differ bool) {
 // syntaxOf takes a version of a file apart, under the names the graph has for
 // its symbols; nil when the graph follows no calls in such files.
 func (o *Orchestrator) syntaxOf(ctx context.Context, rel string, src []byte) (*fileSyntax, error) {
-	ext := strings.ToLower(path.Ext(rel))
+	ext := grammarExt(rel)
 	lang := sitterLanguageFor(ext)
 	if lang == nil || len(callQueriesFor(ext)) == 0 {
 		return nil, nil
