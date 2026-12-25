@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"sync"
 
+	"github.com/orchestra/orchestra/internal/config"
 	"github.com/orchestra/orchestra/internal/memory"
 	"github.com/orchestra/orchestra/internal/tools/fs"
 	"github.com/orchestra/orchestra/patch/ops"
@@ -31,6 +32,7 @@ type Turn struct {
 	sessionID              string
 	memoryCfg              memory.Config
 	deptLessonWrites       int
+	mayEmbed               func(config.EmbedConfig) bool
 }
 
 // TurnOptions says how a turn runs.
@@ -135,9 +137,11 @@ func (r *Runner) liveTurns() []*Turn {
 // Begin readies a session's turn for one message: the edits the user has not
 // settled yet are carried into it — the model works on top of them, and only
 // what it changes becomes the turn's own (fs.Overlay.CarryStaged) — and the
-// apply flag and the memory context are set for this one. End puts the flags
-// back once the message is answered.
-func (t *Turn) Begin(apply bool, sessionID string, cfg memory.Config) {
+// apply flag and the memory context are set for this one. mayEmbed says whether
+// a service may be sent the message's words to embed (Runner.embedFor), nil for
+// yes; it stays until the next Begin, for what still runs after End. End puts
+// the flags back once the message is answered.
+func (t *Turn) Begin(apply bool, sessionID string, cfg memory.Config, mayEmbed func(config.EmbedConfig) bool) {
 	if t == nil {
 		return
 	}
@@ -147,6 +151,7 @@ func (t *Turn) Begin(apply bool, sessionID string, cfg memory.Config) {
 	t.allowExecDespiteDryRun = apply
 	t.sessionID = sessionID
 	t.memoryCfg = cfg
+	t.mayEmbed = mayEmbed
 	t.deptLessonWrites = 0
 	t.mu.Unlock()
 	t.overlay.SetCommitsToDisk(apply)
@@ -284,6 +289,16 @@ func (t *Turn) MemoryConfig() memory.Config {
 	t.mu.RLock()
 	defer t.mu.RUnlock()
 	return t.memoryCfg
+}
+
+// embedGate is what Begin was given for the embedding service.
+func (t *Turn) embedGate() func(config.EmbedConfig) bool {
+	if t == nil {
+		return nil
+	}
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+	return t.mayEmbed
 }
 
 // SetMemoryContext names the session and the memory configuration.

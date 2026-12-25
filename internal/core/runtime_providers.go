@@ -78,7 +78,7 @@ func (c *Core) RuntimeListProviders(ctx context.Context, params RuntimeListProvi
 			Active:       strings.EqualFold(key, active),
 			Ready:        ready,
 			Configured:   configured,
-			APIKeySet:    strings.TrimSpace(llmCfg.APIKey) != "",
+			APIKeySet:    config.HasKey(llmCfg),
 			NeedsKey:     llm.KeyRequired(cat, displayBase),
 			Named:        named,
 			Custom:       custom,
@@ -180,15 +180,7 @@ func (c *Core) listModelsForProvider(ctx context.Context, key string) ([]Runtime
 	if err != nil {
 		return nil, err
 	}
-	out := make([]RuntimeModelEntry, 0, len(remote))
-	for _, m := range remote {
-		id := strings.TrimSpace(m.ID)
-		if id == "" {
-			continue
-		}
-		out = append(out, RuntimeModelEntry{ID: id, OwnedBy: m.OwnedBy, ContextTokens: m.ContextTokens()})
-	}
-	return out, nil
+	return modelEntries(remote, llmCfg.APIBase), nil
 }
 
 // normaliseAPIBase reduces an endpoint to what identifies the service: case
@@ -232,7 +224,7 @@ func providerSavedInConfig(c *config.ProjectConfig, key string, cat llm.CatalogE
 	if _, ok := c.FindProvider(key); ok {
 		return true
 	}
-	if cat.NeedsKey && strings.TrimSpace(llmCfg.APIKey) != "" {
+	if cat.NeedsKey && config.HasKey(llmCfg) {
 		return true
 	}
 	if cat.Local {

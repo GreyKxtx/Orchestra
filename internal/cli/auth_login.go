@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/orchestra/orchestra/internal/authstore"
+	"github.com/orchestra/orchestra/internal/config"
 	"github.com/orchestra/orchestra/internal/llmauth"
 	"github.com/orchestra/orchestra/llm"
 	"github.com/spf13/cobra"
@@ -112,7 +113,7 @@ func authStatusLine(name string, cfg llm.LLMConfig) string {
 	if cfg.Auth != nil && cfg.Auth.OAuth != nil {
 		return oauthStatus(loginName(name, cfg), *cfg.Auth.OAuth)
 	}
-	if strings.TrimSpace(cfg.APIKey) == "" {
+	if !config.HasKey(cfg) {
 		return "no credential configured"
 	}
 	return "key=" + redactKey(cfg.APIKey)

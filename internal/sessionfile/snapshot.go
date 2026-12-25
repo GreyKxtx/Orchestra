@@ -38,9 +38,12 @@ type Snapshot struct {
 	Todos         []TodoItem    `json:"todos,omitempty"`
 	PlanPath      string        `json:"plan_path,omitempty"`
 	UIMessages    []UIMessage   `json:"ui_messages"`
-	Profile       string        `json:"profile,omitempty"`
-	ApplyOutput   string        `json:"apply_output,omitempty"`
-	CostUSD       float64       `json:"cost_usd,omitempty"` // session spend (paid providers)
+	// ModelChoice is the model the person chose for this chat, nil for a chat
+	// on the project's. Model above is only what a client last showed.
+	ModelChoice *ModelChoice `json:"model_choice,omitempty"`
+	Profile     string       `json:"profile,omitempty"`
+	ApplyOutput string       `json:"apply_output,omitempty"`
+	CostUSD     float64      `json:"cost_usd,omitempty"` // session spend (paid providers)
 	// MsgCount supports legacy list UIs; equals len(UIMessages) when unset.
 	MsgCount int `json:"msg_count,omitempty"`
 	// ParentID and ForkedFromIndex record where a forked session branched from.
@@ -81,6 +84,21 @@ type Snapshot struct {
 	// shorter, sentinel-free arrays and keep working: they refuse for the
 	// turns they have no entry for.
 	TurnStarts []int `json:"turn_starts,omitempty"`
+}
+
+// ModelChoice is a chat's own model. An empty field follows the project.
+type ModelChoice struct {
+	// Provider is the name the config knows it by. It is empty with a Model
+	// only where the project's own llm: has no name.
+	Provider        string `json:"provider,omitempty"`
+	Model           string `json:"model,omitempty"`
+	ReasoningEffort string `json:"reasoning_effort,omitempty"`
+	// OwnAddress: the config had an address of its own for the provider. Should
+	// that go, the built-in address of the same name is another server.
+	OwnAddress bool `json:"own_address,omitempty"`
+	// Address stands for the address the choice was made for, or the one the
+	// person has given the provider since (config.AddressMark).
+	Address string `json:"address,omitempty"`
 }
 
 // Meta is list-picker metadata without loading full history/ui_messages.

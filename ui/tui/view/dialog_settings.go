@@ -30,7 +30,8 @@ type SettingsDialog struct {
 	provider ProviderEntry
 	model    ModelEntry
 
-	apiKey         string
+	apiKey         string // typed here
+	keySaved       bool   // one is stored: an empty field keeps it
 	temperature    float32
 	maxTokens      int
 	numCtx         int64
@@ -60,7 +61,7 @@ func NewSettingsDialog(provider ProviderEntry, model ModelEntry) *SettingsDialog
 
 // SetInitial seeds settings from an existing preset / config.
 // timeoutS <= 0 leaves the dialog default.
-func (d *SettingsDialog) SetInitial(temperature float32, maxTokens int, numCtx int64, timeoutS int, enableThinking bool, apiKey string) {
+func (d *SettingsDialog) SetInitial(temperature float32, maxTokens int, numCtx int64, timeoutS int, enableThinking, keySaved bool) {
 	if temperature > 0 {
 		d.temperature = temperature
 	}
@@ -74,9 +75,7 @@ func (d *SettingsDialog) SetInitial(temperature float32, maxTokens int, numCtx i
 		d.timeoutS = clampTimeoutS(timeoutS)
 	}
 	d.enableThinking = enableThinking
-	if apiKey != "" {
-		d.apiKey = apiKey
-	}
+	d.keySaved = keySaved
 	d.syncAutoAnswer()
 }
 
@@ -452,6 +451,9 @@ func (d *SettingsDialog) fieldDisplay(kind string, active bool) string {
 		}
 		return "off"
 	case "apikey":
+		if d.apiKey == "" && d.keySaved {
+			return "•••• (saved)"
+		}
 		if d.apiKey == "" {
 			return "(empty)"
 		}

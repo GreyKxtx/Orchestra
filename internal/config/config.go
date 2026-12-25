@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"maps"
 	"net"
 	neturl "net/url"
 	"os"
@@ -629,6 +630,16 @@ type ProjectConfig struct {
 	// extraHeld are the blocks an untrusted workspace has isolated or sends
 	// to an address of its own: they borrow no extra_body either.
 	extraHeld map[string]bool
+	// project is the config a chat's own was made from, and limited what the
+	// files say of the limits a model's own have replaced (chat.go).
+	project *ProjectConfig
+	limited *statedLimits
+	// own is set in the config of a chat whose model the person chose
+	// (chat_helpers.go).
+	own *chatOwn
+	// alone: the blocks take no key from one another or from the user's file
+	// by their address (isolateAll).
+	alone bool
 	// userPatchDir is set when apply.patch_dir is the user's own, from
 	// ~/.orchestra/config.yml.
 	userPatchDir bool
@@ -722,11 +733,20 @@ func (c *ProjectConfig) FindProvider(name string) (LLMConfig, bool) {
 	// Soft inherit: many TUI flows write key only under llm: while providers:
 	// hold api_base/model for orchestra roles on the same endpoint.
 	inherits := sameAsMain || !noBase && NormalizeAPIBase(cfg.APIBase) == NormalizeAPIBase(c.LLM.APIBase)
+	// What llm has from an entry that stands for the provider at another place
+	// is for that place.
+	if inherits && noKey && !noBase && !sameEndpoint(cfg.APIBase, c.LLM.APIBase) &&
+		!strings.EqualFold(c.ActiveEntry(), c.EntryName(c.LLM.Provider)) {
+		inherits = false
+	}
 	inheritsBase := sameAsMain
 	if c.ownEndpoint["providers."+name] {
 		// Only as a pair: llm's key with llm's address.
 		inheritsBase = sameAsMain && noKey && cfg.Auth == nil
 		inherits = sameEndpoint(cfg.APIBase, c.LLM.APIBase) || (noBase && inheritsBase)
+		if noBase && !inheritsBase {
+			cfg.APIBase = llmpkg.DefaultAddress(cfg.Provider, name)
+		}
 	}
 	if noKey && inherits {
 		cfg.APIKey = c.LLM.APIKey
@@ -751,8 +771,9 @@ func (c *ProjectConfig) FindProvider(name string) (LLMConfig, bool) {
 	// Claude or GPT entry left at 4096 and 0.7 by inheritance cut long answers
 	// short and sent a temperature its reasoning models refuse.
 	hosted := llmpkg.IsHostedEndpoint(cfg.Provider, cfg.APIBase)
-	if cfg.MaxTokens <= 0 && c.LLM.MaxTokens > 0 && !hosted {
-		cfg.MaxTokens = c.LLM.MaxTokens
+	maxTokens, extra := c.lendable()
+	if cfg.MaxTokens <= 0 && maxTokens > 0 && !hosted {
+		cfg.MaxTokens = maxTokens
 	}
 	if cfg.Temperature == 0 && c.LLM.Temperature != 0 && !hosted {
 		cfg.Temperature = c.LLM.Temperature
@@ -763,8 +784,8 @@ func (c *ProjectConfig) FindProvider(name string) (LLMConfig, bool) {
 	if strings.TrimSpace(cfg.ToolChoice) == "" && strings.TrimSpace(c.LLM.ToolChoice) != "" {
 		cfg.ToolChoice = c.LLM.ToolChoice
 	}
-	if own := c.ownExtraBody(); len(cfg.ExtraBody) == 0 && len(own) > 0 && !c.extraHeld["providers."+name] {
-		cfg.ExtraBody = inheritedExtraBody(name, cfg, own)
+	if len(cfg.ExtraBody) == 0 && len(extra) > 0 && !c.extraHeld["providers."+name] {
+		cfg.ExtraBody = inheritedExtraBody(name, cfg, extra)
 	}
 	return cfg, true
 }
@@ -804,7 +825,22 @@ func (c *ProjectConfig) LLMRegistry() llmpkg.ProviderRegistry {
 	if c == nil {
 		return llmpkg.ProviderRegistry{}
 	}
-	return llmpkg.NewProviderRegistry(c.LLM, c.Providers)
+	named := maps.Clone(c.Providers)
+	for name, p := range c.Providers {
+		if !c.ownEndpoint["providers."+name] || strings.TrimSpace(p.APIBase) != "" {
+			continue
+		}
+		// The registry gives an entry without an address that of llm. One that
+		// has a credential may not have it there (keepToOwnEndpoint).
+		if p.APIKey == "" && p.Auth == nil && p.TokenSource == nil && len(p.ExtraBody) == 0 {
+			continue
+		}
+		if p.APIBase = llmpkg.DefaultAddress(p.Provider, name); p.APIBase == "" {
+			p.APIKey, p.Auth, p.TokenSource, p.ExtraBody = "", nil, nil, nil
+		}
+		named[name] = p
+	}
+	return llmpkg.NewProviderRegistry(c.LLM, named)
 }
 
 // ResolvedEmbed returns embed settings with credentials inherited from the
@@ -888,14 +924,7 @@ func (c *ProjectConfig) EffectiveMaxPromptBytes() int {
 	if c == nil {
 		return 0
 	}
-	kb := c.Limits.ContextKB
-	if kb <= 0 && c.ContextLimit > 0 {
-		kb = c.ContextLimit
-	}
-	if kb <= 0 {
-		kb = 128
-	}
-	bytes := kb * 1024
+	bytes := c.PromptBytesWithoutWindow()
 	bpt := c.Agent.ResolvedBytesPerContextToken()
 	if bpt <= 0 {
 		bpt = bytesPerContextToken
@@ -917,6 +946,22 @@ func (c *ProjectConfig) EffectiveMaxPromptBytes() int {
 		}
 	}
 	return bytes
+}
+
+// PromptBytesWithoutWindow is the agent's history budget for a model whose
+// window nobody knows: limits.context_kb.
+func (c *ProjectConfig) PromptBytesWithoutWindow() int {
+	if c == nil {
+		return 0
+	}
+	kb := c.Limits.ContextKB
+	if kb <= 0 && c.ContextLimit > 0 {
+		kb = c.ContextLimit
+	}
+	if kb <= 0 {
+		kb = 128
+	}
+	return kb * 1024
 }
 
 // EffectiveCompactThresholdPct resolves the compaction trigger percent,

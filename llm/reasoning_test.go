@@ -1,11 +1,13 @@
 package llm
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -204,5 +206,64 @@ func TestReasoning_AnthropicAdaptiveModelKeepsRoomToAnswer(t *testing.T) {
 		if c.maxTokens != tc.want {
 			t.Errorf("%s with max_tokens %d: sent %d, want %d", tc.model, tc.configured, c.maxTokens, tc.want)
 		}
+	}
+}
+
+// Every effort word a person can choose has to make a request Anthropic takes:
+// where the model is given a number, a budget of 1024 at least, below max_tokens,
+// and max_tokens no more than the model puts out; where it is given a word, one
+// the model knows.
+func TestReasoning_EveryEffortMakesARequestAnthropicTakes(t *testing.T) {
+	budgets := map[string]int{ // max_tokens the model takes at most
+		"claude-opus-4-1": 32000, "claude-opus-4-1-20250805": 32000, "claude-opus-4": 32000,
+		"claude-opus-4-5": 64000, "claude-sonnet-4-5": 64000, "claude-haiku-4-5": 64000,
+	}
+	for _, effort := range ReasoningEfforts {
+		if effortBudgets[effort] < minThinkingBudget {
+			t.Errorf("%s has no thinking budget: %d", effort, effortBudgets[effort])
+		}
+		for model, most := range budgets {
+			for _, configured := range []int{0, 4096, 12000, 31000, 64000} {
+				c := NewAnthropicClient(LLMConfig{APIKey: "k", Model: model, MaxTokens: configured, Reasoning: &ReasoningConfig{Effort: effort}})
+				if c.thinking == nil || c.thinking.Type != "enabled" || c.output != nil {
+					t.Errorf("%s, %s, max_tokens %d: thinking %+v, output %+v; want a budget", model, effort, configured, c.thinking, c.output)
+					continue
+				}
+				if b := c.thinking.BudgetTokens; b < minThinkingBudget || b >= c.maxTokens {
+					t.Errorf("%s, %s, max_tokens %d: a budget of %d in %d", model, effort, configured, b, c.maxTokens)
+				}
+				if c.maxTokens > most && c.maxTokens > configured {
+					t.Errorf("%s, %s, max_tokens %d: raised to %d, the model takes %d", model, effort, configured, c.maxTokens, most)
+				}
+			}
+		}
+		for model, words := range map[string]string{
+			"claude-opus-4-6":   "low medium high max",
+			"claude-sonnet-4-6": "low medium high max",
+			"claude-opus-4-7":   "low medium high xhigh max",
+			"claude-opus-5-5":   "low medium high xhigh max",
+		} {
+			c := NewAnthropicClient(LLMConfig{APIKey: "k", Model: model, Reasoning: &ReasoningConfig{Effort: effort}})
+			if c.output == nil || !slices.Contains(strings.Fields(words), c.output.Effort) {
+				t.Errorf("%s, %s: sent %+v, the model knows %s", model, effort, c.output, words)
+			}
+		}
+	}
+	// More effort is never less thinking, whatever the model leaves room for.
+	for model := range budgets {
+		for _, configured := range []int{0, 4096, 12000, 31000, 64000} {
+			less := 0
+			for _, effort := range ReasoningEfforts {
+				more, _ := anthropicBudget(&ReasoningConfig{Effort: effort}, model, cmp.Or(configured, 4096))
+				if more < less {
+					t.Errorf("%s, max_tokens %d: %s thinks less than the effort below it: %d < %d", model, configured, effort, more, less)
+				}
+				less = more
+			}
+		}
+	}
+	// A budget the person gave is theirs as long as it fits.
+	if b, most := anthropicBudget(&ReasoningConfig{BudgetTokens: 30000}, "claude-opus-4-1", 31000); b != 30000 || most != 31000 {
+		t.Errorf("a budget of 30000 in 31000 became %d in %d", b, most)
 	}
 }

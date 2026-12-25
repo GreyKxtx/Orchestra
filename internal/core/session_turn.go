@@ -41,6 +41,14 @@ type SessionMessageParams struct {
 	// they say; empty leaves the turn to them. (ProtocolVersion 29.)
 	Access string `json:"access,omitempty"`
 
+	// Provider, Model and ReasoningEffort are the chat's own model, from this
+	// turn on: the chat keeps them. An absent one leaves what the chat has, an
+	// empty one takes it away, and the chat follows the project again
+	// (chosenModel). (ProtocolVersion 29.)
+	Provider        *string `json:"provider,omitempty"`
+	Model           *string `json:"model,omitempty"`
+	ReasoningEffort *string `json:"reasoning_effort,omitempty"`
+
 	Apply     bool `json:"apply,omitempty"`
 	Backup    bool `json:"backup,omitempty"`
 	AllowExec bool `json:"allow_exec,omitempty"`
@@ -206,6 +214,7 @@ type sessionTurn struct {
 	// resolve: what the turn is to do, and how much of it by itself.
 	turnInput
 	access permission.Access
+	chosen chosenModel // the chat's own model, with what this message says of it
 
 	// claim and open: the session, and what the turn takes from it.
 	sess          *coresession.Session
@@ -253,6 +262,10 @@ func (t *sessionTurn) resolve(ctx context.Context) error {
 		access = t.recorded.resumedLevel(access)
 	}
 	t.access = access
+	if err := t.chooseModel(); err != nil {
+		return err
+	}
+	c = t.c
 	p := &t.params
 	if access != "" {
 		p.Apply, p.AllowExec = access.Acts(), access.Acts()
@@ -271,6 +284,37 @@ func (t *sessionTurn) resolve(ctx context.Context) error {
 	return err
 }
 
+// chooseModel puts the config of the chat's model into c. It comes before the
+// message is read: whether images go along is the model's to say. The session is
+// not this turn's yet, so chooseAgain looks at what it has once more, and nothing
+// that takes time is done here: session.cancel would not end it (begin).
+func (t *sessionTurn) chooseModel() error {
+	var has sessionfile.ModelChoice
+	if sess, err := t.c.sessions.GetOrLoad(t.c.workspaceRoot, t.params.SessionID); err == nil { // claim reports it
+		sess.Lock()
+		has = sess.ModelChoice()
+		sess.Unlock()
+	}
+	var err error
+	if t.chosen, err = t.c.choose(has, t.params); err != nil {
+		return err
+	}
+	t.c = t.c.chatView(t.chosen)
+	return nil
+}
+
+// chooseAgain is chooseModel for a session that another turn had until claim, if
+// that turn left it another choice. Nobody else changes the choice now.
+func (t *sessionTurn) chooseAgain() (err error) {
+	t.sess.Lock()
+	has := t.sess.ModelChoice()
+	t.sess.Unlock()
+	if has != t.chosen.has {
+		t.chosen, err = t.c.choose(has, t.params)
+	}
+	return err
+}
+
 // claim takes the session's turn lock and finds the session; release gives the
 // lock back.
 func (t *sessionTurn) claim() (release func(), err error) {
@@ -283,6 +327,9 @@ func (t *sessionTurn) claim() (release func(), err error) {
 // idle ends that.
 func (t *sessionTurn) open(ctx context.Context) (idle func(), err error) {
 	sess := t.sess
+	if err := t.chooseAgain(); err != nil {
+		return nil, err
+	}
 	// Prevent concurrent turns on the same session.
 	sess.Lock()
 	defer sess.Unlock()
@@ -300,6 +347,7 @@ func (t *sessionTurn) open(ctx context.Context) (idle func(), err error) {
 	// What came before this message, for the auto-router: taken before the
 	// message itself joins the chat.
 	t.earlier = earlierExchange(sess.UIMessages())
+	sess.SetModelChoice(t.chosen.choice)
 	// The session is this turn's alone now: a call an earlier one left running
 	// — its core died — runs no more.
 	sess.InterruptUnfinishedCalls()
@@ -448,15 +496,26 @@ func (t *sessionTurn) finishRecord(err error) (first bool) {
 // Same staging contract as AgentRun: tools stage write/edit there; params.Apply
 // commits at end and unlocks bash. runMu is held shared — turns of different
 // sessions run at once. The config and the client are the ones published now,
-// for the whole turn.
+// for the whole turn, with the chat's own model in their place when it has one.
 func (t *sessionTurn) begin() (leave func(), err error) {
 	leave, err = t.c.enterTurn(t.ctx)
 	if err != nil {
 		return nil, err
 	}
-	t.c = t.c.pinned()
+	said := func(s *string) bool { return s != nil && strings.TrimSpace(*s) != "" }
+	named := said(t.params.Provider) || said(t.params.Model)
+	c, err := t.c.pinned().forChat(t.ctx, t.chosen, named)
+	if err != nil {
+		leave()
+		return nil, err
+	}
+	if named {
+		// They ask for this provider now, so that another one answers is news.
+		t.sess.SetSwitched(nil)
+	}
+	t.c = c
 	t.turn = t.sess.Turn(t.c.tools)
-	t.turn.Begin(t.params.Apply, t.params.SessionID, memory.ConfigFrom(t.c.cfg.Memory))
+	t.turn.Begin(t.params.Apply, t.params.SessionID, memory.ConfigFrom(t.c.cfg.Memory), t.c.cfg.MayEmbed)
 	return leave, nil
 }
 
@@ -652,6 +711,7 @@ func (t *sessionTurn) run() error {
 	// A mode switch the user approved continues as another agent run the user
 	// did not ask for by name; a message sent during it goes as the next turn.
 	t.out, t.res, t.runErr, err = t.c.runLaunched(ctx, t.launch, t.ck, t.params.OnEvent, t.history, t.query, func() { t.sess.EndInterjections() })
+	t.runErr = heldFallback(t.runErr)
 	return err
 }
 
@@ -701,7 +761,7 @@ func (t *sessionTurn) result(ctx context.Context) (*SessionMessageResult, error)
 		return nil, protocol.NewError(protocol.ExecFailed, "agent returned nil result", nil)
 	}
 
-	memoryStatus := c.maybeAutoSummaryMemory(ctx, t.sess.ID, t.out, res)
+	memoryStatus := c.maybeAutoSummaryMemory(launch.prep.watchSwitch(ctx), t.sess.ID, t.out, res)
 
 	out := &SessionMessageResult{
 		TurnID:           t.id,

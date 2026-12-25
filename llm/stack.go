@@ -64,8 +64,8 @@ func attachLogger(c Client, logger *Logger) {
 }
 
 // ContextTokensOf returns the context window the stack c reports, or 0 when
-// no layer knows it. The fallback decorator reports the smaller of its two
-// providers' windows, so it is asked before the provider beneath it.
+// no layer knows it. The fallback decorator reports the window of the
+// provider that answers, so it is asked before the provider beneath it.
 func ContextTokensOf(c Client) int {
 	n := 0
 	walkStack(c, func(l Client) bool {

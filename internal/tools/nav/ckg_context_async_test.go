@@ -28,7 +28,7 @@ func TestFetchCKGContext_RefreshesInTheBackground(t *testing.T) {
 	}
 	defer store.Close()
 	snap := CKGAccess{Store: store, Provider: ckg.NewProvider(store, tmp)}
-	c := NewClient(tmp, nil, config.EmbedConfig{}, func() (CKGAccess, func()) { return snap, func() {} }, nil)
+	c := NewClient(tmp, nil, embedAt(config.EmbedConfig{}), func() (CKGAccess, func()) { return snap, func() {} }, nil)
 
 	ctx := context.Background()
 	start := time.Now()

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/orchestra/orchestra/internal/ckg"
@@ -37,7 +38,10 @@ type SemanticExploreSummary struct {
 }
 
 type SemanticSearchResponse struct {
-	Model            string                   `json:"model"`
+	Model string `json:"model"`
+	// Degraded: the embedding service was not asked, why, and that the hits are
+	// symbols whose names have words of the query.
+	Degraded         string                   `json:"degraded,omitempty"`
 	Hits             []SemanticSearchHit      `json:"hits"`
 	ExploreSummaries []SemanticExploreSummary `json:"explore_summaries,omitempty"`
 	NextStep         string                   `json:"next_step,omitempty"`
@@ -50,11 +54,13 @@ func (c *Client) SemanticSearch(ctx context.Context, req SemanticSearchRequest) 
 	if strings.TrimSpace(req.Query) == "" {
 		return nil, protocol.NewError(protocol.InvalidLLMOutput, "query is empty", nil)
 	}
-	if c.EmbedCfg.Model == "" {
+	embedCfg, held := c.embedConfig()
+	if held == "" && embedCfg.Model == "" {
 		return nil, protocol.NewError(protocol.InvalidLLMOutput, "semantic_search disabled: embed.model not configured in .orchestra.yml", nil)
 	}
 
 	snap, unlock := c.ckgSnap()
+	unlock = sync.OnceFunc(unlock)
 	defer unlock()
 	if snap.Store == nil {
 		return nil, protocol.NewError(protocol.InvalidLLMOutput, "semantic_search disabled: "+snap.unavailable().Error(), nil)
@@ -68,7 +74,11 @@ func (c *Client) SemanticSearch(ctx context.Context, req SemanticSearchRequest) 
 		topK = 50
 	}
 
-	client := embed.New(c.EmbedCfg)
+	if held != "" {
+		return c.searchByWords(ctx, snap.Store, req, topK, held)
+	}
+
+	client := embed.New(embedCfg)
 	vecs, err := client.Embed(ctx, []string{req.Query})
 	if err != nil {
 		return nil, protocol.NewError(protocol.InvalidLLMOutput, "embed query failed", map[string]any{"error": err.Error()})
@@ -82,21 +92,7 @@ func (c *Client) SemanticSearch(ctx context.Context, req SemanticSearchRequest) 
 		return nil, protocol.NewError(protocol.InvalidLLMOutput, "search similar failed", map[string]any{"error": err.Error()})
 	}
 
-	out := &SemanticSearchResponse{Model: client.Model(), Hits: make([]SemanticSearchHit, 0, len(hits))}
-	for _, h := range hits {
-		hit := SemanticSearchHit{
-			FQN:       h.Node.FQN,
-			Kind:      h.Node.Kind,
-			Path:      h.Path,
-			LineStart: h.Node.LineStart,
-			LineEnd:   h.Node.LineEnd,
-			Score:     h.Score,
-		}
-		if req.Snippet {
-			hit.Snippet = readSnippet(c.Root, h.Path, h.Node.LineStart, h.Node.LineEnd, 40)
-		}
-		out.Hits = append(out.Hits, hit)
-	}
+	out := &SemanticSearchResponse{Model: client.Model(), Hits: c.semanticHits(hits, req.Snippet)}
 	if len(out.Hits) == 0 {
 		// Zero hits reads as "nothing matches your query". When the index was
 		// simply never built it means the opposite — nothing has been indexed
@@ -108,17 +104,58 @@ func (c *Client) SemanticSearch(ctx context.Context, req SemanticSearchRequest) 
 				client.Model())
 		}
 	}
-	if c.EmbedCfg.ResolvedSemanticAutoExplore() {
-		c.enrichSemanticSearchWithExplore(ctx, out)
+	// explore takes the graph for itself: under this read lock a second one
+	// waits for ever once a writer waits between them.
+	unlock()
+	if embedCfg.ResolvedSemanticAutoExplore() {
+		c.enrichSemanticSearchWithExplore(ctx, out, embedCfg.ResolvedSemanticAutoExploreTopK())
 	}
 	return out, nil
 }
 
-func (c *Client) enrichSemanticSearchWithExplore(ctx context.Context, out *SemanticSearchResponse) {
+// searchByWords answers a semantic search from the names in the graph, for a chat
+// whose words may not go to the embedding service.
+func (c *Client) searchByWords(ctx context.Context, store *ckg.Store, req SemanticSearchRequest, topK int, held string) (*SemanticSearchResponse, error) {
+	hits, err := store.SearchWords(ctx, req.Query, topK)
+	if err != nil {
+		return nil, protocol.NewError(protocol.InvalidLLMOutput, "search by words failed", map[string]any{"error": err.Error()})
+	}
+	out := &SemanticSearchResponse{
+		Degraded: held + " — hits are symbols with words of the query in their names",
+		Hits:     c.semanticHits(hits, req.Snippet),
+	}
+	if len(hits) == 0 {
+		out.NextStep = "no symbol has these words in its name. Use grep / explore / repo_map."
+		if st, err := store.IndexStats(ctx, ""); err == nil && st.Nodes == 0 {
+			out.NextStep = "the code graph is not built yet, so there was nothing to search. Use grep / repo_map, or explore, which builds it."
+		}
+	}
+	return out, nil
+}
+
+func (c *Client) semanticHits(found []ckg.EmbeddedNode, snippet bool) []SemanticSearchHit {
+	hits := make([]SemanticSearchHit, 0, len(found))
+	for _, h := range found {
+		hit := SemanticSearchHit{
+			FQN:       h.Node.FQN,
+			Kind:      h.Node.Kind,
+			Path:      h.Path,
+			LineStart: h.Node.LineStart,
+			LineEnd:   h.Node.LineEnd,
+			Score:     h.Score,
+		}
+		if snippet {
+			hit.Snippet = readSnippet(c.Root, h.Path, h.Node.LineStart, h.Node.LineEnd, 40)
+		}
+		hits = append(hits, hit)
+	}
+	return hits
+}
+
+func (c *Client) enrichSemanticSearchWithExplore(ctx context.Context, out *SemanticSearchResponse, topN int) {
 	if out == nil || len(out.Hits) == 0 {
 		return
 	}
-	topN := c.EmbedCfg.ResolvedSemanticAutoExploreTopK()
 	seen := map[string]bool{}
 	for _, hit := range out.Hits {
 		if len(out.ExploreSummaries) >= topN {
@@ -212,6 +249,7 @@ func (c *Client) CKGIndexStatus(ctx context.Context) (CKGIndexView, error) {
 	if c == nil {
 		return out, nil
 	}
+	embedCfg, _ := c.embedConfig()
 	snap, unlock := c.ckgSnap()
 	defer unlock()
 	if snap.Store == nil {
@@ -222,7 +260,7 @@ func (c *Client) CKGIndexStatus(ctx context.Context) (CKGIndexView, error) {
 		out.DBPath = filepath.Join(c.Root, ".orchestra", "ckg.db")
 	}
 	out.Watching = snap.Store.Watching()
-	model := strings.TrimSpace(c.EmbedCfg.Model)
+	model := strings.TrimSpace(embedCfg.Model)
 	stats, err := snap.Store.IndexStats(ctx, model)
 	if err != nil {
 		return out, err
@@ -256,12 +294,13 @@ func (c *Client) RunCKGEmbed(ctx context.Context, rebuild bool, limit int) (*CKG
 	if c == nil {
 		return nil, fmt.Errorf("nav client is nil")
 	}
+	embedCfg, _ := c.embedConfig()
 	snap, unlock := c.ckgSnap()
 	defer unlock()
 	if snap.Store == nil {
 		return nil, snap.unavailable()
 	}
-	if strings.TrimSpace(c.EmbedCfg.Model) == "" {
+	if strings.TrimSpace(embedCfg.Model) == "" {
 		return nil, fmt.Errorf("embed.model is empty in .orchestra.yml")
 	}
 
@@ -269,7 +308,7 @@ func (c *Client) RunCKGEmbed(ctx context.Context, rebuild bool, limit int) (*CKG
 	res, err := embedindex.Run(ctx, embedindex.Options{
 		ProjectRoot: c.Root,
 		Store:       snap.Store,
-		Embed:       c.EmbedCfg,
+		Embed:       embedCfg,
 		Limit:       limit,
 		Rebuild:     rebuild,
 	})

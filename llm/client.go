@@ -547,6 +547,10 @@ func IsTransientLLMError(err error) bool {
 	if err == nil {
 		return false
 	}
+	var over *failoverError
+	if errors.As(err, &over) {
+		return IsTransientLLMError(over.standby)
+	}
 	if IsUnreachableError(err) {
 		return false
 	}
@@ -1011,7 +1015,7 @@ func (c *OpenAIClient) streamOnce(ctx context.Context, url string, req CompleteR
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("Accept", "text/event-stream")
-	if err := c.setAuthHeader(httpReq.Header); err != nil {
+	if err := c.setAuthHeader(httpReq.Context(), httpReq.Header); err != nil {
 		cancelStream()
 		return nil, err
 	}

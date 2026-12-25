@@ -108,3 +108,11 @@ func TestDigestToolOutput_Grep(t *testing.T) {
 		t.Fatalf("bad grep digest: %s", out)
 	}
 }
+
+// A search that went by words still says so once it is shortened.
+func TestDigestSemanticSearch_KeepsWhyItWentByWords(t *testing.T) {
+	got := digestSemanticSearch([]byte(`{"model":"","degraded":"by words","hits":[{"fqn":"a.B"}]}`), 500)
+	if !strings.Contains(got, "by words") || !strings.Contains(got, "a.B") {
+		t.Fatal(got)
+	}
+}

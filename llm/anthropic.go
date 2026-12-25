@@ -73,20 +73,13 @@ func NewAnthropicClient(cfg LLMConfig) *AnthropicClient {
 			// deprecates it: depth is the effort level, and the thinking
 			// is shown (display defaults to "omitted" on the newest).
 			thinking = &anthropicThinking{Type: "adaptive", Display: "summarized"}
-			if e := anthropicEffort(r); e != "" {
+			if e := anthropicEffort(r, cfg.Model); e != "" {
 				output = &anthropicOutputConfig{Effort: e}
 			}
 		} else {
-			budget := r.budget()
-			thinking = &anthropicThinking{Type: "enabled", BudgetTokens: budget}
-			// max_tokens must leave room for the answer on top of the thinking
-			// budget; Anthropic rejects the request otherwise. Grow it rather
-			// than shrink the budget the user asked for.
-			if maxTokens <= budget {
-				maxTokens = budget + cfg.MaxTokens
-				if cfg.MaxTokens <= 0 {
-					maxTokens = budget + 4096
-				}
+			var budget int
+			if budget, maxTokens = anthropicBudget(r, cfg.Model, maxTokens); budget > 0 {
+				thinking = &anthropicThinking{Type: "enabled", BudgetTokens: budget}
 			}
 		}
 	}
@@ -268,7 +261,7 @@ func (c *AnthropicClient) streamOnce(ctx context.Context, req CompleteRequest, j
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("Accept", "text/event-stream")
-	cred, err := resolveBearer(c.tokenSource, c.apiKey)
+	cred, err := resolveBearer(ctx, c.tokenSource, c.apiKey)
 	if err != nil {
 		cancelStream()
 		return nil, fmt.Errorf("anthropic: resolve credential for %s: %w", c.baseURL, err)

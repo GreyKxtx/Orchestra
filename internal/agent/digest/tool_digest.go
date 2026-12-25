@@ -230,12 +230,16 @@ func digestSemanticSearch(raw []byte, budget int) string {
 			Score   float32 `json:"score"`
 		} `json:"explore_summaries"`
 		NextStep string `json:"next_step"`
+		Degraded string `json:"degraded"`
 	}
 	if json.Unmarshal(raw, &resp) != nil {
 		return digestGeneric("semantic_search", raw, budget)
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "- hits: %d\n", len(resp.Hits))
+	if resp.Degraded != "" {
+		b.WriteString("- " + resp.Degraded + "\n")
+	}
 	for i, h := range resp.Hits {
 		if i >= 6 {
 			b.WriteString(fmt.Sprintf("- ... +%d more hits\n", len(resp.Hits)-6))

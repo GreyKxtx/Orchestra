@@ -21,30 +21,7 @@ func FitWindow(o *agent.Options, client llm.Client) {
 	if o == nil || client == nil {
 		return
 	}
-	w := llm.ContextTokensOf(client)
-	if w <= 0 {
-		return
-	}
-	o.ModelContextTokens = w
-	reserve := o.CompletionMaxTokens
-	if reserve <= 0 {
-		reserve = 4096
-	}
-	promptTok := w - reserve - 2048
-	if floor := w / 4; promptTok < floor {
-		promptTok = floor
-	}
-	bpt := o.BytesPerContextToken
-	if bpt <= 0 {
-		bpt = 4
-	}
-	b := promptTok * bpt
-	if ceiling := o.MaxPromptBytesCeiling; ceiling > 0 && b > ceiling {
-		b = ceiling
-	}
-	if b > o.MaxPromptBytes {
-		o.MaxPromptBytes = b
-	}
+	o.FitWindow(llm.ContextTokensOf(client))
 }
 
 // CapPromptBytes makes n, the caller's own max_prompt_bytes, the budget and
@@ -56,6 +33,7 @@ func (s *Settings) CapPromptBytes(n int) {
 	}
 	s.MaxPromptBytes = n
 	s.MaxPromptBytesCeiling = n
+	s.WindowlessPromptBytes = n
 }
 
 // promptCeiling is limits.context_kb in bytes when the user chose it, else 0.

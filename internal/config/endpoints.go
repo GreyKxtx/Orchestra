@@ -430,13 +430,19 @@ func (c *ProjectConfig) borrowFromEntry() {
 	}
 }
 
-// ownExtraBody is llm's extra_body without what it has from the provider it
-// names: that is lent to nobody else.
-func (c *ProjectConfig) ownExtraBody() map[string]any {
-	if c.LLM.ExtraBody == nil || len(c.lentExtra) == 0 {
-		return c.LLM.ExtraBody
+// lendable is what of llm's tuning another provider may have: neither what the
+// server said of llm's model, which is not true of another one, nor what llm
+// has from its own provider's entry.
+func (c *ProjectConfig) lendable() (maxTokens int, extra map[string]any) {
+	l := LLMConfig{MaxTokens: c.LLM.MaxTokens, ExtraBody: c.LLM.ExtraBody}
+	if c.limited != nil {
+		l.ExtraBody = maps.Clone(l.ExtraBody)
+		c.limited.restore(&l)
 	}
-	return rest(c.lentExtra, c.LLM.ExtraBody)
+	if l.ExtraBody != nil && len(c.lentExtra) > 0 {
+		l.ExtraBody = rest(c.lentExtra, l.ExtraBody)
+	}
+	return l.MaxTokens, l.ExtraBody
 }
 
 // EntryElsewhere reports whether the named provider's entry is for another
@@ -444,7 +450,11 @@ func (c *ProjectConfig) ownExtraBody() map[string]any {
 // different places, and nothing of llm is put into the entry: with its address
 // there, llm would get the credentials the entry has for the other.
 func (c *ProjectConfig) EntryElsewhere(name string) bool {
-	base := c.Providers[name].APIBase
+	entry := c.Providers[name]
+	base := entry.APIBase
+	if strings.TrimSpace(base) == "" && c.ownEndpoint["providers."+name] && (entry.APIKey != "" || entry.Auth != nil) {
+		base = llmpkg.DefaultAddress(entry.Provider, name) // where it goes (FindProvider)
+	}
 	return strings.TrimSpace(base) != "" && strings.TrimSpace(c.LLM.APIBase) != "" && !sameEndpoint(base, c.LLM.APIBase)
 }
 

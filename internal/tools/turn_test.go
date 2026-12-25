@@ -71,7 +71,7 @@ func TestTurn_StagingIsPerTurn(t *testing.T) {
 	// A session's next message goes on with the edit the user has not settled:
 	// it reads it, and does not count it as its own work. The other session
 	// has nothing to do with it.
-	ta.Begin(false, "a", memory.DefaultConfig())
+	ta.Begin(false, "a", memory.DefaultConfig(), nil)
 	if got := readIn(ctxA); !strings.Contains(got, "from a") {
 		t.Fatalf("after Begin turn a reads %q, want its waiting edit", got)
 	}

@@ -73,13 +73,22 @@ func adoptProvider(cfg *config.ProjectConfig, provider string) error {
 	chosen, err := cfg.ResolveProvider(provider)
 	if err != nil {
 		err = fmt.Errorf("unknown provider or one without an address: %w", err)
-	} else if err = cfg.SwitchTo(provider); err != nil {
+	} else if err = switchProvider(cfg, provider, chosen); err != nil {
 		err = fmt.Errorf("%s is not chosen: %w", provider, err)
 	}
 	if err != nil {
 		return protocol.NewError(protocol.InvalidLLMOutput, err.Error(), map[string]any{
 			"provider": provider,
 		})
+	}
+	return nil
+}
+
+// switchProvider puts provider into cfg's llm:; chosen is what ResolveProvider
+// gives for it.
+func switchProvider(cfg *config.ProjectConfig, provider string, chosen config.LLMConfig) error {
+	if err := cfg.SwitchTo(provider); err != nil {
+		return err
 	}
 	// A hosted provider without values of its own gets none: the ones
 	// llm: holds are the local model's it is replacing.
@@ -107,12 +116,7 @@ func mirrorActiveProvider(cfg *config.ProjectConfig) {
 	if key == "" || cfg.EntryElsewhere(key) {
 		return
 	}
-	pc := providerEntry(cfg, key)
-	pc.APIBase, pc.Model = cfg.LLM.APIBase, cfg.MirroredModel(key)
-	if k := strings.TrimSpace(cfg.LLM.APIKey); k != "" && pc.Auth == nil { // a key of llm is none of a sign-in
-		pc.APIKey = k
-	}
-	cfg.Providers[key] = pc
+	cfg.MirrorLLM(key, false)
 }
 
 // providerEntry is the named provider's entry, a new one when there is none;
@@ -156,20 +160,28 @@ func (c *Core) RuntimeListModels(ctx context.Context, params RuntimeListModelsPa
 			"api_base": llmCfg.APIBase,
 		})
 	}
+	return &RuntimeListModelsResult{
+		Models:   modelEntries(remote, llmCfg.APIBase),
+		Provider: llmCfg.Provider,
+		APIBase:  llmCfg.APIBase,
+		Current:  c.cfg.LLM.Model,
+	}, nil
+}
+
+// modelEntries is a provider's listing as clients get it.
+func modelEntries(remote []llm.RemoteModel, apiBase string) []RuntimeModelEntry {
 	out := make([]RuntimeModelEntry, 0, len(remote))
 	for _, m := range remote {
 		id := strings.TrimSpace(m.ID)
 		if id == "" {
 			continue
 		}
-		out = append(out, RuntimeModelEntry{ID: id, OwnedBy: m.OwnedBy, ContextTokens: m.ContextTokens()})
+		f := m.Facts(apiBase)
+		out = append(out, RuntimeModelEntry{ID: id, OwnedBy: m.OwnedBy, ContextTokens: m.ContextTokens(),
+			Name: f.Name, PriceIn: f.PriceIn, PriceOut: f.PriceOut,
+			Vision: f.Vision, Tools: f.Tools, Reasoning: f.Reasoning, Local: f.Local})
 	}
-	return &RuntimeListModelsResult{
-		Models:   out,
-		Provider: llmCfg.Provider,
-		APIBase:  llmCfg.APIBase,
-		Current:  c.cfg.LLM.Model,
-	}, nil
+	return out
 }
 
 // RuntimeCredits queries the provider's credits/balance endpoint (OpenRouter).
@@ -282,8 +294,7 @@ func (c *Core) RuntimeConfigureLLM(ctx context.Context, params RuntimeConfigureL
 	if err != nil {
 		return nil, protocol.NewError(protocol.ExecFailed, "failed to persist llm config: "+err.Error(), nil)
 	}
-	keySet := strings.TrimSpace(cfg.LLM.APIKey) != "" ||
-		(target != "" && strings.TrimSpace(cfg.Providers[target].APIKey) != "")
+	keySet := config.HasKey(cfg.LLM) || target != "" && config.HasKey(cfg.Providers[target])
 	return &RuntimeConfigureLLMResult{
 		Provider:  firstNonEmpty(target, cfg.LLM.Provider),
 		APIBase:   firstNonEmpty(params.APIBase, cfg.LLM.APIBase),
@@ -373,11 +384,7 @@ func configureActive(cfg *config.ProjectConfig, target, active string, params Ru
 // mirrorConfigured puts the active llm: into the provider's entry, the tuning
 // included.
 func mirrorConfigured(cfg *config.ProjectConfig, target string) {
-	pc := providerEntry(cfg, target)
-	pc.APIBase, pc.Model = cfg.LLM.APIBase, cfg.MirroredModel(target)
-	if k := strings.TrimSpace(cfg.LLM.APIKey); k != "" && pc.Auth == nil { // a key of llm is none of a sign-in
-		pc.APIKey = k
-	}
+	pc := cfg.MirrorLLM(target, false)
 	pc.Temperature = cfg.LLM.Temperature
 	pc.MaxTokens = cfg.LLM.MaxTokens
 	pc.Multimodal = cfg.LLM.Multimodal

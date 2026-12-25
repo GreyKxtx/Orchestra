@@ -4861,6 +4861,7 @@
       "integration_verify",
       "user_message",
       "turn_started",
+      "provider_switched",
     ]),
   });
   // ---- what every part of the client opens, lists and says with --------------

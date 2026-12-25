@@ -26,6 +26,10 @@ func fakeEmbedEndpoint(t *testing.T) string {
 	return srv.URL + "/v1"
 }
 
+func embedAt(cfg config.EmbedConfig) func() (config.EmbedConfig, string) {
+	return func() (config.EmbedConfig, string) { return cfg, "" }
+}
+
 func newEmptyIndexClient(t *testing.T) *Client {
 	t.Helper()
 	root := t.TempDir()
@@ -36,7 +40,7 @@ func newEmptyIndexClient(t *testing.T) *Client {
 	t.Cleanup(func() { _ = store.Close() })
 
 	return NewClient(root, nil,
-		config.EmbedConfig{Model: "nomic-embed-text", APIBase: fakeEmbedEndpoint(t), TimeoutS: 5},
+		embedAt(config.EmbedConfig{Model: "nomic-embed-text", APIBase: fakeEmbedEndpoint(t), TimeoutS: 5}),
 		func() (CKGAccess, func()) { return CKGAccess{Store: store}, func() {} },
 		nil,
 	)

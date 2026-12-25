@@ -46,6 +46,8 @@ type Core struct {
 	configPath        string
 	llmClient         llm.Client
 	llmClientInjected bool // true when LLMClient was set via Options (test/DI mode)
+	// held hears of the helpers a chat's turn does without; nil outside one.
+	held *heldHelpers
 
 	validator *schema.Validator
 	tools     *tools.Runner
@@ -138,7 +140,7 @@ func New(workspaceRoot string, opts Options) (*Core, error) {
 		// endpoint was down or on a VPN was opened, and the window on that
 		// wait showed nothing but a dimmed start screen.
 		if lim, ok := llm.CatalogModelLimits(cfg.LLM); ok {
-			llm.ApplyDiscoveredLimits(&cfg.LLM, lim)
+			cfg.ApplyLimits(lim)
 		}
 		llmClient = llm.BuildClient(cfg.LLM, cfg.LLMRegistry(), loggerFor(rootAbs, tel))
 	}

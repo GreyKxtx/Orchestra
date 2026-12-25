@@ -29,9 +29,11 @@ const (
 
 // Origin tags for Skill.Origin.
 const (
-	OriginProject       = "project"
-	OriginUser          = "user"
-	OriginClaudeSkill   = "claude-skill"
+	OriginProject     = "project"
+	OriginUser        = "user"
+	OriginClaudeSkill = "claude-skill"
+	// OriginPack comes before the name of the pack, which the person installed.
+	OriginPack          = "pack:"
 	OriginClaudeCommand = "claude-command"
 )
 
@@ -324,7 +326,7 @@ func scanPacks(packsRoot string) ([]*Skill, error) {
 				return fmt.Errorf("duplicate skill name %q in pack %s: %s and %s", s.Name, packID, prev, path)
 			}
 			seen[s.Name] = path
-			s.Origin = "pack:" + packID
+			s.Origin = OriginPack + packID
 			out = append(out, s)
 			return nil
 		})

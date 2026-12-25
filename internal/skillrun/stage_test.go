@@ -278,3 +278,18 @@ func TestModelOf_AFixedClientAnswersForEverySkill(t *testing.T) {
 		t.Error("a model with no config to find it in was accepted")
 	}
 }
+
+// In a chat with a model of its own a skill's provider is still the project's.
+func TestModelOf_AFixedClientInAChatWithItsOwnModel(t *testing.T) {
+	r, _ := newSkillRunner(t, &scriptLLM{}, func(c *Config) {
+		c.Cfg.LLM = llm.LLMConfig{Provider: "vllm", APIBase: "http://127.0.0.1:1/v1", APIKey: "made-up", Model: "ma"}
+		c.Cfg.Providers = map[string]llm.LLMConfig{"vllm": {Model: "ma"}}
+		c.Cfg = c.Cfg.ForChat(false)
+		c.Cfg.LLM = llm.LLMConfig{Provider: "lab", APIBase: "http://127.0.0.1:2/v1", Model: "mb"}
+		c.FixedClient = true
+	})
+	m, err := r.modelOf(&skills.Skill{Name: "x", Provider: "vllm"})
+	if err != nil || m.endpoint.APIBase != "http://127.0.0.1:1/v1" || m.endpoint.APIKey != "made-up" {
+		t.Errorf("model = %+v, %v", m, err)
+	}
+}

@@ -31,6 +31,10 @@ func IsUnreachableError(err error) bool {
 	if err == nil {
 		return false
 	}
+	var over *failoverError
+	if errors.As(err, &over) {
+		return IsUnreachableError(over.standby)
+	}
 	var u *UnreachableError
 	if errors.As(err, &u) {
 		return true

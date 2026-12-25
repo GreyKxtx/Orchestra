@@ -1609,6 +1609,21 @@
       ],
       "type": "object"
     },
+    "ModelChoice": {
+      "description": "ModelChoice is a chat's own model, in the answer of session.get. An absent\nfield follows the project's llm:. (ProtocolVersion 29.)",
+      "properties": {
+        "model": {
+          "type": "string"
+        },
+        "provider": {
+          "type": "string"
+        },
+        "reasoning_effort": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
     "OpsApplyResult": {
       "description": "OpsApplyResult reports the result of applying pending ops.",
       "properties": {
@@ -1750,6 +1765,26 @@
           "type": "boolean"
         }
       },
+      "type": "object"
+    },
+    "ProviderSwitched": {
+      "description": "ProviderSwitched is the Data of a provider_switched event: the providers'\nnames, and a word for why. What the provider said is in the core's log.",
+      "properties": {
+        "from": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "to": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "from",
+        "to",
+        "reason"
+      ],
       "type": "object"
     },
     "QuestionAnswers": {
@@ -2287,7 +2322,7 @@
       "type": "object"
     },
     "RuntimeModelEntry": {
-      "description": "RuntimeModelEntry is one remote model id.",
+      "description": "RuntimeModelEntry is one model of a provider's listing. What nobody has\nstated is absent, which is neither \"no\" nor \"free\".",
       "properties": {
         "context_tokens": {
           "type": "integer"
@@ -2295,8 +2330,33 @@
         "id": {
           "type": "string"
         },
+        "local": {
+          "description": "Local: its server is on this machine or its own network.",
+          "type": "boolean"
+        },
+        "name": {
+          "description": "The rest is from the provider's listing or, for a hosted provider, from\nthe core's snapshot of list prices and abilities. (ProtocolVersion 29.)",
+          "type": "string"
+        },
         "owned_by": {
           "type": "string"
+        },
+        "price_in": {
+          "description": "PriceIn and PriceOut are USD per million tokens; 0 is a model its\nprovider says is free.",
+          "type": "number"
+        },
+        "price_out": {
+          "type": "number"
+        },
+        "reasoning": {
+          "description": "Reasoning: the model takes a reasoning effort.",
+          "type": "boolean"
+        },
+        "tools": {
+          "type": "boolean"
+        },
+        "vision": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -3436,7 +3496,8 @@
       "workorders_relayed",
       "integration_verify",
       "user_message",
-      "turn_started"
+      "turn_started",
+      "provider_switched"
     ],
     "methods": [
       "$/cancelRequest",

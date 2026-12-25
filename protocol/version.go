@@ -112,6 +112,10 @@ const (
 	//      A command's tool_call_completed carries its result as JSON that
 	//      parses, stdout and stderr up to 16 KiB together, where it had the
 	//      first 256 bytes of it. A chat keeps 4 KiB of that output.
+	//      A chat has a model of its own: session.message takes provider, model
+	//      and reasoning_effort, session.get answers model_choice, a listed
+	//      model says what is known of it, and the event provider_switched
+	//      names the fallback that took over.
 	ProtocolVersion = 29
 
 	// MinProtocolVersion is the oldest protocol version this core still

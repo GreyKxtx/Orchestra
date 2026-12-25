@@ -26,7 +26,7 @@ func newMemoryClient(t *testing.T, embedCfg config.EmbedConfig) (*Client, string
 	c := NewClient(root,
 		func() string { return "" },
 		func() memory.Config { return memory.DefaultConfig() },
-		func() config.EmbedConfig { return embedCfg },
+		func() (config.EmbedConfig, string) { return embedCfg, "" },
 		func() *ckg.Store { return nil },
 	)
 	return c, root

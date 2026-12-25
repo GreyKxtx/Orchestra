@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/orchestra/orchestra/internal/app"
 	"github.com/orchestra/orchestra/internal/config"
 	"github.com/spf13/cobra"
 )
@@ -23,6 +24,10 @@ machine — MCP servers, hooks, lsp.servers, exec.confirm/allow, web.confirm,
 permission allow rules, auth token commands, and an api_base that would receive
 your key — take effect only once you trust the workspace. A clone of someone
 else's repository brings its config along; nothing in it runs until you say so.
+A provider chosen for a chat is asked at an address the project gives it only
+then, too, with a key or without, and so is everything the project has work for
+that chat beside it: a fallback, a fast model, the models of agents and skills,
+the service that embeds for semantic_search and memory_search.
 
 orchestra trust            record the current settings as trusted
 orchestra trust --status   show what is ignored until then
@@ -59,14 +64,14 @@ func runTrust(cmd *cobra.Command, _ []string) error {
 		fmt.Fprintf(out, "Forgot %s: its MCP servers, hooks and other machine-level settings are ignored again.\n", cwd)
 		return nil
 	case trustStatus:
-		st, err := config.WorkspaceTrustStatus(path)
+		st, err := app.TrustStatus(path)
 		if err != nil {
 			return err
 		}
 		printTrust(out, cwd, st)
 		return nil
 	}
-	before, err := config.WorkspaceTrustStatus(path)
+	before, err := app.TrustStatus(path)
 	if err != nil {
 		return err
 	}

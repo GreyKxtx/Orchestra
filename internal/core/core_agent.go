@@ -425,11 +425,11 @@ func (c *Core) resolveCustomAgentOpts(mode string, caps tools.Capabilities, cons
 	// In test/DI mode (injected client), skip provider/model overrides so the
 	// test client is preserved across custom agent runs.
 	if !c.llmClientInjected && (def.Provider != "" || def.Model != "") {
-		client, _, err := app.ClientFor(c.cfg, def.Provider, def.Model, agentLogger)
+		m, err := app.ModelFor(c.cfg, c.llmClient, app.Named{Provider: def.Provider, Model: def.Model, RunsTurn: true}, agentLogger)
 		if err != nil {
 			return result, fmt.Errorf("agent %q: %w", def.Name, err)
 		}
-		result.llmClient = client
+		result.llmClient = m.Client
 	}
 
 	if def.Tools != nil {

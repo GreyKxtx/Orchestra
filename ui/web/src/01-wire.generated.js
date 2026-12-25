@@ -112,5 +112,6 @@
       "integration_verify",
       "user_message",
       "turn_started",
+      "provider_switched",
     ]),
   });

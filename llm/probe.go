@@ -54,7 +54,7 @@ func Probe(ctx context.Context, cfg LLMConfig, kind ProbeKind) ProbeResult {
 
 	switch kind {
 	case ProbeModels:
-		cred, credErr := resolveBearer(cfg.TokenSource, cfg.APIKey)
+		cred, credErr := resolveBearer(ctx, cfg.TokenSource, cfg.APIKey)
 		if credErr != nil {
 			out.Err = credErr.Error()
 			out.Hint = "Проверь авторизацию провайдера: orchestra auth login <provider>"

@@ -56,6 +56,21 @@ func (f *FallbackClient) ActiveProvider() string {
 	return f.primaryName
 }
 
+// FallbackInUse reports whether the stack c has gone over to its fallback, with
+// the names of the two providers.
+func FallbackInUse(c Client) (from, to string, moved bool) {
+	walkStack(c, func(l Client) bool {
+		f, ok := l.(*FallbackClient)
+		if ok {
+			f.mu.Lock()
+			from, to, moved = f.primaryName, f.secondaryName, f.switched
+			f.mu.Unlock()
+		}
+		return ok
+	})
+	return from, to, moved
+}
+
 // active returns the client to try first, and whether a failover is still
 // available.
 func (f *FallbackClient) active() (Client, bool) {
@@ -67,26 +82,59 @@ func (f *FallbackClient) active() (Client, bool) {
 	return f.primary, true
 }
 
-// markSwitched latches the failover and fires OnSwitch exactly once, even if
-// two concurrent calls both saw the primary fail.
-func (f *FallbackClient) markSwitched(cause error) {
+type switchObserverKey struct{}
+
+// WithSwitchObserver returns ctx with a function that is told of a failover a
+// call under ctx sets off. A client may serve several turns at once, so who
+// is to hear of it is the call's to say. The names are the providers'; why is
+// a word (SwitchUnreachable), not the error, whose text may hold an address.
+func WithSwitchObserver(ctx context.Context, fn func(from, to, why string)) context.Context {
+	return context.WithValue(ctx, switchObserverKey{}, fn)
+}
+
+// SwitchUnreachable is why a FallbackClient moves: the primary cannot be
+// reached.
+const SwitchUnreachable = "unreachable"
+
+// markSwitched latches the failover and fires OnSwitch and ctx's observer
+// exactly once, even if two concurrent calls both saw the primary fail.
+func (f *FallbackClient) markSwitched(ctx context.Context, cause error) {
 	f.mu.Lock()
 	first := !f.switched
 	f.switched = true
 	cb := f.OnSwitch
 	from, to := f.primaryName, f.secondaryName
 	f.mu.Unlock()
-	if first && cb != nil {
+	if !first {
+		return
+	}
+	if cb != nil {
 		cb(from, to, cause)
+	}
+	if tell, _ := ctx.Value(switchObserverKey{}).(func(from, to, why string)); tell != nil {
+		tell(from, to, SwitchUnreachable)
 	}
 }
 
 // failoverError explains both halves: which provider went down and how the
 // standby answered. A bare secondary error reads like the standby is broken.
 func (f *FallbackClient) failoverError(primaryErr, secondaryErr error) error {
-	return fmt.Errorf("provider %q is unreachable (%v) and the fallback %q also failed: %w",
-		f.primaryName, primaryErr, f.secondaryName, secondaryErr)
+	return &failoverError{msg: fmt.Sprintf("provider %q is unreachable (%v) and the fallback %q also failed: %v",
+		f.primaryName, primaryErr, f.secondaryName, secondaryErr), standby: secondaryErr}
 }
+
+// failoverError is the standby's failure, told with the reason it was asked.
+// Its text has the primary's outage in it, so what kind of failure it is goes
+// by standby (IsUnreachableError, IsTransientLLMError): a standby that refused a prompt as too long
+// for it is one to compact for, not another outage.
+type failoverError struct {
+	msg     string
+	standby error
+}
+
+func (e *failoverError) Error() string { return e.msg }
+
+func (e *failoverError) Unwrap() error { return e.standby }
 
 // Complete implements Client.
 func (f *FallbackClient) Complete(ctx context.Context, req CompleteRequest) (*CompleteResponse, error) {
@@ -95,7 +143,7 @@ func (f *FallbackClient) Complete(ctx context.Context, req CompleteRequest) (*Co
 	if err == nil || !canFail || !IsUnreachableError(err) {
 		return resp, err
 	}
-	f.markSwitched(err)
+	f.markSwitched(ctx, err)
 	resp, secErr := f.secondary.Complete(ctx, req)
 	if secErr != nil {
 		return nil, f.failoverError(err, secErr)
@@ -118,7 +166,7 @@ func (f *FallbackClient) CompleteStream(ctx context.Context, req CompleteRequest
 	if err == nil || !canFail || !IsUnreachableError(err) {
 		return ch, err
 	}
-	f.markSwitched(err)
+	f.markSwitched(ctx, err)
 	sec, ok := f.secondary.(Streamer)
 	if !ok {
 		return nil, ErrStreamingUnsupported
@@ -137,7 +185,7 @@ func (f *FallbackClient) Plan(ctx context.Context, prompt string) (string, error
 	if err == nil || !canFail || !IsUnreachableError(err) {
 		return out, err
 	}
-	f.markSwitched(err)
+	f.markSwitched(ctx, err)
 	out, secErr := f.secondary.Plan(ctx, prompt)
 	if secErr != nil {
 		return "", f.failoverError(err, secErr)
@@ -149,24 +197,12 @@ func (f *FallbackClient) Plan(ctx context.Context, prompt string) (string, error
 // DiscoverLimits) reach the provider client beneath.
 func (f *FallbackClient) Unwrap() Client { return f.primary }
 
-// ContextTokens reports the smaller of the two windows: a run that may land
-// on either provider has to budget for the one that fits less.
+// ContextTokens reports the window of the provider that answers, 0 when nobody
+// knows it. An agent is sized to it anew when the client moves over, and a
+// prompt the standby has no room for is compacted and sent again.
 func (f *FallbackClient) ContextTokens() int {
-	ctxOf := func(c Client) int {
-		if p, ok := c.(interface{ ContextTokens() int }); ok {
-			return p.ContextTokens()
-		}
-		return 0
-	}
-	a, b := ctxOf(f.primary), ctxOf(f.secondary)
-	switch {
-	case a > 0 && b > 0 && b < a:
-		return b
-	case a > 0:
-		return a
-	default:
-		return b
-	}
+	c, _ := f.active()
+	return ContextTokensOf(c)
 }
 
 // MaybeWrapFallback returns a FallbackClient when cfg names a resolvable

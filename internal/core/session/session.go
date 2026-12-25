@@ -36,6 +36,7 @@ type Session struct {
 	// UI projection (v2 unified session schema).
 	marks      sessionfile.Marks // title, pinned, archived
 	model      string
+	choice     sessionfile.ModelChoice // the chat's own model
 	uiMessages []sessionfile.UIMessage
 	// turnRows is the running turn's part of uiMessages, while it is recorded:
 	// what the turn has said when that changed since the last call. Whatever
@@ -61,6 +62,12 @@ type Session struct {
 
 	// asking counts the questions to the person that the session's turn waits on.
 	asking atomic.Int32
+
+	// switched are the fallbacks that answered in the last turn, by the provider
+	// each stands in for. Not under mu: a turn that ends does not wait for it.
+	switched atomic.Pointer[map[string]string]
+	// heldTold: the chat was told that a helper is not asked for want of trust.
+	heldTold atomic.Bool
 
 	// turn is the session's own turn state — its staging overlay and flags
 	// — made on first use by Turn. Every session used to stage into the
@@ -326,6 +333,30 @@ func (s *Session) Model() string { return s.model }
 
 // SetModel updates the model field.
 func (s *Session) SetModel(model string) { s.model = strings.TrimSpace(model) }
+
+// ModelChoice is the model the person chose for this chat; the zero one follows
+// the project's. Must be called with lock held.
+func (s *Session) ModelChoice() sessionfile.ModelChoice { return s.choice }
+
+// SetModelChoice replaces it. Must be called with lock held.
+func (s *Session) SetModelChoice(c sessionfile.ModelChoice) { s.choice = c }
+
+// Switched is the provider that answered in the chat's last turn in the place of
+// from, "" when from did. The chat was told of it.
+func (s *Session) Switched(from string) string {
+	if by := s.switched.Load(); by != nil {
+		return (*by)[from]
+	}
+	return ""
+}
+
+// SetSwitched replaces them all, at the end of a turn. by is the session's from
+// then on.
+func (s *Session) SetSwitched(by map[string]string) { s.switched.Store(&by) }
+
+// FirstHeld reports, once, that the chat is to be told that a helper is not
+// asked for want of trust.
+func (s *Session) FirstHeld() bool { return s.heldTold.CompareAndSwap(false, true) }
 
 // UIMessages returns a copy of the UI chat projection, a running turn's answer
 // so far included. Must be called with lock held.

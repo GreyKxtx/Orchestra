@@ -151,11 +151,11 @@ type App struct {
 
 	// orchFlow is set while nested provider/model dialogs edit an Orchestra role
 	// (must not save into global llm: / settings).
-	orchFlow      bool
-	orchRoleIdx   int
-	orchPending   string // provider key while picking model; "" = main
-	orchPendingP  view.ProviderEntry
-	pendingAPIKey string // from EndpointDialog; used for /v1/models fetch
+	orchFlow     bool
+	orchRoleIdx  int
+	orchPending  string // provider key while picking model; "" = main
+	orchPendingP view.ProviderEntry
+	typed        typedKey // from EndpointDialog; used for /v1/models fetch
 
 	// now is the clock the running turn's record goes by.
 	now func() time.Time
@@ -278,7 +278,6 @@ type settingsSavedMsg struct {
 type llmProbeMsg struct {
 	phase    string // "endpoint" | "settings" | "startup"
 	provider view.ProviderEntry
-	apiKey   string
 	result   llm.ProbeResult
 }
 

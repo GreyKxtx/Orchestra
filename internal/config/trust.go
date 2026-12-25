@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"sort"
 	"strings"
@@ -70,6 +71,15 @@ type trustedEntry struct {
 	// Shell is the user's own shell switch for this workspace: shellAllow,
 	// shellAsk or "" (never set) — see SetShellAllowed.
 	Shell string `json:"shell,omitempty"`
+	// Addresses are where the providers went when the user trusted the
+	// workspace or saved them through Orchestra (chat_address.go). An entry from
+	// before they were kept vouches for none.
+	Addresses map[string]string `json:"addresses"`
+	// Helpers are those they vouched for in the same way (chat_helpers.go).
+	Helpers []namedHelper `json:"helpers,omitempty"`
+	// Whole: they trusted the workspace itself, not only what they saved, and
+	// so what is named in it outside its config.
+	Whole bool `json:"whole,omitempty"`
 }
 
 func trustStorePath() string {
@@ -151,15 +161,27 @@ func enforcedBy(global map[string]any) bool {
 // TrustWorkspace records the current dangerous slice of the project at
 // configPath as trusted.
 func TrustWorkspace(configPath string) (WorkspaceTrust, error) {
-	g, err := evaluateWorkspaceTrust(configPath)
+	l, err := readLayers(configPath)
 	if err != nil {
 		return WorkspaceTrust{}, err
 	}
-	if g.trust.Hash == "" {
-		g.trust.Trusted = true
-		return g.trust, nil
+	g, err := l.evaluateTrust()
+	if err != nil {
+		return WorkspaceTrust{}, err
 	}
-	if err := recordTrust(configPath, g.trust.Hash); err != nil {
+	at, err := l.providerAddresses()
+	if err != nil {
+		return WorkspaceTrust{}, err
+	}
+	routing, err := LoadOrchestraRouting(filepath.Dir(configPath))
+	if err != nil {
+		return WorkspaceTrust{}, err
+	}
+	err = recordTrust(configPath, func(e trustedEntry) trustedEntry {
+		e.Hash, e.Addresses, e.Helpers, e.Whole = g.trust.Hash, at, l.helperNames(routing), true
+		return e
+	})
+	if err != nil {
 		return WorkspaceTrust{}, err
 	}
 	g.trust.Trusted = true
@@ -173,15 +195,15 @@ func UntrustWorkspace(configPath string) error {
 	return updateTrustStore(configPath, func(trustedEntry) trustedEntry { return trustedEntry{} })
 }
 
-// recordTrust stores hash as the workspace's trusted slice; "" forgets the
-// one stored.
-func recordTrust(configPath, hash string) error {
-	err := updateTrustStore(configPath, func(e trustedEntry) trustedEntry {
-		if e.Hash == hash {
+// recordTrust changes what the user trusts of the workspace; another hash is
+// stored with the time.
+func recordTrust(configPath string, change func(trustedEntry) trustedEntry) error {
+	err := updateTrustStore(configPath, func(was trustedEntry) trustedEntry {
+		e := change(was)
+		if e.Hash == was.Hash {
 			return e
 		}
-		e.Hash, e.TrustedAt = hash, ""
-		if hash != "" {
+		if e.TrustedAt = ""; e.Hash != "" {
 			e.TrustedAt = time.Now().UTC().Format(time.RFC3339)
 		}
 		return e
@@ -210,9 +232,9 @@ func updateTrustStore(configPath string, change func(trustedEntry) trustedEntry)
 	old, had := st.Workspaces[key]
 	next := change(old)
 	switch {
-	case next == old:
+	case reflect.DeepEqual(next, old):
 		return nil
-	case next == (trustedEntry{}):
+	case reflect.DeepEqual(next, trustedEntry{}):
 		if !had {
 			return nil
 		}
@@ -278,7 +300,31 @@ func (l configLayers) trustWithProject(data []byte) (hash string, vouched bool, 
 	if err != nil {
 		return "", false, err
 	}
-	return hash, true, recordTrust(l.configPath, hash)
+	from, err := was.providerAddresses()
+	if err != nil {
+		return "", false, err
+	}
+	to, err := l.providerAddresses()
+	if err != nil {
+		return "", false, err
+	}
+	routing, err := LoadOrchestraRouting(filepath.Dir(l.configPath))
+	if err != nil {
+		return "", false, err
+	}
+	return hash, true, recordTrust(l.configPath, func(e trustedEntry) trustedEntry {
+		if e.Hash != before.trust.Hash { // about settings that are gone
+			e = trustedEntry{Hash: e.Hash, TrustedAt: e.TrustedAt, Shell: e.Shell}
+		}
+		e.Addresses = e.savedAddresses(from, to)
+		if len(e.Addresses) == 0 && hash == "" {
+			e.Addresses = nil // nothing is recorded, so there is no entry
+		}
+		// The routing file is not what is saved here: it names what it did.
+		e.Helpers = e.savedHelpers(was.helperNames(routing), l.helperNames(routing))
+		e.Hash = hash
+		return e
+	})
 }
 
 // WorkspaceTrustStatus reports whether the project at configPath is trusted
@@ -286,6 +332,16 @@ func (l configLayers) trustWithProject(data []byte) (hash string, vouched bool, 
 func WorkspaceTrustStatus(configPath string) (WorkspaceTrust, error) {
 	g, err := evaluateWorkspaceTrust(configPath)
 	return g.trust, err
+}
+
+// TrustStoreTime is when the user's trust store was last written, zero when
+// there is none.
+func TrustStoreTime() time.Time {
+	st, err := os.Stat(trustStorePath())
+	if err != nil {
+		return time.Time{}
+	}
+	return st.ModTime()
 }
 
 // trustGate is Load's decision for one project.
@@ -461,6 +517,9 @@ func dangerousPaths(m map[string]any) [][]string {
 		for _, p := range expandPath(m, pat) {
 			v, ok := getPath(m, p)
 			if !ok || (harmlessOff[strings.Join(p, ".")] && (v == false || v == nil)) {
+				continue
+			}
+			if v == nil && p[len(p)-1] == "auth" { // none, as a save says it
 				continue
 			}
 			out = append(out, p)

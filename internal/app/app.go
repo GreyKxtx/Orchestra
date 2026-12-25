@@ -15,15 +15,12 @@
 package app
 
 import (
-	"fmt"
-	"strings"
 	"time"
 
 	"github.com/orchestra/orchestra/internal/agent"
 	"github.com/orchestra/orchestra/internal/config"
 	"github.com/orchestra/orchestra/internal/permission"
 	promptpkg "github.com/orchestra/orchestra/internal/prompt"
-	"github.com/orchestra/orchestra/llm"
 )
 
 // Settings is what an agent run takes from .orchestra.yml, resolved once.
@@ -37,7 +34,10 @@ type Settings struct {
 	MaxPromptBytes int
 	// MaxPromptBytesCeiling: see agent.Options and promptCeiling.
 	MaxPromptBytesCeiling int
+	// WindowlessPromptBytes: see agent.Options.
+	WindowlessPromptBytes int
 	CompactThresholdPct   int
+	CompactThresholdAuto  bool
 	ModelContextTokens    int
 	CompletionMaxTokens   int
 	BytesPerContextToken  int
@@ -68,26 +68,28 @@ func SettingsFrom(cfg *config.ProjectConfig) Settings {
 		return Settings{}
 	}
 	s := Settings{
-		MaxSteps:             cfg.Agent.MaxSteps,
-		MaxInvalidRetries:    cfg.Agent.MaxInvalidRetries,
-		MaxDeniedRepeats:     cfg.Agent.MaxDeniedRepeats,
-		MaxToolErrors:        cfg.Agent.MaxToolErrors,
-		MaxFinalFailures:     cfg.Agent.MaxFinalFailures,
-		MaxPromptBytes:       cfg.EffectiveMaxPromptBytes(),
-		CompactThresholdPct:  cfg.EffectiveCompactThresholdPct(),
-		ModelContextTokens:   int(cfg.EffectiveNumCtx()),
-		CompletionMaxTokens:  cfg.LLM.MaxTokens,
-		BytesPerContextToken: cfg.Agent.ResolvedBytesPerContextToken(),
-		LLMStepTimeout:       time.Duration(cfg.LLM.TimeoutS) * time.Second,
-		ChildTimeoutMS:       cfg.Agent.ResolvedChildTimeoutMS(),
-		PromptFamily:         promptpkg.ResolvePromptFamily(cfg.LLM.PromptFamily, cfg.LLM.Model),
-		PermissionRules:      cfg.Permissions.Rules,
-		ExecAllow:            cfg.Exec.Allow,
-		ExecDeny:             cfg.Exec.Deny,
-		HumanGates:           cfg.Orchestra.RequiredGates(),
-		StateMaxBytes:        cfg.Orchestra.ResolvedStateMaxBytes(),
-		PhaseEnforcement:     cfg.Orchestra.ResolvedPhaseEnforcement(),
-		cfg:                  cfg,
+		MaxSteps:              cfg.Agent.MaxSteps,
+		MaxInvalidRetries:     cfg.Agent.MaxInvalidRetries,
+		MaxDeniedRepeats:      cfg.Agent.MaxDeniedRepeats,
+		MaxToolErrors:         cfg.Agent.MaxToolErrors,
+		MaxFinalFailures:      cfg.Agent.MaxFinalFailures,
+		MaxPromptBytes:        cfg.EffectiveMaxPromptBytes(),
+		WindowlessPromptBytes: cfg.PromptBytesWithoutWindow(),
+		CompactThresholdPct:   cfg.EffectiveCompactThresholdPct(),
+		CompactThresholdAuto:  cfg.Agent.CompactThresholdPct == 0,
+		ModelContextTokens:    int(cfg.EffectiveNumCtx()),
+		CompletionMaxTokens:   cfg.LLM.MaxTokens,
+		BytesPerContextToken:  cfg.Agent.ResolvedBytesPerContextToken(),
+		LLMStepTimeout:        time.Duration(cfg.LLM.TimeoutS) * time.Second,
+		ChildTimeoutMS:        cfg.Agent.ResolvedChildTimeoutMS(),
+		PromptFamily:          promptpkg.ResolvePromptFamily(cfg.LLM.PromptFamily, cfg.LLM.Model),
+		PermissionRules:       cfg.Permissions.Rules,
+		ExecAllow:             cfg.Exec.Allow,
+		ExecDeny:              cfg.Exec.Deny,
+		HumanGates:            cfg.Orchestra.RequiredGates(),
+		StateMaxBytes:         cfg.Orchestra.ResolvedStateMaxBytes(),
+		PhaseEnforcement:      cfg.Orchestra.ResolvedPhaseEnforcement(),
+		cfg:                   cfg,
 	}
 	s.CapPromptBytes(promptCeiling(cfg))
 	return s
@@ -106,7 +108,9 @@ func (s Settings) limits() agent.Options {
 		MaxFinalFailures:      s.MaxFinalFailures,
 		MaxPromptBytes:        s.MaxPromptBytes,
 		MaxPromptBytesCeiling: s.MaxPromptBytesCeiling,
+		WindowlessPromptBytes: s.WindowlessPromptBytes,
 		CompactThresholdPct:   s.CompactThresholdPct,
+		CompactThresholdAuto:  s.CompactThresholdAuto,
 		ModelContextTokens:    s.ModelContextTokens,
 		CompletionMaxTokens:   s.CompletionMaxTokens,
 		BytesPerContextToken:  s.BytesPerContextToken,
@@ -177,42 +181,4 @@ func ChildOptions(s *Settings, set func(*agent.Options)) agent.Options {
 		o.PromptFamily = promptpkg.ResolvePromptFamily("", o.ModelLabel)
 	}
 	return o
-}
-
-// ClientFor builds the client for a provider and/or model named in config —
-// an agents: entry, a skill, a tier, the compaction or routing model. An empty
-// provider means the main endpoint; an empty model, the provider's own.
-//
-// Every such client carries the standby and router its config asks for
-// (llm.BuildClient). Five call sites used to build them with llm.NewClient,
-// each wrapping a different subset, so choosing a model for a skill or a
-// custom agent silently dropped the fallback the project configured.
-func ClientFor(cfg *config.ProjectConfig, provider, model string, logger *llm.Logger) (llm.Client, llm.LLMConfig, error) {
-	if cfg == nil {
-		return nil, llm.LLMConfig{}, fmt.Errorf("no project config")
-	}
-	provider = strings.TrimSpace(provider)
-	model = strings.TrimSpace(model)
-	llmCfg := cfg.LLM
-	if provider != "" {
-		if _, ok := cfg.FindProvider(provider); !ok {
-			return nil, llm.LLMConfig{}, fmt.Errorf("provider %q not found in providers: section", provider)
-		}
-		p, err := cfg.ResolveProvider(provider)
-		if err != nil {
-			return nil, llm.LLMConfig{}, err
-		}
-		// Fail fast with an actionable message instead of letting the request
-		// bounce off the gateway as an opaque 401 ("User not found").
-		if cat, catOK := llm.FindCatalogProvider(provider); catOK && llm.KeyRequired(cat, p.APIBase) && strings.TrimSpace(p.APIKey) == "" {
-			return nil, llm.LLMConfig{}, fmt.Errorf(
-				"provider %q has no api_key configured — add it in Settings → Providers (or providers.%s.api_key in .orchestra.yml)",
-				provider, provider)
-		}
-		llmCfg = p
-	}
-	if model != "" {
-		llmCfg.Model = model
-	}
-	return llm.BuildClient(llmCfg, cfg.LLMRegistry(), logger), llmCfg, nil
 }

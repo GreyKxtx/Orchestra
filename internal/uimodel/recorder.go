@@ -139,6 +139,12 @@ func (r *TurnRecorder) Event(at time.Time, ev wire.AgentEvent) bool {
 		if ev.DecodeData(&moved) == nil && moved.From != "" && moved.From != "agent" && moved.To != "" {
 			r.notice(at, SystemKindInfo, "mode: "+moved.From+" → "+moved.To)
 		}
+	case wire.EventProviderSwitched:
+		// The clients read it back out of these words, as they do a mode's.
+		var moved wire.ProviderSwitched
+		if ev.DecodeData(&moved) == nil && moved.From != "" && moved.To != "" {
+			r.notice(at, SystemKindInfo, "provider: "+moved.From+" → "+moved.To+" ("+moved.Reason+")")
+		}
 	case wire.EventTodosUpdated:
 		var todos []TodoItem
 		if json.Unmarshal([]byte(ev.Content), &todos) == nil && len(todos) > 0 {

@@ -99,6 +99,10 @@ func (s *Session) toSnapshot() *sessionfile.Snapshot {
 		ParentID:        s.parentID,
 		ForkedFromIndex: s.forkedFromIndex,
 	}
+	if s.choice != (sessionfile.ModelChoice{}) {
+		choice := s.choice
+		snap.ModelChoice = &choice
+	}
 	snap.SetMarks(s.marks)
 	if snap.UIMessages == nil {
 		snap.UIMessages = []sessionfile.UIMessage{}
@@ -130,6 +134,9 @@ func sessionFromSnapshot(snap *sessionfile.Snapshot) *Session {
 		turnStarts:      snap.TurnStarts,
 		parentID:        snap.ParentID,
 		forkedFromIndex: snap.ForkedFromIndex,
+	}
+	if snap.ModelChoice != nil {
+		s.choice = *snap.ModelChoice
 	}
 	if s.LastActivity.IsZero() {
 		s.LastActivity = s.CreatedAt
@@ -321,6 +328,7 @@ func (s *Session) refresh(workspaceRoot string) bool {
 	s.planPath = fresh.planPath
 	s.marks = fresh.marks
 	s.model = fresh.model
+	s.choice = fresh.choice
 	s.uiMessages = fresh.uiMessages
 	s.profile = fresh.profile
 	s.applyOutput = fresh.applyOutput

@@ -32,7 +32,7 @@ func TestExploreCodebase_RepeatedCalls(t *testing.T) {
 	provider := ckg.NewProvider(store, tmp)
 	snap := CKGAccess{Store: store, Provider: provider}
 	openCount := 0
-	c := NewClient(tmp, nil, config.EmbedConfig{}, func() (CKGAccess, func()) {
+	c := NewClient(tmp, nil, embedAt(config.EmbedConfig{}), func() (CKGAccess, func()) {
 		openCount++
 		return snap, func() {}
 	}, nil)

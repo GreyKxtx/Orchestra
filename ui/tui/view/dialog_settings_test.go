@@ -32,7 +32,7 @@ func TestSettingsDialog_TypeAndStep(t *testing.T) {
 
 func TestSettingsDialog_TimeoutField(t *testing.T) {
 	d := NewSettingsDialog(DialogProviders[0], ModelEntry{ID: "m"})
-	d.SetInitial(0.2, 8192, 40960, 900, false, "")
+	d.SetInitial(0.2, 8192, 40960, 900, false, false)
 	if d.timeoutS != 900 {
 		t.Fatalf("timeoutS=%d want 900", d.timeoutS)
 	}
@@ -74,7 +74,7 @@ func TestSettingsDialog_LocalHidesAnswerMax(t *testing.T) {
 			t.Fatal("vLLM settings must not expose Answer max field")
 		}
 	}
-	d.SetInitial(0.35, 99999, 122880, 780, false, "")
+	d.SetInitial(0.35, 99999, 122880, 780, false, false)
 	if d.maxTokens != autoAnswerBudget(122880) {
 		t.Fatalf("maxTokens=%d want auto %d", d.maxTokens, autoAnswerBudget(122880))
 	}
