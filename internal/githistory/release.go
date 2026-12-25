@@ -68,6 +68,9 @@ func lastRelease(ctx context.Context, root string, want func(string) bool) (*Rel
 		return nil, err
 	}
 	if len(all) == 0 {
+		if repo.broken {
+			return nil, errors.New("a tag of the repository cannot be read: whether there are releases is not known")
+		}
 		if repo.shallow {
 			return nil, ErrShallow
 		}
@@ -83,10 +86,13 @@ func lastRelease(ctx context.Context, root string, want func(string) bool) (*Rel
 	last := newest(before)
 	rel := &Release{Tag: last.tag}
 	if other := newest(all); other.compare(last) > 0 {
-		rel.Doubt = other.tag + " is newer, but the current commit does not come after it"
+		rel.doubt(other.tag + " is newer, but the current commit does not come after it")
 	}
 	if repo.shallow {
-		rel.Doubt = "the clone is shallow: a newer release may be missing"
+		rel.doubt("the clone is shallow: a newer release may be missing")
+	}
+	if repo.broken {
+		rel.doubt("a tag of the repository cannot be read: it may be a newer release")
 	}
 	blobs, err := repo.list(ctx, last.object, want)
 	if err != nil {
@@ -109,6 +115,13 @@ func lastRelease(ctx context.Context, root string, want func(string) bool) (*Rel
 		return bytes.Clone(data), ok
 	}
 	return rel, nil
+}
+
+func (r *Release) doubt(why string) {
+	if r.Doubt != "" {
+		why = r.Doubt + "; " + why
+	}
+	r.Doubt = why
 }
 
 type version struct {

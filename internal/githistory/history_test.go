@@ -159,6 +159,71 @@ func TestRead_BrokenIsNotNone(t *testing.T) {
 	}
 }
 
+// Each of these has its commits still, or may have: that is not a project
+// without a history.
+func TestOpen_NoneIsSaidOnlyWhenThereIsNone(t *testing.T) {
+	ask := func(t *testing.T, dir string) (error, error) {
+		t.Helper()
+		h, readErr := Read(t.Context(), dir, 0)
+		rel, relErr := LastRelease(t.Context(), dir, nil)
+		if h != nil || rel != nil {
+			t.Errorf("read: %+v, %+v", h, rel)
+		}
+		for _, err := range []error{readErr, relErr} {
+			if err != nil && strings.Contains(filepath.ToSlash(err.Error()), filepath.ToSlash(dir)) {
+				t.Errorf("the error says where: %v", err)
+			}
+		}
+		return readErr, relErr
+	}
+	made := func(t *testing.T) (r *repo, sub string) {
+		r = newRepo(t)
+		r.put("deep/project/a", "a")
+		r.commit("first")
+		r.git("tag", "v1.0.0")
+		return r, filepath.Join(r.dir, "deep", "project")
+	}
+	t.Run("no git, the repository is above", func(t *testing.T) {
+		_, sub := made(t)
+		t.Setenv("PATH", t.TempDir())
+		if a, b := ask(t, sub); !errors.Is(a, ErrNoGit) || !errors.Is(b, ErrNoGit) {
+			t.Errorf("got %v, %v", a, b)
+		}
+	})
+	for name, breakIt := range map[string]func(r *repo) error{
+		"HEAD is gone":    func(r *repo) error { return os.Remove(filepath.Join(r.dir, ".git", "HEAD")) },
+		"an empty branch": func(r *repo) error { return os.WriteFile(filepath.Join(r.dir, ".git/refs/heads/main"), nil, 0o600) },
+		"a garbage branch": func(r *repo) error {
+			return os.WriteFile(filepath.Join(r.dir, ".git/refs/heads/main"), []byte("x\n"), 0o600)
+		},
+		"the branch is gone": func(r *repo) error { return os.Remove(filepath.Join(r.dir, ".git/refs/heads/main")) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			r, sub := made(t)
+			if err := breakIt(r); err != nil {
+				t.Fatal(err)
+			}
+			for _, dir := range []string{r.dir, sub} {
+				if a, b := ask(t, dir); a == nil || b == nil {
+					t.Errorf("no history, without an error: %v, %v", a, b)
+				}
+			}
+		})
+	}
+	t.Run("a branch without a commit beside others", func(t *testing.T) {
+		r, sub := made(t)
+		r.git("checkout", "-q", "--orphan", "new")
+		if a, b := ask(t, sub); a == nil || b == nil {
+			t.Errorf("got %v, %v", a, b)
+		}
+	})
+	t.Run("no commit at all", func(t *testing.T) {
+		if a, b := ask(t, newRepo(t).dir); a != nil || b != nil {
+			t.Errorf("got %v, %v", a, b)
+		}
+	})
+}
+
 func TestRead_ProjectIsASubfolder(t *testing.T) {
 	r := newRepo(t)
 	r.put("[app]/one.go", strings.Repeat("one\n", 20))

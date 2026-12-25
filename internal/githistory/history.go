@@ -18,6 +18,8 @@ import (
 	"time"
 
 	"github.com/orchestra/orchestra/internal/git"
+	"github.com/orchestra/orchestra/internal/subproc"
+	"github.com/orchestra/orchestra/patch/fsutil"
 )
 
 // Commit is one change that is not a merge.
@@ -149,31 +151,34 @@ func readLog(ctx context.Context, repo *repository, max int, renames string) (*H
 type repository struct {
 	root, head string
 	shallow    bool
+	broken     bool // git passed over a branch or a tag it could not read
 }
 
-// open is nil, nil where there is no history to read.
+// open is nil, nil where there is no history to read: no repository, or one
+// without a commit in it. Anything else that keeps git from the history is an
+// error.
 func open(ctx context.Context, root string) (*repository, error) {
 	r := &repository{root: root}
 	shallow, err := r.line(ctx, "rev-parse", "--is-shallow-repository")
 	if errors.Is(err, errNotRepository) || errors.Is(err, exec.ErrNotFound) {
-		if _, statErr := os.Lstat(filepath.Join(root, ".git")); errors.Is(statErr, os.ErrNotExist) {
+		if !hasStore(root) {
 			return nil, nil
 		}
 		if errors.Is(err, exec.ErrNotFound) {
 			return nil, ErrNoGit
 		}
-		return nil, errors.New("git does not take what is in .git for a repository")
+		return nil, errors.New("there is a .git here or above, and git does not take it for a repository: it may be damaged")
 	}
 	if err != nil {
 		return nil, err
 	}
 	r.shallow = shallow == "true"
 	// A branch that names a commit which is not there has a name to give; one
-	// without commits has none.
+	// that git cannot read has none, as one without commits.
 	r.head, err = r.line(ctx, "rev-parse", "--quiet", "--verify", "HEAD")
 	var failed *gitError
 	if errors.As(err, &failed) && failed.code == 1 {
-		return nil, nil
+		return nil, r.unborn(ctx)
 	}
 	if err == nil && !isHash(r.head) {
 		err = errors.New("git gave no commit for HEAD")
@@ -181,8 +186,64 @@ func open(ctx context.Context, root string) (*repository, error) {
 	return r, err
 }
 
+// unborn is nil when nothing was ever committed here, else what is wrong with
+// the current branch.
+func (r *repository) unborn(ctx context.Context) error {
+	branch, err := r.line(ctx, "symbolic-ref", "--quiet", "HEAD")
+	if err != nil {
+		return errors.New("git cannot tell which commit is the current one")
+	}
+	// The branch's own file, or what was written down of its past.
+	files, err := r.line(ctx, "rev-parse", "--git-path", branch, "--git-path", "logs/"+branch)
+	if err != nil {
+		return err
+	}
+	for file := range strings.Lines(files) {
+		file = strings.TrimSpace(file)
+		if !filepath.IsAbs(file) {
+			file = filepath.Join(r.root, file)
+		}
+		if info, err := os.Lstat(file); err == nil && !info.IsDir() || err != nil && !errors.Is(err, os.ErrNotExist) {
+			return errors.New("the current branch cannot be read: its history is not known")
+		}
+	}
+	any, err := r.line(ctx, "for-each-ref", "--count=1", "--format=%(objectname)")
+	if err != nil {
+		return err
+	}
+	if any != "" || r.broken {
+		return errors.New("the current branch has no commit, though the repository has others")
+	}
+	return nil
+}
+
+// hasStore reports a .git in the folder or in one above it, by the path the
+// project was named with and by the one its links lead to.
+func hasStore(root string) bool {
+	paths := []string{root}
+	if abs, err := filepath.Abs(root); err == nil {
+		paths[0] = abs
+	}
+	if real, err := fsutil.RealPath(root); err == nil {
+		paths = append(paths, real)
+	}
+	for _, dir := range paths {
+		for {
+			if _, err := os.Lstat(filepath.Join(dir, ".git")); !errors.Is(err, os.ErrNotExist) {
+				return true
+			}
+			above := filepath.Dir(dir)
+			if above == dir {
+				break
+			}
+			dir = above
+		}
+	}
+	return false
+}
+
 func (r *repository) line(ctx context.Context, args ...string) (string, error) {
-	out := limited{most: 1 << 10}
+	out := limited{most: 64 << 10}
 	err := r.run(ctx, nil, &out, args...)
 	return strings.TrimSpace(out.String()), err
 }
@@ -223,13 +284,15 @@ func (r *repository) run(ctx context.Context, in io.Reader, out io.Writer, args 
 	}), "LC_ALL=C") // its words are told apart below
 	said := limited{most: 4 << 10, drop: true}
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = in, out, &said
-	// git for Windows is started by a small program of the same name; without
-	// this the output of the one would be awaited after the other was ended.
-	cmd.WaitDelay = 2 * time.Second
-	err = cmd.Run()
+	// git for Windows is started by a small program of the same name: both end.
+	err = subproc.NewTree(cmd).Run()
+	r.broken = r.broken || bytes.Contains(said.Bytes(), []byte("warning: ignoring "))
+	if kept, ok := out.(*limited); ok && kept.over {
+		return errTooMuch
+	}
 	var exit *exec.ExitError
 	switch {
-	case err == nil, errors.Is(err, exec.ErrNotFound), errors.Is(err, errTooMuch):
+	case err == nil, errors.Is(err, exec.ErrNotFound):
 		return err
 	case ctx.Err() != nil:
 		return ctx.Err()
@@ -248,11 +311,13 @@ type limited struct {
 	bytes.Buffer
 	most int
 	drop bool
+	over bool // more came
 }
 
 func (l *limited) Write(p []byte) (int, error) {
 	if room := l.most - l.Len(); len(p) > room {
 		l.Buffer.Write(p[:room])
+		l.over = true
 		if !l.drop {
 			return room, errTooMuch
 		}

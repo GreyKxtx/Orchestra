@@ -95,6 +95,39 @@ func TestLastRelease_NewestVersionTag(t *testing.T) {
 	}
 }
 
+func TestLastRelease_ATagThatCannotBeRead(t *testing.T) {
+	r := newRepo(t)
+	r.put("a", "a")
+	r.commit("first")
+	r.put(".git/refs/tags/v2.0.0", "")
+	if rel, err := LastRelease(t.Context(), r.dir, nil); err == nil {
+		t.Errorf("the only tag is broken: %+v without an error", rel)
+	}
+	r.git("tag", "v1.0.0")
+	if rel := r.release(nil); rel == nil || rel.Tag != "v1.0.0" || rel.Doubt == "" {
+		t.Errorf("one of two is broken: %+v", rel)
+	}
+}
+
+func TestLastRelease_AllDoubtsAreSaid(t *testing.T) {
+	r := newRepo(t)
+	for _, tag := range []string{"", "v1.0.0", "last"} {
+		r.put("a", tag)
+		r.commit("change")
+		if tag != "" {
+			r.git("tag", tag)
+		}
+	}
+	r.git("checkout", "-q", "-b", "side", "v1.0.0")
+	r.commit("side")
+	r.git("tag", "v1.1.0")
+	r.git("checkout", "-q", "main")
+	c := r.clone("--depth", "2", "--no-single-branch")
+	if rel := c.release(nil); rel == nil || !strings.Contains(rel.Doubt, "shallow") || !strings.Contains(rel.Doubt, "v1.1.0") {
+		t.Errorf("got %+v", rel)
+	}
+}
+
 func TestVersions_Order(t *testing.T) {
 	huge := "v1." + strings.Repeat("9", 40)
 	order := []string{"0.9", "v1.0.0-alpha", "1.0.0-alpha.2", "1.0.0-alpha.10", "1.0.0-beta", "1.0rc1", "V1.0.0", "1.0.0.1", "1.9.0", "v1.10.0", huge}
