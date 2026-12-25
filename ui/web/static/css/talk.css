@@ -196,3 +196,5 @@ body.studio-replay { background:var(--bg); }
   .studio-replay:not(.replay-paused) .replay-agents::before { animation:desk-beat 1.5s infinite; }
   .studio-replay .traj-row:last-child { animation:studio-open .2s both; }
 }
+
+#messages .tool-trace-list > .kind-write { position:relative; background:var(--bg); }

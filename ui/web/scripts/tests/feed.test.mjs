@@ -286,3 +286,24 @@ test("where a call worked reaches the chat from the core's event", async () => {
   const done = b.inbound.find((m) => m.type === "toolBlock" && m.phase === "complete");
   assert.deepEqual(done.target, { action: "read", path: "a.go" });
 });
+
+test("what is being pressed does not move from under the pointer, and the end is taken up again", async () => {
+  const { b, log } = await page();
+  Object.assign(log, { scrollHeight: 1000, clientHeight: 200, scrollTop: 800 });
+  read(b, "a.go");
+  const head = log.querySelector(".tool-head");
+  const doc = log.ownerDocument;
+  const fire = (type) => {
+    for (const fn of [...(doc.capturing[type] || []), ...(doc.listeners[type] || [])]) fn({ target: head });
+    log.dispatchEvent({ type, target: head });
+  };
+  log.scrollTop = 800;
+  fire("pointerdown");
+  log.scrollHeight = 1100;
+  b.post({ type: "systemNote", text: "x" });
+  assert.equal(log.scrollTop, 800);
+  fire("pointerup");
+  await tick();
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(log.scrollTop, 1100);
+});

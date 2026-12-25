@@ -7520,6 +7520,7 @@
   /** The line pressed stays where it was, and its reader is not thrown to the end. */
   function feedStay(el, stood) {
     if (!messagesEl) return;
+    feedResume = false;
     messagesEl.scrollTop += el.getBoundingClientRect().top - stood;
     logFollows = messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight < 2;
     feedLatest();
@@ -7738,7 +7739,13 @@
       setThinkLine(reasoningDetails, false);
       feedRecall(reasoningDetails);
       const open = feedChoices.get("row|" + feedKey(reasoningDetails));
-      if (open && reasoningDetails.dataset.opened === undefined) reasoningDetails.querySelector(".tool-head")?.click();
+      // Set as it stood, not pressed: a press would also move the log.
+      if (open) {
+        reasoningDetails.dataset.opened = "1";
+        reasoningDetails.querySelector(".think-body")?.classList.remove("hidden");
+        reasoningDetails.querySelector(".tool-head")?.classList.add("open");
+        feedKeep(reasoningDetails);
+      }
     }
     reasoningDetails = null;
     reasoningBody = null;
@@ -10982,6 +10989,24 @@
    * move up of theirs lets go, and a button leads back.
    */
   let feedTop = 0;
+  /** The end was let go of only while something in the log is being pressed. */
+  let feedResume = false;
+
+  // What comes in would move the pressed button from under the pointer, and the
+  // click would be lost.
+  messagesEl?.addEventListener("pointerdown", (e) => {
+    if (!logFollows || !e.target?.closest?.("button, a")) return;
+    feedResume = true;
+    logFollows = false;
+  });
+  for (const type of ["pointerup", "pointercancel"]) {
+    document.addEventListener(type, () => setTimeout(() => {
+      if (!feedResume) return;
+      feedResume = false;
+      logFollows = true;
+      followLog();
+    }, 0), true);
+  }
 
   const feedSlot = document.createElement("div");
   feedSlot.className = "st-latest-slot";

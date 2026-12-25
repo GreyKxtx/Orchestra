@@ -475,6 +475,7 @@
   /** The line pressed stays where it was, and its reader is not thrown to the end. */
   function feedStay(el, stood) {
     if (!messagesEl) return;
+    feedResume = false;
     messagesEl.scrollTop += el.getBoundingClientRect().top - stood;
     logFollows = messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight < 2;
     feedLatest();
@@ -693,7 +694,13 @@
       setThinkLine(reasoningDetails, false);
       feedRecall(reasoningDetails);
       const open = feedChoices.get("row|" + feedKey(reasoningDetails));
-      if (open && reasoningDetails.dataset.opened === undefined) reasoningDetails.querySelector(".tool-head")?.click();
+      // Set as it stood, not pressed: a press would also move the log.
+      if (open) {
+        reasoningDetails.dataset.opened = "1";
+        reasoningDetails.querySelector(".think-body")?.classList.remove("hidden");
+        reasoningDetails.querySelector(".tool-head")?.classList.add("open");
+        feedKeep(reasoningDetails);
+      }
     }
     reasoningDetails = null;
     reasoningBody = null;

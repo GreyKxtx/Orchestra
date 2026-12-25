@@ -162,6 +162,24 @@
    * move up of theirs lets go, and a button leads back.
    */
   let feedTop = 0;
+  /** The end was let go of only while something in the log is being pressed. */
+  let feedResume = false;
+
+  // What comes in would move the pressed button from under the pointer, and the
+  // click would be lost.
+  messagesEl?.addEventListener("pointerdown", (e) => {
+    if (!logFollows || !e.target?.closest?.("button, a")) return;
+    feedResume = true;
+    logFollows = false;
+  });
+  for (const type of ["pointerup", "pointercancel"]) {
+    document.addEventListener(type, () => setTimeout(() => {
+      if (!feedResume) return;
+      feedResume = false;
+      logFollows = true;
+      followLog();
+    }, 0), true);
+  }
 
   const feedSlot = document.createElement("div");
   feedSlot.className = "st-latest-slot";
