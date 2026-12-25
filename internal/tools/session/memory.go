@@ -53,7 +53,8 @@ type MemorySearchHit struct {
 type MemorySearchResponse struct {
 	Hits []MemorySearchHit `json:"hits"`
 	// Degraded explains why these are plain substring matches when semantic
-	// ranking was configured and then failed. Empty when embeddings are not
+	// ranking was configured and then failed, or this chat's words may not go
+	// to the service. Empty when embeddings are not
 	// configured at all (nothing was promised) or when ranking worked.
 	Degraded string `json:"degraded,omitempty"`
 }
@@ -124,9 +125,15 @@ func (c *Client) MemorySearch(ctx context.Context, req MemorySearchRequest) (*Me
 		limit = 8
 	}
 	store := c.memoryStore()
-	embCfg := c.embedConfig()
+	embCfg, held := c.embedConfig()
 	var degraded string
-	if strings.TrimSpace(embCfg.Model) != "" {
+	switch {
+	case held != "":
+		degraded = held + " — results below are substring matches"
+	case strings.TrimSpace(embCfg.Model) != "":
+		// The notes go along with the question, also those a chat wrote whose
+		// own words may not go there: a note that was saved to the project's
+		// memory is the project's text from then on.
 		hits, err := memory.SemanticSearchIndexed(ctx, store, c.Root, q, limit, embed.New(embCfg), c.memoryVectorStore())
 		switch {
 		case err != nil:

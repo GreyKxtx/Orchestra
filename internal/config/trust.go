@@ -74,9 +74,8 @@ type trustedEntry struct {
 	// workspace or saved them through Orchestra (chat_address.go). An entry from
 	// before they were kept vouches for none.
 	Addresses map[string]string `json:"addresses"`
-	// Names are the helpers they vouched for in the same way, as
-	// "setting=provider" (chat_helpers.go).
-	Names []string `json:"names,omitempty"`
+	// Helpers are those they vouched for in the same way (chat_helpers.go).
+	Helpers []namedHelper `json:"helpers,omitempty"`
 	// Whole: they trusted the workspace itself, not only what they saved, and
 	// so what is named in it outside its config.
 	Whole bool `json:"whole,omitempty"`
@@ -176,7 +175,7 @@ func TrustWorkspace(configPath string) (WorkspaceTrust, error) {
 		return WorkspaceTrust{}, err
 	}
 	err = recordTrust(configPath, func(e trustedEntry) trustedEntry {
-		e.Hash, e.Addresses, e.Names, e.Whole = g.trust.Hash, at, l.helperNames(routing), true
+		e.Hash, e.Addresses, e.Helpers, e.Whole = g.trust.Hash, at, l.helperNames(routing), true
 		return e
 	})
 	if err != nil {
@@ -319,7 +318,7 @@ func (l configLayers) trustWithProject(data []byte) (hash string, vouched bool, 
 			e.Addresses = nil // nothing is recorded, so there is no entry
 		}
 		// The routing file is not what is saved here: it names what it did.
-		e.Names = e.savedNames(was.helperNames(routing), l.helperNames(routing))
+		e.Helpers = e.savedHelpers(was.helperNames(routing), l.helperNames(routing))
 		e.Hash = hash
 		return e
 	})

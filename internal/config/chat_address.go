@@ -81,6 +81,23 @@ func (c *ProjectConfig) vouchedRecord() trustedEntry {
 // llm: itself.
 const llmsAddress = ""
 
+// embedsAddress is that of the service that embeds. No provider is found by it:
+// a name is looked up without the spaces around it.
+const embedsAddress = " embed"
+
+// embedsAt is where c embeds, "" when it says nothing of that.
+func (c *ProjectConfig) embedsAt() string {
+	e := c.ResolvedEmbed()
+	if strings.TrimSpace(e.APIBase) == "" && strings.TrimSpace(e.Model) == "" {
+		return ""
+	}
+	return embedAddress(e)
+}
+
+// embedAddress is e's address in the form addresses are compared in. OpenAI's is
+// the one embed.New asks when there is none.
+func embedAddress(e EmbedConfig) string { return scopedBase(e.APIBase, "openai") }
+
 // endpointConfig are the model settings of the layers, lowest first, with their
 // variables resolved.
 func endpointConfig(lookup func(string) string, layers ...map[string]any) (*ProjectConfig, error) {
@@ -94,7 +111,7 @@ func endpointConfig(lookup func(string) string, layers ...map[string]any) (*Proj
 }
 
 // providerAddresses is where each provider the layers name would be asked, by
-// its name in lower case, and llm: (llmsAddress).
+// its name in lower case, llm: (llmsAddress) and embed: (embedsAddress).
 func (l configLayers) providerAddresses() (map[string]string, error) {
 	c, err := endpointConfig(envLookup(filepath.Dir(l.configPath)), l.global, l.project, l.local)
 	if err != nil {
@@ -102,12 +119,15 @@ func (l configLayers) providerAddresses() (map[string]string, error) {
 	}
 	out := map[string]string{}
 	for name := range c.Providers {
-		if at := c.switchAddress(name); at != "" {
+		if at := c.switchAddress(name); at != "" && name != embedsAddress {
 			out[strings.ToLower(name)] = at
 		}
 	}
 	if at := scopedBase(c.LLM.APIBase, c.LLM.Provider); at != "" {
 		out[llmsAddress] = at
+	}
+	if at := c.embedsAt(); at != "" {
+		out[embedsAddress] = at
 	}
 	return out, nil
 }
@@ -132,21 +152,25 @@ func (c *ProjectConfig) switchAddress(name string) string {
 // savedAddresses is what the user vouches for once a save of theirs has moved
 // the providers from from to to: what the save changed, and what they had
 // vouched for that is still so. An address that was only there is nobody's word,
-// also when llm: is sent to it by choosing its provider.
+// also when llm: or embed: is sent to it by choosing its provider.
 func (e trustedEntry) savedAddresses(from, to map[string]string) map[string]string {
 	out := map[string]string{}
 	for name, at := range to {
-		if name != llmsAddress && from[name] != at || e.Addresses[name] == at {
+		if name != llmsAddress && name != embedsAddress && from[name] != at || e.Addresses[name] == at {
 			out[name] = at
 		}
 	}
-	if at := to[llmsAddress]; at != "" && from[llmsAddress] != at {
+	for _, block := range []string{llmsAddress, embedsAddress} {
+		at := to[block]
+		if at == "" || from[block] == at {
+			continue
+		}
 		brought := false
 		for name, was := range from {
 			brought = brought || was == at && out[name] != at
 		}
 		if !brought {
-			out[llmsAddress] = at
+			out[block] = at
 		}
 	}
 	return out

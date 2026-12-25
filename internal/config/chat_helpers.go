@@ -1,6 +1,7 @@
 package config
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -11,7 +12,8 @@ import (
 // Who else gets a chat's text.
 //
 // A turn asks more than the chat's model: a fallback, a fast model that compacts
-// or chooses the mode, the models of agents, tiers and skills. Their names and
+// or chooses the mode, the models of agents, tiers and skills, the service that
+// embeds what is searched for. Their names and
 // addresses are settings, and a project's file has them too. In a chat whose
 // provider the person chose, one of these is asked only where the person has
 // vouched for both: the address as for the chosen provider (ChatMayAsk), and the
@@ -36,19 +38,31 @@ const (
 
 	// byLLM: a model was named alone, so llm: says whose it is.
 	byLLM NamedBy = "llm.provider"
+	// byEmbed: the setting of the service that embeds (MayEmbed).
+	byEmbed NamedBy = "embed.provider"
 )
 
-// says reports whether the pair "setting=name" is about the named provider and
-// in a setting that may be the one meant.
-func (by NamedBy) says(pair, name string) bool {
-	setting, n, _ := strings.Cut(pair, "=")
-	if n != name {
+// namedHelper is one place in a config that names a helper: a setting, or the
+// name of an agent or a tier, and the provider it has there, in lower case. The
+// two stay apart, since either may hold any character.
+type namedHelper struct {
+	Setting  string `json:"setting"`
+	Provider string `json:"provider"`
+}
+
+// says reports whether h is about the named provider and in a setting that may be
+// the one meant.
+func (by NamedBy) says(h namedHelper, name string) bool {
+	if h.Provider != name {
 		return false
 	}
-	if by == ByConfig {
-		return setting != string(byLLM)
+	switch by {
+	case ByConfig:
+		return h.Setting != string(byLLM) && h.Setting != string(byEmbed)
+	case ByFallback, ByRouter:
+		return strings.HasSuffix(h.Setting, string(by))
 	}
-	return strings.HasSuffix(setting, string(by))
+	return h.Setting == string(by)
 }
 
 // chatOwn is what a chat's config knows of the choice it was made for.
@@ -103,6 +117,30 @@ func (c *ProjectConfig) MayHelp(name, base string, by NamedBy) bool {
 	return c.helperAddress(name, base) && c.helperName(name, by)
 }
 
+// MayEmbed reports whether e, the service that embeds for the project's
+// semantic searches, may get the text of c's chat. It is one more helper: its
+// address counts, and its name where a provider is named.
+func (c *ProjectConfig) MayEmbed(e EmbedConfig) bool {
+	if c == nil || c.own == nil {
+		return true
+	}
+	chosen, at := c.own.provider, c.LLM.APIBase
+	c = c.Project()
+	if !c.loaded || !c.trust.Enforced {
+		return true
+	}
+	name, base := strings.TrimSpace(e.Provider), embedAddress(e)
+	if sameEndpoint(base, at) && (name == "" || strings.EqualFold(name, chosen)) {
+		return true // the chat's own provider has the text already
+	}
+	own, err := c.ownEndpoints()
+	theirs := err == nil && own.embedsAt() == base
+	if !theirs && c.vouchedRecord().Addresses[embedsAddress] != base && (name == "" || !c.helperAddress(name, base)) {
+		return false
+	}
+	return name == "" || c.helperName(name, byEmbed)
+}
+
 // helperAddress reports whether the person has vouched for base as the address
 // of the named provider. An entry without one of its own may go where llm does.
 func (c *ProjectConfig) helperAddress(name, base string) bool {
@@ -127,9 +165,9 @@ func (c *ProjectConfig) helperName(name string, by NamedBy) bool {
 	}
 	name = strings.ToLower(name)
 	named := false
-	for _, pair := range c.layers.helperNames(c.Routing) {
-		if by.says(pair, name) {
-			if !slices.Contains(rec.Names, pair) {
+	for _, h := range c.layers.helperNames(c.Routing) {
+		if by.says(h, name) {
+			if !slices.Contains(rec.Helpers, h) {
 				return false
 			}
 			named = true
@@ -138,14 +176,12 @@ func (c *ProjectConfig) helperName(name string, by NamedBy) bool {
 	if named {
 		return true
 	}
-	for setting, n := range helpersIn(c.layers.global) {
-		if by.says(setting+"="+n, name) {
-			return true
-		}
+	if slices.ContainsFunc(helpersIn(c.layers.global), func(h namedHelper) bool { return by.says(h, name) }) {
+		return true
 	}
 	// Named in no file that was read: by a change that has been saved since, or
 	// by the model.
-	return rec.Whole || slices.ContainsFunc(rec.Names, func(pair string) bool { return by.says(pair, name) })
+	return rec.Whole || slices.ContainsFunc(rec.Helpers, func(h namedHelper) bool { return by.says(h, name) })
 }
 
 // helperPaths are the settings that name a provider which gets the text of a
@@ -156,14 +192,16 @@ var helperPaths = [][]string{
 	{"llm", "router", "fast_provider"}, {"providers", "*", "router", "fast_provider"},
 	{"auto_router", "provider"},
 	{"orchestra", "planner", "provider"},
+	{"embed", "provider"},
 }
 
-// helpersIn is the provider each of a layer's settings names, in lower case.
-func helpersIn(m map[string]any) map[string]string {
-	out := map[string]string{}
+// helpersIn are the helpers a layer names. A list may have a name twice, and then
+// both are here.
+func helpersIn(m map[string]any) []namedHelper {
+	var out []namedHelper
 	add := func(setting, name string) {
 		if name = strings.ToLower(strings.TrimSpace(name)); name != "" {
-			out[strings.ToLower(setting)] = name
+			out = append(out, namedHelper{strings.ToLower(setting), name})
 		}
 	}
 	for _, pat := range helperPaths {
@@ -192,33 +230,35 @@ func helpersIn(m map[string]any) map[string]string {
 }
 
 // helperNames are the providers that the project names as helpers and the
-// person's file does not name in the same place, as "setting=name", sorted.
-func (l configLayers) helperNames(routing *OrchestraRouting) []string {
-	theirs, out := helpersIn(l.global), []string{}
+// person's file does not name in the same place, sorted.
+func (l configLayers) helperNames(routing *OrchestraRouting) []namedHelper {
+	theirs, out := helpersIn(l.global), []namedHelper{}
 	for _, layer := range []map[string]any{l.project, l.local} {
-		for setting, name := range helpersIn(layer) {
-			if theirs[setting] != name {
-				out = append(out, setting+"="+name)
+		for _, h := range helpersIn(layer) {
+			if !slices.Contains(theirs, h) {
+				out = append(out, h)
 			}
 		}
 	}
 	if routing != nil {
 		for tier, role := range routing.Roles {
 			if name := strings.ToLower(strings.TrimSpace(role.Provider)); name != "" {
-				out = append(out, RoutingFileName+"."+strings.ToLower(strings.TrimSpace(tier))+"="+name)
+				out = append(out, namedHelper{RoutingFileName + "." + strings.ToLower(strings.TrimSpace(tier)), name})
 			}
 		}
 	}
-	slices.Sort(out)
+	slices.SortFunc(out, func(a, b namedHelper) int {
+		return cmp.Or(cmp.Compare(a.Setting, b.Setting), cmp.Compare(a.Provider, b.Provider))
+	})
 	return slices.Compact(out)
 }
 
-// savedNames is savedAddresses for the names of helpers.
-func (e trustedEntry) savedNames(from, to []string) []string {
-	var out []string
-	for _, pair := range to {
-		if !slices.Contains(from, pair) || slices.Contains(e.Names, pair) {
-			out = append(out, pair)
+// savedHelpers is savedAddresses for the names of helpers.
+func (e trustedEntry) savedHelpers(from, to []namedHelper) []namedHelper {
+	var out []namedHelper
+	for _, h := range to {
+		if !slices.Contains(from, h) || slices.Contains(e.Helpers, h) {
+			out = append(out, h)
 		}
 	}
 	return out

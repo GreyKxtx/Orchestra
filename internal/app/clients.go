@@ -22,6 +22,9 @@ type Named struct {
 	Provider, Model string
 	// By is who named it.
 	By config.NamedBy
+	// RunsTurn: it answers the person, so its error ends the turn and says by
+	// itself that a fallback was held.
+	RunsTurn bool
 }
 
 // Model is what ModelFor answers with.
@@ -89,7 +92,11 @@ func ModelFor(cfg *config.ProjectConfig, own llm.Client, want Named, logger *llm
 	if label == "" {
 		label = providerName(llmCfg)
 	}
-	client, held := build(cfg, project.LLMRegistry(), llmCfg, label, logger)
+	needed := cfg.TellHeld
+	if want.RunsTurn {
+		needed = nil
+	}
+	client, held := build(cfg, project.LLMRegistry(), llmCfg, label, logger, needed)
 	if held.Fast != "" {
 		cfg.TellHeld(held.Fast)
 	}
@@ -105,7 +112,7 @@ func ClientFor(cfg *config.ProjectConfig, provider, model string, logger *llm.Lo
 // BuildClient is the client of cfg's own llm:, called name, with the fallback
 // and the router that may have its text.
 func BuildClient(cfg *config.ProjectConfig, name string, logger *llm.Logger) llm.Client {
-	client, _ := build(cfg, Registry(cfg), cfg.LLM, name, logger)
+	client, _ := build(cfg, Registry(cfg), cfg.LLM, name, logger, nil)
 	return client
 }
 
@@ -150,7 +157,9 @@ func WithoutHeld(cfg *config.ProjectConfig, reg llm.ProviderRegistry, l llm.LLMC
 	return l, held
 }
 
-func build(cfg *config.ProjectConfig, reg llm.ProviderRegistry, l llm.LLMConfig, name string, logger *llm.Logger) (llm.Client, Held) {
+// build is the client of l, called name. needed is told of a held fallback each
+// time it would have been asked; nil tells nobody.
+func build(cfg *config.ProjectConfig, reg llm.ProviderRegistry, l llm.LLMConfig, name string, logger *llm.Logger, needed func(fallback string)) (llm.Client, Held) {
 	l, held := WithoutHeld(cfg, reg, l)
 	if held.Fallback == "" {
 		return llm.BuildClient(l, reg, logger), held
@@ -162,7 +171,7 @@ func build(cfg *config.ProjectConfig, reg llm.ProviderRegistry, l llm.LLMConfig,
 		return c, held
 	}
 	// As a fallback stands: around the provider, and inside the router.
-	return llm.MaybeWrapRouter(&heldClient{Client: c, provider: name, fallback: held.Fallback}, reg, router), held
+	return llm.MaybeWrapRouter(&heldClient{Client: c, provider: name, fallback: held.Fallback, needed: needed}, reg, router), held
 }
 
 func providerName(l llm.LLMConfig) string {
@@ -189,11 +198,15 @@ func (e *HeldFallbackError) Unwrap() error { return e.Err }
 type heldClient struct {
 	llm.Client
 	provider, fallback string
+	needed             func(fallback string)
 }
 
 func (h *heldClient) explain(err error) error {
 	if !llm.IsUnreachableError(err) {
 		return err
+	}
+	if h.needed != nil {
+		h.needed(h.fallback)
 	}
 	return &HeldFallbackError{Provider: h.provider, Fallback: h.fallback, Err: err}
 }

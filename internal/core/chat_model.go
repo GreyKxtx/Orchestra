@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/orchestra/orchestra/internal/app"
@@ -49,6 +50,8 @@ type chatModels struct {
 	made map[sessionfile.ModelChoice]*chatModel
 	used map[sessionfile.ModelChoice]uint64 // when: a count of the uses
 	uses uint64
+
+	configs atomic.Int64 // how many chatConfig has made, for the tests
 }
 
 // get is what was made for the choice, nil for nothing.
@@ -100,10 +103,58 @@ type chatModel struct {
 	askAgain time.Time // zero: the server has answered
 }
 
-// chosenModel is the choice a chat has after a message that says p: what is
-// absent stays, unless the provider may no longer be asked. The provider and the model are one choice: either of them empty
-// with nothing beside it takes both away. The effort is another.
-func (c *Core) chosenModel(has sessionfile.ModelChoice, p SessionMessageParams) (sessionfile.ModelChoice, error) {
+// chosenModel is what a chat has chosen after a message, with the config that
+// was made to find that it can be had. Making it takes milliseconds, so a
+// message makes it once.
+type chosenModel struct {
+	has    sessionfile.ModelChoice // before the message
+	choice sessionfile.ModelChoice
+
+	project *config.ProjectConfig // cfg and own are chatConfig's for it; nil: not made
+	cfg     *config.ProjectConfig
+	own     bool
+}
+
+// configFor is the config of a chat with ch's choice in c's project.
+func (ch chosenModel) configFor(c *Core) (cfg *config.ProjectConfig, own bool, err error) {
+	if project := c.cfg.Project(); ch.project != project {
+		c.chats.configs.Add(1)
+		return chatConfig(project, ch.choice)
+	}
+	return ch.cfg, ch.own, nil
+}
+
+// made is ch with the config for c's project, and with the address its provider
+// has there.
+func (ch chosenModel) made(c *Core) (chosenModel, error) {
+	cfg, own, err := ch.configFor(c)
+	if err != nil {
+		return ch, err
+	}
+	ch.project, ch.cfg, ch.own = c.cfg.Project(), cfg, own
+	if ch.choice.Provider != "" || ch.choice.Model != "" {
+		ch.choice.Address = config.AddressMark(ch.choice.Provider, cfg.LLM.APIBase)
+	}
+	return ch, nil
+}
+
+// choose is the choice a chat that has one has after a message that says p.
+func (c *Core) choose(has sessionfile.ModelChoice, p SessionMessageParams) (chosenModel, error) {
+	choice, err := c.choiceAfter(has, p)
+	ch := chosenModel{has: has, choice: choice}
+	if err != nil || choice == (sessionfile.ModelChoice{}) {
+		return ch, err
+	}
+	// The address goes on with the ones the person has given the provider since:
+	// from here on, only another change by the project is news.
+	return ch.made(c)
+}
+
+// choiceAfter is the choice without its config: what the message leaves out
+// stays. The provider and the model are one choice: either of them empty with
+// nothing beside it takes both away. The effort is another. A provider or a model
+// that is named has no Address yet.
+func (c *Core) choiceAfter(has sessionfile.ModelChoice, p SessionMessageParams) (sessionfile.ModelChoice, error) {
 	if p.ReasoningEffort != nil {
 		effort := strings.ToLower(strings.TrimSpace(*p.ReasoningEffort))
 		if effort != "" && !slices.Contains(llm.ReasoningEfforts, effort) {
@@ -112,16 +163,6 @@ func (c *Core) chosenModel(has sessionfile.ModelChoice, p SessionMessageParams) 
 		has.ReasoningEffort = effort
 	}
 	if p.Provider == nil && p.Model == nil {
-		if has.Provider == "" && has.Model == "" {
-			return has, nil
-		}
-		// The address goes on with the ones the person has given the provider
-		// since: from here on, only another change by the project is news.
-		cfg, _, err := chatConfig(c.cfg.Project(), has)
-		if err != nil {
-			return has, err
-		}
-		has.Address = config.AddressMark(has.Provider, cfg.LLM.APIBase)
 		return has, nil
 	}
 	var provider, model string
@@ -165,12 +206,6 @@ func (c *Core) chosenModel(has sessionfile.ModelChoice, p SessionMessageParams) 
 	if cat, ok := llm.FindCatalogProvider(provider); ok && cat.DefaultAPIBase != "" {
 		out.OwnAddress = normaliseAPIBase(at.APIBase) != normaliseAPIBase(cat.DefaultAPIBase)
 	}
-	// The address the choice is made for is the one it would be asked at now.
-	cfg, _, err := chatConfig(project, out)
-	if err != nil {
-		return has, err
-	}
-	out.Address = config.AddressMark(provider, cfg.LLM.APIBase)
 	return out, nil
 }
 
@@ -234,27 +269,24 @@ func (h *heldHelpers) listen(tell func(name, own string)) {
 	}
 }
 
-// chatView is c with the config of a chat that made the choice and the
+// chatView is c with the config of a chat that made the choice, and the
 // project's client: what a turn is read by before it is the session's. A choice
 // that cannot be had is refused here; nobody is asked for anything.
-func (c *Core) chatView(choice sessionfile.ModelChoice) (*Core, error) {
-	if choice == (sessionfile.ModelChoice{}) {
-		return c, nil
-	}
-	cfg, _, err := chatConfig(c.cfg, choice)
-	if err != nil {
-		return nil, err
+func (c *Core) chatView(ch chosenModel) *Core {
+	if ch.cfg == nil {
+		return c
 	}
 	view := *c
-	view.cfg = cfg
-	return &view, nil
+	view.cfg = ch.cfg
+	return &view
 }
 
 // forChat is c with the model a chat chose; c, a pinned core, when it chose
 // none. named says that the person has just named it: a client that has gone over
 // to its fallback is then left for a new one, which asks the provider again.
 // The ask for the model's window ends with ctx.
-func (c *Core) forChat(ctx context.Context, choice sessionfile.ModelChoice, named bool) (*Core, error) {
+func (c *Core) forChat(ctx context.Context, ch chosenModel, named bool) (*Core, error) {
+	choice := ch.choice
 	if choice == (sessionfile.ModelChoice{}) {
 		return c, nil
 	}
@@ -264,8 +296,8 @@ func (c *Core) forChat(ctx context.Context, choice sessionfile.ModelChoice, name
 	if was != nil && named {
 		_, _, moved = llm.FallbackInUse(was.client)
 	}
-	// Every time: what is trusted may have been changed by another process.
-	cfg, own, err := chatConfig(c.cfg, choice)
+	// For every message: what is trusted may have been changed by another process.
+	cfg, own, err := ch.configFor(c)
 	if err != nil {
 		return nil, err
 	}

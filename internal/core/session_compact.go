@@ -48,7 +48,7 @@ func (c *Core) SessionCompact(ctx context.Context, params SessionCompactParams) 
 		return nil, err
 	}
 	defer leave()
-	if c, err = c.pinned().forChat(ctx, choice, false); err != nil {
+	if c, err = c.pinned().forChat(ctx, chosenModel{choice: choice}, false); err != nil {
 		return nil, err
 	}
 

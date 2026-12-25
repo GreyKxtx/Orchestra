@@ -46,7 +46,7 @@ func TestLearningLoop_DeptMemoryTools(t *testing.T) {
 		t.Fatalf("memory_read lessons: %+v", read)
 	}
 
-	sess := toolsession.NewClient(root, func() string { return "" }, func() memory.Config { return memory.DefaultConfig() }, func() config.EmbedConfig { return config.EmbedConfig{} }, func() *ckg.Store { return nil })
+	sess := toolsession.NewClient(root, func() string { return "" }, func() memory.Config { return memory.DefaultConfig() }, func() (config.EmbedConfig, string) { return config.EmbedConfig{}, "" }, func() *ckg.Store { return nil })
 	search, err := sess.MemorySearch(context.Background(), toolsession.MemorySearchRequest{Query: "go test", Limit: 5})
 	if err != nil {
 		t.Fatal(err)

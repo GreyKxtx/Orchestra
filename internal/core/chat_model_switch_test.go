@@ -234,7 +234,7 @@ func TestChatModels_OneIsEvicted(t *testing.T) {
 	c, _ := servedCore(t, "", fmt.Sprintf("llm: {provider: vllm, api_base: %q, model: ma}\n", a.base()), true)
 	client := func(i int) any {
 		t.Helper()
-		view, err := c.pinned().forChat(context.Background(), sessionfile.ModelChoice{Provider: "vllm", Model: fmt.Sprintf("m%d", i)}, false)
+		view, err := c.pinned().forChat(context.Background(), chosenModel{choice: sessionfile.ModelChoice{Provider: "vllm", Model: fmt.Sprintf("m%d", i)}}, false)
 		if err != nil {
 			t.Fatal(err)
 		}

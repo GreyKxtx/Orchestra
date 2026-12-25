@@ -71,7 +71,7 @@ func TestSemanticSearch_HappyPath(t *testing.T) {
 	})
 
 	snap := CKGAccess{Store: store}
-	c := NewClient(root, nil, config.EmbedConfig{APIBase: srv.URL + "/v1", Model: "test-model"}, func() (CKGAccess, func()) {
+	c := NewClient(root, nil, embedAt(config.EmbedConfig{APIBase: srv.URL + "/v1", Model: "test-model"}), func() (CKGAccess, func()) {
 		return snap, func() {}
 	}, nil)
 
@@ -91,7 +91,7 @@ func TestSemanticSearch_HappyPath(t *testing.T) {
 }
 
 func TestSemanticSearch_NoEmbedModel(t *testing.T) {
-	c := NewClient(t.TempDir(), nil, config.EmbedConfig{}, nil, nil)
+	c := NewClient(t.TempDir(), nil, embedAt(config.EmbedConfig{}), nil, nil)
 	_, err := c.SemanticSearch(context.Background(), SemanticSearchRequest{Query: "x"})
 	if err == nil || !strings.Contains(err.Error(), "embed.model") {
 		t.Fatalf("expected disabled error, got %v", err)
@@ -99,7 +99,7 @@ func TestSemanticSearch_NoEmbedModel(t *testing.T) {
 }
 
 func TestSemanticSearch_NoCKG(t *testing.T) {
-	c := NewClient(t.TempDir(), nil, config.EmbedConfig{Model: "m"}, nil, nil)
+	c := NewClient(t.TempDir(), nil, embedAt(config.EmbedConfig{Model: "m"}), nil, nil)
 	_, err := c.SemanticSearch(context.Background(), SemanticSearchRequest{Query: "x"})
 	if err == nil || !strings.Contains(err.Error(), "code graph is not available") {
 		t.Fatalf("expected it to say the code graph is not available, got %v", err)
@@ -110,7 +110,7 @@ func TestSemanticSearch_EmptyQuery(t *testing.T) {
 	store, _ := ckg.NewStore(":memory:")
 	defer store.Close()
 	snap := CKGAccess{Store: store}
-	c := NewClient(t.TempDir(), nil, config.EmbedConfig{Model: "m"}, func() (CKGAccess, func()) {
+	c := NewClient(t.TempDir(), nil, embedAt(config.EmbedConfig{Model: "m"}), func() (CKGAccess, func()) {
 		return snap, func() {}
 	}, nil)
 	_, err := c.SemanticSearch(context.Background(), SemanticSearchRequest{Query: "  "})

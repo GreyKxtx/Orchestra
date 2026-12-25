@@ -28,7 +28,7 @@ type asked struct {
 
 // provider is an OpenAI-compatible server that notes who asks it for what. Its
 // models have the windows in windows. The first request that says "delegate"
-// starts a subagent.
+// starts a subagent, and the first one after "look for" searches for what follows.
 type provider struct {
 	srv     *httptest.Server
 	windows map[string]int
@@ -63,6 +63,16 @@ func (p *provider) serve(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	if strings.HasSuffix(r.URL.Path, "/embeddings") {
+		var req struct{ Input []string }
+		_ = json.Unmarshal(body, &req)
+		data := []any{}
+		for i := range req.Input {
+			data = append(data, map[string]any{"index": i, "embedding": []float32{1, 0}})
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"data": data})
+		return
+	}
 	if !strings.HasSuffix(r.URL.Path, "/chat/completions") {
 		data := []any{}
 		for id, n := range p.windows {
@@ -72,12 +82,29 @@ func (p *provider) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	msg, finish := map[string]any{"role": "assistant", "content": "all done"}, "stop"
-	if text := string(body); strings.Contains(text, "delegate this") && strings.Contains(text, `"name":"task"`) && !strings.Contains(text, `"tool_call_id"`) {
+	text := string(body)
+	what, results := task(body)
+	_, query, looks := strings.Cut(what, "look for ")
+	query, _, _ = strings.Cut(query, "\n")
+	switch {
+	case len(results) > 0:
+	case strings.Contains(what, "delegate this") && strings.Contains(text, `"name":"task"`):
 		finish = "tool_calls"
+		as := "explore"
+		if strings.Contains(what, "to finder") {
+			as = "finder"
+		}
 		msg = map[string]any{"role": "assistant", "content": "", "tool_calls": []any{map[string]any{
 			"index": 0, "id": "c1", "type": "function",
-			"function": map[string]any{"name": "task", "arguments": `{"description":"look","prompt":"look around","subagent_type":"explore"}`},
+			"function": map[string]any{"name": "task", "arguments": `{"description":"look","prompt":"look for zebra","subagent_type":"` + as + `"}`},
 		}}}
+	case looks && strings.Contains(text, bySemantic):
+		finish = "tool_calls"
+		args, _ := json.Marshal(map[string]string{"query": query})
+		msg = map[string]any{"role": "assistant", "content": "", "tool_calls": []any{
+			map[string]any{"index": 0, "id": "s1", "type": "function", "function": map[string]any{"name": "semantic_search", "arguments": string(args)}},
+			map[string]any{"index": 1, "id": "s2", "type": "function", "function": map[string]any{"name": "memory_search", "arguments": string(args)}},
+		}}
 	}
 	if req.Stream {
 		w.Header().Set("Content-Type", "text/event-stream")
@@ -88,17 +115,49 @@ func (p *provider) serve(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"index": 0, "message": msg, "finish_reason": finish}}})
 }
 
+// task is the last thing that provider was told to do, and the results of the
+// tools since.
+func task(body []byte) (what string, results []said) {
+	for _, m := range messagesOf(body) {
+		switch {
+		case strings.Contains(m.Content, "<working_state>"): // the agent's own words
+		case m.Role == "user" && (strings.Contains(m.Content, "delegate this") || strings.Contains(m.Content, "look for ")):
+			what, results = m.Content, nil
+		case m.Role == "tool":
+			results = append(results, m)
+		}
+	}
+	return what, results
+}
+
+type said struct {
+	Role    string `json:"role"`
+	CallID  string `json:"tool_call_id"`
+	Content string `json:"content"`
+}
+
+func messagesOf(body []byte) []said {
+	var req struct {
+		Messages []said `json:"messages"`
+	}
+	_ = json.Unmarshal(body, &req)
+	return req.Messages
+}
+
 // chats are the requests for an answer since the last call.
 func (p *provider) chats() []asked {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	var out []asked
+	var out, embeds []asked
 	for _, a := range p.got {
-		if strings.HasSuffix(a.path, "/chat/completions") {
+		switch {
+		case strings.HasSuffix(a.path, "/chat/completions"):
 			out = append(out, a)
+		case strings.HasSuffix(a.path, "/embeddings"):
+			embeds = append(embeds, a) // for embeds
 		}
 	}
-	p.got = nil
+	p.got = embeds
 	return out
 }
 

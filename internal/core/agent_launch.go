@@ -924,7 +924,7 @@ func (c *Core) resolveOrchestraPlanner(logger *llm.Logger) (llm.Client, string, 
 	if p == "" && m == "" {
 		return nil, "", "", false
 	}
-	client, pl, ml, err := c.resolveNamedClient(p, m, logger)
+	client, pl, ml, err := c.resolveNamed(app.Named{Provider: p, Model: m, RunsTurn: true}, logger)
 	if err != nil || client == nil {
 		return nil, "", "", false
 	}
@@ -933,22 +933,25 @@ func (c *Core) resolveOrchestraPlanner(logger *llm.Logger) (llm.Client, string, 
 
 // resolveNamedClient builds an LLM client from providers: map and/or model override.
 func (c *Core) resolveNamedClient(provider, model string, logger *llm.Logger) (llm.Client, string, string, error) {
+	return c.resolveNamed(app.Named{Provider: provider, Model: model}, logger)
+}
+
+func (c *Core) resolveNamed(want app.Named, logger *llm.Logger) (llm.Client, string, string, error) {
 	if c == nil || c.cfg == nil {
 		return nil, "", "", fmt.Errorf("nil core/config")
 	}
 	if c.llmClientInjected {
 		return c.llmClient, providerLabelOf(c.cfg), c.cfg.LLM.Model, nil
 	}
-	provider = strings.TrimSpace(provider)
-	model = strings.TrimSpace(model)
-	if provider == "" && model == "" {
+	provider := strings.TrimSpace(want.Provider)
+	if provider == "" && strings.TrimSpace(want.Model) == "" {
 		return c.llmClient, providerLabelOf(c.cfg), c.cfg.LLM.Model, nil
 	}
 	// The default client is wrapped at construction (core.go). A client
 	// resolved by name — compaction, auto-routing, every model switch from the
 	// UI — carries the same standby and router, or choosing a model silently
 	// drops what the config asked for.
-	m, err := app.ModelFor(c.cfg, c.llmClient, app.Named{Provider: provider, Model: model}, logger)
+	m, err := app.ModelFor(c.cfg, c.llmClient, want, logger)
 	switch {
 	case err != nil:
 		return nil, "", "", err
