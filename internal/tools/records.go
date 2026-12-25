@@ -7,6 +7,8 @@ import (
 
 	"github.com/orchestra/orchestra/internal/plan"
 	"github.com/orchestra/orchestra/internal/tools/toolpath"
+	"github.com/orchestra/orchestra/patch/applier"
+	"github.com/orchestra/orchestra/patch/ops"
 	"github.com/orchestra/orchestra/protocol"
 )
 
@@ -116,9 +118,60 @@ func (r *Runner) checkOwnedValues(_ context.Context, relSlash, before, after str
 		default:
 			continue
 		}
-		return protocol.NewError(protocol.InvalidParams, msg, map[string]any{"path": relSlash, "reason": "protected value"})
+		return protocol.NewError(protocol.InvalidParams, msg, map[string]any{"path": relSlash, "reason": "protected value", "setting": strings.Join(v.Key, ".")})
 	}
 	return nil
+}
+
+// ProtectedEdit is a file of an edit that is not written: a record, or a file
+// whose Setting only its own tool or the person changes.
+type ProtectedEdit struct{ Path, Setting string }
+
+// ProtectedEdits are the files FSApplyStagedOps refuses to change for what they
+// are. edits are the ops and diffs what a dry run of them gave; nothing is
+// written.
+func (r *Runner) ProtectedEdits(ctx context.Context, edits []ops.AnyOp, diffs []applier.FileDiff) ([]ProtectedEdit, error) {
+	r.RefreshRecords()
+	if _, err := r.PlacedRecords(); err != nil {
+		return nil, err
+	}
+	var out []ProtectedEdit
+	take := func(rel string, err error) error {
+		e, ok := protocol.AsError(err)
+		if !ok {
+			return err
+		}
+		data, _ := e.Data.(map[string]any)
+		switch data["reason"] {
+		case "protected record":
+			out = append(out, ProtectedEdit{Path: rel})
+		case "protected value":
+			setting, _ := data["setting"].(string)
+			out = append(out, ProtectedEdit{Path: rel, Setting: setting})
+		default:
+			return err
+		}
+		return nil
+	}
+	checkPlace := r.checkPlaces(true)
+	for _, op := range edits {
+		if op.MkdirAll == nil {
+			continue // its file is among the diffs
+		}
+		if err := take(op.MkdirAll.Path, checkPlace(op.MkdirAll.Path)); err != nil {
+			return nil, err
+		}
+	}
+	for _, d := range diffs {
+		err := checkPlace(d.Path)
+		if err == nil {
+			err = r.checkOwnedValues(ctx, d.Path, d.Before, d.After)
+		}
+		if err := take(d.Path, err); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
 }
 
 // checkPlaces is asked where edits lead when they are written, for a folder may
