@@ -4,6 +4,8 @@ import (
 	"path"
 	"slices"
 	"strings"
+
+	"github.com/orchestra/orchestra/internal/secretscan"
 )
 
 // The forms of keys are secretscan's. What is added here are the places where
@@ -23,4 +25,23 @@ func secretsShown(file string) bool {
 		return true
 	}
 	return slices.ContainsFunc(strings.Split(path.Dir(file), "/"), func(dir string) bool { return slices.Contains(secretsShowcases, dir) })
+}
+
+// secretsNear is how many lines the two halves of a key stand apart at most.
+const secretsNear = 5
+
+// secretsHalves are the lines, in order, of the values that may be the secret
+// half of a key: long random ones whose name says "secret".
+func secretsHalves(found []secretscan.Match) (lines []int) {
+	for _, m := range found {
+		if m.Random && !m.Example && strings.Contains(strings.ToLower(m.Name), "secret") {
+			lines = append(lines, m.Line)
+		}
+	}
+	return lines
+}
+
+func secretsBeside(lines []int, line int) bool {
+	at, _ := slices.BinarySearch(lines, line-secretsNear)
+	return at < len(lines) && lines[at] <= line+secretsNear
 }

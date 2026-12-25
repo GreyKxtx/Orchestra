@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -83,10 +84,10 @@ func knownKinds() []knownKind {
 		{"replicate", "r" + "8_" + n(37, 11), true},
 		{"perplexity", "pp" + "lx-" + n(48, 12), true},
 		{"nvidia", "nv" + "api-" + n(64, 13), true},
-		{"aws", "AK" + "IA" + caps(16, 14), true},
-		{"aws", "AS" + "IA" + caps(16, 15), true},
-		{"aws", "AB" + "IA" + caps(16, 16), true},
-		{"aws", "AC" + "CA" + caps(16, 17), true},
+		{"aws_id", "AK" + "IA" + caps(16, 14), true},
+		{"aws_id", "AS" + "IA" + caps(16, 15), true},
+		{"aws_id", "AB" + "IA" + caps(16, 16), true},
+		{"aws_id", "AC" + "CA" + caps(16, 17), true},
 		{"aws", "AB" + "SK" + n(112, 18), true},
 		{"google", "GOC" + "SPX-" + n(28, 16), false},
 		{"google", "ya" + "29." + n(80, 17), false},
@@ -124,7 +125,7 @@ func knownKinds() []knownKind {
 		{"docker", "dck" + "r_oat_" + n(27, 35), true},
 		{"stripe", "sk" + "_live_" + n(24, 35), true},
 		{"stripe", "sk" + "_prod_" + n(24, 34), true},
-		{"stripe", "rk" + "_test_" + n(24, 36), true},
+		{"stripe_test", "rk" + "_test_" + n(24, 36), true},
 		{"stripe", "wh" + "sec_" + n(32, 37), true},
 		{"square", "sq0" + "atp-" + n(22, 38), true},
 		{"square", "sq0" + "csp-" + n(43, 38), false},
@@ -406,7 +407,7 @@ func TestMask_Twice(t *testing.T) {
 func TestFind_GivesNoValue(t *testing.T) {
 	fields := reflect.TypeOf(Match{})
 	for i := range fields.NumField() {
-		if f := fields.Field(i); f.Type.Kind() == reflect.String && f.Name != "Kind" {
+		if f := fields.Field(i); f.Type.Kind() == reflect.String && !slices.Contains([]string{"Kind", "Name", "Digest"}, f.Name) {
 			t.Errorf("the field %s could hold a value", f.Name)
 		}
 	}
@@ -854,7 +855,7 @@ func TestMask_SecretsThatLookLikeSomethingElse(t *testing.T) {
 		{"a.py", `apiHash = "%s"`, noise(hexes, 32, 94), "named"},
 		{"a.swift", `let token = "\(prefix)%s"`, "hunter2hunter", "named"},
 		{"a.go", "begin := \"-----BEGIN CERTIFICATE-----\"\nk := \"%s\"\nend := \"-----END CERTIFICATE-----\"", key, "random"},
-		{"a.go", "x := \"%s\"", "AK" + "IA" + "QWERTYUIOPASDFGH", "aws"},
+		{"a.go", "x := \"%s\"", "AK" + "IA" + "QWERTYUIOPASDFGH", "aws_id"},
 	} {
 		text := strings.Replace(c.frame, "%s", c.value, 1)
 		if masked, hidden := Mask(c.path, text); hidden != 1 || strings.Contains(masked, c.value) {
@@ -968,6 +969,77 @@ func TestFind_TellsRandomValuesFromWords(t *testing.T) {
 			if len(got) != 1 || got[0].Random != want {
 				t.Errorf("%d found with %d characters, want random: %v; %+v", len(got), len(value), want, got)
 			}
+		}
+	}
+}
+
+// A digest tells two long random keys apart. Of what somebody may have thought
+// up there is none: whoever has the digest could try words until one fits.
+func TestFind_DigestsOnlyWhatNobodyCanGuess(t *testing.T) {
+	key, other := "gh"+"p_"+noise(letters, 36, 81), "gh"+"p_"+noise(letters, 36, 82)
+	digest := func(path, text string) string {
+		t.Helper()
+		got := Find(path, text)
+		if len(got) != 1 {
+			t.Fatalf("%d found", len(got))
+		}
+		return got[0].Digest
+	}
+	one := digest("a.txt", key)
+	if len(one) != 8 || strings.Trim(one, hexes) != "" || one != digest("a.go", "\n\nx := \""+key+"\"") || one == digest("a.txt", other) {
+		t.Errorf("%q does not name the key", one)
+	}
+	for _, c := range append(knownKinds(), moreForms()...) {
+		if c.kind == "huggingface" || c.kind == "azure" {
+			continue // some of these have no digit, or signs in the middle
+		}
+		if d := digest("a.txt", c.value); (d != "") != (c.known && c.kind != "jwt") {
+			t.Errorf("%s: the digest is %q", c.kind, d)
+		}
+	}
+	plain := pemKey("", "\n")
+	if d := digest("a.key", plain); len(d) != 8 || d != digest("a.key", strings.ReplaceAll(plain, "\n", "\r\n")) ||
+		d != digest("a.yml", "key: |\n  "+strings.ReplaceAll(plain, "\n", "\n  ")) || d != digest("a.go", "k = \""+strings.ReplaceAll(plain, "\n", "\\n")+"\"") {
+		t.Errorf("%q: a private key is another one when it is written otherwise", d)
+	}
+	for _, text := range []string{
+		"password: " + noise(letters, 32, 83), "password: hunter2", "db: postgres://app:" + noise(letters, 32, 84) + "@db/app",
+		"token: " + jwt(), "key: sk" + "_live_" + "passwordpassword", "key: h" + "f_" + "ThisIsThePasswordOfMyOldModelHub", "x: " + noise(letters, 40, 85),
+	} {
+		if d := digest("a.yml", text); d != "" {
+			t.Errorf("%d characters have the digest %s", len(text), d)
+		}
+	}
+}
+
+func TestFind_NamesWhatTheValueWasGivenTo(t *testing.T) {
+	value, key := noise(letters, 32, 86), "gh"+"p_"+noise(letters, 36, 87)
+	for text, want := range map[string]string{
+		"api_key: " + value:                             "api_key",
+		"\"dbPassword\": \"" + value + "\"":             "dbPassword",
+		"db: postgres://app:" + value + "@db/app":       "",
+		value + "_token: " + value:                      "", // may be a value itself
+		key + "API_TOKEN=" + value:                      "",
+		strings.Repeat("long_", 20) + "token: " + value: "",
+	} {
+		for _, m := range Find("a.yml", text) {
+			if m.Name != want {
+				t.Errorf("%q is the name, want %q", m.Name, want)
+			}
+		}
+	}
+}
+
+func TestMaskKnown(t *testing.T) {
+	key := "gh" + "p_" + noise(letters, 36, 88)
+	for text, want := range map[string]string{
+		"a/" + key + ".yml":                           "a/‹скрыто:github›.yml",
+		"web/index-" + noise(letters, 32, 89) + ".js": "web/index-" + noise(letters, 32, 89) + ".js",
+		"docs/password=hunter22.txt":                  "docs/password=hunter22.txt",
+		"a.go":                                        "a.go",
+	} {
+		if got := MaskKnown(text); got != want {
+			t.Errorf("%d characters became %q", len(text), got)
 		}
 	}
 }

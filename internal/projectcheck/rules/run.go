@@ -43,14 +43,14 @@ type Result struct {
 // state and nobody else's trouble; the only error is that of ctx. The graph
 // is not asked and need not be held.
 func Run(ctx context.Context, p *Project) ([]Result, error) {
-	return global.run(ctx, p, usual)
+	return shownAll(global.run(ctx, p, usual))
 }
 
 // RunOnly runs the given checks and no others, also those that are off, and
 // asks no condition whether they are about the project. It is for the trials
 // and the examples of the checks.
 func RunOnly(ctx context.Context, p *Project, checks ...Check) ([]Result, error) {
-	return runOnly(ctx, p, usual, checks)
+	return shownAll(runOnly(ctx, p, usual, checks))
 }
 
 func runOnly(ctx context.Context, p *Project, most limits, checks []Check) ([]Result, error) {
@@ -79,7 +79,8 @@ func runOnly(ctx context.Context, p *Project, most limits, checks []Check) ([]Re
 // nothing of what is there. Whether a line is about the project at all is not
 // asked: one file does not tell.
 func FileFindings(ctx context.Context, path, language string, src []byte) (findings []arch.Finding, ran map[string]int) {
-	return global.fileFindings(ctx, path, language, src, usual)
+	findings, ran = global.fileFindings(ctx, path, language, src, usual)
+	return shownFindings(findings), ran
 }
 
 // Version names the checks and the formula a mark was made with: marks of

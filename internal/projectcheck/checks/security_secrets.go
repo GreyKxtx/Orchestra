@@ -19,6 +19,7 @@ func init() {
 		Trial: "11 public projects (3 Go, 5 JavaScript and TypeScript, 2 Python, 1 PHP), 37 findings, 26 right: " +
 			"16 of 17 known keys and 10 of 20 values that look like one. Wrong were an id in a comment, hashes of passwords, " +
 			"a token in a description of an interface and keys of servers that live for one run of the tests. " +
+			"The id says since then that it is no key by itself. " +
 			"Two of the projects are vulnerable on purpose; without them 12 of 20 were right, and none of 7 values that look like a key.",
 		Generated: true, // a key in a bundle is as open as one in the source
 		File:      secretsIn,
@@ -28,9 +29,11 @@ func init() {
 func secretsIn(f *rules.File) []rules.Hit {
 	var hits []rules.Hit
 	shown := secretsShown(f.Path)
-	for _, m := range secretscan.Find(f.Path, string(f.Src)) {
+	found := secretscan.Find(f.Path, string(f.Src))
+	halves := secretsHalves(found)
+	for _, m := range found {
 		f.Checkpoint()
-		if h, ok := secretsHit(m, f.Test, shown); ok {
+		if h, ok := secretsHit(m, f.Test, shown, secretsBeside(halves, m.Line)); ok {
 			hits = append(hits, h)
 		}
 	}
@@ -40,20 +43,34 @@ func secretsIn(f *rules.File) []rules.Hit {
 
 // secretsHit is what a match means, if anything. test: it is in a file that is
 // there for the tests alone. shown: in one that shows how something is used.
-func secretsHit(m secretscan.Match, test, shown bool) (rules.Hit, bool) {
-	h := rules.Hit{Line: m.Line, Subject: m.Kind}
+// beside: the secret half of a key stands close to it.
+func secretsHit(m secretscan.Match, test, shown, beside bool) (rules.Hit, bool) {
+	h := rules.Hit{Line: m.Line, Subject: secretsSubject(m)}
 	switch {
 	case m.Example:
 		return h, false
 	case m.Known && m.Kind != "jwt":
 		h.Kind = "known_key"
-		if test {
+		fact := !test
+		h.Grave = fact
+		switch {
+		case m.Kind == "google":
+			// Pages and applications carry such a key to everyone who opens them,
+			// and the form does not tell whether this one is meant for that.
+			fact, h.Grave = false, false
+			h.Note = "it may be meant to be public, as in a web page: look at what it is limited to, and whether it can call paid services"
+		case m.Kind == "aws_id" && !beside:
+			fact, h.Grave = false, false
+			h.Note = "the name of a key, not the key: it lets nobody in without its secret; look where that is kept"
+		case test:
 			h.Note = "a key in this form, in a file of the tests: make one up when the test runs, and nobody takes it for real"
-			return h, true
+		case m.Kind == "stripe_test":
+			h.Grave = false
+			h.Note = "a key for tests: it moves no money, but whoever sees the file has it; read it from outside the project"
+		default:
+			h.Note = "whoever sees the file has the key: revoke it, and read the new one from outside the project"
 		}
-		fact := true
-		h.Fact, h.Grave = &fact, true
-		h.Note = "whoever sees the file can use the key: revoke it, and read the new one from outside the project"
+		h.Fact = &fact
 		return h, true
 	case test || shown || m.Kind == "random" || !m.Random:
 		return h, false
@@ -68,4 +85,20 @@ func secretsHit(m secretscan.Match, test, shown bool) (rules.Hit, bool) {
 		h.Note = "a long random value in a place for a secret: it looks real"
 	}
 	return h, true
+}
+
+// secretsSubject says which secret of the file it is, and so what an acceptance
+// by a person is for: a key written above an accepted one must not take its
+// place. A long random key of a known form is told by a piece of its digest,
+// which leads nobody back to it. The value of anything else may be a word, and
+// whoever has the digest could try words until one fits: that is told by the
+// name beside it only, and equal ones by their order.
+func secretsSubject(m secretscan.Match) string {
+	switch {
+	case m.Digest != "":
+		return m.Kind + " " + m.Digest
+	case m.Name != "":
+		return m.Kind + " " + m.Name
+	}
+	return m.Kind
 }

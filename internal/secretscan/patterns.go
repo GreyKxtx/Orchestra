@@ -120,10 +120,10 @@ var keys = []key{
 
 	// Payments.
 	form("stripe", "sk_live_", `[A-Za-z0-9]{10,}`),
-	form("stripe", "sk_test_", `[A-Za-z0-9]{10,}`),
+	form("stripe_test", "sk_test_", `[A-Za-z0-9]{10,}`),
 	form("stripe", "sk_prod_", `[A-Za-z0-9]{10,}`),
 	form("stripe", "rk_live_", `[A-Za-z0-9]{10,}`),
-	form("stripe", "rk_test_", `[A-Za-z0-9]{10,}`),
+	form("stripe_test", "rk_test_", `[A-Za-z0-9]{10,}`),
 	form("stripe", "rk_prod_", `[A-Za-z0-9]{10,}`),
 	mixedForm("stripe", "whsec_", `[A-Za-z0-9+/]{24,}=*`),
 	form("square", "sq0atp-", `[\w\-]{20,}`),
@@ -161,7 +161,7 @@ var keys = []key{
 // awsID is an id of an AWS credential. Four letters begin a word or a string
 // of DNA too: only an id with a digit is certain.
 func awsID(prefix string) key {
-	k := form("aws", prefix, `[A-Z0-9]{16}\b`)
+	k := form("aws_id", prefix, `[A-Z0-9]{16}\b`)
 	k.must = func(rest string) bool { return strings.Trim(rest, "ACGT") != "" }
 	k.sure = func(rest string) bool { return strings.ContainsAny(rest, "0123456789") }
 	return k

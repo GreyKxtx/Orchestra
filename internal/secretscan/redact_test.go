@@ -32,7 +32,7 @@ func moreForms() []knownKind {
 		{"gitlab", "gl" + "rt-" + n(20, 110), true},
 		{"gitlab", "gl" + "ptt-" + n(40, 111), true},
 		{"gitlab", "GR" + "1348941" + n(20, 112), true},
-		{"stripe", "sk" + "_test_" + n(24, 113), true},
+		{"stripe_test", "sk" + "_test_" + n(24, 113), true},
 		{"stripe", "rk" + "_live_" + n(24, 114), true},
 		{"stripe", "rk" + "_prod_" + n(24, 115), true},
 		{"shopify", "shp" + "ca_" + hex(32, 116), true},

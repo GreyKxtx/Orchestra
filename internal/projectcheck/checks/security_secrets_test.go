@@ -2,6 +2,8 @@ package checks
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -38,11 +40,15 @@ var (
 	secretsValue  = secretsMade(secretsWord, 32, 14)
 	secretsOther  = secretsMade(secretsWord, 28, 15)
 	secretsToken  = "ey" + "J" + secretsMade(secretsWord, 30, 16) + ".ey" + "J" + secretsMade(secretsWord, 60, 17) + "." + secretsMade(secretsWord, 43, 18)
+	secretsAWSKey = secretsMade(secretsWord, 40, 22)
+	secretsGoogle = "AI" + "za" + secretsMade(secretsWord, 35, 23)
+	secretsTest   = "sk_" + "test_" + secretsMade(secretsWord, 24, 24)
+	secretsSecond = "gh" + "p_" + secretsMade(secretsWord, 36, 41)
 	secretsLines  = []string{secretsMade(secretsWord, 64, 19), secretsMade(secretsWord, 64, 20), secretsMade(secretsWord, 24, 21)}
 	secretsPEM    = "-----BEGIN " + "PRIVATE KEY-----\n" + strings.Join(secretsLines, "\n") + "\n-----END " + "PRIVATE KEY-----\n"
 
 	// What must never be seen outside of the files.
-	secretsAll = append([]string{secretsGitHub, secretsAWS, secretsStripe, secretsValue, secretsOther, secretsToken}, secretsLines...)
+	secretsAll = append([]string{secretsGitHub, secretsAWS, secretsStripe, secretsValue, secretsOther, secretsToken, secretsAWSKey, secretsGoogle, secretsTest, secretsSecond}, secretsLines...)
 )
 
 func init() {
@@ -63,6 +69,15 @@ func init() {
 	})
 	example(sub, "fires", "generated", map[string]string{"web/app.min.js": "var a={key:\"" + secretsStripe + "\"};\n"})
 	example(sub, "fires", "test data", map[string]string{"testdata/answer.json": "{\"key\": \"" + secretsGitHub + "\"}\n"})
+
+	example(sub, "fires", "both halves of a key", map[string]string{
+		"deploy/aws.ini": "[default]\naws_access_key_id = " + secretsAWS + "\naws_secret_access_key = " + secretsAWSKey + "\n",
+	})
+	example(sub, "fires", "one half of a key", map[string]string{"event.go": "package a\n\n// \"accessKeyId\": \"" + secretsAWS + "\"\n"})
+	example(sub, "fires", "a web configuration", map[string]string{
+		"src/firebase.js":          "export const app = initializeApp({ apiKey: '" + secretsGoogle + "' })\n",
+		"app/google-services.json": "{\"current_key\": \"" + secretsGoogle + "\"}\n",
+	})
 
 	example(sub, "silent", "hashes", map[string]string{
 		"go.mod":            "module example.com/a\n",
@@ -98,11 +113,14 @@ func TestSecrets_WhatIsSaid(t *testing.T) {
 		kind, subject, sure string
 		grave               bool
 	}{
-		{"a key by its form", "a.txt", line(secretsGitHub), "known_key", "github", fact, true},
-		{"a private key", "a.txt", "\n" + secretsPEM, "known_key", "private_key", fact, true},
-		{"a key in test data", "testdata/a.txt", line(secretsGitHub), "known_key", "github", suspicion, false},
-		{"a private key in a test", "a_test.go", "package a\n\nconst k = `" + secretsPEM + "`\n", "known_key", "private_key", suspicion, false},
-		{"a random value of a secret's name", "a.yml", "\napi_key: " + secretsValue + "\n", "secret_like", "named", suspicion, false},
+		{"a key by its form", "a.txt", line(secretsGitHub), "known_key", "github " + secretsDigest(secretsGitHub), fact, true},
+		{"a key that may be public", "src/a.js", "\nf({ apiKey: '" + secretsGoogle + "' })\n", "known_key", "google " + secretsDigest(secretsGoogle), suspicion, false},
+		{"the name of a key", "a.txt", line(secretsAWS), "known_key", "aws_id " + secretsDigest(secretsAWS), suspicion, false},
+		{"a key for tests", "a.txt", line(secretsTest), "known_key", "stripe_test " + secretsDigest(secretsTest), fact, false},
+		{"a private key", "a.txt", "\n" + secretsPEM, "known_key", "private_key " + secretsDigest(secretsBody), fact, true},
+		{"a key in test data", "testdata/a.txt", line(secretsGitHub), "known_key", "github " + secretsDigest(secretsGitHub), suspicion, false},
+		{"a private key in a test", "a_test.go", "package a\n\nconst k = `" + secretsPEM + "`\n", "known_key", "private_key " + secretsDigest(secretsBody), suspicion, false},
+		{"a random value of a secret's name", "a.yml", "\napi_key: " + secretsValue + "\n", "secret_like", "named api_key", suspicion, false},
 		{"a random password in an address", "a.yml", "\ndb: postgres://app:" + secretsValue + "@db/app\n", "secret_like", "url_password", suspicion, false},
 		{"a signed token", "a.txt", line(secretsToken), "secret_like", "jwt", suspicion, false},
 	} {
@@ -138,14 +156,85 @@ func TestSecrets_IsSilent(t *testing.T) {
 	}
 }
 
-// Two keys of a kind in a file are two findings, and one stays the one it was
-// when lines come before it.
-func TestSecrets_TheNumberIsTheKindTheFileAndTheOrder(t *testing.T) {
-	second := "gh" + "p_" + secretsMade(secretsWord, 36, 41)
-	before := secretsFound(t, map[string]string{"a.txt": secretsGitHub + "\n" + second + "\n"})
-	after := secretsFound(t, map[string]string{"a.txt": "\n\n" + second + "\n\n" + secretsGitHub + "\n"})
-	if len(before) != 2 || len(after) != 2 || before[0].ID == before[1].ID || before[0].ID != after[0].ID || before[1].ID != after[1].ID {
-		t.Errorf("before %+v\nafter  %+v", before, after)
+// secretsDigest is what names a key nobody can guess.
+func secretsDigest(value string) string {
+	sum := sha256.Sum256([]byte(value))
+	return hex.EncodeToString(sum[:4])
+}
+
+// secretsBody is the private key as it is named: however its lines are written.
+var secretsBody = strings.NewReplacer("\n", "", " ", "").Replace(secretsPEM)
+
+// An id of AWS is a key once its secret stands beside it.
+func TestSecrets_BothHalvesOfAKey(t *testing.T) {
+	secret := "aws_secret_access_key = " + secretsAWSKey + "\n"
+	for name, c := range map[string]struct {
+		body string
+		fact bool
+	}{
+		"the secret below":      {"id = " + secretsAWS + "\n" + secret, true},
+		"the secret above":      {secret + "\nid = " + secretsAWS + "\n", true},
+		"far away":              {"id = " + secretsAWS + strings.Repeat("\n", 30) + secret, false},
+		"another random value":  {"id = " + secretsAWS + "\nsession_token = " + secretsValue + "\n", false},
+		"a stand-in for it":     {"id = " + secretsAWS + "\naws_secret_access_key = your-secret-here\n", false},
+		"a secret of few words": {"id = " + secretsAWS + "\naws_secret_access_key = correct-horse\n", false},
+	} {
+		seen := false
+		for _, f := range secretsFound(t, map[string]string{"a.ini": c.body}) {
+			if f.Kind != "known_key" {
+				continue
+			}
+			seen = true
+			if (f.Certainty == arch.CertaintyFact) != c.fact || f.Grave != c.fact {
+				t.Errorf("%s: %+v", name, f)
+			}
+		}
+		if !seen {
+			t.Errorf("%s: the id is not found", name)
+		}
+	}
+}
+
+// What a person accepted is that key. One written above it is another.
+func TestSecrets_ANewKeyDoesNotTakeOverAnAcceptance(t *testing.T) {
+	password := func(name, value string) string { return name + ": " + value + "\n" }
+	for name, c := range map[string]struct{ old, new string }{
+		"keys of a known form":  {secretsGitHub + "\n", secretsSecond + "\n"},
+		"values of other names": {password("db_password", secretsValue), password("api_token", secretsOther)},
+	} {
+		was := secretsFound(t, map[string]string{"a.yml": c.old})
+		baseline := arch.BaselineOf(was, arch.Baseline{})
+		baseline.Findings[0].Accepted = "it is revoked"
+		now := secretsFound(t, map[string]string{"a.yml": c.new + "\n" + c.old})
+		gone := arch.Compare(now, baseline)
+		if len(now) != 2 || len(gone) != 0 || now[0].Status != arch.StatusNew || now[1].Status != arch.StatusAccepted {
+			t.Errorf("%s: %+v, gone %+v", name, now, gone)
+		}
+	}
+	// Of what can be guessed there is no trace to tell equal ones apart by.
+	same := secretsFound(t, map[string]string{"a.yml": password("a_token", secretsValue) + password("a_token", secretsOther)})
+	if len(same) != 2 || same[0].Subject != same[1].Subject || same[0].ID == same[1].ID {
+		t.Errorf("%+v", same)
+	}
+}
+
+// A file can be named by a key.
+func TestSecrets_AKeyInThePathIsHidden(t *testing.T) {
+	c := registered(t, "security.secrets")
+	name := "keys/" + secretsSecond + ".txt"
+	p := projectOf(t, map[string]string{name: secretsGitHub + "\n", "b/" + secretsGitHub + ".md": "x" + strings.Repeat("\n", rules.MaxFileBytes+1)})
+	o := runOn(t, c, p)
+	of, _ := rules.FileFindings(context.Background(), name, "", []byte(secretsGitHub))
+	if len(o.Findings) != 1 || len(of) == 0 || len(o.Unseen) != 1 {
+		t.Fatalf("%d and %d findings, %d unseen", len(o.Findings), len(of), len(o.Unseen))
+	}
+	for _, f := range append(of, o.Findings...) {
+		if f.Kind == "known_key" && f.Places[0].File != "keys/‹скрыто:github›.txt" {
+			t.Error("the path is not shown with the key hidden")
+		}
+	}
+	if left := secretsLeft(fmt.Sprintf("%+v %+v", o, of)); left != "" {
+		t.Errorf("%s are said", left)
 	}
 }
 
