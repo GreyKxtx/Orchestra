@@ -47,6 +47,23 @@ func TestSameName_WhichFilesACallerMayMean(t *testing.T) {
 			calls: []string{"use/u.go x/x.go", "x/x_test.go x/x.go", "x/z_test.go x/x.go", "x/z_test.go x/x_test.go"},
 		},
 		{
+			name: "Go, a test whose package clause cannot be read",
+			tree: map[string]string{
+				"go.mod":      "module ex.com/m\n",
+				"x/x.go":      "package x\n\nfunc New() {}\n",
+				"x/x_test.go": "package x_test\n\nfunc New() {}\n",
+				"x/z_test.go": "pakage x_test\n\nfunc TestC() { New() }\n",
+			},
+			links: []string{
+				"ex.com/m/x.TestC (x/z_test.go) calls ex.com/m/x.New (x/x.go), linked, by name",
+				"ex.com/m/x.TestC (x/z_test.go) calls ex.com/m/x.New (x/x_test.go), linked, by name",
+			},
+			edits: map[string][]string{
+				"x/x_test.go: New() {} => New() { println() }": {"1 calls x/z_test.go: TestC"},
+			},
+			calls: []string{"x/z_test.go x/x.go", "x/z_test.go x/x_test.go"},
+		},
+		{
 			name: "Go, a test's helper beside each build's",
 			tree: map[string]string{
 				"go.mod":         "module ex.com/m\n",

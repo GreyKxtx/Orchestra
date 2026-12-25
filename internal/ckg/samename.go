@@ -73,13 +73,13 @@ func (g goFiles) meant(from string, files []string) (of []string, sure bool) {
 
 // visible says whether Go lets a file use what another one declares, as far as
 // tests go: what is in a test file is for the tests beside it, and what is in
-// an external one for those of its own package.
+// an external one for those of its own package, or of one that cannot be read.
 func (g goFiles) visible(declares, uses string) bool {
 	if !strings.HasSuffix(declares, "_test.go") {
 		return true
 	}
 	return strings.HasSuffix(uses, "_test.go") && path.Dir(uses) == path.Dir(declares) &&
-		(!strings.HasSuffix(g[declares].pkg, "_test") || g[uses].pkg == g[declares].pkg)
+		(!strings.HasSuffix(g[declares].pkg, "_test") || g[uses].pkg == "" || g[uses].pkg == g[declares].pkg)
 }
 
 // keepIfAny are the files that pass, or all of them when none does.
