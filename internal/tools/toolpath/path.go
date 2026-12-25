@@ -2,7 +2,6 @@
 package toolpath
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"path"
@@ -10,7 +9,6 @@ import (
 	"runtime"
 	"slices"
 	"strings"
-	"syscall"
 
 	"github.com/orchestra/orchestra/patch/fsutil"
 	"github.com/orchestra/orchestra/protocol"
@@ -116,24 +114,11 @@ func resolve(workspaceRoot, p string) (abs, relSlash, realSlash string, _ error)
 	return absAbs, relSlash, realSlash, nil
 }
 
-// realTarget is abs with its links resolved. Of a path that does not exist
-// yet, those of the part that does.
+// realTarget is abs with its links resolved, those to what does not exist yet
+// included: what is written there now lands where the link leads later.
 func realTarget(abs string) (string, error) {
-	rest := ""
-	for dir := abs; ; {
-		real, err := fsutil.RealPath(dir)
-		if err == nil {
-			return filepath.Join(real, rest), nil
-		}
-		// A file in the middle of the path is as good as a missing one: what
-		// is under it does not exist.
-		parent := filepath.Dir(dir)
-		if !os.IsNotExist(err) && !errors.Is(err, syscall.ENOTDIR) || parent == dir {
-			return "", err
-		}
-		rest = filepath.Join(filepath.Base(dir), rest)
-		dir = parent
-	}
+	links := maxLinks
+	return destination(map[string]string{}, abs, &links)
 }
 
 // IsCredentialFile reports whether a workspace-relative path names a file

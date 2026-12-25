@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 
@@ -20,10 +21,8 @@ const maxLinks = 40
 // it is made. inside is false for one that leads out of the workspace, where no
 // tool writes.
 //
-// RealRel answers for a path a tool was given; this is for a place the program
-// protects, which has to be known before there is anything in it. A link to
-// what is not there yet is followed too. The function is for places asked about
-// together: it looks up a directory they share once.
+// RealRel answers the same for a path a tool was given. The function is for
+// places asked about together: it looks up a directory they share once.
 func Places(workspaceRoot string) (func(rel string) (place string, inside bool, err error), error) {
 	root, err := filepath.Abs(workspaceRoot)
 	if err != nil {
@@ -35,7 +34,8 @@ func Places(workspaceRoot string) (func(rel string) (place string, inside bool, 
 	}
 	known := map[string]string{}
 	return func(rel string) (string, bool, error) {
-		target, err := destination(known, filepath.Join(root, filepath.FromSlash(rel)), maxLinks)
+		links := maxLinks
+		target, err := destination(known, filepath.Join(root, filepath.FromSlash(rel)), &links)
 		if err != nil {
 			return "", false, fmt.Errorf("cannot tell where %s leads: %w", rel, err)
 		}
@@ -53,8 +53,9 @@ func Places(workspaceRoot string) (func(rel string) (place string, inside bool, 
 }
 
 // destination is abs with its links resolved, those that lead to nothing yet
-// included. known are the paths resolved so far.
-func destination(known map[string]string, abs string, links int) (string, error) {
+// included. known are the paths resolved so far, links how many of the latter
+// may still be followed.
+func destination(known map[string]string, abs string, links *int) (string, error) {
 	rest := ""
 	for dir := abs; ; {
 		real, ok := known[dir]
@@ -67,17 +68,21 @@ func destination(known map[string]string, abs string, links int) (string, error)
 		if err == nil {
 			return filepath.Join(real, rest), nil
 		}
+		// A file in the middle of the path is as good as a missing one: what
+		// is under it does not exist.
 		if !os.IsNotExist(err) && !errors.Is(err, syscall.ENOTDIR) {
 			return "", err
 		}
 		if to, linkErr := os.Readlink(dir); linkErr == nil {
-			if links == 0 {
+			if *links--; *links < 0 {
 				return "", fmt.Errorf("%s: too many links", dir)
 			}
-			if !filepath.IsAbs(to) {
-				to = filepath.Join(filepath.Dir(dir), to)
+			target, err := follow(known, filepath.Dir(dir), to, links)
+			if err != nil {
+				return "", err
 			}
-			return destination(known, filepath.Join(to, rest), links-1)
+			known[dir] = target
+			return filepath.Join(target, rest), nil
 		}
 		parent := filepath.Dir(dir)
 		if parent == dir {
@@ -86,4 +91,36 @@ func destination(known map[string]string, abs string, links int) (string, error)
 		rest = filepath.Join(filepath.Base(dir), rest)
 		dir = parent
 	}
+}
+
+// follow is where a link in dir with the target to leads. A relative target
+// counts from the folder dir really is. In it Windows takes ".." off the name
+// before it; elsewhere that is the folder above what the name leads to.
+func follow(known map[string]string, dir, to string, links *int) (string, error) {
+	at := filepath.VolumeName(to) + string(os.PathSeparator)
+	if !filepath.IsAbs(to) {
+		var err error
+		if at, err = destination(known, dir, links); err != nil {
+			return "", err
+		}
+	}
+	if runtime.GOOS == "windows" {
+		if !filepath.IsAbs(to) {
+			to = filepath.Join(at, to)
+		}
+		return destination(known, filepath.Clean(to), links)
+	}
+	for name := range strings.SplitSeq(to, "/") {
+		switch name {
+		case "", ".":
+		case "..":
+			at = filepath.Dir(at)
+		default:
+			var err error
+			if at, err = destination(known, filepath.Join(at, name), links); err != nil {
+				return "", err
+			}
+		}
+	}
+	return at, nil
 }

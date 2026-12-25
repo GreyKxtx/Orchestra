@@ -358,3 +358,30 @@ func TestRecordsGate_FollowsANewList(t *testing.T) {
 		t.Errorf("work is protected now: %v", err)
 	}
 }
+
+// A path that goes through a link to what is not there yet is known by where it
+// will land.
+func TestRecordsGate_ALinkToNothingYet(t *testing.T) {
+	for _, dryRun := range []bool{true, false} {
+		b := newGateBench(t, dryRun)
+		b.tr.SetRecords(tasksRecords("work"))
+		work := filepath.Join(b.root, "work")
+		if err := os.Mkdir(work, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		linkDir(t, work, filepath.Join(b.root, "foo"))
+		if err := os.Remove(work); err != nil {
+			t.Fatal(err)
+		}
+		for what, err := range map[string]error{
+			"write":  b.call("write", map[string]any{"path": "foo/ORC-9.md", "content": "x\n"}),
+			"rename": b.call("fs.rename", map[string]any{"path": "free.txt", "new_path": "foo/ORC-9.md"}),
+			"patch":  b.a.finalPatchRefusal("foo/ORC-9.md"),
+		} {
+			if err == nil || !strings.Contains(err.Error(), taskRoute) {
+				t.Errorf("dry run %v, %s: %v", dryRun, what, err)
+			}
+		}
+		b.unchanged(t, "a link to nothing yet")
+	}
+}
