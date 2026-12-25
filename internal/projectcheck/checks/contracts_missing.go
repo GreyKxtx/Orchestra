@@ -14,7 +14,7 @@ import (
 func init() {
 	rules.Register(rules.Check{Sub: "contracts.missing", Rev: 1, Langs: contractsLangs, Generated: true,
 		// Off: that is too few projects.
-		Trial: "Of 16 projects in Go, TypeScript and JavaScript 2 are known to have both sides, and of 5 it could not tell: nothing was missing, 4 addresses were for a person to look at, all of other programs. With six messages renamed on a server it found all six and was certain of none: they go over a wire, and only what is sent on a channel inside one program is shown to have no other end. No address was one it could be certain of there: that server has routes with no constant name and takes the path of a request by hand. So no fact was seen in a real project yet, right or wrong. GET, POST and the other methods are not compared: a route of the address answers all of them.",
+		Trial: "Of 16 projects in Go, TypeScript and JavaScript 3 are known to have both sides, and of 5 it could not tell: nothing was missing, 4 addresses were for a person to look at, all of other programs. With six messages renamed on a server it found all six and was certain of none: they go over a wire, and only what is sent on a channel inside one program is shown to have no other end. No address was one it could be certain of there: that server has routes with no constant name and takes the path of a request by hand. So no fact was seen in a real project yet, right or wrong. GET, POST and the other methods are not compared: a route of the address answers all of them.",
 		Join:  &rules.Join{Collect: contractsCollect, Done: contractsMissingDone, CouldHold: contractsCouldHold}})
 }
 
