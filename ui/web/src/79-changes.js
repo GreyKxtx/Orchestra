@@ -302,9 +302,9 @@
         reading.delete(key);
         const was = patches.get(key);
         // Nothing new in it: the difference on screen stays the one it is.
-        if (was?.model && was.text === now.text) now.model = was.model;
+        if (was?.model && was.text === now.text && Boolean(was.cut) === Boolean(now.cut)) now.model = was.model;
         patches.set(key, { ...now, gen: at });
-        if (now.counts) counts.set(key, now.counts);
+        now.counts ? counts.set(key, now.counts) : counts.delete(key);
         draw();
       });
       return got;

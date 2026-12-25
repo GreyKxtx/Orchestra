@@ -108,7 +108,8 @@
       const lastHunk = section.hunks[section.hunks.length - 1];
       // Fewer unchanged lines than Git shows around a change: the file ended.
       const tail = lastHunk && lastHunk.rows.slice(-AROUND);
-      if (lastHunk && section.kind !== "add" && section.kind !== "del" && tail.length === AROUND && tail.every((r) => r.type === "same")) {
+      // Of a patch that was cut nobody knows what follows.
+      if (lastHunk && !section.cut && section.kind !== "add" && section.kind !== "del" && tail.length === AROUND && tail.every((r) => r.type === "same")) {
         blocks.push({ fold: "g" + next, count: 0, at: next, shift: lastHunk.oldStart + lastHunk.oldCount - next, tail: true });
       }
       const rows = section.hunks.flatMap((h) => h.rows);

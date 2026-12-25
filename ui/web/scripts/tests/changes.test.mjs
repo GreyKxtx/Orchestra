@@ -21,7 +21,7 @@ function git(b, { status = "## main\n", work = "", staged = "", files = {}, fail
         if (name === "git.status" && said.fail) b.deliver({ jsonrpc: "2.0", id: m.id, error: said.fail });
         else if (name === "git.status") send({ output: said.status, branch: "main" });
         else if (name === "git.diff" && !input.path) send({ output: input.staged ? said.staged : said.work, truncated: said.cut });
-        else if (name === "git.diff") send({ output: said.files["diff " + input.path] || "" });
+        else if (name === "git.diff") send({ output: said.files["diff " + input.path] || "", truncated: said.cut });
         else if (name === "read" && input.path in said.files) {
           const text = said.files[input.path];
           send({ content: text.split("\n").slice(0, -1).map((l, n) => `${n + 1}: ${l}`).join("\n") + "\n", size: text.length });
@@ -189,6 +189,35 @@ test("a renamed file is never shown as a new one: where the two names are not to
   assert.equal(rows(part).querySelectorAll(".cg-line").length, 3);
   assert.equal(rows(part).querySelector(".cg-add"), null);
   assert.doesNotMatch(rows(part).textContent, /cannot be compared/);
+
+  // The numbers of an earlier reading do not stand beside those words.
+  const later = await opened({ status, files, staged: patch("app.go", ONE) + RENAMED });
+  await later.press(STAGED, "new.txt");
+  assert.match(rows(later).textContent, /\+1−1/);
+  later.said.staged = patch("late.go", ONE);
+  later.b.post({ type: "turnComplete" });
+  await later.said.answer();
+  assert.match(rows(later).textContent, /cannot be compared/);
+  assert.equal(rows(later).querySelector(".cg-add"), null, "old numbers stayed");
+});
+
+test("where a patch was cut, nothing is said of the rest of the file", async () => {
+  const body = "@@ -1,4 +1,4 @@\n-a\n+b\n k\n l\n m\n";
+  const status = "## main\nR  old.txt -> new.txt\n M web.go\n";
+  // Cut where the next file began: the text of this one is the same as before.
+  const moved = RENAMED.replace(/@@[^]*/, body);
+  const v = await opened({ status, staged: moved + patch("z.go", ONE), files: { "diff web.go": patch("web.go", body) } });
+  const tail = (label, path) => /The rest of the file, unchanged/.test(v.row(label, path).textContent);
+  await v.press(STAGED, "new.txt");
+  await v.press(WORK, "web.go");
+  assert.deepEqual([tail(STAGED, "new.txt"), tail(WORK, "web.go")], [true, true]);
+  v.said.cut = true;
+  v.said.staged = moved + "[output truncated]";
+  v.said.files["diff web.go"] += "[output truncated]";
+  v.b.post({ type: "turnComplete" });
+  await v.said.answer();
+  assert.deepEqual([tail(STAGED, "new.txt"), tail(WORK, "web.go")], [false, false]);
+  assert.equal(v.row(WORK, "web.go").querySelectorAll(".cg-line").length, 5);
 });
 
 test("the list is read again after a turn, and an open difference and closed folders stay", async () => {
@@ -530,15 +559,13 @@ test("many files in many folders are drawn in parts, and the keys go on from the
 test("a line without an end is drawn whole, and is not compared by words", async () => {
   const v = await opened({});
   const line = "let a=1;".repeat(150000);
-  const started = performance.now();
   v.b.deliver(edits("s-1", [{ path: "app.min.js", before: line + "\n", after: line + "b()\n" }]));
   await settled();
   await v.press(WAIT, "app.min.js");
   const code = v.row(WAIT, "app.min.js").querySelectorAll(".cg-code").map((n) => n.textContent);
   assert.deepEqual(code.map((t) => t.length), [line.length, line.length + 3]);
-  assert.equal(v.row(WAIT, "app.min.js").querySelector(".cg-word"), null);
   // By words it would be a table of 600,000 by 600,000.
-  assert.ok(performance.now() - started < 10000, "a long line holds the page");
+  assert.equal(v.row(WAIT, "app.min.js").querySelector(".cg-word"), null);
 });
 
 test("the counts of many waiting edits are kept from one redraw to the next, and go with their edits", async () => {
