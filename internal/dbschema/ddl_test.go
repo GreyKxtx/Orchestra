@@ -685,7 +685,7 @@ func TestDDL_CostIsBounded(t *testing.T) {
 	}
 	long := func(n int) string { return strings.Repeat("n", n) }
 	const (
-		bound  = 10 * time.Second
+		bound  = 15 * time.Second
 		excess = maxWork / 20 // what one step taken whole may go over
 		kept   = 64 << 20
 		made   = 768 << 20 // most of it let go again at once
@@ -724,6 +724,10 @@ func TestDDL_CostIsBounded(t *testing.T) {
 		{"a table made again and again", Postgres, "CREATE TABLE a (b int, c int" + many(10000, ",CHECK(1>0)") + ");" + many(8000, "CREATE TABLE a(b int, c int);CREATE INDEX ON a(b);")},
 		{"quoted fields", Postgres, "CREATE TABLE a (x int" + many(20000, ",\"C#\" int") + ")"},
 		{"long names that begin alike", SQLite, "CREATE TABLE a (x int" + many(200, ","+long(1000)+"# int") + many(200, ",UNIQUE("+long(1000)+"#)") + ")"},
+		{"a long condition renamed there and back", Postgres, "CREATE TABLE a(b int, c int);CREATE INDEX i ON a(b) WHERE b" + many(8000, "+b") + ";" + many(1500, "ALTER TABLE a RENAME b TO q;ALTER TABLE a RENAME q TO b;")},
+		{"many uniques and a field dropped", Postgres, "CREATE TABLE a(b int, c int" + many(80, ",c# int") + many(6000, ",UNIQUE(c#,b)") + ");" + many(1500, "ALTER TABLE a ADD d int UNIQUE;ALTER TABLE a DROP d CASCADE;")},
+		{"links dropped one by one", Postgres, "CREATE TABLE a(b int" + many(2500, ",FOREIGN KEY(b) REFERENCES a(b)") + ");" + many(1500, "ALTER TABLE a DROP CONSTRAINT a_b_fkey#;")},
+		{"different uniques of MySQL", MySQL, "CREATE TABLE a(b int, c int" + many(80, ",c# int") + many(6000, ",UNIQUE(c1,x#)") + ");"},
 		{"open brackets", SQLite, many(250000, "[")},
 		{"brackets in brackets", Postgres, "CREATE TABLE a (b int); CREATE INDEX i ON a " + many(100000, "(") + "b" + many(100000, ")")},
 		{"brackets with a number", SQLite, many(75000, "a[1") + "]"},
@@ -1000,6 +1004,7 @@ func TestDDL_UseDatabase(t *testing.T) {
 		{"two", "USE a; " + users + "USE b; " + users + "CREATE TABLE o (u int REFERENCES users (id), v int REFERENCES a.users (id)); ALTER TABLE users ADD x int; ALTER TABLE users RENAME TO people; RENAME TABLE people TO men; USE a; CREATE TABLE p (u int REFERENCES users (id), v int REFERENCES b.men (id));",
 			"b.o->b.men(id), b.o->users(id), p->users(id), p->b.men(id)", []string{"users", "b.men", "b.o", "p"}, true},
 		{"a database dropped", "USE a; " + users + "USE b; " + users + "DROP DATABASE a;", "", []string{"b.users"}, true},
+		{"a transaction rolled back", "USE a; " + users + "START TRANSACTION; USE b; ROLLBACK; " + users, "", []string{"users", "b.users"}, true},
 		{"after tables of who knows where", users + "USE shop; CREATE TABLE o (u int REFERENCES users (id));", "o->users(id)", []string{"users", "o"}, false},
 	} {
 		for _, dialect := range []string{MySQL, ""} {

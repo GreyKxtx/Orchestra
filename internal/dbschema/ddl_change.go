@@ -809,7 +809,7 @@ func (s *schemaState) renameIn(sql, old, to string) string {
 	if sql == "" {
 		return sql
 	}
-	s.spend(4 * len(sql))
+	s.spend(16 * len(sql)) // a token is that much larger than its text
 	toks, ok := lexFor(s.dialect, sql)
 	if !ok {
 		return sql

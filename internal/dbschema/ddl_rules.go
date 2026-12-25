@@ -497,13 +497,16 @@ func (s *schemaState) freeKey(t *Table, columns []string) string {
 	if base == "" {
 		base = "functional_index"
 	}
+	const keyCost = 8 // of a set made anew for every key
 	taken := map[string]bool{"primary": true}
 	for i := range s.steps(len(t.Indexes)) {
+		s.spend(keyCost)
 		taken[s.fold(t.Indexes[i].Name)] = true
 	}
 	rules := s.rules[s.fold(t.Name)]
 	for i := range s.steps(len(rules)) {
 		if rules[i].kind == uniqueRule {
+			s.spend(keyCost)
 			taken[s.fold(rules[i].name)] = true
 		}
 	}

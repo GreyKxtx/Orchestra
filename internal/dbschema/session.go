@@ -155,8 +155,9 @@ func (s *schemaState) use(c *cursor) {
 		}
 		s.home = name
 	case s.same(s.home, name):
-		s.usePath(nil, false)
+		s.path = nil
 	default:
-		s.usePath([]string{name}, false)
+		s.path = []string{name}
 	}
+	s.tx.before, s.tx.kept = s.path, s.path // no transaction takes it back
 }
