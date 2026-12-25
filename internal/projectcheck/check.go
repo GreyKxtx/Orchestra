@@ -71,6 +71,43 @@ type Report struct {
 	Shape      *Shape     `json:"shape,omitempty"`
 
 	unseen unseen // what of the boundaries was not checked
+	untold untold
+}
+
+// untold are the imports that name no target, the tests' aside: it lies in how
+// they are written, so they are noted and hold nothing back (S5-40).
+type untold struct {
+	running, unread    int    // only running the code tells; the statement was not understood
+	aRunning, anUnread string // the first of each
+}
+
+func (u *untold) count(l ckg.ImportLink) {
+	n, first := &u.running, &u.aRunning
+	if l.State == ckg.ImportUnknown {
+		n, first = &u.unread, &u.anUnread
+	}
+	if *n++; *n == 1 {
+		*first = fmt.Sprintf("%s:%d: %s", l.File, l.Line, l.Raw)
+	}
+}
+
+func (u untold) note() string {
+	var parts []string
+	switch u.running {
+	case 0:
+	case 1:
+		parts = append(parts, "of 1 import only running the code tells the target, as in "+u.aRunning)
+	default:
+		parts = append(parts, fmt.Sprintf("of %d imports only running the code tells the target, as in %s", u.running, u.aRunning))
+	}
+	switch u.unread {
+	case 0:
+	case 1:
+		parts = append(parts, "1 import statement could not be read, as in "+u.anUnread)
+	default:
+		parts = append(parts, fmt.Sprintf("%d import statements could not be read, as in %s", u.unread, u.anUnread))
+	}
+	return strings.Join(parts, "; ")
 }
 
 // Options say what to check.
@@ -235,6 +272,12 @@ func (r *Report) imports(links []ckg.ImportLink) arch.Graph {
 	var g arch.Graph
 	units := map[string]string{}
 	for _, l := range links {
+		if l.Untold() {
+			if !isTestFile(l.File) {
+				r.untold.count(l)
+			}
+			continue
+		}
 		c := r.Coverage[l.Language]
 		switch l.State {
 		case ckg.ImportExternal:
@@ -303,7 +346,7 @@ func (r *Report) judge() []Criterion {
 		}
 		if c.Name == arch.CriterionArch {
 			c.Why = sentences(r.unseen.stale, r.blind(), r.unseen.text(false))
-			c.brief = sentences(r.unseen.stale, r.blind(), r.unseen.text(true), r.unseen.note())
+			c.brief = sentences(r.unseen.stale, r.blind(), r.unseen.text(true), r.unseen.note(), r.untold.note())
 		}
 		switch {
 		case c.Problems > 0:
@@ -314,7 +357,7 @@ func (r *Report) judge() []Criterion {
 			c.State = StateUnchecked
 		}
 		if c.Name == arch.CriterionArch {
-			c.Why = sentences(c.Why, r.unseen.note())
+			c.Why = sentences(c.Why, r.unseen.note(), r.untold.note())
 		}
 	}
 	return out

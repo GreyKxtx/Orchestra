@@ -48,8 +48,8 @@ func (r *placer) place(ctx context.Context, l *ImportLink) (bool, error) {
 		}
 		return true, nil
 	}
-	if onlyRunningTells(l.Raw) { // the call itself, and no path: it has no place
-		l.State = ImportUnresolved
+	if l.Untold() { // Raw is code and no path: it has no place
+		r.resolve(l)
 		return true, nil
 	}
 	raw, _, _ := strings.Cut(l.Raw, "?")

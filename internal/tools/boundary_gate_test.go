@@ -483,6 +483,10 @@ func TestGate_WhatNobodyCanTell(t *testing.T) {
 	if err != nil || !strings.Contains(note, "import(n)") || !strings.Contains(note, "line 2") {
 		t.Errorf("only running tells: note %q, err %v", note, err)
 	}
+	note, err = g.put(ctx, "ui/a.ts", "const load = require;\n\nexport const m = load(process.argv[2]);\n")
+	if err != nil || !strings.Contains(note, "only running the code tells") || !strings.Contains(note, "line 3") {
+		t.Errorf("a loader under another name: note %q, err %v", note, err)
+	}
 	g.passes(ctx, "tsconfig.json", `{"compilerOptions":{"baseUrl":".","paths":{"@/*":["secret/*"]}}}`)
 	note, err = g.put(ctx, "ui/a.ts", "import { k } from '@/k';\n")
 	if err != nil || !strings.Contains(note, "tsconfig.json") {
@@ -491,6 +495,21 @@ func TestGate_WhatNobodyCanTell(t *testing.T) {
 	// What is found is refused beside what is not.
 	_, err = g.put(ctx, "ui/a.ts", "import { k } from '@/k';\n"+crossingTS)
 	g.refuses(err, "ui/a.ts:2")
+}
+
+// Whatever form an import has, it crosses.
+func TestGate_EveryFormOfAnImport(t *testing.T) {
+	g := newGated(t, gateFiles(), staging, gateDeny)
+	for rel, text := range map[string]string{
+		"ui/f1.ts":  "import { k } from '../secret/k' with { type: 'x' };\n",
+		"ui/f2.ts":  "export import k = require('../secret/k');\n",
+		"ui/f3.mts": "import { k } from '../secret/k.js';\n",
+		"ui/f4.cjs": "const load = require;\nload('../secret/k');\n",
+		"ui/f5.ts":  "new Worker(new URL('../secret/k.ts', import.meta.url));\n",
+	} {
+		_, err := g.put(context.Background(), rel, text)
+		g.refuses(err, rel)
+	}
 }
 
 // Something broken beside an import does not hide it, and a text the grammar
@@ -517,6 +536,12 @@ func TestGate_TextThatDoesNotParse(t *testing.T) {
 		if err != nil || !strings.Contains(note, "does not parse") {
 			t.Errorf("note %q, err %v", note, err)
 		}
+		note, err = g.put(ctx, "ui/a.ts", "const a = 1;\nimport x from './b' foo bar\n")
+		if err != nil || !strings.Contains(note, "import statement in line 2 could not be read") {
+			t.Errorf("note %q, err %v", note, err)
+		}
+		_, err = g.put(ctx, "ui/a.ts", "const a = 1;\nimport x from '../secret/k' foo bar\n")
+		g.refuses(err, "ui/a.ts:2")
 		// The person's own, broken before.
 		if note, err := g.put(ctx, "ui/broken.ts", "function ( {{{ (\nimport { k } from '../secret/k';\n"); err != nil || note == "" {
 			t.Errorf("note %q, err %v", note, err)

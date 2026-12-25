@@ -61,7 +61,7 @@ func (p *unreadProject) under(folder string) (FolderCode, []string) {
 func TestCodeUnder(t *testing.T) {
 	p := newUnreadProject(t, []string{"old", "dist"},
 		"web/a.ts", "web/old/b.ts", "web/old/deep/c.ts", "web/gen/deep/d.go", "web/x.gen.ts", "web/style/s.css", "web/data/t.json", "web/p.html",
-		"web/node_modules/p/i.js", "web/target/o.py", "web/dist/o.js", "web/logs/node_modules/i.js", "web/A.java", "web/v.vue", "web/m.mts",
+		"web/node_modules/p/i.js", "web/target/o.py", "web/dist/o.js", "web/logs/node_modules/i.js", "web/A.java", "web/v.vue", "web/m.svelte", "web/n.mts",
 		"web/checks/old/a.test.ts", "web/build/b.test.ts", "web/c.test.java", "web/readme.md",
 		"build/tool/t.go", "store/s.go", "core/c.go", "single.ts")
 	p.write("web/large.ts", strings.Repeat("//\n", maxFileBytes/3+1))
@@ -71,7 +71,7 @@ func TestCodeUnder(t *testing.T) {
 	}
 	p.write("web/late.ts", "")
 	for folder, want := range map[string][]string{
-		"web": {"web/A.java language", "web/dist never_entered", "web/gen left_out", "web/large.ts too_large", "web/late.ts missing", "web/m.mts language",
+		"web": {"web/A.java language", "web/dist never_entered", "web/gen left_out", "web/large.ts too_large", "web/late.ts missing", "web/m.svelte language",
 			"web/old left_out", "web/target never_entered", "web/v.vue language", "web/x.gen.ts left_out"},
 		"web/old/deep":     {"web/old/deep left_out"},
 		"store":            {"store left_out"},

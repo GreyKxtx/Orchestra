@@ -46,6 +46,9 @@ const (
 	// NotFollowedReadInPart: a changed file has errors of syntax, and symbols
 	// after one may have been taken for removed.
 	NotFollowedReadInPart = "read_in_part"
+	// NotFollowedUntoldImport: a script imports what only running it tells, or
+	// in a statement that could not be read, so it may import what changed.
+	NotFollowedUntoldImport = "untold_import"
 	// NotFollowedSearchCut: there were more files to look for a name in than
 	// are looked at, or one could not be read.
 	NotFollowedSearchCut = "search_cut"
@@ -222,6 +225,9 @@ func (w *impactWalk) readFiles(ctx context.Context) error {
 	}
 	w.importsGo, w.imports = map[string]map[string]bool{}, map[string][]string{}
 	for _, l := range links { // by path
+		if l.Untold() {
+			w.untold = append(w.untold, l.File)
+		}
 		if l.State != ImportLinked {
 			continue
 		}
@@ -258,6 +264,9 @@ func (w *impactWalk) readFiles(ctx context.Context) error {
 func (w *impactWalk) importersOf(file string) map[string]int {
 	if got, ok := w.through[file]; ok {
 		return got
+	}
+	if path.Ext(file) != ".py" && slices.ContainsFunc(w.untold, func(f string) bool { return f != file }) {
+		w.diff.notFollowed[NotFollowedUntoldImport] = true
 	}
 	out := map[string]int{}
 	level := []string{file}
@@ -589,9 +598,7 @@ func (o *Orchestrator) usesIn(ctx context.Context, file string, src []byte, name
 	if o.afterParse != nil {
 		o.afterParse(file)
 	}
-	parser := sitter.NewParser()
-	parser.SetLanguage(lang)
-	tree, err := parser.ParseCtx(ctx, nil, src)
+	tree, err := parseTree(ctx, ext, src)
 	if err != nil {
 		return nil, err
 	}

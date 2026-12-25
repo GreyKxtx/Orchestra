@@ -15,10 +15,10 @@ import (
 // file it is legal in, and leads to its file.
 func TestScriptImports_EveryForm(t *testing.T) {
 	const (
-		all    = ".ts .tsx .js .mjs .cjs"
-		common = ".ts .tsx .js .cjs" // CommonJS
-		module = ".ts .tsx .js .mjs"
-		typed  = ".ts .tsx"
+		all    = ".ts .tsx .js .mjs .cjs .jsx .mts .cts"
+		common = ".ts .tsx .js .cjs .jsx .cts" // CommonJS
+		module = ".ts .tsx .js .mjs .jsx .mts"
+		typed  = ".ts .tsx .mts .cts"
 	)
 	for _, c := range []struct{ exts, src, want string }{
 		{module, `import b from "./b"`, "1 ./b"},
@@ -75,7 +75,6 @@ func TestScriptImports_WhatOnlyRunningTells(t *testing.T) {
 		{"require(\n  on\n    ? './a'\n    : './b')", "1 require(on ? './a' : './b')"},
 		{`require(["./a", "./b"], f)`, `1 require(["./a", "./b"])`},
 		{`import(...a)`, "1 import(...a) lazy"},
-		{`import("./\x62")`, `1 import("./\x62") lazy`},
 	} {
 		for _, ext := range strings.Fields(".ts .tsx .js .mjs .cjs") {
 			if got := importsIn(t, "a"+ext, c.src); !slices.Equal(got, []string{c.want}) {
@@ -106,7 +105,7 @@ func TestScriptImports_WhatIsNone(t *testing.T) {
 	const src = "const s = 'import(\"./a\")', u = `require(\"./b\") import(\"./c\")`\n" +
 		"// require(\"./d\")\n/* import k = require(\"./e\") */\n" +
 		"const r = /require\\(\"x\"\\)/, q = /import(`y`)/\n" +
-		"loader.require(\"./f\"); loader.require(name); require.resolve(\"./g\"); require(); require; import.meta.url\n"
+		"loader.require(\"./f\"); loader.require(name); require(); import.meta.url\n"
 	for _, ext := range strings.Fields(".ts .tsx .js .mjs .cjs") {
 		if got := importsIn(t, "a"+ext, src); len(got) != 0 {
 			t.Errorf("%s: %q", ext, got)
@@ -165,6 +164,29 @@ func TestImpact_ThroughAnExportedImport(t *testing.T) {
 	}
 }
 
+// An import nobody can tell the target of may be one of the changed file.
+func TestImpact_ImportsWithoutATarget(t *testing.T) {
+	for _, c := range []struct {
+		user, changed string
+		not           []string
+	}{
+		{"import x from './t' foo bar\n", "t.ts", []string{NotFollowedUntoldImport}},
+		{"const x = require(process.argv[2])\n", "t.ts", []string{NotFollowedUntoldImport}},
+		{"export const x = 1\n", "t.ts", nil},
+		{"import x from './t' foo bar\n", "p.py", nil},
+	} {
+		root, _, orch := indexTree(t, map[string]string{"t.ts": "export const limit = 1\n", "p.py": "limit = 1\n", "user.ts": c.user})
+		got := impactOf(t, root, orch, ImpactOptions{}, map[string]string{c.changed: map[string]string{"t.ts": "export const limit = 2\n", "p.py": "limit = 2\n"}[c.changed]})
+		if !slices.Equal(got.NotFollowed, c.not) {
+			t.Errorf("%q, %s changed: not followed %q, want %q", c.user, c.changed, got.NotFollowed, c.not)
+		}
+	}
+	root, _, orch := indexTree(t, map[string]string{"t.ts": "export const limit = 1\nimport(limit)\n"})
+	if got := impactOf(t, root, orch, ImpactOptions{}, map[string]string{"t.ts": "export const limit = 2\nimport(limit)\n"}); len(got.NotFollowed) != 0 {
+		t.Errorf("its own import: %q", got.NotFollowed)
+	}
+}
+
 func TestModuleFiles_AreInTheGraph(t *testing.T) {
 	_, _, orch := indexTree(t, map[string]string{
 		"a.mjs": "import { b } from './b.cjs'\nexport function run() { b() }\n",
@@ -176,6 +198,13 @@ func TestModuleFiles_AreInTheGraph(t *testing.T) {
 	if !MeasuresComplexity("a.mjs") {
 		t.Error("the branches in a .mjs are not counted")
 	}
+	_, _, orch = indexTree(t, map[string]string{
+		"a.mts": "import { b } from './b.cjs'\nexport function run(): void { b() }\n",
+		"b.cts": "export function b(): void {}\n",
+	})
+	if got := callLinks(t, context.Background(), orch); !slices.Equal(got, []string{"a.mts::run (a.mts) calls b.cts::b (b.cts), linked, by name"}) {
+		t.Errorf("links: %q", got)
+	}
 }
 
 // What imports cost grows with the file, not with its square.
@@ -184,6 +213,8 @@ func TestScriptImports_TimeGrowsWithTheFile(t *testing.T) {
 		"requires":        func(n int) string { return strings.Repeat("const a = require('./b')\n", n) },
 		"in one function": func(n int) string { return "function f() {\n" + strings.Repeat("require('./b')\n", n) + "}\n" },
 		"names":           func(n int) string { return "import {" + strings.Repeat("a, ", n) + "} from './b'\n" },
+		"comments":        func(n int) string { return "require(" + strings.Repeat("/**/", n) + "'./b')\n" },
+		"names given it":  func(n int) string { return strings.Repeat("a = require\n", n) + strings.Repeat("a('./b')\n", n) },
 		"nested":          func(n int) string { return strings.Repeat("require(", n/20) + "x" + strings.Repeat(")", n/20) + "\n" },
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -197,22 +228,23 @@ func TestScriptImports_TimeGrowsWithTheFile(t *testing.T) {
 				}
 				defer parsed.Close()
 				fc := &fileCtx{ext: ".js", src: src, lang: sitterLanguageFor(".js")}
-				best := time.Hour
-				for range 3 {
-					start := time.Now()
-					if len(importsOf(fc, parsed.RootNode())) == 0 {
-						t.Fatal("no imports")
-					}
-					best = min(best, time.Since(start))
+				start := time.Now()
+				if len(importsOf(fc, parsed.RootNode())) == 0 {
+					t.Fatal("no imports")
 				}
-				return best
+				return time.Since(start)
 			}
-			took(100)
-			small, big := took(2000), took(32000)
-			t.Logf("%s: %s, 16 times that %s", name, small, big)
-			if big > 80*small+20*time.Millisecond { // the square would be 256 times
-				t.Errorf("%s for 16 times what took %s", big, small)
+			// A busy machine can spoil one comparison; the square, 256 times for
+			// 16 times the length, spoils them all.
+			var ratios []string
+			for range 10 {
+				small, big := took(4000), took(64000)
+				if big < 80*small {
+					return
+				}
+				ratios = append(ratios, fmt.Sprintf("%s after %s", big, small))
 			}
+			t.Errorf("for 16 times the length: %s", strings.Join(ratios, ", "))
 		})
 	}
 }

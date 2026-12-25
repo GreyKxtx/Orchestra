@@ -308,6 +308,28 @@ func TestRun_ABoundaryIsGoodOnlyWhenAllUnderItWasRead(t *testing.T) {
 	}
 }
 
+// An import nobody can tell the target of may lead across a boundary from its
+// own side: there the boundary is not checked, elsewhere it is a note.
+func TestRun_AnUntoldImportUnderABoundary(t *testing.T) {
+	const running, unread = "nobody can say where an import leads", "an import statement could not be read"
+	for text, says := range map[string]string{
+		"import(name)":                     running,
+		"const load = require\nload(name)": running,
+		"import x from './t' foo bar":      unread,
+		"import '@/gone'":                  running,
+	} {
+		for file, under := range map[string]bool{"web/x.ts": true, "web/x.mts": true, "web/x.test.ts": false, "store/x.ts": false, "lib/x.ts": false} {
+			p := newProject(t, map[string]string{"web/a.ts": strings.Repeat("import './b'\n", 19), "web/b.ts": "",
+				"store/t.ts": "export {}", "lib/l.ts": "", file: "\n" + text + "\n"})
+			c := p.runWith(arch.Rules{Deny: []arch.Boundary{{From: "web", To: "store"}}}).of(t, arch.CriterionArch)
+			told := strings.Contains(c.Why, `the boundary "web" → "store" was not checked whole: `+says) && strings.Contains(c.Why, file+":")
+			if told != under || under != (c.State == StateUnchecked) || !under && c.State != StateGood {
+				t.Errorf("%q in %s: %+v", text, file, c)
+			}
+		}
+	}
+}
+
 // What came back is known still, not new, and is mended when it is.
 func TestRun_ACrossingOutOfSightStaysKnown(t *testing.T) {
 	p := newProject(t, map[string]string{"web/a.ts": `import "../store/s"`, "web/b.ts": "", "store/s.ts": "export {}"})

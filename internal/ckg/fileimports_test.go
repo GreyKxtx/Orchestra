@@ -295,7 +295,7 @@ func TestFileImports_BrokenTextIsUnknown(t *testing.T) {
 	}{
 		{"p/p.go", "package p\n\nfunc F() {\n\nimport \"ex.com/m/secret\"\n", []string{"p/p.go:0  unknown"}},
 		{"p/p.go", "package p\n\nimport \"ex.com/m/secret\"\n\nfunc F() {\n", []string{"p/p.go:3 ex.com/m/secret linked secret", "p/p.go:0  unknown"}},
-		{"web/n.ts", "import { a from \"./secret/k\"\nconst x = 1\n", []string{"web/n.ts:0  unknown"}},
+		{"web/n.ts", "import { a from \"./secret/k\"\nconst x = 1\n", []string{"web/n.ts:1 import { a from \"./secret/k\" unknown", "web/n.ts:0  unknown"}},
 		{"web/n.tsx", "import { a } from \"./secret/k\"\nconst x = (\n", []string{"web/n.tsx:1 ./secret/k linked web/secret/k.ts", "web/n.tsx:0  unknown"}},
 		{"p/p.go", "p\x00a\x00c\x00k\x00", []string{"p/p.go:0  unknown"}},
 		{"py/n.py", "def f(:\nfrom py.x import (a, b\n", []string{"py/n.py:0  unknown"}},

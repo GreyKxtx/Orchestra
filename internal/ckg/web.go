@@ -462,9 +462,7 @@ func parseHTMLSource(ctx context.Context, rootDir, filePath string, src []byte) 
 // ("index.html::draw"); calls and DOM lookups become relations.
 func parsePageScript(ctx context.Context, rootDir, filePath, rel string, src []byte, lineOffset int, elems map[string]int) ([]Node, []Edge) {
 	lang := javascript.GetLanguage()
-	parser := sitter.NewParser()
-	parser.SetLanguage(lang)
-	tree, err := parser.ParseCtx(ctx, nil, src)
+	tree, err := parseTree(ctx, ".js", src)
 	if err != nil {
 		return nil, nil
 	}

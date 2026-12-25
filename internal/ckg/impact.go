@@ -155,6 +155,7 @@ type impactWalk struct {
 	pages     map[string][]string        // script or stylesheet → the pages that load it
 	importsGo map[string]map[string]bool // directory → the files that import the package in it
 	imports   map[string][]string        // file → the files that import it, but for Go
+	untold    []string                   // the scripts with an import nobody can tell the target of
 	through   map[string]map[string]int
 	texts     map[string][]byte
 	asked     map[string]map[string]bool // file → the names that are looked for in it, by whomever
@@ -666,7 +667,6 @@ var codeNotParsed = map[string]string{
 	".ps1": "powershell", ".sql": "sql", ".proto": "protobuf", ".graphql": "graphql", ".gql": "graphql", ".zig": "zig",
 	".m": "objective-c", ".mm": "objective-c", ".r": "r", ".jl": "julia", ".hs": "haskell", ".clj": "clojure", ".erl": "erlang",
 	".fs": "fsharp", ".vb": "vb", ".pl": "perl", ".scss": "scss", ".sass": "sass", ".less": "less",
-	".mts": "typescript", ".cts": "typescript",
 }
 
 // unparsed takes a change to a file whose uses cannot be followed.
@@ -728,9 +728,7 @@ func (o *Orchestrator) syntaxOf(ctx context.Context, rel string, src []byte) (*f
 	if err != nil {
 		return nil, err
 	}
-	parser := sitter.NewParser()
-	parser.SetLanguage(lang)
-	tree, err := parser.ParseCtx(ctx, nil, src)
+	tree, err := parseTree(ctx, ext, src)
 	if err != nil {
 		return nil, err
 	}
@@ -948,7 +946,9 @@ var requireStatement = regexp.MustCompile("^(?:const|let|var)\\s+[^=]+=\\s*requi
 // package. A re-export is not one: others import what it names.
 func bringsNamesIn(n *sitter.Node, src []byte) bool {
 	switch n.Type() {
-	case "import_declaration", "import_statement", "import_from_statement", "future_import_statement", "import_list", "import_header",
+	case "import_statement": // parseTree blanks the export of an "export import"
+		return !bytes.HasSuffix(bytes.TrimSpace(src[:n.StartByte()]), []byte("export"))
+	case "import_declaration", "import_from_statement", "future_import_statement", "import_list", "import_header",
 		"use_declaration", "using_directive", "namespace_use_declaration", "preproc_include", "package_clause":
 		return true
 	case "lexical_declaration", "variable_declaration":

@@ -32,7 +32,7 @@ func LanguageFromExt(ext string) string {
 		return "go"
 	case ".py":
 		return "python"
-	case ".ts":
+	case ".ts", ".mts", ".cts":
 		return "typescript"
 	case ".tsx":
 		return "tsx"
@@ -72,11 +72,14 @@ func LanguageFromExt(ext string) string {
 }
 
 // grammarExt is the extension whose rules a file is read by: how a script is
-// loaded, which .mjs and .cjs tell, changes nothing in how it is written.
+// loaded, which the m and the c of .mjs and .cts tell, changes nothing in how
+// it is written.
 func grammarExt(name string) string {
 	switch ext := strings.ToLower(filepath.Ext(name)); ext {
 	case ".mjs", ".cjs":
 		return ".js"
+	case ".mts", ".cts":
+		return ".ts"
 	default:
 		return ext
 	}
@@ -112,7 +115,7 @@ func sitterLanguageFor(ext string) *sitter.Language {
 	switch ext {
 	case ".go":
 		return golang.GetLanguage()
-	case ".ts":
+	case ".ts", ".mts", ".cts":
 		return typescript.GetLanguage()
 	case ".tsx":
 		return tsx.GetLanguage()
@@ -183,9 +186,7 @@ func parseSource(ctx context.Context, modulePath, rootDir, filePath string, src 
 		return f, nil
 	}
 
-	parser := sitter.NewParser()
-	parser.SetLanguage(lang)
-	tree, err := parser.ParseCtx(ctx, nil, src)
+	tree, err := parseTree(ctx, ext, src)
 	if err != nil {
 		return f, err
 	}
@@ -367,7 +368,7 @@ func parseGenericFile(ctx context.Context, fc *fileCtx, root *sitter.Node) ([]No
 	}
 	if isScript(fc.ext) {
 		for _, i := range fc.imports {
-			if !onlyRunningTells(i.Raw) {
+			if !i.Untold() {
 				imported(i.Raw)
 			}
 		}

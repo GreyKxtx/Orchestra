@@ -30,7 +30,11 @@ func whyUnplaced(root string, b arch.Boundary, links []ckg.ImportLink, outputs [
 			continue
 		}
 		if had[at] = true; len(had) <= most {
-			out = append(out, "nobody can say where an import leads: "+at)
+			if l.State == ckg.ImportUnknown {
+				out = append(out, "an import statement could not be read: "+at)
+			} else {
+				out = append(out, "nobody can say where an import leads: "+at)
+			}
 		}
 	}
 	if n := len(had) - most; n > 0 {

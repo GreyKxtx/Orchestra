@@ -282,7 +282,7 @@ var silentDirs = map[string]bool{".git": true, ".orchestra": true, "node_modules
 
 // otherCode are the extensions of code the graph has no parser for.
 var otherCode = map[string]bool{
-	".mts": true, ".cts": true, ".vue": true, ".svelte": true, ".astro": true, ".pyi": true, ".pyx": true,
+	".vue": true, ".svelte": true, ".astro": true, ".pyi": true, ".pyx": true,
 	".dart": true, ".m": true, ".mm": true, ".hh": true, ".hxx": true, ".lua": true, ".pl": true, ".pm": true, ".r": true, ".jl": true,
 	".hs": true, ".clj": true, ".cljs": true, ".cljc": true, ".fs": true, ".fsx": true, ".vb": true, ".groovy": true, ".zig": true,
 	".nim": true, ".erl": true, ".ml": true, ".mli": true, ".cr": true, ".sol": true, ".ipynb": true, ".pyw": true, ".coffee": true, ".proto": true,

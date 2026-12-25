@@ -20,9 +20,12 @@ type ImportState string
 const (
 	ImportLinked   ImportState = "linked"
 	ImportExternal ImportState = "external" // somebody else's library
-	// ImportUnresolved is meant for this project and not found in it, or may be
-	// for anything: a script's require(name), by its text in Raw.
+	// ImportUnresolved is meant for this project and not found in it, or, being
+	// Untold, for anything: a script's require(name).
 	ImportUnresolved ImportState = "unresolved"
+	// ImportUnknown is a statement of a script that imports and could not be
+	// understood: the file may import more than its links say. Raw is its text.
+	ImportUnknown ImportState = "unknown"
 )
 
 // ImportLink is an import with where it leads.
@@ -154,8 +157,12 @@ func (r *importResolver) resolve(l *ImportLink) bool {
 	case "python":
 		l.Target, l.State = r.pythonTarget(l.File, l.Raw, l.Name)
 	default:
-		if onlyRunningTells(l.Raw) {
+		switch {
+		case onlyRunningTells(l.Raw):
 			l.State = ImportUnresolved
+			return true
+		case statementNotRead(l.Raw):
+			l.State = ImportUnknown
 			return true
 		}
 		if isAsset(l.Raw) {

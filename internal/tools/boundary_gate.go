@@ -435,6 +435,9 @@ func (j judge) unsure(links []ckg.ImportLink) []string {
 		switch l.State {
 		case ckg.ImportUnknown:
 			say = "not all of its imports could be read, since the text does not parse cleanly"
+			if l.Line > 0 {
+				say = fmt.Sprintf("the import statement in line %d could not be read", l.Line)
+			}
 		case ckg.ImportSettingsPending:
 			say = fmt.Sprintf("where %q in line %d leads depends on %s, which this turn changed or which cannot be read", l.Raw, l.Line, l.Settings)
 		case ckg.ImportUnresolved, ckg.ImportUndecided:
@@ -444,6 +447,9 @@ func (j judge) unsure(links []ckg.ImportLink) []string {
 				}
 			}
 			say = fmt.Sprintf("nobody can say where %q in line %d leads", l.Raw, l.Line)
+			if l.Untold() {
+				say = fmt.Sprintf("only running the code tells where %q in line %d leads", l.Raw, l.Line)
+			}
 		}
 		if say != "" && !slices.Contains(why, say) {
 			why = append(why, say)

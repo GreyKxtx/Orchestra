@@ -18,12 +18,11 @@ import (
 	"github.com/orchestra/orchestra/patch/fsutil"
 )
 
-// What FileImports and UnitImports answer beside the states of ImportLinks.
+// What FileImports and UnitImports answer beside the states of ImportLinks. Of
+// ImportUnknown they have a second kind, about a whole file: it may import more
+// than the links beside this one say, since its text does not parse cleanly or
+// the graph does not hold the text the disk has. No Raw, no Line, no Target.
 const (
-	// ImportUnknown is about a whole file: it may import more than the links
-	// beside this one say. Its text does not parse cleanly, or the graph does
-	// not hold the text the disk has. No Raw, no Line, no Target.
-	ImportUnknown ImportState = "unknown"
 	// ImportUnsupported is about a whole file: imports are not read in its
 	// language. No Raw, no Line, no Target.
 	ImportUnsupported ImportState = "unsupported"
@@ -125,7 +124,7 @@ func (o *Orchestrator) FileImportsAmong(ctx context.Context, files, others []Sta
 			out = append(out, ImportLink{File: f.Path, Language: lang, State: ImportUnsupported})
 			continue
 		}
-		imports, err := readImports(ctx, f.Path, f.Content)
+		imports, clean, err := readImports(ctx, f.Path, f.Content)
 		if ctx.Err() != nil {
 			return nil, unavailable(ctx.Err())
 		}
@@ -138,7 +137,7 @@ func (o *Orchestrator) FileImportsAmong(ctx context.Context, files, others []Sta
 			}
 		}
 		// The parser reads on past an error and may lose an import there.
-		if err != nil || !parsesCleanly(f.Path, f.Content) {
+		if err != nil || !clean {
 			out = append(out, ImportLink{File: f.Path, Language: lang, State: ImportUnknown})
 		}
 	}
