@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/orchestra/orchestra/internal/arch"
 	"github.com/orchestra/orchestra/internal/browser"
 	"github.com/orchestra/orchestra/internal/ckg"
 	"github.com/orchestra/orchestra/internal/config"
@@ -40,7 +41,9 @@ type Runner struct {
 	// execEnvPassthrough names secret-looking variables a command still gets
 	// (exec.env_passthrough); every other one is removed from its environment.
 	execEnvPassthrough []string
-	archLayers         []string
+	// architecture is what project_check judges the structure by. The core puts
+	// new rules in while turns run (SetArchitecture); never nil.
+	architecture atomic.Pointer[arch.Rules]
 
 	mcpCaller MCPCaller
 
@@ -141,8 +144,9 @@ type RunnerOptions struct {
 
 	Embed config.EmbedConfig
 
-	// ArchLayers is architecture.layers, for project_check.
-	ArchLayers []string
+	// Architecture are the rules project_check judges by, as
+	// projectcheck.RulesFor makes them.
+	Architecture arch.Rules
 
 	LSP config.LSPConfig
 
@@ -275,7 +279,6 @@ func NewRunner(workspaceRoot string, opts RunnerOptions) (*Runner, error) {
 		execTimeout:             timeout,
 		execOutputLimit:         limit,
 		execEnvPassthrough:      opts.ExecEnvPassthrough,
-		archLayers:              opts.ArchLayers,
 		ckgStore:                store,
 		ckgProvider:             provider,
 		ckgErr:                  ckgErr,
@@ -295,6 +298,7 @@ func NewRunner(workspaceRoot string, opts RunnerOptions) (*Runner, error) {
 		astGate:                 !opts.DisableASTGate,
 		turns:                   map[*Turn]struct{}{},
 	}
+	r.SetArchitecture(opts.Architecture)
 	r.initFSClient(rootAbs, exclude, opts.DryRun, !opts.DisableASTGate)
 	r.turn = newTurn(r, r.fsTools.Overlay, TurnOptions{DryRun: opts.DryRun, Memory: memory.DefaultConfig()})
 	if lspMgr != nil {

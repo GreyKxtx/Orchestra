@@ -4,7 +4,6 @@ import (
 	"context"
 	"strings"
 
-	"github.com/orchestra/orchestra/internal/arch"
 	"github.com/orchestra/orchestra/internal/ckg"
 	"github.com/orchestra/orchestra/internal/projectcheck"
 	"github.com/orchestra/orchestra/protocol"
@@ -33,13 +32,12 @@ func (c *Core) ProjectCheck(ctx context.Context, params ProjectCheckParams) (*Pr
 		return nil, protocol.NewError(protocol.ExecFailed, "core is nil", nil)
 	}
 	res := &ProjectCheckResult{}
-	rules := arch.Rules{Layers: c.cfg.Architecture.Layers}
 	ok, err := c.tools.WithGraph(func(g *ckg.Orchestrator) (err error) {
 		if params.Last {
 			res.Report, err = projectcheck.Last(c.workspaceRoot)
 			return err
 		}
-		res.Report, err = projectcheck.Run(ctx, projectcheck.Options{Graph: g, Root: c.workspaceRoot, Rules: rules})
+		res.Report, err = projectcheck.Run(ctx, projectcheck.Options{Graph: g, Root: c.workspaceRoot, Rules: c.tools.Architecture()})
 		return err
 	})
 	if err != nil {

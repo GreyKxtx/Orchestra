@@ -48,7 +48,11 @@ func (r *applyRun) runPipeline(ctx context.Context, out *applyOutcome) error {
 		boundPipelineAttempts(w.Workflow, pipelineMaxAttempts)
 	}
 
-	runner, err := tools.NewRunner(cfg.ProjectRoot, cliRunnerOptions(cfg, true, r.allowBrowser))
+	opts, err := cliRunnerOptions(cfg, true, r.allowBrowser)
+	if err != nil {
+		return err
+	}
+	runner, err := tools.NewRunner(cfg.ProjectRoot, opts)
 	if err != nil {
 		return err
 	}

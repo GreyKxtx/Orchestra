@@ -386,7 +386,11 @@ func (r *applyRun) runFromPlan(ctx context.Context, out *applyOutcome) error {
 	out.plan.Query = r.query
 	out.plan.GeneratedAtUnix = time.Now().Unix()
 
-	runner, err := tools.NewRunner(r.cfg.ProjectRoot, cliRunnerOptions(r.cfg, r.dryRun, r.allowBrowser))
+	opts, err := cliRunnerOptions(r.cfg, r.dryRun, r.allowBrowser)
+	if err != nil {
+		return err
+	}
+	runner, err := tools.NewRunner(r.cfg.ProjectRoot, opts)
 	if err != nil {
 		return err
 	}

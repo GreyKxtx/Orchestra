@@ -25,6 +25,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - **"Project state" on the graph** says what is wrong with the project, by criterion, and shows a finding on the picture. Explain and Fix put it into the message box; "Meant to be so" takes it off the list, with your reason. `orchestra check` prints the same in the terminal.
 - **It is worked out by algorithms.** Circles of dependencies with the import cheapest to break, modules everything goes through, functions too heavy to change, dependencies against `architecture.layers`. No model is asked and nothing of the project is run.
+- **You can say which folders stay apart.** `architecture.deny` in `.orchestra.yml` lists pairs `{from, to, why}`: code in `from` must not import code in `to`. Your own list, the project's and `.orchestra.local.yml` hold together. A boundary changed in the settings holds from the next check. What crossed it before is known, what comes after is new. Code under a boundary that an ignore file or `exclude_dirs` hides is named as not read, and the structure is then not called good.
 - **What is new stands apart.** The first check is what later ones are compared with.
 - **What was not looked at is not called good.** Build, tests, duplicates, security and fragile places say "not checked" for now.
 - **The model sees the same list** through the `project_check` tool.

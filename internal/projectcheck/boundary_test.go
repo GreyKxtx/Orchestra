@@ -194,3 +194,56 @@ func TestScore_PairBreakingLayerAndBoundaryCountsOnce(t *testing.T) {
 		t.Errorf("%s", data)
 	}
 }
+
+// The graph does not read what an ignore file names. Under a boundary that is
+// code nobody checked: neither within it, nor mended.
+func TestRun_CodeUnderABoundaryThatIsNotRead(t *testing.T) {
+	p := newProject(t, map[string]string{
+		"web/a.ts": `import "../store/s"`, "web/b.ts": "export {}", "web/node_modules/x/i.js": "", "web/dist/o.js": "",
+		"store/s.ts": "export {}", "other/gen/g.ts": "export {}", "web/notes/n.txt": "x", ".gitignore": "gen/\nnotes/\n",
+	})
+	rules := arch.Rules{Deny: []arch.Boundary{{From: "web", To: "store"}, {From: "nowhere", To: "store"}}}
+	r := p.runWith(rules)
+	if c := r.of(t, arch.CriterionArch); c.Problems != 1 || c.Why != "" {
+		t.Fatalf("%+v", c)
+	}
+	p.write(".gitignore", "gen/\nnotes/\nweb/a.ts\n")
+	r = p.runWith(rules)
+	c := r.of(t, arch.CriterionArch)
+	if c.State != StateUnchecked || !strings.Contains(c.Why, `"web/a.ts"`) || strings.Contains(c.Why, "gen") {
+		t.Errorf("%+v", c)
+	}
+	if m := category(t, r.Categories, CategoryArch); m.State != StateUnchecked || m.Score != nil {
+		t.Errorf("%+v", m)
+	}
+	if len(r.Fixed) != 0 {
+		t.Errorf("mended: %+v", r.Fixed)
+	}
+	if b := BriefOf(r, arch.CriterionArch, 5); !strings.Contains(b.State[0], "not checked") || !strings.Contains(b.State[0], "web/a.ts") {
+		t.Errorf("the model is told %q", b.State)
+	}
+	// What it was used by is hidden: the import leads nowhere now.
+	p.write(".gitignore", "gen/\nnotes/\nstore/\n")
+	if r = p.runWith(rules); len(r.Fixed) != 0 || !strings.Contains(r.of(t, arch.CriterionArch).Why, `"store"`) {
+		t.Errorf("%+v, fixed %+v", r.Criteria, r.Fixed)
+	}
+	// Read again, it is what it was; and what is found counts beside what is not read.
+	p.write(".orchestraignore", "web/b.ts\n")
+	p.write(".gitignore", "gen/\nnotes/\n")
+	r = p.runWith(rules)
+	if c := r.of(t, arch.CriterionArch); c.State != StateProblems || c.New != 0 || !strings.Contains(c.Why, `"web/b.ts"`) {
+		t.Errorf("%+v", c)
+	}
+	if m := category(t, r.Categories, CategoryArch); !m.Partial || m.Score == nil {
+		t.Errorf("%+v", m)
+	}
+	// Mended beside a file that is not read: that one is mended.
+	p.write("web/a.ts", "export {}")
+	if r = p.runWith(rules); len(r.Fixed) != 1 {
+		t.Errorf("fixed %+v", r.Fixed)
+	}
+	// Without a boundary there nothing is said of it.
+	if c := p.runWith(arch.Rules{Deny: []arch.Boundary{{From: "other/x", To: "store"}}}).of(t, arch.CriterionArch); c.Why != "" {
+		t.Errorf("%+v", c)
+	}
+}

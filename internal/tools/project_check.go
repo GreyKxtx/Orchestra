@@ -26,7 +26,7 @@ func (r *Runner) ProjectCheck(ctx context.Context, req ProjectCheckRequest) (*pr
 	}
 	var rep *projectcheck.Report
 	ok, err := r.WithGraph(func(g *ckg.Orchestrator) (err error) {
-		rep, err = projectcheck.Run(ctx, projectcheck.Options{Graph: g, Root: r.workspaceRoot, Rules: arch.Rules{Layers: r.archLayers}})
+		rep, err = projectcheck.Run(ctx, projectcheck.Options{Graph: g, Root: r.workspaceRoot, Rules: r.Architecture()})
 		return err
 	})
 	if err != nil {
@@ -37,3 +37,15 @@ func (r *Runner) ProjectCheck(ctx context.Context, req ProjectCheckRequest) (*pr
 	}
 	return projectcheck.BriefOf(rep, criterion, req.Limit), nil
 }
+
+// SetArchitecture replaces the rules about the project's structure. A turn that
+// runs is judged by the new ones from its next call on: a boundary a person has
+// drawn holds from then, whatever else the turn keeps of the older settings.
+func (r *Runner) SetArchitecture(rules arch.Rules) {
+	if r != nil {
+		r.architecture.Store(&rules)
+	}
+}
+
+// Architecture are the rules in effect now. They are not to be changed.
+func (r *Runner) Architecture() arch.Rules { return *r.architecture.Load() }

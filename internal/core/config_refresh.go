@@ -72,10 +72,7 @@ func (c *Core) RefreshConfigIfChanged() {
 		return
 	}
 	oldLLM := c.cfg.LLM
-	c.cfgMu.Lock()
-	c.cfg = fresh
-	c.cfgMTime = st.ModTime()
-	c.cfgMu.Unlock()
+	c.putConfig(fresh, func() { c.cfgMTime = st.ModTime() })
 
 	// Rebuild the LLM client when the active model/provider changed on disk.
 	// Through BuildClient, so the rebuilt client keeps the standby and the
