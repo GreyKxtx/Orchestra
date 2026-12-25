@@ -81,6 +81,7 @@
       const fit = new window.FitAddon.FitAddon();
       term.loadAddon(fit);
       term.open(hostEl);
+      stylesAsRules(term);
       // The terminal measures one letter to lay out its cells, so the face is
       // named only once it is there to be measured, and only on screen: out of
       // sight a letter has no size. The sample asks for the Cyrillic too.
@@ -196,14 +197,16 @@
   }
 
   /**
-   * A cell's setAttribute. xterm.js writes a colour of the cell's own (24 bits,
-   * a selection) as a style attribute, which the policy refuses with a message
-   * and drops; the same text set through the style object is allowed.
-   * @this {any} @param {string} name @param {string} value
+   * xterm.js writes a colour of a cell's own (24 bits, a selection) as a style
+   * attribute, which the policy refuses with a message and drops; the same text
+   * set through the style object is allowed. It makes its cells with the page's
+   * document and not the one it is given, so the one place that writes them is
+   * replaced. The names are xterm's own, held by a test against static/xterm.js.
+   * @param {any} term an opened terminal
    */
-  function styleAsRules(name, value) {
-    if (name === "style") this.style.cssText = value;
-    else Element.prototype.setAttribute.call(this, name, value);
+  function stylesAsRules(term) {
+    const cells = term._core?._renderService?._renderer?.value?._rowFactory;
+    if (cells) cells._addStyle = (el, style) => { el.style.cssText += style + ";"; };
   }
 
   /**
@@ -228,12 +231,7 @@
     return new Proxy(doc, {
       get(target, key) {
         if (key === "createElement") {
-          return (/** @type {string} */ tag, /** @type {any} */ opts) => {
-            if (tag === "style") return holder();
-            const el = target.createElement(tag, opts);
-            if (tag === "span") el.setAttribute = styleAsRules;
-            return el;
-          };
+          return (/** @type {string} */ tag, /** @type {any} */ opts) => (tag === "style" ? holder() : target.createElement(tag, opts));
         }
         const value = Reflect.get(target, key, target);
         return typeof value === "function" ? value.bind(target) : value;
@@ -245,3 +243,4 @@
   // For the tests, as in 65-browser-panel.js.
   globalThis.__orchTerminalDocument = terminalDocument;
   globalThis.__orchTerminalColours = terminalTheme;
+  globalThis.__orchTerminalStyles = stylesAsRules;

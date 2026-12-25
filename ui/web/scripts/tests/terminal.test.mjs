@@ -6,6 +6,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import path from "node:path";
 import { loadBundle, ready, repoRoot } from "./harness.mjs";
 import { ANSI, themeBlocks } from "../contrast.mjs";
@@ -39,21 +40,19 @@ test("the terminal's own rules reach the page without a <style>", async () => {
   assert.equal(style.removed, true);
 });
 
-undefined// A cell's colour of its own (24 bits, a selection) comes as a style attribute.
+undefined// A cell's colour of its own (24 bits, a selection) is written by xterm.js as a
+// style attribute, by cells it makes with the page's own document.
 test("a cell's colour reaches it without a style attribute", async () => {
-  const set = [];
-  class Element {
-    setAttribute(name, value) {
-      set.push([name, value]);
-    }
-  }
-  const b = await ready(loadBundle({ window: { Element } }));
-  const doc = b.globalFn("__orchTerminalDocument")({ createElement: () => Object.assign(new Element(), { style: {} }) });
-  const cell = doc.createElement("span");
-  cell.setAttribute("style", "background-color:#d6d9d7;");
-  cell.setAttribute("aria-hidden", "true");
-  assert.equal(cell.style.cssText, "background-color:#d6d9d7;");
-  assert.deepEqual(set, [["aria-hidden", "true"]]);
+  const b = await ready(loadBundle());
+  const cells = { _addStyle: () => assert.fail("still a style attribute") };
+  b.globalFn("__orchTerminalStyles")({ _core: { _renderService: { _renderer: { value: { _rowFactory: cells } } } } });
+  const el = { style: { cssText: "" } };
+  cells._addStyle(el, "background-color:#d6d9d7");
+  cells._addStyle(el, "color:#ff7800");
+  assert.equal(el.style.cssText, "background-color:#d6d9d7;color:#ff7800;");
+  const xterm = fs.readFileSync(path.join(repoRoot, "ui", "web", "static", "xterm.js"), "utf8");
+  for (const name of ["_core", "_renderService", "_renderer", "_rowFactory", "_addStyle"]) assert.ok(xterm.includes(name), name);
+  assert.equal(xterm.match(/setAttribute\("style"/g).length, 1, "another place writes a style attribute");
 });
 
 // The terminal's colours are its own: a label's colour is not a program's.

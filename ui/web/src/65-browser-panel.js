@@ -1422,15 +1422,16 @@
    * A menu under a toolbar button, shown by the kit: Escape, a press outside and
    * the tab going away close it. It is built each time it opens.
    * @param {any} btn @param {() => any} build
+   * @param {"start" | "end"} align the edge of the button it hangs from
    */
-  function browserDropdown(btn, build) {
+  function browserDropdown(btn, build, align) {
     btn.setAttribute("aria-haspopup", "menu");
     btn.setAttribute("aria-expanded", "false");
     btn.addEventListener("click", () => {
       if (btn.getAttribute("aria-expanded") === "true") return browserToolMenu?.close();
       hideBrowserSuggest();
       const menu = build();
-      browserToolMenu = UI.popup(btn, menu, { align: "end" });
+      browserToolMenu = UI.popup(btn, menu, { align });
       menu.querySelector?.("button")?.focus({ preventScroll: true });
     });
   }
@@ -1620,7 +1621,7 @@
 
     // The pages worth coming back to, beside the button that reloads this one.
     const links = browserToolButton("bookmark", "browser.links", () => {});
-    browserDropdown(links, buildBrowserLinks);
+    browserDropdown(links, buildBrowserLinks, "start");
     toolbar.appendChild(links);
 
     const urlWrap = document.createElement("div");
@@ -1682,7 +1683,7 @@
     toolbar.appendChild(browserDockBtn);
 
     const more = browserToolButton("dots", "browser.more", () => {});
-    browserDropdown(more, buildBrowserMenu);
+    browserDropdown(more, buildBrowserMenu, "end");
     toolbar.appendChild(more);
 
     browserStage = document.createElement("div");
