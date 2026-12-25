@@ -4,6 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -50,7 +53,7 @@ func TestToolOnDemand_WhoGetsTheSmallForm(t *testing.T) {
 func TestToolOnDemand_WhatIsAlwaysSent(t *testing.T) {
 	for _, name := range []string{
 		"ls", "read", "glob", "write", "edit", "fs.delete", "fs.rename", "ast_rename", "diff.preview",
-		"grep", "symbols", "explore", "repo_map", "semantic_search", "bash", "bash.output", "bash.kill",
+		"grep", "symbols", "explore", "repo_map", "bash", "bash.output", "bash.kill",
 		"question", "todowrite", "plan_exit", "mode_switch", toolLoad, "task_result",
 	} {
 		if _, ok := toolspec.Lookup(name); !ok || toolspec.IsOnDemand(name) {
@@ -91,6 +94,171 @@ func TestToolOnDemand_HowItIsCalled(t *testing.T) {
 	}
 	if strings.Contains(got["wire name"], "unknown tool") || strings.Contains(got["wire name"], "tool list") || got["wire name"] == "" {
 		t.Errorf("git_status: %s", got["wire name"])
+	}
+}
+
+// The tool's arguments beside name, where a small model puts them, are taken
+// when they can be nothing else. Anything unclear is an error that shows the
+// shape.
+func TestToolOnDemand_ArgumentsBesideTheName(t *testing.T) {
+	got := resultsOf(t, Options{Mode: ModeBuild},
+		toolCall("taken", toolLoad, `{"name":"memory_read","layer":"orchestra"}`),
+		toolCall("null args", toolLoad, `{"name":"memory_read","args":null,"layer":"orchestra","max_kb":4}`),
+		toolCall("foreign", toolLoad, `{"name":"memory_read","layer":"orchestra","depth":2}`),
+		toolCall("both", toolLoad, `{"name":"memory_read","args":{"layer":"orchestra"},"max_kb":2}`),
+		toolCall("not offered", toolLoad, `{"name":"task_spawn","goal":"x"}`),
+	)
+	for _, id := range []string{"taken", "null args"} {
+		if strings.Contains(got[id], "error") || strings.Contains(got[id], `"parameters"`) || !strings.Contains(got[id], "layer") {
+			t.Errorf("%s: %s", id, got[id])
+		}
+	}
+	for id, named := range map[string]string{"foreign": "depth", "both": "max_kb"} {
+		for _, want := range []string{`"status":"error"`, named, `\"args\"`, "memory_read"} {
+			if !strings.Contains(got[id], want) {
+				t.Errorf("%s: no %s in %s", id, want, got[id])
+			}
+		}
+	}
+	if !strings.Contains(got["not offered"], "not available in build mode") {
+		t.Errorf("not offered: %s", got["not offered"])
+	}
+
+	deny := Options{Mode: ModeBuild, PermissionRules: []config.PermissionRule{{Tool: "memory_read", Action: "deny"}}}
+	if got := resultsOf(t, deny, toolCall("m", toolLoad, `{"name":"memory_read","layer":"orchestra"}`))["m"]; !strings.Contains(got, `"status":"denied"`) {
+		t.Errorf("under a rule that denies it: %s", got)
+	}
+}
+
+// stepsOf runs the calls one a step, and says how many were asked for before
+// the turn ended and how it ended.
+func stepsOf(t *testing.T, calls ...[2]string) (*scriptedToolLLM, error) {
+	t.Helper()
+	client := &scriptedToolLLM{results: map[string]string{}, calls: calls}
+	ag, _ := newTestAgent(t, client, Options{Mode: ModeBuild, MaxToolErrorRepeats: 2, ModelContextTokens: smallWindow})
+	_, _, err := ag.Run(context.Background(), nil, "look")
+	return client, err
+}
+
+// A model that is stuck on tool_load ends its turn as one stuck on any tool.
+func TestToolOnDemand_ALoopEnds(t *testing.T) {
+	repeat := func(calls ...[2]string) (out [][2]string) {
+		for range 10 {
+			out = append(out, calls...)
+		}
+		return out
+	}
+	schema := func(name string) [2]string { return [2]string{toolLoad, `{"name":"` + name + `"}`} }
+	for name, tc := range map[string]struct {
+		calls [][2]string
+		most  int
+	}{
+		"arguments that are not the tool's": {repeat([2]string{toolLoad, `{"name":"memory_read","depth":3}`}), 3},
+		"the same schema":                   {repeat(schema("memory_read")), 6},
+		"the same schema, spelled apart":    {repeat(schema("git.log"), [2]string{toolLoad, `{"name":"git_log","args":null}`}), 6},
+	} {
+		client, err := stepsOf(t, tc.calls...)
+		if err == nil || client.step > tc.most {
+			t.Errorf("%s: %d steps, want no more than %d; %v", name, client.step, tc.most, err)
+		}
+	}
+
+	// Each schema is another one, so only the failures can end this turn.
+	var alternating [][2]string
+	for _, name := range []string{"memory_read", "memory_search", "git.log", "git.status", "git.diff"} {
+		alternating = append(alternating, [2]string{"read", `{"path":"missing-` + name + `.txt"}`}, schema(name))
+	}
+	if client, err := stepsOf(t, alternating...); err == nil || client.step > 5 {
+		t.Errorf("a failing call between schema requests: %d steps, want no more than 5; %v", client.step, err)
+	}
+}
+
+// What is allowed: asking for several schemas, and for one again.
+func TestToolOnDemand_ASchemaMayBeAskedForAgain(t *testing.T) {
+	again := [2]string{toolLoad, `{"name":"git.log"}`}
+	client, err := stepsOf(t, again, [2]string{toolLoad, `{"name":"git.diff"}`}, again)
+	if err != nil || !strings.Contains(client.results["c3"], `"parameters"`) {
+		t.Errorf("%v: %s", err, client.results["c3"])
+	}
+
+	// A call in the wrong shape is no repeat of them: it is told the shape.
+	client, _ = stepsOf(t, again, again, again, [2]string{toolLoad, `{"name":"git.log","depth":3}`})
+	if got := client.results["c4"]; !strings.Contains(got, `\"args\"`) {
+		t.Errorf("after three schemas: %s", got)
+	}
+}
+
+// The calls of one response run and are refused through tool_load as they are
+// directly: the reads side by side, the twin once, the refusals up to the cap.
+func TestToolOnDemand_ABatchIsTheSameBothWays(t *testing.T) {
+	batches := map[string]struct {
+		name, args string
+		opts       Options
+		parallel   bool
+	}{
+		"reads": {"lsp.hover", `{"path":"a.txt","line":1,"column":1}`, Options{Mode: ModeBuild}, true},
+		"denied reads": {"git.log", `{}`, Options{Mode: ModeBuild,
+			PermissionRules: []config.PermissionRule{{Tool: "git.log", Action: "deny"}}}, true},
+		"denied": {"memory_read", `{"layer":"orchestra"}`, Options{Mode: ModeBuild,
+			PermissionRules: []config.PermissionRule{{Tool: "memory_read", Action: "deny"}}}, false},
+	}
+	for name, tc := range batches {
+		for _, n := range []int{2, 4} { // 4 refusals are over the cap of 2
+			run := func(call func(id string) llm.ToolCall) (map[string]string, string) {
+				var calls []llm.ToolCall
+				for i := range n {
+					calls = append(calls, call(string(rune('a'+i))))
+				}
+				client := &callsLLM{calls: calls, results: map[string]string{}}
+				opts := tc.opts
+				opts.MaxSteps, opts.ModelContextTokens = 4, smallWindow
+				ag, _ := newTestAgent(t, client, opts)
+				step := &Step{Type: StepToolCall}
+				for _, c := range calls {
+					step.Tools = append(step.Tools, ToolCall{ID: c.ID, Name: c.Function.Name, Input: c.Function.Arguments.Raw()})
+				}
+				ag.unwrapStep(step)
+				if got := allParallelSafeCalls(step.Tools, ag.buildToolDefs()); got != tc.parallel {
+					t.Fatalf("%s: side by side %v, want %v", name, got, tc.parallel)
+				}
+				hist, _, err := ag.Run(context.Background(), nil, "look")
+				ended := ""
+				if err != nil {
+					ended = err.Error()
+				}
+				replies := map[string]string{}
+				for _, m := range hist {
+					if m.Role == llm.RoleTool {
+						replies[m.ToolCallID] = m.Content
+					}
+				}
+				return replies, ended
+			}
+			direct, end := run(func(id string) llm.ToolCall { return toolCall(id, tc.name, tc.args) })
+			loaded, endLoaded := run(func(id string) llm.ToolCall { return load(id, tc.name, tc.args) })
+			if !maps.Equal(direct, loaded) || end != endLoaded || len(direct) == 0 {
+				t.Errorf("%s, %d calls:\ndirectly %q %v\nloaded   %q %v", name, n, end, direct, endLoaded, loaded)
+			}
+			if over := n > 2 && name != "reads"; (end != "") != over {
+				t.Errorf("%s, %d calls: the turn ended with %q", name, n, end)
+			}
+		}
+	}
+}
+
+// The hint to memory_read is for those who have it.
+func TestMemoryHint_OnlyWithTheTool(t *testing.T) {
+	for mode, want := range map[Mode]bool{ModeBuild: true, ModeAsk: false} {
+		for _, window := range []int{0, smallWindow} {
+			ag, tr := newTestAgent(t, &callsLLM{results: map[string]string{}}, Options{Mode: mode, ModelContextTokens: window})
+			if err := os.WriteFile(filepath.Join(tr.WorkspaceRoot(), "ORCHESTRA.md"), []byte("THE-RULE\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			got := ag.turnSystemPrompt()
+			if !strings.Contains(got, "THE-RULE") || strings.Contains(got, "<memory_hint>") != want || ag.offersTool("memory_read") != want {
+				t.Errorf("%s, window %d: the hint is there %v, want %v", mode, window, !want, want)
+			}
+		}
 	}
 }
 
@@ -181,8 +349,11 @@ func TestToolOnDemand_TheFormHoldsForTheTurn(t *testing.T) {
 	}
 }
 
-// streamedLoad streams one call through tool_load, then ends.
-type streamedLoad struct{ n int }
+// streamedLoad streams one call, then ends.
+type streamedLoad struct {
+	name, args string
+	n          int
+}
 
 func (*streamedLoad) Plan(context.Context, string) (string, error) { return "{}", nil }
 func (*streamedLoad) Complete(context.Context, llm.CompleteRequest) (*llm.CompleteResponse, error) {
@@ -197,28 +368,34 @@ func (s *streamedLoad) CompleteStream(context.Context, llm.CompleteRequest) (<-c
 		ch <- llm.StreamEvent{Kind: llm.StreamEventDone, Response: &llm.CompleteResponse{Message: llm.Message{Role: llm.RoleAssistant, Content: "done"}}}
 		return ch, nil
 	}
-	const args = `{"name":"todoread","args":{}}`
-	ch <- llm.StreamEvent{Kind: llm.StreamEventToolCallStart, ToolCallID: "c", ToolCallName: toolLoad}
-	ch <- llm.StreamEvent{Kind: llm.StreamEventToolCallDelta, ToolCallID: "c", ToolCallName: toolLoad, ArgsDelta: args}
-	ch <- llm.StreamEvent{Kind: llm.StreamEventDone, Response: toolCallResponse("c", toolLoad, args)}
+	ch <- llm.StreamEvent{Kind: llm.StreamEventToolCallStart, ToolCallID: "c", ToolCallName: s.name}
+	ch <- llm.StreamEvent{Kind: llm.StreamEventToolCallDelta, ToolCallID: "c", ToolCallName: s.name, ArgsDelta: s.args}
+	ch <- llm.StreamEvent{Kind: llm.StreamEventDone, Response: toolCallResponse("c", s.name, s.args)}
 	return ch, nil
 }
 
 // The client never sees the wrapper: a row that began as tool_load would keep
 // that name in the clients that take it from the first event.
 func TestToolOnDemand_TheClientSeesTheTool(t *testing.T) {
-	var heard []string
-	ag, _ := newTestAgent(t, &streamedLoad{}, Options{Mode: ModeBuild, MaxSteps: 4, ModelContextTokens: smallWindow, OnEvent: func(ev AgentEvent) {
-		switch ev.Stream.Kind {
-		case llm.StreamEventToolCallStart, llm.StreamEventToolCallDelta, llm.StreamEventToolCallReady, llm.StreamEventToolCallCompleted:
-			heard = append(heard, string(ev.Stream.Kind)+" "+ev.Stream.ToolCallName+" "+ev.Stream.ToolCallID+ev.Stream.ArgsDelta)
+	for _, tc := range []struct{ name, args, tool string }{
+		{toolLoad, `{"name":"todoread","args":{}}`, "todoread"},
+		// Written directly, by the name a wire would give it.
+		{"git_status", `{}`, "git.status"},
+		{"todo.read", `{}`, "todoread"},
+	} {
+		var heard []string
+		ag, _ := newTestAgent(t, &streamedLoad{name: tc.name, args: tc.args}, Options{Mode: ModeBuild, MaxSteps: 4, ModelContextTokens: smallWindow, OnEvent: func(ev AgentEvent) {
+			switch ev.Stream.Kind {
+			case llm.StreamEventToolCallStart, llm.StreamEventToolCallDelta, llm.StreamEventToolCallReady, llm.StreamEventToolCallCompleted:
+				heard = append(heard, string(ev.Stream.Kind)+" "+ev.Stream.ToolCallName+" "+ev.Stream.ToolCallID+ev.Stream.ArgsDelta)
+			}
+		}})
+		if _, _, err := ag.Run(context.Background(), nil, "look"); err != nil {
+			t.Fatal(err)
 		}
-	}})
-	if _, _, err := ag.Run(context.Background(), nil, "look"); err != nil {
-		t.Fatal(err)
-	}
-	want := "tool_call_start todoread c|tool_call_delta todoread c{}|tool_call_ready todoread c|tool_call_completed todoread c"
-	if got := strings.Join(heard, "|"); got != want {
-		t.Errorf("heard %s\nwant  %s", got, want)
+		want := strings.ReplaceAll("tool_call_start X c|tool_call_delta X c{}|tool_call_ready X c|tool_call_completed X c", "X", tc.tool)
+		if got := strings.Join(heard, "|"); got != want {
+			t.Errorf("%s: heard %s\nwant  %s", tc.name, got, want)
+		}
 	}
 }

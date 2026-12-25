@@ -68,7 +68,7 @@ func (s *Store) inject(maxBytes int, note string) Injected {
 		content = truncateHead(content, maxBytes)
 	}
 	in.Block = "<project_memory>\n" + content + note + "\n</project_memory>"
-	if s.cfg.Mode == ModeLazy || s.cfg.Mode == ModeHybrid {
+	if !s.noReadTool && (s.cfg.Mode == ModeLazy || s.cfg.Mode == ModeHybrid) {
 		in.Block += "\n\n<memory_hint>\nUse memory_read to load additional project/session memory when needed.\n</memory_hint>"
 	}
 	notes := false

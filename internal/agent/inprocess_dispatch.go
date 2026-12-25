@@ -46,7 +46,12 @@ func outcome(out []byte, err error) inProcessOutcome { return inProcessOutcome{o
 type inProcessTool struct {
 	needs func(a *Agent) bool
 	waits bool
-	run   func(a *Agent, ctx context.Context, c inProcessCall) inProcessOutcome
+	// lookup, when set, marks a tool that only tells the model something it
+	// can use later, and returns what makes two calls the same one. Such calls
+	// share the repeat budget of the reads, and are no progress: failures
+	// before and after one are still in a row.
+	lookup func(a *Agent, input json.RawMessage) json.RawMessage
+	run    func(a *Agent, ctx context.Context, c inProcessCall) inProcessOutcome
 }
 
 func hasSubtasks(a *Agent) bool { return a.opts.SubtaskRunner != nil }
@@ -104,7 +109,7 @@ var inProcessTools = map[string]inProcessTool{
 	"question":    {waits: true, run: (*Agent).runQuestion},
 	"plan_exit":   {waits: true, run: (*Agent).runPlanExit},
 	"mode_switch": {waits: true, run: (*Agent).runModeSwitch},
-	toolLoad:      {run: (*Agent).runToolLoad},
+	toolLoad:      {lookup: (*Agent).loadKey, run: (*Agent).runToolLoad},
 }
 
 // inProcessHandler returns the handler for name when this run can serve it.
@@ -125,6 +130,13 @@ func (a *Agent) inProcessHandler(name string) (inProcessTool, bool) {
 func (a *Agent) runInProcessTool(ctx context.Context, cb *guard.CircuitBreaker, history *[]llm.Message, c inProcessCall, t inProcessTool, emitStepDone func(string)) (serialToolOutcome, error) {
 	if a.opts.AgentLogger != nil {
 		a.opts.AgentLogger.LogToolCall(c.name, len(c.input), string(c.input))
+	}
+	var key json.RawMessage
+	if t.lookup != nil {
+		key = t.lookup(a, c.input)
+		if blocked, cbErr := a.repeatRefusal(cb, history, ToolCall{ID: c.id, Name: c.name, Input: key}, c.report); blocked {
+			return serialToolOutcome{}, cbErr
+		}
 	}
 	start := time.Now()
 	handoff := &taintHandoff{source: a.taintSource()}
@@ -166,6 +178,12 @@ func (a *Agent) runInProcessTool(ctx context.Context, cb *guard.CircuitBreaker, 
 	if res.err != nil {
 		if cbErr := cb.RecordToolErrorDetail(c.name, res.err); cbErr != nil {
 			return serialToolOutcome{}, cbErr
+		}
+		return serialToolOutcome{}, nil
+	}
+	if t.lookup != nil {
+		if hint := cb.RecordReadOnlyCall(c.name, key); hint != "" {
+			*history = append(*history, llm.Message{Role: llm.RoleUser, Content: hint})
 		}
 		return serialToolOutcome{}, nil
 	}

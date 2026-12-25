@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -88,9 +89,103 @@ func (a *Agent) loadTarget(name string) string {
 	return name
 }
 
+// directName is the tool a call written without tool_load means: one that was
+// named and not sent has no wire name for the client to translate back.
+func (a *Agent) directName(name string) string {
+	if a.offersTool(toolLoad) {
+		if target := a.loadTarget(name); toolspec.IsOnDemand(target) {
+			return target
+		}
+	}
+	return name
+}
+
 type toolLoadRequest struct {
-	Name string          `json:"name"`
-	Args json.RawMessage `json:"args"`
+	Name string
+	// Args is empty when the call has none.
+	Args json.RawMessage
+	// Beside holds the fields that are neither name nor args: a small model
+	// writes the tool's arguments there.
+	Beside map[string]json.RawMessage
+}
+
+func parseToolLoad(input json.RawMessage) (toolLoadRequest, error) {
+	var req toolLoadRequest
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(input, &fields); err != nil {
+		return req, err
+	}
+	for key, raw := range fields {
+		switch {
+		case strings.EqualFold(key, "name"):
+			if err := json.Unmarshal(raw, &req.Name); err != nil {
+				return req, fmt.Errorf("name: %w", err)
+			}
+		case strings.EqualFold(key, "args"):
+			req.Args = bytes.TrimSpace(raw)
+			// Small models write an object as a string of JSON.
+			var quoted string
+			if json.Unmarshal(req.Args, &quoted) == nil {
+				req.Args = bytes.TrimSpace([]byte(quoted))
+			}
+			if string(req.Args) == "null" {
+				req.Args = nil
+			}
+		default:
+			if req.Beside == nil {
+				req.Beside = map[string]json.RawMessage{}
+			}
+			req.Beside[key] = raw
+		}
+	}
+	return req, nil
+}
+
+// besideAsArgs returns the fields beside name as the arguments of target, when
+// there are no others and the tool takes every one of them.
+func (a *Agent) besideAsArgs(target string, req toolLoadRequest) (json.RawMessage, bool) {
+	if len(req.Args) > 0 {
+		return nil, false
+	}
+	takes := a.argNames(target)
+	for key := range req.Beside {
+		if !slices.Contains(takes, key) {
+			return nil, false
+		}
+	}
+	args, err := json.Marshal(req.Beside)
+	return args, err == nil
+}
+
+// argNames are the arguments of an offered tool, sorted.
+func (a *Agent) argNames(tool string) []string {
+	for _, d := range a.buildToolDefs() {
+		if d.Function.Name == tool {
+			var schema argSchema
+			_ = json.Unmarshal(d.Function.Parameters, &schema)
+			return slices.Sorted(maps.Keys(schema.Properties))
+		}
+	}
+	return nil
+}
+
+// loadShape shows how a tool is called through tool_load.
+func loadShape(name string) string {
+	return fmt.Sprintf(`tool_load {"name": %q, "args": {…}}`, name)
+}
+
+// loadKey is what two requests for the same schema have in common. A call with
+// fields beside name is not one of them.
+func (a *Agent) loadKey(input json.RawMessage) json.RawMessage {
+	req, err := parseToolLoad(input)
+	if err != nil || len(req.Beside) > 0 {
+		return input
+	}
+	key, err := json.Marshal(map[string]string{"name": a.loadTarget(req.Name)})
+	if err != nil {
+		return input
+	}
+	return key
 }
 
 // throughLoad returns the call a tool_load with args stands for. ok is false
@@ -100,24 +195,19 @@ func (a *Agent) throughLoad(name string, input json.RawMessage) (target string, 
 	if digest.NormalizeToolName(name) != toolLoad || !a.offersTool(toolLoad) {
 		return "", nil, false
 	}
-	var req toolLoadRequest
-	if json.Unmarshal(input, &req) != nil {
-		return "", nil, false
-	}
-	args = bytes.TrimSpace(req.Args)
-	// Small models write an object as a string of JSON.
-	var quoted string
-	if len(args) > 0 && args[0] == '"' && json.Unmarshal(args, &quoted) == nil {
-		args = bytes.TrimSpace([]byte(quoted))
-	}
-	if len(args) == 0 || string(args) == "null" {
+	req, err := parseToolLoad(input)
+	if err != nil || (len(req.Args) == 0 && len(req.Beside) == 0) {
 		return "", nil, false
 	}
 	target = a.loadTarget(req.Name)
 	if target == "" || target == toolLoad {
 		return "", nil, false
 	}
-	return target, args, true
+	if len(req.Beside) > 0 {
+		args, ok = a.besideAsArgs(target, req)
+		return target, args, ok
+	}
+	return target, req.Args, true
 }
 
 // unwrapResponse takes the calls made through tool_load out of it. The client
@@ -130,9 +220,7 @@ func (a *Agent) unwrapResponse(resp *llm.CompleteResponse, step int, streamed bo
 	for i := range resp.Message.ToolCalls {
 		tc := &resp.Message.ToolCalls[i]
 		if digest.NormalizeToolName(tc.Function.Name) != toolLoad {
-			if name := a.loadTarget(tc.Function.Name); toolspec.IsOnDemand(name) {
-				tc.Function.Name = name
-			}
+			tc.Function.Name = a.directName(tc.Function.Name)
 			continue
 		}
 		if name, args, ok := a.throughLoad(tc.Function.Name, tc.Function.Arguments.Raw()); ok {
@@ -165,10 +253,12 @@ func (a *Agent) unwrapStep(step *Step) {
 	}
 }
 
-// runToolLoad is tool_load without args: what the tool is and what it takes.
+// runToolLoad is tool_load without args: what the tool is and what it takes. A
+// call with fields it could not place (throughLoad) is told the shape: answered
+// with the schema, a model that meant to run the tool would ask forever.
 func (a *Agent) runToolLoad(_ context.Context, c inProcessCall) inProcessOutcome {
-	var req toolLoadRequest
-	if err := json.Unmarshal(c.input, &req); err != nil {
+	req, err := parseToolLoad(c.input)
+	if err != nil {
 		return inProcessOutcome{err: fmt.Errorf("tool_load: invalid input: %w", err)}
 	}
 	name := a.loadTarget(req.Name)
@@ -179,17 +269,28 @@ func (a *Agent) runToolLoad(_ context.Context, c inProcessCall) inProcessOutcome
 		if d.Function.Name != name {
 			continue
 		}
+		if len(req.Beside) > 0 {
+			return inProcessOutcome{err: a.misplacedArgs(name, req)}
+		}
 		out, err := json.Marshal(struct {
 			Name        string          `json:"name"`
 			Description string          `json:"description"`
 			Parameters  json.RawMessage `json:"parameters"`
 			Call        string          `json:"call"`
-		}{name, d.Function.Description, d.Function.Parameters,
-			fmt.Sprintf(`tool_load {"name": %q, "args": {…}}`, name)})
+		}{name, d.Function.Description, d.Function.Parameters, loadShape(name)})
 		return outcome(out, err)
 	}
 	if err := a.offeredToolRefusal(name); err != nil {
 		return inProcessOutcome{err: err}
 	}
 	return inProcessOutcome{err: a.notOffered(name)}
+}
+
+func (a *Agent) misplacedArgs(name string, req toolLoadRequest) error {
+	takes := "no arguments"
+	if names := a.argNames(name); len(names) > 0 {
+		takes = strings.Join(names, ", ")
+	}
+	return fmt.Errorf("tool_load: %s cannot stand beside name; every argument of the tool goes inside args: %s. %s takes: %s",
+		strings.Join(slices.Sorted(maps.Keys(req.Beside)), ", "), loadShape(name), name, takes)
 }

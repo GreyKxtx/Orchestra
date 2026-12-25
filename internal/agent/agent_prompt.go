@@ -287,6 +287,9 @@ func (a *Agent) buildSystemPromptParts() systemPromptParts {
 			memCfg.InjectKB = 2 // Lead: ORCHESTRA.md header only; rest via memory_read
 		}
 		store := memory.NewStore(a.tools.WorkspaceRoot(), a.opts.SessionID, memCfg)
+		if !a.offersTool("memory_read") {
+			store = store.WithoutReadTool()
+		}
 		inject := store.Inject
 		if a.smallWindow() {
 			inject = store.InjectShort

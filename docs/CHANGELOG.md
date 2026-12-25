@@ -10,7 +10,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed — a chat with a small window (2026-12)
 
-- **A model with up to 32,768 tokens of context starts with more of them free.** The tools a chat seldom needs (git, GitHub, language server, web, browser, background tasks) are named in the prompt, and the model asks for one with `tool_load` when it wants it. The project's memory takes half of `memory.inject_kb` there and says when something was left out. With a larger window, or one that is not known, everything is sent as before.
+- **A model with up to 32,768 tokens of context starts with more of them free.** The tools a chat seldom needs (git, GitHub, language server, semantic search, web, browser, background tasks) are named in the prompt, and the model asks for one with `tool_load` when it wants it. The project's memory takes half of `memory.inject_kb` there and says when something was left out. With a larger window, or one that is not known, everything is sent as before.
 - **Shorter descriptions of `task`, `task_spawn`, `todowrite`, `memory_write` and `explore`** for every model.
 - **A chat's history no longer breaks a strict provider** when it names a tool the present mode or model does not have.
 

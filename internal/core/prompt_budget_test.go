@@ -61,12 +61,16 @@ type budgetChat struct {
 	window  int
 	access  permission.Access
 	browser bool
+	embed   bool // with a model for semantic_search
 }
 
 func (c budgetChat) String() string {
 	s := c.mode + " " + string(c.access)
 	if c.browser {
 		s += "+browser"
+	}
+	if c.embed {
+		s += "+embed"
 	}
 	return s
 }
@@ -81,6 +85,9 @@ func chatRequest(t *testing.T, chat budgetChat) llm.CompleteRequest {
 	cfg.LSP.Enabled = &off
 	cfg.LSP.AutoInstall = "false"
 	cfg.LLM.PromptFamily = "local"
+	if chat.embed {
+		cfg.Embed = config.EmbedConfig{Provider: "openai", APIBase: "http://127.0.0.1:1/v1", Model: "embedder", AutoIndex: &off}
+	}
 	if chat.window > 0 {
 		cfg.LLM.ExtraBody = map[string]any{"num_ctx": chat.window}
 	}
@@ -167,16 +174,19 @@ var chatCeilings = map[string]map[string]int{
 func TestConstantPrompt_SmallWindowFits(t *testing.T) {
 	for _, mode := range budgetModes {
 		for _, access := range []permission.Access{permission.AccessAsk, permission.AccessAuto, permission.AccessFull} {
-			for _, browser := range []bool{false, true} {
-				chat := budgetChat{mode, promptbudget.Window, access, browser}
+			for _, with := range []budgetChat{{}, {browser: true}, {browser: true, embed: true}} {
+				chat := budgetChat{mode, promptbudget.Window, access, with.browser, with.embed}
 				req := chatRequest(t, chat)
+				if listed := strings.Contains(req.Messages[0].Content, "- semantic_search — "); listed != chat.embed {
+					t.Errorf("%s: semantic_search is listed %v", chat, listed)
+				}
 				total, each := 0, ""
 				for _, p := range promptbudget.Parts {
 					n := p.Of(req)
 					total += n
 					each += fmt.Sprintf("%s %d, ", p.Name, n)
 				}
-				t.Logf("%-20s %d schemas, %stogether %d", chat, len(req.Tools), each, total)
+				t.Logf("%-26s %d schemas, %stogether %d", chat, len(req.Tools), each, total)
 				if total+promptbudget.Reserved > promptbudget.Ceiling {
 					t.Errorf("%s: %s%d reserved: %d tokens, over %d", chat, each, promptbudget.Reserved, total+promptbudget.Reserved, promptbudget.Ceiling)
 				}
@@ -249,7 +259,7 @@ func TestConstantPrompt_NothingUncounted(t *testing.T) {
 	const tolerance = 200
 	var chats []budgetChat
 	for _, mode := range budgetModes {
-		chats = append(chats, largeChats(mode)[1], budgetChat{mode, promptbudget.Window, permission.AccessFull, true})
+		chats = append(chats, largeChats(mode)[1], budgetChat{mode, promptbudget.Window, permission.AccessFull, true, true})
 	}
 	for _, chat := range chats {
 		mode := fmt.Sprintf("%s, window %d", chat, chat.window)

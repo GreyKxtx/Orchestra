@@ -78,7 +78,8 @@ type Spec struct {
 	Risk Risk
 	// OnDemand tools are seldom called: a chat with a small window is told
 	// their names, and gets a schema when it asks (agent/tool_ondemand.go).
-	// Files, search, commands, questions and edits are never among them.
+	// Files, search by name or text, commands, questions and edits are never
+	// among them.
 	OnDemand bool
 }
 
@@ -142,7 +143,7 @@ var table = []Spec{
 	{Name: "explore", Parallel: true, Lead: true, Risk: RiskNone},
 	{Name: "repo_map", Parallel: true, Lead: true, Risk: RiskNone},
 	{Name: "project_check", Risk: RiskNone, OnDemand: true},
-	{Name: "semantic_search", Parallel: true, Risk: RiskNone},
+	{Name: "semantic_search", Parallel: true, Risk: RiskNone, OnDemand: true},
 	{Name: "runtime_query", Parallel: true, Risk: RiskNone, OnDemand: true},
 
 	// LSP.
