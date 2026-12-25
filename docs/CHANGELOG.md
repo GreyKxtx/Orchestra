@@ -8,6 +8,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased] — vNext
 
+### Changed — text from outside in a turn (2026-12)
+
+- **One set of rules for text from outside.** Web pages, MCP results and errors, and notes and results of agents that read them go through `internal/defuse` before the model sees them. The mark around them stays whole when a long result is shortened. Files of the project reach the model as they are.
+- **MCP tools need plain names**: letters, digits and `_ - . / :`, up to 128. A tool with another name is left out, and stderr says so.
+
 ### Added — access levels (2026-12)
 
 - **A turn can be given an access level**: `session.message` takes `access`. `ask` keeps edits waiting and asks about every command; `auto` acts at once and asks about risky commands and the web; `full` asks only before something leaves the machine. No level lifts a deny rule or the question after untrusted text.
