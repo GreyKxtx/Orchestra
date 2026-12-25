@@ -26,10 +26,12 @@ func swapFile(prepared, path, aside string) (displaced string, err error) {
 			return "", err
 		}
 	}
+	rights, _ := windows.GetNamedSecurityInfo(longPath(path), windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION)
 	ok, _, errno := procReplaceFile.Call(
 		uintptr(unsafe.Pointer(names[0])), uintptr(unsafe.Pointer(names[1])), uintptr(unsafe.Pointer(names[2])),
 		replaceIgnoreMergeErrors|replaceIgnoreACLErrors, 0, 0)
 	if ok != 0 {
+		giveRights(longPath(path), rights)
 		return aside, nil
 	}
 	err = &os.LinkError{Op: "swap", Old: prepared, New: path, Err: noSwap(errno)}
@@ -40,6 +42,27 @@ func swapFile(prepared, path, aside string) (displaced string, err error) {
 		return aside, err
 	}
 	return "", err
+}
+
+// giveRights gives the file the access list it had. ReplaceFileW does it for
+// the file's own entries, but takes the inherited ones from the folder prepared
+// came from; setting the list again takes them from the folder the file is in.
+// A file whose rights may not be set keeps what it got.
+func giveRights(path string, rights *windows.SECURITY_DESCRIPTOR) {
+	if rights == nil {
+		return
+	}
+	dacl, _, err := rights.DACL()
+	if err != nil {
+		return
+	}
+	what := windows.SECURITY_INFORMATION(windows.DACL_SECURITY_INFORMATION | windows.UNPROTECTED_DACL_SECURITY_INFORMATION)
+	if control, _, err := rights.Control(); err != nil {
+		return
+	} else if control&windows.SE_DACL_PROTECTED != 0 {
+		what = windows.DACL_SECURITY_INFORMATION | windows.PROTECTED_DACL_SECURITY_INFORMATION
+	}
+	_ = windows.SetNamedSecurityInfo(path, windows.SE_FILE_OBJECT, what, nil, nil, dacl, nil)
 }
 
 func moveNoReplace(from, to string) error {
