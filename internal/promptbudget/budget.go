@@ -20,11 +20,17 @@ import (
 // Window is the model's window the budget is for, in tokens.
 const Window = 20_000
 
-// Ceiling is what all the parts together may take, in tokens: 51 % of Window.
-// It holds for the prompt and the tools a mode has without any consent. A chat
-// has more tools and is over it in build, general and debug; there each part
-// has its own ceiling.
+// Ceiling is what all the parts together may take in a chat with a small
+// window, in tokens: 51 % of Window. Such a chat gets the small form: the
+// schemas of seldom-used tools on demand, and half the memory. With a larger
+// window, or one nobody knows, everything is sent, and each part has its own
+// ceiling.
 const Ceiling = 10_200
+
+// Reserved is the room kept under Ceiling for the parts that are not in the
+// request yet: the project's document (1,500) and its backlog (1,000). A part
+// that arrives gets a row in Parts and takes its share out of this.
+const Reserved = 2_500
 
 // Tokens counts a text of ours: three letters to a token, whatever the
 // language, rounded up.
@@ -57,18 +63,19 @@ func Cut(s string, max int) string {
 // Part is one share of the constant part of a request.
 type Part struct {
 	Name    string                            // system, tools, memory, project_doc, backlog
-	Ceiling int                               // in tokens
+	Ceiling int                               // in tokens, in a chat with a large window
 	Of      func(req llm.CompleteRequest) int // what it takes in a turn's first request
 }
 
 // Parts are the shares a request has today. A new one is a row here and its
 // filling in the test; its Of is as a rule Labelled.
 var Parts = []Part{
-	// Measured on 2026-12-25 in a chat in build mode, the widest: 2,060 and
-	// 8,006 tokens. Rounded up to a hundred, so that growth is a decision.
-	{Name: "system", Ceiling: 2_100, Of: systemTokens},
-	{Name: "tools", Ceiling: 8_100, Of: toolTokens},
-	// The 8 KB of memory.inject_kb. Lessons and the instructions of folders the
+	// Measured on 2026-12-25 in a build chat that is allowed everything, the
+	// widest: 2,523 and 9,421 tokens. Rounded up to a hundred, so that growth
+	// is a decision.
+	{Name: "system", Ceiling: 2_600, Of: systemTokens},
+	{Name: "tools", Ceiling: 9_500, Of: toolTokens},
+	// The 8 KB of memory.inject_kb; a small window gets half of it. Lessons and the instructions of folders the
 	// message names come beside it and are in no part.
 	{Name: "memory", Ceiling: 2_220, Of: Labelled("project_memory", WireTokens)},
 }
@@ -87,7 +94,7 @@ var systemLabels = map[string]bool{
 func systemTokens(req llm.CompleteRequest) int {
 	var text strings.Builder
 	for _, m := range req.Messages {
-		for _, b := range Split(textOf(m)) {
+		for _, b := range Blocks(m) {
 			// Text without a label is the system prompt's in its own message only.
 			if systemLabels[b.Label] && (b.Label != "" || m.Role == llm.RoleSystem) {
 				text.WriteString(b.Text)
@@ -100,9 +107,12 @@ func systemTokens(req llm.CompleteRequest) int {
 func toolTokens(req llm.CompleteRequest) int {
 	var text strings.Builder
 	for _, d := range req.Tools {
-		if raw, err := json.Marshal(d); err == nil {
-			text.Write(raw)
+		raw, err := json.Marshal(d)
+		if err != nil {
+			// A schema that is not JSON: it costs what it holds.
+			raw = []byte(d.Function.Name + d.Function.Description + string(d.Function.Parameters))
 		}
+		text.Write(raw)
 	}
 	return WireTokens(text.String())
 }
@@ -112,7 +122,7 @@ func Labelled(label string, count func(string) int) func(llm.CompleteRequest) in
 	return func(req llm.CompleteRequest) int {
 		n := 0
 		for _, m := range req.Messages {
-			for _, b := range Split(textOf(m)) {
+			for _, b := range Blocks(m) {
 				if b.Label == label {
 					n += count(b.Inside())
 				}
@@ -171,13 +181,14 @@ func Split(text string) []Block {
 	return out
 }
 
-func textOf(m llm.Message) string {
+// Blocks are the blocks of what a message sends: its parts when it has any.
+func Blocks(m llm.Message) []Block {
 	if len(m.Parts) == 0 {
-		return m.Content
+		return Split(m.Content)
 	}
 	var text strings.Builder
 	for _, p := range m.Parts {
 		text.WriteString(p.Text)
 	}
-	return text.String()
+	return Split(text.String())
 }

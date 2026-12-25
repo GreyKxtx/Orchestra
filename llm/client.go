@@ -739,7 +739,7 @@ type jsonSchemaSpec struct {
 // MCP tools are canonically "mcp:server:tool") are renamed on the wire; the
 // matching mapper (newToolNameMapper) restores them in the response path.
 func (c *OpenAIClient) buildChatBody(req CompleteRequest, maxTok int, stream bool) ([]byte, error) {
-	mapper := newToolNameMapper(req.Tools)
+	mapper := newToolNameMapper(req.Tools, req.Messages...)
 	// Anthropic thinking blocks (a history from before a fallback, a resumed
 	// session) are not this dialect's: an unknown message field is a 400
 	// on strict servers.
@@ -1044,7 +1044,7 @@ func (c *OpenAIClient) streamOnce(ctx context.Context, url string, req CompleteR
 	raw := ParseSSEStream(streamCtx, resp.Body)
 	// Mirror of the rename done in buildChatBody: the model calls tools by
 	// their wire names; the agent expects canonical registry names.
-	nameMapper := newToolNameMapper(req.Tools)
+	nameMapper := newToolNameMapper(req.Tools, req.Messages...)
 	done := func() {
 		cancelStream()
 		resp.Body.Close()

@@ -28,7 +28,7 @@ func ToolExploreCodebase() llm.ToolDef {
 		Type: "function",
 		Function: llm.ToolFunctionDef{
 			Name:        "explore",
-			Description: "Three levels of detail, chosen automatically from the shape of the query:\n• Package: explore(\"internal/agent\") → every type, method and function, without bodies\n• Type: explore(\"Agent\") → the struct/interface definition plus its full method list\n• Symbol: explore(\"Agent.Run\") → the full body plus a multi-hop subgraph of callers and callees\nOptional: depth (1..4, default 2), direction (downstream|upstream|both).\nFor a method write 'Agent.Run', not just 'Run'. If the name is ambiguous, re-query with the FQN from the response.",
+			Description: "Read code by name from the graph; the query's shape picks the detail:\n• \"internal/agent\" (package) → every type, method and function, without bodies\n• \"Agent\" (type) → the definition plus its method list\n• \"Agent.Run\" (symbol) → the full body plus callers and callees\nFor a method write 'Agent.Run', not just 'Run'. If the name is ambiguous, re-query with the FQN from the response.",
 			Parameters: toolschema.MustSchema(`{
   "type": "object",
   "additionalProperties": false,

@@ -54,13 +54,26 @@ type toolNameMapper struct {
 	fromWire map[string]string
 }
 
-// newToolNameMapper inspects the request tools and returns a mapper, or nil
-// when no renaming is needed (the common case — zero overhead).
-func newToolNameMapper(tools []ToolDef) *toolNameMapper {
-	var m *toolNameMapper
+// newToolNameMapper inspects the request tools, and the calls its messages
+// hold, and returns a mapper, or nil when no renaming is needed (the common
+// case — zero overhead). A history can name a tool the request does not offer:
+// the chat was in another mode, or has gone over to a model with a small window.
+func newToolNameMapper(tools []ToolDef, history ...Message) *toolNameMapper {
+	names := make([]string, 0, len(tools))
 	for _, t := range tools {
-		name := t.Function.Name
+		names = append(names, t.Function.Name)
+	}
+	for _, msg := range history {
+		for _, tc := range msg.ToolCalls {
+			names = append(names, tc.Function.Name)
+		}
+	}
+	var m *toolNameMapper
+	for _, name := range names {
 		if wireToolNameValid(name) {
+			continue
+		}
+		if m != nil && m.toWire[name] != "" {
 			continue
 		}
 		if m == nil {

@@ -48,6 +48,7 @@ type Store struct {
 	workspaceRoot string
 	sessionID     string
 	cfg           Config
+	noReadTool    bool
 }
 
 // NewStore creates a memory store for a workspace and optional session.
@@ -58,6 +59,13 @@ func NewStore(workspaceRoot, sessionID string, cfg Config) *Store {
 		sessionID:     validSessionID(sessionID),
 		cfg:           cfg,
 	}
+}
+
+// WithoutReadTool is for a reader that has no memory_read: the block then does
+// not send it there.
+func (s *Store) WithoutReadTool() *Store {
+	s.noReadTool = true
+	return s
 }
 
 func (s *Store) sessionFilePath() string {

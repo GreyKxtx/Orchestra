@@ -709,6 +709,10 @@ type Agent struct {
 	toolDefsOnce  sync.Once
 	toolDefsCache []llm.ToolDef
 
+	// small is smallWindow's answer, the same for the whole turn.
+	smallOnce sync.Once
+	small     bool
+
 	// ctxBreakdownOnce memoises the fixed part of the context breakdown
 	// (system prompt / rules / tool defs / skills sizes) — same inputs as
 	// toolDefsCache, stable for the agent's lifetime.

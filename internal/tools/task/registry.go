@@ -69,7 +69,7 @@ func ToolTaskSpawn() llm.ToolDef {
 		Type: "function",
 		Function: llm.ToolFunctionDef{
 			Name:        "task_spawn",
-			Description: "Spawn a child asynchronously (rare). Prefer doing quick/concrete edits yourself with edit/write. Use only for parallel independent work; then task_wait. Batch: pass workorders[] (worker-only) to spawn one worker per WorkOrder in a single call; the runtime serializes WorkOrders with overlapping target_files and holds a WorkOrder until its depends_on[] (other WorkOrders' task_id) succeed.",
+			Description: "Spawn a child asynchronously. Collect it with task_wait. Only for parallel independent work — make quick/concrete edits yourself. workorders[] (worker-only) spawns one worker per WorkOrder; the runtime serializes those with overlapping target_files and holds one until its depends_on[] (other WorkOrders' task_id) succeed.",
 			Parameters: toolschema.MustSchema(withSubagentTypes(`{
   "type": "object",
   "additionalProperties": false,
@@ -214,6 +214,27 @@ func ToolModeSwitchFrom(current string) llm.ToolDef {
   "properties": {
     "mode": { "type": "string", "enum": ` + string(enum) + ` },
     "reason": { "type": "string", "minLength": 1, "description": "One sentence, in the user's language: what the new mode is needed for." }
+  }
+}`),
+		},
+	}
+}
+
+// ToolLoad is tool_load: the way to the tools a request names without their
+// schemas.
+func ToolLoad() llm.ToolDef {
+	return llm.ToolDef{
+		Type: "function",
+		Function: llm.ToolFunctionDef{
+			Name:        "tool_load",
+			Description: "Use a tool listed on demand in <available_tools>. With name alone it returns the tool's description and parameters; with args it runs the tool.",
+			Parameters: toolschema.MustSchema(`{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["name"],
+  "properties": {
+    "name": { "type": "string", "minLength": 1, "description": "The tool's name from the list" },
+    "args": { "type": "object", "description": "The tool's own arguments, {} for none. Leave out to read what it takes." }
   }
 }`),
 		},

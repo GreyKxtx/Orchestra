@@ -127,6 +127,8 @@ var dedupExemptTools = map[string]bool{
 	"lsp.definition": true, "lsp.references": true, "lsp.hover": true, "lsp.diagnostics": true,
 	"webfetch": true, "websearch": true,
 	"git.status": true, "git.log": true, "git.diff": true,
+	// Without args only: with them the call is the tool's own.
+	"tool_load": true,
 }
 
 // A page is state outside the conversation: after a click the same

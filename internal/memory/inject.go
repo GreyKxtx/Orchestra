@@ -30,6 +30,31 @@ type Injected struct {
 
 // Inject renders the memory block for the system prompt.
 func (s *Store) Inject(maxBytes int) Injected {
+	return s.inject(maxBytes, "")
+}
+
+// shortNote ends the memory of a small window when something was left out: some
+// of the cuts below leave no mark of their own.
+const shortNote = "\n\n(shortened for this model's small window; the rest is in ORCHESTRA.md and .orchestra/memory/)"
+
+// wholeMemory is more than the layers can hold.
+const wholeMemory = 1 << 24
+
+// InjectShort is Inject for a model with a small window: half the room, shared
+// out as Inject shares it, and a last line when that left something out.
+func (s *Store) InjectShort(maxBytes int) Injected {
+	if maxBytes <= 0 {
+		maxBytes = s.cfg.InjectBytes()
+	}
+	room := maxBytes / 2
+	short, _ := s.buildInjectContentReport(room)
+	if whole, _ := s.buildInjectContentReport(wholeMemory); short == whole {
+		return s.inject(room, "")
+	}
+	return s.inject(room-len(shortNote), shortNote)
+}
+
+func (s *Store) inject(maxBytes int, note string) Injected {
 	if maxBytes <= 0 {
 		maxBytes = s.cfg.InjectBytes()
 	}
@@ -42,8 +67,8 @@ func (s *Store) Inject(maxBytes int) Injected {
 		// The instructions come first, so the end is what goes.
 		content = truncateHead(content, maxBytes)
 	}
-	in.Block = "<project_memory>\n" + content + "\n</project_memory>"
-	if s.cfg.Mode == ModeLazy || s.cfg.Mode == ModeHybrid {
+	in.Block = "<project_memory>\n" + content + note + "\n</project_memory>"
+	if !s.noReadTool && (s.cfg.Mode == ModeLazy || s.cfg.Mode == ModeHybrid) {
 		in.Block += "\n\n<memory_hint>\nUse memory_read to load additional project/session memory when needed.\n</memory_hint>"
 	}
 	notes := false

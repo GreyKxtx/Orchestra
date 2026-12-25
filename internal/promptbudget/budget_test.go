@@ -76,6 +76,20 @@ func TestSplit(t *testing.T) {
 	}
 }
 
+// A schema that is not JSON is not a tool that costs nothing.
+func TestParts_CountASchemaThatDoesNotMarshal(t *testing.T) {
+	var tools Part
+	for _, p := range Parts {
+		if p.Name == "tools" {
+			tools = p
+		}
+	}
+	broken := llm.ToolDef{Type: "function", Function: llm.ToolFunctionDef{Name: "x", Description: strings.Repeat("d", 370), Parameters: []byte("{" + strings.Repeat("p", 370))}}
+	if n := tools.Of(llm.CompleteRequest{Tools: []llm.ToolDef{broken}}); n < 200 {
+		t.Errorf("a tool of 740 bytes takes %d tokens", n)
+	}
+}
+
 // What stands under a label nobody listed is not taken for the system prompt.
 func TestParts_CountTheirOwn(t *testing.T) {
 	req := llm.CompleteRequest{Messages: []llm.Message{
@@ -88,6 +102,16 @@ func TestParts_CountTheirOwn(t *testing.T) {
 	}
 	if got["system"] < 2 || got["system"] > 5 || got["memory"] != 10 || got["tools"] != 0 {
 		t.Errorf("parts %v", got)
+	}
+	// A message with parts is sent from them, whatever its Content says.
+	split := llm.Message{Role: llm.RoleSystem, Content: "unsent", Parts: []llm.ContentPart{{Kind: llm.PartText, Text: req.Messages[0].Content}}}
+	for _, p := range Parts {
+		if n := p.Of(llm.CompleteRequest{Messages: []llm.Message{split}}); n != got[p.Name] {
+			t.Errorf("%s of the message in parts: %d, want %d", p.Name, n, got[p.Name])
+		}
+	}
+	if b := Blocks(split); len(b) == 0 || b[0].Text == "unsent" {
+		t.Errorf("Blocks read what is not sent: %q", b)
 	}
 	req.Tools = []llm.ToolDef{{Type: "function", Function: llm.ToolFunctionDef{Name: "ls", Parameters: []byte(`{}`)}}}
 	for _, p := range Parts {
