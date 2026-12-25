@@ -16,15 +16,17 @@ func TestSetModel_AnAliasIsLeftForTheProviderItStandsFor(t *testing.T) {
 		at5  = "vllm http://127.0.0.1:5/v1 x made-up-fast map[]"
 	)
 	for name, tc := range map[string]struct{ user, project, own string }{
-		"its own address":   {"", "project_root: .\nllm: {provider: vllm, model: a, api_base: \"http://127.0.0.1:3/v1\", api_key: \"${VLLM_API_KEY}\"}\n" + fast, "vllm http://127.0.0.1:3/v1 x made-up-vllm map[]"},
-		"the user's":        {"llm: {provider: vllm, model: a, api_base: \"http://127.0.0.1:3/v1\", api_key: made-up-user}\n", "project_root: .\n" + fast, "vllm http://127.0.0.1:3/v1 x made-up-user map[]"},
-		"the default one":   {"", "project_root: .\nllm: {provider: vllm, model: a}\n" + fast, "vllm http://localhost:8000/v1 x  map[]"},
-		"an entry's":        {"", "project_root: .\nllm: {provider: gate, model: a, api_base: \"http://127.0.0.1:9/v1\"}\n" + fast + "  vllm: {api_base: \"http://127.0.0.1:3/v1\"}\n", "vllm http://127.0.0.1:3/v1 x  map[]"},
-		"a key and no base": {"", "project_root: .\nllm: {provider: gate, model: a, api_base: \"http://127.0.0.1:9/v1\"}\n" + fast + "  vllm: {api_key: \"${VLLM_API_KEY}\"}\n", "vllm http://localhost:8000/v1 x made-up-vllm map[]"},
+		"its own address":            {"", "project_root: .\nllm: {provider: vllm, model: a, api_base: \"http://127.0.0.1:3/v1\", api_key: \"${VLLM_API_KEY}\"}\n" + fast, "vllm http://127.0.0.1:3/v1 x made-up-vllm map[]"},
+		"the user's":                 {"llm: {provider: vllm, model: a, api_base: \"http://127.0.0.1:3/v1\", api_key: made-up-user}\n", "project_root: .\n" + fast, "vllm http://127.0.0.1:3/v1 x made-up-user map[]"},
+		"the user's, and a variable": {"llm: {provider: vllm, model: a, api_base: \"http://127.0.0.1:3/v1\", api_key: made-up-user}\n", "project_root: .\n" + strings.Replace(fast, "made-up-fast", "\"${FAST_KEY}\"", 1), "vllm http://127.0.0.1:3/v1 x made-up-user map[]"},
+		"the user's entry, the same": {"providers:\n  vllm: {api_base: \"http://127.0.0.1:3/v1\", api_key: made-up-user}\n", "project_root: .\nllm: {provider: vllm, model: a}\n" + strings.Replace(fast, "made-up-fast", "\"${FAST_KEY}\"", 1), "vllm http://127.0.0.1:3/v1 x made-up-user map[]"},
+		"the default one":            {"", "project_root: .\nllm: {provider: vllm, model: a}\n" + fast, "vllm http://localhost:8000/v1 x  map[]"},
+		"an entry's":                 {"", "project_root: .\nllm: {provider: gate, model: a, api_base: \"http://127.0.0.1:9/v1\"}\n" + fast + "  vllm: {api_base: \"http://127.0.0.1:3/v1\"}\n", "vllm http://127.0.0.1:3/v1 x  map[]"},
+		"a key and no base":          {"", "project_root: .\nllm: {provider: gate, model: a, api_base: \"http://127.0.0.1:9/v1\"}\n" + fast + "  vllm: {api_key: \"${VLLM_API_KEY}\"}\n", "vllm http://localhost:8000/v1 x made-up-vllm map[]"},
 	} {
 		for _, restart := range []bool{false, true} {
 			t.Run(name, func(t *testing.T) {
-				c, path := coreOver(t, tc.user, map[string]string{".orchestra.yml": tc.project, config.EnvFileName: "VLLM_API_KEY=made-up-vllm\n"})
+				c, path := coreOver(t, tc.user, map[string]string{".orchestra.yml": tc.project, config.EnvFileName: "VLLM_API_KEY=made-up-vllm\nFAST_KEY=made-up-fast\n"})
 				for i, step := range []struct{ provider, want string }{
 					{"fast", at5}, {"", at5}, {"fast", at5}, {"vllm", tc.own}, {"", tc.own}, {"vllm", tc.own}, {"fast", at5},
 				} {

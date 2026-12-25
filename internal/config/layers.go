@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"sync"
 
 	"gopkg.in/yaml.v3"
@@ -146,7 +147,40 @@ func parseLayer(name string, data []byte) (map[string]any, error) {
 	if err := doc.Decode(&m); err != nil {
 		return nil, fmt.Errorf("failed to parse %s: %w", name, err)
 	}
+	if err := textSettings(m); err != nil {
+		return nil, fmt.Errorf("failed to parse %s: %w", name, err)
+	}
 	return m, nil
+}
+
+// textSettings turns the settings that are a provider, an address or a key into
+// the text the settings struct reads them as: `api_key: 0` is the key "0". Whoever
+// asks a layer for them asks for a text and would take a number for none. A list
+// or a mapping there is no config, trusted or not: the error names the setting.
+func textSettings(m map[string]any) error {
+	for _, pat := range append([][]string{{"web", "search"}}, endpointBlocks...) {
+		for _, p := range expandPath(m, pat) {
+			block := blockMap(m, p)
+			for _, k := range []string{"provider", "api_base", "api_key"} {
+				switch v := block[k].(type) {
+				case nil, string:
+				case []any, map[string]any:
+					return fmt.Errorf("%s.%s takes a text, not a list or a mapping", strings.Join(p, "."), k)
+				default:
+					if text, ok := scalarText(v); ok {
+						block[k] = text
+					}
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// scalarText is v, a number, a yes or a date, as a text setting would read it.
+func scalarText(v any) (text string, ok bool) {
+	data, err := yaml.Marshal(v)
+	return text, err == nil && yaml.Unmarshal(data, &text) == nil
 }
 
 // checkTextKeys walks the document as written. An alias is not followed: what
