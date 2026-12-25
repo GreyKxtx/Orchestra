@@ -182,6 +182,7 @@ func (p *Provider) ExploreSymbol(ctx context.Context, query string, opts ...Expl
 		if le > len(lines) {
 			le = len(lines)
 		}
+		ls = min(ls, le+1) // the file is shorter than when the graph read it
 		snippet := strings.Join(lines[ls-1:le], "\n")
 
 		sb.WriteString(fmt.Sprintf("### `%s` (%s) in `%s` (lines %d-%d)\n", h.fqn, h.kind, h.relPath, ls, le))
