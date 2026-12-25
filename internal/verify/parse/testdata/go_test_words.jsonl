@@ -1,0 +1,27 @@
+{"Time":"2026-01-02T03:04:05Z","Action":"start","Package":"example.com/shop/bench"}
+{"Time":"2026-01-02T03:04:05Z","Action":"run","Package":"example.com/shop/bench","Test":"TestOne"}
+{"Time":"2026-01-02T03:04:05Z","Action":"output","Package":"example.com/shop/bench","Test":"TestOne","Output":"=== RUN   TestOne\n"}
+{"Time":"2026-01-02T03:04:05Z","Action":"output","Package":"example.com/shop/bench","Test":"TestOne","Output":"--- PASS: TestOne (0.00s)\n"}
+{"Time":"2026-01-02T03:04:05Z","Action":"pass","Package":"example.com/shop/bench","Test":"TestOne","Elapsed":0}
+{"Time":"2026-01-02T03:04:05Z","Action":"output","Package":"example.com/shop/bench","Output":"goos: windows\n"}
+{"Time":"2026-01-02T03:04:05Z","Action":"output","Package":"example.com/shop/bench","Output":"goarch: amd64\n"}
+{"Time":"2026-01-02T03:04:05Z","Action":"output","Package":"example.com/shop/bench","Output":"pkg: example.com/shop/bench\n"}
+{"Time":"2026-01-02T03:04:05Z","Action":"output","Package":"example.com/shop/bench","Output":"cpu: any\n"}
+{"Time":"2026-01-02T03:04:05Z","Action":"run","Package":"example.com/shop/bench","Test":"BenchmarkAdd"}
+{"Time":"2026-01-02T03:04:05Z","Action":"output","Package":"example.com/shop/bench","Test":"BenchmarkAdd","Output":"=== RUN   BenchmarkAdd\n"}
+{"Time":"2026-01-02T03:04:05Z","Action":"output","Package":"example.com/shop/bench","Test":"BenchmarkAdd","Output":"BenchmarkAdd\n"}
+{"Time":"2026-01-02T03:04:05Z","Action":"output","Package":"example.com/shop/bench","Test":"BenchmarkAdd","Output":"BenchmarkAdd-24    \t"}
+{"Time":"2026-01-02T03:04:05Z","Action":"output","Package":"example.com/shop/bench","Test":"BenchmarkAdd","Output":"       1\t       200.0 ns/op\n"}
+{"Time":"2026-01-02T03:04:05Z","Action":"output","Package":"example.com/shop/bench","Output":"PASS\n"}
+{"Time":"2026-01-02T03:04:05Z","Action":"output","Package":"example.com/shop/bench","Output":"ok  \texample.com/shop/bench\t0.488s\n"}
+{"Time":"2026-01-02T03:04:05Z","Action":"pass","Package":"example.com/shop/bench","Elapsed":0.488}
+{"Time":"2026-01-02T03:04:05Z","Action":"start","Package":"example.com/shop/fake"}
+{"Time":"2026-01-02T03:04:05Z","Action":"run","Package":"example.com/shop/fake","Test":"TestBad"}
+{"Time":"2026-01-02T03:04:05Z","Action":"output","Package":"example.com/shop/fake","Test":"TestBad","Output":"=== RUN   TestBad\n"}
+{"Time":"2026-01-02T03:04:05Z","Action":"output","Package":"example.com/shop/fake","Test":"TestBad","Output":"    f_test.go:15: wrong\n"}
+{"Time":"2026-01-02T03:04:05Z","Action":"output","Package":"example.com/shop/fake","Test":"TestBad","Output":"--- FAIL: TestBad (0.00s)\n"}
+{"Time":"2026-01-02T03:04:05Z","Action":"fail","Package":"example.com/shop/fake","Test":"TestBad","Elapsed":0}
+{"Time":"2026-01-02T03:04:05Z","Action":"output","Package":"example.com/shop/fake","Output":"FAIL\n"}
+{"Time":"2026-01-02T03:04:05Z","Action":"output","Package":"example.com/shop/fake","Output":"FAIL\texample.com/shop/fake [build failed]\n"}
+{"Time":"2026-01-02T03:04:05Z","Action":"output","Package":"example.com/shop/fake","Output":"FAIL\texample.com/shop/fake\t0.585s\n"}
+{"Time":"2026-01-02T03:04:05Z","Action":"fail","Package":"example.com/shop/fake","Elapsed":0.585}

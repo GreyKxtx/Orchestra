@@ -10,23 +10,29 @@ import (
 	"strings"
 )
 
-// maxBlocks is the most blocks a profile may have: some millions of lines of
-// code.
-const maxBlocks = 1 << 20
+const (
+	// maxBlocks is the most blocks a profile may have: some millions of lines
+	// of code.
+	maxBlocks = 1 << 20
+	// maxNames is what the names of its files may take in all.
+	maxNames = 16 << 20
+)
 
 // Cover is how many statements there are and how many of them ran.
 type Cover struct{ Covered, Total int }
 
+// block is a file by its number and the place in it: lines and columns.
 type block struct {
-	file, at string
+	file int32
+	at   [4]uint32
 }
 
 type statements struct {
-	n   int
+	n   int32
 	ran bool
 }
 
-var coverLine = regexp.MustCompile(`^(.+):(\d{1,9}\.\d{1,9},\d{1,9}\.\d{1,9}) (\d{1,6}) (\d{1,20})$`)
+var coverLine = regexp.MustCompile(`^(.+):(\d{1,9})\.(\d{1,9}),(\d{1,9})\.(\d{1,9}) (\d{1,6}) (\d{1,20})$`)
 
 // GoCover reads a cover profile into folders. A block that stands in it more
 // than once — with -coverpkg every test binary writes it — is counted once,
@@ -34,14 +40,18 @@ var coverLine = regexp.MustCompile(`^(.+):(\d{1,9}\.\d{1,9},\d{1,9}\.\d{1,9}) (\
 // "." for the root; "" leaves the package out.
 //
 // A profile that is broken or cut gives an error and no numbers: a share of
-// half a profile looks like any other.
+// half a profile looks like any other. One cut exactly between two lines cannot
+// be told from a whole one: whoever wrote the file has to know that it ended.
 func GoCover(r io.Reader, dirOf func(importPath string) string) (map[string]Cover, error) {
 	blocks := map[block]statements{}
-	files := map[string]string{} // one string a file, whatever the number of its blocks
+	numbers := map[string]int32{}
+	var files []string // by their numbers
+	held := 0
 	begun := false
+	last := lastByte{r: r}
 	var bad error
 	n := 0
-	err := readLines(r, func(line []byte, long bool) {
+	err := readLines(&last, func(line []byte, long bool) {
 		n++
 		if bad != nil || len(line) == 0 {
 			return
@@ -55,25 +65,36 @@ func GoCover(r io.Reader, dirOf func(importPath string) string) (map[string]Cove
 			return
 		}
 		m := coverLine.FindStringSubmatch(string(line[:min(len(line), maxDiagLine)]))
-		if m == nil || long {
+		if m == nil || long || len(m[1]) > maxPath {
 			bad = fmt.Errorf("line %d of the cover profile is broken", n)
 			return
 		}
-		file, ok := files[m[1]]
+		file, ok := numbers[m[1]]
 		if !ok {
-			file = strings.Clone(m[1])
-			files[file] = file
+			if held += len(m[1]) + 64; held > maxNames {
+				bad = fmt.Errorf("the names of the files in the cover profile take more than %d bytes", maxNames)
+				return
+			}
+			name := strings.Clone(m[1])
+			file = int32(len(files))
+			numbers[name] = file
+			files = append(files, name)
 		}
-		key := block{file, strings.Clone(m[2])}
+		key := block{file: file}
+		for i := range key.at {
+			at, _ := strconv.ParseUint(m[2+i], 10, 32) // nine digits fit
+			key.at[i] = uint32(at)
+		}
 		got, known := blocks[key]
 		if !known {
 			if len(blocks) >= maxBlocks {
 				bad = fmt.Errorf("the cover profile has more than %d blocks", maxBlocks)
 				return
 			}
-			got.n, _ = strconv.Atoi(m[3])
+			count, _ := strconv.ParseInt(m[6], 10, 32)
+			got.n = int32(count)
 		}
-		got.ran = got.ran || strings.Trim(m[4], "0") != ""
+		got.ran = got.ran || strings.Trim(m[7], "0") != ""
 		blocks[key] = got
 	})
 	switch {
@@ -83,11 +104,13 @@ func GoCover(r io.Reader, dirOf func(importPath string) string) (map[string]Cove
 		return nil, bad
 	case !begun:
 		return nil, errors.New("the cover profile is empty")
+	case last.b != '\n':
+		return nil, errors.New("the cover profile is cut: its last line has no end")
 	}
 
-	dirs := map[string]string{}
-	for file := range files {
-		dirs[file] = dirOf(path.Dir(slashes(file)))
+	dirs := make([]string, len(files))
+	for i, file := range files {
+		dirs[i] = dirOf(path.Dir(slashes(file)))
 	}
 	out := map[string]Cover{}
 	for key, got := range blocks {
@@ -96,11 +119,25 @@ func GoCover(r io.Reader, dirOf func(importPath string) string) (map[string]Cove
 			continue
 		}
 		c := out[dir]
-		c.Total += got.n
+		c.Total += int(got.n)
 		if got.ran {
-			c.Covered += got.n
+			c.Covered += int(got.n)
 		}
 		out[dir] = c
 	}
 	return out, nil
+}
+
+// lastByte remembers the last byte that was read.
+type lastByte struct {
+	r io.Reader
+	b byte
+}
+
+func (l *lastByte) Read(p []byte) (int, error) {
+	n, err := l.r.Read(p)
+	if n > 0 {
+		l.b = p[n-1]
+	}
+	return n, err
 }

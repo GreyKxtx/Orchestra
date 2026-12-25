@@ -21,7 +21,7 @@ func shopDir(importPath string) string {
 
 func TestGoCover_MergesRepeatedBlocks(t *testing.T) {
 	// Two packages, each run with -coverpkg over both.
-	got, err := GoCover(strings.NewReader(sample(t, "cover.out")), shopDir)
+	got, err := GoCover(strings.NewReader(sample(t, "cover.txt")), shopDir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +62,7 @@ func TestGoCover_ABrokenProfileIsNoShare(t *testing.T) {
 }
 
 func FuzzGoCover(f *testing.F) {
-	f.Add(sample(f, "cover.out"))
+	f.Add(sample(f, "cover.txt"))
 	f.Fuzz(func(t *testing.T, profile string) {
 		got, err := GoCover(strings.NewReader(profile), func(p string) string { return p })
 		if err != nil && got != nil {

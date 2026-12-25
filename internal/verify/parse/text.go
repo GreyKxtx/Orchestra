@@ -4,6 +4,10 @@
 // any length, cut in the middle, coloured, or in another encoding. A line, a
 // message, a list and what is held at one time all have a bound, and what is
 // given back is valid UTF-8 without control characters.
+//
+// Nor is it to be believed: a program may print what a good run prints. So
+// the exit code of the command is asked for everywhere, and nothing that was
+// printed makes a result look better than the code allows.
 package parse
 
 import (
@@ -14,6 +18,7 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -67,8 +72,9 @@ func trimEnd(line []byte) []byte {
 	return line
 }
 
-// clean is s without colours and other control characters; what is not UTF-8
-// becomes U+FFFD. Line ends and tabs stay.
+// clean is s without colours, other control characters and what is not seen
+// but changes how the rest is shown, as the marks of direction do; what is
+// not UTF-8 becomes U+FFFD. Line ends and tabs stay.
 func clean(s string) string {
 	plain := true
 	for i := 0; i < len(s); i++ {
@@ -82,21 +88,36 @@ func clean(s string) string {
 	}
 	var b strings.Builder
 	b.Grow(len(s))
+	// After a title without an end no other is looked for on its line: an
+	// input of nothing but beginnings would be read over and over.
+	noTitle := false
 	for i := 0; i < len(s); {
 		if s[i] == 0x1b {
-			i += escapeLen(s[i:])
+			n := 2
+			if title := strings.HasPrefix(s[i:], "\x1b]"); !title || !noTitle {
+				n = escapeLen(s[i:])
+				noTitle = noTitle || title && n == 2
+			}
+			i += n
 			continue
 		}
+		noTitle = noTitle && s[i] != '\n'
 		r, n := utf8.DecodeRuneInString(s[i:])
 		i += n
 		switch {
 		case r == '\n' || r == '\t':
-		case r < 0x20, r >= 0x7f && r < 0xa0, r == 0xfeff:
+		case r < 0x20, r >= 0x7f && r < 0xa0, unseen(r):
 			continue
 		}
 		b.WriteRune(r)
 	}
 	return b.String()
+}
+
+// unseen: marks of direction, spaces without a width, line ends other than
+// \n. The two joiners stay, some scripts write words with them.
+func unseen(r rune) bool {
+	return r == 0x2028 || r == 0x2029 || unicode.Is(unicode.Cf, r) && r != 0x200c && r != 0x200d
 }
 
 // escapeLen is the length of the terminal sequence s begins with. One that
@@ -115,8 +136,7 @@ func escapeLen(s string) int {
 		}
 		return 2
 	case ']': // titles and links
-		// Longer than any real one is not looked at: an input of nothing but
-		// beginnings would be read over and over.
+		// Longer than any real one is not looked at.
 		for i := 2; i < len(s) && i < maxPath && s[i] != '\n'; i++ {
 			if s[i] == 0x07 {
 				return i + 1

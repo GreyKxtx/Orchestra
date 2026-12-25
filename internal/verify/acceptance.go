@@ -45,7 +45,8 @@ func (a *Acceptance) UnmarshalJSON(b []byte) error {
 }
 
 // RunAcceptance runs the probe and holds its exit code and output against
-// what was expected. A probe without a command is skipped.
+// what was expected. A probe without a command is skipped. The command is any
+// line of a shell, so the caller must have the person's consent to run it.
 func RunAcceptance(ctx context.Context, at Place, a Acceptance) Check {
 	cmd := strings.TrimSpace(a.Cmd)
 	check := Check{Name: NameAcceptance, Path: cmd, OK: true}
