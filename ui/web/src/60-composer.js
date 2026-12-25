@@ -773,7 +773,7 @@
         });
         return;
       case "/search":
-        await searchSessions(arg || "");
+        search.open({ text: arg || "" });
         return;
       case "/workflows":
         await listWorkflows();
@@ -835,37 +835,6 @@
       dropTurnAsk(conn.projectId, "");
       renderProjects();
     }
-  }
-
-  /* ---- searching saved chats --------------------------------------------- */
-
-  /**
-   * Full-text search across this workspace's saved sessions. The core has
-   * shipped session.search since protocol v14 and no interface ever called
-   * it, so a conversation you remembered having could only be found by
-   * opening chats one at a time.
-   *
-   * Results land in the sidebar, where the chats already live and a row is
-   * already clickable — a list of titles in a chat note would name them
-   * without being able to open them.
-   * @param {string} query
-   */
-  async function searchSessions(query) {
-    const q = String(query || "").trim();
-    if (!q) {
-      showSessionSearch("");
-      toRenderer({ type: "systemNote", text: i18n("web.search_usage") });
-      return;
-    }
-    const conn = composerConn();
-    if (!conn) {
-      toRenderer({ type: "systemNote", text: i18n("web.no_workspace") });
-      return;
-    }
-    // The results are drawn in the menu, which may be folded or off screen.
-    showRail(true);
-    showSearchField(true);
-    await showSessionSearch(q);
   }
 
   /* ---- workflows --------------------------------------------------------- */

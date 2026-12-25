@@ -1234,6 +1234,26 @@ test("the browser's own menus stay above the page", async () => {
   }
 });
 
+test("the search stays above the page", async () => {
+  const s = await browsing(1100);
+  const open = () => s.key({ key: "k", code: "KeyK", ctrlKey: true });
+  open();
+  const found = s.doc.querySelectorAll("dialog").find((d) => d.open);
+  assert.ok(found, "Ctrl+K opened nothing");
+  found.getBoundingClientRect = () => ({ left: 0, top: 0, right: 1100, bottom: 900, width: 1100, height: 900 });
+  s.key({ key: "Escape", code: "Escape" }, s.doc.activeElement);
+  await wait(30);
+  s.said.length = 0;
+  open();
+  await wait(30);
+  assert.equal(s.last("browser_bounds")?.rect.width, 0, "the page lies over the search");
+  s.key({ key: "Escape", code: "Escape" }, s.doc.activeElement);
+  await wait(30);
+  assert.ok(!found.open);
+  assert.equal(s.panel.current(), "browser", "one Escape did two things");
+  assert.ok(s.last("browser_bounds").rect.width > 0, "the page did not come back");
+});
+
 test("a menu of the browser goes with its tab, and its button closes it", async () => {
   const s = await browsing();
   s.tool("browser.more").click();

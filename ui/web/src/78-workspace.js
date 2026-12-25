@@ -117,8 +117,8 @@
       term.onData(text => {
         if (ws.readyState === WebSocket.OPEN) ws.send(new TextEncoder().encode(text));
       });
-      // The window's own keys go on to the page (44-panel.js says which and why).
-      term.attachCustomKeyEventHandler(e => !panel.hotkey(e));
+      // The window's own keys go on to the page (83-keys.js says which and why).
+      term.attachCustomKeyEventHandler(e => !shortcuts.overTerminal(e));
     }
 
     function useTerminal() {

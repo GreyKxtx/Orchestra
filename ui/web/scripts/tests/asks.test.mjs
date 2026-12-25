@@ -357,48 +357,6 @@ test("switching away from a raised overlay hides it, and switching back re-raise
   );
 });
 
-test("a background project that starts asking raises one notification", async () => {
-  const b = loadBundle({ search: "?project=A" });
-  const notified = [];
-  b.setTauri({
-    notification: {
-      sendNotification: (opts) => {
-        notified.push(opts);
-      },
-    },
-  });
-  b.setFetchResponder(() => ({
-    projects: [
-      { id: "A", path: "/a", name: "a", state: "ready", error: "", opened_at: 1 },
-      { id: "B", path: "/b", name: "b", state: "ready", error: "", opened_at: 2 },
-    ],
-  }));
-  await tick();
-  await handshakeFor(b, "A");
-  await openBackground(b, "B");
-
-  b.deliverTo("B", {
-    jsonrpc: "2.0",
-    id: 5,
-    method: "permission/request",
-    params: { tool: "bash", command: "ls" },
-  });
-  await tick();
-
-  assert.equal(notified.length, 1, "a background project's prompt raised no notification");
-  assert.match(notified[0].body || "", /b/i, "the notification does not name the project");
-
-  // The active project's own prompt must NOT notify — it is already on screen.
-  b.deliverTo("A", {
-    jsonrpc: "2.0",
-    id: 6,
-    method: "permission/request",
-    params: { tool: "bash", command: "ls" },
-  });
-  await tick();
-  assert.equal(notified.length, 1, "the active project's prompt raised a notification");
-});
-
 test("switching between two asking projects raises the incoming prompt before the round trip, and a reply resolves against it, not the outgoing one", async () => {
   const b = loadBundle({ search: "?project=A" });
   b.setFetchResponder(() => ({

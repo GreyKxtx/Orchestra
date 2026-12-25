@@ -19,11 +19,6 @@
    */
   let displayedAsk = null;
 
-  /** @param {string} projectId */
-  function isDisplayedAskFor(projectId) {
-    return Boolean(displayedAsk && displayedAsk.projectId === projectId);
-  }
-
   /** @param {any} st a project's state @param {any} ask */
   function belongsOnScreen(st, ask) {
     return !ask.sessionId || ask.sessionId === st.sessionId;
@@ -121,6 +116,7 @@
         return;
     }
     st.asks.push(ask);
+    notices.asked(projectId, ask);
     st.status = "asking";
     showAsk(projectId);
     renderProjects();

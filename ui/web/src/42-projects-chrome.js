@@ -237,11 +237,9 @@
       }
       // A menu that is over the chat is raised; one the person folded stays so.
       if (railAlone()) showRail(true);
-      // The search field does not scroll away and has room under it; a folded
+      // The search row does not scroll away and has room under it; a folded
       // menu has only its mark.
-      const field = document.getElementById("mn-search");
-      const row = field?.hidden ? "mn-seek" : "mn-search";
-      const anchor = document.getElementById(!railAlone() && railCollapsed() ? "rail-brand" : row);
+      const anchor = document.getElementById(!railAlone() && railCollapsed() ? "rail-brand" : "mn-seek");
       if (anchor && openRecent(anchor, true)) ev.preventDefault();
     });
     document.addEventListener("keyup", (ev) => {
@@ -446,51 +444,6 @@
     const b = ev.target?.closest?.(".mn-undo-act");
     if (b) undoDelete(b.dataset.key);
   });
-
-  const searchEl = document.getElementById("mn-search");
-  const seekEl = document.getElementById("mn-seek");
-
-  /** Search is a row of the menu until it is used, then the field. @param {boolean} on */
-  function showSearchField(on) {
-    if (!searchEl || !seekEl) return;
-    searchEl.hidden = !on;
-    seekEl.hidden = on;
-  }
-
-  seekEl?.addEventListener?.("click", () => {
-    showSearchField(true);
-    searchEl.focus();
-  });
-  searchEl?.addEventListener?.("blur", () => {
-    if (!searchEl.value.trim()) showSearchField(false);
-  });
-  if (searchEl && searchEl.addEventListener) {
-    let debounce = 0;
-    const clear = () => {
-      clearTimeout(debounce);
-      searchEl.value = "";
-      void showSessionSearch("");
-    };
-    searchEl.addEventListener("input", () => {
-      clearTimeout(debounce);
-      const text = String(searchEl.value || "");
-      const link = parseChatLink(text);
-      if (link) {
-        clear();
-        void openChatLink(link.projectId, link.sessionId);
-        return;
-      }
-      // Each search reads every saved chat, so let the typing settle first.
-      debounce = setTimeout(() => void showSessionSearch(text), 200);
-    });
-    searchEl.addEventListener("keydown", (ev) => {
-      if (ev.key !== "Escape") return;
-      ev.preventDefault?.();
-      ev.stopPropagation?.();
-      if (searchEl.value) clear();
-      showSearchField(false);
-    });
-  }
 
   // The folded menu: the strip of projects. (The whole <nav>, so the add button
   // under the tiles is heard too.)

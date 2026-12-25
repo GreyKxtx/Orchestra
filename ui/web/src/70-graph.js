@@ -31,7 +31,7 @@
    * What is known of a project's map, and where the person is in it.
    * @typedef {{data: any, at: string, level: number, page: any, note: "" | "reading" | "indexing" | "failed" | "done",
    *   error: string, running: boolean, slow: boolean, again: boolean, print: string, outline: any, outlineSeq: number,
-   *   under?: any, check?: any}} MapState
+   *   under?: any, check?: any, goal?: any}} MapState
    */
   /** @type {Map<string, MapState>} */
   const mapStates = new Map();
@@ -343,6 +343,7 @@
     drawMap();
     mapUnder.draw();
     mapUnder.reread();
+    reachGoal();
   }
 
   const mapEmpty = (st) => !st.data || !st.data.nodes.length;
@@ -399,6 +400,16 @@
     mapUnder.enter(at, lines);
     drawMap();
     mapUnder.draw();
+  }
+
+  /** Go where the map was opened for, once there is a map. */
+  function reachGoal() {
+    const st = mapState();
+    if (!st.goal || !st.data) return;
+    const { path, to } = st.goal;
+    st.goal = null;
+    goToPlace(path, to);
+    mapUnder.pick("inside");
   }
 
   // ---- drawing ---------------------------------------------------------------------------
@@ -553,9 +564,15 @@
       ensureGraphView();
       host.append(graphPane);
     },
-    /** @param {{check?: boolean}} [args] check: the project's state beside the map */
+    /**
+     * @param {{check?: boolean, path?: string, to?: {fqn?: string, line?: number}}} [args]
+     *   check: the project's state beside the map; path, to: a place and what to open in it
+     */
     onShow(args) {
-      if (args?.check) {
+      if (args?.path) {
+        mapState().goal = args;
+        reachGoal();
+      } else if (args?.check) {
         goToPlace("");
         mapUnder.pick("state");
       }

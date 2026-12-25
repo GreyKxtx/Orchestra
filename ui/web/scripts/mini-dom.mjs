@@ -367,6 +367,22 @@ export class Element {
   blur() {
     if (this.ownerDocument.activeElement === this) this.ownerDocument.activeElement = null;
   }
+  // A dialog keeps what had the focus and gives it back. Escape is the test's.
+  get open() {
+    return this.attrs.has("open");
+  }
+  showModal() {
+    if (this.open) throw new Error("mini-dom: the dialog is open already");
+    this.before_ = this.ownerDocument.activeElement;
+    this.attrs.set("open", "");
+  }
+  close() {
+    if (!this.open) return;
+    this.attrs.delete("open");
+    this.before_?.focus();
+    // As in a browser, told of after the code that did it.
+    queueMicrotask(() => this.dispatchEvent({ type: "close" }));
+  }
   scrollIntoView() {}
   getBoundingClientRect() {
     return { top: 0, left: 0, width: 0, height: 0, bottom: 0, right: 0 };
