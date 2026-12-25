@@ -119,6 +119,7 @@ func userRecords(root string, _ *config.ProjectConfig) ([]plan.Record, []plan.Ow
 	}
 	add(config.TrustStorePath(), false)
 	if settings := config.GlobalConfigPath(); settings != "" {
+		add(settings, false) // it may be a link of its own
 		add(filepath.Dir(settings), true)
 	}
 	return recs, nil

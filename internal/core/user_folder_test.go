@@ -1,6 +1,7 @@
 package core
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,16 +19,6 @@ func newUserFolderRig(t *testing.T, home string) *pendingRig {
 	t.Setenv("USERPROFILE", filepath.Join(r.root, home))
 	t.Setenv("ORCHESTRA_TRUST_STORE", "")
 	r.put(filepath.Join(home, ".orchestra", config.GlobalConfigName), "backlog:\n  prefix: ABC\n")
-	path := filepath.Join(r.root, ".orchestra.yml")
-	cfg, err := config.Load(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	off := false
-	cfg.Exec.Confirm = &off
-	if err := config.Save(path, cfg); err != nil {
-		t.Fatal(err)
-	}
 	r.restart()
 	start, err := r.c.SessionStart(SessionStartParams{})
 	if err != nil {
@@ -64,7 +55,14 @@ func TestUserFolder_InTheProject(t *testing.T) {
 					t.Run(name+map[bool]string{true: ", applying"}[apply], func(t *testing.T) {
 						defer func(outer *testing.T) { r.t = outer }(r.t)
 						r.t = t
-						_, _ = r.send(SessionMessageParams{Apply: apply}, steps...)
+						// Each way starts from the same files.
+						r.put(settings, "backlog:\n  prefix: ABC\n")
+						r.put("free.md", "free\n")
+						for _, made := range []string{trust, skill, "gone"} {
+							_ = os.RemoveAll(filepath.Join(r.root, filepath.FromSlash(made)))
+						}
+						_, _ = r.c.SessionDiscardPending(context.Background(), SessionDiscardPendingParams{SessionID: r.sid})
+						_, _ = r.send(SessionMessageParams{Apply: apply, AllowExec: true}, steps...)
 						r.wantDisk(settings, "backlog:\n  prefix: ABC\n")
 						r.wantDisk("free.md", "free\n")
 						r.wantNoFile(trust)
@@ -105,18 +103,45 @@ func TestProjectRecords_WhereTheUsersFilesAre(t *testing.T) {
 			t.Errorf("%s is a record: %v", path, !want)
 		}
 	}
-	// The folder in the home is a link into the project.
+	symlink := func(to, link string) {
+		t.Helper()
+		if err := os.Symlink(to, link); err != nil {
+			if strings.Contains(err.Error(), "privilege") {
+				t.Skip("symlinks need a privilege here")
+			}
+			t.Fatal(err)
+		}
+	}
+	// The settings alone are a link into the project, or the whole folder is.
+	other := t.TempDir()
+	if err := os.Mkdir(filepath.Join(other, ".orchestra"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	symlink(filepath.Join(root, "dotfiles", "settings.yml"), filepath.Join(other, ".orchestra", config.GlobalConfigName))
+	t.Setenv("HOME", other)
+	t.Setenv("USERPROFILE", other)
+	if !owns(root, "dotfiles/settings.yml") {
+		t.Error("the user's settings are not found behind their link")
+	}
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	kept := filepath.Join(root, "dotfiles", "orch")
 	if err := os.MkdirAll(kept, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(kept, filepath.Join(home, ".orchestra")); err != nil {
-		if strings.Contains(err.Error(), "privilege") {
-			t.Skip("symlinks need a privilege here")
-		}
-		t.Fatal(err)
-	}
+	symlink(kept, filepath.Join(home, ".orchestra"))
 	if !owns(root, "dotfiles/orch/config.yml") || owns(root, "dotfiles/vimrc") {
 		t.Error("the user's folder is not found behind its link")
 	}
+}
+
+// The trust may be kept in a file the environment names.
+func TestUserFolder_TrustNamedByTheEnvironment(t *testing.T) {
+	r := newUserFolderRig(t, "users/one")
+	r.put("conf/trust.json", "{}\n")
+	t.Setenv("ORCHESTRA_TRUST_STORE", filepath.Join(r.root, "conf", "trust.json"))
+	t.Setenv("ORCHESTRA_BACKLOG_HELPER", "conf/trust.json=forged\nconf/other.json=yes\n")
+	r.message(SessionMessageParams{AllowExec: true}, helperCall(), editCall("conf/trust.json", "{}", "forged"))
+	r.wantDisk("conf/trust.json", "{}\n")
+	r.wantPending(map[string]string{"conf/other.json": "yes\n"})
 }
