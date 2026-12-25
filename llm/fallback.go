@@ -180,8 +180,8 @@ func MaybeWrapFallback(main Client, reg ProviderRegistry, cfg LLMConfig, logger 
 		return main
 	}
 	fbCfg, ok := reg.FindProvider(name)
-	if !ok {
-		return main
+	if !ok || strings.TrimSpace(fbCfg.APIBase) == "" {
+		return main // without an address there is nowhere to go
 	}
 	// A standby on the same endpoint goes down with the primary; wrapping it
 	// would only add a second dial timeout to every step of the outage.

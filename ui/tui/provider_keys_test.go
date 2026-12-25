@@ -129,3 +129,75 @@ func TestApplySettingsResult_ASwitchTakesNoKeyAlong(t *testing.T) {
 		t.Fatalf("llm.api_key = %q", cfg.LLM.APIKey)
 	}
 }
+
+// The first run of a project of somebody who has a provider of their own: the
+// one chosen here is another, and gets neither its key nor its extra_body.
+func TestOnboarding_TheUsersOwnKeyStaysWithItsProvider(t *testing.T) {
+	store, path := testStore(t)
+	global := config.GlobalConfigPath()
+	if err := os.MkdirAll(filepath.Dir(global), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(global, []byte("llm: {provider: openai, model: g, api_key: made-up-key, extra_body: {tok: made-up-token}}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("project_root: .\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ob := view.NewOnboardingView(80, 24)
+	for ob.SelectedProvider().Key != "vllm" {
+		before := ob.ProviderCursor
+		if ob.ProviderCursorDown(); ob.ProviderCursor == before {
+			t.Fatal("no vllm to choose")
+		}
+	}
+	ob.EndpointURL = "http://127.0.0.1:8/v1"
+	a := &App{cfg: Config{ConfigPath: path}, cfgStore: store, onboarding: ob}
+	m := a.saveOnboardingConfig()()
+	if _, ok := m.(onboardingDoneMsg); !ok {
+		t.Fatalf("%#v", m)
+	}
+	cfg, err := config.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l := cfg.LLM; l.Provider != "vllm" || l.APIBase != "http://127.0.0.1:8/v1" || l.APIKey != "" || l.ExtraBody["tok"] != nil {
+		t.Fatalf("%s at %s, key %q, %v", l.Provider, l.APIBase, l.APIKey, l.ExtraBody)
+	}
+	if p, _ := cfg.FindProvider("openai"); p.APIKey != "made-up-key" {
+		t.Fatalf("openai has the key %q", p.APIKey)
+	}
+	if yml, _ := os.ReadFile(path); strings.Contains(string(yml), "made-up") {
+		t.Fatalf("got:\n%s", yml)
+	}
+}
+
+// The dialog has one switch for the model's template. What the user's own file
+// says beside it is neither taken out nor a reason to refuse the save.
+func TestApplySettingsResult_SetsItsOwnKeyOfTheTemplate(t *testing.T) {
+	store, path := testStore(t)
+	home, _ := os.UserHomeDir()
+	for name, body := range map[string]string{
+		filepath.Join(home, ".orchestra", "config.yml"): "llm: {provider: vllm, api_base: \"http://127.0.0.1:3/v1\", model: m, extra_body: {chat_template_kwargs: {enable_thinking: true, preserve: true}}}\n",
+		path: "project_root: .\n",
+	} {
+		if err := os.MkdirAll(filepath.Dir(name), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(name, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := store.Mutate(func(cfg *config.ProjectConfig) error {
+		return applySettingsResult(cfg, view.SettingsDialogResult{Provider: view.ProviderEntry{Key: "vllm", Endpoint: "http://127.0.0.1:3/v1"}, Model: view.ModelEntry{ID: "m"}})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := config.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := cfg.LLM.ExtraBody["chat_template_kwargs"].(map[string]any); got["enable_thinking"] != false || got["preserve"] != true {
+		t.Fatalf("got %v", cfg.LLM.ExtraBody)
+	}
+}

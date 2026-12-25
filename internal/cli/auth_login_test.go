@@ -99,7 +99,7 @@ providers:
 func TestAuthLogout_RemovesTheToken(t *testing.T) {
 	isolateHome(t)
 	chdirWithConfig(t, plainConfig)
-	if err := authstore.Save(llmauth.Namespace, "corp", authstore.Token{AccessToken: "at"}); err != nil {
+	if err := authstore.Save(llmauth.Namespace, "corp", authstore.Token{Provider: "corp", AccessToken: "at"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := runAuthLogout(nil, []string{"corp"}); err != nil {
@@ -133,6 +133,7 @@ func TestAuthStatusLine_ReportsEachMechanism(t *testing.T) {
 	}
 
 	if err := authstore.Save(llmauth.Namespace, "corp", authstore.Token{
+		Provider:    "corp",
 		AccessToken: "at", Expiry: time.Now().Add(42 * time.Minute),
 	}); err != nil {
 		t.Fatal(err)
@@ -151,6 +152,7 @@ func TestAuthStatusLine_ExpiredButRefreshableIsNotAnAlarm(t *testing.T) {
 		AuthURL: "https://a/authorize", TokenURL: "https://a/token", ClientID: "c",
 	}}}
 	if err := authstore.Save(llmauth.Namespace, "corp", authstore.Token{
+		Provider:     "corp",
 		AccessToken:  "at",
 		RefreshToken: "rt",
 		Expiry:       time.Now().Add(-time.Hour),
@@ -163,5 +165,44 @@ func TestAuthStatusLine_ExpiredButRefreshableIsNotAnAlarm(t *testing.T) {
 	}
 	if !strings.Contains(got, "refresh") {
 		t.Fatalf("line = %q, want it to say the token will refresh", got)
+	}
+}
+
+// Logging out of one provider leaves the login of another, though both use one
+// client, and one of before that says for nobody whose it is.
+func TestAuthLogout_DeletesOnlyItsOwn(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	put := func(slot, provider string) {
+		t.Helper()
+		if err := authstore.Save(llmauth.Namespace, slot, authstore.Token{Provider: provider, ClientID: "made-up-client", AccessToken: "at"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	there := func(slot string) bool {
+		_, err := authstore.Load(llmauth.Namespace, slot)
+		return err == nil
+	}
+	put("llm", "gate")
+	put("other", "other")
+	if err := llmauth.Logout("other"); err != nil {
+		t.Fatal(err)
+	}
+	if there("other") || !there("llm") {
+		t.Fatalf("other %v, llm %v", there("other"), there("llm"))
+	}
+	if err := llmauth.Logout("Gate"); err != nil {
+		t.Fatal(err)
+	}
+	if there("llm") {
+		t.Fatal("gate's is still there")
+	}
+	put("llm", "")
+	if err := llmauth.Logout("gate"); err != nil {
+		t.Fatal(err)
+	}
+	if !there("llm") {
+		t.Fatal("deleted, and nobody knows whose it was")
 	}
 }
