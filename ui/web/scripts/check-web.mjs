@@ -400,7 +400,7 @@ if (fs.existsSync(bundle)) {
   const roles = new Map();
   const chat = fs.readFileSync(path.join(media, "chat.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   for (const m of chat.matchAll(/(--[\w-]+):\s*var\((--[\w-]+)\);/g)) roles.set(m[1], m[2]);
-  const readers = ["65-browser-panel.js", "69-graph-check.js", "70-graph.js", "78-workspace.js"];
+  const readers = ["65-browser-panel.js", "78-workspace.js"];
   for (const file of readers) {
     const js = fs.readFileSync(path.join(root, "src", file), "utf8");
     for (const m of js.matchAll(/"(--[\w-]+)"/g)) {

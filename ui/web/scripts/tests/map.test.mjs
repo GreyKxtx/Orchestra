@@ -1,4 +1,5 @@
-// The map and the project's state.
+// The map: where everything stands, and the picture. What is under it is
+// map-under.test.mjs.
 //
 // Run: node ui/web/scripts/tests/map.test.mjs
 
@@ -6,11 +7,10 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import test from "node:test";
 import { loadBundle, tick, handshake, ready, answerLast, plain, root, settled, attachSettingsFrame, dispatch } from "./harness.mjs";
+import { model, filesOf, EVIL, project, requests, refuse, round, openMap } from "./map-kit.mjs";
 
 // ---- where everything stands (71-map-model.js) --------------------------------
 
-const model = loadBundle().globalFn("__orchMapModel");
-const filesOf = (paths) => paths.map((id) => ({ id, group: "file", name: id, lines: 40 }));
 const many = (n, name) => Array.from({ length: n }, (_, i) => name(i));
 
 /** This repository, by the files Git has: a real tree, the same on every machine. */
@@ -178,87 +178,6 @@ test("a place that is gone leads to its nearest living parent", () => {
   assert.equal(model.placeOf(nodes, "."), "");
 });
 
-// ---- the project's state, on the graph ---------------------------------------
-
-const checkReport = () => ({
-  available: true,
-  report: {
-    at: "2026-12-22T20:00:00Z",
-    criteria: [
-      { name: "arch", state: "problems", problems: 1, new: 1 },
-      { name: "tests", state: "unchecked", why: "this version does not check it" },
-    ],
-    findings: [
-      {
-        id: "cycle-1", criterion: "arch", kind: "cycle", level: "problem", status: "new", subject: "a, b",
-        units: ["src/a.ts", "src/b.ts"], circle: ["src/a.ts", "src/b.ts", "src/a.ts"],
-        cut: [{ from: "src/b.ts", to: "src/a.ts", at: { file: "src/b.ts", line: 1 } }],
-      },
-    ],
-    coverage: { typescript: { linked: 2, unresolved: 0 } },
-  },
-});
-
-/** The page with the state panel open and the check answered. */
-async function openState() {
-  const b = await ready(loadBundle({ dom: true }));
-  b.globalFn("__orchPanel").open("map");
-  const side = () => b.elementById("work").querySelector(".graph-side");
-  const press = (text, among = b.elementById("work")) => {
-    const btn = among.querySelectorAll("button").find((x) => x.textContent === text);
-    assert.ok(btn, `no button "${text}"; there are: ${among.querySelectorAll("button").map((x) => x.textContent).join(" | ")}`);
-    btn.click();
-  };
-  press("Project state");
-  await tick();
-  return { b, side, press };
-}
-
-test("the project's state is asked of the core and drawn by criterion", async () => {
-  const { b, side } = await openState();
-  assert.match(side().textContent, /Checking/);
-  await answerLast(b, "project.check", checkReport());
-  const rows = side().querySelectorAll(".graph-criterion").map((r) => r.className + ": " + r.textContent);
-  assert.equal(rows.length, 2);
-  assert.match(rows[0], /problems: .*Architecture/);
-  assert.match(rows[1], /unchecked: .*Tests/, "what was not checked must not look good");
-  assert.equal(side().querySelectorAll(".graph-finding").length, 1);
-});
-
-test("a finding explained goes to the composer and is sent by the person", async () => {
-  const { b, side, press } = await openState();
-  await answerLast(b, "project.check", checkReport());
-  side().querySelector(".graph-finding").click();
-  assert.match(side().textContent, /src\/a\.ts → src\/b\.ts → src\/a\.ts/);
-  press("Explain", side());
-  assert.match(b.elementById("input").value, /src\/b\.ts:1/);
-  assert.equal(b.sent.filter((m) => m.method === "session.message").length, 0, "nothing is sent by itself");
-});
-
-test("a finding said to be meant is accepted with its reason, and the state is asked again", async () => {
-  const { b, side, press } = await openState();
-  await answerLast(b, "project.check", checkReport());
-  side().querySelector(".graph-finding").click();
-  press("Meant to be so", side());
-  side().querySelector(".graph-finding-why").value = " one module ";
-  press("Save", side());
-  const sent = await answerLast(b, "project.accept", { accepted: true });
-  assert.deepEqual({ ...sent.params }, { id: "cycle-1", reason: "one module" });
-  assert.equal(b.sent.filter((m) => m.method === "project.check").length, 2);
-});
-
-test("a check that failed says so and keeps the last report", async () => {
-  const { b, side, press } = await openState();
-  await answerLast(b, "project.check", checkReport());
-  press("Check again", side());
-  await tick();
-  const req = b.sent.filter((m) => m.method === "project.check").pop();
-  b.deliver({ jsonrpc: "2.0", id: req.id, error: { code: -32000, message: "disk is full" } });
-  await tick();
-  assert.match(side().textContent, /disk is full/);
-  assert.equal(side().querySelectorAll(".graph-finding").length, 1);
-});
-
 test("a graph opened before its project is reads it once the project is open", async () => {
   const stored = { open: "1", current: "map" };
   const localStorage = { getItem: (k) => stored[k.replace("orchestra.project.p-default.panel.", "")] ?? null, setItem() {} };
@@ -272,63 +191,6 @@ test("a graph opened before its project is reads it once the project is open", a
 });
 
 // ---- the picture and what is around it (72-map-view.js, 70-graph.js) -------------
-
-const EVIL = "<img src=x onerror=alert(1)>";
-const project = () => ({
-  available: true,
-  nodes: [
-    ...filesOf(["internal/core/core.go", "internal/core/rpc.go", "internal/tools/read.go", "llm/client.go", EVIL + "/x.go", "main.go"]),
-    { id: "internal", group: "folder" },
-  ],
-  links: [{ source: "internal/core/core.go", target: "internal/tools/read.go", relation: "calls", weight: 5 }],
-  folder_links: [{ source: "internal/core", target: "internal/tools", weight: 2 }, { source: "internal/core", target: "llm", weight: 1 }],
-  other_files: [{ path: "docs/guide.md", bytes: 4096 }],
-  other_truncated: false,
-  stats: { files: 6 },
-});
-
-const requests = (b, method) => b.sent.filter((m) => m.method === method).length;
-const refuse = async (b, method, message) => {
-  const req = b.sent.filter((m) => m.method === method).pop();
-  b.deliver({ jsonrpc: "2.0", id: req.id, error: { code: -32000, message } });
-  await tick();
-};
-
-/** One round of the map's questions, answered. */
-async function round(b, graph) {
-  await answerLast(b, "index.rebuild", {});
-  await answerLast(b, "index.graph", graph);
-}
-
-/** The map open on a project, and hands to work it with. */
-async function openMap(graph = project()) {
-  const b = await ready(loadBundle({ dom: true }));
-  b.globalFn("__orchPanel").open("map");
-  await answerLast(b, "index.graph", graph);
-  await round(b, graph);
-  const pane = b.elementById("work").querySelector(".map-pane");
-  const svg = pane.querySelector(".map-svg");
-  // A square as large as the drawing: a point of it is 298 away from the corner.
-  svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: 596, height: 596, right: 596, bottom: 596 });
-  const layout = (at = "", o = {}) => {
-    const g = model.fromGraph(graph);
-    return model.mapLayout(g.nodes, g.folderLinks, { at, fileLinks: g.fileLinks, ...o });
-  };
-  const at = (type, x, y, more = {}) =>
-    svg.dispatchEvent({ type, clientX: x + 298, clientY: y + 298, pointerId: 1, button: 0, preventDefault() {}, ...more });
-  const press = (x, y) => (at("pointerdown", x, y), at("pointerup", x, y));
-  const node = (id) => svg.querySelectorAll(".map-node").find((n) => n.dataset.id === id);
-  const key = (k, on = b.activeElement() || b.body) => on.dispatchEvent({ type: "keydown", key: k, preventDefault() {} });
-  const button = (label) => pane.querySelectorAll("button").find((x) => x.textContent === label || x.getAttribute("aria-label") === label);
-  return {
-    b, pane, svg, layout, at, press, node, key, button,
-    hint: () => pane.querySelector(".map-hint").textContent,
-    stale: () => (pane.querySelector(".map-stale").hidden ? "" : pane.querySelector(".map-stale").textContent),
-    note: () => (pane.querySelector(".map-note").hidden ? "" : pane.querySelector(".map-note").textContent),
-    side: () => pane.querySelector(".graph-side"),
-    crumbs: () => pane.querySelectorAll(".map-crumb").map((c) => c.textContent),
-  };
-}
 
 test("a press on a circle goes inside, and Escape and Back go up", async () => {
   const m = await openMap();
@@ -664,14 +526,6 @@ test("Escape closes the popover that is open over the map, and not the folder", 
   assert.equal(m.crumbs().length, 1);
 });
 
-test("a folder with nothing of the index in it is not counted as indexed", async () => {
-  const m = await openMap();
-  const row = m.side().querySelectorAll(".graph-ro").find((n) => /folders/.test(n.textContent));
-  // internal, internal/core, internal/tools, llm, and the one with a tag for a name (two levels).
-  assert.equal(row.querySelector(".graph-ro-v").textContent, String(new Set([...m.layout().circles].filter((c) => c.kind === "folder" && c.id !== "docs").map((c) => c.id)).size));
-  assert.ok(m.node("docs"), "the map has it");
-});
-
 test("a core that does not tell folder links still gives a map", async () => {
   const old = project();
   delete old.folder_links;
@@ -680,44 +534,6 @@ test("a core that does not tell folder links still gives a map", async () => {
   m.node("internal/core").click();
   assert.equal(m.svg.querySelectorAll(".map-link").length, 0);
   assert.equal(m.svg.querySelectorAll(".map-head").length, 0, "and it is not said that nobody uses it");
-});
-
-test("a file opens with what is in it, and a symbol without its text says why", async () => {
-  const m = await openMap();
-  m.node("internal/core").click();
-  m.node("internal/core/core.go").click();
-  await tick();
-  const symbol = (name, more) => ({ name, fqn: "core." + name, kind: "func", line_start: 1, line_end: 60, ...more });
-  await answerLast(m.b, "index.outline", {
-    available: true, path: "internal/core/core.go",
-    symbols: [symbol("New", { preview: "func New() {\n}", truncated: true }), symbol("Old", { stale: true }), symbol("Big", { truncated: true })],
-  });
-  assert.equal(m.svg.querySelectorAll(".map-symbol").length, 3);
-  m.node("internal/core/core.go#0").click();
-  assert.match(m.side().textContent, /func New\(\)/);
-  assert.match(m.side().textContent, /The first 2 of 60 lines/);
-  m.node("internal/core/core.go#1").click();
-  assert.match(m.side().textContent, /has changed since it was read/);
-  m.node("internal/core/core.go#2").click();
-  assert.doesNotMatch(m.side().textContent, /The first/, "no text, so no part of it");
-});
-
-test("a finding is marked on the map, with the way round a circle", async () => {
-  const graph = { ...project(), nodes: filesOf(["src/a.ts", "lib/b.ts"]), other_files: [] };
-  const m = await openMap(graph);
-  m.button("Project state").click();
-  await tick();
-  const report = checkReport();
-  report.report.findings[0].circle = ["src/a.ts", "lib/b.ts", "src/a.ts"];
-  report.report.findings[0].units = ["src/a.ts", "lib/b.ts"];
-  await answerLast(m.b, "project.check", report);
-  m.side().querySelector(".graph-finding").click();
-  assert.ok(m.node("src").classList.contains("map-is-finding"));
-  assert.match(m.node("src").getAttribute("aria-label"), /a problem is here/, "a word beside the colour");
-  assert.equal(m.svg.querySelectorAll(".map-way").length, 2);
-  assert.equal(m.svg.querySelectorAll(".map-mark").length, 2, "and the files themselves");
-  m.side().querySelector(".graph-finding").click();
-  assert.equal(m.svg.querySelectorAll(".map-is-finding").length, 0);
 });
 
 test("marks fold with their folders, and walk() goes where a press would", () => {

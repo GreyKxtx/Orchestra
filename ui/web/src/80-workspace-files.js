@@ -52,11 +52,6 @@
       desk.context();
       if (project !== currentProjectId) {
         project = currentProjectId;
-        qualityFilter = "";
-        graphCheckPicked = "";
-        graphCheckAccepting = false;
-        graphCheckUnfolded.clear();
-        if (graphCheckOpen && graphViewActive()) renderGraphSide();
         tabs.clear();
         desk.reset();
         clear();
@@ -286,6 +281,16 @@
       return row;
     }
 
+    /** A file's text by lines, its beginning when it is long. @param {any} conn @param {string} file */
+    async function readText(conn, file) {
+      const r = await conn.send("tool.call", { name: "read", input: { path: file, max_bytes: 262144 } });
+      const text = r.content.replace(/^<system-reminder>[\s\S]*?<\/system-reminder>\r?\n\r?\n/, "");
+      const binary = text.includes("\0") || (!r.truncated && text.includes("\ufffd"));
+      // read numbers each line; the gutter is the page's own.
+      const lines = binary ? [] : text.replace(/\r?\n$/, "").split(/\r?\n/).map((line) => line.replace(/^ *\d+: /, ""));
+      return { binary, lines, partial: Boolean(r.truncated), size: r.size };
+    }
+
     async function preview(file, lineNumber = 0) {
       const conn = composerConn();
       if (!conn) return;
@@ -299,21 +304,19 @@
       status.setAttribute("role", "status");
       view.append(status);
       try {
-        const r = await conn.send("tool.call", { name: "read", input: { path, max_bytes: 262144 } });
+        const r = await readText(conn, path);
         if (id !== request) return;
-        const text = r.content.replace(/^<system-reminder>[\s\S]*?<\/system-reminder>\r?\n\r?\n/, "");
-        if (text.includes("\0") || (!r.truncated && text.includes("\ufffd"))) {
+        if (r.binary) {
           status.textContent = i18n("files.binary");
           return;
         }
         const code = node("pre", "wf-code");
         code.tabIndex = 0;
-        // read numbers each line. Keep the gutter outside the selectable text.
-        const lines = text.replace(/\r?\n$/, "").split(/\r?\n/);
+        const { lines } = r;
         const lang = langFromPath(path);
-        for (const line of lines) code.append(sourceLine(line.replace(/^ *\d+: /, ""), lang));
+        for (const line of lines) code.append(sourceLine(line, lang));
         const foot = node("div", "wf-foot");
-        foot.append(node("small", "", r.truncated ? i18n("files.partial") :
+        foot.append(node("small", "", r.partial ? i18n("files.partial") :
           lang.toUpperCase() + "   ·   " + lines.length + " " + i18n("studio.lines") + "   ·   " + Math.ceil(r.size / 1024) + " KiB"),
           action("attach", i18n("files.attach"), () => {
             toRenderer({ type: "filesPicked", files: [attachmentRefFromPath(path)] });
@@ -343,5 +346,5 @@
         panel.open("files", { find: true });
       }
     });
-    return { sync, preview: open, quality: desk.quality, trust: desk.trust };
+    return { sync, preview: open, read: readText, line: sourceLine, quality: desk.quality, trust: desk.trust };
   })();

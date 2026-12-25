@@ -125,6 +125,38 @@
       return at;
     }
 
+    /**
+     * Which page of the whole map a path is on (opts.page.top of mapLayout), -1
+     * for one of the root's own files, which are on every page.
+     * @param {any[]} nodes @param {string} id
+     */
+    function pageOf(nodes, id) {
+      return partsOf(nodes).findIndex((part) => part.some((d) => d.id === topOf(id)));
+    }
+
+    const pagesOf = (nodes) => partsOf(nodes).length;
+
+    /**
+     * Folders and files by a part of the name, or of the path when the question
+     * has a slash in it: the same name first, then what begins with it.
+     * @param {any[]} nodes @param {string} text @returns {any[]}
+     */
+    function find(nodes, text) {
+      const q = text.trim().toLowerCase();
+      if (!q) return [];
+      const { dirs, files } = treeOf(nodes);
+      const found = [];
+      for (const list of [dirs, files]) {
+        for (const x of list.values()) {
+          const name = (q.includes("/") ? x.id : x.name).toLowerCase();
+          const at = name.indexOf(q);
+          if (!x.id || at < 0) continue;
+          found.push({ id: x.id, name: x.name, file: list === files, rank: name === q ? 0 : at === 0 ? 1 : 2 });
+        }
+      }
+      return found.sort((a, b) => a.rank - b.rank || a.name.length - b.name.length || less(a.id, b.id));
+    }
+
     /** One level up from a place. @param {string} id */
     const above = (id) => (id === "." ? "" : parentOf(id));
 
@@ -677,7 +709,7 @@
       );
     }
 
-    return { HALF, fromGraph, treeOf, placeOf, above, linksOf, mapLayout, under, hit, labelOf, nameIn, cornerIn, fitBox, parentOf, lastOf, within };
+    return { HALF, fromGraph, treeOf, placeOf, pageOf, pagesOf, find, above, linksOf, mapLayout, under, hit, labelOf, nameIn, cornerIn, fitBox, parentOf, lastOf, within };
   })();
 
   // For the tests, as in 04-ui-kit.js.

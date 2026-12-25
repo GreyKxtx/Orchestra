@@ -323,12 +323,7 @@
       "desk.untracked": "Untracked",
       "desk.clean": "Working tree clean",
       "desk.truncated": "Diff truncated",
-      "desk.checked": "Criteria checked",
-      "desk.problems": "Problems",
-      "desk.hints": "Suggestions",
-      "desk.all": "All criteria",
       "desk.trace": "Open the log",
-      "desk.empty": "No active findings",
       "desk.activity": "Activity",
       "chrome.all_sessions": "All sessions",
       "chrome.settings": "Settings",
@@ -935,7 +930,6 @@
       "map.out_none": "Uses: none found",
       "map.both": "use each other",
       "map.both_n": "Use each other: {n}",
-      "map.counts": "{folders} folders · {files} files",
       "map.press": "Press a circle to go inside",
       "map.hidden": "not shown: {folders} folders, {files} files (go into a folder)",
       "map.truncated": "There are more files than the core lists",
@@ -969,6 +963,133 @@
       "map.mark.run": "a command runs here",
       "map.mark.edit": "edited",
       "map.mark.finding": "a problem is here",
+      // ---- under the map
+      "map.mark.found": "found by the search",
+      "mu.tabs": "What to show about this place",
+      "mu.tab.state": "State",
+      "mu.tab.problems": "Problems",
+      "mu.tab.objects": "Objects",
+      "mu.tab.contents": "Contents",
+      "mu.tab.code": "Code",
+      "mu.split": "Height of what is under the map",
+      "mu.find": "Folder, file, function",
+      "mu.find_label": "Find a folder, a file or a function",
+      "mu.finding": "Looking for functions…",
+      "mu.find_failed": "Functions could not be searched: {detail}",
+      "mu.found_places": "Folders and files",
+      "mu.found_symbols": "Functions and types",
+      "mu.found_none": "Nothing found",
+      "mu.first_n": "first {n}",
+      "mu.checking": "Checking",
+      "mu.stale": "Files have changed since the check",
+      "mu.last_at": "Last checked {time}",
+      "mu.total": "Overall mark {n} out of 10",
+      "mu.of_ten": "out of 10",
+      "mu.no_mark": "no mark",
+      "mu.checked": "checked {n} of {of}",
+      "mu.partial": "checked in part",
+      "mu.short.without_tests": "without tests: {n}",
+      "mu.short.without_docs": "without a description: {n}",
+      "mu.clean": "nothing wrong found",
+      "mu.weakest": "weakest: {a} and {b}",
+      "mu.ask.works": "Does it work",
+      "mu.ask.change": "Is it easy to change",
+      "mu.ask.order": "Is there order around it",
+      "mu.ask.other": "Also",
+      "mu.cat.build": "Build",
+      "mu.cat.tests": "Tests",
+      "mu.cat.security": "Security",
+      "mu.cat.arch": "Architecture",
+      "mu.cat.clean": "Clean code",
+      "mu.cat.fragile": "Stability",
+      "mu.cat.deps": "Dependencies",
+      "mu.cat.docs": "Description",
+      "mu.shape.library": "Library",
+      "mu.shape.monolith": "Monolith",
+      "mu.shape.modular_monolith": "Modular monolith",
+      "mu.shape.several_programs": "Several programs in one project",
+      "mu.shape.layered": "in layers",
+      "mu.why.cycles": "Circles of dependencies: {n}. Parts of a circle cannot be changed one at a time.",
+      "mu.why.layer_breaks": "Links against the order of layers: {n}.",
+      "mu.why.hubs": "Places everything goes through: {n}. A change in one reaches many others.",
+      "mu.why.heavy": "Functions that are too complex: {n}. They are long and have many branches.",
+      "mu.why.clones": "Repeated pieces of code: {n}.",
+      "mu.why.without_tests": "Packages without tests: {n} of {of}.",
+      "mu.why.without_docs": "Packages without a description: {n} of {of}. To learn what they are for, one has to read the code.",
+      "mu.why.unnamed": "The check does not name them yet, so they are not marked on the map.",
+      "mu.why.nothing": "Nothing wrong was found in what was checked.",
+      "mu.raise.arch": "The mark rises when circles are broken and links follow the order of layers.",
+      "mu.raise.clean": "The mark rises when these functions are made simpler or split.",
+      "mu.raise.tests": "The mark rises when these packages get tests.",
+      "mu.raise.docs": "The mark rises when each of them gets a comment before the word package.",
+      "mu.part.arch": "Checked in part: not all links between files could be read.",
+      "mu.part.clean": "Checked in part: repeated code is not looked for yet.",
+      "mu.part.tests": "Checked in part: the tests themselves were not run.",
+      "mu.part.docs": "Checked in part: some files could not be read.",
+      "mu.part.build": "Checked in part.",
+      "mu.part.security": "Checked in part.",
+      "mu.part.fragile": "Checked in part.",
+      "mu.part.deps": "Checked in part.",
+      "mu.part.other": "Checked in part.",
+      "mu.why_not.build": "This version does not run the build, so nothing can be said about it.",
+      "mu.why_not.security": "This version does not look for vulnerabilities and secrets.",
+      "mu.why_not.fragile": "This version does not look at how often files are repaired.",
+      "mu.why_not.deps": "This version does not look at the versions of libraries.",
+      "mu.why_not.tests": "Only Go projects are checked for this so far, and there is too little Go here.",
+      "mu.why_not.docs": "Only Go projects are checked for this so far, and there is too little Go here.",
+      "mu.why_not.arch": "Too few links between files could be read to judge.",
+      "mu.why_not.clean": "There is no code here in a language whose complexity is counted.",
+      "mu.why_not.other": "It was not checked.",
+      "mu.show_problems": "Show the problems",
+      "mu.size": "Size",
+      "mu.with_code": ", {n} of them with code",
+      "mu.more": "More",
+      "mu.gone": "Gone since last time",
+      "mu.bytes": "bytes",
+      "mu.wired_more": "Wired to, further",
+      "mu.outside": "This file is not in the code index: the project's check does not look at it.",
+      "mu.problems_here": "Problems here",
+      "mu.all_n": "All {n}",
+      "mu.all": "All",
+      "mu.filter": "Which problems to show",
+      "mu.none": "No problems found here in what was checked",
+      "mu.none_unchecked": "This was not checked",
+      "mu.new": "new",
+      "mu.other_page": "on another page of the map",
+      "mu.problem": "problem",
+      "mu.cancel": "Cancel",
+      "mu.cut": "Break {from} → {to} at",
+      "mu.find.cycle": "Circle of dependencies, parts: {n}",
+      "mu.find.layer_break": "Against the order of layers",
+      "mu.find.hub": "Everything goes through it · used by: {in}, uses: {out}",
+      "mu.find.heavy": "Complex function · {lines}, complexity {n}",
+      "mu.heavy": "complex",
+      "mu.open_file": "Open in Files",
+      "mu.inside": "Inside",
+      "mu.inside_n": "{n}, lines on the right",
+      "mu.fold": "Fold {name}",
+      "mu.unfold": "Unfold {name}",
+      "mu.empty_folder": "There are no files here",
+      "mu.large": "The file is over 2 MB. The core does not read files this large, so its text is not shown here.",
+      "mu.binary": "This is not a text file, there is nothing to read in it",
+      "mu.problems.one": "{n} problem",
+      "mu.problems.other": "{n} problems",
+      "mu.hints.one": "{n} suggestion",
+      "mu.hints.other": "{n} suggestions",
+      "mu.files.one": "{n} file",
+      "mu.files.other": "{n} files",
+      "mu.lines.one": "{n} line",
+      "mu.lines.other": "{n} lines",
+      "mu.folders.one": "{n} folder with code",
+      "mu.folders.other": "{n} folders with code",
+      "mu.links.one": "{n} link between files",
+      "mu.links.other": "{n} links between files",
+      "mu.symbols.one": "{n} function or type",
+      "mu.symbols.other": "{n} functions and types",
+      "mu.programs.one": "{n} program",
+      "mu.programs.other": "{n} programs",
+      "mu.modules.one": "{n} Go module",
+      "mu.modules.other": "{n} Go modules",
       "graph.depth_less": "One level of nesting less",
       "graph.depth_more": "One level of nesting more",
       "graph.files": "Files",
@@ -983,34 +1104,19 @@
       "graph.row.folder": "folder",
       "graph.row.out_in": "{out} out · {in} in",
       "graph.files_n": "{n} files",
-      "graph.check.title": "Project state",
-      "graph.check.button_title": "Check the project: what is wrong with it, by criterion",
-      "graph.check.busy": "Checking the project…",
       "graph.check.failed": "The check did not finish: {detail}",
       "graph.check.no_graph": "There is no code graph to check yet. Settings → Index & Graph → Rebuild graph.",
       "graph.check.at": "Checked {time}",
       "graph.check.first": "This is the first check: later ones are compared with it.",
       "graph.check.again": "Check again",
-      "graph.check.group.new": "New · {n}",
-      "graph.check.group.known": "Known · {n}",
       "graph.check.group.accepted": "Meant to be so · {n}",
-      "graph.check.group.fixed": "Gone · {n}",
       "graph.check.more": "{n} more",
       "graph.check.coverage": "Imports traced",
       "graph.check.unread": "Imports are not read for: {langs}",
-      "graph.check.criterion.build": "Build and types",
-      "graph.check.criterion.tests": "Tests",
-      "graph.check.criterion.arch": "Architecture",
-      "graph.check.criterion.logic": "Logic",
-      "graph.check.criterion.clones": "Duplicates",
-      "graph.check.criterion.security": "Security",
-      "graph.check.criterion.fragile": "Fragile places",
       "graph.check.state.good": "good",
       "graph.check.state.problems": "there are problems",
       "graph.check.state.hints": "there are hints",
       "graph.check.state.unchecked": "not checked",
-      "graph.check.problems_n": "problems: {n}",
-      "graph.check.hints_n": "hints: {n}",
       "graph.check.new_n": "new: {n}",
       "graph.check.kind.cycle": "Circle of dependencies, parts: {n} ({name})",
       "graph.check.kind.layer_break": "Against the order of layers: {name}",
@@ -1027,16 +1133,11 @@
       "graph.section.indexed": "What is indexed",
       "graph.section.file_types": "File types",
       "graph.section.most_connected": "Most connected",
-      "graph.section.file": "File",
-      "graph.section.folder": "Folder",
       "graph.section.wired_to": "Wired to",
-      "graph.section.inside": "Inside this file",
       "graph.link.styled_by": "styled by",
       "graph.link.styles": "styles",
       "graph.link.uses": "uses",
       "graph.link.used_by": "used by",
-      "graph.ro.files": "files",
-      "graph.ro.folders": "folders",
       "graph.ro.symbols": "symbols",
       "graph.ro.functions": "functions",
       "graph.ro.types": "types",
@@ -1051,10 +1152,7 @@
       "graph.ro.type": "type",
       "graph.ro.links_out": "links out",
       "graph.ro.links_in": "links in",
-      "graph.ro.lines": "lines",
       "graph.reading_short": "Reading…",
-      "graph.no_symbols": "No symbols indexed in this file.",
-      "graph.not_indexed": "This file is not in the index.",
 
       // ---- the settings panel -------------------------------------------
       "set.error": "error",
@@ -1734,12 +1832,7 @@
       "desk.untracked": "Новые файлы",
       "desk.clean": "Нет изменений",
       "desk.truncated": "Показана часть изменений",
-      "desk.checked": "Проверено критериев",
-      "desk.problems": "Проблемы",
-      "desk.hints": "Рекомендации",
-      "desk.all": "Все критерии",
       "desk.trace": "Открыть журнал",
-      "desk.empty": "Нет открытых замечаний",
       "desk.activity": "Ход работы",
       "chrome.all_sessions": "Все чаты",
       "chrome.settings": "Настройки",
@@ -2367,7 +2460,6 @@
       "map.out_none": "Что использует: не найдено",
       "map.both": "нужны друг другу",
       "map.both_n": "Нужны друг другу: {n}",
-      "map.counts": "папок: {folders} · файлов: {files}",
       "map.press": "Нажмите на круг, чтобы войти",
       "map.hidden": "не видно: папок {folders}, файлов {files} (войдите в папку)",
       "map.truncated": "Файлов больше, чем перечисляет ядро",
@@ -2401,6 +2493,151 @@
       "map.mark.run": "здесь выполняется команда",
       "map.mark.edit": "изменено",
       "map.mark.finding": "здесь проблема",
+      // ---- under the map
+      "map.mark.found": "найдено поиском",
+      "mu.tabs": "Что показать об этом месте",
+      "mu.tab.state": "Состояние",
+      "mu.tab.problems": "Проблемы",
+      "mu.tab.objects": "Объекты",
+      "mu.tab.contents": "Содержимое",
+      "mu.tab.code": "Код",
+      "mu.split": "Высота того, что под картой",
+      "mu.find": "Папка, файл, функция",
+      "mu.find_label": "Найти папку, файл или функцию",
+      "mu.finding": "Ищу функции…",
+      "mu.find_failed": "Поискать функции не удалось: {detail}",
+      "mu.found_places": "Папки и файлы",
+      "mu.found_symbols": "Функции и типы",
+      "mu.found_none": "Ничего не нашлось",
+      "mu.first_n": "первые {n}",
+      "mu.checking": "Проверяю",
+      "mu.stale": "После проверки файлы изменились",
+      "mu.last_at": "Прошлая проверка: {time}",
+      "mu.total": "Общая оценка {n} из 10",
+      "mu.of_ten": "из 10",
+      "mu.no_mark": "нет оценки",
+      "mu.checked": "проверено {n} из {of}",
+      "mu.partial": "проверено частично",
+      "mu.short.without_tests": "без тестов: {n}",
+      "mu.short.without_docs": "без описания: {n}",
+      "mu.clean": "замечаний нет",
+      "mu.weakest": "слабее всего {a} и {b}",
+      "mu.ask.works": "Работает ли",
+      "mu.ask.change": "Легко ли менять",
+      "mu.ask.order": "Порядок вокруг",
+      "mu.ask.other": "Ещё",
+      "mu.cat.build": "Сборка",
+      "mu.cat.tests": "Тесты",
+      "mu.cat.security": "Безопасность",
+      "mu.cat.arch": "Архитектура",
+      "mu.cat.clean": "Чистота кода",
+      "mu.cat.fragile": "Устойчивость",
+      "mu.cat.deps": "Зависимости",
+      "mu.cat.docs": "Описание",
+      "mu.shape.library": "Библиотека",
+      "mu.shape.monolith": "Монолит",
+      "mu.shape.modular_monolith": "Модульный монолит",
+      "mu.shape.several_programs": "Несколько программ в одном проекте",
+      "mu.shape.layered": "разложено по слоям",
+      "mu.why.cycles": "Кругов зависимостей: {n}. Части круга нельзя менять по отдельности.",
+      "mu.why.layer_breaks": "Связей против порядка слоёв: {n}.",
+      "mu.why.hubs": "Мест, через которые проходит почти всё: {n}. Правка в таком месте задевает многих.",
+      "mu.why.heavy": "Слишком сложных функций: {n}. Они длинные, и в них много ветвлений.",
+      "mu.why.clones": "Повторов кода: {n}.",
+      "mu.why.without_tests": "Пакетов без тестов: {n} из {of}.",
+      "mu.why.without_docs": "Пакетов без описания: {n} из {of}. Чтобы понять, зачем они, приходится читать код.",
+      "mu.why.unnamed": "Проверка пока не называет их, поэтому на карте они не отмечены.",
+      "mu.why.nothing": "В том, что проверено, замечаний нет.",
+      "mu.raise.arch": "Оценка вырастет, если разорвать круги и вернуть связи к порядку слоёв.",
+      "mu.raise.clean": "Оценка вырастет, если упростить эти функции или разбить их на части.",
+      "mu.raise.tests": "Оценка вырастет, если написать тесты для этих пакетов.",
+      "mu.raise.docs": "Оценка вырастет, если в каждом появится комментарий перед словом package.",
+      "mu.part.arch": "Проверено частично: прочитать удалось не все связи между файлами.",
+      "mu.part.clean": "Проверено частично: повторы кода пока не ищутся.",
+      "mu.part.tests": "Проверено частично: сами тесты не запускались.",
+      "mu.part.docs": "Проверено частично: некоторые файлы не удалось прочитать.",
+      "mu.part.build": "Проверено частично.",
+      "mu.part.security": "Проверено частично.",
+      "mu.part.fragile": "Проверено частично.",
+      "mu.part.deps": "Проверено частично.",
+      "mu.part.other": "Проверено частично.",
+      "mu.why_not.build": "Эта версия не запускает сборку, поэтому сказать о ней нечего.",
+      "mu.why_not.security": "Эта версия не ищет уязвимости и секреты.",
+      "mu.why_not.fragile": "Эта версия не смотрит, как часто чинят файлы.",
+      "mu.why_not.deps": "Эта версия не смотрит на версии библиотек.",
+      "mu.why_not.tests": "Пока это проверяется только в проектах на Go, а здесь его слишком мало.",
+      "mu.why_not.docs": "Пока это проверяется только в проектах на Go, а здесь его слишком мало.",
+      "mu.why_not.arch": "Связей между файлами прочитано слишком мало, чтобы судить.",
+      "mu.why_not.clean": "Здесь нет кода на языках, для которых считается сложность.",
+      "mu.why_not.other": "Это не проверялось.",
+      "mu.show_problems": "Показать проблемы",
+      "mu.size": "Объём",
+      "mu.with_code": ", из них с кодом {n}",
+      "mu.more": "Подробнее",
+      "mu.gone": "Исчезло с прошлого раза",
+      "mu.bytes": "байт",
+      "mu.wired_more": "С чем ещё связан",
+      "mu.outside": "Этого файла нет в индексе кода: проверка проекта на него не смотрит.",
+      "mu.problems_here": "Проблемы здесь",
+      "mu.all_n": "Все: {n}",
+      "mu.all": "Все",
+      "mu.filter": "Какие проблемы показать",
+      "mu.none": "В том, что проверено, проблем здесь не нашлось",
+      "mu.none_unchecked": "Это не проверено",
+      "mu.new": "новое",
+      "mu.other_page": "на другой странице карты",
+      "mu.problem": "проблема",
+      "mu.cancel": "Отмена",
+      "mu.cut": "Разорвать {from} → {to} здесь:",
+      "mu.find.cycle": "Круг зависимостей, частей: {n}",
+      "mu.find.layer_break": "Против порядка слоёв",
+      "mu.find.hub": "Через это проходит почти всё · нужно этим: {in}, использует: {out}",
+      "mu.find.heavy": "Сложная функция · {lines}, сложность {n}",
+      "mu.heavy": "сложная",
+      "mu.open_file": "Открыть в «Файлах»",
+      "mu.inside": "Внутри",
+      "mu.inside_n": "{n}, справа число строк",
+      "mu.fold": "Свернуть {name}",
+      "mu.unfold": "Раскрыть {name}",
+      "mu.empty_folder": "Здесь нет файлов",
+      "mu.large": "Файл больше 2 МБ. Такие большие файлы ядро не читает, поэтому текста здесь нет.",
+      "mu.binary": "Это не текстовый файл, читать в нём нечего",
+      "mu.problems.one": "{n} проблема",
+      "mu.problems.few": "{n} проблемы",
+      "mu.problems.many": "{n} проблем",
+      "mu.problems.other": "{n} проблемы",
+      "mu.hints.one": "{n} подсказка",
+      "mu.hints.few": "{n} подсказки",
+      "mu.hints.many": "{n} подсказок",
+      "mu.hints.other": "{n} подсказки",
+      "mu.files.one": "{n} файл",
+      "mu.files.few": "{n} файла",
+      "mu.files.many": "{n} файлов",
+      "mu.files.other": "{n} файла",
+      "mu.lines.one": "{n} строка",
+      "mu.lines.few": "{n} строки",
+      "mu.lines.many": "{n} строк",
+      "mu.lines.other": "{n} строки",
+      "mu.folders.one": "{n} папка с кодом",
+      "mu.folders.few": "{n} папки с кодом",
+      "mu.folders.many": "{n} папок с кодом",
+      "mu.folders.other": "{n} папки с кодом",
+      "mu.links.one": "{n} связь между файлами",
+      "mu.links.few": "{n} связи между файлами",
+      "mu.links.many": "{n} связей между файлами",
+      "mu.links.other": "{n} связи между файлами",
+      "mu.symbols.one": "{n} функция или тип",
+      "mu.symbols.few": "{n} функции и типа",
+      "mu.symbols.many": "{n} функций и типов",
+      "mu.symbols.other": "{n} функции и типа",
+      "mu.programs.one": "{n} программа",
+      "mu.programs.few": "{n} программы",
+      "mu.programs.many": "{n} программ",
+      "mu.programs.other": "{n} программы",
+      "mu.modules.one": "{n} модуль Go",
+      "mu.modules.few": "{n} модуля Go",
+      "mu.modules.many": "{n} модулей Go",
+      "mu.modules.other": "{n} модуля Go",
       "graph.depth_less": "На уровень вложенности меньше",
       "graph.depth_more": "На уровень вложенности больше",
       "graph.files": "Файлы",
@@ -2415,34 +2652,19 @@
       "graph.row.folder": "папка",
       "graph.row.out_in": "{out} исх. · {in} вх.",
       "graph.files_n": "файлов: {n}",
-      "graph.check.title": "Состояние проекта",
-      "graph.check.button_title": "Проверить проект: что в нём не так, по критериям",
-      "graph.check.busy": "Проверяю проект…",
       "graph.check.failed": "Проверка не завершилась: {detail}",
       "graph.check.no_graph": "Графа кода ещё нет, проверять нечего. Настройки → Индекс и граф → Перестроить граф.",
       "graph.check.at": "Проверено {time}",
       "graph.check.first": "Это первая проверка: следующие сравниваются с ней.",
       "graph.check.again": "Проверить заново",
-      "graph.check.group.new": "Новое · {n}",
-      "graph.check.group.known": "Известное · {n}",
       "graph.check.group.accepted": "Так и задумано · {n}",
-      "graph.check.group.fixed": "Исчезло · {n}",
       "graph.check.more": "Ещё {n}",
       "graph.check.coverage": "Импорты разобраны",
       "graph.check.unread": "Импорты не читаются для: {langs}",
-      "graph.check.criterion.build": "Сборка и типы",
-      "graph.check.criterion.tests": "Тесты",
-      "graph.check.criterion.arch": "Архитектура",
-      "graph.check.criterion.logic": "Логика",
-      "graph.check.criterion.clones": "Дубли",
-      "graph.check.criterion.security": "Безопасность",
-      "graph.check.criterion.fragile": "Хрупкие места",
       "graph.check.state.good": "хорошо",
       "graph.check.state.problems": "есть проблемы",
       "graph.check.state.hints": "есть подсказки",
       "graph.check.state.unchecked": "не проверено",
-      "graph.check.problems_n": "проблем: {n}",
-      "graph.check.hints_n": "подсказок: {n}",
       "graph.check.new_n": "новых: {n}",
       "graph.check.kind.cycle": "Круг зависимостей, частей: {n} ({name})",
       "graph.check.kind.layer_break": "Против порядка слоёв: {name}",
@@ -2459,16 +2681,11 @@
       "graph.section.indexed": "Что проиндексировано",
       "graph.section.file_types": "Типы файлов",
       "graph.section.most_connected": "Больше всего связей",
-      "graph.section.file": "Файл",
-      "graph.section.folder": "Папка",
       "graph.section.wired_to": "С чем связан",
-      "graph.section.inside": "Что внутри файла",
       "graph.link.styled_by": "стиль",
       "graph.link.styles": "стилизует",
       "graph.link.uses": "трогает",
       "graph.link.used_by": "используется в",
-      "graph.ro.files": "файлы",
-      "graph.ro.folders": "папки",
       "graph.ro.symbols": "символы",
       "graph.ro.functions": "функции",
       "graph.ro.types": "типы",
@@ -2483,10 +2700,7 @@
       "graph.ro.type": "тип",
       "graph.ro.links_out": "связей наружу",
       "graph.ro.links_in": "связей внутрь",
-      "graph.ro.lines": "строк",
       "graph.reading_short": "Читаю…",
-      "graph.no_symbols": "В этом файле нет проиндексированных символов.",
-      "graph.not_indexed": "Этого файла нет в индексе.",
 
       // ---- the settings panel -------------------------------------------
       "set.error": "ошибка",
@@ -3830,21 +4044,24 @@
     // ---- the line between two panes ----------------------------------------------
 
     /**
-     * Make `node` the separator that sets one pane's width: dragged, moved with
-     * the arrows, put back by a double click. Widths are the page's own pixels;
-     * a pointer is read in window pixels, which the page's zoom sets apart.
+     * Make `node` the separator that sets one pane's width, or its height with
+     * axis "y": dragged, moved with the arrows, put back by a double click.
+     * Sizes are the page's own pixels; a pointer is read in window pixels, which
+     * the page's zoom sets apart.
      * `refresh` is for when the width or its limits changed some other way.
      * @param {any} node
-     * @param {{side: 1 | -1, get: () => number, range: () => {min: number, max: number},
+     * @param {{side: 1 | -1, axis?: "x" | "y", get: () => number, range: () => {min: number, max: number},
      *   set: (px: number) => void, reset: () => void, hold?: (on: boolean) => void}} o
-     *   side: 1 when the pane is on the left of its line, -1 when on the right;
+     *   side: 1 when the pane is before its line (left, over), -1 when after it;
      *   hold: a drag begins, and ends; a press that never moved is neither.
      */
     function grip(node, o) {
-      /** @type {{x: number, width: number, moved: boolean} | null} */
+      /** @type {{at: number, size: number, moved: boolean} | null} */
       let from = null;
+      const upright = o.axis !== "y";
+      const along = (ev) => (upright ? ev.clientX : ev.clientY);
       node.setAttribute("role", "separator");
-      node.setAttribute("aria-orientation", "vertical");
+      node.setAttribute("aria-orientation", upright ? "vertical" : "horizontal");
       node.tabIndex = 0;
 
       function refresh() {
@@ -3861,7 +4078,7 @@
       function hold(on) {
         node.dataset.dragging = String(on);
         // The pointer owns the window meanwhile, or text is selected on the way.
-        document.body.dataset.gripDrag = String(on);
+        document.body.dataset.gripDrag = on && !upright ? "y" : String(on);
         o.hold?.(on);
       }
       function end() {
@@ -3872,7 +4089,7 @@
 
       node.addEventListener("pointerdown", (ev) => {
         if (ev.button || from) return;
-        from = { x: ev.clientX, width: o.get(), moved: false };
+        from = { at: along(ev), size: o.get(), moved: false };
         // The drag goes on over the panes, and over the browser's page.
         try {
           node.setPointerCapture?.(ev.pointerId);
@@ -3881,12 +4098,12 @@
         }
       });
       node.addEventListener("pointermove", (ev) => {
-        if (!from || (!from.moved && ev.clientX === from.x)) return;
+        if (!from || (!from.moved && along(ev) === from.at)) return;
         if (!from.moved) {
           from.moved = true;
           hold(true);
         }
-        set(from.width + (o.side * (ev.clientX - from.x)) / rootZoom());
+        set(from.size + (o.side * (along(ev) - from.at)) / rootZoom());
       });
       for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) node.addEventListener(type, end);
       node.addEventListener("dblclick", () => {
@@ -3895,8 +4112,8 @@
       });
       node.addEventListener("keydown", (ev) => {
         const to = {
-          ArrowLeft: () => o.get() - 16 * o.side,
-          ArrowRight: () => o.get() + 16 * o.side,
+          [upright ? "ArrowLeft" : "ArrowUp"]: () => o.get() - 16 * o.side,
+          [upright ? "ArrowRight" : "ArrowDown"]: () => o.get() + 16 * o.side,
           Home: () => o.range().min,
           End: () => o.range().max,
         }[ev.key];
@@ -3932,7 +4149,59 @@
       );
     }
 
-    return { MODAL, el, popup, closeIn, toast, grip, list, popupRects: () => browserPopupRects() };
+    /** What a node was last drawn from: what is gone from it is taken off. */
+    const drawn = new WeakMap();
+
+    /**
+     * Show a small tree told as data: `list` all the way down, so a view that is
+     * said anew after every answer keeps its nodes, the focus and the scrolling.
+     *   tag, cls     "div" and none, unless said
+     *   key          needed where like nodes may come, go or change places
+     *   text | kids  one or the other; text is never markup
+     *   attrs        null or false takes the attribute off, true leaves it empty
+     *   vars         CSS properties: the page's policy lets no style attribute in
+     *   on           what a press does
+     *   icon         a name of icons.js, in place of text
+     *   fill, of     fill(node) writes what is inside, again only when `of` changes
+     * A list may hold nothings: they are left out.
+     * @param {any} host @param {any[]} specs
+     */
+    function draw(host, specs) {
+      const seen = new Map();
+      const keyOf = (s) => {
+        // By what it is and not by a class that comes with a state.
+        const base = s.key ?? (s.tag || "div") + "." + String(s.cls || "").split(" ")[0];
+        const n = seen.get(base) || 0;
+        seen.set(base, n + 1);
+        return n ? base + "#" + n : base;
+      };
+      list(host, specs.filter(Boolean).map((s) => ({ s, key: keyOf(s) })), (x) => x.key, ({ s }) => {
+        const node = s.svg ? document.createElementNS("http://www.w3.org/2000/svg", s.tag) : document.createElement(s.tag || "div");
+        if (s.tag === "button") node.type = "button";
+        node.addEventListener("click", (ev) => drawn.get(node)?.on?.(ev));
+        return node;
+      }, (node, { s }) => {
+        const was = drawn.get(node) || {};
+        drawn.set(node, s);
+        if (was.cls !== s.cls) node.setAttribute("class", s.cls || "");
+        const attrs = s.attrs || {};
+        for (const k of Object.keys({ ...was.attrs, ...attrs })) {
+          const v = attrs[k];
+          if (v === was.attrs?.[k]) continue;
+          if (v === undefined || v === null || v === false) node.removeAttribute(k);
+          else node.setAttribute(k, v === true ? "" : String(v));
+        }
+        for (const k of Object.keys(s.vars || {})) if (was.vars?.[k] !== s.vars[k]) node.style.setProperty(k, String(s.vars[k]));
+        if (s.icon) {
+          if (was.icon !== s.icon) node.innerHTML = orchIconMarkup(s.icon, { size: 14 });
+        } else if (s.fill) {
+          if (was.of !== s.of) s.fill(node);
+        } else if (s.kids) draw(node, s.kids);
+        else if (was.text !== s.text) node.textContent = s.text ?? "";
+      });
+    }
+
+    return { MODAL, el, popup, closeIn, toast, grip, list, draw, popupRects: () => browserPopupRects() };
   })();
 
   // For the tests, as in 65-browser-panel.js.
@@ -26251,6 +26520,38 @@
       return at;
     }
 
+    /**
+     * Which page of the whole map a path is on (opts.page.top of mapLayout), -1
+     * for one of the root's own files, which are on every page.
+     * @param {any[]} nodes @param {string} id
+     */
+    function pageOf(nodes, id) {
+      return partsOf(nodes).findIndex((part) => part.some((d) => d.id === topOf(id)));
+    }
+
+    const pagesOf = (nodes) => partsOf(nodes).length;
+
+    /**
+     * Folders and files by a part of the name, or of the path when the question
+     * has a slash in it: the same name first, then what begins with it.
+     * @param {any[]} nodes @param {string} text @returns {any[]}
+     */
+    function find(nodes, text) {
+      const q = text.trim().toLowerCase();
+      if (!q) return [];
+      const { dirs, files } = treeOf(nodes);
+      const found = [];
+      for (const list of [dirs, files]) {
+        for (const x of list.values()) {
+          const name = (q.includes("/") ? x.id : x.name).toLowerCase();
+          const at = name.indexOf(q);
+          if (!x.id || at < 0) continue;
+          found.push({ id: x.id, name: x.name, file: list === files, rank: name === q ? 0 : at === 0 ? 1 : 2 });
+        }
+      }
+      return found.sort((a, b) => a.rank - b.rank || a.name.length - b.name.length || less(a.id, b.id));
+    }
+
     /** One level up from a place. @param {string} id */
     const above = (id) => (id === "." ? "" : parentOf(id));
 
@@ -26803,7 +27104,7 @@
       );
     }
 
-    return { HALF, fromGraph, treeOf, placeOf, above, linksOf, mapLayout, under, hit, labelOf, nameIn, cornerIn, fitBox, parentOf, lastOf, within };
+    return { HALF, fromGraph, treeOf, placeOf, pageOf, pagesOf, find, above, linksOf, mapLayout, under, hit, labelOf, nameIn, cornerIn, fitBox, parentOf, lastOf, within };
   })();
 
   // For the tests, as in 04-ui-kit.js.
@@ -26831,7 +27132,7 @@
   // (map.css): a change of the theme needs no redrawing.
 
   /** What a mark says, the strongest last: one place shows one. */
-  const MAP_MARKS = ["seen", "read", "near", "run", "edit", "finding"];
+  const MAP_MARKS = ["seen", "read", "near", "run", "edit", "found", "finding"];
 
   /**
    * @param {any} host
@@ -26907,10 +27208,11 @@
     let room = { w: 0, h: 0, corner: null };
     const atWhole = () => box.every((x, i) => Math.abs(x - whole[i]) < 2);
 
-    function setBox(next) {
+    /** @param {number[]} next @param {boolean} [homing] on its way to the whole picture */
+    function setBox(next, homing = false) {
       box = next;
       svg.setAttribute("viewBox", box.map(f).join(" "));
-      refit.hidden = atWhole();
+      refit.hidden = homing || atWhole();
       svg.classList.toggle("map-close", box[2] < 330);
     }
 
@@ -26924,24 +27226,27 @@
       let began = 0;
       const go = (now) => {
         began ||= now;
-        const t = Math.min(1, (now - began) / 200);
+        const t = Math.min(1, (now - began) / 250); // as long as the circles take (map.css)
         const k = 1 - Math.pow(1 - t, 3);
-        setBox(from.map((x, i) => x + (whole[i] - x) * k));
+        setBox(from.map((x, i) => x + (whole[i] - x) * k), true);
         if (t < 1) gliding = requestAnimationFrame(go);
       };
       gliding = requestAnimationFrame(go);
     }
 
-    /** Measure the room; a picture that was seen whole stays whole. */
-    function settle() {
+    /**
+     * Measure the room; a picture that was seen whole stays whole. `going`: to
+     * another place, and fit() takes the view there with the circles, in one move.
+     */
+    function settle(going = false) {
       const r = svg.getBoundingClientRect();
       const c = o.corner?.();
       const k = c && !c.hidden ? c.getBoundingClientRect() : null;
       room = { w: r.width, h: r.height, corner: k && k.width ? { w: k.right - r.left, h: r.bottom - k.top } : null };
       const stood = atWhole();
       whole = MapModel.fitBox(layout, room.w, room.h, room.corner);
-      if (stood) setBox(whole.slice());
-      else refit.hidden = atWhole();
+      if (stood && !going) setBox(whole.slice());
+      else refit.hidden = going || atWhole();
     }
     if (typeof ResizeObserver === "function") new ResizeObserver(() => layout && settle()).observe(svg);
 
@@ -27147,7 +27452,7 @@
       circleOf = new Map(next.circles.map((c) => [keyOf(c), c]));
       svg.setAttribute("aria-label", next.at ? i18n("map.at", { name: next.at === "." ? o.rootName() : next.at }) : i18n("map.title"));
       svg.classList.toggle("map-place", Boolean(next.at));
-      settle();
+      settle(moved && Boolean(before));
       if (moved) fit(Boolean(before));
 
       UI.list(rings, next.rings.map((r, i) => ({ r, i })), (x) => x.i, () => make("circle", ""), (node, x) => node.setAttribute("r", f(x.r)));
@@ -27392,293 +27697,1189 @@
 
   // For the tests, as in 04-ui-kit.js.
   globalThis.__orchMapView = createMapView;
-  /* ---- the project's state ----------------------------------------------------
-     A button on the graph asks the core for the project's state (project.check)
-     and the side panel shows it: a line per criterion, then the findings. The
-     same report is what the model reads; nothing here asks a model by itself.
-     Before 70-graph.js, which builds the button as it loads. */
+  // ---- what is under the map -------------------------------------------------------
+  //
+  // One place at a time, told in three tabs: its state, its problems
+  // (69-graph-check.js) and what is inside it, down to the lines of a function.
+  // The tab stays while one walks over the map; what it tells is about the place
+  // one is at. The search over the map shows what it found here too.
+  //
+  //   under.draw()               say it all for the place that is open now
+  //   under.enter(path, to)      a place was entered; to: {line} or {fqn} in it
+  //   under.reread()             the graph was read again: so is the open file
+  //   under.pick("state" | …)    a tab
+  //   under.find                 the search box, for the bar over the map
+  //
+  // A file's list of symbols is index.outline; the text of the open one is asked
+  // for by its name and comes whole. The lines are numbered from where the core
+  // says it begins, for the file may have been read anew.
 
-  const GRAPH_CHECK_SHOWN = 6;
-  let graphCheckOpen = false;
-  /** @type {{projectId: string, busy: boolean, error: string, result: any} | null} */
-  let graphCheck = null;
-  let graphCheckSeq = 0;
-  let graphCheckPicked = "";
-  let qualityFilter = "";
-  let graphCheckAccepting = false;
-  /** @type {Set<string>} */ const graphCheckUnfolded = new Set();
-  /** @type {any} */ let graphCheckBtn = null;
+  /**
+   * @param {{state: () => any, project: () => string, conn: (projectId: string) => any, seen: (projectId: string) => boolean,
+   *   isFile: (st: any) => boolean, go: (path: string, to?: any) => void, drawMap: () => void, redraw: () => void,
+   *   mark: (paths: string[]) => void, check: () => any}} o
+   *   check: what createMapCheck gives; asked for late, the two know each other
+   */
+  function createMapUnder(o) {
+    const TABS = ["state", "problems", "inside"];
+    /** What the core reads of a file, and no more. */
+    const LARGE = 2 * 1024 * 1024;
+    /** So many rows of a list at first. */
+    const ROWS = 200;
+    const FOUND = 40;
+    const WAIT = 150;
 
-  function toggleGraphCheck() {
-    graphCheckOpen = !graphCheckOpen;
-    if (graphCheckBtn) graphCheckBtn.classList.toggle("on", graphCheckOpen);
-    if (graphCheckOpen && !graphCheckReport()) void runGraphCheck();
-    renderGraphSide();
-    markGraphFinding();
-  }
-
-  /** The report on screen; another project's is not it. */
-  function graphCheckReport() {
-    if (!graphCheck || graphCheck.projectId !== currentProjectId || !graphCheck.result) return null;
-    return graphCheck.result.report || null;
-  }
-
-  async function runGraphCheck() {
-    const projectId = currentProjectId;
-    const conn = projectId ? connFor(projectId) : null;
-    if (!conn || !conn.isOpen()) {
-      graphCheck = { projectId, busy: false, error: i18n("web.no_workspace"), result: null };
-      renderGraphSide();
-      return;
+    const root = UI.el("div", "mu");
+    const tabs = UI.el("div", "mu-tabs");
+    tabs.setAttribute("role", "tablist");
+    root.append(tabs);
+    /** @type {Record<string, any>} */
+    const panels = {};
+    for (const id of TABS) {
+      const p = (panels[id] = UI.el("div", "mu-panel"));
+      p.id = "mu-panel-" + id;
+      p.setAttribute("role", "tabpanel");
+      p.setAttribute("aria-labelledby", "mu-tab-" + id);
+      p.hidden = true;
+      root.append(p);
     }
-    if (graphCheck && graphCheck.busy && graphCheck.projectId === projectId) return;
-    const seq = ++graphCheckSeq;
-    const before = graphCheckReport() ? graphCheck.result : null;
-    graphCheck = { projectId, busy: true, error: "", result: before };
-    renderGraphSide();
-    let result = before;
-    let error = "";
-    try {
-      result = (await conn.send("project.check", {})) || {};
-    } catch (err) {
-      error = i18n("graph.check.failed", { detail: String((err && err.message) || err) });
-    }
-    if (seq !== graphCheckSeq || projectId !== currentProjectId) return;
-    graphCheck = { projectId, busy: false, error, result };
-    const report = graphCheckReport();
-    if (!report || !(report.findings || []).some((f) => f.id === graphCheckPicked)) graphCheckPicked = "";
-    renderGraphSide();
-    markGraphFinding();
-  }
 
-  /** @param {any} f @param {string} reason */
-  async function acceptGraphFinding(f, reason) {
-    const projectId = currentProjectId;
-    const conn = projectId ? connFor(projectId) : null;
-    if (!conn || !conn.isOpen()) return;
-    try {
-      await conn.send("project.accept", { id: f.id, reason });
-    } catch (err) {
-      if (graphCheck && projectId === currentProjectId) {
-        graphCheck.error = i18n("graph.check.failed", { detail: String((err && err.message) || err) });
-        renderGraphSide();
+    const find = UI.el("label", "map-find");
+    const glass = UI.el("span", "mu-i");
+    glass.innerHTML = orchIconMarkup("search", { size: 14 });
+    const box = UI.el("input", "map-find-box");
+    box.type = "text";
+    box.autocomplete = "off";
+    box.spellcheck = false;
+    box.setAttribute("data-i18n-placeholder", "mu.find");
+    box.setAttribute("data-i18n-aria-label", "mu.find_label");
+    box.setAttribute("aria-controls", "mu-panel-inside");
+    find.append(glass, box);
+
+    /**
+     * What is open under one project's map.
+     * tab; open: the fqn of the symbol whose text is shown; want: what to open
+     * when the file's symbols are there; line: a line shown in the whole text;
+     * folders, whole: what is unfolded; tops: where each list was read.
+     */
+    const of = (st = o.state()) =>
+      (st.under ||= {
+        tab: "state", open: "", want: null, line: 0, show: false, code: null, codeSeq: 0, text: null, textSeq: 0,
+        folders: new Set(), whole: new Set(), tops: new Map(), find: null, findSeq: 0,
+      });
+
+    // ---- asking ------------------------------------------------------------------------
+
+    /**
+     * An answer for this file, unless another question has been asked since. What
+     * is there stays until the new one is.
+     */
+    async function ask(slot, seqKey, holder, key, call) {
+      const seq = ++holder[seqKey];
+      if (holder[slot]?.key !== key) holder[slot] = { key, loading: true, error: "", result: null };
+      let next;
+      try {
+        next = { key, loading: false, error: "", result: (await call()) || {} };
+      } catch (err) {
+        next = { key, loading: false, error: reasonOf(err), result: null };
       }
-      return;
+      if (seq !== holder[seqKey]) return false;
+      holder[slot] = next;
+      return true;
     }
-    graphCheckAccepting = false;
-    if (projectId === currentProjectId) void runGraphCheck();
-  }
 
-  function graphCheckPickedFinding() {
-    const report = graphCheckOpen ? graphCheckReport() : null;
-    if (!report || !graphCheckPicked) return null;
-    return (report.findings || []).find((f) => f.id === graphCheckPicked) || null;
-  }
+    /** The symbols of the file that is open. */
+    async function outline() {
+      const st = o.state();
+      const u = of(st);
+      const projectId = o.project();
+      const conn = o.conn(projectId);
+      const path = st.at;
+      if (!conn) return;
+      if (!(await ask("outline", "outlineSeq", st, path, () => conn.send("index.outline", { path })))) return;
+      if (st.at !== path) return;
+      const list = symbolsOf(st);
+      const want = u.want;
+      u.want = null;
+      if (want?.fqn && list.some((s) => s.fqn === want.fqn)) u.open = want.fqn;
+      else if (want?.line) {
+        // The innermost one the line is in; a line of its own, an import, is shown in the file.
+        const inside = list.filter((s) => s.line_start <= want.line && want.line <= s.line_end);
+        inside.sort((a, b) => a.line_end - a.line_start - (b.line_end - b.line_start));
+        u.open = inside[0]?.fqn || "";
+        u.line = u.open ? 0 : want.line;
+      }
+      if (want) u.show = true;
+      // What was open stays open, wherever it stands now.
+      if (!list.some((s) => s.fqn === u.open)) u.open = "";
+      if (u.open) void code(st, projectId);
+      if (!list.length || u.line) void text(st, projectId);
+      if (!o.seen(projectId)) return;
+      o.drawMap();
+      draw();
+    }
 
-  /** What a finding is, in the reader's language. @param {any} f */
-  function graphFindingText(f) {
-    const v = {
-      name: f.subject || "",
-      n: (f.units || []).length,
-      in: f.in || 0,
-      out: f.out || 0,
-      lines: f.lines || 0,
-      complexity: f.complexity || 0,
+    /** The open symbol, whole. */
+    async function code(st = o.state(), projectId = o.project()) {
+      const u = of(st);
+      const conn = o.conn(projectId);
+      const [path, symbol] = [st.at, u.open];
+      if (!conn || !symbol) return;
+      const got = await ask("code", "codeSeq", u, path + "\0" + symbol, async () => {
+        const r = await conn.send("index.outline", { path, symbol });
+        return (r?.symbols || [])[0] || {};
+      });
+      if (got && o.seen(projectId)) draw();
+    }
+
+    /** The file itself, for what has no symbols: a page, a list, a picture. */
+    async function text(st = o.state(), projectId = o.project()) {
+      const u = of(st);
+      const conn = o.conn(projectId);
+      const path = st.at;
+      if (!conn || fileOf(st)?.bytes > LARGE) return;
+      if ((await ask("text", "textSeq", u, path, () => workspaceFiles.read(conn, path))) && o.seen(projectId)) draw();
+    }
+
+    // ---- the search -----------------------------------------------------------------------
+
+    let waiting = 0;
+    function search() {
+      const st = o.state();
+      const u = of(st);
+      const typed = box.value.trim();
+      const projectId = o.project();
+      clearTimeout(waiting);
+      u.findSeq++;
+      if (!typed || !st.data) return clearFind();
+      // The names of the last question stay until the new ones are there.
+      u.find = { typed, places: MapModel.find(st.data.nodes, typed), symbols: u.find?.symbols || [], busy: true, whole: false };
+      o.mark(u.find.places.map((x) => x.id));
+      draw();
+      panels.inside.scrollTop = 0;
+      waiting = setTimeout(async () => {
+        const seq = ++u.findSeq;
+        let symbols = [];
+        let error = "";
+        try {
+          symbols = (await o.conn(projectId)?.send("index.search", { query: typed, limit: 50 }))?.symbols || [];
+        } catch (err) {
+          error = reasonOf(err);
+        }
+        if (seq !== u.findSeq || !u.find) return;
+        Object.assign(u.find, { symbols, error, busy: false });
+        if (o.seen(projectId)) draw();
+      }, WAIT);
+    }
+
+    function clearFind(u = of()) {
+      clearTimeout(waiting);
+      u.findSeq++;
+      box.value = "";
+      const had = u.find;
+      u.find = null;
+      if (!had) return;
+      o.mark([]);
+      draw();
+    }
+
+    /** Go to what was found, and open it. */
+    function choose(path, to) {
+      clearFind();
+      of().tab = "inside";
+      o.go(path, to);
+      draw();
+      tabs.querySelector('[aria-selected="true"]')?.focus({ preventScroll: true });
+    }
+
+    box.addEventListener("input", search);
+    box.addEventListener("keydown", (ev) => {
+      if (ev.isComposing || !box.value) return;
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        ev.stopPropagation();
+        clearFind();
+      } else if (ev.key === "Enter" || ev.key === "ArrowDown") {
+        const first = panels.inside.querySelector("[data-row]");
+        if (!first) return;
+        ev.preventDefault();
+        ev.key === "Enter" ? first.click() : first.focus();
+      }
+    });
+
+    // ---- the keyboard: rows with the arrows, tabs too --------------------------------------------
+
+    tabs.addEventListener("keydown", (ev) => {
+      const i = TABS.indexOf(shownTab());
+      const to = { ArrowRight: i + 1, ArrowLeft: i + TABS.length - 1, Home: 0, End: TABS.length - 1 }[ev.key];
+      if (to === undefined || ev.ctrlKey || ev.altKey || ev.metaKey) return;
+      ev.preventDefault();
+      pick(TABS[to % TABS.length]);
+      tabs.querySelector('[aria-selected="true"]')?.focus({ preventScroll: true });
+    });
+
+    root.addEventListener("keydown", (ev) => {
+      o.check().keys(ev);
+      const here = ev.target?.closest?.("[data-row]");
+      if (!here || ev.defaultPrevented || ev.ctrlKey || ev.altKey || ev.metaKey) return;
+      if (ev.key === "Escape" && of().find) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        clearFind();
+        return box.focus();
+      }
+      const fold = here.parentNode.querySelector(".mu-fold");
+      if (fold && (ev.key === "ArrowRight" || ev.key === "ArrowLeft")) {
+        ev.preventDefault();
+        if (fold.getAttribute("aria-expanded") === String(ev.key === "ArrowLeft")) fold.click();
+        return;
+      }
+      if (ev.key !== "ArrowDown" && ev.key !== "ArrowUp") return;
+      ev.preventDefault();
+      const rows = Array.from(panels[shownTab()].querySelectorAll("[data-row]"));
+      const next = rows[rows.indexOf(here) + (ev.key === "ArrowDown" ? 1 : -1)];
+      if (next) next.focus();
+      else if (ev.key === "ArrowUp" && of().find) box.focus();
+    });
+
+    // ---- drawing ------------------------------------------------------------------------------------
+
+    const shownTab = (u = of()) => (u.find ? "inside" : u.tab);
+    const fileOf = (st) => MapModel.treeOf(st.data.nodes).files.get(st.at);
+    const symbolsOf = (st) => (st.outline?.key === st.at && Array.isArray(st.outline.result?.symbols) ? st.outline.result.symbols : []);
+
+    /** @param {string} id */
+    function pick(id) {
+      const u = of();
+      u.tab = id;
+      if (u.find) clearFind(u);
+      draw();
+    }
+
+    /** The place and the project whose lists are on the screen. */
+    let drawn = null;
+
+    function draw() {
+      const st = o.state();
+      if (!st.data) return;
+      const u = of(st);
+      const tab = shownTab(u);
+      const n = o.check().count(st.at);
+      const names = { state: i18n("mu.tab.state"), problems: i18n("mu.tab.problems"), inside: i18n(!st.at ? "mu.tab.objects" : o.isFile(st) ? "mu.tab.code" : "mu.tab.contents") };
+      tabs.setAttribute("aria-label", i18n("mu.tabs"));
+      if (box.value.trim() !== (u.find?.typed || "")) box.value = u.find?.typed || "";
+      UI.draw(tabs, TABS.map((id) => ({
+        tag: "button", cls: "mu-tab", key: id, on: () => pick(id),
+        attrs: { role: "tab", id: "mu-tab-" + id, "aria-selected": String(id === tab), "aria-controls": "mu-panel-" + id, tabindex: id === tab ? "0" : "-1" },
+        kids: [{ tag: "span", text: names[id] }, id === "problems" && n !== null && { tag: "b", text: String(n) }],
+      })));
+
+      // Each place has its lists where they were left.
+      const key = tab + "\0" + (u.find ? "\0" : st.at);
+      if (drawn && (drawn.key !== key || drawn.u !== u)) drawn.u.tops.set(drawn.key, drawn.panel.scrollTop);
+      const turned = !drawn || drawn.key !== key || drawn.u !== u;
+      drawn = { u, key, panel: panels[tab] };
+      for (const id of TABS) panels[id].hidden = id !== tab;
+      const host = panels[tab];
+      if (tab === "state") o.check().drawState(host);
+      else if (tab === "problems") o.check().drawProblems(host);
+      else UI.draw(host, u.find ? foundRows(u) : o.isFile(st) ? codeRows(st, u) : treeRows(st, u));
+      if (turned) host.scrollTop = u.tops.get(key) || 0;
+      if (!u.show || tab !== "inside" || u.find) return;
+      const ready = u.open ? u.code?.key === st.at + "\0" + u.open && u.code : u.line && u.text?.key === st.at && u.text;
+      if (ready && !ready.loading) bring(u, host);
+    }
+
+    /** What was asked for by its line comes into sight, once. */
+    function bring(u, host) {
+      u.show = false;
+      const top = (node, to, room) => {
+        to.scrollTop += (node.getBoundingClientRect().top - to.getBoundingClientRect().top) / rootZoom() - room;
+      };
+      const line = host.querySelector(".mu-at");
+      if (line) top(line, line.parentNode, 60);
+      const row = host.querySelector('.mu-sym[aria-expanded="true"]') || line?.parentNode;
+      if (row) top(row, host, 8);
+    }
+
+    const icon = (name) => ({ tag: "span", cls: "mu-i", key: "i", icon: name });
+    const note = (key, text) => ({ tag: "p", cls: "mu-note", key, text });
+    const title = (key, text, more) => ({ tag: "h3", cls: "mu-title", key, attrs: { role: more === undefined ? null : "status" }, kids: [{ tag: "span", text }, more !== undefined && { tag: "small", text: String(more) }] });
+    const openIn = (path, line) => ({ tag: "button", cls: "mu-btn", key: "open", text: i18n("mu.open_file"), on: () => workspaceFiles.preview(path, line) });
+
+    // ---- folders ----------------------------------------------------------------------------------------
+
+    function treeRows(st, u) {
+      const tree = MapModel.treeOf(st.data.nodes);
+      const out = [];
+      const add = (dir, depth) => {
+        const all = st.at === "." ? dir.files : [...dir.dirs, ...dir.files];
+        const shown = u.whole.has(dir.id) ? all : all.slice(0, ROWS);
+        for (const x of shown) {
+          const folder = tree.dirs.get(x.id) === x;
+          const open = folder && u.folders.has(x.id);
+          out.push({
+            cls: "mu-obj", key: x.id, vars: { "--d": depth }, kids: [
+              folder
+                ? {
+                    tag: "button", cls: "mu-fold", key: "fold", icon: "chevron-right", on: () => (open ? u.folders.delete(x.id) : u.folders.add(x.id), draw()),
+                    attrs: { "aria-expanded": String(open), "aria-label": i18n(open ? "mu.fold" : "mu.unfold", { name: x.name }), tabindex: "-1" },
+                  }
+                : { tag: "span", cls: "mu-leaf", key: "fold", icon: "read" },
+              {
+                tag: "button", cls: "mu-row" + (x.other ? " mu-dim" : ""), key: "go", on: () => o.go(x.id), attrs: { title: x.id, "data-row": true },
+                kids: [
+                  { tag: "span", cls: "mu-cut", text: x.name },
+                  { tag: "small", text: folder ? i18nCount("mu.files", x.n) : typeof x.lines === "number" ? i18nCount("mu.lines", x.lines) : x.other ? i18n("map.outside") : "" },
+                ],
+              },
+            ],
+          });
+          if (open) add(x, depth + 1);
+        }
+        if (shown.length < all.length) {
+          out.push({ tag: "button", cls: "mu-link mu-rest", key: "rest " + dir.id, text: i18n("graph.check.more", { n: all.length - shown.length }), on: () => (u.whole.add(dir.id), draw()) });
+        }
+      };
+      add(tree.dirs.get(st.at === "." ? "" : st.at), 0);
+      return out.length ? out : [note("none", i18n("mu.empty_folder"))];
+    }
+
+    // ---- a file and its code ------------------------------------------------------------------------------
+
+    function codeRows(st, u) {
+      const file = fileOf(st);
+      const list = symbolsOf(st);
+      const answer = st.outline?.key === st.at ? st.outline : null;
+      const large = file?.bytes > LARGE;
+      const out = [{ cls: "mu-acts", kids: [openIn(st.at)] }];
+      if (large) out.push(note("large", i18n("mu.large")));
+      if (!answer || answer.loading) return out.concat(note("wait", i18n("graph.reading_short")));
+      if (answer.error) return out.concat(note("error", answer.error));
+      if (u.line || !list.length) out.push(...textRows(st, u, large));
+      if (!list.length) return out;
+      const open = list.findIndex((s) => s.fqn === u.open);
+      const whole = u.whole.has(st.at) || open >= ROWS;
+      out.push(title("inside", i18n("mu.inside"), i18n("mu.inside_n", { n: list.length })));
+      for (const s of whole ? list : list.slice(0, ROWS)) out.push(...symbolRows(st, u, s, large));
+      if (!whole && list.length > ROWS) out.push({ tag: "button", cls: "mu-link mu-rest", key: "rest", text: i18n("graph.check.more", { n: list.length - ROWS }), on: () => (u.whole.add(st.at), draw()) });
+      return out;
+    }
+
+    function toggle(fqn) {
+      const u = of();
+      u.open = u.open === fqn ? "" : fqn;
+      u.line = 0;
+      if (u.open) void code();
+      draw();
+    }
+
+    function symbolRows(st, u, s, large) {
+      const open = s.fqn === u.open;
+      const heavy = o.check().heavy(st.at, s);
+      const name = s.name || i18n("map.unnamed");
+      const row = {
+        tag: "button", cls: "mu-row mu-sym", key: "s " + s.fqn, on: () => toggle(s.fqn),
+        attrs: { "aria-expanded": String(open), "data-row": true, title: (s.fqn || name) + " · " + i18n("graph.row.out_in", { out: s.calls_out || 0, in: s.calls_in || 0 }) },
+        kids: [
+          { tag: "span", cls: "mu-chev", icon: "chevron-right" },
+          { tag: "code", cls: "mu-cut", text: name },
+          heavy && { tag: "span", cls: "mu-pip", text: i18n("mu.heavy") },
+          { tag: "small", text: mapKind(s.kind) },
+          { tag: "small", cls: "mu-n", text: s.line_start ? String(s.line_end - s.line_start + 1) : "" },
+        ],
+      };
+      if (!open) return [row];
+      const got = u.code?.key === st.at + "\0" + s.fqn ? u.code : null;
+      const r = got?.result;
+      const from = r?.line_start || s.line_start;
+      const kids = [];
+      if (heavy) {
+        const [what, wrong] = o.check().sayFinding(heavy);
+        kids.push({
+          cls: "mu-acts", key: "heavy", kids: [
+            { tag: "span", cls: "mu-note", text: what + " · " + wrong },
+            { tag: "button", cls: "mu-btn", key: "fix", text: i18n("graph.check.fix"), on: () => o.check().ask(heavy, "graph.check.fix_prompt") },
+            { tag: "button", cls: "mu-quiet", key: "explain", text: i18n("graph.check.explain"), on: () => o.check().ask(heavy, "graph.check.explain_prompt") },
+          ],
+        });
+      }
+      // Which rules style this element, what this function reaches: before the source.
+      kids.push(...(Array.isArray(s.links) ? s.links : []).map(linkRow));
+      if (!got || (got.loading && !r)) kids.push(note("wait", i18n("graph.reading_short")));
+      else if (got.error) kids.push(note("error", got.error));
+      else if (r.stale || !r.preview) kids.push(note("no", i18n(large ? "mu.large" : r.stale ? "map.symbol_stale" : "map.symbol_no_text")));
+      else {
+        const lines = r.preview.replace(/\r?\n$/, "").split(/\r?\n/);
+        kids.push(codeBox(st.at, lines, from, 0, name));
+        if (r.truncated) kids.push(note("part", i18n("map.symbol_part", { n: lines.length, of: r.line_end - r.line_start + 1 })));
+      }
+      kids.push({ cls: "mu-acts", key: "foot", kids: [openIn(st.at, from)] });
+      return [row, { cls: "mu-code-box", key: "b " + s.fqn, kids }];
+    }
+
+    /** Lines with their numbers, in the colours of Files. */
+    function codeBox(path, lines, from, at, name) {
+      return {
+        tag: "pre", cls: "mu-code", key: "code", of: [from, at, lines.length, lines.join("\n")].join("\0"),
+        attrs: { tabindex: "0", "aria-label": name },
+        fill(node) {
+          const lang = langFromPath(path);
+          node.replaceChildren(...lines.map((line, i) => {
+            const row = workspaceFiles.line(line, lang); // source off the disk: text, never markup
+            row.dataset.n = String(from + i);
+            if (from + i === at) row.className = "mu-at";
+            return row;
+          }));
+        },
+      };
+    }
+
+    function textRows(st, u, large) {
+      const got = u.text?.key === st.at ? u.text : null;
+      const r = got?.result;
+      if (large) return [];
+      if (!got || (got.loading && !r)) return [note("wait", i18n("graph.reading_short"))];
+      if (got.error) return [note("error", got.error)];
+      if (r.binary) return [note("binary", i18n("mu.binary"))];
+      return [
+        { cls: "mu-code-box", key: "text", kids: [codeBox(st.at, r.lines, 1, u.line, st.at), r.partial && note("part", i18n("files.partial"))] },
+      ];
+    }
+
+    /** What a symbol's web relation reads as, from the symbol's side. */
+    const LINKS = { "styled_by:out": "graph.link.styled_by", "styled_by:in": "graph.link.styles", "uses:out": "graph.link.uses", "uses:in": "graph.link.used_by" };
+
+    function linkRow(l) {
+      const key = LINKS[l.relation + ":" + l.dir];
+      return {
+        tag: "button", cls: "mu-near", key: ["l", l.relation, l.dir, l.path, l.line, l.name].join(" "), on: () => l.path && o.go(l.path, { line: l.line }), attrs: { title: l.path || "" },
+        kids: [
+          { tag: "span", cls: "mu-cut", text: l.name || "" },
+          { tag: "small", cls: "mu-path", text: (l.path || "") + (l.line ? ":" + l.line : "") },
+          { tag: "small", text: key ? i18n(key) : String(l.relation || "") },
+        ],
+      };
+    }
+
+    // ---- what the search found --------------------------------------------------------------------------------
+
+    function foundRows(u) {
+      const { places, symbols, busy, error, whole } = u.find;
+      const hit = (key, iconName, name, where, on, code) => ({
+        tag: "button", cls: "mu-row mu-hit", key, on, attrs: { title: where, "data-row": true },
+        kids: [icon(iconName), { tag: code ? "code" : "span", cls: "mu-cut", text: name }, { tag: "small", cls: "mu-path", text: where }],
+      });
+      const shown = whole ? places.slice(0, 1000) : places.slice(0, FOUND);
+      const out = [];
+      if (places.length) {
+        out.push(title("places", i18n("mu.found_places"), places.length));
+        for (const x of shown) out.push(hit("p " + x.id, x.file ? "read" : "folder", x.name, MapModel.parentOf(x.id), () => choose(x.id)));
+        if (!whole && places.length > shown.length) out.push({ tag: "button", cls: "mu-link mu-rest", key: "rest", text: i18n("graph.check.more", { n: places.length - shown.length }), on: () => ((u.find.whole = true), draw()) });
+      }
+      if (symbols.length) {
+        out.push(title("symbols", i18n("mu.found_symbols"), symbols.length < 50 ? symbols.length : i18n("mu.first_n", { n: symbols.length })));
+        for (const s of symbols) out.push(hit("s " + s.path + " " + s.fqn, "symbols", s.name, s.path + (s.line ? ":" + s.line : ""), () => choose(s.path, { fqn: s.fqn, line: s.line }), true));
+      }
+      if (error) out.push(note("error", i18n("mu.find_failed", { detail: error })));
+      else if (busy && !symbols.length) out.push(note("busy", i18n("mu.finding")));
+      else if (!out.length) out.push(note("none", i18n("mu.found_none")));
+      return out;
+    }
+
+    return {
+      root, find, draw, pick,
+      /** @param {string} path @param {{line?: number, fqn?: string}} [to] */
+      enter(path, to) {
+        const st = o.state();
+        const u = of(st);
+        const same = st.outline?.key === path;
+        if (to) {
+          u.tab = "inside";
+          u.want = to;
+        }
+        if (!same || to) Object.assign(u, { open: "", line: 0 });
+        if (!o.isFile(st) || (same && !to)) return;
+        void outline();
+      },
+      /** A symbol of the open file, pressed on the map. @param {string} fqn */
+      symbol(fqn) {
+        const u = of();
+        u.tab = "inside";
+        u.show = u.open !== fqn;
+        toggle(fqn);
+      },
+      reread() {
+        if (o.isFile(o.state())) void outline();
+      },
+      /** The marks of the search, for a map that is drawn anew. */
+      found: () => (of().find?.places || []).map((x) => x.id),
     };
-    switch (f.kind) {
-      case "cycle":
-        return i18n("graph.check.kind.cycle", v);
-      case "layer_break":
-        return i18n("graph.check.kind.layer_break", v);
-      case "hub":
-        return i18n("graph.check.kind.hub", v);
-      case "heavy_func":
-        return i18n("graph.check.kind.heavy_func", v);
+  }
+  // ---- the project's state, under the map ----------------------------------------
+  //
+  // The core checks the project (project.check) and gives the marks, the counts
+  // and the findings; this file asks for that and says it: the tabs "State" and
+  // "Problems" of 73-map-under.js. Nothing here computes a mark, and what was not
+  // checked never looks good. No model is asked by itself.
+  //
+  // Asked after the map has been read: once for a project, then when its files
+  // have changed, with a rest between two checks. The last answer stays on the
+  // screen meanwhile.
+
+  /**
+   * One project's check, and what is open in it.
+   * @typedef {{busy: boolean, again: boolean, done: boolean, stale: boolean, at: number, timer: any, error: string,
+   *   result: any, category: string, picked: string, accepting: string, shown: number, accepted: boolean, more: boolean}} CheckState
+   */
+
+  /**
+   * @param {{state: () => any, project: () => string, conn: (projectId: string) => any, seen: (projectId: string) => boolean,
+   *   redraw: () => void, go: (path: string, to?: {line?: number}) => void, tab: (id: string) => void,
+   *   openFile: (path: string, line?: number) => void}} o
+   */
+  function createMapCheck(o) {
+    /** Between two checks nobody asked for. */
+    const REST = 30000;
+    const PAGE = 20;
+    /** The three questions, and what answers each. What the core adds later stands apart. */
+    const QUESTIONS = [
+      ["works", ["build", "tests", "security"]],
+      ["change", ["arch", "clean", "fragile"]],
+      ["order", ["deps", "docs"]],
+    ];
+    /** A finding names its criterion, a mark its category. */
+    const CATEGORY = { logic: "clean", clones: "clean" };
+
+    /** @returns {CheckState} */
+    const of = (st = o.state()) =>
+      (st.check ||= {
+        busy: false, again: false, done: false, stale: false, at: 0, timer: 0, error: "", result: null,
+        category: "", picked: "", accepting: "", shown: PAGE, accepted: false, more: false,
+      });
+    const reportOf = (c) => c.result?.report || null;
+
+    // ---- asking ------------------------------------------------------------------------
+
+    /** The map has been read; `changed`: and it is not what it was. */
+    function due(changed) {
+      const projectId = o.project();
+      const c = of();
+      if (changed) c.stale = true;
+      if (!c.done) return void run();
+      if (!c.stale || c.busy) return;
+      const wait = c.at + REST - Date.now();
+      if (wait <= 0) return void run();
+      o.redraw(); // it says that it is old
+      if (c.timer) return;
+      c.timer = setTimeout(() => {
+        c.timer = 0;
+        // Out of sight it waits for the map to be shown, which asks again.
+        if (c.stale && o.seen(projectId)) void run();
+      }, wait);
     }
-    return v.name;
-  }
 
-  function graphPlaceText(p) {
-    return p && p.file ? p.file + (p.line ? ":" + p.line : "") : "";
-  }
+    async function run() {
+      const st = o.state();
+      const c = of(st);
+      const projectId = o.project();
+      const conn = o.conn(projectId);
+      if (!conn) return;
+      if (c.busy) {
+        c.again = true;
+        return;
+      }
+      const say = () => projectId === o.project() && o.redraw();
+      c.busy = true;
+      c.error = "";
+      say();
+      try {
+        if (!c.result) {
+          // What the last check found, while the new one goes on.
+          const last = await conn.send("project.check", { last: true }).catch(() => null);
+          if (last?.report) {
+            c.result = last;
+            say();
+          }
+        }
+        do {
+          c.again = c.stale = false;
+          c.result = (await conn.send("project.check", {})) || {};
+          c.done = true;
+        } while (c.again);
+      } catch (err) {
+        c.error = reasonOf(err);
+        c.again = false;
+        c.stale = Boolean(reportOf(c));
+      }
+      c.busy = false;
+      c.at = Date.now();
+      if (!(reportOf(c)?.findings || []).some((f) => f.id === c.picked)) c.picked = "";
+      if (projectId !== o.project()) return;
+      o.redraw();
+      // Edited while it was being checked.
+      if (c.done && c.stale && !c.error) due(false);
+    }
 
-  /** Where it is and what to do: the lines under a picked finding. @param {any} f */
-  function graphFindingDetails(f) {
-    const out = [];
-    if (f.kind === "cycle") {
-      if ((f.circle || []).length) out.push(f.circle.join(" → "));
-      for (const d of f.cut || []) {
-        out.push(i18n("graph.check.cut", { from: d.from, to: d.to, at: graphPlaceText(d.at) }));
+    /** @param {string} id @param {string} reason */
+    async function accept(id, reason) {
+      const c = of();
+      const projectId = o.project();
+      const conn = o.conn(projectId);
+      if (!conn) return;
+      try {
+        await conn.send("project.accept", { id, reason });
+        c.accepting = "";
+      } catch (err) {
+        c.error = reasonOf(err);
+        if (projectId === o.project()) o.redraw();
+        return;
+      }
+      if (projectId === o.project()) void run();
+    }
+
+    // ---- what was found -------------------------------------------------------------------
+
+    const accepted = (f) => f.status === "accepted";
+    const categoryOf = (f) => CATEGORY[f.criterion] || f.criterion || "";
+    const rootAs = (id) => (id === "" ? "." : id);
+    /** What of the project a finding is about, the root's folder being ".". */
+    const unitsOf = (f) => ((f.units || []).length ? f.units.map(rootAs) : (f.places || []).map((p) => p.file));
+    const placesOf = (f) => [...unitsOf(f), ...(f.places || []).map((p) => p.file), ...(f.cut || []).map((d) => d.at?.file)].filter(Boolean);
+    const inPlace = (path, at) => (!at ? true : at === "." ? !path.includes("/") && (path === "." || MapModel.treeOf(o.state().data.nodes).files.has(path)) : MapModel.within(path, at));
+
+    /** The findings of a place and all below it, those that were meant left out. */
+    const found = (at, meant = false) =>
+      (reportOf(of())?.findings || []).filter((f) => accepted(f) === meant && (!at || placesOf(f).some((p) => inPlace(p, at))));
+
+    /** How many problems a place has; null while nothing was checked. */
+    const count = (at) => (reportOf(of()) ? found(at).length : null);
+
+    /** What is to be seen on the map: a finding that is open, or all of a category. */
+    function marks() {
+      const c = of();
+      const picked = c.picked && found("").find((f) => f.id === c.picked);
+      if (picked) {
+        const way = (picked.circle || []).map(rootAs);
+        return { paths: way.length ? way : unitsOf(picked), way: way.length > 0 };
+      }
+      if (!c.category) return { paths: [], way: false };
+      return { paths: [...new Set(found("").filter((f) => categoryOf(f) === c.category).flatMap(unitsOf))], way: false };
+    }
+
+    /** The heavy function that is this symbol of this file. */
+    const heavy = (path, sym) =>
+      found("").find((f) => f.kind === "heavy_func" && (f.places || []).some((p) => p.file === path && p.line >= sym.line_start && p.line <= sym.line_end && (p.line === sym.line_start || f.subject === sym.name)));
+
+    // ---- in words ----------------------------------------------------------------------------
+
+    /** A word of ours, or the core's own where there is none. */
+    const wordOr = (key, own) => {
+      const said = i18n(key);
+      return said === key ? own : said;
+    };
+    const nameOf = (category) => wordOr("mu.cat." + category, category);
+    const mark = (x) => Number(x).toLocaleString(currentUiLang(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+    const num = (n) => Number(n || 0).toLocaleString(currentUiLang());
+    const many = (key, n) => i18nCount(key, n).replace(String(n), num(n));
+    const at = (p) => (p?.file ? p.file + (p.line ? ":" + p.line : "") : "");
+
+    /** A finding on two lines: what, and what is wrong with it. */
+    function sayFinding(f) {
+      switch (f.kind) {
+        case "cycle":
+          return [i18n("mu.find.cycle", { n: (f.units || []).length }), (f.circle || []).map((id) => (rootAs(id) === "." ? i18n("map.root") : MapModel.lastOf(id))).join(" → ")];
+        case "layer_break":
+          return [i18n("mu.find.layer_break"), f.subject];
+        case "hub":
+          return [f.subject || i18n("map.root"), i18n("mu.find.hub", { in: f.in || 0, out: f.out || 0 })];
+        case "heavy_func":
+          return [f.subject, i18n("mu.find.heavy", { lines: i18nCount("mu.lines", f.lines || 0), n: f.complexity || 0 })];
+      }
+      return [f.subject || f.id, [f.kind, at((f.places || [])[0])].filter(Boolean).join(" · ")];
+    }
+
+    /** The same for the message to the model: all of it, with the paths and the lines. */
+    function tellFinding(f) {
+      const v = { name: f.subject || "", n: (f.units || []).length, in: f.in || 0, out: f.out || 0, lines: f.lines || 0, complexity: f.complexity || 0 };
+      const out = [wordOr("graph.check.kind." + f.kind, "") ? i18n("graph.check.kind." + f.kind, v) : v.name];
+      if ((f.circle || []).length) out.push(f.circle.map(rootAs).join(" → "));
+      for (const d of f.cut || []) out.push(i18n("graph.check.cut", { from: rootAs(d.from), to: rootAs(d.to), at: at(d.at) }));
+      for (const p of f.places || []) out.push(at(p) + (f.lines && p.line ? "-" + (p.line + f.lines - 1) : ""));
+      return out;
+    }
+
+    /** Into the message field, after what is there; the person sends it. */
+    function ask(f, key) {
+      const [what, ...where] = tellFinding(f);
+      toRenderer({ type: "restoreDraft", text: [i18n(key, { what }), ...where].join("\n") });
+      panel.showChat();
+      document.getElementById("input").focus();
+    }
+
+    /** Why a mark is what it is, from the core's own counts, and what would raise it. */
+    function explain(c, report) {
+      const n = c.counts || {};
+      const own = ["build", "tests", "security", "arch", "clean", "fragile", "deps", "docs"].includes(c.name);
+      if (c.state === "unchecked") return [own ? i18n("mu.why_not." + c.name) : i18n("mu.why_not.other")];
+      const out = [];
+      const said = (key, k) => n[k] > 0 && out.push(i18n(key, { n: n[k], of: n.packages || 0 }));
+      const known = {
+        arch: { cycles: "mu.why.cycles", layer_breaks: "mu.why.layer_breaks", hubs: "mu.why.hubs" },
+        clean: { heavy: "mu.why.heavy", clones: "mu.why.clones" },
+        tests: { without_tests: "mu.why.without_tests" },
+        docs: { without_docs: "mu.why.without_docs" },
+      }[c.name] || {};
+      for (const k of Object.keys(known)) said(known[k], k);
+      const wrong = out.length > 0;
+      // Counts of a later core, by their own names.
+      for (const k of Object.keys(n)) if (!known[k] && k !== "packages") out.push(k + ": " + n[k]);
+      if (!out.length) out.push(i18n("mu.why.nothing"));
+      if (wrong) out.push(i18n("mu.raise." + c.name));
+      if (wrong && (c.name === "tests" || c.name === "docs")) out.push(i18n("mu.why.unnamed"));
+      if (c.partial) {
+        const langs = Object.keys(report.unread || {}).sort().join(", ");
+        out.push(c.name === "arch" && langs ? i18n("graph.check.unread", { langs }) : own ? i18n("mu.part." + c.name) : i18n("mu.part.other"));
       }
       return out;
     }
-    for (const p of f.places || []) out.push(graphPlaceText(p));
-    return out.filter(Boolean);
-  }
 
-  /** The finding goes into the composer; the person sends it. @param {any} f @param {string} key */
-  function askAboutGraphFinding(f, key) {
-    const text = [i18n(key, { what: graphFindingText(f) }), ...graphFindingDetails(f)].join("\n");
-    inputEl.value = inputEl.value.trim() ? inputEl.value + "\n\n" + text : text;
-    setView("chat");
-    autoGrow();
-    inputEl.focus();
-  }
-
-  function graphCheckButton(parent, key, onClick) {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = "graph-tool";
-    b.textContent = i18n(key);
-    b.addEventListener("click", onClick);
-    parent.appendChild(b);
-    return b;
-  }
-
-  /** @param {any} parent */
-  function renderGraphCheck(parent) {
-    const head = graphSection(parent, i18n("graph.check.title"));
-    const own = graphCheck && graphCheck.projectId === currentProjectId ? graphCheck : null;
-    const report = graphCheckReport();
-    if (own && own.error) graphEl(head, "graph-check-error", own.error);
-    if (own && own.busy) graphEl(head, "graph-empty", i18n("graph.check.busy"));
-    if (own && !own.busy && own.result && !own.result.available) {
-      graphEl(head, "graph-empty", i18n("graph.check.no_graph"));
+    /** What stands beside a mark. */
+    function verdict(c) {
+      if (c.state === "unchecked") return i18n("graph.check.state.unchecked");
+      const out = [];
+      if (c.partial) out.push(i18n("mu.partial"));
+      if (c.problems) out.push(i18nCount("mu.problems", c.problems));
+      if (c.hints) out.push(i18nCount("mu.hints", c.hints));
+      for (const k of ["without_tests", "without_docs"]) if (c.counts?.[k]) out.push(i18n("mu.short." + k, { n: c.counts[k] }));
+      if (!out.length) out.push(i18n(c.state === "good" ? "mu.clean" : "graph.check.state." + c.state));
+      if (c.new) out.push(i18n("graph.check.new_n", { n: c.new }));
+      return out.join(" · ");
     }
-    if (report) {
-      const criteria = report.criteria || [];
-      const checked = criteria.filter(c => c.state !== "unchecked");
-      const summary = graphEl(head, "quality-summary");
-      const metric = (label, value, cls) => {
-        const tile = graphEl(summary, "quality-metric " + cls);
-        graphEl(tile, "quality-value", String(value));
-        graphEl(tile, "quality-label", i18n(label));
+
+    // ---- "State" ---------------------------------------------------------------------------------
+
+    const button = (cls, key, on, more = {}) => ({ tag: "button", cls, key, text: i18n(key), on, ...more });
+    const title = (key, more) => ({ tag: "h3", cls: "mu-title", key, kids: [{ tag: "span", text: i18n(key) }, more !== undefined && { tag: "small", text: more }] });
+    const fact = (label, value) => ({ cls: "mu-fact", key: label, kids: [{ tag: "span", text: label }, { tag: "b", text: String(value) }] });
+
+    /** Whether it is being checked, is old or has failed; the button to check anew. */
+    function status(c) {
+      const report = reportOf(c);
+      const said = [];
+      const when = new Date(report?.at || "");
+      if (c.busy) said.push(i18n("mu.checking"));
+      else if (c.stale && report && !c.error) said.push(i18n("mu.stale"));
+      if (report && !Number.isNaN(when.getTime())) said.push(i18n(c.busy || c.stale ? "mu.last_at" : "graph.check.at", { time: when.toLocaleString(currentUiLang(), { dateStyle: "short", timeStyle: "short" }) }));
+      if (!said.length && !c.error && c.result && !c.result.available) said.push(i18n("graph.check.no_graph"));
+      return [
+        c.error && { cls: "mu-error", attrs: { role: "alert" }, text: i18n("graph.check.failed", { detail: c.error }) },
+        (said.length || !c.busy) && {
+          cls: "mu-status", kids: [
+            { tag: "span", attrs: { role: "status" }, text: said.join(". ") },
+            !c.busy && button("mu-link", "graph.check.again", () => void run()),
+          ],
+        },
+      ];
+    }
+
+    const SPAN = 360;
+    function ring(c, report) {
+      const list = report.categories;
+      const step = SPAN / list.length;
+      const gap = Math.min(6, step / 4);
+      const on = (deg) => {
+        const x = ((deg - 90) * Math.PI) / 180;
+        return (50 + Math.cos(x) * 42).toFixed(2) + " " + (50 + Math.sin(x) * 42).toFixed(2);
       };
-      metric("desk.checked", checked.length + "/" + criteria.length, "checked");
-      metric("desk.problems", checked.reduce((n, c) => n + (c.problems || 0), 0), "problems");
-      metric("desk.hints", checked.reduce((n, c) => n + (c.hints || 0), 0), "hints");
-      for (const c of criteria) renderGraphCriterion(head, c);
-      if (qualityFilter) graphCheckButton(head, "desk.all", () => {
-        qualityFilter = "";
-        renderGraphSide();
-      });
-      const when = new Date(report.at);
-      if (!Number.isNaN(when.getTime())) {
-        graphEl(head, "graph-check-note", i18n("graph.check.at", { time: when.toLocaleString() }));
-      }
-      if (report.first) graphEl(head, "graph-check-note", i18n("graph.check.first"));
+      const arc = (from, long) => `M${on(from)}A42 42 0 ${long > 180 ? 1 : 0} 1 ${on(from + long)}`;
+      const total = typeof report.total === "number";
+      return {
+        cls: "mu-ring", attrs: { role: "img", "aria-label": total ? i18n("mu.total", { n: mark(report.total) }) + ", " + checked(report) : checked(report) },
+        kids: [
+          {
+            tag: "svg", svg: true, cls: "mu-ring-svg", attrs: { viewBox: "0 0 100 100", "aria-hidden": "true" },
+            kids: list.map((x, i) => {
+              const has = typeof x.score === "number";
+              const long = step - gap;
+              return {
+                tag: "g", svg: true, key: x.name, cls: "mu-part" + (c.category === x.name ? " mu-on" : "") + (has && x.score < 5 ? " mu-low" : ""), on: () => pick(x.name),
+                kids: [
+                  { tag: "path", svg: true, key: "way", cls: "mu-way", attrs: { d: arc(i * step + gap / 2, long) } },
+                  has && x.score > 0 && { tag: "path", svg: true, key: "mark", cls: "mu-mark", attrs: { d: arc(i * step + gap / 2, (long * x.score) / 10) } },
+                ],
+              };
+            }),
+          },
+          { cls: "mu-total", kids: total ? [{ tag: "b", text: mark(report.total) }, { tag: "span", text: i18n("mu.of_ten") }] : [{ tag: "span", text: i18n("mu.no_mark") }] },
+        ],
+      };
     }
-    if (!own || !own.busy) graphCheckButton(head, "graph.check.again", () => void runGraphCheck());
-    if (!report) return;
+    const checked = (report) => i18n("mu.checked", { n: report.checked || 0, of: report.categories.length });
 
-    const findings = (report.findings || []).filter(f => !qualityFilter || f.criterion === qualityFilter);
-    if (!findings.length) graphEl(head, "graph-check-note", i18n("desk.empty"));
-    for (const status of ["new", "known", "accepted"]) {
-      const of = findings.filter((f) => (f.status || "known") === status);
-      if (!of.length) continue;
-      const block = graphSection(parent, i18n("graph.check.group." + status, { n: of.length }));
-      const all = graphCheckUnfolded.has(status);
-      const shown = all ? of : of.filter((f, i) => i < GRAPH_CHECK_SHOWN || f.id === graphCheckPicked);
-      for (const f of shown) renderGraphFinding(block, f);
-      if (shown.length < of.length) {
-        const more = graphCheckButton(block, "graph.check.more", () => {
-          graphCheckUnfolded.add(status);
-          renderGraphSide();
+    /** A category pressed: its places are marked, and what its mark comes from is said. */
+    function pick(name) {
+      const c = of();
+      c.category = c.category === name ? "" : name;
+      c.picked = c.accepting = "";
+      c.shown = PAGE;
+      o.redraw();
+    }
+
+    function showProblems(category = of().category) {
+      const c = of();
+      c.category = category;
+      c.shown = PAGE;
+      o.tab("problems");
+    }
+
+    function categoryRow(c, x, report) {
+      const open = c.category === x.name;
+      const has = typeof x.score === "number" && x.state !== "unchecked";
+      const n = found("").filter((f) => categoryOf(f) === x.name).length;
+      return {
+        cls: "mu-cat-box", key: x.name, kids: [
+          {
+            tag: "button", cls: "mu-cat mu-" + x.state, on: () => pick(x.name), attrs: { "aria-expanded": String(open), "data-row": true, "data-category": x.name },
+            kids: [
+              { tag: "span", cls: "mu-cat-name", text: nameOf(x.name) },
+              { tag: "i", cls: "mu-bar", attrs: { "aria-hidden": "true" }, kids: [has && { tag: "u", cls: x.score < 5 ? "mu-low" : "", key: "u", vars: { width: x.score * 10 + "%" } }] },
+              { tag: "b", cls: "mu-score", text: has ? mark(x.score) : "" },
+              { tag: "span", cls: "mu-word", text: verdict(x) },
+            ],
+          },
+          open && {
+            cls: "mu-why-list", kids: [
+              ...explain(x, report).map((text, i) => ({ tag: "p", key: "p" + i, text })),
+              n > 0 && button("mu-link", "mu.show_problems", () => showProblems(x.name)),
+            ],
+          },
+        ],
+      };
+    }
+
+    function shapeLine(report) {
+      const s = report.shape;
+      const kind = s && wordOr("mu.shape." + s.kind, "");
+      if (!kind) return [];
+      return [
+        { tag: "h2", cls: "mu-shape", text: kind + (s.layered ? ", " + i18n("mu.shape.layered") : "") },
+        { tag: "p", key: "shape", text: [i18nCount("mu.programs", s.programs || 0), i18nCount("mu.modules", s.modules || 0)].join(", ") },
+      ];
+    }
+
+    function drawState(host) {
+      const st = o.state();
+      const c = of(st);
+      if (st.at) return drawPlace(host, st, c);
+      const report = reportOf(c);
+      const cats = report?.categories || [];
+      const out = [];
+      if (cats.length) {
+        const problems = found("").filter((f) => f.level === "problem").length;
+        const hints = found("").length - problems;
+        const scored = cats.filter((x) => typeof x.score === "number").sort((a, b) => a.score - b.score);
+        out.push({
+          cls: "mu-head", kids: [
+            ring(c, report),
+            {
+              cls: "mu-head-text", kids: [
+                ...shapeLine(report),
+                { tag: "p", cls: "mu-checked", key: "checked", text: checked(report) },
+                {
+                  tag: "p", key: "sum", kids: [
+                    problems + hints > 0 && { tag: "button", cls: "mu-link", on: () => showProblems(""), text: [problems && i18nCount("mu.problems", problems), hints && i18nCount("mu.hints", hints)].filter(Boolean).join(", ") },
+                    scored.length > 2 && { tag: "span", text: (problems + hints ? " · " : "") + i18n("mu.weakest", { a: nameOf(scored[0].name).toLowerCase(), b: nameOf(scored[1].name).toLowerCase() }) },
+                  ],
+                },
+              ],
+            },
+          ],
         });
-        more.textContent = i18n("graph.check.more", { n: of.length - shown.length });
+      }
+      out.push(...status(c));
+      const known = new Set(QUESTIONS.flatMap((q) => q[1]));
+      const groups = [...QUESTIONS, ["other", cats.map((x) => x.name).filter((x) => !known.has(x))]];
+      const shown = groups.map(([q, names]) => ({ q, list: cats.filter((x) => names.includes(x.name)) })).filter((g) => g.list.length);
+      if (shown.length) {
+        out.push({ cls: "mu-groups", kids: shown.map((g) => ({ cls: "mu-group", key: g.q, kids: [{ tag: "h3", text: i18n("mu.ask." + g.q) }, ...g.list.map((x) => categoryRow(c, x, report))] })) });
+      }
+      out.push(...sizeOf(st, report), ...details(c, projectDetails(st, report)));
+      UI.draw(host, out);
+    }
+
+    /** How large the project is. The files are counted here and nowhere else. */
+    function sizeOf(st, report) {
+      const files = [...MapModel.treeOf(st.data.nodes).files.values()];
+      const code = files.filter((f) => !f.other).length;
+      const size = report?.size;
+      const lines = (size?.languages || []).reduce((n, l) => n + l.lines, 0);
+      const ink = [100, 72, 50, 34, 22, 14];
+      const langs = (size?.languages || []).slice(0, 8).map((l, i) => ({ ...l, ink: ink[Math.min(i, 5)] + "%", part: (100 * l.lines) / (lines || 1) }));
+      return [
+        title("mu.size"),
+        {
+          tag: "p", cls: "mu-size", kids: [
+            { tag: "span", text: many("mu.files", files.length) + (code < files.length ? i18n("mu.with_code", { n: num(code) }) : "") },
+            size && { tag: "span", text: many("mu.lines", size.lines) },
+            size && { tag: "span", text: many("mu.folders", size.folders) },
+            size && { tag: "span", text: many("mu.links", size.links) },
+          ],
+        },
+        lines > 0 && { cls: "mu-langs-bar", attrs: { "aria-hidden": "true" }, kids: langs.map((l) => ({ tag: "i", key: l.name, vars: { "flex-grow": l.lines, "--ink": l.ink } })) },
+        lines > 0 && {
+          tag: "p", cls: "mu-langs",
+          kids: langs.map((l) => ({
+            tag: "span", key: l.name,
+            kids: [{ tag: "i", vars: { "--ink": l.ink }, attrs: { "aria-hidden": "true" } }, { tag: "span", text: l.name + " " + (l.part < 0.1 ? "<" + mark(0.1) : l.part < 1.5 ? mark(l.part) : Math.round(l.part)) + "%" }],
+          })),
+        },
+      ];
+    }
+
+    // ---- what stands under "More" -------------------------------------------------------------------
+
+    function details(c, kids) {
+      return [
+        {
+          tag: "button", cls: "mu-more-info", key: "more", attrs: { "aria-expanded": String(c.more) },
+          on: () => ((c.more = !c.more), o.redraw()), kids: [{ tag: "span", cls: "mu-chev", icon: "chevron-right" }, { tag: "span", text: i18n("mu.more") }],
+        },
+        c.more && { cls: "mu-details", kids },
+      ];
+    }
+
+    const block = (key, kids) => (kids.length ? [title(key), ...kids] : []);
+
+    /** What the index holds of the whole project, and how the check read it. */
+    function projectDetails(st, report) {
+      const { data } = st;
+      const { stats } = data;
+      const tree = MapModel.treeOf(data.nodes);
+      const files = [...tree.files.values()].filter((f) => !f.other);
+      const deep = files.reduce((n, f) => Math.max(n, f.id.split("/").length - 1), 0);
+      const missing = stats.missing_embeddings ? i18n("graph.ro.missing", { n: stats.missing_embeddings }) : "";
+      // The graph's own languages when it has them, the files' names otherwise.
+      const kinds = new Map(Object.entries(stats.langs && typeof stats.langs === "object" ? stats.langs : {}));
+      if (!kinds.size) for (const f of files) kinds.set(extOf(f.name) || "—", (kinds.get(extOf(f.name) || "—") || 0) + 1);
+      // The files everything else leans on.
+      const sums = new Map();
+      for (const l of data.fileLinks) {
+        if (l.source === l.target) continue;
+        for (const id of [l.source, l.target]) if (tree.files.has(id)) sums.set(id, (sums.get(id) || 0) + (Number(l.weight) || 1));
+      }
+      const cover = Object.keys(report?.coverage || {}).sort().map((lang) => {
+        const x = report.coverage[lang];
+        const inside = (x.linked || 0) + (x.unresolved || 0);
+        return fact(lang, inside ? Math.floor((100 * (x.linked || 0)) / inside) + " %" : "—");
+      });
+      const unread = Object.keys(report?.unread || {}).sort();
+      return [
+        ...block("graph.section.indexed", [
+          fact(i18n("graph.ro.symbols"), stats.nodes || 0),
+          fact(i18n("graph.ro.functions"), stats.funcs || 0),
+          fact(i18n("graph.ro.types"), stats.types || 0),
+          fact(i18n("graph.ro.tests"), stats.tests || 0),
+          fact(i18n("graph.ro.packages"), stats.packages || 0),
+          fact(i18n("graph.ro.relations"), stats.edges || 0),
+          fact(i18n("graph.ro.file_links"), data.fileLinks.length),
+          stats.embeddings && fact(i18n("graph.ro.embeddings"), stats.embeddings + missing),
+          fact(i18n("graph.ro.nesting"), i18n("graph.ro.levels_n", { n: deep })),
+        ]),
+        ...block("graph.section.file_types", [...kinds].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([name, n]) => fact(name, n))),
+        ...block("graph.section.most_connected", nearRows([...sums].sort((a, b) => b[1] - a[1]).slice(0, 6))),
+        ...block("graph.check.coverage", cover),
+        unread.length > 0 && { tag: "p", cls: "mu-note", key: "unread", text: i18n("graph.check.unread", { langs: unread.join(", ") }) },
+        ...block("mu.gone", (report?.fixed || []).map((k) => ({ tag: "p", cls: "mu-note", key: "gone " + k.id, text: k.subject || k.id }))),
+        report?.first && { tag: "p", cls: "mu-note", key: "first", text: i18n("graph.check.first") },
+      ];
+    }
+    const extOf = (name) => /[^.]\.([^.]+)$/.exec(name)?.[1].toLowerCase() || "";
+
+    /** Places by the weight of what ties them. @param {[string, number][]} list */
+    const nearRows = (list) =>
+      list.map(([id, w]) => ({
+        tag: "button", cls: "mu-near", key: "near " + id, on: () => o.go(id), attrs: { title: id, "data-row": true },
+        kids: [
+          { tag: "span", cls: "mu-cut", text: id === "." ? i18n("map.root") : MapModel.lastOf(id) },
+          { tag: "small", cls: "mu-path", text: id === "." ? "" : MapModel.parentOf(id) },
+          { tag: "b", text: String(w) },
+        ],
+      }));
+
+    /** A folder or a file: how large it is, what is wrong in it, what it is tied to. */
+    function drawPlace(host, st, c) {
+      const { data, at: place } = st;
+      const tree = MapModel.treeOf(data.nodes);
+      const file = tree.files.get(place);
+      const files = file ? [file] : [...tree.files.values()].filter((f) => (place === "." ? !f.id.includes("/") : MapModel.within(f.id, place)));
+      const counted = files.filter((f) => typeof f.lines === "number");
+      const symbols = files.reduce((n, f) => n + (data.symbols.get(f.id) || 0), 0);
+      const l = MapModel.linksOf(data.nodes, data.folderLinks, data.fileLinks, place);
+      const sum = (list) => list.reduce((n, x) => n + x[1], 0);
+      const both = new Map(l.in);
+      for (const [id, w] of l.out) both.set(id, (both.get(id) || 0) + w);
+      const here = found(place);
+      const cell = (key, n) => ({ key, kids: [{ tag: "b", text: num(n) }, { tag: "span", text: i18nCount(key, n).replace(String(n), "").trim() }] });
+      UI.draw(host, [
+        file?.other && { tag: "p", cls: "mu-note", key: "outside", text: i18n("mu.outside") },
+        {
+          cls: "mu-cells", kids: [
+            !file && cell("mu.files", files.length),
+            counted.length > 0 && cell("mu.lines", counted.reduce((n, f) => n + f.lines, 0)),
+            !file?.other && cell("mu.symbols", symbols),
+            reportOf(c) && cell("mu.problems", here.length),
+          ],
+        },
+        ...status(c),
+        ...(here.length ? [title("mu.problems_here", String(here.length)), ...here.slice(0, 4).map((f) => row(c, f))] : []),
+        here.length > 4 && { tag: "button", cls: "mu-link mu-rest", key: "all", on: () => showProblems(""), text: i18n("mu.all_n", { n: here.length }) },
+        ...block("graph.section.wired_to", nearRows([...both].sort((a, b) => b[1] - a[1]).slice(0, 6))),
+        ...details(c, [
+          file && extOf(file.name) && fact(i18n("graph.ro.type"), extOf(file.name)),
+          file && typeof file.bytes === "number" && fact(i18n("mu.bytes"), num(file.bytes)),
+          ...((file ? !file.other : data.folderLinks) ? [fact(i18n("graph.ro.links_out"), sum(l.out)), fact(i18n("graph.ro.links_in"), sum(l.in))] : []),
+          ...(both.size > 6 ? block("mu.wired_more", nearRows([...both].sort((a, b) => b[1] - a[1]).slice(6, 30))) : []),
+        ]),
+      ]);
+    }
+
+    // ---- "Problems" --------------------------------------------------------------------------------------
+
+    /** A folder that is on another page of the whole map: the person is told, and taken there. */
+    const elsewhere = (f) => {
+      const st = o.state();
+      if (st.at) return false;
+      const page = MapModel.pageOf(st.data.nodes, unitsOf(f)[0] || "");
+      return page >= 0 && page !== (st.page.top || 0) % MapModel.pagesOf(st.data.nodes);
+    };
+
+    /** Its place on the map, and its lines where it has them. */
+    function open(f) {
+      const c = of();
+      const place = (f.places || [])[0];
+      if (f.kind === "heavy_func" && place) {
+        c.picked = "";
+        return o.go(place.file, { line: place.line });
+      }
+      c.picked = c.picked === f.id ? "" : f.id;
+      c.accepting = "";
+      // Seen on the whole map, whatever place was open.
+      if (c.picked) o.go("", { page: MapModel.pageOf(o.state().data.nodes, unitsOf(f)[0] || "") });
+      o.redraw();
+    }
+
+    function row(c, f) {
+      const [what, wrong] = sayFinding(f);
+      const lone = f.kind === "heavy_func";
+      const isOpen = c.picked === f.id;
+      const said = [wrong, f.status === "new" && i18n("mu.new"), elsewhere(f) && i18n("mu.other_page")].filter(Boolean).join(" · ");
+      const cuts = (f.cut || []).filter((d) => d.at?.file);
+      const place = (p, text) => ({ tag: "button", cls: "mu-link mu-code-link", key: "at " + text, text, on: () => o.go(p.file, { line: p.line }) });
+      return {
+        cls: "mu-problem" + (f.level === "problem" ? " mu-bad" : ""), key: "f " + f.id, kids: [
+          {
+            cls: "mu-problem-row", kids: [
+              {
+                tag: "button", cls: "mu-problem-main", on: () => open(f), attrs: { "data-row": true, "aria-expanded": lone ? null : String(isOpen), title: at((f.places || [])[0]) || null },
+                kids: [
+                  { tag: "span", cls: "mu-cut", kids: [f.level === "problem" && { tag: "span", cls: "mu-pip", text: i18n("mu.problem") }, { tag: "span", text: what }] },
+                  { tag: "small", cls: "mu-cut", text: said },
+                ],
+              },
+              !accepted(f) && button("mu-quiet", "graph.check.accept", () => ((c.accepting = c.accepting === f.id ? "" : f.id), o.redraw(), host()?.querySelector(".mu-why")?.focus()), { attrs: { "aria-expanded": String(c.accepting === f.id) } }),
+              !accepted(f) && button("mu-btn", "graph.check.fix", () => ask(f, "graph.check.fix_prompt")),
+            ],
+          },
+          c.accepting === f.id && {
+            cls: "mu-accept", kids: [
+              { tag: "input", cls: "mu-why", attrs: { type: "text", "data-id": f.id, placeholder: i18n("graph.check.accept_why"), "aria-label": i18n("graph.check.accept_why") } },
+              button("mu-btn", "graph.check.accept_ok", () => save(f.id)),
+              button("mu-quiet", "mu.cancel", () => ((c.accepting = ""), o.redraw())),
+            ],
+          },
+          isOpen && {
+            cls: "mu-problem-more", kids: [
+              (f.circle || []).length > 0 && { tag: "p", key: "way", text: f.circle.map((id) => (rootAs(id) === "." ? i18n("map.root") : id)).join(" → ") },
+              ...cuts.map((d, i) => ({ tag: "p", key: "cut" + i, kids: [{ tag: "span", text: i18n("mu.cut", { from: rootAs(d.from), to: rootAs(d.to) }) + " " }, place(d.at, at(d.at))] })),
+              ...(f.places || []).map((p) => place(p, at(p))),
+              !accepted(f) && button("mu-btn", "graph.check.explain", () => ask(f, "graph.check.explain_prompt")),
+            ],
+          },
+        ],
+      };
+    }
+
+    /** @type {any} */ let problemsHost = null;
+    const host = () => problemsHost;
+    const save = (id) => void accept(id, host()?.querySelector(".mu-why")?.value.trim() || "");
+
+    /** The reason is typed: Enter keeps it, Escape leaves the finding as it was. */
+    function keys(ev) {
+      if (!ev.target?.matches?.(".mu-why") || ev.isComposing) return;
+      if (ev.key === "Enter") save(ev.target.dataset.id);
+      else if (ev.key === "Escape") {
+        ev.preventDefault();
+        ev.stopPropagation();
+        of().accepting = "";
+        o.redraw();
+        host()?.querySelector(".mu-problem-main")?.focus();
       }
     }
-    if ((report.fixed || []).length) {
-      const block = graphSection(parent, i18n("graph.check.group.fixed", { n: report.fixed.length }));
-      for (const k of report.fixed) graphEl(block, "graph-check-gone", k.subject);
-    }
 
-    const cover = graphSection(parent, i18n("graph.check.coverage"));
-    for (const lang of Object.keys(report.coverage || {}).sort()) {
-      const c = report.coverage[lang];
-      const inside = (c.linked || 0) + (c.unresolved || 0);
-      graphReadout(cover, lang, inside ? Math.floor((100 * (c.linked || 0)) / inside) + " %" : "—");
-    }
-    const unread = Object.keys(report.unread || {}).sort();
-    if (unread.length) graphEl(cover, "graph-check-note", i18n("graph.check.unread", { langs: unread.join(", ") }));
-  }
-
-  function renderGraphCriterion(parent, c) {
-    const row = graphEl(parent, "graph-criterion " + c.state);
-    if (c.state !== "unchecked") {
-      row.tabIndex = 0;
-      row.setAttribute("role", "button");
-      row.setAttribute("aria-pressed", String(qualityFilter === c.name));
-      const filter = () => {
-        qualityFilter = qualityFilter === c.name ? "" : c.name;
-        graphCheckPicked = "";
-        renderGraphSide();
-        markGraphFinding();
-      };
-      row.addEventListener("click", filter);
-      row.addEventListener("keydown", e => {
-        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); filter(); }
+    function drawProblems(into) {
+      const st = o.state();
+      const c = of(st);
+      const report = reportOf(c);
+      const all = found(st.at);
+      const meant = found(st.at, true);
+      const names = new Set([...(report?.categories || []).map((x) => x.name), ...all.map(categoryOf)]);
+      const chips = [...names].map((name) => ({ name, n: all.filter((f) => categoryOf(f) === name).length })).filter((x) => x.n || x.name === c.category);
+      const list = all.filter((f) => !c.category || categoryOf(f) === c.category);
+      // One that is open is in the list however far down it is.
+      const shown = list.filter((f, i) => i < c.shown || f.id === c.picked);
+      const mine = !st.at && (report?.categories || []).find((x) => x.name === c.category);
+      const chip = (name, text, n) => ({
+        tag: "button", cls: "mu-chip", key: "c " + name, on: () => (name ? pick(name) : c.category && pick(c.category)), attrs: { "aria-pressed": String(c.category === name) },
+        kids: [{ tag: "span", text }, { tag: "b", text: String(n) }],
       });
+      UI.draw(into, [
+        ...status(c),
+        report && { cls: "mu-chips", attrs: { role: "group", "aria-label": i18n("mu.filter") }, kids: [chip("", i18n("mu.all"), all.length), ...chips.map((x) => chip(x.name, nameOf(x.name), x.n))] },
+        mine && {
+          tag: "p", cls: "mu-note", key: "why", text: (typeof mine.score === "number" ? mark(mine.score) + " · " : "") + verdict(mine) + ". " + explain(mine, report)[0],
+        },
+        ...shown.map((f) => row(c, f)),
+        list.length > shown.length && { tag: "button", cls: "mu-link mu-rest", key: "rest", text: i18n("graph.check.more", { n: list.length - shown.length }), on: () => ((c.shown += 100), o.redraw()) },
+        // Not "everything is fine": only what was looked at is known.
+        report && !list.length && { tag: "p", cls: "mu-note", key: "none", text: i18n(mine?.state === "unchecked" ? "mu.none_unchecked" : "mu.none") },
+        meant.length > 0 && {
+          tag: "button", cls: "mu-more-info", key: "meant", attrs: { "aria-expanded": String(c.accepted) }, on: () => ((c.accepted = !c.accepted), o.redraw()),
+          kids: [{ tag: "span", cls: "mu-chev", icon: "chevron-right" }, { tag: "span", text: i18n("graph.check.group.accepted", { n: meant.length }) }],
+        },
+        ...(c.accepted ? meant.map((f) => row(c, f)) : []),
+      ]);
     }
-    graphEl(row, "graph-criterion-dot");
-    graphEl(row, "graph-criterion-name", i18n("graph.check.criterion." + c.name));
-    const said = [];
-    if (c.problems) said.push(i18n("graph.check.problems_n", { n: c.problems }));
-    if (c.hints) said.push(i18n("graph.check.hints_n", { n: c.hints }));
-    if (c.new) said.push(i18n("graph.check.new_n", { n: c.new }));
-    if (!said.length) said.push(i18n("graph.check.state." + c.state));
-    graphEl(row, "graph-criterion-state", said.join(" · "));
-  }
 
-  function renderGraphFinding(parent, f) {
-    const open = f.id === graphCheckPicked;
-    const row = document.createElement("button");
-    row.type = "button";
-    row.className = "graph-finding " + (f.level === "problem" ? "problem" : "hint") + (open ? " open" : "");
-    row.textContent = graphFindingText(f);
-    row.setAttribute("aria-expanded", open ? "true" : "false");
-    row.addEventListener("click", () => {
-      graphCheckPicked = open ? "" : f.id;
-      graphCheckAccepting = false;
-      // Seen on the whole map, whatever place was open.
-      if (graphCheckPicked) goToPlace("");
-      renderGraphSide();
-      markGraphFinding();
-    });
-    parent.appendChild(row);
-    if (!open) return;
-
-    const more = graphEl(parent, "graph-finding-more");
-    for (const line of graphFindingDetails(f)) graphEl(more, "graph-finding-line", line);
-    const acts = graphEl(more, "graph-finding-acts");
-    const place = (f.places || [])[0] || (f.cut || [])[0]?.at;
-    if (place?.file) graphCheckButton(acts, "files.open", () => workspaceFiles.preview(place.file, place.line));
-    graphCheckButton(acts, "graph.check.fix", () => askAboutGraphFinding(f, "graph.check.fix_prompt"));
-    graphCheckButton(acts, "graph.check.explain", () => askAboutGraphFinding(f, "graph.check.explain_prompt"));
-    if (f.status === "accepted") return;
-    if (!graphCheckAccepting) {
-      graphCheckButton(acts, "graph.check.accept", () => {
-        graphCheckAccepting = true;
-        renderGraphSide();
-      });
-      return;
-    }
-    const why = document.createElement("input");
-    why.className = "graph-finding-why";
-    why.placeholder = i18n("graph.check.accept_why");
-    why.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") void acceptGraphFinding(f, why.value.trim());
-    });
-    more.appendChild(why);
-    graphCheckButton(more, "graph.check.accept_ok", () => void acceptGraphFinding(f, why.value.trim()));
-    why.focus();
+    return {
+      due, count, marks, heavy, sayFinding, ask, keys,
+      drawState(into) {
+        problemsHost = into;
+        drawState(into);
+      },
+      drawProblems(into) {
+        problemsHost = into;
+        drawProblems(into);
+      },
+    };
   }
   // ---- the map of the project ------------------------------------------------
   //
   // A tab of the panel: the shape of the project, read from the code graph the
   // core keeps (index.graph). This file asks for it, keeps where the person is in
-  // it, and draws what is around the picture: the way back, the levels, what the
-  // index holds. Where things stand is 71-map-model.js, the picture 72-map-view.js.
+  // it, and draws what is around the picture: the way back, the search, the levels.
+  // Where things stand is 71-map-model.js, the picture 72-map-view.js, what is
+  // under it 73-map-under.js and 69-graph-check.js.
   //
   // Asked for when the tab is shown, after a turn and after edits are settled:
   // index.rebuild, which reads only what changed, then index.graph. One round at a
@@ -27688,7 +28889,9 @@
   // Web only: the editor has its own graph viewer.
 
   /** @type {any} */ let graphPane = null;
-  /** @type {any} */ let graphSideEl = null;
+  /** What is under the picture, and the project's check. @type {any} */
+  let mapUnder = null;
+  /** @type {any} */ let mapCheck = null;
   /** @type {any} */ let mapView = null;
   /** The parts around the picture. @type {any} */
   let mapUi = null;
@@ -27702,7 +28905,8 @@
   /**
    * What is known of a project's map, and where the person is in it.
    * @typedef {{data: any, at: string, level: number, page: any, note: "" | "reading" | "indexing" | "failed" | "done",
-   *   error: string, running: boolean, slow: boolean, again: boolean, outline: any, outlineSeq: number, symbol: number}} MapState
+   *   error: string, running: boolean, slow: boolean, again: boolean, print: string, outline: any, outlineSeq: number,
+   *   under?: any, check?: any}} MapState
    */
   /** @type {Map<string, MapState>} */
   const mapStates = new Map();
@@ -27714,8 +28918,8 @@
     let st = mapStates.get(projectId);
     if (!st) {
       st = {
-        data: null, at: "", level: 0, page: {}, note: "", error: "", running: false, slow: false, again: false,
-        outline: null, outlineSeq: 0, symbol: -1,
+        data: null, at: "", level: 0, page: {}, note: "", error: "", running: false, slow: false, again: false, print: "",
+        outline: null, outlineSeq: 0,
       };
       mapStates.set(projectId, st);
     }
@@ -27773,8 +28977,30 @@
     });
     const crumbs = UI.el("nav", "map-crumbs");
     const refresh = mapButton("map-icon", "reload", "graph.refresh", "graph.refresh_title", () => void refreshMap());
-    graphCheckBtn = mapButton("graph-tool", "", "graph.check.title", "graph.check.button_title", toggleGraphCheck);
-    bar.append(back, crumbs, graphCheckBtn, refresh);
+
+    // What the two below know of the map.
+    const about = {
+      state: mapState,
+      project: () => currentProjectId,
+      conn: (id) => {
+        const c = id ? connFor(id) : null;
+        return c && c.isOpen() ? c : null;
+      },
+      seen: (id) => id === currentProjectId && graphViewActive(),
+      isFile: isMapFile,
+      go: goToPlace,
+      drawMap,
+      redraw: () => {
+        markMap();
+        mapUnder.draw();
+      },
+      mark: (paths) => mapView.mark(paths, "found"),
+      tab: (id) => mapUnder.pick(id),
+      check: () => mapCheck,
+    };
+    mapCheck = createMapCheck(about);
+    mapUnder = createMapUnder(about);
+    bar.append(back, crumbs, mapUnder.find, refresh);
 
     const body = UI.el("div", "map-body");
     const stage = UI.el("div", "map-stage");
@@ -27799,14 +29025,15 @@
     line.append(hint, busy);
     const stale = UI.el("p", "map-stale");
     stale.setAttribute("role", "status");
-    graphSideEl = UI.el("aside", "graph-side");
-    low.append(line, stale, graphSideEl);
-    body.append(stage, low);
+    low.append(line, stale, mapUnder.root);
+    const split = UI.el("div", "map-split");
+    body.append(stage, split, low);
     pane.append(bar, body);
     mapUi = { back, crumbs, refresh, note, levels, less, level, more, files, hint, busy, stale, hot: null };
+    mapUi.split = mapSplit(split, body, low);
 
     mapView.on("open", (id, thing) => {
-      if (thing?.kind === "symbol") openMapSymbol(thing.symbol);
+      if (thing?.kind === "symbol") mapUnder.symbol(mapState().outline?.result?.symbols?.[thing.symbol]?.fqn || "");
       else goToPlace(id);
     });
     mapView.on("more", (side) => {
@@ -27828,6 +29055,33 @@
     });
     graphPane = pane;
     relabelGraphChrome();
+  }
+
+  /**
+   * The line between the picture and what is under it. The share is kept and not
+   * the height: in another window it is the same picture.
+   */
+  function mapSplit(node, body, low) {
+    const LEAST = 120;
+    const height = (el) => el.getBoundingClientRect().height / rootZoom();
+    const show = (share) => (share ? body.style.setProperty("--map-under", share + "%") : body.style.removeProperty("--map-under"));
+    show(Number(prefs.get("map.under", "0")) || 0);
+    node.setAttribute("data-i18n-aria-label", "mu.split");
+    return UI.grip(node, {
+      side: -1,
+      axis: "y",
+      get: () => height(low),
+      range: () => ({ min: Math.min(LEAST, height(body) / 2), max: Math.max(LEAST, height(body) - LEAST) }),
+      set: (px) => {
+        const share = Math.round((1000 * px) / (height(body) || 1)) / 10;
+        show(share);
+        prefs.set("map.under", String(share));
+      },
+      reset: () => {
+        show(0);
+        prefs.set("map.under", "0");
+      },
+    });
   }
 
   /** Escape goes one level up, unless something nearer to the person wants it. */
@@ -27855,7 +29109,7 @@
     mapUi.levels.setAttribute("aria-label", i18n("graph.levels_title"));
     mapView.relabel();
     drawMap();
-    renderGraphSide();
+    mapUnder.draw();
   }
 
   // ---- asking the core --------------------------------------------------------------
@@ -27919,6 +29173,23 @@
       if (st.note === "indexing" || st.note === "reading") st.note = "";
       if (seen()) drawMap();
     }
+    if (!seen() || mapEmpty(st) || st.error) return;
+    // An answer like the last one: a turn that changed no file asks for no check.
+    const print = printOf(st.data);
+    const changed = Boolean(st.print) && st.print !== print;
+    st.print = print;
+    mapCheck.due(changed);
+  }
+
+  /** What tells one state of the project's files from another. */
+  function printOf({ nodes, fileLinks, stats }) {
+    let sum = 0;
+    for (const n of nodes) {
+      if (n.other || n.group !== "file") continue;
+      const said = n.id + ":" + n.lines + ":" + n.bytes;
+      for (let i = 0; i < said.length; i++) sum = (sum * 31 + said.charCodeAt(i)) | 0;
+    }
+    return [nodes.length, fileLinks.length, stats.nodes, stats.edges, sum].join(" ");
   }
 
   /** @param {MapState} st @param {any} conn @param {string} projectId */
@@ -27943,8 +29214,8 @@
     }
     if (projectId !== currentProjectId || !graphViewActive()) return;
     drawMap();
-    renderGraphSide();
-    if (isMapFile(st)) void loadGraphOutline(st.at);
+    mapUnder.draw();
+    mapUnder.reread();
   }
 
   const mapEmpty = (st) => !st.data || !st.data.nodes.length;
@@ -27960,15 +29231,13 @@
     if (type !== "clearMessages" && type !== "ready") return;
     if (mapDrawn !== currentProjectId) showMap();
     else if (mapEmpty(mapState())) void refreshMap();
-    if (graphCheckOpen && !graphCheckReport() && currentProjectId && connFor(currentProjectId)?.isOpen()) {
-      void runGraphCheck();
-    }
   });
 
   /** The map of the project on screen, as it was left, and then as it is now. */
   function showMap() {
     drawMap();
-    renderGraphSide();
+    mapUnder.draw();
+    mapUi.split.refresh();
     void refreshMap();
   }
 
@@ -27979,30 +29248,30 @@
     st.at = at;
     // The page of the whole map is where the person comes back to.
     st.page = st.page.top ? { top: st.page.top } : {};
-    st.symbol = -1;
     st.outline = null;
     st.outlineSeq++;
   }
 
-  /** Go to a folder, a file, "." for the root's own files, "" for the whole map. */
-  function goToPlace(path) {
+  /**
+   * Go to a folder, a file, "." for the root's own files, "" for the whole map.
+   * `to` says what to open there ({line} or {fqn} of a file), or on which page
+   * of the whole map to look ({page}).
+   * @param {string} path @param {{line?: number, fqn?: string, page?: number}} [to]
+   */
+  function goToPlace(path, to) {
     const st = mapState();
     if (!st.data) return;
     const at = MapModel.placeOf(st.data.nodes, path);
-    if (at === st.at) return;
-    enterPlace(st, at);
+    const page = to?.page ?? MapModel.pageOf(st.data.nodes, at);
+    const turn = page >= 0 && page !== (st.page.top || 0) % MapModel.pagesOf(st.data.nodes);
+    const lines = to && at === path && (to.line || to.fqn) ? to : undefined;
+    if (at === st.at && !lines && !turn) return;
+    // The way back up leads to the page the place is on.
+    if (turn) st.page = { ...st.page, top: page };
+    if (at !== st.at) enterPlace(st, at);
+    mapUnder.enter(at, lines);
     drawMap();
-    renderGraphSide();
-    if (graphSideEl) graphSideEl.scrollTop = 0;
-    if (isMapFile(st)) void loadGraphOutline(at);
-  }
-
-  function openMapSymbol(i) {
-    const st = mapState();
-    st.symbol = st.symbol === i ? -1 : i;
-    if (graphCheckOpen) toggleGraphCheck();
-    else renderGraphSide();
-    graphSideEl.querySelector(".graph-sym.open")?.scrollIntoView({ block: "nearest" });
+    mapUnder.draw();
   }
 
   // ---- drawing ---------------------------------------------------------------------------
@@ -28016,7 +29285,7 @@
       level: st.level,
       page: st.page,
       fileLinks: st.data?.fileLinks,
-      inside: st.outline?.path === st.at ? st.outline.result?.symbols || [] : [],
+      inside: st.outline?.key === st.at ? st.outline.result?.symbols || [] : [],
     });
     if (!mapShowFiles) layout = { ...layout, files: MAP_NO_FILES };
     mapUi.layout = layout;
@@ -28025,7 +29294,8 @@
     drawMapBar();
     mapView.show(layout);
     drawMapHint();
-    markGraphFinding();
+    markMap();
+    mapView.mark(mapUnder.found(), "found");
   }
 
   function drawMapBar() {
@@ -28122,176 +29392,21 @@
       hint.replaceChildren(UI.el("code", "", mapName(thing)), " · " + mapFacts(thing));
       return;
     }
-    const { counts, hidden } = layout;
-    const said = [i18n("map.counts", counts)];
+    const { hidden } = layout;
+    // How many files there are stands once on the screen: in the project's state.
+    const said = [];
     if (hidden.folders || hidden.files) said.push(i18n("map.hidden", hidden));
     if (layout.web.length < layout.links.length) said.push(i18n("map.web_part", { n: layout.web.length, of: layout.links.length }));
     if (st.data.truncated) said.push(i18n("map.truncated"));
-    if (said.length === 1) said.push(i18n("map.press"));
+    if (!said.length) said.push(i18n("map.press"));
     hint.textContent = said.join(" · ");
     hint.title = hint.textContent;
   }
 
-  /** The finding picked in the project's state, on the picture. */
-  function markGraphFinding() {
-    if (!mapView) return;
-    const f = graphCheckPickedFinding();
-    const at = (id) => (id === "" ? "." : id);
-    const places = f ? ((f.units || []).length ? f.units : (f.places || []).map((p) => p.file)) : [];
-    const way = (f?.circle || []).map(at);
-    mapView.mark(way.length ? way : places.map(at), "finding", { way: way.length > 0 });
-  }
-
-  // ---- beside the picture ----------------------------------------------------------------
-
-  /** @param {string} path */
-  async function loadGraphOutline(path) {
-    const projectId = currentProjectId;
-    const conn = projectId ? connFor(projectId) : null;
-    if (!conn || !conn.isOpen()) return;
-    const st = mapState(projectId);
-    const seq = ++st.outlineSeq;
-    // Read again, the one that is there stays until the new one is.
-    if (st.outline?.path !== path) st.outline = { path, loading: true, error: "", result: null };
-    const open = st.outline.result?.symbols?.[st.symbol]?.fqn;
-    let next;
-    try {
-      next = { path, loading: false, error: "", result: (await conn.send("index.outline", { path })) || {} };
-    } catch (err) {
-      next = { path, loading: false, error: reasonOf(err), result: null };
-    }
-    if (seq !== st.outlineSeq) return;
-    st.outline = next;
-    // What was open stays open, wherever it stands now.
-    if (open) st.symbol = (next.result?.symbols || []).findIndex((s) => s.fqn === open);
-    if (projectId !== currentProjectId || !graphViewActive()) return;
-    drawMap();
-    renderGraphSide();
-  }
-
-  /** @param {any} parent @param {string} cls @param {string} text */
-  function graphEl(parent, cls, text) {
-    const el = document.createElement("div");
-    el.className = cls;
-    if (text !== undefined) el.textContent = text;
-    if (parent) parent.appendChild(el);
-    return el;
-  }
-
-  /** A label, a leader, a value — the shape a console gives a count. */
-  function graphReadout(parent, label, value, extraClass) {
-    const row = document.createElement("div");
-    row.className = "graph-ro" + (extraClass ? " " + extraClass : "");
-    const k = document.createElement("span");
-    k.className = "graph-ro-k";
-    k.textContent = label;
-    const dots = document.createElement("span");
-    dots.className = "graph-ro-dots";
-    const v = document.createElement("span");
-    v.className = "graph-ro-v";
-    v.textContent = String(value);
-    row.append(k, dots, v);
-    parent.appendChild(row);
-    return row;
-  }
-
-  function graphSection(parent, title) {
-    const block = document.createElement("section");
-    block.className = "graph-block";
-    graphEl(block, "graph-block-title", title);
-    parent.appendChild(block);
-    return block;
-  }
-
-  /** Drawn anew, the list stays where it was read, and the focus where it was. */
-  function renderGraphSide() {
-    if (!graphSideEl) return;
-    const top = graphSideEl.scrollTop;
-    const buttons = () => Array.from(graphSideEl.querySelectorAll("button"));
-    const at = buttons().indexOf(document.activeElement);
-    const text = at >= 0 ? document.activeElement.textContent : "";
-    graphSideEl.replaceChildren();
-    if (graphCheckOpen) renderGraphCheck(graphSideEl);
-    else if (mapState().data) mapState().at ? renderGraphSelection(graphSideEl) : renderGraphProject(graphSideEl);
-    graphSideEl.scrollTop = top;
-    const same = at >= 0 ? buttons()[at] : null;
-    if (same?.textContent === text) same.focus({ preventScroll: true });
-  }
-
-  /** What the index holds of the whole project. @param {any} parent */
-  function renderGraphProject(parent) {
-    const { data } = mapState();
-    const { stats } = data;
-    const tree = MapModel.treeOf(data.nodes);
-    const files = [...tree.files.values()].filter((f) => !f.other);
-    if (!tree.files.size) return;
-    // Folders with nothing of the index in them are on the map and not here.
-    const folders = new Set();
-    for (const f of files) for (let id = MapModel.parentOf(f.id); id && !folders.has(id); id = MapModel.parentOf(id)) folders.add(id);
-    const deep = [...folders].reduce((n, id) => Math.max(n, id.split("/").length), 0);
-    const index = graphSection(parent, i18n("graph.section.indexed"));
-    graphReadout(index, i18n("graph.ro.files"), stats.files || files.length);
-    graphReadout(index, i18n("graph.ro.folders"), folders.size);
-    graphReadout(index, i18n("graph.ro.symbols"), stats.nodes || 0);
-    graphReadout(index, i18n("graph.ro.functions"), stats.funcs || 0);
-    graphReadout(index, i18n("graph.ro.types"), stats.types || 0);
-    graphReadout(index, i18n("graph.ro.tests"), stats.tests || 0);
-    graphReadout(index, i18n("graph.ro.packages"), stats.packages || 0);
-    graphReadout(index, i18n("graph.ro.relations"), stats.edges || 0);
-    graphReadout(index, i18n("graph.ro.file_links"), data.fileLinks.length);
-    if (stats.embeddings) {
-      const missing = stats.missing_embeddings ? i18n("graph.ro.missing", { n: stats.missing_embeddings }) : "";
-      graphReadout(index, i18n("graph.ro.embeddings"), stats.embeddings + missing);
-    }
-    graphReadout(index, i18n("graph.ro.nesting"), i18n("graph.ro.levels_n", { n: deep }));
-
-    // The graph's own languages when it has them, the files' names otherwise.
-    const kinds = new Map(Object.entries(stats.langs && typeof stats.langs === "object" ? stats.langs : {}));
-    if (!kinds.size) {
-      for (const f of files) {
-        const ext = /[^.]\.([^.]+)$/.exec(f.name)?.[1].toLowerCase() || "—";
-        kinds.set(ext, (kinds.get(ext) || 0) + 1);
-      }
-    }
-    const sorted = [...kinds].sort((a, b) => b[1] - a[1]).slice(0, 10);
-    if (sorted.length) {
-      const block = graphSection(parent, i18n("graph.section.file_types"));
-      for (const [name, count] of sorted) graphReadout(block, name, count);
-    }
-
-    // The files everything else leans on.
-    const sums = new Map();
-    for (const l of data.fileLinks) {
-      if (l.source === l.target) continue;
-      for (const id of [l.source, l.target]) sums.set(id, (sums.get(id) || 0) + (Number(l.weight) || 1));
-    }
-    const hubs = [...sums].filter(([id]) => tree.files.has(id)).sort((a, b) => b[1] - a[1]).slice(0, 6);
-    if (hubs.length) {
-      const block = graphSection(parent, i18n("graph.section.most_connected"));
-      for (const [id, w] of hubs) graphNeighbourRow(block, id, w);
-    }
-  }
-
-  /** @param {any} parent @param {string} id @param {number} weight */
-  function graphNeighbourRow(parent, id, weight) {
-    const row = document.createElement("button");
-    row.type = "button";
-    row.className = "graph-link-row";
-    const name = document.createElement("span");
-    name.className = "graph-link-name";
-    name.textContent = id === "." ? i18n("map.root") : MapModel.lastOf(id);
-    const path = document.createElement("span");
-    path.className = "graph-link-path";
-    path.textContent = id === "." ? "" : id;
-    const w = document.createElement("span");
-    w.className = "graph-link-weight";
-    w.textContent = String(weight);
-    // Name and weight share the first row; the path runs under both.
-    row.append(name, w, path);
-    row.title = path.textContent;
-    row.addEventListener("click", () => goToPlace(id));
-    parent.appendChild(row);
-    return row;
+  /** The finding that is open in the project's state, or a category of them, on the picture. */
+  function markMap() {
+    const { paths, way } = mapCheck.marks();
+    mapView.mark(paths, "finding", { way });
   }
 
   /** What a symbol is, in words. @param {string} kind */
@@ -28299,114 +29414,6 @@
     const k = String(kind || "").toLowerCase();
     const known = ["func", "method", "struct", "interface", "type", "test", "const", "var", "element", "style"];
     return known.includes(k) ? i18n("map.kind." + k) : k;
-  }
-
-  /** What a symbol's web relation reads as, from the symbol's side. */
-  const GRAPH_LINK_LABELS = {
-    "styled_by:out": "graph.link.styled_by",
-    "styled_by:in": "graph.link.styles",
-    "uses:out": "graph.link.uses",
-    "uses:in": "graph.link.used_by",
-  };
-
-  /** @param {any} parent @param {any} link */
-  function graphSymbolLinkRow(parent, link) {
-    const row = document.createElement("button");
-    row.type = "button";
-    row.className = "graph-link-row";
-    const name = document.createElement("span");
-    name.className = "graph-link-name";
-    name.textContent = link.name || "";
-    const what = document.createElement("span");
-    what.className = "graph-link-weight";
-    const key = GRAPH_LINK_LABELS[link.relation + ":" + link.dir];
-    what.textContent = key ? i18n(key) : String(link.relation || "");
-    const path = document.createElement("span");
-    path.className = "graph-link-path";
-    path.textContent = (link.path || "") + (link.line ? ":" + link.line : "");
-    row.append(name, what, path);
-    row.title = path.textContent;
-    // The other end's file: the graph's own nodes are files.
-    if (link.path) row.addEventListener("click", () => goToPlace(link.path));
-    parent.appendChild(row);
-  }
-
-  /** @param {any} parent */
-  function renderGraphSelection(parent) {
-    const st = mapState();
-    const { data, at } = st;
-    const tree = MapModel.treeOf(data.nodes);
-    const file = tree.files.get(at);
-    const block = graphSection(parent, i18n(file ? "graph.section.file" : "graph.section.folder"));
-    graphEl(block, "graph-head-name", at === "." ? i18n("map.root") : MapModel.lastOf(at));
-    if (at !== ".") graphEl(block, "graph-head-path", at);
-    const symbols = file
-      ? data.symbols.get(at) || 0
-      : [...data.symbols].reduce((n, [id, k]) => n + (at === "." ? (id.includes("/") ? 0 : k) : MapModel.within(id, at) ? k : 0), 0);
-    if (file) {
-      if (typeof file.lines === "number") graphReadout(block, i18n("graph.ro.lines"), file.lines);
-      const ext = /[^.]\.([^.]+)$/.exec(file.name)?.[1];
-      if (ext) graphReadout(block, i18n("graph.ro.type"), ext.toLowerCase());
-    } else graphReadout(block, i18n("graph.ro.files"), mapFilesIn(at));
-    if (!file?.other) graphReadout(block, i18n("graph.ro.symbols"), symbols);
-    const l = MapModel.linksOf(data.nodes, data.folderLinks, data.fileLinks, at);
-    const sum = (list) => list.reduce((n, x) => n + x[1], 0);
-    if (file ? !file.other : data.folderLinks) {
-      graphReadout(block, i18n("graph.ro.links_out"), sum(l.out));
-      graphReadout(block, i18n("graph.ro.links_in"), sum(l.in));
-    }
-    if (file) graphCheckButton(block, "files.open", () => workspaceFiles.preview(at));
-
-    // For a file what is inside comes first: that is what it was opened for.
-    if (file) renderGraphFunctions(parent);
-    const both = new Map(l.in);
-    for (const [id, w] of l.out) both.set(id, (both.get(id) || 0) + w);
-    const near = [...both].sort((a, b) => b[1] - a[1]).slice(0, 10);
-    if (near.length) {
-      const nb = graphSection(parent, i18n("graph.section.wired_to"));
-      for (const [id, w] of near) graphNeighbourRow(nb, id, w);
-    }
-  }
-
-  /** @param {any} parent */
-  function renderGraphFunctions(parent) {
-    const st = mapState();
-    const fns = graphSection(parent, i18n("graph.section.inside"));
-    const say = (text) => graphEl(fns, "graph-empty", text);
-    if (!st.outline || st.outline.loading) return say(i18n("graph.reading_short"));
-    if (st.outline.error) return say(st.outline.error);
-    const res = st.outline.result || {};
-    const symbols = Array.isArray(res.symbols) ? res.symbols : [];
-    if (!symbols.length) return say(i18n(res.available ? "graph.no_symbols" : "graph.not_indexed"));
-    symbols.forEach((sym, i) => {
-      const open = st.symbol === i;
-      const row = UI.el("button", "graph-sym" + (open ? " open" : ""));
-      row.type = "button";
-      row.setAttribute("aria-expanded", String(open));
-      row.append(
-        UI.el("span", "graph-sym-kind", mapKind(sym.kind)),
-        UI.el("span", "graph-sym-name", sym.name || i18n("map.unnamed")),
-        UI.el("span", "graph-sym-lines", sym.line_start ? sym.line_start + "–" + sym.line_end : "")
-      );
-      row.title = (sym.fqn || sym.name || "") + " · " + i18n("graph.row.out_in", { out: sym.calls_out || 0, in: sym.calls_in || 0 });
-      row.addEventListener("click", () => {
-        st.symbol = open ? -1 : i;
-        renderGraphSide();
-      });
-      fns.appendChild(row);
-      if (!open) return;
-      // Which rules style this element, which elements this rule styles, what
-      // this function reaches: before the source.
-      for (const l of Array.isArray(sym.links) ? sym.links : []) graphSymbolLinkRow(fns, l);
-      if (!sym.preview) return say(i18n(sym.stale ? "map.symbol_stale" : "map.symbol_no_text"));
-      const pre = UI.el("pre", "graph-code");
-      pre.textContent = sym.preview; // source off the disk, never markup
-      fns.appendChild(pre);
-      if (sym.truncated) {
-        const whole = Number(sym.line_end) - Number(sym.line_start) + 1;
-        graphEl(fns, "graph-code-note", i18n("map.symbol_part", { n: sym.preview.split("\n").length, of: whole }));
-      }
-    });
   }
 
   // The map as a tab of the panel (44-panel.js).
@@ -28422,8 +29429,8 @@
     /** @param {{check?: boolean}} [args] check: the project's state beside the map */
     onShow(args) {
       if (args?.check) {
-        if (!graphCheckOpen) toggleGraphCheck();
-        else if (!graphCheckReport()) void runGraphCheck();
+        goToPlace("");
+        mapUnder.pick("state");
       }
       showMap();
     },
@@ -28974,11 +29981,6 @@
       desk.context();
       if (project !== currentProjectId) {
         project = currentProjectId;
-        qualityFilter = "";
-        graphCheckPicked = "";
-        graphCheckAccepting = false;
-        graphCheckUnfolded.clear();
-        if (graphCheckOpen && graphViewActive()) renderGraphSide();
         tabs.clear();
         desk.reset();
         clear();
@@ -29208,6 +30210,16 @@
       return row;
     }
 
+    /** A file's text by lines, its beginning when it is long. @param {any} conn @param {string} file */
+    async function readText(conn, file) {
+      const r = await conn.send("tool.call", { name: "read", input: { path: file, max_bytes: 262144 } });
+      const text = r.content.replace(/^<system-reminder>[\s\S]*?<\/system-reminder>\r?\n\r?\n/, "");
+      const binary = text.includes("\0") || (!r.truncated && text.includes("\ufffd"));
+      // read numbers each line; the gutter is the page's own.
+      const lines = binary ? [] : text.replace(/\r?\n$/, "").split(/\r?\n/).map((line) => line.replace(/^ *\d+: /, ""));
+      return { binary, lines, partial: Boolean(r.truncated), size: r.size };
+    }
+
     async function preview(file, lineNumber = 0) {
       const conn = composerConn();
       if (!conn) return;
@@ -29221,21 +30233,19 @@
       status.setAttribute("role", "status");
       view.append(status);
       try {
-        const r = await conn.send("tool.call", { name: "read", input: { path, max_bytes: 262144 } });
+        const r = await readText(conn, path);
         if (id !== request) return;
-        const text = r.content.replace(/^<system-reminder>[\s\S]*?<\/system-reminder>\r?\n\r?\n/, "");
-        if (text.includes("\0") || (!r.truncated && text.includes("\ufffd"))) {
+        if (r.binary) {
           status.textContent = i18n("files.binary");
           return;
         }
         const code = node("pre", "wf-code");
         code.tabIndex = 0;
-        // read numbers each line. Keep the gutter outside the selectable text.
-        const lines = text.replace(/\r?\n$/, "").split(/\r?\n/);
+        const { lines } = r;
         const lang = langFromPath(path);
-        for (const line of lines) code.append(sourceLine(line.replace(/^ *\d+: /, ""), lang));
+        for (const line of lines) code.append(sourceLine(line, lang));
         const foot = node("div", "wf-foot");
-        foot.append(node("small", "", r.truncated ? i18n("files.partial") :
+        foot.append(node("small", "", r.partial ? i18n("files.partial") :
           lang.toUpperCase() + "   ·   " + lines.length + " " + i18n("studio.lines") + "   ·   " + Math.ceil(r.size / 1024) + " KiB"),
           action("attach", i18n("files.attach"), () => {
             toRenderer({ type: "filesPicked", files: [attachmentRefFromPath(path)] });
@@ -29265,6 +30275,6 @@
         panel.open("files", { find: true });
       }
     });
-    return { sync, preview: open, quality: desk.quality, trust: desk.trust };
+    return { sync, preview: open, read: readText, line: sourceLine, quality: desk.quality, trust: desk.trust };
   })();
 })();

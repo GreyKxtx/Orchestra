@@ -226,7 +226,11 @@ export function loadBundle(opts = {}) {
 
   const sandbox = {
     console,
-    setTimeout,
+    // A long rest of the page does not keep the tests from ending.
+    setTimeout: (fn, ms, ...args) => {
+      const timer = setTimeout(fn, ms, ...args);
+      return ms > 9000 ? timer.unref() : timer;
+    },
     clearTimeout,
     setInterval,
     clearInterval,
