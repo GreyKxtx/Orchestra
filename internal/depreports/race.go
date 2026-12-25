@@ -18,6 +18,7 @@ type Race struct {
 	// Places are where the two touch the memory, "file:line" with the path the
 	// program was built with, which is a whole path of this computer. Several
 	// races between the same functions are one with more places, at most 50.
+	// There are none when the detector lost both stacks: all such races are one.
 	Places []string
 }
 
@@ -39,7 +40,7 @@ func GoRace(out []byte) []Race {
 	inside, access := false, false
 	function, before := "", ""
 	end := func() {
-		if len(report) > 0 {
+		if inside {
 			reports = append(reports, report)
 		}
 		report, inside, access = nil, false, false
@@ -91,9 +92,6 @@ func GoRace(out []byte) []Race {
 				names = append(names, f.function+"\x00"+path.Base(f.file))
 				places = append(places, f.file+":"+f.line)
 			}
-		}
-		if len(places) == 0 {
-			continue
 		}
 		slices.Sort(names)
 		sum := sha256.Sum256([]byte(strings.Join(names, "\x01")))

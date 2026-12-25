@@ -329,7 +329,6 @@ func TestGoRace_AFailedTestIsNoRace(t *testing.T) {
 		"--- FAIL: TestX (0.00s)\n    x_test.go:9: want 1\nFAIL\n",
 		"    x_test.go:9: the text WARNING: DATA RACE is not in the log\n",
 		"WARNING: DATA RACE\n", "==================\n==================\n",
-		"==================\nWARNING: DATA RACE\n",
 		"panic: x\n\ngoroutine 7 [running]:\nmain.f()\n\t/a/b.go:3 +0x1\n",
 	} {
 		if got := GoRace([]byte(out)); len(got) != 0 {
@@ -339,6 +338,21 @@ func TestGoRace_AFailedTestIsNoRace(t *testing.T) {
 	// One side whose stack is lost is still a race.
 	one := "==================\nWARNING: DATA RACE\nWrite at 0x1 by goroutine 8:\n  main.f()\n      /a/b.go:3 +0x1\n\nPrevious write at 0x1 by goroutine 7:\n  [failed to restore the stack]\n==================\n"
 	if got := GoRace([]byte(one)); len(got) != 1 || !reflect.DeepEqual(got[0].Places, []string{"/a/b.go:3"}) {
+		t.Errorf("%+v", got)
+	}
+}
+
+// The detector said there was a race, though it could not say where.
+func TestGoRace_WithoutPlacesIsSaid(t *testing.T) {
+	const lost = "  [failed to restore the stack]\n\n"
+	both := "==================\nWARNING: DATA RACE\nWrite at 0x1 by goroutine 8:\n" + lost + "Previous write at 0x1 by goroutine 7:\n" + lost + "==================\n"
+	for _, out := range []string{both, both + both, "==================\nWARNING: DATA RACE\n"} {
+		got := GoRace([]byte(out))
+		if len(got) != 1 || got[0].Print == "" || len(got[0].Places) != 0 {
+			t.Errorf("%q: %+v", out, got)
+		}
+	}
+	if got := GoRace([]byte(both + race(reads, writes, 14))); len(got) != 2 || got[0].Print == got[1].Print {
 		t.Errorf("%+v", got)
 	}
 }
