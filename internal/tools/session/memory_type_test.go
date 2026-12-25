@@ -14,7 +14,7 @@ import (
 func writeAndRead(t *testing.T, req MemoryWriteRequest) string {
 	t.Helper()
 	dir := t.TempDir()
-	c := NewClient(dir, func() string { return "" }, func() memory.Config { return memory.DefaultConfig() }, func() config.EmbedConfig { return config.EmbedConfig{} }, nil)
+	c := NewClient(dir, func() string { return "" }, func() memory.Config { return memory.DefaultConfig() }, func() (config.EmbedConfig, string) { return config.EmbedConfig{}, "" }, nil)
 	if _, err := c.MemoryWrite(context.Background(), req); err != nil {
 		t.Fatal(err)
 	}

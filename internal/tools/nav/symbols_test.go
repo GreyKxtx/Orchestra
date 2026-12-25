@@ -24,7 +24,7 @@ func (f Foo) Baz() {}
 		t.Fatalf("write failed: %v", err)
 	}
 
-	c := NewClient(root, nil, config.EmbedConfig{}, nil, func() *lsp.Manager { return nil })
+	c := NewClient(root, nil, embedAt(config.EmbedConfig{}), nil, func() *lsp.Manager { return nil })
 
 	resp, err := c.CodeSymbols(context.Background(), CodeSymbolsRequest{Path: "a.go"})
 	if err != nil {

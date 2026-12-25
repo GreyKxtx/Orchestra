@@ -221,7 +221,7 @@ func helped(t *testing.T, c *Core, id string, on func(string, any)) *agentLaunch
 	sess.Lock()
 	choice := sess.ModelChoice()
 	sess.Unlock()
-	view, err := c.pinned().forChat(context.Background(), choice, false)
+	view, err := c.pinned().forChat(context.Background(), chosenModel{choice: choice}, false)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1152,6 +1152,36 @@ func (s *Store) FindRelevantNodes(ctx context.Context, query string, limit int) 
 	return nodes, rows.Err()
 }
 
+// SearchWords is FindRelevantNodes with the paths, and with the share of the
+// query's words that a node's name has.
+func (s *Store) SearchWords(ctx context.Context, query string, limit int) ([]EmbeddedNode, error) {
+	nodes, err := s.FindRelevantNodes(ctx, query, limit)
+	if err != nil || len(nodes) == 0 {
+		return nil, err
+	}
+	words := tokenizeQuery(query)
+	defer s.readLock(ctx)()
+	hits := make([]EmbeddedNode, 0, len(nodes))
+	for _, n := range nodes {
+		var path string
+		err := s.q(ctx).QueryRowContext(ctx, "SELECT path FROM files WHERE id = ?", n.FileID).Scan(&path)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue // a refresh came between
+		}
+		if err != nil {
+			return nil, fmt.Errorf("search words: %w", err)
+		}
+		has, name := 0, strings.ToLower(n.FQN+" "+n.ShortName)
+		for _, w := range words {
+			if strings.Contains(name, w) {
+				has++
+			}
+		}
+		hits = append(hits, EmbeddedNode{Node: n, Path: path, Score: float32(has) / float32(len(words))})
+	}
+	return hits, nil
+}
+
 // FindNodeAtLine returns the innermost CKG node containing the given 1-based line
 // in the file identified by its CKG-canonical slash-relative path.
 // Returns (0, nil) when no node matches.

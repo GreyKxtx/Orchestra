@@ -11,16 +11,17 @@ type Client struct {
 	Root      string
 	sessionID func() string
 	memoryCfg func() memory.Config
-	embedCfg  func() config.EmbedConfig
+	embedCfg  func() (cfg config.EmbedConfig, held string)
 	ckgStore  func() *ckg.Store
 }
 
-// NewClient wires session tools.
+// NewClient wires session tools. embedCfg is the service that embeds; held says
+// why it may not be asked.
 func NewClient(
 	root string,
 	sessionID func() string,
 	memoryCfg func() memory.Config,
-	embedCfg func() config.EmbedConfig,
+	embedCfg func() (cfg config.EmbedConfig, held string),
 	ckgStore func() *ckg.Store,
 ) *Client {
 	return &Client{
@@ -48,9 +49,9 @@ func (c *Client) memCfg() memory.Config {
 	return cfg
 }
 
-func (c *Client) embedConfig() config.EmbedConfig {
+func (c *Client) embedConfig() (cfg config.EmbedConfig, held string) {
 	if c == nil || c.embedCfg == nil {
-		return config.EmbedConfig{}
+		return config.EmbedConfig{}, ""
 	}
 	return c.embedCfg()
 }

@@ -20,11 +20,11 @@ type EmbeddingItem struct {
 	ContentHash string
 }
 
-// EmbeddedNode is a search hit returned by SearchSimilar.
+// EmbeddedNode is a search hit returned by SearchSimilar and SearchWords.
 type EmbeddedNode struct {
 	Node  Node
 	Path  string
-	Score float32 // cosine similarity, [-1, 1]
+	Score float32 // cosine similarity, [-1, 1]; of SearchWords, the share of the words
 }
 
 // MissingEmbedding describes a node that has no embedding for the

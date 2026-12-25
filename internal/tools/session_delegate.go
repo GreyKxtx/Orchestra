@@ -20,7 +20,7 @@ func (r *Runner) sessionClientAt(ctx context.Context) *session.Client {
 		r.workspaceRoot,
 		t.SessionID,
 		t.MemoryConfig,
-		func() config.EmbedConfig { return r.embedCfg },
+		func() (config.EmbedConfig, string) { return r.embedFor(ctx) },
 		func() *ckg.Store {
 			r.ckgMu.RLock()
 			s := r.ckgStore

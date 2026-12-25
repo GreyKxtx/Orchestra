@@ -214,7 +214,7 @@ type sessionTurn struct {
 	// resolve: what the turn is to do, and how much of it by itself.
 	turnInput
 	access permission.Access
-	choice sessionfile.ModelChoice // the chat's own model, with what this message says of it
+	chosen chosenModel // the chat's own model, with what this message says of it
 
 	// claim and open: the session, and what the turn takes from it.
 	sess          *coresession.Session
@@ -286,8 +286,8 @@ func (t *sessionTurn) resolve(ctx context.Context) error {
 
 // chooseModel puts the config of the chat's model into c. It comes before the
 // message is read: whether images go along is the model's to say. The session is
-// not this turn's yet, so open looks at what it has again, and nothing that
-// takes time is done here: session.cancel would not end it (begin).
+// not this turn's yet, so chooseAgain looks at what it has once more, and nothing
+// that takes time is done here: session.cancel would not end it (begin).
 func (t *sessionTurn) chooseModel() error {
 	var has sessionfile.ModelChoice
 	if sess, err := t.c.sessions.GetOrLoad(t.c.workspaceRoot, t.params.SessionID); err == nil { // claim reports it
@@ -295,11 +295,23 @@ func (t *sessionTurn) chooseModel() error {
 		has = sess.ModelChoice()
 		sess.Unlock()
 	}
-	choice, err := t.c.chosenModel(has, t.params)
-	if err != nil {
+	var err error
+	if t.chosen, err = t.c.choose(has, t.params); err != nil {
 		return err
 	}
-	t.c, err = t.c.chatView(choice)
+	t.c = t.c.chatView(t.chosen)
+	return nil
+}
+
+// chooseAgain is chooseModel for a session that another turn had until claim, if
+// that turn left it another choice. Nobody else changes the choice now.
+func (t *sessionTurn) chooseAgain() (err error) {
+	t.sess.Lock()
+	has := t.sess.ModelChoice()
+	t.sess.Unlock()
+	if has != t.chosen.has {
+		t.chosen, err = t.c.choose(has, t.params)
+	}
 	return err
 }
 
@@ -315,14 +327,14 @@ func (t *sessionTurn) claim() (release func(), err error) {
 // idle ends that.
 func (t *sessionTurn) open(ctx context.Context) (idle func(), err error) {
 	sess := t.sess
+	if err := t.chooseAgain(); err != nil {
+		return nil, err
+	}
 	// Prevent concurrent turns on the same session.
 	sess.Lock()
 	defer sess.Unlock()
 	if sess.IsBusy() {
 		return nil, protocol.NewError(protocol.ExecFailed, "session is busy", map[string]any{"session_id": t.params.SessionID})
-	}
-	if t.choice, err = t.c.chosenModel(sess.ModelChoice(), t.params); err != nil {
-		return nil, err
 	}
 	// Snapshot history and todos for this turn (under lock).
 	t.history = sess.CopyHistory()
@@ -335,7 +347,7 @@ func (t *sessionTurn) open(ctx context.Context) (idle func(), err error) {
 	// What came before this message, for the auto-router: taken before the
 	// message itself joins the chat.
 	t.earlier = earlierExchange(sess.UIMessages())
-	sess.SetModelChoice(t.choice)
+	sess.SetModelChoice(t.chosen.choice)
 	// The session is this turn's alone now: a call an earlier one left running
 	// — its core died — runs no more.
 	sess.InterruptUnfinishedCalls()
@@ -492,7 +504,7 @@ func (t *sessionTurn) begin() (leave func(), err error) {
 	}
 	said := func(s *string) bool { return s != nil && strings.TrimSpace(*s) != "" }
 	named := said(t.params.Provider) || said(t.params.Model)
-	c, err := t.c.pinned().forChat(t.ctx, t.choice, named)
+	c, err := t.c.pinned().forChat(t.ctx, t.chosen, named)
 	if err != nil {
 		leave()
 		return nil, err
@@ -503,7 +515,7 @@ func (t *sessionTurn) begin() (leave func(), err error) {
 	}
 	t.c = c
 	t.turn = t.sess.Turn(t.c.tools)
-	t.turn.Begin(t.params.Apply, t.params.SessionID, memory.ConfigFrom(t.c.cfg.Memory))
+	t.turn.Begin(t.params.Apply, t.params.SessionID, memory.ConfigFrom(t.c.cfg.Memory), t.c.cfg.MayEmbed)
 	return leave, nil
 }
 

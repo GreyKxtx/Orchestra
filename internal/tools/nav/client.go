@@ -28,27 +28,35 @@ func (a CKGAccess) unavailable() error {
 type Client struct {
 	Root        string
 	ExcludeDirs []string
-	EmbedCfg    config.EmbedConfig
+	embedCfg    func() (cfg config.EmbedConfig, held string)
 	snapshot    func() (CKGAccess, func())
 	lsp         func() *lsp.Manager
 	staged      func(ctx context.Context) ([]ckg.StagedFile, func(string) ([]byte, bool))
 }
 
 // NewClient wires navigation tools. snapshot must return a read-locked CKG view.
+// embedCfg is the service that embeds; held says why it may not be asked.
 func NewClient(
 	root string,
 	exclude []string,
-	embedCfg config.EmbedConfig,
+	embedCfg func() (cfg config.EmbedConfig, held string),
 	snapshot func() (CKGAccess, func()),
 	lspFn func() *lsp.Manager,
 ) *Client {
 	return &Client{
 		Root:        root,
 		ExcludeDirs: append([]string(nil), exclude...),
-		EmbedCfg:    embedCfg,
+		embedCfg:    embedCfg,
 		snapshot:    snapshot,
 		lsp:         lspFn,
 	}
+}
+
+func (c *Client) embedConfig() (cfg config.EmbedConfig, held string) {
+	if c == nil || c.embedCfg == nil {
+		return config.EmbedConfig{}, ""
+	}
+	return c.embedCfg()
 }
 
 func (c *Client) withCKG(fn func(CKGAccess) error) error {
