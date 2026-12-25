@@ -63,6 +63,7 @@ func TestOnePlaceIsOneFinding(t *testing.T) {
 		{"rows by what is asked", inGo("example.com/pg", "func f(db *pg.Conn) {\n\trows, _ := db.Query(ctx, `\n\tselect a from b`)\n\tfor rows.Next() {\n\t}\n}"), []string{"swallowed db.Query"}},
 		{"something else called rows", map[string]string{"go.mod": "module example.com/a\n", "a.go": "package a\n\nimport \"example.com/a/index\"\n\nfunc f(x *index.Index) {\n\trows, _ := x.Query(\"a\")\n\tdefer rows.Close()\n\tfor rows.Next() {\n\t}\n}\n",
 			"index/index.go": "package index\n\ntype Index struct{}\n\nfunc (x *Index) Query(a string) (*Rows, bool) { return nil, false }\n"}, []string{}},
+		{"a field called so", inGo("database/sql example.com/index", "type S struct {\n\tx  *index.Index\n\tdb *sql.DB\n}\nfunc (s *S) f() {\n\trows, _ := s.x.Query(\"a\")\n\tfor rows.Next() {\n\t}\n}"), []string{}},
 		{"rows of a query that is not in sight", inGo("database/sql", "type DB struct{ *sql.DB }\nfunc f(db *DB) {\n\trows, _ := db.Query(\"a\")\n\tfor rows.Next() {\n\t}\n}"), []string{"swallowed db.Query"}},
 		{"an answer of the project's own client", inGo("net/http", "type C struct{}\nfunc (c *C) Do(r *http.Request) (*http.Response, error) { return nil, failed }\nfunc f(c *C) int {\n\treq, err := http.NewRequest(\"GET\", \"a\", nil)\n\tuse(err)\n\tresp, _ := c.Do(req)\n\treturn resp.StatusCode\n}"),
 			[]string{"swallowed c.Do"}},

@@ -38,14 +38,15 @@ type codeFile struct {
 	f  *rules.File
 	g  *goCode // nil for a script, and for a Go file that cannot be parsed
 	ok bool
-	// taken are the places the checks before one have, by its name.
-	taken map[string]map[place]bool
+	// taken are the places the checks before one have and which of them, by its
+	// name.
+	taken map[string]map[place]string
 }
 
 type place struct{ line, at int }
 
 func codeFileOf(f *rules.File) *codeFile {
-	c := &codeFile{f: f, ok: !f.Test, taken: map[string]map[place]bool{}}
+	c := &codeFile{f: f, ok: !f.Test, taken: map[string]map[place]string{}}
 	if c.ok && f.Language == "go" {
 		c.g, c.ok = goCodeOf(f)
 	}
@@ -61,7 +62,7 @@ func (c *codeFile) free(sub string, faults []fault) []fault {
 	}
 	taken := c.taken[sub]
 	if taken == nil {
-		taken = map[place]bool{}
+		taken = map[place]string{}
 		c.taken[sub] = taken
 		for _, o := range placeOwners {
 			if o.sub == sub {
@@ -72,13 +73,21 @@ func (c *codeFile) free(sub string, faults []fault) []fault {
 			}
 			for _, t := range o.faults(c) {
 				for _, at := range t.at {
-					taken[place{t.Line, at}] = true
+					if at := (place{t.Line, at}); taken[at] == "" {
+						taken[at] = o.sub
+					}
 				}
 			}
 		}
 	}
 	return slices.DeleteFunc(slices.Clone(faults), func(t fault) bool {
-		return slices.ContainsFunc(t.at, func(at int) bool { return taken[place{t.Line, at}] })
+		for _, at := range t.at {
+			if owner := taken[place{t.Line, at}]; owner != "" {
+				c.f.LeavesTo(owner)
+				return true
+			}
+		}
+		return false
 	})
 }
 

@@ -45,6 +45,10 @@ func TestErrorsUnclosed_AnswersAndRows(t *testing.T) {
 		{"rows by their name alone", inGo("", `func f(x X) { rows, ok := x.Query("a"); use(ok); for rows.Next() {} }`), nil},
 		{"another declaration", inGo("database/sql", `func (x *X) Query(a string) (*Rows, bool) { return nil, false }; func f(x *X) { rows, ok := x.Query("a"); use(ok); for rows.Next() {} }`), nil},
 		{"of another package", inGo("database/sql example.com/index", `func f(x *index.Index) { rows, ok := x.Query("a"); use(ok); for rows.Next() {} }`), nil},
+		{"a field of another package's type", inGo("database/sql example.com/index", `type S struct { x *index.Index; db *sql.DB }; func (s *S) f() { rows, ok := s.x.Query("a"); use(ok); for rows.Next() {} }`), nil},
+		{"a field in a field", inGo("database/sql example.com/index", `type T struct { x index.Index }; type S struct { in *T; db *sql.DB }; func f(s S) { rows, ok := s.in.x.Query("a"); use(ok); for rows.Next() {} }`), nil},
+		{"a field of a type declared here", inGo("database/sql", `type X struct { db *sql.DB }; func (x *X) Query(a string) (*Rows, bool) { return nil, false }; type S struct { x *X }; func (s *S) f() { rows, ok := s.x.Query("a"); use(ok); for rows.Next() {} }`), nil},
+		{"a field that is the database", inGo("database/sql", `type S struct { n int; db *sql.DB }; func (s *S) f() { rows, err := s.db.Query(q); use(err); for rows.Next() {} }`), []string{"unclosed s.db.Query rows"}},
 		{"a field of a file with a database", inGo("database/sql", `func (s *S) f() { rows, err := s.db.Query(q); use(err); for rows.Next() {} }`), []string{"unclosed s.db.Query rows"}},
 		{"a query of another kind", inGo("net/url", `func f(u U) { q, _ := u.Query("a"); use(q.Len()) }`), nil},
 	})

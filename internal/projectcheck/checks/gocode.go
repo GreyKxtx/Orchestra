@@ -23,6 +23,7 @@ type goCode struct {
 	// What was found out once is not again, whichever check asked first.
 	declared []*goFunc
 	methods  map[string]*ast.FuncType // by "Type.Method"
+	fields   map[string]ast.Expr      // the types of those of structs, by "Type.field"
 	opened   map[*goFunc]*unclosedFunc
 	errors   *swallowedFact
 }
@@ -132,6 +133,34 @@ func (g *goCode) method(name string) *ast.FuncType {
 		}
 	}
 	return g.methods[name]
+}
+
+// fieldOf is the type of a field of a struct declared at the top of this file,
+// nil for any other. What a struct is in for another is not looked into.
+func (g *goCode) fieldOf(of, name string) ast.Expr {
+	if g.fields == nil {
+		g.fields = map[string]ast.Expr{}
+		for _, d := range g.file.Decls {
+			types, ok := d.(*ast.GenDecl)
+			if !ok {
+				continue
+			}
+			for _, s := range types.Specs {
+				t, ok := s.(*ast.TypeSpec)
+				if !ok {
+					continue
+				}
+				if st, ok := t.Type.(*ast.StructType); ok && st.Fields != nil {
+					for _, field := range st.Fields.List {
+						for _, n := range field.Names {
+							g.fields[t.Name.Name+"."+n.Name] = field.Type
+						}
+					}
+				}
+			}
+		}
+	}
+	return g.fields[of+"."+name]
 }
 
 func (fn *goFunc) declares(names ...*ast.Ident) {

@@ -494,6 +494,7 @@ func TestFile_RunsAreTheChecksOfThisRun(t *testing.T) {
 	const asks, asked = "errors.no_timeout", "errors.unclosed"
 	leaves := Check{Sub: asks, Rev: 1, On: true, File: func(f *File) []Hit {
 		if f.Runs(asked) {
+			f.LeavesTo(asked)
 			return nil
 		}
 		return everyFile(f)
@@ -531,6 +532,88 @@ func TestFile_RunsAreTheChecksOfThisRun(t *testing.T) {
 	p, _ := projectOf(files)
 	if got, err := RunOnly(context.Background(), p, leaves); err != nil || seenBy(got[0].Outcome) != "a.go b.ts" {
 		t.Errorf("alone: %+v, %v", got, err)
+	}
+}
+
+// What was left to a check that did not get through nobody found: the one that
+// left it must not look as if it had seen all.
+func TestRun_WhatWasLeftToAFailedCheckIsSaid(t *testing.T) {
+	const asker = "errors.no_timeout"
+	asks := func(owner string) Check {
+		return Check{Sub: asker, Rev: 1, On: true, Langs: []string{"go"}, File: func(f *File) []Hit {
+			if f.Runs(owner) {
+				f.LeavesTo(owner)
+				return nil
+			}
+			return everyFile(f)
+		}}
+	}
+	files := map[string]string{"a.go": "package a\n", "b.go": "package a\n", "c.go": "package a\n", "d.go": "package a\n"}
+	trouble := func(do func(f *File)) func(*File) []Hit {
+		return func(f *File) []Hit {
+			if f.Path == "c.go" {
+				do(f)
+			}
+			return everyFile(f)
+		}
+	}
+	panics := trouble(func(*File) { panic("x") })
+	slow := trouble(func(f *File) {
+		f.until = time.Now().Add(-time.Second)
+		f.Checkpoint()
+	})
+	for _, c := range []struct {
+		name, owner string
+		file        func(*File) []Hit
+		join        *Join
+		found       string
+		doubt       []string // the files the asker says nothing sure of
+	}{
+		{"all is well", "errors.unclosed", everyFile, nil, "", nil},
+		{"one after it falls in the third file", "errors.unclosed", panics, nil, "d.go", []string{"a.go", "b.go", "c.go", "d.go"}},
+		{"one before it falls in the third file", "errors.swallowed", panics, nil, "c.go d.go", []string{"a.go", "b.go", "c.go", "d.go"}},
+		{"one after it is too slow with the third file", "errors.unclosed", slow, nil, "", []string{"c.go"}},
+		{"one before it is too slow with the third file", "errors.swallowed", slow, nil, "", []string{"c.go"}},
+		{"one that falls when it has all files", "errors.swallowed", nil, &Join{
+			Collect: func(*File) any { return nil }, Done: func(*Project, []Got) Outcome { panic("x") },
+		}, "", []string{"a.go", "b.go", "c.go", "d.go"}},
+	} {
+		owner := Check{Sub: c.owner, Rev: 1, On: true, Langs: []string{"go"}, File: c.file, Join: c.join}
+		p, _ := projectOf(files)
+		r := newRegistry()
+		r.register(asks(c.owner))
+		r.register(owner)
+		both, at := []Check{asks(c.owner), owner}, 0
+		if c.owner < "errors.unclosed" { // as in the catalogue
+			both, at = []Check{owner, asks(c.owner)}, 1
+		}
+		only, err := RunOnly(context.Background(), p, both...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, o := range []Outcome{resultsOf(t, r, p)[asker].Outcome, only[at].Outcome} {
+			if o.State != StateDone || seenBy(o) != c.found || !slices.Equal(o.Unseen, c.doubt) || strings.Contains(o.Partial, c.owner) != (c.doubt != nil) {
+				t.Errorf("%s: %s, found %q, unseen %q, partial %q", c.name, o.State, seenBy(o), o.Unseen, o.Partial)
+			}
+		}
+	}
+}
+
+// The order the two come in changes nothing.
+func TestFileFindings_WhoeverLeansOnAFailedCheckDidNotRun(t *testing.T) {
+	for _, owner := range []string{"errors.swallowed", "errors.unclosed"} {
+		asks := Check{Sub: "errors.no_timeout", File: func(f *File) []Hit {
+			if f.Runs(owner) {
+				f.LeavesTo(owner)
+				return nil
+			}
+			return everyFile(f)
+		}}
+		r := registryOf(asks, Check{Sub: owner, File: func(*File) []Hit { panic("x") }}, Check{Sub: "clean.stubs", File: everyFile})
+		found, ran := r.fileFindings(context.Background(), "a.go", "go", []byte("package a\n"), usual)
+		if len(found) != 1 || !reflect.DeepEqual(ran, map[string]int{"clean.stubs": 1}) {
+			t.Errorf("%s: %+v, ran %v", owner, found, ran)
+		}
 	}
 }
 

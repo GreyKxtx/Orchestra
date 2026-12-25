@@ -304,16 +304,14 @@ func (u *unclosedFunc) asksDatabase(g *goCode, fn *goFunc, fun *ast.SelectorExpr
 	if u.types == nil {
 		u.types, u.foreign = swallowedTypes(g, fn), unclosedForeign(g, fn)
 	}
-	on := goCodePath(fun.X)
-	if t := u.types[on]; t != "" {
-		if d := g.method(t + "." + fun.Sel.Name); d != nil {
-			return unclosedGivesRows(d)
-		}
+	own, of := u.typeOf(g, fn, goCodePath(fun.X))
+	if d := g.method(own + "." + fun.Sel.Name); d != nil {
+		return unclosedGivesRows(d)
 	}
 	if slices.ContainsFunc(call.Args, unclosedIsSQL) {
 		return true
 	}
-	if of := u.foreign[on]; of != "" {
+	if of != "" {
 		return of == unclosedSQL
 	}
 	for _, of := range g.packages {
@@ -322,6 +320,28 @@ func (u *unclosedFunc) asksDatabase(g *goCode, fn *goFunc, fun *ast.SelectorExpr
 		}
 	}
 	return false
+}
+
+// typeOf is the type of a name and the fields after it, as far as the file
+// writes them out: own is one of this package, or of is the package it is of.
+func (u *unclosedFunc) typeOf(g *goCode, fn *goFunc, name string) (own, of string) {
+	parts := strings.Split(name, ".")
+	own, of = u.types[parts[0]], u.foreign[parts[0]]
+	for _, part := range parts[1:] {
+		if own == "" {
+			return "", "" // what is in another package is not here
+		}
+		t := g.fieldOf(own, part)
+		if t == nil {
+			return "", ""
+		}
+		if p, ok := t.(*ast.StarExpr); ok {
+			t = p.X
+		}
+		own = goCodeTypeName(t)
+		of, _ = g.member(&goFunc{}, t)
+	}
+	return own, of
 }
 
 const unclosedSQL = "database/sql"
