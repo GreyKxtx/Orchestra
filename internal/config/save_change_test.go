@@ -371,6 +371,8 @@ func TestEditYAML_AnyChangeInAnyStyle(t *testing.T) {
 		"{project_root: ., llm: {model: \"m\", api_base: x}, agents: [{name: a, tools: [read, 'grep']}], exclude_dirs: [\n a, # one\n b\n]}\n",
 		"exclude_dirs: [\n  a,   # one\n  b\n]\nllm:\n  extra: >-\n    folded\n    text\n  model: \"a # b\"\nagents:\n  -\n    name: a\n    tools:\n    - read # r\n    - grep\n  - {name: b, base: ask}\nmcp:\n  servers: [\n{name: s, command: [x]}\n]\nui: {}\nweb:   # none\nüñí: \"ключ\" # é\n",
 		"# only\n",
+		"web: 1\nagents:\n  - name: a\n    system_prompt: |\n      one\n      two",
+		"new: |+\n  kept\n\n\n",
 		"---\nllm: ~\nagents:\n- system_prompt: 'it''s'\n  name: a\n...\n",
 	}
 	keys := []string{"llm", "exclude_dirs", "agents", "ui", "web", "mcp", "new", "üñí"}

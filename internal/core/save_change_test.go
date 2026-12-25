@@ -309,3 +309,88 @@ func TestSave_KeepingOneThingTriedLeavesTheOther(t *testing.T) {
 		t.Fatalf("got:\n%s", got)
 	}
 }
+
+// The person confirms key, provider and address together, over a file edited
+// by hand that does not load: the key does not end up beside another address.
+func TestSave_ATypedKeyIsStoredWithTheConfirmedAddress(t *testing.T) {
+	const confirmed = "http://127.0.0.1:9/v1"
+	for name, hand := range map[string][2]string{
+		"address":  {confirmed, "http://other.example/v1"},
+		"provider": {"provider: vllm", "provider: another"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, path := coreOver(t, "", map[string]string{".orchestra.yml": sharedConfig})
+			put(t, path, strings.Replace(sharedConfig, hand[0], hand[1], 1)+"apply:\n  output: nowhere\n")
+			configure(t, c, true, RuntimeConfigureLLMParams{Provider: "vllm", APIBase: confirmed, APIKey: "made-up-key"})
+			put(t, path, strings.Replace(text(t, path), "nowhere", "patch", 1))
+			c.RefreshConfigIfChanged()
+			cfg := c.pinned().cfg
+			if cfg.Apply.Output != "patch" || cfg.LLM.APIBase != confirmed || cfg.LLM.Provider != "vllm" || cfg.LLM.APIKey != "made-up-key" {
+				t.Fatalf("in effect: %s %s\n%s", cfg.LLM.Provider, cfg.LLM.APIBase, text(t, path))
+			}
+		})
+	}
+}
+
+// The other way round: the new address does not get a key somebody wrote into
+// the file for another one.
+func TestSave_ANewAddressDoesNotGetAKeyWrittenByHand(t *testing.T) {
+	c, path := coreOver(t, "", map[string]string{".orchestra.yml": sharedConfig, config.EnvFileName: "THEIR_KEY=made-up-key\n"})
+	put(t, path, strings.Replace(sharedConfig, "http://127.0.0.1:9/v1", "http://other.example/v1\n  api_key: ${THEIR_KEY}", 1)+"apply:\n  output: nowhere\n")
+	configure(t, c, true, RuntimeConfigureLLMParams{Provider: "vllm", APIBase: "http://127.0.0.1:8/v1"})
+	put(t, path, strings.Replace(text(t, path), "nowhere", "patch", 1))
+	c.RefreshConfigIfChanged()
+	if cfg := c.pinned().cfg; cfg.Apply.Output != "patch" || cfg.LLM.APIBase != "http://127.0.0.1:8/v1" || cfg.LLM.APIKey != "" {
+		t.Fatalf("in effect: %s, a key: %v\n%s", cfg.LLM.APIBase, cfg.LLM.APIKey != "", text(t, path))
+	}
+}
+
+// A change that could not be kept is refused before it takes effect.
+func TestSave_AModelTheOverlaySetsIsRefused(t *testing.T) {
+	c, path := coreOver(t, "", map[string]string{".orchestra.yml": sharedConfig, config.LocalOverlayName: "llm: {model: mine}\n"})
+	_, err := c.RuntimeSetModel(context.Background(), RuntimeSetModelParams{Model: "m2"})
+	if err == nil || !strings.Contains(err.Error(), config.LocalOverlayName) {
+		t.Fatalf("err = %v", err)
+	}
+	if got := c.pinned().cfg.LLM.Model; got != "mine" || text(t, path) != sharedConfig {
+		t.Fatalf("in effect: %s", got)
+	}
+	keep := false
+	if _, err := c.RuntimeSetModel(context.Background(), RuntimeSetModelParams{Model: "m2", Persist: &keep}); err != nil {
+		t.Fatalf("for now: %v", err)
+	}
+}
+
+// Another process saves while ours waits for the lock: its change is taken up.
+func TestSave_WhatCameWhileItWaitedIsTakenUp(t *testing.T) {
+	c, path := coreOver(t, "", map[string]string{".orchestra.yml": sharedConfig})
+	put(t, path+".lock", "another process")
+	if err := os.Chtimes(path+".lock", time.Now(), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		done <- func() error {
+			e, err := c.editConfig(context.Background())
+			if err != nil {
+				return err
+			}
+			defer e.done()
+			e.cfg.UI.Theme = "x"
+			_, err = e.commit(true)
+			return err
+		}()
+	}()
+	time.Sleep(500 * time.Millisecond)
+	put(t, path, sharedConfig+"web:\n  fetch_timeout_s: 77\n")
+	if err := os.Remove(path + ".lock"); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	c.RefreshConfigIfChanged()
+	if cfg := c.pinned().cfg; cfg.Web.FetchTimeoutS != 77 || cfg.UI.Theme != "x" {
+		t.Fatalf("in effect: %d %q\n%s", cfg.Web.FetchTimeoutS, cfg.UI.Theme, text(t, path))
+	}
+}

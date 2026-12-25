@@ -1,12 +1,15 @@
 package config
 
 import (
+	"bytes"
 	"fmt"
 	"maps"
+	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
+	"time"
 
 	llmpkg "github.com/orchestra/orchestra/llm"
 	"gopkg.in/yaml.v3"
@@ -19,7 +22,9 @@ type saveForm struct {
 	path   string
 	values map[string]any
 	// keys are the API keys themselves, by field: values has the ${NAME}.
-	keys      map[string]string
+	keys map[string]string
+	// homes is the provider and the address each of them goes to.
+	homes     map[string]string
 	untrusted [][]string
 	mcpJSON   map[string]bool
 }
@@ -139,7 +144,7 @@ func (f *saveForm) touchedBy(next *saveForm) (units, rest [][]yamlStep) {
 // with is f with the blocks at paths as they are in from.
 func (f *saveForm) with(paths [][]yamlStep, from *saveForm) *saveForm {
 	out := *f
-	out.values, out.keys = cloneMap(f.values), maps.Clone(f.keys)
+	out.values, out.keys, out.homes = cloneMap(f.values), maps.Clone(f.keys), maps.Clone(f.homes)
 	for _, path := range paths {
 		v, there := lookupPath(from.values, path)
 		var plain []string
@@ -177,9 +182,10 @@ func (f *saveForm) with(paths [][]yamlStep, from *saveForm) *saveForm {
 					continue
 				}
 				if key, ok := from.keys[field]; ok {
-					out.keys[field] = key
+					out.keys[field], out.homes[field] = key, from.homes[field]
 				} else {
 					delete(out.keys, field)
+					delete(out.homes, field)
 				}
 			}
 		}
@@ -191,11 +197,14 @@ func (f *saveForm) with(paths [][]yamlStep, from *saveForm) *saveForm {
 func (c *ProjectConfig) form(path string) (*saveForm, error) {
 	out := *c
 	out.Providers = maps.Clone(c.Providers) // another turn may be reading them
-	f := &saveForm{path: path, keys: map[string]string{}, untrusted: slices.Clone(c.untrustedLeaves), mcpJSON: c.mcpJSONNames}
+	f := &saveForm{path: path, keys: map[string]string{}, homes: map[string]string{}, untrusted: slices.Clone(c.untrustedLeaves), mcpJSON: c.mcpJSONNames}
+	out.ownEndpoint = nil // what a block borrows depends on trust, its place does not
 	_ = out.eachKeyField(func(k keyField) error {
 		f.keys[k.name] = *k.value
+		f.homes[k.name] = strings.ToLower(strings.TrimSpace(k.provider)) + " " + k.base
 		return nil
 	})
+	out.ownEndpoint = c.ownEndpoint
 	// A credential Load finds again by itself is not the project's to write:
 	// a key of the user's own files, the auth block of the provider llm names.
 	if out.LLM.Auth != nil && reflect.DeepEqual(out.LLM.Auth, out.entryAuth()) {
@@ -269,4 +278,22 @@ func (c *ProjectConfig) entryAuth() *llmpkg.AuthConfig {
 // samePlace reports whether two paths name one config file.
 func samePlace(a, b string) bool {
 	return filepath.Base(a) == filepath.Base(b) && sameRootPath(workspaceKey(a), workspaceKey(b))
+}
+
+// SavedAt is the time of the file as the last save left it. ok is false when
+// that save went into a file with something in it c was not loaded with: what
+// was written there is still to be read.
+func (c *ProjectConfig) SavedAt() (at time.Time, ok bool) { return c.savedAt, !c.savedAt.IsZero() }
+
+// noteSaved keeps what SavedAt says. The file's lock is held: a save of another
+// process is before or after, never between.
+func (c *ProjectConfig) noteSaved(path string, existing, data []byte, whole bool) {
+	c.savedAt = time.Time{}
+	if !whole && existing != nil && c.fileText != nil && !bytes.Equal(existing, c.fileText) {
+		return
+	}
+	c.fileText = data
+	if st, err := os.Stat(path); err == nil {
+		c.savedAt = st.ModTime()
+	}
 }

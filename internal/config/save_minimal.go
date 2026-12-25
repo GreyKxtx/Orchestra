@@ -5,10 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
-	"reflect"
 	"slices"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
@@ -60,7 +61,126 @@ func planSave(path string, existing []byte, cfg *ProjectConfig) ([]byte, error) 
 	if err != nil {
 		return nil, err
 	}
-	return putChange(path, existing, cfg.startOf(next), next)
+	was := cfg.startOf(next)
+	data, err := putChange(path, existing, was, next, nil)
+	if err != nil {
+		return nil, err
+	}
+	fields := keysAtStake(was, next)
+	if len(fields) == 0 {
+		return data, nil
+	}
+	// A key goes to the provider and the address beside it, so the three are
+	// one unit. Where somebody changed another part of it meanwhile, all of it
+	// is written as it was confirmed.
+	apart, seen := unitsApart(path, existing, data, was, next, fields)
+	if len(apart) == 0 {
+		return data, nil
+	}
+	if data, err = putChange(path, existing, was, next, apart); err != nil || !seen {
+		return data, err
+	}
+	after, err := formOf(path, data)
+	if err != nil {
+		return nil, err
+	}
+	for _, field := range fields {
+		if next.writesKey(field) && after.homes[field] != next.homes[field] {
+			return nil, elsewhere(path, field)
+		}
+	}
+	return data, nil
+}
+
+// writesKey reports whether the field's key is in the project's file, itself
+// or as ${NAME}, and not another file's.
+func (f *saveForm) writesKey(field string) bool {
+	v, _ := getPath(f.values, keyPath(field))
+	return v != nil && v != ""
+}
+
+// keysAtStake are the key fields a change gives another key, provider or
+// address.
+func keysAtStake(was, next *saveForm) []string {
+	var out []string
+	for _, field := range sortedStrings(next.keys) {
+		before, _ := getPath(was.values, keyPath(field))
+		after, _ := getPath(next.values, keyPath(field))
+		typed := next.writesKey(field) && (next.keys[field] != was.keys[field] || !sameYAML(before, after))
+		if home, had := was.homes[field]; typed || had && home != next.homes[field] {
+			out = append(out, field)
+		}
+	}
+	return out
+}
+
+func sortedStrings(m map[string]string) []string { return slices.Sorted(maps.Keys(m)) }
+
+// formOf is the config the project's file would load to with data in it.
+func formOf(path string, data []byte) (*saveForm, error) {
+	layers, err := readLayers(path)
+	if err != nil {
+		return nil, fmt.Errorf("config not saved: %w", err)
+	}
+	layers.unchecked = true
+	cfg, err := loadLayers(path, layers, data, "")
+	if err != nil {
+		return nil, fmt.Errorf("config not saved: %w", err)
+	}
+	return cfg.base, nil
+}
+
+// unitsApart are the settings to write as they were confirmed: those beside a
+// key of fields that data, the file with the change in it, says otherwise.
+// seen is false when the files do not load for a reason of their own: then it
+// is all of them beside a key that is written.
+func unitsApart(path string, existing, data []byte, was, next *saveForm, fields []string) (out [][]string, seen bool) {
+	after, err := formOf(path, data)
+	var before *saveForm // the file without the change
+	if err == nil {
+		before, err = formOf(path, existing)
+	}
+	for _, field := range fields {
+		block := blockPath(strings.TrimSuffix(field, ".api_key"))
+		at := func(name string) []string { return append(slices.Clone(block), name) }
+		if err != nil {
+			if next.writesKey(field) {
+				out = append(out, at("provider"), at("api_base"), at("auth"), at("api_key"))
+			}
+			continue
+		}
+		auth, _ := getPath(after.values, at("auth"))
+		mine, _ := getPath(next.values, at("auth"))
+		if after.homes[field] != next.homes[field] || auth != nil && !sameYAML(auth, mine) {
+			out = append(out, at("provider"), at("api_base"), at("auth"))
+		}
+		if home, had := was.homes[field]; !had || home == next.homes[field] {
+			continue
+		}
+		// A key written there by hand was not written for the new address.
+		theirs, _ := getPath(before.values, at("api_key"))
+		started, _ := getPath(was.values, at("api_key"))
+		if !sameYAML(theirs, started) {
+			out = append(out, at("api_key"))
+		}
+	}
+	return out, err == nil
+}
+
+// elsewhere refuses a key whose provider or address another file decides.
+func elsewhere(path, field string) error {
+	block := blockPath(strings.TrimSuffix(field, ".api_key"))
+	local, err := readLocalOverlay(path)
+	if err != nil {
+		return err
+	}
+	where := "the config files now give it"
+	for _, name := range []string{"provider", "api_base"} {
+		if _, ok := getPath(local, append(slices.Clone(block), name)); ok {
+			where = LocalOverlayName + " now gives it"
+		}
+	}
+	return fmt.Errorf("config not saved: the key is not for the provider and the address %s: check %s and save again", where, strings.Join(block, "."))
 }
 
 // savesWhole reports whether a save at path has no change to write but all of
@@ -112,8 +232,9 @@ func saysNothing(text []byte) (bool, error) {
 	return len(doc.Content) == 0 || doc.Content[0].ShortTag() == "!!null" && doc.Content[0].Value == "", nil
 }
 
-// putChange puts the difference of two forms into the file's text.
-func putChange(path string, existing []byte, was, next *saveForm) ([]byte, error) {
+// putChange puts the difference of two forms into the file's text. What is at
+// the paths of confirmed is written as next has it, whatever the file says.
+func putChange(path string, existing []byte, was, next *saveForm, confirmed [][]string) ([]byte, error) {
 	disk, err := decodeYAMLMap(existing)
 	if err != nil {
 		return nil, err
@@ -131,6 +252,13 @@ func putChange(path string, existing []byte, was, next *saveForm) ([]byte, error
 			deletePath(base, p)
 		}
 	}
+	for _, p := range confirmed {
+		if v, there := getPath(disk, p); there {
+			setPath(base, p, cloneValue(v))
+		} else {
+			deletePath(base, p)
+		}
+	}
 	// Settings an untrusted workspace's Load left out are the file's, except
 	// one the change took out (DropShellAllowed).
 	for _, p := range was.untrusted {
@@ -141,8 +269,13 @@ func putChange(path string, existing []byte, was, next *saveForm) ([]byte, error
 		// A provider the change deleted is not brought back by its auth block.
 		_, had := getPath(base, p[:len(p)-1])
 		_, has := getPath(want, p[:len(p)-1])
+		stays := (has || !had) && slices.ContainsFunc(next.untrusted, func(q []string) bool { return slices.Equal(p, q) })
+		before, _ := getPath(base, p)
+		if after, _ := getPath(want, p); stays && !sameYAML(before, after) {
+			return nil, fmt.Errorf("config not saved: %s of this workspace is not in effect until you trust it (orchestra trust), and cannot be changed before that", strings.Join(p, "."))
+		}
 		setPath(base, p, cloneValue(v))
-		if (has || !had) && slices.ContainsFunc(next.untrusted, func(q []string) bool { return slices.Equal(p, q) }) {
+		if stays {
 			setPath(want, p, cloneValue(v))
 		}
 	}
@@ -151,10 +284,18 @@ func putChange(path string, existing []byte, was, next *saveForm) ([]byte, error
 	if err != nil {
 		return nil, err
 	}
+	if name := ownedChange(base, want, local, want, nil); name != "" {
+		return nil, fmt.Errorf("config not saved: %s is set in %s, which wins over %s: change it there", name, LocalOverlayName, filepath.Base(path))
+	}
 	dropLeaves(base, local)
 	dropLeaves(want, local)
 	// The servers of .mcp.json are that file's.
 	foreign := mcpJSONOwned(path, disk, was.mcpJSON, next.mcpJSON)
+	for _, s := range diffSettings(map[string]any{"mcp": map[string]any{"servers": serverEntries(base)}}, map[string]any{"mcp": map[string]any{"servers": serverEntries(want)}}, nil) {
+		if n := len(s.path); n > 2 && foreign[s.path[2].key] {
+			return nil, fmt.Errorf("config not saved: the MCP server %q is defined in %s: change it there", s.path[2].key, MCPJSONName)
+		}
+	}
 	dropServers(base, foreign)
 	dropServers(want, foreign)
 
@@ -178,6 +319,34 @@ func putChanges(path string, existing []byte, changes []yamlChange) ([]byte, err
 		return nil, fmt.Errorf("config not saved, change %s by hand: %w", filepath.Base(path), err)
 	}
 	return data, nil
+}
+
+// ownedChange names a setting the change gives another value than over, the
+// file that decides it, does; "" when there is none. A provider's entry that
+// mirrors llm loses nothing: llm has the value.
+func ownedChange(base, want, over, all map[string]any, path []string) string {
+	for _, k := range sortedKeys(over) {
+		p := append(slices.Clone(path), k)
+		if om, ok := over[k].(map[string]any); ok {
+			bm, _ := base[k].(map[string]any)
+			wm, _ := want[k].(map[string]any)
+			if name := ownedChange(bm, wm, om, all, p); name != "" {
+				return name
+			}
+			continue
+		}
+		if sameYAML(base[k], want[k]) || sameYAML(want[k], over[k]) {
+			continue
+		}
+		if len(p) == 3 && p[0] == "providers" {
+			name, _ := getPath(all, []string{"llm", "provider"})
+			if v, _ := getPath(all, []string{"llm", k}); name == p[1] && sameYAML(v, want[k]) {
+				continue
+			}
+		}
+		return strings.Join(p, ".")
+	}
+	return ""
 }
 
 // dropLeaves takes every value over sets out of m.
@@ -209,7 +378,7 @@ func diffSettings(base, want map[string]any, path []yamlStep) []yamlChange {
 	for _, k := range keys {
 		bv, had := base[k]
 		wv, has := want[k]
-		if had && has && reflect.DeepEqual(bv, wv) {
+		if had && has && sameYAML(bv, wv) {
 			continue
 		}
 		p := append(slices.Clone(path), yamlStep{key: k})
@@ -301,6 +470,9 @@ func overGlobalLists(changes []yamlChange, disk, global, want map[string]any) ([
 	whole := map[string]bool{}
 	for _, ch := range changes {
 		at := slices.IndexFunc(ch.path, func(s yamlStep) bool { return s.by != "" })
+		if namedLists[spellPath(ch.path)] != "" {
+			at = len(ch.path) // as a whole: it cannot be told by names
+		}
 		if at < 0 {
 			out = append(out, ch)
 			continue

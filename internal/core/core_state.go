@@ -222,11 +222,8 @@ type configEdit struct {
 	// a save of our own replaces it.
 	rebased bool
 	reread  time.Time
-	// seen is the time of the file the clone knows. One with another time has
-	// something in it the core has not read, and stays to be reloaded.
-	seen  time.Time
-	was   *Core
-	close func()
+	was     *Core
+	close   func()
 }
 
 // editConfig begins a change; done ends it, published or not.
@@ -264,7 +261,7 @@ func (c *Core) editConfig(ctx context.Context) (e *configEdit, err error) {
 // the other writers out — editConfig, or runMu exclusively.
 func (c *Core) newConfigEdit() (*configEdit, error) {
 	was := c.pinned()
-	e := &configEdit{c: c, was: was, close: func() {}, seen: c.knownConfigMTime()}
+	e := &configEdit{c: c, was: was, close: func() {}}
 	base := was.cfg
 	// What another program wrote since is taken up with the change. A running
 	// turn is what keeps the reload from having happened already, or a mistake
@@ -272,7 +269,7 @@ func (c *Core) newConfigEdit() (*configEdit, error) {
 	// writes the change alone.
 	if st, serr := os.Stat(c.configFilePath()); serr == nil && !st.ModTime().Equal(c.knownConfigMTime()) {
 		if fresh, lerr := config.Load(c.configFilePath()); lerr == nil {
-			base, e.rebased, e.reread, e.seen = fresh, true, st.ModTime(), st.ModTime()
+			base, e.rebased, e.reread = fresh, true, st.ModTime()
 		}
 	}
 	next, err := base.Edit(c.configFilePath())
@@ -292,12 +289,12 @@ func (e *configEdit) save() (bool, error) {
 	if strings.TrimSpace(path) == "" {
 		return false, nil
 	}
-	st, serr := os.Stat(path)
 	if err := saveConfigKeysOut(path, e.cfg); err != nil {
 		return false, err
 	}
-	if serr != nil || st.ModTime().Equal(e.seen) {
-		e.c.noteConfigMTime()
+	// A file with something in it the core has not read stays to be reloaded.
+	if at, ok := e.cfg.SavedAt(); ok {
+		e.c.setConfigMTime(at)
 	}
 	e.reread = time.Time{}
 	return true, nil
@@ -310,6 +307,9 @@ func (e *configEdit) check(persist bool) error {
 	path := e.c.configFilePath()
 	if persist && strings.TrimSpace(path) != "" {
 		if err := config.CheckSave(path, e.cfg); err != nil {
+			if strings.HasPrefix(err.Error(), "config not saved") {
+				return err
+			}
 			return fmt.Errorf("not saved: %w", err)
 		}
 	}

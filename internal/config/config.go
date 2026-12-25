@@ -13,6 +13,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/orchestra/orchestra/internal/execpolicy"
 	"github.com/orchestra/orchestra/internal/llmauth"
@@ -645,6 +646,10 @@ type ProjectConfig struct {
 	// is to take it along (NotSaved).
 	base, behind *saveForm
 	unsaved      bool
+	// fileText is the project's file as this config knows it, savedAt what
+	// SavedAt gives.
+	fileText []byte
+	savedAt  time.Time
 	// configDir is the folder of the file this config is loaded from or
 	// saved to: .orchestra.env is next to it.
 	configDir string
@@ -1129,6 +1134,7 @@ func loadLayers(path string, layers configLayers, next []byte, without string) (
 	if cfg.base, err = cfg.form(path); err != nil {
 		return nil, err
 	}
+	cfg.fileText = layers.projectData
 	return &cfg, nil
 }
 
@@ -1282,7 +1288,9 @@ func save(path string, cfg *ProjectConfig, refuse func(existing, data []byte) er
 			return fmt.Errorf("failed to replace config file: %w", err)
 		}
 	}
-	if err := cfg.saved(path, cfg.savesWhole(path, existing)); err != nil {
+	whole := cfg.savesWhole(path, existing)
+	cfg.noteSaved(path, existing, data, whole)
+	if err := cfg.saved(path, whole); err != nil {
 		return err
 	}
 	if vouch {
