@@ -82,10 +82,10 @@
 // The text of CREATE TABLE in a program changes no database there is already, so
 // an edit of it needs a way for those: a list of fields that the program adds
 // where they are not there, or one version number by which it drops the table
-// and makes it again, and which is then one more. The rows of such a table are
-// gone, which a note says. An index is taken out without that, and the databases
-// that are there keep it. Only a text that stands in one literal without an
-// escape is edited.
+// and makes it again, and which is then one more. The rows of all the tables
+// that are made again by that number are gone, which a note says. An index is
+// taken out without that, and the databases that are there keep it. Only a text
+// that stands in one literal without an escape is edited.
 //
 // The queries of the project follow a field to its new name: those that are
 // whole, in SQL or in Go, and in which it is certain what every name means.

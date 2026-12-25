@@ -549,7 +549,7 @@ func (f *historyFacts) lookAtStars(dialect string, stmt []token, place Place) {
 		if t.text != "*" || i == 0 {
 			continue
 		}
-		if all[i-1].text != "(" && i+1 < len(all) && all[i+1].is("FROM") {
+		if all[i-1].text != "(" && i+1 < len(all) && (all[i+1].is("FROM") || all[i+1].text == ",") {
 			found = true // whatever stands before it, no product ends here
 		}
 		switch before := all[i-1]; {

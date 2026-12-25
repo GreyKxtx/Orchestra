@@ -678,6 +678,7 @@ func TestPropose_StarsByHand(t *testing.T) {
 	add, rename := Edit{Kind: EditAddColumn, Table: "a", Column: "d", Type: "integer"}, Edit{Kind: EditRenameColumn, Table: "a", Column: "b", To: "d"}
 	for sql, want := range map[string]string{
 		pg + "CREATE VIEW v AS SELECT DISTINCT ON (id) * FROM a;":                                                                    HandView,
+		pg + "CREATE VIEW v AS SELECT DISTINCT ON (id) *, 1 AS x FROM a;":                                                            HandView,
 		my + "CREATE VIEW v AS SELECT STRAIGHT_JOIN * FROM a;":                                                                       HandView,
 		pg + "CREATE VIEW v AS TABLE a;":                                                                                             HandView,
 		pg + "CREATE VIEW v AS SELECT (id) * 2 AS x FROM a;":                                                                         "",

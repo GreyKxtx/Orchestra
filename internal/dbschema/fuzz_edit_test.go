@@ -154,7 +154,8 @@ var goLayouts = []string{
 }
 
 // Whatever is asked for, the file that is given back is one of Go, and what it
-// makes in SQLite is what the old one and the edit do.
+// makes in SQLite is what the old one and the edit do; and so is what it makes
+// of a database the old one made.
 func FuzzGoEdit(f *testing.F) {
 	for i := range uint8(len(goLayouts)) {
 		f.Add(i, "add_column", "a", "d", "text", "'x'", "", true)
@@ -168,6 +169,9 @@ func FuzzGoEdit(f *testing.F) {
 	f.Add(uint8(4), "add_column", "a", "d", "text", "'\\n'", "", false)
 	f.Add(uint8(2), "add_column", "a", "d", "text)`); drop(); //", "", "", false)
 	f.Add(uint8(2), "add_column", "a", "order", "numeric(10,2)", "0.1", "", false)
+	f.Add(uint8(4), "add_column", "a", "order", "text", "", "", false)
+	f.Add(uint8(0), "add_column", "a", "order", "text", "", "", false)
+	f.Add(uint8(0), "rename_column", "a", "b", "", "", "group", false)
 	f.Add(uint8(3), "rename_column", "a", "b", "", "", "group", false)
 	f.Add(uint8(0), "rename_column", "a", "b", "", "", "d\" text)\"); drop(); //", false)
 	f.Add(uint8(0x84), "add_column", "a", "D", "timestamp", "CURRENT_TIMESTAMP", "", true)
@@ -225,16 +229,12 @@ func FuzzGoEdit(f *testing.F) {
 			t.Fatalf("SQLite refuses %q: %v", does, err)
 		}
 		runGo(t, now, after)
-		// A new table has the fields of a list last, whenever they came.
-		sorted := func(db *sql.DB) string {
-			tables := sqliteTables(t, db)
-			for _, tab := range tables {
-				slices.SortFunc(tab.Columns, func(a, b Column) int { return strings.Compare(a.Name, b.Name) })
-			}
-			return shapeOf(t, tables)
-		}
-		if got, want := sorted(now), sorted(was); got != want {
+		if got, want := sortedShape(t, now, false), sortedShape(t, was, false); got != want {
 			t.Errorf("%s: SQLite has\n%s\nwant\n%s\n%s", does, got, want, after)
+		}
+		dropped := kind == EditDropIndex
+		if got, want := upgradeGo(t, src, after, dropped), sortedShape(t, was, dropped); got != want {
+			t.Errorf("%s: a database that was there has\n%s\nwant\n%s\n%s", does, got, want, after)
 		}
 	})
 }

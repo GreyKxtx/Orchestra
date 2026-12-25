@@ -90,6 +90,40 @@ var makesTables = regexp.MustCompile(`^\s*(?:CREATE|DROP) `)
 // that makes or drops something, and then the fields of its lists that are not there.
 func runGo(t *testing.T, db *sql.DB, src string) {
 	t.Helper()
+	runGoOn(t, db, src, func(string) bool { return true })
+}
+
+var goVersion = regexp.MustCompile(`(?:schemaVersion |user_version |v !)= ([0-9]+)`)
+
+// upgradeGo does to the database an old program made what the new one does to
+// it: with the version it knows only what is not there is made. The shape is
+// without the order of the fields, and without the indexes when one was dropped.
+func upgradeGo(t *testing.T, before, after string, dropped bool) string {
+	t.Helper()
+	db := openSQLite(t)
+	defer func() { _ = db.Close() }()
+	runGo(t, db, before)
+	known := goVersion.FindString(before) == goVersion.FindString(after)
+	runGoOn(t, db, after, func(sql string) bool { return !known || strings.Contains(sql, "IF NOT EXISTS") })
+	return sortedShape(t, db, dropped)
+}
+
+// sortedShape is the shape of a database without the order of the fields: a new
+// table has those of a list last, whenever they came.
+func sortedShape(t *testing.T, db *sql.DB, noIndexes bool) string {
+	t.Helper()
+	tables := sqliteTables(t, db)
+	for i := range tables {
+		slices.SortFunc(tables[i].Columns, func(a, b Column) int { return strings.Compare(a.Name, b.Name) })
+		if noIndexes {
+			tables[i].Indexes = nil
+		}
+	}
+	return shapeOf(t, tables)
+}
+
+func runGoOn(t *testing.T, db *sql.DB, src string, runs func(sql string) bool) {
+	t.Helper()
 	f, err := parser.ParseFile(gotoken.NewFileSet(), "s.go", src, 0)
 	if err != nil {
 		t.Fatalf("%v\n%s", err, src)
@@ -106,7 +140,7 @@ func runGo(t *testing.T, db *sql.DB, src string) {
 		if c, ok := n.(*ast.CompositeLit); ok && len(c.Elts) == 3 && text(c.Elts[2]) != "" {
 			lists = append(lists, [3]string{text(c.Elts[0]), text(c.Elts[1]), text(c.Elts[2])})
 		}
-		if lit, ok := n.(*ast.BasicLit); ok && makesTables.MatchString(text(lit)) {
+		if lit, ok := n.(*ast.BasicLit); ok && makesTables.MatchString(text(lit)) && runs(text(lit)) {
 			if _, err := db.Exec(text(lit)); err != nil {
 				t.Fatalf("SQLite refuses %s: %v", text(lit), err)
 			}
@@ -216,6 +250,10 @@ func TestGoEdit_MatchesSQLite(t *testing.T) {
 			runGo(t, db, p.Files[0].After)
 			if got := shapeOf(t, sqliteTables(t, db)); got != want {
 				t.Errorf("SQLite has\n%s\nwant\n%s", got, want)
+			}
+			dropped := strings.Contains(c.notes, NoteOldDatabasesKeepIndex)
+			if got, want := upgradeGo(t, goStore, p.Files[0].After, dropped), sortedShape(t, was, dropped); got != want {
+				t.Errorf("a database that was there has\n%s\nwant\n%s", got, want)
 			}
 			if read := readOne(t, f.after(p)); shapeOf(t, read.Tables) != want {
 				t.Errorf("it is read as\n%s\nwant\n%s", shapeOf(t, read.Tables), want)
@@ -364,6 +402,30 @@ func TestGoEdit_Version(t *testing.T) {
 		f["s/v.go"] = "package store\n\nconst (\n\tother   = 3\n\tversion = " + v + "\n)\n"
 		if _, err := propose(t, f, Edit{Kind: EditAddColumn, Table: "a", Column: "n", Type: "int"}); codeOf(err) != RefuseNoUpgradePath {
 			t.Errorf("%s: %v", v, err)
+		}
+	}
+}
+
+// What a test has of the database is no part of the program.
+func TestGoEdit_TestsAreLeft(t *testing.T) {
+	for _, pkg := range []string{"store", "store_test"} {
+		for _, n := range []string{"2", "3"} {
+			f := files{"s/s.go": goTable("\"CREATE TABLE a (id INTEGER)\""), "s/s_test.go": "package " + pkg + "\n\nfunc g() {\n\tdb.Exec(\"DROP TABLE a\")\n\tdb.Exec(\"PRAGMA user_version = " + n + "\")\n}\n"}
+			if p := proposed(t, f, Edit{Kind: EditAddColumn, Table: "a", Column: "n", Type: "int"}); pathsOf(p) != "s/s.go" {
+				t.Errorf("%s, %s: files %s", pkg, n, pathsOf(p))
+			}
+		}
+	}
+}
+
+// The program puts the names of its list together with the rest, without quotes;
+// and a text in double quotes has no room for a name in them.
+func TestGoEdit_NameThatNeedsQuotes(t *testing.T) {
+	for _, src := range goLayouts {
+		for _, edit := range []Edit{{Kind: EditAddColumn, Table: "a", Column: "order", Type: "int"}, {Kind: EditRenameColumn, Table: "a", Column: "b", To: "order"}} {
+			if _, err := propose(t, files{"s/s.go": src}, edit); codeOf(err) != RefuseBadName {
+				t.Errorf("%s: %v\n%s", edit.Kind, err, src)
+			}
 		}
 	}
 }
