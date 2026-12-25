@@ -89,6 +89,8 @@
       followBusy(projectId);
       renderProjects();
     } catch (err) {
+      // Read meanwhile by the project's own connection.
+      if (listStates.get(projectId) !== state) return;
       listStates.set(projectId, { closed, error: reasonOf(err) });
       renderProjects();
     }
@@ -802,6 +804,7 @@
   /** Close a project and drop it from the list. @param {string} projectId */
   async function forgetProject(projectId) {
     keepDeleted(projectId);
+    newChatAccess.forget(projectId);
     sessionsByProject.delete(projectId);
     listStates.delete(projectId);
     closeConnOnPurpose(projectId);

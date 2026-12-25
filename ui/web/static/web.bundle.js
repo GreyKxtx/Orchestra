@@ -7207,7 +7207,7 @@
    * A host that has more to say of the message field than the editor does: a
    * chat with a level of its own (67-new-chat-access.js), the key that sends
    * (68-app-settings.js). Null in the editor.
-   * @type {null | {mode: (id: string) => AccessOpt | undefined, keptAccess: (id: string) => string, accessOf: (turn: any) => string, sendTitle: () => string}}
+   * @type {null | {mode: (id: string) => AccessOpt | undefined, picked: (id: string) => void, windowAccess: () => string, accessOf: (turn: any) => string, sendTitle: () => string}}
    */
   let fieldHost = null;
 
@@ -7606,8 +7606,6 @@
   let heldMarkup = "";
 
   function syncAccessUi() {
-    // First: a pick changes what the other chats have, and so what is held.
-    const kept = fieldHost ? fieldHost.keptAccess(accessId) : accessId;
     const m = currentAccess();
     const turns = heldTurns();
     const held = accessHeldByTurn();
@@ -7648,6 +7646,7 @@
       // Read aloud also where a narrow row leaves only the icon.
       accessBtn.setAttribute("aria-label", `${i18n("access.section")}: ${[held ? "" : i18n(m.labelKey), ...said].filter(Boolean).join(". ")}`);
     }
+    const kept = fieldHost ? fieldHost.windowAccess() : accessId;
     host.setState({ ...(host.getState() || {}), accessId: kept, browserOn, browserDrive: browserDriveOn, browserEval: browserEvalOn });
     composerMenus?.redraw();
   }
@@ -14869,10 +14868,11 @@
     host.setState({ ...(host.getState() || {}), modeId });
   }
 
-  /** @param {string} id */
+  /** The person picked a level, the one that is there already or another. @param {string} id */
   function chooseAccess(id) {
     if (!ACCESS_MODES.some((m) => m.id === id)) return;
     accessId = id;
+    fieldHost?.picked(id);
     syncAccessUi();
     // What waits to be sent goes out with no more than this.
     host.postMessage({ type: "accessChanged", ...accessFlags() });
@@ -18759,6 +18759,8 @@
       followBusy(projectId);
       renderProjects();
     } catch (err) {
+      // Read meanwhile by the project's own connection.
+      if (listStates.get(projectId) !== state) return;
       listStates.set(projectId, { closed, error: reasonOf(err) });
       renderProjects();
     }
@@ -19472,6 +19474,7 @@
   /** Close a project and drop it from the list. @param {string} projectId */
   async function forgetProject(projectId) {
     keepDeleted(projectId);
+    newChatAccess.forget(projectId);
     sessionsByProject.delete(projectId);
     listStates.delete(projectId);
     closeConnOnPurpose(projectId);
@@ -19693,6 +19696,7 @@
     deletions.delete(key);
     keepPending(projectId, sessionId, null);
     forgetTurnRecords(projectId, sessionId);
+    newChatAccess.forget(projectId, sessionId);
     noteSessionList(projectId, (sessionsByProject.get(projectId) || []).filter((r) => r.id !== sessionId));
     void refreshSessionList(projectId);
   }
@@ -27013,8 +27017,10 @@
           ...ACCESS_MODES.map((m) => ({
             key: m.id, icon: m.icon, text: i18n(m.labelKey), about: i18n(m.hintKey), on: accessId === m.id, role: "menuitemradio",
             run: () => {
-              // Asked once for a window: it holds for every chat in it.
-              if (m.id === "auto" && accessId !== "auto" && !host.getState()?.fullAccessOk) {
+              // Asked once for a window: it holds for every chat in it, those
+              // that have less than the one on screen as well.
+              const widens = accessId !== "auto" || newChatAccess.widens();
+              if (m.id === "auto" && widens && !host.getState()?.fullAccessOk) {
                 asking = true;
                 draw();
                 walkButtons(node)[0].focus();
@@ -29451,9 +29457,6 @@
     if (Array.isArray(kept)) {
       for (const [key, level] of kept) if (LEVELS.includes(level)) levels.set(String(key), { level });
     }
-    /** What was last put into the access menu here, to tell a pick from it. */
-    let drawn = own;
-
     function remember() {
       host.setState({ ...(host.getState() || {}), bornAccess: [...levels].map(([key, e]) => [key, e.level]) });
     }
@@ -29464,9 +29467,9 @@
     const menuOf = (projectId, sessionId) => MENU[of(projectId, sessionId)] || own;
 
     function show() {
-      drawn = menuOf(currentProjectId, peekProjectState(currentProjectId)?.sessionId || "");
-      if (accessId === drawn) return;
-      accessId = drawn;
+      const level = menuOf(currentProjectId, peekProjectState(currentProjectId)?.sessionId || "");
+      if (accessId === level) return;
+      accessId = level;
       syncAccessUi();
     }
 
@@ -29507,19 +29510,26 @@
     }
 
     /**
-     * The access menu is drawn with `id`. One this did not put there was picked
-     * by the person, for every chat of the window.
-     * @param {string} id @returns {string} what the window is to remember
+     * The person picked `id` in the access menu, for every chat of the window.
+     * It may be what the chat on screen has already: the others may not.
+     * @param {string} id
      */
-    function keptAccess(id) {
-      if (id !== drawn) {
-        own = drawn = id;
-        levels.clear();
-        remember();
-        // What runs with more than that is held, and said to be.
-        queueMicrotask(postTurnAccess);
-      }
-      return own;
+    function picked(id) {
+      own = id;
+      levels.clear();
+      remember();
+      // What runs with more than that is held, and said to be.
+      queueMicrotask(postTurnAccess);
+    }
+
+    /** Whether full access for every chat gives any of them more than it has. */
+    const widens = () => own !== "auto" || [...levels.values()].some((e) => e.level !== "full");
+
+    /** A chat is gone, or with no `sessionId` a project and all of its chats. */
+    function forget(projectId, sessionId) {
+      const gone = chatKey(projectId, sessionId || "");
+      for (const key of [...levels.keys()]) if (sessionId ? key === gone : key.startsWith(gone)) levels.delete(key);
+      remember();
     }
 
     /** What a running turn's own chat has now. @param {any} turn */
@@ -29529,11 +29539,14 @@
     const mode = (id) =>
       id === MIDDLE ? { id, labelKey: "dfl.auto", hintKey: "dfl.auto_hint", icon: "access-auto" } : undefined;
 
-    return { of, menuOf, show, born, trustKnown, take, branch, keptAccess, accessOf, mode };
+    return { of, menuOf, show, born, trustKnown, take, branch, picked, widens, forget, windowAccess: () => own, accessOf, mode };
   }
 
   const newChatAccess = createNewChatAccess(accessId);
-  fieldHost = { mode: newChatAccess.mode, keptAccess: newChatAccess.keptAccess, accessOf: newChatAccess.accessOf, sendTitle: () => "" };
+  {
+    const { mode, picked, windowAccess, accessOf } = newChatAccess;
+    fieldHost = { mode, picked, windowAccess, accessOf, sendTitle: () => "" };
+  }
   // What the settings window's pages about the application itself stand on
   // (settings/pages-general.js, -notices, -shortcuts, -access, -archive): the
   // choices are this window's, kept with the rest of them (05-prefs.js), and the
@@ -29680,7 +29693,11 @@
 
     /** Everything these pages show. */
     function post() {
-      for (const p of known) wantList(p.id);
+      for (const p of known) {
+        wantList(p.id);
+        // The project on screen is listed by its connection, which may never come.
+        if (!p.missing && !listStates.has(p.id)) void loadList(p.id);
+      }
       const list = archive();
       archiveSaid = JSON.stringify(list);
       postToSettings({

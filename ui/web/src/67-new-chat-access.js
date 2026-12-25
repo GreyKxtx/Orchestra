@@ -26,9 +26,6 @@
     if (Array.isArray(kept)) {
       for (const [key, level] of kept) if (LEVELS.includes(level)) levels.set(String(key), { level });
     }
-    /** What was last put into the access menu here, to tell a pick from it. */
-    let drawn = own;
-
     function remember() {
       host.setState({ ...(host.getState() || {}), bornAccess: [...levels].map(([key, e]) => [key, e.level]) });
     }
@@ -39,9 +36,9 @@
     const menuOf = (projectId, sessionId) => MENU[of(projectId, sessionId)] || own;
 
     function show() {
-      drawn = menuOf(currentProjectId, peekProjectState(currentProjectId)?.sessionId || "");
-      if (accessId === drawn) return;
-      accessId = drawn;
+      const level = menuOf(currentProjectId, peekProjectState(currentProjectId)?.sessionId || "");
+      if (accessId === level) return;
+      accessId = level;
       syncAccessUi();
     }
 
@@ -82,19 +79,26 @@
     }
 
     /**
-     * The access menu is drawn with `id`. One this did not put there was picked
-     * by the person, for every chat of the window.
-     * @param {string} id @returns {string} what the window is to remember
+     * The person picked `id` in the access menu, for every chat of the window.
+     * It may be what the chat on screen has already: the others may not.
+     * @param {string} id
      */
-    function keptAccess(id) {
-      if (id !== drawn) {
-        own = drawn = id;
-        levels.clear();
-        remember();
-        // What runs with more than that is held, and said to be.
-        queueMicrotask(postTurnAccess);
-      }
-      return own;
+    function picked(id) {
+      own = id;
+      levels.clear();
+      remember();
+      // What runs with more than that is held, and said to be.
+      queueMicrotask(postTurnAccess);
+    }
+
+    /** Whether full access for every chat gives any of them more than it has. */
+    const widens = () => own !== "auto" || [...levels.values()].some((e) => e.level !== "full");
+
+    /** A chat is gone, or with no `sessionId` a project and all of its chats. */
+    function forget(projectId, sessionId) {
+      const gone = chatKey(projectId, sessionId || "");
+      for (const key of [...levels.keys()]) if (sessionId ? key === gone : key.startsWith(gone)) levels.delete(key);
+      remember();
     }
 
     /** What a running turn's own chat has now. @param {any} turn */
@@ -104,8 +108,11 @@
     const mode = (id) =>
       id === MIDDLE ? { id, labelKey: "dfl.auto", hintKey: "dfl.auto_hint", icon: "access-auto" } : undefined;
 
-    return { of, menuOf, show, born, trustKnown, take, branch, keptAccess, accessOf, mode };
+    return { of, menuOf, show, born, trustKnown, take, branch, picked, widens, forget, windowAccess: () => own, accessOf, mode };
   }
 
   const newChatAccess = createNewChatAccess(accessId);
-  fieldHost = { mode: newChatAccess.mode, keptAccess: newChatAccess.keptAccess, accessOf: newChatAccess.accessOf, sendTitle: () => "" };
+  {
+    const { mode, picked, windowAccess, accessOf } = newChatAccess;
+    fieldHost = { mode, picked, windowAccess, accessOf, sendTitle: () => "" };
+  }

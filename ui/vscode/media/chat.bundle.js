@@ -4541,7 +4541,7 @@
    * A host that has more to say of the message field than the editor does: a
    * chat with a level of its own (67-new-chat-access.js), the key that sends
    * (68-app-settings.js). Null in the editor.
-   * @type {null | {mode: (id: string) => AccessOpt | undefined, keptAccess: (id: string) => string, accessOf: (turn: any) => string, sendTitle: () => string}}
+   * @type {null | {mode: (id: string) => AccessOpt | undefined, picked: (id: string) => void, windowAccess: () => string, accessOf: (turn: any) => string, sendTitle: () => string}}
    */
   let fieldHost = null;
 
@@ -4940,8 +4940,6 @@
   let heldMarkup = "";
 
   function syncAccessUi() {
-    // First: a pick changes what the other chats have, and so what is held.
-    const kept = fieldHost ? fieldHost.keptAccess(accessId) : accessId;
     const m = currentAccess();
     const turns = heldTurns();
     const held = accessHeldByTurn();
@@ -4982,6 +4980,7 @@
       // Read aloud also where a narrow row leaves only the icon.
       accessBtn.setAttribute("aria-label", `${i18n("access.section")}: ${[held ? "" : i18n(m.labelKey), ...said].filter(Boolean).join(". ")}`);
     }
+    const kept = fieldHost ? fieldHost.windowAccess() : accessId;
     host.setState({ ...(host.getState() || {}), accessId: kept, browserOn, browserDrive: browserDriveOn, browserEval: browserEvalOn });
     composerMenus?.redraw();
   }
@@ -12203,10 +12202,11 @@
     host.setState({ ...(host.getState() || {}), modeId });
   }
 
-  /** @param {string} id */
+  /** The person picked a level, the one that is there already or another. @param {string} id */
   function chooseAccess(id) {
     if (!ACCESS_MODES.some((m) => m.id === id)) return;
     accessId = id;
+    fieldHost?.picked(id);
     syncAccessUi();
     // What waits to be sent goes out with no more than this.
     host.postMessage({ type: "accessChanged", ...accessFlags() });

@@ -21,7 +21,7 @@ const FOREIGN = { trusted: false, enforced: true, ignored: [] };
 async function desk(opts = {}) {
   const kept = { ...opts.prefs };
   const chats = opts.chats || { A: [row("s-old", "Older one")], B: [row("b-1", "Fix the parser")] };
-  const d = { kept, chats, opened: false, refuse: 0, made: 0, partial: Boolean(opts.partial), trust: opts.trust === undefined ? TRUSTED : opts.trust, core: opts.core || WIRE_MAX, deaf: new Set(), broken: {}, starts: [] };
+  const d = { kept, chats, opened: false, refuse: 0, made: 0, partial: Boolean(opts.partial), trust: opts.trust === undefined ? TRUSTED : opts.trust, core: opts.core || WIRE_MAX, deaf: new Set(), broken: { ...opts.broken }, starts: [] };
   const b = loadBundle({ dom: true, search: "?project=A", uiState: { ...kept }, tauri: opts.tauri, state: opts.state, window: { innerWidth: 1440, ...opts.window } });
   d.b = b;
   b.setFetchResponder((url, init) => {
@@ -138,7 +138,8 @@ async function desk(opts = {}) {
       await d.run();
     },
     label: () => b.elementById("access-label").textContent,
-    async pickAccess(id) {
+    /** @returns whether full access was asked about; `answer` is what is said to that */
+    async pickAccess(id, answer = "yes") {
       b.elementById("access-btn").click();
       // One that stays to say what a turn still has is open already.
       if (!b.body.querySelector(".cp-access")) b.elementById("access-btn").click();
@@ -146,8 +147,10 @@ async function desk(opts = {}) {
       const pick = () => [...b.body.querySelectorAll(".cp-access button")];
       pick().find((n) => n.dataset.key === id).click();
       await settled();
-      pick().find((n) => n.dataset.key === "yes")?.click();
+      const said = pick().find((n) => n.dataset.key === answer);
+      said?.click();
       await d.run();
+      return Boolean(said);
     },
   });
   return d;
@@ -238,6 +241,21 @@ test("an archive is empty only once every list has been read", async () => {
   assert.equal((await part.show()).archive.find((p) => p.id === "B").partial, true);
 });
 
+test("the archive of a project that could not connect is read all the same, or says why not", async () => {
+  const d = await desk({ chats: ARCHIVED(), broken: { "core.health": "the core is gone" } });
+  const shown = await d.show();
+  assert.deepEqual(shown.archive[0], { ...shown.archive[0], busy: false, error: "" });
+  assert.deepEqual(shown.archive[0].chats.map((c) => c.id), ["s-put"]);
+
+  const mute = await desk({ chats: ARCHIVED(), broken: { "core.health": "the core is gone", A: true } });
+  const at = (await mute.show()).archive[0];
+  assert.equal(at.busy, false, "it says for ever that it reads");
+  assert.ok(at.error);
+  mute.broken.A = false;
+  assert.equal((await mute.say({ act: "relist", project: "A" })).ok, true);
+  assert.deepEqual(mute.state().archive[0].chats.map((c) => c.id), ["s-put"]);
+});
+
 test("an archived chat is opened to be read, and deleted for good at once", async () => {
   const d = await desk({ chats: ARCHIVED() });
   await d.show();
@@ -301,6 +319,60 @@ test("a level picked in the menu is for every chat of the window, as the menu sa
   await d.pickAccess("auto");
   await d.openChat("s-old");
   assert.equal(d.label(), "Full access");
+});
+
+test("picking the level the chat has already is a pick for every chat too", async () => {
+  // The window is at Full, a new chat starts at Ask, and Ask is picked in it.
+  const d = await desk({ state: { accessId: "auto", fullAccessOk: true } });
+  await d.openChat("s-old");
+  await d.message();
+  await d.say({ act: "access", level: "ask" });
+  await d.newChat();
+  assert.equal(d.label(), "Ask");
+  await d.pickAccess("ask");
+  assert.equal(d.b.elementById("access-btn").dataset.held, "mark", "the older chat's turn has more than was picked");
+  assert.equal(d.b.windowState().accessId, "ask");
+  await d.over();
+  await d.openChat("s-old");
+  assert.equal(d.label(), "Ask");
+  const sent = await d.message();
+  assert.deepEqual([sent.session_id, sent.access, sent.allow_exec, sent.apply], ["s-old", undefined, false, false]);
+});
+
+test("full access picked where it is already is asked about when others would get it", async () => {
+  const d = await desk({ prefs: { "access.new": "full" } });
+  assert.equal(d.label(), "Full access");
+  assert.equal(await d.pickAccess("auto", "no"), true, "nobody asked");
+  await d.openChat("s-old");
+  assert.equal(d.label(), "Ask", "a no gave it all the same");
+  assert.equal((await d.message()).allow_exec, false);
+  await d.over();
+  await d.openChat("n-A1");
+  assert.equal(await d.pickAccess("auto"), true);
+  await d.openChat("s-old");
+  const sent = await d.message();
+  assert.deepEqual([sent.access, sent.allow_exec, sent.apply], [undefined, true, true]);
+  // Where every chat has it there is nothing to ask.
+  const all = await desk({ state: { accessId: "auto" } });
+  assert.equal(await all.pickAccess("auto"), false);
+});
+
+test("a chat and a project that go take their levels along", async () => {
+  const d = await desk({ chats: { A: [row("s-old", "Older one"), row("n-A1", "Born", { archived: true })], B: [] }, prefs: { "access.new": "full" } });
+  const kept = () => d.b.windowState().bornAccess.map(([key]) => key).sort();
+  const born = kept();
+  assert.equal(born.length, 1);
+  await d.newChat();
+  assert.equal(kept().length, 2);
+  await d.show();
+  assert.equal((await d.say({ act: "delete", project: "A", chat: "n-A1" })).ok, true);
+  assert.equal(kept().length, 1);
+  assert.ok(!kept().includes(born[0]), "the level of the chat that stays went");
+  const rowOf = [...d.b.elementById("project-rail-list").querySelectorAll('[role="treeitem"]')].find((n) => n.dataset.projectId === "A");
+  rowOf.dispatchEvent({ type: "contextmenu" });
+  [...d.b.body.querySelectorAll('[role="menuitem"]')].find((n) => /Remove from list/.test(n.textContent)).click();
+  await d.run();
+  assert.deepEqual(kept(), []);
 });
 
 test("a default does not widen a folder that is not trusted, nor one that did not say", async () => {

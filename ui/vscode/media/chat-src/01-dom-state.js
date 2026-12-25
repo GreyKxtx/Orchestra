@@ -238,7 +238,7 @@
    * A host that has more to say of the message field than the editor does: a
    * chat with a level of its own (67-new-chat-access.js), the key that sends
    * (68-app-settings.js). Null in the editor.
-   * @type {null | {mode: (id: string) => AccessOpt | undefined, keptAccess: (id: string) => string, accessOf: (turn: any) => string, sendTitle: () => string}}
+   * @type {null | {mode: (id: string) => AccessOpt | undefined, picked: (id: string) => void, windowAccess: () => string, accessOf: (turn: any) => string, sendTitle: () => string}}
    */
   let fieldHost = null;
 

@@ -326,8 +326,6 @@
   let heldMarkup = "";
 
   function syncAccessUi() {
-    // First: a pick changes what the other chats have, and so what is held.
-    const kept = fieldHost ? fieldHost.keptAccess(accessId) : accessId;
     const m = currentAccess();
     const turns = heldTurns();
     const held = accessHeldByTurn();
@@ -368,6 +366,7 @@
       // Read aloud also where a narrow row leaves only the icon.
       accessBtn.setAttribute("aria-label", `${i18n("access.section")}: ${[held ? "" : i18n(m.labelKey), ...said].filter(Boolean).join(". ")}`);
     }
+    const kept = fieldHost ? fieldHost.windowAccess() : accessId;
     host.setState({ ...(host.getState() || {}), accessId: kept, browserOn, browserDrive: browserDriveOn, browserEval: browserEvalOn });
     composerMenus?.redraw();
   }

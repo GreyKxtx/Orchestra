@@ -144,7 +144,11 @@
 
     /** Everything these pages show. */
     function post() {
-      for (const p of known) wantList(p.id);
+      for (const p of known) {
+        wantList(p.id);
+        // The project on screen is listed by its connection, which may never come.
+        if (!p.missing && !listStates.has(p.id)) void loadList(p.id);
+      }
       const list = archive();
       archiveSaid = JSON.stringify(list);
       postToSettings({
