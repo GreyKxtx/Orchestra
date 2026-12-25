@@ -1,0 +1,169 @@
+# 2024-09-02T08:50:00 ilya | Small copies of a picture, over HTTP
++ pyproject.toml
++ README.md
++ .gitignore
++ thumbs/__init__.py
++ thumbs/config.py
++ thumbs/storage.py
++ thumbs/resize.py
++ thumbs/jobs.py
++ thumbs/web.py
++ thumbs/worker.py
++ tests/conftest.py
++ tests/test_resize.py
+# 2024-09-03T13:25:00 ilya | Container
++ Dockerfile
++ .dockerignore
++ compose.yaml
+~ README.md
+<
+## Develop
+=
+## Run
+
+```
+docker compose up --build
+curl --data-binary @photo.jpg http://localhost:8000/pictures
+```
+
+## Develop
+>
+# 2024-09-05T10:02:00 marta | Test storage and the web part
++ tests/test_storage.py
++ tests/test_web.py
+# 2024-09-06T09:40:00 marta | Check every push
++ .gitlab-ci.yml
+# 2024-09-11T15:18:00 ilya | fix: pictures from phones lay on their side
+~ thumbs/resize.py
+<
+            upright = image.copy()
+=
+            # Cameras write how the picture was held instead of turning it.
+            upright = ImageOps.exif_transpose(image)
+>
+~ thumbs/resize.py
+<
+from PIL import Image, UnidentifiedImageError
+=
+from PIL import Image, ImageOps, UnidentifiedImageError
+>
+~ tests/test_resize.py
+<
+@pytest.mark.parametrize("mode",
+=
+def test_a_picture_held_sideways_is_turned(picture):
+    exif = Image.Exif()
+    exif[0x0112] = 6
+    assert size_of(shrink(io.BytesIO(picture(800, 600, exif=exif)), 160, 80)) == (120, 160)
+
+
+@pytest.mark.parametrize("mode",
+>
+# 2024-09-18T11:47:00 marta | fix: a page could get half a file
+~ thumbs/storage.py
+<
+        path.write_bytes(data)
+=
+        # A reader must never see half a file.
+        handle, temporary = tempfile.mkstemp(dir=path.parent)
+        try:
+            with os.fdopen(handle, "wb") as file:
+                file.write(data)
+            os.replace(temporary, path)
+        except BaseException:
+            os.unlink(temporary)
+            raise
+>
+~ thumbs/storage.py
+<
+import re
+import uuid
+=
+import os
+import re
+import tempfile
+import uuid
+>
+# 2024-10-01T14:30:00 ilya | Jobs of a stopped worker are not lost
+~ thumbs/jobs.py
+<
+    def waiting(self) -> int:
+=
+    def recover(self) -> int:
+        """Puts back what a worker left when it was stopped."""
+        count = 0
+        while self._client.lmove(RUNNING, QUEUE, "RIGHT", "RIGHT"):
+            count += 1
+        return count
+
+    def waiting(self) -> int:
+>
+~ thumbs/worker.py
+<
+    def run(self) -> None:
+        while
+=
+    def run(self) -> None:
+        if count := self._jobs.recover():
+            log.info("%d jobs were not finished last time", count)
+        while
+>
+# 2024-10-08T16:55:00 marta | fix: the worker ended when Redis was restarted
+~ thumbs/worker.py
+<
+            picture_id = self._jobs.take()
+            if picture_id:
+                self.work(picture_id)
+                self._jobs.done(picture_id)
+=
+            try:
+                picture_id = self._jobs.take()
+                if picture_id:
+                    self.work(picture_id)
+                    self._jobs.done(picture_id)
+            except redis.ConnectionError:
+                log.warning("no connection to Redis, trying again in 5 seconds")
+                time.sleep(5)
+>
+~ thumbs/worker.py
+<
+import time
+
+from .config
+=
+import time
+
+import redis
+
+from .config
+>
+# 2024-10-22T12:12:00 ilya | A large size, and a script for the pictures that lack it
++ scripts/requeue.py
+~ thumbs/resize.py
+<
+SIZES = {"small": 160, "medium": 480}
+=
+SIZES = {"small": 160, "medium": 480, "large": 1280}
+>
+~ README.md
+<
+Sizes are `small` (160 px) and `medium` (480 px), by the longer side.
+=
+Sizes are `small` (160 px), `medium` (480 px) and `large` (1280 px), by the
+longer side.
+>
+# 2024-11-04T09:21:00 marta | Quality is a setting
+~ thumbs/config.py
+<
+            max_bytes=int(os.environ.get("THUMBS_MAX_BYTES", "20000000")),
+=
+            max_bytes=int(os.environ.get("THUMBS_MAX_BYTES", "20000000")),
+            quality=int(os.environ.get("THUMBS_QUALITY", "82")),
+>
+~ README.md
+<
+| `THUMBS_MAX_BYTES` | `20000000` | the largest picture that is taken |
+=
+| `THUMBS_MAX_BYTES` | `20000000` | the largest picture that is taken |
+| `THUMBS_QUALITY` | `82` | quality of the copies, 1 to 100 |
+>

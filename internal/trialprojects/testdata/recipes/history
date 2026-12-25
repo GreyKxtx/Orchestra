@@ -1,0 +1,158 @@
+# 2025-01-12T13:05:00 anna | Начало: список рецептов
++ package.json
++ tsconfig.json
++ vite.config.ts
++ .gitignore
++ index.html
++ README.md
++ src/main.tsx
++ src/App.tsx
++ src/api/types.ts
++ src/api/client.ts
++ src/hooks/useRecipes.ts
++ src/components/RecipeCard.tsx
++ src/styles/app.css
+# 2025-01-12T18:40:00 anna | Поиск по названию
++ src/components/SearchBar.tsx
++ src/lib/filter.ts
+~ src/App.tsx
+<
+  const shown = recipes;
+=
+  const shown = useMemo(() => filterRecipes(recipes, search, tags), [recipes, search, tags]);
+>
+# 2025-01-14T20:15:00 anna | Тесты поиска
++ src/lib/filter.test.ts
+~ package.json
+<
+    "preview": "vite preview"
+  },
+=
+    "preview": "vite preview",
+    "test": "vitest run"
+  },
+>
+# 2025-01-19T15:33:00 anna | Метки
++ src/components/TagList.tsx
+~ src/styles/app.css
+<
+.cards {
+=
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: var(--gap) 0;
+}
+
+.tag[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.cards {
+>
+# 2025-01-25T12:10:00 pavel | Страница рецепта и пересчёт порций
++ src/components/RecipePage.tsx
++ src/lib/units.ts
++ src/lib/units.test.ts
+~ src/styles/app.css
+<
+.form {
+=
+.servings {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.form {
+>
+# 2025-01-26T11:20:00 pavel | Исправлен поиск: «свекла» не находила «свёклу»
+~ src/lib/filter.ts
+<
+/** Lower case. */
+export function normalize(text: string): string {
+  return text.trim().toLowerCase();
+=
+/** Lower case, and one letter for the two that people mix up. */
+export function normalize(text: string): string {
+  return text.trim().toLowerCase().replaceAll("ё", "е");
+>
+~ src/lib/filter.test.ts
+<
+  it("looks into ingredients", () => {
+    expect(filterRecipes(all, "свёкла", [])
+=
+  it("looks into ingredients and does not tell е from ё", () => {
+    expect(filterRecipes(all, "свекла", [])
+>
+# 2025-02-01T16:45:00 anna | Форма нового рецепта
++ src/components/RecipeForm.tsx
+~ src/api/client.ts
+<
+export function deleteRecipe
+=
+export function createRecipe(recipe: Omit<Recipe, "id">): Promise<Recipe> {
+  return request<Recipe>("/recipes", { method: "POST", body: JSON.stringify(recipe) });
+}
+
+export function deleteRecipe
+>
+# 2025-02-02T19:08:00 anna | Исправлена форма: сохранялись пустые строки продуктов
+~ src/components/RecipeForm.tsx
+<
+    const filled = ingredients;
+=
+    const filled = ingredients.filter((i) => i.name.trim() !== "");
+>
+# 2025-02-09T14:00:00 pavel | Тёмная тема
++ src/styles/theme.css
+~ src/main.tsx
+<
+import "./styles/app.css";
+=
+import "./styles/theme.css";
+import "./styles/app.css";
+>
+# 2025-02-15T17:26:00 anna | Поиск ждёт, пока человек допишет слово
++ src/hooks/useDebounced.ts
+~ src/App.tsx
+<
+  const search = query;
+=
+  const search = useDebounced(query, 200);
+>
+# 2025-02-22T10:52:00 pavel | Адрес сервера в настройках
++ .env.example
+~ src/api/client.ts
+<
+const base = "";
+=
+const base = (import.meta.env.VITE_API_URL ?? "").replace(/\/$/, "");
+>
+~ README.md
+<
+уходят на `localhost:3000`.
+=
+уходят на `localhost:3000`. Другой адрес сервера задаётся в `.env.local`,
+пример — в `.env.example`.
+>
+# 2025-03-01T13:37:00 anna | Кнопка «Повторить», когда рецепты не загрузились
+~ src/hooks/useRecipes.ts
+<
+  const add = useCallback(
+=
+  const reload = useCallback(() => setAttempt((n) => n + 1), []);
+
+  const add = useCallback(
+>
+~ src/App.tsx
+<
+          Не удалось загрузить рецепты: {error}
+=
+          Не удалось загрузить рецепты: {error}{" "}
+          <button type="button" onClick={reload}>
+            Повторить
+          </button>
+>

@@ -1,0 +1,173 @@
+# 2025-04-05T09:14:00 tom | Collect readings over HTTP
++ go.mod
++ .gitignore
++ README.md
++ main.go
++ internal/climate/reading.go
++ internal/climate/history.go
++ internal/server/server.go
+# 2025-04-05T17:32:00 tom | Test the history and the levels
++ internal/climate/climate_test.go
+# 2025-04-12T10:41:00 vera | A page with the sensors
++ web/package.json
++ web/tsconfig.json
++ web/vite.config.ts
++ web/index.html
++ web/src/api.ts
++ web/src/main.ts
++ web/src/sensors.ts
++ web/src/style.css
+# 2025-04-13T11:26:00 vera | A chart of one sensor
++ web/src/chart.ts
++ web/src/chart.test.ts
+~ web/src/style.css
+<
+  border-left-color: var(--alarm);
+}
+=
+  border-left-color: var(--alarm);
+}
+
+#chart {
+  width: 100%;
+  border: 1px solid var(--line);
+}
+
+#chart .line {
+  fill: none;
+  stroke: var(--fine);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+>
+# 2025-04-19T12:03:00 tom | Build and start with one command
++ Makefile
+~ README.md
+<
+## Test
+
+```
+go test ./...
+```
+=
+## Test
+
+```
+make test
+```
+>
+# 2025-04-20T16:08:00 tom | Readings are still there after a restart
++ internal/climate/journal.go
+~ main.go
+<
+	history := climate.NewHistory()
+=
+	journal, old, err := climate.OpenJournal(*file, time.Now().Add(-climate.Keep))
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer journal.Close()
+
+	history := climate.NewHistory()
+>
+# 2025-04-26T10:55:00 tom | New readings come to the page at once
+~ internal/server/server.go
+<
+	mux.HandleFunc("GET /api/sensors/{name}", s.sensor)
+=
+	mux.HandleFunc("GET /api/sensors/{name}", s.sensor)
+	mux.HandleFunc("GET /api/live", s.live)
+>
+~ web/src/api.ts
+<
+?period=${period}`);
+=
+?period=${period}`);
+
+/** Calls back for every new reading; the browser connects again by itself. */
+export function watch(onReading: (status: Status) => void, onState: (connected: boolean) => void): () => void {
+  const source = new EventSource("/api/live");
+  source.onopen = () => onState(true);
+  source.onerror = () => onState(false);
+  source.onmessage = (event) => onReading(JSON.parse(event.data) as Status);
+  return () => source.close();
+}
+>
+# 2025-04-26T19:19:00 tom | Test the server
++ internal/server/server_test.go
+# 2025-05-02T08:37:00 tom | Fix: one slow browser stopped the readings for all
+~ internal/climate/history.go
+<
+		w <- r
+=
+		select {
+		case w <- r:
+		default: // it is slow and will ask for everything again
+		}
+>
+# 2025-05-03T13:50:00 vera | Fix a flat line drawn at the bottom of the chart
+~ web/src/chart.ts
+<
+  const range = Math.max(Math.max(...values) - low, 1);
+=
+  const range = Math.max(...values) - low;
+>
+~ web/src/chart.ts
+<
+    y: height - 
+=
+    y: range === 0 ? height / 2 : height - 
+>
+~ web/src/chart.test.ts
+<
+test("nothing gives
+=
+test("a flat line lies in the middle", () => {
+  expect(place(readings(20, 20), 100, 50).map((p) => p.y)).toEqual([25, 25]);
+});
+
+test("nothing gives
+>
+# 2025-05-10T15:22:00 tom | Say when a sensor is silent
+~ internal/climate/reading.go
+<
+	switch {
+	case r.Temperature < 5
+=
+	switch {
+	case now.Sub(r.At) > silentAfter:
+		return Silent
+	case r.Temperature < 5
+>
+~ web/src/sensors.ts
+<
+export function describe(status: Status): string {
+=
+export function describe(status: Status): string {
+  if (status.level === "silent") {
+    return `last heard at ${new Date(status.at).toLocaleTimeString()}`;
+  }
+>
+~ web/src/main.ts
+<
+    }
+  },
+);
+=
+    }
+  },
+);
+
+// A sensor that falls silent sends nothing, so ask now and then.
+setInterval(() => refresh().catch(() => {}), 60_000);
+>
+# 2025-05-17T09:45:00 vera | The chart does not mix up two sensors chosen quickly
+~ web/src/main.ts
+<
+  const readings = await fetchReadings(name);
+=
+  const readings = await fetchReadings(name);
+  if (chosen !== name) {
+    return; // another one was chosen while this was loading
+  }
+>
