@@ -82,16 +82,20 @@ func (r *Reader) Read(ctx context.Context, in Input) ([]Database, error) {
 
 // project is one pass over the files.
 type project struct {
-	r        *Reader
-	ctx      context.Context
-	err      error // of ctx, see stopped
-	in       Input
-	old, now memory
-	evidence *evidence
-	makers   []maker            // what else has a hand in the schemas
-	makersAt map[string][]maker // one of each kind, by its program, see openBy
-	modules  map[string]bool    // the folders with a manifest, or with a list of modules
-	atlas    map[string]bool    // the folders whose files Atlas writes
+	r          *Reader
+	ctx        context.Context
+	err        error // of ctx, see stopped
+	in         Input
+	old, now   memory
+	evidence   *evidence
+	makers     []maker            // what else has a hand in the schemas
+	makersAt   map[string][]maker // one of each kind, by its program, see openBy
+	modules    map[string]bool    // the folders with a manifest, or with a list of modules
+	links      []link
+	names      map[string][]string // the programs that one names, "" for all
+	namedBy    map[string][]string
+	oneProgram bool            // a list names every module there is
+	atlas      map[string]bool // the folders whose files Atlas writes
 
 	sql      []*sqlFile
 	folders  []string // with files of Go, in order

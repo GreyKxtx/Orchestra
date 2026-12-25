@@ -33,6 +33,7 @@ type sqlFacts struct {
 	strays         []stray // without the file
 	makers         []maker
 	runs           []string // the files of SQL a script gives to a client
+	modules        []string // the folders of others a manifest names
 }
 
 func factsOf(sql string) sqlFacts {

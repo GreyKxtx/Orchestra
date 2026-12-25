@@ -49,10 +49,16 @@
 // does, by a manifest, a lock file without one or an import, unless all it does
 // is in the files that were read, as with Prisma and Drizzle; so does a file
 // that may hold a schema and is of a kind that is not read: a template of SQL, a
-// log of Liquibase, a script that calls a client of a database with more than a
-// file of SQL of the project. It counts for the databases of its program, when
-// theirs lies beside it with no manifest or list of modules above both, and else
-// for all. See openBy.
+// log of Liquibase; and a script, also one in package.json or a Taskfile, that
+// tells a client of a database to change a table, or tells it what cannot be
+// read. One that only opens a client, runs files of SQL of the project, or makes
+// a database, a user or a query does not. A tool whose files are all it does is
+// a maker again when a script pushes its schema past them.
+//
+// A maker counts for the databases of its program. Two modules are two programs
+// when they lie beside each other with no manifest or list of modules above
+// both, and neither names the other by its path, itself or through a third. One
+// that lies in no module counts for all. See openBy and scripts.go.
 //
 // The ways a change can be missed have no end, so a table that is whole is not
 // enough to say that a field, a key or an index is missing. Every text that may
@@ -75,6 +81,11 @@
 //   - Tables an ORM makes out of types, as gorm's AutoMigrate does, are not
 //     seen. One that is not on the list of makers is not known at all, and nor
 //     is a builder of statements the project wrote for itself.
+//   - A client that is called anywhere else is not seen: by a program, as with
+//     Go's exec.Command, in a Dockerfile, in the files of compose or CI, in a
+//     script whose name has no ending, through a function or an alias.
+//   - In the text between the tags of JSX a "/*" or "//" after a space begins a
+//     comment, and what it hides leaves no words.
 //   - A text in a file of another kind that a program takes in, as Go does with
 //     embed, is not looked at; nor is a file in another language than Go that is
 //     too large or cannot be read.

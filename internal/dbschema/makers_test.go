@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"math/rand"
 	"slices"
 	"strings"
 	"testing"
@@ -103,10 +104,31 @@ func TestRead_OrdinaryProjects(t *testing.T) {
 		"liquibase in YAML":        {with(up, files{"db/log.yaml": "databaseChangeLog:\n  - changeSet:\n"}), "not_read db/log.yaml"},
 		"a script":                 {with(up, files{"up.sh": "psql -c 'ALTER TABLE users ADD nick TEXT'\n"}), "not_read up.sh"},
 		"a script with a database": {with(up, files{"up.sh": "psql mydb -c 'ALTER TABLE users ADD nick TEXT'\n"}), "not_read up.sh"},
-		"a script with an address": {with(up, files{"up.sh": "if ! sudo -u postgres psql postgres://h/db; then exit 1; fi\n"}), "not_read up.sh"},
+		"a script with an address": {with(up, files{"up.sh": "if ! sudo -u postgres psql postgres://h/db; then exit 1; fi\n"}), ""},
 		"a script that is piped":   {with(up, files{"up.sh": "echo \"$SQL\" | mysql app\n"}), "not_read up.sh"},
 		"a script with a variable": {with(up, files{"up.sh": "DB=\"psql -h x\"\n$DB -c \"$1\"\n"}), "not_read up.sh"},
-		"a recipe":                 {with(up, files{"Makefile": "fix:\n\t@psql app\n"}), "not_read Makefile"},
+		"a recipe":                 {with(up, files{"Makefile": "fix:\n\t@psql app -c \"$(SQL)\"\n"}), "not_read Makefile"},
+		"a prompt":                 {with(up, files{"Makefile": "db:\n\tpsql $(DATABASE_URL)\n"}), ""},
+		"a loop":                   {with(up, files{"Makefile": "up:\n\tfor f in migrations/*.sql; do psql $(U) -f $$f; done\n"}), ""},
+		"a loop over others":       {with(up, files{"Makefile": "up:\n\tfor f in /tmp/*.sql; do psql $(U) -f $$f; done\n"}), "not_read Makefile"},
+		"a script that waits":      {with(up, files{"up.sh": "until psql -c '\\q'; do sleep 1; done\npsql -c \"CREATE DATABASE $DB\"\n"}), ""},
+		"a script of npm":          {with(up, files{"package.json": "{\n \"name\": \"x\",\n \"scripts\": {\n  \"fix\": \"psql $URL -c \\\"ALTER TABLE users ADD nick TEXT\\\"\"\n }\n}"}), "not_read package.json"},
+		"scripts of npm":           {with(up, files{"package.json": `{"scripts": {"db": "psql $URL", "up": "psql $URL -f migrations/001_a.up.sql", "one": "psql -c \"SELECT 1\""}, "x": "psql -c x"}`}), ""},
+		"a task":                   {with(up, files{"Taskfile.yml": "tasks:\n  fix:\n    cmds:\n      - psql {{.URL}} -c \"ALTER TABLE users ADD nick TEXT\"\n"}), "not_read Taskfile.yml"},
+		"a task with a name":       {with(up, files{"Taskfile.yaml": "tasks:\n  fix:\n    cmds:\n      - cmd: psql -c '{{.SQL}}'\n"}), "not_read Taskfile.yaml"},
+		"a task that reads":        {with(up, files{"Taskfile.yml": "tasks:\n  up:\n    cmds:\n      - psql {{.URL}} -f migrations/001_a.up.sql\n      - cmd: psql {{.URL}}\n"}), ""},
+		"strapi":                   {with(up, files{"package.json": `{"dependencies": {"@strapi/strapi": "5"}}`}), "other_maker package.json"},
+		"payload":                  {with(up, files{"package.json": `{"dependencies": {"@payloadcms/db-postgres": "3"}}`}), "other_maker package.json"},
+		"drupal":                   {with(up, files{"composer.json": `{"require": {"drupal/core-recommended": "^11"}}`}), "other_maker composer.json"},
+		"magento":                  {with(up, files{"composer.json": `{"require": {"magento/product-community-edition": "2"}}`}), "other_maker composer.json"},
+		"magento's own file":       {with(up, files{"etc/db_schema.xml": "<schema/>"}), "not_read etc/db_schema.xml"},
+		"fluent":                   {with(up, files{"Package.swift": ".package(url: \"https://github.com/vapor/fluent.git\", from: \"4.0.0\")\n"}), "other_maker Package.swift"},
+		"fluent in the code":       {with(up, files{"Sources/a.swift": "import Fluent\n"}), "other_maker Sources/a.swift"},
+		"atlas alone":              {with(up, files{"schema.hcl": "table \"users\" {\n}\n"}), "not_read schema.hcl"},
+		"another HCL":              {with(up, files{"main.tf.hcl": "resource \"x\" \"table\" {}\n"}), ""},
+		"drizzle that is pushed":   {with(drizzle, files{"package.json": `{"devDependencies": {"drizzle-kit": "1"}, "scripts": {"push": "drizzle-kit push"}}`}), "other_maker package.json"},
+		"prisma that is pushed":    {with(prisma, files{"Makefile": "x:\n\tnpx prisma db push\n"}), "other_maker Makefile"},
+		"prisma that is not":       {with(prisma, files{"Makefile": "x:\n\tnpx prisma migrate deploy\n\tgit push\n"}), ""},
 		"a script in a container":  {with(up, files{"up.sh": "docker exec db mysql -uroot app -e \"$SQL\"\n"}), "not_read up.sh"},
 		"a script with its text":   {with(up, files{"up.sh": "psql \"$URL\" <<EOF\nALTER TABLE users ADD nick TEXT;\nEOF\n"}), "not_read up.sh"},
 		"a script of other files":  {with(up, files{"up.sh": "for f in x/*; do psql \"$URL\" -f \"$f\"; done\n"}), "not_read up.sh"},
@@ -160,6 +182,24 @@ func TestRead_MakersOfOtherModules(t *testing.T) {
 		"of a workspace":     {files{"x/go.work": "use ./a", "x/a/go.mod": "module a\n", "x/a/schema.sql": ordinary, "x/b/go.mod": "module b\n\nrequire gorm.io/gorm v1.2.3\n"}, "other_maker x/b/go.mod"},
 		"without a manifest": {files{"a/m/1.sql": ordinary, "b/package.json": knex}, "other_maker b/package.json"},
 		"one of two":         {files{"a/go.mod": "module a\n", "a/m/1.sql": ordinary, "b/package.json": knex, "b/m/1.sql": "CREATE TABLE other (at INT);"}, "other_maker b/package.json"},
+		"named by go.mod":    {files{"svc/go.mod": "module svc\n\nreplace lib => ../lib\n", "svc/m/1.sql": ordinary, "lib/go.mod": "module lib\n\nrequire gorm.io/gorm v1.2.3\n"}, "other_maker lib/go.mod"},
+		"names the other":    {files{"svc/go.mod": "module svc\n\nreplace lib => ../lib\n\nrequire gorm.io/gorm v1.2.3\n", "lib/m/1.sql": ordinary, "lib/go.mod": "module lib\n"}, "other_maker svc/go.mod"},
+		"by one between":     {files{"a/go.mod": "module a\n\nreplace b => ../b\n", "a/m/1.sql": ordinary, "b/go.mod": "module b\n\nreplace c => ../c\n", "c/go.mod": "module c\n\nrequire gorm.io/gorm v1\n"}, "other_maker c/go.mod"},
+		"two of one library": {files{"a/go.mod": "module a\n\nreplace c => ../c\n", "a/m/1.sql": ordinary, "b/go.mod": "module b\n\nreplace c => ../c\nrequire gorm.io/gorm v1\n", "c/go.mod": "module c\n"}, ""},
+		"only in a comment":  {files{"svc/go.mod": "module svc\n\n// replace lib => ../lib\n", "svc/m/1.sql": ordinary, "lib/go.mod": "module lib\n\nrequire gorm.io/gorm v1.2.3\n"}, ""},
+		"by go.work":         {files{"w/go.work": "use (\n\t../a\n\t../b\n)\n", "a/go.mod": "module a\n", "a/m/1.sql": ordinary, "b/go.mod": "module b\n\nrequire gorm.io/gorm v1\n"}, "other_maker b/go.mod"},
+		"by a solution":      {files{"w/a.sln": "Project(\"x\") = \"b\", \"..\\b\\b.csproj\"\nProject(\"x\") = \"a\", \"..\\a\\a.csproj\"\n", "a/a.csproj": "<Project/>", "a/m/1.sql": ordinary, "b/b.csproj": "<PackageReference Include=\"Dapper\" /><PackageReference Include=\"FluentMigrator\" />"}, "other_maker b/b.csproj"},
+		"by a project":       {files{"a/a.csproj": "<ProjectReference Include=\"..\\b\\b.csproj\" />", "a/m/1.sql": ordinary, "b/b.csproj": "<PackageReference Include=\"FluentMigrator\" />"}, "other_maker b/b.csproj"},
+		"file: of npm":       {files{"svc/package.json": `{"dependencies": {"db": "file:../b"}}`, "svc/m/1.sql": ordinary, "b/package.json": knex}, "other_maker b/package.json"},
+		"link: of npm":       {files{"svc/package.json": `{"dependencies": {"db": "link:../b/"}}`, "svc/m/1.sql": ordinary, "b/package.json": knex}, "other_maker b/package.json"},
+		"workspace: of npm":  {files{"svc/package.json": `{"dependencies": {"db": "workspace:*"}}`, "svc/m/1.sql": ordinary, "b/package.json": knex}, "other_maker b/package.json"},
+		"a script of npm":    {files{"svc/package.json": `{"scripts": {"build": "cp x ../b"}}`, "svc/m/1.sql": ordinary, "b/package.json": knex}, ""},
+		"pnpm beside":        {files{"w/pnpm-workspace.yaml": "packages:\n  - '../*'\n", "svc/package.json": "{}", "svc/m/1.sql": ordinary, "b/package.json": knex}, "other_maker b/package.json"},
+		"cargo":              {files{"svc/Cargo.toml": "[dependencies]\ndb = { path = \"../b\" }\n", "svc/m/1.sql": ordinary, "b/Cargo.toml": "[dependencies]\nsea-orm = \"1\"\n"}, "other_maker b/Cargo.toml"},
+		"poetry and uv":      {files{"svc/pyproject.toml": "[tool.uv.sources]\ndb = {path = \"../b\", develop = true}\n", "svc/m/1.sql": ordinary, "b/pyproject.toml": "dependencies = [\"alembic\"]\n"}, "other_maker b/pyproject.toml"},
+		"pip":                {files{"svc/requirements.txt": "-e ../b\n", "svc/m/1.sql": ordinary, "b/setup.py": "setup(install_requires=['alembic'])\n"}, "other_maker b/setup.py"},
+		"composer":           {files{"svc/composer.json": `{"repositories": [{"type": "path", "url": "../b"}]}`, "svc/m/1.sql": ordinary, "b/composer.json": `{"require": {"doctrine/orm": "3"}}`}, "other_maker b/composer.json"},
+		"gradle":             {files{"svc/settings.gradle.kts": "includeBuild(\"../b\")\n", "svc/m/1.sql": ordinary, "b/build.gradle": "implementation 'org.hibernate:hibernate-core:6'\n"}, "other_maker b/build.gradle"},
 		"a file beside":      {files{"a/go.mod": "module a\n", "a/m/1.sql": ordinary, "b/go.mod": "module b\n", "b/x.pgsql": "x"}, ""},
 	} {
 		dbs := readAll(t, c.f.input())
@@ -223,6 +263,13 @@ func TestRead_ProseIsNoEvidence(t *testing.T) {
 		"after a comment":     {"s/a.js": "/* x */ run('ALTER TABLE users ADD nick TEXT') // y\n"},
 		"after a pattern":     {"s/a.js": "s.replace(/\\/*$/, '')\nrun('ALTER TABLE users ADD nick TEXT')\n/** x */\n"},
 		"a text with a sign":  {"s/a.py": "run('''ALTER TABLE users # it's\n ADD nick TEXT''')\n"},
+		"SQL that is written": {"s/a.sql": "SELECT 'ALTER TABLE users ADD COLUMN nick INT;' WHERE NOT EXISTS (SELECT 1 FROM pg_attribute) \\gexec\n"},
+		"in a migration":      {"m/2.sql": "SELECT 'ALTER TABLE users ADD COLUMN nick INT;' WHERE NOT EXISTS (SELECT 1 FROM pg_attribute) \\gexec\n"},
+		"for any table":       {"s/a.sql": "SELECT format('ALTER TABLE %I ADD nick INT', relname) FROM pg_class \\gexec\n"},
+		"put together":        {"s/a.sql": "SELECT CONCAT('ALTER TABLE users ADD COLUMN nick INT') INTO @s FROM dual; PREPARE x FROM @s; EXECUTE x;"},
+		"written in Go":       {"s/s.go": goFileOf("const x = ~SELECT 'ALTER TABLE users ADD nick INT' FROM pg_class~")},
+		"between tags":        {"s/a.jsx": "const a = <p>src/*</p>\nrun('ALTER TABLE users ADD nick TEXT')\n/** x */\n"},
+		"an address in tags":  {"s/a.jsx": "const a = <p>a//b {run('ALTER TABLE users ADD nick TEXT')}</p>\n"},
 		"a function to read":  {"s/a.sql": "SELECT * FROM add_col('users', 'nick');"},
 		"a function of a row": {"s/s.go": goFileOf("const x = ~SELECT add_col('users', 'nick') FROM pg_tables~")},
 	} {
@@ -272,19 +319,75 @@ func TestRead_ManyModules(t *testing.T) {
 // A script has a hand in the schema when it calls a client, however that is
 // written, and not when it only names one.
 func TestMakersInScript(t *testing.T) {
-	for src, want := range map[string]bool{
-		"docker run -d --name db -e X=1 -p 3306:3306 mysql": false, "docker exec -i mysql ls": false, "docker exec -i mysql mysql -u x app": true,
-		"docker compose -f a.yml exec -T db psql -U x -c 'x'": true, "docker compose exec db sh -c \"psql -U x\"": true, "docker compose up -d mysql": false,
-		"kubectl exec -n ns pod -- psql -c x": true, "ssh h 'cd /x && psql -c y'": true, "bash -c \"psql app\"": true, "su - postgres -c \"psql -c x\"": true,
-		"PSQL=\"docker exec -i db psql\"\n$PSQL -c x": true, "PSQL := psql\nx:\n\t$(PSQL) -c x": true, "PGPASSWORD=x psql -h h": true, "x=$(psql -tAc 'select 1')": true,
-		"psql -f \"$(dirname \"$0\")/a.sql\"": false, "psql \"$URL\" \\\n  -f migrations/a.sql": false, "psql \"$URL\" \\\n  -c 'x'": true,
-		"& \"C:\\Program Files\\pg\\psql.exe\" -c x": true, "$db = \"psql\"\n& $db -c x": true, "set DB=mysql\r\n%DB% -e x": true, "psql <<EOF\nx\nEOF": true,
-		"case $x in\npsql|mysql) echo;;\nesac": false, "MSG=\"mysql is down\"\necho $MSG": false, "for db in mysql psql; do echo $db; done": false,
-		"systemctl start mysql": false, "brew install mysql": false, "if [ \"$x\" = mysql ]; then x; fi": false, "sqlite3 app.db < schema.sql": false, "sqlite3 app.db 'x'": true,
-		"mysql = 1": false, "mysql: up\n\techo": false, "@docker exec -it db psql -U x": true, "psql": true, "sudo -u postgres createdb x": false, "sudo -u postgres psql -c x": true,
+	for src, want := range map[string]string{
+		// It is not called.
+		"docker run -d --name db -e X=1 -p 3306:3306 mysql": "", "docker exec -i mysql ls": "", "docker compose up -d mysql": "",
+		"case $x in\npsql|mysql) echo;;\nesac": "", "MSG=\"mysql is down\"\necho $MSG": "", "for db in mysql psql; do echo $db; done": "",
+		"systemctl start mysql": "", "brew install mysql": "", "if [ \"$x\" = mysql ]; then x; fi": "", "mysql = 1": "", "mysql: up\n\techo": "",
+		"sudo -u postgres createdb x": "", "psql --version": "",
+
+		// Through whatever it is called.
+		"docker exec -i mysql mysql -u x app -e 'ALTER TABLE a ADD b INT'": "open", "docker compose -f a.yml exec -T db psql -U x -c 'DROP TABLE x'": "open",
+		"docker compose exec db sh -c \"psql -U x -c \\\"ALTER TABLE a ADD b INT\\\"\"": "open", "kubectl exec -n ns pod -- psql -c x": "open",
+		"ssh h 'cd /x && psql -c y'": "open", "su - postgres -c \"psql -c x\"": "open", "PSQL=\"docker exec -i db psql\"\n$PSQL -c x": "open",
+		"PSQL := psql\nx:\n\t$(PSQL) -c x": "open", "psql \"$URL\" \\\n  -c 'x'": "open", "& \"C:\\Program Files\\pg\\psql.exe\" -c x": "open",
+		"$db = \"psql\"\n& $db -c x": "open", "set DB=mysql\r\n%DB% -e x": "open", "@docker exec -it db psql -U x -c x": "open",
+		"sudo -u postgres psql -c x": "open", "P='C:\\x y\\psql.exe' \n$P -c x": "open", "A=psql\nB=\"$A -h x\"\n$B -c x": "open", "DB=\"psql -h x -c\"\n$DB 'ALTER TABLE a ADD b INT'": "open",
+
+		// It is only opened, for a person.
+		"psql": "", "x:\n\t@psql $(DATABASE_URL)": "", "docker compose exec db psql -U postgres app": "", "sqlite3 app.db": "", "PGPASSWORD=x psql -h h": "",
+		"bash -c \"psql app\"": "", "until psql -c '\\q'; do sleep 1; done": "", "mysql -uroot -psecret app > /dev/null 2>&1": "", "psql app < /dev/null": "",
+		"psql \"$@\"": "open", "psql() { command psql \"$URL\" $*; }": "open",
+
+		// What it runs is read.
+		"psql -f \"$(dirname \"$0\")/a.sql\"": "a.sql", "psql \"$URL\" \\\n  -f migrations/a.sql": "a.sql", "sqlite3 app.db < schema.sql": "schema.sql",
+		"sqlite3 app.db '.read m/a.sql'": "a.sql", "psql <<EOF\n\\i m/a.sql\nEOF": "a.sql", "mysql app -e 'source m/a.sql'": "a.sql",
+		"for f in m/*.sql; do psql $URL -f $f; done": "m/*.sql", "x:\n\tfor f in m/*.sql; do psql $(U) -f $$f; done": "m/*.sql",
+		"for f in $(ls m/*.sql | sort -V); do\n  psql \"$URL\" < \"$f\"\ndone": "m/*.sql", "for f in a.sql m/b.sql; do cat $f | psql; done": "a.sql,b.sql",
+		"cat m/*.sql | psql app": "m/*.sql", "S=db/schema.sql\npsql -f \"$S\"": "schema.sql", "docker exec -i db bash -c \"psql app\" < m/a.sql": "a.sql",
+		"for f in $(find / -name x); do psql -f $f; done": "open", "for f in x/*; do psql -f $f; done": "open", "psql -f $DIR/*.sql": "open",
+		"while read f; do psql -f \"$f\"; done": "open", "psql < dump": "open", "psql -f \"$1\"": "open", "ls m/*.sql | xargs -n1 psql -f": "open",
+		"docker exec -i db bash -c \"psql app\" < dump": "open",
+
+		// What it is told changes no table.
+		"x=$(psql -tAc 'select 1')": "", "psql -c \"CREATE DATABASE $DB OWNER ${U}\"": "", "psql <<EOF\nCREATE USER x WITH PASSWORD '$P';\nGRANT ALL ON DATABASE x TO x;\nEOF": "",
+		"psql <<-'EOF'\n\tCREATE ROLE x;\n\t\\c app\n\tGRANT CREATE, USAGE ON SCHEMA public TO x;\n\tEOF\nls": "", "mysql -e 'CREATE DATABASE IF NOT EXISTS x; USE x; SHOW TABLES'": "",
+		"mysql -Nse\"SELECT 1\"": "", "echo \"SELECT 1\" | psql": "", "echo \"SELECT 'CREATE DATABASE x' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'x')\\gexec\" | psql": "",
+		"cat <<EOF | psql app\nSELECT 1;\nEOF": "", "sqlite3 app.db .tables \"select 1\"": "", "psql --command='SELECT count(*) FROM a'": "", "psql -c \"\\dt\" -c '\\q'": "",
+		"psql <<< 'SELECT 1'": "", "psql -c \"SELECT pg_reload_conf()\"": "",
+
+		// What it is told changes one, or cannot be read.
+		"psql <<EOF\nCREATE DATABASE x;\nALTER TABLE a ADD b INT;\nEOF": "open", "psql -c \"$SQL\"": "open", "psql -c \"SELECT 1; $MORE\"": "open", "psql -c \"$(cat x)\"": "open",
+		"echo \"$SQL\" | psql": "open", "gen | psql app": "open", "gen |\n  psql app": "open", "(cat a; cat b) | psql": "open", "{ gen; } | psql": "open", "psql < <(gen)": "open",
+		"gen | (psql app)": "open", "psql <<EOF\n$SQL\nEOF": "open", "psql <<EOF\n\\i $F\nEOF": "open", "psql -c 'SELECT add_col(1)'": "open", "psql -c 'SELECT 1 AS x INTO t'": "open",
+		"psql -c \"SELECT 'ALTER TABLE a ADD b INT' WHERE true\\gexec\"": "open", "psql <<EOF\nSELECT s FROM t \\gexec\nEOF": "open", "psql -c": "open", "pg_restore -d app x.dump": "open",
+		"echo -e \"\\\\\\\\c app\\nALTER TABLE a ADD b INT\" | psql": "open", "psql <<EOF\nDO \\$\\$ BEGIN x; END \\$\\$;\nEOF": "open", "sqlite3 app.db 'ALTER TABLE a ADD b INT'": "open",
+		"sqlite3 app.db \".import x.csv a\"": "open", "psql -c \"\nALTER TABLE a ADD b INT\n\"": "open", "psql -c 'SELECT 1' -c 'DROP TABLE a'": "open", "psql <<EOF\nSELECT 1": "open",
 	} {
-		if m, _ := makersInScript("a.sh", src); (len(m) > 0) != want {
-			t.Errorf("%q: %v", src, m)
+		m, runs := makersInScript("a.sh", src)
+		got := strings.Join(runs, ",")
+		if len(m) > 0 {
+			got = "open"
 		}
+		if got != want {
+			t.Errorf("%q: %q, want %q", src, got, want)
+		}
+	}
+}
+
+// Whatever is put together, a script is read to its end.
+func TestMakersInScript_AnyText(t *testing.T) {
+	bits := []string{"psql", "mysql", "sqlite3", "$P", " -c", " -f", "\"", "'", "\\\"", "\\", "\n", "<<EOF", "EOF", "<<<", "<", "|", ">", "2>&1", "$(", ")", "(",
+		"a.sql", "m/*.sql", "ALTER TABLE a", "SELECT 1", ";", " ", "=", "P=psql", "for f in ", "; do", "\\gexec", "\\i ", "$f", "{{.X}}", "echo ", "cat ", "bash -c ",
+		"docker exec db ", "-e", "--file", "\"scripts\": {", "\"a\":", ",", "#", "`", "../b", ".read "}
+	r := rand.New(rand.NewSource(1))
+	for range 20000 {
+		var b strings.Builder
+		for range r.Intn(14) {
+			b.WriteString(bits[r.Intn(len(bits))])
+		}
+		makersInScript("a.sh", b.String())
+		makersInScript("package.json", scriptsOfNPM("\"scripts\": {"+b.String()))
+		modulesIn("a/go.mod", b.String())
 	}
 }

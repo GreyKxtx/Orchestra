@@ -107,6 +107,7 @@ func (p *project) ask(dbs []Database, queries []*sqlFile) error {
 		}
 		p.now.sql[path] = facts
 		p.makers = append(p.makers, facts.makers...)
+		p.link(path, facts.modules)
 		for _, s := range facts.strays {
 			p.evidence.stray(s)
 		}

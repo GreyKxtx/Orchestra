@@ -42,19 +42,20 @@ var makersOf = map[string][]kindOfMaker{
 		github.com/go-pg/* entgo.io/*=atlas ariga.io/*=atlas xorm.io/* github.com/go-xorm/* github.com/beego/beego* github.com/astaxie/beego*
 		github.com/gobuffalo/pop* github.com/gobuffalo/fizz* github.com/go-rel/* github.com/huandu/go-sqlbuilder`),
 	"js": listOf(`prisma=prisma @prisma/*=prisma drizzle-orm=drizzle drizzle-kit=drizzle typeorm sequelize sequelize-* knex objection
-		bookshelf kysely @mikro-orm/* umzug node-pg-migrate db-migrate* waterline @adonisjs/lucid`),
+		bookshelf kysely @mikro-orm/* @strapi/strapi strapi payload @payloadcms/db-* umzug node-pg-migrate db-migrate* waterline @adonisjs/lucid`),
 	"py": listOf(`alembic sqlalchemy flask-sqlalchemy flask-migrate sqlmodel django peewee peewee-migrate tortoise-orm aerich pony
 		yoyo-migrations piccolo`),
 	"php": listOf(`laravel/framework laravel/lumen-framework illuminate/database doctrine/orm doctrine/migrations
 		doctrine/doctrine-bundle doctrine/doctrine-migrations-bundle robmorgan/phinx cakephp/* yiisoft/yii2 yiisoft/db*
-		codeigniter4/framework topthink/framework topthink/think-orm`),
+		codeigniter4/framework topthink/framework topthink/think-orm drupal/core* magento/*`),
 	"rb": listOf(`rails activerecord sequel rom-sql hanami hanami-model`),
 	"java": listOf(`hibernate-core hibernate-orm spring-boot-starter-data-jpa quarkus-hibernate-orm* micronaut-hibernate-jpa eclipselink
 		liquibase-core quarkus-liquibase exposed-core exposed exposed-dao ebean ktorm-core`),
 	"net": listOf(`microsoft.entityframeworkcore* entityframework npgsql.entityframeworkcore* pomelo.entityframeworkcore*
 		fluentmigrator* nhibernate* linq2db* sqlsugar* freesql*`),
-	"rs": listOf(`sea-orm sea-orm-migration sea-orm-cli sea-query barrel rbatis`),
-	"ex": listOf(`ecto_sql ecto`),
+	"rs":    listOf(`sea-orm sea-orm-migration sea-orm-cli sea-query barrel rbatis`),
+	"ex":    listOf(`ecto_sql ecto`),
+	"swift": listOf(`github.com/vapor/fluent*`),
 }
 
 // manifests is the files a module of a project begins with; "" is one that
@@ -62,14 +63,14 @@ var makersOf = map[string][]kindOfMaker{
 var manifests = map[string]string{
 	"go.mod": "go", "package.json": "js", "composer.json": "php", "gemfile": "rb", "gems.rb": "rb", "pyproject.toml": "py",
 	"pipfile": "py", "setup.py": "py", "setup.cfg": "py", "requirements.txt": "py", "pom.xml": "java", "build.gradle": "java",
-	"build.gradle.kts": "java", "cargo.toml": "rs", "mix.exs": "ex", "packages.config": "net", "directory.packages.props": "net",
+	"build.gradle.kts": "java", "cargo.toml": "rs", "mix.exs": "ex", "package.swift": "swift", "packages.config": "net", "directory.packages.props": "net",
 }
 
 // locks name what a manifest took in with all that it needs itself, so they
 // are asked only where there is no manifest.
 var locks = map[string]string{
 	"package-lock.json": "js", "yarn.lock": "js", "pnpm-lock.yaml": "js", "composer.lock": "php", "gemfile.lock": "rb",
-	"poetry.lock": "py", "pipfile.lock": "py", "uv.lock": "py", "cargo.lock": "rs", "mix.lock": "ex",
+	"poetry.lock": "py", "pipfile.lock": "py", "uv.lock": "py", "cargo.lock": "rs", "mix.lock": "ex", "package.resolved": "swift",
 }
 
 var requirements = regexp.MustCompile(`^(?:requirements[\w.-]*\.(?:txt|in))$`)
@@ -165,10 +166,11 @@ var (
 	importsOf = map[string]*regexp.Regexp{
 		".java": importsJava, ".kt": importsJava, ".kts": importsJava, ".scala": importsJava, ".groovy": importsJava,
 		".cs": importsNet, ".fs": importsNet, ".vb": importsNet,
-		".php": regexp.MustCompile(`\b(Illuminate\\(?:Database|Support\\Facades\\Schema)|Doctrine\\(?:ORM|Migrations|DBAL\\Schema)|Phinx\\|Cake\\ORM|Migrations\\AbstractMigration|yii\\db\\Migration|CodeIgniter\\Database)`),
-		".rb":  regexp.MustCompile(`\b(ActiveRecord::|Sequel\.(?:migration|connect)|ROM::SQL)`),
-		".rs":  regexp.MustCompile(`\buse\s+(?:::)?(sea_orm|sea_orm_migration|sea_query|barrel|rbatis)\b`),
-		".ex":  importsEx, ".exs": importsEx, ".py": importsPy,
+		".php":   regexp.MustCompile(`\b(Illuminate\\(?:Database|Support\\Facades\\Schema)|Doctrine\\(?:ORM|Migrations|DBAL\\Schema)|Phinx\\|Cake\\ORM|Migrations\\AbstractMigration|yii\\db\\Migration|CodeIgniter\\Database)`),
+		".rb":    regexp.MustCompile(`\b(ActiveRecord::|Sequel\.(?:migration|connect)|ROM::SQL)`),
+		".rs":    regexp.MustCompile(`\buse\s+(?:::)?(sea_orm|sea_orm_migration|sea_query|barrel|rbatis)\b`),
+		".swift": regexp.MustCompile(`(?m)^[ \t]*import[ \t]+(Fluent\w*)`),
+		".ex":    importsEx, ".exs": importsEx, ".py": importsPy,
 	}
 	importsJava = regexp.MustCompile(`\b(org\.flywaydb\.core\.api\.migration|org\.hibernate|javax\.persistence|jakarta\.persistence|liquibase\.|org\.jetbrains\.exposed|io\.ebean|org\.ktorm)`)
 	importsNet  = regexp.MustCompile(`\b(Microsoft\.EntityFrameworkCore|System\.Data\.Entity|FluentMigrator|NHibernate|LinqToDB|SqlSugar|FreeSql)\b`)
@@ -249,175 +251,6 @@ func (p *project) makersInDamaged(f sourceFile) (out []maker) {
 // knows what it will be.
 var otherSQL = regexp.MustCompile(`(?i)\.(?:pgsql|psql|ddl|mysql|plsql|dbml|sql\.(?:tmpl|tpl|gotmpl|gotpl|template|erb|j2|jinja2?|mustache|hbs|ejs|in|gz|bz2|xz|zst|zip))$`)
 
-var scripts = map[string]bool{".sh": true, ".bash": true, ".zsh": true, ".ksh": true, ".fish": true, ".ps1": true, ".bat": true, ".cmd": true, ".mk": true}
-
-var (
-	clients = regexp.MustCompile(`(?i)^(?:psql|mysql|mariadb|sqlite3|sqlcmd|pg_restore|usql|pgcli|mysqlsh)(?:\.exe)?$`)
-	// runsFile is one that is given a file and nothing else.
-	runsFile = regexp.MustCompile(`(?i)(?:\s-f\s*|--file[= ]|<\s*|\s-i\s*|\.read\s+)["']?(?:(?:\$\([^)\n]*\)|[^\s"'<>|;&])*[/\\}])?([\w.-]+\.sql)\b`)
-	runsText = regexp.MustCompile(`(?i)\s(?:-c|-e|-q|--command|--execute)\b|<<`)
-	// catsFile is what is piped into one: files, and nothing else.
-	catsFile = regexp.MustCompile(`(?i)\bcat((?:\s+[^\s|;&<>]+\.sql["']?)+)\s*\|\s*$`)
-	named    = regexp.MustCompile(`([\w.-]+\.sql)\b`)
-
-	wrapped   = regexp.MustCompile("[\\\\`]\r?\n")
-	makeVar   = regexp.MustCompile(`\$\((\w+)\)`)
-	commands  = regexp.MustCompile("[^\n;|&()`]+")
-	shellWord = regexp.MustCompile(`(?:"[^"\n]*"?|'[^'\n]*'?|[^\s"'])+`)
-	assigned  = regexp.MustCompile(`(?im)^[ \t]*(?:(?:export|local|readonly|set)[ \t]+)?\$?(\w+)[ \t]*[:?]?=[ \t]*([^\n;|&]+)`)
-	variable  = regexp.MustCompile(`^(?:\$\{?(\w+)\}?|%(\w+)%)$`)
-	sets      = regexp.MustCompile(`^\$?\w+=`)
-	ofCase    = regexp.MustCompile(`^[ \t]*(?:\|[ \t]*[\w*.-]+[ \t]*)*\)`)
-)
-
-// Words that stand before a command and are none.
-var beforeCommand = wordSet(`IF THEN DO ELSE ELIF WHILE UNTIL EXEC EVAL TIME NOHUP CALL EXPORT LOCAL READONLY BUILTIN`)
-
-// wrapper is a command that runs another.
-type wrapper struct {
-	verbs  string // one of them has to follow first
-	names  int    // how many words come before the command: a container, a user, a host
-	values string // the letters of the options with a value
-}
-
-var wrappers = map[string]wrapper{
-	"sudo": {values: "ughp"}, "doas": {values: "u"}, "env": {values: "u"}, "xargs": {values: "InPLd"}, "nice": {values: "n"},
-	"timeout": {names: 1, values: "sk"}, "su": {names: 1}, "gosu": {names: 1}, "su-exec": {names: 1}, "runuser": {values: "u"},
-	"ssh": {names: 1, values: "piloF"}, "sh": {}, "bash": {}, "zsh": {}, "cmd": {}, "powershell": {}, "pwsh": {}, "wsl": {},
-	"docker": {" exec run ", 1, "epvuwhlm"}, "docker-compose": {" exec run ", 1, "epvuw"}, "podman": {" exec run ", 1, "epvuwhlm"},
-	"nerdctl": {" exec run ", 1, "epvuwhlm"}, "kubectl": {" exec ", 1, "nc"}, "oc": {" exec ", 1, "nc"},
-	"start-process": {}, "invoke-expression": {}, "iex": {}, "command": {},
-}
-
-var optionsAlone = wordSet(`--RM --INTERACTIVE --TTY --DETACH --PRIVILEGED --INIT --NO-DEPS --LOGIN --PRESERVE-ENV --STDIN --NO-TTY`)
-
-// clientIn finds the client that a command runs. at is where the command
-// begins, and vars the names that stand for one.
-func clientIn(command string, at int, vars map[string]bool) (from, to int, ok bool) {
-	words := shellWord.FindAllStringIndex(command, -1)
-	word := func(i int) string { return command[words[i][0]:words[i][1]] }
-	rest := func(i int) (int, int, bool) { return clientIn(command[words[i][0]:], at+words[i][0], vars) }
-	for i := 0; i < len(words); i++ {
-		w := word(i)
-		start := words[i][0]
-		if i == 0 {
-			short := strings.TrimLeft(w, "@-+{!") // of a recipe
-			start += len(w) - len(short)
-			w = short
-		}
-		bare := strings.Trim(w, `"'`)
-		name := strings.ToLower(bare[strings.LastIndexAny(bare, `/\`)+1:])
-		v := variable.FindStringSubmatch(bare)
-		switch {
-		case bare == "" || bare == "!" || beforeCommand[strings.ToUpper(bare)]:
-			continue
-		case clients.MatchString(name):
-			next := ""
-			if i+1 < len(words) {
-				next = word(i + 1)
-			}
-			if strings.HasPrefix(next, "=") || next == "--version" {
-				return 0, 0, false
-			}
-			return at + start, at + words[i][1], true
-		case v != nil && vars[v[1]+v[2]]:
-			return at + start, at + words[i][1], true
-		case sets.MatchString(w):
-			continue
-		case i+1 < len(words) && word(i+1) == "=": // $x = psql
-			i++
-			continue
-		case w != bare && strings.ContainsAny(bare, " \t"):
-			return clientIn(bare, at+start+strings.Index(w, bare), vars)
-		}
-		by, runs := wrappers[strings.TrimSuffix(name, ".exe")]
-		if !runs {
-			return 0, 0, false
-		}
-		if i++; by.verbs != "" {
-			for i < len(words) && !strings.Contains(by.verbs, " "+word(i)+" ") {
-				i++
-			}
-			i++
-		}
-		for names := by.names; i < len(words); i++ {
-			switch w := word(i); {
-			case w == "--":
-				names = 0
-			case name == "command" && strings.EqualFold(w, "-v"):
-				return 0, 0, false // it asks whether there is one
-			case (by.values == "" && strings.HasPrefix(w, "-") && strings.HasSuffix(w, "c") || strings.EqualFold(w, "/c") || strings.EqualFold(w, "-command")) && i+1 < len(words):
-				return rest(i + 1)
-			case strings.HasPrefix(w, "--"):
-				if !strings.Contains(w, "=") && !optionsAlone[strings.ToUpper(w)] {
-					i++
-				}
-			case strings.HasPrefix(w, "-"):
-				if len(w) > 1 && strings.IndexByte(by.values, w[len(w)-1]) >= 0 {
-					i++
-				}
-			case names > 0:
-				names--
-			default:
-				return rest(i)
-			}
-		}
-	}
-	return 0, 0, false
-}
-
-func isScript(file string) bool {
-	switch base := strings.ToLower(path.Base(file)); base {
-	case "makefile", "gnumakefile", "justfile":
-		return true
-	default:
-		return scripts[path.Ext(base)]
-	}
-}
-
-// makersInScript looks for a client that is called. One that runs a file of
-// SQL of the project does nothing that was not read: read says which there are.
-func makersInScript(file, src string) (out []maker, runs []string) {
-	src = withoutComments(".sh", src)
-	lines := linesOf(src)
-	// All of it keeps its place.
-	src = wrapped.ReplaceAllStringFunc(src, func(s string) string { return strings.Repeat(" ", len(s)) })
-	src = makeVar.ReplaceAllString(src, "$${${1}}")
-	vars := map[string]bool{}
-	for _, m := range assigned.FindAllStringSubmatch(src, -1) {
-		if _, _, ok := clientIn(m[2], 0, vars); ok {
-			vars[m[1]] = true
-		}
-	}
-	for _, m := range commands.FindAllStringIndex(src, -1) {
-		from, to, ok := clientIn(src[m[0]:m[1]], m[0], vars)
-		if !ok {
-			continue
-		}
-		line := strings.LastIndexByte(src[:from], '\n') + 1
-		if !strings.Contains(src[line:from], "(") && ofCase.MatchString(src[to:]) {
-			continue // case $1 in mysql)
-		}
-		call, _, _ := strings.Cut(src[from:], "\n")
-		if n := strings.IndexAny(call, ";|&"); n >= 0 {
-			call = call[:n]
-		}
-		var files []string
-		for _, f := range runsFile.FindAllStringSubmatch(call, -1) {
-			files = append(files, f[1])
-		}
-		if cat := catsFile.FindStringSubmatch(src[line:m[0]]); cat != nil {
-			files = append(files, named.FindAllString(cat[1], -1)...)
-		}
-		if len(files) > 0 && !runsText.MatchString(call) {
-			runs = append(runs, files...)
-			continue
-		}
-		return []maker{{WhyNotRead, "", placesIn(file, lines, 0)(from, to)}}, nil
-	}
-	return nil, runs
-}
-
 // isOtherTest reports whether a file in another language is a test, by the
 // habits of any of them: Go's are never read.
 func isOtherTest(file string) bool {
@@ -458,8 +291,8 @@ func withoutComments(ext, src string) string {
 	}
 	for i := 0; i < len(src); {
 		c := src[i]
-		// In /\/*$/ and [^/*] none begins.
-		inPattern := i > 0 && (src[i-1] == '\\' || src[i-1] == '[' || src[i-1] == '^')
+		// In /\/*$/ and [^/*] none begins, nor in src/* between the tags of JSX.
+		inPattern := i > 0 && (src[i-1] == '\\' || src[i-1] == '[' || src[i-1] == '^' || isWordByte(src[i-1]))
 		switch {
 		case (c == '"' || c == '\'') && i+2 < len(src) && src[i+1] == c && src[i+2] == c: // of Python and others
 			end := strings.Index(src[i+3:], src[i:i+3])
@@ -503,8 +336,12 @@ func otherFacts(file, src string) sqlFacts {
 	}
 	src = withoutComments(strings.ToLower(path.Ext(file)), src)
 	f := sqlFacts{strays: straysInOther(file, src), makers: makersInOther(file, src)}
-	if language, ok := manifestOf(file); ok {
+	language, ok := manifestOf(file)
+	if ok {
 		f.makers = append(f.makers, makersInManifest(file, language, src)...)
+	}
+	if ok || listsModules.MatchString(path.Base(file)) {
+		f.modules = modulesIn(file, src)
 	}
 	return f
 }
@@ -516,10 +353,6 @@ func (p *project) findMakers() {
 	p.makers = nil
 	defer func() { p.makers = append(p.makers, inCode...) }()
 	listed := map[string]bool{} // the folders with a manifest, by language
-	scriptsOf := map[string]bool{}
-	for _, f := range p.sql {
-		scriptsOf[strings.ToLower(path.Base(f.path))] = true
-	}
 	p.atlas, p.modules = map[string]bool{}, map[string]bool{}
 	for _, file := range p.all {
 		if path.Base(file) == "atlas.sum" {
@@ -548,8 +381,9 @@ func (p *project) findMakers() {
 			}
 		}
 		log := ext == ".xml" || ext == ".yaml" || ext == ".yml" || ext == ".json" && strings.Contains(strings.ToLower(file), "changelog")
-		script := isScript(file)
-		if language == "" && !log && !script || isOtherTest(file) {
+		log = log || ext == ".hcl"
+		script, list := isScript(file), listsModules.MatchString(path.Base(file))
+		if language == "" && !log && !script && !list || isOtherTest(file) {
 			continue
 		}
 		if p.stopped() {
@@ -569,17 +403,31 @@ func (p *project) findMakers() {
 			switch {
 			case language != "":
 				facts.makers = makersInManifest(file, language, src)
+				if path.Base(file) == "package.json" {
+					more, runs := makersInScript(file, scriptsOfNPM(src))
+					facts.makers, facts.runs = append(facts.makers, more...), runs
+				}
+			case path.Base(file) == "db_schema.xml": // of Magento
+				facts.makers = []maker{{WhyNotRead, "", Place{File: file, Line: 1}}}
+			case ext == ".hcl":
+				if m := tableOfAtlas.FindStringIndex(src); m != nil {
+					facts.makers = []maker{{WhyNotRead, "atlas", placesIn(file, linesOf(src), 0)(m[0], m[1])}}
+				}
 			case script:
 				facts.makers, facts.runs = makersInScript(file, src)
 			case strings.Contains(src, "databaseChangeLog"):
 				start := strings.Index(src, "databaseChangeLog")
 				facts.makers = []maker{{WhyNotRead, "", placesIn(file, linesOf(src), 0)(start, start+len("databaseChangeLog"))}}
 			}
+			if isManifest || list {
+				facts.modules = modulesIn(file, src)
+			}
 		}
 		p.now.sql[file] = facts
 		p.makers = append(p.makers, facts.makers...)
+		p.link(file, facts.modules)
 		for _, name := range facts.runs {
-			if !scriptsOf[strings.ToLower(name)] {
+			if !p.hasScript(name) {
 				p.makers = append(p.makers, maker{WhyNotRead, "", Place{File: file, Line: 1}})
 				break
 			}
@@ -587,8 +435,116 @@ func (p *project) findMakers() {
 	}
 }
 
+// tableOfAtlas is a table in a schema of Atlas.
+var tableOfAtlas = regexp.MustCompile(`(?m)^[ \t]*table[ \t]+"`)
+
 // listsModules is the files that say which modules are built together.
 var listsModules = regexp.MustCompile(`(?i)^(?:.*\.slnx?|directory\.build\.props|go\.work|settings\.gradle(?:\.kts)?|pnpm-workspace\.yaml|lerna\.json|nx\.json|turbo\.json|rush\.json)$`)
+
+// Paths that lead out of the folder of a manifest, to another module.
+var (
+	leadsOut     = regexp.MustCompile("(?m)(?:^|[\\s\"'=:(>,\\[`])(\\.\\.(?:[/\\\\][^\\s\"'<>,;)\\]`]*)?)(?:$|[\\s\"'<,;)\\]`])")
+	leadsOutJSON = regexp.MustCompile(`"(?:(?:file|link|portal|workspace):)?(\.\.(?:[/\\][^"]*)?)"`)
+	byItsName    = regexp.MustCompile(`"workspace:[^."/]`)
+)
+
+// anyModule is a module that is named and lies nobody says where.
+const anyModule = "*"
+
+// modulesIn gives the folders outside its own that a manifest, or a list of
+// modules, names.
+func modulesIn(file, src string) (out []string) {
+	paths := leadsOut
+	if json := strings.ToLower(path.Ext(file)) == ".json"; json {
+		if paths = leadsOutJSON; byItsName.MatchString(src) {
+			out = append(out, anyModule)
+		}
+	} else {
+		mark := "#"
+		if base := path.Base(file); base == "go.mod" || base == "go.work" || strings.HasPrefix(base, "settings.gradle") || strings.HasPrefix(base, "build.gradle") {
+			mark = "//"
+		}
+		var b strings.Builder
+		for line := range strings.Lines(src) {
+			line, _, _ = strings.Cut(line, mark)
+			b.WriteString(line + "\n")
+		}
+		src = b.String()
+	}
+	for _, m := range paths.FindAllStringSubmatch(src, -1) {
+		to, _, _ := strings.Cut(strings.ReplaceAll(m[1], `\`, "/"), "*")
+		if to = path.Join(folderOf(file), to); !slices.Contains(out, to) {
+			out = append(out, to)
+		}
+	}
+	return out
+}
+
+// link is a module that a file names.
+type link struct{ file, to string }
+
+func (p *project) link(file string, folders []string) {
+	for _, to := range folders {
+		p.links = append(p.links, link{file, to})
+	}
+}
+
+// sortLinks finds which programs name which: those that a list names are built
+// together, and one that a manifest names is a part of what the manifest is of.
+func (p *project) sortLinks() {
+	p.names, p.namedBy = map[string][]string{}, map[string][]string{}
+	add := func(from, to string) {
+		if from != to && !slices.Contains(p.names[from], to) {
+			p.names[from] = append(p.names[from], to)
+			p.namedBy[to] = append(p.namedBy[to], from)
+		}
+	}
+	for _, l := range p.links {
+		from := p.programOf(l.file)
+		var to []string
+		switch at := p.programOf(l.to + "/x"); {
+		case l.to == anyModule && from != folderOf(l.file), l.to == "..", strings.HasPrefix(l.to, "../"):
+			continue // in the list above it; out of the project
+		case l.to == anyModule, l.to == ".":
+			to = []string{""}
+		case at != ".":
+			to = []string{at}
+		default: // a folder with modules in it
+			for folder := range p.modules {
+				if strings.HasPrefix(folder, l.to+"/") {
+					to = append(to, p.programOf(folder+"/x"))
+				}
+			}
+			slices.Sort(to)
+		}
+		list := listsModules.MatchString(path.Base(l.file)) || path.Base(l.file) == "pom.xml"
+		p.oneProgram = p.oneProgram || list && slices.Contains(to, "")
+		for _, at := range to {
+			if add(from, at); list {
+				add(at, from)
+			}
+		}
+	}
+}
+
+// partsOf gives the programs that some name, or are named by, one through
+// another; "" stands for all.
+func (p *project) partsOf(programs []string) (out []string) {
+	reach := func(next map[string][]string, from []string) {
+		seen := slices.Clone(from)
+		for i := 0; i < len(seen); i++ {
+			for _, at := range next[seen[i]] {
+				if !slices.Contains(seen, at) {
+					seen = append(seen, at)
+				}
+			}
+		}
+		out = append(out, seen[len(from):]...)
+	}
+	reach(p.names, programs)
+	reach(p.namedBy, append(slices.Clone(programs), "")) // who names all names these
+	return out
+}
 
 // programOf is the highest folder above a file with a manifest or a list of
 // modules, "." for none: what lies below it may be one program. Two of them that
@@ -609,6 +565,7 @@ func (p *project) programOf(file string) string {
 // sortMakers puts the makers by their programs, and all of them under "". One
 // of a kind is enough.
 func (p *project) sortMakers() {
+	p.sortLinks()
 	p.makersAt = map[string][]maker{}
 	for _, m := range p.makers {
 		for _, at := range []string{"", p.programOf(m.at.File)} {
@@ -635,16 +592,18 @@ func (p *project) openBy(db *Database) *unread {
 	if inGo >= 0 && inSQL {
 		return &unread{WhyOtherMaker, &db.Sources[inGo]}
 	}
-	places := []string{"."} // of one that stands nowhere it is not known whose it is
+	var own []string
 	for _, s := range db.Sources {
-		if at := p.programOf(s.File); at == "." {
-			places = []string{""}
-			break
-		} else if !slices.Contains(places, at) {
-			places = append(places, at)
+		if at := p.programOf(s.File); !slices.Contains(own, at) {
+			own = append(own, at)
 		}
 	}
-	for _, at := range slices.Backward(places) {
+	// Of one that stands nowhere it is not known whose it is.
+	places := append(append(slices.Clone(own), p.partsOf(own)...), ".")
+	if p.oneProgram || slices.Contains(own, ".") || slices.Contains(places, "") {
+		places = []string{""}
+	}
+	for _, at := range places {
 		for _, m := range p.makersAt[at] {
 			if m.tool != "" && (m.tool == db.Tool || m.tool == "atlas" && p.atlas[db.ID]) {
 				continue // the files that were read are all it does

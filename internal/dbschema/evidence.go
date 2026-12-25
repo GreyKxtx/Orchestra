@@ -236,17 +236,11 @@ func straysIn(sql string, toks []token, at func(start, end int) Place) (out []st
 					out = append(out, s)
 				}
 			}
+			textsIn(stmt, add) // it may be run, by \gexec or PREPARE
 		case first.is("SELECT") && len(unknownCalls(stmt)) > 0:
 			add(from, to) // with nothing to read from, it was made to do something
 		case first.in(harmless) && !first.is("SET") && !first.is("PREPARE"):
-			for _, t := range stmt {
-				if t.kind != text && t.kind != quoted {
-					continue
-				}
-				if _, ok := speaksOfTables(t.text); ok {
-					add(t.start, t.end)
-				}
-			}
+			textsIn(stmt, add)
 		case first.is("CREATE"), first.is("ALTER"):
 			if known := knownThing(stmt); !known || adds.MatchString(rest) {
 				add(from, to)
@@ -263,6 +257,18 @@ func straysIn(sql string, toks []token, at func(start, end int) Place) (out []st
 	return out
 }
 
+// textsIn adds the texts in a statement that may be a part of another one.
+func textsIn(stmt []token, add func(from, to int)) {
+	for _, t := range stmt {
+		if t.kind != text && t.kind != quoted {
+			continue
+		}
+		if _, ok := speaksOfTables(t.text); ok {
+			add(t.start, t.end)
+		}
+	}
+}
+
 // harmlessCalls is functions that change nothing whatever they are given, and
 // what else stands before a bracket.
 var harmlessCalls = wordSet(`COUNT SUM MIN MAX AVG COALESCE IFNULL NULLIF NVL LOWER UPPER TRIM LTRIM RTRIM LENGTH SUBSTR SUBSTRING
@@ -275,7 +281,8 @@ var harmlessCalls = wordSet(`COUNT SUM MIN MAX AVG COALESCE IFNULL NULLIF NVL LO
 // unknownCalls gives what the functions that are not known are given.
 func unknownCalls(stmt []token) (given [][]token) {
 	for i := range stmt {
-		if i == 0 || stmt[i].text != "(" || stmt[i].kind != punct || !isName(stmt[i-1]) || stmt[i-1].in(harmlessCalls) {
+		if i == 0 || stmt[i].text != "(" || stmt[i].kind != punct || !isName(stmt[i-1]) || stmt[i-1].in(harmlessCalls) ||
+			strings.HasPrefix(strings.ToUpper(stmt[i-1].text), "PG_") { // of the server itself
 			continue
 		}
 		args, _ := (&cursor{toks: stmt, i: i}).group()
