@@ -111,6 +111,8 @@ function savedMessage(m, index, text, files) {
     role: interjection ? "user" : role,
     text,
     uiIndex: role === "user" ? index : undefined,
+    // An answer is told from the others by its turn; one saved unnamed, by its place.
+    turnId: role === "assistant" ? m.turn_id || `#${index}` : undefined,
     files: files?.length ? files : undefined,
     systemKind: role === "system" && !interjection ? m.system_kind : undefined,
     segments: segments.length > 0 ? segments : undefined,

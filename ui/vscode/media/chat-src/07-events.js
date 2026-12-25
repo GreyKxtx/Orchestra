@@ -190,6 +190,7 @@
         syncModeUi();
         syncAccessUi();
         syncEffortUi();
+        feedReword();
         // The context popover is built from labels, not from markup, so it
         // keeps the old language until something recomputes it.
         renderContextUi();
@@ -245,6 +246,10 @@
         assistantBubble = null;
         resetTurnState();
         logFollows = true;
+        feedLater.clear();
+        feedRows.clear();
+        feedNewTurn();
+        feedLatest();
         toolBlocks.clear();
         echoedMessages.clear();
         toolArgs.clear();
@@ -278,6 +283,8 @@
         break;
       case "history": {
         const list = Array.isArray(msg.messages) ? msg.messages : [];
+        // What is drawn below is this chat's, though its header may follow.
+        if (msg.sessionId) setActiveSession(msg.sessionId);
         const renderOne = (m) => {
           if (m.role === "user") {
             appendMsg("user", m.text || "", {
@@ -304,6 +311,11 @@
           moreBtn.className = "history-more";
           moreBtn.textContent = i18n("msg.show_older", { n: hidden.length });
           moreBtn.addEventListener("click", () => {
+            // What the reader has in front of them stays there, the button's
+            // own room included: the browser's anchoring does not hold at the
+            // very top.
+            const first = moreBtn.nextSibling;
+            const stood = first?.getBoundingClientRect?.().top;
             moreBtn.remove();
             const frag = document.createDocumentFragment();
             const anchor = messagesEl?.firstChild || null;
@@ -319,6 +331,7 @@
               }
               added.forEach((n) => frag.appendChild(n));
               messagesEl.insertBefore(frag, anchor);
+              if (first) feedStay(first, stood);
             }
             void syncToolDiffPreviews();
           });
@@ -369,12 +382,18 @@
         }
         updateBusyUi();
         break;
+      case "turnNamed":
+        feedNewTurn(msg.turnId);
+        break;
       case "userEcho": {
+        feedNewTurn();
         saTurnGoal = String(msg.text || "");
         const el = appendMsg("user", msg.text, {
           uiIndex: typeof msg.uiIndex === "number" ? msg.uiIndex : undefined,
           files: Array.isArray(msg.files) ? msg.files : undefined,
+          own: true,
         });
+        feedLatest();
         if (el && msg.echoId) {
           echoedMessages.set(msg.echoId, el);
         }

@@ -497,7 +497,8 @@
       const rec = peekTurnRecord(projectId, sessionId);
       const live = rec ? turnBelowHistory(rec, view, running) : null;
       const rows = live ? live.history : view.ui_messages || [];
-      toRenderer({ type: "history", messages: savedMessagesOf(rows) });
+      // Named: the header that says which chat this is comes after it.
+      toRenderer({ type: "history", sessionId, messages: savedMessagesOf(rows) });
       toRenderer({ type: "stepUsage", usage: restoredUsage(rows) });
       if (pendingSeq === st.pendingSeq) {
         const waiting = view.has_pending ? parsePendingOps(view.pending) : null;

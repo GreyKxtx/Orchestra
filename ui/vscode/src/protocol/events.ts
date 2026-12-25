@@ -155,6 +155,8 @@ export interface ChatHistoryMessage {
   segments?: ChatHistoryPart[];
   /** Index in session ui_messages (user messages only — for rewind). */
   uiIndex?: number;
+  /** The turn an answer was recorded in. */
+  turnId?: string;
   files?: ChatFileRef[];
   reasoning?: string;
   toolBlocks?: ChatHistoryToolBlock[];
@@ -236,7 +238,7 @@ export type HostToWebview =
     }
   | { type: "sessionList"; sessions: SessionListItem[] }
   | { type: "sessionTabs"; activeId: string; tabs: SessionListItem[] }
-  | { type: "history"; messages: ChatHistoryMessage[] }
+  | { type: "history"; sessionId?: string; messages: ChatHistoryMessage[] }
   /** Replace the Trajectory view from the session's log. recorded:false means the
    * session predates the log — a different answer from an empty log. error set
    * means the fetch failed; the view says so instead of claiming either.
@@ -269,6 +271,7 @@ export type HostToWebview =
   /** echoId: what userIndex calls the message once the core has given it a place. */
   | { type: "userEcho"; text: string; echoId?: string; files?: ChatFileRef[] }
   | { type: "userIndex"; echoId: string; uiIndex: number }
+  | { type: "turnNamed"; turnId: string }
   /** A message sent during the turn reached the model here. */
   | { type: "userInterjection"; text: string }
   | { type: "delta"; content: string }
@@ -288,6 +291,8 @@ export type HostToWebview =
       argsDelta?: string;
       step?: number;
       diagnostics?: ToolDiagnosticPayload[];
+      /** On "complete": where the call worked, as the core says it. */
+      target?: { path?: string; action: string; start_line?: number; end_line?: number };
       scope?: string;
       taskId?: string;
       parentToolCallId?: string;

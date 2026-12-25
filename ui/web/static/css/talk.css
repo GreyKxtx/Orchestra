@@ -135,19 +135,16 @@
 #messages .diff-u-row.del { box-shadow:inset 2px 0 var(--destructive); }
 @media (prefers-reduced-motion:no-preference) {
   .desk-activity:not([hidden]),
-.tool-block[data-started-at],
+.tool-block.st-new,
 .tool-block .tool-body:not(.hidden,.tool-diff-body),
 .traj-panel:not([hidden]) { animation:desk-arrive .22s cubic-bezier(.2,.75,.3,1); }
   .desk-activity.is-live::before { animation:desk-beat 1.35s infinite; }
-  .tool-block.running[data-started-at] .tr-name,.desk-activity.is-live span {
-    animation:desk-breathe 1.6s ease-in-out infinite;
-  }
-  .tool-block.done[data-started-at]:not(.tool-failed) .tool-icon { animation:desk-settle .24s ease-out; }
-  .tool-block[data-started-at] .diff-preview-card { animation:desk-arrive .22s ease-out; }
-  :is(.tool-block[data-started-at].done,.desk-lines) :is(.add,.del):nth-child(-n+18) { animation:desk-diff .15s ease-out backwards; }
-  :is(.tool-block[data-started-at].done,.desk-lines) :is(.add,.del):nth-child(n+2):nth-child(-n+18) { animation-delay:30ms; }
-  :is(.tool-block[data-started-at].done,.desk-lines) :is(.add,.del):nth-child(n+5):nth-child(-n+18) { animation-delay:65ms; }
-  :is(.tool-block[data-started-at].done,.desk-lines) :is(.add,.del):nth-child(n+9):nth-child(-n+18) { animation-delay:100ms; }
+  .tool-block.st-done:not(.tool-failed) .tool-icon { animation:desk-settle .24s ease-out; }
+  .tool-block.st-done .diff-preview-card { animation:desk-arrive .22s ease-out; }
+  :is(.tool-block.st-done,.desk-lines) :is(.add,.del):nth-child(-n+18) { animation:desk-diff .15s ease-out backwards; }
+  :is(.tool-block.st-done,.desk-lines) :is(.add,.del):nth-child(n+2):nth-child(-n+18) { animation-delay:30ms; }
+  :is(.tool-block.st-done,.desk-lines) :is(.add,.del):nth-child(n+5):nth-child(-n+18) { animation-delay:65ms; }
+  :is(.tool-block.st-done,.desk-lines) :is(.add,.del):nth-child(n+9):nth-child(-n+18) { animation-delay:100ms; }
   .tool-head { transition:background-color .14s,color .14s; }
 }
 #messages :is(.msg.user,.msg.assistant,.turn-text,.turn-text.md-body,.user-text,.md-body p) { font-size:15px; line-height:1.62; }
@@ -199,3 +196,5 @@ body.studio-replay { background:var(--bg); }
   .studio-replay:not(.replay-paused) .replay-agents::before { animation:desk-beat 1.5s infinite; }
   .studio-replay .traj-row:last-child { animation:studio-open .2s both; }
 }
+
+#messages .tool-trace-list > .kind-write { position:relative; background:var(--bg); }

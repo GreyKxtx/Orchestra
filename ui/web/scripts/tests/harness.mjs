@@ -77,6 +77,7 @@ export function loadBundle(opts = {}) {
   const hideHandlers = [];
   const resizeHandlers = [];
   const focusHandlers = [];
+  const blurHandlers = [];
   const store = new Map();
   // What the renderer remembers between loads: the access mode, the mode pill.
   if (opts.state) store.set("orchestra.web.state", JSON.stringify(opts.state));
@@ -314,6 +315,7 @@ export function loadBundle(opts = {}) {
     if (type === "pagehide") hideHandlers.push(fn);
     if (type === "resize") resizeHandlers.push(fn);
     if (type === "focus") focusHandlers.push(fn);
+    if (type === "blur") blurHandlers.push(fn);
   };
   sandbox.window.removeEventListener = () => {};
   let pageWindow = null;
@@ -389,6 +391,8 @@ export function loadBundle(opts = {}) {
     resizedUntold: (innerWidth) => {
       sandbox.innerWidth = innerWidth;
     },
+    /** The window is left for another. */
+    blurWindow: () => blurHandlers.forEach((fn) => fn({})),
     /** The window changes its size. */
     resizeWindow: (innerWidth) => {
       if (innerWidth) sandbox.innerWidth = innerWidth;

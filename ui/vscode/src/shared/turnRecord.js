@@ -18,7 +18,7 @@
  * replaces it.
  * @typedef {{id: string, named: boolean, name: string, step?: number, argsRaw: string,
  *   running: boolean, result: string, output: string, diagnostics?: ToolDiagnosticPayload[],
- *   startedAt: number, durationMs?: number}} TurnCall
+ *   startedAt: number, durationMs?: number, target?: AgentEventParams["target"]}} TurnCall
  */
 
 /**
@@ -79,6 +79,11 @@ class TurnRecord {
     };
   }
 
+  /** The core's name for the turn, told to the page once there is one. @private @returns {HostToWebview[]} */
+  named() {
+    return this.turnId ? [{ type: "turnNamed", turnId: this.turnId }] : [];
+  }
+
   /**
    * Where the turn's question is in the session's saved messages; -1 while it
    * is not there.
@@ -116,10 +121,14 @@ class TurnRecord {
       case "turn_started": {
         const d = /** @type {{turn_id?: string, ui_message_index?: number}} */ (ev.data || {});
         this.turnId = d.turn_id || ev.turn_id || "";
-        // From now on it can be rewound to and branched from, however it ends.
-        return this.echoId && typeof d.ui_message_index === "number"
-          ? [{ type: "userIndex", echoId: this.echoId, uiIndex: d.ui_message_index }]
-          : [];
+        return [
+          // The page keeps what the person folds by the turn's name.
+          ...this.named(),
+          // From now on it can be rewound to and branched from, however it ends.
+          ...(this.echoId && typeof d.ui_message_index === "number"
+            ? [/** @type {const} */ ({ type: "userIndex", echoId: this.echoId, uiIndex: d.ui_message_index })]
+            : []),
+        ];
       }
       case "message_delta": {
         if (!ev.content) return [];
@@ -154,6 +163,8 @@ class TurnRecord {
           out.push({ ...this.started(call), restored: true });
         }
         call.diagnostics = Array.isArray(ev.diagnostics) ? ev.diagnostics : undefined;
+        // Where the call worked, for the words the page says about the turn.
+        call.target = ev.target;
         out.push(this.end(call, ev.content || ""));
         return out;
       }
@@ -250,7 +261,7 @@ class TurnRecord {
   /** The turn so far, with the messages that drew it live. @returns {HostToWebview[]} */
   replay() {
     /** @type {HostToWebview[]} */
-    const out = [];
+    const out = [...this.named()];
     let at = 0;
     const stepTo = (/** @type {number} */ step) => {
       if (step !== at) {
@@ -390,6 +401,7 @@ class TurnRecord {
       phase: /** @type {const} */ ("complete"),
       content: call.result,
       diagnostics: call.diagnostics,
+      target: call.target,
     };
   }
 }

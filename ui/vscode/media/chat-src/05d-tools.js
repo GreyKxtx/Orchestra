@@ -77,30 +77,28 @@
     return orchIconMarkup(toolIcon(name), { size: "md" });
   }
 
+  /** Other spellings of our tools' names (internal/agent/digest/names.go). */
+  const TOOL_ALIASES = {
+    "fs.read": "read", "fs.list": "ls", "list": "ls", "fs.write": "write", "file.write_atomic": "write", "fs.edit": "edit",
+    "fs.glob": "glob", "search.text": "grep", "search": "grep", "code.symbols": "symbols", "explore_codebase": "explore",
+    "exec.run": "bash", "exec": "bash", "bash_output": "bash.output", "bash_kill": "bash.kill",
+    "todo.write": "todowrite", "todo.read": "todoread", "task.spawn": "task_spawn", "task.wait": "task_wait",
+    "task.cancel": "task_cancel", "task.result": "task_result", "web.fetch": "webfetch", "web.search": "websearch",
+    "memory.write": "memory_write", "memory.read": "memory_read",
+  };
+
+  /**
+   * The word a call is told by: ours in the reader's language; an MCP tool, and
+   * one not known here, by its own name.
+   */
   function toolDisplayName(name) {
-    switch (toolKind(name)) {
-      case "read":
-        return "Read";
-      case "list":
-        return "Ls";
-      case "write":
-        return name === "edit" ? "Edit" : "Write";
-      case "search":
-        return "Grep";
-      case "glob":
-        return "Glob";
-      case "symbols":
-        return "Symbols";
-      case "exec":
-        return "Shell";
-      case "task":
-        return "Task";
-      default:
-        // The raw name. `git.log`, `lsp.references` and `mcp:ctx7:query-docs`
-        // say more about the step than any word this function could invent
-        // for them, and they are the names the docs and the CLI use.
-        return name || "Tool";
-    }
+    const raw = String(name || "");
+    if (!raw) return "Tool";
+    const n = raw.toLowerCase();
+    if (n.startsWith("mcp:")) return raw;
+    const key = "tool.name." + (Object.hasOwn(TOOL_ALIASES, n) ? TOOL_ALIASES[n] : n);
+    const word = i18n(key);
+    return word === key ? raw : word;
   }
 
   function parseToolArgs(raw) {
@@ -186,6 +184,30 @@
       return { name: disp, detail: content, title: "" };
     }
     return { name: disp, detail: "", title: "" };
+  }
+
+  /**
+   * What a call did, for the feed's words: from where the core says it worked
+   * (its target), or, for a saved call that has none, from the same arguments
+   * the core reads it from (internal/agent/tool_target.go).
+   * @param {{ path?: string, action?: string }=} target
+   * @returns {{ kind: "read"|"changed"|"deleted"|"run"|"search"|"helpers"|"other", path?: string }}
+   */
+  function stepOf(name, argsRaw, target) {
+    const n = String(name || "").toLowerCase();
+    if (n.startsWith("mcp:")) return { kind: "other" };
+    if (["task", "task_spawn", "task.spawn"].includes(n)) return { kind: "helpers" };
+    const args = parseToolArgs(argsRaw);
+    const actions = { read: "read", edit: "changed", create: "changed", delete: "deleted", run: "run", search: "search" };
+    const byName = {
+      "read": "read", "fs.read": "read", "fs.edit": "changed", "explore_codebase": "search", "write": "changed", "edit": "changed", "fs.write": "changed",
+      "file.write_atomic": "changed", "fs.rename": "changed", "fs.delete": "deleted", "bash": "run",
+      "exec.run": "run", "exec": "run", "grep": "search", "search.text": "search", "search": "search",
+      "glob": "search", "symbols": "search", "code.symbols": "search", "explore": "search",
+    };
+    const kind = (target && actions[target.action]) || byName[n] || "other";
+    const path = target?.path || (n === "fs.rename" ? args.new_path : args.path || args.filePath || args.file_path);
+    return { kind, path: typeof path === "string" ? path.trim() : "" };
   }
 
   // formatToolDuration renders a tool's wall time the way the TUI does
@@ -403,30 +425,39 @@
       icon.innerHTML = toolIconMarkup(name);
       icon.dataset.iconFor = name || "";
     }
-    const outcome = running ? "" : toolCallOutcome(content);
+    const outcome = running ? "" : toolCallOutcome(content, name);
     if (!running) {
       block.classList.toggle("tool-failed", outcome === "failed");
       block.classList.toggle("tool-skipped", outcome === "skipped");
     }
     if (label) {
       const parts = toolRowParts(name, argsRaw, content);
-      label.textContent = "";
-      const nameEl = document.createElement("span");
-      nameEl.className = "tr-name";
-      nameEl.textContent = parts.name;
-      label.appendChild(nameEl);
+      // Written into the nodes that are there: the arguments stream in while
+      // the person may be pressing the row.
+      const put = (cls, text) => {
+        let el = label.querySelector("." + cls);
+        if (!el) {
+          if (label.firstElementChild === null) label.textContent = "";
+          el = document.createElement("span");
+          el.className = cls;
+          label.appendChild(el);
+        }
+        if (el.textContent !== text) el.textContent = text;
+        return el;
+      };
+      put("tr-name", parts.name);
       if (parts.detail) {
-        const detailEl = document.createElement("span");
-        detailEl.className = "tr-detail" + (filePath && parts.detail === filePath ? " tr-path" : "");
-        detailEl.textContent = parts.detail;
-        label.appendChild(detailEl);
+        put("tr-detail", parts.detail).classList.toggle("tr-path", Boolean(filePath && parts.detail === filePath));
+      } else {
+        label.querySelector(".tr-detail")?.remove();
       }
       if (parts.title) head.title = parts.title;
     }
     // A call that did not work says so in a word; colour alone is not read by
     // everyone.
     if (sub) {
-      sub.textContent = outcome === "failed" || outcome === "skipped" ? i18n(`tool.${outcome}`) : "";
+      const word = running ? "running" : outcome === "failed" || outcome === "skipped" ? outcome : "";
+      sub.textContent = word ? i18n(`tool.${word}`) : "";
     }
     if (statsEl && filePath && isMutatingToolBlock(block)) {
       const diff = blockDiff(block);
@@ -1362,7 +1393,7 @@
     return (
       `<div class="sa-sec"><h3>${escapeAttr(i18n("subagents.sec.steps", { n: steps.length }))}</h3><ol class="sa-steps" start="${steps.length - shown.length + 1}">` +
       shown
-        .map((st) => `<li><span class="sa-step-name">${escapeAttr(st.name)}</span>${st.detail ? `<span class="sa-mono" title="${escapeAttr(st.detail)}">${escapeAttr(st.detail)}</span>` : ""}</li>`)
+        .map((st) => `<li><span class="sa-step-name">${escapeAttr(st.tool ? toolDisplayName(st.tool) : st.name)}</span>${st.detail ? `<span class="sa-mono" title="${escapeAttr(st.detail)}">${escapeAttr(st.detail)}</span>` : ""}</li>`)
         .join("") +
       `</ol></div>`
     );
@@ -1395,7 +1426,7 @@
   /** The block in the chat a subagent's calls are under. */
   function saChatTarget(sa) {
     const live = saLive(sa);
-    return (sa.parentToolCallId && toolBlocks.get(sa.parentToolCallId)) || (live && live.toolsEl) || null;
+    return feedCallBlock(sa) || (live && live.toolsEl) || null;
   }
 
   function saPlacePop() {
@@ -1432,7 +1463,7 @@
     // that streamed in between.
     const steps = Array.isArray(node.steps) ? node.steps : (node.steps = []);
     if (phase === "start" || !steps.length || steps[steps.length - 1].done) {
-      steps.push({ name: parts.name, detail: parts.detail || "", done: phase === "complete" });
+      steps.push({ tool: toolName, name: parts.name, detail: parts.detail || "", done: phase === "complete" });
       if (steps.length > 300) steps.splice(0, steps.length - 300);
     } else {
       Object.assign(steps[steps.length - 1], { name: parts.name, detail: parts.detail || "", done: true });
@@ -1573,6 +1604,7 @@
               at,
               taskId: d.task_id,
               parentToolCallId: d.parent_tool_call_id,
+              turnId: d.turn_id,
               parentTaskId: d.parent_task_id,
               depth: d.depth,
               subagentType: d.subagent_type,

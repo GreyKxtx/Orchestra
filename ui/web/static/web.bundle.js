@@ -148,6 +148,80 @@
       "turn.queued": " · {n} queued",
       "turn.tasks_done": "✓ Tasks done",
 
+      "tool.name.read": "Read",
+      "tool.name.ls": "List",
+      "tool.name.write": "Write",
+      "tool.name.edit": "Edit",
+      "tool.name.grep": "Search",
+      "tool.name.glob": "Find files",
+      "tool.name.symbols": "Symbols",
+      "tool.name.explore": "Explore code",
+      "tool.name.semantic_search": "Search by meaning",
+      "tool.name.repo_map": "Project map",
+      "tool.name.project_check": "Project check",
+      "tool.name.bash": "Command",
+      "tool.name.bash.output": "Command output",
+      "tool.name.bash.kill": "Stop command",
+      "tool.name.fs.delete": "Delete",
+      "tool.name.fs.rename": "Rename",
+      "tool.name.diff.preview": "Diff preview",
+      "tool.name.ast_rename": "Rename symbol",
+      "tool.name.task": "Task",
+      "tool.name.task_spawn": "Task",
+      "tool.name.task_wait": "Wait for tasks",
+      "tool.name.task_cancel": "Cancel task",
+      "tool.name.task_result": "Task result",
+      "tool.name.task_board": "Task board",
+      "tool.name.send_message": "Message to an agent",
+      "tool.name.agent_post": "Note to an agent",
+      "tool.name.contract_freeze": "Freeze contract",
+      "tool.name.todowrite": "Todo list",
+      "tool.name.todoread": "Read todo list",
+      "tool.name.memory_write": "Save to memory",
+      "tool.name.memory_read": "Read memory",
+      "tool.name.memory_search": "Search memory",
+      "tool.name.lesson_promote": "Save lesson",
+      "tool.name.playbook_promote": "Save playbook",
+      "tool.name.update_working_state": "Working notes",
+      "tool.name.question": "Question",
+      "tool.name.skill_invoke": "Skill",
+      "tool.name.plan_exit": "Finish plan",
+      "tool.name.plan_enter": "Start plan",
+      "tool.name.mode_switch": "Switch mode",
+      "tool.name.runtime_query": "Runtime traces",
+      "tool.name.webfetch": "Web page",
+      "tool.name.websearch": "Web search",
+      "tool.name.git.status": "Git status",
+      "tool.name.git.log": "Git log",
+      "tool.name.git.diff": "Git diff",
+      "tool.name.git.commit": "Git commit",
+      "tool.name.git.branch": "Git branch",
+      "tool.name.git.checkout": "Git checkout",
+      "tool.name.git.push": "Git push",
+      "tool.name.git.worktree.add": "Add worktree",
+      "tool.name.git.worktree.list": "Worktrees",
+      "tool.name.git.worktree.prune": "Prune worktrees",
+      "tool.name.git.worktree.remove": "Remove worktree",
+      "tool.name.gh.pr.list": "Pull requests",
+      "tool.name.gh.pr.view": "Pull request",
+      "tool.name.gh.pr.create": "New pull request",
+      "tool.name.gh.issue.list": "Issues",
+      "tool.name.gh.issue.view": "Issue",
+      "tool.name.lsp.definition": "Definition",
+      "tool.name.lsp.references": "References",
+      "tool.name.lsp.hover": "Symbol info",
+      "tool.name.lsp.diagnostics": "Diagnostics",
+      "tool.name.lsp.rename": "Rename symbol",
+      "tool.name.browser.navigate": "Open page",
+      "tool.name.browser.snapshot": "Page snapshot",
+      "tool.name.browser.screenshot": "Screenshot",
+      "tool.name.browser.click": "Click",
+      "tool.name.browser.type": "Type text",
+      "tool.name.browser.fill": "Fill field",
+      "tool.name.browser.select": "Select option",
+      "tool.name.browser.wait": "Wait for page",
+      "tool.name.browser.eval": "Run in page",
+      "tool.name.browser.close": "Close browser",
       "tool.failed": "failed",
       "tool.skipped": "skipped",
       "tool.body.lines": "{n} lines",
@@ -467,8 +541,30 @@
       "code.open_file": "Open file",
       "reason.brief": "Thought briefly",
       "reason.for": "Thought for {n}s",
-      "trace.calls.one": "{n} tool call",
-      "trace.calls.other": "{n} tool calls",
+      "feed.read.one": "read {n} file",
+      "feed.read.other": "read {n} files",
+      "feed.changed.one": "changed {n}",
+      "feed.changed.other": "changed {n}",
+      "feed.changed_files.one": "changed {n} file",
+      "feed.changed_files.other": "changed {n} files",
+      "feed.deleted.one": "deleted {n} file",
+      "feed.deleted.other": "deleted {n} files",
+      "feed.run.one": "ran {n} command",
+      "feed.run.other": "ran {n} commands",
+      "feed.search.one": "searched {n} time",
+      "feed.search.other": "searched {n} times",
+      "feed.helpers.one": "started {n} helper",
+      "feed.helpers.other": "started {n} helpers",
+      "feed.more.one": "{n} more action",
+      "feed.more.other": "{n} more actions",
+      "feed.actions.one": "{n} action",
+      "feed.actions.other": "{n} actions",
+      "feed.failed.one": "{n} failed",
+      "feed.failed.other": "{n} failed",
+      "feed.skipped.one": "{n} not run",
+      "feed.skipped.other": "{n} not run",
+      "feed.latest": "To the latest",
+      "tool.running": "running",
       "think.label": "Think",
       "diff.no_changes": "No line changes detected",
       "diff.unavailable": "Diff preview unavailable",
@@ -1427,6 +1523,80 @@
       "turn.queued": " · {n} в очереди",
       "turn.tasks_done": "✓ Задачи выполнены",
 
+      "tool.name.read": "Чтение",
+      "tool.name.ls": "Список",
+      "tool.name.write": "Запись",
+      "tool.name.edit": "Правка",
+      "tool.name.grep": "Поиск",
+      "tool.name.glob": "Поиск файлов",
+      "tool.name.symbols": "Символы",
+      "tool.name.explore": "Обзор кода",
+      "tool.name.semantic_search": "Поиск по смыслу",
+      "tool.name.repo_map": "Карта проекта",
+      "tool.name.project_check": "Проверка проекта",
+      "tool.name.bash": "Команда",
+      "tool.name.bash.output": "Вывод команды",
+      "tool.name.bash.kill": "Остановка команды",
+      "tool.name.fs.delete": "Удаление",
+      "tool.name.fs.rename": "Переименование",
+      "tool.name.diff.preview": "Просмотр правки",
+      "tool.name.ast_rename": "Переименование символа",
+      "tool.name.task": "Задача",
+      "tool.name.task_spawn": "Задача",
+      "tool.name.task_wait": "Ожидание задач",
+      "tool.name.task_cancel": "Отмена задачи",
+      "tool.name.task_result": "Итог задачи",
+      "tool.name.task_board": "Доска задач",
+      "tool.name.send_message": "Сообщение агенту",
+      "tool.name.agent_post": "Заметка агенту",
+      "tool.name.contract_freeze": "Фиксация контракта",
+      "tool.name.todowrite": "Список дел",
+      "tool.name.todoread": "Чтение списка дел",
+      "tool.name.memory_write": "Запись в память",
+      "tool.name.memory_read": "Чтение памяти",
+      "tool.name.memory_search": "Поиск в памяти",
+      "tool.name.lesson_promote": "Сохранение урока",
+      "tool.name.playbook_promote": "Сохранение сценария",
+      "tool.name.update_working_state": "Рабочие заметки",
+      "tool.name.question": "Вопрос",
+      "tool.name.skill_invoke": "Навык",
+      "tool.name.plan_exit": "Завершение плана",
+      "tool.name.plan_enter": "Начало плана",
+      "tool.name.mode_switch": "Смена режима",
+      "tool.name.runtime_query": "Трассы запуска",
+      "tool.name.webfetch": "Веб-страница",
+      "tool.name.websearch": "Поиск в сети",
+      "tool.name.git.status": "Состояние git",
+      "tool.name.git.log": "История git",
+      "tool.name.git.diff": "Изменения git",
+      "tool.name.git.commit": "Коммит",
+      "tool.name.git.branch": "Ветка git",
+      "tool.name.git.checkout": "Переключение ветки",
+      "tool.name.git.push": "Отправка git",
+      "tool.name.git.worktree.add": "Новое рабочее дерево",
+      "tool.name.git.worktree.list": "Рабочие деревья",
+      "tool.name.git.worktree.prune": "Чистка рабочих деревьев",
+      "tool.name.git.worktree.remove": "Удаление рабочего дерева",
+      "tool.name.gh.pr.list": "Запросы на слияние",
+      "tool.name.gh.pr.view": "Запрос на слияние",
+      "tool.name.gh.pr.create": "Новый запрос на слияние",
+      "tool.name.gh.issue.list": "Задачи GitHub",
+      "tool.name.gh.issue.view": "Задача GitHub",
+      "tool.name.lsp.definition": "Определение",
+      "tool.name.lsp.references": "Ссылки",
+      "tool.name.lsp.hover": "О символе",
+      "tool.name.lsp.diagnostics": "Диагностика",
+      "tool.name.lsp.rename": "Переименование символа",
+      "tool.name.browser.navigate": "Открытие страницы",
+      "tool.name.browser.snapshot": "Снимок страницы",
+      "tool.name.browser.screenshot": "Снимок экрана",
+      "tool.name.browser.click": "Щелчок",
+      "tool.name.browser.type": "Ввод текста",
+      "tool.name.browser.fill": "Заполнение поля",
+      "tool.name.browser.select": "Выбор из списка",
+      "tool.name.browser.wait": "Ожидание страницы",
+      "tool.name.browser.eval": "Код на странице",
+      "tool.name.browser.close": "Закрытие браузера",
       "tool.failed": "ошибка",
       "tool.skipped": "пропущено",
       "tool.body.lines": "строк: {n}",
@@ -1748,10 +1918,52 @@
       "code.open_file": "Открыть файл",
       "reason.brief": "Думал недолго",
       "reason.for": "Думал {n} с",
-      "trace.calls.one": "{n} вызов инструмента",
-      "trace.calls.few": "{n} вызова инструментов",
-      "trace.calls.many": "{n} вызовов инструментов",
-      "trace.calls.other": "{n} вызова инструментов",
+      "feed.read.one": "прочитал {n} файл",
+      "feed.read.few": "прочитал {n} файла",
+      "feed.read.many": "прочитал {n} файлов",
+      "feed.read.other": "прочитал {n} файла",
+      "feed.changed.one": "изменил {n}",
+      "feed.changed.few": "изменил {n}",
+      "feed.changed.many": "изменил {n}",
+      "feed.changed.other": "изменил {n}",
+      "feed.changed_files.one": "изменил {n} файл",
+      "feed.changed_files.few": "изменил {n} файла",
+      "feed.changed_files.many": "изменил {n} файлов",
+      "feed.changed_files.other": "изменил {n} файла",
+      "feed.deleted.one": "удалил {n} файл",
+      "feed.deleted.few": "удалил {n} файла",
+      "feed.deleted.many": "удалил {n} файлов",
+      "feed.deleted.other": "удалил {n} файла",
+      "feed.run.one": "выполнил {n} команду",
+      "feed.run.few": "выполнил {n} команды",
+      "feed.run.many": "выполнил {n} команд",
+      "feed.run.other": "выполнил {n} команды",
+      "feed.search.one": "искал {n} раз",
+      "feed.search.few": "искал {n} раза",
+      "feed.search.many": "искал {n} раз",
+      "feed.search.other": "искал {n} раза",
+      "feed.helpers.one": "запустил {n} помощника",
+      "feed.helpers.few": "запустил {n} помощников",
+      "feed.helpers.many": "запустил {n} помощников",
+      "feed.helpers.other": "запустил {n} помощников",
+      "feed.more.one": "ещё {n} действие",
+      "feed.more.few": "ещё {n} действия",
+      "feed.more.many": "ещё {n} действий",
+      "feed.more.other": "ещё {n} действия",
+      "feed.actions.one": "{n} действие",
+      "feed.actions.few": "{n} действия",
+      "feed.actions.many": "{n} действий",
+      "feed.actions.other": "{n} действия",
+      "feed.failed.one": "{n} не удалась",
+      "feed.failed.few": "{n} не удались",
+      "feed.failed.many": "{n} не удались",
+      "feed.failed.other": "{n} не удались",
+      "feed.skipped.one": "{n} не выполнена",
+      "feed.skipped.few": "{n} не выполнены",
+      "feed.skipped.many": "{n} не выполнены",
+      "feed.skipped.other": "{n} не выполнены",
+      "feed.latest": "К последнему",
+      "tool.running": "выполняется",
       "think.label": "Мысли",
       "diff.no_changes": "Изменений в строках нет",
       "diff.unavailable": "Показать изменения не удалось",
@@ -4136,7 +4348,7 @@
    * replaces it.
    * @typedef {{id: string, named: boolean, name: string, step?: number, argsRaw: string,
    *   running: boolean, result: string, output: string, diagnostics?: ToolDiagnosticPayload[],
-   *   startedAt: number, durationMs?: number}} TurnCall
+   *   startedAt: number, durationMs?: number, target?: AgentEventParams["target"]}} TurnCall
    */
 
   /**
@@ -4197,6 +4409,11 @@
       };
     }
 
+    /** The core's name for the turn, told to the page once there is one. @private @returns {HostToWebview[]} */
+    named() {
+      return this.turnId ? [{ type: "turnNamed", turnId: this.turnId }] : [];
+    }
+
     /**
      * Where the turn's question is in the session's saved messages; -1 while it
      * is not there.
@@ -4234,10 +4451,14 @@
         case "turn_started": {
           const d = /** @type {{turn_id?: string, ui_message_index?: number}} */ (ev.data || {});
           this.turnId = d.turn_id || ev.turn_id || "";
-          // From now on it can be rewound to and branched from, however it ends.
-          return this.echoId && typeof d.ui_message_index === "number"
-            ? [{ type: "userIndex", echoId: this.echoId, uiIndex: d.ui_message_index }]
-            : [];
+          return [
+            // The page keeps what the person folds by the turn's name.
+            ...this.named(),
+            // From now on it can be rewound to and branched from, however it ends.
+            ...(this.echoId && typeof d.ui_message_index === "number"
+              ? [/** @type {const} */ ({ type: "userIndex", echoId: this.echoId, uiIndex: d.ui_message_index })]
+              : []),
+          ];
         }
         case "message_delta": {
           if (!ev.content) return [];
@@ -4272,6 +4493,8 @@
             out.push({ ...this.started(call), restored: true });
           }
           call.diagnostics = Array.isArray(ev.diagnostics) ? ev.diagnostics : undefined;
+          // Where the call worked, for the words the page says about the turn.
+          call.target = ev.target;
           out.push(this.end(call, ev.content || ""));
           return out;
         }
@@ -4368,7 +4591,7 @@
     /** The turn so far, with the messages that drew it live. @returns {HostToWebview[]} */
     replay() {
       /** @type {HostToWebview[]} */
-      const out = [];
+      const out = [...this.named()];
       let at = 0;
       const stepTo = (/** @type {number} */ step) => {
         if (step !== at) {
@@ -4508,6 +4731,7 @@
         phase: /** @type {const} */ ("complete"),
         content: call.result,
         diagnostics: call.diagnostics,
+        target: call.target,
       };
     }
   }
@@ -4813,6 +5037,8 @@
       role: interjection ? "user" : role,
       text,
       uiIndex: role === "user" ? index : undefined,
+      // An answer is told from the others by its turn; one saved unnamed, by its place.
+      turnId: role === "assistant" ? m.turn_id || `#${index}` : undefined,
       files: files?.length ? files : undefined,
       systemKind: role === "system" && !interjection ? m.system_kind : undefined,
       segments: segments.length > 0 ? segments : undefined,
@@ -5803,22 +6029,13 @@
   let assistantTurn = null;
   /** @type {HTMLElement | null} */
   let assistantTurnInner = null;
-  /** @type {HTMLDetailsElement | null} */
+  /** The group of steps being added to: see the feed in 05a. @type {HTMLElement | null} */
   let toolTraceEl = null;
-  /** @type {HTMLElement | null} */
-  let toolTraceSummary = null;
   /** The "Think" row of the thought being streamed, in the turn's trace. @type {HTMLElement | null} */
   let reasoningDetails = null;
   /** @type {HTMLElement | null} */
   let reasoningBody = null;
   let reasoningStarted = 0;
-  /** @type {{ read: number; search: number; write: number; other: number }} */
-  let turnToolCount = { read: 0, search: 0, write: 0, other: 0 };
-  // Wall time of the turn's tool work: first tool start to last tool finish.
-  // Zero means no live tool ran in this turn — restored history included,
-  // which is timed by nobody and must not report a duration.
-  let turnToolFirstStart = 0;
-  let turnToolLastEnd = 0;
   let busy = false;
   let busyStatusText = i18n("turn.working");
   // When the running turn began, for the status line's clock, and the timer
@@ -6413,12 +6630,16 @@
     });
   }
 
+  const cardSources = new WeakMap();
+
   async function enhanceCodeRefCards(root) {
     if (!root) {
       return;
     }
     const cards = root.querySelectorAll(".code-ref-card:not([data-enhanced])");
     for (const card of cards) {
+      // As it was written, to know it again when the answer is drawn anew.
+      cardSources.set(card, card.outerHTML);
       card.dataset.enhanced = "1";
       bindCodeRefCard(card);
       const path = card.dataset.path || "";
@@ -6731,8 +6952,36 @@
   /** @param {HTMLElement} el @param {string} raw */
   function applyAssistantMarkdown(el, raw) {
     el.classList.add("turn-text", "md-body");
-    el.innerHTML = renderMarkdownToHtml(raw);
+    const next = document.createElement("div");
+    next.innerHTML = renderMarkdownToHtml(raw);
+    morphNodes(el, next);
     void enhanceCodeRefCards(el);
+  }
+
+  /**
+   * Makes what `from` holds read as `to`, keeping the nodes that are already
+   * right: the answer is drawn again with every piece of it that arrives, and a
+   * link or a button being pressed must be the same one when it is let go.
+   */
+  function morphNodes(from, to) {
+    const want = [...to.childNodes];
+    for (let i = 0; i < want.length; i++) {
+      const have = from.childNodes[i];
+      const node = want[i];
+      if (!have) from.appendChild(node);
+      else if (have.tagName !== node.tagName) from.insertBefore(node, have), from.removeChild(have);
+      else if (!node.tagName) {
+        if (have.textContent !== node.textContent) have.data = node.textContent;
+      } else if (have.outerHTML !== node.outerHTML && cardSources.get(have) !== node.outerHTML) {
+        const names = new Set([...have.getAttributeNames(), ...node.getAttributeNames()]);
+        // One whose attributes differ, such as a card drawn further, is new.
+        if ([...names].some((n) => have.getAttribute(n) !== node.getAttribute(n))) {
+          from.insertBefore(node, have);
+          from.removeChild(have);
+        } else morphNodes(have, node);
+      }
+    }
+    while (from.childNodes.length > want.length) from.removeChild(from.childNodes[want.length]);
   }
 
   /** @type {number | null} */
@@ -6796,8 +7045,14 @@
    * this is the only signal a renderer has. One the turn ended without says
    * "interrupted", under what its command had printed.
    */
-  function toolCallOutcome(result) {
+  function toolCallOutcome(result, name) {
     const s = String(result || "").trimStart();
+    // A command that ran answers normally whatever it exited with. The key is
+    // looked for unescaped: what the command printed cannot hold it so.
+    if (/^(bash|exec|exec\.run)$/i.test(name || "")) {
+      const code = /(?<!\\)"exit_code"\s*:\s*(-?\d+)/.exec(s);
+      if (code && Number(code[1]) !== 0) return "failed";
+    }
     if (s.startsWith("skipped: ")) return "skipped";
     if (/^error[:\s]/i.test(s) || /^\{"(error"|ok":false)/i.test(s)) return "failed";
     if (s === "interrupted" || s.endsWith("\n[interrupted]")) return "failed";
@@ -6906,6 +7161,30 @@
     }
   }
 
+  /**
+   * The head of an edit's card: built for a file once, then only its numbers
+   * change, so the name is the same button however often the card is drawn.
+   * @param {string} counts markup for what stands after the name
+   */
+  function drawDiffHead(block, head, filePath, counts) {
+    if (head.dataset.path !== filePath) {
+      head.dataset.path = filePath;
+      delete head.dataset.counts;
+      head.innerHTML = diffExtBadgeHtml(filePath) + diffNameHtml(filePath) + `<span class="diff-head-counts"></span>`;
+      head.querySelector(".diff-preview-name")?.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const d = blockDiff(block);
+        openDiffMessage(filePath, d?.before || "", d?.after || "", /** @type {MouseEvent} */ (e).shiftKey);
+      });
+    }
+    const slot = head.querySelector(".diff-head-counts");
+    if (slot && head.dataset.counts !== counts) {
+      head.dataset.counts = counts;
+      slot.innerHTML = counts;
+    }
+  }
+
   function attachToolDiffShell(block, filePath) {
     if (!block || !filePath) return;
     if (block.querySelector(".tool-diff-body.diff-preview-card")) return;
@@ -6916,21 +7195,12 @@
     diffWrap.className = "tool-body tool-diff-body diff-preview-card";
     const head = document.createElement("div");
     head.className = "diff-preview-head";
-    head.innerHTML =
-      diffExtBadgeHtml(filePath) +
-      diffNameHtml(filePath) +
-      `<span class="tool-diff-pending">…</span>`;
+    drawDiffHead(block, head, filePath, `<span class="tool-diff-pending">…</span>`);
     const lines = document.createElement("div");
     lines.className = "diff-preview-body tool-diff-pending-body";
     lines.textContent = i18n("diff.loading");
     diffWrap.appendChild(head);
     diffWrap.appendChild(lines);
-    head.querySelector(".diff-preview-name")?.addEventListener("click", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      const d = blockDiff(block);
-      openDiffMessage(filePath, d?.before || "", d?.after || "", /** @type {MouseEvent} */ (e).shiftKey);
-    });
     if (body) {
       body.replaceWith(diffWrap);
     } else {
@@ -7062,27 +7332,41 @@
   // a new 200-line file was a wall of green between two sentences.
   const DIFF_FOLD_ROWS = 6;
 
+  const diffFolds = new WeakMap();
+
   function applyDiffFold(block, card, lines, stats) {
-    card.querySelector(".diff-fold-btn")?.remove();
+    let btn = card.querySelector(".diff-fold-btn");
     const rows = lines.querySelectorAll(".diff-u-row").length;
     const total = Math.max(rows, (stats?.add || 0) + (stats?.del || 0));
     // Folding away one or two lines costs a click and saves nothing.
     const foldable = rows > DIFF_FOLD_ROWS + 2;
     const open = block.dataset.diffOpen === "1";
     card.classList.toggle("folded", foldable && !open);
-    if (!foldable) return;
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "diff-fold-btn";
+    if (!foldable) {
+      btn?.remove();
+      return;
+    }
+    // The same button however often the card is drawn: it may be pressed
+    // while the edit is still coming in.
+    if (!btn) {
+      btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "diff-fold-btn";
+      btn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const stood = card.getBoundingClientRect().top;
+        block.dataset.diffOpen = block.dataset.diffOpen === "1" ? "0" : "1";
+        const now = diffFolds.get(btn);
+        applyDiffFold(block, card, now.lines, now.stats);
+        feedStay(card, stood);
+      });
+    }
+    // What the card holds now, not what it held when the button was made.
+    diffFolds.set(btn, { lines, stats });
     btn.textContent = open ? i18n("diff.fold") : i18n("diff.unfold", { n: total - DIFF_FOLD_ROWS });
     btn.setAttribute("aria-expanded", String(open));
-    btn.addEventListener("click", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      block.dataset.diffOpen = open ? "0" : "1";
-      applyDiffFold(block, card, lines, stats);
-    });
-    card.appendChild(btn);
+    if (btn.parentNode !== card) card.appendChild(btn);
     if (!lines.dataset.foldBound) {
       lines.dataset.foldBound = "1";
       lines.addEventListener("click", () => {
@@ -7386,18 +7670,20 @@
       lessonPromote: prev.lessonPromote,
       playbookPromote: prev.playbookPromote,
       parentToolCallId: prev.parentToolCallId,
+      turn: prev.turn,
       toolsEl: prev.toolsEl,
       toolCount: prev.toolCount,
     };
     if (idx >= 0) subagents[idx] = row;
     else subagents.push(row);
+    feedHelper(row);
     renderSubagents();
   }
 
   function ensureSubagentToolsHost(taskId, parentToolCallId) {
     const node = subagentByTask.get(taskId);
     if (!node || node.toolsEl) return node?.toolsEl;
-    const parentBlock = parentToolCallId ? toolBlocks.get(parentToolCallId) : null;
+    const parentBlock = parentToolCallId ? feedCallBlock(node) : null;
     if (parentBlock) {
       let host = parentBlock.querySelector(".subagent-tools");
       if (!host) {
@@ -7410,6 +7696,15 @@
       return host;
     }
     if (!messagesEl) return undefined;
+    const above = node.parentTaskId ? feedLine(taskId) : null;
+    if (above) {
+      const host = document.createElement("div");
+      host.className = "subagent-tools";
+      host.dataset.taskId = taskId;
+      above.appendChild(host);
+      node.toolsEl = host;
+      return host;
+    }
     const panel = document.createElement("div");
     panel.className = "subagent-panel";
     panel.dataset.taskId = taskId;
@@ -7438,6 +7733,7 @@
       const label = humanizeTaskLabel(msg.content || "");
       upsertSubagentTask(taskId, {
         parentToolCallId: msg.parentToolCallId,
+        turn: msg.turnId || (msg.quiet ? "" : feedTurn),
         parentTaskId: msg.parentTaskId || "",
         depth: Number(msg.depth) || 0,
         type: msg.subagentType || "agent",
@@ -7493,13 +7789,9 @@
     assistantBubble = null;
     streamRawText = "";
     toolTraceEl = null;
-    toolTraceSummary = null;
     reasoningDetails = null;
     reasoningBody = null;
     reasoningStarted = 0;
-    turnToolCount = { read: 0, search: 0, write: 0, other: 0 };
-    turnToolFirstStart = 0;
-    turnToolLastEnd = 0;
     stepTexts = [];
     turnNotices = new Set();
   }
@@ -7512,36 +7804,22 @@
    */
   function besideRunningTurn(draw) {
     flushAssistantMarkdown();
-    const turn = [assistantTurn, assistantTurnInner, assistantBubble, streamRawText, toolTraceEl, toolTraceSummary];
+    const turn = [assistantTurn, assistantTurnInner, assistantBubble, streamRawText, toolTraceEl];
     const thought = [reasoningDetails, reasoningBody, reasoningStarted];
-    const calls = [turnToolCount, turnToolFirstStart, turnToolLastEnd];
     const said = [stepTexts, turnNotices];
+    const name = feedTurn;
     const blocks = [...toolBlocks];
     const args = [...toolArgs];
     const lead = { ...saLead };
     resetTurnState();
     draw();
-    [assistantTurn, assistantTurnInner, assistantBubble, streamRawText, toolTraceEl, toolTraceSummary] = turn;
+    [assistantTurn, assistantTurnInner, assistantBubble, streamRawText, toolTraceEl] = turn;
     [reasoningDetails, reasoningBody, reasoningStarted] = thought;
-    [turnToolCount, turnToolFirstStart, turnToolLastEnd] = calls;
     [stepTexts, turnNotices] = said;
     blocks.forEach(([id, block]) => toolBlocks.set(id, block));
     args.forEach(([id, raw]) => toolArgs.set(id, raw));
     Object.assign(saLead, lead);
-  }
-
-  // noteTurnToolStart/End track the group's wall clock. The TUI's tool group
-  // shows this in its footer (ui/tui/view/tool_group.go); without it the
-  // webview could say a turn ran nine tools but never how long that cost.
-  function noteTurnToolStart() {
-    if (!turnToolFirstStart) {
-      turnToolFirstStart = Date.now();
-    }
-  }
-
-  function noteTurnToolEnd() {
-    turnToolLastEnd = Date.now();
-    updateToolTraceSummary();
+    feedTurn = name;
   }
 
   /** @returns {HTMLElement | null} */
@@ -7643,63 +7921,346 @@
     return MODES.some((m) => m.id === id) ? i18n("mode.name." + id) : id;
   }
 
+  /* ---- the feed: what the agent did, in a few lines of words ----------------
+   * The calls and thoughts between two pieces of the answer are one group. A
+   * group is a line that says what was done, over its rows; folded, it keeps
+   * only the rows that still say something of their own: one that runs or
+   * waits, one that did not work, one the person opened, one whose helper is
+   * at work, and, while the turn goes on, the last one.
+   */
+
+  /** What the person folded or unfolded, by the call it was: it outlives the page's redraws. */
+  const feedChoices = new Map();
+  /** What each group has counted so far. */
+  const feedStats = new WeakMap();
+  /** True while a saved answer is drawn: nobody is reading what is not there yet. */
+  let feedRestoring = false;
+  /** Rows due to fold that the pointer or the focus is still on. */
+  const feedLater = new Set();
+  let feedPressed = null;
+  let feedIds = 0;
+  /**
+   * The turn being drawn, as the core names it; "~n" until it has, or for one
+   * an older core never named. Ids of calls begin again in another turn.
+   */
+  let feedTurn = "";
+  let feedTurns = 0;
+  /** The rows of each call, by its turn and id: one id may come twice. */
+  const feedRows = new Map();
+
+  function feedNewTurn(name) {
+    feedTurn = name || "~" + ++feedTurns;
+  }
+
+  /** A row takes its name: the turn, the call's id, which of that id it is. */
+  function feedMark(row, id) {
+    row.dataset.turn = feedTurn;
+    const at = JSON.stringify([feedTurn, id]);
+    const list = feedRows.get(at) || [];
+    row.dataset.nth = String(list.length);
+    list.push(row);
+    feedRows.set(at, list);
+  }
+
   /** @returns {HTMLElement | null} */
   function ensureToolTraceList() {
     const inner = ensureTurn();
     if (!inner) {
       return null;
     }
+    // Words said since the group's last step: what comes now is told after them.
+    if (toolTraceEl && inner.lastElementChild !== toolTraceEl) {
+      settleToolTrace();
+      toolTraceEl = null;
+    }
     if (!toolTraceEl) {
-      toolTraceEl = document.createElement("details");
-      toolTraceEl.className = "tool-trace trace-details";
-      toolTraceSummary = document.createElement("summary");
-      toolTraceSummary.className = "trace-summary";
-      toolTraceSummary.textContent = i18n("turn.running_tools");
+      const group = document.createElement("div");
+      group.className = "tool-trace";
+      const head = document.createElement("button");
+      head.type = "button";
+      head.className = "trace-summary st-head";
+      head.setAttribute("aria-expanded", "false");
+      head.hidden = true;
+      const words = document.createElement("span");
+      words.className = "st-words";
+      const chev = document.createElement("span");
+      chev.className = "st-chev";
+      chev.innerHTML = orchIconMarkup("chevron-down", { size: "sm" });
+      head.appendChild(words);
+      head.appendChild(chev);
       const list = document.createElement("div");
       list.className = "tool-trace-list";
-      toolTraceEl.appendChild(toolTraceSummary);
-      toolTraceEl.appendChild(list);
-      inner.appendChild(toolTraceEl);
-      // Open while the turn works: the rows are what the person watches.
-      toolTraceEl.open = true;
+      list.id = "st-list-" + ++feedIds;
+      head.setAttribute("aria-controls", list.id);
+      head.addEventListener("click", () => feedToggle(group));
+      group.appendChild(head);
+      group.appendChild(list);
+      feedStats.set(group, {
+        live: true,
+        last: null,
+        choice: undefined,
+        read: new Set(),
+        changed: new Set(),
+        deleted: new Set(),
+        run: 0,
+        search: 0,
+        helpers: 0,
+        other: 0,
+        failed: 0,
+        skipped: 0,
+        thoughts: 0,
+      });
+      inner.appendChild(group);
+      toolTraceEl = group;
     }
     return toolTraceEl.querySelector(".tool-trace-list");
   }
 
-  function bumpToolTraceCount(name) {
-    const kind = toolKind(name);
-    if (kind === "read" || kind === "list") {
-      turnToolCount.read++;
-    } else if (kind === "search" || kind === "glob") {
-      turnToolCount.search++;
-    } else if (kind === "write") {
-      turnToolCount.write++;
-    } else {
-      turnToolCount.other++;
-    }
-    updateToolTraceSummary();
-  }
-
-  // A finished group stays open when it is short enough to read at a glance;
-  // a long one folds to its "N tool calls" line. Thoughts do not count.
-  const TRACE_OPEN_MAX_CALLS = 12;
-
+  /** The group is over: nothing is its last step any more. */
   function settleToolTrace() {
-    if (!toolTraceEl) return;
-    const calls = toolTraceEl.querySelectorAll(".tool-trace-list > .tool-block:not(.think-row)").length;
-    toolTraceEl.open = calls <= TRACE_OPEN_MAX_CALLS;
+    const s = toolTraceEl && feedStats.get(toolTraceEl);
+    if (!s) return;
+    s.live = false;
+    if (s.last) feedKeep(s.last);
+    feedSay(toolTraceEl);
   }
 
-  function updateToolTraceSummary() {
-    if (!toolTraceSummary) {
+  /** A row has joined its group. @param {HTMLElement} row */
+  function feedAdd(row) {
+    const group = row.closest(".tool-trace");
+    const s = group && feedStats.get(group);
+    if (!s) return;
+    // A group takes its name from its first row, and with it the person's choice.
+    if (group.querySelector(".tool-trace-list")?.firstElementChild === row) {
+      const chosen = feedChoices.get("group|" + feedKey(row));
+      if (chosen !== undefined) feedShow(group, chosen);
+    }
+    const before = s.last;
+    s.last = row;
+    feedKeep(row);
+    if (before) feedKeep(before);
+  }
+
+  /** Whether the person is on a row: folding it now would take it from under them. */
+  function feedHeld(row) {
+    return (feedPressed && row.contains(feedPressed)) || (document.activeElement && row.contains(document.activeElement));
+  }
+
+  /** Whether a row stays in sight when its group is folded. @param {HTMLElement} row */
+  function feedKeep(row) {
+    const group = row.closest(".tool-trace");
+    const s = group && feedStats.get(group);
+    if (!s) return;
+    const keep =
+      row.classList.contains("running") ||
+      row.classList.contains("tool-failed") ||
+      row.classList.contains("tool-skipped") ||
+      row.dataset.opened === "1" ||
+      (s.live && s.last === row) ||
+      Boolean(row.querySelector(".st-helper.st-alive, .st-helper.st-bad"));
+    // What is in sight stays while the reader is up the log, or on it.
+    if (!keep && !feedRestoring && row.classList.contains("st-keep") && (!logFollows || feedHeld(row))) {
+      feedLater.add(row);
       return;
     }
-    // "8 tool calls": the count is the one thing the folded group has to say;
-    // the per-kind breakdown ("Explored 3 reads, 2 searches, 1 tool") is
-    // what the rows below already show. A group of thoughts and no tools is
-    // named by the thinking.
-    const n = turnToolCount.read + turnToolCount.search + turnToolCount.write + turnToolCount.other;
-    toolTraceSummary.textContent = n ? i18nCount("trace.calls", n) : i18n("reason.brief");
+    feedLater.delete(row);
+    row.classList.toggle("st-keep", keep);
+  }
+
+  function feedRelease() {
+    for (const row of [...feedLater]) feedKeep(row);
+  }
+  document.addEventListener("pointerdown", (e) => {
+    feedPressed = /** @type {any} */ (e.target);
+  }, true);
+  // After the click the release makes, so it lands on what was pressed.
+  for (const type of ["pointerup", "pointercancel"]) {
+    document.addEventListener(type, () => setTimeout(() => {
+      feedPressed = null;
+      feedRelease();
+    }, 0), true);
+  }
+  messagesEl?.addEventListener("focusout", () => setTimeout(feedRelease, 0));
+
+  /**
+   * The call a row stands for, the same when the chat is drawn again: its chat,
+   * its turn, its id (a thought has none) and which of that id it is.
+   */
+  function feedKey(row) {
+    return JSON.stringify([activeSessionId, row.dataset.turn || "", row.dataset.toolId || " think", row.dataset.nth || "0"]);
+  }
+
+  function feedShow(group, open) {
+    group.classList.toggle("st-open", open);
+    group.querySelector(".st-head")?.setAttribute("aria-expanded", String(open));
+  }
+
+  /** @param {HTMLElement} group */
+  function feedToggle(group) {
+    const s = feedStats.get(group);
+    const head = group.querySelector(".st-head");
+    if (!s || !head) return;
+    const stood = head.getBoundingClientRect().top;
+    s.choice = !group.classList.contains("st-open");
+    feedShow(group, s.choice);
+    // Folding by hand folds what was waiting to.
+    if (!s.choice) {
+      for (const row of [...feedLater]) {
+        if (row.closest(".tool-trace") !== group) continue;
+        feedLater.delete(row);
+        row.classList.remove("st-keep");
+      }
+    }
+    const first = group.querySelector(".tool-trace-list")?.firstElementChild;
+    if (first) feedChoices.set("group|" + feedKey(first), s.choice);
+    feedStay(head, stood);
+  }
+
+  /** The line pressed stays where it was, and its reader is not thrown to the end. */
+  function feedStay(el, stood) {
+    if (!messagesEl) return;
+    feedResume = false;
+    messagesEl.scrollTop += el.getBoundingClientRect().top - stood;
+    logFollows = messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight < 2;
+    feedLatest();
+  }
+
+  /** A row's own body was opened or shut by the person. @param {HTMLElement} row */
+  function feedRowChoice(row, open) {
+    row.dataset.opened = open ? "1" : "0";
+    feedChoices.set("row|" + feedKey(row), open);
+    feedKeep(row);
+  }
+
+  /** Paths of one file written two ways are one file. */
+  function feedAddPath(set, path) {
+    const clean = String(path).replace(/\\/g, "/").replace(/\/\.\//g, "/").replace(/^(\.\/)+/, "");
+    if (set.has(clean)) return;
+    if (/^([a-z]:)?\//i.test(clean) || set.hasFull) {
+      for (const other of set) if (samePath(other, clean)) return;
+      set.hasFull = true;
+    }
+    set.add(clean);
+  }
+
+  /** A call has ended: what it did is added to its group's words. @param {HTMLElement} row */
+  function feedCount(row, name, argsRaw, target, content) {
+    const group = row.closest(".tool-trace");
+    const s = group && feedStats.get(group);
+    if (!s || row.dataset.counted) return;
+    row.dataset.counted = "1";
+    const outcome = toolCallOutcome(content, name);
+    if (outcome === "failed") s.failed++;
+    else if (outcome === "skipped") s.skipped++;
+    else {
+      const step = stepOf(name, argsRaw, target);
+      if (step.kind === "read" || step.kind === "changed" || step.kind === "deleted") {
+        feedAddPath(s[step.kind], step.path || row.dataset.toolId || "");
+      } else s[step.kind]++;
+    }
+    feedSay(group);
+  }
+
+  /** The line's words. */
+  function feedWords(s) {
+    const parts = [];
+    const say = (key, n) => n && parts.push(i18nCount("feed." + key, n));
+    say("read", s.read.size);
+    say(s.read.size ? "changed" : "changed_files", s.changed.size);
+    say("deleted", s.deleted.size);
+    say("run", s.run);
+    say("search", s.search);
+    say("helpers", s.helpers);
+    say(parts.length ? "more" : "actions", s.other);
+    say("failed", s.failed);
+    say("skipped", s.skipped);
+    const text = parts.join(", ");
+    return text ? text[0].toUpperCase() + text.slice(1) : "";
+  }
+
+  /** @param {HTMLElement} group */
+  function feedSay(group) {
+    const s = feedStats.get(group);
+    const head = group.querySelector(".st-head");
+    const words = head?.querySelector(".st-words");
+    if (!s || !words) return;
+    const text = feedWords(s) || (s.thoughts && !s.live ? i18n("reason.brief") : "");
+    if (words.textContent !== text) words.textContent = text;
+    head.hidden = !text;
+  }
+
+  /** The page's language changed: every line and word of the feed is said again. */
+  function feedReword() {
+    for (const group of messagesEl?.querySelectorAll(".tool-trace") || []) feedSay(group);
+    for (const row of messagesEl?.querySelectorAll(".tool-block") || []) {
+      // The name has a node of its own once the row has said what it ran on.
+      const label = row.querySelector(".tool-head .tr-name") || row.querySelector(".tool-head .tool-label");
+      if (label && row.dataset.tool) label.textContent = toolDisplayName(row.dataset.tool);
+    }
+    for (const el of messagesEl?.querySelectorAll(".think-row .tr-name") || []) el.textContent = i18n("think.label");
+    for (const el of messagesEl?.querySelectorAll(".tool-block.running .tool-sub") || []) el.textContent = i18n("tool.running");
+    for (const node of subagentByTask.values()) feedHelper(node);
+  }
+
+  /** The row of the call that started a subagent, once it is drawn. */
+  function feedCallBlock(node) {
+    const id = node.parentToolCallId;
+    if (!id) return null;
+    // A subagent's call is its own: the Lead's call of the same id is not it.
+    const scoped = node.parentTaskId ? node.parentTaskId + ":" + id : id;
+    // Only the tools the core starts a child from (inprocess_tools.go and
+    // agency.go): a later step may reuse the id for a call that starts nobody.
+    const starts = (row) => ["task", "task_spawn", "task.spawn", "send_message"].includes((row.dataset.tool || "").toLowerCase());
+    // By its turn; an older core's log names none, and the newest row is it.
+    const newest = toolBlocks.get(scoped);
+    const rows = node.turn ? feedRows.get(JSON.stringify([node.turn, scoped])) || [] : newest ? [newest] : [];
+    return [...rows].reverse().find(starts) || null;
+  }
+
+  /** The line of a subagent already drawn, by its task. */
+  function feedLine(taskId) {
+    return [...(messagesEl?.querySelectorAll(".st-helper") || [])].find((h) => h.dataset.taskId === taskId) || null;
+  }
+
+  /** A subagent is told of beside the call that started it, by its task. */
+  function feedHelper(node) {
+    let line = feedLine(node.taskId);
+    // Beside the call that started it; when that call is not in the chat, as a
+    // subagent's are not in the web's, under the subagent that made it.
+    const call = feedCallBlock(node);
+    const above = !call && node.parentTaskId ? feedLine(node.parentTaskId) : null;
+    const block = line ? line.closest(".tool-block") : call || above?.closest(".tool-block");
+    if (!block) return;
+    const born = !line;
+    if (born) {
+      line = document.createElement("div");
+      line.className = "st-helper";
+      line.dataset.taskId = node.taskId;
+      for (const cls of ["st-who", "st-what", "st-state"]) {
+        const span = document.createElement("span");
+        span.className = cls;
+        line.appendChild(span);
+      }
+      if (above) above.appendChild(line);
+      else block.insertBefore(line, block.querySelector(".subagent-tools"));
+    }
+    const status = node.status || "running";
+    const say = (cls, text) => {
+      const el = line.querySelector("." + cls);
+      if (el && el.textContent !== text) el.textContent = text;
+    };
+    say("st-who", subagentRoleName(node.type || "agent"));
+    say("st-what", node.label || node.taskId);
+    say("st-state", i18n("subagents.status." + status));
+    line.classList.toggle("st-alive", status === "running" || status === "waiting");
+    line.classList.toggle("st-bad", status === "error" || status === "incomplete");
+    feedKeep(block);
+    // Those it started, told of before it was drawn.
+    if (born) {
+      for (const child of subagentByTask.values()) {
+        if (child.parentTaskId === node.taskId) feedHelper(child);
+      }
+    }
   }
 
   /**
@@ -7715,6 +8276,7 @@
     if (!list) return null;
     const row = document.createElement("div");
     row.className = "tool-block done think-row";
+    feedMark(row, " think");
     const head = document.createElement("button");
     head.type = "button";
     head.className = "tool-head";
@@ -7726,17 +8288,23 @@
     const body = document.createElement("pre");
     body.className = "trace-body think-body hidden";
     head.addEventListener("click", () => {
+      const stood = head.getBoundingClientRect().top;
       body.classList.toggle("hidden");
       head.classList.toggle("open");
+      feedRowChoice(row, head.classList.contains("open"));
+      feedStay(head, stood);
     });
     row.appendChild(head);
     row.appendChild(body);
     list.appendChild(row);
+    const s = feedStats.get(toolTraceEl);
+    if (s) s.thoughts++;
+    feedAdd(row);
     if (text) {
       body.textContent = text;
       setThinkLine(row, false);
     }
-    updateToolTraceSummary();
+    feedSay(toolTraceEl);
     return row;
   }
 
@@ -7747,6 +8315,24 @@
     if (!body || !detail) return;
     const flat = (body.textContent || "").replace(/\s+/g, " ").trim();
     detail.textContent = live && flat.length > 240 ? "…" + flat.slice(-240) : flat;
+  }
+
+  /** A thought that came to nothing leaves its group, and an empty group the page. */
+  function feedDrop(row) {
+    const group = row.closest(".tool-trace");
+    const s = group && feedStats.get(group);
+    const before = row.previousElementSibling;
+    row.remove();
+    if (!s) return;
+    s.thoughts--;
+    if (s.last === row) {
+      s.last = before;
+      if (before) feedKeep(before);
+    }
+    if (!group.querySelector(".tool-trace-list")?.firstElementChild) {
+      group.remove();
+      if (toolTraceEl === group) toolTraceEl = null;
+    } else feedSay(group);
   }
 
   /** @returns {HTMLElement | null} the body of the thought being streamed. */
@@ -7777,9 +8363,17 @@
       return;
     }
     if (!(reasoningBody.textContent || "").trim()) {
-      reasoningDetails.remove();
+      feedDrop(reasoningDetails);
     } else {
       setThinkLine(reasoningDetails, false);
+      const open = feedChoices.get("row|" + feedKey(reasoningDetails));
+      // Set as it stood, not pressed: a press would also move the log.
+      if (open) {
+        reasoningDetails.dataset.opened = "1";
+        reasoningDetails.querySelector(".think-body")?.classList.remove("hidden");
+        reasoningDetails.querySelector(".tool-head")?.classList.add("open");
+        feedKeep(reasoningDetails);
+      }
     }
     reasoningDetails = null;
     reasoningBody = null;
@@ -7794,10 +8388,6 @@
         }
         if (node.toolsEl) return node.toolsEl;
       }
-    }
-    // Write/edit diffs stay in the main turn stream — never inside collapsed tool trace.
-    if (toolKind(msg.toolName) === "write") {
-      return ensureTurn();
     }
     return ensureToolTraceList() || messagesEl;
   }
@@ -7964,7 +8554,7 @@
       diffWrap.className = "tool-body tool-diff-body diff-preview-card";
       const head = document.createElement("div");
       head.className = "diff-preview-head";
-      head.innerHTML = diffExtBadgeHtml(filePath) + diffNameHtml(filePath) + diffStatsHtml(stats);
+      drawDiffHead(block, head, filePath, diffStatsHtml(stats));
       const lines = document.createElement("div");
       lines.className = "diff-preview-body";
       diffWrap.appendChild(head);
@@ -7974,20 +8564,10 @@
       } else {
         block.appendChild(diffWrap);
       }
-      head.querySelector(".diff-preview-name")?.addEventListener("click", (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        openDiffMessage(filePath, before, after, /** @type {MouseEvent} */ (e).shiftKey);
-      });
     } else {
       const head = diffWrap.querySelector(".diff-preview-head");
       if (head) {
-        head.innerHTML = diffExtBadgeHtml(filePath) + diffNameHtml(filePath) + diffStatsHtml(stats);
-        head.querySelector(".diff-preview-name")?.addEventListener("click", (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          openDiffMessage(filePath, before, after, /** @type {MouseEvent} */ (e).shiftKey);
-        });
+        drawDiffHead(block, head, filePath, diffStatsHtml(stats));
       }
     }
     const lines = diffWrap.querySelector(".diff-preview-body");
@@ -8224,6 +8804,7 @@
   function beginTurn() {
     assistantBubble = null;
     resetTurnState();
+    feedNewTurn();
     toolBlocks.clear();
     toolArgs.clear();
     execSteps.clear();
@@ -8730,30 +9311,28 @@
     return orchIconMarkup(toolIcon(name), { size: "md" });
   }
 
+  /** Other spellings of our tools' names (internal/agent/digest/names.go). */
+  const TOOL_ALIASES = {
+    "fs.read": "read", "fs.list": "ls", "list": "ls", "fs.write": "write", "file.write_atomic": "write", "fs.edit": "edit",
+    "fs.glob": "glob", "search.text": "grep", "search": "grep", "code.symbols": "symbols", "explore_codebase": "explore",
+    "exec.run": "bash", "exec": "bash", "bash_output": "bash.output", "bash_kill": "bash.kill",
+    "todo.write": "todowrite", "todo.read": "todoread", "task.spawn": "task_spawn", "task.wait": "task_wait",
+    "task.cancel": "task_cancel", "task.result": "task_result", "web.fetch": "webfetch", "web.search": "websearch",
+    "memory.write": "memory_write", "memory.read": "memory_read",
+  };
+
+  /**
+   * The word a call is told by: ours in the reader's language; an MCP tool, and
+   * one not known here, by its own name.
+   */
   function toolDisplayName(name) {
-    switch (toolKind(name)) {
-      case "read":
-        return "Read";
-      case "list":
-        return "Ls";
-      case "write":
-        return name === "edit" ? "Edit" : "Write";
-      case "search":
-        return "Grep";
-      case "glob":
-        return "Glob";
-      case "symbols":
-        return "Symbols";
-      case "exec":
-        return "Shell";
-      case "task":
-        return "Task";
-      default:
-        // The raw name. `git.log`, `lsp.references` and `mcp:ctx7:query-docs`
-        // say more about the step than any word this function could invent
-        // for them, and they are the names the docs and the CLI use.
-        return name || "Tool";
-    }
+    const raw = String(name || "");
+    if (!raw) return "Tool";
+    const n = raw.toLowerCase();
+    if (n.startsWith("mcp:")) return raw;
+    const key = "tool.name." + (Object.hasOwn(TOOL_ALIASES, n) ? TOOL_ALIASES[n] : n);
+    const word = i18n(key);
+    return word === key ? raw : word;
   }
 
   function parseToolArgs(raw) {
@@ -8839,6 +9418,30 @@
       return { name: disp, detail: content, title: "" };
     }
     return { name: disp, detail: "", title: "" };
+  }
+
+  /**
+   * What a call did, for the feed's words: from where the core says it worked
+   * (its target), or, for a saved call that has none, from the same arguments
+   * the core reads it from (internal/agent/tool_target.go).
+   * @param {{ path?: string, action?: string }=} target
+   * @returns {{ kind: "read"|"changed"|"deleted"|"run"|"search"|"helpers"|"other", path?: string }}
+   */
+  function stepOf(name, argsRaw, target) {
+    const n = String(name || "").toLowerCase();
+    if (n.startsWith("mcp:")) return { kind: "other" };
+    if (["task", "task_spawn", "task.spawn"].includes(n)) return { kind: "helpers" };
+    const args = parseToolArgs(argsRaw);
+    const actions = { read: "read", edit: "changed", create: "changed", delete: "deleted", run: "run", search: "search" };
+    const byName = {
+      "read": "read", "fs.read": "read", "fs.edit": "changed", "explore_codebase": "search", "write": "changed", "edit": "changed", "fs.write": "changed",
+      "file.write_atomic": "changed", "fs.rename": "changed", "fs.delete": "deleted", "bash": "run",
+      "exec.run": "run", "exec": "run", "grep": "search", "search.text": "search", "search": "search",
+      "glob": "search", "symbols": "search", "code.symbols": "search", "explore": "search",
+    };
+    const kind = (target && actions[target.action]) || byName[n] || "other";
+    const path = target?.path || (n === "fs.rename" ? args.new_path : args.path || args.filePath || args.file_path);
+    return { kind, path: typeof path === "string" ? path.trim() : "" };
   }
 
   // formatToolDuration renders a tool's wall time the way the TUI does
@@ -9056,30 +9659,39 @@
       icon.innerHTML = toolIconMarkup(name);
       icon.dataset.iconFor = name || "";
     }
-    const outcome = running ? "" : toolCallOutcome(content);
+    const outcome = running ? "" : toolCallOutcome(content, name);
     if (!running) {
       block.classList.toggle("tool-failed", outcome === "failed");
       block.classList.toggle("tool-skipped", outcome === "skipped");
     }
     if (label) {
       const parts = toolRowParts(name, argsRaw, content);
-      label.textContent = "";
-      const nameEl = document.createElement("span");
-      nameEl.className = "tr-name";
-      nameEl.textContent = parts.name;
-      label.appendChild(nameEl);
+      // Written into the nodes that are there: the arguments stream in while
+      // the person may be pressing the row.
+      const put = (cls, text) => {
+        let el = label.querySelector("." + cls);
+        if (!el) {
+          if (label.firstElementChild === null) label.textContent = "";
+          el = document.createElement("span");
+          el.className = cls;
+          label.appendChild(el);
+        }
+        if (el.textContent !== text) el.textContent = text;
+        return el;
+      };
+      put("tr-name", parts.name);
       if (parts.detail) {
-        const detailEl = document.createElement("span");
-        detailEl.className = "tr-detail" + (filePath && parts.detail === filePath ? " tr-path" : "");
-        detailEl.textContent = parts.detail;
-        label.appendChild(detailEl);
+        put("tr-detail", parts.detail).classList.toggle("tr-path", Boolean(filePath && parts.detail === filePath));
+      } else {
+        label.querySelector(".tr-detail")?.remove();
       }
       if (parts.title) head.title = parts.title;
     }
     // A call that did not work says so in a word; colour alone is not read by
     // everyone.
     if (sub) {
-      sub.textContent = outcome === "failed" || outcome === "skipped" ? i18n(`tool.${outcome}`) : "";
+      const word = running ? "running" : outcome === "failed" || outcome === "skipped" ? outcome : "";
+      sub.textContent = word ? i18n(`tool.${word}`) : "";
     }
     if (statsEl && filePath && isMutatingToolBlock(block)) {
       const diff = blockDiff(block);
@@ -10015,7 +10627,7 @@
     return (
       `<div class="sa-sec"><h3>${escapeAttr(i18n("subagents.sec.steps", { n: steps.length }))}</h3><ol class="sa-steps" start="${steps.length - shown.length + 1}">` +
       shown
-        .map((st) => `<li><span class="sa-step-name">${escapeAttr(st.name)}</span>${st.detail ? `<span class="sa-mono" title="${escapeAttr(st.detail)}">${escapeAttr(st.detail)}</span>` : ""}</li>`)
+        .map((st) => `<li><span class="sa-step-name">${escapeAttr(st.tool ? toolDisplayName(st.tool) : st.name)}</span>${st.detail ? `<span class="sa-mono" title="${escapeAttr(st.detail)}">${escapeAttr(st.detail)}</span>` : ""}</li>`)
         .join("") +
       `</ol></div>`
     );
@@ -10048,7 +10660,7 @@
   /** The block in the chat a subagent's calls are under. */
   function saChatTarget(sa) {
     const live = saLive(sa);
-    return (sa.parentToolCallId && toolBlocks.get(sa.parentToolCallId)) || (live && live.toolsEl) || null;
+    return feedCallBlock(sa) || (live && live.toolsEl) || null;
   }
 
   function saPlacePop() {
@@ -10085,7 +10697,7 @@
     // that streamed in between.
     const steps = Array.isArray(node.steps) ? node.steps : (node.steps = []);
     if (phase === "start" || !steps.length || steps[steps.length - 1].done) {
-      steps.push({ name: parts.name, detail: parts.detail || "", done: phase === "complete" });
+      steps.push({ tool: toolName, name: parts.name, detail: parts.detail || "", done: phase === "complete" });
       if (steps.length > 300) steps.splice(0, steps.length - 300);
     } else {
       Object.assign(steps[steps.length - 1], { name: parts.name, detail: parts.detail || "", done: true });
@@ -10226,6 +10838,7 @@
               at,
               taskId: d.task_id,
               parentToolCallId: d.parent_tool_call_id,
+              turnId: d.turn_id,
               parentTaskId: d.parent_task_id,
               depth: d.depth,
               subagentType: d.subagent_type,
@@ -10874,7 +11487,18 @@
    * @param {any} m a "history" row
    */
   function drawSavedAnswer(m) {
+    feedRestoring = true;
+    try {
+      drawSavedParts(m);
+    } finally {
+      feedRestoring = false;
+    }
+  }
+
+  /** @param {any} m a "history" row */
+  function drawSavedParts(m) {
     resetTurnState();
+    feedNewTurn(m.turnId);
     for (const part of savedParts(m)) {
       switch (part.kind) {
         case "reasoning":
@@ -10983,10 +11607,98 @@
       el.textContent = text;
     }
     messagesEl.appendChild(el);
-    if (role === "user") logFollows = true;
+    // One's own message is always shown; one drawn from the history moves nobody.
+    if (opts?.own) logFollows = true;
     followLog();
     return el;
   }
+
+  /* ---- following the end ----------------------------------------------------
+   * 02-util keeps the log at its end until the reader is 40px off it. Here any
+   * move up of theirs lets go, and a button leads back.
+   */
+  let feedTop = 0;
+  /** The end was let go of only while something in the log is being pressed. */
+  let feedResume = false;
+
+  // What comes in would move the pressed button from under the pointer, and the
+  // click would be lost.
+  messagesEl?.addEventListener("pointerdown", (e) => {
+    if (!logFollows || !e.target?.closest?.("button, a")) return;
+    feedResume = true;
+    logFollows = false;
+  });
+  function feedPressOver() {
+    if (!feedResume) return;
+    feedResume = false;
+    logFollows = true;
+    followLog();
+    feedLatest();
+  }
+  for (const type of ["pointerup", "pointercancel"]) {
+    document.addEventListener(type, () => setTimeout(feedPressOver, 0), true);
+  }
+  // A release that will not be heard: the window was left, or the pointer
+  // taken away.
+  window.addEventListener("blur", feedPressLost);
+  messagesEl?.addEventListener("lostpointercapture", () => setTimeout(feedPressLost, 0));
+  function feedPressLost() {
+    feedPressOver();
+    feedPressed = null;
+    feedRelease();
+  }
+
+  const feedSlot = document.createElement("div");
+  feedSlot.className = "st-latest-slot";
+  const feedLatestEl = document.createElement("button");
+  feedLatestEl.type = "button";
+  feedLatestEl.className = "st-latest";
+  feedLatestEl.textContent = i18n("feed.latest");
+  // The language is settled after this is built: the markup pass words it.
+  feedLatestEl.setAttribute("data-i18n", "feed.latest");
+  feedLatestEl.hidden = true;
+  feedSlot.appendChild(feedLatestEl);
+  (messagesEl?.parentElement || document.body)?.insertBefore(feedSlot, messagesEl?.parentElement ? messagesEl.nextSibling : null);
+
+  function feedLatest() {
+    feedLatestEl.hidden = logFollows;
+    if (logFollows && feedLater.size) {
+      feedRelease();
+      followLog();
+    }
+  }
+
+  feedLatestEl.addEventListener("click", () => {
+    logFollows = true;
+    followLog();
+    feedLatest();
+    inputEl?.focus({ preventScroll: true });
+  });
+
+  messagesEl?.addEventListener("scroll", () => {
+    const top = messagesEl.scrollTop;
+    // At the very end after a move up, the log got shorter under the reader.
+    if (top < feedTop && messagesEl.scrollHeight - top - messagesEl.clientHeight >= 2) {
+      // A reader who moved while pressing has said where they want to be.
+      logFollows = false;
+      feedResume = false;
+    }
+    feedTop = top;
+    feedLatest();
+  });
+
+  // The wheel says so before the scroll does, and the next piece of the answer
+  // may come in between.
+  messagesEl?.addEventListener("wheel", (e) => {
+    if (!(e.deltaY < 0) || messagesEl.scrollHeight <= messagesEl.clientHeight) return;
+    // A list or an output inside the log that can still go up takes the wheel.
+    for (let el = e.target; el && el !== messagesEl; el = el.parentElement) {
+      if (el.scrollTop > 0 && el.scrollHeight > el.clientHeight) return;
+    }
+    logFollows = false;
+    feedResume = false;
+    feedLatest();
+  }, { passive: true });
 
   /**
    * The row of a call: its head and, when it folds, the body its result goes
@@ -11030,8 +11742,11 @@
           openDiffMessage(fp, d?.before || "", d?.after || "", e.shiftKey);
           return;
         }
+        const stood = head.getBoundingClientRect().top;
         body.classList.toggle("hidden");
         head.classList.toggle("open");
+        feedRowChoice(block, head.classList.contains("open"));
+        feedStay(head, stood);
       });
       // The body's own controls. Delegated from the wrapper so the three
       // buttons need no separate bookkeeping, and stopped here so a click
@@ -11042,6 +11757,7 @@
         e.preventDefault();
         e.stopPropagation();
         const action = btn.dataset.bodyAction;
+        const stood = head.getBoundingClientRect().top;
         if (action === "format") {
           block.dataset.bodyFormat = block.dataset.bodyFormat === "raw" ? "pretty" : "raw";
         } else if (action === "expand") {
@@ -11051,6 +11767,8 @@
           return;
         }
         renderToolBody(block);
+        // Longer or shorter now: the reader keeps their place.
+        feedStay(head, stood);
       });
     } else {
       bindWriteToolHead(block, head);
@@ -11082,16 +11800,8 @@
         commitPreToolText();
         // The next thought after this call is a row of its own, below it.
         finalizeReasoningSummary();
-        // A diff lives outside the fold. Finish the preceding group so a
-        // later test run cannot appear above the edit it was testing.
-        if (kind === "write") {
-          settleToolTrace();
-          toolTraceEl = toolTraceSummary = null;
-          turnToolCount = { read: 0, search: 0, write: 0, other: 0 };
-        }
       }
       const host = messagesHostFor(msg);
-      if (msg.scope !== "child" && kind !== "write") bumpToolTraceCount(msg.toolName);
       toolArgs.set(id, "");
       const block = document.createElement("div");
       block.className = `tool-block running kind-${kind}` + (msg.scope === "child" ? " child-tool" : "");
@@ -11100,9 +11810,11 @@
       // would measure the replay. Only live tools carry a start stamp.
       if (!msg.restored) {
         block.dataset.startedAt = String(Date.now());
-        noteTurnToolStart();
+        feedFresh(block);
       }
       if (msg.taskId) block.dataset.taskId = msg.taskId;
+      block.dataset.tool = msg.toolName || "";
+      feedMark(block, id);
       if (typeof msg.step === "number") {
         block.dataset.step = String(msg.step);
         if (msg.scope !== "child") {
@@ -11113,6 +11825,7 @@
         block.classList.add("write-card-only");
         (host || messagesEl).appendChild(block);
         toolBlocks.set(id, block);
+        feedStart(block, msg);
         if (msg.scope === "child" && msg.taskId) {
           const node = subagentByTask.get(msg.taskId);
           if (node) {
@@ -11128,13 +11841,13 @@
         if (!msg.restored) {
           setChromeHint(toolDisplayName(msg.toolName) + "…", false);
         }
-        if (host && host !== messagesEl) host.scrollTop = host.scrollHeight;
         followLog();
         return;
       }
       buildToolRow(block, msg.toolName, kind !== "write");
       (host || messagesEl).appendChild(block);
       toolBlocks.set(id, block);
+      feedStart(block, msg);
       if (msg.scope === "child" && msg.taskId) {
         const node = subagentByTask.get(msg.taskId);
         if (node) {
@@ -11150,7 +11863,6 @@
         if (!msg.restored) {
           setChromeHint(toolDisplayName(msg.toolName) + "…", false);
         }
-      if (host && host !== messagesEl) host.scrollTop = host.scrollHeight;
       followLog();
       return;
     }
@@ -11187,13 +11899,13 @@
       if (spinner) spinner.remove();
       if (block.dataset.startedAt) {
         block.dataset.durationMs = String(Date.now() - Number(block.dataset.startedAt));
-        noteTurnToolEnd();
       } else if (typeof msg.durationMs === "number" && msg.durationMs > 0) {
         // Restored from the session snapshot: the tool was timed when it ran,
         // by whichever surface ran it (sessionfile.UIToolBlock.duration_ms).
         block.dataset.durationMs = String(msg.durationMs);
       }
       updateToolHead(block, msg.toolName, argsRaw, msg.content || "", false);
+      if (block.dataset.startedAt) feedFresh(block, "st-done");
       if (head && folds) head.classList.remove("open");
 
       if (body && msg.content && folds) {
@@ -11204,6 +11916,15 @@
         delete block.dataset.bodyExpanded;
         setToolBodyContent(block, msg.content);
         body.classList.add("hidden");
+        // Its reason is in sight from the start; what the person chose holds.
+        const chosen = block.dataset.opened ?? feedChoices.get("row|" + feedKey(block));
+        // Refused too: the reason is what the person needs.
+        const open = chosen === undefined ? toolCallOutcome(msg.content, msg.toolName) !== "ok" : chosen === "1" || chosen === true;
+        if (chosen !== undefined) block.dataset.opened = open ? "1" : "0";
+        if (open) {
+          body.classList.remove("hidden");
+          head?.classList.add("open");
+        }
       }
 
       if (msg.diagnostics && msg.diagnostics.length) {
@@ -11229,6 +11950,8 @@
       } else if (msg.taskId) {
         noteChildActivity(msg.taskId, msg.toolName, argsRaw, "complete", false);
       }
+      if (msg.scope !== "child") feedCount(block, msg.toolName, argsRaw, msg.target, msg.content || "");
+      feedKeep(block);
       syncToolDiffStats();
       toolArgs.delete(id);
       if (msg.scope !== "child") commitPreToolText();
@@ -11236,9 +11959,23 @@
         setChromeHint("", false);
       }
     }
-    const parent = block.parentElement;
-    if (parent && parent !== messagesEl) parent.scrollTop = parent.scrollHeight;
     followLog();
+  }
+
+  /** A row drawn now, or just ended: it may move once. */
+  function feedFresh(row, how = "st-new") {
+    row.classList.add(how);
+    setTimeout(() => row.classList.remove(how), 400);
+  }
+
+  /** A new row takes its place in the feed, with the subagents already known to be its own. */
+  function feedStart(block, msg) {
+    if (msg.scope !== "child") feedAdd(block);
+    for (const node of subagentByTask.values()) {
+      const task = msg.scope === "child" ? msg.taskId : "";
+      const mine = node.parentToolCallId === msg.toolCallId && (node.parentTaskId || "") === (task || "");
+      if (mine && (!node.turn || node.turn === block.dataset.turn)) feedHelper(node);
+    }
   }
 
   /** @param {number} step @param {string} chunk @param {string} id the call's, when the host knows it */
@@ -13413,6 +14150,7 @@
         syncModeUi();
         syncAccessUi();
         syncEffortUi();
+        feedReword();
         // The context popover is built from labels, not from markup, so it
         // keeps the old language until something recomputes it.
         renderContextUi();
@@ -13468,6 +14206,10 @@
         assistantBubble = null;
         resetTurnState();
         logFollows = true;
+        feedLater.clear();
+        feedRows.clear();
+        feedNewTurn();
+        feedLatest();
         toolBlocks.clear();
         echoedMessages.clear();
         toolArgs.clear();
@@ -13501,6 +14243,8 @@
         break;
       case "history": {
         const list = Array.isArray(msg.messages) ? msg.messages : [];
+        // What is drawn below is this chat's, though its header may follow.
+        if (msg.sessionId) setActiveSession(msg.sessionId);
         const renderOne = (m) => {
           if (m.role === "user") {
             appendMsg("user", m.text || "", {
@@ -13527,6 +14271,11 @@
           moreBtn.className = "history-more";
           moreBtn.textContent = i18n("msg.show_older", { n: hidden.length });
           moreBtn.addEventListener("click", () => {
+            // What the reader has in front of them stays there, the button's
+            // own room included: the browser's anchoring does not hold at the
+            // very top.
+            const first = moreBtn.nextSibling;
+            const stood = first?.getBoundingClientRect?.().top;
             moreBtn.remove();
             const frag = document.createDocumentFragment();
             const anchor = messagesEl?.firstChild || null;
@@ -13542,6 +14291,7 @@
               }
               added.forEach((n) => frag.appendChild(n));
               messagesEl.insertBefore(frag, anchor);
+              if (first) feedStay(first, stood);
             }
             void syncToolDiffPreviews();
           });
@@ -13592,12 +14342,18 @@
         }
         updateBusyUi();
         break;
+      case "turnNamed":
+        feedNewTurn(msg.turnId);
+        break;
       case "userEcho": {
+        feedNewTurn();
         saTurnGoal = String(msg.text || "");
         const el = appendMsg("user", msg.text, {
           uiIndex: typeof msg.uiIndex === "number" ? msg.uiIndex : undefined,
           files: Array.isArray(msg.files) ? msg.files : undefined,
+          own: true,
         });
+        feedLatest();
         if (el && msg.echoId) {
           echoedMessages.set(msg.echoId, el);
         }
@@ -14605,7 +15361,8 @@
       const rec = peekTurnRecord(projectId, sessionId);
       const live = rec ? turnBelowHistory(rec, view, running) : null;
       const rows = live ? live.history : view.ui_messages || [];
-      toRenderer({ type: "history", messages: savedMessagesOf(rows) });
+      // Named: the header that says which chat this is comes after it.
+      toRenderer({ type: "history", sessionId, messages: savedMessagesOf(rows) });
       toRenderer({ type: "stepUsage", usage: restoredUsage(rows) });
       if (pendingSeq === st.pendingSeq) {
         const waiting = view.has_pending ? parsePendingOps(view.pending) : null;
