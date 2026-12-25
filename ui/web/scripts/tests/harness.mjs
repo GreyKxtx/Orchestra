@@ -71,6 +71,7 @@ export function loadBundle(opts = {}) {
   const handlers = [];
   const hideHandlers = [];
   const resizeHandlers = [];
+  const focusHandlers = [];
   const store = new Map();
   // What the renderer remembers between loads: the access mode, the mode pill.
   if (opts.state) store.set("orchestra.web.state", JSON.stringify(opts.state));
@@ -306,6 +307,7 @@ export function loadBundle(opts = {}) {
     if (type === "message") handlers.push(fn);
     if (type === "pagehide") hideHandlers.push(fn);
     if (type === "resize") resizeHandlers.push(fn);
+    if (type === "focus") focusHandlers.push(fn);
   };
   sandbox.window.removeEventListener = () => {};
   sandbox.window.postMessage = (msg) => {
@@ -379,6 +381,8 @@ export function loadBundle(opts = {}) {
       resizeHandlers.forEach((fn) => fn({}));
     },
     fetchCalls,
+    /** The person comes back to the window. */
+    focusWindow: () => focusHandlers.forEach((fn) => fn({})),
     setFetchResponder: (fn) => {
       fetchResponder = fn;
     },
@@ -549,10 +553,30 @@ export const startsOf = (b, projectId) =>
   b.sent.filter((m) => m.method === "session.start" && new URL(m.url).searchParams.get("project") === projectId);
 
 /** Open a project's socket without making it active. */
-export async function openBackground(b, projectId) {
-  dispatch(b, { type: "openProjectConnection", projectId });
+export async function openBackground(b, projectId, from = "A") {
+  // As a person gets there: the project is shown, then left. What is asked and
+  // painted on the way back is not what the test is about, so it is forgotten.
+  const heard = b.inbound.length;
+  dispatch(b, { type: "switchProject", projectId });
   await tick();
   await handshakeFor(b, projectId);
+  const sent = b.sent.length;
+  dispatch(b, { type: "switchProject", projectId: from });
+  await tick();
+  // The chat on the way back is painted as the core would answer it.
+  if (b.sent.slice(sent).some((m) => m.method === "session.get")) {
+    answerOn(b, from, "session.get", { ui_messages: [] });
+    await tick();
+  }
+  b.sent.splice(sent);
+  // The visit read the chat's log; tests count the reads that follow.
+  for (let i = b.sent.length - 1; i >= 0; i--) {
+    const m = b.sent[i];
+    if (m.method === "session.trajectory" && String(m.url).includes("project=" + encodeURIComponent(projectId))) {
+      b.sent.splice(i, 1);
+    }
+  }
+  b.inbound.splice(heard);
 }
 
 /**

@@ -282,7 +282,7 @@
       // A project off screen is only listened to. Opening a chat in its core
       // would prune its old chats and run its session hooks, which nobody
       // asked for: that waits until the project is shown.
-      if (projectId !== currentProjectId && !conn.wantSession) {
+      if (projectId !== currentProjectId) {
         noteConnReady(projectId);
         await refreshSessionList(projectId);
       } else {
@@ -312,7 +312,13 @@
    * @returns {Promise<void>}
    */
   function startShownSession(projectId, conn) {
-    conn.starting = conn.starting || openShownSession(projectId, conn);
+    conn.starting =
+      conn.starting ||
+      openShownSession(projectId, conn).catch((err) => {
+        // To be asked again, the next time the project is shown.
+        conn.starting = null;
+        throw err;
+      });
     return conn.starting;
   }
 
@@ -604,7 +610,12 @@
    */
   async function refreshSessionList(projectId) {
     try {
+      const epoch = metaEpoch(projectId);
       const res = await connFor(projectId).send("session.list", {});
+      if (epoch !== metaEpoch(projectId)) {
+        await refreshSessionList(projectId);
+        return;
+      }
       // The sidebar keeps a list per project, so a late answer is still this
       // project's truth even when the user has switched away — unlike the
       // renderer message below, which paints whatever is on screen.
@@ -739,11 +750,6 @@
 
       case "switchProject":
         void switchProject(msg.projectId || "");
-        return;
-
-      case "openProjectConnection":
-        // A project that was on screen and is not now; the tests' way to one.
-        ensureConn(msg.projectId || "").wantSession = true;
         return;
 
       case "highlightCode":
@@ -1014,6 +1020,7 @@
         return; // the person has asked for another chat since
       }
       st.sessionId = started.session_id || "";
+      st.ready = true;
       if (projectId === currentProjectId) {
         toRenderer({ type: "clearMessages" });
         showAsk(projectId);

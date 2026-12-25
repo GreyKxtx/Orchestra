@@ -119,7 +119,12 @@
     listStates.set(projectId, state);
     try {
       if (connInitialized(projectId)) {
+        const epoch = metaEpoch(projectId);
         const res = (await connFor(projectId).send("session.list", {})) || {};
+        if (epoch !== metaEpoch(projectId)) {
+          await loadList(projectId);
+          return;
+        }
         noteSessionList(projectId, res.sessions || []);
         return;
       }
@@ -272,11 +277,11 @@
       // Said once the socket is open: before that the server holds nothing.
       if (!projectId || !conn.isOpen() || conn.shown === shown) continue;
       conn.shown = shown;
-      changed.push([projectId, shown]);
+      changed.push([projectId, shown, conn]);
     }
     // What is left first: a project is never held as shown and hidden at once.
     changed.sort((a, b) => Number(a[1]) - Number(b[1]));
-    for (const [projectId, shown] of changed) {
+    for (const [projectId, shown, conn] of changed) {
       viewChain = viewChain
         .then(() =>
           api("/api/projects/" + encodeURIComponent(projectId) + "/view", {
@@ -284,9 +289,22 @@
             body: JSON.stringify({ window: WINDOW_ID, shown }),
           })
         )
-        .catch(() => {});
+        .catch(() => {
+          // Not taken: the server still holds the old answer. Say it again.
+          if (conns.get(projectId) !== conn) return;
+          conn.shown = !shown;
+          setTimeout(syncViews, 2000);
+        });
     }
   }
+
+  // What is held elsewhere changes without this page hearing of it.
+  window.addEventListener?.("focus", () => {
+    for (const projectId of heldElsewhere) {
+      listStates.delete(projectId);
+      wantList(projectId);
+    }
+  });
 
   /** A session has been started on the project's connection. @param {string} projectId */
   function noteConnReady(projectId) {
@@ -430,7 +448,7 @@
         forgetTurnRecords(id);
         st.status = "idle";
         // Taken over by a window that shows it: not fought for.
-        if (code === 4001 && id !== currentProjectId) {
+        if ((code === 4001 || heldElsewhere.has(id)) && id !== currentProjectId) {
           heldElsewhere.add(id);
           reconnectAttempts.delete(id);
         } else {

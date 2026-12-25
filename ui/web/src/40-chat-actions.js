@@ -20,6 +20,14 @@
     return s.status || "idle";
   }
 
+  /**
+   * How often a chat's title, pin or archive has been written, by project: a
+   * list asked before a write and answered after it is out of date.
+   * @type {Map<string, number>}
+   */
+  const metaEpochs = new Map();
+  const metaEpoch = (projectId) => metaEpochs.get(projectId) || 0;
+
   /** What a chat's row says of the last thing done to it. @type {Map<string, {text: string, busy: boolean}>} */
   const rowNotes = new Map();
 
@@ -83,7 +91,9 @@
       rowNotes.delete(key);
       return true;
     } catch (err) {
-      rowNotes.set(key, { text: i18n("menu.not_done", { reason: reasonOf(err) }), busy: false });
+      // The drop is how a held project answers: say where it is instead.
+      const reason = heldElsewhere.has(projectId) ? i18n("menu.held_elsewhere") : reasonOf(err);
+      rowNotes.set(key, { text: i18n("menu.not_done", { reason }), busy: false });
       return false;
     } finally {
       renderProjects();
@@ -97,7 +107,9 @@
    */
   function setChatMeta(projectId, sessionId, patch) {
     return chatAction(projectId, sessionId, async (conn) => {
+      metaEpochs.set(projectId, metaEpoch(projectId) + 1);
       const res = (await conn.send("session.set_meta", { session_id: sessionId, ...patch })) || {};
+      metaEpochs.set(projectId, metaEpoch(projectId) + 1);
       if (res.meta) {
         const rows = sessionsByProject.get(projectId) || [];
         noteSessionList(projectId, rows.map((r) => (r.id === sessionId ? res.meta : r)));

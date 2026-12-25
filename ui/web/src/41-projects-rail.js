@@ -256,14 +256,18 @@
     if (!inner || !inner.appendChild) return;
     if (!chromeTitleEl) {
       chromeTitleEl = UI.el("div", "mn-head");
-      chromeTitleEl.tabIndex = 0;
       const rename = () => {
         const sessionId = peekProjectState(currentProjectId)?.sessionId;
         if (sessionId && !renaming) startRename(currentProjectId, sessionId, "head");
       };
       chromeTitleEl.addEventListener("dblclick", rename);
       chromeTitleEl.addEventListener("keydown", (ev) => {
-        if (ev.key === "F2") rename();
+        // Not the Enter that ends the name field inside.
+        if (ev.target && ev.target !== chromeTitleEl) return;
+        if (ev.key === "F2" || ev.key === "Enter") {
+          ev.preventDefault?.();
+          rename();
+        }
       });
       chromeTitleEl.append(UI.el("span", "mn-head-text"));
       const view = document.getElementById("view-switch");
@@ -283,6 +287,16 @@
     text.hidden = editing;
     if (editing && !field) chromeTitleEl.append(renameField());
     if (!editing && field) field.remove();
+    // A button only while there is a name to change.
+    const renames = Boolean(listed) && !editing;
+    chromeTitleEl.tabIndex = renames ? 0 : -1;
+    if (renames) {
+      chromeTitleEl.setAttribute("role", "button");
+      chromeTitleEl.setAttribute("aria-label", i18n("menu.head_rename", { name }));
+    } else {
+      chromeTitleEl.removeAttribute?.("role");
+      chromeTitleEl.removeAttribute?.("aria-label");
+    }
     if (renaming?.where === "head" && !editing) renaming = null;
   }
 

@@ -71,6 +71,10 @@ async function page({ chats, closed, search = "?project=A", state, ready = false
     if (url === "/api/projects/B/sessions") return server.closed;
     if (url.endsWith("/view")) {
       server.views.push([url.split("/")[3], JSON.parse(init.body)]);
+      if (server.viewFails > 0) {
+        server.viewFails--;
+        return { __httpStatus: 500 };
+      }
       return {};
     }
     if (url.startsWith("/api/ui-state")) return {};
@@ -980,4 +984,113 @@ test("/search opens the menu and its search, folded or laid over the chat", asyn
     assert.equal(t.b.elementById("mn-search").hidden, false, at);
     assert.equal(t.b.elementById("mn-search").value, "zebra", at);
   }
+});
+
+// ---- answers that come late, and failures that are not the end ---------------
+
+test("a list asked before a pin does not take it back", async () => {
+  const t = await page();
+  const asked = t.sentAll("session.list").length;
+  dispatch(t.b, { type: "listSessions" });
+  await settled();
+  await t.pick(t.chat("s-old"), "Pin");
+  await reply(t, "session.set_meta", { meta: row("s-old", "Older one", { pinned: true }) });
+  // The list from before the pin comes now.
+  answerOn(t.b, "A", "session.list", { sessions: [row("s-A", "On screen"), row("s-old", "Older one")] });
+  await settled();
+  assert.ok(t.sentAll("session.list").length > asked + 1, "the list was not read again");
+  assert.equal(t.outline()[1], "s-old", t.outline().join(" "));
+});
+
+const fail = async (t, projectId, method) => {
+  const req = t.sentAll(method).filter((m) => m.url.includes("project=" + projectId)).pop();
+  t.b.deliverTo(projectId, { jsonrpc: "2.0", id: req.id, error: { code: -32000, message: "disk full" } });
+  await settled();
+};
+
+test("a chat that would not open is asked for again", async () => {
+  for (const how of ["shown again", "new chat"]) {
+    const t = await page({ ready: true, closed: busyB });
+    await settled();
+    await handshakeBackground(t.b, "B");
+    dispatch(t.b, { type: "switchProject", projectId: "B" });
+    await settled();
+    await fail(t, "B", "session.start");
+    if (how === "shown again") {
+      dispatch(t.b, { type: "switchProject", projectId: "A" });
+      await settled();
+      dispatch(t.b, { type: "switchProject", projectId: "B" });
+    } else {
+      dispatch(t.b, { type: "newSession" });
+    }
+    await settled();
+    assert.equal(startsOf(t.b, "B").length, 2, how);
+    const req = startsOf(t.b, "B")[1];
+    t.b.deliverTo("B", { jsonrpc: "2.0", id: req.id, result: { session_id: "b-new" } });
+    await settled();
+    dispatch(t.b, { type: "send", text: "go", mode: "build", profile: "", allowExec: false, files: [] });
+    await settled();
+    assert.equal(t.sentAll("session.message").length, 1, how + ": the message was not sent");
+  }
+});
+
+test("a held project's waiting count is read again when the window gets the focus", async () => {
+  const waits = { sessions: [row("b-1", "Fix the parser", { status: "waiting" })], partial: false };
+  const t = await page({ ready: true, closed: waits });
+  await settled();
+  await handshakeBackground(t.b, "B");
+  socketsOf(t, "B")[0].emit("close", { code: 4001 });
+  await settled();
+  // Answered in the window that holds it.
+  t.server.closed = { sessions: [row("b-1", "Fix the parser")], partial: false };
+  t.b.focusWindow();
+  await settled();
+  assert.equal(t.tree.querySelector('[data-mn-act="waiting"]').hidden, true);
+});
+
+test("an action on a held project says where it is, and does not go on dialling", async () => {
+  const t = await page({ ready: true, closed: busyB });
+  await settled();
+  await handshakeBackground(t.b, "B");
+  socketsOf(t, "B")[0].emit("close", { code: 4001 });
+  await settled();
+  t.project("B").click();
+  await settled();
+  await t.pick(t.chat("b-1"), "Pin");
+  socketsOf(t, "B")[1].emit("close", { code: 1006 });
+  await settled();
+  assert.match(t.chat("b-1").textContent, /in another window/);
+  await t.time.advance(60000);
+  assert.equal(socketsOf(t, "B").length, 2);
+});
+
+test("a view the server did not take is told again", async () => {
+  const t = await page({ ready: true, closed: busyB });
+  await settled();
+  await handshakeBackground(t.b, "B");
+  t.server.viewFails = 1;
+  dispatch(t.b, { type: "switchProject", projectId: "B" });
+  await settled();
+  const before = t.server.views.length;
+  await t.time.advance(3000);
+  assert.ok(t.server.views.length > before, "not told again");
+  assert.equal(new Set(t.server.views.slice(before).map(([id, body]) => id + body.shown)).size, 1);
+});
+
+test("the header is a button that says it renames, only for a chat that can be", async () => {
+  const t = await page();
+  const head = () => t.b.elementById("chrome-inner").querySelector(".mn-head");
+  assert.equal(head().getAttribute("role"), "button");
+  assert.equal(head().getAttribute("aria-label"), "On screen. Rename (F2)");
+  assert.equal(head().tabIndex, 0);
+  head().dispatchEvent({ type: "keydown", key: "Enter" });
+  const field = head().querySelector(".mn-rename");
+  assert.ok(field, "Enter does not rename");
+  assert.equal(head().getAttribute("role"), null, "a field inside a button");
+  field.dispatchEvent({ type: "keydown", key: "Escape" });
+  await settled();
+  const fresh = await page({ chats: [row("s-old", "Older one")] });
+  const bare = fresh.b.elementById("chrome-inner").querySelector(".mn-head");
+  assert.equal(bare.getAttribute("role"), null);
+  assert.equal(bare.tabIndex, -1);
 });

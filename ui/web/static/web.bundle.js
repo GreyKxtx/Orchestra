@@ -558,6 +558,7 @@
       "menu.link_no_chat": "The chat of that link is not there",
       "menu.search_aria": "Search the chats, or paste a chat link",
       "menu.search": "Search",
+      "menu.head_rename": "{name}. Rename (F2)",
       "menu.searching": "Searching…",
       "menu.search_failed": "Could not search the text of every chat.",
       "menu.note_of": "{name}: {note}",
@@ -1674,6 +1675,7 @@
       "menu.link_no_chat": "Чата из ссылки здесь нет",
       "menu.search_aria": "Поиск по чатам или вставьте ссылку на чат",
       "menu.search": "Поиск",
+      "menu.head_rename": "{name}. Переименовать (F2)",
       "menu.searching": "Ищу…",
       "menu.search_failed": "Не во всех чатах удалось поискать по тексту.",
       "menu.note_of": "{name}: {note}",
@@ -13877,7 +13879,7 @@
       // A project off screen is only listened to. Opening a chat in its core
       // would prune its old chats and run its session hooks, which nobody
       // asked for: that waits until the project is shown.
-      if (projectId !== currentProjectId && !conn.wantSession) {
+      if (projectId !== currentProjectId) {
         noteConnReady(projectId);
         await refreshSessionList(projectId);
       } else {
@@ -13907,7 +13909,13 @@
    * @returns {Promise<void>}
    */
   function startShownSession(projectId, conn) {
-    conn.starting = conn.starting || openShownSession(projectId, conn);
+    conn.starting =
+      conn.starting ||
+      openShownSession(projectId, conn).catch((err) => {
+        // To be asked again, the next time the project is shown.
+        conn.starting = null;
+        throw err;
+      });
     return conn.starting;
   }
 
@@ -14199,7 +14207,12 @@
    */
   async function refreshSessionList(projectId) {
     try {
+      const epoch = metaEpoch(projectId);
       const res = await connFor(projectId).send("session.list", {});
+      if (epoch !== metaEpoch(projectId)) {
+        await refreshSessionList(projectId);
+        return;
+      }
       // The sidebar keeps a list per project, so a late answer is still this
       // project's truth even when the user has switched away — unlike the
       // renderer message below, which paints whatever is on screen.
@@ -14334,11 +14347,6 @@
 
       case "switchProject":
         void switchProject(msg.projectId || "");
-        return;
-
-      case "openProjectConnection":
-        // A project that was on screen and is not now; the tests' way to one.
-        ensureConn(msg.projectId || "").wantSession = true;
         return;
 
       case "highlightCode":
@@ -14609,6 +14617,7 @@
         return; // the person has asked for another chat since
       }
       st.sessionId = started.session_id || "";
+      st.ready = true;
       if (projectId === currentProjectId) {
         toRenderer({ type: "clearMessages" });
         showAsk(projectId);
@@ -15254,7 +15263,12 @@
     listStates.set(projectId, state);
     try {
       if (connInitialized(projectId)) {
+        const epoch = metaEpoch(projectId);
         const res = (await connFor(projectId).send("session.list", {})) || {};
+        if (epoch !== metaEpoch(projectId)) {
+          await loadList(projectId);
+          return;
+        }
         noteSessionList(projectId, res.sessions || []);
         return;
       }
@@ -15407,11 +15421,11 @@
       // Said once the socket is open: before that the server holds nothing.
       if (!projectId || !conn.isOpen() || conn.shown === shown) continue;
       conn.shown = shown;
-      changed.push([projectId, shown]);
+      changed.push([projectId, shown, conn]);
     }
     // What is left first: a project is never held as shown and hidden at once.
     changed.sort((a, b) => Number(a[1]) - Number(b[1]));
-    for (const [projectId, shown] of changed) {
+    for (const [projectId, shown, conn] of changed) {
       viewChain = viewChain
         .then(() =>
           api("/api/projects/" + encodeURIComponent(projectId) + "/view", {
@@ -15419,9 +15433,22 @@
             body: JSON.stringify({ window: WINDOW_ID, shown }),
           })
         )
-        .catch(() => {});
+        .catch(() => {
+          // Not taken: the server still holds the old answer. Say it again.
+          if (conns.get(projectId) !== conn) return;
+          conn.shown = !shown;
+          setTimeout(syncViews, 2000);
+        });
     }
   }
+
+  // What is held elsewhere changes without this page hearing of it.
+  window.addEventListener?.("focus", () => {
+    for (const projectId of heldElsewhere) {
+      listStates.delete(projectId);
+      wantList(projectId);
+    }
+  });
 
   /** A session has been started on the project's connection. @param {string} projectId */
   function noteConnReady(projectId) {
@@ -15565,7 +15592,7 @@
         forgetTurnRecords(id);
         st.status = "idle";
         // Taken over by a window that shows it: not fought for.
-        if (code === 4001 && id !== currentProjectId) {
+        if ((code === 4001 || heldElsewhere.has(id)) && id !== currentProjectId) {
           heldElsewhere.add(id);
           reconnectAttempts.delete(id);
         } else {
@@ -16003,6 +16030,14 @@
     return s.status || "idle";
   }
 
+  /**
+   * How often a chat's title, pin or archive has been written, by project: a
+   * list asked before a write and answered after it is out of date.
+   * @type {Map<string, number>}
+   */
+  const metaEpochs = new Map();
+  const metaEpoch = (projectId) => metaEpochs.get(projectId) || 0;
+
   /** What a chat's row says of the last thing done to it. @type {Map<string, {text: string, busy: boolean}>} */
   const rowNotes = new Map();
 
@@ -16066,7 +16101,9 @@
       rowNotes.delete(key);
       return true;
     } catch (err) {
-      rowNotes.set(key, { text: i18n("menu.not_done", { reason: reasonOf(err) }), busy: false });
+      // The drop is how a held project answers: say where it is instead.
+      const reason = heldElsewhere.has(projectId) ? i18n("menu.held_elsewhere") : reasonOf(err);
+      rowNotes.set(key, { text: i18n("menu.not_done", { reason }), busy: false });
       return false;
     } finally {
       renderProjects();
@@ -16080,7 +16117,9 @@
    */
   function setChatMeta(projectId, sessionId, patch) {
     return chatAction(projectId, sessionId, async (conn) => {
+      metaEpochs.set(projectId, metaEpoch(projectId) + 1);
       const res = (await conn.send("session.set_meta", { session_id: sessionId, ...patch })) || {};
+      metaEpochs.set(projectId, metaEpoch(projectId) + 1);
       if (res.meta) {
         const rows = sessionsByProject.get(projectId) || [];
         noteSessionList(projectId, rows.map((r) => (r.id === sessionId ? res.meta : r)));
@@ -16517,14 +16556,18 @@
     if (!inner || !inner.appendChild) return;
     if (!chromeTitleEl) {
       chromeTitleEl = UI.el("div", "mn-head");
-      chromeTitleEl.tabIndex = 0;
       const rename = () => {
         const sessionId = peekProjectState(currentProjectId)?.sessionId;
         if (sessionId && !renaming) startRename(currentProjectId, sessionId, "head");
       };
       chromeTitleEl.addEventListener("dblclick", rename);
       chromeTitleEl.addEventListener("keydown", (ev) => {
-        if (ev.key === "F2") rename();
+        // Not the Enter that ends the name field inside.
+        if (ev.target && ev.target !== chromeTitleEl) return;
+        if (ev.key === "F2" || ev.key === "Enter") {
+          ev.preventDefault?.();
+          rename();
+        }
       });
       chromeTitleEl.append(UI.el("span", "mn-head-text"));
       const view = document.getElementById("view-switch");
@@ -16544,6 +16587,16 @@
     text.hidden = editing;
     if (editing && !field) chromeTitleEl.append(renameField());
     if (!editing && field) field.remove();
+    // A button only while there is a name to change.
+    const renames = Boolean(listed) && !editing;
+    chromeTitleEl.tabIndex = renames ? 0 : -1;
+    if (renames) {
+      chromeTitleEl.setAttribute("role", "button");
+      chromeTitleEl.setAttribute("aria-label", i18n("menu.head_rename", { name }));
+    } else {
+      chromeTitleEl.removeAttribute?.("role");
+      chromeTitleEl.removeAttribute?.("aria-label");
+    }
     if (renaming?.where === "head" && !editing) renaming = null;
   }
 
