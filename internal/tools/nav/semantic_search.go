@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/orchestra/orchestra/internal/ckg"
@@ -59,6 +60,7 @@ func (c *Client) SemanticSearch(ctx context.Context, req SemanticSearchRequest) 
 	}
 
 	snap, unlock := c.ckgSnap()
+	unlock = sync.OnceFunc(unlock)
 	defer unlock()
 	if snap.Store == nil {
 		return nil, protocol.NewError(protocol.InvalidLLMOutput, "semantic_search disabled: "+snap.unavailable().Error(), nil)
@@ -102,6 +104,9 @@ func (c *Client) SemanticSearch(ctx context.Context, req SemanticSearchRequest) 
 				client.Model())
 		}
 	}
+	// explore takes the graph for itself: under this read lock a second one
+	// waits for ever once a writer waits between them.
+	unlock()
 	if embedCfg.ResolvedSemanticAutoExplore() {
 		c.enrichSemanticSearchWithExplore(ctx, out, embedCfg.ResolvedSemanticAutoExploreTopK())
 	}
@@ -121,6 +126,9 @@ func (c *Client) searchByWords(ctx context.Context, store *ckg.Store, req Semant
 	}
 	if len(hits) == 0 {
 		out.NextStep = "no symbol has these words in its name. Use grep / explore / repo_map."
+		if st, err := store.IndexStats(ctx, ""); err == nil && st.Nodes == 0 {
+			out.NextStep = "the code graph is not built yet, so there was nothing to search. Use grep / repo_map, or explore, which builds it."
+		}
 	}
 	return out, nil
 }
