@@ -14,7 +14,7 @@ import (
 func init() {
 	rules.Register(rules.Check{Sub: "contracts.unused", Rev: 1, Langs: contractsLangs, Generated: true,
 		// Off: that is too few projects.
-		Trial: "Of 16 projects in Go, TypeScript and JavaScript 3 are known to have both sides, and of 5 it could not tell: nothing was found. With six messages and a route renamed on a server all 7 were found and none was wrong. An earlier version, with the documents taken away, was wrong with 1 of 9: an address a client learns from a document of the server, as with a sign-in that has its addresses discovered.",
+		Trial: "Of 16 projects in Go, TypeScript and JavaScript 3 are known to have both sides, and of 5 it could not tell: nothing was found. With six messages and a route, chosen by a reviewer and renamed on a server, all 7 were found and none was wrong. An earlier version, with the documents taken away, was wrong with 1 of 9: an address a client learns from a document of the server, as with a sign-in that has its addresses discovered.",
 		Join: &rules.Join{
 			Collect: contractsCollect, Done: contractsUnusedDone,
 			CouldHold: func(f arch.Finding, u rules.Unseen) bool {
@@ -61,7 +61,7 @@ func contractsUnusedDone(p *rules.Project, got []rules.Got) rules.Outcome {
 			switch {
 			case !contractsSaysSome(r.Path), slices.ContainsFunc(r.Path, func(s string) bool { return contractsUnusedKnown[s] }),
 				slices.ContainsFunc(a.calls, func(c contractsSpot) bool { return !c.Foreign && contractsMeets(c.Path, r.Path) }),
-				slices.ContainsFunc(a.named, func(n []string) bool { return contractsMeets(n, r.Path) }):
+				slices.ContainsFunc(a.named, func(n contractsNamed) bool { return contractsMeets(n.path, r.Path) }):
 				continue
 			}
 			subject := "/" + strings.Join(r.Path, "/")
@@ -89,23 +89,12 @@ func contractsUnusedDone(p *rules.Project, got []rules.Got) rules.Outcome {
 	}
 	left = slices.DeleteFunc(left, func(i idle) bool { return i.Generated })
 	for i := range left {
-		for _, s := range strings.FieldsFunc(left[i].subject, func(r rune) bool { return r == '/' }) {
-			if len(s) > len(left[i].word) && s != "{}" {
-				left[i].word = []byte(s)
-			}
-		}
+		left[i].word = contractsLongest(strings.Split(left[i].subject, "/"))
 	}
-	for _, f := range p.Files {
-		if len(left) == 0 {
-			break
-		}
-		if f.Test || f.Generated || !contractsUnusedMayCall(f.Path) || slices.Contains(contractsLangs, f.Language) {
-			continue
-		}
-		if src, ok := p.Read(f.Path); ok {
-			left = slices.DeleteFunc(left, func(i idle) bool { p.Checkpoint(); return bytes.Contains(src, i.word) && i.text.Match(src) })
-		}
-	}
+	left = contractsNotIn(p, left, func(f rules.FileInfo) bool { return !f.Generated && contractsUnusedMayCall(f.Path) },
+		func(i idle, _ rules.FileInfo, src []byte) bool {
+			return bytes.Contains(src, i.word) && i.text.Match(src)
+		})
 	spots := make([]contractsSpot, len(left))
 	for i := range left {
 		spots[i] = left[i].contractsSpot

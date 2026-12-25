@@ -65,7 +65,7 @@ func contractsShownPath(segments []string) string {
 
 // contractsFindings makes the hits of spots findings: those of a file at once,
 // each with the files of the constants its name is made of. One word for a
-// subject and a file is enough, and the one that is certain is it.
+// subject and a file is enough.
 func contractsFindings(p *rules.Project, sub string, spots []contractsSpot, hit func(contractsSpot) (rules.Hit, bool)) (out []arch.Finding) {
 	type key struct{ file, subject string }
 	type one struct {
@@ -83,17 +83,14 @@ func contractsFindings(p *rules.Project, sub string, spots []contractsSpot, hit 
 		}
 		h.Line, h.Symbol = s.Line, s.Symbol
 		k := key{s.File, h.Subject}
-		i, had := at[k]
-		switch {
-		case !had:
-			if all[s.File] == nil {
-				files = append(files, s.File)
-			}
-			at[k] = len(all[s.File])
-			all[s.File] = append(all[s.File], one{h, s.From})
-		case all[s.File][i].hit.ByHand && !h.ByHand:
-			all[s.File][i] = one{h, s.From}
+		if _, had := at[k]; had {
+			continue
 		}
+		if all[s.File] == nil {
+			files = append(files, s.File)
+		}
+		at[k] = len(all[s.File])
+		all[s.File] = append(all[s.File], one{h, s.From})
 	}
 	for _, file := range files {
 		hits := make([]rules.Hit, 0, len(all[file]))
@@ -121,3 +118,31 @@ func contractsMayServe(language string) bool {
 }
 
 var contractsOneSided = rules.Outcome{State: rules.StateNotApplicable, Why: "there are no two sides that call each other by name"}
+
+// contractsNotIn are those of left that no file in a language that is not
+// read here has. Each file is read once.
+func contractsNotIn[T any](p *rules.Project, left []T, in func(rules.FileInfo) bool, has func(T, rules.FileInfo, []byte) bool) []T {
+	for _, f := range p.Files {
+		if len(left) == 0 {
+			break
+		}
+		if p.Checkpoint(); f.Test || contractsStandIn.MatchString(f.Path) || slices.Contains(contractsLangs, f.Language) || !in(f) {
+			continue
+		}
+		if src, ok := p.Read(f.Path); ok {
+			left = slices.DeleteFunc(left, func(one T) bool { p.Checkpoint(); return has(one, f, src) })
+		}
+	}
+	return left
+}
+
+// contractsLongest is the longest word of a path: what a file is looked
+// through for first.
+func contractsLongest(segments []string) (word []byte) {
+	for _, s := range segments {
+		if len(s) > len(word) && s != "{}" && s != "**" {
+			word = []byte(s)
+		}
+	}
+	return word
+}

@@ -10,17 +10,15 @@ var (
 	contractsWide = regexp.MustCompile(`[{:].*[({:].*(?:\.|\*|/)`)
 	contractsHost = regexp.MustCompile(`^(?:https?|wss?)://([^/?#]*)`)
 	contractsHere = regexp.MustCompile(`^(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(?::(.*))?$`)
-	contractsEnds = regexp.MustCompile(`(?:^|:)(\d{2,5})$`)
 )
 
 // contractsTarget is the address a client calls.
 type contractsTarget struct {
 	Path    []string
-	Whole   bool // its start is known, and it is at the server the page came from or at one on this computer
-	Foreign bool // at a server that is named and is not on this computer
-	Beside  bool // it has no slash before it: a known client has a base elsewhere
-	Local   bool // it names this computer
-	Port    string
+	Whole   bool   // its start is known, and it is at the server the page came from or at one on this computer
+	Foreign bool   // at a server that is named and is not on this computer
+	Beside  bool   // it has no slash before it: a known client has a base elsewhere
+	Local   bool   // it names this computer
 	Host    string // of a foreign one, without user and password
 }
 
@@ -29,13 +27,9 @@ func contractsAddress(text string) (t contractsTarget) {
 	if m := contractsHost.FindStringSubmatch(text); m != nil {
 		text = text[len(m[0]):]
 		host := m[1][strings.LastIndex(m[1], "@")+1:]
-		here := contractsHere.FindStringSubmatch(host)
 		switch {
-		case here != nil:
-			t.Whole, t.Local, t.Port = true, true, here[1]
-			if t.Port == "" {
-				t.Port = "80"
-			}
+		case contractsHere.MatchString(host):
+			t.Whole, t.Local = true, true
 		case !strings.Contains(host, contractsHole):
 			t.Foreign, t.Host = true, host
 		}
@@ -62,15 +56,6 @@ func contractsSplit(text string) []string {
 	return slices.DeleteFunc(strings.Split(text, "/"), func(s string) bool { return s == "" })
 }
 
-// contractsPort is the port of the address a server listens at, "" when it is
-// not known.
-func contractsPort(text string) string {
-	if m := contractsEnds.FindStringSubmatch(text); m != nil {
-		return m[1]
-	}
-	return ""
-}
-
 // contractsLikeHost reports a pattern that starts with a host and not with a
 // path.
 func contractsLikeHost(text string) bool {
@@ -91,7 +76,7 @@ func contractsRoute(segments []string) []string {
 			strings.HasPrefix(s, ":") && strings.ContainsAny(s[len(s)-1:], "*?"):
 			return append(out, "**")
 		case strings.HasPrefix(s, ":"), strings.HasPrefix(s, "{") && strings.HasSuffix(s, "}"), strings.HasPrefix(s, "[") && strings.HasSuffix(s, "]"),
-			strings.ContainsAny(s, contractsHole+"{:("):
+			strings.ContainsAny(s, contractsHole+"{:(+*?"):
 			out = append(out, "{}")
 		default:
 			out = append(out, s)

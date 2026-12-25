@@ -33,9 +33,8 @@ type contractsDef struct {
 // contractsSaying is what a constant says. While it is being put together it
 // says nothing: a constant made of itself has no end.
 type contractsSaying struct {
-	text  string
-	from  []contractsAt
-	loose bool // nobody imports it from where it is
+	text string
+	from []contractsAt
 }
 
 // contractsConsts knows every constant. Each is put together once, however
@@ -74,16 +73,19 @@ func contractsConstsOf(p *rules.Project, got []rules.Got, files []contractsFacts
 	return c
 }
 
-// resolve puts a name of a file together, and says which constants of other
-// files it took. It is loose when a constant is known by its name alone.
-func (c *contractsConsts) resolve(n contractsName, file string, script bool) (text string, from []contractsAt, loose bool) {
-	text, from, loose = c.join(n, file, script, 0)
-	return text, slices.DeleteFunc(slices.Clone(from), func(at contractsAt) bool { return at.File == file }), loose
+// elsewhere are the places that are not in a file.
+func contractsElsewhere(from []contractsAt, file string) []contractsAt {
+	return slices.DeleteFunc(slices.Clone(from), func(at contractsAt) bool { return at.File == file })
 }
 
-func (c *contractsConsts) join(n contractsName, file string, script bool, depth int) (text string, from []contractsAt, loose bool) {
+// resolve puts a name of a file together, and says which constants it took.
+func (c *contractsConsts) resolve(n contractsName, file string, script bool) (text string, from []contractsAt) {
+	return c.join(n, file, script, 0)
+}
+
+func (c *contractsConsts) join(n contractsName, file string, script bool, depth int) (text string, from []contractsAt) {
 	if len(n) == 1 && n[0].Ref == "" && n[0].Lit != "" && len(n[0].Lit) <= contractsMostText {
-		return n[0].Lit, nil, false
+		return n[0].Lit, nil
 	}
 	c.stop()
 	var b strings.Builder
@@ -91,7 +93,7 @@ func (c *contractsConsts) join(n contractsName, file string, script bool, depth 
 		said := p.Lit
 		if p.Ref != "" {
 			s := c.constant(p, file, script, depth)
-			said, loose = s.text, loose || s.loose
+			said = s.text
 			for _, a := range s.from {
 				if len(from) < contractsMostFrom && !slices.Contains(from, a) {
 					from = append(from, a)
@@ -112,7 +114,7 @@ func (c *contractsConsts) join(n contractsName, file string, script bool, depth 
 	for strings.Contains(text, contractsHole+contractsHole) {
 		text = strings.ReplaceAll(text, contractsHole+contractsHole, contractsHole)
 	}
-	return text, from, loose
+	return text, from
 }
 
 // contractsHidden are the names of constants whose words are nobody's to see.
@@ -134,7 +136,7 @@ func (c *contractsConsts) constant(p contractsPart, file string, script bool, de
 				return *s
 			}
 		}
-		in, said.loose = []string{"script"}, true
+		in = []string{"script"}
 	case p.Pkg == "":
 		in = []string{"dir " + path.Dir(file)}
 	default:
@@ -147,7 +149,7 @@ func (c *contractsConsts) constant(p contractsPart, file string, script bool, de
 		case said.text != "" && s.text != said.text, s.text == "":
 			return contractsSaying{}
 		case said.text == "":
-			said.text, said.from, said.loose = s.text, s.from, said.loose || s.loose
+			said.text, said.from = s.text, s.from
 		}
 	}
 	return said
@@ -181,7 +183,7 @@ func (c *contractsConsts) say(at contractsScope, depth int) *contractsSaying {
 	for _, d := range defs {
 		if d.said == nil {
 			d.said = &contractsSaying{}
-			d.said.text, d.said.from, d.said.loose = c.join(d.Value, d.file, d.script, depth+1)
+			d.said.text, d.said.from = c.join(d.Value, d.file, d.script, depth+1)
 			d.said.from = append([]contractsAt{{File: d.file, Line: d.Line}}, d.said.from[:min(len(d.said.from), contractsMostFrom-1)]...)
 		}
 		if d.said.text != defs[0].said.text {
@@ -190,4 +192,25 @@ func (c *contractsConsts) say(at contractsScope, depth int) *contractsSaying {
 	}
 	*s = *defs[0].said
 	return s
+}
+
+// contractsModule are the files a module of the project may be, as a script
+// names it.
+func contractsModule(file, module string) (files []string) {
+	if !strings.HasPrefix(module, "./") && !strings.HasPrefix(module, "../") && module != "." && module != ".." {
+		return nil
+	}
+	at := path.Join(path.Dir(file), module)
+	bare := at
+	if ext := path.Ext(at); ext == ".js" || ext == ".mjs" || ext == ".cjs" || ext == ".jsx" {
+		bare = strings.TrimSuffix(at, ext) // of a .ts one speaks as of what is made of it
+	}
+	files = append(files, at)
+	for _, ext := range []string{".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts"} {
+		files = append(files, bare+ext)
+	}
+	for _, ext := range []string{".ts", ".tsx", ".js", ".mjs"} {
+		files = append(files, path.Join(at, "index"+ext))
+	}
+	return files
 }

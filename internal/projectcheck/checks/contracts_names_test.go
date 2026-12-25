@@ -52,7 +52,7 @@ const contractsClient = "fetch('/a'); fetch(`/b/${id}`);\n"
 // nothing is said to be missing.
 func TestContracts_ABuiltAddressIsByHand(t *testing.T) {
 	for name, c := range map[string]struct{ client, want string }{
-		"the control":           {"fetch('/nope');", "/nope"},
+		"the control":           {"fetch('/nope');", "?/nope"},
 		"a base in a variable":  {"fetch(base + '/nope');", "?/nope"},
 		"a base in a template":  {"fetch(`${base}/nope`);", "?/nope"},
 		"another server":        {"fetch('https://api.example.com/nope');", "?/nope"},
@@ -67,15 +67,15 @@ func TestContracts_ABuiltAddressIsByHand(t *testing.T) {
 	}
 }
 
-// A fact needs a server that is known whole and known to be the client's.
-func TestContracts_MissingIsAFactOnlyOfAServerSeenWhole(t *testing.T) {
+// What is not seen to be answered is listed, whatever else the server has.
+func TestContracts_MissingBesideWhatNobodyReads(t *testing.T) {
 	for name, c := range map[string]struct{ server, client, want string }{
-		"seen whole":                 {"", contractsClient, "/nope"},
+		"seen whole":                 {"", contractsClient, "?/nope"},
 		"nothing of the client's":    {"", "", "?/nope"},
 		"routes out of a table":      {"func more(mux *http.ServeMux, all []route) {\n\tfor _, r := range all {\n\t\tmux.HandleFunc(r.path, r.h)\n\t}\n}\n", contractsClient, "?/nope"},
 		"a proxy to another":         {"func more(mux *http.ServeMux, u *url.URL) {\n\tmux.Handle(\"/\", httputil.NewSingleHostReverseProxy(u))\n}\n", contractsClient, "?/nope"},
 		"a handler of all the rest":  {"func more(mux *http.ServeMux, h http.HandlerFunc) {\n\tmux.HandleFunc(\"/\", h)\n}\n", contractsClient, "?/nope"},
-		"a name that stands by":      {"var paths = []string{\"/nope\"}\n", contractsClient, "?/nope"},
+		"a name that stands by":      {"var paths = []string{\"/nope\"}\n", contractsClient, ""},
 		"a folder with all below it": {"func more(mux *http.ServeMux, h http.Handler) {\n\tmux.Handle(\"/nope/\", h)\n}\n", contractsClient + "fetch('/nope/x/y');", ""},
 	} {
 		if got := contractsSaid(t, "contracts.missing", map[string]string{"s.go": contractsServer + c.server, "c.ts": c.client + "fetch('/nope');\n"}); got != c.want {
@@ -85,11 +85,11 @@ func TestContracts_MissingIsAFactOnlyOfAServerSeenWhole(t *testing.T) {
 	// A server in a language nobody reads here.
 	const open = "func more(mux *http.ServeMux, p string, h http.HandlerFunc) {\n\tmux.HandleFunc(p, h)\n}\n"
 	for name, c := range map[string]struct{ server, file, body, want string }{
-		"in Python":            {"", "old.py", "@app.get(\"/nope\")\ndef f(): pass\n", "?/nope ?chat.gone"},
-		"by the last word":     {"", "old.py", "path(\"nope/\", f)\n", "?/nope ?chat.gone"},
-		"in Rust":              {"", "old.rs", "fn f() { on(\"chat.gone\"); }\n", "?/nope ?chat.gone"},
+		"in Python":            {"", "old.py", "@app.get(\"/nope\")\ndef f(): pass\n", "?chat.gone"},
+		"by the last word":     {"", "old.py", "path(\"nope/\", f)\n", "?chat.gone"},
+		"in Rust":              {"", "old.rs", "fn f() { on(\"chat.gone\"); }\n", "?/nope"},
 		"of no such word":      {"", "old.py", "x = \"nopes\"\n", "?/nope ?chat.gone"},
-		"a test":               {"", "old_test.py", "x = \"/nope\"\n", "/nope ?chat.gone"},
+		"a test":               {"", "old_test.py", "x = \"/nope\"\n", "?/nope ?chat.gone"},
 		"routes in a variable": {open, "x.ts", "export {};\n", "?/nope ?chat.gone"},
 	} {
 		got := contractsSaid(t, "contracts.missing", map[string]string{"s.go": contractsServer + c.server + "\nvar all = map[string]H{\"chat.open\": open}\n",

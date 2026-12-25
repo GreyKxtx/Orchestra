@@ -13,8 +13,7 @@ import (
 // and the checks alike, and put together once every file was seen: a name is
 // often a constant of another file. contracts_names_resolve.go puts names
 // together, contracts_names_match.go compares them, contracts_names_said.go
-// makes findings of them. All of that errs to seeing a route: what is said to
-// be missing for certain needs more, and contracts_names_shown.go asks for it.
+// makes findings of them. All of that errs to seeing an answer.
 
 // contractsLangs are the languages both sides are read in.
 var contractsLangs = append([]string{"go"}, rules.Scripts...)
@@ -44,9 +43,9 @@ type contractsForm int
 
 const (
 	contractsHandles contractsForm = iota // an address or a message, as the name says
+	contractsHears                        // a message: a word is compared with it
 	contractsRoutes                       // an address: get("/x", handler)
-	contractsFetches                      // an address, called for certain at the server of the page or at the one named
-	contractsAsks                         // an address, by a client that may have a server of its own
+	contractsCalls                        // an address
 	contractsSends                        // a message
 )
 
@@ -56,11 +55,7 @@ type contractsUse struct {
 	Name   contractsName
 	Line   int
 	Symbol string
-	// Opens: when nobody can tell the name, the server has routes nobody can
-	// see. A table of handlers by names is not always one of routes.
-	Opens bool
-	On    contractsPart // the thing a message is sent or handled on
-	Emit  bool          // it is one only when On is a channel
+	Web    bool // a router of addresses has it: a name with a host is one, too
 }
 
 type contractsConst struct {
@@ -76,20 +71,14 @@ type contractsFacts struct {
 	Consts            []contractsConst
 	Uses              []contractsUse
 	Named             []contractsName // texts that look like a name, in no known use
-	// Open: something here may answer an address, and it is not shown that all
-	// it answers was read. Then no address is certain to have no route.
-	Open    bool
-	Rebased bool            // fetch or axios is made to go elsewhere
-	Below   []contractsName // the addresses a router is put below
-	Uses3rd []string        // the packages of Go that are not known to serve nothing
-	Mounts  []contractsPart // what a script takes for routers of another file, by the name it has there
-	Routers []string        // the names other files have the routers made here by
-	Listens []contractsName // where a server of the project listens
-	contractsWires
+	Handed            []contractsName // constants handed on: one that is an address is a name, too
+	Below             []contractsName // the addresses a router is put below
+	Under             []contractsName // those below which all is answered
+	Drives            bool            // it drives a browser
 }
 
 func contractsCollect(f *rules.File) any {
-	if f.Test {
+	if f.Test || contractsStandIn.MatchString(f.Path) {
 		return nil
 	}
 	facts := contractsFacts{Script: f.Language != "go", Generated: f.Generated}
@@ -98,10 +87,11 @@ func contractsCollect(f *rules.File) any {
 	} else {
 		contractsReadGo(f, &facts)
 	}
-	facts.Open = facts.Open || contractsProxies.Match(f.Src)
-	facts.Rebased = facts.Rebased || facts.Script && contractsRebases.Match(f.Src)
 	return facts
 }
+
+// contractsStandIn is a file of what stands in for a side in the tests.
+var contractsStandIn = regexp.MustCompile(`(?i)(?:^|/)testing/`)
 
 const contractsHole = "\x00"
 
@@ -121,10 +111,17 @@ type contractsSpot struct {
 	Generated bool
 	Text      string // with contractsHole for what is not known
 	contractsTarget
-	From  []contractsAt // the constants it is made of
-	Loose bool          // it is not shown that those are the ones meant
-	Wire  *contractsChannel
-	Page  bool // a script asks: a path alone is one of the server the page is from
+	From   []contractsAt // the constants it is made of, of other files
+	Script bool
+	Drives bool
+	Near   bool // a route differs from it in capitals alone
+}
+
+// contractsNamed is an address and the file it stands in, "" when there are
+// several.
+type contractsNamed struct {
+	path []string
+	file string
 }
 
 // contractsAll is what the two sides say.
@@ -132,104 +129,89 @@ type contractsAll struct {
 	contractsConsts
 	project *rules.Project
 
-	routes, calls []contractsSpot // addresses
-	handled, sent []contractsSpot // messages
-	handles       map[string]bool // the texts of handled
-	named         [][]string      // paths in no known use
-	words         map[string]bool // messages in no known use
-	handledPartly []string        // starts and ends of messages, with contractsHole
+	routes, calls []contractsSpot  // addresses
+	handled, sent []contractsSpot  // messages
+	handles       map[string]bool  // the texts of handled
+	named         []contractsNamed // addresses in no known use
+	words         map[string]bool  // messages in no known use
+	handledPartly []string         // starts and ends of messages, with contractsHole
 	namedPartly   []string
-	open          bool // not every route is shown to be known
-	rebased       bool
 	lower         [][]string // the paths of routes, in small letters
-	channels      contractsChannels
-	ports         map[string]bool // where the project listens
-	below         [][]string      // the addresses a router is put below
-	loose         int             // the most parameters a route is, that is nothing else: 0 for the top of a router, -1 when there is none
-	deep          bool            // a router is put below a parameter
+	below         [][]string // the addresses a router is put below
+	under         [][]string // those below which all is answered
+	loose         int        // the most parameters a route is, that is nothing else: 0 for the top of a router, -1 when there is none
+	deep          bool       // a router is put below a parameter
 }
 
 func contractsOf(p *rules.Project, got []rules.Got) *contractsAll {
-	a := &contractsAll{project: p, handles: map[string]bool{}, words: map[string]bool{}, ports: map[string]bool{}, loose: -1}
+	a := &contractsAll{project: p, handles: map[string]bool{}, words: map[string]bool{}, loose: -1}
 	files := make([]contractsFacts, len(got))
 	for i, g := range got {
 		files[i] = g.Fact.(contractsFacts)
 	}
 	a.contractsConsts = contractsConstsOf(p, got, files)
-	a.channels = contractsChannelsOf(p, got, files)
-	unsure := false
-	routes, paths, partly := map[string]bool{}, map[string]bool{}, map[string]bool{}
-	for i, g := range got {
+	// The constants a use that was read is made of.
+	read := map[contractsAt]bool{}
+	resolve := func(n contractsName, i int) (string, []contractsAt) {
 		p.Checkpoint()
+		text, from := a.resolve(n, got[i].Path, files[i].Script)
+		for _, at := range from {
+			read[at] = true
+		}
+		return text, from
+	}
+	for i, g := range got {
 		facts := &files[i]
-		a.open = a.open || facts.Open
-		a.rebased = a.rebased || facts.Rebased
 		for _, n := range facts.Below {
-			text, _, _ := a.resolve(n, g.Path, facts.Script)
+			text, _ := resolve(n, i)
 			switch path := contractsRoute(contractsSplit(contractsBare(text))); {
 			case strings.Contains(text, contractsHole):
-				unsure = true
 			case contractsSaysSome(path):
 				a.below = append(a.below, path)
 			case len(path) > 0:
 				a.deep = true
 			}
 		}
-		for _, at := range facts.Listens {
-			text, _, _ := a.resolve(at, g.Path, facts.Script)
-			if port := contractsPort(text); port != "" {
-				a.ports[port] = true
+		for _, n := range facts.Under {
+			text, _ := resolve(n, i)
+			if path := contractsRoute(contractsSplit(contractsBare(text))); contractsSaysSome(path) && !strings.Contains(text, contractsHole) {
+				a.under = append(a.under, append(path, "**"))
 			}
 		}
 		for _, u := range facts.Uses {
-			p.Checkpoint()
-			s := contractsSpot{contractsUse: u, File: g.Path, Generated: facts.Generated, Page: facts.Script}
-			s.Text, s.From, s.Loose = a.resolve(u.Name, g.Path, facts.Script)
-			if at := a.channels.of(u.On, g.Path); at != nil {
-				s.Wire = at
-				if u.Form == contractsHandles {
-					at.heard = true
-					at.open = at.open || s.Loose || strings.ContainsAny(s.Text, contractsHole+"*")
-				}
-			} else if u.Emit {
-				continue
-			}
+			s := contractsSpot{contractsUse: u, File: g.Path, Generated: facts.Generated, Script: facts.Script, Drives: facts.Drives}
+			s.Text, s.From = resolve(u.Name, i)
+			s.From = contractsElsewhere(s.From, g.Path)
 			a.add(s, facts.Script)
 		}
+	}
+	names := contractsNames{a: a, at: map[string]int{}, partly: map[string]bool{}}
+	for i, g := range got {
+		facts := &files[i]
 		if facts.Generated {
 			continue // a list of all there is calls nothing
 		}
 		for _, n := range facts.Named {
 			p.Checkpoint()
-			text, _, _ := a.resolve(n, g.Path, facts.Script)
-			if contractsMessage.MatchString(text) {
-				a.words[text] = true
-				continue
-			}
-			below := len(text) > 1 && strings.ContainsAny(text[len(text)-1:], "/.:")
-			if below {
-				text += contractsHole // "/users/" and "chat." are there for what comes after
-			}
-			if contractsStem.MatchString(text) && !partly[text] {
-				partly[text] = true
-				a.namedPartly = append(a.namedPartly, text)
-			}
-			if t := contractsAddress(text); len(t.Path) > 0 && !t.Foreign {
-				path := contractsRoute(t.Path)
-				if below && path[len(path)-1] == "{}" {
-					path[len(path)-1] = "**"
-				}
-				if key := strings.Join(path, "/"); !paths[key] {
-					paths[key] = true
-					a.named = append(a.named, path)
-				}
+			text, _ := a.resolve(n, g.Path, facts.Script)
+			names.add(text, g.Path)
+		}
+		for _, n := range facts.Handed {
+			p.Checkpoint()
+			text, _ := a.resolve(n, g.Path, facts.Script)
+			names.address(text, g.Path)
+		}
+		// A constant that is in nothing that was read is in something that was
+		// not.
+		for _, c := range facts.Consts {
+			if p.Checkpoint(); !read[contractsAt{File: g.Path, Line: c.Line}] {
+				text, _ := a.resolve(c.Value, g.Path, facts.Script)
+				names.address(text, g.Path)
 			}
 		}
 	}
-	// The top of a router that is put nobody knows where.
-	a.open = a.open || unsure && (a.loose >= 0 || a.deep) || contractsUnknown(p, got, files)
 	// The same route twice is one to look through.
-	kept := a.routes[:0]
+	routes, kept := map[string]bool{}, a.routes[:0]
 	for _, r := range a.routes {
 		if key := r.File + " " + strings.Join(r.Path, "/"); !routes[key] {
 			routes[key] = true
@@ -240,12 +222,61 @@ func contractsOf(p *rules.Project, got []rules.Got) *contractsAll {
 	return a
 }
 
+// contractsNames takes in the texts that look like a name, each once.
+type contractsNames struct {
+	a      *contractsAll
+	at     map[string]int // the addresses in a.named
+	partly map[string]bool
+}
+
+func (n *contractsNames) add(text, file string) {
+	if contractsMessage.MatchString(text) {
+		n.a.words[text] = true
+		return
+	}
+	stem := text
+	if n.isStart(text) {
+		stem += contractsHole // "chat." is there for what comes after
+	}
+	if contractsStem.MatchString(stem) && !n.partly[stem] {
+		n.partly[stem] = true
+		n.a.namedPartly = append(n.a.namedPartly, stem)
+	}
+	n.address(text, file)
+}
+
+func (n *contractsNames) isStart(text string) bool {
+	return len(text) > 1 && strings.ContainsAny(text[len(text)-1:], "/.:")
+}
+
+func (n *contractsNames) address(text, file string) {
+	below := n.isStart(text)
+	if below {
+		text += contractsHole
+	}
+	t := contractsAddress(text)
+	if len(t.Path) == 0 || t.Foreign {
+		return
+	}
+	path := contractsRoute(t.Path)
+	if below && path[len(path)-1] == "{}" {
+		path[len(path)-1] = "**"
+	}
+	key := strings.Join(path, "/")
+	if at, had := n.at[key]; !had {
+		n.at[key] = len(n.a.named)
+		n.a.named = append(n.a.named, contractsNamed{path, file})
+	} else if n.a.named[at].file != file {
+		n.a.named[at].file = ""
+	}
+}
+
 // add puts a name among those of its kind.
 func (a *contractsAll) add(s contractsSpot, script bool) {
 	switch s.Form {
-	case contractsHandles, contractsRoutes:
+	case contractsHandles, contractsHears, contractsRoutes:
 		a.addHandler(s, script)
-	case contractsFetches, contractsAsks:
+	case contractsCalls:
 		s.contractsTarget = contractsAddress(s.Text)
 		if len(s.Path) == 0 && contractsRelative.MatchString(s.Text) && !strings.Contains(s.Text, ":") {
 			s.Path, s.Beside = contractsSplit(contractsBare(s.Text)), true
@@ -262,11 +293,11 @@ func (a *contractsAll) add(s contractsSpot, script bool) {
 }
 
 func (a *contractsAll) addHandler(s contractsSpot, script bool) {
-	if s.Form == contractsHandles {
+	if s.Form == contractsHandles || s.Form == contractsHears {
 		if contractsStem.MatchString(s.Text) || contractsTail.MatchString(s.Text) {
 			a.handledPartly = append(a.handledPartly, s.Text)
 		}
-		if contractsMessage.MatchString(s.Text) && !(s.Opens && contractsLikeHost(s.Text)) {
+		if contractsMessage.MatchString(s.Text) && !(s.Web && contractsLikeHost(s.Text)) {
 			if !contractsFile.MatchString(s.Text) {
 				a.handled = append(a.handled, s)
 				a.handles[s.Text] = true
@@ -274,20 +305,16 @@ func (a *contractsAll) addHandler(s contractsSpot, script bool) {
 			return
 		}
 	}
+	if s.Form == contractsHears {
+		return // a command, or what a person typed
+	}
 	text := contractsVerb.ReplaceAllString(s.Text, "")
-	if at := strings.Index(text, "/"); at > 0 && strings.HasPrefix(text, contractsHole) {
+	if at := strings.Index(text, "/"); at > 0 && (s.Web || strings.HasPrefix(text, contractsHole)) {
 		text = text[at:]
 	}
-	if text == contractsHole || script && text == "*" {
-		a.open = a.open || s.Opens || text == "*"
-		return
-	}
 	if !strings.HasPrefix(text, "/") || strings.Contains(text, " ") {
-		// Of a host, or of a group that puts the slash: nobody can tell.
-		a.open = a.open || s.Opens && strings.Contains(text, "/")
 		return
 	}
-	a.open = a.open || !contractsPlain(contractsSplit(text))
 	s.Path = contractsRoute(contractsSplit(text))
 	if s.Form == contractsHandles && !script && strings.HasSuffix(text, "/") {
 		s.Path = append(s.Path, "**")
@@ -295,8 +322,7 @@ func (a *contractsAll) addHandler(s contractsSpot, script bool) {
 	switch {
 	case len(s.Path) == 0:
 		a.loose = max(a.loose, 0)
-	case s.Path[0] == "**":
-		a.open = true // it answers whatever has no route
+	case s.Path[0] == "**": // it answers whatever has no route, as the page of an application
 	default:
 		if !contractsSaysSome(s.Path) {
 			a.loose = max(a.loose, len(s.Path))
@@ -348,15 +374,9 @@ func (a *contractsAll) isHandled(s contractsSpot) bool {
 	return false
 }
 
-// isSure reports a call of a whole address that goes to a server of the
-// project: the one the page came from, or one that is seen to listen there.
-func (a *contractsAll) isSure(c contractsSpot) bool {
-	return c.Form == contractsFetches && c.Whole && !c.Foreign && !c.Loose && !strings.Contains(c.Text, contractsHole) && !a.rebased && (c.Local && a.ports[c.Port] || !c.Local && c.Page)
-}
-
-// isInAnotherCase reports a call that would have a route if capitals were
-// nothing: to some routers they are.
-func (a *contractsAll) isInAnotherCase(c contractsSpot) bool {
+// inAnotherCase is the route a call would have if capitals were nothing: to
+// some routers they are.
+func (a *contractsAll) inAnotherCase(c contractsSpot) *contractsSpot {
 	call := contractsLower(c.Path)
 	if a.lower == nil {
 		a.lower = make([][]string, len(a.routes))
@@ -365,7 +385,10 @@ func (a *contractsAll) isInAnotherCase(c contractsSpot) bool {
 		}
 	}
 	a.project.Checkpoint()
-	return slices.ContainsFunc(a.lower, func(r []string) bool { return contractsMeets(call, r) })
+	if i := slices.IndexFunc(a.lower, func(r []string) bool { return contractsMeets(call, r) }); i >= 0 {
+		return &a.routes[i]
+	}
+	return nil
 }
 
 func contractsLower(segments []string) []string {
@@ -383,6 +406,9 @@ func (a *contractsAll) isAnswered(c contractsSpot) bool {
 		if contractsMeets(c.Path, a.routes[i].Path) {
 			return true
 		}
+	}
+	if slices.ContainsFunc(a.under, func(at []string) bool { return contractsMatch(c.Path, at) }) {
+		return true
 	}
 	// The top of a router, and what is a parameter alone, are below an address
 	// that is written elsewhere.
