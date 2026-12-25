@@ -28,10 +28,11 @@ func secretsShown(file string) bool {
 }
 
 // secretsNear is how many lines the two halves of a key stand apart at most,
-// and secretsNearInLine how many bytes when they are on one line: a bundle has
-// all it is made of on one.
+// and how many bytes, with comments between them; secretsNearInLine is how many
+// bytes when they are on one line. A bundle has all it is made of on a few.
 const (
 	secretsNear       = 5
+	secretsNearBytes  = 2000
 	secretsNearInLine = 200
 )
 
@@ -59,13 +60,13 @@ func secretsHalvesOf(found []secretscan.Match) (h secretsHalves) {
 // beside reports whether the other half of id stands close to it.
 func (h secretsHalves) beside(id secretscan.Match) bool {
 	line := func(m secretscan.Match, line int) int { return m.Line - line }
-	// On the lines before, and on those behind.
-	at, _ := slices.BinarySearchFunc(h.near, id.Line-secretsNear, line)
-	if at < len(h.near) && h.near[at].Line < id.Line {
+	// The closest one on the lines before, and on those behind.
+	at, _ := slices.BinarySearchFunc(h.near, id.Line, line)
+	if at > 0 && h.near[at-1].Line >= id.Line-secretsNear && id.From-h.near[at-1].To <= secretsNearBytes {
 		return true
 	}
 	at, _ = slices.BinarySearchFunc(h.near, id.Line+1, line)
-	if at < len(h.near) && h.near[at].Line <= id.Line+secretsNear {
+	if at < len(h.near) && h.near[at].Line <= id.Line+secretsNear && h.near[at].From-id.To <= secretsNearBytes {
 		return true
 	}
 	// On its own line the closest ones are its neighbours.

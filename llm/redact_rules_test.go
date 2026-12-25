@@ -610,6 +610,30 @@ func TestRedactSecrets_ColouredLinesOfAKey(t *testing.T) {
 	}
 }
 
+// A colour code can be all that parts a key line from the word beside it.
+func TestRedactSecrets_WordsGluedToAKeyByAColour(t *testing.T) {
+	for _, esc := range []string{"\x1b", `\u001b`} {
+		for _, around := range [][2]string{
+			{"12 ", "ESC[0mok"},
+			{"ESC[32mINFOESC[0m", ""},
+			{"ESC[90m10:11:05ESC[0m", ""},
+			{"ESC[32m12 INFOESC(BESC[m", "ESC(BESC[m"},
+		} {
+			for _, n := range []int{2, 3, 12} {
+				var in, want strings.Builder
+				before, behind := strings.ReplaceAll(around[0], "ESC", esc), strings.ReplaceAll(around[1], "ESC", esc)
+				for i := range n {
+					in.WriteString(before + made(madeWord+"+/", 64, uint32(2100+i)) + behind + "\n")
+					want.WriteString(before + "***" + behind + "\n")
+				}
+				if got := RedactSecrets(in.String()); got != want.String() {
+					t.Errorf("%d lines became %q", n, got)
+				}
+			}
+		}
+	}
+}
+
 // One line between the lines of a key can be empty, or hidden already.
 func TestRedactSecrets_LinesOfAKeyWithOthersBetween(t *testing.T) {
 	for _, other := range []string{"", "***"} {

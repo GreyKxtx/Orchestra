@@ -119,6 +119,10 @@ func privateKeys(found []place, s string) []place {
 	for _, p := range tail {
 		found = codes.appendAround(found, p)
 	}
+	if len(codes) > 0 {
+		// Without its code a word can stick to the line of a key.
+		found, _ = tailLines(found, reColour.ReplaceAllStringFunc(s, func(code string) string { return strings.Repeat(" ", len(code)) }))
+	}
 	for _, start := range pemStarts {
 		for i := 0; ; {
 			at := strings.Index(s[i:], start.text)
@@ -521,7 +525,8 @@ func linesBehind(prefix, body string, at int, tail bool) (lines []place, read in
 			other = m[2] < 0
 			to := at + m[1]
 			end := to + backslashes(body, to)
-			cut := end == len(body) || end == to && strings.IndexByte("\"'` \t\r\n", body[end]) < 0
+			// A code for the terminal can stand behind the line.
+			cut := end == len(body) || end == to && strings.IndexByte("\"'` \t\r\n\x1b", body[end]) < 0
 			if !key.add(body, at, m, cut) {
 				break
 			}
