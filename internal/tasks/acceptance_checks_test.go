@@ -5,19 +5,21 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/orchestra/orchestra/internal/verify"
 )
 
 func TestRunAcceptanceChecks_ConsentAndDryRun(t *testing.T) {
 	checks := []AcceptanceCheck{{Cmd: "echo hi", ExpectExit: 0}}
 
 	// Dry-run: skipped, not failed.
-	out := runAcceptanceChecks(context.Background(), place{root: t.TempDir()}, checks, true, true)
+	out := runAcceptanceChecks(context.Background(), verify.Place{Root: t.TempDir()}, checks, true, true)
 	if len(out) != 1 || !out[0].Skip || !out[0].OK {
 		t.Fatalf("dry-run must skip: %+v", out)
 	}
 
 	// No exec consent: skipped, not failed.
-	out = runAcceptanceChecks(context.Background(), place{root: t.TempDir()}, checks, false, false)
+	out = runAcceptanceChecks(context.Background(), verify.Place{Root: t.TempDir()}, checks, false, false)
 	if len(out) != 1 || !out[0].Skip {
 		t.Fatalf("no consent must skip: %+v", out)
 	}
@@ -26,7 +28,7 @@ func TestRunAcceptanceChecks_ConsentAndDryRun(t *testing.T) {
 	}
 
 	// Empty cmd: skipped.
-	out = runAcceptanceChecks(context.Background(), place{root: t.TempDir()}, []AcceptanceCheck{{Cmd: "  "}}, true, false)
+	out = runAcceptanceChecks(context.Background(), verify.Place{Root: t.TempDir()}, []AcceptanceCheck{{Cmd: "  "}}, true, false)
 	if len(out) != 1 || !out[0].Skip {
 		t.Fatalf("empty cmd must skip: %+v", out)
 	}
@@ -42,7 +44,7 @@ func TestRunAcceptanceChecks_Execution(t *testing.T) {
 	root := t.TempDir()
 
 	// exit code + stdout match
-	out := runAcceptanceChecks(context.Background(), place{root: root}, []AcceptanceCheck{
+	out := runAcceptanceChecks(context.Background(), verify.Place{Root: root}, []AcceptanceCheck{
 		{Cmd: "echo orchestra", ExpectExit: 0, ExpectStdout: "orchestra"},
 	}, true, false)
 	if len(out) != 1 || out[0].Skip || !out[0].OK {
@@ -50,7 +52,7 @@ func TestRunAcceptanceChecks_Execution(t *testing.T) {
 	}
 
 	// stdout mismatch → red
-	out = runAcceptanceChecks(context.Background(), place{root: root}, []AcceptanceCheck{
+	out = runAcceptanceChecks(context.Background(), verify.Place{Root: root}, []AcceptanceCheck{
 		{Cmd: "echo other", ExpectExit: 0, ExpectStdout: "orchestra"},
 	}, true, false)
 	if len(out) != 1 || out[0].OK {
@@ -62,7 +64,7 @@ func TestRunAcceptanceChecks_Execution(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		failCmd = "cmd /c exit 3"
 	}
-	out = runAcceptanceChecks(context.Background(), place{root: root}, []AcceptanceCheck{
+	out = runAcceptanceChecks(context.Background(), verify.Place{Root: root}, []AcceptanceCheck{
 		{Cmd: failCmd, ExpectExit: 0},
 	}, true, false)
 	if len(out) != 1 || out[0].OK {

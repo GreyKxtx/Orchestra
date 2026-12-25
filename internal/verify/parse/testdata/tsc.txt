@@ -1,0 +1,7 @@
+src/(app)/page.ts(1,14): error TS2322: Type 'string' is not assignable to type 'number'.
+src/мои файлы/страница.ts(3,21): error TS2322: Type 'string' is not assignable to type 'number'.
+src/мои файлы/страница.ts(4,16): error TS2741: Property 'b' is missing in type '{}' but required in type '{ b: number; }'.
+src/мои файлы/страница.ts(5,7): error TS2322: Type '{ a: { b: string; }; }' is not assignable to type 'A'.
+  The types of 'a.b' are incompatible between these types.
+    Type 'string' is not assignable to type 'number'.
+src/мои файлы/страница.ts(6,1): error TS2304: Cannot find name 'missing'.

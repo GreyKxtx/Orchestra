@@ -250,3 +250,43 @@ func TestExamplesAreAssetsOnly(t *testing.T) {
 		}
 	}
 }
+
+// TestVerifyIsALeaf lets anyone run a check without helpers. internal/tools
+// already imports projectcheck, which will read the outcomes of the checks:
+// were internal/verify to reach either of them, that would be a circle. What
+// reads the output of builds and tests needs nothing of ours at all.
+func TestVerifyIsALeaf(t *testing.T) {
+	root := repoRoot(t)
+	allowed := []string{"/internal/tools/exec", "/internal/gotool", "/protocol", "/internal/verify"} // gotool is a leaf
+	for _, e := range listPackages(t, root, "./internal/verify") {
+		for _, imp := range e.Imports {
+			if !strings.HasPrefix(imp, modulePath+"/") {
+				continue
+			}
+			ok := false
+			for _, a := range allowed {
+				ok = ok || importHasPrefix([]string{imp}, modulePath+a)
+			}
+			if !ok {
+				t.Errorf("%s must not import %s", e.ImportPath, imp)
+			}
+		}
+	}
+	for _, dep := range listDeps(t, root, "./internal/verify/parse") {
+		if importHasPrefix([]string{dep}, modulePath) && dep != modulePath+"/internal/verify/parse" {
+			t.Errorf("internal/verify/parse links %s", dep)
+		}
+	}
+	for _, e := range listPackages(t, root, "./internal/verify/...") {
+		for _, dep := range listDeps(t, root, e.ImportPath) {
+			if dep == modulePath+"/internal/tools" {
+				t.Errorf("%s links %s", e.ImportPath, dep)
+			}
+			for _, banned := range []string{"/internal/tasks", "/internal/agent", "/internal/projectcheck", "/internal/core"} {
+				if importHasPrefix([]string{dep}, modulePath+banned) {
+					t.Errorf("%s links %s", e.ImportPath, dep)
+				}
+			}
+		}
+	}
+}

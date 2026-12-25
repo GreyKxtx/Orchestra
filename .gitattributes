@@ -3,3 +3,5 @@
 # whose prompts were longer than the ones measured.
 internal/prompt/files/** text eol=lf
 internal/workflow/catalog/builtin/** text eol=lf
+# What programs really wrote, with the line ends they wrote.
+internal/verify/parse/testdata/** -text

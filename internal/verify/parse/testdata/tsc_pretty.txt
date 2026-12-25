@@ -1,0 +1,47 @@
+[96msrc/(app)/page.ts[0m:[93m1[0m:[93m14[0m - [91merror[0m[90m TS2322: [0mType 'string' is not assignable to type 'number'.
+
+[7m1[0m export const n: number = "x";
+[7m [0m [91m             ~[0m
+
+[96msrc/мои файлы/страница.ts[0m:[93m3[0m:[93m21[0m - [91merror[0m[90m TS2322: [0mType 'string' is not assignable to type 'number'.
+
+[7m3[0m const v: A = { a: { b: "s" } };
+[7m [0m [91m                    ~[0m
+
+  [96msrc/мои файлы/страница.ts[0m:[93m2[0m:[93m20[0m
+    [7m2[0m interface A { a: { b: number } }
+    [7m [0m [96m                   ~[0m
+    The expected type comes from property 'b' which is declared here on type '{ b: number; }'
+
+[96msrc/мои файлы/страница.ts[0m:[93m4[0m:[93m16[0m - [91merror[0m[90m TS2741: [0mProperty 'b' is missing in type '{}' but required in type '{ b: number; }'.
+
+[7m4[0m const w: A = { a: {} };
+[7m [0m [91m               ~[0m
+
+  [96msrc/мои файлы/страница.ts[0m:[93m2[0m:[93m20[0m
+    [7m2[0m interface A { a: { b: number } }
+    [7m [0m [96m                   ~[0m
+    'b' is declared here.
+  [96msrc/мои файлы/страница.ts[0m:[93m2[0m:[93m15[0m
+    [7m2[0m interface A { a: { b: number } }
+    [7m [0m [96m              ~[0m
+    The expected type comes from property 'a' which is declared here on type 'A'
+
+[96msrc/мои файлы/страница.ts[0m:[93m5[0m:[93m7[0m - [91merror[0m[90m TS2322: [0mType '{ a: { b: string; }; }' is not assignable to type 'A'.
+  The types of 'a.b' are incompatible between these types.
+    Type 'string' is not assignable to type 'number'.
+
+[7m5[0m const q: A = v as any as { a: { b: string } };
+[7m [0m [91m      ~[0m
+
+[96msrc/мои файлы/страница.ts[0m:[93m6[0m:[93m1[0m - [91merror[0m[90m TS2304: [0mCannot find name 'missing'.
+
+[7m6[0m missing(n, v, w, q);
+[7m [0m [91m~~~~~~~[0m
+
+
+Found 5 errors in 2 files.
+
+Errors  Files
+     1  src/(app)/page.ts[90m:1[0m
+     4  src/мои файлы/страница.ts[90m:3[0m

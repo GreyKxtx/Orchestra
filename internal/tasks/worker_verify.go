@@ -8,61 +8,24 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-	"time"
 
 	"github.com/orchestra/orchestra/internal/agent"
 	"github.com/orchestra/orchestra/internal/agent/guard"
 	"github.com/orchestra/orchestra/internal/app"
 	"github.com/orchestra/orchestra/internal/execpolicy"
 	"github.com/orchestra/orchestra/internal/execshell"
-	"github.com/orchestra/orchestra/internal/gotool"
 	"github.com/orchestra/orchestra/internal/permission"
 	"github.com/orchestra/orchestra/internal/tools"
-	"github.com/orchestra/orchestra/internal/tools/exec"
 	"github.com/orchestra/orchestra/internal/tools/fs"
+	"github.com/orchestra/orchestra/internal/verify"
 	"github.com/orchestra/orchestra/llm"
 )
 
-const workerVerifyBuildTimeout = 90 * time.Second
-
 // WorkerVerifyCheck is one deterministic post-worker check.
-type WorkerVerifyCheck struct {
-	Name   string `json:"name"`
-	Path   string `json:"path,omitempty"`
-	OK     bool   `json:"ok"`
-	Detail string `json:"detail,omitempty"`
-	Skip   bool   `json:"skip,omitempty"`
-	// NotApproved: a command the access level leaves to the person, who did
-	// not allow it, or one a permission rule denies. It comes with Skip: neither passed nor failed.
-	NotApproved bool `json:"not_approved,omitempty"`
-}
+type WorkerVerifyCheck = verify.Check
 
 // WorkerVerifyReport aggregates verifier output for the Lead.
-type WorkerVerifyReport struct {
-	Passed bool                `json:"passed"`
-	Checks []WorkerVerifyCheck `json:"checks"`
-}
-
-func (r WorkerVerifyReport) Summary() string {
-	if r.Passed {
-		return "verification passed"
-	}
-	var b strings.Builder
-	b.WriteString("verification failed:")
-	for _, c := range r.Checks {
-		if c.Skip || c.OK {
-			continue
-		}
-		fmt.Fprintf(&b, "\n- %s", c.Name)
-		if c.Path != "" {
-			fmt.Fprintf(&b, " (%s)", c.Path)
-		}
-		if c.Detail != "" {
-			fmt.Fprintf(&b, ": %s", strings.TrimSpace(c.Detail))
-		}
-	}
-	return strings.TrimSpace(b.String())
-}
+type WorkerVerifyReport = verify.Report
 
 // ParseWorkerTaskResult extracts status and primary path from task_result content.
 func ParseWorkerTaskResult(raw string) (status, path string) {
@@ -155,24 +118,13 @@ type WorkerVerifyOptions struct {
 	AllowExec bool
 }
 
-// place is where a worker's checks run: the folder its edits are in, and the
-// environment its own commands get. A check without a variable the worker had
-// (exec.env_passthrough) fails work that is right.
-type place struct {
-	root string
-	env  []string
-}
-
-func placeAt(ctx context.Context, runner *tools.Runner, root string, inShadow bool) place {
+// placeAt is where a worker's checks run, with the environment its own
+// commands get there.
+func placeAt(ctx context.Context, runner *tools.Runner, root string, inShadow bool) verify.Place {
 	if inShadow {
-		return place{root: root, env: runner.ShadowCommandEnv(ctx)}
+		return verify.Place{Root: root, Env: runner.ShadowCommandEnv(ctx)}
 	}
-	return place{root: root, env: runner.CommandEnv()}
-}
-
-func (at place) run(ctx context.Context, timeout time.Duration, req exec.RunRequest) (*exec.RunResponse, error) {
-	req.Env = at.env
-	return exec.Run(ctx, at.root, timeout, 32*1024, req)
+	return verify.Place{Root: root, Env: runner.CommandEnv()}
 }
 
 // VerifyWorkerOutcome runs deterministic checks before Lead sees worker success.
@@ -199,14 +151,14 @@ func VerifyWorkerOutcome(ctx context.Context, runner *tools.Runner, paths []stri
 	}
 	if runner != nil && (!runner.TurnAt(ctx).DryRun() || inShadow) {
 		at := placeAt(ctx, runner, root, inShadow)
-		for _, pkg := range goBuildPackages(paths) {
-			record(verifyWorkerGoBuild(ctx, at, pkg, ""))
+		for _, pkg := range verify.GoPackages(paths) {
+			record(verify.GoBuild(ctx, at, pkg, ""))
 			if opts.AffectedTests {
-				record(verifyWorkerGoTest(ctx, at, pkg, "", opts.AllowExec))
+				record(goTestIfAllowed(ctx, at, pkg, "", opts.AllowExec))
 			}
 		}
 		if opts.FrontendTypecheck && hasFrontendFile(paths) {
-			record(verifyWorkerFrontendTypecheck(ctx, at, opts.AllowExec))
+			record(typecheckIfAllowed(ctx, at, opts.AllowExec))
 		}
 	} else if runner != nil {
 		// Every core turn runs in dry-run — edits live in the staging
@@ -220,7 +172,7 @@ func VerifyWorkerOutcome(ctx context.Context, runner *tools.Runner, paths []stri
 		}
 		if opts.FrontendTypecheck && hasFrontendFile(paths) {
 			checks = append(checks, WorkerVerifyCheck{
-				Name:   "frontend_typecheck",
+				Name:   verify.NameTypecheck,
 				OK:     true,
 				Skip:   true,
 				Detail: "skipped in dry-run: tsc cannot read the staging overlay (LSP gate covers type errors)",
@@ -251,7 +203,7 @@ func VerifyWorkerOutcome(ctx context.Context, runner *tools.Runner, paths []stri
 func discountSharedLSP(checks []WorkerVerifyCheck) []WorkerVerifyCheck {
 	built := map[string]bool{}
 	for _, c := range checks {
-		if c.Name == "go_build" && c.OK && !c.Skip {
+		if c.Name == verify.NameGoBuild && c.OK && !c.Skip {
 			built[c.Path] = true
 		}
 	}
@@ -259,7 +211,7 @@ func discountSharedLSP(checks []WorkerVerifyCheck) []WorkerVerifyCheck {
 		if c.Name != "lsp" || c.OK || c.Skip || !strings.HasSuffix(c.Path, ".go") {
 			continue
 		}
-		if pkgs := goBuildPackages([]string{c.Path}); len(pkgs) != 1 || !built[pkgs[0]] {
+		if pkgs := verify.GoPackages([]string{c.Path}); len(pkgs) != 1 || !built[pkgs[0]] {
 			continue
 		}
 		checks[i].OK = true
@@ -279,7 +231,7 @@ func discountSharedLSP(checks []WorkerVerifyCheck) []WorkerVerifyCheck {
 func verifyStagedGo(ctx context.Context, runner *tools.Runner, paths []string, opts WorkerVerifyOptions) []WorkerVerifyCheck {
 	root := runner.WorkspaceRoot()
 	skip := func(detail string) []WorkerVerifyCheck {
-		return []WorkerVerifyCheck{{Name: "go_build", OK: true, Skip: true, Detail: detail}}
+		return []WorkerVerifyCheck{{Name: verify.NameGoBuild, OK: true, Skip: true, Detail: detail}}
 	}
 	if _, err := os.Stat(filepath.Join(root, "go.mod")); err != nil {
 		return skip("no go.mod")
@@ -291,65 +243,20 @@ func verifyStagedGo(ctx context.Context, runner *tools.Runner, paths []string, o
 			return skip("skipped in dry-run: " + rel + " is staged and go -overlay cannot replace module files (LSP gate covers compile errors)")
 		}
 	}
-	overlay, cleanup, err := writeGoOverlay(root, staged)
+	overlay, cleanup, err := verify.WriteGoOverlay(root, staged)
 	if err != nil {
 		return skip("skipped in dry-run: overlay: " + err.Error())
 	}
 	defer cleanup()
 	at := placeAt(ctx, runner, root, false)
 	var out []WorkerVerifyCheck
-	for _, pkg := range goBuildPackages(paths) {
-		out = append(out, verifyWorkerGoBuild(ctx, at, pkg, overlay))
+	for _, pkg := range verify.GoPackages(paths) {
+		out = append(out, verify.GoBuild(ctx, at, pkg, overlay))
 		if opts.AffectedTests {
-			out = append(out, verifyWorkerGoTest(ctx, at, pkg, overlay, opts.AllowExec))
+			out = append(out, goTestIfAllowed(ctx, at, pkg, overlay, opts.AllowExec))
 		}
 	}
 	return out
-}
-
-// goOverlayDirRel is where overlay files for dry-run builds are written.
-// Inside .orchestra/ (ignored by `go ... ./...` for its leading dot) so the
-// runtime never writes outside the workspace.
-const goOverlayDirRel = ".orchestra/tmp"
-
-// writeGoOverlay writes every staged .go file to a scratch directory and the
-// -overlay JSON that maps each workspace path to its staged copy. The caller
-// must run cleanup.
-func writeGoOverlay(root string, staged map[string]string) (string, func(), error) {
-	base := filepath.Join(root, filepath.FromSlash(goOverlayDirRel))
-	if err := os.MkdirAll(base, 0o755); err != nil {
-		return "", func() {}, err
-	}
-	dir, err := os.MkdirTemp(base, "goverlay-")
-	if err != nil {
-		return "", func() {}, err
-	}
-	cleanup := func() { _ = os.RemoveAll(dir) }
-	replace := map[string]string{}
-	i := 0
-	for rel, content := range staged {
-		if !strings.HasSuffix(strings.ToLower(rel), ".go") {
-			continue
-		}
-		i++
-		tmp := filepath.Join(dir, fmt.Sprintf("f%d.go", i))
-		if err := os.WriteFile(tmp, []byte(content), 0o644); err != nil {
-			cleanup()
-			return "", func() {}, err
-		}
-		replace[filepath.Join(root, filepath.FromSlash(rel))] = tmp
-	}
-	data, err := json.Marshal(map[string]any{"Replace": replace})
-	if err != nil {
-		cleanup()
-		return "", func() {}, err
-	}
-	overlay := filepath.Join(dir, "overlay.json")
-	if err := os.WriteFile(overlay, data, 0o644); err != nil {
-		cleanup()
-		return "", func() {}, err
-	}
-	return overlay, cleanup, nil
 }
 
 func verifyWorkerLSP(ctx context.Context, runner *tools.Runner, relPath string) WorkerVerifyCheck {
@@ -381,107 +288,35 @@ func verifyWorkerLSP(ctx context.Context, runner *tools.Runner, relPath string) 
 	return check
 }
 
-func verifyWorkerGoBuild(ctx context.Context, at place, pkg, overlay string) WorkerVerifyCheck {
-	check := WorkerVerifyCheck{Name: "go_build", Path: pkg, OK: true}
-	if _, err := os.Stat(filepath.Join(at.root, "go.mod")); err != nil {
-		check.Skip = true
-		check.Detail = "no go.mod"
-		return check
+// goTestIfAllowed runs the tests of one edited package (affected tests,
+// checklist 23) when the turn may run commands. Whole-repo test runs stay on
+// the Platform stage; the worker gate covers only the packages the worker
+// touched.
+func goTestIfAllowed(ctx context.Context, at verify.Place, pkg, overlay string, allowExec bool) WorkerVerifyCheck {
+	if !allowExec {
+		return withoutConsent(at, "go.mod", WorkerVerifyCheck{Name: verify.NameGoTest, Path: pkg,
+			Detail: "needs exec consent (--allow-exec or exec.confirm: false): go test runs the code the worker wrote"})
 	}
-	// Without the stamp go starts no git, which would read the project's own
-	// .git/config: nobody was asked about a program from there.
-	args := append([]string{"build", "-o", goBuildDevNull()}, gotool.NoStamp()...)
-	if overlay != "" {
-		args = append(args, "-overlay", overlay)
-	}
-	resp, err := at.run(ctx, workerVerifyBuildTimeout, exec.RunRequest{
-		Command:   "go",
-		Args:      append(args, pkg),
-		TimeoutMS: int(workerVerifyBuildTimeout / time.Millisecond),
-	})
-	if err != nil {
-		check.OK = false
-		check.Detail = err.Error()
-		return check
-	}
-	if resp != nil && resp.ExitCode != 0 {
-		check.OK = false
-		out := strings.TrimSpace(resp.Stderr)
-		if out == "" {
-			out = strings.TrimSpace(resp.Stdout)
-		}
-		check.Detail = out
-		if len(check.Detail) > 400 {
-			check.Detail = check.Detail[:400] + "..."
-		}
-	}
-	return check
+	return verify.GoTest(ctx, at, pkg, overlay)
 }
 
-// verifyWorkerGoTest runs the tests of one edited package (affected tests,
-// checklist 23). Whole-repo test runs stay on the Platform stage; the worker
-// gate covers only the packages the worker touched.
-func verifyWorkerGoTest(ctx context.Context, at place, pkg, overlay string, allowExec bool) WorkerVerifyCheck {
-	check := WorkerVerifyCheck{Name: "go_test", Path: pkg, OK: true}
-	if _, err := os.Stat(filepath.Join(at.root, "go.mod")); err != nil {
-		check.Skip = true
-		check.Detail = "no go.mod"
-		return check
-	}
+// typecheckIfAllowed is the typecheck of a worker that touched frontend
+// sources, when the turn may run commands.
+func typecheckIfAllowed(ctx context.Context, at verify.Place, allowExec bool) WorkerVerifyCheck {
 	if !allowExec {
-		check.Skip = true
-		check.Detail = "needs exec consent (--allow-exec or exec.confirm: false): go test runs the code the worker wrote"
-		return check
+		return withoutConsent(at, "tsconfig.json", WorkerVerifyCheck{Name: verify.NameTypecheck,
+			Detail: "needs exec consent (--allow-exec or exec.confirm: false): tsc is a program from the project's node_modules"})
 	}
-	args := append([]string{"test", "-count=1"}, gotool.NoStamp()...)
-	if overlay != "" {
-		args = append(args, "-overlay", overlay)
-	}
-	resp, err := at.run(ctx, workerVerifyBuildTimeout, exec.RunRequest{
-		Command:   "go",
-		Args:      append(args, pkg),
-		TimeoutMS: int(workerVerifyBuildTimeout / time.Millisecond),
-	})
-	if err != nil {
-		check.OK = false
-		check.Detail = err.Error()
-		return check
-	}
-	if resp != nil && resp.ExitCode != 0 {
-		check.OK = false
-		check.Detail = compactOutput(resp.Stdout, resp.Stderr)
-	}
-	return check
+	return verify.Typecheck(ctx, at)
 }
 
-// verifyWorkerFrontendTypecheck runs `tsc --noEmit` when the worker touched
-// frontend sources and the project has a tsconfig.json. A missing toolchain
-// downgrades to skip — the gate must not fail on environments without node.
-func verifyWorkerFrontendTypecheck(ctx context.Context, at place, allowExec bool) WorkerVerifyCheck {
-	check := WorkerVerifyCheck{Name: "frontend_typecheck", OK: true}
-	if _, err := os.Stat(filepath.Join(at.root, "tsconfig.json")); err != nil {
-		check.Skip = true
-		check.Detail = "no tsconfig.json"
-		return check
-	}
-	if !allowExec {
-		check.Skip = true
-		check.Detail = "needs exec consent (--allow-exec or exec.confirm: false): tsc is a program from the project's node_modules"
-		return check
-	}
-	resp, err := at.run(ctx, workerVerifyBuildTimeout, exec.RunRequest{
-		Command:   "npx",
-		Args:      []string{"--no-install", "tsc", "--noEmit"},
-		TimeoutMS: int(workerVerifyBuildTimeout / time.Millisecond),
-	})
-	if err != nil {
-		check.Skip = true
-		check.Detail = "typecheck toolchain unavailable: " + err.Error()
-		return check
-	}
-	if resp != nil && resp.ExitCode != 0 {
-		check.OK = false
-		check.Detail = compactOutput(resp.Stdout, resp.Stderr)
+// withoutConsent is a check nobody allowed, set aside. Where the project has
+// not the file the check needs, that is the reason: consent would change
+// nothing.
+func withoutConsent(at verify.Place, needs string, check WorkerVerifyCheck) WorkerVerifyCheck {
+	check.OK, check.Skip = true, true
+	if !at.Has(needs) {
+		check.Detail = "no " + needs
 	}
 	return check
 }
@@ -496,13 +331,6 @@ func hasFrontendFile(paths []string) bool {
 	return false
 }
 
-func goBuildDevNull() string {
-	if filepath.Separator == '\\' {
-		return "NUL"
-	}
-	return os.DevNull
-}
-
 func hasGoFile(paths []string) bool {
 	for _, p := range paths {
 		if strings.HasSuffix(strings.ToLower(p), ".go") {
@@ -510,27 +338,6 @@ func hasGoFile(paths []string) bool {
 		}
 	}
 	return false
-}
-
-func goBuildPackages(paths []string) []string {
-	seen := make(map[string]struct{})
-	for _, p := range paths {
-		if !strings.HasSuffix(strings.ToLower(p), ".go") {
-			continue
-		}
-		dir := filepath.ToSlash(filepath.Dir(p))
-		dir = strings.TrimPrefix(dir, "./")
-		pkg := "."
-		if dir != "" && dir != "." {
-			pkg = "./" + dir
-		}
-		seen[pkg] = struct{}{}
-	}
-	out := make([]string, 0, len(seen))
-	for pkg := range seen {
-		out = append(out, pkg)
-	}
-	return out
 }
 
 // appliedEditPaths returns the paths of mutating calls whose RESULT shows the

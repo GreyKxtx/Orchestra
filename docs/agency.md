@@ -299,7 +299,7 @@ Lead возвращает в `task_result` JSON с `batch_workorders[]`. Ран�
 | Сообщения, входящие, переписка, board, wait-many | `internal/tasks/agency_runner.go` |
 | Раздача `batch_workorders[]` | `internal/tasks/batch_relay.go` |
 | Проверка объединения правок | `internal/tasks/integration_verify.go` |
-| Проверка воркера в тени / через overlay | `internal/tasks/worker_verify.go` (`VerifyWorkerOutcome`, `verifyStagedGo`), `internal/tools/shadow.go` (`Runner.VerificationRoot`) |
+| Проверка воркера в тени / через overlay | `internal/tasks/worker_verify.go` (`VerifyWorkerOutcome`, `verifyStagedGo`), запуск самих проверок — `internal/verify`, `internal/tools/shadow.go` (`Runner.VerificationRoot`) |
 | Инструменты и блок `<available_agents>` в агенте | `internal/agent/agency.go` |
 | Схемы инструментов | `internal/tools/task/registry.go` |
 | Роль Scout | `internal/prompt/files/scout.txt` |
