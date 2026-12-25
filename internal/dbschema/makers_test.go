@@ -117,6 +117,7 @@ func TestRead_OrdinaryProjects(t *testing.T) {
 		"a task":                   {with(up, files{"Taskfile.yml": "tasks:\n  fix:\n    cmds:\n      - psql {{.URL}} -c \"ALTER TABLE users ADD nick TEXT\"\n"}), "not_read Taskfile.yml"},
 		"a task with a name":       {with(up, files{"Taskfile.yaml": "tasks:\n  fix:\n    cmds:\n      - cmd: psql -c '{{.SQL}}'\n"}), "not_read Taskfile.yaml"},
 		"a task that reads":        {with(up, files{"Taskfile.yml": "tasks:\n  up:\n    cmds:\n      - psql {{.URL}} -f migrations/001_a.up.sql\n      - cmd: psql {{.URL}}\n"}), ""},
+		"a task in short":          {with(up, files{"Taskfile.yml": "tasks:\n  fix: psql {{.URL}} -c \"ALTER TABLE users ADD nick TEXT\"\n"}), "not_read Taskfile.yml"},
 		"strapi":                   {with(up, files{"package.json": `{"dependencies": {"@strapi/strapi": "5"}}`}), "other_maker package.json"},
 		"payload":                  {with(up, files{"package.json": `{"dependencies": {"@payloadcms/db-postgres": "3"}}`}), "other_maker package.json"},
 		"drupal":                   {with(up, files{"composer.json": `{"require": {"drupal/core-recommended": "^11"}}`}), "other_maker composer.json"},
@@ -186,6 +187,9 @@ func TestRead_MakersOfOtherModules(t *testing.T) {
 		"names the other":    {files{"svc/go.mod": "module svc\n\nreplace lib => ../lib\n\nrequire gorm.io/gorm v1.2.3\n", "lib/m/1.sql": ordinary, "lib/go.mod": "module lib\n"}, "other_maker svc/go.mod"},
 		"by one between":     {files{"a/go.mod": "module a\n\nreplace b => ../b\n", "a/m/1.sql": ordinary, "b/go.mod": "module b\n\nreplace c => ../c\n", "c/go.mod": "module c\n\nrequire gorm.io/gorm v1\n"}, "other_maker c/go.mod"},
 		"two of one library": {files{"a/go.mod": "module a\n\nreplace c => ../c\n", "a/m/1.sql": ordinary, "b/go.mod": "module b\n\nreplace c => ../c\nrequire gorm.io/gorm v1\n", "c/go.mod": "module c\n"}, ""},
+		"two of one program": {files{"app/go.mod": "module app\n\nreplace db => ../db\nreplace models => ../models\n", "db/go.mod": "module db\n", "db/m/1.sql": ordinary, "models/go.mod": "module models\n\nrequire gorm.io/gorm v1\n"}, "other_maker models/go.mod"},
+		"a workspace beside": {files{"web/pnpm-workspace.yaml": "packages:\n  - db\n", "web/package.json": `{"devDependencies": {"@x/lint": "workspace:*"}}`, "web/db/package.json": knex, "api/go.mod": "module api\n", "api/m/1.sql": ordinary}, ""},
+		"workspaces beside":  {files{"web/package.json": `{"workspaces": ["db"], "devDependencies": {"@x/lint": "workspace:*"}}`, "web/db/package.json": knex, "api/go.mod": "module api\n", "api/m/1.sql": ordinary}, ""},
 		"only in a comment":  {files{"svc/go.mod": "module svc\n\n// replace lib => ../lib\n", "svc/m/1.sql": ordinary, "lib/go.mod": "module lib\n\nrequire gorm.io/gorm v1.2.3\n"}, ""},
 		"by go.work":         {files{"w/go.work": "use (\n\t../a\n\t../b\n)\n", "a/go.mod": "module a\n", "a/m/1.sql": ordinary, "b/go.mod": "module b\n\nrequire gorm.io/gorm v1\n"}, "other_maker b/go.mod"},
 		"by a solution":      {files{"w/a.sln": "Project(\"x\") = \"b\", \"..\\b\\b.csproj\"\nProject(\"x\") = \"a\", \"..\\a\\a.csproj\"\n", "a/a.csproj": "<Project/>", "a/m/1.sql": ordinary, "b/b.csproj": "<PackageReference Include=\"Dapper\" /><PackageReference Include=\"FluentMigrator\" />"}, "other_maker b/b.csproj"},
@@ -356,7 +360,11 @@ func TestMakersInScript(t *testing.T) {
 		"cat <<EOF | psql app\nSELECT 1;\nEOF": "", "sqlite3 app.db .tables \"select 1\"": "", "psql --command='SELECT count(*) FROM a'": "", "psql -c \"\\dt\" -c '\\q'": "",
 		"psql <<< 'SELECT 1'": "", "psql -c \"SELECT pg_reload_conf()\"": "",
 
+		"mysql <<EOF\nCREATE DATABASE x;\nCREATE USER 'x'@'%' IDENTIFIED BY 'x';\nGRANT ALL ON x.* TO 'x'@'%';\nFLUSH PRIVILEGES;\nEOF": "", "sqlite3 a.db 'PRAGMA journal_mode=WAL;'": "",
+		"psql -c 'ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO x'": "",
+
 		// What it is told changes one, or cannot be read.
+		"cross-env PGPASSWORD=x psql app -c \"ALTER TABLE a ADD b INT\"": "open", "dotenv -e .env -- psql app -c \"ALTER TABLE a ADD b INT\"": "open",
 		"psql <<EOF\nCREATE DATABASE x;\nALTER TABLE a ADD b INT;\nEOF": "open", "psql -c \"$SQL\"": "open", "psql -c \"SELECT 1; $MORE\"": "open", "psql -c \"$(cat x)\"": "open",
 		"echo \"$SQL\" | psql": "open", "gen | psql app": "open", "gen |\n  psql app": "open", "(cat a; cat b) | psql": "open", "{ gen; } | psql": "open", "psql < <(gen)": "open",
 		"gen | (psql app)": "open", "psql <<EOF\n$SQL\nEOF": "open", "psql <<EOF\n\\i $F\nEOF": "open", "psql -c 'SELECT add_col(1)'": "open", "psql -c 'SELECT 1 AS x INTO t'": "open",

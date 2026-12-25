@@ -25,7 +25,7 @@ var (
 )
 
 // Words that stand before a command and are none.
-var beforeCommand = wordSet(`IF THEN DO ELSE ELIF WHILE UNTIL EXEC EVAL TIME NOHUP CALL EXPORT LOCAL READONLY BUILTIN CMD: SH:`)
+var beforeCommand = wordSet(`IF THEN DO ELSE ELIF WHILE UNTIL EXEC EVAL TIME NOHUP CALL EXPORT LOCAL READONLY BUILTIN`)
 
 // wrapper is a command that runs another.
 type wrapper struct {
@@ -40,7 +40,7 @@ var wrappers = map[string]wrapper{
 	"ssh": {names: 1, values: "piloF"}, "sh": {}, "bash": {}, "zsh": {}, "cmd": {}, "powershell": {}, "pwsh": {}, "wsl": {},
 	"docker": {" exec run ", 1, "epvuwhlm"}, "docker-compose": {" exec run ", 1, "epvuw"}, "podman": {" exec run ", 1, "epvuwhlm"},
 	"nerdctl": {" exec run ", 1, "epvuwhlm"}, "kubectl": {" exec ", 1, "nc"}, "oc": {" exec ", 1, "nc"},
-	"start-process": {}, "invoke-expression": {}, "iex": {}, "command": {},
+	"start-process": {}, "invoke-expression": {}, "cross-env": {}, "iex": {}, "command": {},
 }
 
 var optionsAlone = wordSet(`--RM --INTERACTIVE --TTY --DETACH --PRIVILEGED --INIT --NO-DEPS --LOGIN --PRESERVE-ENV --STDIN --NO-TTY`)
@@ -86,6 +86,11 @@ func clientIn(command string, at int, vars map[string]string) (from, to int, ok 
 		}
 		by, runs := wrappers[strings.TrimSuffix(name, ".exe")]
 		if !runs {
+			for ; i+1 < len(words); i++ {
+				if word(i) == "--" { // dotenv -- psql
+					return rest(i + 1)
+				}
+			}
 			return 0, 0, false
 		}
 		if i++; by.verbs != "" {
@@ -456,7 +461,7 @@ var (
 
 // Statements that change no table, and what CREATE, ALTER or DROP may be about.
 var (
-	changesNone  = wordSet(`SELECT SHOW USE GRANT REVOKE INSERT UPDATE DELETE TRUNCATE SET BEGIN COMMIT ANALYZE VACUUM GO`)
+	changesNone  = wordSet(`SELECT SHOW USE GRANT REVOKE INSERT UPDATE DELETE TRUNCATE SET BEGIN COMMIT ANALYZE VACUUM GO FLUSH PRAGMA`)
 	besideTables = wordSet(`DATABASE USER ROLE EXTENSION`)
 )
 
@@ -523,6 +528,7 @@ func (s *script) changesNothing(told string) (runs []string, ok bool) {
 			continue
 		}
 		about := len(stmt) > 1 && stmt[1].in(besideTables) && (stmt[0].is("CREATE") || stmt[0].is("ALTER") || stmt[0].is("DROP"))
+		about = about || len(stmt) > 2 && stmt[0].is("ALTER") && stmt[1].is("DEFAULT") && stmt[2].is("PRIVILEGES")
 		if !about && !stmt[0].in(changesNone) || stmt[0].is("SELECT") && slices.ContainsFunc(stmt, func(t token) bool { return t.is("INTO") }) {
 			return nil, false
 		}
@@ -569,6 +575,9 @@ func (s *script) piped(at int, outer func(int) (byte, int), c *call) {
 	}
 }
 
+// keyOfTask is what stands before a command in a Taskfile.
+var keyOfTask = regexp.MustCompile(`(?m)^[ \t]*(?:-[ \t]+)?[\w.:-]+:[ \t]`)
+
 // pushes is a call of a tool that changes a database past its own files.
 var pushes = regexp.MustCompile(`\b(?:drizzle-kit(?:@[\w.-]+)?|prisma(?:@[\w.-]+)?(?:[ \t]+[^\n;|&"]*)?[ \t]db)[ \t]+(?:--?[^\n;|&"]*[ \t])?push\b`)
 
@@ -580,6 +589,9 @@ func makersInScript(file, src string) (out []maker, runs []string) {
 	src = withoutComments(".sh", src)
 	lines := linesOf(src)
 	// All of it keeps its place.
+	if strings.HasPrefix(strings.ToLower(path.Base(file)), "taskfile.") {
+		src = keyOfTask.ReplaceAllStringFunc(src, func(s string) string { return strings.Repeat(" ", len(s)) })
+	}
 	src = wrapped.ReplaceAllStringFunc(src, func(s string) string { return strings.Repeat(" ", len(s)) })
 	src = makeVar.ReplaceAllString(src, "$${${1}}")
 	if m := pushes.FindStringIndex(src); m != nil {

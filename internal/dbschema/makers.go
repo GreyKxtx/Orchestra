@@ -353,7 +353,7 @@ func (p *project) findMakers() {
 	p.makers = nil
 	defer func() { p.makers = append(p.makers, inCode...) }()
 	listed := map[string]bool{} // the folders with a manifest, by language
-	p.atlas, p.modules = map[string]bool{}, map[string]bool{}
+	p.atlas, p.modules, p.listed = map[string]bool{}, map[string]bool{}, map[string]bool{}
 	for _, file := range p.all {
 		if path.Base(file) == "atlas.sum" {
 			p.atlas[folderOf(file)] = true
@@ -361,8 +361,9 @@ func (p *project) findMakers() {
 		if language, ok := manifestOf(file); ok {
 			listed[folderOf(file)+"\x00"+language] = true
 			p.modules[folderOf(file)] = true
-		} else if listsModules.MatchString(path.Base(file)) {
-			p.modules[folderOf(file)] = true
+		}
+		if listsModules.MatchString(path.Base(file)) {
+			p.modules[folderOf(file)], p.listed[folderOf(file)] = true, true
 		}
 	}
 	for _, file := range p.all {
@@ -456,7 +457,7 @@ const anyModule = "*"
 func modulesIn(file, src string) (out []string) {
 	paths := leadsOut
 	if json := strings.ToLower(path.Ext(file)) == ".json"; json {
-		if paths = leadsOutJSON; byItsName.MatchString(src) {
+		if paths = leadsOutJSON; byItsName.MatchString(src) && !strings.Contains(src, `"workspaces"`) {
 			out = append(out, anyModule)
 		}
 	} else {
@@ -503,8 +504,8 @@ func (p *project) sortLinks() {
 		from := p.programOf(l.file)
 		var to []string
 		switch at := p.programOf(l.to + "/x"); {
-		case l.to == anyModule && from != folderOf(l.file), l.to == "..", strings.HasPrefix(l.to, "../"):
-			continue // in the list above it; out of the project
+		case l.to == anyModule && (from != folderOf(l.file) || p.listed[from]), l.to == "..", strings.HasPrefix(l.to, "../"):
+			continue // it is one of the list there; out of the project
 		case l.to == anyModule, l.to == ".":
 			to = []string{""}
 		case at != ".":
@@ -527,11 +528,11 @@ func (p *project) sortLinks() {
 	}
 }
 
-// partsOf gives the programs that some name, or are named by, one through
-// another; "" stands for all.
-func (p *project) partsOf(programs []string) (out []string) {
-	reach := func(next map[string][]string, from []string) {
-		seen := slices.Clone(from)
+// partsOf gives the programs that are built with some: who names them, one
+// through another, and all that these and they themselves name. "" stands for
+// every program.
+func (p *project) partsOf(programs []string) []string {
+	reach := func(next map[string][]string, seen []string) []string {
 		for i := 0; i < len(seen); i++ {
 			for _, at := range next[seen[i]] {
 				if !slices.Contains(seen, at) {
@@ -539,11 +540,12 @@ func (p *project) partsOf(programs []string) (out []string) {
 				}
 			}
 		}
-		out = append(out, seen[len(from):]...)
+		return seen
 	}
-	reach(p.names, programs)
-	reach(p.namedBy, append(slices.Clone(programs), "")) // who names all names these
-	return out
+	// Who names all names these.
+	users := reach(p.namedBy, append(slices.Clone(programs), ""))
+	users = slices.DeleteFunc(users, func(at string) bool { return at == "" })
+	return reach(p.names, users)
 }
 
 // programOf is the highest folder above a file with a manifest or a list of
@@ -599,7 +601,7 @@ func (p *project) openBy(db *Database) *unread {
 		}
 	}
 	// Of one that stands nowhere it is not known whose it is.
-	places := append(append(slices.Clone(own), p.partsOf(own)...), ".")
+	places := append(p.partsOf(own), ".")
 	if p.oneProgram || slices.Contains(own, ".") || slices.Contains(places, "") {
 		places = []string{""}
 	}

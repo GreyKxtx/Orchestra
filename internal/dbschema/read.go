@@ -91,6 +91,7 @@ type project struct {
 	makers     []maker            // what else has a hand in the schemas
 	makersAt   map[string][]maker // one of each kind, by its program, see openBy
 	modules    map[string]bool    // the folders with a manifest, or with a list of modules
+	listed     map[string]bool    // those with a list
 	links      []link
 	names      map[string][]string // the programs that one names, "" for all
 	namedBy    map[string][]string
