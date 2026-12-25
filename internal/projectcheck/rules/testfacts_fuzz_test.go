@@ -3,6 +3,7 @@ package rules
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 // FuzzTestFacts looks at files as they are while somebody types: words cut out
@@ -34,6 +35,7 @@ func FuzzTestFacts(f *testing.F) {
 		facts := func(src string) (Tests, *TestCode) {
 			file := newFile(FileInfo{Path: name, Language: language}, []byte(src))
 			defer file.close()
+			file.parseMost = time.Second // as in a run: the grammar has texts it finds no end of
 			return TestFacts(file), TestCodeOf(file)
 		}
 		was, _ := facts(src)

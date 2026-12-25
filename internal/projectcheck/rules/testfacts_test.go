@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func factsOf(t *testing.T, name, src string) Tests {
@@ -61,6 +62,19 @@ func TestTestCodeOf_WhatIsNeverBuilt(t *testing.T) {
 			t.Errorf("%s: looked at %v, want %v", name, got, looked)
 		}
 		f.close()
+	}
+}
+
+// The grammar finds no end of this one, and the time of a file ends it.
+func TestTestFacts_ATextTheGrammarFindsNoEndOf(t *testing.T) {
+	src := "esAribe.only('',() => { it.each([: true }, (n) => { n.t.assert.ok(n'',() => { it.each([: true }, (n) => { n.t.assert.ok(n) });test.describe.skip(`c`,async(e)=>{})})\nconst{a:b} =require('./helpers'e"
+	f := newFile(FileInfo{Path: "a.test.ts", Language: "typescript"}, []byte(src))
+	defer f.close()
+	f.parseMost = 300 * time.Millisecond
+	start := time.Now()
+	facts := TestFacts(f)
+	if took := time.Since(start); !facts.unread || took < f.parseMost || took > 10*time.Second {
+		t.Errorf("it took %s, unread %v", took, facts.unread)
 	}
 }
 
