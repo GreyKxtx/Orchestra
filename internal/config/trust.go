@@ -71,7 +71,9 @@ type trustedEntry struct {
 	Shell string `json:"shell,omitempty"`
 }
 
-func trustStorePath() string {
+// TrustStorePath is the file with the workspaces the user trusts, or "" when
+// the home directory cannot be resolved.
+func TrustStorePath() string {
 	if p := strings.TrimSpace(os.Getenv("ORCHESTRA_TRUST_STORE")); p != "" {
 		return p
 	}
@@ -84,7 +86,7 @@ func trustStorePath() string {
 
 func readTrustStore() trustStore {
 	st := trustStore{Version: 1, Workspaces: map[string]trustedEntry{}}
-	p := trustStorePath()
+	p := TrustStorePath()
 	if p == "" {
 		return st
 	}
@@ -101,7 +103,7 @@ func readTrustStore() trustStore {
 }
 
 func writeTrustStore(st trustStore) error {
-	p := trustStorePath()
+	p := TrustStorePath()
 	if p == "" {
 		return fmt.Errorf("workspace trust: no home directory")
 	}
@@ -195,7 +197,7 @@ func recordTrust(configPath, hash string) error {
 // at once dropped each other's entry, and the project that lost asked for
 // trust again.
 func updateTrustStore(configPath string, change func(trustedEntry) trustedEntry) error {
-	if p := trustStorePath(); p != "" {
+	if p := TrustStorePath(); p != "" {
 		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 			return err
 		}

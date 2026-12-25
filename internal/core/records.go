@@ -8,10 +8,12 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/orchestra/orchestra/internal/backlog"
 	"github.com/orchestra/orchestra/internal/config"
+	"github.com/orchestra/orchestra/internal/lsp/provision"
 	"github.com/orchestra/orchestra/internal/plan"
 	"github.com/orchestra/orchestra/internal/tools/toolpath"
 	"github.com/orchestra/orchestra/patch/fsutil"
@@ -23,7 +25,7 @@ import (
 // file is.
 type recordSource func(root string, cfg *config.ProjectConfig) ([]plan.Record, []plan.OwnedValue)
 
-var recordSources = []recordSource{backlogRecords, rootRecords}
+var recordSources = []recordSource{backlogRecords, rootRecords, userRecords}
 
 const settingsFile = ".orchestra.yml"
 
@@ -76,6 +78,64 @@ func (c *Core) refreshRecords() {
 func rootRecords(string, *config.ProjectConfig) ([]plan.Record, []plan.OwnedValue) {
 	return nil, []plan.OwnedValue{{File: settingsFile, Key: []string{"project_root"},
 		Route: "the user says which folder the project is, by editing the file by hand"}}
+}
+
+// projectWritten is what agents write with the file tools in a project's
+// .orchestra.
+var projectWritten = []string{".orchestra/plan.md", ".orchestra/plans", ".orchestra/playbooks", ".orchestra/specs",
+	".orchestra/contract", ".orchestra/product", ".orchestra/docs"}
+
+// userRecords protects the user's own Orchestra files where they lie in the
+// project, as they do when the home folder is opened as one: the settings and
+// the trust of this computer, its keys, skills and language servers. In a folder
+// that is the project's .orchestra as well, what projects keep there is free.
+func userRecords(root string, _ *config.ProjectConfig) ([]plan.Record, []plan.OwnedValue) {
+	const route = "it is the user's own, for every project on this computer, and only the user changes it"
+	var recs []plan.Record
+	add := func(file string, dir bool) {
+		if file == "" {
+			return
+		}
+		for _, at := range placesIn(root, file) {
+			rec := plan.Record{Path: at, Dir: dir, Route: route}
+			if dir && fsutil.CanonicalPath(at) == ".orchestra" {
+				rec.Match = func(name string) bool { return !slices.Contains(projectWritten, ".orchestra/"+name) }
+			}
+			recs = append(recs, rec)
+		}
+	}
+	if servers, err := provision.CacheRoot(); err == nil {
+		add(servers, true)
+	}
+	add(config.TrustStorePath(), false)
+	if settings := config.GlobalConfigPath(); settings != "" {
+		add(filepath.Dir(settings), true)
+	}
+	return recs, nil
+}
+
+// placesIn are the paths file has in the project at root: by its name, and by
+// the file it really is.
+func placesIn(root, file string) []string {
+	var out []string
+	add := func(root, file string) {
+		at, err := filepath.Rel(root, file)
+		if err == nil && filepath.IsLocal(at) && !slices.Contains(out, filepath.ToSlash(at)) {
+			out = append(out, filepath.ToSlash(at))
+		}
+	}
+	root, rootErr := filepath.Abs(root)
+	file, fileErr := filepath.Abs(file)
+	if rootErr != nil || fileErr != nil {
+		return nil
+	}
+	add(root, file)
+	realRoot, rootErr := toolpath.RealTarget(root)
+	realFile, fileErr := toolpath.RealTarget(file)
+	if rootErr == nil && fileErr == nil {
+		add(realRoot, realFile)
+	}
+	return out
 }
 
 // backlogRecords protects the files with a task's name in the chosen folder,
