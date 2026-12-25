@@ -2,6 +2,7 @@ package ckg
 
 import (
 	"context"
+	"database/sql"
 	"path/filepath"
 	"strings"
 	"time"
@@ -157,6 +158,24 @@ type parsedFile struct {
 	nodes   []Node
 	edges   []Edge
 	imports []Import
+}
+
+// packageFQN is the node that stands for the file, or for the package it is
+// part of.
+func (f *parsedFile) packageFQN() sql.NullString {
+	for _, n := range f.nodes {
+		if n.Kind == "package" {
+			return sql.NullString{String: n.FQN, Valid: true}
+		}
+	}
+	return sql.NullString{}
+}
+
+// ofPackage reports an import that is its package's edge, not the file's
+// alone: the graph works it out from what all the package's files import.
+func (f *parsedFile) ofPackage(e Edge) bool {
+	pkg := f.packageFQN()
+	return e.Relation == "imports" && pkg.Valid && e.SourceFQN == pkg.String
 }
 
 // updateGraph is one pass, over what changed or, with only, over those paths

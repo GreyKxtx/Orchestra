@@ -754,14 +754,7 @@ func (s *Store) saveFile(ctx context.Context, f parsedFile) error {
 		return errStoreClosed
 	}
 	path, modulePath, pkgName, nodes, edges := f.rel, f.module, f.pkgName, f.nodes, f.edges
-	// The node that stands for the file, or for the package it is part of.
-	var pkgFQN sql.NullString
-	for _, n := range nodes {
-		if n.Kind == "package" {
-			pkgFQN = sql.NullString{String: n.FQN, Valid: true}
-			break
-		}
-	}
+	pkgFQN := f.packageFQN()
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("save file nodes: begin tx: %w", err)
@@ -859,7 +852,7 @@ func (s *Store) saveFile(ctx context.Context, f parsedFile) error {
 				// Source was not in our nodes — likely a parser bug; skip silently.
 				continue
 			}
-			if e.Relation == "imports" && pkgFQN.Valid && e.SourceFQN == pkgFQN.String {
+			if f.ofPackage(e) {
 				// The package's edge, not this file's alone: step 5.
 				external := e.IsExternal || isExternalTarget(e.TargetFQN, modulePath)
 				if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO file_imports (file_id, target_fqn, is_external) VALUES (?, ?, ?)`,

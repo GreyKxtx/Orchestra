@@ -58,3 +58,38 @@ func TestExplore_SeesTheStagedEdit(t *testing.T) {
 		t.Fatalf("a dropped edit is not in the graph:\n%s", resp.Content)
 	}
 }
+
+// A file the turn deleted is not in the graph it explores while the deletion
+// waits; the disk still has it.
+func TestExplore_DoesNotSeeADeletedFile(t *testing.T) {
+	root := t.TempDir()
+	for name, src := range map[string]string{
+		"go.mod": "module example.com/app\n", "a.go": "package app\n\nfunc Alpha() {}\n", "b.go": "package app\n\nfunc Beta() {}\n",
+	} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r, err := NewRunner(root, RunnerOptions{DryRun: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = r.Close() })
+	r.SetAppliesAtEnd(true)
+	ctx := context.Background()
+	if resp, err := r.ExploreCodebase(ctx, ExploreCodebaseRequest{SymbolName: "Alpha"}); err != nil || !strings.Contains(resp.Content, "func Alpha") {
+		t.Fatalf("before the deletion: %v %v", resp, err)
+	}
+	if _, err := r.FSDelete(ctx, FSDeleteRequest{Path: "a.go"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "a.go")); err != nil {
+		t.Fatalf("the deletion did not wait: %v", err)
+	}
+	if resp, err := r.ExploreCodebase(ctx, ExploreCodebaseRequest{SymbolName: "Alpha"}); err == nil && strings.Contains(resp.Content, "func Alpha") {
+		t.Errorf("explore quotes a deleted file:\n%s", resp.Content)
+	}
+	if resp, err := r.ExploreCodebase(ctx, ExploreCodebaseRequest{SymbolName: "Beta"}); err != nil || !strings.Contains(resp.Content, "func Beta") {
+		t.Errorf("what is left of the package: %v %v", resp, err)
+	}
+}
