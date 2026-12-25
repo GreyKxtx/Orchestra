@@ -605,6 +605,19 @@ func (r *Runner) Close() error {
 	return nil
 }
 
+// FollowFiles calls fn when files of the project change, whoever changed them,
+// until stop or Close (ckg.Watcher.OnChange). watching is false, and fn is
+// never called, when nothing follows the tree.
+func (r *Runner) FollowFiles(fn func(ckg.FilesChanged)) (stop func(), watching bool) {
+	r.ckgMu.RLock()
+	watcher := r.ckgWatcher
+	r.ckgMu.RUnlock()
+	if watcher == nil {
+		return func() {}, false
+	}
+	return watcher.OnChange(fn), true
+}
+
 // ckgWatchEnabled reads ORCHESTRA_CKG_WATCH: unset or anything but
 // 0/false/off keeps the watcher on.
 func ckgWatchEnabled() bool {

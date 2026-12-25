@@ -73,6 +73,9 @@ type Watcher struct {
 	followed map[string]bool
 	lost     map[string]error
 
+	// notices tells those who asked of what changed (watch_notice.go).
+	notices notices
+
 	// addMu keeps Close away from an Add in flight, and closing every Add
 	// from a closed notifier. On Windows both are requests to one goroutine,
 	// and an Add it had not got to when it stopped is never answered.
@@ -175,6 +178,7 @@ func (w *Watcher) Close() error {
 	if w == nil {
 		return nil
 	}
+	w.notices.close()
 	w.owe()
 	w.addMu.Lock()
 	w.closing = true
@@ -224,23 +228,37 @@ func (w *Watcher) Ack(gen uint64) {
 func (w *Watcher) Retry(paths []string) {
 	for _, p := range paths {
 		if p == "" {
-			w.owe()
+			w.oweWalk()
 			continue
 		}
-		w.mark(p)
+		w.note(p)
 	}
 }
 
-// owe records that the next pass has to walk: a Snapshot taken earlier
-// cannot clear it.
+// owe is a change nobody can name: the next pass has to walk, and those who
+// follow the tree are told that anything may have changed.
 func (w *Watcher) owe() {
+	w.oweWalk()
+	w.notices.add("", true)
+}
+
+// mark is a change to one path.
+func (w *Watcher) mark(rel string) {
+	w.note(rel)
+	w.notices.add(rel, false)
+}
+
+// oweWalk records that the next pass has to walk: a Snapshot taken earlier
+// cannot clear it. It and note are the graph's memory of what it has to look
+// at; what it was reminded of did not change just now.
+func (w *Watcher) oweWalk() {
 	w.mu.Lock()
 	w.full = true
 	w.fullGen = w.gen
 	w.mu.Unlock()
 }
 
-func (w *Watcher) mark(rel string) {
+func (w *Watcher) note(rel string) {
 	w.mu.Lock()
 	w.pending[rel] = w.gen
 	w.mu.Unlock()
@@ -343,9 +361,9 @@ func (w *Watcher) retryLost() {
 			w.lose(d, err)
 		}
 		if rel, ok := w.relOf(d); ok {
-			w.mark(rel)
+			w.note(rel)
 		} else {
-			w.owe()
+			w.oweWalk()
 		}
 	}
 }
@@ -463,6 +481,7 @@ func (w *Watcher) noteError(err error) {
 		w.mu.Lock()
 		w.ended = true
 		w.mu.Unlock()
+		w.notices.add("", true)
 	case errors.Is(err, fsnotify.ErrEventOverflow):
 		w.owe()
 	}
@@ -520,6 +539,8 @@ func (w *Watcher) handle(ev fsnotify.Event) {
 			// parent, and by then it can be followed already.
 			w.mark(rel)
 		}
+		// addTree names the code in it; what else it brought is known by its name.
+		w.notices.add(rel, false)
 		if err := w.addTree(ev.Name, true); err != nil {
 			w.lose(ev.Name, err)
 		}

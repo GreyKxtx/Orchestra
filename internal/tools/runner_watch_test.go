@@ -4,7 +4,11 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
+	"time"
+
+	"github.com/orchestra/orchestra/internal/ckg"
 )
 
 // The core's runner follows the tree with file notifications so the code
@@ -65,5 +69,51 @@ func TestRunner_WatcherCanBeTurnedOffByEnv(t *testing.T) {
 	}
 	if view.Watching {
 		t.Fatal("ORCHESTRA_CKG_WATCH=0 did not turn the watcher off")
+	}
+}
+
+func TestRunner_FollowFiles(t *testing.T) {
+	root := t.TempDir()
+	r, err := NewRunner(root, RunnerOptions{WatchCKG: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	told := make(chan ckg.FilesChanged, 10)
+	stop, watching := r.FollowFiles(func(c ckg.FilesChanged) { told <- c })
+	defer stop()
+	if !watching {
+		t.Fatal("a runner that follows the tree says it does not")
+	}
+	if err := os.WriteFile(filepath.Join(root, "notes.md"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case c := <-told:
+		if !slices.Equal(c.Paths, []string{"notes.md"}) {
+			t.Errorf("told of %+v", c)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("not told")
+	}
+	if err := r.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, watching := r.FollowFiles(func(ckg.FilesChanged) {}); watching {
+		t.Error("a closed runner says it follows the tree")
+	}
+}
+
+func TestRunner_FollowFilesWithoutAWatcher(t *testing.T) {
+	t.Setenv("ORCHESTRA_CKG_WATCH", "0")
+	r, err := NewRunner(t.TempDir(), RunnerOptions{WatchCKG: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	stop, watching := r.FollowFiles(func(ckg.FilesChanged) {})
+	stop()
+	if watching {
+		t.Error("nothing follows the tree")
 	}
 }
