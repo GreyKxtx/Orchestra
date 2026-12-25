@@ -1,9 +1,12 @@
 package rules
 
 import (
+	"cmp"
+	"maps"
 	"path"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/orchestra/orchestra/internal/ckg"
 )
@@ -18,20 +21,106 @@ type Project struct {
 	Funcs   []ckg.Function
 	Layers  []string
 	// Read reads a file by its path in the project, with the edits that are
-	// not on disk yet, and never leads out of the project. Of a file larger
-	// than MaxFileBytes it gives more than that many bytes, or it would pass
-	// for a whole one.
+	// not on disk yet, and never leads out of the project. Whoever makes the
+	// Project gives of a file larger than MaxFileBytes more than that many
+	// bytes, or it would pass for a whole one.
+	//
+	// A check gets false for a file that is not there, and for one nobody can
+	// look at: unreadable, too large, not plain text. It need not tell them
+	// apart. The run does, and takes the second kind for unseen.
 	Read func(path string) ([]byte, bool)
-	// Unseen are the files the check was not shown, or not whole. The run sets
-	// it for Done, Holds and a Project check, for each its own.
+	// Unseen are the files the check was not shown, or not whole: of a Join
+	// those it would have been shown, of a Project check all, in whatever
+	// language. The run sets it for Done, Holds and a Project check.
 	Unseen []Unseen
 }
 
-// without is the project for a check that did not see some files.
-func (p *Project) without(unseen []Unseen) *Project {
-	q := *p
+// without is the project for a check that did not see some files, and what
+// comes to be missed when the check reads for itself.
+func (p *Project) without(unseen []Unseen) (*Project, *misses) {
+	q, m := *p, &misses{files: p.Files, met: map[string]Unseen{}}
 	q.Unseen = unseen
-	return &q
+	q.Read = func(name string) ([]byte, bool) {
+		src, ok := p.Read(name)
+		if why := unfit(name, src, ok); why != "" {
+			m.add(path.Clean(name), why, ok)
+			return nil, false
+		}
+		return src, ok
+	}
+	return &q, m
+}
+
+// unfit says why nobody can look at a file that was read, or was not.
+func unfit(name string, src []byte, ok bool) string {
+	switch {
+	case !ok:
+		return whyUnread
+	case len(src) > MaxFileBytes:
+		return whyLarge
+	case isBinary(src) && (FileInfo{Path: name}.language() != "" || isWideText(src)):
+		return whyWide
+	}
+	return ""
+}
+
+// misses are the files a check asked for and did not get though they are
+// there. It may ask from several goroutines.
+type misses struct {
+	mu     sync.Mutex
+	files  []FileInfo
+	listed map[string]FileInfo // of files; made when first needed
+	met    map[string]Unseen
+}
+
+// add notes a file. One that is not among the project's is not there, unless
+// it was read.
+func (m *misses) add(name, why string, read bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.listed == nil {
+		m.listed = make(map[string]FileInfo, len(m.files))
+		for _, f := range m.files {
+			m.listed[f.Path] = f
+		}
+	}
+	info, ok := m.listed[name]
+	if !ok && !read {
+		return
+	}
+	info.Path = name
+	m.met[name] = Unseen{name, info.language(), why}
+}
+
+// all is in the order of the paths.
+func (m *misses) all() []Unseen {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return slices.SortedFunc(maps.Values(m.met), byPath)
+}
+
+func byPath(a, b Unseen) int { return cmp.Compare(a.Path, b.Path) }
+
+func pathsOf(unseen []Unseen) []string {
+	var out []string
+	for _, u := range unseen {
+		out = append(out, u.Path)
+	}
+	return out
+}
+
+// union is the unseen files of both, each once and as the first has it.
+func union(unseen, more []Unseen) []Unseen {
+	had := map[string]bool{}
+	var out []Unseen
+	for _, u := range slices.Concat(unseen, more) {
+		if !had[u.Path] {
+			had[u.Path] = true
+			out = append(out, u)
+		}
+	}
+	slices.SortFunc(out, byPath)
+	return out
 }
 
 // Unseen is a file a check did not look at, or not at all of it.

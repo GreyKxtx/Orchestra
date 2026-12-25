@@ -31,6 +31,8 @@ type Check struct {
 	// ctx is done. Its error is shown: it must not quote a file, which may
 	// hold somebody's key.
 	Project func(ctx context.Context, p *Project) (Outcome, error)
+	// CouldHold is of a Project check what Join.CouldHold is of a Join.
+	CouldHold func(f arch.Finding, u Unseen) bool
 }
 
 // Join is a check in two steps.
@@ -41,8 +43,8 @@ type Join struct {
 	Collect func(*File) any
 	Done    func(p *Project, got []Got) Outcome // got is in the order of the paths
 	// CouldHold keeps the check from calling absent what it has not looked
-	// for. After Done it is asked of every finding and every file of p.Unseen:
-	// if that file could hold what would make the finding wrong — the route a
+	// for. After Done it is asked of every finding and every file of p.Unseen,
+	// and those Done asked p.Read for in vain: if that file could hold what would make the finding wrong — the route a
 	// call has no route for — the finding is not made, and the line says it was
 	// not checked in full. False for a finding that rests only on what was
 	// seen. Without CouldHold any unseen file holds back every finding.
@@ -101,11 +103,12 @@ type Outcome struct {
 	Partial  string // what was not looked at; the category is then capped
 	// Unseen are the files that were not looked at, or not whole: they could
 	// not be read or parsed, are too large, or took too long. What was known of
-	// them is neither gone nor new. The run fills it in; a Project check adds
-	// the files it could not judge.
+	// them is neither gone nor new. The run fills it in, with the files a check
+	// asked Project.Read for in vain; a check adds those it read and could make
+	// nothing of, and CouldHold is asked of them too.
 	Unseen []string
 	// Held are the ids of the findings CouldHold kept back: what was known of
-	// them is not gone. The run fills it in.
+	// them is not gone. The run fills it in; what a check says here is dropped.
 	Held []string
 	Why  string // of every state but StateDone
 }
@@ -169,6 +172,8 @@ func (r registry) register(c Check) {
 		fail("a Join must have both Collect and Done")
 	case c.File != nil && s.Kind == KindFill:
 		fail("a share of something cannot be told file by file: use Join or Project")
+	case c.CouldHold != nil && c.Project == nil:
+		fail("CouldHold is of a Project check; a Join has its own, and a File check misses nothing in other files")
 	case c.Rev < 1:
 		fail("Rev starts from 1")
 	}

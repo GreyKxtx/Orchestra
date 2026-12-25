@@ -118,7 +118,9 @@ type Finding struct {
 	Status    string   `json:"status,omitempty"`
 	Subject   string   `json:"subject"`
 	Units     []string `json:"units,omitempty"`
-	Places    []Place  `json:"places,omitempty"`
+	// Places name every file the finding rests on, not only the one to look
+	// at: it is gone when all of them were looked at and it was not found.
+	Places []Place `json:"places,omitempty"`
 	// Circle is the shortest way round a cycle, the first unit repeated last.
 	Circle []string `json:"circle,omitempty"`
 	// Cut are the dependencies to break: the cheapest set found.

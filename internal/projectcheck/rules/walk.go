@@ -14,7 +14,8 @@ type stopped struct{}
 // Checkpoint is for the loops of a check that can be long and go through
 // neither Walk nor Inspect. When the run is cancelled, or the check has had
 // its time with this file, it does not return: the check is left, and the run
-// says the file was not looked at.
+// says the file was not looked at. It leaves by a panic: a check that recovers
+// from its own swallows this one too, and cannot be stopped.
 func (f *File) Checkpoint() {
 	if f.ctx != nil && f.ctx.Err() != nil || !f.until.IsZero() && time.Now().After(f.until) {
 		panic(stopped{})

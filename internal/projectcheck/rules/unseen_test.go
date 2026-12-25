@@ -3,10 +3,13 @@ package rules
 import (
 	"context"
 	"errors"
+	"fmt"
 	"go/ast"
+	"path"
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -52,7 +55,7 @@ func TestRun_WhatWasNotLookedAtIsNamed(t *testing.T) {
 		Check{Sub: "security.secrets", File: silentFile},
 		Check{Sub: "ready.ci", Project: doneProject},
 	), p)
-	const large = "too large to look at: grown.go, large.go, wide.go"
+	const large = "too large to look at: grown.go; not plain text: wide.go; not taken in by the graph: large.go"
 	byFile := []string{"broken.go", "grown.go", "grown_test.go", "half.ts", "large.go", "locked.go", "testdata/broken.go", "wide.go"}
 	for sub, want := range map[string]struct {
 		unseen  []string
@@ -60,9 +63,10 @@ func TestRun_WhatWasNotLookedAtIsNamed(t *testing.T) {
 	}{
 		"tests.empty":      {byFile, "files that could not be read: 1; files that could not be parsed: 1; " + large},
 		"errors.swallowed": {append([]string{"broken.go", "grown.go", "grown_test.go", "half.ts", "its own"}, byFile[4:]...), "files that could not be read: 1; files that could not be parsed: 1; " + large},
-		"build.missing":    {[]string{"large.go", "locked.go"}, "files that could not be read: 1; too large to look at: large.go"},
-		"security.secrets": {[]string{"data.json", "grown.go", "grown_test.go", "locked.go", "wide.go", "wide.md"}, "files that could not be read: 1; too large to look at: grown.go, wide.go"},
-		"ready.ci":         {nil, ""},
+		"build.missing":    {[]string{"large.go", "locked.go"}, "files that could not be read: 1; not taken in by the graph: large.go"},
+		"security.secrets": {[]string{"data.json", "grown.go", "grown_test.go", "locked.go", "wide.go", "wide.md"}, "files that could not be read: 1; too large to look at: grown.go; not plain text: wide.go"},
+		// It said nothing of what it reads: it is told, and its line is not cut.
+		"ready.ci": {[]string{"large.go", "locked.go"}, ""},
 	} {
 		if o := got[sub].Outcome; o.State != StateDone || !reflect.DeepEqual(o.Unseen, want.unseen) || o.Partial != want.partial {
 			t.Errorf("%s: %s\nunseen  %q\nwant    %q\npartial %q\nwant    %q", sub, o.State, o.Unseen, want.unseen, o.Partial, want.partial)
@@ -77,7 +81,7 @@ func TestRun_ManyLargeFilesAreNotAllNamed(t *testing.T) {
 	}
 	p.Read = func(string) ([]byte, bool) { return []byte("package a\n"), true }
 	o := resultsOf(t, registryOf(Check{Sub: "tests.empty", Langs: []string{"go"}, File: silentFile}), p)["tests.empty"].Outcome
-	if o.Partial != "too large to look at: b.go, c.go, d.go, e.go, f.go and 2 more" || len(o.Unseen) != 7 {
+	if o.Partial != "not taken in by the graph: b.go, c.go, d.go, e.go, f.go and 2 more" || len(o.Unseen) != 7 {
 		t.Errorf("%+v", o)
 	}
 }
@@ -460,5 +464,199 @@ func TestWalkers_StopWhenTheRunIsCancelled(t *testing.T) {
 		}
 		f.close()
 		cancel()
+	}
+}
+
+// absent is a check that finds a project without a list.txt, or with one that
+// says nothing of a.go, in the two forms that can.
+func absent(name string, couldHold func(arch.Finding, Unseen) bool) map[string]Check {
+	judge := func(p *Project) Outcome {
+		o := Outcome{State: StateDone}
+		if list, ok := p.Read(name); !ok || !strings.Contains(string(list), "a.go") {
+			o.Findings = []arch.Finding{FindingOf("deps.unused", "a.go", 1, Hit{Kind: "unlisted", Line: 1, Subject: "a.go"})}
+		}
+		return o
+	}
+	langs := []string{"go"}
+	return map[string]Check{
+		"a join": {Sub: "deps.unused", Rev: 1, Langs: langs, Join: &Join{
+			Collect: func(*File) any { return nil }, Done: func(p *Project, _ []Got) Outcome { return judge(p) }, CouldHold: couldHold,
+		}},
+		"a check of the project": {Sub: "deps.unused", Rev: 1, Langs: langs, CouldHold: couldHold,
+			Project: func(_ context.Context, p *Project) (Outcome, error) { return judge(p), nil }},
+	}
+}
+
+// A file a check asks for itself and does not get is one nobody looked at. One
+// that is not there is not: that it is absent is what the check may find.
+func TestRun_AFileACheckReadsItselfCanBeUnseen(t *testing.T) {
+	const heldBack = "not checked in full, 1 finding kept back: list.txt could hold what it misses"
+	list := func(f arch.Finding, u Unseen) bool { return u.Path == "list.txt" }
+	for _, c := range []struct {
+		name      string
+		reads     string
+		list      string // "" for none
+		locked    bool
+		couldHold func(arch.Finding, Unseen) bool
+		found     string
+		unseen    []string
+		partial   string
+	}{
+		{"it is listed", "list.txt", "a.go", false, nil, "", nil, ""},
+		{"it is not", "list.txt", "b.go", false, nil, "a.go", nil, ""},
+		{"there is no list", "list.txt", "", false, nil, "a.go", nil, ""},
+		{"it cannot be read", "list.txt", "a.go", true, nil, "", []string{"list.txt"}, "files that could not be read: 1; " + heldBack},
+		{"it cannot be read, and the check says so", "list.txt", "a.go", true, list, "", []string{"list.txt"}, "files that could not be read: 1; " + heldBack},
+		{"it is called by another name", "sub/../list.txt", "a.go", true, nil, "", []string{"list.txt"}, "files that could not be read: 1; " + heldBack},
+		{"it is too large", "list.txt", "a.go" + strings.Repeat("\n", MaxFileBytes), false, nil, "", []string{"list.txt"}, "too large to look at: list.txt; " + heldBack},
+		{"it is in UTF-16", "list.txt", "\xff\xfea\x00.\x00g\x00o\x00", false, nil, "", []string{"list.txt"}, "not plain text: list.txt; " + heldBack},
+		{"it does not matter", "list.txt", "a.go", true, func(arch.Finding, Unseen) bool { return false }, "a.go", []string{"list.txt"}, "files that could not be read: 1"},
+	} {
+		for form, check := range absent(c.reads, c.couldHold) {
+			files := map[string]string{"a.go": "package a\n"}
+			if c.list != "" {
+				files["list.txt"] = c.list
+			}
+			p, _ := projectOf(files)
+			read := p.Read
+			p.Read = func(name string) ([]byte, bool) {
+				if name = path.Clean(name); c.locked && name == "list.txt" {
+					return nil, false
+				}
+				return read(name)
+			}
+			res, err := RunOnly(context.Background(), p, check)
+			if err != nil {
+				t.Fatal(err)
+			}
+			held := 0
+			if strings.Contains(c.partial, heldBack) {
+				held = 1
+			}
+			if o := res[0].Outcome; o.State != StateDone || seenBy(o) != c.found || !slices.Equal(o.Unseen, c.unseen) || o.Partial != c.partial || len(o.Held) != held {
+				t.Errorf("%s, %s: %s, found %q, held %d, unseen %q\npartial %q\nwant    %q", form, c.name, o.State, seenBy(o), len(o.Held), o.Unseen, o.Partial, c.partial)
+			}
+		}
+	}
+}
+
+// "It is not about this project" is said of what is not there as well.
+func TestRun_NotApplicableForWantOfAFileIsNotRun(t *testing.T) {
+	p, _ := projectOf(map[string]string{"a.go": "package a\n", "list.txt": "x"})
+	read := p.Read
+	p.Read = func(name string) ([]byte, bool) {
+		if name == "list.txt" {
+			return nil, false
+		}
+		return read(name)
+	}
+	about := func(p *Project) bool { _, ok := p.Read("list.txt"); return ok }
+	r := registryOf(Check{Sub: "db.keys", File: silentFile}, Check{Sub: "deps.unused", Project: func(_ context.Context, p *Project) (Outcome, error) {
+		if !about(p) {
+			return Outcome{State: StateNotApplicable, Why: "there is no list"}, nil
+		}
+		return Outcome{State: StateDone}, nil
+	}})
+	r.registerCondition("db", Condition{Holds: func(p *Project, _ []Got) bool { return about(p) }})
+	got := resultsOf(t, r, p)
+	if o := got["deps.unused"].Outcome; o.State != StateNotRun || o.Why != "could not look at list.txt" {
+		t.Errorf("a check: %+v", o)
+	}
+	if o := got["db.keys"].Outcome; o.State != StateFailed || !strings.Contains(o.Why, "could not tell whether it is about this project: could not look at list.txt") {
+		t.Errorf("a condition: %+v", o)
+	}
+	p, _ = projectOf(map[string]string{"a.go": "package a\n"})
+	if got := resultsOf(t, r, p); len(got["deps.unused"].Outcome.State)+len(got["db.keys"].Outcome.State) != 0 {
+		t.Errorf("without a list: %+v, %+v", got["deps.unused"], got["db.keys"])
+	}
+}
+
+// A Project check is told of every file nobody can look at, in whatever
+// language, and is shown none: no file is read for it but code the graph left
+// out. Its line is cut for the languages it reads.
+func TestRun_AProjectCheckIsToldOfEveryUnseenFile(t *testing.T) {
+	p, reads := projectOf(map[string]string{"b.ts": "export {}\n", "README.md": "# A\n", "logo.png": "a\x00", "left.py": "x = 1\n"})
+	for i := range p.Files {
+		if p.Files[i].Path == "left.py" {
+			p.Files[i].Language = ""
+		}
+	}
+	p.Files = append(p.Files, FileInfo{Path: "go.mod", Unreadable: true}, FileInfo{Path: "locked.ts", Language: "typescript", Unreadable: true})
+	want := []Unseen{{"go.mod", "", "it could not be read"}, {"left.py", "python", "the graph did not take it in"}, {"locked.ts", "typescript", "it could not be read"}}
+	for partial, langs := range map[string][]string{"": nil, "files that could not be read: 1": Scripts} {
+		var told []Unseen
+		clear(reads)
+		res, err := RunOnly(context.Background(), p, Check{Sub: "build.missing", Rev: 1, Langs: langs, Project: func(_ context.Context, p *Project) (Outcome, error) {
+			told = p.Unseen
+			return Outcome{State: StateDone}, nil
+		}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(told, want) {
+			t.Errorf("of %v it was told %+v\nwant %+v", langs, told, want)
+		}
+		if o := res[0].Outcome; !slices.Equal(o.Unseen, []string{"go.mod", "left.py", "locked.ts"}) || o.Partial != partial {
+			t.Errorf("of %v: %+v, want partial %q", langs, o, partial)
+		}
+		if !reflect.DeepEqual(reads, map[string]int{"left.py": 1}) {
+			t.Errorf("of %v: reads %v", langs, reads)
+		}
+	}
+}
+
+// What a check could make nothing of, it says itself, and it is asked of it
+// like of the rest. What it says it held is not taken from it.
+func TestRun_AProjectCheckMayNameWhatItCouldNotJudge(t *testing.T) {
+	p, _ := projectOf(map[string]string{"a.go": "package a\n", "package.json": "{"})
+	var asked []Unseen
+	couldHold := func(_ arch.Finding, u Unseen) bool { asked = append(asked, u); return true }
+	outcome := Outcome{State: StateDone, Unseen: []string{"package.json"}, Held: []string{"its own"},
+		Findings: []arch.Finding{FindingOf("deps.unused", "a.go", 1, Hit{Kind: "x"})}}
+	project := func(context.Context, *Project) (Outcome, error) { return outcome, nil }
+	res, err := RunOnly(context.Background(), p, Check{Sub: "deps.unused", Rev: 1, CouldHold: couldHold, Project: project})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o := res[0].Outcome; len(o.Findings) != 0 || !slices.Equal(o.Held, []string{outcome.Findings[0].ID}) ||
+		o.Partial != "not checked in full, 1 finding kept back: package.json could hold what it misses" {
+		t.Errorf("%+v", o)
+	}
+	if !reflect.DeepEqual(asked, []Unseen{{"package.json", "", "the check could make nothing of it"}}) {
+		t.Errorf("asked of %+v", asked)
+	}
+	outcome.Unseen = nil
+	res, err = RunOnly(context.Background(), p, Check{Sub: "deps.unused", Rev: 1, Project: project})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o := res[0].Outcome; len(o.Findings) != 1 || len(o.Held) != 0 || o.Partial != "" {
+		t.Errorf("with nothing unseen: %+v", o)
+	}
+}
+
+func TestRun_ACheckMayReadFromManyGoroutines(t *testing.T) {
+	p := &Project{Read: func(string) ([]byte, bool) { return nil, false }}
+	var want []string
+	for i := range 50 {
+		want = append(want, fmt.Sprintf("f%02d.txt", i))
+		p.Files = append(p.Files, FileInfo{Path: want[i]})
+	}
+	res, err := RunOnly(context.Background(), p, Check{Sub: "deps.unused", Rev: 1, Project: func(_ context.Context, p *Project) (Outcome, error) {
+		var wg sync.WaitGroup
+		for _, f := range p.Files {
+			for range 2 {
+				wg.Add(1)
+				go func() { defer wg.Done(); p.Read(f.Path) }()
+			}
+		}
+		wg.Wait()
+		return Outcome{State: StateDone}, nil
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o := res[0].Outcome; !slices.Equal(o.Unseen, want) || o.Partial != "files that could not be read: 50" {
+		t.Errorf("%+v", o)
 	}
 }

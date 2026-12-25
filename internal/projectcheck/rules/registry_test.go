@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/orchestra/orchestra/internal/arch"
 	"github.com/orchestra/orchestra/internal/ckg"
 )
 
@@ -37,6 +38,7 @@ func TestRegister_AMistakeStopsTheProgram(t *testing.T) {
 		"no form":              {func(c *Check) { c.File = nil }, "exactly one"},
 		"two forms":            {func(c *Check) { c.Project = doneProject }, "exactly one"},
 		"half a Join":          {func(c *Check) { c.File, c.Join = nil, &Join{Collect: func(*File) any { return nil }} }, "both Collect and Done"},
+		"CouldHold twice":      {func(c *Check) { c.CouldHold = func(arch.Finding, Unseen) bool { return true } }, "CouldHold"},
 		"no revision":          {func(c *Check) { c.Rev = 0 }, "Rev"},
 		"a misspelt language":  {func(c *Check) { c.Langs = []string{"golang"} }, `"golang"`},
 		"a share file by file": {func(c *Check) { c.Sub = "tests.present" }, "share"},
