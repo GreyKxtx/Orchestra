@@ -33,9 +33,9 @@ func openSQLite(t *testing.T, statements ...string) *sql.DB {
 func sqliteTables(t *testing.T, db *sql.DB) []Table {
 	t.Helper()
 	var tables []Table
-	for _, r := range rows(t, db, `SELECT name, type FROM pragma_table_list
+	for _, r := range rows(t, db, `SELECT name, type, wr FROM pragma_table_list
 		WHERE schema = 'main' AND type IN ('table', 'virtual') AND name NOT LIKE 'sqlite~_%' ESCAPE '~'`) {
-		tab := Table{Name: r[0].(string), Virtual: r[1] == "virtual", Whole: true}
+		tab := Table{Name: r[0].(string), Virtual: r[1] == "virtual", WithoutRowid: r[2].(int64) != 0, Whole: true}
 		key := map[int64]string{}
 		for _, c := range rows(t, db, `SELECT name, type, "notnull", dflt_value, pk, hidden FROM pragma_table_xinfo(?)`, tab.Name) {
 			// 1 is a column a virtual table keeps to itself; 2 and 3 are computed ones.
@@ -68,9 +68,20 @@ func sqliteTables(t *testing.T, db *sql.DB) []Table {
 		}
 		for _, x := range rows(t, db, `SELECT name, "unique", origin, partial FROM pragma_index_list(?)`, tab.Name) {
 			idx := Index{Name: x[0].(string), Unique: x[1].(int64) != 0, Implicit: x[2] != "c", Partial: x[3].(int64) != 0}
-			for _, c := range rows(t, db, `SELECT name FROM pragma_index_info(?) ORDER BY seqno`, idx.Name) {
+			for _, c := range rows(t, db, `SELECT name, "desc", coll FROM pragma_index_xinfo(?) WHERE key ORDER BY seqno`, idx.Name) {
 				name, _ := c[0].(string)
 				idx.Columns = append(idx.Columns, name)
+				if idx.Implicit || name == "" {
+					continue
+				}
+				option := ""
+				if c[2] != "BINARY" {
+					option = "COLLATE " + c[2].(string)
+				}
+				if c[1].(int64) != 0 {
+					option += " DESC"
+				}
+				idx.Options = withOption(idx.Options, len(idx.Columns), strings.TrimSpace(option))
 			}
 			if idx.Implicit {
 				idx.Name = ""

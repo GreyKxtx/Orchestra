@@ -76,6 +76,7 @@ type goFile struct {
 type columnList struct {
 	Rows []columnRow
 	End  Place
+	Func string // the function around it, "" for none
 }
 
 // columnRow is one element of it. The places are inside the quotes.

@@ -86,7 +86,11 @@ func TestJudge_EveryKindFiresAndIsSilent(t *testing.T) {
 		q.Uses = nil
 		for _, f := range fields {
 			how, name, _ := strings.Cut(f, " ")
-			q.Uses = append(q.Uses, Use{Table: "T", Column: name, How: how, At: at})
+			table, column, ok := strings.Cut(name, ".")
+			if !ok {
+				table, column = "T", name
+			}
+			q.Uses = append(q.Uses, Use{Table: table, Column: column, How: how, At: at})
 		}
 		return q
 	}
@@ -189,9 +193,15 @@ func TestJudge_EveryKindFiresAndIsSilent(t *testing.T) {
 				{"the beginning of another", repeated(long, short)},
 				{"the same twice", repeated(short, Index{Name: "again", Columns: []string{"A"}, Method: "btree"})},
 				{"the beginning of a rule", repeated(short, Index{Columns: []string{"a", "b"}, Unique: true, Implicit: true})},
+				{"the same twice, by other operators", repeated(
+					Index{Name: "x", Columns: []string{"a"}, Options: []string{"text_pattern_ops"}},
+					Index{Name: "y", Columns: []string{"a", "b"}, Options: []string{"TEXT_PATTERN_OPS", "DESC"}})},
 				{"the key", repeated(Index{Name: "x", Columns: []string{"id"}})},
 			},
 			silent: []example{
+				{"other operators", repeated(short, Index{Name: "x", Columns: []string{"a"}, Options: []string{"text_pattern_ops"}})},
+				{"from the last to the first", repeated(long, Index{Name: "x", Columns: []string{"a"}, Options: []string{"DESC"}})},
+				{"so many letters of it", repeated(Index{Name: "x", Columns: []string{"a"}, Options: []string{"(10)"}}, short)},
 				{"another order", repeated(long, Index{Name: "x", Columns: []string{"b"}})},
 				{"unique", repeated(long, Index{Name: "x", Columns: []string{"a"}, Unique: true})},
 				{"with a condition", repeated(long, Index{Name: "x", Columns: []string{"a"}, Partial: true, Where: "b = 1"})},

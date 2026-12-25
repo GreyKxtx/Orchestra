@@ -1,0 +1,176 @@
+[
+ {
+  "id": "prisma/migrations",
+  "name": "database",
+  "from": "migrations",
+  "tool": "prisma",
+  "dialect": "postgres",
+  "sources": [
+   {
+    "file": "prisma/migrations/20240102030405_init/migration.sql",
+    "line": 1
+   },
+   {
+    "file": "prisma/migrations/20240203040506_posts/migration.sql",
+    "line": 1
+   }
+  ],
+  "tables": [
+   {
+    "name": "\"User\"",
+    "columns": [
+     {
+      "name": "id",
+      "type": "SERIAL",
+      "not_null": true,
+      "at": {
+       "file": "prisma/migrations/20240102030405_init/migration.sql",
+       "line": 3
+      }
+     },
+     {
+      "name": "email",
+      "type": "TEXT",
+      "not_null": true,
+      "at": {
+       "file": "prisma/migrations/20240102030405_init/migration.sql",
+       "line": 4
+      }
+     }
+    ],
+    "key": [
+     "id"
+    ],
+    "indexes": [
+     {
+      "columns": [
+       "id"
+      ],
+      "unique": true,
+      "implicit": true,
+      "at": {
+       "file": "prisma/migrations/20240102030405_init/migration.sql",
+       "line": 6
+      }
+     },
+     {
+      "name": "\"User_email_key\"",
+      "columns": [
+       "email"
+      ],
+      "unique": true,
+      "at": {
+       "file": "prisma/migrations/20240102030405_init/migration.sql",
+       "line": 10
+      }
+     }
+    ],
+    "whole": true,
+    "at": {
+     "file": "prisma/migrations/20240102030405_init/migration.sql",
+     "line": 2
+    }
+   },
+   {
+    "name": "\"Post\"",
+    "columns": [
+     {
+      "name": "id",
+      "type": "SERIAL",
+      "not_null": true,
+      "at": {
+       "file": "prisma/migrations/20240203040506_posts/migration.sql",
+       "line": 3
+      }
+     },
+     {
+      "name": "\"authorId\"",
+      "type": "INTEGER",
+      "not_null": true,
+      "at": {
+       "file": "prisma/migrations/20240203040506_posts/migration.sql",
+       "line": 4
+      }
+     }
+    ],
+    "key": [
+     "id"
+    ],
+    "links": [
+     {
+      "columns": [
+       "\"authorId\""
+      ],
+      "table": "\"User\"",
+      "to": [
+       "id"
+      ],
+      "on_delete": "RESTRICT",
+      "on_update": "CASCADE",
+      "at": {
+       "file": "prisma/migrations/20240203040506_posts/migration.sql",
+       "line": 10
+      }
+     }
+    ],
+    "indexes": [
+     {
+      "columns": [
+       "id"
+      ],
+      "unique": true,
+      "implicit": true,
+      "at": {
+       "file": "prisma/migrations/20240203040506_posts/migration.sql",
+       "line": 6
+      }
+     }
+    ],
+    "whole": true,
+    "at": {
+     "file": "prisma/migrations/20240203040506_posts/migration.sql",
+     "line": 2
+    }
+   }
+  ],
+  "migrations": [
+   {
+    "version": "20240102030405",
+    "name": "init",
+    "up": {
+     "file": "prisma/migrations/20240102030405_init/migration.sql",
+     "line": 1
+    }
+   },
+   {
+    "version": "20240203040506",
+    "name": "posts",
+    "up": {
+     "file": "prisma/migrations/20240203040506_posts/migration.sql",
+     "line": 1
+    }
+   }
+  ],
+  "by_hand": [
+   {
+    "table": "\"User\"",
+    "column": "email",
+    "reason": "mention",
+    "at": {
+     "file": "src/users.ts",
+     "line": 3
+    }
+   },
+   {
+    "table": "\"User\"",
+    "reason": "mention",
+    "at": {
+     "file": "src/users.ts",
+     "line": 4
+    }
+   }
+  ],
+  "version": "b142c61d7f868ab19c915a8814a8c504d74dcda1e95f04aa01989ebaefe7dc7b",
+  "whole": true
+ }
+]

@@ -1,0 +1,129 @@
+[
+ {
+  "id": "migrations",
+  "name": "database",
+  "from": "migrations",
+  "tool": "numbered",
+  "sources": [
+   {
+    "file": "migrations/001_a.sql",
+    "line": 1
+   },
+   {
+    "file": "migrations/002_b.sql",
+    "line": 1
+   }
+  ],
+  "tables": [
+   {
+    "name": "a",
+    "columns": [
+     {
+      "name": "id",
+      "type": "INTEGER",
+      "not_null": true,
+      "at": {
+       "file": "migrations/001_a.sql",
+       "line": 1
+      }
+     },
+     {
+      "name": "name",
+      "type": "TEXT",
+      "at": {
+       "file": "migrations/001_a.sql",
+       "line": 1
+      }
+     }
+    ],
+    "key": [
+     "id"
+    ],
+    "indexes": [
+     {
+      "columns": [
+       "id"
+      ],
+      "unique": true,
+      "implicit": true,
+      "at": {
+       "file": "migrations/001_a.sql",
+       "line": 1
+      }
+     }
+    ],
+    "whole": true,
+    "at": {
+     "file": "migrations/001_a.sql",
+     "line": 1
+    }
+   },
+   {
+    "name": "b",
+    "columns": [
+     {
+      "name": "id",
+      "type": "INTEGER",
+      "not_null": true,
+      "at": {
+       "file": "migrations/002_b.sql",
+       "line": 1
+      }
+     },
+     {
+      "name": "kind",
+      "type": "TEXT",
+      "default": "'x);\nCREATE TABLE c (id INTEGER PRIMARY KEY);\n",
+      "at": {
+       "file": "migrations/002_b.sql",
+       "line": 1
+      }
+     }
+    ],
+    "key": [
+     "id"
+    ],
+    "indexes": [
+     {
+      "columns": [
+       "id"
+      ],
+      "unique": true,
+      "implicit": true,
+      "at": {
+       "file": "migrations/002_b.sql",
+       "line": 1
+      }
+     }
+    ],
+    "whole": false,
+    "why": "unclosed",
+    "at": {
+     "file": "migrations/002_b.sql",
+     "line": 1
+    }
+   }
+  ],
+  "migrations": [
+   {
+    "version": "001",
+    "name": "a",
+    "up": {
+     "file": "migrations/001_a.sql",
+     "line": 1
+    }
+   },
+   {
+    "version": "002",
+    "name": "b",
+    "up": {
+     "file": "migrations/002_b.sql",
+     "line": 1
+    }
+   }
+  ],
+  "why": "unclosed",
+  "version": "13eb998677efc7521d26f02ab95fe9a693e4a5e2873690927e4c33b263bb2137",
+  "whole": false
+ }
+]

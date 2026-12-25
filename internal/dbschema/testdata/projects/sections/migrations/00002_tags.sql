@@ -1,0 +1,6 @@
+-- +goose Up
+CREATE TABLE tags (note_id INTEGER NOT NULL REFERENCES notes (id), tag TEXT NOT NULL);
+ALTER TABLE notes ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0;
+
+-- +goose Down
+SELECT 1;

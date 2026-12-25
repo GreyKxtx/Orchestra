@@ -533,18 +533,10 @@ func TestQuery_WhatIsNotJudgedIsSaid(t *testing.T) {
 		{SQLite, "SELECT users.id FROM users " + hole, ""},
 		{SQLite, "SELECT x.n, id FROM users a JOIN users b USING (id) ORDER BY n", HandUnjudged},
 		{SQLite, "SELECT id, rowid FROM users WHERE age = 1", ""},
-		// Nothing tells whether such a table has a rowid.
-		{SQLite, "SELECT rowid FROM pairs", HandUnjudged},
-		{SQLite, "SELECT p.rowid, nope FROM pairs p", HandUnjudged},
+		{SQLite, "SELECT rowid FROM pairs, users", HandUnjudged},
 		{SQLite, "SELECT id AS n FROM users UNION SELECT id FROM posts ORDER BY n", ""},
 	} {
 		_, missing, hand := asked(t, c.sql, c.dialect, readDDL(t, "schema.sql", querySchema+withoutRowid, SQLite).tables)
-		if strings.Contains(c.sql, "nope FROM pairs") {
-			if !slices.Equal(missing, []string{"pairs.nope"}) || strings.Join(hand, ", ") != c.want {
-				t.Errorf("%s: missing %q, by hand %q", c.sql, missing, hand)
-			}
-			continue
-		}
 		if c.sql == "SELECT x.n, id FROM users a JOIN users b USING (id) ORDER BY n" {
 			if len(missing) != 2 || len(hand) != 0 {
 				t.Errorf("%s: missing %q, by hand %q", c.sql, missing, hand)
@@ -825,8 +817,7 @@ func FuzzQuery(f *testing.F) {
 	})
 }
 
-// wideTables is tables that look as ones WITHOUT ROWID do up to their very
-// last field.
+// wideTables is tables of many fields, all of them alike.
 func wideTables(n, fields int) []Table {
 	columns := make([]Column, 0, fields)
 	for i := range fields - 1 {
@@ -843,35 +834,28 @@ func wideTables(n, fields int) []Table {
 	return tables
 }
 
-// The fields of the tables are gone over for the rowid once, and only when it
-// is asked for: not for every name, nor for every statement of a text.
-func TestQuery_RowidIsLookedIntoOnce(t *testing.T) {
-	const tables, fields = 60, 2000
-	schema := wideTables(tables, fields)
-	all := " FROM t0"
-	for i := 1; i < tables; i++ {
-		all += fmt.Sprint(", t", i)
-	}
-	const once = tables * (fields + 1)
-	for _, c := range []struct {
-		name, sql string
-		want      int
-	}{
-		{"names that are none", "SELECT 1" + strings.Repeat(", c1, nope, t1.nope", 300) + all, 0},
-		{"the field written to", "UPDATE t0 SET id = 1, c1 = 2", 0},
-		{"the rowid", "SELECT 1" + strings.Repeat(", t1.rowid, rowid", 300) + all, once},
-		{"many statements", strings.Repeat("SELECT t1.rowid"+all+"; ", 20), once},
+// A table WITHOUT ROWID has none, and SQLite says so: no such column.
+func TestQuery_WithoutRowid(t *testing.T) {
+	tables := readDDL(t, "schema.sql", querySchema+withoutRowid, SQLite).tables
+	for sql, want := range map[string][]string{
+		"SELECT rowid FROM pairs":                                {"pairs.rowid"},
+		"SELECT p.rowid, nope FROM pairs p":                      {"pairs.rowid", "pairs.nope"},
+		"UPDATE pairs SET oid = 1":                               {"pairs.oid"},
+		"SELECT users.rowid FROM users, pairs":                   nil,
+		"SELECT pairs.rowid FROM users, pairs":                   {"pairs.rowid"},
+		"SELECT rowid FROM users WHERE id IN (SELECT 1)":         nil,
+		"INSERT INTO users (rowid, name) SELECT a, b FROM pairs": nil,
 	} {
-		toks, _ := lexFor(SQLite, c.sql)
-		r := newQueryReader(schema, SQLite)
-		if r.read(toks); r.walked != c.want {
-			t.Errorf("%s: %d fields and indexes were gone over, want %d", c.name, r.walked, c.want)
+		_, missing, hand := asked(t, sql, SQLite, tables)
+		slices.Sort(missing)
+		slices.Sort(want)
+		if !slices.Equal(missing, want) || len(hand) > 0 {
+			t.Errorf("%s: missing %q, want %q; by hand %q", sql, missing, want, hand)
 		}
 	}
 }
 
-// What a statement asks for is taken from the work there may be for it, and as
-// much of it whatever was asked before.
+// What a statement asks for is taken from the work there may be for it.
 func TestQuery_WorkIsCounted(t *testing.T) {
 	const tables, fields = 40, 500
 	r := newQueryReader(wideTables(tables, fields), SQLite)
@@ -887,10 +871,6 @@ func TestQuery_WorkIsCounted(t *testing.T) {
 	join := "SELECT 1 FROM t0"
 	for i := 1; i < tables; i++ {
 		join += fmt.Sprint(" JOIN t", i)
-	}
-	first, again := work(join+" WHERE t1.rowid = 1"), work(join+" WHERE t1.rowid = 1")
-	if first < tables*fields || first != again {
-		t.Errorf("the rowid takes %d, and then %d, of at least %d", first, again, tables*fields)
 	}
 	// Every table that has the field is kept for every name in USING.
 	const names = 200

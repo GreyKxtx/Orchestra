@@ -22,4 +22,28 @@
 // A PostgreSQL name is compared by the 63 bytes the server keeps of it, and
 // shown as it is written. One of more than 255 bytes is cut, and its table is
 // not whole.
+//
+// # What makes a database
+//
+// A folder of migrations is a database, and so is a folder whose files of SQL
+// make tables, and a package of Go whose strings do; in this order, and only
+// when at least half of its tables are not those of one that was found before:
+// such a one is a dump, or the same schema written for a second server. The
+// steps of a migration are run one after another, and what undoes them never.
+// Of strings and of files without numbers nobody knows the order, so they only
+// add to each other, see unordered.
+//
+// # Limits
+//
+// A project's own Exec that hands its text to an own Query, which puts more to
+// it, is not seen through: such a text is taken for whole.
+//
+// The others are silent, or say that a person has to look:
+//
+//   - Migrations written in another language than SQL are not read; beside those
+//     in SQL they make the schema partial.
+//   - Of two databases with the same tables, as one schema for two servers, no
+//     query says which it is for: all of them are to be looked at.
+//   - PostgreSQL finds a plain name along the search path the connection was
+//     given; a query is only looked up in public.
 package dbschema

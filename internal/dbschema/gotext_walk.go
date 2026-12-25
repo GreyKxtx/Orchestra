@@ -898,7 +898,7 @@ func (r *goReader) list(n *ast.CompositeLit) {
 		}
 		rows = append(rows, row)
 	}
-	r.out.Lists = append(r.out.Lists, columnList{Rows: rows, End: r.placeOf(n.Rbrace, n.Rbrace)})
+	r.out.Lists = append(r.out.Lists, columnList{Rows: rows, End: r.placeOf(n.Rbrace, n.Rbrace), Func: r.fn})
 }
 
 func plainTable(s string) bool {

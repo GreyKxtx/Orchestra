@@ -31,8 +31,12 @@ type Link struct {
 
 // Index is an index of a table. At is the statement or the clause that makes it.
 type Index struct {
-	Name     string   `json:"name,omitempty"` // "" for one the table makes itself
-	Columns  []string `json:"columns"`        // "" stands for an expression
+	Name    string   `json:"name,omitempty"` // "" for one the table makes itself
+	Columns []string `json:"columns"`        // "" stands for an expression
+	// Options is what is written after each of the fields: DESC, a COLLATE, a
+	// class of operators, "(10)" for so many letters of it; INCLUDE (x) stands
+	// after the last. nil when nothing is.
+	Options  []string `json:"options,omitempty"`
 	Unique   bool     `json:"unique,omitempty"`
 	Partial  bool     `json:"partial,omitempty"`
 	Implicit bool     `json:"implicit,omitempty"` // PRIMARY KEY or UNIQUE
@@ -54,9 +58,11 @@ type Table struct {
 	Links   []Link   `json:"links,omitempty"`
 	Indexes []Index  `json:"indexes,omitempty"`
 	Virtual bool     `json:"virtual,omitempty"`
-	Whole   bool     `json:"whole"`
-	Why     string   `json:"why,omitempty"` // a code, see Why*
-	At      Place    `json:"at"`
+	// WithoutRowid is SQLite's: its rows have no rowid beside the key.
+	WithoutRowid bool   `json:"without_rowid,omitempty"`
+	Whole        bool   `json:"whole"`
+	Why          string `json:"why,omitempty"` // a code, see Why*
+	At           Place  `json:"at"`
 }
 
 // Migration is one step of the schema's history.
@@ -88,7 +94,7 @@ type Database struct {
 type Use struct {
 	Table  string `json:"table"`
 	Column string `json:"column,omitempty"` // "" the table, "*" all its fields
-	How    string `json:"how"`              // read | write | filter | join
+	How    string `json:"how"`              // read | write | filter | lookup | join, see HowLookup
 	Func   string `json:"func,omitempty"`
 	At     Place  `json:"at"`
 }
@@ -106,9 +112,14 @@ type Query struct {
 type Hand struct {
 	Table  string `json:"table,omitempty"`
 	Column string `json:"column,omitempty"`
-	Reason string `json:"reason"` // built_query | dynamic_ddl | mention | ambiguous | view
+	Reason string `json:"reason"` // see the reasons below
 	At     Place  `json:"at"`
 }
+
+// HowLookup is a Use.How beside "filter": rows are looked up by the field with
+// "=" or IN, and nothing beside it lets others through. To a person it is a
+// filter as well.
+const HowLookup = "lookup"
 
 // The dialects of Database.Dialect; "" is one that could not be told.
 const (
@@ -119,11 +130,13 @@ const (
 
 // The reasons of Hand.Reason.
 const (
-	HandBuiltQuery = "built_query"
-	HandDynamicDDL = "dynamic_ddl"
-	HandMention    = "mention"
-	HandAmbiguous  = "ambiguous"
-	HandView       = "view"
+	HandBuiltQuery = "built_query"    // the query is put together while the code runs
+	HandDynamicDDL = "dynamic_ddl"    // so is a statement that changes a table
+	HandMention    = "mention"        // the name stands in what is not read as a query
+	HandAmbiguous  = "ambiguous"      // it may be of one table or of another, or of two databases
+	HandView       = "view"           // a view names it
+	HandUnsure     = "unknown_syntax" // a field no table has, or a word that is not known
+	HandUnjudged   = "not_judged"     // from here on the statement was not judged, or not all of it; no table is named
 )
 
 // Why a table or a schema was not read whole.

@@ -502,7 +502,14 @@ func (j *judge) repeated(t *judged) {
 		stays bool
 	}
 	longer, same := map[string]owner{}, map[string]owner{}
-	add := func(o owner, columns []string) {
+	// An index in another order, or by other operators, is another one.
+	keyOf := func(name string, options []string, i int) string {
+		if i < len(options) && options[i] != "" {
+			name += "\x02" + strings.ToLower(options[i])
+		}
+		return "\x01" + name
+	}
+	add := func(o owner, columns, options []string) {
 		if o.name == "" {
 			shown := columns
 			if len(shown) > maxIndexed { // every finding about it carries the name
@@ -512,7 +519,7 @@ func (j *judge) repeated(t *judged) {
 		}
 		names, key := j.folded(columns), ""
 		for n := 1; n <= min(len(names), maxIndexed) && names[n-1] != ""; n++ {
-			key += "\x01" + names[n-1]
+			key += keyOf(names[n-1], options, n-1)
 			into := longer
 			if n == len(names) {
 				into = same
@@ -523,18 +530,21 @@ func (j *judge) repeated(t *judged) {
 		}
 	}
 	if len(t.Key) > 0 {
-		add(owner{index: -1, stays: true}, t.Key)
+		add(owner{index: -1, stays: true}, t.Key, nil)
 	}
 	for i, x := range t.Indexes {
 		if ordinary(x) {
-			add(owner{x.Name, i, !idle(x)}, x.Columns)
+			add(owner{x.Name, i, !idle(x)}, x.Columns, x.Options)
 		}
 	}
 	for i, x := range t.Indexes {
 		if !idle(x) {
 			continue
 		}
-		key := "\x01" + strings.Join(j.folded(x.Columns), "\x01")
+		key := ""
+		for i, name := range j.folded(x.Columns) {
+			key += keyOf(name, x.Options, i)
+		}
 		by, ok := longer[key]
 		if !ok {
 			if by, ok = same[key]; !ok || by.index == i {

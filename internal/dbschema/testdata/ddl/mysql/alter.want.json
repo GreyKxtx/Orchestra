@@ -21,6 +21,6 @@
   ],
   "indexes": [
    {"columns": ["a_id", "id"], "unique": true, "implicit": true, "at": {"file": "alter.sql", "line": 15}},
-   {"name": "by_a", "method": "btree", "columns": ["a_id"], "at": {"file": "alter.sql", "line": 16}}
+   {"name": "by_a", "method": "btree", "columns": ["a_id"], "options": ["DESC"], "at": {"file": "alter.sql", "line": 16}}
   ]}
 ]

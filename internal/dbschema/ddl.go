@@ -22,6 +22,7 @@ type schemaState struct {
 	level  int                        // of DO blocks in one another
 	work   int                        // see spend
 	gaveUp bool                       // see giveUp
+	loose  bool                       // the order of the statements is not known, see unordered
 	making string                     // the table whose list is being read: a link may name it already
 
 	session
@@ -461,6 +462,7 @@ func (s *schemaState) createTable(c *cursor, temp, replace bool) {
 		opts.withoutRowid = opts.withoutRowid || o.see("WITHOUT", "ROWID")
 		opts.strict = opts.strict || o.see("STRICT")
 	}
+	t.WithoutRowid = opts.withoutRowid
 	// Made a second time it is read all the same, to be compared: its rules
 	// must not mix with those of the first.
 	key := s.fold(t.Name)
@@ -513,7 +515,7 @@ func (s *schemaState) sameTable(a, b *Table) bool {
 		}
 		return out
 	}
-	return a.Virtual == b.Virtual && slices.EqualFunc(a.Key, b.Key, same) &&
+	return a.Virtual == b.Virtual && a.WithoutRowid == b.WithoutRowid && slices.EqualFunc(a.Key, b.Key, same) &&
 		slices.EqualFunc(a.Columns, b.Columns, func(a, b Column) bool {
 			return same(a.Name, b.Name) && tight(a.Type) == tight(b.Type) && a.NotNull == b.NotNull && a.Generated == b.Generated &&
 				(a.Default == nil) == (b.Default == nil) && (a.Default == nil || *a.Default == *b.Default)

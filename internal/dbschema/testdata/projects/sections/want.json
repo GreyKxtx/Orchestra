@@ -1,0 +1,219 @@
+[
+ {
+  "id": "migrations",
+  "name": "database",
+  "from": "migrations",
+  "tool": "goose",
+  "dialect": "sqlite",
+  "sources": [
+   {
+    "file": "migrations/00001_notes.sql",
+    "line": 1
+   },
+   {
+    "file": "migrations/00002_tags.sql",
+    "line": 1
+   }
+  ],
+  "tables": [
+   {
+    "name": "notes",
+    "columns": [
+     {
+      "name": "id",
+      "type": "INTEGER",
+      "at": {
+       "file": "migrations/00001_notes.sql",
+       "line": 3
+      }
+     },
+     {
+      "name": "body",
+      "type": "TEXT",
+      "not_null": true,
+      "default": "''",
+      "at": {
+       "file": "migrations/00001_notes.sql",
+       "line": 4
+      }
+     },
+     {
+      "name": "pinned",
+      "type": "INTEGER",
+      "not_null": true,
+      "default": "0",
+      "at": {
+       "file": "migrations/00002_tags.sql",
+       "line": 3
+      }
+     }
+    ],
+    "key": [
+     "id"
+    ],
+    "whole": true,
+    "at": {
+     "file": "migrations/00001_notes.sql",
+     "line": 2
+    }
+   },
+   {
+    "name": "tags",
+    "columns": [
+     {
+      "name": "note_id",
+      "type": "INTEGER",
+      "not_null": true,
+      "at": {
+       "file": "migrations/00002_tags.sql",
+       "line": 2
+      }
+     },
+     {
+      "name": "tag",
+      "type": "TEXT",
+      "not_null": true,
+      "at": {
+       "file": "migrations/00002_tags.sql",
+       "line": 2
+      }
+     }
+    ],
+    "links": [
+     {
+      "columns": [
+       "note_id"
+      ],
+      "table": "notes",
+      "to": [
+       "id"
+      ],
+      "at": {
+       "file": "migrations/00002_tags.sql",
+       "line": 2
+      }
+     }
+    ],
+    "whole": true,
+    "at": {
+     "file": "migrations/00002_tags.sql",
+     "line": 2
+    }
+   }
+  ],
+  "migrations": [
+   {
+    "version": "00001",
+    "name": "notes",
+    "up": {
+     "file": "migrations/00001_notes.sql",
+     "line": 2
+    },
+    "down": {
+     "file": "migrations/00001_notes.sql",
+     "line": 14
+    }
+   },
+   {
+    "version": "00002",
+    "name": "tags",
+    "up": {
+     "file": "migrations/00002_tags.sql",
+     "line": 2
+    },
+    "down": {
+     "file": "migrations/00002_tags.sql",
+     "line": 6
+    }
+   }
+  ],
+  "by_hand": [
+   {
+    "table": "notes",
+    "reason": "mention",
+    "at": {
+     "file": "migrations/00001_notes.sql",
+     "line": 8
+    }
+   },
+   {
+    "table": "notes",
+    "reason": "mention",
+    "at": {
+     "file": "migrations/00001_notes.sql",
+     "line": 9
+    }
+   },
+   {
+    "table": "notes",
+    "column": "body",
+    "reason": "mention",
+    "at": {
+     "file": "migrations/00001_notes.sql",
+     "line": 9
+    }
+   },
+   {
+    "table": "notes",
+    "column": "body",
+    "reason": "mention",
+    "at": {
+     "file": "migrations/00001_notes.sql",
+     "line": 9
+    }
+   },
+   {
+    "table": "notes",
+    "column": "id",
+    "reason": "mention",
+    "at": {
+     "file": "migrations/00001_notes.sql",
+     "line": 9
+    }
+   },
+   {
+    "table": "notes",
+    "column": "id",
+    "reason": "mention",
+    "at": {
+     "file": "migrations/00001_notes.sql",
+     "line": 9
+    }
+   }
+  ],
+  "version": "e67d1ed4557db777d9e46b0c1c365e2c982e140f12980009a40b22d99b7569fb",
+  "queries": [
+   {
+    "At": {
+     "file": "queries/notes.sql",
+     "line": 2
+    },
+    "Func": "ListNotes",
+    "Whole": true,
+    "Uses": [
+     "read notes.id :2",
+     "read notes.body :2",
+     "read notes. :2",
+     "lookup notes.pinned :2"
+    ]
+   },
+   {
+    "At": {
+     "file": "queries/notes.sql",
+     "line": 5
+    },
+    "Func": "AddTag",
+    "Whole": true,
+    "Uses": [
+     "write tags. :5",
+     "write tags.note_id :5",
+     "write tags.tag :5"
+    ],
+    "Missing": [
+     " tags.color :5"
+    ]
+   }
+  ],
+  "whole": true
+ }
+]

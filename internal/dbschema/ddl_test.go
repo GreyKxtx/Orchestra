@@ -1167,7 +1167,7 @@ func TestDDL_NewFile(t *testing.T) {
 		tables        []string
 	}{
 		{"the path", Postgres, []string{"SET search_path = app; CREATE TABLE a (id int)", "CREATE TABLE b (id int)"}, []string{"app.a", "b"}},
-		{"a transaction", Postgres, []string{"BEGIN; CREATE TABLE a (id int)", "ROLLBACK; CREATE TABLE b (id int)"}, []string{"a", "b"}},
+		{"a transaction", Postgres, []string{"CREATE TABLE a (id int); BEGIN", "ROLLBACK; CREATE TABLE b (id int)"}, []string{"a", "b"}},
 		{"a temporary table", Postgres, []string{"CREATE TABLE a (id int); CREATE TEMP TABLE a (id int)", "DROP TABLE a; CREATE TABLE b (id int)"}, []string{"b"}},
 		{"the home database", MySQL, []string{"USE shop; CREATE TABLE a (id int); USE other; CREATE TABLE a (id int)", "CREATE TABLE b (id int)", "USE shop; CREATE TABLE c (id int); CREATE TABLE shop.d (id int)"}, []string{"a", "other.a", "b", "c", "d"}},
 		{"a database without tables", MySQL, []string{"USE mysql; CREATE USER x", "USE shop; CREATE TABLE a (id int)"}, []string{"a"}},
@@ -1178,5 +1178,24 @@ func TestDDL_NewFile(t *testing.T) {
 	}
 	if s := read(SQLite, "PRAGMA legacy_alter_table = ON", ""); s.legacyRename {
 		t.Error("a PRAGMA is of its session")
+	}
+}
+
+// What stands after a field of an index stays with the field.
+func TestDDL_OptionsOfAnIndex(t *testing.T) {
+	const table = "CREATE TABLE t (a text, b text, c text);"
+	for _, c := range []struct{ dialect, sql, want string }{
+		{Postgres, "CREATE INDEX i ON t (a ASC, b)", `["a" "b"] []`},
+		{Postgres, "CREATE INDEX i ON t (a text_pattern_ops, lower(b), c DESC)", `["a" "" "c"] ["text_pattern_ops" "" "DESC"]`},
+		{Postgres, `CREATE INDEX i ON t (a COLLATE "C") INCLUDE (b) WHERE c > 1`, `["a"] ["COLLATE \"C\" INCLUDE (b)"]`},
+		{SQLite, "CREATE INDEX i ON t ((a) DESC)", `["a"] ["DESC"]`},
+		{MySQL, "CREATE INDEX i ON t (a, b(10), c DESC); ALTER TABLE t DROP COLUMN a", `["b" "c"] ["(10)" "DESC"]`},
+		{MySQL, "CREATE INDEX i ON t (a, b(10), c); ALTER TABLE t DROP COLUMN b", `["a" "c"] []`},
+		{MySQL, "ALTER TABLE t ADD UNIQUE KEY i (a(5), b)", `["a" "b"] ["(5)" ""]`},
+	} {
+		x := readDDL(t, "a.sql", table+c.sql, c.dialect).tables[0].Indexes[0]
+		if got := fmt.Sprintf("%q %q", x.Columns, x.Options); got != c.want {
+			t.Errorf("%s: %s, want %s", c.sql, got, c.want)
+		}
 	}
 }

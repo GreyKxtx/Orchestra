@@ -34,11 +34,21 @@ const maxPath = 16
 // transaction left open, temporary tables and PRAGMA end with the one before;
 // which database is home does not.
 func (s *schemaState) newFile() {
+	s.endFile()
 	s.session = session{home: s.home}
 	s.legacyRename = false
 	s.spend(len(s.aside))
 	s.aside = slices.DeleteFunc(s.aside, func(a aside) bool { return a.kind == "temp" })
 	s.asides = nil
+}
+
+// endFile is to be called after the last one. A file that ends inside a
+// transaction does not say whether what it did there is kept.
+func (s *schemaState) endFile() {
+	if s.tx.open {
+		s.undone()
+		s.tx = transaction{}
+	}
 }
 
 func (s *schemaState) begin() {

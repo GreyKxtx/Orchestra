@@ -1,0 +1,292 @@
+[
+ {
+  "id": "billing/migrations",
+  "name": "billing",
+  "from": "migrations",
+  "tool": "migrate",
+  "dialect": "postgres",
+  "sources": [
+   {
+    "file": "billing/migrations/001_invoices.down.sql",
+    "line": 1
+   },
+   {
+    "file": "billing/migrations/001_invoices.up.sql",
+    "line": 1
+   }
+  ],
+  "tables": [
+   {
+    "name": "invoices",
+    "columns": [
+     {
+      "name": "id",
+      "type": "uuid",
+      "not_null": true,
+      "at": {
+       "file": "billing/migrations/001_invoices.up.sql",
+       "line": 1
+      }
+     },
+     {
+      "name": "total",
+      "type": "numeric",
+      "not_null": true,
+      "at": {
+       "file": "billing/migrations/001_invoices.up.sql",
+       "line": 1
+      }
+     }
+    ],
+    "key": [
+     "id"
+    ],
+    "indexes": [
+     {
+      "columns": [
+       "id"
+      ],
+      "unique": true,
+      "implicit": true,
+      "at": {
+       "file": "billing/migrations/001_invoices.up.sql",
+       "line": 1
+      }
+     }
+    ],
+    "whole": true,
+    "at": {
+     "file": "billing/migrations/001_invoices.up.sql",
+     "line": 1
+    }
+   },
+   {
+    "name": "settings",
+    "columns": [
+     {
+      "name": "name",
+      "type": "text",
+      "not_null": true,
+      "at": {
+       "file": "billing/migrations/001_invoices.up.sql",
+       "line": 2
+      }
+     },
+     {
+      "name": "value",
+      "type": "jsonb",
+      "at": {
+       "file": "billing/migrations/001_invoices.up.sql",
+       "line": 2
+      }
+     }
+    ],
+    "key": [
+     "name"
+    ],
+    "indexes": [
+     {
+      "columns": [
+       "name"
+      ],
+      "unique": true,
+      "implicit": true,
+      "at": {
+       "file": "billing/migrations/001_invoices.up.sql",
+       "line": 2
+      }
+     }
+    ],
+    "whole": true,
+    "at": {
+     "file": "billing/migrations/001_invoices.up.sql",
+     "line": 2
+    }
+   }
+  ],
+  "migrations": [
+   {
+    "version": "001",
+    "name": "invoices",
+    "up": {
+     "file": "billing/migrations/001_invoices.up.sql",
+     "line": 1
+    },
+    "down": {
+     "file": "billing/migrations/001_invoices.down.sql",
+     "line": 1
+    }
+   }
+  ],
+  "by_hand": [
+   {
+    "table": "settings",
+    "reason": "ambiguous",
+    "at": {
+     "file": "shop/shop.go",
+     "line": 6
+    }
+   }
+  ],
+  "version": "497be9d4e623def95463bddd8c0b40ab6dbff173b8afbc684c6fd27758f4b8d7",
+  "queries": [
+   {
+    "At": {
+     "file": "shop/shop.go",
+     "line": 5
+    },
+    "Whole": true,
+    "Uses": [
+     "read invoices.total :5",
+     "read invoices. :5"
+    ]
+   }
+  ],
+  "whole": true
+ },
+ {
+  "id": "shop/migrations",
+  "name": "shop",
+  "from": "migrations",
+  "tool": "migrate",
+  "dialect": "postgres",
+  "sources": [
+   {
+    "file": "shop/migrations/001_goods.down.sql",
+    "line": 1
+   },
+   {
+    "file": "shop/migrations/001_goods.up.sql",
+    "line": 1
+   }
+  ],
+  "tables": [
+   {
+    "name": "goods",
+    "columns": [
+     {
+      "name": "id",
+      "type": "uuid",
+      "not_null": true,
+      "at": {
+       "file": "shop/migrations/001_goods.up.sql",
+       "line": 1
+      }
+     },
+     {
+      "name": "title",
+      "type": "text",
+      "not_null": true,
+      "at": {
+       "file": "shop/migrations/001_goods.up.sql",
+       "line": 1
+      }
+     }
+    ],
+    "key": [
+     "id"
+    ],
+    "indexes": [
+     {
+      "columns": [
+       "id"
+      ],
+      "unique": true,
+      "implicit": true,
+      "at": {
+       "file": "shop/migrations/001_goods.up.sql",
+       "line": 1
+      }
+     }
+    ],
+    "whole": true,
+    "at": {
+     "file": "shop/migrations/001_goods.up.sql",
+     "line": 1
+    }
+   },
+   {
+    "name": "settings",
+    "columns": [
+     {
+      "name": "name",
+      "type": "text",
+      "not_null": true,
+      "at": {
+       "file": "shop/migrations/001_goods.up.sql",
+       "line": 2
+      }
+     },
+     {
+      "name": "value",
+      "type": "jsonb",
+      "at": {
+       "file": "shop/migrations/001_goods.up.sql",
+       "line": 2
+      }
+     }
+    ],
+    "key": [
+     "name"
+    ],
+    "indexes": [
+     {
+      "columns": [
+       "name"
+      ],
+      "unique": true,
+      "implicit": true,
+      "at": {
+       "file": "shop/migrations/001_goods.up.sql",
+       "line": 2
+      }
+     }
+    ],
+    "whole": true,
+    "at": {
+     "file": "shop/migrations/001_goods.up.sql",
+     "line": 2
+    }
+   }
+  ],
+  "migrations": [
+   {
+    "version": "001",
+    "name": "goods",
+    "up": {
+     "file": "shop/migrations/001_goods.up.sql",
+     "line": 1
+    },
+    "down": {
+     "file": "shop/migrations/001_goods.down.sql",
+     "line": 1
+    }
+   }
+  ],
+  "by_hand": [
+   {
+    "table": "settings",
+    "reason": "ambiguous",
+    "at": {
+     "file": "shop/shop.go",
+     "line": 6
+    }
+   }
+  ],
+  "version": "c1795af4b85044e79b4d0b2124da3f2371a814162a7550ae0364a730011ef43d",
+  "queries": [
+   {
+    "At": {
+     "file": "shop/shop.go",
+     "line": 4
+    },
+    "Whole": true,
+    "Uses": [
+     "read goods.title :4",
+     "read goods. :4"
+    ]
+   }
+  ],
+  "whole": true
+ }
+]

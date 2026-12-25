@@ -6,6 +6,12 @@ import (
 )
 
 func (s *schemaState) alter(c *cursor) {
+	if s.loose && !c.see("TABLE") && !c.see("FOREIGN") {
+		if c.see("SCHEMA") {
+			s.partial(WhyUnknownStatement)
+		}
+		return // an index is there under one name or the other
+	}
 	switch {
 	case c.take("TABLE"), c.take("FOREIGN", "TABLE"):
 		s.alterTable(c)
@@ -63,6 +69,12 @@ func (s *schemaState) alterTable(c *cursor) {
 func (s *schemaState) action(t *Table, c *cursor) {
 	s.touch(t.Name)
 	switch {
+	case s.loose && !c.see("ADD") && (!c.peek().in(harmlessActions) || c.see("SET", "SCHEMA")):
+		// It may run before what the other texts do, or after.
+		t.partial(WhyUnknownStatement)
+		if c.take("RENAME", "TO") || c.take("RENAME", "AS") {
+			s.mayBecome(c)
+		}
 	case c.take("ADD"):
 		s.addAction(t, c)
 	case c.take("DROP"):
@@ -248,7 +260,20 @@ func (s *schemaState) redefine(t *Table, old string, d columnDef) {
 	}
 }
 
+// mayBecome says of a table that another one may be renamed to that it may be
+// the other.
+func (s *schemaState) mayBecome(c *cursor) {
+	if to, ok := s.name(c); ok {
+		if other := s.table(to.text); other != nil {
+			other.partial(WhyUnknownStatement)
+		}
+	}
+}
+
 func (s *schemaState) drop(c *cursor) {
+	if s.loose {
+		return // it may stand in the way back, or before the table is made
+	}
 	c.take("TEMPORARY")
 	switch {
 	case c.take("TABLE"), c.take("FOREIGN", "TABLE"):
@@ -642,6 +667,7 @@ func (s *schemaState) dropColumn(t *Table, i int, cascade bool) {
 		t.Key = without(t.Key, name)
 		for x := range s.steps(len(t.Indexes)) {
 			if s.holds(t.Indexes[x].Columns, name) {
+				t.Indexes[x].Options = optionsWithout(t.Indexes[x], name)
 				t.Indexes[x].Columns = without(t.Indexes[x].Columns, name)
 			}
 		}
@@ -725,10 +751,29 @@ func without(list []string, name string) []string {
 	return out
 }
 
+// optionsWithout is Index.Options when the index loses a field.
+func optionsWithout(x Index, name string) []string {
+	var out []string
+	n := 0
+	for i, c := range x.Columns {
+		if c != name {
+			if n++; i < len(x.Options) {
+				out = withOption(out, n, x.Options[i])
+			}
+		}
+	}
+	return out
+}
+
 func (s *schemaState) renameStatement(c *cursor) {
 	old, ok := s.name(c)
 	if !ok || !c.take("TO") {
 		s.partial(WhyUnknownStatement)
+		return
+	}
+	if t := s.table(old.text); s.loose && t != nil {
+		t.partial(WhyUnknownStatement)
+		s.mayBecome(c)
 		return
 	}
 	to, ok := s.name(c)

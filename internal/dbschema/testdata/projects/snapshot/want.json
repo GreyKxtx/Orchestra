@@ -1,0 +1,168 @@
+[
+ {
+  "id": "migrations",
+  "name": "database",
+  "from": "migrations",
+  "tool": "numbered",
+  "dialect": "mysql",
+  "sources": [
+   {
+    "file": "migrations/1_init.sql",
+    "line": 1
+   },
+   {
+    "file": "migrations/2_transfers.sql",
+    "line": 1
+   }
+  ],
+  "tables": [
+   {
+    "name": "accounts",
+    "columns": [
+     {
+      "name": "id",
+      "type": "int unsigned",
+      "not_null": true,
+      "at": {
+       "file": "migrations/1_init.sql",
+       "line": 2
+      }
+     },
+     {
+      "name": "owner",
+      "type": "varchar(100)",
+      "not_null": true,
+      "at": {
+       "file": "migrations/1_init.sql",
+       "line": 3
+      }
+     }
+    ],
+    "key": [
+     "id"
+    ],
+    "indexes": [
+     {
+      "columns": [
+       "id"
+      ],
+      "unique": true,
+      "implicit": true,
+      "at": {
+       "file": "migrations/1_init.sql",
+       "line": 4
+      }
+     }
+    ],
+    "whole": true,
+    "at": {
+     "file": "migrations/1_init.sql",
+     "line": 1
+    }
+   },
+   {
+    "name": "transfers",
+    "columns": [
+     {
+      "name": "id",
+      "type": "int",
+      "not_null": true,
+      "at": {
+       "file": "migrations/2_transfers.sql",
+       "line": 2
+      }
+     },
+     {
+      "name": "account_id",
+      "type": "int unsigned",
+      "not_null": true,
+      "at": {
+       "file": "migrations/2_transfers.sql",
+       "line": 3
+      }
+     },
+     {
+      "name": "amount",
+      "type": "decimal(10, 2)",
+      "not_null": true,
+      "at": {
+       "file": "migrations/2_transfers.sql",
+       "line": 4
+      }
+     }
+    ],
+    "key": [
+     "id"
+    ],
+    "links": [
+     {
+      "columns": [
+       "account_id"
+      ],
+      "table": "accounts",
+      "to": [
+       "id"
+      ],
+      "at": {
+       "file": "migrations/2_transfers.sql",
+       "line": 5
+      }
+     }
+    ],
+    "indexes": [
+     {
+      "columns": [
+       "id"
+      ],
+      "unique": true,
+      "implicit": true,
+      "at": {
+       "file": "migrations/2_transfers.sql",
+       "line": 2
+      }
+     }
+    ],
+    "whole": true,
+    "at": {
+     "file": "migrations/2_transfers.sql",
+     "line": 1
+    }
+   }
+  ],
+  "migrations": [
+   {
+    "version": "1",
+    "name": "init",
+    "up": {
+     "file": "migrations/1_init.sql",
+     "line": 1
+    }
+   },
+   {
+    "version": "2",
+    "name": "transfers",
+    "up": {
+     "file": "migrations/2_transfers.sql",
+     "line": 1
+    }
+   }
+  ],
+  "version": "9c9d51eccd8cd08edb9c2eadd5cce0f01d068d56fade248aa0dc8892f9bb37d0",
+  "queries": [
+   {
+    "At": {
+     "file": "bank/bank.go",
+     "line": 11
+    },
+    "Func": "owner",
+    "Whole": true,
+    "Uses": [
+     "read accounts.owner :11",
+     "read accounts. :11",
+     "lookup accounts.id :11"
+    ]
+   }
+  ],
+  "whole": true
+ }
+]

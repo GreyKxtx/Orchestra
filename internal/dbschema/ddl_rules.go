@@ -90,7 +90,7 @@ func (s *schemaState) rule(t *Table, c *cursor, start int, name string, opts tab
 		if c.take("USING", "INDEX") {
 			return s.ruleOfIndex(t, nameOf(s.dialect, c.next()), name, keyRule)
 		}
-		columns := s.ruleColumns(t, c)
+		columns, _ := s.ruleColumns(t, c)
 		return func(at Place) { s.addKey(t, columns, name, at, false, opts) }
 	case c.take("UNIQUE"):
 		if c.take("USING", "INDEX") {
@@ -105,13 +105,15 @@ func (s *schemaState) rule(t *Table, c *cursor, start int, name string, opts tab
 			declared = true
 			name = nameOf(s.dialect, c.next())
 		}
-		columns := s.ruleColumns(t, c)
+		columns, options := s.ruleColumns(t, c)
 		if declared {
-			return func(at Place) { s.addIndex(t, Index{Name: name, Columns: columns, Unique: true, At: at}) }
+			return func(at Place) {
+				s.addIndex(t, Index{Name: name, Columns: columns, Options: options, Unique: true, At: at})
+			}
 		}
 		return func(at Place) { s.addUnique(t, columns, name, at) }
 	case c.take("FOREIGN", "KEY"):
-		columns := s.ruleColumns(t, c)
+		columns, _ := s.ruleColumns(t, c)
 		if !c.take("REFERENCES") {
 			t.partial(WhyUnknownStatement)
 			return nil
@@ -156,14 +158,14 @@ func (s *schemaState) rule(t *Table, c *cursor, start int, name string, opts tab
 		if isName(c.peek()) && !c.see("USING") {
 			name = nameOf(s.dialect, c.next())
 		}
-		columns := s.ruleColumns(t, c)
-		return func(at Place) { s.addIndex(t, Index{Name: name, Columns: columns, At: at}) }
+		columns, options := s.ruleColumns(t, c)
+		return func(at Place) { s.addIndex(t, Index{Name: name, Columns: columns, Options: options, At: at}) }
 	}
 	return nil
 }
 
 // ruleColumns reads the fields a rule is about: (a, b(10), c DESC).
-func (s *schemaState) ruleColumns(t *Table, c *cursor) []string {
+func (s *schemaState) ruleColumns(t *Table, c *cursor) (columns, options []string) {
 	for !c.done() && c.peek().text != "(" { // MySQL: a name of the index, USING BTREE
 		c.next()
 	}
@@ -171,8 +173,8 @@ func (s *schemaState) ruleColumns(t *Table, c *cursor) []string {
 	return s.indexColumns(t, list)
 }
 
-func (s *schemaState) indexColumns(t *Table, list []token) []string {
-	columns := []string{}
+func (s *schemaState) indexColumns(t *Table, list []token) (columns, options []string) {
+	columns = []string{}
 	for _, item := range splitCommas(list) {
 		if s.tired() {
 			t.partial(WhyTooLarge)
@@ -183,8 +185,35 @@ func (s *schemaState) indexColumns(t *Table, list []token) []string {
 			name = col.Name
 		}
 		columns = append(columns, name)
+		if name != "" {
+			options = withOption(options, len(columns), optionOf(item))
+		}
 	}
-	return columns
+	return columns, options
+}
+
+// withOption puts what is written after the field before the place n into the
+// list of an index, which is made only when there is anything to keep.
+func withOption(options []string, n int, option string) []string {
+	if option == "" && options == nil {
+		return nil
+	}
+	for len(options) < n {
+		options = append(options, "")
+	}
+	options[n-1] = strings.TrimSpace(options[n-1] + " " + option)
+	return options
+}
+
+// optionOf is what stands after a field of an index. ASC is how it is anyway.
+func optionOf(item []token) string {
+	c := &cursor{toks: item}
+	if inner, ok := c.group(); ok && c.done() {
+		return optionOf(inner)
+	} else if !ok {
+		c.next()
+	}
+	return textOf(slices.DeleteFunc(slices.Clone(c.rest()), func(t token) bool { return t.is("ASC") }))
 }
 
 var expressionWords = wordSet("IS IN LIKE ILIKE GLOB NOT AND OR BETWEEN WHEN DIV MOD ISNULL NOTNULL REGEXP AT")
@@ -553,12 +582,18 @@ func (s *schemaState) createIndex(c *cursor) {
 		t.partial(WhyUnclosed)
 	}
 	from := c.i
-	x.Columns = s.ruleColumns(t, c)
+	x.Columns, x.Options = s.ruleColumns(t, c)
 	about := []token{}
 	if slices.Contains(x.Columns, "") {
 		about = append(about, c.toks[from:c.i]...)
 	}
 	for !c.done() {
+		if c.take("INCLUDE") {
+			from := c.i
+			c.group()
+			x.Options = withOption(x.Options, len(x.Columns), "INCLUDE "+textOf(c.toks[from:c.i]))
+			continue
+		}
 		if c.take("WHERE") {
 			about = append(about, c.toks[c.i:]...)
 			x.Partial = true
