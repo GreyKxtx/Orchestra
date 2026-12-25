@@ -25,6 +25,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **The model sees the same list** through the `project_check` tool.
 - **The code graph follows imports in TypeScript, JavaScript and Python**, not in Go alone.
 
+### Changed — the project document reaches every agent, once (2026-12)
+
+- **`ORCHESTRA.md` has a share of the request of its own**: up to 1,500 tokens, whatever `memory.inject_kb` and `memory.mode` say. The start of each of its six topics reaches the model; a cut one names the file. The same goes for `AGENTS.md`, `CLAUDE.md` and `.cursorrules` read in its place.
+- **It is sent once.** The first file an agent read used to bring the document a second time. An agent without memory gets it with that first read, also when its task names a file with `@`: then it used to get neither the document nor the rules of the folder.
+- **An `ORCHESTRA.md` with empty topics hides nothing.** The `CLAUDE.md` beside it is read as before.
+- **Your own rules** (`~/.orchestra/ORCHESTRA.md`, `ORCHESTRA.local.md`) share the part they had; each is promised half. A long `ORCHESTRA.local.md` is cut sooner than before. They follow the document now, and yours say that the project's come first where they differ.
+
 ### Fixed — workspace trust, API keys and what a command may do (2026-12)
 
 - **A cloned repository cannot trust itself.** `orchestra init` vouches only for the config it writes, not for an `.mcp.json` or `.orchestra.local.yml` that was already there; saving a setting vouches for that change alone, not for what a pull or an agent put on disk meanwhile; a YAML key that is not text is an error instead of a way past the check.

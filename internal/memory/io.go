@@ -20,8 +20,8 @@ import (
 var FallbackNames = append([]string(nil), orchestraFallbackNames...)
 
 // FindProjectInstructions returns the content and filename of the first
-// existing, non-empty candidate among FallbackNames in dir, or ("", "")
-// when none exist.
+// candidate among FallbackNames in dir that has something to say, or ("", "")
+// when none has: an empty project document does not hide the next file.
 func FindProjectInstructions(dir string) (content, name string) {
 	return readOrchestraFile(dir, dir)
 }
@@ -44,15 +44,7 @@ const localOrchestraFile = "ORCHESTRA.local.md"
 // dir may be a subfolder: the files in dir, and what they @import, are read
 // only if they resolve inside it.
 func readOrchestraFile(dir, root string) (content, name string) {
-	for _, n := range orchestraFallbackNames {
-		data, err := fsutil.ReadInWorkspace(root, filepath.Join(dir, n))
-		if err != nil {
-			continue
-		}
-		raw := strings.TrimSpace(string(data))
-		if raw == "" {
-			continue
-		}
+	if raw, n := teamFile(dir, root); raw != "" {
 		return appendLocalOrchestra(dir, root, expandImports(raw, dir, root)), n
 	}
 	// No team file at all — a personal ORCHESTRA.local.md still counts as
@@ -71,7 +63,7 @@ func readLocalOrchestra(dir, root string) string {
 	if err != nil {
 		return ""
 	}
-	raw := strings.TrimSpace(string(data))
+	raw := trimInstructions(string(data))
 	if raw == "" {
 		return ""
 	}
@@ -122,7 +114,7 @@ func (s *Store) readLayerRaw(layer string) string {
 		if err != nil {
 			return ""
 		}
-		raw := strings.TrimSpace(string(data))
+		raw := trimInstructions(string(data))
 		if raw == "" {
 			return ""
 		}
@@ -279,7 +271,7 @@ func (s *Store) Read(layer, path string, maxBytes int) ReadResult {
 		return ReadResult{Layer: layerGlobal, Path: "~/.orchestra/memory.md", Content: raw}
 	case "all":
 		// The escape hatch hybrid points the model at: always every layer.
-		return ReadResult{Content: s.tieredInject(maxBytes, fullScope()), Truncated: true}
+		return ReadResult{Content: s.tieredInject(maxBytes, injectScope{global: true, repoFiles: true, project: true}), Truncated: true}
 	default:
 		return ReadResult{Content: fmt.Sprintf("unknown layer %q (want orchestra-user|orchestra|session|repo|lessons|global|all)", layer)}
 	}

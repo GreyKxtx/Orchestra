@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"strings"
 
 	"github.com/orchestra/orchestra/patch/fsutil"
 )
@@ -77,7 +76,7 @@ func expandImportsDepth(content, dir, root, boundary string, depth int, stack []
 		if err != nil {
 			return match + " (import error: cannot read the file)"
 		}
-		expanded := expandImportsDepth(strings.TrimSpace(string(data)), filepath.Dir(abs), root, boundary, depth+1, append(stack, abs))
+		expanded := expandImportsDepth(trimInstructions(string(data)), filepath.Dir(abs), root, boundary, depth+1, append(stack, abs))
 		return prefix + expanded
 	})
 }

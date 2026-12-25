@@ -153,7 +153,22 @@ func (a *Agent) beginTurn(ctx context.Context, userQuery string) {
 	// Once per Run, not per step: discoverInstructions dedupes by directory for
 	// the life of the runner, so recomputing it on step 2 returns nothing and
 	// the rules would drop out of the prompt mid-turn.
-	a.queryInstructions = a.tools.InstructionsForQuery(ctx, userQuery)
+	//
+	// What the prompt opens with is recorded as given before that, or the walk
+	// up from the file would bring the project document a second time.
+	a.turnMemory = nil
+	if a.carriesMemory() {
+		if a.injectedMemory().ProjectDoc != "" {
+			a.tools.ProjectDocGiven(ctx)
+		}
+		a.tools.LocalInstructionsGiven(ctx)
+	}
+	// An agent whose prompt takes no instructions (buildSystemPromptParts) must
+	// not use them up here: it gets them with its first read.
+	a.queryInstructions = ""
+	if !a.opts.SkipMemoryInject {
+		a.queryInstructions = a.tools.InstructionsForQuery(ctx, userQuery)
+	}
 }
 
 // turnLoop is the state of one run's loop: the step counter, the circuit

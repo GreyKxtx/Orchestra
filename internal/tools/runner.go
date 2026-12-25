@@ -21,7 +21,6 @@ import (
 	"github.com/orchestra/orchestra/internal/permission"
 	"github.com/orchestra/orchestra/internal/tools/exec"
 	"github.com/orchestra/orchestra/internal/tools/fs"
-	"github.com/orchestra/orchestra/patch/fsutil"
 )
 
 // MCPCaller routes mcp:<server>:<tool> calls to the appropriate MCP server.
@@ -563,7 +562,8 @@ func (r *Runner) ForgetInstructionsOf(runID string) {
 	r.seenInstructionDirs.forgetRun(runID)
 }
 
-// discoverInstructions walks from dir up to workspaceRoot collecting ORCHESTRA.md files
+// discoverInstructions walks from dir up to workspaceRoot collecting ORCHESTRA.md files,
+// the project document last,
 // in directories this agent has not been given yet (the agent is the run and
 // task in ctx). Returns the combined text, or empty string if nothing new.
 func (r *Runner) discoverInstructions(ctx context.Context, dir string) string {
@@ -577,27 +577,16 @@ func (r *Runner) discoverInstructions(ctx context.Context, dir string) string {
 			break
 		}
 
-		if r.seenInstructionDirs.firstTime(who, dir) {
-			text, foundFile := r.memoryStoreAt(ctx).LazyOrchestraFile(dir)
-			if text != "" {
-				candidate := filepath.Join(dir, foundFile)
-				// LazyOrchestraFile walks up to the root itself, so for a
-				// directory with no file of its own it hands back an
-				// ancestor's text. This loop walks up too, so that text was
-				// injected twice — once under a label naming a file that does
-				// not exist ("Instructions from internal/api/ORCHESTRA.md") and
-				// once under its real name. Only the directory's own file
-				// belongs at this level, and one that leads out of the
-				// project was not the source of the text.
-				if _, readErr := fsutil.ReadInWorkspace(root, candidate); readErr == nil {
-					rel, _ := filepath.Rel(root, candidate)
-					parts = append(parts, "Instructions from "+filepath.ToSlash(rel)+":\n"+text)
-				}
-			}
-		}
-
 		if dir == root {
+			parts = append(parts, r.rootInstructions(ctx)...)
 			break
+		}
+		if r.seenInstructionDirs.firstTime(who, dir) {
+			// The folder's own file alone: this loop comes to the ones above.
+			if text, file := r.memoryStoreAt(ctx).FolderInstructions(dir); text != "" {
+				rel, _ := filepath.Rel(root, filepath.Join(dir, file))
+				parts = append(parts, "Instructions from "+filepath.ToSlash(rel)+":\n"+text)
+			}
 		}
 		parent := filepath.Dir(dir)
 		if parent == dir {

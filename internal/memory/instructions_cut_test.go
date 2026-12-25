@@ -30,7 +30,7 @@ func TestInject_KeepsTheStartOfTheInstructions(t *testing.T) {
 	root := t.TempDir()
 	writeFile(t, filepath.Join(root, "ORCHESTRA.md"), longInstructions())
 
-	content := injected(t, NewStore(root, "", DefaultConfig()).FormatInject(4096))
+	content := strings.TrimSuffix(NewStore(root, "", DefaultConfig()).Inject(4096).ProjectDoc, "\n</project>")
 
 	if !strings.Contains(content, "НАЧАЛО") || strings.Contains(content, "КОНЕЦ") {
 		t.Fatalf("the instructions must keep their start: %q ... %q", content[:60], content[len(content)-60:])
@@ -38,7 +38,7 @@ func TestInject_KeepsTheStartOfTheInstructions(t *testing.T) {
 	if !utf8.ValidString(content) {
 		t.Fatal("the cut split a letter")
 	}
-	if !strings.HasSuffix(content, "...(truncated)") {
+	if !strings.HasSuffix(content, "\n… ORCHESTRA.md") {
 		t.Fatalf("no mark at the end: %q", content[len(content)-60:])
 	}
 }
@@ -85,9 +85,10 @@ func TestInject_FullLayersStillStartAtTheStart(t *testing.T) {
 	cfg := DefaultConfig()
 	cfg.Mode = ModeEager
 	store := NewStore(root, "s1", cfg)
-	content := injected(t, store.FormatInject(4096))
+	block := store.FormatInject(4096)
+	content := injected(t, block)
 
-	if !strings.HasPrefix(content, "[user instructions]\nUSERSTART") || !strings.Contains(content, "НАЧАЛО") {
+	if !strings.HasPrefix(content, "[user instructions; where the project's differ, follow the project's]\nUSERSTART") || !strings.Contains(block, "<project>\nНАЧАЛО") {
 		t.Errorf("the start of the instructions is gone: %q", content[:200])
 	}
 	if len(content) > 4096 {

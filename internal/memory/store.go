@@ -24,6 +24,9 @@ const (
 	// Both used to be the same file, so the agent's own compaction could
 	// rewrite a human's standing instructions.
 	layerUserOrchestra = "orchestra-user"
+	// layerLocalOrchestra is ORCHESTRA.local.md in an inject report; memory_read
+	// gives it with the orchestra layer.
+	layerLocalOrchestra = "orchestra-local"
 )
 
 // LayerSummary describes one memory source for memory_read listing.

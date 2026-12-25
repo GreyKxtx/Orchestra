@@ -672,6 +672,8 @@ type Agent struct {
 	baseLogger *llm.Logger
 	// turnPrompt is this Run's system prompt parts (turnSystemPromptParts).
 	turnPrompt *systemPromptParts
+	// turnMemory is this Run's memory and project document (injectedMemory).
+	turnMemory *memory.Injected
 	// inboxCarry holds agency notes that did not fit in the last step's
 	// message; drainAgencyInbox delivers them first on the next.
 	inboxCarry []InboxMessage

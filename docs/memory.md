@@ -6,7 +6,7 @@ Orchestra memory is **file-based** and optimized for **small-context local LLMs*
 
 | Layer | Path | Purpose |
 |-------|------|---------|
-| **orchestra** | `ORCHESTRA.md` | Committable project rules (like CLAUDE.md) |
+| **orchestra** | `ORCHESTRA.md` | The project document (like CLAUDE.md), with a share of the request of its own |
 | **session** | `.orchestra/memory/sessions/<session_id>.md` | Facts for one chat session |
 | **repo** | `.orchestra/memory/*.md` | Durable agent notes (`agent.md` from `memory_write`) |
 | **lessons** | `.orchestra/memory/lessons/<dept>.md` | Episodic dept learning (L1 runtime + L2 `memory_write` scope=dept) |
@@ -17,7 +17,7 @@ Orchestra memory is **file-based** and optimized for **small-context local LLMs*
 ```yaml
 memory:
   inject_kb: 8          # eager <project_memory> cap (default 8)
-  lazy_kb: 4            # ORCHESTRA.md cap in fs.read reminders
+  lazy_kb: 4            # cap of a folder's ORCHESTRA.md in fs.read reminders
   mode: hybrid          # eager | lazy | hybrid (default hybrid)
   global_enabled: true
   session_enabled: true
@@ -25,12 +25,14 @@ memory:
 ```
 
 - **eager** — every layer, every agent step (best when context is tiny and memory is small).
-- **lazy** — minimal ORCHESTRA header + `memory_read` on demand.
+- **lazy** — the project document and your own rules; the rest with `memory_read` on demand.
 - **hybrid** (default) — ORCHESTRA + session + recent `agent.md` entries. The global layer and any `.orchestra/memory/*.md` beyond `agent.md` stay behind `memory_read`.
 
-Budget split: orchestra 35%, session 25%, repo 30%, global remainder — in hybrid the global share is folded into repo rather than wasted, so more recent `agent.md` entries fit. Entries are injected **recent-first**. `memory_read` layer `all` returns the full eager set whatever the mode, so nothing hybrid skips is unreachable.
+**The project document has its own share**, the same in every mode and whatever `inject_kb` says: up to 1 500 tokens (a token is three letters here), each of its six topics up to its own limit and from its start. It opens the memory part of the prompt. The Orchestra Lead gets "About" and "Commands", at most 400 tokens; a file without them gives its start. An agent gets the document once: in its prompt, or, if it has no memory (a worker), with the first file it reads. An `ORCHESTRA.md` of empty topics counts as none, and the next file of the chain is read; the marker and headings with nothing under them are not sent.
 
-**What is cut.** Instructions — `ORCHESTRA.md` (or the fallback read instead of it) and `~/.orchestra/ORCHESTRA.md` — keep their **start** and end with a `...(truncated)` mark, so put the rules that matter most at the top; `ORCHESTRA.local.md` is appended after the project's file and is therefore cut first. Session notes, the other `.orchestra/memory/*.md` files, lessons and `~/.orchestra/memory.md` keep their **end**, the newest part (lessons open with a note that older ones were left out, the global file ends with the mark). `agent.md` is chosen entry by entry in the prompt — by type, then newest first — and what does not fit is listed in a one-line index; read by its path it keeps its end. If the joined block is still over `inject_kb`, its end is cut, and the instructions stand first in it.
+Budget split of the rest (`inject_kb`): your own rules a third of 35% — `~/.orchestra/ORCHESTRA.md` and `ORCHESTRA.local.md` are promised half of it each and may use what the other leaves; what the document used to take is not given to the notes —, session 25%, repo 30%, global remainder — in hybrid the global share is folded into repo rather than wasted, so more recent `agent.md` entries fit. Entries are injected **recent-first**. `memory_read` layer `all` returns the full eager set whatever the mode, so nothing hybrid skips is unreachable.
+
+**What is cut.** Instructions — `ORCHESTRA.md` (or the fallback read instead of it) and `~/.orchestra/ORCHESTRA.md` — keep their **start**, so put the rules that matter most at the top. A cut topic of the document ends with a line that names the file, the other files with a `...(truncated)` mark. Session notes, the other `.orchestra/memory/*.md` files, lessons and `~/.orchestra/memory.md` keep their **end**, the newest part (lessons open with a note that older ones were left out, the global file ends with the mark). `agent.md` is chosen entry by entry in the prompt — by type, then newest first — and what does not fit is listed in a one-line index; read by its path it keeps its end. If the joined block is still over `inject_kb`, its end is cut, and your own rules stand first in it.
 
 **Project files stay in the project.** An instruction file (`ORCHESTRA.md`, its fallbacks, `ORCHESTRA.local.md`), a memory file, session notes, lessons (in `memory_search` too) and the `.orchestra/` records the model is given (playbooks, `decisions.md`, the scratchpads of `state.md` and `depts/`, `system.txt` overrides, agency notes, the docs manifest) are read only if they resolve inside the project root, symlinks and junctions followed. One that leads outside counts as absent — the next fallback name is used, and `/memory` does not show it. Memory is not written through such a link either, lock files and the lesson repeat counters included: `memory_write` and the lesson rule refuse, `/memory open` will not open it, and `orchestra init` neither creates `ORCHESTRA.md` through it nor appends to a `.gitignore` that leads outside. A gate that rests on such a record (the phase guards over `state.md`, the PRD, the contract epoch, the conventions, the docs manifest, the brief gate, `contract_freeze`, the playbook approvals) does not take it for a missing one: it refuses and names the file. The scratchpads and `decisions.md` are not appended to through such a link. A link to another file of the project works. Your own files in `~/.orchestra` are not limited this way.
 
@@ -81,10 +83,10 @@ Explore-first gate blocks `write`/`edit` for Worker, Orchestra Lead, and Dept Le
 
 ## Integration
 
-- System prompt: `Agent.buildSystemPrompt()` → `memory.Store.FormatInject()`
+- System prompt: `Agent.buildSystemPromptParts()` → `memory.Store.Inject()`: `ProjectDoc`, then `Block`
 - Orchestra Lead: `lessons.FormatLeadInject` (≤5 entries/dept, ~1000 tokens) + `playbooks.FormatLeadPlaybooksInject` (active dept or filename index, ~1000 tokens; combined ≤2000 tokens)
 - Workers: dept-scoped `<dept_lessons>` + `<dept_playbook>` at spawn (not the Lead catalog)
-- Lazy: `fs.read` → `Runner.discoverInstructions()` (capped ORCHESTRA.md)
+- Lazy: `fs.read` → `Runner.discoverInstructions()` (capped ORCHESTRA.md of the folders; the project document if the agent has not been given it)
 - Session: `Core.SessionMessage` sets `session_id` on runner + agent options; **ReplaceHistory** persists compaction
 - TUI: `/compact` → `session.compact`; `/memory` lists layers + pins
 

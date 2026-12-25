@@ -125,3 +125,12 @@ func TestForPrompt_OnlyTheTopicsAsked(t *testing.T) {
 		t.Errorf("%d letters", n)
 	}
 }
+
+func TestForPrompt_Whole(t *testing.T) {
+	long := strings.Repeat("слово ", 2000) + "КОНЕЦ"
+	d := Parse([]byte("before\n" + Marker + "\n\n## About\n\n## Code rules\n\n" + long + "\n\n## Decisions\n\n" + long + "\n"))
+	want := "before\n\n## Code rules\n" + long + "\n\n## Decisions\n" + long
+	if got := d.ForPrompt(PromptOptions{Whole: true}); got != want {
+		t.Errorf("%d letters of %d", len(got), len(want))
+	}
+}

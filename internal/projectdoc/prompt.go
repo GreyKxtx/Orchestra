@@ -1,6 +1,7 @@
 package projectdoc
 
 import (
+	"math"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -12,6 +13,7 @@ type PromptOptions struct {
 	MaxTokens int                 // 0: TotalLimit
 	Expand    func(string) string // puts in the files a text names with @; nil: none
 	File      string              // the file the mark of a cut names; "": FileName
+	Whole     bool                // nothing is cut, only the marker and bare headings go
 }
 
 // ForPrompt is the text the model reads: the topics in file order, each cut
@@ -25,6 +27,11 @@ func (d Document) ForPrompt(o PromptOptions) string {
 	max := o.MaxTokens
 	if max <= 0 {
 		max = TotalLimit
+	}
+	limit := func(t Topic) int { return t.Limit * runesPerToken }
+	if o.Whole {
+		max = math.MaxInt32
+		limit = func(Topic) int { return math.MaxInt32 }
 	}
 	file := o.File
 	if file == "" {
@@ -49,7 +56,7 @@ func (d Document) ForPrompt(o PromptOptions) string {
 			continue
 		}
 		topic, _ := TopicByID(p.topic)
-		s, cut := shorten(s, min(topic.Limit*runesPerToken, left))
+		s, cut := shorten(s, min(limit(topic), left))
 		left -= utf8.RuneCountInString(s)
 		_, title := heading(lineText(p.head))
 		sections[i] = join("\n", "## "+title, s, when(cut, cutMark))

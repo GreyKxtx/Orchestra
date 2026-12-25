@@ -49,26 +49,29 @@ func TestInject_UserInstructionsAreNotGatedByGlobalMemory(t *testing.T) {
 	}
 }
 
-// Project instructions are the more specific ones, so they sit closest to the
-// task: general first, specific last.
-func TestInject_ProjectInstructionsFollowUserInstructions(t *testing.T) {
+// The project document opens the memory, and the person's own rules, the local
+// file last, follow it: the document has a share of its own and changes less
+// often than what stands with the notes. That the project's rules override the
+// user's is said in words.
+func TestInject_PersonalRulesFollowTheProjectDocument(t *testing.T) {
 	home := t.TempDir()
 	setHome(t, home)
 	writeUserOrchestra(t, home, "USERRULE always answer in Russian\n")
 
 	root := t.TempDir()
 	writeFile(t, filepath.Join(root, "ORCHESTRA.md"), "PROJECTRULE this repo is Go\n")
+	writeFile(t, filepath.Join(root, "ORCHESTRA.local.md"), "LOCALRULE no emoji\n")
 
 	block := NewStore(root, "", DefaultConfig()).FormatInject(4096)
 
 	iUser := strings.Index(block, "USERRULE")
 	iProject := strings.Index(block, "PROJECTRULE")
-	if iUser < 0 || iProject < 0 {
-		t.Fatalf("one of the two instruction layers is missing:\n%s", block)
+	iLocal := strings.Index(block, "LOCALRULE")
+	if iUser < 0 || iProject < 0 || iLocal < 0 {
+		t.Fatalf("one of the three instruction layers is missing:\n%s", block)
 	}
-	if iUser > iProject {
-		t.Errorf("project instructions came before the user's; the more specific "+
-			"layer must sit closest to the task:\n%s", block)
+	if iProject > iUser || iUser > iLocal || !strings.Contains(block, "follow the project's]\nUSERRULE") {
+		t.Errorf("the order is not project, user, local:\n%s", block)
 	}
 }
 

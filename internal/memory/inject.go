@@ -13,17 +13,20 @@ import (
 
 // Injected is what one inject pass puts into the prompt.
 type Injected struct {
-	Block string
+	// ProjectDoc is the project document, ready for the prompt; Block is the
+	// rest, within the memory's budget.
+	ProjectDoc string
+	Block      string
 	// Detail is a compact per-layer byte breakdown, e.g. "orchestra=512B
 	// repo=204B global=0B total=716B/2048B" — what /memory refresh in the TUI
 	// and llm_log.jsonl's memory.inject event answer "what actually got
 	// injected on this turn" from. Without it that question is answerable only
 	// by re-deriving budgets from config and guessing at file sizes.
 	Detail string
-	// TotalBytes is the content without the tags around it.
+	// TotalBytes is Block's content without the tags around it.
 	TotalBytes int
 	// InstructionBytes is the part of Block that is instructions, the user's
-	// and the project's; the rest is remembered notes. A block with no notes
+	// and ORCHESTRA.local.md; the rest is remembered notes. A block with no notes
 	// is instructions whole.
 	InstructionBytes int
 }
@@ -35,6 +38,11 @@ func (s *Store) Inject(maxBytes int) Injected {
 	}
 	content, stats := s.buildInjectContentReport(maxBytes)
 	in := Injected{TotalBytes: len(content), Detail: formatInjectDetail(stats, len(content), maxBytes)}
+	if doc, _ := s.ProjectDoc(ProjectDocOptions{Lead: s.cfg.Lead}); doc != "" {
+		// Outside the total: the document has a share of its own.
+		in.ProjectDoc = "<project>\n" + doc + "\n</project>"
+		in.Detail = fmt.Sprintf("%s=%dB ", layerOrchestra, len(doc)) + in.Detail
+	}
 	if content == "" {
 		return in
 	}
@@ -48,7 +56,7 @@ func (s *Store) Inject(maxBytes int) Injected {
 	}
 	notes := false
 	for _, st := range stats {
-		if st.name == layerOrchestra || st.name == layerUserOrchestra {
+		if st.name == layerLocalOrchestra || st.name == layerUserOrchestra {
 			in.InstructionBytes += st.bytes
 		} else {
 			notes = true
@@ -83,9 +91,10 @@ func formatInjectDetail(stats []layerStat, totalBytes, budget int) string {
 type injectScope struct {
 	global    bool // ~/.orchestra/memory.md
 	repoFiles bool // .orchestra/memory/*.md beyond agent.md
+	project   bool // the project document, which a prompt has beside the block
 }
 
-// fullScope reaches every layer — eager inject and memory_read layer=all.
+// fullScope reaches every layer of an eager inject.
 func fullScope() injectScope { return injectScope{global: true, repoFiles: true} }
 
 func (s *Store) buildInjectContentReport(maxBytes int) (string, []layerStat) {
@@ -95,7 +104,7 @@ func (s *Store) buildInjectContentReport(maxBytes int) (string, []layerStat) {
 		// user's standing instructions are instructions, and a user on a small
 		// local model — the reason lazy mode exists — is exactly who cannot
 		// afford them to be skipped.
-		parts, stats := s.instructionParts(maxBytes / 2)
+		parts, stats := s.personalParts(maxBytes / 2 / personalShare)
 		if len(parts) == 0 {
 			return "", nil
 		}
@@ -107,7 +116,9 @@ func (s *Store) buildInjectContentReport(maxBytes int) (string, []layerStat) {
 	}
 }
 
-// tieredInject allocates budget: orchestra 35%, session 25%, repo 30%, global remainder.
+// tieredInject allocates budget: instructions 35%, session 25%, repo 30%,
+// global remainder. Without the project document two thirds of the first part
+// stay unused: the constant part of a request grew by the document already.
 func (s *Store) tieredInject(maxBytes int, scope injectScope) string {
 	content, _ := s.tieredInjectReport(maxBytes, scope)
 	return content
@@ -133,7 +144,10 @@ func (s *Store) tieredInjectReport(maxBytes int, scope injectScope) (string, []l
 		gBudget = 0
 	}
 
-	parts, stats := s.instructionParts(oBudget)
+	parts, stats := s.personalParts(oBudget / personalShare)
+	if scope.project {
+		parts, stats = s.instructionParts(oBudget)
+	}
 	if sBudget > 0 {
 		if chunk := s.readSessionFile(sBudget); chunk != "" {
 			parts = append(parts, "[session]\n"+chunk)
@@ -196,14 +210,42 @@ func headBytes(s string, maxBytes int) string {
 // layerSeparator is the horizontal rule between injected layers.
 const layerSeparator = "\n\n---\n\n"
 
-// userInstructionShare caps how much of the instruction budget the user's own
-// file may take, so a long personal preamble cannot crowd out the project's
-// instructions. Whatever it does not use flows back to the project layer, so a
-// user with no file sees byte-for-byte the same block as before.
-const userInstructionShare = 3
+// personalShare is the part of the instruction budget, one of so many, that
+// the person's own rules may take.
+const personalShare = 3
+
+// personalParts renders the person's rules, their own file and the project's
+// ORCHESTRA.local.md. Each is promised half of the budget and may use what the
+// other leaves.
+func (s *Store) personalParts(budget int) ([]string, []layerStat) {
+	if budget < 2 {
+		return nil, nil
+	}
+	user, local := s.readLayerRaw(layerUserOrchestra), ""
+	if s.workspaceRoot != "" {
+		local = readLocalOrchestra(s.workspaceRoot, s.workspaceRoot)
+	}
+	var parts []string
+	var stats []layerStat
+	add := func(name, head, text string) {
+		if text != "" {
+			parts = append(parts, "["+head+"]\n"+text)
+			stats = append(stats, layerStat{name, len(text)})
+		}
+	}
+	user = truncateHead(user, max(budget/2, budget-len(local)))
+	// The project's document stands before this block, so its place no longer
+	// says that it is the one to follow.
+	add(layerUserOrchestra, "user instructions; where the project's differ, follow the project's", user)
+	if left := budget - len(user); left > 0 {
+		add(layerLocalOrchestra, localOrchestraFile, truncateHead(local, left))
+	}
+	return parts, stats
+}
 
 // instructionParts renders the two instruction layers within one shared budget:
-// the user's standing rules first, the project's after.
+// the user's standing rules first, the project's after. What the user's file
+// does not use of its share flows to the project's.
 //
 // General before specific — the project layer is the more specific one and sits
 // closest to the task. It also matches how the two files relate: the project's
@@ -215,7 +257,7 @@ func (s *Store) instructionParts(budget int) ([]string, []layerStat) {
 	var parts []string
 	var stats []layerStat
 
-	userBudget := budget / userInstructionShare
+	userBudget := budget / personalShare
 	if chunk := s.sliceLayer(layerUserOrchestra, userBudget); chunk != "" {
 		parts = append(parts, "[user instructions]\n"+chunk)
 		stats = append(stats, layerStat{layerUserOrchestra, len(chunk)})
@@ -310,35 +352,4 @@ func (s *Store) sliceRepoMemory(maxBytes int, includeOtherFiles bool) string {
 		}
 	}
 	return strings.Join(parts, "\n\n---\n\n")
-}
-
-// LazyOrchestraFile is LazyOrchestra plus the filename that actually
-// supplied the content — "ORCHESTRA.md" unless a fallback (AGENTS.md,
-// CLAUDE.md, .cursorrules) is what was found. Callers that label the text
-// for the model (discoverInstructions) need the real name: claiming
-// ORCHESTRA.md when the file is actually AGENTS.md points the model at a
-// path that doesn't exist.
-func (s *Store) LazyOrchestraFile(dir string) (content, name string) {
-	if s.workspaceRoot == "" {
-		return "", ""
-	}
-	absDir, err := filepath.Abs(dir)
-	if err != nil {
-		return "", ""
-	}
-	for {
-		if raw, found := readOrchestraFile(absDir, s.workspaceRoot); raw != "" {
-			cap := s.cfg.LazyBytes()
-			return truncateHead(raw, cap), found
-		}
-		if absDir == s.workspaceRoot {
-			break
-		}
-		parent := filepath.Dir(absDir)
-		if parent == absDir {
-			break
-		}
-		absDir = parent
-	}
-	return "", ""
 }

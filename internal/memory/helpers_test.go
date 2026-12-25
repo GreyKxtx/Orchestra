@@ -1,10 +1,15 @@
 package memory
 
-import "strings"
+import (
+	"path/filepath"
+	"strings"
+)
 
 func (s *Store) FormatInjectReport(maxBytes int) (block, detail string, totalBytes int) {
 	in := s.Inject(maxBytes)
-	return in.Block, in.Detail, in.TotalBytes
+	// As the prompt has them: the document has a share of its own since it left
+	// the block.
+	return joinNonEmpty(in.ProjectDoc, in.Block), in.Detail, in.TotalBytes
 }
 
 func (s *Store) FormatInject(maxBytes int) string {
@@ -12,9 +17,23 @@ func (s *Store) FormatInject(maxBytes int) string {
 	return block
 }
 
+func joinNonEmpty(a, b string) string {
+	if a == "" || b == "" {
+		return a + b
+	}
+	return a + "\n\n" + b
+}
+
+// LazyOrchestra is what a read in dir finds first on the way up to the root.
 func (s *Store) LazyOrchestra(dir string) string {
-	content, _ := s.LazyOrchestraFile(dir)
-	return content
+	for {
+		content, _ := s.FolderInstructions(dir)
+		parent := filepath.Dir(dir)
+		if content != "" || dir == s.workspaceRoot || parent == dir {
+			return content
+		}
+		dir = parent
+	}
 }
 
 // formatEntry renders one memory entry for the file. The type is always

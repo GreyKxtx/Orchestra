@@ -18,7 +18,7 @@
 | Session | История диалога, todo-лист, `agent.run` по JSON-RPC | ✅ |
 | Subagents | `task.spawn/wait/cancel`; дети `explore`/`ask`/`verifier` только читают, `worker` пишет только в `target_files` своего WorkOrder | ✅ |
 | Hooks | Pre/post-tool shell-хуки, `TOOL_DENIED` при ненулевом коде | ✅ |
-| Memory | `~/.orchestra/ORCHESTRA.md` → `ORCHESTRA.md` → `.orchestra/memory/*.md` → `~/.orchestra/memory.md` | ✅ |
+| Memory | `ORCHESTRA.md` → `~/.orchestra/ORCHESTRA.md` → `.orchestra/memory/*.md` → `~/.orchestra/memory.md` | ✅ |
 | MCP | JSON-RPC 2.0 stdio MCP-клиент, мульти-сервер менеджер | ✅ |
 | Providers | Anthropic API + OpenAI-совместимые провайдеры (LM Studio, vLLM…) | ✅ |
 | Eval | YAML-задачи, изолированные воркспейсы, `orchestra eval` | ✅ |
@@ -385,9 +385,9 @@ stdout:  {"decision":"deny","reason":"на этой ветке правки за
 
 ### Память проекта
 
-Создайте `ORCHESTRA.md` в корне проекта — он будет автоматически инжектироваться в системный промпт агента (макс. 2 КБ). Альтернативно: `.orchestra/memory/*.md` или `~/.orchestra/memory.md`. Ваши собственные постоянные инструкции — «как я хочу, чтобы ты работал», вне привязки к проекту — ложатся в `~/.orchestra/ORCHESTRA.md`; они инжектируются перед проектными, а перекрывают всё равно проектные. Этот файл — ваш: в отличие от `~/.orchestra/memory.md`, агент в него никогда не пишет. Если репозиторий уже содержит `AGENTS.md`, `CLAUDE.md` или `.cursorrules`, Orchestra читает их как fallback в этом порядке, если `ORCHESTRA.md` нет.
+Создайте `ORCHESTRA.md` в корне проекта — он будет автоматически инжектироваться в системный промпт агента (до 1 500 токенов, у каждой темы свой предел). Альтернативно: `.orchestra/memory/*.md` или `~/.orchestra/memory.md`. Ваши собственные постоянные инструкции — «как я хочу, чтобы ты работал», вне привязки к проекту — ложатся в `~/.orchestra/ORCHESTRA.md`; где они расходятся с проектными, агенту сказано следовать проектным. Этот файл — ваш: в отличие от `~/.orchestra/memory.md`, агент в него никогда не пишет. Если репозиторий уже содержит `AGENTS.md`, `CLAUDE.md` или `.cursorrules`, Orchestra читает их как fallback в этом порядке, если `ORCHESTRA.md` нет.
 
-Личные заметки, не для коммита — `ORCHESTRA.local.md` рядом с основным файлом (`orchestra init` сам добавляет его в `.gitignore`). Содержимое дописывается к командному файлу, а не заменяет его.
+Личные заметки, не для коммита — `ORCHESTRA.local.md` рядом с основным файлом (`orchestra init` сам добавляет его в `.gitignore`). Агент получает его рядом с командным файлом, а не вместо него.
 
 Внутри `ORCHESTRA.md` (или `ORCHESTRA.local.md`) работает `@import path/to/file.md` — путь относительно файла, где стоит `@import`, глубина вложенности ≤3, циклы обнаруживаются. Файлы вне проекта не подключаются (для `~/.orchestra/ORCHESTRA.md` — вне `~/.orchestra`). Так один корневой файл может подключать `docs/*.md`, а не копировать их содержимое. Битый импорт (не тот файл, цикл, превышена глубина) не рушит остальной файл — строка `@import ...` остаётся на месте с пометкой ошибки.
 

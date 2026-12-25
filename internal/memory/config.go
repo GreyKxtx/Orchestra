@@ -15,9 +15,11 @@ const (
 
 // Config controls project/session/global memory behaviour.
 type Config struct {
-	// InjectKB caps eager <project_memory> injection (default 8).
+	// InjectKB caps eager <project_memory> injection (default 8). The project
+	// document is not part of it (Store.ProjectDoc).
 	InjectKB int `yaml:"inject_kb"`
-	// LazyKB caps ORCHESTRA.md injected into fs.read lazy reminders (default 4).
+	// LazyKB caps a folder's ORCHESTRA.md injected into fs.read lazy reminders
+	// (default 4).
 	LazyKB int `yaml:"lazy_kb"`
 	// Mode: eager | lazy | hybrid (default hybrid).
 	Mode string `yaml:"mode"`
@@ -27,6 +29,9 @@ type Config struct {
 	SessionEnabled bool `yaml:"session_enabled"`
 	// MaxAgentKB triggers compaction of .orchestra/memory/agent.md (keep recent tail).
 	MaxAgentKB int `yaml:"max_agent_kb"`
+	// Lead asks for the project document as the Orchestra Lead is given it. Set
+	// by the agent, not a setting.
+	Lead bool `yaml:"-"`
 }
 
 // DefaultConfig returns production defaults tuned for small-context local LLMs.

@@ -167,3 +167,60 @@ func TestDiscoverInstructions_FolderLinkedOutOfTheProject(t *testing.T) {
 		t.Fatalf("got:\n%s", got)
 	}
 }
+
+// The document in the agent's request is not given with a read; one agent
+// having it says nothing of another, in whatever layer that one works.
+func TestDiscoverInstructions_TheDocumentGivenAtTheStart(t *testing.T) {
+	dir := t.TempDir()
+	sub := filepath.Join(dir, "pkg")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for path, text := range map[string]string{
+		filepath.Join(dir, "ORCHESTRA.md"):       "ROOT RULES",
+		filepath.Join(dir, "ORCHESTRA.local.md"): "LOCAL RULES",
+		filepath.Join(sub, "ORCHESTRA.md"):       "PKG RULES",
+	} {
+		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := testMemoryRunner(t, dir)
+	lead := llm.WithTrace(context.Background(), llm.Trace{RunID: "r1"})
+	worker := WithLayer(llm.WithTrace(context.Background(), llm.Trace{RunID: "r1", TaskID: "task_1"}), r.ForkLayer(lead))
+	r.ProjectDocGiven(lead)
+	r.LocalInstructionsGiven(lead)
+
+	if got := r.discoverInstructions(lead, sub); got != "Instructions from pkg/ORCHESTRA.md:\nPKG RULES" {
+		t.Errorf("the lead gets %q", got)
+	}
+	want := "Instructions from pkg/ORCHESTRA.md:\nPKG RULES\n\n---\n\nInstructions from ORCHESTRA.md:\nROOT RULES\n\n---\n\nInstructions from ORCHESTRA.local.md:\nLOCAL RULES"
+	if got := r.discoverInstructions(worker, sub); got != want {
+		t.Errorf("the worker gets %q", got)
+	}
+	r.ForgetInstructionsOf("r1")
+	if got := r.discoverInstructions(lead, sub); got != want {
+		t.Errorf("a forgotten run gets %q", got)
+	}
+}
+
+// A folder whose own file is empty is not credited with the root's.
+func TestDiscoverInstructions_AnEmptyFolderFile(t *testing.T) {
+	dir := t.TempDir()
+	sub := filepath.Join(dir, "pkg")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for path, text := range map[string]string{
+		filepath.Join(dir, "ORCHESTRA.md"): "ROOT RULES",
+		filepath.Join(sub, "ORCHESTRA.md"): "<!-- orchestra:project-doc v1 -->\n\n## About\n",
+	} {
+		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := testMemoryRunner(t, dir)
+	if got := r.discoverInstructions(context.Background(), sub); got != "Instructions from ORCHESTRA.md:\nROOT RULES" {
+		t.Errorf("got %q", got)
+	}
+}

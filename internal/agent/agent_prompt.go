@@ -184,7 +184,8 @@ func (a *Agent) substitutePlanPath(s string) string {
 //     workspace root, loaded via promptpkg.LoadSystemOverride. If this
 //     file exists it REPLACES whatever was selected above, including the
 //     custom-agent prompt  -  file-system wins over config.
-//  4. APPEND: project memory (ORCHESTRA.md + .orchestra/memory/*.md +
+//  4. APPEND: the project document (ORCHESTRA.md or its fallback), then the
+//     memory (the person's rules + .orchestra/memory/*.md +
 //     ~/.orchestra/memory.md + optional session layer) via internal/memory.
 //  5. APPEND: <available_tools> catalog from live tool defs (names + short desc).
 //  6. APPEND: the <available_skills> block (when a SkillRunner is wired).
@@ -199,7 +200,7 @@ func (a *Agent) substitutePlanPath(s string) string {
 // buildSystemPrompt: base + memory + catalog + skills.
 type systemPromptParts struct {
 	base    string // mode prompt / override
-	memory  string // injected project memory (rules)
+	memory  string // the project document and the injected memory
 	catalog string // live tool catalog block
 	skills  string // <available_skills> advertisement
 	agents  string // <available_agents> advertisement (agency on)
@@ -249,6 +250,29 @@ func (a *Agent) lessonsUpdate() string {
 	return lessons.FormatInject(a.tools.WorkspaceRoot(), dept)
 }
 
+// carriesMemory reports whether the agent's request opens with the project
+// document and the memory. A worker needs only its WorkOrder: it gets the
+// document with the first file it reads.
+func (a *Agent) carriesMemory() bool {
+	return !a.opts.SkipMemoryInject && a.opts.Mode != ModeWorker
+}
+
+// injectedMemory is the turn's memory and project document, read once: what is
+// recorded as given (beginTurn) is what the prompt has.
+func (a *Agent) injectedMemory() memory.Injected {
+	if a.turnMemory == nil {
+		cfg := a.opts.Memory
+		cfg.Normalize()
+		if a.opts.Mode == ModeOrchestra {
+			cfg.Lead = true
+			cfg.InjectKB = min(cfg.InjectKB, 2) // the rest via memory_read
+		}
+		in := memory.NewStore(a.tools.WorkspaceRoot(), a.opts.SessionID, cfg).Inject(cfg.InjectBytes())
+		a.turnMemory = &in
+	}
+	return *a.turnMemory
+}
+
 func (a *Agent) buildSystemPromptParts() systemPromptParts {
 	var p systemPromptParts
 	// 1+2+3: base  -  first non-empty replacement wins (.orchestra/system.txt
@@ -276,16 +300,18 @@ func (a *Agent) buildSystemPromptParts() systemPromptParts {
 		p.base += "\n\n" + untrustedNotice
 	}
 	// 4: project memory (tiered, config-driven).
-	// Workers/focused children skip this - they only need the WorkOrder.
-	if !a.opts.SkipMemoryInject && a.opts.Mode != ModeWorker {
-		memCfg := a.opts.Memory
-		memCfg.Normalize()
-		if a.opts.Mode == ModeOrchestra && memCfg.InjectKB > 2 {
-			memCfg.InjectKB = 2 // Lead: ORCHESTRA.md header only; rest via memory_read
-		}
-		store := memory.NewStore(a.tools.WorkspaceRoot(), a.opts.SessionID, memCfg)
-		injected := store.Inject(memCfg.InjectBytes())
+	if a.carriesMemory() {
+		injected := a.injectedMemory()
 		p.memory, p.projectDoc = injected.Block, injected.InstructionBytes
+		// The document first: it changes less often than the notes, and a
+		// provider's cache matches a prefix.
+		if doc := injected.ProjectDoc; doc != "" {
+			if p.memory != "" {
+				doc += "\n\n"
+			}
+			p.memory = doc + p.memory
+			p.projectDoc += len(doc)
+		}
 		a.opts.AgentLogger.LogMemoryInject(injected.Detail)
 	}
 	// 4a-pre: rules of the directories this turn's query points at. In the

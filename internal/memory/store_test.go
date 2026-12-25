@@ -23,7 +23,7 @@ func TestStore_FormatInject_Tiered(t *testing.T) {
 	if !strings.Contains(block, "newest") {
 		t.Fatal("missing recent agent entry")
 	}
-	if !strings.HasPrefix(block, "<project_memory>") {
+	if !strings.HasPrefix(block, "<project>\nORCH RULES\n</project>\n\n<project_memory>") {
 		t.Fatal("expected wrapper")
 	}
 }
