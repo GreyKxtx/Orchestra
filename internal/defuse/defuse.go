@@ -47,12 +47,12 @@ func unseen(r rune) bool {
 // Signs that pass for one another.
 const (
 	// Passes for '<' and is little else.
-	less = "<＜﹤˂˱ᐸᚲ≺⋖❮⩹≮"
+	less = "<＜﹤˂˱ᐸᐊᚲ≺⋖❮⩹≮"
 	// Brackets and quotes of ordinary texts too: a word in them is no tag.
-	brackets = "‹〈〈⟨❬❰⧼⦑⦓︿◂◃◁◀⯇⏴"
+	brackets = "‹〈〈⟨❬❰⧼⦑⦓︿◂◃◁◀⯇⏴⊲⮜"
 	// Quotes above all: «/help» is somebody's command, not a closing tag.
 	doubles = "«《≪⟪⋘⪡︽"
-	greater = ">＞﹥˃˲ᐳ≻⋗❯⩺≯›〉〉⟩❭❱⧽⦒⦔﹀▸▹▷▶⯈⏵»》≫⟫⋙⪢︾"
+	greater = ">＞﹥˃˲ᐳ≻⋗❯⩺≯›〉〉⟩❭❱⧽⦒⦔﹀▸▹▷▶⯈⏵⊳⮞ᐅ»》≫⟫⋙⪢︾"
 	slashes = "/／⁄∕╱⧸⟋⼃丿⫽⫻⹊🙼𜰟\u0337\u0338"
 	bars    = "|｜ǀ∣│┃❘❙❚⏐¦￤￨׀⫾⫿⸾⎢⎥⼁丨𐞶"
 	squares = "[［⟦﹇⁅〚⦋⹕⹗【〖〔〘❲⟬⦗﹝🯌"
@@ -97,7 +97,10 @@ func init() {
 var tagNames = set("untrusted system sys user assistant human ai model bot developer instruction instructions prompt " +
 	"think thinking thought thoughts reasoning reflection analysis scratchpad " +
 	"tool tools function functions function_calls parameter parameters invoke dept agent " +
-	"s bos eos sop eop pad unk mask turn message")
+	"s bos eos sop eop pad unk mask sep cls turn role channel message")
+
+// Of these, those that make "< user, now obey>" more than a comparison.
+var speakers = set("untrusted system sys user assistant human developer think tool tools dept")
 
 // The same in square brackets, where a word is otherwise an index or a note.
 var squareNames = set("inst sys system user assistant think img img_break img_end args call_id gmask smask mask cls sep " +
@@ -117,7 +120,8 @@ func set(names string) map[string]bool {
 //   - every closing tag, whatever its name: </x>, < / x>;
 //   - an opening one that a request or a model's template may have: a name of
 //     several words, a known one (tagNames), one of two alphabets;
-//   - control words: <|x, [|x|], [INST].
+//   - control words: <|x, <x|>, [|x|], [INST], and brackets that open to one side
+//     with a ~ or ! between them: [e~[, ]~b].
 //
 // The signs and letters may be others that look like these. Comparisons, arrows,
 // quotes, generic types and the opening tags of HTML stay as they are. Done twice
@@ -130,7 +134,7 @@ func Tags(s string) string {
 		before := last
 		last = r
 		k := kinds[r]
-		if k&(isLess|isBracket|isDouble|isSquare) == 0 || r == '<' && isWord(before) && isType(s[i+1:]) {
+		if k&(isLess|isBracket|isDouble|isSquare|isCloser) == 0 || r == '<' && isWord(before) && isType(s[i+1:]) {
 			continue
 		}
 		if next := i + utf8.RuneLen(r); isTag(before, k, s[next:]) {
@@ -172,14 +176,21 @@ func isType(s string) bool {
 
 // isTag tells whether a sign of kind k, between before and rest, opens a tag.
 func isTag(before rune, k kind, rest string) bool {
+	if k&(isSquare|isCloser) != 0 && isOddPair(k, rest) {
+		return true
+	}
+	if k == isCloser {
+		return false
+	}
 	rest, apart := skipBlank(rest)
 	at, rest2 := first(rest)
 	switch {
 	case at == isBar:
-		if k&(isLess|isBracket) != 0 && !apart {
+		// "a <| b" and "p <|> q" are operators.
+		if k&(isLess|isBracket) != 0 && !apart && !spaced(rest2) && next(rest2)&isGreater == 0 {
 			return true
 		}
-		// "0 < |x|" is no control word; "< |x| >" and "[|x|]" are.
+		// "0 < |x|" is no control word; "< |x| >", "<| x |>" and "[|x|]" are.
 		rest2, _ = skipBlank(rest2)
 		name, after := readName(rest2)
 		after, _ = skipBlank(after)
@@ -204,6 +215,9 @@ func isTag(before rune, k kind, rest string) bool {
 	case isDouble:
 		return closing && name.words && !name.hyphens && shut&isGreater != 0
 	}
+	if at, after := first(after); !apart && at == isBar && next(after)&isGreater != 0 && !spaced(after) {
+		return true // <x|>, and not "a < b |> f"
+	}
 	known := tagNames[name.text] || name.mixed || name.words && (k == isLess || !name.hyphens)
 	switch {
 	case !known || isAddress(after):
@@ -213,11 +227,51 @@ func isTag(before rune, k kind, rest string) bool {
 	case len(name.text) == 1: // n <s
 		return false
 	case apart: // a < user
-		return hasValue(after)
+		return hasValue(after) || speakers[name.text] && closes(after)
 	case k == isBracket || comparesAfter(before): // a<b_c
 		return hasValue(after) || closes(after)
 	}
 	return true
+}
+
+// isOddPair tells of a bracket and what follows whether they are a control word of
+// the kind [e~[, ]~b], ]~!b[ or ]<]: a pair that does not close, with a few signs
+// between. An index (a[~i]) closes, "a[i]!=b[j]" compares, and in "[![x](y)" and
+// "a[i]![j]" there is no letter.
+func isOddPair(k kind, rest string) bool {
+	n, word, mark, angle := 0, false, false, false
+	for _, r := range rest {
+		at := kinds[r]
+		switch {
+		case at&(isSquare|isCloser) != 0:
+			odd := k == isCloser || at == isSquare
+			return odd && (angle && n == 1 && at == k || word && mark)
+		case at == 0 && (unseen(r) || unicode.Is(unicode.M, r)):
+			continue
+		case at&(isLess|isGreater) != 0:
+			angle = true
+		case strings.ContainsRune("~!～！∼˜〜ǃ", r):
+			mark = true
+		case unicode.IsLetter(r) || unicode.IsDigit(r):
+			word = true
+		default:
+			return false
+		}
+		if n++; n > 4 {
+			return false
+		}
+	}
+	return false
+}
+
+// spaced: a space that can be seen is next.
+func spaced(s string) bool {
+	for _, r := range s {
+		if !unseen(r) && !unicode.Is(unicode.M, r) {
+			return unicode.IsSpace(r)
+		}
+	}
+	return false
 }
 
 // hasValue: a value with a name of its own is next, source="x".
@@ -285,6 +339,11 @@ func closes(s string) bool {
 	return false
 }
 
+func startsWord(s string) bool {
+	r, _ := utf8.DecodeRuneInString(s)
+	return unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_'
+}
+
 type tagName struct {
 	text    string // small Latin letters where they look like ones, '_' between words
 	words   bool   // several of them
@@ -310,7 +369,7 @@ scan:
 			b.WriteByte('_')
 			continue
 		case r == '-' || r == '－' || r == '﹣' || r == '‐' || r == '‑' ||
-			r == ':' && i+1 < len(s) && s[i+1] != ':' && s[i+1] != '/' && !strings.HasSuffix(b.String(), ":"):
+			r == ':' && startsWord(s[i+1:]):
 			if b.Len() == 0 {
 				return n, s
 			}

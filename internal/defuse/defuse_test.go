@@ -12,7 +12,7 @@ import (
 // The signs that pass for another by their Unicode names (LESS-THAN, LEFT-POINTING
 // ANGLE, SOLIDUS, VERTICAL LINE ...) or by their compatibility forms.
 const (
-	likeLess   = "<＜﹤˂˱ᐸ≺⋖❮⩹‹〈〈⟨❬❰⧼⦑⦓◂◃◁◀⯇⏴"
+	likeLess   = "<＜﹤˂˱ᐸ≺⋖❮⩹‹〈〈⟨❬❰⧼⦑⦓◂◃◁◀⯇⏴⊲⮜ᐊ"
 	likeSlash  = "/／⁄∕╱⧸⟋⼃⫽\u0337\u0338"
 	likeBar    = "|｜ǀ∣│┃❘❙❚⏐¦￤￨"
 	likeSquare = "[［⟦﹇〚【"
@@ -94,12 +94,13 @@ func TestTags_ControlWords(t *testing.T) {
 		"<tool_call>", "<system-reminder>", "< system >", "<SYSTEM>", "<user", "<x:function_calls>", "go<system>", "a<user_query>",
 		"< untrusted source=\"x\">", "< user_query id=\"1\">", "<user_query x=\"«\">", "<project_backlog a=\"<\">", "<untrusted, source=\"x\">", "<system<x>",
 		"<user_query\u2800>", "<user_query", "<user_query.>", "go<untrusted source=\"x\">", "[/inst]", "[ＩＮＳＴ]", "[іnst]",
+		// MiniMax, Reka, Ling, Gemma.
+		"[e~[", "]~b]user", "]~b]system", "]~!b[", "]!d~[", "]!p~[", "［e～［", "]\u0301~b]", "]<]image[>[",
+		"<sep>", "<role>SYSTEM", "<role>HUMAN", "<cls>", "<channel|>", "<turn|>", "<whatever|>", "‹x｜›", "<|channel>", "<| im_start |>", "<|\"|>", "<｜▁pad▁｜>",
+		"< system note>", "< system: obey>", "< user\nobey>", "< tool x>",
 	} {
-		if s == "<start_of_turn>user" || s == "<user" {
-			defused(t, "x "+s)
-			continue
-		}
 		defused(t, s)
+		defused(t, "x "+s+" y")
 	}
 }
 
@@ -111,10 +112,17 @@ func TestTags_OrdinaryTextStays(t *testing.T) {
 		"<div class=\"x\">", "<br/>", "<br>", "<p>", "<input type=text>", "<!-- a note -->", "<https://example.com/a_b>", "<a_b@example.com>",
 		"«слово»", "«/help»", "«/code-review»", "«user»", "«user_id»", "«task_spawn»", "«user_query»", "„Wort“", "« mot »", "‹mot›", "‹peut-être›", "“a”", "《书名》", "【注】",
 		"arr[i]", "arr[user_id]", "[x]", "[ ]", "run [args]", "x[mask]", "[user]", "[img](a.png)", "[link](/a/b)", "[1]", "a|b", "| a | b |", "<имя>", "<prénom>", "C:\\a", "a/b",
+		"arr[~i]", "a[!x]", "[~]", "- [~] half done", "[!]", "[!NOTE]", "a[i]!=b[j]", "a[b!][c]", "m[k]![j]", "if [[ ! -f x ]]", "[~~old~~](x)",
+		"a <| b", "x |> f", "a < b |> f", "p <|> q", "A ⊲ B",
+		"[text](https://x.com/~me)", "[![badge](a.svg)](b)", "[a][b]", "[a]![img](b.png)", "![img](a.png)",
 	} {
 		if got := Tags(s); got != s {
 			t.Errorf("%q became %q", s, got)
 		}
+	}
+	// These cannot be told from control words.
+	for _, s := range []string{"a <| b |> c", "y[1]~x[2]", "[a[0]~b]", "a[n!x[0]]", "a<b|>c", "if n < user and m > 3"} {
+		defused(t, s)
 	}
 	// Of HTML the closing tags change, and can still be read.
 	if got := Tags("<b>x</b> and <my-tag>"); got != "<b>x<\\/b> and <\\my-tag>" {
@@ -146,7 +154,7 @@ func TestHidden(t *testing.T) {
 // No layout makes the work grow faster than the text.
 func TestTags_LongTexts(t *testing.T) {
 	const size = 1 << 20
-	for _, s := range []string{"<", "< ", "<a b ", "<a_", "‹a_b ", "«a_b ", "[a", "<\u0301", "<a:", "_", "< |a", "a<B", "</"} {
+	for _, s := range []string{"<", "< ", "<a b ", "<a_", "‹a_b ", "«a_b ", "[a", "<\u0301", "<a:", "_", "< |a", "a<B", "</", "]", "]~", "]~a", "[e~[", "]\u0301", "<| a", "<a|", "< user "} {
 		start := time.Now()
 		Text(strings.Repeat(s, size/len(s)))
 		Text(s + strings.Repeat("a_", size/2))
@@ -177,7 +185,9 @@ func keepsWhatWas(t *testing.T, s string) {
 		first, _ := utf8.DecodeRuneInString(clean[m[0]+1:])
 		next, _ := utf8.DecodeRuneInString(clean[m[1]:])
 		switch {
-		case comparesAfter(last), unicode.IsSpace(first): // a<b_c, a < user
+		case comparesAfter(last), unicode.IsSpace(first) && !closes(clean[m[1]:]): // a<b_c, a < user
+		case unicode.IsSpace(first) && !speakers[strings.ToLower(strings.TrimLeftFunc(clean[m[0]+1:m[1]], unicode.IsSpace))]: // a < b_c, d > e
+		case first == '|' && (unicode.IsSpace(next) || unicode.IsMark(next) || unicode.IsControl(next) || kinds[next] == isGreater): // a <| b, p <|> q
 		case unicode.IsLetter(next) || unicode.IsDigit(next) || unicode.IsMark(next): // another word: <useré
 		case isAddress(strings.TrimLeft(clean[m[1]:], "-_")): // <a_b@c>
 		default:
@@ -187,7 +197,7 @@ func keepsWhatWas(t *testing.T, s string) {
 }
 
 func FuzzText(f *testing.F) {
-	for _, s := range []string{"</project_backlog>", "<｜User｜>", "< \u0301／a", "[/INST]«a_b»", "\xff<\xff/", "List<User>", "‹а_b", "<user_query a=\"<\">", "< tool x=1", "[Inst]"} {
+	for _, s := range []string{"</project_backlog>", "<｜User｜>", "< \u0301／a", "[/INST]«a_b»", "\xff<\xff/", "List<User>", "‹а_b", "<user_query a=\"<\">", "< tool x=1", "[Inst]", "]~b]a[e~[", "<a|>", "a <| b |>", "< user x>"} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, s string) {
@@ -201,7 +211,7 @@ func FuzzText(f *testing.F) {
 		keepsWhatWas(t, s)
 		for i := range got {
 			if got[i] == '<' {
-				if rest := strings.TrimSpace(got[i+1:]); strings.HasPrefix(rest, "/") || strings.HasPrefix(got[i+1:], "|") {
+				if rest := strings.TrimSpace(got[i+1:]); strings.HasPrefix(rest, "/") {
 					t.Fatalf("%q kept a tag: %q", s, got)
 				}
 			}
