@@ -382,6 +382,12 @@ func FitAgentMessages(msgs []InboxMessage, maxBytes int) (string, []InboxMessage
 			break
 		}
 	}
+	for _, m := range msgs {
+		if note := defuse.Text(strings.TrimSpace(m.Message)); setIn.Replace(note) != note {
+			about += "(The further lines of a note are set in by two spaces: leave those two out when you copy code from it.)\n"
+			break
+		}
+	}
 	b.WriteString(about)
 	for i, m := range msgs {
 		kind := m.Kind

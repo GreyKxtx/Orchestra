@@ -302,3 +302,20 @@ func TestFitAgentMessages_ALineOfANoteIsSetIn(t *testing.T) {
 		}
 	}
 }
+
+// Code copied out of a note must not keep the two spaces its lines were set in
+// by; a note of one line needs no word about them.
+func TestFitAgentMessages_SaysThatLinesAreSetIn(t *testing.T) {
+	const about = "set in by two spaces"
+	for _, end := range []string{"\n", "\r\n", "\u2028"} {
+		for _, tainted := range []string{"", "webfetch"} {
+			text, _ := FitAgentMessages([]InboxMessage{{From: "a", Message: "one"}, {From: "b", Tainted: tainted, Message: "def f():" + end + "  return 1"}}, 0)
+			if strings.Count(text, about) != 1 {
+				t.Errorf("%q, tainted=%q:\n%s", end, tainted, text)
+			}
+		}
+	}
+	if text, _ := FitAgentMessages([]InboxMessage{{From: "a", Message: "one line\n"}}, 0); strings.Contains(text, about) {
+		t.Errorf("a note of one line:\n%s", text)
+	}
+}
