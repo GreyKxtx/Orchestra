@@ -228,10 +228,9 @@ export function terminalProblems(rules, colours, least = 4.5) {
   for (const fg of [null, ...all]) check(fg, null);
   // On a ground it chose, and on the two changed over: plain text, black and
   // the whites. A colour on itself is the program's own choice.
-  const white = (n) => n === 7 || n === 15;
   for (const bg of [...all, 257]) {
     for (const fg of [null, 0, 7, 15]) {
-      if (fg === bg || (white(fg) && white(bg))) continue;
+      if (fg === bg) continue;
       check(fg, bg);
     }
   }

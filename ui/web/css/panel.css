@@ -346,7 +346,10 @@
 .desk-console .xterm-rows :is(.xterm-bg-1, .xterm-bg-2, .xterm-bg-3, .xterm-bg-4, .xterm-bg-5, .xterm-bg-6, .xterm-bg-8, .xterm-bg-9, .xterm-bg-10, .xterm-bg-11, .xterm-bg-12, .xterm-bg-13, .xterm-bg-14):is(.xterm-fg-7, .xterm-fg-15) { color:var(--term-on-colour); }
 /* Plain text and black on white. */
 .desk-console .xterm-rows :is(.xterm-bg-7, .xterm-bg-15):not([class*="xterm-fg-"]),
-.desk-console .xterm-rows :is(.xterm-bg-7, .xterm-bg-15):is(.xterm-fg-0, .xterm-fg-257) { color:var(--term-on-white); }
+.desk-console .xterm-rows :is(.xterm-bg-7, .xterm-bg-15):is(.xterm-fg-0, .xterm-fg-257),
+/* The two whites on each other. */
+.desk-console .xterm-rows .xterm-bg-7.xterm-fg-15,
+.desk-console .xterm-rows .xterm-bg-15.xterm-fg-7 { color:var(--term-on-white); }
 /* On the two changed over. */
 .desk-console .xterm-rows .xterm-bg-257:not([class*="xterm-fg-"]),
 .desk-console .xterm-rows .xterm-bg-257:is(.xterm-fg-0, .xterm-fg-7, .xterm-fg-15) { color:var(--card); }
