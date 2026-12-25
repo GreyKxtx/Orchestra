@@ -140,6 +140,16 @@ test("a category pressed marks its places, pressed again or another clears them"
   assert.deepEqual(plain(m.marked()), []);
 });
 
+test("the words of a category pressed are brought into view", async () => {
+  const m = await openChecked();
+  const seen = [];
+  m.category("arch").parentElement.scrollIntoView = (how) => seen.push(how.block);
+  m.category("arch").click();
+  assert.deepEqual(seen, ["nearest"]);
+  m.category("arch").click();
+  assert.equal(seen.length, 1, "nothing to show once it is closed");
+});
+
 test("the kind of the project is said in words, and not at all when the core gives none", async () => {
   const m = await openChecked();
   assert.match(m.text(), /Modular monolith, in layers1 program, 4 Go modules/);

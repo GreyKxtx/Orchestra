@@ -26,7 +26,7 @@
 .map-find {
   display: flex;
   align-items: center;
-  flex: 0 1 200px;
+  flex: 0 4 200px;
   gap: var(--sp-1-5);
   min-width: 96px;
   height: 28px;
@@ -37,7 +37,8 @@
   color: var(--muted-foreground);
 }
 
-.map-find:focus-within { border-color: var(--ring); }
+/* A long way gets the room of a box nobody types in. */
+.map-find:focus-within { flex-shrink: 0; border-color: var(--ring); }
 
 .map-find-box {
   flex: 1;
@@ -57,7 +58,7 @@
 .map-crumbs {
   display: flex;
   align-items: center;
-  flex: 1 1 0;
+  flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
@@ -453,6 +454,8 @@ body[data-grip-drag="y"] {
   white-space: nowrap;
 }
 
+/* Room for the ring on both sides of the word; the row does not move. */
+.mu .mu-tab:focus-visible { margin: 0 calc(-1 * var(--sp-1)); padding: 0 var(--sp-1); }
 .mu .mu-tab:hover { color: var(--foreground); }
 .mu .mu-tab[aria-selected="true"] { border-color: var(--foreground); color: var(--foreground); }
 

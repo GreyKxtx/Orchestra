@@ -306,6 +306,8 @@
       c.picked = c.accepting = "";
       c.shown = PAGE;
       o.redraw();
+      // What the mark says opens under its row, which may stand at the very edge.
+      host()?.querySelector('.mu-cat[aria-expanded="true"]')?.parentElement.scrollIntoView?.({ block: "nearest" });
     }
 
     function showProblems(category = of().category) {
@@ -566,7 +568,7 @@
                 tag: "button", cls: "mu-problem-main", on: () => open(f), attrs: { "data-row": true, "aria-expanded": lone ? null : String(isOpen), title: at((f.places || [])[0]) || null },
                 kids: [
                   { tag: "span", cls: "mu-cut", kids: [f.level === "problem" && { tag: "span", cls: "mu-pip", text: i18n("mu.problem") }, { tag: "span", text: what }] },
-                  { tag: "small", cls: "mu-cut", text: said },
+                  { tag: "small", text: said },
                 ],
               },
               !accepted(f) && button("mu-quiet", "graph.check.accept", () => ((c.accepting = c.accepting === f.id ? "" : f.id), o.redraw(), host()?.querySelector(".mu-why")?.focus()), { attrs: { "aria-expanded": String(c.accepting === f.id) } }),
