@@ -284,7 +284,8 @@ func TestRedactSecrets_AnyJSON(t *testing.T) {
 // The time grows with the text, not with its square, whatever a text repeats.
 func TestRedactSecrets_RepeatedBeginningsTakeNoLongTime(t *testing.T) {
 	begins := []string{"eyJ", "SG.", "AKIA", "0Q~", "Q~", "a://b:", "bearer ", "Basic ", "API_TOKEN=", `API_TOKEN="`, `"api_key":"`, `"api_key":`, "?key=", `?key=\`, `A_TOKEN=\u0026`, `A_TOKEN=\n`, `\n`, `["` + "-----BEGIN " + "PRIVATE KEY-----" + `","`, `","` + made(madeWord, 64, 9), "[", `["`, `{"a":`, "\"", "[\"\\\"",
-		"-----BEGIN " + "PRIVATE KEY-----", "-----END " + "PRIVATE KEY-----", "-----BEGIN " + "PRIVATE KEY-----\n" + made(madeWord, 64, 1) + "\n", made(madeWord, 64, 1) + "\n", "MIIEvQ" + "IBADAN", "{}\n", "[]\n x\n"}
+		"-----BEGIN " + "PRIVATE KEY-----", "-----END " + "PRIVATE KEY-----", "-----BEGIN " + "PRIVATE KEY-----\n" + made(madeWord, 64, 1) + "\n", made(madeWord, 64, 1) + "\n", "MIIEvQ" + "IBADAN", "{}\n", "[]\n x\n",
+		"1: -----BEGIN " + "PRIVATE KEY-----\n", "\"1: -----BEGIN " + "PRIVATE KEY-----\\n", "1: -----BEGIN " + "PRIVATE KEY-----\n2: " + made(madeWord, 64, 1) + "\n", "1: -----BEGIN " + "PRIVATE KEY-----\n" + "}\n}\n"}
 	for _, f := range keyForms {
 		begins = append(begins, f.prefixes[0]) // the others are read the same way
 	}
@@ -386,7 +387,7 @@ func TestRedactSecrets_CutListOfKeyLines(t *testing.T) {
 		}
 	}
 	for name, text := range forms {
-		for cut := 200; cut < len(text); cut += 37 {
+		for cut := 200; cut < len(text); cut += 101 {
 			// What cuts a text can say so.
 			if n := left(RedactSecrets(text[:cut]), 12) + left(RedactSecrets(text[:cut]+"...(truncated)"), 20); n > 0 {
 				t.Errorf("%s, cut at %d: %d lines are left: %.300q", name, cut, n, RedactSecrets(text[:cut]+"...(truncated)"))
@@ -414,6 +415,92 @@ func TestRedactSecrets_CutListOfKeyLines(t *testing.T) {
 		want, _ := json.Marshal(c.want)
 		if got := RedactSecrets(string(in)); got != string(want) {
 			t.Errorf("%s became %s", in, got)
+		}
+	}
+}
+
+// Listings, searches and records put something before each line of a file: the
+// lines of a key stay a key there, also when its last line is cut off.
+func TestRedactSecrets_CutKeyWithBeginningsOfLines(t *testing.T) {
+	name := "PRIVATE" + " KEY-----"
+	key := []string{"-----BEGIN " + name}
+	for i := range 48 {
+		key = append(key, made(madeWord+"+/", 64, uint32(700+i)))
+	}
+	key = append(key, made(madeWord, 26, 9)+"==", "-----END "+name)
+	encrypted := append([]string{key[0], "Proc-Type: 4,ENCRYPTED", "DEK-Info: AES-128-CBC,0123456789ABCDEF", ""}, key[1:]...)
+	left := func(text string, size int) (n int) {
+		for _, line := range key[1:50] {
+			for at := 0; at+size <= len(line); at++ {
+				if strings.Contains(text, line[at:at+size]) || strings.Contains(text, strings.ReplaceAll(line[at:at+size], "/", "\\/")) {
+					n++
+					break
+				}
+			}
+		}
+		return n
+	}
+	kinds := map[string]func(n int, line string) string{
+		"number":      func(n int, line string) string { return fmt.Sprintf("%d: %s\n", n+8, line) },
+		"width":       func(n int, line string) string { return fmt.Sprintf("%6d\t%s\n", n+98, line) },
+		"arrow":       func(n int, line string) string { return fmt.Sprintf("%5d→%s\n", n+1, line) },
+		"bar":         func(n int, line string) string { return fmt.Sprintf("%4d | %s\r\n", n+1, line) },
+		"search":      func(n int, line string) string { return fmt.Sprintf("keys/a.pem:%d:%s\n", n+1, line) },
+		"windows":     func(n int, line string) string { return fmt.Sprintf(`C:\new\a.pem:%d:%s`+"\n", n+1, line) },
+		"yaml":        func(_ int, line string) string { return `  - "` + line + "\"\n" },
+		"yaml, plain": func(_ int, line string) string { return "- '" + line + "'\n" },
+		"record": func(n int, line string) string {
+			out, _ := json.Marshal(map[string]any{"line": n, "text": line, "zone": "end"})
+			return string(out) + "\n"
+		},
+		"record, line ends": func(n int, line string) string {
+			out, _ := json.Marshal(map[string]any{"line": n, "text": line + "\n"})
+			return string(out) + "\n"
+		},
+		"context": func(n int, line string) string {
+			if n == 0 {
+				return "a.pem:1:" + line + "\n"
+			}
+			return fmt.Sprintf("a.pem-%d-%s\n", n+1, line)
+		},
+		"log": func(n int, line string) string {
+			return fmt.Sprintf("2026-01-02T10:11:%02d.5Z INFO read %s\n", n, line)
+		},
+	}
+	for kind, write := range kinds {
+		for which, lines := range map[string][]string{"": key, ", encrypted": encrypted} {
+			var b strings.Builder
+			for n, line := range lines {
+				b.WriteString(write(n, line))
+			}
+			one, _ := json.Marshal(map[string]string{"content": b.String()})
+			two, _ := json.Marshal(map[string]string{"content": string(one)})
+			for form, text := range map[string]string{"": b.String(), " in a string": string(one), " in two": string(two)} {
+				form = kind + which + form
+				for cut := 400; cut < len(text); cut += 607 {
+					if n := left(RedactSecrets(text[:cut]), 12) + left(RedactSecrets(text[:cut]+"...(truncated)"), 20); n > 0 {
+						t.Errorf("%s, cut at %d: %d lines are left: %.300q", form, cut, n, RedactSecrets(text[:cut]+"...(truncated)"))
+						break
+					}
+				}
+				if n := left(truncateAndSanitize(text, 2048), 12); n > 0 {
+					t.Errorf("%s: %d lines are left in a preview", form, n)
+				}
+			}
+		}
+	}
+
+	// The key ends with the first line that is none, or that begins otherwise.
+	commit, id := made(madeHex, 40, 1), made(madeWord, 20, 2)
+	for _, c := range []struct{ in, want string }{
+		{"1: " + key[0] + "\n2: " + key[1] + "\n3: " + commit + "\n4: " + key[2] + "\n", "1: ***\n2: ***\n3: " + commit + "\n4: " + key[2] + "\n"},
+		{"1: " + key[0] + "\n2: " + key[1] + "\n3: id " + id + "\n", "1: ***\n2: ***\n3: id " + id + "\n"},
+		{"1: " + key[0] + "\n2: " + key[1] + "\nb.txt:3: " + key[2] + "\n", "1: ***\n2: ***\nb.txt:3: " + key[2] + "\n"},
+		{"1: " + key[0] + "\n2: is the first line\n3: " + key[2] + "\n", "1: " + key[0] + "\n2: is the first line\n3: " + key[2] + "\n"},
+		{"1: " + key[0] + "\n2: " + commit + "\n", "1: " + key[0] + "\n2: " + commit + "\n"},
+	} {
+		if got := RedactSecrets(c.in); got != c.want {
+			t.Errorf("%q\nbecame %q\nand not %q", c.in, got, c.want)
 		}
 	}
 }

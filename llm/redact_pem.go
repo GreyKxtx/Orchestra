@@ -3,6 +3,7 @@ package llm
 import (
 	"regexp"
 	"strings"
+	"unicode"
 )
 
 // maxPEM is how far the end of a private key is looked for.
@@ -37,6 +38,11 @@ var (
 	rePEMNext = regexp.MustCompile("^(?:\\\\+[rnt]|\\s)*\\\\*[\"'`](?:\\\\+[rnt]|[\\s,+])*\\\\*[\"'`]")
 	// A string that is a line of a key or a header, and one that is empty.
 	rePEMString = regexp.MustCompile("^(?:\\\\+[rnt]|\\s)*(?:[A-Z][A-Za-z\\-]{3,}: [^\r\n\\\\\"'`]*|(" + pemChar + "+))?(?:\\\\+[rnt]|\\s)*")
+	// The same in a line that has something before it.
+	rePEMLine = regexp.MustCompile("^(?:[A-Z][A-Za-z\\-]{3,}: [^\r\n\\\\\"'`]*|(" + pemChar + "+))?")
+	// The end of a line, and where a line or a string in it can begin.
+	reLineEnd   = regexp.MustCompile(`(?:\\+[rn]|[\r\n])+`)
+	reLineBegin = regexp.MustCompile("(?:\\\\+[rn]|[\r\n])+|\\\\*[\"'`]")
 	// What stands behind the name of a field.
 	reFieldName = regexp.MustCompile(`^\\*["']\s*:`)
 	// The line behind a cut key that is only begun, at the end of a string.
@@ -95,7 +101,11 @@ func privateKeys(found []place, s string) []place {
 			last = to + cut
 			found = appendPieces(found, s, from, last)
 		}
-		if lines := listedLines(s[last : to+len(body)]); len(lines) > 0 {
+		lines := listedLines(s[last : to+len(body)])
+		if len(lines) == 0 && cut == 0 && !whole {
+			lines = prefixedLines(s[max(0, from-maxLineBegin):from], body)
+		}
+		if len(lines) > 0 {
 			found = append(found, place{from, to})
 			for _, line := range lines {
 				found = append(found, place{last + line.from, last + line.to})
@@ -172,9 +182,7 @@ func cutKey(body string) int {
 // of strings: those behind the string that body begins in, up to the first one
 // that is no line of a key.
 func listedLines(body string) []place {
-	var lines []place
-	kept := 0     // lines up to the last one that is of a key for certain
-	full := false // the line before is a whole one: the last line can be short
+	var key cutLines
 	for at := 0; ; {
 		next := rePEMNext.FindString(body[at:])
 		if next == "" {
@@ -182,39 +190,141 @@ func listedLines(body string) []place {
 		}
 		at += len(next)
 		m := rePEMString.FindStringSubmatchIndex(body[at:])
-		from, to := at, at+m[1]
+		to := at + m[1]
 		end := to + backslashes(body, to)
 		// The text ends in the string, or something else goes on in it: a
 		// program that cuts a text can say so.
 		cut := end == len(body) || strings.IndexByte("\"'`", body[end]) < 0
-		if reFieldName.MatchString(body[to:]) {
+		if !key.add(body, at, m, cut) {
 			break
 		}
 		at = to
-		if to > from {
-			lines = append(lines, place{from, to})
-		}
-		if m[2] < 0 {
-			continue // a header, or nothing: what follows says whose it is
-		}
-		before := full
-		line := body[from+m[2] : from+m[3]]
-		size, random := len(line), isRandom(line)
-		full = size >= 40 && random
-		// A piece of a line need not have a digit.
-		random = random || before && cut && isRandom(line+"0")
-		last := before && strings.HasSuffix(line, "=")
-		// Behind a whole line a short one is the last, and at the end of the
-		// text a line is only begun.
-		if !full && !last && !(before && end == len(body)) && !(size >= 16 && random && (before || cut)) {
+	}
+	return key.lines[:key.kept]
+}
+
+// maxLineBegin is how long what stands before each line of a key can be.
+const maxLineBegin = 512
+
+// prefixedLines are the lines of a key that is cut short when each has
+// something before it, as in a numbered listing, the output of a search or one
+// record for each line. before is what stands before the first line of the key,
+// body what stands behind it.
+func prefixedLines(before, body string) []place {
+	first := reLineEnd.FindStringIndex(body)
+	if first == nil {
+		return nil
+	}
+	// The line can be the first one of a string: which of the places it can
+	// begin at is right shows in the next line.
+	begins := []int{0}
+	for _, begin := range reLineBegin.FindAllStringIndex(before, -1) {
+		begins = append(begins, begin[1])
+	}
+	for _, begin := range begins[max(0, len(begins)-32):] {
+		if begin == len(before) {
 			break
 		}
-		kept = len(lines)
-		if cut {
-			break
+		if lines := linesBehind(before[begin:], body, first[1]); len(lines) > 0 {
+			return lines
 		}
 	}
-	return lines[:kept]
+	return nil
+}
+
+// linesBehind are the lines of a cut key in body from at on, up to the first
+// one that does not begin like prefix or is no line of a key.
+func linesBehind(prefix, body string, at int) []place {
+	var key cutLines
+	for {
+		size := samePrefix(prefix, body[at:])
+		if size >= 0 {
+			at += size
+			m := rePEMLine.FindStringSubmatchIndex(body[at:])
+			to := at + m[1]
+			end := to + backslashes(body, to)
+			cut := end == len(body) || end == to && strings.IndexByte("\"'` \t\r\n", body[end]) < 0
+			if !key.add(body, at, m, cut) {
+				break
+			}
+			at = to
+		}
+		next := reLineEnd.FindStringIndex(body[at:])
+		// The end of a record can stand on a line of its own.
+		if next == nil || size < 0 && strings.ContainsFunc(body[at:at+next[0]], unicode.IsLetter) {
+			break
+		}
+		at += next[1]
+	}
+	return key.lines[:key.kept]
+}
+
+// samePrefix is how much of s is prefix with other numbers and other spaces, -1
+// when s does not begin like that. A search marks the lines around what it
+// found with - in place of :.
+func samePrefix(prefix, s string) int {
+	digit := func(c byte) bool { return '0' <= c && c <= '9' }
+	skip := func(s string, i int, of func(byte) bool) int {
+		for i < len(s) && of(s[i]) {
+			i++
+		}
+		return i
+	}
+	space := func(c byte) bool { return c == ' ' }
+	i, j := 0, 0
+	for {
+		i, j = skip(prefix, i, space), skip(s, j, space)
+		switch {
+		case i == len(prefix):
+			return j
+		case j == len(s):
+			return -1
+		case digit(prefix[i]) && digit(s[j]):
+			i, j = skip(prefix, i, digit), skip(s, j, digit)
+		case prefix[i] == s[j] || prefix[i] == ':' && s[j] == '-':
+			i, j = i+1, j+1
+		default:
+			return -1
+		}
+	}
+}
+
+// cutLines are the lines of a key that is cut short, as they are read.
+type cutLines struct {
+	lines []place
+	kept  int  // lines up to the last one that is of a key for certain
+	full  bool // the line before is a whole one: the last line can be short
+}
+
+// add takes what stands in body at from, where m is a match with the line
+// itself as its group. cut says that the line is cut off there. The result is
+// false when the key ends here.
+func (k *cutLines) add(body string, from int, m []int, cut bool) bool {
+	to := from + m[1]
+	if reFieldName.MatchString(body[to:]) {
+		return false
+	}
+	if to > from {
+		k.lines = append(k.lines, place{from, to})
+	}
+	if m[2] < 0 {
+		return true // a header, or nothing: what follows says whose it is
+	}
+	before := k.full
+	line := body[from+m[2] : from+m[3]]
+	size, random := len(line), isRandom(line)
+	k.full = size >= 40 && random
+	// A piece of a line need not have a digit.
+	random = random || before && cut && isRandom(line+"0")
+	last := before && strings.HasSuffix(line, "=")
+	ends := to+backslashes(body, to) == len(body)
+	// Behind a whole line a short one is the last, and at the end of the text a
+	// line is only begun.
+	if !k.full && !last && !(before && ends) && !(size >= 16 && random && (before || cut)) {
+		return false
+	}
+	k.kept = len(k.lines)
+	return !cut
 }
 
 // isKeyBody says whether what stands between the first and the last line of a
