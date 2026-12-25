@@ -221,6 +221,17 @@ func TestCompareWithin_WhatARaisedCheckDropsIsNotGone(t *testing.T) {
 	expect(t, "rechecked of an old baseline", knownIDs(c.Rechecked), []string{"u"})
 }
 
+// Before there were Files a baseline had the first one alone.
+func TestCompareWithin_ABaselineWithOneFileStillReads(t *testing.T) {
+	var was Baseline
+	if err := json.Unmarshal([]byte(`{"findings":[{"id":"unseen","kind":"empty_test","sub":"tests.empty","file":"b.go"},
+		{"id":"seen","kind":"empty_test","sub":"tests.empty","file":"a.go"}],"checks":{"tests.empty":1}}`), &was); err != nil {
+		t.Fatal(err)
+	}
+	c := CompareWithin(nil, was, Ran{Revs: was.Checks, Unseen: map[string][]string{"tests.empty": {"b.go"}}})
+	expect(t, "gone", knownIDs(c.Gone), []string{"seen"})
+}
+
 func TestBaselineOf_RemembersTheFilesAndSharesNothing(t *testing.T) {
 	was := Baseline{Checks: map[string]int{"tests.empty": 1}}
 	b := BaselineOf([]Finding{
