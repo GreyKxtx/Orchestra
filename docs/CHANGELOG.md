@@ -16,11 +16,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Added — access, a chat's model and the commit in the window (2026-12)
 
 - **Three levels of access under the message field, each chat with its own**: Ask, Almost everything itself, Full access. The former Auto did everything without a question; where it was saved it is now the middle level, which is stricter, and the window says so once. With an older core there is no middle level.
-- **The model you pick is the chat's**, from its next message on, with its own reasoning. "Make this the project's model" is a line of its own. The switch that was called Effort is now Thoroughness.
+- **The model you pick is the chat's**, from its next message on, with its own reasoning. Until a chat's own model has been read the button names none. "Make this the project's model" is a line of its own. The switch that was called Effort is now Thoroughness.
 - **A provider that was refused says what can be done**: trust the project and send, choose a model, or take the message back. Nothing has to be typed again. A switch to another provider is a line in the chat.
-- **After its edits are on the disk, a chat offers to commit them**: its own files only, under a message you can edit. The text of a hook that refused is shown, and the message stays. A push is asked about every time, by branch and remote.
+- **After its edits are on the disk, a chat offers to commit them**: its own files only, under a message you can edit. The text of a hook that refused is shown, and the message stays. A push is asked about every time, by branch and server: the branch is the one Git says the commit was made on, and it is offered only while the repository stands on it and it follows a branch on a server. The first push of a new branch is yours to make, from a terminal.
 - **The context menu counts parts it does not know as Other**, in your language.
-- **The VS Code panel has the levels, the chat's model and the offers to trust.** The commit stage is in the window only.
+- **The VS Code panel has the levels, the chat's model and the offers to trust.** A new chat there starts at the level of the setting `orchestra.newChatAccess` (Ask unless you change it; always Ask in a project you have not trusted), not at the one chosen in another chat. The commit stage is in the window only.
 
 ### Added — access levels (2026-12)
 

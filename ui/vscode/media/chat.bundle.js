@@ -160,6 +160,8 @@
       "refuse.trust_and_compact": "Trust the project and compact",
       "refuse.trusting": "One moment…",
       "refuse.trust_only": "Trust the project",
+      "refuse.trust_failed": "The core did not take the trust. “Details” has its reason.",
+      "refuse.trust_busy": "The project is not trusted yet: a turn is running. Try again when it ends.",
       "mp.busy": "The running turn will finish on its own model.",
       "mp.providers": "Providers",
       "mp.roles": "Models by role",
@@ -779,6 +781,10 @@
       "model.no_providers": "No providers — open Settings",
       "model.not_selected": "No model selected",
       "model.pick_hint": "Pick a model from your providers",
+      "model.reading": "Loading…",
+      "model.reading_hint": "This chat's model has not been read yet",
+      "model.failed": "Model not known",
+      "model.failed_hint": "This chat could not be read, so its model is not known. It is asked for again.",
       "model.pick_first": "Pick a model to send the message",
       "model.none": "No models",
       "model.not_configured": "Not configured",
@@ -875,6 +881,8 @@
       "commit.push": "Push…",
       "commit.push_ask": "Send {branch} to {remote}?",
       "commit.not_now": "Not now",
+      "commit.left": "The repository is no longer on {branch}, so nothing is offered to be sent.",
+      "commit.no_server": "{branch} follows no branch on a server. Send it from a terminal the first time.",
       "commit.send": "Send",
       "commit.pushing": "Sending…",
       "commit.push_failed": "The commit was not sent.",
@@ -2212,6 +2220,8 @@
       "refuse.trust_and_compact": "Доверять проекту и сжать",
       "refuse.trusting": "Минуту…",
       "refuse.trust_only": "Доверять проекту",
+      "refuse.trust_failed": "Ядро не приняло доверие. Причину откроет «Подробнее».",
+      "refuse.trust_busy": "Доверия проекту ещё нет: сейчас идёт ход. Попробуйте снова, когда он закончится.",
       "mp.busy": "Текущий ход закончит прежняя модель.",
       "mp.providers": "Провайдеры",
       "mp.roles": "Модели по ролям",
@@ -2856,6 +2866,10 @@
       "model.no_providers": "Провайдеров нет — откройте настройки",
       "model.not_selected": "Модель не выбрана",
       "model.pick_hint": "Выберите модель у одного из провайдеров",
+      "model.reading": "Загружаю…",
+      "model.reading_hint": "Модель этого чата ещё не прочитана",
+      "model.failed": "Модель неизвестна",
+      "model.failed_hint": "Чат не удалось прочитать, поэтому его модель неизвестна. Скоро спрошу ещё раз.",
       "model.pick_first": "Выберите модель, чтобы отправить сообщение",
       "model.none": "Моделей нет",
       "model.not_configured": "Не настроено",
@@ -2956,6 +2970,8 @@
       "commit.push": "Отправить на сервер…",
       "commit.push_ask": "Отправить ветку {branch} в {remote}?",
       "commit.not_now": "Не сейчас",
+      "commit.left": "Репозиторий уже не на ветке {branch}, поэтому отправить её здесь нельзя.",
+      "commit.no_server": "Ветка {branch} не связана с веткой на сервере. В первый раз отправьте её из терминала.",
       "commit.send": "Отправить",
       "commit.pushing": "Отправляю…",
       "commit.push_failed": "Коммит не отправлен.",
@@ -4876,7 +4892,7 @@
   let fieldHost = null;
 
   const saved = host.getState() || {};
-  /** The level last chosen: a new chat starts with it. */
+  /** The level last chosen: in the web window a new chat may start with it (67-chat-access.js). */
   let accessLast = ACCESS_MODES.some((m) => m.id === saved.accessId) ? saved.accessId : "ask";
   // Before there were three levels "auto" was full access. It is the middle one
   // now, which asks more, and the person is told so once (noteAccessRenamed).
@@ -4886,7 +4902,7 @@
   /** The levels of this panel's chats; the web window keeps its own (fieldHost). @type {Map<string, string>} */
   const chatLevels = new Map(Array.isArray(saved.chatAccess) ? saved.chatAccess : []);
   /** The level of the chat on screen. */
-  let accessId = accessLast;
+  let accessId = accessRest;
   /** Whether the core knows the three levels; one before protocol 29 has no middle one. */
   let coreLevels = true;
   /**
@@ -4938,6 +4954,8 @@
   let chatOwn = { model: false, provider: "", reasoning: "" };
   let fastOn = false;
   let currentModel = "";
+  /** Why the chat's model cannot be named, "" when it can or none is chosen. */
+  let modelUnread = "";
   /** Accumulated session spend in USD (provider-reported). */
   let sessionCostUSD = 0;
   /**
@@ -5140,15 +5158,18 @@
    * The composer's model chip. A host that says which model the project has
    * (explicit) may say none: the model is then not chosen, and the chip says
    * so instead of keeping the last one or showing a placeholder.
-   * @param {string} id @param {boolean} [explicit]
+   * A chat's own that is not read yet, or could not be, is not "none chosen":
+   * the chip says which, and a message can be sent.
+   * @param {string} id @param {boolean} [explicit] @param {"reading" | "failed"} [unread]
    */
-  function setModelLabel(id, explicit) {
+  function setModelLabel(id, explicit, unread) {
+    if (explicit) modelUnread = unread || "";
     currentModel = explicit ? String(id || "") : id || currentModel;
     if (modelLabelEl) {
-      modelLabelEl.textContent = currentModel ? shortModel(currentModel) : i18n("model.not_selected");
-      modelLabelEl.title = currentModel || i18n("model.pick_hint");
+      modelLabelEl.textContent = currentModel ? shortModel(currentModel) : i18n(modelUnread ? "model." + modelUnread : "model.not_selected");
+      modelLabelEl.title = currentModel || i18n(modelUnread ? "model." + modelUnread + "_hint" : "model.pick_hint");
     }
-    if (modelPill && modelPill.classList) modelPill.classList.toggle("no-model", !currentModel);
+    if (modelPill && modelPill.classList) modelPill.classList.toggle("no-model", !currentModel && !modelUnread);
     composerMenus?.redraw();
   }
 
@@ -5197,14 +5218,19 @@
     return chatLevels.get(sessionId) || accessRest;
   }
 
-  /** The chat on screen is another: the button names its level. @param {boolean} [fresh] it is a new one */
-  function showChatLevel(fresh) {
+  /** The chat on screen is another: the button names its level. @param {string} [starts] the level it has as a new one */
+  function showChatLevel(starts) {
     if (fieldHost) return;
-    if (fresh && !chatLevels.has(activeSessionId)) keepChatLevel(accessLast);
+    if (starts && !chatLevels.has(activeSessionId)) keepChatLevel(starts);
     const level = chatLevelOf(activeSessionId);
     if (level === accessId) return;
     accessId = level;
     syncAccessUi();
+  }
+
+  /** To the host, about the chat on screen: another may be opening by the time it hears. @param {any} msg */
+  function postFromChat(msg) {
+    host.postMessage({ sessionId: activeSessionId, ...msg });
   }
 
   /** @param {string} level */
@@ -7086,14 +7112,15 @@
   function drawProviderSwitch(from, to, reason) {
     if (reason !== "untrusted") return void appendMsg("system", i18n("notice.provider_silent", { from, to }));
     const el = appendMsg("system", i18n("notice.provider_untrusted", { from }));
-    if (!el) return;
+    // In a chat that is read again it is what happened, not something to do.
+    if (!el || feedRestoring) return;
     const trust = document.createElement("button");
     trust.type = "button";
     trust.className = "notice-act";
     trust.textContent = i18n("refuse.trust_only");
     trust.addEventListener("click", () => {
       trust.disabled = true;
-      host.postMessage({ type: "slashCommand", cmd: "/trust", access: accessLevel() });
+      postFromChat({ type: "slashCommand", cmd: "/trust", access: accessLevel() });
     });
     el.append(" ", trust);
   }
@@ -8468,12 +8495,12 @@
       if (item.cmd === "/compact") {
         inputEl.value = trimmed;
         hidePalette();
-        host.postMessage({ type: "slashCommand", cmd: "/compact" });
+        postFromChat({ type: "slashCommand", cmd: "/compact" });
         return;
       }
       inputEl.value = trimmed;
       hidePalette();
-      host.postMessage({ type: "slashCommand", cmd: item.cmd, access: accessLevel() });
+      postFromChat({ type: "slashCommand", cmd: item.cmd, access: accessLevel() });
       return;
     }
     if (paletteMode === "mention") {
@@ -12698,7 +12725,7 @@
     }
     syncAccessUi();
     // What waits to be sent goes out with no more than this.
-    host.postMessage({ type: "accessChanged", ...accessFlags() });
+    postFromChat({ type: "accessChanged", ...accessFlags() });
     // Mid-turn, the turn's edits stop waiting. With no turn running they are
     // what was left for review before.
     if (busy) maybeAutoApplyPending();
@@ -12735,7 +12762,7 @@
       }
     }
     syncAccessUi();
-    host.postMessage({ type: "accessChanged", ...accessFlags() });
+    postFromChat({ type: "accessChanged", ...accessFlags() });
   }
 
   /** The six roles the catalogue names; anything else keeps the core's label. */
@@ -13030,7 +13057,7 @@
       inputEl.value = "";
       hidePalette();
       autoGrow();
-      host.postMessage({ type: "slashCommand", cmd, arg, access: accessLevel() });
+      postFromChat({ type: "slashCommand", cmd, arg, access: accessLevel() });
       return;
     }
     if (!modelChosen()) {
@@ -13060,7 +13087,7 @@
     files = [];
     renderFiles();
     closeMenus();
-    host.postMessage(payload);
+    postFromChat(payload);
     // Told, and read: the feed goes on from here.
     accessRenamed = false;
     if (busy) updateBusyUi();
@@ -13449,7 +13476,7 @@
   effortMenu?.addEventListener("click", (e) => {
     const reasons = e.target.closest("[data-reasoning]");
     if (reasons && effortMenu.contains(reasons)) {
-      host.postMessage({ type: "setReasoning", effort: reasons.getAttribute("data-reasoning") || "" });
+      postFromChat({ type: "setReasoning", effort: reasons.getAttribute("data-reasoning") || "" });
       closeMenus();
       return;
     }
@@ -13586,7 +13613,7 @@
 
   /** A model to run the turn on: the chat's, or in orchestra mode the planner's. */
   function modelChosen() {
-    if (currentModel) return true;
+    if (currentModel || modelUnread) return true;
     if (modeId !== "orchestra") return false;
     const roles = (orchestraRolesInfo && orchestraRolesInfo.roles) || [];
     const planner = roles.find((r) => r.key === "planner");
@@ -13717,14 +13744,14 @@
     const act = item.getAttribute("data-model-action");
     if (act === "project" || act === "follow") {
       closeMenus();
-      host.postMessage(act === "follow" ? { type: "setModel", model: "", provider: "" } : { type: "setModel", model: currentModel, provider: chatOwn.provider, project: true });
+      postFromChat(act === "follow" ? { type: "setModel", model: "", provider: "" } : { type: "setModel", model: currentModel, provider: chatOwn.provider, project: true });
       return;
     }
     const model = item.getAttribute("data-model");
     const provider = item.getAttribute("data-provider") || undefined;
     if (model) {
       closeMenus();
-      host.postMessage({ type: "setModel", model, provider });
+      postFromChat({ type: "setModel", model, provider });
     }
   });
 
@@ -13773,7 +13800,7 @@
       case "header":
         if (typeof msg.levels === "boolean") setCoreLevels(msg.levels);
         setActiveSession(msg.sessionId || activeSessionId);
-        if (msg.fresh === true) showChatLevel(true);
+        if (msg.newAccess) showChatLevel(msg.newAccess);
         if (typeof msg.ownModel === "boolean") {
           chatOwn = { model: msg.ownModel, provider: msg.provider || "", reasoning: msg.reasoning || "" };
           initEffortMenu();
@@ -13782,7 +13809,7 @@
         updateActiveTabTitle(msg.title || i18n("chrome.new_chat"));
         // A header that names no model at all (a new chat) keeps the chip;
         // one that names an empty model means none is chosen.
-        setModelLabel(msg.model || "", Object.prototype.hasOwnProperty.call(msg, "model"));
+        setModelLabel(msg.model || "", Object.prototype.hasOwnProperty.call(msg, "model"), msg.unread);
         if (modelLabelEl && msg.provider) {
           modelLabelEl.title = `${msg.provider} · ${msg.model || ""}`;
         }

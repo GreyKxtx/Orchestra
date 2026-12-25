@@ -97,7 +97,7 @@ export const WIRE_MIN = Number(/\n\s*MIN_PROTOCOL_VERSION: (\d+)/.exec(wireSrc)[
  * renderer received.
  */
 export function loadBundle(opts = {}) {
-  const src = fs.readFileSync(path.join(root, "static", "web.bundle.js"), "utf8");
+  const src = opts.editor ? "" : fs.readFileSync(path.join(root, "static", "web.bundle.js"), "utf8");
 
   let ahead = 0;
   const sent = [];
@@ -459,12 +459,26 @@ export function loadBundle(opts = {}) {
     };
   };
 
+  /** @type {any[]} */
+  const toHost = [];
+  if (opts.editor) {
+    let state = opts.state;
+    sandbox.acquireVsCodeApi = () => ({ postMessage: (m) => toHost.push(JSON.parse(JSON.stringify(m))), getState: () => state, setState: (next) => (state = next) });
+  }
   vm.createContext(sandbox);
   // `window` as the page's own code sees it: not the object handed in here.
   pageWindow = vm.runInContext("window", sandbox);
   vm.runInContext(src, sandbox, { filename: "web.bundle.js" });
 
+  if (opts.editor) {
+    // The same renderer as VS Code runs it: `toHost` is what it posts there.
+    for (const name of ["icons.js", "i18n.js", "chat.bundle.js"]) {
+      vm.runInContext(fs.readFileSync(path.join(repoRoot, "ui", "vscode", "media", name), "utf8"), sandbox, { filename: name });
+    }
+  }
+
   return {
+    toHost,
     sent,
     inbound,
     body: sandbox.document.body,

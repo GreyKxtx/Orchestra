@@ -89,7 +89,7 @@
     }
     syncAccessUi();
     // What waits to be sent goes out with no more than this.
-    host.postMessage({ type: "accessChanged", ...accessFlags() });
+    postFromChat({ type: "accessChanged", ...accessFlags() });
     // Mid-turn, the turn's edits stop waiting. With no turn running they are
     // what was left for review before.
     if (busy) maybeAutoApplyPending();
@@ -126,7 +126,7 @@
       }
     }
     syncAccessUi();
-    host.postMessage({ type: "accessChanged", ...accessFlags() });
+    postFromChat({ type: "accessChanged", ...accessFlags() });
   }
 
   /** The six roles the catalogue names; anything else keeps the core's label. */
@@ -421,7 +421,7 @@
       inputEl.value = "";
       hidePalette();
       autoGrow();
-      host.postMessage({ type: "slashCommand", cmd, arg, access: accessLevel() });
+      postFromChat({ type: "slashCommand", cmd, arg, access: accessLevel() });
       return;
     }
     if (!modelChosen()) {
@@ -451,7 +451,7 @@
     files = [];
     renderFiles();
     closeMenus();
-    host.postMessage(payload);
+    postFromChat(payload);
     // Told, and read: the feed goes on from here.
     accessRenamed = false;
     if (busy) updateBusyUi();
@@ -840,7 +840,7 @@
   effortMenu?.addEventListener("click", (e) => {
     const reasons = e.target.closest("[data-reasoning]");
     if (reasons && effortMenu.contains(reasons)) {
-      host.postMessage({ type: "setReasoning", effort: reasons.getAttribute("data-reasoning") || "" });
+      postFromChat({ type: "setReasoning", effort: reasons.getAttribute("data-reasoning") || "" });
       closeMenus();
       return;
     }
@@ -977,7 +977,7 @@
 
   /** A model to run the turn on: the chat's, or in orchestra mode the planner's. */
   function modelChosen() {
-    if (currentModel) return true;
+    if (currentModel || modelUnread) return true;
     if (modeId !== "orchestra") return false;
     const roles = (orchestraRolesInfo && orchestraRolesInfo.roles) || [];
     const planner = roles.find((r) => r.key === "planner");
@@ -1108,14 +1108,14 @@
     const act = item.getAttribute("data-model-action");
     if (act === "project" || act === "follow") {
       closeMenus();
-      host.postMessage(act === "follow" ? { type: "setModel", model: "", provider: "" } : { type: "setModel", model: currentModel, provider: chatOwn.provider, project: true });
+      postFromChat(act === "follow" ? { type: "setModel", model: "", provider: "" } : { type: "setModel", model: currentModel, provider: chatOwn.provider, project: true });
       return;
     }
     const model = item.getAttribute("data-model");
     const provider = item.getAttribute("data-provider") || undefined;
     if (model) {
       closeMenus();
-      host.postMessage({ type: "setModel", model, provider });
+      postFromChat({ type: "setModel", model, provider });
     }
   });
 

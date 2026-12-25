@@ -368,14 +368,15 @@
   function drawProviderSwitch(from, to, reason) {
     if (reason !== "untrusted") return void appendMsg("system", i18n("notice.provider_silent", { from, to }));
     const el = appendMsg("system", i18n("notice.provider_untrusted", { from }));
-    if (!el) return;
+    // In a chat that is read again it is what happened, not something to do.
+    if (!el || feedRestoring) return;
     const trust = document.createElement("button");
     trust.type = "button";
     trust.className = "notice-act";
     trust.textContent = i18n("refuse.trust_only");
     trust.addEventListener("click", () => {
       trust.disabled = true;
-      host.postMessage({ type: "slashCommand", cmd: "/trust", access: accessLevel() });
+      postFromChat({ type: "slashCommand", cmd: "/trust", access: accessLevel() });
     });
     el.append(" ", trust);
   }

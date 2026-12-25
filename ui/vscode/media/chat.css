@@ -1159,6 +1159,17 @@ body {
 #model-pill {
   max-width: 160px;
 }
+
+/* A panel is as narrow as the person makes it: the level stays on one line. */
+#access-btn {
+  max-width: 100%;
+}
+#access-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 #model-pill.no-model #model-label {
   color: var(--warn-fg);
 }
@@ -5075,9 +5086,18 @@ body {
     padding: 6px 8px 12px;
   }
 
-  #toolbar-left {
+  /* The choices have the row to themselves: beside the buttons the level of
+     access did not fit, and pushed the send button off the panel. */
+  #toolbar {
     flex-wrap: wrap;
-    max-width: calc(100% - 88px);
+  }
+  #toolbar-left {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+  #toolbar-right {
+    margin-left: auto;
   }
 
   #model-pill {

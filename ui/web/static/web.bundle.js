@@ -160,6 +160,8 @@
       "refuse.trust_and_compact": "Trust the project and compact",
       "refuse.trusting": "One moment…",
       "refuse.trust_only": "Trust the project",
+      "refuse.trust_failed": "The core did not take the trust. “Details” has its reason.",
+      "refuse.trust_busy": "The project is not trusted yet: a turn is running. Try again when it ends.",
       "mp.busy": "The running turn will finish on its own model.",
       "mp.providers": "Providers",
       "mp.roles": "Models by role",
@@ -779,6 +781,10 @@
       "model.no_providers": "No providers — open Settings",
       "model.not_selected": "No model selected",
       "model.pick_hint": "Pick a model from your providers",
+      "model.reading": "Loading…",
+      "model.reading_hint": "This chat's model has not been read yet",
+      "model.failed": "Model not known",
+      "model.failed_hint": "This chat could not be read, so its model is not known. It is asked for again.",
       "model.pick_first": "Pick a model to send the message",
       "model.none": "No models",
       "model.not_configured": "Not configured",
@@ -875,6 +881,8 @@
       "commit.push": "Push…",
       "commit.push_ask": "Send {branch} to {remote}?",
       "commit.not_now": "Not now",
+      "commit.left": "The repository is no longer on {branch}, so nothing is offered to be sent.",
+      "commit.no_server": "{branch} follows no branch on a server. Send it from a terminal the first time.",
       "commit.send": "Send",
       "commit.pushing": "Sending…",
       "commit.push_failed": "The commit was not sent.",
@@ -2212,6 +2220,8 @@
       "refuse.trust_and_compact": "Доверять проекту и сжать",
       "refuse.trusting": "Минуту…",
       "refuse.trust_only": "Доверять проекту",
+      "refuse.trust_failed": "Ядро не приняло доверие. Причину откроет «Подробнее».",
+      "refuse.trust_busy": "Доверия проекту ещё нет: сейчас идёт ход. Попробуйте снова, когда он закончится.",
       "mp.busy": "Текущий ход закончит прежняя модель.",
       "mp.providers": "Провайдеры",
       "mp.roles": "Модели по ролям",
@@ -2856,6 +2866,10 @@
       "model.no_providers": "Провайдеров нет — откройте настройки",
       "model.not_selected": "Модель не выбрана",
       "model.pick_hint": "Выберите модель у одного из провайдеров",
+      "model.reading": "Загружаю…",
+      "model.reading_hint": "Модель этого чата ещё не прочитана",
+      "model.failed": "Модель неизвестна",
+      "model.failed_hint": "Чат не удалось прочитать, поэтому его модель неизвестна. Скоро спрошу ещё раз.",
       "model.pick_first": "Выберите модель, чтобы отправить сообщение",
       "model.none": "Моделей нет",
       "model.not_configured": "Не настроено",
@@ -2956,6 +2970,8 @@
       "commit.push": "Отправить на сервер…",
       "commit.push_ask": "Отправить ветку {branch} в {remote}?",
       "commit.not_now": "Не сейчас",
+      "commit.left": "Репозиторий уже не на ветке {branch}, поэтому отправить её здесь нельзя.",
+      "commit.no_server": "Ветка {branch} не связана с веткой на сервере. В первый раз отправьте её из терминала.",
       "commit.send": "Отправить",
       "commit.pushing": "Отправляю…",
       "commit.push_failed": "Коммит не отправлен.",
@@ -7594,7 +7610,7 @@
   let fieldHost = null;
 
   const saved = host.getState() || {};
-  /** The level last chosen: a new chat starts with it. */
+  /** The level last chosen: in the web window a new chat may start with it (67-chat-access.js). */
   let accessLast = ACCESS_MODES.some((m) => m.id === saved.accessId) ? saved.accessId : "ask";
   // Before there were three levels "auto" was full access. It is the middle one
   // now, which asks more, and the person is told so once (noteAccessRenamed).
@@ -7604,7 +7620,7 @@
   /** The levels of this panel's chats; the web window keeps its own (fieldHost). @type {Map<string, string>} */
   const chatLevels = new Map(Array.isArray(saved.chatAccess) ? saved.chatAccess : []);
   /** The level of the chat on screen. */
-  let accessId = accessLast;
+  let accessId = accessRest;
   /** Whether the core knows the three levels; one before protocol 29 has no middle one. */
   let coreLevels = true;
   /**
@@ -7656,6 +7672,8 @@
   let chatOwn = { model: false, provider: "", reasoning: "" };
   let fastOn = false;
   let currentModel = "";
+  /** Why the chat's model cannot be named, "" when it can or none is chosen. */
+  let modelUnread = "";
   /** Accumulated session spend in USD (provider-reported). */
   let sessionCostUSD = 0;
   /**
@@ -7858,15 +7876,18 @@
    * The composer's model chip. A host that says which model the project has
    * (explicit) may say none: the model is then not chosen, and the chip says
    * so instead of keeping the last one or showing a placeholder.
-   * @param {string} id @param {boolean} [explicit]
+   * A chat's own that is not read yet, or could not be, is not "none chosen":
+   * the chip says which, and a message can be sent.
+   * @param {string} id @param {boolean} [explicit] @param {"reading" | "failed"} [unread]
    */
-  function setModelLabel(id, explicit) {
+  function setModelLabel(id, explicit, unread) {
+    if (explicit) modelUnread = unread || "";
     currentModel = explicit ? String(id || "") : id || currentModel;
     if (modelLabelEl) {
-      modelLabelEl.textContent = currentModel ? shortModel(currentModel) : i18n("model.not_selected");
-      modelLabelEl.title = currentModel || i18n("model.pick_hint");
+      modelLabelEl.textContent = currentModel ? shortModel(currentModel) : i18n(modelUnread ? "model." + modelUnread : "model.not_selected");
+      modelLabelEl.title = currentModel || i18n(modelUnread ? "model." + modelUnread + "_hint" : "model.pick_hint");
     }
-    if (modelPill && modelPill.classList) modelPill.classList.toggle("no-model", !currentModel);
+    if (modelPill && modelPill.classList) modelPill.classList.toggle("no-model", !currentModel && !modelUnread);
     composerMenus?.redraw();
   }
 
@@ -7915,14 +7936,19 @@
     return chatLevels.get(sessionId) || accessRest;
   }
 
-  /** The chat on screen is another: the button names its level. @param {boolean} [fresh] it is a new one */
-  function showChatLevel(fresh) {
+  /** The chat on screen is another: the button names its level. @param {string} [starts] the level it has as a new one */
+  function showChatLevel(starts) {
     if (fieldHost) return;
-    if (fresh && !chatLevels.has(activeSessionId)) keepChatLevel(accessLast);
+    if (starts && !chatLevels.has(activeSessionId)) keepChatLevel(starts);
     const level = chatLevelOf(activeSessionId);
     if (level === accessId) return;
     accessId = level;
     syncAccessUi();
+  }
+
+  /** To the host, about the chat on screen: another may be opening by the time it hears. @param {any} msg */
+  function postFromChat(msg) {
+    host.postMessage({ sessionId: activeSessionId, ...msg });
   }
 
   /** @param {string} level */
@@ -9804,14 +9830,15 @@
   function drawProviderSwitch(from, to, reason) {
     if (reason !== "untrusted") return void appendMsg("system", i18n("notice.provider_silent", { from, to }));
     const el = appendMsg("system", i18n("notice.provider_untrusted", { from }));
-    if (!el) return;
+    // In a chat that is read again it is what happened, not something to do.
+    if (!el || feedRestoring) return;
     const trust = document.createElement("button");
     trust.type = "button";
     trust.className = "notice-act";
     trust.textContent = i18n("refuse.trust_only");
     trust.addEventListener("click", () => {
       trust.disabled = true;
-      host.postMessage({ type: "slashCommand", cmd: "/trust", access: accessLevel() });
+      postFromChat({ type: "slashCommand", cmd: "/trust", access: accessLevel() });
     });
     el.append(" ", trust);
   }
@@ -11186,12 +11213,12 @@
       if (item.cmd === "/compact") {
         inputEl.value = trimmed;
         hidePalette();
-        host.postMessage({ type: "slashCommand", cmd: "/compact" });
+        postFromChat({ type: "slashCommand", cmd: "/compact" });
         return;
       }
       inputEl.value = trimmed;
       hidePalette();
-      host.postMessage({ type: "slashCommand", cmd: item.cmd, access: accessLevel() });
+      postFromChat({ type: "slashCommand", cmd: item.cmd, access: accessLevel() });
       return;
     }
     if (paletteMode === "mention") {
@@ -15416,7 +15443,7 @@
     }
     syncAccessUi();
     // What waits to be sent goes out with no more than this.
-    host.postMessage({ type: "accessChanged", ...accessFlags() });
+    postFromChat({ type: "accessChanged", ...accessFlags() });
     // Mid-turn, the turn's edits stop waiting. With no turn running they are
     // what was left for review before.
     if (busy) maybeAutoApplyPending();
@@ -15453,7 +15480,7 @@
       }
     }
     syncAccessUi();
-    host.postMessage({ type: "accessChanged", ...accessFlags() });
+    postFromChat({ type: "accessChanged", ...accessFlags() });
   }
 
   /** The six roles the catalogue names; anything else keeps the core's label. */
@@ -15748,7 +15775,7 @@
       inputEl.value = "";
       hidePalette();
       autoGrow();
-      host.postMessage({ type: "slashCommand", cmd, arg, access: accessLevel() });
+      postFromChat({ type: "slashCommand", cmd, arg, access: accessLevel() });
       return;
     }
     if (!modelChosen()) {
@@ -15778,7 +15805,7 @@
     files = [];
     renderFiles();
     closeMenus();
-    host.postMessage(payload);
+    postFromChat(payload);
     // Told, and read: the feed goes on from here.
     accessRenamed = false;
     if (busy) updateBusyUi();
@@ -16167,7 +16194,7 @@
   effortMenu?.addEventListener("click", (e) => {
     const reasons = e.target.closest("[data-reasoning]");
     if (reasons && effortMenu.contains(reasons)) {
-      host.postMessage({ type: "setReasoning", effort: reasons.getAttribute("data-reasoning") || "" });
+      postFromChat({ type: "setReasoning", effort: reasons.getAttribute("data-reasoning") || "" });
       closeMenus();
       return;
     }
@@ -16304,7 +16331,7 @@
 
   /** A model to run the turn on: the chat's, or in orchestra mode the planner's. */
   function modelChosen() {
-    if (currentModel) return true;
+    if (currentModel || modelUnread) return true;
     if (modeId !== "orchestra") return false;
     const roles = (orchestraRolesInfo && orchestraRolesInfo.roles) || [];
     const planner = roles.find((r) => r.key === "planner");
@@ -16435,14 +16462,14 @@
     const act = item.getAttribute("data-model-action");
     if (act === "project" || act === "follow") {
       closeMenus();
-      host.postMessage(act === "follow" ? { type: "setModel", model: "", provider: "" } : { type: "setModel", model: currentModel, provider: chatOwn.provider, project: true });
+      postFromChat(act === "follow" ? { type: "setModel", model: "", provider: "" } : { type: "setModel", model: currentModel, provider: chatOwn.provider, project: true });
       return;
     }
     const model = item.getAttribute("data-model");
     const provider = item.getAttribute("data-provider") || undefined;
     if (model) {
       closeMenus();
-      host.postMessage({ type: "setModel", model, provider });
+      postFromChat({ type: "setModel", model, provider });
     }
   });
 
@@ -16491,7 +16518,7 @@
       case "header":
         if (typeof msg.levels === "boolean") setCoreLevels(msg.levels);
         setActiveSession(msg.sessionId || activeSessionId);
-        if (msg.fresh === true) showChatLevel(true);
+        if (msg.newAccess) showChatLevel(msg.newAccess);
         if (typeof msg.ownModel === "boolean") {
           chatOwn = { model: msg.ownModel, provider: msg.provider || "", reasoning: msg.reasoning || "" };
           initEffortMenu();
@@ -16500,7 +16527,7 @@
         updateActiveTabTitle(msg.title || i18n("chrome.new_chat"));
         // A header that names no model at all (a new chat) keeps the chip;
         // one that names an empty model means none is chosen.
-        setModelLabel(msg.model || "", Object.prototype.hasOwnProperty.call(msg, "model"));
+        setModelLabel(msg.model || "", Object.prototype.hasOwnProperty.call(msg, "model"), msg.unread);
         if (modelLabelEl && msg.provider) {
           modelLabelEl.title = `${msg.provider} · ${msg.model || ""}`;
         }
@@ -17597,6 +17624,12 @@
     const st = projectState(projectId);
     const now = chatModel.of(projectId, st.sessionId);
     if (!now) {
+      const unread = chatModel.unread(projectId, st.sessionId);
+      // The chat may have a model of its own: the project's is not named in its place.
+      if (unread) {
+        toRenderer({ type: "header", sessionId: st.sessionId, title: sessionTitleFor(projectId, st.sessionId), model: "", unread });
+        toRenderer({ type: "contextInfo", info: { contextLimit: 1, limitKnown: false } });
+      }
       return;
     }
     const own = now.own && !now.same;
@@ -17794,6 +17827,8 @@
     composerMenus?.connected(projectId);
     noteConnReady(projectId);
     const reopened = Boolean(wanted) && st.sessionId === wanted;
+    // A new chat has nothing of its own to be read.
+    if (!reopened) chatModel.saved(projectId, st.sessionId, null);
     // Not awaited: the pill and the gauge fill in from the core's answer
     // when it comes, and the transcript does not wait for them.
     void pushLLMInfo(projectId);
@@ -17809,12 +17844,9 @@
       void pushSettingsState();
     }
     if (projectId === currentProjectId) {
-      toRenderer({
-        type: "header",
-        model: st.model,
-        provider: st.provider,
-        sessionId: st.sessionId,
-      });
+      // A chat that was there before may have a model of its own.
+      const named = chatModel.unread(projectId, st.sessionId) ? {} : { model: st.model, provider: st.provider };
+      toRenderer({ type: "header", ...named, sessionId: st.sessionId });
       toRenderer({ type: "ready" });
       if (unopened) toRenderer({ type: "systemNote", text: i18n("conn.last_unopened", { detail: unopened }) });
       if (reopened) {
@@ -17929,6 +17961,7 @@
     const paint = {};
     st.painting = paint;
     postTurnAccess();
+    if (!o.view) postLLMInfo(projectId);
     const pendingSeq = st.pendingSeq;
     let view = o.view || null;
     let failure = "";
@@ -17956,6 +17989,8 @@
       } else {
         toRenderer({ type: "error", message: failure });
       }
+      chatModel.notRead(projectId, sessionId);
+      readAgain(projectId, sessionId, 2000);
     }
     if (view) {
       if (o.clear) {
@@ -17984,8 +18019,9 @@
       }
     }
     postSessionHeader(projectId, view || undefined);
-    // While a turn runs, the core may not have written down what it began with.
-    if (view && !running) chatModel.saved(projectId, sessionId, view.model_choice);
+    // What a running turn was begun with may not be in it yet: that is still a
+    // pick here, and goes before what is saved.
+    if (view) chatModel.saved(projectId, sessionId, view.model_choice);
     else postLLMInfo(projectId);
     if (st.pending.has(sessionId)) {
       postPending(projectId, sessionId, { restored: true });
@@ -18004,6 +18040,12 @@
       else st.halts.delete(sessionId);
     }
     postHalt(projectId, sessionId);
+    const lost = unsent.get(chatKey(projectId, sessionId));
+    if (lost && !st.halts.get(sessionId)?.offer?.msg) {
+      // The page was loaded anew since: only the words are left of it.
+      keepUnsent(chatKey(projectId, sessionId));
+      toRenderer({ type: "restoreDraft", ...lost });
+    }
     // The renderer's "turnInFlight" arm ignores the payload and always calls
     // setBusy(true) (ui/vscode/media/chat-src/07-events.js). Sending it with
     // inFlight:false would lock the composer into "Stop" on every switch to an
@@ -18024,6 +18066,31 @@
       drainSendQueue(projectId, false);
     }
     return Boolean(view);
+  }
+
+  /**
+   * A chat that could not be read is asked for again while it is on screen, more
+   * and more seldom. It is drawn in one go from the answer: what a turn in it
+   * says meanwhile is drawn as it comes.
+   * @param {string} projectId @param {string} sessionId @param {number} wait
+   */
+  function readAgain(projectId, sessionId, wait) {
+    const st = projectState(projectId);
+    clearTimeout(st.readTimer);
+    st.readTimer = setTimeout(async () => {
+      const wanted = () => peekProjectState(projectId) === st && sessionOnScreen(projectId, sessionId);
+      if (!wanted()) return; // opened again, it is read again
+      let view = null;
+      try {
+        view = (await liveConn(projectId).send("session.get", { session_id: sessionId })) || {};
+      } catch {
+        // Not yet.
+      }
+      if (!wanted()) return;
+      if (view) await paintSession(projectId, { clear: true, view });
+      else readAgain(projectId, sessionId, Math.min(wait * 2, 30000));
+    }, wait);
+    st.readTimer?.unref?.();
   }
 
   /**
@@ -18224,7 +18291,23 @@
     const st = projectState(projectId);
     if (halt) st.halts.set(sessionId, halt);
     else st.halts.delete(sessionId);
+    keepUnsent(chatKey(projectId, sessionId), halt?.offer?.msg);
     if (sessionOnScreen(projectId, sessionId)) postHalt(projectId, sessionId);
+  }
+
+  /**
+   * The messages the core refused, by chat: they are in no chat's history, and a
+   * reload would lose them. Without the previews of their pictures.
+   * @type {Map<string, {text: string, files: any[]}>}
+   */
+  const unsent = new Map(Array.isArray(host.getState()?.unsent) ? host.getState().unsent : []);
+
+  /** @param {string} key @param {any} [msg] none: it is on its way again, or back in the field */
+  function keepUnsent(key, msg) {
+    if (!msg && !unsent.has(key)) return;
+    unsent.delete(key);
+    if (msg) unsent.set(key, { text: String(msg.text || ""), files: (msg.files || []).map(({ name, path, ext, kind }) => ({ name, path, ext, kind })) });
+    host.setState({ ...(host.getState() || {}), unsent: [...unsent].slice(-20) });
   }
 
   /** @param {string} projectId @param {string} sessionId */
@@ -25864,7 +25947,8 @@
   // session.get. What the person picks here is sent once, with the next
   // message: a named provider also asks the core to try it anew. Until the core
   // has begun a turn with it, the pick stays and goes with the message after a
-  // refused one. A chat that chose nothing follows the project's model.
+  // refused one. A chat that chose nothing follows the project's model; until the
+  // core has said which of the two it is, neither is named.
 
   function createChatModel() {
     /** What the core holds for a chat. @type {Map<string, {provider?: string, model?: string, effort?: string}>} */
@@ -25873,14 +25957,26 @@
     const picks = new Map();
     /** The pick a message under way carries. @type {Map<string, any>} */
     const flying = new Map();
+    /** The chats whose own choice, or that they have none, is known. @type {Set<string>} */
+    const known = new Set();
+    /** The chats the core could not tell of when it was asked. @type {Set<string>} */
+    const failed = new Set();
     /** Chats a provider was replaced in, and which: their model can be picked again to try it anew. @type {Map<string, string>} */
     const replaced = new Map();
 
     const hasOwn = (projectId) => (peekProjectState(projectId)?.protocol || 29) >= 29;
     const hereKey = () => chatKey(currentProjectId, peekProjectState(currentProjectId)?.sessionId || "");
 
-    /** What a chat's next turn runs on; null until the project's own model is known. */
+    /** Why the model of a chat cannot be named, "" when nothing stands in the way. @returns {"" | "reading" | "failed"} */
+    function unread(projectId, sessionId) {
+      const key = chatKey(projectId, sessionId);
+      if (!sessionId || !hasOwn(projectId) || known.has(key) || picks.get(key)?.model !== undefined) return "";
+      return failed.has(key) ? "failed" : "reading";
+    }
+
+    /** What a chat's next turn runs on; null until that is known. */
     function of(projectId, sessionId) {
+      if (unread(projectId, sessionId)) return null;
       const st = peekProjectState(projectId);
       const key = chatKey(projectId, sessionId);
       const chosen = { ...held.get(key), ...picks.get(key) };
@@ -25906,6 +26002,8 @@
     /** What the core said of a chat it was asked for. @param {any} choice session.get's model_choice */
     function saved(projectId, sessionId, choice) {
       const key = chatKey(projectId, sessionId);
+      known.add(key);
+      failed.delete(key);
       if (!choice) held.delete(key);
       else {
         held.set(key, { provider: String(choice.provider || ""), model: String(choice.model || ""), effort: String(choice.reasoning_effort || "") });
@@ -25934,6 +26032,7 @@
       flying.delete(key);
       if (!p || !begun) return;
       held.set(key, { ...held.get(key), ...p });
+      if (p.model !== undefined) known.add(key);
       // What was picked since goes with the next message.
       if (picks.get(key) === p) picks.delete(key);
     }
@@ -25972,13 +26071,17 @@
     /** A chat is gone, or with no `sessionId` a project and all of its chats. */
     function forget(projectId, sessionId) {
       const gone = chatKey(projectId, sessionId || "");
-      for (const map of [held, picks, flying, replaced]) {
+      for (const map of [held, picks, flying, replaced, known, failed]) {
         for (const key of [...map.keys()]) if (sessionId ? key === gone : key.startsWith(gone)) map.delete(key);
       }
     }
 
     return {
-      of, here, pick, picked, saved, take, settle, waits, born, branch, forget, hasOwn,
+      of, here, unread, pick, picked, saved, take, settle, waits, born, branch, forget, hasOwn,
+      /** The core could not say what the chat has. */
+      notRead(projectId, sessionId) {
+        if (!known.has(chatKey(projectId, sessionId))) failed.add(chatKey(projectId, sessionId));
+      },
       /** The core works with another provider than the chat's. */
       noteReplaced(projectId, sessionId, from) {
         const key = chatKey(projectId, sessionId);
@@ -27217,7 +27320,9 @@
   //
   // The commit has gone nowhere until it is sent, and that is asked every time,
   // by name, at every level of access: the core does not ask about a call the
-  // window makes itself.
+  // window makes itself. The branch is the one Git says the commit was made on,
+  // the server the one that branch follows; the core names no others, so without
+  // one nothing is offered to be sent.
 
   function createCommits() {
     const el = UI.el;
@@ -27227,8 +27332,10 @@
     /**
      * The stage of each chat.
      * step: "message", "running", "sent", "ask" (whether to push) or "pushing";
-     * add: the names Git is given, both of a renamed file.
-     * @type {Map<string, {step: string, count: number, add: string[], branch: string, remote: string, follows: boolean, message: string,
+     * add: the names Git is given, both of a renamed file;
+     * branch: where the commit would be made, then where it was, "" for none;
+     * at: once it is made, where the repository stands and what that follows.
+     * @type {Map<string, {step: string, count: number, add: string[], branch: string, message: string, at?: {branch: string, remote: string},
      *   why?: string, text?: string, id?: any, stopped?: boolean}>}
      */
     const stages = new Map();
@@ -27279,20 +27386,44 @@
       if (done?.path) wrote(projectId, sessionId, [done.path, done.new_path]);
     }
 
-    /** Offer what this chat has written and Git sees as changed. */
+    const STATUS = { all_untracked: true };
+    /** What Git says of the project's files, and the server the branch follows. @param {any} answer git.status's */
+    function read(answer) {
+      const said = String(answer?.output || "");
+      const git = parseGitStatus(said);
+      const follows = /^## (?:(?:No commits yet|Initial commit) on )?\S+?\.\.\.(\S+)/.exec(said)?.[1] || "";
+      // The name of a server may have a slash in it too.
+      const same = follows.endsWith("/" + git.branch);
+      const remote = same ? follows.slice(0, -git.branch.length - 1) : follows.includes("/") ? follows.split("/")[0] : "";
+      return { ...git, remote };
+    }
+    const look = (projectId) => call(projectId, "git.status", STATUS).done.then(read, () => null);
+
+    const sendable = (c) => Boolean(c.branch && c.at?.branch === c.branch && c.at.remote);
+    /** Where the repository stands since the commit: what can be sent depends on it. */
+    function stands(c, at) {
+      c.at = at || undefined;
+      if (!sendable(c)) c.step = "sent";
+    }
+    async function lookAgain(projectId, sessionId, c) {
+      const at = await look(projectId);
+      if (!["sent", "ask"].includes(c.step)) return;
+      stands(c, at);
+      redraw(projectId, sessionId);
+    }
+
+    /** Offer what this chat has written and Git sees as changed; what is offered already is looked at anew. */
     async function offer(projectId, sessionId) {
       const key = chatKey(projectId, sessionId);
       const files = written.get(key);
       const st = peekProjectState(projectId);
-      if (!files?.size || !st || (st.protocol || 0) < 29 || stages.has(key) || turnRunsIn(projectId, sessionId)) return;
-      let said;
-      try {
-        said = String((await call(projectId, "git.status", { all_untracked: true }).done)?.output || "");
-      } catch {
-        return; // no repository, or Git is not there: there is nothing to offer
-      }
-      if (stages.has(key) || turnRunsIn(projectId, sessionId) || written.get(key) !== files) return;
-      const git = parseGitStatus(said);
+      const before = stages.get(key);
+      if (!st || (st.protocol || 0) < 29 || turnRunsIn(projectId, sessionId)) return;
+      if (["sent", "ask"].includes(before?.step || "")) return void lookAgain(projectId, sessionId, before);
+      if (!files?.size || (before && before.step !== "message")) return;
+      const git = await look(projectId);
+      // No repository, or Git is not there: there is nothing to offer.
+      if (!git || stages.get(key) !== before || (before && before.step !== "message") || turnRunsIn(projectId, sessionId) || written.get(key) !== files) return;
       const mine = git.rows.filter((r) => files.has(r.path) || (r.from && files.has(r.from)));
       if (!git.partial) {
         // Committed or taken back elsewhere: a later change of it is not this chat's.
@@ -27300,18 +27431,18 @@
         for (const p of [...files]) if (!still.has(p)) files.delete(p);
         remember();
       }
-      if (!mine.length) return;
-      const follows = /^## \S+?\.\.\.([^/\s]+)\/\S+/.exec(said);
+      if (!mine.length) {
+        if (stages.delete(key)) redraw(projectId, sessionId);
+        return;
+      }
       const row = (sessionsByProject.get(projectId) || []).find((s) => s && s.id === sessionId);
-      stages.set(key, {
-        step: "message",
+      const now = {
         count: new Set(mine.map((r) => r.path)).size,
         add: [...new Set(mine.flatMap((r) => [r.path, r.from]).filter(Boolean))],
         branch: git.branch,
-        remote: follows ? follows[1] : "origin",
-        follows: Boolean(follows),
-        message: drafts.get(key) ?? String(row?.title || "").trim(),
-      });
+      };
+      if (before) Object.assign(before, now);
+      else stages.set(key, { step: "message", ...now, message: drafts.get(key) ?? String(row?.title || "").trim() });
       drafts.delete(key);
       redraw(projectId, sessionId);
     }
@@ -27352,28 +27483,47 @@
       }
     }
 
+    /**
+     * What Git says it has made: "[main 1a2b3c4] …", among the words of the
+     * hooks. The core's own `hash` is wrong for a first commit, so it only
+     * picks between two lines that look alike.
+     * @returns {{branch: string, hash: string}} the branch is "" on none, or when it is not certain
+     */
+    function madeIn(r) {
+      const all = [...String(r.output || "").matchAll(/^\[(.+?)(?: \(root-commit\))? ([0-9a-f]{4,64})\] /gm)].map(([, branch, hash]) => ({ branch, hash }));
+      const named = all.filter((m) => m.hash === r.hash);
+      const [first, ...rest] = named.length ? named : all;
+      if (!first) return { branch: "", hash: /^[0-9a-f]{4,64}$/.test(r.hash || "") ? r.hash : "" };
+      const sure = rest.every((m) => m.branch === first.branch) && !/\s/.test(first.branch);
+      return { branch: sure ? first.branch : "", hash: first.hash };
+    }
+
     async function commit() {
       const c = here();
       const message = c?.message.trim();
       if (c?.step !== "message" || !message) return;
       const projectId = currentProjectId;
       const sessionId = projectState(projectId).sessionId;
+      // What a turn writes from here on is not in this commit.
+      const files = written.get(chatKey(projectId, sessionId));
+      for (const p of c.add) files?.delete(p);
       const r = await run(projectId, sessionId, c, "running", "git.commit", { message, add: c.add, only: true }, "message", "commit.failed");
       if (!r) {
+        for (const p of c.add) files?.add(p);
         // Committed or taken back elsewhere since it was offered.
         if (/no changes to commit/.test(c.text || "")) {
           drafts.set(chatKey(projectId, sessionId), c.message);
           leave(projectId, sessionId);
-        }
+        } else void offer(projectId, sessionId); // a turn may have written more meanwhile
         return;
       }
-      const files = written.get(chatKey(projectId, sessionId));
-      for (const p of c.add) files?.delete(p);
       remember();
-      c.step = "sent";
+      const made = madeIn(r);
+      Object.assign(c, { step: "sent", branch: made.branch });
       toRenderer({ type: "committed", projectId });
-      tell(projectId, sessionId, { type: "systemNote", text: i18n("commit.note", { message: message.split("\n")[0] }) + (r.hash ? " · " + String(r.hash).slice(0, 8) : "") });
+      tell(projectId, sessionId, { type: "systemNote", text: i18n("commit.note", { message: message.split("\n")[0] }) + (made.hash ? " · " + made.hash.slice(0, 8) : "") });
       redraw(projectId, sessionId);
+      if (made.branch) await lookAgain(projectId, sessionId, c);
     }
 
     async function push() {
@@ -27381,10 +27531,18 @@
       if (c?.step !== "ask") return;
       const projectId = currentProjectId;
       const sessionId = projectState(projectId).sessionId;
-      const input = { remote: c.remote, branch: c.branch, ...(c.follows ? {} : { set_upstream: true }) };
-      const r = await run(projectId, sessionId, c, "pushing", "git.push", input, "ask", "commit.push_failed");
+      const { branch } = c;
+      const remote = c.at?.remote || "";
+      // The repository may have left the branch since, in a terminal.
+      const said = await run(projectId, sessionId, c, "pushing", "git.status", STATUS, "ask", "commit.push_failed");
+      if (!said) return;
+      c.step = "ask";
+      stands(c, read(said));
+      // Another server than the one the person said yes to is asked about anew.
+      if (c.step !== "ask" || c.at?.remote !== remote) return redraw(projectId, sessionId);
+      const r = await run(projectId, sessionId, c, "pushing", "git.push", { remote, branch }, "ask", "commit.push_failed");
       if (!r) return;
-      tell(projectId, sessionId, { type: "systemNote", text: i18n("commit.pushed", { branch: c.branch, remote: c.remote }) });
+      tell(projectId, sessionId, { type: "systemNote", text: i18n("commit.pushed", { branch, remote }) });
       leave(projectId, sessionId);
     }
 
@@ -27423,7 +27581,7 @@
     /** What the stage shows now: drawn anew only when this changes. */
     function key() {
       const c = here();
-      return c ? [c.step, c.count, c.branch, c.remote, c.why, c.text, c.stopped].join("|") : "";
+      return c ? [c.step, c.count, c.branch, c.at?.branch, c.at?.remote, c.why, c.text, c.stopped].join("|") : "";
     }
 
     function draw() {
@@ -27481,13 +27639,13 @@
           done,
           acts(
             button("", i18n("commit.close"), () => leave(currentProjectId, projectState(currentProjectId).sessionId)),
-            // Without a branch there is no name to send it under.
-            c.branch ? button("sg-main", i18n("commit.push"), () => goTo("ask")) : null
+            sendable(c) ? button("sg-main", i18n("commit.push"), () => goTo("ask")) : null
           )
         );
+        if (c.branch && c.at && !sendable(c)) box.append(el("p", "sg-note", i18n(c.at.branch === c.branch ? "commit.no_server" : "commit.left", { branch: c.branch })));
       } else {
         row(
-          el("span", "sg-q", i18n("commit.push_ask", { branch: c.branch, remote: c.remote })),
+          el("span", "sg-q", i18n("commit.push_ask", { branch: c.branch, remote: c.at?.remote || "" })),
           acts(button("", i18n("commit.not_now"), () => goTo("sent")), button("sg-main", i18n("commit.send"), () => void push()))
         );
       }
@@ -27499,7 +27657,7 @@
       const c = here();
       if (!c) return "";
       if (c.why) return c.why;
-      if (c.step === "ask") return i18n("commit.push_ask", { branch: c.branch, remote: c.remote });
+      if (c.step === "ask") return i18n("commit.push_ask", { branch: c.branch, remote: c.at?.remote || "" });
       return i18n({ message: "commit.say", running: "commit.running", pushing: "commit.pushing" }[c.step] || "commit.done");
     }
 
@@ -27719,6 +27877,8 @@
         box.append(more);
       }
       if (halt.offer) {
+        // Over the buttons, not under "Details": the press had no other answer.
+        if (halt.refused) box.append(el("p", "sg-note sg-warn", i18n(/a turn is running/.test(halt.refused) ? "refuse.trust_busy" : "refuse.trust_failed")));
         box.append(offerRow(halt.offer));
         return box;
       }
@@ -27730,12 +27890,7 @@
       foot.append(
         el("span", "sg-dim", i18n(what)),
         acts(
-          editCount()
-            ? button("", i18n("stage.to_edits"), () => {
-                haltRead = true;
-                draw();
-              })
-            : null,
+          toEdits(),
           goes
             ? button("sg-main", i18n("stage.continue"), () =>
                 host.postMessage({ type: "send", text: "", mode: "", profile: "", files: [], resume: halt.turnId, ...accessFlags() })
@@ -27745,6 +27900,15 @@
       );
       box.append(foot);
       return box;
+    }
+
+    /** The edits that wait are reached past the reason. */
+    function toEdits() {
+      if (!editCount()) return null;
+      return button("", i18n("stage.to_edits"), () => {
+        haltRead = true;
+        draw();
+      });
     }
 
     /** What can be done about the provider: trust the project, pick a model, send again. */
@@ -27758,14 +27922,14 @@
         const more = peekProjectState(currentProjectId)?.ignoredSettings || [];
         const yes = button("sg-main", i18n(offer.busy ? "refuse.trusting" : "refuse.trust_and_" + goOn), () => void haltTrust());
         yes.disabled = offer.busy === true;
-        foot.append(el("span", "sg-dim", more.length ? i18n("refuse.trust_more", { keys: more.join(", ") }) : i18n("refuse.trust_all")), acts(back, yes));
+        foot.append(el("span", "sg-dim", more.length ? i18n("refuse.trust_more", { keys: more.join(", ") }) : i18n("refuse.trust_all")), acts(toEdits(), back, yes));
         return foot;
       }
       const choose = button(ready ? "" : "sg-main", i18n("refuse.choose"), (e) => {
         e?.stopPropagation?.();
         modelPill?.click();
       });
-      foot.append(el("span", "sg-dim", ""), acts(back, choose, ready ? again : null));
+      foot.append(el("span", "sg-dim", ""), acts(toEdits(), back, choose, ready ? again : null));
       return foot;
     }
 
@@ -27965,7 +28129,7 @@
         root.setAttribute("aria-label", i18n("stage.aria"));
         // The person's keys were here: they stay, or go to the message field.
         if (held && !root.contains(document.activeElement)) {
-          const safe = stage === wasStage ? body.querySelector(stage === "edits" ? ".sg-acts button" : "button") : null;
+          const safe = stage === wasStage ? body.querySelector(".cm-message") || body.querySelector(stage === "edits" ? ".sg-acts button" : "button") : null;
           (stage ? safe || root : inputEl)?.focus({ preventScroll: true });
         }
         put(said, "textContent", sayStage());

@@ -73,6 +73,13 @@ function providerRefusal(err: unknown): ProviderRefusal | undefined {
   return d && (d.needs_trust === true || d.reason === "provider_unavailable" || d.reason === "no_model") ? d : undefined;
 }
 
+/** The refusal in the reader's words; what the core says of it is in the output channel. */
+function refusalText(why: ProviderRefusal): string {
+  const name = why.provider || "?";
+  if (why.needs_trust) return why.fallback ? t("refuse.fallback", { name, spare: why.fallback }) : t("refuse.trust", { name });
+  return t(why.address_changed ? "refuse.moved" : why.reason === "no_model" ? "refuse.no_model" : "refuse.provider", { name });
+}
+
 const LEVELS: AccessLevel[] = ["ask", "auto", "full"];
 
 /** The stricter of two levels; none is `ask`. */
@@ -657,6 +664,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
     let health: Awaited<ReturnType<CoreSession["healthInfo"]>>;
     let llm: Awaited<ReturnType<CoreSession["settings"]["getLLM"]>>;
     let rows: Array<{ index: number; message: ChatHistoryMessage }>;
+    let newAccess: AccessLevel | undefined;
     try {
       [view, health, llm] = await Promise.all([
         this.session.getSession(id),
@@ -664,6 +672,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
         this.session.settings.getLLM(),
       ]);
       rows = await this.historyRows(view.uiMessages);
+      if (view.uiMessages.length === 0 && this.turnSessionId !== id) newAccess = await this.newChatAccess();
     } catch (err) {
       if (paint === this.paintSeq) {
         this.painting = false;
@@ -692,7 +701,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
       ...own,
       sessionCost: view.costUSD,
       levels: this.session.hasLevels,
-      fresh: view.uiMessages.length === 0 && this.turnSessionId !== id,
+      newAccess,
     });
     this.post({ type: "status", status: "ready" });
     this.postTurnAccess();
@@ -1119,12 +1128,12 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
           return;
         }
         case "setReasoning": {
-          this.pick({ reasoning_effort: msg.effort });
+          this.pick({ reasoning_effort: msg.effort }, msg.sessionId);
           return;
         }
         case "setModel": {
           if (this.session.hasLevels && !msg.project) {
-            this.pick({ provider: msg.provider || "", model: msg.model });
+            this.pick({ provider: msg.provider || "", model: msg.model }, msg.sessionId);
             return;
           }
           const res = await this.session.setModel(msg.model, {
@@ -1173,7 +1182,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
           this.noteAccess(msg);
           await this.handleSendRequest({
             id: crypto.randomUUID(),
-            sessionId: this.openChat(),
+            sessionId: msg.sessionId || this.openChat(),
             text: msg.text,
             mode: msg.mode,
             profile: msg.profile,
@@ -1355,8 +1364,9 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
           return;
         }
         case "compactSession": {
+          const sid = msg.sessionId || this.openChat();
           try {
-            const res = await this.session.compactSession(msg.query);
+            const res = await this.session.compactSession(msg.query, sid);
             void vscode.window.showInformationMessage(
               `Orchestra: compacted ${res.beforeMsgs} → ${res.afterMsgs} msgs`
             );
@@ -1364,20 +1374,17 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
           } catch (err) {
             const message = err instanceof Error ? err.message : String(err);
             const why = providerRefusal(err);
-            if (why?.needs_trust) {
-              const name = why.provider || "?";
-              const text = why.fallback ? t("refuse.fallback", { name, spare: why.fallback }) : t("refuse.trust", { name });
-              if (await this.askTrust(this.openChat(), text, t("trust.action"))) {
-                await this.onWebviewMessage({ type: "compactSession", query: msg.query });
-                return;
-              }
+            if (why?.needs_trust && (await this.askTrust(sid, refusalText(why), t("trust.action")))) {
+              await this.onWebviewMessage({ ...msg, sessionId: sid });
+              return;
             }
-            this.post({ type: "error", message });
+            if (why) this.session.log(message);
+            this.tell(sid, { type: "error", message: why ? refusalText(why) : message });
           }
           return;
         }
         case "slashCommand": {
-          await this.handleSlashCommand(msg.cmd, msg.arg, msg.access);
+          await this.handleSlashCommand(msg.sessionId || this.openChat(), msg.cmd, msg.arg, msg.access);
           return;
         }
         case "openFile": {
@@ -1516,11 +1523,11 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
     return from !== undefined && (id !== this.openChat() || from === this.chatModel().provider);
   }
 
-  /** The person chose a model or an effort for the open chat; its next message says so. */
-  private pick(change: ModelChoice): void {
-    const id = this.openChat();
+  /** The person chose a model or an effort for a chat; its next message says so. */
+  private pick(change: ModelChoice, id = this.openChat()): void {
     this.picks.set(id, { ...this.picks.get(id), ...change });
     if (change.model !== undefined) this.replaced.delete(id);
+    if (id !== this.openChat()) return; // another is opening: this one shows it when it is drawn again
     const own = this.chatModel();
     this.post({ type: "header", sessionId: id, title: this.known?.title || "New chat", ...own });
     if (own.ownModel) {
@@ -1528,10 +1535,14 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
     }
   }
 
-  /** Trust the project if the person says so. @returns whether it is trusted now */
+  /**
+   * Trust the project if the person says so. A dialog, not a note in the corner:
+   * that one hides by itself, and the message it is about would be nowhere.
+   * @returns whether it is trusted now
+   */
   private async askTrust(sessionId: string, text: string, yes: string): Promise<boolean> {
     try {
-      if ((await vscode.window.showWarningMessage(text, yes)) !== yes) return false;
+      if ((await vscode.window.showWarningMessage(text, { modal: true }, yes)) !== yes) return false;
       await this.session.trustWorkspace(false);
       return true;
     } catch (err) {
@@ -1546,10 +1557,8 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
    * field when the answer is no.
    */
   private async offerTrust(item: PendingSend, turnId: string, why: ProviderRefusal): Promise<void> {
-    const name = why.provider || "?";
-    const text = why.fallback ? t("refuse.fallback", { name, spare: why.fallback }) : t("refuse.trust", { name });
     const yes = t(turnId ? "refuse.trust_and_continue" : "refuse.trust_and_send");
-    if (await this.askTrust(item.sessionId, text, yes)) {
+    if (await this.askTrust(item.sessionId, refusalText(why), yes)) {
       const level = lowerLevel(item.access, this.levels.get(item.sessionId) ?? item.access);
       await this.handleSendRequest({ ...item, access: level, ...(turnId ? { text: "", files: undefined, resume: turnId } : {}) });
     } else if (!turnId) {
@@ -1557,9 +1566,20 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
     }
   }
 
-  private noteAccess(msg: BrowserAccess & { access?: AccessLevel }): void {
+  private noteAccess(msg: BrowserAccess & { sessionId?: string; access?: AccessLevel }): void {
     this.browserAccess = msg;
-    this.levels.set(this.openChat(), msg.access ?? "ask");
+    this.levels.set(msg.sessionId || this.openChat(), msg.access ?? "ask");
+  }
+
+  /**
+   * The level a new chat starts with: the settings' own, and in a project nobody
+   * trusts, Ask. What was chosen in another chat is never handed on.
+   */
+  private async newChatAccess(): Promise<AccessLevel> {
+    const level = vscode.workspace.getConfiguration("orchestra").get<AccessLevel>("newChatAccess");
+    if (level !== "auto" && level !== "full") return "ask";
+    const trust = await this.session.workspaceTrustStatus().catch(() => undefined);
+    return trust && (trust.trusted || trust.enforced === false) ? level : "ask";
   }
 
   /** The access menu says what a turn keeps, also one in a chat that is not open. */
@@ -1779,9 +1799,8 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
         if (refusal.needs_trust) {
           again = () => this.offerTrust(item, "", refusal);
         } else {
-          const name = refusal.provider || "?";
-          const key = refusal.address_changed ? "refuse.moved" : refusal.reason === "no_model" ? "refuse.no_model" : "refuse.provider";
-          this.tell(sid, { type: "error", message: t(key, { name }) + (refusal.address_changed ? "" : " " + message) });
+          this.session.log(message);
+          this.tell(sid, { type: "error", message: refusalText(refusal) });
           this.tell(sid, { type: "restoreDraft", text: item.text, files: item.files });
         }
       } else if (turn.turnId && (ok || err instanceof RpcError)) {
@@ -2097,14 +2116,14 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
     }
   }
 
-  private async handleSlashCommand(cmd: string, arg?: string, access: AccessLevel = "ask"): Promise<void> {
+  private async handleSlashCommand(sessionId: string, cmd: string, arg?: string, access: AccessLevel = "ask"): Promise<void> {
     const name = (cmd || "").trim().toLowerCase();
     switch (name) {
       case "/clear":
         await this.switchSession({ forceNew: true });
         break;
       case "/compact":
-        await this.onWebviewMessage({ type: "compactSession", query: arg });
+        await this.onWebviewMessage({ type: "compactSession", sessionId, query: arg });
         break;
       case "/sessions":
         this.post({ type: "systemNote", text: t("slash.sessions") });
@@ -2142,7 +2161,7 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
       default: {
         const skillName = matchSkillCommand(name, arg, this.lastSkillNames);
         if (skillName) {
-          await this.runSkillCommand(skillName, arg ?? "", access);
+          await this.runSkillCommand(sessionId, skillName, arg ?? "", access);
           break;
         }
         this.post({ type: "systemNote", text: t("slash.unknown", { name }) });
@@ -2153,9 +2172,8 @@ export class ChatPanel implements vscode.Disposable, vscode.WebviewViewProvider 
 
   /** Runs one skill via skill.invoke and reports the result the same way
    * the TUI's /skill command does — as a system note in the chat. */
-  private async runSkillCommand(name: string, args: string, access: AccessLevel): Promise<void> {
+  private async runSkillCommand(sid: string, name: string, args: string, access: AccessLevel): Promise<void> {
     // It can take minutes, and the person can be in another chat by then.
-    const sid = this.openChat();
     try {
       const result = await this.session.invokeSkill(name, args, access);
       const head = t("slash.skill_result", {

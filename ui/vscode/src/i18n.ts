@@ -76,11 +76,11 @@ const CATALOGUE: Record<UiLang, Record<string, string>> = {
     "refuse.trust_and_continue":
       "Trust the project and continue",
     "refuse.moved":
-      "This project has changed the address of {name}. If you trust the new address, choose the model again and send the message.",
+      "This project has changed the address of {name}. If you trust the new address, choose the model again and send a message.",
     "refuse.no_model":
       "No model is chosen for {name}.",
     "refuse.provider":
-      "{name} cannot be used now.",
+      "{name} cannot be used now. The core's reason is in the Orchestra output channel.",
     "model.set": "Orchestra model: {model}",
     "model.set_saved": "Orchestra model: {model} (saved to .orchestra.yml)",
   },
@@ -146,7 +146,7 @@ const CATALOGUE: Record<UiLang, Record<string, string>> = {
     "refuse.no_model":
       "Для {name} не выбрана модель.",
     "refuse.provider":
-      "Сейчас {name} использовать нельзя.",
+      "Сейчас {name} использовать нельзя. Причина, как её назвало ядро, — в канале вывода Orchestra.",
     "model.set": "Модель Orchestra: {model}",
     "model.set_saved": "Модель Orchestra: {model} (сохранено в .orchestra.yml)",
   },

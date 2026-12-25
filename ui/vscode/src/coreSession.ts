@@ -940,7 +940,12 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
     };
   }
 
-  async compactSession(query?: string): Promise<{
+  /** What is too much of the core's own to show in the chat. */
+  log(line: string): void {
+    this.output.appendLine(`[orchestra] ${line}`);
+  }
+
+  async compactSession(query?: string, chat?: string): Promise<{
     beforeMsgs: number;
     afterMsgs: number;
   }> {
@@ -948,7 +953,7 @@ export class CoreSession extends EventEmitter implements vscode.Disposable {
     if (!this.client) {
       throw new Error("core client missing");
     }
-    const sessionId = (this.sessionId || "").trim();
+    const sessionId = (chat || this.sessionId || "").trim();
     if (!sessionId) {
       throw new Error("session_id required");
     }

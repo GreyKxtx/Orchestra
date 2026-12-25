@@ -134,6 +134,18 @@
           ],
           "default": "auto",
           "description": "Language of the Orchestra chat and its notices. Does not affect what the model is sent."
+        },
+        "orchestra.newChatAccess": {
+          "type": "string",
+          "scope": "application",
+          "enum": ["ask", "auto", "full"],
+          "enumDescriptions": [
+            "Ask: commands and edits wait for you",
+            "Almost everything itself: asks about what is risky",
+            "Full access: commands and edits without asking"
+          ],
+          "default": "ask",
+          "description": "Access level a new chat starts with. In a project you have not trusted a new chat always starts at Ask."
         }
       }
     }

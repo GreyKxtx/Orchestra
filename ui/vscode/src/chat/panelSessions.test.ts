@@ -682,7 +682,8 @@ const refused = (more: Record<string, unknown>, top: Record<string, unknown> = {
 });
 const answerDialog = (pick: (items: string[]) => string | undefined) => {
   const said: string[] = [];
-  vscode.window.showWarningMessage = (async (text: string, ...items: string[]) => {
+  vscode.window.showWarningMessage = (async (text: string, options: vscode.MessageOptions, ...items: string[]) => {
+    assert.equal(options.modal, true, "a note that hides by itself takes the message with it");
     said.push(text);
     return pick(items);
   }) as unknown as typeof vscode.window.showWarningMessage;
@@ -729,4 +730,83 @@ test("a provider the project moved elsewhere is told of, and the message comes b
   await h.settle();
   assert.match(String(h.only("error").pop()?.message), /changed the address of openrouter/);
   assert.equal(h.only("restoreDraft").pop()?.text, "sort it");
+});
+
+test("a message sent while another chat opens stays in its chat, with that chat's level", async () => {
+  const h = new ChatHost("a");
+  await h.click({ type: "accessChanged", sessionId: "a", access: "full", allowBrowser: false, allowBrowserDrive: false, allowBrowserEval: false });
+  h.views.b = { ui_messages: [] };
+  h.hold("session.get");
+  await h.click({ type: "openSession", sessionId: "b" });
+  const get = h.last("session.get");
+  assert.equal(get.params.session_id, "b");
+  // Chat a is still what the person sees, at Full access.
+  await h.click({ type: "send", sessionId: "a", text: "sort it", access: "full" });
+  await h.click({ type: "setModel", sessionId: "a", model: "opus", provider: "openrouter" });
+  h.release();
+  get.resolve({ session_id: "b", ui_messages: [] });
+  await h.settle();
+  const sent = h.last("session.message");
+  assert.deepEqual([sent.params.session_id, sent.params.access], ["a", "full"]);
+  sent.resolve({});
+  await h.settle();
+  // Nothing of it is the other chat's: neither the level nor the model.
+  await h.click({ type: "send", sessionId: "b", text: "and here", access: "ask" });
+  const other = h.last("session.message");
+  assert.deepEqual([other.params.session_id, other.params.access, other.params.model], ["b", "ask", undefined]);
+});
+
+test("compacting asked for while another chat opens is done in the chat it was typed in", async () => {
+  const h = new ChatHost("a");
+  h.views.b = { ui_messages: [] };
+  h.hold("session.get");
+  await h.click({ type: "openSession", sessionId: "b" });
+  await h.click({ type: "slashCommand", sessionId: "a", cmd: "/compact" });
+  assert.equal(h.last("session.compact").params.session_id, "a");
+});
+
+const withSetting = async (level: string | undefined, run: () => Promise<void>) => {
+  const real = vscode.workspace.getConfiguration;
+  vscode.workspace.getConfiguration = (() => ({ get: (key: string) => (key === "newChatAccess" ? level : undefined) })) as unknown as typeof real;
+  try {
+    await run();
+  } finally {
+    vscode.workspace.getConfiguration = real;
+  }
+};
+
+test("a new chat starts at the level of the settings, in a trusted project only", async () => {
+  const born = async (level: string | undefined, trust: unknown) => {
+    let got: unknown;
+    await withSetting(level, async () => {
+      const h = new ChatHost("a");
+      h.hold("workspace.trust_status");
+      await h.click({ type: "newSession" });
+      const asked = h.calls.filter((c) => c.method === "workspace.trust_status").pop();
+      if (trust instanceof Error) asked?.reject(trust.message);
+      else asked?.resolve(trust);
+      await h.settle();
+      got = h.only("header").filter((m) => m.sessionId === "s-new" && m.newAccess).pop()?.newAccess;
+    });
+    return got;
+  };
+  assert.equal(await born(undefined, { trusted: true }), "ask");
+  assert.equal(await born("auto", { trusted: true, enforced: true }), "auto");
+  assert.equal(await born("full", { trusted: false, enforced: true }), "ask");
+  assert.equal(await born("full", new Error("no answer")), "ask");
+});
+
+test("a refusal is told in the reader's words alone", async () => {
+  const h = new ChatHost("a");
+  await h.click({ type: "send", text: "sort it" });
+  h.last("session.message").reject("set providers.x.api_base", refused({}));
+  await h.settle();
+  assert.match(String(h.only("error").pop()?.message), /openrouter cannot be used now/);
+  assert.doesNotMatch(String(h.only("error").pop()?.message), /api_base/);
+  h.hold("session.compact");
+  await h.click({ type: "compactSession" });
+  h.last("session.compact").reject("set providers.x.api_base", refused({ address_changed: true }));
+  await h.settle();
+  assert.match(String(h.only("error").pop()?.message), /changed the address of openrouter/);
+  assert.doesNotMatch(String(h.only("error").pop()?.message), /api_base/);
 });

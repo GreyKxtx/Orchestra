@@ -253,8 +253,10 @@ export type HostToWebview =
       sessionCost?: number;
       /** Whether the core knows the three levels of access; left out while nothing is known. */
       levels?: boolean;
-      /** Nothing has been said in the chat yet: it starts with the level last chosen. */
-      fresh?: boolean;
+      /** Nothing has been said in the chat yet: the level it starts with (orchestra.newChatAccess). */
+      newAccess?: AccessLevel;
+      /** The chat may have a model of its own that is not read yet, or could not be. */
+      unread?: "reading" | "failed";
     }
   | { type: "sessionList"; sessions: SessionListItem[] }
   | { type: "sessionTabs"; activeId: string; tabs: SessionListItem[] }
@@ -443,10 +445,15 @@ export type HostToWebview =
       previewUri?: string;
     }
   | { type: "filesPicked"; files: ChatFileRef[] };
+/**
+ * What is done in a chat names the chat the page shows: by the time the host
+ * hears of it another one may be opening. Without a name it is the open one.
+ */
 export type WebviewToHost =
   | { type: "ready" }
   | {
       type: "send";
+      sessionId?: string;
       text: string;
       mode?: string;
       profile?: string;
@@ -460,6 +467,7 @@ export type WebviewToHost =
   /** The access menu was changed: queued messages go out with no more than this. */
   | {
       type: "accessChanged";
+      sessionId?: string;
       access: AccessLevel;
       allowBrowser: boolean;
       allowBrowserDrive: boolean;
@@ -476,9 +484,9 @@ export type WebviewToHost =
   | { type: "listProviderModels" }
   | { type: "listOrchestraRoles" }
   /** The chat's model from its next message on, "" for the project's; with `project` the project's own. */
-  | { type: "setModel"; model: string; provider?: string; project?: boolean }
+  | { type: "setModel"; sessionId?: string; model: string; provider?: string; project?: boolean }
   /** The chat's effort (reasoning_effort) from its next message on; "" is as the project has it. */
-  | { type: "setReasoning"; effort: string }
+  | { type: "setReasoning"; sessionId?: string; effort: string }
   | { type: "applyPending"; sessionId?: string; paths?: string[]; ops?: unknown[]; auto?: boolean }
   | { type: "discardPending"; sessionId?: string; paths?: string[] }
   | { type: "togglePendingDiff" }
@@ -496,8 +504,8 @@ export type WebviewToHost =
   | { type: "rewindToMessage"; uiIndex: number }
   // Branch a new chat from that checkpoint, leaving this one intact.
   | { type: "forkFromMessage"; uiIndex: number }
-  | { type: "compactSession"; query?: string }
-  | { type: "slashCommand"; cmd: string; arg?: string; access?: AccessLevel }
+  | { type: "compactSession"; sessionId?: string; query?: string }
+  | { type: "slashCommand"; sessionId?: string; cmd: string; arg?: string; access?: AccessLevel }
   | { type: "cancelQueuedSend"; id: string }
   /** The open chat's turn, or the one named. */
   | { type: "cancelTurn"; sessionId?: string; projectId?: string }
