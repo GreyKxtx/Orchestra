@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -43,7 +44,11 @@ func (s *Store) Inject(maxBytes int) Injected {
 		in.ProjectDoc = "<project>\n" + doc + "\n</project>"
 		in.Detail = fmt.Sprintf("%s=%dB ", layerOrchestra, len(doc)) + in.Detail
 	}
+	onDemand := s.cfg.Mode == ModeLazy || s.cfg.Mode == ModeHybrid
 	if content == "" {
+		if onDemand && in.ProjectDoc != "" && s.hasNotes() {
+			in.Block = memoryHint
+		}
 		return in
 	}
 	if in.TotalBytes > maxBytes {
@@ -51,8 +56,8 @@ func (s *Store) Inject(maxBytes int) Injected {
 		content = truncateHead(content, maxBytes)
 	}
 	in.Block = "<project_memory>\n" + content + "\n</project_memory>"
-	if s.cfg.Mode == ModeLazy || s.cfg.Mode == ModeHybrid {
-		in.Block += "\n\n<memory_hint>\nUse memory_read to load additional project/session memory when needed.\n</memory_hint>"
+	if onDemand {
+		in.Block += "\n\n" + memoryHint
 	}
 	notes := false
 	for _, st := range stats {
@@ -68,6 +73,15 @@ func (s *Store) Inject(maxBytes int) Injected {
 		in.InstructionBytes = len(in.Block)
 	}
 	return in
+}
+
+const memoryHint = "<memory_hint>\nUse memory_read to load additional project/session memory when needed.\n</memory_hint>"
+
+// hasNotes reports whether memory_read has more to give than instructions.
+func (s *Store) hasNotes() bool {
+	return slices.ContainsFunc(s.List(), func(l LayerSummary) bool {
+		return l.Layer != layerOrchestra && l.Layer != layerUserOrchestra
+	})
 }
 
 // layerStat is one layer's contribution to an inject pass, for reporting.

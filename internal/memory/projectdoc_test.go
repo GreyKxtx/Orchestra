@@ -244,3 +244,32 @@ func TestProjectDoc_ImportsStandInTheirTopic(t *testing.T) {
 		t.Errorf("got:\n%s", text)
 	}
 }
+
+// With the document out of the block nothing may be left in it, and the notes
+// that memory_read gives are still to be told of.
+func TestInject_TheHintStaysWhereThereAreNotes(t *testing.T) {
+	for name, tc := range map[string]struct {
+		mode, file string
+		hint       bool
+	}{
+		"lazy, agent notes":     {ModeLazy, ".orchestra/memory/agent.md", true},
+		"hybrid, another file":  {ModeHybrid, ".orchestra/memory/other.md", true},
+		"hybrid, nothing":       {ModeHybrid, "", false},
+		"eager has them itself": {ModeEager, ".orchestra/memory/other.md", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			setHome(t, t.TempDir())
+			root := t.TempDir()
+			writeFile(t, filepath.Join(root, "ORCHESTRA.md"), "RULES")
+			if tc.file != "" {
+				writeFile(t, filepath.Join(root, filepath.FromSlash(tc.file)), "\n---\n*2026-01-01T00:00:00Z*\n\nNOTE\n")
+			}
+			cfg := DefaultConfig()
+			cfg.Mode = tc.mode
+			in := NewStore(root, "", cfg).Inject(0)
+			if strings.Contains(in.Block, "<memory_hint>") != tc.hint {
+				t.Errorf("the block: %q", in.Block)
+			}
+		})
+	}
+}
