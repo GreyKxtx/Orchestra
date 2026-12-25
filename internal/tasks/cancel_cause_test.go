@@ -3,6 +3,7 @@ package tasks
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -26,6 +27,7 @@ func TestClassifyChildRunErr(t *testing.T) {
 		{"wait_abandoned", ErrCauseWaitAbandoned, context.Canceled, "cancelled"},
 		{"shutdown", ErrCauseShutdown, context.Canceled, "cancelled"},
 		{"the turn was stopped", nil, context.Canceled, "cancelled"},
+		{"the turn was stopped in a request", nil, fmt.Errorf("chat request: %w", context.Canceled), "cancelled"},
 		{"plain_timeout", nil, context.DeadlineExceeded, "timeout"},
 		{"real_error", nil, errors.New("llm exploded"), "error"},
 	}
@@ -46,6 +48,9 @@ func TestClassifyChildRunErr(t *testing.T) {
 			}
 			if msg == "" {
 				t.Error("expected non-empty error message")
+			}
+			if tc.cause == nil && status == "cancelled" && msg != "context canceled" {
+				t.Errorf("a stopped turn is told as %q", msg)
 			}
 			if tc.cause != nil && !errors.Is(context.Cause(ctx), tc.cause) {
 				t.Errorf("context.Cause = %v, want %v", context.Cause(ctx), tc.cause)

@@ -83,6 +83,9 @@ func (r *callReport) cutShort(out []byte, callErr error) (printed string, cut bo
 		Stdout   string `json:"stdout"`
 		Stderr   string `json:"stderr"`
 		Error    string `json:"error"`
+		Results  []struct {
+			Status string `json:"status"`
+		} `json:"results"`
 	}
 	if json.Unmarshal(out, &res) != nil {
 		return "", false
@@ -93,6 +96,11 @@ func (r *callReport) cutShort(out []byte, callErr error) (printed string, cut bo
 		return cmdresult.CutText(printed, cmdresult.EventLimit), true
 	}
 	// Tools that wait for others tell of a stop in their result.
+	for _, r := range res.Results { // task_wait for several
+		if r.Status == "cancelled" {
+			return "", true
+		}
+	}
 	return "", res.Error != ""
 }
 

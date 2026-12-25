@@ -1311,8 +1311,9 @@ func classifyChildRunErr(ctx context.Context, runErr error) (status, errMsg stri
 		errors.Is(cause, ErrCauseTurnBudget):
 		return "cancelled", cause.Error()
 	case errors.Is(cause, context.Canceled):
-		// The turn it worked for was stopped.
-		return "cancelled", errMsg
+		// The turn it worked for was stopped. Said in one form, whatever
+		// request it was in: a client knows the person's stop by it.
+		return "cancelled", context.Canceled.Error()
 	default:
 		// Plain deadline (task timeout / lead brief cap).
 		return "timeout", errMsg

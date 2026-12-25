@@ -158,14 +158,16 @@
       upsertSubagentTask(taskId, patch);
     } else if (msg.phase === "done") {
       // "incomplete" was stopped with work left. What is not known to have
-      // ended well did not: "timeout" and whatever comes later.
-      // Cancelled is neither: the turn was stopped, or the task was not needed.
-      const why = String(msg.error || "");
-      const st = msg.status === "cancelled" && !/deadline exceeded/.test(why) ? "stopped" : msg.status === "done" || msg.status === "incomplete" ? msg.status : "error";
+      // ended well did not: "timeout", "cancelled" and whatever comes later.
+      // The person's stop is neither, and its reason is known: only the text
+      // tells it, since an older core called it a timeout.
+      const ended = msg.status === "done" || msg.status === "incomplete";
+      const halted = !ended && /(^|: )context canceled$/.test(String(msg.error || ""));
+      const st = halted ? "stopped" : ended ? msg.status : "error";
       const patch = { status: st, endedAt: msg.at || Date.now(), waitingFor: [], waitReason: "" };
       if (msg.result) patch.result = String(msg.result);
-      if (st !== "done") {
-        patch.error = String((/^context canceled$/.test(why) ? "" : why) || (st === "error" && msg.status !== "error" && msg.status) || "");
+      if (st !== "done" && !halted) {
+        patch.error = String(msg.error || (st === "error" && msg.status !== "error" && msg.status) || "");
       }
       const lessonHint = String(msg.lessonPromoteSuggestion || "").trim();
       const playbookHint = String(msg.playbookPromoteSuggestion || "").trim();

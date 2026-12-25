@@ -61,6 +61,8 @@ func TestReportCallEnd_StoppedOrFailed(t *testing.T) {
 		{"what a command had printed stays", "bash", stopped, string(killed), nil, "ok pkg/a\n[interrupted]"},
 		{"a silent command", "bash", stopped, `{"exit_code":-1,"stdout":"","stderr":""}`, nil, "interrupted"},
 		{"a task that tells of it in its result", "task", stopped, `{"description":"x","error":"context canceled"}`, nil, "interrupted"},
+		{"a wait for several tasks", "task_wait", stopped, `{"results":[{"task_id":"1","status":"done","result":"x"},{"task_id":"2","status":"cancelled","error":"context canceled"}]}`, nil, "interrupted"},
+		{"a wait that had ended", "task_wait", stopped, `{"results":[{"task_id":"1","status":"done"}]}`, nil, `{"results":[{"task_id":"1","status":"done"}]}`},
 		{"a call that had ended", "read", stopped, `{"content":"x"}`, nil, `{"content":"x"}`},
 		{"a command that had ended", "bash", stopped, `{"exit_code":0,"stdout":"x","stderr":""}`, nil, `{"exit_code":0,"stdout":"x","stderr":""}`},
 		{"nobody stopped it", "webfetch", context.Background(), "", errors.New("context canceled"), "error: context canceled"},
