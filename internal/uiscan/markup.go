@@ -1,6 +1,7 @@
 package uiscan
 
 import (
+	"context"
 	"path"
 	"regexp"
 	"strings"
@@ -11,9 +12,12 @@ import (
 // .js): buttons and fields without a name, clicks without a keyboard and, when
 // the project has dictionaries, texts that are in none. Other files give
 // nothing. An element that is given attributes nobody can see here is left out.
-func Markup(path string, src []byte, hasWords bool) []Spot {
+// When ctx ends first, a Spot of the kind Unread is all there is.
+func Markup(ctx context.Context, path string, src []byte, hasWords bool) []Spot {
 	m := marks{file: path, hasWords: hasWords}
 	switch {
+	case ctx.Err() != nil && (isPage(path) || isScript(path)):
+		return []Spot{unread(path, 0, whyOver)}
 	case isPage(path):
 		if len(src) > mostBytes {
 			return []Spot{unread(path, 0, whyLarge)}
@@ -23,7 +27,7 @@ func Markup(path string, src []byte, hasWords bool) []Spot {
 			m.spots = append(m.spots, unread(path, read.cut, whyCut))
 		}
 	case isScript(path):
-		tree, why := script(path, src)
+		tree, why := script(ctx, path, src)
 		if why != "" {
 			return []Spot{unread(path, 0, why)}
 		}
@@ -110,6 +114,9 @@ func (m *marks) look() {
 		around.named = around.named || s.named && e.tag != "option" && e.tag != "optgroup"
 		around.maybe = around.maybe || s.maybe
 		around.controls = around.controls || s.controls || native[e.tag] && e.tag != "label" || e.tag == "a"
+	}
+	if m.hasWords && !strings.EqualFold(path.Ext(m.file), ".vue") { // there it is a note
+		m.untranslated(&element{texts: m.page.texts})
 	}
 	for i := range all {
 		e, s := &all[i], &is[i]

@@ -13,6 +13,7 @@ package uiscan
 
 import (
 	"cmp"
+	"context"
 	"fmt"
 	"maps"
 	"math"
@@ -41,7 +42,8 @@ const (
 	NoKeyboard = "no_keyboard"
 	// Untranslated: a text in the page though the project has dictionaries.
 	Untranslated = "untranslated"
-	// MissingKey: Subject is the key. Facts: "in" and "missing", languages.
+	// MissingKey: Subject is the key. Facts: "in" and "missing", languages. With
+	// "what" = "file" it is no key but a file that a language has not at all.
 	MissingKey = "missing_key"
 	// Unread is no finding: this file, or a part of it, was not looked at.
 	// Facts: "why". Whoever gets one cannot say that the rest is clean.
@@ -52,11 +54,13 @@ const (
 	mostBytes   = 1 << 20 // of a file
 	mostThemes  = 8
 	mostLook    = 50_000_000 // characters that are gone through for variables
+	mostNested  = 20_000_000 // and for selectors of rules inside others
 	longValue   = 2000
 	longSubject = 120
 
 	whyLarge = "it is larger than 1 MiB"
 	whyCut   = "it ends in the middle"
+	whyOver  = "it was stopped"
 )
 
 func unread(file string, line int, why string) Spot {
@@ -86,19 +90,22 @@ func short(s string) string {
 // colours have to stand in one rule. Variables are followed through the
 // project, in each theme by itself; where a rule or a variable is set
 // differently in several places, which one counts is not known and nothing is
-// said.
-func Styles(files map[string][]byte) []Spot {
-	spots, _ := styles(files)
+// said. When ctx ends, what is left is a Spot of the kind Unread.
+func Styles(ctx context.Context, files map[string][]byte) []Spot {
+	spots, _ := styles(ctx, files)
 	return spots
 }
 
-func styles(files map[string][]byte) ([]Spot, int) {
+func styles(ctx context.Context, files map[string][]byte) ([]Spot, int) {
 	s := sheets{vars: map[string]map[string][]defined{}, inPlace: map[string]bool{}, set: map[string]uint64{}, themes: []string{""}}
 	for _, file := range slices.Sorted(maps.Keys(files)) {
 		src := files[file]
 		page := isPage(file)
 		if path.Ext(file) != ".css" && !page {
 			continue
+		}
+		if ctx.Err() != nil {
+			return inOrder(append(s.spots, unread(file, 0, whyOver))), s.work
 		}
 		if len(src) > mostBytes {
 			s.spots = append(s.spots, unread(file, 0, whyLarge))
@@ -122,6 +129,10 @@ func styles(files map[string][]byte) ([]Spot, int) {
 		s.themes = s.themes[:mostThemes]
 	}
 	for i := range s.rules {
+		if ctx.Err() != nil {
+			s.spots = append(s.spots, unread(s.rules[i].file, s.rules[i].line, whyOver))
+			break
+		}
 		s.look(&s.rules[i])
 	}
 	if s.looked > mostLook {
@@ -140,6 +151,7 @@ type sheets struct {
 	spots   []Spot
 	work    int
 	looked  int
+	nested  int
 }
 
 type defined struct{ file, value string }
@@ -152,6 +164,13 @@ type rule struct {
 	set       map[string]string
 	images    bool // it had a picture as its ground at some time
 	line      int  // of the colour
+	where     *places
+}
+
+// places is for what a variable of a rule is set.
+type places struct {
+	themes  []string // of the whole page in them
+	inPlace bool     // of a part of a page
 }
 
 type selector struct{ theme, rest string }
@@ -170,7 +189,8 @@ const (
 )
 
 var (
-	named    = regexp.MustCompile(`\s*\[data-[\w-]*(?:theme|mode|scheme|color)[\w-]*\s*[~|^$*]?=\s*["']?([\w-]+)["']?\s*(?:[is]\s*)?\]|\.((?:theme|mode|vscode)-[\w-]+|[\w-]+-(?:theme|mode)|dark|light)\b`)
+	named    = regexp.MustCompile(`\s*\[data-[\w-]*(?:theme|mode|scheme|color)[\w-]*\s*[~|^$*]?=\s*["']?([\w-]+)["']?\s*(?:[is]\s*)?\]|\.([\w-]+)`)
+	aTheme   = regexp.MustCompile(`^(?:(?:theme|mode|vscode)-.+|.+-(?:theme|mode)|dark|light)$`)
 	without  = regexp.MustCompile(`:not\([^()]*\)`)
 	asked    = regexp.MustCompile(`prefers-color-scheme\s*:\s*(dark|light)`)
 	noScreen = regexp.MustCompile(`(?i)^@(?:media\s+(?:only\s+)?(?:print|speech)\b|media\b.*forced-colors|(?:-webkit-)?keyframes\b|font-face\b|page\b|property\b|counter-style\b|font-feature-values\b)`)
@@ -233,7 +253,7 @@ func (s *sheets) read(file, src string, line int) {
 		case c == ';' && brackets == 0:
 			finish()
 		case c == '{':
-			open = append(open, s.open(open, file, text.String()))
+			open = append(open, s.open(open, file, text.String(), line))
 			text.Reset()
 			brackets = 0
 		case c == '}':
@@ -259,7 +279,7 @@ func (s *sheets) read(file, src string, line int) {
 }
 
 // open begins a block.
-func (s *sheets) open(above []frame, file, prelude string) frame {
+func (s *sheets) open(above []frame, file, prelude string, line int) frame {
 	s.work += len(prelude)
 	prelude = strings.Join(strings.Fields(prelude), " ")
 	var f frame
@@ -291,6 +311,15 @@ func (s *sheets) open(above []frame, file, prelude string) frame {
 	if len(above) > 0 && len(prelude) > longValue {
 		return frame{kind: skipped} // nested so deep that nobody can tell what it is for
 	}
+	if len(above) > 0 {
+		if s.nested += len(prelude); s.nested > mostNested {
+			if s.nested-len(prelude) <= mostNested {
+				s.spots = append(s.spots, unread(file, line, "too many rules stand inside others, those from here on are not looked at"))
+			}
+			return frame{kind: skipped}
+		}
+	}
+	s.work += len(prelude)
 	f.kind = aRule
 	f.rule = rule{file: file, prelude: prelude, set: map[string]string{}}
 	for part := range strings.SplitSeq(prelude, ",") {
@@ -301,16 +330,51 @@ func (s *sheets) open(above []frame, file, prelude string) frame {
 
 // selectorOf takes the theme out of a selector.
 func selectorOf(text, theme string) selector {
-	text = without.ReplaceAllString(text, "")
-	for _, m := range named.FindAllStringSubmatch(text, -1) {
-		theme = strings.ToLower(m[1] + m[2])
+	if strings.Contains(text, ":not(") {
+		text = without.ReplaceAllString(text, "")
+	}
+	// Most have no theme, and there may be very many.
+	if !slices.ContainsFunc([]string{"[data-", "dark", "light", "theme", "mode", "vscode"}, func(s string) bool { return strings.Contains(text, s) }) {
+		return selector{theme, strings.Join(strings.Fields(text), " ")}
+	}
+	var rest strings.Builder
+	at := 0
+	for _, m := range named.FindAllStringSubmatchIndex(text, -1) {
+		name := ""
+		if m[2] >= 0 {
+			name = text[m[2]:m[3]]
+		} else if name = text[m[4]:m[5]]; !aTheme.MatchString(name) {
+			continue
+		}
+		theme = strings.ToLower(name)
 		for _, usual := range []string{"dark", "light"} {
 			if strings.Contains(theme, usual) {
 				theme = usual
 			}
 		}
+		rest.WriteString(text[at:m[0]])
+		at = m[1]
 	}
-	return selector{theme, strings.Join(strings.Fields(named.ReplaceAllString(text, "")), " ")}
+	rest.WriteString(text[at:])
+	return selector{theme, strings.Join(strings.Fields(rest.String()), " ")}
+}
+
+// places works out once what holds for every variable of a rule.
+func (s *sheets) places(r *rule) *places {
+	if r.where != nil {
+		return r.where
+	}
+	r.where = &places{}
+	for _, sel := range r.selectors {
+		s.work++
+		s.theme(sel.theme, r.file)
+		if !theRoot.MatchString(sel.rest) {
+			r.where.inPlace = true
+		} else if !slices.Contains(r.where.themes, sel.theme) && slices.Contains(s.themes, sel.theme) {
+			r.where.themes = append(r.where.themes, sel.theme)
+		}
+	}
+	return r.where
 }
 
 // declare takes one "name: value".
@@ -326,14 +390,13 @@ func (s *sheets) declare(f *frame, text string, line int) {
 	}
 	if strings.HasPrefix(name, "--") {
 		f.rule.set[name] = value
-		for _, sel := range f.rule.selectors {
+		where := s.places(&f.rule)
+		for _, theme := range where.themes {
 			s.work++
-			s.theme(sel.theme, f.rule.file)
-			if theRoot.MatchString(sel.rest) {
-				s.define(name, sel.theme, defined{f.rule.file, value})
-			} else {
-				s.inPlace[name] = true
-			}
+			s.define(name, theme, defined{f.rule.file, value})
+		}
+		if where.inPlace {
+			s.inPlace[name] = true
 		}
 		return
 	}

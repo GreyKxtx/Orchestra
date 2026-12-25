@@ -2,8 +2,11 @@ package uiscan
 
 import (
 	"bytes"
+	"cmp"
+	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"path"
@@ -19,94 +22,188 @@ import (
 type dictionary struct {
 	file, lang string
 	group      string // the same in all languages
+	family     string // of the groups that every language should have; "" when there is one only
+	part       string // the name of the group in it
 	why        string // why it is not known, or not whole
 	line       int
 	words      map[string]int // the key → its line
+	size       int            // of all keys
+	// What an object in a script has under its keys.
+	texts, others int
 }
 
 // Dictionaries finds keys that one language of a dictionary has and another
-// has not. Dictionaries are .json, .yml, .yaml, .js and .ts files that are
-// named after a language and lie in a folder like "locales" or "i18n", and
-// objects in scripts whose keys are languages. A language of one country
-// ("en-GB") takes what it has not from its language, when that is there.
-func Dictionaries(files map[string][]byte) []Spot {
+// has not, and files a language has not at all. Dictionaries are .json, .yml,
+// .yaml, .js and .ts files that are named after a language and lie in a folder
+// like "locales" or "i18n", and objects in scripts whose keys are languages. As
+// many short words are the code of a language too, such an object counts only
+// when it is in a place or given to a library for translations, or has texts
+// under mostly the same keys. A language of one country ("en-GB") takes what
+// it has not from its language, when that is there. When ctx ends, what is left
+// is a Spot of the kind Unread.
+func Dictionaries(ctx context.Context, files map[string][]byte) []Spot {
 	var spots []Spot
 	groups := map[string][]dictionary{}
 	for _, file := range slices.Sorted(maps.Keys(files)) {
-		for _, d := range read(file, files[file]) {
+		if ctx.Err() != nil {
+			return inOrder(append(spots, unread(file, 0, whyOver)))
+		}
+		for _, d := range read(ctx, file, files[file]) {
 			if d.why != "" {
 				spots = append(spots, unread(d.file, d.line, d.why))
 			}
 			groups[d.group] = append(groups[d.group], d)
 		}
 	}
+	families := map[string][]dictionary{}
 	for _, group := range slices.Sorted(maps.Keys(groups)) {
-		spots = append(spots, compare(groups[group])...)
+		found, _ := compare(groups[group])
+		spots = append(spots, found...)
+		if family := groups[group][0].family; family != "" {
+			families[family] = append(families[family], groups[group]...)
+		}
+	}
+	for _, family := range slices.Sorted(maps.Keys(families)) {
+		spots = append(spots, lost(families[family])...)
 	}
 	return inOrder(spots)
 }
 
 // HasWords reports that a project has a dictionary, which is what Markup asks.
-func HasWords(files map[string][]byte) bool {
+// Once ctx has ended the answer says nothing.
+func HasWords(ctx context.Context, files map[string][]byte) bool {
 	for _, file := range slices.Sorted(maps.Keys(files)) {
-		if _, _, ok := langOf(file); ok || len(read(file, files[file])) > 0 {
+		if ctx.Err() != nil {
+			return false
+		}
+		if _, _, ok := langOf(file); ok || slices.ContainsFunc(read(ctx, file, files[file]), func(d dictionary) bool { return d.lang != "" }) {
 			return true
 		}
 	}
 	return false
 }
 
-// compare finds the keys that are not in all languages.
-func compare(all []dictionary) []Spot {
-	// "en" goes first: most write a text in it before the others.
-	slices.SortStableFunc(all, func(a, b dictionary) int {
-		if (a.lang == "en") != (b.lang == "en") {
-			if a.lang == "en" {
-				return -1
-			}
-			return 1
+// enFirst sorts languages: most write a text in English before the others.
+func enFirst(a, b string) int {
+	if (a == "en") != (b == "en") {
+		if a == "en" {
+			return -1
 		}
-		return strings.Compare(a.lang, b.lang)
-	})
-	langs := map[string]bool{}
-	for _, d := range all {
-		langs[d.lang] = true
+		return 1
 	}
-	var whole []dictionary
+	return strings.Compare(a, b)
+}
+
+// languages are those that should have all, in order: neither one that was not
+// read as a whole nor a country's that has its language beside it.
+func languages(all []dictionary) []string {
+	part := map[string]bool{}
 	for _, d := range all {
-		base, _, country := strings.Cut(d.lang, "-")
-		if d.why == "" && !(country && langs[base]) {
-			whole = append(whole, d)
+		part[d.lang] = part[d.lang] || d.why != ""
+	}
+	var out []string
+	for _, lang := range slices.SortedFunc(maps.Keys(part), enFirst) {
+		base, _, country := strings.Cut(lang, "-")
+		if _, ok := part[base]; !part[lang] && !(country && ok) {
+			out = append(out, lang)
+		}
+	}
+	return out
+}
+
+// absent are the languages that are not in some of them, both in order. No
+// more are looked for than are shown.
+func absent(langs, in []string) (out []string) {
+	for _, lang := range langs {
+		if len(in) > 0 && in[0] == lang {
+			in = in[1:]
+		} else if out = append(out, lang); len(out) > mostShown {
+			break
+		}
+	}
+	return out
+}
+
+// compare finds the keys that are not in all languages. The number is of what
+// was looked at.
+func compare(all []dictionary) ([]Spot, int) {
+	type place struct {
+		d  *dictionary // the first that has it
+		in []string
+	}
+	langs := languages(all)
+	of := map[string][]*dictionary{}
+	for i := range all {
+		of[all[i].lang] = append(of[all[i].lang], &all[i])
+	}
+	places := map[string]*place{}
+	work := len(all)
+	for _, lang := range langs {
+		for _, d := range of[lang] {
+			for key := range d.words {
+				work++
+				p := places[key]
+				if p == nil {
+					p = &place{d: d}
+					places[key] = p
+				}
+				if n := len(p.in); n == 0 || p.in[n-1] != lang {
+					p.in = append(p.in, lang)
+				}
+			}
 		}
 	}
 	var spots []Spot
-	seen := map[string]bool{}
-	for i, d := range whole {
-		for _, key := range slices.Sorted(maps.Keys(d.words)) {
-			if seen[key] {
-				continue
+	for _, key := range slices.Sorted(maps.Keys(places)) {
+		p := places[key]
+		missing := absent(langs, p.in)
+		work += len(p.in) + len(missing)
+		if len(missing) > 0 {
+			spots = append(spots, Spot{Kind: MissingKey, File: p.d.file, Subject: short(key), Line: p.d.words[key],
+				Facts: map[string]string{"in": some(p.in), "missing": some(missing)}})
+		}
+	}
+	return spots, work
+}
+
+// lost finds the files that a language has not, when it has others beside them.
+func lost(all []dictionary) (spots []Spot) {
+	langs := languages(all)
+	for len(all) > 0 { // they come group by group
+		n := 1
+		for n < len(all) && all[n].group == all[0].group {
+			n++
+		}
+		var in []string
+		var first *dictionary
+		for i := range n {
+			d := &all[i]
+			if d.why != "" || len(d.words) == 0 {
+				in, first = nil, nil // what it is, is not known
+				break
 			}
-			seen[key] = true
-			var in, missing []string
-			for j, other := range whole {
-				if _, ok := other.words[key]; ok {
-					in = append(in, other.lang)
-				} else if j != i {
-					missing = append(missing, other.lang)
-				}
-			}
-			if len(missing) > 0 {
-				spots = append(spots, Spot{Kind: MissingKey, File: d.file, Subject: short(key), Line: d.words[key],
-					Facts: map[string]string{"in": some(in), "missing": some(missing)}})
+			in = append(in, d.lang)
+			if first == nil || enFirst(d.lang, first.lang) < 0 {
+				first = d
 			}
 		}
+		slices.SortFunc(in, enFirst)
+		in = slices.Compact(in)
+		known := slices.DeleteFunc(slices.Clone(in), func(lang string) bool { return !slices.Contains(langs, lang) })
+		if missing := absent(langs, known); first != nil && len(missing) > 0 {
+			spots = append(spots, Spot{Kind: MissingKey, File: first.file, Subject: short(first.part),
+				Facts: map[string]string{"in": some(in), "missing": some(missing), "what": "file"}})
+		}
+		all = all[n:]
 	}
 	return spots
 }
 
+const mostShown = 20 // languages
+
 func some(langs []string) string {
-	if len(langs) > 20 {
-		langs = append(slices.Clone(langs[:20]), "…")
+	if len(langs) > mostShown {
+		langs = append(slices.Clone(langs[:mostShown]), "…")
 	}
 	return strings.Join(langs, ", ")
 }
@@ -119,9 +216,27 @@ var (
 	scriptDir = regexp.MustCompile(`(?i)^_?(?:locales?|i18n|l10n|intl|nls|translations?|messages)$`)
 	wordsName = regexp.MustCompile(`(?i)^(?:messages|strings|translations?|locale|lang|i18n)[._-](.+)$`)
 	inScript  = regexp.MustCompile(`["']?\b([a-z]{2}(?:[-_][A-Za-z]{2})?)["']?\s*:\s*\{`)
+	knownName = regexp.MustCompile(`(?i)(?:^|[._-])(?:i18n|l10n|locales?|translations?|messages)(?:[._-]|$)`)
+	library   = regexp.MustCompile(`(?:from|import|require\()\s*["'](?:@?[\w.-]+/)?(?:i18n[\w-]*|[\w-]*-i18n(?:ext)?|i18next[\w-]*|[\w-]*-i18next|react-intl|next-intl|polyglot|node-polyglot|rosetta|typesafe-i18n)["'/]`)
+	forWords  = regexp.MustCompile(`(?i)^(?:resources|messages|translations?|locales?|dictionar(?:y|ies)|phrases)$`)
 	aForm     = regexp.MustCompile(`^(.+)_(?:zero|one|two|few|many|other|plural)$`)
 	forms     = map[string]bool{"zero": true, "one": true, "two": true, "few": true, "many": true, "other": true}
 )
+
+// otherWords are codes of languages that stand for something else as often:
+// sizes, tags, and words of English.
+var otherWords = setOf("sm lg hr br li tr th tt ml mr mt ms my id no is as to so it or os an am be he hi se st")
+
+// aboutLanguages are what a table of the languages has, which is no dictionary.
+var aboutLanguages = setOf("dir direction rtl ltr font fontfamily flag icon emoji name nativename native label title code iso iso2 iso3 locale lang language country region currency dateformat timeformat datelocale")
+
+func setOf(words string) map[string]bool {
+	set := map[string]bool{}
+	for _, w := range strings.Fields(words) {
+		set[w] = true
+	}
+	return set
+}
 
 // language is the code of a language as it is compared, "" for other words.
 func language(s string) string {
@@ -178,27 +293,48 @@ func langOf(file string) (lang, group string, ok bool) {
 }
 
 // read gives the dictionaries of a file.
-func read(file string, src []byte) []dictionary {
+func read(ctx context.Context, file string, src []byte) []dictionary {
 	lang, group, ok := langOf(file)
 	if !ok {
-		return catalogue(file, src)
+		return catalogue(ctx, file, src)
 	}
 	d := dictionary{file: file, lang: lang, group: group, words: map[string]int{}}
+	if above, after, ok := strings.Cut(group, "*/"); ok { // a folder for each language
+		d.family, d.part = above+"*/", after
+	} else if name := strings.TrimSuffix(path.Base(group), "*"); name != "" { // "menu.en.json"
+		d.family, d.part = path.Dir(group)+"/?", strings.TrimRight(name, "._-")
+	}
 	var err error
 	switch {
 	case len(src) > mostBytes:
 		d.why = whyLarge
 	case isJS(file):
-		d.why = d.script(src)
+		d.why = d.script(ctx, src)
 	case path.Ext(file) == ".json":
-		err = d.json(src)
+		if err = d.json(src); path.Base(file) == "messages.json" && slices.Contains(strings.Split(path.Dir(file), "/"), "_locales") {
+			d.extension()
+		}
 	default:
 		err = d.yaml(src)
 	}
 	if err != nil {
 		d.why = err.Error()
+	} else if d.size > mostKeys && d.why == "" {
+		d.why = "there is too much in it"
 	}
 	return []dictionary{d}
+}
+
+// extension leaves the words of an extension for a browser: beside "message"
+// there are notes for translators, which only one language has to have.
+func (d *dictionary) extension() {
+	all := d.words
+	d.words = map[string]int{}
+	for key, line := range all {
+		if name, ok := strings.CutSuffix(key, ".message"); ok && !strings.Contains(name, ".") {
+			d.words[name] = line
+		}
+	}
 }
 
 var (
@@ -210,10 +346,14 @@ const (
 	whyElsewhere = "a part of its words comes from another place"
 	mostDeep     = 30
 	longKey      = 1000
+	mostKeys     = 8 << 20 // characters of all keys of a file
 )
 
 // add takes one key. The forms of a number differ by language.
 func (d *dictionary) add(key string, line int) {
+	if d.size += len(key); d.size > mostKeys {
+		return
+	}
 	if m := aForm.FindStringSubmatch(key); m != nil {
 		key = m[1]
 	} else if at := strings.LastIndexByte(key, '.'); at > 0 && forms[key[at+1:]] {
@@ -365,8 +505,8 @@ func (d *dictionary) yaml(src []byte) (err error) {
 }
 
 // script reads the object a file gives out.
-func (d *dictionary) script(src []byte) (why string) {
-	tree, why := script(d.file, src)
+func (d *dictionary) script(ctx context.Context, src []byte) (why string) {
+	tree, why := script(ctx, d.file, src)
 	if why != "" {
 		return why
 	}
@@ -459,9 +599,29 @@ func (d *dictionary) object(n *sitter.Node, src []byte, prefix string, deep int)
 			}
 		default:
 			d.add(under(prefix, keyOf(name, src)), lineOf(p))
+			d.weigh(value)
 		}
 	})
 	return why
+}
+
+// weigh notes whether a value may be a text. A function may give one.
+func (d *dictionary) weigh(value *sitter.Node) {
+	switch value.Type() {
+	case "string", "template_string":
+		d.texts++
+	case "arrow_function", "function", "function_expression":
+	case "array":
+		children(value, func(part *sitter.Node) {
+			if typ := part.Type(); typ == "string" || typ == "template_string" {
+				d.texts++
+			} else {
+				d.others++
+			}
+		})
+	default:
+		d.others++
+	}
 }
 
 func keyOf(n *sitter.Node, src []byte) string {
@@ -473,7 +633,7 @@ func keyOf(n *sitter.Node, src []byte) string {
 }
 
 // catalogue finds objects in a script whose keys are languages.
-func catalogue(file string, src []byte) (out []dictionary) {
+func catalogue(ctx context.Context, file string, src []byte) (out []dictionary) {
 	if !isJS(file) || len(src) > mostBytes {
 		return nil
 	}
@@ -486,41 +646,105 @@ func catalogue(file string, src []byte) (out []dictionary) {
 	if len(langs) < 2 {
 		return nil
 	}
-	tree, why := script(file, src)
+	tree, why := script(ctx, file, src)
 	if why != "" {
 		return []dictionary{{file: file, group: file, why: why}}
 	}
 	defer tree.Close()
+	inPlace := knownName.MatchString(strings.TrimSuffix(path.Base(file), path.Ext(file))) ||
+		slices.ContainsFunc(strings.Split(path.Dir(file), "/"), scriptDir.MatchString)
+	hasLibrary := library.Match(src)
+	var names []string // what the nodes around are the value of
 	walk(tree.RootNode(), func(n *sitter.Node) bool {
-		if n.Type() != "object" {
+		typ, name := n.Type(), ""
+		if len(names) > 0 {
+			name = names[len(names)-1]
+		}
+		if typ == "pair" || typ == "variable_declarator" {
+			name = ""
+			if of := cmp.Or(n.ChildByFieldName("key"), n.ChildByFieldName("name")); of != nil && of.EndByte()-of.StartByte() < 100 {
+				name = keyOf(of, src)
+			}
+		}
+		names = append(names, name)
+		if typ != "object" || !onlyLanguages(n, src) {
 			return true
 		}
 		var found []dictionary
-		only := true
 		children(n, func(p *sitter.Node) {
-			name, value := p.ChildByFieldName("key"), plain(p.ChildByFieldName("value"))
-			if !only || p.Type() != "pair" || name == nil || value == nil || value.Type() != "object" {
-				only = false
-				return
-			}
-			d := dictionary{file: file, lang: language(keyOf(name, src)), line: lineOf(p), words: map[string]int{}}
-			if d.lang == "" {
-				only = false
-				return
-			}
-			d.group = file + ":" + strings.Repeat("0", len(out)+1)
+			d := dictionary{file: file, lang: language(keyOf(p.ChildByFieldName("key"), src)), line: lineOf(p), words: map[string]int{}}
+			d.group = fmt.Sprintf("%s:%08d", file, len(out))
 			if p.HasError() {
 				d.why = whyInPart
-			} else {
-				d.why = d.object(value, src, "", 0)
+			} else if d.why = d.object(plain(p.ChildByFieldName("value")), src, "", 0); d.why == "" && d.size > mostKeys {
+				d.why = "there is too much in it"
 			}
 			found = append(found, d)
 		})
-		if !only || len(found) < 2 {
+		if !areWords(found, inPlace || hasLibrary && forWords.MatchString(name)) {
 			return true
 		}
 		out = append(out, found...)
 		return false
-	}, func() {})
+	}, func() { names = names[:len(names)-1] })
 	return out
+}
+
+// onlyLanguages reports that all keys of an object are languages, two at least,
+// with an object each.
+func onlyLanguages(n *sitter.Node, src []byte) bool {
+	langs := map[string]bool{}
+	c := sitter.NewTreeCursor(n)
+	defer c.Close()
+	for ok := c.GoToFirstChild(); ok; ok = c.GoToNextSibling() {
+		p := c.CurrentNode()
+		if !p.IsNamed() || p.Type() == "comment" {
+			continue
+		}
+		name, value := p.ChildByFieldName("key"), plain(p.ChildByFieldName("value"))
+		if p.Type() != "pair" || name == nil || value == nil || value.Type() != "object" {
+			return false
+		}
+		lang := language(keyOf(name, src))
+		if lang == "" {
+			return false
+		}
+		langs[lang] = true
+	}
+	return len(langs) >= 2
+}
+
+// areWords judges what stands under languages. known says that the place is one
+// for translations.
+func areWords(all []dictionary, known bool) bool {
+	in := map[string]map[string]bool{} // the key → its languages
+	langs := map[string]bool{}
+	clear, table, texts, others := false, true, 0, 0
+	for _, d := range all {
+		langs[d.lang] = true
+		clear = clear || !otherWords[d.lang]
+		texts += d.texts
+		others += d.others
+		for key := range d.words {
+			table = table && aboutLanguages[strings.ToLower(key)]
+			if in[key] == nil {
+				in[key] = map[string]bool{}
+			}
+			in[key][d.lang] = true
+		}
+	}
+	if known {
+		// Without a text it may still be one whose words are not to be read here.
+		return clear && (len(in) == 0 || !table)
+	}
+	if !clear || table || texts == 0 || others > 0 {
+		return false
+	}
+	common := 0
+	for _, of := range in {
+		if 2*len(of) > len(langs) {
+			common++
+		}
+	}
+	return common >= 3 && 3*common >= 2*len(in)
 }

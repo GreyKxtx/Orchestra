@@ -60,7 +60,7 @@ func TestMarkup_JSXAndHTML(t *testing.T) {
 		{"a note", `{/* <button /> save the file */}`, `<!-- <button></button> save the file -->`, ""},
 	} {
 		for path, src := range map[string]string{"a.tsx": jsx(c.jsx), "a.jsx": jsx(c.jsx), "a.html": "<html>\n  " + c.html + "</html>"} {
-			got := Markup(path, []byte(src), true)
+			got := Markup(t.Context(), path, []byte(src), true)
 			if kinds(got) != c.want {
 				t.Errorf("%s, %s: %q, want %q", c.name, path, kinds(got), c.want)
 			}
@@ -69,12 +69,12 @@ func TestMarkup_JSXAndHTML(t *testing.T) {
 					t.Errorf("%s: %+v", c.name, s)
 				}
 			}
-			if got := Markup(path, []byte(src), false); strings.Contains(kinds(got), Untranslated) {
+			if got := Markup(t.Context(), path, []byte(src), false); strings.Contains(kinds(got), Untranslated) {
 				t.Errorf("%s: without words: %q", c.name, kinds(got))
 			}
 		}
 	}
-	got := Markup("a.html", []byte("<div onclick='x()' role=button>Go</div>"), false)
+	got := Markup(t.Context(), "a.html", []byte("<div onclick='x()' role=button>Go</div>"), false)
 	if len(got) != 1 || got[0].Facts["missing"] != "tabindex, keys" {
 		t.Errorf("%+v", got)
 	}
@@ -99,12 +99,12 @@ func TestMarkup_OnlyJSX(t *testing.T) {
 		{"empty", "", ""},
 	} {
 		for _, path := range []string{"a.tsx", "a.js"} {
-			if got := kinds(Markup(path, []byte(c.src), true)); got != c.want {
+			if got := kinds(Markup(t.Context(), path, []byte(c.src), true)); got != c.want {
 				t.Errorf("%s, %s: %q, want %q", c.name, path, got, c.want)
 			}
 		}
 	}
-	if got := Markup("a.ts", []byte("let a = <T>b"), true); len(got) != 0 {
+	if got := Markup(t.Context(), "a.ts", []byte("let a = <T>b"), true); len(got) != 0 {
 		t.Errorf("%+v", got)
 	}
 }
@@ -120,12 +120,12 @@ func TestMarkup_OnlyHTML(t *testing.T) {
 		{"what is written as text", `<textarea aria-label=a><button></button></textarea>`, ""},
 		{"a hidden click", `<div @click.stop>Go</div>`, ""},
 	} {
-		if got := kinds(Markup("a.html", []byte(c.src), true)); got != c.want {
+		if got := kinds(Markup(t.Context(), "a.html", []byte(c.src), true)); got != c.want {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
 		}
 	}
 	vue := "<script>\nlet a = '<button></button>'\n</script>\n<template>\n  <button @click=\"go\"><i/></button>\n</template>\n<style>.a{}</style>"
-	if got := Markup("a.vue", []byte(vue), true); len(got) != 1 || got[0].Line != 5 {
+	if got := Markup(t.Context(), "a.vue", []byte(vue), true); len(got) != 1 || got[0].Line != 5 {
 		t.Errorf("%+v", got)
 	}
 }
@@ -136,18 +136,18 @@ func TestMarkup_CutFileIsSaid(t *testing.T) {
 		"a.tsx":  {"export const X = () => <button><p>", "export const X = () => (<div><button>", strings.Repeat(" ", mostBytes+1)},
 	} {
 		for _, src := range all {
-			got := Markup(path, []byte(src), true)
+			got := Markup(t.Context(), path, []byte(src), true)
 			if len(got) != 1 || got[0].Kind != Unread || got[0].Facts["why"] == "" {
 				t.Errorf("%s %.50q: %+v", path, src, got)
 			}
 		}
 	}
 	// What was read whole in a script with a mistake is still told.
-	if got := kinds(Markup("a.tsx", []byte("const a = (<button></button>)\nconst b = = 1\n"), true)); got != "unread ; no_name button" {
+	if got := kinds(Markup(t.Context(), "a.tsx", []byte("const a = (<button></button>)\nconst b = = 1\n"), true)); got != "unread ; no_name button" {
 		t.Errorf("%q", got)
 	}
 	// It ends where the button may still get its text.
-	if got := Markup("a.html", []byte("<div><button>"), true); strings.Contains(kinds(got), NoName) {
+	if got := Markup(t.Context(), "a.html", []byte("<div><button>"), true); strings.Contains(kinds(got), NoName) {
 		t.Errorf("%+v", got)
 	}
 }
@@ -162,16 +162,16 @@ func TestMarkup_ParserCanBeReplaced(t *testing.T) {
 		return nil, errors.New("too deep")
 	}
 	for _, path := range []string{"a.tsx", "a.jsx", "a.js"} {
-		if got := Markup(path, []byte("<p/>"), true); len(got) != 1 || got[0].Kind != Unread || strings.Contains(got[0].Facts["why"], "too deep") {
+		if got := Markup(t.Context(), path, []byte("<p/>"), true); len(got) != 1 || got[0].Kind != Unread || strings.Contains(got[0].Facts["why"], "too deep") {
 			t.Errorf("%+v", got)
 		}
 	}
-	got := Dictionaries(filesOf("i18n/en.ts", "export default {a: 'x'}", "i18n/de.ts", "export default {}"))
+	got := Dictionaries(t.Context(), filesOf("i18n/en.ts", "export default {a: 'x'}", "i18n/de.ts", "export default {}"))
 	if calls != 5 || len(got) != 2 || got[0].Kind != Unread {
 		t.Errorf("%d calls, %+v", calls, got)
 	}
-	Markup("a.html", []byte("<p>"), true)
-	Styles(filesOf("a.css", "a{}"))
+	Markup(t.Context(), "a.html", []byte("<p>"), true)
+	Styles(t.Context(), filesOf("a.css", "a{}"))
 	if calls != 5 {
 		t.Error("pages and styles are read without it")
 	}
@@ -189,8 +189,8 @@ func TestMarkup_WorkGrowsWithTheFile(t *testing.T) {
 			if small == 0 || large > 12*small+100 {
 				t.Errorf("%d, then %d", small, large)
 			}
-			Markup("a.html", []byte(strings.Repeat(one, 100000)), true)
-			Styles(filesOf("a.html", strings.Repeat(one, 100000)))
+			Markup(t.Context(), "a.html", []byte(strings.Repeat(one, 100000)), true)
+			Styles(t.Context(), filesOf("a.html", strings.Repeat(one, 100000)))
 			if took := time.Since(start); took > 10*time.Second {
 				t.Errorf("took %v", took)
 			}
@@ -203,7 +203,7 @@ func TestMarkup_WorkGrowsWithTheFile(t *testing.T) {
 		"choices":    jsx("<button>{" + strings.Repeat("a ? b : ", 2000) + "c}</button>"),
 	} {
 		start := time.Now()
-		Markup("a.tsx", []byte(src), true)
+		Markup(t.Context(), "a.tsx", []byte(src), true)
 		if took := time.Since(start); took > 15*time.Second {
 			t.Errorf("%s took %v", name, took)
 		}
@@ -218,7 +218,7 @@ func FuzzMarkup(f *testing.F) {
 			if path == "a.tsx" && strings.Count(s, "(")+strings.Count(s, "<")+strings.Count(s, "{")+strings.Count(s, "[") > 200 {
 				continue // how deep a script may be is not up to this package
 			}
-			if a, b := kinds(Markup(path, []byte(s), true)), kinds(Markup(path, []byte(s), true)); a != b {
+			if a, b := kinds(Markup(t.Context(), path, []byte(s), true)), kinds(Markup(t.Context(), path, []byte(s), true)); a != b {
 				t.Errorf("%q, then %q", a, b)
 			}
 		}

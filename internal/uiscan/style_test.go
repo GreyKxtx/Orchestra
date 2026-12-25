@@ -58,11 +58,11 @@ func TestStyles_Contrast(t *testing.T) {
 		{"no text at all", ".dot { color: #0a0; background: #0a0 }", ""},
 		{"empty", "", ""},
 	} {
-		if got := brief(Styles(filesOf("a.css", c.css))); got != c.want {
+		if got := brief(Styles(t.Context(), filesOf("a.css", c.css))); got != c.want {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
 		}
 	}
-	got := Styles(filesOf("a.css", ".a { color: #999; background: #fff }"))
+	got := Styles(t.Context(), filesOf("a.css", ".a { color: #999; background: #fff }"))
 	want := []Spot{{Kind: LowContrast, File: "a.css", Subject: ".a", Line: 1, Facts: map[string]string{"color": "#999999", "background": "#ffffff", "ratio": "2.84", "need": "4.5"}}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("%+v", got)
@@ -80,7 +80,7 @@ func TestStyles_BothThemes(t *testing.T) {
 		{"both alike", ":root { --fg: #aaa; --bg: #fff }\n.dark { --other: #111 }", "+dark"},
 	} {
 		var got []string
-		for _, s := range Styles(filesOf("a.css", c.css+use)) {
+		for _, s := range Styles(t.Context(), filesOf("a.css", c.css+use)) {
 			if s.Kind != LowContrast || s.Subject != ".a" {
 				t.Errorf("%s: %+v", c.name, s)
 			}
@@ -98,7 +98,7 @@ func TestStyles_BothThemes(t *testing.T) {
 		}
 	}
 	// A theme that sets the rule itself.
-	got := Styles(filesOf("a.css", ".a { color: #aaa; background: #fff }\n.dark .a { color: #000 }\n.dark .b { color: #aaa; background: #fff }"))
+	got := Styles(t.Context(), filesOf("a.css", ".a { color: #aaa; background: #fff }\n.dark .a { color: #000 }\n.dark .b { color: #aaa; background: #fff }"))
 	if len(got) != 2 || got[0].Facts["theme"] != "" || got[1].Facts["theme"] != "dark" || got[1].Subject != ".dark .b" {
 		t.Errorf("%+v", got)
 	}
@@ -106,18 +106,18 @@ func TestStyles_BothThemes(t *testing.T) {
 
 func TestStyles_ManyFiles(t *testing.T) {
 	// The value is in another file, and the page has its styles inside.
-	got := brief(Styles(filesOf("t/tokens.css", ":root { --fg: #aaa }", "b.html", "<p>\n<style>\n.a { color: var(--fg); background: #fff }\n</style>", "x.js", ".a { color: #aaa; background: #fff }")))
+	got := brief(Styles(t.Context(), filesOf("t/tokens.css", ":root { --fg: #aaa }", "b.html", "<p>\n<style>\n.a { color: var(--fg); background: #fff }\n</style>", "x.js", ".a { color: #aaa; background: #fff }")))
 	if got != "b.html:3 low_contrast .a" {
 		t.Errorf("%q", got)
 	}
 	// Two pages, each with its own.
 	two := filesOf("one/a.css", ":root { --fg: #aaa }\n.a { color: var(--fg); background: #fff }", "two/a.css", ":root { --fg: #000 }\n.b { color: var(--fg); background: #fff }", "c.css", ".c { color: var(--fg); background: #fff }")
-	if got := brief(Styles(two)); got != "one/a.css:2 low_contrast .a" {
+	if got := brief(Styles(t.Context(), two)); got != "one/a.css:2 low_contrast .a" {
 		t.Errorf("%q", got)
 	}
 	// One file twice.
 	copies := filesOf("src/a.css", ".a { color: #aaa; background: #fff }", "dist/a.css", ".a { color: #aaa; background: #fff }")
-	if got := Styles(copies); len(got) != 2 || got[0].File != "dist/a.css" {
+	if got := Styles(t.Context(), copies); len(got) != 2 || got[0].File != "dist/a.css" {
 		t.Errorf("%+v", got)
 	}
 }
@@ -128,7 +128,7 @@ func TestStyles_VariableCycleEnds(t *testing.T) {
 		":root { --a: var(--a, var(--a)) }\n.a { color: var(--a); background: #fff }",
 		":root { --a0: 1 1 1; --a1: var(--a0) var(--a0); --a2: var(--a1) var(--a1); --a3: var(--a2) var(--a2); --a4: var(--a3) var(--a3); --a5: var(--a4) var(--a4); --a6: var(--a5) var(--a5); --a7: var(--a6) var(--a6); --a8: var(--a7) var(--a7); --a9: var(--a8) var(--a8) }\n.a { color: rgb(var(--a9)); background: #fff }",
 	} {
-		if got := Styles(filesOf("a.css", css)); len(got) != 0 {
+		if got := Styles(t.Context(), filesOf("a.css", css)); len(got) != 0 {
 			t.Errorf("%+v", got)
 		}
 	}
@@ -136,13 +136,13 @@ func TestStyles_VariableCycleEnds(t *testing.T) {
 
 func TestStyles_CutFileIsSaid(t *testing.T) {
 	for _, css := range []string{".a { color: #999; background: #fff", ".b {} /* .a {", "@media x { .a { color: red }", ".a { content: \"", strings.Repeat(" ", mostBytes+1)} {
-		got := Styles(filesOf("a.css", css))
+		got := Styles(t.Context(), filesOf("a.css", css))
 		if len(got) != 1 || got[0].Kind != Unread || got[0].Facts["why"] == "" || got[0].File != "a.css" {
 			t.Errorf("%.40q: %+v", css, got)
 		}
 	}
 	// What stands before the cut is still looked at.
-	if got := Styles(filesOf("a.css", ".a { color: #999; background: #fff }\n.b {")); len(got) != 2 {
+	if got := Styles(t.Context(), filesOf("a.css", ".a { color: #999; background: #fff }\n.b {")); len(got) != 2 {
 		t.Errorf("%+v", got)
 	}
 }
@@ -169,8 +169,8 @@ func TestStyles_WorkGrowsWithTheFiles(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			start := time.Now()
-			_, small := styles(filesOf("a.css", shape(1000)))
-			_, large := styles(filesOf("a.css", shape(8000)))
+			_, small := styles(t.Context(), filesOf("a.css", shape(1000)))
+			_, large := styles(t.Context(), filesOf("a.css", shape(8000)))
 			if small == 0 || large > 12*small {
 				t.Errorf("%d, then %d", small, large)
 			}
@@ -185,7 +185,7 @@ func FuzzStyles(f *testing.F) {
 	f.Add(":root{--a:#fff}.dark{--a:rgb(1 2 3/.5)}@media (prefers-color-scheme:dark){.a{color:var(--a,red);background:url(x) #000;font:700 1rem/2 x}}")
 	f.Add(".a{&:hover{color:hsl(1deg 2% 3%);background:oklch(1 0 0)}}/*")
 	f.Fuzz(func(t *testing.T, s string) {
-		a, b := Styles(filesOf("a.css", s, "b.html", "<style>"+s)), Styles(filesOf("a.css", s, "b.html", "<style>"+s))
+		a, b := Styles(t.Context(), filesOf("a.css", s, "b.html", "<style>"+s)), Styles(t.Context(), filesOf("a.css", s, "b.html", "<style>"+s))
 		if !reflect.DeepEqual(a, b) {
 			t.Errorf("%v, then %v", a, b)
 		}

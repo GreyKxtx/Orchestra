@@ -17,6 +17,7 @@ func isPage(file string) bool {
 // page is the elements of a file in the order they begin.
 type page struct {
 	elements []element
+	texts    []text // that stand in no element
 	styles   []text
 	cut      int // the line where the file ends in the middle of something
 }
@@ -188,12 +189,15 @@ func (r *htmlReader) word(from int) string {
 func (r *htmlReader) text(s string, line int) {
 	n := len(r.open)
 	trimmed := strings.TrimLeft(s, " \t\r\n")
-	if n == 0 || trimmed == "" {
+	if trimmed == "" {
 		return
 	}
 	line += strings.Count(s[:len(s)-len(trimmed)], "\n")
-	e := &r.page.elements[r.open[n-1]]
-	e.texts = append(e.texts, text{html.UnescapeString(strings.TrimSpace(trimmed)), line})
+	to := &r.page.texts
+	if n > 0 {
+		to = &r.page.elements[r.open[n-1]].texts
+	}
+	*to = append(*to, text{html.UnescapeString(strings.TrimSpace(trimmed)), line})
 }
 
 func (r *htmlReader) close(tag string) {

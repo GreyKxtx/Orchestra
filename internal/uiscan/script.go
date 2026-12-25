@@ -32,7 +32,7 @@ const (
 )
 
 // script parses a file; why is set when that is not possible.
-func script(file string, src []byte) (tree *sitter.Tree, why string) {
+func script(ctx context.Context, file string, src []byte) (tree *sitter.Tree, why string) {
 	if len(src) > mostBytes {
 		return nil, whyLarge
 	}
@@ -40,9 +40,16 @@ func script(file string, src []byte) (tree *sitter.Tree, why string) {
 	if lang == nil {
 		return nil, whyNotParsed
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), mostParsing)
+	outer := ctx
+	ctx, cancel := context.WithTimeout(ctx, mostParsing)
 	defer cancel()
 	tree, err := Parse(ctx, lang, src)
+	if outer.Err() != nil {
+		if tree != nil {
+			tree.Close()
+		}
+		return nil, whyOver
+	}
 	if err != nil || tree == nil {
 		return nil, whyNotParsed
 	}
@@ -81,11 +88,16 @@ func children(n *sitter.Node, each func(*sitter.Node)) {
 
 func lineOf(n *sitter.Node) int { return int(n.StartPoint().Row) + 1 }
 
+type mark struct {
+	typ    string
+	opened bool // an element
+}
+
 type scriptReader struct {
 	src   []byte
 	page  page
 	open  []int  // the elements that are open; -1 for "<>"
-	marks []bool // for each node entered: it opened an element
+	marks []mark // the nodes that were entered
 	icons map[string]bool
 }
 
@@ -93,7 +105,7 @@ type scriptReader struct {
 func readScript(root *sitter.Node, src []byte) *page {
 	r := &scriptReader{src: src, icons: map[string]bool{}}
 	walk(root, r.enter, func() {
-		if r.marks[len(r.marks)-1] {
+		if r.marks[len(r.marks)-1].opened {
 			r.open = r.open[:len(r.open)-1]
 		}
 		r.marks = r.marks[:len(r.marks)-1]
@@ -116,8 +128,8 @@ func (r *scriptReader) top() *element {
 }
 
 func (r *scriptReader) enter(n *sitter.Node) bool {
-	opened, inside := false, true
-	switch n.Type() {
+	opened, inside, typ := false, true, n.Type()
+	switch typ {
 	case "import_statement":
 		if from := n.ChildByFieldName("source"); from != nil && fromIcons.MatchString(r.text(from)) {
 			r.imported(n)
@@ -136,17 +148,17 @@ func (r *scriptReader) enter(n *sitter.Node) bool {
 		}
 	case "jsx_expression":
 		e := r.top()
-		if e == nil || n.Parent() == nil {
+		if e == nil || len(r.marks) == 0 {
 			break
 		}
-		switch n.Parent().Type() {
+		switch r.marks[len(r.marks)-1].typ {
 		case "jsx_element", "jsx_fragment":
 			children(n, func(part *sitter.Node) { r.content(e, part, 0) })
 		case "jsx_opening_element", "jsx_self_closing_element": // {...props}
 			e.unknown = true
 		}
 	}
-	r.marks = append(r.marks, opened)
+	r.marks = append(r.marks, mark{typ, opened})
 	return inside
 }
 
