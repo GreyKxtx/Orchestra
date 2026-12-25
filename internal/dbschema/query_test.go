@@ -140,19 +140,19 @@ func TestQuery_Uses(t *testing.T) {
 func TestQuery_MissingColumn(t *testing.T) {
 	for _, c := range []struct{ dialect, sql, missing string }{
 		{SQLite, "SELECT u.emial FROM users u", "users.emial"},
-		{SQLite, "SELECT emial FROM users", ".emial"},
+		{SQLite, "SELECT emial FROM users", "users.emial"},
 		{SQLite, "SELECT u.likes FROM users u JOIN posts p ON p.user_id = u.id", "users.likes"},
 		{SQLite, "SELECT emial FROM users JOIN posts", ".emial"},
 		{SQLite, "INSERT INTO users (id, emial) VALUES (1, 2)", "users.emial"},
-		{SQLite, "UPDATE users SET emial = 1, nmae = 2 WHERE agee = 3", "users.emial, users.nmae, .agee"},
-		{SQLite, "INSERT INTO users (id) VALUES (1) ON CONFLICT (emial) DO UPDATE SET nmae = 1", ".emial, users.nmae"},
+		{SQLite, "UPDATE users SET emial = 1, nmae = 2 WHERE agee = 3", "users.emial, users.nmae, users.agee"},
+		{SQLite, "INSERT INTO users (id) VALUES (1) ON CONFLICT (emial) DO UPDATE SET nmae = 1", "users.emial, users.nmae"},
 		{SQLite, "INSERT INTO users (id) SELECT idd FROM posts", ".idd"},
 		{SQLite, "SELECT id FROM users WHERE EXISTS (SELECT 1 FROM posts WHERE usr = 1)", ".usr"},
-		{SQLite, "SELECT count(*) FROM users WHERE lower([emial]) = `nmae`", ".emial, .nmae"},
-		{SQLite, "SELECT x.nope FROM users u", ".nope"},
-		{SQLite, "SELECT email FROM users ORDER BY emial", ".emial"},
-		{SQLite, "DELETE FROM users WHERE emial = 1 RETURNING nmae", ".emial, .nmae"},
-		{Postgres, `SELECT "Email" FROM users`, `."Email"`},
+		{SQLite, "SELECT count(*) FROM users WHERE lower([emial]) = `nmae`", "users.emial, users.nmae"},
+		{SQLite, "SELECT x.nope FROM users u", "users.nope"},
+		{SQLite, "SELECT email FROM users ORDER BY emial", "users.emial"},
+		{SQLite, "DELETE FROM users WHERE emial = 1 RETURNING nmae", "users.emial, users.nmae"},
+		{Postgres, `SELECT "Email" FROM users`, `users."Email"`},
 		{MySQL, "UPDATE users u SET u.emial = 1", "users.emial"},
 	} {
 		if _, missing, _ := asked(t, c.sql, c.dialect, queryTables(t)); strings.Join(missing, ", ") != c.missing {

@@ -1035,10 +1035,15 @@ func (a *answers) lookAt(tables []int, name string, t token) {
 	}
 }
 
-// lost says that no table has the field, unless something here is not known.
+// lost says that no table has the field, unless something here is not known. A
+// field written without a table is given to the only one there is; of several
+// it cannot be told whose it was to be, and the table is left empty.
 func (a *answers) lost(table string, t token) {
 	if a.q.open || hasHole(t.text) || t.in(softWords) || t.in(typeWords) || a.maybeText(t) {
 		return
+	}
+	if table == "" && len(a.all) == 1 {
+		table = a.q.r.tables[a.all[0]].Name
 	}
 	a.missing = append(a.missing, Use{Table: table, Column: nameOf(a.q.r.dialect, t), At: Place{Start: t.start, End: t.end}})
 }

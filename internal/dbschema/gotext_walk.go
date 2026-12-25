@@ -185,7 +185,9 @@ func (r *goReader) scopeOf(n ast.Node) scope {
 				join(n.Y)
 			}
 		case *ast.CallExpr:
-			if r.builds(n) && !slices.ContainsFunc(n.Args[:min(2, len(n.Args))], isLabel) {
+			// strings.ReplaceAll(q, "word", x) has a word for people nowhere.
+			pkg, _ := r.calls(n)
+			if r.builds(n) && !(pkg == "fmt" && slices.ContainsFunc(n.Args[:min(2, len(n.Args))], isLabel)) {
 				for _, a := range n.Args {
 					join(a)
 				}
@@ -202,7 +204,8 @@ func (r *goReader) scopeOf(n ast.Node) scope {
 }
 
 // isLabel reports whether what is put after this text is only shown to a
-// person: "query: " + q.
+// person: "query: " + q. A piece of SQL is none: "EXISTS (" + q. In doubt it is
+// not one, and the text is then said to be known in part.
 func isLabel(e ast.Expr) bool {
 	lit, ok := ast.Unparen(e).(*ast.BasicLit)
 	if !ok || lit.Kind != gotoken.STRING {
@@ -210,7 +213,10 @@ func isLabel(e ast.Expr) bool {
 	}
 	text, err := strconv.Unquote(lit.Value)
 	text = strings.TrimSpace(text)
-	return err == nil && text != "" && isLetter(rune(text[0])) && !beginsSQL(text)
+	if err != nil || text == "" || !isLetter(rune(text[0])) || beginsSQL(text) || strings.ContainsAny(text, "(=<>,") {
+		return false
+	}
+	return !slices.ContainsFunc(strings.Fields(strings.ToUpper(text)), func(w string) bool { return queryWords[w] || betweenWords[w] })
 }
 
 // givenName is the name a value is reached by: q, s.q, q() and s.q().
@@ -364,7 +370,13 @@ func (r *goReader) call(n *ast.CallExpr) {
 			}
 		}
 	case len(args) == 1:
-		r.inherit(args[0], n) // []byte("…"), strings.TrimSpace("…")
+		// []byte("…"), strings.TrimSpace("…"). What is told of any other call is
+		// what it gives back, and not its text: log.Fatal(db.Exec("…")).
+		pkg, name := r.calls(n)
+		_, bytes := n.Fun.(*ast.ArrayType)
+		if r.marks[n] != prose || bytes || pkg == "strings" || pkg == "bytes" || pkg == "" && name == "string" {
+			r.inherit(args[0], n)
+		}
 	}
 }
 

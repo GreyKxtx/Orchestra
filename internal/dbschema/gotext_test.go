@@ -10,7 +10,7 @@ import (
 
 // goSource is a Go file with these declarations; a "~" in them is a backquote.
 func goSource(body string) string {
-	return "package p\n\nimport (\n\t\"fmt\"\n\t\"strings\"\n)\n\n" + strings.ReplaceAll(body, "~", "`") + "\n"
+	return "package p\n\nimport (\n\t\"fmt\"\n\t\"log\"\n\t\"strings\"\n)\n\n" + strings.ReplaceAll(body, "~", "`") + "\n"
 }
 
 func readGoText(t *testing.T, src string, consts map[string]string) goFile {
@@ -189,6 +189,11 @@ func TestGoText_ConcatenationAndSprintf(t *testing.T) {
 		{"put to in another call", `func f(x string) { q := "SELECT id FROM users"; run(q + x) }`, "SELECT id FROM users", false},
 		{"pieces for Join", `func f() { p := []string{"SELECT id FROM users"}; run(strings.Join(p, " ")) }`, "SELECT id FROM users", false},
 		{"only shown", `func f() { q := "SELECT id FROM users"; run(q); note("query: " + q); note(fmt.Sprintf("ran %s", q)) }`, "SELECT id FROM users", true},
+		{"a word of it replaced", `func f(x string) { q := "SELECT id FROM users ORDER BY order_col"; run(strings.ReplaceAll(q, "order_col", x)) }`, "SELECT id FROM users ORDER BY order_col", false},
+		{"put into brackets", `func f() { q := "SELECT 1 FROM posts WHERE user_id = u.email"; w := "EXISTS (" + q + ")"; run(w) }`, "SELECT 1 FROM posts WHERE user_id = u.email", false},
+		{"put into brackets by Sprintf", `func f() { q := "SELECT 1 FROM posts WHERE user_id = u.email"; run(fmt.Sprintf("EXISTS (%s)", q)) }`, "SELECT 1 FROM posts WHERE user_id = u.email", false},
+		{"compared with", `func f() { q := "SELECT 1 FROM posts WHERE user_id = u.email"; run("u.id = " + q) }`, "SELECT 1 FROM posts WHERE user_id = u.email", false},
+		{"run where its error is told", `func f() { log.Fatal(db.Exec("ALTER TABLE users ADD COLUMN x int")) }`, "ALTER TABLE users ADD COLUMN x int", true},
 		{"a format kept apart", `const q = "SELECT id FROM %s WHERE d = strftime('%s', a) AND b % size = 0"`,
 			"SELECT id FROM … WHERE d = strftime('%s', a) AND b % size = 0", false},
 		{"a quoted name filled in", "const q = ~SELECT id FROM \"%s\" WHERE id = 1~", `SELECT id FROM "…" WHERE id = 1`, false},
@@ -316,7 +321,7 @@ func migrate(db *DB) error {
 	if !strings.HasPrefix(src[list.End.Start:], "} {\n\t\tdb.Exec") || list.End.Start != list.End.End {
 		t.Errorf("another row goes before %q", src[list.End.Start:][:10])
 	}
-	if len(f.Versions) != 1 || f.Versions[0].Value != 5 || src[f.Versions[0].At.Start:f.Versions[0].At.End] != "5" || f.Versions[0].At.Line != 9 {
+	if len(f.Versions) != 1 || f.Versions[0].Value != 5 || src[f.Versions[0].At.Start:f.Versions[0].At.End] != "5" || f.Versions[0].At.Line != 10 {
 		t.Errorf("versions: %+v", f.Versions)
 	}
 }
@@ -383,7 +388,7 @@ func TestGoText_ProseIsNotSQL(t *testing.T) {
 		}
 	}
 	// What is told to a person is no query, whatever it looks like.
-	if f := readGoText(t, goSource(`func f() error { log("x"); return fmt.Errorf("SELECT id FROM users") }`), nil); len(f.Texts) != 0 {
+	if f := readGoText(t, goSource(`func f() error { log("x"); log.Print(string("SELECT id FROM users")); return fmt.Errorf("SELECT id FROM users") }`), nil); len(f.Texts) != 0 {
 		t.Errorf("an error is read as SQL: %q", sqlOf(f))
 	}
 }
