@@ -168,7 +168,7 @@ func TestShadow_ACommandsEditGuardsTheVersionItRead(t *testing.T) {
 	}
 	writeUnder(t, sh.Root(), map[string]string{"a.txt": "disk formatted\n"})
 	writeUnder(t, root, map[string]string{"a.txt": "disk\nthe user's new line\n"})
-	sh.collect(overlay, r.fsTools)
+	sh.collect(context.Background(), overlay, r.fsTools)
 	pending := overlay.PendingOps()
 	if len(pending) != 1 {
 		t.Fatalf("pending = %v", pending)

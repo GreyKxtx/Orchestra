@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/orchestra/orchestra/patch/fsutil"
 	"github.com/orchestra/orchestra/patch/ops"
 )
 
@@ -32,6 +33,7 @@ func (o *Overlay) CarryStaged() {
 	for _, sf := range o.staged {
 		sf.carried, sf.waited = true, true
 	}
+	o.files.restart()
 }
 
 // OwnStaged makes files the current turn's own again, as far as they were: a
@@ -44,8 +46,20 @@ func (o *Overlay) OwnStaged(files []StagedSnapshot) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	for _, f := range files {
-		if sf, ok := o.staged[o.key(f.Path)]; ok && !f.Carried {
+		if f.Carried {
+			continue
+		}
+		if sf, ok := o.staged[o.key(f.Path)]; ok {
 			sf.carried, sf.waited = false, f.Waited
+			o.noteResumedLocked(f, textState(sf.content, sf.hash), false)
+			continue
+		}
+		if _, _, err := resolveWorkspacePath(o.root, f.Path); err != nil {
+			continue // out of the project: a checkpoint is a file like any other
+		}
+		// Accepted between the crash and the resume, it is on the disk.
+		if hash := fsutil.ComputeSHA256([]byte(f.Content)); diskHash(o.root, f.Path) == hash {
+			o.noteResumedLocked(f, textState(f.Content, hash), true)
 		}
 	}
 }

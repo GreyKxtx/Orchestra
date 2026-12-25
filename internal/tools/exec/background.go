@@ -30,6 +30,7 @@ type bgProcess struct {
 	args    []string
 	workdir string
 	started time.Time
+	onDisk  bool
 
 	tree   *subproc.Tree
 	cancel context.CancelFunc
@@ -92,6 +93,25 @@ func (r *BackgroundRegistry) get(id string) (*bgProcess, bool) {
 	defer r.mu.Unlock()
 	p, ok := r.procs[id]
 	return p, ok
+}
+
+// RanSince reports a command in the workspace itself that was running at since
+// or later.
+func (r *BackgroundRegistry) RanSince(since time.Time) bool {
+	if r == nil {
+		return false
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, p := range r.procs {
+		p.mu.Lock()
+		ran := p.onDisk && (p.finishedAt.IsZero() || p.finishedAt.After(since))
+		p.mu.Unlock()
+		if ran {
+			return true
+		}
+	}
+	return false
 }
 
 // StopAll kills every running background process and waits for cleanup.
@@ -191,6 +211,7 @@ func (r *BackgroundRegistry) SpawnBackground(parent context.Context, req BashBac
 		args:    append([]string(nil), req.Args...),
 		workdir: req.Workdir,
 		started: time.Now(),
+		onDisk:  req.OnDisk,
 		cancel:  cancel,
 		done:    make(chan struct{}),
 		status:  bgRunning,

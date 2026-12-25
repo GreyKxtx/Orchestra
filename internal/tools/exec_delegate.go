@@ -23,6 +23,7 @@ func (r *Runner) ExecRun(ctx context.Context, req ExecRunRequest) (*ExecRunRespo
 	if t := r.TurnAt(ctx); r.commandsInShadow(ctx, t) {
 		return r.execInShadow(ctx, t, req)
 	}
+	r.TurnAt(ctx).CommandOnDisk()
 	return exec.Run(ctx, r.workspaceRoot, r.execTimeout, r.execOutputLimit, req)
 }
 
@@ -36,7 +37,7 @@ func (r *Runner) execInShadow(ctx context.Context, t *Turn, req ExecRunRequest) 
 	}
 	req.Env = r.ShadowCommandEnv(ctx)
 	resp, err := exec.Run(ctx, sh.Root(), r.execTimeout, r.execOutputLimit, req)
-	if _, note := sh.collect(r.overlayAt(ctx), r.fsTools); note != "" && resp != nil {
+	if _, note := sh.collect(ctx, r.overlayAt(ctx), r.fsTools); note != "" && resp != nil {
 		if resp.Stderr != "" && !strings.HasSuffix(resp.Stderr, "\n") {
 			resp.Stderr += "\n"
 		}
@@ -127,7 +128,7 @@ func (r *Runner) ExecBashBackground(ctx context.Context, req ExecRunRequest) (*E
 	if strings.TrimSpace(req.Command) == "" {
 		return nil, protocol.NewError(protocol.InvalidLLMOutput, "command is empty", nil)
 	}
-	root, env := r.workspaceRoot, r.CommandEnv()
+	root, env, onDisk := r.workspaceRoot, r.CommandEnv(), true
 	if t := r.TurnAt(ctx); r.commandsInShadow(ctx, t) {
 		// A background command of a preview runs in the shadow too; what it
 		// writes there is staged by the turn's next foreground command.
@@ -135,7 +136,9 @@ func (r *Runner) ExecBashBackground(ctx context.Context, req ExecRunRequest) (*E
 		if err != nil {
 			return nil, err
 		}
-		root, env = sh.Root(), r.ShadowCommandEnv(ctx)
+		root, env, onDisk = sh.Root(), r.ShadowCommandEnv(ctx), false
+	} else {
+		t.CommandOnDisk()
 	}
 	absDir := root
 	if w := strings.TrimSpace(req.Workdir); w != "" {
@@ -150,15 +153,13 @@ func (r *Runner) ExecBashBackground(ctx context.Context, req ExecRunRequest) (*E
 			"workdir": req.Workdir,
 		})
 	}
-	if r.bg == nil {
-		r.bg = exec.NewBackgroundRegistry()
-	}
 	return r.bg.SpawnBackground(ctx, exec.BashBackgroundRequest{
 		Command:   req.Command,
 		Args:      req.Args,
 		Workdir:   absDir,
 		TimeoutMS: req.TimeoutMS,
 		Env:       env,
+		OnDisk:    onDisk,
 	})
 }
 

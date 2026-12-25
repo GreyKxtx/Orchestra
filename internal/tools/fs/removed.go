@@ -138,8 +138,8 @@ func (o *Overlay) hideRemoved(files []FSFileMeta) []FSFileMeta {
 	return kept
 }
 
-// remove deletes a file in this overlay's view.
-func (o *Overlay) remove(relSlash string) {
+// remove deletes a file in this overlay's view. hashRoom is as in lookRoom.
+func (o *Overlay) remove(relSlash string, hashRoom *int64) {
 	relSlash = o.Spelling(relSlash)
 	r := removal{path: relSlash}
 	if info, err := os.Lstat(filepath.Join(o.root, filepath.FromSlash(relSlash))); err == nil {
@@ -152,12 +152,13 @@ func (o *Overlay) remove(relSlash string) {
 	if o.parent != nil && !owned {
 		o.base[key] = o.parent.currentHash(relSlash)
 	}
-	o.removeLocked(key, r)
+	o.removeLocked(key, r, hashRoom)
 }
 
 // removeLocked takes the file out of this overlay, and records the deletion
 // when something below still has the file. The caller has set the layer's base.
-func (o *Overlay) removeLocked(key string, r removal) {
+func (o *Overlay) removeLocked(key string, r removal, hashRoom *int64) {
+	o.noteLocked(key, r.path, noFile, nil, hashRoom)
 	delete(o.staged, key)
 	below := r.onDisk
 	if !below && o.parent != nil {
@@ -258,8 +259,9 @@ func (c *Client) deleteStaged(ctx context.Context, abs, relSlash string, recursi
 		return protocol.NewError(protocol.ExecFailed, "delete failed: "+relSlash+" is a directory that is not empty — pass recursive to delete what is in it",
 			map[string]any{"path": relSlash, "recursive": recursive})
 	}
+	hashRoom := turnHashMaxBytes
 	for _, rel := range t.files {
-		c.Overlay.remove(rel)
+		c.Overlay.remove(rel, &hashRoom)
 		if c.Hooks.OnDidClose != nil {
 			c.Hooks.OnDidClose(ctx, rel)
 		}
@@ -275,7 +277,7 @@ func (o *Overlay) removeDirs(dirs []string) {
 }
 
 // moveStaged renames in the overlay alone: every file is staged under its new
-// name and deleted under the old one.
+// name and deleted under the old one, once CheckResult let all of them through.
 func (c *Client) moveStaged(ctx context.Context, absSrc, relSrc, relDst string) error {
 	t, err := c.treeAt(absSrc, relSrc)
 	if err != nil {
@@ -290,19 +292,28 @@ func (c *Client) moveStaged(ctx context.Context, absSrc, relSrc, relDst string) 
 			map[string]any{"path": relSrc})
 	}
 	depth := strings.Count(relSrc, "/") + 1
+	type move struct{ from, to, content string }
+	moves := make([]move, 0, len(t.files))
 	for _, rel := range t.files {
 		content, ok := c.Overlay.currentContent(c, rel)
 		if !ok {
 			return protocol.NewError(protocol.ExecFailed, "rename failed: "+rel+" cannot be read", map[string]any{"path": rel})
 		}
 		to := path.Join(append([]string{relDst}, strings.Split(rel, "/")[depth:]...)...)
-		c.Overlay.stageMoved(rel, to, content)
-		c.Overlay.remove(rel)
+		if err := c.Overlay.checkResult(ctx, c, to, content); err != nil {
+			return err
+		}
+		moves = append(moves, move{rel, to, content})
+	}
+	hashRoom := turnHashMaxBytes
+	for _, m := range moves {
+		c.Overlay.stageMoved(m.from, m.to, m.content)
+		c.Overlay.remove(m.from, &hashRoom)
 		if c.Hooks.OnDidClose != nil {
-			c.Hooks.OnDidClose(ctx, rel)
+			c.Hooks.OnDidClose(ctx, m.from)
 		}
 		if c.Hooks.OnStageSync != nil {
-			c.Hooks.OnStageSync(to, content)
+			c.Hooks.OnStageSync(m.to, m.content)
 		}
 	}
 	c.Overlay.removeDirs(t.dirs)
@@ -336,7 +347,11 @@ func (c *Client) ApplyStaged(ctx context.Context, dryRun, backup bool) (resp *FS
 	}
 	gone, dirs := c.Overlay.ownRemovals()
 	if !dryRun {
+		checkPlace := c.checkPlaces(true)
 		for _, r := range gone {
+			if err := checkPlace(r.path); err != nil {
+				return nil, nil, err
+			}
 			info, err := os.Lstat(filepath.Join(c.Root, filepath.FromSlash(r.path)))
 			if err == nil && (info.Size() != r.size || !info.ModTime().Equal(r.modTime)) {
 				return nil, nil, protocol.NewError(protocol.StaleContent, r.path+" changed on disk since this run deleted it; nothing was written",
@@ -345,7 +360,7 @@ func (c *Client) ApplyStaged(ctx context.Context, dryRun, backup bool) (resp *FS
 		}
 	}
 	if staged := c.Overlay.StagedOps(); len(staged) > 0 {
-		if resp, err = c.ApplyOps(ctx, FSApplyOpsRequest{Ops: staged, DryRun: dryRun, Backup: backup}); err != nil {
+		if resp, err = c.ApplyStagedOps(ctx, FSApplyOpsRequest{Ops: staged, DryRun: dryRun, Backup: backup}); err != nil {
 			return nil, nil, err
 		}
 	}

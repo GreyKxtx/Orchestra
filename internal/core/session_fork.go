@@ -48,6 +48,7 @@ func (c *Core) SessionFork(params SessionForkParams) (*SessionForkResult, error)
 		UIMessages: sess.UIMessages(),
 		History:    sess.CopyHistory(),
 		TurnStarts: sess.TurnStarts(),
+		BacklogID:  sess.BacklogID(),
 	}
 
 	branch, err := sessionfile.ForkSnapshot(src, params.UIMessageIndex, sessionfile.NewID())

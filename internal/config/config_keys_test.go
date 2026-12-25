@@ -72,6 +72,7 @@ orchestra.tiers: model models name provider
 pricing.*.*: input_per_1m output_per_1m
 retention: patches session_max_age_days sessions
 ui: auto_apply theme
+backlog: prefix
 web: fetch_timeout_s max_content_bytes
 web.search: api_key max_results provider
 `
@@ -88,6 +89,7 @@ var guardedKeys = map[string]string{
 	"permissions.rules.tool":    "part of its rule",
 	"apply.patch_dir":           "PatchExportDir keeps it in the project",
 	"project_root":              "outside the project it is refused until trusted (outsideRoot)",
+	"backlog.dir":               "backlog.CheckDir keeps it in the project, and only a task's names in it are kept from the tools",
 	"exclude_dirs":              "only hides files from the tools",
 	"architecture.layers":       "only says what orchestra check reports",
 	"context_limit_kb":          "a size",

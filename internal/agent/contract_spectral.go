@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/orchestra/orchestra/internal/contract"
+	"github.com/orchestra/orchestra/internal/diskrun"
 	"github.com/orchestra/orchestra/internal/tools/exec"
 )
 
@@ -39,6 +40,8 @@ func spectralLint(ctx context.Context, projectRoot string, doc []byte) string {
 		return ""
 	}
 	target = filepath.ToSlash(target)
+	// It runs in the workspace itself, and the project's rules may be code.
+	diskrun.Ran(ctx)
 	resp, err := exec.Run(ctx, projectRoot, spectralTimeout, 32*1024, exec.RunRequest{
 		Command:   "npx",
 		Args:      []string{"--no-install", "@stoplight/spectral-cli", "lint", "--fail-severity", "error", target},

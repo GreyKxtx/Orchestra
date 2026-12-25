@@ -119,12 +119,13 @@ type WorkerVerifyOptions struct {
 }
 
 // placeAt is where a worker's checks run, with the environment its own
-// commands get there.
+// commands get there. A check runs the project's programs, and in the workspace
+// itself they may change files: the turn is told.
 func placeAt(ctx context.Context, runner *tools.Runner, root string, inShadow bool) verify.Place {
 	if inShadow {
 		return verify.Place{Root: root, Env: runner.ShadowCommandEnv(ctx)}
 	}
-	return verify.Place{Root: root, Env: runner.CommandEnv()}
+	return verify.Place{Root: root, Env: runner.CommandEnv(), Before: runner.TurnAt(ctx).CommandOnDisk}
 }
 
 // VerifyWorkerOutcome runs deterministic checks before Lead sees worker success.

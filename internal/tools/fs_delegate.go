@@ -49,6 +49,8 @@ func (r *Runner) wireFSHooks() {
 		DiscoverInstructions: r.discoverInstructions,
 		SymbolLineRange:      r.symbolLineRangeHook,
 		SymbolFQNAtLine:      r.symbolFQNAtLineHook,
+		CheckResult:          r.checkResult,
+		CheckPlaces:          r.checkPlaces,
 		OnDidClose: func(ctx context.Context, relSlash string) {
 			if r.lspManager != nil {
 				r.lspManager.DidClose(ctx, relSlash)
@@ -136,6 +138,12 @@ func (r *Runner) FSEdit(ctx context.Context, req FSEditRequest) (*FSEditResponse
 
 func (r *Runner) FSApplyOps(ctx context.Context, req FSApplyOpsRequest) (*FSApplyOpsResponse, error) {
 	return r.fsClient().ApplyOps(ctx, req)
+}
+
+// FSApplyStagedOps is FSApplyOps for edits that were staged: one that leads to a
+// record by now is refused, and nothing is written.
+func (r *Runner) FSApplyStagedOps(ctx context.Context, req FSApplyOpsRequest) (*FSApplyOpsResponse, error) {
+	return r.fsClient().ApplyStagedOps(ctx, req)
 }
 
 // PreviewOps is what writing staged files would change on the disk as it is now.
@@ -260,7 +268,7 @@ func (r *Runner) ApplyPatchesToStaged(ctx context.Context, patchList []patches.P
 	if o == nil {
 		return fmt.Errorf("fs overlay unavailable")
 	}
-	return o.ApplyPatchesToStaged(r.fsTools, patchList)
+	return o.ApplyPatchesToStaged(ctx, r.fsTools, patchList)
 }
 
 // ForkLayer gives a task its own layer over the overlay of the agent behind ctx
@@ -342,6 +350,12 @@ func (r *Runner) UnstagePath(path string) {
 // HasStagedChanges reports whether the default turn has staged edits.
 func (r *Runner) HasStagedChanges() bool {
 	return r.turn.HasStagedChanges()
+}
+
+// HookOver is called before a post_tool hook runs for the tool that wrote path,
+// and the returned function after it (fs.Client.HookOver).
+func (r *Runner) HookOver(ctx context.Context, path string) (ran func()) {
+	return r.fsClient().HookOver(ctx, path)
 }
 
 func (r *Runner) CommitStagedPath(ctx context.Context, path string, backup bool) (*FSApplyOpsResponse, error) {

@@ -19,6 +19,7 @@ import (
 	"github.com/orchestra/orchestra/internal/lsp/provision"
 	"github.com/orchestra/orchestra/internal/memory"
 	"github.com/orchestra/orchestra/internal/permission"
+	"github.com/orchestra/orchestra/internal/plan"
 	"github.com/orchestra/orchestra/internal/tools/exec"
 	"github.com/orchestra/orchestra/internal/tools/fs"
 	"github.com/orchestra/orchestra/patch/fsutil"
@@ -112,6 +113,12 @@ type Runner struct {
 	blockExecInDryRun bool
 	fsTools           *fs.Client
 
+	// records is what only its own tool changes (Records), and resultChecks
+	// what looks at a file before it is written (AddResultCheck).
+	records      atomic.Pointer[plan.Records]
+	recordsDue   func()
+	resultChecks []namedCheck
+
 	// forceDiagnosticsForTest is appended to every write/edit diagnostic response.
 	// Only used in tests — nil in production.
 	forceDiagnosticsForTest []lsp.ToolDiagnostic
@@ -120,7 +127,7 @@ type Runner struct {
 	forceDiagnosticsHook func(content string) []lsp.ToolDiagnostic
 
 	// bg holds all background processes launched via bash run_in_background=true.
-	// Lazily created on first use. Killed on Close().
+	// Killed on Close().
 	bg *exec.BackgroundRegistry
 }
 
@@ -276,6 +283,7 @@ func NewRunner(workspaceRoot string, opts RunnerOptions) (*Runner, error) {
 	r := &Runner{
 		workspaceRoot:           rootAbs,
 		excludeDirs:             exclude,
+		bg:                      exec.NewBackgroundRegistry(),
 		execTimeout:             timeout,
 		execOutputLimit:         limit,
 		execEnvPassthrough:      opts.ExecEnvPassthrough,
@@ -299,6 +307,7 @@ func NewRunner(workspaceRoot string, opts RunnerOptions) (*Runner, error) {
 		astGate:                 !opts.DisableASTGate,
 		turns:                   map[*Turn]struct{}{},
 	}
+	r.AddResultCheck(recordsCheck, r.checkOwnedValues)
 	r.initFSClient(rootAbs, exclude, opts.DryRun, !opts.DisableASTGate)
 	r.turn = newTurn(r, r.fsTools.Overlay, TurnOptions{DryRun: opts.DryRun, Memory: memory.DefaultConfig()})
 	if lspMgr != nil {

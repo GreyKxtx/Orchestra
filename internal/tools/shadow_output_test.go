@@ -52,7 +52,7 @@ func TestShadow_WhatGitIgnoresIsNotStaged(t *testing.T) {
 		"cmd/out/main.go":    "package main // changed\n",
 		"web/src/page.js":    "changed\n",
 	})
-	staged, note := sh.collect(r.overlayAt(ctx), r.fsTools)
+	staged, note := sh.collect(context.Background(), r.overlayAt(ctx), r.fsTools)
 	want := []string{"cmd/out/main.go", "web/keep.log", "web/src/page.js"}
 	if strings.Join(staged, " ") != strings.Join(want, " ") {
 		t.Errorf("staged %v, want %v", staged, want)
@@ -68,7 +68,7 @@ func TestShadow_WhatGitIgnoresIsNotStaged(t *testing.T) {
 		t.Errorf("nothing was deleted: %q", note)
 	}
 	// Said once: the next command did not write them again.
-	if _, note := sh.collect(r.overlayAt(ctx), r.fsTools); note != "" {
+	if _, note := sh.collect(context.Background(), r.overlayAt(ctx), r.fsTools); note != "" {
 		t.Errorf("a command that changed nothing is told: %q", note)
 	}
 	// The output stays for the commands after this one.
@@ -99,7 +99,7 @@ func TestShadow_TheTurnsOwnGitignoreAndEditsCount(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeUnder(t, sh.Root(), map[string]string{"build/app.js": "built\n", ".env": "A=2\n"})
-	staged, _ := sh.collect(r.overlayAt(ctx), r.fsTools)
+	staged, _ := sh.collect(context.Background(), r.overlayAt(ctx), r.fsTools)
 	if strings.Join(staged, " ") != ".env" {
 		t.Errorf("staged %v, want only .env", staged)
 	}
@@ -130,7 +130,7 @@ func TestShadow_AWriteInTheSameClockStepIsSeen(t *testing.T) {
 	}
 	// The command started in the step the last file was copied in.
 	sh.synced = copied
-	staged, note := sh.collect(r.overlayAt(ctx), r.fsTools)
+	staged, note := sh.collect(context.Background(), r.overlayAt(ctx), r.fsTools)
 	if strings.Join(staged, " ") != "same.txt" {
 		t.Errorf("staged %v, want same.txt", staged)
 	}
@@ -156,7 +156,7 @@ func TestShadow_TheNoteOnIgnoredFilesIsShort(t *testing.T) {
 		files["dist/chunk-"+strings.Repeat("x", i%7)+string(rune('a'+i%26))+strings.Repeat("y", i/26)+".js"] = "built\n"
 	}
 	writeUnder(t, sh.Root(), files)
-	_, note := sh.collect(r.overlayAt(ctx), r.fsTools)
+	_, note := sh.collect(context.Background(), r.overlayAt(ctx), r.fsTools)
 	if len(note) > 600 || !strings.Contains(note, "more") {
 		t.Errorf("a note of %d bytes for %d ignored files: %.300q", len(note), len(files), note)
 	}

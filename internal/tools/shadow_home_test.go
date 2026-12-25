@@ -119,10 +119,10 @@ func TestShadow_SaysWhatCouldNotBeLinked(t *testing.T) {
 		t.Fatal(err)
 	}
 	sh.unseen["node_modules"] = false
-	if _, note := sh.collect(overlay, r.fsTools); !strings.Contains(note, "cannot see node_modules") {
+	if _, note := sh.collect(context.Background(), overlay, r.fsTools); !strings.Contains(note, "cannot see node_modules") {
 		t.Errorf("note = %q", note)
 	}
-	if _, note := sh.collect(overlay, r.fsTools); note != "" {
+	if _, note := sh.collect(context.Background(), overlay, r.fsTools); note != "" {
 		t.Errorf("said again: %q", note)
 	}
 }

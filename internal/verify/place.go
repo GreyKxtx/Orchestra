@@ -23,12 +23,18 @@ const outputLimit = 32 * 1024
 type Place struct {
 	Root string
 	Env  []string
+	// Before is called before each command, nil for nothing: where the folder is
+	// the project itself, somebody may have to know that its files can change.
+	Before func()
 }
 
 // Run runs one command in the place, with the place's environment whatever
 // the request says of one.
 func (p Place) Run(ctx context.Context, timeout time.Duration, outputLimit int, req exec.RunRequest) (*exec.RunResponse, error) {
 	req.Env = p.Env
+	if p.Before != nil {
+		p.Before()
+	}
 	return exec.Run(ctx, p.Root, timeout, outputLimit, req)
 }
 
