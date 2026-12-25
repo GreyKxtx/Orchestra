@@ -130,8 +130,9 @@ func TestIndexOutline_WholeSymbol(t *testing.T) {
 		fmt.Fprintf(&long, "\tx += %d\n", i)
 	}
 	long.WriteString("\treturn x\n}\n\nfunc Short(x int) {\n\tif x > 0 {\n\t}\n}\n")
-	// Over 256 KB of two-byte letters, inside one function.
-	huge := "package p\n\nfunc Huge() string {\n\treturn `" + strings.Repeat("я", 150_000) + "`\n}\n"
+	// Over 256 KB of two-byte letters inside one function, so placed that the
+	// limit falls in the middle of one.
+	huge := "package p\n\nfunc Huge() string {\n\treturn `_" + strings.Repeat("я", 150_000) + "`\n}\n"
 	c := newIndexedCore(t, map[string]string{"p/long.go": long.String(), "p/huge.go": huge, "p/s.css": ".box { color: red }\n"})
 
 	list, err := c.IndexOutline(ctx, IndexOutlineParams{Path: "p/long.go"})
@@ -211,6 +212,8 @@ func TestIndexSearch(t *testing.T) {
 		"a/a.go":        "package a\n\ntype Reload struct{}\n\nfunc Loader() {}\n\nfunc (Reload) Load() {}\n\nfunc Ключ() {}\n\nfunc snake_case() {}\n",
 		"testdata/t.go": "package t\n\nfunc Load() {}\n",
 		"w/p.css":       ".load { color: red }\n",
+		"w/c.ts":        "export class Widget {}\nexport interface Widgets {}\n",
+		"w/d.py":        "class Widgety:\n    pass\n",
 	})
 	search := func(q string, limit int) []wire.IndexSymbolHit {
 		t.Helper()
@@ -241,6 +244,10 @@ func TestIndexSearch(t *testing.T) {
 	if got := names(search("кЛЮЧ", 0)); got != "Ключ" {
 		t.Errorf("cyrillic: %q", got)
 	}
+	// A class of another language is a type too.
+	if got := names(search("widget", 0)); got != "Widget Widgets Widgety" {
+		t.Errorf("classes: %q", got)
+	}
 	for q, want := range map[string]string{"_": "snake_case", "%": "", `\`: "", "": "", "   ": "", "a_c": ""} {
 		if got := names(search(q, 0)); got != want {
 			t.Errorf("%q: %q, want %q", q, got, want)
@@ -258,5 +265,37 @@ func TestIndexSearch(t *testing.T) {
 	}
 	if raw, _ := json.Marshal(empty); !strings.Contains(string(raw), `"symbols":[]`) {
 		t.Errorf("no graph yet: %s", raw)
+	}
+}
+
+// Before its first pass a project has no map, not a map of nothing but other
+// files; once a pass has found no code, its documents are the map.
+func TestIndexGraph_BeforeTheFirstPass(t *testing.T) {
+	ctx := context.Background()
+	other := func(c *Core) []string {
+		t.Helper()
+		g, err := c.IndexGraph(ctx, IndexGraphParams{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := []string{}
+		for _, f := range g.OtherFiles {
+			out = append(out, f.Path)
+		}
+		return out
+	}
+	code := newGraphTestCore(t)
+	writeMapFiles(t, code.workspaceRoot, map[string]string{"a.go": "package a\n", "README.md": "x"})
+	if got := other(code); len(got) != 0 {
+		t.Errorf("never indexed: other files %v", got)
+	}
+
+	docs := newGraphTestCore(t)
+	writeMapFiles(t, docs.workspaceRoot, map[string]string{"README.md": "x"})
+	if _, err := docs.IndexRebuild(ctx, IndexRebuildParams{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(other(docs), " "); got != ".orchestra.yml README.md" {
+		t.Errorf("documents alone: other files %q", got)
 	}
 }
