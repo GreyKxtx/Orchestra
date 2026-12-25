@@ -60,6 +60,9 @@ type StagedFile struct {
 	// Waited: an earlier turn's edit is in it, whether or not this one went on
 	// with the file.
 	Waited bool `json:"waited,omitempty"`
+	// Rewritten: DiskHash is not of what the file held before the turn: the turn
+	// had written it already, or somebody else had.
+	Rewritten bool `json:"rewritten,omitempty"`
 }
 
 // Checkpoint is one run's resumable state.

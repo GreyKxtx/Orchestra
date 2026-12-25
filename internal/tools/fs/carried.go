@@ -54,6 +54,9 @@ func (o *Overlay) OwnStaged(files []StagedSnapshot) {
 			o.noteResumedLocked(f, textState(sf.content, sf.hash), false)
 			continue
 		}
+		if _, _, err := resolveWorkspacePath(o.root, f.Path); err != nil {
+			continue // out of the project: a checkpoint is a file like any other
+		}
 		// Accepted between the crash and the resume, it is on the disk.
 		if hash := fsutil.ComputeSHA256([]byte(f.Content)); diskHash(o.root, f.Path) == hash {
 			o.noteResumedLocked(f, textState(f.Content, hash), true)

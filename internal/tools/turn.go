@@ -483,7 +483,9 @@ type TurnChanges struct {
 	// MCP server — and may have changed files that are not in Files.
 	CommandsOnDisk bool
 	// Resumed: the turn goes on from one its core never finished. What that one
-	// had written to the disk already is not in Files.
+	// had written to the disk already is not in Files, unless this one changed the
+	// file again: then it is there with Known false, as is every file whose former
+	// text only the disk could tell.
 	Resumed bool
 }
 
@@ -502,7 +504,7 @@ func (t *Turn) Changes() TurnChanges {
 }
 
 // MarkResumed says that the turn goes on from one its core never finished.
-// After Begin, which starts anew.
+// After Begin, which starts anew, and before the turn changes anything.
 func (t *Turn) MarkResumed() {
 	if t == nil {
 		return
@@ -510,6 +512,7 @@ func (t *Turn) MarkResumed() {
 	t.mu.Lock()
 	t.resumed = true
 	t.mu.Unlock()
+	t.overlay.ResumeFiles()
 }
 
 // commandOnDisk notes that something is about to run that may change any file

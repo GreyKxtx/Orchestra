@@ -379,6 +379,56 @@ func TestTurnChanges_ResumeSaysSo(t *testing.T) {
 	})
 }
 
+// What the interrupted turn had written is not told apart from what was there
+// before it: nobody noted that. Only a file its checkpoint has an edit of, or
+// one that waited, says what it was.
+func TestTurnChanges_AResumedTurnKnowsNoFormerText(t *testing.T) {
+	b := newTurnBench(t, applies, map[string]string{"a.txt": "disk\n", "b.txt": "disk b\n", "c.txt": "disk c\n", "d.txt": "disk d\n", "e.txt": "disk e\n"})
+	b.write("a.txt", "dead turn\n")
+	b.write("b.txt", "dead turn\n")
+	b.writeIn(b.ctx, "b.txt", "dead turn again\n")
+	b.writeIn(b.ctx, "c.txt", "dead turn\n")
+	left := b.turn.StagedSnapshot()
+	b.turn.Close()
+
+	b.turn = b.r.NewTurn(applies)
+	t.Cleanup(b.turn.Close)
+	b.ctx = WithTurn(context.Background(), b.turn)
+	b.turn.RestoreStaged(append(left, fs.StagedSnapshot{Path: "e.txt", Content: "waits\n", DiskHash: fsutil.ComputeSHA256([]byte("disk e\n")), Carried: true}))
+	b.turn.MarkResumed()
+	b.want("b.txt: ? > ?", `c.txt: "disk c\n" > "dead turn\n"`)
+	// A second death: the next checkpoint still says so.
+	for _, f := range b.turn.StagedSnapshot() {
+		if f.Rewritten != (f.Path == "b.txt") {
+			t.Errorf("%s: Rewritten = %v", f.Path, f.Rewritten)
+		}
+	}
+	b.write("a.txt", "resumed\n")
+	b.write("new.txt", "resumed\n")
+	b.write("e.txt", "resumed\n")
+	if _, err := b.r.FSDelete(b.ctx, FSDeleteRequest{Path: "nothing.txt"}); err == nil {
+		t.Fatal("deleted what is not there")
+	}
+	b.remove("d.txt")
+	b.want("a.txt: ? > ?", "b.txt: ? > ?", `c.txt: "disk c\n" > "dead turn\n"`, "d.txt: ? > -", `e.txt: "waits\n" > "resumed\n"`, "new.txt: - > ?")
+	b.next(true)
+	b.write("a.txt", "next\n")
+	b.want(`a.txt: "resumed\n" > "next\n"`)
+}
+
+// Two chats work on one file at once: neither says the other's lines are its own.
+func TestTurnChanges_TwoChatsInOneFile(t *testing.T) {
+	b := newTurnBench(t, applies, map[string]string{"a.txt": "one\ntwo\n"})
+	turn := b.r.NewTurn(applies)
+	t.Cleanup(turn.Close)
+	other := &turnBench{t: t, r: b.r, turn: turn, ctx: WithTurn(context.Background(), turn), root: b.root}
+	b.write("a.txt", "ONE\ntwo\n")
+	other.write("a.txt", "ONE\ntwo\nother\n")
+	b.write("a.txt", "ONE\nTWO\nother\n")
+	b.want("a.txt: ? > ?")
+	other.want(`a.txt: "ONE\ntwo\n" > "ONE\ntwo\nother\n"`)
+}
+
 // The person throws an edit away while the turn runs: it is nowhere, so it is no
 // change. What the turn had written to the disk before stays its own.
 func TestTurnChanges_ADiscardedEditIsNone(t *testing.T) {
@@ -437,18 +487,14 @@ func TestTurnChanges_Links(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.write("link/a.txt", "through\n")
-	b.want(`link/a.txt: "disk\n" > "through\n"`)
+	b.want(`real/a.txt: "disk\n" > "through\n"`)
 	if _, err := b.r.FSDelete(b.ctx, FSDeleteRequest{Path: "link"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(b.root, "real", "a.txt")); err != nil {
 		t.Fatal(err)
 	}
-	for _, f := range b.turn.Changes().Files {
-		if strings.HasPrefix(f.Path, "real") {
-			t.Errorf("%s is said to be changed", f.Path)
-		}
-	}
+	b.want("link: ? > -", `real/a.txt: "disk\n" > "through\n"`)
 }
 
 func TestTurnChanges_NothingIsKeptAfterTheTurn(t *testing.T) {

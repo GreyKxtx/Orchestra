@@ -250,15 +250,16 @@ func TestTurnFiles_WorkersSideBySide(t *testing.T) {
 	for i := range workers {
 		want = append(want, fmt.Sprintf(`gone%d.txt: "bye\n" > -`, i))
 	}
-	shared := ""
 	for i, ok := range won {
 		if ok {
 			want = append(want, fmt.Sprintf(`own%d.txt: - > "worker %d\n"`, i, i))
-			shared = fmt.Sprintf(`shared.txt: "disk\n" > "worker %d\n"`, i)
 		}
 	}
-	if shared == "" {
+	// One that began after another had committed goes on from its text, so there
+	// may be several; the last one's is what is staged.
+	shared, ok := o.StagedFileContent()["shared.txt"]
+	if !ok {
 		t.Fatal("no worker committed")
 	}
-	wantFiles(t, o, append(want, shared)...)
+	wantFiles(t, o, append(want, fmt.Sprintf(`shared.txt: "disk\n" > %q`, shared))...)
 }

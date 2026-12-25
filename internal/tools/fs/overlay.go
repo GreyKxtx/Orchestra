@@ -619,7 +619,7 @@ func (o *Overlay) ClearStaged() {
 func (o *Overlay) clearLocked() {
 	o.staged = make(map[string]*stagedFile)
 	o.removed, o.removedDirs = nil, nil
-	o.allDroppedLocked()
+	o.files.allDropped()
 }
 
 // HasStagedChanges reports whether any files are staged.
@@ -707,6 +707,9 @@ type StagedSnapshot struct {
 	Carried bool
 	// Waited: an earlier turn's edit is in it, touched by this one or not.
 	Waited bool
+	// Rewritten: what the file held before the turn is not the version the edit
+	// was made against, which is the turn's own or somebody else's since.
+	Rewritten bool
 }
 
 // SnapshotStaged returns the overlay's own staged files, sorted by path — not
@@ -719,7 +722,8 @@ func (o *Overlay) SnapshotStaged() []StagedSnapshot {
 	defer o.mu.RUnlock()
 	out := make([]StagedSnapshot, 0, len(o.staged))
 	for _, sf := range o.staged {
-		out = append(out, StagedSnapshot{Path: sf.path, Content: sf.content, DiskHash: sf.diskHash, IsNew: sf.isNew, Carried: sf.carried, Waited: sf.waited})
+		out = append(out, StagedSnapshot{Path: sf.path, Content: sf.content, DiskHash: sf.diskHash, IsNew: sf.isNew, Carried: sf.carried, Waited: sf.waited,
+			Rewritten: o.rewrittenLocked(sf)})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
 	return out
