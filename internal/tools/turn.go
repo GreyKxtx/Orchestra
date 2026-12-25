@@ -247,6 +247,13 @@ func (t *Turn) CommandsInShadow() bool {
 	return t.previewBlocksCommands() && t.r.shadowExec
 }
 
+// RepoChangesRefused reports whether the tools that change the repository are
+// refused in this turn: a preview on a runner that blocks commands there. A
+// shadow does not change that, since it holds no repository.
+func (t *Turn) RepoChangesRefused() bool {
+	return t != nil && t.r != nil && t.previewBlocksCommands()
+}
+
 func (t *Turn) previewBlocksCommands() bool {
 	t.mu.RLock()
 	defer t.mu.RUnlock()

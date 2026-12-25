@@ -96,7 +96,9 @@ const shadowMaxStagedBytes = 1 << 20
 var errShadowTooLarge = errors.New("the workspace is too large to copy for a preview")
 
 // shadowAlwaysSkipped are never part of the shadow, whatever exclude_dirs
-// says: the repository's own store and Orchestra's records.
+// says: the repository's own store and Orchestra's records. In a linked worktree
+// and a submodule .git is a file that names the repository; with it, git in the
+// shadow would work on the real one.
 var shadowAlwaysSkipped = map[string]bool{".git": true, ".orchestra": true}
 
 func newShadowWorkspace(src string, excludeDirs []string) (*shadowWorkspace, error) {
@@ -213,7 +215,7 @@ func (s *shadowWorkspace) refreshFromDisk() error {
 			}
 			return nil
 		}
-		if !d.Type().IsRegular() {
+		if !d.Type().IsRegular() || shadowAlwaysSkipped[d.Name()] {
 			return nil
 		}
 		info, err := d.Info()

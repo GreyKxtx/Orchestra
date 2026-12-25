@@ -92,14 +92,17 @@ func errText(err error) string {
 	return err.Error()
 }
 
-func (a *Agent) gateSurface(_ context.Context, c *gateCall, _ []llm.Message) string {
+func (a *Agent) gateSurface(ctx context.Context, c *gateCall, _ []llm.Message) string {
 	if err := a.browserCallRefusal(c.name); err != nil {
 		return err.Error()
 	}
 	if err := a.mcpModeRefusal(c.name); err != nil {
 		return err.Error()
 	}
-	return errText(a.offeredToolRefusal(c.name))
+	if err := a.offeredToolRefusal(c.name); err != nil {
+		return err.Error()
+	}
+	return errText(a.tools.RepoToolRefusal(ctx, c.name, c.input))
 }
 
 func (a *Agent) gateExploreFirst(_ context.Context, c *gateCall, history []llm.Message) string {

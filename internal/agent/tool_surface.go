@@ -11,6 +11,7 @@ import (
 	"github.com/orchestra/orchestra/internal/plan"
 	"github.com/orchestra/orchestra/internal/roles"
 	"github.com/orchestra/orchestra/internal/tools"
+	"github.com/orchestra/orchestra/llm"
 	"github.com/orchestra/orchestra/patch/patches"
 )
 
@@ -73,6 +74,12 @@ func (a *Agent) notOffered(name string) error {
 	if slices.Contains(a.opts.WithheldTools, name) {
 		return fmt.Errorf("%s was left off your tool list: %s, and this run does not have it. Go on without it and tell the user", name, a.opts.consent().Missing([]string{name}))
 	}
+	if a.listsTool(name) {
+		// A preview leaves it out for the turn, not the mode for good.
+		if err := a.tools.RepoToolRefusal(a.runCtx, name, nil); err != nil {
+			return err
+		}
+	}
 	return fmt.Errorf("%s is not available in %s mode — it is not in your tool list; use one of the tools you were given", name, a.modeLabel())
 }
 
@@ -93,6 +100,13 @@ func (a *Agent) modeHasTool(name string) bool {
 		}
 	}
 	return false
+}
+
+// listsTool reports whether the mode, or the list written for this agent, has
+// name, offered in this turn or not.
+func (a *Agent) listsTool(name string) bool {
+	return a.modeHasTool(name) ||
+		slices.ContainsFunc(a.opts.CustomTools, func(d llm.ToolDef) bool { return d.Function.Name == name })
 }
 
 func (a *Agent) modeLabel() string {

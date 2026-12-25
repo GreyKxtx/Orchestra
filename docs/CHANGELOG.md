@@ -51,6 +51,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Nothing the model writes runs by itself.** File tools and final patches stay out of `.git`; looking at a repository's status or diff starts no program its config names, its filters included (your own, such as Git LFS, still run; changes inside a submodule are not looked for); `tsc` after a worker needs consent to run commands.
 - **`project_root` and `apply.patch_dir` stay in the project.** A root outside the config's folder needs trust. Patches are exported inside the project unless you name another place, and pruning deletes only its own exports.
 - **The command allowlist reads a line as its shell does**, on cmd.exe too; what it cannot follow, such as `$'…'`, it refuses.
+- **A preview leaves your repository alone.** Until you let a turn apply its changes, its git and GitHub tools only read, whether or not commands run in a copy of the project, and that copy never holds the repository, in a linked worktree or a submodule either.
 - **Commands run without your tokens.** `GITHUB_TOKEN`, `GH_TOKEN`, `NPM_TOKEN` and other `…_TOKEN` variables are removed like API keys; name the ones you need in `exec.env_passthrough`. The git and GitHub tools keep them.
 - **`.orchestra.env` stays unread** under any spelling, through a link, and by `grep`.
 - **A permission rule holds however the model spells it:** a command with its arguments apart, `./config/x`, another case on Windows and macOS, a link or a short name (`PRIVAT~1`), or a patch in the final answer.
