@@ -198,6 +198,9 @@ func TestExplore_ANamePerBuildShowsAllItsBodies(t *testing.T) {
 			}
 		}
 	}
+	if found, err := store.FindRelevantNodes(context.Background(), "open", 2); err != nil || len(found) != 1 || found[0].FQN != openFQN || found[0].LineEnd != 7 {
+		t.Errorf("found for a prompt: %+v, %v", found, err)
+	}
 	got, err := p.ExploreSymbol(context.Background(), "ex.com/m/use.U")
 	if err != nil || !strings.Contains(got, "os.Open (os/a_unix.go:7, os/b_win.go:7)") {
 		t.Errorf("%v\n%s", err, got)

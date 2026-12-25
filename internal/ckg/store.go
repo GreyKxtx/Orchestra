@@ -1228,6 +1228,8 @@ func tokenizeQuery(q string) []string {
 
 // FindRelevantNodes returns up to limit nodes whose FQN or short_name contains
 // at least one token from query. Results are ranked by number of matching tokens.
+// A name that several files declare is one, the first of them by path: MIN gives
+// the row's other columns too.
 func (s *Store) FindRelevantNodes(ctx context.Context, query string, limit int) ([]Node, error) {
 	defer s.readLock(ctx)()
 	if s.db == nil {
@@ -1263,9 +1265,10 @@ func (s *Store) FindRelevantNodes(ctx context.Context, query string, limit int) 
 		SELECT id, file_id, fqn, short_name, kind, line_start, line_end, complexity
 		FROM (
 			SELECT id, file_id, fqn, short_name, kind, line_start, line_end, complexity,
-			       (%s) AS score
+			       (%s) AS score, MIN((SELECT path FROM files WHERE id = nodes.file_id))
 			FROM nodes
 			WHERE %s
+			GROUP BY fqn
 		)
 		ORDER BY score DESC, fqn ASC
 		LIMIT ?`,

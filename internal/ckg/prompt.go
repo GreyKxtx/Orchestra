@@ -3,7 +3,6 @@ package ckg
 import (
 	"context"
 	"fmt"
-	"slices"
 	"sort"
 	"strings"
 )
@@ -27,13 +26,6 @@ func (s *Store) FormatPromptContext(ctx context.Context, nodes []Node, maxTokens
 		return ""
 	}
 
-	// A name that several files declare is one seed.
-	named := map[string]bool{}
-	nodes = slices.DeleteFunc(slices.Clone(nodes), func(n Node) bool {
-		had := n.FQN != "" && named[n.FQN]
-		named[n.FQN] = true
-		return had
-	})
 	limit := len(nodes)
 	if limit > maxPromptSeedNodes {
 		limit = maxPromptSeedNodes
