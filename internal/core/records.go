@@ -57,8 +57,9 @@ func ProjectRecords(root, configPath string, cfg *config.ProjectConfig) plan.Rec
 }
 
 // refreshRecords gives the tools the list as it is now. It is called when the
-// core is made, whenever the settings change, and before every turn; a turn
-// that is running meets the new list with its next call.
+// core is made, whenever the settings change, before every turn and before an
+// edit is written to the disk; a turn that is running meets the new list with
+// its next call.
 func (c *Core) refreshRecords() {
 	c = c.pinned()
 	if c == nil || c.tools == nil || c.cfg == nil {

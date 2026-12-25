@@ -3,7 +3,6 @@ package core
 import (
 	"context"
 	"fmt"
-	"os"
 	"reflect"
 	"strings"
 	"sync"
@@ -36,13 +35,13 @@ type coreState struct {
 	// sides speak.
 	protocolVersion int
 
-	// cfgMu guards root.cfg, root.llmClient and cfgMTime, for the moment it
+	// cfgMu guards root.cfg, root.llmClient and cfgFiles, for the moment it
 	// takes to read or replace them: never across file I/O, a network call or
 	// an MCP server's start. The config behind the pointer is immutable once
 	// published — a change is made to a clone (configEdit) — so a reader needs
 	// the lock only to pick the pointer up.
 	cfgMu    sync.RWMutex
-	cfgMTime time.Time
+	cfgFiles configFiles
 	// cfgWriter is held (one token) by whoever changes the config, from the
 	// clone to the publish: two changes made at once both survive. A channel,
 	// not a mutex, because the wait has to heed the caller's context — a
@@ -223,10 +222,10 @@ type configEdit struct {
 	base   *config.ProjectConfig
 	client llm.Client
 	// rebased: the clone is of a config another program wrote while turns kept
-	// RefreshConfigIfChanged from taking it. reread is that file's time, until
-	// a save of our own replaces it.
+	// RefreshConfigIfChanged from taking it. reread is what the files were like
+	// when they were read for it.
 	rebased bool
-	reread  time.Time
+	reread  configFiles
 	was     *Core
 	close   func()
 }
@@ -266,10 +265,11 @@ func (c *Core) newConfigEdit() *configEdit {
 	base := was.cfg
 	// Saving writes the whole config: on top of one that another program has
 	// rewritten since, it would put the old values back. A running turn is
-	// what keeps the reload from having happened already.
-	if st, serr := os.Stat(c.configFilePath()); serr == nil && !st.ModTime().Equal(c.knownConfigMTime()) {
+	// what keeps the reload from having happened already. The other files of the
+	// settings are not written, so what changed in them waits for the reload.
+	if now := configFilesAt(c.configFilePath()); now.project != 0 && now.project != c.knownConfigFiles().project {
 		if fresh, lerr := config.Load(c.configFilePath()); lerr == nil {
-			base, e.rebased, e.reread = fresh, true, st.ModTime()
+			base, e.rebased, e.reread = fresh, true, now
 		}
 	}
 	e.base, e.cfg = base, base.Clone()
@@ -288,8 +288,13 @@ func (e *configEdit) save() (bool, error) {
 	if err := saveConfigKeysOut(path, e.cfg); err != nil {
 		return false, err
 	}
-	e.c.noteConfigMTime()
-	e.reread = time.Time{}
+	// Only the file that was written: another one that changed meanwhile is
+	// still to be read.
+	saved := configFilesAt(path).project
+	e.reread.project = saved
+	e.c.cfgMu.Lock()
+	e.c.cfgFiles.project = saved
+	e.c.cfgMu.Unlock()
 	return true, nil
 }
 
@@ -355,8 +360,8 @@ func (e *configEdit) publish() {
 	if e.client != nil {
 		c.root.llmClient = e.client
 	}
-	if !e.reread.IsZero() {
-		c.cfgMTime = e.reread
+	if e.rebased {
+		c.cfgFiles = e.reread
 	}
 	c.cfgMu.Unlock()
 	c.publishSamplingTarget()

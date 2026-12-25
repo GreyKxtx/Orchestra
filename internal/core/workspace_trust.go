@@ -71,7 +71,7 @@ func (c *Core) WorkspaceTrust(ctx context.Context, p WorkspaceTrustParams) (*Wor
 	c.publishSamplingTarget()
 	c.refreshRecords()
 	c.applyEmbedRuntime()
-	c.noteConfigMTime()
+	c.noteConfigFiles()
 	return &WorkspaceTrustResult{WorkspaceTrust: fresh.Trust(), Warnings: warnings}, nil
 }
 

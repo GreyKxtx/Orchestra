@@ -7,7 +7,6 @@ import (
 
 	"github.com/orchestra/orchestra/internal/config"
 	"github.com/orchestra/orchestra/internal/core"
-	"github.com/orchestra/orchestra/internal/plan"
 	"github.com/orchestra/orchestra/internal/tools"
 )
 
@@ -33,12 +32,16 @@ func cliRunnerOptions(cfg *config.ProjectConfig, dryRun, allowBrowser bool) tool
 	}
 }
 
-// projectRecords is what only its own tool changes in the project cfg was
-// loaded for: a run without a core protects what a core would.
-func projectRecords(cfg *config.ProjectConfig) plan.Records {
+// keepRecords has runner protect what only its own tool changes in the project
+// cfg was loaded for: a run without a core protects what a core would.
+func keepRecords(runner *tools.Runner, cfg *config.ProjectConfig) {
 	dir, err := os.Getwd() // where the settings were loaded from
 	if err != nil {
 		dir = cfg.ProjectRoot
 	}
-	return core.ProjectRecords(cfg.ProjectRoot, filepath.Join(dir, ".orchestra.yml"), cfg)
+	refresh := func() {
+		runner.SetRecords(core.ProjectRecords(cfg.ProjectRoot, filepath.Join(dir, ".orchestra.yml"), cfg))
+	}
+	refresh()
+	runner.OnRecordsDue(refresh)
 }

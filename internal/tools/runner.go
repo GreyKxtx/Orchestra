@@ -112,6 +112,7 @@ type Runner struct {
 	// records is what only its own tool changes (Records), and resultChecks
 	// what looks at a file before it is written (AddResultCheck).
 	records      atomic.Pointer[plan.Records]
+	recordsDue   func()
 	resultChecks []namedCheck
 
 	// forceDiagnosticsForTest is appended to every write/edit diagnostic response.

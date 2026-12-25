@@ -38,6 +38,18 @@ func (r *Runner) Records() plan.Records {
 	return plan.BuiltinRecords()
 }
 
+// OnRecordsDue sets what brings the list up to date (with SetRecords) when it is
+// about to decide what reaches the disk: the settings it is made of may have
+// changed since, with no request to tell. Only while the runner is being set up.
+func (r *Runner) OnRecordsDue(refresh func()) { r.recordsDue = refresh }
+
+// RefreshRecords brings the list up to date.
+func (r *Runner) RefreshRecords() {
+	if r != nil && r.recordsDue != nil {
+		r.recordsDue()
+	}
+}
+
 // PlacedRecords is Records with every place that is a link in the project also
 // under the name it leads to, as the links are at this moment. An error means a
 // place could not be told: then nothing says the file about to change is not a
@@ -119,6 +131,7 @@ func (r *Runner) checkPlaces(staged bool) func(relSlash string) error {
 	asked := false
 	return func(relSlash string) error {
 		if !asked { // once for all the files of a write
+			r.RefreshRecords()
 			records, err = r.PlacedRecords()
 			asked = true
 		}

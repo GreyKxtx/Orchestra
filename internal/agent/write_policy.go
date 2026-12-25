@@ -128,6 +128,7 @@ func (a *Agent) runtimeOwnedCallRefusal(name string, input json.RawMessage) erro
 	case "write", "edit", "ast_rename":
 		return a.runtimeOwnedWriteRefusal(guard.ExtractWriteOrEditPath(input))
 	case "fs.delete", "fs.rename":
+		a.tools.RefreshRecords() // in a turn that applies, the disk changes with this call
 		records, err := a.tools.PlacedRecords()
 		if err != nil {
 			return err

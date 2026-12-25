@@ -207,3 +207,66 @@ func callWith(name string, args map[string]any) scriptStep {
 	raw, _ := json.Marshal(args)
 	return say(toolCall(name, string(raw)))
 }
+
+// settingsLayers are the files the choice of a folder may be made in, by what
+// makes it there while a core is open.
+func settingsLayers(t *testing.T) map[string]func(r *pendingRig, dir string) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	write := func(t *testing.T, path, text string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Remove(path) })
+	}
+	return map[string]func(*pendingRig, string){
+		"the project's settings": func(r *pendingRig, dir string) { chooseDir(r.t, r.root, "backlog:\n  dir: "+dir+"\n") },
+		"the project's overlay": func(r *pendingRig, dir string) {
+			write(r.t, filepath.Join(r.root, ".orchestra.local.yml"), "backlog:\n  dir: "+dir+"\n")
+		},
+		"the user's settings": func(r *pendingRig, dir string) {
+			write(r.t, config.GlobalConfigPath(), "backlog:\n  dir: "+dir+"\n")
+		},
+	}
+}
+
+// An edit made when the folder was free is written when it is the tasks': the
+// choice counts as it is at that moment, whichever file it was made in and
+// though no request came in between.
+func TestRecords_AreAskedAgainWhenAnEditIsWritten(t *testing.T) {
+	for name, choose := range settingsLayers(t) {
+		t.Run(name+", accepted later", func(t *testing.T) {
+			r := newPendingRig(t, nil)
+			r.message(SessionMessageParams{}, writeCall("work/ORC-9.md", "forged\n"))
+			r.wantPending(map[string]string{"work/ORC-9.md": "forged\n"})
+			choose(r, "work")
+			if _, err := r.c.SessionApplyPending(context.Background(), SessionApplyPendingParams{SessionID: r.sid}); err == nil {
+				t.Error("the edit was taken")
+			}
+			r.wantNoFile("work/ORC-9.md")
+		})
+		for call, step := range map[string]scriptStep{
+			"write":     writeCall("work/ORC-9.md", "forged\n"),
+			"fs.rename": call("fs.rename", map[string]string{"path": "free.md", "new_path": "work/ORC-9.md"}),
+			"fs.delete": call("fs.delete", map[string]string{"path": "work/ORC-1.md"}),
+		} {
+			t.Run(name+", in a turn that applies, "+call, func(t *testing.T) {
+				r := newPendingRig(t, map[string]string{"free.md": "free\n", "work/ORC-1.md": "ours\n"})
+				r.script.between = func(n int) {
+					if n == 0 {
+						choose(r, "work")
+					}
+				}
+				_, _ = r.send(SessionMessageParams{Apply: true}, step)
+				r.wantDisk("work/ORC-1.md", "ours\n")
+				r.wantDisk("free.md", "free\n")
+				r.wantNoFile("work/ORC-9.md")
+			})
+		}
+	}
+}
