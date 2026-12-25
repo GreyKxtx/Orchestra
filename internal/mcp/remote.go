@@ -162,8 +162,17 @@ func (c *RemoteClient) refreshTools(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	tools := make([]MCPTool, 0, len(res.Tools))
-	for _, t := range res.Tools {
+	tools := toolsFromRemote(c.name, res.Tools)
+	c.mu.Lock()
+	c.tools = tools
+	c.mu.Unlock()
+	return nil
+}
+
+// toolsFromRemote is a remote server's list as both transports keep it.
+func toolsFromRemote(server string, listed []*mcpsdk.Tool) []MCPTool {
+	tools := make([]MCPTool, 0, len(listed))
+	for _, t := range listed {
 		if t == nil {
 			continue
 		}
@@ -177,10 +186,7 @@ func (c *RemoteClient) refreshTools(ctx context.Context) error {
 		tool.Annotations.ReadOnlyHint = t.Annotations != nil && t.Annotations.ReadOnlyHint
 		tools = append(tools, tool)
 	}
-	c.mu.Lock()
-	c.tools = tools
-	c.mu.Unlock()
-	return nil
+	return plainlyNamed(server, tools)
 }
 
 // SetAllowedTools restricts which tools this server exposes.
