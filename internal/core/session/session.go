@@ -36,6 +36,7 @@ type Session struct {
 	// UI projection (v2 unified session schema).
 	marks      sessionfile.Marks // title, pinned, archived
 	model      string
+	choice     sessionfile.ModelChoice // the chat's own model
 	uiMessages []sessionfile.UIMessage
 	// turnRows is the running turn's part of uiMessages, while it is recorded:
 	// what the turn has said when that changed since the last call. Whatever
@@ -326,6 +327,13 @@ func (s *Session) Model() string { return s.model }
 
 // SetModel updates the model field.
 func (s *Session) SetModel(model string) { s.model = strings.TrimSpace(model) }
+
+// ModelChoice is the model the person chose for this chat; the zero one follows
+// the project's. Must be called with lock held.
+func (s *Session) ModelChoice() sessionfile.ModelChoice { return s.choice }
+
+// SetModelChoice replaces it. Must be called with lock held.
+func (s *Session) SetModelChoice(c sessionfile.ModelChoice) { s.choice = c }
 
 // UIMessages returns a copy of the UI chat projection, a running turn's answer
 // so far included. Must be called with lock held.

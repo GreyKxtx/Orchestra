@@ -16,6 +16,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **A question nobody waits for is taken back.** The core sends `$/cancelRequest` with the id of its request when the turn or the subagent that asked has ended.
 - **An `ask` rule asks once.** After your yes to it, the same call is not asked about again as a command or a web request.
 
+### Added — a model for every chat (2026-12)
+
+- **A chat can have its own provider, model and reasoning effort.** `session.message` takes `provider`, `model` and `reasoning_effort`, and the chat keeps them, also after a restart. The config is not changed, and a chat that has chosen nothing follows the project's model.
+- **Two chats work at once on two models.** The context window, the compaction and the subagents of each go by its own.
+- **A provider that is gone is named.** The message is refused with the reason; no other provider is asked instead.
+- **The list of models says what is known of each**: a name, the price, images, tools, reasoning, and whether it runs locally. What is not known is left out.
+- **A switch to the fallback provider is said in the chat's events** (`provider_switched`), once.
+
 ### Added — the state of a project (2026-12)
 
 - **"Project state" on the graph** says what is wrong with the project, by criterion, and shows a finding on the picture. Explain and Fix put it into the message box; "Meant to be so" takes it off the list, with your reason. `orchestra check` prints the same in the terminal.

@@ -40,6 +40,10 @@ type ModelInfo struct {
 	Tools      bool // supports tool / function calling
 	Reasoning  bool // exposes a thinking or reasoning-effort control
 	JSONSchema bool // supports structured output
+
+	// CapsKnown: the snapshot lists abilities of the model, so one that is
+	// false above is one it does not have.
+	CapsKnown bool
 }
 
 type snapshotModel struct {
@@ -143,6 +147,7 @@ func toModelInfo(key string, m snapshotModel) ModelInfo {
 		Tools:           strings.ContainsRune(m.Caps, 't'),
 		Reasoning:       strings.ContainsRune(m.Caps, 'r'),
 		JSONSchema:      strings.ContainsRune(m.Caps, 's'),
+		CapsKnown:       m.Caps != "",
 	}
 }
 

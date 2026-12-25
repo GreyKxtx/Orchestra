@@ -33,7 +33,7 @@ func (c *Core) SessionCompact(ctx context.Context, params SessionCompactParams) 
 		return nil, protocol.NewError(protocol.ExecFailed, "session is busy", map[string]any{"session_id": params.SessionID})
 	}
 	sess.SetCancel(cancel)
-	hist := sess.CopyHistory()
+	hist, choice := sess.CopyHistory(), sess.ModelChoice()
 	sess.Unlock()
 	defer func() {
 		sess.Lock()
@@ -48,7 +48,9 @@ func (c *Core) SessionCompact(ctx context.Context, params SessionCompactParams) 
 		return nil, err
 	}
 	defer leave()
-	c = c.pinned()
+	if c, err = c.pinned().forChat(ctx, choice); err != nil {
+		return nil, err
+	}
 
 	compacted, err := c.compactHistory(ctx, params.Query, hist)
 	if err != nil {

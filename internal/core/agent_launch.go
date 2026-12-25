@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/orchestra/orchestra/internal/agent"
@@ -142,7 +143,7 @@ func (l *agentLaunch) RunContext(ctx context.Context) context.Context {
 	// Consent prompts raised under the turn — an exec.run, a language server
 	// to install — go to this turn's client,
 	// and say whose turn it is, as its questions do.
-	ctx = withAsker(ctx, l.EventEnvelope)
+	ctx = l.prep.watchSwitch(withAsker(ctx, l.EventEnvelope))
 	if ask := l.Opts.PermissionRequester; ask != nil {
 		ctx = permission.WithRequester(ctx, turnRequester{Requester: ask, env: l.EventEnvelope})
 	}
@@ -288,6 +289,25 @@ type turnPrep struct {
 	usage                     *usage.Tracker
 	childCfg                  tasks.ChildAgentConfig
 	taskRunner                *tasks.TaskRunner
+
+	// switches are the moves to a fallback the client has heard of.
+	switches sync.Map
+}
+
+// watchSwitch returns ctx whose model calls tell the turn's client when a
+// provider cannot be reached and its fallback takes over. The client of a model
+// serves every chat on it and moves once, so the turn whose call moved it is the
+// one that says so; a turn with several clients of one provider says it once.
+func (p *turnPrep) watchSwitch(ctx context.Context) context.Context {
+	if p == nil || p.spec.OnEvent == nil {
+		return ctx
+	}
+	return llm.WithSwitchObserver(ctx, func(from, to, _ string) {
+		moved := wire.ProviderSwitched{From: from, To: to, Reason: wire.SwitchUnreachable}
+		if _, said := p.switches.LoadOrStore(moved, true); !said {
+			p.spec.OnEvent(wire.NotifyAgentEvent, p.env.stamp(wire.AgentEvent{Type: wire.EventProviderSwitched, Data: moved}, nil))
+		}
+	})
 }
 
 func (c *Core) prepareAgentLaunch(ctx context.Context, spec agentLaunchSpec) (launch *agentLaunch, retErr error) {
@@ -339,7 +359,7 @@ func (c *Core) prepareAgentLaunch(ctx context.Context, spec agentLaunchSpec) (la
 		}
 	}()
 	p.onEvent, p.flushEvents = turnEventSink(p.spec, p.env)
-	c.routeTurn(ctx, p)
+	c.routeTurn(p.watchSwitch(ctx), p)
 	if err := c.resolveTurnAgent(p); err != nil {
 		return nil, err
 	}
@@ -795,7 +815,7 @@ func (c *Core) autoRouterClient(logger *llm.Logger) llm.Client {
 	// Same fallback as compaction: use named providers.fast when present so
 	// mode=agent classification does not burn the main (slow) model.
 	if provider == "" && model == "" {
-		if _, ok := c.cfg.FindProvider("fast"); ok {
+		if _, ok := c.cfg.Project().FindProvider("fast"); ok {
 			provider = "fast"
 		}
 	}
@@ -827,7 +847,7 @@ func (c *Core) compactionClientWithContext(logger *llm.Logger) (llm.Client, int)
 	}
 	provider := strings.TrimSpace(c.cfg.LLM.Router.FastProvider)
 	if provider == "" {
-		if _, ok := c.cfg.FindProvider("fast"); ok {
+		if _, ok := c.cfg.Project().FindProvider("fast"); ok {
 			provider = "fast"
 		}
 	}
@@ -839,7 +859,7 @@ func (c *Core) compactionClientWithContext(logger *llm.Logger) (llm.Client, int)
 		return nil, 0
 	}
 	ctxTok := 0
-	if pcfg, ok := c.cfg.FindProvider(provider); ok {
+	if pcfg, ok := c.cfg.Project().FindProvider(provider); ok {
 		ctxTok = llm.ContextTokensFromConfig(pcfg)
 	}
 	return client, ctxTok
@@ -890,7 +910,7 @@ func (c *Core) resolveNamedClient(provider, model string, logger *llm.Logger) (l
 		return nil, "", "", err
 	}
 	if provider == "" {
-		provider = providerLabelOf(c.cfg)
+		provider = providerLabelOf(c.cfg.Project()) // as ClientFor has it
 	}
 	return client, provider, used.Model, nil
 }

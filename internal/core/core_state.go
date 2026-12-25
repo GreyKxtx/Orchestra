@@ -85,6 +85,9 @@ type coreState struct {
 	mcpManager   *mcp.Manager
 	mcpStartErrs map[string]string // last ReplaceMCP/New failures by server name
 
+	// chats are the models the chats chose for themselves (chat_model.go).
+	chats chatModels
+
 	// sampling is the (client, model) an MCP server samples with: a published
 	// snapshot, read by an MCP goroutine outside every lock above. Writers
 	// call publishSamplingTarget.

@@ -50,6 +50,10 @@ func (c *Core) SessionFork(params SessionForkParams) (*SessionForkResult, error)
 		TurnStarts: sess.TurnStarts(),
 	}
 
+	if choice := sess.ModelChoice(); choice != (sessionfile.ModelChoice{}) {
+		src.ModelChoice = &choice
+	}
+
 	branch, err := sessionfile.ForkSnapshot(src, params.UIMessageIndex, sessionfile.NewID())
 	if err != nil {
 		return nil, protocol.NewError(protocol.InvalidLLMOutput, err.Error(), map[string]any{

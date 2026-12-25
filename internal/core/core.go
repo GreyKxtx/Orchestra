@@ -138,7 +138,7 @@ func New(workspaceRoot string, opts Options) (*Core, error) {
 		// endpoint was down or on a VPN was opened, and the window on that
 		// wait showed nothing but a dimmed start screen.
 		if lim, ok := llm.CatalogModelLimits(cfg.LLM); ok {
-			llm.ApplyDiscoveredLimits(&cfg.LLM, lim)
+			cfg.ApplyLimits(lim)
 		}
 		llmClient = llm.BuildClient(cfg.LLM, cfg.LLMRegistry(), loggerFor(rootAbs, tel))
 	}

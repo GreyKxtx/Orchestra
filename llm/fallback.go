@@ -67,17 +67,37 @@ func (f *FallbackClient) active() (Client, bool) {
 	return f.primary, true
 }
 
-// markSwitched latches the failover and fires OnSwitch exactly once, even if
-// two concurrent calls both saw the primary fail.
-func (f *FallbackClient) markSwitched(cause error) {
+type switchObserverKey struct{}
+
+// WithSwitchObserver returns ctx with a function that is told of a failover a
+// call under ctx sets off. A client may serve several turns at once, so who
+// is to hear of it is the call's to say. The names are the providers'; why is
+// a word (SwitchUnreachable), not the error, whose text may hold an address.
+func WithSwitchObserver(ctx context.Context, fn func(from, to, why string)) context.Context {
+	return context.WithValue(ctx, switchObserverKey{}, fn)
+}
+
+// SwitchUnreachable is why a FallbackClient moves: the primary cannot be
+// reached.
+const SwitchUnreachable = "unreachable"
+
+// markSwitched latches the failover and fires OnSwitch and ctx's observer
+// exactly once, even if two concurrent calls both saw the primary fail.
+func (f *FallbackClient) markSwitched(ctx context.Context, cause error) {
 	f.mu.Lock()
 	first := !f.switched
 	f.switched = true
 	cb := f.OnSwitch
 	from, to := f.primaryName, f.secondaryName
 	f.mu.Unlock()
-	if first && cb != nil {
+	if !first {
+		return
+	}
+	if cb != nil {
 		cb(from, to, cause)
+	}
+	if tell, _ := ctx.Value(switchObserverKey{}).(func(from, to, why string)); tell != nil {
+		tell(from, to, SwitchUnreachable)
 	}
 }
 
@@ -95,7 +115,7 @@ func (f *FallbackClient) Complete(ctx context.Context, req CompleteRequest) (*Co
 	if err == nil || !canFail || !IsUnreachableError(err) {
 		return resp, err
 	}
-	f.markSwitched(err)
+	f.markSwitched(ctx, err)
 	resp, secErr := f.secondary.Complete(ctx, req)
 	if secErr != nil {
 		return nil, f.failoverError(err, secErr)
@@ -118,7 +138,7 @@ func (f *FallbackClient) CompleteStream(ctx context.Context, req CompleteRequest
 	if err == nil || !canFail || !IsUnreachableError(err) {
 		return ch, err
 	}
-	f.markSwitched(err)
+	f.markSwitched(ctx, err)
 	sec, ok := f.secondary.(Streamer)
 	if !ok {
 		return nil, ErrStreamingUnsupported
@@ -137,7 +157,7 @@ func (f *FallbackClient) Plan(ctx context.Context, prompt string) (string, error
 	if err == nil || !canFail || !IsUnreachableError(err) {
 		return out, err
 	}
-	f.markSwitched(err)
+	f.markSwitched(ctx, err)
 	out, secErr := f.secondary.Plan(ctx, prompt)
 	if secErr != nil {
 		return "", f.failoverError(err, secErr)

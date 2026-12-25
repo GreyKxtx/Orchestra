@@ -47,6 +47,10 @@ const (
 	// EventTurnStarted is a session's turn's first event: the person's message
 	// has its place in the chat (Data: TurnStarted). (ProtocolVersion 27.)
 	EventTurnStarted = "turn_started"
+	// EventProviderSwitched says that a model's provider could not be reached and
+	// the fallback_provider answers in its place from now on (Data:
+	// ProviderSwitched). Once per switch. (ProtocolVersion 29.)
+	EventProviderSwitched = "provider_switched"
 )
 
 // UserMessage is the Data of a user_message event.
@@ -69,7 +73,7 @@ func EventTypes() []string {
 		EventStepDone, EventPendingOps, EventRecoverableError, EventDone, EventError, EventTodosUpdated,
 		EventStepUsage, EventContextEstimate, EventModeRoute,
 		EventChildStarted, EventChildQueued, EventChildDone, EventAgentMessage, EventWorkordersRelayed, EventIntegrationVerify,
-		EventUserMessage, EventTurnStarted,
+		EventUserMessage, EventTurnStarted, EventProviderSwitched,
 	}
 }
 
@@ -313,6 +317,18 @@ type ModeRoute struct {
 	To         string  `json:"to"`
 	Reason     string  `json:"reason,omitempty"`
 	Confidence float64 `json:"confidence,omitempty"`
+}
+
+// SwitchUnreachable is ProviderSwitched.Reason for a provider that could not be
+// reached: the only one there is.
+const SwitchUnreachable = "unreachable"
+
+// ProviderSwitched is the Data of a provider_switched event: the providers'
+// names, and a word for why. What the provider said is in the core's log.
+type ProviderSwitched struct {
+	From   string `json:"from"`
+	To     string `json:"to"`
+	Reason string `json:"reason"`
 }
 
 // MemoryNote says what the end-of-turn memory writer did. Outcome is

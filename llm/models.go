@@ -47,6 +47,15 @@ type RemoteModel struct {
 	// MaxInputTokens is Anthropic's: its Models API states every model's
 	// window.
 	MaxInputTokens int64 `json:"max_input_tokens,omitempty"`
+
+	// What some providers say beside that, as it came: servers put other
+	// shapes under the same names, and one must not cost the whole listing.
+	// Facts reads them.
+	Name                json.RawMessage `json:"name,omitempty"`
+	DisplayName         json.RawMessage `json:"display_name,omitempty"` // Anthropic
+	Pricing             json.RawMessage `json:"pricing,omitempty"`
+	Architecture        json.RawMessage `json:"architecture,omitempty"`
+	SupportedParameters json.RawMessage `json:"supported_parameters,omitempty"`
 }
 
 // ContextTokens returns the server-advertised context window when present.

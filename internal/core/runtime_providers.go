@@ -180,15 +180,7 @@ func (c *Core) listModelsForProvider(ctx context.Context, key string) ([]Runtime
 	if err != nil {
 		return nil, err
 	}
-	out := make([]RuntimeModelEntry, 0, len(remote))
-	for _, m := range remote {
-		id := strings.TrimSpace(m.ID)
-		if id == "" {
-			continue
-		}
-		out = append(out, RuntimeModelEntry{ID: id, OwnedBy: m.OwnedBy, ContextTokens: m.ContextTokens()})
-	}
-	return out, nil
+	return modelEntries(remote, llmCfg.APIBase), nil
 }
 
 // normaliseAPIBase reduces an endpoint to what identifies the service: case

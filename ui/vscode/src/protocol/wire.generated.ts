@@ -122,6 +122,7 @@ export const EVENT_TYPES = [
   "integration_verify",
   "user_message",
   "turn_started",
+  "provider_switched",
 ] as const;
 export type AgentEventType = (typeof EVENT_TYPES)[number];
 
@@ -421,6 +422,16 @@ export interface ModeRoute {
   to: string;
   reason?: string;
   confidence?: number;
+}
+
+/**
+ * ProviderSwitched is the Data of a provider_switched event: the providers'
+ * names, and a word for why. What the provider said is in the core's log.
+ */
+export interface ProviderSwitched {
+  from: string;
+  to: string;
+  reason: string;
 }
 
 /**
@@ -1043,11 +1054,31 @@ export interface RuntimeListModelsParams {
   provider?: string;
 }
 
-/** RuntimeModelEntry is one remote model id. */
+/**
+ * RuntimeModelEntry is one model of a provider's listing. What nobody has
+ * stated is absent, which is neither "no" nor "free".
+ */
 export interface RuntimeModelEntry {
   id: string;
   owned_by?: string;
   context_tokens?: number;
+  /**
+   * The rest is from the provider's listing or, for a hosted provider, from
+   * the core's snapshot of list prices and abilities. (ProtocolVersion 29.)
+   */
+  name?: string;
+  /**
+   * PriceIn and PriceOut are USD per million tokens; 0 is a model its
+   * provider says is free.
+   */
+  price_in?: number;
+  price_out?: number;
+  vision?: boolean;
+  tools?: boolean;
+  /** Reasoning: the model takes a reasoning effort. */
+  reasoning?: boolean;
+  /** Local: its server is on this machine or its own network. */
+  local?: boolean;
 }
 
 /** RuntimeListModelsResult is returned by runtime.list_models. */
@@ -1332,6 +1363,16 @@ export interface SessionDiscardPendingParams {
 
 export interface SessionHistoryParams {
   session_id: string;
+}
+
+/**
+ * ModelChoice is a chat's own model, in the answer of session.get. An absent
+ * field follows the project's llm:. (ProtocolVersion 29.)
+ */
+export interface ModelChoice {
+  provider?: string;
+  model?: string;
+  reasoning_effort?: string;
 }
 
 export interface SessionCompactParams {

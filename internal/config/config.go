@@ -629,6 +629,10 @@ type ProjectConfig struct {
 	// extraHeld are the blocks an untrusted workspace has isolated or sends
 	// to an address of its own: they borrow no extra_body either.
 	extraHeld map[string]bool
+	// project is the config a chat's own was made from, and limited what the
+	// files say of the limits a model's own have replaced (chat.go).
+	project *ProjectConfig
+	limited *statedLimits
 	// userPatchDir is set when apply.patch_dir is the user's own, from
 	// ~/.orchestra/config.yml.
 	userPatchDir bool

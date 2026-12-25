@@ -184,7 +184,9 @@ func ChildOptions(s *Settings, set func(*agent.Options)) agent.Options {
 // provider means the main endpoint; an empty model, the provider's own.
 //
 // Every such client carries the standby and router its config asks for
-// (llm.BuildClient). Five call sites used to build them with llm.NewClient,
+// (llm.BuildClient), and is the project's: in the config of a chat with a model
+// of its own (config.ForChat) a name still means what it means in the files.
+// Five call sites used to build them with llm.NewClient,
 // each wrapping a different subset, so choosing a model for a skill or a
 // custom agent silently dropped the fallback the project configured.
 func ClientFor(cfg *config.ProjectConfig, provider, model string, logger *llm.Logger) (llm.Client, llm.LLMConfig, error) {
@@ -193,6 +195,9 @@ func ClientFor(cfg *config.ProjectConfig, provider, model string, logger *llm.Lo
 	}
 	provider = strings.TrimSpace(provider)
 	model = strings.TrimSpace(model)
+	if provider != "" || model != "" {
+		cfg = cfg.Project()
+	}
 	llmCfg := cfg.LLM
 	if provider != "" {
 		if _, ok := cfg.FindProvider(provider); !ok {

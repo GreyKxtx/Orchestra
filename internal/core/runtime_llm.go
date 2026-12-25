@@ -72,12 +72,21 @@ func adoptProvider(cfg *config.ProjectConfig, provider string) error {
 	}
 	chosen, err := cfg.ResolveProvider(provider)
 	if err == nil {
-		err = cfg.SwitchTo(provider)
+		err = switchProvider(cfg, provider, chosen)
 	}
 	if err != nil {
 		return protocol.NewError(protocol.InvalidLLMOutput, "unknown provider or one without an address: "+err.Error(), map[string]any{
 			"provider": provider,
 		})
+	}
+	return nil
+}
+
+// switchProvider puts provider into cfg's llm:; chosen is what ResolveProvider
+// gives for it.
+func switchProvider(cfg *config.ProjectConfig, provider string, chosen config.LLMConfig) error {
+	if err := cfg.SwitchTo(provider); err != nil {
+		return err
 	}
 	// A hosted provider without values of its own gets none: the ones
 	// llm: holds are the local model's it is replacing.
@@ -154,20 +163,28 @@ func (c *Core) RuntimeListModels(ctx context.Context, params RuntimeListModelsPa
 			"api_base": llmCfg.APIBase,
 		})
 	}
+	return &RuntimeListModelsResult{
+		Models:   modelEntries(remote, llmCfg.APIBase),
+		Provider: llmCfg.Provider,
+		APIBase:  llmCfg.APIBase,
+		Current:  c.cfg.LLM.Model,
+	}, nil
+}
+
+// modelEntries is a provider's listing as clients get it.
+func modelEntries(remote []llm.RemoteModel, apiBase string) []RuntimeModelEntry {
 	out := make([]RuntimeModelEntry, 0, len(remote))
 	for _, m := range remote {
 		id := strings.TrimSpace(m.ID)
 		if id == "" {
 			continue
 		}
-		out = append(out, RuntimeModelEntry{ID: id, OwnedBy: m.OwnedBy, ContextTokens: m.ContextTokens()})
+		f := m.Facts(apiBase)
+		out = append(out, RuntimeModelEntry{ID: id, OwnedBy: m.OwnedBy, ContextTokens: m.ContextTokens(),
+			Name: f.Name, PriceIn: f.PriceIn, PriceOut: f.PriceOut,
+			Vision: f.Vision, Tools: f.Tools, Reasoning: f.Reasoning, Local: f.Local})
 	}
-	return &RuntimeListModelsResult{
-		Models:   out,
-		Provider: llmCfg.Provider,
-		APIBase:  llmCfg.APIBase,
-		Current:  c.cfg.LLM.Model,
-	}, nil
+	return out
 }
 
 // RuntimeCredits queries the provider's credits/balance endpoint (OpenRouter).

@@ -28,6 +28,9 @@
   - `tool.call` с `git.commit` принимает `only: true` — в коммит идут только файлы из `add` (см. `tool.call`).
   - `context_estimate`: в `breakdown` вместо `rules` — `project_doc` и `memory`, вместо `conversation` — `files`, `commands`, `web`, `summary` и `messages`. Часть с незнакомым `key` клиент показывает по её `label`.
   - `session.message` принимает `access` — уровень доступа хода: `ask` | `auto` | `full`. То, что уровень оставляет человеку, приходит в `permission/request` с `kind: "risk"`. Без `access` всё как раньше, и такого вопроса не бывает. Уровень действует и на подагентов, скиллы и проверки хода, а `resume` продолжает ход на более строгом из двух уровней — записанном и присланном; без присланного ход с уровнем идёт на `ask`. `apply` и `patch_path` присылает сам запрос с `resume`. Тот же `access` принимают `skill.invoke` и `workflow.run`. `permission/request` называет подагента, который спрашивает: `agent` и `task_id`.
+  - У чата может быть своя модель: `session.message` принимает `provider`, `model` и `reasoning_effort`, чат их помнит, `session.get` отдаёт `model_choice`. Чат без своей модели идёт за моделью проекта, как раньше.
+  - `runtime.list_models` и `runtime.list_providers`: у модели появились `name`, `price_in`, `price_out`, `vision`, `tools`, `reasoning`, `local`. Чего никто не сообщил, того в ответе нет.
+  - `agent/event`: новый тип `provider_switched` — провайдер не отвечает, и дальше работает `fallback_provider`.
   - Данные карты проекта: `index.graph` на уровне `file` даёт `folder_links`, `other_files`, `other_truncated` и у узла файла `lines`, `bytes`, `language`; ключи `meta` — английские слова вместо русских надписей, клиент переводит их сам. `index.outline` принимает `symbol` и отдаёт текст этого символа целиком, у функций есть `complexity`. Новый метод `index.search`.
   - `$/cancelRequest` приходит и от core: на запрос, который он задал клиенту (`permission/request`, `question/ask`, `browser/call`), ответа больше не ждут, и вопрос можно убрать с экрана.
   - `agent/event`: новый тип `tool_call_ready`; поле `target` у него и у `tool_call_completed`; у `tool_call_completed` ещё `exit_code`, `duration_ms`, `attachments`. `exec/output_chunk` называет свой вызов (`tool_call_id`). `session.trajectory` принимает `turn_id`. `attachments.get` отдаёт картинку из `.orchestra/attachments`; снимки браузера теперь сохраняются туда.
@@ -447,12 +450,21 @@ Response `result`:
 
 ```json
 {
-  "models": [{"id": "…", "owned_by": "…"}],
+  "models": [{"id": "…", "owned_by": "…", "context_tokens": 200000, "name": "…", "price_in": 3, "price_out": 15, "vision": true, "tools": true, "reasoning": true, "local": false}],
   "provider": "…",
   "api_base": "…",
   "current": "…"
 }
 ```
+
+A model has an `id`; everything else is there only when somebody has said it. A field that is absent is unknown: it is neither `false` nor `0`, and a client says nothing of it. (v29+, except `id`, `owned_by` and `context_tokens`.)
+
+- `name` — a name for people
+- `price_in`, `price_out` — list price, USD per million tokens; `0` is a model its provider calls free. The project's own `pricing:` is not here
+- `vision`, `tools`, `reasoning` — takes images, calls tools, takes a `reasoning_effort`
+- `local` — whether the server is on this machine or its own network, by its address; absent for an address that does not tell (a tunnel)
+
+They come from the provider's own listing (OpenRouter, Anthropic) and, for the clouds of the catalogue only, from the snapshot of models built into the core. A local model has no price even when it shares a hosted one's name.
 
 ### `runtime.list_providers`
 
@@ -488,7 +500,7 @@ Response `result`:
 }
 ```
 
-`needs_key` is about the address in use: true for a provider's own cloud address, false at an address of one's own (a local server, a proxy), except providers that have no single address (azure, cloudflare) (v29+). `ready` means credentials are sufficient to call `/models`. `models_error` is set when probe fails.
+`needs_key` is about the address in use: true for a provider's own cloud address, false at an address of one's own (a local server, a proxy), except providers that have no single address (azure, cloudflare) (v29+). `ready` means credentials are sufficient to call `/models`. `models_error` is set when probe fails. `models` are as in `runtime.list_models`.
 
 ### `runtime.get_llm`
 
@@ -796,6 +808,7 @@ Response `result`:
 
 - `ui_messages` — чат, как его показывать; схема строки — `docs/architecture/tui-chat-segments.md`. Разговор в нём записывает core (v27+): строку `role: "user"` — когда ход начался, ниже — ответ по мере хода, в порядке, в котором он был сделан (`segments`), с `mode`, `model`, `tokens_in` / `tokens_out`. У строк хода одинаковый `turn_id`; у строк, записанных до v27, и у собственных строк клиента его нет. Сообщение, отправленное во время хода, стоит там, где его получила модель, и ответ продолжается новой строкой под ним. Ход, который не закончился сам, кончается сегментом `notice`: `error` с причиной, если он упал, `info`, если его остановили. Вызов, до конца которого ход не дошёл, — `failed` с результатом `interrupted`; если core умер посреди хода, так помечаются вызовы последнего сохранённого снимка.
 - `title` — если названия нет, core берёт его из первой строки первого сообщения.
+- `model_choice` (optional; v29+) — своя модель чата: `{provider, model, reasoning_effort}`, как их запомнил `session.message`. Поля, которого чат не выбирал, нет; нет и всего объекта, если чат идёт за моделью проекта. `model` рядом — только то, что последним показал клиент (`session.ui_sync`), на ход оно не влияет.
 - `todos`, `plan_path`, `cost_usd` (optional) — чеклист, план и стоимость сессии.
 - `pending` — непринятые правки сессии в форме данных события `pending_ops` (diff от диска), чтобы открытый заново чат показал панель их проверки; отсутствует, когда `has_pending` ложно.
 - `running_turn_id` (string, optional; v27+) — ход, который этот core сейчас выполняет в сессии: последние строки `ui_messages` — его ответ на этот момент, события хода приходят с тем же `turn_id`.
@@ -878,6 +891,27 @@ Response `result`: `{ "session_id": "...", "saved": true }`
   Уровень общий для всего, что ход запускает: подагентов любой глубины, скиллов и команд `acceptance_checks`. Они спрашивают того же клиента, а вопрос называет спросившего (`agent`, `task_id`). `git.push` и `gh.pr.create` подагенты и скиллы не получают ни на одном уровне. То, что запустил агент, прочитавший чужой текст, спрашивает о командах с `kind: "taint"`, как он сам.
 
   Уровень записан в checkpoint'е хода. При `resume` действует более строгий из записанного и присланного (`ask` строже `auto`, `auto` строже `full`); незнакомое записанное значение — `ask`. Если `access` не прислан, ход с записанным уровнем идёт на `ask`: checkpoint — файл в проекте и сам ничего не разрешает. Что прочитано из чужого текста, записано там же; если checkpoint более старого ядра этого не говорит, ход смотрит на разметку в своей истории (`docs/security.md`). Ход, записанный без уровня, идёт на присланном, а без присланного — на старых полях. Ход, записанный как предпросмотр, на любом уровне остаётся предпросмотром (`ask`). Ход, который прочитал чужой текст, на уровне продолжает спрашивать с `kind: "taint"`, как и его перезапущенные задачи; запись об этом, которую не удалось прочитать, значит, что текст был. Подробнее — в `docs/security.md`.
+- `provider`, `model`, `reasoning_effort` (string, optional; v29+) — своя модель чата, начиная с этого хода. Чат их запоминает (в файле сессии, не в конфиге), выбор переживает перезапуск, ветка чата (`session.fork`) его наследует. Идущий ход остаётся на модели, с которой начался.
+
+  | прислано | что будет у чата |
+  |---|---|
+  | ничего | то, что было |
+  | `provider` и `model` | они |
+  | только `model` | эта модель у провайдера чата, а если его нет — у того, который сейчас у проекта; имя провайдера запоминается |
+  | только `provider` | его модель из конфига (`providers.<имя>.model`); нет её — ошибка `no_model` |
+  | `provider: ""` или `model: ""`, второго нет или он тоже пуст | модель проекта, какой бы она ни была и ни стала |
+  | `reasoning_effort` | `minimal` \| `low` \| `medium` \| `high` \| `xhigh` \| `max`; `""` — как у проекта |
+
+  `provider` и `model` — один выбор, `reasoning_effort` — отдельный: он остаётся при смене модели и снимается только сам. Модели, о которой известно, что она его не принимает, он не отправляется.
+
+  Модель чата занимает место `llm:` проекта: на ней идут ход, его подагенты без своей модели, сжатие и окно контекста. То, что конфиг называет отдельно, остаётся как в конфиге: модели `agents`, скиллов, ролей и уровней, `orchestra.planner`, быстрая модель, `fallback_provider`.
+
+  Ключ для провайдера берётся по тем же правилам, что и для модели проекта (`runtime.set_model`), в том числе в рабочей области, которой не доверяют. Отказ — `InvalidParams` до начала хода: чат, его сообщения и прежний выбор не меняются, другой провайдер вместо названного не берётся. `data.reason`:
+
+  - `provider_unavailable` (с `provider`) — провайдера больше нет в конфиге, у него нет адреса или ключа, или его настройки не действуют без доверия к рабочей области; сообщение называет провайдера и причину. Чат продолжает работать с другим `provider` или с `provider: ""`;
+  - `no_model` (с `provider`) — у провайдера нет своей модели, а `model` не прислан.
+
+  Незнакомый `reasoning_effort` — тоже `InvalidParams`. При `resume` действует присланный выбор, а без него — запомненный чатом.
 - `allow_browser` (bool, optional; v19+) — как у `agent.run`
 - `max_steps` (int, optional)
 - `max_invalid_retries` (int, optional)
@@ -1446,7 +1480,7 @@ The params are `wire.AgentEvent` (protocol/wire/events.go; `AgentEvent` in the g
 | `step` | int | Current agent loop step number |
 | `type` | string | One of the kinds below (`wire.EventTypes()`) |
 | `content` | string | Type-specific payload (string), used for most kinds |
-| `data` | object | Type-specific structured payload: `wire.PendingOps` for `pending_ops`, `wire.Usage` for `step_usage` / `context_estimate`, `wire.ModeRoute` for `mode_route`, `wire.TurnStarted` for `turn_started`, `wire.UserMessage` for `user_message` |
+| `data` | object | Type-specific structured payload: `wire.PendingOps` for `pending_ops`, `wire.Usage` for `step_usage` / `context_estimate`, `wire.ModeRoute` for `mode_route`, `wire.TurnStarted` for `turn_started`, `wire.UserMessage` for `user_message`, `wire.ProviderSwitched` for `provider_switched` |
 | `error` | string | The message of an `error` event, or a failed child's error on `child_done` |
 | `session_id` | string | Present for `session.message` turns; omitted for one-shot `agent.run` |
 | `turn_id` | string | Sortable id for this `agent.run` or `session.message` invocation |
@@ -1476,6 +1510,7 @@ The params are `wire.AgentEvent` (protocol/wire/events.go; `AgentEvent` in the g
 | `error` | LLM-stream-level error (different from `recoverable_error`) | `content`, `error` |
 | `todos_updated` | The model rewrote its checklist (`todowrite`) | `content` = JSON `[]wire.TodoItem` |
 | `mode_route` | A `mode: "agent"` turn was routed to its effective mode (`from` = `agent`), or the user approved switching the turn to another mode — `mode_switch`, `plan_exit`, or a call refused for the mode's sake — and it goes on in `to` (`from` = the mode it left) | `data` = `{from, to, reason, confidence}` |
+| `provider_switched` | A model's provider could not be reached, and `fallback_provider` answers in its place for as long as the core keeps that client (v29). Said once per switch, in the turn whose call met it; chats on the same model share the switch | `data` = `{from, to, reason}`: the two providers' names, and `unreachable`. What the provider said is in `llm_log.jsonl` |
 | `child_started`, `child_queued`, `child_done`, `agent_message`, `workorders_relayed`, `integration_verify` | The task runtime: see `agent.run` above | child scope fields |
 | `user_message` | A message the user sent during the turn (`session.interject`) reached the model (v26) | `content` (the text), `data` = `{id}` — the id `session.interject` answered |
 

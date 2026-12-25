@@ -64,6 +64,14 @@ type SessionHistoryParams struct {
 	SessionID string `json:"session_id"`
 }
 
+// ModelChoice is a chat's own model, in the answer of session.get. An absent
+// field follows the project's llm:. (ProtocolVersion 29.)
+type ModelChoice struct {
+	Provider        string `json:"provider,omitempty"`
+	Model           string `json:"model,omitempty"`
+	ReasoningEffort string `json:"reasoning_effort,omitempty"`
+}
+
 type SessionCompactParams struct {
 	SessionID string `json:"session_id"`
 	Query     string `json:"query,omitempty"` // optional goal hint for the summary

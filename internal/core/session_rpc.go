@@ -108,15 +108,18 @@ func sessionLooksRestoredLocked(s *coresession.Session) bool {
 }
 
 type SessionGetResult struct {
-	SessionID  string                  `json:"session_id"`
-	Title      string                  `json:"title,omitempty"`
-	Model      string                  `json:"model,omitempty"`
-	UIMessages []sessionfile.UIMessage `json:"ui_messages"`
-	Todos      []tools.TodoItem        `json:"todos,omitempty"`
-	PlanPath   string                  `json:"plan_path,omitempty"`
-	CostUSD    float64                 `json:"cost_usd,omitempty"`
-	HistoryLen int                     `json:"history_len"`
-	HasPending bool                    `json:"has_pending,omitempty"`
+	SessionID string `json:"session_id"`
+	Title     string `json:"title,omitempty"`
+	Model     string `json:"model,omitempty"`
+	// ModelChoice is the chat's own model, as session.message stored it; absent
+	// for a chat on the project's. (ProtocolVersion 29.)
+	ModelChoice *wire.ModelChoice       `json:"model_choice,omitempty"`
+	UIMessages  []sessionfile.UIMessage `json:"ui_messages"`
+	Todos       []tools.TodoItem        `json:"todos,omitempty"`
+	PlanPath    string                  `json:"plan_path,omitempty"`
+	CostUSD     float64                 `json:"cost_usd,omitempty"`
+	HistoryLen  int                     `json:"history_len"`
+	HasPending  bool                    `json:"has_pending,omitempty"`
 	// Pending is what HasPending names: the edits waiting for the user's word
 	// and their diffs against the disk, in the shape of a pending_ops event,
 	// so a reopened chat gets its review bar back.
@@ -193,6 +196,7 @@ func (c *Core) SessionGet(params SessionGetParams) (*SessionGetResult, error) {
 		SessionID:    sess.ID,
 		Title:        sess.Title(),
 		Model:        sess.Model(),
+		ModelChoice:  choiceOnWire(sess.ModelChoice()),
 		UIMessages:   ui,
 		Todos:        sess.CopyTodos(),
 		PlanPath:     sess.PlanPath(),

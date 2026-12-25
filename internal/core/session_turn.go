@@ -41,6 +41,14 @@ type SessionMessageParams struct {
 	// they say; empty leaves the turn to them. (ProtocolVersion 29.)
 	Access string `json:"access,omitempty"`
 
+	// Provider, Model and ReasoningEffort are the chat's own model, from this
+	// turn on: the chat keeps them. An absent one leaves what the chat has, an
+	// empty one takes it away, and the chat follows the project again
+	// (chosenModel). (ProtocolVersion 29.)
+	Provider        *string `json:"provider,omitempty"`
+	Model           *string `json:"model,omitempty"`
+	ReasoningEffort *string `json:"reasoning_effort,omitempty"`
+
 	Apply     bool `json:"apply,omitempty"`
 	Backup    bool `json:"backup,omitempty"`
 	AllowExec bool `json:"allow_exec,omitempty"`
@@ -206,6 +214,7 @@ type sessionTurn struct {
 	// resolve: what the turn is to do, and how much of it by itself.
 	turnInput
 	access permission.Access
+	choice sessionfile.ModelChoice // the chat's own model, with what this message says of it
 
 	// claim and open: the session, and what the turn takes from it.
 	sess          *coresession.Session
@@ -253,6 +262,10 @@ func (t *sessionTurn) resolve(ctx context.Context) error {
 		access = t.recorded.resumedLevel(access)
 	}
 	t.access = access
+	if err := t.chooseModel(ctx); err != nil {
+		return err
+	}
+	c = t.c
 	p := &t.params
 	if access != "" {
 		p.Apply, p.AllowExec = access.Acts(), access.Acts()
@@ -268,6 +281,24 @@ func (t *sessionTurn) resolve(ctx context.Context) error {
 	// Before anything is spent: a user_prompt_submit hook may refuse the turn
 	// or add context the model cannot know.
 	t.query, err = c.applyUserPromptHooks(ctx, p.SessionID, t.query)
+	return err
+}
+
+// chooseModel puts the chat's model into c. It comes before the message is read:
+// whether images go along is the model's to say. The session is not this turn's
+// yet, so open looks at what it has again.
+func (t *sessionTurn) chooseModel(ctx context.Context) error {
+	var has sessionfile.ModelChoice
+	if sess, err := t.c.sessions.GetOrLoad(t.c.workspaceRoot, t.params.SessionID); err == nil { // claim reports it
+		sess.Lock()
+		has = sess.ModelChoice()
+		sess.Unlock()
+	}
+	choice, err := t.c.chosenModel(has, t.params)
+	if err != nil {
+		return err
+	}
+	t.c, err = t.c.forChat(ctx, choice)
 	return err
 }
 
@@ -289,6 +320,9 @@ func (t *sessionTurn) open(ctx context.Context) (idle func(), err error) {
 	if sess.IsBusy() {
 		return nil, protocol.NewError(protocol.ExecFailed, "session is busy", map[string]any{"session_id": t.params.SessionID})
 	}
+	if t.choice, err = t.c.chosenModel(sess.ModelChoice(), t.params); err != nil {
+		return nil, err
+	}
 	// Snapshot history and todos for this turn (under lock).
 	t.history = sess.CopyHistory()
 	t.todos = sess.CopyTodos()
@@ -300,6 +334,7 @@ func (t *sessionTurn) open(ctx context.Context) (idle func(), err error) {
 	// What came before this message, for the auto-router: taken before the
 	// message itself joins the chat.
 	t.earlier = earlierExchange(sess.UIMessages())
+	sess.SetModelChoice(t.choice)
 	// The session is this turn's alone now: a call an earlier one left running
 	// — its core died — runs no more.
 	sess.InterruptUnfinishedCalls()
@@ -448,13 +483,18 @@ func (t *sessionTurn) finishRecord(err error) (first bool) {
 // Same staging contract as AgentRun: tools stage write/edit there; params.Apply
 // commits at end and unlocks bash. runMu is held shared — turns of different
 // sessions run at once. The config and the client are the ones published now,
-// for the whole turn.
+// for the whole turn, with the chat's own model in their place when it has one.
 func (t *sessionTurn) begin() (leave func(), err error) {
 	leave, err = t.c.enterTurn(t.ctx)
 	if err != nil {
 		return nil, err
 	}
-	t.c = t.c.pinned()
+	c, err := t.c.pinned().forChat(t.ctx, t.choice)
+	if err != nil {
+		leave()
+		return nil, err
+	}
+	t.c = c
 	t.turn = t.sess.Turn(t.c.tools)
 	t.turn.Begin(t.params.Apply, t.params.SessionID, memory.ConfigFrom(t.c.cfg.Memory))
 	return leave, nil
@@ -701,7 +741,7 @@ func (t *sessionTurn) result(ctx context.Context) (*SessionMessageResult, error)
 		return nil, protocol.NewError(protocol.ExecFailed, "agent returned nil result", nil)
 	}
 
-	memoryStatus := c.maybeAutoSummaryMemory(ctx, t.sess.ID, t.out, res)
+	memoryStatus := c.maybeAutoSummaryMemory(launch.prep.watchSwitch(ctx), t.sess.ID, t.out, res)
 
 	out := &SessionMessageResult{
 		TurnID:           t.id,

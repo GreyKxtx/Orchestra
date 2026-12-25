@@ -27,11 +27,26 @@ type RuntimeListModelsParams struct {
 	Provider string `json:"provider,omitempty"` // empty → current llm config
 }
 
-// RuntimeModelEntry is one remote model id.
+// RuntimeModelEntry is one model of a provider's listing. What nobody has
+// stated is absent, which is neither "no" nor "free".
 type RuntimeModelEntry struct {
 	ID            string `json:"id"`
 	OwnedBy       string `json:"owned_by,omitempty"`
 	ContextTokens int    `json:"context_tokens,omitempty"`
+
+	// The rest is from the provider's listing or, for a hosted provider, from
+	// the core's snapshot of list prices and abilities. (ProtocolVersion 29.)
+	Name string `json:"name,omitempty"`
+	// PriceIn and PriceOut are USD per million tokens; 0 is a model its
+	// provider says is free.
+	PriceIn  *float64 `json:"price_in,omitempty"`
+	PriceOut *float64 `json:"price_out,omitempty"`
+	Vision   *bool    `json:"vision,omitempty"`
+	Tools    *bool    `json:"tools,omitempty"`
+	// Reasoning: the model takes a reasoning effort.
+	Reasoning *bool `json:"reasoning,omitempty"`
+	// Local: its server is on this machine or its own network.
+	Local *bool `json:"local,omitempty"`
 }
 
 // RuntimeListModelsResult is returned by runtime.list_models.
