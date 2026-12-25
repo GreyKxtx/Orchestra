@@ -319,3 +319,80 @@ func TestAPromptSaveIsTakenOverAFaultThatWasThere(t *testing.T) {
 		t.Fatalf("persisted = %v, override %q (%v)", got.Persisted, after, err)
 	}
 }
+
+// A provider added while the core runs has no timeout of its own yet: the load
+// would give it one, so taking it up is no fault of the change.
+func TestAProviderAddedWhileRunningCanBeTakenUp(t *testing.T) {
+	added := core.RuntimeConfigureOrchestraParams{ProviderPatches: []core.RuntimeConfigureOrchestraProviderPatch{
+		{Key: "spare", APIBase: "http://127.0.0.1:9/v1", Model: "added"},
+	}}
+	for name, keep := range map[string]bool{"kept": true, "not kept": false} {
+		t.Run(name, func(t *testing.T) {
+			for how, take := range map[string]func(*core.Core) error{
+				"set_model": func(c *core.Core) error {
+					_, err := c.RuntimeSetModel(context.Background(), core.RuntimeSetModelParams{Provider: "spare", Model: "added", Persist: &keep})
+					return err
+				},
+				"configure_llm": func(c *core.Core) error {
+					_, err := c.RuntimeConfigureLLM(context.Background(), core.RuntimeConfigureLLMParams{Provider: "spare", Model: "added", Persist: &keep})
+					return err
+				},
+			} {
+				t.Run(how, func(t *testing.T) {
+					c, _ := coreWithTiers(t, "")
+					if _, err := c.RuntimeConfigureOrchestra(context.Background(), added); err != nil {
+						t.Fatal(err)
+					}
+					if err := take(c); err != nil {
+						t.Fatal(err)
+					}
+				})
+			}
+		})
+	}
+}
+
+// A refused save of the prompt's family takes the override file with it. The
+// refusal: another program rewrote the file with a tier the overlay names and a
+// fault of its own, so the edit starts from the core's older copy, and saving it
+// would take the tier away.
+func TestARefusedPromptSaveLeavesTheOverrideAlone(t *testing.T) {
+	c, path := coreWithTiers(t, "complex", "complex", "focused")
+	root := filepath.Dir(path)
+	text, family := "as before", "local"
+	if _, err := c.RuntimeSetSystemPrompt(context.Background(), core.RuntimeSetSystemPromptParams{Content: &text}); err != nil {
+		t.Fatal(err)
+	}
+	override := filepath.Join(root, ".orchestra", "system.txt")
+	before, err := os.ReadFile(override)
+	if err != nil {
+		t.Fatal(err)
+	}
+	theirs, err := config.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	theirs.Orchestra.Tiers = append(theirs.Orchestra.Tiers, config.OrchestraTier{Name: "micro"})
+	theirs.Agents = []config.AgentDefinition{{Name: "twin"}, {Name: "twin"}}
+	if err := config.Save(path, theirs); err != nil {
+		t.Fatal(err)
+	}
+	later := time.Now().Add(time.Minute)
+	if err := os.Chtimes(path, later, later); err != nil {
+		t.Fatal(err)
+	}
+	writeLayer(t, filepath.Join(root, config.LocalOverlayName), "orchestra:\n  default_tier: micro\n")
+	other := "something else"
+	for name, params := range map[string]core.RuntimeSetSystemPromptParams{
+		"content": {Content: &other, PromptFamily: &family},
+		"clear":   {Clear: true, PromptFamily: &family},
+	} {
+		if _, err := c.RuntimeSetSystemPrompt(context.Background(), params); err == nil {
+			t.Fatalf("%s: saved", name)
+		}
+		after, err := os.ReadFile(override)
+		if err != nil || string(after) != string(before) {
+			t.Fatalf("%s: the override changed to %q (%v)", name, after, err)
+		}
+	}
+}
