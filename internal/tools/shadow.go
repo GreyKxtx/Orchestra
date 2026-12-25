@@ -390,22 +390,6 @@ func (s *shadowWorkspace) copyExcluded(ctx context.Context, rel, path string, ro
 	return s.copyWhole(ctx, rel, path, room)
 }
 
-// unlink takes a link away that must not be there any more.
-func (s *shadowWorkspace) unlink(rel string) error {
-	if !s.linked[rel] {
-		return nil
-	}
-	link := filepath.Join(s.root, filepath.FromSlash(rel))
-	// A command may have put a directory of its own in the link's place.
-	if info, err := os.Lstat(link); err != nil || !info.IsDir() {
-		if err := os.Remove(link); err != nil && !os.IsNotExist(err) {
-			return fmt.Errorf("the link to %s, which holds records, cannot be removed: %w", rel, err)
-		}
-	}
-	delete(s.linked, rel)
-	return nil
-}
-
 // copyWhole reports whether the directory is copied, for which there may be no
 // room. A link to it from before goes.
 func (s *shadowWorkspace) copyWhole(ctx context.Context, rel, path string, room *excludedRoom) (bool, error) {
@@ -423,6 +407,26 @@ func (s *shadowWorkspace) copyWhole(ctx context.Context, rel, path string, room 
 	delete(s.copied, rel)
 	s.cannotSee(rel)
 	return false, nil
+}
+
+// unlink takes away the links at and in the excluded directory rel, which is
+// going to be a copy.
+func (s *shadowWorkspace) unlink(rel string) error {
+	delete(s.opened, rel)
+	for at := range s.linked {
+		if at != rel && !strings.HasPrefix(at, rel+"/") {
+			continue
+		}
+		link := filepath.Join(s.root, filepath.FromSlash(at))
+		// A command may have put a directory of its own in the link's place.
+		if info, err := os.Lstat(link); err != nil || !info.IsDir() {
+			if err := os.Remove(link); err != nil && !os.IsNotExist(err) {
+				return fmt.Errorf("the link to %s, which holds records, cannot be removed: %w", at, err)
+			}
+		}
+		delete(s.linked, at)
+	}
+	return nil
 }
 
 // inCopied reports a directory inside an excluded one that is copied: the
@@ -657,7 +661,13 @@ func (s *shadowWorkspace) untouched(path string, prev fileStamp) bool {
 func (s *shadowWorkspace) collect(ctx context.Context, overlay *toolsfs.Overlay, client *toolsfs.Client) (staged []string, note string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	var skipped, deleted, output, protected, refused, reasons []string
+	client = client.At(ctx)
+	var skipped, deleted, output, crossing, ways, protected, refused, reasons []string
+	type change struct {
+		rel, content, read string
+		stamp              fileStamp
+	}
+	var changes []change
 	records, placeErr := s.records()
 	owned := func(rel string) bool { _, ok := records.Owns(rel); return ok }
 	// Directories that are entered for the records in them and nothing else.
@@ -758,21 +768,51 @@ func (s *shadowWorkspace) collect(ctx context.Context, overlay *toolsfs.Overlay,
 		if s.staged[rel] {
 			read = s.shadow[rel].hash
 		}
-		if err := overlay.StageFromCommand(ctx, client, rel, string(data), read); err != nil {
-			var no *toolsfs.RefusedResult
-			if errors.As(err, &no) {
-				refused = append(refused, rel)
-				reasons = append(reasons, refusalText(rel, no.Err))
-				return nil
-			}
-			skipped = append(skipped, rel)
-			return nil
-		}
-		s.shadow[rel] = fileStamp{size: info.Size(), modTime: info.ModTime(), hash: hash}
-		s.staged[rel] = true
-		staged = append(staged, rel)
+		changes = append(changes, change{rel, string(data), read, fileStamp{size: info.Size(), modTime: info.ModTime(), hash: hash}})
 		return nil
 	})
+	// All of them are one change: where an import leads may be told by another
+	// file of the same command, and by the settings before anything else.
+	slices.SortStableFunc(changes, func(a, b change) int {
+		switch x, y := isSettings(a.rel), isSettings(b.rel); {
+		case x == y:
+			return 0
+		case x:
+			return -1
+		}
+		return 1
+	})
+	for _, c := range changes {
+		client.AlsoWrites(c.rel)
+	}
+	for _, c := range changes {
+		err := overlay.StageFromCommand(ctx, client, c.rel, c.content, c.read)
+		var boundary *BoundaryError
+		if errors.As(err, &boundary) {
+			_, there := s.disk[c.rel]
+			s.putBack(overlay, c.rel)
+			crossing = append(crossing, boundary.what())
+			for _, way := range []string{boundary.wayOut(), movedByCommand} {
+				if (way != movedByCommand || !there && boundary.Hidden == nil) && !slices.Contains(ways, way) {
+					ways = append(ways, way)
+				}
+			}
+			continue
+		}
+		var no *toolsfs.RefusedResult
+		if errors.As(err, &no) {
+			refused = append(refused, c.rel)
+			reasons = append(reasons, refusalText(c.rel, no.Err))
+			continue
+		}
+		if err != nil {
+			skipped = append(skipped, c.rel)
+			continue
+		}
+		s.shadow[c.rel] = c.stamp
+		s.staged[c.rel] = true
+		staged = append(staged, c.rel)
+	}
 	if placeErr != nil && len(refused) > 0 {
 		reasons = append(reasons, someOf(refused)+": "+placeErr.Error())
 	}
@@ -807,6 +847,12 @@ func (s *shadowWorkspace) collect(ctx context.Context, overlay *toolsfs.Overlay,
 	if len(staged) > 0 {
 		parts = append(parts, "the command's changes to "+strings.Join(staged, ", ")+" are staged with this turn's edits")
 	}
+	if len(crossing) > 0 {
+		parts = append(parts, "not staged, and put back here as it was, because it crosses a boundary: "+someOf(crossing)+". "+strings.Join(ways, " "))
+	}
+	if said := client.Boundaries(); said != "" {
+		parts = append(parts, said)
+	}
 	if len(skipped) > 0 {
 		parts = append(parts, "not staged (binary or over 1 MiB): "+someOf(skipped))
 	}
@@ -827,6 +873,28 @@ func (s *shadowWorkspace) collect(ctx context.Context, overlay *toolsfs.Overlay,
 	}
 	return staged, strings.Join(parts, "; ")
 }
+
+// putBack undoes what a command did to a file whose change was refused: it is
+// again what the turn sees, or not there.
+func (s *shadowWorkspace) putBack(overlay *toolsfs.Overlay, rel string) {
+	content, ok := overlay.CurrentContent(rel)
+	if !ok {
+		s.remove(rel)
+		return
+	}
+	src, err := os.Stat(filepath.Join(s.src, filepath.FromSlash(rel)))
+	perm := os.FileMode(0)
+	if err == nil {
+		perm = src.Mode().Perm()
+	}
+	stamp, werr := s.write(rel, []byte(content), perm)
+	if werr == nil && err == nil && !s.staged[rel] {
+		s.disk[rel] = fileStamp{size: src.Size(), modTime: src.ModTime(), hash: stamp.hash}
+	}
+}
+
+// movedByCommand is said of a refused file that is new here.
+const movedByCommand = "A file that a command moved is a new one here: move it with fs.rename, which keeps what it imported before."
 
 // refusalText is why a check refused rel, for a note: named once, and without
 // the code of the error.
@@ -876,6 +944,12 @@ func (r *Runner) shadowFor(ctx context.Context, overlay *toolsfs.Overlay) (*shad
 	return r.makeShadow(ctx, overlay)
 }
 
+func (r *Runner) shadowRecords() (plan.Records, error) {
+	// The place of the tasks may have changed since the last command.
+	r.RefreshRecords()
+	return r.PlacedRecords()
+}
+
 var errRunnerClosed = errors.New("the runner is closed")
 
 // makeShadow is shadowFor for who has entered shadowUse.
@@ -891,11 +965,7 @@ func (r *Runner) makeShadow(ctx context.Context, overlay *toolsfs.Overlay) (*sha
 	case overlay.Ended():
 		return nil, errors.New("the agent it was for is done")
 	}
-	sh, err := newShadowWorkspace(ctx, r.workspaceRoot, r.excludeDirs, func() (plan.Records, error) {
-		// The place of the tasks may have changed since the last command.
-		r.RefreshRecords()
-		return r.PlacedRecords()
-	})
+	sh, err := newShadowWorkspace(ctx, r.workspaceRoot, r.excludeDirs, r.shadowRecords)
 	if err != nil {
 		return nil, err
 	}

@@ -92,6 +92,9 @@ var guardedKeys = map[string]string{
 	"backlog.dir":               "backlog.CheckDir keeps it in the project, and only a task's names in it are kept from the tools",
 	"exclude_dirs":              "only hides files from the tools",
 	"architecture.layers":       "only says what orchestra check reports",
+	"architecture.deny.from":    "a boundary only forbids; keepBoundaries unites it with the user's, so none is taken away",
+	"architecture.deny.to":      "part of its boundary",
+	"architecture.deny.why":     "part of its boundary, and data: one line, shown as somebody's words",
 	"context_limit_kb":          "a size",
 }
 

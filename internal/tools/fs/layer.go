@@ -159,6 +159,12 @@ func (o *Overlay) Commit() ([]string, error) {
 		paths = append(paths, r.path)
 	}
 	parent.removedDirs = append(parent.removedDirs, o.removedDirs...)
+	for key, from := range o.origins {
+		if parent.origins == nil {
+			parent.origins = map[string]origin{}
+		}
+		parent.origins[key] = from
+	}
 	sort.Strings(paths)
 	o.clearLocked()
 	o.state = layerMerged
@@ -345,18 +351,29 @@ func OverlayFrom(ctx context.Context) *Overlay {
 	return o
 }
 
-// at returns the client as the task behind ctx sees the workspace: its layer
-// in place of the turn's overlay. The client is a few plain fields, so the
-// copy shares everything else.
+// At is the client for one call of a tool: it sees the workspace as the task
+// behind ctx does, its layer in place of the turn's overlay, and collects what
+// Boundaries tells. A client that is one already stays.
+func (c *Client) At(ctx context.Context) *Client { return c.at(ctx) }
+
+// at is At. The client is a few plain fields, so the copy shares everything
+// else.
 func (c *Client) at(ctx context.Context) *Client {
 	if c == nil {
 		return nil
 	}
 	o := OverlayFrom(ctx)
-	if o == nil || o == c.Overlay {
+	if c.call != nil && (o == nil || o == c.Overlay) {
 		return c
 	}
 	cp := *c
-	cp.Overlay = o
+	if o != nil {
+		cp.Overlay = o
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	op := &Operation{}
+	cp.call = &call{ctx: context.WithValue(ctx, operationKey{}, op), op: op}
 	return &cp
 }

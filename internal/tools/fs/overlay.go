@@ -56,6 +56,9 @@ type Overlay struct {
 	// deleted (removed.go).
 	removed     map[string]removal
 	removedDirs []string
+	// origins holds, by PathKey, what moved files had at their old place
+	// (origin.go).
+	origins map[string]origin
 
 	ended atomic.Bool
 	// files is what the turn changed, on a turn's overlay (turn_files.go).
@@ -224,6 +227,9 @@ func (o *Overlay) stageChange(c *Client, relSlash, content, hash string, foreign
 	relSlash = o.Spelling(relSlash)
 	before, _ := o.currentContent(c, relSlash)
 	if err := o.checkSyntax(relSlash, before, content); err != nil {
+		return err
+	}
+	if err := c.gateChange(o, "", relSlash, content); err != nil {
 		return err
 	}
 	o.putStaged(c, relSlash, content, hash, foreign, from)
@@ -624,6 +630,18 @@ func (o *Overlay) ApplyPatchesToStaged(ctx context.Context, c *Client, patchList
 		earlier.content, earlier.hash = content, fsutil.ComputeSHA256(newContent)
 		earlier.foreign = foreign && p.Type != patches.TypeFileWriteAtomic
 	}
+	if c != nil && c.call != nil {
+		c.call.op.Texts = map[string]string{}
+		for _, f := range order {
+			c.AlsoWrites(f.path)
+			c.call.op.Texts[f.path] = f.content
+		}
+	}
+	for _, f := range order {
+		if err := c.gateChange(o, "", f.path, f.content); err != nil {
+			return err
+		}
+	}
 	for _, f := range order {
 		o.putStaged(c, f.path, f.content, f.hash, f.foreign, nil)
 	}
@@ -644,6 +662,11 @@ func (o *Overlay) clearLocked() {
 	o.staged = make(map[string]*stagedFile)
 	o.removed, o.removedDirs = nil, nil
 	o.files.allDropped()
+	for key, from := range o.origins {
+		if !from.onDisk {
+			delete(o.origins, key)
+		}
+	}
 }
 
 // HasStagedChanges reports whether any files are staged.

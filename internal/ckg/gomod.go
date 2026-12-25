@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+
+	"github.com/orchestra/orchestra/patch/fsutil"
 )
 
 // ParseModulePath reads go.mod from rootDir and returns the module path.
@@ -97,7 +99,7 @@ func (m *goModules) of(dir string, staged map[string]string) (path, moduleDir st
 		}
 		if !known {
 			// One that cannot be read declares nothing we know of.
-			p, _ = ParseModulePath(filepath.Join(m.root, filepath.FromSlash(dir)))
+			p = m.declared(dir)
 			m.own[dir] = p
 		}
 		if p != "" || dir == "" {
@@ -105,6 +107,22 @@ func (m *goModules) of(dir string, staged map[string]string) (path, moduleDir st
 		}
 		dir = parentDir(dir)
 	}
+}
+
+// declared is the module the go.mod in dir names, "" without one. A link that
+// leads out of the project is no go.mod of it, and is not opened.
+func (m *goModules) declared(dir string) string {
+	at := filepath.Join(m.root, filepath.FromSlash(dir))
+	file := filepath.Join(at, "go.mod")
+	if fi, err := os.Lstat(file); err != nil {
+		return ""
+	} else if !fi.Mode().IsRegular() {
+		if _, _, err := fsutil.ResolveInWorkspace(m.root, file); err != nil {
+			return ""
+		}
+	}
+	p, _ := ParseModulePath(at)
+	return p
 }
 
 // ParseCrateName reads Cargo.toml from rootDir and returns the crate package name.

@@ -41,6 +41,8 @@ type ImportLink struct {
 	// import that is not linked, baseUrl last. A file the graph does
 	// not take in may be there: a component of Vue, or what Git leaves out.
 	Meant []string
+	// Settings is the file that keeps ImportSettingsPending from being told.
+	Settings string
 }
 
 // LinksImports reports a language whose imports ImportLinks has.
@@ -53,7 +55,8 @@ func LinksImports(language string) bool {
 }
 
 // ImportLinks says where every import the graph has leads. Imports of what is
-// not code (styles, pictures, data) are left out.
+// not code (styles, pictures, data) are left out. A Go import that several
+// modules of one name could be meant by is ImportUndecided.
 func (o *Orchestrator) ImportLinks(ctx context.Context) ([]ImportLink, error) {
 	defer o.store.readLock(ctx)()
 	return o.importLinks(ctx)
@@ -64,7 +67,7 @@ func (o *Orchestrator) importLinks(ctx context.Context) ([]ImportLink, error) {
 	if o.store.db == nil {
 		return nil, errStoreClosed
 	}
-	r := &importResolver{root: o.root, staged: stagedIn(ctx), files: map[string]bool{}, dirs: map[string]bool{}, goPackages: map[string]string{}, goModules: map[string]bool{},
+	r := &importResolver{root: o.root, staged: stagedIn(ctx), files: map[string]bool{}, dirs: map[string]bool{}, goPackages: map[string][]string{}, goModules: map[string]bool{},
 		tsconfigs: map[string]*tsconfig{}}
 	if err := r.readFiles(ctx, o.store); err != nil {
 		return nil, err
@@ -94,14 +97,25 @@ type importResolver struct {
 	// staged is a settings file as the turn has it, and whether it has it in a
 	// form of its own; nil is the disk's alone.
 	staged     func(rel string) (data []byte, there, known bool)
-	files      map[string]bool   // every file of the graph
-	dirs       map[string]bool   // every directory with one below it
-	goPackages map[string]string // import path → directory
+	files      map[string]bool     // every file of the graph
+	dirs       map[string]bool     // every directory with one below it
+	goPackages map[string][]string // import path → directories; more than one when modules share a name
 	goModules  map[string]bool
+	goHomes    map[string]goHome // directory of a package → its module
 
 	tsconfigs map[string]*tsconfig // by directory; nil where there is none
 	packages  map[string]*npmPackage
 	parts     map[string]*tsconfig // by what a reference names
+}
+
+type goHome struct{ module, at string } // at is the module's directory
+
+// goHomeOf finds the directory of the module a file is part of: its package is
+// named by the module and the way from there.
+func goHomeOf(module, pkg, file string) (goHome, bool) {
+	below := strings.TrimPrefix(strings.TrimPrefix(pkg, module), "/")
+	at, ok := strings.CutSuffix("/"+parentDir(file), "/"+below)
+	return goHome{module, path.Join(".", strings.TrimPrefix(at, "/"))}, module != "" && (ok || below == "")
 }
 
 func (r *importResolver) readFiles(ctx context.Context, s *Store) error {
@@ -110,6 +124,7 @@ func (r *importResolver) readFiles(ctx context.Context, s *Store) error {
 		return fmt.Errorf("files: %w", err)
 	}
 	defer rows.Close()
+	r.goHomes = map[string]goHome{}
 	for rows.Next() {
 		var file, lang, module, pkg string
 		if err := rows.Scan(&file, &lang, &module, &pkg); err != nil {
@@ -120,7 +135,11 @@ func (r *importResolver) readFiles(ctx context.Context, s *Store) error {
 			r.dirs[d] = true
 		}
 		if lang == "go" {
-			r.goPackages[pkg] = path.Dir(file)
+			dir := path.Dir(file)
+			r.addGoPackage(pkg, dir)
+			if home, ok := goHomeOf(module, pkg, file); ok {
+				r.goHomes[dir] = home
+			}
 			if module != "" {
 				r.goModules[module] = true
 			}
@@ -129,11 +148,17 @@ func (r *importResolver) readFiles(ctx context.Context, s *Store) error {
 	return rows.Err()
 }
 
+func (r *importResolver) addGoPackage(pkg, dir string) {
+	if !slices.Contains(r.goPackages[pkg], dir) {
+		r.goPackages[pkg] = append(r.goPackages[pkg], dir)
+	}
+}
+
 // resolve fills in the state and the target. False: not an import of code.
 func (r *importResolver) resolve(l *ImportLink) bool {
 	switch l.Language {
 	case "go":
-		l.Target, l.State = r.goTarget(l.Raw)
+		l.Target, l.State = r.goTarget(l.File, l.Raw)
 	case "python":
 		l.Target, l.State = r.pythonTarget(l.File, l.Raw, l.Name)
 	default:
@@ -155,9 +180,23 @@ func (r *importResolver) resolve(l *ImportLink) bool {
 	return true
 }
 
-func (r *importResolver) goTarget(raw string) (string, ImportState) {
-	if dir, ok := r.goPackages[raw]; ok {
-		return dir, ImportLinked
+// goTarget takes the name of the file's own module for that module, though
+// another one of the project may have the same name.
+func (r *importResolver) goTarget(file, raw string) (string, ImportState) {
+	dirs := r.goPackages[raw]
+	home := r.goHomes[path.Dir(file)]
+	if below, own := belowModule(raw, home.module); own {
+		if dir := path.Join(home.at, below); slices.Contains(dirs, dir) {
+			return dir, ImportLinked
+		}
+		dirs = slices.DeleteFunc(slices.Clone(dirs), func(dir string) bool { return r.goHomes[dir].module == home.module })
+	}
+	switch len(dirs) {
+	case 0:
+	case 1:
+		return dirs[0], ImportLinked
+	default:
+		return "", ImportUndecided
 	}
 	for m := raw; m != "." && m != "/"; m = path.Dir(m) {
 		if r.goModules[m] {
@@ -165,6 +204,12 @@ func (r *importResolver) goTarget(raw string) (string, ImportState) {
 		}
 	}
 	return "", ImportExternal
+}
+
+// belowModule is what follows the module's name in an import path of it.
+func belowModule(raw, module string) (string, bool) {
+	below, ok := strings.CutPrefix(raw, module)
+	return strings.TrimPrefix(below, "/"), ok && module != "" && (below == "" || below[0] == '/')
 }
 
 // pythonTarget looks where Python would: beside the file for a relative

@@ -177,7 +177,11 @@ func runWorkflowRun(cmd *cobra.Command, args []string) error {
 	// Stages of a run that applies write to disk as they go, unless the
 	// workflow asks for one apply at its end: then they stage.
 	applyAtEnd := workflowApplyFlag && w.Apply == workflow.ApplyAtEnd
-	runner, err := tools.NewRunner(cfg.ProjectRoot, cliRunnerOptions(cfg, !workflowApplyFlag || applyAtEnd, caps.Browser))
+	opts, err := cliRunnerOptions(cfg, !workflowApplyFlag || applyAtEnd, caps.Browser)
+	if err != nil {
+		return err
+	}
+	runner, err := tools.NewRunner(cfg.ProjectRoot, opts)
 	if err != nil {
 		return err
 	}

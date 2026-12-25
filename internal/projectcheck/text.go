@@ -20,6 +20,15 @@ func Describe(f arch.Finding) string {
 		return fmt.Sprintf("circle of %d: %s", len(f.Units), strings.Join(way, " → "))
 	case arch.KindLayer:
 		return "against the order of layers: " + f.Subject
+	case arch.KindBoundary:
+		if f.Boundary == nil {
+			return "across a boundary: " + f.Subject
+		}
+		said := fmt.Sprintf("%s: %q must not use %q", f.Subject, f.Boundary.From, f.Boundary.To)
+		if why := f.Boundary.Reason(); why != "" {
+			said += fmt.Sprintf("; the reason a person gave: %q", why)
+		}
+		return said
 	case arch.KindHub:
 		return fmt.Sprintf("%s: %d depend on it and it depends on %d, so a change anywhere reaches it and a change in it reaches everything", f.Subject, f.In, f.Out)
 	case arch.KindHeavy:

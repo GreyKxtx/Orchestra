@@ -194,6 +194,7 @@ func TestConfigStaysALeaf(t *testing.T) {
 	root := repoRoot(t)
 	allowed := map[string]bool{
 		modulePath + "/internal/config":     true,
+		modulePath + "/internal/excludes":   true, // stdlib only: what exclude_dirs matches, for the graph too
 		modulePath + "/internal/execpolicy": true,
 		modulePath + "/internal/execshell":  true, // stdlib only: which shell a line runs in
 		modulePath + "/internal/authstore":  true,

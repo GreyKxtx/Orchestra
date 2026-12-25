@@ -1,6 +1,8 @@
 package ckg
 
 import (
+	"bytes"
+	"context"
 	"sort"
 	"strings"
 
@@ -36,6 +38,24 @@ func importLineQueriesFor(ext string) []string {
 		return []string{pyImportQuery, pyImportFromQuery}
 	}
 	return nil
+}
+
+// readImports is parseSource for the imports alone: it takes a fraction of the
+// time. clean says that the text parsed whole (parsesCleanly).
+func readImports(ctx context.Context, file string, src []byte) (found []Import, clean bool, err error) {
+	ext := grammarExt(file)
+	lang := sitterLanguageFor(ext)
+	if lang == nil {
+		return nil, false, nil
+	}
+	tree, err := parseTree(ctx, ext, src)
+	if err != nil {
+		return nil, false, err
+	}
+	defer tree.Close()
+	root := tree.RootNode()
+	clean = !root.HasError() && bytes.IndexByte(src, 0) < 0
+	return importsOf(&fileCtx{ext: ext, filePath: file, src: src, lang: lang}, root), clean, nil
 }
 
 // importsOf finds what a file imports, in the order of its lines, in the

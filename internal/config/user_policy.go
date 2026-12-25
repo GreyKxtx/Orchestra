@@ -98,9 +98,12 @@ func (c *ProjectConfig) keepDenies(l configLayers) error {
 	return nil
 }
 
-// dropKeptDenies takes keepDenies' additions out of a config about to be
-// saved.
+// dropKeptDenies takes the additions of keepDenies and keepBoundaries out of a
+// config about to be saved.
 func (c *ProjectConfig) dropKeptDenies() {
+	if len(c.addedBoundaries) > 0 {
+		c.Architecture.Deny = slices.DeleteFunc(slices.Clone(c.Architecture.Deny), c.inherited)
+	}
 	if len(c.addedDenies) > 0 {
 		c.Exec.Deny = slices.DeleteFunc(slices.Clone(c.Exec.Deny), func(d string) bool { return c.addedDenies[d] })
 	}

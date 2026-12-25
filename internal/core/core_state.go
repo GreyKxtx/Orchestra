@@ -395,15 +395,14 @@ func (e *configEdit) publish() {
 	if e.client == nil && !c.llmClientInjected && e.rebased && !reflect.DeepEqual(e.was.cfg.LLM, e.cfg.LLM) {
 		e.client = llm.BuildClient(e.cfg.LLM, e.cfg.LLMRegistry(), c.newLLMLogger())
 	}
-	c.cfgMu.Lock()
-	c.root.cfg = e.cfg
-	if e.client != nil {
-		c.root.llmClient = e.client
-	}
-	if e.rebased {
-		c.cfgFiles = e.reread
-	}
-	c.cfgMu.Unlock()
+	c.putConfig(e.cfg, func() {
+		if e.client != nil {
+			c.root.llmClient = e.client
+		}
+		if e.rebased {
+			c.cfgFiles = e.reread
+		}
+	})
 	c.publishSamplingTarget()
 	c.refreshRecords()
 	if !reflect.DeepEqual(e.was.cfg.ExcludeDirs, e.cfg.ExcludeDirs) || !reflect.DeepEqual(e.was.cfg.ResolvedEmbed(), e.cfg.ResolvedEmbed()) {

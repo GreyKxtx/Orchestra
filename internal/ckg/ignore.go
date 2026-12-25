@@ -8,15 +8,12 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/orchestra/orchestra/internal/excludes"
 	"github.com/orchestra/orchestra/internal/gitignore"
 )
 
-// alwaysExcluded are the directories no scan enters, together with the
-// project's exclude_dirs. An ignore file cannot take them back.
-var alwaysExcluded = []string{".git", "vendor", "node_modules", "dist", "build", ".orchestra"}
-
 // outputDirs are directories tools write: builds, caches, environments. They
-// are left out like the ones above, but any ignore file may take one back
+// are left out like the excluded ones, but any ignore file may take one back
 // ("!target/"), since a project can name its source so. Names that are source
 // as often as output (bin, out, obj, coverage) are left to the ignore files.
 var outputDirs = map[string]bool{
@@ -56,8 +53,10 @@ func isIgnoreFile(rel string) bool {
 // above a repository's subdirectory and at the user's global one, which lie
 // outside the project.
 type ignoreRules struct {
-	root     string
-	excluded []string
+	root string
+	// excluded are the project's exclude_dirs and the directories no scan
+	// enters. An ignore file cannot take them back.
+	excluded excludes.List
 	// fold compares names without case, as git does where file names have none.
 	fold bool
 
@@ -83,19 +82,12 @@ type ignoreFile struct {
 }
 
 func newIgnoreRules(root string, exclude []string) *ignoreRules {
-	r := &ignoreRules{
+	return &ignoreRules{
 		root:     root,
-		excluded: append([]string(nil), alwaysExcluded...),
+		excluded: excludes.New(exclude),
 		fold:     runtime.GOOS == "windows" || runtime.GOOS == "darwin",
 		dirs:     map[string]*ignoreDir{},
 	}
-	for _, e := range exclude {
-		e = strings.Trim(filepath.ToSlash(strings.TrimSpace(e)), "/")
-		if e != "" && !strings.HasPrefix(e, "!") {
-			r.excluded = append(r.excluded, e)
-		}
-	}
-	return r
 }
 
 // reset forgets what was read, so the next question reads the ignore files as
@@ -169,7 +161,7 @@ func (r *ignoreRules) standing(rel string) *ignoreDir {
 
 // matches decides one path whose parent directory is not ignored.
 func (r *ignoreRules) matches(rel string, isDir bool, files []ignoreFile) bool {
-	if r.isExcluded(rel) {
+	if r.excluded.Match(rel) {
 		return true
 	}
 	for _, f := range files {
@@ -186,24 +178,8 @@ func (r *ignoreRules) matches(rel string, isDir bool, files []ignoreFile) bool {
 	return isDir && outputDirs[pathpkg.Base(rel)]
 }
 
-// isExcluded applies exclude_dirs: a name matches a directory or file of that
-// name anywhere, a path that place under the root; both may be globs.
-func (r *ignoreRules) isExcluded(rel string) bool {
-	base := pathpkg.Base(rel)
-	for _, e := range r.excluded {
-		subject := base
-		if strings.Contains(e, "/") {
-			subject = rel
-		}
-		if subject == e {
-			return true
-		}
-		if ok, _ := pathpkg.Match(e, subject); ok {
-			return true
-		}
-	}
-	return false
-}
+// never reports a name no scan enters, whatever the settings say.
+func (r *ignoreRules) never(name string) bool { return excludes.New(nil).Match(name) }
 
 func parentDir(rel string) string {
 	if i := strings.LastIndexByte(rel, '/'); i >= 0 {

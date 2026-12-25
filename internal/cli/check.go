@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/orchestra/orchestra/internal/arch"
 	"github.com/orchestra/orchestra/internal/ckg"
 	"github.com/orchestra/orchestra/internal/config"
 	"github.com/orchestra/orchestra/internal/projectcheck"
@@ -25,10 +24,12 @@ var checkCmd = &cobra.Command{
 	Long: `Checks the project by algorithms alone — no model is asked and nothing of the
 project is run — and shows what it found: circles of dependencies and which
 import is cheapest to break, modules everything goes through, functions too
-heavy to change, dependencies against architecture.layers of .orchestra.yml.
+heavy to change, dependencies against architecture.layers of .orchestra.yml or
+across a boundary of its architecture.deny.
 
 The first check is what later ones are compared with, so what a change made
-worse stands apart as new. --accept <id> marks a finding as meant.`,
+worse stands apart as new. --accept <id> marks a finding as meant. Of a crossing
+that was seen before and whose file is gone it says that it was deleted.`,
 	Args: cobra.NoArgs,
 	RunE: runCheck,
 }
@@ -60,6 +61,10 @@ func runCheck(cmd *cobra.Command, _ []string) error {
 	if checkFlags.reason != "" {
 		return fmt.Errorf("--reason goes with --accept")
 	}
+	rules, err := projectcheck.RulesFor(cfg.ProjectRoot, cfg.Architecture)
+	if err != nil {
+		return err
+	}
 	store, err := openGraph(cfg.ProjectRoot, cmd.ErrOrStderr())
 	if err != nil {
 		return err
@@ -68,7 +73,7 @@ func runCheck(cmd *cobra.Command, _ []string) error {
 	r, err := projectcheck.Run(cmd.Context(), projectcheck.Options{
 		Graph: ckg.NewOrchestratorWithIgnores(store, cfg.ProjectRoot, cfg.ExcludeDirs),
 		Root:  cfg.ProjectRoot,
-		Rules: arch.Rules{Layers: cfg.Architecture.Layers},
+		Rules: rules,
 	})
 	if err != nil {
 		return err

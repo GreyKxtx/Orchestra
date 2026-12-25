@@ -19,7 +19,7 @@ const maxNote = 200
 // The kinds of package arch keep the ids and the level they have there, or
 // what people accepted would come back: Subject is the name of a heavy
 // function, and of the others the units, " → " between them (the two of a
-// layer break, all the members of a cycle in order).
+// layer break or a boundary, all the members of a cycle in order).
 func FindingOf(sub, path string, n int, h Hit) arch.Finding {
 	s := subs[sub]
 	about := aboutOf(path, h)
@@ -49,7 +49,7 @@ func aboutOf(path string, h Hit) []string {
 	switch h.Kind {
 	case arch.KindHeavy:
 		return []string{path, h.Subject}
-	case arch.KindCycle, arch.KindLayer, arch.KindHub:
+	case arch.KindCycle, arch.KindLayer, arch.KindBoundary, arch.KindHub:
 		return strings.Split(h.Subject, " → ")
 	}
 	return []string{path, h.Symbol, h.Subject}

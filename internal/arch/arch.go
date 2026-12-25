@@ -64,6 +64,8 @@ type Rules struct {
 	// Layers are path prefixes from the top down: a layer may use those below
 	// it, never those above.
 	Layers []string
+	// Deny are the links between folders that must not be.
+	Deny []Boundary
 }
 
 // Kinds of findings.
@@ -72,15 +74,18 @@ const (
 	KindHub   = "hub"
 	KindHeavy = "heavy_func"
 	KindLayer = "layer_break"
+	// KindBoundary is a link a person has forbidden.
+	KindBoundary = "boundary"
 )
 
 // subOfKind is where the findings of this package stand in the catalogue of
 // checks. The reports and baselines of before it name the kind alone.
 var subOfKind = map[string]string{
-	KindCycle: "arch.cycles",
-	KindLayer: "arch.layers",
-	KindHub:   "arch.hubs",
-	KindHeavy: "clean.heavy",
+	KindCycle:    "arch.cycles",
+	KindLayer:    "arch.layers",
+	KindBoundary: "arch.bounds",
+	KindHub:      "arch.hubs",
+	KindHeavy:    "clean.heavy",
 }
 
 // SubOfKind is the part of the catalogue a kind of this package belongs to, ""
@@ -139,6 +144,8 @@ type Finding struct {
 	Note      string `json:"note,omitempty"`
 	Source    string `json:"source,omitempty"`
 	Confirmed bool   `json:"confirmed,omitempty"` // a person says it is so: it counts as a fact
+	// Boundary is the one that is crossed, its reason as Reason gives it.
+	Boundary *Boundary `json:"boundary,omitempty"`
 }
 
 // Limits below which size is not worth a word. They come from a look at four
@@ -160,6 +167,7 @@ func Analyze(g Graph, r Rules) []Finding {
 	var out []Finding
 	out = append(out, cycles(g)...)
 	out = append(out, layerBreaks(g, r.Layers)...)
+	out = append(out, boundaryBreaks(g, r.Deny)...)
 	out = append(out, hubs(g)...)
 	out = append(out, heavyFuncs(g.Funcs)...)
 	return out
@@ -260,17 +268,22 @@ func heavyFuncs(funcs []Func) []Finding {
 
 // layerBreaks are the dependencies that go up the accepted order.
 func layerBreaks(g Graph, layers []string) []Finding {
-	if len(layers) == 0 {
-		return nil
-	}
+	return pairBreaks(g, KindLayer, func(a, b string) bool {
+		from, to := layerOf(a, layers), layerOf(b, layers)
+		return from >= 0 && to >= 0 && from > to
+	})
+}
+
+// pairBreaks makes a finding of every pair of units whose link is against a
+// rule. The imports of tests are against none.
+func pairBreaks(g Graph, kind string, against func(from, to string) bool) []Finding {
 	pairs := map[[2]string][]Dep{}
 	for _, d := range g.Deps {
 		if d.Test || d.From == d.To {
 			continue
 		}
-		from, to := layerOf(d.From, layers), layerOf(d.To, layers)
-		if from >= 0 && to >= 0 && from > to {
-			k := [2]string{d.From, d.To}
+		k := [2]string{d.From, d.To}
+		if _, known := pairs[k]; known || against(d.From, d.To) {
 			pairs[k] = append(pairs[k], d)
 		}
 	}
@@ -278,7 +291,7 @@ func layerBreaks(g Graph, layers []string) []Finding {
 	for k, deps := range pairs {
 		sortDeps(deps)
 		f := Finding{
-			ID: FindingID(KindLayer, k[0], k[1]), Criterion: CriterionArch, Kind: KindLayer, Level: LevelProblem,
+			ID: FindingID(kind, k[0], k[1]), Criterion: CriterionArch, Kind: kind, Level: LevelProblem,
 			Subject: k[0] + " → " + k[1], Units: k[:], Cut: deps,
 		}
 		for _, d := range deps {

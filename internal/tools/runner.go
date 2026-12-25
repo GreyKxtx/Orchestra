@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/orchestra/orchestra/internal/arch"
 	"github.com/orchestra/orchestra/internal/browser"
 	"github.com/orchestra/orchestra/internal/ckg"
 	"github.com/orchestra/orchestra/internal/config"
@@ -41,7 +42,9 @@ type Runner struct {
 	// execEnvPassthrough names secret-looking variables a command still gets
 	// (exec.env_passthrough); every other one is removed from its environment.
 	execEnvPassthrough []string
-	archLayers         []string
+	// architecture is what project_check judges the structure by. The core puts
+	// new rules in while turns run (SetArchitecture); never nil.
+	architecture atomic.Pointer[architecture]
 
 	mcpCaller MCPCaller
 
@@ -112,6 +115,7 @@ type Runner struct {
 	// the per-turn flags live on Turn.
 	blockExecInDryRun bool
 	fsTools           *fs.Client
+	onGateGraph       func(file string) // a test counts the boundary gate's questions to the graph
 
 	// records is what only its own tool changes (Records), and resultChecks
 	// what looks at a file before it is written (AddResultCheck).
@@ -152,8 +156,9 @@ type RunnerOptions struct {
 
 	Embed config.EmbedConfig
 
-	// ArchLayers is architecture.layers, for project_check.
-	ArchLayers []string
+	// Architecture are the rules project_check judges by, as
+	// projectcheck.RulesFor makes them.
+	Architecture arch.Rules
 
 	LSP config.LSPConfig
 
@@ -287,7 +292,6 @@ func NewRunner(workspaceRoot string, opts RunnerOptions) (*Runner, error) {
 		execTimeout:             timeout,
 		execOutputLimit:         limit,
 		execEnvPassthrough:      opts.ExecEnvPassthrough,
-		archLayers:              opts.ArchLayers,
 		ckgStore:                store,
 		ckgProvider:             provider,
 		ckgErr:                  ckgErr,
@@ -307,6 +311,7 @@ func NewRunner(workspaceRoot string, opts RunnerOptions) (*Runner, error) {
 		astGate:                 !opts.DisableASTGate,
 		turns:                   map[*Turn]struct{}{},
 	}
+	r.SetArchitecture(opts.Architecture, false)
 	r.AddResultCheck(recordsCheck, r.checkOwnedValues)
 	r.initFSClient(rootAbs, exclude, opts.DryRun, !opts.DisableASTGate)
 	r.turn = newTurn(r, r.fsTools.Overlay, TurnOptions{DryRun: opts.DryRun, Memory: memory.DefaultConfig()})

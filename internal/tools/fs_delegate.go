@@ -56,6 +56,10 @@ func (r *Runner) wireFSHooks() {
 				r.lspManager.DidClose(ctx, relSlash)
 			}
 		},
+		GateChange:  r.gateChange,
+		GatesChange: r.gatesChange,
+		OriginsOf:   r.originsOf,
+		GateRemoval: r.gateRemoval,
 	}
 }
 
@@ -264,11 +268,20 @@ func (r *Runner) StagedFileContent(ctx context.Context) map[string]string {
 }
 
 func (r *Runner) ApplyPatchesToStaged(ctx context.Context, patchList []patches.Patch) error {
+	_, err := r.StagePatches(ctx, patchList)
+	return err
+}
+
+// StagePatches is ApplyPatchesToStaged that also says what of the change could
+// not be checked against the project's boundaries.
+func (r *Runner) StagePatches(ctx context.Context, patchList []patches.Patch) (boundaries string, err error) {
 	o := r.overlayAt(ctx)
 	if o == nil {
-		return fmt.Errorf("fs overlay unavailable")
+		return "", fmt.Errorf("fs overlay unavailable")
 	}
-	return o.ApplyPatchesToStaged(ctx, r.fsTools, patchList)
+	c := r.fsTools.At(ctx)
+	err = o.ApplyPatchesToStaged(ctx, c, patchList)
+	return c.Boundaries(), err
 }
 
 // ForkLayer gives a task its own layer over the overlay of the agent behind ctx

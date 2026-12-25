@@ -59,6 +59,8 @@ type FSApplyOpsResponse struct {
 	Diffs        []applier.FileDiff `json:"diffs"`
 	ChangedFiles []string           `json:"changed_files"`
 	Applied      bool               `json:"applied"`
+	// Boundaries is about the final's patches; see FSWriteResponse.
+	Boundaries string `json:"boundaries,omitempty"`
 }
 
 type FSGlobRequest struct {
@@ -93,6 +95,9 @@ type FSWriteResponse struct {
 	ChangedRegion      string           `json:"changed_region,omitempty"`
 	Diagnostics        []ToolDiagnostic `json:"diagnostics,omitempty"`
 	DiagnosticsPending bool             `json:"diagnostics_pending,omitempty"`
+	// Boundaries says why the file was not checked against the boundaries a person
+	// has set between folders, when it was not, or not whole.
+	Boundaries string `json:"boundaries,omitempty"`
 }
 
 type FSEditRequest struct {
@@ -113,6 +118,7 @@ type FSEditResponse struct {
 	ChangedRegion      string           `json:"changed_region,omitempty"`
 	Diagnostics        []ToolDiagnostic `json:"diagnostics,omitempty"`
 	DiagnosticsPending bool             `json:"diagnostics_pending,omitempty"`
+	Boundaries         string           `json:"boundaries,omitempty"` // see FSWriteResponse
 }
 
 type FSDeleteRequest struct {
@@ -125,7 +131,8 @@ type FSDeleteResponse struct {
 	// Pending is set while the file is still on disk: the run only previews, or
 	// writes at its end. Saying so is the difference between a deletion and a
 	// promise of one.
-	Pending string `json:"pending,omitempty"`
+	Pending    string `json:"pending,omitempty"`
+	Boundaries string `json:"boundaries,omitempty"` // see FSWriteResponse
 }
 
 type FSRenameRequest struct {
@@ -137,7 +144,8 @@ type FSRenameResponse struct {
 	Path    string `json:"path"`
 	NewPath string `json:"new_path"`
 	// Pending is set while nothing moved on disk; see FSDeleteResponse.
-	Pending string `json:"pending,omitempty"`
+	Pending    string `json:"pending,omitempty"`
+	Boundaries string `json:"boundaries,omitempty"` // see FSWriteResponse
 }
 
 type FSPreviewRequest struct {
@@ -164,6 +172,7 @@ type ASTRenameResponse struct {
 	SkippedSites []int  `json:"skipped_sites,omitempty"`
 	Wrote        bool   `json:"wrote"`
 	NewHash      string `json:"new_file_hash,omitempty"`
+	Boundaries   string `json:"boundaries,omitempty"` // see FSWriteResponse
 }
 
 type SearchTextRequest struct {

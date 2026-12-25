@@ -188,14 +188,14 @@ func New(workspaceRoot string, opts Options) (*Core, error) {
 // newToolsRunner is the runner every session's turns share.
 func newToolsRunner(cfg *config.ProjectConfig, opts Options) (*tools.Runner, error) {
 	return tools.NewRunner(cfg.ProjectRoot, tools.RunnerOptions{
-		ExcludeDirs: cfg.ExcludeDirs,
+		Architecture: architectureOf(cfg.ProjectRoot, cfg),
+		ExcludeDirs:  cfg.ExcludeDirs,
 		// The core lives as long as the client: the code graph follows the
 		// tree with file notifications instead of walking it per request.
 		WatchCKG:           true,
 		ExecTimeout:        time.Duration(cfg.Exec.TimeoutS) * time.Second,
 		ExecOutputLimit:    cfg.Exec.OutputLimitKB * 1024,
 		ExecEnvPassthrough: cfg.Exec.EnvPassthrough,
-		ArchLayers:         cfg.Architecture.Layers,
 		WebFetchTimeout:    time.Duration(cfg.Web.FetchTimeoutS) * time.Second,
 		WebMaxContentBytes: cfg.Web.MaxContentBytes,
 		WebSearch:          cfg.Web.Search,

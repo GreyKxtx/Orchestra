@@ -4,7 +4,6 @@ import (
 	"context"
 	"strings"
 
-	"github.com/orchestra/orchestra/internal/arch"
 	"github.com/orchestra/orchestra/internal/ckg"
 	"github.com/orchestra/orchestra/internal/projectcheck"
 	"github.com/orchestra/orchestra/protocol"
@@ -33,13 +32,13 @@ func (c *Core) ProjectCheck(ctx context.Context, params ProjectCheckParams) (*Pr
 		return nil, protocol.NewError(protocol.ExecFailed, "core is nil", nil)
 	}
 	res := &ProjectCheckResult{}
-	rules := arch.Rules{Layers: c.cfg.Architecture.Layers}
+	root := c.tools.WorkspaceRoot() // the graph's: project_root may be a folder of the workspace
 	ok, err := c.tools.WithGraph(func(g *ckg.Orchestrator) (err error) {
 		if params.Last {
-			res.Report, err = projectcheck.Last(c.workspaceRoot)
+			res.Report, err = projectcheck.Last(root)
 			return err
 		}
-		res.Report, err = projectcheck.Run(ctx, projectcheck.Options{Graph: g, Root: c.workspaceRoot, Rules: rules})
+		res.Report, err = projectcheck.Run(ctx, c.tools.CheckOptions(g))
 		return err
 	})
 	if err != nil {
@@ -51,14 +50,14 @@ func (c *Core) ProjectCheck(ctx context.Context, params ProjectCheckParams) (*Pr
 
 // ProjectAccept answers project.accept.
 func (c *Core) ProjectAccept(params ProjectAcceptParams) (*ProjectAcceptResult, error) {
-	if c == nil {
+	if c == nil || c.tools == nil {
 		return nil, protocol.NewError(protocol.ExecFailed, "core is nil", nil)
 	}
 	id := strings.TrimSpace(params.ID)
 	if id == "" {
 		return nil, protocol.NewError(protocol.InvalidParams, "id is required", nil)
 	}
-	if err := projectcheck.Accept(c.workspaceRoot, id, strings.TrimSpace(params.Reason)); err != nil {
+	if err := projectcheck.Accept(c.tools.WorkspaceRoot(), id, strings.TrimSpace(params.Reason)); err != nil {
 		return nil, protocol.NewError(protocol.ExecFailed, err.Error(), nil)
 	}
 	return &ProjectAcceptResult{Accepted: true}, nil

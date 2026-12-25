@@ -52,6 +52,7 @@ func TestFindingOf_TheKindsThatWereKeepTheirIDs(t *testing.T) {
 		{"clean.heavy", 2, Hit{Kind: arch.KindHeavy, Subject: "f"}, "heavy_func:f62b767c6881"},
 		{"arch.hubs", 1, Hit{Kind: arch.KindHub, Subject: "core"}, "hub:7ed103b22046"},
 		{"arch.layers", 1, Hit{Kind: arch.KindLayer, Subject: "low → high"}, "layer_break:aae53095c0ce"},
+		{"arch.bounds", 1, Hit{Kind: arch.KindBoundary, Subject: "web → store"}, arch.FindingID(arch.KindBoundary, "web", "store")},
 		{"arch.cycles", 1, Hit{Kind: arch.KindCycle, Subject: "a → b → c"}, "cycle:7480420917b6"},
 	} {
 		if got := FindingOf(c.sub, "a/a.go", c.n, c.hit).ID; got != c.id {

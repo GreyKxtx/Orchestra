@@ -160,6 +160,7 @@ func (o *Overlay) remove(relSlash string, hashRoom *int64) {
 func (o *Overlay) removeLocked(key string, r removal, hashRoom *int64) {
 	o.noteLocked(key, r.path, noFile, nil, hashRoom)
 	delete(o.staged, key)
+	delete(o.origins, key)
 	below := r.onDisk
 	if !below && o.parent != nil {
 		_, _, below = o.parent.stagedContent(r.path)
@@ -259,6 +260,7 @@ func (c *Client) deleteStaged(ctx context.Context, abs, relSlash string, recursi
 		return protocol.NewError(protocol.ExecFailed, "delete failed: "+relSlash+" is a directory that is not empty — pass recursive to delete what is in it",
 			map[string]any{"path": relSlash, "recursive": recursive})
 	}
+	c.gateRemoval(t.files)
 	hashRoom := turnHashMaxBytes
 	for _, rel := range t.files {
 		c.Overlay.remove(rel, &hashRoom)
@@ -291,7 +293,6 @@ func (c *Client) moveStaged(ctx context.Context, absSrc, relSrc, relDst string) 
 		return protocol.NewError(protocol.ExecFailed, "rename failed: "+relSrc+" cannot be moved in a run that writes at its end: "+why,
 			map[string]any{"path": relSrc})
 	}
-	depth := strings.Count(relSrc, "/") + 1
 	type move struct{ from, to, content string }
 	moves := make([]move, 0, len(t.files))
 	for _, rel := range t.files {
@@ -299,11 +300,14 @@ func (c *Client) moveStaged(ctx context.Context, absSrc, relSrc, relDst string) 
 		if !ok {
 			return protocol.NewError(protocol.ExecFailed, "rename failed: "+rel+" cannot be read", map[string]any{"path": rel})
 		}
-		to := path.Join(append([]string{relDst}, strings.Split(rel, "/")[depth:]...)...)
+		to := movedTo(rel, relSrc, relDst)
 		if err := c.Overlay.checkResult(ctx, c, to, content); err != nil {
 			return err
 		}
 		moves = append(moves, move{rel, to, content})
+	}
+	if err := c.gateMove(c.Overlay, t.files, relSrc, relDst); err != nil {
+		return err
 	}
 	hashRoom := turnHashMaxBytes
 	for _, m := range moves {
@@ -317,7 +321,14 @@ func (c *Client) moveStaged(ctx context.Context, absSrc, relSrc, relDst string) 
 		}
 	}
 	c.Overlay.removeDirs(t.dirs)
+	c.moveDone(false)
 	return nil
+}
+
+// movedTo is where a file at or under relSrc is once that is relDst.
+func movedTo(rel, relSrc, relDst string) string {
+	depth := strings.Count(relSrc, "/") + 1
+	return path.Join(append([]string{relDst}, strings.Split(rel, "/")[depth:]...)...)
 }
 
 // stageMoved stages content, what from holds, as the file to. A file the agent

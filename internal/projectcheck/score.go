@@ -47,6 +47,7 @@ const (
 // seen is what the marks are worked out from besides the findings.
 type seen struct {
 	blind      bool // the graph does not see all of the project's structure
+	unseen     bool // code under a boundary is not read
 	unread     bool // some of its languages have imports that are not read
 	complexity bool // there is code whose functions are measured
 	// Of the Go packages; none in a project without Go or mostly of another
@@ -84,12 +85,33 @@ func archMark(findings []arch.Finding, s seen) Category {
 	c := Category{Name: CategoryArch}
 	kinds := c.tally(findings, arch.CriterionArch)
 	// Nothing found by a graph that sees in part is no proof of anything.
-	if s.blind && c.Problems+c.Hints == 0 {
+	if (s.blind || s.unseen) && c.Problems+c.Hints == 0 {
 		return c
 	}
 	c.Counts = map[string]int{"cycles": kinds[arch.KindCycle], "layer_breaks": kinds[arch.KindLayer], "hubs": kinds[arch.KindHub]}
-	c.mark(fullScore-costProblem*float64(c.Problems)-costHint*float64(c.Hints), s.blind || s.unread)
+	if n := kinds[arch.KindBoundary]; n > 0 { // most projects have no boundaries to count
+		c.Counts["boundaries"] = n
+	}
+	c.mark(fullScore-costProblem*float64(c.Problems-toldTwice(findings))-costHint*float64(c.Hints), s.blind || s.unseen || s.unread)
 	return c
+}
+
+// toldTwice is how many links are against the order of layers and cross a
+// boundary as well: two findings, and one thing to mend.
+func toldTwice(findings []arch.Finding) int {
+	pairs := map[string]map[string]bool{arch.KindLayer: {}, arch.KindBoundary: {}}
+	for _, f := range findings {
+		if of := pairs[f.Kind]; of != nil && f.Status != arch.StatusAccepted {
+			of[f.Subject] = true
+		}
+	}
+	n := 0
+	for pair := range pairs[arch.KindBoundary] {
+		if pairs[arch.KindLayer][pair] {
+			n++
+		}
+	}
+	return n
 }
 
 func cleanMark(findings []arch.Finding, s seen) Category {

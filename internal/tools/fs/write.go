@@ -129,10 +129,14 @@ func (c *Client) Write(ctx context.Context, req FSWriteRequest) (*FSWriteRespons
 			ChangedRegion:      region,
 			Diagnostics:        diags,
 			DiagnosticsPending: pending,
+			Boundaries:         c.Boundaries(),
 		}, nil
 	}
 
 	if err := c.gateSyntax(relSlash, req.Content); err != nil {
+		return nil, err
+	}
+	if err := c.gateChange(nil, "", relSlash, req.Content); err != nil {
 		return nil, err
 	}
 
@@ -192,5 +196,6 @@ func (c *Client) Write(ctx context.Context, req FSWriteRequest) (*FSWriteRespons
 		ChangedRegion:      region,
 		Diagnostics:        diags,
 		DiagnosticsPending: pending,
+		Boundaries:         c.Boundaries(),
 	}, nil
 }

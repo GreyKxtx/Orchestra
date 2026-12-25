@@ -37,6 +37,11 @@ type Baseline struct {
 	// Checks are the parts of the catalogue that were checked, each with the
 	// revision of its check. A baseline of before there were any has none.
 	Checks map[string]int `json:"checks,omitempty"`
+	// Boundaries are those a check has already met, by ID.
+	Boundaries []string `json:"boundaries,omitempty"`
+	// Lost are crossings a check found new whose code went out of sight since.
+	// They are not known: one that is seen again is new still.
+	Lost []Known `json:"lost,omitempty"`
 }
 
 // BaselineOf makes the findings the state to compare with. What was accepted
@@ -46,16 +51,21 @@ func BaselineOf(findings []Finding, was Baseline) Baseline {
 	for _, k := range was.Findings {
 		had[k.ID] = k
 	}
-	b := Baseline{Findings: make([]Known, 0, len(findings)), Checks: maps.Clone(was.Checks)}
+	b := Baseline{Findings: make([]Known, 0, len(findings)), Checks: maps.Clone(was.Checks), Boundaries: slices.Clone(was.Boundaries), Lost: slices.Clone(was.Lost)}
 	for _, f := range findings {
-		k := Known{ID: f.ID, Kind: f.Kind, Subject: f.Subject, Sub: f.Sub, Accepted: had[f.ID].Accepted, Confirmed: had[f.ID].Confirmed}
-		k.Files = f.files()
-		if f.Kind == KindCycle {
-			k.Units = f.Units
-		}
+		k := knownOf(f)
+		k.Accepted, k.Confirmed = had[f.ID].Accepted, had[f.ID].Confirmed
 		b.Findings = append(b.Findings, k)
 	}
 	return b
+}
+
+func knownOf(f Finding) Known {
+	k := Known{ID: f.ID, Kind: f.Kind, Subject: f.Subject, Sub: f.Sub, Files: f.files()}
+	if f.Kind == KindCycle {
+		k.Units = f.Units
+	}
+	return k
 }
 
 // Compare sets the status of every finding and returns what the baseline has
@@ -118,8 +128,11 @@ func CompareWithin(now []Finding, was Baseline, ran Ran) (c Compared) {
 	checked := was.Checks
 	if len(checked) == 0 {
 		checked = map[string]int{}
-		for _, sub := range subOfKind {
-			checked[sub] = 1
+		for kind, sub := range subOfKind {
+			// There were no boundaries before the baseline had a list of them.
+			if kind != KindBoundary || len(was.Boundaries) > 0 {
+				checked[sub] = 1
+			}
 		}
 	}
 	same := func(sub string) bool {
