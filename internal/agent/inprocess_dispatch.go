@@ -104,6 +104,7 @@ var inProcessTools = map[string]inProcessTool{
 	"question":    {waits: true, run: (*Agent).runQuestion},
 	"plan_exit":   {waits: true, run: (*Agent).runPlanExit},
 	"mode_switch": {waits: true, run: (*Agent).runModeSwitch},
+	toolLoad:      {run: (*Agent).runToolLoad},
 }
 
 // inProcessHandler returns the handler for name when this run can serve it.

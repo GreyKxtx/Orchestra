@@ -54,9 +54,26 @@ var budgetFill = map[string]func(t *testing.T, root string){
 	},
 }
 
-// chatRequest is the first request of a turn as the window sends it: the level
-// "ask", questions to the person, helpers, a change of mode.
-func chatRequest(t *testing.T, mode string) llm.CompleteRequest {
+// budgetChat is a chat whose first request is counted. A window of 0 is one
+// nobody told the program.
+type budgetChat struct {
+	mode    string
+	window  int
+	access  permission.Access
+	browser bool
+}
+
+func (c budgetChat) String() string {
+	s := c.mode + " " + string(c.access)
+	if c.browser {
+		s += "+browser"
+	}
+	return s
+}
+
+// chatRequest is the first request of a turn as the window sends it: questions
+// to the person, helpers, a change of mode.
+func chatRequest(t *testing.T, chat budgetChat) llm.CompleteRequest {
 	t.Helper()
 	root := t.TempDir()
 	cfg := config.DefaultConfig(root)
@@ -64,6 +81,9 @@ func chatRequest(t *testing.T, mode string) llm.CompleteRequest {
 	cfg.LSP.Enabled = &off
 	cfg.LSP.AutoInstall = "false"
 	cfg.LLM.PromptFamily = "local"
+	if chat.window > 0 {
+		cfg.LLM.ExtraBody = map[string]any{"num_ctx": chat.window}
+	}
 	if err := config.Save(filepath.Join(root, ".orchestra.yml"), cfg); err != nil {
 		t.Fatal(err)
 	}
@@ -84,8 +104,8 @@ func chatRequest(t *testing.T, mode string) llm.CompleteRequest {
 		t.Fatal(err)
 	}
 	if _, err := c.SessionMessage(context.Background(), SessionMessageParams{
-		SessionID: budgetSession, Content: budgetQuery, Mode: mode,
-		Access:              string(permission.AccessAsk),
+		SessionID: budgetSession, Content: budgetQuery, Mode: chat.mode,
+		Access: string(chat.access), AllowBrowser: chat.browser, AllowBrowserDrive: chat.browser, AllowBrowserEval: chat.browser,
 		PermissionRequester: namedRequester{}, QuestionAsker: yesAsker{},
 	}); err != nil {
 		t.Fatal(err)
@@ -116,61 +136,85 @@ func baseRequest(mode string) llm.CompleteRequest {
 // 20,000 bytes of the older test.
 const baseCeiling = 5_410
 
-// chatCeilings are the ceilings of a part in a chat, mode by mode: a part that
-// grew in a narrow mode is far under the widest one's, which Parts has.
-// Measured on 2026-12-25 and rounded up to a hundred.
+// largeChats are the chats the large form is counted in: the usual one, and one
+// allowed everything.
+func largeChats(mode string) []budgetChat {
+	return []budgetChat{
+		{mode: mode, access: permission.AccessAsk},
+		{mode: mode, access: permission.AccessFull, browser: true},
+	}
+}
+
+// chatCeilings are the ceilings of a part in the large form, chat by chat: a
+// part that grew in a narrow mode is far under the widest one's, which Parts
+// has. Measured on 2026-12-25 and rounded up to a hundred; what Reserved is
+// kept for is not in them.
 var chatCeilings = map[string]map[string]int{
-	"build":   {"system": 2_100, "tools": 8_100},
-	"ask":     {"system": 1_100, "tools": 2_300},
-	"plan":    {"system": 1_000, "tools": 5_200},
-	"general": {"system": 1_800, "tools": 7_500},
-	"debug":   {"system": 1_600, "tools": 7_100},
+	"build ask":            {"system": 2_100, "tools": 7_500},
+	"build full+browser":   {"system": 2_600, "tools": 9_500},
+	"ask ask":              {"system": 1_100, "tools": 2_200},
+	"ask full+browser":     {"system": 1_100, "tools": 2_200},
+	"plan ask":             {"system": 1_000, "tools": 4_700},
+	"plan full+browser":    {"system": 1_000, "tools": 4_700},
+	"general ask":          {"system": 1_900, "tools": 7_000},
+	"general full+browser": {"system": 2_300, "tools": 9_000},
+	"debug ask":            {"system": 1_600, "tools": 6_500},
+	"debug full+browser":   {"system": 2_100, "tools": 8_600},
+}
+
+// TestConstantPrompt_SmallWindowFits: whatever a chat with a small window is
+// allowed, its constant part leaves room for the parts still to come.
+func TestConstantPrompt_SmallWindowFits(t *testing.T) {
+	for _, mode := range budgetModes {
+		for _, access := range []permission.Access{permission.AccessAsk, permission.AccessAuto, permission.AccessFull} {
+			for _, browser := range []bool{false, true} {
+				chat := budgetChat{mode, promptbudget.Window, access, browser}
+				req := chatRequest(t, chat)
+				total, each := 0, ""
+				for _, p := range promptbudget.Parts {
+					n := p.Of(req)
+					total += n
+					each += fmt.Sprintf("%s %d, ", p.Name, n)
+				}
+				t.Logf("%-20s %d schemas, %stogether %d", chat, len(req.Tools), each, total)
+				if total+promptbudget.Reserved > promptbudget.Ceiling {
+					t.Errorf("%s: %s%d reserved: %d tokens, over %d", chat, each, promptbudget.Reserved, total+promptbudget.Reserved, promptbudget.Ceiling)
+				}
+			}
+		}
+	}
 }
 
 func TestConstantPrompt_FitsItsCeiling(t *testing.T) {
-	reserved := baseCeiling
-	for _, p := range promptbudget.Parts {
-		if p.Name != "system" && p.Name != "tools" {
-			reserved += p.Ceiling
-		}
-	}
-	if reserved > promptbudget.Ceiling {
-		t.Errorf("the parts may take %d tokens, over the %d for all of them", reserved, promptbudget.Ceiling)
-	}
 	for _, mode := range budgetModes {
-		base, chat := baseRequest(mode), chatRequest(t, mode)
-		var inBase, rest, inChat int
+		base := baseRequest(mode)
+		inBase := 0
 		for _, p := range promptbudget.Parts {
-			n := p.Of(chat)
-			inChat += n
-			if p.Name == "system" || p.Name == "tools" {
-				inBase += p.Of(base)
-			} else {
-				rest += n
-			}
-			t.Logf("%-8s %-12s %5d tokens, %4.1f %% of the window", mode, p.Name, n, share(n))
-			ceiling := p.Ceiling
-			if own, ok := chatCeilings[mode][p.Name]; ok {
-				ceiling = min(ceiling, own)
-			}
-			if n > ceiling {
-				t.Errorf("mode %q: the part %q takes %d tokens, over its ceiling of %d", mode, p.Name, n, ceiling)
-			}
+			inBase += p.Of(base)
 		}
 		if inBase > baseCeiling {
 			t.Errorf("mode %q: system and tools without any consent take %d tokens, over %d", mode, inBase, baseCeiling)
 		}
-		if inBase+rest > promptbudget.Ceiling {
-			t.Errorf("mode %q: all the parts take %d tokens, over %d", mode, inBase+rest, promptbudget.Ceiling)
+		for _, chat := range largeChats(mode) {
+			req := chatRequest(t, chat)
+			inChat := 0
+			for _, p := range promptbudget.Parts {
+				n := p.Of(req)
+				inChat += n
+				t.Logf("%-20s %-7s %5d tokens, %4.1f %% of the window", chat, p.Name, n, share(n))
+				ceiling := p.Ceiling
+				own, ok := chatCeilings[chat.String()][p.Name]
+				if ok {
+					ceiling = min(ceiling, own)
+				} else if p.Name == "system" || p.Name == "tools" {
+					t.Errorf("%s: no ceiling for %q in chatCeilings", chat, p.Name)
+				}
+				if n > ceiling {
+					t.Errorf("%s: the part %q takes %d tokens, over its ceiling of %d", chat, p.Name, n, ceiling)
+				}
+			}
+			t.Logf("%-20s %-7s %5d tokens, %4.1f %% of the window; base system and tools %d", chat, "all", inChat, share(inChat), inBase)
 		}
-		// A chat has more tools than the base, and with them some modes are over
-		// the common ceiling. Said here, not hidden behind a higher one: what
-		// keeps a chat from growing is the ceiling of each part.
-		over := ""
-		if inChat > promptbudget.Ceiling {
-			over = fmt.Sprintf(", %d over the common ceiling", inChat-promptbudget.Ceiling)
-		}
-		t.Logf("%-8s %-12s %5d tokens, %4.1f %% of the window%s; base system and tools %d", mode, "all", inChat, share(inChat), over, inBase)
 	}
 }
 
@@ -179,7 +223,7 @@ func share(tokens int) float64 { return float64(tokens) * 100 / promptbudget.Win
 func TestConstantPrompt_EveryPartIsFilled(t *testing.T) {
 	most := map[string]int{}
 	for _, mode := range budgetModes {
-		req := chatRequest(t, mode)
+		req := chatRequest(t, largeChats(mode)[1])
 		for _, p := range promptbudget.Parts {
 			n := p.Of(req)
 			if n == 0 {
@@ -203,10 +247,15 @@ func TestConstantPrompt_EveryPartIsFilled(t *testing.T) {
 // tolerance on a Russian text, so one count of the whole would not do.
 func TestConstantPrompt_NothingUncounted(t *testing.T) {
 	const tolerance = 200
+	var chats []budgetChat
 	for _, mode := range budgetModes {
+		chats = append(chats, largeChats(mode)[1], budgetChat{mode, promptbudget.Window, permission.AccessFull, true})
+	}
+	for _, chat := range chats {
+		mode := fmt.Sprintf("%s, window %d", chat, chat.window)
 		var missed []string
 		uncounted := 0
-		req := chatRequest(t, mode)
+		req := chatRequest(t, chat)
 		schemas := 0
 		for _, d := range req.Tools {
 			raw, err := json.Marshal(d)
@@ -256,6 +305,6 @@ func TestConstantPrompt_NothingUncounted(t *testing.T) {
 			t.Errorf("mode %q: %d tokens of the request are in no part, over %d; a part needs a row in promptbudget.Parts:\n%s",
 				mode, uncounted, tolerance, strings.Join(missed, "\n"))
 		}
-		t.Logf("%-8s %d tokens in no part: %s", mode, uncounted, strings.Join(missed, "; "))
+		t.Logf("%-34s %d tokens in no part: %s", mode, uncounted, strings.Join(missed, "; "))
 	}
 }

@@ -182,6 +182,7 @@ type modelAnswer struct {
 func (a *Agent) newTurnLoop(ctx context.Context, userQuery string) *turnLoop {
 	l := &turnLoop{a: a, ctx: ctx, userQuery: userQuery}
 	a.syncModelContextFromClient()
+	a.smallWindow() // settled here, once the window is known
 	l.cb = guard.NewCircuitBreaker(a.opts.MaxDeniedToolRepeats, a.opts.MaxToolErrorRepeats, a.opts.MaxFinalFailures, a.opts.MaxInvalidRetries)
 	// syncModelContextFromClient ran just above, so this is the window the
 	// server actually reports. On a small one the repeat budget shrinks: two

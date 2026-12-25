@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/orchestra/orchestra/internal/agent/digest"
 	agentformat "github.com/orchestra/orchestra/internal/agent/format"
 	agenthistory "github.com/orchestra/orchestra/internal/agent/history"
 
@@ -44,7 +45,7 @@ func latestUserQueryIs(msgs []llm.Message, queryBlock string) bool {
 }
 
 func (a *Agent) nextStep(ctx context.Context, userQuery string, history []llm.Message, stepNum int) (*Step, string, *llm.CompleteResponse, error) {
-	toolDefs := a.buildToolDefs()
+	toolDefs := a.sentToolDefs()
 	systemPrompt := a.turnSystemPrompt()
 	snap := promptpkg.BuildUserInfoSnapshot(a.tools.WorkspaceRoot())
 	userContext := promptpkg.BuildUserContext(snap, tools.ToolNames(toolDefs))
@@ -251,7 +252,9 @@ func (a *Agent) nextStep(ctx context.Context, userQuery string, history []llm.Me
 			}
 		}
 		ensureToolCallIDs(resp, stepNum)
-		step, raw, nerr := NormalizeLLMWithDefs(a.validator, resp, toolDefs)
+		a.unwrapResponse(resp, stepNum, canStream)
+		step, raw, nerr := NormalizeLLMWithDefs(a.validator, resp, a.buildToolDefs())
+		a.unwrapStep(step)
 		lastRaw = raw
 		if nerr == nil && resp != nil && resp.StopReason == llm.StopMaxTokens {
 			// A cut answer can still parse: the lenient JSON repair closes
@@ -375,6 +378,7 @@ func (a *Agent) streamStepOnce(ctx context.Context, req llm.CompleteRequest, s l
 		return nil, contentStarted, err
 	}
 	var final *llm.CompleteResponse
+	loads := map[int]bool{} // calls of tool_load, by index: see unwrapResponse
 	for ev := range ch {
 		switch ev.Kind {
 		case llm.StreamEventMessageDelta, llm.StreamEventToolCallStart, llm.StreamEventToolCallDelta:
@@ -388,7 +392,11 @@ func (a *Agent) streamStepOnce(ctx context.Context, req llm.CompleteRequest, s l
 			}
 			return nil, contentStarted, ev.Err
 		}
-		if a.opts.OnEvent != nil {
+		if ev.Kind == llm.StreamEventToolCallStart && digest.NormalizeToolName(ev.ToolCallName) == toolLoad && a.offersTool(toolLoad) {
+			loads[ev.ToolCallIndex] = true
+		}
+		ofLoad := loads[ev.ToolCallIndex] && (ev.Kind == llm.StreamEventToolCallStart || ev.Kind == llm.StreamEventToolCallDelta)
+		if a.opts.OnEvent != nil && !ofLoad {
 			a.opts.OnEvent(AgentEvent{Step: step, Stream: ev})
 		}
 		if ev.Kind == llm.StreamEventDone {

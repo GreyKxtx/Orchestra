@@ -76,6 +76,10 @@ type Spec struct {
 	// Risk is what a call may do, for the turn's access level to ask about.
 	// Every tool states it.
 	Risk Risk
+	// OnDemand tools are seldom called: a chat with a small window is told
+	// their names, and gets a schema when it asks (agent/tool_ondemand.go).
+	// Files, search, commands, questions and edits are never among them.
+	OnDemand bool
 }
 
 // Risk is what a call of a tool may do beyond the files of the project, which
@@ -137,23 +141,23 @@ var table = []Spec{
 	{Name: "symbols", Parallel: true, Risk: RiskNone},
 	{Name: "explore", Parallel: true, Lead: true, Risk: RiskNone},
 	{Name: "repo_map", Parallel: true, Lead: true, Risk: RiskNone},
-	{Name: "project_check", Risk: RiskNone},
+	{Name: "project_check", Risk: RiskNone, OnDemand: true},
 	{Name: "semantic_search", Parallel: true, Risk: RiskNone},
-	{Name: "runtime_query", Parallel: true, Risk: RiskNone},
+	{Name: "runtime_query", Parallel: true, Risk: RiskNone, OnDemand: true},
 
 	// LSP.
-	{Name: "lsp.definition", Parallel: true, Risk: RiskNone},
-	{Name: "lsp.references", Parallel: true, Risk: RiskNone},
-	{Name: "lsp.hover", Parallel: true, Risk: RiskNone},
-	{Name: "lsp.diagnostics", Parallel: true, Risk: RiskNone},
-	{Name: "lsp.rename", Risk: RiskNone},
+	{Name: "lsp.definition", Parallel: true, Risk: RiskNone, OnDemand: true},
+	{Name: "lsp.references", Parallel: true, Risk: RiskNone, OnDemand: true},
+	{Name: "lsp.hover", Parallel: true, Risk: RiskNone, OnDemand: true},
+	{Name: "lsp.diagnostics", Parallel: true, Risk: RiskNone, OnDemand: true},
+	{Name: "lsp.rename", Risk: RiskNone, OnDemand: true},
 
 	// Session state and memory.
 	{Name: "todowrite", InProcess: true, Risk: RiskNone},
-	{Name: "todoread", InProcess: true, Risk: RiskNone},
+	{Name: "todoread", InProcess: true, Risk: RiskNone, OnDemand: true},
 	{Name: "memory_write", Risk: RiskNone},
-	{Name: "memory_read", Lead: true, Risk: RiskNone},
-	{Name: "memory_search", Lead: true, Risk: RiskNone},
+	{Name: "memory_read", Lead: true, Risk: RiskNone, OnDemand: true},
+	{Name: "memory_search", Lead: true, Risk: RiskNone, OnDemand: true},
 	{Name: "lesson_promote", Lead: true, InProcess: true, Risk: RiskNone},
 	{Name: "playbook_promote", Lead: true, InProcess: true, Risk: RiskNone},
 	{Name: "update_working_state", Offer: LeadOnly, Lead: true, InProcess: true, Risk: RiskNone},
@@ -164,53 +168,55 @@ var table = []Spec{
 	// Not the Lead's: its step-1 list has a budget, and a refused write still
 	// asks the user to switch (agent/mode_switch.go).
 	{Name: "mode_switch", Offer: Runtime, InProcess: true, Risk: RiskNone},
+	// Offered by the agent to a chat with a small window.
+	{Name: "tool_load", Offer: Runtime, InProcess: true, Risk: RiskNone},
 
 	// Read-only git.
-	{Name: "git.status", Parallel: true, Risk: RiskNone},
-	{Name: "git.log", Parallel: true, Risk: RiskNone},
-	{Name: "git.diff", Parallel: true, Risk: RiskNone},
-	{Name: "git.worktree.list", Parallel: true, Risk: RiskNone},
+	{Name: "git.status", Parallel: true, Risk: RiskNone, OnDemand: true},
+	{Name: "git.log", Parallel: true, Risk: RiskNone, OnDemand: true},
+	{Name: "git.diff", Parallel: true, Risk: RiskNone, OnDemand: true},
+	{Name: "git.worktree.list", Parallel: true, Risk: RiskNone, OnDemand: true},
 
 	// Exec.
 	{Name: "bash", Group: GroupExec, ActsForUser: true, Risk: RiskByCall},
 	{Name: "bash.output", Group: GroupExec, Risk: RiskNone},
 	{Name: "bash.kill", Group: GroupExec, Risk: RiskNone},
-	{Name: "gh.pr.list", Parallel: true, Group: GroupExec, Untrusted: true, Risk: RiskNetwork},
-	{Name: "gh.pr.view", Parallel: true, Group: GroupExec, Untrusted: true, Risk: RiskNetwork},
-	{Name: "gh.issue.list", Parallel: true, Group: GroupExec, Untrusted: true, Risk: RiskNetwork},
-	{Name: "gh.issue.view", Parallel: true, Group: GroupExec, Untrusted: true, Risk: RiskNetwork},
+	{Name: "gh.pr.list", Parallel: true, Group: GroupExec, Untrusted: true, Risk: RiskNetwork, OnDemand: true},
+	{Name: "gh.pr.view", Parallel: true, Group: GroupExec, Untrusted: true, Risk: RiskNetwork, OnDemand: true},
+	{Name: "gh.issue.list", Parallel: true, Group: GroupExec, Untrusted: true, Risk: RiskNetwork, OnDemand: true},
+	{Name: "gh.issue.view", Parallel: true, Group: GroupExec, Untrusted: true, Risk: RiskNetwork, OnDemand: true},
 
 	// History-mutating git and publishing.
-	{Name: "git.commit", Group: GroupRepoMutating, Risk: RiskNone},
-	{Name: "git.branch", Group: GroupRepoMutating, Risk: RiskByCall},
-	{Name: "git.checkout", Group: GroupRepoMutating, Risk: RiskByCall},
-	{Name: "git.push", Group: GroupRepoMutating, ActsForUser: true, Risk: RiskSends},
-	{Name: "git.worktree.add", Group: GroupRepoMutating, Risk: RiskByCall},
-	{Name: "git.worktree.remove", Group: GroupRepoMutating, Risk: RiskByCall},
-	{Name: "git.worktree.prune", Group: GroupRepoMutating, Risk: RiskByCall},
-	{Name: "gh.pr.create", Group: GroupRepoMutating, ActsForUser: true, Risk: RiskSends},
+	{Name: "git.commit", Group: GroupRepoMutating, Risk: RiskNone, OnDemand: true},
+	{Name: "git.branch", Group: GroupRepoMutating, Risk: RiskByCall, OnDemand: true},
+	{Name: "git.checkout", Group: GroupRepoMutating, Risk: RiskByCall, OnDemand: true},
+	{Name: "git.push", Group: GroupRepoMutating, ActsForUser: true, Risk: RiskSends, OnDemand: true},
+	{Name: "git.worktree.add", Group: GroupRepoMutating, Risk: RiskByCall, OnDemand: true},
+	{Name: "git.worktree.remove", Group: GroupRepoMutating, Risk: RiskByCall, OnDemand: true},
+	{Name: "git.worktree.prune", Group: GroupRepoMutating, Risk: RiskByCall, OnDemand: true},
+	{Name: "gh.pr.create", Group: GroupRepoMutating, ActsForUser: true, Risk: RiskSends, OnDemand: true},
 
 	// Web.
-	{Name: "webfetch", Parallel: true, Group: GroupWeb, Untrusted: true, Risk: RiskNetwork},
-	{Name: "websearch", Parallel: true, Group: GroupWeb, Untrusted: true, Risk: RiskNetwork},
+	{Name: "webfetch", Parallel: true, Group: GroupWeb, Untrusted: true, Risk: RiskNetwork, OnDemand: true},
+	{Name: "websearch", Parallel: true, Group: GroupWeb, Untrusted: true, Risk: RiskNetwork, OnDemand: true},
 
 	// Browser.
-	{Name: "browser.navigate", Group: GroupBrowser, Untrusted: true, Risk: RiskOwnConsent},
-	{Name: "browser.snapshot", Parallel: true, Group: GroupBrowser, Untrusted: true, Risk: RiskOwnConsent},
-	{Name: "browser.screenshot", Parallel: true, Group: GroupBrowser, Untrusted: true, Risk: RiskOwnConsent},
-	{Name: "browser.click", Group: GroupBrowser, Untrusted: true, Risk: RiskOwnConsent},
-	{Name: "browser.type", Group: GroupBrowser, Untrusted: true, Risk: RiskOwnConsent},
-	{Name: "browser.fill", Group: GroupBrowser, Untrusted: true, Risk: RiskOwnConsent},
-	{Name: "browser.select", Group: GroupBrowser, Untrusted: true, Risk: RiskOwnConsent},
-	{Name: "browser.eval", Group: GroupBrowser, Untrusted: true, Risk: RiskOwnConsent},
-	{Name: "browser.wait", Group: GroupBrowser, Untrusted: true, Risk: RiskOwnConsent},
-	{Name: "browser.close", Group: GroupBrowser, Untrusted: true, Risk: RiskOwnConsent},
+	{Name: "browser.navigate", Group: GroupBrowser, Untrusted: true, Risk: RiskOwnConsent, OnDemand: true},
+	{Name: "browser.snapshot", Parallel: true, Group: GroupBrowser, Untrusted: true, Risk: RiskOwnConsent, OnDemand: true},
+	{Name: "browser.screenshot", Parallel: true, Group: GroupBrowser, Untrusted: true, Risk: RiskOwnConsent, OnDemand: true},
+	{Name: "browser.click", Group: GroupBrowser, Untrusted: true, Risk: RiskOwnConsent, OnDemand: true},
+	{Name: "browser.type", Group: GroupBrowser, Untrusted: true, Risk: RiskOwnConsent, OnDemand: true},
+	{Name: "browser.fill", Group: GroupBrowser, Untrusted: true, Risk: RiskOwnConsent, OnDemand: true},
+	{Name: "browser.select", Group: GroupBrowser, Untrusted: true, Risk: RiskOwnConsent, OnDemand: true},
+	{Name: "browser.eval", Group: GroupBrowser, Untrusted: true, Risk: RiskOwnConsent, OnDemand: true},
+	{Name: "browser.wait", Group: GroupBrowser, Untrusted: true, Risk: RiskOwnConsent, OnDemand: true},
+	{Name: "browser.close", Group: GroupBrowser, Untrusted: true, Risk: RiskOwnConsent, OnDemand: true},
 
 	// Delegation.
 	{Name: "task", Group: GroupSubtasks, Lead: true, InProcess: true, Risk: RiskNone},
-	{Name: "task_spawn", Group: GroupSubtasks, Lead: true, InProcess: true, Risk: RiskNone},
-	{Name: "task_wait", Group: GroupSubtasks, Lead: true, InProcess: true, Risk: RiskNone},
-	{Name: "task_cancel", Group: GroupSubtasks, Lead: true, InProcess: true, Risk: RiskNone},
+	{Name: "task_spawn", Group: GroupSubtasks, Lead: true, InProcess: true, Risk: RiskNone, OnDemand: true},
+	{Name: "task_wait", Group: GroupSubtasks, Lead: true, InProcess: true, Risk: RiskNone, OnDemand: true},
+	{Name: "task_cancel", Group: GroupSubtasks, Lead: true, InProcess: true, Risk: RiskNone, OnDemand: true},
 	{Name: "task_result", InProcess: true, Risk: RiskNone},
 	{Name: "skill_invoke", Offer: Runtime, InProcess: true, Risk: RiskNone},
 
@@ -282,6 +288,12 @@ func IsWeb(name string) bool {
 func IsInProcess(name string) bool {
 	s, ok := byName[name]
 	return ok && s.InProcess
+}
+
+// IsOnDemand reports whether a small-window chat is told only the tool's name.
+func IsOnDemand(name string) bool {
+	s, ok := byName[name]
+	return ok && s.OnDemand
 }
 
 // IsLead reports whether the tool is on the Orchestra Lead's allowlist.

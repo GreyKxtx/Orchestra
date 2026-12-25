@@ -39,6 +39,11 @@ Two rules follow, and both are covered by
 - the system prompt and the first user message stay byte-identical for the
   whole run (step 1 differs by design: it carries the one-shot CKG context).
 
+`tools[]` stands before everything in the provider's cache, so it does not grow
+either. A chat with a small window is sent only part of the schemas; a tool that
+is asked for with `tool_load` is called through `tool_load` too and never joins
+the list (`internal/agent/tool_ondemand.go`).
+
 Compaction necessarily invalidates the cache — it rewrites the prefix. That is
 another reason to compact late rather than at a fixed 60% (see
 `config.AutoCompactThresholdPct`).

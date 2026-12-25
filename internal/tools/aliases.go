@@ -132,6 +132,10 @@ var (
 	// named and not offered as a target.
 	ToolModeSwitchFrom = task.ToolModeSwitchFrom
 
+	// ToolLoad is tool_load, which a small-window chat reaches seldom-used
+	// tools through (agent/tool_ondemand.go).
+	ToolLoad = task.ToolLoad
+
 	// ModeSwitchTargets are the modes mode_switch may name.
 	ModeSwitchTargets = task.ModeSwitchTargets
 )

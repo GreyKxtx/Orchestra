@@ -2,6 +2,7 @@ package agent
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -20,56 +21,50 @@ import (
 // heavy task that passed all three rounds and then failed all three, every
 // time with the model re-searching for text it had already replaced.
 //
-// So the schemas are sent whole at every window size, and the tests below
-// hold that. tools.CompactSchemasForSmallContext is kept and tested on its
+// So a schema is sent whole at every window size, and the tests below hold
+// that. A small window gets fewer of them: the seldom-used tools are named, and
+// their schemas are asked for (tool_ondemand.go). tools.CompactSchemasForSmallContext is kept and tested on its
 // own: the decision came from a measurement, and a different model or a
 // tighter window could reverse it.
 
-func toolSchemaBytes(t *testing.T, a *Agent) (total int, hasParamDesc bool, hasToolDesc bool) {
-	t.Helper()
-	for _, d := range a.computeToolDefs() {
-		b, err := json.Marshal(d)
-		if err != nil {
-			t.Fatalf("marshal %s: %v", d.Function.Name, err)
-		}
-		total += len(b)
-		if strings.Contains(string(d.Function.Parameters), `"description"`) {
-			hasParamDesc = true
-		}
-		if strings.TrimSpace(d.Function.Description) != "" {
-			hasToolDesc = true
-		}
-	}
-	return total, hasParamDesc, hasToolDesc
-}
-
-func TestSmallContext_SendsTheSameSchemasAsAnyOtherWindow(t *testing.T) {
+func TestSmallContext_WhatIsSentIsSentWhole(t *testing.T) {
 	big := &Agent{opts: Options{Mode: ModeBuild, ModelContextTokens: 200000}}
 	small := &Agent{opts: Options{Mode: ModeBuild, ModelContextTokens: 25000}}
 
-	bigBytes, bigParamDesc, bigToolDesc := toolSchemaBytes(t, big)
-	smallBytes, smallParamDesc, smallToolDesc := toolSchemaBytes(t, small)
-
-	if !bigParamDesc {
+	full := map[string]string{}
+	paramDesc := false
+	for _, d := range big.sentToolDefs() {
+		b, err := json.Marshal(d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		full[d.Function.Name] = string(b)
+		paramDesc = paramDesc || strings.Contains(string(d.Function.Parameters), `"description"`)
+	}
+	if !paramDesc {
 		t.Fatal("fixture invalid: the full schemas must carry parameter descriptions")
 	}
-	if !smallParamDesc {
-		t.Error("a small window gets the parameter descriptions too — dropping them cost 4 of 36 tasks")
+	sent, byName := small.splitToolDefs()
+	if len(byName) == 0 || len(sent)+len(byName) != len(full)+1 {
+		t.Errorf("%d sent and %d named, of %d and tool_load", len(sent), len(byName), len(full))
 	}
-	if !bigToolDesc || !smallToolDesc {
-		t.Error("tool descriptions must survive at every window size — they are what stops the wrong tool being called")
-	}
-	if smallBytes != bigBytes {
-		t.Errorf("the window size must not change the schemas at all: %d vs %d", smallBytes, bigBytes)
+	for _, d := range append(slices.Clone(sent), byName...) {
+		b, err := json.Marshal(d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := full[d.Function.Name]; string(b) != want && d.Function.Name != toolLoad {
+			t.Errorf("%s differs in a small window:\n%s\n%s", d.Function.Name, b, want)
+		}
 	}
 }
 
-// A model whose window is unknown (0) is treated no differently either.
+// A model whose window is unknown (0) is sent everything.
 func TestSmallContext_UnknownWindowKeepsTheFullSchemas(t *testing.T) {
-	unknown := &Agent{opts: Options{Mode: ModeBuild}}
-	_, hasParamDesc, _ := toolSchemaBytes(t, unknown)
-	if !hasParamDesc {
-		t.Error("with no declared window the full schemas must be sent")
+	unknown := (&Agent{opts: Options{Mode: ModeBuild}}).sentToolDefs()
+	large := (&Agent{opts: Options{Mode: ModeBuild, ModelContextTokens: 200000}}).sentToolDefs()
+	if !slices.Equal(namesOf(unknown), namesOf(large)) {
+		t.Errorf("with no declared window: %v, want %v", namesOf(unknown), namesOf(large))
 	}
 }
 

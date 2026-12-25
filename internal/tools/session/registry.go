@@ -57,7 +57,7 @@ func ToolMemoryWrite() llm.ToolDef {
 		Type: "function",
 		Function: llm.ToolFunctionDef{
 			Name:        "memory_write",
-			Description: "Store a fact in durable memory. scope=project → .orchestra/memory/agent.md; scope=session → this session's memory; scope=global → ~/.orchestra/memory.md, follows the user across every project (preferences and working style, not project facts); scope=<dept> (engineering, frontend@web, …) → episodic lessons (.orchestra/memory/lessons/<dept>.md, max 3 per run, 400 chars). Prefix with [pin] for facts that must survive compaction. Set type so the entry is ranked correctly when memory is injected: feedback outranks user, which outranks project, which outranks reference.",
+			Description: "Store a fact in durable memory. scope=project → .orchestra/memory/agent.md; scope=session → this session only; scope=global → ~/.orchestra/memory.md, the user's preferences in every project (not project facts); scope=<dept> (engineering, frontend@web, …) → that department's lessons, max 3 per run, 400 chars. Prefix with [pin] what must survive compaction. type ranks entries: feedback, user, project, reference.",
 			Parameters: toolschema.MustSchema(`{
   "type": "object",
   "additionalProperties": false,

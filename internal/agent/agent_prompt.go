@@ -113,6 +113,9 @@ func (a *Agent) computeToolDefs() []llm.ToolDef {
 		base = tools.FilterOrchestraLeadTools(base)
 		return base // already compacted by the Lead filter
 	}
+	base = a.withToolLoad(base)
+	// A small window gets fewer schemas, not poorer ones (tool_ondemand.go).
+	//
 	// Parameter descriptions are NOT dropped for a small window, though the
 	// argument for it was good: the prose is ~2.5 KB of the ~16 KB of schemas
 	// build mode sends before the model has read anything, and the
@@ -284,7 +287,11 @@ func (a *Agent) buildSystemPromptParts() systemPromptParts {
 			memCfg.InjectKB = 2 // Lead: ORCHESTRA.md header only; rest via memory_read
 		}
 		store := memory.NewStore(a.tools.WorkspaceRoot(), a.opts.SessionID, memCfg)
-		injected := store.Inject(memCfg.InjectBytes())
+		inject := store.Inject
+		if a.smallWindow() {
+			inject = store.InjectShort
+		}
+		injected := inject(memCfg.InjectBytes())
 		p.memory, p.projectDoc = injected.Block, injected.InstructionBytes
 		a.opts.AgentLogger.LogMemoryInject(injected.Detail)
 	}
@@ -346,8 +353,15 @@ func (a *Agent) buildSystemPromptParts() systemPromptParts {
 	// Kimi) get the schemas only; local/unknown models keep the catalog.
 	// Orchestra Lead is excluded regardless — its 14-tool schema is small and
 	// its prompt already enumerates the delegation surface.
-	if a.opts.Mode != ModeOrchestra && needsToolCatalog(a.opts.PromptFamily) {
-		p.catalog = agenthistory.FormatToolsCatalog(a.buildToolDefs())
+	//
+	// Tools without a schema in the request are listed for every family: nothing
+	// else tells the model of them.
+	if a.opts.Mode != ModeOrchestra {
+		sent, byName := a.splitToolDefs()
+		if !needsToolCatalog(a.opts.PromptFamily) {
+			sent = nil
+		}
+		p.catalog = agenthistory.FormatToolsCatalog(sent, byName)
 	}
 	// 6: skills advertisement.
 	if a.opts.Mode != ModeOrchestra {

@@ -8,6 +8,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased] — vNext
 
+### Changed — a chat with a small window (2026-12)
+
+- **A model with up to 32,768 tokens of context starts with more of them free.** The tools a chat seldom needs (git, GitHub, language server, web, browser, background tasks) are named in the prompt, and the model asks for one with `tool_load` when it wants it. The project's memory takes half of `memory.inject_kb` there and says when something was left out. With a larger window, or one that is not known, everything is sent as before.
+- **Shorter descriptions of `task`, `task_spawn`, `todowrite`, `memory_write` and `explore`** for every model.
+- **A chat's history no longer breaks a strict provider** when it names a tool the present mode or model does not have.
+
 ### Added — access levels (2026-12)
 
 - **A turn can be given an access level**: `session.message` takes `access`. `ask` keeps edits waiting and asks about every command; `auto` acts at once and asks about risky commands and the web; `full` asks only before something leaves the machine. No level lifts a deny rule or the question after untrusted text.
