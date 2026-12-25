@@ -45,27 +45,35 @@ func TestStatus_ChangedCommandForgetsTheResult(t *testing.T) {
 }
 
 func TestStatus_ShotWaitsForThePerson(t *testing.T) {
-	for _, c := range []Claim{
-		{Kind: Shot, Shot: "shot-1-abcdef01.png"},
-		{Kind: Place, Path: "main.go", Quote: "package main"},
-	} {
-		p := newProject(t, sources())
-		p.want(p.tree, c, StatusWaiting, "nobody looked")
-		now := p.measure(p.tree, c).Digest()
-		for _, by := range []string{"", "model"} {
-			r := &Record{Claim: c.Digest(), Result: Passed, CodeDigest: now, ConfirmedBy: by}
-			if got := StatusOf(&c, r, now); got != StatusWaiting {
-				t.Errorf("%s confirmed by %q: %q", c.Kind, by, got)
-			}
+	shot := Claim{Kind: Shot, Shot: "shot-1-abcdef01.png"}
+	place := Claim{Kind: Place, Path: "main.go", Quote: "package main"}
+	// attach records what the claim shows, seen by nobody or by whom it says.
+	attach := func(p *project, c Claim, code, by string) {
+		p.t.Helper()
+		r := Record{Task: "ORC-1", Item: "i1", Claim: c.Digest(), Result: Passed, CodeDigest: code, ConfirmedBy: by, At: time.Now()}
+		if err := p.store.Put(r, nil); err != nil {
+			p.t.Fatal(err)
 		}
-		p.check(p.tree, c, Passed, nil)
+	}
+	for _, c := range []Claim{shot, place} {
+		p := newProject(t, sources())
+		p.want(p.tree, c, StatusUnchecked, "came with the task, nothing of it is here")
+		code := p.measure(p.tree, c).Digest()
+		attach(p, c, code, "")
+		p.want(p.tree, c, StatusWaiting, "attached")
+		attach(p, c, code, "model")
+		p.want(p.tree, c, StatusWaiting, "a model is not a person")
+		attach(p, c, code, Person)
 		p.want(p.tree, c, StatusPassed, "the person confirmed it")
 	}
+	// A picture shows the code it was taken of, whenever it is looked at.
 	p := newProject(t, sources())
-	c := Claim{Kind: Shot, Shot: "shot-1-abcdef01.png"}
-	p.check(p.tree, c, Passed, nil)
+	code := p.measure(p.tree, shot).Digest()
+	attach(p, shot, code, "")
 	p.write("main.go", "package main // new\n")
-	p.want(p.tree, c, StatusStale, "the code changed after the shot was confirmed")
+	p.want(p.tree, shot, StatusStale, "the code changed before anybody looked")
+	attach(p, shot, code, Person)
+	p.want(p.tree, shot, StatusStale, "an old picture confirmed")
 }
 
 func TestStatus_NotRunIsNotFailed(t *testing.T) {

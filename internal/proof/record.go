@@ -30,8 +30,10 @@ const (
 // Person is Record.ConfirmedBy of what a person looked at.
 const Person = "person"
 
-// Record is one run of a claim, or a person's look at it, on this computer. The
-// core alone writes it.
+// Record is one run of a claim on this computer, or for a shot or a place what
+// it showed when it was attached. A person's confirmation is a record with the
+// CodeDigest of the one they looked at: a picture is of the code it was taken
+// of, not of the code there is when it is confirmed. The core alone writes it.
 type Record struct {
 	Task        string    `json:"task"`
 	Item        string    `json:"item"`
@@ -94,9 +96,6 @@ func StatusOf(c *Claim, r *Record, codeNow string) Status {
 		return StatusNone
 	}
 	if r == nil || r.Claim != c.Digest() {
-		if c.byPerson() {
-			return StatusWaiting
-		}
 		return StatusUnchecked
 	}
 	var status Status
@@ -110,11 +109,12 @@ func StatusOf(c *Claim, r *Record, codeNow string) Status {
 	default:
 		return StatusUnchecked
 	}
-	if c.byPerson() && r.ConfirmedBy != Person {
-		return StatusWaiting
-	}
+	// Asked first: a picture of code that has changed is not worth a look.
 	if codeNow == "" || r.CodeDigest != codeNow {
 		return StatusStale
+	}
+	if c.byPerson() && r.ConfirmedBy != Person {
+		return StatusWaiting
 	}
 	return status
 }
