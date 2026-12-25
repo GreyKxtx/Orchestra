@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"go/ast"
+	"go/parser"
+	"go/token"
 	"io/fs"
 	"maps"
 	"os"
@@ -96,6 +98,7 @@ func exampleProblems(t *testing.T, c rules.Check, dir string) (problems []string
 	t.Helper()
 	sub, _ := rules.SubOf(c.Sub)
 	fired, silent := map[string]bool{}, map[string]bool{} // by family of languages
+	fact, kept, apart := false, false, false
 	for _, kind := range []string{"fires", "silent"} {
 		examples, err := examplesOf(dir, c.Sub, kind)
 		if err != nil {
@@ -106,9 +109,13 @@ func exampleProblems(t *testing.T, c rules.Check, dir string) (problems []string
 			say := func(format string, args ...any) {
 				problems = append(problems, kind+"/"+name+": "+fmt.Sprintf(format, args...))
 			}
-			held := ""
-			p, watched := projectOf(t, examples[name]), watchFacts(c, &held)
+			held, told := "", 0
+			p, watched := projectOf(t, examples[name]), watchFacts(c, &held, &told)
 			o := runOn(t, watched, p)
+			if c.Project != nil {
+				told = len(p.Files)
+			}
+			apart = apart || kind == "silent" && told > 1
 			if o.State != rules.StateDone {
 				say("the check did not get through: %s, %s", o.State, o.Why)
 				continue
@@ -131,17 +138,41 @@ func exampleProblems(t *testing.T, c rules.Check, dir string) (problems []string
 				if f.Sub != c.Sub || f.Kind == "" || f.ID == "" {
 					say("a finding not made by rules.FindingOf: %+v", f)
 				}
-				if ids[f.ID] {
-					say("two findings are %s: rules.FindingsOf tells them apart", f.ID)
+				for _, at := range f.Places {
+					if !isPlace(p, at) {
+						say("%s is at %s:%d, and there is no such line", f.Kind, at.File, at.Line)
+					}
 				}
 				ids[f.ID] = true
+				fact = fact || f.Certainty == arch.CertaintyFact
 			}
-			if c.Join != nil {
-				for _, hidden := range p.Files {
-					for _, f := range withHidden(t, c, p, hidden.Path).Findings {
-						if !ids[f.ID] {
-							say("with %s unreadable it finds %s %q, which is not so: CouldHold must say that the file could hold what the finding misses", hidden.Path, f.Kind, f.Subject)
-						}
+			if id := twice(o); id != "" {
+				say("two findings are %s: rules.FindingsOf tells them apart", id)
+			} else if c.Join != nil {
+				twofold, names := doubled(p, o)
+				if id := twice(runOn(t, c, twofold)); id != "" {
+					say("with the code of %s twice in it two findings are %s: rules.FindingsOf tells them apart", names, id)
+				}
+			}
+			for _, hidden := range p.Files {
+				if c.File != nil {
+					break // it finds nothing by another file
+				}
+				o2 := withHidden(t, c, p, hidden.Path)
+				for _, f := range o2.Findings {
+					if !ids[f.ID] {
+						say("with %s unreadable it finds %s %q, which is not so: CouldHold must say that the file could hold what the finding misses", hidden.Path, f.Kind, f.Subject)
+					}
+				}
+				for _, k := range fixedBy(c, o, o2) {
+					say("with %s unreadable %s %q is not found, and would be called fixed: Places must name every file it rests on", hidden.Path, k.Kind, k.Subject)
+				}
+				for _, id := range o2.Held {
+					kept = true
+					// It is kept back for what the file really says, not for
+					// lying there: a check that does not read it finds the same.
+					if !ids[id] {
+						fired[family(hidden.Language)] = true
 					}
 				}
 			}
@@ -170,6 +201,12 @@ func exampleProblems(t *testing.T, c rules.Check, dir string) (problems []string
 			}
 		}
 	}
+	if could := c.CouldHold != nil || c.Join != nil && c.Join.CouldHold != nil; could && !kept && !apart {
+		problems = append(problems, "no silent example has two files, and CouldHold kept nothing back in any: show what a finding would miss in another file than what misses it")
+	}
+	if slices.Contains(ofBothKinds, c.Sub) && !fact {
+		problems = append(problems, "no example that fires has a finding that is a fact: this line is suspicion by default, and what is certain must say Fact")
+	}
 	asked := map[string]bool{}
 	for _, l := range c.Langs {
 		f := family(l)
@@ -178,7 +215,7 @@ func exampleProblems(t *testing.T, c rules.Check, dir string) (problems []string
 		}
 		asked[f] = true
 		if !fired[f] {
-			problems = append(problems, "no example that fires has a finding in "+f)
+			problems = append(problems, "no example that fires has a finding in "+f+", and no finding is kept back for a file in it alone")
 		}
 		if !silent[f] {
 			problems = append(problems, "no silent example has a file in "+f)
@@ -187,14 +224,112 @@ func exampleProblems(t *testing.T, c rules.Check, dir string) (problems []string
 	return problems
 }
 
-// withHidden runs the check on the project with one of its files unreadable.
+// ofBothKinds are the lines the catalogue says are suspicion though some of
+// their findings are certain.
+var ofBothKinds = []string{"security.secrets", "errors.races"}
+
+// isPlace reports a place that is there. Line 0 is the whole file, and no file
+// the whole project.
+func isPlace(p *rules.Project, at arch.Place) bool {
+	if at.File == "" {
+		return at.Line == 0
+	}
+	i := slices.IndexFunc(p.Files, func(f rules.FileInfo) bool { return f.Path == at.File })
+	return i >= 0 && at.Line >= 0 && at.Line <= max(p.Files[i].Lines, 1)
+}
+
+// twice is an id two findings have.
+func twice(o rules.Outcome) string {
+	ids := map[string]bool{}
+	for _, f := range o.Findings {
+		if ids[f.ID] {
+			return f.ID
+		}
+		ids[f.ID] = true
+	}
+	return ""
+}
+
+// doubled is the project with the code of every file that has a finding in it
+// twice, one after the other, and the names of those files.
+func doubled(p *rules.Project, o rules.Outcome) (*rules.Project, string) {
+	q, more := *p, map[string][]byte{}
+	q.Files = slices.Clone(p.Files)
+	for i, info := range q.Files {
+		if info.Language == "" || !slices.ContainsFunc(o.Findings, func(f arch.Finding) bool {
+			return slices.ContainsFunc(f.Places, func(at arch.Place) bool { return at.File == info.Path })
+		}) {
+			continue
+		}
+		src, _ := p.Read(info.Path)
+		again := src
+		if info.Language == "go" {
+			again = afterImports(src)
+		}
+		more[info.Path] = slices.Concat(src, []byte("\n"), again)
+		q.Files[i].Lines = ckg.CountLines(more[info.Path])
+	}
+	q.Read = func(name string) ([]byte, bool) {
+		if src, ok := more[name]; ok {
+			return src, true
+		}
+		return p.Read(name)
+	}
+	return &q, strings.Join(slices.Sorted(maps.Keys(more)), ", ")
+}
+
+// afterImports is what may stand in a Go file twice, for the parser.
+func afterImports(src []byte) []byte {
+	set := token.NewFileSet()
+	file, err := parser.ParseFile(set, "", src, parser.ImportsOnly)
+	if err != nil {
+		return nil
+	}
+	end := file.Name.End()
+	for _, d := range file.Decls {
+		end = max(end, d.End())
+	}
+	return src[set.Position(end).Offset:]
+}
+
+// fixedBy are the findings the product would call fixed when the check came to
+// what it did, and with a file hidden to hidden.
+func fixedBy(c rules.Check, did, hidden rules.Outcome) []arch.Known {
+	if hidden.State != rules.StateDone {
+		return nil // nothing is said of what it found
+	}
+	was := arch.BaselineOf(did.Findings, arch.Baseline{})
+	was.Checks = map[string]int{c.Sub: c.Rev}
+	return arch.CompareWithin(slices.Clone(hidden.Findings), was, arch.Ran{
+		Revs: was.Checks, Unseen: map[string][]string{c.Sub: hidden.Unseen}, Held: hidden.Held,
+	}).Gone
+}
+
+// withHidden runs the check on the project with one of its files unreadable,
+// and out of the graph.
 func withHidden(t *testing.T, c rules.Check, p *rules.Project, file string) rules.Outcome {
 	t.Helper()
 	q := *p
 	q.Files = slices.Clone(p.Files)
+	inDir := 0 // Go files beside it: an import leads to the folder
 	for i := range q.Files {
 		if q.Files[i].Path == file {
 			q.Files[i].Unreadable = true
+		} else if q.Files[i].Language == "go" && path.Dir(q.Files[i].Path) == path.Dir(file) {
+			inDir++
+		}
+	}
+	q.Read = func(name string) ([]byte, bool) {
+		if path.Clean(name) == file {
+			return nil, false
+		}
+		return p.Read(name)
+	}
+	q.Funcs = slices.DeleteFunc(slices.Clone(p.Funcs), func(f ckg.Function) bool { return f.File == file })
+	q.Imports = slices.DeleteFunc(slices.Clone(p.Imports), func(l ckg.ImportLink) bool { return l.File == file })
+	for i, l := range q.Imports {
+		if l.State == ckg.ImportLinked && (l.Target == file || l.Language == "go" && l.Target == path.Dir(file) && inDir == 0) {
+			q.Imports[i].State, q.Imports[i].Target = ckg.ImportUnresolved, ""
 		}
 	}
 	return runOn(t, c, &q)
@@ -209,8 +344,9 @@ func family(language string) string {
 	return language
 }
 
-// watchFacts is the check with its Collect watched for what must not be kept.
-func watchFacts(c rules.Check, held *string) rules.Check {
+// watchFacts is the check with its Collect watched for what must not be kept,
+// and for how many files it took something from.
+func watchFacts(c rules.Check, held *string, told *int) rules.Check {
 	if c.Join == nil {
 		return c
 	}
@@ -218,6 +354,9 @@ func watchFacts(c rules.Check, held *string) rules.Check {
 	collect := join.Collect
 	join.Collect = func(f *rules.File) any {
 		fact := collect(f)
+		if fact != nil {
+			*told++
+		}
 		if name := partOfFile(reflect.ValueOf(fact), map[uintptr]bool{}); name != "" {
 			*held = name
 		}
@@ -340,7 +479,7 @@ func TestExamples_WhatIsWrongWithACheckIsSaid(t *testing.T) {
 		example("clean.clones", kind, "go", map[string]string{"a.go": "package a\n\nvar x = \"" + say + "\"\n"})
 		example("clean.clones", kind, "ts", map[string]string{"a.ts": "f('" + say + "')\n"})
 		example("clean.dead", kind, "torn", map[string]string{"a.ts": "f('" + say + "')\nit('a', () => {\n"})
-		example("errors.races", kind, "mixed", map[string]string{"a.go": "package a // " + say + "\n", "b.py": "x = 1\ny = 1\n"})
+		example("errors.unclosed", kind, "mixed", map[string]string{"a.go": "package a // " + say + "\n", "b.py": "x = 1\ny = 1\n"})
 	}
 
 	good := rules.Check{Sub: "clean.stubs", Rev: 1, File: todo}
@@ -368,7 +507,7 @@ func TestExamples_WhatIsWrongWithACheckIsSaid(t *testing.T) {
 		{"without examples", rules.Check{Sub: "fragile.hidden", Rev: 1, File: todo}, []string{"no example in testdata/fragile.hidden/fires", "no example in testdata/fragile.hidden/silent"}},
 		{"that walks trees of two languages", rules.Check{Sub: "clean.clones", Rev: 1, Langs: append([]string{"go"}, rules.Scripts...), File: todoStrings}, nil},
 		{"on examples that do not parse", rules.Check{Sub: "clean.dead", Rev: 1, File: todoStrings}, []string{"fires/torn: not all of it was looked at", "silent/torn: not all of it was looked at"}},
-		{"on examples half in another language", rules.Check{Sub: "errors.races", Rev: 1, Langs: []string{"go"}, File: todo}, []string{"fires/mixed: not all of it was looked at", "silent/mixed: not all of it was looked at"}},
+		{"on examples half in another language", rules.Check{Sub: "errors.unclosed", Rev: 1, Langs: []string{"go"}, File: todo}, []string{"fires/mixed: not all of it was looked at", "silent/mixed: not all of it was looked at"}},
 		{"with a loose file", rules.Check{Sub: "docs.lies", Rev: 1, File: todo}, []string{"every example is a folder"}},
 		{"that never fires", rules.Check{Sub: "clean.stubs", Rev: 1, File: func(*rules.File) []rules.Hit { return nil }}, []string{"fires/both: nothing was found", "fires/go: nothing was found"}},
 		{"that always fires", rules.Check{Sub: "clean.stubs", Rev: 1, File: func(*rules.File) []rules.Hit { return []rules.Hit{{Kind: "x"}} }}, []string{"silent/go: found"}},
@@ -421,7 +560,7 @@ func TestExamples_WhatIsWrongWithACheckIsSaid(t *testing.T) {
 	}
 }
 
-// The harness hides the files of a join's examples one by one: what is then
+// The harness hides the files of the examples one by one: what is then
 // found and was not before is a false finding.
 func TestExamples_AJoinThatCallsAbsentWhatItDidNotSee(t *testing.T) {
 	defer func(real map[string]map[string]string) { made = real }(made)

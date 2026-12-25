@@ -44,10 +44,11 @@ type Join struct {
 	Done    func(p *Project, got []Got) Outcome // got is in the order of the paths
 	// CouldHold keeps the check from calling absent what it has not looked
 	// for. After Done it is asked of every finding and every file of p.Unseen,
-	// and those Done asked p.Read for in vain: if that file could hold what would make the finding wrong — the route a
-	// call has no route for — the finding is not made, and the line says it was
-	// not checked in full. False for a finding that rests only on what was
-	// seen. Without CouldHold any unseen file holds back every finding.
+	// and those Done asked p.Read for in vain: if that file could hold what
+	// would make the finding wrong — the route a call has no route for — the
+	// finding is not made, and the line says it was not checked in full. False
+	// for a finding that rests only on what was seen. Without CouldHold any
+	// unseen file holds back every finding.
 	CouldHold func(f arch.Finding, u Unseen) bool
 }
 

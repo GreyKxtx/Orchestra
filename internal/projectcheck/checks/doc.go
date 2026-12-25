@@ -11,20 +11,42 @@
 //     folder in these two is a project of its own ("go", "typescript", or what
 //     the case is about): the check must find something in each of the first
 //     and nothing in each of the second. Every language it reads needs a
-//     finding in one of the first and a file in one of the second; the four
-//     script languages are one. An example must be looked at whole: one that
-//     does not parse, or is mostly in another language, proves nothing and is
-//     refused. A finding about two sides may name both files in its Places.
-//     An example that cannot lie in the repository — a key, a folder Git
-//     leaves out — is made by the check's test with example. Go files must be
-//     formatted, here too. The order of layers is read from .orchestra.yml in
-//     the example.
+//     file in one of the second, and a finding in one of the first; the four
+//     script languages are one. A finding about one side has none in the
+//     languages of the other: there it will do that a finding is kept back
+//     when the file in that language is hidden, see "What is not there". An
+//     example must be looked at whole: one that does not parse, or is mostly in
+//     another language, proves nothing and is refused. An example that cannot
+//     lie in the repository — a key, a folder Git leaves out — is made by the
+//     check's test with example. Go files must be formatted, here too. The
+//     order of layers is read from .orchestra.yml in the example.
 //  4. Try it on real projects, never to be named:
 //     ORCH_TRIAL_DIR=<folder> ORCH_TRIAL_CHECK=<id> go test ./internal/projectcheck/checks -run TestTrial -v
 //     Write what came of it in Trial, and set On when at least half of the
 //     findings were right.
 //
 // When a check comes to find other things than before, raise its Rev.
+//
+// # A finding
+//
+// Places names every file the finding rests on, the one to look at first: the
+// call, and the declaration in another file that makes it wrong. A finding is
+// called fixed when it is not found and all of its files were looked at, so a
+// file left out is one whose half-made edit "fixes" it:
+//
+//	f := rules.FindingOf(sub, call.Path, n, hit)
+//	f.Places = append(f.Places, arch.Place{File: decl.Path, Line: decl.Line})
+//
+// Line 0 is the whole file, and a Place without a file the whole project: for
+// what is missing altogether.
+//
+// Two findings of a file may be alike in all but the line. FindingsOf numbers
+// them, if it gets all hits of a file at once; called for one hit at a time it
+// calls each the first.
+//
+// A finding that is certain in a line that is suspicion by default says so in
+// Fact. Nothing but a reader notices when it does not, except in the two lines
+// the catalogue names as mixed.
 //
 // # Going through a file
 //
@@ -51,16 +73,29 @@
 //	}
 //
 // For Go it is f.Go() and f.Inspect. A Project check looks at its ctx itself.
+// To go over the children of one node, Walk it and return false for each of
+// them. A recursion over the types of go/ast by hand calls File.Checkpoint in
+// every step: the tests do not see one that forgot.
+//
+// Do not recover: the check is left by a panic, and a check that catches it
+// goes on for ever.
+//
+// Let go of the file. The tests see a node that is kept; they do not see a
+// string. A piece of f.Src made without copying keeps the whole file, and
+// n.Content or string(f.Src) cut into parts keep what they were cut from: of
+// what is kept from a large piece, keep strings.Clone.
 //
 // # What is not there
 //
-// A Join may find that something is absent: a call no server has a route for,
+// A Join or a Project check may find that something is absent: a call no server has a route for,
 // a test whose helper compares nothing. In a file nobody could look at — half
 // edited, too large — the missing thing may well be. The run therefore keeps a
 // finding back while an unseen file could hold what it misses, and says that
 // the line was not checked in full, with the files. Which files could is for
 // the check to say, in CouldHold; without it any unseen file keeps back every
-// finding, a broken fixture too, so a check that finds something should say:
+// finding. That is safe, and mute on many a real project: a broken fixture or
+// a large file of data somewhere is enough. So is a CouldHold that always says
+// yes, and no test notices either. So a check that finds something should say:
 //
 //	rules.Join{
 //		Collect: …,
@@ -74,10 +109,25 @@
 //		},
 //	}
 //
-// Done has the same files in p.Unseen, with the reason for each. The test of
-// the examples makes the files of each one unreadable in turn: whatever the
-// check then finds and did not find before is false. So a silent example of a
-// Join should have the thing and what needs it in two files.
+// A Project check has a CouldHold of its own, beside Project. It is told of
+// every file nobody can look at, in whatever language, and its line is called
+// not checked in full only for those in its Langs, for those it asked for
+// itself and for those that kept a finding back.
+//
+// Done and Project have these files in p.Unseen, with the reason for each. What
+// a check reads itself with p.Read comes on top: when it gets no go.mod, there
+// is none, or nobody could read it. It need not tell the two apart. It finds
+// what it would without the file, and the run keeps that back in the second
+// case; "not about this project" is then not believed either. A file it got and
+// could make nothing of — a package.json that is no JSON — only the check
+// knows of: it names it in Outcome.Unseen, and says so in Partial. The graph
+// takes in what it can of a file half edited, and a Project check is not told.
+//
+// The test of the examples makes the files of each one unreadable in turn, and
+// takes them out of the graph. Whatever the check then finds and did not find
+// before is false. Whatever it then no longer finds must be kept back or name
+// the file in its Places. So a silent example should have the thing and what
+// needs it in two files: in one, both are hidden at once.
 //
 // # What may be said
 //
