@@ -162,3 +162,35 @@ func TestOnlyAChangedRowSetsItsProvidersModel(t *testing.T) {
 		t.Fatalf("a changed row did not: %q", got.Providers["openai"].Model)
 	}
 }
+
+// A refused save of the prompt's family takes the override file with it.
+func TestARefusedPromptSaveLeavesTheOverrideAlone(t *testing.T) {
+	c, path := coreWithTiers(t, "focused", "complex", "focused")
+	root := filepath.Dir(path)
+	text, family := "as before", "local"
+	if _, err := c.RuntimeSetSystemPrompt(context.Background(), core.RuntimeSetSystemPromptParams{Content: &text}); err != nil {
+		t.Fatal(err)
+	}
+	override := filepath.Join(root, ".orchestra", "system.txt")
+	before, err := os.ReadFile(override)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Another layer stops loading.
+	local := filepath.Join(root, ".orchestra.local.yml")
+	if err := os.WriteFile(local, []byte("orchestra:\n  default_tier: nowhere\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for name, params := range map[string]core.RuntimeSetSystemPromptParams{
+		"content": {Content: &family, PromptFamily: &family},
+		"clear":   {Clear: true, PromptFamily: &family},
+	} {
+		if _, err := c.RuntimeSetSystemPrompt(context.Background(), params); err == nil {
+			t.Fatalf("%s: saved", name)
+		}
+		after, err := os.ReadFile(override)
+		if err != nil || string(after) != string(before) {
+			t.Fatalf("%s: the override changed to %q (%v)", name, after, err)
+		}
+	}
+}

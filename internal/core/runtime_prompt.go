@@ -30,6 +30,23 @@ func (c *Core) RuntimeSetSystemPrompt(ctx context.Context, params RuntimeSetSyst
 	if c == nil || c.cfg == nil {
 		return nil, protocol.NewError(protocol.ExecFailed, "core is nil", nil)
 	}
+	// The config's part is checked before the override file is touched: a
+	// refused save changes neither.
+	var e *configEdit
+	persisted, family := false, c.cfg.LLM.PromptFamily
+	if params.PromptFamily != nil {
+		var err error
+		if e, err = c.editConfig(ctx); err != nil {
+			return nil, err
+		}
+		defer e.done()
+		family = strings.TrimSpace(*params.PromptFamily)
+		e.cfg.LLM.PromptFamily = family
+		if err := e.check(); err != nil {
+			return nil, protocol.NewError(protocol.ExecFailed, "failed to persist prompt_family: "+err.Error(), nil)
+		}
+	}
+
 	if params.Clear {
 		if err := prompt.WriteSystemOverride(c.workspaceRoot, ""); err != nil {
 			return nil, protocol.NewError(protocol.ExecFailed, "clear system.txt: "+err.Error(), nil)
@@ -40,15 +57,8 @@ func (c *Core) RuntimeSetSystemPrompt(ctx context.Context, params RuntimeSetSyst
 		}
 	}
 
-	persisted, family := false, c.cfg.LLM.PromptFamily
-	if params.PromptFamily != nil {
-		e, err := c.editConfig(ctx)
-		if err != nil {
-			return nil, err
-		}
-		defer e.done()
-		family = strings.TrimSpace(*params.PromptFamily)
-		e.cfg.LLM.PromptFamily = family
+	if e != nil {
+		var err error
 		if persisted, err = e.commit(persistDefaultTrue(params.Persist)); err != nil {
 			return nil, protocol.NewError(protocol.ExecFailed, "failed to persist prompt_family: "+err.Error(), nil)
 		}
