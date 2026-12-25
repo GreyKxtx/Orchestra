@@ -520,6 +520,9 @@ func (s *Store) readHead(path string) ([]byte, error) {
 		return nil, err
 	}
 	abs, _, err := fsutil.ResolveInWorkspace(root, path)
+	if errors.Is(err, fsutil.ErrOutsideWorkspace) {
+		return nil, fsutil.ErrOutsideWorkspace // without the full path, which a client would show
+	}
 	if err != nil {
 		return nil, err
 	}

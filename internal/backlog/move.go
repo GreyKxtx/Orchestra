@@ -158,7 +158,8 @@ func SuggestDir(root string) string {
 // waits its time out first. After it Options.Dir has to answer with the new
 // place, or the copies are taken back (ErrNotSaved). A Move that has waited for
 // another one goes on from where that one has put the tasks: the last choice
-// holds, and the tasks are with it.
+// holds, and the tasks are with it. When Dir cannot answer after save, the tasks
+// stay in both places, and that is ErrLeftBehind too.
 func (s *Store) Move(to string, save func() error) (moved int, err error) {
 	to, err = CheckDir(s.root, to)
 	if err != nil {
@@ -184,9 +185,14 @@ func (s *Store) Move(to string, save func() error) (moved int, err error) {
 		undo()
 		return 0, err
 	}
-	if saved, err := s.folder(); err != nil || saved != target {
+	saved, err := s.folder()
+	if err != nil {
+		// Which folder is the one now cannot be told, so both keep the tasks.
+		return copied, fmt.Errorf("%w, all of them: %w", ErrLeftBehind, err)
+	}
+	if saved != target {
 		undo()
-		return 0, errors.Join(ErrNotSaved, err)
+		return 0, ErrNotSaved
 	}
 	return copied, s.removeOld(from, files)
 }

@@ -763,6 +763,29 @@ func TestStore_Move(t *testing.T) {
 		}
 		holds(t, root, LocalDir, files)
 	})
+	t.Run("saved, and the setting cannot be read", func(t *testing.T) {
+		root, dir, _, files := setup(t)
+		saved, cause := false, errors.New("busy")
+		s := Open(Options{Root: root, Memory: memoryOf(root), Dir: func() (string, error) {
+			if saved {
+				saved = false
+				return "", cause
+			}
+			return dir.now()
+		}})
+		n, err := s.Move("tasks", func() error {
+			saved = true
+			return dir.set("tasks")()
+		})
+		if n != 3 || !errors.Is(err, ErrLeftBehind) || !errors.Is(err, cause) {
+			t.Errorf("Move = %d, %v, want ErrLeftBehind and the cause", n, err)
+		}
+		holds(t, root, LocalDir, files)
+		holds(t, root, "tasks", files)
+		if got := len(list(t, s).Tasks); got != 3 {
+			t.Errorf("%d tasks once the setting can be read", got)
+		}
+	})
 	t.Run("to nowhere", func(t *testing.T) {
 		root, dir, s, files := setup(t)
 		if _, err := s.Move("../x", dir.set("../x")); !errors.Is(err, ErrBadDir) {
@@ -1033,13 +1056,17 @@ func TestStore_NewFileIsNeverEmpty(t *testing.T) {
 	root := project(t, "Orchestra")
 	s := open(root, new(setting))
 	path := filepath.Join(root, filepath.FromSlash(LocalDir), "ORC-1.md")
+	links := 0
 	linkFile = func(from, to string) error {
+		links++
 		if data, err := os.ReadFile(from); err != nil || len(data) == 0 || !missing(root, LocalDir+"/ORC-1.md") {
 			t.Errorf("the name is taken before the file is whole (%v)", err)
 		}
 		return os.Link(from, to)
 	}
-	add(t, s, "one")
+	if add(t, s, "one"); links != 1 {
+		t.Errorf("the new file was put in its place by %d links, want 1", links)
+	}
 	if err := s.create(path, []byte("x"), 0o644); !errors.Is(err, fs.ErrExist) {
 		t.Errorf("over a file that is there: %v", err)
 	}
