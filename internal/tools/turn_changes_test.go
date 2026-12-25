@@ -429,6 +429,59 @@ func TestTurnChanges_TwoChatsInOneFile(t *testing.T) {
 	other.want(`a.txt: "ONE\ntwo\n" > "ONE\ntwo\nother\n"`)
 }
 
+// A command left running writes when it likes, in every turn it lives in.
+func TestTurnChanges_ACommandStillRunning(t *testing.T) {
+	b := newTurnBench(t, applies, map[string]string{"a.txt": "disk\n"})
+	onDisk := func() bool { return b.turn.Changes().CommandsOnDisk }
+	start := func(ctx context.Context) string {
+		t.Helper()
+		got, err := b.r.ExecBashBackground(ctx, helperCommand(t, "wait", ""))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got.BgID
+	}
+	stop := func(id string) {
+		t.Helper()
+		if _, err := b.r.ExecBashKill(b.ctx, ExecBashKillRequest{BgID: id}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	id := start(b.ctx)
+	b.next(true)
+	if !onDisk() {
+		t.Error("a command of the last turn is still running, and this one does not say so")
+	}
+	stop(id)
+	if !onDisk() {
+		t.Error("it ended during the turn: it ran in it all the same")
+	}
+	b.next(true)
+	if onDisk() {
+		t.Error("nothing runs any more")
+	}
+	// Another chat's, that began and ended while this turn went on.
+	turn := b.r.NewTurn(applies)
+	t.Cleanup(turn.Close)
+	stop(start(WithTurn(context.Background(), turn)))
+	if !onDisk() {
+		t.Error("another chat's command ran on the disk during the turn")
+	}
+	b.turn.End()
+	if onDisk() {
+		t.Error("the turn is over")
+	}
+
+	// One in the shadow writes nothing here.
+	b = newTurnBench(t, previews, nil)
+	id = start(b.ctx)
+	b.next(false)
+	if onDisk() {
+		t.Error("a command in the shadow is said to run on the disk")
+	}
+	stop(id)
+}
+
 // The person throws an edit away while the turn runs: it is nowhere, so it is no
 // change. What the turn had written to the disk before stays its own.
 func TestTurnChanges_ADiscardedEditIsNone(t *testing.T) {

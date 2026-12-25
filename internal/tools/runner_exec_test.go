@@ -21,6 +21,8 @@ func TestExecRun_Helper(t *testing.T) {
 		fmt.Print(strings.Repeat("a", 200_000))
 	case "sleep":
 		time.Sleep(500 * time.Millisecond)
+	case "wait":
+		time.Sleep(time.Minute)
 	case "cat-file":
 		// Prints the file ORCHESTRA_EXEC_HELPER_FILE names, relative to the
 		// working directory: what the command sees.

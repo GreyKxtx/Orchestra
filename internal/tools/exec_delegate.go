@@ -22,7 +22,7 @@ func (r *Runner) ExecRun(ctx context.Context, req ExecRunRequest) (*ExecRunRespo
 	if t := r.TurnAt(ctx); r.commandsInShadow(ctx, t) {
 		return r.execInShadow(ctx, t, req)
 	}
-	r.TurnAt(ctx).commandOnDisk()
+	r.TurnAt(ctx).CommandOnDisk()
 	return exec.Run(ctx, r.workspaceRoot, r.execTimeout, r.execOutputLimit, req)
 }
 
@@ -112,7 +112,7 @@ func (r *Runner) ExecBashBackground(ctx context.Context, req ExecRunRequest) (*E
 	if strings.TrimSpace(req.Command) == "" {
 		return nil, protocol.NewError(protocol.InvalidLLMOutput, "command is empty", nil)
 	}
-	root := r.workspaceRoot
+	root, onDisk := r.workspaceRoot, true
 	if t := r.TurnAt(ctx); r.commandsInShadow(ctx, t) {
 		// A background command of a preview runs in the shadow too; what it
 		// writes there is staged by the turn's next foreground command.
@@ -120,9 +120,9 @@ func (r *Runner) ExecBashBackground(ctx context.Context, req ExecRunRequest) (*E
 		if err != nil {
 			return nil, err
 		}
-		root = sh.Root()
+		root, onDisk = sh.Root(), false
 	} else {
-		t.commandOnDisk()
+		t.CommandOnDisk()
 	}
 	absDir := root
 	if w := strings.TrimSpace(req.Workdir); w != "" {
@@ -137,15 +137,13 @@ func (r *Runner) ExecBashBackground(ctx context.Context, req ExecRunRequest) (*E
 			"workdir": req.Workdir,
 		})
 	}
-	if r.bg == nil {
-		r.bg = exec.NewBackgroundRegistry()
-	}
 	return r.bg.SpawnBackground(ctx, exec.BashBackgroundRequest{
 		Command:   req.Command,
 		Args:      req.Args,
 		Workdir:   absDir,
 		TimeoutMS: req.TimeoutMS,
 		Env:       r.CommandEnv(),
+		OnDisk:    onDisk,
 	})
 }
 

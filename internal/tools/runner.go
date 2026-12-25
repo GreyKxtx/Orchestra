@@ -123,7 +123,7 @@ type Runner struct {
 	forceDiagnosticsHook func(content string) []lsp.ToolDiagnostic
 
 	// bg holds all background processes launched via bash run_in_background=true.
-	// Lazily created on first use. Killed on Close().
+	// Killed on Close().
 	bg *exec.BackgroundRegistry
 }
 
@@ -279,6 +279,7 @@ func NewRunner(workspaceRoot string, opts RunnerOptions) (*Runner, error) {
 	r := &Runner{
 		workspaceRoot:           rootAbs,
 		excludeDirs:             exclude,
+		bg:                      exec.NewBackgroundRegistry(),
 		execTimeout:             timeout,
 		execOutputLimit:         limit,
 		execEnvPassthrough:      opts.ExecEnvPassthrough,

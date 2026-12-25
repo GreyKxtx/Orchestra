@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"sync"
+	"time"
 
 	"github.com/orchestra/orchestra/internal/memory"
 	"github.com/orchestra/orchestra/internal/tools/fs"
@@ -33,6 +34,7 @@ type Turn struct {
 	deptLessonWrites       int
 	// What Changes says beside the files.
 	commandsOnDisk, resumed bool
+	began                   time.Time // zero while no turn runs
 }
 
 // TurnOptions says how a turn runs.
@@ -82,6 +84,7 @@ func (r *Runner) NewTurn(opts TurnOptions) *Turn {
 	overlay := fs.NewOverlay(r.workspaceRoot, fs.OverlayOptions{DryRun: opts.DryRun, ASTGate: r.astGate})
 	overlay.RecordFiles(r.excludeDirs)
 	t := newTurn(r, overlay, opts)
+	t.began = time.Now()
 	r.turnsMu.Lock()
 	r.turns[t] = struct{}{}
 	r.turnsMu.Unlock()
@@ -151,7 +154,7 @@ func (t *Turn) Begin(apply bool, sessionID string, cfg memory.Config) {
 	t.sessionID = sessionID
 	t.memoryCfg = cfg
 	t.deptLessonWrites = 0
-	t.commandsOnDisk, t.resumed = false, false
+	t.commandsOnDisk, t.resumed, t.began = false, false, time.Now()
 	t.mu.Unlock()
 	t.overlay.SetCommitsToDisk(apply)
 }
@@ -166,7 +169,7 @@ func (t *Turn) End() {
 	}
 	t.mu.Lock()
 	t.allowExecDespiteDryRun = false
-	t.commandsOnDisk, t.resumed = false, false
+	t.commandsOnDisk, t.resumed, t.began = false, false, time.Time{}
 	t.mu.Unlock()
 	t.overlay.SetCommitsToDisk(false)
 	t.overlay.StopFiles()
@@ -480,7 +483,9 @@ type TurnChanges struct {
 	Files []TurnFile
 	// CommandsOnDisk: something the program cannot look into ran on the
 	// workspace itself — a command, git with the repository's hooks, a tool of an
-	// MCP server — and may have changed files that are not in Files.
+	// MCP server, a hook of the project, a check of a worker's work outside the
+	// shadow — and may have changed files that are not in Files. A command left
+	// running counts in every turn it lives in, whichever chat started it.
 	CommandsOnDisk bool
 	// Resumed: the turn goes on from one its core never finished. What that one
 	// had written to the disk already is not in Files, unless this one changed the
@@ -500,7 +505,8 @@ func (t *Turn) Changes() TurnChanges {
 	files := t.overlay.TurnFiles()
 	t.mu.RLock()
 	defer t.mu.RUnlock()
-	return TurnChanges{Files: files, CommandsOnDisk: t.commandsOnDisk, Resumed: t.resumed}
+	onDisk := t.commandsOnDisk || !t.began.IsZero() && t.r != nil && t.r.bg.RanSince(t.began)
+	return TurnChanges{Files: files, CommandsOnDisk: onDisk, Resumed: t.resumed}
 }
 
 // MarkResumed says that the turn goes on from one its core never finished.
@@ -515,9 +521,9 @@ func (t *Turn) MarkResumed() {
 	t.overlay.ResumeFiles()
 }
 
-// commandOnDisk notes that something is about to run that may change any file
-// of the workspace.
-func (t *Turn) commandOnDisk() {
+// CommandOnDisk notes that something is about to run that may change any file
+// of the workspace: a command, a hook, a check of a worker's work.
+func (t *Turn) CommandOnDisk() {
 	if t == nil {
 		return
 	}

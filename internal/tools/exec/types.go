@@ -34,6 +34,7 @@ type BashBackgroundRequest struct {
 	Workdir   string   // absolute, already resolved
 	TimeoutMS int      // 0 → no extra deadline beyond the registry-wide cap
 	Env       []string // as RunRequest.Env
+	OnDisk    bool     // it runs in the workspace itself, not in a copy
 }
 
 // BashBackgroundResponse describes a freshly-spawned background job.

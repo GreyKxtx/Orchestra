@@ -37,7 +37,7 @@ func (r *Runner) GitCommit(ctx context.Context, req GitCommitRequest) (*GitCommi
 	if err := r.execBlockedInDryRun(ctx, "git commit"); err != nil {
 		return nil, err
 	}
-	r.TurnAt(ctx).commandOnDisk() // the repository's hooks: a formatter before the commit
+	r.TurnAt(ctx).CommandOnDisk() // the repository's hooks: a formatter before the commit
 	return r.gitClient().GitCommit(ctx, req)
 }
 
@@ -54,7 +54,7 @@ func (r *Runner) GitCheckout(ctx context.Context, req GitCheckoutRequest) (*GitC
 	if err := r.execBlockedInDryRun(ctx, "git checkout"); err != nil {
 		return nil, err
 	}
-	r.TurnAt(ctx).commandOnDisk()
+	r.TurnAt(ctx).CommandOnDisk()
 	return r.gitClient().GitCheckout(ctx, req)
 }
 
@@ -62,7 +62,7 @@ func (r *Runner) GitPush(ctx context.Context, req GitPushRequest) (*GitPushRespo
 	if err := r.execBlockedInDryRun(ctx, "git push"); err != nil {
 		return nil, err
 	}
-	r.TurnAt(ctx).commandOnDisk() // the repository's hooks
+	r.TurnAt(ctx).CommandOnDisk() // the repository's hooks
 	return r.gitClient().GitPush(ctx, req)
 }
 

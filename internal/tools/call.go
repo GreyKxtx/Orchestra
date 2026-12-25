@@ -40,7 +40,7 @@ func (r *Runner) callImpl(ctx context.Context, name string, input json.RawMessag
 	// Route mcp:* calls to the registered MCP manager (use original name).
 	if r.mcpCaller != nil && strings.HasPrefix(name, "mcp:") {
 		if ro, ok := r.mcpCaller.(mcpReadOnly); !ok || !ro.ReadOnly(name) {
-			r.TurnAt(ctx).commandOnDisk()
+			r.TurnAt(ctx).CommandOnDisk()
 		}
 		return r.mcpCaller.Call(ctx, name, input)
 	}
