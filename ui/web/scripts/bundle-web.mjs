@@ -78,6 +78,7 @@ const order = [
   // open is mounted at once.
   [webDir, "71-map-model.js"],
   [webDir, "72-map-view.js"],
+  [webDir, "73-map-under.js"],
   [webDir, "69-graph-check.js"],
   [webDir, "70-graph.js"],
   [webDir, "75-turn-rail.js"],

@@ -252,21 +252,24 @@
     // ---- the line between two panes ----------------------------------------------
 
     /**
-     * Make `node` the separator that sets one pane's width: dragged, moved with
-     * the arrows, put back by a double click. Widths are the page's own pixels;
-     * a pointer is read in window pixels, which the page's zoom sets apart.
+     * Make `node` the separator that sets one pane's width, or its height with
+     * axis "y": dragged, moved with the arrows, put back by a double click.
+     * Sizes are the page's own pixels; a pointer is read in window pixels, which
+     * the page's zoom sets apart.
      * `refresh` is for when the width or its limits changed some other way.
      * @param {any} node
-     * @param {{side: 1 | -1, get: () => number, range: () => {min: number, max: number},
+     * @param {{side: 1 | -1, axis?: "x" | "y", get: () => number, range: () => {min: number, max: number},
      *   set: (px: number) => void, reset: () => void, hold?: (on: boolean) => void}} o
-     *   side: 1 when the pane is on the left of its line, -1 when on the right;
+     *   side: 1 when the pane is before its line (left, over), -1 when after it;
      *   hold: a drag begins, and ends; a press that never moved is neither.
      */
     function grip(node, o) {
-      /** @type {{x: number, width: number, moved: boolean} | null} */
+      /** @type {{at: number, size: number, moved: boolean} | null} */
       let from = null;
+      const upright = o.axis !== "y";
+      const along = (ev) => (upright ? ev.clientX : ev.clientY);
       node.setAttribute("role", "separator");
-      node.setAttribute("aria-orientation", "vertical");
+      node.setAttribute("aria-orientation", upright ? "vertical" : "horizontal");
       node.tabIndex = 0;
 
       function refresh() {
@@ -283,7 +286,7 @@
       function hold(on) {
         node.dataset.dragging = String(on);
         // The pointer owns the window meanwhile, or text is selected on the way.
-        document.body.dataset.gripDrag = String(on);
+        document.body.dataset.gripDrag = on && !upright ? "y" : String(on);
         o.hold?.(on);
       }
       function end() {
@@ -294,7 +297,7 @@
 
       node.addEventListener("pointerdown", (ev) => {
         if (ev.button || from) return;
-        from = { x: ev.clientX, width: o.get(), moved: false };
+        from = { at: along(ev), size: o.get(), moved: false };
         // The drag goes on over the panes, and over the browser's page.
         try {
           node.setPointerCapture?.(ev.pointerId);
@@ -303,12 +306,12 @@
         }
       });
       node.addEventListener("pointermove", (ev) => {
-        if (!from || (!from.moved && ev.clientX === from.x)) return;
+        if (!from || (!from.moved && along(ev) === from.at)) return;
         if (!from.moved) {
           from.moved = true;
           hold(true);
         }
-        set(from.width + (o.side * (ev.clientX - from.x)) / rootZoom());
+        set(from.size + (o.side * (along(ev) - from.at)) / rootZoom());
       });
       for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) node.addEventListener(type, end);
       node.addEventListener("dblclick", () => {
@@ -317,8 +320,8 @@
       });
       node.addEventListener("keydown", (ev) => {
         const to = {
-          ArrowLeft: () => o.get() - 16 * o.side,
-          ArrowRight: () => o.get() + 16 * o.side,
+          [upright ? "ArrowLeft" : "ArrowUp"]: () => o.get() - 16 * o.side,
+          [upright ? "ArrowRight" : "ArrowDown"]: () => o.get() + 16 * o.side,
           Home: () => o.range().min,
           End: () => o.range().max,
         }[ev.key];
@@ -354,7 +357,59 @@
       );
     }
 
-    return { MODAL, el, popup, closeIn, toast, grip, list, popupRects: () => browserPopupRects() };
+    /** What a node was last drawn from: what is gone from it is taken off. */
+    const drawn = new WeakMap();
+
+    /**
+     * Show a small tree told as data: `list` all the way down, so a view that is
+     * said anew after every answer keeps its nodes, the focus and the scrolling.
+     *   tag, cls     "div" and none, unless said
+     *   key          needed where like nodes may come, go or change places
+     *   text | kids  one or the other; text is never markup
+     *   attrs        null or false takes the attribute off, true leaves it empty
+     *   vars         CSS properties: the page's policy lets no style attribute in
+     *   on           what a press does
+     *   icon         a name of icons.js, in place of text
+     *   fill, of     fill(node) writes what is inside, again only when `of` changes
+     * A list may hold nothings: they are left out.
+     * @param {any} host @param {any[]} specs
+     */
+    function draw(host, specs) {
+      const seen = new Map();
+      const keyOf = (s) => {
+        // By what it is and not by a class that comes with a state.
+        const base = s.key ?? (s.tag || "div") + "." + String(s.cls || "").split(" ")[0];
+        const n = seen.get(base) || 0;
+        seen.set(base, n + 1);
+        return n ? base + "#" + n : base;
+      };
+      list(host, specs.filter(Boolean).map((s) => ({ s, key: keyOf(s) })), (x) => x.key, ({ s }) => {
+        const node = s.svg ? document.createElementNS("http://www.w3.org/2000/svg", s.tag) : document.createElement(s.tag || "div");
+        if (s.tag === "button") node.type = "button";
+        node.addEventListener("click", (ev) => drawn.get(node)?.on?.(ev));
+        return node;
+      }, (node, { s }) => {
+        const was = drawn.get(node) || {};
+        drawn.set(node, s);
+        if (was.cls !== s.cls) node.setAttribute("class", s.cls || "");
+        const attrs = s.attrs || {};
+        for (const k of Object.keys({ ...was.attrs, ...attrs })) {
+          const v = attrs[k];
+          if (v === was.attrs?.[k]) continue;
+          if (v === undefined || v === null || v === false) node.removeAttribute(k);
+          else node.setAttribute(k, v === true ? "" : String(v));
+        }
+        for (const k of Object.keys(s.vars || {})) if (was.vars?.[k] !== s.vars[k]) node.style.setProperty(k, String(s.vars[k]));
+        if (s.icon) {
+          if (was.icon !== s.icon) node.innerHTML = orchIconMarkup(s.icon, { size: 14 });
+        } else if (s.fill) {
+          if (was.of !== s.of) s.fill(node);
+        } else if (s.kids) draw(node, s.kids);
+        else if (was.text !== s.text) node.textContent = s.text ?? "";
+      });
+    }
+
+    return { MODAL, el, popup, closeIn, toast, grip, list, draw, popupRects: () => browserPopupRects() };
   })();
 
   // For the tests, as in 65-browser-panel.js.

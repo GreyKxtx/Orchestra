@@ -21,7 +21,7 @@
   // (map.css): a change of the theme needs no redrawing.
 
   /** What a mark says, the strongest last: one place shows one. */
-  const MAP_MARKS = ["seen", "read", "near", "run", "edit", "finding"];
+  const MAP_MARKS = ["seen", "read", "near", "run", "edit", "found", "finding"];
 
   /**
    * @param {any} host
@@ -97,10 +97,11 @@
     let room = { w: 0, h: 0, corner: null };
     const atWhole = () => box.every((x, i) => Math.abs(x - whole[i]) < 2);
 
-    function setBox(next) {
+    /** @param {number[]} next @param {boolean} [homing] on its way to the whole picture */
+    function setBox(next, homing = false) {
       box = next;
       svg.setAttribute("viewBox", box.map(f).join(" "));
-      refit.hidden = atWhole();
+      refit.hidden = homing || atWhole();
       svg.classList.toggle("map-close", box[2] < 330);
     }
 
@@ -114,24 +115,27 @@
       let began = 0;
       const go = (now) => {
         began ||= now;
-        const t = Math.min(1, (now - began) / 200);
+        const t = Math.min(1, (now - began) / 250); // as long as the circles take (map.css)
         const k = 1 - Math.pow(1 - t, 3);
-        setBox(from.map((x, i) => x + (whole[i] - x) * k));
+        setBox(from.map((x, i) => x + (whole[i] - x) * k), true);
         if (t < 1) gliding = requestAnimationFrame(go);
       };
       gliding = requestAnimationFrame(go);
     }
 
-    /** Measure the room; a picture that was seen whole stays whole. */
-    function settle() {
+    /**
+     * Measure the room; a picture that was seen whole stays whole. `going`: to
+     * another place, and fit() takes the view there with the circles, in one move.
+     */
+    function settle(going = false) {
       const r = svg.getBoundingClientRect();
       const c = o.corner?.();
       const k = c && !c.hidden ? c.getBoundingClientRect() : null;
       room = { w: r.width, h: r.height, corner: k && k.width ? { w: k.right - r.left, h: r.bottom - k.top } : null };
       const stood = atWhole();
       whole = MapModel.fitBox(layout, room.w, room.h, room.corner);
-      if (stood) setBox(whole.slice());
-      else refit.hidden = atWhole();
+      if (stood && !going) setBox(whole.slice());
+      else refit.hidden = going || atWhole();
     }
     if (typeof ResizeObserver === "function") new ResizeObserver(() => layout && settle()).observe(svg);
 
@@ -337,7 +341,7 @@
       circleOf = new Map(next.circles.map((c) => [keyOf(c), c]));
       svg.setAttribute("aria-label", next.at ? i18n("map.at", { name: next.at === "." ? o.rootName() : next.at }) : i18n("map.title"));
       svg.classList.toggle("map-place", Boolean(next.at));
-      settle();
+      settle(moved && Boolean(before));
       if (moved) fit(Boolean(before));
 
       UI.list(rings, next.rings.map((r, i) => ({ r, i })), (x) => x.i, () => make("circle", ""), (node, x) => node.setAttribute("r", f(x.r)));
