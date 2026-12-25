@@ -209,6 +209,23 @@ func TestConfigStaysALeaf(t *testing.T) {
 	}
 }
 
+// TestBacklogStaysALeaf: the core, the agent's tool and the clients' tests all
+// read a project's list of work, and its text may be somebody else's. The
+// package reads and edits those files and knows nothing that could act on them.
+func TestBacklogStaysALeaf(t *testing.T) {
+	root := repoRoot(t)
+	allowed := map[string]bool{
+		modulePath + "/internal/backlog":      true,
+		modulePath + "/internal/promptbudget": true, // what a text costs in a request
+		modulePath + "/patch/fsutil":          true,
+	}
+	for _, dep := range listDeps(t, root, "./internal/backlog") {
+		if strings.HasPrefix(dep, modulePath+"/") && !allowed[dep] {
+			t.Errorf("internal/backlog links %s", dep)
+		}
+	}
+}
+
 // TestContractDoesNotRunTools keeps the contract layer to reading and checking
 // artifacts. Running an external linter over them (spectral) is the agent's
 // business: internal/agent/contract_spectral.go.
