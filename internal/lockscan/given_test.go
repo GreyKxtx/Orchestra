@@ -125,6 +125,9 @@ func TestJoin_WorkGrowsWithTheFile(t *testing.T) {
 			return locks + repeat(n, "var x# sync.Mutex\n") + "func f() {\n" + thirty + repeat(n, "x#.Lock()\nx#.Unlock()\n") + "}\nfunc g() {\n" +
 				repeat(n, "x#.Lock()\nh0.Lock()\nh1.Lock()\nh1.Unlock()\nh0.Unlock()\nx#.Unlock()\n") + "}\n"
 		},
+		"functions that give a lock": func(n int) string {
+			return "var m sync.Mutex\nfunc g(m *sync.Mutex) { m.Unlock() }\n" + repeat(n, "func f#() {\nm.Lock()\ng(&m)\n}\n")
+		},
 		"locks that are given": func(n int) string {
 			return repeat(n, "var x# sync.Mutex\n") + "func f() {\n" + repeat(n, "x#.Lock()\ng(&x#)\n") + "}\nfunc g(m *sync.Mutex) { m.Unlock() }\n"
 		},

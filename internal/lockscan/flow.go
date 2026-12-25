@@ -500,6 +500,7 @@ func (c *collector) function(d *ast.FuncDecl) {
 		fn.result = c.typ(r.List[0].Type, "")
 	}
 	w := &whole{locked: map[string]bool{}}
+	from := len(c.facts.given)
 	at := c.body(fn, d.Type, d.Body, w)
 	for i, l := range c.loose {
 		c.steps++
@@ -512,7 +513,12 @@ func (c *collector) function(d *ast.FuncDecl) {
 			c.facts.kept = append(c.facts.kept, k)
 		}
 	}
-	c.facts.given = slices.DeleteFunc(c.facts.given, func(g giving) bool { return g.declared == at && !w.locked[g.instance] })
+	// Only the locks it takes itself matter.
+	own := slices.DeleteFunc(c.facts.given[from:], func(g giving) bool {
+		c.steps++
+		return !w.locked[g.instance]
+	})
+	c.facts.given = c.facts.given[:from+len(own)]
 }
 
 // body goes through a function, with a name or without, and gives its number.
