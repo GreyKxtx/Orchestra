@@ -21,10 +21,13 @@
 }
 .sg [hidden], .sg[hidden] { display: none; }
 #composer-wrap[data-stages] > .sg:not([hidden]) ~ #composer { border-top-left-radius: 0; border-top-right-radius: 0; }
-/* Where the typing goes: one line round the strip and the field, not a line
-   round the field that cuts it off. */
-#composer-wrap[data-stages]:has(> #composer:focus-within) > .sg { border-color: var(--ring); }
-#composer-wrap[data-stages]:has(> .sg:not([hidden])) #composer:focus-within { border-top-color: var(--border); }
+/* One line round the strip and the field, a little brighter where the typing
+   goes, and never a line between them that is stronger than the rest: the
+   colour here is the stage's. */
+#composer-wrap[data-stages] > .sg { border-color: var(--input); }
+#composer-wrap[data-stages]:has(> #composer:focus-within) > .sg { border-color: var(--border-hover); }
+#composer-wrap[data-stages] > .sg:not([hidden]) ~ #composer { border-top-color: var(--border); }
+#composer-wrap[data-stages] > .sg:not([hidden]) ~ #composer:focus-within { border-color: var(--border) var(--border-hover) var(--border-hover); }
 
 /* The quiet line where a turn broke off; it opens to the core's words. */
 .broken-off { max-width: 100%; }

@@ -182,6 +182,28 @@ test("a question says which helper asks it", async () => {
   assert.equal(c.root.querySelector(".sg-q").textContent, "Which?", "its name is said twice");
 });
 
+test("a question that waits for an answer is not said to run", async () => {
+  for (const [tool, kind] of [["question", ""], ["plan_exit", "plan"]]) {
+    const c = await page();
+    await c.turn();
+    c.b.deliver(agentEvent("s-1", { type: "tool_call_start", tool_call_id: "t1", tool_call_name: tool, step: 1 }));
+    c.b.deliver(agentEvent("s-1", { type: "tool_call_delta", tool_call_id: "t1", tool_call_index: 0, args_delta: "{}" }));
+    await settled();
+    const word = () => c.b.elementById("messages").querySelectorAll(".tool-block").pop().querySelector(".tool-sub").textContent;
+    assert.equal(word(), "running", tool);
+    // A subagent's question is not the turn's own call.
+    c.ask("q-0", { agent: "backend", task_id: "k1", ...question(["A"]) }, "question/ask");
+    await settled();
+    assert.equal(word(), "running", tool);
+    c.read();
+    c.doc.activeElement.dispatchEvent({ type: "keydown", key: "1" });
+    await settled();
+    c.ask("q-1", { kind, ...question(["A", "B"]) }, "question/ask");
+    await settled();
+    assert.equal(word(), "waits for your answer", tool);
+  }
+});
+
 test("a command that waits for a yes is not said to run", async () => {
   const c = await page();
   await c.turn();

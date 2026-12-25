@@ -146,6 +146,7 @@
     hideOverlay();
     askState = { askId, kind: kind === "plan" ? "plan" : "question", asker, questions, index: 0, answers: [], since: Date.now() };
     renderQuestionStep();
+    sayWhatWaits();
   }
 
   function renderQuestionStep() {

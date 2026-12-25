@@ -572,6 +572,7 @@
       "feed.latest": "To the latest",
       "tool.running": "running",
       "tool.waits": "waits for your yes",
+      "tool.waits_answer": "waits for your answer",
       "think.label": "Think",
       "diff.no_changes": "No line changes detected",
       "diff.unavailable": "Diff preview unavailable",
@@ -2068,6 +2069,7 @@
       "feed.latest": "К последнему",
       "tool.running": "выполняется",
       "tool.waits": "ждёт разрешения",
+      "tool.waits_answer": "ждёт ответа",
       "think.label": "Мысли",
       "diff.no_changes": "Изменений в строках нет",
       "diff.unavailable": "Показать изменения не удалось",
@@ -8978,6 +8980,7 @@
     hideOverlay();
     askState = { askId, kind: kind === "plan" ? "plan" : "question", asker, questions, index: 0, answers: [], since: Date.now() };
     renderQuestionStep();
+    sayWhatWaits();
   }
 
   function renderQuestionStep() {
@@ -10158,7 +10161,7 @@
     // A call that did not work says so in a word; colour alone is not read by
     // everyone.
     if (sub) {
-      const word = running ? (block === callThatWaits() ? "waits" : "running") : refusedByPerson(content) ? "refused" : outcome === "failed" || outcome === "skipped" ? outcome : "";
+      const word = running ? (block === callThatWaits() ? wordOfWaiting() : "running") : refusedByPerson(content) ? "refused" : outcome === "failed" || outcome === "skipped" ? outcome : "";
       sub.textContent = word ? i18n(`tool.${word}`) : "";
     }
     if (statsEl && filePath && isMutatingToolBlock(block)) {
@@ -10169,20 +10172,24 @@
     }
   }
 
-  /** The turn's own call that waits for the person's yes: it does not run yet. */
+  /** The turn's own call that waits for the person: it does not run. */
   function callThatWaits() {
-    const asked = askState?.kind === "permission" ? askState.request : null;
-    if (!asked || asked.agent || asked.task_id) return null;
-    const name = toolDisplayName(asked.tool || "");
+    const asker = askState?.kind === "permission" ? askState.request : askState?.asker;
+    if (!askState || asker?.agent || asker?.task_id) return null;
+    const tool = askState.kind === "permission" ? asker?.tool : askState.kind === "plan" ? "plan_exit" : "question";
+    const name = toolDisplayName(tool || "");
     return Array.from(toolBlocks.values()).filter((b) => b.classList?.contains("running") && b.querySelector(".tr-name")?.textContent === name).pop() || null;
   }
+
+  /** What the person is to give it. */
+  const wordOfWaiting = () => (askState?.kind === "permission" ? "waits" : "waits_answer");
 
   /** A question came or went: the rows of the calls that have no answer say which. */
   function sayWhatWaits() {
     const waits = callThatWaits();
     for (const block of toolBlocks.values()) {
       const sub = block.classList?.contains("running") ? block.querySelector(".tool-sub") : null;
-      if (sub) sub.textContent = i18n(block === waits ? "tool.waits" : "tool.running");
+      if (sub) sub.textContent = i18n(`tool.${block === waits ? wordOfWaiting() : "running"}`);
     }
   }
 
