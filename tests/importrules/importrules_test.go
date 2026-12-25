@@ -250,3 +250,17 @@ func TestExamplesAreAssetsOnly(t *testing.T) {
 		}
 	}
 }
+
+// TestProjectDocStaysALeaf keeps the project document below everything that
+// reads it (memory, the core, the tools, init): it needs only the file helpers.
+func TestProjectDocStaysALeaf(t *testing.T) {
+	root := repoRoot(t)
+	for _, e := range listPackages(t, root, "./internal/projectdoc") {
+		for _, imp := range e.Imports {
+			std := !strings.Contains(strings.SplitN(imp, "/", 2)[0], ".")
+			if !std && imp != modulePath+"/patch/fsutil" {
+				t.Errorf("%s must not import %s", e.ImportPath, imp)
+			}
+		}
+	}
+}
