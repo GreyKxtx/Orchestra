@@ -6,6 +6,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/orchestra/orchestra/internal/permission"
 	"github.com/orchestra/orchestra/llm"
 )
 
@@ -15,6 +16,7 @@ type runningAgency struct {
 	mu      sync.Mutex
 	waited  []string
 	tainted TaintSource
+	patient bool // the last wait leaves the person's time out
 }
 
 func (r *runningAgency) Board() []TaskBoardEntry {
@@ -23,7 +25,8 @@ func (r *runningAgency) Board() []TaskBoardEntry {
 	return []TaskBoardEntry{{TaskID: "task_7", Agent: "worker", Status: "running", Goal: "edit a.go", Finished: len(r.waited) > 0}}
 }
 
-func (r *runningAgency) WaitMany(_ context.Context, ids []string, _ int) (*WaitManyResult, error) {
+func (r *runningAgency) WaitMany(ctx context.Context, ids []string, _ int) (*WaitManyResult, error) {
+	r.patient = permission.Patient(ctx)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.waited = append(r.waited, ids...)
@@ -47,6 +50,9 @@ func TestFinalWaitsForRunningTasks(t *testing.T) {
 	}
 	if len(runner.waited) != 1 || runner.waited[0] != "task_7" {
 		t.Fatalf("the second final must make the runtime wait, waited=%v", runner.waited)
+	}
+	if !runner.patient {
+		t.Fatal("a task that waits for the person would be cancelled for it")
 	}
 	if !strings.Contains(llmClient.notes[1], "WORKER-RESULT") {
 		t.Fatalf("the collected results go back to the model: %q", llmClient.notes[1])

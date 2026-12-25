@@ -290,7 +290,8 @@ func (s *Server) Notify(method string, params any) error {
 }
 
 // Request sends a server-initiated JSON-RPC request and waits for the client's response.
-// Safe to call concurrently with Serve.
+// Safe to call concurrently with Serve. When ctx ends first, the client is told
+// with $/cancelRequest, as a client tells the server.
 func (s *Server) Request(ctx context.Context, method string, params any, result any) error {
 	if s == nil {
 		return fmt.Errorf("jsonrpc: server is nil")
@@ -332,7 +333,15 @@ func (s *Server) Request(ctx context.Context, method string, params any, result 
 
 	select {
 	case <-ctx.Done():
-		removePending()
+		s.pMu.Lock()
+		_, open := s.pending[id]
+		delete(s.pending, id)
+		s.pMu.Unlock()
+		if open {
+			// The client may be showing it to the person: say that nobody waits
+			// for the answer. Best effort, as Client.Call's.
+			_ = s.Notify("$/cancelRequest", map[string]any{"id": id})
+		}
 		return ctx.Err()
 	case r := <-ch:
 		if r.err != nil {

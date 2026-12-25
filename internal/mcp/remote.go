@@ -5,11 +5,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"os"
 	"path"
+	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
@@ -270,7 +274,7 @@ func (c *RemoteClient) CallRich(ctx context.Context, toolName string, arguments 
 		c.mu.Lock()
 		c.lastErr = err.Error()
 		c.mu.Unlock()
-		return "", nil, serverSaid(err)
+		return "", nil, c.serverSaid(err)
 	}
 
 	var out strings.Builder
@@ -346,14 +350,92 @@ func toolNameAllowed(allowed []string, name string) bool {
 	return false
 }
 
-// serverSaid tells an error the server answered with, whose message is its own
-// text, from one of the connection.
-func serverSaid(err error) error {
-	var answer *jsonrpc.Error
-	if errors.As(err, &answer) {
-		return &toolspec.ForeignError{Err: err}
+// serverSaid tells an error of the connection from one that has the server's
+// text. The SDK does not: it answers for a refused connection or a busy gateway
+// with its own errors in the type of the server's (rejected by transport), and
+// quotes earlier errors, a redirect's address or a session id in its text. So
+// what is recognised as the connection's is said again in our words, and all
+// else is the server's.
+func (c *RemoteClient) serverSaid(err error) error {
+	if text := connectionError(err); text != "" {
+		return fmt.Errorf("mcp server %q %s", c.name, text)
 	}
-	return err
+	// The caller's own stop: errors.Is must find it.
+	for _, stop := range []error{context.Canceled, context.DeadlineExceeded} {
+		if errors.Is(err, stop) && !answered(err) {
+			return fmt.Errorf("mcp server %q: %w", c.name, stop)
+		}
+	}
+	return &toolspec.ForeignError{Err: err}
+}
+
+// connectionError says what is wrong with the connection, or "" when err may be
+// something else. Nothing of err's text is in it.
+func connectionError(err error) string {
+	if answered(err) {
+		return ""
+	}
+	var dns *net.DNSError
+	var op *net.OpError
+	var timeout net.Error
+	switch {
+	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+		return ""
+	case errors.As(err, &timeout) && timeout.Timeout():
+		return "could not be reached: timed out"
+	case errors.As(err, &dns):
+		return "could not be reached: its address was not found"
+	case errors.As(err, &op):
+		if errors.Is(err, syscall.ECONNREFUSED) || op.Op == "dial" {
+			return "could not be reached: no connection"
+		}
+		return "closed the connection"
+	case errors.Is(err, mcpsdk.ErrSessionMissing):
+		return "no longer knows this session"
+	case errors.Is(err, mcpsdk.ErrConnectionClosed), errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF):
+		return "closed the connection"
+	}
+	// The SDK ends such an error with the status's standard text.
+	for code := 400; code < 600; code++ {
+		if text := http.StatusText(code); text != "" && strings.HasSuffix(err.Error(), ": "+text) {
+			return fmt.Sprintf("answered %d %s", code, text)
+		}
+	}
+	if rejected := (*jsonrpc.Error)(nil); errors.As(err, &rejected) && rejected.Code == codeRejected {
+		return "could not be asked: the connection or the sign-in failed"
+	}
+	return ""
+}
+
+// The codes of the SDK's own errors, which it keeps internal: the client is
+// closing, the server is closing, and the transport did not deliver.
+const (
+	codeClientClosing = -32003
+	codeServerClosing = -32004
+	codeRejected      = -32005
+)
+
+// answered reports whether err has an error the server answered with: one in the
+// protocol's type that is none of the SDK's own. A server that sends the same
+// code has its own text there.
+func answered(err error) bool {
+	switch e := err.(type) {
+	case nil:
+		return false
+	case *jsonrpc.Error:
+		switch {
+		case e.Code == codeClientClosing && e.Message == "client is closing",
+			e.Code == codeServerClosing && e.Message == "server is closing",
+			e.Code == codeRejected && e.Message == "rejected by transport":
+			return false
+		}
+		return true
+	case interface{ Unwrap() error }:
+		return answered(e.Unwrap())
+	case interface{ Unwrap() []error }:
+		return slices.ContainsFunc(e.Unwrap(), answered)
+	}
+	return false
 }
 
 // ListResources implements resourceServer over Streamable HTTP. A server that
@@ -365,7 +447,7 @@ func (c *RemoteClient) ListResources(ctx context.Context) ([]MCPResource, error)
 		if isMethodNotFound(err) {
 			return nil, nil
 		}
-		return nil, serverSaid(err)
+		return nil, c.serverSaid(err)
 	}
 	out := make([]MCPResource, 0, len(res.Resources))
 	for _, r := range res.Resources {
@@ -386,7 +468,7 @@ func (c *RemoteClient) ListResources(ctx context.Context) ([]MCPResource, error)
 func (c *RemoteClient) ReadResource(ctx context.Context, uri string) (string, error) {
 	res, err := c.session.ReadResource(ctx, &mcpsdk.ReadResourceParams{URI: uri})
 	if err != nil {
-		return "", serverSaid(err)
+		return "", c.serverSaid(err)
 	}
 	var b strings.Builder
 	binary := 0

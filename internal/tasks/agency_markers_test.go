@@ -48,6 +48,41 @@ func TestInbox_OverflowIsReported(t *testing.T) {
 	}
 }
 
+// A note in the inbox says what its sender had read. One that does not, or says
+// it in no word, was not written by the runtime and is not taken for clean.
+func TestInbox_ANoteThatDoesNotSayWhatWasRead(t *testing.T) {
+	r, root := newAgencyRunner(t, &scriptLLM{}, ChildAgentConfig{Agency: agencyOn()})
+	path := filepath.Join(root, ".orchestra", "agency", "inbox", "backend.json")
+	for name, row := range map[string]struct {
+		field   string
+		tainted bool
+	}{
+		"missing": {"", true}, "null": {`,"tainted":null`, true}, "a number": {`,"tainted":7`, true}, "an object": {`,"tainted":{}`, true},
+		"nothing read": {`,"tainted":""`, false}, "a page": {`,"tainted":"webfetch"`, true},
+	} {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(`{"messages":[{"from":"frontend","kind":"note","message":"n","at":""`+row.field+`}]}`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		// What a later note brings is read and written back with it.
+		if err := r.appendInbox("backend", agent.InboxMessage{From: "qa", Kind: "note", Message: "own"}); err != nil {
+			t.Fatal(err)
+		}
+		notes := r.takeInbox("backend")
+		if len(notes) != 2 {
+			t.Fatalf("%s: %+v", name, notes)
+		}
+		if (notes[0].Tainted != "") != row.tainted || notes[0].Message != "n" {
+			t.Errorf("%s: %+v", name, notes[0])
+		}
+		if notes[1].Tainted != "" {
+			t.Errorf("%s: the runtime's own note: %+v", name, notes[1])
+		}
+	}
+}
+
 // trimThread counts what it drops; the count persists with the thread.
 func TestThread_TrimmedExchangesAreCounted(t *testing.T) {
 	var msgs []llmMessage

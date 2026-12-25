@@ -80,6 +80,7 @@ export type Method = (typeof METHODS)[number];
 
 /** Every notification the core sends. */
 export const NOTIFICATIONS = [
+  "$/cancelRequest",
   "agent/event",
   "exec/output_chunk",
   "workflow/stage_done",

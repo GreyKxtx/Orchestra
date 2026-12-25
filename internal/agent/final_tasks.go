@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/orchestra/orchestra/internal/permission"
 	"github.com/orchestra/orchestra/llm"
 )
 
@@ -81,7 +82,9 @@ func (a *Agent) finalWithRunningTasks(ctx context.Context) (llm.Message, bool) {
 				"Collect them with task_wait{task_ids:[...]} and use their results, or task_cancel the ones you no longer need; then finish.",
 			len(pending), list.String())}, true
 	}
-	out, err := a.handleTaskWaitMany(ctx, ids, a.childTimeoutMS())
+	// What still runs after this wait is cancelled, so a task whose question is
+	// before the person is not hurried.
+	out, err := a.handleTaskWaitMany(permission.WithPatience(ctx), ids, a.childTimeoutMS())
 	body := a.takeIn(untrustedSource("task_wait", out), string(out))
 	if err != nil {
 		body = "error: " + err.Error()

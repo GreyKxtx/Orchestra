@@ -1031,7 +1031,7 @@ func (r *TaskRunner) askAboutCheck(ctx context.Context, cmd, why, kind string) s
 		// The kind is the person's alone, and the call is shown with its source.
 		req.Description += " — " + why
 	}
-	resp, err := asker.RequestPermission(ctx, req)
+	resp, err := permission.StopsClock(asker).RequestPermission(ctx, req)
 	switch {
 	case err != nil:
 		return unanswered + ", and asking failed: " + err.Error()

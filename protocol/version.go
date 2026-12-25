@@ -95,6 +95,8 @@ const (
 	//      permission/request asks what the level leaves to the person with
 	//      kind: "risk", naming the subagent that asks (agent, task_id).
 	//      skill.invoke and workflow.run take access too.
+	//      $/cancelRequest comes from the core too: nobody waits any more for
+	//      the answer to a request it made.
 	ProtocolVersion = 29
 
 	// MinProtocolVersion is the oldest protocol version this core still

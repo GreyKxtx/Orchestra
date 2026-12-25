@@ -26,6 +26,7 @@
   - `tool.call` с `git.commit` принимает `only: true` — в коммит идут только файлы из `add` (см. `tool.call`).
   - `context_estimate`: в `breakdown` вместо `rules` — `project_doc` и `memory`, вместо `conversation` — `files`, `commands`, `web`, `summary` и `messages`. Часть с незнакомым `key` клиент показывает по её `label`.
   - `session.message` принимает `access` — уровень доступа хода: `ask` | `auto` | `full`. То, что уровень оставляет человеку, приходит в `permission/request` с `kind: "risk"`. Без `access` всё как раньше, и такого вопроса не бывает. Уровень действует и на подагентов, скиллы и проверки хода, а `resume` продолжает ход на более строгом из двух уровней — записанном и присланном; без присланного ход с уровнем идёт на `ask`. `apply` и `patch_path` присылает сам запрос с `resume`. Тот же `access` принимают `skill.invoke` и `workflow.run`. `permission/request` называет подагента, который спрашивает: `agent` и `task_id`.
+  - `$/cancelRequest` приходит и от core: на запрос, который он задал клиенту (`permission/request`, `question/ask`, `browser/call`), ответа больше не ждут, и вопрос можно убрать с экрана.
   - `agent/event`: новый тип `tool_call_ready`; поле `target` у него и у `tool_call_completed`; у `tool_call_completed` ещё `exit_code`, `duration_ms`, `attachments`. `exec/output_chunk` называет свой вызов (`tool_call_id`). `session.trajectory` принимает `turn_id`. `attachments.get` отдаёт картинку из `.orchestra/attachments`; снимки браузера теперь сохраняются туда.
 - **v28** (2026-12-22): состояние проекта. `project.check` проверяет проект по графу кода и отвечает итогом по критериям и одним списком находок; `project.accept` помечает находку как задуманную. Модель в проверке не участвует. Клиенту v27 ничего менять не нужно.
 - **v27** (2026-12-22): ответ хода записывает core. До этого в `ui_messages` он клал только сообщение пользователя, а ответ собирал и присылал обратно через `session.ui_sync` тот клиент, который его показывал; закрытое окно или обрыв связи — и ответа в чате нет. Теперь строки ответа появляются в сессии по мере хода, а `session.ui_sync` сливает собственные строки клиента и разговор не меняет, так что клиент v25/v26, присылающий весь чат, ничего не теряет и не удваивает. Новое: событие `turn_started` (`{turn_id, ui_message_index}`), поле `turn_id` у строк `ui_messages`, `running_turn_id` в `session.get`, `turn_paths` в `pending_ops` и `session.get.pending` (какие из ждущих правок сделал сам ход), `session_id` / `turn_id` в `permission/request` и `question/ask`. Всё это — дополнительные поля; клиент, который их не знает, работает как раньше.
@@ -350,6 +351,9 @@ The reference TUI client wires this automatically: cancelling the Go ctx
 passed to `Client.Call` fires `$/cancelRequest` on the wire as the call
 returns `ctx.Err()`. Custom clients should follow the same pattern.
 
+The core sends the same notification about its own requests, see
+[Server-initiated requests](#server-initiated-requests).
+
 Dispatch is asynchronous on the server side specifically so a cancel
 notification arriving mid-call is read and processed without waiting for
 the long-running handler to return. Response order is therefore not
@@ -635,7 +639,7 @@ Response `result` (`wire.InitializeResult`):
   "tools_version": 18,
   "capabilities": {
     "methods": ["$/cancelRequest", "agent.run", "agents.delete", "..."],
-    "notifications": ["agent/event", "exec/output_chunk", "workflow/stage_done", "workflow/stage_start"],
+    "notifications": ["$/cancelRequest", "agent/event", "exec/output_chunk", "workflow/stage_done", "workflow/stage_start"],
     "requests": ["browser/call", "permission/request", "question/ask"]
   },
   "health": {"...": "как core.health"}
@@ -1459,6 +1463,19 @@ Emitted after the stage's child agent has produced output and the runner has dec
 ## Server-initiated requests
 
 Requests where the server initiates and the client must respond. Use JSON-RPC `id` fields to correlate. Server uses `srv-N`-prefixed IDs to avoid collision with client-initiated requests.
+
+When the core stops waiting for an answer — the turn or the subagent that asked
+was stopped or ran out of time — it sends the notification `$/cancelRequest`
+(v29):
+
+```json
+{"jsonrpc": "2.0", "method": "$/cancelRequest", "params": {"id": "srv-7"}}
+```
+
+`params.id` (string) is the `id` of the `permission/request`, `question/ask` or
+`browser/call`. The client takes the question off the screen and does not have to
+answer; an answer sent anyway is ignored. A request that was answered is not
+cancelled. A client that does not know the notification can ignore it.
 
 ### `permission/request`
 

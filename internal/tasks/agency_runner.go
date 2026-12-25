@@ -13,6 +13,7 @@ import (
 
 	"github.com/orchestra/orchestra/internal/agent"
 	"github.com/orchestra/orchestra/internal/config"
+	"github.com/orchestra/orchestra/internal/permission"
 	"github.com/orchestra/orchestra/llm"
 	"github.com/orchestra/orchestra/patch/fsutil"
 	"github.com/orchestra/orchestra/protocol/wire"
@@ -268,10 +269,14 @@ func (r *TaskRunner) waitMany(ctx context.Context, ids []string, timeoutMS int) 
 		return nil, fmt.Errorf("task_ids is empty")
 	}
 	entries := make([]*taskEntry, len(ids))
+	asked := make([]time.Duration, len(ids)) // before this wait
 	for i, id := range ids {
 		entries[i] = r.graph.lookup(strings.TrimSpace(id))
 		if entries[i] == nil {
 			return nil, fmt.Errorf("task %q not found", id)
+		}
+		if c := entries[i].clock; c != nil {
+			asked[i] = c.Asked()
 		}
 	}
 	// One deadline for the whole set. A task still running when it passes is
@@ -288,7 +293,11 @@ func (r *TaskRunner) waitMany(ctx context.Context, ids []string, timeoutMS int) 
 		if !deadline.IsZero() {
 			// At least a millisecond: a task that is already done is
 			// collected even when the deadline has passed.
-			wait = max(int(time.Until(deadline).Milliseconds()), 1)
+			left := time.Until(deadline)
+			if e.clock != nil && permission.Patient(ctx) {
+				left += e.clock.Asked() - asked[i]
+			}
+			wait = max(int(left.Milliseconds()), 1)
 		}
 		res, err := r.wait(ctx, e.id, wait, false)
 		if err != nil {

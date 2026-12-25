@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/orchestra/orchestra/internal/permission"
 	"github.com/orchestra/orchestra/internal/toolspec"
@@ -43,14 +45,55 @@ import (
 type TaintSource string
 
 // UnreadableTaint is the source where a record does not say it.
-const UnreadableTaint TaintSource = "a checkpoint that does not say what was read"
+const UnreadableTaint TaintSource = "a record that does not say what was read"
+
+// MarkedTaint is the source of a history that has marked text and no record of
+// what it is. Not what the mark says: that is the history's word, and it would
+// stand in a question to the person.
+const MarkedTaint TaintSource = "marked text in the turn's earlier history"
+
+// sourceMaxRunes bounds a source where it is shown: enough for a page read three
+// agents down.
+const sourceMaxRunes = 160
+
+// CleanSource is a source as the person and the model are shown it: one line,
+// bounded, with nothing that moves the text around it. Its name can come from a
+// file of the project, a server or a model.
+func CleanSource(source string) string {
+	if source == "" {
+		return ""
+	}
+	var b strings.Builder
+	n, space := 0, false
+	for _, r := range source {
+		if !unicode.IsGraphic(r) || unicode.IsSpace(r) || r == utf8.RuneError {
+			space = n > 0
+			continue
+		}
+		if space {
+			b.WriteByte(' ')
+			n++
+			space = false
+		}
+		if n >= sourceMaxRunes {
+			b.WriteString("…")
+			break
+		}
+		b.WriteRune(r)
+		n++
+	}
+	if n == 0 {
+		return string(UnreadableTaint)
+	}
+	return b.String()
+}
 
 func (s *TaintSource) UnmarshalJSON(raw []byte) error {
 	var source string
 	if string(raw) == "null" || json.Unmarshal(raw, &source) != nil {
 		source = string(UnreadableTaint)
 	}
-	*s = TaintSource(source)
+	*s = TaintSource(CleanSource(source))
 	return nil
 }
 
@@ -100,6 +143,7 @@ type taintState struct {
 // markTainted records that untrusted text from source entered this agent's
 // history. The first source is the one reported.
 func (a *Agent) markTainted(source string) {
+	source = CleanSource(source)
 	a.taint.mu.Lock()
 	first := a.taint.source == ""
 	if first {
@@ -172,13 +216,13 @@ func Spotlight(source, content string) string { return spotlight(source, content
 // marker: an </untrusted in it is defused.
 func spotlight(source, content string) string {
 	content = strings.ReplaceAll(content, "</untrusted", "<\\/untrusted")
-	return untrustedMark + strings.ReplaceAll(source, "\"", "'") + "\">\n" + content + "\n</untrusted>"
+	return untrustedMark + strings.ReplaceAll(CleanSource(source), "\"", "'") + "\">\n" + content + "\n</untrusted>"
 }
 
 const untrustedMark = "<untrusted source=\""
 
-// MarkedSource is the source of the first text marked as untrusted in history,
-// or "".
+// MarkedSource is MarkedTaint for a history with text marked as untrusted, else
+// "".
 func MarkedSource(history []llm.Message) TaintSource {
 	for _, m := range history {
 		texts := []string{m.Content}
@@ -186,12 +230,8 @@ func MarkedSource(history []llm.Message) TaintSource {
 			texts = append(texts, p.Text)
 		}
 		for _, text := range texts {
-			if _, marked, ok := strings.Cut(text, untrustedMark); ok {
-				source, _, _ := strings.Cut(marked, "\"")
-				if source == "" {
-					return UnreadableTaint
-				}
-				return TaintSource(source)
+			if strings.Contains(text, untrustedMark) {
+				return MarkedTaint
 			}
 		}
 	}

@@ -3041,6 +3041,7 @@
     ],
     "min_protocol_version": 25,
     "notifications": [
+      "$/cancelRequest",
       "agent/event",
       "exec/output_chunk",
       "workflow/stage_done",

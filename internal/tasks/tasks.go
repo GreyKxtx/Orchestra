@@ -20,6 +20,7 @@ import (
 	"github.com/orchestra/orchestra/internal/config"
 	"github.com/orchestra/orchestra/internal/contract"
 	"github.com/orchestra/orchestra/internal/orchestrastate"
+	"github.com/orchestra/orchestra/internal/permission"
 	"github.com/orchestra/orchestra/internal/roles"
 	"github.com/orchestra/orchestra/internal/tools"
 	"github.com/orchestra/orchestra/internal/tools/fs"
@@ -293,6 +294,7 @@ type taskEntry struct {
 	fingerprint  string               // role + goal, to spot a task started twice (budget.go)
 	edited       []string             // files a successful worker changed, or a stopped task left changed
 	inbox        []agent.InboxMessage // live notes for the running child
+	clock        *permission.Clock    // what its time limits run on; nil for a task restored finished
 }
 
 // New creates a new TaskRunner.
@@ -432,8 +434,9 @@ func (r *TaskRunner) spawnFrom(ctx context.Context, from agentScope, req agent.S
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	taskCtx, cancel := taskContext(ctx, plan.timeoutMS)
+	taskCtx, clock, cancel := taskContext(ctx, plan.timeoutMS)
 	entry := newTaskEntry(taskID, from, req, extra, plan, cancel, spawned)
+	entry.clock = clock
 	taskCtx = r.attachTask(ctx, taskCtx, entry)
 	conflicts, err := r.register(from, entry, plan)
 	if err != nil {
@@ -571,14 +574,17 @@ func (r *TaskRunner) admitWorker(ctx context.Context, req *agent.SubtaskSpawnReq
 }
 
 // taskContext is the task's context: its parent's, so a turn that ends
-// stops its children, under the timeout when there is one.
-func taskContext(parent context.Context, timeoutMS int) (context.Context, context.CancelCauseFunc) {
+// stops its children, under the timeout when there is one. The timeout is on the
+// task's clock, which stands still while the person is asked for the task.
+func taskContext(parent context.Context, timeoutMS int) (context.Context, *permission.Clock, context.CancelCauseFunc) {
+	ctx, clock := permission.WithClock(parent)
 	if timeoutMS <= 0 {
-		return context.WithCancelCause(parent)
+		ctx, cancel := context.WithCancelCause(ctx)
+		return ctx, clock, cancel
 	}
-	timed, tcancel := context.WithTimeout(parent, time.Duration(timeoutMS)*time.Millisecond)
+	timed, tcancel := clock.WithTimeout(ctx, time.Duration(timeoutMS)*time.Millisecond)
 	cancelable, ccancel := context.WithCancelCause(timed)
-	return cancelable, func(cause error) {
+	return cancelable, clock, func(cause error) {
 		ccancel(cause)
 		tcancel()
 	}
@@ -860,7 +866,7 @@ func (t *childTaint) note(source string) {
 	}
 	t.mu.Lock()
 	if t.source == "" {
-		t.source = source
+		t.source = agent.CleanSource(source)
 	}
 	t.mu.Unlock()
 }
@@ -1354,11 +1360,20 @@ func (r *TaskRunner) wait(ctx context.Context, taskID string, timeoutMS int, giv
 		return nil, fmt.Errorf("task %q not found", taskID)
 	}
 
-	var timeout <-chan time.Time
+	var timeout chan struct{}
 	if timeoutMS > 0 {
-		t := time.NewTimer(time.Duration(timeoutMS) * time.Millisecond)
-		defer t.Stop()
-		timeout = t.C
+		timeout = make(chan struct{})
+		// The wait that is the child's lifetime runs on the child's clock. Poll
+		// comes back in time whatever the child does, unless its caller ends the
+		// child for not being done.
+		after := func(d time.Duration, fire func()) func() {
+			t := time.AfterFunc(d, fire)
+			return func() { t.Stop() }
+		}
+		if entry.clock != nil && (giveUp || permission.Patient(ctx)) {
+			after = entry.clock.After
+		}
+		defer after(time.Duration(timeoutMS)*time.Millisecond, func() { close(timeout) })()
 	}
 
 	select {

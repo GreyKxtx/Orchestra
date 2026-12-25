@@ -812,6 +812,11 @@ func New(llmClient llm.Client, v *schema.Validator, toolRunner *tools.Runner, op
 		return nil, fmt.Errorf("tools runner is nil")
 	}
 	ApplyDefaults(&opts)
+	// Whatever this agent asks the person, a time limit it runs under waits.
+	opts.PermissionRequester = permission.StopsClock(opts.PermissionRequester)
+	if opts.QuestionAsker != nil {
+		opts.QuestionAsker = clockedAsker{opts.QuestionAsker}
+	}
 	ap, _ := llmClient.(ActiveProviderReporter)
 	return &Agent{
 		llm:                  llmClient,
@@ -822,6 +827,6 @@ func New(llmClient llm.Client, v *schema.Validator, toolRunner *tools.Runner, op
 		baseLogger:           opts.AgentLogger,
 		justSwitchedFromPlan: opts.JustSwitchedFromPlan,
 		diags:                guard.NewDiagTracker(),
-		taint:                taintState{source: opts.Tainted},
+		taint:                taintState{source: CleanSource(opts.Tainted)},
 	}, nil
 }

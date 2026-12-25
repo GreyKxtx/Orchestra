@@ -123,8 +123,29 @@ type InboxMessage struct {
 	Message  string `json:"message"`
 	Artifact string `json:"artifact,omitempty"`
 	At       string `json:"at"`
-	// Tainted: the sender had read untrusted text (taint.go).
-	Tainted string `json:"tainted,omitempty"`
+	// Tainted: the sender had read untrusted text (taint.go). Always written: a
+	// note without it is not the runtime's (UnmarshalJSON).
+	Tainted string `json:"tainted"`
+}
+
+// UnmarshalJSON reads a note back from an inbox file. The file is in the
+// project, and anybody may have put a note there: one that does not say what its
+// sender had read counts as untrusted.
+func (m *InboxMessage) UnmarshalJSON(raw []byte) error {
+	type plain InboxMessage
+	var note struct {
+		plain
+		Tainted *TaintSource `json:"tainted"`
+	}
+	if err := json.Unmarshal(raw, &note); err != nil {
+		return err
+	}
+	*m = InboxMessage(note.plain)
+	m.Tainted = string(UnreadableTaint)
+	if note.Tainted != nil { // null leaves it nil too
+		m.Tainted = string(*note.Tainted)
+	}
+	return nil
 }
 
 // InboxOriginRuntime marks a note the runtime wrote, not an agent.
@@ -336,7 +357,9 @@ func (a *Agent) drainAgencyInbox(history []llm.Message) []llm.Message {
 }
 
 // source names a tainted note as untrusted text.
-func (m InboxMessage) source() string { return "a note from " + m.From + " (read " + m.Tainted + ")" }
+func (m InboxMessage) source() string {
+	return CleanSource("a note from " + m.From + " (read " + m.Tainted + ")")
+}
 
 // FitAgentMessages renders as many notes as fit in maxBytes and returns the
 // rest, which the caller delivers later. The block says how many are still
