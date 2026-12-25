@@ -38,10 +38,11 @@
 // nearest and no other folder goes on from it as well: the two are one database.
 //
 // A table is whole only when every change to it that was seen was run in a known
-// order. One that stands anywhere else, or in what may be the way back by its
-// name alone, makes the table partial, and WhyAt says where it is; so does what
-// a dump has beside the migrations. See elsewhere. A script that only drops, and
-// drops every table there is, clears a database and changes nothing in it.
+// order. One that stands anywhere else, or in what may be a way back by its name
+// and has no step beside it that it would undo, makes the table partial, and
+// WhyAt says where it is; so does what a dump has beside the migrations. See
+// elsewhere. A script that only drops, and drops every table there is, clears a
+// database and changes nothing in it.
 //
 // That something is missing is told of a closed database only: its tables come
 // from one kind of source, SQL or Go, which was read whole, and the project
@@ -146,9 +147,9 @@
 //     name after SELECT * is known by the "*" alone.
 //   - Whether a server is old enough for a statement is told by a note, as its
 //     version is not known.
-//   - Where only the name of a file says that it is a way back, an index it makes
-//     again counts as one that may be there: the table may be partial after
-//     DROP INDEX was proposed in such a folder.
+//   - A file that is called a way back and has the number of a step beside it is
+//     taken for one, and so is one of its name in a folder down/. If it is run as
+//     a step of its own, what it changes is not seen.
 //   - PostgreSQL finds a plain name along the search path the connection was
 //     given; a query is only looked up in public.
 package dbschema

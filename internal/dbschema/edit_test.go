@@ -183,15 +183,6 @@ func TestPropose_MigrationMatchesSQLite(t *testing.T) {
 					t.Errorf("SQLite has\n%s\nwant\n%s\nafter %+v", got, want, p.Files)
 				}
 				read := readOne(t, all)
-				if folder == "a word at the end" || folder == "down beside" {
-					// By their names alone these are only likely to be the way
-					// back, so an index that is made in one speaks for one.
-					for i := range read.Tables {
-						if tab := &read.Tables[i]; tab.Why == WhyUnplaced && tab.WhyAt != nil && tab.WhyAt.File == p.Files[1].Path {
-							tab.Whole, tab.Why, tab.WhyAt = true, "", nil
-						}
-					}
-				}
 				if got := shapeOf(t, read.Tables); got != want {
 					t.Errorf("it is read as\n%s\nwant\n%s", got, want)
 				}
@@ -275,6 +266,19 @@ func TestPropose_SecondProposalTakesTheNextNumber(t *testing.T) {
 		}
 		if got := columnsOf(readOne(t, all.after(second)), "users"); got != "id name email years" {
 			t.Errorf("%s: %s", name, got)
+		}
+	}
+}
+
+// The way back makes the index again, and is no sign that there may be one.
+func TestPropose_EditAfterADroppedIndex(t *testing.T) {
+	for name, c := range editFolders {
+		all := c.files.after(proposed(t, c.files, Edit{Kind: EditDropIndex, Table: "posts", Index: "posts_user"}))
+		if got := tablesIn(readOne(t, all)); strings.Contains(got, "?") {
+			t.Errorf("%s: after the first %s", name, got)
+		}
+		if _, err := propose(t, all, Edit{Kind: EditRenameColumn, Table: "posts", Column: "user_id", To: "author_id"}); err != nil {
+			t.Errorf("%s: the second one: %v", name, err)
 		}
 	}
 }

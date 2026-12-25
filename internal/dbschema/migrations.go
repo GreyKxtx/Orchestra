@@ -159,10 +159,11 @@ func migrationFolders(files []*sqlFile, others []string) (folders []migrationFol
 			continue
 		}
 		folder.guess()
+		undoes := folder.undoes()
 		isOne := false
 		for _, m := range folder.files {
 			isOne = isOne || m.way != wayDown && (m.changes || m.why != "")
-			if m.way == wayDown && !marked[m.sqlFile] && (!m.sure || m.byFolder) {
+			if m.way == wayDown && !marked[m.sqlFile] && (!m.sure || m.byFolder) && !undoes(&m) {
 				backs = append(backs, m.sqlFile)
 			} else {
 				m.undone = m.down
@@ -189,6 +190,26 @@ func migrationFolders(files []*sqlFile, others []string) (folders []migrationFol
 		folder.tool = cmp.Or(folder.tool, ToolNumbered)
 		folders = append(folders, *folder)
 	}
+	// migrations/down/add_users.sql beside migrations/0003_add_users.sql.
+	backs = slices.DeleteFunc(backs, func(f *sqlFile) bool {
+		in := folderOf(f.path)
+		if _, ok := readStepName(f.path); ok || !backFolders[strings.ToLower(path.Base(in))] {
+			return false
+		}
+		stem := stemOf(f.path)
+		for i := range folders {
+			if id := folders[i].id; id != folderOf(in) && id != path.Join(folderOf(in), "up") {
+				continue
+			}
+			for k := range folders[i].files {
+				if m := &folders[i].files[k]; m.way == wayUp && !m.guessed && (m.name == stem || stemOf(m.path) == stem) {
+					f.undone = [][2]int{{0, len(f.sql)}}
+					return true
+				}
+			}
+		}
+		return false
+	})
 	byID := map[string]*migrationFolder{}
 	for i := range folders {
 		byID[folders[i].id] = &folders[i]
@@ -235,6 +256,22 @@ func (f *migrationFolder) guess() {
 			}
 			m.version, m.name, m.number = readNumber(strings.TrimSuffix(path.Base(m.path), path.Ext(m.path)))
 		}
+	}
+}
+
+// undoes tells of a file that only its name marks as a way back whether it is
+// one for certain: a step on of the same number stands beside it, or one of the
+// same name when it lies in a folder for them. Without that folder the name
+// alone does not do: 12_add_users_undo may be the step after 11_add_users.
+func (f *migrationFolder) undoes() func(m *migrationFile) bool {
+	numbers, names := map[string]bool{}, map[string]bool{}
+	for i := range f.files {
+		if m := &f.files[i]; m.way == wayUp && !m.guessed {
+			numbers[m.key()], names[m.name] = true, m.name != ""
+		}
+	}
+	return func(m *migrationFile) bool {
+		return m.way == wayDown && (numbers[m.key()] || m.byFolder && names[m.name])
 	}
 }
 
