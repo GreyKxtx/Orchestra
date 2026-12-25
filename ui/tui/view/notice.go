@@ -28,6 +28,8 @@ func LocalizeNotice(msg string) string {
 		return "Лимит шагов хода — отменены незаконченные задачи:" + strings.TrimPrefix(msg, cancelled)
 	case strings.HasPrefix(msg, "mode: "):
 		return "режим: " + strings.TrimPrefix(msg, "mode: ")
+	case strings.HasPrefix(msg, "syntax not checked: "):
+		return "синтаксис не проверен: " + strings.TrimPrefix(msg, "syntax not checked: ")
 	}
 	return LocalizeRetryHint(msg)
 }

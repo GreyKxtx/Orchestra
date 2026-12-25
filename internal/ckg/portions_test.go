@@ -2,6 +2,7 @@ package ckg
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -338,6 +339,20 @@ func TestParseSource_RelationsToRulesAreCounted(t *testing.T) {
 		if f, err := orch.parseSource(ctx, name, []byte(src), nil); err != nil || len(f.edges) == 0 {
 			t.Errorf("%s with another stylesheet: %v", name, err)
 		}
+	}
+}
+
+// What the parser refuses of a page is refused for good, with stylesheets too.
+func TestParseSource_ARefusedScriptOfAPageWithAStylesheet(t *testing.T) {
+	root, _, orch := newIndexedTree(t)
+	writeGoFile(t, root, "a.css", ".x { color: red }\n")
+	page := []byte("<link rel=\"stylesheet\" href=\"a.css\"><p class=\"x\">a</p><script>" + strings.Repeat("\"", 60_000) + "</script>\n")
+	_, err := orch.parseSource(context.Background(), "p.html", page, nil)
+	if !errors.Is(err, treeparse.ErrTooComplex) || !treeparse.Settled(err) || treeparse.InReading(err) {
+		t.Fatalf("got %v", err)
+	}
+	if err := refused.getRead(refusalKey(".html", page)); !treeparse.Settled(err) {
+		t.Errorf("remembered: %v", err)
 	}
 }
 

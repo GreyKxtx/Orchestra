@@ -487,7 +487,7 @@ func noticeOf(content string) (SystemKind, string) {
 	if text == "" || strings.Contains(text, "Model returned an empty response") {
 		return "", ""
 	}
-	for _, housekeeping := range []string{"CONTEXT_PRESSURE", "CONTEXT_COMPACTED", "MAX_STEPS", "контекст переполнен", "the turn was stopped"} {
+	for _, housekeeping := range []string{"CONTEXT_PRESSURE", "CONTEXT_COMPACTED", "MAX_STEPS", "контекст переполнен", "the turn was stopped", "syntax not checked"} {
 		if strings.HasPrefix(text, housekeeping) {
 			return SystemKindInfo, text
 		}

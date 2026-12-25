@@ -252,6 +252,7 @@ func (a *Agent) handleFinalStep(
 	if err != nil {
 		if pe, ok := protocol.AsError(err); ok && (pe.Code == protocol.StaleContent || pe.Code == protocol.AmbiguousMatch) {
 			a.logf("staged-fsapply status=recoverable_error duration_ms=%d err=%v", applyMS, err)
+			unchecked()
 			*history = append(*history, llm.Message{
 				Role:    llm.RoleUser,
 				Content: agentformat.ApplyErrorCompact(err, pe.Code),

@@ -85,9 +85,10 @@ func addRules(ctx context.Context, rules, more []cssRule) ([]cssRule, error) {
 
 // withSheets is err as one that says nothing for good of the page's own text
 // when that was read together with the stylesheets it links: with others the
-// same text may do.
+// same text may do. A script the parser itself refuses has nothing to do with
+// them.
 func withSheets(err error, linked bool) error {
-	if linked && errors.Is(err, treeparse.ErrTooComplex) {
+	if linked && treeparse.InReading(err) && errors.Is(err, treeparse.ErrTooComplex) {
 		return fmt.Errorf("with the stylesheets it links: %v", err)
 	}
 	return err

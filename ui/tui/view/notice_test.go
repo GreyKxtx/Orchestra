@@ -94,7 +94,8 @@ func TestLocalizeNotice(t *testing.T) {
 		"MAX_STEPS - tasks still running were cancelled: task_1": "отменены незаконченные задачи: task_1",
 		"the turn was stopped (the same call failed 6 times); the edits it had made are kept for review": "ход остановлен",
 		"Model returned an empty response. Call a tool.":                                                 "Пустой ответ модели",
-		"something new": "something new",
+		"syntax not checked: a.ts: too deep":                                                             "синтаксис не проверен: a.ts: too deep",
+		"something new":                                                                                  "something new",
 	} {
 		if got := LocalizeNotice(in); !strings.Contains(got, want) {
 			t.Errorf("LocalizeNotice(%q) = %q, want %q in it", in, got, want)
