@@ -105,10 +105,9 @@ func (s *Store) settle() (release func()) {
 	}
 }
 
-const (
-	settleWait  = 2 * time.Second
-	settlePause = 2 * time.Millisecond
-)
+var settleWait = 2 * time.Second
+
+const settlePause = 2 * time.Millisecond
 
 // highest is the largest number the memory knows of: given out here, or that
 // of a task a person has seen. The file may be gone since.

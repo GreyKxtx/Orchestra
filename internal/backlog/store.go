@@ -434,11 +434,6 @@ func (s *Store) read(dir string, e fs.DirEntry) (file, error) {
 	if !IsTaskFileName(e.Name()) || !e.Type().IsRegular() {
 		return file{}, ErrForeign
 	}
-	// Known from the reading of the folder, on Windows at no cost; a file that
-	// has grown since is Parse's to refuse.
-	if st, err := e.Info(); err == nil && st.Size() > MaxFile {
-		return file{}, ErrTooLarge
-	}
 	data, err := s.readFile(filepath.Join(dir, e.Name()))
 	if err != nil {
 		return file{}, err

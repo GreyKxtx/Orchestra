@@ -136,7 +136,7 @@ func TestApply_StateAndBack(t *testing.T) {
 	setToday(t, "2026-12-27")
 	for name, data := range samples(t) {
 		if strings.HasPrefix(name, "log_only") || strings.HasPrefix(name, "bare") {
-			continue
+			continue // one is closed already; the other has no state, and gets a line for it that stays
 		}
 		done, err := Apply(data, Edit{State: ptr(StateDone)})
 		if err != nil {

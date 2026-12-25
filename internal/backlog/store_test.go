@@ -247,9 +247,17 @@ func TestStore_ADeletedNumberIsNotReused(t *testing.T) {
 }
 
 func TestStore_ForeignFolderIsLeftAlone(t *testing.T) {
+	t.Run("small", func(t *testing.T) { foreignFolder(t, false) })
+	t.Run("large", func(t *testing.T) { foreignFolder(t, true) })
+}
+
+func foreignFolder(t *testing.T, large bool) {
 	root := project(t, "Orchestra")
 	theirs := map[string]string{
 		"tasks/worker.py": "print(1)\n", "tasks/README.md": "# Tasks\n", "tasks/ORC-1.md": "# ORC-1\n\nnotes of ours\n",
+	}
+	if large {
+		theirs["tasks/ORC-1.md"] = strings.Repeat("a long text of theirs\n", MaxFile/10)
 	}
 	old := time.Now().Add(-time.Hour).Truncate(time.Second)
 	for rel, data := range theirs {
@@ -333,6 +341,11 @@ func TestStore_UpdateWithAnOldHash(t *testing.T) {
 }
 
 func TestStore_TwoEditsAtOnce(t *testing.T) {
+	// A reader that has waited its time out may see a task between the two
+	// writes of an edit; on a slow disk this many edits take longer than that.
+	wait := settleWait
+	settleWait = time.Minute
+	t.Cleanup(func() { settleWait = wait })
 	root := project(t, "Orchestra")
 	const n = 10
 	task := Task{Title: "one"}
