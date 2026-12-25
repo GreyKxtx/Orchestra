@@ -403,7 +403,7 @@ func TestChatModel_AStrangersProjectGetsNoKey(t *testing.T) {
 // What a turn is sized by and what it starts goes by the chat's model.
 func TestChatModel_TheWindowTheSubagentsAndTheCompaction(t *testing.T) {
 	a, b := newProvider(t, map[string]int{"ma": 131072, "ma-small": 40960}), newProvider(t, map[string]int{"mb": 65536})
-	c, _ := servedCore(t, "", twoProviders(a, b)+"agents:\n  - {name: scribe, system_prompt: write, model: m-scribe}\n", true)
+	c, path := servedCore(t, "", twoProviders(a, b)+"agents:\n  - {name: scribe, system_prompt: write, model: m-scribe}\n", true)
 	waitForWindow(t, c, 131072)
 
 	window := func(s msg) int {
@@ -432,6 +432,29 @@ func TestChatModel_TheWindowTheSubagentsAndTheCompaction(t *testing.T) {
 	} {
 		if got := window(tc.say); got != tc.want {
 			t.Errorf("%s: a window of %d, want %d", name, got, tc.want)
+		}
+	}
+	// The window of a model the project had, or has now, is no limit of a chat's:
+	// neither in this core nor in the next.
+	if err := setModel("", "ma-small")(c); err != nil {
+		t.Fatal(err)
+	}
+	for _, when := range []string{"after a switch", "after a restart"} {
+		if when == "after a restart" {
+			if err := c.Close(); err != nil {
+				t.Fatal(err)
+			}
+			c = reopen(t, filepath.Dir(path))
+			waitForWindow(t, c, 40960)
+		}
+		if got := window(msg{model: word("ma")}); got != 131072 {
+			t.Errorf("%s: the model the project had has a window of %d", when, got)
+		}
+		if got := window(msg{provider: word("lab")}); got != 65536 {
+			t.Errorf("%s: the other provider's model has a window of %d", when, got)
+		}
+		if got := window(msg{model: word("ma-unknown")}); got != 0 {
+			t.Errorf("%s: a model nobody knows has a window of %d", when, got)
 		}
 	}
 	a.chats()
