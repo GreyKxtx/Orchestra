@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -22,6 +23,9 @@ type pressureLLM struct {
 	summaryErr error
 
 	steps, warned, compacted int
+	// delivered: a reply carried count; answered: a summary was asked for
+	// after that, so the prompt is small again.
+	delivered, answered bool
 }
 
 func (l *pressureLLM) Plan(context.Context, string) (string, error) { return "{}", nil }
@@ -30,6 +34,7 @@ func (l *pressureLLM) Complete(_ context.Context, req llm.CompleteRequest) (*llm
 	for _, m := range req.Messages {
 		if m.Role == llm.RoleSystem && strings.Contains(m.Content, "Context Manager") {
 			l.compacted++
+			l.answered = l.delivered
 			return &llm.CompleteResponse{Message: llm.Message{Role: llm.RoleAssistant, Content: l.summary}}, l.summaryErr
 		}
 	}
@@ -40,11 +45,11 @@ func (l *pressureLLM) Complete(_ context.Context, req llm.CompleteRequest) (*llm
 		res.Message.ToolCalls[0].Function.Arguments = llm.ToolArguments(`{"path":"d` + string(rune('0'+l.steps)) + `"}`)
 	}
 	if l.count > 0 {
-		// The count is that of the history the run came with: a compaction
-		// brings it down.
 		count := l.count
-		if l.compacted > 0 {
+		if l.answered {
 			count = 1000
+		} else {
+			l.delivered = true
 		}
 		res.Usage = &llm.TokenUsage{PromptTokens: count, CompletionTokens: 5}
 	}
@@ -127,11 +132,14 @@ func recentHistory() []llm.Message {
 	return append(h, toolStepOf("big-b", 20_000)...)
 }
 
-// The contract of contextTight, over five steps of a turn. With old steps the
-// history is summarised at once, and again at the fifth step, when four new
-// ones have pushed three old ones out of the tail compaction keeps.
+// The contract of contextTight, over five steps of a turn. With old steps and
+// an unknown window the estimate has the history summarised at once, and again
+// at the fifth step, when four new ones have pushed three old ones out of the
+// tail compaction keeps.
 func TestRun_ContextPressureTable(t *testing.T) {
-	const window = 20_000
+	// A window in which the estimate alone does not call the old history
+	// tight, so the count decides.
+	const window = 48_000
 	budget := llm.PromptBudgetTokens(window, 4096)
 	const (
 		absent = 0
@@ -156,9 +164,9 @@ func TestRun_ContextPressureTable(t *testing.T) {
 		{window, absent, "small", 0, 0},
 		{window, near, "small", 1, 0},
 		{window, over, "small", 1, 0},
-		{window, absent, "old", 1, 2},
-		{window, near, "old", 1, 2},
-		{window, over, "old", 1, 2},
+		{window, absent, "old", 0, 0},
+		{window, near, "old", 1, 1},
+		{window, over, "old", 1, 1},
 		{window, absent, "recent", 1, 0},
 		{window, near, "recent", 1, 0},
 		{window, over, "recent", 1, 0},
@@ -172,6 +180,9 @@ func TestRun_ContextPressureTable(t *testing.T) {
 			history := map[string]func() []llm.Message{"small": smallHistory, "old": oldHistory, "recent": recentHistory}[tc.history]()
 			client := &pressureLLM{count: budget * tc.count / 100, summary: "summary placeholder"}
 			pressureRun(t, client, tc.window, history)
+			if tc.count != absent && !client.delivered {
+				t.Fatal("the count never reached the agent")
+			}
 			if client.warned != tc.warn || client.compacted != tc.compact {
 				t.Errorf("warned %d times, compacted %d; want %d and %d", client.warned, client.compacted, tc.warn, tc.compact)
 			}
@@ -226,5 +237,57 @@ func TestSummaryWorthAsking(t *testing.T) {
 	a.compactionStuckAt = 0
 	if !a.worthAsking(100, true) || a.worthAsking(100, false) || !a.worthAsking(compactableMinBytes, false) {
 		t.Error("a little is worth asking for when the pressure is measured, not when estimated")
+	}
+}
+
+// failsOnce is a summariser that breaks the first time it is asked.
+type failsOnce struct {
+	pressureLLM
+	asked int
+}
+
+func (l *failsOnce) Complete(context.Context, llm.CompleteRequest) (*llm.CompleteResponse, error) {
+	l.asked++
+	if l.asked == 1 {
+		return nil, errors.New("summariser broke")
+	}
+	return &llm.CompleteResponse{Message: llm.Message{Role: llm.RoleAssistant, Content: "summary"}}, nil
+}
+
+// Truncation takes away what the failed summary would have replaced: the next
+// one is asked for after as much new material, not never.
+func TestCompact_AsksAgainAfterAFailureAndATruncation(t *testing.T) {
+	runner, err := tools.NewRunner(t.TempDir(), tools.RunnerOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = runner.Close() })
+	v, err := schema.NewValidator()
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := &failsOnce{}
+	a, err := New(client, v, runner, Options{MaxPromptBytes: 50 * 1024, CompactThresholdPct: 60})
+	if err != nil {
+		t.Fatal(err)
+	}
+	loop := a.newTurnLoop(context.Background(), "hello")
+	history := []llm.Message{asked("hello")}
+	for i := range 28 {
+		history = append(history, toolStepOf(fmt.Sprint("old-", i), 2000)...)
+	}
+	var askedAt []int
+	for step := range 8 {
+		before := client.asked
+		if history, err = loop.compact(history); err != nil {
+			t.Fatal(err)
+		}
+		if client.asked > before {
+			askedAt = append(askedAt, step)
+		}
+		history = append(history, toolStepOf(fmt.Sprint("new-", step), 3000)...)
+	}
+	if len(askedAt) < 2 || askedAt[0] != 0 || askedAt[1] < 2 || askedAt[1] > 4 {
+		t.Fatalf("a summary was asked for at steps %v; want the first, then about 8 KB of new material later", askedAt)
 	}
 }

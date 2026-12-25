@@ -352,12 +352,12 @@ func (l *turnLoop) compact(history []llm.Message) ([]llm.Message, error) {
 		}
 		a.logf("compaction failed (non-fatal), continuing with truncation: %v", compactErr)
 		a.compactionStuckAt = max(gain, 1)
-		history = agenthistory.TruncateMessages(history, a.opts.MaxPromptBytes)
+		history = a.truncateHistory(history, a.opts.MaxPromptBytes)
 		l.historyRewritten = true
 	case historyBytes(compacted)*5 >= before*4: // < 20% shrink
 		a.logf("compaction did not converge: %d > %d bytes (>=80%% retained); falling back to truncation", before, historyBytes(compacted))
 		a.compactionStuckAt = max(gain, 1)
-		history = agenthistory.TruncateMessages(history, a.opts.MaxPromptBytes)
+		history = a.truncateHistory(history, a.opts.MaxPromptBytes)
 		// Truncation is not compaction, but it drops entries from the
 		// front just the same: every index into the old array is now wrong.
 		l.historyRewritten = true
@@ -381,7 +381,7 @@ func (l *turnLoop) compact(history []llm.Message) ([]llm.Message, error) {
 // truncate drops history down to MaxPromptBytes where no summary can help.
 func (l *turnLoop) truncate(history []llm.Message) []llm.Message {
 	a := l.a
-	out := agenthistory.TruncateMessages(history, a.opts.MaxPromptBytes)
+	out := a.truncateHistory(history, a.opts.MaxPromptBytes)
 	if historyBytes(out) < historyBytes(history) {
 		l.historyRewritten = true
 		a.emitPromptContextEstimate(l.steps, out)

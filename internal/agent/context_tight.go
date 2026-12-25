@@ -82,6 +82,17 @@ func (a *Agent) shortenable(userQuery string, history []llm.Message) int {
 	return gain
 }
 
+// truncateHistory drops history down to limit. After a summary that did not
+// converge, what is dropped also leaves what the next one has to outgrow: it
+// is asked for again after compactableMinBytes of new material.
+func (a *Agent) truncateHistory(history []llm.Message, limit int) []llm.Message {
+	out := agenthistory.TruncateMessages(history, limit)
+	if dropped := historyBytes(history) - historyBytes(out); dropped > 0 && a.compactionStuckAt > 0 {
+		a.compactionStuckAt = max(a.compactionStuckAt-dropped, 1)
+	}
+	return out
+}
+
 // worthAsking reports whether a summary replacing gain bytes is worth a model
 // call (see contextTight).
 func (a *Agent) worthAsking(gain int, measured bool) bool {
