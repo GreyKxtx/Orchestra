@@ -145,12 +145,19 @@ func tryIf(check, act func() error) error {
 		if err := check(); err != nil {
 			return err
 		}
-		if err = act(); err == nil {
+		err = act()
+		if err == nil {
 			return nil
+		}
+		if f, ok := err.(final); ok {
+			return f.error
 		}
 	}
 	return err
 }
+
+// final is an error of an attempt that another one would not change.
+type final struct{ error }
 
 const (
 	renameAttempts = 5
