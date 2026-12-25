@@ -10,7 +10,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -23,6 +22,7 @@ import (
 
 const (
 	blobsDir = "blobs"
+	gapsDir  = "gaps"
 	logName  = "log.jsonl"
 
 	defaultFileLimit  = 8 << 20
@@ -86,7 +86,7 @@ type Limits struct{ File, Total int64 }
 type Store struct {
 	root string // as given
 	real string // with its links resolved
-	dir  string // .orchestra/turns
+	dir  string // .orchestra/turns under real
 	lim  Limits
 
 	mu       sync.Mutex
@@ -98,6 +98,8 @@ type Store struct {
 	// beforeReplace is called before each file Restore and Undo write; an
 	// error stops them there. For tests.
 	beforeReplace func(path string) error
+	// afterRead is called between the two looks of readStill. For tests.
+	afterRead func()
 }
 
 // errNoJournal: nothing was ever recorded in this project.
@@ -123,14 +125,14 @@ func Open(root string, lim Limits) (*Store, error) {
 	if lim.Total <= 0 {
 		lim.Total = defaultTotalLimit
 	}
-	s := &Store{root: abs, real: real, dir: filepath.Join(abs, ".orchestra", "turns"), lim: lim, sessions: map[string]*chatLog{}}
+	s := &Store{root: abs, real: real, dir: filepath.Join(real, ".orchestra", "turns"), lim: lim, sessions: map[string]*chatLog{}}
 	defer s.enter(false)()
 	if s.locked != nil {
 		// No journal yet, or one that cannot be used: each call says so itself,
 		// and the project opens all the same.
 		return s, nil
 	}
-	if entries, err := s.blobEntries(); err == nil {
+	if entries, err := s.ownEntries(blobsDir, bodyName); err == nil {
 		for _, e := range entries {
 			if fi, err := e.Info(); err == nil {
 				s.total += fi.Size()
@@ -166,34 +168,37 @@ func (s *Store) enter(write bool) (leave func()) {
 }
 
 func (s *Store) lockProject(write bool) (func(), error) {
-	path := filepath.Join(s.dir, ".lock")
+	if _, err := s.own(ownDir); err != nil {
+		return nil, err
+	}
 	if !write {
-		if _, err := os.Stat(s.dir); errors.Is(err, fs.ErrNotExist) {
+		if _, err := os.Lstat(s.dir); isAbsent(err) {
 			return nil, errNoJournal
 		}
 	}
-	if err := s.privateDir(s.dir); err != nil {
+	if _, err := s.ownFolder(); err != nil {
 		return nil, err
 	}
-	if err := fsutil.CheckWriteInWorkspace(s.root, path); err != nil {
+	// With a link in the place of either, no part of the journal is used.
+	for _, folder := range []string{blobsDir, gapsDir} {
+		if _, err := s.own(ownDir, folder); errors.Is(err, errLinked) {
+			return nil, err
+		}
+	}
+	path, err := s.own(ownFile, ".lock")
+	if err != nil {
 		return nil, err
 	}
 	return fsutil.LockFile(path)
 }
 
-// privateDir makes a folder of the journal: it holds the text of the project's
-// files, and is nobody else's to read.
-func (s *Store) privateDir(dir string) error {
-	if err := fsutil.CheckWriteInWorkspace(s.root, dir); err != nil {
-		return err
-	}
-	return os.MkdirAll(dir, 0o700)
-}
-
 // Record runs do, which makes the files next names what next says, and writes
 // down what they were and what became of them. do runs exactly once and its
 // error is returned as it is: a journal that fails does not stop the write, it
-// makes the file one that cannot be returned.
+// makes the file one that cannot be returned. This process knows which; the
+// next one knows that something is missing, if a marker of the gap could be
+// written (see mark), and that is the limit: with nothing writable there, a
+// change made then is in no list after a restart.
 //
 // The order is the point: the old body, then the intent, then the disk. A core
 // that stops anywhere leaves enough to judge what happened.
@@ -297,7 +302,9 @@ func (s *Store) judge(sess *chatLog, id int64, ok bool) {
 }
 
 // settle judges the intents a core that is gone left open. One that is not
-// gone writes its own outcome later, and the last one counts.
+// gone writes its own outcome later, and the last one counts; should it die
+// after the write and before its outcome, a change judged as missed here stays
+// out of the lists.
 func (s *Store) settle(sess *chatLog) {
 	for _, r := range sess.records {
 		if r.outcome == open && r.first {
@@ -365,9 +372,6 @@ func (s *Store) NoteOutside(session, turn, kind, what string) error {
 // named through, and its path. It refuses what leads outside, and what is not
 // the journal's: git's store and Orchestra's own records.
 func (s *Store) resolve(p string) (rel, abs string, err error) {
-	if p != strings.TrimSpace(p) {
-		return "", "", fmt.Errorf("a file whose name begins or ends with a space is not recorded: %q", p)
-	}
 	abs, given, err := fsutil.ResolveInWorkspace(s.root, p)
 	if err != nil {
 		return "", "", err

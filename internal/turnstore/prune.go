@@ -3,9 +3,7 @@ package turnstore
 import (
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
-	"path/filepath"
 )
 
 // DropSession forgets a chat's journal. Its bodies go with the next Prune:
@@ -60,6 +58,7 @@ func (s *Store) Prune(keep map[string]bool) error {
 	return s.dropBodies(used)
 }
 
+// dropDir deletes the log of a chat, and its folder when nothing else is there.
 func (s *Store) dropDir(name string) error {
 	if s.locked != nil {
 		if errors.Is(s.locked, errNoJournal) {
@@ -67,7 +66,18 @@ func (s *Store) dropDir(name string) error {
 		}
 		return s.locked
 	}
-	return os.RemoveAll(filepath.Join(s.dir, name))
+	// By name, and never what is inside a folder: only the log is the store's.
+	if err := s.removeOwn(name, logName); err != nil {
+		return err
+	}
+	markers, err := s.markersOf(name)
+	for _, m := range markers {
+		err = errors.Join(err, s.removeOwn(gapsDir, m))
+	}
+	if path, ownErr := s.own(ownDir, name); ownErr == nil {
+		_ = os.Remove(path) // a folder that holds something else stays
+	}
+	return err
 }
 
 // dropBodies deletes the bodies used does not name, and what a write that was
@@ -79,7 +89,7 @@ func (s *Store) dropBodies(used map[string]bool) error {
 		}
 		return s.locked
 	}
-	entries, err := s.blobEntries()
+	entries, err := s.ownEntries(blobsDir, bodyName)
 	if err != nil {
 		return err
 	}
@@ -87,8 +97,8 @@ func (s *Store) dropBodies(used map[string]bool) error {
 	s.total = 0
 	for _, e := range entries {
 		if !used["sha256:"+e.Name()] {
-			err := os.Remove(filepath.Join(s.dir, blobsDir, e.Name()))
-			if err == nil || errors.Is(err, fs.ErrNotExist) {
+			err := s.removeOwn(blobsDir, e.Name())
+			if err == nil {
 				continue
 			}
 			failed = errors.Join(failed, err)
@@ -98,14 +108,6 @@ func (s *Store) dropBodies(used map[string]bool) error {
 		}
 	}
 	return failed
-}
-
-func (s *Store) blobEntries() ([]fs.DirEntry, error) {
-	entries, err := os.ReadDir(filepath.Join(s.dir, blobsDir))
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	}
-	return entries, err
 }
 
 // bodies adds the bodies this chat names to used.
@@ -119,10 +121,13 @@ func (sess *chatLog) bodies(used map[string]bool) {
 		used[st.pending] = true
 	}
 	for _, rw := range sess.rewinds {
-		if !rw.live() {
+		if rw.closed {
 			continue
 		}
 		used[rw.Conversation] = true
+		if rw.undone {
+			continue // its files are back, only the conversation is asked for again
+		}
 		for _, it := range rw.Items {
 			used[it.Now.Hash], used[it.Then.Hash] = true, true
 		}

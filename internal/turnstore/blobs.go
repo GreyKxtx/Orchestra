@@ -115,24 +115,29 @@ func (s *Store) putBlob(data []byte, limited bool) error {
 	if s.locked != nil {
 		return s.locked
 	}
+	if _, err := s.ownFolder(blobsDir); err != nil {
+		return err
+	}
 	name := fsutil.ComputeSHA256(data)
-	path := s.blobPath(name)
-	if err := s.privateDir(filepath.Dir(path)); err != nil {
+	path, err := s.own(ownFile, blobsDir, strings.TrimPrefix(name, "sha256:"))
+	if err != nil {
 		return err
 	}
 	// A body that is there but damaged is written anew.
 	if _, err := s.readBlob(name); err == nil {
 		return nil
 	}
-	if limited && s.total+int64(len(data)) > s.lim.Total {
-		return errTotal
+	damaged := int64(0)
+	if fi, err := os.Lstat(path); err == nil {
+		damaged = fi.Size()
 	}
-	if err := fsutil.CheckWriteInWorkspace(s.root, path); err != nil {
-		return err
+	if limited && s.total-damaged+int64(len(data)) > s.lim.Total {
+		return errTotal
 	}
 	if err := fsutil.AtomicWriteFile(path, data, 0o600); err != nil {
 		return err
 	}
+	s.total -= damaged
 	s.total += int64(len(data))
 	return nil
 }
@@ -143,7 +148,11 @@ func (s *Store) readBlob(name string) ([]byte, error) {
 	if raw, err := hex.DecodeString(sum); !ok || err != nil || len(raw) != sha256.Size {
 		return nil, fmt.Errorf("not a body's name: %q", name)
 	}
-	data, err := fsutil.ReadInWorkspace(s.root, s.blobPath(name))
+	path, err := s.own(ownFile, blobsDir, sum)
+	if err != nil {
+		return nil, err
+	}
+	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("read a kept body: %w", err)
 	}

@@ -2,19 +2,16 @@ package turnstore
 
 import (
 	"bytes"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
-	"syscall"
-
-	"github.com/orchestra/orchestra/patch/fsutil"
+	"slices"
 )
 
 const (
@@ -23,6 +20,8 @@ const (
 	kindOutcome = "outcome"
 	kindVersion = "version"
 	kindOutside = "outside"
+	kindLog     = "log" // the first line: Text tells this log from another in its place
+	kindGap     = "gap" // lines were lost before this one
 )
 
 // outcome is what became of a change that was about to be made.
@@ -56,6 +55,7 @@ type entry struct {
 	Rewind   *rewind     `json:"rewind,omitempty"`
 	RewindID string      `json:"rewind_id,omitempty"`
 	Paths    []string    `json:"paths,omitempty"`
+	Result   *Result     `json:"result,omitempty"`
 }
 
 type record struct {
@@ -75,11 +75,15 @@ type outside struct{ turn, kind, what string }
 type chatLog struct {
 	name   string // of its folder
 	offset int64  // read up to here
+	head   []byte // the first line
 	unread error  // why the last reading failed: offset says nothing then
 	lost   []entry
+	marker string   // left by this process, for lost
+	gaps   []string // markers of others: a process that ended with lines unwritten
 
 	line      int
 	damagedAt int // the last line that could not be read, 0 when all could
+	gapAt     int // the last line that says something is missing
 	seq       int64
 	records   []*record
 	intents   map[int64][]*record
@@ -109,43 +113,59 @@ func (s *Store) load(id string) (*chatLog, error) {
 // whole lines count, the rest is a write that was cut.
 func (s *Store) refresh(sess *chatLog) (err error) {
 	defer func() { sess.unread = err }()
-	path := filepath.Join(s.dir, sess.name, logName)
-	fi, err := os.Stat(path)
-	size := int64(0)
-	switch {
-	case err == nil:
-		size = fi.Size()
-	case !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, syscall.ENOTDIR):
-		return fmt.Errorf("read the journal of changes: %w", err)
+	fail := func(err error) error { return fmt.Errorf("read the journal of changes: %w", err) }
+	path, err := s.own(ownFile, sess.name, logName)
+	if err != nil {
+		return fail(err)
 	}
-	if size < sess.offset {
-		// Dropped, by another core or by hand.
-		lost := sess.lost
-		*sess = *newChatLog(sess.name)
-		sess.lost = lost
-		for _, e := range lost {
-			sess.apply(e)
+	markers, err := s.markersOf(sess.name)
+	if err != nil {
+		return fail(err)
+	}
+	size := int64(0)
+	f, err := os.Open(path)
+	if err == nil {
+		defer func() { _ = f.Close() }()
+		fi, err := f.Stat()
+		if err != nil {
+			return fail(err)
+		}
+		size = fi.Size()
+	} else if !isAbsent(err) {
+		return fail(err)
+	}
+	if sess.offset > 0 {
+		head := make([]byte, len(sess.head))
+		if size >= sess.offset {
+			if _, err := f.ReadAt(head, 0); err != nil {
+				return fail(err)
+			}
+		}
+		if size < sess.offset || !bytes.Equal(head, sess.head) {
+			// Dropped, by another core or by hand; another may be in its place.
+			lost, marker := sess.lost, sess.marker
+			*sess = *newChatLog(sess.name)
+			sess.lost, sess.marker = lost, marker
+			for _, e := range lost {
+				sess.apply(e)
+			}
 		}
 	}
+	sess.gaps = slices.DeleteFunc(markers, func(m string) bool { return m == sess.marker })
 	if size == sess.offset {
 		return nil
 	}
-	if err := fsutil.CheckWriteInWorkspace(s.root, path); err != nil {
-		return fmt.Errorf("read the journal of changes: %w", err)
-	}
-	f, err := os.Open(path)
-	if err != nil {
-		return fmt.Errorf("read the journal of changes: %w", err)
-	}
-	defer func() { _ = f.Close() }()
 	data, err := io.ReadAll(io.NewSectionReader(f, sess.offset, size-sess.offset))
 	if err != nil {
-		return fmt.Errorf("read the journal of changes: %w", err)
+		return fail(err)
 	}
 	for {
 		line, rest, whole := bytes.Cut(data, []byte("\n"))
 		if !whole {
 			return nil
+		}
+		if sess.offset == 0 {
+			sess.head = bytes.Clone(line)
 		}
 		sess.offset += int64(len(line)) + 1
 		data = rest
@@ -187,6 +207,8 @@ func (sess *chatLog) apply(e entry) {
 		}
 	case kindOutside:
 		sess.outside = append(sess.outside, outside{e.Turn, e.What, e.Text})
+	case kindGap:
+		sess.gapAt = sess.line
 	case kindRewind, kindRewound, kindUndone, kindClosed:
 		sess.applyRewind(e)
 	}
@@ -203,13 +225,15 @@ func (s *Store) log(sess *chatLog, e entry, sync bool) error {
 			e.Changes[i].Before.Why = whyJournal
 		}
 		sess.lost = append(sess.lost, e)
+		s.mark(sess)
 	}
 	sess.apply(e)
 	return err
 }
 
 // write appends to the log what was lost before and e, right after the last
-// whole line. The caller has just refreshed the session under this lock.
+// whole line. The caller has just refreshed the session under this lock, and
+// applies e: what is written only here, memory may not say before the disk.
 func (s *Store) write(sess *chatLog, e entry, sync bool) error {
 	if s.locked != nil {
 		return s.locked
@@ -217,19 +241,29 @@ func (s *Store) write(sess *chatLog, e entry, sync bool) error {
 	if sess.unread != nil {
 		return sess.unread
 	}
+	var lines []entry
+	if sess.offset == 0 {
+		lines = append(lines, entry{Kind: kindLog, Text: rand.Text()})
+	}
+	if len(sess.gaps) > 0 {
+		// Here and not at the end of time: the turns that start after it are
+		// known in full.
+		lines = append(lines, entry{Kind: kindGap})
+	}
+	lines = append(append(lines, sess.lost...), e)
 	var buf []byte
-	for _, one := range append(sess.lost[:len(sess.lost):len(sess.lost)], e) {
+	for _, one := range lines {
 		line, err := json.Marshal(one)
 		if err != nil {
 			return fmt.Errorf("write the journal of changes: %w", err)
 		}
 		buf = append(append(buf, line...), '\n')
 	}
-	path := filepath.Join(s.dir, sess.name, logName)
-	if err := s.privateDir(filepath.Dir(path)); err != nil {
+	if _, err := s.ownFolder(sess.name); err != nil {
 		return err
 	}
-	if err := fsutil.CheckWriteInWorkspace(s.root, path); err != nil {
+	path, err := s.own(ownFile, sess.name, logName)
+	if err != nil {
 		return err
 	}
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE, 0o600)
@@ -252,8 +286,22 @@ func (s *Store) write(sess *chatLog, e entry, sync bool) error {
 	if err != nil {
 		return fmt.Errorf("write the journal of changes: %w", err)
 	}
+	if sess.offset == 0 {
+		sess.head, _, _ = bytes.Cut(buf, []byte("\n"))
+	}
 	sess.offset += int64(len(buf))
 	sess.lost = nil
+	if len(sess.gaps) > 0 {
+		sess.apply(entry{Kind: kindGap})
+	}
+	// A marker that stays makes a list say once more that it may be short.
+	if sess.marker != "" {
+		sess.gaps = append(sess.gaps, sess.marker)
+	}
+	for _, m := range sess.gaps {
+		_ = s.removeOwn(gapsDir, m)
+	}
+	sess.gaps, sess.marker = nil, ""
 	return nil
 }
 
@@ -261,8 +309,12 @@ func (s *Store) logPath(id string) string { return filepath.Join(s.dir, dirName(
 
 // sessionDirs are the folders of the chats that have a journal.
 func (s *Store) sessionDirs() ([]string, error) {
-	entries, err := os.ReadDir(s.dir)
-	if errors.Is(err, fs.ErrNotExist) {
+	path, err := s.own(ownDir)
+	if err != nil {
+		return nil, err
+	}
+	entries, err := os.ReadDir(path)
+	if isAbsent(err) {
 		return nil, nil
 	}
 	if err != nil {
@@ -270,7 +322,7 @@ func (s *Store) sessionDirs() ([]string, error) {
 	}
 	var names []string
 	for _, e := range entries {
-		if e.IsDir() && e.Name() != blobsDir {
+		if e.IsDir() && e.Name() != blobsDir && e.Name() != gapsDir {
 			names = append(names, e.Name())
 		}
 	}
@@ -282,7 +334,7 @@ var plainName = regexp.MustCompile(`^([a-z0-9_-]{1,80}|[0-9]{8}T[0-9]{6}-[0-9a-f
 // dirName is the folder of a chat: its id, or a hash of one that is no folder
 // name everywhere. The empty id is a chat too: changes made in none.
 func dirName(id string) string {
-	if plainName.MatchString(id) && id != blobsDir && filepath.IsLocal(id) {
+	if plainName.MatchString(id) && id != blobsDir && id != gapsDir && filepath.IsLocal(id) {
 		return id
 	}
 	sum := sha256.Sum256([]byte(id))

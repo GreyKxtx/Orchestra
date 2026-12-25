@@ -5,7 +5,6 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"slices"
 	"strings"
@@ -32,8 +31,8 @@ type Result struct {
 const (
 	kindRewind  = "rewind"  // about to begin, with all it takes to finish or undo
 	kindRewound = "rewound" // finished; Paths are where the files are what they were
-	kindUndone  = "undone"
-	kindClosed  = "closed" // the undo is over; Paths as in kindRewound
+	kindUndone  = "undone"  // Result is what the undo did
+	kindClosed  = "closed"  // the undo is over; Paths as in kindRewound
 )
 
 // rewind is one return of a chat. Until it is done its files may be half
@@ -47,6 +46,7 @@ type rewind struct {
 
 	done, undone, closed bool
 	paths                map[string]bool // by pathKey
+	result               Result          // of the undo
 }
 
 type rewindItem struct {
@@ -65,6 +65,8 @@ func (sess *chatLog) applyRewind(e entry) {
 		if e.Rewind == nil {
 			return
 		}
+		// The conversation goes another way: the last undo is not asked again.
+		sess.closeUndone()
 		rw := *e.Rewind
 		if i := sess.rewindAt(rw.ID); i >= 0 {
 			sess.rewinds[i] = &rw // continued
@@ -81,14 +83,34 @@ func (sess *chatLog) applyRewind(e entry) {
 	switch e.Kind {
 	case kindRewound, kindClosed:
 		rw.done = true
-		rw.closed = e.Kind == kindClosed
+		rw.closed = rw.closed || e.Kind == kindClosed
 		rw.paths = map[string]bool{}
 		for _, p := range e.Paths {
 			rw.paths[pathKey(p)] = true
 		}
 	case kindUndone:
+		sess.closeUndone()
 		rw.undone = true
+		if e.Result != nil {
+			rw.result = *e.Result
+		}
 	}
+}
+
+func (sess *chatLog) closeUndone() {
+	for _, rw := range sess.rewinds {
+		rw.closed = rw.closed || rw.undone
+	}
+}
+
+// lastUndone is the rewind whose undo may be asked for again, if any.
+func (sess *chatLog) lastUndone() *rewind {
+	for _, rw := range sess.rewinds {
+		if rw.undone && !rw.closed {
+			return rw
+		}
+	}
+	return nil
 }
 
 func (sess *chatLog) rewindAt(id string) int {
@@ -230,13 +252,14 @@ func (s *Store) Restore(ctx context.Context, p Plan, digest string, conversation
 	rw.Conversation = fsutil.ComputeSHA256(conversation)
 	if top := sess.top(); top != nil && before == nil && !top.done {
 		// Another cut after one that was stopped: that one ends as it is.
-		_ = s.log(sess, entry{Kind: kindRewound, RewindID: top.ID, Paths: s.inPlace(top)}, false)
+		if err := s.writeAndApply(sess, entry{Kind: kindRewound, RewindID: top.ID, Paths: s.inPlace(top)}); err != nil {
+			return Result{}, err
+		}
 	}
 	e := entry{Kind: kindRewind, Rewind: rw}
-	if err := s.write(sess, e, true); err != nil {
+	if err := s.writeAndApply(sess, e); err != nil {
 		return Result{}, err // nothing was touched
 	}
-	sess.apply(e)
 
 	res := Result{ID: rw.ID, Skipped: skipped}
 	var paths []string
@@ -257,8 +280,18 @@ func (s *Store) Restore(ctx context.Context, p Plan, digest string, conversation
 	}
 	res.sort()
 	// Not written, it is an unfinished rewind whose files all are in place.
-	_ = s.log(sess, entry{Kind: kindRewound, RewindID: rw.ID, Paths: paths}, true)
+	_ = s.writeAndApply(sess, entry{Kind: kindRewound, RewindID: rw.ID, Paths: paths})
 	return res, nil
+}
+
+// writeAndApply is log for a line that must not be believed before it is on
+// the disk: failed, it is as if it had not been tried.
+func (s *Store) writeAndApply(sess *chatLog, e entry) error {
+	if err := s.write(sess, e, true); err != nil {
+		return err
+	}
+	sess.apply(e)
+	return nil
 }
 
 // take adds to rw what the list returns, with the present bytes kept for the
@@ -328,53 +361,95 @@ func (s *Store) pause(ctx context.Context, path string) error {
 	return nil
 }
 
-// replace makes the file to, if it is from at this very moment. The verdict is
-// VerdictRestore when the file holds to in the end.
+var (
+	errMoved   = errors.New("the folder leads elsewhere")
+	errThere   = errors.New("the file is what it should be")
+	errChanged = errors.New("the file changed")
+)
+
+// readStill is readState with one more look after the reading: what was written
+// while a large file was read and hashed is noticed too. false: the file is
+// being written right now.
+func (s *Store) readStill(abs string) (State, bool) {
+	for range 3 {
+		before, errBefore := os.Lstat(abs)
+		st, _ := s.readState(abs)
+		if s.afterRead != nil {
+			s.afterRead()
+		}
+		after, errAfter := os.Lstat(abs)
+		if errBefore != nil && errAfter != nil ||
+			errBefore == nil && errAfter == nil && before.Size() == after.Size() && before.ModTime().Equal(after.ModTime()) {
+			return st, true
+		}
+	}
+	st, _ := s.readState(abs)
+	return st, false
+}
+
+// replace makes the file to, if it is from at this very moment: that is looked
+// at again before every attempt, and a file that stays busy is left as it is.
+// The verdict is VerdictRestore when the file holds to in the end.
 func (s *Store) replace(path string, from, to State) Item {
 	it := Item{Path: path, Then: to}
-	say := func(v Verdict, reason string) Item {
-		it.Verdict, it.Reason = v, reason
-		return it
-	}
-	var body []byte
-	if !to.Absent {
-		var err error
-		if body, err = s.readBlob(to.Hash); err != nil {
-			return say(VerdictCannot, reasonLost)
+	var abs string
+	check := func() error {
+		at, ok := s.sameFile(path)
+		if !ok || abs != "" && at != abs {
+			return errMoved
 		}
-	}
-	abs, ok := s.sameFile(path)
-	if !ok {
-		return say(VerdictCannot, reasonOutside)
-	}
-	it.Now, _ = s.readState(abs)
-	if same(it.Now, to) {
-		return say(VerdictRestore, "")
-	}
-	if !same(it.Now, from) {
-		return say(VerdictChanged, reasonSince)
-	}
-	var err error
-	if to.Absent {
-		if err = os.Remove(abs); errors.Is(err, fs.ErrNotExist) {
-			err = nil
+		abs = at
+		var still bool
+		it.Now, still = s.readStill(abs)
+		switch {
+		case !still:
+			return errChanged
+		case same(it.Now, to):
+			return errThere
+		case !same(it.Now, from):
+			return errChanged
 		}
-	} else {
+		return nil
+	}
+	err := check() // before anything is written beside it
+	if err == nil && to.Absent {
+		err = fsutil.RemoveFileIf(abs, check)
+	} else if err == nil {
+		body, lost := s.readBlob(to.Hash)
+		if lost != nil {
+			it.Verdict, it.Reason = VerdictCannot, reasonLost
+			return it
+		}
 		mode := os.FileMode(to.Mode).Perm()
+		if !from.Absent && it.Now.Mode != from.Mode {
+			mode = os.FileMode(it.Now.Mode).Perm() // somebody's, since the list
+		}
 		if mode == 0 {
 			mode = 0o644
 		}
-		err = fsutil.AtomicWriteFile(abs, body, mode)
+		err = fsutil.AtomicWriteFileIf(abs, body, mode, check)
 	}
-	if err != nil {
-		return say(VerdictCannot, reasonWrite)
+	switch {
+	case err == nil, errors.Is(err, errThere):
+		it.Verdict = VerdictRestore
+	case errors.Is(err, errChanged):
+		it.Verdict, it.Reason = VerdictChanged, reasonSince
+	case errors.Is(err, errMoved):
+		it.Verdict, it.Reason = VerdictCannot, reasonOutside
+	default:
+		it.Verdict, it.Reason = VerdictCannot, reasonWrite
 	}
-	return say(VerdictRestore, "")
+	return it
 }
 
 // Undo takes the chat's last rewind back, finished or not, and gives the
-// conversation it kept. A file changed since the rewind is left alone. Stopped
-// in the middle, it can be called again.
+// conversation it kept. A file changed since the rewind is left alone.
+//
+// It can be called again: stopped in the middle or failed, it goes on, and
+// nothing of the chat is to be changed on an error. Finished, it gives the same
+// result and the conversation once more and touches no file, until CloseUndo or
+// the next Restore, over a restart too: the caller saves the conversation only
+// after this returns. LastUndone tells that such an undo is there.
 func (s *Store) Undo(ctx context.Context, session, id string) (Result, []byte, error) {
 	leave, err := s.enterAlone(ctx)
 	if err != nil {
@@ -384,6 +459,13 @@ func (s *Store) Undo(ctx context.Context, session, id string) (Result, []byte, e
 	sess, err := s.load(session)
 	if err != nil {
 		return Result{}, nil, err
+	}
+	if last := sess.lastUndone(); last != nil && last.ID == id {
+		conversation, err := s.readBlob(last.Conversation)
+		if err != nil {
+			return Result{}, nil, err
+		}
+		return last.result, conversation, nil
 	}
 	rw := sess.top()
 	if rw == nil || rw.ID != id {
@@ -410,7 +492,10 @@ func (s *Store) Undo(ctx context.Context, session, id string) (Result, []byte, e
 		}
 	}
 	res.sort()
-	return res, conversation, s.log(sess, entry{Kind: kindUndone, RewindID: id}, true)
+	if err := s.writeAndApply(sess, entry{Kind: kindUndone, RewindID: id, Result: &res}); err != nil {
+		return res, nil, err
+	}
+	return res, conversation, nil
 }
 
 func (r *Result) sort() {
@@ -418,7 +503,19 @@ func (r *Result) sort() {
 	slices.SortFunc(r.Skipped, func(a, b Item) int { return strings.Compare(a.Path, b.Path) })
 }
 
-// Undoable is the rewind Undo would take back.
+// LastUndone is the rewind whose undo finished and can still be asked for
+// again. A caller that finds one after a restart may not have saved the
+// conversation: it calls Undo with this id and saves it.
+func (s *Store) LastUndone(session string) (id string, ok bool) {
+	defer s.enter(false)()
+	sess, _ := s.load(session)
+	if rw := sess.lastUndone(); rw != nil {
+		return rw.ID, true
+	}
+	return "", false
+}
+
+// Undoable is the rewind Undo would take back: one that is not undone yet.
 func (s *Store) Undoable(session string) (id string, ok bool) {
 	defer s.enter(false)()
 	sess, _ := s.load(session)
@@ -437,7 +534,7 @@ func (s *Store) CloseUndo(session string) error {
 		return err
 	}
 	for _, rw := range sess.rewinds {
-		if rw.live() {
+		if !rw.closed {
 			err = errors.Join(err, s.log(sess, entry{Kind: kindClosed, RewindID: rw.ID, Paths: s.inPlace(rw)}, false))
 		}
 	}

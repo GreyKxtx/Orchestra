@@ -470,14 +470,71 @@ func TestRecord_TwoSessionsAtOnce(t *testing.T) {
 
 func TestStore_SessionNamesStayInTheirFolder(t *testing.T) {
 	seen := map[string]string{}
-	for _, id := range []string{"", "blobs", "..", "a/b", `a\b`, "nul", "Chat", "chat", "a.", strings.Repeat("x", 300)} {
+	for _, id := range []string{"", "blobs", "gaps", "..", "a/b", `a\b`, "nul", "Chat", "chat", "a.", strings.Repeat("x", 300)} {
 		name := dirName(id)
-		if name == "" || name == "blobs" || strings.ContainsAny(name, `/\.`) || len(name) > 100 {
+		if name == "" || name == "blobs" || name == "gaps" || strings.ContainsAny(name, `/\.`) || len(name) > 100 {
 			t.Errorf("%q is kept in %q", id, name)
 		}
 		if was, dup := seen[strings.ToLower(name)]; dup {
 			t.Errorf("%q and %q share %q", id, was, name)
 		}
 		seen[strings.ToLower(name)] = id
+	}
+}
+
+// The tools drop the spaces around a name, and so does the journal: it is the
+// same file.
+func TestRecord_NameIsTrimmedAsTheToolsDo(t *testing.T) {
+	p := newProject(t, Limits{})
+	p.put("a", "A")
+	if err := p.Record(context.Background(), "chat", "t1", SourceWrite, []Next{{Path: "a ", Hash: hashOf("B")}}, func() error {
+		p.put("a", "B")
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if recs := p.records("chat"); len(recs) != 1 || recs[0].Path != "a" || recs[0].outcome != landed {
+		t.Fatalf("%+v", recs)
+	}
+}
+
+// Another core dropped the chat's log and wrote a longer one.
+func TestLog_DroppedAndGrownAgainIsReadAnew(t *testing.T) {
+	p := newProject(t, Limits{})
+	p.put("a", "A")
+	p.write("chat", "t1", "a", "B")
+	other, err := Open(p.root, Limits{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := other.DropSession("chat"); err != nil {
+		t.Fatal(err)
+	}
+	mine := p.Store
+	p.Store = other
+	for i := range 5 {
+		p.write("chat", "t2", "b", fmt.Sprint(i))
+	}
+	p.Store = mine
+	p.write("chat", "t3", "a", "C")
+	recs := mine.sessions["chat"].records
+	if len(recs) != 6 || recs[0].Path != "b" || recs[5].Path != "a" || len(p.records("chat")) != 6 {
+		t.Fatalf("%d records, %d on the disk", len(recs), len(p.records("chat")))
+	}
+}
+
+func TestBlob_MendedBodyCountsOnce(t *testing.T) {
+	p := newProject(t, Limits{File: 10, Total: 10})
+	p.put("a", "123456")
+	p.write("chat", "t1", "a", "B")
+	if err := os.WriteFile(p.blobPath(hashOf("123456")), []byte("damage"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p.put("b", "123456")
+	p.write("chat", "t1", "b", "B")
+	p.put("c", "1234")
+	p.write("chat", "t1", "c", "B")
+	if recs := p.records("chat"); !recs[1].Before.Kept || !recs[2].Before.Kept {
+		t.Fatalf("%+v, %+v", recs[1].Before, recs[2].Before)
 	}
 }

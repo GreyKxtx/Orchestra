@@ -99,8 +99,8 @@ func writeTemp(path string, data []byte) (tmpName string, err error) {
 //
 // What remains is the moment between check's reading of the file and the
 // rename, which takes no condition: a save that falls into it is replaced. A
-// program that holds the file open and saves
-// into it after the rename writes to the replaced file, not to the new one.
+// program that holds the file open and saves into it after the rename writes
+// to the replaced file, not to the new one.
 func AtomicWriteFileIf(path string, data []byte, perm os.FileMode, check func() error) error {
 	tmpName, err := writeTemp(path, data)
 	if err != nil {

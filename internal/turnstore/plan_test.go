@@ -88,7 +88,7 @@ func TestPlan_FourVerdicts(t *testing.T) {
 
 func TestPlan_NoRecordIsNotKnown(t *testing.T) {
 	p := newProject(t, Limits{})
-	if pl := p.plan("old", "t1"); pl.Known || len(pl.Items) != 0 {
+	if pl := p.plan("old", "t1"); pl.Known || pl.Why != "no_record" || len(pl.Items) != 0 {
 		t.Errorf("a chat without a journal: %+v", pl)
 	}
 	if _, err := os.Stat(p.abs(".orchestra")); !os.IsNotExist(err) {
@@ -236,8 +236,14 @@ func TestPlan_WhatIsNotKnownIsNotReturned(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = f.Close()
-	if got := verdicts(p.plan("chat", "t1").Items); !strings.HasSuffix(got, "c cannot journal") {
-		t.Fatalf("items: %s", got)
+	if pl := p.plan("chat", "t1"); !strings.HasSuffix(verdicts(pl.Items), "c cannot journal") || !pl.Known || !pl.Incomplete || pl.Why != "damaged" {
+		t.Fatalf("%+v", pl)
+	}
+	// Not so for a turn that began after it.
+	p.start("chat", "t2", "")
+	p.write("chat", "t2", "c", "D")
+	if pl := p.plan("chat", "t2"); verdicts(pl.Items) != "c restore" || pl.Incomplete || pl.Why != "" {
+		t.Fatalf("%+v", pl)
 	}
 }
 
@@ -259,5 +265,81 @@ func TestPlan_JournalFailureIsInTheList(t *testing.T) {
 	p.start("chat", "t3", "")
 	if got := verdicts(p.plan("chat", "t2", "t3").Items); got != "a cannot journal" {
 		t.Fatalf("items: %s", got)
+	}
+}
+
+// Rights a person gave the file since are not taken back with its text.
+func TestPlan_ModeAPersonSetStays(t *testing.T) {
+	p := newProject(t, Limits{})
+	p.put("a", "A")
+	p.start("chat", "t1", "")
+	p.write("chat", "t1", "a", "B")
+	if err := os.Chmod(p.abs("a"), 0o444); err != nil {
+		t.Fatal(err)
+	}
+	it := p.plan("chat", "t1").Items[0]
+	if it.Verdict != VerdictRestore || it.Then.Mode != it.Now.Mode || it.Now.Mode&0o200 != 0 {
+		t.Fatalf("%+v", it)
+	}
+}
+
+// A change that could not be written down is told of after a restart too, and
+// only of the turns it may belong to.
+func TestPlan_LostLineIsToldAfterARestart(t *testing.T) {
+	p := newProject(t, Limits{})
+	p.put("a", "A")
+	p.start("chat", "t1", "")
+	log := p.logPath("chat")
+	if err := os.Chmod(log, 0o444); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.NoteOutside("chat", "t1", "command", "go test"); err == nil {
+		t.Skip("a read-only file is written here all the same")
+	}
+	p.write("chat", "t1", "a", "B")
+	if pl := p.plan("chat", "t1"); verdicts(pl.Items) != "a cannot journal" || pl.Incomplete {
+		t.Fatalf("in the same process: %+v", pl)
+	}
+	if err := os.Chmod(log, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		p.reopen(Limits{})
+		if pl := p.plan("chat", "t1"); !pl.Known || !pl.Incomplete || pl.Why != "lost" {
+			t.Fatalf("after a restart: %+v", pl)
+		}
+	}
+	p.start("chat", "t2", "")
+	p.write("chat", "t2", "a", "C")
+	p.reopen(Limits{})
+	if pl := p.plan("chat", "t1", "t2"); !pl.Incomplete || verdicts(pl.Items) != "a cannot journal" {
+		t.Fatalf("both turns: %+v", pl)
+	}
+	if pl := p.plan("chat", "t2"); pl.Incomplete || verdicts(pl.Items) != "a restore" {
+		t.Fatalf("the turn after: %+v", pl)
+	}
+	if left, _ := os.ReadDir(p.abs(".orchestra/turns/gaps")); len(left) != 0 {
+		t.Errorf("markers left: %v", left)
+	}
+}
+
+// Written after all, by the process that could not at first: nothing is missing.
+func TestPlan_LineWrittenLaterIsNoGap(t *testing.T) {
+	p := newProject(t, Limits{})
+	p.put("a", "A")
+	p.start("chat", "t1", "")
+	log := p.logPath("chat")
+	if err := os.Chmod(log, 0o444); err != nil {
+		t.Fatal(err)
+	}
+	p.write("chat", "t1", "a", "B")
+	if err := os.Chmod(log, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	p.write("chat", "t1", "b", "B")
+	p.reopen(Limits{})
+	pl := p.plan("chat", "t1")
+	if left, _ := os.ReadDir(p.abs(".orchestra/turns/gaps")); len(left) != 0 || pl.Incomplete || !strings.HasSuffix(verdicts(pl.Items), "b restore") {
+		t.Fatalf("%+v, markers %v", pl, left)
 	}
 }

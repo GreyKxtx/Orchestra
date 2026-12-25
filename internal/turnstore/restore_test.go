@@ -283,8 +283,19 @@ func TestUndo_ReturnsFilesAndConversation(t *testing.T) {
 	p.wantGone("gone")
 	p.want("new/b", "B")
 	p.wantUndoable("chat", "")
+	if id, ok := p.LastUndone("chat"); !ok || id != res.ID {
+		t.Errorf("last undone: %q, %v", id, ok)
+	}
+	if _, talk, err := p.Undo(context.Background(), "chat", res.ID); err != nil || string(talk) != "talk\x00" {
+		t.Errorf("asked again: %q, %v", talk, err)
+	}
+	// The next rewind ends that.
+	again := p.restore(p.plan("chat"), "other talk")
 	if _, _, err := p.Undo(context.Background(), "chat", res.ID); !errors.Is(err, ErrNoUndo) {
-		t.Errorf("a second undo: %v", err)
+		t.Errorf("after another rewind: %v", err)
+	}
+	if _, talk, err := p.Undo(context.Background(), "chat", again.ID); err != nil || string(talk) != "other talk" {
+		t.Errorf("the other one: %q, %v", talk, err)
 	}
 	// The turn counts again.
 	if got := verdicts(p.plan("chat", "t1").Items); got != "dir/a restore; gone restore; new/b restore" {
@@ -476,4 +487,86 @@ func TestRestore_FolderLinkedInsideTheProjectIsLeft(t *testing.T) {
 		t.Fatalf("%+v", res)
 	}
 	p.want("mine/a", "B")
+}
+
+// The caller saves the conversation after Undo gave it: a core that stops in
+// between asks again.
+func TestUndo_IsRepeatedUntilItIsClosed(t *testing.T) {
+	p := newProject(t, Limits{})
+	p.put("a", "A")
+	p.put("b", "A")
+	p.start("chat", "t1", "")
+	p.write("chat", "t1", "a", "B")
+	p.write("chat", "t1", "b", "B")
+	res := p.restore(p.plan("chat", "t1"), "talk")
+	p.put("b", "a person's")
+	first, _, err := p.Undo(context.Background(), "chat", res.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Whatever was done by hand since, a repeat gives the conversation and
+	// touches no file: not even one that holds what the rewind left.
+	p.put("a", "A")
+	p.reopen(Limits{})
+	if err := p.Prune(map[string]bool{"chat": true}); err != nil {
+		t.Fatal(err)
+	}
+	again, talk, err := p.Undo(context.Background(), "chat", res.ID)
+	if err != nil || string(talk) != "talk" || fmt.Sprint(again) != fmt.Sprint(first) || len(again.Skipped) != 1 {
+		t.Fatalf("%+v, %q, %v; first %+v", again, talk, err, first)
+	}
+	p.want("a", "A")
+	if err := p.CloseUndo("chat"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := p.Undo(context.Background(), "chat", res.ID); !errors.Is(err, ErrNoUndo) {
+		t.Errorf("after the close: %v", err)
+	}
+}
+
+func TestUndo_IsNotDoneBeforeTheLogSaysSo(t *testing.T) {
+	p := newProject(t, Limits{})
+	p.put("a", "A")
+	p.start("chat", "t1", "")
+	p.write("chat", "t1", "a", "B")
+	res := p.restore(p.plan("chat", "t1"), "talk")
+	log := p.logPath("chat")
+	p.beforeReplace = func(string) error { return os.Chmod(log, 0o444) }
+	if _, _, err := p.Undo(context.Background(), "chat", res.ID); err == nil {
+		t.Skip("a read-only file is written here all the same")
+	}
+	p.want("a", "B")
+	p.wantUndoable("chat", res.ID)
+	p.beforeReplace = nil
+	if err := os.Chmod(log, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, talk, err := p.Undo(context.Background(), "chat", res.ID); err != nil || string(talk) != "talk" {
+		t.Fatalf("again: %q, %v", talk, err)
+	}
+}
+
+// Saved while its old text was being read and hashed.
+func TestRestore_SaveDuringTheCheckStays(t *testing.T) {
+	p := newProject(t, Limits{})
+	p.put("a", "A")
+	p.start("chat", "t1", "")
+	p.write("chat", "t1", "a", "B")
+	p.write("chat", "t1", "made", "B")
+	n := 0
+	p.beforeReplace = func(path string) error {
+		n = 0
+		p.afterRead = func() {
+			if n++; n == 2 { // the look before the first attempt
+				p.put(path, "a person's text")
+			}
+		}
+		return nil
+	}
+	res := p.restore(p.plan("chat", "t1"), "")
+	if len(res.Restored) != 0 || verdicts(res.Skipped) != "a changed since; made changed since" {
+		t.Fatalf("%+v", res)
+	}
+	p.want("a", "a person's text")
+	p.want("made", "a person's text")
 }
