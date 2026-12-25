@@ -670,13 +670,12 @@
     // The renderer switches the catalogue when this posted message reaches it.
     // A listener added now hears it after the renderer's own, so what it
     // paints is in the new language.
-    const switched = (event) => {
+    const stop = onRendererMessage((event) => {
       if (event.data?.type !== "uiLang") return;
-      window.removeEventListener?.("message", switched);
+      stop();
       repaintHostChrome();
       done?.();
-    };
-    window.addEventListener?.("message", switched);
+    });
     toRenderer({ type: "uiLang", lang });
     postToSettings({ type: "language", lang });
   }

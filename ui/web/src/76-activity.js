@@ -10,8 +10,7 @@
     wrap.prepend(button);
     let count = 0;
     const active = new Map();
-    window.addEventListener("message", event => {
-      if (event.source !== window) return;
+    onRendererMessage(event => {
       const msg = event.data;
       if (!msg || msg.restored) return;
       if (["clearMessages","turnStart","turnComplete","error","history"].includes(msg.type)) {

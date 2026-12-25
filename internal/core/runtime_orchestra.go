@@ -91,12 +91,15 @@ func orchestraNamedSnapshot(cfg *config.ProjectConfig) map[string]RuntimeOrchest
 		}
 		needs := false
 		label := name
+		// The address the client will use: an entry without one of its own may
+		// take the main one.
+		resolved, _ := cfg.FindProvider(name)
 		if cat, ok := llm.FindCatalogProvider(name); ok {
-			needs = cat.NeedsKey
+			needs = llm.KeyRequired(cat, resolved.APIBase)
 			label = cat.Name
 		} else if pcfg.Provider != "" {
 			if cat, ok := llm.FindCatalogProvider(pcfg.Provider); ok {
-				needs = cat.NeedsKey
+				needs = llm.KeyRequired(cat, resolved.APIBase)
 				label = cat.Name
 			}
 		}
@@ -126,7 +129,7 @@ func orchestraNamedSnapshot(cfg *config.ProjectConfig) map[string]RuntimeOrchest
 				APIBase:    firstNonEmpty(strings.TrimSpace(cfg.LLM.APIBase), cat.DefaultAPIBase),
 				APIKeySet:  strings.TrimSpace(cfg.LLM.APIKey) != "",
 				Model:      strings.TrimSpace(cfg.LLM.Model),
-				NeedsKey:   cat.NeedsKey,
+				NeedsKey:   llm.KeyRequired(cat, cfg.LLM.APIBase),
 				Label:      cat.Name,
 				Configured: true,
 			}

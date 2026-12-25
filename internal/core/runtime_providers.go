@@ -79,7 +79,7 @@ func (c *Core) RuntimeListProviders(ctx context.Context, params RuntimeListProvi
 			Ready:        ready,
 			Configured:   configured,
 			APIKeySet:    strings.TrimSpace(llmCfg.APIKey) != "",
-			NeedsKey:     cat.NeedsKey,
+			NeedsKey:     llm.KeyRequired(cat, displayBase),
 			Named:        named,
 			Custom:       custom,
 			CurrentModel: strings.TrimSpace(llmCfg.Model),

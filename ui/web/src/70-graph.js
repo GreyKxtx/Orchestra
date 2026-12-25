@@ -313,7 +313,7 @@
   // the project's, so it follows the same signal rather than activateProject.
   // "ready" is the project's connection coming up: a graph opened before that
   // had nothing to read and said so.
-  window.addEventListener("message", (ev) => {
+  onRendererMessage((ev) => {
     if (ev.data && (ev.data.type === "clearMessages" || ev.data.type === "ready") && graphViewActive()) {
       void loadGraph(false);
       if (graphCheckOpen && !graphCheckReport() && currentProjectId && connFor(currentProjectId)?.isOpen()) {

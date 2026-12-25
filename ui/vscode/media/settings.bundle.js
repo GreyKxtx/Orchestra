@@ -107,6 +107,7 @@
       "mp.off": "Not connected",
       "mp.connect": "Connect",
       "mp.no_key": "needs a key",
+      "mp.unnamed": "Model server",
       "mp.more": "Also available: {names}",
       "mp.why.http": "error {code}",
       "mp.why.offline": "does not answer",
@@ -1385,6 +1386,7 @@
       "mp.off": "Не подключены",
       "mp.connect": "Подключить",
       "mp.no_key": "нужен ключ",
+      "mp.unnamed": "Сервер модели",
       "mp.more": "Можно подключить ещё: {names}",
       "mp.why.http": "ошибка {code}",
       "mp.why.offline": "не отвечает",
@@ -3430,7 +3432,8 @@
       cred?.classList.add("hidden");
       return;
     }
-    const show = p.custom || p.needs_key || p.named || p.category === "Local";
+    // One in use at an address of its own needs no key, and still has an address.
+    const show = p.custom || p.needs_key || p.named || p.category === "Local" || p.active || p.configured;
     cred.classList.toggle("hidden", !show);
     if (input("apiBase") && (!input("apiBase").value || p.custom)) {
       input("apiBase").value = p.api_base || "";

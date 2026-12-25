@@ -107,6 +107,7 @@
       "mp.off": "Not connected",
       "mp.connect": "Connect",
       "mp.no_key": "needs a key",
+      "mp.unnamed": "Model server",
       "mp.more": "Also available: {names}",
       "mp.why.http": "error {code}",
       "mp.why.offline": "does not answer",
@@ -1385,6 +1386,7 @@
       "mp.off": "Не подключены",
       "mp.connect": "Подключить",
       "mp.no_key": "нужен ключ",
+      "mp.unnamed": "Сервер модели",
       "mp.more": "Можно подключить ещё: {names}",
       "mp.why.http": "ошибка {code}",
       "mp.why.offline": "не отвечает",
@@ -3154,10 +3156,26 @@
     true
   );
 
+  /**
+   * The one door for what is said to the renderer. Only the page itself is
+   * heard (toRenderer posts to its own window): a frame inside it posts to the
+   * same window, and its "ready" is not the host's. Whoever listens to a frame
+   * of its own says so itself (08-replay.js, 50-settings.js).
+   * @param {(event: any) => void} fn
+   * @returns {() => void} stop listening
+   */
+  function onRendererMessage(fn) {
+    const heard = (event) => {
+      if (event.source === window) fn(event);
+    };
+    window.addEventListener("message", heard);
+    return () => window.removeEventListener?.("message", heard);
+  }
+
   // Test seam: scripts/tests drives the outbound path by posting a window
   // message, because `host` lives inside this IIFE and nothing outside can
   // reach it. Harmless in a real page — no renderer fragment posts this type.
-  window.addEventListener("message", (ev) => {
+  onRendererMessage((ev) => {
     if (ev.data && ev.data.type === "__host_dispatch__") {
       host.postMessage(ev.data.payload);
     }
@@ -13203,7 +13221,10 @@
   effortMenu?.addEventListener("click", (e) => e.stopPropagation());
   sessionMenu?.addEventListener("click", (e) => e.stopPropagation());
   modelMenu?.addEventListener("click", (e) => e.stopPropagation());
-  window.addEventListener("message", (event) => {
+  // The web page hears only itself here (onRendererMessage, its prelude); in
+  // the editor the host's messages come from another window.
+  const hear = typeof onRendererMessage === "function" ? onRendererMessage : (fn) => window.addEventListener("message", fn);
+  hear((event) => {
     const msg = event.data;
     if (!msg || typeof msg !== "object") {
       return;
@@ -14757,13 +14778,12 @@
     // The renderer switches the catalogue when this posted message reaches it.
     // A listener added now hears it after the renderer's own, so what it
     // paints is in the new language.
-    const switched = (event) => {
+    const stop = onRendererMessage((event) => {
       if (event.data?.type !== "uiLang") return;
-      window.removeEventListener?.("message", switched);
+      stop();
       repaintHostChrome();
       done?.();
-    };
-    window.addEventListener?.("message", switched);
+    });
     toRenderer({ type: "uiLang", lang });
     postToSettings({ type: "language", lang });
   }
@@ -22104,8 +22124,15 @@
         const text = texts.join(" ").toLowerCase();
         return words.every((w) => text.includes(w));
       };
-      const provider = projectState(currentProjectId).llm?.provider || cat.active;
-      const isNow = (p, id) => id === currentModel && p.key === provider;
+      // What this project's own core said, never the composer every project
+      // shares: one that has not answered has no model in use.
+      const llm = projectState(currentProjectId).llm;
+      const model = llm?.model || "";
+      // A provider's key in either case names it, as in the core.
+      const named = (key) => cat.providers.find((c) => c.key === key)?.key ??
+        cat.providers.find((c) => c.key.toLowerCase() === key.toLowerCase())?.key ?? key;
+      const provider = named(llm?.provider || cat.active || "");
+      const isNow = (p, id) => id === model && p.key === provider;
       const usable = cat.providers.filter(modelsAskable);
       const byKey = new Map(usable.map((p) => [p.key, p]));
       const found = new Map(usable.map((p) => [p.key, new Map((cat.known.get(p.key)?.models || []).map((m) => [m.id, m]))]));
@@ -22125,22 +22152,30 @@
       const section = (key, items) => {
         if (items.length) out.push({ kind: "head", key: "h:" + key, text: i18n("mp." + key) }, ...items);
       };
-      /** A kept reference as a row; null when there is nothing to pick. */
+      /** A kept reference as a row; null when there is nothing to pick. The
+       * model in use is in the list whatever its provider lists or lacks. */
       const refRow = ([key, id], keepGone) => {
-        const p = byKey.get(key);
+        const inUse = key === provider && id === model;
+        const p = byKey.get(key) ||
+          (inUse ? cat.providers.find((c) => c.key === key) || { key, name: key || i18n("mp.unnamed") } : null);
         if (!p) return null;
-        const m = found.get(key).get(id);
+        const m = found.get(p.key)?.get(id);
         // Its provider has answered, and it was not there.
-        const gone = !m && cat.known.has(key) && !cat.trouble.has(key);
+        const gone = !inUse && !m && cat.known.has(key) && !cat.trouble.has(key);
         if (gone && !keepGone) return null;
         if (!hit(id, m ? m.owner : "", p.name)) return null;
         return row(p, m || { id, owner: "", window: 0 }, gone);
       };
 
-      const pinned = new Set(first.pinned.map(([k, id]) => refKey(k, id)));
-      const recent = first.recent.filter(([k, id]) => !pinned.has(refKey(k, id)));
+      const kept = (refs) => refs.map(([k, id]) => [named(k), id]);
+      const pins = kept(first.pinned);
+      const pinned = new Set(pins.map(([k, id]) => refKey(k, id)));
+      // The one in use is the most recent there is, kept among them or not.
+      const now = model ? [[provider, model]] : [];
+      const recent = [...now, ...kept(first.recent).filter(([k, id]) => k !== provider || id !== model)]
+        .filter(([k, id]) => !pinned.has(refKey(k, id)));
       section("recent", recent.map((r) => refRow(r, false)).filter(Boolean).slice(0, RECENT));
-      section("pinned", first.pinned.map((r) => refRow(r, true)).filter(Boolean));
+      section("pinned", pins.map((r) => refRow(r, true)).filter(Boolean));
 
       for (const place of ["local", "lan", "cloud"]) {
         const items = [];
@@ -22455,18 +22490,9 @@
         why.hidden = !reason;
         why.textContent = reason || "";
         list.style.paddingTop = list.style.paddingBottom = "";
-        const cat = modelsOf(currentProjectId);
-        const provider = projectState(currentProjectId).llm?.provider || cat.active;
-        const recent = modelRefs("recent");
-        // The one in use is the most recent there is.
-        if (currentModel && provider) {
-          recent.unshift([provider, currentModel]);
-          const again = recent.findIndex(([k, id], i) => i > 0 && k === provider && id === currentModel);
-          if (again > 0) recent.splice(again, 1);
-        }
         // The rows are kept between openings; the pointer is not on one yet.
         under = null;
-        first = { recent, pinned: modelRefs("pinned") };
+        first = { recent: modelRefs("recent"), pinned: modelRefs("pinned") };
         active = "";
         subject = currentProjectId;
         // The button may be hidden: then it has closed before this returns.
@@ -25814,7 +25840,7 @@
   // the project's, so it follows the same signal rather than activateProject.
   // "ready" is the project's connection coming up: a graph opened before that
   // had nothing to read and said so.
-  window.addEventListener("message", (ev) => {
+  onRendererMessage((ev) => {
     if (ev.data && (ev.data.type === "clearMessages" || ev.data.type === "ready") && graphViewActive()) {
       void loadGraph(false);
       if (graphCheckOpen && !graphCheckReport() && currentProjectId && connFor(currentProjectId)?.isOpen()) {
@@ -26944,7 +26970,7 @@
   }
   // The transcript changes wholesale on these; the observer above sees the
   // children, this sees the moment.
-  window.addEventListener("message", (ev) => {
+  onRendererMessage((ev) => {
     const t = ev.data && ev.data.type;
     if (t === "clearMessages" || t === "history" || t === "userEcho") {
       scheduleTurnRail();
@@ -26962,8 +26988,7 @@
     wrap.prepend(button);
     let count = 0;
     const active = new Map();
-    window.addEventListener("message", event => {
-      if (event.source !== window) return;
+    onRendererMessage(event => {
       const msg = event.data;
       if (!msg || msg.restored) return;
       if (["clearMessages","turnStart","turnComplete","error","history"].includes(msg.type)) {
@@ -27430,7 +27455,7 @@
 
     // The connection came up, or the agent has just written: what was read of
     // the changes may be old.
-    window.addEventListener("message", (e) => {
+    onRendererMessage((e) => {
       const type = e.data?.type;
       if (type !== "ready" && type !== "turnComplete" && type !== "pendingCleared") return;
       read = false;

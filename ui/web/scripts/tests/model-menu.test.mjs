@@ -145,7 +145,8 @@ test("where a model runs is told by the address, not by the kind of server", asy
   const list = [at("a", "http://[::1]:80/v1", { active: true }), at("b", "http://192.168.1.7:1234/v1", { category: "Local" }), at("c", "https://models.example.com/v1", { category: "Local" }), at("d", "", { category: "Local" })];
   await openList(b, list, Object.fromEntries(list.map((p) => [p.key, models("m")])));
   const flat = Array.from(byClass(shown(b), "mp-list")[0].children).map((el) => (el.className === "mp-head" ? el.textContent : byClass(el, "mp-prov")[0].textContent));
-  assert.deepEqual(flat, ["On this computer", "a", "d", "On another computer", "b", "In the cloud", "c"]);
+  // The one in use leads, though no provider listed here has it.
+  assert.deepEqual(flat, ["Recent", "lmstudio", "On this computer", "a", "d", "On another computer", "b", "In the cloud", "c"]);
 });
 
 test("a pinned model its provider no longer has is shown as gone and cannot be picked", async () => {
@@ -850,4 +851,64 @@ test("the editor's access menu says it as well, and stays open to say it", async
   await settled();
   assert.ok(b.sent.some((m) => m.method === "$/cancelRequest" && m.params.id === turn.id));
   assert.ok(!old.classList.contains("open"));
+});
+
+// ---- the model in use ----------------------------------------------------------
+
+const chosen = (b) => byClass(shown(b), "mp-row").filter((el) => el.dataset.now === "true").map((el) => byClass(el, "mp-id")[0].textContent);
+
+test("the model in use is listed when its server lists none", async () => {
+  const b = await page();
+  await openList(b, [LMSTUDIO], { lmstudio: [] });
+  assert.deepEqual(names(b), ["qwen @ LM Studio"]);
+  assert.deepEqual(chosen(b), ["qwen"]);
+});
+
+test("the model in use is listed whatever its provider is said to lack", async () => {
+  const b = await page();
+  await openList(b, [{ ...LMSTUDIO, ready: false, needs_key: true, api_key_set: false }], {});
+  assert.deepEqual(names(b), ["qwen @ LM Studio"]);
+  assert.deepEqual(chosen(b), ["qwen"]);
+});
+
+test("a pinned model in use is not shown as gone", async () => {
+  const b = await page({ opts: { uiState: { app: { "models.pinned": JSON.stringify([["lmstudio", "qwen"]]) } } } });
+  await openList(b, [LMSTUDIO], { lmstudio: models("gemma") });
+  const row = rowsOf(b).find((r) => r.id === "qwen");
+  assert.ok(row, names(b).join());
+  assert.equal(row.el.getAttribute("aria-disabled"), "false");
+  assert.equal(row.side, "");
+  assert.deepEqual(chosen(b), ["qwen"]);
+});
+
+test("a project that has not answered is not given another's model", async () => {
+  const b = loadBundle({ dom: true, search: "?project=A" });
+  b.setFetchResponder(() => ({ projects: ["A", "B"].map((id) => ({ id, path: "/" + id, name: id, state: "ready", error: "", opened_at: 1 })) }));
+  await tick();
+  await handshakeFor(b, "A");
+  reply(b, asked(b, "runtime.get_llm")[0], { model: "qwen", provider: "lmstudio" });
+  await settled();
+  dispatch(b, { type: "switchProject", projectId: "B" });
+  await tick();
+  // Nothing has come from the core of B.
+  b.elementById("model-pill").click();
+  await settled();
+  assert.deepEqual(names(b), []);
+});
+
+test("a model in use whose config names no provider has a word for one", async () => {
+  const b = await page({ llm: { provider: "" } });
+  b.elementById("model-pill").click();
+  await settled();
+  const [row] = rowsOf(b);
+  assert.equal(row.id, "qwen");
+  assert.equal(row.provider, "Model server");
+  assert.equal(byClass(row.el, "mp-logo mp-letter")[0].textContent, "M");
+});
+
+test("a provider written in another case is the same provider", async () => {
+  const b = await page({ llm: { provider: "LMStudio" } });
+  await openList(b, [LMSTUDIO], { lmstudio: models("qwen", "gemma") });
+  assert.deepEqual(names(b), ["qwen @ LM Studio", "gemma @ LM Studio"]);
+  assert.deepEqual(chosen(b), ["qwen"]);
 });

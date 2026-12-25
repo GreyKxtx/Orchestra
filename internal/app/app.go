@@ -201,7 +201,7 @@ func ClientFor(cfg *config.ProjectConfig, provider, model string, logger *llm.Lo
 		}
 		// Fail fast with an actionable message instead of letting the request
 		// bounce off the gateway as an opaque 401 ("User not found").
-		if cat, catOK := llm.FindCatalogProvider(provider); catOK && cat.NeedsKey && strings.TrimSpace(p.APIKey) == "" {
+		if cat, catOK := llm.FindCatalogProvider(provider); catOK && llm.KeyRequired(cat, p.APIBase) && strings.TrimSpace(p.APIKey) == "" {
 			return nil, llm.LLMConfig{}, fmt.Errorf(
 				"provider %q has no api_key configured — add it in Settings → Providers (or providers.%s.api_key in .orchestra.yml)",
 				provider, provider)
