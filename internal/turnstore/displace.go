@@ -538,6 +538,8 @@ func (r *replacing) settle(over bool) (waits bool) {
 			_ = r.look(file)
 		case r.needless(now):
 			_ = os.Remove(file)
+		case over:
+			_ = r.keepText(file) // it cannot go back any more
 		default:
 			_ = r.keepOrWait(file, r.to)
 		}

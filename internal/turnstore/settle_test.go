@@ -438,3 +438,29 @@ func TestPlan_NamesAKeptTextOnlyWhileItIsThere(t *testing.T) {
 		t.Errorf("%+v", it)
 	}
 }
+
+// A text of a finished rewind cannot go back, so it is named at once, wherever
+// it has to lie.
+func TestSavedTexts_NamesATextOfAFinishedRewindInAside(t *testing.T) {
+	p, pl := late(t, "replaced")
+	res := p.restore(pl, "talk")
+	if err := p.CloseUndo("chat"); err != nil {
+		t.Fatal(err)
+	}
+	p.put(".orchestra/turns/saved", "a file in the folder's place")
+	p.leave(res.ID, "r", "old", "a person's")
+	p.reopen(Limits{})
+	all, err := p.SavedTexts("chat")
+	if err != nil || len(all) != 1 {
+		t.Fatalf("%+v, %v", all, err)
+	}
+	p.want(all[0].At, "a person's")
+	p.want("a", "A")
+	p.remove(".orchestra/turns/saved")
+	p.reopen(Limits{})
+	if all, err = p.SavedTexts("chat"); err != nil || len(all) != 1 {
+		t.Fatalf("%+v, %v", all, err)
+	}
+	p.want(all[0].At, "a person's")
+	p.clean("a")
+}
