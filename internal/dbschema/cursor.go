@@ -30,7 +30,7 @@ func code(dialect string, toks []token) []token {
 		switch {
 		case t.kind != comment:
 			out = append(out, t)
-		case executable(t) && (dialect == MySQL || dialect == ""):
+		case executable(t) && !unreached(t) && (dialect == MySQL || dialect == ""):
 			before := strings.IndexByte(t.text, '!') + 1
 			for before < len(t.text) && isDigit(rune(t.text[before])) {
 				before++
@@ -43,6 +43,12 @@ func code(dialect string, toks []token) []token {
 		}
 	}
 	return out
+}
+
+// unreached reports whether a comment is for the version 999999, which no server
+// has: mariadb-dump begins with one that only its client reads.
+func unreached(t token) bool {
+	return strings.HasPrefix(t.text, "/*!999999") || strings.HasPrefix(t.text, "/*M!999999")
 }
 
 // inside is the tokens of a text, with their places in the SQL around it. A

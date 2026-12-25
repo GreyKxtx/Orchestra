@@ -41,6 +41,10 @@ func (s *schemaState) block(c *cursor) {
 			break
 		}
 	}
+	if !s.tx.open {
+		s.begin() // a block is one of its own
+		defer func() { s.end(s.tx.kept) }()
+	}
 	at := s.at
 	for _, stmt := range split(toks) {
 		s.apply(stmt, at)
@@ -71,6 +75,11 @@ func (s *schemaState) hidden(toks []token) {
 		}
 		s.hiddenStatement(&cursor{toks: toks[start:end]})
 		start = end
+	}
+	if slices.ContainsFunc(toks, func(t token) bool {
+		return t.is("search_path") || t.kind == text && strings.EqualFold(unquote(t.text), "search_path")
+	}) {
+		s.partial(WhyDynamicDDL) // which tables are meant from here on
 	}
 	s.dynamic(toks)
 }
@@ -128,9 +137,9 @@ func (s *schemaState) hiddenIndex(c *cursor, verb string) {
 	if verb != "CREATE" {
 		s.eachName(c, func(name sqlName, _ bool) {
 			tables, last := s.indexOwners(name.plain)
-			for _, t := range tables {
-				if s.index(t, last) >= 0 {
-					t.partial(WhyDynamicDDL)
+			for i := range s.steps(len(tables)) {
+				if s.index(tables[i], last) >= 0 {
+					tables[i].partial(WhyDynamicDDL)
 				}
 			}
 		})
@@ -209,6 +218,7 @@ func (s *schemaState) mentions(c *cursor, kind, reason string) {
 	}
 	var said []mention
 	var tables []*Table
+	seen := map[*Table]bool{}
 	for !c.done() && !s.tired() {
 		if !isName(c.peek()) {
 			c.next()
@@ -222,24 +232,27 @@ func (s *schemaState) mentions(c *cursor, kind, reason string) {
 			c.i = from + 1
 			said = append(said, mention{nameOf(s.dialect, c.toks[from]), c.toks[from].start, c.toks[from].end})
 		}
-		if t := s.table(said[len(said)-1].name); t != nil && !slices.Contains(tables, t) {
+		if t := s.table(said[len(said)-1].name); t != nil && !seen[t] {
+			seen[t] = true
 			tables = append(tables, t)
 		}
 	}
-	s.spend(len(said))
-	for _, m := range said {
-		if s.tired() {
-			return
-		}
+	keep := func(h Hand) {
+		s.spend(handCost + len(h.Table) + len(h.Column))
+		s.hand = append(s.hand, h)
+	}
+	for i := range s.steps(len(said)) {
+		m := said[i]
 		at := s.at(m.start, m.end)
 		found := false
 		if t := s.table(m.name); t != nil {
-			s.hand = append(s.hand, Hand{Table: t.Name, Reason: reason, At: at})
+			keep(Hand{Table: t.Name, Reason: reason, At: at})
 			found = true
 		}
-		for _, t := range tables {
+		for i := range s.steps(len(tables)) {
+			t := tables[i]
 			if col := s.column(t, m.name); col != nil {
-				s.hand = append(s.hand, Hand{Table: t.Name, Column: col.Name, Reason: reason, At: at})
+				keep(Hand{Table: t.Name, Column: col.Name, Reason: reason, At: at})
 				found = true
 			}
 		}
@@ -247,25 +260,47 @@ func (s *schemaState) mentions(c *cursor, kind, reason string) {
 			own.places = append(own.places, at)
 		}
 	}
-	s.aside = append(s.aside, own)
+	s.addAside(own)
+}
+
+// addAside keeps what has a name and is no table.
+func (s *schemaState) addAside(a aside) {
+	s.hasAside(a.kind, a.name) // so that asides is there
+	s.asides[asideKey{a.kind, s.fold(a.name)}]++
+	s.aside = append(s.aside, a)
 }
 
 // forget drops a view, a trigger or a temporary table, with its places.
 func (s *schemaState) forget(name, kind string) bool {
-	s.spend(len(s.aside))
-	i := slices.IndexFunc(s.aside, func(a aside) bool { return a.kind == kind && sameName(s.dialect, a.name, name) })
-	if i < 0 {
+	if !s.hasAside(kind, name) {
 		return false
 	}
-	places := s.aside[i].places
+	s.spend(len(s.aside))
+	key := asideKey{kind, s.fold(name)}
+	i := slices.IndexFunc(s.aside, func(a aside) bool { return a.kind == kind && s.fold(a.name) == key.name })
+	gone := map[Place]bool{}
+	for _, at := range s.aside[i].places {
+		gone[at] = true
+	}
 	s.aside = slices.Delete(s.aside, i, i+1)
-	if s.spend(len(places) * len(s.hand)); len(places) > 0 && !s.tired() {
-		s.hand = slices.DeleteFunc(s.hand, func(h Hand) bool { return slices.Contains(places, h.At) })
+	s.asides[key]--
+	if len(gone) > 0 && s.spend(len(gone)+len(s.hand)) {
+		s.hand = slices.DeleteFunc(s.hand, func(h Hand) bool { return gone[h.At] })
 	}
 	return true
 }
 
+// isAside reports whether a name is a view's or a temporary table's.
 func (s *schemaState) isAside(name string) bool {
-	s.spend(len(s.aside))
-	return slices.ContainsFunc(s.aside, func(a aside) bool { return a.kind != "trigger" && sameName(s.dialect, a.name, name) })
+	return s.hasAside("view", name) || s.hasAside("temp", name)
+}
+
+func (s *schemaState) hasAside(kind, name string) bool {
+	if s.asides == nil {
+		s.asides = map[asideKey]int{}
+		for i := range s.aside {
+			s.asides[asideKey{s.aside[i].kind, s.fold(s.aside[i].name)}]++
+		}
+	}
+	return len(s.aside) > 0 && s.asides[asideKey{kind, s.fold(name)}] > 0
 }

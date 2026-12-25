@@ -568,6 +568,13 @@ func sameName(dialect, a, b string) bool {
 		if strings.IndexByte(a, '"') < 0 && strings.IndexByte(b, '"') < 0 {
 			return strings.EqualFold(a, b)
 		}
+		// Most names differ, and most of those in their last letter.
+		x, y := strings.TrimSuffix(a, `"`), strings.TrimSuffix(b, `"`)
+		if x != "" && y != "" {
+			if x, y := x[len(x)-1], y[len(y)-1]; x < utf8.RuneSelf && y < utf8.RuneSelf && x|0x20 != y|0x20 {
+				return false
+			}
+		}
 		return foldPostgres(a) == foldPostgres(b)
 	}
 	return strings.EqualFold(unquote(a), unquote(b))

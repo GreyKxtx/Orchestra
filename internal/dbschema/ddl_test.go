@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -423,6 +424,10 @@ func FuzzDDL(f *testing.F) {
 			}
 		}
 	}
+	for i := range 4 {
+		f.Add("BEGIN; SET LOCAL search_path = a, b; CREATE TABLE t (id int, p int REFERENCES t); SAVEPOINT s; ROLLBACK TO s; COMMIT AND CHAIN; DROP SCHEMA a CASCADE", i)
+		f.Add("USE a; CREATE TABLE t (x int, KEY (x), KEY (x), UNIQUE (x)); USE b; CREATE TABLE t (x int REFERENCES a.t (x)); ALTER TABLE t DROP x; DROP DATABASE a", i)
+	}
 	f.Fuzz(func(t *testing.T, sql string, n int) {
 		dialect := []string{SQLite, Postgres, MySQL, ""}[(n%4+4)%4]
 		toks, _ := lexFor(dialect, sql)
@@ -569,7 +574,7 @@ func TestDDL_Schemas(t *testing.T) {
 		{"a schema that is not empty stays", "CREATE TABLE x.a (id int); DROP SCHEMA x", "", []string{"x.a"}},
 		{"a schema renamed", "CREATE TABLE x.a (id int); CREATE TABLE b (i int REFERENCES x.a (id), j int REFERENCES x.c (id)); ALTER SCHEMA x RENAME TO y", "b->y.a(id), b->y.c(id)", []string{"y.a", "b"}},
 		{"the search path", "SET search_path = auth, pg_catalog; CREATE TABLE users (id int PRIMARY KEY, boss int REFERENCES users); ALTER TABLE users ADD x int; CREATE INDEX i ON users (x); ALTER TABLE users RENAME TO people; ALTER TABLE people RENAME TO users; DROP INDEX i; SET search_path = public; CREATE TABLE p (u int REFERENCES auth.users (id))", "auth.users->auth.users(), p->auth.users(id)", []string{"auth.users", "p"}},
-		{"a path of two", "CREATE TABLE p (id int); SET LOCAL search_path TO auth, public; CREATE TABLE users (i int REFERENCES p); ALTER TABLE p ADD x int; RESET search_path; CREATE TABLE q (id int)", "auth.users->p()", []string{"p", "auth.users", "q"}},
+		{"a path of two", "CREATE TABLE p (id int); BEGIN; SET LOCAL search_path TO auth, public; CREATE TABLE users (i int REFERENCES p); ALTER TABLE p ADD x int; RESET search_path; CREATE TABLE q (id int)", "auth.users->p()", []string{"p", "auth.users", "q"}},
 		{"the path of a dump", "SELECT pg_catalog.set_config('search_path', 'auth', false); CREATE TABLE users (id int); SELECT set_config('search_path', '', false); CREATE TABLE p (id int)", "", []string{"auth.users", "p"}},
 	} {
 		s := readDDL(t, "a.sql", c.sql, Postgres)
@@ -665,10 +670,11 @@ func TestDDL_IndexMethod(t *testing.T) {
 	}
 }
 
-// Whatever a file holds, reading it ends soon: nothing in it can be cancelled.
-// Each takes a second or less; the bound is for a busy machine and the race
-// detector. With a cost that grew with the square or the cube most of these
-// took minutes, or hours.
+// Whatever a file holds, reading it ends soon and keeps little: nothing in it
+// can be cancelled. The counted work must stop at its bound, which a loop that
+// counts and never looks does not; the clock and the memory are for what is not
+// counted at all. Each shape takes about a second or less, and the clock's
+// bound leaves the rest to a busy machine and the race detector.
 func TestDDL_CostIsBounded(t *testing.T) {
 	many := func(n int, format string) string {
 		var b strings.Builder
@@ -677,18 +683,55 @@ func TestDDL_CostIsBounded(t *testing.T) {
 		}
 		return b.String()
 	}
-	const bound = time.Minute
+	long := func(n int) string { return strings.Repeat("n", n) }
+	const (
+		bound  = 10 * time.Second
+		excess = maxWork / 20 // what one step taken whole may go over
+		kept   = 64 << 20
+		made   = 768 << 20 // most of it let go again at once
+	)
 	for _, c := range []struct{ name, dialect, sql string }{
 		{"unnamed checks", Postgres, "CREATE TABLE a (id int" + many(20000, ",CHECK(1>0)") + ")"},
 		{"unnamed links", Postgres, "CREATE TABLE a (id int" + many(7500, ",FOREIGN KEY (id) REFERENCES b") + ")"},
 		{"unnamed links of MySQL", MySQL, "CREATE TABLE a (id int" + many(7500, ",FOREIGN KEY (id) REFERENCES b (id)") + ")"},
 		{"unnamed indexes", Postgres, "CREATE TABLE a (id int);" + many(10000, "CREATE INDEX ON a (id);")},
+		{"unnamed indexes dropped and made again", Postgres, "CREATE TABLE a (id int);" + many(3000, "CREATE INDEX ON a (id);") + many(3000, "DROP INDEX a_id_idx#;CREATE INDEX ON a (id);")},
+		{"unnamed keys of MySQL", MySQL, "CREATE TABLE a (id int" + many(20000, ",KEY (id)") + ")"},
+		{"unnamed uniques of MySQL", MySQL, "CREATE TABLE a (id int" + many(20000, ",UNIQUE (id)") + ")"},
+		{"a long name and unnamed checks", Postgres, "CREATE TABLE " + long(80000) + " (id int" + many(8000, ",CHECK(1>0)") + ")"},
+		{"a long name and unnamed links of MySQL", MySQL, "CREATE TABLE " + long(80000) + " (id int" + many(3000, ",FOREIGN KEY (id) REFERENCES b (id)") + ")"},
+		{"a long name and unnamed keys of MySQL", MySQL, "CREATE TABLE a (" + long(80000) + " int, KEY (" + long(80000) + ")" + many(8000, ",UNIQUE ((a+#))") + ")"},
+		{"a long schema on the path", Postgres, "SET search_path = " + long(80000) + ";" + many(5000, "CREATE TABLE t#(a int);")},
+		{"a long database", MySQL, "USE a;USE " + long(80000) + ";" + many(5000, "CREATE TABLE t#(a int);")},
+		{"a table renamed to a long name", SQLite, "CREATE TABLE a(b int" + many(8000, ",c# int REFERENCES a") + ");ALTER TABLE a RENAME TO " + long(80000)},
+		{"a field of a condition renamed to a long name", Postgres, "CREATE TABLE a(b int);CREATE INDEX i ON a(b) WHERE " + many(20000, "b+") + "b;ALTER TABLE a RENAME b TO " + long(80000)},
+		{"a path of one schema many times", Postgres, "SET search_path = " + many(10000, "a,") + "a;CREATE VIEW v AS SELECT " + many(20000, "b,") + "b"},
+		{"a path of many schemas", Postgres, "SET search_path = " + many(10000, "s#,") + "a;CREATE VIEW v AS SELECT " + many(20000, "b,") + "b"},
+		{"dropped indexes and a long path", Postgres, "SET search_path = " + many(5000, "s#,") + "a;" + many(5000, "CREATE TABLE t#(a int);") + many(2000, "DROP INDEX i#;")},
+		{"a schema dropped", Postgres, many(8000, "CREATE TABLE t#(a int PRIMARY KEY REFERENCES t1);") + "DROP SCHEMA public CASCADE"},
+		{"a schema dropped again and again", Postgres, many(5000, "CREATE TABLE t#(a int);") + many(8000, "DROP SCHEMA x CASCADE;")},
+		{"a schema with views dropped", Postgres, "CREATE TABLE a(b int);" + many(5000, "CREATE VIEW v# AS SELECT b,b FROM a;") + "DROP SCHEMA public CASCADE"},
+		{"a schema renamed", Postgres, many(8000, "CREATE TABLE x.t#(a int REFERENCES x.t1);") + "ALTER SCHEMA x RENAME TO y"},
+		{"a schema renamed again and again", Postgres, many(4000, "CREATE TABLE x.t#(a int REFERENCES x.t1);") + many(3000, "ALTER SCHEMA x RENAME TO y;ALTER SCHEMA y RENAME TO x;")},
+		{"a field of many checks dropped", Postgres, "CREATE TABLE a (id int, b int" + many(30000, ",CHECK(b>0)") + ");ALTER TABLE a DROP b"},
+		{"a field of many links dropped", Postgres, "CREATE TABLE a (id int, b int" + many(10000, ",FOREIGN KEY (b) REFERENCES c") + ");ALTER TABLE a DROP b CASCADE"},
+		{"links that lean on a table dropped", Postgres, "CREATE TABLE c (id int); CREATE TABLE a (b int" + many(10000, ",FOREIGN KEY (b) REFERENCES c") + ");DROP TABLE c CASCADE"},
+		{"tables dropped", Postgres, many(8000, "CREATE TABLE t#(a int);") + many(8000, "DROP TABLE t#;")},
+		{"a view of many tables with one field", SQLite, many(3000, "CREATE TABLE t#(a int);") + "CREATE VIEW v AS SELECT " + many(20000, "a,") + many(3000, "t#,") + "a"},
+		{"views made again and again", SQLite, "CREATE TABLE a(b int);" + many(5000, "CREATE VIEW v# AS SELECT b,b,b FROM a;") + many(5000, "DROP VIEW v#;")},
+		{"wide rules", Postgres, "CREATE TABLE a (id int" + many(400, ",UNIQUE("+many(400, "c#,")+"id)") + ")"},
+		{"a wide key and a field dropped", MySQL, "CREATE TABLE a (" + many(300, "c# int,") + "PRIMARY KEY (" + many(300, "c#,") + "id)" + many(200, ",KEY k# ("+strings.ReplaceAll(many(200, "c@,"), "@", "")+"id)") + ");" + many(300, "ALTER TABLE a DROP c#;")},
+		{"a table made again and again", Postgres, "CREATE TABLE a (b int, c int" + many(10000, ",CHECK(1>0)") + ");" + many(8000, "CREATE TABLE a(b int, c int);CREATE INDEX ON a(b);")},
+		{"quoted fields", Postgres, "CREATE TABLE a (x int" + many(20000, ",\"C#\" int") + ")"},
+		{"long names that begin alike", SQLite, "CREATE TABLE a (x int" + many(200, ","+long(1000)+"# int") + many(200, ",UNIQUE("+long(1000)+"#)") + ")"},
 		{"open brackets", SQLite, many(250000, "[")},
+		{"brackets in brackets", Postgres, "CREATE TABLE a (b int); CREATE INDEX i ON a " + many(100000, "(") + "b" + many(100000, ")")},
 		{"brackets with a number", SQLite, many(75000, "a[1") + "]"},
 		{"comments that do not nest", SQLite, many(27500, "/* /* */ ")},
 		{"indexes in a block", Postgres, "DO $$ BEGIN IF 1 THEN " + many(20000, "CREATE INDEX ") + " $$"},
 		{"dropped indexes in a block", Postgres, "DO $$ BEGIN IF 1 THEN " + many(20000, "DROP INDEX a;") + " $$"},
 		{"dropped indexes without signs in a block", Postgres, "DO $$ BEGIN IF 1 THEN " + many(20000, "DROP INDEX a ") + " $$"},
+		{"dropped indexes of many tables in a block", Postgres, many(5000, "CREATE TABLE t#(a int);") + "DO $$ BEGIN IF 1 THEN " + many(10000, "DROP INDEX a;") + " $$"},
 		{"blocks in blocks", Postgres, nestedBlocks(8000)},
 		{"fields", SQLite, "CREATE TABLE a (x int" + many(20000, ",c# int") + ")"},
 		{"tables", Postgres, many(7500, "CREATE TABLE t#(a int PRIMARY KEY);")},
@@ -699,20 +742,47 @@ func TestDDL_CostIsBounded(t *testing.T) {
 		{"dots", Postgres, "CREATE TABLE a (id int); FROBNICATE " + many(100000, "a.")},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			done := make(chan time.Duration, 1)
+			type result struct {
+				s          *schemaState
+				took       time.Duration
+				kept, made uint64
+			}
+			done := make(chan result, 1)
 			go func() {
+				var before, after runtime.MemStats
+				runtime.GC()
+				runtime.ReadMemStats(&before)
 				start := time.Now()
 				toks, _ := lexFor(c.dialect, c.sql)
 				s := newSchemaState(c.dialect)
+				s.work = maxWork - maxWork/part
 				for _, stmt := range split(toks) {
 					s.apply(stmt, func(start, end int) Place { return Place{Start: start, End: end} })
 				}
 				dialectOf(c.sql)
-				done <- time.Since(start)
+				r := result{s: s, took: time.Since(start)}
+				runtime.ReadMemStats(&after)
+				r.made = after.TotalAlloc - before.TotalAlloc
+				runtime.GC()
+				runtime.ReadMemStats(&after)
+				if after.HeapAlloc > before.HeapAlloc {
+					r.kept = after.HeapAlloc - before.HeapAlloc
+				}
+				done <- r
 			}()
 			select {
-			case took := <-done:
-				t.Logf("%d bytes in %v", len(c.sql), took)
+			case r := <-done:
+				t.Logf("%d KB in %v, %d steps, %d MB kept, %d MB made", len(c.sql)>>10, r.took, r.s.work, r.kept>>20, r.made>>20)
+				if r.s.work > maxWork+excess {
+					t.Errorf("%d steps, the bound is %d", r.s.work, maxWork)
+				}
+				if r.kept > kept || r.made > made {
+					t.Errorf("%d MB are kept, %d MB made", r.kept>>20, r.made>>20)
+				}
+				if r.s.work >= maxWork && r.s.whole {
+					t.Error("the bound is reached and the schema is said to be whole")
+				}
+				runtime.KeepAlive(r.s)
 			case <-time.After(bound):
 				t.Fatalf("%d bytes are not read in %v", len(c.sql), bound)
 			}
@@ -751,8 +821,228 @@ func TestDDL_ALargeSchemaIsWhole(t *testing.T) {
 		for _, stmt := range split(toks) {
 			s.apply(stmt, func(start, end int) Place { return Place{Start: start, End: end} })
 		}
+
 		if !s.whole || len(s.tables) != 1000 || s.work > maxWork/10 {
 			t.Errorf("%q: whole %v (%s), %d tables, %d steps", dialect, s.whole, s.why, len(s.tables), s.work)
 		}
+	}
+}
+
+// What is read when the bound is reached may be half done, so no table is said
+// to be whole.
+func TestDDL_TooLargeLeavesNoTableWhole(t *testing.T) {
+	s := readDDL(t, "a.sql", "CREATE TABLE a (id int); CREATE TABLE b (id int)", Postgres)
+	s.work = maxWork - 1
+	toks, _ := lex("ALTER TABLE a RENAME id TO x")
+	s.apply(toks, func(start, end int) Place { return Place{} })
+	for _, tab := range s.tables {
+		if tab.Whole || tab.Why != WhyTooLarge {
+			t.Errorf("%s: whole %v, why %q", tab.Name, tab.Whole, tab.Why)
+		}
+	}
+}
+
+// PostgreSQL cuts the names it makes up to 63 bytes: the longer of the table
+// and the fields gives way, the end of the name never does.
+func TestDDL_MadeUpNamesAreCut(t *testing.T) {
+	table63, field40 := strings.Repeat("t", 63), strings.Repeat("f", 40)
+	for _, c := range []struct{ table, field, rule, name string }{
+		{table63, "a", "UNIQUE", strings.Repeat("t", 57) + "_a_key"},
+		{table63, field40, "UNIQUE", strings.Repeat("t", 29) + "_" + strings.Repeat("f", 29) + "_key"},
+		{table63, field40, "REFERENCES x", strings.Repeat("t", 29) + "_" + strings.Repeat("f", 28) + "_fkey"},
+		{table63, "a", "PRIMARY KEY", strings.Repeat("t", 58) + "_pkey"},
+		{strings.Repeat("ж", 31), "a", "UNIQUE", strings.Repeat("ж", 28) + "_a_key"},
+	} {
+		s := readDDL(t, "a.sql", "CREATE TABLE "+c.table+" ("+c.field+" int "+c.rule+"); ALTER TABLE "+c.table+" DROP CONSTRAINT "+c.name, Postgres)
+		if tab := s.tables[0]; !tab.Whole || len(tab.Indexes)+len(tab.Links) > 0 {
+			t.Errorf("%s of %s: %s is not found, there is %v", c.rule, c.table, c.name, s.rules)
+		}
+	}
+	// The number is of the end of the name.
+	s := readDDL(t, "a.sql", "CREATE TABLE "+table63+" (a int); CREATE INDEX ON "+table63+" (a); CREATE INDEX ON "+table63+" (a);", Postgres)
+	if x := s.tables[0].Indexes; len(x) != 2 || x[0].Name != strings.Repeat("t", 57)+"_a_idx" || x[1].Name != strings.Repeat("t", 56)+"_a_idx1" {
+		t.Errorf("indexes %+v", x)
+	}
+}
+
+// The head of what mariadb-dump writes. The first comment has the version
+// 999999, which no server reaches, and no ";" after it.
+func TestDDL_MariaDBDumpIsWhole(t *testing.T) {
+	for _, first := range []string{"/*!999999\\- enable the sandbox mode */ ", "/*M!999999\\- enable the sandbox mode */ "} {
+		sql := first + `
+-- MariaDB dump 10.19-11.4.2-MariaDB, for debian-linux-gnu (x86_64)
+--
+-- Host: localhost    Database: shop
+-- ------------------------------------------------------
+
+/*!40101 SET @OLD_CHARACTER_SET_CLIENT=@@CHARACTER_SET_CLIENT */;
+/*!40101 SET NAMES utf8mb4 */;
+/*!40014 SET @OLD_FOREIGN_KEY_CHECKS=@@FOREIGN_KEY_CHECKS, FOREIGN_KEY_CHECKS=0 */;
+/*M!100616 SET @OLD_NOTE_VERBOSITY=@@NOTE_VERBOSITY, NOTE_VERBOSITY=0 */;
+
+DROP TABLE IF EXISTS ~users~;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE ~users~ (
+  ~id~ int(11) NOT NULL AUTO_INCREMENT,
+  ~boss~ int(11) DEFAULT NULL,
+  PRIMARY KEY (~id~),
+  KEY ~boss~ (~boss~),
+  CONSTRAINT ~users_ibfk_1~ FOREIGN KEY (~boss~) REFERENCES ~users~ (~id~)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+LOCK TABLES ~users~ WRITE;
+/*!40000 ALTER TABLE ~users~ DISABLE KEYS */;
+INSERT INTO ~users~ VALUES (1,NULL);
+/*!40000 ALTER TABLE ~users~ ENABLE KEYS */;
+UNLOCK TABLES;
+`
+		sql = strings.ReplaceAll(sql, "~", "`")
+		if got := dialectOf(sql); got != MySQL {
+			t.Errorf("%s: the dialect is said to be %q", first, got)
+		}
+		for _, dialect := range []string{MySQL, ""} {
+			s := readDDL(t, "a.sql", sql, dialect)
+			if users := table(t, s, "users"); !s.whole || !users.Whole || columnNames(users) != "id boss" || links(s) != "users->users(id)" {
+				t.Errorf("%s %q: whole %v (%s), %+v", first, dialect, s.whole, s.why, users)
+			}
+		}
+	}
+	const short = "/*M!999999\\- enable the sandbox mode */ CREATE TABLE a (id int);"
+	if got := dialectOf(short); got != MySQL {
+		t.Errorf("the first comment alone is said to be %q", got)
+	}
+	if s := readDDL(t, "a.sql", short, MySQL); !s.whole || !reflect.DeepEqual(tableNames(s), []string{"a"}) {
+		t.Errorf("after the first comment: tables %v, whole %v (%s)", tableNames(s), s.whole, s.why)
+	}
+}
+
+func TestDDL_PathOfATransaction(t *testing.T) {
+	const after = "CREATE TABLE b (id int); CREATE TABLE c (x int REFERENCES public.b (id));"
+	for _, c := range []struct {
+		name, sql string
+		tables    []string
+		whole     bool
+	}{
+		{"COMMIT", "BEGIN; SET LOCAL search_path = app; CREATE TABLE a (id int); COMMIT;", []string{"app.a", "b", "c"}, true},
+		{"END", "START TRANSACTION; SET LOCAL search_path = app; CREATE TABLE a (id int); END;", []string{"app.a", "b", "c"}, true},
+		{"set_config", "BEGIN; SELECT set_config('search_path', 'app', true); CREATE TABLE a (id int); COMMIT;", []string{"app.a", "b", "c"}, true},
+		{"set_config of the session", "BEGIN; SELECT set_config('search_path', 'app', false); COMMIT; CREATE TABLE a (id int); SET search_path = public;", []string{"app.a", "b", "c"}, true},
+		{"ROLLBACK", "BEGIN; SET LOCAL search_path = app; ROLLBACK;", []string{"b", "c"}, true},
+		{"ROLLBACK of a SET", "BEGIN; SET search_path = app; ROLLBACK;", []string{"b", "c"}, true},
+		{"SET stays after COMMIT", "BEGIN; SET search_path = app; COMMIT; CREATE TABLE a (id int); RESET search_path;", []string{"app.a", "b", "c"}, true},
+		{"SET, then LOCAL", "BEGIN; SET search_path = app; SET LOCAL search_path = other; CREATE TABLE a (id int); COMMIT; CREATE TABLE a (id int); RESET ALL;", []string{"other.a", "app.a", "b", "c"}, true},
+		{"the earlier path comes back", "SET search_path = one; BEGIN; SET LOCAL search_path = two; COMMIT; CREATE TABLE a (id int); SET search_path TO DEFAULT;", []string{"one.a", "b", "c"}, true},
+		{"AND CHAIN", "BEGIN; SET LOCAL search_path = app; COMMIT AND CHAIN; SET LOCAL search_path = two; CREATE TABLE a (id int); COMMIT;", []string{"two.a", "b", "c"}, true},
+		{"a block is a transaction", "DO $$ BEGIN SET LOCAL search_path = app; CREATE TABLE a (id int); END $$;", []string{"app.a", "b", "c"}, true},
+		{"ROLLBACK TO", "BEGIN; SAVEPOINT s; SET LOCAL search_path = app; ROLLBACK TO s; COMMIT;", []string{"b", "c"}, false},
+		{"ROLLBACK TO, the path is as it was", "BEGIN; SAVEPOINT s; ROLLBACK TO SAVEPOINT s; COMMIT;", []string{"b", "c"}, true},
+		// It has no effect, unless who runs the file does so in a transaction.
+		{"outside of one", "SET LOCAL search_path = app;", []string{"b", "c"}, false},
+		{"outside of one, to the same path", "SET LOCAL search_path = public;", []string{"b", "c"}, true},
+		{"a block that decides", "DO $$ BEGIN IF x THEN PERFORM set_config('search_path', 'app', false); END IF; END $$;", []string{"b", "c"}, false},
+	} {
+		s := readDDL(t, "a.sql", c.sql+after, Postgres)
+		if got := tableNames(s); !reflect.DeepEqual(got, c.tables) || links(s) != "c->b(id)" || s.whole != c.whole {
+			t.Errorf("%s: tables %v, links %s, whole %v (%s)", c.name, got, links(s), s.whole, s.why)
+		}
+	}
+}
+
+// A path no one writes is not followed to its end, and a schema named twice
+// counts once.
+func TestDDL_LongPath(t *testing.T) {
+	twice := strings.Repeat("a, b, ", 50)
+	s := readDDL(t, "a.sql", "CREATE TABLE c.x (id int); SET search_path = "+twice+"c; CREATE TABLE t (id int REFERENCES x)", Postgres)
+	if !s.whole || links(s) != "a.t->c.x()" {
+		t.Errorf("whole %v, links %s", s.whole, links(s))
+	}
+	var many strings.Builder
+	for i := range 100 {
+		many.WriteString("s" + strconv.Itoa(i) + ", ")
+	}
+	s = readDDL(t, "a.sql", "SET search_path = "+many.String()+"c; CREATE TABLE t (id int)", Postgres)
+	if s.whole || !reflect.DeepEqual(tableNames(s), []string{"s0.t"}) {
+		t.Errorf("whole %v, tables %v", s.whole, tableNames(s))
+	}
+}
+
+// The table a link stands in is there already for the server.
+func TestDDL_LinkToTheTableBeingMade(t *testing.T) {
+	const a = "CREATE TABLE a (id int PRIMARY KEY); "
+	for sql, want := range map[string]string{
+		a + "SET search_path = auth, public; CREATE TABLE a (id int PRIMARY KEY, p int REFERENCES a (id))":                                 "auth.a->auth.a(id)",
+		a + "SET search_path = auth, public; CREATE TABLE a (id int, p int, FOREIGN KEY (p) REFERENCES a (id))":                            "auth.a->auth.a(id)",
+		a + "SET search_path = public, auth; CREATE TABLE auth.a (id int PRIMARY KEY, p int REFERENCES a (id))":                            "auth.a->a(id)",
+		a + "SET search_path = other, auth, public; CREATE TABLE auth.a (id int PRIMARY KEY, p int REFERENCES a (id))":                     "auth.a->auth.a(id)",
+		a + "SET search_path = auth, public; CREATE TABLE a (id int, p int REFERENCES public.a (id)); CREATE TABLE b (i int REFERENCES a)": "auth.a->a(id), auth.b->auth.a()",
+	} {
+		s := readDDL(t, "a.sql", sql, Postgres)
+		if got := links(s); got != want || !s.whole {
+			t.Errorf("%s: links %s, want %s, whole %v", sql, got, want, s.whole)
+		}
+	}
+}
+
+// USE says which database a plain name belongs to. The first one is the home:
+// its tables are written without it.
+func TestDDL_UseDatabase(t *testing.T) {
+	const users = "CREATE TABLE users (id int PRIMARY KEY); "
+	for _, c := range []struct {
+		name, sql, links string
+		tables           []string
+		whole            bool
+	}{
+		{"one", "CREATE DATABASE shop; USE shop; " + users + "CREATE TABLE o (u int REFERENCES shop.users (id), v int REFERENCES users (id));", "o->users(id), o->users(id)", []string{"users", "o"}, true},
+		{"quoted, in another case", "USE `Shop`; " + users + "ALTER TABLE `shop`.`users` ADD x int;", "", []string{"users"}, true},
+		{"the same twice", "USE shop; " + users + "USE SHOP; CREATE TABLE o (u int REFERENCES users (id));", "o->users(id)", []string{"users", "o"}, true},
+		{"two", "USE a; " + users + "USE b; " + users + "CREATE TABLE o (u int REFERENCES users (id), v int REFERENCES a.users (id)); ALTER TABLE users ADD x int; ALTER TABLE users RENAME TO people; RENAME TABLE people TO men; USE a; CREATE TABLE p (u int REFERENCES users (id), v int REFERENCES b.men (id));",
+			"b.o->b.men(id), b.o->users(id), p->users(id), p->b.men(id)", []string{"users", "b.men", "b.o", "p"}, true},
+		{"a database dropped", "USE a; " + users + "USE b; " + users + "DROP DATABASE a;", "", []string{"b.users"}, true},
+		{"after tables of who knows where", users + "USE shop; CREATE TABLE o (u int REFERENCES users (id));", "o->users(id)", []string{"users", "o"}, false},
+	} {
+		for _, dialect := range []string{MySQL, ""} {
+			s := readDDL(t, "a.sql", c.sql, dialect)
+			if got := tableNames(s); !reflect.DeepEqual(got, c.tables) || links(s) != c.links || s.whole != c.whole {
+				t.Errorf("%s, %q: tables %v, links %s, whole %v (%s)", c.name, dialect, got, links(s), s.whole, s.why)
+			}
+			for _, tab := range s.tables {
+				if !tab.Whole {
+					t.Errorf("%s, %q: %s is not whole: %s", c.name, dialect, tab.Name, tab.Why)
+				}
+			}
+		}
+	}
+}
+
+// MySQL names a key after its first field, and puts a number after a name that
+// is taken.
+func TestDDL_UnnamedKeysOfMySQL(t *testing.T) {
+	names := func(s *schemaState) string {
+		var out []string
+		for _, x := range s.tables[0].Indexes {
+			if !x.Implicit {
+				out = append(out, x.Name+"("+strings.Join(x.Columns, " ")+")")
+			}
+		}
+		return strings.Join(out, ", ")
+	}
+	for sql, want := range map[string]string{
+		"CREATE TABLE t (a int, b int, KEY (a, b), KEY (a), INDEX (A), KEY (b))":                           "a(a b), a_2(a), a_3(a), b(b)",
+		"CREATE TABLE t (a int, b int, KEY (a, b)); ALTER TABLE t ADD KEY (a); ALTER TABLE t DROP KEY a_2": "a(a b)",
+		"CREATE TABLE t (a int, KEY a_2 (a), KEY (a), KEY (a))":                                            "a_2(a), a(a), a_3(a)",
+		"CREATE TABLE t (a int, KEY ((a + 1)), KEY ((a + 2)))":                                             "functional_index(), functional_index_2()",
+		"CREATE TABLE t (a int, UNIQUE KEY (a), KEY (a))":                                                  "a(a), a_2(a)",
+	} {
+		s := readDDL(t, "a.sql", sql, MySQL)
+		if got := names(s); got != want || !s.whole || !s.tables[0].Whole {
+			t.Errorf("%s: %s, want %s, whole %v", sql, got, want, s.tables[0].Whole)
+		}
+	}
+	// A UNIQUE takes a name from the same ones.
+	s := readDDL(t, "a.sql", "CREATE TABLE t (a int UNIQUE, b int, KEY (a), UNIQUE (a, b)); ALTER TABLE t DROP INDEX a_3", MySQL)
+	if tab := s.tables[0]; names(s) != "a_2(a)" || len(tab.Indexes) != 2 || !tab.Whole {
+		t.Errorf("indexes %+v, whole %v", tab.Indexes, tab.Whole)
 	}
 }

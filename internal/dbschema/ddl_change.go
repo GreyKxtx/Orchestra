@@ -16,8 +16,8 @@ func (s *schemaState) alter(c *cursor) {
 			return
 		}
 		tables, last := s.indexOwners(old.plain)
-		for _, t := range tables {
-			s.renameIndex(t, last, nameOf(s.dialect, c.peek()))
+		for i := range s.steps(len(tables)) {
+			s.renameIndex(tables[i], last, nameOf(s.dialect, c.peek()))
 		}
 	case c.take("SCHEMA"):
 		old := nameOf(s.dialect, c.next())
@@ -86,7 +86,7 @@ func (s *schemaState) action(t *Table, c *cursor) {
 		if sameName(s.dialect, schema, "public") {
 			s.renameTable(t, last, t.At)
 		} else {
-			s.renameTable(t, schema+"."+last, t.At)
+			s.renameTable(t, s.inSchema(schema, last), t.At)
 		}
 	case !c.peek().in(harmlessActions):
 		t.partial(WhyUnknownStatement)
@@ -124,11 +124,11 @@ func (s *schemaState) dropAction(t *Table, c *cursor) {
 		s.dropRule(t, func(k constraint) bool { return k.kind == keyRule }, cascade)
 	case c.take("FOREIGN", "KEY"):
 		named(func(name string) bool {
-			return s.dropRule(t, func(k constraint) bool { return k.kind == linkRule && sameName(s.dialect, k.name, name) }, false)
+			return s.dropRule(t, func(k constraint) bool { return k.kind == linkRule && s.same(k.name, name) }, false)
 		})
 	case c.take("CONSTRAINT"), c.see("CHECK") && isName(c.ahead(1)) && c.take("CHECK"):
 		named(func(name string) bool {
-			return s.dropRule(t, func(k constraint) bool { return k.kind != indexRule && sameName(s.dialect, k.name, name) }, cascade) || s.dropIndex(t, name, cascade)
+			return s.dropRule(t, func(k constraint) bool { return k.kind != indexRule && s.same(k.name, name) }, cascade) || s.dropIndex(t, name, cascade)
 		})
 	case (c.see("INDEX") || c.see("KEY")) && isName(c.ahead(1)):
 		c.next()
@@ -161,9 +161,9 @@ func (s *schemaState) renameAction(t *Table, c *cursor) {
 		s.renameRule(t, old, nameOf(s.dialect, c.peek()))
 	case c.take("TO"), c.take("AS"), len(c.toks) == c.i+1:
 		if name, ok := s.name(c); ok {
-			to := name.plain
+			to := name.made
 			if schema, _ := cutSchema(t.Name); s.dialect == Postgres {
-				to = s.inSchema(schema, to)
+				to = s.inSchema(schema, name.plain)
 			}
 			s.renameTable(t, to, s.at(name.start, name.end))
 			return
@@ -233,7 +233,8 @@ func (s *schemaState) redefine(t *Table, old string, d columnDef) {
 			return // the name is taken
 		}
 	}
-	inKey := slices.ContainsFunc(t.Key, func(k string) bool { return sameName(s.dialect, k, d.column.Name) })
+	s.spend(len(t.Key))
+	inKey := slices.ContainsFunc(t.Key, func(k string) bool { return s.same(k, d.column.Name) })
 	t.Columns[i] = d.column
 	t.Columns[i].NotNull = d.column.NotNull || inKey
 	s.move(t, d)
@@ -265,9 +266,9 @@ func (s *schemaState) drop(c *cursor) {
 				}
 			}
 			tables, last := s.indexOwners(name.plain)
-			for _, t := range tables {
-				if on == nil || on == t {
-					s.dropIndex(t, last, cascade)
+			for i := range s.steps(len(tables)) {
+				if on == nil || on == tables[i] {
+					s.dropIndex(tables[i], last, cascade)
 				}
 			}
 		})
@@ -275,10 +276,10 @@ func (s *schemaState) drop(c *cursor) {
 		s.eachName(c, func(name sqlName, _ bool) { s.forget(name.text, "view") })
 	case c.take("TRIGGER"):
 		s.eachName(c, func(name sqlName, _ bool) { s.forget(name.plain, "trigger") })
-	case c.take("SCHEMA"), s.dialect == MySQL && c.take("DATABASE"):
+	case c.take("SCHEMA"), (s.dialect == MySQL || s.home != "") && c.take("DATABASE"):
 		s.eachName(c, func(name sqlName, cascade bool) {
 			// PostgreSQL drops one that is not empty only by force.
-			if cascade || s.dialect == MySQL {
+			if cascade || s.dialect == MySQL || s.home != "" {
 				s.dropSchema(name.plain)
 			}
 		})
@@ -311,106 +312,188 @@ func (s *schemaState) eachName(c *cursor, f func(name sqlName, cascade bool)) {
 
 func (s *schemaState) dropTable(name string, cascade bool) {
 	if cascade {
-		s.dropLinks(func(l Link) bool { return sameName(s.dialect, l.Table, name) })
+		s.dropLinks(func(l Link) bool { return s.same(l.Table, name) })
 	}
 	// Without it the links to the table stay: one made again under its name
 	// takes them over.
-	if t := s.table(name); t != nil {
-		for _, x := range t.Indexes {
-			s.freed(t, x.Name)
+	t := s.table(name)
+	if t == nil {
+		return
+	}
+	key := s.fold(name)
+	rules := s.rules[key]
+	for x := range s.steps(len(t.Indexes)) {
+		s.freed(t, t.Indexes[x].Name)
+	}
+	for r := range s.steps(len(rules)) {
+		s.freed(t, rules[r].name)
+	}
+	delete(s.rules, key)
+	gone := s.byName[key]
+	delete(s.byName, key)
+	s.spend(2 * len(s.tables))
+	s.tables = slices.Delete(s.tables, gone, gone+1)
+	for i := range s.byName {
+		if s.byName[i] > gone {
+			s.byName[i]--
 		}
-		for _, rule := range s.rules[s.fold(name)] {
-			s.freed(t, rule.name)
-		}
-		delete(s.rules, s.fold(name))
-		i := s.byName[s.fold(name)]
-		s.spend(len(s.tables))
-		s.tables = slices.Delete(s.tables, i, i+1)
-		s.byName = nil
 	}
 }
 
-// dropSchema drops the tables of a schema; those of public are the ones
-// without a schema in their names.
+// dropSchema drops the tables of a schema, the links to them and its views.
 func (s *schemaState) dropSchema(schema string) {
-	var gone []string
-	for _, t := range s.tables {
-		if s.isIn(t.Name, schema) {
-			gone = append(gone, t.Name)
+	gone := map[string]bool{}
+	for i := range s.steps(len(s.tables)) {
+		if s.isIn(s.tables[i].Name, schema) {
+			gone[s.fold(s.tables[i].Name)] = true
 		}
 	}
-	for _, name := range gone {
-		s.dropTable(name, true)
-	}
-	for _, a := range slices.Clone(s.aside) {
-		if a.kind == "view" && s.isIn(a.name, schema) {
-			s.forget(a.name, a.kind)
+	if len(gone) > 0 {
+		s.dropLinks(func(l Link) bool { return gone[s.fold(l.Table)] })
+		for name := range gone {
+			delete(s.rules, name)
 		}
+		s.spend(len(s.tables))
+		s.tables = slices.DeleteFunc(s.tables, func(t Table) bool { return gone[s.fold(t.Name)] })
+		s.byName = nil
+		s.forgetNames()
+	}
+	var views []string
+	for i := range s.steps(len(s.aside)) {
+		if a := s.aside[i]; a.kind == "view" && s.isIn(a.name, schema) {
+			views = append(views, a.name)
+		}
+	}
+	for i := range s.steps(len(views)) {
+		s.forget(views[i], "view")
 	}
 }
 
+// isIn reports whether a name of the model is in a schema. One without a schema
+// is in public, or in the database USE named first.
 func (s *schemaState) isIn(name, schema string) bool {
+	s.spend(1 + len(name)/8)
 	in, _ := cutSchema(name)
-	return in == "" && sameName(s.dialect, schema, "public") || in != "" && sameName(s.dialect, in, schema)
+	if in == "" {
+		in = "public"
+		if s.home != "" {
+			in = s.home
+		}
+	}
+	return s.same(in, schema)
 }
 
 func (s *schemaState) renameSchema(old, to string) {
-	if sameName(s.dialect, to, "public") {
+	if s.same(old, to) {
+		return
+	}
+	if s.same(to, "public") {
 		to = ""
 	}
+	stays := map[string]bool{} // its name is taken in the other schema
 	moved := func(name string) (string, bool) {
+		if !s.isIn(name, old) || len(stays) > 0 && stays[s.fold(name)] {
+			return name, false
+		}
 		_, last := cutSchema(name)
-		return s.inSchema(to, last), s.isIn(name, old)
+		return s.inSchema(to, last), true
 	}
-	for i := range s.tables {
-		if name, ok := moved(s.tables[i].Name); ok {
-			s.renameTable(&s.tables[i], name, s.tables[i].At)
+	for i := range s.steps(len(s.tables)) {
+		t := &s.tables[i]
+		name, ok := moved(t.Name)
+		if !ok {
+			continue
 		}
-	}
-	for i := range s.tables { // links to tables that are not in the model
-		for l := range s.tables[i].Links {
-			if name, ok := moved(s.tables[i].Links[l].Table); ok {
-				s.tables[i].Links[l].Table = name
-			}
+		if other := s.table(name); other != nil {
+			other.partial(WhyDefinedTwice)
+			stays[s.fold(t.Name)] = true
+			continue
 		}
+		s.rekey(t, name)
 	}
-	for i := range s.aside {
+	s.forgetNames()      // they are kept by schema
+	s.follow(moved, nil) // links to tables that are not in the model as well
+	for i := range s.steps(len(s.aside)) {
 		if name, ok := moved(s.aside[i].name); ok && s.aside[i].kind == "view" {
 			s.aside[i].name = name
+		}
+	}
+	s.asides = nil
+}
+
+// rekey gives a table another name, one that no other has.
+func (s *schemaState) rekey(t *Table, to string) {
+	was, is := s.fold(t.Name), s.fold(to)
+	t.Name = to
+	if was == is {
+		return
+	}
+	s.rules[is], s.byName[is] = s.rules[was], s.byName[was]
+	delete(s.rules, was)
+	delete(s.byName, was)
+}
+
+// follow renames tables where links and places in hand name them; only is the
+// one table whose links are to be looked at, if not all.
+func (s *schemaState) follow(moved func(name string) (string, bool), only *Table) {
+	for i := range s.steps(len(s.hand)) {
+		if h := &s.hand[i]; h.Table != "" {
+			h.Table, _ = moved(h.Table)
+		}
+	}
+	for i := range s.steps(len(s.tables)) {
+		t := &s.tables[i]
+		if only != nil && t != only {
+			continue
+		}
+		for l := range s.steps(len(t.Links)) {
+			t.Links[l].Table, _ = moved(t.Links[l].Table)
 		}
 	}
 }
 
 // dropLinks drops the links that fit, wherever they are, with their names.
 func (s *schemaState) dropLinks(fits func(Link) bool) {
-	for i := range s.tables {
+	for i := range s.steps(len(s.tables)) {
 		t := &s.tables[i]
-		s.spend(1 + len(t.Links))
-		for l := len(t.Links) - 1; l >= 0; l-- {
-			if fits(t.Links[l]) {
-				s.dropLink(t, l)
-			}
-		}
+		s.removeLinks(t, func(l int) bool { return fits(t.Links[l]) })
 	}
 }
 
-// dropLink drops one link and the name that stands for it, see addLink.
-func (s *schemaState) dropLink(t *Table, i int) {
-	key := s.fold(t.Name)
-	s.spend(len(s.rules[key]))
-	n := 0
-	for r, rule := range s.rules[key] {
-		if rule.kind != linkRule {
-			continue
+// removeLinks drops the links of a table that fit by their place, and the names
+// that stand for them, see addLink.
+func (s *schemaState) removeLinks(t *Table, fits func(i int) bool) {
+	gone := map[int]bool{}
+	for i := range s.steps(len(t.Links)) {
+		if fits(i) {
+			gone[i] = true
 		}
-		if n == i {
-			s.freed(t, rule.name)
-			s.rules[key] = slices.Delete(s.rules[key], r, r+1)
-			break
-		}
-		n++
 	}
-	t.Links = slices.Delete(t.Links, i, i+1)
+	if len(gone) == 0 {
+		return
+	}
+	key := s.fold(t.Name)
+	rules, links := s.rules[key], t.Links
+	s.spend(len(rules) + len(links))
+	n := 0
+	named, left := rules[:0], links[:0]
+	for _, rule := range rules {
+		if rule.kind == linkRule {
+			if n++; gone[n-1] {
+				s.freed(t, rule.name)
+				continue
+			}
+		}
+		named = append(named, rule)
+	}
+	for i, l := range links {
+		if !gone[i] {
+			left = append(left, l)
+		}
+	}
+	clear(rules[len(named):])
+	clear(links[len(left):])
+	s.rules[key], t.Links = named, left
 }
 
 // dropRule drops the first rule of the table that fits, and what it brought.
@@ -430,7 +513,7 @@ func (s *schemaState) dropRule(t *Table, fits func(constraint) bool, cascade boo
 				n++
 			}
 		}
-		s.dropLink(t, n)
+		s.removeLinks(t, func(l int) bool { return l == n })
 		return true
 	}
 	s.rules[key] = slices.Delete(s.rules[key], i, i+1)
@@ -445,12 +528,13 @@ func (s *schemaState) dropRule(t *Table, fits func(constraint) bool, cascade boo
 			t.Key = nil
 		}
 		shared := slices.ContainsFunc(s.rules[key], func(k constraint) bool {
-			return (k.kind == keyRule || k.kind == uniqueRule) && slices.Equal(k.columns, rule.columns)
+			return (k.kind == keyRule || k.kind == uniqueRule) && s.equal(k.columns, rule.columns)
 		})
 		if shared {
 			break
 		}
-		t.Indexes = slices.DeleteFunc(t.Indexes, func(x Index) bool { return x.Implicit && slices.Equal(x.Columns, rule.columns) })
+		s.spend(len(t.Indexes))
+		t.Indexes = slices.DeleteFunc(t.Indexes, func(x Index) bool { return x.Implicit && s.equal(x.Columns, rule.columns) })
 		if cascade {
 			s.dropLeaning(t, rule.columns, rule.kind == keyRule)
 		}
@@ -471,7 +555,7 @@ func (s *schemaState) dropLeaning(t *Table, columns []string, isKey bool) {
 	}
 	name, want := t.Name, sorted(columns)
 	s.dropLinks(func(l Link) bool {
-		return sameName(s.dialect, l.Table, name) && (len(l.To) == 0 && isKey || slices.Equal(sorted(l.To), want))
+		return s.same(l.Table, name) && (len(l.To) == 0 && isKey || len(l.To) == len(want) && s.equal(sorted(l.To), want))
 	})
 }
 
@@ -492,13 +576,13 @@ func (s *schemaState) indexOwners(name string) (tables []*Table, last string) {
 	if schema != "" || len(path) == 0 {
 		path = []string{schema}
 	}
-	s.spend(len(s.tables) * (1 + len(path)))
 	for _, schema := range path {
 		tables = tables[:0]
 		holds := false
-		for i := range s.tables {
+		for i := range s.steps(len(s.tables)) {
 			t := &s.tables[i]
-			if in, _ := cutSchema(t.Name); sameName(s.dialect, in, schema) {
+			s.spend(len(t.Name) / 8)
+			if in, _ := cutSchema(t.Name); s.same(in, schema) {
 				tables = append(tables, t)
 				holds = holds || s.index(t, last) >= 0
 			}
@@ -509,6 +593,7 @@ func (s *schemaState) indexOwners(name string) (tables []*Table, last string) {
 	}
 	if schema == "" {
 		tables = tables[:0]
+		s.spend(len(s.tables))
 		for i := range s.tables {
 			tables = append(tables, &s.tables[i])
 		}
@@ -522,13 +607,13 @@ func (s *schemaState) dropIndex(t *Table, name string, cascade bool) bool {
 	i := s.index(t, name)
 	if i < 0 {
 		// In MySQL a UNIQUE is dropped as the index it is.
-		return s.dialect == MySQL && s.dropRule(t, func(k constraint) bool { return k.kind == uniqueRule && sameName(s.dialect, k.name, name) }, false)
+		return s.dialect == MySQL && s.dropRule(t, func(k constraint) bool { return k.kind == uniqueRule && s.same(k.name, name) }, false)
 	}
 	x := t.Indexes[i]
 	t.Indexes = slices.Delete(t.Indexes, i, i+1)
 	key := s.fold(t.Name)
 	s.spend(len(s.rules[key]))
-	s.rules[key] = slices.DeleteFunc(s.rules[key], func(k constraint) bool { return k.kind == indexRule && sameName(s.dialect, k.name, name) })
+	s.rules[key] = slices.DeleteFunc(s.rules[key], func(k constraint) bool { return k.kind == indexRule && s.same(k.name, name) })
 	s.freed(t, name)
 	if cascade && x.Unique {
 		s.dropLeaning(t, x.Columns, false)
@@ -539,27 +624,70 @@ func (s *schemaState) dropIndex(t *Table, name string, cascade bool) bool {
 // dropColumn drops a field with what is made of it. MySQL only takes it out of
 // an index of several fields; the others drop the index.
 func (s *schemaState) dropColumn(t *Table, i int, cascade bool) {
-	name := t.Columns[i].Name
-	is := func(c string) bool { return c == name }
-	inKey := slices.ContainsFunc(t.Key, is)
-	table, key := t.Name, s.fold(t.Name)
+	name, table, key := t.Columns[i].Name, t.Name, s.fold(t.Name)
+	inKey := s.holds(t.Key, name)
+	rules := s.rules[key]
 	t.Columns = slices.Delete(t.Columns, i, i+1)
 	if s.dialect == MySQL {
 		t.Key = without(t.Key, name)
-		for x := range t.Indexes {
-			t.Indexes[x].Columns = without(t.Indexes[x].Columns, name)
+		for x := range s.steps(len(t.Indexes)) {
+			if s.holds(t.Indexes[x].Columns, name) {
+				t.Indexes[x].Columns = without(t.Indexes[x].Columns, name)
+			}
 		}
-		for r := range s.rules[key] {
-			if rule := &s.rules[key][r]; rule.kind == keyRule || rule.kind == uniqueRule {
+		for r := range s.steps(len(rules)) {
+			if rule := &rules[r]; (rule.kind == keyRule || rule.kind == uniqueRule) && s.holds(rule.columns, name) {
 				rule.columns = without(rule.columns, name)
 			}
 		}
-		t.Indexes = slices.DeleteFunc(t.Indexes, func(x Index) bool { return len(x.Columns) == 0 })
 	}
-	for s.dropRule(t, func(k constraint) bool { return slices.ContainsFunc(k.columns, is) }, false) {
+	// What stands on nothing any more goes, all at once: a table may have
+	// thousands of rules about one field.
+	gone := make([]bool, len(rules))
+	links, indexes := map[int]bool{}, map[string]bool{}
+	n := 0 // of the link the rule stands for
+	for r := range s.steps(len(rules)) {
+		rule := rules[r]
+		gone[r] = s.holds(rule.columns, name) || len(rule.columns) == 0 && (rule.kind == keyRule || rule.kind == uniqueRule)
+		switch {
+		case !gone[r]:
+		case rule.kind == linkRule:
+			links[n] = true
+		case rule.kind == indexRule:
+			indexes[s.fold(rule.name)] = true
+		case rule.kind == keyRule:
+			t.Key = nil
+		}
+		if rule.kind == linkRule {
+			n++
+		}
 	}
+	if s.tired() {
+		return
+	}
+	kept := rules[:0]
+	for r, rule := range rules {
+		if gone[r] {
+			s.freed(t, rule.name)
+		} else {
+			kept = append(kept, rule)
+		}
+	}
+	clear(rules[len(kept):])
+	s.rules[key] = kept
+	if len(links) > 0 {
+		left := t.Links[:0]
+		for l := range t.Links {
+			if !links[l] {
+				left = append(left, t.Links[l])
+			}
+		}
+		clear(t.Links[len(left):])
+		t.Links = left
+	}
+	s.spend(len(t.Indexes))
 	t.Indexes = slices.DeleteFunc(t.Indexes, func(x Index) bool {
-		if !slices.ContainsFunc(x.Columns, is) {
+		if len(x.Columns) > 0 && !s.holds(x.Columns, name) && (x.Name == "" || len(indexes) == 0 || !indexes[s.fold(x.Name)]) {
 			return false
 		}
 		s.freed(t, x.Name)
@@ -567,8 +695,11 @@ func (s *schemaState) dropColumn(t *Table, i int, cascade bool) {
 	})
 	if cascade {
 		s.dropLinks(func(l Link) bool {
-			return sameName(s.dialect, l.Table, table) &&
-				(len(l.To) == 0 && inKey || slices.ContainsFunc(l.To, func(c string) bool { return sameName(s.dialect, c, name) }))
+			if !s.same(l.Table, table) {
+				return false
+			}
+			s.spend(len(l.To))
+			return len(l.To) == 0 && inKey || slices.ContainsFunc(l.To, func(c string) bool { return s.same(c, name) })
 		})
 	}
 }
@@ -596,7 +727,7 @@ func (s *schemaState) renameStatement(c *cursor) {
 	case !ok:
 		s.partial(WhyUnknownStatement)
 	case t != nil:
-		s.renameTable(t, to.plain, s.at(to.start, to.end))
+		s.renameTable(t, to.made, s.at(to.start, to.end))
 	case !s.isAside(old.text):
 		s.partial(WhyUnknownTable)
 	}
@@ -609,35 +740,23 @@ func (s *schemaState) renameTable(t *Table, to string, at Place) {
 		other.partial(WhyDefinedTwice)
 		return
 	}
-	t.Name, t.At = to, at
-	rules := s.rules[s.fold(old)]
-	delete(s.rules, s.fold(old))
-	s.rules[s.fold(to)] = rules
-	s.byName[s.fold(to)] = s.byName[s.fold(old)]
-	if s.fold(to) != s.fold(old) {
-		delete(s.byName, s.fold(old))
-	}
+	s.rekey(t, to)
+	t.At = at
 	was, _ := cutSchema(old)
-	if is, _ := cutSchema(to); s.fold(was) != s.fold(is) {
+	if is, _ := cutSchema(to); !s.same(was, is) {
 		s.forgetNames() // they are kept by schema
 	}
-	s.spend(len(s.hand))
-	for i := range s.hand {
-		if s.hand[i].Table != "" && sameName(s.dialect, s.hand[i].Table, old) {
-			s.hand[i].Table = to
-		}
+	only := t
+	if !s.legacyRename {
+		only = nil
 	}
-	for i := range s.tables {
-		if s.legacyRename && &s.tables[i] != t {
-			continue
+	s.follow(func(name string) (string, bool) {
+		if !s.same(name, old) {
+			return name, false
 		}
-		s.spend(1 + len(s.tables[i].Links))
-		for l := range s.tables[i].Links {
-			if link := &s.tables[i].Links[l]; sameName(s.dialect, link.Table, old) {
-				link.Table = to
-			}
-		}
-	}
+		s.spend(len(to))
+		return to, true
+	}, only)
 }
 
 // renameColumn renames a field, and all that names it follows.
@@ -648,35 +767,38 @@ func (s *schemaState) renameColumn(t *Table, i int, to string, at Place) {
 		return
 	}
 	rename := func(list []string) {
+		s.spend(len(list))
 		for i := range list {
-			if sameName(s.dialect, list[i], old) {
+			if s.same(list[i], old) {
+				s.spend(len(to))
 				list[i] = to
 			}
 		}
 	}
 	t.Columns[i].Name, t.Columns[i].At = to, at
 	rename(t.Key)
-	for x := range t.Indexes {
+	for x := range s.steps(len(t.Indexes)) {
 		rename(t.Indexes[x].Columns)
 		t.Indexes[x].Where = s.renameIn(t.Indexes[x].Where, old, to)
 	}
-	for l := range t.Links {
+	for l := range s.steps(len(t.Links)) {
 		rename(t.Links[l].Columns)
 	}
-	for _, rule := range s.rules[s.fold(t.Name)] {
-		rename(rule.columns)
+	rules := s.rules[s.fold(t.Name)]
+	for r := range s.steps(len(rules)) {
+		rename(rules[r].columns)
 	}
-	s.spend(len(s.hand) + len(s.rules[s.fold(t.Name)]) + len(t.Indexes) + len(t.Links))
-	for i := range s.tables {
-		s.spend(1 + len(s.tables[i].Links))
-		for l := range s.tables[i].Links {
-			if link := &s.tables[i].Links[l]; sameName(s.dialect, link.Table, t.Name) {
-				rename(link.To)
+	for i := range s.steps(len(s.tables)) {
+		links := s.tables[i].Links
+		for l := range s.steps(len(links)) {
+			if s.same(links[l].Table, t.Name) {
+				rename(links[l].To)
 			}
 		}
 	}
-	for h := range s.hand {
-		if hand := &s.hand[h]; hand.Column != "" && sameName(s.dialect, hand.Table, t.Name) && sameName(s.dialect, hand.Column, old) {
+	for h := range s.steps(len(s.hand)) {
+		if hand := &s.hand[h]; hand.Column != "" && s.same(hand.Table, t.Name) && s.same(hand.Column, old) {
+			s.spend(len(to))
 			hand.Column = to
 		}
 	}
@@ -687,7 +809,7 @@ func (s *schemaState) renameIn(sql, old, to string) string {
 	if sql == "" {
 		return sql
 	}
-	s.spend(len(sql))
+	s.spend(4 * len(sql))
 	toks, ok := lexFor(s.dialect, sql)
 	if !ok {
 		return sql
@@ -695,8 +817,11 @@ func (s *schemaState) renameIn(sql, old, to string) string {
 	var b strings.Builder
 	last := 0
 	for i, t := range toks {
-		if !isName(t) || !sameName(s.dialect, nameOf(s.dialect, t), old) || i+1 < len(toks) && toks[i+1].text == "(" {
+		if !isName(t) || !s.same(nameOf(s.dialect, t), old) || i+1 < len(toks) && toks[i+1].text == "(" {
 			continue
+		}
+		if !s.spend(len(to)) {
+			return sql // written out, one name may be the length of the file at every place
 		}
 		b.WriteString(sql[last:t.start])
 		b.WriteString(to)
@@ -719,10 +844,9 @@ func (s *schemaState) renameIndex(t *Table, old, to string) {
 }
 
 func (s *schemaState) renameRule(t *Table, old, to string) {
-	key := s.fold(t.Name)
-	s.spend(len(s.rules[key]))
-	for i := range s.rules[key] {
-		if rule := &s.rules[key][i]; rule.name != "" && sameName(s.dialect, rule.name, old) {
+	rules := s.rules[s.fold(t.Name)]
+	for i := range s.steps(len(rules)) {
+		if rule := &rules[i]; rule.name != "" && s.same(rule.name, old) {
 			rule.name = to
 			s.freed(t, old)
 			if s.taken != nil {

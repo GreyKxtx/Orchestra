@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // atRule tells a rule of the table from a field. KEY and INDEX begin a rule
@@ -131,7 +132,7 @@ func (s *schemaState) rule(t *Table, c *cursor, start int, name string, opts tab
 			if !isName(tok) {
 				continue
 			}
-			if col := s.column(t, nameOf(s.dialect, tok)); col != nil && !slices.Contains(about, col.Name) {
+			if col := s.column(t, nameOf(s.dialect, tok)); col != nil && !s.holds(about, col.Name) {
 				about = append(about, col.Name)
 			}
 		}
@@ -273,8 +274,8 @@ func (s *schemaState) addKey(t *Table, columns []string, name string, at Place, 
 	}
 	// SQLite lets a key be empty, except in these tables.
 	if s.dialect != SQLite || opts.withoutRowid || opts.strict && !rowid {
-		for _, c := range columns {
-			if col := s.column(t, c); col != nil {
+		for i := range s.steps(len(columns)) {
+			if col := s.column(t, columns[i]); col != nil {
 				col.NotNull = true
 			}
 		}
@@ -295,7 +296,7 @@ func (s *schemaState) addUnique(t *Table, columns []string, name string, at Plac
 func (s *schemaState) addImplicit(t *Table, columns []string, at Place) {
 	s.spend(len(t.Indexes))
 	for _, x := range t.Indexes {
-		if x.Implicit && slices.Equal(x.Columns, columns) {
+		if x.Implicit && s.equal(x.Columns, columns) {
 			return
 		}
 	}
@@ -311,11 +312,12 @@ func (s *schemaState) addLink(t *Table, l Link, name string) {
 
 // addIndex adds an index under a name that is free, and says whether it did.
 func (s *schemaState) addIndex(t *Table, x Index) bool {
-	if x.Name == "" && s.dialect == Postgres {
-		x.Name = s.freeName(t, x.Columns, "idx")
-	}
-	if x.Name == "" && len(x.Columns) > 0 {
-		x.Name = x.Columns[0] // MySQL's way
+	if x.Name == "" {
+		if s.dialect == Postgres {
+			x.Name = s.freeName(t, x.Columns, "idx")
+		} else {
+			x.Name = s.freeKey(t, x.Columns)
+		}
 	}
 	if s.index(t, x.Name) >= 0 {
 		return false
@@ -338,19 +340,18 @@ func (s *schemaState) names() {
 		return
 	}
 	s.taken, s.indexed, s.suffix = map[string]bool{}, map[string]bool{}, map[string]int{}
-	for i := range s.tables {
+	for i := range s.steps(len(s.tables)) {
 		t := &s.tables[i]
 		rules := s.rules[s.fold(t.Name)]
-		s.spend(1 + len(t.Indexes) + len(rules))
-		for _, x := range t.Indexes {
-			if x.Name != "" {
-				key := s.nameKey(t, x.Name)
+		for x := range s.steps(len(t.Indexes)) {
+			if name := t.Indexes[x].Name; name != "" {
+				key := s.nameKey(t, name)
 				s.indexed[key], s.taken[key] = true, true
 			}
 		}
-		for _, r := range rules {
-			if r.name != "" {
-				s.taken[s.nameKey(t, r.name)] = true
+		for r := range s.steps(len(rules)) {
+			if name := rules[r].name; name != "" {
+				s.taken[s.nameKey(t, name)] = true
 			}
 		}
 	}
@@ -367,7 +368,9 @@ func (s *schemaState) freed(t *Table, name string) {
 	key := s.nameKey(t, name)
 	delete(s.taken, key)
 	delete(s.indexed, key)
-	clear(s.suffix)
+	if len(s.suffix) > 0 {
+		s.suffix = map[string]int{} // clear would go over all it ever held
+	}
 }
 
 // nameKey is a name in the schema of its table.
@@ -376,6 +379,7 @@ func (s *schemaState) nameKey(t *Table, name string) string {
 	if s.dialect == Postgres {
 		schema, _ = cutSchema(t.Name)
 	}
+	s.spend(len(schema) + len(name))
 	return s.fold(schema) + "\x00\x00" + s.fold(name)
 }
 
@@ -391,17 +395,19 @@ func (s *schemaState) keepName(t *Table, name, suffix string, kind constraintKin
 		name = s.freeName(t, columns, suffix)
 	case s.dialect == MySQL && kind == linkRule:
 		last := 0 // the highest number there is, not how many there are
-		s.spend(len(s.rules[key]))
-		for _, r := range s.rules[key] {
-			if _, number, ok := strings.Cut(r.name, "_ibfk_"); ok {
+		rules := s.rules[key]
+		for i := range s.steps(len(rules)) {
+			s.spend(len(rules[i].name) / 32)
+			if _, number, ok := strings.Cut(rules[i].name, "_ibfk_"); ok {
 				if n, err := strconv.Atoi(number); err == nil {
 					last = max(last, n)
 				}
 			}
 		}
+		s.spend(len(t.Name))
 		name = t.Name + "_ibfk_" + strconv.Itoa(last+1)
-	case s.dialect == MySQL && kind == uniqueRule && len(columns) > 0:
-		name = columns[0]
+	case s.dialect == MySQL && kind == uniqueRule:
+		name = s.freeKey(t, columns)
 	}
 	s.rules[key] = append(s.rules[key], constraint{name: name, kind: kind, columns: slices.Clone(columns)})
 	if s.taken != nil && name != "" {
@@ -411,35 +417,101 @@ func (s *schemaState) keepName(t *Table, name, suffix string, kind constraintKin
 
 // freeName is the name PostgreSQL gives: the table, the fields and what it is.
 func (s *schemaState) freeName(t *Table, columns []string, suffix string) string {
-	name := t.Name
-	if i := strings.LastIndexByte(name, '.'); i >= 0 {
-		name = name[i+1:]
-	}
-	parts := []string{unquote(name)}
-	for _, c := range columns {
+	_, name := cutSchema(t.Name)
+	s.spend(len(t.Name) / 8)
+	table, fields := cut(unquote(name), maxName), ""
+	for i, c := range columns {
+		if len(fields) > maxName {
+			break // no more of it can show
+		}
 		if c == "" {
 			c = "expr"
 		}
-		parts = append(parts, unquote(c))
+		if i > 0 {
+			fields += "_"
+		}
+		fields += cut(unquote(c), maxName)
 	}
-	base := strings.Join(append(parts, suffix), "_")
-	exact := func(name string) string {
-		return nameOf(Postgres, token{kind: quoted, text: `"` + strings.ReplaceAll(name, `"`, `""`) + `"`})
+	free := func(label string) string {
+		return nameOf(Postgres, token{kind: quoted, text: `"` + strings.ReplaceAll(madeName(table, fields, label), `"`, `""`) + `"`})
 	}
 	s.names()
-	key := s.nameKey(t, exact(base))
+	name = free(suffix)
+	key := s.nameKey(t, name)
 	n := s.suffix[key]
-	for name = base; ; n++ {
-		s.spend(1)
+	for ; s.spend(1); n++ {
 		if n > 0 {
-			name = base + strconv.Itoa(n)
+			name = free(suffix + strconv.Itoa(n))
 		}
-		if !s.taken[s.nameKey(t, exact(name))] {
+		if !s.taken[s.nameKey(t, name)] {
 			break
 		}
 	}
 	s.suffix[key] = n
-	return exact(name)
+	return name
+}
+
+// maxName is how long a name of PostgreSQL is, in bytes.
+const maxName = 63
+
+// madeName puts a name together as PostgreSQL does. One that is too long loses
+// letters of the table or of the fields, whichever has more; the label stays.
+func madeName(table, fields, label string) string {
+	room := maxName - len(label) - 1
+	if fields != "" {
+		room--
+	}
+	t, f := len(table), len(fields)
+	for t+f > room {
+		if t > f {
+			t--
+		} else {
+			f--
+		}
+	}
+	name := cut(table, t)
+	if fields != "" {
+		name += "_" + cut(fields, f)
+	}
+	return name + "_" + label
+}
+
+// cut is no more than n bytes of a text, and no part of a letter.
+func cut(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
+}
+
+// freeKey is the name MySQL gives a key: its first field's, with a number when
+// the table has a key of that name. A UNIQUE is one of them.
+func (s *schemaState) freeKey(t *Table, columns []string) string {
+	if len(columns) == 0 {
+		return ""
+	}
+	base := columns[0]
+	if base == "" {
+		base = "functional_index"
+	}
+	taken := map[string]bool{"primary": true}
+	for i := range s.steps(len(t.Indexes)) {
+		taken[s.fold(t.Indexes[i].Name)] = true
+	}
+	rules := s.rules[s.fold(t.Name)]
+	for i := range s.steps(len(rules)) {
+		if rules[i].kind == uniqueRule {
+			taken[s.fold(rules[i].name)] = true
+		}
+	}
+	name := base
+	for n := 2; taken[s.fold(name)] && s.spend(1+len(base)); n++ {
+		name = base + "_" + strconv.Itoa(n)
+	}
+	return name
 }
 
 func (s *schemaState) createIndex(c *cursor) {
@@ -507,7 +579,7 @@ func (s *schemaState) columnsIn(t *Table, toks []token) []string {
 			t.partial(WhyTooLarge)
 			break
 		}
-		if col := s.column(t, nameOf(s.dialect, tok)); col != nil && !slices.Contains(out, col.Name) {
+		if col := s.column(t, nameOf(s.dialect, tok)); col != nil && !s.holds(out, col.Name) {
 			out = append(out, col.Name)
 		}
 	}
@@ -532,8 +604,8 @@ func (s *schemaState) ruleOfIndex(t *Table, index, name string, kind constraintK
 		x.Name = ""
 		if kind == keyRule {
 			t.Key = slices.Clone(x.Columns)
-			for _, c := range t.Key {
-				if col := s.column(t, c); col != nil {
+			for i := range s.steps(len(t.Key)) {
+				if col := s.column(t, t.Key[i]); col != nil {
 					col.NotNull = true
 				}
 			}
