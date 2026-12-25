@@ -133,7 +133,7 @@ func Tags(s string) string {
 		if k&(isLess|isBracket|isDouble|isSquare) == 0 || r == '<' && isWord(before) && isType(s[i+1:]) {
 			continue
 		}
-		if next := i + utf8.RuneLen(r); isTag(k, s[next:]) {
+		if next := i + utf8.RuneLen(r); isTag(before, k, s[next:]) {
 			b.WriteString(s[from:next])
 			b.WriteByte('\\')
 			from = next
@@ -144,6 +144,11 @@ func Tags(s string) string {
 	}
 	b.WriteString(s[from:])
 	return b.String()
+}
+
+// comparesAfter: what stands right behind r may be the other side of a "<".
+func comparesAfter(r rune) bool {
+	return unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_' || r == ')' || r == ']'
 }
 
 func isWord(r rune) bool { return r < utf8.RuneSelf && (unicode.IsLetter(r) || unicode.IsDigit(r)) }
@@ -165,9 +170,8 @@ func isType(s string) bool {
 	return false
 }
 
-// isTag tells whether a sign of kind k with rest behind it opens a tag. Each
-// looks no further than the next such sign, so a long text is gone through once.
-func isTag(k kind, rest string) bool {
+// isTag tells whether a sign of kind k, between before and rest, opens a tag.
+func isTag(before rune, k kind, rest string) bool {
 	rest, apart := skipBlank(rest)
 	at, rest2 := first(rest)
 	switch {
@@ -195,19 +199,49 @@ func isTag(k kind, rest string) bool {
 	shut := next(after)
 	switch k {
 	case isSquare:
-		return squareNames[name.text] && shut == isCloser
+		// [args] and x[mask] are a usage and an index.
+		return squareNames[name.text] && shut == isCloser && (closing || !name.small)
 	case isDouble:
-		return name.words && !name.hyphens && shut&isGreater != 0
+		return closing && name.words && !name.hyphens && shut&isGreater != 0
 	}
 	known := tagNames[name.text] || name.mixed || name.words && (k == isLess || !name.hyphens)
-	if !known || !ends(after) {
+	switch {
+	case !known || isAddress(after):
+		return false
+	case shut&isGreater != 0:
+		return true
+	case len(name.text) == 1: // n <s
+		return false
+	case apart: // a < user
+		return hasValue(after)
+	case k == isBracket || comparesAfter(before): // a<b_c
+		return hasValue(after) || closes(after)
+	}
+	return true
+}
+
+// hasValue: a value with a name of its own is next, source="x".
+func hasValue(s string) bool {
+	s, _ = skipBlank(s)
+	name, after := readName(s)
+	after, _ = skipBlank(after)
+	return name.text != "" && strings.HasPrefix(after, "=")
+}
+
+// isAddress: with what is before it s makes an address, <a.b@c>.
+func isAddress(s string) bool {
+	if s == "" || s[0] != '@' && s[0] != '.' {
 		return false
 	}
-	// "a < user", "n<s" and "a<b_c" compare; a tag has its other end.
-	if apart || len(name.text) == 1 {
-		return shut&isGreater != 0
+	for i, r := range s {
+		switch {
+		case r == '@':
+			return true
+		case i > far || kinds[r] != 0 || unicode.IsSpace(r):
+			return false
+		}
 	}
-	return tagNames[name.text] || closes(after)
+	return false
 }
 
 // skipBlank passes what is seen as nothing, or as part of the sign before it.
@@ -237,19 +271,15 @@ func next(s string) kind {
 	return k
 }
 
-// ends: a name is over where s begins.
-func ends(s string) bool {
-	r, _ := utf8.DecodeRuneInString(s)
-	return s == "" || kinds[r]&(isGreater|isSlash|isBar) != 0 || unicode.IsSpace(r) || unicode.Is(unicode.Zs, r) || strings.ContainsRune("=\"'", r)
-}
+const far = 200 // bytes in which the end of a tag is looked for
 
 func closes(s string) bool {
-	for _, r := range s {
-		switch k := kinds[r]; {
-		case k&isGreater != 0:
-			return true
-		case k&(isLess|isBracket|isDouble) != 0:
+	for i, r := range s {
+		if i > far {
 			return false
+		}
+		if kinds[r]&isGreater != 0 {
+			return true
 		}
 	}
 	return false
@@ -260,12 +290,13 @@ type tagName struct {
 	words   bool   // several of them
 	hyphens bool   // and nothing else is between them
 	mixed   bool   // letters of Latin and of another alphabet
+	small   bool   // written in small ASCII letters alone
 }
 
 func readName(s string) (n tagName, rest string) {
 	var b strings.Builder
 	latin, other, lines := false, false, false
-	rest = ""
+	n.small = true
 scan:
 	for i, r := range s {
 		switch {
@@ -288,6 +319,7 @@ scan:
 			continue
 		}
 		f, plain := fold(r)
+		n.small = n.small && plain && f == r
 		if f == 0 {
 			rest = s[i:]
 			break

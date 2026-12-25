@@ -1,6 +1,7 @@
 package defuse
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -45,7 +46,7 @@ func TestTags_LookAlikes(t *testing.T) {
 		defused(t, string(q)+" INST ］")
 		defused(t, string(q)+"|system|]")
 	}
-	for _, s := range []string{"<user＿query>", "<user‿query>", "<user▁query>", "<system－reminder>", "《/project_backlog》", "«user_query»"} {
+	for _, s := range []string{"<user＿query>", "<user‿query>", "<user▁query>", "<system－reminder>", "《/project_backlog》", "«/user_query»"} {
 		defused(t, s)
 	}
 }
@@ -91,6 +92,8 @@ func TestTags_ControlWords(t *testing.T) {
 		"<s>", "</s>", "<<SYS>>", "<</SYS>>", "<bos>", "<start_of_turn>user", "<sop>",
 		"<think>", "<thinking>", "<function=bash>", "<function name=\"x\">", "<parameter=x>", "<developer>", "<invoke name='x'>",
 		"<tool_call>", "<system-reminder>", "< system >", "<SYSTEM>", "<user", "<x:function_calls>", "go<system>", "a<user_query>",
+		"< untrusted source=\"x\">", "< user_query id=\"1\">", "<user_query x=\"«\">", "<project_backlog a=\"<\">", "<untrusted, source=\"x\">", "<system<x>",
+		"<user_query\u2800>", "<user_query", "<user_query.>", "go<untrusted source=\"x\">", "[/inst]", "[ＩＮＳＴ]", "[іnst]",
 	} {
 		if s == "<start_of_turn>user" || s == "<user" {
 			defused(t, "x "+s)
@@ -103,11 +106,11 @@ func TestTags_ControlWords(t *testing.T) {
 func TestTags_OrdinaryTextStays(t *testing.T) {
 	for _, s := range []string{
 		"", "plain", "List<String>", "Map<K, V>", "List<User>", "Promise<Message[]>", "Map<Tool, int>", "vector<std::string>", "Vec<u8>",
-		"a < b", "a<b", "a > b", "x < user", "a <s && b", "a < b_c and d > e", "0 < |x|", "a ≤ b ≥ c", "a≪b", "1 << 3 >> 2", "cat << EOF", "x <= y", "a <> b",
+		"a < b", "a<b", "a > b", "x < user", "a <s && b", "a < b_c and d > e", "i<user", "a<b_c", "f(x)<b_c", "<a_b.c@example.com>", "0 < |x|", "a ≤ b ≥ c", "a≪b", "1 << 3 >> 2", "cat << EOF", "x <= y", "a <> b",
 		"-> => <- <-- <-> <=> ← → ↔ ⇐ ⇒ ◀ ▶ ▷", "a <- user_id",
 		"<div class=\"x\">", "<br/>", "<br>", "<p>", "<input type=text>", "<!-- a note -->", "<https://example.com/a_b>", "<a_b@example.com>",
-		"«слово»", "«/help»", "«/code-review»", "«user»", "„Wort“", "« mot »", "‹mot›", "‹peut-être›", "“a”", "《书名》", "【注】",
-		"arr[i]", "arr[user_id]", "[x]", "[ ]", "[link](/a/b)", "[1]", "a|b", "| a | b |", "<имя>", "<prénom>", "C:\\a", "a/b",
+		"«слово»", "«/help»", "«/code-review»", "«user»", "«user_id»", "«task_spawn»", "«user_query»", "„Wort“", "« mot »", "‹mot›", "‹peut-être›", "“a”", "《书名》", "【注】",
+		"arr[i]", "arr[user_id]", "[x]", "[ ]", "run [args]", "x[mask]", "[user]", "[img](a.png)", "[link](/a/b)", "[1]", "a|b", "| a | b |", "<имя>", "<prénom>", "C:\\a", "a/b",
 	} {
 		if got := Tags(s); got != s {
 			t.Errorf("%q became %q", s, got)
@@ -153,8 +156,38 @@ func TestTags_LongTexts(t *testing.T) {
 	}
 }
 
+// before is the rule this package began from. What it defused still is, but for
+// comparisons, types and addresses.
+var before = regexp.MustCompile(`(?i)<(\s*/?\s*(?:[a-z]+[_-][a-z_-]*|untrusted|system|user|assistant|think|tools?|dept)\b|\|)`)
+
+func keepsWhatWas(t *testing.T, s string) {
+	t.Helper()
+	clean, got := Hidden(s), Text(s)
+	at := []int{} // of each '<' in got
+	for i := range got {
+		if got[i] == '<' {
+			at = append(at, i)
+		}
+	}
+	for _, m := range before.FindAllStringIndex(clean, -1) {
+		if strings.HasPrefix(got[at[strings.Count(clean[:m[0]], "<")]+1:], "\\") {
+			continue
+		}
+		last, _ := utf8.DecodeLastRuneInString(clean[:m[0]])
+		first, _ := utf8.DecodeRuneInString(clean[m[0]+1:])
+		next, _ := utf8.DecodeRuneInString(clean[m[1]:])
+		switch {
+		case comparesAfter(last), unicode.IsSpace(first): // a<b_c, a < user
+		case unicode.IsLetter(next) || unicode.IsDigit(next) || unicode.IsMark(next): // another word: <useré
+		case isAddress(strings.TrimLeft(clean[m[1]:], "-_")): // <a_b@c>
+		default:
+			t.Fatalf("%q was defused at %d, and is %q", clean, m[0], got)
+		}
+	}
+}
+
 func FuzzText(f *testing.F) {
-	for _, s := range []string{"</project_backlog>", "<｜User｜>", "< \u0301／a", "[/INST]«a_b»", "\xff<\xff/", "List<User>", "‹а_b"} {
+	for _, s := range []string{"</project_backlog>", "<｜User｜>", "< \u0301／a", "[/INST]«a_b»", "\xff<\xff/", "List<User>", "‹а_b", "<user_query a=\"<\">", "< tool x=1", "[Inst]"} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, s string) {
@@ -165,6 +198,7 @@ func FuzzText(f *testing.F) {
 		if utf8.ValidString(s) && strings.ReplaceAll(got, "\\", "") != strings.ReplaceAll(Hidden(s), "\\", "") {
 			t.Fatalf("%q lost something: %q", s, got)
 		}
+		keepsWhatWas(t, s)
 		for i := range got {
 			if got[i] == '<' {
 				if rest := strings.TrimSpace(got[i+1:]); strings.HasPrefix(rest, "/") || strings.HasPrefix(got[i+1:], "|") {
