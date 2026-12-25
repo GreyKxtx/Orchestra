@@ -18,6 +18,9 @@ type Orchestrator struct {
 	// afterScan, when set, runs between the scan and the writes of a pass:
 	// how a test makes the writes fail after the scan succeeded.
 	afterScan func()
+	// afterParse, when set, is told of every file Impact parses to look for names
+	// in it: how a test counts them.
+	afterParse func(file string)
 }
 
 // NewOrchestrator creates a new Orchestrator.

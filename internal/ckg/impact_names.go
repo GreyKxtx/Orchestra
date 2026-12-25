@@ -18,8 +18,8 @@ import (
 
 // What Impact did not follow (Impact.NotFollowed).
 const (
-	// NotFollowedCallsByName: a call to a name that changed, in a file that
-	// has no import to say whose it is. It may go through an interface or a
+	// NotFollowedCallsByName: a call to a name that changed, or a method of that
+	// name as a value, in a file that has no import to say whose it is. It may go through an interface or a
 	// variable of the type, or be to another symbol altogether, the one the
 	// graph ties it to among them.
 	NotFollowedCallsByName = "calls_by_name"
@@ -117,26 +117,33 @@ func calledAlike(level []impactCaller) map[string][]impactCaller {
 // file is of the symbol's package or imports it, and as not followed elsewhere.
 func (w *impactWalk) calledByName(ctx context.Context, l impactLevel, depth int) error {
 	byName := calledAlike(l.of)
+	type asked struct{ file, name string }
+	type answer struct{ near, far bool }
+	answers := map[asked]answer{} // the same for all the callers in a file
 	for _, c := range l.calls {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		near, far := w.whose(byName[c.name], c)
-		if near && w.files[c.file] != nil || !near && (!far || w.diff.notFollowed[NotFollowedCallsByName]) {
+		a, ok := answers[asked{c.file, c.name}]
+		if !ok {
+			a.near, a.far = w.whose(byName[c.name], c)
+			answers[asked{c.file, c.name}] = a
+		}
+		if a.near && w.files[c.file] != nil || !a.near && (!a.far || w.diff.notFollowed[NotFollowedCallsByName]) {
 			continue
 		}
 		if c.tied && hasReceivers[c.lang] {
 			// A plain call is to the symbol it is tied to; one through a value
 			// may not be.
-			through, err := w.callsThrough(ctx, c.file, c.name)
+			uses, err := w.usesOf(ctx, c.file)
 			if err != nil {
 				return err
 			}
-			if !through {
+			if !slices.ContainsFunc(uses[c.name], func(u nameUse) bool { return u.dotted && u.called }) {
 				continue
 			}
 		}
-		if !near {
+		if !a.near {
 			w.diff.notFollowed[NotFollowedCallsByName] = true
 		} else if !w.mayReach(c.file, depth, "calls", c.caller) {
 			w.stopped = true
@@ -218,16 +225,6 @@ func (w *impactWalk) whose(symbols []impactCaller, c namedCall) (near, far bool)
 // hasReceivers are the languages where a method is called on something: in the
 // others its bare name is enough.
 var hasReceivers = map[string]bool{"go": true, "typescript": true, "tsx": true, "javascript": true, "jsx": true, "python": true}
-
-// callsThrough reports whether a file calls a name on something: x.Name().
-func (w *impactWalk) callsThrough(ctx context.Context, file, name string) (bool, error) {
-	src := w.text(file)
-	if nextWord(src, name, 0) < 0 {
-		return false, nil
-	}
-	found, err := w.o.namesIn(ctx, file, src, []soughtName{{name: name, called: true}})
-	return len(found) > 0, err
-}
 
 func exported(name string) bool {
 	r, _ := utf8.DecodeRuneInString(name)
@@ -330,13 +327,17 @@ func (w *impactWalk) text(file string) []byte {
 		return src
 	}
 	var src []byte
-	if len(w.texts) < maxImpactSearched {
+	if len(w.texts) == maxImpactSearched {
+		w.cut = true
+	} else {
 		src, _ = w.o.scanner.readFile(filepath.Join(w.o.root, filepath.FromSlash(file)))
 	}
 	if src == nil {
 		w.diff.notFollowed[NotFollowedSearchCut] = true
 	}
-	w.texts[file] = src
+	if !w.cut {
+		w.texts[file] = src
+	}
 	return src
 }
 
@@ -347,7 +348,7 @@ type soughtName struct {
 	name          string
 	plain, member bool // on its own; after a dot, or as a field
 	key           bool // on its own as the key of a literal alone: a field
-	called        bool // where it is called on something, and nowhere else
+	dotted        bool // after a dot, called or not, and nowhere else
 	values        bool // not where a symbol calls it: the graph has these calls
 	anyName       bool // under whatever name the file gives it
 	possible      bool
@@ -415,9 +416,100 @@ func (w *impactWalk) sought() map[string][]soughtName {
 	return out
 }
 
+// soughtFarther are the files that may hold a value of a type whose method
+// changed though they do not import it, and the methods' names: they import, or
+// are beside, a file that does, or one that imports such a file. The graph has
+// the calls in their symbols, and not where a method is a value or is called
+// outside any.
+func (w *impactWalk) soughtFarther() map[string][]soughtName {
+	out := map[string][]soughtName{}
+	inDir := map[string][]string{}
+	importedBy := map[string][]string{} // Go: directory → the directories that import it
+	for file := range w.packages {
+		if isGo(file) {
+			inDir[path.Dir(file)] = append(inDir[path.Dir(file)], file)
+		}
+	}
+	for dir, files := range w.importsGo {
+		for f := range files {
+			if !strings.HasSuffix(f, "_test.go") { // which gives nothing on
+				importedBy[dir] = append(importedBy[dir], path.Dir(f))
+			}
+		}
+	}
+	reached := func(from string, next map[string][]string) map[string]bool {
+		seen, todo := map[string]bool{from: true}, []string{from}
+		for len(todo) > 0 {
+			for _, to := range next[todo[0]] {
+				if !seen[to] {
+					seen[to] = true
+					todo = append(todo, to)
+				}
+			}
+			todo = todo[1:]
+		}
+		delete(seen, from)
+		return seen
+	}
+	for file, symbols := range w.diff.callables {
+		var names []soughtName
+		for name, method := range symbols {
+			if name = lastDotSegment(name); method && (!isGo(file) || exported(name)) {
+				names = append(names, soughtName{name: name, dotted: true})
+			}
+		}
+		if len(names) == 0 {
+			continue
+		}
+		if !isGo(file) {
+			near := w.importersOf(file)
+			for f := range reached(file, w.imports) {
+				if _, ok := near[f]; !ok {
+					out[f] = append(out[f], names...)
+				}
+			}
+			continue
+		}
+		near := w.importsGo[path.Dir(file)]
+		for dir := range reached(path.Dir(file), importedBy) {
+			for _, f := range inDir[dir] {
+				if !near[f] {
+					out[f] = append(out[f], names...)
+				}
+			}
+		}
+	}
+	return out
+}
+
+// searchFarther says of what soughtFarther found that it was not followed: who
+// is one of those is not sure enough to be named.
+func (w *impactWalk) searchFarther(ctx context.Context, sought map[string][]soughtName) error {
+	for _, file := range slices.Sorted(maps.Keys(sought)) {
+		if w.diff.notFollowed[NotFollowedCallsByName] {
+			return nil
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if w.diff.paths[file] || w.files[file] != nil || w.possible[file] != nil {
+			continue
+		}
+		uses, err := w.usesOf(ctx, file)
+		if err != nil {
+			return err
+		}
+		for _, n := range sought[file] {
+			if slices.ContainsFunc(uses[n.name], n.is) {
+				w.diff.notFollowed[NotFollowedCallsByName] = true
+			}
+		}
+	}
+	return nil
+}
+
 // search looks for the names and notes the files that have one.
-func (w *impactWalk) search(ctx context.Context) error {
-	sought := w.sought()
+func (w *impactWalk) search(ctx context.Context, sought map[string][]soughtName) error {
 	for _, file := range slices.Sorted(maps.Keys(sought)) {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -432,17 +524,15 @@ func (w *impactWalk) search(ctx context.Context) error {
 		if len(names) == 0 {
 			continue
 		}
-		src := w.text(file)
-		names = slices.DeleteFunc(names, func(n soughtName) bool { return !n.anyName && nextWord(src, n.name, 0) < 0 })
-		if len(names) == 0 {
-			continue
-		}
-		slices.SortFunc(names, func(a, b soughtName) int { return strings.Compare(a.name, b.name) })
-		found, err := w.o.namesIn(ctx, file, src, names)
+		uses, err := w.usesOf(ctx, file)
 		if err != nil {
 			return err
 		}
-		for _, n := range found {
+		slices.SortFunc(names, func(a, b soughtName) int { return strings.Compare(a.name, b.name) })
+		for _, n := range names {
+			if !n.anyName && !slices.ContainsFunc(uses[n.name], n.is) {
+				continue
+			}
 			room := false
 			if n.possible {
 				room = w.mayReach(file, 1, n.via, "")
@@ -458,11 +548,67 @@ func (w *impactWalk) search(ctx context.Context) error {
 	return nil
 }
 
-// namesIn returns those of names that the syntax of a file has.
-func (o *Orchestrator) namesIn(ctx context.Context, file string, src []byte, names []soughtName) ([]soughtName, error) {
-	lang := sitterLanguageFor(strings.ToLower(path.Ext(file)))
+// nameUse is a way a name stands in a file; what it is given to there, its
+// definition, is none.
+type nameUse struct {
+	member bool // after a dot or as a field, by the syntax's own kinds
+	key    bool // the key of an element of a literal
+	dotted bool // after a dot
+	called bool // it is what a call calls
+	inside bool // in a symbol
+}
+
+func (s soughtName) is(u nameUse) bool {
+	if s.dotted {
+		return u.dotted
+	}
+	if u.member && !s.member || !u.member && !s.plain && !(s.key && u.key) {
+		return false
+	}
+	// A plain call is tied to the right symbol; one on something may not be.
+	return !(u.called && u.inside && (s.values || !u.dotted))
+}
+
+// usesOf is how a file has the names that are asked of it. It is worked out
+// once, for all of them (asked): to parse a file is what takes the time.
+func (w *impactWalk) usesOf(ctx context.Context, file string) (map[string][]nameUse, error) {
+	if got, ok := w.uses[file]; ok {
+		return got, nil
+	}
+	src := w.text(file)
+	var names []string
+	for name := range w.asked[file] {
+		if nextWord(src, name, 0) >= 0 {
+			names = append(names, name)
+		}
+	}
+	var got map[string][]nameUse
+	if len(names) > 0 {
+		var err error
+		if got, err = w.o.usesIn(ctx, file, src, names); err != nil {
+			return nil, err
+		}
+	}
+	w.uses[file] = got
+	return got, nil
+}
+
+func (w *impactWalk) ask(file, name string) {
+	if w.asked[file] == nil {
+		w.asked[file] = map[string]bool{}
+	}
+	w.asked[file][name] = true
+}
+
+// usesIn parses a file and returns the different ways it has each of names.
+func (o *Orchestrator) usesIn(ctx context.Context, file string, src []byte, names []string) (map[string][]nameUse, error) {
+	ext := strings.ToLower(path.Ext(file))
+	lang := sitterLanguageFor(ext)
 	if lang == nil {
 		return nil, nil
+	}
+	if o.afterParse != nil {
+		o.afterParse(file)
 	}
 	parser := sitter.NewParser()
 	parser.SetLanguage(lang)
@@ -472,23 +618,7 @@ func (o *Orchestrator) namesIn(ctx context.Context, file string, src []byte, nam
 	}
 	defer tree.Close()
 	root := tree.RootNode()
-	var symbols []Node
-	inSymbol := func(n *sitter.Node) bool {
-		if isGo(file) { // where only what stands at the top is a symbol
-			for p := n.Parent(); p != nil; n, p = p, p.Parent() {
-				if spanOf(p) == spanOf(root) {
-					break
-				}
-			}
-			return n.Type() == "function_declaration" || n.Type() == "method_declaration"
-		}
-		if symbols == nil {
-			f, _ := o.parseSource(ctx, file, src, nil) // the file parsed just above
-			symbols = append([]Node{{}}, f.nodes...)
-		}
-		return findEnclosingFQN(symbols, n) != ""
-	}
-	has := make([]bool, len(names))
+	symbols := symbolSpans(&fileCtx{ext: ext, filePath: file, src: src, lang: lang}, root)
 	starts := []int{0} // of the lines
 	for i, c := range src {
 		if c == '\n' {
@@ -502,36 +632,52 @@ func (o *Orchestrator) namesIn(ctx context.Context, file string, src []byte, nam
 		}
 		return sitter.Point{Row: uint32(row), Column: uint32(at - starts[row])}
 	}
-	for i, s := range names {
-		has[i] = s.anyName
-		for at := nextWord(src, s.name, 0); at >= 0 && !has[i]; at = nextWord(src, s.name, at+1) {
-			n := root.NamedDescendantForPointRange(point(at), point(at+len(s.name)))
-			if n == nil || int(n.StartByte()) != at || int(n.EndByte()) != at+len(s.name) {
+	uses := map[string][]nameUse{}
+	for _, name := range names {
+		for at := nextWord(src, name, 0); at >= 0; at = nextWord(src, name, at+1) {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			n := root.NamedDescendantForPointRange(point(at), point(at+len(name)))
+			if n == nil || int(n.StartByte()) != at || int(n.EndByte()) != at+len(name) {
 				continue
 			}
 			kind := n.Type()
-			if !strings.HasSuffix(kind, "identifier") && !strings.HasSuffix(kind, "identifier_pattern") || kind == "package_identifier" {
+			if !strings.HasSuffix(kind, "identifier") && !strings.HasSuffix(kind, "identifier_pattern") || kind == "package_identifier" || namesDefinition(n) {
 				continue
 			}
-			if s.called {
-				has[i] = isMember(n) && isCallee(n)
-				continue
+			where := spanOf(n)
+			u := nameUse{
+				member: kind == "field_identifier" || kind == "property_identifier", key: isKey(n), dotted: isMember(n), called: isCallee(n),
+				inside: slices.ContainsFunc(symbols, where.in),
 			}
-			member := kind == "field_identifier" || kind == "property_identifier"
-			if member && s.member || !member && (s.plain || s.key && isKey(n)) {
-				// A plain call is tied to the right symbol; one on something may
-				// not be.
-				has[i] = !namesDefinition(n) && !((s.values || !isMember(n)) && isCallee(n) && inSymbol(n))
+			if !slices.Contains(uses[name], u) {
+				uses[name] = append(uses[name], u)
 			}
 		}
 	}
-	var out []soughtName
-	for i, s := range names {
-		if has[i] {
-			out = append(out, s)
+	return uses, nil
+}
+
+// symbolSpans are where the symbols of a file are, whose calls the graph has.
+func symbolSpans(fc *fileCtx, root *sitter.Node) (out []span) {
+	if fc.ext == ".go" { // only what stands at the top is one
+		for i := range int(root.NamedChildCount()) {
+			if n := root.NamedChild(i); n.Type() == "function_declaration" || n.Type() == "method_declaration" {
+				out = append(out, spanOf(n))
+			}
+		}
+		return out
+	}
+	for _, c := range scanContainersFor(fc, root) {
+		if c.emitNode {
+			out = append(out, spanOf(c.def))
 		}
 	}
-	return out, nil
+	for _, spec := range defQueriesFor(fc.ext) {
+		fc.each(root, spec.q, func(captured map[string]*sitter.Node) { out = append(out, spanOf(captured["def"])) })
+	}
+	return out
 }
 
 // nextWord is where a name stands in the text as a word of its own, from from

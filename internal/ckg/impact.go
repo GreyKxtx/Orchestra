@@ -51,8 +51,9 @@ type ImpactFile struct {
 
 // Impact is what an edit may touch, as far as the graph and the text of the
 // files say. Nothing in Files, Possible and NotFollowed means that it was
-// looked for and nobody was found; what is reached by reflection, or by a name
-// put together as it runs, is in none of them.
+// looked for and nobody was found. In none of them is what is reached by
+// reflection, by a name put together as it runs, or by a method taken for a
+// value of an interface where nothing leads to its type by imports.
 type Impact struct {
 	Changed []ImpactSymbol
 	Files   []ImpactFile // without the changed ones; by depth, then by path
@@ -61,7 +62,7 @@ type Impact struct {
 	// variable, even one the graph ties to another symbol of the name, a function taken for a value, an import through another file.
 	// Who uses these in turn was not looked for.
 	Possible []ImpactFile
-	Stopped  bool     // a limit was reached: there is more
+	Stopped  bool     // a limit was reached, of what is listed or of the files looked in: there may be more
 	Blind    []string // languages of changed files whose users the graph does not know
 	// NotFollowed names, sorted, the ways to a user that were not looked at: the
 	// NotFollowed… codes.
@@ -106,7 +107,8 @@ func (o *Orchestrator) Impact(ctx context.Context, changes []FileChange, opts Im
 		return nil, fmt.Errorf("impact: %w", err)
 	}
 	w := &impactWalk{o: o, opts: opts.normalized(), diff: d, files: map[string]*ImpactFile{}, possible: map[string]*ImpactFile{},
-		texts: map[string][]byte{}, through: map[string]map[string]int{}, pages: map[string][]string{}}
+		texts: map[string][]byte{}, through: map[string]map[string]int{}, pages: map[string][]string{},
+		asked: map[string]map[string]bool{}, uses: map[string]map[string][]nameUse{}}
 	levels, err := w.gather(ctx)
 	if err == nil {
 		err = w.follow(ctx, levels)
@@ -121,7 +123,7 @@ func (o *Orchestrator) Impact(ctx context.Context, changes []FileChange, opts Im
 		delete(w.possible, file)
 	}
 	return &Impact{
-		Changed: d.changed, Files: byDepth(w.files), Possible: byDepth(w.possible), Stopped: w.stopped,
+		Changed: d.changed, Files: byDepth(w.files), Possible: byDepth(w.possible), Stopped: w.stopped || w.cut,
 		Blind: slices.Sorted(maps.Keys(d.blind)), NotFollowed: slices.Sorted(maps.Keys(d.notFollowed)),
 	}, nil
 }
@@ -144,6 +146,7 @@ type impactWalk struct {
 	diff    *impactDiff
 	files   map[string]*ImpactFile
 	stopped bool
+	cut     bool // not all the files were looked in (maxImpactSearched)
 
 	// What else to say of files (impact_names.go).
 	possible  map[string]*ImpactFile
@@ -154,6 +157,8 @@ type impactWalk struct {
 	imports   map[string][]string        // file → the files that import it, but for Go
 	through   map[string]map[string]int
 	texts     map[string][]byte
+	asked     map[string]map[string]bool // file → the names that are looked for in it, by whomever
+	uses      map[string]map[string][]nameUse
 }
 
 // impactCallersQuery finds who calls the symbols whose FQNs it is given as a
@@ -245,6 +250,31 @@ func (w *impactWalk) gather(ctx context.Context) ([]impactLevel, error) {
 // follow makes the answer of what was gathered, the nearest first, and of the
 // text of the files.
 func (w *impactWalk) follow(ctx context.Context, levels []impactLevel) error {
+	if len(levels) == 0 {
+		return nil
+	}
+	sought, farther := w.sought(), w.soughtFarther()
+	for _, files := range []map[string][]soughtName{sought, farther} {
+		for file, names := range files {
+			for _, n := range names {
+				w.ask(file, n.name)
+			}
+		}
+	}
+	for _, l := range levels {
+		for _, c := range l.calls {
+			if c.tied {
+				w.ask(c.file, c.name)
+			}
+		}
+	}
+	if err := w.followLevels(ctx, levels, sought); err != nil {
+		return err
+	}
+	return w.searchFarther(ctx, farther)
+}
+
+func (w *impactWalk) followLevels(ctx context.Context, levels []impactLevel, sought map[string][]soughtName) error {
 	for i, l := range levels {
 		depth := i + 1
 		if depth > w.opts.MaxDepth {
@@ -264,7 +294,7 @@ func (w *impactWalk) follow(ctx context.Context, levels []impactLevel) error {
 		}
 		if depth == 1 {
 			w.importers()
-			if err := w.search(ctx); err != nil {
+			if err := w.search(ctx, sought); err != nil {
 				return err
 			}
 		}

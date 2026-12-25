@@ -2,6 +2,7 @@ package ckg
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -264,5 +265,98 @@ func TestImpact_ReadsNoFileUnderTheGraphsLock(t *testing.T) {
 	}
 	if f := said(got); !slices.Equal(f, []string{"1 imports all.ts", "1 package k/b.go: Size", "1 imports v/v.go"}) {
 		t.Errorf("files %q", f)
+	}
+}
+
+// However many callers a file has and however many names are looked for in it,
+// it is parsed once.
+func TestImpact_ParsesAFileOnce(t *testing.T) {
+	var goFile, script strings.Builder
+	goFile.WriteString("package v\n\nimport \"ex.com/m/k\"\n\ntype mine struct{}\n\nfunc (mine) Save() {}\n\nfunc (mine) Load() {}\n\nvar h = k.H\n")
+	script.WriteString("import { C, run } from './c'\nfunction m() {}\nconst v = run\n")
+	for i := range 60 {
+		fmt.Fprintf(&goFile, "\nfunc V%d(t k.T) { t.Save(); t.Load() }\n", i)
+		fmt.Fprintf(&script, "export function u%d(c: C) { m(); run() }\n", i)
+	}
+	files := map[string]string{
+		"go.mod":   "module ex.com/m\n",
+		"k/k.go":   "package k\n\ntype T struct{}\n\nfunc (T) Save() {}\n\nfunc (T) Load() {}\n\nfunc H() {}\n",
+		"v/v.go":   goFile.String(),
+		"far/f.go": strings.NewReplacer("\"ex.com/m/k\"", "\"ex.com/m/other\"", "k.T", "mine", "k.H", "1").Replace(goFile.String()),
+		"c.ts":     "export class C { m() {} }\nexport function run() {}\n",
+		"u.ts":     script.String(),
+	}
+	root, _, orch := indexTree(t, files)
+	parsed := map[string]int{}
+	orch.afterParse = func(file string) { parsed[file]++ }
+	got := impactOf(t, root, orch, ImpactOptions{}, map[string]string{
+		"k/k.go": strings.ReplaceAll(files["k/k.go"], "() {}", "() { println() }"),
+		"c.ts":   strings.ReplaceAll(files["c.ts"], "() {}", "() { return 1 }"),
+	})
+	if len(parsed) == 0 {
+		t.Error("nothing was parsed")
+	}
+	for file, n := range parsed {
+		if n != 1 {
+			t.Errorf("%s was parsed %d times", file, n)
+		}
+	}
+	possible := said(&Impact{Files: got.Possible})
+	if len(possible) != 1 || !strings.HasPrefix(possible[0], "1 calls v/v.go: V0 V1") {
+		t.Errorf("possible %q", possible)
+	}
+	if !slices.Equal(got.NotFollowed, []string{NotFollowedCallersAsValues, NotFollowedCallsByName}) || got.Stopped {
+		t.Errorf("not followed %q, stopped %v", got.NotFollowed, got.Stopped)
+	}
+}
+
+// A limit on the files looked in ends the search, and it is said to have ended.
+func TestImpact_StopsWhenItHasLookedInEnough(t *testing.T) {
+	files := map[string]string{"go.mod": "module ex.com/m\n", "a.go": "package p\n\nconst K = 1\n"}
+	for i := range maxImpactSearched + 1 {
+		files[fmt.Sprintf("f%d.go", i)] = "package p\n"
+	}
+	root, _, orch := indexTree(t, files)
+	got := impactOf(t, root, orch, ImpactOptions{}, map[string]string{"a.go": "package p\n\nconst K = 2\n"})
+	if !got.Stopped || !slices.Equal(got.NotFollowed, []string{NotFollowedSearchCut}) {
+		t.Errorf("stopped %v, not followed %q", got.Stopped, got.NotFollowed)
+	}
+}
+
+// A value of a type gets to files that do not import its package, through those
+// that do, and its method is taken for a value there.
+func TestImpact_AMethodTakenForAValueWithoutAnImport(t *testing.T) {
+	files := map[string]string{
+		"go.mod":   "module ex.com/m\n",
+		"k/k.go":   "package k\n\ntype T struct{}\n\nfunc (T) Save() {}\n\nfunc (T) Load() {}\n\nfunc (T) Idle() {}\n",
+		"h/h.go":   "package h\n\nimport \"ex.com/m/k\"\n\nfunc Get() k.T { return k.T{} }\n",
+		"value.go": "package m\n\nimport \"ex.com/m/h\"\n\nvar f = h.Get().Save\n",
+		"call/c.go": "package call\n\nimport \"ex.com/m/h\"\n\n// Idle is not used.\nvar n = h.Get().Load()\n\ntype mine struct{}\n\nfunc (mine) Idle() {}\n\n" +
+			"func Idle() {}\n\nvar i = Idle\n",
+		"c.ts": "export class C { m() {}\n idle() {} }\n",
+		"h.ts": "import { C } from './c'\nexport const c = new C()\n",
+		"u.ts": "import { c } from './h'\nconst f = c.m\nconst idle = 1\n",
+		"c.py": "class C:\n    def go(self): pass\n",
+		"h.py": "from c import C\nx = C()\n",
+		"u.py": "from h import x\nf = x.go\n",
+	}
+	root, _, orch := indexTree(t, files)
+	for _, c := range []struct {
+		name, file, from, to string
+		not                  []string
+	}{
+		{"as a value", "k/k.go", "Save() {}", "Save() { println() }", []string{NotFollowedCallsByName}},
+		{"called outside a function", "k/k.go", "Load() {}", "Load() { println() }", []string{NotFollowedCallsByName}},
+		{"nobody", "k/k.go", "Idle() {}", "Idle() { println() }", nil},
+		{"in TypeScript", "c.ts", "m() {}", "m() { return 1 }", []string{NotFollowedCallsByName}},
+		{"nobody, in TypeScript", "c.ts", "idle() {}", "idle() { return 1 }", nil},
+		{"in Python", "c.py", "pass", "return 1", []string{NotFollowedCallsByName}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			got := impactOf(t, root, orch, ImpactOptions{}, map[string]string{c.file: strings.Replace(files[c.file], c.from, c.to, 1)})
+			if len(got.Changed) != 1 || len(got.Files)+len(got.Possible) != 0 || !slices.Equal(got.NotFollowed, c.not) {
+				t.Errorf("changed %q, files %q, possible %+v\nnot followed %q, want %q", changedNames(got), said(got), got.Possible, got.NotFollowed, c.not)
+			}
+		})
 	}
 }
