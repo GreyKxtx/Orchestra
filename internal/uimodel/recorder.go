@@ -416,6 +416,9 @@ func (r *TurnRecorder) callCompleted(at time.Time, ev wire.AgentEvent) {
 // less than the event carries, since the chat holds every one of them.
 func keptResult(name, content string) string {
 	if cmdresult.IsCommand(name) {
+		if printed, ok := strings.CutSuffix(content, "\n["+InterruptedResult+"]"); ok {
+			return wire.Interrupted(cmdresult.CutText(printed, cmdresult.StoredLimit))
+		}
 		if kept, ok := cmdresult.Cut([]byte(content), cmdresult.StoredLimit); ok {
 			return kept
 		}

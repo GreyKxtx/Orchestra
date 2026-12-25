@@ -189,7 +189,8 @@ type ToolDiagnostic struct {
 }
 
 // ResultInterrupted is the Content of a tool_call_completed whose call did not
-// get to its end because the turn was stopped: neither a success nor a failure
+// get to its end because its run was cancelled (the turn was stopped, or the
+// subagent that made the call was cancelled): neither a success nor a failure
 // ("error: …"). After what a command had printed it stands on a line of its
 // own in brackets. A chat keeps the same for a call its turn ended without.
 const ResultInterrupted = "interrupted"

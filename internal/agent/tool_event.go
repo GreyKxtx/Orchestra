@@ -68,8 +68,11 @@ func (a *Agent) reportCallEnd(r *callReport, out []byte, callErr error) {
 	a.emitCall(r, toolCallCompletedStreamEvent(r.name, r.id, out, callErr))
 }
 
-// cutShort reports whether the call ended because the person stopped the turn,
-// and what its command had printed by then. What had ended well before that
+// cutShort reports whether the call ended because the run it belongs to was
+// cancelled, and what its command had printed by then. For the turn's own call
+// that is the person's stop. A subagent's run is also cancelled by task_cancel,
+// a stale contract, the turn's budget or a waiter that gave up: its call did
+// not fail either, and why the subagent ended is in its child_done. What had ended well before that
 // keeps its result.
 func (r *callReport) cutShort(out []byte, callErr error) (printed string, cut bool) {
 	if r.ctx == nil || !errors.Is(r.ctx.Err(), context.Canceled) {

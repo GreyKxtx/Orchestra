@@ -664,7 +664,7 @@ func (t *sessionTurn) finish(ctx context.Context) {
 	// After the checkpoint, which records what was still running so a resume
 	// starts it again: a task that committed its edits once the pending ones
 	// were taken stock of would leave them staged with nobody told.
-	launch.TaskRunner.Close()
+	launch.closeTasks()
 	finalizeAgentUsage(launch.Usage, c.workspaceRoot)
 
 	// Accumulate this turn's spend into the session before the snapshot so
