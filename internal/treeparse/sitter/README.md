@@ -30,10 +30,11 @@ one.
 | `stack.c`, `stack_node_release` | the nodes to let go of are a list through the nodes (`next_released`) in place of a recursion |
 | `stack.c`, `stack_node_add_link`, `ts_stack_merge` | the recursion is bounded by `MAX_MERGE_DEPTH` and `MAX_MERGE_STEPS`; past one, `too_complex` is set |
 | `stack.c`, `stack.h` | `ts_stack_too_complex`, `ts_stack_work`; `ts_stack_clear` sets both back |
-| `lexer.h` | `debug_buffer` has 16 bytes more than the scanners are told of |
+| `lexer.h` | `debug_buffer` has room to spare |
+| `lexer.h`, `lexer.c` | the characters `ts_lexer__get_column` reads again are counted (`column_reads`) |
 | `parser.c`, `ts_parser__lex` | the state a scanner has written is checked before it is kept (`ts_parser__external_scanner_state_is_sound`), in the way the parser was told for its language |
-| `parser.c`, `ts_parser__past_bounds` | the work of a parse is counted (steps, stack entries, skipped subtrees taken along) and bounded by `MAX_WORK`; asked in `ts_parser__advance` and `ts_parser_parse`, which gives the parse up |
-| `parser.c` | `ts_parser_set_scanner_check`, `ts_parser_work`, `ts_parser_too_complex` |
+| `parser.c`, `ts_parser__past_bounds` | the work of a parse is counted (steps, stack entries, characters read again for a column, skipped subtrees taken along) and bounded by what `ts_parser_set_max_work` says; asked in `ts_parser__advance` and `ts_parser_parse`, which gives the parse up |
+| `parser.c` | `ts_parser_set_scanner_check`, `ts_parser_set_max_work`, `ts_parser_work`, `ts_parser_too_complex` |
 
 Everything else is as it was. To see it, compare the directory with the module's
 in the Go module cache. `TestSameTrees` holds that a text within the bounds gets

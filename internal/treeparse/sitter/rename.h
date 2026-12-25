@@ -177,6 +177,7 @@
 #define ts_stack_swap_versions orchestra_ts_stack_swap_versions
 #define ts_stack_work orchestra_ts_stack_work
 #define ts_stack_too_complex orchestra_ts_stack_too_complex
+#define ts_parser_set_max_work orchestra_ts_parser_set_max_work
 #define ts_parser_work orchestra_ts_parser_work
 #define ts_parser_too_complex orchestra_ts_parser_too_complex
 #define ts_parser_set_scanner_check orchestra_ts_parser_set_scanner_check

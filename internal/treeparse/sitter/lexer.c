@@ -263,6 +263,7 @@ static uint32_t ts_lexer__get_column(TSLexer *_self) {
     ts_lexer__get_lookahead(self);
     while (self->current_position.bytes < goal_byte && self->chunk) {
       result++;
+      self->column_reads++;
       ts_lexer__do_advance(self, false);
       if (ts_lexer__eof(_self)) break;
     }

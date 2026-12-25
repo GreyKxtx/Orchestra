@@ -82,11 +82,12 @@ static const unsigned MAX_SUMMARY_DEPTH = 16;
 static const unsigned MAX_COST_DIFFERENCE = 16 * ERROR_COST_PER_SKIPPED_TREE;
 static const unsigned OP_COUNT_PER_TIMEOUT_CHECK = 100;
 
-// What one parse may do, and what a step and an entry of the stack walked count
-// for beside a skipped subtree taken along, by the time each takes.
-static const uint64_t MAX_WORK = 200000000;
+// What a step and an entry of the stack walked count for beside a skipped
+// subtree taken along, by the time each takes.
 static const unsigned WORK_PER_STEP = 32;
 static const unsigned WORK_PER_ENTRY = 10;
+// How many characters read again to tell a column count for one.
+static const unsigned COLUMN_READS_PER_WORK = 4;
 
 typedef struct {
   Subtree token;
@@ -122,6 +123,7 @@ struct TSParser {
   uint64_t steps;
   uint64_t recovered;
   uint64_t work;
+  uint64_t max_work; // 0 is no bound
   TSScannerCheck scanner_check;
 };
 
@@ -1554,8 +1556,11 @@ static bool ts_parser__past_bounds(TSParser *self) {
   self->work =
     self->steps * WORK_PER_STEP +
     ts_stack_work(self->stack) * WORK_PER_ENTRY +
+    self->lexer.column_reads / COLUMN_READS_PER_WORK +
     self->recovered;
-  return ts_stack_too_complex(self->stack) || self->work > MAX_WORK;
+  return
+    ts_stack_too_complex(self->stack) ||
+    (self->max_work > 0 && self->work > self->max_work);
 }
 
 static bool ts_parser__advance(
@@ -2028,6 +2033,10 @@ void ts_parser_set_scanner_check(TSParser *self, TSScannerCheck check) {
   self->scanner_check = check;
 }
 
+void ts_parser_set_max_work(TSParser *self, uint64_t work) {
+  self->max_work = work;
+}
+
 uint64_t ts_parser_work(const TSParser *self) {
   return self->work;
 }
@@ -2082,6 +2091,7 @@ TSTree *ts_parser_parse(
     self->too_complex = false;
     self->steps = 0;
     self->recovered = 0;
+    self->lexer.column_reads = 0;
     self->work = 0;
     ts_parser__external_scanner_create(self);
     if (self->has_scanner_error) goto exit;

@@ -10,10 +10,9 @@
 // the scanner reads it again.
 typedef enum {
   TSScannerCheckNone,
-  // One byte for each open string: the state may not fill the buffer.
+  // The state may not fill the buffer.
   TSScannerCheckRoom,
-  // Ruby's literals and heredocs, whose lengths are written as one byte each:
-  // read back, the state has to come out as long as it is.
+  // Ruby's literals and heredocs: the state has to read back as it was written.
   TSScannerCheckRuby,
 } TSScannerCheck;
 
@@ -22,7 +21,10 @@ void ts_parser_set_scanner_check(TSParser *self, TSScannerCheck check);
 // Whether the last parse was given up because the text is too complex.
 bool ts_parser_too_complex(const TSParser *self);
 
-// What the last parse took, counted and not timed.
+// What a parse may take, counted and not timed; 0 is no bound.
+void ts_parser_set_max_work(TSParser *self, uint64_t work);
+
+// What the last parse took, in the same count.
 uint64_t ts_parser_work(const TSParser *self);
 
 #endif  // ORCHESTRA_TREE_SITTER_BOUNDS_H_

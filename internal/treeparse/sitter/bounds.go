@@ -15,14 +15,16 @@ type ScannerCheck int
 
 const (
 	ScannerCheckNone ScannerCheck = C.TSScannerCheckNone
-	// ScannerCheckRoom: the state is a byte for each open string and may not
-	// fill its buffer (Kotlin).
+	// ScannerCheckRoom: the state may not fill its buffer (Kotlin).
 	ScannerCheckRoom ScannerCheck = C.TSScannerCheckRoom
-	// ScannerCheckRuby: the state has to be as long as its own lengths say.
+	// ScannerCheckRuby: the state has to read back as it was written.
 	ScannerCheckRuby ScannerCheck = C.TSScannerCheckRuby
 )
 
-// Work is what the last parse took, counted and not timed.
+// SetMaxWork is what a parse may take, counted and not timed; 0 is no bound.
+func (p *Parser) SetMaxWork(work uint64) { C.ts_parser_set_max_work(p.c, C.uint64_t(work)) }
+
+// Work is what the last parse took, in the same count.
 func (p *Parser) Work() uint64 { return uint64(C.ts_parser_work(p.c)) }
 
 // SetScannerCheck chooses the check for the language the parser is set to.

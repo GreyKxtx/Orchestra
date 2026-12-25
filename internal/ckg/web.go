@@ -166,6 +166,7 @@ func parseCSSSource(ctx context.Context, rootDir, filePath string, src []byte) (
 	if err != nil {
 		return nil, nil, "", err
 	}
+	noteSheet(ctx, rel, src, rules)
 	nodes := []Node{{
 		FQN:       rel,
 		ShortName: strings.TrimSuffix(filepath.Base(filePath), filepath.Ext(filePath)),

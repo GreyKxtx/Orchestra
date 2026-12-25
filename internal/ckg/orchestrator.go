@@ -207,6 +207,8 @@ func (o *Orchestrator) updateGraph(ctx context.Context, locked bool, only ...str
 	st.Walked = changes.Walked
 
 	var parsed []parsedFile
+	// Stylesheets first: a page's links are to the rules read in this pass.
+	slices.SortStableFunc(changes.ToParse, func(a, b string) int { return sheetsFirst(a) - sheetsFirst(b) })
 	sheets := o.store.newSheetRules(locked)
 	for _, relPath := range changes.ToParse {
 		if sheets.allUnread(linking[relPath]) {

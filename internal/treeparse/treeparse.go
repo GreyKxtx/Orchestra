@@ -30,7 +30,8 @@ var (
 	// ErrTooDeep is the refusal of a tree of more than MaxDepth levels.
 	ErrTooDeep = errors.New("treeparse: nested too deep to parse")
 	// ErrTooComplex is a parse the parser gave up: the text can be read in too
-	// many ways, or has more strings open than its grammar keeps.
+	// many ways, takes too much work, or has more strings open than its grammar
+	// keeps.
 	ErrTooComplex = errors.New("treeparse: too complex to parse")
 	// ErrTooSlow is a parse that did not end within the time a file gets.
 	ErrTooSlow = errors.New("treeparse: took too long to parse")
@@ -48,6 +49,11 @@ const (
 	// its steps; half a megabyte of ordinary code takes a second or two.
 	timeLimit = 10 * time.Second
 )
+
+// maxWork is what a text of n bytes may take of the parser, in its own count.
+// Ordinary files take up to a hundred for a byte; a broken one more, since what
+// was skipped is gone over again. The most is some five seconds.
+func maxWork(n int) uint64 { return min(50_000_000+400*uint64(n), 200_000_000) }
 
 // Refused reports an error that says nothing about the text but that it was
 // not parsed: whether it is correct, and what is in it, stays unknown.
@@ -116,6 +122,7 @@ func run(ctx context.Context, lang *sitter.Language, src []byte, limit time.Dura
 	defer p.Close()
 	p.SetLanguage(lang)
 	p.SetScannerCheck(scannerChecks[*lang])
+	p.SetMaxWork(maxWork(len(src)))
 	p.SetOperationLimit(int(limit.Microseconds()))
 	tree, err := p.ParseCtx(ctx, nil, src)
 	if cerr := ctx.Err(); cerr != nil {

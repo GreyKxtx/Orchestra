@@ -234,3 +234,32 @@ func TestOverlay_NamesTheStagedFilesItCouldNotRead(t *testing.T) {
 		t.Error("unread files without staged ones")
 	}
 }
+
+// A stylesheet is parsed once in a pass, however many pages link it, and
+// before them.
+func TestUpdateGraph_AStylesheetIsReadOnceForItsPages(t *testing.T) {
+	ctx := context.Background()
+	_, store, _ := newIndexedTree(t)
+	r := store.newSheetRules(false)
+	ctx = withSheetRules(ctx, r)
+	src := []byte(".x { color: red }\n")
+	if _, _, _, err := parseCSSSource(ctx, "/w", "/w/a.css", src); err != nil {
+		t.Fatal(err)
+	}
+	key := sheetKey("a.css", src)
+	if len(r.read[key]) != 1 {
+		t.Fatalf("kept: %v", r.read)
+	}
+	r.read[key] = []cssRule{{fqn: "kept"}}
+	if got := linkedRules(ctx, "a.css", src); len(got) != 1 || got[0].fqn != "kept" {
+		t.Errorf("a page that links it: %v", got)
+	}
+	if got := linkedRules(ctx, "a.css", []byte(".y {}\n")); len(got) != 1 || got[0].fqn != "a.css::css .y" {
+		t.Errorf("another content: %v", got)
+	}
+	paths := []string{"b.html", "z.css", "a.jsx", "a.CSS"}
+	slices.SortStableFunc(paths, func(a, b string) int { return sheetsFirst(a) - sheetsFirst(b) })
+	if want := []string{"z.css", "a.CSS", "b.html", "a.jsx"}; !slices.Equal(paths, want) {
+		t.Errorf("in the order %v", paths)
+	}
+}

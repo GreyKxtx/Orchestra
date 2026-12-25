@@ -2,6 +2,8 @@ package ckg
 
 import (
 	"context"
+	"path/filepath"
+	"strings"
 
 	"github.com/orchestra/orchestra/internal/treeparse"
 )
@@ -16,18 +18,37 @@ type sheetRules struct {
 	store *Store
 	// locked says that the graph's writers are held out already.
 	locked bool
-	// unread are the stylesheets not read this time, whatever the reason.
+	// unread are the stylesheets not read this time, whatever the reason, and
+	// read the rules of the others, by path and content.
 	unread map[string]bool
+	read   map[string][]cssRule
 }
 
 type sheetRulesKey struct{}
 
 func (s *Store) newSheetRules(locked bool) *sheetRules {
-	return &sheetRules{store: s, locked: locked, unread: map[string]bool{}}
+	return &sheetRules{store: s, locked: locked, unread: map[string]bool{}, read: map[string][]cssRule{}}
 }
 
 func withSheetRules(ctx context.Context, r *sheetRules) context.Context {
 	return context.WithValue(ctx, sheetRulesKey{}, r)
+}
+
+// sheetsFirst orders stylesheets before the files that may link them.
+func sheetsFirst(path string) int {
+	if strings.EqualFold(filepath.Ext(path), ".css") {
+		return 0
+	}
+	return 1
+}
+
+func sheetKey(sheet string, src []byte) string { return sheet + " " + hashBytes(src) }
+
+// noteSheet keeps the rules read from a stylesheet for the pages that link it.
+func noteSheet(ctx context.Context, sheet string, src []byte, rules []cssRule) {
+	if r, _ := ctx.Value(sheetRulesKey{}).(*sheetRules); r != nil {
+		r.read[sheetKey(sheet, src)] = rules
+	}
 }
 
 // allUnread reports that there are sheets and none of them was read.
@@ -48,12 +69,16 @@ func linkedRules(ctx context.Context, sheet string, src []byte) []cssRule {
 		rules, _ := cssRules(ctx, sheet, src, 0)
 		return rules
 	}
+	if rules, ok := r.read[sheetKey(sheet, src)]; ok {
+		return rules
+	}
 	if !r.unread[sheet] {
 		key := refusalKey(".css", src)
 		err := r.store.refused.get(key)
 		if err == nil {
 			var rules []cssRule
 			if rules, err = cssRules(ctx, sheet, src, 0); err == nil {
+				noteSheet(ctx, sheet, src, rules)
 				return rules
 			}
 			r.store.refused.note(key, err)

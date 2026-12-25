@@ -3,9 +3,11 @@ package sitter
 import (
 	"context"
 	"io/fs"
+	"maps"
 	"math/rand"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -79,6 +81,7 @@ func TestSameTrees(t *testing.T) {
 			defer p.Close()
 			defer l.Close()
 			p.SetLanguage(Grammar(lang))
+			p.SetMaxWork(min(50_000_000+400*uint64(len(src)), 200_000_000)) // as treeparse has it
 			l.SetLanguage(lang)
 			start := time.Now()
 			a, err := p.ParseCtx(context.Background(), nil, src)
@@ -122,7 +125,8 @@ func TestSameTrees(t *testing.T) {
 func TestSameTrees_OfMixedText(t *testing.T) {
 	tokens := strings.Split("a|b|1|\"|'|`|(|)|[|]|{|}|<|>|=|!|?|:|;|,|.|+|-|*|/|&|#|$|${|=>|->|::|if |else |for |fn |func |def |class |return |in |do |end |\n|\n  | |<a>|</a>|case |let |var |<<A|/*|*/|//", "|")
 	r := rand.New(rand.NewSource(1))
-	for ext, lang := range byExt {
+	for _, ext := range slices.Sorted(maps.Keys(byExt)) {
+		lang := byExt[ext]
 		for range 60 {
 			var b strings.Builder
 			for range 20 + r.Intn(150) {
@@ -132,13 +136,16 @@ func TestSameTrees_OfMixedText(t *testing.T) {
 			p, l := NewParser(), library.NewParser()
 			p.SetLanguage(Grammar(lang))
 			l.SetLanguage(lang)
+			p.SetMaxWork(20_000_000)
+			l.SetOperationLimit(5_000_000)
 			x, err := p.ParseCtx(context.Background(), nil, src)
-			if err != nil {
-				t.Fatalf("%s %q: %v", ext, src, err)
-			}
-			y, err := l.ParseCtx(context.Background(), nil, src)
-			if err != nil {
-				t.Fatal(err)
+			y, lerr := l.ParseCtx(context.Background(), nil, src)
+			if err != nil || lerr != nil {
+				// Not every text comes to an end; one that does, does so in both.
+				if err != ErrTooComplex || lerr == nil {
+					t.Fatalf("%s %q: %v, the library: %v", ext, src, err, lerr)
+				}
+				continue
 			}
 			if n, same := sameTree(x, y); !same {
 				t.Errorf("%s %q: the trees part at node %d", ext, src, n)

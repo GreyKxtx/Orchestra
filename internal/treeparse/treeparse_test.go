@@ -164,9 +164,20 @@ func TestParse_BoundsTheWork(t *testing.T) {
 	if inOwnProcess(t) {
 		return
 	}
-	err := answered(t, "quotes", "js", []byte(strings.Repeat("\"", 60_000)), 2*time.Minute)
-	if !errors.Is(err, ErrTooComplex) {
-		t.Errorf("got %v", err)
+	for _, tc := range []struct {
+		name, lang, unit string
+		times            int
+		refused          bool
+	}{
+		{"quotes", "js", "\"", 60_000, true},
+		// Scala's scanner asks for the column of each token, which reads the line again.
+		{"a long line", "scala", "a ", 50_000, true},
+		{"a line of 10 KB", "scala", "a ", 5_000, false},
+	} {
+		err := answered(t, tc.name, tc.lang, []byte(strings.Repeat(tc.unit, tc.times)), 2*time.Minute)
+		if errors.Is(err, ErrTooComplex) != tc.refused || err != nil && !tc.refused {
+			t.Errorf("%s: got %v", tc.name, err)
+		}
 	}
 }
 
@@ -223,7 +234,7 @@ func TestParse_FlatFilesAreRead(t *testing.T) {
 	}
 }
 
-// The word that ends a heredoc is kept with its length in one byte.
+// Words that end a heredoc, of every length.
 func TestParse_RubyHeredocWords(t *testing.T) {
 	if inOwnProcess(t) {
 		return
@@ -251,7 +262,6 @@ func TestParse_RubyHeredocWords(t *testing.T) {
 	}
 }
 
-// Every length of a word up to and past the scanner's buffer.
 func TestParse_BashHeredocWords(t *testing.T) {
 	if inOwnProcess(t) {
 		return
