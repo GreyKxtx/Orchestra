@@ -1,13 +1,10 @@
 package core
 
 import (
+	"context"
 	"os"
-	"reflect"
 	"strings"
 	"time"
-
-	"github.com/orchestra/orchestra/internal/config"
-	"github.com/orchestra/orchestra/llm"
 )
 
 // noteConfigMTime records the on-disk mtime of .orchestra.yml after this
@@ -43,8 +40,13 @@ func (c *Core) knownConfigMTime() time.Time {
 // (VS Code extension, TUI, CLI) then works against one shared config instead
 // of clobbering each other's changes with stale in-memory copies.
 //
-// Called from the RPC handler before dispatch. Skipped while an agent turn
-// holds runMu: hot-swapping config mid-turn would race the running agent.
+// Called from the RPC handler before dispatch. It is an edit like one made
+// here, with the file as what was changed: the turns that run keep the config
+// they started with, the next one has the new, and what the tools have once for
+// all turns waits for the running ones (flushIndexRuntime). A chat that runs for
+// an hour used to hold the file back from every chat beside it, a variable taken
+// out of exec.env_passthrough included. Skipped while something holds runMu
+// exclusively or another change is being made; the next RPC looks again.
 func (c *Core) RefreshConfigIfChanged() {
 	if c == nil || c.pinned().cfg == nil {
 		return
@@ -60,31 +62,16 @@ func (c *Core) RefreshConfigIfChanged() {
 	if st.ModTime().Equal(c.knownConfigMTime()) {
 		return
 	}
-	if !c.runMu.TryLock() {
-		return // agent turn in flight; retried on the next RPC
-	}
-	defer c.runMu.Unlock()
-
-	fresh, err := config.Load(path)
+	once, cancel := context.WithCancel(context.Background())
+	cancel() // one try, no wait
+	e, err := c.editConfig(once)
 	if err != nil {
-		// Half-written file (concurrent save) — keep the current config;
-		// the next RPC retries because mtime still differs.
 		return
 	}
-	oldLLM := c.cfg.LLM
-	c.cfgMu.Lock()
-	c.cfg = fresh
-	c.cfgMTime = st.ModTime()
-	c.cfgMu.Unlock()
-
-	// Rebuild the LLM client when the active model/provider changed on disk.
-	// Through BuildClient, so the rebuilt client keeps the standby and the
-	// router: rebuilding it bare is how saving any setting used to switch
-	// llm.fallback_provider off for the rest of the process.
-	if !c.llmClientInjected && !reflect.DeepEqual(oldLLM, fresh.LLM) {
-		c.setClient(llm.BuildClient(fresh.LLM, fresh.LLMRegistry(), c.newLLMLogger()))
+	defer e.done()
+	if e.rebased {
+		e.publish()
 	}
-	c.publishSamplingTarget()
-	// The tools' runner keeps settings of its own.
-	c.applyToolsRuntime()
+	// Else the file was half-written (concurrent save) and what is in effect
+	// stays; the next RPC retries because its time still differs.
 }

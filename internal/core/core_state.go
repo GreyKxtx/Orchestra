@@ -52,7 +52,7 @@ type coreState struct {
 	// runMu is held shared by every turn (session.message, agent.run,
 	// workflow.run, skill.invoke, an apply) and by a settings change, and
 	// exclusively by what replaces things a turn is using: the MCP servers,
-	// the workspace trust, a config reloaded from disk. Turns of different
+	// the workspace trust. Turns of different
 	// sessions run at once — each stages into a tools.Turn of its own, so
 	// there is no shared flag or overlay left to serialise on (ARCH-5); a
 	// session's own turns are serialised by the session.
@@ -220,8 +220,8 @@ type configEdit struct {
 	// base is what cfg is a copy of.
 	base   *config.ProjectConfig
 	client llm.Client
-	// rebased: the clone is of a config another program wrote while turns kept
-	// RefreshConfigIfChanged from taking it. reread is that file's time, until
+	// rebased: the clone is of a config another program wrote since the core
+	// last read it. reread is that file's time, until
 	// a save of our own replaces it.
 	rebased bool
 	reread  time.Time
@@ -266,10 +266,9 @@ func (c *Core) newConfigEdit() (*configEdit, error) {
 	was := c.pinned()
 	e := &configEdit{c: c, was: was, close: func() {}}
 	base := was.cfg
-	// What another program wrote since is taken up with the change. A running
-	// turn is what keeps the reload from having happened already, or a mistake
-	// in the file: then the change begins from what is in effect, and the save
-	// writes the change alone.
+	// What another program wrote since is taken up with the change. With a
+	// mistake in the file the change begins from what is in effect, and the
+	// save writes the change alone.
 	if st, serr := os.Stat(c.configFilePath()); serr == nil && !st.ModTime().Equal(c.knownConfigMTime()) {
 		if fresh, lerr := config.Load(c.configFilePath()); lerr == nil {
 			base, e.rebased, e.reread = fresh, true, st.ModTime()

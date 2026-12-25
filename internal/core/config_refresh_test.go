@@ -90,9 +90,10 @@ func TestRefreshConfigNoChange(t *testing.T) {
 	}
 }
 
-// TestRefreshSkippedDuringTurn: a running agent turn (runMu held) must not be
-// raced by a config hot-swap; refresh is silently skipped.
-func TestRefreshSkippedDuringTurn(t *testing.T) {
+// TestRefreshSkippedDuringAnExclusiveChange: a restart of the MCP servers or a
+// change of trust (runMu held exclusively) must not be raced by a config
+// hot-swap; refresh is silently skipped.
+func TestRefreshSkippedDuringAnExclusiveChange(t *testing.T) {
 	root := t.TempDir()
 	cfgPath := filepath.Join(root, ".orchestra.yml")
 	cfg := config.DefaultConfig(root)
@@ -124,10 +125,10 @@ func TestRefreshSkippedDuringTurn(t *testing.T) {
 	c.RefreshConfigIfChanged()
 	c.runMu.Unlock()
 	if c.cfg.LLM.Model != "old-model" {
-		t.Fatal("config must not be swapped while a turn holds runMu")
+		t.Fatal("config must not be swapped while runMu is held")
 	}
 
-	// After the turn releases runMu the next RPC picks the change up.
+	// After runMu is released the next RPC picks the change up.
 	c.RefreshConfigIfChanged()
 	if c.cfg.LLM.Model != "new-model" {
 		t.Fatalf("model after unlock = %q, want new-model", c.cfg.LLM.Model)
